@@ -12,11 +12,12 @@ import {chmod, cp, mkdir, readdir, readFile, rm, stat, writeFile} from "node:fs/
 import {dirname, join} from "node:path";
 import {fileURLToPath, pathToFileURL} from "node:url";
 
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {createTestTmpRoot, resolveTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {createPluginInventory} from "../src/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "../src/plugin-platform/backend/startup";
-import {BROWSER_SHARED_MODULES, manifestFormat, NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
+import {BROWSER_SHARED_MODULES, NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
 import {normalizeRepository} from "../src/plugin-platform/build/repository";
 import {buildExample, EXAMPLES_ROOT, IN_REPO_BUILD} from "./build-examples";
 import {buildPlugin, PluginBuildError} from "./build";

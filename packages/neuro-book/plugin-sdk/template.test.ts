@@ -10,10 +10,11 @@ import {afterAll, beforeAll, describe, expect, it} from "bun:test";
 import {chmod, mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {basename, join} from "node:path";
 
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
+import {compareVersions} from "@notnotype/nb-plugin-format/package";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {manifestFormat} from "../src/plugin-platform-profile";
-import {compareVersions, pluginVersionSatisfies} from "../src/plugin-platform/shared/versions";
+import {pluginVersionSatisfies} from "../src/plugin-platform/shared/versions";
 import {PRODUCT_VERSION} from "../src/shared/product";
 
 import {devVersion} from "./build";

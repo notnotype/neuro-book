@@ -14,11 +14,11 @@ import {readFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {errno} from "@notnotype/nb-file-lock";
+import type {MarketBan} from "@notnotype/nb-plugin-format/marketplace";
+import {versionInBanRange} from "@notnotype/nb-plugin-format/package";
 
-import type {MarketBan} from "../../shared/marketplace-format";
 import type {Origin} from "../../shared/origin";
 import type {PlatformProfile} from "../../shared/profile";
-import {versionInBanRange} from "../../shared/versions";
 import {readBans} from "./cache";
 import {EMPTY_SOURCES, MARKETS_FILE, parseSources} from "./store";
 import type {MarketSources} from "./store";

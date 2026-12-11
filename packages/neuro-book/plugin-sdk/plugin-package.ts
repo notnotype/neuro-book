@@ -17,19 +17,16 @@ import {mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile} from "n
 import {tmpdir} from "node:os";
 import {dirname, join, resolve} from "node:path";
 
+import {PackageInvalidError, unpackPackage} from "@notnotype/nb-plugin-format/archive";
+import {catalogProblemsIn, installedManifest, missingEntries} from "@notnotype/nb-plugin-format/manifest-file";
+import {checkPackageRange, packageFileName, parsePackageInfo, summarizeContributions, UPLOAD_LIMITS} from "@notnotype/nb-plugin-format/package";
+import type {PackageInfo, UploadLimits} from "@notnotype/nb-plugin-format/package";
 import {zipSync} from "fflate";
 import type {Zippable} from "fflate";
 
-import {catalogProblemsIn} from "../src/plugin-platform/backend/catalogs";
 import {collectCopyRange} from "../src/plugin-platform/backend/copy";
 import {filesOf, createPluginInventory} from "../src/plugin-platform/backend/inventory";
-import {PackageInvalidError, unpackPackage} from "../src/plugin-platform/backend/sources/archive";
 import {NO_INSTALLED_PLUGINS} from "../src/plugin-platform/backend/startup";
-import {installedManifest, missingEntries} from "../src/plugin-platform/backend/version-dir";
-import {checkPackageRange, packageFileName, parsePackageInfo, summarizeContributions} from "../src/plugin-platform/shared/package-format";
-import type {PackageInfo} from "../src/plugin-platform/shared/package-format";
-import {UPLOAD_LIMITS} from "../src/plugin-platform/shared/plugin-upload";
-import type {UploadLimits} from "../src/plugin-platform/shared/plugin-upload";
 import {NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
 
 /** 只在本机试用与示例里用的发布者：发出去的插件要换成自己的。 */

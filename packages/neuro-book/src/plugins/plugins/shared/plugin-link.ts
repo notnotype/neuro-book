@@ -17,7 +17,8 @@
  * 无效时只给原因码；界面按码写固定的文字，不回显链接原文（原文最长 2048 字符，由外部网页决定，回显等于让它在通知里写字）。
  */
 
-import {addressProblem} from "nbook/plugin-platform/shared/address";
+import {addressProblem} from "@notnotype/nb-plugin-format/marketplace";
+
 import {parseSourceSpec} from "nbook/plugin-platform/shared/source-spec";
 import {APP_LINK_MAX, APP_LINK_SCHEME, isAppLinkCandidate} from "nbook/shared/desktop-bridge";
 

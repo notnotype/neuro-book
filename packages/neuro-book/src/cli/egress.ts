@@ -12,12 +12,12 @@ import {join} from "node:path";
 import {createEgress} from "@notnotype/nb-host/network";
 import type {Egress} from "@notnotype/nb-host/network";
 import {errno} from "@notnotype/nb-file-lock";
+import {readMirrors} from "@notnotype/nb-plugin-format/fetch";
+import type {Mirror} from "@notnotype/nb-plugin-format/fetch";
 
 import {parseLayerText} from "nbook/plugins/settings/shared/layer-text";
 import {networkSettings} from "nbook/plugins/network/shared/settings";
 import {mirrorsSetting, PLUGIN_SOURCES_TEST_ENV} from "nbook/plugins/plugins/shared/settings";
-import {readMirrors} from "nbook/plugin-platform/shared/mirrors";
-import type {Mirror} from "nbook/plugin-platform/shared/mirrors";
 import type {WrittenSettingDeclaration} from "nbook/shared/settings";
 
 export interface CliNetwork {

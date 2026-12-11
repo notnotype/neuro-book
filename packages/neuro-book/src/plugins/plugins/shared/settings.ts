@@ -5,9 +5,9 @@
  * 没有 `section`，所以在设置窗口的“其它”里按通用表单画；镜像表是对象列表（`SchemaField` 的“对象列表”，每项两个文字框）。
  */
 
+import {mirrorsSchema} from "@notnotype/nb-plugin-format/marketplace";
 import {Type} from "typebox";
 
-import {mirrorsSchema} from "nbook/plugin-platform/shared/mirrors";
 import {defineSettings} from "nbook/shared/settings";
 
 import {pluginsSharedText} from "./text";

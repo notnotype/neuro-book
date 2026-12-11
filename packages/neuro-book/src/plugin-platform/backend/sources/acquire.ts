@@ -11,12 +11,12 @@ import {cp, mkdtemp, rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {basename, dirname, join} from "node:path";
 
-import {installedManifest} from "../version-dir";
+import {PackageInvalidError, unpackPackage} from "@notnotype/nb-plugin-format/archive";
+import type {Mirror, SourceFetch} from "@notnotype/nb-plugin-format/fetch";
+import {installedManifest, manifestMismatch} from "@notnotype/nb-plugin-format/manifest-file";
+
 import type {Origin} from "../../shared/origin";
 import type {PlatformProfile} from "../../shared/profile";
-import type {Mirror} from "../../shared/mirrors";
-import {PackageInvalidError, unpackPackage} from "./archive";
-import type {SourceFetch} from "./download";
 import {failure, SourceFailureError} from "./failure";
 import type {SourceFailure} from "./failure";
 import {downloadGithubPackage, githubOrigin, resolveGithub} from "./github";
@@ -128,9 +128,8 @@ async function acquireGithub(spec: Extract<RemoteSpec, {readonly kind: "github"}
             await unpackPackage(downloaded.bytes, directory, {signal});
             // 包说明与包对不上（id、版本）：包说明是选版本的依据，对不上说明发布有误或被调换。清单本身不合格留给预览报告。
             const manifest = await installedManifest(directory, options.profile.format);
-            if (manifest.ok && (manifest.manifest.id !== plan.info.id || manifest.manifest.version !== plan.info.version)) {
-                throw new PackageInvalidError(`包说明写的是 ${plan.info.id}@${plan.info.version}，包里的清单是 ${manifest.manifest.id}@${manifest.manifest.version}`);
-            }
+            const mismatch = manifest.ok ? manifestMismatch("包说明", plan.info, manifest.manifest) : null;
+            if (mismatch !== null) throw new PackageInvalidError(mismatch);
         },
     };
 }

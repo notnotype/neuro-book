@@ -3,13 +3,13 @@
  * 暂存与命令行按 `code` 映射成合同的失败码；`detail` 给人看，不按文字分支。
  */
 
-/** 本目录的模块会产生的码；`state-not-migrated` 由别的模块产生。 */
+import type {DownloadFailureCode, FailureCause} from "@notnotype/nb-plugin-format/fetch";
+
+export type {FailureCause};
+
+/** 取得来源时会产生的码；`state-not-migrated` 由别的模块产生。下载自己的五个码在下载那边定义。 */
 export type SourceFailureCode =
-    | "source-invalid"
-    | "source-not-found"
-    | "source-unreachable"
-    | "rate-limited"
-    | "checksum-mismatch"
+    | DownloadFailureCode
     | "no-compatible-version"
     | "package-invalid"
     /** 本机没有 git。 */
@@ -30,12 +30,6 @@ export type SourceFailureCode =
     | "markets-file-failed"
     /** 指定的版本被市场封禁（plugin-marketplace 输出 11）。 */
     | "plugin-banned";
-
-/**
- * `source-unreachable` 与 `git-failed` 的细分，给测试和诊断用：`too-large` 应答（或 git 取到的内容）超过上限；`timeout` 超过截止；`cancelled` 调用方中止；
- * `redirects` 重定向太多；`egress` 出口选不出路；`status` 应答的状态码不对；`parse` 应答读不懂；`network` 其余的网络错误。
- */
-export type FailureCause = "too-large" | "timeout" | "cancelled" | "redirects" | "egress" | "status" | "parse" | "network";
 
 export interface SourceFailure {
     readonly ok: false;

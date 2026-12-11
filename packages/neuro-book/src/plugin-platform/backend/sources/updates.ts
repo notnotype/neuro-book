@@ -18,18 +18,17 @@ import {tmpdir} from "node:os";
 import {dirname, join} from "node:path";
 
 import {errno} from "@notnotype/nb-file-lock";
+import type {Mirror, SourceFetch} from "@notnotype/nb-plugin-format/fetch";
+import {compareVersions} from "@notnotype/nb-plugin-format/package";
+import type {PackageInfo} from "@notnotype/nb-plugin-format/package";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
-import type {Mirror} from "../../shared/mirrors";
 import {originSourceChanged, readOrigin} from "../../shared/origin";
 import type {Origin} from "../../shared/origin";
-import type {PackageInfo} from "../../shared/package-format";
 import type {PlatformProfile} from "../../shared/profile";
-import {compareVersions} from "../../shared/versions";
 import {acquireRemote} from "./acquire";
 import type {AcquireOptions, Acquisition, RemoteSpec} from "./acquire";
-import type {SourceFetch} from "./download";
 import {failure} from "./failure";
 import type {SourceFailure} from "./failure";
 import {bannedVersion} from "../markets/bans";

@@ -84,6 +84,7 @@ function typePaths(): Record<string, string[]> {
     paths["@notnotype/nb-ui/text-port"] = ["../nb-ui/src/text-port/index.ts"];
     paths["@notnotype/nb-plugin-format/format"] = ["../nb-plugin-format/src/format.ts"];
     paths["@notnotype/nb-plugin-format/signature"] = ["../nb-plugin-format/src/signature.ts"];
+    for (const name of ["package", "marketplace", "neurobook", "fetch", "archive", "manifest-file", "github"]) paths[`@notnotype/nb-plugin-format/${name}`] = [`../nb-plugin-format/src/${name}.ts`];
     return paths;
 }
 

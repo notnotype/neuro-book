@@ -6,6 +6,7 @@
  * 本组件只画与发事件：请求、搜索与失败说明在页面持有的 `market-state.ts`，从市场安装走页面的确认框流程。添加与移除要等服务端
  * 的结果，所以两个对话框收一个返回原因的异步函数，在框内写失败、框不关。
  */
+import {compareVersions} from "@notnotype/nb-plugin-format/package";
 import {AlertDialog, Badge, Button, EmptyState, Field, InfoTip, Input, ModalDialog, Select, Spinner} from "@notnotype/nb-ui/components";
 import type {SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
@@ -13,7 +14,6 @@ import type {TextRef} from "@notnotype/nb-ui/text";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
 import type {MarketSearchItem, MarketStatusWire} from "nbook/plugin-platform/shared/market-types";
-import {compareVersions} from "nbook/plugin-platform/shared/versions";
 
 import {isAvailable} from "../market-state";
 import type {LoadState, SearchState} from "../market-state";

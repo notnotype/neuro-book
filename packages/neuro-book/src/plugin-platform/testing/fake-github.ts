@@ -1,18 +1,18 @@
 /**
  * 本机的假 GitHub：`Bun.serve` 在回环地址上出 `releases.atom` 与 Release 附件，经镜像表把 `https://github.com/` 指到它
  * （来源模块的测试与插件合同、命令行的测试共用）。Atom 应答是真实 `releases.atom` 的录制样本（见
- * `backend/sources/fixtures/README.md`），所以标签是样本里的那十个；测试在 `releases` 里按这些标签放内容。
+ * `packages/nb-plugin-format/src/fixtures/README.md`），所以标签是样本里的那十个；测试在 `releases` 里按这些标签放内容。
  */
 
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 
-import type {Mirror} from "../shared/mirrors";
-import type {PackageInfo} from "../shared/package-format";
+import type {Mirror} from "@notnotype/nb-plugin-format/fetch";
+import type {PackageInfo} from "@notnotype/nb-plugin-format/package";
 
 /** 录制的 Atom 样本里依次（新到旧）的十个标签。 */
 export const FAKE_ATOM_TAGS = ["v3.6.0-rc.18", "v3.5.47", "v3.6.0-rc.17", "v3.6.0-rc.16", "v3.5.46", "v3.6.0-rc.15", "v3.5.45", "v3.6.0-rc.14", "v3.6.0-rc.13", "v3.6.0-rc.12"] as const;
-export const FAKE_ATOM = readFileSync(join(import.meta.dir, "../backend/sources/fixtures/vuejs-core-releases.atom"), "utf8");
+export const FAKE_ATOM = readFileSync(join(import.meta.dir, "../../../../nb-plugin-format/src/fixtures/vuejs-core-releases.atom"), "utf8");
 
 /** 假 GitHub 上一个标签的内容。`info` 是包说明（对象，或原文），没有就是 404；`bytes` 是包。 */
 export interface FakeRelease {

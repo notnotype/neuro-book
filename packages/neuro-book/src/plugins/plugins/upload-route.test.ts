@@ -4,6 +4,7 @@
  */
 
 import {afterAll, beforeAll, describe, expect, it} from "bun:test";
+import {encodeFrameHeader} from "@notnotype/nb-plugin-format/package";
 import {zipSync} from "fflate";
 import {readdir, rm} from "node:fs/promises";
 import {join} from "node:path";
@@ -14,7 +15,6 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {createPluginUploads} from "nbook/plugin-platform/backend/uploads";
-import {encodeFrameHeader} from "nbook/plugin-platform/shared/plugin-upload";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
 import {createPluginUploadRoutes} from "./backend/upload-route";

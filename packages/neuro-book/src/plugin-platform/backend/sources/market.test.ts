@@ -8,6 +8,8 @@ import {join} from "node:path";
 
 import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 
+import {PackageInvalidError} from "@notnotype/nb-plugin-format/archive";
+
 import {marketIndexDocument} from "../../testing/fake-market";
 import {marketsWorld} from "../../testing/markets-world";
 import type {MarketsWorld} from "../../testing/markets-world";
@@ -15,7 +17,6 @@ import {publish} from "../../testing/market-packages";
 import {ACME_PROFILE} from "../../testing/profile";
 import type {Markets} from "../markets/markets";
 import {createMarketSearch} from "../markets/search";
-import {PackageInvalidError} from "./archive";
 import {acquireRemote} from "./acquire";
 import type {Acquisition, RemoteSpec} from "./acquire";
 import {SourceFailureError} from "./failure";

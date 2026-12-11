@@ -9,7 +9,7 @@
  *
  * 版本项就是包说明去掉 `file`（由 id 与版本推出）、加上 `url`：包说明里的规则（id 与版本的写法、兼容范围、sha256）这里不重写，
  * 补回 `file` 后交给 `parsePackageInfo`。地址按 `trust: "remote"` 收（下载来自别人的索引，不许借它访问内网），相对地址按索引
- * 地址解析。模式标记、内置命名空间都来自平台档案，这个目录不写应用名。
+ * 地址解析。模式标记、内置命名空间都由调用方的分发取值（`distribution.ts`）给出，这里不写应用名。
  */
 
 import {Type} from "typebox";
@@ -20,7 +20,7 @@ import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
 import {addressProblem} from "./address";
 import {packageFileName, parsePackageInfo} from "./package-format";
 import type {PackageInfo} from "./package-format";
-import type {PlatformProfile} from "./profile";
+import type {DistributionFormat} from "./distribution";
 import {npmVersions} from "./versions";
 
 /** 索引正文的上限（docs/specs/runtime/plugin-marketplace.md 的已知限制）：整份读入内存。 */
@@ -29,7 +29,7 @@ export const MARKET_INDEX_MAX_BYTES = 8 * 1024 * 1024;
 /** 封禁原因的上限：界面与通知都要显示它，超出的截断。 */
 export const MARKET_REASON_MAX = 500;
 
-/** 索引里的一个版本：包说明去掉 `schema` 与 `file`（都由平台档案与 id、版本推出），加上下载地址。 */
+/** 索引里的一个版本：包说明去掉 `schema` 与 `file`（都由分发取值与 id、版本推出），加上下载地址。 */
 export interface MarketVersion extends Omit<PackageInfo, "schema" | "file"> {
     /** 绝对的 https 地址（相对地址已按索引地址解析）。 */
     readonly url: string;
@@ -66,7 +66,7 @@ export interface MarketBan {
 
 export interface MarketIndex {
     readonly schema: string;
-    /** 市场自报的名字；写得不合规矩时原样保留，本地名字（key）另取（`markets/store.ts`）。 */
+    /** 市场自报的名字；写得不合规矩时原样保留，本地名字（key）另取（应用的 `markets/store.ts`）。 */
     readonly name: string;
     readonly displayName?: string;
     readonly description?: string;
@@ -83,7 +83,7 @@ export type ReadMarketplace =
 /** 市场自报的名字应有的写法；key 取名时也按这个清洗。 */
 export const MARKET_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/u;
 
-const Shell = (profile: PlatformProfile) => Type.Object({schema: Type.Literal(profile.marketSchema), plugins: Type.Array(Type.Unknown())});
+const Shell = (profile: DistributionFormat) => Type.Object({schema: Type.Literal(profile.marketSchema), plugins: Type.Array(Type.Unknown())});
 const EntryShape = Type.Object({id: Type.String({minLength: 1}), versions: Type.Array(Type.Unknown())});
 const BanShape = Type.Object({id: Type.String({minLength: 1}), versions: Type.String(), reason: Type.String()});
 
@@ -134,7 +134,7 @@ function defined<T extends object>(value: T): T {
     return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T;
 }
 
-function readVersion(profile: PlatformProfile, entryId: string, raw: unknown, options: ReadMarketplaceOptions): {readonly version: MarketVersion} | {readonly problem: string} {
+function readVersion(profile: DistributionFormat, entryId: string, raw: unknown, options: ReadMarketplaceOptions): {readonly version: MarketVersion} | {readonly problem: string} {
     const item = record(raw);
     if (item === null) return {problem: "不是对象"};
     if (typeof item.id !== "string" || typeof item.version !== "string") return {problem: "缺少 id 或 version"};
@@ -178,7 +178,7 @@ function readVersion(profile: PlatformProfile, entryId: string, raw: unknown, op
     };
 }
 
-function readPlugin(profile: PlatformProfile, raw: unknown, options: ReadMarketplaceOptions, problems: string[]): MarketPlugin | null {
+function readPlugin(profile: DistributionFormat, raw: unknown, options: ReadMarketplaceOptions, problems: string[]): MarketPlugin | null {
     const object = record(raw);
     if (object === null || !conforms(EntryShape, object)) {
         problems.push("插件条目缺少 id 或 versions，已跳过");
@@ -240,14 +240,14 @@ function readBan(raw: unknown, problems: string[]): MarketBan | null {
 }
 
 /** 同一个索引格式的别的版本：模式标记 `<应用>.marketplace/v1` 对 `<应用>.marketplace/v2`。 */
-function isOtherVersion(profile: PlatformProfile, schema: unknown): boolean {
+function isOtherVersion(profile: DistributionFormat, schema: unknown): boolean {
     if (typeof schema !== "string" || schema === profile.marketSchema) return false;
     const family = profile.marketSchema.slice(0, profile.marketSchema.lastIndexOf("/") + 1);
     return family.length > 1 && schema.startsWith(family);
 }
 
 /** 读一份已解析的索引（JSON 值）。见文件头注释的规则；`problems` 在成功时是被跳过的项。 */
-export function readMarketplace(profile: PlatformProfile, value: unknown, options: ReadMarketplaceOptions): ReadMarketplace {
+export function readMarketplace(profile: DistributionFormat & {/** 写进“需要更新 <产品名>”。 */ readonly productName: string}, value: unknown, options: ReadMarketplaceOptions): ReadMarketplace {
     const object = record(value);
     if (object === null) return {ok: false, kind: "invalid", detail: "索引不是 JSON 对象"};
     if (isOtherVersion(profile, object.schema)) return {ok: false, kind: "unknown-schema", detail: `索引格式是 ${String(object.schema)}，需要更新 ${profile.productName}`};
@@ -291,7 +291,7 @@ export function readMarketplace(profile: PlatformProfile, value: unknown, option
 }
 
 /** 把索引里的版本项还原成包说明（补回 `schema` 与 `file`），下载与解包沿用 t03 的流程。 */
-export function marketVersionInfo(profile: PlatformProfile, version: MarketVersion): PackageInfo {
+export function marketVersionInfo(profile: DistributionFormat, version: MarketVersion): PackageInfo {
     const {url: _url, publishedAt: _publishedAt, ...info} = version;
     return {...info, schema: profile.packageSchema, file: packageFileName(profile, version.id, version.version)};
 }

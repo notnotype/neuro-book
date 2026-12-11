@@ -22,9 +22,9 @@ import {crc32} from "node:zlib";
 import {Unzip, UnzipInflate, UnzipPassThrough} from "fflate";
 import type {UnzipFile} from "fflate";
 
-import {checkPackageRange} from "nbook/plugin-platform/shared/package-format";
-import {UPLOAD_LIMITS, uploadPathProblem} from "nbook/plugin-platform/shared/plugin-upload";
-import type {UploadLimits} from "nbook/plugin-platform/shared/plugin-upload";
+import {checkPackageRange} from "./package-format";
+import {UPLOAD_LIMITS, uploadPathProblem} from "./plugin-upload";
+import type {UploadLimits} from "./plugin-upload";
 
 /** 插件包不合格（路径、上限、加密、损坏……）：失败码 `package-invalid`，`detail` 说明哪里不合格。 */
 export class PackageInvalidError extends Error {
@@ -208,7 +208,7 @@ export function unpackPackage(bytes: Uint8Array, into: string, options: UnpackOp
 }
 
 /**
- * 路径是已存在的插件包文件（扩展名是平台档案的 `packageExtension`、不分大小写，且是普通文件）时交回它的真实路径；
+ * 路径是已存在的插件包文件（扩展名是调用方给的 `packageExtension`、不分大小写，且是普通文件）时交回它的真实路径；
  * 目录、不存在、扩展名不对为 null：调用方照文件夹处理，由插件管理给出 `path-rejected`。
  */
 export async function packageFileAt(path: string, packageExtension: string): Promise<string | null> {

@@ -5,42 +5,36 @@
  * 不计这个限额。所以候选分两步取：Atom 给最近 10 个 Release 的标签，再按固定文件名从 `releases/download/<标签>/` 取包说明，
  * 包说明里的版本与兼容范围才是选择的依据（选择不看标签的名字与先后）。
  *
- * 本模块只回答“有什么候选、该下载哪个”，交回候选与下载计划；暂存、解包与安装是调用方的事。所有请求经 `download`，地址
- * 按 `remote` 信任分级：主机固定是 github.com，重定向去哪里由应答说了算，所以不能指向内网。
+ * 本模块只回答“有什么候选、该下载哪个”，交回候选与下载计划；暂存、解包与安装是调用方的事。地址、订阅的读法与包说明的
+ * 读取在 `@notnotype/nb-plugin-format/github`。所有请求经 `download`，地址按 `remote` 信任分级：主机固定是 github.com，
+ * 重定向去哪里由应答说了算，所以不能指向内网。
  */
 
-import {XMLParser} from "fast-xml-parser";
+import {download, DOWNLOAD_LIMITS} from "@notnotype/nb-plugin-format/fetch";
+import type {DownloadResult, Mirror, SourceFetch} from "@notnotype/nb-plugin-format/fetch";
+import {atomUrl, downloadOptions, parseAtomReleases, readPackageInfo, releaseAssetUrl} from "@notnotype/nb-plugin-format/github";
+import type {PackageInfoCache, SkippedRelease} from "@notnotype/nb-plugin-format/github";
+import type {PackageInfo} from "@notnotype/nb-plugin-format/package";
 import semver from "semver";
 
 import type {Origin} from "../../shared/origin";
-import {parsePackageInfo} from "../../shared/package-format";
-import type {PackageInfo} from "../../shared/package-format";
 import type {PlatformProfile} from "../../shared/profile";
 import {hostAccepts} from "../../shared/versions";
-import type {Mirror} from "../../shared/mirrors";
-import {download, DOWNLOAD_LIMITS} from "./download";
-import type {DownloadResult, SourceFetch} from "./download";
 import {failure} from "./failure";
 import type {SourceFailure} from "./failure";
 import {pickVersion} from "./select";
 import type {Candidate, Selection} from "./select";
 
-/** Atom 只有最近 10 个 Release，已知限制（Spec 的“已知限制”）。 */
-export const ATOM_RELEASE_LIMIT = 10;
-
 const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]+$/u;
 
 /**
- * 检查状态里的缓存（docs/specs/runtime/plugin-sources.md“副作用与数据”）：这里只定读写的形状，存放是检查状态的事。缓存里的
- * 值按“不可信的旧数据”对待：包说明读出来再校验一遍，读不懂就当没有。同步读写：检查状态在内存里，落盘由它自己做。
+ * 检查状态里的缓存（docs/specs/runtime/plugin-sources.md“副作用与数据”）：这里只定读写的形状，存放是检查状态的事。包说明那
+ * 一半的约定见 `PackageInfoCache`。同步读写：检查状态在内存里，落盘由它自己做。
  */
-export interface GithubCache {
+export interface GithubCache extends PackageInfoCache {
     /** 上次的 Atom 应答：`etag` 与当时读出的标签（按 Atom 的先后）。 */
     atom(repo: string): {readonly etag: string; readonly tags: ReadonlyArray<string>} | null | undefined;
     setAtom(repo: string, entry: {readonly etag: string; readonly tags: ReadonlyArray<string>}): void;
-    /** `(仓库, 标签)` 的包说明：Release 发出后不应再改动，所以每天的检查只为新出现的标签发请求。 */
-    info(repo: string, tag: string): unknown;
-    setInfo(repo: string, tag: string, info: PackageInfo): void;
 }
 
 export interface GithubOptions {
@@ -68,73 +62,16 @@ export interface GithubPlan {
     readonly url: string;
 }
 
-export interface SkippedRelease {
-    readonly tag: string;
-    /** `no-package-info` 没有包说明；`invalid-package-info` 包说明不合格；`too-large` 包超过上限；`version-mismatch` `@sel` 与包说明的版本对不上。 */
-    readonly reason: "no-package-info" | "invalid-package-info" | "too-large" | "version-mismatch";
-    readonly detail?: string;
-}
-
 export type GithubResolution = {readonly ok: true; readonly selection: Selection<GithubPlan>; readonly skipped: ReadonlyArray<SkippedRelease>} | SourceFailure;
-
-export function atomUrl(repo: string): string {
-    return `https://github.com/${repo}/releases.atom`;
-}
-
-/** Release 附件的地址；标签与文件名按一段路径编码，里面的 `/`、`+` 不会改变路径的层次。 */
-export function releaseAssetUrl(repo: string, tag: string, file: string): string {
-    return `https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(file)}`;
-}
 
 /** 来源记录：装的是这个计划时写进登记表的 `origin`。 */
 export function githubOrigin(plan: GithubPlan): Origin {
     return {kind: "github", repo: plan.repo, tag: plan.tag, sha256: plan.info.sha256};
 }
 
-const parser = new XMLParser({ignoreAttributes: false, attributeNamePrefix: "@_", isArray: (name) => name === "entry" || name === "link"});
-
-/** 从 Atom 读出标签：取每个条目指向 `/releases/tag/<标签>` 的链接，保持 Atom 的先后。写法认不出时返回 null。 */
+/** 从 Atom 读出标签，保持 Atom 的先后。写法认不出时返回 null。 */
 export function parseAtomTags(text: string): string[] | null {
-    let document: unknown;
-    try {
-        document = parser.parse(text);
-    } catch {
-        return null;
-    }
-    const feed = (document as {feed?: unknown} | null)?.feed;
-    if (typeof feed !== "object" || feed === null) return null;
-    const entries = (feed as {entry?: unknown}).entry;
-    const tags: string[] = [];
-    for (const entry of Array.isArray(entries) ? entries as unknown[] : []) {
-        const links = typeof entry === "object" && entry !== null ? (entry as {link?: unknown}).link : undefined;
-        for (const link of Array.isArray(links) ? links as unknown[] : []) {
-            const href = typeof link === "object" && link !== null ? (link as Record<string, unknown>)["@_href"] : undefined;
-            if (typeof href !== "string") continue;
-            const match = /\/releases\/tag\/([^?#]+)/u.exec(href);
-            if (match === null) continue;
-            try {
-                tags.push(decodeURIComponent(match[1]!));
-            } catch {
-                tags.push(match[1]!);
-            }
-            break;
-        }
-    }
-    return tags.slice(0, ATOM_RELEASE_LIMIT);
-}
-
-function downloadOptions(options: GithubOptions, extra: {readonly headers?: Readonly<Record<string, string>>}): Parameters<typeof download>[1] {
-    return {
-        fetch: options.fetch,
-        mirrors: options.mirrors,
-        limit: DOWNLOAD_LIMITS.queryBytes,
-        trust: "remote",
-        timeoutMs: DOWNLOAD_LIMITS.queryTimeoutMs,
-        ...(options.signal === undefined ? {} : {signal: options.signal}),
-        ...(options.relaxRemote === undefined ? {} : {relaxRemote: options.relaxRemote}),
-        ...(options.now === undefined ? {} : {now: options.now}),
-        ...extra,
-    };
+    return parseAtomReleases(text)?.map((release) => release.tag) ?? null;
 }
 
 /** 最近的 Release 标签，从新到旧。带上次的 ETag：没变（304）时用缓存里的标签。 */
@@ -152,35 +89,6 @@ export async function listReleaseTags(repo: string, options: GithubOptions): Pro
     if (tags === null) return failure("source-unreachable", `读不懂 ${repo} 的 releases.atom：不是 Atom 订阅`, {cause: "parse"});
     if (result.etag !== null) options.cache?.setAtom(repo, {etag: result.etag, tags});
     return {ok: true, tags};
-}
-
-type InfoResult = {readonly ok: true; readonly info: PackageInfo} | {readonly ok: false; readonly skip: SkippedRelease} | SourceFailure;
-
-/** 一个标签的包说明：先看缓存；404、读不懂、包太大是“这个 Release 不能用”（跳过），别的失败（网络、限流）整体失败。 */
-async function readPackageInfo(repo: string, tag: string, options: GithubOptions): Promise<InfoResult> {
-    const cached = options.cache?.info(repo, tag);
-    if (cached !== undefined && cached !== null) {
-        const reread = parsePackageInfo(options.profile, cached);
-        if (reread.ok) return reread;
-    }
-    const url = releaseAssetUrl(repo, tag, options.profile.packageInfoFile);
-    const result: DownloadResult = await download(url, downloadOptions(options, {}));
-    if (!result.ok) {
-        if (result.code === "source-not-found") return {ok: false, skip: {tag, reason: "no-package-info"}};
-        if (result.cause === "too-large") return {ok: false, skip: {tag, reason: "invalid-package-info", detail: "包说明超过 1 MiB"}};
-        return result;
-    }
-    let json: unknown;
-    try {
-        json = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(result.bytes));
-    } catch {
-        return {ok: false, skip: {tag, reason: "invalid-package-info", detail: "不是合法的 JSON"}};
-    }
-    const parsed = parsePackageInfo(options.profile, json);
-    if (!parsed.ok) return {ok: false, skip: {tag, reason: "invalid-package-info", detail: parsed.problems.join("；")}};
-    if (parsed.info.size > DOWNLOAD_LIMITS.packageBytes) return {ok: false, skip: {tag, reason: "too-large", detail: `包有 ${String(parsed.info.size)} 字节`}};
-    options.cache?.setInfo(repo, tag, parsed.info);
-    return parsed;
 }
 
 function candidateOf(profile: PlatformProfile, repo: string, tag: string, info: PackageInfo): Candidate<GithubPlan> {

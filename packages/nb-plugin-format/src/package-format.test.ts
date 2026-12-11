@@ -1,13 +1,13 @@
 /**
  * 插件包的格式（plugin-sources 场景 1 的一部分）：包说明的读取规则与路径、上限检查。打包、解包与安装的整条链路在
- * `plugin-sdk/plugin-package.test.ts`。这里用 acme 档案：格式与应用无关。
+ * 应用的 `plugin-sdk/plugin-package.test.ts`。这里用 acme 的取值：格式与应用无关。
  */
 
 import {describe, expect, it} from "bun:test";
 
-import {ACME_PROFILE} from "../testing/profile";
 import {checkPackageRange, packageFileName, parsePackageInfo, summarizeContributions} from "./package-format";
 import {UPLOAD_LIMITS} from "./plugin-upload";
+import {ACME} from "./testing/acme";
 
 const SHA = "a".repeat(64);
 
@@ -26,20 +26,20 @@ function info(overrides: Record<string, unknown> = {}): Record<string, unknown> 
 }
 
 function problemsOf(value: unknown): ReadonlyArray<string> {
-    const result = parsePackageInfo(ACME_PROFILE, value);
+    const result = parsePackageInfo(ACME, value);
     return result.ok ? [] : result.problems;
 }
 
 describe("包说明", () => {
     it("合格的说明读得出来，不认识的字段忽略、extra 原样保留", () => {
-        const result = parsePackageInfo(ACME_PROFILE, info({future: 1, extra: {signature: {by: "someone"}}, repository: "https://github.com/acme/notes"}));
+        const result = parsePackageInfo(ACME, info({future: 1, extra: {signature: {by: "someone"}}, repository: "https://github.com/acme/notes"}));
         expect(result).toMatchObject({ok: true, info: {id: "acme.notes", sha256: SHA, extra: {signature: {by: "someone"}}}});
-        expect(packageFileName(ACME_PROFILE, "acme.notes", "1.2.0")).toBe("acme.notes-1.2.0.acme.zip");
+        expect(packageFileName(ACME, "acme.notes", "1.2.0")).toBe("acme.notes-1.2.0.acme.zip");
     });
 
     it("需要的宿主特性原样读出；不是字符串数组或超过上限时拒绝；没写时没有这一项", () => {
-        expect(parsePackageInfo(ACME_PROFILE, info({hostFeatures: ["acme.views", "acme.themes/glass"]}))).toMatchObject({ok: true, info: {hostFeatures: ["acme.views", "acme.themes/glass"]}});
-        const plain = parsePackageInfo(ACME_PROFILE, info());
+        expect(parsePackageInfo(ACME, info({hostFeatures: ["acme.views", "acme.themes/glass"]}))).toMatchObject({ok: true, info: {hostFeatures: ["acme.views", "acme.themes/glass"]}});
+        const plain = parsePackageInfo(ACME, info());
         expect(plain.ok).toBe(true);
         expect(plain.ok && "hostFeatures" in plain.info).toBe(false);
         for (const hostFeatures of ["acme.views", [""], [1], Array.from({length: 65}, (_, index) => `acme.f${String(index)}`)]) {

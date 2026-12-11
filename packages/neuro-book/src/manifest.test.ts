@@ -4,6 +4,7 @@
 
 import {describe, expect, it} from "bun:test";
 
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import type {HostContext} from "@notnotype/nb-runtime/application";
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 import type {ActivationOutput, PluginDefinition} from "@notnotype/nb-runtime/plugins";
@@ -13,7 +14,6 @@ import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import {Type} from "typebox";
 
 import {createApplication} from "nbook/application";
-import {manifestFormat} from "nbook/plugin-platform-profile";
 import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
 
 import {definitionAt, pluginsAt, thirdPartyDefinitionAt} from "./manifest";

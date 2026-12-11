@@ -3,11 +3,11 @@
  * 应用的插件管理界面用它们定义自己的远程合同，通用的安装与启动代码直接产出它们。
  */
 
+import {ContributionSummarySchema} from "@notnotype/nb-plugin-format/package";
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
 import {OriginSchema} from "./origin";
-import {ContributionSummarySchema} from "./package-format";
 
 /** 待生效变化：已写入登记表、下一次启动才生效（plugin-install 输出 9）。 */
 export const PendingChangeSchema = Type.Union([

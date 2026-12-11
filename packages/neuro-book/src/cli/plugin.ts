@@ -12,6 +12,8 @@ import {tmpdir} from "node:os";
 import {basename, join, resolve} from "node:path";
 
 import {errno} from "@notnotype/nb-file-lock";
+import {packageFileAt, PackageInvalidError, unpackPackageFile} from "@notnotype/nb-plugin-format/archive";
+import type {ContributionSummary} from "@notnotype/nb-plugin-format/package";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import {productPlugins} from "nbook/manifest";
@@ -25,7 +27,6 @@ import type {InstalledPlugin} from "nbook/plugin-platform/backend/markets/search
 import type {MarketSearchItem} from "nbook/plugin-platform/shared/market-types";
 import {createPluginInventory} from "nbook/plugin-platform/backend/inventory";
 import type {InstallOptions, InventoryFailure, PluginInventory} from "nbook/plugin-platform/backend/inventory";
-import {PackageInvalidError, packageFileAt, unpackPackageFile} from "nbook/plugin-platform/backend/sources/archive";
 import {acquireRemote, failureOfThrown} from "nbook/plugin-platform/backend/sources/acquire";
 import type {Acquisition} from "nbook/plugin-platform/backend/sources/acquire";
 import type {SourceFailure} from "nbook/plugin-platform/backend/sources/failure";
@@ -35,7 +36,6 @@ import type {UpdateEntry, UpdateTarget} from "nbook/plugin-platform/backend/sour
 import {NO_INSTALLED_PLUGINS, previewInstalledPlugins} from "nbook/plugin-platform/backend/startup";
 import type {StartupPlugins} from "nbook/plugin-platform/backend/startup";
 import type {Origin} from "nbook/plugin-platform/shared/origin";
-import type {ContributionSummary} from "nbook/plugin-platform/shared/package-format";
 import {hasReminders, remindersOf} from "nbook/plugin-platform/shared/update-reminders";
 import type {InstallPreview, PendingChange, PluginListEntry} from "nbook/plugin-platform/shared/types";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";

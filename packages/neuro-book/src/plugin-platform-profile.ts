@@ -4,20 +4,12 @@
  * 实现；宿主模块表的模块对象按运行位置另放（`backend/plugin-host-modules.ts`、`web/host/plugin-modules.ts`）。
  */
 
-import {createManifestFormat} from "@notnotype/nb-runtime/plugin-manifest";
-import type {PluginPlatform} from "@notnotype/nb-runtime/plugin-manifest";
-import {MARKETPLACE_SIGNATURE} from "@notnotype/nb-plugin-format/format";
+import {NEUROBOOK_DISTRIBUTION} from "@notnotype/nb-plugin-format/neurobook";
 
 import type {PlatformProfile} from "./plugin-platform/shared/profile";
-import {npmVersions} from "./plugin-platform/shared/versions";
 import {SDK_ENTRIES} from "./sdk/entries";
 import type {SdkEntry} from "./sdk/entries";
 import {PLUGIN_API_SINCE, PRODUCT_VERSION} from "./shared/product";
-
-export const NEUROBOOK_PLATFORM: PluginPlatform = {engine: "neurobook", reservedPublishers: ["nbook"]};
-
-/** 清单格式：读、生成清单与内置判断只有这一份。 */
-export const manifestFormat = createManifestFormat(NEUROBOOK_PLATFORM, npmVersions);
 
 /*
  * 宿主与第三方插件共享的模块（docs/specs/runtime/plugin-code-loading.md 输出 2–5）：插件构建时把它们留作外部引用，运行时
@@ -116,20 +108,14 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
 ];
 
 export const NEUROBOOK_PROFILE: PlatformProfile = {
-    format: manifestFormat,
-    productName: "NeuroBook",
+    // 清单格式、产品名与包说明、索引、签名的标记：作者命令与官方市场服务端用同一份。
+    ...NEUROBOOK_DISTRIBUTION,
     productVersion: PRODUCT_VERSION,
     pluginApiSince: PLUGIN_API_SINCE,
     hostFeatures: new Set(HOST_FEATURES),
     registrySchema: "nbook.plugins/v2",
-    packageSchema: "nbook.plugin-package/v1",
-    packageInfoFile: "nbook-plugin.json",
-    packageExtension: ".nbook.zip",
-    marketSchema: "nbook.marketplace/v1",
-    marketSignature: MARKETPLACE_SIGNATURE,
     marketSourcesSchema: "nbook.plugin-markets/v2",
     marketSourcesLegacySchema: "nbook.plugin-markets/v1",
-    marketFile: "nbook-marketplace.json",
     // 官方站上线随版本发布把 live 改成 true（docs/specs/runtime/plugin-marketplace.md 输出 4）；上线前不发请求，不靠“取不到就当没开放”的试探。
     // 官方公钥表：每把带代号。钥在官方站的服务器上生成，公钥随把 `live` 改成 true 的那个版本一起填进来。
     officialMarket: {key: "official", url: "https://market.neurobook.net/nbook-marketplace.json", live: false, urlEnv: "NBOOK_OFFICIAL_MARKET_URL", keys: [], keysEnv: "NBOOK_OFFICIAL_MARKET_KEYS"},

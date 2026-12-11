@@ -18,13 +18,13 @@ import {mkdir, readFile, rename, rm, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
 import {errno, holdLock} from "@notnotype/nb-file-lock";
+import {readMarketplace} from "@notnotype/nb-plugin-format/marketplace";
+import type {MarketBan, MarketIndex} from "@notnotype/nb-plugin-format/marketplace";
 import {readSignatureFile} from "@notnotype/nb-plugin-format/signature";
 import type {SignatureFile} from "@notnotype/nb-plugin-format/signature";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
-import {readMarketplace} from "../../shared/marketplace-format";
-import type {MarketBan, MarketIndex} from "../../shared/marketplace-format";
 import type {PlatformProfile} from "../../shared/profile";
 import {MARKET_KEY_PATTERN} from "./store";
 

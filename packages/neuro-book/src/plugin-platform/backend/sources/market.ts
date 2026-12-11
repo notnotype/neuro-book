@@ -9,16 +9,17 @@
  * 版本项里的下载地址在读索引时已经按“来自应答的地址”核对过（只收 https、不指向私网），这里下载仍按 `remote` 的规则再收一次。
  */
 
-import {installedManifest} from "../version-dir";
+import {PackageInvalidError, unpackPackage} from "@notnotype/nb-plugin-format/archive";
+import {download, DOWNLOAD_LIMITS} from "@notnotype/nb-plugin-format/fetch";
+import {installedManifest, manifestMismatch} from "@notnotype/nb-plugin-format/manifest-file";
+import type {MarketPlugin, MarketVersion} from "@notnotype/nb-plugin-format/marketplace";
+
 import {banFor, bannedVersion} from "../markets/bans";
 import type {MarketBans} from "../markets/bans";
 import type {MarketEntry, MarketFailure, Markets, RefreshOutcome} from "../markets/markets";
 import {MARKET_CACHE_MAX_AGE_MS} from "../markets/markets";
-import type {MarketPlugin, MarketVersion} from "../../shared/marketplace-format";
 import type {Origin} from "../../shared/origin";
-import {PackageInvalidError, unpackPackage} from "./archive";
 import type {AcquireOptions, AcquireResult} from "./acquire";
-import {download, DOWNLOAD_LIMITS} from "./download";
 import {failure, SourceFailureError} from "./failure";
 import type {SourceFailure} from "./failure";
 import {noCompatibleDetail, pickVersion} from "./select";
@@ -182,9 +183,8 @@ function selectAndPlan(spec: MarketSpec, found: Found, confirm: "third-party-mar
             await unpackPackage(downloaded.bytes, directory, {signal});
             // 索引写的与包里的清单对不上：索引是选版本的依据，对不上说明发布有误或被调换。清单本身不合格留给预览报告。
             const manifest = await installedManifest(directory, options.profile.format);
-            if (manifest.ok && (manifest.manifest.id !== item.id || manifest.manifest.version !== item.version)) {
-                throw new PackageInvalidError(`索引写的是 ${item.id}@${item.version}，包里的清单是 ${manifest.manifest.id}@${manifest.manifest.version}`);
-            }
+            const mismatch = manifest.ok ? manifestMismatch("索引", item, manifest.manifest) : null;
+            if (mismatch !== null) throw new PackageInvalidError(mismatch);
         },
     };
 }

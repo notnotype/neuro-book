@@ -12,6 +12,7 @@ import {join} from "node:path";
 
 import {RESTART_STOP_SOURCE, startHostServer} from "@notnotype/nb-host/server";
 import type {DrainClock, ExitCode, HostServerExtension, ProcessEvents} from "@notnotype/nb-host/server";
+import {NEUROBOOK_PLATFORM} from "@notnotype/nb-plugin-format/neurobook";
 import type {Application, StopResult} from "@notnotype/nb-runtime/application";
 import type {DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -27,7 +28,7 @@ import {installedPlugins, NO_PREPARED_PLUGINS} from "nbook/plugin-platform/backe
 import {pluginProblems} from "nbook/plugin-platform/shared/problems";
 import type {PluginsPreparation} from "nbook/plugin-platform/backend/startup";
 import {productPlugins} from "nbook/manifest";
-import {NEUROBOOK_PLATFORM, NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
+import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import type {PluginDescriptor} from "nbook/manifest";
 import {clockKey, runningWorkKey, serverRestartKey, startupEnvKey, stateRootKey, userDirectoriesKey} from "nbook/shared/host";
 import type {ServerRestart} from "nbook/shared/host";

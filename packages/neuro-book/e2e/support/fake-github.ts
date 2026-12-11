@@ -1,7 +1,7 @@
 /**
  * 假 GitHub（docs/specs/runtime/plugin-sources.md 验收 2 与“Smoke”，t03 计划 3.6）：本机的一个 HTTP 服务，只出插件来源用到的两类地址：
  *
- * - `/<o>/<r>/releases.atom`：Release 订阅，条目的先后与格式照真实样本（`src/plugin-platform/backend/sources/fixtures/vuejs-core-releases.atom`），
+ * - `/<o>/<r>/releases.atom`：Release 订阅，条目的先后与格式照真实样本（`packages/nb-plugin-format/src/fixtures/vuejs-core-releases.atom`），
  *   新发布的在最前，至多 10 条；
  * - `/<o>/<r>/releases/download/<标签>/<文件>`：Release 的附件，也就是 `nbooke pack` 打出的插件包与 `nbook-plugin.json`。
  *

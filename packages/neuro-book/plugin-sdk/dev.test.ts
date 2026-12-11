@@ -9,12 +9,12 @@ import type {Subprocess} from "bun";
 import {chmod, mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
 
+import {compareVersions} from "@notnotype/nb-plugin-format/package";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {buildCli} from "../src/cli/testing/build-cli";
 import {writeWorkPlugin} from "../src/cli/testing/work-plugin";
-import {compareVersions} from "../src/plugin-platform/shared/versions";
 import {claimNeuroBook, queryNeuroBook} from "../src/server/instance";
 import type {InstanceInfo} from "../src/server/instance";
 

@@ -8,6 +8,7 @@
 
 import {afterAll, beforeAll, describe, expect, it} from "bun:test";
 import {rm} from "node:fs/promises";
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {Type} from "typebox";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
@@ -18,7 +19,6 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {createApplication} from "nbook/application";
 import {developmentPlugins} from "nbook/development-manifest";
 import {definitionAt, productPlugins, thirdPartyDefinitionAt} from "nbook/manifest";
-import {manifestFormat} from "nbook/plugin-platform-profile";
 import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
 import {commandServiceKey, COMMANDS_POINT, completeCommandDeclaration, completeMenuItemDeclaration} from "nbook/plugins/commands/shared/contracts";
 import type {CommandService} from "nbook/plugins/commands/shared/contracts";

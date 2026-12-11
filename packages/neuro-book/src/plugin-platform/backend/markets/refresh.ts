@@ -8,16 +8,14 @@
  * 这条路不用 ETag：要不要下载由签名里的哈希决定。
  */
 
+import {download, DOWNLOAD_LIMITS} from "@notnotype/nb-plugin-format/fetch";
+import type {Mirror, SourceFetch, Trust} from "@notnotype/nb-plugin-format/fetch";
+import {MARKET_INDEX_MAX_BYTES, readMarketplace} from "@notnotype/nb-plugin-format/marketplace";
+import type {MarketIndex} from "@notnotype/nb-plugin-format/marketplace";
 import {parseSignatureFile, SIGNATURE_FILE_MAX_BYTES, SIGNATURE_SUFFIX} from "@notnotype/nb-plugin-format/signature";
 import type {SignatureFile} from "@notnotype/nb-plugin-format/signature";
 
-import {MARKET_INDEX_MAX_BYTES, readMarketplace} from "../../shared/marketplace-format";
-import type {MarketIndex} from "../../shared/marketplace-format";
-import type {Mirror} from "../../shared/mirrors";
-import type {Trust} from "../../shared/address";
 import type {PlatformProfile} from "../../shared/profile";
-import {download, DOWNLOAD_LIMITS} from "../sources/download";
-import type {SourceFetch} from "../sources/download";
 import type {SourceFailure} from "../sources/failure";
 import {checkSignature} from "./trust";
 import type {MarketSigners, SignatureFailureCode} from "./trust";

@@ -19,21 +19,19 @@ import {tmpdir} from "node:os";
 import {join, resolve} from "node:path";
 import type {Readable} from "node:stream";
 
+import {pickMirror, redactCredentials} from "@notnotype/nb-plugin-format/fetch";
+import type {Mirror} from "@notnotype/nb-plugin-format/fetch";
+import {installedManifest, missingEntries} from "@notnotype/nb-plugin-format/manifest-file";
+import {checkPackageRange, compareVersions, isCanonicalVersion} from "@notnotype/nb-plugin-format/package";
 import {OwnedProcessError, spawnOwnedProcess} from "@notnotype/owned-process";
 import type {OwnedProcessTerminationReason} from "@notnotype/owned-process";
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 
 import type {Origin} from "../../shared/origin";
-import {checkPackageRange} from "../../shared/package-format";
 import type {PlatformProfile} from "../../shared/profile";
-import {compareVersions, isCanonicalVersion} from "../../shared/versions";
-import {redactCredentials} from "../../shared/address";
-import {pickMirror} from "../../shared/mirrors";
-import type {Mirror} from "../../shared/mirrors";
 import {collectCopyRange} from "../copy";
 import {filesOf} from "../inventory";
 import {brief} from "../record";
-import {installedManifest, missingEntries} from "../version-dir";
 import {failure} from "./failure";
 import type {FailureCause, SourceFailure} from "./failure";
 import {noCompatibleDetail, pickVersion} from "./select";

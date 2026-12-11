@@ -6,12 +6,10 @@
  * 只含常量与纯函数：构建预设在 Node 里导入它，不能连带加载宿主的模块；宿主模块表的模块对象另由应用按运行位置提供。
  */
 
-import type {SignatureFormat} from "@notnotype/nb-plugin-format/format";
-import type {ManifestFormat} from "@notnotype/nb-runtime/plugin-manifest";
+import type {DistributionFormat} from "@notnotype/nb-plugin-format/package";
 
-export interface PlatformProfile {
-    /** 按平台建好的清单格式：引擎键、保留发布者与 id 规则（`createManifestFormat`）。 */
-    readonly format: ManifestFormat;
+/** 在分发取值（清单格式、包说明与索引的标记、签名标记，见 `DistributionFormat`）之上加安装与运行要的事实。 */
+export interface PlatformProfile extends DistributionFormat {
     /** 写进给人看的说明，例如“插件要求 <产品名> ^1.0.0”。 */
     readonly productName: string;
     /** 第三方插件 `engines.<引擎键>` 的兼容检查以它为准。 */
@@ -28,16 +26,6 @@ export interface PlatformProfile {
     readonly hostFeatures: ReadonlySet<string>;
     /** 登记表文件的模式标记。已经写进用户的状态根，改了旧文件就读不了。 */
     readonly registrySchema: string;
-    /** 包说明（`package-format.ts`）的模式标记，例如 `<应用>.plugin-package/v1`。写进作者发布的文件，改了旧说明就读不了。 */
-    readonly packageSchema: string;
-    /** 包说明的固定文件名：发布方式（Release、索引）按它找说明，不用先下载整个包。 */
-    readonly packageInfoFile: string;
-    /** 插件包的扩展名，含开头的点，例如 `.<应用>.zip`；包文件名是 `<插件 id>-<版本><扩展名>`。 */
-    readonly packageExtension: string;
-    /** 市场索引（`marketplace-format.ts`）的模式标记，例如 `<应用>.marketplace/v1`。写进市场维护者发布的索引，改了旧索引就读不了。 */
-    readonly marketSchema: string;
-    /** 市场索引签名文件的两个标记（`@notnotype/nb-plugin-format`）。写进市场维护者发布的签名文件。 */
-    readonly marketSignature: SignatureFormat;
     /** 市场源文件（`<状态根>/plugin-sources/markets.json`）现在写的模式标记。 */
     readonly marketSourcesSchema: string;
     /** 还读得懂的上一版市场源文件；读到后第一次写入时升到现在的版本。 */

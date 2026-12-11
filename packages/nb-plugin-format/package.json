@@ -2,7 +2,7 @@
     "name": "@notnotype/nb-plugin-format",
     "version": "0.1.0",
     "private": true,
-    "description": "插件分发的共用格式：应用、nbooke 与官方市场服务端按同一份代码读写，现在是市场索引的签名文件",
+    "description": "插件分发的共用格式与不可信输入的读取：应用、nbooke 与官方市场服务端按同一份代码读写包说明、市场索引与签名，下载、解包、查清单",
     "license": "AGPL-3.0-only",
     "type": "module",
     "engines": {
@@ -10,17 +10,30 @@
     },
     "exports": {
         "./format": "./src/format.ts",
-        "./signature": "./src/signature.ts"
+        "./signature": "./src/signature.ts",
+        "./package": "./src/package.ts",
+        "./marketplace": "./src/marketplace.ts",
+        "./fetch": "./src/fetch.ts",
+        "./archive": "./src/archive.ts",
+        "./manifest-file": "./src/manifest-file.ts",
+        "./github": "./src/github.ts",
+        "./neurobook": "./src/neurobook.ts"
     },
     "scripts": {
         "test": "bun test",
         "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
     },
     "dependencies": {
+        "@notnotype/nb-runtime": "workspace:*",
+        "fast-xml-parser": "^5.11.2",
+        "fflate": "^0.8.3",
+        "semver": "^7.8.5",
         "typebox": "^1.3.6"
     },
     "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
         "@types/bun": "^1.3.14",
+        "@types/semver": "^7.7.1",
         "typescript": "^6.0.3"
     }
 }

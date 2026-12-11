@@ -12,16 +12,19 @@
  *
  * 正文边收边算 sha256、边数字节：超过上限就中止，不先读完再看；sha256 按 `fetch` 交出的字节算（传输层解码之后）。结果放在
  * 内存里：包至多 64 MiB，查询应答至多 1 MiB，落盘与解包是暂存的事。
+ *
+ * 调用方可以依赖：镜像表为空时，注入的 `fetch` 收到的就是逻辑地址，第一跳与每次重定向都是（`new URL` 规范化之后的 `href`）。
+ * 要限定能访问哪些主机、或在测试里把请求改道的调用方，在 `fetch` 外面包一层就够，这里没有专门的选项。
  */
 
 import {createHash} from "node:crypto";
 
-import {addressProblem} from "../../shared/address";
-import type {Trust} from "../../shared/address";
-import {pickMirror} from "../../shared/mirrors";
-import type {Mirror} from "../../shared/mirrors";
-import {failure} from "./failure";
-import type {SourceFailure} from "./failure";
+import {addressProblem} from "./address";
+import type {Trust} from "./address";
+import {failure} from "./download-failure";
+import type {DownloadFailure} from "./download-failure";
+import {pickMirror} from "./mirrors";
+import type {Mirror} from "./mirrors";
 
 /** 上限与截止（docs/specs/runtime/plugin-sources.md 输出 5）。 */
 export const DOWNLOAD_LIMITS = Object.freeze({
@@ -56,22 +59,27 @@ export interface DownloadOptions {
     readonly relaxRemote?: boolean;
     /** 毫秒时钟，换算 `Retry-After` 用。 */
     readonly now?: () => number;
+    /**
+     * 缺省 `GET`。`HEAD` 只问地址在不在：不读正文、不拿应答的 `Content-Length` 与 `limit` 比（它说的是 `GET` 会收到多少），
+     * `sha256` 选项不核对。
+     */
+    readonly method?: "GET" | "HEAD";
 }
 
 export interface DownloadSuccess {
     readonly ok: true;
     /** 最后一跳应答的状态码：200 到 299，或 304（带了条件请求头且没有变）。 */
     readonly status: number;
-    /** 304 时是空的。 */
+    /** 304 与 `HEAD` 时是空的。 */
     readonly bytes: Uint8Array;
-    /** 收到的字节的 sha256，十六进制小写；304 时为 null。 */
+    /** 收到的字节的 sha256，十六进制小写；304 与 `HEAD` 时为 null。 */
     readonly sha256: string | null;
     readonly etag: string | null;
     /** 最后一跳的逻辑地址（替换镜像之前、重定向之后）。 */
     readonly url: string;
 }
 
-export type DownloadResult = DownloadSuccess | SourceFailure;
+export type DownloadResult = DownloadSuccess | DownloadFailure;
 
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
@@ -104,7 +112,7 @@ export async function download(url: string, options: DownloadOptions): Promise<D
     const overflow = new AbortController();
     const signals = [deadline, overflow.signal, ...(options.signal === undefined ? [] : [options.signal])];
     const signal = AbortSignal.any(signals);
-    const interrupted = (): SourceFailure => {
+    const interrupted = (): DownloadFailure => {
         if (options.signal?.aborted === true) return failure("source-unreachable", "请求已取消", {cause: "cancelled"});
         if (deadline.aborted) return failure("source-unreachable", "请求超时", {cause: "timeout"});
         return failure("source-unreachable", `应答超过 ${String(options.limit)} 字节的上限`, {cause: "too-large"});
@@ -139,7 +147,7 @@ export async function download(url: string, options: DownloadOptions): Promise<D
 
         let response: Response;
         try {
-            response = await options.fetch(actual.href, {redirect: "manual", signal, ...(options.headers === undefined ? {} : {headers: {...options.headers}})});
+            response = await options.fetch(actual.href, {redirect: "manual", signal, ...(options.method === "HEAD" ? {method: "HEAD"} : {}), ...(options.headers === undefined ? {} : {headers: {...options.headers}})});
         } catch (error) {
             if (signal.aborted) return interrupted();
             const egress = egressCodeOf(error);
@@ -165,7 +173,7 @@ export async function download(url: string, options: DownloadOptions): Promise<D
 }
 
 /** 最后一跳的应答：按状态码分类，成功时读正文。 */
-async function finish(response: Response, logical: URL, options: DownloadOptions, now: () => number, interrupted: () => SourceFailure, signal: AbortSignal, overflow: AbortController): Promise<DownloadResult> {
+async function finish(response: Response, logical: URL, options: DownloadOptions, now: () => number, interrupted: () => DownloadFailure, signal: AbortSignal, overflow: AbortController): Promise<DownloadResult> {
     const status = response.status;
     if (status === 304) {
         await response.body?.cancel().catch(() => undefined);
@@ -180,6 +188,11 @@ async function finish(response: Response, logical: URL, options: DownloadOptions
         }
         if (status === 404 || status === 410) return failure("source-not-found", `${logical.href} 不存在（${String(status)}）`, {status});
         return failure("source-unreachable", `${logical.hostname} 应答了 ${String(status)}`, {cause: "status", status});
+    }
+
+    if (options.method === "HEAD") {
+        await response.body?.cancel().catch(() => undefined);
+        return {ok: true, status, bytes: new Uint8Array(0), sha256: null, etag: response.headers.get("etag"), url: logical.href};
     }
 
     const declared = Number(response.headers.get("content-length") ?? Number.NaN);

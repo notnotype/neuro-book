@@ -5,6 +5,7 @@
 
 import {join} from "node:path";
 
+import {installedManifest} from "@notnotype/nb-plugin-format/manifest-file";
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 import {previewBlocked} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
@@ -15,7 +16,6 @@ import type {BlockedPlugin} from "nbook/plugin-platform/shared/types";
 import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
 
 import {readRecord} from "./record";
-import {installedManifest} from "./version-dir";
 
 /** 预览给出的原因：别的位置提供（`location-mismatch`）对用户来说也是“这里不再提供”；提供方失败在预览里推不出来。 */
 function previewReason(reason: string): BlockedPlugin["reason"] {

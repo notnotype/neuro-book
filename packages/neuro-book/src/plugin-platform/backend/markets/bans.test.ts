@@ -7,12 +7,13 @@ import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 import {mkdir, readFile, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {versionInBanRange} from "@notnotype/nb-plugin-format/package";
+
 import {ACME_PROFILE} from "../../testing/profile";
 import {marketIndexDocument} from "../../testing/fake-market";
 import {marketsWorld} from "../../testing/markets-world";
 import type {MarketsWorld} from "../../testing/markets-world";
 import type {Origin} from "../../shared/origin";
-import {versionInBanRange} from "../../shared/versions";
 import {banFor, bannedVersion, marketUrlOf, readMarketBans} from "./bans";
 import type {MarketBans} from "./bans";
 import {BAN_NOTICES_FILE, ackNotice, pendingNotices, syncNotices} from "./notices";

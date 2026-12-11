@@ -17,9 +17,10 @@ import {existsSync} from "node:fs";
 import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {basename, dirname, join, relative, resolve, sep} from "node:path";
 
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {ID_SEGMENT_RULE, isIdSegment} from "@notnotype/nb-runtime/plugin-manifest";
 
-import {manifestFormat, NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
+import {NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
 
 const SDK_PACKAGE = "@notnotype/nb-plugin-sdk";
 

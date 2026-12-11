@@ -4,11 +4,11 @@
  */
 
 import type {HostRoute} from "@notnotype/nb-host/server";
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import type {DiagnosticInput} from "@notnotype/nb-runtime/diagnostics";
 
 import type {InstalledPlugin} from "nbook/plugin-platform/backend/installed";
 import {pluginCatalogHandler, pluginFileHandler} from "nbook/plugin-platform/backend/plugin-files";
-import {manifestFormat} from "nbook/plugin-platform-profile";
 import {PLUGIN_CATALOGS_ROUTE, PLUGIN_FILES_ROUTE} from "nbook/plugin-platform/shared/plugin-files";
 
 export function createPluginFilesRoute(installed: ReadonlyArray<InstalledPlugin>, record: (input: DiagnosticInput) => void): HostRoute {

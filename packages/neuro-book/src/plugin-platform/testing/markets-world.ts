@@ -6,11 +6,11 @@
 import {mkdir, rm} from "node:fs/promises";
 import {join} from "node:path";
 
+import type {Mirror} from "@notnotype/nb-plugin-format/fetch";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {createMarkets} from "../backend/markets/markets";
 import type {Markets} from "../backend/markets/markets";
-import type {Mirror} from "../shared/mirrors";
 import type {PlatformProfile} from "../shared/profile";
 import {ACME_PROFILE} from "./profile";
 import {FakeMarket} from "./fake-market";

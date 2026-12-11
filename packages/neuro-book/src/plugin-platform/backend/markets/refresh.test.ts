@@ -7,13 +7,13 @@ import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 import {writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {MARKET_INDEX_MAX_BYTES} from "@notnotype/nb-plugin-format/marketplace";
 import {generateSigningKey} from "@notnotype/nb-plugin-format/signature";
 
 import {ACME_PROFILE} from "../../testing/profile";
 import {marketIndexDocument, marketVersionItem} from "../../testing/fake-market";
 import {marketsWorld} from "../../testing/markets-world";
 import type {MarketsWorld} from "../../testing/markets-world";
-import {MARKET_INDEX_MAX_BYTES} from "../../shared/marketplace-format";
 import type {PlatformProfile} from "../../shared/profile";
 import {readBans, readCache} from "./cache";
 

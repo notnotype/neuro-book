@@ -11,6 +11,7 @@ import {writeSync} from "node:fs";
 
 import {startServerHost} from "@notnotype/nb-host/server";
 import type {FatalKind, ProcessEvents, ServerHost} from "@notnotype/nb-host/server";
+import {NEUROBOOK_PLATFORM} from "@notnotype/nb-plugin-format/neurobook";
 import type {StartupResult} from "@notnotype/nb-runtime/application";
 import {createDiagnosticsStore, mechanismObservers, recordingEmergency, serializeDiagnosticError} from "@notnotype/nb-runtime/diagnostics";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -27,7 +28,6 @@ import {createRunningWork} from "nbook/server/running-work";
 import {clockKey, runningWorkKey} from "nbook/shared/host";
 import {currentProjectKey} from "nbook/shared/projects";
 import {pluginVersionSatisfies} from "nbook/plugin-platform/shared/versions";
-import {NEUROBOOK_PLATFORM} from "nbook/plugin-platform-profile";
 
 import type {ProjectConfig} from "./config";
 import {manifestProjectPlugins} from "./plugins";

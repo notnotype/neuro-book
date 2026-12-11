@@ -3,10 +3,10 @@
  * 任何一个应用（design 见 w00027 t13）。
  */
 
+import {npmVersions} from "@notnotype/nb-plugin-format/package";
 import {createManifestFormat} from "@notnotype/nb-runtime/plugin-manifest";
 
 import type {PlatformProfile} from "../shared/profile";
-import {npmVersions} from "../shared/versions";
 
 export const ACME_PROFILE: PlatformProfile = {
     format: createManifestFormat({engine: "acme", reservedPublishers: ["acme"]}, npmVersions),

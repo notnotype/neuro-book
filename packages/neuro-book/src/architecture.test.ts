@@ -127,6 +127,13 @@ const PACKAGE_SIDES: ReadonlyArray<{readonly specifier: string; readonly side: "
     {specifier: "@notnotype/nb-models/core", side: "backend"},
     {specifier: "@notnotype/nb-plugin-format/format", side: "neutral"},
     {specifier: "@notnotype/nb-plugin-format/signature", side: "backend"},
+    {specifier: "@notnotype/nb-plugin-format/package", side: "neutral"},
+    {specifier: "@notnotype/nb-plugin-format/marketplace", side: "neutral"},
+    {specifier: "@notnotype/nb-plugin-format/neurobook", side: "neutral"},
+    {specifier: "@notnotype/nb-plugin-format/fetch", side: "backend"},
+    {specifier: "@notnotype/nb-plugin-format/archive", side: "backend"},
+    {specifier: "@notnotype/nb-plugin-format/manifest-file", side: "backend"},
+    {specifier: "@notnotype/nb-plugin-format/github", side: "backend"},
     {specifier: "@notnotype/nb-page-agent", side: "web"},
     {specifier: "@notnotype/nb-page-agent/api", side: "neutral"},
     {specifier: "@notnotype/nb-page-agent/attrs", side: "neutral"},
@@ -187,9 +194,10 @@ function violationsOf(uses: ReadonlyArray<ImportUse>): string[] {
  * 通用的第三方插件管理（`src/plugin-platform/`，docs/modules/monorepo-boundaries.md）：将来要抽成通用包的部分，只依赖内核与
  * 列名的通用件，不引用应用的插件、合同与档案；“这是哪个应用”的事实都由调用方交来的平台档案给出，源码里不写应用名。
  * 构建预设所在的 `build/` 另可以用打包器。测试与 `testing/` 不受限。
+ * nb-plugin-format 的 `./neurobook` 不在列：它是应用的取值。
  * `@notnotype/owned-process`：git 来源（`backend/sources/git.ts`）经它起子进程，中止时整棵进程树一起结束。
  */
-const PLATFORM_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/[a-z-]+|@notnotype\/nb-file-lock|@notnotype\/owned-process|@notnotype\/nb-plugin-format\/(?:format|signature)|typebox|typebox\/value|semver|fflate|fast-xml-parser|bun|node:.+)$/u;
+const PLATFORM_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/[a-z-]+|@notnotype\/nb-file-lock|@notnotype\/owned-process|@notnotype\/nb-plugin-format\/(?:format|signature|package|marketplace|fetch|archive|manifest-file|github)|typebox|typebox\/value|semver|fflate|fast-xml-parser|bun|node:.+)$/u;
 const PLATFORM_BUILD_PACKAGES = /^(?:vite|rolldown|@vitejs\/plugin-vue|vue\/compiler-sfc|@iconify\/utils)$/u;
 const APP_NAMES = /nbook|neurobook/iu;
 
@@ -238,6 +246,7 @@ describe("通用插件管理的边界", () => {
             use("plugin-platform/shared/types.ts", "vue"),
             // 锁一律经 nb-file-lock 取，锁参数只有一份。
             use("plugin-platform/backend/startup.ts", "proper-lockfile"),
+            use("plugin-platform/backend/record.ts", "@notnotype/nb-plugin-format/neurobook"),
         ];
         expect(cases.map((item) => platformViolations([item]).length)).toEqual(cases.map(() => 1));
         expect(platformViolations([

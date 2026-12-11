@@ -9,13 +9,14 @@ import {join} from "node:path";
 
 import {afterAll, beforeAll, beforeEach, describe, expect, it} from "bun:test";
 
+import {download} from "@notnotype/nb-plugin-format/fetch";
+import type {Mirror, SourceFetch} from "@notnotype/nb-plugin-format/fetch";
+import {atomUrl, releaseAssetUrl} from "@notnotype/nb-plugin-format/github";
+import type {PackageInfo} from "@notnotype/nb-plugin-format/package";
+
 import {FAKE_ATOM, FAKE_ATOM_TAGS, FakeGithub} from "../../testing/fake-github";
 import {ACME_PROFILE} from "../../testing/profile";
-import type {PackageInfo} from "../../shared/package-format";
-import type {Mirror} from "../../shared/mirrors";
-import {download} from "./download";
-import type {SourceFetch} from "./download";
-import {atomUrl, downloadGithubPackage, githubOrigin, listReleaseTags, parseAtomTags, releaseAssetUrl, resolveGithub} from "./github";
+import {downloadGithubPackage, githubOrigin, listReleaseTags, parseAtomTags, resolveGithub} from "./github";
 import type {GithubCache, GithubOptions, GithubPlan} from "./github";
 import {noCompatibleDetail} from "./select";
 
