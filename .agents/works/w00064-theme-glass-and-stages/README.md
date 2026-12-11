@@ -25,3 +25,4 @@ updated: 2026-12-09
 
 - 先调研分叉的接口形状（以那个插件的源码为准；分叉本身的源码拿不到时只按插件的用法推），与 nb-ui 现有的主题变量、仓库里玻璃材质的 Lab 实验（提交历史里的 `experiment(lab): make the content surfaces glass too` 等）对照。
 - 外观要走设计评审（`.agents/skills/design-review`）。
+- 宿主特性（w00038 t07 已合入）：做进官方后，把新贡献点 id 与新字段（`workbench.themes/glass` 这样的写法）加进平台档案的宿主特性表 `HOST_FEATURES`。名字是官方与分叉共用的：只有声明形状与分叉版一致才沿用 `workbench.theme-stages`、`glass` 这些名字，否则另起名，不然分叉版构建的插件会被官方版当成兼容。在那之前，官方版读分叉版的主题时忽略这两个字段（主题宽容读取）。
