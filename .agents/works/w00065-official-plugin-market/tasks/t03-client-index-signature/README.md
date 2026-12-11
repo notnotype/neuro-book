@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-client-index-signature
-status: active
+status: done
 updated: 2026-12-11
 ---
 
@@ -11,7 +11,7 @@ updated: 2026-12-11
 
 NeuroBook 内置官方市场公钥，刷新官方索引时校验签名、拒绝过期与回退的索引；添加时填了公钥的第三方市场照同样规则校验，没填的不变。给市场维护者 `nbooke market keygen` 与 `sign`。
 
-合同：[`runtime.plugin-marketplace`](../../../../../docs/specs/runtime/plugin-marketplace.md) 输出 18 到 23、验收场景 11 到 14（现在是 planned）；[官方插件市场提案](../../../../../docs/proposals/official-plugin-market.md)、[ADR 0071](../../../../../docs/adr/0071-official-plugin-market-artifacts-and-signed-index.md)。
+合同：[`runtime.plugin-marketplace`](../../../../../docs/specs/runtime/plugin-marketplace.md) 输出 18 到 23、验收场景 11 到 14（2026-12-11 晋升 implemented）；[官方插件市场提案](../../../../../docs/proposals/official-plugin-market.md)、[ADR 0071](../../../../../docs/adr/0071-official-plugin-market-artifacts-and-signed-index.md)。
 
 ## 当前状态
 
@@ -39,6 +39,10 @@ NeuroBook 内置官方市场公钥，刷新官方索引时校验签名、拒绝�
 - 缩短后的两条市场失败原因没有在 Lab 里按真实字体复核两行放不放得下，全文在悬停提示里。
 - `src/sdk/sdk.test.ts` 有 2 条在 master 上就失败（SDK 组件清单缺 nb-ui 的 `Link` 等），与本 Task 无关，没有修。
 
+## 收尾
+
+2026-12-11 合入后：在主工作区跑 `release:smoke` 通过。Spec 晋升前逐句核对（Opus）发现代码没有缺陷、三处挡住晋升：一句写错（不认识版本的市场源文件并不是“只读”，而是整份读不懂、不覆盖）与两处没有测试（过期缓存照常可用、`add` 的公钥经远程合同传到）。补了三条用例（`dddfc67ae`，两处变异被抓到），Spec 里写少与措辞过实的几句一并改了，签名部分晋升。核对里另外几条轻的缺测试没有补：市场层翻转签名字节、换索引地址后的代号、签名记录写坏时的诊断、下载不带缓存条件、内置表非空时环境变量替换它、`keygen` 的钥 id 一行。
+
 ## 下一步
 
-按 [writing-specs](../../../../skills/writing-specs/SKILL.md) 逐条核对输出 18 到 23 与场景 11 到 14，对得上就晋升 implemented。
+无。官方公钥表在市场服务端上线、生成第一代钥时填（见 [t02 计划](../t02-market-server/plan.md) 第 12 节末尾）。

@@ -14,7 +14,7 @@ owners:
 让用户从插件市场浏览、搜索、安装与更新第三方插件。一个市场就是一份 JSON 索引，用户按地址添加第三方市场；官方市场预先配好。市场可以封禁已发布的版本：被封禁的版本下一次启动起不再加载，并通知用户。插件包、选版本、下载与镜像、检查更新沿用 [`runtime.plugin-sources`](plugin-sources.md)；安装与确认沿用 [`runtime.plugin-install`](plugin-install.md)。
 
 不承诺：
-- 发布者认证的校验、评级的显示：索引里的这些字段现在只保留、不解释（[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 第 4 条）。签名的校验见输出 18 到 22（planned，[ADR 0071](../../adr/0071-official-plugin-market-artifacts-and-signed-index.md)）。
+- 发布者认证的校验、评级的显示：索引里的这些字段现在只保留、不解释（[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 第 4 条）。签名的校验见输出 18 到 22（[ADR 0071](../../adr/0071-official-plugin-market-artifacts-and-signed-index.md)）。
 - 付费插件、权限沙箱；分类浏览与排行；索引分页与增量更新；企业白名单与禁用第三方市场的策略；自动更新。
 - Agent 搜索市场与提议安装（后续另定）。
 
@@ -29,9 +29,9 @@ owners:
 - **官方市场**：预先配好、不能删的那个市场，key 为 `official`。
 - **封禁**：索引里按 id 与版本范围列出的“不能再用”。
 - **下架**：插件从索引里消失。已安装的照常用。
-- **签名文件**（planned）：与索引放在一起的 `<索引地址>.sig`，格式 `nbook.marketplace-signature/v1`，由 [`site.market`](../site/market.md) 输出 13 定义。
-- **带签名的市场**（planned）：官方市场，以及添加时填了公钥的第三方市场。
-- **公钥表**（planned）：应用内置的官方公钥，每把带代号（递增的整数）。钥 id 由公钥算出（[`site.market`](../site/market.md) 输出 13）。
+- **签名文件**：与索引放在一起的 `<索引地址>.sig`，格式 `nbook.marketplace-signature/v1`，由 [`site.market`](../site/market.md) 输出 13 定义。
+- **带签名的市场**：官方市场，以及添加时填了公钥的第三方市场。
+- **公钥表**：应用内置的官方公钥，每把带代号（递增的整数）。钥 id 由公钥算出（[`site.market`](../site/market.md) 输出 13）。
 
 ## 输入与前置条件
 
@@ -140,23 +140,23 @@ owners:
     - 用户点“添加”之前不联网、不写市场源，之后同输出 2；
     - 拒收、忙时与拿不到命令服务的处理同 plugin-sources 输出 24；市场正在刷新或写入、添加对话框开着且里面已有输入、或移除确认框开着时算忙。
 
-### 签名（planned）
+### 签名
 
 18. **刷新带签名的市场。** 签名文件的地址是索引地址的路径末尾加 `.sig`（查询串保留），与索引一样经镜像表。没有签名记录的缓存，对带签名的市场当作没有。按顺序：
     1. 取签名文件，不带缓存条件，至多 4 KiB；
-    2. 验签：签名文件缺失或不合格、钥 id 不认识、验签不过，都是 `index-signature-invalid`；
+    2. 验签：签名文件缺失（404）或不合格、钥 id 不认识、验签不过，都是 `index-signature-invalid`；别的原因取不到它，照取不到索引报 `market-unreachable`；
     3. 查时效（输出 20）；
-    4. `indexSha256` 与缓存里索引的哈希相同时，不下载索引，只更新缓存里的签名文件与时刻；不同时下载索引（不带缓存条件），在解析之前按原始字节算 sha256，对不上时再取一次，还对不上是 `index-signature-invalid`；
-    5. 全部通过后，一次写入缓存的索引、哈希、签名文件与封禁文件；写入前再比一次 `generatedAt`，不拿较旧的一份覆盖较新的。
+    4. `indexSha256` 与缓存里索引的哈希相同时，不下载索引，只更新缓存里的签名文件与时刻（封禁文件按缓存里的索引重写，钥代号变大时照记）；不同时下载索引（不带缓存条件），在解析之前按原始字节算 sha256，对不上时再取一次，还对不上是 `index-signature-invalid`；
+    5. 全部通过后，在这个市场的缓存锁里写入钥代号、封禁文件和缓存（索引与签名文件），缓存最后写；写入前再比一次 `generatedAt`，不拿较旧的一份覆盖较新的。
 
     任一步失败都沿用旧缓存，市场源状态按输出 5 记为“旧副本”或“失败”。官方市场开放后一律按这条刷新，没有不验签的退路。
 19. **官方公钥表与代号。** 官方市场只认公钥表里的钥。钥 id 不在表里时，说明写“需要更新 NeuroBook”。客户端接受过代号为 n 的钥签出的官方索引之后，代号小于 n 的钥对官方市场不再有效，重启后也一样。记下的代号与索引地址绑定，缓存损坏或删除不影响它。
 20. **时效。** 签名文件的 `generatedAt` 早于缓存里的，拒收（`index-signature-invalid`，说明写“比已有的索引旧”）；比本机时间晚 24 小时以上的，拒收（`index-expired`，说明提示检查本机时钟）；已过 `validUntil` 的，拒收（`index-expired`）。已缓存的索引过了 `validUntil` 照常使用：浏览、安装、检查更新与封禁都照旧。
 21. **第三方市场的公钥。** 添加市场时可以给公钥，写法 `ed25519:<32 字节公钥的 base64>`：命令行 `plugin market add <地址> --key <公钥>`，插件页“添加市场”对话框里的可选一栏。给了公钥的市场按输出 18 刷新（输出 19 的代号规则不适用），添加时第一次取索引就要验签通过，不通过不写入；没给的照旧不验。要换钥就移除后重新添加。公钥写法不对（含空串）时报 `public-key-invalid`，不联网。外部链接添加市场（输出 17）不接受公钥参数，带了就拒收。不信索引或签名文件里自报的公钥。
-22. **测试公钥。** 只有设了 `NBOOK_OFFICIAL_MARKET_URL` 时，`NBOOK_OFFICIAL_MARKET_KEYS` 给出的公钥表才生效，并替换内置的表；没设地址时这个变量被忽略。写法是 JSON 数组 `[{"generation": 1, "publicKey": "ed25519:<base64>"}]`；写错时当作空表（官方市场一把钥也不认）并记诊断。
+22. **测试公钥。** 只有设了 `NBOOK_OFFICIAL_MARKET_URL` 时，`NBOOK_OFFICIAL_MARKET_KEYS` 给出的公钥表才生效，并替换内置的表；没设地址时这个变量被忽略；设了地址、这个变量没设或是空串时，用内置的表。写法是 JSON 数组 `[{"generation": 1, "publicKey": "ed25519:<base64>"}]`；写错时当作空表（官方市场一把钥也不认）并记诊断。
 23. **签名命令。** 给维护市场的人：
     - `nbooke market keygen [--out <文件>]`：生成一对 Ed25519 钥匙。私钥以 PKCS#8 PEM 写进 `--out`（缺省 `./nbook-market.key`），只有本人可读（Windows 上沿用所在目录的权限）；文件已在时不覆盖、以失败退出。标准输出给出公钥（`ed25519:<base64>`）与钥 id。私钥就是标准的 Ed25519 PKCS#8 PEM，用别的工具生成的也能用。
-    - `nbooke market sign <索引文件> --key <私钥文件>`：在索引旁边写出 `<索引文件>.sig`，格式与有效期同 [`site.market`](../site/market.md) 输出 13；索引不是 `nbook.marketplace/v1` 时拒签。
+    - `nbooke market sign <索引文件> --key <私钥文件>`：在索引旁边写出 `<索引文件>.sig`，格式与有效期同 [`site.market`](../site/market.md) 输出 13；索引不是 `nbook.marketplace/v1`、超过索引的大小上限或顶层不合格时拒签。
 
 ## 状态与转换
 
@@ -174,9 +174,9 @@ owners:
 
 ## 副作用与数据
 
-- 市场源 `<状态根>/plugin-sources/markets.json`（`nbook.plugin-markets/v1`）：`official: {enabled}`、`markets: [{key, url, addedAt}]`。（planned）升到 `nbook.plugin-markets/v2`，第三方市场项加可选的 `publicKey`；读到不认识的版本时只读不写，改动报 `markets-file-failed`，免得旧版应用改写时把公钥丢掉。服务端与命令行都写，加锁替换。不做成普通设置项：设置窗口的通用表单会绕过第三方警告。
-- 缓存 `<状态根>/plugin-sources/markets/<key>.json`：内容是 `{url, etag, fetchedAt, index, problems, error}`，`error` 是最近一次刷新失败的码、说明与时刻（成功时为 null），所以服务端与命令行看到的“旧副本”状态一致。另有 `<key>.bans.json`，只存取得它的索引地址与封禁列表，启动时只读它；文件里的地址与市场源里现在的不同时，这份封禁不算数。（planned）带签名的市场，缓存另存索引原始字节的 sha256 与签名文件。缓存坏了当作没有，记一条诊断，不会因此停用插件。
-- （planned）官方市场接受过的最大钥代号单独存 `<状态根>/plugin-sources/markets/<key>.generation.json`（带索引地址）。
+- 市场源 `<状态根>/plugin-sources/markets.json`：`official: {enabled}`、`markets: [{key, url, addedAt}]`。现在写 `nbook.plugin-markets/v2`，第三方市场项多一个可选的 `publicKey`；v1 的文件照常读，第一次写入时升版。不认识的版本按读不懂处理：列出与改动都报 `markets-file-failed`，不覆盖它。服务端与命令行都写，加锁替换。不做成普通设置项：设置窗口的通用表单会绕过第三方警告。
+- 缓存 `<状态根>/plugin-sources/markets/<key>.json`：内容是 `{url, etag, fetchedAt, index, problems, error}`，`error` 是最近一次刷新失败的码、说明与时刻（成功时为 null），所以服务端与命令行看到的“旧副本”状态一致。另有 `<key>.bans.json`，只存取得它的索引地址与封禁列表，启动时只读它；文件里的地址与市场源里现在的不同时，这份封禁不算数。带签名的市场，缓存另存这份索引的签名文件（其中 `indexSha256` 是索引原始字节的哈希）。缓存坏了当作没有，记一条诊断，不会因此停用插件。
+- 官方市场接受过的最大钥代号单独存 `<状态根>/plugin-sources/markets/<key>.generation.json`（带索引地址）。
 - 待通知 `<状态根>/plugin-sources/ban-notices.json`。
 
 ## 失败与恢复
@@ -190,15 +190,15 @@ owners:
 | `source-ambiguous` | 几个第三方市场都有这个 id | 写成 `<key>:<id>` |
 | `plugin-banned` | 要装的版本被封禁 | 换一个版本，或不装 |
 | `market-official` | 试图移除官方市场 | 改用停用 |
-| `index-signature-invalid`（planned） | 带签名的市场：签名文件缺失或不合格、钥不认识、验签不过、索引与签名不一致，或比已有的索引旧 | 重试；钥不认识时更新 NeuroBook；第三方市场联系维护者或重新添加 |
-| `index-expired`（planned） | 带签名的市场：索引已过期，或签发时刻比本机时间晚太多 | 检查本机时钟；联系市场维护者 |
-| `public-key-invalid`（planned） | 添加市场时给的公钥写法不对 | 照 `ed25519:<base64>` 改 |
-| `markets-file-failed` | 市场源文件读不懂或写不进（不覆盖它）；（planned）刷新结果里带市场 key 的这个码是那个市场的缓存写不进 | 看说明，修好或移走那个文件；缓存写不进时稍后重试 |
+| `index-signature-invalid` | 带签名的市场：签名文件缺失或不合格、钥不认识、验签不过、索引与签名不一致，或比已有的索引旧 | 重试；钥不认识时更新 NeuroBook；第三方市场联系维护者或重新添加 |
+| `index-expired` | 带签名的市场：索引已过期，或签发时刻比本机时间晚太多 | 检查本机时钟；联系市场维护者 |
+| `public-key-invalid` | 添加市场时给的公钥写法不对 | 照 `ed25519:<base64>` 改 |
+| `markets-file-failed` | 市场源文件读不懂或写不进（不覆盖它）；刷新结果里带市场 key 的这个码是那个市场的缓存写不进 | 看说明，修好或移走那个文件；缓存写不进时稍后重试 |
 | `source-invalid` | 添加市场时给的既不是合格的地址（见输入的“添加市场的写法”）也不是 `o/r` | 改写法 |
 
 ## 边界与兼容
 
-- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。（planned）签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。（planned）远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid`、`index-expired` 与 `public-key-invalid`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
+- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid`、`index-expired` 与 `public-key-invalid`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
 - 远程合同：
   - 新增 `nbook.plugins/markets`（版本 1）：`list`、`add`、`remove`、`setOfficialEnabled`、`refresh`、`browse`、`search`。其中会改东西的方法只允许插件所有者。
   - `nbook.plugins/registry` 升到版本 9：新增 `notices`、`ackNotice` 与事件 `noticesChanged`，列表项加 `banned`。
@@ -232,27 +232,27 @@ owners:
 8. **搜索。** 匹配与排序正确。
 9. **命令行。** 用真实进程跑 `market …`、`search`，以及按 id 安装。
 10. **外部链接添加市场。** 假壳派发 `nbook://market/add?url=https://example.com/index.json`：插件分区的市场页打开，添加框预填这个地址，有第三方警告与外部链接的提示，焦点在“取消”；此刻没有网络请求、没有写市场源；点“添加”后取索引、校验、写入。`http://127.0.0.1/…`、`o/r`、带口令的地址、重复的 `url`、带 `#` 的各拒收并通知；市场正在刷新时来的链接被丢弃并通知。
-11. **官方索引验签（planned）。** 假官方市场经环境变量与测试公钥接入：签好的索引能浏览与安装；签名被改一个字节、钥 id 不认识、签名文件缺失、索引与签名不一致，各报 `index-signature-invalid` 并沿用旧缓存；回放一份更旧的签名文件被拒；索引未变时只取签名文件、不重下索引；缓存过期后照常浏览与安装。
-12. **换钥（planned）。** 假官方市场先用代号 1 的钥、再用代号 2 的钥签；之后再给代号 1 签的索引被拒，重启后仍被拒。
-13. **第三方市场的公钥（planned）。** 带 `--key` 添加的市场按签名刷新，钥不对时添加失败、不写入；不带公钥的照旧；外部链接带公钥参数被拒收；v1 的市场源文件照常读，第一次写入时升到 v2。
-14. **签名命令（planned）。** `nbooke market keygen` 出的钥给一份本机索引签名；按那个公钥添加这个市场成功。改动索引后不重签：已添加的刷新后仍是旧内容（签名没变，不重下索引，见输出 18），新添加报 `index-signature-invalid`；重签后刷新取到新内容。
+11. **官方索引验签。** 假官方市场经环境变量与测试公钥接入：签好的索引能浏览与安装；签名被改一个字节、钥 id 不认识、签名文件缺失、索引与签名不一致，各报 `index-signature-invalid` 并沿用旧缓存；回放一份更旧的签名文件被拒；索引未变时只取签名文件、不重下索引；缓存过期后照常浏览与安装。
+12. **换钥。** 假官方市场先用代号 1 的钥、再用代号 2 的钥签；之后再给代号 1 签的索引被拒，重启后仍被拒。
+13. **第三方市场的公钥。** 带 `--key` 添加的市场按签名刷新，钥不对时添加失败、不写入；不带公钥的照旧；外部链接带公钥参数被拒收；v1 的市场源文件照常读，第一次写入时升到 v2。
+14. **签名命令。** `nbooke market keygen` 出的钥给一份本机索引签名；按那个公钥添加这个市场成功。改动索引后不重签：已添加的刷新后仍是旧内容（签名没变，不重下索引，见输出 18），新添加报 `index-signature-invalid`；重签后刷新取到新内容。
 
-Smoke：`e2e/plugin-marketplace.e2e.ts` 用环境变量接入一个假官方市场，几个用例各起各的：浏览、搜索与安装（重启后插件出现）、发布新版本后更新、索引里加封禁后刷新出通知与重启后不加载、官方市场上线前、市场源的添加与移除。
+Smoke：`e2e/plugin-marketplace.e2e.ts` 用环境变量与测试公钥接入一个假官方市场，几个用例各起各的：浏览、搜索与安装（重启后插件出现）、发布新版本后更新、索引里加封禁后刷新出通知与重启后不加载、官方索引签名对不上时沿用旧副本、官方市场上线前、市场源的添加与移除。
 
 ## 实现合同
 
-- **公开入口**：远程合同 `nbook.plugins/markets`（版本 1）与 `nbook.plugins/registry`（版本 9）的市场与封禁部分、服务键 `pluginMarketsKey`（`search`），都在 `packages/neuro-book/src/plugins/plugins/shared/contracts.ts`；命令行 `nbook plugin market …`、`nbook plugin search`（[`runtime.cli`](cli.md)）；状态根 `plugin-sources/` 下的 `markets.json`、`markets/<key>.json`、`markets/<key>.bans.json`、`ban-notices.json`。插件平台里的 `createMarkets`、`createMarketSearch`、`readMarketBans`、`banFor`、`syncNoticesFromRegistry` 是应用内的装配点，不是包的公开接口。
-- **owner 与依赖方向**：owner 是 `plugin-platform`。平台层（`src/plugin-platform/backend/markets/`、`backend/sources/market.ts`、`shared/marketplace-format.ts`）只依赖平台档案、下载与镜像（[`runtime.plugin-sources`](plugin-sources.md)）与 `@notnotype/nb-file-lock`，不依赖插件管理插件与命令行；服务端由内置插件 `nbook.plugins` 装配（网络出口、镜像设置、时钟、停止信号），命令行在 `src/cli/plugin.ts` 用同一个 `createMarkets` 装配，两边读写同一批文件。启动时的封禁判断只读 `.bans.json`（`src/plugin-platform/backend/startup.ts`），不读整份索引。
+- **公开入口**：远程合同 `nbook.plugins/markets`（版本 2）与 `nbook.plugins/registry`（版本 10）的市场与封禁部分、服务键 `pluginMarketsKey`（`search`），都在 `packages/neuro-book/src/plugins/plugins/shared/contracts.ts`；命令行 `nbook plugin market …`（`add` 带 `--key`）、`nbook plugin search`（[`runtime.cli`](cli.md)）与作者工具 `nbooke market keygen`、`sign`；签名文件的读、验与签在 `@notnotype/nb-plugin-format` 的 `./format`、`./signature`；环境变量 `NBOOK_OFFICIAL_MARKET_URL` 与 `NBOOK_OFFICIAL_MARKET_KEYS`；状态根 `plugin-sources/` 下的 `markets.json`、`markets/<key>.json`、`markets/<key>.bans.json`、`markets/<key>.generation.json`、`ban-notices.json`。插件平台里的 `createMarkets`、`createMarketSearch`、`readMarketBans`、`banFor`、`syncNoticesFromRegistry` 是应用内的装配点，不是包的公开接口。
+- **owner 与依赖方向**：owner 是 `plugin-platform`。平台层（`src/plugin-platform/backend/markets/`、`backend/sources/market.ts`、`shared/marketplace-format.ts`）只依赖平台档案、下载与镜像（[`runtime.plugin-sources`](plugin-sources.md)）、`@notnotype/nb-file-lock` 与 `@notnotype/nb-plugin-format`（`./signature` 只在后端，`src/architecture.test.ts` 锁定），不依赖插件管理插件与命令行；服务端由内置插件 `nbook.plugins` 装配（网络出口、镜像设置、时钟、停止信号），命令行在 `src/cli/plugin.ts` 用同一个 `createMarkets` 装配，两边读写同一批文件。启动时的封禁判断只读 `.bans.json`（`src/plugin-platform/backend/startup.ts`），不读整份索引。
 - **关键不变量**（各有测试锁定）：
   - 封禁不写进登记表：启动、列表、拒装、待通知都经 `readMarketBans` 读当下的封禁文件；官方市场不论启停都读，第三方市场只读仍在市场源里、且封禁文件取自同一地址的（`markets/bans.test.ts`、插件平台 `plugins.test.ts`）。
   - 市场源文件只在 `replaceLocked` 里改，key 在锁内按当前内容分配；读不懂时报 `markets-file-failed`、不覆盖（`markets/markets.test.ts`）。
-  - 添加先取索引并校验，通过才写市场源与缓存；刷新失败只在旧缓存上记 `error`，不换内容（`markets/markets.test.ts`、`markets/refresh.test.ts`）。
+  - 添加先取索引并校验（带签名的市场还要验签），通过才写市场源与缓存；刷新失败只在旧缓存上记 `error`，不换内容。带签名的市场，缓存只在市场缓存锁里写，签发时刻较旧、钥代号低于已接受代号的不覆盖；代号记录按索引地址只增，删缓存不删它（`markets/markets.test.ts`、`markets/refresh.test.ts`、`markets/signed.test.ts`）。
   - 只写 id 安装时，已开放且启用的官方市场缓存里有这个 id 就不看第三方，即使官方没有可装的版本（`sources/market.test.ts`）。
   - 待通知按（id、版本、市场 key）记一条，只有窗口调 `ackNotice` 才算通知过；封禁撤销或插件换了版本时每次同步都删掉这一条（`markets/bans.test.ts`、插件管理 `plugins.test.ts`）。
 
 ## 证据
 
-- 批准依据：开发者 2026-10-30 定的第 2、3、9、11、12 条与 2026-12-08 定的第 17、20 条（[w00038 README](../../../.agents/works/w00038-plugin-distribution/README.md)），外部链接（输出 17、场景 10）依据 2026-12-09 的第 22 条与 [t06 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t06-uri-install/plan.md)；[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md)；[t04 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t04-marketplace-client/plan.md)。
-- 实现入口：[`marketplace-format.ts`](../../../packages/neuro-book/src/plugin-platform/shared/marketplace-format.ts)、[`markets.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/markets.ts)、[`refresh.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/refresh.ts)、[`cache.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/cache.ts)、[`bans.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/bans.ts)、[`notices.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/notices.ts)、[`search.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/search.ts)、[`market.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/market.ts)、[`插件管理 plugin.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/plugin.ts)、[`notices.ts`](../../../packages/neuro-book/src/plugins/plugins/web/notices.ts)、[`PluginMarketPage.vue`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginMarketPage.vue)、[`命令行 plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)
-- 合同测试：[`marketplace-format.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/marketplace-format.test.ts)、[`markets.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/markets.test.ts)、[`refresh.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/refresh.test.ts)、[`bans.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/bans.test.ts)、[`search.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/search.test.ts)、[`market.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/market.test.ts)、[`updates.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/updates.test.ts)、[`插件平台 plugins.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/plugins.test.ts)、[`插件管理 plugins.test.ts`](../../../packages/neuro-book/src/plugins/plugins/plugins.test.ts)、[`PluginMarketPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginMarketPage.dom.test.ts)、[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)
-- Smoke：[`plugin-links.e2e.ts`](../../../packages/neuro-book/e2e/plugin-links.e2e.ts)（假壳派发添加市场的链接，场景 10）、[`plugin-marketplace.e2e.ts`](../../../packages/neuro-book/e2e/plugin-marketplace.e2e.ts)（假官方市场经 `NBOOK_OFFICIAL_MARKET_URL` 接入：浏览与安装、重启后出现、发布新版本后更新、加封禁后刷新出通知与重启后不加载、上线前、市场源的添加与移除）。
+- 批准依据：开发者 2026-10-30 定的第 2、3、9、11、12 条与 2026-12-08 定的第 17、20 条（[w00038 README](../../../.agents/works/w00038-plugin-distribution/README.md)），外部链接（输出 17、场景 10）依据 2026-12-09 的第 22 条与 [t06 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t06-uri-install/plan.md)；[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md)；[t04 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t04-marketplace-client/plan.md)；签名（输出 18 到 23、场景 11 到 14）依据 [ADR 0071](../../adr/0071-official-plugin-market-artifacts-and-signed-index.md) 与 [w00065 t03 计划](../../../.agents/works/w00065-official-plugin-market/tasks/t03-client-index-signature/plan.md)。
+- 实现入口：[`marketplace-format.ts`](../../../packages/neuro-book/src/plugin-platform/shared/marketplace-format.ts)、[`markets.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/markets.ts)、[`refresh.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/refresh.ts)、[`cache.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/cache.ts)、[`bans.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/bans.ts)、[`notices.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/notices.ts)、[`search.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/search.ts)、[`trust.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/trust.ts)、[`signature.ts`](../../../packages/nb-plugin-format/src/signature.ts)、[`market-sign.ts`](../../../packages/neuro-book/plugin-sdk/market-sign.ts)、[`market.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/market.ts)、[`插件管理 plugin.ts`](../../../packages/neuro-book/src/plugins/plugins/backend/plugin.ts)、[`notices.ts`](../../../packages/neuro-book/src/plugins/plugins/web/notices.ts)、[`PluginMarketPage.vue`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginMarketPage.vue)、[`命令行 plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)
+- 合同测试：[`marketplace-format.test.ts`](../../../packages/neuro-book/src/plugin-platform/shared/marketplace-format.test.ts)、[`markets.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/markets.test.ts)、[`refresh.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/refresh.test.ts)、[`bans.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/bans.test.ts)、[`search.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/search.test.ts)、[`signed.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/markets/signed.test.ts)、[`signature.test.ts`](../../../packages/nb-plugin-format/src/signature.test.ts)、[`market-sign.test.ts`](../../../packages/neuro-book/plugin-sdk/market-sign.test.ts)、[`plugin-platform-profile.test.ts`](../../../packages/neuro-book/src/plugin-platform-profile.test.ts)、[`plugin-link.test.ts`](../../../packages/neuro-book/src/plugins/plugins/shared/plugin-link.test.ts)、[`market.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/market.test.ts)、[`updates.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/sources/updates.test.ts)、[`插件平台 plugins.test.ts`](../../../packages/neuro-book/src/plugin-platform/backend/plugins.test.ts)、[`插件管理 plugins.test.ts`](../../../packages/neuro-book/src/plugins/plugins/plugins.test.ts)、[`PluginMarketPage.dom.test.ts`](../../../packages/neuro-book/src/plugins/plugins/web/components/PluginMarketPage.dom.test.ts)、[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)
+- Smoke：[`plugin-links.e2e.ts`](../../../packages/neuro-book/e2e/plugin-links.e2e.ts)（假壳派发添加市场的链接，场景 10）、[`plugin-marketplace.e2e.ts`](../../../packages/neuro-book/e2e/plugin-marketplace.e2e.ts)（假官方市场经 `NBOOK_OFFICIAL_MARKET_URL` 接入：浏览与安装、重启后出现、发布新版本后更新、加封禁后刷新出通知与重启后不加载、官方索引经测试公钥验签与签名对不上时沿用旧副本、上线前、市场源的添加与移除）。
