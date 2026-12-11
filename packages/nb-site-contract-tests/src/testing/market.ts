@@ -199,6 +199,8 @@ export interface MarketSite {
     readonly admin: MarketUser;
     /** 注册一个普通账号并登录市场。 */
     register(username: string): Promise<MarketUser>;
+    /** 只在账号站注册、不登录市场。 */
+    createAccount(username: string): Promise<{readonly userId: number; readonly accountJar: CookieJar}>;
     /** 用已有账号的密码重新登录账号站，返回账号站的 Cookie 罐（换了进程或数据目录之后用）。 */
     accountLogin(processUrl: string, username: string): Promise<CookieJar>;
 }
@@ -245,6 +247,18 @@ export async function startMarketSite(sandbox: SiteSandbox, github: FakeGithub):
     const registrationCode = (code.body as RegistrationCodeItem).code;
     const admin: MarketUser = {username: adminName, userId: adminId, accountJar: adminAccountJar, jar: await loginToMarket(site.url, adminAccountJar, client)};
 
+    const createAccount = async (username: string): Promise<{userId: number; accountJar: CookieJar}> => {
+        const accountJar = cookieJar();
+        const response = await identityRequest(site.url, IDENTITY_PATHS.register, {
+            method: "POST",
+            jar: accountJar,
+            from: nextIp(),
+            body: {registrationCode, username, email: `${username}@market.test`, password: PASSWORD, termsVersion: TERMS_VERSION, overseasStorage: true},
+        });
+        if (response.status !== 200) throw new Error(`register ${username} answered ${String(response.status)}: ${JSON.stringify(response.body)}`);
+        return {userId: (response.body as {user: {id: number}}).user.id, accountJar};
+    };
+
     return {
         site,
         dataDir,
@@ -253,16 +267,9 @@ export async function startMarketSite(sandbox: SiteSandbox, github: FakeGithub):
         key,
         admin,
         accountLogin,
+        createAccount,
         register: async (username) => {
-            const accountJar = cookieJar();
-            const response = await identityRequest(site.url, IDENTITY_PATHS.register, {
-                method: "POST",
-                jar: accountJar,
-                from: nextIp(),
-                body: {registrationCode, username, email: `${username}@market.test`, password: PASSWORD, termsVersion: TERMS_VERSION, overseasStorage: true},
-            });
-            if (response.status !== 200) throw new Error(`register ${username} answered ${String(response.status)}: ${JSON.stringify(response.body)}`);
-            const userId = (response.body as {user: {id: number}}).user.id;
+            const {userId, accountJar} = await createAccount(username);
             return {username, userId, accountJar, jar: await loginToMarket(site.url, accountJar, client)};
         },
     };

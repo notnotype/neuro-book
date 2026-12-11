@@ -79,10 +79,19 @@ export interface IndexVersion {
     readonly [field: string]: unknown;
 }
 
+/** 索引 `blocked` 的一项（`runtime.plugin-marketplace` 的索引格式）。 */
+export interface IndexBan {
+    readonly id: string;
+    readonly versions: string;
+    readonly reason: string;
+    readonly at: string;
+}
+
 export interface MarketIndex {
     readonly schema: string;
     readonly name: string;
     readonly plugins: readonly {readonly id: string; readonly versions: readonly IndexVersion[]}[];
+    readonly blocked?: readonly IndexBan[];
 }
 
 export interface PublishedIndex {
