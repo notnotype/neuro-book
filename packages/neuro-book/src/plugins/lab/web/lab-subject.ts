@@ -52,6 +52,13 @@ type DataProps<P> = {[K in keyof P as DataKey<K>]: P[K]};
 type NonJsonValue = ((...args: never[]) => unknown) | Date | RegExp | Map<unknown, unknown> | ReadonlyMap<unknown, unknown>
     | Set<unknown> | ReadonlySet<unknown> | Promise<unknown> | Node | VNode | Ref<unknown>
     | (abstract new (...args: never[]) => unknown);
+/**
+ * 任意 JSON 值，与各包的 `JsonValue` 同形。元素或索引值收得下任意 JSON 的数组与映射原样放行：照常逐层展开时，这种递归类型
+ * 会在深度上限处变成 `never`，带它的场景输入整个赋不进去。
+ */
+type AnyJson = string | number | boolean | null | AnyJson[] | {[key: string]: AnyJson};
+/** 映射类型的值类型；不是按任意字符串键取值的对象时为 `never`（`AnyJson` 赋不进去，照常逐字段展开）。 */
+type IndexValue<T> = string extends keyof T ? T[keyof T] : never;
 type JsonObject<T, Depth extends readonly unknown[]> = {[K in keyof T as [LabJsonInput<T[K], Depth>] extends [never] ? never : K]: LabJsonInput<T[K], Depth>};
 type JsonArray<T extends readonly unknown[], Depth extends readonly unknown[]> = number extends T["length"]
     ? [LabJsonInput<T[number], Depth>] extends [never] ? never
@@ -66,8 +73,8 @@ export type LabJsonInput<T, Depth extends readonly unknown[] = []> = Depth["leng
     ? T extends string | number | boolean | null ? T
         : T extends NonJsonValue | undefined | symbol | bigint ? never
             : unknown extends T ? unknown
-                : T extends readonly unknown[] ? JsonArray<T, [...Depth, unknown]>
-                    : T extends object ? JsonObject<T, [...Depth, unknown]> extends infer O
+                : T extends readonly unknown[] ? AnyJson extends T[number] ? T : JsonArray<T, [...Depth, unknown]>
+                    : T extends object ? AnyJson extends IndexValue<T> ? T : JsonObject<T, [...Depth, unknown]> extends infer O
                         ? [keyof O] extends [never] ? [keyof T] extends [never] ? O : never : O
                         : never
                         : never
