@@ -38,7 +38,7 @@ let github: FakeGithub;
 let market: MarketSite;
 const users = new Map<string, MarketUser>();
 
-const USERNAMES = ["alice", "bruno", "carla", "dario", "elena", "fabio", "greta", "hugo", "ines", "jonas", "kira", "liam", "mona", "nils", "omar", "petra"] as const;
+const USERNAMES = ["alice", "bruno", "carla", "dario", "elena", "fabio", "greta", "hugo", "ines", "jonas", "kira", "liam", "mona", "nils", "omar", "petra", "quinn"] as const;
 type Username = (typeof USERNAMES)[number];
 
 function user(name: Username): MarketUser {
@@ -372,6 +372,22 @@ describe("权限与来源头", () => {
  * 两个恢复出来的数据目录只差市场库这一份：一份用停机时的现库（对照），一份用备份里的 `market.db`。账号库两边都是现库，
  * 旧 Cookie 在一边认、另一边不认，原因只能在市场的备份副本。
  */
+describe("写请求限流（site.market 上限）", () => {
+    it("同一账号写得太快回 429 rate_limited，等待时间在一分钟之内", async () => {
+        const {jar} = user("quinn");
+        // 对齐的时间窗里至多跨一次边界：两个窗口加起来放行 120 次，第 121 次一定被挡。
+        let limited: MarketResponse | undefined;
+        for (let attempt = 0; attempt <= 120 && limited === undefined; attempt++) {
+            const response = await claim(jar, "not a publisher name");
+            if (response.status === 429) limited = response;
+        }
+        expect(limited?.body).toMatchObject({error: "rate_limited"});
+        const retryAfter = Number(limited?.headers.get("Retry-After"));
+        expect(retryAfter).toBeGreaterThan(0);
+        expect(retryAfter).toBeLessThanOrEqual(60);
+    });
+});
+
 describe("备份副本不带会话；账号侧撤权后市场不再认（site.market 失败表）", () => {
     let backup: CommandResult;
     let copy: string;

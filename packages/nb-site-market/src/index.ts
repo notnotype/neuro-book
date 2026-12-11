@@ -102,8 +102,8 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
 
     const now = () => init.clock.now();
     const limited = (retryAfterSec: number) => new MarketFailure("rate_limited", "too many requests", {retryAfterSec});
-    const loginLimiter = createDualRateLimiter({ipLimit: LOGIN_PER_MINUTE, userLimit: LOGIN_PER_MINUTE, now, limited});
-    const writeLimiter = createDualRateLimiter({ipLimit: WRITE_PER_MINUTE_IP, userLimit: WRITE_PER_MINUTE_USER, now, limited});
+    const loginLimiter = createDualRateLimiter({ipLimit: LOGIN_PER_MINUTE, userLimit: LOGIN_PER_MINUTE, windowMs: 60_000, now, limited});
+    const writeLimiter = createDualRateLimiter({ipLimit: WRITE_PER_MINUTE_IP, userLimit: WRITE_PER_MINUTE_USER, windowMs: 60_000, now, limited});
     const clientIp = (c: Context): string | null => init.clientAddress(c);
     const bff = createMarketBff({
         db: init.db,
