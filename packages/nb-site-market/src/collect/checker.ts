@@ -1,8 +1,8 @@
 /**
  * 收录流水线（`site.market` 输出 5 到 9）：读仓库的发布列表，把没见过的稳定版记进尝试表，再逐个读包说明、交子进程检查。
  *
- * 同一个插件同一时刻只有一次检查；进行中又被要求检查时，这次做完再做一次。作者改仓库地址或管理员批准来源之后，
- * 在途那次读到的东西作废、什么也不写。同时进行的插件数有上限，下载与解包全站一次一个。停止时中止在途请求与子进程，
+ * 同一个插件同一时刻只有一次检查；进行中又被要求检查时得到同一次的结果。作者改仓库地址或管理员批准来源之后（`restart`），
+ * 在途那次读到的东西作废、什么也不写，做完再查一次。同时进行的插件数有上限，下载与解包全站一次一个。停止时中止在途请求与子进程，
  * 没做完的留在尝试表里。
  */
 
@@ -71,17 +71,22 @@ export class Checker {
 
     /** 排一次检查；账号排满时不排（到期的插件下一轮还会被挑到）。 */
     request(pluginId: string): void {
-        if (this.stopped.signal.aborted || this.pending.has(pluginId)) return;
-        const running = this.active.get(pluginId);
-        if (running !== undefined) {
-            running.again = true;
-            return;
-        }
+        if (this.stopped.signal.aborted || this.isChecking(pluginId)) return;
         const plugin = readPlugin(this.deps.db, pluginId);
         const owner = plugin === null ? undefined : readPublisher(this.deps.db, plugin.publisher)?.owner_user_id;
         if (owner === undefined || !this.hasRoom(owner, pluginId)) return;
         this.pending.set(pluginId, owner);
         this.pump();
+    }
+
+    /**
+     * 要读的仓库换了（作者改地址、管理员批准来源）：在途的那次读的是旧的，它的结果会作废（`check` 里的 `outdated`），
+     * 所以做完之后要再查一次；没有在途的就同 `request`。普通的“立即检查”不用它：在途的那次会接着做新追加的尝试行。
+     */
+    restart(pluginId: string): void {
+        const running = this.active.get(pluginId);
+        if (running === undefined) this.request(pluginId);
+        else running.again = true;
     }
 
     /** 把到期的插件排上。 */
@@ -92,8 +97,7 @@ export class Checker {
                  WHERE p.delisted = 0 AND q.state = 'active' AND p.next_check_at <= ? ORDER BY p.next_check_at, p.id`,
             )
             .all(this.deps.clock.now());
-        // 正在做的到期是因为还没做完，不算又被要求了一次。
-        for (const {id} of due) if (!this.active.has(id)) this.request(id);
+        for (const {id} of due) this.request(id);
     }
 
     /** 当前排着与正在做的都做完（测试用）。 */

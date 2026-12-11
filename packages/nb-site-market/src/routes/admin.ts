@@ -56,7 +56,7 @@ export function mountAdminRoutes(api: Hono, context: RouteContext): void {
         const source = await readJsonBody(c, ApproveSourceRequest);
         const id = c.req.param("id");
         if (approveSource(await reviewer(c), id, source)) context.publish();
-        context.checker.request(id);
+        context.checker.restart(id);
         return c.body(null, 204);
     });
 

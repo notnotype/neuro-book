@@ -83,5 +83,5 @@ export function changeRepository(manual: Manual, pluginId: string, repository: s
             pluginId,
         );
     })();
-    checker.request(pluginId);
+    checker.restart(pluginId);
 }
