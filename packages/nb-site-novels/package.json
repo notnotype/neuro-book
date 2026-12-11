@@ -18,6 +18,7 @@
     },
     "dependencies": {
         "@notnotype/nb-markdown-core": "workspace:*",
+        "@notnotype/nb-site-bff": "workspace:*",
         "@notnotype/nb-site-identity-contract": "workspace:*",
         "@notnotype/nb-site-novels-contract": "workspace:*",
         "@notnotype/nb-site-rate-limit": "workspace:*",

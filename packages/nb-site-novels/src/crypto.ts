@@ -14,10 +14,6 @@ export function sha256Hex(input: string | Uint8Array): string {
     return createHash("sha256").update(input).digest("hex");
 }
 
-export function sha256Base64Url(domain: string, value: string): string {
-    return createHash("sha256").update(domain, "utf8").update("\0", "utf8").update(value, "utf8").digest("base64url");
-}
-
 export function hmacBase64Url(secret: string, domain: string, message: string): string {
     const key = createHash("sha256").update(domain, "utf8").update("\0", "utf8").update(secret, "utf8").digest();
     return createHmac("sha256", key).update(message, "utf8").digest("base64url");

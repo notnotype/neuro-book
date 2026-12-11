@@ -49,6 +49,7 @@ const FEEDBACK = "@notnotype/nb-site-feedback";
 const NOVELS_CONTRACT = "@notnotype/nb-site-novels-contract";
 const NOVELS = "@notnotype/nb-site-novels";
 const MARKDOWN_CORE = "@notnotype/nb-markdown-core";
+const BFF = "@notnotype/nb-site-bff";
 const MARKET_CONTRACT = "@notnotype/nb-site-market-contract";
 const SERVER = "@notnotype/nb-site-server";
 const WEB = "@notnotype/nb-site-web";
@@ -67,7 +68,8 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
     [RATE_LIMIT]: {dependencies: [], devDependencies: []},
     [TELEMETRY]: {dependencies: [TELEMETRY_CONTRACT, RATE_LIMIT], devDependencies: [TEST_SUPPORT]},
     [FEEDBACK]: {dependencies: [FEEDBACK_CONTRACT, RATE_LIMIT], devDependencies: [TEST_SUPPORT]},
-    [NOVELS]: {dependencies: [NOVELS_CONTRACT, IDENTITY_CONTRACT, RATE_LIMIT, MARKDOWN_CORE], devDependencies: [TEST_SUPPORT]},
+    [BFF]: {dependencies: [IDENTITY_CONTRACT], devDependencies: [], thirdParty: ["hono", "jose", "typebox"]},
+    [NOVELS]: {dependencies: [NOVELS_CONTRACT, IDENTITY_CONTRACT, RATE_LIMIT, MARKDOWN_CORE, BFF], devDependencies: [TEST_SUPPORT]},
     [SERVER]: {
         dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, MARKET_CONTRACT, "@notnotype/nb-flock"],
         devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB],

@@ -1,0 +1,29 @@
+{
+    "name": "@notnotype/nb-site-bff",
+    "version": "0.1.0",
+    "private": true,
+    "description": "官方站各业务站点共用的账号接入：经账号站 OIDC 登录、本站会话 Cookie、一方派生会话复核、同源检查与限长读请求体",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "engines": {
+        "bun": ">=1.3.14"
+    },
+    "exports": {
+        ".": "./src/index.ts",
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "test": "bun test",
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
+    },
+    "dependencies": {
+        "@notnotype/nb-site-identity-contract": "workspace:*",
+        "hono": "^4.12.30",
+        "jose": "^6.2.3",
+        "typebox": "^1.3.6"
+    },
+    "devDependencies": {
+        "@types/bun": "^1.3.14",
+        "typescript": "^6.0.3"
+    }
+}

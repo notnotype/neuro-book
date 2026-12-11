@@ -1,10 +1,12 @@
 /**
- * Cookie 读写与 `unlisted` 短期签名票据（`site.novels` 输出 1、输出 3；t04 计划审查 B3/I4/I5）：
+ * 小说站的 Cookie 名与 `unlisted` 短期签名票据（`site.novels` 输出 1、输出 3；t04 计划审查 B3/I4/I5）：
  *
  * - 所有 `__Host-*` Cookie 严格带 `HttpOnly; Secure; SameSite=Lax; Path=/`（不含 `Domain`），满足浏览器 `__Host-` 规范；
  * - `unlisted` 令牌由 `sessionSecret + workId + unlistedTokenVersion` 经 HMAC-SHA256 确定性派生，不存密文也不写明文；
  * - 分享票据集合存放在单一签名 Cookie `__Host-nbnovels.unlisted`（最多 16 部作品 LRU，防止挤爆浏览器 Cookie 数量上限）。
  */
+
+import {buildHostCookie, parseCookieHeader} from "@notnotype/nb-site-bff";
 
 import {hmacBase64Url, safeStringEqual} from "../crypto";
 
@@ -12,38 +14,8 @@ export const SESSION_COOKIE_NAME = "__Host-nbnovels.session_token";
 export const OIDC_BIND_COOKIE_NAME = "__Host-nbnovels.oidc_bind";
 export const UNLISTED_COOKIE_NAME = "__Host-nbnovels.unlisted";
 
-export function buildOidcFlowCookieName(state: string): string | null {
-    if (state.length < 12) return null;
-    const prefix = state.slice(0, 12);
-    if (!/^[A-Za-z0-9_-]{12}$/u.test(prefix)) return null;
-    return `${OIDC_BIND_COOKIE_NAME}.${prefix}`;
-}
-
-export const BFF_SESSION_TTL_MS = 14 * 86_400_000;
-export const OIDC_STATE_TTL_MS = 30 * 60_000;
 export const UNLISTED_TICKET_TTL_MS = 24 * 3_600_000;
 const MAX_UNLISTED_TICKETS = 16;
-
-export function parseCookieHeader(header: string | null | undefined): Map<string, string> {
-    const map = new Map<string, string>();
-    if (header === null || header === undefined || header === "") return map;
-    for (const part of header.split(";")) {
-        const eq = part.indexOf("=");
-        if (eq <= 0) continue;
-        const name = part.slice(0, eq).trim();
-        const value = part.slice(eq + 1).trim();
-        if (name !== "" && !map.has(name)) map.set(name, value);
-    }
-    return map;
-}
-
-export function buildHostCookie(name: string, value: string, maxAgeSec: number): string {
-    return `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${String(Math.max(0, Math.floor(maxAgeSec)))}`;
-}
-
-export function clearHostCookie(name: string): string {
-    return `${name}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
-}
 
 /** 确定性派生某作品当前版本的 `unlisted` 分享令牌。 */
 export function deriveUnlistedToken(sessionSecret: string, workId: string, tokenVersion: number): string {

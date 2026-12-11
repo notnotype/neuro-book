@@ -10,8 +10,7 @@ import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, NOVELS_PAGE_PREFIX} from "@notnot
 
 import {mountAdminRoutes} from "./admin/routes";
 import {mountAuthorsRoutes} from "./authors/routes";
-import {mountOidcRoutes} from "./auth/oidc";
-import {requireNovelsOrigin} from "./auth/session";
+import {createNovelsBff} from "./auth/session";
 import {createLocalBlobStore, type BlobStore} from "./blobs";
 import {mountChaptersRoutes} from "./chapters/routes";
 import {mountCommentsRoutes} from "./comments/routes";
@@ -82,22 +81,22 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
         windowMs: SYNC_RATE_LIMIT_WINDOW_MS,
         now: () => init.clock.now(),
     });
-    const originGuard = requireNovelsOrigin(novelsOrigin);
     const clientIp = (c: Context): string | null => init.clientAddress(c);
     const shutdownController = new AbortController();
-    const sharedAuth = {
+    const authDeps = {
         db: init.db,
         config: init.config,
         siteUrl: new URL(init.siteUrl).origin,
         novelsOrigin,
         clock: init.clock,
         log: init.log,
-        firstPartyIdentity: init.firstPartyIdentity,
     };
+    const bff = createNovelsBff({...authDeps, loginLimiter, clientIp, oauthBackchannel: init.oauthBackchannel, firstPartyIdentity: init.firstPartyIdentity});
+    const sharedAuth = {...authDeps, bff};
 
     const api = new Hono();
     api.onError((error, c) => handleUnexpectedError(c, error, init.log));
-    api.use("*", originGuard);
+    api.use("*", bff.requireOrigin);
     // 公开站群元数据（免登录，避免前端硬编码账号站或法律条款地址，t06 设计审查 B2）
     api.get("/meta", (c) => {
         c.header("Cache-Control", "public, max-age=300");
@@ -121,13 +120,8 @@ export function createNovelsModule(init: NovelsModuleInit): NovelsModuleHandle {
 
     const auth = new Hono();
     auth.onError((error, c) => handleUnexpectedError(c, error, init.log));
-    auth.use("*", originGuard);
-    mountOidcRoutes(auth, {
-        ...sharedAuth,
-        loginLimiter,
-        clientIp,
-        oauthBackchannel: init.oauthBackchannel,
-    });
+    auth.use("*", bff.requireOrigin);
+    bff.mountAuthRoutes(auth);
 
     const seo = mountSeoRoutes({
         db: init.db,
