@@ -37,7 +37,7 @@ updated: 2026-12-11
 
 ## 当前状态
 
-2026-12-11 开工。官方站现状与各家市场服务端做法已调研（[调研](../../research/2026-12-11-marketplace-server-survey.md)），推荐写在 [讨论稿](discussion.md)，开发者已答复（见上）。提案 [`official-plugin-market.md`](../../../../../docs/proposals/official-plugin-market.md) 初稿已提交（833eac29d），吸收了[独立设计](evidences/independent-design.md)与 [VS Code 与 Claude Code 调研](../../research/2026-12-11-vscode-claude-code-trust.md)；开发者同意后派 Sonnet 设计审查（第 1 轮）。
+2026-12-11 开工。官方站现状与各家市场服务端做法已调研（[调研](../../research/2026-12-11-marketplace-server-survey.md)），推荐写在 [讨论稿](discussion.md)，开发者已答复（见上）。提案 [`official-plugin-market.md`](../../../../../docs/proposals/official-plugin-market.md) 初稿已提交（833eac29d），吸收了[独立设计](evidences/independent-design.md)与 [VS Code 与 Claude Code 调研](../../research/2026-12-11-vscode-claude-code-trust.md)；开发者同意后派 Sonnet 设计审查第 1 轮（[报告](evidences/design-review-r1.md)，21 条），21 条都按报告的改法或等效做法改进提案，未采纳的没有；主要改动：签名文件带时刻与索引哈希、索引不加字段；时钟与回放规则；公钥代号只升不降；收录在子进程、临时目录在数据卷；数字仓库 id 取自 atom；附件主机白名单；失败的两种结局；外链每日 HEAD；备份恢复补封禁；市场源文件 v2。提案第七节留两条转人工情形请开发者确认。
 
 ## 下一步
 
