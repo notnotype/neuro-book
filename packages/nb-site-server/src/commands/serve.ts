@@ -23,6 +23,7 @@ import {lockModules} from "../lock";
 import {errorType, type Logger} from "../log";
 import {activeModules, type Clock, type CommandFailure, type ModuleInstance, type SiteModule} from "../module";
 import {createSiteApp, MountError, responseFailed, siteFetch, type MountedModule} from "../site";
+import {WORKER_ARGUMENT} from "../worker";
 import {createTestControl} from "../test-control";
 import {createWebHandler} from "../web";
 import {createFirstPartyBridge, createWhoamiBridge} from "../whoami";
@@ -67,6 +68,8 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
     // 1. 配置（try 之外、受理之前）：不合格时还没碰过数据目录，没有要收口的东西。
     const parsed = parseSiteConfig(env, enabled, {checkLegalManifest: true});
     if (!parsed.ok) return failed(configFailure(parsed.problems));
+    const serveProblems = enabled.flatMap((module) => module.checkServe?.(parsed.config.modules.get(module.name)) ?? []);
+    if (serveProblems.length > 0) return failed(configFailure(serveProblems));
     const {base} = parsed.config;
 
     // 2. 按启用模块取锁（try 之外、受理之前）：取不到时 `lockModules` 已放掉取到的，不打开库、不执行迁移。
@@ -113,6 +116,10 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
                     whoami: whoami.call,
                     firstPartyIdentity: firstPartyIdentity.call,
                     oauthBackchannel: oauthBackchannel.call,
+                    workerCommand: (name) => {
+                        if (module.workers?.[name] === undefined) throw new Error(`module ${module.name} has no worker ${name}`);
+                        return [process.execPath, "--no-env-file", Bun.main, WORKER_ARGUMENT, module.name, name];
+                    },
                 });
             } catch (error) {
                 return failed(startFailure(module.name, error));
@@ -150,12 +157,14 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
                 mounts,
                 telemetryHost: base.telemetryHost,
                 novelsHost: base.novelsHost,
+                marketHost: base.marketHost,
                 readiness: createReadiness(targets, {log}),
                 log,
                 testControl: testControl?.app,
                 // 只有账号站放行外站的 https 头像（`web.ts` 的 `contentSecurityPolicy`）；小说站现在不显示头像图片。
                 web: base.webDir === null ? undefined : createWebHandler(base.webDir, log.child({module: "web"}), {allowHttpsImages: true}),
                 novelsWeb: base.novelsHost !== null && base.novelsWebDir !== null ? createWebHandler(base.novelsWebDir, log.child({module: "web"})) : undefined,
+                marketWeb: base.marketHost !== null && base.marketWebDir !== null ? createWebHandler(base.marketWebDir, log.child({module: "web"})) : undefined,
             });
         } catch (error) {
             if (!(error instanceof MountError)) throw error;

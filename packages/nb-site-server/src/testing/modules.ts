@@ -9,7 +9,11 @@
  * - `beta`：只挂站点入口的第二个模块（测按模块的锁、就绪检查逐个点名）；`create()` 是异步的；给出问身份（代表账号模块，
  *   Cookie 是 `fixture=admin` 时回已登录的管理员，否则回匿名）。`alpha` 的 `/api/alpha/whoami` 经 `ModuleContext.whoami` 转问它。
  *
- * 夹具的行为由 `NB_SITE_ALPHA_*`、`NB_SITE_BETA_*` 控制，它们与产品模块的变量一样经 `parseConfig` 读，不经入口。
+ * - `gamma`：挂站点入口与市场入口；带分组与选项的命令、子进程（`echo`、`boom`，经 `/api/gamma/spawn/:name` 起）、
+ *   就绪明细与启动前检查；
+ * - `gamma-twice`：另一个模块，声明与 `gamma` 同分组同名的命令，入口应当拒绝启动任何命令。
+ *
+ * 夹具的行为由 `NB_SITE_ALPHA_*`、`NB_SITE_BETA_*`、`NB_SITE_GAMMA_*` 控制，它们与产品模块的变量一样经 `parseConfig` 读，不经入口。
  *
  * 标准输入是测试往子进程里送信号以外的指令的通道，每行一个词：`release` 放行 `/api/alpha/slow`，`go` 放行 `alpha-wait` 命令
  * 与 `NB_SITE_ALPHA_WAIT` 停住的那一步，`finish` 让 `hold` 任务跑完。
@@ -324,10 +328,99 @@ const beta: SiteModule<{readonly mountIngest: boolean; readonly failCreate: bool
     },
 };
 
+interface GammaConfig {
+    /** `NB_SITE_GAMMA_SERVE_PROBLEM=1`：`checkServe` 报一个问题。 */
+    readonly serveProblem: boolean;
+    /** `NB_SITE_GAMMA_HEALTH=throw`：`health()` 抛错。 */
+    readonly healthThrows: boolean;
+}
+
+const gamma: SiteModule<GammaConfig> = {
+    name: "gamma",
+    surfaces: ["site", "market"],
+    migrations: [{id: "0001_gamma", sql: `CREATE TABLE "note" ("body" TEXT NOT NULL);`}],
+    parseConfig: (env) => ({ok: true, config: {serveProblem: env.NB_SITE_GAMMA_SERVE_PROBLEM === "1", healthThrows: env.NB_SITE_GAMMA_HEALTH === "throw"}}),
+    checkServe: (config) => (config.serveProblem ? [{name: "NB_SITE_GAMMA_KEY", problem: "unreadable"}] : []),
+    create: ({config, site, workerCommand}) => {
+        let spawned = 0;
+        const app = new Hono();
+        app.get("/where", (c) => c.json({surface: "site", marketUrl: site.marketUrl}));
+        app.post("/spawn/:name", async (c) => {
+            const command = workerCommand(c.req.param("name"));
+            spawned += 1;
+            // 子进程是同一个测试入口，装哪几个夹具模块仍由这个变量决定。
+            const child = Bun.spawn(command, {env: {NB_SITE_FIXTURE: "gamma"}, stdin: new TextEncoder().encode(await c.req.text()), stdout: "pipe", stderr: "pipe"});
+            const [exit, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+            return c.json({exit, stdout, stderr});
+        });
+        const market = new Hono();
+        market.get("/where", (c) => c.json({surface: "market"}));
+        return {
+            mounts: [
+                {surface: "site", prefix: "/api/gamma", app},
+                {surface: "market", prefix: "/api/gamma", app: market},
+            ],
+            health: () => {
+                if (config.healthThrows) throw new RangeError("fixture health failure with secret-detail-health");
+                return {spawned, lastError: null, state: "ok"};
+            },
+        };
+    },
+    workers: {
+        echo: async () => {
+            const input = await Bun.stdin.text();
+            process.stdout.write(`got:${input}`);
+            return input === "fail" ? 3 : 0;
+        },
+        boom: async () => {
+            throw new RangeError("fixture worker failure with secret-detail-worker");
+        },
+    },
+    commands: [
+        {
+            group: "gamma",
+            name: "note",
+            description: "fixture grouped command with an argument and options",
+            access: "shared",
+            arguments: [{name: "label", required: true}],
+            options: [
+                {name: "public-key", required: true},
+                {name: "reason", required: false},
+            ],
+            run: async ({db, args}) => {
+                db.query(`INSERT INTO "note" ("body") VALUES (?)`).run(JSON.stringify([args.label, args["public-key"], args.reason ?? null]));
+                return undefined;
+            },
+        },
+        {
+            group: "gamma",
+            name: "wait",
+            description: "fixture grouped command that waits for a line on stdin",
+            access: "shared",
+            run: async ({log, signal}) => {
+                log.info("fixture.command_waiting", "fixture command is waiting for stdin", {command: "gamma wait"});
+                await stdinLines.wait("go", signal);
+                return undefined;
+            },
+        },
+    ],
+};
+
+const gammaTwice: SiteModule = {
+    name: "gammatwice",
+    surfaces: ["site"],
+    migrations: [],
+    parseConfig: () => ({ok: true, config: undefined}),
+    create: () => ({mounts: []}),
+    commands: [{group: "gamma", name: "note", description: "clashes with gamma note", access: "shared", run: async () => undefined}],
+};
+
 const FIXTURES: Readonly<Record<string, () => SiteModule>> = {
     alpha: () => alpha([ITEMS]),
     "alpha-failing": () => alpha([ITEMS, BROKEN]),
     beta: () => beta,
+    gamma: () => gamma as SiteModule,
+    "gamma-twice": () => gammaTwice,
 };
 
 export function fixtureModules(spec: string | undefined): SiteModule[] {

@@ -22,6 +22,8 @@ export interface BaseConfig {
     readonly telemetryHost: string | null;
     /** 只有本进程有启用模块用到小说站入口时才有；按主机分派用它。 */
     readonly novelsHost: string | null;
+    /** 只有本进程有启用模块用到市场入口时才有；按主机分派用它。 */
+    readonly marketHost: string | null;
     readonly dataDir: string;
     readonly host: string;
     readonly port: number;
@@ -41,6 +43,8 @@ export interface BaseConfig {
     readonly webDir: string | null;
     /** 小说站前端产物目录（`NB_SITE_NOVELS_WEB_DIR`）的真实路径；没设时为 null，小说站主机上不发网页。 */
     readonly novelsWebDir: string | null;
+    /** 市场前端产物目录（`NB_SITE_MARKET_WEB_DIR`）的真实路径；没设时为 null，市场主机上不发网页。 */
+    readonly marketWebDir: string | null;
 }
 export interface SiteConfig {
     readonly base: BaseConfig;
@@ -221,6 +225,11 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[], option
     ) {
         problems.push({name: "NB_SITE_NOVELS_URL", problem: "same_host"});
     }
+    const needsMarket = enabledModules.some((module) => module.surfaces.includes("market"));
+    const marketUrl = needsMarket ? field("NB_SITE_MARKET_URL", parseRootUrl) : undefined;
+    if (marketUrl !== undefined && [siteUrl, telemetryUrl, novelsUrl].some((other) => other !== undefined && hostnameKey(other.hostname) === hostnameKey(marketUrl.hostname))) {
+        problems.push({name: "NB_SITE_MARKET_URL", problem: "same_host"});
+    }
     const dataDir = field("NB_SITE_DATA_DIR", parseDataDir);
     const host = field("NB_SITE_HOST", (value) => (isIP(value) === 0 ? bad("not_ip") : ok(value)), "127.0.0.1");
     const port = field("NB_SITE_PORT", (value) => parseInteger(value, 0, 65_535), 8080);
@@ -242,6 +251,9 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[], option
     const rawNovelsWebDir = novelsUrl !== undefined ? present(env.NB_SITE_NOVELS_WEB_DIR) : undefined;
     const novelsWebDir = rawNovelsWebDir === undefined ? undefined : parseWebDir(rawNovelsWebDir);
     if (novelsWebDir?.ok === false) problems.push({name: "NB_SITE_NOVELS_WEB_DIR", problem: novelsWebDir.problem});
+    const rawMarketWebDir = marketUrl !== undefined ? present(env.NB_SITE_MARKET_WEB_DIR) : undefined;
+    const marketWebDir = rawMarketWebDir === undefined ? undefined : parseWebDir(rawMarketWebDir);
+    if (marketWebDir?.ok === false) problems.push({name: "NB_SITE_MARKET_WEB_DIR", problem: marketWebDir.problem});
 
     const moduleConfigs = new Map<string, unknown>();
     for (const module of enabledModules) {
@@ -262,15 +274,20 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[], option
             const manifestProblem = checkLegalManifest(novelsWebDir.value, expectedTermsVersion, "NB_SITE_NOVELS_WEB_DIR");
             if (manifestProblem !== undefined) problems.push(manifestProblem);
         }
+        if (marketWebDir?.ok === true) {
+            const manifestProblem = checkLegalManifest(marketWebDir.value, expectedTermsVersion, "NB_SITE_MARKET_WEB_DIR");
+            if (manifestProblem !== undefined) problems.push(manifestProblem);
+        }
     }
     if (problems.length > 0) return {ok: false, problems};
     return {
         ok: true,
         config: {
             base: {
-                site: {siteUrl: siteUrl!.origin, telemetryUrl: telemetryUrl?.origin ?? null, novelsUrl: novelsUrl?.origin ?? null},
+                site: {siteUrl: siteUrl!.origin, telemetryUrl: telemetryUrl?.origin ?? null, novelsUrl: novelsUrl?.origin ?? null, marketUrl: marketUrl?.origin ?? null},
                 telemetryHost: telemetryUrl === undefined ? null : hostnameKey(telemetryUrl.hostname),
                 novelsHost: novelsUrl === undefined ? null : hostnameKey(novelsUrl.hostname),
+                marketHost: marketUrl === undefined ? null : hostnameKey(marketUrl.hostname),
                 dataDir: dataDir!,
                 host: host!,
                 port: port!,
@@ -280,6 +297,7 @@ export function parseSiteConfig(env: Env, modules: readonly SiteModule[], option
                 testControlToken: rawToken ?? null,
                 webDir: webDir?.ok === true ? webDir.value : null,
                 novelsWebDir: novelsWebDir?.ok === true ? novelsWebDir.value : null,
+                marketWebDir: marketWebDir?.ok === true ? marketWebDir.value : null,
             },
             modules: moduleConfigs,
         },

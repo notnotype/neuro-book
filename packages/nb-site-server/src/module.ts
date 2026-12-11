@@ -14,7 +14,7 @@ import type {Migration} from "./db/migrate";
 export type {Migration} from "./db/migrate";
 
 /** 请求按主机名分到三处：`site` 是站点/账号地址，`ingest` 是遥测写入口地址，`novels` 是小说站地址（`site.operations` 的输入一节）。 */
-export type Surface = "site" | "ingest" | "novels";
+export type Surface = "site" | "ingest" | "novels" | "market";
 
 /** 配置问题只带变量名与问题词，不带取值（`site.operations` 输出 1；问题词见它的失败与恢复一节）。 */
 export interface ConfigProblem {
@@ -71,6 +71,8 @@ export interface SiteSettings {
     readonly telemetryUrl: string | null;
     /** `NB_SITE_NOVELS_URL` 的 origin；本进程没有启用的模块用到小说站入口时为 null，入口也不要求配它。 */
     readonly novelsUrl: string | null;
+    /** `NB_SITE_MARKET_URL` 的 origin；本进程没有启用的模块用到市场入口时为 null，入口也不要求配它。 */
+    readonly marketUrl: string | null;
 }
 export interface ModuleContext<C> {
     /**
@@ -113,6 +115,11 @@ export interface ModuleContext<C> {
     firstPartyIdentity(request: Request): Promise<Response>;
     /** 同进程调用账号模块 OIDC 标准后端端点（`/api/identity/auth/*`）；无账号模块或停止中时回 503。 */
     oauthBackchannel(request: Request): Promise<Response>;
+    /**
+     * 起一个跑本模块 `SiteModule.workers[name]` 的子进程要用的命令行（`Bun.spawn` 的第一个参数）。没声明这个名字时抛错。
+     * 子进程是同一个入口文件（源码运行与打包后的单文件都成立），不读工作目录里的 `.env`，环境变量由调用方给。
+     */
+    workerCommand(name: string): string[];
 }
 export interface ModuleMount {
     readonly surface: Surface;
@@ -136,6 +143,11 @@ export interface ModuleInstance {
     /** 只有账号模块给：同进程 OIDC 后端端点转接。 */
     readonly oauthBackchannel?: (request: Request) => Promise<Response>;
     ready?(): boolean;
+    /**
+     * 写进就绪检查响应体 `details.<模块>` 的明细：只放时刻、码与计数，不放路径、密钥与取值（`/health/ready` 不需要登录）。
+     * 同步返回内存里已有的值：就绪检查不等锁，这里也不查库、不做 I/O。抛错时这个模块没有明细，就绪结果不受影响。
+     */
+    health?(): Readonly<Record<string, string | number | null>>;
     /** 开始监听、写出 `site.listening` 之后调用一次。抛错按 `start_failed` 收口。 */
     start?(): void;
     /**
@@ -168,7 +180,7 @@ export interface CommandContext<C> {
     readonly site: SiteSettings;
     readonly log: ModuleLog;
     readonly clock: Clock;
-    /** 按 `SiteCommand.arguments` 的名字取位置参数；可选参数没给时为 undefined。 */
+    /** 按 `SiteCommand.arguments` 与 `options` 声明的名字取值；可选的没给时为 undefined。 */
     readonly args: Readonly<Record<string, string | undefined>>;
     /** 第一次收到 `SIGTERM` 或 `SIGINT` 时 abort。命令收手的写法见 `SiteCommand`。 */
     readonly signal: AbortSignal;
@@ -188,12 +200,21 @@ export interface CommandContext<C> {
  */
 export interface SiteCommand<C> {
     readonly name: string;
+    /** 给了就是二级命令 `nb-site <group> <name>`。判重按分组加名字；分组名不能与顶层命令同名。 */
+    readonly group?: string;
     /** 英文，进 `--help`。 */
     readonly description: string;
     readonly access: "exclusive" | "shared";
     readonly arguments?: readonly {readonly name: string; readonly required: boolean}[];
+    /** 带一个值的选项 `--<name> <value>`；名字是小写加连字符，不能与 `arguments` 重名。 */
+    readonly options?: readonly {readonly name: string; readonly required: boolean}[];
     /** 成功时 resolve 为 undefined；预料之中的失败 resolve 为 `CommandFailure`，进程以 1 退出。 */
     run(context: CommandContext<C>): Promise<CommandFailure | undefined>;
+}
+
+/** 命令在命令行上的全名（带分组），用于说明与日志。 */
+export function commandPath(command: {readonly name: string; readonly group?: string}): string {
+    return command.group === undefined ? command.name : `${command.group} ${command.name}`;
 }
 
 export interface SiteModule<C = unknown> {
@@ -205,7 +226,7 @@ export interface SiteModule<C = unknown> {
      */
     isEnabled?(env: Readonly<Record<string, string | undefined>>): boolean;
     /**
-     * 本模块会挂子应用的入口，静态声明：入口据此在读配置时决定要不要 `NB_SITE_TELEMETRY_URL` / `NB_SITE_NOVELS_URL`，不必先建实例。
+     * 本模块会挂子应用的入口，静态声明：入口据此在读配置时决定要不要 `NB_SITE_TELEMETRY_URL`、`NB_SITE_NOVELS_URL`、`NB_SITE_MARKET_URL`，不必先建实例。
      * `create()` 返回的 mount 用了没声明的入口时按 `start_failed` 失败。
      */
     readonly surfaces: readonly Surface[];
@@ -214,11 +235,21 @@ export interface SiteModule<C = unknown> {
     /** 读本模块的环境变量（`NB_SITE_<模块>_*`，以及只有本模块用的共用变量）；只报变量名与问题词。 */
     parseConfig(env: Readonly<Record<string, string | undefined>>): ConfigResult<C>;
     /**
+     * 只有启动服务才要满足的配置（例如签名私钥文件读得到）：`serve` 在 `parseConfig` 全部通过之后、取锁之前调用。
+     * `migrate`、`backup` 与模块命令不调用它，缺了这些东西的机器仍能备份、迁移和应急。问题的形状同 `parseConfig`。
+     */
+    checkServe?(config: C): readonly ConfigProblem[];
+    /**
      * 迁移全部成功之后、开始监听之前调用，可以是异步的（例如在监听之前确认依赖的库能建成）。抛错或 reject 按
      * `start_failed` 收口，已建成的别的模块照样 `close()`。
      */
     create(context: ModuleContext<C>): ModuleInstance | Promise<ModuleInstance>;
     readonly commands?: readonly SiteCommand<C>[];
+    /**
+     * 在单独的子进程里跑的活（例如处理不可信的包），键是名字；子进程经 `ModuleContext.workerCommand` 起。
+     * 子进程不读配置、不开库、不装停止信号的处理：输入从标准输入来，输出写标准输出，返回值是退出码。
+     */
+    readonly workers?: Readonly<Record<string, () => Promise<number>>>;
     /**
      * 备份命令写出本模块库的副本之后，在副本上调用（例如清空统计模块的原始上报表，`site.operations` 输出 6）；随后入口对
      * 副本 `VACUUM`，删掉的内容不留在空闲页里，再做 `quick_check`。

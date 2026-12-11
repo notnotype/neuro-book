@@ -15,7 +15,7 @@ import {openModuleDb} from "../db/open";
 import type {StopState} from "../lifecycle";
 import {lockModules, type ModuleLocks} from "../lock";
 import type {Logger} from "../log";
-import type {CommandFailure, SiteCommand, SiteModule} from "../module";
+import {commandPath, type CommandFailure, type SiteCommand, type SiteModule} from "../module";
 import {closeAll, failed, lockFailure, moduleDbFailure, openAndMigrate, SUCCEEDED, type CommandResult} from "./prepare";
 
 const SYSTEM_CLOCK = {now: () => Date.now()};
@@ -54,7 +54,7 @@ export async function runModuleCommand(
         if (locks.ok) {
             const migrated = await openAndMigrate(base.dataDir, [module], log, stop, dbs);
             if (migrated.kind === "failed") return failed(migrated.failure);
-            if (migrated.kind === "stopped") return interrupted(module.name, command.name);
+            if (migrated.kind === "stopped") return interrupted(module.name, commandPath(command));
             // `shared` 只在迁移期间占着库：之后它可能停在等输入的地方很久，不能挡住服务启动（`site.operations` 的时序一节）。
             if (command.access === "shared") locks.release();
         } else {
@@ -72,7 +72,7 @@ export async function runModuleCommand(
         }
         // 让排队的信号先跑：上面这些都是同步的。
         await yieldToEventLoop();
-        if (stop.requested) return interrupted(module.name, command.name);
+        if (stop.requested) return interrupted(module.name, commandPath(command));
 
         // 包成不会 reject 的 Promise 再与强制停止赛跑：强制赢了之后 `run()` 的结果没人再等，进程随即退出。
         const running: Promise<RunOutcome> = Promise.resolve()
@@ -92,9 +92,9 @@ export async function runModuleCommand(
                 (error: unknown): RunOutcome => ({kind: "rejected", error}),
             );
         const outcome = await Promise.race([running, stop.whenForced.then((): RunOutcome => ({kind: "forced"}))]);
-        if (outcome.kind === "forced") return interrupted(module.name, command.name);
+        if (outcome.kind === "forced") return interrupted(module.name, commandPath(command));
         if (outcome.kind === "rejected") {
-            if (isAbort(outcome.error, stop.signal)) return interrupted(module.name, command.name);
+            if (isAbort(outcome.error, stop.signal)) return interrupted(module.name, commandPath(command));
             throw outcome.error;
         }
         return outcome.failure === undefined ? SUCCEEDED : failed(outcome.failure);

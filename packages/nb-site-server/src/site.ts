@@ -43,6 +43,8 @@ export interface SiteAppOptions {
     readonly telemetryHost: string | null;
     /** 小说站的主机名（`hostnameKey` 之后）；为 null 时不路由到小说站。 */
     readonly novelsHost?: string | null;
+    /** 市场入口的主机名；本进程没有模块用到它时为 null。 */
+    readonly marketHost?: string | null;
     readonly readiness: () => ReadinessReport;
     readonly log: Logger;
     /** 测试控制入口（`test-control.ts`）；没设口令时不给，`/test-control/*` 就与别的不存在的地址一样落到站点的 404。 */
@@ -51,6 +53,8 @@ export interface SiteAppOptions {
     readonly web?: WebHandler;
     /** 小说站网页（`web.ts`）；没设小说站前端产物目录时不给，小说站上谁都没接的请求照旧回 404。 */
     readonly novelsWeb?: WebHandler;
+    /** 市场网页；没设市场前端产物目录时不给，市场主机上谁都没接的请求照旧回 404。 */
+    readonly marketWeb?: WebHandler;
 }
 
 const NOT_FOUND = {code: "not_found"} as const;
@@ -79,7 +83,7 @@ function surfaceApp(surface: Surface, options: SiteAppOptions): Hono<SiteEnv> {
     // 走到这里说明这个入口上没有路由接这个请求（模块子应用自己的 `notFound` 经 `app.route` 挂进来时不跟着走，见各模块的兜底路由）：
     // 网页因此排在每个模块之后。写入口上不发网页。
     app.notFound((c) => {
-        const handler = surface === "site" ? options.web : surface === "novels" ? options.novelsWeb : undefined;
+        const handler = {site: options.web, ingest: undefined, novels: options.novelsWeb, market: options.marketWeb}[surface];
         const served = handler?.(c.req.raw, c.env.request.requestId);
         if (served === undefined) return c.json(NOT_FOUND, 404);
         c.env.request.module = "web";
@@ -120,6 +124,7 @@ export function createSiteApp(options: SiteAppOptions): Hono<SiteEnv> {
     const site = surfaceApp("site", options);
     const ingest = surfaceApp("ingest", options);
     const novels = surfaceApp("novels", options);
+    const market = surfaceApp("market", options);
     const root = new Hono<SiteEnv>();
     root.use(async (c, next) => {
         const started = performance.now();
@@ -151,7 +156,8 @@ export function createSiteApp(options: SiteAppOptions): Hono<SiteEnv> {
     root.get("/health/live", (c) => c.json({status: "live"}));
     root.get("/health/ready", (c) => {
         const report = options.readiness();
-        return report.ready ? c.json({status: "ready", modules: report.modules}) : c.json({status: "not_ready", code: "not_ready", modules: report.modules}, 503);
+        const body = {modules: report.modules, ...(report.details === undefined ? {} : {details: report.details})};
+        return report.ready ? c.json({status: "ready", ...body}) : c.json({status: "not_ready", code: "not_ready", ...body}, 503);
     });
 
     // 与健康检查同一层、在分派之前：任何读得出的主机名上都可用（`site.operations` 输出 11）。
@@ -162,6 +168,7 @@ export function createSiteApp(options: SiteAppOptions): Hono<SiteEnv> {
         const reqHost = hostnameKey(hostnameOf(c.req.url)!);
         if (options.telemetryHost !== null && reqHost === options.telemetryHost) return ingest.fetch(c.req.raw, c.env);
         if (options.novelsHost !== undefined && options.novelsHost !== null && reqHost === options.novelsHost) return novels.fetch(c.req.raw, c.env);
+        if (options.marketHost !== undefined && options.marketHost !== null && reqHost === options.marketHost) return market.fetch(c.req.raw, c.env);
         return site.fetch(c.req.raw, c.env);
     });
     root.onError((error, c) => {

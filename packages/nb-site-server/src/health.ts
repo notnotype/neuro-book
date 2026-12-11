@@ -34,6 +34,8 @@ export type ModuleReadiness = "ready" | "not_ready" | "transaction_stuck";
 export interface ReadinessReport {
     readonly ready: boolean;
     readonly modules: Readonly<Record<string, ModuleReadiness>>;
+    /** 给了 `ModuleInstance.health` 的模块的明细；一个都没有时不带这个键。 */
+    readonly details?: Readonly<Record<string, Readonly<Record<string, string | number | null>>>>;
 }
 
 export interface ReadinessOptions {
@@ -119,8 +121,19 @@ export function createReadiness(targets: readonly ReadinessTarget[], options: Re
         const at = now();
         if (cached !== undefined && at - cached.at < READINESS_CACHE_MS) return cached.report;
         const modules: Record<string, ModuleReadiness> = {};
-        for (const target of targets) modules[target.module.name] = checkModule(target, at);
-        const report = {ready: Object.values(modules).every((state) => state === "ready"), modules};
+        const details: Record<string, Readonly<Record<string, string | number | null>>> = {};
+        for (const target of targets) {
+            const name = target.module.name;
+            modules[name] = checkModule(target, at);
+            try {
+                const detail = target.instance.health?.();
+                if (detail !== undefined) details[name] = detail;
+            } catch (error) {
+                log.warn("health.details_failed", "module health details threw", {module: name, errorType: errorType(error)});
+            }
+        }
+        const ready = Object.values(modules).every((state) => state === "ready");
+        const report = {ready, modules, ...(Object.keys(details).length > 0 ? {details} : {})};
         cached = {at, report};
         return report;
     };

@@ -72,7 +72,7 @@ describe("统计模块的日志", () => {
         const instance = await telemetry.create({
             db: opened,
             config: config.config,
-            site: {siteUrl: "https://site.test", telemetryUrl: "https://telemetry.test", novelsUrl: null},
+            site: {siteUrl: "https://site.test", telemetryUrl: "https://telemetry.test", novelsUrl: null, marketUrl: null},
             dataDir: root,
             novelsWebDir: null,
             log,
@@ -82,6 +82,7 @@ describe("统计模块的日志", () => {
             whoami: createWhoamiBridge().call,
             firstPartyIdentity: createFirstPartyBridge().call,
             oauthBackchannel: createFirstPartyBridge().call,
+            workerCommand: () => [],
         });
         closeInstance = instance.close;
         const ingest = instance.mounts.find((mount) => mount.surface === "ingest");
@@ -114,7 +115,7 @@ describe("账号模块的挂载", () => {
         const instance = await identity.create({
             db: opened,
             config: config.config,
-            site: {siteUrl: "https://site.test", telemetryUrl: "https://telemetry.test", novelsUrl: null},
+            site: {siteUrl: "https://site.test", telemetryUrl: "https://telemetry.test", novelsUrl: null, marketUrl: null},
             dataDir: root,
             novelsWebDir: null,
             log: createLogger(() => undefined).child({module: identity.name}),
@@ -124,6 +125,7 @@ describe("账号模块的挂载", () => {
             whoami: createWhoamiBridge().call,
             firstPartyIdentity: createFirstPartyBridge().call,
             oauthBackchannel: createFirstPartyBridge().call,
+            workerCommand: () => [],
         });
         closeInstance = instance.close;
         expect(instance.mounts.map((mount) => ({surface: mount.surface, prefix: mount.prefix}))).toEqual([

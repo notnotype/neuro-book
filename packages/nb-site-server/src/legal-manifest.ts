@@ -4,7 +4,7 @@
  *
  * - 清单文件不存在（`ENOENT`）：放行（兼容不含条款清单的最小测试夹具目录）；
  * - 存在但路径逃逸（符号链接指向目录外）、断链、非普通文件、不可读、JSON/schema 无效或版本不是真实日期：
- *   报对应目录环境变量（`NB_SITE_WEB_DIR` 或 `NB_SITE_NOVELS_WEB_DIR`）的 `bad_format`；
+ *   报对应目录环境变量（`NB_SITE_WEB_DIR`、`NB_SITE_NOVELS_WEB_DIR` 或 `NB_SITE_MARKET_WEB_DIR`）的 `bad_format`；
  * - 清单里的 `termsVersion` 与 `NB_SITE_IDENTITY_TERMS_VERSION` 不一致：
  *   报 `NB_SITE_IDENTITY_TERMS_VERSION` 的 `legal_version_mismatch`。
  */
@@ -33,7 +33,7 @@ function isRealDate(value: string): boolean {
 export function checkLegalManifest(
     webDir: string,
     expectedTermsVersion: string | undefined,
-    envName: "NB_SITE_WEB_DIR" | "NB_SITE_NOVELS_WEB_DIR" = "NB_SITE_WEB_DIR",
+    envName: "NB_SITE_WEB_DIR" | "NB_SITE_NOVELS_WEB_DIR" | "NB_SITE_MARKET_WEB_DIR" = "NB_SITE_WEB_DIR",
 ): ConfigProblem | undefined {
     const manifestPath = join(webDir, LEGAL_MANIFEST_FILE);
     try {
