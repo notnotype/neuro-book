@@ -65,7 +65,9 @@ hello/
 ├── locales/             界面文字的消息目录（zh-CN.json 是源语言，见下文“界面文字”）
 ├── backend/plugin.ts    服务端与项目入口（模板没有，要时自己加）
 ├── env.d.ts、tsconfig.json
-└── dist/                构建产物，交给用户安装的就是它
+├── .github/workflows/release.yml  推 v<版本> 标签时构建、打包并传到 Release（见下文“发布”）
+├── dist/                构建产物：可以安装的插件目录
+└── release/             bun run pack 打出的插件包与包说明，发布时传给用户的是它们
 ```
 
 - 插件 id、版本与运行位置写在三处：`package.json`（`publisher.name` 与 `version`）、`definePlugin({id, version, locations})`、实际有入口的模块。三处不一致时构建报错，改的时候一起改。贡献的 id 只写短名（见下文“写入口”），不用再写插件 id。
@@ -417,15 +419,49 @@ SDK 还没有给作者的测试替身（内存里的存储、设置与时钟，�
 
 ## 发布
 
-`dist` 整个目录就是可以安装的插件：`package.json`（构建生成的清单）、每个入口一个 `.js` 与 `.map`、`style.css`。依赖已经打进入口文件，目录里没有也不需要 `node_modules`。把这个目录交给用户，用户在插件页填它在服务端机器上的路径安装。
+`dist` 整个目录就是可以安装的插件：`package.json`（构建生成的清单）、每个入口一个 `.js` 与 `.map`、`style.css`。依赖已经打进入口文件，目录里没有也不需要 `node_modules`。规则见 [插件规范](GUIDELINES.md)，这里只讲步骤。
 
-发布前的步骤：
+### 打包
 
-1. 按 [插件规范](GUIDELINES.md) 检查命名、清单字段、README 与许可、安全与隐私。
-2. 提高版本号（`package.json` 与 `definePlugin` 一起改），`bun run build`（不带 `--dev`）。
-3. 把 `dist` 交给用户。发布格式（打包命令、Release 附件）见 t03 完成后的说明。
+`bun run pack`（`nbooke pack [构建目录] [--out <目录>]`）把 `dist` 打成插件包 `release/<id>-<版本>.nbook.zip`，旁边写出包说明 `release/nbook-plugin.json`：插件 id、版本、兼容范围、贡献摘要、包的文件名、大小与 sha256。用户的 NeuroBook 先读包说明选版本，再下载包、核对 sha256 后安装。
 
-规则不在这里重复，下面两条只说兼容：
+- 打包按安装的同一套规则核对 `dist`（清单、入口文件、消息目录、复制范围与大小上限），不合格时逐条列出问题、不写文件；最后把包解开再核对一次能否安装。
+- 开发版本（带 `+dev.…`）与别的带构建元数据的版本拒绝打包；发布者是 `my`、`example`、`local` 时给警告。
+- 同一个 `dist` 打两次，插件包的字节相同：CI 与本机能对出同一个 sha256。
+- 兼容按 SDK 对应的 NeuroBook 版本判断：只兼容更新版本的插件，要用更新的 SDK 打包。
+
+插件包也可以直接交给用户：插件页的安装框与 `nbook plugin install` 都收 `.nbook.zip` 文件在服务端机器上的路径。
+
+### 发到 GitHub
+
+1. 按插件规范检查命名、清单字段、README 与许可、安全与隐私。
+2. 提高版本号（`package.json` 与 `definePlugin` 一起改）并提交。
+3. 打标签并推送：`git tag v0.2.0 && git push origin v0.2.0`。模板的工作流只在 `v` 开头的标签上运行。模板里的发布工作流（`.github/workflows/release.yml`）在 GitHub 上安装依赖、构建、打包，把插件包与 `nbook-plugin.json` 传到这个标签的 Release；标签与 `package.json` 的版本不一致时它失败，带 `-` 的版本（例如 `v0.2.0-beta.1`）标成预发布。不用这个工作流时，先删掉 `release/` 里以前打的包（`pack` 不清空它），再 `bun run build`、`bun run pack`，把 `release/` 下这次的两个文件传成 Release 的附件。
+4. 仓库与 Release 要公开：NeuroBook 不带 GitHub 令牌，私有仓库装不了。用户安装：`nbook plugin install <用户>/<仓库>`，或者在插件页的安装框里填 `<用户>/<仓库>`。NeuroBook 从新到旧读最近 10 个 Release 的 `nbook-plugin.json`，装兼容当前版本的最新稳定版，以后检查更新也这样选；写 `<用户>/<仓库>@0.2.0`（先试标签 `0.2.0`，再试 `v0.2.0`）装指定的版本并固定，不再提示更新。预发布版本（版本号带 `-`，GitHub 上的“预发布”标记不算）不参与自动选择，只能这样指定版本安装。没有 `nbook-plugin.json` 的 Release 被跳过，只放了源码的 Release 装不上。插件 id 只从清单来，与仓库名无关。
+
+网页上可以放安装链接 `nbook://install?source=github:<用户>/<仓库>`：用户点开后 NeuroBook 打开插件页、在安装框里填好来源，用户点“安装”、在确认框里确认后才会下载与安装。链接的写法与拒收规则见 [plugin-sources 输出 22](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)。
+
+### 别的 git 服务
+
+GitLab、Gitee 这些服务的 Release 不读：NeuroBook 调用用户机器上的 `git` 取标签对应的提交，装那个提交里构建好的插件，不在用户机器上安装依赖或构建。所以打标签的提交里要带上构建产物：仓库根就是 `dist` 的内容（根上的 `package.json` 是构建出的清单），或者提交 `dist/` 目录（模板的 `.gitignore` 排除了它，发版的提交里用 `git add -f dist` 加进去）。
+
+标签写成 semver（可以带 `v`）。用户写 `nbook plugin install git+https://<主机>/<路径>`（也收 `ssh://…` 与 `git@<主机>:<路径>` 写法）装最新的稳定版标签：只看最新的那一个，它不兼容用户的 NeuroBook 时不会往回找旧标签；末尾加 `#<标签、分支或 40 位提交>` 装指定的版本并固定。预发布标签要用 `#` 显式指定。用户机器上要装有 `git`；NeuroBook 不弹口令或登录窗口，没有现成凭据时取不到仓库。
+
+### 上架市场
+
+市场是一份 JSON 索引（通常叫 `nbook-marketplace.json`，放在一个 Git 仓库里），列出插件、每个版本的下载地址与 sha256，以及封禁列表。用户用 `nbook plugin market add <地址>`，或在插件页的“市场”里添加；GitHub 上的市场仓库可以写 `<用户>/<仓库>`，读的是默认分支根上的 `nbook-marketplace.json`。之后 `nbook plugin install <id>` 与插件页的搜索都从市场里找。官方市场预先配好，眼下尚未开放。
+
+**上架到别人的市场**：把每个版本的 `nbook-plugin.json` 交给市场的维护者。索引里的版本项就是包说明去掉 `file`、加上 `url`；`url` 是插件包的下载地址，在 GitHub 上是 `https://github.com/<用户>/<仓库>/releases/download/<标签>/<包文件名>`。同一个版本号不要换了内容重发：索引里记着 sha256，对不上时用户装不上。
+
+**自己办一个市场**：索引的格式见 [plugin-marketplace 的“输入与前置条件”](../../../docs/specs/runtime/plugin-marketplace.md#输入与前置条件)，读取规则见同一份的“输出与可观察行为”。几个容易漏的地方：
+
+- 顶层的 `name` 用小写字母、数字与连字符（不合写法只记一条问题，索引照样能用），用户那里用它作市场的名字；与用户已有的重名时，用户那里会加上 `-2` 这类后缀。
+- 版本项的 `url` 必须是 https，主机不能是回环或私网地址；可以写相对于索引地址的路径。
+- 单个插件条目、版本项或封禁项不合格时只跳过它，其余照常；整份索引不超过 8 MiB；id 以 `nbook.` 开头的条目被丢弃。
+- 封禁写在 `blocked`：`{id, versions: <semver 范围>, reason, at}`。从这个市场装的插件命中封禁时，用户收到通知，下一次启动起不再加载，卸不卸由用户决定。插件从索引里删掉只算下架：市场里看不到了，已安装的照常用。
+- 网页上的链接：添加市场写 `nbook://market/add?url=<URL 编码后的索引地址>`，只收 https 地址，不收 `<用户>/<仓库>` 简写；安装写 `nbook://install?source=<id>`，用户要已经添加过你的市场，否则找不到这个插件：可以在页面上先给添加市场的链接。也可以写 `source=<市场名>:<id>` 指定市场，但用户那里的市场名可能带着改名后缀，所以 `<id>` 更稳；官方市场开放后，官方市场里有这个 id 时只装官方市场的那个。添加市场的链接见 [plugin-marketplace 输出 17](../../../docs/specs/runtime/plugin-marketplace.md#输出与可观察行为)，安装链接见 [plugin-sources 输出 22](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)，按 id 安装时看哪个市场见 plugin-marketplace 输出 6。
+
+### 兼容
 
 - 兼容的 NeuroBook 版本写在 `package.json` 的 `engines.neurobook`，缺省是构建时 SDK 版本的 `^<版本>`。NeuroBook 记着插件 API 从哪一版起没有不兼容的改动（兼容起点），你写的范围与“兼容起点到当前版本”有交集就算兼容：NeuroBook 提版而插件 API 没破时，按旧版本构建的插件不用重新构建。插件 API 有不兼容的改动时，变更记录的“不兼容的改动”里会写，兼容起点随之提到那一版。
 - 布局组件（`NestedGrid`、`Splitter`、`SortableList`、拖放反馈与浮动窗把手）与它们的类型来自 nb-layout，在 nb-layout 里标 `@experimental`（编辑器悬停时看得到）：它们在 nb-layout 1.0 之前会变。变了照样按上一条处理，不兼容就提兼容起点，所以用到它们的插件预期比只用 nb-ui 组件的更常需要重新构建。
@@ -438,4 +474,4 @@ SDK 还没有给作者的测试替身（内存里的存储、设置与时钟，�
 - `docs/components.md`：组件清单，由 SDK 的组件入口生成。
 - `docs/tokens.md`：主题变量清单，由 NeuroBook 的主题文件生成。
 - `examples/`：示例插件的源码，`plugins/` 下每个目录是一个插件，`external/declarative`、`external/theme-dusk` 是只有声明的插件。
-- `specs/`：本文引用的 Spec 的副本：[plugin-api](../../../docs/specs/runtime/plugin-api.md)（SDK 与作者工具）、[plugin-code-loading](../../../docs/specs/runtime/plugin-code-loading.md)（构建预设、宿主模块表、纯度检查、插件样式）、[plugin-manifest](../../../docs/specs/runtime/plugin-manifest.md)（清单与 id 规则）、[plugin-install](../../../docs/specs/runtime/plugin-install.md)（安装、升级、卸载）、[plugin-channel](../../../docs/specs/runtime/plugin-channel.md)（远程服务）、[views](../../../docs/specs/workbench/views.md)（视图）、[workbench-shell](../../../docs/specs/ui/workbench-shell.md)（状态栏条目）、[configuration](../../../docs/specs/settings/configuration.md)（设置项）、[settings-window](../../../docs/specs/settings/settings-window.md)（设置分区）、[persistence](../../../docs/specs/storage/persistence.md)（私有存储）。
+- `specs/`：本文引用的 Spec 的副本：[plugin-api](../../../docs/specs/runtime/plugin-api.md)（SDK 与作者工具）、[plugin-code-loading](../../../docs/specs/runtime/plugin-code-loading.md)（构建预设、宿主模块表、纯度检查、插件样式）、[plugin-manifest](../../../docs/specs/runtime/plugin-manifest.md)（清单与 id 规则）、[plugin-install](../../../docs/specs/runtime/plugin-install.md)（安装、升级、卸载）、[plugin-sources](../../../docs/specs/runtime/plugin-sources.md)（插件包、GitHub 与 git 来源、更新）、[plugin-marketplace](../../../docs/specs/runtime/plugin-marketplace.md)（市场索引与封禁）、[plugin-channel](../../../docs/specs/runtime/plugin-channel.md)（远程服务）、[views](../../../docs/specs/workbench/views.md)（视图）、[workbench-shell](../../../docs/specs/ui/workbench-shell.md)（状态栏条目）、[configuration](../../../docs/specs/settings/configuration.md)（设置项）、[settings-window](../../../docs/specs/settings/settings-window.md)（设置分区）、[persistence](../../../docs/specs/storage/persistence.md)（私有存储）。
