@@ -27,7 +27,7 @@ const ENV = ACME_PROFILE.officialMarket.urlEnv;
 const OFFICIAL_URL = () => `${world.market.origin}/official.json`;
 const ALPHA = "https://alpha.example/alpha.json";
 
-type Version = string | {readonly version: string; readonly engines?: string; readonly contributes?: Record<string, unknown>};
+type Version = string | {readonly version: string; readonly engines?: string; readonly contributes?: Record<string, unknown>; readonly hostFeatures?: ReadonlyArray<string>};
 
 /** 索引里的一个插件条目；`versions` 缺省只有一个兼容的 1.0.0。 */
 function entry(id: string, extra: Record<string, unknown> = {}, versions: ReadonlyArray<Version> = ["1.0.0"]) {
@@ -39,6 +39,7 @@ function entry(id: string, extra: Record<string, unknown> = {}, versions: Readon
             return marketVersionItem(ACME_PROFILE, id, spec.version, {
                 ...(spec.engines === undefined ? {} : {engines: {acme: spec.engines}}),
                 ...(spec.contributes === undefined ? {} : {contributes: spec.contributes}),
+                ...(spec.hostFeatures === undefined ? {} : {hostFeatures: spec.hostFeatures}),
             });
         }),
     };
@@ -144,6 +145,18 @@ describe("版本：不兼容与不列出", () => {
         const markets = await setup({official: [entry("example.future", {}, [{version: "2.0.0", engines: "^9.0.0"}, {version: "3.0.0", engines: "^10.0.0"}])]});
         const [item] = (await searcher(markets)("future")).items;
         expect(item).toMatchObject({id: "example.future", latest: null, contributes: null, newestIncompatible: {version: "3.0.0", engines: "^10.0.0"}});
+    });
+
+    it("版本项要宿主没有的宿主特性：那个版本不兼容，最新不兼容版本带上缺的那几项；版本范围不合的不带", async () => {
+        const markets = await setup({official: [
+            entry("example.staged", {}, [{version: "1.0.0", hostFeatures: ["acme.views"]}, {version: "2.0.0", hostFeatures: ["acme.views", "acme.stages"]}]),
+            entry("example.forked", {}, [{version: "1.0.0", hostFeatures: ["acme.stages", "acme.views/glass"]}]),
+            entry("example.future", {}, [{version: "3.0.0", engines: "^10.0.0"}]),
+        ]});
+        const items = Object.fromEntries((await searcher(markets)("")).items.map((item) => [item.id, item]));
+        expect(items["example.staged"]).toMatchObject({latest: {version: "1.0.0"}, newestIncompatible: {version: "2.0.0", missing: ["acme.stages"]}});
+        expect(items["example.forked"]).toMatchObject({latest: null, newestIncompatible: {version: "1.0.0", missing: ["acme.stages", "acme.views/glass"]}});
+        expect(items["example.future"]!.newestIncompatible).toEqual({version: "3.0.0", engines: "^10.0.0"});
     });
 
     it("只有预发布版本的插件没有可提供的版本，不列出", async () => {

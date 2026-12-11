@@ -689,7 +689,10 @@ function searchLine(item: MarketSearchItem): string {
         const pending = item.installed.pending.map((change) => (change.kind === "upgrade" ? `${PENDING.upgrade}到 ${change.version}` : PENDING[change.kind]));
         notes.push(`已安装 ${item.installed.version}${item.installed.fromThisMarket ? "" : "（不是从这个市场装的）"}`, ...pending);
     }
-    if (item.latest === null && item.newestIncompatible !== null) notes.push(`没有兼容的版本：${item.newestIncompatible.version} 要求 NeuroBook ${item.newestIncompatible.engines}`);
+    if (item.latest === null && item.newestIncompatible !== null) {
+        const {version, engines, missing} = item.newestIncompatible;
+        notes.push(`没有兼容的版本：${version} ${missing === undefined ? `要求 NeuroBook ${engines}` : `需要 ${missing.join("、")}，当前 NeuroBook 没有`}`);
+    }
     const parts = [
         item.id,
         item.latest === null ? "-" : item.latest.version,

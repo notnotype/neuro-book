@@ -80,7 +80,7 @@ export interface UpdateTarget {
 interface GitConclusion {
     readonly version: string;
     readonly engines: string;
-    /** 写进检查状态文件之前的旧结论没有它，当作空：这类旧结论只会少拦一次，下载后安装照样按清单检查。 */
+    /** 有宿主特性之前写下的旧结论没有它：读到这样的结论当作没有缓存，重新克隆一次（见 `gitVerdict`）。 */
     readonly hostFeatures?: ReadonlyArray<string>;
     readonly pluginVersions?: Readonly<Record<string, string>>;
 }
@@ -353,7 +353,9 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
         if (!listed.ok) return listed;
         if (listed.latest === null) return failure("source-not-found", "这个仓库没有 semver 标签（形如 v1.2.0 的稳定版），无法检查更新");
         const tag = listed.latest;
+        // 旧版本写下的结论不带 hostFeatures，判断不了宿主特性：当作没有缓存，克隆一次补上。新结论总带着它（清单读出时没写就是空数组）。
         let conclusion = store.gitConclusion(url, tag.name, tag.commit);
+        if (conclusion?.hostFeatures === undefined) conclusion = undefined;
         if (conclusion === undefined) {
             // 新标签才克隆一次，读清单里的版本与兼容范围，用完删掉；结论按 `(地址, 标签, 提交)` 记下。
             const scratch = await mkdtemp(join(tmpdir(), "plugin-git-"));

@@ -255,7 +255,12 @@ function subLine(item: MarketSearchItem): string {
     const parts: string[] = [];
     if (item.publisher !== null) parts.push(text("market.result.publisher", {publisher: item.publisher.name}));
     if (item.latest === null) {
-        if (item.newestIncompatible !== null) parts.push(text("market.result.incompatibleLine", {version: item.newestIncompatible.version, range: item.newestIncompatible.engines}));
+        const blocked = item.newestIncompatible;
+        if (blocked !== null) {
+            parts.push(blocked.missing === undefined
+                ? text("market.result.incompatibleLine", {version: blocked.version, range: blocked.engines})
+                : text("market.result.missingLine", {version: blocked.version, features: props.join(blocked.missing)}));
+        }
     } else if (item.contributes !== null) {
         parts.push(contributionsText(text, item.contributes, props.join));
     }

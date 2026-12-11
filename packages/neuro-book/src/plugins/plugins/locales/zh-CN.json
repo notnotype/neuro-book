@@ -374,6 +374,7 @@
         "result": {
             "publisher": "发布者 {{publisher}}",
             "incompatibleLine": "{{version}} 要求 NeuroBook {{range}}",
+            "missingLine": "{{version}} 需要 {{features}}，当前 NeuroBook 没有",
             "install": "安装",
             "installLabel": "安装 {{name}}（{{market}}）",
             "update": "更新到 {{version}}",

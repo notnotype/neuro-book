@@ -42,7 +42,8 @@ export const RefreshResultSchema = Type.Union([
 
 export type RefreshResultWire = Static<typeof RefreshResultSchema>;
 
-const VersionRequirement = Type.Object({version: Type.String({minLength: 1}), engines: Type.String({minLength: 1})}, {additionalProperties: false});
+/** 一个版本与它对宿主的要求。`missing` 是这一份宿主没有的宿主特性（docs/specs/runtime/plugin-manifest.md 的术语），没缺的不写。 */
+const VersionRequirement = Type.Object({version: Type.String({minLength: 1}), engines: Type.String({minLength: 1}), missing: Type.Optional(Type.Array(Type.String({minLength: 1})))}, {additionalProperties: false});
 
 /**
  * 搜索与浏览结果的一项：一个市场里的一个插件。同一个 id 在几个市场里都有时各出一项，界面按 `market` 区分。
