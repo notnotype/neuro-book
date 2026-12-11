@@ -51,7 +51,7 @@ describe("不设 NB_SITE_MARKET_URL：不装配市场（site.operations 输出 1
     beforeAll(async () => {
         dataDir = await sandbox.dataDir();
         // 别的市场变量取值再离谱也不看：启停开关只有地址一项。
-        const env: Env = {NB_SITE_MARKET_SIGNING_KEY_FILE: "/nonexistent/market.pem", NB_SITE_MARKET_SESSION_SECRET: "short"};
+        const env: Env = {NB_SITE_MARKET_SIGNING_KEY_FILE: "/nonexistent/market.pem", NB_SITE_MARKET_POLL_MINUTES: "never"};
         site = await sandbox.start({dataDir, env});
         await site.ready();
         backup = await sandbox.run("backup", {dataDir, env});
@@ -88,15 +88,12 @@ interface ConfigCase {
     readonly problem: string;
 }
 
-/** 一个只含非 BMP 字符的串：按 UTF-16 单元数会多算一倍。 */
-const codePoints = (count: number): string => "𝒜".repeat(count);
 
 describe("市场的配置问题：migrate 在做任何事之前以 config_invalid 退出（site.market 配置、site.operations 输出 1）", () => {
-    const secretTooShort = codePoints(31);
     let keyFile: string;
     const results = new Map<string, {readonly result: CommandResult; readonly dataDir: string}>();
     const cases: ConfigCase[] = [
-        ...["NB_SITE_MARKET_OIDC_CLIENT_ID", "NB_SITE_MARKET_OIDC_CLIENT_SECRET", "NB_SITE_MARKET_SESSION_SECRET", "NB_SITE_MARKET_SIGNING_KEY_FILE"].map((name) => ({title: `缺 ${name}`, env: {[name]: undefined}, name, problem: "missing"})),
+        ...["NB_SITE_MARKET_OIDC_CLIENT_ID", "NB_SITE_MARKET_OIDC_CLIENT_SECRET", "NB_SITE_MARKET_SIGNING_KEY_FILE"].map((name) => ({title: `缺 ${name}`, env: {[name]: undefined}, name, problem: "missing"})),
         {title: "市场地址不是 https", env: {NB_SITE_MARKET_URL: "http://market.test"}, name: "NB_SITE_MARKET_URL", problem: "not_https"},
         {title: "市场地址带路径", env: {NB_SITE_MARKET_URL: `${MARKET_URL}/market`}, name: "NB_SITE_MARKET_URL", problem: "has_path"},
         {title: "市场与账号站同主机名（不分大小写、不看端口）", env: {NB_SITE_MARKET_URL: "https://SITE.TEST:8443"}, name: "NB_SITE_MARKET_URL", problem: "same_host"},
@@ -107,7 +104,6 @@ describe("市场的配置问题：migrate 在做任何事之前以 config_invali
             name: "NB_SITE_MARKET_URL",
             problem: "same_host",
         },
-        {title: "会话密钥 31 个码点", env: {NB_SITE_MARKET_SESSION_SECRET: secretTooShort}, name: "NB_SITE_MARKET_SESSION_SECRET", problem: "too_short"},
         {title: "下载模式不是 external 或 hosted", env: {NB_SITE_MARKET_DISTRIBUTION: "mirror"}, name: "NB_SITE_MARKET_DISTRIBUTION", problem: "bad_format"},
         {title: "轮询间隔不是整数", env: {NB_SITE_MARKET_POLL_MINUTES: "30.5"}, name: "NB_SITE_MARKET_POLL_MINUTES", problem: "not_integer"},
         {title: "轮询间隔 9", env: {NB_SITE_MARKET_POLL_MINUTES: "9"}, name: "NB_SITE_MARKET_POLL_MINUTES", problem: "out_of_range"},
@@ -127,7 +123,7 @@ describe("市场的配置问题：migrate 在做任何事之前以 config_invali
             },
         },
         {title: "只给必填项", env: {}},
-        {title: "会话密钥 32 个码点、轮询间隔 10、下载模式 external", env: {NB_SITE_MARKET_SESSION_SECRET: codePoints(32), NB_SITE_MARKET_POLL_MINUTES: "10", NB_SITE_MARKET_DISTRIBUTION: "external"}},
+        {title: "轮询间隔 10、下载模式 external", env: {NB_SITE_MARKET_POLL_MINUTES: "10", NB_SITE_MARKET_DISTRIBUTION: "external"}},
         {title: "轮询间隔 1440、下载模式 hosted", env: {NB_SITE_MARKET_POLL_MINUTES: "1440", NB_SITE_MARKET_DISTRIBUTION: "hosted"}},
     ];
 
@@ -148,7 +144,6 @@ describe("市场的配置问题：migrate 在做任何事之前以 config_invali
             expect(result.exitCode).not.toBe(0);
             expect(result.failure?.code).toBe("config_invalid");
             expect(result.failure?.problems).toContainEqual({name: entry.name, problem: entry.problem});
-            expect(result.stderr).not.toContain(secretTooShort);
             expect(result.stderr).not.toContain("market-client-secret-placeholder");
             expect(result.stderr).not.toContain(keyFile);
             expect(await readdir(dataDir)).toEqual([]);

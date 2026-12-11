@@ -99,7 +99,7 @@ export const AuditItem = StrictObject({
     id: PositiveInt,
     actor: Actor,
     action: LiteralUnion(AUDIT_ACTIONS),
-    /** 插件 id、`插件 id@版本` 或发布者名。 */
+    /** 插件 id、`插件 id@版本`、`插件 id 版本范围`（封禁与撤销封禁）或发布者名。 */
     object: Type.String(),
     reason: Nullable(Type.String()),
     at: IsoDateTime,

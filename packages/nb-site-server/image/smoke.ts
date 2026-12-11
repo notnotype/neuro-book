@@ -62,7 +62,6 @@ const secretEnv: Record<string, string> = {
     NB_SITE_NOVELS_OIDC_CLIENT_SECRET: randomBytes(24).toString("base64url"),
     NB_SITE_NOVELS_SESSION_SECRET: randomBytes(32).toString("base64url"),
     NB_SITE_MARKET_OIDC_CLIENT_SECRET: randomBytes(24).toString("base64url"),
-    NB_SITE_MARKET_SESSION_SECRET: randomBytes(32).toString("base64url"),
 };
 const marketKey = generateSigningKey();
 const containers: string[] = [];
@@ -147,8 +146,6 @@ const MARKET_EXTRA_ENV = [
     "NB_SITE_MARKET_OIDC_CLIENT_ID=smoke-market-client",
     "-e",
     "NB_SITE_MARKET_OIDC_CLIENT_SECRET",
-    "-e",
-    "NB_SITE_MARKET_SESSION_SECRET",
     "-e",
     `NB_SITE_MARKET_SIGNING_KEY_FILE=${MARKET_KEY_IN_CONTAINER}`,
 ];

@@ -421,8 +421,9 @@ describe("撤下、下架、封禁、冻结与转让", () => {
             expect(records.filter((item) => item.action === "revoke_ban")).toEqual([expect.objectContaining({actor: adminActor(), reason: "撤销的理由"})]);
         });
 
-        it("封禁审计的对象是合同包写明的写法：插件 id 或 `插件 id@版本`", () => {
-            for (const item of banAudit(audit, id)) expect(item.object === id || item.object.startsWith(`${id}@`) ? "ok" : item.object).toBe("ok");
+        it("封禁审计的对象是合同包写明的写法：`插件 id 版本范围`", () => {
+            expect(banAudit(audit, id).length).toBeGreaterThan(0);
+            for (const item of banAudit(audit, id)) expect(item.object.startsWith(`${id} `) ? "ok" : item.object).toBe("ok");
         });
     });
 
@@ -720,7 +721,6 @@ describe("应急命令行封禁（输出 16、19、21，验收 4）", () => {
     let indexRunning: PublishedIndex;
     let audit: readonly AuditItem[];
     const badArguments: readonly (readonly [string, readonly string[]])[] = [
-        ["没给理由", ["ban", "cli.bad", "*"]],
         ["id 不是插件写法", ["ban", "no-dot", "*", "--reason", "r"]],
         ["版本范围不是 semver 范围", ["ban", "cli.bad", "not a range", "--reason", "r"]],
         ["理由超过 500 字符", ["ban", "cli.bad", "*", "--reason", "x".repeat(MARKET_LIMITS.reasonMax + 1)]],
@@ -730,6 +730,7 @@ describe("应急命令行封禁（输出 16、19、21，验收 4）", () => {
     const badResults = new Map<string, CommandResult>();
     let bansAfterBad: readonly Ban[];
     let disabled: CommandResult;
+    let missingReason: CommandResult;
     let withoutKey: CommandResult;
     let offline: CommandResult;
     let firstAfterStart: PublishedIndex;
@@ -739,6 +740,7 @@ describe("应急命令行封禁（输出 16、19、21，验收 4）", () => {
         running = await marketCommand(sandbox, stage.market, ["ban", "cli.running", ">=1.0.0 <1.2.0", "--reason", "应急理由", "--note", "cli-secret-note-91c2"]);
         indexRunning = await publishedWhen(stage.market.site.url, (published) => blockedFor(published, "cli.running").length === 1);
         for (const [title, args] of badArguments) badResults.set(title, await marketCommand(sandbox, stage.market, args));
+        missingReason = await marketCommand(sandbox, stage.market, ["ban", "cli.bad", "*"]);
         bansAfterBad = await stage.mod.bans();
         audit = await stage.driver.audit();
         disabled = await marketCommand(sandbox, stage.market, ["ban", "cli.disabled", "*", "--reason", "r"], {NB_SITE_MARKET_URL: undefined});
@@ -772,6 +774,11 @@ describe("应急命令行封禁（输出 16、19、21，验收 4）", () => {
             expect(result.failure?.code).not.toBe("internal");
         });
     }
+
+    // 缺参数是命令行用法错误：只保证非零退出（`site.operations` 的边界与兼容）。
+    it("没给理由：非零退出", () => {
+        expect(missingReason.exitCode).not.toBe(0);
+    });
 
     it("被拒的命令没有留下封禁", () => {
         expect(bansAfterBad.map((ban) => ban.pluginId)).toEqual(["cli.running"]);

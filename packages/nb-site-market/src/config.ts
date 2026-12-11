@@ -46,8 +46,6 @@ export function parseMarketConfig(env: Readonly<Record<string, string | undefine
 
     const oidcClientId = required("NB_SITE_MARKET_OIDC_CLIENT_ID");
     const oidcClientSecret = required("NB_SITE_MARKET_OIDC_CLIENT_SECRET");
-    const sessionSecret = required("NB_SITE_MARKET_SESSION_SECRET");
-    if (sessionSecret !== "" && [...sessionSecret].length < 32) problems.push({name: "NB_SITE_MARKET_SESSION_SECRET", problem: "too_short"});
     const signingKeyFile = required("NB_SITE_MARKET_SIGNING_KEY_FILE");
 
     const rawDistribution = present(env.NB_SITE_MARKET_DISTRIBUTION) ?? "external";

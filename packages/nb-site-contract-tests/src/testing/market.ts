@@ -45,7 +45,6 @@ export function marketEnv(options: {readonly keyFile: string; readonly client?: 
         NB_SITE_MARKET_URL: MARKET_URL,
         NB_SITE_MARKET_OIDC_CLIENT_ID: options.client?.clientId ?? "market-client-placeholder",
         NB_SITE_MARKET_OIDC_CLIENT_SECRET: options.client?.clientSecret ?? "market-client-secret-placeholder",
-        NB_SITE_MARKET_SESSION_SECRET: "market-session-secret-at-least-32-code-points",
         NB_SITE_MARKET_SIGNING_KEY_FILE: options.keyFile,
         ...(options.githubUrl === undefined ? {} : {NB_SITE_MARKET_TEST_GITHUB: options.githubUrl}),
     };

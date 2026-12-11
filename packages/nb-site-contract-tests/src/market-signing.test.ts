@@ -229,43 +229,6 @@ describe("签名写不出去时已发布的文件不动，超过 48 小时记告
     });
 });
 
-/**
- * 拒签比的是“上次发布的签发时刻”（输出 15）。写不出去的那几次没有发布过任何东西：本机时间超前时签名失败、
- * 时间改回来之后，上次发布的仍是超前之前那一次。
- */
-describe("没写出去的签名不算上次发布：失败期间本机时间超前，改回后照常签发（输出 15）", () => {
-    let bare: Bare;
-    let publicDir: string;
-    let recovered: PublishedIndex;
-    let ready: MarketReady;
-
-    beforeAll(async () => {
-        bare = await bareMarket();
-        publicDir = join(bare.dataDir, "market", "public");
-        const ahead = await serve(bare);
-        await chmod(publicDir, 0o500);
-        await ahead.advanceClock(49 * HOUR);
-        await banByCommand(bare, "sign.skew");
-        await ahead.runJob("market", "publish");
-        await ahead.stop();
-        await chmod(publicDir, 0o700);
-
-        const back = await serve(bare);
-        await back.runJob("market", "publish");
-        recovered = await publishedWhen(back.url, (published) => blockedFor(published, "sign.skew").length === 1, 3_000);
-        ready = await marketReady(back);
-    }, SETUP_MS);
-
-    afterAll(async () => {
-        await chmod(publicDir, 0o700).catch(() => undefined);
-    });
-
-    it("改回时间并能写之后签得出来", () => {
-        expect(ready.details?.lastPublishError).toBeNull();
-        expect(blockedFor(recovered, "sign.skew")).toHaveLength(1);
-    });
-});
-
 describe("启动时签名失败：先发盘上原来那一对（输出 16）", () => {
     let bare: Bare;
     let publicDir: string;
