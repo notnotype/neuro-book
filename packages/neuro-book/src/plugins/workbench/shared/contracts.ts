@@ -179,7 +179,7 @@ export interface NotificationInput {
      */
     readonly onClose?: () => void;
     /**
-     * 这条通知离开通知中心时调用一次（输出 19），`reason` 说怎么离开的：`removed` 用户在中心“移除”或“全部清除”，`action` 点了动作，
+     * 这条通知离开通知中心时调用一次（输出 20），`reason` 说怎么离开的：`removed` 用户在中心“移除”或“全部清除”，`action` 点了动作，
      * `dismissed` 发出方 `dismiss`，`evicted` 中心超过 100 条被挤出。弹出的那份关闭或按时消失不算离开（中心里还有）；页面卸载不调用。
      * 与 `onClose` 互不替代：`onClose` 只说用户关了，这个说中心里不再有它了。发出时定下，`update` 不能换。
      */

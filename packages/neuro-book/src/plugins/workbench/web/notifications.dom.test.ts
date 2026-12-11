@@ -261,7 +261,7 @@ describe("工作台通知服务", () => {
         notifications.dispose();
     }, 15_000);
 
-    it("输出 19、验收 12：离开通知中心回告一次，说明原因——中心移除、全部清除、动作、dismiss、挤出；弹出的关闭与到时消失不算", async () => {
+    it("输出 20、验收 12：离开通知中心回告一次，说明原因——中心移除、全部清除、动作、dismiss、挤出；弹出的关闭与到时消失不算", async () => {
         const {notifications, reports} = world();
         const calls: string[] = [];
         const remover = (name: string) => (reason: string) => void calls.push(`${name}:${reason}`);
