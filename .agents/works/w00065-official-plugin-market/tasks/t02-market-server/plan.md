@@ -91,7 +91,7 @@
 一次检查：
 
 - 单飞：按插件，内存里 Map<pluginId, Promise>。一次检查的待办全在尝试表里：处理完一批后再读一次表，有到期的接着做，所以进行中追加的重查不会被漏掉。
-- 读 Atom：主进程里读，带 atom_etag，至多 1 MiB、30 秒。规范路径取最后一跳逻辑地址的前两段（download 交回的 url）；304 时同样取，所以改名在 304 下也能发现。数字仓库 id 取条目 id；Atom 没有条目时不钉住 id，304 时只比路径。
+- 读 Atom：主进程里读，带 atom_etag，至多 1 MiB、30 秒。规范路径取最后一跳逻辑地址的前两段（download 交回的 url）；304 时同样取，所以改名在 304 下也能发现。数字仓库 id 取条目 id；Atom 没有条目时不钉住 id、也不判版本。304 只表示发布列表和上次一样，不动来源、不判版本，所以有尝试行时不带 atom_etag（实现审查发现原写法“304 时只比路径”会让换过的仓库在第二轮自动收录）。
 - 候选与待办（F01）：Atom 列出的（至多 10 个）稳定版里，versions 没有行、尝试表也没有行的，先各插一行 check_attempts(plugin_id, tag, version, attempts, crashes, first_seen_at, next_try_at, last_reason, gave_up)；之后一律从尝试表取到期的项，按 semver 从小到大，用 releaseAssetUrl(repo, tag, file) 拼地址。发现即记账，所以排队、重启、被挤出 Atom 的 10 条窗口都不会漏，atom_etag 照常写回。写出 versions 行时删掉尝试行。不“碰到已有就停”：Atom 是时间顺序，维护分支的版本会夹在中间（录制样本里 v3.5.47 在 rc.18 与 rc.17 之间）。
 - 包说明 404（F02，推标签到 Release 建好之间的正常空档）：24 小时内按暂时失败重试；过后标 gave_up，作者在插件页看到“这些标签没有包说明”，不算用过。“立即检查”清掉这个插件的 gave_up，并把 first_seen_at 记为现在。
 - 第 3 步读包说明（1 MiB）、核对 id 与登记一致、版本与标签一致；第 4 步交子进程：下载（32 MiB，sha256 与包说明一致）、解包、installedManifest、missingEntries、catalogProblemsIn、清单与包说明一致、密钥扫描；第 5 步按 3.4 的条件写结果，再触发一次发布。
