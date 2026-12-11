@@ -128,7 +128,8 @@ function program(): Command {
         .description("添加第三方市场：https 地址，或 GitHub 简写 owner/仓库（取 HEAD 上的 nbook-marketplace.json）；先取一次索引并校验，成功才保存")
         .argument("<地址>", "索引的 https 地址，或 owner/仓库")
         .option("--yes", "已读过第三方市场的警告，不再拦下")
-        .action((address: string, options: {yes?: boolean}, command: Command) => addMarket(pluginContext(command), address, {yes: options.yes === true}));
+        .option("--key <公钥>", "市场的公钥（ed25519:<base64>）：给了就验索引的签名，验不过不添加、之后刷新也不收")
+        .action((address: string, options: {yes?: boolean; key?: string}, command: Command) => addMarket(pluginContext(command), address, {yes: options.yes === true, ...(options.key === undefined ? {} : {publicKey: options.key})}));
     market.command("remove").description("移除第三方市场：从它装的插件照常使用，但不再检查更新，它的封禁不再生效").argument("<key>", "市场的名字（plugin market list 的第一列）").action((key: string, _options: unknown, command: Command) => removeMarket(pluginContext(command), key));
     market.command("refresh").description("刷新市场的索引；不给名字时刷新全部启用且已开放的市场").argument("[key]", "市场的名字").action((key: string | undefined, _options: unknown, command: Command) => refreshMarkets(pluginContext(command), key));
     market.command("enable").description("启用官方市场").argument("<key>", "只能是 official").action((key: string, _options: unknown, command: Command) => setOfficialMarketEnabled(pluginContext(command), key, true));

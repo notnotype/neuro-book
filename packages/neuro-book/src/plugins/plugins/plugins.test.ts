@@ -188,9 +188,10 @@ function packageBytes(files: Record<string, string>): Uint8Array {
 const MANIFEST = (name: string, version = "1.0.0") => JSON.stringify({publisher: "example", name, version, engines: {neurobook: ">=0.1.0"}});
 
 describe("nbook.plugins/registry", () => {
-    it("合同是 nbook.plugins/registry 版本 9：第 9 版新增 notices、ackNotice 与事件 noticesChanged", () => {
+    it("合同是 nbook.plugins/registry 版本 10：取得与更新的失败码含索引签名的两个", () => {
         expect(pluginsRegistryContract.id).toBe("nbook.plugins/registry");
-        expect(pluginsRegistryContract.version).toBe(9);
+        expect(pluginsRegistryContract.version).toBe(10);
+        expect(Object.keys(pluginsRegistryContract.methods.stage.errors)).toEqual(expect.arrayContaining(["index-signature-invalid", "index-expired"]));
         expect(Object.keys(pluginsRegistryContract.methods)).toEqual(expect.arrayContaining(["notices", "ackNotice"]));
         expect(Object.keys(pluginsRegistryContract.events)).toContain("noticesChanged");
     });
@@ -520,7 +521,7 @@ describe("nbook.plugins/registry 的 stage：市场来源（plugin-marketplace �
 
     /** 官方市场经环境变量指到假市场；包与索引的主机经镜像表指过去。 */
     const withMarket = (): WorldOptions => ({
-        env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL},
+        env: market.officialEnv(NEUROBOOK_PROFILE, OFFICIAL_URL),
         userSettings: {"nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
     });
     const putOfficial = (id: string, version: string, publisher?: string): void => {
@@ -586,7 +587,7 @@ describe("nbook.plugins/registry 的封禁（plugin-marketplace 输出 9 到 13�
     };
     const setup = (clock: ManualClock) => world(undefined, {
         clock,
-        env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL},
+        env: market.officialEnv(NEUROBOOK_PROFILE, OFFICIAL_URL, () => clock.now()),
         userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
     });
     const upload = (staged: unknown): string => (staged as {value: {upload: string}}).value.upload;
@@ -699,7 +700,7 @@ describe("封禁通知的浏览器入口（plugin-marketplace 输出 12）", () 
         const clock = new ManualClock();
         const opened = await world(restart, {
             clock,
-            env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL},
+            env: market.officialEnv(NEUROBOOK_PROFILE, OFFICIAL_URL, () => clock.now()),
             userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
         });
         expect(await opened.registry.install({upload: upload(await opened.registry.stage({source: ID}))})).toMatchObject({ok: true});
@@ -782,7 +783,7 @@ describe("封禁通知的浏览器入口（plugin-marketplace 输出 12）", () 
         const clock = new ManualClock();
         const opened = await world(undefined, {
             clock,
-            env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL},
+            env: market.officialEnv(NEUROBOOK_PROFILE, OFFICIAL_URL, () => clock.now()),
             userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
         });
         expect(await opened.registry.install({upload: upload(await opened.registry.stage({source: ID}))})).toMatchObject({ok: true});
@@ -840,7 +841,7 @@ describe("nbook.plugins/markets（plugin-marketplace 输出 2 到 5、14，边�
     const mirrors = () => ["off.example", "alpha.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}));
     /** `official` 为假时不接官方市场（官方站尚未开放）。 */
     const setup = (options: {readonly official?: boolean; readonly serverPlugins?: ReadonlyArray<PluginDefinition>} = {}) => world(undefined, {
-        ...(options.official === false ? {} : {env: {NBOOK_OFFICIAL_MARKET_URL: OFFICIAL_URL}}),
+        ...(options.official === false ? {} : {env: market.officialEnv(NEUROBOOK_PROFILE, OFFICIAL_URL)}),
         userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": mirrors()},
         ...(options.serverPlugins === undefined ? {} : {serverPlugins: options.serverPlugins}),
     });
@@ -854,7 +855,7 @@ describe("nbook.plugins/markets（plugin-marketplace 输出 2 到 5、14，边�
         const effects = Object.fromEntries(Object.entries(pluginMarketsContract.methods).map(([name, method]) => [name, method.effect]));
         expect(effects).toEqual({list: "read", add: "write", remove: "write", setOfficialEnabled: "write", refresh: "write", browse: "read", search: "read"});
         expect(pluginMarketsContract.id).toBe("nbook.plugins/markets");
-        expect(pluginMarketsContract.version).toBe(1);
+        expect(pluginMarketsContract.version).toBe(2);
     });
 
     it("list：官方站未开放时写尚未开放且不发请求；警告文字是目录里的文字引用", async () => {
@@ -1170,7 +1171,7 @@ describe("nbook.plugins/registry 的检查更新与一键更新（plugin-sources
             const clock = new ManualClock();
             const {registry} = await world(undefined, {
                 clock,
-                env: {NBOOK_OFFICIAL_MARKET_URL: officialUrl},
+                env: market.officialEnv(NEUROBOOK_PROFILE, officialUrl, () => clock.now()),
                 userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": ["off.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}))},
             });
             const staged = await registry.stage({source: "example.market-demo"});

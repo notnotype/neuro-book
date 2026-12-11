@@ -5,7 +5,7 @@
  * `sign(路径, …)` 之后，请求 `<路径>.sig` 时按那份文档此刻的正文现签；显式放一份 `<路径>.sig` 的文档就用它（坏签名、旧签名）。
  */
 
-import {signIndex} from "@notnotype/nb-plugin-format/signature";
+import {generateSigningKey, signIndex} from "@notnotype/nb-plugin-format/signature";
 import type {SignatureFormat} from "@notnotype/nb-plugin-format/signature";
 
 import type {PlatformProfile} from "../shared/profile";
@@ -33,6 +33,8 @@ export class FakeMarket {
     readonly server: ReturnType<typeof Bun.serve>;
     readonly documents = new Map<string, FakeDocument>();
     private readonly signers = new Map<string, FakeSigner>();
+    /** 当官方市场接入时用的钥：一个假市场一把，同一个测试里重启后缓存仍认。 */
+    private officialKey: ReturnType<typeof generateSigningKey> | null = null;
     /** 收到的请求：路径与 If-None-Match，按先后。 */
     readonly requests: Array<{readonly path: string; readonly ifNoneMatch: string | null}> = [];
 
@@ -47,6 +49,16 @@ export class FakeMarket {
     /** 放（或换）一份文档。 */
     put(path: string, document: FakeDocument): void {
         this.documents.set(path, document);
+    }
+
+    /**
+     * 把 `url` 当官方市场接入：给它路径上的索引签名，交回地址与测试公钥两个环境变量。`url` 可以是经镜像表指到这里的地址。
+     */
+    officialEnv(profile: PlatformProfile, url: string, now?: () => number): Record<string, string> {
+        this.officialKey ??= generateSigningKey();
+        const key = this.officialKey;
+        this.sign(new URL(url).pathname, {format: profile.marketSignature, privateKeyPem: key.privateKeyPem, ...(now === undefined ? {} : {now})});
+        return {[profile.officialMarket.urlEnv]: url, [profile.officialMarket.keysEnv]: JSON.stringify([{generation: 1, publicKey: key.publicKey.text}])};
     }
 
     /** 之后这个路径的索引有签名文件；换钥就再调一次。 */

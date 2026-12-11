@@ -243,8 +243,8 @@ export const pluginsBackendPlugin: PluginDefinition = {
                             const listed = await markets.list();
                             return listed.ok ? {ok: true as const, value: {markets: [...listed.markets], warning: marketWarningRef()}} : marketRefused(listed, marketsFileFailureDetails);
                         },
-                        add: async ({source}) => {
-                            const added = await markets.add(source);
+                        add: async ({source, publicKey}) => {
+                            const added = await markets.add(source, publicKey);
                             return added.ok ? {ok: true as const, value: {market: added.market}} : marketRefused(added, marketAddFailureDetails);
                         },
                         remove: async ({key}) => {

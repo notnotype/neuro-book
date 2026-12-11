@@ -608,13 +608,13 @@ export function listMarkets(context: PluginContext): Promise<void> {
 }
 
 /** `plugin market add`：不带 `--yes` 只打印警告、以 2 退出，不联网也不写文件。 */
-export function addMarket(context: PluginContext, address: string, options: {readonly yes: boolean}): Promise<void> {
+export function addMarket(context: PluginContext, address: string, options: {readonly yes: boolean; readonly publicKey?: string}): Promise<void> {
     if (!options.yes) {
         context.output.hint(MARKET_WARNING);
         return Promise.reject(new CliFailure("confirmation-required", `${MARKET_WARNING}\n要继续，加 --yes 再运行一次。`, 2, {address}));
     }
     return withMarkets(context, async (markets) => {
-        const added = await markets.add(address);
+        const added = await markets.add(address, options.publicKey);
         if (!added.ok) throw marketFailed(added);
         context.output.hint(MARKET_WARNING);
         context.output.result(`已添加市场 ${marketLine(added.market)}`, {market: added.market});

@@ -51,8 +51,8 @@ const props = defineProps<{
     reasonOf: (code: string, detail?: unknown) => string;
     join: (parts: ReadonlyArray<string>) => string;
     timeText: (at: number) => string;
-    /** 添加市场：成功交回 `null`，失败交回原因（空串表示页面已卸载，不写）。 */
-    addMarket: (source: string) => Promise<string | null>;
+    /** 添加市场：成功交回 `null`，失败交回原因（空串表示页面已卸载，不写）。没填公钥时不传 `publicKey`。 */
+    addMarket: (source: string, publicKey?: string) => Promise<string | null>;
     /** 移除市场：同上。 */
     removeMarket: (key: string) => Promise<string | null>;
     /**
@@ -131,6 +131,7 @@ const countText = (source: MarketStatusWire): string => (source.state === "unava
 // ---- 添加 ----
 const addOpen = ref(false);
 const addSource = ref("");
+const addKey = ref("");
 const addError = ref("");
 const adding = ref(false);
 const addInput = ref<{readonly $el?: Element} | null>(null);
@@ -150,6 +151,7 @@ function openAdd(): void {
     if (blocked.value) return;
     addError.value = "";
     addSource.value = "";
+    addKey.value = "";
     addOpen.value = true;
 }
 
@@ -160,6 +162,7 @@ watch(() => props.linkAdd, (request) => {
     emit("link-add-taken");
     addError.value = "";
     addSource.value = request.url;
+    addKey.value = "";
     addFromLink.value = true;
     addOpen.value = true;
     // 框已开着（里面没有输入）时打开时的初始焦点管不到这一次。
@@ -171,14 +174,15 @@ watch(() => props.linkAdd, (request) => {
     }
 }, {immediate: true});
 
-watch([addOpen, addSource, removeOpen], ([open, source, removing]) => emit("hold-change", removing || (open && source.trim() !== "")));
+watch([addOpen, addSource, addKey, removeOpen], ([open, source, key, removing]) => emit("hold-change", removing || (open && (source.trim() !== "" || key.trim() !== ""))));
 onBeforeUnmount(() => emit("hold-change", false));
 
 async function submitAdd(): Promise<void> {
     if (adding.value || addSource.value.trim() === "") return;
     addError.value = "";
     adding.value = true;
-    const failure = await props.addMarket(addSource.value.trim());
+    const key = addKey.value.trim();
+    const failure = await props.addMarket(addSource.value.trim(), key === "" ? undefined : key);
     if (failure === null) {
         // 成功：框收起之前按钮一直保持进行中（`onAddClosed` 才放开），否则收起的动画里还能再点一次。
         addOpen.value = false;
@@ -194,6 +198,7 @@ async function submitAdd(): Promise<void> {
 function onAddClosed(): void {
     adding.value = false;
     addSource.value = "";
+    addKey.value = "";
     addFromLink.value = false;
 }
 
@@ -543,6 +548,16 @@ function clearSearch(): void {
                         :disabled="adding"
                         :aria-invalid="addError !== '' ? 'true' : undefined"
                         data-plugin-market-add-input
+                        @update:model-value="addError = ''"
+                    />
+                </Field>
+                <Field :label="text('market.addDialog.keyField')">
+                    <Input
+                        v-model="addKey"
+                        spellcheck="false"
+                        :placeholder="text('market.addDialog.keyPlaceholder')"
+                        :disabled="adding"
+                        data-plugin-market-add-key
                         @update:model-value="addError = ''"
                     />
                 </Field>

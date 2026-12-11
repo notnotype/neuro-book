@@ -124,8 +124,8 @@ function markets(initial: MarketStatusWire[], items: MarketSearchItem[] = ITEMS)
             if (entered.kind === "aborted") return ABORTED;
             return entered.kind === "scripted" ? entered.outcome : {ok: true, value: {markets: sources, warning: marketWarningRef()}};
         },
-        add: async ({source}, options) => {
-            calls.push(`add ${source}`);
+        add: async ({source, publicKey}, options) => {
+            calls.push(publicKey === undefined ? `add ${source}` : `add ${source} key=${publicKey}`);
             const entered = await scripted.enter("add", options);
             if (entered.kind === "aborted") return ABORTED;
             if (entered.kind === "scripted") return entered.outcome;
@@ -544,6 +544,30 @@ describe("市场页：添加与移除", () => {
         expect(fake.calls).toContain("add https://good.example.org/index.json");
         expect(rowState("new-market")).toBe("刚刚更新");
         expect(clean(marketRow("new-market").querySelector("[data-plugin-market-name]")?.textContent)).toBe("新市场");
+    });
+
+    it("公钥一栏可选：填了随地址一起交出，写错时框里写原因；下次打开是空的（plugin-marketplace 输出 21）", async () => {
+        const fake = markets([OFFICIAL_CLOSED]);
+        await open(registry([BUILTIN]), fake);
+        await openMarket();
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+
+        fake.answerNext("add", {ok: false, code: "public-key-invalid", detail: {detail: "公钥要写成 ed25519:<base64>"}});
+        await typeInto(inputIn("[data-plugin-market-add-input]"), "https://signed.example.org/index.json");
+        await typeInto(inputIn("[data-plugin-market-add-key]"), "  ed25519:abc  ");
+        await submitAddForm();
+        expect(fake.calls).toContain("add https://signed.example.org/index.json key=ed25519:abc");
+        expect(q("[data-plugin-market-add-error]")!.textContent).toContain("公钥写法不对");
+
+        await typeInto(inputIn("[data-plugin-market-add-key]"), "ed25519:def");
+        expect(q("[data-plugin-market-add-error]")).toBeNull();
+        await submitAddForm();
+        await gone("[data-plugin-market-add-dialog]");
+
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        expect(inputIn("[data-plugin-market-add-key]").value).toBe("");
     });
 
     it("添加失败时框的外形不变：原因出现在预留的槽位里，槽位在失败前就在、前后是同一个元素", async () => {
