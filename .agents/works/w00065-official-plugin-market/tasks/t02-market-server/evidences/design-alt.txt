@@ -1,0 +1,94 @@
+# w00065 t02 独立设计（读代码与 Spec，未运行验证）
+
+## 问题 1：共用代码放哪里
+
+质疑
+- 能不能不做、用现成的：不能不做，market.md 输出 6.4 要求解包与清单检查“同客户端安装”。zip 库代替不了现有的中央目录核对与路径规则。
+- 成本：搬家是一次机械改动；服务端新增运行时依赖 nb-runtime、semver、fflate、fast-xml-parser（都无原生部分，可打进 server.js）。
+- 使用者体验：作者最怕“市场收录了、应用装不上”或反过来，所以要同一份代码加同一组取值。
+- 迁移与兼容：线上格式不变。服务端与应用分开发版：放宽检查要先发应用，清单加字段要先重部署市场。
+- 排障：共用代码返回给人看的中文 detail，市场可直接记进版本检查结果；日志仍须按官方站规矩用英文码。
+- 长期维护：真正的边界是“平台档案”。parsePackageInfo、readMarketplace 现在收整个 PlatformProfile，而 NeuroBook 的取值在 plugin-platform-profile.ts，它导入 SDK 入口表与产品版本，服务端引不了。只搬函数不搬取值，服务端就得抄一遍字符串常量。
+
+推荐 A：扩 nb-plugin-format，范围是“分发格式 + 不可信输入的读取”
+- 新类型 DistributionFormat = {format, packageSchema, packageInfoFile, packageExtension, marketSchema, marketSignature}；PlatformProfile extends 它，函数形参收窄，调用方不用改。
+- 新子路径 ./neurobook 放 NEUROBOOK_PLATFORM 与这组取值（含 packageInfoFile 等），应用档案展开引用。与现有 MARKETPLACE_SIGNATURE 同一做法。不放进 format.ts（它约定不导入任何东西）。
+- 不搬：兼容判断（engineAccepts、hostAccepts）、选版本（resolveGithub、select）、origin、安装与登记、git、市场缓存与信任。
+
+要搬或要抽的文件（相对 neuro-book/src/plugin-platform；中立 = 会进浏览器）
+| 来源 | 搬法 | 实际依赖 | 侧 |
+| shared/package-format | 整份 | typebox、nb-runtime/plugin-manifest、upload、versions、profile 类型 | 中立 |
+| shared/plugin-upload | 整份（路径规则与上限；分帧顺带走） | 无 | 中立 |
+| shared/marketplace-format | 整份（服务端写后自检、import-bans） | typebox、nb-runtime、address、package-format、versions | 中立 |
+| shared/address | 整份 | 无 | 中立 |
+| shared/mirrors | 整份（只因 download 用它） | typebox、address | 中立 |
+| shared/versions | 抽 isCanonicalVersion、npmVersions、compareVersions、versionInBanRange | semver、nb-runtime 类型 | 中立 |
+| backend/sources/archive | 整份 | fflate、node:crypto/fs/path/zlib | 后端 |
+| backend/sources/download | 整份，带 5 个下载失败码的类型（应用 failure.ts 的联合类型包含它，failure.ts 不动） | node:crypto、全局 fetch 类型 | 后端 |
+| backend/sources/github | 抽 atomUrl、releaseAssetUrl、atom 解析、包说明读取（现为私有的 readPackageInfo） | fast-xml-parser | 后端 |
+| backend/version-dir | 抽 installedManifest、missingEntries、MANIFEST_LIMIT（errno、brief 换成包内小函数，断开 nb-file-lock 与 record） | node:fs/path、nb-runtime | 后端 |
+| backend/catalogs | 整份，并入 manifest-file 子路径（客户端装时消息目录不合格即拒装 catalog-invalid，市场不查就会“收录了装不上”；入口缺失同理，用 missingEntries） | node:fs/path、nb-runtime；errno、brief 换包内函数 | 后端 |
+注意 Spec 输出 6.4 字面只列到 id 与版本一致；入口缺失、消息目录、package.json files 形状这三项客户端也拒装（inventory.ts），建议市场同查并写进 Spec。
+另抽“清单与包说明 id、版本一致”函数：现在 sources/acquire.ts:131、market.ts:185 各一份。
+应用别名只有 archive 里三条 nbook/ 导入（搬时改相对路径）；没有 Bun API。
+
+共用接口要改的一处
+- 输出 3：parseAtomTags 丢掉了条目 id 里的 Repository/<数字>，listReleaseTags 丢掉了跳转后的地址。共享层应返回 {tags, repositoryId, 最终 owner/repo}。
+不用改接口：输出 11 主机白名单。download 每一跳都调注入的 fetch，并按错误名认 EgressError（记 cause "egress" 与 egressCode）。市场的 fetch 对名单外主机抛这个名字、带专用 code、message 写主机，再映射成“检查不通过”；别的抛错会落成 network（暂时失败），不能随便抛。显式 allowHost 钩子只是可选清理。
+市场“取全部未处理的稳定版”的循环自己写，不用 resolveGithub。
+
+数字（A）
+- 新包 0；nb-plugin-format 子路径 2 → 13（+11：neurobook、package-format、upload、versions、marketplace-format、address、mirrors、archive、download、release、manifest-file）。
+- 搬走集合之外要改的导入：整份搬的 8 个文件 93 处/约 44 个文件；部分抽取的 21 处（其中 6 处要拆成两行）；合计约 114 处、55 个文件（含测试与 plugin-sdk）。
+- 配套：plugin-sdk/pack.ts 的 typePaths 加 11 行；应用 architecture.test 的 side 表加 11 项、PLATFORM_ALLOWED_PACKAGES 正则放宽；nb-site-server architecture.test 的 ALLOWED 给市场模块加 nb-plugin-format、nb-runtime；nb-plugin-format 的 package.json 加依赖。
+- 合同测试包只许依赖合同包：验签与造包在测试里独立实现，不放宽守卫。
+
+备选
+- A2：同 A，但应用原路径留一行 re-export。导入改动约 0；代价是同一份代码两条导入路径。只在撞并行分支时用。
+- B：服务端直接引应用源码。新导出 0，但官方站白名单与镜像边界作废，不取。
+- C：新建通用包装下整个 shared 与 sources。+1 包；会拖进 git.ts、owned-process、nb-file-lock、inventory，改动 200 处以上（估计），服务端用不到，不取。
+- D：复制到市场模块。导入改动 0；重复约 1600 行安全检查代码（估计），与“同客户端安装”冲突，不取。
+
+## 问题 2：登录、会话与写复核
+
+质疑
+- 能不能不做、用现成的：第三方 OIDC 库只能替协议那段，本地会话、撤权复核缓存、管理员 2 秒门控仍要自写；让账号模块代发会话要改账号合同。
+- 成本：通用部分约 750 行（估计：session 约 250/444、oidc 几乎全部 469、cookie 与哈希约 50）。抽包一次性多些注入点；复制则每次安全修复改两处。
+- 使用者体验：行为应完全相同；登录失败页标题要按站点给。
+- 迁移与兼容：见下面“现有用户”。
+- 排障：日志事件名是稳定词，前缀要注入（novels.*、market.*），不能统一改名。
+- 长期维护：这是安全边界代码，两份会漂移；nb-site-rate-limit 已是“模块共用通用包”的先例，ADR 0059 决策 2 允许模块依赖通用包。
+
+推荐：抽成 nb-site-bff
+- 内容：/auth 三条路由、resolveSession 三种模式、requireUser/requireAdmin/assertAdminTxFresh、同源 Origin 中间件、__Host- Cookie 帮手、sanitizeNextPath。
+- 依赖：hono、jose、typebox、nb-site-identity-contract、bun:sqlite（类型）、node:crypto；无应用别名。限流只收 {checkIp} 接口，rate-limit.ts 不搬。
+- 注入：cookie 前缀、哈希域前缀、日志前缀、错误页标题、失败工厂 fail(code, message) 与识别函数、账号投影的读与写回调、配置子集（客户端 id/密钥、内网地址、复核秒数）、两个进程内函数桥。
+- 失败必须由模块的类构造：evaluateWorkAccess 用 instanceof NovelsFailure 加 code 分支，包里抛自己的类会静默变成 404。
+- 留在小说站：evaluateWorkAccess、unlisted 票据、upsertAuthorProfile（不碰 pen_name、bio）。
+- 表：包约定 oidc_states、bff_sessions 两张表的名字与列；建表 SQL 仍在各模块自己的迁移里（市场抄一份 DDL），包不带迁移。现在 resolveSession 直接 LEFT JOIN author_profiles，要改成投影回调。
+
+来源文件（nb-site-novels/src）：auth/oidc.ts 整份；auth/session.ts 除 evaluateWorkAccess、upsertAuthorProfile；auth/cookies.ts 里与 unlisted 无关的部分；crypto.ts 的 sha256Base64Url。
+
+数字
+- 新包 1，公开入口 1 个、约 10 个符号。
+- 小说站保留薄适配层 auth/session.ts（签名不变）时：auth/ 之外导入改 0 处，只改 index.ts 的依赖装配。不留适配层：session 9 处 + oidc 1 处。cookies 另有 5 处导入，4 处属留下的 unlisted。
+- 配套：architecture.test 的 ALLOWED 加新包并放进 NOVELS 与市场规则；nb-site-server/AGENTS.md 的包数与依赖表、完成门禁跟着改；加市场模块后停止宽限公式里的模块数 4 → 5。
+
+小说站现有登录用户会不会受影响
+按推荐做不会，前提是下列取值一字不改：
+- cookie 名 __Host-nbnovels.session_token、oidc_bind（及按 state 的流 cookie）、unlisted；
+- 哈希域 nb-site-novels/session/v1、oidc-state/v1、oidc-bind/v1（unlisted 的两个 HMAC 域留在小说站）；
+- 表与列、14 天与 30 分钟时限、NB_SITE_NOVELS_SESSION_SECRET。
+改任一哈希域或 cookie 名，现有会话全部失效；改表名还违反相邻版本规则。部署瞬间进行中的登录靠 oidc_states 落库，照常完成。
+现有合同测试每次从空数据目录登录，抓不到这类回归。抽包前先加一条：按旧域字面值插一行会话，带旧名 cookie 请求 /me 得 200；再加哈希的固定值断言。另外 novels.test.ts 里没搜到 consent_required 的用例，抽之前补上它与管理员复核两条路径的覆盖核对。
+顺序：抽包与小说站切换单独一个提交，合同测试通过后市场再接。
+
+备选
+- 复制到市场模块：小说站零风险、新导出 0；重复约 750 行安全代码。只有在不愿本期动小说站时选，并记一条后续。
+- 市场模块依赖小说站模块：ADR 0059 决策 2 禁止，不取。
+
+## 顺带发现的 Spec 缺口（供主会话定，超出两问）
+1. market.md 输出 4（作者被封禁或注销后冻结发布者）：账号侧只能按 grantId 查（oauth/first-party.ts:185-188），派生凭证最长 14 天、用户登出即撤。作者不来访问时市场无从得知。需要账号模块加按 userId 查状态的接口，或把 Spec 改成“市场下次复核到时冻结”（但轮询收录不经复核，被封作者的新版本仍会自动收录）。
+2. 市场配置表没有 OIDC 内网地址与复核秒数两项，而“同 site.novels”的代码要读它们：补进 Spec，或写明固定缺省。
+3. “签名私钥子进程读不到”：同一用户起的子进程默认读得到只读挂载的文件，需要说明靠什么隔离（未验证部署方式）。
+4. 输出 5 要跳过“标为预发布”的 Release：现有代码只按版本号的 semver 判断；releases.atom 是否带该标记我没有核实。
