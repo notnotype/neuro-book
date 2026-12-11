@@ -66,6 +66,9 @@ async function click(selector: string): Promise<void> {
     expect(target, `没有 ${selector}`).not.toBeNull();
     target!.click();
     await flushPromises();
+    // 动作经远端调用与定时器结算，一轮微任务不够：再让出一个宏任务，下一次点击才落在结算后的界面上。
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await flushPromises();
 }
 
 const rowIds = (): Array<string | null> => all("[data-feedback-issue]").map((row) => row.getAttribute("data-feedback-issue"));
