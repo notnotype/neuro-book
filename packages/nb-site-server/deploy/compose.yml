@@ -13,12 +13,14 @@ services:
         # 宿主目录要属于镜像里的 bun 用户（uid 1000），见 nb-site-server/AGENTS.md 的部署一节。
         volumes:
             - ./data:/data
+            # 插件市场的签名私钥；目录里的文件要让 uid 1000 可读。没启用市场时目录是空的。
+            - ./secrets:/etc/nb-site/secrets:ro
         read_only: true
         tmpfs:
             - /tmp:size=64m,mode=1777
         restart: unless-stopped
-        # 停止时限 10 秒加 2 秒乘（四个模块加 1）再留 1 秒，见 nb-site-server/AGENTS.md。
-        stop_grace_period: 21s
+        # 停止时限 10 秒加 2 秒乘（五个模块加 1）再留 1 秒，见 nb-site-server/AGENTS.md。
+        stop_grace_period: 23s
         mem_limit: 768m
         pids_limit: 256
         security_opt:

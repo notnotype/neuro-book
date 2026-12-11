@@ -8,7 +8,8 @@
 | `env.example` | 填好后存为 `/srv/nb-site/.env`（0600） |
 | `nginx/nb-site.conf` | `/etc/nginx/conf.d/nb-site.conf` |
 | `nginx/nb-site-novels.conf` | `/etc/nginx/conf.d/nb-site-novels.conf`（独立小说站 HTTPS vhost，不改动账号站 vhost） |
-| `nginx/stream-map.conf` | 三行加进 stream 层的 SNI 映射 |
+| `nginx/nb-site-market.conf` | `/etc/nginx/conf.d/nb-site-market.conf`（启用插件市场时） |
+| `nginx/stream-map.conf` | 各主机一行，加进 stream 层的 SNI 映射 |
 | `nginx/redirect.conf` | 只做跳转的域名，按需追加到 `nb-site.conf` |
 | `logrotate/nb-site` | `/etc/logrotate.d/nb-site` |
 | `cron/nb-site` | `/etc/cron.d/nb-site` |
@@ -149,3 +150,54 @@ docker compose up -d && docker compose ps
    - 若用户要求**一并删除**：同样先将待删公开作品的 `cover_blob_rel` 登记入 `deleted_blobs`（不直接删文件），再按上述依赖逆序删除该 `author_id` 名下 `works` 及其关联表记录；对其在其他作品下发表的评论，**必须同时检查 `parent_id` 与 `reply_to_comment_id` 两类外键引用**——仅当既无其他评论以 `parent_id = c.id` 指向它、也无其他评论以 `reply_to_comment_id = c.id` 指向它时才可直接 `DELETE`，其余被指向的评论改写为去身份占位（`author_id = 0, body = '', author_deleted_at = <当前毫秒时间戳>`）；最后删除 `author_profiles`、`bff_sessions` 中对应 `user_id` 行。
    - 若用户要求**保留公开内容并去身份化**：将 `author_profiles` 中对应 `user_id` 的 `username` / `display_name` 替换为已注销占位（例如 `deleted_<uid>` / `已注销用户`）并删除 `bff_sessions`；其余公开作品与评论保留结构关联。
 4. **核验与重启**：清理完成后对 `identity.db` 与 `novels.db` 分别执行 `PRAGMA foreign_key_check;` 核验零违例，再启动服务并抽检公开页与 `/health/ready`。
+
+## 启用官方插件市场
+
+行为合同是 [`site/market.md`](../../../docs/specs/site/market.md)。
+
+### 第一次启用
+
+1. 部署含市场模块的镜像，不填市场的变量，确认站点健康。
+2. 在账号中心 `/admin/clients` 登记机密客户端（勾“免确认”与“允许一方子域会话检验”），回调地址 `https://<MARKET_HOST>/auth/callback`，记下 `client_id` 与 `client_secret`。
+3. 生成签名私钥，放进 `/srv/nb-site/secrets/`，让容器里的用户（uid 1000）可读、别人不可读：
+
+   ```sh
+   openssl genpkey -algorithm ed25519 -out /srv/nb-site/secrets/market-signing-key.pem
+   chown 1000:1000 /srv/nb-site/secrets/market-signing-key.pem && chmod 0400 /srv/nb-site/secrets/market-signing-key.pem
+   openssl pkey -in /srv/nb-site/secrets/market-signing-key.pem -pubout -outform DER | tail -c 32 | base64 | sed 's/^/ed25519:/'
+   ```
+
+   最后一条打印的公钥（`ed25519:…`）要写进应用的内置信任名单。私钥丢了就换不回来：离线另存一份，它不进数据目录的备份。
+4. 签证书、放 `nginx/nb-site-market.conf`、在 `stream-map.conf` 的映射里加 `MARKET_HOST 127.0.0.1:31450`，`nginx -t && systemctl reload nginx`。
+5. 在 `/srv/nb-site/.env` 追加 `env.example` 里市场那几项，`docker compose up -d`。检查 `curl -s http://127.0.0.1:3100/health/ready`：`details.market.lastSignedAt` 有值、`lastPublishError` 是 null。
+
+### 应急封禁
+
+不经网页登录，服务在不在跑都能用；服务在跑时一分钟内体现在索引里。
+
+```sh
+docker compose exec -T site bun --no-env-file /app/server.js market ban <插件 id> '<版本范围，整个插件写 *>' --reason '<公开理由>' --note '<内部备注>'
+```
+
+封掉某个账号的插件时，在账号中心封禁账号之外，同时在市场里冻结它的发布者名：市场每小时才复核一次账号状态。
+
+### 从备份恢复
+
+恢复只换回库文件，`market/public/` 里已经签出的两个文件留着；整个数据目录丢了时，启动前先把从公网或客户端缓存拿到的最后一份索引与 `.sig` 放回 `market/public/`。
+
+1. 照上面的备份与恢复步骤换回 `market.db`（`hosted` 模式连 `blobs/market/`）。
+2. 启动服务。它发现盘上的索引比库新，继续对外发那一对，健康检查报 `details.market.restorePending: true`。
+3. 先不带 `--apply` 看差异（这一步已经补回封禁），再带 `--apply`：
+
+   ```sh
+   docker compose exec -T site bun --no-env-file /app/server.js market import-bans /data/market/public/nbook-marketplace.json
+   docker compose exec -T site bun --no-env-file /app/server.js market import-bans /data/market/public/nbook-marketplace.json --apply
+   ```
+
+4. 到管理页处理退回“待批准”的版本；列出的“库里有、索引里没有的封禁”确认后手工撤销。
+
+命令用库里记的公钥验索引；换过签名钥而库还是旧公钥时会验不过。
+
+### 签名时钟卡住
+
+本机时间曾经跳到未来并签过一次时，时间改回后市场拒绝签名（健康检查 `lastPublishError: clock_behind`），直到时间追上。核对时间正确后停服务，删掉 `market/public/` 下两个文件，并清掉库里的记录：`sqlite3 /srv/nb-site/data/market.db "DELETE FROM market_meta WHERE key='last_generated_at'"`，再启动。见过那份“未来”索引的客户端会把新的当回放拒收，直到时间越过它。
