@@ -89,3 +89,4 @@ updated: 2026-12-10
 | [t05](tasks/t05-studio-and-editor/README.md) | `done` | 作者工作台：章节管理与 NeuroBook 富文本编辑器 |
 | [t06](tasks/t06-api-revamp/README.md) | `done` | 后端接口整改：搜索分页、分类、读者数据 |
 | [t07](tasks/t07-reading-fonts/README.md) | `done` | 内置中文阅读字体：思源宋体与霞鹜文楷 |
+| [t08](tasks/t08-font-assets-cleanup/README.md) | `done` | 字体遗留：产物只发 woff2、随站带 OFL 全文，修小字片内联后被内容安全策略拦下 |

@@ -20,7 +20,7 @@ updated: 2026-12-10
 - 阅读字体三选：宋体（思源宋体 400 与 700）、楷体（霞鹜文楷屏幕阅读 GB 版，只有常规字重）、黑体（系统界面字体）；旧存档的 `serif` 与 `sans` 仍有效，缺省宋体。
 - 字体样式表 `nb-reader/fonts.css` 只由阅读页动态引入，入口闭包 gzip 83.10 KB（上限 90 KB 没动）；样式表单独成块，字体片按 `unicode-range` 切好，只下载当前页用到的字所在的片。真实 Chrome 读约 3700 字：宋体 27 片约 1.05 MB，楷体 22 片约 1.40 MB，没选的那款一片不下载（e2e 断言）。
 - 加粗：宋体取真 700，楷体不合成粗体，只保留颜色差。
-- 站点服务端对 `assets/` 本来就是长缓存，`.woff2` 类型与 CSP 都够用，只补了测试断言。
+- 站点服务端对 `assets/` 本来就是长缓存，`.woff2` 类型够用，只补了测试断言。（当时写的“CSP 够用”不成立：构建把小于 4 KiB 的字片内联成 `data:` 地址，被 `font-src 'self'` 拦下，t08 修。）
 - 桌面端应用里还没有阅读视图，没有要接入的地方；Lab 加了三个字体场景。
 - 致谢：ACKNOWLEDGEMENTS.md 加了字体一节（名称、版本、OFL-1.1、来源）。
 - 验证：nb-reader vitest 108 通过，站点前端 vitest 134 通过，`tests/build.test.ts`、站点服务端 `web.test.ts`、governance 与 docs 检查通过；阅读器与壳层 e2e 在负载约 55 时跑过，偶发的两条超时单独重跑通过。
@@ -34,3 +34,5 @@ updated: 2026-12-10
 ## 下一步
 
 无；t05 的编辑器原型在 Gemini 画稿中。
+
+2026-12-11 补记：本 Task 的 coder 报过 `neuro-book` 包 `fixtures/nb-agent-ui/*.scenes.ts` 有类型错误；在 master 提交 0465fc2ca 上跑该包 `typecheck` 退出码 0，9 个场景文件都在检查范围内，复现不了。
