@@ -6,6 +6,7 @@
  *   `node:` 内置模块、测试支持包的 `/tmp`、`/wait` 与 `/oauth-upstream`（仿真的社交上游：它替的是第三方，不是被测系统）；
  * - `bun:sqlite` 只许出现在故障注入、备份核对与读聚合计数的辅助文件里：它们按 Spec 写明的数据目录布局直接碰库文件；另许建合成
  *   旧站快照的辅助文件，它建的是导入命令的输入文件，不碰被测服务的库；
+ * - `fflate` 只许出现在造插件包的辅助文件里：插件包是 zip，那里造的是喂给假 GitHub 的输入；
  * - 本文件另许测试支持包的 `/import-boundary`，它就是做这项检查的工具；
  * - 相对导入落在本包的 `src/` 里；
  * - 清单：运行时依赖只有三个合同包与 `typebox`；devDependencies 里的工作区包只有 `nb-site-server`（只为找到被测程序的启动命令与
@@ -33,11 +34,12 @@ const DEV_WORKSPACE = ["@notnotype/nb-site-server", "@notnotype/neuro-book-test-
 
 const BASE_PACKAGES = [/^@notnotype\/nb-site-(?:feedback|identity|market|novels|telemetry)-contract$/u, /^typebox(?:\/value)?$/u, /^bun:test$/u, /^node:[a-z_/]+$/u, /^@notnotype\/neuro-book-test-support\/(?:tmp|wait|oauth-upstream)$/u];
 const SQLITE_FILES = new Set(["testing/fault.ts", "testing/backup.ts", "testing/legacy-snapshot.ts"]);
+const ZIP_FILES = new Set(["testing/plugin-package.ts"]);
 const SELF = "boundary.test.ts";
 
 function ruleFor(file: string): ImportRule {
     const path = relative(SOURCE_ROOT, file);
-    const extra = SQLITE_FILES.has(path) ? [/^bun:sqlite$/u] : path === SELF ? [/^@notnotype\/neuro-book-test-support\/import-boundary$/u] : [];
+    const extra = SQLITE_FILES.has(path) ? [/^bun:sqlite$/u] : ZIP_FILES.has(path) ? [/^fflate$/u] : path === SELF ? [/^@notnotype\/neuro-book-test-support\/import-boundary$/u] : [];
     return {packages: [...BASE_PACKAGES, ...extra], within: SOURCE_ROOT};
 }
 
@@ -121,6 +123,9 @@ describe("合同测试的导入边界", () => {
         expect(offendingSpecifiers(helper, importStatement("@notnotype/neuro-book-test-support/oauth-upstream"), ruleFor(helper))).toEqual([]);
         expect(offendingSpecifiers(helper, importStatement("@notnotype/neuro-book-test-support/bun-sqlite"), ruleFor(helper))).toEqual(["@notnotype/neuro-book-test-support/bun-sqlite"]);
         expect(offendingSpecifiers(helper, importStatement("../../../nb-site-server/src/main"), ruleFor(helper))).toEqual(["../../../nb-site-server/src/main"]);
+        expect(offendingSpecifiers(helper, importStatement("fflate"), ruleFor(helper))).toEqual(["fflate"]);
+        const builder = join(SOURCE_ROOT, "testing", "plugin-package.ts");
+        expect(offendingSpecifiers(builder, importStatement("fflate"), ruleFor(builder))).toEqual([]);
         const fault = join(SOURCE_ROOT, "testing", "fault.ts");
         expect(offendingSpecifiers(fault, importStatement("bun:sqlite"), ruleFor(fault))).toEqual([]);
         expect(manifestViolations({dependencies: {hono: "^4.12.30"}, devDependencies: {"@notnotype/nb-site-identity": "workspace:*", typescript: "^6.0.3"}})).toEqual([
