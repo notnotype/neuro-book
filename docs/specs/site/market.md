@@ -132,6 +132,7 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
     ```
 
     - 被签的是一段 UTF-8 文字，五行依次为 `nbook-marketplace-signature/v1`、`keyId`、`indexSha256`、`generatedAt`、`validUntil`，每行以 `\n` 结尾；
+    - `keyId` 是 1 到 64 个字母、数字、点、下划线或连字符；
     - 算法 Ed25519，`signature` 是 64 字节签名的 base64；
     - `validUntil` 等于 `generatedAt` 加 7 天。
 14. **何时签。** 索引变了就重签；没变也每 24 小时重签一次。先原子地写好新的签名文件，再原子地换上新索引。

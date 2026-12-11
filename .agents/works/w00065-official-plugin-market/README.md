@@ -33,3 +33,5 @@ updated: 2026-12-11
 | [t03](tasks/t03-client-index-signature/README.md) | 客户端校验官方索引的签名 |
 | [t04](tasks/t04-market-site-frontend/README.md) | 官方市场站的前端（设计评审） |
 | [t05](tasks/t05-plugin-page-ui-redo/README.md) | NeuroBook 插件界面的 UI 重做与优化（设计评审） |
+
+推进顺序（自主推进）：t03，t02，之后 t04、t05（要开发者在评审板上作答）。本该开发者决定的点记在[待确认清单](pending-confirmations.md)。
