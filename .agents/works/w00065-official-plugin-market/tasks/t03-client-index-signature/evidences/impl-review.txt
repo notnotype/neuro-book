@@ -1,0 +1,112 @@
+w00065 t03 实现审查（提交范围 bac6649d2..6d330a53e）。发现清单在文件末尾。
+
+## F1 [建议，建议合入前改] 正确性 / 失败码被改报：一个市场写缓存失败，插件页的整次刷新变成“市场源文件读不懂或写不进”，别的市场的结果丢弃、封禁通知不记
+
+位置（相对 packages/neuro-book/src）：plugin-platform/backend/markets/markets.ts:331（commit 的 `if (!updated.ok)`）；plugins/plugins/backend/plugin.ts:258-264（既有代码，本次改动让它的前提失效）。
+
+现象：本次给缓存加了锁，commit 取锁失败、丢锁或写盘失败时交回带具体 key 的 `markets-file-failed`。plugin.ts:260 的注释与判断仍假定这个码只来自“读不了市场源文件”（空 key）：只要结果里有一项是它，整个 refresh 方法就 marketRefused 返回，且在 recordBanNotices() 之前。于是：同一轮里已经刷新成功并写下新封禁的市场不记待通知、不发事件；界面按 stageErrors.markets-file-failed 写“市场源文件读不懂或写不进”，指向一个完全正常的文件。
+另：commit 这一支不设 lastFailure、也写不进缓存的 error，随后 list() 把刚刚刷新失败的市场显示为“最新”（Spec 输出 18 末段：任一步失败记为“旧副本”或“失败”）。
+
+核实：仓库外脚本用真实 createMarkets 加两个第三方市场，预先建 markets/alpha.lock 目录后 refresh()：
+  [{"ok":false,"key":"alpha","code":"markets-file-failed","detail":"市场缓存的写入锁一直被别的进程占着"},{"ok":true,"key":"beta","kind":"updated",...}]
+  list() 里 alpha 是 ["alpha","fresh",null]。
+plugin.ts 那一段是读代码得出，未在服务端跑。与 base 比较：base 的 writeCache 失败是从 refresh() 直接抛出，插件页那次调用本来就失败、别的结果与封禁通知同样丢。本次新增的是：锁被占成为新的触发（base 会照常写成功），原因文字指向没问题的市场源文件，命令行也以 markets-file-failed 退出。
+多常见：少见。锁只包一次读、决定、写；现实的触发是崩溃留下的锁目录在 10 秒判旧期内（等锁约 3 秒），或极慢的文件系统；写盘失败一支 base 同样失败。所以定为建议，改法很小。
+
+建议：plugin.ts 按 `outcome.key === ""` 认“市场源读不了”（或让 refresh() 单独交回这种失败）；缓存写失败另用一个能和市场源文件区分的说明，并设 lastFailure，使状态不是“最新”。补一条“缓存锁被占时刷新”的用例。
+
+## F2 [建议，建议合入前改] 边界：带签名市场的索引地址不是合法 URL 时 refresh() 直接抛 TypeError，连别的市场一起失败
+
+位置：plugin-platform/backend/markets/refresh.ts:103（signatureAddress 的 `new URL(url)`，在任何 try 之外）。
+新旧：本次引入。只有环境变量或手改的市场源写错才触发，所以定为建议；改法一行。
+
+现象：base 里非法地址进 download()，得到 source-invalid，再映射成 market-unreachable，是一项普通的失败。现在带签名的市场先 `new URL(url)`，抛出后 refreshTarget、refreshOne、refresh() 依次 reject。官方市场开放后一律走这条，而它的地址可来自环境变量（`official()` 不校验 override），例如漏写协议。第三方市场的 url 在 store.ts 里只要求非空，手改的 markets.json 同样触发。后果（读代码推断）：beforeCheck 里的 `await markets.refresh()` 抛出，当天的检查更新整个失败；按 id 安装经 ensureFresh 抛出，不是来源失败。
+
+核实：仓库外脚本设 ACME_OFFICIAL_MARKET_URL="not a url" 与 "127.0.0.1:<端口>"：refresh("official") 与 refresh() 都 THROWN TypeError: Invalid URL。
+
+建议：signatureAddress 解析失败交回 market-unreachable（与不带签名时一致），例如 `URL.canParse` 先判。
+
+## F3 [阻断] 常见返工项 / 门禁：新增的三处固定等待让 `bun run governance:check` 失败
+
+位置：packages/neuro-book/src/plugin-platform/backend/markets/signed.test.ts:230、253、279（`while (requested().length < 2) await Bun.sleep(1);`）。
+
+现象：packages/neuro-book 在 scripts/ci/test-conventions.ts 的严格清单里，fixed-wait 是失败不是警告。
+核实：在 worktree 跑 `bun run governance:check`，退出码 1，failures 正是这三行（别无其它失败）。
+为什么是问题：.github/workflows/ci.yml:68 跑 `bun run governance:check`，这类失败不按改动范围过滤，合入后 CI 必红。三个循环也没有上限，请求没到时挂到用例超时、看不出卡在哪。
+建议：改用 test-support 的 waitUntil 等 `requested().length >= 2`（带上限与说明），或让假市场在应答被闸门压住时给一个可 await 的信号。
+另：新包 packages/nb-plugin-format 不在 STRICT_TEST_ROOTS，它的测试违规只会是警告；与 nb-file-lock、nb-models 一致的话应加进去（读代码得出）。
+
+## F4 [建议] 测试：几条签名判据去掉实现后用例照过
+
+位置：plugin-platform/backend/markets/ 的测试。
+核实：把 src 复制到仓库外（import.meta.resolve 核对过指向副本），逐个变异后跑 markets/ 与 sources/market.test.ts（基线 86 pass）。17 个变异里下面这些存活（另有 1 个“公钥不 trim”也存活，无关紧要）：
+1. usableCache 不查缓存签名的钥 id 在不在当前钥表（markets.ts）。这是“缓存算不算数”的安全判据：钥从表里撤掉、或移除后换钥重加留下的残余缓存靠它挡。
+2. signatureAddress 丢掉查询串。Spec 输出 18 明写“查询串保留”，没有用例。
+3. writeFor 的 unchanged 分支不比 indexSha256。计划“索引没变”那条提交规则（缓存已换就放弃）没有并发用例，去掉后会把新签名配到另一份索引上。
+4. 超限签名文件改报 market-unreachable。Spec 输出 18 第 1 步的 4 KiB 与对应的码没有用例。
+5. failed() 记失败时不核对市场源。
+6. removeCache 不持锁删（计划写明“持同一把锁”）。
+7. 缓存写入失败时改为抛出：整条锁失败路径没有用例（见 F1）。
+建议：至少补 1 到 4 与 7。1 可用“同一缓存换一张钥表的新实例，list() 应为 failed”；2 用带 `?x=1` 的市场地址看假市场收到的请求。
+
+## F5 [建议] 失败码被改报（沿袭既有写法，两个新码也落进去）：检查更新把验签失败、过期写成“取不到索引”
+
+位置：plugin-platform/backend/sources/updates.ts:384（marketVerdict：`entry.cache === null` 一律 market-unreachable）；plugins/plugins/backend/plugin.ts:198-203（刷新失败只记诊断）。
+现象：市场没有可用缓存时，从它装的插件检查更新结果是 market-unreachable“还没有取到这个市场的索引”，即使刚才那次刷新明确得到 index-signature-invalid 或 index-expired。本次新增了让缓存“不可用”的两个来源（升级前写的无签名缓存、钥从表里撤掉），触发面变大：官方插件会整批显示网络类原因，而应做的是更新应用。
+核实：读代码得出，未跑。base 对 index-invalid 是同样处理。市场源列表里仍能看到真实原因（进程内 lastFailure）。
+建议：记为已知限制，或让 beforeCheck 把本轮刷新失败按市场传给 checker。
+
+## F6 [建议] 安全 / 原有行为：官方市场验签失败且没有缓存时，按 id 安装改取第三方同名插件
+
+位置：plugin-platform/backend/sources/market.ts:125-132（pickByIdentifier 落到第三方的一段）。
+现象：官方已开放、签名坏、没有可用缓存，第三方市场有同一个 id：结果是装第三方那份（带 confirm "third-party-market"），官方的验签失败不提。
+核实：仓库外脚本用真实 acquireRemote：签名文件为 {} 时与应答 503 时结果相同，都是 {"confirm":"third-party-market","origin":{...m1...}}。503 一支是 base 既有行为；本次增加了“官方在、但不可信”这种进入它的原因。
+影响有限：仍要用户确认，确认框写明第三方。Spec 输出 6 只写“官方市场里没有时再看第三方”，没说“不知道有没有”算哪边。
+建议：由开发者定。若要收紧：官方已开放启用、本次刷新失败且无缓存时报官方的失败码，要装第三方写 `<key>:<id>`。
+
+## F7 [建议] 代码质量：钥环境变量写错时，每次读缓存都记一条诊断
+
+位置：plugin-platform/backend/markets/markets.ts:213-215（signersOf、usableCache）；trust.ts:45-56（officialSigners）。
+现象：usableCache 每次都重新解析环境变量并 report。
+核实：仓库外脚本：先用正确的钥刷新出缓存，再用写错的变量新建实例，list() 两次加 entries() 一次，记了 3 条 markets.keys-invalid。
+影响小（只有设了测试用变量且写错才会发生）。
+建议：createMarkets 里解析一次存住（档案与环境在一个实例里不变）。
+
+## 对照 Spec 输出 18 到 23
+
+仔细对过：除 F1（“任一步失败记为旧副本或失败”在缓存写失败时不成立）外，没有发现 Spec 要求而实现缺失的项；实现有、测试没有的见 F4。
+
+## 查过、没有发现问题的方向
+
+- 未签名缓存当作已签名、官方市场走到不验签的路径：没有找到（官方一律经 officialSigners，空钥表时全部拒收）。
+- 镜像与重定向让签名与索引不一致：签名绑定索引原始字节的 sha256，对不上即拒收；重定向只影响相对下载地址的解析基准，包本身另按签过的索引里的 sha256 校验。
+- 移除、重新添加与在途刷新的先后（removeCache 与提交同一把锁、锁内重读市场源）、代号在锁内复核、三个文件的写入顺序与中途退出：没有找到能让旧内容或旧钥落盘的顺序。
+- markets.json v1 到 v2、缓存缺 signed 字段、公钥写错整份不用：与 Spec 一致。
+- nbooke keygen/sign：私钥 wx 加 0600、不进输出；读不到文件时是一行原因、不打栈；签名文件临时文件改名。nb-plugin-format 打进 SDK 与应用产物（读 pack.ts 与 pack-app.ts 得出；发布冒烟没有跑）。
+
+- 远程合同里的失败码字段（RefreshResultSchema 的 code、MarketStatusSchema.error.code、shared/types.ts:126）是 Type.String，新码不会过不了输出校验。
+- architecture.test 通过（/format 记 neutral、/signature 记 backend），node:crypto 不进浏览器模块图。
+- 外部链接带 key 参数按 bad-params 拒收，plugin-link.test.ts 有一条。
+
+## 顺带记一条（不单列为发现）
+
+`nbooke market sign` 不读已有的 .sig：在时钟慢于上次签名的机器上重签，客户端会按“比已有的索引旧”拒收。Spec 输出 23 没要求单调（site.market 输出 15 只管服务端），README 也没提。从代码推断。
+
+## 验证
+
+跑过：markets/ 与 sources/market.test.ts（仓库外副本，86 pass）、architecture.test、plugin-platform-profile.test、market-sign.test（20 pass）、nb-plugin-format（6 pass）、governance:check（失败，见 F3）。没跑：类型检查、e2e、构建、发布冒烟、前端（不在范围）。
+
+## 发现清单
+
+| 编号 | 级别 | 一句话 | 位置 |
+|---|---|---|---|
+| F1 | 建议 | 一个市场写缓存失败，插件页整次刷新报“市场源文件读不懂”，丢掉别的结果、不记封禁通知，该市场仍显示最新 | plugins/plugins/backend/plugin.ts:258-264、markets.ts commit |
+| F2 | 建议 | 带签名市场的地址不是合法 URL 时 refresh() 抛 TypeError，连别的市场一起失败 | markets/refresh.ts signatureAddress |
+| F3 | 阻断 | 三处 Bun.sleep(1) 让 governance:check 失败 | markets/signed.test.ts:230、253、279 |
+| F4 | 建议 | 钥 id 判缓存、查询串、unchanged 比哈希、4 KiB、锁失败等没有用例 | markets/ 测试 |
+| F5 | 建议 | 检查更新把验签失败、过期写成取不到（沿袭） | sources/updates.ts:384 |
+| F6 | 建议 | 官方验签失败且无缓存时按 id 装到第三方（原有行为，触发面扩大） | sources/market.ts pickByIdentifier |
+| F7 | 建议 | 钥变量写错时诊断重复记 | markets.ts usableCache、trust.ts |
+
+阻断 1（F3），重要 0，建议 6（其中 F1、F2 建议合入前改）。
+新旧：F2、F3、F4、F7 本次引入；F1 部分沿袭（见该条）；F5、F6 是原有行为、本次多了触发原因。
