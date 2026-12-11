@@ -26,7 +26,7 @@
 - 锁文件（`bun.lock`）要提交：模板的发布工作流用 `bun install --frozen-lockfile`，没有锁文件时失败（约定）。
 - `dist/` 与 `release/` 不提交，发到 GitHub 的插件包由 Release 附件提供（约定；模板的 `.gitignore` 已经排除 `dist/`、`release/`、`node_modules/` 与 `.nbook-dev/`）。
 - 不在 GitHub 上的 git 服务例外：打标签的提交里要带上构建产物，仓库根就是 `dist` 的内容，或者提交 `dist/` 目录；都没有时安装报 `source-not-built`（安装，见 [plugin-sources 输出 8](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)）。做法见 [README](README.md) 的“别的 git 服务”。
-- 一个仓库、一个 Release 只放一个插件，插件在仓库根，不放在子目录里：多个插件与子目录都不支持（安装）。
+- 一个仓库、一个 Release 只放一个插件：NeuroBook 不支持从一个仓库或一个 Release 里挑插件（约定）。
 
 ## 3. 清单字段
 
@@ -39,14 +39,14 @@
 ## 4. 版本与兼容
 
 - 版本号是 semver。别的插件依赖你的远程合同、服务键、设置项、公开键或者数据格式发生不兼容的变化时，提升主版本号（约定；依赖你的插件用 `pluginVersions` 写范围，范围不接受新版本时它们在升级后受阻，安装会列出）。
-- 同一版本号不能重发：已安装相同版本时安装被拒（安装，见 [plugin-install 的“输出与可观察行为”](../../../docs/specs/runtime/plugin-install.md#输出与可观察行为)）；以后市场索引里记着每个版本的 sha256，重发同号的内容会对不上（市场）。
+- 同一版本号不能重发：已安装相同版本时安装被拒（安装，见 [plugin-install 的“输出与可观察行为”](../../../docs/specs/runtime/plugin-install.md#输出与可观察行为)）；市场索引里记着每个版本的 sha256，重发同号的内容与它对不上，用户装不上（安装）。
 - 开发版本（`nbooke build --dev` 的 `+dev.…`）不能发布：它比同号的正式版本新，装过它之后再装正式版本会按降级处理（约定；构建出的开发版本号规则见 [plugin-api 的“作者工具”](../../../docs/specs/runtime/plugin-api.md#作者工具)）。
 - `package.json` 的 `version` 与 `definePlugin` 里的 `version` 要一起改，不一致时构建失败（构建）。
 
 ## 5. 发布物
 
 - 用 `nbooke pack`（模板里是 `bun run pack`）打包，插件包 `<id>-<版本>.nbook.zip` 与包说明 `nbook-plugin.json` 总是一起发，都不要改名或改内容：包说明的文件名、id、版本与 sha256 要与包对得上，对不上时这个版本装不上（构建：`pack` 生成并核对；安装：见 [plugin-sources 输出 5、6](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)）。
-- 发到 GitHub 时两个文件都传成同一个 Release 的附件，标签就是版本号，可以带 `v`（`v0.2.0`）：用户写 `@0.2.0` 时先试标签 `0.2.0`、再试 `v0.2.0`，包说明的版本要与它一致（安装，见 [plugin-sources 输出 7](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)；模板的发布工作流在标签与 `package.json` 的版本不一致时失败）。
+- 发到 GitHub 时两个文件都传成同一个 Release 的附件，标签就是版本号，写成 `v0.2.0`（模板的发布工作流只在 `v` 开头的标签上运行；手动发布时不带 `v` 也能装）：用户写 `@0.2.0` 时先试标签 `0.2.0`、再试 `v0.2.0`，包说明的版本要与它一致（安装，见 [plugin-sources 输出 7](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)；模板的发布工作流在标签与 `package.json` 的版本不一致时失败）。
 - 发布出去的版本不撤回重发：要修就提高版本号再发（约定）。也不要给旧版本补发 Release：NeuroBook 按 Release 列表从新到旧读（只看最近 10 个），读到第一个兼容的稳定版就停，补发的旧版本排在最前时会被当成最新版装上（约定，后果由安装的选版本规则决定，见 [plugin-sources 输出 7](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)）。
 - 步骤见 [README](README.md) 的“发布”。
 
@@ -82,9 +82,9 @@ NeuroBook 对插件是完全信任的：插件能访问全部作品、服务器�
 | 条 | 构建 | 安装 | 市场 | 约定 |
 |---|---|---|---|---|
 | 1 命名 | `name` 带 `nbook-` 前缀给警告 | 保留发布者、id 段规则 | `my`、`example`、`local` 不得发布 | 仓库名、发布者稳定 |
-| 2 目录结构 | | 别的 git 服务要有构建产物、一个仓库一个插件 | | 锁文件提交、`dist/` 不提交 |
+| 2 目录结构 | | 别的 git 服务要有构建产物 | | 锁文件提交、`dist/` 不提交、一个仓库一个插件 |
 | 3 清单字段 | 缺必需字段失败 | 清单校验、`engines.neurobook`、`pluginVersions` | `description`、`license`、`repository` | 显示名 |
-| 4 版本与兼容 | `version` 与 `definePlugin` 一致 | 同版本不重发、降级提示 | sha256 | 主版本号的含义、开发版本不发布 |
+| 4 版本与兼容 | `version` 与 `definePlugin` 一致 | 同版本不重发、降级提示、市场索引的 sha256 | | 主版本号的含义、开发版本不发布 |
 | 5 发布物 | `pack` 拒绝开发版本、核对能否安装 | 包说明与包对得上，标签与版本一致 | | 不撤回重发 |
 | 6 README 与许可 | | | README、LICENSE、SPDX | 内容 |
 | 7 安全与隐私 | | 完全信任的告知 | 审阅 | 全部要求 |

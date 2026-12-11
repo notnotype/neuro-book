@@ -89,7 +89,7 @@ export async function createPlugin(options: CreatePluginOptions): Promise<Create
     const planned: Array<{readonly target: string; readonly content: string}> = [];
     for (const source of await templateFiles(options.templateDir)) {
         const relativePath = relative(options.templateDir, source);
-        const target = join(directory, ...relativePath.split(sep).map((segment) => RENAMED[segment] ?? segment));
+        const target = join(directory, ...relativePath.split(sep).map((segment) => (Object.hasOwn(RENAMED, segment) ? RENAMED[segment]! : segment)));
         const text = fill(await readFile(source, "utf8"));
         let content = text;
         if (basename(relativePath) === "_package.json") {
