@@ -1,6 +1,6 @@
 # w00065 t02 官方市场服务端模块：实施计划（修订稿）
 
-修订：2026-12-11，按 evidences/plan-review-r1.txt 的 26 条与 evidences/design-alt.txt 的独立设计修订 修订前的草稿；逐条处理见 evidences/plan-review-r1-handling.txt。行号以分支 feat/w00065-official-plugin-market 为准。各切片的细节在 plan/S1.md 到 plan/S8.md，派子代理时只给正文与它那一片。
+修订：2026-12-11，按 evidences/plan-review-r1.txt 的 26 条与 evidences/design-alt.txt 的独立设计改过原草稿；逐条处理见 evidences/plan-review-r1-handling.txt。行号以分支 feat/w00065-official-plugin-market 为准。各切片的细节在 plan/S1.md 到 plan/S8.md，派子代理时只给正文与它那一片。
 
 ## 1. Context
 
