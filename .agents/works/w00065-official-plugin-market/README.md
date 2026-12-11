@@ -33,5 +33,7 @@ updated: 2026-12-11
 | [t03](tasks/t03-client-index-signature/README.md) | 客户端校验官方索引的签名 |
 | [t04](tasks/t04-market-site-frontend/README.md) | 官方市场站的前端（设计评审） |
 | [t05](tasks/t05-plugin-page-ui-redo/README.md) | NeuroBook 插件界面的 UI 重做与优化（设计评审） |
+| [t06](tasks/t06-account-status-lookup/README.md) | 账号站按用户查状态的接口，市场据此冻结（未开工） |
+| [t07](tasks/t07-ingest-sandbox/README.md) | 收录子进程的系统级隔离（未开工） |
 
 推进顺序（自主推进）：t03，t02，之后 t04、t05（要开发者在评审板上作答）。本该开发者决定的点记在[待确认清单](pending-confirmations.md)。

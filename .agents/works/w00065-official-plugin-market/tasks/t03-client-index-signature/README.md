@@ -15,7 +15,7 @@ NeuroBook 内置官方市场公钥，刷新官方索引时校验签名、拒绝�
 
 ## 当前状态
 
-2026-12-11 实现完成，在分支 `feat/w00065-official-plugin-market`（起点 `bac6649d2`），没有合入 master，没有 push。计划见 [plan.md](plan.md)。
+2026-12-11 实现完成，同日开发者同意后合入本地 master（`8c8494e65`），没有 push。分支 `feat/w00065-official-plugin-market`（起点 `bac6649d2`）。计划见 [plan.md](plan.md)。
 
 内置的官方公钥表现在是空的，官方市场地址与“尚未开放”的显示不变：服务端上线、生成第一代签名钥时把公钥填进表里（见 t02）。
 
@@ -41,5 +41,4 @@ NeuroBook 内置官方市场公钥，刷新官方索引时校验签名、拒绝�
 
 ## 下一步
 
-1. 开发者决定合入。合入前按[验证门禁](../../../../../docs/testing/README.md#验证门禁)在变基后重跑受影响的检查。
-2. 合入后按 [writing-specs](../../../../skills/writing-specs/SKILL.md) 逐条核对输出 18 到 23 与场景 11 到 14，再晋升 implemented（证据链接要指向 master 上存在的文件，所以现在不晋升）。
+按 [writing-specs](../../../../skills/writing-specs/SKILL.md) 逐条核对输出 18 到 23 与场景 11 到 14，对得上就晋升 implemented。
