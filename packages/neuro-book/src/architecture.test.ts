@@ -125,6 +125,8 @@ const PACKAGE_SIDES: ReadonlyArray<{readonly specifier: string; readonly side: "
     {specifier: "@notnotype/nb-models/config", side: "neutral"},
     {specifier: "@notnotype/nb-models/contract", side: "neutral"},
     {specifier: "@notnotype/nb-models/core", side: "backend"},
+    {specifier: "@notnotype/nb-plugin-format/format", side: "neutral"},
+    {specifier: "@notnotype/nb-plugin-format/signature", side: "backend"},
     {specifier: "@notnotype/nb-page-agent", side: "web"},
     {specifier: "@notnotype/nb-page-agent/api", side: "neutral"},
     {specifier: "@notnotype/nb-page-agent/attrs", side: "neutral"},
@@ -187,7 +189,7 @@ function violationsOf(uses: ReadonlyArray<ImportUse>): string[] {
  * 构建预设所在的 `build/` 另可以用打包器。测试与 `testing/` 不受限。
  * `@notnotype/owned-process`：git 来源（`backend/sources/git.ts`）经它起子进程，中止时整棵进程树一起结束。
  */
-const PLATFORM_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/[a-z-]+|@notnotype\/nb-file-lock|@notnotype\/owned-process|typebox|typebox\/value|semver|fflate|fast-xml-parser|bun|node:.+)$/u;
+const PLATFORM_ALLOWED_PACKAGES = /^(?:@notnotype\/nb-runtime\/[a-z-]+|@notnotype\/nb-file-lock|@notnotype\/owned-process|@notnotype\/nb-plugin-format\/(?:format|signature)|typebox|typebox\/value|semver|fflate|fast-xml-parser|bun|node:.+)$/u;
 const PLATFORM_BUILD_PACKAGES = /^(?:vite|rolldown|@vitejs\/plugin-vue|vue\/compiler-sfc|@iconify\/utils)$/u;
 const APP_NAMES = /nbook|neurobook/iu;
 

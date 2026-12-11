@@ -51,6 +51,7 @@
         "@notnotype/nb-markdown": "workspace:*",
         "@notnotype/nb-models": "workspace:*",
         "@notnotype/nb-page-agent": "workspace:*",
+        "@notnotype/nb-plugin-format": "workspace:*",
         "@notnotype/nb-runtime": "workspace:*",
         "@notnotype/nb-site-feedback-contract": "workspace:*",
         "@notnotype/nb-site-telemetry-contract": "workspace:*",
