@@ -1,7 +1,7 @@
 /** IconButton 的触控档与 as（IconButton.md 的“布局”“交互”）。外观在 Lab 里看。 */
 
 import {mount} from "@vue/test-utils";
-import {describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import IconButton from "./IconButton.vue";
 
@@ -36,5 +36,21 @@ describe("IconButton 渲染成链接（as）", () => {
         link.element.dispatchEvent(event);
         expect(clicks).toBe(0);
         expect(event.defaultPrevented).toBe(true);
+    });
+});
+
+describe("IconButton 刚挂上就被点（脚本、自动化测试）", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    // 停住时钟让点击与挂载落在同一毫秒：根上多挂一个监听时，Vue 会把调用方后挂的那个当成“事件发生时还没挂上”而忽略。
+    it("与挂载同一毫秒的点击照样交给调用方", () => {
+        vi.useFakeTimers({toFake: ["Date"]});
+        let clicks = 0;
+        const button = mount(IconButton, {props: {label: "刷新", iconClass: "i-lucide-refresh-cw"}, attrs: {onClick: () => { clicks += 1; }}});
+        // 不用 `trigger`：test-utils 造的事件绕开了 Vue 的这道时间戳检查。
+        (button.element as HTMLElement).click();
+        expect(clicks).toBe(1);
     });
 });
