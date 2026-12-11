@@ -14,7 +14,7 @@ owners:
 让用户从插件市场浏览、搜索、安装与更新第三方插件。一个市场就是一份 JSON 索引，用户按地址添加第三方市场；官方市场预先配好。市场可以封禁已发布的版本：被封禁的版本下一次启动起不再加载，并通知用户。插件包、选版本、下载与镜像、检查更新沿用 [`runtime.plugin-sources`](plugin-sources.md)；安装与确认沿用 [`runtime.plugin-install`](plugin-install.md)。
 
 不承诺：
-- 签名与发布者认证的校验、评级的显示：索引里的这些字段现在只保留、不解释（[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 第 4 条）。
+- 发布者认证的校验、评级的显示：索引里的这些字段现在只保留、不解释（[ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 第 4 条）。签名的校验见输出 18 到 22（planned，[ADR 0071](../../adr/0071-official-plugin-market-artifacts-and-signed-index.md)）。
 - 付费插件、权限沙箱；分类浏览与排行；索引分页与增量更新；企业白名单与禁用第三方市场的策略；自动更新。
 - Agent 搜索市场与提议安装（后续另定）。
 
@@ -29,6 +29,9 @@ owners:
 - **官方市场**：预先配好、不能删的那个市场，key 为 `official`。
 - **封禁**：索引里按 id 与版本范围列出的“不能再用”。
 - **下架**：插件从索引里消失。已安装的照常用。
+- **签名文件**（planned）：与索引放在一起的 `<索引地址>.sig`，格式 `nbook.marketplace-signature/v1`，由 [`site.market`](../site/market.md) 输出 13 定义。
+- **带签名的市场**（planned）：官方市场，以及添加时填了公钥的第三方市场。
+- **公钥表**（planned）：应用内置的官方公钥，每把带钥 id 与代号（递增的整数）。
 
 ## 输入与前置条件
 
@@ -137,6 +140,21 @@ owners:
     - 用户点“添加”之前不联网、不写市场源，之后同输出 2；
     - 拒收、忙时与拿不到命令服务的处理同 plugin-sources 输出 24；市场正在刷新或写入、添加对话框开着且里面已有输入、或移除确认框开着时算忙。
 
+### 签名（planned）
+
+18. **刷新带签名的市场。** 按顺序：
+    1. 取签名文件，不带缓存条件，至多 4 KiB；
+    2. 验签：签名文件缺失或不合格、钥 id 不认识、验签不过，都是 `index-signature-invalid`；
+    3. 查时效（输出 20）；
+    4. `indexSha256` 与缓存里索引的哈希相同时，不下载索引，只更新缓存里的签名文件与时刻；不同时下载索引，在解析之前按原始字节算 sha256，对不上时不带 ETag 再取一次，还对不上是 `index-signature-invalid`；
+    5. 全部通过后，一次写入缓存的索引、哈希、签名文件与封禁文件；写入前再比一次 `generatedAt`，不拿较旧的一份覆盖较新的。
+
+    任一步失败都沿用旧缓存，市场源状态按输出 5 记为“旧副本”或“失败”。官方市场开放后一律按这条刷新，没有不验签的退路。
+19. **官方公钥表与代号。** 官方市场只认公钥表里的钥。钥 id 不在表里时，说明写“需要更新 NeuroBook”。客户端接受过代号为 n 的钥签出的官方索引之后，代号小于 n 的钥对官方市场不再有效，重启后也一样。
+20. **时效。** 签名文件的 `generatedAt` 早于缓存里的，拒收（`index-signature-invalid`，说明写“比已有的索引旧”）；比本机时间晚 24 小时以上的，拒收（`index-expired`，说明提示检查本机时钟）；已过 `validUntil` 的，拒收（`index-expired`）。已缓存的索引过了 `validUntil` 照常使用：浏览、安装、检查更新与封禁都照旧。
+21. **第三方市场的公钥。** 添加市场时可以给公钥，写法 `ed25519:<32 字节公钥的 base64>`：命令行 `plugin market add <地址> --key <公钥>`，插件页“添加市场”对话框里的可选一栏。给了公钥的市场按输出 18 刷新（输出 19 的代号规则不适用），添加时第一次取索引就要验签通过，不通过不写入；没给的照旧不验。要换钥就移除后重新添加。外部链接添加市场（输出 17）不接受公钥参数，带了就拒收。不信索引或签名文件里自报的公钥。
+22. **测试公钥。** 只有设了 `NBOOK_OFFICIAL_MARKET_URL` 时，`NBOOK_OFFICIAL_MARKET_KEYS` 给出的公钥表（钥 id、代号与公钥）才生效，并替换内置的表；没设地址时这个变量被忽略。
+
 ## 状态与转换
 
 | 市场源状态 | 条件 |
@@ -153,8 +171,8 @@ owners:
 
 ## 副作用与数据
 
-- 市场源 `<状态根>/plugin-sources/markets.json`（`nbook.plugin-markets/v1`）：`official: {enabled}`、`markets: [{key, url, addedAt}]`。服务端与命令行都写，加锁替换。不做成普通设置项：设置窗口的通用表单会绕过第三方警告。
-- 缓存 `<状态根>/plugin-sources/markets/<key>.json`：内容是 `{url, etag, fetchedAt, index, problems, error}`，`error` 是最近一次刷新失败的码、说明与时刻（成功时为 null），所以服务端与命令行看到的“旧副本”状态一致。另有 `<key>.bans.json`，只存取得它的索引地址与封禁列表，启动时只读它；文件里的地址与市场源里现在的不同时，这份封禁不算数。缓存坏了当作没有，记一条诊断，不会因此停用插件。
+- 市场源 `<状态根>/plugin-sources/markets.json`（`nbook.plugin-markets/v1`）：`official: {enabled}`、`markets: [{key, url, addedAt}]`。（planned）升到 `nbook.plugin-markets/v2`，第三方市场项加可选的 `publicKey`；读到不认识的版本时只读不写，改动报 `markets-file-failed`，免得旧版应用改写时把公钥丢掉。服务端与命令行都写，加锁替换。不做成普通设置项：设置窗口的通用表单会绕过第三方警告。
+- 缓存 `<状态根>/plugin-sources/markets/<key>.json`：内容是 `{url, etag, fetchedAt, index, problems, error}`，`error` 是最近一次刷新失败的码、说明与时刻（成功时为 null），所以服务端与命令行看到的“旧副本”状态一致。另有 `<key>.bans.json`，只存取得它的索引地址与封禁列表，启动时只读它；文件里的地址与市场源里现在的不同时，这份封禁不算数。（planned）带签名的市场，缓存另存索引原始字节的 sha256 与签名文件；官方市场另存接受过的最大钥代号。缓存坏了当作没有，记一条诊断，不会因此停用插件。
 - 待通知 `<状态根>/plugin-sources/ban-notices.json`。
 
 ## 失败与恢复
@@ -168,12 +186,14 @@ owners:
 | `source-ambiguous` | 几个第三方市场都有这个 id | 写成 `<key>:<id>` |
 | `plugin-banned` | 要装的版本被封禁 | 换一个版本，或不装 |
 | `market-official` | 试图移除官方市场 | 改用停用 |
+| `index-signature-invalid`（planned） | 带签名的市场：签名文件缺失或不合格、钥不认识、验签不过、索引与签名不一致，或比已有的索引旧 | 重试；钥不认识时更新 NeuroBook；第三方市场联系维护者或重新添加 |
+| `index-expired`（planned） | 带签名的市场：索引已过期，或签发时刻比本机时间晚太多 | 检查本机时钟；联系市场维护者 |
 | `markets-file-failed` | 市场源文件读不懂或写不进（不覆盖它） | 看说明，修好或移走那个文件 |
 | `source-invalid` | 添加市场时给的既不是合格的地址（见输入的“添加市场的写法”）也不是 `o/r` | 改写法 |
 
 ## 边界与兼容
 
-- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。
+- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。（planned）签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。
 - 远程合同：
   - 新增 `nbook.plugins/markets`（版本 1）：`list`、`add`、`remove`、`setOfficialEnabled`、`refresh`、`browse`、`search`。其中会改东西的方法只允许插件所有者。
   - `nbook.plugins/registry` 升到版本 9：新增 `notices`、`ackNotice` 与事件 `noticesChanged`，列表项加 `banned`。
@@ -207,6 +227,9 @@ owners:
 8. **搜索。** 匹配与排序正确。
 9. **命令行。** 用真实进程跑 `market …`、`search`，以及按 id 安装。
 10. **外部链接添加市场。** 假壳派发 `nbook://market/add?url=https://example.com/index.json`：插件分区的市场页打开，添加框预填这个地址，有第三方警告与外部链接的提示，焦点在“取消”；此刻没有网络请求、没有写市场源；点“添加”后取索引、校验、写入。`http://127.0.0.1/…`、`o/r`、带口令的地址、重复的 `url`、带 `#` 的各拒收并通知；市场正在刷新时来的链接被丢弃并通知。
+11. **官方索引验签（planned）。** 假官方市场经环境变量与测试公钥接入：签好的索引能浏览与安装；签名被改一个字节、钥 id 不认识、签名文件缺失、索引与签名不一致，各报 `index-signature-invalid` 并沿用旧缓存；回放一份更旧的签名文件被拒；索引未变时只取签名文件、不重下索引；缓存过期后照常浏览与安装。
+12. **换钥（planned）。** 假官方市场先用代号 1 的钥、再用代号 2 的钥签；之后再给代号 1 签的索引被拒，重启后仍被拒。
+13. **第三方市场的公钥（planned）。** 带 `--key` 添加的市场按签名刷新，钥不对时添加失败、不写入；不带公钥的照旧；外部链接带公钥参数被拒收；v1 的市场源文件照常读，第一次写入时升到 v2。
 
 Smoke：`e2e/plugin-marketplace.e2e.ts` 用环境变量接入一个假官方市场，几个用例各起各的：浏览、搜索与安装（重启后插件出现）、发布新版本后更新、索引里加封禁后刷新出通知与重启后不加载、官方市场上线前、市场源的添加与移除。
 

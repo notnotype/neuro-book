@@ -67,6 +67,7 @@ ADR 0001–0021 是旧应用的决策，随旧包留在 [`../../packages/neuro-b
 | [0065](0065-official-site-subdomain-expansion-and-first-party-auth.md) | 官方站子域扩展与按配置装配：业务新域走独立子域与 OIDC + BFF 会话，同进程模块未配置即零装配，一方派生会话检验与 `skipConsent` 解耦，跨库先业务库后账号库顺序备份并由硬链接池保护库外 Blob（补充 0059 决策 1、5） |
 | [0066](0066-official-site-novels-content-and-comment-model.md) | 官方小说站内容与评论模型：草稿可变（带 `draft_version`）、修订不可变、目录带 `toc_version`、段评永久绑定原修订与原句哈希（高置信迁移、歧义宁脱不错挂）、三类评论三态独立软删除、共享 `@notnotype/nb-markdown-core` 且安全 HTML 可按净化器版本重建 |
 | [0067](0067-nb-markdown-core-publish-source-package.md) | 共享 Markdown 核心包 `nb-markdown-core` 以源码随 `nb-markdown` 发布到 npm（AGPL-3.0-only，首发 `0.1.0`），供桌面端与官方小说站共用方言与字数口径（补充 0029 决策 6 的发布清单） |
-| [0068](0068-plugin-distribution-sources-and-marketplaces.md) | 插件从 git 与市场在线分发（预先构建、市场是一份 JSON 索引、官方市场预置），签名与评级先留字段、现在只校验 sha256；插件页“立即重启”，热插拔推迟（部分取代 0022） |
+| [0068](0068-plugin-distribution-sources-and-marketplaces.md) | 插件从 git 与市场在线分发（预先构建、市场是一份 JSON 索引、官方市场预置），签名与评级先留字段、现在只校验 sha256；插件页“立即重启”，热插拔推迟（部分取代 0022；签名的做法补充见 0071） |
 | [0069](0069-nb-reader-shared-reader-package.md) | 章节阅读器独立成包 `nb-reader`（核心纯 TS、渲染层建在 nb-ui 上），小说站与应用的作者预览共用；内容来源先只做块 HTML，渲染不负责净化；暂不发布（补充 0029 决策 6） |
 | [0070](0070-agent-issue-reports-tier.md) | Agent 报告的问题在二级与三级之间单独成一档：前提同问卷、同意一次后自动上传，只在记下时脱敏一次；官方站收到的报告与用户反馈不自动删除，有份数与字节上限（补充 0062 决策 1）；用户反馈仍按三级 |
+| [0071](0071-official-plugin-market-artifacts-and-signed-index.md) | 官方插件市场认产物、钉来源（数字仓库 id 与规范路径），不验仓库；首发、来源变更、密钥扫描命中转人工；包默认外链、副本可开；只签索引，签名文件独立、Ed25519、带签发时刻与 7 天有效期，公钥内置带代号只升不降，私钥在线；第三方市场可选签名、添加时固定公钥（补充 0068 第 4 条） |

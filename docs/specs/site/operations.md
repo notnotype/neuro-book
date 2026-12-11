@@ -40,6 +40,7 @@ owners:
 | 创建管理员 | `create-admin` | 创建一个管理员账号，或把已有账号的密码重置；密码从标准输入读 |
 | 备份 | `backup` | 把各模块库文件的一致副本写到备份目录（反馈模块的库去掉逐份答卷，见 [`site.feedback`](feedback.md)） |
 | 旧站导入 | `legacy-precheck`、`legacy-import` | 预检旧站快照、把它导入账号模块的空库，见 [`site.legacy-import`](legacy-import.md) |
+| 市场应急（planned） | `market ban`、`market import-bans` | 不经网页封禁、从索引补回封禁，见 [`site.market`](market.md) |
 
 配置只来自环境变量；程序不读工作目录里的 `.env` 文件：
 
@@ -58,6 +59,8 @@ owners:
 | 前端产物目录 | `NB_SITE_WEB_DIR` | 否 | 官方站网页的构建产物；绝对路径，必须是已经存在、里面有 `index.html` 的目录（`index.html` 经符号链接落到目录之外、或读不了，都不算有）；目录在启动时解开一次，换了指向要重启。设了才发网页（输出 12），不设时不发，未知地址照旧 404；镜像里设好 |
 | 小说站地址 | `NB_SITE_NOVELS_URL` | 否 | 小说站对外的 HTTPS 根地址，不带路径，主机名不得与站点地址、遥测写入口地址相同；设了才装配 `novels` 模块与对应主机入口，未设时完全不建库、不持锁、不影响就绪检查与备份 |
 | 小说站前端产物目录 | `NB_SITE_NOVELS_WEB_DIR` | 否 | 小说站网页的构建产物目录，校验规则同 `NB_SITE_WEB_DIR`；仅在设了 `NB_SITE_NOVELS_URL` 时生效 |
+| 市场地址（planned） | `NB_SITE_MARKET_URL` | 否 | 市场对外的 HTTPS 根地址，不带路径，主机名不得与站内其它入口相同；设了才装配 `market` 模块，规则同小说站地址 |
+| 市场前端产物目录（planned） | `NB_SITE_MARKET_WEB_DIR` | 否 | 校验规则同 `NB_SITE_WEB_DIR`；仅在设了 `NB_SITE_MARKET_URL` 时生效 |
 | 各功能开关与时限 | `NB_SITE_<模块>_*` | 否 | 见各模块的 Spec |
 
 请求按主机名分到两处：主机名与遥测写入口地址相同的请求只到三个写入口与 [`feedback.protocol`](../feedback/protocol.md) 的两个地址，其余的到站点的接口。比较不分大小写、不看端口、忽略末尾的一个点。请求里读不出主机名（没有 `Host`，或 `Host` 不合语法）时回 400 `bad_request`，健康检查也不例外。两个健康检查在任何读得出的主机名上都可用；部署时只让本机回环访问它们：反向代理对外回 404。写入口所在的反向代理不记访问日志；它的错误日志不带客户端地址，或单独成文件并在 3 天内轮转。这两条由部署配置做到（见实现合同）。
@@ -88,6 +91,7 @@ owners:
 13. **按配置装配小说站入口与停止前中断钩子。** 设了 `NB_SITE_NOVELS_URL` 时，`novels` 模块加入 `serve`、`migrate` 与 `backup` 的活动模块清单：请求按主机名分到 `site`、`ingest`、`novels` 三处（彼此路由隔离，未知主机名仍到 `site`）；`GET /health/ready` 逐个报告活动模块（含 `novels`）；收到 `SIGTERM` 或 `SIGINT` 后在等待在途请求排空之前先通知模块中止长耗时在途上传。未设 `NB_SITE_NOVELS_URL` 时，`serve`、`migrate`、`backup` 与 `/health/ready` 的行为与仅装原三个模块时完全一致。
 14. **跨库顺序备份与库外 Blob 自包含恢复。** 启用了含库外对象存储的业务模块（如 `novels`）时，`nb-site backup` 严格先备份业务模块库、最后备份 `identity.db`，保证同一份快照中账号库时间点不早于业务库；快照目录内附带对象引用清单（如 `novels.blobs.json`），并通过同盘去重备份对象池 `<数据目录>/backups/_blobs/` 硬链接保护所引用的不可变文件（跨文件系统退回复制），在校验全部清单对象就绪后才原子发布快照；清理过期快照时同步回收不再被任何留存快照引用的备份池对象。
 15. **法律条款构建版本与运行版本一致性。** 前端构建产物根目录附带 `legal-manifest.json`（`schema: "nbook.site-legal-manifest/v1"`、`termsVersion`），`nb-site serve` 启动核对配置时若该清单存在，确认其格式合法且 `termsVersion` 与 `NB_SITE_IDENTITY_TERMS_VERSION` 一致，不一致报 `config_invalid`（`legal_version_mismatch`），格式损坏或路径越界报 `bad_format`；`migrate`、`backup` 与模块命令不受此限。
+16. **按配置装配市场模块（planned）。** 设了 `NB_SITE_MARKET_URL` 时，`market` 模块按输出 13 的同一套规则加入活动模块清单与主机分流（多一处 `market`），并参加输出 14 的顺序备份：`market.db` 与小说站的库一样先于 `identity.db`；`hosted` 模式下 `blobs/market/` 的副本按同一个对象池保护。签名私钥文件与市场的临时目录不进备份。市场的签名私钥缺失或读不了时启动失败（`config_invalid`）。停止时限的推荐值按活动模块数重算。
 
 ## 状态与转换
 

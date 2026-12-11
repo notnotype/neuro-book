@@ -1,12 +1,16 @@
 ---
 schema: nbook.proposal/v1
-status: draft
+status: accepted
 created: 2026-12-11
-decided: null
+decided: 2026-12-11
 supersedes: []
 superseded-by: null
-specs: []
-adrs: []
+specs:
+  - docs/specs/site/market.md
+  - docs/specs/runtime/plugin-marketplace.md
+  - docs/specs/site/operations.md
+adrs:
+  - docs/adr/0071-official-plugin-market-artifacts-and-signed-index.md
 ---
 
 # 官方插件市场（market.neurobook.net）
@@ -314,3 +318,4 @@ NeuroBook 的市场客户端已经做完（[`runtime.plugin-marketplace`](../spe
   - 倾向验证产物而不是仓库；
   - 第三方市场允许签名、不强制；
   - 签名应落在某个产物上。提案的做法：索引写下每个产物的 (id、版本、sha256)，签索引就是给这些产物签字，不另签单个包（4.6）。
+- 2026-12-11 开发者：确认第七节的两条转人工情形（来源变了、密钥扫描命中），接受本提案。
