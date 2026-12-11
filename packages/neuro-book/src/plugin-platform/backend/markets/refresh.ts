@@ -99,7 +99,9 @@ export type FetchedSignedIndex =
     | {readonly ok: true; readonly kind: "unchanged"; readonly signed: SignatureFile; readonly generation: number}
     | IndexFailure;
 
+/** 地址解析不了时原样交回：下载那一步按不带签名时同样的方式报“地址不对”。 */
 function signatureAddress(url: string): string {
+    if (!URL.canParse(url)) return url;
     const address = new URL(url);
     address.pathname = `${address.pathname}${SIGNATURE_SUFFIX}`;
     return address.href;

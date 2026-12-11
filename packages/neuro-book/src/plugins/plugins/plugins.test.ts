@@ -972,6 +972,17 @@ describe("nbook.plugins/markets（plugin-marketplace 输出 2 到 5、14，边�
         expect(await markets.setOfficialEnabled({enabled: false})).toMatchObject({ok: false, code: "markets-file-failed"});
     });
 
+    it("一个市场的缓存写不进：刷新仍成功，那一项写 markets-file-failed，别的市场照常", async () => {
+        putAlpha();
+        putOfficial([{id: ID}]);
+        const {base, markets} = await setup();
+        await markets.refresh({});
+        expect(await markets.add({source: ALPHA_URL})).toMatchObject({ok: true});
+        // 别的进程占着这个市场的缓存锁。
+        await mkdir(join(base, "state", "plugin-sources", "markets", "alpha.lock"));
+        expect(await markets.refresh({})).toMatchObject({ok: true, value: {results: [{key: "official", ok: true}, {key: "alpha", ok: false, code: "markets-file-failed"}]}});
+    }, 30_000);
+
     it("手动刷新发现封禁：已安装的插件记为待通知并推给开着的窗口（与每日检查同一条路）", async () => {
         putOfficial([{id: ID}]);
         const {registry, markets} = await setup();

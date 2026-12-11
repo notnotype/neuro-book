@@ -206,8 +206,11 @@ export function createMarkets(options: MarketsOptions): Markets {
     const sourcesFile = join(root, MARKETS_FILE);
     const cacheOptions = {profile, ...(options.relaxRemote === undefined ? {} : {relaxRemote: options.relaxRemote}), ...(options.report === undefined ? {} : {report: options.report})};
     const report = options.report ?? (() => undefined);
-    /** 没有缓存可存时的刷新失败：只记在这个进程里，状态仍是“失败”。 */
-    const lastFailure = new Map<string, {readonly code: string; readonly detail: string}>();
+    /**
+     * 只记在这个进程里的刷新失败：没有缓存可记，或缓存写不进（`unrecordedAt` 是那一刻）。后一种情况旧缓存上看不出失败，
+     * 状态要靠这里；之后有谁写成了更新的缓存就作废。
+     */
+    const lastFailure = new Map<string, {readonly code: string; readonly detail: string; readonly unrecordedAt?: number}>();
     const inflight = new Map<string, Promise<RefreshOutcome>>();
 
     const signersOf = (target: Target): MarketSigners | null => (target.official ? officialSigners(profile, options.env ?? {}, report) : thirdPartySigners(target.publicKey));
@@ -269,8 +272,10 @@ export function createMarkets(options: MarketsOptions): Markets {
 
     function statusOf(target: Target & {readonly live?: boolean}, source: {readonly addedAt: string | null; readonly enabled: boolean}, cache: MarketCache | null): MarketStatus {
         const usable = usableCache(target, cache);
-        const error = usable?.error ?? lastFailure.get(target.key) ?? null;
-        const state: MarketState = target.live === false ? "unavailable" : usable === null ? "failed" : usable.error !== null ? "stale" : "fresh";
+        const local = lastFailure.get(target.key);
+        const unrecorded = usable !== null && local?.unrecordedAt !== undefined && usable.fetchedAt <= local.unrecordedAt;
+        const error = usable?.error ?? local ?? null;
+        const state: MarketState = target.live === false ? "unavailable" : usable === null ? "failed" : usable.error !== null || unrecorded ? "stale" : "fresh";
         return {
             key: target.key,
             url: target.url,
@@ -314,7 +319,10 @@ export function createMarkets(options: MarketsOptions): Markets {
             const current = usableCache(target, cache);
             return current !== null && await sameSource(target) ? {cache: {...current, error: {...error, at}}, bans: false, generation: null} : null;
         });
-        if (!recorded.ok) report("markets.failure-not-recorded", new Error(recorded.detail));
+        if (!recorded.ok) {
+            lastFailure.set(key, {...error, unrecordedAt: at});
+            report("markets.failure-not-recorded", new Error(recorded.detail));
+        }
         return {ok: false, key, code, detail: failure.detail};
     }
 
@@ -328,7 +336,10 @@ export function createMarkets(options: MarketsOptions): Markets {
             written = write?.cache ?? null;
             return write;
         });
-        if (!updated.ok) return {ok: false, key, code: "markets-file-failed", detail: updated.detail};
+        if (!updated.ok) {
+            lastFailure.set(key, {code: "markets-file-failed", detail: updated.detail, unrecordedAt: at});
+            return {ok: false, key, code: "markets-file-failed", detail: updated.detail};
+        }
         // 没写成是别的进程先一步：交回它写下的那份。
         const cache = updated.written ? (written as MarketCache | null) : await sameSource(target) ? usableCache(target, await readCache(root, key, cacheOptions)) : null;
         if (cache === null) return {ok: false, key, code: "market-unreachable", detail: "刷新期间这个市场或它的缓存变了，再刷新一次"};

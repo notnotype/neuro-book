@@ -299,7 +299,7 @@
         "public-key-invalid": "公钥写法不对，应当是 ed25519: 开头的一串",
         "market-missing": "插件的来源市场已被移除：重新添加市场，或改从别的来源安装",
         "source-ambiguous": "几个第三方市场都有这个插件：写成 <市场>:<插件 id>",
-        "markets-file-failed": "市场源文件读不懂或写不进",
+        "markets-file-failed": "市场的数据文件读不懂或写不进",
         "market-exists": "这个市场已经添加过了",
         "market-official": "官方市场不能移除，可以停用",
         "rateLimitedUntil": "来源限流了请求，{{time}} 后可再试"

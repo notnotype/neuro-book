@@ -26,7 +26,7 @@ export type SourceFailureCode =
     | "index-expired"
     | "market-missing"
     | "source-ambiguous"
-    /** 市场源文件读不懂或写不进（不覆盖它）。 */
+    /** 市场源文件读不懂或写不进（不覆盖它），或某个市场的缓存写不进。 */
     | "markets-file-failed"
     /** 指定的版本被市场封禁（plugin-marketplace 输出 11）。 */
     | "plugin-banned";

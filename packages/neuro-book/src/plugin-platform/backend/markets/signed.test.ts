@@ -4,10 +4,11 @@
  */
 
 import {afterEach, beforeEach, describe, expect, it} from "bun:test";
-import {readFile, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {generateSigningKey} from "@notnotype/nb-plugin-format/signature";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {marketIndexDocument} from "../../testing/fake-market";
 import {marketsWorld} from "../../testing/markets-world";
@@ -227,7 +228,7 @@ describe("第三方市场的公钥（场景 13）", () => {
         // 旧刷新拿到的是带着新封禁、没签名的一份，应答压着。
         world.market.put("/alpha.json", {body: marketIndexDocument(ACME_PROFILE, "alpha", {description: "未签名", ...ban("伪造的封禁")}), gate: release.promise});
         const stale = markets.refresh("alpha");
-        while (requested().length < 2) await Bun.sleep(1);
+        await waitUntil("慢的一次已取到签名、正等索引", () => requested().length >= 2);
 
         const key = generateSigningKey();
         alpha(2);
@@ -250,7 +251,7 @@ describe("几个进程同时刷新", () => {
         world.market.requests.length = 0;
         const slow = markets.refresh("official");
         // 慢的这次已经拿到第 2 版的签名、正等索引。
-        while (requested().length < 2) await Bun.sleep(1);
+        await waitUntil("慢的一次已取到签名、正等索引", () => requested().length >= 2);
 
         world.clock.now += 1000;
         publish(PATH, 3, ban("第 3 版加的封禁"));
@@ -276,7 +277,7 @@ describe("几个进程同时刷新", () => {
         world.clock.now = start + 10_000;
         world.market.requests.length = 0;
         const slow = markets.refresh("official");
-        while (requested().length < 2) await Bun.sleep(1);
+        await waitUntil("慢的一次已取到签名、正等索引", () => requested().length >= 2);
 
         world.clock.now = start + 5_000;
         publish(PATH, 2);
@@ -285,5 +286,79 @@ describe("几个进程同时刷新", () => {
         release.resolve();
         await slow;
         expect(await description()).toBe("第 2 版");
+    });
+});
+
+describe("写不进缓存与写错的地址", () => {
+    it("一个市场的缓存锁被占：只有它报 markets-file-failed 并标成旧副本，别的市场照常；之后写成了就恢复", async () => {
+        const {env} = await official();
+        publish("/alpha.json", 1);
+        const markets = world.build({env, relaxRemote: true});
+        expect(await markets.add(`${world.market.origin}/alpha.json`)).toMatchObject({ok: true});
+        const lock = join(world.root, "markets", "official.lock");
+        await mkdir(lock);
+        publish(PATH, 2);
+
+        expect(await markets.refresh()).toMatchObject([{key: "official", ok: false, code: "markets-file-failed"}, {ok: true}]);
+        const listed = await markets.list();
+        expect(listed.ok && listed.markets.map((market) => market.state)).toEqual(["stale", "fresh"]);
+        expect(await description()).toBe("第 1 版");
+
+        await rm(lock, {recursive: true});
+        world.clock.now += 1000;
+        expect(await world.build({env, relaxRemote: true}).refresh("official")).toMatchObject([{ok: true, kind: "updated"}]);
+        const after = await markets.list();
+        expect(after.ok && after.markets[0]).toMatchObject({state: "fresh", error: null});
+    }, 30_000);
+
+    it("带签名市场的地址不是合法的 URL：照常报取不到，不抛出", async () => {
+        const key = generateSigningKey();
+        const markets = world.build({env: {...officialEnv(key), ACME_OFFICIAL_MARKET_URL: "not a url"}, relaxRemote: true});
+        expect(await markets.refresh("official")).toMatchObject([{ok: false, code: "market-unreachable"}]);
+    });
+});
+
+describe("签名文件与缓存的边角", () => {
+    it("超过 4 KiB 的签名文件按签名无效拒收", async () => {
+        const {markets} = await official();
+        world.market.put(SIG, {body: JSON.stringify({...world.market.signatureOf(PATH), padding: "x".repeat(4096)})});
+        await rejected(markets, "index-signature-invalid");
+    });
+
+    it("钥从公钥表里撤掉后，它签过的缓存不再算数", async () => {
+        const {env} = await official();
+        const listed = await world.build({env: {...env, ...officialEnv(generateSigningKey())}, relaxRemote: true}).list();
+        expect(listed.ok && listed.markets[0]).toMatchObject({state: "failed", pluginCount: null});
+    });
+
+    it("索引地址的查询串在签名文件的地址上保留", async () => {
+        const key = generateSigningKey();
+        publish("/alpha.json", 1);
+        signWith("/alpha.json", key);
+        const markets = world.build({mirrors: world.mirrorOf("alpha.example")});
+        expect(await markets.add("https://alpha.example/alpha.json?channel=beta", key.publicKey.text)).toMatchObject({ok: true});
+        expect(world.market.addresses).toContain("/alpha.json.sig?channel=beta");
+    });
+
+    it("取到“索引没变”的签名之后缓存已被换过：这次不写，新缓存与它的签名保持一对", async () => {
+        const {markets, env} = await official();
+        const start = world.clock.now;
+        const release = Promise.withResolvers<void>();
+        world.clock.now = start + 10_000;
+        world.market.put(SIG, {body: world.market.signatureOf(PATH), gate: release.promise});
+        world.market.requests.length = 0;
+        const slow = markets.refresh("official");
+        await waitUntil("慢的一次正等签名文件", () => requested().length >= 1);
+
+        world.market.documents.delete(SIG);
+        world.clock.now = start + 5_000;
+        publish(PATH, 2);
+        expect(await world.build({env, relaxRemote: true}).refresh("official")).toMatchObject([{ok: true, kind: "updated"}]);
+        release.resolve();
+        await slow;
+
+        world.market.requests.length = 0;
+        expect(await markets.refresh("official")).toMatchObject([{ok: true, kind: "not-modified"}]);
+        expect(requested()).toEqual([SIG]);
     });
 });

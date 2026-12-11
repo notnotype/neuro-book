@@ -37,6 +37,8 @@ export class FakeMarket {
     private officialKey: ReturnType<typeof generateSigningKey> | null = null;
     /** 收到的请求：路径与 If-None-Match，按先后。 */
     readonly requests: Array<{readonly path: string; readonly ifNoneMatch: string | null}> = [];
+    /** 同上的请求，路径带查询串。 */
+    readonly addresses: string[] = [];
 
     constructor() {
         this.server = Bun.serve({port: 0, hostname: "127.0.0.1", fetch: (request) => this.handle(request)});
@@ -78,6 +80,7 @@ export class FakeMarket {
         const path = new URL(request.url).pathname;
         const ifNoneMatch = request.headers.get("if-none-match");
         this.requests.push({path, ifNoneMatch});
+        this.addresses.push(`${path}${new URL(request.url).search}`);
         const indexPath = path.endsWith(".sig") ? path.slice(0, -4) : null;
         const document = this.documents.get(path)
             ?? (indexPath !== null && this.signers.has(indexPath) && this.documents.has(indexPath) ? {body: this.signatureOf(indexPath)} : undefined);

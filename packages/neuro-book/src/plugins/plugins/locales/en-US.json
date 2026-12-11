@@ -308,7 +308,7 @@
         "public-key-invalid": "The public key should be a string starting with ed25519:",
         "market-missing": "The market this plugin came from was removed. Add the market again, or install from another source",
         "source-ambiguous": "Several third-party markets have this plugin. Write it as <market>:<plugin id>",
-        "markets-file-failed": "The market list file could not be read or written",
+        "markets-file-failed": "The market data files could not be read or written",
         "market-exists": "This marketplace is already added",
         "market-official": "The official marketplace cannot be removed. Turn it off instead",
         "rateLimitedUntil": "The source is rate limiting requests. Try again after {{time}}"

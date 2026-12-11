@@ -441,7 +441,7 @@ describe("市场页：入口、市场源与刷新", () => {
         await flushPromises();
 
         const notice = q("[data-plugin-market-notice]")!;
-        expect(notice.textContent).toContain("市场源文件读不懂或写不进");
+        expect(notice.textContent).toContain("市场的数据文件读不懂或写不进");
         // 说明在标题行里（标题行是固定高度，出现与消失不推动下面的内容），不在页面顶部的失败说明区。
         expect(notice.parentElement!.tagName).toBe("HEADER");
         expect(q("[data-plugin-problem]")).toBeNull();

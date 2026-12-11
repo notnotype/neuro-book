@@ -258,7 +258,8 @@ export const pluginsBackendPlugin: PluginDefinition = {
                         refresh: async ({key}) => {
                             const outcomes = await markets.refresh(key);
                             // 读不了市场源文件时 `refresh()` 交回的是一项带空 key 的失败：升成方法的失败，不当作某个市场的刷新失败。
-                            const unreadable = outcomes.find((outcome) => !outcome.ok && outcome.code === "markets-file-failed");
+                            // 带 key 的同一个码是那个市场的缓存没写进去，别的市场照常。
+                            const unreadable = outcomes.find((outcome) => !outcome.ok && outcome.code === "markets-file-failed" && outcome.key === "");
                             if (unreadable !== undefined && !unreadable.ok) return marketRefused(unreadable, marketsFileFailureDetails);
                             const results = outcomes.map(refreshResult);
                             await recordBanNotices();
