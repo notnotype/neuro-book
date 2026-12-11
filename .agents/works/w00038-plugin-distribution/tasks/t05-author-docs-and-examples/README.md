@@ -2,7 +2,7 @@
 schema: nbook.task/v2
 taskId: t05-author-docs-and-examples
 status: planned
-updated: 2026-12-08
+updated: 2026-12-11
 ---
 
 # 插件规范、作者文档与示例
@@ -39,6 +39,13 @@ updated: 2026-12-08
   - plugin-api 整份仍是 planned，作者工具里的几句随整份晋升。
 - 合入后 `release:smoke` 通过（[`evidences/release-smoke-after-merge.txt`](evidences/release-smoke-after-merge.txt)），其中包括 `bunx -p @notnotype/nb-plugin-sdk nbooke create` 的构建与类型检查。
 
+- 2026-12-11 S4、S5 完成（t03、t04、t06 已合入），分支快进到 master 后提交：
+  - `af81348ba`：模板的 `.github/workflows/release.yml`（推 `v*` 标签构建、打包并传到 Release，核对标签与版本）、`pack` 脚本、`.gitignore` 加 `release/`、模板 README 的安装；`create` 按路径每一段换名（`_github` → `.github`）；SDK README 的“发布”重写为打包、发到 GitHub、别的 git 服务、上架市场、兼容；插件规范第 2、3、5、8 条补齐。
+  - 快速审查（Sonnet）[`evidences/impl-review-s4-s5.md`](evidences/impl-review-s4-s5.md) 14 条，无阻塞。修正 `26607da84`：R1 到 R10、R12、R13。R11（工作流不固定 Bun 版本）不改：锁文件格式稳定，固定版本要作者跟着升，收益小。R14 是核对说明。
+  - 变更记录 `bdfd0936c`。
+  - 验证见 [`evidences/pre-merge-verification-s4-s5.txt`](evidences/pre-merge-verification-s4-s5.txt)：SDK 测试 59 条、`test:affected` 的 bun 7005 条全过，vitest 两条负载偶发、单独重跑通过；e2e 3 条通过。
+
 ## 下一步
 
-S4（发布到 GitHub：模板的发布工作流、插件规范第 2、3、5 条、README 的“发布”）等 t03 合入；S5（上架市场）等 t04 合入。
+1. 开发者同意后合入 master，在主工作区跑 `release:smoke`（工作树要干净）。
+2. 发布工作流等公开示例仓库第一次发 Release 时在 GitHub 上真跑一次（同 Work 后续里的真实 GitHub 安装）。

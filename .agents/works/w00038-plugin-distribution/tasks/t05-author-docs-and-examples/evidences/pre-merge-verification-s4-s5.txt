@@ -1,0 +1,14 @@
+t05 S4、S5 合入前验证（2026-12-11，分支 feat/w00038-t05-plugin-authoring，已快进到 master 61c522d9b 之上）
+
+提交：af81348ba（模板发布工作流、pack 脚本、作者文档与插件规范）、26607da84（按审查修正）、bdfd0936c（变更记录）。
+
+1. packages/neuro-book 下 bun test plugin-sdk/template.test.ts plugin-sdk/pack.test.ts src/plugins/agent/resources.test.ts
+   修正前后各一次：59 pass、0 fail。
+2. 仓库根 bun run test:affected --typecheck（af81348ba）：typecheck 通过；bun 7005 pass、0 fail；vitest 2 failed / 1798 passed。
+   失败两条：PluginMarketPage.dom.test.ts（外部链接添加市场）、StatsPage.dom.test.ts（“全部”读取中）；当时 loadavg 14。
+   单独重跑：2 个文件 62 passed。归为负载偶发，与本次改动（plugin-sdk 文档、模板、create-plugin 换名）无关。
+3. bun run governance:check：failures []、warnings []（修正前后各一次）。
+4. packages/neuro-book 下 prox bun run test:e2e e2e/app-package.e2e.ts e2e/plugin-authoring.e2e.ts（bdfd0936c）：3 passed (1.5m)，e2e exit=0。
+
+未验证：发布工作流没有在 GitHub 上真跑（只核对 YAML 与它引用的脚本，template.test.ts）；等公开示例仓库第一次发 Release 时验证。
+release:smoke 照计划在合入 master 后于主工作区跑。
