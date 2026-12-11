@@ -237,7 +237,7 @@ describe("nbook.plugins/registry", () => {
         expect(await registry.install({upload: received.id})).toMatchObject({ok: true, value: {plugin: {id: "example.packed", pending: [{kind: "install"}]}}});
         expect(await readdir(uploadsRoot)).toEqual([]);
         expect(JSON.parse(await readFile(join(base, "state", "plugins", "plugins.json"), "utf8"))).toMatchObject({plugins: {"example.packed": {origin: {kind: "local", path: null, file: true}}}});
-        expect(await readdir(join(base, "state", "plugins", "example.packed", "1.0.0"))).toEqual(["dist", "package.json"]);
+        expect((await readdir(join(base, "state", "plugins", "example.packed", "1.0.0"))).sort()).toEqual(["dist", "package.json"]);
 
         const broken = packageBytes({"package.json": MANIFEST("broken"), "../escape.txt": "x"});
         await expect(uploads.receive(new Blob([encodeFrameHeader("broken.nbook.zip", broken.length), broken]).stream())).rejects.toMatchObject({code: "package-invalid"});

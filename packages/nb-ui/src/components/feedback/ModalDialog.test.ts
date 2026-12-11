@@ -5,7 +5,7 @@
  * 层级断言读的是行内 z-index：happy-dom 不排版，“谁盖住谁”在产品页的 e2e（bookshelf.e2e.ts）里看。
  */
 import {flushPromises, mount} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, nextTick, ref} from "vue";
 
 import ModalDialog from "./ModalDialog.vue";
@@ -220,6 +220,8 @@ describe("ModalDialog（模态）", () => {
             await wrapper.setProps({size, status: ""});
             expect(document.body.querySelector("[data-dialog-status-action]")).toBeNull();
             await wrapper.setProps({status: "正在发送的已满 20 条"});
+            // 换宽窄时上一个框里的按钮还在离场：等只剩新的那一个，再点
+            await vi.waitFor(() => expect(document.body.querySelectorAll("[data-dialog-status-action]")).toHaveLength(1));
             const action = query<HTMLButtonElement>("[data-dialog-status-action]");
             expect(action.textContent?.trim()).toBe("查看正在发送");
             action.click();

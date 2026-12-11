@@ -70,7 +70,7 @@ describe("nbooke pack", () => {
         const out = join(tmp, "out-notes");
         const result = await packPlugin({directory: notes, outDir: out});
         expect(result.file).toBe(join(out, "example.notes-0.1.0.nbook.zip"));
-        expect(await readdir(out)).toEqual(["example.notes-0.1.0.nbook.zip", "nbook-plugin.json"]);
+        expect((await readdir(out)).sort()).toEqual(["example.notes-0.1.0.nbook.zip", "nbook-plugin.json"]);
 
         const bytes = new Uint8Array(await readFile(result.file));
         const written = JSON.parse(await readFile(result.infoFile, "utf8")) as unknown;

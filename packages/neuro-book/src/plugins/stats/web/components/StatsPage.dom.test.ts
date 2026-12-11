@@ -157,6 +157,8 @@ describe("统计页", () => {
 
         await wrapper.setProps({all: {status: "failed", code: "unavailable"}});
         await flushPromises();
+        // 状态行换成失败后重试按钮才出现，按钮随过渡进来：等它在了再点，否则 click 落在 null 上
+        await vi.waitFor(() => expect(root().querySelector("[data-stats-retry]")).not.toBeNull());
         root().querySelector<HTMLElement>("[data-stats-retry]")!.click();
         expect(wrapper.emitted("retry")).toHaveLength(1);
 
