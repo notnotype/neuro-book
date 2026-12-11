@@ -66,7 +66,8 @@ type Look = {
 - 贡献 id：无点的 id 只有 `nbook.workbench` 能用（`nbook`、`macos`）；其余以 `<插件 id>.` 开头。
 - `scene`、`workingScene` 与 `icons` 的值都是插件目录内的相对路径（不能带方案、不能是绝对路径、不能有 `..`）；`icons` 的值必须以 `.svg` 结尾，键只收小写字母、数字与连字符，一条 Look 最多 64 个；`sceneProvider` 是点分的小写贡献 id。
 - 取值不能含反斜杠，也不能含 `url`、`src`、`image`、`image-set`、`cross-fade`、`element`、`paint` 后接括号的写法：CSS 先解转义再认函数名，`u\72l(` 就是 `url(`。`scene` 不能是绝对路径、带方案的地址，也不能有 `..`。
-- 不合规则的贡献不接受，记诊断，其它主题照常（[`runtime.plugin-manifest`](../runtime/plugin-manifest.md)）。
+- 不认识的字段（顶层、`light`、`dark` 以及其中各个对象里，上面类型没有写的键）忽略：这条主题照常接受，接收者看到的声明里没有这些字段，取值规则也不检查它们。浏览器窗口建主题列表时，对有被忽略字段的主题记一条诊断 `workbench.theme.unknown-fields`（warning，带主题 id 与字段路径，例如 `light.glass`、`stageProvider`），同一主题的同一组字段一个窗口只记一次。起因是分叉版的主题带着自家宿主才有的字段，整条拒绝会连配色也用不上。（planned）
+- 不合规则的贡献不接受，记诊断，其它主题照常（[`runtime.plugin-manifest`](../runtime/plugin-manifest.md)）。认识的字段取值不合规则时，即使同时有被忽略的字段，也整条不接受。
 
 配置项 `nbook.workbench/theme` 是主题 id，缺省 `nbook`，用户层与项目层都允许。
 

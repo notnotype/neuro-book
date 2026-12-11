@@ -41,7 +41,7 @@ owners:
 - 我的主题存在 Storage 的用户记录 `user-themes`（scope `user`、locality `shared`、上限 512 KiB，[`storage.persistence`](../storage/persistence.md)）：值是 `{themes: [{id, declaration}]}`，`declaration` 是 `ThemeDeclaration`，其中 `scene` 写素材文件名。读取时逐条用 [`theme.skins`](skins.md) 的同一份校验检查，不合格的那一条不进主题列表并记诊断，别的照常。
 - 编辑器改动自动写入，没有“保存”按钮；同一套主题在两个窗口里同时改时，各自的修改按字段合并，同一字段后写的为准；两边写完后显示的都是记录里确认的那一份。
 - 上传场景图与工作态场景：浏览器先把图片缩到最长边 2560px 以内并转成 WebP，再经 `PUT /api/nbook.files/theme-assets` 写入（见下）；原图不留。单张建议 300 KB 以内，编辑器在超出时提示，不拒绝。上传图标：SVG 原样（不缩放、不转码）经 `PUT /api/nbook.files/theme-icons` 写入，浏览器先拦下超过 16 KiB 的，不发请求。
-- 导入：只收本编辑器导出的那种插件包（zip），或不写代码的主题插件目录打成的 zip；`package.json` 走插件清单的同一份校验，主题 id 要以插件 id 开头、不能重复，有运行入口的包不收。zip 最大 20 MiB，文件数不超过 300 个，解压后单个文件不超过 20 MiB、总量不超过 48 MiB（按实际解出的字节数记账，不信 zip 目录里写的大小，超限立即停止解压），路径是不含空段、`.`、`..`、反斜杠与冒号的相对路径。
+- 导入：只收本编辑器导出的那种插件包（zip），或不写代码的主题插件目录打成的 zip；`package.json` 走插件清单的同一份校验，主题 id 要以插件 id 开头、不能重复，有运行入口的包不收。主题声明里不认识的字段先去掉再校验，去掉后合格的照常导入（同 [`theme.skins`](skins.md) 的宽容读取，planned）。zip 最大 20 MiB，文件数不超过 300 个，解压后单个文件不超过 20 MiB、总量不超过 48 MiB（按实际解出的字节数记账，不信 zip 目录里写的大小，超限立即停止解压），路径是不含空段、`.`、`..`、反斜杠与冒号的相对路径。
 
 ## 输出与可观察行为
 
