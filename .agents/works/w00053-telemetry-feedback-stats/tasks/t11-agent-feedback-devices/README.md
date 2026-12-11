@@ -60,5 +60,5 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 ## 下一步
 
-1. 库缺口另开 Task：`SettingsRow` 的“恢复默认”开关；nb-agent-ui 导出 `AgentToolStepRow`；通知中心被移除的回调；标题栏菜单在 `closed` 之后再执行命令；`CollapsibleCard` 窄屏溢出（w00063 t41 已建）。
+1. 库缺口已另开 Task 并做完（2026-12-11，分支 `feat/w00053-library-gaps`，未合入）：w00053 t12 `SettingsRow` 恢复默认开关（不做）、t13 通知的被移除回调、t14 标题栏菜单在 `closed` 之后再执行命令，w00019 t16 导出 `AgentToolStepRow`；`CollapsibleCard` 窄屏溢出是 w00063 t41（已建）。
 2. 保留 Lab 草稿文件直到评审板链接核对完。
