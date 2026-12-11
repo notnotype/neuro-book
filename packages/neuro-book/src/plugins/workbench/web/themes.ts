@@ -11,7 +11,7 @@ import {SKIN_VARS} from "nbook/ui/theme/skin-vars";
 
 import {rawUrlOf, THEME_ASSET_DIRECTORY_ADDRESS} from "nbook/plugins/files/shared/contracts";
 
-import {DEFAULT_THEME_ID} from "../shared/themes";
+import {DEFAULT_THEME_ID, ignoredThemeFields} from "../shared/themes";
 import type {SceneProviderDeclaration, SceneProviderImplementation, ThemeDeclaration} from "../shared/themes";
 import {USER_THEME_PLUGIN, userThemeProblem} from "../shared/user-themes";
 import {SceneProviders} from "./scene-providers";
@@ -100,18 +100,34 @@ export class ThemeCatalog {
     readonly #report: (id: string) => void;
     readonly #reported = new Set<string>();
     readonly #scenes: SceneProviders;
+    readonly #reportIgnored: ((id: string, plugin: string, fields: ReadonlyArray<string>) => void) | undefined;
+    /** 记过被忽略字段的主题（id 加字段），同一组只记一次：插件启停会让同一条声明再发布。 */
+    readonly #reportedIgnored = new Set<string>();
 
-    constructor(initial: ReadonlyArray<ContributionDescriptor<ThemeDeclaration>>, assetUrl: ThemeAssetUrl, report: (id: string) => void, scenes: SceneProviderOptions = {}) {
+    /** `options.ignoredFields`：主题声明里有被宽容读取去掉的字段时调用（docs/specs/theme/skins.md 的“输入与前置条件”）。 */
+    constructor(initial: ReadonlyArray<ContributionDescriptor<ThemeDeclaration>>, assetUrl: ThemeAssetUrl, report: (id: string) => void, options: SceneProviderOptions & {readonly ignoredFields?: (id: string, plugin: string, fields: ReadonlyArray<string>) => void} = {}) {
         this.#assetUrl = assetUrl;
         this.#report = report;
-        this.#scenes = new SceneProviders(scenes);
+        this.#scenes = new SceneProviders(options);
+        this.#reportIgnored = options.ignoredFields;
+        for (const item of initial) this.#noteIgnored(item.id, item.plugin, item.declaration);
         this.#entries.value = new Map(initial.map((item) => [item.id, {id: item.id, plugin: item.plugin, declaration: item.declaration}]));
+    }
+
+    #noteIgnored(id: string, plugin: string, declaration: ThemeDeclaration): void {
+        const fields = ignoredThemeFields(declaration);
+        if (fields.length === 0 || this.#reportIgnored === undefined) return;
+        const key = `${id}\u0000${fields.join(",")}`;
+        if (this.#reportedIgnored.has(key)) return;
+        this.#reportedIgnored.add(key);
+        this.#reportIgnored(id, plugin, fields);
     }
 
     /** 插件的启停以后会走到这里，所以目录不只取激活时的快照。 */
     receiver(): ContributionReceiver<ThemeDeclaration> {
         return {
             published: (handle) => {
+                this.#noteIgnored(handle.id, handle.plugin, handle.declaration);
                 this.#scenes.entryChanged(handle.id);
                 const next = new Map(this.#entries.value);
                 next.set(handle.id, {id: handle.id, plugin: handle.plugin, declaration: handle.declaration});

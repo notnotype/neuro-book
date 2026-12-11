@@ -584,8 +584,8 @@ export async function resolveGit(source: {readonly url: string; readonly ref: st
     if (refused !== null) return refused;
 
     const plan: GitPlan = {url: source.url, ref, commit: fetched.commit};
-    const candidate: Candidate<GitPlan> = {version: build.manifest.version, engines: build.manifest.engine, pluginVersions: build.manifest.pluginVersions, fetch: plan};
-    const host = {productVersion: options.profile.productVersion, pluginApiSince: options.profile.pluginApiSince};
+    const candidate: Candidate<GitPlan> = {version: build.manifest.version, engines: build.manifest.engine, hostFeatures: build.manifest.hostFeatures, pluginVersions: build.manifest.pluginVersions, fetch: plan};
+    const host = options.profile;
     const selection = pickVersion([candidate], {host, current: options.current, explicit: source.ref !== null, ...(options.exclude === undefined ? {} : {exclude: options.exclude})});
     const detail = noCompatibleDetail(selection, {...host, productName: options.profile.productName});
     return {

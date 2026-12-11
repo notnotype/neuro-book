@@ -119,6 +119,14 @@ describe("检查 GitHub 来源", () => {
         expect(hasUpdate(currentUpdate(store, current)!, "1.0.0")).toBe(false);
     });
 
+    it("包说明要宿主没有的宿主特性：那个版本算不兼容；要的宿主都有的照常兼容", async () => {
+        github.releases.set(TAG_NEW, {info: infoOf("1.2.0", {hostFeatures: ["acme.views", "acme.stages"]})});
+        github.releases.set(TAG_OLD, {info: infoOf("1.0.0", {hostFeatures: ["acme.views"]})});
+        const {checker} = await harness();
+        const [result] = await checker.check([target("acme.tts", "0.9.0", githubOrigin("v0.9.0"))]);
+        expect(result).toMatchObject({entry: {latest: "1.0.0", newestIncompatible: "1.2.0", error: null}});
+    });
+
     it("同一个仓库的几个插件只读一次 Atom", async () => {
         github.releases.set(TAG_OLD, {info: infoOf("1.0.0")});
         const {checker} = await harness();

@@ -37,6 +37,16 @@ describe("包说明", () => {
         expect(packageFileName(ACME_PROFILE, "acme.notes", "1.2.0")).toBe("acme.notes-1.2.0.acme.zip");
     });
 
+    it("需要的宿主特性原样读出；不是字符串数组或超过上限时拒绝；没写时没有这一项", () => {
+        expect(parsePackageInfo(ACME_PROFILE, info({hostFeatures: ["acme.views", "acme.themes/glass"]}))).toMatchObject({ok: true, info: {hostFeatures: ["acme.views", "acme.themes/glass"]}});
+        const plain = parsePackageInfo(ACME_PROFILE, info());
+        expect(plain.ok).toBe(true);
+        expect(plain.ok && "hostFeatures" in plain.info).toBe(false);
+        for (const hostFeatures of ["acme.views", [""], [1], Array.from({length: 65}, (_, index) => `acme.f${String(index)}`)]) {
+            expect(problemsOf(info({hostFeatures})).length).toBeGreaterThan(0);
+        }
+    });
+
     it("模式标记、sha256 的写法、大小、文件名、引擎键与版本写法不对都拒绝", () => {
         expect(problemsOf(info({schema: "acme.plugin-package/v2"}))).not.toEqual([]);
         expect(problemsOf(info({sha256: "A".repeat(64)}))).not.toEqual([]);

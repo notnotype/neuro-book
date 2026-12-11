@@ -52,6 +52,9 @@ export function repositoryUrl(value: unknown): string | null {
 }
 
 const NonEmptyString = Type.String({minLength: 1});
+/** `hostFeatures` 的上限：名字是贡献点 id 或 `<贡献点 id>/<字段>`，一个插件用到的不会多到这里。 */
+export const MAX_HOST_FEATURES = 64;
+export const MAX_HOST_FEATURE_LENGTH = 128;
 const StringArray = Type.Array(NonEmptyString);
 
 const ContributionSchema = Type.Object({
@@ -120,6 +123,11 @@ export function manifestSchema(engine: string) {
         contributionPoints: Type.Optional(Type.Array(ContributionPointSchema)),
         activationEventPrefixes: Type.Optional(StringArray),
         pluginVersions: Type.Optional(Type.Record(Type.String(), NonEmptyString)),
+        /**
+         * 插件需要的宿主特性（docs/specs/runtime/plugin-manifest.md 的字段表）：内核只读与校验写法，兼容判断由平台的插件管理做。
+         * 名字由宿主定，内核不认识任何一个。
+         */
+        hostFeatures: Type.Optional(Type.Array(Type.String({minLength: 1, maxLength: MAX_HOST_FEATURE_LENGTH}), {maxItems: MAX_HOST_FEATURES})),
         /** 浏览器要加载的样式表，相对插件目录，规则同入口的 `main`（runtime/plugin-code-loading.md 的样式）。 */
         style: Type.Optional(NonEmptyString),
         /** 入口的 `remoteProvides`、`remoteDelegates` 引用的合同，键是合同 id；内置合同由宿主提供，不写在这里。 */
@@ -190,6 +198,8 @@ export interface PluginManifest {
     readonly contributionPoints: ReadonlyArray<ManifestContributionPoint>;
     readonly activationEventPrefixes: ReadonlyArray<string>;
     readonly pluginVersions: Readonly<Record<string, string>>;
+    /** 需要的宿主特性，去重并排序；没写为空。 */
+    readonly hostFeatures: ReadonlyArray<string>;
     readonly contracts: Readonly<Record<string, ManifestContract>>;
     /** 浏览器要加载的样式表，相对插件目录；没有为 null。 */
     readonly style: string | null;

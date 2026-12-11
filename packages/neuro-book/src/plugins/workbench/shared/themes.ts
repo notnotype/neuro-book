@@ -7,6 +7,7 @@ import {nbColorwayVarKeys} from "@notnotype/nb-ui/colorway-contract";
 import type {ContributionDescriptor, ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {Type} from "typebox";
 import type {Static} from "typebox";
+import {Value} from "typebox/value";
 
 import {LocaleMapSchema, TextSchema} from "nbook/shared/text";
 
@@ -67,6 +68,44 @@ export const ThemeDeclarationSchema = Type.Object({
 
 export type ThemeDeclaration = Static<typeof ThemeDeclarationSchema>;
 export type ThemeLook = Static<typeof LookSchema>;
+
+/** `knownThemeDeclaration` 去掉的字段，按它返回的那个对象记；宿主把 `complete` 的返回值原样交给接收者，所以接收者拿得到。 */
+const ignoredFields = new WeakMap<object, ReadonlyArray<string>>();
+
+/**
+ * 宽容读取（docs/specs/theme/skins.md 的“输入与前置条件”）：去掉任何一层不认识的字段，返回只含认识字段的一份新声明。
+ * 起因是分叉版的主题多出自家宿主才有的字段（例如 `Look.glass`）：整条拒绝会让配色也用不上，忽略它们时主题照常生效。
+ * 认识的字段取值不合格（形状不对、引外部资源）不在这里处理，原样留下交给 schema 与 `declarationProblem` 拒绝。
+ * 不是对象时原样返回，由 schema 拒绝。被去掉的字段路径用 `ignoredThemeFields` 取，浏览器端据此记诊断。
+ */
+export function knownThemeDeclaration(declaration: unknown): unknown {
+    if (!isRecord(declaration)) return declaration;
+    const known = Value.Clean(ThemeDeclarationSchema, structuredClone(declaration));
+    const dropped = droppedPaths(declaration, known, "");
+    if (dropped.length > 0 && isRecord(known)) ignoredFields.set(known, dropped);
+    return known;
+}
+
+/** `knownThemeDeclaration` 从这份声明里去掉的字段路径（例如 `light.glass`、`stageProvider`）；没去掉或不是它返回的为空。 */
+export function ignoredThemeFields(declaration: unknown): ReadonlyArray<string> {
+    return isRecord(declaration) ? ignoredFields.get(declaration) ?? [] : [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `before` 里有、`after` 里没有的键的路径；两边都是对象的键往下比。`Value.Clean` 只删键、不改值，所以比键就够。 */
+function droppedPaths(before: Record<string, unknown>, after: unknown, prefix: string): string[] {
+    if (!isRecord(after)) return [];
+    const paths: string[] = [];
+    for (const [key, value] of Object.entries(before)) {
+        const path = prefix === "" ? key : `${prefix}.${key}`;
+        if (!Object.hasOwn(after, key)) paths.push(path);
+        else if (isRecord(value)) paths.push(...droppedPaths(value, after[key], path));
+    }
+    return paths;
+}
 
 const COLOR_VARS: ReadonlySet<string> = new Set(nbColorwayVarKeys);
 const ROLE_VARS: ReadonlySet<string> = new Set(THEME_ROLE_VARS);
@@ -136,6 +175,7 @@ export function declarationProblem(id: string, declaration: ThemeDeclaration): s
 export const themesPoint: ContributionPointDefinition<ThemeDeclaration> = {
     id: WORKBENCH_THEMES_POINT,
     implementation: "none",
+    complete: ({declaration}) => knownThemeDeclaration(declaration),
     schema: ThemeDeclarationSchema,
     validate: themeProblem,
 };

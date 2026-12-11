@@ -33,6 +33,7 @@
 - 必须有：`publisher`、`name`、`version`（构建，缺了构建失败）。
 - 建议写：`description`（一两句话说插件做什么）、`displayName`（插件页显示的名字；有 `locales/` 时它们写在源语言消息目录的 `manifest` 里，不写在 `package.json`）、`license`（SPDX 写法，见第 6 条）（约定，市场以后检查）。`repository` 写代码仓库的地址（字符串，或带 `url` 的对象；`github:o/r`、`git+https://…`、`git@host:o/r.git` 这些 npm 常见写法都行），构建把它规范成 https 写进清单，认不出时给警告、不写进清单；安装确认框与市场页把它当链接显示（构建，见 [plugin-manifest 的“输入与前置条件”](../../../docs/specs/runtime/plugin-manifest.md#输入与前置条件)；市场以后检查有没有写）。
 - `engines.neurobook` 缺省是构建时 SDK 版本的 `^<版本>`；只有用到更新的接口、需要收窄兼容范围时才改（兼容的判定见 [plugin-install 的“边界与兼容”](../../../docs/specs/runtime/plugin-install.md#边界与兼容)，安装）。
+- `hostFeatures` 一般不用写：构建把贡献到的内置贡献点补进去；只在用到某个贡献点发布之后才加的字段时手写 `<贡献点 id>/<字段>`。改出分叉版的人给自家多出的接口起名时，不要沿用官方以后可能用的名字，用自己的前缀（构建、安装，见 [plugin-manifest 的“输入与前置条件”](../../../docs/specs/runtime/plugin-manifest.md#输入与前置条件)）。
 - `pluginVersions` 写依赖的第三方插件的版本范围；不能列内置插件（安装，见 [plugin-manifest 的“失败与恢复”](../../../docs/specs/runtime/plugin-manifest.md#失败与恢复)）。
 - 其余字段的格式与校验见 [plugin-manifest 的“输入与前置条件”](../../../docs/specs/runtime/plugin-manifest.md#输入与前置条件)。
 

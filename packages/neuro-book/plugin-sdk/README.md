@@ -466,6 +466,8 @@ GitLab、Gitee 这些服务的 Release 不读：NeuroBook 调用用户机器上�
 - 兼容的 NeuroBook 版本写在 `package.json` 的 `engines.neurobook`，缺省是构建时 SDK 版本的 `^<版本>`。NeuroBook 记着插件 API 从哪一版起没有不兼容的改动（兼容起点），你写的范围与“兼容起点到当前版本”有交集就算兼容：NeuroBook 提版而插件 API 没破时，按旧版本构建的插件不用重新构建。插件 API 有不兼容的改动时，变更记录的“不兼容的改动”里会写，兼容起点随之提到那一版。
 - 布局组件（`NestedGrid`、`Splitter`、`SortableList`、拖放反馈与浮动窗把手）与它们的类型来自 nb-layout，在 nb-layout 里标 `@experimental`（编辑器悬停时看得到）：它们在 nb-layout 1.0 之前会变。变了照样按上一条处理，不兼容就提兼容起点，所以用到它们的插件预期比只用 nb-ui 组件的更常需要重新构建。
 
+- 版本号相同的两份 NeuroBook 可能接口不同（例如别人改出的分叉版多了贡献点或主题字段），所以兼容还看**宿主特性**：清单的 `hostFeatures` 写插件要用的贡献点 id，以及贡献点发布之后才加的字段 `<贡献点 id>/<字段>`。构建把插件贡献到的内置贡献点自动写进去，你不用管；只有用到某个字段级的特性时，才在 `package.json` 的 `hostFeatures` 里手写，写了当前 SDK 不认识的名字时构建给警告。用户的 NeuroBook 没有其中哪一项，安装、更新与市场选版本都按不兼容处理，说明里写缺什么。规则见 [plugin-manifest 的“输入与前置条件”](../../../docs/specs/runtime/plugin-manifest.md#输入与前置条件)。
+
 依赖别的第三方插件的版本范围写在 `package.json` 的 `pluginVersions`。
 
 ## 附表与 Spec

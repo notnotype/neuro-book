@@ -5,21 +5,23 @@
 
 import semver from "semver";
 
-import {compareVersions, engineAccepts, engineMismatch} from "../../shared/versions";
-import type {EngineWindow} from "../../shared/versions";
+import {compareVersions, hostAccepts, hostMismatch} from "../../shared/versions";
+import type {HostWindow} from "../../shared/versions";
 
 /** 一个候选版本；`fetch` 是各来源自己的下载计划，选择不看它。 */
 export interface Candidate<Plan = unknown> {
     readonly version: string;
     /** 平台引擎键（例如产品的 `engines.<引擎键>`）下的版本范围。 */
     readonly engines: string;
+    /** 需要的宿主特性（清单或包说明的 `hostFeatures`）；旧的包说明没有它。 */
+    readonly hostFeatures?: ReadonlyArray<string>;
     readonly pluginVersions?: Readonly<Record<string, string>>;
     readonly fetch: Plan;
 }
 
 export interface PickOptions {
     /** 宿主接受的插件 API 窗口，兼容判断用。 */
-    readonly host: EngineWindow;
+    readonly host: HostWindow;
     /** 已装的目标版本（`pendingVersion ?? version`）；没装时为 null。 */
     readonly current: string | null;
     /** 判为排除的版本（市场的封禁）；排除的版本既不当最新，也不当最新不兼容。 */
@@ -49,7 +51,7 @@ function newest<Plan>(candidates: ReadonlyArray<Candidate<Plan>>): Candidate<Pla
 export function pickVersion<Plan>(candidates: ReadonlyArray<Candidate<Plan>>, options: PickOptions): Selection<Plan> {
     const pool = candidates.filter((candidate) => (options.explicit === true || semver.prerelease(candidate.version) === null)
         && !(options.exclude?.(candidate) ?? false));
-    const compatible = pool.filter((candidate) => engineAccepts(options.host, candidate.engines));
+    const compatible = pool.filter((candidate) => hostAccepts(options.host, candidate));
     const latest = newest(compatible);
     const incompatible = pool.filter((candidate) => !compatible.includes(candidate));
     const newestIncompatible = newest(latest === null ? incompatible : incompatible.filter((candidate) => compareVersions(candidate.version, latest.version) > 0));
@@ -61,9 +63,9 @@ export function pickVersion<Plan>(candidates: ReadonlyArray<Candidate<Plan>>, op
  * 一个兼容版本都没有时安装失败 `no-compatible-version` 的说明：写最新版本与它要求的范围；有兼容版本时返回 null。
  * 候选为空（来源里什么也没有）不归这里管，调用方先按 `source-not-found` 处理。
  */
-export function noCompatibleDetail<Plan>(selection: Selection<Plan>, host: EngineWindow & {readonly productName: string}): string | null {
+export function noCompatibleDetail<Plan>(selection: Selection<Plan>, host: HostWindow & {readonly productName: string}): string | null {
     if (selection.latest !== null) return null;
     const blocked = selection.newestIncompatible;
     if (blocked === null) return "没有可安装的稳定版本（预发布与被排除的版本不算）";
-    return `最新版本 ${blocked.version} ${engineMismatch(host, blocked.engines)}`;
+    return `最新版本 ${blocked.version} ${hostMismatch(host, blocked)}`;
 }

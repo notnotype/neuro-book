@@ -7,8 +7,8 @@ import {describe, expect, it} from "bun:test";
 import {noCompatibleDetail, pickVersion} from "./select";
 import type {Candidate} from "./select";
 
-/** 宿主：产品 0.13.0，兼容 0.12.1 起的插件。 */
-const host = {productName: "Acme", productVersion: "0.13.0", pluginApiSince: "0.12.1"};
+/** 宿主：产品 0.13.0，兼容 0.12.1 起的插件；有宿主特性 `acme.views`。 */
+const host = {productName: "Acme", productVersion: "0.13.0", pluginApiSince: "0.12.1", hostFeatures: new Set(["acme.views"])};
 
 function candidate(version: string, engines = "^0.13.0"): Candidate<string> {
     return {version, engines, fetch: `plan-${version}`};
@@ -67,6 +67,16 @@ describe("pickVersion", () => {
     it("没有候选或只有预发布时说明写没有可安装的稳定版本；有兼容版本时没有说明", () => {
         expect(noCompatibleDetail(pickVersion([], {host, current: null}), host)).toContain("没有可安装的稳定版本");
         expect(noCompatibleDetail(pickVersion([candidate("1.0.0")], {host, current: null}), host)).toBeNull();
+    });
+
+    it("要宿主没有的宿主特性的版本不兼容，说明写缺什么；没写 hostFeatures 的旧候选照常兼容", () => {
+        const items = [candidate("1.0.0"), {...candidate("1.1.0"), hostFeatures: ["acme.views"]}, {...candidate("1.2.0"), hostFeatures: ["acme.views", "acme.stages"]}];
+        const picked = pickVersion(items, {host, current: null});
+        expect(picked.latest?.version).toBe("1.1.0");
+        expect(picked.newestIncompatible?.version).toBe("1.2.0");
+        expect(noCompatibleDetail(pickVersion([items[2]!], {host, current: null}), host)).toBe("最新版本 1.2.0 需要 acme.stages，当前 Acme 没有");
+        // 版本范围与宿主特性都对不上时两句都写。
+        expect(noCompatibleDetail(pickVersion([{...candidate("2.0.0", "^0.14.0"), hostFeatures: ["acme.stages"]}], {host, current: null}), host)).toBe("最新版本 2.0.0 要求 Acme ^0.14.0，当前是 0.13.0（兼容 0.12.1 起的插件）；需要 acme.stages，当前 Acme 没有");
     });
 
     it("相同版本的重复候选取靠前的", () => {

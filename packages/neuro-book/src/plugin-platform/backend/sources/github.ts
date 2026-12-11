@@ -16,7 +16,7 @@ import type {Origin} from "../../shared/origin";
 import {parsePackageInfo} from "../../shared/package-format";
 import type {PackageInfo} from "../../shared/package-format";
 import type {PlatformProfile} from "../../shared/profile";
-import {engineAccepts} from "../../shared/versions";
+import {hostAccepts} from "../../shared/versions";
 import type {Mirror} from "../../shared/mirrors";
 import {download, DOWNLOAD_LIMITS} from "./download";
 import type {DownloadResult, SourceFetch} from "./download";
@@ -187,6 +187,7 @@ function candidateOf(profile: PlatformProfile, repo: string, tag: string, info: 
     return {
         version: info.version,
         engines: info.engines[profile.format.platform.engine]!,
+        ...(info.hostFeatures === undefined ? {} : {hostFeatures: info.hostFeatures}),
         ...(info.pluginVersions === undefined ? {} : {pluginVersions: info.pluginVersions}),
         fetch: {repo, tag, info, url: releaseAssetUrl(repo, tag, info.file)},
     };
@@ -209,7 +210,7 @@ function noPackageInfo(profile: PlatformProfile, repo: string, skipped: Readonly
 export async function resolveGithub(source: {readonly repo: string; readonly sel: string | null; readonly exactTag?: boolean}, options: GithubOptions): Promise<GithubResolution> {
     const {repo, sel, exactTag = false} = source;
     if (!REPO.test(repo)) return failure("source-invalid", `仓库写得不对：${repo}`);
-    const host = {productVersion: options.profile.productVersion, pluginApiSince: options.profile.pluginApiSince};
+    const host = options.profile;
     const skipped: SkippedRelease[] = [];
     const collected: Candidate<GithubPlan>[] = [];
 
@@ -258,7 +259,7 @@ export async function resolveGithub(source: {readonly repo: string; readonly sel
         const refused = accept(tag, read.info);
         if (refused !== null) return refused;
         const candidate = collected[collected.length - 1]!;
-        const usable = semver.prerelease(candidate.version) === null && engineAccepts(host, candidate.engines) && !(options.exclude?.(candidate) ?? false);
+        const usable = semver.prerelease(candidate.version) === null && hostAccepts(host, candidate) && !(options.exclude?.(candidate) ?? false);
         if (usable) break;
     }
     if (collected.length === 0) return noPackageInfo(options.profile, repo, skipped);

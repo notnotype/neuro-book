@@ -386,13 +386,16 @@ describe("市场页：入口、市场源与刷新", () => {
     });
 
     it("搜索结果行写发布者与贡献摘要；只有不兼容版本的写版本要求，不写贡献摘要", async () => {
-        await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
+        const forked = item("example.forked", "shufang", {latest: null, contributes: null, newestIncompatible: {version: "0.1.0", engines: ">=0.1.0", missing: ["workbench.theme-stages", "workbench.themes/glass"]}});
+        await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG], [...ITEMS, forked]));
         await openMarket();
 
         const rowText = (id: string): string => clean(result(id, "shufang").textContent);
         expect(rowText("example.hello")).toContain("发布者 example · 浏览器代码、1 个视图");
         expect(rowText("example.future")).toContain("发布者 example · 3.0.0 要求 NeuroBook >=2.0.0");
         expect(rowText("example.future")).not.toContain("个视图");
+        // 缺宿主特性的写缺什么：版本范围本来是满足的，写“要求 NeuroBook >=0.1.0”会自相矛盾。
+        expect(rowText("example.forked")).toContain("发布者 example · 0.1.0 需要 workbench.theme-stages、workbench.themes/glass，当前 NeuroBook 没有");
     });
 
     it("刷新一个市场：带 key 调用，进行中按钮在转，完成后写“刚刚更新”并重读列表", async () => {

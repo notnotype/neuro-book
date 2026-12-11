@@ -8,7 +8,7 @@
  * 作者合同：
  * - `package.json` 给 `publisher`、`name`、`version`，可选 `displayName`、`description`、`license`、`repository`（npm 的写法，规范成
  *   https 地址写进清单，认不出的给警告）、`engines.<引擎键>`（缺省取
- *   `^<产品版本>`）、`pluginVersions`，以及 `<档案的 authorField>.definitions`（入口定义模块，缺省 `backend/plugin.ts`、
+ *   `^<产品版本>`）、`pluginVersions`、`hostFeatures`（字段级的宿主特性；贡献到的内置贡献点由构建补上，见 `neededHostFeatures`），以及 `<档案的 authorField>.definitions`（入口定义模块，缺省 `backend/plugin.ts`、
  *   `web/plugin.ts` 里存在的）；
  * - 要带消息目录时，`package.json` 写 `l10n.source`（源语言），目录放在 `locales/<语言>.json`，语言列表由这些文件得出；
  *   这时显示名与说明写在源语言目录的 `manifest.displayName`、`manifest.description`，不写在 `package.json`（目录是唯一的来源）；
@@ -39,7 +39,7 @@ import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:
 import {fileURLToPath} from "node:url";
 
 import {localeTagProblem, parseCatalog} from "@notnotype/nb-runtime/plugin-manifest";
-import type {ManifestL10n, ManifestProblem, ManifestSource, MessageCatalog} from "@notnotype/nb-runtime/plugin-manifest";
+import type {ManifestL10n, ManifestProblem, ManifestSource, MessageCatalog, PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 import type {ContributionDeclaration, PluginDefinition, PluginDescriptor, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
 import {getIconData, iconToHTML, iconToSVG, svgToURL} from "@iconify/utils";
 import vue from "@vitejs/plugin-vue";
@@ -154,6 +154,8 @@ interface AuthorPackage {
     readonly repository?: unknown;
     readonly engines?: Readonly<Record<string, string>>;
     readonly pluginVersions?: Readonly<Record<string, string>>;
+    /** 作者手写的宿主特性；形状在 `readAuthor` 里核对。 */
+    readonly hostFeatures?: ReadonlyArray<string>;
 }
 
 interface LocatedEntry {
@@ -194,8 +196,27 @@ async function readAuthor(root: string): Promise<{readonly author: AuthorPackage
     for (const field of ["publisher", "name", "version"] as const) {
         if (typeof record[field] !== "string" || record[field] === "") problems.push({path: field, message: "package.json 必须写这个字段"});
     }
+    if (record.hostFeatures !== undefined && !(Array.isArray(record.hostFeatures) && record.hostFeatures.every((feature) => typeof feature === "string" && feature !== ""))) {
+        problems.push({path: "hostFeatures", message: "要写成字符串数组，例如 [\"workbench.themes/glass\"]"});
+    }
     if (problems.length > 0) throw new PluginBuildError("插件目录的 package.json 不完整", problems);
     return {author: raw as unknown as AuthorPackage, raw};
+}
+
+/**
+ * 清单的 `hostFeatures`（docs/specs/runtime/plugin-api.md 的“作者工具”）：作者写的，并上插件贡献到的、在档案的宿主特性表里的贡献点
+ * （插件自己定义的与别的第三方插件的贡献点不算：前者随插件走，后者没装时贡献挂起，不是宿主缺什么）。表里没有的作者写法只给警告：
+ * 分叉版的作者可能用官方 SDK 构建、装到分叉版上。
+ */
+function neededHostFeatures(profile: PlatformProfile, manifest: PluginManifest, written: ReadonlyArray<string>): {readonly needed: string[]; readonly warnings: string[]} {
+    const contributed = [...manifest.contributes, ...manifest.entries.flatMap((entry) => entry.contributes)].map((item) => item.capability);
+    const own = new Set(manifest.contributionPoints.map((point) => point.id));
+    const builtin = contributed.filter((point) => profile.hostFeatures.has(point) && !own.has(point));
+    const unknown = [...new Set(written)].filter((feature) => !profile.hostFeatures.has(feature));
+    return {
+        needed: [...new Set([...written, ...builtin])].sort(),
+        warnings: unknown.map((feature) => `package.json 的 hostFeatures 里的 ${feature} 不在这个 SDK 对应的 ${profile.productName} ${profile.productVersion} 里：装到这一版上会被判为不兼容`),
+    };
 }
 
 /** 作者目录里的消息目录：清单的 `l10n`、要原样复制的文件，与从源语言目录摘出的显示名和说明。 */
@@ -747,7 +768,7 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
             const css = join(directory, `${item.entry.id}.css`);
             if (existsSync(css)) styles.push(await readFile(css, "utf8"));
         }
-        // 最终清单只比 early 多一个 style 字段，图标从 early 里找。
+        // 最终清单只比 early 多 style 与 hostFeatures 两个字段，图标从 early 里找。
         const texts = [JSON.stringify(early.json)];
         for (const file of sources) texts.push(await readFile(file, "utf8"));
         const icons = await iconRules(texts, root);
@@ -755,7 +776,8 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         const style = merged.length === 0 && icons.css === "" ? null : `@layer components {\n${[...merged, icons.css].filter((text) => text !== "").join("\n")}\n}\n`;
 
         // 4. 清单与输出。
-        const final = profile.format.build({...source, ...(style === null ? {} : {style: "style.css"})});
+        const features = neededHostFeatures(profile, early.manifest, author.hostFeatures ?? []);
+        const final = profile.format.build({...source, ...(features.needed.length === 0 ? {} : {hostFeatures: features.needed}), ...(style === null ? {} : {style: "style.css"})});
         if (final.status === "invalid") throw new PluginBuildError("代码定义写不成清单", final.problems);
         const manifest = final.json;
 
@@ -785,7 +807,7 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         await writeFile(join(outDir, "package.json"), `${JSON.stringify(manifest, null, 4)}\n`);
         files.push("package.json");
         const repositoryWarnings = author.repository !== undefined && repository === null ? ["package.json 的 repository 认不出是 https 可访问的地址（支持 https 地址、github:o/r、o/r、git+https://…、scp 写法），没有写进清单"] : [];
-        return {manifest, files: files.sort(), warnings: [...warnings, ...icons.warnings, ...repositoryWarnings]};
+        return {manifest, files: files.sort(), warnings: [...warnings, ...icons.warnings, ...repositoryWarnings, ...features.warnings]};
     } finally {
         await rm(workDir, {recursive: true, force: true});
     }

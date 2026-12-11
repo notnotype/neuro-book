@@ -388,6 +388,7 @@
         "result": {
             "publisher": "Publisher {{publisher}}",
             "incompatibleLine": "{{version}} requires NeuroBook {{range}}",
+            "missingLine": "{{version}} needs {{features}}, which this NeuroBook does not have",
             "install": "Install",
             "installLabel": "Install {{name}} ({{market}})",
             "update": "Update to {{version}}",

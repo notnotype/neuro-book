@@ -25,6 +25,7 @@ import type {MarketFailure, MarketEntry, Markets} from "./markets";
 import type {PendingChange} from "../../shared/types";
 import {bannedVersion} from "./bans";
 import type {MarketBans} from "./bans";
+import {missingHostFeatures} from "../../shared/versions";
 import {pickVersion} from "../sources/select";
 import type {Candidate} from "../sources/select";
 
@@ -87,9 +88,9 @@ function marketDisplayName(entry: MarketEntry): string | null {
 function itemOf(entry: MarketEntry, plugin: MarketPlugin, options: {readonly profile: PlatformProfile; readonly bans: ReadonlyArray<MarketBans>; readonly installed: ReadonlyMap<string, InstalledPlugin>}): MarketSearchItem | null {
     const {profile} = options;
     const engine = profile.format.platform.engine;
-    const candidates: ReadonlyArray<Candidate<(typeof plugin.versions)[number]>> = plugin.versions.map((item) => ({version: item.version, engines: item.engines[engine]!, fetch: item}));
+    const candidates: ReadonlyArray<Candidate<(typeof plugin.versions)[number]>> = plugin.versions.map((item) => ({version: item.version, engines: item.engines[engine]!, ...(item.hostFeatures === undefined ? {} : {hostFeatures: item.hostFeatures}), fetch: item}));
     const selection = pickVersion(candidates, {
-        host: {productVersion: profile.productVersion, pluginApiSince: profile.pluginApiSince},
+        host: profile,
         current: null,
         exclude: bannedVersion(plugin.id, entry.url, options.bans),
     });
@@ -105,9 +106,15 @@ function itemOf(entry: MarketEntry, plugin: MarketPlugin, options: {readonly pro
         repository: plugin.repository ?? null,
         latest: selection.latest === null ? null : {version: selection.latest.version, engines: selection.latest.engines},
         contributes,
-        newestIncompatible: selection.newestIncompatible === null ? null : {version: selection.newestIncompatible.version, engines: selection.newestIncompatible.engines},
+        newestIncompatible: selection.newestIncompatible === null ? null : requirementOf(profile, selection.newestIncompatible),
         installed: installed === undefined ? null : {version: installed.version, pending: [...installed.pending], fromThisMarket: installed.origin?.kind === "market" && installed.origin.market === entry.url},
     };
+}
+
+/** 不兼容版本的要求：缺宿主特性时带上缺的那几项，界面据此写“需要 X”而不是“要求更新的版本”。 */
+function requirementOf(profile: PlatformProfile, candidate: Candidate): NonNullable<MarketSearchItem["newestIncompatible"]> {
+    const missing = missingHostFeatures(profile, candidate);
+    return {version: candidate.version, engines: candidate.engines, ...(missing.length === 0 ? {} : {missing})};
 }
 
 /** 稳定、不依赖语言环境的字符串比较。 */
