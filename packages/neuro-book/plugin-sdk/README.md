@@ -451,6 +451,14 @@ GitLab、Gitee 这些服务的 Release 不读：NeuroBook 调用用户机器上�
 
 市场是一份 JSON 索引（通常叫 `nbook-marketplace.json`，放在一个 Git 仓库里），列出插件、每个版本的下载地址与 sha256，以及封禁列表。用户用 `nbook plugin market add <地址>`，或在插件页的“市场”里添加；GitHub 上的市场仓库可以写 `<用户>/<仓库>`，读的是默认分支根上的 `nbook-marketplace.json`。之后 `nbook plugin install <id>` 与插件页的搜索都从市场里找。官方市场预先配好，眼下尚未开放。
 
+**上架到官方市场**（尚未开放）：开放后在市场网站用 NeuroBook 官方站账号登录，占一个发布者名（插件 id 的前一段），登记插件的 GitHub 仓库与插件 id。不用上传文件：市场读的就是“发到 GitHub”里的那些 Release，定时来看，也可以点“立即检查”。插件第一次收录要管理员批准，之后的版本检查通过就自动收录。
+
+- 市场只收稳定版，按版本号判断：版本带 `-` 的不收；只在 GitHub 上勾了“预发布”、版本号不带 `-` 的照样收。
+- 推了标签、Release 与附件还没建好时不算失败，市场在 24 小时内会再来读。
+- 一个版本号只能用一次，撤下的也算用过。检查不通过的版本，修好附件后可以“重新检查”；已经收录的版本不要覆盖附件，用户按收录时的 sha256 核对。
+- 插件包不超过 32 MiB。包里不要带密钥：扫到已知格式的令牌时，这个版本改由管理员审核。
+- 完整规则见 [site.market 的“收录”](../../../docs/specs/site/market.md#收录)。
+
 **上架到别人的市场**：把每个版本的 `nbook-plugin.json` 交给市场的维护者。索引里的版本项就是包说明去掉 `file`、加上 `url`；`url` 是插件包的下载地址，在 GitHub 上是 `https://github.com/<用户>/<仓库>/releases/download/<标签>/<包文件名>`。同一个版本号不要换了内容重发：索引里记着 sha256，对不上时用户装不上。
 
 **自己办一个市场**：索引的格式见 [plugin-marketplace 的“输入与前置条件”](../../../docs/specs/runtime/plugin-marketplace.md#输入与前置条件)，读取规则见同一份的“输出与可观察行为”。几个容易漏的地方：
@@ -487,4 +495,4 @@ GitLab、Gitee 这些服务的 Release 不读：NeuroBook 调用用户机器上�
 - `docs/components.md`：组件清单，由 SDK 的组件入口生成。
 - `docs/tokens.md`：主题变量清单，由 NeuroBook 的主题文件生成。
 - `examples/`：示例插件的源码，`plugins/` 下每个目录是一个插件，`external/declarative`、`external/theme-dusk` 是只有声明的插件。
-- `specs/`：本文引用的 Spec 的副本：[plugin-api](../../../docs/specs/runtime/plugin-api.md)（SDK 与作者工具）、[plugin-code-loading](../../../docs/specs/runtime/plugin-code-loading.md)（构建预设、宿主模块表、纯度检查、插件样式）、[plugin-manifest](../../../docs/specs/runtime/plugin-manifest.md)（清单与 id 规则）、[plugin-install](../../../docs/specs/runtime/plugin-install.md)（安装、升级、卸载）、[plugin-sources](../../../docs/specs/runtime/plugin-sources.md)（插件包、GitHub 与 git 来源、更新）、[plugin-marketplace](../../../docs/specs/runtime/plugin-marketplace.md)（市场索引与封禁）、[plugin-channel](../../../docs/specs/runtime/plugin-channel.md)（远程服务）、[views](../../../docs/specs/workbench/views.md)（视图）、[workbench-shell](../../../docs/specs/ui/workbench-shell.md)（状态栏条目）、[configuration](../../../docs/specs/settings/configuration.md)（设置项）、[settings-window](../../../docs/specs/settings/settings-window.md)（设置分区）、[persistence](../../../docs/specs/storage/persistence.md)（私有存储）。
+- `specs/`：本文引用的 Spec 的副本：[plugin-api](../../../docs/specs/runtime/plugin-api.md)（SDK 与作者工具）、[plugin-code-loading](../../../docs/specs/runtime/plugin-code-loading.md)（构建预设、宿主模块表、纯度检查、插件样式）、[plugin-manifest](../../../docs/specs/runtime/plugin-manifest.md)（清单与 id 规则）、[plugin-install](../../../docs/specs/runtime/plugin-install.md)（安装、升级、卸载）、[plugin-sources](../../../docs/specs/runtime/plugin-sources.md)（插件包、GitHub 与 git 来源、更新）、[plugin-marketplace](../../../docs/specs/runtime/plugin-marketplace.md)（市场索引与封禁）、[plugin-channel](../../../docs/specs/runtime/plugin-channel.md)（远程服务）、[market](../../../docs/specs/site/market.md)（官方市场）、[views](../../../docs/specs/workbench/views.md)（视图）、[workbench-shell](../../../docs/specs/ui/workbench-shell.md)（状态栏条目）、[configuration](../../../docs/specs/settings/configuration.md)（设置项）、[settings-window](../../../docs/specs/settings/settings-window.md)（设置分区）、[persistence](../../../docs/specs/storage/persistence.md)（私有存储）。

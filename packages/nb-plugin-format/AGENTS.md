@@ -12,7 +12,7 @@
 | `./signature` | 签名与验签 | Bun 与 Node（`node:crypto`；e2e 的假市场在 Node 里跑） |
 | `./package` | 包说明、插件包的路径规则与上限、版本工具、`DistributionFormat` | 两端 |
 | `./marketplace` | 市场索引的读取；也转出地址规则与镜像表，供两端共用的代码取 | 两端 |
-| `./neurobook` | NeuroBook 的分发取值与清单平台 | 两端 |
+| `./neurobook` | NeuroBook 的分发取值与清单平台；服务端判断发布者名与版本范围要用的内核规则与 `npmVersions` 从这里转出 | 两端 |
 | `./fetch` | 下载、下载的失败码、地址规则、镜像表 | 后端 |
 | `./archive` | 解包 | 后端 |
 | `./manifest-file` | 读插件文件夹的清单、查入口文件与消息目录、清单与发布说明的一致判断 | 后端 |
