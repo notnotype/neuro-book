@@ -52,7 +52,7 @@ owners:
 
 按表中从上到下的顺序认，先认出的算数：`o/r` 与相对路径撞上时存在的路径优先，以 `.git` 结尾的 GitHub 地址算 git。git 只放行 https、ssh 与显式写出的 `git+file://`；地址或主机以 `-` 开头时拒绝。`https://github.com/o/r/tree/<x>` 不安装，提示改写 `git+https://github.com/o/r#<x>`。
 
-**包说明**（`schema: "nbook.plugin-package/v1"`）：`id`、`version`、`engines: {neurobook}`、可选的 `pluginVersions`、`displayName`、`description`、`license`、`repository`、`contributes`（贡献摘要）、`file`（包的文件名）、`size`、`sha256`（十六进制小写）、`extra`（预留，原样保存、不解释）。不认识的字段忽略。
+**包说明**（`schema: "nbook.plugin-package/v1"`）：`id`、`version`、`engines: {neurobook}`、可选的 `pluginVersions`、`hostFeatures`（抄清单的，`nbooke pack` 在清单有它时写；旧的包说明没有它，选版本时当作空，下载后安装再按清单检查，planned）、`displayName`、`description`、`license`、`repository`、`contributes`（贡献摘要）、`file`（包的文件名）、`size`、`sha256`（十六进制小写）、`extra`（预留，原样保存、不解释）。不认识的字段忽略。
 
 **贡献摘要**：`serverCode`（有 `server` 或 `project` 位置的入口）、`browserCode`，以及 `agentTools`、`views`、`skills`、`profiles` 的个数，入口下与顶层的贡献都算。
 
@@ -80,7 +80,7 @@ owners:
 6. **解包。** 任一条目的路径不合规则（`../`、绝对路径、保留名、大小写撞名）、文件数或解压后的大小超过上限（按实际解压出的字节，不信包里写的大小）、加密条目、不认识的压缩方式或包已损坏时，整包 `package-invalid`，不写任何文件。包里的清单与包说明的 id 或版本对不上时同样 `package-invalid`；包与包说明的 sha256 不符是 `checksum-mismatch`（输出 5）；包说明本身不合格（包括文件名与 id、版本对不上）时，那个 Release 按没有包说明跳过（输出 7）。
 7. **GitHub。** 读 `https://github.com/o/r/releases.atom` 的标签，从新到旧取每个 Release 的 `nbook-plugin.json`，选第一个兼容的稳定版；包从同一个 Release 下载。没有包说明的 Release 跳过；10 个里一个都没有时 `source-not-found`，说明“这个仓库的 Release 里没有 nbook-plugin.json”。`@sel` 依次试标签 `sel` 与 `v<sel>`，包说明的版本必须与它一致；粘贴的 Release 页面地址按其中的标签原样取，不比对版本。仓库不存在 `source-not-found`；429 或带 `Retry-After` 的 403 为 `rate-limited`，带恢复时刻。不调用 GitHub 的 REST API。
 8. **别的 git 服务。** 调用本机 `git`：不弹任何口令、主机密钥或登录窗口（没有凭据时失败为 `git-failed`）；只放行用户写的那一种协议，用户环境放不宽，不读用户的全局 git 配置（仓库的 `.gitattributes` 因此调不动那里定义的过滤器）；不执行仓库的钩子、不检出符号链接、不拉子模块与 LFS 文件；中止、超时（`ls-remote` 2 分钟，取代码 10 分钟）或取到的内容超过 128 MiB 时结束 git 及其全部子进程。https 地址经镜像表与出口的代理。候选是能读作 semver 的稳定版标签（可带前缀 `v`，预发布标签要用 `#标签` 显式指定），只取最新的一个；超时、中止与超过大小上限都是 `git-failed`；`#ref` 可以是标签、分支或 40 位提交。构建产物在仓库根（根上的 `package.json` 是构建好的清单）或 `dist/`，都不是时 `source-not-built`；找不到 `git` 时 `git-unavailable`。
-9. **选版本。** 去掉预发布（用户显式指定的除外），留下 `engines.neurobook` 接受的，取最大的为“最新兼容版本”；比它新但不兼容的最新一个记作“最新不兼容版本”。全部不兼容时安装失败 `no-compatible-version`，详情写最新版本与它要求的范围。
+9. **选版本。** 去掉预发布（用户显式指定的除外），留下兼容的（`engines.neurobook` 接受、`hostFeatures` 宿主都有，后者 planned），取最大的为“最新兼容版本”；比它新但不兼容的最新一个记作“最新不兼容版本”。全部不兼容时安装失败 `no-compatible-version`，详情写最新版本与它要求的范围。
 
 ### 安装与来源记录
 

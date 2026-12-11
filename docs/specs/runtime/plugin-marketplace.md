@@ -53,7 +53,7 @@ owners:
 }
 ```
 
-包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 是预留字段，读到时忽略；版本项的 `extra` 是包说明的预留字段，原样保留、不解释。
+包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 是预留字段，读到时忽略；版本项的 `extra` 是包说明的预留字段，原样保留、不解释。版本项的 `hostFeatures` 同包说明：浏览、搜索、按 id 安装与检查更新都按它判断兼容，没写的只看版本（planned）。
 
 **来源写法**：`<id>[@版本]`、`<key>:<id>[@版本]`（[`runtime.plugin-sources`](plugin-sources.md) 的来源写法表）。
 

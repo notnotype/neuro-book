@@ -30,6 +30,7 @@ owners:
 - **服务**：以 `<插件 id>/<名称>` 标识的导出 API。服务属于运行实例：在每个运行位置上由该插件至多一个入口提供，不同位置的入口可以提供同一个 id，各自在本位置的实例里提供。
 - **远程服务**：入口以 `remoteProvides` 声明、可被任意实例经内核路由调用的服务（[远程服务与 RPC 协议](plugin-channel.md)）。远程服务不是依赖：不进入依赖图，不使调用方受阻。
 - **贡献点**：由拥有者插件在清单中定义、连同声明 schema 的扩展点，例如 `nbook.agent` 定义 `agent.tools`。
+- **宿主特性**：一份宿主有的、插件能用的东西的名字：内置插件提供的贡献点 id，或贡献点发布之后才加的可选字段 `<贡献点 id>/<字段>`。宿主的全部宿主特性写在平台档案的宿主特性表里，随版本发布；版本号相同的两份宿主（例如官方版与别人改出的分叉版）可以有不同的表。它与“宿主能力”（宿主给插件的服务，例如 `projectsKey`）不是一回事。
 - **受阻**：入口因必需依赖不可用而不能激活的推导状态，不是用户设置。
 - **插件汇总状态**：由其全部入口的状态汇总出的可用、部分可用、受阻。
 - **有效插件集合**：服务端登记成功的全部插件（含其清单），浏览器以它为准。
@@ -63,6 +64,7 @@ owners:
 | `contributes` | 只有声明、不需要实现的贡献，例如菜单项、设置项、菜单位置 |
 | `contributionPoints` | 本插件拥有的贡献点：`id`、该贡献点的贡献是否需要实现（`implementation`，决定贡献写在入口下还是顶层），以及可选的声明结构 `schema` 与贡献 id 前缀 `idPrefix`（只有一个取值 `"plugin"`：贡献 id 必须以贡献方插件 id 加 `.` 开头；发布者是保留发布者的插件也可以只以发布者加 `.` 开头，[`runtime.plugins`](plugins.md) 输出 15） |
 | `activationEventPrefixes` | 本插件拥有的激活事件前缀，例如 `nbook.commands` 的 `onCommand`；只有拥有者能触发以它开头的事件 |
+| `hostFeatures` | 可选，插件需要的宿主特性，字符串数组，至多 64 项，每项 1 到 128 个字符；读出时去重并排序。内核只核对写法，不认识任何名字；兼容判断见 [`runtime.plugin-install`](plugin-install.md) 的“产品版本”。构建自动写进贡献到的内置贡献点（[`runtime.plugin-api`](plugin-api.md) 的“作者工具”）。 |
 | `pluginVersions` | 所依赖第三方插件的版本范围；只约束版本，是否必需由各入口的 `requires` 决定（输出 3 的 `version-mismatch` 与其后的可选依赖规则） |
 | `style` | 可选，浏览器要加载的样式表，相对插件目录，规则同入口的 `main`；窗口登记插件时就加载（[`runtime.plugin-code-loading`](plugin-code-loading.md) 的插件样式） |
 | `l10n` | 可选，插件的消息目录（[`ui.i18n`](../ui/i18n.md)）：`{source, locales}`。`locales` 是非空、不重复的语言标签列表，每种语言对应插件目录里的 `locales/<语言>.json`；`source` 是源语言，必须在 `locales` 里。标签必须是规范写法（`Intl.getCanonicalLocales` 的结果，例如 `zh-CN` 而不是 `zh-cn`）。不收别的字段。目录文件的内容由安装检查（输出 12、[`runtime.plugin-install`](plugin-install.md) 的 `catalog-invalid`），不属于清单校验 |
