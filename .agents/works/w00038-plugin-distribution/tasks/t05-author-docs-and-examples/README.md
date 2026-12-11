@@ -45,7 +45,8 @@ updated: 2026-12-11
   - 变更记录 `bdfd0936c`。
   - 验证见 [`evidences/pre-merge-verification-s4-s5.txt`](evidences/pre-merge-verification-s4-s5.txt)：SDK 测试 59 条、`test:affected` 的 bun 7005 条全过，vitest 两条负载偶发、单独重跑通过；e2e 3 条通过。
 
+- 2026-12-11 开发者同意，合入 master（`1f2651ec4`）；合入后 `release:smoke` 通过，含 `bunx -p @notnotype/nb-plugin-sdk nbooke create` 的构建与类型检查（[`evidences/release-smoke-after-merge-s4-s5.txt`](evidences/release-smoke-after-merge-s4-s5.txt)）。
+
 ## 下一步
 
-1. 开发者同意后合入 master，在主工作区跑 `release:smoke`（工作树要干净）。
-2. 发布工作流等公开示例仓库第一次发 Release 时在 GitHub 上真跑一次（同 Work 后续里的真实 GitHub 安装）。
+1. 发布工作流等公开示例仓库第一次发 Release 时在 GitHub 上真跑一次（同 Work 后续里的真实 GitHub 安装）。
