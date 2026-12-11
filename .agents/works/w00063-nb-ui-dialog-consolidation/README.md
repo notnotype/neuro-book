@@ -16,11 +16,8 @@ nb-ui 的弹窗类组件偏多且有重复：AlertDialog 另起一套外框、�
 
 - （2026-12-09 t08 已改）`FloatingWindow` 给了数字 `width` 时，页脚按钮平分整行还是靠右仍按 `size` 判（`dialog-frame.ts` 的 `footerFillsRow`），宽窗口要同时传 `size="xl"`，`FloatingWindow.md` 没写。w00039 t54 第 10 轮原型碰到的，没排期。
 
-- （2026-12-10）行内文字链接组件 `Link`（无内边距、继承字号，现在各页面各写一份 `text-decoration` 与 3px 焦点环）：t20 核对时发现，没排期。
-
-- （2026-12-10，w00062 t05 写作台实现时绕开的库缺口，没排期；现象与绕法见 w00062 t05 的 README 与 `plan.md`）
-  - nb-ui：Input、Select、Textarea、ColorSwatches、SegmentedControl 没有 44px 触控档；Drawer 关闭按钮只有 28px，标题与 `#header` 同用会告警；SuggestionMenu 与 AnchoredPopover 没有 `collisionBoundary`，SuggestionMenu 不转发 attrs；Select 的 `w-full` 只有原子宽度类能盖掉；Popover 或 DropdownMenu 的触发器里放 Tooltip 要多包一层 span；`onlyColor` 不收 token。
-  - nb-markdown：编辑器扩展不能单独关掉图片粘贴与贴纸；链接协议白名单没有配置口，站点另写了 `siteLinkGuard`；选区锚点（浮层跟着选区走）没有现成辅助函数，站点自己写了一份。
+- 2026-12-11 t43 已做：`Link`、触控档、Drawer、`collisionBoundary`、`Select` 宽度、触发器里放 Tooltip、编辑器扩展开关、链接协议白名单、选区锚点（见 [t43](tasks/t43-site-driven-library-gaps/README.md)）。
+- 仍没做：账号站的行内链接没换 `Link`（入口体积只剩约 60 字节余量）；`onlyColor` 不收 token（放宽颜色白名单要改方言合同）。
 
 ## 待确认
 

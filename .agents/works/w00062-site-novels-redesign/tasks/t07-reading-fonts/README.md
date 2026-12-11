@@ -35,4 +35,4 @@ updated: 2026-12-10
 
 无；t05 的编辑器原型在 Gemini 画稿中。
 
-2026-12-11 补记：本 Task 的 coder 报过 `neuro-book` 包 `fixtures/nb-agent-ui/*.scenes.ts` 有类型错误；在 master 提交 0465fc2ca 上跑该包 `typecheck` 退出码 0，9 个场景文件都在检查范围内，复现不了。
+2026-12-11 补记：本 Task 的 coder 报过 `neuro-book` 包 `fixtures/nb-agent-ui/*.scenes.ts` 有类型错误。先在主工作区跑 `typecheck` 退出码 0，误判为复现不了（多半是增量缓存没重查，推断）；从干净缓存重跑为 111 个错误，属实。原因是 Lab 的场景输入类型把递归的 `JsonValue` 展开到深度上限成了 `never`，已在 `lab-subject.ts` 修好，清掉缓存后 `typecheck` 退出码 0。
