@@ -65,7 +65,7 @@
 ### 3.3 packages/nb-site-bff（新，从小说站抽出）
 
 - 内容：/auth 三条路由（oidc.ts 整份）、resolveSession 三种模式、requireUser、requireAdmin、assertAdminTxFresh、同源 Origin 中间件、__Host- Cookie 帮手、sanitizeNextPath、sha256Base64Url。留在小说站：evaluateWorkAccess、unlisted 票据、upsertAuthorProfile。
-- 注入项列全（oidc.ts 实际用到 9 项依赖）：db、clock、log 与事件前缀、loginLimiter（必填，类型上不给缺省）、clientIp、oauthBackchannel、siteUrl（签发者）、本站 origin、配置子集（客户端 id 与密钥、内网地址、复核秒数）、Cookie 前缀、三个哈希域、错误页标题、账号投影的读写回调、失败工厂 fail(code, message)。
+- 注入项列全（oidc.ts 实际用到 9 项依赖）：db、clock、log 与事件前缀、loginLimiter（必填，类型上不给缺省）、clientIp、oauthBackchannel、siteUrl（签发者）、本站 origin、配置子集（客户端 id 与密钥、内网地址、复核秒数）、Cookie 前缀、三个哈希域、错误页标题、账号投影的读写回调、失败工厂 fail(code, message)，以及 failureStatus(error)（认出模块自己的失败，回调错误页的状态码靠它）、onLogin({userId, grantId, issuedAt})（与会话插入同一事务）、onAccountInactive(userId, reason)（复核得到 banned 时、删会话之前）、firstPartyIdentity（没配内网地址时复核走进程内）。
 - 失败由模块的类构造，不用包自己的类：session.ts:385、404、424、435 用 instanceof NovelsFailure 决定 consent_required、account_banned、unavailable 往外抛，包里自己的类会被吞成 not_found。
 - 表：包约定 bff_sessions、oidc_states 的名字与列，建表仍在各模块自己的迁移里。resolveSession 现在 LEFT JOIN author_profiles，改成投影回调。
 - 小说站保留薄适配层 auth/session.ts（签名不变），auth/ 之外的导入改 0 处。
@@ -79,7 +79,7 @@
 - 登记与仓库独占（F06、F07，Spec 改动见 4.6）：
   - 插件 id 主键，前一段必须是作者的发布者名；同一账号的插件计数与插入同一事务。
   - 仓库入参只收 owner/repo，拒绝仓库名为 .、..、以 .git 结尾；repo_key 存小写。
-  - 登记先是“未验证”。第一次有版本的包说明 id 与登记一致，才算“已验证”并占住仓库：已验证的登记对 repo_key 与数字仓库 id 各有部分唯一索引。别人的未验证登记占不住仓库；撞上已验证的登记时，这次检查记 repository-taken。
+  - 登记先是“未验证”。第一次有版本的包说明 id 与登记一致，才算“已验证”并占住仓库：唯一性只按数字仓库 id（部分唯一索引），repo_key 只用来查找与提示；读不到数字 id 时不算验证。别人的未验证登记占不住仓库；撞上已验证的登记时，这次检查记 repository-taken。
   - 未验证的登记作者可删、管理员可释放；已验证的可“改仓库地址”，走来源待批准。
 - 版本状态五个：check_failed、pending、included、refused、withdrawn；后两个是终态。版本号由标签去掉前缀 v 得出，必须是规范 semver，带 - 的跳过。“用过”就是 versions 里有这一行。
 - 写库只用同步的 db.transaction，事务里没有 await（单连接排队，module.ts:80-83）。
@@ -90,54 +90,53 @@
 
 一次检查：
 
-- 单飞：按插件，内存里 Map<pluginId, Promise>；进行中再触发得到同一次的结果。
+- 单飞：按插件，内存里 Map<pluginId, Promise>。一次检查的待办全在尝试表里：处理完一批后再读一次表，有到期的接着做，所以进行中追加的重查不会被漏掉。
 - 读 Atom：主进程里读，带 atom_etag，至多 1 MiB、30 秒。规范路径取最后一跳逻辑地址的前两段（download 交回的 url）；304 时同样取，所以改名在 304 下也能发现。数字仓库 id 取条目 id；Atom 没有条目时不钉住 id，304 时只比路径。
-- 候选（F01）：Atom 列出的（至多 10 个）稳定版里，versions 没有行的全部处理，按 semver 从小到大。不再“碰到已有就停”：Atom 的顺序是时间顺序，维护分支的版本会夹在中间（录制样本里 v3.5.47 在 rc.18 与 rc.17 之间）。
-- 尝试表 check_attempts(plugin_id, tag, version, attempts, crashes, first_seen_at, next_try_at, last_reason, gave_up)：暂时失败、子进程异常退出、包说明 404 都只记在这里，不写 versions。每轮除了 Atom 的候选，还跑表里到期的项，用 releaseAssetUrl(repo, tag, file) 直接拼地址，不依赖 Atom 的 10 条窗口；304 时照样跑。写出 versions 行时删掉对应的尝试行。
-- 包说明 404（F02，推标签到 Release 建好之间的正常空档）：24 小时内按暂时失败重试；过后标 gave_up，作者在插件页看到“这些标签没有包说明”，按客户端口径跳过、不算用过。“立即检查”清掉这个插件的 gave_up。
-- ETag：这一轮没有未处理完的候选（暂时失败、包说明 404 宽限中）才写回新的 atom_etag。
+- 候选与待办（F01）：Atom 列出的（至多 10 个）稳定版里，versions 没有行、尝试表也没有行的，先各插一行 check_attempts(plugin_id, tag, version, attempts, crashes, first_seen_at, next_try_at, last_reason, gave_up)；之后一律从尝试表取到期的项，按 semver 从小到大，用 releaseAssetUrl(repo, tag, file) 拼地址。发现即记账，所以排队、重启、被挤出 Atom 的 10 条窗口都不会漏，atom_etag 照常写回。写出 versions 行时删掉尝试行。不“碰到已有就停”：Atom 是时间顺序，维护分支的版本会夹在中间（录制样本里 v3.5.47 在 rc.18 与 rc.17 之间）。
+- 包说明 404（F02，推标签到 Release 建好之间的正常空档）：24 小时内按暂时失败重试；过后标 gave_up，作者在插件页看到“这些标签没有包说明”，不算用过。“立即检查”清掉这个插件的 gave_up，并把 first_seen_at 记为现在。
 - 第 3 步读包说明（1 MiB）、核对 id 与登记一致、版本与标签一致；第 4 步交子进程：下载（32 MiB，sha256 与包说明一致）、解包、installedManifest、missingEntries、catalogProblemsIn、清单与包说明一致、密钥扫描；第 5 步按 3.4 的条件写结果，再触发一次发布。
 - 失败分类按 code、cause、status 定成一张表（F25）：例如 source-unreachable 里 cause 为 too-large 或 redirects 是检查不通过，network、timeout、5xx 是暂时失败；EgressError 的码 host-not-allowed 是检查不通过、原因写主机。
 - 主机白名单：传给 download 的 fetch 包一层，只放行 github.com、release-assets.githubusercontent.com、objects.githubusercontent.com，名单外抛 name 为 EgressError、code 为 host-not-allowed 的错误（请求没有发出）；市场不配镜像，所以它看到的就是逻辑地址。测试用的 NB_SITE_MARKET_TEST_GITHUB 也在这一层把三台主机换到假服务。
 - 限流与队列（F10）：登录每 IP 与每账号 60 次每分钟；写操作双维限流；立即检查与重新检查共用每仓库 5 分钟一次（429 rate_limited 带 Retry-After）。全站一个检查名额，队列按账号轮转，每账号至多排 10 项，超出回 429。
-- 重新检查：只对 check_failed；按版本行记的标签重读包说明，走同一单飞与名额；通过后先删掉旧行再按 3.4 的条件写新行（同一事务）。
+- 重新检查：只对 check_failed；为版本行记的标签插一行尝试记录再触发检查，结果按 3.4 的条件替换旧行（同一事务）。
 
 子进程（F15、F17）：
 
 - 环境变量只给 HOME、TMPDIR、BUN_RUNTIME_TRANSPILER_CACHE_PATH=0；工作目录是空目录 market/tmp/<随机>/cwd，解包到同级的 pkg/，以后不复用目录。
 - 协议：标准输入一行请求，标准输出最后一行是结果；结果至多 256 KiB，findings 至多 50 条（超出写“另有 N 处”），各字符串字段截断到 200 字符；stderr 丢弃。子进程读完请求后监听标准输入关闭，关闭即退出，主进程死了它不会残留。
-- 资源：总时限 12 分钟；父进程每 500 毫秒读 VmRSS，上限按 S3 实测“基线加 160 MiB、至多 320 MiB”定；子进程启动时把自己的 oom_score_adj 写成 1000，真撞容器上限时内核先杀它。超时、超内存、异常退出都按崩溃计入尝试表，3 次后记检查不通过（worker-crashed 或 resources-exceeded，作者可重新检查）。
+- 资源：总时限 12 分钟；父进程每 500 毫秒读 VmRSS，上限按 S3 实测“基线加 160 MiB、至多 320 MiB”定；子进程启动时把自己的 oom_score_adj 写成 1000，真撞容器上限时内核先杀它。超时、超内存、异常退出都按崩溃计入尝试表，3 次后记检查不通过（worker-crashed 或 resources-exceeded，作者可重新检查）。服务正在停止时结束的子进程不计数、不写库。
 - 私钥：主进程只在 checkServe 与 create() 里读，留在内存；启动时设 PR_SET_DUMPABLE=0，同用户的子进程读不到主进程的内存与 environ。子进程仍能读私钥文件、写 market.db，见 4.2。
 
 ### 3.6 发布：索引、签名与上限（细节见 plan/S4.md 与 plan/S6.md）
 
 - 单写者：serve 一直拿着本模块的独占锁（serve.ts:73）；shared 命令迁移做完就放锁（module-command.ts:59），之后只写库。对外文件只由服务进程写。
-- publishNow()：所有调用排成一条 Promise 链；每次从库重建索引字节，与当前快照比，没变且离上次签发不到 24 小时就不动。签发时刻 generatedAt = max(now, last + 1 秒)；now 比 last 早一天以上时拒签、记 market.sign_refused。先写签名文件、再写索引，都是临时文件加改名；两次改名都成功才换内存快照，再写 market_meta。
+- publishNow()：排成一条链，链上已有一次在等就不再追加。库没变（PRAGMA data_version 与本连接的 total_changes 都没动）且离上次签发不到 24 小时就连索引都不重建；否则从库重建字节，与当前快照比。签发时刻 generatedAt = max(now, last + 1 秒)，now 比 last 早一天以上时拒签、记 market.sign_refused。顺序：先在事务里把 market_meta.last_generated_at 写成这次的 G（并存下公钥），再写签名文件、索引（临时文件加改名），两次改名都成功才换内存快照。last 只认库里这一份。撞 SQLITE_BUSY 退避重试。
 - 启动时的快照核对（F14）：create() 读盘上两个文件，核对 sha256(索引) 等于签名文件的 indexSha256、签名能用自己的公钥验过；不一致就不当作已发布，立即重签；重签也失败时两个地址回 503（客户端当作取不到，沿用缓存），健康检查明细报出。
+- 库被回滚的识别：签发时刻先写库、后写文件，所以盘上签名的 generatedAt 比库里的新只可能是库恢复到了旧备份。这时只发盘上这一对、不从库重建不重签，健康检查报 restorePending，直到 import-bans --apply 对齐（它把 last_generated_at 推到文件的时刻）。
 - create() 的顺序都在监听之前（serve.ts:103 与 173）：清空 market/tmp；读并核对快照；try/catch 里跑一次 publishNow，失败只记日志、不抛；登记定时任务。
 - 索引上限（F18，Spec 改动见 4.4）：
-  - 收录时：单个版本项（包说明去掉 file、schema，加 url 与 publishedAt）序列化后至多 8 KiB，超出记检查不通过 info-too-large，原因写最长的字段。extra 原样保留（plugin-marketplace 第 52、59 行）。
-  - 发布时：先放全部生效中的封禁，永不裁剪；总字节到 6 MiB 记告警 market.index_large；超过 7.5 MiB 时每个插件只列最近 N 个已收录版本，N 依次取 10、5、3、1 直到放得下；仍放不下就拒发、记 market.index_too_large，旧文件照发。告警与裁剪的 N 进健康检查明细。
+  - 收录时：单个版本项（包说明去掉 file、schema，加 url 与 publishedAt）序列化后至多 8 KiB，超出记检查不通过 info-too-large，原因写最长的字段。extra 原样保留（plugin-marketplace 第 52、59 行）。插件条目自己的字段取 semver 最高的已收录版本。封禁的版本范围串至多 256 字符。
+  - 发布时：生效中的封禁全部放入、永不裁剪。总字节到 6 MiB 记告警 market.index_large。超过 7.5 MiB 时给每个插件的版本项一个字节预算，依次取 64、32、16、8 KiB 直到放得下，从 semver 高的放起、至少留一个；被裁的插件条目带 olderVersionsOmitted: true。仍放不下时按首次收录从新到旧略去整个插件，索引顶层写 pluginsOmitted 与个数，记 market.index_too_large。不停发。
 - 索引字节稳定：插件按 id 排，版本按 semver 从高到低，封禁按 (id, at, 行号)；publishedAt 与 at 取库里存的时刻；不缩进，末尾一个换行。理由在入参处限 500 字符。
-- 对外提供：两个文件从内存快照发，ETag 取 sha256 前 32 位，支持 If-None-Match，Cache-Control: no-cache。/packages/<id>/<version>/<文件名> 只发当前快照里出现的副本地址（F26），其余 404，用 Bun.file 流式发。
-- 健康检查明细 details.market：lastSignedAt、lastPublishError（码）、indexBytes、trimmedTo（N 或 null）。
+- 对外提供：两个文件从内存快照发，ETag 取 sha256 前 32 位，支持 If-None-Match，Cache-Control: no-cache。/packages/<id>/<version>/<文件名> 只发当前快照里出现的副本地址（F26；地址表由快照派生，启动时读盘上快照也建），其余 404，用 Bun.file 流式发。
+- 健康检查明细 details.market：lastSignedAt、lastPublishError（码）、indexBytes、trimmed（预算与略去的插件数，或 null）、restorePending。
 
 ### 3.7 处置、账号、来源与恢复（批准与来源项见 plan/S5.md，其余见 plan/S6.md）
 
 - 批准（F22，见 12 的 K8）：请求带本次一并收录的版本清单，每个版本各记一条审计；清单外的仍待批准。批准后插件的 first_included_at 写上，之后的新版本按规则自动收录。
 - 来源（F09）：
   - 版本行记检查时的 repo_id 与规范路径。
-  - 来源变化是队列里单独的一项“来源待批准”，带新旧来源；批准请求带期望来源，与库里的不一致回 409 review_stale。批准后在同一事务里更新钉住的来源与 repo_key，并把“只因来源待批准”且检查时来源等于新来源的版本改为收录。
-  - 版本的待批准原因里有 source 时，要先批来源才能批版本。
-  - Atom 读到的来源又和钉住的一致时，清掉待批准标记。
+  - 自动探测到的来源变化（source_pending_*）与作者提的“改仓库地址”（requested_repo）分两处存。有 requested_repo 时轮询读它的 Atom；“又和钉住的一致就清掉”只作用于自动探测的那一份。读不到数字 id 的来源不进批准队列。
+  - 来源待批准是队列里单独的一项，带新旧来源；批准请求带期望来源，与库里的不一致回 409 review_stale。批准在同一事务里更新钉住的来源与 repo_key，并从检查时来源等于新来源的版本里去掉 source 原因，原因空了的改为收录。
+  - 版本的待批准原因里有 source 时，要先批来源才能批版本。来源回到钉住值时，分歧期间检查出的待批准版本删掉重查。
 - 冻结与解冻（F05，见 12 的 K6）：任一次复核得到 banned 就冻结（原因 account_banned）；管理员可冻结、解冻；转让同时解冻，目标必须登录过市场、最近一次复核未被封禁、受 3 个发布者名的上限约束。冻结与下架的插件，check、recheck、approve 回 409 publisher_frozen。
 - accounts 任务（F04）：accounts 表另存每个账号最近一次登录得到的 grant_id 与到期时刻；退出、清会话都不删它，备份副本里清掉。每小时对每个发布者的属主用它复核一次。账号侧先判 banned 再判 revoked 与 expired（first-party.ts:186-188），到期后再过 1 天才清掉凭证（revoke.ts:43），所以覆盖到最近一次登录后约 15 天。限制见 4.1。
 - 撤下、下架、恢复、封禁、撤销封禁：每条管理员操作在同一事务写审计；管理员实时复核，并用 assertAdminTxFresh 卡住进事务前的 2 秒。
 - 应急命令（都是 shared，只写库，不读私钥）：
   - market ban <id> <range> --reason <理由> [--note <备注>]：成功时标准输出 market.ban_added，并写“已入库，对外文件在服务下次签名后更新，见健康检查”（F23）。
-  - market import-bans <索引文件> [--apply]（F12、F13）：至多读 8 MiB，readMarketplace 有问题就整次失败；补进库里没有的封禁，去重只比未撤销的封禁；另列三类差异：库里收录而索引里没有的版本、整个插件都不在索引里的、库里生效而索引里没有的封禁。带 --apply 时按索引撤下、下架、撤销封禁，每条记审计。输出新增、已有、各类差异的条数。
+  - market import-bans <索引文件> [--apply]（F12、F13）：同目录要有 <索引文件>.sig，用库里存的本站公钥验签，且签发时刻不早于库里的 last_generated_at（挡住别的环境、被改过、比备份还旧的文件）。缺省只补回封禁并打印差异。--apply 不做任何不可逆的事：库里收录而索引里没有的版本退回待批准（原因 restore），整个插件不在索引里的下架；索引里被裁掉的（olderVersionsOmitted、pluginsOmitted）不当作缺。库里生效而索引里没有的封禁只列出，不自动撤销。
   - busy_timeout 250 毫秒（db/open.ts:39），撞写锁时退避重试至多 5 次。
-- 备份：prepareBackupCopy 清掉 bff_sessions、oidc_states 与 accounts 的 grant_id；backupBlobs 列各版本的 hosted_sha256。恢复步骤固定为“停服、恢复、import-bans --apply、启动”，写进运维手册。
+- 备份：prepareBackupCopy 清掉 bff_sessions、oidc_states 与 accounts 的 grant_id；backupBlobs 列各版本的 hosted_sha256。恢复步骤是“停服、只换回库文件（保留 market/public）、启动、对 market/public 里那一对跑 import-bans --apply”；整个数据目录丢了时用事先下载的线上索引与签名。写进运维手册。
 
 ### 3.8 合同包与合同测试夹具（路由草案见 plan/S4.md）
 
@@ -159,7 +158,7 @@
 ### 4.1 输出 4：作者被封后冻结发布者
 
 - 现状：市场只能拿复核凭证去问；账号站没有“按用户查状态”的接口。
-- 能做到：作者最近一次登录市场后约 15 天内被封的，一小时内冻结（凭证 14 天有效，过期后账号站再留 1 天）。更晚被封、又不来登录的，市场不知道，他的新 Release 照常自动收录。
+- 能做到：作者最近一次登录市场后约 15 天内被封的，一小时内冻结（凭证 14 天有效，过期后账号站再留 1 天）。更晚被封、又不来登录的，市场不知道，他的新 Release 照常自动收录。账号库从备份恢复后凭证全部失效，要等作者重新登录市场才恢复这项能力。
 - 真做到的代价：甲，账号模块加一个只给自家站点用的“按用户查状态”接口，另开一个小 Task（改 site.oauth-provider 的合同、账号模块加接口与测试）；乙，不改账号站，改成“15 天没登录市场的作者，新版本一律转待批准”，代价是不常登录的作者每次发版都要等管理员。
 - 推荐：本 Task 做到 15 天，Spec 写明这条限制；运维手册写“在账号站封作者时，同时在市场冻结他的发布者”；另开 Task 做甲。
 
@@ -180,9 +179,9 @@
 ### 4.4 索引大小（上限表与输出 12）
 
 - 现状：Spec 没有限。包说明的显示名、说明、extra 等字段没有长度上限，一份可近 1 MiB，原样进索引；9 个这样的版本就超过应用的 8 MiB。超了之后所有应用刷新失败、沿用旧缓存，新封禁发不出去，服务端自己还照常签名。正常增长（版本只增不减）也会慢慢逼近。
-- 能做到：单个版本项至多 8 KiB，超出记检查不通过；封禁总排在最前、永不裁剪；索引到 6 MiB 告警，超过 7.5 MiB 时每个插件只列最近 10 个版本，仍不够再降到 5、3、1。
-- 代价：裁剪后，用旧版 NeuroBook 的人可能找不到能装的老版本（只看得到最近几个）。插件本身不会从索引消失，所以应用不会误报“市场里已没有这个插件”（plugin-marketplace 第 108 行只对整个插件判断）。
-- 推荐：上限表加“单个版本项 8 KiB”“索引告警 6 MiB、超过 7.5 MiB 只列最近的版本”两行；输出 12 加一句“版本过多时只列每个插件最近的版本，封禁总在”。
+- 能做到：单个版本项至多 8 KiB，超出记检查不通过；封禁总在、永不裁剪；索引到 6 MiB 告警，超过 7.5 MiB 时按每个插件的字节预算裁掉较老的版本，版本最多、最大的插件先受影响；每个插件只剩一个版本仍放不下时（约几百个以上插件）按收录从新到旧略去整个插件，索引照发。
+- 代价：被裁后，用旧版 NeuroBook 的人可能找不到能装的老版本；被整个略去的插件，应用会写“市场里已没有这个插件”。
+- 定下：上限表加“单个版本项 8 KiB”“封禁范围串 256 字符”“索引告警 6 MiB、超过 7.5 MiB 裁剪”；输出 12 加一句“放不下时裁掉较老的版本、再略去较新收录的插件，封禁总在”。
 
 ### 4.5 输出 5：读 Release
 
@@ -198,9 +197,9 @@
 ### 4.7 输出 20 与已知限制：从备份恢复
 
 - 现状：恢复到旧库后，备份之后做的撤下、下架、撤销封禁、冻结、转让、拒绝都回滚了；服务一启动就把撤下过的版本重新签进官方索引。Spec 只提了补回封禁。
-- 能做到：import-bans 按恢复前下载的线上索引对齐：补回封禁，并（加 --apply 时）撤下、下架、撤销到与索引一致。冻结、转让、拒绝从索引里看不出来，仍会回滚。
-- 真做到的代价：要一份不随备份回滚的处置日志（例如每次处置同时追加到备份之外的文件），恢复后重放；这是新的数据路径，还要定它自己的备份与损坏处理。
-- 推荐：输出 20 扩为“补回封禁，并可按索引对齐收录与封禁”；已知限制写明其余会回滚；运维手册固定“停服、恢复、import-bans --apply、启动”。
+- 能做到：服务发现盘上已签出的索引比库新时不重签（继续发原来那份）；import-bans 用带签名的线上索引补回封禁，加 --apply 时把缺的版本退回待批准、缺的插件下架。撤销过的封禁、冻结、转让、拒绝仍会回滚，只列出或靠人工。
+- 真做到的代价：要一份不随备份回滚的处置日志，恢复后重放；这是新的数据路径，还要定它自己的备份与损坏处理。
+- 定下：输出 20 改为上面的行为（命令多要一个签名文件）；已知限制写明其余会回滚；运维手册写恢复步骤。
 
 ### 4.8 输出 1：冻结与转让
 
@@ -219,6 +218,7 @@
 - 输出 10 与验收 7 的“通知作者”改成“作者在控制台看到撤下与原因”（市场没有发信能力，D6）。
 - hosted 模式补副本时 sha256 对不上（作者覆盖过附件）：继续用外链，记 hosted_problem，管理页可见，不自动撤下，也不再重下（D4）。
 - 配置表补 NB_SITE_MARKET_OIDC_INTERNAL_URL（同小说站）与只给测试用的 NB_SITE_MARKET_TEST_GITHUB；新增“定时任务”一节列 poll、publish、links、hosted、accounts、purge。
+- 版本状态表补“收录退回待批准”（只由恢复后的 import-bans --apply 触发，原因 restore）。
 - 失败码：publisher_frozen 的含义加“发布者冻结或插件下架时检查、批准也回它”。
 
 ## 5. 其余 Spec 与文档改动
@@ -286,7 +286,7 @@
 - 子进程内存：S3 量基线；基线超过 150 MiB 就改成打包时另出一个只含 nb-plugin-format 与扫描代码的入口文件。
 - 合同测试拨钟：测试控制只能往前拨（test-control.ts:75）。验收 5 的“拨回”：往前拨一天多签一次，再重启 serve，偏移归零；用例先后排好，免得前面拨过的钟让后面的签名被拒。
 - 镜像打包：nb-plugin-format 新的三方依赖要能打进单个 server.js，S1 与 S8 各验一次。
-- Atom 改动后 ETag 是否变：包说明 404 的宽限期内不写回 ETag，所以不依赖它；S5 探针顺带记录。
+- 重建索引的耗时：S4 造 1 万个版本实测一次；超过 200 毫秒再考虑分帧。
 
 ## 11. 与独立设计（evidences/design-alt.txt）的对照
 
@@ -302,7 +302,7 @@
 
 ## 12. 待开发者决定
 
-开发者 2026-12-11 定：K2 到 K9、K11 都按推荐（原话“可以合并，都按照推荐”）；K1、K10 此前已照推荐定、同日追认。K2、K3 里“另开任务”的两件是 t06、t07。下面各项保留当时的候选与理由。
+开发者 2026-12-11 定：K2 到 K9、K11 都按推荐（原话“可以合并，都按照推荐”）；K1、K10 此前已照推荐定、同日追认。K2、K3 里“另开任务”的两件是 t06、t07。下面各项保留当时的候选与理由。深入审查之后 K5、K9 的做法按 4.4、4.7 改过（待确认清单第 12、13 行），以第 3、4 节为准。
 
 每项给推荐与理由；第 4 节有背景的只写结论。
 
