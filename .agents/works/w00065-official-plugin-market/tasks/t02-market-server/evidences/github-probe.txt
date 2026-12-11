@@ -6,6 +6,7 @@ S5：真实 GitHub 的只读核对（plan/S5.md 的“单测与探针”一节�
   改过名的仓库             facebook/jest 的 releases.atom 回 301，Location 是 https://github.com/jestjs/jest/releases.atom
   Release 附件             回 302 到 https://release-assets.githubusercontent.com/…（带签名查询串）
   缺失的附件               GET 与 HEAD 都是 404
+  现有附件的 HEAD          跟随一次跳转到 release-assets.githubusercontent.com 后 200
   条件请求                 带上次的 ETag 回 304
 
 没验证：给已经出现在订阅里的标签补一个 Release 后订阅的 ETag 变不变（要写入真实仓库）。实现不依赖它：没拿到包说明的标签
