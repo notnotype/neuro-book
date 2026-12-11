@@ -172,6 +172,7 @@ export const formFixtures: LabFixture[] = [
             {id: "default", label: "界面语言", input: {props: {options: SELECT_OPTIONS, placeholder: "选择语言"}, model: {modelValue: "zh-CN"}}},
             {id: "touch", label: "触控档（触发器与选项都是 44px）", input: {props: {options: SELECT_OPTIONS, placeholder: "选择语言", size: "touch"}, model: {modelValue: "zh-CN"}}},
             {id: "placeholder", label: "未选择", input: {props: {options: SELECT_OPTIONS, placeholder: "选择语言", size: "sm"}, model: {modelValue: ""}}},
+            {id: "width", label: "定宽 92px（不撑满）", input: {props: {options: SELECT_OPTIONS, width: 92}, model: {modelValue: "zh-CN"}}},
             {id: "up", label: "向上展开", input: {props: {options: SELECT_OPTIONS, dropdownDirection: "up"}, model: {modelValue: "en-US"}}},
             {id: "disabled", label: "禁用", input: {props: {options: SELECT_OPTIONS, disabled: true}, model: {modelValue: "zh-CN"}}},
             {id: "readonly", label: "只读", input: {props: {options: SELECT_OPTIONS, readonly: true}, model: {modelValue: "zh-CN"}}},

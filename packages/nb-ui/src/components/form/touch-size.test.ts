@@ -70,3 +70,13 @@ describe("触控档", () => {
         expect(swatches.get("[data-color-swatches]").classes()).toContain("nb-swatches--touch");
     });
 });
+
+describe("Select 的 width", () => {
+    it("给了就定在触发器上，不给时没有行内宽度", () => {
+        const options = [{label: "左", value: "left"}];
+        render(Select, {options, modelValue: "left", width: 92});
+        render(Select, {options, modelValue: "left", width: "12rem"});
+        render(Select, {options, modelValue: "left"});
+        expect([...document.querySelectorAll<HTMLElement>("[role='combobox']")].map((trigger) => trigger.style.width)).toEqual(["92px", "12rem", ""]);
+    });
+});

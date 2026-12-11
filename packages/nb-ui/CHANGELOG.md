@@ -38,6 +38,7 @@
 - 通知加 `neutral` 色调（不报告结果，只请用户做一件事）；新增圆角令牌 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`、`--radius-inline` 与 `--control-outline-hover`。
 - `Drawer` 加 `closeSize`（`md`、`touch`）：触控场景下关闭按钮的点按区是 44px，类型 `DrawerCloseSize`。
 - `Input`、`Textarea`、`Select`、`ColorSwatches`、`SegmentedControl` 的 `size` 加触控档 `touch`（点按区 44px；带文字的控件字号不小于 16px）。
+- `Select` 加 `width`：给触发器定宽，不必靠原子宽度类顶掉默认的撑满；父组件的作用域样式匹配不到触发器。
 - `SuggestionMenu`、`AnchoredPopover` 加 `collisionBoundary`（缺省视口）：翻转、收矮与夹进以给定元素为界；类型 `PopoverCollisionBoundary`。`SuggestionMenu` 把没声明的 attrs（`class`、`data-*`、监听）转发到浮层外框。
 
 ### 改动

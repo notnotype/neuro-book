@@ -69,6 +69,8 @@ const props = withDefaults(defineProps<{
     /** 只读：可以聚焦、写 `aria-readonly`，交互不改值（docs/specs/ui/forms.md 输出 28）。 */
     readonly?: boolean;
     hideCheckmark?: boolean;
+    /** 触发器的宽（数字按 px）；不给就撑满父容器。 */
+    width?: string | number;
 } & /* @vue-ignore */ ButtonHTMLAttributes>(), {
     modelValue: "",
     id: "",
@@ -101,10 +103,15 @@ const controlSizeClass = computed(() => {
         : "nb-ui-control-h-md nb-ui-control-px text-[length:var(--text-sm)]";
 });
 
+// 行内样式压过 `w-full`。调用方的作用域样式带不到触发器上（见下），所以宽度要有属性入口。
+const widthStyle = computed(() => (props.width === undefined ? undefined : {width: typeof props.width === "number" ? `${String(props.width)}px` : props.width}));
+
 /*
  * SelectRoot 之上是 reka 的 PopperRoot（只 renderSlot，不产生元素），其下并列着触发器与
  * 浮层两个根节点。多根组件不会自动继承 class 与其他属性，Vue 会**静默丢弃**它们——
  * 调用方传的宽度、aria-label 全部落空。所以这里关掉自动继承，显式转发到触发器。
+ *
+ * 父组件的作用域属性（`data-v-*`）同样带不到触发器上：`<style scoped>` 里按这个 class 写的规则匹配不到它。
  *
  * class 单独走 cn()：触发器自带 w-full，与调用方传的宽度是同特指度的两条规则，
  * 拼接的话谁生效取决于 Tailwind 输出这两条规则的先后，与 class 属性里的先后无关。
@@ -212,6 +219,7 @@ function handleCloseAutoFocus(event: Event): void {
             :aria-invalid="isInvalid || undefined"
             :aria-readonly="props.readonly || undefined"
             :class="triggerClass"
+            :style="widthStyle"
         >
             <span class="flex min-w-0 items-center gap-1.5" :class="props.readonly ? '' : 'pr-1'">
                 <slot name="leading" :selected="selectedOption">

@@ -347,7 +347,8 @@ defineExpose({contains});
                     :model-value="dialectBlock.calloutType ?? 'NOTE'"
                     :options="calloutOptions"
                     :size="inputSize"
-                    class="set-dialect-select"
+                    :width="92"
+                    class="shrink-0"
                     :aria-label="t('studio.editor.tools.calloutCard.type')"
                     data-dialect-callout-type
                     @update:model-value="handleCalloutTypeChange"
@@ -621,11 +622,6 @@ defineExpose({contains});
 .set-dialect-bar--touch .set-dialect-input--wide {
     flex: 1;
     width: auto;
-}
-
-.set-dialect-select {
-    flex: 0 0 92px;
-    width: 92px;
 }
 
 .set-dialect-icon {

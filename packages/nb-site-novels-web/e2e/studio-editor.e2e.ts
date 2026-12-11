@@ -989,7 +989,8 @@ test.describe("手机外壳（390）", () => {
             await caretAtEndOf(page, "第39段，写得长一些");
             await toolOf(page, "callout").click();
             await fits(page.locator("[data-studio-dialect-bar]"), `提示块微条（上抬 ${String(lift)}）`);
-            expect((await rect(page.locator("[data-studio-dialect-bar]").getByRole("combobox"))).height, "类型下拉").toBe(44);
+            const kind = await rect(page.locator("[data-studio-dialect-bar]").getByRole("combobox"));
+            expect([kind.width, kind.height], "类型下拉：定宽 92 像素、触控高").toEqual([92, 44]);
             expect((await rect(page.locator("[data-studio-dialect-bar] input").first())).height, "标题输入框").toBe(44);
             await toolOf(page, "callout").click();
             await expect(page.locator("[data-studio-dialect-bar]")).toHaveCount(0);
