@@ -56,7 +56,7 @@ owners:
 | 前端目录 | `NB_SITE_MARKET_WEB_DIR` | 否 | 规则同 `NB_SITE_WEB_DIR` |
 | OIDC 客户端 | `NB_SITE_MARKET_OIDC_CLIENT_ID`、`NB_SITE_MARKET_OIDC_CLIENT_SECRET` | 启用时必填 | 在账号站登记、具备一方会话检验能力的机密客户端 |
 | 会话签名密钥 | `NB_SITE_MARKET_SESSION_SECRET` | 启用时必填 | 至少 32 个 Unicode 码点 |
-| 签名私钥文件 | `NB_SITE_MARKET_SIGNING_KEY_FILE` | 启用时必填 | 只读挂载的 Ed25519 私钥文件，带钥 id |
+| 签名私钥文件 | `NB_SITE_MARKET_SIGNING_KEY_FILE` | 启用时必填 | 只读挂载的 Ed25519 私钥文件（PKCS#8 PEM） |
 | 下载模式 | `NB_SITE_MARKET_DISTRIBUTION` | 否 | `external` 或 `hosted`，缺省 `external` |
 | 轮询间隔 | `NB_SITE_MARKET_POLL_MINUTES` | 否 | 10 到 1440 的整数，缺省 30 |
 
@@ -132,7 +132,7 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
     ```
 
     - 被签的是一段 UTF-8 文字，五行依次为 `nbook-marketplace-signature/v1`、`keyId`、`indexSha256`、`generatedAt`、`validUntil`，每行以 `\n` 结尾；
-    - `keyId` 是 1 到 64 个字母、数字、点、下划线或连字符；
+    - 公钥写作 `ed25519:<32 字节公钥的 base64>`；`keyId` 是这 32 字节的 sha256 的前 16 位十六进制，由钥本身决定；
     - 算法 Ed25519，`signature` 是 64 字节签名的 base64；
     - `validUntil` 等于 `generatedAt` 加 7 天。
 14. **何时签。** 索引变了就重签；没变也每 24 小时重签一次。先原子地写好新的签名文件，再原子地换上新索引。

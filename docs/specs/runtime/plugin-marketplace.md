@@ -31,7 +31,7 @@ owners:
 - **下架**：插件从索引里消失。已安装的照常用。
 - **签名文件**（planned）：与索引放在一起的 `<索引地址>.sig`，格式 `nbook.marketplace-signature/v1`，由 [`site.market`](../site/market.md) 输出 13 定义。
 - **带签名的市场**（planned）：官方市场，以及添加时填了公钥的第三方市场。
-- **公钥表**（planned）：应用内置的官方公钥，每把带钥 id 与代号（递增的整数）。
+- **公钥表**（planned）：应用内置的官方公钥，每把带代号（递增的整数）。钥 id 由公钥算出（[`site.market`](../site/market.md) 输出 13）。
 
 ## 输入与前置条件
 
@@ -153,10 +153,10 @@ owners:
 19. **官方公钥表与代号。** 官方市场只认公钥表里的钥。钥 id 不在表里时，说明写“需要更新 NeuroBook”。客户端接受过代号为 n 的钥签出的官方索引之后，代号小于 n 的钥对官方市场不再有效，重启后也一样。记下的代号与索引地址绑定，缓存损坏或删除不影响它。
 20. **时效。** 签名文件的 `generatedAt` 早于缓存里的，拒收（`index-signature-invalid`，说明写“比已有的索引旧”）；比本机时间晚 24 小时以上的，拒收（`index-expired`，说明提示检查本机时钟）；已过 `validUntil` 的，拒收（`index-expired`）。已缓存的索引过了 `validUntil` 照常使用：浏览、安装、检查更新与封禁都照旧。
 21. **第三方市场的公钥。** 添加市场时可以给公钥，写法 `ed25519:<32 字节公钥的 base64>`：命令行 `plugin market add <地址> --key <公钥>`，插件页“添加市场”对话框里的可选一栏。给了公钥的市场按输出 18 刷新（输出 19 的代号规则不适用），添加时第一次取索引就要验签通过，不通过不写入；没给的照旧不验。要换钥就移除后重新添加。公钥写法不对时报 `source-invalid`，不联网。外部链接添加市场（输出 17）不接受公钥参数，带了就拒收。不信索引或签名文件里自报的公钥。
-22. **测试公钥。** 只有设了 `NBOOK_OFFICIAL_MARKET_URL` 时，`NBOOK_OFFICIAL_MARKET_KEYS` 给出的公钥表才生效，并替换内置的表；没设地址时这个变量被忽略。写法是 JSON 数组 `[{"keyId": "…", "generation": 1, "publicKey": "ed25519:<base64>"}]`；写错时当作空表（官方市场一把钥也不认）并记诊断。
+22. **测试公钥。** 只有设了 `NBOOK_OFFICIAL_MARKET_URL` 时，`NBOOK_OFFICIAL_MARKET_KEYS` 给出的公钥表才生效，并替换内置的表；没设地址时这个变量被忽略。写法是 JSON 数组 `[{"generation": 1, "publicKey": "ed25519:<base64>"}]`；写错时当作空表（官方市场一把钥也不认）并记诊断。
 23. **签名命令。** 给维护市场的人：
-    - `nbooke market keygen [--out <文件>]`：生成一对 Ed25519 钥匙。私钥以 PKCS#8 PEM 写进 `--out`（缺省 `./nbook-market.key`），只有本人可读；文件已在时不覆盖、以失败退出。标准输出给出公钥（`ed25519:<base64>`）与钥 id。
-    - `nbooke market sign <索引文件> --key <私钥文件> [--key-id <id>]`：在索引旁边写出 `<索引文件>.sig`，格式与有效期同 [`site.market`](../site/market.md) 输出 13；索引不是 `nbook.marketplace/v1` 时拒签。钥 id 缺省是公钥 sha256 的前 16 位十六进制。
+    - `nbooke market keygen [--out <文件>]`：生成一对 Ed25519 钥匙。私钥以 PKCS#8 PEM 写进 `--out`（缺省 `./nbook-market.key`），只有本人可读；文件已在时不覆盖、以失败退出。标准输出给出公钥（`ed25519:<base64>`）与钥 id。私钥就是标准的 Ed25519 PKCS#8 PEM，用别的工具生成的也能用。
+    - `nbooke market sign <索引文件> --key <私钥文件>`：在索引旁边写出 `<索引文件>.sig`，格式与有效期同 [`site.market`](../site/market.md) 输出 13；索引不是 `nbook.marketplace/v1` 时拒签。
 
 ## 状态与转换
 
