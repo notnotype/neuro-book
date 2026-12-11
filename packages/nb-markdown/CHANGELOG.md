@@ -1,0 +1,32 @@
+# 变更记录
+
+`@notnotype/nb-markdown` 每个版本里使用方看得到的变化，写给直接用这个包的人。怎么写见[发布手册的“写变更记录”](../../docs/standards/releasing.md#写变更记录)。变更记录不进 npm 包。
+
+## [Unreleased]
+
+### 不兼容的改动
+
+- 要求 `@notnotype/nb-ui` `^0.5.0`，并新增依赖 `@notnotype/nb-markdown-core`（不带编辑器的原样判据、方言词法与写作字数下沉到那个包）。nb-ui 0.5 把弹窗改了名（`Dialog` 改 `ModalDialog` 等，见 nb-ui 的 `docs/migration-0.5.md`）；本包的组件没有用弹窗，对外的组件名、属性与事件没有因此改动。
+- 内置方言多了 `sticker`（共八种）：用 `builtinSyntaxes`、`defaultMarkdownLanguage` 读的正文里，写成 `:名字:` 或 `:包/名字:` 的文字读成表情节点（原文记在 `raw`，原样写回；宿主没给 `stickers` 目录时显示原文）。写回时普通文字里碰巧长得像表情写法的冒号会加转义（`\:`）。不想认表情的宿主自己组一份不含它的语法列表。
+- frontmatter 不再记在 `SourceMap.prefix` 里：读入时开头的 `---…---` 放在文档节点的 `frontmatter` 属性上（用 `frontmatterOf(doc)` 读，没有为 `null`），`SourceMap` 的 `prefix` 改成只放 BOM 的 `bom`。写回仍把它原样拼在正文前，字节不变；用 `codecFor` 读写的宿主不用改，直接读 `SourceMap.prefix` 的要改。
+- 自己写方言语法的宿主：`MarkdownSyntax` 现在继承 nb-markdown-core 的 `MarkdownLexing`（`name`、`marked`、`blockOpens`、`inlineTags` 的写法不变，另有可选的 `atoms`、`atomEscape`）；语法收到的 `ReadContext`、`WriteContext` 多了 `atomSpans(text)`，`MarkdownLanguage` 多了 `blockTokens`、`inlineTokens`、`atomSpans`、`frontmatter`、`atomEscape`，手工构造这些对象的代码（测试替身）要补。`./language` 仍导出 `blockStart`、`openTagAt` 等标签扫描工具，名字与用法不变，来源换成 nb-markdown-core。
+- `MarkdownDisplay` 的 `activate` 事件载荷多了一种 `{kind: "sticker", sticker}`；对 `kind` 做穷尽检查的宿主要补分支（点表情的图时发出，链接里的表情只发链接）。
+
+### 新增
+
+- 表情：宿主经 `provideMarkdownHost` 给 `stickers`（按写法查图，交回 `{url, width, height, release()}`；目录没到时先显示原文占位）与 `stickerKnown`（同步判断一条写法认不认得，提示词里认得的才成表情）。展示器与编辑器把表情画成行内小图，只有表情的段落画成大图；点图打开预览（展示器发 `activate`，编辑器调 `MarkdownViewHost.previewSticker`，`PromptTextView` 发新事件 `sticker-activate`，载荷 `StickerPreview`）。包根导出写法判断 `stickerAt`、`parseSticker`、`stickerEndingAt`、`stickerColonEscapes`、`isStickerName`、`isStickerPack`、预览放大尺寸 `STICKER_PREVIEW_MIN_SIZE` 与类型 `StickerResolver`、`StickerRef`、`ResolvedSticker`；`stickerDisplayCss` 出按包按贴纸显示的样式文本；`./prompt` 导出 `stickerOnlyMessage`。
+- 提示词编辑器的表情：打 `:` 补全（菜单项可带 `imageUrl`、`appendSpace`，菜单可设 `hideWhenEmpty`：没有项就不显示，回车与 Tab 照常交给正文），插入的写法会和前文连成别的写法时先补空格；`PromptEditor.focus` 多收 `"keep"`（留在原处）。`./prompt-text` 新增 `concatPromptTexts`。
+- frontmatter 属性面板：`./editor` 导出 `MarkdownProperties`（把开头 `---` 之间的 YAML 按属性显示与编辑，改一项只替换这一项的原文，也能就地改源码）、类型 `PropertyDescription`（宿主按属性名给图标、显示名与空值的类型）、`FRONTMATTER_REQUEST`、`setFrontmatterEol`；编辑动作多了 `properties`。`./language` 导出 `frontmatterOf`、`isWholeFrontmatter`，`createMarkdownLanguage` 多收第二个参数 `{frontmatter}`：为 `false` 时开头的 `---` 照 Markdown 读，不拆 frontmatter。
+- 链接与图片的编辑：编辑动作多了 `link`、`link-remove`、`image`；`./editor` 导出 `linksTouching`、`sharedHref`、`isSafeHref`、`canInsertImages`、`insertImages`、`holdCaret`（没有选区时在光标处画一条竖线，给卡片用）。`MarkdownViewHost` 多了 `openLink`（Ctrl 或 ⌘ 点链接，宿主按分类打开）与 `images`（粘贴图片：`upload` 存进作品、`failed` 报告失败，类型 `MarkdownViewImages`、`ImageUploadResult`、`ImageFailure`）；没给 `images` 时不接手图片的粘贴。包根导出 `relativeAddress`、`relativeTarget`（作品内的相对地址）。
+- `./marked` 子路径：不带编辑器的 Markdown 词法（含原子遮罩与转义规则），后端也能引；同一份词法是编辑器语言的底座，两边读法不分叉。
+- 展示器的代码块右上角多了复制按钮（nb-ui `CopyButton`），悬停或聚焦时淡入，复制这一块的全文；编辑器里没有。
+
+### 改动
+
+- 展示器与行内小块的排版调整：块间距分两层（带框的大块前后更松，居中小标题与下一块贴近），双语译文对比度加深，批注波浪线收进小块，含注音的块加行距，高亮左右留边，行内圆角统一 4px，HTML 源码折行并降一档字号，图片圆角 6px，文件引用小块的图标段与文字段等高。
+- 编辑器里单击链接选中被点的整条链接（以前选中的可能是点击之前光标所在的那一条）；只读时浏览器不再跟随链接。
+- 正文可选、可复制：宿主在根上默认不可选文字时也成立（展示器的后备渲染同样可选）。
+
+### 修复
+
+- 对话输入框第一次打开时聚焦落空：编辑器还没建好或正文还没挂进文档时调的 `focus` 先记下，挂上后再聚焦；输入框只读时请求的聚焦等可写后再执行。

@@ -1,0 +1,42 @@
+# 变更记录
+
+`@notnotype/nb-agent-ui` 每个版本里使用方看得到的变化，写给直接用这个包的人。怎么写见[发布手册的“写变更记录”](../../docs/standards/releasing.md#写变更记录)。变更记录不进 npm 包。
+
+## [Unreleased]
+
+### 不兼容的改动
+
+- 要求 `@notnotype/nb-ui` `^0.5.0`，并新增依赖 `@notnotype/nb-layout`（消息视图的分栏用它）。nb-ui 0.5 把弹窗改了名、分成挡页面的 `ModalDialog` 与不挡页面的 `FloatingWindow`（升级见 nb-ui 的 `docs/migration-0.5.md`）；本包对外的组件名、属性与事件没有因此改名，但 `AgentModelCatalog`、上下文详情与分支树改画成 `FloatingWindow`，开着时页面仍可操作，点窗口外面不再关闭，见“改动”。
+- `StatusItemEntry`（注册表 `statusItems` 的一项）多了必填的 `side`（`"left"`、`"right"`）与 `title`，另有可选的 `description`、`defaultVisible`、`source`。已登记状态栏项的宿主要补这两个字段，否则类型检查报错；`defaultVisible` 缺省为关，用户在设置或状态栏右键菜单里勾上才显示，不再一登记就显示。
+- `createAgentViewRegistry` 现在拒绝目标是面板的顶栏动作（`headerActions` 里 `target.kind` 为 `"panel"`），抛 `TypeError`：视图还没有按面板 id 打开面板的实现，以前登记了也只是点了没反应。改成发出 `action` 的目标。
+- 几个联合类型多了成员：`SystemMessageSource` 加了 `"reloaded"`、`"context_cleared"`，`AgentViewAction` 加了 `composer.fill`、`thinking.reset`、`statusLine.toggle`、`statusLine.openSettings` 与 `composer.stop` 的 `clearQueue`，`image.preview` 的图片请求（`ViewAction`）加了带 `url` 的一种。对这些类型做穷尽检查（`switch` 末尾断言 `never`）的宿主代码要补分支。
+
+### 新增
+
+- 模型请求查看器：`./vue` 导出 `AgentRequestTrace`。受控视图，看每次模型请求发了什么、回来什么、用时与用量、为什么失败，带筛选、排序、消息页收起相同前缀、与另一次请求比较和全文查找；列表、详情与全文由宿主给，操作经 `action`（`request.select`、`request.load-content` 等，类型 `RequestTraceAction`）交回。包根导出记录的形状（`RequestTraceRow`、`RequestTraceDetail` 等）与 `matchesQuery`，助手消息多了 `request`（第几次请求），宿主据此从对话打开查看器。
+- “消息”视图：`./vue` 导出 `AgentMessages`、`AgentMessagesList`、`AgentMessagesSegment` 与类型 `MessagesSegmentPlacement`。聊天区加借给工作台侧轨的视图段（收着是头像列，展开是 bot、新对话与最近会话的完整列表，联系人可置顶）；数据形状 `MessagesContact`、`MessagesContactSection`、`MessagesRecentSession`。
+- 状态栏按设置显示：`./vue` 导出 `AgentStatusBar`（设置页预览用同一个组件），`AgentConversationView` 新增 `statusBar`、`statusLine` 属性。内置上下文、用量、费用、模型与推理档四项，加上宿主登记的项，每项可放左或右、调次序、显隐；右边放不下时从前往后收进“…”悬停；有 `statusLine` 时右键出勾选菜单并发 `statusLine.toggle`、`statusLine.openSettings`。包根导出 `resolveStatusLine`、`statusLineCatalog`、`toggleStatusItem`、`moveStatusItem`、`BUILTIN_STATUS_ITEMS` 等纯函数供设置页用。
+- 对话的头改为三列，由 `AgentConversationView` 新增的 `newSession`、`headTargets`（把三列送到工作台面板头里）、`headWindowDrag`、`sessionsOpen`（与事件 `update:sessionsOpen`）、`draftProfile`、`closable`（与事件 `close`）控制；输入框里按 Esc 发新事件 `escape`。新增 `sessions`、`head-trailing` 两个插槽，分别放会话列表（点标题展开）与头右列最前的宿主入口。
+- 没有消息时的第一屏：`welcome` 属性（`AgentWelcomeView`：欢迎标题、最近对话、开场指令）。点开场指令发 `composer.fill`，宿主据此换掉输入框里的字；包里的 `applyComposerAction` 已处理它。
+- 轮与轮之间的按天与未读分隔线：`ctx.dividers`（`DividersView`：`day`、`unreadFrom`）。
+- “插进来的消息”：带 `display` 的扩展事件与宿主提醒（命令写的事件、后台任务回执、插件提醒）在分轮视图里自成一组，画成信息条目加可展开的卡片；`KernelIssuer` 多了宿主一种（`kind: "host"`，带来源插件与名称），`SystemMessageView.modelVisible` 为 `false` 时标“仅你可见”；另有“重取开场”“清空上下文”两种线（`reloaded`、`context_cleared`）。
+- 输入框：排队区画留着的话与“继续”（`queued` 项可带 `author`、`editable`、`removable`、`held`，`interaction.continuing` 标宿主正在继续）、“停止并清空排队”（`interaction.stopClearing`）、乐观消息“前面还有 N 条”（`ahead`）、插件的斜杠命令（`interaction.slashCommands`）、模型用不了时的提示卡（`availability` 为 `profile-unavailable` 时可带 `title`、`icon`，卡里写明卡在哪、按钮直达设置）。
+- 模型选择器重做：`ComposerView` 多了 `groups`（服务商分组）与 `effort`（思考档的完整状态，`ComposerEffortView`），动作 `thinking.reset` 回到“跟随”默认档；角色与模型可带图标（`ComposerIcon`）。宿主经 `AgentViewRenderers.icons`（`AgentIconPort`）解析服务商与角色图标，没有注入时画首字母块。
+- 表情支持：`AgentViewRenderers.promptBareness`（只有表情的用户消息不画气泡）；点回复与用户消息里的表情打开大图（`StickerPreviewRequest`，`PromptTextViewPortProps.onStickerActivate`）；提示词菜单项可带 `imageUrl`、`appendSpace`，菜单可设 `hideWhenEmpty`；输入框工具栏登记项的 `placement` 多了 `after-add`，并可给 `popover`（在按钮旁开弹层，收 `ToolbarPopoverProps`）。`PromptEditorPortExpose.focus` 多收 `"keep"`。
+- 固定会话（bot 的主对话）的用法档：`ctx.interaction.placement` 为 `dock` 时阻塞的待处理事项也进停靠区、输入框不隐藏；`canCreate` 为 `false` 时头上不画新建、不画第一屏。头像由 `SessionView.avatar` 给，头上画它而不画 Profile 图标。
+- 嵌套调用与工具卡片：`ToolCallView` 多了 `children`（工具在代码里调的子调用，卡片下画子行、副标题计数）、`startedAt`（运行中的卡片显示用时）、`toolId`、`argsPreview`、`approvedBy`（详情末行写放行来源）。注册表的工具卡片可按 `toolIds` 精确认工具 id（先于工具名），`resolveTool(toolName, toolId?)` 多收可选的工具 id，包根导出 `GENERIC_TOOL_RENDERER`。
+- 审批向导：第一行写宿主给的“为什么问”，嵌套调用的向导标题写明外层工具（`within`），规则询问没有“以后都允许”（`always: false`）；工具详情末行写放行来源。
+- 内核适配器：`createKernelTranscript` 的选项类型是 `KernelTranscriptOptions`，新增 `pinned`、`approvalTextOf`；新导出 `NOTICE_SUMMARY_CHARS` 与 `KernelNotice`、`KernelApproval` 等类型；`createHarnessTranscript` 产出的 `ToolCallView` 带 `toolId`；新导出 `modelErrorText`，宿主在消息流之外写模型出错原因时用。
+- 消息流根上标 `data-nb-agent="skip"`，Agent 的页面快照不列消息内容。
+
+### 改动
+
+- `AgentModelCatalog` 改画成 nb-ui 的 `FloatingWindow`：不挡页面、可拖动；点窗口外面不关；勾了还没加入时按 Esc 或点“取消”先问“放弃没保存的修改？”。属性与事件不变。上下文详情与分支树同样改为浮动窗口，开着时再点入口只把它提到最上并重新取数。
+- `AgentSessionPanel` 不再按今天、昨天、更早分组，按宿主给的顺序（最近活动在前）排；作品范围（当前作品、全部作品）并入过滤菜单，原来搜索行里的范围按钮没有了；搜索框带放大镜、过滤按钮在框内右端，每行打开会话的按钮带 `data-session`。`now` 现在只用来写时间列。
+- 状态栏不再标 Agent 模式与审批模式（看输入框工具栏上的控件）；缺省布局是左边上下文、右边用量与费用，窄时放不下的项收进“…”。提醒类（运行阶段、等批准、费用告警、断线）总显示。
+- 对话头去掉面包屑与两条横线：子会话只有返回上一级，没选会话写“新对话”；消息流离开顶部后顶端渐隐。
+- 文字选择：消息流里的消息、工具输出与提示可选可复制，宿主在根上默认不可选时也成立；按钮、折叠标题、欢迎页与空态不可选。
+
+### 修复
+
+- 工具卡片的路径取工具结果里记下的地址（主项目的文件是 `project://…`），不再显示参数里的 `session://` 之类；自动转后台的命令画成后台命令卡片。

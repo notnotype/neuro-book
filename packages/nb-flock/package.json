@@ -1,6 +1,6 @@
 {
     "name": "@notnotype/nb-flock",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "进程级的独占文件锁，不判旧：持有到 release 或进程退出，进程怎样结束锁都由系统放掉；Bun 专用，经 bun:ffi 调 flock 或 LockFileEx",
     "license": "AGPL-3.0-only",
     "repository": {

@@ -1,0 +1,52 @@
+# 变更记录
+
+`@notnotype/nb-ui` 每个版本里使用方看得到的变化，写给直接用这个包的人。怎么写见[发布手册的“写变更记录”](../../docs/standards/releasing.md#写变更记录)。变更记录不进 npm 包。
+
+## [Unreleased]
+
+### 不兼容的改动
+
+- 弹窗按“开着时还要不要用页面”分成两种：挡页面的 `ModalDialog` 与不挡页面的 `FloatingWindow`。`Dialog` 改名 `ModalDialog`，`DialogCloseReason` 改名 `ModalDialogCloseReason`，没有保留旧名；表单与工作面板缺省改用 `FloatingWindow`，只关于一处的小改动改用 `Popover`。逐项对照表、换哪种框的判断见[从 nb-ui 0.4 升级到 0.5](docs/migration-0.5.md)。
+- `AlertDialog` 去掉 `#trigger` 插槽与 `defaultOpen`（不再有不受控用法）：宿主自己放按钮，在 `@click` 里把 `open` 设成 `true`。`title`、`confirmLabel` 改成必填，不再缺省“确认操作”“确定”：标题写要确认的事，确认按钮写这一步做什么。组件现在建在 `ModalDialog` 上：面板固定 420px、遮罩只压暗不模糊，按 Esc 先发 `update:open(false)` 再发 `cancel`（以前只发前者），宿主为 Esc 补的取消逻辑可以删掉。
+- `Drawer` 去掉 `modal` 属性：一律挡页面，只给窄屏与触屏用；桌面上贴边、不挡页面的面板改用 `SidePanel`。
+- `ModalDialog`、`FloatingWindow` 的默认页脚不再自带“确认”按钮：只有给了 `confirmLabel` 才有。文案目录里 `dialog.confirm`、`alertDialog.title`、`alertDialog.confirm` 删掉，新增 `dialog.discardTitle`、`dialog.discard`、`dialog.keepEditing`、`alertDialog.failed`；给 nb-ui 目录写过翻译的宿主按这几个键增删。
+- `Button` 的 `variant` 缺省从 `primary` 改成 `secondary`：不写 `variant` 的按钮从实底主按钮变成次按钮，要保持主按钮的写明 `variant="primary"`；一块区域至多一个主按钮。
+- 不再导出 `Splitter`、`SplitterPanelConfig`、`SplitterGestureState`、`SplitterGestureCancellation`、`SplitterGestureSource`、`SplitterGestureCancelReason`：组件与配置类型改从 `@notnotype/nb-layout/vue` 取，手势状态类型从 `@notnotype/nb-layout` 取（后两个类型改名 `SashGestureSource`、`SashGestureCancelReason`）。分隔线的读屏文字改由 nb-layout 提供，nb-ui 文案目录的 `splitter.*` 键删掉；只给内嵌网格用的 `branchId`、`sashLineEnds` 属性没有了。宿主要在 `package.json` 里加 `@notnotype/nb-layout` 依赖，对照与示例见[0.4 迁移说明的“`Splitter` 移到 nb-layout”一节](docs/migration-0.4.md)。
+- `Checkbox` 没有 `label`、`description` 与默认插槽时只画方框，不再把勾选值写成 `true`、`false` 当文字：靠这两个字显示的地方改传 `label`；只画方框的传 `ariaLabel`，或放进 `Field`。
+- `DropdownMenuItemData` 改成联合类型：`type: "radio"` 的项必须写 `group`，漏写在类型检查时就报错，不再等到运行时才有开发诊断。
+- `Select` 收起后、`Popover` 除点外面关闭以外的收起，焦点都会还给触发器（`Popover` 有 `anchor` 时还给 `anchor`）；`DropdownMenu` 收起时不再把焦点从选中项打开的窗口或浮层里抢回触发器。宿主为接住丢掉的焦点自己写的 `focus()` 可以删掉；在选中或提交的回调里把焦点放到别处的，仍留在那里。
+- `FloatingWindow` 的 Esc 归焦点所在的窗口，焦点在 body 上时归最后用过的窗口，焦点在页面别处时窗口不处理、也不拦这次按键。
+
+### 新增
+
+- 新组件 `SidePanel`：贴窗口右边的全高非模态面板，不压暗、点外面不关、没有拖动手势；层级令牌加 `sidePanel` 一档。
+- 新组件 `ImagePreviewDialog`（原图预览，从 nb-agent-ui 搬来）：`minSize` 放大小图，`copyText` 给复制按钮。
+- 新组件 `DataTable`：带工具条与分页的数据表格，首次加载、翻页、空、出错时工具条与页脚的位置不动，只换表格区里的内容。配套新增 `Pagination`（页数多于 7 时固定 7 格）。`Table` 加 `stickyHeader`（表头吸顶）与 `nowrap`，列上可用 `wrap` 例外。
+- 新增 `DescriptionList`（键值清单）、`ListRow`、`ListGroup`（两行条目与带标题的分组）、`Chip`（可移除的小标签，类型 `ChipSize`、`ChipTone`）、`CornerBadge`（叠在按钮右上角、不占位的计数或圆点）。
+- 新增 `DateInput`（`YYYY-MM-DD` 字符串，可直接打字或从月历里选）与 `TagInput`（一串短文字，支持 `suggestions` 候选），尺寸与外观同 `Input`；nb-ui 多了对 `@internationalized/date` 的依赖。
+- 新增 `useDelayedVisibility`（从 `@notnotype/nb-ui/composables` 导出）：加载指示延时出现、出现后至少停留一段时间，不闪一下就没。
+- `dirty`（`ModalDialog`、`FloatingWindow`）：为真时关闭请求（Esc、关闭按钮、取消）先问“放弃没保存的修改？”；框里有输入控件却没传 `dirty` 时，开发构建在控制台提醒一次。`FloatingWindow` 另外外露 `raise()` 与 `confirmDiscard(): Promise<boolean>`。
+- `ModalDialog`、`FloatingWindow` 加 `flush`（正文贴满窗宽）、`confirmDisabled`、`statusAction` 与 `status-action` 事件（状态行带动作）；`FloatingWindow` 加 `kind`，画对象窗口的抬头。`ModalDialog` 加 `description` 插槽（面板的可访问描述）。窄框里的错误改在按钮上方长出一行。
+- `AlertDialog` 加 `run`（点确认后在框里等结果，resolve `null` 关闭，resolve 字符串留着并写出原因，reject 写通用失败文字）、`alternateLabel` 与 `alternate` 事件（第三个出口）。
+- `Button` 加 `xs`、`touch`（44px）两档，`accent`、`danger-ghost` 两种变体，`as` 渲染成链接（`to`、`href` 等链接属性通过类型检查）；`IconButton` 加 `touch` 档、`primary` 变体与 `as`；`ControlSize` 加 `touch`。`CopyButton` 加 `iconOnly`。
+- `Input`、`Textarea` 加 `inline` 外观（平时像正文，悬停铺底，聚焦才是字段）；`Textarea` 加 `size`（`sm`、`md`）与 `minRows`，自动长高的带框文本域可拖高。`Field` 加 `size`、`layout`（标签在左）、`labelWidth`、`hideLabel`，以及 `label-extra` 插槽（标签行右侧放一个操作）。
+- `Switch` 加 `label`、`labelPosition`、`labelTone`、`description`；`Checkbox` 加 `size="sm"`、`labelTone` 与 `ariaLabel`；`RadioGroup`、`CheckboxGroup` 加 `variant="tile"`（选项框外观）与 `columns`。
+- `SegmentedControl` 加 `variant`（`solid`、`raised`、`keys`）、`inherited`、`describedby`；`ToggleGroup` 加 `variant="chips"`（带色胶囊）与 `color`；`Tabs` 加 `flush`、`plainCount`、`note` 与 `menu`、`menu` 事件，放不下时滚动档两头渐隐并把选中项滚进视野；`Progress` 加 `xs` 档，`Kbd` 加 `family` 字体族。
+- `SearchSelect` 加远程模式（`search` 事件，不在本地筛选，配 `selectedLabel`）与 `clearable`、`clearLabel`、`filter`；`ColorSwatches` 的色块可以带名字（类型 `ColorSwatchesColor`）；`CodeBlock` 加 `wrap` 与 `bare`；`CollapsibleCard` 的 `icon` 改为可选并加 `flush`，`CollapsibleCard`、`CollapsibleRow` 展开有高度过渡。
+- `DropdownMenu` 的项加 `description` 第二行说明；`ContextMenu` 的项加 `radio` 类型，并可用 `anchor` 锚在外部元素上；`SuggestionMenu` 的候选项可带一张小图（`imageUrl`）；`Popover` 加 `anchor`、`reference`、`collisionBoundary` 与 `label`（浮层的可读名字）。
+- `Tree` 加 `toggleOn="arrow"`（点行只选中、点箭头才展开）、节点的 `muted`（次级色）与 `suffix` 插槽。
+- 通知加 `neutral` 色调（不报告结果，只请用户做一件事）；新增圆角令牌 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`、`--radius-inline` 与 `--control-outline-hover`。
+
+### 改动
+
+- 内置配色的次要文字、状态色与亮色强调蓝调深到 WCAG AA，焦点环改成实色 2px；开启“减弱动效”时，位移类动效换成淡入淡出，不再整体取消。
+- 浮动窗口关闭时看得见收回去，不再一下子消失；宿主改了尺寸时，没拖过、没缩放过的窗口按新尺寸重新居中。
+- nbook 主题的输入字段改成纸面同色加细边，悬停时边加深；`Select` 只读时是锁着的样子（虚线边、不画箭头）。
+- 叠加滚动条用属性标记滚动元素，调用方改 class 不再让原生滚动条回来；`DataTable` 的加载指示延时 200ms 出现，出现后至少停 400ms。
+
+### 修复
+
+- `Slider` 的范围条撑满轨道，以前高度为 0、看不到填充。
+- `SegmentedControl` 换行（`wrap`）时各段按标签宽度排、整段换行，选中项自己画实底；以前被收窄截断，选中项白字没有底色。
+- 单选圆钮与复选方框对齐标签第一行；`ContextMenu` 打开时才挂上也夹回视口并聚焦首项；`Field` 出错时读屏用的元素挪到控件之前，控件下面不再多出间距。
+- `Switch` 没有文字时保留调用方传的 `aria-describedby`。
