@@ -113,13 +113,24 @@ describe("从备份恢复（site.market 输出 20）", () => {
         expect(published).not.toContain("1.1.0");
     });
 
-    it("因为放不下而没列出的老版本与插件不退回、不下架", async () => {
+    it("索引放不下而略去过插件时，不在索引里的插件只列出、不下架", async () => {
         const w = await world({trimBytes: 1});
         await w.publish();
-        const report = w.run(true);
-        expect(report.missingVersions).toEqual([]);
-        expect(w.dump().plugins).toContainEqual({id: "alice.demo", delisted: 0});
-        expect(w.dump().versions).toContainEqual({plugin_id: "alice.demo", version: "1.0.0", state: "included", pending_reasons: "[]"});
+        expect(w.run(true).missingPlugins.length).toBeGreaterThan(0);
+        expect(w.dump().plugins).toEqual([{id: "alice.demo", delisted: 0}, {id: "bob.tool", delisted: 0}]);
+    });
+
+    it("裁掉的老版本不退回：只认比列出的最低版本还低的", async () => {
+        const w = await world();
+        const document = JSON.parse(new TextDecoder().decode(w.index)) as {plugins: {id: string; versions: {version: string}[]; olderVersionsOmitted?: boolean}[]};
+        const alice = document.plugins.find((plugin) => plugin.id === "alice.demo")!;
+        alice.olderVersionsOmitted = true;
+        await w.publish(new TextEncoder().encode(JSON.stringify(document)));
+        // 列着 1.2.0 与 1.0.0：缺的 1.1.0 夹在中间，不是裁掉的。
+        expect(w.run(false).missingVersions).toEqual(["alice.demo@1.1.0"]);
+        alice.versions = alice.versions.filter((version) => version.version === "1.2.0");
+        await w.publish(new TextEncoder().encode(JSON.stringify(document)));
+        expect(w.run(false).missingVersions).toEqual([]);
     });
 
     it.each([
