@@ -14,10 +14,12 @@ import type {MarketsWorld} from "../../testing/markets-world";
 import {publish} from "../../testing/market-packages";
 import {ACME_PROFILE} from "../../testing/profile";
 import type {Markets} from "../markets/markets";
+import {createMarketSearch} from "../markets/search";
 import {PackageInvalidError} from "./archive";
 import {acquireRemote} from "./acquire";
 import type {Acquisition, RemoteSpec} from "./acquire";
 import {SourceFailureError} from "./failure";
+import {createUpdateChecker, openUpdateStore} from "./updates";
 
 const OFFICIAL_URL = "https://off.example/off.json";
 const thirdParty = (host: string) => `https://${host}.example/${host}.json`;
@@ -72,6 +74,35 @@ describe("签名不对", () => {
         putIndex("/off.json", "official", {"example.notes": [["1.0.0"]]});
         world.market.put("/off.json.sig", {body: "{}"});
         expect(await acquire(spec("example.notes", {market: "official"}))).toMatchObject({ok: false, code: "index-signature-invalid"});
+    });
+});
+
+describe("缓存过了有效期", () => {
+    it("刷新报 index-expired 之后照常搜索、安装、检查更新，封禁照旧（输出 20、场景 11）", async () => {
+        world.market.put("/off.json", {
+            body: marketIndexDocument(ACME_PROFILE, "official", {
+                plugins: [{id: "example.notes", displayName: "Notes", versions: ["1.0.0", "1.1.0"].map((version) => publish(ACME_PROFILE, world.market, "official", "example.notes", version))}],
+                blocked: [{id: "example.notes", versions: "1.1.0", reason: "会弄丢数据", at: "2026-12-11"}],
+            }),
+        });
+        expect(await markets.refresh("official")).toMatchObject([{ok: true, kind: "updated"}]);
+        // 固定住这一份签名（假市场平时按请求时刻现签），再让时间走过它的有效期。
+        world.market.put("/off.json.sig", {body: world.market.signatureOf("/off.json")});
+        world.clock.now += 8 * 24 * 60 * 60 * 1000;
+        expect(await markets.refresh("official")).toMatchObject([{ok: false, code: "index-expired"}]);
+
+        const search = createMarketSearch({markets, profile: ACME_PROFILE, installed: () => Promise.resolve([])});
+        expect(await search.search({query: "notes", limit: 10})).toMatchObject({ok: true, total: 1, items: [{id: "example.notes"}]});
+
+        const result = await acquired(spec("example.notes"));
+        expect(result.version).toBe("1.0.0");
+        expect(JSON.parse(await readFile(join(await fillOf(result), "package.json"), "utf8"))).toMatchObject({version: "1.0.0"});
+        expect(await acquire(spec("example.notes", {version: "1.1.0"}))).toMatchObject({ok: false, code: "plugin-banned"});
+
+        const store = await openUpdateStore(join(world.root, "..", "updates.json"));
+        const checker = createUpdateChecker({store, profile: ACME_PROFILE, fetch: (input, init) => fetch(input, init), mirrors: () => world.mirrorOf("pkg.example"), now: () => world.clock.now, markets});
+        const [checked] = await checker.check([{id: "example.notes", version: "0.9.0", origin: {kind: "market", market: OFFICIAL_URL, sha256: "0".repeat(64)}, pinned: false, state: "enabled"}]);
+        expect(checked).toMatchObject({entry: {latest: "1.0.0", error: null}});
     });
 });
 

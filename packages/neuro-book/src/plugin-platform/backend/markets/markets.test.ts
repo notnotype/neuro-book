@@ -188,6 +188,17 @@ describe("市场源文件的版本（场景 13）", () => {
         expect(await stored()).toMatchObject({schema: ACME_PROFILE.marketSourcesSchema, markets: [old]});
     });
 
+    it("不认识的版本按读不懂处理：列出与改动都报 markets-file-failed，文件原样留着", async () => {
+        await mkdir(world.root, {recursive: true});
+        const text = JSON.stringify({schema: ACME_PROFILE.marketSourcesSchema.replace(/\/v\d+$/, "/v99"), official: {enabled: true}, markets: [old]});
+        await writeFile(join(world.root, "markets.json"), text);
+        const markets = world.build({mirrors: mirrors()});
+        expect(await markets.list()).toMatchObject({ok: false, code: "markets-file-failed"});
+        expect(await markets.setOfficialEnabled(false)).toMatchObject({ok: false, code: "markets-file-failed"});
+        expect(await readFile(join(world.root, "markets.json"), "utf8")).toBe(text);
+        expect(world.market.requests).toEqual([]);
+    });
+
     it("存下的公钥读不懂时整份按读不懂处理，不当作没填、也不覆盖", async () => {
         await mkdir(world.root, {recursive: true});
         const text = JSON.stringify({schema: ACME_PROFILE.marketSourcesSchema, official: {enabled: true}, markets: [{...old, publicKey: "ed25519:改坏了"}]});

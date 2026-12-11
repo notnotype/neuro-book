@@ -11,6 +11,7 @@ import {mkdir, readdir, readFile, realpath, rm, writeFile} from "node:fs/promise
 import {join} from "node:path";
 
 import {createConsoleExporterFactory, createConsoleFallback} from "@notnotype/nb-host/web";
+import {generateSigningKey} from "@notnotype/nb-plugin-format/signature";
 import type {Application} from "@notnotype/nb-runtime/application";
 import {createDiagnosticsPlugin, createDiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import type {ActivationContext, PluginDefinition} from "@notnotype/nb-runtime/plugins";
@@ -891,6 +892,17 @@ describe("nbook.plugins/markets（plugin-marketplace 输出 2 到 5、14，边�
         market.put("/bad.json", {body: {schema: "nope", plugins: []}});
         expect(await markets.add({source: "https://alpha.example/bad.json"})).toMatchObject({ok: false, code: "index-invalid"});
         expect((await markets.list({}) as {value: {markets: unknown[]}}).value.markets).toHaveLength(2);
+    });
+
+    it("add 带公钥：公钥经远程合同传到市场管理，钥不对时添加失败、什么都不写，对了按签名添加", async () => {
+        putAlpha();
+        const key = generateSigningKey();
+        market.sign(new URL(ALPHA_URL).pathname, {format: NEUROBOOK_PROFILE.marketSignature, privateKeyPem: key.privateKeyPem});
+        const {markets} = await setup({official: false});
+        expect(await markets.add({source: ALPHA_URL, publicKey: generateSigningKey().publicKey.text})).toMatchObject({ok: false, code: "index-signature-invalid"});
+        expect(await markets.add({source: ALPHA_URL, publicKey: "ed25519:abc"})).toMatchObject({ok: false, code: "public-key-invalid"});
+        expect((await markets.list({}) as {value: {markets: unknown[]}}).value.markets).toHaveLength(1);
+        expect(await markets.add({source: ALPHA_URL, publicKey: key.publicKey.text})).toMatchObject({ok: true, value: {market: {key: "alpha", state: "fresh"}}});
     });
 
     it("刷新失败沿用旧副本：list 的状态是 stale，带失败的码；再次成功回到 fresh；refresh 不给 key 时只刷新启用且已开放的，未知 key 在结果里是 market-missing", async () => {
