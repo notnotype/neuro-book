@@ -257,6 +257,7 @@ export const feedbackFixtures: LabFixture[] = [
         component: "AnchoredPopover",
         scenes: [
             {id: "top", label: "在锚点上方", input: {props: {open: true, side: "top", anchor: null}}},
+            {id: "boundary", label: "碰撞边界内（上方放不下时翻到下方）", input: {props: {open: true, side: "top", anchor: null}}},
         ],
         load: async () => (await import("./AnchoredPopoverFixture.vue")).default,
     }),
@@ -265,6 +266,7 @@ export const feedbackFixtures: LabFixture[] = [
         scenes: [
             {id: "caret", label: "贴光标（下方放得下）", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_GROUPS, activeId: "c2"}}},
             {id: "caret-bottom", label: "贴光标（下方不够时往上翻）", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_GROUPS, activeId: "c2"}}},
+            {id: "caret-boundary", label: "贴光标（夹在虚线框里）", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_GROUPS, activeId: "c2"}}},
             {id: "match-width", label: "与输入框同宽", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_GROUPS, activeId: "s1"}}},
             {id: "loading", label: "加载中（已有项照常显示）", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_GROUPS.slice(0, 1), activeId: "c1", loading: true}}},
             {id: "empty", label: "没有结果", input: {props: {...SUGGESTION_BASE, groups: [], activeId: null}}},

@@ -37,6 +37,7 @@
 - `Tree` 加 `toggleOn="arrow"`（点行只选中、点箭头才展开）、节点的 `muted`（次级色）与 `suffix` 插槽。
 - 通知加 `neutral` 色调（不报告结果，只请用户做一件事）；新增圆角令牌 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`、`--radius-inline` 与 `--control-outline-hover`。
 - `Drawer` 加 `closeSize`（`md`、`touch`）：触控场景下关闭按钮的点按区是 44px，类型 `DrawerCloseSize`。
+- `SuggestionMenu`、`AnchoredPopover` 加 `collisionBoundary`（缺省视口）：翻转、收矮与夹进以给定元素为界；类型 `PopoverCollisionBoundary`。`SuggestionMenu` 把没声明的 attrs（`class`、`data-*`、监听）转发到浮层外框。
 
 ### 改动
 

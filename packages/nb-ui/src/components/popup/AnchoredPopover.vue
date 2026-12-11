@@ -3,8 +3,8 @@ import {computed, shallowRef, useTemplateRef, watch} from "vue";
 import {PopoverContent, PopoverPortal, PopoverRoot} from "reka-ui";
 
 import {usePopoverLayer} from "../../composables/usePopoverLayer";
-import {toPopoverReference} from "./popover-anchor";
-import type {PopoverReference} from "./popover-anchor";
+import {toCollisionBoundary, toPopoverReference} from "./popover-anchor";
+import type {PopoverCollisionBoundary, PopoverReference} from "./popover-anchor";
 
 /**
  * 贴在锚点旁边、不抢焦点的浮层（行为见同名 `.md`）。定位与 `SuggestionMenu` 同一套：虚拟锚点逐帧更新，所以选区的矩形变了
@@ -17,10 +17,12 @@ const props = withDefaults(defineProps<{
     /** 沿着锚点这一侧的对齐：`start` 是浮层左缘对着锚点左缘，缺省 `center`。 */
     align?: "start" | "center" | "end";
     sideOffset?: number;
+    collisionBoundary?: PopoverCollisionBoundary;
 }>(), {
     side: "top",
     align: "center",
     sideOffset: 8,
+    collisionBoundary: null,
 });
 
 defineSlots<{
@@ -30,6 +32,7 @@ defineSlots<{
 const {zIndex} = usePopoverLayer();
 const reference = computed(() => toPopoverReference(props.anchor));
 const visible = computed(() => props.open && reference.value !== undefined);
+const boundary = computed(() => toCollisionBoundary(props.collisionBoundary));
 
 /**
  * 退场动画期间外框停在关上那一刻的位置。宿主的锚点常跟着选区走，关的时候选区多半已经变了（点到别处、打字把选区换成光标），
@@ -83,6 +86,7 @@ defineExpose({
                 :side-offset="props.sideOffset"
                 :avoid-collisions="true"
                 :collision-padding="8"
+                :collision-boundary="boundary"
                 update-position-strategy="always"
                 class="nb-ui-popover-surface nb-ui-popover-motion"
                 :style="{zIndex}"

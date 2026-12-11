@@ -27,3 +27,12 @@ export function toPopoverReference(anchor: Element | PopoverReference | null | u
     if (anchor instanceof Element) return {getBoundingClientRect: () => unscaledRect(anchor), contextElement: anchor};
     return anchor;
 }
+
+/** 浮层避让与收矮的边界：缺省（`null`）以视口为界，给了元素就以它（多个时取交集）为界。 */
+export type PopoverCollisionBoundary = Element | readonly Element[] | null;
+
+/** 换成 reka 认的写法：`null` 是它的缺省，只读数组复制一份。 */
+export function toCollisionBoundary(boundary: PopoverCollisionBoundary): Element | Element[] | undefined {
+    if (boundary === null) return undefined;
+    return boundary instanceof Element ? boundary : [...boundary];
+}

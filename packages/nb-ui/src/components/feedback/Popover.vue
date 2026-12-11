@@ -10,6 +10,7 @@ import {
 import {computed, ref, watch} from "vue";
 import {usePopoverLayer} from "../../composables/usePopoverLayer";
 import {elementOf} from "../../utils/element-of";
+import {toCollisionBoundary, type PopoverCollisionBoundary} from "../popup/popover-anchor";
 
 const {zIndex: popoverZIndex} = usePopoverLayer();
 
@@ -43,7 +44,7 @@ const props = withDefaults(defineProps<{
     /**
      * 避让时以哪块区域为界（缺省是视口）：浮层不越出这块元素，例如编辑区里的浮层不盖到侧栏上。只在 `avoidCollisions` 时起作用。
      */
-    collisionBoundary?: Element | readonly Element[] | null;
+    collisionBoundary?: PopoverCollisionBoundary;
     /** 面板（读屏当作对话框）的可读名字。默认不给。 */
     label?: string;
 }>(), {
@@ -63,7 +64,7 @@ const props = withDefaults(defineProps<{
 });
 
 /** reka 要的是可变的数组；这里给它一份。 */
-const boundary = computed(() => (props.collisionBoundary === null ? undefined : props.collisionBoundary instanceof Element ? props.collisionBoundary : [...props.collisionBoundary]));
+const boundary = computed(() => toCollisionBoundary(props.collisionBoundary));
 
 const emit = defineEmits<{
     (e: "update:open", value: boolean): void;

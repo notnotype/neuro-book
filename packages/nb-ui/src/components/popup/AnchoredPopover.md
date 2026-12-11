@@ -8,7 +8,7 @@
 
 ## 布局
 
-外框是浮层共用的 `.nb-ui-popover-surface`，宽高随内容，不给内边距。定位经 reka 的 Popover 原语（底下是 floating-ui），传送到 `body`，碰到窗口边时翻到另一侧并夹进窗口（留 8px）。打开期间每帧重新读一次锚点矩形，选区移动、容器滚动、窗口缩放都跟得上；关闭或卸载后不再读。
+外框是浮层共用的 `.nb-ui-popover-surface`，宽高随内容，不给内边距。定位经 reka 的 Popover 原语（底下是 floating-ui），传送到 `body`，碰到窗口边时翻到另一侧并夹进窗口（留 8px）。打开期间每帧重新读一次锚点矩形，选区移动、容器滚动、窗口缩放都跟得上；关闭或卸载后不再读。给了 `collisionBoundary` 时翻转与夹进都以那块元素（多个时取交集）为界；它只管浮层自己的位置，锚点跑到边界外时要宿主自己把锚点矩形夹回来。
 
 层级在 `ModalDialog` 或浮动窗口里跟随它们注入的层级，不在里面时取普通页面的浮层层级（`state:inject`）。
 
@@ -32,6 +32,8 @@ type AnchoredPopoverProps = {
     align?: "start" | "center" | "end";
     /** 与锚点的距离；缺省 8。 */
     sideOffset?: number;
+    /** 避让的边界；缺省 null（视口）。 */
+    collisionBoundary?: Element | readonly Element[] | null;
 };
 
 type AnchoredPopoverSlots = {

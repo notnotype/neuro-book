@@ -17,6 +17,8 @@
 - `anchor` 是元素（例如输入框外框）或虚拟锚点（例如光标的矩形）。打开期间每帧重新读一次锚点矩形，光标在同一个输入框里移动、输入框内滚动、窗口缩放时都跟得上；关闭或卸载后不再读。
 - `side: "auto"`（缺省）时优先放在锚点下方；下方放不下 96px、上方更宽时翻到上方。`"top"`、`"bottom"` 固定方向、不翻转。
 - 外框最高为这一侧的可用高度，最宽为可用宽度，左右夹进窗口（留 12px）；可用高度不足 96px 时照可用高度收矮，不越出窗口。
+- 给了 `collisionBoundary` 时，上面几条里的“窗口”换成那块元素（多个时取交集）：翻转按它的上下沿判断，收矮、收窄与左右夹进也以它为界。锚点本身跑到边界外时菜单不替宿主把锚点拉回来。
+- 没有声明为属性的 attrs（`class`、`data-*`、事件监听）落在外框上；外框的 `role`、`aria-labelledby`、`tabindex` 会被去掉（见上），写了也不保留。
 - `matchAnchorWidth` 时宽度取锚点宽度与可用宽度的较小者，名称与次要文字截断；否则宽度随内容，介于 220px 与 420px 之间。
 
 层级在 `ModalDialog` 或浮动窗口里跟随它们注入的层级，不在里面时取普通页面的浮层层级。
@@ -62,6 +64,8 @@ type SuggestionMenuProps = {
     sideOffset?: number;
     /** 传送目标（CSS 选择器）；缺省 body */
     teleportTarget?: string;
+    /** 避让与收矮的边界；缺省 null（视口） */
+    collisionBoundary?: Element | readonly Element[] | null;
 };
 
 type SuggestionMenuItem = {

@@ -53,7 +53,7 @@ export const ACCEPTANCE_DEFINITIONS: Record<string, LabComponentDefinition> = {
     "suggestion-menu": {
         id: "suggestion-menu",
         label: "SuggestionMenu",
-        scenes: [{id: "caret", label: "贴光标"}, {id: "header", label: "与输入框同宽、顶部搜索框"}, {id: "wide", label: "锚点比窗口宽"}],
+        scenes: [{id: "caret", label: "贴光标"}, {id: "header", label: "与输入框同宽、顶部搜索框"}, {id: "wide", label: "锚点比窗口宽"}, {id: "boundary", label: "碰撞边界"}],
         controls: [],
         events: [],
     },

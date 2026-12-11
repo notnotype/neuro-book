@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed, ref, useTemplateRef} from "vue";
+import AnchoredPopover from "../../../src/components/popup/AnchoredPopover.vue";
 import SuggestionMenu from "../../../src/components/popup/SuggestionMenu.vue";
 import {suggestionMenuOptions, suggestionOptionId, type SuggestionMenuGroup} from "../../../src/components/popup/suggestion-menu";
 import FixtureShell from "./AcceptanceShell.vue";
@@ -12,6 +13,7 @@ import type {LabComponentDefinition} from "./definitions";
  * - `caret`：锚点是虚拟锚点，读一个可以被用例挪动的“光标”元素的矩形；用例改它的位置，看菜单逐帧跟上、上下翻转。
  * - `header`：锚点是文本框外框、与它同宽，顶部插槽放一个搜索框。
  * - `wide`：锚点比窗口还宽，看菜单收窄到可用宽度。
+ * - `boundary`：同 `caret`，另给一块固定在窗口里的矩形当 `collisionBoundary`，并在光标上放一个 `AnchoredPopover`。
  */
 const props = defineProps<{
     definition: LabComponentDefinition;
@@ -55,9 +57,11 @@ function onKeydown(event: KeyboardEvent): void {
 const caret = useTemplateRef<HTMLElement>("caret");
 const open = ref(true);
 const box = useTemplateRef<HTMLElement>("box");
+const limit = useTemplateRef<HTMLElement>("limit");
+const boundary = computed(() => (props.sceneId === "boundary" ? limit.value : null));
 const anchor = computed(() => {
     if (!open.value) return null;
-    if (props.sceneId === "caret") {
+    if (props.sceneId === "caret" || props.sceneId === "boundary") {
         const element = caret.value;
         return element === null ? null : {getBoundingClientRect: () => element.getBoundingClientRect(), contextElement: element};
     }
@@ -89,7 +93,8 @@ const anchor = computed(() => {
                 :groups="filtered"
                 :active-id="activeId"
                 :anchor="anchor"
-                :match-anchor-width="props.sceneId !== 'caret'"
+                :match-anchor-width="props.sceneId !== 'caret' && props.sceneId !== 'boundary'"
+                :collision-boundary="boundary"
                 label="候选"
                 empty-text="没有匹配的候选"
                 @highlight="activeId = $event"
@@ -99,6 +104,12 @@ const anchor = computed(() => {
                     <input data-fixture-search class="suggestion-search" placeholder="搜索输入历史">
                 </template>
             </SuggestionMenu>
+            <template v-if="props.sceneId === 'boundary'">
+                <div ref="limit" data-fixture-boundary class="suggestion-limit" aria-hidden="true"></div>
+                <AnchoredPopover :open="open" :anchor="anchor" :collision-boundary="boundary">
+                    <div data-fixture-anchored class="suggestion-anchored">选区工具</div>
+                </AnchoredPopover>
+            </template>
         </div>
     </FixtureShell>
 </template>
@@ -139,6 +150,23 @@ const anchor = computed(() => {
     width: 1px;
     height: 16px;
     background: var(--text-main);
+}
+
+/* 边界比窗口小，四周都留出空：浮层越过它时看得出来。 */
+.suggestion-limit {
+    position: fixed;
+    top: 100px;
+    left: 100px;
+    width: 480px;
+    height: 320px;
+    border: 1px dashed var(--control-outline);
+    pointer-events: none;
+}
+
+.suggestion-anchored {
+    width: 200px;
+    padding: 6px 10px;
+    font-size: 12px;
 }
 
 .suggestion-chosen {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
+import {computed, mergeProps, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 import {PopoverContent, PopoverPortal, PopoverRoot} from "reka-ui";
 import Spinner from "../display/Spinner.vue";
 import Tooltip from "../feedback/Tooltip.vue";
@@ -7,7 +7,7 @@ import MenuRow from "./MenuRow.vue";
 import PopupScrollbar from "./PopupScrollbar.vue";
 import {usePopoverLayer} from "../../composables/usePopoverLayer";
 import {usePopupScroll} from "../../composables/usePopupScroll";
-import {toPopoverReference} from "./popover-anchor";
+import {toCollisionBoundary, toPopoverReference, type PopoverCollisionBoundary} from "./popover-anchor";
 import {suggestionOptionId, type SuggestionMenuAnchor, type SuggestionMenuGroup, type SuggestionMenuItem, type SuggestionSide} from "./suggestion-menu";
 
 /**
@@ -20,6 +20,9 @@ import {suggestionOptionId, type SuggestionMenuAnchor, type SuggestionMenuGroup,
  * 锚点一律换成虚拟锚点并逐帧更新（`updatePositionStrategy: "always"`）：光标的矩形在同一个输入框里变化时，
  * floating-ui 的 autoUpdate 观察不到任何元素变化，只有逐帧读才跟得上。
  */
+// 根是 PopoverRoot（不渲染元素），内容又传送出去：调用方的属性要自己接到外框上。
+defineOptions({inheritAttrs: false});
+
 const props = withDefaults(defineProps<{
     groups: readonly SuggestionMenuGroup[];
     activeId: string | null;
@@ -35,6 +38,7 @@ const props = withDefaults(defineProps<{
     matchAnchorWidth?: boolean;
     sideOffset?: number;
     teleportTarget?: string;
+    collisionBoundary?: PopoverCollisionBoundary;
 }>(), {
     anchor: null,
     id: undefined,
@@ -47,6 +51,7 @@ const props = withDefaults(defineProps<{
     matchAnchorWidth: false,
     sideOffset: 6,
     teleportTarget: undefined,
+    collisionBoundary: null,
 });
 
 const emit = defineEmits<{
@@ -69,6 +74,16 @@ const {zIndex} = usePopoverLayer();
 const scroll = usePopupScroll();
 
 const reference = computed(() => toPopoverReference(props.anchor));
+const boundary = computed(() => toCollisionBoundary(props.collisionBoundary));
+
+/** 菜单能占的竖直范围：窗口与每个边界元素的交集。 */
+function verticalLimits(): {top: number; bottom: number} {
+    const elements = boundary.value instanceof Element ? [boundary.value] : boundary.value ?? [];
+    return elements.map((element) => element.getBoundingClientRect()).reduce(
+        (limits, rect) => ({top: Math.max(limits.top, rect.top), bottom: Math.min(limits.bottom, rect.bottom)}),
+        {top: 0, bottom: window.innerHeight},
+    );
+}
 
 /** 渲染用的分组：给每个可选项排上跨组累计的下标，与 `suggestionMenuOptions` 的顺序一致。 */
 const rendered = computed(() => {
@@ -128,8 +143,9 @@ function trackSide(): void {
         return;
     }
     const rect = anchor.getBoundingClientRect();
-    const below = window.innerHeight - rect.bottom - props.sideOffset - COLLISION_PADDING;
-    const above = rect.top - props.sideOffset - COLLISION_PADDING;
+    const limits = verticalLimits();
+    const below = limits.bottom - rect.bottom - props.sideOffset - COLLISION_PADDING;
+    const above = rect.top - limits.top - props.sideOffset - COLLISION_PADDING;
     const next = below >= MIN_SIDE_SPACE || below >= above ? "bottom" : "top";
     if (next !== autoSide.value) autoSide.value = next;
     sideFrame = requestAnimationFrame(trackSide);
@@ -175,7 +191,9 @@ defineExpose({
 <template>
     <PopoverRoot :open="reference !== undefined" :modal="false">
         <PopoverPortal :to="props.teleportTarget ?? 'body'">
+            <!-- v-bind 写在最前：调用方的属性盖不过后面这些定位与关闭的设定；mousedown 与调用方的监听合并。 -->
             <PopoverContent
+                v-bind="mergeProps($attrs, {onMousedown: onSurfaceMousedown})"
                 :reference="reference"
                 :side="resolvedSide"
                 align="start"
@@ -183,6 +201,7 @@ defineExpose({
                 :avoid-collisions="true"
                 :side-flip="false"
                 :collision-padding="COLLISION_PADDING"
+                :collision-boundary="boundary"
                 sticky="always"
                 update-position-strategy="always"
                 class="nb-ui-popover-surface nb-ui-menu-surface nb-ui-popover-motion nb-ui-popover-motion--enter-only relative flex max-h-[var(--reka-popper-available-height)] flex-col overflow-hidden text-[var(--text-main)] outline-none"
@@ -195,7 +214,6 @@ defineExpose({
                 @pointer-down-outside.prevent
                 @focus-outside.prevent
                 @interact-outside.prevent
-                v-bind="{onMousedown: onSurfaceMousedown}"
             >
                 <div v-if="$slots.header" class="shrink-0" data-suggestion-menu-header>
                     <slot name="header" />

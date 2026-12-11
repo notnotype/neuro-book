@@ -157,3 +157,26 @@ test("候选从少变多：滑块与底部渐隐出现", async ({page}) => {
     await expect(menu.locator("[data-popup-scrollbar-thumb]")).toBeVisible();
     await expect(menu.locator(".nb-ui-popover-scroll")).toHaveClass(/nb-ui-popover-scroll-fade-bottom/);
 });
+
+test("给了 collisionBoundary：候选菜单与锚定浮层按那块元素翻转、夹进，不按整个窗口", async ({page}) => {
+    const {menu} = await gotoScene(page, "boundary");
+    const anchored = page.locator("[data-anchored-popover]");
+    const limit = (await page.locator("[data-fixture-boundary]").boundingBox())!;
+    const inside = async (locator: Locator): Promise<boolean> => {
+        const box = (await locator.boundingBox())!;
+        return box.x >= limit.x - 1 && box.y >= limit.y - 1 && box.x + box.width <= limit.x + limit.width + 1 && box.y + box.height <= limit.y + limit.height + 1;
+    };
+
+    // 光标贴着边界右下角：窗口里下方和右边都还宽，只有边界不够。
+    await moveCaret(page, limit.x + limit.width - 20, limit.y + limit.height - 40);
+    let caret = await caretBox(page);
+    await expect.poll(async () => (await menu.boundingBox())!.y + (await menu.boundingBox())!.height, {message: "菜单翻到光标上方"}).toBeLessThanOrEqual(caret.y);
+    await expect.poll(() => inside(menu), {message: "菜单在边界里"}).toBe(true);
+    await expect.poll(() => inside(anchored), {message: "锚定浮层在边界里"}).toBe(true);
+
+    // 光标贴着边界上沿：锚定浮层偏好上方，放不下时翻到下方。
+    await moveCaret(page, limit.x + 40, limit.y + 4);
+    caret = await caretBox(page);
+    await expect.poll(async () => (await anchored.boundingBox())!.y, {message: "锚定浮层翻到光标下方"}).toBeGreaterThanOrEqual(caret.y + caret.height);
+    await expect.poll(() => inside(anchored)).toBe(true);
+});

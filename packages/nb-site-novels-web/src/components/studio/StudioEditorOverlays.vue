@@ -15,6 +15,7 @@ import {computed, nextTick, ref, useTemplateRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import {useNovelsText} from "../../text";
+import {compactBoundary} from "./editor-anchors";
 import type {VirtualAnchor} from "./editor-anchors";
 import {isSiteAllowedHref} from "./editor-language";
 import {isImeKeydown} from "./editor-model";
@@ -209,19 +210,6 @@ focusOnMount(
     () => props.linkOpen,
 );
 
-/**
- * e2e 约定的 `data-studio-slash`（`plan.md`）要落在斜杠菜单的外框上，而 `SuggestionMenu` 不转发属性、外框又传送到了 body：
- * 菜单打开后按列表的 id 找到外框补上。外框随菜单关闭卸载，不用清。nb-ui 的缺口：`SuggestionMenu` 转发属性后可删。
- */
-watch(
-    () => props.slashAnchor,
-    (anchor) => {
-        if (anchor === null) return;
-        void nextTick(() => document.getElementById(props.slashMenuId)?.closest("[data-suggestion-menu]")?.setAttribute("data-studio-slash", ""));
-    },
-    {flush: "post"},
-);
-
 function handleCalloutTypeChange(value: string | number): void {
     emit("update-callout", {type: String(value) as CalloutKind, title: calloutTitleDraft.value});
 }
@@ -333,6 +321,8 @@ defineExpose({contains});
         :active-id="slashActiveId"
         :anchor="slashAnchor"
         :side="slashSide"
+        :collision-boundary="compactBoundary(slashAnchor?.contextElement ?? null)"
+        data-studio-slash
         :label="t('studio.editor.tools.slash.label')"
         :empty-text="t('studio.editor.tools.slash.empty')"
         :side-offset="6"

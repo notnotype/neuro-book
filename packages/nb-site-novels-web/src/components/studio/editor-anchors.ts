@@ -1,7 +1,8 @@
 /**
  * 浮层的虚拟锚点：把编辑器里的位置（选区、某个位置、批注所在行、块的顶边）换成每帧重读的矩形，交给 `AnchoredPopover` 与
- * `SuggestionMenu`。这两个组件没有碰撞边界的参数，窄屏下底部的工具条与软键盘会盖住它们，所以在这里把矩形夹进稿面滚动容器
- * 的安全区（`clampRectToCompactSafeArea`）。
+ * `SuggestionMenu`。窄屏下底部的工具条与软键盘盖在稿面滚动容器上面，锚点也可能滚出容器：这两件事组件的 `collisionBoundary`
+ * 管不到（它只挪浮层，不挪锚点，边界元素也扣不掉盖住的那一截），所以在这里把锚点矩形夹进安全区（`clampRectToCompactSafeArea`）。
+ * 左右夹进容器交给 `collisionBoundary`（`compactBoundary`）。
  *
  * 底部要让出的高度（`readBottomReserve`）每次量矩形时现读，不在创建锚点时按值捕获：软键盘常在卡片打开、输入框取得焦点之后才弹出，
  * 这时高度才变大，锚点要跟着更新。
@@ -17,25 +18,30 @@ export interface VirtualAnchor {
 
 /** 容器不超过这个宽度算窄屏：浮层水平居中、竖直方向避开底部。与外壳的手机断点（容器 720 像素，Spec 输出 26f）一致。 */
 const COMPACT_ANCHOR_MAX_WIDTH = 720;
-/** 窄屏下浮层左右至少留出的距离，与右侧留给卡片的宽度（浮层最宽约 232 像素的半幅估计）。 */
-const COMPACT_EDGE = 12;
-const COMPACT_CARD_WIDTH = 232;
+
+function isCompact(width: number): boolean {
+    return width > 0 && width <= COMPACT_ANCHOR_MAX_WIDTH;
+}
+
+/** 浮层的左右边界：窄屏是稿面滚动容器，宽屏不另设（以视口为界）。 */
+export function compactBoundary(contextElement: Element | null): Element | null {
+    return contextElement !== null && isCompact(contextElement.getBoundingClientRect().width) ? contextElement : null;
+}
 
 /**
  * 窄屏时把锚点矩形夹进容器的安全区：上边留 8 像素，下边让出 `bottomReservePx`（底部工具条与软键盘盖在容器上的高度）。
- * 宽屏原样返回。`centerX` 为真时水平对准容器中线（居中浮层），否则只保证左缘落在容器内。
+ * 宽屏原样返回。`centerX` 为真时水平对准容器中线（居中浮层），否则水平位置不动。
  */
 export function clampRectToCompactSafeArea(rect: DOMRect, contextElement: Element | null, bottomReservePx: number, centerX: boolean): DOMRect {
     if (contextElement === null) return rect;
     const container = contextElement.getBoundingClientRect();
-    if (container.width <= 0 || container.width > COMPACT_ANCHOR_MAX_WIDTH) return rect;
+    if (!isCompact(container.width)) return rect;
     const safeTop = container.top + 8;
     const safeBottom = Math.max(safeTop + 24, container.bottom - bottomReservePx - 8);
     const clampedTop = Math.min(Math.max(rect.top, safeTop), safeBottom - Math.min(rect.height, 24));
     const clampedHeight = Math.max(1, Math.min(rect.height, safeBottom - clampedTop));
     if (centerX) return new DOMRect(container.left + container.width / 2, clampedTop, 0, clampedHeight);
-    const left = Math.min(Math.max(rect.left, container.left + COMPACT_EDGE), Math.max(container.left + COMPACT_EDGE, container.right - COMPACT_CARD_WIDTH));
-    return new DOMRect(left, clampedTop, rect.width, clampedHeight);
+    return new DOMRect(rect.left, clampedTop, rect.width, clampedHeight);
 }
 
 function withContext(anchor: Omit<VirtualAnchor, "contextElement">, contextElement: Element | null): VirtualAnchor {

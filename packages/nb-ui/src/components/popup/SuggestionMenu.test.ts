@@ -1,5 +1,5 @@
 import {flushPromises, mount, type VueWrapper} from "@vue/test-utils";
-import {afterEach, describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 import SuggestionMenu from "./SuggestionMenu.vue";
 import {suggestionMenuOptions, suggestionOptionId, type SuggestionMenuGroup} from "./suggestion-menu";
 
@@ -129,5 +129,46 @@ describe("SuggestionMenu 的选项 id", () => {
         expect(options.map((option) => option.classList.contains("nb-ui-menu-item--image"))).toEqual([true, true]);
         expect(options.map((option) => option.querySelectorAll(".nb-ui-menu-item__icon").length)).toEqual([1, 1]);
         expect(options[0]?.textContent?.replace(/\s+/g, "")).toBe("开心星璃");
+    });
+});
+
+describe("SuggestionMenu 的属性与碰撞边界", () => {
+    const rectOf = (element: Element, top: number, bottom: number): void => {
+        element.getBoundingClientRect = () => new DOMRect(0, top, 400, bottom - top);
+    };
+
+    it("class、data-* 与监听落在外框上，组件自己的按下处理照常", async () => {
+        const anchor = document.createElement("div");
+        document.body.append(anchor);
+        let pressed = 0;
+        mounted.push(mount(SuggestionMenu, {
+            props: {id: "menu", groups: GROUPS, activeId: null, anchor},
+            attrs: {"class": "host-menu", "data-host-menu": "slash", "onMousedown": () => (pressed += 1)},
+            attachTo: document.body,
+        }));
+        await flushPromises();
+        const frame = document.querySelector<HTMLElement>("[data-suggestion-menu]")!;
+        expect(frame.getAttribute("data-host-menu")).toBe("slash");
+        expect(frame.classList).toContain("host-menu");
+        expect(frame.classList).toContain("nb-ui-menu-surface");
+        const down = new MouseEvent("mousedown", {bubbles: true, cancelable: true});
+        frame.dispatchEvent(down);
+        expect(pressed).toBe(1);
+        expect(down.defaultPrevented, "按在外框上不夺走输入处的焦点").toBe(true);
+    });
+
+    it("auto 方向按边界的上下沿翻转，不按整个窗口", async () => {
+        const anchor = document.createElement("div");
+        const boundary = document.createElement("div");
+        document.body.append(anchor, boundary);
+        // 窗口里锚点下方还很宽，边界里只剩 40px、上方有 260px。
+        rectOf(anchor, 300, 320);
+        rectOf(boundary, 40, 360);
+        const wrapper = mount(SuggestionMenu, {props: {id: "menu", groups: GROUPS, activeId: null, anchor}, attachTo: document.body});
+        mounted.push(wrapper);
+        const side = (): string | null => document.querySelector("[data-suggestion-menu]")?.getAttribute("data-side") ?? null;
+        await vi.waitFor(() => expect(side()).toBe("bottom"));
+        await wrapper.setProps({collisionBoundary: boundary});
+        await vi.waitFor(() => expect(side()).toBe("top"));
     });
 });
