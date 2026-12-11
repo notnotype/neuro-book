@@ -13,7 +13,11 @@ export interface WorkerLimits {
     readonly rssBytes: number;
 }
 
-export const WORKER_LIMITS: WorkerLimits = {timeoutMs: 12 * 60_000, rssBytes: 320 * 1024 * 1024};
+/**
+ * 内存上限夹在两个数之间：打包产物里实测，规则允许的包最多让子进程占到约 355 MiB（近 1 万个长路径文件）；
+ * 容器上限 768 MiB 留四分之一余量，扣掉主进程（约 100 MiB）与补副本时缓着的一个包。改包的上限时两边都要重量。
+ */
+export const WORKER_LIMITS: WorkerLimits = {timeoutMs: 12 * 60_000, rssBytes: 400 * 1024 * 1024};
 
 export type WorkerRun =
     | CheckResult
