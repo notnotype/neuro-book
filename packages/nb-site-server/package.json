@@ -28,6 +28,7 @@
         "@notnotype/nb-site-identity": "workspace:*",
         "@notnotype/nb-site-identity-contract": "workspace:*",
         "@notnotype/nb-site-novels": "workspace:*",
+        "@notnotype/nb-site-market-contract": "workspace:*",
         "@notnotype/nb-site-novels-contract": "workspace:*",
         "@notnotype/nb-site-telemetry": "workspace:*",
         "@notnotype/nb-site-telemetry-contract": "workspace:*",

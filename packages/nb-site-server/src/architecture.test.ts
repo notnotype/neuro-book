@@ -22,6 +22,7 @@ import {IDENTITY_API_PREFIX} from "@notnotype/nb-site-identity-contract";
 import {TELEMETRY_API_PREFIX} from "@notnotype/nb-site-telemetry-contract";
 import {FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract";
 import {NOVELS_API_PREFIX} from "@notnotype/nb-site-novels-contract";
+import {MARKET_API_PREFIX} from "@notnotype/nb-site-market-contract";
 interface Manifest {
     readonly name: string;
     readonly dependencies?: Readonly<Record<string, string>>;
@@ -48,6 +49,7 @@ const FEEDBACK = "@notnotype/nb-site-feedback";
 const NOVELS_CONTRACT = "@notnotype/nb-site-novels-contract";
 const NOVELS = "@notnotype/nb-site-novels";
 const MARKDOWN_CORE = "@notnotype/nb-markdown-core";
+const MARKET_CONTRACT = "@notnotype/nb-site-market-contract";
 const SERVER = "@notnotype/nb-site-server";
 const WEB = "@notnotype/nb-site-web";
 const NOVELS_WEB = "@notnotype/nb-site-novels-web";
@@ -60,13 +62,14 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
     [TELEMETRY_CONTRACT]: CONTRACT_RULE,
     [FEEDBACK_CONTRACT]: CONTRACT_RULE,
     [NOVELS_CONTRACT]: CONTRACT_RULE,
+    [MARKET_CONTRACT]: CONTRACT_RULE,
     [IDENTITY]: {dependencies: [IDENTITY_CONTRACT], devDependencies: [TEST_SUPPORT]},
     [RATE_LIMIT]: {dependencies: [], devDependencies: []},
     [TELEMETRY]: {dependencies: [TELEMETRY_CONTRACT, RATE_LIMIT], devDependencies: [TEST_SUPPORT]},
     [FEEDBACK]: {dependencies: [FEEDBACK_CONTRACT, RATE_LIMIT], devDependencies: [TEST_SUPPORT]},
     [NOVELS]: {dependencies: [NOVELS_CONTRACT, IDENTITY_CONTRACT, RATE_LIMIT, MARKDOWN_CORE], devDependencies: [TEST_SUPPORT]},
     [SERVER]: {
-        dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, "@notnotype/nb-flock"],
+        dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, MARKET_CONTRACT, "@notnotype/nb-flock"],
         devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB],
     },
     // 两个前端共用的外壳包：只许建在 nb-ui 上。它自己的 `boundary.test.ts` 另查导入与子目录之间的边界。
@@ -171,7 +174,7 @@ describe("ATTACH 守卫", () => {
 
 describe("路径前缀", () => {
     it("各模块站点接口的前缀两两互不包含", () => {
-        const prefixes: string[] = [IDENTITY_API_PREFIX, TELEMETRY_API_PREFIX, FEEDBACK_API_PREFIX, NOVELS_API_PREFIX];
+        const prefixes: string[] = [IDENTITY_API_PREFIX, TELEMETRY_API_PREFIX, FEEDBACK_API_PREFIX, NOVELS_API_PREFIX, MARKET_API_PREFIX];
         for (const a of prefixes) {
             for (const b of prefixes) {
                 if (a !== b) expect({a, b, nested: b.startsWith(`${a}/`)}).toEqual({a, b, nested: false});

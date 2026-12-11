@@ -42,6 +42,7 @@
     "packages/nb-site-telemetry-contract",
     "packages/nb-site-feedback-contract",
     "packages/nb-site-novels-contract",
+    "packages/nb-site-market-contract",
     "packages/nb-site-rate-limit",
     "packages/nb-site-identity",
     "packages/nb-site-telemetry",

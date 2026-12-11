@@ -26,12 +26,12 @@ interface Manifest {
 }
 
 const SOURCE_ROOT = import.meta.dir;
-const CONTRACTS = ["@notnotype/nb-site-feedback-contract", "@notnotype/nb-site-identity-contract", "@notnotype/nb-site-novels-contract", "@notnotype/nb-site-telemetry-contract"];
+const CONTRACTS = ["@notnotype/nb-site-feedback-contract", "@notnotype/nb-site-identity-contract", "@notnotype/nb-site-market-contract", "@notnotype/nb-site-novels-contract", "@notnotype/nb-site-telemetry-contract"];
 /** 运行时依赖里合同包之外唯一许可的：读合同包的 schema 用。 */
 const RUNTIME_EXTRA = ["typebox"];
 const DEV_WORKSPACE = ["@notnotype/nb-site-server", "@notnotype/neuro-book-test-support"];
 
-const BASE_PACKAGES = [/^@notnotype\/nb-site-(?:feedback|identity|novels|telemetry)-contract$/u, /^typebox(?:\/value)?$/u, /^bun:test$/u, /^node:[a-z_/]+$/u, /^@notnotype\/neuro-book-test-support\/(?:tmp|wait|oauth-upstream)$/u];
+const BASE_PACKAGES = [/^@notnotype\/nb-site-(?:feedback|identity|market|novels|telemetry)-contract$/u, /^typebox(?:\/value)?$/u, /^bun:test$/u, /^node:[a-z_/]+$/u, /^@notnotype\/neuro-book-test-support\/(?:tmp|wait|oauth-upstream)$/u];
 const SQLITE_FILES = new Set(["testing/fault.ts", "testing/backup.ts", "testing/legacy-snapshot.ts"]);
 const SELF = "boundary.test.ts";
 

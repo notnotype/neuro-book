@@ -1,6 +1,6 @@
 # nb-site-server 包入口
 
-本包位于 `packages/nb-site-server`，遵循仓库共享 Agent 合同 [`../../AGENTS.md`](../../AGENTS.md)。本文件除了本包的规则，还写官方站十四个包共用的规则；其余十三个包的 `AGENTS.md` 链接这里。
+本包位于 `packages/nb-site-server`，遵循仓库共享 Agent 合同 [`../../AGENTS.md`](../../AGENTS.md)。本文件除了本包的规则，还写官方站十五个包共用的规则；其余十四个包的 `AGENTS.md` 链接这里。
 
 `@notnotype/nb-site-server` 是官方站的进程入口（[ADR 0059](../../docs/adr/0059-official-site-one-process-split-ready-modules.md)、[ADR 0061](../../docs/adr/0061-official-site-sqlite-file-per-module.md)）：命令行 `nb-site`，把账号、统计、反馈三个模块装进一个 Bun 进程，负责配置、每个模块的库连接与迁移、健康检查、日志、停止与备份。行为合同是 [`site/operations.md`](../../docs/specs/site/operations.md)；设计与切片见 w00037 t05 的计划。
 
@@ -8,12 +8,12 @@
 
 | 包 | 职责 | 允许的工作区依赖 |
 |---|---|---|
-| `nb-site-identity-contract`、`nb-site-telemetry-contract`、`nb-site-feedback-contract`、`nb-site-novels-contract` | 四个模块对外的 HTTP 合同：路径前缀与 schema（反馈的合同包另有问卷与答卷的格式规则，小说站的合同包另有前端也读的公开常量 `./constants`） | 无（运行时只许 `typebox`） |
+| `nb-site-identity-contract`、`nb-site-telemetry-contract`、`nb-site-feedback-contract`、`nb-site-novels-contract`、`nb-site-market-contract` | 五个模块对外的 HTTP 合同：路径前缀与 schema（反馈的合同包另有问卷与答卷的格式规则，小说站的合同包另有前端也读的公开常量 `./constants`） | 无（运行时只许 `typebox`） |
 | `nb-site-rate-limit` | 模块共用的按来源限流 | 无（没有运行时依赖） |
 | `nb-site-identity`、`nb-site-telemetry`、`nb-site-feedback` | 三个模块：各自的库、迁移与 Hono 子应用 | 自己的合同包；统计与反馈另许 `nb-site-rate-limit` |
 | `nb-site-novels` | 小说站模块：自己的库、迁移、Hono 子应用与 `/novels/...` 的 SEO 页 | 自己的合同包、账号合同包、`nb-site-rate-limit`、`nb-markdown-core` |
-| `nb-site-server` | 进程入口 | 四个模块包、四个合同包、`nb-flock`；开发依赖另许 `nb-site-web`、`nb-site-novels-web`（只给镜像构建找前端包的位置，`src/` 不导入） |
-| `nb-site-contract-tests` | 黑盒合同测试，起真实进程、只经 HTTP | 运行时只许四个合同包；开发依赖另许 `nb-site-server`（只找启动命令） |
+| `nb-site-server` | 进程入口 | 四个模块包、五个合同包、`nb-flock`；开发依赖另许 `nb-site-web`、`nb-site-novels-web`（只给镜像构建找前端包的位置，`src/` 不导入） |
+| `nb-site-contract-tests` | 黑盒合同测试，起真实进程、只经 HTTP | 运行时只许五个合同包；开发依赖另许 `nb-site-server`（只找启动命令） |
 | `nb-site-web` | 账号站前端 | 不许模块包与 `nb-site-server`；可用 `nb-site-shell` |
 | `nb-site-novels-web` | 小说站前端 | 运行时工作区依赖只有 `nb-ui`、`nb-reader`、`nb-markdown`、`nb-markdown-core`、`nb-site-shell` 与 `nb-site-novels-contract`（只取 `./constants`） |
 | `nb-site-shell` | 两个前端共用的外壳零件：品牌、切页过渡、顶栏与分节版式、外观菜单项；文字全由调用方传入 | 只许 `nb-ui`（`vue`、`vue-router` 为对等依赖） |
