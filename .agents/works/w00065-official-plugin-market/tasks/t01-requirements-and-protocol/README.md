@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t01-requirements-and-protocol
-status: active
+status: done
 updated: 2026-12-11
 ---
 
