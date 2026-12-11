@@ -51,6 +51,8 @@ const NOVELS = "@notnotype/nb-site-novels";
 const MARKDOWN_CORE = "@notnotype/nb-markdown-core";
 const BFF = "@notnotype/nb-site-bff";
 const MARKET_CONTRACT = "@notnotype/nb-site-market-contract";
+const MARKET = "@notnotype/nb-site-market";
+const PLUGIN_FORMAT = "@notnotype/nb-plugin-format";
 const SERVER = "@notnotype/nb-site-server";
 const WEB = "@notnotype/nb-site-web";
 const NOVELS_WEB = "@notnotype/nb-site-novels-web";
@@ -70,8 +72,9 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
     [FEEDBACK]: {dependencies: [FEEDBACK_CONTRACT, RATE_LIMIT], devDependencies: [TEST_SUPPORT]},
     [BFF]: {dependencies: [IDENTITY_CONTRACT], devDependencies: [], thirdParty: ["hono", "jose", "typebox"]},
     [NOVELS]: {dependencies: [NOVELS_CONTRACT, IDENTITY_CONTRACT, RATE_LIMIT, MARKDOWN_CORE, BFF], devDependencies: [TEST_SUPPORT]},
+    [MARKET]: {dependencies: [MARKET_CONTRACT, RATE_LIMIT, BFF, PLUGIN_FORMAT], devDependencies: [TEST_SUPPORT]},
     [SERVER]: {
-        dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, MARKET_CONTRACT, "@notnotype/nb-flock"],
+        dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, MARKET, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, MARKET_CONTRACT, "@notnotype/nb-flock"],
         devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB],
     },
     // 两个前端共用的外壳包：只许建在 nb-ui 上。它自己的 `boundary.test.ts` 另查导入与子目录之间的边界。
@@ -159,7 +162,7 @@ describe("依赖白名单", () => {
 describe("ATTACH 守卫", () => {
     it("各模块的源码与迁移、入口的源码里没有 ATTACH", () => {
         const files = [
-            ...[IDENTITY, TELEMETRY, FEEDBACK, NOVELS].flatMap((name) => [...tsSources(join(packageDirOf(name), "src")), ...sqlMigrations(packageDirOf(name))]),
+            ...[IDENTITY, TELEMETRY, FEEDBACK, NOVELS, MARKET].flatMap((name) => [...tsSources(join(packageDirOf(name), "src")), ...sqlMigrations(packageDirOf(name))]),
             ...tsSources(import.meta.dir),
         ];
         expect(files.length).toBeGreaterThan(0);

@@ -147,7 +147,7 @@ export interface ModuleInstance {
      * 写进就绪检查响应体 `details.<模块>` 的明细：只放时刻、码与计数，不放路径、密钥与取值（`/health/ready` 不需要登录）。
      * 同步返回内存里已有的值：就绪检查不等锁，这里也不查库、不做 I/O。抛错时这个模块没有明细，就绪结果不受影响。
      */
-    health?(): Readonly<Record<string, string | number | null>>;
+    health?(): Readonly<Record<string, unknown>>;
     /** 开始监听、写出 `site.listening` 之后调用一次。抛错按 `start_failed` 收口。 */
     start?(): void;
     /**

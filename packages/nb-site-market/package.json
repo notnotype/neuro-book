@@ -1,0 +1,32 @@
+{
+    "name": "@notnotype/nb-site-market",
+    "version": "0.1.0",
+    "private": true,
+    "description": "官方插件市场后端模块：独立 SQLite 库与纯 SQL 迁移、OIDC BFF、发布者与登记、从 GitHub Release 收录、审核与处置、签名索引的发布",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "engines": {
+        "bun": ">=1.3.14"
+    },
+    "exports": {
+        ".": "./src/index.ts",
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "test": "bun test",
+        "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo"
+    },
+    "dependencies": {
+        "@notnotype/nb-plugin-format": "workspace:*",
+        "@notnotype/nb-site-bff": "workspace:*",
+        "@notnotype/nb-site-market-contract": "workspace:*",
+        "@notnotype/nb-site-rate-limit": "workspace:*",
+        "hono": "^4.12.30",
+        "typebox": "^1.3.6"
+    },
+    "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
+        "@types/bun": "^1.3.14",
+        "typescript": "^6.0.3"
+    }
+}

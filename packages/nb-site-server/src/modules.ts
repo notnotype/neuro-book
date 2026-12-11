@@ -1,5 +1,5 @@
 /**
- * 产品的模块列表：把两个模块包导出的迁移清单、读配置与建实例的函数包成 `SiteModule`（为什么由入口做适配见 `module.ts`）。
+ * 产品的模块列表：把各模块包导出的迁移清单、读配置与建实例的函数包成 `SiteModule`（为什么由入口做适配见 `module.ts`）。
  * `satisfies` 让类型检查核对模块包的形状与 `SiteModule` 对得上；对不上时在这里报错，而不是在运行时。
  */
 
@@ -11,6 +11,7 @@ import {createFeedbackModule, FEEDBACK_INGEST_PREFIX, feedbackMigrations, parseF
 import {FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract";
 import {createNovelsModule, isNovelsEnabled, listNovelsBackupBlobs, novelsMigrations, parseNovelsConfig, prepareNovelsBackupCopy, type NovelsConfig} from "@notnotype/nb-site-novels";
 import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, NOVELS_PAGE_PREFIX} from "@notnotype/nb-site-novels-contract";
+import {createMarketModule, isMarketEnabled, listMarketBackupBlobs, marketMigrations, parseMarketConfig, prepareMarketBackupCopy, readSigningKey, type MarketConfig} from "@notnotype/nb-site-market";
 
 import type {SiteModule} from "./module";
 const identity = {
@@ -167,4 +168,49 @@ const novels = {
     backupBlobs: listNovelsBackupBlobs,
 } satisfies SiteModule<NovelsConfig>;
 
-export const SITE_MODULES: readonly SiteModule[] = [identity, telemetry, feedback, novels];
+/**
+ * 官方插件市场（`site.market`）：按需启用（`NB_SITE_MARKET_URL` 非空时启用），挂在独立的 `market` 主机上。签名私钥只在启动
+ * 服务时读，所以放在 `checkServe`：只迁移、备份与应急命令的进程不需要它。
+ */
+const market = {
+    name: "market",
+    isEnabled: isMarketEnabled,
+    surfaces: ["market"],
+    migrations: marketMigrations,
+    parseConfig: parseMarketConfig,
+    checkServe: (config) => {
+        const key = readSigningKey(config.signingKeyFile);
+        return key.ok ? [] : [key.problem];
+    },
+    create: (context) => {
+        const marketUrl = context.site.marketUrl;
+        if (marketUrl === null) {
+            throw new Error("market module requires NB_SITE_MARKET_URL");
+        }
+        const module = createMarketModule({
+            db: context.db,
+            dataDir: context.dataDir,
+            siteUrl: context.site.siteUrl,
+            marketUrl,
+            config: context.config,
+            clock: context.clock,
+            log: context.log,
+            clientAddress: (c) => context.clientAddress(c),
+            firstPartyIdentity: (request) => context.firstPartyIdentity(request),
+            oauthBackchannel: (request) => context.oauthBackchannel(request),
+        });
+        // 停机期间用命令行做的处置要在一分钟内体现（`site.market` 输出 16）：隔 15 秒看一次库。
+        context.jobs.register({name: "publish", intervalMs: 15_000, run: () => module.publish()});
+        context.jobs.register({name: "purge", intervalMs: 600_000, initialDelayMs: 0, run: () => module.purge()});
+        return {
+            mounts: module.mounts.map((mount) => ({surface: "market" as const, ...mount})),
+            ready: () => module.ready(),
+            health: () => module.health(),
+            close: async () => {},
+        };
+    },
+    prepareBackupCopy: prepareMarketBackupCopy,
+    backupBlobs: listMarketBackupBlobs,
+} satisfies SiteModule<MarketConfig>;
+
+export const SITE_MODULES: readonly SiteModule[] = [identity, telemetry, feedback, novels, market];
