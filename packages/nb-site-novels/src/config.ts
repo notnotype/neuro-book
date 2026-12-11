@@ -3,8 +3,7 @@
  * 仅在 `NB_SITE_NOVELS_URL` 非空启用时由入口调用；问题只返回变量名与问题词，绝不泄露密钥取值。
  */
 
-import {isIP} from "node:net";
-
+import {parseInternalUrl} from "@notnotype/nb-site-bff";
 import {codePointLength} from "@notnotype/nb-site-novels-contract";
 
 export interface NovelsConfigProblem {
@@ -51,45 +50,11 @@ function parseIntInRange(raw: string | undefined, fallback: number, min: number,
     return parsed;
 }
 
-function isLoopbackOrPrivateHost(hostname: string): boolean {
-    const clean = hostname.startsWith("[") && hostname.endsWith("]") ? hostname.slice(1, -1) : hostname;
-    const lower = clean.toLowerCase();
-    if (lower === "localhost" || lower === "::1") return true;
-    const ipVersion = isIP(clean);
-    if (ipVersion === 4) {
-        const parts = clean.split(".").map(Number);
-        const [a, b] = parts;
-        if (a === 127 || a === 10) return true;
-        if (a === 172 && b !== undefined && b >= 16 && b <= 31) return true;
-        if (a === 192 && b === 168) return true;
-        return false;
-    }
-    if (ipVersion === 6) {
-        return lower.startsWith("fc") || lower.startsWith("fd") || lower.startsWith("fe80:");
-    }
-    return false;
-}
-
-function parseInternalUrl(raw: string | undefined, problems: NovelsConfigProblem[]): string | null {
+function internalUrl(raw: string | undefined, problems: NovelsConfigProblem[]): string | null {
     if (raw === undefined) return null;
-    let url: URL;
-    try {
-        url = new URL(raw);
-    } catch {
-        problems.push({name: "NB_SITE_NOVELS_OIDC_INTERNAL_URL", problem: "bad_format"});
-        return null;
-    }
-    if (url.username !== "" || url.password !== "") {
-        problems.push({name: "NB_SITE_NOVELS_OIDC_INTERNAL_URL", problem: "bad_format"});
-        return null;
-    }
-    if (url.pathname !== "/" || url.search !== "" || url.hash !== "") {
-        problems.push({name: "NB_SITE_NOVELS_OIDC_INTERNAL_URL", problem: "has_path"});
-        return null;
-    }
-    if (url.protocol === "https:") return url.origin;
-    if (url.protocol === "http:" && isLoopbackOrPrivateHost(url.hostname)) return url.origin;
-    problems.push({name: "NB_SITE_NOVELS_OIDC_INTERNAL_URL", problem: "not_https"});
+    const parsed = parseInternalUrl(raw);
+    if (parsed.ok) return parsed.url;
+    problems.push({name: "NB_SITE_NOVELS_OIDC_INTERNAL_URL", problem: parsed.problem});
     return null;
 }
 
@@ -113,7 +78,7 @@ export function parseNovelsConfig(env: Readonly<Record<string, string | undefine
         problems.push({name: "NB_SITE_NOVELS_SESSION_SECRET", problem: "too_short"});
     }
 
-    const oidcInternalUrl = parseInternalUrl(present(env.NB_SITE_NOVELS_OIDC_INTERNAL_URL), problems);
+    const oidcInternalUrl = internalUrl(present(env.NB_SITE_NOVELS_OIDC_INTERNAL_URL), problems);
     const sessionCheckTtlSec = parseIntInRange(
         present(env.NB_SITE_NOVELS_SESSION_CHECK_TTL_SEC),
         60,

@@ -14,6 +14,7 @@ import type {AuthenticatedUser, BffOptions, SessionMode} from "./types";
 
 export {readJsonBody, readLimitedBytes, readOptionalJsonBody} from "./body";
 export {buildHostCookie, clearHostCookie, parseCookieHeader} from "./cookies";
+export {parseInternalUrl, type InternalUrlResult} from "./internal-url";
 export {BFF_SESSION_TTL_MS, OIDC_STATE_TTL_MS, sanitizeNextPath} from "./oidc";
 export {assertAdminTxFresh} from "./session";
 export type {AuthenticatedUser, BffFail, BffFailureCode, BffOptions, BffUser, SessionMode} from "./types";
