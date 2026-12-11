@@ -6,6 +6,7 @@
  * 只含常量与纯函数：构建预设在 Node 里导入它，不能连带加载宿主的模块；宿主模块表的模块对象另由应用按运行位置提供。
  */
 
+import type {SignatureFormat} from "@notnotype/nb-plugin-format/format";
 import type {ManifestFormat} from "@notnotype/nb-runtime/plugin-manifest";
 
 export interface PlatformProfile {
@@ -35,15 +36,22 @@ export interface PlatformProfile {
     readonly packageExtension: string;
     /** 市场索引（`marketplace-format.ts`）的模式标记，例如 `<应用>.marketplace/v1`。写进市场维护者发布的索引，改了旧索引就读不了。 */
     readonly marketSchema: string;
-    /** 市场源文件（`<状态根>/plugin-sources/markets.json`）的模式标记，已经写进用户的状态根，改了旧文件就读不了。 */
+    /** 市场索引签名文件的两个标记（`@notnotype/nb-plugin-format`）。写进市场维护者发布的签名文件。 */
+    readonly marketSignature: SignatureFormat;
+    /** 市场源文件（`<状态根>/plugin-sources/markets.json`）现在写的模式标记。 */
     readonly marketSourcesSchema: string;
+    /** 还读得懂的上一版市场源文件；读到后第一次写入时升到现在的版本。 */
+    readonly marketSourcesLegacySchema: string;
     /** GitHub 简写 `o/r` 展开成 raw 地址时的索引文件名：`https://raw.githubusercontent.com/o/r/HEAD/<这个名字>`。 */
     readonly marketFile: string;
     /**
      * 预先配好、不能删的官方市场。`live` 为 false 时（官方站还没出索引）不发任何请求，状态是“尚未开放”；`urlEnv` 指名的环境变量
      * 有值时换掉地址并视为已上线（测试与预发布用）。`key` 是它在市场源里的本地名字，别的市场不能取这个名字。
+     *
+     * 官方索引只认 `keys` 里的钥（plugin-marketplace 输出 19）。`keysEnv` 指名的环境变量只在 `urlEnv` 有值时生效，整个换掉 `keys`
+     * （输出 22）。
      */
-    readonly officialMarket: {readonly key: string; readonly url: string; readonly live: boolean; readonly urlEnv: string};
+    readonly officialMarket: {readonly key: string; readonly url: string; readonly live: boolean; readonly urlEnv: string; readonly keys: ReadonlyArray<OfficialMarketKey>; readonly keysEnv: string};
     /** 安全模式的环境变量：值为 `1` 时本次启动不加载任何第三方插件。 */
     readonly safeModeEnv: string;
     /** 作者 `package.json` 里放构建设置（例如入口定义模块）的字段名。已经写进作者的目录，改了旧目录就读不到。 */
@@ -67,4 +75,9 @@ export interface PlatformProfile {
     readonly notSharedHints: ReadonlyArray<{readonly packageName: string; readonly hint: string}>;
     /** 宿主与第三方插件共享的模块名（plugin-code-loading.md 输出 2–5），按运行位置。构建预设把它们留作外部引用。 */
     readonly sharedModules: {readonly browser: ReadonlyArray<string>; readonly server: ReadonlyArray<string>};
+}
+/** 官方公钥表里的一把钥。`generation` 递增：接受过某一代之后，更早的代不再算数。`publicKey` 写作 `ed25519:<base64>`。 */
+export interface OfficialMarketKey {
+    readonly generation: number;
+    readonly publicKey: string;
 }

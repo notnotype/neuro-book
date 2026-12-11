@@ -19,6 +19,8 @@ export interface MarketsWorld {
     readonly root: string;
     readonly market: FakeMarket;
     readonly clock: {now: number};
+    /** 把假市场里的一份索引当官方市场接入（`FakeMarket.officialEnv`，签发时刻取手动时钟）。`url` 缺省是假市场上的这个路径。 */
+    officialEnv(path: string, url?: string): Record<string, string>;
     /** 把任意主机的地址指到假市场：`https://<host>/` 前缀换成假市场的根。 */
     mirrorOf(...hosts: string[]): Mirror[];
     build(options?: {readonly profile?: PlatformProfile; readonly env?: Record<string, string | undefined>; readonly mirrors?: ReadonlyArray<Mirror>; readonly signal?: AbortSignal; readonly relaxRemote?: boolean; readonly report?: (event: string, error: unknown) => void}): Markets;
@@ -35,6 +37,7 @@ export async function marketsWorld(): Promise<MarketsWorld> {
         root,
         market,
         clock,
+        officialEnv: (path, url) => market.officialEnv(ACME_PROFILE, url ?? `${market.origin}${path}`, () => clock.now),
         mirrorOf: (...hosts) => hosts.map((host) => ({from: `https://${host}/`, to: `${market.origin}/`})),
         build: (options = {}) => createMarkets({
             root,

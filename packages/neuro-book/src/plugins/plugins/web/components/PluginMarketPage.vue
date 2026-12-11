@@ -51,8 +51,8 @@ const props = defineProps<{
     reasonOf: (code: string, detail?: unknown) => string;
     join: (parts: ReadonlyArray<string>) => string;
     timeText: (at: number) => string;
-    /** 添加市场：成功交回 `null`，失败交回原因（空串表示页面已卸载，不写）。 */
-    addMarket: (source: string) => Promise<string | null>;
+    /** 添加市场：成功交回 `null`，失败交回原因（空串表示页面已卸载，不写）。没填公钥时不传 `publicKey`。 */
+    addMarket: (source: string, publicKey?: string) => Promise<{readonly code: string; readonly reason: string} | null>;
     /** 移除市场：同上。 */
     removeMarket: (key: string) => Promise<string | null>;
     /**
@@ -131,25 +131,31 @@ const countText = (source: MarketStatusWire): string => (source.state === "unava
 // ---- 添加 ----
 const addOpen = ref(false);
 const addSource = ref("");
+const addKey = ref("");
 const addError = ref("");
+/** `addError` 说的是哪一栏。 */
+const addErrorField = ref<"source" | "key">("source");
 const adding = ref(false);
 const addInput = ref<{readonly $el?: Element} | null>(null);
+const addKeyInput = ref<{readonly $el?: Element} | null>(null);
 /** 添加框里的地址是外部链接预填的：写一行提示，初始焦点在“取消”（同安装对话框，回车不能直接联网取索引）。 */
 const addFromLink = ref(false);
 const cancelAdd = ref<{readonly $el?: Element} | null>(null);
 /** “移除市场”确认框开着；放在这里是 `hold-change` 的监听要读它。 */
 const removeOpen = ref(false);
 
-function focusAddInput(): void {
-    const element = addInput.value?.$el;
+function focusField(field: {readonly $el?: Element} | null): void {
+    const element = field?.$el;
     const input = element instanceof HTMLInputElement ? element : element?.querySelector("input");
     input?.focus();
 }
+const focusAddInput = (): void => focusField(addInput.value);
 
 function openAdd(): void {
     if (blocked.value) return;
     addError.value = "";
     addSource.value = "";
+    addKey.value = "";
     addOpen.value = true;
 }
 
@@ -160,6 +166,7 @@ watch(() => props.linkAdd, (request) => {
     emit("link-add-taken");
     addError.value = "";
     addSource.value = request.url;
+    addKey.value = "";
     addFromLink.value = true;
     addOpen.value = true;
     // 框已开着（里面没有输入）时打开时的初始焦点管不到这一次。
@@ -171,29 +178,34 @@ watch(() => props.linkAdd, (request) => {
     }
 }, {immediate: true});
 
-watch([addOpen, addSource, removeOpen], ([open, source, removing]) => emit("hold-change", removing || (open && source.trim() !== "")));
+watch([addOpen, addSource, addKey, removeOpen], ([open, source, key, removing]) => emit("hold-change", removing || (open && (source.trim() !== "" || key.trim() !== ""))));
 onBeforeUnmount(() => emit("hold-change", false));
 
 async function submitAdd(): Promise<void> {
     if (adding.value || addSource.value.trim() === "") return;
     addError.value = "";
     adding.value = true;
-    const failure = await props.addMarket(addSource.value.trim());
+    const key = addKey.value.trim();
+    const failure = await props.addMarket(addSource.value.trim(), key === "" ? undefined : key);
     if (failure === null) {
         // 成功：框收起之前按钮一直保持进行中（`onAddClosed` 才放开），否则收起的动画里还能再点一次。
         addOpen.value = false;
         return;
     }
     adding.value = false;
-    if (failure === "") return;
-    addError.value = failure;
+    if (failure.reason === "") return;
+    // 出错的是公钥时，标记与焦点给公钥一栏：给到地址栏的话，接着粘贴会改坏本来对的地址。
+    const keyMismatch = key !== "" && failure.code === "index-signature-invalid";
+    addErrorField.value = keyMismatch || failure.code === "public-key-invalid" ? "key" : "source";
+    addError.value = keyMismatch ? text("market.addDialog.keyMismatch") : failure.reason;
     await nextTick();
-    focusAddInput();
+    focusField(addErrorField.value === "key" ? addKeyInput.value : addInput.value);
 }
 
 function onAddClosed(): void {
     adding.value = false;
     addSource.value = "";
+    addKey.value = "";
     addFromLink.value = false;
 }
 
@@ -541,8 +553,20 @@ function clearSearch(): void {
                         spellcheck="false"
                         :placeholder="text('market.addDialog.placeholder')"
                         :disabled="adding"
-                        :aria-invalid="addError !== '' ? 'true' : undefined"
+                        :aria-invalid="addError !== '' && addErrorField === 'source' ? 'true' : undefined"
                         data-plugin-market-add-input
+                        @update:model-value="addError = ''"
+                    />
+                </Field>
+                <Field :label="text('market.addDialog.keyField')">
+                    <Input
+                        ref="addKeyInput"
+                        v-model="addKey"
+                        :aria-invalid="addError !== '' && addErrorField === 'key' ? 'true' : undefined"
+                        spellcheck="false"
+                        :placeholder="text('market.addDialog.keyPlaceholder')"
+                        :disabled="adding"
+                        data-plugin-market-add-key
                         @update:model-value="addError = ''"
                     />
                 </Field>

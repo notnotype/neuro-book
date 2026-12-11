@@ -3,7 +3,7 @@
  * “先给警告、没有 --yes 以 2 退出”是命令行的事，在 `src/cli/cli.test.ts`。
  */
 
-import {readdir, readFile, writeFile, mkdir} from "node:fs/promises";
+import {mkdir, readFile, readdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {afterEach, beforeEach, describe, expect, it} from "bun:test";
@@ -169,5 +169,34 @@ describe("移除与官方市场", () => {
         const listed = await world.build().list();
         expect(listed).toMatchObject({ok: true, markets: [{key: "official", state: "unavailable", url: ACME_PROFILE.officialMarket.url, fetchedAt: null, pluginCount: null}]});
         expect(await sourcesFile()).toBeNull();
+    });
+});
+
+describe("市场源文件的版本（场景 13）", () => {
+    const v1 = (markets: unknown[]): string => JSON.stringify({schema: ACME_PROFILE.marketSourcesLegacySchema, official: {enabled: true}, markets});
+    const old = {key: "m1", url: "https://m1.example/m1.json", addedAt: "2026-12-01T00:00:00Z"};
+    const stored = async (): Promise<{schema: string; markets: unknown[]}> => JSON.parse(await readFile(join(world.root, "markets.json"), "utf8"));
+
+    it("上一版的文件照常读，第一次写入时升到现在的版本", async () => {
+        await mkdir(world.root, {recursive: true});
+        await writeFile(join(world.root, "markets.json"), v1([old]));
+        const markets = world.build();
+        const listed = await markets.list();
+        expect(listed.ok && listed.markets.map((market) => market.key)).toEqual(["official", "m1"]);
+        expect((await stored()).schema).toBe(ACME_PROFILE.marketSourcesLegacySchema);
+        await markets.setOfficialEnabled(false);
+        expect(await stored()).toMatchObject({schema: ACME_PROFILE.marketSourcesSchema, markets: [old]});
+    });
+
+    it("存下的公钥读不懂时整份按读不懂处理，不当作没填、也不覆盖", async () => {
+        await mkdir(world.root, {recursive: true});
+        const text = JSON.stringify({schema: ACME_PROFILE.marketSourcesSchema, official: {enabled: true}, markets: [{...old, publicKey: "ed25519:改坏了"}]});
+        await writeFile(join(world.root, "markets.json"), text);
+        const markets = world.build({mirrors: mirrors()});
+        expect(await markets.list()).toMatchObject({ok: false, code: "markets-file-failed"});
+        expect(await markets.refresh("m1")).toMatchObject([{ok: false, code: "markets-file-failed"}]);
+        expect(await markets.setOfficialEnabled(false)).toMatchObject({ok: false, code: "markets-file-failed"});
+        expect(await readFile(join(world.root, "markets.json"), "utf8")).toBe(text);
+        expect(world.market.requests).toEqual([]);
     });
 });

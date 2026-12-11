@@ -92,7 +92,7 @@ export const PLUGINS_SECTION = "nbook.plugins.installed";
 
 export const pluginsRegistryContract = defineRemoteService({
     id: "nbook.plugins/registry",
-    version: 9,
+    version: 10,
     provider: "server",
     callers: ["browser"],
     methods: {
@@ -134,12 +134,12 @@ const MarketSearchInput = Type.Object({query: Type.String({maxLength: MARKET_QUE
  */
 export const pluginMarketsContract = defineRemoteService({
     id: "nbook.plugins/markets",
-    version: 1,
+    version: 2,
     provider: "server",
     callers: ["browser"],
     methods: {
         list: {input: NoInput, output: Type.Object({markets: Type.Array(MarketStatusSchema), warning: TextRefSchema}, {additionalProperties: false}), effect: "read", errors: marketsFileFailureDetails},
-        add: {input: Type.Object({source: Type.String({minLength: 1, maxLength: 2048})}, {additionalProperties: false}), output: Type.Object({market: MarketStatusSchema}, {additionalProperties: false}), effect: "write", errors: marketAddFailureDetails},
+        add: {input: Type.Object({source: Type.String({minLength: 1, maxLength: 2048}), publicKey: Type.Optional(Type.String({maxLength: 200}))}, {additionalProperties: false}), output: Type.Object({market: MarketStatusSchema}, {additionalProperties: false}), effect: "write", errors: marketAddFailureDetails},
         remove: {input: KeyInput, output: NoInput, effect: "write", errors: marketRemoveFailureDetails},
         setOfficialEnabled: {input: Type.Object({enabled: Type.Boolean()}, {additionalProperties: false}), output: NoInput, effect: "write", errors: marketsFileFailureDetails},
         /** 不给 `key` 刷新全部启用且已开放的市场。 */

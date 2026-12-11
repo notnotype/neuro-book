@@ -63,7 +63,7 @@ function entryName(entry: SdkEntry): string {
 const PEERS = [/^vue($|\/)/u, /^@vue\//u, /^typebox($|\/)/u];
 const RUNTIME_SUBPATHS = ["lifecycle", "services", "plugins", "plugin-manifest", "application", "diagnostics", "remote"];
 
-/** 类型打包要的路径映射：应用别名，加上内核、nb-form、nb-harness 定义写法与布局两个包的子路径直接指到源码。 */
+/** 类型打包要的路径映射：应用别名，加上内核、nb-form、nb-harness 定义写法、布局两个包与 nb-plugin-format 的子路径直接指到源码。 */
 function typePaths(): Record<string, string[]> {
     const paths: Record<string, string[]> = {"nbook/*": ["./src/*"]};
     for (const name of RUNTIME_SUBPATHS) paths[`@notnotype/nb-runtime/${name}`] = [`../nb-runtime/src/${name}/${name}.ts`];
@@ -82,6 +82,8 @@ function typePaths(): Record<string, string[]> {
     paths["@notnotype/nb-workbench-layout/vue"] = ["../nb-workbench-layout/src/vue/index.ts"];
     paths["@notnotype/nb-ui/text"] = ["../nb-ui/src/text/index.ts"];
     paths["@notnotype/nb-ui/text-port"] = ["../nb-ui/src/text-port/index.ts"];
+    paths["@notnotype/nb-plugin-format/format"] = ["../nb-plugin-format/src/format.ts"];
+    paths["@notnotype/nb-plugin-format/signature"] = ["../nb-plugin-format/src/signature.ts"];
     return paths;
 }
 

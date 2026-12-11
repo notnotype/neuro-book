@@ -5,7 +5,7 @@
 
 import {mount} from "@vue/test-utils";
 import {defineComponent, h} from "vue";
-import {describe, expect, it} from "vitest";
+import {afterEach, describe, expect, it, vi} from "vitest";
 
 import Button from "./Button.vue";
 
@@ -88,5 +88,29 @@ describe("Button 渲染成链接（as）", () => {
         expect(disabled.attributes("aria-disabled")).toBe("true");
         await disabled.trigger("click");
         expect(navigations).toBe(1);
+    });
+});
+
+describe("Button 刚挂上就被点（脚本、自动化测试）", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    // 停住时钟让点击与挂载落在同一毫秒：根上多挂一个监听时，Vue 会把调用方后挂的那个当成“事件发生时还没挂上”而忽略。
+    it("与挂载同一毫秒的点击照样交给调用方", () => {
+        vi.useFakeTimers({toFake: ["Date"]});
+        let clicks = 0;
+        const button = mount(Button, {attrs: {onClick: () => { clicks += 1; }}});
+        // 不用 `trigger`：test-utils 造的事件绕开了 Vue 的这道时间戳检查。
+        (button.element as HTMLElement).click();
+        expect(clicks).toBe(1);
+    });
+
+    it("可用的链接同样", () => {
+        vi.useFakeTimers({toFake: ["Date"]});
+        let clicks = 0;
+        const link = mount(Button, {props: {as: "a"}, attrs: {href: "#a", onClick: () => { clicks += 1; }}});
+        (link.element as HTMLElement).click();
+        expect(clicks).toBe(1);
     });
 });

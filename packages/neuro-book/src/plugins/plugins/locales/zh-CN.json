@@ -294,9 +294,12 @@
         "source-not-built": "所选版本里没有构建好的插件",
         "market-unreachable": "取不到市场的索引：检查地址、网络或镜像",
         "index-invalid": "市场的索引不合格，请联系市场维护者",
+        "index-signature-invalid": "索引签名校验没通过",
+        "index-expired": "索引已过期，检查本机时钟",
+        "public-key-invalid": "公钥写法不对：要 ed25519: 开头的完整一串",
         "market-missing": "插件的来源市场已被移除：重新添加市场，或改从别的来源安装",
         "source-ambiguous": "几个第三方市场都有这个插件：写成 <市场>:<插件 id>",
-        "markets-file-failed": "市场源文件读不懂或写不进",
+        "markets-file-failed": "市场的数据文件读不懂或写不进",
         "market-exists": "这个市场已经添加过了",
         "market-official": "官方市场不能移除，可以停用",
         "rateLimitedUntil": "来源限流了请求，{{time}} 后可再试"
@@ -358,6 +361,9 @@
             "title": "添加第三方市场",
             "field": "市场索引地址",
             "placeholder": "https://example.com/nbook-marketplace.json 或 shufang/plugins",
+            "keyField": "公钥（可选）",
+            "keyPlaceholder": "ed25519:…",
+            "keyMismatch": "签名与这个公钥对不上，核对公钥是否复制完整",
             "fetching": "正在获取并校验市场索引…",
             "confirm": "添加市场",
             "confirming": "正在获取…"

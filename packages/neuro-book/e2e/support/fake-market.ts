@@ -2,8 +2,9 @@
  * 假插件市场（docs/specs/runtime/plugin-marketplace.md 的“Smoke”）：本机的一个 HTTP 服务，按路径出索引与插件包。
  *
  * 接入方式：
- * - 官方市场：被测进程带环境变量 `NBOOK_OFFICIAL_MARKET_URL=<origin>/official.json`，再带 `NBOOK_PLUGIN_SOURCES_TEST=1`
- *   （与假 GitHub 同一个放行开关，`PLUGIN_SOURCES_TEST_ENV`），官方市场就视为已上线，地址按用户自己输入的对待。
+ * - 官方市场：被测进程带 `officialEnv()` 交回的两个环境变量（索引地址与这个假市场的测试公钥），再带
+ *   `NBOOK_PLUGIN_SOURCES_TEST=1`（与假 GitHub 同一个放行开关，`PLUGIN_SOURCES_TEST_ENV`），官方市场就视为已上线，地址按用户
+ *   自己输入的对待。官方索引要验签：`/official.json.sig` 按请求时的 `/official.json` 现签。
  * - 第三方市场与插件包：索引与包的地址在真实世界里必须是 https，所以用例写 `https://market2.example/…`、`https://pkg.example/…` 这样的
  *   地址，用户层 `settings.json` 的镜像表（`nbook.plugins/mirrors`，`writeMarketSettings`）把这几个主机指到本服务。
  *
@@ -18,14 +19,17 @@ import {createServer} from "node:http";
 import type {AddressInfo} from "node:net";
 import {join} from "node:path";
 
+import {generateSigningKey, MARKETPLACE_SIGNATURE, signIndex} from "@notnotype/nb-plugin-format/signature";
 import {zipSync} from "fflate";
 
 import {PLUGIN_SOURCES_TEST_ENV} from "./fake-github";
 
 export {PLUGIN_SOURCES_TEST_ENV};
 
-/** 官方市场地址的环境变量（`src/plugin-platform-profile.ts` 的 `officialMarket.urlEnv`；e2e 在 Node 里跑，不引应用源码）。 */
-export const OFFICIAL_MARKET_URL_ENV = "NBOOK_OFFICIAL_MARKET_URL";
+/** 官方市场地址与测试公钥的环境变量（`src/plugin-platform-profile.ts` 的 `officialMarket`；e2e 在 Node 里跑，不引应用源码）。 */
+const OFFICIAL_MARKET_URL_ENV = "NBOOK_OFFICIAL_MARKET_URL";
+const OFFICIAL_MARKET_KEYS_ENV = "NBOOK_OFFICIAL_MARKET_KEYS";
+const OFFICIAL_INDEX_PATH = "/official.json";
 
 /** 索引的模式标记（`marketSchema`）。 */
 const MARKET_SCHEMA = "nbook.marketplace/v1";
@@ -40,6 +44,10 @@ export interface FakeMarket {
     readonly requests: ReadonlyArray<string>;
     /** 放（或换）一份文档：对象按 JSON 写出，字节原样（插件包）。 */
     put(path: string, body: unknown): void;
+    /** 把这个假市场当官方市场接入的环境变量。 */
+    officialEnv(): Record<string, string>;
+    /** 之后的签名换一把被测进程不认识的钥（模拟别人换掉了索引）。 */
+    signWithUnknownKey(): void;
     stop(): Promise<void>;
 }
 
@@ -47,17 +55,24 @@ export interface FakeMarket {
 export async function startFakeMarket(): Promise<FakeMarket> {
     const documents = new Map<string, unknown>();
     const requests: string[] = [];
+    const trusted = generateSigningKey();
+    let signingKey = trusted.privateKeyPem;
+    const bytesOf = (body: unknown): Uint8Array => (body instanceof Uint8Array ? body : new TextEncoder().encode(JSON.stringify(body)));
+    const documentAt = (path: string): unknown => {
+        const index = documents.get(OFFICIAL_INDEX_PATH);
+        if (path === `${OFFICIAL_INDEX_PATH}.sig` && index !== undefined) return signIndex(MARKETPLACE_SIGNATURE, {indexBytes: bytesOf(index), privateKeyPem: signingKey, generatedAtMs: Date.now()});
+        return documents.get(path);
+    };
     const server = createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://fake.invalid").pathname;
         requests.push(`${request.method ?? "GET"} ${path}`);
-        const body = documents.get(path);
+        const body = documentAt(path);
         if (body === undefined || request.method !== "GET") {
             response.writeHead(404, {"content-type": "text/plain; charset=utf-8"});
             return void response.end("Not Found");
         }
-        const bytes = body instanceof Uint8Array;
-        response.writeHead(200, {"content-type": bytes ? "application/octet-stream" : "application/json; charset=utf-8"});
-        response.end(bytes ? body : JSON.stringify(body));
+        response.writeHead(200, {"content-type": body instanceof Uint8Array ? "application/octet-stream" : "application/json; charset=utf-8"});
+        response.end(bytesOf(body));
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const origin = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
@@ -66,6 +81,10 @@ export async function startFakeMarket(): Promise<FakeMarket> {
         requests,
         put(path, body) {
             documents.set(path, body);
+        },
+        officialEnv: () => ({[OFFICIAL_MARKET_URL_ENV]: `${origin}${OFFICIAL_INDEX_PATH}`, [OFFICIAL_MARKET_KEYS_ENV]: JSON.stringify([{generation: 1, publicKey: trusted.publicKey.text}])}),
+        signWithUnknownKey: () => {
+            signingKey = generateSigningKey().privateKeyPem;
         },
         async stop() {
             server.closeAllConnections();

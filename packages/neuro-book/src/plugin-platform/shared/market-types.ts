@@ -81,14 +81,17 @@ export type MarketSearchOutput = Static<typeof MarketSearchOutputSchema>;
 
 /**
  * 市场方法的失败码（plugin-marketplace 的“失败与恢复”），按方法分组，调用方的联合类型里没有不可能的分支。
- * `market-unreachable`、`index-invalid`、`market-exists`、`source-invalid` 只在添加时出现；刷新失败不是方法的失败，记在各市场的结果里。
+ * `market-unreachable`、`index-invalid`、两个签名的码、`market-exists`、`source-invalid`、`public-key-invalid` 只在添加时出现；刷新失败不是方法的失败，记在各市场的结果里。
  */
 export const marketsFileFailureDetails = {"markets-file-failed": FailureDetail} as const;
 export const marketAddFailureDetails = {
     "market-unreachable": FailureDetail,
     "index-invalid": FailureDetail,
+    "index-signature-invalid": FailureDetail,
+    "index-expired": FailureDetail,
     "market-exists": FailureDetail,
     "source-invalid": FailureDetail,
+    "public-key-invalid": FailureDetail,
     "markets-file-failed": FailureDetail,
 } as const;
 export const marketRemoveFailureDetails = {

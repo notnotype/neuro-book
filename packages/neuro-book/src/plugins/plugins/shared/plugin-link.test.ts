@@ -202,6 +202,7 @@ describe("添加市场链接（plugin-marketplace 输出 17）", () => {
         ["file: 地址", marketAdd("file:///etc/passwd"), "address-rejected"],
         ["重复的 url", "nbook://market/add?url=https://a.example/i.json&url=https://b.example/i.json", "bad-params"],
         ["多出别的参数", "nbook://market/add?url=https://a.example/i.json&x=1", "bad-params"],
+        ["带公钥（链接不能替用户指定信任哪把钥，公钥只能自己填）", "nbook://market/add?url=https://a.example/i.json&key=ed25519:AAAA", "bad-params"],
         ["值为空", marketAdd(""), "bad-params"],
         ["参数名是 source", "nbook://market/add?source=https://a.example/i.json", "bad-params"],
         ["带 # 片段", marketAdd("https://example.com/i.json#x"), "fragment"],

@@ -1,11 +1,12 @@
 /**
  * 市场源文件 `<状态根>/plugin-sources/markets.json`（docs/specs/runtime/plugin-marketplace.md 的“副作用与数据”）：官方市场的启停与
- * 用户添加的第三方市场（key、地址、添加时刻）。服务端与命令行都写它，写入经 `replaceLocked`（`markets.ts`）；这里只管形状、
+ * 用户添加的第三方市场（key、地址、添加时刻、可选的公钥）。服务端与命令行都写它，写入经 `replaceLocked`（`markets.ts`）；这里只管形状、
  * 读取与 key 的取法。
  *
  * 文件读不懂时整体不可用，调用方不得覆盖它：市场列表是用户亲手加的，悄悄覆盖等于丢了它们。
  */
 
+import {parsePublicKey} from "@notnotype/nb-plugin-format/signature";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
@@ -26,6 +27,8 @@ export interface MarketSource {
     readonly url: string;
     /** 添加的时刻，ISO 8601。 */
     readonly addedAt: string;
+    /** 添加时填的公钥（`ed25519:<base64>`）：有它就按签名刷新；没有这个字段就不验。 */
+    readonly publicKey?: string;
 }
 
 export interface MarketSources {
@@ -36,9 +39,9 @@ export interface MarketSources {
 export const EMPTY_SOURCES: MarketSources = Object.freeze({official: Object.freeze({enabled: true}), markets: Object.freeze([])});
 
 const SourcesSchema = (profile: PlatformProfile) => Type.Object({
-    schema: Type.Literal(profile.marketSourcesSchema),
+    schema: Type.Union([Type.Literal(profile.marketSourcesSchema), Type.Literal(profile.marketSourcesLegacySchema)]),
     official: Type.Object({enabled: Type.Boolean()}),
-    markets: Type.Array(Type.Object({key: Type.String({pattern: MARKET_KEY_PATTERN.source}), url: Type.String({minLength: 1}), addedAt: Type.String()})),
+    markets: Type.Array(Type.Object({key: Type.String({pattern: MARKET_KEY_PATTERN.source}), url: Type.String({minLength: 1}), addedAt: Type.String(), publicKey: Type.Optional(Type.String())})),
 });
 
 export type SourcesRead = {readonly ok: true; readonly sources: MarketSources} | {readonly ok: false; readonly detail: string};
@@ -61,8 +64,10 @@ export function parseSources(profile: PlatformProfile, text: string | null): Sou
     for (const market of parsed.markets) {
         if (keys.has(market.key)) return {ok: false, detail: `市场源文件里的 key 重复或占用了官方市场的名字：${market.key}`};
         keys.add(market.key);
+        // 公钥读不懂时整份不用：当作没写会让这个市场悄悄变成不验签。
+        if (market.publicKey !== undefined && parsePublicKey(market.publicKey) === null) return {ok: false, detail: `市场 ${market.key} 的公钥写法不对`};
     }
-    return {ok: true, sources: {official: parsed.official, markets: parsed.markets.map(({key, url, addedAt}) => ({key, url, addedAt}))}};
+    return {ok: true, sources: {official: parsed.official, markets: parsed.markets.map(({key, url, addedAt, publicKey}) => ({key, url, addedAt, ...(publicKey === undefined ? {} : {publicKey})}))}};
 }
 
 export function serializeSources(profile: PlatformProfile, sources: MarketSources): string {

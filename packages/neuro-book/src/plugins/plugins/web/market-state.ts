@@ -190,13 +190,14 @@ export function useMarkets(options: MarketStateOptions) {
     /**
      * 添加第三方市场：成功交回 `null`，失败交回原因（写在添加框里，框不关）。服务端取索引并校验之后才写入，所以这一步可能要几秒。
      */
-    async function add(source: string): Promise<string | null> {
-        if (working.value) return "";
+    async function add(source: string, publicKey?: string): Promise<{readonly code: string; readonly reason: string} | null> {
+        const unloaded = {code: "", reason: ""};
+        if (working.value) return unloaded;
         writing.value = true;
-        const result = await client.add({source}, {signal});
+        const result = await client.add({source, ...(publicKey === undefined ? {} : {publicKey})}, {signal});
         writing.value = false;
-        if (signal.aborted) return "";
-        if (!result.ok) return options.reasonOf(result.code, result.detail);
+        if (signal.aborted) return unloaded;
+        if (!result.ok) return {code: result.code, reason: options.reasonOf(result.code, result.detail)};
         justUpdated.value = withKey(justUpdated.value, result.value.market.key, true);
         await load();
         options.onChanged();

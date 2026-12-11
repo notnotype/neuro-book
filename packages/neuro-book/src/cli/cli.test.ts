@@ -27,6 +27,7 @@ import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 import {PLUGIN_SOURCES_TEST_ENV} from "nbook/plugins/plugins/shared/settings";
 import {FAKE_ATOM_TAGS, FakeGithub} from "nbook/plugin-platform/testing/fake-github";
 import {FakeMarket, marketIndexDocument} from "nbook/plugin-platform/testing/fake-market";
+import {generateSigningKey} from "@notnotype/nb-plugin-format/signature";
 import {publish} from "nbook/plugin-platform/testing/market-packages";
 
 import {buildCli} from "./testing/build-cli";
@@ -1162,6 +1163,23 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         expect(await json(["plugin", "market", "remove", "alpha", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "market-missing"}});
     }, 90_000);
 
+    it("add --key：按给出的公钥校验这个市场的签名；公钥写法不对、签名对不上都不写，对得上时连公钥一起记下", async () => {
+        const market = fake();
+        market.put("/alpha.json", {body: index("alpha")});
+        const signer = generateSigningKey();
+        market.sign("/alpha.json", {format: NEUROBOOK_PROFILE.marketSignature, privateKeyPem: signer.privateKeyPem});
+        const root = nextRoot();
+        await writeMirrors(root, market);
+        const add = (key: string) => json(["plugin", "market", "add", "https://market.example/alpha.json", "--key", key, "--yes", "--state-root", root]);
+
+        expect(await add("ed25519:abc")).toMatchObject({exit: 1, result: {ok: false, code: "public-key-invalid"}});
+        expect(await add(generateSigningKey().publicKey.text)).toMatchObject({exit: 1, result: {ok: false, code: "index-signature-invalid"}});
+        expect(await stat(join(root, "plugin-sources", "markets.json")).then(() => "exists", () => "missing")).toBe("missing");
+
+        expect(await add(signer.publicKey.text)).toMatchObject({exit: 0, result: {ok: true, market: {key: "alpha", state: "fresh"}}});
+        expect(await sourcesOf(root)).toMatchObject([{key: "alpha", publicKey: signer.publicKey.text}]);
+    }, 90_000);
+
     it("refresh 有成功也有失败：任一市场失败就以 1 退出，码取第一个失败的，结果仍逐个列出；只刷新好的那个以 0 退出", async () => {
         const market = fake();
         market.put("/alpha.json", {body: index("alpha")});
@@ -1200,7 +1218,7 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         expect(await json(["plugin", "market", "refresh", "official", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, results: [{key: "official", kind: "unavailable"}]}});
         expect(market.requests).toEqual([]);
 
-        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        const env = {...market.officialEnv(NEUROBOOK_PROFILE, `${market.origin}/official.json`), [PLUGIN_SOURCES_TEST_ENV]: "1"};
         expect(await json(["plugin", "market", "refresh", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, results: [{key: "official", kind: "updated", pluginCount: 1}]}});
         expect((await json(["plugin", "market", "list", "--state-root", root], env)).result).toMatchObject({markets: [{key: "official", state: "fresh"}]});
 
@@ -1228,7 +1246,7 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         withPackages(market, "/two.json", "two", {"example.both": ["2.0.0"]});
         const root = nextRoot();
         await writeInstallMirrors(root, market);
-        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        const env = {...market.officialEnv(NEUROBOOK_PROFILE, `${market.origin}/official.json`), [PLUGIN_SOURCES_TEST_ENV]: "1"};
         for (const name of ["one", "two"]) expect((await json(["plugin", "market", "add", `https://market.example/${name}.json`, "--yes", "--state-root", root], env)).exit).toBe(0);
 
         const official = await json(["plugin", "install", "example.official-demo", "--state-root", root], env);
@@ -1253,7 +1271,7 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         ]})});
         const root = nextRoot();
         await writeInstallMirrors(root, market);
-        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        const env = {...market.officialEnv(NEUROBOOK_PROFILE, `${market.origin}/official.json`), [PLUGIN_SOURCES_TEST_ENV]: "1"};
 
         // 还没有缓存：不联网，也不是失败。
         expect(await json(["plugin", "search", "notes", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true, total: 0, items: []}});
@@ -1288,7 +1306,7 @@ describe("nbook plugin market（plugin-marketplace 输出 2 到 5、16，验收 
         publishIndex([]);
         const root = nextRoot();
         await writeInstallMirrors(root, market);
-        const env = {NBOOK_OFFICIAL_MARKET_URL: `${market.origin}/official.json`, [PLUGIN_SOURCES_TEST_ENV]: "1"};
+        const env = {...market.officialEnv(NEUROBOOK_PROFILE, `${market.origin}/official.json`), [PLUGIN_SOURCES_TEST_ENV]: "1"};
         expect(await json(["plugin", "install", "example.official-demo", "--state-root", root], env)).toMatchObject({exit: 0, result: {ok: true}});
         const noticesOf = async (): Promise<Array<{id: string; market: string; reason: string; ackedAt: number | null}>> => (JSON.parse(await readFile(join(root, "plugin-sources", "ban-notices.json"), "utf8")) as {items: Array<{id: string; market: string; reason: string; ackedAt: number | null}>}).items;
 

@@ -26,7 +26,7 @@ let world: MarketsWorld;
 let markets: Markets;
 beforeEach(async () => {
     world = await marketsWorld();
-    markets = world.build({mirrors: world.mirrorOf("off.example", "m1.example", "m2.example", "pkg.example"), env: {ACME_OFFICIAL_MARKET_URL: OFFICIAL_URL}});
+    markets = world.build({mirrors: world.mirrorOf("off.example", "m1.example", "m2.example", "pkg.example"), env: world.officialEnv("/off.json", OFFICIAL_URL)});
 });
 afterEach(async () => {
     await world.cleanup();
@@ -66,6 +66,14 @@ async function fillOf(acquisition: Acquisition): Promise<string> {
     await acquisition.fill(join(directory, "package"), new AbortController().signal);
     return join(directory, "package");
 }
+
+describe("签名不对", () => {
+    it("官方市场没有缓存、签名验不过：安装报 index-signature-invalid，不说成取不到（输出 18）", async () => {
+        putIndex("/off.json", "official", {"example.notes": [["1.0.0"]]});
+        world.market.put("/off.json.sig", {body: "{}"});
+        expect(await acquire(spec("example.notes", {market: "official"}))).toMatchObject({ok: false, code: "index-signature-invalid"});
+    });
+});
 
 describe("只写 id", () => {
     it("官方市场有就只用官方：来源记录是官方索引的地址与包的 sha256，不要用户确认，也不为第三方联网", async () => {

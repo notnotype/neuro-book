@@ -26,7 +26,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {PACKAGE_ROOT, track} from "./fixtures";
 import type {ProcessHandle} from "./fixtures";
-import {marketIndex, OFFICIAL_MARKET_URL_ENV, PLUGIN_SOURCES_TEST_ENV, publishVersion, startFakeMarket, writeMarketSettings} from "./support/fake-market";
+import {marketIndex, PLUGIN_SOURCES_TEST_ENV, publishVersion, startFakeMarket, writeMarketSettings} from "./support/fake-market";
 import type {FakeMarket, MarketBanSpec, MarketVersionSpec} from "./support/fake-market";
 
 const NBOOK = join("dist", "server", "nbook.js");
@@ -83,7 +83,7 @@ interface World {
 }
 
 /**
- * 新场地：登记作品、写镜像表。`official` 为假时不设官方市场地址的环境变量（官方站“尚未开放”）。
+ * 新场地：登记作品、写镜像表。`official` 为假时不设官方市场的环境变量（官方站“尚未开放”）。
  * 被测进程带假市场的放行开关；遥测关闭，不取在线模型目录。
  */
 async function newWorld(options: {readonly official?: boolean} = {}): Promise<World> {
@@ -99,7 +99,7 @@ async function newWorld(options: {readonly official?: boolean} = {}): Promise<Wo
         ...process.env,
         HOME: tmp,
         [PLUGIN_SOURCES_TEST_ENV]: "1",
-        ...(officialUrl === null ? {} : {[OFFICIAL_MARKET_URL_ENV]: officialUrl}),
+        ...(options.official === false ? {} : market.officialEnv()),
         NBOOK_TELEMETRY: "off",
         NBOOK_WEB_ROOT: "dist/web",
         NBOOK_MODELS_CATALOG_URL: "",
@@ -474,6 +474,29 @@ test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“
     await expect(railItem(page, id)).not.toHaveAttribute("data-plugin-status", "banned");
     await stop(page, second);
     expect(problems).toEqual([]);
+});
+
+test("官方索引的签名对不上（验收 11 的界面部分）：刷新后官方行是旧副本并写明签名没通过，缓存里的插件照常搜得到，新索引里的搜不到", async ({page}) => {
+    const kept = "acme.signed-kept";
+    const injected = "acme.signed-injected";
+    const world = await newWorld();
+    const first = {id: kept, displayName: "Signed Kept", versions: [{id: kept, version: "1.0.0"}]};
+    putOfficial(world, [first]);
+    const {server} = await openFresh(page, world);
+    await openMarketPage(page);
+    await refreshMarket(page, "official");
+
+    world.market.signWithUnknownKey();
+    putOfficial(world, [first, {id: injected, displayName: "Signed Injected", versions: [{id: injected, version: "1.0.0"}]}]);
+    const row = marketRow(page, "official");
+    await row.locator("[data-plugin-market-refresh]").click();
+    await expect(row).toHaveAttribute("data-plugin-market-state", "stale");
+    await expect(row.locator("[data-plugin-market-state-text]")).toContainText("签名校验没通过");
+    await search(page, "signed-kept");
+    await expect(resultOf(page, kept)).toBeVisible();
+    await search(page, "signed-injected");
+    await expect(page.locator("[data-plugin-market-empty]")).toBeVisible();
+    await stop(page, server);
 });
 
 test("官方市场上线前（验收 3 的界面部分）：没有环境变量时官方行写尚未开放，不发请求；官方行没有移除，有停用", async ({page}) => {

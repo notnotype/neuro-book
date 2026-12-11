@@ -303,9 +303,12 @@
         "source-not-built": "The selected version has no built plugin",
         "market-unreachable": "Could not get the market index. Check the address, network or mirrors",
         "index-invalid": "The market index is invalid. Contact the market maintainer",
+        "index-signature-invalid": "Index signature check failed",
+        "index-expired": "Index expired; check your clock",
+        "public-key-invalid": "Bad public key: paste the whole ed25519: string",
         "market-missing": "The market this plugin came from was removed. Add the market again, or install from another source",
         "source-ambiguous": "Several third-party markets have this plugin. Write it as <market>:<plugin id>",
-        "markets-file-failed": "The market list file could not be read or written",
+        "markets-file-failed": "The market data files could not be read or written",
         "market-exists": "This marketplace is already added",
         "market-official": "The official marketplace cannot be removed. Turn it off instead",
         "rateLimitedUntil": "The source is rate limiting requests. Try again after {{time}}"
@@ -371,6 +374,9 @@
             "title": "Add third-party marketplace",
             "field": "Marketplace index address",
             "placeholder": "https://example.com/nbook-marketplace.json or shufang/plugins",
+            "keyField": "Public key (optional)",
+            "keyPlaceholder": "ed25519:…",
+            "keyMismatch": "The signature does not match this public key; check you copied all of it",
             "fetching": "Fetching and validating the marketplace index…",
             "confirm": "Add marketplace",
             "confirming": "Fetching…"

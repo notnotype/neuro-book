@@ -299,6 +299,8 @@ export const sourceFailureDetails = {
     /** 市场（plugin-marketplace 的“失败与恢复”）：取不到索引、索引不合格、来源市场已被移除、几个第三方市场都有这个 id。 */
     "market-unreachable": FailureDetail,
     "index-invalid": FailureDetail,
+    "index-signature-invalid": FailureDetail,
+    "index-expired": FailureDetail,
     "market-missing": FailureDetail,
     "source-ambiguous": FailureDetail,
     "markets-file-failed": FailureDetail,
