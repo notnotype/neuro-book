@@ -30,6 +30,21 @@ updated: 2026-12-11
 - 2026-12-09 经 nbdev 新建。
 - 2026-12-11 调研完、写出 [plan.md](plan.md)；开发者 2026-12-11 答“可以”，第 0 节四条按推荐定：清单 `hostFeatures` 由构建自动补内置贡献点、作者手写字段级特性；没写的旧插件不检查；缺特性沿用 `incompatible-engine`；主题只忽略不认识的字段。用词：“宿主能力”在仓库里已指宿主给插件的服务，本 Task 的东西改叫“宿主特性”，清单字段 `hostFeatures`。
 
+- 执行位置：`.worktree/w00038-t07-host-features`，分支 `feat/w00038-t07-host-features`。
+- 2026-12-11 S1 到 S3 完成：
+  - S1 `428546954`：主题贡献点用运行时的 `complete` 钩子去掉不认识的字段（`Value.Clean`），被去掉的路径挂在补好的声明上，浏览器端主题目录记诊断 `workbench.theme.unknown-fields`；主题包导入同样宽容。
+  - S2 `e1c1c567a`：清单 `hostFeatures`（nb-runtime 读与校验）；平台档案的宿主特性表 `HOST_FEATURES`（59 个内置贡献点，`host-features.test.ts` 与内置定义核对）；`hostAccepts`、`hostMismatch` 取代各调用点的版本判断。
+  - S3 `45cb96a64`：构建自动补贡献到的内置贡献点，作者手写的表外名字给警告；包说明带 `hostFeatures`。作者文档 `af5d1cc63`。
+  - 用冬季主题 v0.1.2 的真实发布包核对：[`evidences/winter-glass-probe.txt`](evidences/winter-glass-probe.txt)。
+  - 快速审查（Sonnet）[`evidences/impl-review-r1.md`](evidences/impl-review-r1.md) 4 条，无阻塞。修正 `9a2eecd10`：
+    - 第 1 条：市场搜索结果带缺的宿主特性，市场页与 `plugin search` 写“需要 X，当前 NeuroBook 没有”。插件页与 `outdated` 的“要求更新的 NeuroBook”不改，记为已知限制：检查更新只存版本号不存原因，补原因要改持久格式，只有分叉版插件出新版时才碰到。
+    - 第 2 条：补市场搜索（经真实索引读取）、包说明解析、GitHub 检查更新的用例。
+    - 第 3 条：旧的 git 结论没有 `hostFeatures` 时当作没有缓存、重取。
+    - 第 4 条不改：构建对作者手写的条数上限没有前置检查，超限时生成清单那一步照样报错，只是报得晚。
+  - Spec（planned）：`theme/skins.md`、`theme/editor.md`、`runtime/plugin-manifest.md`、`plugin-install.md`、`plugin-sources.md`、`plugin-marketplace.md`、`plugin-api.md`。
+  - 验证：`test:affected --typecheck` 全过（修正前）；修正后改动文件的测试与三份类型检查通过（vue-tsc 在高负载下内存不够，加大堆后通过；browser-test 一份的成片假错是过期的增量缓存，清掉后通过）。
+
 ## 下一步
 
-1. 按切片实施：S1 主题宽容读取，S2 宿主特性表与兼容判断，S3 构建、打包与显示。
+1. 合入前跑 `themes.e2e.ts`、`plugin-sources.e2e.ts`（负载降下来后在后台跑）。
+2. 开发者同意后合入，晋升 Spec。

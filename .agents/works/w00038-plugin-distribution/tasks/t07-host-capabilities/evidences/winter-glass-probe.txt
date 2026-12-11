@@ -1,0 +1,11 @@
+用真实发布包核对宽容读取与兼容判断（2026-12-11，分支 feat/w00038-t07-host-features 的 af5d1cc63）
+
+包：Danieldexter/nbook-winter-glass 的 Release v0.1.2 附件 winter-glass-0.1.2-christmas.zip（prox gh release download），解开后读 package.json。
+做法：临时测试（跑完删掉）在真实内核（createApplication，浏览器位置）里登记 nbook.workbench 的 themesPoint 与这个包清单里的主题贡献。
+
+结果：
+- manifestFormat.read：清单有效；hostFeatures 为 []；hostAccepts(NEUROBOOK_PROFILE) 为 true（旧插件不检查，计划第 0 节第 2 条）。
+- 主题 danieldexter.winter-glass.winter 被接受；ignoredThemeFields = ["stageProvider", "dark.glass", "light.glass"]；dark.colors 保留 32 项。
+- 假设清单写了 hostFeatures ["workbench.theme-stages", "workbench.themes"]：hostMismatch = “需要 workbench.theme-stages，当前 NeuroBook 没有”。
+
+未验证：开发服务上装这个包、在设置里选主题看配色（由 themes.e2e 与上面的内核测试覆盖登记与列表；浏览器入口因导入官方 SDK 没有的 stageProvider 激活失败，不在本 Task 范围）。
