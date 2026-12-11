@@ -20,6 +20,7 @@ import {
     holdCaret,
     holdSelection,
     insertSlashBlock,
+    isAllowedHref,
     linksTouching,
     listComments,
     markdownEditingActions,
@@ -46,7 +47,7 @@ import {createCommentLineAnchor, createNodeTopAnchor, createPosAnchor, createSel
 import type {VirtualAnchor} from "./editor-anchors";
 import {clearStudioKeyHandlers, setStudioKeyHandlers} from "./editor-keys";
 import {isImeKeydown, RELOAD_TRANSACTION_META, trackComposition} from "./editor-model";
-import {isSiteAllowedHref} from "./editor-language";
+import {SITE_LINK_PROTOCOLS} from "./editor-language";
 import {EMPTY_SNAPSHOT, filterSlashCommands, normalizeAlignOption, normalizeCalloutKind, SLASH_COMMANDS, SLASH_GROUPS} from "./editor-tools-model";
 import type {ActiveDialectBlock, AlignOption, CalloutKind, EditorToolbarSnapshot, HeadingId, SlashGroupId} from "./editor-tools-model";
 
@@ -389,13 +390,12 @@ export function useEditorTools(options: EditorToolsOptions) {
     }
 
     /**
-     * 确认链接：地址不在 `http`、`https`、`mailto` 里不执行（卡里已按同一规则禁用确认，这里是不依赖 nb-markdown 内部实现的最后一道），
-     * 执行没成功时卡不关，显示失败反馈，作者改地址后清除。
+     * 确认链接：地址不在站点的协议名单里不执行（卡里已按同一规则禁用确认），执行没成功时卡不关，显示失败反馈，作者改地址后清除。
      */
     function handleLinkSave(payload: {href: string; label: string}): void {
         const instance = editor.value;
         if (instance === null) return;
-        if (!isSiteAllowedHref(payload.href)) {
+        if (!isAllowedHref(payload.href, SITE_LINK_PROTOCOLS)) {
             linkFailure.value = "rejected";
             return;
         }

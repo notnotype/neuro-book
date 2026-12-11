@@ -8,6 +8,7 @@
  * 5. 链接读写卡（协议限定为 http、https、mailto，没写进文档时显示失败反馈）。
  * 它只画状态、发事件，不碰编辑器；状态与处理函数在 `use-editor-tools.ts`。
  */
+import {isAllowedHref} from "@notnotype/nb-markdown/editor";
 import type {CommentInfo} from "@notnotype/nb-markdown/editor";
 import {AnchoredPopover, Badge, Button, IconButton, Input, SegmentedControl, Select, Separator, SuggestionMenu, Textarea, Tooltip} from "@notnotype/nb-ui/components";
 import type {SegmentedControlOption, SegmentedControlValue, SelectOption, SuggestionMenuGroup} from "@notnotype/nb-ui/components";
@@ -17,7 +18,7 @@ import type {Ref} from "vue";
 import {useNovelsText} from "../../text";
 import {compactBoundary} from "./editor-anchors";
 import type {VirtualAnchor} from "./editor-anchors";
-import {isSiteAllowedHref} from "./editor-language";
+import {SITE_LINK_PROTOCOLS} from "./editor-language";
 import {isImeKeydown} from "./editor-model";
 import {ALIGN_ITEMS, CALLOUT_KINDS} from "./editor-tools-model";
 import type {ActiveDialectBlock, AlignOption, CalloutKind} from "./editor-tools-model";
@@ -112,8 +113,8 @@ const inputSize = computed<"sm" | "touch">(() => (props.touch ? "touch" : "sm"))
 const activeComment = computed<CommentInfo | null>(() => props.commentItems[props.commentCursorIndex] ?? props.commentItems[0] ?? null);
 const capStyle = computed(() => (props.overlayCapPx > 0 ? {maxWidth: `${props.overlayCapPx}px`} : undefined));
 const linkTrimmed = computed(() => linkHrefDraft.value.trim());
-const linkInvalid = computed(() => linkTrimmed.value !== "" && !isSiteAllowedHref(linkTrimmed.value));
-const linkCanSubmit = computed(() => linkTrimmed.value !== "" && isSiteAllowedHref(linkTrimmed.value));
+const linkInvalid = computed(() => linkTrimmed.value !== "" && !isAllowedHref(linkTrimmed.value, SITE_LINK_PROTOCOLS));
+const linkCanSubmit = computed(() => linkTrimmed.value !== "" && isAllowedHref(linkTrimmed.value, SITE_LINK_PROTOCOLS));
 const linkErrorText = computed(() => {
     if (linkInvalid.value) return t("studio.editor.tools.linkCard.protocolError");
     return props.linkFailure === "rejected" ? t("studio.editor.tools.linkCard.rejected") : "";

@@ -3,7 +3,7 @@ import "@notnotype/nb-markdown/markdown.css";
 
 import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
 import {defaultChipEnv} from "@notnotype/nb-markdown/chip";
-import {createMarkdownEditorExtensions, imageFilesOf, listComments} from "@notnotype/nb-markdown/editor";
+import {createMarkdownEditorExtensions, imageFilesOf, listComments, MARKDOWN_HOST_TRANSACTION} from "@notnotype/nb-markdown/editor";
 import {codecFor} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, SourceMap} from "@notnotype/nb-markdown/language";
 import {NOVELS_LIMITS} from "@notnotype/nb-site-novels-contract/constants";
@@ -15,7 +15,7 @@ import {markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 
 import {useNovelsText} from "../../text";
 import {StudioEditorKeys} from "./editor-keys";
-import {HOST_TRANSACTION_META, restrictLinks, sanitizePastedHtml, siteMarkdownLanguage} from "./editor-language";
+import {sanitizePastedHtml, SITE_LINK_PROTOCOLS, siteMarkdownLanguage} from "./editor-language";
 import {countCodePoints, RELOAD_TRANSACTION_META, trackComposition, WORD_COUNT_DEBOUNCE_MS, WRITE_DEBOUNCE_MS} from "./editor-model";
 import type {StudioEditorFlushResult, StudioEditorStats} from "./editor-model";
 
@@ -111,7 +111,7 @@ function quietly(change: (tr: Transaction) => void, extraMeta?: string): void {
         const tr = editor.state.tr;
         change(tr);
         tr.setMeta("addToHistory", false);
-        tr.setMeta(HOST_TRANSACTION_META, true);
+        tr.setMeta(MARKDOWN_HOST_TRANSACTION, true);
         if (extraMeta !== undefined) tr.setMeta(extraMeta, true);
         if (tr.steps.length > 0) editor.view.dispatch(tr);
     } finally {
@@ -252,18 +252,17 @@ onMounted(() => {
     const created = new Editor({
         element: mount.value,
         extensions: [
-            ...restrictLinks(
-                createMarkdownEditorExtensions({
-                    language,
-                    placeholder: t("studio.editor.placeholder"),
-                    host: {base: () => null, assets: null, chips: defaultChipEnv},
-                    commentMarkerLabel: t("studio.editor.commentMarker"),
-                    // 站点不收图片与表情，章节没有 frontmatter（`---` 是场景分隔，输出 26a）。
-                    imagePaste: false,
-                    stickers: false,
-                    frontmatter: false,
-                }),
-            ),
+            ...createMarkdownEditorExtensions({
+                language,
+                placeholder: t("studio.editor.placeholder"),
+                host: {base: () => null, assets: null, chips: defaultChipEnv},
+                commentMarkerLabel: t("studio.editor.commentMarker"),
+                // 站点不收图片与表情，章节没有 frontmatter（`---` 是场景分隔），链接只认三种协议（输出 26a）。
+                imagePaste: false,
+                stickers: false,
+                frontmatter: false,
+                linkProtocols: SITE_LINK_PROTOCOLS,
+            }),
             StudioEditorKeys,
         ],
         // 节点视图在读入文档时建，宿主要先放好：先以空文档建编辑器，再换成读入的文档。

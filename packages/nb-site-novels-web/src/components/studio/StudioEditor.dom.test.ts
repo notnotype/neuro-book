@@ -499,13 +499,13 @@ describe("粘贴与链接（输出 26a）", () => {
         };
         const link = (editor: Editor, href: string, label?: string): boolean => markdownEditingActions.link!.run(editor, {href, label});
 
-        it("选中文字设 ftp、paragraph、file 地址：事务被拒，文档不变；设 https 通过", () => {
+        it("选中文字设 ftp、paragraph、file 地址：动作返回 false，文档不变；设 https 通过", () => {
             const opened = open("一句话\n");
             for (const href of ["ftp://example.com/a", "paragraph://41.20", "file:///etc/passwd"]) {
                 opened.editor.commands.selectAll();
                 const before = opened.editor.state.doc;
-                link(opened.editor, href);
-                expect({href, links: linkHrefs(opened.editor), same: opened.editor.state.doc === before}).toEqual({href, links: [], same: true});
+                const ran = link(opened.editor, href);
+                expect({href, ran, links: linkHrefs(opened.editor), same: opened.editor.state.doc === before}).toEqual({href, ran: false, links: [], same: true});
             }
             opened.editor.commands.selectAll();
             expect(link(opened.editor, "https://example.com/")).toBe(true);
@@ -543,6 +543,21 @@ describe("粘贴与链接（输出 26a）", () => {
             opened.reload("换稿[出处](ftp://x/y)\n");
             expect(linkHrefs(opened.editor)).toEqual(["ftp://x/y"]);
         });
+    });
+
+    it("读入的不规范链接在稿面与复制出的内容里不带地址；纯文字网址与打字也造不出名单外的链接", () => {
+        const opened = open("旧[出处](paragraph://41.20)与[坏](javascript:alert(1))。\n");
+        const {view} = opened.editor;
+        expect([...view.dom.querySelectorAll("a")].map((anchor) => anchor.getAttribute("href"))).toEqual(["", ""]);
+        opened.editor.commands.selectAll();
+        const copied = view.serializeForClipboard(opened.editor.state.selection.content());
+        expect(`${copied.dom.innerHTML}\n${copied.text}`).not.toMatch(/javascript:|paragraph:/u);
+
+        const blank = open("\n");
+        blank.editor.view.pasteText("ftp://example.com/a");
+        typeText(blank.editor, " [甲](javascript:alert(1)) ");
+        expect(JSON.stringify(blank.editor.getJSON())).not.toContain("\"type\":\"link\"");
+        expect(blank.editor.getText()).toContain("ftp://example.com/a");
     });
 
     it("读入的草稿里已有的不规范链接照样原字节写回", async () => {

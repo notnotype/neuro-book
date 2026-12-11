@@ -28,6 +28,13 @@ Markdown 的语言、编解码器与组件；不带编辑器的纯 TS 原样判�
 | `stickers` | 没有 `:` 补全与表情节点视图 | 语言里的表情语法（节点、输入规则、读写）；要完全不认表情，语言里别放它 |
 | `frontmatter` | 打 `---` 回到分割线规则，编辑动作 `properties` 不可用 | 读入时拆不拆由 `createMarkdownLanguage(…, {frontmatter})` 定；语言关了的宿主这里也要关 |
 
+另有 `linkProtocols`（链接的协议白名单，不带冒号），缺省不给：链接只挡 `javascript:`、`vbscript:`、`data:`。给了以后：
+
+- 链接只能是名单里协议的绝对地址（相对地址、`//host`、`#锚点` 也不行；执行类方案列进名单也不放开）。判定函数是 `isAllowedHref(href, protocols)`，链接卡与粘贴清洗用它。
+- `codec.read` 读入的文档里已有的名单外链接保留、写回原字节，页面上与复制出的 HTML 里 `href` 为空。
+- 带名单外链接的事务整笔被拒（撤销重做除外），所以拖动、移动这种旧内容也不生效。宿主自己搬运已有内容的事务（`codec.reload` 换稿、`written.accept` 回填写法）要 `tr.setMeta(MARKDOWN_HOST_TRANSACTION, true)`。
+- 它只管编辑器。发布或展示这份 Markdown 的一方仍要自己净化。
+
 ## 界面文字
 
 组件的文字在本包的目录里（`@notnotype/nb-markdown/locales`，命名空间 `nb-markdown`，源语言 zh-CN），经 nb-ui 的翻译端口（`TEXT_PORT_KEY`，[`ui/i18n`](../../docs/specs/ui/i18n.md)）取：

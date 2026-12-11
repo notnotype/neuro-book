@@ -16,6 +16,7 @@ import {MarkdownImageViews} from "./image-views";
 import {MarkdownImagePaste} from "./image-paste";
 import {MarkdownInlineCodeShortcut} from "./inline-code-shortcut";
 import {MarkdownLinkOpener} from "./link-open";
+import {isAllowedHref, MarkdownLinkPolicy} from "./link-policy";
 import {MarkdownReferenceLinks} from "./reference-links";
 import {MarkdownBlockKeymap} from "./block-actions";
 import {MarkdownSlashTrigger} from "./slash-trigger";
@@ -39,12 +40,19 @@ export interface MarkdownEditorExtensionOptions {
      * 否则第一块里打的 `---` 仍会变成文档属性、随正文写出。
      */
     readonly frontmatter?: boolean;
+    /**
+     * 链接的协议白名单（不带冒号，如 `["http", "https", "mailto"]`）；不给时用缺省规则（见 `link-policy.ts`）。给了它，链接只能是
+     * 名单里协议的绝对地址；宿主搬运已有内容的事务要带 `MARKDOWN_HOST_TRANSACTION`。
+     */
+    readonly linkProtocols?: ReadonlyArray<string>;
 }
 
 export function createMarkdownEditorExtensions(options: MarkdownEditorExtensionOptions): AnyExtension[] {
-    const {host, imagePaste = true, stickers = true, frontmatter = true} = options;
+    const {host, imagePaste = true, stickers = true, frontmatter = true, linkProtocols} = options;
+    // `configure` 出一份副本：语言（连同核心语法的扩展）全应用共用，不能改它本身。
+    const syntax = linkProtocols === undefined ? options.language.extensions : options.language.extensions.map((extension) => (extension.name === "link" ? extension.configure({isAllowedUri: (url: string) => isAllowedHref(url, linkProtocols)}) : extension));
     return [
-        ...options.language.extensions,
+        ...syntax,
         MarkdownSlashTrigger,
         ...(stickers ? [MarkdownStickerTrigger] : []),
         MarkdownBlockKeymap,
@@ -58,6 +66,7 @@ export function createMarkdownEditorExtensions(options: MarkdownEditorExtensionO
         MarkdownHeldSelection,
         MarkdownShownComment,
         ...(frontmatter ? [MarkdownFrontmatter] : []),
+        ...(linkProtocols === undefined ? [] : [MarkdownLinkPolicy.configure({protocols: linkProtocols})]),
         ...(options.commentMarkerLabel === null ? [] : [MarkdownCommentMarkers.configure({label: options.commentMarkerLabel})]),
     ];
 }

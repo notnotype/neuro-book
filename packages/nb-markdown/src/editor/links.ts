@@ -8,6 +8,8 @@
 import type {Editor} from "@tiptap/core";
 import type {Mark, MarkType} from "@tiptap/pm/model";
 
+import {isAllowedHref, isSafeHref, linkProtocolsOf} from "./link-policy";
+
 /** 选区碰到的一条完整的链接。 */
 export interface LinkRange {
     readonly from: number;
@@ -15,15 +17,6 @@ export interface LinkRange {
     readonly mark: Mark;
     readonly href: string;
 }
-
-/** 会在页面里执行或带走数据的方案：不写成链接（Tiptap 的默认检查对 `setLink` 之外的写入不起作用，这里自己拦）。 */
-const UNSAFE_SCHEME = /^(?:javascript|vbscript|data):/iu;
-
-/** 浏览器解析地址时会去掉空白与控制字符（`java\tscript:` 与 `javascript:` 同义），所以先去掉再判。 */
-export const isSafeHref = (href: string): boolean => {
-    const bare = href.replace(/[\u0000-\u0020\u007f]/gu, "");
-    return bare !== "" && !UNSAFE_SCHEME.test(bare);
-};
 
 const linkType = (editor: Editor): MarkType | undefined => editor.schema.marks.link;
 
@@ -109,12 +102,14 @@ export function canLink(editor: Editor): boolean {
 
 /**
  * 加链接或改链接：碰到链接时把碰到的每一条整条改成 `href`（保留链接标记上别的属性）；没碰到链接、选着字时给选中的字加链接；
- * 光标处没有链接时插入一段文字（`label`，缺省是地址本身）并让它成为链接。地址不安全（`javascript:` 等）或为空时返回 false。
+ * 光标处没有链接时插入一段文字（`label`，缺省是地址本身）并让它成为链接。地址不安全（`javascript:` 等）、不在编辑器的协议白名单里
+ * 或为空时返回 false。
  */
 export function setLinkHref(editor: Editor, href: string, label?: string): boolean {
     const type = linkType(editor);
     const target = href.trim();
-    if (type === undefined || !isSafeHref(target) || !canLink(editor)) return false;
+    const protocols = linkProtocolsOf(editor);
+    if (type === undefined || !isSafeHref(target) || (protocols !== undefined && !isAllowedHref(target, protocols)) || !canLink(editor)) return false;
     const touched = linksTouching(editor);
     const {state} = editor;
     const {tr} = state;
