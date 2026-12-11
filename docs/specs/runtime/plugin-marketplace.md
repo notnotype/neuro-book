@@ -152,7 +152,7 @@ owners:
     任一步失败都沿用旧缓存，市场源状态按输出 5 记为“旧副本”或“失败”。官方市场开放后一律按这条刷新，没有不验签的退路。
 19. **官方公钥表与代号。** 官方市场只认公钥表里的钥。钥 id 不在表里时，说明写“需要更新 NeuroBook”。客户端接受过代号为 n 的钥签出的官方索引之后，代号小于 n 的钥对官方市场不再有效，重启后也一样。记下的代号与索引地址绑定，缓存损坏或删除不影响它。
 20. **时效。** 签名文件的 `generatedAt` 早于缓存里的，拒收（`index-signature-invalid`，说明写“比已有的索引旧”）；比本机时间晚 24 小时以上的，拒收（`index-expired`，说明提示检查本机时钟）；已过 `validUntil` 的，拒收（`index-expired`）。已缓存的索引过了 `validUntil` 照常使用：浏览、安装、检查更新与封禁都照旧。
-21. **第三方市场的公钥。** 添加市场时可以给公钥，写法 `ed25519:<32 字节公钥的 base64>`：命令行 `plugin market add <地址> --key <公钥>`，插件页“添加市场”对话框里的可选一栏。给了公钥的市场按输出 18 刷新（输出 19 的代号规则不适用），添加时第一次取索引就要验签通过，不通过不写入；没给的照旧不验。要换钥就移除后重新添加。公钥写法不对时报 `source-invalid`，不联网。外部链接添加市场（输出 17）不接受公钥参数，带了就拒收。不信索引或签名文件里自报的公钥。
+21. **第三方市场的公钥。** 添加市场时可以给公钥，写法 `ed25519:<32 字节公钥的 base64>`：命令行 `plugin market add <地址> --key <公钥>`，插件页“添加市场”对话框里的可选一栏。给了公钥的市场按输出 18 刷新（输出 19 的代号规则不适用），添加时第一次取索引就要验签通过，不通过不写入；没给的照旧不验。要换钥就移除后重新添加。公钥写法不对（含空串）时报 `public-key-invalid`，不联网。外部链接添加市场（输出 17）不接受公钥参数，带了就拒收。不信索引或签名文件里自报的公钥。
 22. **测试公钥。** 只有设了 `NBOOK_OFFICIAL_MARKET_URL` 时，`NBOOK_OFFICIAL_MARKET_KEYS` 给出的公钥表才生效，并替换内置的表；没设地址时这个变量被忽略。写法是 JSON 数组 `[{"generation": 1, "publicKey": "ed25519:<base64>"}]`；写错时当作空表（官方市场一把钥也不认）并记诊断。
 23. **签名命令。** 给维护市场的人：
     - `nbooke market keygen [--out <文件>]`：生成一对 Ed25519 钥匙。私钥以 PKCS#8 PEM 写进 `--out`（缺省 `./nbook-market.key`），只有本人可读；文件已在时不覆盖、以失败退出。标准输出给出公钥（`ed25519:<base64>`）与钥 id。私钥就是标准的 Ed25519 PKCS#8 PEM，用别的工具生成的也能用。
@@ -192,12 +192,13 @@ owners:
 | `market-official` | 试图移除官方市场 | 改用停用 |
 | `index-signature-invalid`（planned） | 带签名的市场：签名文件缺失或不合格、钥不认识、验签不过、索引与签名不一致，或比已有的索引旧 | 重试；钥不认识时更新 NeuroBook；第三方市场联系维护者或重新添加 |
 | `index-expired`（planned） | 带签名的市场：索引已过期，或签发时刻比本机时间晚太多 | 检查本机时钟；联系市场维护者 |
+| `public-key-invalid`（planned） | 添加市场时给的公钥写法不对 | 照 `ed25519:<base64>` 改 |
 | `markets-file-failed` | 市场源文件读不懂或写不进（不覆盖它） | 看说明，修好或移走那个文件 |
-| `source-invalid` | 添加市场时给的既不是合格的地址（见输入的“添加市场的写法”）也不是 `o/r`；（planned）或给的公钥写法不对 | 改写法 |
+| `source-invalid` | 添加市场时给的既不是合格的地址（见输入的“添加市场的写法”）也不是 `o/r` | 改写法 |
 
 ## 边界与兼容
 
-- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。（planned）签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。（planned）远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid` 与 `index-expired`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
+- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。（planned）签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。（planned）远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid`、`index-expired` 与 `public-key-invalid`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
 - 远程合同：
   - 新增 `nbook.plugins/markets`（版本 1）：`list`、`add`、`remove`、`setOfficialEnabled`、`refresh`、`browse`、`search`。其中会改东西的方法只允许插件所有者。
   - `nbook.plugins/registry` 升到版本 9：新增 `notices`、`ackNotice` 与事件 `noticesChanged`，列表项加 `banned`。
