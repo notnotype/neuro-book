@@ -1,0 +1,40 @@
+# 推 v<版本> 标签（例如 v0.2.0）时构建、打包，把插件包与包说明 nbook-plugin.json 传到这个标签的 Release。
+# NeuroBook 从 GitHub 安装（nbook plugin install <用户>/<仓库>）时读的就是 Release 里的 nbook-plugin.json，
+# 规则见 SDK 包里 README 的“发布”与插件规范的“发布物”。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      # 锁文件要提交（插件规范“目录结构”）：发出去的包与本机构建用同一套依赖。
+      - run: bun install --frozen-lockfile
+      - name: 标签要与 package.json 的版本一致
+        run: |
+          version=$(bun -p 'require("./package.json").version')
+          if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+            echo "标签 $GITHUB_REF_NAME 与 package.json 的版本 $version 不一致：先改版本号（package.json 与 definePlugin 一起改）再打标签" >&2
+            exit 1
+          fi
+      - run: bun run build
+      - run: bun run pack
+      - name: 传到 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else
+            prerelease=""
+            case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+            gh release create "$GITHUB_REF_NAME" release/* --title "$GITHUB_REF_NAME" --generate-notes $prerelease
+          fi

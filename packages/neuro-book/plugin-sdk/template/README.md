@@ -8,9 +8,9 @@ __DISPLAY_NAME__ 是 NeuroBook 插件 `__ID__`：在侧栏放一个视图，显�
 
 先装 NeuroBook：`bun add -g @notnotype/neuro-book` 装上命令 `nbook`。
 
-从发布页（Release）下载这个插件的压缩包，解压后运行 `nbook plugin install <解压出的目录>`；或者在 NeuroBook 的“设置 → 插件”里点“安装…”，填解压目录在服务端机器上的完整路径并确认。重启 NeuroBook 后生效。
+运行 `nbook plugin install __PUBLISHER__/nbook-__NAME__`，或者在 NeuroBook 的“设置 → 插件”里安装，来源填 `__PUBLISHER__/nbook-__NAME__`，确认后重启 NeuroBook 生效。NeuroBook 从这个仓库的 Release 里选兼容的最新版本；有新版本时插件页会提示更新。
 
-（发布方式定下来之后，这里改成一条从仓库安装的命令。）
+（仓库不在 `github.com/__PUBLISHER__/nbook-__NAME__` 时改掉上面两处地址。）
 
 ## 开发
 
@@ -18,6 +18,7 @@ __DISPLAY_NAME__ 是 NeuroBook 插件 `__ID__`：在侧栏放一个视图，显�
 2. 开发循环：`bun run dev`（`nbooke dev`）：构建、装进开发用的 NeuroBook、随源码改动自动重新构建并重启。
 3. 单次构建：`bun run build`，产物在 `dist/`；`bun run build:dev` 构建带开发版本号（`<version>+dev.<时间>`）的产物，装上后按升级处理。
 4. 类型检查：`bun run typecheck`。它用的 `vue-tsc` 在 Bun 里认不出 `.vue` 文件，所以按自己的抬头行用 Node 运行，机器上要装有 Node。
+5. 发布：提高版本号（`package.json` 与 `shared/contracts.ts` 里的 `definePlugin` 一起改）并提交，再推一个 `v<版本>` 标签（例如 `git tag v0.2.0 && git push origin v0.2.0`）。`.github/workflows/release.yml` 会在 GitHub 上构建、打包（`bun run pack`），把插件包传到这个标签的 Release。
 
 开发用的 NeuroBook 数据放在 `.nbook-dev/`（已被 `.gitignore` 排除），和你日常写书的那一份分开。
 
@@ -30,6 +31,7 @@ __DISPLAY_NAME__ 是 NeuroBook 插件 `__ID__`：在侧栏放一个视图，显�
 | `web/plugin.ts` | 浏览器入口：视图与命令 |
 | `web/HelloView.vue` | 视图组件 |
 | `locales/<语言>.json` | 界面文字的消息目录：`zh-CN` 是源语言，声明里省略的标题与组件里的文字都在这里 |
+| `.github/workflows/release.yml` | 推 `v<版本>` 标签时构建、打包并传到 Release |
 
 怎样写入口、画界面、调试，以及发布前要遵守的插件规范，见 SDK 包里的 `node_modules/@notnotype/nb-plugin-sdk/README.md` 与 `GUIDELINES.md`。
 

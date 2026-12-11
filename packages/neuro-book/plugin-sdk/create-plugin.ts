@@ -2,8 +2,8 @@
  * `nbooke create`（docs/specs/runtime/plugin-api.md 的“作者工具”）：把模板写成一个能直接构建、类型检查并安装的插件目录。
  *
  * 模板在 SDK 包的 `template/` 里（仓库里是 `plugin-sdk/template/`，`build:sdk` 复制时填上依赖的版本范围）。文本文件里
- * 的 `__ID__`、`__PUBLISHER__`、`__NAME__`、`__DISPLAY_NAME__` 换成这个插件的；`_package.json`、`_gitignore` 写成去掉下划线的
- * 名字：模板目录里有真的 `package.json` 会被当成一个包，`.gitignore` 会被打包丢掉。
+ * 的 `__ID__`、`__PUBLISHER__`、`__NAME__`、`__DISPLAY_NAME__` 换成这个插件的；`_package.json`、`_gitignore`、`_github/` 写成
+ * 去掉下划线的名字：模板目录里有真的 `package.json` 会被当成一个包，`.gitignore` 会被打包丢掉，点开头的目录也不随包。
  *
  * 作者通常用 `bunx -p @notnotype/nb-plugin-sdk nbooke create <目录>` 建新目录，SDK 依赖写成 `^<SDK 版本>`。也可以先在目录里
  * 装好 SDK（例如 `bun add -d <SDK 的 tarball>` 试未发布的改动）再运行 `create .`：所以目录里只有 `package.json`、锁文件与
@@ -15,7 +15,7 @@
 
 import {existsSync} from "node:fs";
 import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
-import {basename, dirname, join, relative, resolve} from "node:path";
+import {basename, dirname, join, relative, resolve, sep} from "node:path";
 
 import {ID_SEGMENT_RULE, isIdSegment} from "@notnotype/nb-runtime/plugin-manifest";
 
@@ -29,7 +29,8 @@ const SDK_PACKAGE = "@notnotype/nb-plugin-sdk";
  */
 const ALLOWED_EXISTING = new Set(["package.json", "bun.lock", "bun.lockb", "node_modules", ".git", ".npmrc"]);
 
-const RENAMED: Readonly<Record<string, string>> = {"_package.json": "package.json", "_gitignore": ".gitignore"};
+/** 模板里换名的文件与目录，按路径的每一段换（见文件头）。 */
+const RENAMED: Readonly<Record<string, string>> = {"_package.json": "package.json", "_gitignore": ".gitignore", "_github": ".github"};
 
 export class PluginCreateError extends Error {
     constructor(message: string, options?: {readonly cause?: unknown}) {
@@ -88,7 +89,7 @@ export async function createPlugin(options: CreatePluginOptions): Promise<Create
     const planned: Array<{readonly target: string; readonly content: string}> = [];
     for (const source of await templateFiles(options.templateDir)) {
         const relativePath = relative(options.templateDir, source);
-        const target = join(directory, dirname(relativePath), RENAMED[basename(relativePath)] ?? basename(relativePath));
+        const target = join(directory, ...relativePath.split(sep).map((segment) => RENAMED[segment] ?? segment));
         const text = fill(await readFile(source, "utf8"));
         let content = text;
         if (basename(relativePath) === "_package.json") {

@@ -11,6 +11,7 @@
         "build": "nbooke build --clean",
         "dev": "nbooke dev",
         "build:dev": "nbooke build --clean --dev",
+        "pack": "nbooke pack",
         "typecheck": "vue-tsc --noEmit"
     },
     "devDependencies": {

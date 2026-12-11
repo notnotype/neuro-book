@@ -190,12 +190,27 @@ describe("nbooke", () => {
         expect(bare.stderr).toContain("--name");
     }, 120_000);
 
-    it("模板的脚本与忽略清单：dev 是 nbooke dev，build:dev 保留单次开发构建，.nbook-dev/ 不进版本库", async () => {
+    it("模板的脚本与忽略清单：dev 是 nbooke dev，build:dev 保留单次开发构建，pack 打包；.nbook-dev/ 与 release/ 不进版本库", async () => {
         const author = await authorDirectoryNamed("template-scripts");
         expect(cli(author, "create", ".").code).toBe(0);
         const manifest = JSON.parse(await readFile(join(author, "package.json"), "utf8")) as {scripts: Record<string, string>};
-        expect(manifest.scripts).toMatchObject({build: "nbooke build --clean", dev: "nbooke dev", "build:dev": "nbooke build --clean --dev"});
-        expect((await readFile(join(author, ".gitignore"), "utf8")).split("\n")).toEqual(expect.arrayContaining(["dist/", ".nbook-dev/"]));
+        expect(manifest.scripts).toMatchObject({build: "nbooke build --clean", dev: "nbooke dev", "build:dev": "nbooke build --clean --dev", pack: "nbooke pack"});
+        expect((await readFile(join(author, ".gitignore"), "utf8")).split("\n")).toEqual(expect.arrayContaining(["dist/", "release/", ".nbook-dev/"]));
+
+        // 发布工作流（plugin-sdk/README.md 的“发布”）：写成 .github/，推 v* 标签触发；它运行的 `bun run <脚本>` 在模板里都有，
+        // 上传的是 pack 的输出目录。只核对 YAML 与它引用的东西，不在 GitHub 上真跑。
+        const workflow = Bun.YAML.parse(await readFile(join(author, ".github/workflows/release.yml"), "utf8")) as {
+            on: {push: {tags: string[]}};
+            permissions: Record<string, string>;
+            jobs: Record<string, {steps: Array<{run?: string; uses?: string}>}>;
+        };
+        expect(workflow.on.push.tags).toEqual(["v*"]);
+        expect(workflow.permissions).toEqual({contents: "write"});
+        const runs = Object.values(workflow.jobs).flatMap((job) => job.steps.map((step) => step.run ?? ""));
+        const scripts = runs.flatMap((run) => [...run.matchAll(/bun run ([\w:-]+)/gu)].map((match) => match[1]!));
+        expect(scripts).toEqual(["build", "pack"]);
+        for (const script of scripts) expect(manifest.scripts[script]).toBeDefined();
+        expect(runs.join("\n")).toContain("release/*");
     }, 120_000);
 
     it("开发版本每次构建都比上一次新，同一秒里也分得出先后", () => {

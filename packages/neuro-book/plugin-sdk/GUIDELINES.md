@@ -8,7 +8,7 @@
 |---|---|
 | 构建 | `nbooke build` 检查；违反时失败，或给警告但不失败（条文里写明） |
 | 安装 | NeuroBook 安装或加载插件时检查；违反时安装被拒或插件不登记 |
-| 市场 | 以后上架插件市场时检查；市场上线前没有任何东西检查它 |
+| 市场 | 官方市场上线后审核时检查；官方市场尚未开放，第三方市场由各自的维护者决定查不查，眼下没有任何东西检查它 |
 | 约定 | 只是约定，没有工具检查；靠作者自觉，用户和审阅的人会按它判断插件是否可信 |
 
 ## 1. 命名
@@ -23,13 +23,15 @@
 ## 2. 目录结构
 
 - 用 `nbooke create` 生成的布局（目录各文件的用途见 [README](README.md) 的“目录结构”）（约定）。
-- 锁文件（`bun.lock`）要提交，`dist/` 不提交（约定；模板的 `.gitignore` 已经排除 `dist/`、`node_modules/` 与 `.nbook-dev/`）。
-- 发布格式（Release 附件、不在 GitHub 上的 git 服务怎样带构建产物）见 t03 完成后的说明。
+- 锁文件（`bun.lock`）要提交：模板的发布工作流用 `bun install --frozen-lockfile`，没有锁文件时失败（约定）。
+- `dist/` 与 `release/` 不提交，发到 GitHub 的插件包由 Release 附件提供（约定；模板的 `.gitignore` 已经排除 `dist/`、`release/`、`node_modules/` 与 `.nbook-dev/`）。
+- 不在 GitHub 上的 git 服务例外：打标签的提交里要带上构建产物，仓库根就是 `dist` 的内容，或者提交 `dist/` 目录；都没有时安装报 `source-not-built`（安装，见 [plugin-sources 输出 8](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)）。做法见 [README](README.md) 的“别的 git 服务”。
+- 一个仓库、一个 Release 只放一个插件，插件在仓库根，不放在子目录里：多个插件与子目录都不支持（安装）。
 
 ## 3. 清单字段
 
 - 必须有：`publisher`、`name`、`version`（构建，缺了构建失败）。
-- 建议写：`description`（一两句话说插件做什么）、`displayName`（插件页显示的名字；有 `locales/` 时它们写在源语言消息目录的 `manifest` 里，不写在 `package.json`）、`license`（SPDX 写法，见第 6 条）（约定，市场以后检查）。`repository` 字段的写法见 t03 完成后的说明。
+- 建议写：`description`（一两句话说插件做什么）、`displayName`（插件页显示的名字；有 `locales/` 时它们写在源语言消息目录的 `manifest` 里，不写在 `package.json`）、`license`（SPDX 写法，见第 6 条）（约定，市场以后检查）。`repository` 写代码仓库的地址（字符串，或带 `url` 的对象；`github:o/r`、`git+https://…`、`git@host:o/r.git` 这些 npm 常见写法都行），构建把它规范成 https 写进清单，认不出时给警告、不写进清单；安装确认框与市场页把它当链接显示（构建，见 [plugin-manifest 的“输入与前置条件”](../../../docs/specs/runtime/plugin-manifest.md#输入与前置条件)；市场以后检查有没有写）。
 - `engines.neurobook` 缺省是构建时 SDK 版本的 `^<版本>`；只有用到更新的接口、需要收窄兼容范围时才改（兼容的判定见 [plugin-install 的“边界与兼容”](../../../docs/specs/runtime/plugin-install.md#边界与兼容)，安装）。
 - `pluginVersions` 写依赖的第三方插件的版本范围；不能列内置插件（安装，见 [plugin-manifest 的“失败与恢复”](../../../docs/specs/runtime/plugin-manifest.md#失败与恢复)）。
 - 其余字段的格式与校验见 [plugin-manifest 的“输入与前置条件”](../../../docs/specs/runtime/plugin-manifest.md#输入与前置条件)。
@@ -43,7 +45,10 @@
 
 ## 5. 发布物
 
-发布格式（打包命令、Release 附件的名字、tag 与版本的对应）见 t03 完成后的说明。
+- 用 `nbooke pack`（模板里是 `bun run pack`）打包，插件包 `<id>-<版本>.nbook.zip` 与包说明 `nbook-plugin.json` 总是一起发，都不要改名或改内容：包说明的文件名、id、版本与 sha256 要与包对得上，对不上时这个版本装不上（构建：`pack` 生成并核对；安装：见 [plugin-sources 输出 5、6](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)）。
+- 发到 GitHub 时两个文件都传成同一个 Release 的附件，标签就是版本号，可以带 `v`（`v0.2.0`）：用户写 `@0.2.0` 时先试标签 `0.2.0`、再试 `v0.2.0`，包说明的版本要与它一致（安装，见 [plugin-sources 输出 7](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)；模板的发布工作流在标签与 `package.json` 的版本不一致时失败）。
+- 发布出去的版本不撤回重发：要修就提高版本号再发（约定）。也不要给旧版本补发 Release：NeuroBook 按 Release 列表从新到旧读（只看最近 10 个），读到第一个兼容的稳定版就停，补发的旧版本排在最前时会被当成最新版装上（约定，后果由安装的选版本规则决定，见 [plugin-sources 输出 7](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)）。
+- 步骤见 [README](README.md) 的“发布”。
 
 ## 6. README 与许可
 
@@ -62,24 +67,25 @@ NeuroBook 对插件是完全信任的：插件能访问全部作品、服务器�
 - 写书里的文件经 `@notnotype/nb-plugin-sdk/files`，不直接用 `node:fs` 写书的目录：直接写绕过了变更记录与撤销。
 - 插件自己发的网络请求眼下不经应用的代理和镜像设置，用户的网络环境可能让它失败；在 README 里写明插件会访问哪些地址。以后给插件开放网络出口时这一条会跟着改。
 
-## 8. 上架要求（预留）
+## 8. 上架市场
 
-市场上线前，下面这些没有任何东西检查，这里只记着，免得到时候对不上：
+市场的索引由市场的维护者写，作者交的是每个版本的包说明（`nbook-plugin.json`）与插件包的下载地址，做法见 [README](README.md) 的“上架市场”。
 
-- 索引里每个版本的下载地址与 sha256，与发布物对得上（市场）。
-- 来源仓库、发布者身份与 README 的审阅，以及遥测与网络访问的声明（市场）。
-
-具体项在市场的设计定下来以后补写，现在不要按它们改自己的插件。
+- 索引里的版本项就是包说明去掉 `file`、加上 `url`，sha256 与插件包对得上；`url` 是 https，主机不是回环或私网地址（安装：不合格的版本项被跳过，sha256 不符时拒装，见 [plugin-marketplace 的“输出与可观察行为”](../../../docs/specs/runtime/plugin-marketplace.md#输出与可观察行为)）。
+- id 不以 `nbook.` 开头：这样的条目被市场客户端丢弃（安装）。
+- 市场里只放作者本人发布的插件，不放别人插件的改版而沿用原来的 id：id 相同时用户分不出是谁发的（约定）。官方市场开放后，官方市场里有的 id，按 id 安装只看官方市场（安装）。
+- 版本被市场封禁后，从这个市场装的插件下一次启动起不再加载（官方市场的封禁对所有同 id 的插件生效）。修好后发新版本，不要求市场撤销旧版本的封禁（约定）。
+- 官方市场的审核（来源仓库、发布者身份、README、遥测与网络访问的声明）、签名与发布者认证、评级：等官方市场的设计定下来以后补写，现在索引里的这些字段只保留、不检查（市场）。
 
 ## 附：由谁检查，一览
 
 | 条 | 构建 | 安装 | 市场 | 约定 |
 |---|---|---|---|---|
 | 1 命名 | `name` 带 `nbook-` 前缀给警告 | 保留发布者、id 段规则 | `my`、`example`、`local` 不得发布 | 仓库名、发布者稳定 |
-| 2 目录结构 | | | | 锁文件提交、`dist/` 不提交 |
+| 2 目录结构 | | 别的 git 服务要有构建产物、一个仓库一个插件 | | 锁文件提交、`dist/` 不提交 |
 | 3 清单字段 | 缺必需字段失败 | 清单校验、`engines.neurobook`、`pluginVersions` | `description`、`license`、`repository` | 显示名 |
 | 4 版本与兼容 | `version` 与 `definePlugin` 一致 | 同版本不重发、降级提示 | sha256 | 主版本号的含义、开发版本不发布 |
-| 5 发布物 | | | | 见 t03 完成后的说明 |
+| 5 发布物 | `pack` 拒绝开发版本、核对能否安装 | 包说明与包对得上，标签与版本一致 | | 不撤回重发 |
 | 6 README 与许可 | | | README、LICENSE、SPDX | 内容 |
 | 7 安全与隐私 | | 完全信任的告知 | 审阅 | 全部要求 |
-| 8 上架 | | | 预留 | |
+| 8 上架市场 | | 版本项格式、sha256、`nbook.` 开头的 id 丢弃 | 审核、签名、评级（预留） | 不冒充别人的 id |
