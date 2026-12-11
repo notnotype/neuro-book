@@ -36,6 +36,7 @@
 - `DropdownMenu` 的项加 `description` 第二行说明；`ContextMenu` 的项加 `radio` 类型，并可用 `anchor` 锚在外部元素上；`SuggestionMenu` 的候选项可带一张小图（`imageUrl`）；`Popover` 加 `anchor`、`reference`、`collisionBoundary` 与 `label`（浮层的可读名字）。
 - `Tree` 加 `toggleOn="arrow"`（点行只选中、点箭头才展开）、节点的 `muted`（次级色）与 `suffix` 插槽。
 - 通知加 `neutral` 色调（不报告结果，只请用户做一件事）；新增圆角令牌 `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg`、`--radius-inline` 与 `--control-outline-hover`。
+- `Drawer` 加 `closeSize`（`md`、`touch`）：触控场景下关闭按钮的点按区是 44px，类型 `DrawerCloseSize`。
 
 ### 改动
 
@@ -50,3 +51,4 @@
 - `SegmentedControl` 换行（`wrap`）时各段按标签宽度排、整段换行，选中项自己画实底；以前被收窄截断，选中项白字没有底色。
 - 单选圆钮与复选方框对齐标签第一行；`ContextMenu` 打开时才挂上也夹回视口并聚焦首项；`Field` 出错时读屏用的元素挪到控件之前，控件下面不再多出间距。
 - `Switch` 没有文字时保留调用方传的 `aria-describedby`。
+- `Drawer` 同时给 `title` 与 `header` 插槽时，读屏名称与描述照常取 `title`、`description`，控制台不再告警缺 `DrawerTitle`。

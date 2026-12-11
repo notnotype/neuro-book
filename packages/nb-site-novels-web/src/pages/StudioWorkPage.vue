@@ -1360,7 +1360,7 @@ onBeforeUnmount(() => {
                 </div>
             </aside>
 
-            <Drawer v-else :open="drawerOpen" direction="left" :title="work.title" @update:open="drawerOpen = $event">
+            <Drawer v-else :open="drawerOpen" direction="left" close-size="touch" :title="work.title" @update:open="drawerOpen = $event">
                 <StudioChapterTree
                     mode="drawer"
                     :volumes="treeVolumes"

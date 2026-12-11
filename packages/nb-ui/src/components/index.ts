@@ -95,7 +95,7 @@ export type {AlertDialogTone} from "./feedback/AlertDialog.vue";
 export type {ContextMenuCloseReason, ContextMenuItem} from "./popup/context-menu.types";
 export type {ModalDialogCloseReason, DialogSize} from "./feedback/ModalDialog.vue";
 export type {FloatingWindowCloseReason} from "./feedback/FloatingWindow.vue";
-export type {DrawerDirection} from "./feedback/Drawer.vue";
+export type {DrawerCloseSize, DrawerDirection} from "./feedback/Drawer.vue";
 export type {SuggestionMenuAnchor, SuggestionMenuGroup, SuggestionMenuItem, SuggestionMenuStatus, SuggestionSide} from "./popup/suggestion-menu";
 export type {ColorSwatchesColor, ColorSwatchesSize} from "./form/ColorSwatches.vue";
 export type {BannerTone} from "./feedback/Banner.vue";

@@ -36,6 +36,8 @@ interface DrawerProps {
     contentClass?: string;
     /** 关闭按钮的读屏名称；可选，缺省经翻译端口取 */
     closeLabel?: string;
+    /** 关闭按钮的尺寸；可选，默认 "md"（28px）。"touch" 是 44px 的点按区，标题区高度与图标位置不变 */
+    closeSize?: "md" | "touch";
 }
 
 interface DrawerEmits {
@@ -61,7 +63,7 @@ interface DrawerSlots {
 
 ## 状态与边界
 
-`handle` 默认关闭。即使 `title`、`description` 未传，正文仍可显示；空 `footer` 插槽不生成页脚。自定义 `header` 替换默认的标题与描述内容；这时仍要传 `title`，它是抽屉的读屏名称，不传时读屏只听到通用的“面板”。关闭图标的读屏名称取 `closeLabel`，缺省经翻译端口取（“关闭”）。
+`handle` 默认关闭。即使 `title`、`description` 未传，正文仍可显示；空 `footer` 插槽不生成页脚。自定义 `header` 替换默认的标题与描述内容；这时仍要传 `title`（有描述时也传 `description`），组件把它们放进只给读屏的节点当抽屉的名称与描述，不传 `title` 时读屏只听到通用的“面板”。`header` 插槽里不用再放可见标题以外的读屏节点。手机与触控场景传 `closeSize="touch"`。关闭图标的读屏名称取 `closeLabel`，缺省经翻译端口取（“关闭”）。
 
 ## 上游边界
 

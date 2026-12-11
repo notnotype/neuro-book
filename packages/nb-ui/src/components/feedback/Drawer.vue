@@ -15,9 +15,12 @@ import {NB_MODAL_POPOVER_Z_INDEX, NB_POPOVER_Z_INDEX} from "../../theme/z-index"
 import {useModalLayer} from "../../composables/useModalLayer";
 import {useTeleportTarget} from "../../composables/useTeleportTarget";
 import {useUiText} from "../../text-port";
+import type {ControlSize} from "../shared-types";
 import {useCloseHandoff} from "./close-handoff";
 
 export type DrawerDirection = "top" | "bottom" | "left" | "right";
+/** 关闭按钮的尺寸：`md` 是 28px，`touch` 是 44px 的触控点按区。 */
+export type DrawerCloseSize = Extract<ControlSize, "md" | "touch">;
 
 const props = withDefaults(defineProps<{
     open?: boolean;
@@ -29,6 +32,7 @@ const props = withDefaults(defineProps<{
     contentClass?: string;
     /** 关闭按钮的读屏名称；缺省经翻译端口取。 */
     closeLabel?: string;
+    closeSize?: DrawerCloseSize;
 }>(), {
     open: undefined,
     defaultOpen: false,
@@ -37,6 +41,7 @@ const props = withDefaults(defineProps<{
     description: "",
     handle: false,
     contentClass: "",
+    closeSize: "md",
 });
 // 居中类浮层：宿主可以把它收进更近的目标（例如 Lab 的画布），见 useTeleportTarget。
 const teleportTo = useTeleportTarget(() => undefined);
@@ -111,6 +116,11 @@ function onCloseAutoFocus(): void {
 
                 <!-- 没有标题时仍给对话框角色一个读屏名称（与 Dialog、QuickPick 一致）。 -->
                 <DrawerTitle v-if="!props.title" class="sr-only">{{ text("drawer.untitled") }}</DrawerTitle>
+                <!-- header 插槽替换掉默认的标题与描述节点，对话框角色的名称与描述改由这两个只给读屏的节点承担。 -->
+                <template v-if="$slots.header">
+                    <DrawerTitle v-if="props.title" class="sr-only">{{ props.title }}</DrawerTitle>
+                    <DrawerDescription v-if="props.description" class="sr-only">{{ props.description }}</DrawerDescription>
+                </template>
 
                 <div v-if="props.title || $slots.header" class="flex items-center justify-between px-5 py-4 border-b border-[var(--divider)]">
                     <slot name="header">
@@ -124,7 +134,8 @@ function onCloseAutoFocus(): void {
                         </div>
                     </slot>
 
-                    <DrawerClose class="nb-ui-focus-ring -mr-1.5 flex h-7 w-7 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-[background-color,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)] not-disabled:active:scale-[0.92] cursor-pointer" :aria-label="closeText">
+                    <!-- touch 用负外边距吃掉多出的 16px：标题区高度与关闭图标的位置同 md，只有点按区变大。 -->
+                    <DrawerClose :class="props.closeSize === 'touch' ? '-my-2 -mr-3.5 h-[44px] w-[44px]' : '-mr-1.5 h-7 w-7'" class="nb-ui-focus-ring flex shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--text-secondary)] transition-[background-color,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)] not-disabled:active:scale-[0.92] cursor-pointer" :aria-label="closeText">
                         <span class="i-lucide-x h-4 w-4" aria-hidden="true"></span>
                     </DrawerClose>
                 </div>
