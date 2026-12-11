@@ -1,0 +1,32 @@
+官方站生产部署记录
+
+日期：2026-12-11（UTC 10:00 切换）
+授权：开发者在会话里要求“做完后就重新部署好”，并确认条款后说“可以发布”。
+基线：master 7212f9066（本地，未推送），在干净 worktree 构建。
+镜像：nb-site:7212f9066（NB_SITE_RELEASE=1），压缩包 SHA-256 39fc0276ee77cedc1d12b06394c402fb93fe61fa954934e472d987474f4b6653。
+上一版：nb-site:e7c6cb713，留在主机备换回。
+
+构建前后
+- nb-site-server 204、feedback 93、identity 630、telemetry 200、novels 20、合同测试 692（跳过 8）全部通过。
+- smoke:image 通过；镜像内两站 legal-manifest.json 的版本是 2026-12-11；小说站产物 woff 0、woff2 462、带 font-licenses.txt。
+
+切换
+- 旧版本在线备份 20261211T095953118Z（四模块）。
+- 在这份备份的副本上预演 migrate：feedback 0002、novels 0002 与 0003 执行成功，副本随后删除。
+- .env 备份到 /srv/nb-site/ops/env-before-20261211T100006Z；只改 NB_SITE_IMAGE 与 NB_SITE_IDENTITY_TERMS_VERSION=2026-12-11。
+- docker compose up -d 后 healthy，/health/ready 四模块 ready；Compose 与 Nginx 配置没改。
+
+上线后核对
+- 小说站 /、meta、works、sitemap 200，http 301；账号站与宣传首页 200；遥测主机 / 404；两站外部 /health 404；跨主机接口 404。
+- 安全头齐全；/auth/login 302 到账号站；账号 meta 的 termsVersion 为 2026-12-11。
+- /font-licenses.txt 200 text/plain。
+- 收件地址只发空请求（不写入数据）：messages 400 invalid_message，issues 400 invalid_batch；问卷清单 200。
+- Chromium：首页、作品页（390 宽）、阅读页、隐私政策页无 pageerror、无内容安全策略报错、无横向溢出；阅读页加载 woff2 4 个、没有 woff、没有出错的字面；隐私政策页显示 2026-12-11 与两节新内容。唯一的 401 是游客请求 /api/novels/v1/me。
+- Nginx 错误日志五份都是 0 字节；服务日志没有 warn 与 error。
+
+没验证
+- 登录后的路径（重新同意条款、书架、写作台编辑器与保存、发布、段评）：没有生产账号凭据，由开发者手测。
+
+换回
+- .env 里 NB_SITE_IMAGE 改回 nb-site:e7c6cb713，同时把 NB_SITE_IDENTITY_TERMS_VERSION 改回 2026-12-08（否则旧镜像以 legal_version_mismatch 拒绝启动），再 docker compose up -d。
+- 旧程序在已迁移的库上照常启动（迁移账本里更新的条目只报 migration.unknown_newer）。换回后已按 2026-12-11 同意过的账号要再同意一次。

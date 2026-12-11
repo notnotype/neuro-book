@@ -67,6 +67,8 @@ docker compose run --rm --no-deps site create-admin <用户名>
 
 ## 升级、条款升版与换回
 
+升级前先看正在运行的镜像到要发的提交之间两件事：`packages/nb-site-web/src/legal/` 改过而版本日期没动的；新增了收集数据的接口而隐私政策没写的。有任一件就先定条款再部署。
+
 ```sh
 cd /srv/nb-site
 docker compose exec -T site bun --no-env-file /app/server.js backup < /dev/null   # 用正在运行的旧版本备份；exec 会读标准输入，脚本里不重定向会吃掉后面的行

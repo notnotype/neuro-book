@@ -90,3 +90,7 @@ updated: 2026-12-10
 | [t06](tasks/t06-api-revamp/README.md) | `done` | 后端接口整改：搜索分页、分类、读者数据 |
 | [t07](tasks/t07-reading-fonts/README.md) | `done` | 内置中文阅读字体：思源宋体与霞鹜文楷 |
 | [t08](tasks/t08-font-assets-cleanup/README.md) | `done` | 字体遗留：产物只发 woff2、随站带 OFL 全文，修小字片内联后被内容安全策略拦下 |
+
+## 上线记录
+
+- 2026-12-11：`nb-site:7212f9066` 部署到生产（t01 到 t08、w00063 t43，连同别的 Work 合入 master 的反馈与问题报告收件、条款 2026-12-11），见 [evidences/production-deploy-2026-12-11.txt](evidences/production-deploy-2026-12-11.txt)。登录后的路径待开发者手测。
