@@ -260,4 +260,30 @@ describe("几个进程同时刷新", () => {
         expect(await description()).toBe("第 3 版");
         expect((await readBans(world.root, "official"))?.blocked).toHaveLength(1);
     });
+
+    it("旧钥签的时刻更晚、又赶在新钥之后落盘：代号在锁里复核，照样不写", async () => {
+        const first = generateSigningKey();
+        const second = generateSigningKey();
+        const env = officialEnv(first, second);
+        publish(PATH, 1);
+        signWith(PATH, first);
+        const markets = world.build({env, relaxRemote: true});
+        await markets.refresh("official");
+
+        const start = world.clock.now;
+        const release = Promise.withResolvers<void>();
+        world.market.put(PATH, {body: marketIndexDocument(ACME_PROFILE, "official", {description: "旧钥的一版"}), gate: release.promise});
+        world.clock.now = start + 10_000;
+        world.market.requests.length = 0;
+        const slow = markets.refresh("official");
+        while (requested().length < 2) await Bun.sleep(1);
+
+        world.clock.now = start + 5_000;
+        publish(PATH, 2);
+        signWith(PATH, second);
+        expect(await world.build({env, relaxRemote: true}).refresh("official")).toMatchObject([{ok: true, kind: "updated"}]);
+        release.resolve();
+        await slow;
+        expect(await description()).toBe("第 2 版");
+    });
 });
