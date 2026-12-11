@@ -41,6 +41,7 @@ import type {
     AgentTaskList,
     AgentTaskListNode,
     AgentToolDetail,
+    AgentToolStepRow,
     AgentTurnBlock,
     AgentUserContent,
     PlainMarkdown,
@@ -74,6 +75,7 @@ import {
     agentTaskListNodeScenes,
     agentTaskListScenes,
     agentToolDetailScenes,
+    agentToolStepRowScenes,
     agentTurnBlockScenes,
     agentUserContentScenes,
 } from "./parts.scenes";
@@ -163,6 +165,14 @@ export const nbAgentUiFixtures: LabFixture[] = [
     defineSubjectFixture<typeof AgentToolDetail>({
         component: "AgentToolDetail", scenes: agentToolDetailScenes, subject: agentSubject("AgentToolDetail"), class: "w-full",
         events: ["action"],
+        runtimeProps: async () => {
+            const host = await import("./host");
+            return {registry: host.labAgentRegistry(), services: host.labAgentServices()};
+        },
+    }),
+    defineSubjectFixture<typeof AgentToolStepRow>({
+        component: "AgentToolStepRow", scenes: agentToolStepRowScenes, subject: agentSubject("AgentToolStepRow"), class: "w-full",
+        events: ["action", "update:expanded"], writeBack: {"update:expanded": {layer: "model", key: "expanded"}},
         runtimeProps: async () => {
             const host = await import("./host");
             return {registry: host.labAgentRegistry(), services: host.labAgentServices()};

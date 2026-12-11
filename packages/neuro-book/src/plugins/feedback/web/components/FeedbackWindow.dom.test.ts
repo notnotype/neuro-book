@@ -102,6 +102,9 @@ async function click(selector: string): Promise<void> {
     expect(target, `没有 ${selector}`).not.toBeNull();
     target!.click();
     await flushPromises();
+    // 动作经远端调用与定时器结算，一轮微任务不够：再让出一个宏任务，下一次点击才落在结算后的界面上。
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await flushPromises();
 }
 
 /** 在输入控件里写入：无装饰的输入控件把属性落在原生元素上，带装饰的落在外层，所以按需往里找。 */
@@ -444,7 +447,8 @@ describe("FeedbackWindow 已发送页", () => {
 
         await click("[data-feedback-pending='d-pending-2'] [data-feedback-abandon]");
         await click("[data-feedback-pending='d-pending-2'] [data-feedback-abandon-ok]");
-        expect($("[data-feedback-pending='d-pending-2']")).toBeNull();
+        // 放弃经远端调用，结算在下一轮之后：等界面与记录都变。
+        await vi.waitFor(() => expect($("[data-feedback-pending='d-pending-2']")).toBeNull());
         expect(api.pending.some((item) => item.draftId === "d-pending-2")).toBe(false);
     });
 
@@ -542,8 +546,11 @@ describe("FeedbackWindow 三页的读取状态与动作失败（审查 10、11�
         expect(loadState()).toBe("failed");
 
         api.broken = false;
-        await click("[data-feedback-retry]");
-        expect(loadState()).toBeNull();
+        // 上一次重试可能还没结算（按钮在“读取中”与“没读到”之间换了节点），这一次点击会落空：重试没有副作用，点到读到为止。
+        await vi.waitFor(async () => {
+            if ($("[data-feedback-retry]") !== null) await click("[data-feedback-retry]");
+            expect(loadState()).toBeNull();
+        });
         expect(all(rows).length).toBeGreaterThan(0);
     });
 

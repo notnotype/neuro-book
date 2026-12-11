@@ -9,10 +9,10 @@ import {
     toolCallSamples,
     turnSamples,
 } from "./data";
-import type {UserMessageView} from "@notnotype/nb-agent-ui";
+import type {ToolCallView, UserMessageView} from "@notnotype/nb-agent-ui";
 import {createAgentViewRegistry} from "@notnotype/nb-agent-ui";
 import {builtinRolesContribution, builtinToolsContribution} from "@notnotype/nb-agent-ui/vue";
-import type {AgentChainSummary, AgentCommandDetail, AgentConversationTurn, AgentStreamDivider, AgentFileChanges, AgentFileContentDetail, AgentInsertedEntry, AgentMarkdown, AgentMessageActions, AgentRawView, AgentTaskList, AgentTaskListNode, AgentToolDetail, AgentTurnBlock, AgentUserContent} from "@notnotype/nb-agent-ui/lab";
+import type {AgentChainSummary, AgentCommandDetail, AgentConversationTurn, AgentStreamDivider, AgentFileChanges, AgentFileContentDetail, AgentInsertedEntry, AgentMarkdown, AgentMessageActions, AgentRawView, AgentTaskList, AgentTaskListNode, AgentToolDetail, AgentToolStepRow, AgentTurnBlock, AgentUserContent} from "@notnotype/nb-agent-ui/lab";
 import {buildTurns, type ConversationTurn, type TurnBlock} from "@notnotype/nb-agent-ui/lab";
 import type {LabFixtureDefinition} from "../define";
 import {labDomainToolsContribution} from "./domain-tools";
@@ -156,6 +156,18 @@ export const agentToolDetailScenes: LabFixtureDefinition<typeof AgentToolDetail>
     {id: "approved-by-en", label: "放行来源：英文界面", input: {props: {...({labLocale: "en-US"} as object), call: {...toolCallSamples.bash, approvedBy: "Allowed: approval mode “Allow everything”; skipped an approval prompt: This book's rules require approval"}, ctx: detailCtx}}},
     {id: "approved-by-narrow", label: "放行来源：390px 宽，长句折行", input: {props: {...({labWidth: 390} as object), call: {...toolCallSamples.read, approvedBy: "放行：审批模式“全部放行”，略过了一次询问（这本书的规则要求询问：定稿的章节改动前先确认）"}, ctx: detailCtx}}},
     {id: "approved-by-narrow-en", label: "放行来源：390px 宽、英文界面，长句折行", input: {props: {...({labWidth: 390, labLocale: "en-US"} as object), call: {...toolCallSamples.bash, approvedBy: "Allowed: approval mode “Allow everything”; skipped an approval prompt: This book's rules require approval"}, ctx: detailCtx}}},
+];
+
+const stepOf = (id: string, call: ToolCallView) => ({kind: "tool" as const, id: `step-${id}`, messageId: "a1", call});
+
+/** 展开状态由使用方记（行是受控的），场景用 `model.expanded` 给起点，点行写回。 */
+export const agentToolStepRowScenes: LabFixtureDefinition<typeof AgentToolStepRow>["scenes"] = [
+    {id: "read", label: "read：收起", input: {props: {step: stepOf("read", toolCallSamples.read), ctx: detailCtx}, model: {expanded: false}}},
+    {id: "read-expanded", label: "read：展开成详情", input: {props: {step: stepOf("read-x", toolCallSamples.read), ctx: detailCtx}, model: {expanded: true}}},
+    {id: "edit", label: "edit：带增删行数", input: {props: {step: stepOf("edit", toolCallSamples.edit), ctx: detailCtx}, model: {expanded: false}}},
+    {id: "bash", label: "bash", input: {props: {step: stepOf("bash", toolCallSamples.bash), ctx: detailCtx}, model: {expanded: false}}},
+    {id: "error", label: "出错", input: {props: {step: stepOf("error", toolCallSamples.error), ctx: detailCtx}, model: {expanded: false}}},
+    {id: "narrow-en", label: "390px 宽、英文界面", input: {props: {...({labWidth: 390, labLocale: "en-US"} as object), step: stepOf("narrow", toolCallSamples.edit), ctx: detailCtx}, model: {expanded: false}}},
 ];
 
 export const agentFileContentDetailScenes: LabFixtureDefinition<typeof AgentFileContentDetail>["scenes"] = [
