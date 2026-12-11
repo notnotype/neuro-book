@@ -53,8 +53,8 @@ type NonJsonValue = ((...args: never[]) => unknown) | Date | RegExp | Map<unknow
     | Set<unknown> | ReadonlySet<unknown> | Promise<unknown> | Node | VNode | Ref<unknown>
     | (abstract new (...args: never[]) => unknown);
 /**
- * 任意 JSON 值，与各包的 `JsonValue` 同形。元素或索引值收得下任意 JSON 的数组与映射原样放行：照常逐层展开时，这种递归类型
- * 会在深度上限处变成 `never`，带它的场景输入整个赋不进去。
+ * 任意 JSON 值，与各包的 `JsonValue` 同形。元素或索引值收得下任意 JSON 的数组与映射原样放行：逐层展开这种递归类型会撞上
+ * 深度上限，结果随编译器的求值顺序变。从干净缓存整包检查没有错误，复用增量缓存时同样的代码会报出一百多个“赋不进去”。
  */
 type AnyJson = string | number | boolean | null | AnyJson[] | {[key: string]: AnyJson};
 /** 映射类型的值类型；不是按任意字符串键取值的对象时为 `never`（`AnyJson` 赋不进去，照常逐字段展开）。 */
