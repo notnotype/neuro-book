@@ -148,7 +148,8 @@ function handleClear(): void {
         <button
             v-if="props.size === 'touch' && props.clearable && props.modelValue && !props.disabled && !props.readonly"
             type="button"
-            class="nb-ui-focus-ring-inset -mr-3.5 flex h-full w-[44px] shrink-0 cursor-pointer items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)]"
+            :class="{'-mr-3.5': !isBare && !$slots.suffix}"
+            class="nb-ui-focus-ring-inset flex h-full w-[44px] shrink-0 cursor-pointer items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)]"
             :aria-label="clearText"
             @click="handleClear"
         >

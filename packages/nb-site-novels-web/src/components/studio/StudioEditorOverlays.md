@@ -9,7 +9,7 @@
 ## 布局
 
 - 浮层都由 nb-ui 的 `AnchoredPopover`、`SuggestionMenu` 传送到 `body`，锚点是编辑器给的虚拟锚点（`editor-anchors.ts`），已夹进稿面安全区。
-- 桌面：方言与注音微条在锚点上方，批注卡与链接卡在下方、左对齐；触控：卡片居中、在上方，宽至多 358 像素，控件用触控尺寸（nb-ui 的输入没有触控档，用 `md`；对齐用四个 `touch` 档图标按钮代替分段控件）。
+- 桌面：方言与注音微条在锚点上方，批注卡与链接卡在下方、左对齐；触控：卡片居中、在上方，宽至多 358 像素，输入、下拉、分段控件与按钮都用 `touch` 档。
 - 所有浮层最宽不超过稿面容器宽减两侧边（`overlayCapPx`）。
 - 批注卡头：锁图标加“私有批注”徽标，同一处有多条时显示“第几条 / 共几条”与上下翻；正文区是被批注的引文与意见。
 
@@ -38,7 +38,7 @@ type StudioEditorOverlaysProps = {
 };
 ```
 
-事件名见组件的 `defineEmits`；暴露 `contains(node)`，判断一个节点是否在这些浮层里（含浮层里再打开的下拉）。挂的 `data-*`：`data-editor-comment-card`、`data-comment-prev|next|edit|delete|close|input|cancel|save|body|counter`、`data-editor-link-card`、`data-link-label-input|href-input|error|save|remove|close`、`data-studio-dialect-bar`、`data-dialect-callout-type|callout-title|bilingual-text|unwrap|align-control`、`data-dialect-editor="ruby"`、`data-ruby-input|save|remove`；斜杠菜单外框的 `data-studio-slash` 由本组件在菜单打开后补上（`SuggestionMenu` 不转发属性）。
+事件名见组件的 `defineEmits`；暴露 `contains(node)`，判断一个节点是否在这些浮层里（含浮层里再打开的下拉）。挂的 `data-*`：`data-editor-comment-card`、`data-comment-prev|next|edit|delete|close|input|cancel|save|body|counter`、`data-editor-link-card`、`data-link-label-input|href-input|error|save|remove|close`、`data-studio-dialect-bar`、`data-dialect-callout-type|callout-title|bilingual-text|unwrap|align-control`、`data-dialect-editor="ruby"`、`data-ruby-input|save|remove`；斜杠菜单外框有 `data-studio-slash`。
 
 打开后输入框自动聚焦由元素挂载驱动：卡片内容要等 `AnchoredPopover` 打开后的那次渲染才挂载，所以触发时只记“要聚焦”，元素出现再聚焦；批注卡从查看切到写不重新挂载，按 `commentMode` 变化再聚焦。
 

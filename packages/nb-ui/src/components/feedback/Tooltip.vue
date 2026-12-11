@@ -60,6 +60,15 @@ watch(() => props.forceOpen, (forced) => {
 
 const shown = computed(() => open.value || (props.forceOpen && !escDismissed.value && !props.disabled));
 
+/*
+ * 父级触发器（例如禁用的 `DropdownMenu`）用 `disabled` 加 `data-disabled` 往下传“禁用这个按钮”。`disabled` 与本组件
+ * 的 prop 同名，会被它吃掉、到不了按钮；`data-disabled` 不会，所以凭它把 `disabled` 补给触发元素。
+ * 触发元素自己写的属性优先于这里交下去的，没被父级禁用时不补，不盖按钮自己的状态。
+ */
+function triggerAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
+    return attrs["data-disabled"] === undefined ? attrs : {...attrs, disabled: true};
+}
+
 // 只在正被强制显示时记下：悬停或焦点打开的提示按 Esc 由 reka 自己关，记下来反而会吞掉之后的一次强制显示。
 function onEscapeKeyDown(): void {
     if (props.forceOpen) escDismissed.value = true;
@@ -69,7 +78,7 @@ function onEscapeKeyDown(): void {
 <template>
     <TooltipProvider :delay-duration="props.delay">
         <TooltipRoot :open="shown" :delay-duration="props.delay" :disabled="props.disabled" :disable-closing-trigger="true" @update:open="onOpenChange">
-            <TooltipTrigger v-bind="$attrs" as-child>
+            <TooltipTrigger v-bind="triggerAttrs($attrs)" as-child>
                 <slot />
             </TooltipTrigger>
             <TooltipPortal>

@@ -11,7 +11,6 @@
 - 一排：撤销、重做 | 段落与标题级别（带当前级别名的菜单按钮） | 粗体、斜体、删除线、文字与高亮颜色 | 无序列表、有序列表、引用、提示块、对齐方式菜单 | 私有批注、链接、更多菜单（注音、双语对照、高亮、上标、下标、行内代码、任务列表、代码块、分隔线、清除格式）。分组间有竖分隔线。
 - 桌面（`touch` 为假）：按钮 `sm` 档，菜单向下展开。
 - 触控（`touch` 为真）：按钮 `touch` 档（44 像素），菜单向上展开；一排放不下时条内自己横向滚动，条本身宽度不超过父级。根上 `data-touch` 为 `true`。
-- nb-ui 的输入与色板没有触控档，浮层里的输入用 `md`、色块用 `md`，不在本组件。
 
 ## 交互
 
@@ -39,7 +38,7 @@ type StudioEditorToolbarEmits = {
 };
 ```
 
-无 slots、无 expose。按钮有 `data-editor-action`（`undo`、`redo`、`heading-menu`、`bold`、`italic`、`strike`、`color`、`bullet-list`、`ordered-list`、`quote`、`callout`、`align-menu`、`comment`、`link`、`more-menu`），根有 `data-studio-toolbar`；每个按钮另有 `data-studio-tool`（`undo`、`redo`、`block`、`bold`、`italic`、`strike`、`color`、`bullet`、`ordered`、`quote`、`callout`、`align`、`comment`、`link`、`more`），是 e2e 的定位约定。三个下拉（块类型、对齐、更多）与颜色按钮自己带 `aria-haspopup` 与随展开态变化的 `aria-expanded`（reka 写在外层 `span` 上的那一份读屏听不到；`Tooltip` 嵌进触发器后可去掉这个绕法）。
+无 slots、无 expose。按钮有 `data-editor-action`（`undo`、`redo`、`heading-menu`、`bold`、`italic`、`strike`、`color`、`bullet-list`、`ordered-list`、`quote`、`callout`、`align-menu`、`comment`、`link`、`more-menu`），根有 `data-studio-toolbar`；每个按钮另有 `data-studio-tool`（`undo`、`redo`、`block`、`bold`、`italic`、`strike`、`color`、`bullet`、`ordered`、`quote`、`callout`、`align`、`comment`、`link`、`more`），是 e2e 的定位约定。三个下拉（块类型、对齐、更多）与颜色按钮上的 `aria-haspopup`、`aria-expanded` 由触发器经 `Tooltip` 交给按钮。它们外面另有一层可聚焦的元素与只在只读时启用的提示：禁用的按钮收不到指针与焦点，只读原因由这一层给出。
 
 ## 不支持
 

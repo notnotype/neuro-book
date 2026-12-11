@@ -37,7 +37,7 @@ const isButton = computed(() => props.as === "button");
         :class="[
             focusRingClass(props.focusRing),
             props.tone === 'accent' ? 'text-[var(--accent-text)]' : 'text-inherit',
-            props.underline === 'always' ? 'underline decoration-1 underline-offset-[3px] hover:decoration-2' : 'no-underline hover:underline',
+            props.underline === 'always' ? 'underline decoration-1 underline-offset-[3px] hover:decoration-2 disabled:hover:decoration-1' : 'no-underline hover:underline disabled:hover:no-underline',
             isButton ? 'cursor-pointer appearance-none border-0 bg-transparent p-0 [font:inherit] disabled:cursor-default disabled:opacity-50' : '',
         ]"
     >

@@ -47,6 +47,17 @@ describe("Popover 的触发器里放 Tooltip", () => {
 });
 
 describe("DropdownMenu 的触发器里放 Tooltip", () => {
+    it("菜单禁用时按钮也禁用；没禁用时按钮自己的 disabled 照旧生效", async () => {
+        render(() => h(DropdownMenu, {items: [{id: "copy", label: "复制"}], disabled: true}, {default: tipped}));
+        await settle();
+        expect(button().disabled).toBe(true);
+        mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+        document.body.innerHTML = "";
+        render(() => h(DropdownMenu, {items: [{id: "copy", label: "复制"}]}, {default: () => h(Tooltip, {text: "颜色"}, {default: () => h("button", {"type": "button", "data-tipped": "", "disabled": true}, "色")})}));
+        await settle();
+        expect(button().disabled).toBe(true);
+    });
+
     it("键盘打开菜单，选一项后焦点回到按钮", async () => {
         const picked: string[] = [];
         render(() => h(DropdownMenu, {items: [{id: "copy", label: "复制"}], onSelect: (id: string) => picked.push(id)}, {default: tipped}));

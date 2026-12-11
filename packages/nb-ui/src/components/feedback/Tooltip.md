@@ -28,7 +28,7 @@
 </DropdownMenu>
 ```
 
-`Tooltip` 收到的属性与监听原样交给默认插槽里的那个元素：父级触发器的点击与键盘处理、`id`、`aria-haspopup`、`aria-expanded`、`aria-controls` 都落在按钮上，浮层按它定位，关闭后焦点还给它。
+`Tooltip` 收到的属性与监听原样交给默认插槽里的那个元素：父级触发器的点击与键盘处理、`id`、`aria-haspopup`、`aria-expanded`、`aria-controls` 都落在按钮上，浮层按它定位，关闭后焦点还给它。父级触发器禁用时（`DropdownMenu` 的 `disabled`），按钮一起禁用。
 
 两点要自己处理：
 
