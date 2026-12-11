@@ -7,8 +7,6 @@
  * `pageStandIn`（产品里工作台收下它们、挂在页面根上；这里测试自己挂浮层）。草稿由真实的 `feedback_draft` 调用写出，所以提醒是服务端
  * 真正交出来的：窗口先报前台、有过输入，服务端才把它当作合格窗口。回告看窗口在链路上发出的 `noticeSettled`（`files/testing/tap.ts`）。
  * 收件端起不来（它用 `Bun.serve`），收件地址指向一个没人听的端口。
- *
- * 通知被中心挤出（超过 100 条）时通知服务不给回调，这一处没有回告，也就没有用例。
  */
 
 import {rm} from "node:fs/promises";
@@ -364,6 +362,24 @@ describe("回告只发一次", () => {
         await waitUntil("the window opens on the draft", () => titleValue() === "引用失联");
         expect((await opened.world.drafts())?.drafts.find((draft) => draft.id === id)).toMatchObject({owner: "user"});
         await flushPromises();
+        expect(settledKinds(opened.tap)).toEqual(["reminder"]);
+    });
+});
+
+describe("回告只发一次（续）", () => {
+    it("提醒被通知中心挤出（超过 100 条）：回告一次 reminder，之后再移除、再点动作不重复；下一份提醒照样发出", async () => {
+        const opened = await open();
+        await eligible(opened);
+        await agentDraft(opened, "sa", "第一份");
+        await waitUntil("the reminder is shown", () => entries(opened).length === 1);
+        const notice = entries(opened)[0]!;
+        for (let index = 0; index < 100; index += 1) opened.notifications.notify({tone: "info", message: `别的通知 ${String(index)}`});
+        expect(entries(opened).some((entry) => entry.id === notice.id)).toBe(false);
+        await waitUntil("the eviction is reported", () => settledKinds(opened.tap).length === 1);
+        expect(settledKinds(opened.tap)).toEqual(["reminder"]);
+        // 服务端已放行：下一份提醒发出；旧的那条已不在中心，不会再回告。
+        await agentDraft(opened, "sb", "第二份");
+        await waitUntil("the next reminder is shown", () => entries(opened).some((entry) => entry.message !== undefined && entry.id !== notice.id && String(entry.message).length > 0 && entry.action !== undefined));
         expect(settledKinds(opened.tap)).toEqual(["reminder"]);
     });
 });

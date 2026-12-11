@@ -18,8 +18,8 @@
  * 发送设置有了回答（来源不分）时服务端推 `inquiryWithdrawn`，窗口把通知移除：同样用 `dismiss`，不算用户关闭、不回告（服务端已经撤回了）。
  * 同样要命令服务，所以没有它的窗口不订阅 `reminded` 与 `inquired`。
  *
- * 回告：邀请、提醒与询问被用户“点动作”“点关闭”时各调一次 `noticeSettled(kind)`，服务端据此把下一条交出去（`backend/notices.ts`）。点动作、点关闭有
- * 回调，每条通知只回告第一次（先关弹出的、再在通知中心点动作，两条路都会走到），通知中心挤出（超过 100 条）时通知服务不给回调，这一处没有回告：服务端仍当这个窗口占着那一类通知，直到窗口断开。
+ * 回告：邀请、提醒与询问被用户“点动作”“点关闭”或被通知中心挤出（超过 100 条，`onRemoved` 的 `evicted`）时各调一次 `noticeSettled(kind)`，服务端据此把下一条交出去
+ * （`backend/notices.ts`）。每条通知只回告第一次（先关弹出的、再在通知中心点动作，两条路都会走到）。发出方自己 `dismiss`（换新的、询问撤回）不回告。
  *
  * 前台报告（计划 3.6）：窗口拿到、失去焦点，页面显示、隐藏，各报一次；指针按下、按键报一次，至多每分钟一次（节流只看上一次因输入
  * 而报的时刻，同遥测的 `presence.ts`，按两次之差的绝对值比，墙钟往回拨不会一直不报）；窗口在前台时每 60 秒续报一次，服务端把
@@ -40,7 +40,7 @@ import {defineComponent} from "vue";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 import {displayLocale, settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {notificationsKey, WORKBENCH_OVERLAYS_POINT} from "nbook/plugins/workbench/shared/contracts";
-import type {NotificationHandle} from "nbook/plugins/workbench/shared/contracts";
+import type {NotificationHandle, NotificationRemoval} from "nbook/plugins/workbench/shared/contracts";
 import type {WorkbenchOverlayImplementation} from "nbook/plugins/workbench/web/contracts";
 import {clockKey, windowDesktopKey} from "nbook/shared/host";
 
@@ -148,6 +148,10 @@ export const inviteEntry = defineEntry({
                 settled(kind);
             };
         };
+        // 通知被中心挤出时用户没有任何动作，`onClose` 与动作都不会再来：靠 `onRemoved` 回告。
+        const settleWhenEvicted = (settle: () => void) => (reason: NotificationRemoval): void => {
+            if (reason === "evicted") settle();
+        };
         const subscribed = await remote.events.invited.subscribe({}, (invite) => {
             const settle = settleOnce("invite");
             notifications.notify({
@@ -160,6 +164,7 @@ export const inviteEntry = defineEntry({
                     void join(invite);
                 }},
                 onClose: settle,
+                onRemoved: settleWhenEvicted(settle),
             });
         });
         if (!subscribed.ok) {
@@ -184,6 +189,7 @@ export const inviteEntry = defineEntry({
                         void commands.execute(OPEN_FEEDBACK_COMMAND, {draftId: reminder.draft}, {source: "user"});
                     }},
                     onClose: settle,
+                onRemoved: settleWhenEvicted(settle),
                 });
             };
             const reminded = await remote.events.reminded.subscribe({}, remind);
@@ -205,6 +211,7 @@ export const inviteEntry = defineEntry({
                         void commands.execute(OPEN_FEEDBACK_COMMAND, {tab: "issues"}, {source: "user"});
                     }},
                     onClose: settle,
+                onRemoved: settleWhenEvicted(settle),
                 });
             };
             const inquired = await remote.events.inquired.subscribe({}, inquire);

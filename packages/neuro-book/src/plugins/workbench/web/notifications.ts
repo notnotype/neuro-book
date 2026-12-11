@@ -23,7 +23,7 @@ import type {ComputedRef, Ref} from "@vue/reactivity";
 
 import type {TextResolver} from "nbook/shared/localized-text";
 
-import type {NotificationHandle, NotificationInput, Notifications, NotificationTone} from "../shared/contracts";
+import type {NotificationHandle, NotificationInput, NotificationRemoval, Notifications, NotificationTone} from "../shared/contracts";
 
 /** “通知”视图的 id（输出 14）；铃铛执行 `nbook.view.open` 打开它。 */
 export const NOTIFICATIONS_VIEW = "nbook.workbench.notifications";
@@ -87,6 +87,8 @@ export function createNotifications(report: (message: string) => void, text: Pic
     const queued = new Map<string, string>();
     /** 还没回告过的 `onClose`，按中心 id。 */
     const closers = new Map<string, () => void>();
+    /** 还没回告过的 `onRemoved`，按中心 id；与 `closers` 分开：弹出的关闭取走 `closers`，中心里仍留着这条。 */
+    const removers = new Map<string, (reason: NotificationRemoval) => void>();
     let visible = false;
     let counter = 0;
 
@@ -104,9 +106,21 @@ export function createNotifications(report: (message: string) => void, text: Pic
             report(`通知的关闭回告失败：${error instanceof Error ? error.message : String(error)}`);
         }
     };
-    /** 从中心与弹出的队列一起移除（动作、发出方 `dismiss`）：不是用户关闭，不回告。 */
-    const drop = (id: string): void => {
+    /** 这条离开中心：回告一次 `onRemoved`。所有离开中心的路径都经过这里。 */
+    const left = (id: string, reason: NotificationRemoval): void => {
+        const onRemoved = removers.get(id);
+        if (onRemoved === undefined) return;
+        removers.delete(id);
+        try {
+            onRemoved(reason);
+        } catch (error) {
+            report(`通知的移除回告失败：${error instanceof Error ? error.message : String(error)}`);
+        }
+    };
+    /** 从中心与弹出的队列一起移除（动作、发出方 `dismiss`）：不是用户关闭，不回告 `onClose`。 */
+    const drop = (id: string, reason: "action" | "dismissed"): void => {
         closers.delete(id);
+        left(id, reason);
         entries.value = entries.value.filter((entry) => entry.id !== id);
         const queueId = queued.get(id);
         queued.delete(id);
@@ -120,7 +134,7 @@ export function createNotifications(report: (message: string) => void, text: Pic
             } catch (error) {
                 report(`通知动作“${text.t(action.label)}”失败：${error instanceof Error ? error.message : String(error)}`);
             } finally {
-                drop(id);
+                drop(id, "action");
             }
         },
     });
@@ -135,10 +149,14 @@ export function createNotifications(report: (message: string) => void, text: Pic
         run: (id) => entries.value.find((entry) => entry.id === id)?.action?.run(),
         remove: (id) => {
             closedByUser(id);
+            left(id, "removed");
             entries.value = entries.value.filter((entry) => entry.id !== id);
         },
         clear: () => {
-            for (const entry of entries.value) closedByUser(entry.id);
+            for (const entry of entries.value) {
+                closedByUser(entry.id);
+                left(entry.id, "removed");
+            }
             entries.value = [];
         },
         setVisible: (next) => {
@@ -166,9 +184,13 @@ export function createNotifications(report: (message: string) => void, text: Pic
                 ...notificationDetailFields(input.detail, input.detailTruncated),
             };
             if (input.onClose !== undefined) closers.set(id, input.onClose);
+            if (input.onRemoved !== undefined) removers.set(id, input.onRemoved);
             const kept = [entry, ...entries.value];
-            // 挤出不是用户关闭：只丢掉回告，表不随会话变长。
-            for (const evicted of kept.slice(CENTER_LIMIT)) closers.delete(evicted.id);
+            // 挤出不是用户关闭：丢掉 `onClose`，表不随会话变长；`onRemoved` 回告 `evicted`。
+            for (const evicted of kept.slice(CENTER_LIMIT)) {
+                closers.delete(evicted.id);
+                left(evicted.id, "evicted");
+            }
             entries.value = kept.slice(0, CENTER_LIMIT);
             // 用户关掉、到时消失的只在队列里移除，这里看不到：每次发出时扫掉已不在队列里的对应关系，表不随会话变长。
             const live = new Set(queue.notifications.value.map((item) => item.id));
@@ -222,7 +244,7 @@ export function createNotifications(report: (message: string) => void, text: Pic
                         ...(rescheduling ? {duration: durationOf(merged)} : {}),
                     });
                 },
-                dismiss: () => drop(id),
+                dismiss: () => drop(id, "dismissed"),
             };
             return handle;
         },
@@ -230,6 +252,7 @@ export function createNotifications(report: (message: string) => void, text: Pic
             queue.clearAll();
             queued.clear();
             closers.clear();
+            removers.clear();
             entries.value = [];
         },
     };

@@ -178,12 +178,21 @@ export interface NotificationInput {
      * 中心挤出都不调用。发出时定下，`update` 不能换。
      */
     readonly onClose?: () => void;
+    /**
+     * 这条通知离开通知中心时调用一次（输出 19），`reason` 说怎么离开的：`removed` 用户在中心“移除”或“全部清除”，`action` 点了动作，
+     * `dismissed` 发出方 `dismiss`，`evicted` 中心超过 100 条被挤出。弹出的那份关闭或按时消失不算离开（中心里还有）；页面卸载不调用。
+     * 与 `onClose` 互不替代：`onClose` 只说用户关了，这个说中心里不再有它了。发出时定下，`update` 不能换。
+     */
+    readonly onRemoved?: (reason: NotificationRemoval) => void;
 }
+
+/** 通知离开通知中心的原因，见 `NotificationInput.onRemoved`。 */
+export type NotificationRemoval = "removed" | "action" | "dismissed" | "evicted";
 
 /** 已发出的通知：改进度、文字、色调与常驻，或移除。 */
 export interface NotificationHandle {
     readonly id: string;
-    update(patch: Partial<Omit<NotificationInput, "onClose">>): void;
+    update(patch: Partial<Omit<NotificationInput, "onClose" | "onRemoved">>): void;
     dismiss(): void;
 }
 

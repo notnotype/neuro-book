@@ -261,6 +261,46 @@ describe("工作台通知服务", () => {
         notifications.dispose();
     }, 15_000);
 
+    it("输出 19、验收 12：离开通知中心回告一次，说明原因——中心移除、全部清除、动作、dismiss、挤出；弹出的关闭与到时消失不算", async () => {
+        const {notifications, reports} = world();
+        const calls: string[] = [];
+        const remover = (name: string) => (reason: string) => void calls.push(`${name}:${reason}`);
+        const popped = notifications.notify({tone: "info", message: "弹出后关掉", sticky: true, onRemoved: remover("弹出后关掉")});
+        notifications.notify({tone: "info", message: "坏回告", sticky: true, onRemoved: () => {
+            throw new Error("回告失败");
+        }});
+        notifications.notify({tone: "info", message: "点了动作", action: {label: "下载", run: () => undefined}, onRemoved: remover("点了动作")});
+        const recalled = notifications.notify({tone: "info", message: "发出方撤回", onRemoved: remover("发出方撤回")});
+        await flushPromises();
+        const toast = (message: string) => [...document.body.querySelectorAll("[data-notification-stack] [role='status']")].find((node) => node.textContent?.includes(message) === true);
+        // 弹出的关闭：中心里还有它，不算离开。
+        toast("弹出后关掉")?.querySelector<HTMLButtonElement>("button[aria-label]")?.click();
+        await flushPromises();
+        expect(calls).toEqual([]);
+        [...document.body.querySelectorAll("button")].find((node) => node.textContent?.trim() === "下载")?.click();
+        recalled.dismiss();
+        expect(calls).toEqual(["点了动作:action", "发出方撤回:dismissed"]);
+        // 之后在中心移除：回告一次，再移除不重复；回告抛错记诊断、不影响移除。
+        notifications.center.remove(popped.id);
+        notifications.center.remove(popped.id);
+        expect(calls).toEqual(["点了动作:action", "发出方撤回:dismissed", "弹出后关掉:removed"]);
+        notifications.center.clear();
+        expect(reports.some((line) => line.includes("回告失败"))).toBe(true);
+        expect(notifications.center.entries.value).toEqual([]);
+        // 全部清除与挤出。
+        notifications.center.setVisible(true);
+        notifications.notify({tone: "info", message: "最早的", onRemoved: remover("最早的")});
+        notifications.notify({tone: "info", message: "清除的", onRemoved: remover("清除的")});
+        for (let index = 0; index < 99; index += 1) notifications.notify({tone: "info", message: `第 ${String(index)} 条`});
+        expect(calls.slice(3)).toEqual(["最早的:evicted"]);
+        notifications.center.clear();
+        expect(calls.slice(3)).toEqual(["最早的:evicted", "清除的:removed"]);
+        // 页面卸载不回告。
+        notifications.notify({tone: "info", message: "卸载时", onRemoved: remover("卸载时")});
+        notifications.dispose();
+        expect(calls.slice(3)).toEqual(["最早的:evicted", "清除的:removed"]);
+    });
+
     it("点动作：在弹出处或在中心里点，执行后两边一起移除（输出 13，验收 9）", async () => {
         const {notifications, texts} = world();
         const runs: string[] = [];
