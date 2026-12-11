@@ -194,7 +194,9 @@ docker compose exec -T site bun --no-env-file /app/server.js market ban <插件 
    docker compose exec -T site bun --no-env-file /app/server.js market import-bans /data/market/public/nbook-marketplace.json --apply
    ```
 
-4. 到管理页处理退回“待批准”的版本；列出的“库里有、索引里没有的封禁”确认后手工撤销。
+4. 到管理页处理退回“待批准”的版本；`extraBans`（库里有、索引里没有的封禁）确认后手工撤销。
+
+第一次（不带 `--apply`）的输出里还有两项只列不动的：`unknownPlugins`（备份之后才登记的插件，作者要重新占名、登记）与 `heldVersions`（索引里有、库里没收录的版本，在管理页批准）。`--apply` 之后市场按库重新发布，没处理的这两类从索引里消失；`unknownPlugins` 里的发布者名要先留意，别人也能占。
 
 命令用库里记的公钥验索引；换过签名钥而库还是旧公钥时会验不过。
 

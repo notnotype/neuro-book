@@ -24,6 +24,7 @@ import {buildIndex, downloadsOf, type IndexTrim} from "./index-file";
 import {readIndexInput} from "./read-index-input";
 
 const RESIGN_AFTER_MS = 24 * 3_600_000;
+const STALE_AFTER_MS = 48 * 3_600_000;
 /** 时钟比上次签发时刻落后超过这么多就拒签：照签会让客户端拒收之后很久的每一份。 */
 const CLOCK_BEHIND_LIMIT_MS = 24 * 3_600_000;
 
@@ -70,6 +71,7 @@ export class IndexPublisher {
     private trimmed: IndexTrim | null = null;
     private error: PublishError | null = null;
     private restorePending = false;
+    private staleWarnedAt: number | null = null;
     private signedAt: number | null;
     private readonly indexPath: string;
     private readonly signaturePath: string;
@@ -125,18 +127,37 @@ export class IndexPublisher {
         } catch (error) {
             this.fail("sign_failed", "market.publish_failed", {errorType: error instanceof Error ? error.name : typeof error});
         }
+        this.warnIfStale();
+    }
+
+    /** 签名文件 7 天过期，过期后客户端拒收整份索引：超过两天没签成时每小时提醒一次，不管是哪种原因。 */
+    private warnIfStale(): void {
+        const now = this.deps.clock.now();
+        if (this.signedAt === null || now - this.signedAt <= STALE_AFTER_MS) return;
+        if (this.staleWarnedAt !== null && now - this.staleWarnedAt < 3_600_000) return;
+        this.staleWarnedAt = now;
+        this.deps.log.warn("market.sign_stale", "the market index has not been signed for two days", {
+            lastSignedAt: new Date(this.signedAt).toISOString(),
+            restorePending: this.restorePending,
+            error: this.error,
+        });
     }
 
     private publish(): void {
         const {db, clock} = this.deps;
         const rawLast = readMeta(db, "last_generated_at");
         const last = rawLast === null ? null : Number(rawLast);
-        this.restorePending = this.current !== null && (last === null || this.current.generatedAtMs > last);
-        if (this.restorePending) return;
+        const restoring = this.current !== null && (last === null || this.current.generatedAtMs > last);
+        if (restoring && !this.restorePending) {
+            this.deps.log.warn("market.restore_pending", "the published index is newer than the database; run `market import-bans <index> --apply`", {});
+        }
+        this.restorePending = restoring;
+        if (restoring) return;
 
         const now = clock.now();
         const fresh = this.current !== null && now - this.current.generatedAtMs < RESIGN_AFTER_MS;
-        const token = changeToken(db);
+        const others = dataVersion(db);
+        const token = changeToken(db, others);
         if (fresh && token === this.builtFrom) return;
         const built = buildIndex(readIndexInput(db, this.deps.urlOf));
         if (fresh && sha256(built.bytes) === this.current!.indexSha256) {
@@ -170,7 +191,9 @@ export class IndexPublisher {
         this.error = null;
         writeMeta(db, "last_signed_ok_at", String(now));
         this.signedAt = now;
-        this.builtFrom = changeToken(db);
+        // `others` 用读库之前取的：发布途中别的进程（应急命令行）提交的改动没进这一版，下一次要看得出来。
+        // 本连接的改动数取现在的，免得上面自己写的时刻又触发一次重建。
+        this.builtFrom = changeToken(db, others);
         if (built.trimmed !== null) {
             this.deps.log.warn("market.index_trimmed", "index trimmed to fit", {...built.trimmed});
         } else if (built.bytes.length >= MARKET_LIMITS.indexWarnBytes) {
@@ -190,11 +213,13 @@ function snapshotOf(index: Uint8Array, signature: Uint8Array, generatedAtMs: num
     return {index: published(index), signature: published(signature), indexSha256: sha256(index), generatedAtMs, downloads};
 }
 
-/** 别的连接提交过（`data_version`）或本连接改过行（`total_changes`）就变。 */
-function changeToken(db: Database): string {
-    const version = db.query<{data_version: number}, []>(`PRAGMA data_version`).get()!.data_version;
+/** 别的连接每提交一次就变；本连接自己的提交不动它。 */
+const dataVersion = (db: Database): number => db.query<{data_version: number}, []>(`PRAGMA data_version`).get()!.data_version;
+
+/** 别的连接提交过（`others`）或本连接改过行（`total_changes`）就变。 */
+function changeToken(db: Database, others: number): string {
     const changes = db.query<{changes: number}, []>(`SELECT total_changes() AS changes`).get()!.changes;
-    return `${String(version)}:${String(changes)}`;
+    return `${String(others)}:${String(changes)}`;
 }
 
 function replaceFile(path: string, bytes: Uint8Array): void {

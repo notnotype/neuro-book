@@ -24,8 +24,8 @@ export class FakeGithub {
     private readonly repos = new Map<string, FakeRepo>();
     /** 改名后旧地址到新地址。 */
     private readonly moved = new Map<string, string>();
-    /** 路径里含这个串的请求按它应答，用来造故障与卡住。 */
-    readonly faults = new Map<string, () => Response | Promise<Response>>();
+    /** 路径里含这个串的请求按它应答，用来造故障与卡住；给 `undefined` 是照常应答（只想把请求按住一会儿）。 */
+    readonly faults = new Map<string, () => Response | undefined | Promise<Response | undefined>>();
     readonly requests: string[] = [];
     private readonly server = Bun.serve({port: 0, hostname: "127.0.0.1", idleTimeout: 0, fetch: (request) => this.answer(request)});
 
@@ -55,7 +55,9 @@ export class FakeGithub {
         const {pathname} = new URL(request.url);
         this.requests.push(pathname);
         for (const [part, fault] of this.faults) {
-            if (pathname.includes(part)) return fault();
+            if (!pathname.includes(part)) continue;
+            const faked = await fault();
+            if (faked !== undefined) return faked;
         }
         const [owner, name, ...rest] = pathname.slice(1).split("/");
         const path = `${owner ?? ""}/${name ?? ""}`;

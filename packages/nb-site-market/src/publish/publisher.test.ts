@@ -32,6 +32,8 @@ async function world() {
     const clock = {value: START};
     const events: string[] = [];
     const record = (event: string): void => void events.push(event);
+    /** 读版本行时跑一次，用来在一次发布的中途插进别的事。 */
+    const during: {read: (() => void) | null} = {read: null};
     const start = (options: {readonly db?: Database; readonly key?: ReturnType<typeof generateSigningKey>} = {}): IndexPublisher => {
         const used = options.key ?? key;
         const publisher = new IndexPublisher({
@@ -41,7 +43,12 @@ async function world() {
             publicKey: used.publicKey,
             clock: {now: () => clock.value},
             log: {info: record, warn: record, error: record},
-            urlOf: (version) => version.assetUrl,
+            urlOf: (version) => {
+                const run = during.read;
+                during.read = null;
+                run?.();
+                return version.assetUrl;
+            },
         });
         publisher.load();
         publisher.publishNow();
@@ -54,7 +61,7 @@ async function world() {
         if (!parsed.ok) throw new Error(parsed.detail);
         return {index: index.toString("utf8"), file: parsed.file, generatedAt: signatureTime(parsed.file.generatedAt)!};
     };
-    return {db, database, directory, key, clock, events, start, published};
+    return {db, database, directory, key, clock, events, during, start, published};
 }
 
 describe("发布与签名（site.market 输出 12 到 16）", () => {
@@ -91,6 +98,40 @@ describe("发布与签名（site.market 输出 12 到 16）", () => {
         other.close();
         publisher.publishNow();
         expect((await w.published()).index).toContain("worse.plugin");
+    });
+
+    it("发布途中别的进程改了库：这一版没带上的，下一次发布带上", async () => {
+        const w = await world();
+        const publisher = w.start();
+        insertPlugin(w.db, "alice.demo");
+        includeVersion(w.db, "alice.demo", "1.0.0");
+        // 版本行读完之后才下架：这一版里还有它。
+        w.during.read = () => {
+            const other = openOther(w.database);
+            other.query(`UPDATE plugins SET delisted = 1`).run();
+            other.close();
+        };
+        publisher.publishNow();
+        expect((await w.published()).index).toContain("alice.demo");
+        publisher.publishNow();
+        expect((await w.published()).index).not.toContain("alice.demo");
+    });
+
+    it("超过两天没签成时每小时告警一次；恢复未对齐时另提醒一次要跑的命令", async () => {
+        const w = await world();
+        w.start();
+        const first = await w.published();
+        writeMeta(w.db, "last_generated_at", String(first.generatedAt - 60_000));
+        const publisher = w.start();
+        publisher.publishNow();
+        expect(w.events).toEqual(["market.restore_pending"]);
+
+        w.clock.value += 2 * DAY + 1;
+        publisher.publishNow();
+        publisher.publishNow();
+        w.clock.value += DAY / 24;
+        publisher.publishNow();
+        expect(w.events).toEqual(["market.restore_pending", "market.sign_stale", "market.sign_stale"]);
     });
 
     it("满一天没有改动也重签：索引字节不变", async () => {

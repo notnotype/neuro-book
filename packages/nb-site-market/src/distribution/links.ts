@@ -53,12 +53,12 @@ export async function checkLinks(check: LinkCheck): Promise<number> {
             db.query(`UPDATE versions SET last_head_at = ?, head_404_since = ? WHERE plugin_id = ? AND version = ?`).run(now, since, row.plugin_id, row.version);
         };
         if (result.ok) seen(null);
-        else if (egress.blockedHost() !== null) {
-            log.warn("market.head_host_not_allowed", "download address redirects to a host the market does not visit", {plugin: row.plugin_id, version: row.version, host: egress.blockedHost()});
+        else if (egress.blockedHost() !== null || result.code !== "source-not-found") {
+            if (egress.blockedHost() !== null) {
+                log.warn("market.head_host_not_allowed", "download address redirects to a host the market does not visit", {plugin: row.plugin_id, version: row.version, host: egress.blockedHost()});
+            }
+            // 问不到也算问过：不然一直问不到的版本永远排在队首，别的版本轮不上。
             seen(row.head_404_since);
-        } else if (result.code !== "source-not-found") {
-            // 暂时问不到：不动状态，下一轮再问。
-            continue;
         } else if (row.head_404_since === null || now - row.head_404_since < SECOND_STRIKE_MS) seen(row.head_404_since ?? now);
         else {
             db.transaction(() => {

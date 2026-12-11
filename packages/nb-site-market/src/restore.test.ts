@@ -49,6 +49,9 @@ async function world(options: {readonly trimBytes?: number; readonly key?: Retur
     includeVersion(db, "alice.demo", "1.0.0");
     includeVersion(db, "alice.demo", "1.1.0");
     includeVersion(db, "bob.tool", "1.0.0");
+    // 备份时还在待批准，之后批准了。
+    includeVersion(db, "alice.demo", "0.9.0");
+    db.query(`UPDATE versions SET state = 'pending' WHERE plugin_id = 'alice.demo' AND version = '0.9.0'`).run();
     // 库里记的公钥是服务第一次启动时写的。
     db.query(`INSERT INTO market_meta (key, value) VALUES ('public_key', ?), ('last_generated_at', ?)`).run(key.publicKey.text, String(START));
 
@@ -56,6 +59,9 @@ async function world(options: {readonly trimBytes?: number; readonly key?: Retur
     db.query(`UPDATE versions SET state = 'withdrawn' WHERE plugin_id = 'alice.demo' AND version = '1.1.0'`).run();
     db.query(`UPDATE plugins SET delisted = 1 WHERE id = 'bob.tool'`).run();
     includeVersion(db, "alice.demo", "1.2.0");
+    db.query(`UPDATE versions SET state = 'included' WHERE plugin_id = 'alice.demo' AND version = '0.9.0'`).run();
+    insertPlugin(db, "carol.new");
+    includeVersion(db, "carol.new", "1.0.0");
     insertBan(db, "evil.thing", "*", "malware", START);
     const index = buildIndex(readIndexInput(db, (version) => version.assetUrl), options.trimBytes).bytes;
     db.exec("ROLLBACK TO after_backup");
@@ -86,6 +92,8 @@ describe("从备份恢复（site.market 输出 20）", () => {
             bansKnown: 0,
             versionsQueued: 1,
             missingVersions: ["alice.demo@1.1.0"],
+            unknownPlugins: ["carol.new"],
+            heldVersions: ["alice.demo@0.9.0"],
             missingPlugins: ["bob.tool"],
             extraBans: [],
             applied: false,

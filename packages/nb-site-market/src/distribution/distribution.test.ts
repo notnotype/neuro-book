@@ -88,6 +88,19 @@ async function world(options: {readonly freeBytes?: number} = {}) {
     };
 }
 
+describe("外链检查的轮次", () => {
+    it("一直问不到的版本不占着队首：下一轮轮到别的版本", async () => {
+        const w = await world();
+        for (let patch = 0; patch < 50; patch++) includeVersion(w.db, "alice.demo", `0.0.${String(patch)}`);
+        github.faults.set("/download/v0.0.", () => new Response("", {status: 500}));
+        const asked = () => github.requests.filter((path) => path.includes("/download/v1.0.0/")).length;
+        await w.links();
+        expect(asked()).toBe(0);
+        await w.links();
+        expect(asked()).toBe(1);
+    });
+});
+
 describe("副本（site.market 输出 17）", () => {
     it("补上副本后索引换成本站地址，能按它下载到同样的字节；下架后就 404", async () => {
         const w = await world();

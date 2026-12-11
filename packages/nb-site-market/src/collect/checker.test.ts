@@ -44,6 +44,7 @@ describe("收录", () => {
         expect(kit.published).toBe(0);
         release(repo, "acme.tool", "1.1.0");
         release(repo, "acme.tool", "2.0.0-beta.1");
+        release(repo, "acme.tool", "1.0.0+rebuilt");
         await kit.check("acme.tool");
         expect(kit.versions("acme.tool")).toEqual({"1.0.0": "included", "1.1.0": "included"});
         expect(kit.published).toBe(1);
@@ -74,7 +75,7 @@ describe("收录", () => {
         expect(kit.versions("acme.tool")["1.1.0"]).toBe("included");
     });
 
-    it("订阅没变化（304）时仍然做到期的尝试", async () => {
+    it("发布列表没变化时仍然做到期的尝试", async () => {
         const repo = await included();
         release(repo, "acme.tool", "1.1.0");
         kit.github.faults.set("/download/v1.1.0/", () => new Response("", {status: 500}));
@@ -176,6 +177,11 @@ describe("来源变化", () => {
         release(kit.github.repo("acme/tool", 70), "acme.tool", "1.1.0");
         await kit.check("acme.tool");
         expect(kit.versions("acme.tool")["1.1.0"]).toBe("pending source");
+        // 下一轮发布列表没变：来源项还挂着，版本照旧等着。
+        kit.advance(POLL);
+        await kit.check("acme.tool");
+        expect(kit.versions("acme.tool")).toEqual({"1.0.0": "included", "1.1.0": "pending source"});
+        expect(kit.published).toBe(0);
         expect(approveSource(kit.review(), "acme.tool", {repoId: 70, path: "acme/tool"})).toBe(true);
         expect(kit.versions("acme.tool")["1.1.0"]).toBe("included");
     });
@@ -213,6 +219,49 @@ describe("来源变化", () => {
         changeRepository(manual(), "acme.tool", "acme/tool");
         await kit.checker.idle();
         expect(plugin()).toEqual({requested: null, path: "acme/tool"});
+    });
+});
+
+describe("检查途中改仓库地址", () => {
+    const source = () =>
+        kit.db.query<{requested: string | null; pending: number | null; path: string | null}, []>(`SELECT requested_repo AS requested, source_pending_id AS pending, source_pending_path AS path FROM plugins`).get()!;
+
+    /** 把路径里含 `part` 的请求按住，直到 `release()`；`reached` 在它到达时完成。 */
+    function hold(part: string) {
+        const reached = Promise.withResolvers<void>();
+        const gate = Promise.withResolvers<undefined>();
+        kit.github.faults.set(part, () => {
+            reached.resolve();
+            return gate.promise;
+        });
+        return {reached: reached.promise, release: () => gate.resolve(undefined)};
+    }
+
+    it("读发布列表时改了地址：旧来源不挂成待批准，接着按新地址再查一次", async () => {
+        await included();
+        release(kit.github.repo("acme/next", 8), "acme.tool", "1.1.0");
+        const atom = hold("/acme/tool/releases.atom");
+        kit.checker.request("acme.tool");
+        await atom.reached;
+        changeRepository(manual(), "acme.tool", "acme/next");
+        atom.release();
+        await kit.checker.idle();
+        expect(source()).toEqual({requested: "acme/next", pending: 8, path: "acme/next"});
+        expect(kit.versions("acme.tool")["1.1.0"]).toBe("pending source");
+    });
+
+    it("下载新仓库的包时撤销了申请：结果丢掉，原仓库的同号版本照常收录", async () => {
+        const original = await included();
+        release(kit.github.repo("acme/next", 8), "acme.tool", "1.1.0");
+        const zip = hold("/acme/next/releases/download/v1.1.0/acme.tool-1.1.0.nbook.zip");
+        changeRepository(manual(), "acme.tool", "acme/next");
+        await zip.reached;
+        release(original, "acme.tool", "1.1.0");
+        changeRepository(manual(), "acme.tool", "acme/tool");
+        zip.release();
+        await kit.checker.idle();
+        expect(source()).toEqual({requested: null, pending: null, path: null});
+        expect(kit.versions("acme.tool")).toEqual({"1.0.0": "included", "1.1.0": "included"});
     });
 });
 

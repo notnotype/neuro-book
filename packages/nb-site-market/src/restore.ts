@@ -28,6 +28,10 @@ export interface RestoreReport {
     readonly missingVersions: readonly string[];
     /** 库里有收录版本而整个插件不在索引里。索引放不下而略去过插件时分不清，只列不动。 */
     readonly missingPlugins: readonly string[];
+    /** 索引里有、库里没登记的插件（备份之后才登记的）：只列出，要作者重新登记。 */
+    readonly unknownPlugins: readonly string[];
+    /** 索引里有、库里没收录或插件已下架的版本：只列出；不处理的话重新发布后它们从索引里消失。 */
+    readonly heldVersions: readonly string[];
     /** 库里生效而索引里没有的封禁：只列出。 */
     readonly extraBans: readonly string[];
     readonly applied: boolean;
@@ -112,10 +116,20 @@ export function restoreFromIndex(db: Database, input: {readonly path: string; re
 
         const listed = new Map(signed.index.plugins.map((plugin) => [plugin.id, plugin]));
         let versionsQueued = 0;
+        const unknownPlugins: string[] = [];
+        const heldVersions: string[] = [];
         for (const entry of listed.values()) {
-            if (db.query(`SELECT 1 FROM plugins WHERE id = ?`).get(entry.id) === null) continue;
+            const plugin = db.query<{delisted: number}, [string]>(`SELECT delisted FROM plugins WHERE id = ?`).get(entry.id);
+            if (plugin === null) {
+                unknownPlugins.push(entry.id);
+                continue;
+            }
             for (const version of entry.versions) {
-                if (db.query(`SELECT 1 FROM versions WHERE plugin_id = ? AND version = ?`).get(entry.id, version.version) !== null) continue;
+                const row = db.query<{state: string}, [string, string]>(`SELECT state FROM versions WHERE plugin_id = ? AND version = ?`).get(entry.id, version.version);
+                if (row !== null) {
+                    if (row.state !== "included" || plugin.delisted === 1) heldVersions.push(`${entry.id}@${version.version}`);
+                    continue;
+                }
                 db.query(`UPDATE plugins SET atom_etag = NULL, next_check_at = ? WHERE id = ?`).run(now, entry.id);
                 const tag = tagOf(version.url);
                 if (tag === null) continue;
@@ -168,6 +182,8 @@ export function restoreFromIndex(db: Database, input: {readonly path: string; re
             bansKnown,
             versionsQueued,
             missingVersions: missingVersions.map((row) => `${row.plugin_id}@${row.version}`),
+            unknownPlugins,
+            heldVersions,
             missingPlugins: [...missingPlugins],
             extraBans,
             applied: apply,
