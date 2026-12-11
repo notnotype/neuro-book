@@ -1,7 +1,7 @@
 ---
 标签: [state:inject]
 别名: ["工具步骤行"]
-验证入口: AgentTurnBlock
+验证入口: AgentTurnBlock；单独一行的场景在应用 Lab（经 `lab` 入口导出，反馈插件的 `report_issue` 一行用它）
 ---
 
 # AgentToolStepRow

@@ -42,6 +42,7 @@ export {default as AgentFileContentDetail} from "./tools/AgentFileContentDetail.
 export {default as AgentTaskList} from "./tools/AgentTaskList.vue";
 export {default as AgentTaskListNode} from "./tools/AgentTaskListNode.vue";
 export {default as AgentToolDetail} from "./tools/AgentToolDetail.vue";
+export {default as AgentToolStepRow} from "./stream/AgentToolStepRow.vue";
 export {default as AgentRequestList} from "./requests/AgentRequestList.vue";
 export {default as AgentRequestDetail} from "./requests/AgentRequestDetail.vue";
 export {default as AgentRequestJson} from "./requests/AgentRequestJson.vue";
@@ -53,5 +54,5 @@ export {provideAgentView, useAgentRenderers, useAgentText} from "./host";
 export type {AgentTextApi, ResolvedRenderers} from "./host";
 export type {PreviewImageRequest, ViewAction} from "./view-action";
 export {buildTurns} from "../conversation-turns";
-export type {BuildTurnsInput, ChainBlock, ConversationTurn, TurnBlock, TurnMetrics, TurnStatus} from "../conversation-turns";
+export type {BuildTurnsInput, ChainBlock, ConversationTurn, ToolStep, TurnBlock, TurnMetrics, TurnStatus} from "../conversation-turns";
 export type {TaskChange, TaskItemView, TaskListView, TaskStatus} from "../task-list";
