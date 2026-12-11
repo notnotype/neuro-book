@@ -58,6 +58,8 @@ Agent 用 write 往虚拟地址写 harness 问题与反馈草稿，存本机并�
 
 合入（2026-12-10，开发者许可合并与 push）：Work 分支并入 master 后 fast-forward 合入本地 master；Spec 已晋升（见待确认清单最后一行）；推送前的 CI 检查见下一条记录。合并前在 Work 分支上抓到一处自己的问题：`report_issue` 一行的 Lab 场景绕过 scene-kit 引 Lab 夹具，架构测试报错，已改为 scene-kit 加导出；其余失败（plugin-sdk 构建、sdk 导出面、`watch.test`、`TelemetryWizardStep`）master 上同样存在。
 
+部署（2026-12-11，w00062 会话经开发者确认）：官方站的反馈与问题报告收件随 `nb-site:7212f9066` 上线；计划 S12 欠的隐私政策两节已补、两份条款换到 2026-12-11（24cef6de1），见[部署记录](../../../w00062-site-novels-redesign/evidences/production-deploy-2026-12-11.txt)。“先部署官方站、再发应用”的前一半已满足。
+
 ## 下一步
 
 1. 库缺口已另开 Task 并做完（2026-12-11，分支 `feat/w00053-library-gaps`，未合入）：w00053 t12 `SettingsRow` 恢复默认开关（不做）、t13 通知的被移除回调、t14 标题栏菜单在 `closed` 之后再执行命令，w00019 t16 导出 `AgentToolStepRow`；`CollapsibleCard` 窄屏溢出是 w00063 t41（已建）。
