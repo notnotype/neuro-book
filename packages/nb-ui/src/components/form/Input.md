@@ -10,7 +10,7 @@
 
 没有前后缀、图标或清除能力时，组件渲染一个全宽原生 input；启用任一扩展能力时，组件渲染带边框的控制容器，内部依次放置图标、prefix slot、可伸缩 input、清除按钮和 suffix slot。输入区设置 `min-w-0`，因此长文本不会把扩展内容推出控制器。
 
-`size="sm"` 使用紧凑高度和字号；`size="md"`（缺省）使用标准高度。`390×844` 下扩展控件保持单行，输入文本在可伸缩区域内处理溢出。
+`size="sm"` 使用紧凑高度和字号；`size="md"`（缺省）使用标准高度。`size="touch"` 是触控档：高 44px（定值，不取主题的控件高度），字号取 16px 与 `--text-lg` 中大的那个（iOS Safari 聚焦小于 16px 的输入框会放大整页），清空按钮的点按区宽 44px；`inline` 不按 `size`。`390×844` 下扩展控件保持单行，输入文本在可伸缩区域内处理溢出。
 
 `variant="bare"` 用在已经有外框的容器里原地编辑（例如浮层卡片里写一段注音、一条批注）：没有边框、底色、内阴影、圆角与左右内边距，聚焦时也不画高亮边框与光晕，只有光标；高度与字号仍按 `size`，与同一行的小按钮对齐。文字的左右留白由容器给。
 
@@ -28,7 +28,7 @@
 
 ```ts
 type InputType = "text" | "search" | "password" | "number";
-type InputSize = "sm" | "md";
+type InputSize = "sm" | "md" | "touch";
 type InputVariant = "default" | "bare" | "inline";
 
 type InputProps = {

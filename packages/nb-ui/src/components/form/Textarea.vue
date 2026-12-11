@@ -6,8 +6,8 @@ import {useFieldContext} from "./field-context";
 
 /** `bare`：放在已有外框的容器里原地编辑，没有字段的外框；`inline`：平时像正文、聚焦才是字段（同名 .md 的“布局”）。 */
 export type TextareaVariant = "default" | "bare" | "inline";
-/** 与 `Input`、`TagInput` 同两档：字号跟主题的 `--text-xs`、`--text-sm`。 */
-export type TextareaSize = Extract<ControlSize, "sm" | "md">;
+/** `sm`、`md` 的字号跟主题的 `--text-xs`、`--text-sm`；`touch` 单行时高 44px。 */
+export type TextareaSize = Extract<ControlSize, "sm" | "md" | "touch">;
 
 const props = withDefaults(defineProps<{
     modelValue?: string;
@@ -57,6 +57,7 @@ const field = useFieldContext();
 const isInvalid = computed(() => props.invalid || field?.invalid.value === true);
 const isBare = computed(() => props.variant === "bare");
 const isSmall = computed(() => props.size === "sm");
+const isTouch = computed(() => props.size === "touch");
 const textareaStyle = computed(() => ({
     ...(props.variant === "inline" ? {width: "var(--nb-control-inline-width)"} : {}),
     // 行内样式压过 `size` 的行高类，调用方不用靠样式顺序去盖。
@@ -64,11 +65,12 @@ const textareaStyle = computed(() => ({
 }));
 const frameClass = computed(() => {
     // 只写字号的类不带行高：行高要写明（md 20px 同原来的 `text-sm`），自动长高按它算行数。
-    const text = isSmall.value ? "text-[length:var(--text-xs)] leading-[18px]" : "text-[length:var(--text-sm)] leading-5";
+    const text = isTouch.value ? "text-[length:max(16px,var(--text-lg))] leading-6" : isSmall.value ? "text-[length:var(--text-xs)] leading-[18px]" : "text-[length:var(--text-sm)] leading-5";
     if (isBare.value) return [text, "bg-transparent p-0"];
     // 字号与行高从容器继承（styles.css 的 `.nb-ui-control-inline`），不按 `size`。
     if (props.variant === "inline") return ["nb-ui-control-inline", isInvalid.value ? "nb-ui-control-invalid" : ""];
-    const padding = isSmall.value ? "px-[calc(var(--control-px)*0.75)] py-[5px]" : "px-3 py-2";
+    // touch：24px 行高加上下各 9px 与边框，单行正好 44px。
+    const padding = isTouch.value ? "min-h-[44px] px-3.5 py-[9px]" : isSmall.value ? "px-[calc(var(--control-px)*0.75)] py-[5px]" : "px-3 py-2";
     return [text, padding, "nb-ui-control rounded-[var(--radius-control)] border bg-[var(--control-surface)]", isInvalid.value ? "nb-ui-control-invalid" : ""];
 });
 

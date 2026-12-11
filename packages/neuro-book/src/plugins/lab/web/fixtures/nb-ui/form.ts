@@ -98,6 +98,7 @@ export const formFixtures: LabFixture[] = [
         scenes: [
             {id: "default", label: "默认", input: {props: {placeholder: "书名", size: "md"}, model: {modelValue: ""}}},
             {id: "search", label: "搜索、可清空", input: {props: {type: "search", placeholder: "搜组件名", iconClass: "i-lucide-search", clearable: true, size: "sm"}, model: {modelValue: "Tree"}}},
+            {id: "touch", label: "触控档（44px，可清空）", input: {props: {placeholder: "书名", size: "touch", clearable: true}, model: {modelValue: "长夜行"}}},
             {id: "password", label: "密码", input: {props: {type: "password", placeholder: "API Key"}, model: {modelValue: "sk-test"}}},
             {id: "readonly", label: "只读", input: {props: {readonly: true}, model: {modelValue: "/home/writer/works/长夜行"}}},
             {id: "disabled", label: "禁用", input: {props: {disabled: true, placeholder: "不可用"}, model: {modelValue: ""}}},
@@ -153,6 +154,7 @@ export const formFixtures: LabFixture[] = [
             {id: "default", label: "简介", input: {props: {placeholder: "一句话简介", rows: 4, maxlength: 200}, model: {modelValue: "港口城市终年大雾。巡夜人沈屿在灯塔熄灭的那一夜，捡到一封写给自己的信。"}}},
             {id: "empty", label: "空", input: {props: {placeholder: "一句话简介", rows: 3}, model: {modelValue: ""}}},
             {id: "small", label: "小号", input: {props: {size: "sm", rows: 3}, model: {modelValue: "港口城市终年大雾。巡夜人沈屿在灯塔熄灭的那一夜，捡到一封写给自己的信。"}}},
+            {id: "touch", label: "触控档：单行 44px，随内容长高", input: {props: {size: "touch", rows: 1, autosize: true, placeholder: "写批注"}, model: {modelValue: ""}}},
             {id: "readonly", label: "只读", input: {props: {readonly: true, rows: 2}, model: {modelValue: "只读的长文本。"}}},
             {id: "bare", label: "bare：放在已有外框的容器里原地编辑（批注卡片）", input: {props: {variant: "bare", rows: 2}, model: {modelValue: "这里节奏太快：读者还不知道两人的过去。"}}},
             {id: "bare-loose", label: "bare 松行高：lineHeight 1.7（写正文）", input: {props: {variant: "bare", rows: 3, lineHeight: "1.7"}, model: {modelValue: "客厅只开了一盏灶台灯，星瑾把蒙着灰的旧魔偶轻轻摆在两人中间，没先发火。他只是看着哥哥，等他先开口。"}}},
@@ -168,6 +170,7 @@ export const formFixtures: LabFixture[] = [
         class: "w-full max-w-[280px]",
         scenes: [
             {id: "default", label: "界面语言", input: {props: {options: SELECT_OPTIONS, placeholder: "选择语言"}, model: {modelValue: "zh-CN"}}},
+            {id: "touch", label: "触控档（触发器与选项都是 44px）", input: {props: {options: SELECT_OPTIONS, placeholder: "选择语言", size: "touch"}, model: {modelValue: "zh-CN"}}},
             {id: "placeholder", label: "未选择", input: {props: {options: SELECT_OPTIONS, placeholder: "选择语言", size: "sm"}, model: {modelValue: ""}}},
             {id: "up", label: "向上展开", input: {props: {options: SELECT_OPTIONS, dropdownDirection: "up"}, model: {modelValue: "en-US"}}},
             {id: "disabled", label: "禁用", input: {props: {options: SELECT_OPTIONS, disabled: true}, model: {modelValue: "zh-CN"}}},
@@ -270,6 +273,7 @@ export const formFixtures: LabFixture[] = [
             {id: "listed", label: "选中色板里的色", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", columns: 5}, model: {modelValue: "#2e7d55"}}},
             {id: "custom", label: "自定义色", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", columns: 5}, model: {modelValue: "#d4a017"}}},
             {id: "row-small", label: "一行、小号、无自动", input: {props: {colors: BOOK_SWATCHES, size: "sm"}, model: {modelValue: "#b8423a"}}},
+            {id: "touch", label: "触控档（点按区 44px）", input: {props: {colors: BOOK_SWATCHES, size: "touch"}, model: {modelValue: "#b8423a"}}},
             {id: "named", label: "色块带名字：读屏念名字，悬停显示", input: {props: {colors: [{color: "oklch(0.51 0.12 252)", label: "青黛"}, {color: "oklch(0.55 0.1 160)", label: "松绿"}, {color: "oklch(0.58 0.14 40)", label: "赭石"}, "#b8423a"], label: "轨道色"}, model: {modelValue: "oklch(0.55 0.1 160)"}}},
             {id: "disabled", label: "禁用", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", disabled: true}, model: {modelValue: "#2f63a8"}}},
         ],

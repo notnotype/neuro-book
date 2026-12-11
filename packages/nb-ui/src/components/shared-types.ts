@@ -6,7 +6,8 @@
 
 /**
  * 控件尺寸档。面板宽度（例如 `DialogSize`）是另一套刻度，不用它。
- * `touch` 是触控档，定值 44px（手指的约束，不随主题密度变），只有 `Button`、`IconButton` 渲染它。
+ * `touch` 是触控档，点按区定值 44px（手指的约束，不随主题密度变）；能渲染它的组件在自己的类型里列出。带文字输入的控件在这一档用不小于 16px 的字，
+ * iOS Safari 聚焦更小的字时会放大整页。
  */
 export type ControlSize = "2xs" | "xs" | "sm" | "md" | "lg" | "touch";
 

@@ -29,7 +29,7 @@ import type {ControlSize, Tone} from "../shared-types";
  * - 浮层的材质只来自 `.nb-ui-popover-surface` 与 `.nb-ui-menu-surface` 两个类，这里只绑层级与宽度。
  */
 
-export type SelectSize = Extract<ControlSize, "sm" | "md">;
+export type SelectSize = Extract<ControlSize, "sm" | "md" | "touch">;
 export type SelectDirection = "auto" | "up" | "down";
 
 /** 色点的颜色：语调映射到主题的状态色，调用方不传色类。 */
@@ -93,9 +93,13 @@ const controlId = computed(() => props.id || field?.inputId.value || undefined);
 const isRequired = computed(() => props.required || field?.required.value === true);
 const isInvalid = computed(() => props.invalid || field?.invalid.value === true);
 const isSmall = computed(() => props.size === "sm");
-const controlSizeClass = computed(() => isSmall.value
-    ? "nb-ui-control-h-sm px-[calc(var(--control-px)*0.75)] text-[length:var(--text-xs)]"
-    : "nb-ui-control-h-md nb-ui-control-px text-[length:var(--text-sm)]");
+const isTouch = computed(() => props.size === "touch");
+const controlSizeClass = computed(() => {
+    if (isTouch.value) return "h-[44px] px-3.5 text-[length:max(16px,var(--text-lg))]";
+    return isSmall.value
+        ? "nb-ui-control-h-sm px-[calc(var(--control-px)*0.75)] text-[length:var(--text-xs)]"
+        : "nb-ui-control-h-md nb-ui-control-px text-[length:var(--text-sm)]";
+});
 
 /*
  * SelectRoot 之上是 reka 的 PopperRoot（只 renderSlot，不产生元素），其下并列着触发器与
@@ -144,11 +148,13 @@ function handleUpdate(value: unknown): void {
 }
 
 const {zIndex} = usePopoverLayer();
-const popoverStyle = {
+// 触控档的选项行同样要能用手指点：行高与字号只在这张列表上改菜单变量。
+const popoverStyle = computed(() => ({
     zIndex,
     width: "var(--reka-select-trigger-width)",
     minWidth: "var(--reka-select-trigger-width)",
-};
+    ...(isTouch.value ? {"--menu-item-h": "44px", "--menu-item-font": "max(16px, var(--text-lg))"} : {}),
+}));
 
 /** 滚动只接 reka 的 `SelectViewport`：打开时由 reka 滚到选中项，这里不重置滚动位置。 */
 const scroll = usePopupScroll();

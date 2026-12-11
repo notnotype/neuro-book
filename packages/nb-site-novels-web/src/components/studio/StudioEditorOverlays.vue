@@ -24,7 +24,7 @@ import type {ActiveDialectBlock, AlignOption, CalloutKind} from "./editor-tools-
 import type {LinkCardFailure} from "./use-editor-tools";
 
 const props = defineProps<{
-    /** 触控布局：卡片居中、控件用触控尺寸（nb-ui 的输入没有触控档，用 `md`）。 */
+    /** 触控布局：卡片居中、控件用触控尺寸。 */
     touch: boolean;
     readonly: boolean;
     /** 浮层最宽不超过稿面容器宽度减边；0 表示不限（容器还没量出来）。 */
@@ -108,7 +108,7 @@ const alignSegmentOptions = computed<SegmentedControlOption[]>(() =>
 const calloutOptions = computed<SelectOption[]>(() => CALLOUT_KINDS.map((item) => ({value: item.value, label: t(item.labelKey)})));
 
 const actionBtnSize = computed<"xs" | "touch">(() => (props.touch ? "touch" : "xs"));
-const inputSize = computed<"sm" | "md">(() => (props.touch ? "md" : "sm"));
+const inputSize = computed<"sm" | "touch">(() => (props.touch ? "touch" : "sm"));
 const activeComment = computed<CommentInfo | null>(() => props.commentItems[props.commentCursorIndex] ?? props.commentItems[0] ?? null);
 const capStyle = computed(() => (props.overlayCapPx > 0 ? {maxWidth: `${props.overlayCapPx}px`} : undefined));
 const linkTrimmed = computed(() => linkHrefDraft.value.trim());
@@ -400,24 +400,11 @@ defineExpose({contains});
             </template>
 
             <template v-else-if="dialectBlock.kind === 'align'">
-                <!-- SegmentedControl 没有触控档：触控布局改用四个 touch 档图标按钮。 -->
-                <div v-if="touch" class="set-dialect-align-touch" role="group" :aria-label="t('studio.editor.tools.alignMenu')" data-dialect-align-control>
-                    <IconButton
-                        v-for="item in ALIGN_ITEMS"
-                        :key="item.value"
-                        :icon-class="item.iconClass"
-                        size="touch"
-                        :variant="(dialectBlock.alignValue ?? 'left') === item.value ? 'accent' : 'default'"
-                        :aria-label="t(item.labelKey)"
-                        :aria-pressed="(dialectBlock.alignValue ?? 'left') === item.value"
-                        @click="emit('update-align', item.value)"
-                    />
-                </div>
                 <SegmentedControl
-                    v-else
                     :model-value="dialectBlock.alignValue ?? 'left'"
                     :options="alignSegmentOptions"
-                    size="xs"
+                    :size="touch ? 'touch' : 'xs'"
+                    :full-width="touch"
                     variant="raised"
                     :aria-label="t('studio.editor.tools.alignMenu')"
                     data-dialect-align-control
@@ -634,14 +621,6 @@ defineExpose({contains});
 .set-dialect-bar--touch .set-dialect-input--wide {
     flex: 1;
     width: auto;
-}
-
-.set-dialect-align-touch {
-    display: inline-flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    gap: var(--space-2);
 }
 
 .set-dialect-select {

@@ -25,7 +25,7 @@ import type {ControlSize} from "../shared-types";
  */
 
 export type SegmentedControlValue = string | number | boolean | null;
-export type SegmentedControlSize = Extract<ControlSize, "xs" | "sm">;
+export type SegmentedControlSize = Extract<ControlSize, "xs" | "sm" | "touch">;
 export type SegmentedControlVariant = "solid" | "raised" | "keys";
 
 export type SegmentedControlOption = {
@@ -210,7 +210,7 @@ function handleKeydown(event: KeyboardEvent): void {
         ></div>
 
         <!-- 选项按钮列表 -->
-        <!-- 整组的高度对齐同档控件：sm 是 --control-h-sm，xs 是 24px（同 IconButton 的 xs）。段高等于它减去根的 2px 内边距与上下边框。 -->
+        <!-- 整组的高度对齐同档控件：sm 是 --control-h-sm，xs 是 24px（同 IconButton 的 xs），touch 是 44px。段高等于它减去根的 2px 内边距与上下边框。 -->
         <button
             v-for="(option, idx) in props.options"
             :key="optionKey(option)"
@@ -227,7 +227,10 @@ function handleKeydown(event: KeyboardEvent): void {
             :class="[
                 props.wrap ? 'flex-auto' : '',
                 keys
-                    ? 'h-10 px-2 text-[length:var(--text-md)] tabular-nums border-[length:var(--border-w)] border-[var(--divider)] bg-[var(--bg-panel)] !rounded-[var(--radius-menu)] ![transition-property:color,background-color,border-color,transform]'
+                    ? (props.size === 'touch' ? 'h-[44px] ' : 'h-10 ') + 'px-2 text-[length:var(--text-md)] tabular-nums border-[length:var(--border-w)] border-[var(--divider)] bg-[var(--bg-panel)] !rounded-[var(--radius-menu)] ![transition-property:color,background-color,border-color,transform]'
+                    : props.size === 'touch'
+                    // 段本身比整组矮一圈内边距与边框，伪元素把点按区补回 44px。
+                    ? 'h-[calc(44px-4px-var(--border-w)*2)] px-3 text-[length:var(--text-md)] after:absolute after:inset-x-0 after:-inset-y-[calc(2px+var(--border-w))]'
                     : props.size === 'xs'
                     ? (option.label ? 'h-[calc(24px-4px-var(--border-w)*2)] px-2 text-[length:var(--text-xs)]' : 'h-[calc(24px-4px-var(--border-w)*2)] px-1.5 text-[length:var(--text-xs)]')
                     : (option.label ? 'h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-3 text-xs' : 'h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-2 text-xs'),

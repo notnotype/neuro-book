@@ -10,7 +10,7 @@
 
 ## 布局
 
-根节点是带边框和浅底色的水平选项组。各段等宽，选中指示块位于选项下方，宽度与一段相同、按整段平移。前缀（图标或调用方画的内容）、标签与可选计数在同一项内排列；前缀与标签、计数之间是 6px 间距，高度由调用方内容自己控制（建议不超过 14px，段高不随它撑开）。整组的高度对齐同档控件：`sm` 等于 `--control-h-sm`，与同档的 `Button`、`Select`、`IconButton` 放在一行时同高；`xs` 是 24px，与 `IconButton` 的 `xs` 同高。
+根节点是带边框和浅底色的水平选项组。各段等宽，选中指示块位于选项下方，宽度与一段相同、按整段平移。前缀（图标或调用方画的内容）、标签与可选计数在同一项内排列；前缀与标签、计数之间是 6px 间距，高度由调用方内容自己控制（建议不超过 14px，段高不随它撑开）。整组的高度对齐同档控件：`sm` 等于 `--control-h-sm`，与同档的 `Button`、`Select`、`IconButton` 放在一行时同高；`xs` 是 24px，与 `IconButton` 的 `xs` 同高；`touch` 是触控档，整组高 44px（定值，不取主题令牌），每段的点按区上下补到 44px，标签字号取 `--text-md`；`keys` 外观下每键高 44px。
 
 `variant="keys"` 不同：没有底座、指示块与分隔线，键铺满一行、等宽、键与键之间 8px；每个键高 40px、分隔线色的细框、圆角 `--radius-menu`、底是面板色，文字 `text-base`、等宽数字。悬停时没选中的键底换成 `--bg-hover`；选中的描 `--accent-main`、加一层 10% 的强调色底，数字取强调色、加粗；底色、边框与文字的变化走 `--motion-fast`。用于 1 到 5 分这类等距刻度（问卷的评分）。不支持 `wrap`，同时给时退回 `solid`。语义、键盘、只读、停用与别的外观相同。
 
@@ -52,7 +52,7 @@
 
 ```ts
 export type SegmentedControlValue = string | number | boolean | null;
-export type SegmentedControlSize = "xs" | "sm";
+export type SegmentedControlSize = "xs" | "sm" | "touch";
 
 export type SegmentedControlOption = {
     /** 右侧计数；默认不显示 */
@@ -114,7 +114,7 @@ type SegmentedControlSlots = {
 };
 ```
 
-只有 `option-prefix` 一个插槽，没有 `expose` API。插槽对每个选项各调用一次，选中状态变化时随之重画；它不改变段的几何，也不加 touch 尺寸。未声明的 attribute、`class` 与 `style` 按 Vue 默认行为落在根分组 `<div>` 上。选中状态严格使用 `option.value === modelValue` 比较；值应唯一，且需与支持的原始类型一致。
+只有 `option-prefix` 一个插槽，没有 `expose` API。插槽对每个选项各调用一次，选中状态变化时随之重画；它不改变段的几何。未声明的 attribute、`class` 与 `style` 按 Vue 默认行为落在根分组 `<div>` 上。选中状态严格使用 `option.value === modelValue` 比较；值应唯一，且需与支持的原始类型一致。
 
 ## 状态
 

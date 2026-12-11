@@ -14,7 +14,7 @@ import Tooltip from "../feedback/Tooltip.vue";
 import ColorPickerPanel from "./ColorPickerPanel.vue";
 import type {ControlSize} from "../shared-types";
 
-export type ColorSwatchesSize = Extract<ControlSize, "sm" | "md">;
+export type ColorSwatchesSize = Extract<ControlSize, "sm" | "md" | "touch">;
 /** 色板里的一色：只给颜色，或颜色加名字（读屏念名字、悬停显示名字；只给颜色时读屏念颜色值）。 */
 export type ColorSwatchesColor = string | {readonly color: string; readonly label: string};
 
@@ -200,6 +200,18 @@ const layout = computed(() => (props.columns > 0 ? {gridTemplateColumns: `repeat
 .nb-swatches--sm {
     --nb-swatch: 18px;
     --nb-swatch-gap: 6px;
+}
+
+/* touch：色块画 28px，点按区向外补 8px 到 44px；间距 16px，相邻两块的点按区正好相接、不重叠。 */
+.nb-swatches--touch {
+    --nb-swatch: 28px;
+    --nb-swatch-gap: 16px;
+}
+
+.nb-swatches--touch .nb-swatches__item::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
 }
 
 .nb-swatches__item {

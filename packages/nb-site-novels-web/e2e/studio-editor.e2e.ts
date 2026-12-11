@@ -846,6 +846,13 @@ const raiseKeyboard = (page: Page, lift: number): Promise<void> => page.evaluate
     viewport.dispatchEvent(new Event("resize"));
 }, lift);
 
+/** 元素中心左右各偏 `dx`、上下各偏 `dy` 像素的四个点是否都落在它自己身上（伪元素补出来的点按区也算）。 */
+const hitsAround = (target: Locator, dx: number, dy: number): Promise<boolean> => target.evaluate((element, [x, y]) => {
+    const box = element.getBoundingClientRect();
+    const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
+    return [[cx - x!, cy], [cx + x!, cy], [cx, cy - y!], [cx, cy + y!]].every(([px, py]) => element.contains(document.elementFromPoint(px!, py!)));
+}, [dx, dy]);
+
 /** 从输入框往上爬，直到整块卡片（含这几个控件）都包在里面：不依赖卡片根上有没有约定属性。 */
 const cardAround = (page: Page, inner: readonly string[]): Locator => page.locator(inner[0]!).locator(`xpath=ancestor::*[${inner.slice(1).map((selector) => `.//*[@${selector.slice(1, -1)}]`).join(" and ")}][1]`);
 
@@ -973,6 +980,8 @@ test.describe("手机外壳（390）", () => {
             await selectParagraph(page, "第40段，写得长一些");
             await toolOf(page, "color").click();
             await fits(page.getByRole("dialog"), `色板（上抬 ${String(lift)}）`);
+            // 触控档：色块画得小于 44 像素，离中心 20 像素处（上下左右）仍点在它身上。
+            expect(await hitsAround(page.getByRole("dialog").locator("[data-color-swatch]").nth(1), 20, 20), "色块的点按区").toBe(true);
             await toolOf(page, "color").click();
             await expect(page.getByRole("dialog")).toHaveCount(0);
 
@@ -980,16 +989,21 @@ test.describe("手机外壳（390）", () => {
             await caretAtEndOf(page, "第39段，写得长一些");
             await toolOf(page, "callout").click();
             await fits(page.locator("[data-studio-dialect-bar]"), `提示块微条（上抬 ${String(lift)}）`);
+            expect((await rect(page.locator("[data-studio-dialect-bar]").getByRole("combobox"))).height, "类型下拉").toBe(44);
+            expect((await rect(page.locator("[data-studio-dialect-bar] input").first())).height, "标题输入框").toBe(44);
             await toolOf(page, "callout").click();
             await expect(page.locator("[data-studio-dialect-bar]")).toHaveCount(0);
 
-            // 对齐块的微条（触控布局下是四个图标按钮）。
+            // 对齐块的微条。
             await selectParagraph(page, "第38段，写得长一些");
             await toolOf(page, "align").click();
             await page.getByRole("menuitemradio", {name: "居中对齐"}).click();
             // 微条只在光标（不是选区）落进方言块时出现。
             await caretAtEndOf(page, "第38段，写得长一些");
             await fits(page.locator("[data-studio-dialect-bar]"), `对齐微条（上抬 ${String(lift)}）`);
+            const align = page.locator("[data-dialect-align-control]");
+            expect((await rect(align)).height, "对齐分段控件").toBe(44);
+            expect(await hitsAround(align.getByRole("radio").first(), 0, 21), "每段上下点按区补到 44 像素").toBe(true);
             await page.keyboard.press("ControlOrMeta+z");
             await expect(page.locator("[data-studio-dialect-bar]")).toHaveCount(0);
         }
@@ -1018,6 +1032,7 @@ test.describe("手机外壳（390）", () => {
         await toolOf(page, "comment").click();
         const comment = cardAround(page, ["[data-comment-input]", "[data-comment-close]", "[data-comment-save]"]);
         await fits(comment, "批注卡");
+        expect((await rect(page.locator("[data-comment-input]"))).height, "批注输入框").toBeGreaterThanOrEqual(44);
         await page.locator("[data-comment-input]").fill("意见");
         await page.locator("[data-comment-save]").click();
         await expect(page.locator("[data-comment-input]")).toHaveCount(0);
@@ -1026,6 +1041,7 @@ test.describe("手机外壳（390）", () => {
         await toolOf(page, "link").click();
         const link = cardAround(page, ["[data-link-href-input]", "[data-link-close]", "[data-link-save]"]);
         await fits(link, "链接卡");
+        expect((await rect(page.locator("input[data-link-href-input], [data-link-href-input] input").first())).height, "链接地址输入框").toBe(44);
         await page.locator("[data-link-close]").click();
 
         await caretAtEndOf(page, "第38段，写得长一些");

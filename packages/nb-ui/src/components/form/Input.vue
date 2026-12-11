@@ -6,7 +6,7 @@ import {useFieldContext} from "./field-context";
 import type {ControlSize} from "../shared-types";
 
 export type InputType = "text" | "search" | "password" | "number";
-export type InputSize = Extract<ControlSize, "sm" | "md">;
+export type InputSize = Extract<ControlSize, "sm" | "md" | "touch">;
 /** `bare`：放在已有外框的容器里原地编辑，没有字段的外框；`inline`：平时像正文、聚焦才是字段（同名 .md 的“布局”）。 */
 export type InputVariant = "default" | "bare" | "inline";
 
@@ -69,6 +69,7 @@ const isBare = computed(() => props.variant === "bare");
 // `bare` 不要左右内边距：留白由外面的容器给。`inline` 的字号与行高从容器继承，高度随行高，不按 `size`。
 const controlSizeClass = computed(() => {
     if (props.variant === "inline") return "";
+    if (props.size === "touch") return isBare.value ? "h-[44px] text-[length:max(16px,var(--text-lg))]" : "h-[44px] px-3.5 text-[length:max(16px,var(--text-lg))]";
     if (isSmall.value) return isBare.value ? "nb-ui-control-h-sm text-[length:var(--text-xs)]" : "nb-ui-control-h-sm px-[calc(var(--control-px)*0.75)] text-[length:var(--text-xs)]";
     return isBare.value ? "nb-ui-control-h-md text-[length:var(--text-sm)]" : "nb-ui-control-h-md nb-ui-control-px text-[length:var(--text-sm)]";
 });
@@ -143,8 +144,18 @@ function handleClear(): void {
             @focus="emit('focus', $event)"
             @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
         >
+        <!-- 触控档的清空按钮点按区是 44px：图标用蒙版画在元素自身上，撑大元素会撑大图标，所以另包一层。 -->
         <button
-            v-if="props.clearable && props.modelValue && !props.disabled && !props.readonly"
+            v-if="props.size === 'touch' && props.clearable && props.modelValue && !props.disabled && !props.readonly"
+            type="button"
+            class="nb-ui-focus-ring-inset -mr-3.5 flex h-full w-[44px] shrink-0 cursor-pointer items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-main)]"
+            :aria-label="clearText"
+            @click="handleClear"
+        >
+            <span class="i-lucide-x h-4 w-4" aria-hidden="true"></span>
+        </button>
+        <button
+            v-else-if="props.clearable && props.modelValue && !props.disabled && !props.readonly"
             type="button"
             class="i-lucide-x h-3.5 w-3.5 shrink-0 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer flex items-center justify-center self-center transition-colors [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
             :aria-label="clearText"

@@ -18,7 +18,7 @@ const props = withDefaults(
         disabled?: boolean;
         buttonSize?: "sm" | "touch";
         side?: "top" | "bottom";
-        /** 触控布局：色块用 `md` 档（nb-ui 的色板没有触控档）。 */
+        /** 触控布局：色块用触控档。 */
         touch?: boolean;
     }>(),
     {disabled: false, buttonSize: "sm", side: "bottom", touch: false},
@@ -89,7 +89,7 @@ function handlePickHighlight(value: string | null): void {
                     :auto-label="t('studio.editor.tools.colorAuto')"
                     auto-color="var(--page-ink)"
                     :label="t('studio.editor.tools.colorText')"
-                    :size="touch ? 'md' : 'sm'"
+                    :size="touch ? 'touch' : 'sm'"
                     :disabled="disabled"
                     data-editor-text-swatches
                     @pick="handlePickText"
@@ -103,7 +103,7 @@ function handlePickHighlight(value: string | null): void {
                     :colors="highlightOptions"
                     :auto-label="t('studio.editor.tools.colorClear')"
                     :label="t('studio.editor.tools.colorHighlight')"
-                    :size="touch ? 'md' : 'sm'"
+                    :size="touch ? 'touch' : 'sm'"
                     :disabled="disabled"
                     data-editor-highlight-swatches
                     @pick="handlePickHighlight"
