@@ -53,7 +53,7 @@ owners:
 }
 ```
 
-包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 是预留字段，读到时忽略；版本项的 `extra` 是包说明的预留字段，原样保留、不解释。版本项的 `hostFeatures` 同包说明：浏览、搜索、按 id 安装与检查更新都按它判断兼容，没写的只看版本（planned）。
+包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 是预留字段，读到时忽略；版本项的 `extra` 是包说明的预留字段，原样保留、不解释。版本项的 `hostFeatures` 同包说明：浏览、搜索、按 id 安装与检查更新都按它判断兼容，没写的只看版本。
 
 **来源写法**：`<id>[@版本]`、`<key>:<id>[@版本]`（[`runtime.plugin-sources`](plugin-sources.md) 的来源写法表）。
 
@@ -130,7 +130,7 @@ owners:
     没有可装版本的插件不列出（版本全被封禁或只剩预发布）；部分版本被封禁时照常列出，被封的版本不参选。同一个 id 在几个市场里都有时各列一项。
 15. **插件页。** 左栏顶部的“市场”打开市场页，下面是已安装的插件（见 [`runtime.plugin-sources`](plugin-sources.md) 输出 19）。市场页分两节：
     - 市场源一节：每个源一行，有名字、地址、状态、插件数与“刷新”；第三方源有“移除”，官方源有“停用/启用”；还有“添加市场…”。
-    - 浏览：搜索框加结果列表，范围是全部市场，或选中的一个。每项写显示名与 id、发布者、市场（第三方带标记）、说明、最新兼容版本与贡献摘要，按钮是“安装”“已安装”或“可更新到 <版本>”；只有不兼容版本的写“要求更新的 NeuroBook”，不给安装按钮；不兼容是因为缺宿主特性时写“<版本> 需要 <名字>、…，当前 NeuroBook 没有”，命令行 `plugin search` 同样（planned）。
+    - 浏览：搜索框加结果列表，范围是全部市场，或选中的一个。每项写显示名与 id、发布者、市场（第三方带标记）、说明、最新兼容版本与贡献摘要，按钮是“安装”“已安装”或“可更新到 <版本>”；只有不兼容版本的写“要求更新的 NeuroBook”，不给安装按钮；不兼容是因为缺宿主特性时写“<版本> 需要 <名字>、…，当前 NeuroBook 没有”，命令行 `plugin search` 同样。
 16. **命令行。** `plugin market list`、`plugin market add <地址或 o/r> [--yes]`、`plugin market remove <key>`、`plugin market refresh [key]`、`plugin market enable official`、`plugin market disable official`、`plugin search <词> [--limit N]`。命令格式见 [`runtime.cli`](cli.md)。
 17. **外部链接：添加市场。** `nbook://market/add?url=<地址>`。格式与拒收规则同 [`runtime.plugin-sources`](plugin-sources.md) 输出 22（长度、字符、片段、参数恰好一个），参数名是 `url`；地址必须是 https、不带用户名或口令，并通过那里输出 4 对来自应答的地址的检查，所以指向回环与私网地址的 http、GitHub 简写 `o/r` 都拒收，只能手动添加；主机含非 ASCII（同形字、全角字母、国际化域名）的拒收；收下的地址按浏览器 `URL` 解析后的形式预填。收到合格的链接后：
     - 打开设置窗口的插件分区，左栏选中“市场”，打开“添加市场”对话框，地址预填；框里多一行同样的来自外部链接的提示（`data-plugin-market-add-link`），位置、寿命与关闭时清空输入同 plugin-sources 输出 23；第三方警告照常显示（输出 2）；焦点在“取消”上；
