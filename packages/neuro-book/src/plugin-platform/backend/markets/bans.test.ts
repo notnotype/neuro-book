@@ -25,7 +25,6 @@ afterEach(async () => {
     await world.cleanup();
 });
 
-const ENV = ACME_PROFILE.officialMarket.urlEnv;
 const blocked = (id: string, versions: string, reason: string) => ({id, versions, reason, at: "2026-12-08"});
 
 /** 官方市场（经环境变量接入）与几个第三方市场；各自写进封禁列表并刷新。 */
@@ -33,7 +32,7 @@ async function setup(bans: {official?: unknown[]; alpha?: unknown[]; beta?: unkn
     world.market.put("/official.json", {body: marketIndexDocument(ACME_PROFILE, "official", {blocked: bans.official ?? [], plugins: []})});
     world.market.put("/alpha.json", {body: marketIndexDocument(ACME_PROFILE, "alpha", {blocked: bans.alpha ?? [], plugins: []})});
     world.market.put("/beta.json", {body: marketIndexDocument(ACME_PROFILE, "beta", {blocked: bans.beta ?? [], plugins: []})});
-    const markets = world.build({env: {[ENV]: `${world.market.origin}/official.json`}, mirrors: world.mirrorOf("alpha.example", "beta.example"), relaxRemote: true});
+    const markets = world.build({env: world.officialEnv("/official.json"), mirrors: world.mirrorOf("alpha.example", "beta.example"), relaxRemote: true});
     await markets.refresh("official");
     await markets.add("https://alpha.example/alpha.json");
     await markets.add("https://beta.example/beta.json");

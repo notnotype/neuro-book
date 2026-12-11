@@ -271,6 +271,8 @@ const SOURCE_FAILURE_KEYS = {
     "upload-failed": "upload.errors.upload-failed",
     "market-unreachable": "stageErrors.market-unreachable",
     "index-invalid": "stageErrors.index-invalid",
+    "index-signature-invalid": "stageErrors.index-signature-invalid",
+    "index-expired": "stageErrors.index-expired",
     "market-missing": "stageErrors.market-missing",
     "source-ambiguous": "stageErrors.source-ambiguous",
     "markets-file-failed": "stageErrors.markets-file-failed",

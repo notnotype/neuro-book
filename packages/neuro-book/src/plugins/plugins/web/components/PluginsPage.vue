@@ -296,18 +296,19 @@ const pickerOptions = computed<SelectOption[]>(() => [{value: MARKET_SELECTION, 
 })]);
 
 // ---- 失败的文字 ----
+const isMarketOnlyCode = (code: string): code is "market-exists" | "market-official" | "public-key-invalid" => code === "market-exists" || code === "market-official" || code === "public-key-invalid";
 /** 失败码的一句原因：路由码取宿主目录，业务码与来源码取本插件目录，都不是时是宿主的未知码文案。 */
 function reasonOf(code: string, detail?: unknown): string {
     if (isRemoteFailureCode(code)) return port.t(remoteFailureText(code));
     if (Object.hasOwn(FAILURE_KEYS, code)) return port.t(codeText(pluginsText, FAILURE_KEYS, code));
-    // 添加与移除市场自己的两个失败码（不是来源失败码，取不到来源时也不会走到这里）。
-    if (code === "market-exists" || code === "market-official") return text(`stageErrors.${code}`);
+    // 添加与移除市场自己的失败码（不是来源失败码，取不到来源时也不会走到这里）。
+    if (isMarketOnlyCode(code)) return text(`stageErrors.${code}`);
     const retryAt = typeof detail === "object" && detail !== null && "retryAt" in detail && typeof detail.retryAt === "string" ? Date.parse(detail.retryAt) : Number.NaN;
     const sourceText = sourceFailureText(text, code, Number.isNaN(retryAt) ? null : timeText(retryAt));
     return sourceText ?? port.t(codeText(pluginsText, FAILURE_KEYS, code));
 }
 /** 列不列服务端详情：本插件的码只在能补充时列，路由码不列，不认识的码列。 */
-const listsDetail = (code: string): boolean => (DETAIL_CODES.has(code) ? true : !(Object.hasOwn(FAILURE_KEYS, code) || isRemoteFailureCode(code) || code === "market-exists" || code === "market-official" || sourceFailureText(text, code) !== null));
+const listsDetail = (code: string): boolean => (DETAIL_CODES.has(code) ? true : !(Object.hasOwn(FAILURE_KEYS, code) || isRemoteFailureCode(code) || isMarketOnlyCode(code) || sourceFailureText(text, code) !== null));
 
 function detailOf(failure: Failure): {readonly detail: string; readonly problems: ReadonlyArray<string>} {
     const detail = failure.detail;

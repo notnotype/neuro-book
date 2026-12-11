@@ -23,7 +23,6 @@ afterEach(async () => {
     await world.cleanup();
 });
 
-const ENV = ACME_PROFILE.officialMarket.urlEnv;
 const OFFICIAL_URL = () => `${world.market.origin}/official.json`;
 const ALPHA = "https://alpha.example/alpha.json";
 
@@ -57,7 +56,7 @@ interface Setup {
 /** 官方市场（环境变量接入）加可选的第三方市场 alpha，都刷新过。 */
 async function setup(spec: Setup) {
     world.market.put("/official.json", {body: marketIndexDocument(ACME_PROFILE, "official", {displayName: "官方市场", plugins: spec.official ?? [], blocked: spec.officialBans ?? []})});
-    const markets = world.build({env: {[ENV]: OFFICIAL_URL()}, mirrors: world.mirrorOf("alpha.example"), relaxRemote: true});
+    const markets = world.build({env: world.officialEnv("/official.json"), mirrors: world.mirrorOf("alpha.example"), relaxRemote: true});
     await markets.refresh("official");
     if (spec.alpha !== undefined) {
         world.market.put("/alpha.json", {body: marketIndexDocument(ACME_PROFILE, "alpha", {plugins: spec.alpha, blocked: spec.alphaBans ?? []})});

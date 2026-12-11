@@ -21,6 +21,9 @@ export type SourceFailureCode =
     /** 市场（plugin-marketplace）：取不到索引、索引不合格、来源市场已被移除、几个第三方市场都有这个 id。 */
     | "market-unreachable"
     | "index-invalid"
+    /** 带签名的市场：签名不对，或索引已过期（plugin-marketplace 输出 18 到 20）。 */
+    | "index-signature-invalid"
+    | "index-expired"
     | "market-missing"
     | "source-ambiguous"
     /** 市场源文件读不懂或写不进（不覆盖它）。 */

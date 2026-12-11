@@ -32,6 +32,8 @@ function asSourceFailure(error: Pick<MarketFailure, "code" | "detail">): SourceF
     switch (error.code) {
         case "market-unreachable":
         case "index-invalid":
+        case "index-signature-invalid":
+        case "index-expired":
         case "market-missing":
         case "markets-file-failed":
         case "source-invalid":

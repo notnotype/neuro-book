@@ -7,6 +7,8 @@ import {afterEach, beforeEach, describe, expect, it} from "bun:test";
 import {writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {generateSigningKey} from "@notnotype/nb-plugin-format/signature";
+
 import {ACME_PROFILE} from "../../testing/profile";
 import {marketIndexDocument, marketVersionItem} from "../../testing/fake-market";
 import {marketsWorld} from "../../testing/markets-world";
@@ -23,8 +25,12 @@ afterEach(async () => {
     await world.cleanup();
 });
 
-const LIVE: PlatformProfile = {...ACME_PROFILE, officialMarket: {...ACME_PROFILE.officialMarket, live: true}};
-const ENV = ACME_PROFILE.officialMarket.urlEnv;
+/** 档案里就上线的官方市场：给档案地址上的那份索引签名，公钥进档案的表。 */
+function live(): PlatformProfile {
+    const key = generateSigningKey();
+    world.market.sign("/acme-marketplace.json", {format: ACME_PROFILE.marketSignature, privateKeyPem: key.privateKeyPem, now: () => world.clock.now});
+    return {...ACME_PROFILE, officialMarket: {...ACME_PROFILE.officialMarket, live: true, keys: [{generation: 1, publicKey: key.publicKey.text}]}};
+}
 
 async function stateOf(markets: ReturnType<MarketsWorld["build"]>, key: string) {
     const listed = await markets.list();
@@ -169,17 +175,20 @@ describe("官方市场", () => {
     it("经环境变量接入后视为已上线：照常刷新，地址换成环境变量的，缓存与状态照常", async () => {
         world.market.put("/official.json", {body: marketIndexDocument(ACME_PROFILE, "official", {displayName: "官方"}), etag: '"o1"'});
         // 假官方市场在回环地址上走 http：索引里的下载地址要另外放宽（测试环境变量的作用，同 t03 的假 GitHub）。
-        const markets = world.build({env: {[ENV]: `${world.market.origin}/official.json`}, relaxRemote: true});
+        const markets = world.build({env: world.officialEnv("/official.json"), relaxRemote: true});
         expect(await markets.refresh("official")).toMatchObject([{ok: true, key: "official", kind: "updated", pluginCount: 1}]);
         expect(await stateOf(markets, "official")).toMatchObject({state: "fresh", url: `${world.market.origin}/official.json`, displayName: "官方", official: true});
         expect(await markets.refresh()).toMatchObject([{key: "official", kind: "not-modified"}]);
-        expect(world.market.requests.at(-1)?.ifNoneMatch).toBe('"o1"');
+        // 索引没变：只取了签名文件。
+        expect(world.market.requests.at(-1)?.path).toBe("/official.json.sig");
     });
 
     it("上线后的失败照常报，不当作没开放", async () => {
-        const markets = world.build({profile: LIVE, mirrors: world.mirrorOf("market.acme.example")});
+        const markets = world.build({profile: live(), mirrors: world.mirrorOf("market.acme.example")});
+        world.market.put("/acme-marketplace.json.sig", {body: "", status: 503});
         expect(await markets.refresh("official")).toMatchObject([{ok: false, code: "market-unreachable"}]);
         expect(await stateOf(markets, "official")).toMatchObject({state: "failed", error: {code: "market-unreachable"}});
+        world.market.documents.delete("/acme-marketplace.json.sig");
         world.market.put("/acme-marketplace.json", {body: marketIndexDocument(ACME_PROFILE, "official")});
         expect(await markets.refresh("official")).toMatchObject([{ok: true, kind: "updated"}]);
         expect(await stateOf(markets, "official")).toMatchObject({state: "fresh"});
@@ -187,7 +196,7 @@ describe("官方市场", () => {
 
     it("停用后不刷新；缓存留着，启用后又刷新", async () => {
         world.market.put("/acme-marketplace.json", {body: marketIndexDocument(ACME_PROFILE, "official")});
-        const markets = world.build({profile: LIVE, mirrors: world.mirrorOf("market.acme.example")});
+        const markets = world.build({profile: live(), mirrors: world.mirrorOf("market.acme.example")});
         await markets.refresh("official");
         await markets.setOfficialEnabled(false);
         world.market.requests.length = 0;
@@ -202,8 +211,8 @@ describe("官方市场", () => {
     it("官方地址换了（环境变量改了）：旧地址的缓存不再算它的，也不带旧 ETag", async () => {
         world.market.put("/old.json", {body: marketIndexDocument(ACME_PROFILE, "official"), etag: '"old"'});
         world.market.put("/new.json", {body: marketIndexDocument(ACME_PROFILE, "official", {plugins: []}), etag: '"new"'});
-        await world.build({env: {[ENV]: `${world.market.origin}/old.json`}, relaxRemote: true}).refresh("official");
-        const moved = world.build({env: {[ENV]: `${world.market.origin}/new.json`}, relaxRemote: true});
+        await world.build({env: world.officialEnv("/old.json"), relaxRemote: true}).refresh("official");
+        const moved = world.build({env: world.officialEnv("/new.json"), relaxRemote: true});
         expect(await stateOf(moved, "official")).toMatchObject({state: "failed", pluginCount: null});
         await moved.refresh("official");
         expect(world.market.requests.at(-1)).toEqual({path: "/new.json", ifNoneMatch: null});

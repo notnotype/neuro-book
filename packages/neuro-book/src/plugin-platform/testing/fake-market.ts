@@ -1,7 +1,12 @@
 /**
  * 本机的假市场：`Bun.serve` 在回环地址上出索引文件（市场客户端的测试与命令行的测试共用）。测试按路径放文档，经镜像表或
  * 官方市场地址的环境变量接入。文档可以带 ETag（`If-None-Match` 对上时应答 304）、指定状态码，或设 `gate` 让应答等一等。
+ *
+ * `sign(路径, …)` 之后，请求 `<路径>.sig` 时按那份文档此刻的正文现签；显式放一份 `<路径>.sig` 的文档就用它（坏签名、旧签名）。
  */
+
+import {signIndex} from "@notnotype/nb-plugin-format/signature";
+import type {SignatureFormat} from "@notnotype/nb-plugin-format/signature";
 
 import type {PlatformProfile} from "../shared/profile";
 
@@ -10,13 +15,24 @@ export interface FakeDocument {
     body: unknown;
     etag?: string;
     status?: number;
-    /** 设了它，应答要等它 resolve：测试借此在“正在取”时再发一个请求。 */
+    /** 设了它，应答要等它 resolve：测试借此在“正在取”时再发一个请求。应答的是收到请求时放着的那一份。 */
     gate?: Promise<void>;
 }
+
+export interface FakeSigner {
+    readonly format: SignatureFormat;
+    readonly privateKeyPem: string;
+    /** 签发时刻；缺省取系统时间。 */
+    readonly now?: () => number;
+}
+
+/** 文档正文的字节：对象按 JSON 写出。签名与应答用同一个函数。 */
+const bytesOf = (body: unknown): Uint8Array => (body instanceof Uint8Array ? body : new TextEncoder().encode(typeof body === "string" ? body : JSON.stringify(body)));
 
 export class FakeMarket {
     readonly server: ReturnType<typeof Bun.serve>;
     readonly documents = new Map<string, FakeDocument>();
+    private readonly signers = new Map<string, FakeSigner>();
     /** 收到的请求：路径与 If-None-Match，按先后。 */
     readonly requests: Array<{readonly path: string; readonly ifNoneMatch: string | null}> = [];
 
@@ -33,16 +49,30 @@ export class FakeMarket {
         this.documents.set(path, document);
     }
 
+    /** 之后这个路径的索引有签名文件；换钥就再调一次。 */
+    sign(path: string, signer: FakeSigner): void {
+        this.signers.set(path, signer);
+    }
+
+    /** 路径此刻的签名文件内容（测试借此存一份旧签名，之后再放回去）。 */
+    signatureOf(path: string): Record<string, unknown> {
+        const signer = this.signers.get(path);
+        const document = this.documents.get(path);
+        if (signer === undefined || document === undefined) throw new Error(`没有可签的文档：${path}`);
+        return {...signIndex(signer.format, {indexBytes: bytesOf(document.body), privateKeyPem: signer.privateKeyPem, generatedAtMs: (signer.now ?? Date.now)()})};
+    }
+
     private async handle(request: Request): Promise<Response> {
         const path = new URL(request.url).pathname;
         const ifNoneMatch = request.headers.get("if-none-match");
         this.requests.push({path, ifNoneMatch});
-        const document = this.documents.get(path);
+        const indexPath = path.endsWith(".sig") ? path.slice(0, -4) : null;
+        const document = this.documents.get(path)
+            ?? (indexPath !== null && this.signers.has(indexPath) && this.documents.has(indexPath) ? {body: this.signatureOf(indexPath)} : undefined);
         if (document === undefined) return new Response("not found", {status: 404});
         if (document.gate !== undefined) await document.gate;
         if (document.etag !== undefined && ifNoneMatch === document.etag) return new Response(null, {status: 304, headers: {etag: document.etag}});
-        const body = typeof document.body === "string" || document.body instanceof Uint8Array ? document.body : JSON.stringify(document.body);
-        return new Response(body, {status: document.status ?? 200, headers: {"content-type": "application/json", ...(document.etag === undefined ? {} : {etag: document.etag})}});
+        return new Response(bytesOf(document.body), {status: document.status ?? 200, headers: {"content-type": "application/json", ...(document.etag === undefined ? {} : {etag: document.etag})}});
     }
 
     stop(): void {
