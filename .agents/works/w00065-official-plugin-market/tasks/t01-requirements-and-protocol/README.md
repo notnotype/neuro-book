@@ -32,6 +32,9 @@ updated: 2026-12-11
 5. 其余（范围只上插件、发布者名规则、索引沿用 v1 单文件、评分评论不做、作为 `nb-site-server` 的 `market` 模块）按推荐。
 6. 后续任务：NeuroBook 插件界面的 UI 重做与优化（[t05](../t05-plugin-page-ui-redo/README.md)）、官方市场站的前端（[t04](../t04-market-site-frontend/README.md)）；另由本 Task 的结论拆出服务端（[t02](../t02-market-server/README.md)）与客户端验签（[t03](../t03-client-index-signature/README.md)）。
 
+7. 提案初稿（`docs/proposals/official-plugin-market.md`，未提交）的三条待定项按推荐（开发者 2026-12-11）：签名私钥放在服务器上；一个账号至多 3 个发布者名；第一版只收稳定版。
+8. 开发者 2026-12-11 提出、待答复：验证仓库还是验证产物（倾向验证产物，签名应落在某个产物上）；设计是否太严格；第三方市场要不要允许签名（倾向允许、不强制）。为此派了独立设计子代理，并补调研 VS Code 与 Claude Code 的做法。
+
 ## 当前状态
 
 2026-12-11 开工。官方站现状与各家市场服务端做法已调研（[调研](../../research/2026-12-11-marketplace-server-survey.md)），推荐写在 [讨论稿](discussion.md)，开发者已答复（见上）；正在写提案。
