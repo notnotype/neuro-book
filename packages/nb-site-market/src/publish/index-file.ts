@@ -46,7 +46,8 @@ export interface BuiltIndex {
 }
 
 const MARKET_SCHEMA = NEUROBOOK_DISTRIBUTION.marketSchema;
-const PLUGIN_BUDGETS = [64, 32, 16, 8].map((kib) => kib * 1024);
+/** 最后一档 0：每个插件只留最高的一个版本；还放不下才略去整个插件。 */
+const PLUGIN_BUDGETS = [...[64, 32, 16, 8].map((kib) => kib * 1024), 0];
 
 const size = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), "utf8");
 const byText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);

@@ -56,6 +56,17 @@ describe("索引的字节（site.market 输出 12）", () => {
         expect(index.blocked).toHaveLength(1);
     });
 
+    it("每个插件预算收到 8 KiB 仍放不下时，先只留最高的一个版本，不急着略去插件", () => {
+        const versions = Array.from({length: 4}, (_, position) => `1.0.${String(position)}`);
+        const input = {plugins: [plugin("a.one", 1, versions, 1500), plugin("b.two", 2, versions, 1500), plugin("c.three", 3, versions, 1500)], bans: [ban]};
+        const built = buildIndex(input, 8000);
+        const {raw, index} = read(built.bytes);
+        expect(built.bytes.length).toBeLessThanOrEqual(8000);
+        expect(raw.pluginsOmitted).toBeUndefined();
+        expect(index.plugins.map((item) => item.versions.map((version) => version.version))).toEqual([["1.0.3"], ["1.0.3"], ["1.0.3"]]);
+        expect(built.trimmed).toEqual({budgetBytes: 0, omittedPlugins: 0});
+    });
+
     it("只剩一个版本仍放不下时，按首次收录从新到旧略去整个插件并写明个数", () => {
         const input = {plugins: [plugin("a.old", 1, ["1.0.0"], 3000), plugin("b.new", 3, ["1.0.0"], 3000), plugin("c.mid", 2, ["1.0.0"], 3000)], bans: [ban]};
         const built = buildIndex(input, 8000);
@@ -63,7 +74,7 @@ describe("索引的字节（site.market 输出 12）", () => {
         expect(built.bytes.length).toBeLessThanOrEqual(8000);
         expect(index.plugins.map((item) => item.id)).toEqual(["a.old", "c.mid"]);
         expect(raw.pluginsOmitted).toBe(1);
-        expect(built.trimmed).toEqual({budgetBytes: 8 * 1024, omittedPlugins: 1});
+        expect(built.trimmed).toEqual({budgetBytes: 0, omittedPlugins: 1});
         expect([...built.downloads.keys()]).toEqual(["https://example.test/a.old-1.0.0.nbook.zip", "https://example.test/c.mid-1.0.0.nbook.zip"]);
         expect(index.blocked).toHaveLength(1);
     });
