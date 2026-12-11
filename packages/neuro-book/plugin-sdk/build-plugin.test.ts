@@ -552,6 +552,37 @@ describe("消息目录（locales/）", () => {
     }, 60_000);
 });
 
+describe("宿主特性（hostFeatures）", () => {
+    // 只有顶层声明的插件：贡献到一个内置贡献点、自己定义的贡献点与别的第三方插件的贡献点。
+    const declarative = (name: string): string => `export const descriptor = {id: "acme.${name}", version: "1.0.0", locations: [], contributionPoints: [{id: "acme.${name}.points", implementation: "none"}], contributions: [
+    {capability: "workbench.themes", id: "acme.${name}.dark", declaration: {title: "x", base: "nbook", light: {}, dark: {}}},
+    {capability: "acme.${name}.points", id: "acme.${name}.own", declaration: {}},
+    {capability: "other.plugin-points", id: "acme.${name}.theirs", declaration: {}},
+]};\n`;
+    async function projectWith(name: string, hostFeatures?: unknown): Promise<string> {
+        const root = await authorProject(name, {});
+        await writeFile(join(root, "plugin.ts"), declarative(name));
+        await writeFile(join(root, "package.json"), JSON.stringify({publisher: "acme", name, version: "1.0.0", type: "module", ...(hostFeatures === undefined ? {} : {hostFeatures})}));
+        return root;
+    }
+
+    it("贡献到的内置贡献点自动写进清单；自己定义的与别的第三方插件的贡献点不算", async () => {
+        const result = await build(await projectWith("features-auto"));
+        expect(result.manifest).toMatchObject({hostFeatures: ["workbench.themes"]});
+        expect(result.warnings).toEqual([]);
+    });
+
+    it("作者手写的并进去；表里没有的给警告、构建照常成功", async () => {
+        const result = await build(await projectWith("features-written", ["workbench.themes/glass", "workbench.views"]));
+        expect(result.manifest).toMatchObject({hostFeatures: ["workbench.themes", "workbench.themes/glass", "workbench.views"]});
+        expect(result.warnings).toEqual([expect.stringContaining("workbench.themes/glass")]);
+    });
+
+    it("hostFeatures 不是字符串数组：构建失败，写明要的写法", async () => {
+        expect(await failure(await projectWith("features-bad", "workbench.themes"))).toEqual([expect.stringContaining("字符串数组")]);
+    });
+});
+
 describe("代码仓库（repository）", () => {
     const ENTRY = "export const p = {id: \"acme.NAME\", entries: [{id: \"browser\", location: \"browser\", activate: () => ({})}]};\n";
     async function projectWith(name: string, repository: unknown): Promise<string> {

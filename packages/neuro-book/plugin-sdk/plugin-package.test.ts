@@ -128,9 +128,11 @@ describe("nbooke pack", () => {
         expect(zones[0]).toBe((await packPlugin({directory: notes, outDir: join(tmp, "out-local-zone")})).info.sha256);
     }, 60_000);
 
-    it("Skill 与带资源的插件：贡献摘要数出 Skill", async () => {
+    it("Skill 与带资源的插件：贡献摘要数出 Skill；包说明抄清单的宿主特性（贡献到内置的 agent.skills）", async () => {
         const result = await packPlugin({directory: skillPack, outDir: join(tmp, "out-skill")});
         expect(result.info.contributes.skills).toBeGreaterThan(0);
+        // 选版本时还没下载包，靠包说明里的这一项判断兼容（plugin-sources 的包说明）。
+        expect(result.info.hostFeatures).toEqual(["agent.skills"]);
     });
 
     it("开发版本与带 + 的版本被拒，不写出任何文件", async () => {
