@@ -90,6 +90,9 @@ updated: 2026-12-08
 - t06 的 Windows 链接修正（0aa2faa0b，读进程命令行）只在 pc-notype 上用同版本 Bun 复刻了 Worker 结构，没有重新打包装机验；下一次在 Windows 上装新版时顺手点一次 `nbook://install?source=…`（冷启动与应用开着各一次），并补验 t06 清单没验的第 4 到 8、15 项。
 - Edge 点 `nbook://` 时的确认框写“要打开 launcher.exe”，不是 NeuroBook；可在注册表项里加应用的显示名（`FriendlyAppName` 一类），要不要做以后定。
 - Hutch 0.31.0 在 pc-notype 上取 GitHub（直连、经系统代理、经干净的 CONNECT 中继）都报 `HttpConnectionClosing`，curl 能取；本机构建要先把 Electrobun 核心包放进 Hutch 缓存（t06 `evidences/windows-acceptance.txt` 第 10 项）。GitHub 上的发布流水线不受影响；要不要报上游以后定。
+- t07 的已知限制：插件页与 `plugin outdated` 遇到因缺宿主特性而不兼容的新版本，仍写“要求更新的 NeuroBook”（检查更新只存版本号不存原因）；要不要改持久格式以后定。
+- t05 的发布工作流（模板的 `.github/workflows/release.yml`）没有在 GitHub 上真跑过，与上面的真实 GitHub 安装一起，等公开示例仓库第一次发 Release 时验证。
+- w00064 把 `workbench.theme-stages`、`Look.glass` 做进官方时：宿主特性的名字官方与分叉共用，只有声明形状与分叉版一致才沿用这些名字，否则另起名（t07 计划第 9 节）。
 - 市场撤销封禁并刷新后，到重启之前左栏与详情仍标“被封禁”（与 plugin-marketplace 输出 10“下一次启动就恢复”一致），界面上没有“重启后恢复”的提示；t04 e2e 发现，要不要加以后定。
 
 ## 前置

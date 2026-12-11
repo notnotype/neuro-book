@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t07-host-capabilities
-status: active
+status: done
 updated: 2026-12-11
 ---
 
@@ -46,6 +46,8 @@ updated: 2026-12-11
 
 - 合入前验证见 [`evidences/pre-merge-verification.txt`](evidences/pre-merge-verification.txt)：plugin-sources e2e 8 条通过；themes e2e 的 6 条失败在 master 上同样失败。变更记录 `8e184c30e`。
 
+- 2026-12-11 开发者同意，合入 master（`19cd80393`）；Spec 里本 Task 的条目晋升（`393e95b0d`）。`runtime/plugin-manifest.md`、`plugin-install.md`、`plugin-api.md` 整份仍是 planned，本 Task 的句子随整份晋升。worktree 与分支已删。
+
 ## 下一步
 
-1. 开发者同意后合入 master，去掉 Spec 里本 Task 的 planned 标记（已逐句核对）。
+无。后续见 Work README 的“后续”。
