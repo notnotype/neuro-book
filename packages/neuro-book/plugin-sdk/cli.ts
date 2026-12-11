@@ -14,13 +14,16 @@ import {PRODUCT_VERSION} from "../src/shared/product";
 import {buildPlugin, PluginBuildError} from "./build";
 import {createPlugin, PluginCreateError, repositoryNameOf} from "./create-plugin";
 import {runDev} from "./dev";
+import {createMarketKey, MARKET_KEY_FILE, MarketSignError, signMarketIndex} from "./market-sign";
 import {packPlugin, PluginPackError} from "./plugin-package";
 
 const USAGE = `用法：
   nbooke create <目录> [--publisher <段>] [--name <段>] [--sdk <依赖写法>]
   nbooke build [作者目录，缺省 .] [--out <目录>，缺省 <作者目录>/dist] [--clean] [--dev] [--verbose]
   nbooke pack [构建目录，缺省 ./dist] [--out <目录>，缺省 ./release]
-  nbooke dev [作者目录，缺省 .] [--state-root <目录>，缺省 <作者目录>/.nbook-dev] [--no-open]`;
+  nbooke dev [作者目录，缺省 .] [--state-root <目录>，缺省 <作者目录>/.nbook-dev] [--no-open]
+  nbooke market keygen [--out <文件>，缺省 ./${MARKET_KEY_FILE}]
+  nbooke market sign <索引文件> --key <私钥文件>`;
 
 class UsageError extends Error {}
 
@@ -79,6 +82,33 @@ async function pack(args: ReadonlyArray<string>): Promise<number> {
     return 0;
 }
 
+/** 市场维护者的两条命令：生成签名钥匙、给索引签名。 */
+async function market(args: ReadonlyArray<string>): Promise<number> {
+    const [action, ...rest] = args;
+    if (action === "--help" || action === "-h") return usage();
+    if (action === "keygen") {
+        const {values, positionals} = parseArgs({args: rest, options: {out: {type: "string"}, help: {type: "boolean", short: "h"}}, allowPositionals: true});
+        if (values.help === true) return usage();
+        if (positionals.length > 0) throw new UsageError("market keygen 不带参数，文件名用 --out 给");
+        const result = await createMarketKey(values.out ?? MARKET_KEY_FILE);
+        console.log(`已生成私钥：${result.file}（自己保存好，不要提交进仓库；丢失或泄露后只能换钥，让用户用新公钥重新添加市场）`);
+        console.log(`公钥：${result.publicKey.text}`);
+        console.log(`钥 id：${result.publicKey.keyId}`);
+        return 0;
+    }
+    if (action === "sign") {
+        const {values, positionals} = parseArgs({args: rest, options: {key: {type: "string"}, help: {type: "boolean", short: "h"}}, allowPositionals: true});
+        if (values.help === true) return usage();
+        if (positionals.length !== 1 || values.key === undefined) throw new UsageError("market sign 要一个索引文件与 --key <私钥文件>");
+        const result = await signMarketIndex(positionals[0]!, values.key);
+        console.log(`已签名：${result.file}`);
+        console.log(`钥 id：${result.signature.keyId}`);
+        console.log(`有效到 ${result.signature.validUntil}，到期前要重新签；索引改了也要重新签。`);
+        return 0;
+    }
+    throw new UsageError(action === undefined ? "market 要 keygen 或 sign" : `不认识的子命令：market ${action}`);
+}
+
 /**
  * 开发循环：Ctrl-C（SIGINT）、SIGTERM、SIGHUP 都是“停止监视”，自己起的实例有序停止后以 0 退出；有序停止期间再收到一个信号就强制结束
  * 实例、以 130 退出（服务端排空卡住时用户还有办法退出）。
@@ -110,6 +140,7 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
         if (command === "build") return await build(rest);
         if (command === "pack") return await pack(rest);
         if (command === "dev") return await dev(rest);
+        if (command === "market") return await market(rest);
         if (command === "--help" || command === "-h" || command === "help") return usage();
         throw new UsageError(command === undefined ? "缺少子命令" : `不认识的子命令：${command}`);
     } catch (error) {
@@ -123,7 +154,7 @@ async function main(argv: ReadonlyArray<string>): Promise<number> {
             for (const problem of error.problems) console.error(`  ${problem}`);
             return 1;
         }
-        if (error instanceof PluginCreateError) {
+        if (error instanceof PluginCreateError || error instanceof MarketSignError) {
             console.error(error.message);
             return 1;
         }

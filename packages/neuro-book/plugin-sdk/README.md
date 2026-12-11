@@ -461,6 +461,17 @@ GitLab、Gitee 这些服务的 Release 不读：NeuroBook 调用用户机器上�
 - 封禁写在 `blocked`：`{id, versions: <semver 范围>, reason, at}`。从这个市场装的插件命中封禁时，用户收到通知，下一次启动起不再加载，卸不卸由用户决定。插件从索引里删掉只算下架：市场里看不到了，已安装的照常用。
 - 网页上的链接：添加市场写 `nbook://market/add?url=<URL 编码后的索引地址>`，只收 https 地址，不收 `<用户>/<仓库>` 简写；安装写 `nbook://install?source=<id>`，用户要已经添加过你的市场，否则找不到这个插件：可以在页面上先给添加市场的链接。也可以写 `source=<市场名>:<id>` 指定市场，但用户那里的市场名可能带着改名后缀，所以 `<id>` 更稳；官方市场开放后，官方市场里有这个 id 时只装官方市场的那个。添加市场的链接见 [plugin-marketplace 输出 17](../../../docs/specs/runtime/plugin-marketplace.md#输出与可观察行为)，安装链接见 [plugin-sources 输出 22](../../../docs/specs/runtime/plugin-sources.md#输出与可观察行为)，按 id 安装时看哪个市场见 plugin-marketplace 输出 6。
 
+**给索引签名**（可以不做）：签了名的市场，别人换掉你托管处的索引时，用户那边会拒收。
+
+1. `bunx nbooke market keygen` 生成私钥 `nbook-market.key`，同时打印公钥。私钥不要提交进放索引的仓库；一个市场一把钥。
+2. 每次改完索引：`bunx nbooke market sign nbook-marketplace.json --key nbook-market.key`，把索引和旁边的 `nbook-marketplace.json.sig` 一起提交。
+3. 把公钥写在市场的说明里。用户添加时给出它：`nbook plugin market add <地址> --key <公钥>`，或填在插件页“添加市场”对话框的公钥栏。
+
+- 签名只有 7 天有效，过期后新的刷新会失败（用户已缓存的内容照常可用）。索引没变也要至少每周重签一次，例如用定时的 CI 任务。
+- 签名对的是文件的原始字节。放索引的是 Git 仓库时，加一行 `.gitattributes`：`nbook-marketplace.json -text`，免得提交或检出时换行符被改掉、签名对不上。
+- 换钥后，用户要移除市场、用新公钥重新添加。
+- 格式与客户端的校验规则见 [plugin-marketplace 输出 18 到 23](../../../docs/specs/runtime/plugin-marketplace.md#输出与可观察行为)。
+
 ### 兼容
 
 - 兼容的 NeuroBook 版本写在 `package.json` 的 `engines.neurobook`，缺省是构建时 SDK 版本的 `^<版本>`。NeuroBook 记着插件 API 从哪一版起没有不兼容的改动（兼容起点），你写的范围与“兼容起点到当前版本”有交集就算兼容：NeuroBook 提版而插件 API 没破时，按旧版本构建的插件不用重新构建。插件 API 有不兼容的改动时，变更记录的“不兼容的改动”里会写，兼容起点随之提到那一版。
