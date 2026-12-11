@@ -44,7 +44,8 @@ updated: 2026-12-11
   - Spec（planned）：`theme/skins.md`、`theme/editor.md`、`runtime/plugin-manifest.md`、`plugin-install.md`、`plugin-sources.md`、`plugin-marketplace.md`、`plugin-api.md`。
   - 验证：`test:affected --typecheck` 全过（修正前）；修正后改动文件的测试与三份类型检查通过（vue-tsc 在高负载下内存不够，加大堆后通过；browser-test 一份的成片假错是过期的增量缓存，清掉后通过）。
 
+- 合入前验证见 [`evidences/pre-merge-verification.txt`](evidences/pre-merge-verification.txt)：plugin-sources e2e 8 条通过；themes e2e 的 6 条失败在 master 上同样失败。变更记录 `8e184c30e`。
+
 ## 下一步
 
-1. 合入前跑 `themes.e2e.ts`、`plugin-sources.e2e.ts`（负载降下来后在后台跑）。
-2. 开发者同意后合入，晋升 Spec。
+1. 开发者同意后合入 master，去掉 Spec 里本 Task 的 planned 标记（已逐句核对）。

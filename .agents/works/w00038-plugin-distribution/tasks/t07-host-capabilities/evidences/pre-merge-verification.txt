@@ -1,0 +1,11 @@
+t07 合入前验证（2026-12-11，分支 feat/w00038-t07-host-features）
+
+1. 仓库根 bun run test:affected --typecheck（af5d1cc63，审查修正前）：typecheck 通过；bun 五组 0 失败；vitest 197 个文件 1800 条通过。
+2. 审查修正（9a2eecd10）后：
+   - bun test 改动的测试文件（updates、package-format、markets/search）通过；PluginMarketPage.dom.test.ts 50 条通过。
+   - 类型检查：tsc-native 0 错；vue-tsc web 0 错（负载高时 bun run typecheck 里的 vue-tsc 内存不够崩了，加 NODE_OPTIONS=--max-old-space-size=6144 单独跑通过）；vue-tsc browser-test 先报 Lab nb-agent-ui 场景成片的假错，清掉它的增量缓存后 0 错。
+3. e2e（9a2eecd10，负载降到 13 后）：prox bun run test:e2e e2e/themes.e2e.ts e2e/plugin-sources.e2e.ts
+   - plugin-sources.e2e.ts 8 条通过。
+   - themes.e2e.ts 6 条失败、其余通过：242（高对比度不画场景）、398（图标集）、602 书房可读性四条。
+   - 对照：在 master 1f2651ec4 的 worktree 上跑 themes.e2e.ts，同样这 6 条失败（找不到 [data-shell-card="auxiliarybar"]、图标为 null），22 条通过。归为原有失败。
+4. 真实包核对见 winter-glass-probe.txt。
