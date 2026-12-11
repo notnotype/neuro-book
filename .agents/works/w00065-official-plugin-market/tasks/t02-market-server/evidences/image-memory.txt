@@ -1,0 +1,19 @@
+S8：打包产物里的内存复量（plan.md 第 8 节；之前的量法见 worker-peak-memory.txt）
+
+2026-12-11，本机，Bun 1.4.4。干净克隆里 build:image 之后，用 dist/image/server.js 按服务起子进程的同一条命令
+（bun --no-env-file server.js __worker market check）跑，附件来自本机的假 GitHub，每 5 毫秒读 VmHWM。每种形状三次取范围。
+
+  很小的包                                                    95 MiB
+  29.5 MiB，两个大文件（解包 40 MB）                           227 MiB
+  29.5 MiB，9000 个小文件                                      274 MiB
+  30.7 MiB，两个 31 MiB 的文件                                 278 到 282 MiB
+  30.3 MiB，9999 个文件、解包 62 MiB                           251 到 281 MiB
+  27.8 MiB，9999 个文件、路径约 400 字节                       301 到 313 MiB
+  29.9 MiB，9999 个文件、路径约 990 字节                       343 到 354 MiB
+  28.6 MiB，9990 个长路径文件加一个 30 MiB 的文件              347 到 355 MiB
+
+主进程：镜像起容器、五个模块全启用、各 Host 请求 200 轮之后 VmHWM 103 MiB。
+
+结论：原定的 320 MiB 上限低于规则允许的包的实测峰值，会把合法的包记成超限；上限改为 400 MiB。
+主进程 103 MiB 加子进程上限 400 MiB 加补副本时缓着的包（至多两份 32 MiB）= 567 MiB，低于 768 MiB 的四分之三（576 MiB）。
+镜像冒烟（smoke:image，含启用市场的一轮）通过。
