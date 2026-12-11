@@ -75,7 +75,7 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
     [MARKET]: {dependencies: [MARKET_CONTRACT, RATE_LIMIT, BFF, PLUGIN_FORMAT], devDependencies: [TEST_SUPPORT]},
     [SERVER]: {
         dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, MARKET, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, MARKET_CONTRACT, "@notnotype/nb-flock"],
-        devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB],
+        devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB, PLUGIN_FORMAT],
     },
     // 两个前端共用的外壳包：只许建在 nb-ui 上。它自己的 `boundary.test.ts` 另查导入与子目录之间的边界。
     [SHELL]: {dependencies: ["@notnotype/nb-ui"], devDependencies: [TEST_SUPPORT]},

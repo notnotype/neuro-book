@@ -38,6 +38,7 @@
     },
     "devDependencies": {
         "@notnotype/neuro-book-test-support": "workspace:*",
+        "@notnotype/nb-plugin-format": "workspace:*",
         "@notnotype/nb-site-web": "workspace:*",
         "@notnotype/nb-site-novels-web": "workspace:*",
         "@types/bun": "^1.3.14",

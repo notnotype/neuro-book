@@ -14,7 +14,7 @@
 | `nb-site-identity`、`nb-site-telemetry`、`nb-site-feedback` | 三个模块：各自的库、迁移与 Hono 子应用 | 自己的合同包；统计与反馈另许 `nb-site-rate-limit` |
 | `nb-site-novels` | 小说站模块：自己的库、迁移、Hono 子应用与 `/novels/...` 的 SEO 页 | 自己的合同包、账号合同包、`nb-site-rate-limit`、`nb-site-bff`、`nb-markdown-core` |
 | `nb-site-market` | 插件市场模块：自己的库、迁移、Hono 子应用、收录检查的子进程与签名索引的发布 | 自己的合同包、`nb-site-rate-limit`、`nb-site-bff`、`nb-plugin-format` |
-| `nb-site-server` | 进程入口 | 五个模块包、五个合同包、`nb-flock`；开发依赖另许 `nb-site-web`、`nb-site-novels-web`（只给镜像构建找前端包的位置，`src/` 不导入） |
+| `nb-site-server` | 进程入口 | 五个模块包、五个合同包、`nb-flock`；开发依赖另许 `nb-site-web`、`nb-site-novels-web`（只给镜像构建找前端包的位置，`src/` 不导入）与 `nb-plugin-format`（镜像冒烟核对市场的签名） |
 | `nb-site-contract-tests` | 黑盒合同测试，起真实进程、只经 HTTP | 运行时只许五个合同包；开发依赖另许 `nb-site-server`（只找启动命令） |
 | `nb-site-web` | 账号站前端 | 不许模块包与 `nb-site-server`；可用 `nb-site-shell` |
 | `nb-site-novels-web` | 小说站前端 | 运行时工作区依赖只有 `nb-ui`、`nb-reader`、`nb-markdown`、`nb-markdown-core`、`nb-site-shell` 与 `nb-site-novels-contract`（只取 `./constants`） |

@@ -733,6 +733,7 @@
         "hono": "^4.12.30",
       },
       "devDependencies": {
+        "@notnotype/nb-plugin-format": "workspace:*",
         "@notnotype/nb-site-novels-web": "workspace:*",
         "@notnotype/nb-site-web": "workspace:*",
         "@notnotype/neuro-book-test-support": "workspace:*",

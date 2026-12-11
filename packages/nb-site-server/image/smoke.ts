@@ -7,6 +7,8 @@
  *    bun 是 1 号进程，内核不替 1 号进程执行信号的缺省动作，这一步证明进程自己处理了 SIGTERM。
  *    同一个容器上 `/` 回镜像里的 `index.html`（与 `build:image` 写进 `dist/image/web/` 的那份逐字节相同）并带内容安全策略：
  *    镜像设好了 `NB_SITE_WEB_DIR`，网页随镜像一起发（`site.operations` 输出 12）。
+ *    这个容器也启用插件市场：私钥文件只读挂载、属主是进程用户、权限 0600；市场 Host 上取到索引与签名文件，签名能用这把钥的公钥验过。
+ *    收录检查的子进程在打成单文件之后照样起得来，由合同测试对着 `dist/image/server.js` 跑时覆盖，这里不重复。
  * 2. 不带 `--user`、挂一个新的命名卷：镜像里的 `/data` 属于 bun 用户，卷照它初始化，进程能写；同样就绪、停止后退出码 0。
  * 3. 给容器设 `NB_SITE_TEST_CONTROL`：镜像监听 0.0.0.0，进程以 `config_invalid` 拒绝，问题是 `NB_SITE_HOST` 的 `not_loopback`。
  *
@@ -19,12 +21,14 @@
  * 不靠 CI 作业的时限收口：作业被取消时不保证执行 finally，本地也没有那个时限。
  */
 
-import {randomBytes} from "node:crypto";
+import {createHash, randomBytes} from "node:crypto";
 import {readFileSync} from "node:fs";
-import {mkdir, readdir, readFile, rm} from "node:fs/promises";
+import {mkdir, readdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
 import {parseArgs} from "node:util";
 
+import {MARKETPLACE_SIGNATURE} from "@notnotype/nb-plugin-format/format";
+import {generateSigningKey, parseSignatureFile, verifySignature} from "@notnotype/nb-plugin-format/signature";
 import {resolveAgentScratchPath} from "@notnotype/neuro-book-test-support/paths";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -34,8 +38,8 @@ const {values} = parseArgs({
     strict: true,
 });
 const IMAGE = values.tag;
-/** 停止宽限按 nb-site-server/AGENTS.md 部署一节的公式：停止时限（缺省 10 秒）加 2 秒乘（模块数加 1），再留 1 秒（4 个模块 = 21 秒）。 */
-const STOP_GRACE_SECONDS = 21;
+/** 停止宽限按 nb-site-server/AGENTS.md 部署一节的公式：停止时限（缺省 10 秒）加 2 秒乘（模块数加 1），再留 1 秒（5 个模块 = 23 秒）。 */
+const STOP_GRACE_SECONDS = 23;
 const READY_TIMEOUT_MS = 30_000;
 /** 预期自己退出的容器（第二个实例、设了测试控制口令的）从 `docker run` 到退出的上限；正常一两秒内退出。 */
 const EXPECTED_EXIT_TIMEOUT_MS = 30_000;
@@ -57,7 +61,10 @@ const secretEnv: Record<string, string> = {
     NB_SITE_TEST_CONTROL: randomBytes(24).toString("base64url"),
     NB_SITE_NOVELS_OIDC_CLIENT_SECRET: randomBytes(24).toString("base64url"),
     NB_SITE_NOVELS_SESSION_SECRET: randomBytes(32).toString("base64url"),
+    NB_SITE_MARKET_OIDC_CLIENT_SECRET: randomBytes(24).toString("base64url"),
+    NB_SITE_MARKET_SESSION_SECRET: randomBytes(32).toString("base64url"),
 };
+const marketKey = generateSigningKey();
 const containers: string[] = [];
 const volumes: string[] = [];
 
@@ -131,6 +138,19 @@ const NOVELS_EXTRA_ENV = [
     "NB_SITE_NOVELS_OIDC_CLIENT_SECRET",
     "-e",
     "NB_SITE_NOVELS_SESSION_SECRET",
+];
+const MARKET_KEY_IN_CONTAINER = "/etc/nb-site/secrets/market-signing-key.pem";
+const MARKET_EXTRA_ENV = [
+    "-e",
+    "NB_SITE_MARKET_URL=https://market.test",
+    "-e",
+    "NB_SITE_MARKET_OIDC_CLIENT_ID=smoke-market-client",
+    "-e",
+    "NB_SITE_MARKET_OIDC_CLIENT_SECRET",
+    "-e",
+    "NB_SITE_MARKET_SESSION_SECRET",
+    "-e",
+    `NB_SITE_MARKET_SIGNING_KEY_FILE=${MARKET_KEY_IN_CONTAINER}`,
 ];
 /** 标准错误里最后一行 JSON 失败行。 */
 function failureLine(stderr: string): {code?: unknown; problems?: unknown} | null {
@@ -223,8 +243,8 @@ async function checkNovelsSurface(label: string, hostPort: string, container: st
     check(doneEvent !== undefined && typeof doneEvent.name === "string" && doneEvent.name.length > 0, `${label}: container backup missing backup.done event`);
     const backedModules = Array.isArray(doneEvent?.modules) ? doneEvent.modules : [];
     check(
-        backedModules.includes("identity") && backedModules.includes("novels"),
-        `${label}: container backup modules missing identity/novels (${JSON.stringify(backedModules)})`,
+        backedModules.includes("identity") && backedModules.includes("novels") && backedModules.includes("market"),
+        `${label}: container backup modules missing identity/novels/market (${JSON.stringify(backedModules)})`,
     );
     const backupDirFiles = await readdir(join(dataDir, "backups", String(doneEvent?.name)));
     check(
@@ -233,6 +253,24 @@ async function checkNovelsSurface(label: string, hostPort: string, container: st
     );
     console.log(`${label}: 3-Host novels SPA/SEO/meta & container backup (${String(doneEvent?.name)}) passed`);
 }
+/** 市场的公开文件只在市场的 Host 上。 */
+async function getAsMarket(hostPort: string, path: string): Promise<{readonly status: number; readonly body: Buffer}> {
+    const response = await fetch(`http://${hostPort}${path}`, {headers: {Host: "market.test"}, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+    return {status: response.status, body: Buffer.from(await response.arrayBuffer())};
+}
+
+/** 启动时就签出了空索引，签名对得上这把钥与索引的字节。 */
+async function checkMarketSurface(label: string, hostPort: string): Promise<void> {
+    const index = await getAsMarket(hostPort, "/nbook-marketplace.json");
+    const signature = await getAsMarket(hostPort, "/nbook-marketplace.json.sig");
+    check(index.status === 200 && signature.status === 200, `${label}: market index/signature returned ${String(index.status)}/${String(signature.status)}`);
+    const parsed = parseSignatureFile(MARKETPLACE_SIGNATURE, signature.body);
+    if (!parsed.ok) throw new Error(`smoke failed: ${label}: signature file does not parse (${parsed.detail})`);
+    check(parsed.file.indexSha256 === createHash("sha256").update(index.body).digest("hex"), `${label}: signature is not for the served index`);
+    check(verifySignature(MARKETPLACE_SIGNATURE, parsed.file, marketKey.publicKey), `${label}: signature does not verify with the mounted key`);
+    console.log(`${label}: market served a signed index`);
+}
+
 /** `docker stop` 之后核对退出码 0 与日志里的 `site.stopped`。 */
 async function stopCleanly(label: string, name: string): Promise<void> {
     await dockerOk(["stop", "--time", String(STOP_GRACE_SECONDS), name], (STOP_GRACE_SECONDS + 15) * 1_000);
@@ -245,6 +283,8 @@ async function stopCleanly(label: string, name: string): Promise<void> {
 }
 
 const dataDir = resolveAgentScratchPath("nb-site-smoke-image", runId);
+/** 放在数据目录之外：私钥不该进备份。 */
+const keyDir = resolveAgentScratchPath("nb-site-smoke-image", `${runId}-key`);
 /** 全部检查都过了；清理也成功时才打印通过。 */
 let checksPassed = false;
 try {
@@ -254,14 +294,19 @@ try {
     check(uid !== undefined && gid !== undefined, "smoke:image needs a POSIX host (process.getuid)");
     const hostMount = ["--user", `${String(uid)}:${String(gid)}`, "--volume", `${dataDir}:/data`];
 
-    // 1. 宿主目录、宿主 uid。
-    // 1. 宿主目录、宿主 uid（含三 Host 小说站）。
-    const {name: first, hostPort: firstHostPort} = await startServing("host-dir", hostMount, NOVELS_EXTRA_ENV);
+    await mkdir(keyDir, {recursive: true});
+    const keyFile = join(keyDir, "market-signing-key.pem");
+    await writeFile(keyFile, marketKey.privateKeyPem, {mode: 0o600});
+    const keyMount = ["--volume", `${keyFile}:${MARKET_KEY_IN_CONTAINER}:ro`];
+
+    // 1. 宿主目录、宿主 uid（含小说站与插件市场）。
+    const {name: first, hostPort: firstHostPort} = await startServing("host-dir", [...hostMount, ...keyMount], [...NOVELS_EXTRA_ENV, ...MARKET_EXTRA_ENV]);
     await checkWebPage("host-dir", firstHostPort);
     await checkNovelsSurface("host-dir", firstHostPort, first);
+    await checkMarketSurface("host-dir", firstHostPort);
     const files = await readdir(dataDir);
     check(
-        files.includes("identity.lock") && files.includes("telemetry.lock") && files.includes("novels.lock"),
+        files.includes("identity.lock") && files.includes("telemetry.lock") && files.includes("novels.lock") && files.includes("market.lock"),
         `host-dir: lock files missing in the data directory (found ${files.join(", ")})`,
     );
     const busy = await runToExit("busy", [...hostMount, ...SITE_ENV, ...NOVELS_EXTRA_ENV, IMAGE]);
@@ -293,6 +338,7 @@ try {
     for (const volume of volumes) if (!(await remove(["volume", "rm", "--force", volume]))) cleanupFailures += 1;
     try {
         await rm(dataDir, {recursive: true, force: true});
+        await rm(keyDir, {recursive: true, force: true});
     } catch (error) {
         cleanupFailures += 1;
         console.error(`cleanup: could not remove the temporary data directory (${(error as NodeJS.ErrnoException).code ?? "unknown error"})`);
