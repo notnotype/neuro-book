@@ -3,7 +3,7 @@ import "@notnotype/nb-markdown/markdown.css";
 
 import {BUILTIN_DIALECT_TABLE, countWords} from "@notnotype/nb-markdown-core";
 import {defaultChipEnv} from "@notnotype/nb-markdown/chip";
-import {createMarkdownEditorExtensions, listComments} from "@notnotype/nb-markdown/editor";
+import {createMarkdownEditorExtensions, imageFilesOf, listComments} from "@notnotype/nb-markdown/editor";
 import {codecFor} from "@notnotype/nb-markdown/language";
 import type {MarkdownCodec, SourceMap} from "@notnotype/nb-markdown/language";
 import {NOVELS_LIMITS} from "@notnotype/nb-site-novels-contract/constants";
@@ -15,7 +15,7 @@ import {markRaw, onBeforeUnmount, onMounted, ref, shallowRef, watch} from "vue";
 
 import {useNovelsText} from "../../text";
 import {StudioEditorKeys} from "./editor-keys";
-import {HOST_TRANSACTION_META, isImageOnly, restrictLinks, sanitizePastedHtml, siteMarkdownLanguage} from "./editor-language";
+import {HOST_TRANSACTION_META, restrictLinks, sanitizePastedHtml, siteMarkdownLanguage} from "./editor-language";
 import {countCodePoints, RELOAD_TRANSACTION_META, trackComposition, WORD_COUNT_DEBOUNCE_MS, WRITE_DEBOUNCE_MS} from "./editor-model";
 import type {StudioEditorFlushResult, StudioEditorStats} from "./editor-model";
 
@@ -218,7 +218,8 @@ function handlePaste(_view: EditorView, event: ClipboardEvent): boolean {
     if (props.readonly) return true;
     const data = event.clipboardData;
     if (data === null) return false;
-    if (isImageOnly(data)) {
+    // 只有图（截图、从文件管理器复制文件）的判据与应用上传图片时同一个。
+    if (imageFilesOf(data) !== null) {
         event.preventDefault();
         notify("studio.editor.pasteImageIgnored");
         return true;
@@ -257,6 +258,10 @@ onMounted(() => {
                     placeholder: t("studio.editor.placeholder"),
                     host: {base: () => null, assets: null, chips: defaultChipEnv},
                     commentMarkerLabel: t("studio.editor.commentMarker"),
+                    // 站点不收图片与表情，章节没有 frontmatter（`---` 是场景分隔，输出 26a）。
+                    imagePaste: false,
+                    stickers: false,
+                    frontmatter: false,
                 }),
             ),
             StudioEditorKeys,

@@ -57,7 +57,16 @@ export const MarkdownFrontmatter = Extension.create<Record<string, never>, Front
  * `\n` 与 `\r\n`（`language/codec/source.ts`），`---\r---\r` 不是 frontmatter。
  */
 export function setFrontmatterEol(editor: Editor, eol: string): void {
-    editor.storage.frontmatter.eol = eol === "\r\n" ? "\r\n" : "\n";
+    const storage = storageOf(editor);
+    if (storage !== undefined) storage.eol = eol === "\r\n" ? "\r\n" : "\n";
+}
+
+/** 扩展组关掉 frontmatter 时没有这份 storage（类型上的全局声明表达不了“可能没装”）。 */
+const storageOf = (editor: Editor): FrontmatterStorage | undefined => (editor.storage as Partial<Editor["storage"]>).frontmatter;
+
+/** 编辑动作 `properties` 能不能做：可写，且装了本扩展或文档已经带着 frontmatter（只发展开请求，用不到扩展）。 */
+export function canRequestProperties(editor: Editor): boolean {
+    return editor.isEditable && (storageOf(editor) !== undefined || editor.state.doc.attrs.frontmatter != null);
 }
 
 /**
@@ -65,8 +74,11 @@ export function setFrontmatterEol(editor: Editor, eol: string): void {
  */
 export function requestProperties(editor: Editor): boolean {
     const tr = editor.state.tr.setMeta(FRONTMATTER_REQUEST, true);
-    if (editor.state.doc.attrs.frontmatter == null) tr.setDocAttribute("frontmatter", empty(editor.storage.frontmatter.eol));
-    else tr.setMeta("addToHistory", false);
+    if (editor.state.doc.attrs.frontmatter == null) {
+        const storage = storageOf(editor);
+        if (storage === undefined) return false;
+        tr.setDocAttribute("frontmatter", empty(storage.eol));
+    } else tr.setMeta("addToHistory", false);
     editor.view.dispatch(tr);
     return true;
 }

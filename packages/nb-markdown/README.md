@@ -12,11 +12,21 @@ Markdown 的语言、编解码器与组件；不带编辑器的纯 TS 原样判�
 | `./chip` | 行内小块 `InlineChip` 与它的外观判断 |
 | `./prompt` | 写给 Agent 的编辑组件 `PromptEditor`、已发送文字的显示 `PromptTextView`，以及拼引用写法的 `promptReferenceText`（目标分类必填） |
 | `./prompt-text` | 纯 TS，不引 DOM：`promptSkillTokens` 按编辑器的规则取出提示词里的技能标签，给宿主服务端用 |
-| `./editor` | 富文本编辑器的扩展组（编辑器实例与文档绑定归宿主） |
+| `./editor` | 富文本编辑器的扩展组（编辑器实例与文档绑定归宿主），开关见[编辑器扩展组](#编辑器扩展组) |
 | `./markdown.css` | 正文与方言元素的样式（展示器自己带上；宿主的编辑器控件导入它） |
 | `./locales` | 本包的消息目录（命名空间 `nb-markdown`，中英两份）：宿主把它登记进自己的翻译引擎 |
 | `./lab-sources` | 只给应用的 Component Lab 建组件索引 |
 | `./tailwind.css` | 让宿主的 Tailwind 扫到本包的图标类名 |
+
+## 编辑器扩展组
+
+`createMarkdownEditorExtensions({language, placeholder, host, commentMarkerLabel})` 交回语言的全部语法扩展加界面层。下面几项可选，缺省都开：
+
+| 选项 | 关掉（`false`）时 | 关不掉的 |
+|---|---|---|
+| `imagePaste` | 不接手图片文件的粘贴（缺省经 `host.images` 上传；没给 `images` 时本来就不接手） | 语言的图片节点：粘贴的 HTML 里的 `<img>` 仍读成图片，不收图片的宿主自己清洗（`imageFilesOf` 可判“只有图”的粘贴） |
+| `stickers` | 没有 `:` 补全与表情节点视图 | 语言里的表情语法（节点、输入规则、读写）；要完全不认表情，语言里别放它 |
+| `frontmatter` | 打 `---` 回到分割线规则，编辑动作 `properties` 不可用 | 读入时拆不拆由 `createMarkdownLanguage(…, {frontmatter})` 定；语言关了的宿主这里也要关 |
 
 ## 界面文字
 

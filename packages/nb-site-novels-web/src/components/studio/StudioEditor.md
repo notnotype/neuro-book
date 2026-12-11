@@ -94,7 +94,7 @@ type StudioEditorFlushResult =
 
 ## 上游边界
 
-本组件承诺：只开站点的方言子集、写出失败时不交出旧稿、没改过的块写回原字节、粘贴与链接的收紧。TipTap 与 ProseMirror 的输入、选区与撤销行为来自上游，不作承诺。`createMarkdownEditorExtensions` 无条件带图片与贴图扩展，裁不掉，所以图片在这里的粘贴与拖放处理里拦；链接协议在这里重配链接扩展的 `isAllowedUri`。
+本组件承诺：只开站点的方言子集、写出失败时不交出旧稿、没改过的块写回原字节、粘贴与链接的收紧。TipTap 与 ProseMirror 的输入、选区与撤销行为来自上游，不作承诺。扩展组的图片上传、表情与 frontmatter 用 `createMarkdownEditorExtensions` 的开关关掉；语言的图片节点仍在（读入的图片要原字节写回），所以图片在这里的粘贴与拖放处理里拦；链接协议在这里重配链接扩展的 `isAllowedUri`。
 
 ## 注意事项
 

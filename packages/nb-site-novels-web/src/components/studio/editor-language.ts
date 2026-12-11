@@ -1,9 +1,8 @@
 /**
  * 写作台编辑器的语言与粘贴清洗。
  *
- * 站点只开服务端净化器接受的方言子集加核心语法，不带 frontmatter；`createMarkdownEditorExtensions` 无条件带图片与贴图的扩展，
- * 裁不掉，所以图片与链接协议在宿主这一层拦（粘贴清洗、链接扩展的 `isAllowedUri`），不去改 nb-markdown。
- * frontmatter 的输入规则同样裁不掉：语言的 `frontmatter: false` 只管读入，所以由 `restrictLinks` 把那个扩展滤掉。
+ * 站点只开服务端净化器接受的方言子集加核心语法，不带 frontmatter；扩展组里的图片上传、表情与 frontmatter 由
+ * `StudioEditor` 用开关关掉。语言的图片节点仍在（读入的 `![]()` 要原字节写回），所以粘贴进来的 `<img>` 在这里清洗。
  */
 
 import {onlyColor} from "@notnotype/nb-markdown-core";
@@ -79,13 +78,9 @@ const siteLinkGuard = Extension.create({
 /**
  * 把语言的扩展组里的链接扩展收紧到站点允许的协议，并加上事务一层的守卫。核心语法的链接扩展还放行引用小块用的 `paragraph://` 之类，
  * 站点没有引用小块。
- *
- * 同时去掉 nb-markdown 的 frontmatter 扩展：它的输入规则抢在分割线规则之前把第一块的 `---` 变成文档属性，章节草稿就被写进
- * frontmatter，作者拿 `---` 当场景分隔时会撞上（输出 26a“不带 frontmatter”）。去掉后 `---` 回到分割线规则。
- * 站点不用编辑动作 `properties`（它读这个扩展的 storage），所以去掉不会让别处取不到。
  */
 export function restrictLinks(extensions: readonly AnyExtension[]): AnyExtension[] {
-    return [...extensions.filter((extension) => extension.name !== "frontmatter").map((extension) => (extension.name === "link" ? extension.configure({isAllowedUri: (url: string) => isSiteAllowedHref(url)}) : extension)), siteLinkGuard];
+    return [...extensions.map((extension) => (extension.name === "link" ? extension.configure({isAllowedUri: (url: string) => isSiteAllowedHref(url)}) : extension)), siteLinkGuard];
 }
 
 const DROP_TAGS = new Set(["script", "style", "meta", "link", "xml", "iframe", "object", "embed", "noscript", "head", "title"]);
@@ -202,22 +197,4 @@ export function sanitizePastedHtml(html: string): string {
     };
     walk(doc.body);
     return doc.body.innerHTML;
-}
-
-/** HTML 去掉标签与空白后剩下的文字。 */
-function htmlText(html: string): string {
-    return html.replace(/<!--[\s\S]*?-->/gu, "").replace(/<(?:style|script|head)[\s\S]*?<\/(?:style|script|head)>/giu, "").replace(/<[^>]*>/gu, "").replace(/&nbsp;|&#160;/giu, " ").replace(/\s+/gu, "");
-}
-
-/**
- * 剪贴板（或拖放）里是不是“只是一张图”：有图片文件，HTML 里没有文字，纯文字要么没有、要么每行只是某个文件的名字、路径或
- * `file://` 地址（从文件管理器复制文件）。带实质文字的（图文混排）不算，放行后由 `sanitizePastedHtml` 去掉 `<img>`。
- */
-export function isImageOnly(data: Pick<DataTransfer, "files" | "getData">): boolean {
-    const files = Array.from(data.files).filter((file) => file.type.startsWith("image/"));
-    if (files.length === 0) return false;
-    if (htmlText(data.getData("text/html")) !== "") return false;
-    const names = new Set(files.map((file) => file.name));
-    const lines = data.getData("text/plain").split(/\r?\n/u).map((line) => line.trim()).filter((line) => line !== "");
-    return lines.every((line) => names.has(line) || /^file:\/\//iu.test(line) || names.has(line.split(/[\\/]/u).at(-1) ?? ""));
 }
