@@ -40,7 +40,7 @@ owners:
 | 创建管理员 | `create-admin` | 创建一个管理员账号，或把已有账号的密码重置；密码从标准输入读 |
 | 备份 | `backup` | 把各模块库文件的一致副本写到备份目录（反馈模块的库去掉逐份答卷，见 [`site.feedback`](feedback.md)） |
 | 旧站导入 | `legacy-precheck`、`legacy-import` | 预检旧站快照、把它导入账号模块的空库，见 [`site.legacy-import`](legacy-import.md) |
-| 市场应急（planned） | `market ban`、`market import-bans` | 不经网页封禁、从索引补回封禁，见 [`site.market`](market.md) |
+| 市场应急 | `market ban`、`market import-bans` | 不经网页封禁、从索引补回封禁，见 [`site.market`](market.md) |
 
 配置只来自环境变量；程序不读工作目录里的 `.env` 文件：
 
@@ -59,8 +59,8 @@ owners:
 | 前端产物目录 | `NB_SITE_WEB_DIR` | 否 | 官方站网页的构建产物；绝对路径，必须是已经存在、里面有 `index.html` 的目录（`index.html` 经符号链接落到目录之外、或读不了，都不算有）；目录在启动时解开一次，换了指向要重启。设了才发网页（输出 12），不设时不发，未知地址照旧 404；镜像里设好 |
 | 小说站地址 | `NB_SITE_NOVELS_URL` | 否 | 小说站对外的 HTTPS 根地址，不带路径，主机名不得与站点地址、遥测写入口地址相同；设了才装配 `novels` 模块与对应主机入口，未设时完全不建库、不持锁、不影响就绪检查与备份 |
 | 小说站前端产物目录 | `NB_SITE_NOVELS_WEB_DIR` | 否 | 小说站网页的构建产物目录，校验规则同 `NB_SITE_WEB_DIR`；仅在设了 `NB_SITE_NOVELS_URL` 时生效 |
-| 市场地址（planned） | `NB_SITE_MARKET_URL` | 否 | 市场对外的 HTTPS 根地址，不带路径，主机名不得与站内其它入口相同；设了才装配 `market` 模块，规则同小说站地址 |
-| 市场前端产物目录（planned） | `NB_SITE_MARKET_WEB_DIR` | 否 | 校验规则同 `NB_SITE_WEB_DIR`；仅在设了 `NB_SITE_MARKET_URL` 时生效 |
+| 市场地址 | `NB_SITE_MARKET_URL` | 否 | 市场对外的 HTTPS 根地址，不带路径，主机名不得与站内其它入口相同；设了才装配 `market` 模块，规则同小说站地址 |
+| 市场前端产物目录 | `NB_SITE_MARKET_WEB_DIR` | 否 | 校验规则同 `NB_SITE_WEB_DIR`；仅在设了 `NB_SITE_MARKET_URL` 时生效 |
 | 各功能开关与时限 | `NB_SITE_<模块>_*` | 否 | 见各模块的 Spec |
 
 请求按主机名分到两处：主机名与遥测写入口地址相同的请求只到三个写入口与 [`feedback.protocol`](../feedback/protocol.md) 的两个地址，其余的到站点的接口。比较不分大小写、不看端口、忽略末尾的一个点。请求里读不出主机名（没有 `Host`，或 `Host` 不合语法）时回 400 `bad_request`，健康检查也不例外。两个健康检查在任何读得出的主机名上都可用；部署时只让本机回环访问它们：反向代理对外回 404。写入口所在的反向代理不记访问日志；它的错误日志不带客户端地址，或单独成文件并在 3 天内轮转。这两条由部署配置做到（见实现合同）。
@@ -72,7 +72,7 @@ owners:
 1. **配置校验。** 启动、只迁移、创建管理员、备份在做任何事之前校验配置；缺必填项或取值不合格时写一行说明到标准错误、以非零码退出，不监听端口、不改数据目录。这一行是一个 JSON 对象，至少带 `code` 与 `problems`；`problems` 的每项是 `{"name": 变量名, "problem": 问题词}`，问题词见“失败与恢复”；其中不出现任何变量的取值。创建管理员只校验入口自己的配置与账号模块的配置，不要求统计模块的变量。
 2. **迁移先于服务。** 启动先对每个模块执行还没执行过的迁移，全部成功后才监听端口。某一条迁移失败时进程以非零码退出、不监听端口；已经成功的迁移保留。每执行一条迁移，日志里有一行 `{"event":"migration.applied","module":模块,"migration":迁移的名字}`；开始监听时有一行 `{"event":"site.listening","url":实际监听的地址}`，地址形如 `http://127.0.0.1:43127/`。
 3. **存活检查。** `GET /health/live` 在进程能响应时回 200 `{"status":"live"}`，不查数据库。
-4. **就绪检查。** `GET /health/ready` 在每个模块的库都能取得写锁并读到迁移记录、且本版本带的迁移都已执行时回 200，响应体是 `{"status":"ready","modules":{<模块>:"ready"}}`；否则回 503，响应体的 `status` 是 `not_ready`、`code` 是 `not_ready`，`modules` 里逐个写明每个模块的状态（`ready`、`not_ready` 或下文的 `transaction_stuck`），不含路径与密钥。（planned）响应体可以另带 `details.<模块>`，只放时刻、码与计数。库里有本版本不认识的、更新的迁移时仍算就绪。检查不等锁：库被本进程之外的写者占着时立即回 503。本进程的业务连接正在事务里时算就绪（这时看不出进程外是否另有写者占着写锁）；同一个模块连续 30 秒每次检查都是这样时回 503，该模块写 `transaction_stuck`（只按每次检查看到的状态算，不区分是不是同一个事务）。同一秒内的多次检查可以得到同一个结果。
+4. **就绪检查。** `GET /health/ready` 在每个模块的库都能取得写锁并读到迁移记录、且本版本带的迁移都已执行时回 200，响应体是 `{"status":"ready","modules":{<模块>:"ready"}}`；否则回 503，响应体的 `status` 是 `not_ready`、`code` 是 `not_ready`，`modules` 里逐个写明每个模块的状态（`ready`、`not_ready` 或下文的 `transaction_stuck`），不含路径与密钥。响应体可以另带 `details.<模块>`，只放时刻、码、计数与是非标记，不含路径与密钥。库里有本版本不认识的、更新的迁移时仍算就绪。检查不等锁：库被本进程之外的写者占着时立即回 503。本进程的业务连接正在事务里时算就绪（这时看不出进程外是否另有写者占着写锁）；同一个模块连续 30 秒每次检查都是这样时回 503，该模块写 `transaction_stuck`（只按每次检查看到的状态算，不区分是不是同一个事务）。同一秒内的多次检查可以得到同一个结果。
 5. **创建管理员。** 参数是 `create-admin <用户名> [邮箱]`。用户名不存在时创建一个角色为管理员的账号；没给邮箱时填占位邮箱并标“邮箱待补”（写法同 [`site.legacy-import`](legacy-import.md)）。已存在时重置它的密码、把角色设为管理员、解封，并让它的全部会话失效；给的邮箱忽略。新建的管理员第一次登录后要先补交同意（[`site.accounts`](accounts.md) 输出 10）。每次成功写一条操作者为命令行的审计记录（[`site.admin`](admin.md) 输出 8）。密码只从标准输入读，不回显、不写日志，等密码时在标准错误写一行提示；标准输入是终端时密码输两次，两次不一致以 `invalid_argument` 失败，还没输入内容时按 Ctrl-D 视为取消、以 `interrupted` 结束。成功时标准输出一行日志，`event` 是 `identity.admin_upserted`，至少带 `userId`（账号 id）与 `created`（新建为 true、已存在为 false）；失败时非零码退出。还没做完就收到 `SIGTERM` 或 `SIGINT`（例如停在等密码输入的地方）时不改任何账号，以 `interrupted` 结束。
 6. **备份。** 备份命令在服务运行期间可以执行；写出的每个库副本本身是可以打开的一致快照。统计模块的原始上报不在副本里。备份目录里超过保留份数（缺省 7）的旧副本被删除，刚写出的这一份不在删除之列；清理只动名字是备份时间的目录，部署的人放在备份目录里的别的东西不动。备份目录与每一份备份在新建时只让运行备份的用户读写（已有的目录不改权限）。成功时日志里有一行 `{"event":"backup.done","name":这一份的目录名,"modules":[…]}`。还没写完就收到 `SIGTERM` 或 `SIGINT` 时以 `interrupted` 结束，写到一半的那一份不算备份：失败或被打断时当场删掉；进程被强行结束而留下的，下一次备份开始时先清掉。删不掉时记一行警告、不改变这一次的结果，留到下一次备份开始时再清。
 7. **相邻版本可互换。** 本版本执行过迁移之后，上一个版本的程序在同一个数据目录上仍能启动、通过就绪检查并正常读写。破坏这一点的结构改动不在同一个版本里发布。账号模块的读写要等上一个版本也有账号接口才验（planned）。
@@ -91,7 +91,7 @@ owners:
 13. **按配置装配小说站入口与停止前中断钩子。** 设了 `NB_SITE_NOVELS_URL` 时，`novels` 模块加入 `serve`、`migrate` 与 `backup` 的活动模块清单：请求按主机名分到 `site`、`ingest`、`novels` 三处（彼此路由隔离，未知主机名仍到 `site`）；`GET /health/ready` 逐个报告活动模块（含 `novels`）；收到 `SIGTERM` 或 `SIGINT` 后在等待在途请求排空之前先通知模块中止长耗时在途上传。未设 `NB_SITE_NOVELS_URL` 时，`serve`、`migrate`、`backup` 与 `/health/ready` 的行为与仅装原三个模块时完全一致。
 14. **跨库顺序备份与库外 Blob 自包含恢复。** 启用了含库外对象存储的业务模块（如 `novels`）时，`nb-site backup` 严格先备份业务模块库、最后备份 `identity.db`，保证同一份快照中账号库时间点不早于业务库；快照目录内附带对象引用清单（如 `novels.blobs.json`），并通过同盘去重备份对象池 `<数据目录>/backups/_blobs/` 硬链接保护所引用的不可变文件（跨文件系统退回复制），在校验全部清单对象就绪后才原子发布快照；清理过期快照时同步回收不再被任何留存快照引用的备份池对象。
 15. **法律条款构建版本与运行版本一致性。** 前端构建产物根目录附带 `legal-manifest.json`（`schema: "nbook.site-legal-manifest/v1"`、`termsVersion`），`nb-site serve` 启动核对配置时若该清单存在，确认其格式合法且 `termsVersion` 与 `NB_SITE_IDENTITY_TERMS_VERSION` 一致，不一致报 `config_invalid`（`legal_version_mismatch`），格式损坏或路径越界报 `bad_format`；`migrate`、`backup` 与模块命令不受此限。
-16. **按配置装配市场模块（planned）。** 设了 `NB_SITE_MARKET_URL` 时，`market` 模块按输出 13 的同一套规则加入活动模块清单与主机分流（多一处 `market`），并参加输出 14 的顺序备份：`market.db` 与小说站的库一样先于 `identity.db`；`hosted` 模式下 `blobs/market/` 的副本按同一个对象池保护。签名私钥文件与市场的临时目录不进备份。市场的签名私钥缺失或读不了时启动服务失败（`config_invalid`，问题词 `unreadable`、`invalid`），只迁移、备份与模块命令不读它。模块命令可以分组、带选项。停止时限的推荐值按活动模块数重算。数据目录另有 `market.lock`、`market.db`、`market/public/`（对外的索引与签名文件）、`market/tmp/`，`hosted` 模式下 `blobs/market/`。
+16. **按配置装配市场模块。** 设了 `NB_SITE_MARKET_URL` 时，`market` 模块按输出 13 的同一套规则加入活动模块清单与主机分流（多一处 `market`），并参加输出 14 的顺序备份：`market.db` 与小说站的库一样先于 `identity.db`；`hosted` 模式下 `blobs/market/` 的副本按同一个对象池保护。签名私钥文件与市场的临时目录不进备份。市场的签名私钥缺失或读不了时启动服务失败（`config_invalid`，问题词 `unreadable`、`invalid`），只迁移、备份与模块命令不读它。模块命令可以分组、带选项。停止时限的推荐值按活动模块数重算。数据目录另有 `market.lock`、`market.db`、`market/public/`（对外的索引与签名文件）、`market/tmp/`，`hosted` 模式下 `blobs/market/`。
 
 ## 状态与转换
 
@@ -151,7 +151,7 @@ owners:
 | `unavailable` | 创建管理员时账号模块的库一直被别的进程占着写锁，等了一阵仍写不进 | 稍后重新执行 |
 | `module_disabled` | 调用了当前环境未启用模块的专属子命令（带 `module`） | 按该模块要求启用对应配置后再执行 |
 
-`config_invalid` 的问题词：`missing`（没给）、`not_https`、`has_path`（地址带了路径、查询串或片段）、`same_host`（两个地址的主机名相同）、`not_absolute`、`not_directory`、`not_writable`、`too_short`、`not_integer`、`out_of_range`、`bad_subnet`、`not_ip`（监听地址不是 IP 字面量）、`not_loopback`（设了测试控制口令而监听地址不是本机回环，记在监听地址上）、`bad_format`（测试控制口令过长或含不许出现的字符；取值不是规定的写法，例如条款版本不是日期、开关不是 `true` 或 `false`；或前端产物里的 `legal-manifest.json` 损坏/越界）、`not_allowed`（不许出现的环境变量，见 [`site.accounts`](accounts.md) 的配置）、`no_index`（前端产物目录里没有 `index.html`）、`legal_version_mismatch`（前端产物里的 `legal-manifest.json` 条款版本与 `NB_SITE_IDENTITY_TERMS_VERSION` 不一致）、（planned）`test_only`（只给测试用的变量出现在没设测试控制口令的环境里）、（planned）`unreadable`、`invalid`（要读的文件读不了、内容不是要的格式）。只追加，不改含义。
+`config_invalid` 的问题词：`missing`（没给）、`not_https`、`has_path`（地址带了路径、查询串或片段）、`same_host`（两个地址的主机名相同）、`not_absolute`、`not_directory`、`not_writable`、`too_short`、`not_integer`、`out_of_range`、`bad_subnet`、`not_ip`（监听地址不是 IP 字面量）、`not_loopback`（设了测试控制口令而监听地址不是本机回环，记在监听地址上）、`bad_format`（测试控制口令过长或含不许出现的字符；取值不是规定的写法，例如条款版本不是日期、开关不是 `true` 或 `false`；或前端产物里的 `legal-manifest.json` 损坏/越界）、`not_allowed`（不许出现的环境变量，见 [`site.accounts`](accounts.md) 的配置）、`no_index`（前端产物目录里没有 `index.html`）、`legal_version_mismatch`（前端产物里的 `legal-manifest.json` 条款版本与 `NB_SITE_IDENTITY_TERMS_VERSION` 不一致）、`test_only`（只给测试用的变量出现在没设测试控制口令的环境里）、`unreadable`、`invalid`（要读的文件读不了、内容不是要的格式）。只追加，不改含义。
 
 `migration_failed` 的 `reason`：`invalid_list`（程序带的迁移清单本身不合规则）、`checksum_mismatch`（已执行的迁移被改过）、`out_of_order`（库里的记录与清单对不上：有缺口、乱序或改了编号）、`transaction_ended`（迁移自己结束了事务）、`foreign_key_violation`（迁移做完后留下悬空的外键引用）、`sql_error`（其余的数据库错误）。只追加，不改含义。
 
