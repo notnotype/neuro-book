@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t07-host-capabilities
-status: planned
+status: active
 updated: 2026-12-11
 ---
 
@@ -28,9 +28,8 @@ updated: 2026-12-11
 ## 当前状态
 
 - 2026-12-09 经 nbdev 新建。
-- 2026-12-11 调研完、写出 [plan.md](plan.md)；第 0 节四条待开发者确认。用词：“宿主能力”在仓库里已指宿主给插件的服务，本 Task 的东西改叫“宿主特性”，清单字段 `hostFeatures`。
+- 2026-12-11 调研完、写出 [plan.md](plan.md)；开发者 2026-12-11 答“可以”，第 0 节四条按推荐定：清单 `hostFeatures` 由构建自动补内置贡献点、作者手写字段级特性；没写的旧插件不检查；缺特性沿用 `incompatible-engine`；主题只忽略不认识的字段。用词：“宿主能力”在仓库里已指宿主给插件的服务，本 Task 的东西改叫“宿主特性”，清单字段 `hostFeatures`。
 
 ## 下一步
 
-1. 开发者确认 plan.md 第 0 节。
-2. 按切片实施：S1 主题宽容读取，S2 宿主特性表与兼容判断，S3 构建、打包与显示。
+1. 按切片实施：S1 主题宽容读取，S2 宿主特性表与兼容判断，S3 构建、打包与显示。
