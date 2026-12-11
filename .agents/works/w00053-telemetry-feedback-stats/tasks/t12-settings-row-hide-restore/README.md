@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t12-settings-row-hide-restore
-status: planned
+status: cancelled
 updated: 2026-12-11
 ---
 
@@ -15,8 +15,8 @@ w00053 t11 设计评审第 3 轮的库缺口：设置页里不对应可重置默
 
 ## 当前状态
 
-2026-12-11 经 nbdev 新建，尚未开工。
+2026-12-11 不做。t11 评审板提的“`SettingsRow` 关闭恢复默认与修改圆点”是为了让“只能回答、不能撤回”的发送设置也能用 `SettingsRow` 画；t11 实施时这一行（`IssueSettingRow`）已经用 `SettingsActionRow` 画，并有意不带恢复默认（Spec feedback.issue-reports 输出 8），产品里没有第二个需要关闭它的调用方。没有调用方的属性不加（YAGNI）。Lab 草稿里 `FeedbackSettingsView` 的绕法与产品一致，不需要改。
 
 ## 下一步
 
-待补充。
+若以后有设置项要用 `SettingsRow` 的布局但没有“默认”可回，再按那个调用方的需求重开。
