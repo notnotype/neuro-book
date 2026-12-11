@@ -35,6 +35,8 @@ Markdown 的语言、编解码器与组件；不带编辑器的纯 TS 原样判�
 - 带名单外链接的事务整笔被拒（撤销重做除外），所以拖动、移动这种旧内容也不生效。宿主自己搬运已有内容的事务（`codec.reload` 换稿、`written.accept` 回填写法）要 `tr.setMeta(MARKDOWN_HOST_TRANSACTION, true)`。
 - 它只管编辑器。发布或展示这份 Markdown 的一方仍要自己净化。
 
+跟着选区走的浮层用 `createSelectionAnchor(editor, 滚动容器, adjust?)` 做锚点，直接交给 `AnchoredPopover` 的 `anchor`；矩形每次定位时现量。
+
 ## 界面文字
 
 组件的文字在本包的目录里（`@notnotype/nb-markdown/locales`，命名空间 `nb-markdown`，源语言 zh-CN），经 nb-ui 的翻译端口（`TEXT_PORT_KEY`，[`ui/i18n`](../../docs/specs/ui/i18n.md)）取：

@@ -19,6 +19,7 @@ export {selectRubyAt, selectedRubyText} from "./ruby-text";
 export {createMarkdownEditorExtensions} from "./markdown-editor-extensions";
 export type {MarkdownEditorExtensionOptions} from "./markdown-editor-extensions";
 export {imageFilesOf} from "./image-paste";
+export {createSelectionAnchor} from "./selection-anchor";
 export {activeSlash, dismissSlash, markdownSlashKey, removeSlashQuery} from "./slash-trigger";
 export type {SlashMatch} from "./slash-trigger";
 export {activeSticker, canInsertSticker, dismissSticker, insertSticker, insertStickerAtTrigger, markdownStickerKey} from "./sticker-trigger";

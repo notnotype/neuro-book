@@ -8,6 +8,7 @@
  * 这时高度才变大，锚点要跟着更新。
  */
 
+import {createSelectionAnchor} from "@notnotype/nb-markdown/editor";
 import {posToDOMRect} from "@tiptap/core";
 import type {Editor} from "@tiptap/core";
 
@@ -48,17 +49,9 @@ function withContext(anchor: Omit<VirtualAnchor, "contextElement">, contextEleme
     return contextElement === null ? anchor : {...anchor, contextElement};
 }
 
-/** 当前选区（折叠时是光标）的矩形。 */
-export function createSelectionAnchor(editor: Editor, contextElement: Element | null, readBottomReserve: () => number): VirtualAnchor {
-    return withContext(
-        {
-            getBoundingClientRect: () => {
-                const {from, to} = editor.state.selection;
-                return clampRectToCompactSafeArea(posToDOMRect(editor.view, from, to), contextElement, readBottomReserve(), true);
-            },
-        },
-        contextElement,
-    );
+/** 当前选区（折叠时是光标）的锚点，窄屏时夹进安全区并居中。 */
+export function createCompactSelectionAnchor(editor: Editor, contextElement: Element | null, readBottomReserve: () => number): VirtualAnchor {
+    return createSelectionAnchor(editor, contextElement, (rect) => clampRectToCompactSafeArea(rect, contextElement, readBottomReserve(), true));
 }
 
 /** 文档里某个位置的矩形；位置每帧重读（斜杠触发点会随输入移动文档，但起点不变）。 */

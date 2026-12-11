@@ -43,7 +43,7 @@ import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 import type {Ref} from "vue";
 
 import type {useNovelsText} from "../../text";
-import {createCommentLineAnchor, createNodeTopAnchor, createPosAnchor, createSelectionAnchor} from "./editor-anchors";
+import {createCommentLineAnchor, createCompactSelectionAnchor, createNodeTopAnchor, createPosAnchor} from "./editor-anchors";
 import type {VirtualAnchor} from "./editor-anchors";
 import {clearStudioKeyHandlers, setStudioKeyHandlers} from "./editor-keys";
 import {isImeKeydown, RELOAD_TRANSACTION_META, trackComposition} from "./editor-model";
@@ -349,7 +349,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         if (instance.state.selection.empty) return;
         rubyInitial.value = selectedRubyText(instance) ?? "";
         rubyCanRemove.value = markdownEditingActions["ruby-remove"]!.enabled(instance, {});
-        rubyAnchor.value = createSelectionAnchor(instance, scroller.value, readBottomReserve);
+        rubyAnchor.value = createCompactSelectionAnchor(instance, scroller.value, readBottomReserve);
         holdSelection(instance);
         rubyOpen.value = true;
     }
@@ -383,7 +383,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         linkInitialHref.value = sharedHref(touching) ?? "";
         linkNeedLabel.value = touching.length === 0 && selection.empty;
         linkInitialLabel.value = "";
-        linkAnchor.value = createSelectionAnchor(instance, scroller.value, readBottomReserve);
+        linkAnchor.value = createCompactSelectionAnchor(instance, scroller.value, readBottomReserve);
         if (selection.empty) holdCaret(instance);
         else holdSelection(instance);
         linkOpen.value = true;
@@ -458,7 +458,7 @@ export function useEditorTools(options: EditorToolsOptions) {
         closeAllCards(false);
         const {from, to} = instance.state.selection;
         const quote = instance.state.doc.textBetween(from, to, " ", " ").trim().slice(0, 40);
-        commentAnchor.value = createSelectionAnchor(instance, scroller.value, readBottomReserve);
+        commentAnchor.value = createCompactSelectionAnchor(instance, scroller.value, readBottomReserve);
         holdSelection(instance);
         commentState.value = {mode: "write", isNew: true, pos: from, ending: false, ref: null, quote, initialBody: "", cursorIndex: 0};
     }
