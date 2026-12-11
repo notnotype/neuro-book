@@ -1,0 +1,100 @@
+### 1. 同名换仓库后，下一轮订阅回 304 就撤掉“来源待批准”，新仓库的版本不经批准直接收录进签名索引
+
+- 严重程度：阻断
+- 类别：安全边界 / 状态不一致
+- 位置：packages/nb-site-market/src/collect/checker.ts:152、169（304 时的 `seen.repoId = null` 与沿用钉住 id）；collect/source.ts:21-24、42-48（`differsFromPinned`、`reconcileSource`）
+- 现象：第一轮读到数字 id 变了，挂起来源并把版本记为 `pending source`，同时把新仓库订阅的 ETag 存进 `atom_etag`。第二轮订阅没变回 304，`seen` 是 `{path: 同名路径, repoId: null}`，`differsFromPinned` 只比路径，判为“和钉住的一样”，于是 `dropPendingSource`：删掉 `pending source` 的版本并重查；重查用 `repoId = 钉住的旧 id`，没有 source 原因，直接 `included` 并发布。
+- 为什么是问题：违反 Spec 输出 3、验收 3。这正是仓库接管场景（所有者改名或删号后别人重建同名仓库、删库重建），一个轮询间隔（缺省 30 分钟）或作者点一次“立即检查”后，新仓库主的包就进了官方签名索引。无需任何额外条件，真实 GitHub 支持条件请求回 304（evidences/github-probe.txt）。
+- 如何核实：已用包自带的假 GitHub、真库、真子进程复现（/tmp/w65-impl-review/takeover.ts）：第一轮 `1.1.0: pending source, source_pending_id=666`；第二轮后 `1.1.0: included, source_pending_id=null, repo_id=7, published=1`。现有 `checker.test.ts` 与合同测试的换仓库用例都只查一轮，没覆盖。
+- 备注：这来自计划本身（plan.md 3.5“304 时只比路径”），改法要连计划这句一起改。
+- 建议改法：304 表示“和上次读到的一样”，不是“和钉住的一样”：304 时不调 `reconcileSource`（来源标记保持原样），本轮的 `source` 取 `source_pending_*`（有则用它）否则取钉住值。更省部件的做法：只要有挂起来源或尝试行要做，就不带 `If-None-Match`，让 `seen` 总来自本次真实读到的订阅。另加用例：换仓库后连查两轮仍是 `pending source`。
+
+### 2. 检查在途时的手动触发与改仓库地址会丢，改地址还会挂出一个“旧来源”的待批准项，批准它等于撤掉作者的申请
+
+- 严重程度：重要
+- 类别：竞态 / 状态不一致
+- 位置：collect/checker.ts:68（`request` 遇到在途直接返回）、188-193（`finish` 无条件写 `next_check_at = now + pollMs`、`atom_etag` 在 163 行写旧地址的值）；collect/source.ts:34-37（`requested_repo !== null` 时把本次读到的任何来源挂起）；manual-check.ts:46-86；routes/admin.ts source/approve 后的 `checker.request`
+- 现象：(1) 在途期间“立即检查”“重新检查”“改仓库地址”写下的 `next_check_at = now` 被 `finish` 盖掉，没有任何补跑；作者还用掉了 5 分钟名额，接口回 202。轮询间隔最长可配 1440 分钟。(2) 订阅请求在途时改地址：在途检查读的是旧仓库，`reconcileSource` 看到 `requested_repo` 非空，把旧的钉住来源写进 `source_pending_*`。管理队列里 current 与 proposed 相同且标着 requested；管理员批准后 `requested_repo` 被清掉，申请消失。
+- 为什么是问题：违反 Spec 输出 5（进行中再触发得到同一次的结果的前提是读的是同一个东西）与输出 3；管理员看到的来源项是假的。
+- 如何核实：/tmp/w65-impl-review/inflight.ts（真检查器、假 GitHub 卡住 releases.atom）。A：队列 `current {7, acme/tool}`、`proposed {7, acme/tool, requested:true}`，新仓库一次没读，批准后 `requested_repo=null`。B：在途检查结束后 `next_check_at - now = 600000`，没有第二次订阅请求。
+- 建议改法：`Checker` 记“在途期间又被要求过”（active 项上一个 `again` 标志，`request` 命中在途时置位，`finally` 里重新排）；`finish` 与 `reconcileSource` 在事务里核对本次读的地址仍等于 `requested_repo ?? repo_path ?? repo_input`，不等就整次丢弃（不写来源、ETag、`next_check_at`）。
+
+### 3. 检查新仓库期间作者撤销改地址申请，版本永久卡在“待批来源”而没有来源项可批，版本号作废
+
+- 严重程度：重要
+- 类别：竞态 / 状态机死路
+- 位置：collect/record.ts:123（`differsFromPinned(...)` 就加 `source`，不看有没有挂起的来源项）；manual-check.ts:76-79（撤销时清标记并删当时已有的 source 版本）；collect/source.ts:47（只有 `source_pending_id` 非空才清理）；review.ts:66（带 source 一律 `review_stale`）
+- 现象：作者申请换到仓库 B，B 的检查正在下载包时改回原仓库。在途结果随后写入：`pending source`、`checked_repo = B`，而 `source_pending_id` 为 NULL、`requested_repo` 为 NULL。来源队列为空；批准版本回“先批来源”；之后每轮检查原仓库都因“这个版本号有行”跳过，原仓库发的同号版本永远进不来。管理员只剩“拒绝”，版本号随之永久用掉。
+- 为什么是问题：违反 Spec 输出 3“来源又变回原样时这一项撤掉，期间检查过的版本重新检查”。下载与解包可达数分钟，改回地址撞进窗口是现实的。
+- 如何核实：/tmp/w65-impl-review/revert.ts（真检查器与子进程，卡住 B 的附件下载）。结果：`1.1.0: pending source`，来源队列 0 项，`approveVersions -> review_stale`，再轮询 3 次不变。
+- 建议改法：与第 2 条同一处解决：`recordVerdict` 的事务里核对本次检查读的地址仍是 `requested_repo ?? repo_path ?? repo_input`（以及来源仍是钉住或挂起的那个），不是就丢弃结果、尝试行保留。
+
+### 4. 发布过程中另一个进程提交的改动被记成“已经建过”，应急封禁可能 24 小时不进索引
+
+- 严重程度：重要
+- 类别：竞态（跨进程）
+- 位置：packages/nb-site-market/src/publish/publisher.ts:124（开头取 `token`）、166（写完后 `this.builtFrom = changeToken(db)`）
+- 现象：`readIndexInput` 之后、写完两个文件之前，若另一个进程（`nb-site market ban`、`import-bans`）提交了改动，结尾重取的 `data_version` 已经包含它，`builtFrom` 把它当作已反映。之后每 15 秒的 `publish` 任务都在 `fresh && token === builtFrom` 处返回，直到有别的写入或满 24 小时重签。
+- 为什么是问题：违反 Spec 输出 16“含应急命令行做的，一分钟内体现”。应急命令正是在服务运行时用的；窗口是一次签名加两次写文件（索引大时几十毫秒），命中概率低但后果是封禁静默不生效。
+- 如何核实：/tmp/w65-impl-review/token.ts（真文件库、两条连接；用 `urlOf` 钩子在读完版本行后让第二条连接提交下架。注入点是测试手段，跨进程提交落在这个时刻是运行时可以发生的）。结果：库里 `delisted=1`，再跑 4 次 `publishNow` 后索引里仍有该插件。
+- 建议改法：`data_version` 只因别的连接提交而变，所以用开头取到的那个值：`builtFrom = 开头的 data_version + 写完后的 total_changes()`。少一次查询，不引入新部件。
+
+### 5. “超过 48 小时没签成记告警”没有实现；restorePending 期间一行日志都没有
+
+- 严重程度：重要
+- 类别：违反合同 / 可运维性
+- 位置：packages/nb-site-market/src/publish/publisher.ts:116-117（restorePending 直接返回）、180-183（同一种失败只记第一次）；整个包与 nb-site-server 里没有按 `last_signed_ok_at` 判龄的代码
+- 现象：Spec 输出 15 要求“超过 48 小时没签成，记告警诊断”。实现里签名失败只在第一次记一条 error，之后永远静默；恢复后的 restorePending 状态从不记日志，只在健康检查明细里有一个布尔值，而就绪检查仍是 ready。
+- 为什么是问题：签名文件 7 天过期，过期后所有客户端拒收官方索引（新封禁也到不了）。最可能出现的情形正是运维忘了跑 `import-bans --apply`，或某次失败的单条日志早已滚走。
+- 如何核实：`grep -rn '48' packages/nb-site-market/src packages/nb-site-server/src` 无相关实现；读 publish() 的两条返回路径。从代码推断，未跑 48 小时场景。
+- 建议改法：`publishNow` 末尾加一处判断：`now - signedAt > 48h`（restorePending 与各种失败共用）时记 warn，按小时节流；进入 restorePending 时记一次 warn 并写明要跑的命令。补一条用注入时钟的用例。
+
+### 6. 撤下或拒绝过的版本换个构建元数据就能不经审核重新收录
+
+- 严重程度：建议
+- 类别：违反合同 / 边界
+- 位置：collect/checker.ts:156-160（`version = tag.replace(/^v/)`，按字符串查 `versions`）；nb-plugin-format/src/versions.ts 的 `isCanonicalVersion` 接受 `+build`
+- 现象：`1.0.0` 撤下后发 `1.0.0+1`，直接 `included`。
+- 为什么是问题：semver 下两者是同一版本；Spec 输出 6、18 说撤下的版本号不能再用。管理员撤下（或恢复后拒绝）的内容，作者改个标签就绕过，且不进审批队列。按版本范围的封禁不受影响（semver 比较忽略构建元数据）。
+- 如何核实：/tmp/w65-impl-review/build.ts，结果 `{"1.0.0":"withdrawn","1.0.0+1":"included"}`。
+- 建议改法：市场只收不带构建元数据的版本（与跳过 `-` 的同一处判断 `+`），不通过的在作者页说明；或“用过”按 `semver.eq` 判。
+
+### 7. 外链检查里暂时问不到的版本永远排在队首，攒够 50 个后别的版本不再被检查
+
+- 严重程度：建议
+- 类别：正确性 / 饥饿
+- 位置：distribution/links.ts:38-45（`ORDER BY v.last_head_at ... LIMIT 50`）、67-69（非 404 失败 `continue`，不写 `last_head_at`）
+- 现象：持续失败但不是 404 的地址（例如仓库被 451 封锁、长期 5xx）保持 `last_head_at` 为 NULL 或最旧，每 10 分钟那一批都先挑它们。达到 50 个（一个仓库版本多就够）后，其余版本的外链检查停止。
+- 为什么是问题：输出 10 的自动撤下静默失效，没有任何日志。
+- 如何核实：从代码推断，未跑。
+- 建议改法：失败也写 `last_head_at = now`（`head_404_since` 保持原值），与名单外主机那一支同样处理；少一个分支。
+
+### 8. import-bans 的差异报告漏掉“索引里有、库里没登记”与“库里状态不是已收录”两类，--apply 后它们静默从索引消失
+
+- 严重程度：建议
+- 类别：违反合同 / 恢复
+- 位置：restore.ts:117-128（插件不在库里直接 `continue`；版本有任意状态的行就 `continue`）、130-137（只从库里已收录的一侧比）
+- 现象：备份之后才登记的插件与发布者名、备份时还是待批准或检查不通过而线上已收录的版本，报告里一个字都没有。`--apply` 推进 `last_generated_at` 后重新发布，它们从官方索引里消失。
+- 为什么是问题：Spec 输出 20 要求“列出库与索引的差异”。丢了的发布者名还能被别人占走再登记同一个 id，运维没有清单去提前处理。另外，备份后新发又撤下的版本不在库也不在索引里，下一轮轮询会重新自动收录（已知限制没写“撤下”会这样回滚）。
+- 如何核实：从代码推断。
+- 建议改法：RestoreReport 加两项（未登记的插件 id、状态不一致的版本）；运维说明加一句“先处理这两项再 --apply”。
+
+### 9. 一个账号能同时占满 4 条检查通道
+
+- 严重程度：建议
+- 类别：公平性
+- 位置：collect/checker.ts:110-135（`pump`、`next`）
+- 现象：`next` 只在有别的账号排队时轮转；只有一个账号排队时它的 4 个插件占满 `ACTIVE_CHECKS`，而每条通道要把该插件全部到期版本做完才让出。之后到的账号（含它的“立即检查”）要等其中一整条做完：最多约 4 × 10 个版本轮流过唯一的下载名额。
+- 为什么是问题：等待有界（正常包是分钟级，卡慢下载时每个版本上限 10 分钟），但注册插件很便宜，几个账号可以把它放大。
+- 如何核实：读代码推断；现有“排队”用例只验证了 atom 请求的先后。
+- 建议改法：`pump` 跳过已有 2 条在途的账号（留出通道给后来者），改动一行判断。
+
+### 10. `NB_SITE_MARKET_SESSION_SECRET` 启动必填、校验长度，但没有任何代码使用
+
+- 严重程度：建议
+- 类别：配置 / 误导
+- 位置：config.ts:49-50（读出后不放进 `MarketConfig`）
+- 现象：市场会话是随机令牌加固定域哈希，换掉这个密钥不会让任何会话失效。
+- 为什么是问题：运维会以为轮换它能吊销会话。
+- 如何核实：`grep -rn 'sessionSecret\|SESSION_SECRET' packages/nb-site-market/src` 只有 config.ts 两行。
+- 建议改法：从配置、Spec 配置表、env.example 与合同测试里删掉。
