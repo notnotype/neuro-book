@@ -121,7 +121,7 @@ owners:
 |---|---|---|
 | `manifest-invalid` | 清单不存在、不是合法 JSON 或不符合 [`runtime.plugin-manifest`](plugin-manifest.md)（包括第三方 id 用了保留的发布者 `nbook`），详情给出出错字段 | 修改插件清单后重试 |
 | `catalog-invalid` | 清单 `l10n` 列出的消息目录缺失、不是合法 JSON 或内容不符合 [`runtime.plugin-manifest`](plugin-manifest.md) 输出 12，详情逐条给出文件、键路径与原因；已复制的部分已删除 | 修改目录文件或 `files` 后重试 |
-| `incompatible-engine` | `engines.neurobook` 与“兼容起点到产品版本”没有交集，或者要的宿主特性宿主没有；详情写插件的范围、产品版本，兼容起点早于产品版本时一并写出；缺宿主特性时写“需要 <名字>、…，当前 NeuroBook 没有”（planned），两样都不满足时两句都写 | 换兼容的插件版本 |
+| `incompatible-engine` | `engines.neurobook` 与“兼容起点到产品版本”没有交集，或者要的宿主特性宿主没有；详情写插件的范围、产品版本，兼容起点早于产品版本时一并写出；缺宿主特性时写“需要 <名字>、…，当前 NeuroBook 没有”，两样都不满足时两句都写 | 换兼容的插件版本 |
 | `already-installed` | 同一 id 与版本已安装或待切换 | 提高版本号，或卸载、重启后再装 |
 | `uninstall-pending` | 插件处于卸载中 | 重启后再安装 |
 | `path-rejected` | 源文件夹不存在、位于 `<State Root>/plugins/` 之内、`files` 越出源文件夹或复制范围内的路径含符号链接 | 修正路径或插件内容 |
