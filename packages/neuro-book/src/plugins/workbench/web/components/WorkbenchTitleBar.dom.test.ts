@@ -4,7 +4,7 @@
  */
 
 import {mount} from "@vue/test-utils";
-import {describe, expect, it} from "vitest";
+import {describe, expect, it, vi} from "vitest";
 import {nextTick} from "vue";
 
 import {provideText} from "nbook/shared/testing/text-port";
@@ -136,6 +136,30 @@ describe("WorkbenchTitleBar", () => {
         window.dispatchEvent(new KeyboardEvent("keydown", {key: "Alt", altKey: true, bubbles: true}));
         window.dispatchEvent(new KeyboardEvent("keyup", {key: "Alt", bubbles: true}));
         expect(document.activeElement?.textContent?.trim()).toBe("编辑");
+        wrapper.unmount();
+        outside.remove();
+    });
+
+    it("选中菜单项：命令等菜单收完、焦点交还之后才执行，命令里放焦点不会被菜单的善后抢走", async () => {
+        const outside = document.createElement("button");
+        document.body.append(outside);
+        outside.focus();
+        const ran: Array<{command: string; focus: Element | null}> = [];
+        const wrapper = mount(WorkbenchTitleBar, {
+            props: {project: "雾港", menus, searchShortcut: null, layout, items: [], onRun: (command: string) => void ran.push({command, focus: document.activeElement})},
+            global: {provide: provideText(workbenchTestText("zh-CN"))},
+            attachTo: document.body,
+        });
+        const trigger = [...document.querySelectorAll<HTMLElement>("[data-workbench-titlebar] [role='menuitem']")].find((node) => node.textContent?.trim() === "编辑")!;
+        trigger.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true, button: 0, pointerType: "mouse"}));
+        await vi.waitFor(() => expect(document.querySelector("[role='menu'] [role='menuitem']")).not.toBeNull());
+        const item = (label: string): HTMLElement => [...document.querySelectorAll<HTMLElement>("[role='menu'] [role='menuitem']")].find((node) => node.textContent?.includes(label) === true)!;
+        item("撤销").click();
+        await vi.waitFor(() => expect(ran).toHaveLength(1));
+        // 执行时菜单已收、焦点已回到菜单入口（不在菜单项上）：命令里再放焦点，没有后续的善后来抢。
+        expect(ran[0]!.command).toBe("nbook.edit.undo");
+        expect(ran[0]!.focus).toBe(trigger);
+        expect(document.querySelector("[role='menu']")).toBeNull();
         wrapper.unmount();
         outside.remove();
     });

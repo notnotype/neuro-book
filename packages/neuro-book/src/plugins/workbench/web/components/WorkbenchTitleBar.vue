@@ -181,7 +181,35 @@ function select(value: string): void {
         return;
     }
     const entry = entries.value.get(value);
-    if (entry !== undefined && entry.enabled) emit("run", entry.command, entry.args);
+    if (entry === undefined || !entry.enabled) return;
+    afterMenuClosed(() => emit("run", entry.command, entry.args));
+}
+
+/**
+ * 选中菜单项后命令要等菜单收完、焦点交还之后再执行：菜单关闭时 nb-ui 把焦点还给入口、本组件再把它还给打开前的位置，
+ * 两步都发生在退场过渡之后；命令先执行的话（例如打开浮层窗口并把焦点放进正文），这两步会把焦点从窗口里抢走。
+ * 兜底：一直等不到焦点交还（入口没拿到焦点）时 `COMMAND_FALLBACK_MS` 之后照样执行，命令不会丢。
+ */
+const COMMAND_FALLBACK_MS = 1000;
+let pendingRun: (() => void) | null = null;
+let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+
+function afterMenuClosed(run: () => void): void {
+    if (!menuOpen.value && session === null) {
+        run();
+        return;
+    }
+    pendingRun = run;
+    if (pendingTimer !== null) clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(flushPendingRun, COMMAND_FALLBACK_MS);
+}
+
+function flushPendingRun(): void {
+    if (pendingTimer !== null) clearTimeout(pendingTimer);
+    pendingTimer = null;
+    const run = pendingRun;
+    pendingRun = null;
+    run?.();
 }
 
 /**
@@ -243,6 +271,7 @@ function finishClose(): void {
     if (!restoreOnEntryFocus) return;
     restoreOnEntryFocus = false;
     endSession(true);
+    flushPendingRun();
 }
 
 /** 焦点去了标题栏与菜单浮层之外（用户点了别处）：记下位置；菜单关着时会话随之结束，不再还焦点。 */
@@ -256,6 +285,8 @@ function onFocusIn(event: FocusEvent): void {
     lastOutsideFocus = target;
     restoreOnEntryFocus = false;
     if (session !== null && !menuOpen.value) endSession(false);
+    // 焦点已经去了别处（用户点了别处，或还焦点这一步被跳过）：菜单的善后到此为止，命令照常执行。
+    if (!menuOpen.value) flushPendingRun();
 }
 
 // 菜单打开即开始会话；关闭后焦点落回入口（Escape、选中一项）就还给打开前的位置，点了别处则不还。
@@ -265,7 +296,10 @@ watch(menuOpen, (open) => {
         beginSession();
         return;
     }
-    if (session === null) return;
+    if (session === null) {
+        flushPendingRun();
+        return;
+    }
     restoreOnEntryFocus = true;
     // 没有退场动画时焦点此刻已经在入口上；有的话等 focusin。
     void nextTick(() => {
@@ -324,6 +358,7 @@ onBeforeUnmount(() => {
     window.removeEventListener("keydown", onKeydown, true);
     window.removeEventListener("keyup", onKeyup, true);
     document.removeEventListener("focusin", onFocusIn, true);
+    if (pendingTimer !== null) clearTimeout(pendingTimer);
 });
 </script>
 

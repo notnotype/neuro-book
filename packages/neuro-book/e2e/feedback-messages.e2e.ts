@@ -113,6 +113,20 @@ async function draftMenu(page: Page, row: Locator, item: "打开" | "删除草�
     await page.getByRole("menuitem", {name: item}).click();
 }
 
+test("输出 1：从帮助菜单打开，光标在正文；关窗后再从同一个菜单打开仍在正文（菜单关闭后还焦点不盖掉窗口的初始焦点）", async ({page}) => {
+    world = await startFeedbackWorld(null, {name: "feedback-messages"});
+    await openWorkbench(page, world.url);
+    for (const round of [1, 2]) {
+        await openFeedbackFromHelp(page);
+        // 菜单的关闭过渡走完、再让出两个宏任务（还焦点的定时器在其中）之后，焦点仍在正文里。
+        await expect(page.getByRole("menu")).toHaveCount(0);
+        await page.evaluate(() => new Promise<void>((resolve) => setTimeout(() => setTimeout(resolve, 0), 0)));
+        await expect(composeField(page, "body"), `第 ${String(round)} 次打开，菜单关闭之后`).toBeFocused();
+        await closeButton(page).click();
+        await expect(feedbackWindow(page)).toHaveCount(0);
+    }
+});
+
 test("输出 3、16、22：写到一半关窗再开，草稿在草稿页，点它回到编辑；刷新页面后仍在；删除草稿先确认", async ({page}) => {
     world = await startFeedbackWorld(null, {name: "feedback-messages"});
     await openWorkbench(page, world.url);
