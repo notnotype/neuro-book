@@ -134,7 +134,7 @@
 - 撤下、下架、恢复、封禁、撤销封禁：每条管理员操作在同一事务写审计；管理员实时复核，并用 assertAdminTxFresh 卡住进事务前的 2 秒。
 - 应急命令（都是 shared，只写库，不读私钥）：
   - market ban <id> <range> --reason <理由> [--note <备注>]：成功时标准输出 market.ban_added，并写“已入库，对外文件在服务下次签名后更新，见健康检查”（F23）。
-  - market import-bans <索引文件> [--apply]（F12、F13）：同目录要有 <索引文件>.sig，用库里存的本站公钥验签，且签发时刻不早于库里的 last_generated_at（挡住别的环境、被改过、比备份还旧的文件）。缺省只补回封禁并打印差异。--apply 不做任何不可逆的事：库里收录而索引里没有的版本退回待批准（原因 restore），整个插件不在索引里的下架；索引里被裁掉的（olderVersionsOmitted、pluginsOmitted）不当作缺。库里生效而索引里没有的封禁只列出，不自动撤销。
+  - market import-bans <索引文件> [--apply]（F12、F13）：同目录要有 <索引文件>.sig，用库里存的本站公钥验签，且签发时刻不早于库里的 last_generated_at（挡住别的环境、被改过、比备份还旧的文件）。缺省只补回封禁并打印差异。--apply 不做任何不可逆的事：库里收录而索引里没有的版本退回待批准（原因 restore），整个插件不在索引里的下架；索引里被裁掉的（olderVersionsOmitted、pluginsOmitted）不当作缺。索引里有、库里没有行的版本插进尝试表重查。库里生效而索引里没有的封禁只列出，不自动撤销。
   - busy_timeout 250 毫秒（db/open.ts:39），撞写锁时退避重试至多 5 次。
 - 备份：prepareBackupCopy 清掉 bff_sessions、oidc_states 与 accounts 的 grant_id；backupBlobs 列各版本的 hosted_sha256。恢复步骤是“停服、只换回库文件（保留 market/public）、启动、对 market/public 里那一对跑 import-bans --apply”；整个数据目录丢了时用事先下载的线上索引与签名。写进运维手册。
 
