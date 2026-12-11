@@ -19,6 +19,13 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const VITE = join(dirname(createRequire(join(PACKAGE_ROOT, "package.json")).resolve("vite/package.json")), "bin", "vite.js");
 
+/** 阅读字体样式表与它引的上游包：上游的字面数、版权行与许可全文都从这里现读，升级字体包时测试跟着上游走。 */
+const FONTS_CSS = createRequire(join(PACKAGE_ROOT, "package.json")).resolve("@notnotype/nb-reader/fonts.css");
+const upstream = createRequire(FONTS_CSS);
+const FONT_FACE = /@font-face\s*\{([^}]*)\}/gu;
+/** 阅读字体的两个族名；别的字体（站点标题用的拉丁字体）不算。压缩后族名可能不带引号。 */
+const READING_FAMILY = /font-family:\s*["']?(?:Noto Serif SC|LXGW WenKai GB Screen)["']?\s*[;}]/u;
+
 /** 入口静态导入闭包 gzip 之后的上限。确实要加大时改这里并写明为什么。 */
 const ENTRY_GZIP_LIMIT = 90 * 1024;
 
@@ -118,6 +125,15 @@ async function assetsOf(extension: string): Promise<string[]> {
     return (await readdir(join(outDir, "assets"))).filter((name) => name.endsWith(extension)).map((name) => `assets/${name}`);
 }
 
+/** 样式表里阅读字体的 `@font-face` 块内容。 */
+function readingFaces(css: string): string[] {
+    return [...css.matchAll(FONT_FACE)].map((match) => `${match[1]!};`).filter((face) => READING_FAMILY.test(face));
+}
+
+async function builtCss(): Promise<string> {
+    return (await Promise.all((await assetsOf(".css")).map((file) => readFile(join(outDir, file), "utf8")))).join("\n");
+}
+
 const kb = (bytes: number): string => `${(bytes / 1024).toFixed(2)} KB`;
 
 describe("vite build", () => {
@@ -128,7 +144,7 @@ describe("vite build", () => {
     });
 
     test("CSS 里带着共用外壳包的样式", async () => {
-        const css = (await Promise.all((await assetsOf(".css")).map((file) => readFile(join(outDir, file), "utf8")))).join("\n");
+        const css = await builtCss();
         // 过渡类只在 `@notnotype/nb-site-shell/tailwind.css` 里：漏了那条导入时换页没有过渡，页面照样能用，看不出来。
         expect(css.includes(".nb-site-page-leave-active")).toBe(true);
     });
@@ -178,5 +194,43 @@ describe("vite build", () => {
         const total = sizes.reduce((sum, size) => sum + size.bytes, 0);
         console.info(`入口闭包 gzip ${kb(total)}（上限 ${kb(ENTRY_GZIP_LIMIT)}）：${sizes.sort((a, b) => b.bytes - a.bytes).map((size) => `${size.file} ${kb(size.bytes)}`).join("、")}`);
         expect(total).toBeLessThanOrEqual(ENTRY_GZIP_LIMIT);
+    });
+
+    test("字体只发 woff2：没有 woff 文件与 woff 源，上游的每个字面都还有一个取得到的 woff2", async () => {
+        // `endsWith(".woff")` 不会配上 `.woff2`。
+        expect((await readdir(outDir, {recursive: true})).filter((name) => name.endsWith(".woff"))).toEqual([]);
+        const css = await builtCss();
+        expect(css.match(/format\(\s*["']?woff["']?\s*\)|data:(?:application\/)?(?:x-)?font[/-]woff[;,]/gu)).toBeNull();
+        const imports = [...(await readFile(FONTS_CSS, "utf8")).matchAll(/^@import "([^"]+)";$/gmu)].map((match) => match[1]!);
+        let expected = 0;
+        for (const specifier of imports) expected += readingFaces(await readFile(upstream.resolve(specifier), "utf8")).length;
+        expect(expected).toBeGreaterThan(0);
+        const faces = readingFaces(css);
+        // 小于 Vite 内联阈值的字片是 data 地址，其余是带哈希的文件；两样合起来一片不少。
+        const files: string[] = [];
+        let inlined = 0;
+        for (const face of faces) {
+            const file = /url\(["']?\/(assets\/[^"')]+\.woff2)["']?\)/u.exec(face)?.[1];
+            if (file !== undefined) files.push(file);
+            else if (/url\(["']?data:font\/woff2;/u.test(face)) inlined += 1;
+        }
+        expect({faces: faces.length, withWoff2: new Set(files).size + inlined}).toEqual({faces: expected, withWoff2: expected});
+        const emitted = new Set(await assetsOf(".woff2"));
+        expect(files.filter((file) => !emitted.has(file))).toEqual([]);
+        console.info(`阅读字体 ${expected} 个字面：woff2 文件 ${files.length}，内联 ${inlined}`);
+    });
+
+    test("产物带着字体许可：两款字体的版权行与 OFL 全文", async () => {
+        const text = await readFile(join(outDir, "font-licenses.txt"), "utf8");
+        // 宋体：上游 `LICENSE` 首行是分发方署名，其后是许可全文；字体文件内嵌的版权行是 Adobe 的（woff 的 name 表，这里照抄）。
+        const license = await readFile(upstream.resolve("@fontsource/noto-serif-sc/LICENSE"), "utf8");
+        expect(text).toContain(license.split("\n", 1)[0]!);
+        expect(text).toContain("(c) 2017-2024 Adobe (http://www.adobe.com/).");
+        expect(text).toContain(license.slice(license.indexOf("This Font Software is licensed")).trimEnd());
+        // 楷体：包里没有许可文件，版权行在样式表头注释的 `copyright` 字段里，构建时随注释一起被压掉。
+        const kai = await readFile(upstream.resolve("lxgw-wenkai-screen-web/lxgwwenkaigbscreen/result.css"), "utf8");
+        const lines = /\ncopyright: ([\s\S]*?)\nfontFamily:/u.exec(kai)?.[1]?.split("\n") ?? [];
+        expect(lines.length).toBeGreaterThan(0);
+        for (const line of lines) expect(text).toContain(line);
     });
 });

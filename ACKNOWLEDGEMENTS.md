@@ -39,13 +39,13 @@
 
 ## Fonts
 
-小说站与阅读器内置的中文正文字体，随 `packages/nb-reader` 的 `fonts.css` 按需加载。两款字体均为 SIL Open Font License 1.1，允许随软件再分发；随字体带上的许可文本留在各自的包内，不删。
+小说站与阅读器内置的中文正文字体，随 `packages/nb-reader` 的 `fonts.css` 按需加载。两款字体均为 SIL Open Font License 1.1，允许随软件再分发；随字体带上的许可文本留在各自的包内，不删。小说站另在产物根发一份版权行与许可全文：`/font-licenses.txt`（源文件 `packages/nb-site-novels-web/src/public/font-licenses.txt`），升级字体包时一起核对。
 
 ### 思源宋体（Noto Serif SC）
 
 - 阅读器的“宋体”，字重 400 与 700
 - 分发包：`@fontsource/noto-serif-sc` 5.3.2（Fontsource 按 unicode-range 切片）
-- Copyright: Google Inc.（包内 LICENSE 的署名），源自 Adobe 与 Google 合作的 Source Han Serif
+- Copyright: Google Inc.（包内 LICENSE 的署名）；字体文件内嵌的版权行是 (c) 2017-2024 Adobe (http://www.adobe.com/).，源自 Adobe 与 Google 合作的 Source Han Serif
 - License: SIL OFL 1.1，https://openfontlicense.org
 - URL: https://github.com/notofonts/noto-cjk 与 https://fontsource.org/fonts/noto-serif-sc
 

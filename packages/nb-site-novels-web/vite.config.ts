@@ -4,6 +4,7 @@ import vue from "@vitejs/plugin-vue";
 import {defineConfig} from "vite";
 
 import {devApiProxy} from "./build/dev-proxy";
+import {woff2Only} from "./build/woff2-only";
 
 /**
  * 官方小说站前端：根是 src，产物进 dist（不入库）。镜像构建时由 `nb-site-server/image/build.ts`
@@ -13,6 +14,7 @@ export default defineConfig(({command, isPreview}) => ({
     root: resolve(import.meta.dirname, "src"),
     base: "/",
     plugins: [vue(), tailwindcss()],
+    css: {postcss: {plugins: [woff2Only]}},
     server: command === "serve" && isPreview !== true ? {proxy: devApiProxy(process.env)} : {},
     build: {
         outDir: resolve(import.meta.dirname, "dist"),

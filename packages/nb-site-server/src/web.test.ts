@@ -27,6 +27,7 @@ const INDEX_HTML = '<!doctype html><html><head><script type="module" src="/asset
 const APP_JS = "document.title = 'site';\n";
 /** 带哈希命名的字体片（阅读页的内置字体，w00062 t07）：与脚本同属 `assets/`，应带长缓存。内容不必是真字体，只看类型与缓存头。 */
 const FONT_WOFF2 = "wOF2-placeholder\n";
+const FONT_LICENSES = "Copyright, with Reserved Font Name '霞鹜'.\n";
 const FAVICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
 const STYLE_CSS = "body { margin: 0; }\n";
 /** 产物目录之外、与它同级的文件：任何写法都不许把它发出去。 */
@@ -98,6 +99,7 @@ beforeAll(async () => {
     const novelsWebDir = join(root, "novels-web");
     await mkdir(novelsWebDir);
     await writeFile(join(novelsWebDir, "index.html"), NOVELS_INDEX_HTML);
+    await writeFile(join(novelsWebDir, "font-licenses.txt"), FONT_LICENSES);
     const dataDirs = ["data-web", "data-control", "data-plain", "data-fixture-web", "data-fixture-plain", "data-novels"].map((name) => join(root, name));
     for (const dir of dataDirs) await mkdir(dir);
     [web, withControl, plain, fixtureWeb, fixturePlain, withNovels] = await Promise.all([
@@ -536,5 +538,19 @@ describe("日志（输出 8、12）", () => {
         const head = await get(web.url, "/", {method: "HEAD"});
         expect(await requestLine(web.site, head)).toMatchObject({module: "web", method: "HEAD", status: 200});
         expect(web.site.logs().filter((line) => line.level === "error")).toEqual([]);
+    });
+});
+
+describe("随站带的字体许可（w00062 t08）", () => {
+    it("小说站的 /font-licenses.txt 发这个文本文件本身：纯文本带 utf-8 字符集、no-cache；账号站没有它，回 404 而不是页面", async () => {
+        const novels = await get(withNovels.url, "/font-licenses.txt", {headers: {Host: NOVELS_HOST}});
+        expect({status: novels.status, body: novels.body, type: novels.headers.get("Content-Type"), cache: novels.headers.get("Cache-Control")}).toEqual({
+            status: 200,
+            body: FONT_LICENSES,
+            type: "text/plain;charset=utf-8",
+            cache: "no-cache",
+        });
+        const account = await get(withNovels.url, "/font-licenses.txt", {headers: {Host: "site.example"}});
+        expect({status: account.status, page: account.body.includes("<!doctype")}).toEqual({status: 404, page: false});
     });
 });
