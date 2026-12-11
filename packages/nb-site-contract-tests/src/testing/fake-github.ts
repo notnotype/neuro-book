@@ -30,6 +30,8 @@ export interface FakeFailure {
     readonly status: number;
     /** 写成 `Retry-After` 头（秒）。 */
     readonly retryAfterSeconds?: number;
+    /** 写成 `Location` 头；配 3xx 状态让任意一个请求（例如 `releases.atom`）跳到别处。 */
+    readonly location?: string;
 }
 
 export interface FakeRepository {
@@ -61,6 +63,8 @@ export interface FakeGithub {
      * 例：`fail((r) => r.method === "HEAD", {status: 404})`、`fail((r) => r.path.endsWith(".atom"), {status: 429, retryAfterSeconds: 60}, 1)`。
      */
     fail(match: (request: FakeRequest) => boolean, failure: FakeFailure, times?: number): () => void;
+    /** 挡住符合 `match` 的请求：收到并记进 `requests()`，调用返回的函数之后才应答。测“检查进行中”用。 */
+    hold(match: (request: FakeRequest) => boolean): () => void;
     requests(): readonly FakeRequest[];
     /** 没带 `X-Fake-Host` 或主机不在三台之内的请求：改发写错时出现在这里。 */
     unexpected(): readonly FakeRequest[];
@@ -128,13 +132,17 @@ export function startFakeGithub(): FakeGithub {
     const requests: FakeRequest[] = [];
     const unexpected: FakeRequest[] = [];
     let failures: {match: (request: FakeRequest) => boolean; failure: FakeFailure; times: number}[] = [];
+    let holds: {match: (request: FakeRequest) => boolean; released: Promise<void>; release: () => void}[] = [];
 
     const answer = (request: FakeRequest): Response => {
         const failing = failures.find((entry) => entry.times > 0 && entry.match(request));
         if (failing !== undefined) {
             failing.times -= 1;
-            const retry = failing.failure.retryAfterSeconds;
-            return new Response("injected failure", {status: failing.failure.status, headers: retry === undefined ? {} : {"Retry-After": String(retry)}});
+            const {status, retryAfterSeconds, location} = failing.failure;
+            const headers = new Headers();
+            if (retryAfterSeconds !== undefined) headers.set("Retry-After", String(retryAfterSeconds));
+            if (location !== undefined) headers.set("Location", location);
+            return new Response("injected failure", {status, headers});
         }
         if (request.method !== "GET" && request.method !== "HEAD") return new Response("method", {status: 405});
         if (ASSET_HOSTS.has(request.host)) {
@@ -177,7 +185,9 @@ export function startFakeGithub(): FakeGithub {
     const server = Bun.serve({
         hostname: "127.0.0.1",
         port: 0,
-        fetch(incoming) {
+        // 挡住的请求可以很久不应答，不让服务端按空闲超时先断开。
+        idleTimeout: 0,
+        async fetch(incoming) {
             const url = new URL(incoming.url);
             const request: FakeRequest = {
                 method: incoming.method,
@@ -187,6 +197,7 @@ export function startFakeGithub(): FakeGithub {
                 headers: new Headers(incoming.headers),
             };
             requests.push(request);
+            await holds.find((entry) => entry.match(request))?.released;
             return answer(request);
         },
     });
@@ -273,12 +284,25 @@ export function startFakeGithub(): FakeGithub {
                 failures = failures.filter((candidate) => candidate !== entry);
             };
         },
+        hold: (match) => {
+            const {promise, resolve} = Promise.withResolvers<void>();
+            const entry = {match, released: promise, release: resolve};
+            holds.push(entry);
+            return () => {
+                holds = holds.filter((candidate) => candidate !== entry);
+                entry.release();
+            };
+        },
         requests: () => requests,
         unexpected: () => unexpected,
         clearRequests: () => {
             requests.length = 0;
             unexpected.length = 0;
         },
-        close: () => server.stop(true),
+        close: () => {
+            for (const entry of holds) entry.release();
+            holds = [];
+            return server.stop(true);
+        },
     };
 }

@@ -115,6 +115,33 @@ describe("假 GitHub", () => {
     });
 });
 
+describe("假 GitHub 的挡住与跳转", () => {
+    it("挡住的请求先记进 requests、放开后才应答；别的请求照常", async () => {
+        github.repository("alice/held").release("v1.0.0");
+        github.repository("alice/free").release("v1.0.0");
+        github.clearRequests();
+        const release = github.hold((request) => request.path === "/alice/held/releases.atom");
+        let answered = false;
+        const held = ask("https://github.com/alice/held/releases.atom").then((response) => {
+            answered = true;
+            return response.status;
+        });
+        // 走同一个服务的另一个请求做屏障：它答完时，先发的那个早已到达。
+        expect((await ask("https://github.com/alice/free/releases.atom")).status).toBe(200);
+        expect(answered).toBe(false);
+        expect(github.requests().map((request) => request.path)).toContain("/alice/held/releases.atom");
+        release();
+        expect(await held).toBe(200);
+    });
+
+    it("注入的故障可以带 Location", async () => {
+        const restore = github.fail((request) => request.path === "/alice/demo/releases.atom", {status: 302, location: "https://evil.invalid/feed"});
+        const response = await ask("https://github.com/alice/demo/releases.atom");
+        restore();
+        expect([response.status, response.headers.get("location")]).toEqual([302, "https://evil.invalid/feed"]);
+    });
+});
+
 describe("造包", () => {
     it("同样的输入打出同样的字节；info 改了 id 或版本时 file 跟着改，改 sha256 只改包说明", () => {
         const good = buildPluginPackage({id: "alice.demo", version: "1.0.0"});
