@@ -62,6 +62,8 @@ export const MARKET_LIMITS = {
     indexTrimBytes: 7.5 * 1024 * 1024,
     reasonMax: 500,
     banRangeMax: 256,
+    /** 生效中的封禁按写进索引的形状合计；超出时新增封禁回 `ban_limit`。 */
+    banListMaxBytes: 2 * 1024 * 1024,
     publisherNameMax: 64,
     pluginIdMax: 128,
     /** `owner/repo`：GitHub 的 owner 至多 39 个字符，仓库名至多 100 个。 */
@@ -86,6 +88,7 @@ export const MARKET_ERROR_STATUS = {
     plugin_limit: 409,
     already_registered: 409,
     review_stale: 409,
+    ban_limit: 409,
     not_recheckable: 409,
     publisher_frozen: 409,
     rate_limited: 429,
