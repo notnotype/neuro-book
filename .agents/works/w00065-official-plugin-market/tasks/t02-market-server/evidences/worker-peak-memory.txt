@@ -1,0 +1,10 @@
+S5：检查子进程处理真实大小的插件包时的峰值内存（plan/S5.md；S3 的基线见 worker-baseline-memory.txt）
+
+2026-12-11，本机，Bun 1.4.4，源码运行只含市场收录代码的入口（src/testing/worker-entry.ts），每 5 毫秒读 /proc/<pid>/status 的 VmHWM。
+
+  很小的包                                   80 MiB
+  31.0 MiB 的包，两个大文件（解包 42 MB）     203 MiB
+  30.8 MiB 的包，9000 个小文件               249 MiB
+
+结论：计划的算法“基线加 160 MiB”得 240 MiB，低于量到的合法峰值 249 MiB，所以上限取计划写的最高值 320 MiB
+（collect/spawn.ts 的 WORKER_LIMITS）。接进官方站打包产物后的复量放在 S8 的镜像冒烟里。
