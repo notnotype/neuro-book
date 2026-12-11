@@ -15,6 +15,7 @@
 ### 新增
 
 - `createMarkdownEditorExtensions` 多收三个开关，缺省都开：`imagePaste`（粘贴图片上传）、`stickers`（`:` 补全与表情节点视图）、`frontmatter`（打 `---` 新建 frontmatter 与编辑动作 `properties`；关掉后该动作不可用）。`./editor` 同时导出 `imageFilesOf`（剪贴板里是不是只有图）与类型 `MarkdownEditorExtensionOptions`。
+- `createMarkdownEditorExtensions` 另有开关 `imageInput`（缺省开）：关掉后键入 `![替代](地址)` 是纯文字，不变成图片节点；已有图片照样读写。
 - 链接的协议白名单：`createMarkdownEditorExtensions` 的 `linkProtocols`（如 `["http", "https", "mailto"]`）让链接只能是名单里协议的绝对地址，粘贴、`link` 编辑动作、`setLink` 与别的写法都挡住，已有的名单外链接写回原字节、页面与复制内容里不带地址。`./editor` 导出同一个判定 `isAllowedHref` 与 `MARKDOWN_HOST_TRANSACTION`（宿主换稿、回填写法的事务要带它）。不给时与以前一样。
 - `./editor` 导出 `createSelectionAnchor(editor, 滚动容器?, adjust?)`：跟着选区走的浮层锚点，直接交给 nb-ui 的 `AnchoredPopover` 等；`adjust` 用来改量到的矩形（避开盖住正文的工具条与软键盘）。
 - 表情：宿主经 `provideMarkdownHost` 给 `stickers`（按写法查图，交回 `{url, width, height, release()}`；目录没到时先显示原文占位）与 `stickerKnown`（同步判断一条写法认不认得，提示词里认得的才成表情）。展示器与编辑器把表情画成行内小图，只有表情的段落画成大图；点图打开预览（展示器发 `activate`，编辑器调 `MarkdownViewHost.previewSticker`，`PromptTextView` 发新事件 `sticker-activate`，载荷 `StickerPreview`）。包根导出写法判断 `stickerAt`、`parseSticker`、`stickerEndingAt`、`stickerColonEscapes`、`isStickerName`、`isStickerPack`、预览放大尺寸 `STICKER_PREVIEW_MIN_SIZE` 与类型 `StickerResolver`、`StickerRef`、`ResolvedSticker`；`stickerDisplayCss` 出按包按贴纸显示的样式文本；`./prompt` 导出 `stickerOnlyMessage`。

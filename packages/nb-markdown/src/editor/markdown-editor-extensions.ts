@@ -3,7 +3,8 @@
  * 读写），加编辑器界面层：作品内链接的引用小块装饰、图片与表情的节点视图、占位、行内代码快捷输入、焦点在卡片里时仍画出的选区、正在看的那条批注的标出与批注末尾的小符号。旧应用的 Agent 触发菜单、斜杠命令
  * 与行内 AI 引用不迁：它们依赖新应用还没有的服务。
  *
- * 开关只管这里在语言之外加的界面层扩展。语言里认哪些语法（节点、读写法、语法自带的输入规则）由 `createMarkdownLanguage` 的语法列表定。
+ * 开关主要管这里在语言之外加的界面层扩展。语言里认哪些语法（节点、读写法、语法自带的输入规则）由 `createMarkdownLanguage` 的语法列表定；
+ * 例外是 `imageInput`：图片节点要留在语言里供读写，不给图片入口的宿主只在这里去掉它的输入规则。
  */
 
 import type {AnyExtension} from "@tiptap/core";
@@ -40,6 +41,8 @@ export interface MarkdownEditorExtensionOptions {
      * 否则第一块里打的 `---` 仍会变成文档属性、随正文写出。
      */
     readonly frontmatter?: boolean;
+    /** 打 `![替代](地址)` 变成图片节点的输入规则（缺省开）。关掉后打出来的是纯文字；已有的图片照样读入与写回。 */
+    readonly imageInput?: boolean;
     /**
      * 链接的协议白名单（不带冒号，如 `["http", "https", "mailto"]`）；不给时用缺省规则（见 `link-policy.ts`）。给了它，链接只能是
      * 名单里协议的绝对地址；宿主搬运已有内容的事务要带 `MARKDOWN_HOST_TRANSACTION`。
@@ -48,9 +51,13 @@ export interface MarkdownEditorExtensionOptions {
 }
 
 export function createMarkdownEditorExtensions(options: MarkdownEditorExtensionOptions): AnyExtension[] {
-    const {host, imagePaste = true, stickers = true, frontmatter = true, linkProtocols} = options;
-    // `configure` 出一份副本：语言（连同核心语法的扩展）全应用共用，不能改它本身。
-    const syntax = linkProtocols === undefined ? options.language.extensions : options.language.extensions.map((extension) => (extension.name === "link" ? extension.configure({isAllowedUri: (url: string) => isAllowedHref(url, linkProtocols)}) : extension));
+    const {host, imagePaste = true, imageInput = true, stickers = true, frontmatter = true, linkProtocols} = options;
+    // `configure` 与 `extend` 出的是副本：语言（连同核心语法的扩展）全应用共用，不能改它本身。
+    const syntax = options.language.extensions.map((extension) => {
+        if (extension.name === "link" && linkProtocols !== undefined) return extension.configure({isAllowedUri: (url: string) => isAllowedHref(url, linkProtocols)});
+        if (extension.name === "image" && !imageInput) return extension.extend({addInputRules: () => []});
+        return extension;
+    });
     return [
         ...syntax,
         MarkdownSlashTrigger,

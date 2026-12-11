@@ -259,6 +259,7 @@ onMounted(() => {
                 commentMarkerLabel: t("studio.editor.commentMarker"),
                 // 站点不收图片与表情，章节没有 frontmatter（`---` 是场景分隔），链接只认三种协议（输出 26a）。
                 imagePaste: false,
+                imageInput: false,
                 stickers: false,
                 frontmatter: false,
                 linkProtocols: SITE_LINK_PROTOCOLS,

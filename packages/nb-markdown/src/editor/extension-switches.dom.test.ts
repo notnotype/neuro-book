@@ -22,7 +22,7 @@ afterEach(() => {
     for (const editor of editors.splice(0)) editor.destroy();
 });
 
-type Switches = Pick<MarkdownEditorExtensionOptions, "imagePaste" | "stickers" | "frontmatter">;
+type Switches = Pick<MarkdownEditorExtensionOptions, "imagePaste" | "imageInput" | "stickers" | "frontmatter">;
 
 function open(switches: Switches, images?: MarkdownViewImages): Editor {
     const element = document.createElement("div");
@@ -71,6 +71,30 @@ describe("扩展组的开关", () => {
         const editor = open({imagePaste: false}, {upload, failed: () => {}});
         expect(pasteImage(editor)).toBe(false);
         expect(upload).not.toHaveBeenCalled();
+    });
+
+    it("imageInput: false：打 `![a](地址)` 只是纯文字；已有的图片照样读入、写回原字节；缺省仍变成图片节点", () => {
+        const images = (editor: Editor): number => {
+            let count = 0;
+            editor.state.doc.descendants((node) => void (count += node.type.name === "image" ? 1 : 0));
+            return count;
+        };
+        const typed = "![a](https://a.example/x.png)";
+        const standard = open({});
+        type(standard, typed);
+        expect(images(standard)).toBe(1);
+
+        const off = open({imageInput: false});
+        type(off, typed);
+        expect(images(off)).toBe(0);
+        expect(off.state.doc.textContent).toBe(typed);
+
+        const codec = codecFor(off.schema, language);
+        const source = "看图 ![a](https://a.example/x.png) 完\n";
+        const read = codec.read(source);
+        off.commands.setContent(read.doc.toJSON());
+        expect(images(off)).toBe(1);
+        expect(codec.write(off.state.doc, read.map)).toMatchObject({ok: true, text: source});
     });
 
     it("stickers: false：打 `:查询` 不起补全；语言里的表情照样读写原字节", () => {

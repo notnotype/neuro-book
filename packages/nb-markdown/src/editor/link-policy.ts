@@ -32,7 +32,8 @@ export const isSafeHref = (href: string): boolean => {
 export function isAllowedHref(href: string | null | undefined, protocols: ReadonlyArray<string>): boolean {
     if (typeof href !== "string" || !isSafeHref(href)) return false;
     try {
-        const {protocol} = new URL(href.replace(/[\u0000- ]+/gu, ""));
+        // 按原样解析，不先删空格：`h ttps://…`、`https://a .example` 这类打错的地址在发布净化器那里过不了，收下只会让作者以为链接设上了。
+        const {protocol} = new URL(href);
         return protocols.some((allowed) => `${allowed.toLowerCase()}:` === protocol);
     } catch {
         return false;

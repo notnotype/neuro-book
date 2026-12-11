@@ -259,6 +259,18 @@ describe("不带 frontmatter（输出 26a）", () => {
     });
 });
 
+describe("不提供图片入口（输出 26a）", () => {
+    it("打 ![替代](地址) 只是纯文字，不插入图片节点", () => {
+        const opened = open("\n");
+        opened.editor.commands.setTextSelection(1);
+        typeText(opened.editor, "![a](https://a.example/x.png)");
+        let images = 0;
+        opened.editor.state.doc.descendants((node) => void (images += node.type.name === "image" ? 1 : 0));
+        expect(images).toBe(0);
+        expect(opened.editor.state.doc.textContent).toBe("![a](https://a.example/x.png)");
+    });
+});
+
 describe("写不出 Markdown（输出 26a）", () => {
     /** 段首是会开启 HTML 块的原样片段：读回会成为别的块，哪一级写法都写不出。 */
     function breakDocument(editor: Editor): void {
