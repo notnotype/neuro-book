@@ -5,6 +5,7 @@
 
 import {beforeAll, describe, expect, it} from "bun:test";
 import {Value} from "typebox/value";
+import {createHash, randomBytes} from "node:crypto";
 import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
@@ -30,6 +31,7 @@ import {
     type SyncedReadingPosition,
 } from "@notnotype/nb-site-novels-contract";
 import {cookieJar, createAdmin, identityRequest, IDENTITY_SITE_ENV, login, type CookieJar} from "./testing/identity";
+import {grantOf, NOVELS_BIND_COOKIE, NOVELS_SESSION_COOKIE, replaceFlowNonce, seedOidcFlow, seedSession} from "./testing/novels-compat";
 import {registerOAuthClient, siteFetch, step, type RegisteredClient} from "./testing/oauth-client";
 import {REQUEST_TIMEOUT_MS, type SiteProcess} from "./testing/process";
 import {useSiteSandbox} from "./testing/site";
@@ -44,6 +46,9 @@ const PASSWORD = "Correct-Password-12345!";
 const sandbox = useSiteSandbox("nb-site-contract-tests novels.test.ts");
 
 let site: SiteProcess;
+let siteDataDir: string;
+let siteEnv: Record<string, string>;
+let novelsWebStub: string;
 let client: RegisteredClient;
 let adminAccountJar: CookieJar;
 let authorAccountJar: CookieJar;
@@ -264,9 +269,9 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         await bootstrap.stop();
 
         // 再带着小说站配置正式启动同一份 dataDir
-        site = await sandbox.start({
-            dataDir,
-            env: {
+        siteDataDir = dataDir;
+        novelsWebStub = novelsWebDir;
+        siteEnv = {
                 ...IDENTITY_SITE_ENV,
                 NB_SITE_IDENTITY_TERMS_VERSION: TERMS_VERSION,
                 NB_SITE_NOVELS_URL: NOVELS_URL,
@@ -279,8 +284,8 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
                 // 限流本身的行为由账号站的合同测试覆盖，这里只放宽小说站的写入额度
                 NB_SITE_NOVELS_WRITE_RATE_LIMIT_USER: "100000",
                 NB_SITE_NOVELS_WRITE_RATE_LIMIT_IP: "100000",
-            },
-        });
+        };
+        site = await sandbox.start({dataDir, env: siteEnv});
         await site.ready();
 
         adminAccountJar = cookieJar();
@@ -2275,4 +2280,89 @@ describe("官方小说站与评论系统黑盒合同测试", () => {
         expect(new Set(raced.positions.map((p) => p.workId))).toEqual(new Set(works.slice(works.length - max).map((w) => w.workId)));
         expect(raced.removals).toEqual([]);
     }, 300_000);
+
+    it("升级兼容：按现行格式写进库的会话与进行中的登录照样认", async () => {
+        const account = await registerNovelsUser("compatuser", "兼容读者");
+        const now = await site.advanceClock(1_000);
+
+        const token = randomBytes(32).toString("base64url");
+        seedSession(siteDataDir, {token, userId: account.userId, grantId: grantOf(siteDataDir, account.userId), now});
+        const seeded = await novelsJson("/me", {headers: {Cookie: `${NOVELS_SESSION_COOKIE}=${token}`}});
+        expect(seeded.status).toBe(200);
+        expect((seeded.body as {user: {id: number}}).user.id).toBe(account.userId);
+
+        // 一次登录进行到“已写下流程行、还没回调”时换了版本：回调仍要换得到会话。
+        const flow = {state: randomBytes(24).toString("base64url"), bind: randomBytes(24).toString("base64url"), nonce: randomBytes(24).toString("base64url"), verifier: randomBytes(32).toString("base64url")};
+        seedOidcFlow(siteDataDir, {...flow, nextPath: "/studio/compat", now});
+        const start = await novelsFetch(`${NOVELS_AUTH_PREFIX}/login`, {from: nextIp()});
+        const authorizeUrl = new URL(start.headers.get("location")!);
+        authorizeUrl.searchParams.set("state", flow.state);
+        authorizeUrl.searchParams.set("nonce", flow.nonce);
+        authorizeUrl.searchParams.set("code_challenge", createHash("sha256").update(flow.verifier, "ascii").digest("base64url"));
+        const back = await step(site.url, account.accountJar, authorizeUrl.toString(), client);
+        expect(back.kind).toBe("redirect-back");
+        const jar = cookieJar();
+        const callback = await novelsFetch(`${back.location.pathname}${back.location.search}`, {jar, from: nextIp(), headers: {Cookie: `${NOVELS_BIND_COOKIE}=${flow.bind}`}});
+        expect({status: callback.status, location: callback.headers.get("location")}).toEqual({status: 303, location: "/studio/compat"});
+        expect(jar.names()).toContain(NOVELS_SESSION_COOKIE);
+        expect((await novelsJson("/me", {jar})).status).toBe(200);
+    });
+
+    it("换到的 id_token 对不上这次登录时回 401 错误页，不发会话", async () => {
+        const account = await registerNovelsUser("noncereader", "对不上的读者");
+        const jar = cookieJar();
+        const start = await novelsFetch(`${NOVELS_AUTH_PREFIX}/login`, {jar, from: nextIp()});
+        const authorizeUrl = new URL(start.headers.get("location")!);
+        replaceFlowNonce(siteDataDir, authorizeUrl.searchParams.get("state")!, "another-nonce");
+        const back = await step(site.url, account.accountJar, authorizeUrl.toString(), client);
+        const callback = await novelsFetch(`${back.location.pathname}${back.location.search}`, {jar, from: nextIp()});
+        expect(callback.status).toBe(401);
+        expect(callback.headers.get("content-type")).toContain("text/html");
+        expect(callback.text).toContain("重新发起登录");
+        expect(jar.names()).not.toContain(NOVELS_SESSION_COOKIE);
+    });
+
+    it("登录入口按来源地址限流：每分钟 60 次，超出回 429", async () => {
+        const from = "198.51.100.60";
+        for (let attempt = 0; attempt < 60; attempt += 1) {
+            expect((await novelsFetch(`${NOVELS_AUTH_PREFIX}/login`, {from})).status).toBe(302);
+        }
+        const limited = await novelsFetch(`${NOVELS_AUTH_PREFIX}/login`, {from});
+        expect(limited.status).toBe(429);
+        expect((limited.body as {error: string}).error).toBe("rate_limited");
+        expect((await novelsFetch(`${NOVELS_AUTH_PREFIX}/login`, {from: "198.51.100.61"})).status).toBe(302);
+    });
+
+    it("管理员操作每次实时复核：撤掉管理员角色后立刻进不去，普通读仍用缓存的复核结果", async () => {
+        const account = await registerNovelsUser("tempadmin", "临时管理员");
+        const setRole = async (role: "user" | "admin"): Promise<void> => {
+            const res = await identityRequest(site.url, identityPath.adminUserAction(account.userId, "role"), {method: "POST", jar: adminAccountJar, from: nextIp(), body: {role}});
+            expect(res.status).toBe(200);
+        };
+        await setRole("admin");
+        const accountJar = cookieJar();
+        expect((await login(site.url, "tempadmin", PASSWORD, {jar: accountJar, from: nextIp()})).status).toBe(200);
+        const jar = await loginToNovelsViaOidc(accountJar, "/admin");
+        expect((await novelsJson("/admin/audit-logs", {jar})).status).toBe(200);
+        await setRole("user");
+        expect((await novelsJson("/me", {jar})).status).toBe(200);
+        expect([401, 403]).toContain((await novelsJson("/admin/audit-logs", {jar})).status);
+    });
+
+    // 重启服务换条款版本，放在最后：之后的用例都会撞上“要补交同意”。
+    it("条款升级后复核回 403 consent_required，本地会话保留", async () => {
+        const account = await registerNovelsUser("consentreader", "待补签读者");
+        const nextTerms = "2027-01-01";
+        await site.stop();
+        await writeFile(join(novelsWebStub, "legal-manifest.json"), JSON.stringify({schema: "nbook.site-legal-manifest/v1", termsVersion: nextTerms}), "utf8");
+        site = await sandbox.start({dataDir: siteDataDir, env: {...siteEnv, NB_SITE_IDENTITY_TERMS_VERSION: nextTerms}});
+        await site.ready();
+        await site.advanceClock(86_400_000);
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            const res = await novelsJson("/me", {jar: account.jar});
+            expect(res.status).toBe(403);
+            expect((res.body as {error: string}).error).toBe("consent_required");
+        }
+        expect(account.jar.names()).toContain(NOVELS_SESSION_COOKIE);
+    }, 30_000);
 });

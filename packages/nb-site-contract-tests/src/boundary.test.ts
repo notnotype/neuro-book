@@ -32,7 +32,7 @@ const RUNTIME_EXTRA = ["typebox"];
 const DEV_WORKSPACE = ["@notnotype/nb-site-server", "@notnotype/neuro-book-test-support"];
 
 const BASE_PACKAGES = [/^@notnotype\/nb-site-(?:feedback|identity|market|novels|telemetry)-contract$/u, /^typebox(?:\/value)?$/u, /^bun:test$/u, /^node:[a-z_/]+$/u, /^@notnotype\/neuro-book-test-support\/(?:tmp|wait|oauth-upstream)$/u];
-const SQLITE_FILES = new Set(["testing/fault.ts", "testing/backup.ts", "testing/legacy-snapshot.ts"]);
+const SQLITE_FILES = new Set(["testing/fault.ts", "testing/backup.ts", "testing/legacy-snapshot.ts", "testing/novels-compat.ts"]);
 const SELF = "boundary.test.ts";
 
 function ruleFor(file: string): ImportRule {
