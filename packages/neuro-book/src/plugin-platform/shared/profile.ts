@@ -20,6 +20,11 @@ export interface PlatformProfile {
      * （`engineAccepts`）。不晚于 `productVersion`；等于它时就是只看当前版本。
      */
     readonly pluginApiSince: string;
+    /**
+     * 这一份宿主有的宿主特性（docs/specs/runtime/plugin-manifest.md 的术语）：内置插件提供的贡献点 id，加上贡献点发布之后才加的
+     * 可选字段 `<贡献点 id>/<字段>`。插件清单的 `hostFeatures` 里有这里没有的名字就不兼容（`hostAccepts`）。分叉版改了宿主就改这张表。
+     */
+    readonly hostFeatures: ReadonlySet<string>;
     /** 登记表文件的模式标记。已经写进用户的状态根，改了旧文件就读不了。 */
     readonly registrySchema: string;
     /** 包说明（`package-format.ts`）的模式标记，例如 `<应用>.plugin-package/v1`。写进作者发布的文件，改了旧说明就读不了。 */

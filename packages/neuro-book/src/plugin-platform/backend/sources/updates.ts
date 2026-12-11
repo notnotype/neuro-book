@@ -80,6 +80,8 @@ export interface UpdateTarget {
 interface GitConclusion {
     readonly version: string;
     readonly engines: string;
+    /** 写进检查状态文件之前的旧结论没有它，当作空：这类旧结论只会少拦一次，下载后安装照样按清单检查。 */
+    readonly hostFeatures?: ReadonlyArray<string>;
     readonly pluginVersions?: Readonly<Record<string, string>>;
 }
 
@@ -93,7 +95,7 @@ const EntryWire = Type.Object({
     error: Type.Union([Type.Object({code: Type.String(), detail: Type.String()}), Type.Null()]),
 });
 const AtomWire = Type.Object({etag: Type.String(), tags: Type.Array(Type.String())});
-const GitWire = Type.Object({version: Type.String({minLength: 1}), engines: Type.String({minLength: 1}), pluginVersions: Type.Optional(Type.Record(Type.String(), Type.String()))});
+const GitWire = Type.Object({version: Type.String({minLength: 1}), engines: Type.String({minLength: 1}), hostFeatures: Type.Optional(Type.Array(Type.String())), pluginVersions: Type.Optional(Type.Record(Type.String(), Type.String()))});
 /** 外壳只核对顶层形状；各项在读出时逐项校验，坏掉的一项只丢它自己。 */
 const FileWire = Type.Object({
     schema: Type.Literal(UPDATE_STATE_SCHEMA),
@@ -325,7 +327,7 @@ type Verdict = {readonly ok: true; readonly latest: string | null; readonly newe
 
 export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
     const {store, profile} = options;
-    const host = {productVersion: profile.productVersion, pluginApiSince: profile.pluginApiSince};
+    const host = profile;
 
     async function githubVerdict(repo: string, expectId: string | undefined, signal: AbortSignal | undefined, bans: ReadonlyArray<MarketBans>): Promise<Verdict> {
         const resolved = await resolveGithub({repo, sel: null}, {
@@ -359,13 +361,13 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
                 const resolved = await resolveGit({url, ref: tag.name}, {profile, ...network, into: join(scratch, "clone"), current: null, ...(expectId === undefined ? {} : {expectId})});
                 if (!resolved.ok) return resolved;
                 const manifest = resolved.manifest;
-                conclusion = {version: manifest.version, engines: manifest.engine, ...(manifest.pluginVersions === undefined ? {} : {pluginVersions: manifest.pluginVersions})};
+                conclusion = {version: manifest.version, engines: manifest.engine, hostFeatures: manifest.hostFeatures, ...(manifest.pluginVersions === undefined ? {} : {pluginVersions: manifest.pluginVersions})};
                 store.setGitConclusion(url, tag.name, tag.commit, conclusion);
             } finally {
                 await rm(scratch, {recursive: true, force: true});
             }
         }
-        const selection = pickVersion([{version: conclusion.version, engines: conclusion.engines, ...(conclusion.pluginVersions === undefined ? {} : {pluginVersions: conclusion.pluginVersions}), fetch: null}], {host, current: null, ...(expectId === undefined ? {} : {exclude: bannedVersion(expectId, null, bans)})});
+        const selection = pickVersion([{version: conclusion.version, engines: conclusion.engines, ...(conclusion.hostFeatures === undefined ? {} : {hostFeatures: conclusion.hostFeatures}), ...(conclusion.pluginVersions === undefined ? {} : {pluginVersions: conclusion.pluginVersions}), fetch: null}], {host, current: null, ...(expectId === undefined ? {} : {exclude: bannedVersion(expectId, null, bans)})});
         return {ok: true, latest: selection.latest?.version ?? null, newestIncompatible: selection.newestIncompatible?.version ?? null};
     }
 
@@ -380,7 +382,7 @@ export function createUpdateChecker(options: CheckerOptions): UpdateChecker {
         if (entry.cache === null) return failure("market-unreachable", "还没有取到这个市场的索引");
         const plugin = entry.cache.index.plugins.find((candidate) => candidate.id === target.id);
         if (plugin === undefined) return {ok: false, code: "delisted", detail: "市场里已没有这个插件"};
-        const candidates = plugin.versions.map((item): Candidate<null> => ({version: item.version, engines: item.engines[profile.format.platform.engine]!, ...(item.pluginVersions === undefined ? {} : {pluginVersions: item.pluginVersions}), fetch: null}));
+        const candidates = plugin.versions.map((item): Candidate<null> => ({version: item.version, engines: item.engines[profile.format.platform.engine]!, ...(item.hostFeatures === undefined ? {} : {hostFeatures: item.hostFeatures}), ...(item.pluginVersions === undefined ? {} : {pluginVersions: item.pluginVersions}), fetch: null}));
         const selection = pickVersion(candidates, {host, current: null, exclude: bannedVersion(target.id, url, bans)});
         return {ok: true, latest: selection.latest?.version ?? null, newestIncompatible: selection.newestIncompatible?.version ?? null};
     }

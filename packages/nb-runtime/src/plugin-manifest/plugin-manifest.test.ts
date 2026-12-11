@@ -160,6 +160,16 @@ describe("读清单", () => {
         expect(manifestOf({...base, repository: `${exact}a`}).repository).toBeNull();
     });
 
+    it("需要的宿主特性：去重并排序，没写为空；不是字符串数组、空名字、超过条数或长度时清单无效", () => {
+        expect(manifestOf({...base, hostFeatures: ["b.stages", "a.views", "b.stages"]}).hostFeatures).toEqual(["a.views", "b.stages"]);
+        expect(manifestOf(base).hostFeatures).toEqual([]);
+        for (const hostFeatures of ["a.views", [""], [1], Array.from({length: 65}, (_, index) => `p.f${String(index)}`), ["x".repeat(129)]]) {
+            expect(problemsOf({...base, hostFeatures}).some((problem) => problem.startsWith("hostFeatures"))).toBe(true);
+        }
+        // 宿主特性是平台的事：内核不认识任何名字，随便写什么都只核对写法。
+        expect(manifestOf({...base, hostFeatures: ["anything/at.all"]}).hostFeatures).toEqual(["anything/at.all"]);
+    });
+
     it("样式表路径原样保留，没写为 null", () => {
         expect(manifestOf({...base, style: "dist/style.css"}).style).toBe("dist/style.css");
         expect(manifestOf(base).style).toBeNull();

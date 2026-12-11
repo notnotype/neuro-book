@@ -87,9 +87,9 @@ function marketDisplayName(entry: MarketEntry): string | null {
 function itemOf(entry: MarketEntry, plugin: MarketPlugin, options: {readonly profile: PlatformProfile; readonly bans: ReadonlyArray<MarketBans>; readonly installed: ReadonlyMap<string, InstalledPlugin>}): MarketSearchItem | null {
     const {profile} = options;
     const engine = profile.format.platform.engine;
-    const candidates: ReadonlyArray<Candidate<(typeof plugin.versions)[number]>> = plugin.versions.map((item) => ({version: item.version, engines: item.engines[engine]!, fetch: item}));
+    const candidates: ReadonlyArray<Candidate<(typeof plugin.versions)[number]>> = plugin.versions.map((item) => ({version: item.version, engines: item.engines[engine]!, ...(item.hostFeatures === undefined ? {} : {hostFeatures: item.hostFeatures}), fetch: item}));
     const selection = pickVersion(candidates, {
-        host: {productVersion: profile.productVersion, pluginApiSince: profile.pluginApiSince},
+        host: profile,
         current: null,
         exclude: bannedVersion(plugin.id, entry.url, options.bans),
     });

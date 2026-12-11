@@ -128,6 +128,7 @@ export async function packPlugin(options: PackPluginOptions): Promise<PackPlugin
         version: manifest.version,
         engines: {[profile.format.platform.engine]: manifest.engine},
         ...(Object.keys(manifest.pluginVersions).length === 0 ? {} : {pluginVersions: manifest.pluginVersions}),
+        ...(manifest.hostFeatures.length === 0 ? {} : {hostFeatures: manifest.hostFeatures}),
         ...(manifest.displayName === null ? {} : {displayName: manifest.displayName}),
         ...(manifest.description === null ? {} : {description: manifest.description}),
         ...(licence === undefined ? {} : {license: licence}),

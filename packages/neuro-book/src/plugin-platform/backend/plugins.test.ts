@@ -48,7 +48,8 @@ interface World {
     inventory: PluginInventory;
     /** 模拟重启：上一次的服务端退出，再处理待生效变化、回收残留，换成新的插件集合与插件管理。 */
     /** 不给 `pluginApiSince` 时兼容起点等于产品版本（只看当前版本）。 */
-    restart(options?: {readonly productVersion?: string; readonly pluginApiSince?: string; readonly safeMode?: boolean}): Promise<StartupPlugins>;
+    /** `profile` 整份换掉档案（例如换一张宿主特性表）；只给版本时按 `acmeAt` 换版本。 */
+    restart(options?: {readonly productVersion?: string; readonly pluginApiSince?: string; readonly safeMode?: boolean; readonly profile?: PlatformProfile}): Promise<StartupPlugins>;
     /** 在 `base/sources/<name>` 写一个插件文件夹。 */
     source(name: string, manifest: Record<string, unknown>, files?: Readonly<Record<string, string>>): Promise<string>;
     record(): Promise<unknown>;
@@ -70,7 +71,7 @@ async function world(initial: PlatformProfile = acmeAt(PRODUCT)): Promise<World>
         startup: {safeMode: false, registryProblem: null, plugins: []},
         inventory: make({safeMode: false, registryProblem: null, plugins: []}, initial),
         restart: async (options = {}) => {
-            const profile = options.productVersion === undefined && options.pluginApiSince === undefined ? initial : acmeAt(options.productVersion ?? PRODUCT, options.pluginApiSince);
+            const profile = options.profile ?? (options.productVersion === undefined && options.pluginApiSince === undefined ? initial : acmeAt(options.productVersion ?? PRODUCT, options.pluginApiSince));
             const prepared = await prepareInstalledPlugins({root, profile, safeMode: options.safeMode ?? false, sourcesRoot});
             prepared.connectDiagnostics((input) => diagnostics.push(input));
             self.startup = prepared.startup;
@@ -176,6 +177,21 @@ describe("安装与列表（输出 1、2、9）", () => {
         const codes = Object.fromEntries(raised.plugins.map((plugin) => [plugin.id, plugin.notLoaded?.code ?? null]));
         expect(codes).toEqual({"example.built-on-old": "incompatible-engine", "example.current": null, "example.open-ended": null});
         expect(raised.plugins.find((plugin) => plugin.id === "example.built-on-old")?.notLoaded?.detail).toBe("要求 Acme ^0.12.1，当前是 0.13.0");
+    });
+
+    it("宿主特性：要宿主没有的特性时拒装、说明写缺什么；装上以后宿主不再有这个特性时不加载；没写 hostFeatures 的照常", async () => {
+        const withStages: PlatformProfile = {...acmeAt(PRODUCT), hostFeatures: new Set(["acme.views", "acme.stages"])};
+        const plain = await world();
+        const missing = await plain.inventory.install(await plain.source("staged", {...manifest(), name: "staged", contributes: [], hostFeatures: ["acme.views", "acme.stages"]}));
+        expect(missing).toMatchObject({ok: false, code: "incompatible-engine"});
+        expect(missing.ok ? "" : missing.detail).toBe("插件需要 acme.stages，当前 Acme 没有");
+        expect(await plain.inventory.install(await plain.source("old", {...manifest(), name: "old", contributes: []}))).toMatchObject({ok: true});
+
+        const w = await world(withStages);
+        expect(await w.inventory.install(await w.source("staged", {...manifest(), name: "staged", contributes: [], hostFeatures: ["acme.stages"]}))).toMatchObject({ok: true});
+        expect((await w.restart()).plugins.find((plugin) => plugin.id === "example.staged")?.notLoaded).toBeNull();
+        const without = await w.restart({profile: acmeAt(PRODUCT)});
+        expect(without.plugins.find((plugin) => plugin.id === "example.staged")?.notLoaded).toEqual({code: "incompatible-engine", detail: "需要 acme.stages，当前 Acme 没有"});
     });
 
     it("拒绝：保留 id、不兼容、清单无效（带字段）、同一版本、源不存在、源在插件目录里、缺入口文件；都不留下文件与记录", async () => {

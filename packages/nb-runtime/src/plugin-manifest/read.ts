@@ -207,6 +207,7 @@ function read(value: unknown, context: ReadContext): ManifestReadResult {
             contributionPoints: (input.contributionPoints ?? []).map((point) => ({...point})),
             activationEventPrefixes: readList(input.activationEventPrefixes),
             pluginVersions: {...input.pluginVersions},
+            hostFeatures: [...new Set(input.hostFeatures ?? [])].sort(),
             contracts: {...contracts},
             style: input.style ?? null,
             l10n: input.l10n === undefined ? null : {source: input.l10n.source, locales: [...input.l10n.locales]},

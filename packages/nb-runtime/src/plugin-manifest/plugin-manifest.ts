@@ -26,7 +26,7 @@ export {isBuiltinId, isReservedPublisher, RUNTIME_PUBLISHER} from "../plugins/pl
 export type {PluginPlatform} from "../plugins/plugins";
 export {canonicalLocaleTag, catalogFile, catalogProblems, localeTagProblem, parseCatalog} from "./catalog";
 export type {CatalogParseResult, MessageCatalog} from "./catalog";
-export {ID_SEGMENT_RULE, isIdSegment, isPluginId, REPOSITORY_URL_LIMIT, repositoryUrl} from "./schema";
+export {ID_SEGMENT_RULE, isIdSegment, isPluginId, MAX_HOST_FEATURE_LENGTH, MAX_HOST_FEATURES, REPOSITORY_URL_LIMIT, repositoryUrl} from "./schema";
 export type {
     ManifestContract,
     ManifestContribution,

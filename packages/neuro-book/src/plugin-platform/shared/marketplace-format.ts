@@ -163,6 +163,7 @@ function readVersion(profile: PlatformProfile, entryId: string, raw: unknown, op
             version: info.version,
             engines: info.engines,
             pluginVersions: info.pluginVersions,
+            hostFeatures: info.hostFeatures,
             displayName: info.displayName,
             description: info.description,
             license: info.license,

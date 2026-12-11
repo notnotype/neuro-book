@@ -24,7 +24,7 @@ import type {InstallFailureCode, InstallPreview, ManageFailureCode, PendingChang
 import type {Origin} from "nbook/plugin-platform/shared/origin";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
 import {checkPackageRange, summarizeContributions} from "nbook/plugin-platform/shared/package-format";
-import {compareVersions, engineAccepts, engineMismatch} from "nbook/plugin-platform/shared/versions";
+import {compareVersions, hostAccepts, hostMismatch} from "nbook/plugin-platform/shared/versions";
 
 import {catalogProblemsIn} from "./catalogs";
 import {banFor, marketUrlOf} from "./markets/bans";
@@ -248,8 +248,8 @@ export function createPluginInventory(options: PluginInventoryOptions): PluginIn
             return failure(read.code, read.detail, read.problems);
         }
         const {manifest, raw} = read;
-        if (!engineAccepts(options.profile, manifest.engine)) {
-            return failure("incompatible-engine", `插件${engineMismatch(options.profile, manifest.engine)}`);
+        if (!hostAccepts(options.profile, {engines: manifest.engine, hostFeatures: manifest.hostFeatures})) {
+            return failure("incompatible-engine", `插件${hostMismatch(options.profile, {engines: manifest.engine, hostFeatures: manifest.hostFeatures})}`);
         }
         const files = filesOf(raw);
         if (files === undefined) return failure("manifest-invalid", "package.json 的 files 必须是字符串数组", ["files：必须是字符串数组"]);

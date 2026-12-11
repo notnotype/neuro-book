@@ -28,6 +28,8 @@ export interface ManifestSource {
     /** 要求的宿主版本范围，写进 `engines.<平台的引擎键>`。 */
     readonly engine: string;
     readonly pluginVersions?: Readonly<Record<string, string>>;
+    /** 需要的宿主特性；空或没给时不写进清单。 */
+    readonly hostFeatures?: ReadonlyArray<string>;
     readonly displayName?: string;
     readonly description?: string;
     readonly license?: string;
@@ -197,6 +199,7 @@ export function buildManifest(source: ManifestSource, context: ReadContext): Man
         contributionPoints: [...points.values()].map((point) => point.json),
         activationEventPrefixes: [...new Set(definitions.flatMap((definition) => definition.activationEventPrefixes ?? []))],
         ...(source.pluginVersions === undefined || Object.keys(source.pluginVersions).length === 0 ? {} : {pluginVersions: {...source.pluginVersions}}),
+        ...(source.hostFeatures === undefined || source.hostFeatures.length === 0 ? {} : {hostFeatures: [...new Set(source.hostFeatures)].sort()}),
         ...(contracts.size === 0 ? {} : {contracts: Object.fromEntries([...contracts.values()].map(({contract}) => [contract.id, contractJson(contract)]))}),
         ...(source.style === undefined ? {} : {style: source.style}),
         ...(source.l10n === undefined ? {} : {l10n: {source: source.l10n.source, locales: [...source.l10n.locales]}}),

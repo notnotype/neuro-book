@@ -24,7 +24,7 @@ import type {PluginDescriptor} from "@notnotype/nb-runtime/plugins";
 
 import type {NotLoaded} from "nbook/plugin-platform/shared/types";
 import type {PlatformProfile} from "nbook/plugin-platform/shared/profile";
-import {engineAccepts, engineMismatch} from "nbook/plugin-platform/shared/versions";
+import {hostAccepts, hostMismatch} from "nbook/plugin-platform/shared/versions";
 
 import {banFor, marketUrlOf, readMarketBans} from "./markets/bans";
 import type {MarketBans} from "./markets/bans";
@@ -307,8 +307,9 @@ async function startupPlugin(options: PrepareOptions, id: string, entry: RecordE
     if (manifest.id !== id || manifest.version !== entry.version) {
         return {...base, descriptor: null, notLoaded: {code: "manifest-invalid", detail: `清单声明的是 ${manifest.id}@${manifest.version}`}};
     }
-    if (!engineAccepts(options.profile, manifest.engine)) {
-        return {...base, descriptor: null, notLoaded: {code: "incompatible-engine", detail: engineMismatch(options.profile, manifest.engine)}};
+    const needs = {engines: manifest.engine, hostFeatures: manifest.hostFeatures};
+    if (!hostAccepts(options.profile, needs)) {
+        return {...base, descriptor: null, notLoaded: {code: "incompatible-engine", detail: hostMismatch(options.profile, needs)}};
     }
     const missing = await missingEntries(join(options.root, id, entry.version), manifest);
     if (missing.length > 0) return {...base, descriptor: null, notLoaded: {code: "entry-missing", detail: `入口文件不存在：${missing.join("、")}`}};

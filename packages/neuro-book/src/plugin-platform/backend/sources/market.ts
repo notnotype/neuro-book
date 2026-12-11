@@ -140,12 +140,12 @@ async function pickByIdentifier(markets: Markets, id: string): Promise<{readonly
 
 /** 版本项变成候选；兼容范围取平台引擎键下的。 */
 function candidateOf(options: AcquireOptions, item: MarketVersion): Candidate<MarketVersion> {
-    return {version: item.version, engines: item.engines[options.profile.format.platform.engine]!, ...(item.pluginVersions === undefined ? {} : {pluginVersions: item.pluginVersions}), fetch: item};
+    return {version: item.version, engines: item.engines[options.profile.format.platform.engine]!, ...(item.hostFeatures === undefined ? {} : {hostFeatures: item.hostFeatures}), ...(item.pluginVersions === undefined ? {} : {pluginVersions: item.pluginVersions}), fetch: item};
 }
 
 function selectAndPlan(spec: MarketSpec, found: Found, confirm: "third-party-market" | undefined, options: AcquireOptions, bans: ReadonlyArray<MarketBans>): AcquireResult {
     const {entry, plugin} = found;
-    const host = {productVersion: options.profile.productVersion, pluginApiSince: options.profile.pluginApiSince};
+    const host = options.profile;
     const candidates = plugin.versions.map((item) => candidateOf(options, item)).filter((candidate) => spec.version === null || candidate.version === spec.version);
     if (candidates.length === 0) return failure("source-not-found", `${spec.id} 在市场 ${entry.key} 里没有版本 ${spec.version ?? ""}`);
     // 指定了被封禁的版本要明说；没指定时被封禁的版本只是不参选（plugin-marketplace 输出 11）。

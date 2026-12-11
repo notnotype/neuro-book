@@ -12,7 +12,7 @@
 
 import {Type} from "typebox";
 import {Value} from "typebox/value";
-import {isPluginId} from "@notnotype/nb-runtime/plugin-manifest";
+import {isPluginId, MAX_HOST_FEATURE_LENGTH, MAX_HOST_FEATURES} from "@notnotype/nb-runtime/plugin-manifest";
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 
 import type {PlatformProfile} from "./profile";
@@ -60,6 +60,8 @@ export interface PackageInfo {
     /** `<引擎键>` 到版本范围；只要求平台的引擎键。 */
     readonly engines: Readonly<Record<string, string>>;
     readonly pluginVersions?: Readonly<Record<string, string>>;
+    /** 需要的宿主特性，抄自清单；旧的包说明没有它，选版本时当作空，下载后安装再按清单检查。 */
+    readonly hostFeatures?: ReadonlyArray<string>;
     readonly displayName?: string;
     readonly description?: string;
     readonly license?: string;
@@ -101,6 +103,7 @@ export function packageInfoSchema(profile: PlatformProfile) {
         version: NonEmpty,
         engines: Type.Record(Type.String(), NonEmpty),
         pluginVersions: Type.Optional(Type.Record(Type.String(), NonEmpty)),
+        hostFeatures: Type.Optional(Type.Array(Type.String({minLength: 1, maxLength: MAX_HOST_FEATURE_LENGTH}), {maxItems: MAX_HOST_FEATURES})),
         displayName: Type.Optional(Type.String()),
         description: Type.Optional(Type.String()),
         license: Type.Optional(Type.String()),
