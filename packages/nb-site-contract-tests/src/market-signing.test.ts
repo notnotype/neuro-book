@@ -308,7 +308,8 @@ describe("启动时签名失败：先发盘上原来那一对（输出 16）", (
 
 /**
  * 验收 9。备份之后做的事：撤下 `maple.tool@1.1.0`、下架 `maple.extra`、封禁 `maple.late`、撤销备份前就有的 `maple.old` 封禁、
- * 收录 `maple.tool@1.2.0`（之后又发十个预发布把它挤出 `releases.atom`，所以只有从索引补回才会再去查它）。
+ * 收录 `maple.tool@1.2.0`（之后又发十个预发布把它挤出 `releases.atom`，所以只有从索引补回才会再去查它）、
+ * 登记并收录一个新插件 `maple.newer`。
  * 然后停服、只换回库文件、启动。
  */
 describe("从备份恢复（输出 20、21，验收 9）", () => {
@@ -395,6 +396,7 @@ describe("从备份恢复（输出 20、21，验收 9）", () => {
         releasePackage(repository, {id: tool, version: "1.2.0"});
         await firstDriver.pollPlugin(mia.jar, tool);
         for (let index = 0; index < 10; index += 1) repository.release(`v2.0.0-pre.${String(index)}`);
+        await include("maple.newer", "maple/newer", ["1.0.0"]);
         latest = await firstDriver.publish();
         if (versionsIn(latest, tool).join() !== "1.0.0,1.2.0") throw new Error(`unexpected index before the restore: ${latest.published.index.text}`);
         await first.site.stop();
@@ -424,6 +426,14 @@ describe("从备份恢复（输出 20、21，验收 9）", () => {
             const result = await marketCommand(sandbox, market, ["import-bans", join(directory, "index.json"), "--apply"]);
             rejections.set(name, {result, after: await state()});
         };
+        // 本站的钥签的、签发时刻合格，但内容有一项不合格：旁边那条合格的新封禁也不能进库。
+        const malformed = new TextEncoder().encode(
+            `${JSON.stringify({
+                ...latest.index,
+                blocked: [...(latest.index.blocked ?? []), {id: "maple.forged", versions: "*", reason: "fine", at: "2026-01-01T00:00:00.000Z"}, {id: "maple.broken", versions: "not a range", reason: "broken", at: "2026-01-01T00:00:00.000Z"}],
+            })}\n`,
+        );
+        await attempt("本站签的但内容不合格", malformed, JSON.stringify(signSample(market.key, malformed, new Date(Date.now() + HOUR))));
         await attempt("索引被改过（与签名对不上）", forged, latest.published.signature.text);
         await attempt("别的钥签的", forged, JSON.stringify(signSample(generateSigningKey(), forged, new Date(Date.now() + HOUR))));
         await attempt("签发时刻早于库里记的", older.published.index.bytes, older.published.signature.text);
@@ -466,7 +476,7 @@ describe("从备份恢复（输出 20、21，验收 9）", () => {
         expect(untouched).toEqual({bans: ["maple.kept", "maple.old"], tool: ["1.0.0 included", "1.1.0 included"], extraDelisted: false});
     });
 
-    for (const name of ["索引被改过（与签名对不上）", "别的钥签的", "签发时刻早于库里记的", "旁边没有签名文件"]) {
+    for (const name of ["本站签的但内容不合格", "索引被改过（与签名对不上）", "别的钥签的", "签发时刻早于库里记的", "旁边没有签名文件"]) {
         it(`${name}：整次失败，库不变`, () => {
             const {result, after} = rejections.get(name)!;
             expect(result.exitCode).not.toBe(0);
@@ -487,6 +497,10 @@ describe("从备份恢复（输出 20、21，验收 9）", () => {
     it("不带 --apply 时列出库与索引的差异：被撤下的版本所在插件、整个缺掉的插件、索引里没有的封禁", () => {
         const listed = `${dry.stdout}\n${dry.stderr}`;
         expect([tool, extra, "maple.old"].filter((id) => !listed.includes(id))).toEqual([]);
+    });
+
+    it("列出的差异含索引里有而库里没登记的插件", () => {
+        expect(`${dry.stdout}\n${dry.stderr}`).toContain("maple.newer");
     });
 
     it("索引里有、库里没有记录的版本排进检查：已经不在发布列表里的版本也查到了", () => {

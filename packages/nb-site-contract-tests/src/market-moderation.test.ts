@@ -581,6 +581,7 @@ describe("作者账号被封禁后经 accounts 任务冻结发布者（输出 1�
     let whileFrozen: PluginDetail;
     let index: PublishedIndex;
     let collected: PluginDetail;
+    let auditBeforeJob: readonly AuditItem[];
     let audit: readonly AuditItem[];
 
     beforeAll(async () => {
@@ -601,6 +602,8 @@ describe("作者账号被封禁后经 accounts 任务冻结发布者（输出 1�
         };
         await act(jan.userId, "ban");
         await act(kim.userId, "ban");
+        // 读审计只用管理员的会话：任务跑之前市场还没有机会发现这两个账号的状态。
+        auditBeforeJob = await stage.driver.audit();
         job = await stage.market.site.runJob("market", "accounts");
         audit = await stage.driver.audit();
 
@@ -646,8 +649,9 @@ describe("作者账号被封禁后经 accounts 任务冻结发布者（输出 1�
         expect(versionsIn(index, loggedOutId)).toEqual(["1.0.0"]);
     });
 
-    it("市场自动做的冻结记进审计，操作者是市场自己（输出 21）", () => {
+    it("冻结是任务做的，记进审计，操作者是市场自己（输出 21）", () => {
         for (const publisher of ["juniper", "kapok"]) {
+            expect(auditOf(auditBeforeJob, publisher)).toEqual([]);
             expect(auditOf(audit, publisher)).toEqual([expect.objectContaining({action: "freeze_publisher", actor: {kind: "system", userId: null}})]);
         }
     });
