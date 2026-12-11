@@ -196,28 +196,22 @@ describe("vite build", () => {
         expect(total).toBeLessThanOrEqual(ENTRY_GZIP_LIMIT);
     });
 
-    test("字体只发 woff2：没有 woff 文件与 woff 源，上游的每个字面都还有一个取得到的 woff2", async () => {
+    test("字体只发 woff2、不内联：没有 woff 文件与 woff 源，上游的每个字面都还有一个同源的 woff2 文件", async () => {
         // `endsWith(".woff")` 不会配上 `.woff2`。
         expect((await readdir(outDir, {recursive: true})).filter((name) => name.endsWith(".woff"))).toEqual([]);
         const css = await builtCss();
-        expect(css.match(/format\(\s*["']?woff["']?\s*\)|data:(?:application\/)?(?:x-)?font[/-]woff[;,]/gu)).toBeNull();
+        expect(css.match(/format\(\s*["']?woff["']?\s*\)/gu)).toBeNull();
+        // 服务端的内容安全策略不放行 `data:` 字体，内联进样式表的字片在线上加载不到。
+        expect(css.match(/data:(?:application\/)?(?:x-)?font/gu)).toBeNull();
         const imports = [...(await readFile(FONTS_CSS, "utf8")).matchAll(/^@import "([^"]+)";$/gmu)].map((match) => match[1]!);
         let expected = 0;
         for (const specifier of imports) expected += readingFaces(await readFile(upstream.resolve(specifier), "utf8")).length;
         expect(expected).toBeGreaterThan(0);
         const faces = readingFaces(css);
-        // 小于 Vite 内联阈值的字片是 data 地址，其余是带哈希的文件；两样合起来一片不少。
-        const files: string[] = [];
-        let inlined = 0;
-        for (const face of faces) {
-            const file = /url\(["']?\/(assets\/[^"')]+\.woff2)["']?\)/u.exec(face)?.[1];
-            if (file !== undefined) files.push(file);
-            else if (/url\(["']?data:font\/woff2;/u.test(face)) inlined += 1;
-        }
-        expect({faces: faces.length, withWoff2: new Set(files).size + inlined}).toEqual({faces: expected, withWoff2: expected});
+        const files = faces.flatMap((face) => /url\(["']?\/(assets\/[^"')]+\.woff2)["']?\)/u.exec(face)?.[1] ?? []);
+        expect({faces: faces.length, woff2Files: new Set(files).size}).toEqual({faces: expected, woff2Files: expected});
         const emitted = new Set(await assetsOf(".woff2"));
         expect(files.filter((file) => !emitted.has(file))).toEqual([]);
-        console.info(`阅读字体 ${expected} 个字面：woff2 文件 ${files.length}，内联 ${inlined}`);
     });
 
     test("产物带着字体许可：两款字体的版权行与 OFL 全文", async () => {
