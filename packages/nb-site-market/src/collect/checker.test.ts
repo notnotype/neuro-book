@@ -180,6 +180,19 @@ describe("来源变化", () => {
         expect(kit.versions("acme.tool")["1.1.0"]).toBe("included");
     });
 
+    it("来源又换回原来的仓库：待批准项撤掉，那期间查出的版本重查后照常收录", async () => {
+        const original = await included();
+        release(kit.github.repo("acme/tool", 70), "acme.tool", "1.1.0");
+        await kit.check("acme.tool");
+        const back = kit.github.repo("acme/tool", 7);
+        back.releases.push(...original.releases);
+        release(back, "acme.tool", "1.1.0");
+        kit.advance(POLL);
+        await kit.check("acme.tool");
+        expect(kit.versions("acme.tool")["1.1.0"]).toBe("included");
+        expect(kit.db.query(`SELECT source_pending_id AS id FROM plugins`).get()).toEqual({id: null});
+    });
+
     it("管理员看到的来源已经不是现在的：批准不了", async () => {
         await included();
         release(kit.github.repo("acme/tool", 70), "acme.tool", "1.1.0");
