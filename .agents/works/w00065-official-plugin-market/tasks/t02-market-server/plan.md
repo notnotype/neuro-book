@@ -91,7 +91,7 @@
 一次检查：
 
 - 单飞：按插件，内存里 Map<pluginId, Promise>。一次检查的待办全在尝试表里：处理完一批后再读一次表，有到期的接着做，所以进行中追加的重查不会被漏掉。
-- 读 Atom：主进程里读，带 atom_etag，至多 1 MiB、30 秒。规范路径取最后一跳逻辑地址的前两段（download 交回的 url）；304 时同样取，所以改名在 304 下也能发现。数字仓库 id 取条目 id；Atom 没有条目时不钉住 id，304 时只比路径。
+- 读 Atom：主进程里读，带 atom_etag，至多 1 MiB、30 秒。规范路径取最后一跳逻辑地址的前两段（download 交回的 url）；304 时同样取，所以改名在 304 下也能发现。数字仓库 id 取条目 id；Atom 没有条目时不钉住 id、也不判版本。304 只表示发布列表和上次一样，不动来源、不判版本，所以有尝试行时不带 atom_etag（实现审查发现原写法“304 时只比路径”会让换过的仓库在第二轮自动收录）。
 - 候选与待办（F01）：Atom 列出的（至多 10 个）稳定版里，versions 没有行、尝试表也没有行的，先各插一行 check_attempts(plugin_id, tag, version, attempts, crashes, first_seen_at, next_try_at, last_reason, gave_up)；之后一律从尝试表取到期的项，按 semver 从小到大，用 releaseAssetUrl(repo, tag, file) 拼地址。发现即记账，所以排队、重启、被挤出 Atom 的 10 条窗口都不会漏，atom_etag 照常写回。写出 versions 行时删掉尝试行。不“碰到已有就停”：Atom 是时间顺序，维护分支的版本会夹在中间（录制样本里 v3.5.47 在 rc.18 与 rc.17 之间）。
 - 包说明 404（F02，推标签到 Release 建好之间的正常空档）：24 小时内按暂时失败重试；过后标 gave_up，作者在插件页看到“这些标签没有包说明”，不算用过。“立即检查”清掉这个插件的 gave_up，并把 first_seen_at 记为现在。
 - 第 3 步读包说明（1 MiB）、核对 id 与登记一致、版本与标签一致；第 4 步交子进程：下载（32 MiB，sha256 与包说明一致）、解包、installedManifest、missingEntries、catalogProblemsIn、清单与包说明一致、密钥扫描；第 5 步按 3.4 的条件写结果，再触发一次发布。
@@ -111,11 +111,12 @@
 
 - 单写者：serve 一直拿着本模块的独占锁（serve.ts:73）；shared 命令迁移做完就放锁（module-command.ts:59），之后只写库。对外文件只由服务进程写。
 - publishNow()：排成一条链，链上已有一次在等就不再追加。库没变（PRAGMA data_version 与本连接的 total_changes 都没动）且离上次签发不到 24 小时就连索引都不重建；否则从库重建字节，与当前快照比。签发时刻 generatedAt = max(now, last + 1 秒)，now 比 last 早一天以上时拒签、记 market.sign_refused。顺序：先在事务里把 market_meta.last_generated_at 写成这次的 G（并存下公钥），再写签名文件、索引（临时文件加改名），两次改名都成功才换内存快照。last 只认库里这一份。撞 SQLITE_BUSY 退避重试。
-- 启动时的快照核对（F14）：create() 读盘上两个文件，核对 sha256(索引) 等于签名文件的 indexSha256、签名能用自己的公钥验过；不一致就不当作已发布，立即重签；重签也失败时两个地址回 503（客户端当作取不到，沿用缓存），健康检查明细报出。
+- 启动时的快照核对（F14）：create() 读盘上两个文件，核对 sha256(索引) 等于签名文件的 indexSha256、签名能用自己的公钥验过；不一致就不当作已发布，立即重签；重签也失败时两个地址回 503（客户端当作取不到，沿用缓存），健康检查明细报出。盘上这一对验得过而重签失败时照发这一对（离线加的封禁这时还不在里面），lastPublishError 报出，定时任务接着试；有单测。
 - 库被回滚的识别：签发时刻先写库、后写文件，所以盘上签名的 generatedAt 比库里的新只可能是库恢复到了旧备份。这时只发盘上这一对、不从库重建不重签，健康检查报 restorePending，直到 import-bans --apply 对齐（它把 last_generated_at 推到文件的时刻）。
 - create() 的顺序都在监听之前（serve.ts:103 与 173）：清空 market/tmp；读并核对快照；try/catch 里跑一次 publishNow，失败只记日志、不抛；登记定时任务。
 - 索引上限（F18，Spec 改动见 4.4）：
   - 收录时：单个版本项（包说明去掉 file、schema，加 url 与 publishedAt）序列化后至多 8 KiB，超出记检查不通过 info-too-large，原因写最长的字段。extra 原样保留（plugin-marketplace 第 52、59 行）。插件条目自己的字段取 semver 最高的已收录版本。封禁的版本范围串至多 256 字符。
+  - 封禁预算：生效中的封禁按写进索引的形状合计至多 2 MiB，新增时在同一事务里核对（管理接口与 market ban 共用一个写入函数），超出回 409 ban_limit；从索引补回的不核对。版本项全部略去后因此总放得下。万一连这样也超过客户端的 8 MiB，拒签、保留原来那一对、lastPublishError 记 index_too_large。
   - 发布时：生效中的封禁全部放入、永不裁剪。总字节到 6 MiB 记告警 market.index_large。超过 7.5 MiB 时给每个插件的版本项一个字节预算，依次取 64、32、16、8 KiB 直到放得下，从 semver 高的放起、至少留一个；被裁的插件条目带 olderVersionsOmitted: true。仍放不下时按首次收录从新到旧略去整个插件，索引顶层写 pluginsOmitted 与个数，记 market.index_too_large。不停发。
 - 索引字节稳定：插件按 id 排，版本按 semver 从高到低，封禁按 (id, at, 行号)；publishedAt 与 at 取库里存的时刻；不缩进，末尾一个换行。理由在入参处限 500 字符。
 - 对外提供：两个文件从内存快照发，ETag 取 sha256 前 32 位，支持 If-None-Match，Cache-Control: no-cache。/packages/<id>/<version>/<文件名> 只发当前快照里出现的副本地址（F26；地址表由快照派生，启动时读盘上快照也建），其余 404，用 Bun.file 流式发。
@@ -136,7 +137,7 @@
   - market ban <id> <range> --reason <理由> [--note <备注>]：成功时标准输出 market.ban_added，并写“已入库，对外文件在服务下次签名后更新，见健康检查”（F23）。
   - market import-bans <索引文件> [--apply]（F12、F13）：同目录要有 <索引文件>.sig，用库里存的本站公钥验签，且签发时刻不早于库里的 last_generated_at（挡住别的环境、被改过、比备份还旧的文件）。缺省只补回封禁并打印差异。--apply 不做任何不可逆的事：库里收录而索引里没有的版本退回待批准（原因 restore），整个插件不在索引里的下架；索引里被裁掉的（olderVersionsOmitted、pluginsOmitted）不当作缺。索引里有、库里没有行的版本插进尝试表重查。库里生效而索引里没有的封禁只列出，不自动撤销。
   - busy_timeout 250 毫秒（db/open.ts:39），撞写锁时退避重试至多 5 次。
-- 备份：prepareBackupCopy 清掉 bff_sessions、oidc_states 与 accounts 的 grant_id；backupBlobs 列各版本的 hosted_sha256。恢复步骤是“停服、只换回库文件（保留 market/public）、启动、对 market/public 里那一对跑 import-bans --apply”；整个数据目录丢了时用事先下载的线上索引与签名。写进运维手册。
+- 备份：prepareBackupCopy 清掉 bff_sessions、oidc_states 与 accounts 的 grant_id；backupBlobs 列各版本的 hosted_sha256。恢复步骤是“停服、只换回库文件（保留 market/public）、启动、对 market/public 里那一对跑 import-bans --apply”；整个数据目录丢了时用事先下载的线上索引与签名，**启动前**先放进 market/public，服务才不会拿备份里的内容抢先重签。写进运维手册。
 
 ### 3.8 合同包与合同测试夹具（路由草案见 plan/S4.md）
 
