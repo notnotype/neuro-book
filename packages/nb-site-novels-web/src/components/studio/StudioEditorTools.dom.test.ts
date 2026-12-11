@@ -280,6 +280,19 @@ describe("按钮的按下与禁用跟着选区（输出 26b）", () => {
         expect(buttons.length).toBeGreaterThan(10);
         for (const button of buttons) expect((button.element as HTMLButtonElement).disabled).toBe(true);
     });
+
+    it("只读：三个下拉与色板的按钮外层可聚焦，聚焦后提示写只读原因", async () => {
+        const studio = openStudio("一段文字\n", {readonly: true});
+        for (const id of ["heading-menu", "align-menu", "color", "more-menu"]) {
+            const host = action(studio, id).element.parentElement!;
+            expect(host.getAttribute("tabindex"), id).toBe("0");
+            host.dispatchEvent(new FocusEvent("focus"));
+            await settle();
+            expect(document.querySelector('[role="tooltip"]')?.textContent, id).toContain("只读");
+            host.dispatchEvent(new FocusEvent("blur"));
+            await settle();
+        }
+    });
 });
 
 describe("工具条的定位属性与触发器的无障碍属性（输出 26b）", () => {

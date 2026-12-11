@@ -519,6 +519,7 @@ defineExpose({contains});
             </p>
 
             <template v-else-if="commentMode === 'write'">
+                <!-- 触控档的字是 16 像素，行高收到 1.4：两行正好过 44 像素。再高，软键盘上方这张卡片就会压到底条。 -->
                 <Textarea
                     v-model="commentDraft"
                     variant="bare"
@@ -526,7 +527,7 @@ defineExpose({contains});
                     autosize
                     :min-rows="2"
                     :max-rows="6"
-                    line-height="1.65"
+                    :line-height="touch ? '1.4' : '1.65'"
                     :placeholder="t('studio.editor.tools.commentCard.placeholder')"
                     :aria-label="t('studio.editor.tools.commentCard.input')"
                     data-comment-input
