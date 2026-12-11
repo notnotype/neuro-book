@@ -34,7 +34,7 @@ type Props = {
     searchState: "idle" | "loading" | "ready" | "failed"; searchFailure: string; searchedQuery: string;
     stagingId: string | null;               // 正在取得的结果 `<市场 key>:<插件 id>`
     sourceName; itemMarketName; reasonOf; join; timeText;
-    addMarket: (source: string, publicKey?: string) => Promise<string | null>;   // 成功 null，失败交回原因，"" 表示已卸载
+    addMarket: (source: string, publicKey?: string) => Promise<{code: string; reason: string} | null>;   // 成功 null；失败交回码与原因（决定标记哪一栏），reason 为 "" 表示已卸载
     removeMarket: (key: string) => Promise<string | null>;
     linkAdd?: {url: string} | null;         // 外部链接要预填的添加地址（对象每次新建）；页面取走后发 link-add-taken
 };

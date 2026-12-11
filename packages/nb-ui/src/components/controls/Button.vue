@@ -50,10 +50,9 @@ const inactive = computed(() => props.disabled || props.loading);
 /**
  * 禁用的链接不可点：pointer-events 拦住鼠标，这里再拦键盘与程序触发的 click。
  * 用捕获阶段并截断同元素上后挂的监听：`RouterLink` 的导航监听挂在同一个 `<a>` 上，不截断它照样跳转。
- * 原生按钮不挂这个监听：同一元素上有两个 Vue 监听时，与挂载同一毫秒的点击到不了调用方后挂的那个（Vue 按时间戳忽略）。
+ * 只在禁用的链接上挂这个监听：同一元素上有两个 Vue 监听时，与挂载同一毫秒的点击到不了调用方后挂的那个（Vue 按时间戳忽略）。
  */
 function onInactiveClick(event: MouseEvent): void {
-    if (!inactive.value) return;
     event.preventDefault();
     event.stopImmediatePropagation();
 }
@@ -123,7 +122,7 @@ function variantClass(): string {
             variantClass(),
         ]"
         :aria-busy="props.loading || undefined"
-        :onClickCapture="isNative ? undefined : onInactiveClick"
+        :onClickCapture="!isNative && inactive ? onInactiveClick : undefined"
     >
         <span v-if="props.loading" class="i-lucide-loader-2 h-[1.15em] w-[1.15em] animate-spin shrink-0"></span>
         <span v-else-if="props.iconClass" :class="props.iconClass" class="h-[1.15em] w-[1.15em] shrink-0" aria-hidden="true"></span>

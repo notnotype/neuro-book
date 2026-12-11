@@ -38,11 +38,10 @@ const props = withDefaults(defineProps<{
  */
 const ElementRoot: Component = Primitive;
 
-/* 非原生 button 的禁用与禁点同 Button：aria-disabled、移出 Tab 顺序、捕获阶段截断 click（原生按钮为什么不挂也见 Button）。 */
+/* 非原生 button 的禁用与禁点同 Button：aria-disabled、移出 Tab 顺序、捕获阶段截断 click（为什么只在禁用时挂也见 Button）。 */
 const isNative = computed(() => props.as === "button");
 
 function onInactiveClick(event: MouseEvent): void {
-    if (!props.disabled) return;
     event.preventDefault();
     event.stopImmediatePropagation();
 }
@@ -109,7 +108,7 @@ function variantClass(): string {
             sizeClass(),
             variantClass(),
         ]"
-        :onClickCapture="isNative ? undefined : onInactiveClick"
+        :onClickCapture="!isNative && props.disabled ? onInactiveClick : undefined"
     >
         <span v-if="props.iconClass" :class="props.iconClass" class="h-[1.25em] w-[1.25em] shrink-0" aria-hidden="true" />
         <slot />

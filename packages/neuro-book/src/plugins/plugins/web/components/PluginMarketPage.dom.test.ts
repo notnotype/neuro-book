@@ -559,9 +559,18 @@ describe("市场页：添加与移除", () => {
         await submitAddForm();
         expect(fake.calls).toContain("add https://signed.example.org/index.json key=ed25519:abc");
         expect(q("[data-plugin-market-add-error]")!.textContent).toContain("公钥写法不对");
+        // 出错的是公钥：焦点与出错标记在公钥一栏，地址栏不标。
+        expect(document.activeElement).toBe(inputIn("[data-plugin-market-add-key]"));
+        expect(inputIn("[data-plugin-market-add-key]").getAttribute("aria-invalid")).toBe("true");
+        expect(inputIn("[data-plugin-market-add-input]").getAttribute("aria-invalid")).toBeNull();
 
         await typeInto(inputIn("[data-plugin-market-add-key]"), "ed25519:def");
         expect(q("[data-plugin-market-add-error]")).toBeNull();
+        fake.answerNext("add", {ok: false, code: "index-signature-invalid", detail: {detail: "对不上"}});
+        await submitAddForm();
+        expect(q("[data-plugin-market-add-error]")!.textContent).toContain("签名与这个公钥对不上");
+        expect(document.activeElement).toBe(inputIn("[data-plugin-market-add-key]"));
+        await typeInto(inputIn("[data-plugin-market-add-key]"), "ed25519:ghi");
         await submitAddForm();
         await gone("[data-plugin-market-add-dialog]");
 

@@ -105,4 +105,12 @@ describe("Button 刚挂上就被点（脚本、自动化测试）", () => {
         (button.element as HTMLElement).click();
         expect(clicks).toBe(1);
     });
+
+    it("可用的链接同样", () => {
+        vi.useFakeTimers({toFake: ["Date"]});
+        let clicks = 0;
+        const link = mount(Button, {props: {as: "a"}, attrs: {href: "#a", onClick: () => { clicks += 1; }}});
+        (link.element as HTMLElement).click();
+        expect(clicks).toBe(1);
+    });
 });
