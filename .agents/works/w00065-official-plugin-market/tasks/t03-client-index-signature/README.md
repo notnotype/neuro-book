@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-client-index-signature
-status: planned
+status: active
 updated: 2026-12-11
 ---
 
