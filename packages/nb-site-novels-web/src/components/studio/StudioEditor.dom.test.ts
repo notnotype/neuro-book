@@ -13,6 +13,7 @@ import type {Editor} from "@tiptap/core";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
 import StudioEditor from "./StudioEditor.vue";
+import {sanitizePastedHtml} from "./editor-language";
 import {WORD_COUNT_DEBOUNCE_MS} from "./editor-model";
 import type {StudioEditorFlushResult, StudioEditorStats} from "./editor-model";
 
@@ -479,6 +480,11 @@ describe("粘贴与链接（输出 26a）", () => {
 
         opened.editor.view.pasteHTML("<p><a href=\"https://example.com/a\">站内</a> <a href=\"mailto:a@example.com\">邮件</a></p>");
         expect(marks()).toEqual(["https://example.com/a", "mailto:a@example.com"]);
+    });
+
+    it("粘贴清洗本身就去掉名单外的链接（编辑器的白名单之外再一层）：字留着，名单内的地址保留", () => {
+        const cleaned = sanitizePastedHtml("<p><a href=\"javascript:alert(1)\">甲</a><a href=\"paragraph://1\">乙</a><a href=\"/rel\">丙</a><a href=\"https://a.example/\">丁</a></p>");
+        expect(cleaned).toBe("<p>甲乙丙<a href=\"https://a.example/\">丁</a></p>");
     });
 
     it("命令也设不上不允许的链接", () => {
