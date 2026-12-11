@@ -11,6 +11,7 @@ import {MARKET_API_PREFIX, MARKET_AUTH_PREFIX, MARKET_INDEX_PATH, MARKET_SIGNATU
 import {createDualRateLimiter} from "@notnotype/nb-site-rate-limit";
 
 import {createMarketBff} from "./auth";
+import {Checker} from "./collect/checker";
 import type {MarketConfig} from "./config";
 import {handleUnexpectedError, MarketFailure} from "./errors";
 import {disableDumping} from "./harden";
@@ -24,6 +25,7 @@ import type {RouteContext} from "./routes/context";
 import {readSigningKey} from "./signing-key";
 
 export {listMarketBackupBlobs, prepareMarketBackupCopy} from "./backup";
+export {runCheckWorker} from "./collect/worker";
 export {isMarketEnabled, parseMarketConfig, type MarketConfig, type MarketConfigProblem} from "./config";
 export type {MarketLog} from "./log";
 export {marketMigrations} from "./migrations";
@@ -44,10 +46,18 @@ export interface MarketModuleInit {
     readonly clientAddress: (c: Context) => string | null;
     readonly firstPartyIdentity: (request: Request) => Promise<Response>;
     readonly oauthBackchannel?: (request: Request) => Promise<Response>;
+    /** 起一个跑 `runCheckWorker` 的子进程要用的命令行。 */
+    readonly workerCommand: () => readonly string[];
 }
 
 export interface MarketModuleHandle {
     readonly mounts: readonly {readonly prefix: string; readonly app: Hono}[];
+    /** 把到期的插件排进检查。 */
+    poll(): void;
+    /** 停止信号到时调用：中止在途的请求与子进程，不再开新的检查。 */
+    stop(): void;
+    /** 等在途的检查收尾；之后才能关库。 */
+    close(): Promise<void>;
     /** 库有改动或签名快到期时发布新的索引；定时调用，应急命令行的改动靠它发现。 */
     publish(): void;
     purge(): void;
@@ -95,13 +105,23 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
         firstPartyIdentity: init.firstPartyIdentity,
     });
 
+    const checker = new Checker({
+        db: init.db,
+        log: init.log,
+        clock: init.clock,
+        pollMs: init.config.pollMinutes * 60_000,
+        tmpDir: join(marketDir, "tmp"),
+        workerCommand: init.workerCommand,
+        testGithub: init.config.testGithub,
+        publish: () => publisher.publishNow(),
+    });
     const routes: RouteContext = {
         db: init.db,
         clock: init.clock,
         bff,
         writeLimiter,
         clientIp,
-        isChecking: () => false,
+        checker,
         publish: () => publisher.publishNow(),
     };
     const api = new Hono();
@@ -136,6 +156,9 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
             {prefix: MARKET_INDEX_PATH, app: files.index},
             {prefix: MARKET_SIGNATURE_PATH, app: files.signature},
         ],
+        poll: () => checker.poll(),
+        stop: () => checker.stop(),
+        close: () => checker.close(),
         publish: () => publisher.publishNow(),
         purge: () => {
             purgeMarket(init.db, now());

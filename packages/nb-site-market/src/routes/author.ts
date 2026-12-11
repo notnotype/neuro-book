@@ -1,9 +1,10 @@
 import type {Context, Hono} from "hono";
 
 import type {AuthenticatedUser} from "@notnotype/nb-site-bff";
-import {CreatePublisherRequest, RegisterPluginRequest, type MarketMeResponse} from "@notnotype/nb-site-market-contract";
+import {ChangeRepositoryRequest, CreatePublisherRequest, RegisterPluginRequest, type MarketMeResponse} from "@notnotype/nb-site-market-contract";
 
 import {MarketFailure, readJsonBody} from "../errors";
+import {changeRepository, checkNow, recheckVersion} from "../manual-check";
 import {pluginDetail, pluginSummary, readPlugin, type PluginRow} from "../plugin-views";
 import {claimPublisher, publishersOf, publisherView, readPublisher} from "../publishers";
 import {deleteUnverifiedPlugin, registerPlugin} from "../registration";
@@ -17,6 +18,9 @@ export function mountAuthorRoutes(api: Hono, context: RouteContext): void {
         return user;
     };
 
+    const manual = (userId: number) => ({db, checker: context.checker, userId, now: clock.now()});
+    const detail = (plugin: PluginRow) => pluginDetail(db, plugin, context.checker.isChecking(plugin.id));
+
     api.get("/me", async (c) => {
         const user = await bff.requireUser(c);
         const plugins = db
@@ -25,7 +29,7 @@ export function mountAuthorRoutes(api: Hono, context: RouteContext): void {
         const body: MarketMeResponse = {
             user: {id: user.userId, username: user.username, displayName: user.displayName, role: user.role},
             publishers: publishersOf(db, user.userId).map(publisherView),
-            plugins: plugins.map((plugin) => pluginSummary(plugin, context.isChecking(plugin.id))),
+            plugins: plugins.map((plugin) => pluginSummary(plugin, context.checker.isChecking(plugin.id))),
         };
         c.header("Cache-Control", "private, no-store");
         return c.json(body);
@@ -41,7 +45,8 @@ export function mountAuthorRoutes(api: Hono, context: RouteContext): void {
         const user = await writer(c);
         const input = await readJsonBody(c, RegisterPluginRequest);
         const plugin = registerPlugin(db, user.userId, input, clock.now());
-        return c.json(pluginDetail(db, plugin, context.isChecking(plugin.id)), 201);
+        context.checker.request(plugin.id);
+        return c.json(detail(plugin), 201);
     });
 
     /** 作者看自己的；管理员处置时也要看。 */
@@ -51,7 +56,26 @@ export function mountAuthorRoutes(api: Hono, context: RouteContext): void {
         if (plugin === null) throw new MarketFailure("not_found", "plugin not found");
         if (readPublisher(db, plugin.publisher)?.owner_user_id !== user.userId) await bff.requireAdmin(c);
         c.header("Cache-Control", "private, no-store");
-        return c.json(pluginDetail(db, plugin, context.isChecking(plugin.id)));
+        return c.json(detail(plugin));
+    });
+
+    api.post("/plugins/:id/check", async (c) => {
+        const user = await writer(c);
+        checkNow(manual(user.userId), c.req.param("id"));
+        return c.body(null, 202);
+    });
+
+    api.post("/plugins/:id/versions/:version/recheck", async (c) => {
+        const user = await writer(c);
+        recheckVersion(manual(user.userId), c.req.param("id"), c.req.param("version"));
+        return c.body(null, 202);
+    });
+
+    api.post("/plugins/:id/repository", async (c) => {
+        const user = await writer(c);
+        const {repository} = await readJsonBody(c, ChangeRepositoryRequest);
+        changeRepository(manual(user.userId), c.req.param("id"), repository);
+        return c.json(detail(readPlugin(db, c.req.param("id"))!));
     });
 
     api.delete("/plugins/:id", async (c) => {

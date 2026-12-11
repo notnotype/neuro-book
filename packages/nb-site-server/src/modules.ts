@@ -11,7 +11,7 @@ import {createFeedbackModule, FEEDBACK_INGEST_PREFIX, feedbackMigrations, parseF
 import {FEEDBACK_API_PREFIX} from "@notnotype/nb-site-feedback-contract";
 import {createNovelsModule, isNovelsEnabled, listNovelsBackupBlobs, novelsMigrations, parseNovelsConfig, prepareNovelsBackupCopy, type NovelsConfig} from "@notnotype/nb-site-novels";
 import {NOVELS_API_PREFIX, NOVELS_AUTH_PREFIX, NOVELS_PAGE_PREFIX} from "@notnotype/nb-site-novels-contract";
-import {createMarketModule, isMarketEnabled, listMarketBackupBlobs, marketMigrations, parseMarketConfig, prepareMarketBackupCopy, readSigningKey, type MarketConfig} from "@notnotype/nb-site-market";
+import {createMarketModule, isMarketEnabled, listMarketBackupBlobs, marketMigrations, parseMarketConfig, prepareMarketBackupCopy, readSigningKey, runCheckWorker, type MarketConfig} from "@notnotype/nb-site-market";
 
 import type {SiteModule} from "./module";
 const identity = {
@@ -198,7 +198,9 @@ const market = {
             clientAddress: (c) => context.clientAddress(c),
             firstPartyIdentity: (request) => context.firstPartyIdentity(request),
             oauthBackchannel: (request) => context.oauthBackchannel(request),
+            workerCommand: () => context.workerCommand("check"),
         });
+        context.jobs.register({name: "poll", intervalMs: 60_000, run: () => module.poll()});
         // 停机期间用命令行做的处置要在一分钟内体现（`site.market` 输出 16）：隔 15 秒看一次库。
         context.jobs.register({name: "publish", intervalMs: 15_000, run: () => module.publish()});
         context.jobs.register({name: "purge", intervalMs: 600_000, initialDelayMs: 0, run: () => module.purge()});
@@ -206,9 +208,13 @@ const market = {
             mounts: module.mounts.map((mount) => ({surface: "market" as const, ...mount})),
             ready: () => module.ready(),
             health: () => module.health(),
-            close: async () => {},
+            onStopping: () => {
+                module.stop();
+            },
+            close: () => module.close(),
         };
     },
+    workers: {check: runCheckWorker},
     prepareBackupCopy: prepareMarketBackupCopy,
     backupBlobs: listMarketBackupBlobs,
 } satisfies SiteModule<MarketConfig>;
