@@ -197,7 +197,7 @@ describe("主题的取值", () => {
         const declaration = themesPoint.complete!({id: "acme.skin.winter", plugin: "acme.skin", declaration: {...plain(), light: {glass: {}}}} as never) as ThemeDeclaration;
         const item = {capability: WORKBENCH_THEMES_POINT, id: "acme.skin.winter", plugin: "acme.skin", location: null, declaration} as unknown as ConstructorParameters<typeof ThemeCatalog>[0][number];
         const catalog = new ThemeCatalog([item, {...item, id: "acme.skin.plain", declaration: plain()}], () => null, () => undefined, {ignoredFields: (id, plugin, fields) => ignored.push([id, plugin, fields])});
-        catalog.receiver().published!({id: "acme.skin.winter", plugin: "acme.skin", declaration} as never);
+        catalog.receiver().published!({id: "acme.skin.winter", plugin: "acme.skin", declaration} as never, undefined as never);
         expect(ignored).toEqual([["acme.skin.winter", "acme.skin", ["light.glass"]]]);
     });
 });
