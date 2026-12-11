@@ -15,7 +15,7 @@ updated: 2026-12-11
 
 ## 当前状态
 
-2026-12-11 做完并合入本地 master（合并提交 `ba5d61b0f`）。[`site.market`](../../../../../docs/specs/site/market.md) 逐条核对后晋升 implemented，operations 输出 4、16 与命令表、配置表里市场相关的（planned）已去掉。账号状态查询接口与子进程系统级隔离另开 [t06](../t06-account-status-lookup/README.md)、[t07](../t07-ingest-sandbox/README.md)。
+2026-12-11 做完并合入本地 master（合并提交 `004e2af89`）。[`site.market`](../../../../../docs/specs/site/market.md) 逐条核对后晋升 implemented，operations 输出 4、16 与命令表、配置表里市场相关的（planned）已去掉。账号状态查询接口与子进程系统级隔离另开 [t06](../t06-account-status-lookup/README.md)、[t07](../t07-ingest-sandbox/README.md)。
 
 - 计划：[plan.md](plan.md)，切片细节在 `plan/`。
 - 计划审查：Sonnet [plan-review-r1.txt](evidences/plan-review-r1.txt)，Opus [plan-review-r2-opus.txt](evidences/plan-review-r2-opus.txt)，omp [plan-review-r2-omp.txt](evidences/plan-review-r2-omp.txt)（超时截停，[处理](evidences/plan-review-r2-omp-handling.txt)）；独立设计 [design-alt.txt](evidences/design-alt.txt)。
