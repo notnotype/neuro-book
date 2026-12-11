@@ -67,7 +67,7 @@ describe("发布与签名（site.market 输出 12 到 16）", () => {
         expect(verifySignature(NEUROBOOK_DISTRIBUTION.marketSignature, first.file, w.key.publicKey)).toBe(true);
         const read = readMarketplace(NEUROBOOK_DISTRIBUTION, JSON.parse(first.index), {baseUrl: "https://market.test/nbook-marketplace.json"});
         expect(read).toMatchObject({ok: true, problems: []});
-        expect(publisher.snapshot()!.urls.size).toBe(1);
+        expect(publisher.snapshot()!.downloads.size).toBe(1);
 
         w.clock.value += 60_000;
         // 库有改动但不影响索引：重建一遍发现字节一样，不重签。

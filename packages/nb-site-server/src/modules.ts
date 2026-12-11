@@ -201,6 +201,8 @@ const market = {
             workerCommand: () => context.workerCommand("check"),
         });
         context.jobs.register({name: "poll", intervalMs: 60_000, run: () => module.poll()});
+        context.jobs.register({name: "links", intervalMs: 600_000, run: () => module.checkLinks()});
+        context.jobs.register({name: "hosted", intervalMs: 300_000, run: () => module.fillHosted()});
         context.jobs.register({name: "accounts", intervalMs: 3_600_000, run: () => module.recheckAccounts()});
         // 停机期间用命令行做的处置要在一分钟内体现（`site.market` 输出 16）：隔 15 秒看一次库。
         context.jobs.register({name: "publish", intervalMs: 15_000, run: () => module.publish()});

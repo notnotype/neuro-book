@@ -41,8 +41,8 @@ export interface IndexTrim {
 export interface BuiltIndex {
     readonly bytes: Uint8Array;
     readonly trimmed: IndexTrim | null;
-    /** 索引里出现的下载地址。 */
-    readonly urls: ReadonlySet<string>;
+    /** 索引里出现的下载地址到包的 sha256。 */
+    readonly downloads: ReadonlyMap<string, string>;
 }
 
 const MARKET_SCHEMA = NEUROBOOK_DISTRIBUTION.marketSchema;
@@ -87,6 +87,9 @@ function pluginEntry(plugin: IndexedPlugin & {readonly sorted: readonly IndexedV
     };
 }
 
+export const downloadsOf = (plugins: readonly Record<string, unknown>[]): ReadonlyMap<string, string> =>
+    new Map(plugins.flatMap((plugin) => (plugin.versions as {url: string; sha256: string}[]).map((version) => [version.url, version.sha256] as const)));
+
 export function buildIndex(
     input: {readonly plugins: readonly IndexedPlugin[]; readonly bans: readonly IndexedBan[]},
     trimBytes: number = MARKET_LIMITS.indexTrimBytes,
@@ -104,7 +107,7 @@ export function buildIndex(
     const result = (entries: readonly Record<string, unknown>[], bytes: Uint8Array, trimmed: IndexTrim | null): BuiltIndex => ({
         bytes,
         trimmed,
-        urls: new Set(entries.flatMap((entry) => (entry.versions as {url: string}[]).map((version) => version.url))),
+        downloads: downloadsOf(entries),
     });
 
     let entries = plugins.map((plugin) => pluginEntry(plugin, null));

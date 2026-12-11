@@ -7,13 +7,16 @@ import {rmSync} from "node:fs";
 import {join} from "node:path";
 import {Hono, type Context} from "hono";
 
-import {MARKET_API_PREFIX, MARKET_AUTH_PREFIX, MARKET_INDEX_PATH, MARKET_SIGNATURE_PATH, type MarketMetaResponse} from "@notnotype/nb-site-market-contract";
+import {MARKET_API_PREFIX, MARKET_AUTH_PREFIX, MARKET_INDEX_PATH, MARKET_PACKAGES_PREFIX, MARKET_SIGNATURE_PATH, type MarketMetaResponse} from "@notnotype/nb-site-market-contract";
 import {createDualRateLimiter} from "@notnotype/nb-site-rate-limit";
 
 import {recheckAccounts} from "./accounts";
 import {createMarketBff} from "./auth";
 import {Checker} from "./collect/checker";
 import type {MarketConfig} from "./config";
+import {HostedStore} from "./distribution/hosted";
+import {checkLinks} from "./distribution/links";
+import {hostedUrl, packageRoutes} from "./distribution/routes";
 import {handleUnexpectedError, MarketFailure} from "./errors";
 import {disableDumping} from "./harden";
 import type {MarketLog} from "./log";
@@ -56,6 +59,10 @@ export interface MarketModuleHandle {
     readonly mounts: readonly {readonly prefix: string; readonly app: Hono}[];
     /** 把到期的插件排进检查。 */
     poll(): void;
+    /** `external` 模式下检查已收录版本的下载地址还在不在；定时调用。 */
+    checkLinks(): Promise<void>;
+    /** `hosted` 模式下补齐缺的副本；定时调用。 */
+    fillHosted(): Promise<void>;
     /** 向账号站复核各发布者属主；定时调用。 */
     recheckAccounts(): Promise<void>;
     /** 停止信号到时调用：中止在途的请求与子进程，不再开新的检查。 */
@@ -79,6 +86,8 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
     const marketDir = join(init.dataDir, "market");
     rmSync(join(marketDir, "tmp"), {recursive: true, force: true});
 
+    const hosting = init.config.distribution === "hosted";
+    const blobs = join(init.dataDir, "blobs", "market");
     const publisher = new IndexPublisher({
         db: init.db,
         directory: join(marketDir, "public"),
@@ -86,7 +95,7 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
         publicKey: key.publicKey,
         clock: init.clock,
         log: init.log,
-        urlOf: (version) => version.assetUrl,
+        urlOf: (version) => (hosting && version.hosted ? hostedUrl(origin, version.pluginId, version.version) : version.assetUrl),
     });
     publisher.load();
     publisher.publishNow();
@@ -117,8 +126,26 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
         tmpDir: join(marketDir, "tmp"),
         workerCommand: init.workerCommand,
         testGithub: init.config.testGithub,
+        publish: () => changed(),
+    });
+    const hosted = new HostedStore({
+        db: init.db,
+        log: init.log,
+        directory: blobs,
+        tmpDir: join(marketDir, "tmp"),
+        testGithub: init.config.testGithub,
+        signal: checker.signal,
+        inSlot: (work) => checker.inSlot(work),
         publish: () => publisher.publishNow(),
     });
+    const fillHosted = (): Promise<void> => (hosting ? hosted.fill() : Promise.resolve());
+    /** 收录与处置之后：立即发布；`hosted` 模式顺手给新收录的版本存副本（不让调用方等）。 */
+    const changed = (): void => {
+        publisher.publishNow();
+        void fillHosted().catch((error: unknown) => {
+            init.log.error("market.hosted_failed", "storing package copies failed", {errorType: error instanceof Error ? error.name : typeof error});
+        });
+    };
     const routes: RouteContext = {
         db: init.db,
         clock: init.clock,
@@ -126,7 +153,7 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
         writeLimiter,
         clientIp,
         checker,
-        publish: () => publisher.publishNow(),
+        publish: changed,
     };
     const api = new Hono();
     api.onError((error, c) => handleUnexpectedError(c, error, init.log));
@@ -159,14 +186,24 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
             {prefix: MARKET_AUTH_PREFIX, app: auth},
             {prefix: MARKET_INDEX_PATH, app: files.index},
             {prefix: MARKET_SIGNATURE_PATH, app: files.signature},
+            {prefix: MARKET_PACKAGES_PREFIX, app: packageRoutes({origin, directory: blobs, publisher})},
         ],
         poll: () => checker.poll(),
+        checkLinks: async () => {
+            if (hosting) return;
+            const withdrawn = await checkLinks({db: init.db, clock: init.clock, log: init.log, testGithub: init.config.testGithub, signal: checker.signal});
+            if (withdrawn > 0) publisher.publishNow();
+        },
+        fillHosted,
         recheckAccounts: async () => {
             await recheckAccounts({db: init.db, bff, clock: init.clock, log: init.log});
             publisher.publishNow();
         },
         stop: () => checker.stop(),
-        close: () => checker.close(),
+        close: async () => {
+            await checker.close();
+            await hosted.idle();
+        },
         publish: () => publisher.publishNow(),
         purge: () => {
             purgeMarket(init.db, now());

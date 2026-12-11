@@ -64,7 +64,7 @@ describe("索引的字节（site.market 输出 12）", () => {
         expect(index.plugins.map((item) => item.id)).toEqual(["a.old", "c.mid"]);
         expect(raw.pluginsOmitted).toBe(1);
         expect(built.trimmed).toEqual({budgetBytes: 8 * 1024, omittedPlugins: 1});
-        expect([...built.urls]).toEqual(["https://example.test/a.old-1.0.0.nbook.zip", "https://example.test/c.mid-1.0.0.nbook.zip"]);
+        expect([...built.downloads.keys()]).toEqual(["https://example.test/a.old-1.0.0.nbook.zip", "https://example.test/c.mid-1.0.0.nbook.zip"]);
         expect(index.blocked).toHaveLength(1);
     });
 });

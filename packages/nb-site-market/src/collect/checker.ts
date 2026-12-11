@@ -47,6 +47,10 @@ export class Checker {
     private readonly pending = new Map<string, number>();
     private readonly active = new Map<string, {readonly owner: number; readonly done: Promise<void>}>();
     private readonly stopped = new AbortController();
+    /** 服务要停时 abort。 */
+    get signal(): AbortSignal {
+        return this.stopped.signal;
+    }
     /** 下载与解包的那一个名额。 */
     private slot: Promise<unknown> = Promise.resolve();
 
@@ -245,7 +249,8 @@ export class Checker {
         return {kind: "passed", info: stored, sha256: info.sha256, size: info.size, assetUrl, findings: run.findings};
     }
 
-    private inSlot<T>(work: () => Promise<T>): Promise<T> {
+    /** 占下载与解包的那一个名额做一件事；副本的下载也走这里。 */
+    inSlot<T>(work: () => Promise<T>): Promise<T> {
         const result = this.slot.then(work, work);
         this.slot = result.catch(() => undefined);
         return result;

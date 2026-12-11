@@ -11,17 +11,18 @@ interface VersionRow {
     readonly version: string;
     readonly info_json: string;
     readonly asset_url: string;
+    readonly hosted_sha256: string | null;
     readonly included_at: number;
 }
 
 /** 下架的插件整个不进；撤下的版本不进；发布者冻结不影响已收录的版本。 */
-export function readIndexInput(db: Database, urlOf: (row: {readonly pluginId: string; readonly version: string; readonly assetUrl: string}) => string): {
+export function readIndexInput(db: Database, urlOf: (row: {readonly pluginId: string; readonly version: string; readonly assetUrl: string; readonly hosted: boolean}) => string): {
     readonly plugins: IndexedPlugin[];
     readonly bans: IndexedBan[];
 } {
     const rows = db
         .query<VersionRow, []>(
-            `SELECT v.plugin_id, p.publisher, p.first_included_at, v.version, v.info_json, v.asset_url, v.included_at
+            `SELECT v.plugin_id, p.publisher, p.first_included_at, v.version, v.info_json, v.asset_url, v.hosted_sha256, v.included_at
              FROM versions v JOIN plugins p ON p.id = v.plugin_id
              WHERE v.state = 'included' AND p.delisted = 0`,
         )
@@ -36,7 +37,7 @@ export function readIndexInput(db: Database, urlOf: (row: {readonly pluginId: st
         plugin.versions.push({
             version: row.version,
             info: JSON.parse(row.info_json) as Record<string, unknown>,
-            url: urlOf({pluginId: row.plugin_id, version: row.version, assetUrl: row.asset_url}),
+            url: urlOf({pluginId: row.plugin_id, version: row.version, assetUrl: row.asset_url, hosted: row.hosted_sha256 !== null}),
             publishedAt: row.included_at,
         });
     }

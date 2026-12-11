@@ -20,7 +20,7 @@ import {MARKET_LIMITS} from "@notnotype/nb-site-market-contract/constants";
 
 import type {MarketLog} from "../log";
 import {readMeta, writeMeta} from "../meta";
-import {buildIndex, type IndexTrim} from "./index-file";
+import {buildIndex, downloadsOf, type IndexTrim} from "./index-file";
 import {readIndexInput} from "./read-index-input";
 
 const RESIGN_AFTER_MS = 24 * 3_600_000;
@@ -37,8 +37,8 @@ export interface Snapshot {
     readonly signature: PublishedFile;
     readonly indexSha256: string;
     readonly generatedAtMs: number;
-    /** 索引里出现的下载地址：副本只发这里面的。 */
-    readonly urls: ReadonlySet<string>;
+    /** 索引里出现的下载地址到 sha256：副本只发这里面的。 */
+    readonly downloads: ReadonlyMap<string, string>;
 }
 
 export type PublishError = "sign_failed" | "clock_behind" | "index_too_large";
@@ -114,10 +114,8 @@ export class IndexPublisher {
             this.deps.log.warn("market.snapshot_invalid", "published files do not match; signing again");
             return;
         }
-        const urls = new Set<string>();
-        const document = JSON.parse(new TextDecoder().decode(index)) as {plugins: {versions: {url: string}[]}[]};
-        for (const plugin of document.plugins) for (const version of plugin.versions) urls.add(version.url);
-        this.current = snapshotOf(index, signature, signatureTime(parsed.file.generatedAt)!, urls);
+        const document = JSON.parse(new TextDecoder().decode(index)) as {plugins: Record<string, unknown>[]};
+        this.current = snapshotOf(index, signature, signatureTime(parsed.file.generatedAt)!, downloadsOf(document.plugins));
     }
 
     /** 库有改动或距上次签发满一天时发布新的一对。不抛：失败记在 `state()` 里，旧的一对照发。 */
@@ -167,7 +165,7 @@ export class IndexPublisher {
         mkdirSync(this.deps.directory, {recursive: true});
         replaceFile(this.signaturePath, signature);
         replaceFile(this.indexPath, built.bytes);
-        this.current = snapshotOf(built.bytes, signature, generatedAtMs, built.urls);
+        this.current = snapshotOf(built.bytes, signature, generatedAtMs, built.downloads);
         this.trimmed = built.trimmed;
         this.error = null;
         writeMeta(db, "last_signed_ok_at", String(now));
@@ -187,9 +185,9 @@ export class IndexPublisher {
     }
 }
 
-function snapshotOf(index: Uint8Array, signature: Uint8Array, generatedAtMs: number, urls: ReadonlySet<string>): Snapshot {
+function snapshotOf(index: Uint8Array, signature: Uint8Array, generatedAtMs: number, downloads: ReadonlyMap<string, string>): Snapshot {
     const published = (bytes: Uint8Array): PublishedFile => ({bytes, etag: `"${sha256(bytes).slice(0, 32)}"`});
-    return {index: published(index), signature: published(signature), indexSha256: sha256(index), generatedAtMs, urls};
+    return {index: published(index), signature: published(signature), indexSha256: sha256(index), generatedAtMs, downloads};
 }
 
 /** 别的连接提交过（`data_version`）或本连接改过行（`total_changes`）就变。 */

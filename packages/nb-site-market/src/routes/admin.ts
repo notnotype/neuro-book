@@ -10,6 +10,7 @@ import {
     addBan,
     adminDelist,
     adminWithdraw,
+    clearHostedProblem,
     freezePublisher,
     listBans,
     releasePlugin,
@@ -77,6 +78,8 @@ export function mountAdminRoutes(api: Hono, context: RouteContext): void {
         const {reason} = await readJsonBody(c, AdminReasonRequest);
         return act(c, (operator, userId) => adminWithdraw(operator, c.req.param("id"), c.req.param("version"), userId, reason));
     });
+
+    api.post("/admin/plugins/:id/versions/:version/hosted-problem/clear", (c) => act(c, (operator) => clearHostedProblem(operator, c.req.param("id"), c.req.param("version"))));
 
     api.post("/admin/plugins/:id/delist", async (c) => {
         const {reason} = await readJsonBody(c, AdminReasonRequest);

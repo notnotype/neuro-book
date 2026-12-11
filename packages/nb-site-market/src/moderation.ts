@@ -55,6 +55,17 @@ export function adminWithdraw(operator: Operator, pluginId: string, version: str
     });
 }
 
+/** 副本问题清掉后，下一次补副本再下载一遍。 */
+export function clearHostedProblem(operator: Operator, pluginId: string, version: string): void {
+    operate(operator, () => {
+        const row = operator.db.query<{problem: string | null}, [string, string]>(`SELECT hosted_problem AS problem FROM versions WHERE plugin_id = ? AND version = ?`).get(pluginId, version);
+        if (row === null) throw new MarketFailure("not_found", "version not found");
+        if (row.problem === null) return;
+        operator.db.query(`UPDATE versions SET hosted_problem = NULL WHERE plugin_id = ? AND version = ?`).run(pluginId, version);
+        audit(operator, "clear_hosted_problem", `${pluginId}@${version}`);
+    });
+}
+
 /** 下架不动版本状态与封禁：恢复后原来收录的版本回到索引。返回 false 表示本来就下架着。 */
 export function delistPlugin(db: Database, pluginId: string): boolean {
     return db.query(`UPDATE plugins SET delisted = 1 WHERE id = ? AND delisted = 0`).run(plugin(db, pluginId).id).changes > 0;
