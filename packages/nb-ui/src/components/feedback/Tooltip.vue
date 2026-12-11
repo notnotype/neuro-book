@@ -14,6 +14,8 @@ const {zIndex: popoverZIndex} = usePopoverLayer();
 
 // 悬停提示：hover 延迟显示、focus 即时显示、click 不打断已显示的提示、Esc 关闭。
 // 定位与碰撞翻转交给 reka Popper，不再自己算视口边界。
+// 根不渲染元素；收到的属性与监听交给插槽里的触发元素（同名 .md 的“放在别的触发器里”）。
+defineOptions({inheritAttrs: false});
 const props = withDefaults(defineProps<{
     /** 提示文本；富内容用 content 插槽覆盖 */
     text?: string;
@@ -67,7 +69,7 @@ function onEscapeKeyDown(): void {
 <template>
     <TooltipProvider :delay-duration="props.delay">
         <TooltipRoot :open="shown" :delay-duration="props.delay" :disabled="props.disabled" :disable-closing-trigger="true" @update:open="onOpenChange">
-            <TooltipTrigger as-child>
+            <TooltipTrigger v-bind="$attrs" as-child>
                 <slot />
             </TooltipTrigger>
             <TooltipPortal>

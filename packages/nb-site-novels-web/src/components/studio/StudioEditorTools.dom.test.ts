@@ -136,7 +136,7 @@ function pressIme(target: Element, key: string): KeyboardEvent {
 
 /** 打开工具条上的菜单（reka 的下拉在触发器上按下方向键即开）并选一项。 */
 async function chooseFromMenu(studio: Studio, actionId: string, label: string): Promise<void> {
-    action(studio, actionId).element.parentElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+    action(studio, actionId).element.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
     await settle();
     const item = [...document.body.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((candidate) => candidate.textContent?.trim().startsWith(label));
     if (item === undefined) throw new Error(`菜单里没有“${label}”`);
@@ -292,7 +292,7 @@ describe("工具条的定位属性与触发器的无障碍属性（输出 26b）
             expect(studio.tools.get(`[data-studio-tool="${tool}"]`).element).toBe(action(studio, id).element);
             expect(action(studio, id).attributes("aria-haspopup")).toBe("menu");
             expect(action(studio, id).attributes("aria-expanded")).toBe("false");
-            action(studio, id).element.parentElement!.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
+            action(studio, id).element.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowDown", bubbles: true, cancelable: true}));
             await settle();
             expect(action(studio, id).attributes("aria-expanded")).toBe("true");
             document.querySelector('[role="menu"]')?.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));

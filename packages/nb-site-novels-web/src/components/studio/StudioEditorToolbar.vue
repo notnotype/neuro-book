@@ -36,11 +36,10 @@ const emit = defineEmits<{
 const t = useNovelsText();
 
 /**
- * 三个下拉的展开态：`aria-haspopup`、`aria-expanded` 要写在可聚焦的按钮上。reka 把它们写在触发器的外层 `span`（`Tooltip` 夹在
- * 触发器里，要隔一层 `span` 才不吞点击），读屏聚焦在按钮上听不到，所以按钮自己再写一份。nb-ui 的 `Tooltip` 嵌在触发器里能直接用后可拿掉。
- *
- * 展开态也绑在触发器 Tooltip 的 `disabled` 上：提示开着时它是最上层，Esc 先被它接走，下拉要按两次才收起（Spec 26b 要求一次）。
+ * 三个下拉的展开态，绑在触发按钮 Tooltip 的 `disabled` 上：提示开着时它是最上层，Esc 先被它接走，下拉要按两次才收起（Spec 26b 要求一次）。
  * 禁用会关掉已开的提示，也让悬停时已排好的延时打开作废（nb-ui 的 Tooltip 同名 .md）。
+ *
+ * 下拉外面另套一个只在只读时启用的 Tooltip 与一层可聚焦的 span：禁用的按钮收不到指针与焦点，只读的原因由这层给出。
  */
 const headingOpen = ref(false);
 const alignOpen = ref(false);
@@ -164,27 +163,27 @@ function handleAlignSelect(id: string): void {
             <Separator orientation="vertical" class="set-sep" />
 
             <div class="set-group">
-                <DropdownMenu v-model:open="headingOpen" :items="headingMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
+                <Tooltip :text="t('studio.editor.tools.readonlyReason')" :disabled="!readonly">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
-                        <Tooltip :text="tip(t('studio.editor.tools.headingMenu'))" :disabled="headingOpen">
-                            <Button
-                                variant="ghost"
-                                :size="btnSize"
-                                :disabled="readonly"
-                                class="set-heading-btn"
-                                :aria-label="t('studio.editor.tools.headingMenu')"
-                                data-editor-action="heading-menu"
-                                aria-haspopup="menu"
-                                :aria-expanded="headingOpen"
-                                data-studio-tool="block"
-                                @mousedown.prevent
-                            >
-                                <span class="set-heading-btn__label">{{ currentHeadingLabel }}</span>
-                                <span class="i-lucide-chevron-down set-heading-btn__caret" aria-hidden="true" />
-                            </Button>
-                        </Tooltip>
+                        <DropdownMenu v-model:open="headingOpen" :items="headingMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
+                            <Tooltip :text="tip(t('studio.editor.tools.headingMenu'))" :disabled="headingOpen">
+                                <Button
+                                    variant="ghost"
+                                    :size="btnSize"
+                                    :disabled="readonly"
+                                    class="set-heading-btn"
+                                    :aria-label="t('studio.editor.tools.headingMenu')"
+                                    data-editor-action="heading-menu"
+                                    data-studio-tool="block"
+                                    @mousedown.prevent
+                                >
+                                    <span class="set-heading-btn__label">{{ currentHeadingLabel }}</span>
+                                    <span class="i-lucide-chevron-down set-heading-btn__caret" aria-hidden="true" />
+                                </Button>
+                            </Tooltip>
+                        </DropdownMenu>
                     </span>
-                </DropdownMenu>
+                </Tooltip>
             </div>
 
             <Separator orientation="vertical" class="set-sep" />
@@ -319,24 +318,24 @@ function handleAlignSelect(id: string): void {
                         />
                     </span>
                 </Tooltip>
-                <DropdownMenu v-model:open="alignOpen" :items="alignMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="handleAlignSelect">
+                <Tooltip :text="t('studio.editor.tools.readonlyReason')" :disabled="!readonly">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
-                        <Tooltip :text="tip(t('studio.editor.tools.alignMenu'))" :disabled="alignOpen">
-                            <IconButton
-                                :icon-class="currentAlignIcon"
-                                :size="btnSize"
-                                :variant="snapshot.align !== 'left' ? 'accent' : 'default'"
-                                :disabled="readonly"
-                                :aria-label="t('studio.editor.tools.alignMenu')"
-                                data-editor-action="align-menu"
-                                aria-haspopup="menu"
-                                :aria-expanded="alignOpen"
-                                data-studio-tool="align"
-                                @mousedown.prevent
-                            />
-                        </Tooltip>
+                        <DropdownMenu v-model:open="alignOpen" :items="alignMenuItems" :side="menuSide" :disabled="readonly" :content-props="keepEditorFocus" @select="handleAlignSelect">
+                            <Tooltip :text="tip(t('studio.editor.tools.alignMenu'))" :disabled="alignOpen">
+                                <IconButton
+                                    :icon-class="currentAlignIcon"
+                                    :size="btnSize"
+                                    :variant="snapshot.align !== 'left' ? 'accent' : 'default'"
+                                    :disabled="readonly"
+                                    :aria-label="t('studio.editor.tools.alignMenu')"
+                                    data-editor-action="align-menu"
+                                    data-studio-tool="align"
+                                    @mousedown.prevent
+                                />
+                            </Tooltip>
+                        </DropdownMenu>
                     </span>
-                </DropdownMenu>
+                </Tooltip>
             </div>
 
             <Separator orientation="vertical" class="set-sep" />
@@ -375,24 +374,24 @@ function handleAlignSelect(id: string): void {
                         />
                     </span>
                 </Tooltip>
-                <DropdownMenu v-model:open="moreOpen" :items="moreMenuItems" :side="menuSide" align="end" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
+                <Tooltip :text="t('studio.editor.tools.readonlyReason')" :disabled="!readonly">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
-                        <Tooltip :text="tip(t('studio.editor.tools.moreMenu'))" :disabled="moreOpen">
-                            <IconButton
-                                icon-class="i-lucide-ellipsis"
-                                :size="btnSize"
-                                :variant="snapshot.ruby || snapshot.bilingual || snapshot.highlight ? 'accent' : 'default'"
-                                :disabled="readonly"
-                                :aria-label="t('studio.editor.tools.moreMenu')"
-                                data-editor-action="more-menu"
-                                aria-haspopup="menu"
-                                :aria-expanded="moreOpen"
-                                data-studio-tool="more"
-                                @mousedown.prevent
-                            />
-                        </Tooltip>
+                        <DropdownMenu v-model:open="moreOpen" :items="moreMenuItems" :side="menuSide" align="end" :disabled="readonly" :content-props="keepEditorFocus" @select="emit('action', $event)">
+                            <Tooltip :text="tip(t('studio.editor.tools.moreMenu'))" :disabled="moreOpen">
+                                <IconButton
+                                    icon-class="i-lucide-ellipsis"
+                                    :size="btnSize"
+                                    :variant="snapshot.ruby || snapshot.bilingual || snapshot.highlight ? 'accent' : 'default'"
+                                    :disabled="readonly"
+                                    :aria-label="t('studio.editor.tools.moreMenu')"
+                                    data-editor-action="more-menu"
+                                    data-studio-tool="more"
+                                    @mousedown.prevent
+                                />
+                            </Tooltip>
+                        </DropdownMenu>
                     </span>
-                </DropdownMenu>
+                </Tooltip>
             </div>
         </Toolbar>
     </div>

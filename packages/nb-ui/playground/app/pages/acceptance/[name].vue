@@ -15,6 +15,7 @@ import DialogSurfacesFixture from "../../acceptance/DialogSurfacesFixture.vue";
 import PopupListsFixture from "../../acceptance/PopupListsFixture.vue";
 import SuggestionMenuFixture from "../../acceptance/SuggestionMenuFixture.vue";
 import TabsScrollFixture from "../../acceptance/TabsScrollFixture.vue";
+import TooltipTriggerFixture from "../../acceptance/TooltipTriggerFixture.vue";
 import {ACCEPTANCE_DEFINITIONS} from "../../acceptance/definitions";
 import {useColorway} from "../../composables/useColorway";
 import {useTheme} from "../../composables/useTheme";
@@ -26,6 +27,7 @@ const FIXTURES: Record<string, Component> = {
     "suggestion-menu": SuggestionMenuFixture,
     "dialog-surfaces": DialogSurfacesFixture,
     "tabs-scroll": TabsScrollFixture,
+    "tooltip-trigger": TooltipTriggerFixture,
 };
 
 const route = useRoute();

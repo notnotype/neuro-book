@@ -48,69 +48,69 @@ function handlePickHighlight(value: string | null): void {
 </script>
 
 <template>
-    <Popover v-model:open="open" :side="side" align="center" :label="t('studio.editor.tools.colorMenu')">
-        <template #trigger>
-            <!-- Tooltip 直接套在 Popover 触发器里会吞掉点击，隔一层容器；reka 的 aria-haspopup 因此落在这层容器上，按钮自己再写一份。 -->
-            <span class="set-tip-host" :tabindex="disabled ? 0 : undefined">
-                <Tooltip :text="t('studio.editor.tools.colorMenu')" :disabled="open">
-                    <IconButton
-                        icon-class="i-lucide-palette"
-                        :size="buttonSize"
-                        :variant="hasActiveColor ? 'accent' : 'default'"
-                        :disabled="disabled"
-                        :aria-label="t('studio.editor.tools.colorMenu')"
-                        :aria-pressed="hasActiveColor"
-                        data-editor-action="color"
-                        aria-haspopup="dialog"
-                        :aria-expanded="open"
-                        data-studio-tool="color"
-                        @mousedown.prevent
-                    />
-                </Tooltip>
-            </span>
-        </template>
+    <!-- 外层的提示只在禁用（只读）时启用：禁用的按钮收不到指针与焦点，原因由这层可聚焦的 span 给出。 -->
+    <Tooltip :text="t('studio.editor.tools.readonlyReason')" :disabled="!disabled">
+        <span class="set-tip-host" :tabindex="disabled ? 0 : undefined">
+            <Popover v-model:open="open" :side="side" align="center" :label="t('studio.editor.tools.colorMenu')">
+                <template #trigger>
+                    <Tooltip :text="t('studio.editor.tools.colorMenu')" :disabled="open">
+                        <IconButton
+                            icon-class="i-lucide-palette"
+                            :size="buttonSize"
+                            :variant="hasActiveColor ? 'accent' : 'default'"
+                            :disabled="disabled"
+                            :aria-label="t('studio.editor.tools.colorMenu')"
+                            :aria-pressed="hasActiveColor"
+                            data-editor-action="color"
+                            data-studio-tool="color"
+                            @mousedown.prevent
+                        />
+                    </Tooltip>
+                </template>
 
-        <!--
-            Esc 在这里再收一次：焦点落在色块上时色块的提示（nb-ui 的 ColorSwatches 自带，调用方关不掉）随焦点冒出来，成了最上层，
-            reka 把第一次 Esc 给了它，色板要按两次才收起。按键事件仍会冒泡到这里，直接关色板；色板一卸载，提示随它一起没了。
-        -->
-        <div
-            class="set-color-panel"
-            :class="{'set-color-panel--touch': touch}"
-            data-editor-color-panel
-            @mousedown.prevent
-            @keydown.esc="open = false"
-        >
-            <div class="set-color-group">
-                <span class="set-color-label">{{ t("studio.editor.tools.colorText") }}</span>
-                <ColorSwatches
-                    :model-value="currentTextColor"
-                    :colors="textOptions"
-                    :auto-label="t('studio.editor.tools.colorAuto')"
-                    auto-color="var(--page-ink)"
-                    :label="t('studio.editor.tools.colorText')"
-                    :size="touch ? 'touch' : 'sm'"
-                    :disabled="disabled"
-                    data-editor-text-swatches
-                    @pick="handlePickText"
-                />
-            </div>
-            <Separator />
-            <div class="set-color-group">
-                <span class="set-color-label">{{ t("studio.editor.tools.colorHighlight") }}</span>
-                <ColorSwatches
-                    :model-value="currentHighlightColor"
-                    :colors="highlightOptions"
-                    :auto-label="t('studio.editor.tools.colorClear')"
-                    :label="t('studio.editor.tools.colorHighlight')"
-                    :size="touch ? 'touch' : 'sm'"
-                    :disabled="disabled"
-                    data-editor-highlight-swatches
-                    @pick="handlePickHighlight"
-                />
-            </div>
-        </div>
-    </Popover>
+                <!--
+                    Esc 在这里再收一次：焦点落在色块上时色块的提示（nb-ui 的 ColorSwatches 自带，调用方关不掉）随焦点冒出来，成了最上层，
+                    reka 把第一次 Esc 给了它，色板要按两次才收起。按键事件仍会冒泡到这里，直接关色板；色板一卸载，提示随它一起没了。
+                -->
+                <div
+                    class="set-color-panel"
+                    :class="{'set-color-panel--touch': touch}"
+                    data-editor-color-panel
+                    @mousedown.prevent
+                    @keydown.esc="open = false"
+                >
+                    <div class="set-color-group">
+                        <span class="set-color-label">{{ t("studio.editor.tools.colorText") }}</span>
+                        <ColorSwatches
+                            :model-value="currentTextColor"
+                            :colors="textOptions"
+                            :auto-label="t('studio.editor.tools.colorAuto')"
+                            auto-color="var(--page-ink)"
+                            :label="t('studio.editor.tools.colorText')"
+                            :size="touch ? 'touch' : 'sm'"
+                            :disabled="disabled"
+                            data-editor-text-swatches
+                            @pick="handlePickText"
+                        />
+                    </div>
+                    <Separator />
+                    <div class="set-color-group">
+                        <span class="set-color-label">{{ t("studio.editor.tools.colorHighlight") }}</span>
+                        <ColorSwatches
+                            :model-value="currentHighlightColor"
+                            :colors="highlightOptions"
+                            :auto-label="t('studio.editor.tools.colorClear')"
+                            :label="t('studio.editor.tools.colorHighlight')"
+                            :size="touch ? 'touch' : 'sm'"
+                            :disabled="disabled"
+                            data-editor-highlight-swatches
+                            @pick="handlePickHighlight"
+                        />
+                    </div>
+                </div>
+            </Popover>
+        </span>
+    </Tooltip>
 </template>
 
 <style scoped>

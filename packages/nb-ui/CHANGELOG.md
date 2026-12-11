@@ -55,3 +55,4 @@
 - 单选圆钮与复选方框对齐标签第一行；`ContextMenu` 打开时才挂上也夹回视口并聚焦首项；`Field` 出错时读屏用的元素挪到控件之前，控件下面不再多出间距。
 - `Switch` 没有文字时保留调用方传的 `aria-describedby`。
 - `Drawer` 同时给 `title` 与 `header` 插槽时，读屏名称与描述照常取 `title`、`description`，控制台不再告警缺 `DrawerTitle`。
+- `Popover` 的 `trigger` 插槽、`DropdownMenu` 的默认插槽里可以直接放 `Tooltip`：以前点击打不开浮层，要在中间多包一层元素。现在 `Tooltip` 把收到的属性与监听交给里面的按钮，浮层按它定位，关闭后焦点还给它。

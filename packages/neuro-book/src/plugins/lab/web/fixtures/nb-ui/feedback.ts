@@ -2,7 +2,7 @@
 
 import {h} from "vue";
 
-import {Button as NbButton} from "@notnotype/nb-ui/components";
+import {Button as NbButton, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
 import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
@@ -184,10 +184,12 @@ export const feedbackFixtures: LabFixture[] = [
     }),
     defineSubjectFixture<typeof Popover>({
         component: "Popover",
-        slotPresets: {trigger: trigger("字数目标"), default: paragraph("今天的目标：3000 字。已写 1240 字。")},
+        // `tooltip` 场景把提示直接夹在触发器与按钮之间（nb-ui Tooltip 同名 .md 的“放在别的触发器里”）。
+        slotPresets: {trigger: (scene) => (scene === "tooltip" ? h(NbTooltip, {text: "今天还差 1760 字"}, trigger("字数目标")) : trigger("字数目标")()), default: paragraph("今天的目标：3000 字。已写 1240 字。")},
         scenes: [
             {id: "default", label: "点击打开", input: {props: {side: "bottom", align: "start", arrow: true, modal: false}, model: {open: false}, slots: {trigger: true, default: true}}},
             {id: "open", label: "已打开（上方）", input: {props: {side: "top", align: "center", arrow: false}, model: {open: true}, slots: {trigger: true, default: true}}},
+            {id: "tooltip", label: "触发按钮带悬停提示", input: {props: {side: "bottom", align: "start", arrow: false}, model: {open: false}, slots: {trigger: true, default: true}}},
         ],
         subject: nbUiSubject("Popover"),
     }),

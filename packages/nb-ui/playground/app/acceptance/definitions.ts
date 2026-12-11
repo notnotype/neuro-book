@@ -57,6 +57,13 @@ export const ACCEPTANCE_DEFINITIONS: Record<string, LabComponentDefinition> = {
         controls: [],
         events: [],
     },
+    "tooltip-trigger": {
+        id: "tooltip-trigger",
+        label: "浮层触发器里的 Tooltip",
+        scenes: [{id: "default", label: "Popover 与 DropdownMenu"}],
+        controls: [],
+        events: [],
+    },
     "checkbox-focus": {
         id: "checkbox-focus",
         label: "Checkbox",

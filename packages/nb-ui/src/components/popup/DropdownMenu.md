@@ -18,7 +18,7 @@
 
 ## 交互
 
-- 默认插槽内容是触发器；点击或由上游菜单原语支持的键盘操作打开/关闭菜单。组件不锁定页面指针事件（`modal` 为 `false`）。
+- 默认插槽内容是触发器；点击或由上游菜单原语支持的键盘操作打开/关闭菜单。组件不锁定页面指针事件（`modal` 为 `false`）。触发按钮要带悬停提示时，默认插槽里直接放 `Tooltip` 包着按钮（见 [`Tooltip`](../feedback/Tooltip.md#放在别的触发器里)）。
 - 点击普通叶子项发出 `select`，传该项的 `id`；禁用项不发出，带 `children` 的父项只展开子菜单，不选择自己。
 - 有 `description` 的项：读屏念“名称，说明”（说明那一格的 id 在 `aria-describedby` 里）；`title` 仍写在 `aria-description` 与原生提示上，两者互不覆盖。说明不进首字母跳转（跳转只看 `label`）。
 - `type: "radio"` 或 `"checkbox"` 的项分别使用对应 menuitem 语义并显示 `checked`；组件只读 `checked`，选择后仍由宿主更新输入数据，不在内部切换。

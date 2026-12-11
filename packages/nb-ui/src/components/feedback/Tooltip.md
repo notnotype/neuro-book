@@ -16,6 +16,27 @@
 - 点击触发器不会主动关闭当前提示；Escape 关闭提示。详细 hover/focus 状态切换由 Reka Tooltip 原语提供。
 - 提示不是交互面板，不应把按钮等可操作内容放入 `content` 插槽。
 
+## 放在别的触发器里
+
+`Popover` 的 `trigger` 插槽、`DropdownMenu` 的默认插槽里可以直接放 `Tooltip`，`Tooltip` 里再放按钮，不用多包一层元素：
+
+```vue
+<DropdownMenu :items="items">
+    <Tooltip text="对齐方式">
+        <IconButton icon-class="i-lucide-align-left" aria-label="对齐方式" />
+    </Tooltip>
+</DropdownMenu>
+```
+
+`Tooltip` 收到的属性与监听原样交给默认插槽里的那个元素：父级触发器的点击与键盘处理、`id`、`aria-haspopup`、`aria-expanded`、`aria-controls` 都落在按钮上，浮层按它定位，关闭后焦点还给它。
+
+两点要自己处理：
+
+- 按钮上的 `data-state` 是提示自己的开合状态，不是父级浮层的；要按浮层开合改外观时读 `aria-expanded`。
+- 提示开着时它是最上层，Esc 先收它。要求一次 Esc 就收起浮层时，把浮层的开合绑到 `disabled` 上。
+
+禁用的原生按钮收不到指针与焦点，提示不会出现。禁用时仍要说明原因的，另用一个只在禁用时启用的 `Tooltip` 包一层可聚焦的元素，整个套在 `DropdownMenu`（或 `Popover`）外面，里面的写法不变。不要把这层元素夹在父级触发器与按钮之间：父级触发器的属性会落到它上面，而不是按钮上。
+
 ## 数据
 
 ```ts
@@ -46,7 +67,7 @@ interface TooltipSlots {
 }
 ```
 
-组件没有 expose API。attrs 按 Vue 默认行为落在组件根部（TooltipProvider）；不保证透传到实际触发器或浮层。
+组件没有 expose API。attrs 与监听交给默认插槽里的触发元素（见“放在别的触发器里”），不落到浮层上。
 
 ## 状态与边界
 
@@ -55,7 +76,7 @@ interface TooltipSlots {
 ## 不支持
 
 - 不提供 `open` 双向受控 prop 或状态变化事件；只有单向的 `forceOpen`（强制显示）。
-- 不提供箭头、可交互内容、触发器合成或自定义浮层 class。
+- 不提供箭头、可交互内容或自定义浮层 class。
 
 ## 上游边界
 
