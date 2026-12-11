@@ -180,7 +180,7 @@ export interface CommandContext<C> {
     readonly site: SiteSettings;
     readonly log: ModuleLog;
     readonly clock: Clock;
-    /** 按 `SiteCommand.arguments` 与 `options` 声明的名字取值；可选的没给时为 undefined。 */
+    /** 按 `SiteCommand.arguments`、`options` 与 `flags` 声明的名字取值；可选的没给时为 undefined。 */
     readonly args: Readonly<Record<string, string | undefined>>;
     /** 第一次收到 `SIGTERM` 或 `SIGINT` 时 abort。命令收手的写法见 `SiteCommand`。 */
     readonly signal: AbortSignal;
@@ -208,6 +208,8 @@ export interface SiteCommand<C> {
     readonly arguments?: readonly {readonly name: string; readonly required: boolean}[];
     /** 带一个值的选项 `--<name> <value>`；名字是小写加连字符，不能与 `arguments` 重名。 */
     readonly options?: readonly {readonly name: string; readonly required: boolean}[];
+    /** 不带值的开关 `--<name>`；给了的在 `args` 里取到 `"true"`。不能与 `arguments`、`options` 重名。 */
+    readonly flags?: readonly string[];
     /** 成功时 resolve 为 undefined；预料之中的失败 resolve 为 `CommandFailure`，进程以 1 退出。 */
     run(context: CommandContext<C>): Promise<CommandFailure | undefined>;
 }

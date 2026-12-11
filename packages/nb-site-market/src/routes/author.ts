@@ -1,13 +1,14 @@
 import type {Context, Hono} from "hono";
 
 import type {AuthenticatedUser} from "@notnotype/nb-site-bff";
-import {ChangeRepositoryRequest, CreatePublisherRequest, RegisterPluginRequest, type MarketMeResponse} from "@notnotype/nb-site-market-contract";
+import {AuthorRemovalRequest, ChangeRepositoryRequest, CreatePublisherRequest, RegisterPluginRequest, type MarketMeResponse} from "@notnotype/nb-site-market-contract";
 
-import {MarketFailure, readJsonBody} from "../errors";
+import {MarketFailure, readJsonBody, readOptionalJsonBody} from "../errors";
 import {changeRepository, checkNow, recheckVersion} from "../manual-check";
+import {delistPlugin, withdrawVersion} from "../moderation";
 import {pluginDetail, pluginSummary, readPlugin, type PluginRow} from "../plugin-views";
 import {claimPublisher, publishersOf, publisherView, readPublisher} from "../publishers";
-import {deleteUnverifiedPlugin, registerPlugin} from "../registration";
+import {deleteUnverifiedPlugin, registerPlugin, requireOwnPlugin} from "../registration";
 import type {RouteContext} from "./context";
 
 export function mountAuthorRoutes(api: Hono, context: RouteContext): void {
@@ -76,6 +77,25 @@ export function mountAuthorRoutes(api: Hono, context: RouteContext): void {
         const {repository} = await readJsonBody(c, ChangeRepositoryRequest);
         changeRepository(manual(user.userId), c.req.param("id"), repository);
         return c.json(detail(readPlugin(db, c.req.param("id"))!));
+    });
+
+    // 撤下与下架是收回自己的东西：冻结时也能做。
+    api.post("/plugins/:id/versions/:version/withdraw", async (c) => {
+        const {reason} = await readOptionalJsonBody(c, AuthorRemovalRequest);
+        const user = await writer(c);
+        const {id} = requireOwnPlugin(db, user.userId, c.req.param("id"));
+        withdrawVersion(db, id, c.req.param("version"), user.userId, reason ?? null);
+        context.publish();
+        return c.body(null, 204);
+    });
+
+    api.post("/plugins/:id/delist", async (c) => {
+        // 作者给的理由没有读者（审计只记管理员与命令行），只核对形状。
+        await readOptionalJsonBody(c, AuthorRemovalRequest);
+        const user = await writer(c);
+        delistPlugin(db, requireOwnPlugin(db, user.userId, c.req.param("id")).id);
+        context.publish();
+        return c.body(null, 204);
     });
 
     api.delete("/plugins/:id", async (c) => {

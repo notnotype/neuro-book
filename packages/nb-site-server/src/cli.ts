@@ -44,7 +44,7 @@ function checkModules(modules: readonly SiteModule[]): void {
                 groups.add(command.group);
                 grouped.add(full);
             }
-            const declared = [...(command.arguments ?? []), ...(command.options ?? [])].map((item) => item.name);
+            const declared = [...(command.arguments ?? []), ...(command.options ?? [])].map((item) => item.name).concat(command.flags ?? []);
             if (new Set(declared).size !== declared.length) throw new Error(`command ${full} of module ${module.name} declares a name twice`);
         }
     }
@@ -99,12 +99,18 @@ export async function runCli(argv: readonly string[], modules: readonly SiteModu
                     // commander 把 `--public-key` 存成 `publicKey`；模块按声明的名字取。
                     return {name: option.name, key: built.attributeName()};
                 });
+                const flags = (command.flags ?? []).map((name) => {
+                    const built = new Option(`--${name}`);
+                    sub.addOption(built);
+                    return {name, key: built.attributeName()};
+                });
                 sub.action(async (...values: unknown[]) => {
                     // commander 把位置参数按声明的顺序放在最前面，随后是选项对象与命令对象。
-                    const given = values[declared.length] as Readonly<Record<string, string | undefined>>;
+                    const given = values[declared.length] as Readonly<Record<string, string | true | undefined>>;
                     const args = Object.fromEntries([
                         ...declared.map((argument, index) => [argument.name, values[index] as string | undefined]),
-                        ...options.map((option) => [option.name, given[option.key]]),
+                        ...options.map((option) => [option.name, given[option.key] as string | undefined]),
+                        ...flags.map((flag) => [flag.name, given[flag.key] === true ? "true" : undefined]),
                     ]);
                     result = await runModuleCommand(process.env, module, command, args, log, lifecycle);
                 });

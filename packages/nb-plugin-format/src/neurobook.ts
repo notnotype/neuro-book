@@ -14,6 +14,8 @@ import {npmVersions} from "./versions";
 
 // 市场服务端判断发布者名要用的两个规则，从这里转出，它不必直接依赖内核。
 export {isIdSegment, isReservedPublisher} from "@notnotype/nb-runtime/plugin-manifest";
+// 封禁的版本范围按读索引时同一套写法核对。
+export {npmVersions};
 export {MARKETPLACE_SIGNATURE};
 
 export const NEUROBOOK_PLATFORM: PluginPlatform = {engine: "neurobook", reservedPublishers: ["nbook"]};

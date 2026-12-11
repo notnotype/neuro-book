@@ -1,10 +1,24 @@
 import type {Context, Hono} from "hono";
 import {Value} from "typebox/value";
 
-import {AdminReasonRequest, ApproveSourceRequest, ApproveVersionsRequest, AuditListQuery} from "@notnotype/nb-site-market-contract";
+import {assertAdminTxFresh} from "@notnotype/nb-site-bff";
+import {AdminReasonRequest, ApproveSourceRequest, ApproveVersionsRequest, AuditListQuery, CreateBanRequest, TransferPublisherRequest} from "@notnotype/nb-site-market-contract";
 
 import {listAudit} from "../audit";
-import {MarketFailure, readJsonBody} from "../errors";
+import {failBff, MarketFailure, readJsonBody} from "../errors";
+import {
+    addBan,
+    adminDelist,
+    adminWithdraw,
+    freezePublisher,
+    listBans,
+    releasePlugin,
+    restorePlugin,
+    revokeBan,
+    transferPublisher,
+    unfreezePublisher,
+    type Operator,
+} from "../moderation";
 import {listNameAlerts} from "../publishers";
 import {approveSource, approveVersions, rejectSource, rejectVersion, reviewQueue, type Review} from "../review";
 import type {RouteContext} from "./context";
@@ -49,6 +63,64 @@ export function mountAdminRoutes(api: Hono, context: RouteContext): void {
         const {reason} = await readJsonBody(c, AdminReasonRequest);
         rejectSource(await reviewer(c), c.req.param("id"), reason);
         return c.body(null, 204);
+    });
+
+    /** 处置接口共用：复核管理员、执行、发布、回 204。 */
+    const act = async (c: Context, work: (operator: Operator, userId: number) => void): Promise<Response> => {
+        const {admin, now} = await reviewer(c);
+        work({db, now, actor: {kind: "admin", userId: admin.userId}, confirm: () => assertAdminTxFresh(db, admin, failBff)}, admin.userId);
+        context.publish();
+        return c.body(null, 204);
+    };
+
+    api.post("/admin/plugins/:id/versions/:version/withdraw", async (c) => {
+        const {reason} = await readJsonBody(c, AdminReasonRequest);
+        return act(c, (operator, userId) => adminWithdraw(operator, c.req.param("id"), c.req.param("version"), userId, reason));
+    });
+
+    api.post("/admin/plugins/:id/delist", async (c) => {
+        const {reason} = await readJsonBody(c, AdminReasonRequest);
+        return act(c, (operator) => adminDelist(operator, c.req.param("id"), reason));
+    });
+
+    api.post("/admin/plugins/:id/restore", (c) => act(c, (operator) => restorePlugin(operator, c.req.param("id"))));
+
+    api.post("/admin/plugins/:id/release", (c) => act(c, (operator) => releasePlugin(operator, c.req.param("id"))));
+
+    api.get("/admin/bans", async (c) => {
+        await bff.requireAdmin(c);
+        c.header("Cache-Control", "private, no-store");
+        return c.json(listBans(db));
+    });
+
+    api.post("/admin/bans", async (c) => {
+        const input = await readJsonBody(c, CreateBanRequest);
+        const {admin, now} = await reviewer(c);
+        const ban = addBan({db, now, actor: {kind: "admin", userId: admin.userId}, confirm: () => assertAdminTxFresh(db, admin, failBff)}, input);
+        context.publish();
+        return c.json(ban, 201);
+    });
+
+    api.post("/admin/bans/:id/revoke", async (c) => {
+        const {reason} = await readJsonBody(c, AdminReasonRequest);
+        const id = c.req.param("id");
+        if (!/^[1-9][0-9]{0,14}$/u.test(id)) throw new MarketFailure("not_found", "ban not found");
+        return act(c, (operator) => revokeBan(operator, Number(id), reason));
+    });
+
+    api.post("/admin/publishers/:name/freeze", async (c) => {
+        const {reason} = await readJsonBody(c, AdminReasonRequest);
+        return act(c, (operator, userId) => freezePublisher(operator, c.req.param("name"), userId, reason));
+    });
+
+    api.post("/admin/publishers/:name/unfreeze", async (c) => {
+        const {reason} = await readJsonBody(c, AdminReasonRequest);
+        return act(c, (operator) => unfreezePublisher(operator, c.req.param("name"), reason));
+    });
+
+    api.post("/admin/publishers/:name/transfer", async (c) => {
+        const {username} = await readJsonBody(c, TransferPublisherRequest);
+        return act(c, (operator) => transferPublisher(operator, c.req.param("name"), username));
     });
 
     api.get("/admin/name-alerts", async (c) => {

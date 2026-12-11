@@ -98,6 +98,8 @@ export class IndexPublisher {
 
     /** 启动时读盘上那一对；对不上（写了一半、被改过、换过钥）就当没发布过。 */
     load(): void {
+        // 恢复命令用它验签。库里已经有时不改：换钥要有意识地做。
+        if (readMeta(this.deps.db, "public_key") === null) writeMeta(this.deps.db, "public_key", this.deps.publicKey.text);
         let index: Uint8Array;
         let signature: Uint8Array;
         try {

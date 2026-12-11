@@ -8,6 +8,9 @@
 
 import type {Context, Hono, MiddlewareHandler} from "hono";
 
+import type {FirstPartySessionCheckResponse} from "@notnotype/nb-site-identity-contract";
+
+import {introspectGrant} from "./backchannel";
 import {mountAuthRoutes} from "./oidc";
 import {resolveSession} from "./session";
 import type {AuthenticatedUser, BffOptions, SessionMode} from "./types";
@@ -30,6 +33,8 @@ export interface Bff {
     requireUser(c: Context): Promise<AuthenticatedUser>;
     /** 实时复核；不是管理员抛 `forbidden`。写操作另在事务里调 `assertAdminTxFresh`。 */
     requireAdmin(c: Context): Promise<AuthenticatedUser>;
+    /** 不经请求直接问账号站一个派生授权还作不作数（定时复核用）。账号站不可达或回答读不懂时抛 `unavailable`。 */
+    checkGrant(grantId: string): Promise<FirstPartySessionCheckResponse>;
 }
 
 export function createBff(options: BffOptions): Bff {
@@ -48,6 +53,7 @@ export function createBff(options: BffOptions): Bff {
             await next();
         },
         resolveSession: (c, mode) => resolveSession(options, c, mode),
+        checkGrant: (grantId) => introspectGrant(options, grantId),
         requireUser: (c) => required(c, "checked"),
         requireAdmin: async (c) => {
             const user = await required(c, "admin_realtime");

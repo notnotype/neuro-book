@@ -1,0 +1,129 @@
+import {describe, expect, it} from "bun:test";
+
+import {banEntry} from "./publish/index-file";
+import {recheckAccounts, recordGrant, writeAccount} from "./accounts";
+import {listAudit} from "./audit";
+import {addBan, adminWithdraw, releasePlugin, revokeBan, transferPublisher, type Operator} from "./moderation";
+import {claimPublisher, readPublisher} from "./publishers";
+import {includeVersion, insertBan, insertPlugin, openMarketDb} from "./testing/db";
+
+const NOW = Date.parse("2026-12-11T00:00:00.000Z");
+const LIMIT = 2 * 1024 * 1024;
+
+const operator = (db: ReturnType<typeof openMarketDb>, overrides: Partial<Operator> = {}): Operator => ({db, actor: {kind: "admin", userId: 9}, now: NOW, confirm: () => {}, ...overrides});
+const actions = (db: ReturnType<typeof openMarketDb>): string[] => listAudit(db, {}).items.map((item) => item.action);
+const code = (value: string) => expect.objectContaining({code: value});
+
+describe("处置（site.market 输出 18、19、21）", () => {
+    it("生效中的封禁合计到上限时拒绝新增，撤销之后又能加；撤销过的不占额度", () => {
+        const db = openMarketDb();
+        const reason = "x".repeat(500);
+        const bytes = Buffer.byteLength(JSON.stringify(banEntry({id: "a.b", versions: "*", reason, at: NOW}))) + 1;
+        db.transaction(() => {
+            for (let used = 0; used + bytes <= LIMIT; used += bytes) insertBan(db, "a.b", "*", reason, NOW);
+        })();
+        const input = {id: "c.d", versions: "<2.0.0", reason};
+        expect(() => addBan(operator(db), input)).toThrow(code("ban_limit"));
+        expect(actions(db)).toEqual([]);
+
+        revokeBan(operator(db), 1, "解除");
+        expect(addBan(operator(db), input)).toMatchObject({pluginId: "c.d", versions: "<2.0.0"});
+        expect(actions(db)).toEqual(["add_ban", "revoke_ban"]);
+    });
+
+    it.each([
+        ["插件 id", {id: "noDot", versions: "*", reason: "r"}],
+        ["版本范围", {id: "a.b", versions: "latest", reason: "r"}],
+        ["只有空白的范围", {id: "a.b", versions: " ", reason: "r"}],
+    ])("写法不对的封禁不收：%s", (_name, input) => {
+        expect(() => addBan(operator(openMarketDb()), input)).toThrow(code("bad_request"));
+    });
+
+    it("管理员的会话复核过期时整个操作不生效", () => {
+        const db = openMarketDb();
+        insertPlugin(db, "alice.demo");
+        includeVersion(db, "alice.demo", "1.0.0");
+        const stale = operator(db, {
+            confirm: () => {
+                throw new Error("stale");
+            },
+        });
+        expect(() => adminWithdraw(stale, "alice.demo", "1.0.0", 9, "r")).toThrow("stale");
+        expect(db.query(`SELECT state FROM versions`).get()).toEqual({state: "included"});
+        expect(actions(db)).toEqual([]);
+    });
+
+    it("撤下只对已收录的版本；验证过的登记释放不了", () => {
+        const db = openMarketDb();
+        insertPlugin(db, "alice.demo");
+        includeVersion(db, "alice.demo", "1.0.0");
+        adminWithdraw(operator(db), "alice.demo", "1.0.0", 9, "r");
+        expect(() => adminWithdraw(operator(db), "alice.demo", "1.0.0", 9, "r")).toThrow(code("review_stale"));
+        db.query(`UPDATE plugins SET verified = 1`).run();
+        expect(() => releasePlugin(operator(db), "alice.demo")).toThrow(code("forbidden"));
+    });
+
+    it("转让要对方登录过、没被封禁、名下有空位；转让同时解冻", () => {
+        const db = openMarketDb();
+        claimPublisher(db, 1, "alice", NOW);
+        db.query(`UPDATE publishers SET state = 'frozen'`).run();
+        expect(() => transferPublisher(operator(db), "alice", "bob")).toThrow(code("not_found"));
+        writeAccount(db, {id: 2, username: "bob", displayName: "Bob", role: "user"}, NOW);
+        for (const name of ["one", "two", "three"]) claimPublisher(db, 2, name, NOW);
+        expect(() => transferPublisher(operator(db), "alice", "bob")).toThrow(code("publisher_limit"));
+        writeAccount(db, {id: 3, username: "carol", displayName: "Carol", role: "user"}, NOW);
+        transferPublisher(operator(db), "alice", "Carol");
+        expect(readPublisher(db, "alice")).toMatchObject({owner_user_id: 3, state: "active"});
+    });
+});
+
+describe("账号复核（site.market 输出 4）", () => {
+    const DAY = 24 * 3_600_000;
+
+    function owners() {
+        const db = openMarketDb();
+        for (const [id, name] of [[1, "alice"], [2, "bob"]] as const) {
+            writeAccount(db, {id, username: name, displayName: name, role: "user"}, NOW);
+            recordGrant(db, {userId: id, grantId: `grant-${name}`, issuedAt: NOW});
+            claimPublisher(db, id, name, NOW);
+        }
+        return db;
+    }
+    const check = (db: ReturnType<typeof openMarketDb>, now: number, answer: (grantId: string) => Promise<{active: false; reason: "banned" | "consent_required"}>) => {
+        const asked: string[] = [];
+        const done = recheckAccounts({
+            db,
+            clock: {now: () => now},
+            log: {info: () => {}, warn: () => {}, error: () => {}},
+            bff: {
+                checkGrant: (grantId) => {
+                    asked.push(grantId);
+                    return answer(grantId);
+                },
+            },
+        });
+        return done.then(() => asked);
+    };
+    const states = (db: ReturnType<typeof openMarketDb>) => [readPublisher(db, "alice")!.state, readPublisher(db, "bob")!.state];
+
+    it("封禁的冻结发布者，别的失效原因不冻结", async () => {
+        const db = owners();
+        await check(db, NOW, async (grantId) => ({active: false, reason: grantId === "grant-alice" ? "banned" : "consent_required"}));
+        expect(states(db)).toEqual(["frozen", "active"]);
+        expect(actions(db)).toEqual(["freeze_publisher"]);
+    });
+
+    it("账号站问不到时这一轮停下，谁都不冻结", async () => {
+        const db = owners();
+        const asked = await check(db, NOW, () => Promise.reject(new Error("down")));
+        expect(asked).toHaveLength(1);
+        expect(states(db)).toEqual(["active", "active"]);
+    });
+
+    it("凭证过期超过一天后不再拿它去问", async () => {
+        const db = owners();
+        const answer = async () => ({active: false, reason: "banned"}) as const;
+        expect(await check(db, NOW + 15 * DAY + 1, answer)).toEqual([]);
+        expect(await check(db, NOW + 15 * DAY - 1, answer)).toHaveLength(2);
+    });
+});

@@ -10,6 +10,7 @@ import {Hono, type Context} from "hono";
 import {MARKET_API_PREFIX, MARKET_AUTH_PREFIX, MARKET_INDEX_PATH, MARKET_SIGNATURE_PATH, type MarketMetaResponse} from "@notnotype/nb-site-market-contract";
 import {createDualRateLimiter} from "@notnotype/nb-site-rate-limit";
 
+import {recheckAccounts} from "./accounts";
 import {createMarketBff} from "./auth";
 import {Checker} from "./collect/checker";
 import type {MarketConfig} from "./config";
@@ -26,6 +27,7 @@ import {readSigningKey} from "./signing-key";
 
 export {listMarketBackupBlobs, prepareMarketBackupCopy} from "./backup";
 export {runCheckWorker} from "./collect/worker";
+export {marketCommands, type MarketCommand} from "./commands";
 export {isMarketEnabled, parseMarketConfig, type MarketConfig, type MarketConfigProblem} from "./config";
 export type {MarketLog} from "./log";
 export {marketMigrations} from "./migrations";
@@ -54,6 +56,8 @@ export interface MarketModuleHandle {
     readonly mounts: readonly {readonly prefix: string; readonly app: Hono}[];
     /** 把到期的插件排进检查。 */
     poll(): void;
+    /** 向账号站复核各发布者属主；定时调用。 */
+    recheckAccounts(): Promise<void>;
     /** 停止信号到时调用：中止在途的请求与子进程，不再开新的检查。 */
     stop(): void;
     /** 等在途的检查收尾；之后才能关库。 */
@@ -157,6 +161,10 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
             {prefix: MARKET_SIGNATURE_PATH, app: files.signature},
         ],
         poll: () => checker.poll(),
+        recheckAccounts: async () => {
+            await recheckAccounts({db: init.db, bff, clock: init.clock, log: init.log});
+            publisher.publishNow();
+        },
         stop: () => checker.stop(),
         close: () => checker.close(),
         publish: () => publisher.publishNow(),
