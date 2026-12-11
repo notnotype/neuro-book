@@ -23,10 +23,19 @@ updated: 2026-12-11
 
 合同：新能力，提案接受后另写 Spec；客户端合同 `runtime.plugin-marketplace` 只在协议需要改格式时动。
 
+## 已定的事（开发者 2026-12-11，对 [讨论稿](discussion.md) 的答复）
+
+1. 作者要先在 NeuroBook 官方站（账号站）注册账号才能发布；登记 GitHub 仓库、市场定时取 Release 的目录型做法照推荐。
+2. 包的存放两种都支持：市场可以存副本并自己提供下载，但流量有限，这个功能先做好、不开；默认用外链，索引里的下载地址指向 GitHub 等原处。
+3. 审核同意推荐：自动检查全过才收录；一个插件第一次收录前要管理员批准，之后的版本自动收录；管理员可下架、封禁；不跑杀毒。
+4. 第一版就要签名：允许外链，包从别人的地方下载。主会话补充：外链包的完整性已由索引里的 sha256 钉住，签名要保护的是索引本身（经镜像、CDN 或被篡改的服务器取到的索引），所以签索引即可，包不另签。
+5. 其余（范围只上插件、发布者名规则、索引沿用 v1 单文件、评分评论不做、作为 `nb-site-server` 的 `market` 模块）按推荐。
+6. 后续任务：NeuroBook 插件界面的 UI 重做与优化（[t05](../t05-plugin-page-ui-redo/README.md)）、官方市场站的前端（[t04](../t04-market-site-frontend/README.md)）；另由本 Task 的结论拆出服务端（[t02](../t02-market-server/README.md)）与客户端验签（[t03](../t03-client-index-signature/README.md)）。
+
 ## 当前状态
 
-2026-12-11 开工。官方站现状与各家市场服务端做法已调研（[调研](../../research/2026-12-11-marketplace-server-survey.md)），推荐写在 [讨论稿](discussion.md)，等开发者定第 2、4、5、7 条。
+2026-12-11 开工。官方站现状与各家市场服务端做法已调研（[调研](../../research/2026-12-11-marketplace-server-survey.md)），推荐写在 [讨论稿](discussion.md)，开发者已答复（见上）；正在写提案。
 
 ## 下一步
 
-开发者定了讨论稿的四条以后，把结论按编号写进本文件的“已定的事”，再写提案。
+写提案 `docs/proposals/official-plugin-market.md`，要点先给开发者看，确认后提交并审查，接受后写 ADR 与 planned Spec。

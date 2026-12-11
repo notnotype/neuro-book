@@ -29,3 +29,7 @@ updated: 2026-12-11
 | Task | 内容 |
 |---|---|
 | [t01](tasks/t01-requirements-and-protocol/README.md) | 需求与市场协议讨论，产出提案 |
+| [t02](tasks/t02-market-server/README.md) | 官方市场服务端模块 |
+| [t03](tasks/t03-client-index-signature/README.md) | 客户端校验官方索引的签名 |
+| [t04](tasks/t04-market-site-frontend/README.md) | 官方市场站的前端（设计评审） |
+| [t05](tasks/t05-plugin-page-ui-redo/README.md) | NeuroBook 插件界面的 UI 重做与优化（设计评审） |
