@@ -15,16 +15,17 @@ updated: 2026-12-11
 
 ## 当前状态
 
-2026-12-11 实施计划写好并审过一轮，**没有写任何代码**。同日开发者定：[plan.md](plan.md) 第 12 节的 K 项都按推荐（Spec 要改的地方见第 4 节）；账号状态查询接口与子进程系统级隔离另开 [t06](../t06-account-status-lookup/README.md)、[t07](../t07-ingest-sandbox/README.md)。现在对修订后的计划做深入审查（Opus 与 omp，开发者同意了预算）。
+2026-12-11 开发者定：[plan.md](plan.md) 第 12 节的 K 项都按推荐（Spec 要改的地方见第 4 节）；账号状态查询接口与子进程系统级隔离另开 [t06](../t06-account-status-lookup/README.md)、[t07](../t07-ingest-sandbox/README.md)。计划审过两轮、Spec 已改（S0）。实施在分支 `feat/w00065-official-plugin-market`：S3 做完（`da5b47d55`），S1 由子代理在另一个分支上做。
 
 - 计划：[plan.md](plan.md)，切片细节在 `plan/`。
 - 计划审查（Sonnet）：[plan-review-r1.txt](evidences/plan-review-r1.txt)，阻断 2、重要 17、建议 7；[逐条处理](evidences/plan-review-r1-handling.txt)：改 25 条、部分改 1 条。
 - 只拿到目标的独立设计：[design-alt.txt](evidences/design-alt.txt)，对照在计划第 11 节。
-- 修订后的计划：深入审查进行中。
+- 深入审查（Opus）：[plan-review-r2-opus.txt](evidences/plan-review-r2-opus.txt)，阻断 1、重要 7、建议 7，全部改进计划。omp 的一份还在后台跑。
+- S3 验证：官方站四个包受影响的测试与类型检查通过；子进程基线内存见 [worker-baseline-memory.txt](evidences/worker-baseline-memory.txt)。
 
 ## 下一步
 
-1. 处理深入审查的发现，改计划。
-2. S0 改 Spec，之后按计划第 6 节实施。t03 已合入 master（`8c8494e65`），分支从 master 接着开。
+1. 合入 S1，做 S2、S4 到 S8。
+2. omp 的审查报告回来后对照当前计划处理，修正单独提交。
 
 上线前要开发者亲自做的事列在 [plan.md](plan.md) 第 12 节末尾，不挡开发。
