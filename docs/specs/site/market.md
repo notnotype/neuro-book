@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: site.market
 owners:
   - nb-site-market
@@ -245,6 +245,15 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
 
 Smoke：合同测试包里用假 GitHub（atom、包说明、附件跳转）与注入的时钟跑场景 1 到 9。上线前手工冒烟（不属合同测试）：在预发布环境用测试版应用经 `NBOOK_OFFICIAL_MARKET_URL` 与测试公钥接入，走一遍浏览、安装、封禁；等应用侧官方市场与市场网页就绪后做，记在 Task 里。
 
+## 实现合同
+
+- 公开入口：`@notnotype/nb-site-market` 导出 `createMarketModule`、`parseMarketConfig`、`isMarketEnabled`、`readSigningKey`、`marketCommands`、`marketMigrations`、`runCheckWorker`、`prepareMarketBackupCopy` 与 `listMarketBackupBlobs`；作者与管理员接口的形状与失败码在 `@notnotype/nb-site-market-contract`；签名文件与索引的读写格式在 `@notnotype/nb-plugin-format`。
+- owner 为 `nb-site-market`，依赖 `nb-site-bff`（登录与会话）、`nb-plugin-format`（包、索引与签名）；不依赖 `nb-site-server`，不读 `identity.db`。检查子进程由 `nb-site-server` 以同一个可执行文件的 `__worker market check` 起，市场只提供入口与限额。
+- 关键不变量：1) 来源以数字仓库 id 加规范路径钉住，每次检查都比对，检查进行中来源或地址变了就作废这次结果（`outdated()`），不写版本记录；2) 签发时刻先写进库再写对外文件，先签名文件后索引，签发时刻单调递增；3) 检查子进程的环境只有 `HOME`、`TMPDIR` 与转译缓存路径，参数不带密钥，内存与时间有上限，全站同一时刻只有一个下载名额；4) 对外索引由库内容的变化令牌触发重发，读版本行之后又变了的这一轮作废重做；5) 索引放不下时封禁全保留，裁剪顺序固定（每个插件的字节预算，再每个插件只留一个版本，最后略去整个插件），拒签只出现在补回的封禁撑过客户端上限时。
+
 ## 证据
 
 - 批准依据：开发者 2026-12-11 接受 [官方插件市场提案](../../proposals/official-plugin-market.md)；[ADR 0071](../../adr/0071-official-plugin-market-artifacts-and-signed-index.md)；2026-12-11 开发者定实施计划列出的改动（[w00065 t02 计划](../../../.agents/works/w00065-official-plugin-market/tasks/t02-market-server/plan.md)第 4、12 节）。
+- 实现入口：[`packages/nb-site-market/src/index.ts`](../../../packages/nb-site-market/src/index.ts)、[`packages/nb-site-market-contract/src/index.ts`](../../../packages/nb-site-market-contract/src/index.ts)、[`packages/nb-plugin-format/src/format.ts`](../../../packages/nb-plugin-format/src/format.ts)
+- 合同测试：[`packages/nb-site-contract-tests/src/market-publish.test.ts`](../../../packages/nb-site-contract-tests/src/market-publish.test.ts)、[`market-source.test.ts`](../../../packages/nb-site-contract-tests/src/market-source.test.ts)、[`market-moderation.test.ts`](../../../packages/nb-site-contract-tests/src/market-moderation.test.ts)、[`market-signing.test.ts`](../../../packages/nb-site-contract-tests/src/market-signing.test.ts)、[`market-distribution.test.ts`](../../../packages/nb-site-contract-tests/src/market-distribution.test.ts)、[`market-accounts.test.ts`](../../../packages/nb-site-contract-tests/src/market-accounts.test.ts)、[`market-config.test.ts`](../../../packages/nb-site-contract-tests/src/market-config.test.ts)
+- Smoke：[`packages/nb-site-server/image/smoke.ts`](../../../packages/nb-site-server/image/smoke.ts)
