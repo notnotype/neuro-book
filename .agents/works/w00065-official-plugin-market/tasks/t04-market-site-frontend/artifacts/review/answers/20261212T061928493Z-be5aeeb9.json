@@ -1,0 +1,34 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00065-official-plugin-market",
+    "taskId": "t04-market-site-frontend",
+    "artifactId": "review",
+    "answerId": "20261212T061928493Z-be5aeeb9",
+    "artifactVersion": 2,
+    "contentHash": "c87eb420ebf4e8009a8e95faa58c3137d3e07ab8e16b2e157f6c6cd2bb2f5f7a",
+    "submittedAt": "2026-12-12T06:19:26.155Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "direction": "a-plus-b",
+        "take-from-b": [
+            "featured-spread",
+            "mismatch-box",
+            "source-strike",
+            "name-plates",
+            "spec-strip",
+            "featured-slots",
+            "serif-heavy",
+            "category-index"
+        ],
+        "featured-empty": "hide",
+        "featured-who": "admin-only",
+        "featured-blurb": "optional"
+    },
+    "comments": {
+        "take-from-b": "黑体这个规范可以删掉。多给 agent 一些自由"
+    },
+    "note": null
+}
