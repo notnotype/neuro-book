@@ -1,0 +1,40 @@
+pi-ai 内层重发调研（只读；2026-12-12）
+
+一、本机版本与能不能关
+- 本机 @oh-my-pi/pi-ai 18.14.0（2026-10-29 发布；node_modules/@oh-my-pi/pi-ai/package.json）。nb-harness 钉的就是 18.14.0（packages/nb-harness/package.json:53）。
+- Anthropic 路径（src/providers/anthropic.ts，下同）有两处可能的重发，实际只有一处在起作用：
+  1. SDK 式客户端 anthropic-client.ts:35 DEFAULT_MAX_RETRIES=2，但 anthropic.ts:2577 对每次请求固定 maxRetries:0（注释 2452 行讲了：不然会与 PROVIDER_MAX_RETRIES 相乘成 66 次）。不用管。
+  2. 提供方循环：anthropic.ts:1106 PROVIDER_MAX_RETRIES=10（模块内常量，未导出，无选项、无环境变量）；条件 3541-3552：非调用方中止、首字之前（firstTokenTime 未设）、未流出不可重放内容、isProviderRetryableError（error/retryable.ts:45：4xx 除 408/429 都不重发，5xx、429、传输错误都重发）；退避 calculateAnthropicRetryDelayMs（anthropic-client.ts，0.5s*2^n 封顶 8s 附近，带抖动）；retry-after 取 max(头, 退避)；3563-3566 options.maxRetryDelayMs（缺省 60000，types.ts:545，stream.ts:1804 传下）：服务端给的 retry-after 超过它就立刻抛原错误，0 表示不设上限。注意它只限“服务端头给的等待”，对没有 retry-after 的 503 不起作用。
+  3. 外面还包一层 streamAnthropic -> withReplaySafeStreamRetry（anthropic.ts:3660 起；utils/empty-completion-retry.ts）：只重发“空回复”，最多 2 次（MAX_EMPTY_COMPLETION_RETRIES=2）；options.acceptEmptyResponse=true 可关，nb-harness 已在接管重发时传（omp.ts:476）。
+- 结论：没有任何选项能关掉或改 Anthropic 路径的 10 次（最多 11 次 HTTP 请求）。实测（本机 18.14.0，假服务端恒回 503 无 retry-after）：一次调用发 11 个请求，累计退避约 46 秒，最终以 503 报错。内核再叠自己的 retry（packages/nb-harness/src/kernel/run/retry.ts）就是你们看到的两层相乘。
+- 其它 provider：
+  - openai-completions：有选项 maxHttpAttempts（types.ts:508；openai-completions.ts:959 传给传输层，1900 起设了它就不再在传输层之上重放）。nb-harness 已经传（omp.ts:479，spec docs/specs/harness/models.md:21、models/service.md:150 固定为 1）。
+  - openai-responses / azure-openai-responses / ollama：utils/openai-http.ts:33 DEFAULT_MAX_ATTEMPTS=6，只有 openai-completions 把 maxHttpAttempts 传下去，responses 关不掉（与 spec 一致）；另有 openai-responses.ts:189 流中途瞬时错误重发 1 次。
+  - openai-codex-responses：自带 CODEX_MAX_RETRIES 与 WebSocket 重试，另有选项 codexSseMaxAttempts（types.ts:707）。
+  - google-gemini-cli：MAX_RETRIES=3（google-gemini-cli.ts:328）。bedrock、google、cursor 等我没逐个核，未结论。
+  - 所有走 withReplaySafeStreamRetry 的都有“空回复最多 2 次”，用 acceptEmptyResponse 关。
+
+二、内层重发时调用方能不能看到
+- 本机 18.14.0：没有 onProviderRetry。有 StreamOptions.providerRetryWait（types.ts:712，“测试与自定义传输用”）：提供方每次重发前经 waitForRetry(options.providerRetryWait, delayMs, signal) 等待（anthropic.ts:3568），回调拿到等待毫秒数，且回调抛错会让整次调用在这里以该错误结束（实测见下）。但 streamSimple 的选项映射（stream.ts:1785 起）不转发 providerRetryWait，所以经 streamSimple（omp.ts:484 现在的入口）传了也没用——实测 11 次请求、回调 0 次。直接调 provider 函数（`@oh-my-pi/pi-ai/providers/anthropic` 的 streamAnthropic，包 exports 里有 "./*"）时它生效：实测每次重发调用一次回调，带延迟；回调里抛错后只发 1 个请求就结束，错误信息变成抛出的错误，状态码丢失（errorStatus 为空），要自己把原状态带回。
+- 现有的可见点：nb-harness 传给 pi-ai 的 `fetch: counted`（omp.ts:451）每个 HTTP 请求都经过，所以“第几次请求、返回什么状态”本来就看得到，只是没往外报。
+- 上游新版（v19.4.9 起，CHANGELOG 第 74 行）：StreamOptions.onProviderRetry(retry, model)（上游 types.ts:836），ProviderRetry={at, attempt, maxAttempts, status, reason, delayMs}（types.ts:469）；Anthropic 重发处调用 notifyProviderRetry（utils/retry-wait.ts），streamSimple 也转发（stream.ts:1550）；回复上还有 AssistantMessage.providerRetries。观察者出错被忽略，只观察不能中止。
+
+三、上游现状（仓库 https://github.com/can1357/oh-my-pi ，包路径 packages/ai；最新 tag v19.5.1，2026-12-11；用 prox gh 读的）
+- v19.5.1 的 anthropic.ts：PROVIDER_MAX_RETRIES 仍是 10（第 967 行），循环见 2925-2957；除了多了 notifyProviderRetry 和 beforeContent 判断，没有开关。StreamOptions 里 maxHttpAttempts 仍写“OpenAI chat-completions HTTP attempt budget”（types.ts:588-592）。即：上游没给 Anthropic 路径加关掉或改次数的选项。
+- 相关 issue/PR（只读，没评论）：
+  - PR #14626（开放，2026-10-06，作者 lysharedfuture）“fix(ai): bound provider retries with one shared attempt budget”：OpenAI 家族传输层 6 次与 withReplaySafeStreamRetry 叠加到 12 次，加 retry.provider.maxRetries 共享预算。只针对 OpenAI 家族，没碰 Anthropic，仍未合。https://github.com/can1357/oh-my-pi/pull/14626
+  - issue #5127（已关，2026-11-25）传输层 429 重发饿死多账号轮换。https://github.com/can1357/oh-my-pi/issues/5127
+  - issue #19520（已关）网关/轮换：529、503 与短 429 不轮换。https://github.com/can1357/oh-my-pi/issues/19520
+  - issue #21885（已关）Anthropic 远程压缩 ETIMEDOUT 重试 3 次约 10 分钟。https://github.com/can1357/oh-my-pi/issues/21885
+  - PR #20885（开放）“preserve Anthropic SSE response headers on mapped 429/529 errors and allow pre-output retry”。https://github.com/can1357/oh-my-pi/pull/20885
+  - 搜 PROVIDER_MAX_RETRIES、maxHttpAttempts、onProviderRetry 没有直接讨论“给 Anthropic 加关闭开关”的 issue。（搜索范围：仓库 issue 与 PR 的标题与正文关键词搜索，不保证穷尽。）
+
+四、可行改法与代价
+A. 本机不升级，用响应头让提供方立刻抛原错误（实测可行）：在 `counted` fetch 包装里，对第 N 次（N 由内核策略定，比如第 1 次）可重发的 5xx/429 响应，改写成带 `retry-after: 3600`（或 retry-after-ms）头的同状态同正文响应；`options.maxRetryDelayMs` 保持缺省 60000（或显式设正数）。anthropic.ts:3563-3566 见头超上限即抛原错误，实测只发 1 个请求，状态 503 与正文原样。代价：靠一个“头超上限就放弃”的行为（上游注释写明意图，但不是文档化的开关）；我们适配器读到的 retryAfterMs 会被污染，要在包装里先记下真实头、适配器用真实值；改写 Response 要保留正文流。无新依赖，改动局限在 omp.ts 的 fetch 包装。适合先上。
+B. 直接调 provider 函数（streamAnthropic）并传 providerRetryWait：能“看到第几次”（回调）也能中止（抛错），实测可行。代价：绕开 streamSimple 的选项映射（推理档、maxTokens 默认、凭据解析等要自己复刻），只对 Anthropic 家族有效，其它 api 仍走 streamSimple，路径分叉；回调里抛错会丢状态码，要自行带回。比 A 重。
+C. 升级到 v19.x 拿 onProviderRetry：只获得“可见”，仍关不掉次数；跨一个大版本（18.14 -> 19.5.1，含 breaking changes，未评估），要同步改钉死的版本与测试。若开关另提上游才有意义。
+D. 给上游提开关（例如 StreamOptions.maxProviderRetries 或让 maxHttpAttempts 对 Anthropic 也生效，PR #14626 的思路可引用）：代价是等上游合并与发版，周期不可控；不影响本地先用 A。我没有提 issue（任务要求只读）。
+E. 我们接管发送（不用 pi-ai 的 Anthropic 提供方，自己发 HTTP 并解析 SSE）：重发、进度、状态码完全自控，但要自己维护 Anthropic 线协议、思考块签名与回放、缓存标记、各种兼容分支（pi-ai 里这些是几千行），代价最大，不建议。
+- 建议：先做 A（并在适配器里把“第几次 HTTP 请求+状态”经现有回调报出，不用 onProviderRetry）；同时可选向上游提“Anthropic 路径也认 maxHttpAttempts”的 issue/PR；B、E 留作 A 不够时的后手。
+
+附：实测探针脚本在 /tmp/w00043-t35/probe/（probe.ts：B 抛错与 C；probe2.ts：恒回 503 加 retry-after:3600）；上游文件副本在 /tmp/w00043-t35/up-*.ts。已清理的后台进程：无。
