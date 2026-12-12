@@ -60,9 +60,12 @@ Opus 自由设计两个方向（稿在评审板 `r2/` 里：`direction-a.html`�
 
 ## 当前状态
 
-设计已定（第 1、2 轮），计划已审查修订。下一步：t44（nb-ui）实现，随后 t05 实现。
+设计已定（第 1、2 轮），计划已审查修订。t44（nb-ui）已于 2026-12-12 合入 master（Badge info、AlertDialog wide、DescriptionList 值插槽）。
+
+S0 基线（2026-12-12，master 51ad8f9fb 之后快进的 w00065 分支，负载 11 起跑）：8 份 e2e 共 37 条通过；`lab-scenes` 挂在 StickerPickerPanel/narrow 等不到就绪（第 15.4 分钟，此前的场景都过了），与 t44 期间的 AddToolsDialog 同类，是 Lab 场景冷启动等不到就绪的环境问题。之后收口用 `nbdev shot` 的 measure 代替 lab-scenes 的版面检查（docs/testing/README.md 的 Lab 一条）。
+
+下一步：S2 状态模型与左栏。
 
 ## 下一步
 
-1. 写 `plan.md`：nb-ui 补徽标 info 档、`AlertDialog` 开尺寸档；插件页五个组件改写；Spec 里受影响的句子（plugin-install 确认框的提醒写法、plugin-sources 输出 19 与 plugin-marketplace 输出 13、15 的措辞）；Lab 场景；e2e 与 dom 测试。
-2. 计划审查通过后在 worktree 实现，实现审查后合入。
+按 `plan.md` 的切片 S2 到 S6 实施；S4、S5 完成后派 `coder` 改 e2e；每片提交，收口前跑 8 份 e2e，实现审查一次，合入 master。
