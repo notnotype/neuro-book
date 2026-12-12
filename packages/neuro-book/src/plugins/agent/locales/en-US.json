@@ -358,6 +358,7 @@
             "busy": "/{{name}} is still running",
             "rejected": "/{{name}} didn't run",
             "failed": "/{{name}} failed",
+            "invalidOutput": "The result of /{{name}} isn't shown: the plugin returned something invalid. Check or update the plugin.",
             "outcomeUnknown": "The result of /{{name}} is unknown. You can run it again.",
             "leafChanged": "The conversation changed, so /{{name}} wrote nothing",
             "revoked": "The plugin of /{{name}} is turned off",

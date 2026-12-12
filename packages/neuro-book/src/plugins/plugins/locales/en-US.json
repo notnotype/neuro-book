@@ -249,6 +249,8 @@
         "skills_one": "{{count}} skill",
         "profiles_other": "{{count}} profiles",
         "profiles_one": "{{count}} profile",
+        "botPresets_other": "{{count}} bot presets",
+        "botPresets_one": "{{count}} bot preset",
         "none": "Declarations only"
     },
     "confirm": {

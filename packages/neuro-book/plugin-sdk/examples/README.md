@@ -1,6 +1,6 @@
 # 示例插件
 
-十个按第三方插件写法写的示例插件，演示内核的主要机制与内置插件（`nbook.storage`、`nbook.state`、`nbook.commands`、`nbook.settings`、`nbook.agent`）的用法，也可以当写新插件的样板。前八个装进真实的内置插件运行，由八个场景测试核对行为；skill-pack 只带 Skill，场景 9 核对它的构建产物；word-stats 给 Agent 的 eval 代码一个全局对象，场景 10 装进真实的 `nbook.agent` 核对。
+十一个按第三方插件写法写的示例插件，演示内核的主要机制与内置插件（`nbook.storage`、`nbook.state`、`nbook.commands`、`nbook.settings`、`nbook.agent`）的用法，也可以当写新插件的样板。前八个装进真实的内置插件运行，由八个场景测试核对行为；skill-pack 只带 Skill，场景 9 核对它的构建产物；word-stats 给 Agent 的 eval 代码一个全局对象，场景 10 装进真实的 `nbook.agent` 核对；proofreader 是一个带 bot 预设的插件（校对员小禾），场景 11 把构建产物装进真实的 `nbook.agent` 与 `nbook.bots`，新建 bot、核对它的提示词、调用专属工具、敲命令。
 
 讲解写在代码旁边：每个文件开头说明它演示什么、对应哪个场景，关键的每一步说明做什么、为什么、不这样会怎样，并链接 Spec。本文件只做目录、概念与阅读顺序，不贴代码。
 
@@ -18,6 +18,7 @@
 8. [08-scene-provider](scenarios/08-scene-provider.test.ts)：主题与场景提供者（浏览器入口的贡献，实现随入口交付）。读 [scene-clock](plugins/scene-clock/)：`shared/contracts.ts` → `plugin.ts` → `web/sky.ts` → `web/plugin.ts`。
 9. [09-skills](scenarios/09-skills.test.ts)：插件带 Skill（顶层贡献 `agent.skills`，没有入口）。读 [skill-pack](plugins/skill-pack/)：`plugin.ts` → `skills/word-count/SKILL.md` → `skills/word-count/scripts/count.ts`。
 10. [10-eval-object](scenarios/10-eval-object.test.ts)：给 Agent 的 eval 代码一个全局对象（顶层贡献 `agent.evalObjects` 加带 `global` 的工具）。读 [word-stats](plugins/word-stats/)：`shared/contracts.ts` → `plugin.ts` → `backend/plugin.ts`。
+11. [11-bot-preset](scenarios/11-bot-preset.test.ts)：交一个 bot 预设（顶层贡献 `bots.presets`，文件由构建带上），配岗位 Profile、专属工具与只在 bot 主对话里出现的斜杠命令（返回 `slashNotice` 这类效果）。读 [proofreader](plugins/proofreader/)：`shared/contracts.ts` → `plugin.ts`（预设声明） → `backend/plugin.ts`（Profile、工具、命令）→ `preset/` 下的人设与记忆种子。
 
 场景用到的场地与探针在 [`testing/`](testing/)。示例插件只从 SDK（根入口是插件框架，各内置插件在自己的子路径，例如 `/storage`、`/workbench`）导入宿主与内置插件的东西，宿主给的时钟能力也在 SDK 里（`hostClockKey`）。
 
@@ -127,6 +128,7 @@ examples/
 | [focus](plugins/focus/) | server、browser | 完整示例“专注计时”：list 分区里的设置项、命令、侧栏视图（`view` 助手的 `implement` 把 store 交给组件）、状态栏条目（挂切换命令）、服务端远程服务与私有存储；计时的权威在服务端，到点由结算函数记完成（纯函数，几个请求各自结算不会多记），条件保存防丢更新，坏记录用 `reset` 重来；窗口按 `endsAt` 算剩余、只在计时时走表、重连后重取 |
 | [skill-pack](plugins/skill-pack/) | 没有入口 | 顶层贡献 `agent.skills` 声明装 Skill 的目录；`nbooke build` 把 Skill 的脚本连同 npm 依赖（`yaml`）打成单文件、写回同一路径，装好就能用、不用初始化；脚本找旁边的文件用 `import.meta.dir`，不用 `__dirname` |
 | [word-stats](plugins/word-stats/) | 服务端 | 顶层贡献 `agent.evalObjects` 登记全局对象 `stats`；方法 `stats.count` 是带 `global` 的工具（`agentTool`），声明了 `returns`，代码里拿到对象；只在代码里可调，不进模型的工具清单 |
+| [proofreader](plugins/proofreader/) | server | 顶层贡献 `bots.presets`（`botPreset`）声明预设“小禾”，头像、人设与记忆种子目录由 `nbooke build` 核对后带进产物；岗位 Profile 不写 `prompt`，用缺省布局收进人设与常驻记忆；两个专属工具，一个把改正记进 `bot://memory/`；命令 `/proof` 要三件事配合（扩展 `install: "on-request"`、Profile 引用它、命令 `sessions: "owned"`），只在 bot 的主对话里出现，返回 `slashNotice` |
 | [scene-clock](plugins/scene-clock/) | browser | 一个主题（顶层声明，描述里的 `workbench.themes`）加浏览器入口里的场景提供者（`sceneProvider` 助手）：场景图由代码在画布上画，天空的颜色随钟点变，`expiresAt` 取下一个整点；入口写 `onStartup`，工作台不替提供者激活入口；提供者声明带 `title`，主题编辑器的下拉显示它 |
 
 ## 主题的三份参考

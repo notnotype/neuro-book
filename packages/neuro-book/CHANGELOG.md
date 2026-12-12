@@ -54,6 +54,9 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - 看板娘的人设改写成“星璃”：新建的 bot 用新的自带人设，已有的 bot 保留自己的 `persona.md` 不变。星璃在 bot 的主对话里也会读用户资产根下的 `AGENTS.md`。每次新建 Agent 会话都会先弹出 Profile 选择框（写作助手排第一，回车选它），新建路径（命令面板、右轨按钮、会话面板）一致。已有的看板娘主对话在升级后第一次打开时，会话记录里记一条 Profile 随版本更新。
 - 设定工具（`canon_*` 四个）与代码执行里的 `canon` 对象多了可选参数 `project`（作品短名）：没有所属作品的对话（例如 bot 的主对话）能指定一本书读写设定，绑作品的会话也能读写别的书。绑作品的会话不写 `project` 则照旧是它自己的那一本。写入与还原的回话行首多一句“作品：<短名>｜”；读别的书时，结果行首也标出是哪本书。
 - Skill 的名字可以用汉字，例如 `人物设定`，目录名与 `name` 照旧要一致；兼容汉字、全角字母与数字、别的文字仍不能用（[#272](https://github.com/notnotype/neuro-book/pull/272) by [@sevenfate](https://github.com/sevenfate)）。
+- 插件可以交 bot 预设：用插件 SDK 新增的 `@notnotype/nb-plugin-sdk/bots` 的 `botPreset` 声明名字、头像、人设与记忆种子目录，`nbooke build` 核对这些文件（缺文件、超限、种子目录为空、路径含 `node_modules` 或 `.git` 都构建失败，并写明是哪个预设的哪个字段）并原样带进产物，用户在设置的“Bot”页就能从它新建。预设配上自己的岗位 Profile、专属工具与只在 bot 主对话里出现的斜杠命令，做成有专长的 bot；SDK 自带示例 `proofreader`，作者文档新增“做一个 bot”一节。用到预设的插件清单会自动写上 `bots.presets`，更早的 NeuroBook 装不上、更新与市场也按不兼容处理。
+- 插件的斜杠命令可以用 SDK `/agent` 的 `slashNotice`、`slashSubmit`、`slashOpenSession` 返回界面认得的结果；返回别的内容时命令照样执行，界面显示“结果没有显示”并指向检查或更新这个插件，不再引导重试，日志里记一条 `agent.slash-effect-invalid` 供作者排查。
+- 安装预览、插件详情与市场里“带有”一行多出“N 个 bot 预设”，装之前就看得见一个插件带了几个预设。
 
 ### 修复
 

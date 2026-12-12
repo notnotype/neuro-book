@@ -358,6 +358,7 @@
             "busy": "/{{name}} 还在执行",
             "rejected": "/{{name}} 没有执行",
             "failed": "/{{name}} 出错了",
+            "invalidOutput": "/{{name}} 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件",
             "outcomeUnknown": "/{{name}} 的结果未知，可以再执行一次",
             "leafChanged": "对话变了，/{{name}} 没有写进去",
             "revoked": "/{{name}} 所在的插件已停用",

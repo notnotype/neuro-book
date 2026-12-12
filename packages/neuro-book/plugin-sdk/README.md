@@ -20,6 +20,8 @@
 | `@notnotype/nb-plugin-sdk/files` | 内置插件 `nbook.files` 的写入接口：`workspaceFilesKey`、`baselineOf` | 服务端与项目实例入口 |
 | `@notnotype/nb-plugin-sdk/settings` | 内置插件 `nbook.settings`：设置项 `setting`、list 分区 `section`、`settingsKey` | 各运行位置 |
 | `@notnotype/nb-plugin-sdk/settings/browser` | 设置页 `settingsPage`、选项来源 `choices`、设置页组件 `SettingsRow` 等 | 只在浏览器入口 |
+| `@notnotype/nb-plugin-sdk/agent` | 内置插件 `nbook.agent`：Profile、扩展、工具、Skill 的声明与定义写法，斜杠命令的效果构造函数 | 服务端入口与插件描述 |
+| `@notnotype/nb-plugin-sdk/bots` | 内置插件 `nbook.bots`：bot 预设 `botPreset` | 插件描述 |
 | `@notnotype/nb-plugin-sdk/commands` | 内置插件 `nbook.commands`：命令 `command`、从代码执行命令的 `commandServiceKey` | 各运行位置 |
 | `@notnotype/nb-plugin-sdk/workbench` | 内置插件 `nbook.workbench`：视图 `view`、状态栏条目 `statusItem` | 只在浏览器入口 |
 | `@notnotype/nb-plugin-sdk/components` | 界面组件（见 `docs/components.md`） | 只在浏览器入口 |
@@ -332,6 +334,54 @@ SDK 包里 `examples/plugins/` 下的示例能照着读：`notes`（服务端远
 
 插件用 `/agent` 的 `agentProfile(key, 声明)` 交 Profile 时，在声明里写 `referencedExtensions: ["nbook.agent.modes"]`，这个 Profile 的对话就有普通、讨论、计划三种模式（[Agent 模式](../../../docs/specs/agent/modes.md)）：输入框旁有模式控件，用户能切。工具里再列 `nbook.agent.switch-mode`，Agent 才能主动申请切换；只列这个工具、不写引用的，没有模式，也不显示控件。引用只认声明里写的，`defineProfile` 的实现里不用另写；引用的扩展没有插件提供时，这个 Profile 在选择列表里标“不可用”。规则见 [贡献点的“按需扩展”](../../../docs/specs/agent/contributions.md#输出与可观察行为)。
 
+### 做一个 bot
+
+bot 是 NeuroBook 里有自己的名字、头像、人设与记忆的对话对象，用户在设置的“Bot”页从**预设**新建。插件可以交预设，再配上自己的岗位 Profile、专用工具与斜杠命令，做成一个有专长的 bot。能照着改的例子是 SDK 包里的 `examples/plugins/proofreader`（校对员小禾），下面每一步都指到它的文件。规则的完整文字见 [bots](../../../docs/specs/bots/bots.md)（预设、构建核对）与 [memory](../../../docs/specs/bots/memory.md)（人设与记忆）。
+
+**版本与前置。** 这一节用到的 `@notnotype/nb-plugin-sdk/bots` 与斜杠命令的效果构造函数只在比较新的 SDK 里有。自查：装上之后看 `node_modules/@notnotype/nb-plugin-sdk/package.json` 的 `exports` 里有没有 `./bots`，没有就是旧版，先升级 SDK。用户的 NeuroBook 也要够新；`bots.presets` 会自动写进清单的 `hostFeatures`，缺这一项的 NeuroBook 装不上、更新与市场也按不兼容处理，并写明缺什么。
+
+**眼下没有的。** 周期任务（让 bot 到点做事）、用代码替用户新建 bot、bot 主动发话，插件都还做不到，也没有对应的接口；`agentKey`、`botsContract` 不是公开接口，不要从应用内部去取。
+
+**最小清单。** 一个 bot 预设至少要三样：插件描述里的预设声明、岗位 Profile、人设文件。
+
+- 预设声明写在 `plugin.ts`，用 `/bots` 的 `botPreset(id, 声明)`（见 `proofreader/plugin.ts`）：``plugin.descriptor([botPreset(`${plugin.id}.xiaohe`, {name: "小禾", avatar: "preset/avatar.png", persona: "preset/persona.md", profile: PROFILE_KEY})])``。预设 id 要以插件 id 加 `.` 开头；`name` 是新建 bot 时的缺省名字（1 至 40 个字符，不含控制字符，首尾没有空白）；`avatar` 是 png、jpg 或 webp，至多 1 MiB；`persona` 是一个 `.md` 文件，至多 256 KiB；`profile` 是岗位 Profile 的 key；可选的 `memorySeed` 是一个目录，至多 200 个普通文件、合计 4 MiB。路径都相对插件目录，用 `/` 分段。预设只有声明，不用激活事件，也不经入口。
+- **文件由构建带上**：`nbooke build` 与 `nbooke dev` 核对这些文件在不在、合不合上限，通过后原样复制进产物的同一路径，你不用在 build 脚本里自己 `cp`。缺文件、超限、声明重复、种子目录是空的、路径里有 `node_modules` 或 `.git` 段（`nbooke pack` 与安装不会带上它们），构建都会失败，错误写明是哪个预设的哪个字段（`persona`、`avatar` 或 `memorySeed`）。构建不核对 `profile` 指向的 Profile 在不在：它可以由别的插件交出，装上之后才看得到。
+- **岗位 Profile**：用 `agentProfile` 声明、`defineProfile` 实现，写法同上一节。不写 `prompt` 时用缺省布局，人设与记忆两个槽会收进系统提示词，不用自己摆；自己写 `prompt` 时要按名字摆上 `persona` 与 `memory` 两个槽，不要的写 `drop`，否则内容被丢弃并记内核诊断 `slot-unplaced`（[规则](../../../docs/specs/bots/memory.md)）。
+- **专属工具与命令要三件事配合**：专属的扩展用 `agentExtension(id, {install: "on-request"})` 声明（不自动装进每个会话）；岗位 Profile 在 `referencedExtensions` 里引用它；命令写 `sessions: "owned"`（只在有归属的会话，也就是 bot 的主对话里出现）。缺一件，命令要么出现在所有 bot 的会话里，要么哪里都没有。
+
+**记忆与 `bot://`。** `memorySeed` 目录新建 bot 时整个复制进 bot 自己的 `memory/`，之后 bot 与用户都能改。种子文件第一行写 `---`、下面写 `alwaysLoad: true` 再以 `---` 收尾的是**常驻**记忆，每次对话都放进提示词（合计至多 32 KiB）；别的文件只在 bot 需要时用 `read`、`grep` 去找。`bot://persona.md` 与 `bot://memory/…` 只在 bot 的主对话里可用，工具经 `services.resources` 读写，不要自己拼磁盘路径。改了人设或记忆，要到下一次压缩、`/reload` 或 `/clear` 才进提示词。
+
+**命令的返回值。** 斜杠命令的 `run` 可以：
+
+- 什么都不返回（或返回 `undefined`）：命令执行了，界面什么也不显示；
+- 返回 `{value: 效果}`：界面认三种效果。用 `/agent` 的构造函数写最省事：`slashNotice("文字")` 在输入框上方说一句，`slashSubmit("文字")` 把这段文字作为一条消息发出，`slashOpenSession(会话 id)` 打开一个会话。`slashNotice` 的文字可以是字符串、文字引用（用 `/text` 的 `pluginText(插件 id)` 取得的构造函数写，引用带着你传入的插件 id 作命名空间，没带命名空间的引用显示时才补成本插件）或按语言给出的映射；空字符串或空映射构造时抛 `RangeError`；
+- 返回 `{reject: {code, text}}`：拒绝执行，`text` 是给用户看的一句原因；
+- 抛异常：界面显示“/名字 出错了”。
+
+别的返回值（例如 `{value: "好"}`、`{value: {kind: "notice", text: 42}}`）界面读不懂：用户看到“/名字 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件”，不引导重试。服务端同时在 `<状态根>/logs/server-current.jsonl` 写一条诊断 `agent.slash-effect-invalid`，带命令名与返回值的摘要，作者去那里按这个事件名搜。要在自己的测试里核对返回值，用 `/agent` 的 `isSlashEffect(value)`。
+
+**调测。**
+
+- 工具的线名（模型看到的名字、假端点脚本里写的名字）把 id 里的 `.` 换成 `__`，例如 `example.proofreader.check-punct` 是 `example__proofreader__check-punct`。
+- 预设自检用 `/build` 的 `buildPlugin` 在 `bun test` 里构建并断言，和 `nbooke build` 走同一个构建函数，缺文件会让测试直接失败：
+
+  ```ts
+  import {expect, test} from "bun:test";
+  import {mkdtemp} from "node:fs/promises";
+  import {tmpdir} from "node:os";
+  import {join} from "node:path";
+  import {buildPlugin} from "@notnotype/nb-plugin-sdk/build";
+
+  test("预设的文件齐全", async () => {
+      // 在作者目录里运行 bun test：root 就是当前目录
+      const built = await buildPlugin({root: process.cwd(), outDir: await mkdtemp(join(tmpdir(), "bot-")), clean: true});
+      expect(built.files).toContain("preset/persona.md");
+  });
+  ```
+
+- 进程内的测试替身（起一个真实的 `nbook.agent` 与 `nbook.bots` 再跑 bot）SDK 还没有，示例场景 `scenarios/11-bot-preset.test.ts` 在仓库里，依赖应用内部路径，第三方用不了；Profile、工具与命令的接线装进 NeuroBook 之后验证：`bun run dev` 起开发实例，在“Bot”页新建 bot、聊一句、敲命令。
+- 出问题先看服务端日志 `<状态根>/logs/server-current.jsonl`（按插件 id 与事件名搜）：预设装上后不可用写 `bots.preset-invalid`，带插件、预设 id 与原因；命令返回值读不懂写 `agent.slash-effect-invalid`。
+
 ### 给 Agent 的代码一个全局对象
 
 Agent 有一个 eval 工具（[代码执行](../../../docs/specs/agent/eval.md)）：模型写一段 JS，在代码里调工具、批量做事。插件可以给这段代码一个全局对象，例如 `stats.count({text})`。能照着改的例子是 SDK 包里的 `examples/plugins/word-stats`。
@@ -393,7 +443,7 @@ Agent 有一个 eval 工具（[代码执行](../../../docs/specs/agent/eval.md)�
 
 ## 测试业务逻辑
 
-SDK 还没有给作者的测试替身（内存里的存储、设置与时钟，激活一个入口再调用它的远程方法）。眼下把能单独验证的逻辑写成 `shared/` 里的纯函数（收当前状态与输入，返回新状态或失败），入口只做接线，用 `bun test` 测这些函数；接线与界面装进 NeuroBook 之后验证。
+SDK 还没有给作者的测试替身（内存里的存储、设置与时钟，激活一个入口再调用它的远程方法）。眼下把能单独验证的逻辑写成 `shared/` 里的纯函数（收当前状态与输入，返回新状态或失败），入口只做接线，用 `bun test` 测这些函数；接线与界面装进 NeuroBook 之后验证。包里 `examples/scenarios/` 的场景测试在 NeuroBook 仓库里跑，依赖应用内部的路径，第三方插件用不了；bot 预设的自检办法见上面“做一个 bot”的“调测”。
 
 ## 开发循环
 

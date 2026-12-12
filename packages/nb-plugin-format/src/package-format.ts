@@ -20,11 +20,13 @@ import {frameBytes, normalizeUploadPath, UPLOAD_LIMITS, UploadError, UploadPathS
 import type {UploadLimits} from "./plugin-upload";
 import {isCanonicalVersion, npmVersions} from "./versions";
 
-/** 贡献点 id：数插件带了多少 Agent 工具、视图、Skill 与 Profile 用。 */
+/** 贡献点 id：数插件带了多少 Agent 工具、视图、Skill、Profile 与 bot 预设用。 */
 const AGENT_TOOLS_POINT = "agent.tools";
 const VIEWS_POINT = "workbench.views";
 const SKILLS_POINT = "agent.skills";
 const PROFILES_POINT = "agent.profiles";
+/** 与应用里 bots 插件的贡献点 id 同值（docs/specs/bots/bots.md）；本包不依赖应用，所以自己写一份。 */
+const BOT_PRESETS_POINT = "bots.presets";
 
 /** 插件带了什么：确认框、更新时“新增了什么”的比较与市场列表共用这一份。 */
 export interface ContributionSummary {
@@ -36,12 +38,18 @@ export interface ContributionSummary {
     readonly views: number;
     readonly skills: number;
     readonly profiles: number;
+    /**
+     * `bots.presets` 贡献的个数。没有预设时不写这个键：没有预设的插件的包说明与安装信息逐字节不变，旧的包说明与旧市场索引本来就没有它，
+     * 读的一边把缺省当 0（docs/specs/runtime/plugin-sources.md“插件包”）。
+     */
+    readonly botPresets?: number;
 }
 
 /** 由清单算出贡献摘要；顶层的贡献与各入口下的贡献都算。 */
 export function summarizeContributions(manifest: PluginManifest): ContributionSummary {
     const count = (capability: string): number =>
         [...manifest.contributes, ...manifest.entries.flatMap((entry) => entry.contributes)].filter((contribution) => contribution.capability === capability).length;
+    const botPresets = count(BOT_PRESETS_POINT);
     return {
         serverCode: manifest.entries.some((entry) => entry.location === "server" || entry.location === "project"),
         browserCode: manifest.entries.some((entry) => entry.location === "browser"),
@@ -49,6 +57,7 @@ export function summarizeContributions(manifest: PluginManifest): ContributionSu
         views: count(VIEWS_POINT),
         skills: count(SKILLS_POINT),
         profiles: count(PROFILES_POINT),
+        ...(botPresets > 0 ? {botPresets} : {}),
     };
 }
 
@@ -93,6 +102,7 @@ export const ContributionSummarySchema = Type.Object({
     views: Count,
     skills: Count,
     profiles: Count,
+    botPresets: Type.Optional(Count),
 });
 
 /** 包说明的 TypeBox 定义；模式标记取自分发取值。 */

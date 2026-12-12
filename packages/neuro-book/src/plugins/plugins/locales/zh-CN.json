@@ -244,6 +244,7 @@
         "views_other": "{{count}} 个视图",
         "skills_other": "{{count}} 个 Skill",
         "profiles_other": "{{count}} 个 Profile",
+        "botPresets_other": "{{count}} 个 bot 预设",
         "none": "仅声明配置"
     },
     "confirm": {

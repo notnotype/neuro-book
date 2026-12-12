@@ -15,9 +15,12 @@ import {fileURLToPath, pathToFileURL} from "node:url";
 import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
 import {createTestTmpRoot, resolveTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
+import {collectCopyRange} from "../src/plugin-platform/backend/copy";
 import {createPluginInventory} from "../src/plugin-platform/backend/inventory";
 import {NO_INSTALLED_PLUGINS} from "../src/plugin-platform/backend/startup";
 import {BROWSER_SHARED_MODULES, NEUROBOOK_PROFILE} from "../src/plugin-platform-profile";
+import {BAD_PRESETS, BASE_DECLARATION, declarationOf, layoutOf, writeBadPreset} from "../src/plugins/bots/backend/testing/bad-presets";
+import type {BadPreset} from "../src/plugins/bots/backend/testing/bad-presets";
 import {normalizeRepository} from "../src/plugin-platform/build/repository";
 import {buildExample, EXAMPLES_ROOT, IN_REPO_BUILD} from "./build-examples";
 import {buildPlugin, PluginBuildError} from "./build";
@@ -507,6 +510,103 @@ describe("Skill（agent.skills）", () => {
         expect(await failure(root)).toEqual([expect.stringContaining("不能有空段")]);
         await writeFile(join(root, "plugin.ts"), SKILLS_PLUGIN("dirnameskill", "absent"));
         expect(await failure(root)).toEqual([expect.stringContaining("不存在")]);
+    });
+});
+
+/** 只有顶层声明的插件：`presets` 是 `[预设 id, 声明]`。 */
+const PRESETS_PLUGIN = (name: string, presets: ReadonlyArray<readonly [string, Record<string, unknown>]>): string => `export const descriptor = {id: "acme.${name}", version: "1.0.0", locations: [], contributions: ${JSON.stringify(presets.map(([id, declaration]) => ({capability: "bots.presets", id, declaration})))}};\n`;
+
+describe("bot 预设（bots.presets）", () => {
+    /** 作者目录里写好一条坏预设（或合规的基础预设）的文件与描述，交回目录。 */
+    async function presetProject(name: string, entry: Pick<BadPreset, "files" | "declaration" | "duplicate" | "id" | "layer" | "name" | "scope" | "field">, outside: string): Promise<string> {
+        const root = await authorProject(name, {});
+        await writeBadPreset(root, entry, outside);
+        const id = entry.id ?? `acme.${name}.bad`;
+        const declaration = declarationOf(entry);
+        await writeFile(join(root, "plugin.ts"), PRESETS_PLUGIN(name, entry.duplicate === true ? [[id, declaration], [id, declaration]] : [[id, declaration]]));
+        return root;
+    }
+    const GOOD: BadPreset = {name: "合规", scope: "both", layer: "files", files: {"seed/deep/more.md": "更多"}, field: ""};
+
+    it("输出 27：人设、头像与记忆种子（含子目录）按声明的相对路径带进产物，字节不变；清单有 bots.presets 贡献与宿主特性", async () => {
+        const outside = join(tmp, "preset-outside.md");
+        await writeFile(outside, "包外");
+        const root = await presetProject("presetgood", GOOD, outside);
+        const result = await build(root);
+        expect(result.files.filter((file) => !file.startsWith("package"))).toEqual(["a/avatar.png", "a/persona.md", "seed/deep/more.md", "seed/notes.md"]);
+        for (const [path, text] of Object.entries(layoutOf(GOOD)).filter((item): item is [string, string] => typeof item[1] === "string")) expect([path, await readFile(join(root, "dist", path), "utf8")]).toEqual([path, text]);
+        expect(result.manifest.contributes).toEqual([{capability: "bots.presets", id: "acme.presetgood.bad", declaration: {...BASE_DECLARATION}}]);
+        expect(result.manifest).toMatchObject({hostFeatures: ["bots.presets"]});
+        // 产物作插件包：pack 与安装带的就是这些文件。
+        const shipped = await collectCopyRange(join(root, "dist"), null, {});
+        expect(shipped).toEqual({ok: true, files: ["a/avatar.png", "a/persona.md", "package.json", "seed/deep/more.md", "seed/notes.md"]});
+    });
+
+    it("输出 29：开发构建（nbooke dev 用的 dev 选项）同样带上文件", async () => {
+        const outside = join(tmp, "preset-outside.md");
+        const root = await presetProject("presetdev", GOOD, outside);
+        const result = await buildPlugin({root, outDir: join(root, "dist"), dev: {now: new Date("2026-12-12T10:00:00Z")}, ...IN_REPO_BUILD});
+        expect(result.files).toEqual(expect.arrayContaining(["a/avatar.png", "a/persona.md", "seed/notes.md"]));
+        expect((result.manifest as {version: string}).version).toContain("+dev.");
+    });
+
+    it("输出 27、28：共用坏输入表里的每一条构建都失败，问题写明预设 id 与出错的字段，不留产物", async () => {
+        const outside = join(tmp, "preset-outside.md");
+        await writeFile(outside, "包外的文件");
+        for (const [index, entry] of BAD_PRESETS.entries()) {
+            const name = `badpreset${String(index)}`;
+            const root = await presetProject(name, entry, outside);
+            const messages = await failure(root);
+            const id = entry.id ?? `acme.${name}.bad`;
+            expect([entry.name, messages.some((message) => message.includes(`预设 ${id} 的 ${entry.field}：`))]).toEqual([entry.name, true]);
+            expect([entry.name, existsSync(join(root, "dist/package.json"))]).toEqual([entry.name, false]);
+        }
+    });
+
+    it("输出 27：几条一起有问题时一次列全；全过才复制，有一条不合时没有任何预设文件进产物", async () => {
+        const root = await authorProject("presetmany", {});
+        await writeAll(root, {...Object.fromEntries(Object.entries(layoutOf(GOOD)).filter((item): item is [string, string] => typeof item[1] === "string")), "b/persona.md": "人设"});
+        await writeFile(join(root, "plugin.ts"), PRESETS_PLUGIN("presetmany", [
+            ["acme.presetmany.good", declarationOf(GOOD)],
+            ["acme.presetmany.noavatar", {...declarationOf(GOOD), persona: "b/persona.md", avatar: "b/missing.png", memorySeed: undefined as unknown as string}],
+            ["acme.presetmany.nopersona", {...declarationOf(GOOD), persona: "b/missing.md"}],
+        ]));
+        const messages = await failure(root);
+        expect(messages).toEqual([expect.stringContaining("预设 acme.presetmany.noavatar 的 avatar："), expect.stringContaining("预设 acme.presetmany.nopersona 的 persona：")]);
+        expect(existsSync(join(root, "dist/a/persona.md"))).toBe(false);
+        expect(existsSync(join(root, "dist/package.json"))).toBe(false);
+    });
+
+    it("输出 28：路径规则跨所有预设合在一起核对：两条预设的人设只差大小写时，后一条的 persona 报错", async () => {
+        const root = await authorProject("presetcase", {"a/persona.md": "人设", "a/Persona.md": "人设二", "a/avatar.png": "图"});
+        await writeFile(join(root, "plugin.ts"), PRESETS_PLUGIN("presetcase", [
+            ["acme.presetcase.first", {...BASE_DECLARATION, memorySeed: undefined as unknown as string}],
+            ["acme.presetcase.second", {...BASE_DECLARATION, persona: "a/Persona.md", memorySeed: undefined as unknown as string}],
+        ]));
+        expect(await failure(root)).toEqual([expect.stringContaining("预设 acme.presetcase.second 的 persona：路径不能进插件包：")]);
+    });
+
+    it("输出 28：同一个文件登记多次不算撞名：人设放在记忆种子目录里（运行时接受）与两条预设共用一个头像都能构建，产物里各一份", async () => {
+        const root = await authorProject("presetshared", {"seed/persona.md": "人设", "seed/notes.md": "种子", "a/avatar.png": "图"});
+        await writeFile(join(root, "plugin.ts"), PRESETS_PLUGIN("presetshared", [
+            ["acme.presetshared.inseed", {...BASE_DECLARATION, persona: "seed/persona.md"}],
+            ["acme.presetshared.other", {...BASE_DECLARATION, persona: "seed/persona.md", memorySeed: undefined as unknown as string}],
+        ]));
+        expect((await build(root)).files.filter((file) => !file.startsWith("package"))).toEqual(["a/avatar.png", "seed/notes.md", "seed/persona.md"]);
+    });
+
+    it("输出 28：与 Skill 的产物同一路径时按字节判：原样复制的 Skill 文件相同就算同一份；Skill 打包改写过的脚本不同则冲突失败", async () => {
+        const skill = {"skills/pdf/SKILL.md": skillMd("pdf"), "skills/pdf/notes/persona.md": "人设", "skills/pdf/notes/avatar.png": "图"};
+        const declaration = (seed: string) => ({...BASE_DECLARATION, persona: "skills/pdf/notes/persona.md", avatar: "skills/pdf/notes/avatar.png", memorySeed: seed});
+        const plugin = (name: string, seed: string): string => `export const descriptor = {id: "acme.${name}", version: "1.0.0", locations: [], contributions: [{capability: "agent.skills", id: "acme.${name}.skills", declaration: {directory: "skills"}}, {capability: "bots.presets", id: "acme.${name}.bad", declaration: ${JSON.stringify(declaration(seed))}}]};\n`;
+        // 种子是 Skill 里原样复制的文件：同一份。
+        const same = await authorProject("presetskillsame", {...skill, "skills/pdf/notes/seed/a.md": "种子"});
+        await writeFile(join(same, "plugin.ts"), plugin("presetskillsame", "skills/pdf/notes/seed"));
+        expect((await build(same)).files).toContain("skills/pdf/notes/seed/a.md");
+        // 种子里有 Skill 会打包的脚本：产物里是打包后的，与原文件不同。
+        const different = await authorProject("presetskilldiff", {...skill, "skills/pdf/scripts/run.ts": "import {label} from \"./lib/label\";\nconsole.log(label(\"x\"));\n", "skills/pdf/scripts/lib/label.ts": "export const label = (text: string): string => `[${text}]`;\n"});
+        await writeFile(join(different, "plugin.ts"), plugin("presetskilldiff", "skills/pdf/scripts"));
+        expect(await failure(different)).toEqual(expect.arrayContaining([expect.stringContaining("skills/pdf/scripts/run.ts 在产物里已经有一份不同的内容")]));
     });
 });
 
