@@ -1,0 +1,18 @@
+w00043 t18 晋升补测：交回摘要（分支 w00043-t18/promo，worktree .worktree/w00043-t18-promo，4 个提交，只改测试，未改产品代码）
+提交：e94652209 07bad4347 0d4397f9f 782f11256
+验证输出：/tmp/w00043-t18-promo/ 下 e2e1.txt e2e2.txt mut-*.txt tsc.txt gov.txt
+详见交回正文。
+
+----
+补充（2026-12-12 收口时按 /tmp/w00043-t18-promo/ 下的原始输出与四个提交整理；上面四行是补测子代理交回的原文，正文没有留存）
+补测提交（合并提交 942d3c747）：e94652209（layout-drag.dom.test.ts 的 windowDragRegion 六条；layout-present.test.ts 自绘头窗的上边距）、07bad4347（agent-conversation 自绘头用例补：自绘头内标题按钮与 h2、region 名称、F6、聊天头按钮上不起拖、图片上右键；agent-messages-float 顶格用例补：--acv-head-inset-end 为 0px、--workbench-own-head-inset-end 的写入）、0d4397f9f（F6 改按“走开再走回来落回标题”断言，第一版在 e2e1.txt 里挂在 toBeFocused）、782f11256（聊天头右端不留位改量头内元素、不含根）。
+变异检查（改产品代码、跑对应用例、恢复；输出在 mut-*.txt）：
+ - M1b 把 WorkbenchSurface 写给内容外层的 --workbench-own-head-inset-end 改成 0px：agent-messages-float“顶格”挂（M1 第一版因 sed 后构建失败不算，已用 M1b 重做）。
+ - M2b 让 MessagesHost 的 edge 分支不写 0px：“顶格”挂。
+ - M3 去掉 onOwnHeadContextMenu 里 img、svg 不开菜单的判断：自绘头用例挂在“图片上右键没有菜单”（行 313）。
+ - M4 去掉 layout-drag 的 INTERACTIVE 里的 button：自绘头用例挂在“聊天头按钮上起拖窗不动”（行 289）。
+ - M5 把 WorkbenchSurface 的 F6 移动改成空操作：自绘头用例挂在“F6 走出了这块窗”（行 353）。
+ - 基线：mut-base.txt 里未变异的“顶格”用例通过。
+未覆盖到的证据：F6 修正（0d4397f9f）之后，未变异的“浮动窗里自绘头”整条用例没有留下单独的通过记录。M3、M4、M5 各自挂在目标行，说明目标行之前的断言在修正后的代码上都过了；F6 断言之后（行 356 起，聚焦标题与点“回到停靠”）在修正后没有看到通过的输出（e2e1 是修正前，F6 第一版挂在更早处）。
+e2e1.txt 的三条失败：自绘头用例（F6 第一版，已由 0d4397f9f 改）、附件用例 890 与 Agent 模式用例 945（e2e2.txt 单独重跑 2 passed，是负载偶发）。
+tsc 与 governance 在补测分支上通过（tsc.txt、tsc2.txt 空输出，gov.txt failures 为空）。
