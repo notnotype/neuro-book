@@ -108,6 +108,10 @@ describe("预设的文件核对", () => {
             "seedlink.bad": "记忆种子 seed",
             "nobody.bad": "a/persona.md 不是插件包里的普通文件",
         });
+        // 诊断带出是哪个字段不合，构建期的核对用同一份规则、同样指明字段（bots.md 输出 27）。
+        expect(Object.fromEntries(reports.map((report) => [report.preset, report.field]))).toEqual({
+            "linked.bad": "persona", "good.missing": "persona", "big.bad": "persona", "good.extension": "avatar", "crowded.bad": "memorySeed", "heavy.avatar": "avatar", "seedheavy.bad": "memorySeed", "seedlink.bad": "memorySeed", "nobody.bad": "persona",
+        });
         expect([reasons.get("crowded.bad"), reasons.get("seedheavy.bad"), reasons.get("seedlink.bad")]).toEqual([expect.stringContaining("多于"), expect.stringContaining("合计超过"), expect.stringContaining("linked.md 不是普通文件或目录")]);
     });
 

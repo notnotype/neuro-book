@@ -27,6 +27,8 @@ export const SDK_ENTRIES = [
     {specifier: "@notnotype/nb-plugin-sdk/storage", subpath: "./storage", file: "storage.ts", server: true},
     /** `nbook.files`：写入接口，读写书里的文件；只在服务端与项目实例里用。 */
     {specifier: "@notnotype/nb-plugin-sdk/files", subpath: "./files", file: "files.ts", server: true, browser: false},
+    /** `nbook.bots`：声明 bot 预设的助手（`botPreset`）、贡献点常量与声明的类型；预设的文件由构建核对并带上。 */
+    {specifier: "@notnotype/nb-plugin-sdk/bots", subpath: "./bots", file: "bots.ts", server: true, browser: false},
     /** `nbook.settings`：设置项与 list 分区。 */
     {specifier: "@notnotype/nb-plugin-sdk/settings", subpath: "./settings", file: "settings.ts", server: true},
     /** `nbook.settings` 只在浏览器里有意义的部分：设置页、选项来源与设置页组件。 */
