@@ -87,6 +87,7 @@ updated: 2026-11-18
 | 2026-12-02 | 开发者问“用户现在不能自己再设置界面新建 bot 吗？”，听了现状（第一版只有一个 bot、多 bot 原列在第一版之后）后答“可以，要做”：建 [t30](tasks/t30-bot-create-delete/README.md)，先写计划与待定问题（删除要不要做等）给开发者确认 |
 | 2026-12-03 | 开发者问 Profile 设置里为什么有常驻助手与写作助手、常驻助手为什么在“后台”，定“留两个：一个星璃的，一个默认的”、星璃的写法（真典＋星璃）在书里的普通会话也能用：建 [t31](tasks/t31-lyra-profile/README.md)；又指出 `projects://<短名>/` 常是一串 hash：建 [t32](tasks/t32-project-address-names/README.md) |
 | 2026-12-07 | t27 的 omp 审查数出换 key 迁移的代价（27 条里约 11 条、阻断 5 条中 4 条只因原地改写数据才有），开发者改定星璃岗位沿用旧 key `nbook.bots.companion`，取消 t27 的第二条迁移，t31 不再依赖 t27 |
+| 2026-12-12 | 三位 Sonnet 子代理从用户与插件作者的角度体验 bot（[报告](research/2026-12-12-bot-experience/)，假模型端点）。开发者“同意，就这么走”：(1) 重试用完出错结束后给“继续”（走中断后继续的现有通路，同一句话只发一次），不在 bot 档放开“重试”；(2) 新建 bot 加一个通用预设（默认岗位、人设空模板），不再只能复制星璃；(3) 按主题建 t35 到 t39，顺序 t35 → t36 → t37 → t38、t39，t10 日程排在它们之后 |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 
@@ -96,6 +97,7 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 - [商业产品：Grok Bot、Muse、ChatGPT Dots、DeepSeek super-agent](research/2026-11-09-commercial-bots.md)
 - [开源实现：OpenClaw、CopilotKit/OpenBot、nanobot、Letta、QQ 接入、Koishi](research/2026-11-09-open-source-architecture.md)
 - [耦合审查汇总：功能能否关、bot 插件缺的接缝、内核与 bot 冲突的假设](research/2026-11-18-coupling-audit.md)（2026-11-18，四位审查者）
+- [bot 的三份体验报告：新用户、日常与出错、插件作者](research/2026-12-12-bot-experience/)（2026-12-12，假模型端点）
 
 ## Task 规划
 
@@ -138,6 +140,12 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 | [t32](tasks/t32-project-address-names/README.md) | Agent 看到的作品地址不用项目 id；中文目录的短名（先写计划） | 无 |
 | [t33](tasks/t33-project-short-name-approval/README.md) | 审批比对时本书的短名与 id 写法算同一个地址（先复现） | t32 |
 | [t34](tasks/t34-cross-project-tools/README.md) | 设定工具与 eval 的 `canon` 对象多一个可选参数 `project`（哪本书），没有作品的会话（bot 的主对话）也能用 | t32 |
+| **体验后的改进（2026-12-12）** | | |
+| [t35](tasks/t35-error-continue/README.md) | 出错结束后给“继续”、按原因写文案、重发进度进气泡、缩短等待 | 无 |
+| [t36](tasks/t36-bot-health-and-approval/README.md) | 人设与记忆失效的提示、注定失败的写入不先审批、写设定的审批卡与结果 | 无 |
+| [t37](tasks/t37-plugin-author-bots/README.md) | 插件作者能做 bot：SDK 文档与示例、构建带上预设文件、预设无效的提示、斜杠命令诊断、测试工具 | 无 |
+| [t38](tasks/t38-bot-onboarding/README.md) | 新用户上手：看板娘入口、右栏里的星璃、自定义模型接入、气泡去技术词、通用预设 | 无 |
+| [t39](tasks/t39-bot-ux-odds/README.md) | 零碎：停止并清空、重复的已停止、说法统一、续跑耗时、会话列表里的主对话 | 无 |
 | **第三步：能办事** | | |
 | [t10](tasks/t10-schedule/README.md) | `nbook.schedule` 与宿主消息的含义 | t14、t06、t15 |
 | [t11](tasks/t11-dogfood/README.md) | 第一版自用与调参 | t10 |
@@ -181,3 +189,8 @@ autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在
 - [t32 作品地址与短名](tasks/t32-project-address-names/README.md)
 - [t33 审批比对的短名与 id](tasks/t33-project-short-name-approval/README.md)
 - [t34 跨作品与绑作品的 Agent 都能用设定工具](tasks/t34-cross-project-tools/README.md)
+- [t35 bot 出错后接着聊](tasks/t35-error-continue/README.md)
+- [t36 bot 的状态与审批说清楚](tasks/t36-bot-health-and-approval/README.md)
+- [t37 插件作者能做 bot](tasks/t37-plugin-author-bots/README.md)
+- [t38 新用户上手](tasks/t38-bot-onboarding/README.md)
+- [t39 bot 体验的零碎](tasks/t39-bot-ux-odds/README.md)
