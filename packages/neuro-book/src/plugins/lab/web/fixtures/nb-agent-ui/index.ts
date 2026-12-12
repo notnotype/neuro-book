@@ -251,6 +251,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
         events: ["change", "submit", "escape", "shift-tab"],
         scenes: [
             {id: "empty", label: "空", input: {props: {draft: {text: "", version: 1}, locale: "zh-CN", placeholder: "给 Agent 写点什么"}}},
+            {id: "long-placeholder", label: "占位文字比宽度长：单行，不折行", input: {props: {draft: {text: "", version: 1}, locale: "zh-CN", placeholder: "上一轮出错了。处理后按回车继续，或输入内容后按回车发送，排队的话会一起放出去"}}},
             {id: "draft", label: "带草稿，只读", input: {props: {draft: {text: "保留雨夜那段对话。", version: 1}, locale: "zh-CN", readonly: true}}},
         ],
     }),

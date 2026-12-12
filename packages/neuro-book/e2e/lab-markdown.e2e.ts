@@ -97,6 +97,22 @@ async function openPrompt(page: Page, scene: string): Promise<void> {
     await expect(prose(page)).toBeVisible();
 }
 
+test("PromptEditor 空态占位：比宽度长时是单行加省略号（占位高度是一行，不折成两行被裁半行）", async ({page}) => {
+    await page.goto(`${dev.pageUrl}lab?c=PromptEditor&s=long-placeholder&vp=360x800`);
+    await expect.poll(() => labState(page)).toMatchObject({ready: true, scene: "long-placeholder"});
+    await expect(prose(page)).toBeVisible();
+    const placeholder = await page.locator("[data-lab-stage] .ProseMirror p.is-editor-empty").evaluate((element) => {
+        const style = getComputedStyle(element, "::before");
+        const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight);
+        return {whiteSpace: style.whiteSpace, textOverflow: style.textOverflow, height: Number.parseFloat(style.height), lineHeight, text: style.content};
+    });
+    expect(placeholder.whiteSpace).toBe("nowrap");
+    expect(placeholder.textOverflow).toBe("ellipsis");
+    // 一行高：折成两行是两倍，原来的 `height: 0` 浮动盒是 0。
+    expect(placeholder.height).toBeGreaterThan(placeholder.lineHeight * 0.9);
+    expect(placeholder.height).toBeLessThan(placeholder.lineHeight * 1.5);
+});
+
 test("PromptEditor 真实按键：手打的技能写完才变小块，退格删整枚；回车发送后正文清空，上方向键调出刚发的一条", async ({page}) => {
     await openPrompt(page, "empty");
     await prose(page).click();

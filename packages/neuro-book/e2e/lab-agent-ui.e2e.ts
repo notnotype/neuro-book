@@ -402,6 +402,12 @@ test.describe("对话视图的消息流", () => {
         await expect(stage(page).locator(".ProseMirror")).toHaveCount(0);
     });
 
+    test("普通文本框的空态占位：比宽度长时是单行（不折成两行被裁半行）", async ({page}) => {
+        await openScene(page, "PlainPromptEditor", "long-placeholder", "360x800");
+        const whiteSpace = await stage(page).locator("textarea.plain-prompt-editor").evaluate((element) => getComputedStyle(element, "::placeholder").whiteSpace);
+        expect(whiteSpace).toBe("nowrap");
+    });
+
     test("harness 记录回放：真实 harness 的日志画成一轮，过程摘要计入两次工具调用，最终回复是 Markdown", async ({page}) => {
         await openScene(page, "AgentConversationView", "harness-replay", "1400x900");
         await expect(stage(page).locator(".acv-turn")).toHaveCount(1);
