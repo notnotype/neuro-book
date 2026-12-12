@@ -283,8 +283,17 @@ const placeholder = computed(() => {
     const availability = props.ctx.availability;
     const reason = availability.status === "ready" ? "" : availability.title ?? availability.message;
     if (reason !== "") return reason;
-    if (resuming.value && composer.value.resume != null && hasHeld.value) return t("composer.placeholderResumeHeld");
-    if (resuming.value && composer.value.resume != null) return t("composer.placeholderResume");
+    const resume = composer.value.resume ?? null;
+    if (resuming.value && resume !== null) {
+        // 出错的三档共用一句合起来的（窄场景，不再分处理方式）；单独出错时按处理方式分档。
+        if (hasHeld.value) return t(resume === "interrupted" ? "composer.placeholderResumeHeld" : "composer.placeholderResumeHeldError");
+        switch (resume) {
+            case "interrupted": return t("composer.placeholderResume");
+            case "error": return t("composer.placeholderResumeError");
+            case "error-fix": return t("composer.placeholderResumeErrorFix");
+            case "error-wait": return t("composer.placeholderResumeErrorWait");
+        }
+    }
     if (resuming.value) return t("composer.placeholderHeld");
     if (!running.value) return t("composer.placeholder");
     const {steer, followup} = deliveries.value;
@@ -520,7 +529,7 @@ defineExpose({
 </script>
 
 <template>
-    <footer class="acv-composer" :class="{'is-expanded': expanded}" data-agent-composer :data-readonly="readonly ? '' : undefined">
+    <footer class="acv-composer" :class="{'is-expanded': expanded}" data-agent-composer :data-readonly="readonly ? '' : undefined" :data-resume="composer.resume ?? undefined">
         <AgentQueuedMessages :queued="composer.queued" :continue-disabled="continueDisabled" @edit="emit('action', {type: 'queued.edit', id: $event})" @remove="emit('action', {type: 'queued.remove', id: $event})" @continue="onContinue" />
         <AgentNoticeCard v-if="props.ctx.availability.status === 'profile-unavailable'" :notice="props.ctx.availability" @act="emit('action', {type: 'availability.act', action: $event})" />
         <p v-else-if="props.ctx.availability.message !== ''" class="acv-composer__notice" role="status" data-composer-availability>

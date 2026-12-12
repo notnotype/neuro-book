@@ -190,8 +190,14 @@ function isNoticeLike(block: TurnBlock): boolean {
     return block.kind === "notice" || block.kind === "annotations";
 }
 
-function isOutcome(block: TurnBlock, registry: AgentViewRegistry): boolean {
-    return isAnswer(block, registry) || block.kind === "error";
+/**
+ * 结果区认哪些块：答案，和没有被后面的答案取代的错误块。继续（没有新用户消息的运行）的助手消息并进上一次失败的那一组，
+ * 旧错误块之后又有了答案时，它是已经过去的一次失败，收进过程区；之后没有答案（继续中、又失败了）的错误块仍是这一轮的结果。
+ * `answerAfter` 是这一组最后一个答案的下标，没有为 -1。
+ */
+function isOutcomeAt(blocks: readonly TurnBlock[], index: number, answerAfter: number, registry: AgentViewRegistry): boolean {
+    const block = blocks[index]!;
+    return block.kind === "error" ? index > answerAfter : isAnswer(block, registry);
 }
 
 /**
@@ -199,11 +205,13 @@ function isOutcome(block: TurnBlock, registry: AgentViewRegistry): boolean {
  * 跟着结果显示，不会把最终回复连同它一起收进过程；结果之前的提醒仍属于过程。
  */
 function findOutcomeStart(blocks: readonly TurnBlock[], registry: AgentViewRegistry): number {
+    const answerAfter = blocks.findLastIndex((block) => isAnswer(block, registry));
+    const outcome = (index: number) => isOutcomeAt(blocks, index, answerAfter, registry);
     let start = blocks.length;
-    while (start > 0 && (isOutcome(blocks[start - 1]!, registry) || isNoticeLike(blocks[start - 1]!))) {
+    while (start > 0 && (outcome(start - 1) || isNoticeLike(blocks[start - 1]!))) {
         start -= 1;
     }
-    while (start < blocks.length && !isOutcome(blocks[start]!, registry)) {
+    while (start < blocks.length && !outcome(start)) {
         start += 1;
     }
     return start;

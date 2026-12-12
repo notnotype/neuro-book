@@ -44,6 +44,12 @@ export const agentConversationComposerScenes: Scene[] = [
     {id: "queued", label: "运行中，有排队消息", input: {props: {ctx: composerCtx({queued: QUEUED, draft: {text: "再补一句：钟声要写十二下。", version: 1}}, {run: {status: "running", phase: "正在思考"}})}}},
     {id: "held", label: "空闲，有留着的话（发送键是继续）", input: {props: {ctx: composerCtx({queued: HELD})}}},
     {id: "held-resume", label: "中断且有留着的话", input: {props: {ctx: composerCtx({queued: HELD.slice(0, 2), resume: "interrupted"})}}},
+    {id: "resume-interrupted", label: "中断（占位与发送键是继续）", input: {props: {ctx: composerCtx({resume: "interrupted"})}}},
+    {id: "resume-error", label: "上一轮出错", input: {props: {ctx: composerCtx({resume: "error"})}}},
+    {id: "resume-error-fix", label: "上一轮出错，要先处理（占位写“处理后”）", input: {props: {ctx: composerCtx({resume: "error-fix"})}}},
+    {id: "resume-error-wait", label: "上一轮出错，要稍等（占位写“稍等片刻”）", input: {props: {ctx: composerCtx({resume: "error-wait"})}}},
+    {id: "resume-error-held", label: "出错且有留着的话（三档共用合起来的一句）", input: {props: {ctx: composerCtx({queued: HELD.slice(0, 2), resume: "error"})}}},
+    {id: "resume-error-typed", label: "出错，写了字：发送键是发送", input: {props: {ctx: composerCtx({resume: "error", draft: {text: "换个写法，别用倒叙。", version: 1}})}}},
     {
         id: "stop-menu",
         label: "运行中，停止旁有“停止并清空排队”",
