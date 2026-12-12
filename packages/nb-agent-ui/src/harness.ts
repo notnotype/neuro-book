@@ -1,7 +1,7 @@
 /**
  * 把 nb-harness 的会话日志条目与流式事件合成视图消息（`MessageView[]`），给 neuro-book 与 nb-story 这样跑 harness 的
  * 宿主共用。输入是 JSON：会话日志（nb-session 的条目，`agent_message` 里是 OMP 的原样消息）与 SSE 推来的 `AgentEvent`。
- * 本包不依赖 nb-harness 与 OMP，只认这里读到的那几个字段。
+ * 本包不依赖 nb-harness 的实现与 OMP（只有不继续的码表（`continue-codes.ts`）取自 nb-harness 的 `kernel/codes`（纯常量），其余只认这里读到的那几个字段）。
  *
  * 两条来源的分工：
  * - **日志是权威**。运行结果只从日志来：`run_end`（出错、停止）与紧跟助手消息的 `usage`。缺密钥这类运行前就失败的

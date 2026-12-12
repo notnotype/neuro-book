@@ -251,6 +251,21 @@ describe("重复调用", () => {
         expect((await session.say("别读了，换个做法")).result.text).toBe("换个做法");
     });
 
+    test("输出 10：以 tool-call-loop 收口的叶子上，用户 resume 放行留着的话开新运行（话解除守卫），不先接着跑", async () => {
+        await using session = await loopSession();
+        session.model.script(...repeat(6));
+        expect((await session.say("开始")).result.error).toMatchObject({code: "tool-call-loop"});
+        const queued = await session.raw.as({kind: "host", source: {plugin: "nbook.schedule", label: "日程"}}).enqueue({commandId: id(), input: {text: "换个做法"}, mode: "followup"});
+        if (!queued.ok) throw new Error(queued.code);
+        const requests = session.model.requests.length;
+        session.model.script("换个做法");
+        const resumed = await session.raw.resume({commandId: id()});
+        if (!resumed.ok || resumed.value.runId === null) throw new Error("resume did not run");
+        expect((await session.raw.waitRun(resumed.value.runId)).text).toBe("换个做法");
+        expect(session.model.requests).toHaveLength(requests + 1);
+        expect((await session.raw.snapshot()).buffer).toEqual([]);
+    });
+
     test("输出 10：运行中的 steer 也算新话：计数清零，不停", async () => {
         let calls = 0;
         await using session = await createTestSession({extensions: [{extension: loopGuard({id: LOOP, threshold: () => 3}), plugin: "kit"}], tools: [{id: "lab.read", execute: async () => {

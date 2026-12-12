@@ -2,21 +2,21 @@
  * 出错之后给不给“继续”，以及占位文字按什么档写（docs/specs/agent/conversation.md 输出 9）。
  *
  * 判据与内核 `start` 能不能接着跑出错的运行是同一件事：内核看叶子上最后一次对话运行的收口方式与最后一轮有没有正常结束
- * （`kernel-state.ts` 的 `lastChat`），转录器照它记；这里只多一层产品判断：内核能接着跑、但接着跑必然再失败或按 Spec 该换说法
- * 的码，界面不给“继续”。码表放在这里，对照测试（`kernel-transcript.test.ts`）按它逐个核对内核的真实表现，以后加了新的守卫码，
+ * （`kernel-state.ts` 的 `lastChat`），转录器照它记；这里只多一层产品判断：内核 `start` 能接着跑、但接着跑必然再失败或按 Spec 该换说法
+ * 的码，界面不给“继续”。码表在内核（`noContinueCodes`），对照测试（`kernel-transcript.test.ts`）按它逐个核对内核的真实表现，以后加了新的守卫码，
  * 对照测试先红。
  */
+
+import {noContinueCodes} from "@notnotype/nb-harness/kernel/codes";
 
 import type {ResumeState} from "./types";
 
 /**
- * 内核能接着跑、界面不给“继续”的码。给了也只会再失败，或按 Spec 的处理方式是换说法、换模型：
- * - `tool-call-loop`：`start` 的 `turnStarted.inputId` 为 null，不解除守卫，下一次请求在拦截层被拒（run-guards 输出 10）。
- * - `thinking-loop`：models.md 失败表要求不重发，换说法或换模型再试。
- * - `tools-missing`：会话进只读，`start` 得 `read-only`。
- * - `request-invalid`：同一叶子算出同一个请求。
+ * 内核能接着跑、界面不给“继续”的码：接着跑必然再失败，或按 Spec 的处理方式是换说法、换模型（各码的原因见 nb-harness 的 `noContinueCodes`）。
+ * 表只在内核里写一份：内核的用户 `resume`、`release` 在这样的叶子上也不先接着跑（runtime.md 输出 106），两边靠同一张表对齐。
+ * 只从 `kernel/codes` 取这张表（纯常量，不拖内核实现）。
  */
-export const NO_CONTINUE_CODES: ReadonlySet<string> = new Set(["tool-call-loop", "thinking-loop", "tools-missing", "request-invalid"]);
+export const NO_CONTINUE_CODES: ReadonlySet<string> = new Set<string>(noContinueCodes);
 
 /** 用户在外面处理好就能继续的码（额度、密钥、费用上限、Profile、模型与凭据）：占位文字写“处理后按回车继续”。 */
 export const FIX_CODES: ReadonlySet<string> = new Set([

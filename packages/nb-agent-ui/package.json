@@ -25,12 +25,12 @@
         "typecheck": "tsc-native --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && vue-tsc --noEmit -p tsconfig.vue.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.vue.tsbuildinfo"
     },
     "dependencies": {
+        "@notnotype/nb-harness": "workspace:^",
         "@notnotype/nb-layout": "workspace:^",
         "@notnotype/nb-ui": "workspace:^"
     },
     "devDependencies": {
         "@iconify-json/lucide": "^1.2.95",
-        "@notnotype/nb-harness": "workspace:^",
         "@notnotype/nb-profile": "workspace:^",
         "@notnotype/nb-session": "workspace:^",
         "@notnotype/neuro-book-test-support": "workspace:*",

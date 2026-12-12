@@ -129,6 +129,18 @@ export const runErrorCodes = [
     "internal",
 ] as const;
 
+/**
+ * 运行以 `error` 收口后，“接着跑”必然再失败、或按 Spec 要换说法才有用的码（runtime.md 输出 4、106；conversation.md 输出 9）：
+ * - `tool-call-loop`：接着跑的 `turnStarted.inputId` 为 null，不解除重复调用守卫，下一次请求在拦截层被拒（run-guards 输出 10）。
+ * - `thinking-loop`：models.md 失败表要求不重发，换说法或换模型再试。
+ * - `tools-missing`：会话进只读，接着跑得 `read-only`。
+ * - `request-invalid`：同一叶子算出同一个请求。
+ *
+ * 内核与对话视图共用这一张表，不各写一份：用户的 `resume`、`release` 在这样的叶子上不先接着跑，用留着的话开新运行
+ * （换了话才有机会解除，`start` 不受影响）；对话视图在这样的叶子上不给“继续”。新加这类码先加在这里。
+ */
+export const noContinueCodes = ["tool-call-loop", "thinking-loop", "tools-missing", "request-invalid"] as const;
+
 /** 诊断码：键是码，值是缺省级别。 */
 export const diagnosticCodes = {
     // 存储

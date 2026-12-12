@@ -44,10 +44,10 @@ export const nextTimeouts = (response: ModelResponse, timeouts: number): number 
 
 /**
  * 写进 `modelFailed.retry` 的进度（输出 65）：首事件超时写“连续超时次数与它的上限”，界面于是看到“第 1/1 次”，
- * 不会等一次不存在的第 2 次；其余失败写总重发次数与 `maxRetries`。`timeouts` 是含这次的连续次数，`retries` 是含这次的总重发次数。
+ * 不会等一次不存在的第 2 次（走到写进度时 `retryDelay` 已保证 `maxRetries` 至少为 1，所以上限恒为 1）；其余失败写总重发次数与 `maxRetries`。`timeouts` 是含这次的连续次数，`retries` 是含这次的总重发次数。
  */
 export const retryProgress = (response: ModelResponse, retries: number, timeouts: number, policy: RetryPolicy): {attempt: number; max: number} =>
-    isFirstEventTimeout(response) ? {attempt: timeouts, max: Math.min(policy.maxRetries, FIRST_EVENT_TIMEOUT_RETRIES)} : {attempt: retries, max: policy.maxRetries};
+    isFirstEventTimeout(response) ? {attempt: timeouts, max: FIRST_EVENT_TIMEOUT_RETRIES} : {attempt: retries, max: policy.maxRetries};
 
 /**
  * 对话回复算不算空：没有工具调用、没有非空白文字。只有思考块也算。停止原因 `length` 只在内容完全为空时算：

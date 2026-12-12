@@ -7,6 +7,7 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {rm} from "node:fs/promises";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {LogEvent, LogStore} from "../api/index.js";
+import {noContinueCodes} from "../api/codes.js";
 import {defineExtension} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {createJsonlStore} from "../log/jsonl-store.js";
@@ -684,6 +685,34 @@ describe("权限与留着的每一格（内核实现审查）", () => {
         if (!resumed.ok || resumed.value.runId === null) throw new Error("resume did not run");
         await byParent.raw.waitRun(resumed.value.runId);
         expect((await turnInputs(byParent)).map((inputId) => inputId === null)).toEqual([false, false]);
+    });
+
+    test("输出 106、107：以 noContinueCodes 里的码出错收口的叶子，用户的 resume、release 不先接着跑，用留着的话开新运行；start 仍能接着跑", async () => {
+        expect([...noContinueCodes]).toEqual(["tool-call-loop", "thinking-loop", "tools-missing", "request-invalid"]);
+        for (const code of noContinueCodes) {
+            for (const via of ["resume", "release"] as const) {
+                await using session = await createTestSession();
+                session.model.script({fail: "local", code});
+                const sent = await session.raw.send({commandId: nextId(), input: {text: "问"}});
+                if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
+                expect((await session.raw.waitRun(sent.value.runId)).error).toMatchObject({code});
+                const queued = await session.raw.as(host).enqueue({commandId: nextId(), input: {text: "排着的"}, mode: "followup"});
+                if (!queued.ok) throw new Error(queued.code);
+                session.model.script("答排着的");
+                const released = via === "resume" ? await session.raw.resume({commandId: nextId()}) : await session.raw.release({commandId: nextId(), inputIds: [queued.value.inputId]});
+                if (!released.ok || released.value.runId === null) throw new Error(`${code} ${via} did not run`);
+                expect((await session.raw.waitRun(released.value.runId)).text).toBe("答排着的");
+                // 没有 inputId 为 null 的“继续”轮：排着的话直接开了新运行。
+                expect((await turnInputs(session)).map((inputId) => inputId === null)).toEqual([false, false]);
+                expect(session.model.requests).toHaveLength(2);
+            }
+        }
+        // 同一个码、没有留着的话：用户 resume 没有可放行的，得 nothing-to-resume；start 仍接着跑（输出 4）。
+        await using bare = await createTestSession();
+        bare.model.script({fail: "local", code: "tool-call-loop"}, "接着答");
+        await bare.say("问");
+        expect(await bare.raw.resume({commandId: nextId()})).toEqual({ok: false, code: "nothing-to-resume"});
+        expect((await bare.raw.start({commandId: nextId()})).ok).toBe(true);
     });
 
     test("输出 106：被停止的叶子上用户 resume 不接着跑（没有留着的话得 nothing-to-resume），要接着跑用 start", async () => {

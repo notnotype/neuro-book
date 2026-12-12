@@ -448,7 +448,7 @@ describe("输出 62、65：首事件超时连续至多重发 1 次", () => {
         expect(failed.map((item) => [item.code, item.retry?.attempt, item.retry?.max])).toEqual([["first-event-timeout", 1, 1], ["first-event-timeout", undefined, undefined]]);
     });
 
-    test("maxRetries 小于 1 时上限跟着小：写 min(maxRetries, 1)，是 0 就根本不重发", async () => {
+    test("maxRetries 为 0 时首事件超时也不重发", async () => {
         await using off = await createTestSession({retry: retry(0)});
         off.model.script(timeout);
         expect((await off.say("问")).result).toMatchObject({reason: "error", error: {code: "first-event-timeout"}});
