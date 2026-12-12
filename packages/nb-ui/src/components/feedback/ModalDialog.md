@@ -90,6 +90,8 @@ interface ModalDialogProps {
     closeOnEsc?: boolean;
     /** CSS 宽度，或像素数字（按容器收窄）；默认由 size 决定 */
     width?: string | number;
+    /** 页脚按钮平分整行（true）还是右对齐（false）；不给时按外框量到的宽度判，不超过 420px 算窄、平分 */
+    footerFill?: boolean;
     /** CSS 高度，或像素数字；默认由 size 决定 */
     height?: string | number;
     /** CSS 最大高度；默认由 size 决定 */

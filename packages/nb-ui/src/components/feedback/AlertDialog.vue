@@ -20,6 +20,10 @@ import type {ModalDialogCloseReason} from "./ModalDialog.vue";
 
 /** `danger`：确认按钮用危险样式；`neutral`：用主按钮样式。 */
 export type AlertDialogTone = Extract<Tone, "danger" | "neutral">;
+export type AlertDialogSize = "default" | "wide";
+
+/** `wide` 的像素宽：比 default 的 420 宽一档，正文放得下一行带标签的属性。 */
+const WIDE_PX = 480;
 
 const props = withDefaults(defineProps<{
     /** 受控的打开态：组件只发 `update:open`，自己不翻转。 */
@@ -32,6 +36,8 @@ const props = withDefaults(defineProps<{
     tone?: AlertDialogTone;
     /** 第三个出口（例如“不保存”旁边的“另存一份”）：点了先关再发 `alternate`。 */
     alternateLabel?: string;
+    /** `wide`：480 宽，正文里有一小块属性行（版本、来源）或较长的提醒时用；按钮仍平分整行。默认 `default`（420）。 */
+    size?: AlertDialogSize;
     /**
      * 给了就在框里等结果：resolve `null` 关闭；resolve 字符串留着，并把它写在正文里；reject 写通用的失败文字，
      * 错误交给 `reportError`。宿主应自己 catch、按错误码交回给人看的原因。
@@ -42,6 +48,7 @@ const props = withDefaults(defineProps<{
     cancelLabel: undefined,
     tone: "danger",
     alternateLabel: undefined,
+    size: "default",
     run: undefined,
 });
 
@@ -132,6 +139,8 @@ async function execute(run: () => Promise<string | null>): Promise<void> {
         :open="props.open"
         :title="props.title"
         size="default"
+        :width="props.size === 'wide' ? WIDE_PX : undefined"
+        footer-fill
         role="alertdialog"
         class="nb-ui-dialog-surface--compact"
         :close-on-overlay="false"

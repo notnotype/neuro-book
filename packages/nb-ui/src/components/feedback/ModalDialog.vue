@@ -43,6 +43,8 @@ const props = withDefaults(defineProps<{
     dirty?: boolean;
     /** CSS 宽度，或 px 数字（按容器收窄，不会比容器宽）。 */
     width?: string | number;
+    /** 页脚按钮平分整行（true）还是右对齐（false）；不给时按外框宽度判，不超过 420px 算窄、平分。 */
+    footerFill?: boolean;
     height?: string | number;
     maxHeight?: string;
     /** 打开时在正文里按选择器找初始焦点；不给时是第一个可聚焦元素，给了但找不到时聚焦面板。 */
@@ -87,6 +89,7 @@ const props = withDefaults(defineProps<{
     closeOnOverlay: true,
     closeOnEsc: true,
     width: undefined,
+    footerFill: undefined,
     height: undefined,
     maxHeight: undefined,
     initialFocus: undefined,
@@ -248,6 +251,7 @@ function onOverlayPointerUp(event: PointerEvent): void {
                     ref="surface"
                     :size="props.size"
                     :width-px="pxOf(props.width)"
+                    :footer-fill="props.footerFill"
                     :title="props.title"
                     :title-text="titleText"
                     :show-header="props.showHeader"

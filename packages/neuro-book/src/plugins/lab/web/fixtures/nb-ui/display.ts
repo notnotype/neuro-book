@@ -84,6 +84,9 @@ export const displayFixtures: LabFixture[] = [
             {id: "outline", label: "描边、带图标", input: {props: {tone: "success", variant: "outline", size: "sm", iconClass: "i-lucide-check"}, slots: {default: true}}},
             {id: "dot", label: "状态点", input: {props: {tone: "warning", variant: "soft", size: "sm", dot: true}, slots: {default: true}}},
             {id: "count", label: "计数", input: {props: {tone: "danger", variant: "solid", size: "sm", count: 128}, slots: {default: false}}},
+            {id: "info", label: "信息色：软、实心、描边", input: {props: {tone: "info", variant: "soft", size: "sm", dot: true}, slots: {default: true}}},
+            {id: "info-solid", label: "信息色、实心", input: {props: {tone: "info", variant: "solid", size: "sm"}, slots: {default: true}}},
+            {id: "info-outline", label: "信息色、描边", input: {props: {tone: "info", variant: "outline", size: "sm"}, slots: {default: true}}},
         ],
         subject: nbUiSubject("Badge"),
     }),
@@ -129,7 +132,12 @@ export const displayFixtures: LabFixture[] = [
     defineSubjectFixture<typeof DescriptionList>({
         component: "DescriptionList",
         class: "w-full max-w-[480px]",
+        slotPresets: {
+            // 值插槽的示例：“状态”一行前加一个徽标，其余行照常画值。
+            value: (_scene, {item}: {item: {key?: string; value: string}}) => item.key === "status" ? h("span", {class: "inline-flex items-center gap-1.5"}, [h(NbBadge, {tone: "info", variant: "soft", size: "sm", dot: true}, () => "更新中"), item.value]) : item.value,
+        },
         scenes: [
+            {id: "value-slot", label: "值插槽：某一行的值前放徽标；两行键相同靠 key 区分", input: {props: {items: [{key: "version", label: "版本", value: "1.2.0"}, {key: "status", label: "状态", value: "1.2.1 下载完成"}, {key: "source-a", label: "来源", value: "官方市场"}, {key: "source-b", label: "来源", value: "https://example.com/plugin.nbpkg"}]}, slots: {value: true}}},
             {id: "default", label: "一列，值可折行", input: {props: {items: [{label: "类别", value: "功能建议"}, {label: "标题", value: "导出时能不能保留脚注"}, {label: "正文", value: "第一段。\n第二段写得很长很长很长，用来看值折成几行时键还停在第一行。"}, {label: "联系方式", value: "未留", empty: true}]}}},
             {id: "two-columns", label: "两列（容器窄于 360px 退成一列）", input: {props: {columns: 2, items: [{label: "系统", value: "Linux 6.12"}, {label: "版本", value: "1.4.2"}, {label: "语言", value: "zh-CN"}, {label: "窗口", value: "1440 × 900"}, {label: "主题", value: "nbook · 亮色"}]}}},
             {id: "label-width", label: "键列定宽", input: {props: {labelWidth: "72px", items: [{label: "类别", value: "功能建议"}, {label: "联系方式", value: "someone@example.com"}]}}},

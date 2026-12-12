@@ -265,6 +265,21 @@ describe("ModalDialog（模态）", () => {
         expect(query("[data-fills-row]").getAttribute("data-fills-row")).toBe("false");
     });
 
+    it("footerFill 直接指定按钮是否平分整行：宽度超过 420px 也照它，不给时才按宽度判", async () => {
+        const fills = () => query("[data-fills-row]").getAttribute("data-fills-row");
+        const wrapper = track(mount(ModalDialog, {
+            props: {open: true, title: "选择", width: 480},
+            slots: {footer: ({fillsRow}: {fillsRow: boolean}) => h("span", {"data-fills-row": String(fillsRow)})},
+            attachTo: document.body,
+        }));
+        await flushPromises();
+        expect(fills()).toBe("false");
+        await wrapper.setProps({footerFill: true});
+        expect(fills()).toBe("true");
+        await wrapper.setProps({footerFill: false, width: 360});
+        expect(fills()).toBe("false");
+    });
+
     it("初始焦点：按 initialFocus 找；找不到时聚焦面板；不给时是第一个可聚焦元素", async () => {
         const body = () => [h("button", {"data-a": ""}, "甲"), h("input", {"data-b": ""})];
         const open = async (initialFocus?: string): Promise<void> => {

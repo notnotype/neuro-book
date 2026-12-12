@@ -7,6 +7,7 @@ import {afterEach, describe, expect, it, vi} from "vitest";
 import {defineComponent, h, ref} from "vue";
 
 import AlertDialog from "./AlertDialog.vue";
+import ModalDialog from "./ModalDialog.vue";
 import {setErrorReportSink} from "../../report-error";
 
 const mounted: Array<{unmount(): void}> = [];
@@ -149,6 +150,24 @@ describe("角色、焦点与关闭", () => {
         await flushPromises();
         const describedBy = dialog()?.getAttribute("aria-describedby") ?? "";
         expect(document.getElementById(describedBy)?.querySelectorAll("p")).toHaveLength(2);
+    });
+});
+
+describe("宽度档", () => {
+    // 面板的宽写成 `min(480px, calc(100cqw - 32px))`，DOM 测试环境解析不了；真实宽度由 e2e 与 Lab 的“宽确认框”量。
+    it("wide 交给 ModalDialog 480px 的宽并让按钮平分整行；默认档不指定宽度", async () => {
+        const {wrapper} = mountAlert();
+        await flushPromises();
+        const modal = () => wrapper.findComponent(ModalDialog);
+        expect(modal().props("width")).toBeUndefined();
+        expect(modal().props("footerFill")).toBe(true);
+
+        mounted.splice(0).forEach((entry) => entry.unmount());
+        document.body.innerHTML = "";
+        const wide = mountAlert({size: "wide"});
+        await flushPromises();
+        expect(wide.wrapper.findComponent(ModalDialog).props("width")).toBe(480);
+        expect(wide.wrapper.findComponent(ModalDialog).props("footerFill")).toBe(true);
     });
 });
 

@@ -124,6 +124,28 @@ test("确认框三个出口的名字都长：窄屏下折行铺满，按钮都�
     }
 });
 
+test("宽确认框：框是 480px 宽，取消与确认仍各占半行；窄屏时随容器收窄", async ({page}) => {
+    await page.setViewportSize({width: 1280, height: 800});
+    await gotoScene(page, "alert-wide", "nbook-light");
+    const panel = page.locator("[data-fixture-wide-alert]");
+    await settled(panel);
+    const panelBox = await panel.boundingBox();
+    if (panelBox === null) throw new Error("量不到确认框");
+    expect(Math.round(panelBox.width), "框宽").toBe(480);
+    const cancel = await panel.getByRole("button", {name: "取消"}).boundingBox();
+    const confirm = await panel.getByRole("button", {name: "更新"}).boundingBox();
+    if (cancel === null || confirm === null) throw new Error("量不到按钮");
+    expect(Math.abs(cancel.width - confirm.width), "两颗按钮等宽").toBeLessThanOrEqual(1);
+    expect(cancel.y, "两颗按钮在同一行").toBe(confirm.y);
+    expect(cancel.width, "各占约半行").toBeGreaterThan(panelBox.width / 2 - 40);
+
+    await page.setViewportSize({width: 390, height: 844});
+    await settled(panel);
+    const narrow = await panel.boundingBox();
+    if (narrow === null) throw new Error("量不到窄屏的确认框");
+    expect(narrow.width, "窄屏时不超过视口").toBeLessThanOrEqual(390);
+});
+
 test("减少透明度：菜单、对话框与二级对话框都是实心，不模糊", async ({page}) => {
     // Playwright 的 emulateMedia 还不收这个特性，经 Chrome 的调试协议设（配置只跑 Chromium）。
     const session = await page.context().newCDPSession(page);

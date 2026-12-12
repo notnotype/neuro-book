@@ -19,6 +19,8 @@ const props = defineProps<{
     size: DialogSize;
     /** 宿主给的宽度（数字或 `Npx`）折成的像素；没给或是别的写法时为 null，页脚按档位排。 */
     widthPx?: number | null;
+    /** 直接指定页脚按钮是否平分整行；不给时按外框宽度与档位判（dialog-frame.ts 的 footerFillsRow）。 */
+    footerFill?: boolean;
     /** 可见的标题；为空时标题只给读屏（`titleText`）。 */
     title: string;
     /** 读屏用的标题：`title` 为空时是缺省名字。 */
@@ -61,7 +63,7 @@ defineExpose({panel});
 
 /** 外框量到的宽度（含边框）；宿主给的宽度会被容器夹窄，页脚按实际的宽排（dialog-frame.ts 的 footerFillsRow）。 */
 const measuredWidth = ref<number | null>(null);
-const fillsRow = (): boolean => footerFillsRow(props.size, measuredWidth.value ?? props.widthPx ?? null);
+const fillsRow = (): boolean => footerFillsRow(props.size, measuredWidth.value ?? props.widthPx ?? null, props.footerFill);
 const slots = useSlots();
 /** 页脚里有东西才画：宿主的页脚插槽、取消按钮或有名字的确认按钮，三样都没有时不留一条空页脚。 */
 const hasFooter = computed(

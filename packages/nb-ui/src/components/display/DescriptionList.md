@@ -19,7 +19,9 @@
 
 ```ts
 type DescriptionItem = {
-    /** 键；也是 v-for 的 key，同一清单里不重复。 */
+    /** v-for 的 key；不给就用 `label`。键会重复、或键是翻译后的文字时给一个稳定的。 */
+    key?: string;
+    /** 键；不给 `key` 时也是 v-for 的 key，同一清单里不重复。 */
     label: string;
     /** 值；原文显示，保留换行。 */
     value: string;
@@ -37,7 +39,7 @@ type DescriptionListProps = {
 };
 ```
 
-没有 emits、插槽和 expose。未声明的 attribute、`class` 与 `style` 落到根节点。
+插槽 `value`（参数 `{item, index}`）：替换某一行的值的画法（例如值前放一个徽标）；不给时画 `item.value`。值列的对齐、换行与“没有”弱色仍由清单决定。没有 emits 与 expose。未声明的 attribute、`class` 与 `style` 落到根节点。
 
 ## 注意事项
 
@@ -45,5 +47,5 @@ type DescriptionListProps = {
 
 ## 不支持
 
-- 值里放按钮、链接或富文本：值只是文字；要放别的，用 `Field` 与控件。
+- 值里放按钮、链接或富文本：值默认只是文字；要放徽标这类行内小件时用 `value` 插槽，要放表单控件用 `Field`。
 - 键值之间的分隔线与外框：要框就放进 `CollapsibleCard`。

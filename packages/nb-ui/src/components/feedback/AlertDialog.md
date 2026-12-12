@@ -10,9 +10,9 @@
 
 ## 布局
 
-- 居中、带遮罩，宽度是 `ModalDialog` 的 `default` 档（420px，按容器收窄）；面、标题、正文与页脚的画法与 `ModalDialog` 相同。外框圆角取 `--radius-dialog-compact`（修饰类 `.nb-ui-dialog-surface--compact`），不取 `--radius-dialog`：小确认框常叠在另一个窗口上，圆角不该大于底下的窗口；缺省等于 `--radius-dialog`，nbook 主题让它等于浮动窗口的 `--radius-window`（12px）。叠在另一个对话框或窗口里时画二级的面（规则同 `ModalDialog` 的“叠放与层级”）。
+- 居中、带遮罩，宽度是 `ModalDialog` 的 `default` 档（420px，按容器收窄）；`size="wide"` 是 480px，正文里有带标签的属性行或较长的提醒时用；面、标题、正文与页脚的画法与 `ModalDialog` 相同。外框圆角取 `--radius-dialog-compact`（修饰类 `.nb-ui-dialog-surface--compact`），不取 `--radius-dialog`：小确认框常叠在另一个窗口上，圆角不该大于底下的窗口；缺省等于 `--radius-dialog`，nbook 主题让它等于浮动窗口的 `--radius-window`（12px）。叠在另一个对话框或窗口里时画二级的面（规则同 `ModalDialog` 的“叠放与层级”）。
 - 正文是说明（`description` 或 `#description` 插槽，可放几段），失败时下面多一段失败原因（红色，`role="alert"`），出现与消失时高度展开、收起并淡入淡出。失败原因写在正文里，不用页脚的状态行：窄框没有状态行。
-- 页脚按钮平分整行，从左到右是取消、第三个出口（给了 `alternateLabel` 时）、确认；名字长、一行放不下时（窄屏、英文）折到下一行并铺满，不溢出框。`tone="danger"` 时确认按钮是危险样式，`neutral` 是主按钮样式。
+- 页脚按钮平分整行（`wide` 档也一样，不随宽度退成右对齐），从左到右是取消、第三个出口（给了 `alternateLabel` 时）、确认；名字长、一行放不下时（窄屏、英文）折到下一行并铺满，不溢出框。`tone="danger"` 时确认按钮是危险样式，`neutral` 是主按钮样式。
 
 ## 交互
 
@@ -32,6 +32,7 @@
 
 ```ts
 type AlertDialogTone = "danger" | "neutral";
+type AlertDialogSize = "default" | "wide";
 
 interface AlertDialogProps {
     /** 是否打开；必填、受控 */
@@ -48,6 +49,8 @@ interface AlertDialogProps {
     tone?: AlertDialogTone;
     /** 第三个出口的文字；给了才画这颗按钮 */
     alternateLabel?: string;
+    /** 宽度档：default 420px，wide 480px；默认 "default" */
+    size?: AlertDialogSize;
     /** 给了就在框里等结果：resolve null 关闭，resolve 字符串留着并写出原因，reject 写通用失败文字并上报 */
     run?: () => Promise<string | null>;
 }

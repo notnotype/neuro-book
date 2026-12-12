@@ -14,7 +14,7 @@ import type {ControlSize} from "../shared-types";
  * 4. 支持 dot（状态圆点）、iconClass（图标）与 count（徽标）。
  */
 
-export type BadgeTone = "neutral" | "accent" | "success" | "warning" | "danger";
+export type BadgeTone = "neutral" | "accent" | "info" | "success" | "warning" | "danger";
 export type BadgeVariant = "solid" | "soft" | "outline";
 export type BadgeSize = Extract<ControlSize, "sm" | "md">;
 
@@ -59,7 +59,7 @@ const sizeClass = computed(() => (props.size === "sm"
 </template>
 
 <style scoped>
-/* 状态映射：中性/强调/成功/警告/危险 */
+/* 状态映射：中性/强调/提示/成功/警告/危险。info 与 accent 分开：accent 只给选中、当前与主操作，info 表示“有新东西可用”这类提示。 */
 .nb-badge {
     --nb-badge-tone: var(--text-secondary);
     --nb-badge-tone-bg: var(--bg-subtle);
@@ -72,6 +72,13 @@ const sizeClass = computed(() => (props.size === "sm"
     --nb-badge-tone-bg: color-mix(in srgb, var(--accent-main) 12%, transparent);
     --nb-badge-tone-solid: var(--accent-main);
     --nb-badge-tone-border: color-mix(in srgb, var(--accent-main) 30%, transparent);
+}
+
+.nb-badge--info {
+    --nb-badge-tone: color-mix(in srgb, var(--status-info) 65%, var(--text-main));
+    --nb-badge-tone-bg: color-mix(in srgb, var(--status-info) 12%, transparent);
+    --nb-badge-tone-solid: var(--status-info);
+    --nb-badge-tone-border: color-mix(in srgb, var(--status-info) 30%, transparent);
 }
 
 .nb-badge--success {

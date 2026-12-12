@@ -19,6 +19,8 @@
 
 ### 新增
 
+- `AlertDialog` 加 `size`：`"wide"` 是 480px（缺省 `"default"` 仍是 420px），正文里有带标签的属性行或较长的提醒时用，按钮仍平分整行；导出类型 `AlertDialogSize`。`ModalDialog` 加 `footerFill`，直接指定页脚按钮平分整行还是右对齐，不给时仍按宽度判。
+- `Badge` 加 `tone="info"`（信息色，取 `--status-info`）。`DescriptionList` 加 `value` 插槽（参数 `{item, index}`，替换某一行值的画法）与 `DescriptionItem.key`（键重复或随翻译变化时给稳定的 v-for key）。
 - 新组件 `SidePanel`：贴窗口右边的全高非模态面板，不压暗、点外面不关、没有拖动手势；层级令牌加 `sidePanel` 一档。
 - 新组件 `Link`：行内文字链接，字号随所在文字，`tone`、`underline`、`focusRing` 可选；`as` 传 `RouterLink` 得到路由链接，传 `button` 得到链接外观的按钮。导出类型 `LinkTone`、`LinkUnderline`。
 - 新组件 `ImagePreviewDialog`（原图预览，从 nb-agent-ui 搬来）：`minSize` 放大小图，`copyText` 给复制按钮。

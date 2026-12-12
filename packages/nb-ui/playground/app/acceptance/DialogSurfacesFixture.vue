@@ -42,7 +42,8 @@ const floating = props.sceneId === "window-probe" || props.sceneId === "alert-in
 const Frame = floating ? FloatingWindow : ModalDialog;
 const longAlert = ref(props.sceneId === "alert-long-labels");
 /** 长名字的确认框单独看：外层不开，免得它把并列的确认框挡在读屏之外。 */
-const outer = ref(!longAlert.value);
+const wideAlert = ref(props.sceneId === "alert-wide");
+const outer = ref(!longAlert.value && !wideAlert.value);
 const inner = ref(props.sceneId === "nested" || props.sceneId === "nested-probe" || props.sceneId === "window-probe");
 const alert = ref(props.sceneId === "alert" || props.sceneId === "alert-probe" || props.sceneId === "alert-in-window");
 const drawer = ref(props.sceneId === "drawer-in-dialog");
@@ -68,6 +69,15 @@ const drawer = ref(props.sceneId === "drawer-in-dialog");
                 confirm-label="Save all changes"
                 tone="neutral"
                 data-fixture-long-alert
+            />
+            <AlertDialog
+                v-model:open="wideAlert"
+                size="wide"
+                title="更新“星桥”？"
+                description="新版本会在下次启动时生效。"
+                confirm-label="更新"
+                tone="neutral"
+                data-fixture-wide-alert
             />
         </div>
     </FixtureShell>
