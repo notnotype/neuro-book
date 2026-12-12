@@ -52,7 +52,7 @@ owners:
 
 按表中从上到下的顺序认，先认出的算数：`o/r` 与相对路径撞上时存在的路径优先，以 `.git` 结尾的 GitHub 地址算 git。git 只放行 https、ssh 与显式写出的 `git+file://`；地址或主机以 `-` 开头时拒绝。`https://github.com/o/r/tree/<x>` 不安装，提示改写 `git+https://github.com/o/r#<x>`。
 
-**包说明**（`schema: "nbook.plugin-package/v1"`）：`id`、`version`、`engines: {neurobook}`、可选的 `pluginVersions`、`hostFeatures`（抄清单的，`nbooke pack` 在清单有它时写；旧的包说明没有它，选版本时当作空，下载后安装再按清单检查）、`displayName`、`description`、`license`、`repository`、`contributes`（贡献摘要）、`file`（包的文件名）、`size`、`sha256`（十六进制小写）、`extra`（预留，原样保存、不解释）。（planned）另有可选的 `categories`、`keywords`：抄清单的（写法见 [`runtime.plugin-manifest`](plugin-manifest.md) 的字段表），`nbooke pack` 在清单有它们时写；它们只给市场的列表与筛选用，客户端选版本、安装与检查更新都不读，旧的包说明没有它们；写法不对（不是字符串数组、项不合写法、个数超了）时读成没写，不让包说明不合格（输出 6、7 不因它们跳过一个 Release 或索引的版本项）。不认识的字段忽略。
+**包说明**（`schema: "nbook.plugin-package/v1"`）：`id`、`version`、`engines: {neurobook}`、可选的 `pluginVersions`、`hostFeatures`（抄清单的，`nbooke pack` 在清单有它时写；旧的包说明没有它，选版本时当作空，下载后安装再按清单检查）、`displayName`、`description`、`license`、`repository`、`contributes`（贡献摘要）、`file`（包的文件名）、`size`、`sha256`（十六进制小写）、`extra`（预留，原样保存、不解释）。（planned）另有可选的 `categories`、`keywords`：抄清单的（写法见 [`runtime.plugin-manifest`](plugin-manifest.md) 的字段表），`nbooke pack` 在清单有它们时写；它们只给市场的列表与筛选用，客户端选版本、安装与检查更新都不读，旧的包说明没有它们；写法不对时不让包说明不合格：不是字符串数组读成没写，数组里不合写法的项与超出个数的部分逐项丢掉、其余照留（输出 6、7 不因它们跳过一个 Release 或索引的版本项）。不认识的字段忽略。
 
 **贡献摘要**：`serverCode`（有 `server` 或 `project` 位置的入口）、`browserCode`，以及 `agentTools`、`views`、`skills`、`profiles` 的个数，入口下与顶层的贡献都算；（planned）另有 `botPresets`（`bots.presets` 贡献的个数）：没有预设时不写这个键，所以没有预设的插件的包说明逐字节不变；旧的包说明与旧市场索引没有它，照读，当作 0。
 
