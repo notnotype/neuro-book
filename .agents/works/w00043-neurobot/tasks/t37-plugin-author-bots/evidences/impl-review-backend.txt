@@ -1,0 +1,69 @@
+# w00043 t37 实现审查（后端、SDK、构建、示例与文档）范围 51ad8f9fb..HEAD
+
+## 1. 重要 / 构建与打包范围不一致：种子里只要还有一个文件，路径含 node_modules 或 .git 段的文件就悄悄丢
+位置：packages/neuro-book/plugin-sdk/bots-build.ts 末段（复制之后按 collectCopyRange 数文件）
+现象：第 6 步只要求“声明的人设、头像与至少一个种子文件”在 shipped 里。种子目录 seed/ 里有 notes.md 与 node_modules/lost.md 时，构建通过，产物里有 seed/node_modules/lost.md，可是 nbooke pack 与安装的 collectCopyRange 会排除它，装上后 bot 的记忆种子少一个文件，没有任何提示。
+为什么：设计审查处理 B1 写的是“路径含 node_modules 或 .git 段的文件在构建时报错”，CHANGELOG 也写“路径含 node_modules 或 .git 都构建失败”；实现只覆盖“全部丢光”。共用坏输入表里只有“文件都在 node_modules 下”两条，没有“混着放”的一条，所以测试挡不住。bots.md 输出 28 的字面也可读作“任一文件的路径有这一段”。
+如何核实：在 /tmp/w00043-t37/impl-review/exp1 做过：root/seed/ 下放 notes.md 与 node_modules/lost.md，直接调 botsBuild.build，返回 {"problems":[]}，out 里有 seed/node_modules/lost.md。
+建议改法：复制后对每个计划文件（不只是 persona、avatar）核对在 shipped 里，缺的逐个报（memorySeed，写出相对路径）；坏输入表加“种子里一个正常文件加一个 node_modules 下的文件”。若想放行（只警告），要改 Spec 与 CHANGELOG 的说法。
+
+## 2. 建议 / 路径规则只在单个预设内核对：跨预设撞名与整包上限没检查，报错里却写“nbooke pack 会拒”
+位置：bots-build.ts 的 uploadProblem（每条预设新建一个 UploadPathSet）与复制段
+现象：两个预设的 persona 分别是 a/persona.md 与 a/Persona.md（只差大小写）：构建通过，产物里两个文件都在（Linux 上）；而 nbooke pack 对整个产物用一个 UploadPathSet（package-format.ts 的 checkPackageRange），会因撞名拒绝。多个预设的种子加起来的文件数、总字节也没有对 UPLOAD_LIMITS 核对。
+为什么：规格 28 只点名“种子目录里”的文件，所以不算违反规格；但失败信息“路径不能进插件包（nbooke pack 会拒）”暗示构建已对应 pack 的规则，实际范围更窄；作者到 pack 才发现。
+如何核实：/tmp/w00043-t37/impl-review/exp3（Linux），两条预设 persona 路径只差大小写，build 返回 problems 为空。
+建议改法：复制完成后对 out 里的全部文件（包含 Skill 的产物）整体调一次 checkPackageRange（复制范围 collectCopyRange 已经算出了 files，补上 size 即可），同一套规则，不再各预设单跑；或至少把 UploadPathSet 提到所有预设共用。
+
+## 3. 建议 / 人设或头像放在记忆种子目录里：运行时接受，构建却误拒并报成 memorySeed 路径重复
+位置：bots-build.ts 的 uploadProblem 与 files 的拼装
+现象：persona 是 seed/persona.md、memorySeed 是 seed 时，运行时的 checkPresetFiles 不查重叠，预设可用（人设同时也被当作一份记忆种子复制）；构建却报“预设 x 的 memorySeed：路径不能进插件包（nbooke pack 会拒）：路径重复或与别的路径撞名：seed/persona.md”，而 pack 并不会拒（它只有一个文件）。
+为什么：同一个文件被当成两个条目登记进 UploadPathSet；构建比运行时严且提示的原因不对。后面 copied 集合本来就为同一路径重复出现做了去重，说明作者预期过重叠。
+如何核实：exp2，返回上述 problems。
+建议改法：UploadPathSet 登记前按路径去重（先对 files 的 path 去重再 add），或者明确在 Spec 里禁止重叠并让信息写“人设不能放进种子目录”。
+
+## 4. 建议 / 依赖闭包守卫是黑名单且不跟随 nbook/ 别名导入，守卫盲区正是仓库的常规写法
+位置：plugin-sdk/bots-build.test.ts（closureOf 与断言）
+现象：closureOf 只把以 "." 开头的导入当作要跟随的文件，其余（包括仓库内常用的 `nbook/plugins/...` 别名）只记成包名；断言只检查“文件名匹配 contracts|presets|service|remote”与“包名以 @notnotype/nb-runtime/remote 开头”。有人在 preset-files.ts 里加 `import ... from "nbook/plugins/bots/shared/contracts"`（bots/backend 里 avatar.ts、create.ts、pinned.ts 都这样写），守卫仍然绿，botsContract 照样进 SDK 的 build.js。
+为什么：测试自己说“有人把叶子改回引用 contracts 时失败”，对别名写法不成立。
+如何核实：用同一份遍历逻辑（/tmp/w00043-t37/impl-review/closure.ts）跑 bots-build.ts，nbook/plugin-platform/shared/origin 与 nbook/plugin-platform/shared/plugin-files 出现在“包”列表里、没被跟随。
+建议改法：把 `nbook/` 映射到 src/ 再跟随；断言改成允许名单（闭包文件只能是 bots/shared/preset、bots/backend/preset-files、plugin-platform/backend 的几个叶子），新增依赖时显式改名单。顺带：闭包现在含 plugin-platform/backend/{copy,installed,plugin-files,record}.ts 与 nb-file-lock，build.js 因此变重（base 的 build-plugin 闭包里没有它们；cli.js 本来就带），README 或注释不必改，但守卫名单应把这几个写明。
+
+## 5. 建议 / 诊断 slash-effect-invalid 的英文说明对 written=later 说“已生效”，与 Spec 不符且无测试
+位置：agent/backend/remote.ts runSlashCommand 新增段（message 里的 `the write has taken effect`）
+现象：written 为 now 与 later 都写 “, the write has taken effect”。later 是写入要等本次运行结束才写，此刻没有生效；conversation.md 测试清单第 18 条写的是“诊断注明写入会生效”。sessions.test.ts 对 later 用例只断言 written 字段，对文字只在 now 上断言 includes("has taken effect")。
+为什么：作者按日志排查时会以为 later 的写入已经落盘。
+如何核实：读 remote.ts 与 sessions.test.ts 的 later 用例。
+建议改法：now 写 “has taken effect”，later 写 “will take effect when the run ends”；later 用例补文字断言。
+（已核对：value 摘要最多 200 个 UTF-16 码元加 ...，值本身受内核 16 KiB 限制，未发现把大对象写进日志；可能把代理对截断成半个，纯外观。）
+
+## 6. 建议 / 示例 proofreader 的 Profile 声明与实现各写一份不同的 tools，注释讲的工具里还有没提供的 grep
+位置：examples/plugins/proofreader/backend/plugin.ts（agentProfile 的 tools 与 defineProfile 的 tools）、preset/memory/numbers.md
+现象：声明的 tools 是 required [check-punct]，optional [note-correction, read, write]；defineProfile 里只写 required [check-punct]，optional [note-correction]。会话实际给模型的工具集取自声明（agent.ts 的 tools.forSession(profiles.requirements(...))，requirements 读声明），内核只拿实现的 tools.required 做“必需工具缺失”检查，所以示例现在能工作，但读者看不出以哪份为准；bots 自己的 profile.ts 用同一个常量 MAIN_PROFILE_TOOLS 写两处。numbers.md 写“小禾需要时自己用 read、grep 去找”，proofreader 的工具里没有 grep（也不是 defaultForAll）。
+为什么：这是教学示例，会被第三方照抄；将来有人只改声明或只改实现会得到两样的行为，再有“让 bot 能读自己的记忆、改自己的人设”的说法只对 read、write 成立。
+如何核实：读 profiles.ts requirements、tools.ts forSession、kernel/run/loop.ts:262。
+建议改法：声明与实现共用一个 tools 常量（照 bots/backend/profile.ts），注释写一句“以声明为准”；把 numbers.md 的 grep 去掉或在 optional 里加 nbook.agent.grep。
+
+## 7. 建议 / README 把 pluginText 说成“命名空间自动补成本插件”，与实际写法不符
+位置：plugin-sdk/README.md“命令的返回值”一条
+现象：写“文字引用（`pluginText` 构造的，命名空间自动补成本插件）”。pluginText(ns) 的 ns 是调用者传入的参数，返回的引用已带 ns；自动补的是没写 ns 的引用（textRef 不带 ns，浏览器的 scopedText 在显示时补）。第三方读到这句会以为 pluginText 不要参数。
+如何核实：src/shared/plugin-text.ts；session-host.ts 的 scopedText。
+建议改法：改成“文字引用：用 `pluginText(插件 id)` 取得的构造函数，或不带命名空间的 `textRef`（显示时补成本插件）”。
+
+## 8. 建议 / isSlashEffect 的“空”判断很窄：纯空白的 submit、{"zh-CN": ""}、key 为空的文字引用都算合法
+位置：agent/shared/slash-effect.ts
+现象：我用 bun 跑过：{kind:"submit", text:"  "}、{kind:"open-session", sessionId:"  "}、{kind:"notice", text:{"zh-CN":""}}、{kind:"notice", text:{kind:"text", key:""}}、{kind:"notice", text:{kind:"text", key:"a", params:{n:{x:1}}}} 全部返回 true。Spec 的字面只说“文字或会话 id 为空”，所以不违规；纯空白的 submit 与空文字的 notice 到了浏览器会是什么样我没有在真实页面核实（从代码推断：发出空白消息、说明被换成空白）。
+为什么：效果核对的目的是不让用户看到“没有结果”；这几类仍然会造成这种体验，作者也没有诊断可查。
+建议改法：低优先。若要收紧：submit/sessionId 先 trim，语言映射要求至少一个非空值，文字引用要求 key 非空；构造函数共用同一判断，Spec 同步。不改也可，写进已知限制。
+
+## 汇总
+阻断 0；重要 1（第 1 条）；建议 7（第 2 至 8 条）。
+
+仔细检查后没有发现问题的方面：
+- HOST_SLASH_NAMES 由 HOST 数组直接生成，新增宿主命令不会漏；内核 session/slash.ts 把宿主命令名（含 requires 不满足而不在表里的）列为保留名，插件注册同名命令得到 slash-command-reserved、被忽略，所以不能借豁免绕过核对；浏览器只保留 new、model 也在 reservedNames 里。
+- 诊断的 value 摘要：JSON 后最多 200 个码元加 “...”，值本身受内核 16 KiB 限制；重发同一 commandId 不再写第二条（有测试）；没发现大对象或无上限内容写进日志。
+- 构建核对与运行时：checkPresetFiles/presetDeclarationProblem 是同一份代码（presets.ts 的重构是纯搬移，逻辑逐行对过 base）；符号链接、包外路径、大小与数量、扩展名都经同一 locate/entryInside；全部通过才复制，冲突在临时目录里发生，失败不留产物；与 Skill 产物按字节判的幂等成立（有测试，含不同则冲突）；保留名 reserved 检查拦住 locales 等顶层撞名。
+- SDK 导出：/bots 经 SDK_ENTRIES 自动进 exports、宿主模块表、tsconfig 路径与 pack 声明测试；src/sdk/bots.ts 只再导出叶子；surface.test 的闭包登记了 preset.ts 与 slash-effect.ts。
+- nb-plugin-format 摘要：0 个不写键，旧包说明与旧索引照读，多余键不拒，负数与字符串被拒（有测试）；ContributionSummarySchema 是 InstallPreview 与包说明共用，其他消费方（markets/search、checker）原样透传。
+- README 的 buildPlugin 自检片段与 BuildPluginOptions、build.js 导出一致（proofreader 构建约 0.6 秒，不会撞 bun test 的 5 秒默认超时）；场景 11 的断言有区分力（人设里的“细心的校对员”、种子里的“弯引号”、按需文件的句子）。
+- 跑过：bots-build、slash-effect、presets、preset、package-format 单测与 build-plugin 的 bot 预设 5 条，全绿。sdk.test.ts 有两条失败（组件子路径清单缺 PopoverReference 等），与本 diff 无关（diff 没动组件清单），疑为合并 master 带来，未处理。
+- 未做：类型检查（会写 tsbuildinfo 进工作树，按只读规则未跑）、e2e、开发服务。
