@@ -43,7 +43,7 @@ export const agentConversationComposerScenes: Scene[] = [
     {id: "running", label: "运行中（停止按钮）", input: {props: {ctx: composerCtx({}, {run: {status: "running", phase: "正在思考"}})}}},
     {id: "queued", label: "运行中，有排队消息", input: {props: {ctx: composerCtx({queued: QUEUED, draft: {text: "再补一句：钟声要写十二下。", version: 1}}, {run: {status: "running", phase: "正在思考"}})}}},
     {id: "held", label: "空闲，有留着的话（发送键是继续）", input: {props: {ctx: composerCtx({queued: HELD})}}},
-    {id: "held-resume", label: "中断且有留着的话", input: {props: {ctx: composerCtx({queued: HELD.slice(0, 2), resume: true})}}},
+    {id: "held-resume", label: "中断且有留着的话", input: {props: {ctx: composerCtx({queued: HELD.slice(0, 2), resume: "interrupted"})}}},
     {
         id: "stop-menu",
         label: "运行中，停止旁有“停止并清空排队”",

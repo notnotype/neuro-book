@@ -610,6 +610,28 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         return {w: await world({}, dir), id};
     }
 
+    test("输出 9：只有中断的运行、空着继续被拒（只读、模型解析失败、已有运行在跑）时输入框给出原因与失败码，输入框仍是继续态", async () => {
+        const {w, id} = await interruptedWithHeld([]);
+        const base = await harness(w);
+        const starts: unknown[] = [];
+        const watched = new Proxy(base.client, {get(target, key, receiver) {
+            if (key !== "start") return Reflect.get(target, key, receiver);
+            return async (input: unknown) => {
+                starts.push(input);
+                return {ok: false, code: "read-only"};
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: watched});
+        await h.host.open(id);
+        await until("读到中断", () => h.ctx().composer.resume === "interrupted");
+
+        h.host.act({type: "run.continue"});
+        await until("说明原因", () => (h.ctx().composer.notice as {key?: string} | undefined)?.key === "conversation.continue.failed");
+        expect(h.ctx().composer.notice).toMatchObject({params: {code: "read-only"}});
+        expect(starts).toHaveLength(1);
+        expect(h.ctx().composer.resume).toBe("interrupted");
+    }, 30_000);
+
     test("输出 50：留着的话加中断的运行，合并时先接着跑中断的那一轮，再合成发出；得 input-stale 时只重发合成的一条、不重做 start；进行中宿主标出在继续", async () => {
         const {w, id} = await interruptedWithHeld(["排一", "排二"]);
         const base = await harness(w);
@@ -642,7 +664,7 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         const h = await harness(w, {remote: watched});
         await h.host.open(id);
         await until("读到留着的", () => h.ctx().composer.queued.length === 2 && h.ctx().composer.queued.every((item) => item.held !== undefined));
-        expect(h.ctx().composer.resume).toBe(true);
+        expect(h.ctx().composer.resume).toBe("interrupted");
 
         h.host.act({type: "run.continue"});
         await until("在继续", () => h.ctx().interaction.continuing === true);
@@ -1017,7 +1039,7 @@ describe("提醒（conversation.md 输出 51）", () => {
         expect((await w.service.session(id, {asUser: false, source: {label: "日程"}}).notice({commandId: crypto.randomUUID(), text: "重启后的提醒"})).ok).toBe(true);
         const h = await harness(w);
         await h.host.open(id);
-        await until("中断、提醒留着", () => h.ctx().composer.resume && h.ctx().composer.queued[0]?.held !== undefined);
+        await until("中断、提醒留着", () => h.ctx().composer.resume === "interrupted" && h.ctx().composer.queued[0]?.held !== undefined);
         const users = h.ctx().messages.filter((message) => message.kind === "user").length;
         endpoint.script("接着写完了");
         h.host.act({type: "run.continue"});
@@ -1026,7 +1048,7 @@ describe("提醒（conversation.md 输出 51）", () => {
         expect(JSON.stringify(endpoint.requests.at(-1)!.messages)).toContain("重启后的提醒");
         expect(h.ctx().messages.filter((message) => message.kind === "user")).toHaveLength(users);
         expect(h.ctx().composer.queued).toEqual([]);
-        expect(h.ctx().composer.resume).toBe(false);
+        expect(h.ctx().composer.resume).toBeNull();
     });
 });
 

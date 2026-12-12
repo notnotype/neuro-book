@@ -436,7 +436,7 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
     it("模型用不了时是提示卡：标题、说明、第一个动作是主按钮，点了发 availability.act；占位写标题，原因优先于中断后继续", async () => {
         const {wrapper, actions} = mountWith(ctx({
             availability: {status: "profile-unavailable", title: "“深度”角色还没绑定模型", message: "主创用“深度”角色的模型对话。", icon: "i-lucide-link-2-off", actions: [{id: "bind-role", label: "去绑定"}]},
-            composer: {resume: true},
+            composer: {resume: "interrupted"},
         }));
         const card = wrapper.get("[data-notice-card]");
         expect(card.get(".acv-notice-card__title").text()).toBe("“深度”角色还没绑定模型");
@@ -558,7 +558,7 @@ describe("AgentConversationComposer 留着的话与停止的两个选项", () =>
         expect(actionsOf(view)).toEqual([{type: "run.continue"}, {type: "run.continue"}]);
         view.unmount();
 
-        const both = mountComposer({ctx: ctx({composer: {queued: [heldItem], resume: true}})});
+        const both = mountComposer({ctx: ctx({composer: {queued: [heldItem], resume: "interrupted"}})});
         expect(placeholderOf(both)).toBe("上次运行已中断，排队的话已暂停。按回车继续");
         both.unmount();
     });

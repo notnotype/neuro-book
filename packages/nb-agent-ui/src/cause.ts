@@ -1,0 +1,59 @@
+/**
+ * 模型请求失败的原因怎么写（docs/specs/agent/conversation.md 输出 18）：状态码取失败请求自己的，按状态码与类别分开说，
+ * 不一概写成“网络连接出错”。重发行用短语（`harness.cause.*`，不带句号），错误块用整句（`harness.causeLine.*`），两套键由同一张表
+ * 生成，目录测试逐对核对。错误块只写原因，不写“按回车继续”：错误块是历史，之后运行正常结束它仍在；下一步只在输入框占位里写。
+ */
+
+import type {Text} from "@notnotype/nb-ui/text";
+
+import {agentRef, type AgentTextKey} from "./text";
+import type {Cause} from "./types";
+
+export const CAUSE_NAMES = [
+    "overloaded", "gateway", "requestTimeout", "disconnected", "providerStatus", "provider", "rateLimit", "rateLimitPlain",
+    "quota", "auth", "contextOverflow", "emptyReply", "firstEventTimeout", "local",
+] as const;
+export type CauseName = (typeof CAUSE_NAMES)[number];
+
+/** 带 `{{status}}` 参数的名字：目录里的文字写了状态码，引用时要给。 */
+const WITH_STATUS: ReadonlySet<CauseName> = new Set(["overloaded", "gateway", "requestTimeout", "providerStatus", "rateLimit"]);
+
+/** 按码与类别选名字。码优先（空回复与首事件超时的类别是 `local`）；`provider` 的 529、`network` 的 503 都是服务繁忙。 */
+export function causeName(cause: Cause): CauseName {
+    const {kind, status, code} = cause;
+    if (code === "empty-reply") return "emptyReply";
+    if (code === "first-event-timeout") return "firstEventTimeout";
+    switch (kind) {
+        case "network":
+            if (status === 503) return "overloaded";
+            if (status === 502 || status === 504 || (status !== undefined && status >= 520 && status <= 529)) return "gateway";
+            if (status === 408) return "requestTimeout";
+            // 归类只把 408、502、503、504、52x 与没有状态码的传输故障算 `network`（`classify.ts`）；别的状态码按服务商出错写。
+            return status === undefined ? "disconnected" : "providerStatus";
+        case "provider":
+            if (status === 529) return "overloaded";
+            return status === undefined ? "provider" : "providerStatus";
+        case "rate_limit":
+            return status === undefined ? "rateLimitPlain" : "rateLimit";
+        case "quota":
+            return "quota";
+        case "auth":
+            return "auth";
+        case "context_overflow":
+            return "contextOverflow";
+        default:
+            return "local";
+    }
+}
+
+/** 原因的短语（不带句号），重发行用。 */
+export function causePhrase(cause: Cause): Text {
+    const name = causeName(cause);
+    return agentRef(`harness.cause.${name}` as AgentTextKey, WITH_STATUS.has(name) && cause.status !== undefined ? {status: cause.status} : undefined);
+}
+
+/** 原因的整句，错误块用。 */
+export function causeLine(cause: Cause): Text {
+    const name = causeName(cause);
+    return agentRef(`harness.causeLine.${name}` as AgentTextKey, WITH_STATUS.has(name) && cause.status !== undefined ? {status: cause.status} : undefined);
+}

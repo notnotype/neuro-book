@@ -1539,7 +1539,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 return;
             }
             // 合并：中断的运行先接着跑（空闲时）；第二步之前它已被停止或已收口就不再发。
-            if (idle && target.transcript.interrupted()) {
+            if (idle && target.transcript.continuable() === "interrupted") {
                 const started = await remote.start({sessionId: target.id, commandId: commandId()});
                 if (!started.ok) {
                     fail(started.code);
@@ -2173,7 +2173,14 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 有留着的话或待发的提醒：按恢复方式继续（输出 50、51）；只有提醒时最后都落到 `resume`，内核接着跑中断的那一轮或开一次运行，
                 // 提醒随第一次请求带上（harness/runtime.md 输出 114）。只有中断的运行：照旧接着跑（输出 9）。
                 if (target.transcript.queue().some((item) => item.state === "held") || target.transcript.notices().length > 0) await continueRun(target, null);
-                else await remote.start({sessionId: target.id, commandId: commandId()});
+                else {
+                    // 被拒（只读、模型解析失败、已有运行在跑）时给原因，与留着的话那条路同一句；成功后状态帧自会把输入框换回原样。
+                    const started = await remote.start({sessionId: target.id, commandId: commandId()});
+                    if (!started.ok && current === target) {
+                        notice = agentText("conversation.continue.failed", {code: started.code});
+                        bump();
+                    }
+                }
                 return;
             case "input.submit":
                 await resolveInput(action.batchKey, action.resolutions as never, action.sessionId);
@@ -2457,7 +2464,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 status: run.status,
                 phase: run.phase === null ? "" : deps.text.t(agentText(PHASE_KEYS[run.phase])),
                 startedAt: run.startedAt,
-                retry: run.retry as never,
+                retry: run.retry,
                 ...(run.kind === null ? {} : {kind: run.kind}),
             },
             messages: target?.transcript.messages() ?? [],
@@ -2486,7 +2493,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 按目录判 Profile 有没有模式；还没有会话时隐式新建的是主创。
                 modes: !modesAvailable(target ?? null) ? [] : MODE_OPTIONS.map((option) => ({...option, label: modeLabel(option.key)})),
                 mode: modeOfCurrent(target ?? null),
-                resume: target?.transcript.interrupted() === true,
+                resume: target?.transcript.continuable() ?? null,
                 queued: target === null || target === undefined ? [] : [...target.transcript.queue().map((item) => queuedView(target, item)), ...noticeViews(target)],
                 draft,
                 recall: target === null || target === undefined ? [] : recallOf(target.transcript.messages()),

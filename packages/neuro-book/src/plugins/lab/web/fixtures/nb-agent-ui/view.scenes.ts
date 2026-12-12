@@ -240,7 +240,7 @@ export const agentConversationViewScenes: Scene[] = [
     hostScene("host-cost", "费用超过告警线；全部放行只在工具栏标红", {usage: {...USAGE, cost: 1.02, costState: "warned"}, composer: {approval: {...APPROVAL_MODES, value: "yolo"}}}),
     hostScene("host-context-high", "上下文 91%", {usage: {...USAGE, contextTokens: 116_480}}),
     hostScene("host-offline", "断线", {connection: {status: "disconnected", actionRequired: false}}),
-    hostScene("host-resume", "中断的会话：占位文字与继续按钮", {composer: {resume: true}}),
+    hostScene("host-resume", "中断的会话：占位文字与继续按钮", {composer: {resume: "interrupted"}}),
     hostScene("approval-edit", "审批：改一个文件，一句话的改动", {...WAITING, pendingInputs: [editApproval("one")]}),
     hostScene("approval-long", "审批：长 diff，向导内部滚动", {...WAITING, pendingInputs: [editApproval("long", CHAPTER, LONG_BEFORE, LONG_AFTER)]}),
     hostScene("approval-batch", "审批：一条回复三个调用，一步一个", {...WAITING, pendingInputs: [editApproval("a"), shellApproval, editApproval("c", "project://正文/第四章.md")]}),

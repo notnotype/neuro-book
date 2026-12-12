@@ -38,7 +38,7 @@ function context(): AgentConversationContext {
         pendingInputs: [],
         workflows: {},
         workspaceChanges: {groups: [], selectedPath: null, loading: false, error: null},
-        composer: {models: [], modelKey: null, thinkingLevels: [], thinking: null, modes: [], mode: "normal", queued: [], attachments: [], recall: [], draft: {text: "", version: 1}},
+        composer: {models: [], modelKey: null, thinkingLevels: [], thinking: null, modes: [], mode: "normal", queued: [], attachments: [], recall: [], draft: {text: "", version: 1}, resume: null},
         usage: {contextTokens: 0, contextLimit: null, totalTokens: 0, cacheRead: 0, cacheWrite: 0, cacheHitRate: null, cost: null, currency: "USD"},
         connection: {status: "connected", actionRequired: false},
         panels: {},

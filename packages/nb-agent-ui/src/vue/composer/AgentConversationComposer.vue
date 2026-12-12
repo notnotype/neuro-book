@@ -229,7 +229,7 @@ const sendTitle = computed(() => {
 /** 排队里有留着的话（ui/agent-conversation-view.md 的排队区）。 */
 const hasHeld = computed(() => composer.value.queued.some((item) => item.held !== undefined));
 /** 上次运行被中断，或空闲时有留着的话：空着也能发，发出去就是继续（docs/specs/agent/conversation.md 输出 9、50）。 */
-const resuming = computed(() => (composer.value.resume === true || hasHeld.value) && !running.value);
+const resuming = computed(() => (composer.value.resume != null || hasHeld.value) && !running.value);
 /** 排队区头上的“继续”为什么不可用：不可用的原因、不能发送、停止中（ui/agent-conversation-view.md）。 */
 const continueDisabled = computed(() => {
     if (props.ctx.run.status === "stopping") return t("status.stopping");
@@ -283,8 +283,8 @@ const placeholder = computed(() => {
     const availability = props.ctx.availability;
     const reason = availability.status === "ready" ? "" : availability.title ?? availability.message;
     if (reason !== "") return reason;
-    if (resuming.value && composer.value.resume === true && hasHeld.value) return t("composer.placeholderResumeHeld");
-    if (resuming.value && composer.value.resume === true) return t("composer.placeholderResume");
+    if (resuming.value && composer.value.resume != null && hasHeld.value) return t("composer.placeholderResumeHeld");
+    if (resuming.value && composer.value.resume != null) return t("composer.placeholderResume");
     if (resuming.value) return t("composer.placeholderHeld");
     if (!running.value) return t("composer.placeholder");
     const {steer, followup} = deliveries.value;

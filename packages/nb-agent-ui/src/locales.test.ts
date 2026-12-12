@@ -13,6 +13,7 @@ import {describe, expect, it} from "bun:test";
 import {flattenCatalog, textRef} from "@notnotype/nb-ui/text";
 import {createMinimalTranslator} from "@notnotype/nb-ui/text/minimal";
 
+import {CAUSE_NAMES} from "./cause";
 import {NB_AGENT_UI_CATALOGS, NB_AGENT_UI_NAMESPACE, NB_AGENT_UI_SOURCE_LOCALE} from "./locales";
 import {agentRef} from "./text";
 
@@ -215,7 +216,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "kernel.error.toolCallLoop": {"zh-CN": "模型反复发起相同的工具调用，运行已停止。", "en-US": "The model kept making the same tool call, and the run stopped."},
     "kernel.error.emptyReply": {"zh-CN": "模型连续多次未返回内容，运行已停止。", "en-US": "The model returned nothing several times in a row, and the run stopped."},
     "kernel.error.thinkingLoop": {"zh-CN": "模型的思考内容不断重复，运行已停止。", "en-US": "The model's thinking kept repeating, and the run stopped."},
-    "kernel.error.firstEventTimeout": {"zh-CN": "模型服务未开始响应，请稍后重试。", "en-US": "The model service didn't start responding. Please try again later."},
+    "kernel.error.firstEventTimeout": {"zh-CN": "模型服务一直没有开始回复。需要更长时间时，可在设置里调大等待第一个事件的时限。", "en-US": "The model service did not start responding. If it needs longer, raise the first-event timeout in settings."},
     "kernel.error.compactionFailed": {"zh-CN": "压缩没有成功，对话没有改动。可以换一个压缩模型，或者开一个新会话。", "en-US": "Compaction did not succeed and the conversation is unchanged. You can switch the compaction model or start a new session."},
     "kernel.compactionStopped": {"zh-CN": "已停止压缩", "en-US": "Compaction stopped"},
     "compactionDetail.method": {"zh-CN": "方法", "en-US": "Method"},
@@ -454,6 +455,19 @@ describe("nb-agent-ui 的目录", () => {
             expect({key, en: [...enForms.keys()].sort()}).toEqual({key, en: plural ? ["_one", "_other"] : [""]});
             for (const form of enForms.values()) expect({key, placeholders: placeholders(form)}).toEqual({key, placeholders: placeholders([...zhForms.values()][0]!)});
             for (const form of [...zhForms.values(), ...enForms.values()]) expect({key, singleBrace: singleBrace(form)}).toEqual({key, singleBrace: null});
+        }
+    });
+
+    it("原因的短语与整句两套键一一对应：整句是短语加句号，状态码占位只出现在带码的名字里（t35，输出 18）", () => {
+        for (const locale of ["zh-CN", "en-US"]) {
+            const catalog = flattenCatalog(NB_AGENT_UI_CATALOGS[locale]!);
+            const stop = locale === "zh-CN" ? "。" : ".";
+            const phrases = Object.keys(catalog).filter((key) => key.startsWith("harness.cause."));
+            expect(phrases.map((key) => key.slice("harness.cause.".length)).sort()).toEqual([...CAUSE_NAMES].sort());
+            expect(Object.keys(catalog).filter((key) => key.startsWith("harness.causeLine.")).map((key) => key.slice("harness.causeLine.".length)).sort()).toEqual([...CAUSE_NAMES].sort());
+            for (const name of CAUSE_NAMES) {
+                expect({name, line: catalog[`harness.causeLine.${name}`]}).toEqual({name, line: `${catalog[`harness.cause.${name}`]}${stop}`});
+            }
         }
     });
 
