@@ -1,0 +1,44 @@
+bun test v1.4.4 (38afee6c8)
+
+src/kernel/run/zz-t35-probe.test.ts:
+P1 runResult {"reason":"error","error":{"kind":"network","message":"503 Service overloaded"}}
+P1 收口批 modelFailed {"request":1,"kind":"network","status":503,"message":"503 Service overloaded","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"cost":null,"complete":true},"retry":{"attempt":1,"max":1,"delayMs":500}}
+  modelStarted {"request":2,"purpose":"turn","model":"local-test/m","hash":"f96632975d68cf40ff96ef1be62b7e668aa5cc4fe4a9ee15d4144967861430d7","now":1767225620500,"invocation":"bc53b3f869dc","modifiedBy":[]}
+  modelFailed {"request":2,"kind":"network","status":503,"message":"503 Service overloaded","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"cost":null,"complete":true}}
+  turnEnded {"turnId":"1ca97fc48f78","reason":"error"}
+  runEnded {"runId":"24f1093ad899","reason":"error","error":{"kind":"network"}}
+  wakeGate {"open":false,"cause":"error"}
+P1 snapshot run {"state":"idle"}
+P1 resume {"ok":false,"code":"nothing-to-resume"}
+P1 start {"ok":true,"value":{"runId":"5ecbee454190"},"seq":21,"replayed":false}
+P1 second completed 好了
+P1 start 批 {"runId":"24f1093ad899","kind":"chat"} | {"turnId":"1ca97fc48f78","inputId":"7f6415106005"} | {"runId":"5ecbee454190","kind":"chat"} | {"turnId":"97dc7b58ac15","inputId":null}
+P1 请求 user ["[{\"type\":\"text\",\"text\":\"你好\"}]"]
+  ["[{\"type\":\"text\",\"text\":\"你好\"}]"]
+  ["[{\"type\":\"text\",\"text\":\"你好\"}]"]
+P1 wakeGate {"open":true,"cause":"created"} | {"open":false,"cause":"error"} | {"open":true,"cause":"user"}
+P3 请求 user ["[{\"type\":\"text\",\"text\":\"你好\"}]"]
+  ["[{\"type\":\"text\",\"text\":\"你好\\n\\n你好\"}]"]
+P5 529 modelFailed {"request":1,"kind":"provider","status":529,"message":"529 overloaded","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"cost":null,"complete":true}}
+  turnEnded {"turnId":"3991f9734788","reason":"error"}
+  runEnded {"runId":"b3236a5088c7","reason":"error","error":{"kind":"provider"}}
+  wakeGate {"open":false,"cause":"error"}
+P5 529 start {"ok":true,"value":{"runId":"92ae4e9aa6a2"},"seq":19,"replayed":false}
+P5 529 续跑 completed
+P5 402 modelFailed {"request":1,"kind":"quota","status":402,"message":"402 pay","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"cost":null,"complete":true}}
+  turnEnded {"turnId":"c6c2c993e526","reason":"error"}
+  runEnded {"runId":"24ebaf70608b","reason":"error","error":{"kind":"quota"}}
+  wakeGate {"open":false,"cause":"error"}
+P5 402 start {"ok":true,"value":{"runId":"9b836cf7db93"},"seq":19,"replayed":false}
+P5 402 续跑 completed
+P4 first error {"kind":"network","message":"scripted network failure"}
+P4 second completed 完成
+P4 最后一次请求的消息角色 user,assistant,tool
+P4 toolStarted 次数 1
+P6 resume 无留着 {"ok":false,"code":"nothing-to-resume"}
+P7 {"request":1,"kind":"network","status":503,"message":"503 Service overloaded retry-after-ms=3000","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"cost":null,"complete":true},"retry":{"attempt":1,"max":1,"delayMs":3000}}
+
+ 6 pass
+ 0 fail
+ 1 expect() calls
+Ran 6 tests across 1 file. [1.98s]
