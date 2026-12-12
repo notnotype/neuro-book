@@ -18,8 +18,10 @@ import {Value} from "typebox/value";
 
 import {AVATAR_MAX_BYTES, PresetDeclarationSchema, presetsPoint, SEED_MAX_BYTES, SEED_MAX_FILES} from "../shared/contracts";
 import type {BotPresetDeclaration} from "../shared/contracts";
+import {presetDeclarationProblem} from "./preset-files";
 import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
+import {BAD_PRESETS, declarationOf, writeBadPreset} from "./testing/bad-presets";
 
 let tmp = "";
 beforeAll(async () => {
@@ -113,6 +115,29 @@ describe("预设的文件核对", () => {
             "linked.bad": "persona", "good.missing": "persona", "big.bad": "persona", "good.extension": "avatar", "crowded.bad": "memorySeed", "heavy.avatar": "avatar", "seedheavy.bad": "memorySeed", "seedlink.bad": "memorySeed", "nobody.bad": "persona",
         });
         expect([reasons.get("crowded.bad"), reasons.get("seedheavy.bad"), reasons.get("seedlink.bad")]).toEqual([expect.stringContaining("多于"), expect.stringContaining("合计超过"), expect.stringContaining("linked.md 不是普通文件或目录")]);
+    });
+
+    test("输出 1：共用坏输入表里运行时也判不可用的各条（声明的结构、名字、路径写法与各种文件问题）都不可用，出错的字段与表里写的一致；只在构建时才判的几条不在这里跑", async () => {
+        const outside = await pack("bad-outside", {"secret.md": "包外的文件"});
+        const entries = BAD_PRESETS.filter((entry) => entry.scope === "both");
+        expect(entries.map((entry) => entry.layer)).toContain("declaration");
+        expect(entries.map((entry) => entry.layer)).toContain("files");
+        for (const [index, entry] of entries.entries()) {
+            const plugin = `bad${String(index)}`;
+            const root = join(tmp, `bad-${plugin}`);
+            await writeBadPreset(root, entry, join(outside, "secret.md"));
+            const declaration = declarationOf(entry);
+            if (entry.layer === "declaration") {
+                // 平台接收声明时核对的两个函数：结构，再是名字与路径写法；构建期的字段名取自同一处判断。
+                expect([entry.name, Value.Check(PresetDeclarationSchema, declaration) && presetsPoint.validate!({declaration} as never) === null]).toEqual([entry.name, false]);
+                expect([entry.name, presetDeclarationProblem(plugin, `${plugin}.bad`, declaration)?.field]).toEqual([entry.name, entry.field]);
+                continue;
+            }
+            const {presets, reports} = table(locator({[plugin]: root}));
+            presets.receiver.published!(handle(`${plugin}.bad`, plugin, declaration as unknown as BotPresetDeclaration), undefined);
+            expect([entry.name, await presets.settled(`${plugin}.bad`)]).toEqual([entry.name, null]);
+            expect([entry.name, reports.map((report) => report.field)]).toEqual([entry.name, [entry.field]]);
+        }
     });
 
     test("输出 20：可用的预设按插件 id、再按预设 id 排，与发布的先后无关；不可用的与撤回的不在里面", async () => {

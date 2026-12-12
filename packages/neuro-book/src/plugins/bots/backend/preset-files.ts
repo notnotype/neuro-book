@@ -9,7 +9,9 @@
 import {lstat, readdir} from "node:fs/promises";
 import {extname, join} from "node:path";
 
-import {AVATAR_EXTENSIONS, AVATAR_MAX_BYTES, PERSONA_MAX_BYTES, SEED_MAX_BYTES, SEED_MAX_FILES} from "../shared/preset";
+import {Value} from "typebox/value";
+
+import {AVATAR_EXTENSIONS, AVATAR_MAX_BYTES, PERSONA_MAX_BYTES, PresetDeclarationSchema, PRESETS_POINT, presetsPoint, SEED_MAX_BYTES, SEED_MAX_FILES} from "../shared/preset";
 import type {BotPresetDeclaration} from "../shared/preset";
 
 /** 按插件包里的相对路径找真实路径：是这一种（普通文件或目录）、在插件包里、各段都不是链接时交回，否则 null。 */
@@ -27,6 +29,22 @@ export interface PresetFiles {
 
 /** `reason` 的文字是 `bots.preset-invalid` 诊断的原因，也是构建问题的原因；`field` 指明是哪个字段。 */
 export type PresetFilesCheck = {readonly ok: true; readonly files: PresetFiles} | {readonly ok: false; readonly field: PresetField; readonly reason: string};
+
+/**
+ * 声明本身的核对：结构与名字、路径的写法，平台接收声明时用的就是 `PresetDeclarationSchema` 与 `presetsPoint.validate` 这两样，这里把
+ * 它们连起来，构建期用它。交回第一个不合的字段与原因，合规为 null。`validate` 的原因都以字段名开头（`name 不合……`），字段名从那里取。
+ */
+export function presetDeclarationProblem(plugin: string, id: string, declaration: unknown): {readonly field: string; readonly message: string} | null {
+    const first = Value.Errors(PresetDeclarationSchema, declaration)[0];
+    if (first !== undefined) {
+        const params = first.params as {readonly requiredProperties?: ReadonlyArray<string>; readonly additionalProperties?: ReadonlyArray<string>};
+        const field = first.instancePath !== "" ? first.instancePath.slice(1) : (params.requiredProperties?.[0] ?? params.additionalProperties?.[0] ?? "声明");
+        return {field, message: `声明不合：${first.message}`};
+    }
+    const reason = presetsPoint.validate!({plugin, entry: null, location: "server", capability: PRESETS_POINT, id, declaration: declaration as BotPresetDeclaration});
+    if (reason === null) return null;
+    return {field: /^(name|avatar|persona|memorySeed)(?=\s)/u.exec(reason)?.[1] ?? "声明", message: reason};
+}
 
 /** 文件核对：不在、越出插件包、不是普通文件、超出大小或数量的都不合。 */
 export async function checkPresetFiles(locate: PresetLocator, plugin: string, declaration: BotPresetDeclaration): Promise<PresetFilesCheck> {

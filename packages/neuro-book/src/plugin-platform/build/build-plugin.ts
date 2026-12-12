@@ -115,8 +115,8 @@ export interface ContributionBuild {
     readonly capability: string;
     /** 这一步有问题时，构建失败的一句话原因。 */
     readonly failure: string;
-    /** `contributions` 是清单里这个贡献点的全部贡献（顶层与各入口的）；`out` 对应输出目录的根。 */
-    build(input: {readonly root: string; readonly out: string; readonly contributions: ReadonlyArray<ContributionDeclaration>}): Promise<{readonly problems: ReadonlyArray<ManifestProblem>}>;
+    /** `plugin` 是插件 id；`contributions` 是清单里这个贡献点的全部贡献（顶层与各入口的）；`out` 对应输出目录的根。 */
+    build(input: {readonly plugin: string; readonly root: string; readonly out: string; readonly contributions: ReadonlyArray<ContributionDeclaration>}): Promise<{readonly problems: ReadonlyArray<ManifestProblem>}>;
 }
 
 export interface BuildPluginResult {
@@ -755,7 +755,7 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         for (const step of contributionBuilds) {
             const contributions = contributionsOf(early.json, step.capability);
             if (contributions.length === 0) continue;
-            const result = await step.build({root, out: extraDir, contributions});
+            const result = await step.build({plugin: id, root, out: extraDir, contributions});
             if (result.problems.length > 0) throw new PluginBuildError(step.failure, result.problems);
         }
         const reserved = new Set(["package.json", "style.css", LOCALES_DIR, ...located.flatMap((item) => [`${item.entry.id}.js`, `${item.entry.id}.js.map`])]);
