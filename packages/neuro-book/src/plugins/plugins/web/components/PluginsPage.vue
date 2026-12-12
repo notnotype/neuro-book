@@ -121,6 +121,7 @@ const safeMode = ref(false);
 /** 服务端能不能立即重启（`list` 的 `restart`）；没读到列表之前不给按钮。 */
 const restart = ref<RestartAvailability>({available: false});
 /** 上次检查更新结束的时刻（毫秒）；一次也没查成过为 null。 */
+const listedAt = ref<number | null>(null);
 const checkedAt = ref<number | null>(null);
 /**
  * 进行中的写操作：`stage`（取得与预览）、`upload`、`install`、`check`、`toggle:<id>`、`pin:<id>`、`update:<id>`、`uninstall:<id>`、
@@ -220,17 +221,18 @@ onBeforeUnmount(() => stopWindow?.());
 
 const problemKey = (problem: PluginProblem): string => [problem.kind, problem.kind === "catalog-unavailable" ? problem.locale : (problem.entry ?? ""), problem.location, problem.kind === "contribution-rejected" ? `${problem.capability} ${problem.id}` : ""].join("|");
 
-/** 一个插件的问题：服务端的加上本窗口的。顶层声明在每个实例里都登记，被拒时两边各有一条，按贡献合成一条。 */
+/** 合并问题用的键：顶层声明在每个实例里都登记，被拒时两边各有一条，按贡献合成一条。 */
+const problemKeyOf = (problem: PluginProblem): string => (problem.kind === "contribution-rejected" && problem.entry === null ? `top|${problem.capability} ${problem.id}` : problemKey(problem));
+
+/** 一个插件的问题：服务端的加上本窗口的。 */
 function problemsOf(item: PluginListEntry): ReadonlyArray<PluginProblem> {
     const merged = new Map<string, PluginProblem>();
     for (const problem of [...item.problems, ...windowProblems.value.filter((candidate) => candidate.plugin === item.id)]) {
-        const key = problem.kind === "contribution-rejected" && problem.entry === null ? `top|${problem.capability} ${problem.id}` : problemKey(problem);
+        const key = problemKeyOf(problem);
         if (!merged.has(key)) merged.set(key, problem);
     }
     return [...merged.values()];
 }
-
-const hasProblems = computed(() => items.value.some((item) => problemsOf(item).length > 0));
 
 const BLOCKED_REASON_KEYS: Readonly<Record<Extract<PluginProblem, {kind: "entry-blocked"}>["reason"], PluginsTextKey>> = {
     "missing-service": "problems.blockedReasons.missing-service",
@@ -254,16 +256,29 @@ const REJECTED_REASON_KEYS: Readonly<Record<Extract<PluginProblem, {kind: "contr
     "duplicate-contribution": "problems.rejectedReasons.duplicate-contribution",
 };
 
-/** 一条问题写成一句话：固定的部分按界面语言，激活错误的消息与拒绝的详情原样接上。 */
-function problemLine(problem: PluginProblem): ProblemLine {
-    if (problem.kind === "entry-failed") return {group: "entries", text: text("problems.entryFailed", {entry: problem.entry, location: problem.location, reason: problem.message ?? `${problem.stage}/${problem.reason}`})};
-    if (problem.kind === "entry-blocked") return {group: "entries", text: text("problems.entryBlocked", {entry: problem.entry, location: problem.location, reason: text(BLOCKED_REASON_KEYS[problem.reason], {key: problem.key})})};
+/** 一条问题拆成标签、事、原因：固定的部分按界面语言，激活错误的消息与拒绝的详情原样接上；位置与入口名不同时在事后加“（位置）”。 */
+function problemLine(problem: PluginProblem, fromServer: boolean): ProblemLine {
+    const at = (entry: string, location: string): string => (entry === location ? "" : text("problems.atLocation", {location}));
+    if (problem.kind === "entry-failed") return {group: "entries", tag: problem.entry, what: `${text("problems.what.entryFailed")}${at(problem.entry, problem.location)}`, why: problem.message ?? `${problem.stage}/${problem.reason}`, fromServer};
+    if (problem.kind === "entry-blocked") return {group: "entries", tag: problem.entry, what: `${text("problems.what.entryBlocked")}${at(problem.entry, problem.location)}`, why: text(BLOCKED_REASON_KEYS[problem.reason], {key: problem.key}), fromServer};
     if (problem.kind === "catalog-unavailable") {
         const reason = text(CATALOG_REASON_KEYS[problem.reason]);
-        return {group: "catalogs", text: text("problems.catalogUnavailable", {locale: problem.locale, reason: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail})})};
+        return {group: "catalogs", tag: problem.locale, what: text("problems.what.catalogUnavailable"), why: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail}), fromServer};
     }
     const reason = text(REJECTED_REASON_KEYS[problem.reason]);
-    return {group: "contributions", text: text("problems.contributionRejected", {capability: problem.capability, id: problem.id, reason: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail})})};
+    return {
+        group: "contributions",
+        tag: problem.entry ?? text("problems.tagManifest"),
+        what: text("problems.what.contributionRejected", {capability: problem.capability, id: problem.id}),
+        why: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail}),
+        fromServer,
+    };
+}
+
+/** 详情要的问题行：来自服务端快照的（`item.problems`，按同一个键认）标出来，快照时刻只给它们写。 */
+function problemLinesOf(item: PluginListEntry): ReadonlyArray<ProblemLine> {
+    const serverKeys = new Set(item.problems.map(problemKeyOf));
+    return problemsOf(item).map((problem) => problemLine(problem, serverKeys.has(problemKeyOf(problem))));
 }
 
 // ---- 分组与状态 ----
@@ -387,6 +402,8 @@ async function refresh(): Promise<"failed" | "ready" | null> {
     safeMode.value = result.value.safeMode;
     restart.value = result.value.restart;
     checkedAt.value = result.value.checkedAt;
+    // 服务端的问题是这一次读到列表时的快照：详情写出这个时刻（浏览器收到列表的时刻，比服务端算出晚一次往返）。
+    listedAt.value = Date.now();
     state.value = "ready";
     return "ready";
 }
@@ -1222,10 +1239,6 @@ onBeforeUnmount(() => {
                         <span class="i-lucide-shield-alert plugins-page__note-icon" aria-hidden="true"></span>
                         <span>{{ text('page.safeMode') }}</span>
                     </p>
-                    <p v-if="hasProblems" class="plugins-page__note" data-plugins-snapshot>
-                        <span class="i-lucide-info plugins-page__note-icon" aria-hidden="true"></span>
-                        <span>{{ text('page.problemsSnapshot') }}</span>
-                    </p>
                     <!-- 空着时不占高度；`display: none` 让它暂时不在无障碍树里，第一次失败时容器与文字一起出现，靠 alert 角色出现时的播报。 -->
                     <div ref="problemRegion" class="plugins-page__problem" role="alert" :data-plugin-problem="installOpen ? undefined : problem?.code">
                         <template v-if="problem !== null && !installOpen">
@@ -1278,7 +1291,8 @@ onBeforeUnmount(() => {
                             :name="displayNameOf(current)"
                             :description="descriptionOf(current)"
                             :status="statuses.get(current.id)!"
-                            :problems="problemsOf(current).map(problemLine)"
+                            :problems="problemLinesOf(current)"
+                            :snapshot-at="listedAt"
                             :busy-key="busy"
                             :checking="busy === 'check'"
                             :join="join"

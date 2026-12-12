@@ -201,10 +201,13 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
     await expect(railItem(page, "example.broken")).toHaveAttribute("data-plugin-status", "problem");
     const detail = await openPlugin(page, "example.broken");
     await expect(detail.locator("[data-plugin-display-name]")).toHaveText("Broken");
-    // 详情的“问题”分区一行一条（行上 `data-plugin-problems` 是类别），没有单独的“N 个入口没有运行”汇总行。
+    // 详情的“问题”行下一条一条列出（行上 `data-plugin-problems` 是类别），没有单独的“N 个入口没有运行”汇总行。
     await expect(detail.locator("[data-plugin-problem-line]")).toHaveCount(1);
-    await expect(detail.locator("[data-plugin-problems='entries']")).toHaveText("入口 server（server）激活失败：provide is not a function");
-    await expect(page.locator("[data-plugins-snapshot]")).toBeVisible();
+    const line = detail.locator("[data-plugin-problems='entries']");
+    await expect(line.locator("[data-plugin-problem-tag]")).toHaveText("server");
+    await expect(line).toContainText("激活失败");
+    await expect(line).toContainText("provide is not a function");
+    await expect(detail.locator("[data-plugin-problems-snapshot]")).toBeVisible();
 });
 
 test("选择文件夹上传安装（输出 11、场景 18）：不带 node_modules，预览写明来源，装好后暂存目录清空；取消预览也清空；拖入的不是文件夹、落在页面以外都有提示、页面不被导航走", async ({page}) => {

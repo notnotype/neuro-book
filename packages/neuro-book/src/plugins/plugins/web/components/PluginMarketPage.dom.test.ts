@@ -987,15 +987,23 @@ describe("被封禁的已安装插件", () => {
 
         expect(detail.getAttribute("data-plugin-banned")).toBe("shufang");
         expect(q("[data-plugin-ban-item=shufang]")!.textContent).toContain("夹带挖矿程序。");
-        const section = detail.querySelector("[data-plugin-section=banned]")!;
+        const section = detail.querySelector("[data-plugin-status-row=banned]")!;
         expect(section.textContent).toContain("本次启动没有加载这个插件");
         expect(section.textContent).not.toContain("下次启动起不再加载");
+    });
+
+    it("被封禁而且有新版本：状态区只有封禁一行与“卸载”，没有“更新”按钮", async () => {
+        const detail = await openDetail({...BANNED, update: {latest: "1.3.0", newestIncompatible: null, checkedAt: 1_765_000_000_000, error: null}}, [OFFICIAL_CLOSED, SHUFANG]);
+
+        expect([...detail.querySelectorAll("[data-plugin-status-row]")].map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["banned"]);
+        expect(detail.querySelector("[data-plugin-update-run]")).toBeNull();
+        expect(detail.querySelector("[data-plugin-banned-uninstall]")).not.toBeNull();
     });
 
     it("还在运行的被封禁插件，加载状态写“下次启动起不再加载”", async () => {
         const detail = await openDetail(BANNED, [OFFICIAL_CLOSED, SHUFANG]);
 
-        const section = detail.querySelector("[data-plugin-section=banned]")!;
+        const section = detail.querySelector("[data-plugin-status-row=banned]")!;
         expect(section.textContent).toContain("下次启动起不再加载");
         expect(section.textContent).not.toContain("本次启动没有加载");
     });

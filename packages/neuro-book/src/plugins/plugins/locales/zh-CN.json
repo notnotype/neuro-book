@@ -119,7 +119,15 @@
             "implementation-required": "这个贡献点要实现，要写在入口里",
             "implementation-not-accepted": "这个贡献点只收声明，不收实现",
             "duplicate-contribution": "别的插件用了同一个 id"
-        }
+        },
+        "what": {
+            "entryFailed": "激活失败",
+            "entryBlocked": "受阻",
+            "contributionRejected": "{{capability}} 的 {{id}} 被拒",
+            "catalogUnavailable": "文字没有取到"
+        },
+        "tagManifest": "清单",
+        "atLocation": "（{{location}}）"
     },
     "preview": {
         "install": {
@@ -230,7 +238,18 @@
         "bannedToggle": "已被市场封禁，无法启用",
         "bannedPin": "已被市场封禁，无法调整固定状态",
         "pinStateBanned": "已封禁，不检查更新",
-        "pinStateBannedPinned": "已固定在此版本（已封禁）"
+        "pinStateBannedPinned": "已固定在此版本（已封禁）",
+        "problemsSnapshotAt": "服务端的问题截至 {{time}}",
+        "status": {
+            "current": "当前 {{version}}",
+            "running": "现在运行的是 {{version}}"
+        },
+        "props": {
+            "origin": "来源",
+            "version": "版本",
+            "pinnedAt": "固定在 {{version}}",
+            "contributes": "贡献"
+        }
     },
     "origin": {
         "github": "GitHub {{repo}}，Release {{tag}}",

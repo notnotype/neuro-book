@@ -1,26 +1,36 @@
 <script setup lang="ts">
 /**
- * 插件页右栏详情（同名 .md 的“详情”）：所选插件的名称、状态、操作与来源。
+ * 插件页右栏详情（同名 .md 的“详情”）：所选插件的头、状态区与属性清单三块。
  *
- * - 不画卡片外框，节标题带底线，节内行以发丝线分隔，没有内容的节不画；
- * - 同一插件同时命中几种状态时，标题行只画一枚主徽标，其余写进第二行（顺序见 `plugin-status.ts`）；
- * - 被市场封禁的插件：开关与“固定”停用、不显示更新，多一节“封禁”写哪个市场、什么原因（危险色），卸载照常；
+ * - 头：图标格、名称与一枚主徽标；第二行 id、版本与“已禁用”，同字号、基线对齐；
+ * - 状态区：把命中的状态按主徽标的顺序画成行，第一行是主状态行（大图标、较大的标题、这块里唯一的实底主按钮），其余是次要行；
+ *   可更新、检查失败、只有不兼容的新版本三种同一时刻只画一行（沿用旧详情的先后）；整块包在 `Collapsible` 里，同一个插件的状态
+ *   出现或消失时高度过渡，收起期间保留上一次的行，免得先变空再收；
+ * - 属性清单：来源、代码仓库、发布者、贡献，以及固定时的“版本：固定在 x”（带“取消固定”）；
+ * - 被市场封禁的插件：开关与“固定”停用、不显示更新，封禁行写市场与原因（危险色），卸载照常；
  * - 内置插件只有名称、id、版本、“内置”徽标与说明，没有操作；
  * - 本组件不发请求：操作都经事件交给页面，页面决定忙与失败怎么处理。
  */
-import {Badge, Button, DropdownMenu, IconButton, Switch} from "@notnotype/nb-ui/components";
-import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
-import {computed} from "vue";
+import {Badge, Button, Collapsible, DescriptionList, DropdownMenu, IconButton, Switch} from "@notnotype/nb-ui/components";
+import type {DescriptionItem, DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {computed, ref, watch} from "vue";
 
 import type {PluginListEntry} from "../../shared/contracts";
-import {bansOf, contributionsText, isBanned as isBannedItem, isUninstalling, marketOriginText, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, updatableVersion} from "../plugin-status";
-import type {MarketIdentity, StatusView} from "../plugin-status";
+import {bannedMarketsText, bansOf, contributionsText, isBanned as isBannedItem, isUninstalling, marketOriginText, notLoadedText, originText, pendingText, pluginIconOf, repositoryDisplay, safeRepositoryUrl, sourceFailureText, targetVersionOf, updatableVersion} from "../plugin-status";
+import type {BadgeTone, MarketIdentity, PluginStatusKind, StatusView} from "../plugin-status";
 import {usePluginsText} from "../text";
 
 export interface ProblemLine {
     /** 对应问题的类别：入口没有运行或受阻、贡献被拒、消息目录没有取到。 */
     readonly group: "entries" | "contributions" | "catalogs";
-    readonly text: string;
+    /** 等宽小标签：入口失败与受阻写入口名；贡献被拒写所属入口，顶层的写“清单”；消息目录写语言。 */
+    readonly tag: string;
+    /** 一句话说是什么事。 */
+    readonly what: string;
+    /** 原因：激活错误原文、受阻原因、拒绝原因与详情。 */
+    readonly why: string;
+    /** 来自服务端的快照（不是本窗口随变化通知更新的）。 */
+    readonly fromServer: boolean;
 }
 
 const props = defineProps<{
@@ -28,8 +38,10 @@ const props = defineProps<{
     name: string;
     description: string | null;
     status: StatusView;
-    /** 服务端与本窗口的问题合起来、已写成句子的几行。 */
+    /** 服务端与本窗口的问题合起来、已拆成标签、事、原因的几条。 */
     problems: ReadonlyArray<ProblemLine>;
+    /** 页面读到列表的时刻（毫秒）；有来自服务端的问题时，问题行写“服务端的问题截至”这个时刻。 */
+    snapshotAt: number | null;
     /** 进行中的写操作（页面的 `busy`）：`toggle:<id>`、`update:<id>` 之类；只有正在操作的控件保持可聚焦，别的停用。 */
     busyKey: string | null;
     /** 这一次检查（手动）在进行：失败行的“重试”显示进行中。 */
@@ -67,7 +79,7 @@ const iconClass = computed(() => pluginIconOf(props.item));
 const iconTone = computed(() => {
     if (isBuiltin.value) return "plugin-detail__icon-glyph--muted";
     if (props.problems.length > 0 || props.status.primary?.kind === "problem" || props.status.primary?.kind === "banned") return "plugin-detail__icon-glyph--danger";
-    if (props.status.primary?.kind === "update") return "plugin-detail__icon-glyph--accent";
+    if (props.status.primary?.kind === "update") return "plugin-detail__icon-glyph--info";
     return "";
 });
 
@@ -77,18 +89,97 @@ const bans = computed(() => bansOf(props.item));
 const banLoadStateKey = computed(() => (uninstalling.value ? "detail.banLoadStateUninstalling" : props.item.notLoaded?.code === "banned" ? "detail.banLoadStateNotLoaded" : "detail.banLoadStateRunning"));
 
 const notLoaded = computed(() => props.item.notLoaded);
-/** 安全模式没加载是用户选的，封禁有自己的一节：两者都不算问题，不进“问题”节（封禁在“封禁”节里，安全模式写成一行说明）。 */
+/** 安全模式没加载是用户选的，封禁有自己的一行：两者都不算问题，不进“问题”行（封禁在封禁行里，安全模式写成一行说明）。 */
 const notLoadedProblem = computed(() => (notLoaded.value !== null && notLoaded.value.code !== "safe-mode" && notLoaded.value.code !== "banned" ? notLoaded.value : null));
-const hasProblemSection = computed(() => props.problems.length > 0 || notLoadedProblem.value !== null);
 
-const latest = computed(() => updatableVersion(props.item));
 const info = computed(() => props.item.update ?? null);
-const incompatible = computed(() => (props.status.kinds.includes("incompatible") ? info.value?.newestIncompatible ?? null : null));
-/** 检查失败：已固定与卸载中的不检查，没有这一行（`status` 的“检查失败”同一个口径）。 */
-const updateError = computed(() => (props.status.kinds.includes("check-failed") ? info.value?.error ?? null : null));
-const updateErrorLine = computed(() => (updateError.value === null ? "" : sourceFailureText(text, updateError.value.code) ?? text("updateErrors.unknown", {code: updateError.value.code})));
-const showUpdateSection = computed(() => !isBuiltin.value && !uninstalling.value && !banned.value && (latest.value !== null || updateError.value !== null || incompatible.value !== null));
+const updateErrorLine = computed(() => {
+    const error = info.value?.error;
+    return error == null ? "" : sourceFailureText(text, error.code) ?? text("updateErrors.unknown", {code: error.code});
+});
 
+// ---- 状态区 ----
+interface StatusSub {
+    readonly text: string;
+    readonly danger?: boolean;
+    readonly attrs?: Readonly<Record<string, string>>;
+}
+
+/** 状态区的一行。内容在算出时就写成文字，收起期间缓存的行不再随插件变化。 */
+interface StatusRow {
+    readonly key: string;
+    readonly kind: PluginStatusKind;
+    readonly icon: string;
+    readonly tone: BadgeTone;
+    readonly title: string;
+    readonly subs: ReadonlyArray<StatusSub>;
+    readonly attrs: Readonly<Record<string, string>>;
+    readonly problemLines: ReadonlyArray<ProblemLine>;
+    readonly notLoaded: {readonly code: string; readonly text: string; readonly detail: string} | null;
+}
+
+const ROW_STYLE: Readonly<Record<PluginStatusKind, {readonly icon: string; readonly tone: BadgeTone}>> = {
+    "pending": {icon: "i-lucide-rotate-cw", tone: "warning"},
+    "banned": {icon: "i-lucide-shield-ban", tone: "danger"},
+    "problem": {icon: "i-lucide-circle-alert", tone: "danger"},
+    "update": {icon: "i-lucide-arrow-up-circle", tone: "info"},
+    "check-failed": {icon: "i-lucide-triangle-alert", tone: "neutral"},
+    "incompatible": {icon: "i-lucide-info", tone: "neutral"},
+};
+
+const UPDATE_LINE_KINDS: ReadonlyArray<PluginStatusKind> = ["update", "check-failed", "incompatible"];
+const checkedSub = (): ReadonlyArray<StatusSub> => (info.value === null ? [] : [{text: text("rail.checkedAt", {time: props.timeText(info.value.checkedAt)})}]);
+
+const statusRows = computed<ReadonlyArray<StatusRow>>(() => {
+    if (isBuiltin.value) return [];
+    const rows: StatusRow[] = [];
+    let updateLineDrawn = false;
+    const base = (kind: PluginStatusKind, key: string, title: string, subs: ReadonlyArray<StatusSub>, attrs: Record<string, string>, extra: Partial<StatusRow> = {}): StatusRow =>
+        ({key, kind, ...ROW_STYLE[kind], title, subs, attrs, problemLines: [], notLoaded: null, ...extra});
+    for (const kind of props.status.kinds) {
+        if (UPDATE_LINE_KINDS.includes(kind)) {
+            // 可更新、检查失败、只有不兼容的新版本同一时刻只画一行：先到先得（顺序就是主徽标的顺序）。
+            if (updateLineDrawn) continue;
+            updateLineDrawn = true;
+        }
+        if (kind === "pending") {
+            for (const change of props.item.pending) {
+                rows.push(base(kind, `pending:${change.kind}`, pendingText(text, change, props.item.version),
+                    change.kind === "upgrade" ? [{text: text("detail.status.running", {version: props.item.version})}] : [], {"data-plugin-pending": change.kind}));
+            }
+        } else if (kind === "banned") {
+            rows.push(base(kind, "banned", text("status.bannedBy", {market: bannedMarketsText(props.item, {marketNameOf: props.marketNameOf, join: props.join})}), [
+                ...bans.value.map((ban) => ({text: `${props.marketNameOf(ban.market)}：${ban.reason}`, danger: true, attrs: {"data-plugin-ban-item": ban.market}})),
+                {text: text(banLoadStateKey.value)},
+            ], {"data-plugin-banned-row": ""}));
+        } else if (kind === "problem") {
+            const count = props.status.problemCount;
+            rows.push(base(kind, "problem", text("status.problems", {count}),
+                props.snapshotAt !== null && props.problems.some((line) => line.fromServer) ? [{text: text("detail.problemsSnapshotAt", {time: props.timeText(props.snapshotAt)}), attrs: {"data-plugin-problems-snapshot": ""}}] : [], {}, {
+                    problemLines: props.problems,
+                    notLoaded: notLoadedProblem.value === null ? null : {code: notLoadedProblem.value.code, text: notLoadedText(text, notLoadedProblem.value.code), detail: notLoadedProblem.value.detail},
+                }));
+        } else if (kind === "update") {
+            const latest = updatableVersion(props.item) ?? "";
+            rows.push(base(kind, "update", text("status.updatable", {version: latest}), [{text: text("detail.status.current", {version: targetVersionOf(props.item)})}, ...checkedSub()], {"data-plugin-update": latest}));
+        } else if (kind === "check-failed") {
+            rows.push(base(kind, "check-failed", updateErrorLine.value, checkedSub(), {"data-plugin-update-error": info.value?.error?.code ?? ""}));
+        } else {
+            const newest = info.value?.newestIncompatible ?? "";
+            rows.push(base(kind, "incompatible", text("status.incompatibleLine", {version: newest}), checkedSub(), {"data-plugin-incompatible": newest}));
+        }
+    }
+    return rows;
+});
+
+/** 状态区开着：有行要画。收起期间还画着上一次的行，高度收完才没有。 */
+const shownRows = ref<ReadonlyArray<StatusRow>>(statusRows.value);
+watch(statusRows, (rows) => {
+    if (rows.length > 0) shownRows.value = rows;
+});
+const statusOpen = computed(() => statusRows.value.length > 0);
+
+// ---- 属性清单 ----
 const origin = computed(() => props.item.origin ?? null);
 /** 来源是市场时写市场（与安装确认框同一个函数），不写索引地址；市场已被移除时退回地址。 */
 const originLine = computed(() => {
@@ -98,13 +189,16 @@ const originLine = computed(() => {
     return market === null ? originText(text, from) : marketOriginText(text, market);
 });
 const repositoryLink = computed(() => (props.item.repository == null ? null : safeRepositoryUrl(props.item.repository)));
-const pinStateKey = computed(() => {
-    if (isLocal.value) return "detail.localState";
-    if (banned.value) return pinned.value ? "detail.pinStateBannedPinned" : "detail.pinStateBanned";
-    return pinned.value ? "detail.pinnedState" : "detail.unpinnedState";
-});
 const pinDisabledReason = computed(() => (isLocal.value ? text("detail.localState") : banned.value ? text("detail.bannedPin") : undefined));
-const showSourceSection = computed(() => !isBuiltin.value && (origin.value !== null || props.item.publisher !== undefined));
+
+const propItems = computed<DescriptionItem[]>(() => [
+    ...(origin.value !== null ? [{key: "origin", label: text("detail.props.origin"), value: originLine.value}] : []),
+    ...(props.item.repository ? [{key: "repository", label: text("detail.repository"), value: repositoryDisplay(props.item.repository)}] : []),
+    ...(props.item.publisher ? [{key: "publisher", label: text("detail.publisher"), value: props.item.publisher}] : []),
+    ...(props.item.contributes ? [{key: "contributes", label: text("detail.props.contributes"), value: contributionsText(text, props.item.contributes, props.join)}] : []),
+    // 固定不是状态，只在这一行写；缺省（未固定）不写。本地来源写它不参与检查更新。
+    ...(isLocal.value ? [{key: "local", label: text("detail.props.version"), value: text("detail.localState")}] : pinned.value ? [{key: "pinned", label: text("detail.props.version"), value: text("detail.props.pinnedAt", {version: props.item.version})}] : []),
+]);
 
 const menuItems = computed<DropdownMenuItemData[]>(() => [
     {id: pinned.value ? "unpin" : "pin", label: text(pinned.value ? "detail.unpin" : "detail.pin"), iconClass: pinned.value ? "i-lucide-pin-off" : "i-lucide-pin", disabled: isLocal.value || banned.value, title: pinDisabledReason.value},
@@ -145,9 +239,9 @@ function onMenuSelect(id: string): void {
                     <span class="plugin-detail__id select-text">{{ item.id }}</span>
                     <span class="plugin-detail__dot" aria-hidden="true">·</span>
                     <span class="plugin-detail__version select-text">{{ item.version }}</span>
-                    <template v-for="(extra, index) in status.secondary" :key="`${index}-${extra}`">
+                    <template v-if="status.disabled">
                         <span class="plugin-detail__dot" aria-hidden="true">·</span>
-                        <span class="plugin-detail__secondary-status" data-plugin-secondary-status>{{ extra }}</span>
+                        <span class="plugin-detail__disabled" data-plugin-disabled-note>{{ text("status.disabled") }}</span>
                     </template>
                 </p>
             </div>
@@ -189,65 +283,38 @@ function onMenuSelect(id: string): void {
         <p v-if="description" class="plugin-detail__desc select-text" data-plugin-description>{{ description }}</p>
         <p v-if="notLoaded !== null && notLoaded.code === 'safe-mode'" class="plugin-detail__note" :data-plugin-not-loaded="notLoaded.code">{{ notLoadedText(text, notLoaded.code) }}</p>
 
-        <template v-if="!isBuiltin">
-            <section v-if="item.pending.length > 0" class="plugin-detail__section" data-plugin-section="pending">
-                <h4 class="plugin-detail__section-title">{{ text("detail.sectionPending") }}</h4>
-                <div v-for="change in item.pending" :key="change.kind" class="plugin-detail__row" :data-plugin-pending="change.kind">
-                    <span class="plugin-detail__value plugin-detail__value--warning">{{ pendingText(text, change, item.version) }}</span>
-                </div>
-            </section>
-
-            <section v-if="banned" class="plugin-detail__section" data-plugin-section="banned">
-                <h4 class="plugin-detail__section-title plugin-detail__section-title--danger">
-                    <span class="i-lucide-shield-ban plugin-detail__section-icon" aria-hidden="true" />
-                    <span>{{ text("detail.sectionBanned") }}</span>
-                </h4>
-                <div v-for="ban in bans" :key="`${ban.market}:${ban.reason}`" class="plugin-detail__row plugin-detail__row--labelled" :data-plugin-ban-item="ban.market">
-                    <span class="plugin-detail__label">{{ marketNameOf(ban.market) }}</span>
-                    <span class="plugin-detail__value plugin-detail__value--danger select-text">{{ ban.reason }}</span>
-                    <span class="plugin-detail__row-action" />
-                </div>
-                <div class="plugin-detail__row plugin-detail__row--labelled">
-                    <span class="plugin-detail__label">{{ text("detail.banLoadState") }}</span>
-                    <span class="plugin-detail__value">{{ text(banLoadStateKey) }}</span>
-                    <span class="plugin-detail__row-action">
-                        <Button v-if="!uninstalling" size="sm" variant="ghost" class="plugin-detail__danger-btn" :disabled="busyKey !== null" data-plugin-banned-uninstall @click="emit('uninstall')">
-                            {{ text("row.uninstall") }}
-                        </Button>
-                    </span>
-                </div>
-            </section>
-
-            <section v-if="hasProblemSection" class="plugin-detail__section" data-plugin-section="problems">
-                <h4 class="plugin-detail__section-title plugin-detail__section-title--danger">
-                    <span class="i-lucide-circle-alert plugin-detail__section-icon" aria-hidden="true" />
-                    <span>{{ text("detail.sectionProblems") }}</span>
-                    <span class="plugin-detail__section-count">{{ problems.length + (notLoadedProblem === null ? 0 : 1) }}</span>
-                </h4>
-                <div v-if="notLoadedProblem !== null" class="plugin-detail__row" :data-plugin-not-loaded="notLoadedProblem.code">
-                    <div class="plugin-detail__stack">
-                        <span class="plugin-detail__value select-text">{{ notLoadedText(text, notLoadedProblem.code) }}</span>
-                        <span v-if="notLoadedProblem.detail" class="plugin-detail__sub select-text">{{ notLoadedProblem.detail }}</span>
+        <Collapsible v-if="!isBuiltin" :open="statusOpen" class="plugin-detail__status-collapse">
+            <div class="plugin-detail__status" data-plugin-status-area>
+                <section
+                    v-for="(row, index) in shownRows"
+                    :key="row.key"
+                    class="plugin-detail__status-row"
+                    :class="[index === 0 ? 'plugin-detail__status-row--main' : '', `plugin-detail__status-row--${row.tone}`]"
+                    :data-plugin-status-row="row.kind"
+                    :data-plugin-status-main="index === 0 ? '' : undefined"
+                    v-bind="row.attrs"
+                >
+                    <span class="plugin-detail__status-icon" aria-hidden="true"><span :class="row.icon" /></span>
+                    <div class="plugin-detail__status-body">
+                        <p class="plugin-detail__status-title select-text">{{ row.title }}</p>
+                        <p v-for="sub in row.subs" :key="sub.text" class="plugin-detail__status-sub select-text" :class="{'plugin-detail__status-sub--danger': sub.danger === true}" v-bind="sub.attrs">{{ sub.text }}</p>
+                        <div v-if="row.notLoaded !== null" class="plugin-detail__problem" :data-plugin-not-loaded="row.notLoaded.code">
+                            <p class="plugin-detail__problem-what select-text">{{ row.notLoaded.text }}</p>
+                            <p v-if="row.notLoaded.detail" class="plugin-detail__problem-why select-text">{{ row.notLoaded.detail }}</p>
+                        </div>
+                        <div v-for="line in row.problemLines" :key="`${line.tag}|${line.what}|${line.why}`" class="plugin-detail__problem" :data-plugin-problems="line.group" data-plugin-problem-line>
+                            <p class="plugin-detail__problem-what select-text">
+                                <code class="plugin-detail__problem-tag" data-plugin-problem-tag>{{ line.tag }}</code>
+                                <span>{{ line.what }}</span>
+                            </p>
+                            <p class="plugin-detail__problem-why select-text">{{ line.why }}</p>
+                        </div>
                     </div>
-                </div>
-                <div v-for="line in problems" :key="line.text" class="plugin-detail__row" :data-plugin-problems="line.group" data-plugin-problem-line>
-                    <span class="plugin-detail__value select-text">{{ line.text }}</span>
-                </div>
-            </section>
-
-            <section v-if="showUpdateSection" class="plugin-detail__section" data-plugin-section="update">
-                <h4 class="plugin-detail__section-title">{{ text("detail.sectionUpdate") }}</h4>
-
-                <div v-if="latest !== null" class="plugin-detail__row plugin-detail__row--labelled" :data-plugin-update="latest">
-                    <span class="plugin-detail__label">{{ text("detail.latest") }}</span>
-                    <div class="plugin-detail__stack">
-                        <span class="plugin-detail__value plugin-detail__version select-text">{{ item.version }} → {{ latest }}</span>
-                        <span v-if="info" class="plugin-detail__sub">{{ text("rail.checkedAt", {time: timeText(info.checkedAt)}) }}</span>
-                    </div>
-                    <span class="plugin-detail__row-action">
+                    <div class="plugin-detail__status-action">
                         <Button
+                            v-if="row.kind === 'update'"
                             size="sm"
-                            variant="primary"
+                            :variant="index === 0 ? 'primary' : 'secondary'"
                             :loading="updating"
                             :disabled="blockedFor(`update:${item.id}`)"
                             data-plugin-update-run
@@ -255,71 +322,36 @@ function onMenuSelect(id: string): void {
                         >
                             {{ updating ? text("detail.updating") : text("detail.updateRun") }}
                         </Button>
-                    </span>
-                </div>
-
-                <div v-else-if="updateError !== null" class="plugin-detail__row plugin-detail__row--labelled" :data-plugin-update-error="updateError.code">
-                    <span class="plugin-detail__label">{{ text("detail.checkFailedLabel") }}</span>
-                    <div class="plugin-detail__stack">
-                        <span class="plugin-detail__value plugin-detail__value--warning select-text">{{ updateErrorLine }}</span>
-                        <span class="plugin-detail__sub">{{ text("rail.checkedAt", {time: timeText(info!.checkedAt)}) }}</span>
-                    </div>
-                    <span class="plugin-detail__row-action">
-                        <Button size="sm" variant="secondary" :loading="checking" :disabled="busyKey !== null && !checking" data-plugin-retry-check @click="emit('check-updates')">
+                        <Button v-else-if="row.kind === 'check-failed'" size="sm" variant="secondary" :loading="checking" :disabled="busyKey !== null && !checking" data-plugin-retry-check @click="emit('check-updates')">
                             {{ text("detail.retry") }}
                         </Button>
-                    </span>
-                </div>
-
-                <div v-else-if="incompatible !== null" class="plugin-detail__row plugin-detail__row--labelled" :data-plugin-incompatible="incompatible">
-                    <span class="plugin-detail__label">{{ text("detail.compatLabel") }}</span>
-                    <div class="plugin-detail__stack">
-                        <span class="plugin-detail__value select-text">{{ text("status.incompatibleLine", {version: incompatible}) }}</span>
-                        <span v-if="info" class="plugin-detail__sub">{{ text("rail.checkedAt", {time: timeText(info.checkedAt)}) }}</span>
+                        <Button v-else-if="row.kind === 'banned' && !uninstalling" size="sm" variant="ghost" class="plugin-detail__danger-btn" :disabled="busyKey !== null" data-plugin-banned-uninstall @click="emit('uninstall')">
+                            {{ text("row.uninstall") }}
+                        </Button>
                     </div>
-                    <span class="plugin-detail__row-action" />
-                </div>
-            </section>
+                </section>
+            </div>
+        </Collapsible>
 
-            <section v-if="showSourceSection" class="plugin-detail__section" data-plugin-section="source">
-                <h4 class="plugin-detail__section-title">{{ text("detail.sectionSource") }}</h4>
-                <div v-if="origin !== null" class="plugin-detail__row plugin-detail__row--labelled" :data-plugin-origin="origin.kind">
-                    <span class="plugin-detail__label">{{ text("detail.installedFrom") }}</span>
-                    <span class="plugin-detail__value select-text">{{ originLine }}</span>
-                    <span class="plugin-detail__row-action" />
-                </div>
-                <div v-if="item.repository" class="plugin-detail__row plugin-detail__row--labelled" data-plugin-repository>
-                    <span class="plugin-detail__label">{{ text("detail.repository") }}</span>
-                    <span class="plugin-detail__value">
-                        <a v-if="repositoryLink !== null" class="plugin-detail__link select-text" :href="repositoryLink" target="_blank" rel="noopener noreferrer" data-plugin-repository-link>
-                            <span>{{ repositoryDisplay(item.repository) }}</span>
-                            <span class="i-lucide-external-link plugin-detail__link-icon" aria-hidden="true" />
-                        </a>
-                        <span v-else class="select-text">{{ item.repository }}</span>
-                    </span>
-                    <span class="plugin-detail__row-action" />
-                </div>
-                <div v-if="item.publisher" class="plugin-detail__row plugin-detail__row--labelled" data-plugin-publisher>
-                    <span class="plugin-detail__label">{{ text("detail.publisher") }}</span>
-                    <span class="plugin-detail__value select-text">{{ item.publisher }}</span>
-                    <span class="plugin-detail__row-action" />
-                </div>
-                <div class="plugin-detail__row plugin-detail__row--labelled" :data-plugin-pinned="pinned ? '' : undefined">
-                    <span class="plugin-detail__label">{{ text("detail.pinLabel") }}</span>
-                    <span class="plugin-detail__value">{{ text(pinStateKey) }}</span>
-                    <span class="plugin-detail__row-action" />
-                </div>
-            </section>
-
-            <section v-if="item.contributes" class="plugin-detail__section" data-plugin-section="contributes">
-                <h4 class="plugin-detail__section-title">{{ text("detail.sectionContributes") }}</h4>
-                <div class="plugin-detail__row plugin-detail__row--labelled">
-                    <span class="plugin-detail__label">{{ text("detail.contributesLabel") }}</span>
-                    <span class="plugin-detail__value select-text" data-plugin-contributes>{{ contributionsText(text, item.contributes, join) }}</span>
-                    <span class="plugin-detail__row-action" />
-                </div>
-            </section>
-        </template>
+        <DescriptionList v-if="!isBuiltin && propItems.length > 0" class="plugin-detail__props" :items="propItems" label-width="96px" data-plugin-props>
+            <template #value="{item: entry}">
+                <span v-if="entry.key === 'origin'" class="select-text" :data-plugin-origin="origin?.kind">{{ entry.value }}</span>
+                <span v-else-if="entry.key === 'repository'" data-plugin-repository>
+                    <a v-if="repositoryLink !== null" class="plugin-detail__link select-text" :href="repositoryLink" target="_blank" rel="noopener noreferrer" data-plugin-repository-link>
+                        <span>{{ entry.value }}</span>
+                        <span class="i-lucide-external-link plugin-detail__link-icon" aria-hidden="true" />
+                    </a>
+                    <span v-else class="select-text">{{ item.repository }}</span>
+                </span>
+                <span v-else-if="entry.key === 'publisher'" class="select-text" data-plugin-publisher>{{ entry.value }}</span>
+                <span v-else-if="entry.key === 'contributes'" class="select-text" data-plugin-contributes>{{ entry.value }}</span>
+                <span v-else-if="entry.key === 'pinned'" class="plugin-detail__pinned" data-plugin-pinned>
+                    <span>{{ entry.value }}</span>
+                    <Button size="xs" variant="ghost" :disabled="banned || busyKey !== null" :title="pinDisabledReason" data-plugin-pinned-unpin @click="emit('pin', false)">{{ text("detail.unpin") }}</Button>
+                </span>
+                <span v-else>{{ entry.value }}</span>
+            </template>
+        </DescriptionList>
     </article>
 </template>
 
@@ -360,8 +392,8 @@ function onMenuSelect(id: string): void {
     color: var(--text-muted);
 }
 
-.plugin-detail__icon-glyph--accent {
-    color: var(--accent-main);
+.plugin-detail__icon-glyph--info {
+    color: var(--status-info);
 }
 
 .plugin-detail__icon-glyph--danger {
@@ -396,11 +428,12 @@ function onMenuSelect(id: string): void {
     white-space: nowrap;
 }
 
+/* id、版本与“已禁用”同一字号、同一条基线：等宽的 id 与别的字体对齐时不上浮。 */
 .plugin-detail__line2 {
     display: flex;
     min-width: 0;
     flex-wrap: wrap;
-    align-items: center;
+    align-items: baseline;
     gap: var(--space-1);
     margin: 0;
     font-size: var(--text-xs);
@@ -421,7 +454,7 @@ function onMenuSelect(id: string): void {
     color: var(--text-muted);
 }
 
-.plugin-detail__secondary-status {
+.plugin-detail__disabled {
     color: var(--text-secondary);
 }
 
@@ -440,86 +473,149 @@ function onMenuSelect(id: string): void {
     color: var(--text-secondary);
 }
 
-.plugin-detail__section {
+/* 状态区：主状态行在上，次要行是 40px 的细行；行之间只有发丝线。 */
+.plugin-detail__status {
     display: flex;
     flex-direction: column;
+    border-block: var(--border-w) solid var(--divider);
 }
 
-.plugin-detail__section-title {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    margin: 0;
-    padding-bottom: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-ui);
-    color: var(--text-main);
-}
-
-.plugin-detail__section-title--danger {
-    color: var(--status-danger);
-}
-
-.plugin-detail__section-icon {
-    width: 15px;
-    height: 15px;
-    flex-shrink: 0;
-}
-
-.plugin-detail__section-count {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-normal);
-    font-variant-numeric: tabular-nums;
-    color: var(--text-muted);
-}
-
-.plugin-detail__row {
+.plugin-detail__status-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-items: center;
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    align-items: start;
     gap: var(--space-3);
-    min-height: calc(var(--control-h-sm) + var(--space-4));
+    min-height: 40px;
+    padding-block: var(--space-2);
+    --nb-status-tone: var(--text-secondary);
+}
+
+.plugin-detail__status-row + .plugin-detail__status-row {
+    border-top: var(--border-w) solid var(--divider);
+}
+
+.plugin-detail__status-row--warning {
+    --nb-status-tone: var(--status-warning);
+}
+
+.plugin-detail__status-row--danger {
+    --nb-status-tone: var(--status-danger);
+}
+
+.plugin-detail__status-row--info {
+    --nb-status-tone: var(--status-info);
+}
+
+.plugin-detail__status-icon {
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    align-items: center;
+    justify-content: center;
+    justify-self: center;
+    color: var(--nb-status-tone);
+}
+
+.plugin-detail__status-icon > span {
+    width: 16px;
+    height: 16px;
+}
+
+.plugin-detail__status-row--main {
     padding-block: var(--space-3);
-    border-bottom: var(--border-w) solid var(--divider);
 }
 
-/* 带标签的行：标签、内容、行尾操作三列。 */
-.plugin-detail__row--labelled {
-    grid-template-columns: 112px minmax(0, 1fr) auto;
+.plugin-detail__status-row--main .plugin-detail__status-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--nb-status-tone) 14%, transparent);
 }
 
-.plugin-detail__label {
-    font-size: var(--text-sm);
-    color: var(--text-secondary);
+.plugin-detail__status-row--main .plugin-detail__status-icon > span {
+    width: 18px;
+    height: 18px;
 }
 
-.plugin-detail__stack {
+.plugin-detail__status-body {
     display: flex;
     min-width: 0;
     flex-direction: column;
     gap: 2px;
 }
 
-.plugin-detail__value {
+.plugin-detail__status-title {
+    margin: 0;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-ui);
+    color: var(--text-main);
+    overflow-wrap: anywhere;
+}
+
+.plugin-detail__status-row--main .plugin-detail__status-title {
+    font-size: var(--text-md);
+}
+
+.plugin-detail__status-sub {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+}
+
+.plugin-detail__status-sub--danger {
+    color: var(--status-danger);
+}
+
+.plugin-detail__status-action {
+    display: inline-flex;
+    min-height: var(--control-h-sm);
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.plugin-detail__danger-btn {
+    color: var(--status-danger);
+}
+
+/* 一条问题：等宽小标签加一句事，原因在下一行。 */
+.plugin-detail__problem {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding-top: var(--space-2);
+}
+
+.plugin-detail__problem-what {
+    display: flex;
     min-width: 0;
+    align-items: baseline;
+    gap: var(--space-2);
+    margin: 0;
     font-size: var(--text-sm);
     line-height: var(--leading-ui);
     color: var(--text-main);
     overflow-wrap: anywhere;
 }
 
-.plugin-detail__value--warning {
-    color: color-mix(in srgb, var(--status-warning) 75%, var(--text-main));
+.plugin-detail__problem-tag {
+    flex-shrink: 0;
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-control);
+    background: var(--bg-subtle);
+    font-family: var(--font-mono);
+    font-size: var(--text-2xs);
+    color: var(--text-secondary);
 }
 
-.plugin-detail__value--danger {
-    color: var(--status-danger);
-}
-
-.plugin-detail__danger-btn {
-    color: var(--status-danger);
+.plugin-detail__problem-why {
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: 1.4;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
 }
 
 /* 停用的开关收不到悬停：提示文字挂在外面这一层。 */
@@ -528,18 +624,16 @@ function onMenuSelect(id: string): void {
     align-items: center;
 }
 
-.plugin-detail__sub {
-    font-size: var(--text-xs);
-    line-height: 1.4;
-    color: var(--text-muted);
-    overflow-wrap: anywhere;
+.plugin-detail__props {
+    padding-top: var(--space-1);
 }
 
-.plugin-detail__row-action {
+.plugin-detail__pinned {
     display: inline-flex;
-    flex-shrink: 0;
+    min-width: 0;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
+    gap: var(--space-2);
 }
 
 .plugin-detail__link {
@@ -579,15 +673,13 @@ function onMenuSelect(id: string): void {
         margin-left: auto;
     }
 
-    .plugin-detail__row--labelled {
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: var(--space-1) var(--space-3);
+    .plugin-detail__status-row {
+        grid-template-columns: 32px minmax(0, 1fr);
     }
 
-    .plugin-detail__label {
-        grid-column: 1 / -1;
-        font-size: var(--text-xs);
-        color: var(--text-muted);
+    .plugin-detail__status-action {
+        grid-column: 2;
+        justify-content: flex-start;
     }
 }
 </style>

@@ -119,7 +119,15 @@
             "implementation-required": "this contribution point needs an implementation; declare it in an entry",
             "implementation-not-accepted": "this contribution point takes declarations only",
             "duplicate-contribution": "another plugin uses the same id"
-        }
+        },
+        "what": {
+            "entryFailed": "Failed to activate",
+            "entryBlocked": "Blocked",
+            "contributionRejected": "{{id}} rejected by {{capability}}",
+            "catalogUnavailable": "Strings not loaded"
+        },
+        "tagManifest": "manifest",
+        "atLocation": " ({{location}})"
     },
     "preview": {
         "install": {
@@ -231,7 +239,18 @@
         "bannedToggle": "Banned by a marketplace, so it cannot be turned on",
         "bannedPin": "Banned by a marketplace, so pinning cannot be changed",
         "pinStateBanned": "Banned, no update checks",
-        "pinStateBannedPinned": "Pinned to this version (banned)"
+        "pinStateBannedPinned": "Pinned to this version (banned)",
+        "problemsSnapshotAt": "Server problems as of {{time}}",
+        "status": {
+            "current": "Current {{version}}",
+            "running": "Running {{version}}"
+        },
+        "props": {
+            "origin": "Source",
+            "version": "Version",
+            "pinnedAt": "Pinned at {{version}}",
+            "contributes": "Contributes"
+        }
     },
     "origin": {
         "github": "GitHub {{repo}}, Release {{tag}}",
