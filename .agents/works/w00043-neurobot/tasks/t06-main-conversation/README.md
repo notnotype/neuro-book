@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t06-main-conversation
-status: active
-updated: 2026-11-19
+status: done
+updated: 2026-12-12
 ---
 
 # bot 的主对话（`nbook.bots`）
@@ -58,4 +58,4 @@ updated: 2026-11-19
 
 ## 下一步
 
-等开发者批准晋升：`bots/bots.md`、`bots/main-conversation.md` 整份改成 implemented（补实现合同与证据），`agent/sessions.md` 输出 23–28、两行失败码与验收 6 去掉“（planned）”。
+无。2026-12-12 核对：`bots/bots.md`、`bots/main-conversation.md`、`agent/sessions.md` 已是 implemented（随后续 Task 的晋升完成）；`agent/sessions.md` 剩下的“（planned）”（输出 20、31 与验收 7 的等用户期限）不属本 Task，期限随 [t10](../t10-schedule/README.md)。Task 完成。
