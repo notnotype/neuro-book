@@ -1,0 +1,130 @@
+# w00043 bot 扩展点：第三方插件作者体验报告（作者视角）
+环境：worktree .worktree/w00043-ux-author（master 3b63db69b），应用 0.19.2，本机全局 nbook 是 0.18.0。
+查找顺序（步骤 1，只读作者能看到的）：plugin-sdk/README.md（全文）-> GUIDELINES.md -> examples/README.md -> template/ -> src/sdk/entries.ts 与 agent.ts -> `bun run build:sdk` 出的 dist/plugin-sdk（docs/exports.md、specs/ 副本）-> `nbook --help` 与 `nbook plugin list`。
+
+[F01] 阻断：SDK 作者文档与导出里完全没有 “bot” 这个概念
+想做：做一个“校对员小禾”bot 预设。
+去哪找：plugin-sdk/README.md、GUIDELINES.md、examples/README.md 与 10 个示例、template、docs/exports.md、dist/plugin-sdk/specs/**（共 13 份 Spec 副本）。
+找到：README 全文 0 次出现 bot/bots（grep -i 'bot' 的命中全部来自 specs 副本里的旁注）；SDK 的子路径表 src/sdk/entries.ts:17-42 没有 `/bots`，agent.ts 只给 Profile、扩展、工具、Skill、evalObject、压缩方法。
+缺什么：没有任何一处告诉作者“bot 是可以由插件提供预设的”，没有贡献点名、声明字段、助手函数、示例。作者不知道该找什么贡献点。
+建议：README 的“贡献”小节加一条“bot 预设”并链到 bots Spec 副本；entries.ts 加 `/bots` 子路径（助手 + 类型）；examples 加一个 bot 预设示例（场景 11）。
+
+[F02] 重要：随 SDK 打包的 Spec 副本里，只有旁注提到 bot，且链接指向没有随包的文件
+dist/plugin-sdk/specs/agent/contributions.md 的“官方槽位”表出现 `persona`、`memory` 两个槽，交内容的是 `nbook.bots.memory`，“归哪里”写 `bots/memory.md`（仓库里的 `docs/specs/bots/memory.md`）。这是作者唯一能读到的 bot 线索，但 (a) 没说这是 bot 的什么、(b) 链接的 Spec 没随包（README 的 specs/ 清单里只有 13 份，没有 bots）、(c) 也看不出 Profile 作者怎么在模板里摆这两个槽（只指向 `harness/profile.md` 输出 15、16，也没随包）。specs/agent/modes.md:26 提到“伴聊 bot 的岗位 Profile 都引用它”，同样没解释。
+建议：把 docs/specs/bots/ 里面向作者的部分（预设、岗位 Profile、槽位）随 SDK 打包；pack.ts 的 specs 清单里补上，并让 README 的 specs 一节列出。
+
+[F03] 建议：README 的“测试业务逻辑”一节与实际不符
+README.md:394-396 写“SDK 还没有给作者的测试替身……用 bun test 测纯函数”，而 plugin-sdk/testing/{sdk,author,browser-artifact}.ts、examples/testing/{stage,probes,workbench}.ts 与 10 个场景测试都在。作者读到这一节会以为没有测试工具，后面才发现示例里有场地。（后面第 4 步再评价这些工具好不好用。）
+
+[F04] 建议：README 写的附表（docs/exports.md、docs/components.md、docs/tokens.md、specs/）只在 build:sdk 的产物里有，源码目录里没有
+README.md:5-9、492-498 指向它们；从仓库读 plugin-sdk/README.md 的人点不开（链接形如 ../../../docs/specs/… 能开，但 docs/exports.md 不存在）。npm 包里有，所以对真正的第三方没问题，只对“在仓库里看”的人不便。
+
+[F05] 阻断：作者按文档做不出 bot 预设；能做出的只有 Profile、工具、扩展与斜杠命令
+想做：校对员小禾（人设、头像、岗位 Profile、两个工具）。
+去哪找：README“贡献”“写入口”“给插件的 Profile 加上 Agent 模式”、SDK 的 agent 子路径（agent.d.ts）、examples（word-stats、skill-pack）。
+找到：岗位 Profile（`agentProfile` + `defineProfile`）、工具（`agentTool`）、带斜杠命令的扩展（`defineExtension({slashCommands})`）都能靠 d.ts 的类型与注释写出来，`bun run typecheck` 过，build 过。但：
+ - 没有任何作者文档讲怎样写 Profile（README 只讲怎样“给 Profile 加模式”）；SDK 没有 Profile 示例，只能读 agent.d.ts 里内核类型的 JSDoc 猜（`defineProfile` 要 `system`、`prompt`、`version`；`Slot({name:"persona"})` 怎样摆，官方槽位表在 agent/contributions.md 里，细节指向没随包的 harness/profile.md）。
+ - bot 预设（`bots.presets`）完全没有文档。我只在读了 docs/specs/bots/bots.md 之后才知道有这个贡献点、字段是 name/avatar/profile/persona/memorySeed。
+建议：见 F01、F06、F07；至少补一个“Profile 与工具”的示例插件（建议就是 bot 预设示例）。
+
+[F06] 阻断：预设的文件（头像、人设、记忆种子）不会被 `nbooke build` 带进 dist，构建也不报错
+想做：把 preset/avatar.png、preset/persona.md、preset/memory/ 随插件发出去。
+找到：`nbooke build --clean` 的产物只有 locales/、package.json、server.js(.map)、style.css（dist 列表由构建打印）。贡献点 `bots.presets` 的声明被原样写进了清单（dist/package.json 的 contributes，hostFeatures 里自动出现 `bots.presets`），所以构建通过；但声明的三个路径在 dist 里都不存在。plugin-sdk/build.ts:9-15 的 CONTRIBUTION_BUILDS 只有 skillsBuild：只有 agent.skills 目录会被复制。README 的“带 Skill”一节写了 Skill 目录怎样复制，没有任何一处说别的文件怎样带。
+后果：装上以后预设会被 nbook.bots 判不可用（诊断 bots.preset-invalid，见 bots.md 输出 1）；作者看到的是“Bot”页里没有这个预设，没有任何构建期提示。
+绕法（我用的）：package.json 的 build 脚本写成 `nbooke build --clean && cp -r preset dist/preset`。这不是文档里的做法，`nbooke dev` 的“构建+安装+监视”循环也不会执行它（dev 走自己的构建，未验证，见后）。
+建议：(1) 构建预设认 `bots.presets` 声明，按路径把文件复制进 dist（同 skillsBuild），并在构建期核对存在、大小、扩展名、不越界（bots.md 输出 1 的规则现在只在装上后才查）；(2) 或在清单加通用的 `assets`/`files` 复制项并写进 README；(3) 至少在 README 讲“插件目录里除代码外的文件怎样进 dist”。
+
+[F07] 重要：npm 上的 SDK 0.19.2 与 master 的源码同名不同内容；create 出的项目默认拿到的是旧的
+`nbooke create` 写 `"@notnotype/nb-plugin-sdk": "^0.19.2"`，`bun install` 拉到 npm 上发布的 0.19.2，它的 agent.d.ts 没有 `slashCommands`（grep 为 0），所以我第一次写“带斜杠命令的扩展”报 `Object literal may only specify known properties, and 'slashCommands' does not exist`。换成 `build:sdk` 出的 tarball（README 前置条件写了 `--sdk file:<tarball>`）才好。变更记录 Unreleased 里写了 bot 数据搬到 `bots/` 等，可见 bot 预设整套是 0.19.2 之后才有的；本机全局 nbook 是 0.18.0，其 nbook.bots 也是旧设计。
+→ 对第三方作者的含义：现在没有任何已发布版本的 SDK 与应用能做 bot 预设；文档也没有写“从哪个版本起”。报错信息（“slashCommands 不存在”）不会让作者想到是版本问题。
+建议：新贡献点、新字段发版前，README/变更记录写明“自 x.y.z 起”；SDK 版本在主干上用预发布号（0.19.3-dev…）避免“同号不同内容”。
+
+[F08] 重要：没有给第三方作者的测试工具；README 说“还没有”，实际是有但只在仓库内、依赖内部路径
+想做：写一个场景测试证明我的预设装上后能用（预设可用、新建 bot、主对话提示词里有人设、工具被调到）。
+去哪找：README“测试业务逻辑”（394-396 行）说没有测试替身；plugin-sdk/examples/scenarios/*.test.ts 有 10 个场景，plugin-sdk/testing/{author,sdk,browser-artifact}.ts 只测 SDK 自己的打包与模板。
+找到：场景测试用的 `agentWorld`、`fakeEndpoint`、`localModelSettings`（nbook/plugins/agent/testing/*）、`definitionAt`（nbook/manifest）、`createPluginPackages`、`createTestTmpRoot`、`waitUntil`（@notnotype/neuro-book-test-support）全是仓库内部路径，SDK 包里的 `examples/` 只带 plugins/ 与 external/，不带 scenarios/ 与 testing/（dist/plugin-sdk/examples 只有 external、plugins）。所以第三方在自己的仓库里没有任何方式装“真实内核 + nbook.agent + nbook.bots + 假模型端点”。
+我的做法：把插件复制进 worktree 的 plugin-sdk/examples/plugins/proofreader/，场景测试写在 examples/scenarios/11-bot-preset.test.ts，照 10-eval-object 与 bots.test.ts 抄装配（见后文结果）。只有改产品仓库的人能这样做。
+建议：发一个 `@notnotype/nb-plugin-sdk/testing`：`pluginWorld({plugins, models: fakeEndpoint})`，给出 service、session、bots 客户端、状态根、诊断；再配一个 `fakeEndpoint`。至少在 README 写清“目前只能在仓库里写场景测试”，并把 README 的 394-396 行改成与现状一致。
+
+[F09] 重要：写 Profile 没有作者文档，只有内核类型；官方槽位与“第三方预设绑岗位”的做法分散在 Spec 里
+想做：为 bot 写岗位 Profile，让人设与记忆进提示词。
+找到：agent.d.ts 里有 `defineProfile` 的类型与 JSDoc（`system`、`prompt`、`version`、`tools`、`dependsOn`），官方槽位表在随包的 agent/contributions.md（persona、memory、opening、stickers），但“怎样摆”要读没随包的 harness/profile.md 输出 15、16。我照读到的 bots 内置 Profile 的写法抄了 `prompt: () => Fragment({children:[System({children:[System({}), Slot({name:"persona"}), Slot({name:"*",stable:true})]}), User({children:[Slot({name:"memory"}), Slot({name:"opening"})]}), History({}), Turn({}), Slot({name:"*",volatile:true})]})`。bots.md 的已知限制写：第三方预设绑“写作助手”当岗位时人设与记忆经缺省布局进系统块；但没有告诉作者“不写 prompt 就行，缺省布局会收下来”（我是在 memory.md 的“不承诺”里读到“不写模板的 Profile 经缺省布局收进系统块”）。
+还有：bot 主对话里该不该引用 `nbook.agent.modes`（官方岗位引用）、工具集里要不要列 `nbook.agent.read/write`、记忆目录的写法（`bot://memory/…`），都只在 bots 内部 Spec 与内置 Profile 的源码里。
+建议：SDK 文档加“给 bot 写岗位 Profile”一节：最小可用的 Profile 模板（含两个槽的摆法）、推荐的工具清单、`bot://` 地址与可写范围、`ToolSessionContext.owner` 怎样判断“在 bot 主对话里”。
+
+[F10] 重要：斜杠命令交回的 value 必须是“界面效果”，否则输入框只显示“/proof 出错了”；类型与随包文档都没说，进程内的测试还会通过
+想做：bot 有自己的斜杠命令 /proof，输入文字，回一个数。
+去哪找：agent.d.ts 的 `SlashReturn`：`void | {value?: JsonValue} | {reject: {code, text?}}`；随包的 agent/contributions.md 只说“扩展在 defineExtension 里带 slashCommands”，细节指向没随包的 harness/extensions.md 与 agent/conversation.md。
+找到：我返回 `{value: {problems: 2}}`（合 JsonValue）。真实浏览器里回车后输入框上方只写“/proof 出错了”，服务端日志与会话日志都没有任何诊断（我 grep 了 state 的 logs/ 与 session.jsonl）。同一份命令用场景测试的 `session.runSlashCommand(...)` 调，返回 `{ok:true, value:{value:{problems:2}, written:"none"}}`，测试是绿的。
+读了实现才知道：src/plugins/agent/web/session-host.ts:111-119 的 `SLASH_EFFECT` 只认 `{kind:"open-session",sessionId}`、`{kind:"submit",text}`、`{kind:"notice",text}`，value 不合时 session-host.ts:1941-1944 显示 `conversation.slash.failed`（即“出错了”）。规则在 docs/specs/agent/conversation.md 输出 69（“交回的效果读不懂时按失败处理”）。改成 `{value: {kind: "notice", text: "发现 2 处标点问题"}}` 后（场景里同样通过）。
+缺什么：(1) SDK 类型把 value 标成 JsonValue，没有效果的类型（应导出 `SlashEffect` 并把 `SlashReturn.value` 收窄）；(2) 失败说明不带原因；(3) 进程内没有测试工具能走到界面这一步，所以作者只能在真实浏览器里才发现。
+建议：导出 `SlashEffect` 类型并用它约束 `run` 的返回；界面对“效果读不懂”写一条诊断（带命令名与 value 摘要）；把 conversation.md 输出 69 随 SDK 发。
+
+[F11] 重要：扩展的斜杠命令缺省出现在所有 bot（“owned”）会话里；要只给自己的 bot 用，得知道 `install: "on-request"` + Profile 的 `referencedExtensions`
+想做：/proof 只在“小禾”的对话里有。
+找到：`sessions: "owned"` 的含义（会话头有 owner）d.ts 里只有一句“owned 有”，没说 owner 就是 bot；扩展缺省装进每个会话，所以 owned 会让星璃与所有别的 bot 的主对话也有 /proof。agent/contributions.md（随包）的声明表里有 `install?: "on-request"` 与 Profile 的 `referencedExtensions`，我据此试了：`agentExtension(id, {install: "on-request"})`，Profile 声明 `referencedExtensions: ["nbook.agent.modes", EXTENSION_ID]`。真实浏览器里：小禾的 / 菜单有 /proof，星璃的没有（已验证）。
+缺什么：没有一处写“给某个 bot 专属命令/扩展/工具”的完整做法；“on-request”只在声明表里露面，没有示例。
+建议：bot 预设示例里带一个专属斜杠命令，写明这套三件事（install、referencedExtensions、sessions）。
+
+[F12] 重要：作者拿不到“预设为什么不可用”的反馈；dev 循环也不带预设文件
+想做：改了预设文件后确认装对了。
+找到：`nbook plugin install` 的摘要写“带有：服务端代码、2 个 Agent 工具、1 个 Profile”，没有提到 bot 预设；`bun run build` 的摘要也没有。预设文件缺失时（F06）装上、重启都没有报错，只是“Bot”页的新建对话框里没有这个预设（我在下面的实验里验证）。`nbooke dev` 直接调 `buildPlugin`（plugin-sdk/dev.ts:162），不执行 package.json 的 build 脚本，所以我的 `&& cp -r preset dist/preset` 在 dev 循环里不生效；`build:dev` 我也得手动加同样的 cp。
+建议：构建期就核对（F06）；安装摘要列“带有：1 个 bot 预设（小禾）”；预设不可用时插件页该插件那一行写出原因（bots.preset-invalid 现在只进服务端日志，README 的“调试”一节没提它）。
+
+[F13] 重要：周期任务、主动给 bot 发话、程序里新建 bot：没有任何作者可用的入口
+想做：让小禾每天固定时间检查一次、读写自己的文件。
+找到：读写 bot 目录：可以。`services.resources.call(...).update("bot://memory/corrections.md", …)`（工具里，主对话会话内；`bot://` 单数地址只在 bot 主对话有，见 bots/memory.md 输出 3、4）。我的 note-correction 工具在真实浏览器里弹出审批（“每次询问”模式），批准后写进 bot 的 memory/（场景测试里 yolo 下已验证）。周期任务：docs/specs/bots/schedule.md 的 status 是 planned，src/plugins 下没有 schedule 目录；岗位 Profile 里“nbook.schedule.*”工具也是 planned。plugin SDK 没有导出 `agentKey`（会话服务）也没有 bots 的远程合同（`botsContract` 在 nbook/plugins/bots/shared/contracts，不在 SDK 的子路径里），所以插件不能自己建 bot、给主对话发消息、定时唤醒它。唯一的拼法是自己用 `defineRemoteService` 抄一份 `nbook.bots/bots` 的合同，但合同形状只能读内部源码。
+注意可写范围：`bot://` 下 Agent 能写的只有 persona.md 与 memory/（bots/memory.md“输入与前置条件”表）；我一开始写 `bot://corrections.md` 是错的，改成 memory/ 下。
+建议：(a) 在 SDK 文档写明“眼下没有的”清单（周期任务、程序化建 bot、主动发消息），避免作者白找；(b) 若要开放，导出 `/bots` 子路径（合同与类型）。
+
+[F14] 建议：记忆种子的文件格式（frontmatter alwaysLoad）只在 bots/memory.md 里
+bots.presets 的 `memorySeed` 只说“一个目录，至多 200 个普通文件、合计不大于 4 MiB”，没写里面怎么写才会“常驻”。我是读了 profile.ts 与 memory.md 才知道 `---\nalwaysLoad: true\n---`。建议在预设示例里带一个常驻文件与一个按需文件，注释说明。
+
+[F15] 建议：假模型端点没有作者文档，行为需要摸索
+`e2e/support/agent-endpoint.ts`（任务指定的）：脚本用完后继续重复最后一条脚本回复（我给 note-correction 脚本前，输入“记一下勘误”仍得到上一条“查完了：有两处半角标点”，同样调了 check-punct，需要先 POST /reset）；工具名要写成服务商名 `acme__proofreader__check-punct`（`.` 换成 `__`），README 里没有这条。SDK 里没有对应的作者工具（F08）。
+
+[F12 补：已在真实应用里验证]
+去掉 dist/preset 后装进（`nbooke build --out … --dev` 不带 cp，`nbook plugin install`，重启）：
+ - “设置 → Bot → 新建 bot”的对话框里只剩“名字”框，没有预设单选（只有一个可用预设时不画单选），小禾不见了，界面上没有任何说明；
+ - 服务端日志 `logs/server-current.jsonl` 有一条 warn：`bots.preset-invalid`，message“acme.proofreader 的预设 acme.proofreader.xiaohe 不可用：preset/persona.md 不是插件包里的普通文件”（信息清楚，但作者得知道去翻日志）；
+ - “设置 → 插件”里这个插件的行没有任何问题提示，“贡献摘要”只写“服务端代码、2 个 Agent 工具、1 个 Profile”，没有 bot 预设。
+ 加回 cp 的构建后，预设、头像（绿色方块）、人设、记忆种子（常驻文件复制进 bots/xiaohe/memory/）都在。
+
+[F16] 建议：`nbooke create` 的模板是“侧栏视图 + 设置项”，做 bot 预设要大改
+我删了 web/、HelloView.vue、设置项，把 locations 改成 ["server"]，才得到只有服务端入口的插件；locales/zh-CN.json 里的视图、命令键也要手删。README 的“目录结构”提到“给模板加服务端入口”，没有“只做服务端 / 只做声明”的路径。建议 `nbooke create --kind bot`（或 examples 里的 bot 预设示例可复制），带：预设声明、persona.md、占位头像、岗位 Profile、一个工具、一个专属斜杠命令、场景测试。
+
+[F17] 建议：新建 bot 时两个同预设的 bot 同名，界面上分不出
+从同一个预设连建两次，得到 xiaohe 与 xiaohe-2，名字都叫“小禾”，右轨头像也同色（预设头像一样）。这对用户是预期内（可以改名与换头像），但预设作者没有地方声明“名字重复时加后缀”或“限一个”；不严重，记一笔。
+
+[做成到哪一步]
+ - 插件 acme.proofreader：预设（name/avatar/profile/persona/memorySeed）、岗位 Profile（两个槽摆好，引用 nbook.agent.modes 与自己的扩展）、两个工具（check-punct 只读、note-correction 写 bot://memory/corrections.md）、专属斜杠命令 /proof。
+ - 真实应用（master 构建，生产构建 + 假模型端点 + 真实 Chrome）：安装并重启后，设置“Bot”页的新建对话框列出“小禾”（带我的头像），新建成功，岗位显示“校对员”；右栏聊天里发一句，假端点让模型调 check-punct，工具跑完、回复出现；note-correction 弹出审批，批准后 bots/xiaohe/memory/corrections.md 出现；/proof 在小禾的 / 菜单里有、在星璃的没有，输入后显示“发现 2 处标点问题”（F10 改正后）。
+ - 场景测试 plugin-sdk/examples/scenarios/11-bot-preset.test.ts（worktree 里，未提交）：1 pass / 7 expect，覆盖预设可用、新建 bot、人设与常驻记忆进请求、check-punct 被调、note-correction 写文件、/proof 在快照里并可执行。
+ - 没做成：周期任务（F13，产品里没有）、程序化新建 bot / 主动发话（F13，SDK 没导出）。
+
+[现有的 bot 扩展点清单]
+确认可用（我在真实应用或场景测试里跑通）：
+ 1. 贡献点 `bots.presets`（声明 `{name, avatar, profile, persona, memorySeed?}`；贡献 id 以插件 id 开头）：src/plugins/bots/shared/contracts.ts:13、77-110（`PresetDeclarationSchema`、`presetsPoint`，implementation 为 none）；规则 docs/specs/bots/bots.md“输入与前置条件”与输出 1、5、20-22。写法：`plugin.descriptor([{capability:"bots.presets", id, declaration}])`（plugin-sdk/src/sdk/plugin.ts:172 接受裸的 `ContributionDeclaration`），没有助手函数。
+ 2. 预设文件放插件包（dist）里，路径相对包根；宿主按 `host.plugin-packages` 查（bots.md 输出 1）。但构建不会帮你带进 dist（F06）。
+ 3. 岗位 Profile：贡献点 `agent.profiles`（SDK `agentProfile` + `defineProfile`，agent.ts:15）；官方槽位 `persona`、`memory`（随包 agent/contributions.md 官方槽位表，`nbook.bots.memory` 在 bot 主对话里交内容；Profile 不写 prompt 时缺省布局收下，写了就要按槽名摆）。
+ 4. 工具：`agent.tools`（`agentTool` + `AgentToolImplementation`）；工具里用 `services.resources.call({callId, signal}).update/write(...)` 读写 `bot://`（单数地址，只在 bot 主对话；可写范围 persona.md 与 memory/，bots/memory.md 输入表与输出 3、4）；`ToolSessionContext.owner` 可判断是否 bot 会话（agent.d.ts `ToolSessionContext`）；工具声明 `foreground: true` 时不进 bot 归属会话（contributions.md 输出 4）。
+ 5. 扩展与斜杠命令：`agent.extensions`（`agentExtension`、`defineExtension({slashCommands})`；`sessions: "unowned"|"owned"|"all"`，owned 即 bot 主对话；`install:"on-request"` + Profile `referencedExtensions` 做成“专属”）；命令返回值必须是界面效果（F10）。
+ 6. 其它同样适用于 bot 的 Agent 贡献：`agent.skills`、`agent.evalObjects`（eval 全局对象）、`agent.compactionMethods`；Profile 声明字段 `agents`（可派子代理）、`skills.allowed`、`stickers.allowed`、`starters`、`modelNeeds`、`icon`（agent.d.ts 的 `ProfileDeclarationSchema`，贡献点说明在 contributions.md 输出 19-23）。我只验证了 icon/referencedExtensions/tools，没有逐个试其余字段。
+ 7. 通用扩展点：设置页（`settingsPage`）、命令、视图、状态栏条目（README），与 bot 无关但可做“小禾的设置页”。
+ 8. 在随包 Spec 中能读到：`nbook.bots` 的岗位 Profile `nbook.bots.companion` 引用 `nbook.agent.modes`、`nbook.agent.rules`（agent/modes.md:26）。第三方照抄 `referencedExtensions: ["nbook.agent.modes"]` 即可得到模式控件（已验证 Profile 声明通过，未在界面里单独核对模式控件）。
+想要但不存在 / 作者拿不到：
+ a. SDK 子路径 `/bots`（助手 `botPreset(...)`、`BotPresetDeclaration` 类型、`botsContract` 客户端）：entries.ts:17-42 没有；`botsContract` 在 src/plugins/bots/shared/contracts.ts:187，不进 SDK。
+ b. `agentKey`（程序里建会话、给 bot 主对话发消息）：不在 SDK 导出（docs/exports.md 无）；src/plugins/agent/shared/contracts.ts:148 注释说它本来允许插件建归属自己的会话。
+ c. 周期任务与日程：docs/specs/bots/schedule.md `status: planned`，src/plugins/ 下无 schedule；SDK 只有 `hostClockKey` 计时（README 常用名字），但没有投递口可用。
+ d. 构建期复制预设文件、核对预设合法性（F06）。
+ e. bot 专属工具/命令的一步式声明（现在要 install:on-request + referencedExtensions 两处配合，F11）。
+ f. 每个 bot 自己的设置项或设置页（“Bot”页没有插件可挂的分区；bots/view.md 与 bots.md 没有这样的贡献点）：我没有在 Spec 里搜到，写“在 bots/*.md 与 src/plugins/bots 里没搜到”。
+ g. 给第三方的测试工具（F08）。
+ h. 预设的版本升级路径：bots.md“预设更新以后不覆盖已经建出来的 bot”，人设是用户数据；作者没有“新版本怎么通知已建的 bot”的办法（已知限制，不是缺陷）。
+
+[顺序小结：我什么时候卡住、什么时候读了实现]
+ 1. 读完 README/GUIDELINES/examples/SDK d.ts，找不到 bot。-> 去读 docs/specs/bots/bots.md（输入与前置条件），这时才知道 `bots.presets`。
+ 2. 预设文件没进 dist（F06）：先靠 `ls dist` 发现，再读 plugin-install.md 的“复制范围”（装上后复制）、build.ts 的 CONTRIBUTION_BUILDS 才确认是构建不管。
+ 3. Profile 的写法：读了 src/plugins/bots/backend/profile.ts 抄槽位的摆法（F09）。
+ 4. 记忆种子的常驻写法：读 bots/memory.md（F14）。
+ 5. 斜杠命令返回值：读了 agent/web/session-host.ts（F10）。
