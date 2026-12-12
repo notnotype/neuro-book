@@ -8,7 +8,7 @@
 - **已定设计**：Task README 两轮评审的答复与“按推荐处理”全部照做：以方向 A（`artifacts/review/r2/direction-a.html`）为骨架，取 B 的四处（状态区主状态行放大与问题按入口分条、需处理组行尾读数、市场源摘要状态点、待生效时底部淡底），确认框用 B 的分层提案（`r2/b-p2.webp`）。不取：左栏底部收成一行、虚线安装框、搜索框加高、宋体标题、选中行连纸面。
 - **合同**：[`runtime/plugin-install`](../../../../../docs/specs/runtime/plugin-install.md)、[`runtime/plugin-sources`](../../../../../docs/specs/runtime/plugin-sources.md)、[`runtime/plugin-marketplace`](../../../../../docs/specs/runtime/plugin-marketplace.md)。行为不变，只改界面措辞的句子。
 - **工作位置**：Work 分支 `feat/w00065-official-plugin-market`，worktree `.worktree/w00065-official-plugin-market`（现落后 master 17 个提交、领先 0 个）。开工先快进到 master 并 `bun install`。t04 等若同时在这条分支上做且碰 nb-ui，改开 `.worktree/w00065-t05-plugin-page-ui`。
-- **约束**：nb-ui 的改动单独一片、单独提交，其它使用方外观不变；组件改动同步同名 `.md` 与 Lab 场景；Spec 在主工作区 master 上改。
+- **约束**：nb-ui 的三处改动不在本 Task 里做：按 ui-development 第 3 条“另开库所属 Work 的 Task”，开在 w00063 的 t44（nb-ui 先合入 master，t05 从 master 开分支）；其它使用方外观不变；组件改动同步同名 `.md` 与 Lab 场景；Spec 在主工作区 master 上改。
 
 ## 技术选型
 
@@ -24,7 +24,7 @@
 
 ## 关键设计
 
-### nb-ui（`packages/nb-ui/src/components/`）
+### nb-ui（`packages/nb-ui/src/components/`；由 w00063 t44 实现，本节是它的计划）
 
 1. **`display/Badge.vue` 加 `info`**：`BadgeTone` 加 `"info"`，`.nb-badge--info` 照 `--success` 的写法取 `--status-info`。nbook 与 macos 主题都有 `--status-info`（`themes/nbook/colorways.ts` 第 61、109 行），不补 token。`CornerBadge.vue` 用同一个类型、透传给 `Badge`，随之可用。
 2. **`feedback/AlertDialog.vue` 开尺寸档**：`size?: "default" | "wide"`，缺省 `"default"`（420）；`"wide"` 给 `ModalDialog` 传 `:width="480"`。
@@ -55,7 +55,7 @@
 三块：头、状态区、属性清单（逐元素见附录 A）。
 
 - **头**：40px 图标格、16px 名称、一枚徽标；第二行 id、版本与“已禁用”，`align-items: baseline`、同字号（修基线）。开关与“更多”菜单不变（菜单里的固定与取消固定照留，plugin-sources 输出 19）。
-- **状态区**（`data-plugin-status-area`）：把要画的种类按主徽标顺序画成行，第一行是主状态行（32px 圆底图标、15px 标题、这块里唯一的实底主按钮），其余是 40px 的次要行。**要画的种类**沿用现状的屏蔽规则，不直接照搬 `status.kinds`：封禁或卸载中时不画 `update` 与 `incompatible`（现状靠 `showUpdateSection` 排除）；`check-failed` 沿用 `statusKindsOf` 的口径（固定、卸载中、封禁都不算）。
+- **状态区**（`data-plugin-status-area`）：把要画的种类按主徽标顺序画成行，第一行是主状态行（32px 圆底图标、15px 标题、这块里唯一的实底主按钮），其余是 40px 的次要行。**要画的种类**不直接照搬 `status.kinds`：封禁与卸载中的屏蔽已经在 `statusKindsOf` 里（`updatableVersion` 等），照用；但 `statusKindsOf` 不互斥，而现状详情的 `v-else-if` 让“可更新、检查失败、不兼容”同一时刻只画一行（plugin-sources 输出 19：只有不兼容的新版本时才写不兼容）。状态区沿用这条互斥与先后（以 `PluginDetail.vue` 现有分支为准，实现时先读），不要同时画“可更新 1.1.0”与“2.0.0 要求更新的 NeuroBook”；封禁行在卸载中时不画按钮、三种加载状态的说法照现状（附录 A 补）。
 - **问题按入口分条**：`ProblemLine`（`PluginDetail.vue` 导出）改成 `{group: "entries" | "contributions" | "catalogs"; tag: string; what: string; why: string; fromServer: boolean}`，页面的 `problemLine()` 按它拼。
 - **快照时刻**：删右栏顶部的 `data-plugins-snapshot` 一句。`refresh()` 读到列表时记 `listedAt = Date.now()`；有来自服务端（`item.problems`）的问题时，问题主行的副句写“服务端的问题截至 时刻”，只有本窗口的问题时不写。
 - **高度过渡**：状态区包在 `Collapsible` 里，`open` = 有要画的种类。换插件是整块换（`:key="current.id"`），不过渡；同一插件的状态出现或消失时高度过渡。收起期间保留上一次的行（同确认框缓存 `preview`），否则先变空再收。
@@ -64,9 +64,9 @@
 
 ### 市场页（`web/components/PluginMarketPage.vue`）
 
-- 仍是“市场源 / 浏览”两节（输出 15），节标题保留给读屏。市场源一节平时只剩一行摘要（`data-plugin-market-sources-toggle`，`aria-expanded`）：每个源一枚状态点、“N 个市场 · N 个旧副本 · N 个刷新失败”，计数 0 的段不写，`aria-live` 从各行移到摘要上。
+- 仍是“市场源 / 浏览”两节（输出 15），节标题保留给读屏。市场源一节平时只剩一行摘要（`data-plugin-market-sources-toggle`，`aria-expanded`）：每个源一枚状态点、“市场源 N · N 个旧副本 · N 个刷新失败”（N 是 `sources.length`，与页头已有的“N 个可用市场 · N 个插件”各管各的：页头是可用的，摘要是全部的），计数 0 的段不写，`aria-live` 从各行移到摘要上。
 - 展开后是各源行与“添加市场…”（`data-plugin-market-add` 也在折叠区里）。每行两行等高：名字不缩、地址先缩；第二行是状态文字的固定两行槽位，与插件数不同行（修两处缺陷）。“移除”“停用/启用”进“更多”菜单，`data-*` 落在 `#item` 插槽的文字上。
-- **开合规则**：默认收起；没有可用市场时自动展开，**只自动展开、不自动收起**（官方上线前去添加市场时，可用数从 0 变 1，正在看的那一行不能消失）。开合状态在组件内，换页后回到默认。
+- **开合规则**：默认收起；**列表读完之后**（不在加载中）可用市场为 0 时自动展开，**只自动展开、不自动收起**，且自动展开只在“读完且为 0”这一次判断（加载中可用数也是 0，不能触发，否则列表没读完就打开页面会永久展开）（官方上线前去添加市场时，可用数从 0 变 1，正在看的那一行不能消失）。开合状态在组件内，换页后回到默认。
 - **结果行**：第一行按优先级让位（名称、id 有下限；市场名先缩到 0）；右端同宽一格（132px，结果区窄于 480 时 112px），安装、更新到 x、已安装、需要新版应用四种形态同框居中，待生效是 warning 徽标。
 
 ### 确认框（`web/components/PluginConfirmDialog.vue`）
@@ -107,7 +107,7 @@
 | 片 | 内容 | 自跑 |
 |---|---|---|
 | S0 准备 | 快进、`bun install`；“验证”里 8 份 e2e 在起点各跑一遍作基线 | — |
-| S1 nb-ui | 三处改动、`.md`、Lab、CHANGELOG；单独提交 | 见下 |
+| S1 nb-ui（= w00063 t44，前置） | 三处改动、`.md`（含 `DialogSurface.md`）、Lab、CHANGELOG；在 t44 的 worktree 里做、单独合入 master，t05 的 S0 从它之后的 master 起 | 见下，另加 `bun run governance:check` |
 | S2 状态与左栏 | 状态模型与颜色、左栏；同片改 e2e 的 `railItem` 五处与 `plugin-authoring.e2e.ts:176` | 见下 |
 | S3 详情 | 头、状态区、问题结构、快照时刻、属性清单 | 见下 |
 | S4 市场页 | 摘要、展开、更多菜单、结果行、两处缺陷 | 见下；Lab 640 宽量名字 |
@@ -143,6 +143,27 @@
 ## 测试分工
 
 主会话写业务代码与 dom 测试（与状态区、问题结构的设计绑在一起），S2 的 `railItem` 改写也由主会话做。其余 e2e 改动机械（先展开、先开菜单、改定位），S4、S5 完成后派一个 `coder`（Sonnet），在另开的 worktree 里按附录 C 改、按本计划的 `data-*` 写、不读实现，跑对应文件，把失败按“产品缺陷、用例写错、环境”归类交回。
+
+## 计划审查后的修订（Sonnet，2026-12-12：阻断 0、重要 9、建议 9，全部采纳或写明处理）
+
+| 条 | 处理 |
+|---|---|
+| 1、2、3 附录 C 漏项 | 实现时不靠起始行：先按选择器全仓 grep 出清单再改（`data-plugin-group`、`data-plugin-status` 取值 `pinned`、`data-plugin-section`、`data-plugin-secondary-status`、旧文案“更新到”“要求更新的 NeuroBook”“已固定”）。已知要加的：`plugin-sources.e2e.ts:447、456`（`data-plugin-status="pinned"`，用例名“详情写已固定”也改）、`plugin-marketplace.e2e.ts:434`（复合选择器 `[data-plugin-row][data-plugin-group="attention"]`）、市场 dom 的 `data-plugin-group` 共 7 处（927、936、939、945、969、977、1006）；市场页 dom 打开页面的共用辅助函数缺省展开市场源（只有“默认收起”一例不展开），约 19 例（401–451、516–615、1097–1250）随之；Lab 夹具 `STEPS` 里 `market-add` 先点摘要展开再点添加；`locales.test.ts` 的 `LEGACY` 表逐字固定了 `page.problemsSnapshot`、`groups.thirdParty`、`groups.builtin`、`problems.entryFailed` 等四条、`preview.blockedTitle`，S6 删改键时同步改该表；孤键 `confirm.repositoryRemoved`、`detail.pinStateBanned*` 一并处理 |
+| 4 版面门禁 | S1（t44）、S4、S5 自跑加 `lab-scenes` 的版面检查（基线为空，越界或被裁光晕即失败），不等合入前 |
+| 5 摘要口径 | 摘要“市场源 N”取全部源数，页头的可用数不变，见“市场页” |
+| 6 自动展开 | 绑定加载完成，见“市场页”；dom 加用例：加载中不展开、读完为 0 才展开、之后可用数变 1 不收起 |
+| 7 问题条数 | `StatusView` 加 `problemCount: number`（`problemsOf` 的条数，没登记的原因另算 1，与现状详情节标题同一口径）；头部徽标、状态区标题、左栏读数都读它；`PluginsRail` 经 `statuses` 取得 |
+| 8 互斥 | 见“详情” |
+| 9 已固定残留 | `BADGE`、`statusText`、`status.pinned` 键、dom 906/920（变成同义）一并改：固定且被封禁时，封禁行的副句仍写“已封禁，不检查更新”；dom 加“封禁而未固定”的断言 |
+| 10 左栏压平 | 组标题 `role="presentation"` 不进读屏树，每行加 `aria-describedby` 指向所属组标题；被搬动的行焦点保持（按 key 复用节点，换组不重建）；离开的行绝对定位时固定宽度；组间 gap 用组标题上边距，不用行间 gap；Lab `move` 场景点一遍并用键盘走一遍 |
+| 11 nb-ui e2e | t44 给 `wide` 档在 nb-ui 的 e2e playground 加 fixture 与用例（外框 480、两个按钮等宽、没有 `[data-dialog-status]`），`dialog-surfaces` 同时重跑 default 档 |
+| 12 文档 | t44 同步 `DialogSurface.md`（页脚判据）、`DescriptionList.md`（值插槽、`pre-wrap`、必填 `value`）、`PreviewStep.md:59` 过时句；SDK 面用 `sdk.test.ts` 加导出名与类型的快照核对 |
+| 13 底部生效句 | 单行省略；`liveNote` 的全文放进 `role="status"` 的视觉隐藏副本，视觉那份省略并带 `title`；与现有 `plugins-page__footer--pending` 合并为同一个类 |
+| 14 Spec 措辞 | plugin-install 输出 10“写出快照时刻”、plugin-sources 输出 19 固定入口属界面写法变动，不改行为；提交时在说明里单列，开发者可否决 |
+| 15 确认框 | 三层各给 `aria-label`（替代被删的 `confirm.warningsLabel`）；仓库行在新版本没写地址时仍画（划掉原值、写“新版本没写地址”，附录 A）；`plugin-sources.e2e.ts:304–306` 的 `toHaveCount(0)` 加入变异清单 |
+| 16 组内顺序 | 需处理组内：有问题的在前、可更新的其后，同类按名字排（设计稿 A） |
+| 17 切片独立性 | S2 只给 `StatusView` 加字段、不删旧字段，S3 再删；`primaryText`/`longText` 的改动同片改详情的读取；每片自跑加 `governance:check` |
+| 18 待确认四项 | 1、3、4 照推荐；2 按 ui-development 第 3 条原文另开 Task（w00063 t44），不再是本 Task 的 S1，待确认清单第 19 项同步 |
 
 ## 不做与风险
 
