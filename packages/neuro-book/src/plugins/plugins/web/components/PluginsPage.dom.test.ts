@@ -784,13 +784,23 @@ describe("PluginsPage 的安装与确认", () => {
         const dialog = await confirmShown();
         expect(dialog.textContent).toContain("升级插件");
         expect(dialog.querySelector("[data-plugin-confirm-version]")?.textContent).toBe("1.0.0 → 1.1.0");
-        expect(dialog.querySelector("[data-plugin-confirm-origin-changed]")?.textContent).toBe("来源变了：GitHub example/hello，Release v1.0.0 → GitHub other/hello，Release v1.1.0");
-        expect(dialog.querySelector("[data-plugin-confirm-modified]")?.textContent).toContain("覆盖本地改动");
-        expect(dialog.querySelector("[data-plugin-confirm-repository-changed]")?.textContent).toContain("代码仓库地址变了：github.com/example/hello → github.com/other/hello");
-        expect(dialog.querySelector("[data-plugin-confirm-added=server]")).not.toBeNull();
-        expect(dialog.querySelector("[data-plugin-confirm-added=tools]")?.textContent).toContain("3 个 Agent 工具");
+        // 来源与仓库变了：在原行上划掉原值，行尾是“变了”徽标。
+        const originRow = dialog.querySelector("[data-plugin-confirm-origin]")!;
+        expect(originRow.querySelector("[data-plugin-confirm-origin-was]")?.textContent).toBe("GitHub example/hello，Release v1.0.0");
+        expect(originRow.textContent).toContain("GitHub other/hello，Release v1.1.0");
+        expect(dialog.querySelector("[data-plugin-confirm-origin-changed]")?.textContent).toBe("变了");
+        const repositoryRow = dialog.querySelector("[data-plugin-confirm-repository]")!;
+        expect(repositoryRow.querySelector("s")?.textContent).toBe("github.com/example/hello");
+        expect(repositoryRow.textContent).toContain("github.com/other/hello");
+        expect(dialog.querySelector("[data-plugin-confirm-repository-changed]")?.textContent).toBe("变了");
+        // 三层提醒：会丢东西的、能做的事变多了、重启后受阻，按这个顺序。
+        expect(qa("[data-plugin-confirm-layer]").map((layer) => layer.getAttribute("data-plugin-confirm-layer"))).toEqual(["danger", "scope", "blocked"]);
+        expect(dialog.querySelector("[data-plugin-confirm-layer=danger] [data-plugin-confirm-modified]")?.textContent).toContain("会覆盖你在安装目录里的改动");
+        expect(dialog.querySelector("[data-plugin-confirm-layer=scope] [data-plugin-confirm-added=server]")?.textContent).toContain("服务端代码");
+        expect(dialog.querySelector("[data-plugin-confirm-layer=scope] [data-plugin-confirm-added=tools]")?.textContent).toContain("3 个 Agent 工具");
+        expect(dialog.querySelector("[data-plugin-confirm-layer=blocked] [data-plugin-preview-blocked]")?.textContent).toContain("重启后 2 个插件受阻");
         expect(texts("[data-plugin-preview-blocked-item]")).toEqual(["example.panel（main）：依赖的插件不可用", "example.reader（main、ui）：要求版本 ^1.0.0"]);
-        expect(dialog.querySelector("[data-plugin-preview-unchecked]")?.textContent).toContain("example.broken");
+        expect(dialog.querySelector("[data-plugin-confirm-layer=blocked] [data-plugin-preview-unchecked]")?.textContent).toContain("example.broken");
         expect(disabled(q("[data-plugin-confirm-dialog] [data-alert-confirm]"))).toBe(false);
         // 焦点在“取消”上：确认的是完全受信任的代码，不让回车直接确认。
         expect(document.activeElement).toBe(q("[data-plugin-confirm-dialog] [data-alert-cancel]"));
@@ -846,6 +856,39 @@ describe("PluginsPage 的安装与确认", () => {
         expect(dialog.querySelector("[data-plugin-confirm-version]")?.textContent).toBe("1.0.0 → 0.9.0");
         expect(dialog.querySelector("[data-plugin-confirm-downgrade]")?.textContent).toContain("新版本已迁移过的数据");
         expect(q("[data-plugin-confirm-dialog] [data-alert-confirm]")?.textContent).toContain("降级");
+    });
+
+    it("确认框没有需要留意的变化时不画提醒区；仓库地址变了而服务端没给原地址时没有可划的原值，徽标的悬停说明写“与已安装版本不同”；新版本没写地址时这一行仍画", async () => {
+        const plain = registry([BUILTIN]);
+        await open(plain.client);
+        await submitSource("/plugins/plain");
+        const first = await confirmShown();
+        expect(qa("[data-plugin-confirm-layer]")).toHaveLength(0);
+        expect(first.querySelector("[data-plugin-confirm-origin-changed]")).toBeNull();
+        expect(first.querySelector("[data-plugin-confirm-repository-changed]")).toBeNull();
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
+        await flushPromises();
+        await confirmGone();
+        mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+
+        const unknown = registry([BUILTIN, HELLO], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", repository: "https://github.com/other/hello", repositoryChanged: true, previousRepository: null, blocked: [], unchecked: []}});
+        await open(unknown.client);
+        await submitSource("/plugins/hello");
+        const second = await confirmShown();
+        expect(second.querySelector("[data-plugin-confirm-repository] s")).toBeNull();
+        expect(second.querySelector("[data-plugin-confirm-repository-changed]")?.getAttribute("title")).toBe("与已安装版本不同");
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
+        await flushPromises();
+        await confirmGone();
+        mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+
+        const removed = registry([BUILTIN, HELLO], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", repository: null, repositoryChanged: true, previousRepository: "https://github.com/example/hello", blocked: [], unchecked: []}});
+        await open(removed.client);
+        await submitSource("/plugins/hello");
+        const third = await confirmShown();
+        const row = third.querySelector("[data-plugin-confirm-repository]")!;
+        expect(row.querySelector("s")?.textContent).toBe("github.com/example/hello");
+        expect(row.textContent).toContain("新版本没写地址");
     });
 
     it("同版本换来源（same-content）的确认框写“更新插件的来源”，确认按钮是“更新来源”，不写降级提示；装成后提示行写一句", async () => {

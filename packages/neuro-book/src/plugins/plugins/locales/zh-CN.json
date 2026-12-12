@@ -284,7 +284,16 @@
         "repositoryRemoved": "代码仓库地址变了：{{from}} → 新版本没有写地址",
         "addedServer": "新版本新增了服务端代码。",
         "addedTools_other": "新版本新增了 {{count}} 个 Agent 工具。",
-        "marketPublisher": "市场写的发布者：{{publisher}}"
+        "marketPublisher": "市场写的发布者：{{publisher}}",
+        "changed": "变了",
+        "modifiedTitle": "会覆盖你在安装目录里的改动",
+        "modifiedBody": "安装目录里的文件与安装时不同。",
+        "scopeTitle": "能做的事变多了",
+        "scopeServer": "+ 服务端代码",
+        "scopeTools_other": "+ {{count}} 个 Agent 工具",
+        "blockedTitle_other": "重启后 {{count}} 个插件受阻",
+        "repositoryUnknownFrom": "与已安装版本不同",
+        "repositoryNone": "新版本没写地址"
     },
     "updateAll": {
         "pauseRest": "升级后继续更新其余 {{count}} 个；取消则停止",

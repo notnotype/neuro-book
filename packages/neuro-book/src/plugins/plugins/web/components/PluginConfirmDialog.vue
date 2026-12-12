@@ -9,13 +9,14 @@
  * - 提交由页面做：页面把安装函数作为 `run` 交进来，框在里面等结果、失败原因由 `AlertDialog` 写在正文里；“全部更新”停下时
  *   页面把进度写进 `pauseNote`。
  */
-import {AlertDialog} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import {remindersOf} from "nbook/plugin-platform/shared/update-reminders";
 
 import type {BlockedPlugin, InstallPreview} from "../../shared/contracts";
 import {contributionsText, marketOriginText, originText, repositoryDisplay, safeRepositoryUrl} from "../plugin-status";
+import type {MarketIdentity} from "../plugin-status";
 import {usePluginsText} from "../text";
 import type {PluginsTextKey} from "../text";
 
@@ -31,7 +32,9 @@ const props = withDefaults(defineProps<{
     /** `stage` 解析来源时的一句话（例如本机路径盖住了 `o/r` 的写法），写在来源一行下面；任何来源都可能有。 */
     hint?: string;
     join: (parts: ReadonlyArray<string>) => string;
-}>(), {pauseNote: "", sourceNote: "", hint: ""});
+    /** 把来源记录里的索引地址换成市场；原来源是市场时，划掉的原值写市场名而不是地址。认不出时退回通用写法。 */
+    originMarket?: (url: string) => MarketIdentity | null;
+}>(), {pauseNote: "", sourceNote: "", hint: "", originMarket: undefined});
 
 const emit = defineEmits<{
     (event: "update:open", value: boolean): void;
@@ -74,20 +77,43 @@ const originLine = computed(() => {
 });
 const reminders = computed(() => (shown.value === null ? null : remindersOf(shown.value)));
 const repositoryLink = computed(() => (shown.value?.repository == null ? null : safeRepositoryUrl(shown.value.repository)));
-const hasWarnings = computed(() => {
+
+/** 来源变了时划掉的原值：原来源是市场且认得出就写市场名（与现来源同一种写法），否则写来源本身。 */
+const originWas = computed(() => {
     const item = shown.value;
-    const found = reminders.value;
-    if (item === null || found === null) return false;
-    return item.relation === "downgrade" || found.sourceChanged || found.modified || found.repositoryChanged || found.addedServerCode || found.addedAgentTools > 0 || found.blocked > 0 || item.unchecked.length > 0;
+    if (item === null || reminders.value?.sourceChanged !== true || item.originFrom === null) return null;
+    const market = item.originFrom.kind === "market" ? props.originMarket?.(item.originFrom.market) ?? null : null;
+    return market === null ? originText(text, item.originFrom) : marketOriginText(text, market);
 });
 
-/** 仓库地址变了的一句：写出原地址与新地址；服务端没给原地址（老服务端）时只说“不同”。 */
-const repositoryChangedText = computed(() => {
+/**
+ * 仓库地址变了：在原行上划掉原值、写现值。服务端没给原地址（老服务端）时没有可划的，只在徽标的悬停说明里写“与已安装版本不同”；
+ * 新版本没写地址时这一行仍要画（划掉原值、现值写“新版本没写地址”）。
+ */
+const repositoryRow = computed(() => {
     const item = shown.value;
-    if (item?.previousRepository == null) return text("confirm.repositoryChanged");
-    const from = repositoryDisplay(item.previousRepository);
-    return item.repository == null ? text("confirm.repositoryRemoved", {from}) : text("confirm.repositoryChangedFrom", {from, to: repositoryDisplay(item.repository)});
+    if (item === null) return null;
+    const changed = reminders.value?.repositoryChanged === true;
+    if (!changed && !item.repository) return null;
+    return {
+        changed,
+        was: changed && item.previousRepository != null ? repositoryDisplay(item.previousRepository) : null,
+        now: item.repository ?? null,
+    };
 });
+
+/** 三层提醒各自有没有内容：没有的层不画，三层都没有时整区不画。 */
+const layers = computed(() => {
+    const item = shown.value;
+    const found = reminders.value;
+    if (item === null || found === null) return {danger: false, scope: false, blocked: false};
+    return {
+        danger: item.relation === "downgrade" || found.modified,
+        scope: found.addedServerCode || found.addedAgentTools > 0,
+        blocked: item.blocked.length > 0 || item.unchecked.length > 0,
+    };
+});
+const hasLayers = computed(() => layers.value.danger || layers.value.scope || layers.value.blocked);
 
 /** 升级确认框里一条受阻的插件：版本不符时写出它要求的范围。 */
 const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reason], {plugin: item.plugin, entries: props.join(item.entries), range: item.range ?? "", service: item.service ?? ""});
@@ -105,6 +131,7 @@ const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reas
         :confirm-label="text(keys.confirm)"
         :cancel-label="text('dialog.cancel')"
         tone="neutral"
+        size="wide"
         :run="run"
         data-plugin-confirm-dialog
         @update:open="(value: boolean) => emit('update:open', value)"
@@ -132,20 +159,36 @@ const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reas
                     <div class="confirm-meta__row" data-plugin-confirm-origin :data-plugin-confirm-origin-kind="shown.origin.kind">
                         <dt class="confirm-meta__label">{{ text("confirm.originLabel") }}</dt>
                         <dd class="confirm-meta__value">
-                            <span class="select-text" :data-plugin-confirm-market="shown.market === undefined ? undefined : shown.market.official ? 'official' : 'third-party'">{{ originLine }}</span>
+                            <span class="confirm-meta__line">
+                                <s v-if="originWas !== null" class="confirm-was select-text" data-plugin-confirm-origin-was>{{ originWas }}</s>
+                                <span class="select-text" :data-plugin-confirm-market="shown.market === undefined ? undefined : shown.market.official ? 'official' : 'third-party'">{{ originLine }}</span>
+                                <Badge v-if="originWas !== null" size="sm" variant="soft" tone="warning" data-plugin-confirm-origin-changed>{{ text("confirm.changed") }}</Badge>
+                            </span>
                             <span v-if="sourceNote !== ''" class="confirm-meta__sub" data-plugin-preview-source>{{ sourceNote }}</span>
                             <span v-if="hint !== ''" class="confirm-meta__sub" data-plugin-confirm-hint>{{ hint }}</span>
                         </dd>
                     </div>
 
-                    <div v-if="shown.repository" class="confirm-meta__row" data-plugin-confirm-repository>
+                    <div v-if="repositoryRow !== null" class="confirm-meta__row" data-plugin-confirm-repository>
                         <dt class="confirm-meta__label">{{ text("confirm.repositoryLabel") }}</dt>
                         <dd class="confirm-meta__value">
-                            <a v-if="repositoryLink !== null" class="confirm-link select-text" :href="repositoryLink" target="_blank" rel="noopener noreferrer">
-                                <span>{{ repositoryDisplay(shown.repository) }}</span>
-                                <span class="i-lucide-external-link confirm-link__icon" aria-hidden="true" />
-                            </a>
-                            <span v-else class="select-text">{{ shown.repository }}</span>
+                            <span class="confirm-meta__line">
+                                <s v-if="repositoryRow.was !== null" class="confirm-was select-text">{{ repositoryRow.was }}</s>
+                                <a v-if="repositoryRow.now !== null && repositoryLink !== null" class="confirm-link select-text" :href="repositoryLink" target="_blank" rel="noopener noreferrer">
+                                    <span>{{ repositoryDisplay(repositoryRow.now) }}</span>
+                                    <span class="i-lucide-external-link confirm-link__icon" aria-hidden="true" />
+                                </a>
+                                <span v-else-if="repositoryRow.now !== null" class="select-text">{{ repositoryRow.now }}</span>
+                                <span v-else class="confirm-meta__none">{{ text("confirm.repositoryNone") }}</span>
+                                <Badge
+                                    v-if="repositoryRow.changed"
+                                    size="sm"
+                                    variant="soft"
+                                    tone="warning"
+                                    :title="repositoryRow.was === null ? text('confirm.repositoryUnknownFrom') : undefined"
+                                    data-plugin-confirm-repository-changed
+                                >{{ text("confirm.changed") }}</Badge>
+                            </span>
                         </dd>
                     </div>
 
@@ -157,46 +200,48 @@ const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reas
 
                 <p v-if="shown.relation === 'same-content'" class="confirm-note">{{ text("confirm.sameContent") }}</p>
 
-                <div v-if="hasWarnings" class="confirm-warnings" role="region" :aria-label="text('confirm.warningsLabel')">
-                    <p v-if="shown.relation === 'downgrade'" class="confirm-warning-line" data-plugin-confirm-downgrade>
-                        <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                        <span>{{ text("preview.downgradeWarning") }}</span>
-                    </p>
-                    <p v-if="reminders.sourceChanged && shown.originFrom !== null" class="confirm-warning-line" data-plugin-confirm-origin-changed>
-                        <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                        <span class="select-text">{{ text("confirm.originChanged", {from: originText(text, shown.originFrom), to: originText(text, shown.origin)}) }}</span>
-                    </p>
-                    <p v-if="reminders.modified" class="confirm-warning-line" data-plugin-confirm-modified>
-                        <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                        <span>{{ text("confirm.modified") }}</span>
-                    </p>
-                    <p v-if="reminders.repositoryChanged" class="confirm-warning-line" data-plugin-confirm-repository-changed>
-                        <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                        <span class="select-text">{{ repositoryChangedText }}</span>
-                    </p>
-                    <p v-if="reminders.addedServerCode" class="confirm-warning-line" data-plugin-confirm-added="server">
-                        <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                        <span>{{ text("confirm.addedServer") }}</span>
-                    </p>
-                    <p v-if="reminders.addedAgentTools > 0" class="confirm-warning-line" data-plugin-confirm-added="tools">
-                        <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                        <span>{{ text("confirm.addedTools", {count: reminders.addedAgentTools}) }}</span>
-                    </p>
-
-                    <div v-if="shown.blocked.length > 0" class="confirm-blocked" data-plugin-preview-blocked>
-                        <p class="confirm-warning-line">
-                            <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                            <span>{{ text("preview.blockedTitle") }}</span>
+                <!-- 三层提醒，按“会丢东西”“能做的事变多了”“重启后受阻”排；哪几条成立由与命令行共用的 `remindersOf` 判断 -->
+                <div v-if="hasLayers" class="confirm-layers">
+                    <section v-if="layers.danger" class="confirm-layer confirm-layer--danger" data-plugin-confirm-layer="danger">
+                        <p v-if="shown.relation === 'downgrade'" class="confirm-layer__title" data-plugin-confirm-downgrade>
+                            <span class="i-lucide-triangle-alert confirm-layer__icon" aria-hidden="true" />
+                            <span>{{ text("preview.downgradeWarning") }}</span>
                         </p>
-                        <ul class="confirm-blocked__list">
-                            <li v-for="item in shown.blocked" :key="`${item.plugin} ${item.reason} ${item.range ?? item.service ?? ''}`" :data-plugin-preview-blocked-item="item.plugin">{{ blockedLine(item) }}</li>
-                        </ul>
-                    </div>
+                        <div v-if="reminders.modified" class="confirm-layer__item" data-plugin-confirm-modified>
+                            <p class="confirm-layer__title">
+                                <span class="i-lucide-triangle-alert confirm-layer__icon" aria-hidden="true" />
+                                <span>{{ text("confirm.modifiedTitle") }}</span>
+                            </p>
+                            <p class="confirm-layer__sub">{{ text("confirm.modifiedBody") }}</p>
+                        </div>
+                    </section>
 
-                    <p v-if="shown.unchecked.length > 0" class="confirm-warning-line" data-plugin-preview-unchecked>
-                        <span class="i-lucide-triangle-alert confirm-warning-line__icon" aria-hidden="true" />
-                        <span>{{ text("preview.unchecked", {plugins: join(shown.unchecked)}) }}</span>
-                    </p>
+                    <section v-if="layers.scope" class="confirm-layer confirm-layer--scope" data-plugin-confirm-layer="scope">
+                        <p class="confirm-layer__title">
+                            <span class="i-lucide-triangle-alert confirm-layer__icon" aria-hidden="true" />
+                            <span>{{ text("confirm.scopeTitle") }}</span>
+                        </p>
+                        <p class="confirm-layer__tags">
+                            <Badge v-if="reminders.addedServerCode" size="sm" variant="soft" tone="warning" data-plugin-confirm-added="server">{{ text("confirm.scopeServer") }}</Badge>
+                            <Badge v-if="reminders.addedAgentTools > 0" size="sm" variant="soft" tone="warning" data-plugin-confirm-added="tools">{{ text("confirm.scopeTools", {count: reminders.addedAgentTools}) }}</Badge>
+                        </p>
+                    </section>
+
+                    <section v-if="layers.blocked" class="confirm-layer confirm-layer--blocked" data-plugin-confirm-layer="blocked">
+                        <div v-if="shown.blocked.length > 0" class="confirm-layer__item" data-plugin-preview-blocked>
+                            <p class="confirm-layer__title">
+                                <span class="i-lucide-triangle-alert confirm-layer__icon" aria-hidden="true" />
+                                <span>{{ text("confirm.blockedTitle", {count: shown.blocked.length}) }}</span>
+                            </p>
+                            <ul class="confirm-blocked__list">
+                                <li v-for="item in shown.blocked" :key="`${item.plugin} ${item.reason} ${item.range ?? item.service ?? ''}`" :data-plugin-preview-blocked-item="item.plugin">{{ blockedLine(item) }}</li>
+                            </ul>
+                        </div>
+                        <p v-if="shown.unchecked.length > 0" class="confirm-layer__title" data-plugin-preview-unchecked>
+                            <span class="i-lucide-triangle-alert confirm-layer__icon" aria-hidden="true" />
+                            <span>{{ text("preview.unchecked", {plugins: join(shown.unchecked)}) }}</span>
+                        </p>
+                    </section>
                 </div>
 
                 <p class="confirm-trust">
@@ -347,43 +392,88 @@ const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reas
     color: var(--text-secondary);
 }
 
-.confirm-warnings {
+.confirm-was {
+    color: var(--text-muted);
+    text-decoration-color: var(--text-muted);
+}
+
+.confirm-meta__line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+}
+
+.confirm-meta__none {
+    color: var(--text-muted);
+}
+
+/* 三层提醒：颜色只表示轻重（危险红、其余琥珀），每层之间用分隔线，不再每条一个图标一行。 */
+.confirm-layers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+}
+
+.confirm-layer {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding-bottom: var(--space-4);
-    border-bottom: var(--border-w) solid var(--divider);
+    padding: var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
 }
 
-.confirm-warning-line {
+.confirm-layer--danger {
+    background: var(--status-danger-bg);
+    color: var(--status-danger);
+}
+
+.confirm-layer__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.confirm-layer__title {
     display: flex;
     gap: var(--space-2);
     align-items: flex-start;
     margin: 0;
     font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
     line-height: var(--leading-ui);
-    color: var(--status-warning);
     overflow-wrap: anywhere;
 }
 
-.confirm-warning-line__icon {
+.confirm-layer__icon {
     width: 14px;
     height: 14px;
     flex-shrink: 0;
     margin-top: calc((1lh - 14px) / 2);
 }
 
-.confirm-blocked {
+.confirm-layer__sub {
+    margin: 0 0 0 calc(14px + var(--space-2));
+    font-size: var(--text-xs);
+    font-weight: var(--weight-regular);
+    line-height: var(--leading-ui);
+    color: var(--text-secondary);
+}
+
+.confirm-layer__tags {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
     gap: var(--space-1);
+    margin: 0 0 0 calc(14px + var(--space-2));
 }
 
 .confirm-blocked__list {
     margin: 0;
-    padding-left: var(--space-6);
+    padding-left: calc(14px + var(--space-2) + var(--space-4));
     font-size: var(--text-xs);
-    color: var(--status-warning);
+    color: var(--text-secondary);
 }
 
 .confirm-trust {

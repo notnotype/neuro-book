@@ -1360,6 +1360,7 @@ onBeforeUnmount(() => {
             :source-note="confirm?.source.kind === 'upload' ? confirm.source.note : ''"
             :hint="confirm?.hint ?? ''"
             :join="join"
+            :origin-market="market.sourceOfUrl"
             @update:open="onConfirmOpenChange"
             @closed="onConfirmClosed"
         />

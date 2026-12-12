@@ -958,6 +958,18 @@ describe("市场页：浏览、搜索与从市场安装", () => {
         expect(q("[data-plugins-market-entry]")!.getAttribute("aria-current")).toBe("true");
     });
 
+    it("换来源的确认框：划掉的原来源是市场时写市场名（认得出的索引地址），不写索引地址；现来源照常写", async () => {
+        const preview: InstallPreview = {...MARKET_PREVIEW, installed: "0.9.0", relation: "upgrade", originFrom: {kind: "market", market: SHUFANG_URL, sha256: "c".repeat(64)}, origin: {kind: "github", repo: "example/hello", tag: "v1.0.0", sha256: "d".repeat(64)}, market: undefined};
+        await open(registry([BUILTIN], preview), markets([OFFICIAL_CLOSED, SHUFANG]));
+        await openMarket();
+        result("example.hello", "shufang").querySelector<HTMLElement>("[data-plugin-market-install]")!.click();
+        await vi.waitFor(() => expect(q("[data-plugin-confirm-dialog]")).not.toBeNull());
+
+        expect(clean(q("[data-plugin-confirm-origin-was]")!.textContent)).toBe("第三方市场 · 书坊插件集");
+        expect(clean(q("[data-plugin-confirm-origin]")!.textContent)).toContain("GitHub example/hello");
+        expect(q("[data-plugin-confirm-origin-changed]")!.textContent).toBe("变了");
+    });
+
     it("确认框的发布者以清单为准：市场写的发布者与清单不同时另列一行“市场写的发布者”，相同时没有这一行", async () => {
         const differing = registry([BUILTIN], {...MARKET_PREVIEW, market: {key: "shufang", displayName: "书坊插件集", official: false, marketPublisher: "someone-else"}});
         await open(differing, markets([OFFICIAL_CLOSED, SHUFANG]));

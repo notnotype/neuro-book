@@ -290,7 +290,18 @@
         "addedServer": "The new version adds server code.",
         "addedTools_other": "The new version adds {{count}} Agent tools.",
         "addedTools_one": "The new version adds {{count}} Agent tool.",
-        "marketPublisher": "Publisher named by the marketplace: {{publisher}}"
+        "marketPublisher": "Publisher named by the marketplace: {{publisher}}",
+        "changed": "Changed",
+        "modifiedTitle": "Overwrites your local changes",
+        "modifiedBody": "Files in the install folder differ from when installed.",
+        "scopeTitle": "Can do more",
+        "scopeServer": "+ server code",
+        "scopeTools_other": "+ {{count}} Agent tools",
+        "scopeTools_one": "+ {{count}} Agent tool",
+        "blockedTitle_other": "{{count}} plugins blocked after restart",
+        "blockedTitle_one": "{{count}} plugin blocked after restart",
+        "repositoryUnknownFrom": "Differs from installed",
+        "repositoryNone": "Not given"
     },
     "updateAll": {
         "pauseRest_one": "After upgrading, the other plugin continues; cancel stops here",
