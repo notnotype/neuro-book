@@ -102,7 +102,7 @@ const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
         third("example.stale", "0.4.0", {origin: {kind: "market", market: SHUFANG_URL, sha256: "3".repeat(64)}, notLoaded: {code: "banned", detail: "", bans: [{market: "official", reason: "Reported for bundling a miner."}, {market: "shufang", reason: "夹带挖矿程序。"}]}}),
         third("example.hello", "1.0.0"),
     ],
-    "market-presets": [third("example.notes-lite", "0.2.0", {origin: {kind: "market", market: SHUFANG_URL, sha256: "4".repeat(64)}}), third("example.reader", "1.0.0", {origin: {kind: "market", market: SHUFANG_URL, sha256: "5".repeat(64)}})],
+    "market-presets": [],
     "market-results": [third("example.notes-lite", "0.2.0", {origin: {kind: "market", market: SHUFANG_URL, sha256: "4".repeat(64)}}), third("example.reader", "1.0.0", {origin: {kind: "market", market: SHUFANG_URL, sha256: "5".repeat(64)}})],
     "blocked": [third("example.reader", "1.0.0"), third("example.panel", "1.0.0"), third("example.tts", "1.0.0")],
     "english": [third("example.hello", "1.0.0", {pending: [{kind: "upgrade", version: "1.10.0-beta.3"}]})],
@@ -294,7 +294,7 @@ const MARKET_SOURCES: Readonly<Record<string, MarketStatusWire[]>> = {
     "market-stale": [OFFICIAL_CLOSED, MIRROR_STALE],
     "market-add": [OFFICIAL_CLOSED, SHUFANG],
     "market-results": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE],
-    "market-presets": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE],
+    "market-presets": [OFFICIAL_CLOSED, SHUFANG],
     "market-states": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE, BROKEN_FAILED],
     "banned": [OFFICIAL_CLOSED, SHUFANG],
 };
@@ -311,10 +311,16 @@ const MARKET_ITEMS: MarketSearchItem[] = [
     marketItem("example.reader", "shufang", {displayName: "Reader", description: "朗读当前章节。", latest: {version: "1.2.0", engines: ">=0.1.0"}, contributes: {...CONTRIB, serverCode: true, agentTools: 2}, installed: {version: "1.0.0", pending: [], fromThisMarket: true}}),
     marketItem("example.future", "shufang", {displayName: "Future", description: "要更新应用才能用的插件。", latest: null, contributes: null, newestIncompatible: {version: "3.0.0", engines: ">=2.0.0"}}),
     marketItem("example.tts", "shufang", {displayName: "TTS", description: "语音合成。", installed: {version: "1.0.0", pending: [{kind: "install"}], fromThisMarket: true}}),
-    // 摘要最长的一行（服务端代码、Agent 工具、Profile 与 bot 预设都有）：“market-presets”场景用它看窄屏下是否被截断。
-    marketItem("example.persona", "shufang", {displayName: "Persona", description: "带 bot 预设的插件。", contributes: {serverCode: true, browserCode: false, agentTools: 2, views: 0, skills: 0, profiles: 1, botPresets: 1}}),
     marketItem("example.hello", "mirror", {displayName: "Hello", description: "镜像里的同名插件。"}),
     marketItem("example.mirror-only", "mirror", {description: null, publisher: null, repository: null}),
+];
+
+/**
+ * “market-presets”场景自己的数据，不进共用的 `MARKET_ITEMS`（别的市场场景的行数与计数不变）：摘要最长的一行（服务端代码、Agent
+ * 工具、Profile 与 bot 预设都有），用来看窄屏下是否被截断。
+ */
+const MARKET_PRESET_ITEMS: MarketSearchItem[] = [
+    marketItem("example.persona", "shufang", {displayName: "Persona", description: "带 bot 预设的插件。", contributes: {serverCode: true, browserCode: false, agentTools: 2, views: 0, skills: 0, profiles: 1, botPresets: 1}}),
 ];
 
 const markets = ((): PluginMarkets => {
@@ -326,7 +332,7 @@ const markets = ((): PluginMarkets => {
         return needle === "" || `${item.id} ${item.displayName ?? ""} ${item.description ?? ""}`.toLowerCase().includes(needle);
     };
     const pick = (keys: ReadonlySet<string>, query: string): {items: MarketSearchItem[]; total: number} => {
-        const items = MARKET_ITEMS.filter((item) => keys.has(item.market.key) && matches(item, query));
+        const items = (base === "market-presets" ? MARKET_PRESET_ITEMS : MARKET_ITEMS).filter((item) => keys.has(item.market.key) && matches(item, query));
         return {items, total: items.length};
     };
     return {

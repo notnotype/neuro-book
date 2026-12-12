@@ -1053,13 +1053,15 @@ describe("PluginsPage 的检查更新与更新", () => {
         expect(detail().querySelector("[data-plugin-update=\"1.1.0\"]")?.textContent).toContain("上次检查：");
     });
 
-    it("详情的贡献摘要写 bot 预设；没有这个键（旧包说明）的插件不写", async () => {
+    it("详情的贡献摘要写 bot 预设；没有这个键（旧包说明）与显式写 0 的插件不写", async () => {
         const base = {serverCode: true, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 1} as const;
-        const fake = registry([BUILTIN, fromGithub("persona", "1.0.0", {contributes: {...base, botPresets: 2}}), fromGithub("plain", "1.0.0", {contributes: base})]);
+        const fake = registry([BUILTIN, fromGithub("persona", "1.0.0", {contributes: {...base, botPresets: 2}}), fromGithub("plain", "1.0.0", {contributes: base}), fromGithub("zero", "1.0.0", {contributes: {...base, botPresets: 0}})]);
         await open(fake.client);
         await select("example.persona");
         expect(detail().querySelector("[data-plugin-contributes]")?.textContent).toBe("服务端代码、1 个 Profile、2 个 bot 预设");
         await select("example.plain");
+        expect(detail().querySelector("[data-plugin-contributes]")?.textContent).toBe("服务端代码、1 个 Profile");
+        await select("example.zero");
         expect(detail().querySelector("[data-plugin-contributes]")?.textContent).toBe("服务端代码、1 个 Profile");
     });
 
