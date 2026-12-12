@@ -1,0 +1,8 @@
+# t35 切片 1 内核实现审查的处理（主会话 2026-12-12）
+
+K1 重要 成立，要改：以 tool-call-loop（及计划“不继续码表”里接着跑必然再收口的码）收口的叶子，用户的 resume/release 不再“先接着跑”，照基线用留着的话开新运行；补探针复现的那一例（基线 completed、改后 error 且话仍留着）。内核与转录器共用同一张不继续码表的判据，不各写一份。
+K2 建议 成立，接受取舍：用户接着跑别人开的出错运行后运行开启者变成用户、父会话 start 得 not-allowed、子代理跟随不跟新运行；中断叶子上原本如此，写进 runtime.md 的已知限制。
+K3 建议 成立，要改：mutations.txt 的 M9 改成加括号后的有效变异结果，补 M1 补测后的结果。
+K4 建议 成立，要改：retryProgress 里恒为 1 的 Math.min 去掉或让它可观察；“上限跟着小”那一例改名或补 maxRetries 为 1 以上的情形。
+K5 建议 成立，要改：api/host.ts 的 resume 文档注释与 nb-harness CHANGELOG [Unreleased] 写这两项行为变化。
+K6 建议 成立，接受取舍：停止受理与出错收口同时发生的窄窗口里 stoppedBy 不记、用户 resume 会接着跑一次，记已知限制，不加机制。

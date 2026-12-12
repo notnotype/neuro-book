@@ -108,7 +108,7 @@ ompModelInfo(model: Model): ModelInfo;
 |---|---|---|
 | `missing-key` | 密钥取不到 | 让用户设置宿主指定的变量 |
 | `unsupported-content` | 请求里有适配器不支持的内容 | 去掉该内容或换模型 |
-| `first-event-timeout` | 等第一个事件超时 | 内核重发；一直这样时调大超时 |
+| `first-event-timeout` | 等第一个事件超时 | 内核重发 1 次，连续第二次超时即收口；需要更长时间时调大超时 |
 | `thinking-loop` | 模型陷入重复循环 | 不重发；换说法或换模型再试 |
 | `endpoint-mismatch` | 请求地址与配置的不符，或解析之后服务商被改过 | 不重发；重新解析（会话下一轮自动），地址被环境变量改写时去掉那个变量 |
 | `no-model`、`no-credentials`、`unknown-model` | 端口解析不到模型或凭据 | 让用户在设置里选模型、配凭据 |
