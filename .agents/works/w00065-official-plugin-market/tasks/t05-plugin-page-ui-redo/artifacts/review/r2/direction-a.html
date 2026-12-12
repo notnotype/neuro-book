@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>插件页 · 方向 A：克制的升级</title>
+<style>
+:root {
+    /* nbook 亮色配色表（themes/nbook/colorways.ts），派生量照 vars.css 的写法 */
+    --bg-main: #ece8df;
+    --bg-panel: #fffcf5;
+    --bg-sidebar: #f4f0e8;
+    --bg-hover: #e7e2d8;
+    --bg-input: #fffefa;
+    --text-main: #1f1c17;
+    --text-secondary: #57534b;
+    --text-muted: #666157;
+    --accent-main: #076ce1;
+    --accent-text: #0e5bcb;
+    --status-info: #0c6e90;
+    --status-info-bg: rgba(12, 110, 144, 0.11);
+    --status-info-border: rgba(12, 110, 144, 0.26);
+    --status-success: #237332;
+    --status-warning: #8e5610;
+    --status-warning-bg: rgba(142, 86, 16, 0.12);
+    --status-warning-border: rgba(142, 86, 16, 0.28);
+    --status-danger: #c0342a;
+    --status-danger-bg: rgba(192, 52, 42, 0.10);
+    --status-danger-border: rgba(192, 52, 42, 0.26);
+    --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+    --panel-outline: color-mix(in srgb, var(--text-main) 10%, transparent);
+    --control-outline: color-mix(in srgb, var(--text-main) 16%, transparent);
+    --button-surface: var(--bg-sidebar);
+    --button-outline: color-mix(in srgb, var(--text-main) 13%, transparent);
+    --row-hover: color-mix(in srgb, var(--text-main) 5%, transparent);
+    --row-current: var(--bg-hover);
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+    --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+    --motion-fast: 120ms;
+    --motion-move: 320ms;
+    --frame-w: 900px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font: 14px/1.5 var(--font-ui);
+    letter-spacing: 0;
+    padding: 28px 24px 60px;
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); }
+.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.i-sm { width: 14px; height: 14px; }
+.t-info { color: var(--status-info); }
+.t-warn { color: var(--status-warning); }
+.t-danger { color: var(--status-danger); }
+.t-muted { color: var(--text-muted); }
+
+/* ===== 画板 ===== */
+.board-title { font-size: 16px; font-weight: 600; margin: 0 0 4px; }
+.board-sub { font-size: 12px; color: var(--text-muted); margin: 0 0 24px; }
+.state { margin: 0 0 40px; }
+.state > h2 { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin: 0 0 8px; letter-spacing: 0.02em; }
+.state > h2 .tag { font-weight: 500; color: var(--status-info); border: 1px solid var(--status-info-border); border-radius: 4px; padding: 0 5px; margin-left: 6px; }
+.frame {
+    width: var(--frame-w);
+    container-type: inline-size;
+    background: var(--bg-panel);
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px var(--panel-outline), 0 1px 2px rgba(59, 52, 43, 0.06);
+    overflow: hidden;
+    position: relative;
+}
+.frame[data-fixed="390"] { width: 390px; }
+
+/* ===== 页面：两栏 ===== */
+.page { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 660px; }
+.rail { border-right: 1px solid var(--divider); display: flex; flex-direction: column; padding: 8px; min-width: 0; }
+.right { display: flex; flex-direction: column; min-width: 0; }
+.scroll { flex: 1; padding: 20px 24px 24px; min-width: 0; }
+.narrowbar { display: none; }
+
+/* 左栏 */
+.r-list { flex: 1; display: flex; flex-direction: column; }
+.r-row {
+    height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px;
+    color: var(--text-main); white-space: nowrap; width: 100%;
+    transition: background-color var(--motion-fast);
+}
+.r-row:hover { background: var(--row-hover); }
+.r-row.is-current { background: var(--row-current); }
+.r-row .ico, .r-act .ico { color: var(--text-secondary); display: flex; }
+.r-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.r-tail { width: 16px; height: 16px; flex: none; display: grid; place-items: center; }
+.r-count { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.r-sep { height: 1px; background: var(--divider); margin: 6px 8px; }
+.r-group { height: 28px; margin-top: 8px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 8px 4px; font-size: 12px; color: var(--text-muted); }
+.r-group:first-of-type { margin-top: 2px; }
+.r-empty { font-size: 12px; color: var(--text-muted); padding: 4px 8px 6px; }
+.r-actions { border-top: 1px solid var(--divider); margin: 8px 0 0; padding-top: 6px; display: flex; flex-direction: column; }
+.r-act { height: 30px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-radius: 6px; color: var(--text-main); font-size: 13px; }
+.r-act:hover { background: var(--row-hover); }
+.r-act .ico { color: var(--text-secondary); }
+.r-meta { height: 20px; padding: 0 8px 0 32px; font-size: 12px; color: var(--text-muted); margin-top: -4px; margin-bottom: 2px; }
+.cnt { font-size: 12px; font-variant-numeric: tabular-nums; border-radius: 9px; min-width: 18px; height: 18px; padding: 0 5px; display: inline-grid; place-items: center; line-height: 1; }
+.cnt.info { background: var(--status-info-bg); color: var(--status-info); }
+
+/* 详情头 */
+.d-head { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.d-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--bg-sidebar); box-shadow: inset 0 0 0 1px var(--panel-outline); display: grid; place-items: center; color: var(--text-secondary); }
+.d-icon .i { width: 20px; height: 20px; }
+.d-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.d-name { font-size: 16px; font-weight: 600; line-height: 24px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-sub { display: flex; align-items: baseline; gap: 6px; font-size: 12px; line-height: 18px; color: var(--text-muted); min-width: 0; white-space: nowrap; }
+.d-sub .mono { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.d-ctl { display: flex; align-items: center; gap: 4px; }
+.switch { width: 36px; height: 20px; border-radius: 10px; background: color-mix(in srgb, var(--text-main) 22%, transparent); position: relative; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform var(--motion-move) var(--ease-layout); }
+.switch.on { background: var(--accent-main); }
+.switch.on::after { transform: translateX(16px); }
+.iconbtn { width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
+.iconbtn:hover { background: var(--row-hover); }
+.d-desc { margin: 12px 0 0; color: var(--text-secondary); max-width: 34em; }
+
+/* 徽标 */
+.badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 500; white-space: nowrap; flex: none; line-height: 1; }
+.badge.info { background: var(--status-info-bg); color: color-mix(in srgb, var(--status-info) 80%, var(--text-main)); box-shadow: inset 0 0 0 1px var(--status-info-border); }
+.badge.warn { background: var(--status-warning-bg); color: color-mix(in srgb, var(--status-warning) 80%, var(--text-main)); box-shadow: inset 0 0 0 1px var(--status-warning-border); }
+.badge.danger { background: var(--status-danger-bg); color: color-mix(in srgb, var(--status-danger) 85%, var(--text-main)); box-shadow: inset 0 0 0 1px var(--status-danger-border); }
+.badge.neutral { background: color-mix(in srgb, var(--text-main) 6%, transparent); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--panel-outline); }
+.badge.outline { background: none; color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--control-outline); font-weight: 400; }
+
+/* 按钮 */
+.btn { height: 28px; padding: 0 12px; border-radius: 6px; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none;
+    background: var(--button-surface); box-shadow: inset 0 0 0 1px var(--button-outline); color: var(--text-main); }
+.btn:hover { background: var(--bg-hover); }
+.btn.primary { background: var(--accent-main); color: #fff; box-shadow: none; }
+.btn.ghost { background: none; box-shadow: none; color: var(--text-secondary); }
+.btn.ghost:hover { background: var(--row-hover); }
+.btn.lg { height: 34px; font-size: 14px; }
+
+/* 状态区：几种状态画几行，主状态那行带按钮 */
+.d-status { margin-top: 16px; border-top: 1px solid var(--divider); }
+.s-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--divider); }
+.s-row > .i { margin-top: 2px; }
+.s-title { line-height: 20px; }
+.s-sub { font-size: 12px; line-height: 18px; color: var(--text-muted); margin-top: 2px; overflow-wrap: anywhere; }
+.s-act { align-self: center; }
+.s-list { margin: 0; padding: 0; list-style: none; }
+.s-list li + li { margin-top: 8px; }
+
+/* 属性清单：一张表，不分节 */
+.d-props { margin: 20px 0 0; display: grid; grid-template-columns: 72px minmax(0, 1fr); column-gap: 16px; row-gap: 10px; font-size: 14px; }
+.d-props dt { color: var(--text-muted); }
+.d-props dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.link { color: var(--accent-text); text-decoration: none; display: inline-flex; align-items: center; gap: 3px; }
+.link .i { width: 13px; height: 13px; }
+
+/* 右栏底部：常驻一行，换字不换高 */
+.foot { height: 44px; flex: none; border-top: 1px solid var(--divider); margin: 0 24px; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.foot .txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.foot.pending { color: var(--status-warning); }
+
+/* ===== 市场页 ===== */
+.m-head { display: flex; align-items: baseline; gap: 10px; height: 28px; }
+.m-title { font-size: 16px; font-weight: 600; }
+.m-sum { font-size: 12px; color: var(--text-muted); }
+.m-sources { margin-top: 8px; border-top: 1px solid var(--divider); border-bottom: 1px solid var(--divider); }
+.m-srcbar { height: 36px; width: 100%; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+.m-srcbar .chev { transition: transform var(--motion-move) var(--ease-layout); color: var(--text-muted); }
+.m-sources.open .chev { transform: rotate(90deg); }
+.m-srcbar .sep { color: var(--text-muted); }
+.m-srcbar .spacer { flex: 1; }
+.m-srcbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--motion-move) var(--ease-layout); }
+.m-sources.open .m-srcbody { grid-template-rows: 1fr; }
+.m-srcbody > div { overflow: hidden; min-height: 0; }
+.src { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 10px 0; border-top: 1px solid var(--divider); }
+.src-name { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; height: 22px; }
+.src-name b { font-weight: 500; flex: none; }
+.src-url { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; }
+.src-state { font-size: 12px; line-height: 18px; color: var(--text-muted); min-height: 36px; display: flex; align-items: flex-start; gap: 6px; }
+.src-state span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.src-ctl { grid-row: 1 / span 2; grid-column: 2; }
+.src-state.warn { color: var(--status-warning); }
+.src-state.danger { color: var(--status-danger); }
+.src-state .i { width: 14px; height: 14px; margin-top: 2px; }
+.src-ctl { display: flex; align-items: center; gap: 2px; }
+.src-add { height: 40px; border-top: 1px solid var(--divider); display: flex; align-items: center; }
+.m-search { display: flex; gap: 8px; margin-top: 16px; }
+.input { flex: 1; min-width: 0; height: 34px; border-radius: 8px; background: var(--bg-input); box-shadow: inset 0 0 0 1px var(--control-outline); display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--text-muted); font-size: 14px; white-space: nowrap; overflow: hidden; }
+.select { width: 132px; height: 34px; border-radius: 8px; background: var(--bg-input); box-shadow: inset 0 0 0 1px var(--control-outline); display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 10px; font-size: 14px; flex: none; }
+.m-count { font-size: 12px; color: var(--text-muted); margin: 14px 0 0; height: 18px; }
+.results { margin-top: 4px; }
+.res { height: 80px; display: grid; grid-template-columns: minmax(0, 1fr) 132px; column-gap: 16px; align-items: center; border-bottom: 1px solid var(--divider); }
+.res:first-child { border-top: 1px solid var(--divider); }
+.res-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.res-l1 { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; line-height: 20px; overflow: hidden; }
+.res-l1 .nm { font-weight: 600; flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
+.res-l1 .id { font-size: 12px; color: var(--text-muted); flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.res-l1 .ver { font-size: 12px; color: var(--text-secondary); flex: none; }
+.res-l1 .mk { font-size: 12px; color: var(--text-secondary); flex: none; }
+.res-l1 .badge { align-self: center; height: 18px; font-size: 11px; padding: 0 5px; }
+.res-l2, .res-l3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-l2 { font-size: 13px; line-height: 20px; color: var(--text-main); }
+.res-l3 { font-size: 12px; line-height: 18px; color: var(--text-muted); }
+/* 尾格：同宽同高的一格，可点的是按钮，不可点的是同一格里的平字 */
+.cell { width: 132px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 12px; white-space: nowrap; }
+.cell.btn { padding: 0 8px; font-size: 13px; }
+.cell.flat { color: var(--text-muted); white-space: normal; text-align: center; line-height: 16px; height: 36px; }
+.cell.flat.warn { color: var(--status-warning); }
+
+/* ===== 确认框 ===== */
+.scrim { position: absolute; inset: 0; background: rgba(40, 34, 26, 0.22); display: grid; place-items: center; padding: 20px; }
+.dlg { width: 420px; max-width: 100%; background: var(--bg-panel); border-radius: 14px; box-shadow: 0 0 0 1px var(--panel-outline), 0 1px 2px rgba(59,52,43,.10), 0 18px 44px rgba(59,52,43,.18); padding: 20px; font-size: 14px; }
+.dlg h3 { font-size: 14px; font-weight: 600; margin: 0 0 12px; }
+.dlg .who { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.dlg .who b { font-size: 14px; }
+.dlg .who-sub { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
+.dlg .kv { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 6px 12px; margin: 12px 0 0; padding: 12px 0; border-top: 1px solid var(--divider); }
+.dlg .kv dt { color: var(--text-muted); }
+.dlg .kv dd { margin: 0; overflow-wrap: anywhere; }
+.dlg .rem { list-style: none; margin: 0; padding: 12px 0; border-top: 1px solid var(--divider); color: var(--status-warning); }
+.dlg .rem li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px; line-height: 20px; }
+.dlg .rem li + li { margin-top: 6px; }
+.dlg .rem .i { width: 14px; height: 14px; margin-top: 3px; }
+.dlg .rem .sub { display: block; color: color-mix(in srgb, var(--status-warning) 70%, var(--text-muted)); font-size: 12px; }
+.dlg .trust { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 8px; padding-top: 12px; border-top: 1px solid var(--divider); color: var(--text-secondary); line-height: 20px; }
+.dlg .trust .i { width: 14px; height: 14px; margin-top: 3px; }
+.dlg .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+
+/* ===== 空态与失败 ===== */
+.empty-block { padding: 4px 8px 6px; }
+.fail { margin: 8px 8px; font-size: 13px; }
+.fail .h { display: flex; align-items: center; gap: 6px; color: var(--status-danger); font-weight: 500; }
+.fail .why { font-size: 12px; color: var(--text-muted); margin: 4px 0 10px; overflow-wrap: anywhere; }
+.blank { color: var(--text-muted); font-size: 13px; }
+
+/* 替代方案：左栏底部收成一行 */
+.r-installrow { color: var(--text-secondary); }
+.r-group .grp-act { font-size: 12px; color: var(--status-info); display: inline-flex; align-items: center; gap: 4px; }
+.r-bottomline { border-top: 1px solid var(--divider); margin-top: 8px; padding-top: 6px; display: flex; align-items: center; justify-content: space-between; height: 36px; font-size: 12px; color: var(--text-muted); }
+
+/* ===== 窄屏：左栏收成下拉 ===== */
+@container (max-width: 599px) {
+    .page { grid-template-columns: minmax(0, 1fr); }
+    .rail { display: none; }
+    .narrowbar { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 10px; border-bottom: 1px solid var(--divider); }
+    .nb-r1 { display: flex; gap: 8px; }
+    .nb-select { flex: 1; min-width: 0; height: 34px; border-radius: 8px; background: var(--bg-input); box-shadow: inset 0 0 0 1px var(--control-outline); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 10px; }
+    .nb-select .r-name { font-weight: 500; }
+    .nb-r2 { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
+    .nb-r2 .grow { flex: 1; }
+    .scroll { padding: 16px; }
+    .foot { margin: 0 16px; }
+    .d-props { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+    .d-props dd { margin-bottom: 10px; }
+    .res { grid-template-columns: minmax(0, 1fr) 112px; column-gap: 12px; height: 84px; }
+    .cell { width: 112px; }
+    .res-l1 .id { display: none; }
+    .m-search .select { width: 112px; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"/><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244"/><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"/></symbol>
+  <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4"/><path d="M12 16V8"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M4.929 4.929 19.07 19.071"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M2 11.5V5a2 2 0 0 1 2-2h3.9c.7 0 1.3.3 1.7.9l.8 1.2c.4.6 1 .9 1.7.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9.5" /> <path d="M11.378 13.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol>
+</svg>
+
+<h1 class="board-title">插件页 · 方向 A：克制的升级</h1>
+<p class="board-sub">同一份样例数据；外框宽度由地址参数 w 决定（640 或 900），窄屏框固定 390。</p>
+
+<div id="board"></div>
+
+<script>
+const W = new URLSearchParams(location.search).get("w");
+if (W) document.documentElement.style.setProperty("--frame-w", W + "px");
+
+const I = (n, c = "") => `<svg class="i ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+
+/* ===== 样例数据（A、B 两份完全相同） ===== */
+/* DATA-BEGIN */
+const P = {
+    hello:  {id: "example.hello", name: "Hello", ver: "1.0.0", desc: "在状态栏里打个招呼。", origin: "第三方市场 · 书坊插件集", repo: "github.com/example/hello", publisher: "example", contrib: "浏览器代码、1 个视图", to: "1.1.0"},
+    typo:   {id: "example.typo", name: "example.typo", ver: "0.3.2", desc: "标出常见的错别字和“的地得”误用。", origin: "本地文件夹 · ~/plugins/typo", repo: null, publisher: "沈默", contrib: "浏览器代码、1 个编辑器扩展"},
+    daily:  {id: "example.daily-goal", name: "Daily Goal", ver: "0.1.0", desc: "每天写多少字，状态栏显示今天的进度。", origin: "第三方市场 · 书坊插件集", repo: "github.com/linyu/daily-goal", publisher: "林雨", contrib: "服务端代码、浏览器代码、1 个状态栏项", to: "0.1.1"},
+    notes:  {id: "example.notes-lite", name: "Notes Lite", ver: "0.2.0", desc: "轻量的便签面板。", origin: "第三方市场 · 书坊插件集", repo: "github.com/example/notes-lite", publisher: "example", contrib: "浏览器代码、1 个视图"},
+    reader: {id: "example.reader", name: "Reader", ver: "1.1.0", desc: "朗读当前章节。", origin: "第三方市场 · 镜像站", repo: "github.com/example/reader", publisher: "example", contrib: "服务端代码、浏览器代码、2 个 Agent 工具"},
+};
+const BUILTIN = [
+    ["commands", "命令", "nbook.commands", "登记与执行命令；命令面板与快捷键执行的都是这里登记的命令。"],
+    ["editor", "编辑器", "nbook.editor", ""], ["explorer", "资源管理器", "nbook.explorer", ""],
+    ["plugins", "插件管理", "nbook.plugins", ""], ["settings", "设置", "nbook.settings", ""], ["workbench", "工作台", "nbook.workbench", ""],
+];
+const PROBLEMS = {
+    daily: [
+        ["入口 server 激活失败", "local 记录 progress 需要客户端身份，这个位置没有"],
+        ["入口 browser 受阻", "需要的服务 example.daily-goal/progress 没有提供"],
+    ],
+    typo: [["入口 browser 激活失败", "找不到模块 ./dist/web.js"]],
+};
+/* 市场：四个源，两个可用（书坊插件集 5 个、镜像站 2 个） */
+const SOURCES = [
+    {name: "官方市场", kind: "官方", url: "https://market.neurobook.app/index.json", state: "unavailable", text: "尚未开放", count: null},
+    {name: "书坊插件集", kind: "第三方", url: "https://shufang.example.org/nbook/index.json", state: "fresh", text: "更新于 12/12 09:30", count: 5},
+    {name: "镜像站", kind: "第三方", url: "https://mirror.example.cn/nbook-market/index.json", state: "stale", text: "刷新失败：取不到市场的索引，用的是 12/10 04:49 的副本", count: 2},
+    {name: "社区精选", kind: "第三方", url: "https://picks.example.net/index.json", state: "failed", text: "刷新失败：市场的索引不合格", count: null},
+];
+const RESULTS = [
+    {nm: "Hello", id: "example.hello", ver: "1.1.0", mk: "书坊插件集", d: "在状态栏里打个招呼。", meta: "发布者 example · 浏览器代码、1 个视图", cell: "update", to: "1.1.0"},
+    {nm: "Notes Lite", id: "example.notes-lite", ver: "0.2.0", mk: "书坊插件集", d: "轻量的便签面板。", meta: "发布者 example · 浏览器代码、1 个视图", cell: "installed"},
+    {nm: "人物卡片", id: "example.character-cards", ver: "0.4.1", mk: "书坊插件集", d: "在侧栏查看与编辑人物设定卡，写到人名时就近提示。", meta: "发布者 青柚 · 浏览器代码、1 个视图、1 个 Agent 工具", cell: "install"},
+    {nm: "Future", id: "example.future", ver: "3.0.0", mk: "书坊插件集", d: "要更新应用才能用的插件。", meta: "最新版本 3.0.0 要求 NeuroBook ≥ 2.0.0", cell: "incompatible"},
+    {nm: "语音朗读", id: "example.tts", ver: "1.0.0", mk: "书坊插件集", d: "把选中的段落读出来，可以选音色与语速。", meta: "发布者 example · 服务端代码、浏览器代码", cell: "pending"},
+    {nm: "番茄钟", id: "example.pomodoro", ver: "2.1.0", mk: "镜像站", d: "写作计时，二十五分钟一段，状态栏倒数。", meta: "发布者 木耳 · 浏览器代码、1 个状态栏项", cell: "install"},
+    {nm: "Reader", id: "example.reader", ver: "1.1.0", mk: "镜像站", d: "朗读当前章节。", meta: "发布者 example · 服务端代码、浏览器代码、2 个 Agent 工具", cell: "installed"},
+];
+
+/* DATA-END */
+/* 每个插件此刻的状态（按开发者定的主徽标顺序：待生效、封禁、问题、可更新、已固定、检查失败） */
+const ST_ICON = {
+    update: ["up", "t-info", "可更新到 1.1.0"],
+    problem: ["alert", "t-danger", "有问题"],
+    pending: ["clock", "t-warn", "重启后生效"],
+};
+function groups(st) {
+    const order = {problem: 0, update: 1};
+    const third = ["hello", "typo", "daily", "notes", "reader"];
+    const attention = third.filter(k => st[k] === "problem" || st[k] === "update")
+        .sort((a, b) => order[st[a]] - order[st[b]] || P[a].name.localeCompare(P[b].name));
+    const rest = third.filter(k => !attention.includes(k));
+    return {attention, rest};
+}
+
+/* ===== 左栏 ===== */
+function railRow(key, name, icon, cur, st) {
+    const s = st && ST_ICON[st];
+    return `<button class="r-row ${cur ? "is-current" : ""}" data-id="${key}" ${s ? `title="${s[2]}"` : ""}>
+        <span class="ico">${I(icon)}</span><span class="r-name">${name}</span>
+        <span class="r-tail">${s ? I(s[0], s[1]) : ""}</span></button>`;
+}
+function rail(o) {
+    const st = o.st || {};
+    const {attention, rest} = groups(st);
+    const upd = o.updCount ?? Object.values(st).filter(v => v === "update").length;
+    let h = `<nav class="rail"><div class="r-list">`;
+    h += `<button class="r-row ${o.market ? "is-current" : ""}"><span class="ico">${I("store")}</span><span class="r-name">市场</span>${o.marketCount ? `<span class="r-count">${o.marketCount}</span>` : ""}</button>`;
+    h += `<div class="r-sep"></div>`;
+    if (o.failed) {
+        h += `<div class="fail"><div class="h">${I("alert", "i-sm")}读不到插件列表</div>
+            <div class="why">读写插件登记表失败 · 插件登记表不是合法 JSON</div>
+            <button class="btn">${I("refresh", "i-sm")}重试</button></div>`;
+    } else {
+        if (!o.noThird && attention.length) {
+            h += `<div class="r-group"><span>需处理</span><span class="num">${attention.length}</span></div>`;
+            h += attention.map(k => railRow(k, P[k].name, "puzzle", o.sel === k, st[k])).join("");
+        }
+        const restKeys = o.noThird ? [] : rest;
+        h += `<div class="r-group"><span>${attention.length && !o.noThird ? "其余第三方" : "第三方"}</span>${restKeys.length ? `<span class="num">${restKeys.length}</span>` : ""}</div>`;
+        if (o.noThird) h += `<div class="r-empty">还没有安装第三方插件</div>`;
+        h += restKeys.map(k => railRow(k, P[k].name, "puzzle", o.sel === k, st[k])).join("");
+        h += `<div class="r-group"><span>内置</span><span class="num">6</span></div>`;
+        h += BUILTIN.map(b => railRow(b[0], b[1], "box", o.sel === b[0])).join("");
+    }
+    h += `</div>`;
+    if (o.altBottom) {
+        h += `<div class="r-bottomline"><button class="r-act" style="padding:0 8px;height:28px">${I("refresh", "i-sm")}检查更新</button><span class="num">12/9 09:30</span></div>`;
+    } else {
+        h += `<div class="r-actions">`;
+        if (upd && !o.failed) h += `<button class="r-act"><span class="ico">${I("up")}</span>全部更新<span class="cnt info">${upd}</span></button>`;
+        h += `<button class="r-act"><span class="ico">${I("refresh")}</span>检查更新</button>`;
+        h += `<div class="r-meta num">上次检查 12/9 09:30</div>`;
+        h += `<button class="r-act"><span class="ico">${I("plus")}</span>安装插件…</button>`;
+        h += `</div>`;
+    }
+    return h + `</nav>`;
+}
+function narrowbar(o) {
+    const st = o.st || {};
+    const upd = Object.values(st).filter(v => v === "update").length;
+    const s = o.sel && ST_ICON[st[o.sel]];
+    const nm = o.market ? "市场" : (P[o.sel] ? P[o.sel].name : o.sel);
+    const ic = o.market ? "store" : "puzzle";
+    return `<div class="narrowbar"><div class="nb-r1">
+        <button class="nb-select"><span class="t-muted">${I(ic)}</span><span class="r-name">${nm}</span>${s ? I(s[0], s[1]) : ""}<span class="t-muted">${I("down")}</span></button>
+        <button class="btn lg">${I("plus", "i-sm")}安装…</button></div>
+        <div class="nb-r2">${upd ? `<button class="btn">全部更新<span class="cnt info">${upd}</span></button>` : ""}<button class="btn ghost">${I("refresh", "i-sm")}检查更新</button><span class="grow"></span><span class="num">上次检查 12/9 09:30</span></div></div>`;
+}
+
+/* ===== 详情 ===== */
+function statusRows(k, kinds) {
+    return kinds.map((kind, idx) => {
+        const main = idx === 0;
+        if (kind === "update") return `<div class="s-row">${I("up", "t-info")}<div><div class="s-title">新版本 <span class="num">${P[k].to}</span></div><div class="s-sub num">当前 ${P[k].ver}</div></div><button class="btn ${main ? "primary" : ""} s-act">更新</button></div>`;
+        if (kind === "pending") return `<div class="s-row">${I("clock", "t-warn")}<div><div class="s-title">重启后升级到 <span class="num">1.1.0</span></div><div class="s-sub num">现在运行的是 1.0.0</div></div><span></span></div>`;
+        if (kind === "problem") return `<div class="s-row">${I("alert", "t-danger")}<ul class="s-list">${PROBLEMS[k].map(p => `<li><div class="s-title">${p[0]}</div><div class="s-sub">${p[1]}</div></li>`).join("")}</ul><span></span></div>`;
+        if (kind === "pinned") return `<div class="s-row">${I("pin", "t-muted")}<div><div class="s-title">固定在 <span class="num">1.0.0</span></div></div><button class="btn ghost s-act">取消固定</button></div>`;
+        if (kind === "checkfail") return `<div class="s-row">${I("warn", "t-muted")}<div><div class="s-title">检查更新失败</div><div class="s-sub">连不上 github.com：请求超时</div></div><button class="btn ${main ? "primary" : "ghost"} s-act">重试</button></div>`;
+        return "";
+    }).join("");
+}
+const BADGE = {
+    update: `<span class="badge info">可更新</span>`,
+    pending: `<span class="badge warn">重启后升级</span>`,
+};
+function detail(k, kinds = [], o = {}) {
+    const b = BUILTIN.find(x => x[0] === k);
+    if (b) {
+        return `<div class="d-head"><div class="d-icon">${I("box")}</div><div><div class="d-title"><span class="d-name">${b[1]}</span><span class="badge neutral">内置</span></div>
+            <div class="d-sub"><span class="mono">${b[2]}</span><span class="num">0.1.0</span></div></div><div></div></div>
+            ${b[3] ? `<p class="d-desc">${b[3]}</p>` : ""}`;
+    }
+    const p = P[k];
+    let badge = kinds[0] === "problem" ? `<span class="badge danger">${PROBLEMS[k].length} 个问题</span>` : (BADGE[kinds[0]] || "");
+    let h = `<div class="d-head"><div class="d-icon">${I("puzzle")}</div>
+        <div style="min-width:0"><div class="d-title"><span class="d-name">${p.name}</span>${badge}</div>
+        <div class="d-sub"><span class="mono">${p.id}</span><span class="num">${p.ver}</span></div></div>
+        <div class="d-ctl"><span class="switch on" role="switch" aria-checked="true" title="启用"></span><button class="iconbtn" title="更多">${I("more")}</button></div></div>`;
+    h += `<p class="d-desc">${p.desc}</p>`;
+    if (kinds.length) h += `<div class="d-status">${statusRows(k, kinds)}</div>`;
+    h += `<dl class="d-props"><dt>来源</dt><dd>${p.origin}</dd>`;
+    if (p.repo) h += `<dt>代码仓库</dt><dd><a class="link" href="#">${p.repo}${I("ext")}</a></dd>`;
+    h += `<dt>发布者</dt><dd>${p.publisher}</dd><dt>贡献</dt><dd>${p.contrib}</dd></dl>`;
+    return h;
+}
+function foot(pending) {
+    return pending
+        ? `<div class="foot pending">${I("clock", "i-sm")}<span class="txt">有待生效的变化，重启 NeuroBook 后生效</span><button class="btn">立即重启</button></div>`
+        : `<div class="foot">${I("info", "i-sm")}<span class="txt">安装、卸载、升级、启用与禁用在下一次启动后生效。</span></div>`;
+}
+
+/* ===== 市场页 ===== */
+function cell(r) {
+    if (r.cell === "install") return `<button class="cell btn">安装</button>`;
+    if (r.cell === "update") return `<button class="cell btn">${I("up", "i-sm t-info")}更新到 <span class="num">${r.to}</span></button>`;
+    if (r.cell === "installed") return `<span class="cell flat">${I("check", "i-sm")}已安装</span>`;
+    if (r.cell === "pending") return `<span class="cell flat"><span class="badge warn">重启后安装</span></span>`;
+    if (r.cell === "incompatible") return `<span class="cell flat" title="最新版本 3.0.0 要求 NeuroBook ≥ 2.0.0">要求更新的 NeuroBook</span>`;
+}
+function market(open) {
+    const src = SOURCES.map(s => {
+        const cls = s.state === "stale" ? "warn" : s.state === "failed" ? "danger" : "";
+        const ic = s.state === "stale" ? I("warn") : s.state === "failed" ? I("alert") : "";
+        const refreshDisabled = s.state === "unavailable";
+        const ctl = s.kind === "官方"
+            ? `<button class="btn ghost" ${refreshDisabled ? 'style="opacity:.45" title="官方市场尚未开放"' : ""}>${I("refresh", "i-sm")}刷新</button><button class="iconbtn" title="停用">${I("more")}</button>`
+            : `<button class="btn ghost">${I("refresh", "i-sm")}刷新</button><button class="iconbtn" title="移除">${I("more")}</button>`;
+        return `<div class="src"><div class="src-name"><b>${s.name}</b><span class="badge outline">${s.kind}</span>${s.count != null ? `<span class="t-muted num" style="font-size:12px">${s.count} 个插件</span>` : ""}<span class="src-url mono" title="${s.url}">${s.url.replace("https://", "")}</span></div>
+            <div class="src-ctl">${ctl}</div><div class="src-state ${cls}">${ic}<span>${s.text}</span></div></div>`;
+    }).join("");
+    return `<div class="m-head"><span class="m-title">市场</span><span class="m-sum num">2 个可用市场 · 7 个插件</span></div>
+    <div class="m-sources ${open ? "open" : ""}">
+        <button class="m-srcbar" onclick="this.parentElement.classList.toggle('open')">${I("right", "chev")}<span>市场源 <span class="num">4</span></span>
+            <span class="sep">·</span><span class="t-warn">1 个用旧副本</span><span class="sep">·</span><span class="t-danger">1 个刷新失败</span><span class="spacer"></span></button>
+        <div class="m-srcbody"><div>${src}<div class="src-add"><button class="btn ghost">${I("plus", "i-sm")}添加市场…</button></div></div></div>
+    </div>
+    <div class="m-search"><div class="input">${I("search")}<span>按名称、id、关键词或说明搜索</span></div><div class="select"><span>全部市场</span>${I("down", "t-muted")}</div></div>
+    <div class="m-count num">7 个结果</div>
+    <div class="results">${RESULTS.map(r => `<div class="res"><div class="res-text">
+        <div class="res-l1"><span class="nm">${r.nm}</span><span class="id mono">${r.id}</span><span class="ver num">${r.ver}</span><span class="mk">${r.mk}</span><span class="badge outline">第三方</span></div>
+        <div class="res-l2">${r.d}</div><div class="res-l3">${r.meta}</div></div>${cell(r)}</div>`).join("")}</div>`;
+}
+
+/* ===== 确认框（基线写法） ===== */
+function confirmDialog() {
+    return `<div class="scrim"><div class="dlg" role="alertdialog">
+        <h3>升级插件</h3>
+        <div class="who"><b>Hello</b><span class="num">1.0.0 → 1.1.0</span></div>
+        <div class="who-sub"><span class="mono">example.hello</span> · 发布者 example</div>
+        <dl class="kv"><dt>来源</dt><dd>GitHub other/hello · Release v1.1.0</dd><dt>代码仓库</dt><dd><a class="link" href="#">github.com/other/hello${I("ext")}</a></dd><dt>贡献</dt><dd>服务端代码、浏览器代码、1 个视图、1 个 Agent 工具</dd></dl>
+        <ul class="rem">
+            <li>${I("warn")}<span>来源变了：原来是第三方市场 · 书坊插件集</span></li>
+            <li>${I("warn")}<span>代码仓库地址变了：原来是 github.com/example/hello</span></li>
+            <li>${I("warn")}<span>安装目录里的文件与安装时不同，继续会覆盖这些改动</span></li>
+            <li>${I("warn")}<span>新版本新增了服务端代码</span></li>
+            <li>${I("warn")}<span>新版本新增了 1 个 Agent 工具</span></li>
+            <li>${I("warn")}<span>重启后 example.panel 将受阻<span class="sub">入口 browser 需要的服务 example.hello/greeting 没有提供</span></span></li>
+        </ul>
+        <div class="trust">${I("shield")}<span>插件能访问你的全部作品和这台电脑。只安装你信任的来源。</span></div>
+        <div class="btns"><button class="btn lg">取消</button><button class="btn lg primary">升级</button></div>
+    </div></div>`;
+}
+
+/* ===== 组装 ===== */
+function pageHtml(o, rightInner, pending = false) {
+    return `<div class="page">${rail(o)}<div class="right">${narrowbar(o)}<div class="scroll">${rightInner}</div>${foot(pending)}</div></div>`;
+}
+const ST1 = {hello: "update", typo: "problem", daily: "problem"};
+const ST3 = {hello: "pending", typo: "problem", daily: "problem"};
+const STATES = [
+    ["a-s1", "1 · 有可更新（选中 Hello）", pageHtml({st: ST1, sel: "hello", marketCount: 7}, detail("hello", ["update"]))],
+    ["a-s2", "2 · 有问题（选中 Daily Goal）", pageHtml({st: ST1, sel: "daily", marketCount: 7}, detail("daily", ["problem"]))],
+    ["a-s3", "3 · 有待生效的变化，可立即重启（Hello 重启后升级，离开“需处理”）", pageHtml({st: ST3, sel: "hello", marketCount: 7}, detail("hello", ["pending"]), true)],
+    ["a-s4", "4 · 市场：市场源收起", pageHtml({st: ST1, market: true, marketCount: 7}, market(false))],
+    ["a-s5", "5 · 市场：市场源展开", pageHtml({st: ST1, market: true, marketCount: 7}, market(true))],
+    ["a-s6", "6 · 确认框：升级，来源与仓库变了、目录被改过、新增服务端代码与工具、重启后受阻", pageHtml({st: ST1, sel: "hello", marketCount: 7}, detail("hello", ["update"])) + confirmDialog()],
+    ["a-s8a", "8a · 空态：没有第三方插件", pageHtml({st: {}, sel: "commands", noThird: true, marketCount: 7}, detail("commands"))],
+    ["a-s8b", "8b · 读取失败", pageHtml({st: {}, failed: true}, `<div class="blank"></div>`)],
+    ["a-s9", "9 · 补充：多种状态叠加（Daily Goal 有问题，又有 0.1.1 可更新；只有主状态那行的按钮显著）", pageHtml({st: ST1, sel: "daily", marketCount: 7, updCount: 2}, detail("daily", ["problem", "update"]))],
+    ["a-p1", "提案 · 左栏底部收成一行（“全部更新”到需处理组标题，“安装插件…”紧跟列表）", null],
+];
+const NARROW = [
+    ["a-s7a", "7a · 窄屏 390：左栏收成下拉，详情", pageHtml({st: ST1, sel: "hello", marketCount: 7}, detail("hello", ["update"]))],
+    ["a-s7b", "7b · 窄屏 390：市场页首屏", pageHtml({st: ST1, market: true, marketCount: 7}, market(false))],
+];
+
+function altRail() {
+    // 替代方案：同一份数据，底部只留“检查更新 · 时刻”
+    const st = ST1; const {attention, rest} = groups(st);
+    let h = `<nav class="rail"><div class="r-list">`;
+    h += `<button class="r-row"><span class="ico">${I("store")}</span><span class="r-name">市场</span><span class="r-count">7</span></button><div class="r-sep"></div>`;
+    h += `<div class="r-group"><span>需处理</span><button class="grp-act">${I("up", "i-sm")}全部更新 1</button></div>`;
+    h += attention.map(k => railRow(k, P[k].name, "puzzle", k === "hello", st[k])).join("");
+    h += `<div class="r-group"><span>其余第三方</span><span class="num">${rest.length}</span></div>`;
+    h += rest.map(k => railRow(k, P[k].name, "puzzle", false, st[k])).join("");
+    h += `<button class="r-row r-installrow"><span class="ico">${I("plus")}</span><span class="r-name">安装插件…</span></button>`;
+    h += `<div class="r-group"><span>内置</span><span class="num">6</span></div>`;
+    h += BUILTIN.map(b => railRow(b[0], b[1], "box", false)).join("");
+    h += `</div><div class="r-bottomline"><button class="r-act" style="height:28px">${I("refresh", "i-sm")}检查更新</button><span class="num">上次 12/9 09:30</span></div></nav>`;
+    return `<div class="page">${h}<div class="right">${narrowbar({st, sel: "hello"})}<div class="scroll">${detail("hello", ["update"])}</div>${foot(false)}</div></div>`;
+}
+
+const board = document.getElementById("board");
+board.innerHTML = STATES.map(([id, t, html]) => `<section class="state" data-shot="${id}"><h2>${t}${id.includes("-p") ? '<span class="tag">提案</span>' : ""}</h2><div class="frame">${html ?? altRail()}</div></section>`).join("")
+    + NARROW.map(([id, t, html]) => `<section class="state" data-shot="${id}" data-fixed="390"><h2>${t}</h2><div class="frame" data-fixed="390">${html}</div></section>`).join("");
+</script>
+</body>
+</html>

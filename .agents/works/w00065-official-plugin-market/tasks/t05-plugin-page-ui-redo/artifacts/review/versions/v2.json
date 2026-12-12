@@ -1,0 +1,269 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00065-official-plugin-market",
+    "taskId": "t05-plugin-page-ui-redo",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 2 轮：插件页的两个设计方向",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "881560663a2897acbec794a02d502793c03a8a3124894e39d6b8e76a36a7238c",
+    "files": [
+        "index.html",
+        "r1/current-detail.webp",
+        "r1/current-market.webp",
+        "r1/current-rail.webp",
+        "r2/a-s1.webp",
+        "r2/a-s2.webp",
+        "r2/a-s4.webp",
+        "r2/a-s6.webp",
+        "r2/b-p2.webp",
+        "r2/b-s1.webp",
+        "r2/b-s2.webp",
+        "r2/b-s4.webp",
+        "r2/direction-a.html",
+        "r2/direction-b.html"
+    ],
+    "questions": [
+        {
+            "id": "rail-attention",
+            "type": "single",
+            "label": "左栏里“需处理”的插件要不要在“第三方”里再出现一次？",
+            "options": [
+                {
+                    "value": "moved-out",
+                    "label": "A 移出、不重复"
+                },
+                {
+                    "value": "one-group",
+                    "label": "B 不分组，排序加图标"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "moved-out"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rail-bottom",
+            "type": "single",
+            "label": "左栏底部的四个动作怎么放？",
+            "options": [
+                {
+                    "value": "bottom-four",
+                    "label": "A 保持底部四行"
+                },
+                {
+                    "value": "one-line",
+                    "label": "B 收成一行"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "one-line"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "detail-blocks",
+            "type": "single",
+            "label": "插件详情是三块，还是保持“更新 / 来源 / 贡献”几节？",
+            "options": [
+                {
+                    "value": "three-blocks",
+                    "label": "A 三块"
+                },
+                {
+                    "value": "sections",
+                    "label": "B 保持节标题"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "three-blocks"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "confirm-layers",
+            "type": "single",
+            "label": "安装与升级的确认框，提醒要不要按严重程度分层？",
+            "options": [
+                {
+                    "value": "flat",
+                    "label": "A 现状：各占一行、同色"
+                },
+                {
+                    "value": "layered",
+                    "label": "B 分层"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "layered"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "market-sources",
+            "type": "single",
+            "label": "市场页里，“市场源”管理放在浏览上面，还是收成一行？",
+            "options": [
+                {
+                    "value": "folded",
+                    "label": "A 收成一行"
+                },
+                {
+                    "value": "expanded",
+                    "label": "B 保持在上面"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "folded"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "drop-snapshot-line",
+            "type": "confirm",
+            "label": "删掉详情顶部那句“服务端的状态是打开这一页时的；本窗口的随时更新”",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "direction",
+            "type": "single",
+            "label": "两个方向，用哪个当骨架？",
+            "options": [
+                {
+                    "value": "a",
+                    "label": "A 克制的升级"
+                },
+                {
+                    "value": "b",
+                    "label": "B 放开想"
+                },
+                {
+                    "value": "a-plus-b",
+                    "label": "C 以 A 为骨架，取 B 的几处"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "a-plus-b"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "take-from-b",
+            "type": "multi",
+            "label": "（选 C 时）从 B 取哪几处？",
+            "options": [
+                {
+                    "value": "status-card",
+                    "label": "状态区主状态行放大"
+                },
+                {
+                    "value": "readout",
+                    "label": "需处理组的行尾读数"
+                },
+                {
+                    "value": "source-dots",
+                    "label": "市场源摘要的状态点"
+                },
+                {
+                    "value": "pending-tint",
+                    "label": "待生效时底部一行铺淡底"
+                },
+                {
+                    "value": "install-dashed",
+                    "label": "整宽“全部更新”与虚线安装框"
+                },
+                {
+                    "value": "search-bigger",
+                    "label": "搜索框加高、范围收进搜索框"
+                },
+                {
+                    "value": "serif",
+                    "label": "插件名与“市场”用宋体"
+                },
+                {
+                    "value": "paper-join",
+                    "label": "选中行连到纸面"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "status-card",
+                "readout",
+                "source-dots",
+                "pending-tint"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "confirm-final",
+            "type": "single",
+            "label": "确认框：第 1 轮你选了保持现状，看过具体样子后要不要换成按后果分层？",
+            "options": [
+                {
+                    "value": "flat",
+                    "label": "A 保持现状：各占一行、同色"
+                },
+                {
+                    "value": "layered",
+                    "label": "B 按后果分层"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "layered"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-12T05:39:30.777Z"
+}
