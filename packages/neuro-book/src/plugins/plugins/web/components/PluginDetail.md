@@ -16,7 +16,7 @@
   - 问题行：标题写个数；有服务端的问题时多一行“服务端的问题截至 …”（`data-plugin-problems-snapshot`，时刻取页面读列表那一刻）；没登记的原因（`data-plugin-not-loaded`）与每条问题（`data-plugin-problem-line`，类别在 `data-plugin-problems`）分段写：标签（`data-plugin-problem-tag`）、什么问题、原因。
   - 更新行：新版本（`data-plugin-update`）、当前版本、上次检查时刻，右边“更新”（`data-plugin-update-run`）；检查失败行写原因，右边“重试”（`data-plugin-retry-check`）。
   - 被封禁时（目标版本被某个启用的市场封禁，`banned`，或重启后没加载的 `notLoaded.bans`）：根带 `data-plugin-banned`（封禁它的第一个市场的 key），启用开关停用并用 `title` 与隐藏的说明解释原因，“固定在此版本”停用，没有更新行；封禁行（`data-plugin-banned-row`）每个封禁一条 `data-plugin-ban-item`（市场 key，写市场名与原因，危险色，可选中），再一条加载状态（三种说法：还在运行写“下次启动起不再加载”；本次启动已因封禁没加载（`notLoaded.code === "banned"`）写“本次启动没有加载这个插件”；卸载中写“已标记卸载”），右边“卸载”（`data-plugin-banned-uninstall`，发 `uninstall`）。
-- 属性清单（`DescriptionList`，`data-plugin-props`，内置插件没有）：来源（`data-plugin-origin`；来源是市场时写市场，官方写“官方市场”，第三方写“第三方市场 · 名字”，与安装确认框同一个函数；认不出的索引地址退回通用写法）、版本（本地来源写不参与检查更新）、代码仓库（`data-plugin-repository`，链接 `data-plugin-repository-link`，只放行 http 与 https）、发布者（`data-plugin-publisher`）、版本固定（`data-plugin-pinned`，只在已固定时有：“固定在 x”加“取消固定”，发 `pin(false)`，没有固定的状态徽标）、贡献（`data-plugin-contributes`）。
+- 属性清单（`DescriptionList`，`data-plugin-props`，内置插件没有）按这个顺序：来源（`data-plugin-origin`；来源是市场时写市场，官方写“官方市场”，第三方写“第三方市场 · 名字”，与安装确认框同一个函数；认不出的索引地址退回通用写法）、代码仓库（`data-plugin-repository`，链接 `data-plugin-repository-link`，只放行 http 与 https）、发布者（`data-plugin-publisher`）、贡献（`data-plugin-contributes`）、版本（本地来源写不参与检查更新；已固定时写“固定在 x”加“取消固定”，`data-plugin-pinned`，发 `pin(false)`，被封禁、别的操作进行中与卸载中时停用；固定没有状态徽标）。
 
 ## 交互
 

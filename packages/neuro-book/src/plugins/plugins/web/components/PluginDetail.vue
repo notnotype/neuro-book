@@ -347,7 +347,7 @@ function onMenuSelect(id: string): void {
                 <span v-else-if="entry.key === 'contributes'" class="select-text" data-plugin-contributes>{{ entry.value }}</span>
                 <span v-else-if="entry.key === 'pinned'" class="plugin-detail__pinned" data-plugin-pinned>
                     <span>{{ entry.value }}</span>
-                    <Button size="xs" variant="ghost" :disabled="banned || busyKey !== null" :title="pinDisabledReason" data-plugin-pinned-unpin @click="emit('pin', false)">{{ text("detail.unpin") }}</Button>
+                    <Button size="xs" variant="ghost" :disabled="banned || busyKey !== null || uninstalling" :title="pinDisabledReason" data-plugin-pinned-unpin @click="emit('pin', false)">{{ text("detail.unpin") }}</Button>
                 </span>
                 <span v-else>{{ entry.value }}</span>
             </template>

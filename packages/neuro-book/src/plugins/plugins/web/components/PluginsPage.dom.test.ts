@@ -427,6 +427,20 @@ describe("PluginsPage 的左栏与右栏", () => {
         expect(detail().querySelector("[data-plugin-status-row=problem]")?.textContent).toContain("1 个问题");
         expect(detail().querySelector("[data-plugin-status-row=update]")?.textContent).toContain("可更新到 2.0.0");
         expect(detail().querySelector("[data-plugin-disabled-note]")).toBeNull();
+        // 只有第一行（主状态）带标记。
+        expect(qa("[data-plugin-status-main]").map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["pending"]);
+    });
+
+    it("有可更新版本时，同时记着的不兼容新版本不另占一行：状态区只有“可更新”，且它是主状态", async () => {
+        await open(registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0", {newestIncompatible: "3.0.0"})})]).client);
+        expect(qa("[data-plugin-status-row]").map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["update"]);
+        expect(detail().querySelector("[data-plugin-status-row=update]")?.hasAttribute("data-plugin-status-main")).toBe(true);
+        expect(detail().querySelector("[data-plugin-incompatible]")).toBeNull();
+    });
+
+    it("卸载中的插件：属性里的“取消固定”停用", async () => {
+        await open(registry([BUILTIN, fromGithub("hello", "1.0.0", {pinned: true, state: "uninstalling", pending: [{kind: "uninstall"}]})]).client);
+        expect(disabled(detail().querySelector("[data-plugin-pinned-unpin]"))).toBe(true);
     });
 
     it("已禁用且没有待生效的启用：头部第二行写“已禁用”，状态区不开", async () => {
@@ -795,6 +809,7 @@ describe("PluginsPage 的安装与确认", () => {
         expect(dialog.querySelector("[data-plugin-confirm-repository-changed]")?.textContent).toBe("变了");
         // 三层提醒：会丢东西的、能做的事变多了、重启后受阻，按这个顺序。
         expect(qa("[data-plugin-confirm-layer]").map((layer) => layer.getAttribute("data-plugin-confirm-layer"))).toEqual(["danger", "scope", "blocked"]);
+        expect(qa("[data-plugin-confirm-layer]").map((layer) => layer.getAttribute("aria-label"))).toEqual(["会丢失改动的提醒", "权限范围的提醒", "受阻插件的提醒"]);
         expect(dialog.querySelector("[data-plugin-confirm-layer=danger] [data-plugin-confirm-modified]")?.textContent).toContain("会覆盖你在安装目录里的改动");
         expect(dialog.querySelector("[data-plugin-confirm-layer=scope] [data-plugin-confirm-added=server]")?.textContent).toContain("服务端代码");
         expect(dialog.querySelector("[data-plugin-confirm-layer=scope] [data-plugin-confirm-added=tools]")?.textContent).toContain("3 个 Agent 工具");

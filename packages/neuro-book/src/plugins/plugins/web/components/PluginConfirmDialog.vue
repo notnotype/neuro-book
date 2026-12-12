@@ -202,7 +202,7 @@ const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reas
 
                 <!-- 三层提醒，按“会丢东西”“能做的事变多了”“重启后受阻”排；哪几条成立由与命令行共用的 `remindersOf` 判断 -->
                 <div v-if="hasLayers" class="confirm-layers">
-                    <section v-if="layers.danger" class="confirm-layer confirm-layer--danger" data-plugin-confirm-layer="danger">
+                    <section v-if="layers.danger" class="confirm-layer confirm-layer--danger" data-plugin-confirm-layer="danger" :aria-label="text('confirm.layerDanger')">
                         <p v-if="shown.relation === 'downgrade'" class="confirm-layer__title" data-plugin-confirm-downgrade>
                             <span class="i-lucide-triangle-alert confirm-layer__icon" aria-hidden="true" />
                             <span>{{ text("preview.downgradeWarning") }}</span>
@@ -216,7 +216,7 @@ const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reas
                         </div>
                     </section>
 
-                    <section v-if="layers.scope" class="confirm-layer confirm-layer--scope" data-plugin-confirm-layer="scope">
+                    <section v-if="layers.scope" class="confirm-layer confirm-layer--scope" data-plugin-confirm-layer="scope" :aria-label="text('confirm.layerScope')">
                         <p class="confirm-layer__title">
                             <span class="i-lucide-triangle-alert confirm-layer__icon" aria-hidden="true" />
                             <span>{{ text("confirm.scopeTitle") }}</span>
@@ -227,7 +227,7 @@ const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reas
                         </p>
                     </section>
 
-                    <section v-if="layers.blocked" class="confirm-layer confirm-layer--blocked" data-plugin-confirm-layer="blocked">
+                    <section v-if="layers.blocked" class="confirm-layer confirm-layer--blocked" data-plugin-confirm-layer="blocked" :aria-label="text('confirm.layerBlocked')">
                         <div v-if="shown.blocked.length > 0" class="confirm-layer__item" data-plugin-preview-blocked>
                             <p class="confirm-layer__title">
                                 <span class="i-lucide-triangle-alert confirm-layer__icon" aria-hidden="true" />

@@ -121,8 +121,9 @@ const safeMode = ref(false);
 /** 服务端能不能立即重启（`list` 的 `restart`）；没读到列表之前不给按钮。 */
 const restart = ref<RestartAvailability>({available: false});
 /** 上次检查更新结束的时刻（毫秒）；一次也没查成过为 null。 */
-const listedAt = ref<number | null>(null);
 const checkedAt = ref<number | null>(null);
+/** 本页上次读到插件列表的时刻（毫秒）；确认框的问题清单据此写“截至何时”。 */
+const listedAt = ref<number | null>(null);
 /**
  * 进行中的写操作：`stage`（取得与预览）、`upload`、`install`、`check`、`toggle:<id>`、`pin:<id>`、`update:<id>`、`uninstall:<id>`、
  * `restart`；没有为 null。重启请求成功之后 `restart` 一直留着：服务端马上停止，窗口随后自己整页重新加载（browser-host 输出 13），
@@ -315,7 +316,7 @@ const pickerOptions = computed<SelectOption[]>(() => [{value: MARKET_SELECTION, 
     return {
         value: item.id,
         label: displayNameOf(item),
-        ...(primary === null ? {} : {description: primary.text}),
+        ...(primary === null ? {} : {description: primary.longText}),
         ...(tone === undefined ? {iconClass: pluginIconOf(item)} : {tone}),
     };
 })]);
