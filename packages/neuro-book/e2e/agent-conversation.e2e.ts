@@ -225,6 +225,13 @@ test("浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，
     await title.evaluate((element) => element.focus());
     await expect(title).toBeFocused();
     await expect(title).toHaveCSS("opacity", "0");
+    // 可访问名称：标题按钮是以声明标题命名的按钮（在 h2 里），内容 region 仍以同一个标题命名，自绘不改它（输出 19 的“自绘头”、ui/workbench-layout.md 输出 20）。
+    const titleText = ((await title.textContent()) ?? "").trim();
+    expect(titleText).not.toBe("");
+    await expect(ownHead.getByRole("button", {name: titleText})).toHaveCount(1);
+    await expect(ownHead.getByRole("heading", {level: 2, name: titleText})).toHaveCount(1);
+    await expect(page.locator("[role=\"region\"][data-own-head]")).toHaveAccessibleName(titleText);
+    await expect(page.getByRole("region", {name: titleText}).filter({has: agentHead})).toHaveCount(1);
 
     /** 窗口卡片、内容与第一行的几何。 */
     const rows = () => page.evaluate(({target, key}) => {
@@ -276,6 +283,12 @@ test("浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，
     await expect(page.locator("[data-workbench-dragging]")).toHaveCount(0);
     expect(await windowAt()).toEqual(moved);
     await page.keyboard.press("Escape");
+    // 聊天头自己的按钮在拖动区里面：中间隔着可交互元素，按住它拖窗不动（`windowDragRegion`，输出 19）。对照上面按标题文字拖是整窗移动。
+    await dragBy(page, await centerOf(page, "[data-agent-head] button"), 50, 40);
+    await expect(page.locator("[data-workbench-dragging]")).toHaveCount(0);
+    expect(await windowAt()).toEqual(moved);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
 
     // 空白处右键是这个视图的“移动到”；标题文字上右键不开（留给浏览器）。
     geo = await rows();
@@ -286,6 +299,19 @@ test("浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，
     await expect(page.getByRole("menu")).toHaveCount(0);
     await page.locator("[data-agent-head] [data-header-title]").click({button: "right"});
     await expect(page.getByRole("menu")).toHaveCount(0);
+    // 图片上右键也留给浏览器（存图）。这个会话没有头像，往拖动区里放一张同样的图：按在图片上的判定与头像一样。
+    await page.evaluate(() => {
+        const image = document.createElement("img");
+        image.alt = "";
+        image.setAttribute("data-probe-image", "");
+        image.style.cssText = "width:16px;height:16px;flex:none";
+        image.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='gray'/></svg>";
+        document.querySelector("[data-agent-head]")!.prepend(image);
+    });
+    await expect(page.locator("[data-probe-image]")).toBeVisible();
+    await page.locator("[data-probe-image]").click({button: "right"});
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await page.evaluate(() => document.querySelector("[data-probe-image]")?.remove());
 
     // 键盘：从视图里往回 Tab，先到“回到停靠”（焦点进了这一条，按钮显示），再到标题按钮：标题按钮平时不接指针，键盘聚焦时显示在左上角、点得到；
     // 它仍是拿起这个窗的入口，Enter 只激活、不开列表。
@@ -316,6 +342,11 @@ test("浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，
     await expect(page.getByRole("menu")).toHaveCount(0);
     await input(page).click();
     await expect(title).toHaveCSS("opacity", "0");
+    // F6 在面板之间走时，落在浮动窗上的是它的标题按钮（输出 19：F6、焦点落到标题、空格拿起、菜单键开“移动到”都落在它上）。
+    for (let step = 0; step < 12 && !(await focusedIs(title)); step += 1) await page.keyboard.press("F6");
+    await expect(title).toBeFocused();
+    await expect(title).toHaveCSS("opacity", "1");
+    await input(page).click();
 
     // 点“回到停靠”：窗没了，视图回到停靠位，面板头照常画、对话头不再是拖动区。
     geo = await rows();
