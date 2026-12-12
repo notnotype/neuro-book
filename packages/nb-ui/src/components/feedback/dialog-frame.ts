@@ -97,7 +97,9 @@ export function dialogSurfaceStyle(flush: boolean): Readonly<Record<string, stri
  */
 const NARROW_FOOTER_MAX_PX = 420;
 
-export function footerFillsRow(size: DialogSize, widthPx: number | null = null): boolean {
+export function footerFillsRow(size: DialogSize, widthPx: number | null = null, force?: boolean): boolean {
+    // 宿主直接指定时不再按宽度判（确认框加宽到 480 仍要两颗按钮平分整行）。
+    if (force !== undefined) return force;
     if (widthPx !== null) return widthPx <= NARROW_FOOTER_MAX_PX;
     return size === "sm" || size === "default";
 }

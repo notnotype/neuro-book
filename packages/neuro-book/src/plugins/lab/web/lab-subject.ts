@@ -114,6 +114,11 @@ type ModelLayer<P> = [ModelKey<P>] extends [never] ? {} : {
         & Partial<Pick<JsonDataProps<P>, Extract<OptionalModelKey<P>, keyof JsonDataProps<P>>>>;
 };
 
+/** 作用域插槽 K 的参数（插槽没有参数时为 undefined）。 */
+export type LabSlotPropsOf<C, K extends PropertyKey> = C extends abstract new (...args: never[]) => {$slots: infer S}
+    ? K extends keyof S ? NonNullable<S[K]> extends (...args: infer A) => unknown ? A[0] : never : never
+    : never;
+
 /**
  * 按组件 C 检查过的场景输入：
  * - 键名必须是 C 真实的 prop 名 / 插槽名，写错即多余属性报错；

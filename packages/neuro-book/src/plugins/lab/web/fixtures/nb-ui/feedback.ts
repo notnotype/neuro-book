@@ -141,6 +141,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "alternate", label: "第三个出口", input: {props: {title: "关闭前存储「第十七章 雪线」？", description: "不存储的话，这次的修改会丢掉。", confirmLabel: "存储", cancelLabel: "取消", alternateLabel: "不存储", tone: "neutral"}, model: {open: true}}},
             {id: "run", label: "在框里等结果", input: {props: {title: "吊销这个密钥？", description: "用它的客户端会立刻连不上。", confirmLabel: "吊销"}, model: {open: true}}},
             {id: "run-fails", label: "失败留着，原因写在正文里", input: {props: {title: "删除「第十七章 雪线」？", description: "文件会移到系统回收站。", confirmLabel: "删除"}, model: {open: true}}},
+            {id: "wide", label: "宽档（480px）：带版本的属性行，按钮仍平分整行", input: {props: {title: "更新“星桥”？", description: "新版本会在下次启动时生效；更新期间插件的页面暂不可用。", confirmLabel: "更新", tone: "neutral", size: "wide"}, model: {open: true}}},
             {id: "long-english", label: "长英文按钮（390 宽看换行）", input: {props: {title: "Discard the unsaved changes in “Chapter Seventeen”?", description: "Your edits since the last save will be lost.", confirmLabel: "Discard changes", cancelLabel: "Keep editing", alternateLabel: "Save a copy"}, model: {open: true}}},
         ],
         load: async () => (await import("./AlertDialogFixture.vue")).default,

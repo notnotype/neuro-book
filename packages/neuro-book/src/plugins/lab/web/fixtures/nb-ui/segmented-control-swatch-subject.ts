@@ -1,8 +1,8 @@
 /**
  * SegmentedControl 的 `option-prefix` 场景用的被测组件：包一层，把前缀画成各主题纸面色的圆点。
  *
- * 前缀内容要随选项变（每项一种色），而夹具的 `slotPresets` 只能给固定内容、拿不到插槽参数 `{option, selected}`，
- * 所以插槽开关仍走 `slotPresets`（场景的 `slots` 层打开时这里收到同名插槽），内容由这里按参数现画。
+ * 前缀内容要随选项变（每项一种色）。`slotPresets` 现在会把插槽参数 `{option, selected}` 交给预设，这个包装可以改成直接
+ * 在预设里画；暂时留着，插槽开关走 `slotPresets`（场景的 `slots` 层打开时这里收到同名插槽），内容由这里按参数现画。
  */
 
 import {SegmentedControl} from "@notnotype/nb-ui/components";

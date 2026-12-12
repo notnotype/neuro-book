@@ -1,0 +1,131 @@
+w00043 t18 第 3 条（浮动窗里视图自绘头）planned 句子核对
+核对方式：只读；读 master 上的实现与测试，未运行 e2e 与单测（e2e 在 t19/t20 后又被改过，下面按 master 当前文件的断言判，不引 README 里合入时的“全过”）。
+依据：docs/specs/README.md 去标记要“这一句有测试断言守着，断言能区分成立与否”。
+
+背景事实（影响多条结论）
+- t18 第 1、2 条（列表栏拖宽、标题式 tablist）：Spec 里对应的句子（22101b06b 加的“列表栏与聊天区之间的线可拖…”“标题式 tablist”）已被 t19/t20 的侧轨版式整段改写，现行 conversation.md 输出 51、57 里一句也不剩；AgentMessages 已没有 Splitter。所以第 1、2 条没有遗留的 planned 句子可核。
+- 位置限制：消息视图声明 confinedTo 右栏（plugin.ts:131），views.md 输出 22“浮动时只能是唯一的标签”，所以产品里消息视图的浮动窗永远是单标签；“窗里有几个标签”这条分支在产品里走不到，只在 WorkbenchShell.vue 的 ownHeadBands 里靠 titleOnlyPanels 判。agent-conversation.e2e.ts:205 的注释也这么写。
+- “（planned）**自绘头**：”这个标记写在 views.md 输出 19 第 141 行里；其后四条子项（142 到 145 行）没带标记，但内容全是自绘头的现行断言。去掉标记后整段都成了“已实现”，所以子项也一并核了，下面单列。
+
+========== 句子 1：views.md 输出 19，“内置视图的实现还可以声明在浮动窗里自绘整个头，并写明它画的头那一条有多高”
+实现：workbench/shared/contracts.ts:470-475（VIEW_OWN_HEAD {band}）、509-512（ViewHead.ownHead）；workbench/web/views/registry.ts:208-211（只在申请了标题区时读）；views/view-instances.ts:135-136、182（ownHeadOf，就绪才交）；agent/web/plugin.ts:930 声明 {band: MESSAGES_HEAD_BAND}（messages-head.ts:8，值 40）。插件 SDK 里没有 VIEW_OWN_HEAD（grep plugin-sdk 无命中）。
+测试：views/registry.test.ts:244 “实现还声明了自绘头时交回 ownHead；只声明自绘头、没申请标题区的不交回”：toEqual 带 ownHead {band:40}，纯声明的不带，能区分。
+结论：可去标记。
+
+========== 句子 2：views.md 输出 19，“视图在只有它一个标签的浮动窗里（按已提交的文档算…）、实例已就绪时，工作台不画面板头，内容从窗口顶上开始，视图从 ViewHead.ownHead 得知此刻在自绘”
+实现：WorkbenchShell.vue:485-491（ownHeadBands：浮动窗 + titleOnlyPanels + instances.ownHeadOf）、525-530（control.setOwnHead）；WorkbenchSurface.vue:247、280（headless）、692-698（own-head 插槽盖在内容里）；layout-present.ts（headless 内容 insetTop 0）。
+测试：
+ - agent-conversation.e2e.ts:206 “浮动窗里自绘头（…）”：浮出后 [data-leaf=target] [data-panel-head] 数量 0、[data-panel-head=target][data-own-head] 数量 1、内容上沿与卡片上沿差 <1px、聊天头高 40；回到停靠后 [data-own-head] 数量 0、聊天头不再带 data-window-drag（ownHead 真的由 false 变回来）。能区分“画/不画面板头”“内容是否顶到窗口顶”“视图是否得知”。
+ - view-instances.test.ts:92 “自绘头：声明了的实例就绪后才有，渲染出错时没有，重试渲染后又有；只交给它这一代…”：ownHeadOf 就绪前 null、就绪后 {band:40}、renderError 后 null、retryRender 后又有，换代后 ownHead 重置为 false。
+ - “按已提交的文档算，拖动中标签数变了不跟着变”：没有任何断言。实现是 titleOnlyPanels(doc) 与已有的只写标题同一个判据，只写标题那一半有测试（workbench-live-drag.e2e.ts:680），自绘头这一半没有。
+结论：主句（单标签浮动窗、就绪才自绘、不画面板头、内容到窗口顶、视图得知）可去标记；括号“按已提交的文档算、拖动中标签数变了不跟着变”没有区分它的断言（建议见下“待补”）。
+
+========== 句子 3：views.md 输出 19，“别的情况（停靠、窗里有几个标签、加载中、渲染出错、交付撤回）面板头照常写声明标题，换的时候直接换、不过渡”
+实现：同句子 2 的判据（任一条不满足 ownHeadBands 就没有这块面板）；view-instances.ts:182 要求 status==="ready" 且 heads.has(viewId)。
+测试逐项：
+ - 停靠：agent-conversation.e2e.ts:206 回到停靠后 [data-own-head] 数量 0；停靠时面板头里有标题按钮由 agent-conversation.e2e.ts 上方“对话写在面板头上”用例守着。有。
+ - 渲染出错：view-instances.test.ts:92 renderError 后 ownHeadOf 为 null。有（只到 ownHeadOf，没挂到面板头上看画面，但面板头的画法由 ownHead 属性决定，WorkbenchPanelHead.dom.test.ts:231 守了 ownHead 有/无两种画法里“有”的一边）。
+ - 加载中：view-instances.test.ts:94 在 ready 之前 ownHeadOf 为 null，但那时实例还没创建，不是“加载中”状态；弱。
+ - 交付撤回：无断言。
+ - 窗里有几个标签：无断言（产品里到不了，见背景事实）。
+ - “直接换、不过渡”：无断言。
+结论：整句没有能区分的测试（只有“停靠”“渲染出错”两项有）。建议：把这句拆开，保留“停靠、渲染出错”去标记，其余（几个标签、交付撤回、不过渡）要么补用例，要么按“窄场景边角”改记已知限制。补用例的办法：e2e 里用测试插件注册一个声明了 VIEW_HEAD+VIEW_OWN_HEAD、不带 confinedTo 的视图，浮出后拖第二个视图进窗，断言面板头回来、[data-own-head] 消失、再拿走又自绘；撤回用测试插件停用再启用。另一条路：把 ownHeadBands 的判据抽成纯函数（输入文档、titleOnlyPanels 与实例状态）做单测。
+
+========== 句子 4：views.md 输出 19，“自绘时：声明了视图段的视图浮动时，‘回到停靠’画在视图段的顶格，自绘头右端不再为框架按钮留位（ui.workbench-layout 输出 51）”
+出处：这半句是 t19 加的（dabe9cb6a），不是 t18；但它夹在 t18 的（planned）标记范围里，去标记时会一起去掉，所以核对。
+实现：MessagesHost.vue:67-72（placement 为 edge 时 --acv-head-inset-end 写 0px）；WorkbenchPanelHead.vue:149-153（OWN_HEAD_END_PADDING 12 让“回到停靠”落在 48 宽视图段那一列的中线上）。
+测试：
+ - “回到停靠画在视图段顶格”：agent-messages-float.e2e.ts:130 “顶格：…”：按钮底边 ≤ 窗顶+40、x 在视图段列内、hitIn 命中、不在 [data-float-rail] 里、视图段在它下面（对照：视图段按钮中心点命中的不是它）。能区分。
+ - “自绘头右端不再为框架按钮留位”：同一用例的断言是 headRight ≤ button.x+0.5，即头整个在按钮左边。若把 insetEnd 改回 var(--workbench-own-head-inset-end)（右端多留按钮宽），头只会更靠左，断言照样成立；agent-conversation.e2e.ts 里也只有“头右缘 ≤ 视图段左缘+1”。所以没有能区分的断言。
+结论：前半（顶格）可去标记；后半“不再留位”没有区分的断言。建议补一条：agent-messages-float.e2e.ts 顶格用例里加 Math.abs(聊天头根元素.right − [data-float-rail].left) ≤ 1（需要实测头根元素右缘是否正好贴视图段左缘再定容差）；补不上就把“不再为框架按钮留位”从句里去掉，留在 plan 里。
+
+========== 句子 5（子项，无标记）：views.md 输出 19 第 142 行，“视图动作与框架按钮由工作台盖在那一条的右端、竖直居中，随鼠标显示的规则同面板头；占的宽度经 CSS 变量 --workbench-own-head-inset-end 写在视图内容的外层，视图在右端留出来”
+实现：WorkbenchPanelHead.vue:149-153（量按钮宽度，emit own-head-inset）、WorkbenchShell.vue:1299-1310（own-head 插槽，视图动作经 #actions）、WorkbenchSurface.vue:692-693（把变量写到 content-clip 上）；视图读变量的地方只有 MessagesHost.vue:70。
+测试：
+ - 悬停显示：agent-conversation.e2e.ts:206 悬停窗内容时 [data-hover-actions=frame] opacity 1，指针与焦点离开后 0，焦点在窗里（Tab 到“回到停靠”）时 1；WorkbenchPanelHead.dom.test.ts:231 两条：框架按钮在 data-hover-actions="frame" 容器里、actionsShown 时标 data-hover-actions-active。能区分。
+ - “盖在右端、竖直居中”：只断言按钮底边在窗顶+40 以内，没有竖直居中的断言。
+ - CSS 变量：全仓库没有任何测试读 --workbench-own-head-inset-end（grep tests 无命中）。合入时靠 agent-conversation.e2e.ts 的“头右缘 ≤ 按钮左缘”守，t19/t20 改成顶格后，消息视图走 placement=edge 分支（写 0px），变量那条分支在产品里走不到（浮动的消息视图总是 edge），这条断言也变成必然成立。
+ - 视图自己声明的 actions 画在自绘头里（#actions 插槽）：没有测试（消息视图没有声明动作）。
+结论：随鼠标显示可去标记；“竖直居中”“CSS 变量”“视图动作”没有能区分的测试。建议补：WorkbenchSurface 的 dom 测试，传 ownHeads=Map([[leaf, 64]]) 断言 [data-own-head] 内容外层的 style 里 --workbench-own-head-inset-end 是 64px；WorkbenchPanelHead.dom.test.ts 里用 #actions 插槽放一个按钮、断言 own-head-inset 事件带出的宽度包含它。注意这一子项本身没带 planned，现在就是“没测试的现行断言”，晋升前最好顺手补。
+
+========== 句子 6（子项，无标记）：views.md 输出 19 第 143 行，标题按钮（左上角、平时透明、不接指针、聚焦淡入；F6、焦点落到标题、空格拿起、菜单键开“移动到”都落在它上；按它只激活不通知视图；内容区 region 名称不变）
+实现：WorkbenchPanelHead.vue:194-210（h2.own-title 里的 button，data-panel-tab）、样式 600-640（opacity 0、pointer-events none、:focus-visible 时 1 与 auto）；onTitleClick/onTitleContextMenu；WorkbenchSurface.vue:694-695（region 的 aria-labelledby 仍指向隐藏标题）。
+测试：
+ - 透明与不接指针、聚焦显示：agent-conversation.e2e.ts:206：程序聚焦后 opacity 0、hitIn 假；Shift+Tab 键盘聚焦后 opacity 1、hitIn 真。变异检查有价值（README 记过一次空过又改）。能区分。
+ - 空格拿起：出拖影（data-workbench-drag-ghost）再 Esc；菜单键开 menu。能区分。
+ - 按它只激活：Enter 后 [data-messages-list-panel] 数量 0 且焦点仍在标题；WorkbenchPanelHead.dom.test.ts:231 click 后 events 只有 activate。能区分。
+ - workbench-shell.e2e.ts:316 起：键盘聚焦标题后按住拖，窗跟着走、经过空区域不停靠。能区分。
+ - F6：全仓库自绘头相关用例里没有按 F6 的断言。
+ - “左上角”：没有位置断言（只做命中测试）。
+ - region 名称不变：dom 测试只断言隐藏标题元素存在且文字是“对话”，没有断言内容 region 的可访问名称。
+结论：除 F6、“左上角”、region 名称三处外都有区分的断言。建议在 agent-conversation.e2e.ts 自绘头用例里加 getByRole("region", {name: 视图标题}) 可见，加一次 F6 后焦点落在 [data-panel-head=target] [data-panel-tab]；位置断言按需（标题按钮 boundingBox 在卡片左上 40px 内）。
+
+========== 句子 7（子项，无标记）：views.md 输出 19 第 144 行，data-window-drag：按在这些元素上（中间隔着按钮、链接、输入框、标签等可交互元素的不算）拖是整窗移动；空白处右键开“移动到”，里面的文字、图片上右键照浏览器的
+实现：layout-drag.ts:172-185（INTERACTIVE、windowDragRegion）、826（起拖源）；WorkbenchShell.vue:495-510（onOwnHeadContextMenu：文字、图片、svg 不开）；AgentConversationHead.vue:84（data-window-drag 只写在聊天头根上）。
+测试：
+ - 拖：agent-conversation.e2e.ts:206 拖 [data-agent-head] [data-header-title]（-60,+30）后窗位置 x 差 -60、y 差 30，能区分；右键空白 → menu 可见；右键标题文字 → menu 数量 0。能区分。
+ - “中间隔着可交互元素的不算”：用例拖的是 [data-float-rail] [data-messages-new-session]（视图段里的按钮），它不在 data-window-drag 里面，windowDragRegion 的 closest 先返回 null，根本没走到 INTERACTIVE 那段。合入时用的是列表切换行里的按钮（在拖动区内），t19/t20 之后拖动区只剩聊天头，这条守护丢了。windowDragRegion 没有单测（grep 无）。聊天头里的按钮（更多、返回）上拖是否不挪窗，没有断言。
+ - “图片上右键照浏览器的”：没有断言（头像是 img，可从 [data-header-avatar] 右键）。
+结论：拖整窗、空白处右键、文字上右键可去标记；“隔着可交互元素不算”“图片上右键”没有能区分的测试。建议补：layout-drag 的纯函数单测 windowDragRegion（按钮、a[href]、role=tab、tabindex=0、里面的 span 命中都返回 null，区内空白返回区；区外返回 null），再在 e2e 自绘头用例里从聊天头的“更多”按钮起拖、断言窗不动，右键 [data-header-avatar] 断言没有菜单（该用例在有头像的会话上才成立，没有头像就只测单测）。
+
+========== 句子 8（子项，无标记）：views.md 输出 19 第 145 行，“与接管标题区互斥：自绘时 slots 是 null，视图写的 claim 不起作用”
+实现：WorkbenchShell.vue:440（headOfPanel：自绘的面板返回 null）、WorkbenchPanelHead.vue:112-113（viewHeadShown 要求没有自绘）、WorkbenchShell.vue:525-530。
+测试：WorkbenchPanelHead.dom.test.ts:231 给了 viewHead 同时给 ownHead，断言 head-slots 事件一次都没发（given 为 []）、没有 [data-panel-band]、没有 [data-panel-head-start]；agent-conversation.e2e.ts:206 断言 [data-agent-head] 可见（若 slots 不是 null，聊天头会被 Teleport 进面板头、本体 v-show 隐藏）。“claim 不起作用”：消息视图总是写 claim=true，没有写 false 的用例。
+结论：slots 为 null 可去标记（两处断言能区分）；“claim 写 false 不起作用”没有能区分的测试，建议在 WorkbenchPanelHead.dom.test.ts 或 e2e 里补一个自绘时 claim=false 仍自绘的用例，或把这半句删掉（claim 只有标题区那一支读）。
+
+========== 句子 9：workbench-layout.md 输出 20（第 150 行），“（planned：只有一个标签的浮动窗，视图可以自绘整个头，这时不画面板头，见 views 输出 19 的‘自绘头’；窗里成了标签条时面板头回来，内容的上边距直接换、不过渡）”
+实现：同句子 2、3；内容上边距由 layoutContents 的 headless 集合给 0（WorkbenchSurface.vue:280 把自绘头的窗并进 headless）。
+测试：
+ - “只有一个标签的浮动窗不画面板头”：agent-conversation.e2e.ts:206（见句子 2）。能区分。
+ - “窗里成了标签条时面板头回来、上边距直接换、不过渡”：无断言（见句子 3）。layout-present.test.ts 里有 insetTop 的断言（55、74 行），但只覆盖普通面板，没有 headless 自绘窗的 insetTop 为 0 的单测。
+结论：前半可去标记；后半没有能区分的测试，同句子 3 处理。建议在 layout-present.test.ts 补一条：headless 集合含某浮动窗时，该窗内容的 insetTop 为 0，不含时为 PANEL_HEAD_HEIGHT（这条是现成的纯函数，成本最低）。
+
+========== 句子 10：workbench-layout.md 输出 20（第 150 行），“浮动窗只写标题的头没有插入位，拖到头上是添加到最后（planned：视图自绘头时，‘头上’是窗口顶上视图声明高度的那一条）”
+实现：自绘头的 <header data-panel-head=…> 绝对定位在内容顶，高度 var(--own-head-band)（WorkbenchPanelHead.vue 样式 .workbench-panel-head--own），layout-drag.ts:453、465 按 [data-panel-head=面板] 取头的矩形，所以头的几何就是窗口顶上那一条。代码上成立，但没有任何用例拖东西到自绘头上。
+测试：无。而且产品里到不了：消息视图的窗只允许单标签（views 输出 22），别的视图也进不了它的窗。
+结论：没有能区分的测试，也没有能触发的场景。建议保留（planned）不动，或按“窄场景边角”直接删掉这个括号（改记已知限制：自绘头的窗只有单标签，没有“拖到头上”）；不建议为它专门补用例。
+
+========== 句子 11：workbench-layout.md 输出 39 的“整窗移动”（第 227 行），“（planned）视图自绘头时，拖视图标出的可拖元素（views 输出 19 的‘自绘头’）”
+实现：layout-drag.ts:822-832（fromElement：自绘头的窗里按在 data-window-drag 区上起拖整窗，返回 {kind:"panel"}）、WorkbenchShell.vue:968-969（ownHead 选项）；拖动过程沿用整窗移动（windowDrag，layout-drag.ts:910-950）。
+测试：agent-conversation.e2e.ts:206：按住 [data-header-title] 拖 (-60,+30)，poll 窗 x 差为 -60、y 差为 30，且之后 [data-workbench-dragging] 数量 0（没有挂着的拖动）；把同一手势换到区外（视图段按钮）窗不动（expect(windowAt()).toEqual(moved)）；workbench-shell.e2e.ts:316 起用键盘聚焦的标题按钮拖整窗经过空区域不停靠。能区分“按在标出的元素上拖整窗”。
+结论：可去标记（“中间隔着可交互元素的不算”那一细节归句子 7，不在这一句里）。
+
+========== 句子 12：workbench-layout.md 输出 51 “顶格”（第 261 行），“（自绘头输出 39、views 输出 19）的右端不再为框架按钮留位，视图声明的与贡献的标题动作排在聊天头右端，按聊天头实际宽度预算，放不下进‘⋯’（planned）”
+出处：t19（dabe9cb6a，2026-11-25），不是 t18；与 t18 自绘头相关所以核了一下。
+实现：“右端不再为框架按钮留位”见句子 4。后半“标题动作排在聊天头右端、按头实际宽度预算、放不下进‘⋯’”：我在 nb-agent-ui 里没找到按头宽预算收进“⋯”的代码（AgentConversationHead.vue 的 pinned 全部画出，overflowItems 是固定的会话菜单；MessagesHost.vue 没有宽度量与预算逻辑）。自绘头里的视图动作是 WorkbenchShell.vue:1305-1308 经 #actions 插槽画在面板头那条的右端，而不是聊天头里。
+测试：无对应测试。
+结论：与实现不一致或未实现（从代码推断，没有运行）：Spec 写的是动作排在聊天头里并按头宽预算，代码是工作台把动作盖在右端、不做预算。建议：这一句属 t19/t20，按“没有断言的句子留 planned”的 5e99b7e67 做法继续留 planned，或改 Spec 去掉“按聊天头实际宽度预算、放不下进‘⋯’”（消息视图当前没有声明动作，没有实际需求）。不建议在 t18 晋升里动。
+
+========== 句子 13：conversation.md 输出 57 “浮动”（第 193 行），“头只写标题与动作（planned）”
+出处：t19（dabe9cb6a）。含义不清（“头”指聊天头还是面板头？“只写”相对什么？）。agent-conversation.e2e.ts:206 断言浮动窗里聊天头可见、有标题、有“更多”，没有“头里只有标题与动作”的断言（没有断言聊天头里没有别的东西）。
+结论：没有能区分的测试，且措辞需先改清楚；属 t19，不在 t18 晋升里动。
+
+========== 其余：t18 第 1、2 条
+- 没有对应的 planned 句子（见背景事实）。conversation.md 输出 57 “展开”里的“下限 200、展开时聊天区下限 320（planned）”“当前页强调色（planned）”是 t19/t20 的侧轨版式，不是 t18 的；MESSAGES_RAIL_BOUNDS（messages-head.ts:11）写了 200/420/320，但我没找到读 chatMinimum 的 e2e 或单测（view-instances.test.ts:121 只在测试里造了一份 BOUNDS），没有深核。
+
+========== 缺的验收条目
+views.md 与 workbench-layout.md 的验收清单里（views.md 第 228 行附近、layout.md 第 335 到 371 行）一条写到自绘头的 Given/When/Then 都没有（grep “自绘”“自绘头”只出现在输出 19、20、39、51 与 conversation 输出 57 的正文）。Spec README 要求每条行为有编号验收，晋升前建议补一条：Given 消息视图浮成单标签窗，When …，Then 没有面板头那一行、聊天头顶到窗口顶、按空白拖窗、标题按钮聚焦才显示、回到停靠后面板头回来。对应已有的 agent-conversation.e2e.ts:206。
+
+========== 汇总结论
+可去标记（断言能区分）：
+ - 句子 1（声明）、句子 11（layout 输出 39 整窗移动）
+ - 句子 2 的主句（单标签浮动窗、就绪才自绘、不画面板头、内容到窗口顶、视图得知）；句子 8 的前半（slots 为 null）
+ - 句子 9 的前半、句子 4 的前半（顶格，t19 出处）
+ - 句子 5 的“随鼠标显示”、句子 6 的透明/聚焦/空格/菜单键/只激活、句子 7 的拖与右键空白/文字
+没有能区分的测试（建议补用例，或把对应半句留 planned / 改记已知限制）：
+ - 句子 3：几个标签、交付撤回、加载中、“直接换不过渡”
+ - 句子 2 括号：按已提交的文档算、拖动中标签数变了不跟着变
+ - 句子 4 后半“不再为框架按钮留位”（e2e 的 headRight ≤ button.x 无论留不留位都成立）
+ - 句子 5：CSS 变量 --workbench-own-head-inset-end（全仓库零测试，消息视图走 edge 分支写 0px 已绕开它）、“竖直居中”、视图动作画进自绘头
+ - 句子 6：F6、“左上角”、region 名称
+ - 句子 7：“隔着可交互元素的不算”（windowDragRegion 无单测，e2e 用的按钮不在拖动区里，t19/t20 之后失去了合入时有的守护）、图片上右键
+ - 句子 8 后半：claim 写 false 不起作用
+ - 句子 9 后半、句子 10：见各自说明
+与实现不一致：句子 12 后半（t19 出处，未实现按头宽预算）。
+建议的最小补测（按价值）：1) layout-drag.test.ts 补 windowDragRegion 单测；2) layout-present.test.ts 补 headless 窗 insetTop 为 0；3) agent-messages-float.e2e.ts 顶格用例补“聊天头右缘贴视图段左缘”；4) WorkbenchSurface 变量写入（该包没有 WorkbenchSurface 的 dom 测试，可在 lab-workbench-surface.e2e.ts 加一个自绘头浮动窗场景，计划里原有、实现时丢了）；5) 多标签那一支用测试插件视图的 e2e（成本高，可改记已知限制）。
+
+========== 不属 t18、不动的 planned 句子（行号为 master 当前文件）
+workbench/views.md：14、29、40、41、50、75、91、92、94、108（视图容器与 replaces、容器声明，t0x 侧栏容器）；131（ViewContext.location 浮动时为 null）；132（框架按钮同显示范围）；135、136（order 缺省、打开视图切容器）；137、138（容器声明与归属）；139（计数合计、99+、收进“更多”）；141 里“面板头并在入口条里…不接管…（planned）”与“ViewHead.claim 写 false，planned”（t15 一类，不是自绘头）；147（replaces）；148 到 152（视图段、借用、接口 request、焦点，t19/t20/t29）；153（位置限制补位、SDK 不收 confinedTo）；198、199、209、228、240、244（失败表、公开接口、验收、批准依据里的 planned）。
+workbench/layout：ui/workbench-layout.md：97、115、122、127、129、136、137、145、146（骨架、入口条、放不下、隐藏与拖到零、外观等）；150 里除自绘头括号以外的各处（展开标记、标签带键盘与让位等）；152、153、164、185、216、223、228、233（浮动窗停靠窄带、记住矩形，t20）、240 到 263 里的侧轨各条（251、252、254 到 257、259、261 后半“回到停靠”悬停写出去向、262、263）、303、304、335、344、348、356、357、359、365、369、371。
+agent/conversation.md：37、39、40、49、51、69、94、107、129（输出 44 左列只留返回、右列子代理入口与更多）、147 到 151、156、170 到 177（书房案头看板娘）、185 到 190、192、193（句子 13）、207、287、297、317、333、343。
+注：这些我没有逐句核对，只确认与自绘头无关；其中 5e99b7e67 已说明 t19/t20 没断言的句子留 planned，不在这次范围。

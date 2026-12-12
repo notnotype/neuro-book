@@ -46,6 +46,7 @@ export const ACCEPTANCE_DEFINITIONS: Record<string, LabComponentDefinition> = {
             {id: "drawer-in-dialog", label: "对话框里的抽屉（抽屉不画二级的面）"},
             {id: "alert-in-window", label: "浮动窗口里的确认框"},
             {id: "alert-long-labels", label: "确认框的三个出口都是长英文（窄屏下折行）"},
+            {id: "alert-wide", label: "宽确认框（480px，按钮仍平分整行）"},
         ],
         controls: [],
         events: [],

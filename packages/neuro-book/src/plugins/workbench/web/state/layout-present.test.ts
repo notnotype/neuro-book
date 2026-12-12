@@ -73,6 +73,26 @@ describe("内容项", () => {
         expect(contents.filter((item) => item.leaf === CHAT).map((item) => item.insetTop)).toEqual([0]);
         expect(contents.filter((item) => item.leaf === FILES).map((item) => item.insetTop)).toEqual([PANEL_HEAD_HEIGHT]);
     });
+
+    test("视图自绘头的浮动窗：外壳把它放进不画头的集合时内容从窗口顶上开始（上边距 0）；窗里成了标签条（不再只写标题）、头回来，上边距换回面板头那一条（views 输出 19 的“自绘头”）", () => {
+        const floated = floatTab(doc(), {tab: "view:chat", rect: {x: 0, y: 0, width: 300, height: 200}}, createLayoutPolicy());
+        if (!floated.ok) throw new Error(floated.message);
+        const float = sectionOf(floated.doc, "chat");
+        const insetOf = (current: LayoutDoc, headless: ReadonlySet<string>): number[] => layoutContents(current, () => 0, headless).filter((item) => item.leaf === float).map((item) => item.insetTop);
+        // 单标签：只写标题的面板，外壳只把这类窗交给自绘头。
+        expect(titleOnlyPanels(floated.doc).has(float)).toBe(true);
+        expect(insetOf(floated.doc, new Set([float]))).toEqual([0]);
+        // 对照：不在集合里的同一个窗留着面板头，所以上面的 0 来自集合、不是默认值。
+        expect(insetOf(floated.doc, new Set())).toEqual([PANEL_HEAD_HEIGHT]);
+        // 别的面板不受影响。
+        expect(layoutContents(floated.doc, () => 0, new Set([float])).filter((item) => item.leaf === FILES).map((item) => item.insetTop)).toEqual([PANEL_HEAD_HEIGHT]);
+
+        // 窗里又进来一个标签：不再只写标题，外壳不再把它放进集合，两个标签的内容都换回面板头那一条。
+        const joined = moveTabToStrip(floated.doc, {tab: "view:outline", panel: float, index: 1, activate: false}, createLayoutPolicy());
+        if (!joined.ok) throw new Error(joined.message);
+        expect(titleOnlyPanels(joined.doc).has(float)).toBe(false);
+        expect(insetOf(joined.doc, new Set())).toEqual([PANEL_HEAD_HEIGHT, PANEL_HEAD_HEIGHT]);
+    });
 });
 
 describe("面板写给人看的名字", () => {

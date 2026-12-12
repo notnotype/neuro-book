@@ -148,6 +148,18 @@ test("顶格：“回到停靠”在窗右上角那一格、最上面一层，�
     expect((await boxOf(segment(page))).y).toBeGreaterThanOrEqual(button.y + button.height);
     const headRight = await agentHead(page).evaluate((head) => Math.max(...[head, ...head.querySelectorAll("*")].map((element) => element.getBoundingClientRect().right)));
     expect(headRight).toBeLessThanOrEqual(button.x + 0.5);
+    // 自绘头右端不再为框架按钮留位（views 输出 19“自绘头”）：聊天头的内容一直排到视图段左缘，只剩头自己的右内边距（12）。
+    // 若还为按钮留位（框架按钮一组的宽再加边距，几十像素），内容的右缘会离视图段远得多，上面的“在按钮左边”照样成立，区分不出。
+    // 量头里的元素（不含头的根：根铺满到视图段左缘，不管右端留不留位都一样）。
+    const contentRight = await agentHead(page).evaluate((head) => Math.max(...[...head.querySelectorAll("*")].map((element) => element.getBoundingClientRect().right)));
+    expect(edge.x - contentRight, "聊天头内容的右缘到视图段左缘").toBeGreaterThanOrEqual(-1);
+    expect(edge.x - contentRight, "聊天头内容的右缘到视图段左缘").toBeLessThanOrEqual(16);
+    expect(await agentHead(page).evaluate((head) => getComputedStyle(head).getPropertyValue("--acv-head-inset-end").trim())).toBe("0px");
+    // 工作台写给视图的让位（--workbench-own-head-inset-end，views 输出 19）：自绘头窗的内容外层写的是框架按钮一组占的宽，视图在浮动窗里（视图段在窗边缘）不读它。
+    const reserved = await page.locator("[role=\"region\"][data-own-head]").evaluate((element) => Number.parseFloat(getComputedStyle(element).getPropertyValue("--workbench-own-head-inset-end")));
+    const framed = await boxOf(page.locator(`[data-panel-head="${id}"] [data-hover-actions="frame"]`));
+    expect(reserved, "写出的让位不小于框架按钮一组的宽").toBeGreaterThanOrEqual(framed.width);
+    expect(reserved, "也不比它宽出右内边距与间距之外").toBeLessThanOrEqual(framed.width + 24);
     // 悬停写出去向。
     expect((await dock.getAttribute("aria-label")) ?? (await dock.getAttribute("title")) ?? "").not.toBe("");
 });

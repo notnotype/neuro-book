@@ -93,7 +93,7 @@ export type {ProgressSize, ProgressTone} from "./display/Progress.vue";
 export type {SkeletonShape} from "./display/Skeleton.vue";
 export type {SpinnerSize} from "./display/Spinner.vue";
 export type {TableColumn, TableDensity} from "./display/Table.vue";
-export type {AlertDialogTone} from "./feedback/AlertDialog.vue";
+export type {AlertDialogSize, AlertDialogTone} from "./feedback/AlertDialog.vue";
 export type {ContextMenuCloseReason, ContextMenuItem} from "./popup/context-menu.types";
 export type {ModalDialogCloseReason, DialogSize} from "./feedback/ModalDialog.vue";
 export type {FloatingWindowCloseReason} from "./feedback/FloatingWindow.vue";
