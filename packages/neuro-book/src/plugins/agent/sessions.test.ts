@@ -23,6 +23,7 @@ import {DELTA_WINDOW_MS, DIAGNOSTIC_TEXT_BYTES, EVENT_INLINE_BYTES, PAGE_BYTES} 
 import {agentKey, MAIN_PROFILE} from "./shared/contracts";
 import type {AgentService} from "./shared/contracts";
 import {agentExtension, agentProfile, agentTool} from "./shared/points";
+import {slashNotice} from "./shared/slash-effect";
 import {agentSessionsContract, NOTICE_SUMMARY_CHARS} from "./shared/remote";
 import type {LogItem, RemoteFrame} from "./shared/remote";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
@@ -583,7 +584,7 @@ describe("斜杠命令（conversation.md 输出 68，harness/runtime.md 输出 1
             events: {echoed: ext<{text: string}>()},
             slashCommands: [{name: "echo", description: {kind: "text", key: "slash.echo"}, argsHint: "文字", run: (args, ctx) => {
                 ctx.emit("echoed", {text: args});
-                return {value: args};
+                return slashNotice(args);
             }}],
         })}}})})]};
     })();
@@ -604,7 +605,7 @@ describe("斜杠命令（conversation.md 输出 68，harness/runtime.md 输出 1
         const w = await world([echo]);
         const {client} = await w.window("a");
         const sessionId = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
-        expect(ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "echo", argsText: " 你好 "}))).toMatchObject({value: {value: "你好", written: "now"}, replayed: false});
+        expect(ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "echo", argsText: " 你好 "}))).toMatchObject({value: {value: {kind: "notice", text: "你好"}, written: "now"}, replayed: false});
         expect((await w.service.session(sessionId).path()).filter((event) => event.type === "test.slash.echo/echoed").map((event) => event.data)).toEqual([{text: "你好"}]);
         ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "rename", argsText: "新标题"}));
         expect(ok(await client.snapshot({sessionId})).title).toBe("新标题");
@@ -617,5 +618,112 @@ describe("斜杠命令（conversation.md 输出 68，harness/runtime.md 输出 1
         const direct = await client.compact({sessionId, commandId: cid()});
         if (direct.ok) throw new Error("compact was expected to be refused here");
         expect(await client.runSlashCommand({sessionId, commandId: cid(), name: "compact", argsText: ""})).toEqual({ok: false, code: "slash-command-rejected", detail: {code: direct.code}});
+    });
+
+    describe("命令交回的界面效果（conversation.md 输出 69）：读不懂的在服务端交回 slash-command-invalid-output 并写诊断", () => {
+        /** 一条命令交回 `RETURNS` 里当前的值，事先按参数选一个；`write` 为真时先写一条事件，让诊断里的 `written` 是 `now`。 */
+        const RETURNS: Readonly<Record<string, unknown>> = {
+            explode: {kind: "explode"},
+            number: {kind: "notice", text: 42},
+            wrapped: {msg: "x"},
+            emptySubmit: {kind: "submit", text: ""},
+            emptyNotice: {kind: "notice", text: ""},
+            emptyMap: {kind: "notice", text: {}},
+            emptySession: {kind: "open-session", sessionId: ""},
+            big: {kind: "explode", pad: "字".repeat(5000)},
+            nothing: null,
+            notice: {kind: "notice", text: {kind: "text", key: "slash.done"}},
+            map: {kind: "notice", text: {"zh-CN": "好", "en-US": "ok"}},
+            submit: {kind: "submit", text: "发"},
+            open: {kind: "open-session", sessionId: "s-1"},
+        };
+        const gate = Promise.withResolvers<void>();
+        const fx: PluginDefinition = (() => {
+            const contribution = agentExtension("test.slash.fx");
+            const extension = defineExtension({id: "test.slash.fx", events: {echoed: ext<{text: string}>()}, slashCommands: [
+                {name: "fx", description: "效果", run: (args, ctx) => {
+                    const [which, mode] = args.split(" ");
+                    if (mode === "write") ctx.emit("echoed", {text: which!});
+                    return {value: RETURNS[which!] as never};
+                }},
+                {name: "bare", description: "不交回值", run: () => undefined},
+                // 写了事件后等外面放行：放行前会话开始了运行，写入进收件箱（written 为 later）。
+                {name: "late", description: "运行中才写", run: async (_args, ctx) => {
+                    ctx.emit("echoed", {text: "late"});
+                    await gate.promise;
+                    return {value: {kind: "explode"} as never};
+                }},
+            ]});
+            return {id: "test.slash", entries: [defineEntry({id: "server", location: "server", activationEvents: [contribution.activationEvent], contributions: [contribution.contribution], activate: () => ({contributions: {"agent.extensions": {"test.slash.fx": extension}}})})]};
+        })();
+        const invalidRecords = (w: AgentWorld) => w.settings.diagnostics("hub").query({}).records.filter((record) => record.event === "agent.slash-effect-invalid");
+
+        test("读不懂的值：交回内核自己的码、不带详情，诊断带会话、命令名、写入去向与值的摘要（先断言诊断真写了，再断言码）", async () => {
+            const w = await world([fx]);
+            const {client} = await w.window("a");
+            const sessionId = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
+            const bad = ["explode", "number", "wrapped", "emptySubmit", "emptyNotice", "emptyMap", "emptySession"];
+            for (const [index, which] of bad.entries()) {
+                const result = await client.runSlashCommand({sessionId, commandId: cid(), name: "fx", argsText: which});
+                expect([which, invalidRecords(w).length, result]).toEqual([which, index + 1, {ok: false, code: "slash-command-invalid-output"}]);
+            }
+            const first = invalidRecords(w)[0]!;
+            expect(first.data).toEqual({session: sessionId, command: "fx", written: "none", value: '{"kind":"explode"}'});
+            expect(first.message).toContain("/fx");
+            expect(first.message).not.toContain("has taken effect");
+        });
+
+        test("值超过 200 个字符时摘要被截断；命令写了事件（written 为 now）时诊断注明写入已生效，命令的写入照常留在会话里", async () => {
+            const w = await world([fx]);
+            const {client} = await w.window("a");
+            const sessionId = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
+            expect(await client.runSlashCommand({sessionId, commandId: cid(), name: "fx", argsText: "big"})).toEqual({ok: false, code: "slash-command-invalid-output"});
+            const record = invalidRecords(w).at(-1)!;
+            const summary = (record.data as {value: string}).value;
+            expect([record.event, summary.length, summary.endsWith("...")]).toEqual(["agent.slash-effect-invalid", 203, true]);
+            expect(await client.runSlashCommand({sessionId, commandId: cid(), name: "fx", argsText: "wrapped write"})).toEqual({ok: false, code: "slash-command-invalid-output"});
+            const written = invalidRecords(w).at(-1)!;
+            expect([(written.data as {written: string}).written, written.message.includes("has taken effect")]).toEqual(["now", true]);
+            expect((await w.service.session(sessionId).path()).filter((event) => event.type === "test.slash.fx/echoed").map((event) => event.data)).toEqual([{text: "wrapped"}]);
+        });
+
+        test("命令的写入要等运行结束才写（written 为 later）又交回读不懂的效果：照样交回失败码，诊断注明写入会生效", async () => {
+            const w = await world([fx]);
+            const {client} = await w.window("a");
+            const sessionId = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
+            const hold = endpoint.hold();
+            const pending = client.runSlashCommand({sessionId, commandId: cid(), name: "late", argsText: ""});
+            const sent = ok(await client.send({sessionId, commandId: cid(), input: {text: "开跑"}}));
+            await hold.arrived;
+            gate.resolve();
+            expect(await pending).toEqual({ok: false, code: "slash-command-invalid-output"});
+            expect((invalidRecords(w).at(-1)!.data as {written: string}).written).toBe("later");
+            hold.release();
+            await w.service.session(sessionId).waitRun(sent.value.runId!);
+        });
+
+        test("合法的效果与没有效果的返回（null、不交回值）照常交回，不写诊断；重发同一个 commandId 交回同一个结果，也不再写第二条", async () => {
+            const w = await world([fx]);
+            const {client} = await w.window("a");
+            const sessionId = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
+            for (const which of ["nothing", "notice", "map", "submit", "open"]) {
+                const result = ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "fx", argsText: which}));
+                expect([which, JSON.stringify(result.value.value), result.replayed]).toEqual([which, JSON.stringify(RETURNS[which] ?? null), false]);
+            }
+            expect(ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "bare", argsText: ""})).value.value).toBeNull();
+            expect(invalidRecords(w)).toEqual([]);
+            const again = cid();
+            expect(await client.runSlashCommand({sessionId, commandId: again, name: "fx", argsText: "explode"})).toEqual({ok: false, code: "slash-command-invalid-output"});
+            expect(await client.runSlashCommand({sessionId, commandId: again, name: "fx", argsText: "explode"})).toMatchObject({ok: false, code: "slash-command-invalid-output"});
+            expect(invalidRecords(w)).toHaveLength(1);
+        });
+
+        test("宿主命令交回的不是界面效果（/mode 的 {mode}）：服务端不按效果核对，照常交回", async () => {
+            const w = await world([fx]);
+            const {client} = await w.window("a");
+            const sessionId = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
+            expect(ok(await client.runSlashCommand({sessionId, commandId: cid(), name: "mode", argsText: "讨论"})).value.value).toEqual({mode: "discuss"});
+            expect(invalidRecords(w)).toEqual([]);
+        });
     });
 });

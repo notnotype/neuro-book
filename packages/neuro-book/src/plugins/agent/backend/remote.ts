@@ -22,6 +22,7 @@ import type {AgentRuntimeService, ProfileAdmin} from "../shared/contracts";
 import type {Rule} from "../shared/permissions";
 import type {agentSessionsContract, ApprovalPreview, JobTail, ListedSession, RemoteCommandName} from "../shared/remote";
 import {remoteNotice, SESSION_PAGE_DEFAULT} from "../shared/remote";
+import {isSlashEffect} from "../shared/slash-effect";
 import type {AncestorItem, JobItem} from "../shared/subagents";
 
 import {byteLength, chunkOf, FrameMerger, PAGE_BYTES, pageOf, pageOfItems, trimText} from "./frames";
@@ -31,6 +32,7 @@ import type {Job, JobCenter} from "./jobs/center";
 import type {SkillCatalog} from "./skills/catalog";
 import type {OpenFolderResult} from "./skills/folder";
 import type {SkillInstaller} from "./skills/install";
+import {HOST_SLASH_NAMES} from "./slash-commands";
 import type {SessionRelations} from "./subagents/relations";
 import {sessionPage, sessionsById, type PagedSession, type SessionCatalog} from "./session-catalog";
 import {fitTree, TREE_PUSH_MS, type SubagentTree} from "./subagents/tree";
@@ -194,6 +196,9 @@ function listedSession({runs: _runs, ...session}: SessionIndexEntry): ListedSess
     return session.caller?.kind === "session" ? {...session, parent: session.caller.id} : session;
 }
 
+/** 诊断 `slash-effect-invalid` 里值的摘要最多留几个字符。 */
+const SLASH_VALUE_SUMMARY = 200;
+
 /** `sessionsChanged` 两次推送之间至少隔这么久（sessions.md 输出 35）。 */
 const SESSIONS_PUSH_MS = 1000;
 
@@ -217,7 +222,19 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
         ...commandMethods,
         runSlashCommand: async ({sessionId, ...args}, context) => {
             const result = await view(sessionId).runSlashCommand(args);
-            return result.ok ? context.ok({value: result.value, seq: result.seq, replayed: result.replayed}) : context.fail(result.code as never, ("detail" in result ? result.detail : undefined) as never);
+            if (!result.ok) return context.fail(result.code as never, ("detail" in result ? result.detail : undefined) as never);
+            // 插件命令交回的界面效果在这里核对（conversation.md 输出 69）：读不懂就交回内核自己的 `slash-command-invalid-output`，浏览器
+            // 说“已执行，但结果没有显示”。命令此刻已经执行完、写入也按 `written` 处理过，所以诊断里注明写入是否生效。重发同一个
+            // `commandId` 内核交回同一个成功结果，这里再判一次得同一个结论，不再写第二条诊断。
+            const {value, written} = result.value;
+            if (!HOST_SLASH_NAMES.has(args.name) && value !== null && value !== undefined && !isSlashEffect(value)) {
+                if (!result.replayed) {
+                    const shown = JSON.stringify(value);
+                    report("slash-effect-invalid", `the slash command /${args.name} of session ${sessionId} returned a value that is not a UI effect (written: ${written}${written === "none" ? "" : ", the write has taken effect"}); the browser shows that the command ran without a visible result`, {session: sessionId, command: args.name, written, value: shown.length > SLASH_VALUE_SUMMARY ? `${shown.slice(0, SLASH_VALUE_SUMMARY)}...` : shown});
+                }
+                return context.fail("slash-command-invalid-output");
+            }
+            return context.ok({value: result.value, seq: result.seq, replayed: result.replayed});
         },
         list: async (filter, context) => {
             const listed = await service.list(filter);

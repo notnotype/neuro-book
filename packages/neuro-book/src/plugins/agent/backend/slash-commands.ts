@@ -47,5 +47,8 @@ const HOST: readonly HostSlashCommand[] = [
     }},
 ];
 
+/** 宿主命令的名字：它们交回内核指令的结果（例如 `{mode}`），不是界面效果，服务端不按效果核对。 */
+export const HOST_SLASH_NAMES: ReadonlySet<string> = new Set(HOST.map((command) => command.name));
+
 /** 交给内核的 `SessionEnv.slashCommands`。 */
 export const agentSlashCommands: HostSlashCommands = {reservedNames: [...BROWSER_SLASH_COMMANDS], host: HOST};

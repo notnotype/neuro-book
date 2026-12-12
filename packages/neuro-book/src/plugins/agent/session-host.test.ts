@@ -4463,7 +4463,45 @@ describe("插件的斜杠命令（conversation.md 输出 69）", () => {
         h.host.act({type: "command.run", name: "nope", argsText: ""});
         await until("拒绝", () => noticeOf(h) === "这次不行" || undefined);
         h.host.act({type: "command.run", name: "weird", argsText: ""});
-        await until("读不懂", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.failed" || undefined);
+        // 服务端核对出读不懂：说明命令已执行、结果没有显示，带命令名；不是“出错了”（命令并没有出错，写入也可能已经生效）。
+        await until("读不懂", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.invalidOutput" || undefined);
+        expect(noticeOf(h)).toMatchObject({params: {name: "weird"}});
+    });
+
+    test("服务端放过的读不懂的效果（旧服务端、版本错开）浏览器兜底拦住：同一句说明，不记浏览器诊断，不发出文字也不打开会话；命令的写入要等运行结束时仍以读不懂为先；null 与合法效果不受影响", async () => {
+        const w = await world({}, undefined, [slashPlugin]);
+        const {client} = await w.window("sh-slash-fallback");
+        const returned: Record<string, {value: unknown; written: "now" | "later" | "none"}> = {
+            done: {value: {kind: "notice", text: 42}, written: "none"},
+            ask: {value: {kind: "submit", text: ""}, written: "none"},
+            nope: {value: {kind: "explode"}, written: "later"},
+            weird: {value: null, written: "later"},
+        };
+        const calls: string[] = [];
+        const lenient = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+            return async (input: {name: string}) => {
+                calls.push(input.name);
+                return {ok: true, value: {value: returned[input.name], seq: 1, replayed: false}};
+            };
+        }}) as SessionsClient;
+        const reported: string[] = [];
+        const h = await harness(w, {remote: lenient, report: (code) => void reported.push(code)});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("清单", () => (h.ctx().interaction.slashCommands ?? []).length === 4 || undefined);
+        const sessionBefore = h.host.sessionId.value;
+        const keyOf = () => (noticeOf(h) as {key?: string} | undefined)?.key;
+        for (const name of ["done", "ask", "nope"]) {
+            h.host.act({type: "command.run", name, argsText: ""});
+            await until(`${name} 读不懂`, () => keyOf() === "conversation.slash.invalidOutput" && calls.at(-1) === name || undefined);
+            expect(noticeOf(h)).toMatchObject({params: {name}});
+        }
+        expect(h.host.sessionId.value).toBe(sessionBefore);
+        expect(h.ctx().messages.filter((message) => message.kind === "user")).toEqual([]);
+        expect(reported).toEqual([]);
+        // 命令没有交回效果，写入要等运行结束才写：只说那句。
+        h.host.act({type: "command.run", name: "weird", argsText: ""});
+        await until("later", () => keyOf() === "conversation.slash.later" || undefined);
     });
 
     test("交回 submit 效果：那句话作为一条新消息发出，模型照常回复", async () => {

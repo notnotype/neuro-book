@@ -18,9 +18,6 @@ import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
 import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
-import {Type} from "typebox";
-import type {Static} from "typebox";
-import {Value} from "typebox/value";
 import type {Text} from "@notnotype/nb-ui/text";
 import {isText, isTextRef} from "@notnotype/nb-ui/text";
 
@@ -34,6 +31,8 @@ import {agentGlobalAddress} from "../shared/addresses";
 import {ownerRootAddress} from "../shared/owner-roots";
 import type {OwnerRoots} from "../shared/owner-roots";
 import {MAIN_PROFILE} from "../shared/contracts";
+import {isSlashEffect} from "../shared/slash-effect";
+import type {SlashEffect} from "../shared/slash-effect";
 import {AGENT_MODE_NAMES, AGENT_MODES_EXTENSION, MODE_SWITCH_KIND} from "../shared/permissions";
 import type {AgentMode, ModeSwitchRequest, Rule} from "../shared/permissions";
 import {rulesToRemember} from "./permission-rules";
@@ -107,19 +106,13 @@ const BUILTIN_ORDER = ["compact", "new", "fork", "rename", "model", "plan", "mod
 const BROWSER_COMMANDS: readonly string[] = ["new", "model"];
 /** 以 `/名字` 开头的输入（名字的规则同 harness/extensions.md 输出 35）。 */
 const SLASH_PREFIX = /^\/([a-z][a-z0-9-]{0,31})(?:\s+([\s\S]*))?$/u;
-/** 插件命令交回的界面效果（conversation.md 输出 69）；读不懂的按失败处理。 */
-const SLASH_EFFECT = Type.Union([
-    Type.Object({kind: Type.Literal("open-session"), sessionId: Type.String({minLength: 1})}),
-    Type.Object({kind: Type.Literal("submit"), text: Type.String({minLength: 1})}),
-    Type.Object({kind: Type.Literal("notice"), text: Type.Unknown()}),
-]);
 /** 插件命令失败时的说明（conversation.md 输出 69 的表）；不在表里的照通用码表。 */
 const SLASH_FAILURE_KEYS = {
     running: "conversation.slash.runBusy",
     "unknown-slash-command": "conversation.slash.unknown",
     "slash-command-busy": "conversation.slash.busy",
     "slash-command-threw": "conversation.slash.failed",
-    "slash-command-invalid-output": "conversation.slash.failed",
+    "slash-command-invalid-output": "conversation.slash.invalidOutput",
     "leaf-changed": "conversation.slash.leafChanged",
     "extension-revoked": "conversation.slash.revoked",
     "args-too-large": "conversation.slash.argsTooLarge",
@@ -1938,20 +1931,24 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             return;
         }
         const value: unknown = result.value.value.value;
-        if (value !== null && !Value.Check(SLASH_EFFECT, value)) {
-            show(agentText("conversation.slash.failed", {name}));
+        // 服务端已经核对过；这里兜底旧服务端与版本错开。读不懂的效果命令其实已经执行了，同服务端交回失败码时的说明，不记诊断。
+        if (value !== null && value !== undefined && !isSlashEffect(value)) {
+            show(agentText("conversation.slash.invalidOutput", {name}));
             return;
         }
         const later = result.value.value.written === "later" ? agentText("conversation.slash.later", {name}) : null;
-        if (value === null) {
+        if (value === null || value === undefined) {
             show(later);
             return;
         }
-        const effect = value as Static<typeof SLASH_EFFECT>;
+        const effect = value as SlashEffect;
         switch (effect.kind) {
-            case "notice":
-                show(scopedText(effect.text, plugin) ?? later);
+            case "notice": {
+                // 补上命名空间后仍读不出文字（只会出在旧服务端放过的值上）：命令已执行，同样说结果没有显示，不留着“正在执行”。
+                const text = scopedText(effect.text, plugin);
+                show(text ?? agentText("conversation.slash.invalidOutput", {name}));
                 return;
+            }
             case "open-session":
                 show(later);
                 await open(effect.sessionId);

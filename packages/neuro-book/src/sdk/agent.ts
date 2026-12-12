@@ -13,3 +13,7 @@ export {Assistant, Fragment, History, If, P, Slot, System, Tag, ToolName, Turn, 
 export type {PromptChild, PromptComponent, PromptNode} from "@notnotype/nb-harness/prompt";
 export {agentCompactionMethod, agentExtension, agentProfile, agentSkills, agentTool, COMPACTION_METHODS_POINT, EVAL_OBJECTS_POINT, evalObject, EXTENSIONS_POINT, PROFILES_POINT, SKILLS_POINT, TOOLS_POINT} from "nbook/plugins/agent/shared/points";
 export type {AgentCompactionMethodDeclaration, AgentEvalObjectDeclaration, AgentExtensionDeclaration, AgentProfileDeclaration, AgentSkillsDeclaration, AgentToolDeclaration, AgentToolImplementation} from "nbook/plugins/agent/shared/points";
+// 斜杠命令交回的界面效果（docs/specs/agent/conversation.md 输出 69）：命令的返回值写 `slashNotice("…")`、`slashSubmit("…")`、`slashOpenSession(id)`，
+// 读不懂的值服务端写诊断 `slash-effect-invalid`、界面说“已执行，但结果没有显示”；第三方自己核对返回值时用 `isSlashEffect`。
+export {isSlashEffect, slashNotice, slashOpenSession, slashSubmit} from "nbook/plugins/agent/shared/slash-effect";
+export type {SlashEffect, SlashNoticeText} from "nbook/plugins/agent/shared/slash-effect";
