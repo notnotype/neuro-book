@@ -7,6 +7,7 @@ import {afterAll, describe, expect, test} from "bun:test";
 import {defineModel} from "@notnotype/nb-harness";
 import type {ApproveHook, Frame, LogEvent, ModelRequest, RunResult, RunStatus} from "../api/index.js";
 import {defineExtension} from "../extension/define.js";
+import {defineProfile} from "../extension/profile.js";
 import {ompCall, ompModelInfo} from "../model/omp.js";
 import {complete} from "../session/complete.js";
 import {createTestClock} from "../testing/clock.js";
@@ -16,6 +17,8 @@ import {createTestSession, defaultTestProfile, type TestSession} from "../testin
 
 const retry = (maxRetries = 10) => () => ({maxRetries});
 const network = {fail: "network", retryable: true} as const;
+/** 适配器等第一个事件超时交回的失败（models.md 输出 18）：`network`、可重发、码 `first-event-timeout`。 */
+const timeout = {fail: "network", retryable: true, code: "first-event-timeout"} as const;
 let commands = 0;
 const id = () => `r-${(commands += 1)}`;
 const dataOf = <T = Record<string, unknown>>(events: readonly LogEvent[], type: string): T[] => events.filter((event) => event.type === type).map((event) => event.data as T);
@@ -431,12 +434,111 @@ describe("输出 69：空回复", () => {
     });
 });
 
+describe("输出 62、65：首事件超时连续至多重发 1 次", () => {
+    test("连续第二次超时不再重发：以该码收口，共两次请求；retry 写连续次数 1 和上限 1，等待中的状态也是", async () => {
+        await using session = await createTestSession({retry: retry()});
+        session.model.script(timeout, timeout, "不该发到这里");
+        const runId = await start(session, "问");
+        await session.clock.advance(0);
+        expect((await session.raw.snapshot()).status).toMatchObject({state: "running", retry: {attempt: 1, max: 1}});
+        const result = await finish(session, runId);
+        expect(session.model.requests).toHaveLength(2);
+        expect(result).toMatchObject({reason: "error", error: {kind: "network", code: "first-event-timeout"}});
+        const failed = dataOf<{retry?: {attempt: number; max: number}; code?: string}>(await logEvents(session), "modelFailed");
+        expect(failed.map((item) => [item.code, item.retry?.attempt, item.retry?.max])).toEqual([["first-event-timeout", 1, 1], ["first-event-timeout", undefined, undefined]]);
+    });
+
+    test("maxRetries 小于 1 时上限跟着小：写 min(maxRetries, 1)，是 0 就根本不重发", async () => {
+        await using off = await createTestSession({retry: retry(0)});
+        off.model.script(timeout);
+        expect((await off.say("问")).result).toMatchObject({reason: "error", error: {code: "first-event-timeout"}});
+        expect(off.model.requests).toHaveLength(1);
+    });
+
+    test("中间有一次别的失败就重新计：超时、503、超时都照常重发；503 的 retry 仍写总次数与 maxRetries", async () => {
+        await using session = await createTestSession({retry: retry()});
+        session.model.script(timeout, network, timeout, "好了");
+        const result = await finish(session, await start(session, "问"));
+        expect(result).toMatchObject({reason: "completed", text: "好了"});
+        expect(session.model.requests).toHaveLength(4);
+        const failed = dataOf<{retry: {attempt: number; max: number}}>(await logEvents(session), "modelFailed");
+        expect(failed.map((item) => [item.retry.attempt, item.retry.max])).toEqual([[1, 1], [2, 10], [1, 1]]);
+    });
+
+    test("超时、空回复、超时：空回复重发清零计数", async () => {
+        await using session = await createTestSession({retry: retry()});
+        session.model.script(timeout, {stop: "stop"}, timeout, "好了");
+        const result = await finish(session, await start(session, "问"));
+        expect(result).toMatchObject({reason: "completed", text: "好了"});
+        expect(session.model.requests).toHaveLength(4);
+    });
+
+    test("超时、溢出压缩后重发、超时：溢出重发清零计数", async () => {
+        const profile = defineProfile({id: "lab.overflow", version: "1", name: "溢出", description: "溢出测试", system: "系统", compaction: {onOverflow: ["summarize"]}});
+        await using session = await createTestSession({profile, retry: retry(), compaction: {methods: {summarize: summarizingCompaction}}});
+        session.model.script("答一");
+        await session.say("第一问");
+        session.model.script(timeout, {fail: "context_overflow"}, "摘要", timeout, "压缩后答二");
+        const result = await finish(session, await start(session, "第二问"));
+        expect(result).toMatchObject({reason: "completed", text: "压缩后答二"});
+        expect(dataOf<{purpose: string}>(await logEvents(session), "modelStarted").map((item) => item.purpose).slice(-5)).toEqual(["turn", "turn", "compaction", "turn", "turn"]);
+    });
+
+    test("超时、写下一条回复、再超时：写下回复清零计数", async () => {
+        await using session = await createTestSession({retry: retry(), tools: [{id: "lab.step", execute: () => "好"}]});
+        session.model.script(timeout, {tools: [{tool: "lab.step"}]}, timeout, "好了");
+        const result = await finish(session, await start(session, "问"));
+        expect(result).toMatchObject({reason: "completed", text: "好了"});
+        expect(session.model.requests).toHaveLength(4);
+    });
+
+    test("ctx.model 的请求同样至多重发 1 次，按每次调用各记：两次调用各自超时一次都成功，同一次调用连续超时两次失败", async () => {
+        const verdicts: string[] = [];
+        const approve: ApproveHook = async (_call, _info, ctx) => {
+            for (let call = 0; call < 2; call += 1) {
+                const reply = await ctx.model({system: [], messages: [], params: {}, headers: {}, tools: []}, {purpose: "approval"});
+                verdicts.push(reply.stopReason);
+            }
+            return {verdict: "allow", by: "test"};
+        };
+        await using session = await createTestSession({retry: retry(), approve, tools: [{id: "lab.step", execute: () => "好"}]});
+        session.model.script({tools: [{tool: "lab.step"}]}, timeout, "批一", timeout, "批二", "完");
+        expect((await finish(session, await start(session, "问"))).text).toBe("完");
+        expect(verdicts).toEqual(["stop", "stop"]);
+
+        verdicts.length = 0;
+        await using failing = await createTestSession({retry: retry(), approve, tools: [{id: "lab.step", execute: () => "好"}]});
+        failing.model.script({tools: [{tool: "lab.step"}]}, timeout, timeout, "批二", "批三", "完");
+        await finish(failing, await start(failing, "问"));
+        expect(verdicts).toEqual(["error", "stop"]);
+        expect(dataOf<{retry?: {attempt: number; max: number}}>(await logEvents(failing), "modelFailed").map((item) => item.retry === undefined ? null : [item.retry.attempt, item.retry.max])).toEqual([[1, 1], null]);
+    });
+
+    test("complete 同样：连续两次超时以该码收口，共两次请求", async () => {
+        const model = createTestModel();
+        const clock = createTestClock();
+        model.script(timeout, timeout, "不该发到这里");
+        const env = {models: model.port, clock, resources: () => ({read: async () => undefined, resolve: (uri: string) => uri}), profiles: {resolve: () => defaultTestProfile}, retry: retry()};
+        let settled = false;
+        const done = complete(env, {profile: defaultTestProfile.id, input: {text: "问"}}).finally(() => {
+            settled = true;
+        });
+        while (!settled) await clock.advance(1000);
+        const result = await done;
+        if (!result.ok) throw new Error(result.code);
+        expect(result.result).toMatchObject({reason: "error", error: {kind: "network", code: "first-event-timeout"}});
+        expect(model.requests).toHaveLength(2);
+    });
+});
+
 describe("真实适配器与本机端点", () => {
     const replies: (() => Response)[] = [];
     let sent = 0;
+    /** 本机端点收到的请求体，按先后。 */
+    const bodies: string[] = [];
     const server = Bun.serve({port: 0, hostname: "127.0.0.1", async fetch(request) {
         sent += 1;
-        await request.text();
+        bodies.push(await request.text());
         return replies.shift()!();
     }});
     afterAll(() => server.stop(true));
@@ -453,6 +555,23 @@ describe("真实适配器与本机端点", () => {
         const result = await finish(session, await start(session, "问"));
         expect(result).toMatchObject({reason: "completed", text: "好了"});
         expect(sent).toBe(2);
+    });
+
+    test("输出 4：503 重发用完后以 error 收口，start 接着跑，最后一次请求里那句话只出现一次", async () => {
+        sent = 0;
+        bodies.length = 0;
+        const unavailable = () => new Response(JSON.stringify({error: {message: "Service overloaded"}}), {status: 503, headers: {"content-type": "application/json"}});
+        replies.push(unavailable, unavailable, () => sse("好了"));
+        await using session = await createTestSession({retry: retry(1), models});
+        const failed = await finish(session, await start(session, "你好"));
+        expect(failed).toMatchObject({reason: "error", error: {kind: "network"}});
+        expect(sent).toBe(2);
+        const continued = await session.raw.start({commandId: id()});
+        if (!continued.ok) throw new Error(continued.code);
+        expect(await finish(session, continued.value.runId)).toMatchObject({reason: "completed", text: "好了"});
+        expect(sent).toBe(3);
+        const last = bodies.at(-1)!;
+        expect(last.split("你好")).toHaveLength(2);
     });
 
     test("空回复：内外都算上，HTTP 总次数 4，以 empty-reply 收口", async () => {

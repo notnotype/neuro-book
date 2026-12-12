@@ -300,8 +300,16 @@ export function enqueueCommand(host: CommandHost, issuer: Issuer, args: CommandM
     });
 }
 
-/** 叶子上能接着跑的已收口运行（中断、出错、停止在一轮当中），或暂停的运行；交回接着跑要写的事件。 */
-function continueDrafts(host: CommandHost, issuer: Issuer, which: "any" | "interrupted"): {runId: string; drafts: EventDraft[]; launch: string} | {fail: "not-allowed"} | null {
+/**
+ * 叶子上能接着跑的已收口运行（中断、出错、停止在一轮当中），或暂停的运行；交回接着跑要写的事件。
+ *
+ * `which` 限定放行类指令（`resume`、`release`）能接着跑哪几种：`interrupted` 只接中断的，`interrupted-or-error` 再加出错的，
+ * `any` 是 `start` 用的全部。放行类指令按发出者取：用户接中断与出错的；会话与宿主只接中断的。
+ * 宿主在出错收口后放行留着的话（日程至多 3 次，bots/schedule.md 输出 10）要的是用话开新运行，不是把刚失败的请求重放一遍；
+ * 放开宿主会让每次放行都先重发一次失败的请求。会话的 `resume` 同理。这不是“防重试环”：会话与宿主本来就能用 `start`
+ * 接着跑自己开的出错运行（runtime.md 输出 4），所以不要为了“对称”把这里统一掉。被停止的运行放行类指令一律不接。
+ */
+function continueDrafts(host: CommandHost, issuer: Issuer, which: "any" | "interrupted-or-error" | "interrupted"): {runId: string; drafts: EventDraft[]; launch: string} | {fail: "not-allowed"} | null {
     const {core} = host;
     const paused = pausedRun(host);
     if (paused !== null) {
@@ -310,6 +318,7 @@ function continueDrafts(host: CommandHost, issuer: Issuer, which: "any" | "inter
     }
     const last = continuableEnded(core.leafState.kernel.lastChat);
     if (last === null || (which === "interrupted" && last.end !== "interrupted")) return null;
+    if (which === "interrupted-or-error" && last.end !== "interrupted" && last.end !== "error") return null;
     if (!canContinue(last.by, last.stoppedBy, issuer)) return {fail: "not-allowed"};
     const runId = core.newId();
     return {runId, launch: runId, drafts: [ctrl("runStarted", {runId, kind: "chat", ...byField(issuer)}), ctrl("turnStarted", {turnId: core.newId(), inputId: null})]};
@@ -336,10 +345,10 @@ export function startCommand(host: CommandHost, issuer: Issuer, args: CommandMap
     });
 }
 
-/** 空闲时放行（`resume`、`release`，输出 106、107）：先接着跑能接着跑的中断或暂停的运行，否则用放行出来的开新运行。 */
+/** 空闲时放行（`resume`、`release`，输出 106、107）：先接着跑能接着跑的中断、出错（仅用户）或暂停的运行，否则用放行出来的开新运行。 */
 function releaseWhileIdle<K extends "resume" | "release">(host: CommandHost, issuer: Issuer, released: {drafts: EventDraft[]; ids: string[]}, nothing: "nothing-to-resume" | "nothing-to-release"): Outcome<K> {
     const {core} = host;
-    const continued = continueDrafts(host, issuer, "interrupted");
+    const continued = continueDrafts(host, issuer, issuer.kind === "user" ? "interrupted-or-error" : "interrupted");
     if (continued !== null && "fail" in continued && pausedRun(host) !== null) return continued;
     if (continued !== null && !("fail" in continued)) {
         const problem = startProblem(host);
