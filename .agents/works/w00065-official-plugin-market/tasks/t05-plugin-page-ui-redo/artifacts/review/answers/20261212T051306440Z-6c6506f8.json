@@ -1,0 +1,24 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00065-official-plugin-market",
+    "taskId": "t05-plugin-page-ui-redo",
+    "artifactId": "review",
+    "answerId": "20261212T051306440Z-6c6506f8",
+    "artifactVersion": 1,
+    "contentHash": "60e510860162e52236596a3c4def63eda44a2f163e0899feabfadd4f2ffb434e",
+    "submittedAt": "2026-12-12T05:13:04.784Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "rail-attention": "moved-out",
+        "rail-bottom": "bottom-four",
+        "detail-blocks": "three-blocks",
+        "confirm-layers": "flat",
+        "market-sources": "folded",
+        "drop-snapshot-line": true
+    },
+    "comments": {},
+    "note": "可以派发一个 opus 让他去自由设计一轮"
+}
