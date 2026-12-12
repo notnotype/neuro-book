@@ -593,8 +593,9 @@ describe("AgentConversationComposer 留着的话与停止的两个选项", () =>
         expect(none.get(".acv-composer__primary").attributes("data-composer-action")).toBe("send");
         none.unmount();
 
-        // 旧宿主不给字段：undefined 不进继续态。
-        const legacy = mountComposer({ctx: ctx({composer: {resume: undefined as never}})});
+        // 旧宿主不给字段：undefined 不进继续态。createAgentContext 会补 null，所以直接改字面对象。
+        const base = ctx();
+        const legacy = mountComposer({ctx: {...base, composer: {...base.composer, resume: undefined as never}}});
         expect(legacy.get(".acv-composer__primary").attributes("data-composer-action")).toBe("send");
         expect(legacy.get("[data-agent-composer]").attributes("data-resume")).toBeUndefined();
         legacy.unmount();
