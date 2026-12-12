@@ -154,20 +154,31 @@ describe("角色、焦点与关闭", () => {
 });
 
 describe("宽度档", () => {
-    // 面板的宽写成 `min(480px, calc(100cqw - 32px))`，DOM 测试环境解析不了；真实宽度由 e2e 与 Lab 的“宽确认框”量。
-    it("wide 交给 ModalDialog 480px 的宽并让按钮平分整行；默认档不指定宽度", async () => {
-        const {wrapper} = mountAlert();
-        await flushPromises();
-        const modal = () => wrapper.findComponent(ModalDialog);
-        expect(modal().props("width")).toBeUndefined();
-        expect(modal().props("footerFill")).toBe(true);
+    // 面板的宽写成 `min(480px, calc(100cqw - 32px))`，DOM 测试环境解析不了，框宽由 dialog-surfaces 的 e2e 量；
+    // 这里测宽档下页脚仍按“平分整行”排：没有靠右排列时才有的常驻状态行，按钮行可折行铺满。
+    const footer = (): HTMLElement => {
+        const found = document.body.querySelector<HTMLElement>("[role=alertdialog] footer");
+        if (found === null) throw new Error("没有页脚");
+        return found;
+    };
 
+    it.each([["default"], ["wide"]] as const)("%s 档：按钮平分整行，没有常驻状态行", async (size) => {
+        mountAlert({size});
+        await flushPromises();
+        expect(footer().classList.contains("flex-wrap")).toBe(true);
+        expect(footer().classList.contains("justify-end")).toBe(false);
+        expect(document.body.querySelector("[role=alertdialog] .nb-dialog__status")).toBeNull();
+    });
+
+    it("wide 档交给 ModalDialog 480px 的宽，默认档不指定宽度", async () => {
+        const narrow = mountAlert();
+        await flushPromises();
+        expect(narrow.wrapper.findComponent(ModalDialog).props("width")).toBeUndefined();
         mounted.splice(0).forEach((entry) => entry.unmount());
         document.body.innerHTML = "";
         const wide = mountAlert({size: "wide"});
         await flushPromises();
         expect(wide.wrapper.findComponent(ModalDialog).props("width")).toBe(480);
-        expect(wide.wrapper.findComponent(ModalDialog).props("footerFill")).toBe(true);
     });
 });
 

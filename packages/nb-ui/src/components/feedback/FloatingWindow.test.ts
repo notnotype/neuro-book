@@ -118,3 +118,17 @@ describe("FloatingWindow 的对象窗口抬头", () => {
         expect(surface().querySelector(".nb-dialog__header")?.textContent).toContain("编辑剧情线");
     });
 });
+
+describe("FloatingWindow 的页脚排布", () => {
+    // 宿主不给 footerFill 时按档位判：sm、default 窄、按钮平分整行，md 起右对齐（DialogSurface 的 footerFill 缺省必须是 undefined）。
+    it.each([["sm", "true"], ["default", "true"], ["md", "false"]] as const)("size=%s 时自定义页脚拿到 fillsRow=%s", async (size, expected) => {
+        const wrapper = mount(FloatingWindow, {
+            props: {open: true, title: "窗口", size, teleportTarget: false},
+            slots: {footer: ({fillsRow}: {fillsRow: boolean}) => h("span", {"data-fills-row": String(fillsRow)})},
+            attachTo: document.body,
+        });
+        mounted.push(wrapper);
+        await flushPromises();
+        expect(document.body.querySelector("[data-fills-row]")?.getAttribute("data-fills-row")).toBe(expected);
+    });
+});

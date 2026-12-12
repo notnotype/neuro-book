@@ -15,7 +15,7 @@ import IconButton from "../controls/IconButton.vue";
 import {DIALOG_FLUSH_FOOTER_STYLE, DIALOG_FLUSH_HEADER_STYLE, footerFillsRow} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     size: DialogSize;
     /** 宿主给的宽度（数字或 `Npx`）折成的像素；没给或是别的写法时为 null，页脚按档位排。 */
     widthPx?: number | null;
@@ -49,7 +49,10 @@ const props = defineProps<{
     nested: boolean;
     /** 浮动窗口：标题栏可拖动、外框带窗口的圆角。 */
     window: boolean;
-} & /* @vue-ignore */ HTMLAttributes>();
+} & /* @vue-ignore */ HTMLAttributes>(), {
+    // 缺省必须显式写 undefined：Vue 对没有 default 的布尔属性，在宿主不传时转成 false，会被当成“指定不平分”（FloatingWindow 就不传）。
+    footerFill: undefined,
+});
 
 const emit = defineEmits<{
     (e: "request-close", reason: "close-button" | "cancel"): void;

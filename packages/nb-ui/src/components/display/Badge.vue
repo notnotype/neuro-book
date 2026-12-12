@@ -59,7 +59,7 @@ const sizeClass = computed(() => (props.size === "sm"
 </template>
 
 <style scoped>
-/* 状态映射：中性/强调/提示/成功/警告/危险。info 与 accent 分开：accent 只给选中、当前与主操作，info 表示“有新东西可用”这类提示。 */
+/* 状态映射：中性/强调/提示/成功/警告/危险。info 与 accent 分开：accent 只给选中、当前与主操作，info 是不表示成败的提示性状态（口径见 Badge.md）。 */
 .nb-badge {
     --nb-badge-tone: var(--text-secondary);
     --nb-badge-tone-bg: var(--bg-subtle);

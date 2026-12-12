@@ -7,7 +7,7 @@
  * 仍然手写夹具并用 `defineLabFixture` 登记。
  */
 import {camelize, defineComponent, h, toHandlerKey, type Component, type PropType, type VNodeChild} from "vue";
-import {useLabSubject, type LabEventOf, type LabPropOf, type LabSceneInput, type LabSlotOf, type LabSubjectProps} from "../lab-subject";
+import {useLabSubject, type LabEventOf, type LabPropOf, type LabSceneInput, type LabSlotOf, type LabSlotPropsOf, type LabSubjectProps} from "../lab-subject";
 import {checkLabFixture, type LabFixture, type LabFixtureDefinition} from "./define";
 
 export type SubjectFixtureOptions<C> = {
@@ -26,7 +26,7 @@ export type SubjectFixtureOptions<C> = {
      * 插槽预设：场景的 `slots` 层打开某个插槽时填进去的内容，例如按钮的文字。只放固定的文字或简单节点；
      * 内容只随场景 id 变（英文场景换一句英文）时按参数里的场景 id 选；作用域插槽的参数原样交给第二个参数；要自己的状态时仍手写夹具。登记的插槽就是这里的键。
      */
-    slotPresets?: Partial<Record<LabSlotOf<C>, (scene: string, slotProps: any) => VNodeChild /* 作用域插槽的参数形状各组件不同，预设自己标注 */>>;
+    slotPresets?: {[K in LabSlotOf<C>]?: (scene: string, slotProps: LabSlotPropsOf<C, K>) => VNodeChild};
     /** 组件的根是片段或传送门（例如抽屉）时为 true：Vue 接不住透传的 `data-lab-subject`，不加这个标记。 */
     rootless?: boolean;
 };

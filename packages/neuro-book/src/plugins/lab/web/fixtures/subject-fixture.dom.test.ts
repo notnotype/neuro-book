@@ -116,4 +116,26 @@ describe("defineSubjectFixture", () => {
         expect(await text("default")).toBe("保存草稿");
         expect(await text("default-english")).toBe("Save draft");
     });
+
+    it("作用域插槽的参数原样交给预设", async () => {
+        const List = defineComponent({
+            slots: Object as SlotsType<{value?: (props: {item: {name: string}}) => VNodeChild}>,
+            setup(_props, {slots}) {
+                return () => h("ul", ["甲", "乙"].map((name) => h("li", [slots.value?.({item: {name}}) ?? ""])));
+            },
+        });
+        const fixture = defineSubjectFixture<typeof List>({
+            component: "List",
+            scenes: [{id: "default", label: "默认", input: {slots: {value: true}}}],
+            subject: async () => ({default: List}),
+            slotPresets: {value: (_scene, {item}) => `「${item.name}」`},
+            rootless: true,
+        });
+        const Fixture = await fixture.load();
+        const host = document.createElement("div");
+        app = createApp({render: () => h(Fixture, {scene: "default", input: {slots: {value: true}}})});
+        app.mount(host);
+        await nextTick();
+        expect([...host.querySelectorAll("li")].map((node) => node.textContent)).toEqual(["「甲」", "「乙」"]);
+    });
 });
