@@ -354,11 +354,11 @@ bot 是 NeuroBook 里有自己的名字、头像、人设与记忆的对话对�
 **命令的返回值。** 斜杠命令的 `run` 可以：
 
 - 什么都不返回（或返回 `undefined`）：命令执行了，界面什么也不显示；
-- 返回 `{value: 效果}`：界面认三种效果。用 `/agent` 的构造函数写最省事：`slashNotice("文字")` 在输入框上方说一句，`slashSubmit("文字")` 把这段文字作为一条消息发出，`slashOpenSession(会话 id)` 打开一个会话。`slashNotice` 的文字可以是字符串、文字引用（`pluginText` 构造的，命名空间自动补成本插件）或按语言给出的映射；空字符串或空映射构造时抛 `RangeError`；
+- 返回 `{value: 效果}`：界面认三种效果。用 `/agent` 的构造函数写最省事：`slashNotice("文字")` 在输入框上方说一句，`slashSubmit("文字")` 把这段文字作为一条消息发出，`slashOpenSession(会话 id)` 打开一个会话。`slashNotice` 的文字可以是字符串、文字引用（用 `/text` 的 `pluginText(插件 id)` 取得的构造函数写，引用带着你传入的插件 id 作命名空间，没带命名空间的引用显示时才补成本插件）或按语言给出的映射；空字符串或空映射构造时抛 `RangeError`；
 - 返回 `{reject: {code, text}}`：拒绝执行，`text` 是给用户看的一句原因；
 - 抛异常：界面显示“/名字 出错了”。
 
-别的返回值（例如 `{value: "好"}`、`{value: {kind: "notice", text: 42}}`）界面读不懂：命令其实已经执行了，用户看到“已执行，但结果没有显示”，不引导重试。服务端同时在 `<状态根>/logs/server-current.jsonl` 写一条诊断 `agent.slash-effect-invalid`，带命令名与返回值的摘要，作者去那里按这个事件名搜。要在自己的测试里核对返回值，用 `/agent` 的 `isSlashEffect(value)`。
+别的返回值（例如 `{value: "好"}`、`{value: {kind: "notice", text: 42}}`）界面读不懂：用户看到“/名字 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件”，不引导重试。服务端同时在 `<状态根>/logs/server-current.jsonl` 写一条诊断 `agent.slash-effect-invalid`，带命令名与返回值的摘要，作者去那里按这个事件名搜。要在自己的测试里核对返回值，用 `/agent` 的 `isSlashEffect(value)`。
 
 **调测。**
 

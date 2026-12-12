@@ -12,7 +12,7 @@
  * 3. **专属命令要三件事配合**：扩展声明 `install: "on-request"`（不自动装进每个会话）、岗位 Profile 在 `referencedExtensions` 里按 id 引用它、
  *    命令写 `sessions: "owned"`（只在有归属的会话，也就是 bot 的主对话里出现）。缺一件，`/proof` 要么出现在所有会话里，要么哪里都没有。
  * 4. **命令的返回值是界面效果**：输入框所在的界面只认三种效果（输入框上方说一句、发一条消息、打开一个会话），写 `slashNotice("…")`
- *    这类构造函数最省事；乱写的值服务端会写诊断 `agent.slash-effect-invalid`、用户看到“已执行，但结果没有显示”（docs/specs/agent/conversation.md 输出 69）。
+ *    这类构造函数最省事；乱写的值服务端会写诊断 `agent.slash-effect-invalid`、用户看到“结果没有显示”并被指向检查或更新插件（docs/specs/agent/conversation.md 输出 69）。
  * 5. **声明与实现分开写**：`agentProfile`、`agentTool`、`agentExtension` 交回声明与激活事件，实现在 `activate` 里按贡献点分组交出。
  *
  * 对应的场景：`scenarios/11-bot-preset.test.ts`。
@@ -36,11 +36,16 @@ import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import {CHECK_TOOL, EXTENSION_ID, NOTE_TOOL, plugin, PROFILE_KEY} from "../shared/contracts";
 import {checkPunctuation} from "./punct";
 
-// 声明：序列化得了的部分，进清单。`tools` 里的内置工具（`nbook.agent.read`、`nbook.agent.write`）让 bot 能读自己的记忆、改自己的人设。
+// 岗位 Profile 的工具名单，声明与实现共用这一份。会话里给模型哪些工具以声明（进清单的那份）为准，内核只拿实现里的 `required`
+// 核对“必需工具缺失”，两处各写一份将来改一处就会得到两样的行为。内置工具 `nbook.agent.read`、`nbook.agent.write` 让 bot 能读自己的
+// 记忆（含按需加载的文件）、改自己的人设。
+const PROFILE_TOOLS = {required: [CHECK_TOOL], optional: [NOTE_TOOL, "nbook.agent.read", "nbook.agent.write"]};
+
+// 声明：序列化得了的部分，进清单。
 const profileDecl = agentProfile(PROFILE_KEY, {
     name: "校对员",
     description: "细心的校对员：查错别字与标点，记录勘误，不动文风。",
-    tools: {required: [CHECK_TOOL], optional: [NOTE_TOOL, "nbook.agent.read", "nbook.agent.write"]},
+    tools: PROFILE_TOOLS,
     icon: "i-lucide-spell-check",
     // 装上带斜杠命令的扩展：`nbook.agent.modes` 是 Agent 模式（计划、执行等）的扩展，bot 的主对话照常要它。
     referencedExtensions: ["nbook.agent.modes", EXTENSION_ID],
@@ -101,7 +106,7 @@ const profile = defineProfile({
     version: "1",
     name: "校对员",
     description: "细心的校对员：查错别字与标点，记录勘误，不动文风。",
-    tools: {required: [CHECK_TOOL], optional: [NOTE_TOOL]},
+    tools: PROFILE_TOOLS,
     // 不写 `prompt`：缺省布局把人设与记忆两个槽收在 `system` 之后（见文件头第 1 条）。
     system: () => Fragment({children: [
         Tag({name: "role", children: "你是校对员：只改错别字、标点与明显的病句，不动文风。先用标点检查工具，再逐条说明，改动记入勘误。"}),
