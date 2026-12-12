@@ -659,6 +659,33 @@ describe("权限与留着的每一格（内核实现审查）", () => {
         expect(failed.model.requests).toHaveLength(2);
     });
 
+    test("输出 106、107：运行是会话或宿主自己开的、出错了，它们的 resume、release 也不接着跑（只有 start 能），用话开新运行、没有“继续”轮", async () => {
+        await using byHost = await createTestSession();
+        byHost.model.script({fail: "network"}, "答宿主排的");
+        const sent = await byHost.raw.as(host).send({commandId: nextId(), input: {text: "宿主问"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
+        expect((await byHost.raw.waitRun(sent.value.runId)).reason).toBe("error");
+        const queued = await byHost.raw.as(host).enqueue({commandId: nextId(), input: {text: "宿主排的"}, mode: "followup"});
+        if (!queued.ok) throw new Error(queued.code);
+        const released = await byHost.raw.as(host).release({commandId: nextId(), inputIds: [queued.value.inputId]});
+        if (!released.ok || released.value.runId === null) throw new Error("release did not run");
+        await byHost.raw.waitRun(released.value.runId);
+        expect((await turnInputs(byHost)).map((inputId) => inputId === null)).toEqual([false, false]);
+        expect(byHost.model.requests).toHaveLength(2);
+
+        await using byParent = await createTestSession({caller: {kind: "session", id: "parent", callId: "c"}});
+        byParent.model.script({fail: "network"}, "答父会话排的");
+        const asked = await byParent.raw.as(parent).send({commandId: nextId(), input: {text: "父会话问"}});
+        if (!asked.ok || asked.value.runId === null) throw new Error("send failed");
+        expect((await byParent.raw.waitRun(asked.value.runId)).reason).toBe("error");
+        expect(await byParent.raw.as(parent).resume({commandId: nextId()})).toEqual({ok: false, code: "nothing-to-resume"});
+        await byParent.raw.as(parent).enqueue({commandId: nextId(), input: {text: "父会话排的"}, mode: "followup"});
+        const resumed = await byParent.raw.as(parent).resume({commandId: nextId()});
+        if (!resumed.ok || resumed.value.runId === null) throw new Error("resume did not run");
+        await byParent.raw.waitRun(resumed.value.runId);
+        expect((await turnInputs(byParent)).map((inputId) => inputId === null)).toEqual([false, false]);
+    });
+
     test("输出 106：被停止的叶子上用户 resume 不接着跑（没有留着的话得 nothing-to-resume），要接着跑用 start", async () => {
         const block = blocking();
         await using session = await createTestSession({tools: [block.tool]});
