@@ -73,6 +73,8 @@ export const BAD_PRESETS: ReadonlyArray<BadPreset> = [
     {name: "记忆种子是空目录", scope: "build", layer: "files", declaration: {memorySeed: "empty"}, files: {empty: {directory: true}}, field: "memorySeed"},
     {name: "记忆种子文件都在 node_modules 下", scope: "build", layer: "files", declaration: {memorySeed: "deps"}, files: {"deps/node_modules/x.md": "x"}, field: "memorySeed"},
     {name: "记忆种子文件都在 .git 下", scope: "build", layer: "files", declaration: {memorySeed: "vcs"}, files: {"vcs/.git/x.md": "x"}, field: "memorySeed"},
+    {name: "记忆种子里正常文件与 node_modules 下的文件混放", scope: "build", layer: "files", files: {"seed/node_modules/lost.md": "x"}, field: "memorySeed"},
+    {name: "记忆种子里正常文件与 .git 下的文件混放", scope: "build", layer: "files", files: {"seed/.git/lost.md": "x"}, field: "memorySeed"},
     {name: "人设路径含 node_modules 段", scope: "build", layer: "files", declaration: {persona: "node_modules/x/persona.md"}, files: {"node_modules/x/persona.md": "x"}, field: "persona"},
     {name: "种子文件名是 Windows 保留名", scope: "build", layer: "files", files: {"seed/CON.md": "x"}, field: "memorySeed"},
     {name: "种子文件名含冒号", scope: "build", layer: "files", files: {"seed/a:b.md": "x"}, field: "memorySeed"},

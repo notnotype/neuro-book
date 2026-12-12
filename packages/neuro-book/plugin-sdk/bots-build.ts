@@ -7,10 +7,12 @@
  * 1. 同一预设 id 两份声明、id 不以插件 id 加 `.` 开头：运行时两份都不接受、平台拒收，构建时先拦下；
  * 2. 声明的结构与名字、路径的写法：同一份结构与 `presetsPoint.validate`（平台接收时用的就是它们）；
  * 3. 文件：`checkPresetFiles`，与运行时接收预设是同一份，规则只改一处；
- * 4. 声明的三个路径与种子目录里每个文件的路径过上传的路径规则（Windows 保留名、冒号、只差大小写的两个名字），`nbooke pack` 本来会拒；
+ * 4. 所有预设要带的文件路径（人设、头像、种子目录里每个文件，去掉重复的同一路径）合在一起过上传的路径规则（Windows 保留名、冒号、
+ *    只差大小写的两个名字）：同一份规则跨预设核对，不是一条预设一条预设单跑；整包的文件数与总大小上限不在这里核对；
  * 5. 全部通过才复制到 `out` 的同一相对位置：目标已有同一路径的文件时按字节判，相同当作同一份，不同则冲突；
- * 6. 复制完按 `nbooke pack` 与安装带文件的同一套规则（`collectCopyRange`）数出会带的文件，声明的人设、头像与至少一个种子文件
- *    要在里面，否则说明是空目录还是路径含 `node_modules`、`.git` 段。
+ * 6. 复制完按 `nbooke pack` 与安装带文件的同一套规则（`collectCopyRange`）数出会带的文件，预设要带的每一个文件都要在里面；路径含
+ *    `node_modules`、`.git` 段的它们不带，装上之后预设少文件，所以任何一个文件落下都算失败（种子目录里正常文件混着这类文件也一样）。
+ *    空的种子目录在第 3 步之后直接报。
  *
  * 不做：核对 `profile` 指向的 Profile 存在，它由别的插件交出，构建时看不到（运行时 bot 记不可用，见 bots.md 输出 6）。
  *
@@ -29,25 +31,25 @@ import type {ContributionBuild} from "../src/plugin-platform/build/build-plugin"
 import {collectCopyRange} from "../src/plugin-platform/backend/copy";
 import {entryInside} from "../src/plugin-platform/backend/plugin-files";
 import {checkPresetFiles, presetDeclarationProblem} from "../src/plugins/bots/backend/preset-files";
-import type {PresetLocator} from "../src/plugins/bots/backend/preset-files";
+import type {PresetField, PresetLocator} from "../src/plugins/bots/backend/preset-files";
 import {PRESETS_POINT} from "../src/plugins/bots/shared/preset";
 import type {BotPresetDeclaration} from "../src/plugins/bots/shared/preset";
 
-/** 一份预设要带进产物的文件：`from` 是作者目录里的真实路径，`path` 是插件包里的相对路径。 */
+/** 一份预设要带进产物的文件：`from` 是作者目录里的真实路径，`path` 是插件包里的相对路径，`field` 是它来自声明的哪个字段。 */
 interface Planned {
     readonly from: string;
     readonly path: string;
+    readonly field: PresetField;
 }
 
 /** 声明与文件都过了核对的一条预设。 */
 interface Accepted {
     readonly id: string;
     readonly files: ReadonlyArray<Planned>;
-    readonly persona: string;
-    readonly avatar: string;
-    readonly seed: string | null;
-    readonly seedFileCount: number;
 }
+
+/** 少带的文件在一条问题里最多列几个。 */
+const LOST_LISTED = 5;
 
 const byCode = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
 
@@ -70,18 +72,26 @@ async function filesUnder(directory: string, base: string): Promise<string[]> {
     return found.sort(byCode);
 }
 
-/** 声明的路径与种子里每个文件的路径过上传的路径规则：返回第一个不合的说明。 */
-function uploadProblem(declaration: BotPresetDeclaration, seedFiles: ReadonlyArray<string>): {readonly field: string; readonly message: string} | null {
+/**
+ * 全部预设要带的文件合在一起过上传的路径规则，问题记在引入这个路径的那条预设上。同一路径（例如人设放在种子目录里、两条预设共用一个
+ * 头像）只登记一次：是同一个文件，不是撞名。
+ */
+function uploadProblems(accepted: ReadonlyArray<Accepted>): ManifestProblem[] {
+    const problems: ManifestProblem[] = [];
     const paths = new UploadPathSet();
-    const items: Array<[string, string]> = [["persona", declaration.persona], ["avatar", declaration.avatar], ...seedFiles.map((file): [string, string] => ["memorySeed", `${declaration.memorySeed ?? ""}/${file}`])];
-    for (const [field, path] of items) {
-        try {
-            paths.add(path);
-        } catch (error) {
-            return {field, message: error instanceof Error ? error.message : String(error)};
+    const seen = new Set<string>();
+    for (const preset of accepted) {
+        for (const file of preset.files) {
+            if (seen.has(file.path)) continue;
+            seen.add(file.path);
+            try {
+                paths.add(file.path);
+            } catch (error) {
+                problems.push({path: `contributes.${preset.id}`, message: `预设 ${preset.id} 的 ${file.field}：路径不能进插件包：${error instanceof Error ? error.message : String(error)}`});
+            }
         }
     }
-    return null;
+    return problems;
 }
 
 async function sameBytes(left: string, right: string): Promise<boolean> {
@@ -120,15 +130,15 @@ async function buildBots(input: {readonly plugin: string; readonly root: string;
             continue;
         }
         const seedRelative = checked.files.memorySeed === null ? [] : await filesUnder(checked.files.memorySeed, checked.files.memorySeed);
-        const names = uploadProblem(declaration, seedRelative);
-        if (names !== null) {
-            fail(names.field, `路径不能进插件包（nbooke pack 会拒）：${names.message}`);
+        if (checked.files.memorySeed !== null && seedRelative.length === 0) {
+            fail("memorySeed", `${declaration.memorySeed ?? ""} 是空目录，里面没有文件`);
             continue;
         }
-        const files: Planned[] = [{from: checked.files.persona, path: declaration.persona}, {from: checked.files.avatar, path: declaration.avatar}];
-        if (checked.files.memorySeed !== null) for (const file of seedRelative) files.push({from: join(checked.files.memorySeed, ...file.split("/")), path: `${declaration.memorySeed ?? ""}/${file}`});
-        accepted.push({id, files, persona: declaration.persona, avatar: declaration.avatar, seed: declaration.memorySeed ?? null, seedFileCount: seedRelative.length});
+        const files: Planned[] = [{from: checked.files.persona, path: declaration.persona, field: "persona"}, {from: checked.files.avatar, path: declaration.avatar, field: "avatar"}];
+        for (const file of seedRelative) files.push({from: join(checked.files.memorySeed ?? "", ...file.split("/")), path: `${declaration.memorySeed ?? ""}/${file}`, field: "memorySeed"});
+        accepted.push({id, files});
     }
+    problems.push(...uploadProblems(accepted));
     // 有一条没过就不复制：产物不在时没有“带了一半”的状态要解释。
     if (problems.length > 0) return {problems};
 
@@ -149,17 +159,17 @@ async function buildBots(input: {readonly plugin: string; readonly root: string;
     }
     if (problems.length > 0) return {problems};
 
-    // 复制之后数一遍 pack 与安装会带的文件：路径里有 node_modules、.git 段的它们不带，声明的文件会在装上后找不到。
+    // 复制之后数一遍 pack 与安装会带的文件：路径里有 node_modules、.git 段的它们不带，声明的文件会在装上后找不到。每个文件都核对，
+    // 种子目录里正常文件混着这类文件时，少带的那几个也要报。
     const range = await collectCopyRange(await realpath(input.out), null, {});
     if (!range.ok) return {problems: [{path: "", message: `核对预设文件会不会被打包带上失败：${range.detail}`}]};
     const shipped = new Set(range.files);
     for (const preset of accepted) {
-        const fail = (field: string, message: string): void => void problems.push({path: `contributes.${preset.id}`, message: `预设 ${preset.id} 的 ${field}：${message}`});
-        for (const [field, path] of [["persona", preset.persona], ["avatar", preset.avatar]] as const) {
-            if (!shipped.has(path)) fail(field, `${path} 的路径里有 node_modules 或 .git 段，nbooke pack 与安装不会带上它`);
-        }
-        if (preset.seed !== null && !range.files.some((path) => path.startsWith(`${preset.seed ?? ""}/`))) {
-            fail("memorySeed", preset.seedFileCount === 0 ? `${preset.seed} 是空目录，里面没有文件` : `${preset.seed} 里的文件路径都有 node_modules 或 .git 段，nbooke pack 与安装不会带上它们`);
+        for (const field of ["persona", "avatar", "memorySeed"] as const) {
+            const lost = preset.files.filter((file) => file.field === field && !shipped.has(file.path)).map((file) => file.path);
+            if (lost.length === 0) continue;
+            const listed = lost.length > LOST_LISTED ? `${lost.slice(0, LOST_LISTED).join("、")} 等 ${String(lost.length)} 个` : lost.join("、");
+            problems.push({path: `contributes.${preset.id}`, message: `预设 ${preset.id} 的 ${field}：${listed} 的路径里有 node_modules 或 .git 段，nbooke pack 与安装不会带上`});
         }
     }
     return {problems};

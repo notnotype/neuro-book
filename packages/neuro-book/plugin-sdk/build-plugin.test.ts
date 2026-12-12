@@ -577,6 +577,24 @@ describe("bot 预设（bots.presets）", () => {
         expect(existsSync(join(root, "dist/package.json"))).toBe(false);
     });
 
+    it("输出 28：路径规则跨所有预设合在一起核对：两条预设的人设只差大小写时，后一条的 persona 报错", async () => {
+        const root = await authorProject("presetcase", {"a/persona.md": "人设", "a/Persona.md": "人设二", "a/avatar.png": "图"});
+        await writeFile(join(root, "plugin.ts"), PRESETS_PLUGIN("presetcase", [
+            ["acme.presetcase.first", {...BASE_DECLARATION, memorySeed: undefined as unknown as string}],
+            ["acme.presetcase.second", {...BASE_DECLARATION, persona: "a/Persona.md", memorySeed: undefined as unknown as string}],
+        ]));
+        expect(await failure(root)).toEqual([expect.stringContaining("预设 acme.presetcase.second 的 persona：路径不能进插件包：")]);
+    });
+
+    it("输出 28：同一个文件登记多次不算撞名：人设放在记忆种子目录里（运行时接受）与两条预设共用一个头像都能构建，产物里各一份", async () => {
+        const root = await authorProject("presetshared", {"seed/persona.md": "人设", "seed/notes.md": "种子", "a/avatar.png": "图"});
+        await writeFile(join(root, "plugin.ts"), PRESETS_PLUGIN("presetshared", [
+            ["acme.presetshared.inseed", {...BASE_DECLARATION, persona: "seed/persona.md"}],
+            ["acme.presetshared.other", {...BASE_DECLARATION, persona: "seed/persona.md", memorySeed: undefined as unknown as string}],
+        ]));
+        expect((await build(root)).files.filter((file) => !file.startsWith("package"))).toEqual(["a/avatar.png", "seed/notes.md", "seed/persona.md"]);
+    });
+
     it("输出 28：与 Skill 的产物同一路径时按字节判：原样复制的 Skill 文件相同就算同一份；Skill 打包改写过的脚本不同则冲突失败", async () => {
         const skill = {"skills/pdf/SKILL.md": skillMd("pdf"), "skills/pdf/notes/persona.md": "人设", "skills/pdf/notes/avatar.png": "图"};
         const declaration = (seed: string) => ({...BASE_DECLARATION, persona: "skills/pdf/notes/persona.md", avatar: "skills/pdf/notes/avatar.png", memorySeed: seed});
