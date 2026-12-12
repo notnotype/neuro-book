@@ -126,7 +126,8 @@ export const agentSettings = defineSettings("nbook.agent", {
     },
     modelRetries: {
         schema: Type.Integer({minimum: 0, maximum: 20}),
-        default: 10,
+        // 5 次：抖动超过十几秒就停下等用户点继续（harness/runtime.md 输出 117 的出错即关门）；原来是 10。
+        default: 5,
         title: agentText("settings.modelRetries.title"),
         description: agentText("settings.modelRetries.description"),
         layers: ["user"],

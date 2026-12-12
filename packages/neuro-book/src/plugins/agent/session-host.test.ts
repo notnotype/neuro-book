@@ -550,6 +550,48 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         expect(texts.some((text) => text.includes("\n\n"))).toBe(false);
     });
 
+    test("输出 9、50：出错收口且留着不少于两条话时，合并的继续直接 send{replaces} 合成一条：不先 start（出错的那一轮不重发），请求里每句话只出现一次", async () => {
+        const w = await world({"nbook.agent/modelRetries": 0});
+        const base = await started(w);
+        const calls: string[] = [];
+        const sends: {replaces?: unknown[]; input: {text: string}}[] = [];
+        const watched = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "start" || key === "resume") calls.push(String(key));
+            if (key === "send") {
+                return async (input: {replaces?: unknown[]; input: {text: string}}) => {
+                    sends.push(input);
+                    return target.send(input as never);
+                };
+            }
+            return Reflect.get(target, key, receiver);
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: watched});
+        await h.host.open(base.host.sessionId.value!);
+        const hold = endpoint.hold();
+        endpoint.script({status: 503});
+        h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+        await hold.arrived;
+        await until("运行中", () => h.ctx().run.status === "running");
+        for (const text of ["排一", "排二"]) h.host.act({type: "composer.submit", text, delivery: "followup"});
+        await until("都排上", () => h.ctx().composer.queued.length === 2);
+        hold.release();
+        await until("出错并留着", () => h.ctx().composer.resume === "error" && h.ctx().composer.queued.length === 2 && h.ctx().composer.queued.every((item) => item.held !== undefined));
+        const before = endpoint.requests.length;
+
+        endpoint.script("合成的处理了");
+        h.host.act({type: "run.continue"});
+        await until("跑完", () => assistants(h.ctx().messages).at(-1)?.text === "合成的处理了");
+        await idle(h);
+        expect(calls).toEqual([]);
+        expect(sends.at(-1)).toMatchObject({input: {text: "排一\n\n排二"}});
+        expect(sends.at(-1)!.replaces).toHaveLength(2);
+        // 只多一次请求，里面“开始”只一次、两句排队的话各一次（没有先重发失败的那一轮）。
+        expect(endpoint.requests.length - before).toBe(1);
+        const body = JSON.stringify(endpoint.requests.at(-1)!.messages);
+        for (const text of ["开始", "排一", "排二"]) expect(body.split(text)).toHaveLength(2);
+        expect(h.ctx().composer.resume).toBeNull();
+    }, 30_000);
+
     test("输出 50：合并时空着继续被拒不放回合成的文字；结果未知时重发沿用指令 id 与 replaces", async () => {
         const w = await world();
         const base = await started(w);

@@ -22,6 +22,7 @@ import {ADHOC_PROFILE, agentKey, MAIN_PROFILE} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {AgentService} from "./shared/contracts";
 import {agentExtension, agentProfile, agentTool} from "./shared/points";
+import {agentSettings} from "./shared/settings";
 import type {AgentToolImplementation} from "./shared/points";
 import {fakeEndpoint, localModelSettings} from "./testing/endpoint";
 import type {FakeEndpoint} from "./testing/endpoint";
@@ -718,7 +719,13 @@ describe("运行保护的接线（docs/specs/agent/run-guards.md）", () => {
         expect(active).toEqual([["nbook.agent.cost-guard", "active"], ["nbook.agent.loop-guard", "active"]]);
     });
 
-    test("输出 2：缺省重发一次失败的请求；modelRetries 是 0 时不重发", async () => {
+    test("输出 2：modelRetries 缺省 5（run-guards 设置表），范围 0 到 20", () => {
+        const declaration = agentSettings.settings.modelRetries.declaration;
+        expect(declaration.default).toBe(5);
+        expect(declaration.schema).toMatchObject({minimum: 0, maximum: 20});
+    });
+
+    test("输出 2：失败的请求按重发次数重发（这里等一次）；modelRetries 是 0 时不重发", async () => {
         const w = await world(providers());
         const session = await createSession(w);
         const before = endpoint.requests.length;

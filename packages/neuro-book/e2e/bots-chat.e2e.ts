@@ -44,7 +44,7 @@ test.beforeAll(async () => {
     const handle = track(child);
     const [, baseUrl, controlUrl] = await handle.waitFor(/READY (\S+) (\S+)/u);
     endpoint = {...handle, control: controlUrl!, child};
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify(localModelSettings(baseUrl!)));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!), "nbook.agent/modelRetries": 1}));
     server = await startProductServer(stateRoot);
 });
 
@@ -698,4 +698,29 @@ test("bots.md 验收 7：消息视图开着新建的 bot 的主对话时在设�
     expect(await coveredByCover(viewPage)).toBe(true);
     await expect(viewPage.locator("[data-messages-pick-bot]")).toHaveCount(0);
     await context.close();
+});
+
+test("t35：503 用完重发后出错：重发行在、错误块按原因写、没有“重新生成”；空着回车继续，那句话只发一次", async ({page}) => {
+    const before = (await requests()).length;
+    await script({status: 503, headers: {"retry-after": "3"}}, {status: 503, headers: {"retry-after": "3"}});
+    await openBot(page);
+    await send(page, "你好星璃");
+    await expect(chat(page).locator("[data-retry-notice]")).toBeVisible();
+    await expect(chat(page).locator("[data-retry-notice]")).toContainText("模型服务繁忙（503）");
+    await expect(chat(page).getByText("模型服务繁忙（503）。")).toBeVisible();
+    await expect(chat(page).locator("[data-retry-notice]")).toHaveCount(0);
+    await expect(chat(page).locator("[data-agent-composer]")).toHaveAttribute("data-resume", "error");
+    // bot 档不放开“重试”（回退再跑）：消息上没有“重新生成”。
+    const assistant = chat(page).locator(".acv-message[data-role='assistant']").last();
+    await assistant.hover();
+    await expect(assistant.getByRole("button", {name: "重新生成"})).toHaveCount(0);
+    expect((await requests()).length - before).toBe(2);
+
+    await script("我在呢");
+    await input(page).click();
+    await page.keyboard.press("Enter");
+    await expect(chat(page).getByText("我在呢")).toBeVisible();
+    const sent = (await requests()).slice(before);
+    expect(sent).toHaveLength(3);
+    expect(JSON.stringify(sent.at(-1)!.messages).split("你好星璃")).toHaveLength(2);
 });
