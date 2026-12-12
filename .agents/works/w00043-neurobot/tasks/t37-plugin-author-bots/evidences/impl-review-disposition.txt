@@ -1,0 +1,18 @@
+# t37 实现审查的处理（主会话 2026-12-12）
+
+后端（impl-review-backend.txt，8 条：重要 1、建议 7）
+B1 重要 成立，要改：记忆种子目录里每个文件都必须在打包范围内（不是“至少一个”）；坏输入表补“正常文件与 node_modules/.git 段混放”一条，构建与运行时各跑。
+B2 建议 成立，要改：路径规则（大小写撞名等）跨所有预设合在一起核对；整包数量与大小上限不在构建核对，报错文字不写“nbooke pack 会拒”这类没核实的说法。
+B3 建议 成立，要改：人设或头像放在记忆种子目录里时与运行时一致（接受），不误报 memorySeed 路径重复。
+B4 建议 成立，要改：闭包守卫跟随 `nbook/` 别名导入，改成只许列出的模块（白名单）或至少能拦住叶子导入 bots/shared/contracts；build.js 多出的 copy.ts 等是构建期依赖，接受。
+B5 建议 成立，要改：`slash-effect-invalid` 诊断在 written 为 later 时写“会生效”，加用例。
+B6 建议 成立，要改：示例 proofreader 的 Profile 工具只在一处声明；numbers.md 不提这个 bot 没有的 grep。
+B7 建议 成立，要改：README 关于 `pluginText` 与命名空间的说法照实现改。
+B8 建议 成立，同前端 F3：`isSlashEffect` 与构造函数拒纯空白字符串、语言映射里的空串或空白、key 为空的文字引用。
+
+前端（impl-review-frontend.txt，5 条：中 1、低 4）
+F1 中 成立，要改：`conversation.slash.invalidOutput` 内核拦下时命令没有写入，不说“已执行”；改成中性句并给下一步（检查或更新这个插件），中英两份；Spec conversation.md 输出 69 的措辞同步。
+F2 低 成立，要改：session-host 的 notice 分支里不可达的 `text ?? invalidOutput` 删掉，注释同改。
+F3 低 成立，同 B8。
+F4 低 成立，要改：market-presets 场景用自己的数据，不往共享的 MARKET_ITEMS 加行。
+F5 低 成立，要改：补显式 `botPresets: 0` 不显示的用例。

@@ -1,0 +1,78 @@
+oh-my-pi 上游调研：要不要为 Anthropic 内层重发提 issue（只读；2026-12-12）
+仓库 https://github.com/can1357/oh-my-pi ，包路径 packages/ai。读的是 main 最新提交 ec6b512c22（2026-12-12）与 tag v19.5.1。
+搜索范围：仓库 issue 与 PR 的标题、正文、评论关键词搜索，加 git 提交信息检索；不保证穷尽。原始抓取在 /tmp/w00043-t35/gh/ 与 /tmp/w00043-t35/omp-clone/。
+
+一、结论先行
+- 没有人提过“让 Anthropic 路径也能关掉或限制内层重发”。最近的是 #19520（捆绑了三个诉求，被标 enhancement 后关闭）和 #21885（已修，但只在调用点绕开，常量没动）。所以不算重复。
+- 上游对“同一类问题”的态度是积极的：嵌套重发造成请求数相乘，被当作 bug 处理并修了（#19729、#15826 都是 bug 或 p2，当天复现、几天内合入）。但被关掉的“新增可配置项”类请求也不少（#20031、#19534、#13255、#11277 都 NOT_PLANNED 或 stale 关闭）。所以提法要落在“嵌套重发相乘”与“复用现有选项 maxHttpAttempts”上，不要写成“请加一个新的设置项”。
+- 外部 PR 合得很快：最近 60 个合入的 PR 里绝大多数是外部贡献者提的，通常次日由维护者 H4vC 合入。issue 方面机器人 roboomp 会先分级、复现，常常自己开修复 PR。所以对这种十行以内的小改动，直接发 PR 比发 issue 更对路；CONTRIBUTING 还明说“打算自己实现就不要先开 issue”。
+- 建议：值得提，首选发小 PR（要求开发者本人审过 diff 并亲自跑通复现）；若不想自己发 PR，再发草稿里的 issue。理由见第六节。
+
+二、贡献约定（CONTRIBUTING.md、issue 模板）
+- 链接：https://github.com/can1357/oh-my-pi/blob/main/CONTRIBUTING.md
+- 欢迎 PR；目前是“临时向所有人开放”的试行（原先要先获得 vouch，将来可能恢复）。
+- 小改动（修 bug、文档、范围很窄的改进）直接发 PR；大功能、跨包的行为改动先到 Discord 讨论，“GitHub issue 不能代替这类讨论”。
+- “不要为你马上要提交的工作先开 issue”：机器人 robomp 把可执行的 issue 当作待办去做，可能并行动手，浪费算力和维护者时间。要报问题或提出自己不打算实现的工作才开 issue；已有相关 issue 就在 PR 里链接。
+- AI 辅助：允许当工具，不允许无人看管地提交。必须约束范围、逐文件审、亲自跑变更的路径；PR 正文必须有至少一句本人写的话说明改了什么、为什么；“bun check 通过”不算验证，要报告具体复现场景与结果（修 bug 要先复现、再确认不再复现）。违规的 PR 可能被关。
+- PR 模板：What、Why、Testing，以及 bun check、本地测过、CHANGELOG（用户可见改动要写，外部贡献写 PR 链接与贡献者署名）。
+- issue 模板：feature_request.yml 字段为 Description、Use Case、Area、Proposed Solution、Alternatives Considered；bug 用 bug_report.yml（更适合本件，见下）；blank_issues_enabled: true，所以不必套模板。
+- 无 CLA、无 DCO，MIT。
+- 近期对功能请求的实际态度（Nov-Dec 创建的 300 个 enhancement 议题）：150 仍开着、71 COMPLETED、74 NOT_PLANNED、4 DUPLICATE。2026-11-27 有一次集中清理（大批 NOT_PLANNED）。“重发、预算可配置”类里：#20031（把 STREAM_STALL_CONTINUE_MAX_RETRIES 做成设置，11-27 以“有意设上限，不加单独配置项”关闭）、#19534（子代理重试预算，同日以“已有限制足够”关闭）、#13255（暴露 retry.provider.*，stale 关闭）、#11277（同模型重试次数，stale 关闭，尽管提了 PR #11283）。即：新增面向最终用户的设置项通常不被接受；但 StreamOptions 一级、给库调用方用的选项（maxHttpAttempts、providerRetryWait、onProviderRetry、acceptEmptyResponse）是常见的。
+
+三、重发相关的设计历史
+1. maxHttpAttempts 来历：PR #15827（2026-10-16 合入，作者是机器人 roboomp，合入者 H4vC），修 issue #15826“后台记忆提取遇到持续 429 时每个任务发 36 个请求”。当时的拆解：oneshot-retry 3 次 × openai-completions 的 replay-safe 提供方重发 2 次 × 传输层 6 次。修法：给 OpenAI chat-completions 加调用方可设的 HTTP 总预算 maxHttpAttempts，设了就关掉中间那层重发；再给内存提取任务传 3。同一个 PR 里还让 Kimi/Synthetic shim 与 auth-gateway 的调用方选项透传它。
+   - 为什么只给 OpenAI 家族：没有找到明说的理由。从 PR 与 issue 看，只是因为复现点在 OpenAI chat-completions 的三层相乘；Anthropic 不在那次范围里（推断，非记录）。选项注释至今写“OpenAI chat-completions HTTP attempt budget”（packages/ai/src/types.ts:597-601）。
+   - 链接：https://github.com/can1357/oh-my-pi/pull/15827 、https://github.com/can1357/oh-my-pi/issues/15826
+2. PR #14626（开放，2026-10-06，外部贡献者 lysharedfuture，标签 fix、review:p2；最后更新 2026-12-02）：把传输层 6 次与 replay 层相乘（最多 12 次）合成共享预算，新增 StreamOptions.providerMaxAttempts/providerBaseDelayMs/providerTimeoutMs 和 retry.provider.* 设置。
+   - 订正我上一份调研的说法：它并不是只针对 OpenAI 家族。PR 正文明说“Anthropic stream loop charges the same budget per wire attempt”，机器人审查的 blocking 项之一就是 anthropic.ts 里 slowMode 与 strict-tool 恢复分支会在预算耗尽检查之前 continue，导致 providerMaxAttempts:1 仍发第二个请求。所以它碰了 Anthropic，且正好暴露出在 Anthropic 循环里做预算的坑。
+   - 维护者看法：没有维护者本人的评论。只有机器人 roboomp 的审查（P2，“连贯的重发放大修复，但改变默认请求额度并有阻塞问题”，请维护者确认默认值从最多 12 降到 6）。作者 10-08 回复已修，之后无人回应；PR 现在不可合（mergeable_state 未知、与 main 有冲突的迹象，Xytronix 10-30 评论也说“目前与 main 冲突”）。2.5 个月没被合，我的判断是体量大（四个传输层加设置加文档）且改默认值，维护者倾向小而窄的修复（推断）。
+   - 链接：https://github.com/can1357/oh-my-pi/pull/14626
+3. #19729（2026-11-19 报，11-23 修，PR #20215）：自定义 openai-completions 端点恒回 500，一个 prompt 发 132 个请求。机器人当天复现，标 bug、p2；修法是外层 replay 在传输层已放弃的瞬时状态上不再重放。报告者提出的期望（“一层重发，或内层在外层启用时关掉”）被采纳了方向。PR #20215 的说明里还明说：azure-openai-responses 与 openai-responses 仍有同样的重复，没覆盖。
+   - 链接：https://github.com/can1357/oh-my-pi/issues/19729 、https://github.com/can1357/oh-my-pi/pull/20215
+4. onProviderRetry：没有 PR 讨论。是维护者 can1357 在提交 ecb68eb148（2026-12-08，“live connection line to pending replies”，随 v19.4.9 发布）里直接加的，目的是 TUI 在等待回复时显示“提供方重发倒计时”；同一提交加了 stallSignal。只观察、不控制。链接：https://github.com/can1357/oh-my-pi/commit/ecb68eb148 。
+5. Anthropic 为什么写死：没有找到维护者的明确解释。能找到的只有：
+   - 代码注释（anthropic.ts:2185）“The provider loop owns retries.”，客户端层 maxRetries 固定 0，避免与循环相乘；
+   - 机器人在 #19520（2026-11-17）里说：“The Anthropic transport then retries on the same credential up to PROVIDER_MAX_RETRIES = 10 ... The cap is a constant, so retry.* settings don't shorten it.” 即维护者一方知道它是常量、不受 retry.* 影响，并把它当作“现行设计”，没有表示要改；
+   - #21885（2026-12-05）里机器人再次量到“11 次上传、约 49 秒退避”，处理方式是 PR #21888（开放）让自动压缩在有下一个方法时不再重放，没有动常量。
+   - 链接：https://github.com/can1357/oh-my-pi/issues/19520 、https://github.com/can1357/oh-my-pi/issues/21885 、https://github.com/can1357/oh-my-pi/pull/21888
+   - 提交 c365674d51（2026-11-29，can1357，“consolidated anthropic provider helpers and retry flow”，把 anthropic.ts 从 7273 行砍到 5044 行）重排过这段，常量仍是 10。
+
+四、重复与相近的 issue/PR（逐项判断）
+- 无完全重复。搜过 PROVIDER_MAX_RETRIES（6 条，都只是引用常量）、maxHttpAttempts（issue/PR 标题与正文 0 条；只在 #15827 的提交里）、onProviderRetry（0 条）、maxRetries、retry attempts、anthropic 503/529、overloaded、nested retry、retry layers、11 attempts 等。
+- 最相近：#19520（已关，NOT_PLANNED，11-17）：网关场景下 529、503 与短 429 不轮换凭据；其中第一项正是 Anthropic 同凭据重发 11 次，机器人把它归到 #5127（429 重发饿死多账号轮换，已关）与 PR #6389（retry.rotateOnRateLimit）。诉求是“轮换凭据”，不是“调用方控制次数”。
+- #21885（已关 COMPLETED）：Anthropic 远程压缩 ETIMEDOUT，内层 10 次加外层 3 次约 10 分钟；已在调用点修。
+- PR #20885（开放，sjawhar）：给 Anthropic SSE 内 429/529 错误带上响应头，并允许输出前重发；与本需求无冲突，但会碰同一循环，如要发 PR 要注意合并冲突。
+- #19534（已关 NOT_PLANNED）：子代理重试预算，描述了 36 个请求相乘，被判“有限且最终失败，不另加策略”——这是对“最终会失败所以不算 bug”的先例，写 issue 时要强调“调用方自己已有重试策略，库的内层把它放大”，而不是“重试太多”。
+- #9451 “Retry budget exhausted after 10 retries”：用户误会，与本件无关。
+
+五、最新 main 与 v19.5.1 比较、近期有没有人在动
+- Anthropic 重发循环（anthropic.ts main:2939-2962，常量在 971 行）与 v19.5.1 相同：PROVIDER_MAX_RETRIES 仍是 10，无开关；types.ts 里 maxHttpAttempts 注释仍写 OpenAI chat-completions。v19.5.1 之后 34 个提交，碰 anthropic.ts 的只是格式小改，碰 types.ts 的是新增选项（persistent 等），都与重发无关。
+- 近期在动的邻近工作：PR #20885（Anthropic SSE 头与输出前重发，开放，12-04 更新）、PR #21888（压缩不再重放，开放）、#14626（开放、陈旧）。没有人在动“限制 Anthropic 内层次数”。
+- maxHttpAttempts 已在 stream.ts:1545 进入 streamSimple 的公共选项映射（对 Anthropic 路径也已传到 options），所以让 Anthropic 循环读它不需要改映射，只要在 anthropic.ts 里读 options.maxHttpAttempts。
+
+六、建议与理由
+建议：提；形式首选小 PR，其次 issue。
+- 理由一：这是已被维护者认定为 bug 的那一类（嵌套重发使请求数相乘，#19729、#15826 都修了，且修法就是“调用方设了预算就关掉内层”），而 Anthropic 是唯一一个仍没有这个出口的主要提供方；复用现有 maxHttpAttempts 符合他们的修法，不新增设置项，避开 #20031、#19534 那类“不加新配置”的否决理由。
+- 理由二：改动小（循环里把上限从常量改为 options.maxHttpAttempts 存在时取 maxHttpAttempts-1，不存在时仍用 10；onProviderRetry 的 maxAttempts 跟着变），外部小 PR 通常次日合入；#14626 这种大 PR 才会拖。
+- 理由三：issue 的风险：机器人会当作待办去做，可能抢先自己做，也可能按“现行设计”标 enhancement 后进 stale 清理（#19520、#13255 就是这样）；发 issue 后 45 天没动静会被关。若发 issue，要写成 bug/nested-retry amplification 而不是 feature request。
+- 做 PR 时的坑（来自 #14626 的审查）：只改 providerRetryAttempt 计数那一处；别碰 strict-tool、thread、beta 头等 400 后重发的分支（它们是 continue 而不进计数），在 PR 里写明 maxHttpAttempts 只管“同一请求的瞬时错误重发”；加一个用恒回 503 的 Bun.serve 做的测试，断言 maxHttpAttempts:1 时请求数为 1、不设时仍为 11（#20215 的测试可作样板：packages/ai/test/openai-completions-stream-retry-budget.test.ts）；CHANGELOG 要写。CONTRIBUTING 要求 PR 正文有本人写的话并亲自验证。
+- 不依赖上游的本地方案 A（响应头 retry-after 超上限就立刻抛）已能先用，所以提上游不阻塞我们。
+
+七、issue 草稿（英文；不含项目名与个人信息）
+Title: anthropic-messages: provider retry loop is hard-coded to 10 retries; `maxHttpAttempts` is ignored
+
+Body:
+The Anthropic provider loop retries pre-content failures (5xx, 429, transport errors) up to `PROVIDER_MAX_RETRIES = 10` (`packages/ai/src/providers/anthropic.ts`), i.e. up to 11 HTTP requests per stream call. Nothing lowers or disables it: `maxRetryDelayMs` only bounds a server-supplied `retry-after`, and `maxHttpAttempts` is only read by the OpenAI chat-completions path.
+Repro (18.14.0; the constant and loop are unchanged on v19.5.1 and main): a local stub that answers every POST with 503 and no `retry-after`; one `streamSimple()` call with an Anthropic model sends 11 requests and spends ~46 s in backoff before the 503 surfaces.
+For callers that own their own retry policy (session-level retries with their own counter, backoff and UI), this multiplies: N outer attempts x 11 inner requests. It is the same class as #15826 and #19729, which were fixed for OpenAI by letting the caller set a budget.
+Proposal: make `maxHttpAttempts` cap this loop too: `maxHttpAttempts: 1` means no provider-level retry; unset keeps today's 10 retries. (A dedicated `maxProviderRetries` option would also work.) The strict-tools, thread and beta-header resends after a 400 are separate and can stay as they are.
+Compatibility: callers that do not pass the option see no change; `onProviderRetry` would report the configured `maxAttempts`.
+I can send a PR with a regression test if this shape is acceptable.
+
+（说明：最后一句“I can send a PR”只有在开发者愿意发 PR 时保留；否则删掉。“~46 s”与“11 requests”来自 /tmp/w00043-t35/probe 在 18.14.0 上的实测；v19.5.1 与 main 我只读了代码，没有再跑，所以草稿里写的是“常量与循环未变”，没有声称 19.x 上实测。）
+
+八、没查或不确定的
+- 没有读 Discord；CONTRIBUTING 说大改动要先在那里讨论，本件我判断属“小改动”（单文件几行），但维护者怎么认定我不知道。
+- PROVIDER_MAX_RETRIES 最初是哪个提交加的，没查到（git 考古在 8 分钟内没跑完，已中止）；已知的是 2026-11-17 时在 anthropic.ts:1169，早于 11-29 的整理。
+- 其他提供方（bedrock、google、cursor）的重发没有逐个核，未结论。
+- H4vC、roboomp 与 can1357 的角色是从合入记录与 CONTRIBUTING 推断的（H4vC 合外部 PR，can1357 是仓库所有者，roboomp 是仓库的分级与修复机器人）。

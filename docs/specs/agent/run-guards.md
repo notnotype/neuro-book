@@ -32,11 +32,11 @@ owners:
 
 | 设置 | 缺省 | 范围 | 含义 |
 |---|---|---|---|
-| `nbook.agent/modelRetries` | 10 | 整数 0–20 | 模型请求失败后最多重发几次 |
+| `nbook.agent/modelRetries` | 10（planned）改为 5 | 整数 0–20 | 模型请求失败后最多重发几次 |
 | `nbook.agent/toolLoopThreshold` | 5 | 整数 0–100 | 连续多少次重复调用算循环 |
 | `nbook.agent/warnCost` | 0 | 不小于 0，美元 | 费用告警线 |
 | `nbook.agent/maxCost` | 0 | 不小于 0，美元 | 费用上限 |
-| `nbook.models/streamFirstEventTimeoutSeconds` | 300 | 整数 0–3600 | 等第一个事件的时限 |
+| `nbook.models/streamFirstEventTimeoutSeconds` | 300 | 整数 0–3600 | 等第一个事件的时限（planned）到时这次请求按可重发失败处理，连续超时至多重发 1 次（[`harness/runtime.md`](../harness/runtime.md) 输出 62）；本机大模型处理长上下文很慢时调大 |
 | `nbook.models/streamIdleTimeoutSeconds` | 300 | 整数 0–3600 | 流中途没有事件的时限 |
 | `nbook.agent/subagentDepth` | 3 | 整数 1–5 | 子代理最深几层（[`subagents.md`](subagents.md)） |
 | `nbook.agent/subagentsPerSession` | 8 | 整数 1–16 | 一个会话同时在跑的子代理（同上） |
@@ -84,8 +84,8 @@ owners:
 
 | 码 | 含义 | 调用方怎么办 |
 |---|---|---|
-| `cost-limit` | 费用到上限，请求没发 | 调高或关掉 `maxCost` 后 `start` |
-| `tool-call-loop` | 重复调用，提醒后仍没有改 | 用户发新话，或把阈值设 0 |
+| `cost-limit` | 费用到上限，请求没发 | 调高或关掉 `maxCost` 后 `start`（planned）界面：给“继续”，占位写“处理后按回车继续”（[`agent/conversation.md`](conversation.md) 输出 9） |
+| `tool-call-loop` | 重复调用，提醒后仍没有改 | 用户发新话，或把阈值设 0（planned）界面：不给“继续”，只能发新话（[`agent/conversation.md`](conversation.md) 输出 9） |
 
 ## 边界与兼容
 

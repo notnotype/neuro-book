@@ -1,0 +1,49 @@
+# w00043 t35 切片 1 内核实现审查（审查固定在 9c7ef4006；实现 worktree 的 packages/nb-harness 相对它无改动，实际加载的就是这一版）
+# 验证：实现 worktree 跑 retry/buffer/wake 三个测试文件 97 过；在 /tmp/w00043-t35/impl-review/copy（nb-harness 的副本，依赖软链到实现 worktree）跑 src/kernel 680 过、tsc --noEmit 无输出；探针与变异都只在副本里做。
+
+K1 [重要] 回归：tool-call-loop 出错叶子上，用户 resume/release 放行留着的话被“先接着跑”卡死，原来能放行
+位置：packages/nb-harness/src/kernel/run/commands.ts releaseWhileIdle（第 351 行起）与 kit/guards/loop-guard.ts 的 turnStarted 归约（“只有用户的新话解除。start 接着跑时 inputId 是 null”）
+现象：叶子以 tool-call-loop 收口、有一条留着的话时，用户 resume（或 release 那条）：本提交先开 inputId 为 null 的“继续”轮，loop-guard 的 stopped 没解除，拦截层在第一次请求前就拒绝，运行再以 tool-call-loop 出错收口，放行出来的话在收口批里又转回 held，没发出任何请求；基线（83b64fdc7 的 commands.ts）同样的操作用留着的话开新轮，inputId 非空解除 stopped，回复“换个做法”。
+为什么：计划 K1 只对照了“重放失败请求”的代价，没算“内核自己拒绝重发的码”。Spec conversation 输出 9 把 tool-call-loop、thinking-loop、tools-missing、request-invalid 列为不给继续，输出 50 表第 139 行“空闲，只有留着的话，空着继续（少于两条）走 resume{mode: keep}”正好落在这类叶子上：界面在这种叶子上走 resume，用户永远放不出那条话，只有 send 新话或两条以上合并（send{replaces}）才能出去。
+如何核实：副本里 src/kit/guards/probe-loop-resume.test.ts（loopGuard 阈值 3，6 次重复调用得 tool-call-loop；宿主 enqueue followup 留着；用户 resume）。本提交输出 result 为 error/tool-call-loop、new requests 0、buffer 里那条仍是 held；把 commands.ts 换成 83b64fdc7 的版本再跑，result 为 completed“换个做法”、new requests 1、buffer 空。
+建议改法：二选一。(a) lastChat 记下 runEnded 的 error.code，releaseWhileIdle 里 last.end 是 error 且码属于内核自己必定再拒的集合（至少 tool-call-loop，与界面的不继续码表同源）时不接着跑，走“用放行的话开新运行”；(b) 放行出来的话存在时让 loop-guard 在 inputReleased 或取走就绪的话时解除 stopped。并补一例：tool-call-loop 叶子上用户 resume 放行留着的话得到回复。
+
+K2 [建议] 用户接着跑别人开的出错运行后，运行开启者变成用户，父会话 start 随即 not-allowed，子代理的父会话也不再被通知
+位置：commands.ts continueDrafts 末尾 runStarted 带 byField(issuer)；state/kernel-state.ts runStarted 归约把 lastChat.by 换成新的发出者
+现象：父会话开的子会话运行因 503 出错，用户 resume 接着跑、再次出错，之后父会话身份的 start 得 not-allowed（探针 src/kernel/run/probe-owner.test.ts 输出 parent start: {"ok":false,"code":"not-allowed"}）。subagents/children.ts 的 #follow 只等父会话开的那次 runId，用户接着跑的新运行没人跟，父会话拿不到它的结果。
+为什么：这是“用户接着跑中断的运行”的既有行为，不是本提交新引入；但出错比中断常见得多，本提交又把用户续出错的做成正路，所以影响面变大。计划与 Spec 输出 4、106 都没写“用户接着跑之后开启者归用户”。
+如何核实：见探针；对 interrupted 叶子换成同样步骤得到相同结果（基线即如此）。
+建议改法：不改内核也行，但在 Spec 输出 106 写明这一点，并让子代理计划里记一条（用户在子会话里继续出错的运行之后，父会话要用 agent_send 带 message；#follow 不跟随）。若要改内核，可让继续运行的 runStarted 带 continues: <原 runId>，开启者沿用原来的。
+
+K3 [建议] 变异证据 M9 无效：mutations.txt 里 M9 “exit=1 fails=0”是语法错误，不是测试抓到
+位置：/tmp/w00043-t35/mutate.py 的 M9，替换成 `=> {attempt: retries, max: policy.maxRetries}`，箭头函数体变成块语句，bun 报 Expected ";" but found ":"
+现象：该变异没有真正跑起来，“retry 的 attempt/max 不会出现 2/1”这条的否定证据缺失。
+如何核实：我在副本里把它改成 `=> ({attempt: retries, max: policy.maxRetries})` 重跑 retry.test.ts：3 例失败（连续第二次超时不再重发、超时 503 超时、ctx.model 一例），所以用例是有效的，只是证据文件不对。
+建议改法：把 M9 的替换文字加括号重跑，更新 mutations.txt；M1 在文件里仍是补测试之前的 fails=0，补测试后的复跑结果也写进去（我复跑：用 “一律 interrupted-or-error” 变异，buffer.test.ts 的“运行是会话或宿主自己开的、出错了…”一例失败，被抓到）。
+
+K4 [建议] retry.test.ts“maxRetries 小于 1 时上限跟着小”名不副实，retryProgress 里的 Math.min(policy.maxRetries, 1) 不可达
+位置：retry.ts retryProgress；retry.test.ts 第二例
+现象：该例只测 maxRetries 为 0 时根本不重发。只要走到写 retry 进度，retryDelay 已保证 retries < maxRetries，所以 maxRetries ≥ 1，min(maxRetries, 1) 恒为 1；loop.ts 与 model-call.ts 都是读一次 policy 同时传给 retryDelay 与 retryProgress，也不会出现中间被改小。测试名与 Spec 输出 65 的 “min(maxRetries, 1)” 描述了一个无法观察到的差别。
+为什么：无法观察的分支写进 Spec 与测试名，以后读的人会找不到对应的用例。
+建议改法：retryProgress 的 max 直接写 FIRST_EVENT_TIMEOUT_RETRIES，Spec 输出 65 改成“上限（1）”；测试改名为“maxRetries 为 0 时首事件超时也不重发”。
+
+K5 [建议] 公开文档没跟：api/host.ts 与 CHANGELOG
+位置：packages/nb-harness/src/kernel/api/host.ts 第 44 行 resume 的文档注释仍是“空闲时开运行或接着跑中断与暂停的运行”；packages/nb-harness/CHANGELOG.md 的 [Unreleased] 没有这两项行为变化
+现象：用户身份的 resume、release 现在也接着跑出错的运行，SessionApi 使用方会因此多发一次失败的请求；首事件超时连续第二次不再重发。两项都是用这个包的宿主看得到的行为。
+建议改法：注释加一句“用户身份还接着跑出错的（会话与宿主不接）”；CHANGELOG 的 [Unreleased] 加“改动”两条。
+
+K6 [建议，从代码推断，未验证] 停止受理与出错收口撞在一起时，stoppedBy 不记，用户的 resume 会接着跑一次“被停止的”运行
+位置：settle.ts 第 117 行 stoppedBy 只在 reason === "aborted" 时写；loop.ts end() 先 await core.queue.drain() 再 settle
+现象：最终出错分支 end("error") 在 drain 的 await 期间，用户的 abort 被受理（stop 不为 null、门按 stopped 关）时，runEnded 是 error 且没有 stoppedBy。canContinue 对用户恒真，所以本提交之前 start 就能接着跑，现在用户的 resume、release 也会接着跑，违背“被停止的不接”。窗口很窄。
+建议改法：记为已知限制即可；若要收口，stop 不为 null 时 runEnded 一律带 stoppedBy，continuableEnded 对 stoppedBy 的用户停止一律不放行放行类指令。
+
+## 仔细检查后没有发现问题的方面
+- 首事件超时计数的四个清零或计数点：loop.ts 里只有 5 处 continue，360（溢出压缩后）、372（可重发失败）、386（空回复）已逐个对到清零或更新，429、437 都在写下回复之后；工具调用之后的下一次请求从写下回复处清零；modelCaller 与 complete() 各自的局部计数先 retryDelay 再 nextTimeouts，顺序正确；变异 M4 到 M8、M10 到 M12 我对源码核过替换位置，M9 的有效版本我自己复跑了。
+- retry 的 attempt/max：timeouts 只在 retryDelay 放行后加一且上限为 1，所以不会出现 2/1；超时、503、超时写成 1/1、2/10、1/1，符合 Spec 输出 65。retry-after 只出现在服务商错误路径，首事件超时失败不带，二者不相交；空回复重发清零计数，且不动 retries（与基线一致）。
+- 发出者分流：user 用 interrupted-or-error，session 与 host 用 interrupted；被停止（aborted）三个发出者的放行类指令都不接；start 仍是 any；推迟到收口的 resume 路径没改且有用例（堵住“不接着跑出错那一轮”）。工具不重放、请求以工具结果结尾有用例。
+- 3 号重点：wake.ts、canWake、门（gateDraft 经 userRunsChat：继续运行的 runStarted 对用户不带 by，开门）都没改；wake.test.ts 三处改写没有掩盖回归（第 218 行那例换成正常结束的叶子后仍走 114 末句的分支，被停止的叶子那例覆盖“门关着、带唤起”，出错叶子上另有新例覆盖“接着跑并带提醒”）；子代理父会话仍是 session 发出者，start 走 any，resume 走 interrupted，与基线相同。
+- 测试：用真实内核与本机端点（503 重发用完后 start，请求体里那句话只出现一次）；buffer.test.ts 对旧例的改写守住了“出错后留着的话最终被处理”这个原意并加了先后断言；M2、M3 的否定断言都有变异抓到。
+
+## 各级数量
+阻断 0；重要 1（K1）；建议 5（K2 到 K6）。
+探针与副本：/tmp/w00043-t35/impl-review/copy/packages/nb-harness/src/kit/guards/probe-loop-resume.test.ts、src/kernel/run/probe-owner.test.ts（副本里的 commands.ts 与实现 worktree 的 HEAD 一致）。

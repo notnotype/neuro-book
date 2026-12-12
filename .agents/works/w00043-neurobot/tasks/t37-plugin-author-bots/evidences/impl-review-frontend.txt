@@ -1,0 +1,36 @@
+# w00043 t37 前端实现审查（范围 51ad8f9fb..HEAD 的前端部分）
+已跑：bun test agent/locales.test.ts（2 过）、session-host.test.ts -t 斜杠命令（7 过）、vitest run src/plugins/plugins（148 过）。未改工作树，没做变异（只读），变异相关结论为读代码推断。
+
+## 1. 中 | 文案 | agent/locales/{zh-CN,en-US}.json 的 conversation.slash.invalidOutput；agent/web/session-host.ts SLASH_FAILURE_KEYS
+现象：同一句“/x 已执行，但插件交回的内容有问题，结果没有显示”同时挂在两类不同的事上。
+为什么：服务端效果读不懂时（remote.ts slash-effect-invalid）命令确已执行、写入可能已生效；但内核自己的 slash-command-invalid-output（nb-harness kernel/session/slash.ts:258-262，在 #write 之前就 fail）是“值不是 JSON、超过 16 KiB、写了没声明的事件、reject 形状错”，这些情形整批写入被丢弃，没有任何东西“没显示”，而 reject 形状错时命令其实是想拒绝执行。用户读到“已执行”会去会话里找结果或以为写入生效，找不到也不知道怎么办。另外整句没有下一步（谁该处理：插件作者？该看哪里？），用户只能看着一句没法行动的话；“不引导重试”是对的，但可以指向“检查或更新这个插件”。计划风险一节已写“两者对用户都是已执行、结果没有显示”，但这是把两种事实不同的情形合并造成的不精确，不是已验证的取舍。
+如何核实：读 slash.ts:258-262、335-345（outputs.invalid）、377-395（returnedValue）；这些路径都在 #write 之前返回。
+建议改法：二选一。(a) 文案改成不断言“已执行”的中性句，例如“/{{name}} 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件”；(b) 把内核码另给一个键（“/{{name}} 没有完成：插件交回的内容有问题”），只在服务端效果读不懂这一支用“已执行”。两种都补一个下一步。属开发者已定的 Spec 措辞（conversation.md 输出 69）时，作为措辞复议项交开发者，不必强改。
+
+## 2. 低 | 死代码与误导注释 | agent/web/session-host.ts 约 1946-1950（notice 分支的 `text ?? agentText("conversation.slash.invalidOutput")`）
+现象：该兜底分支不可达。isSlashEffect 的 notice 判断（isNoticeText：非空字符串、isTextRef、非空 isLocaleMap）是 isText 的子集，所以到达 notice 分支的值 scopedText 一定非 null。注释“只会出在旧服务端放过的值上”不成立：旧服务端放过的值已被上面的 isSlashEffect 兜底拦掉。
+为什么：(1) 计划把它当作 F1 的第二道防线并写进变异清单，实际没有任何用例能覆盖它（session-host.test.ts 的 `done: {kind:"notice", text:42}` 在上一步 isSlashEffect 就被拦，走的不是这个分支），所以删掉这个 `??` 也不会有测试红；(2) 误导后来的读者以为存在“过了校验仍读不出文字”的路径。
+如何核实：读 shared/slash-effect.ts 的 isNoticeText 与 nb-ui/src/text/index.ts 的 isText；把该分支改成 `text!` 重跑 bun test session-host.test.ts -t 斜杠命令，仍应全过（推断，未改工作树跑）。
+建议改法：改成 `const text = scopedText(...)!` 加一句说明为什么非空，或直接当类型收窄（让 scopedText 对 SlashNoticeText 返回非空 Text），删掉兜底与注释。
+
+## 3. 低 | 边界 | shared/slash-effect.ts isNoticeText（前端兜底与服务端共用）
+现象：`{kind:"notice", text:{"en-US":""}}`、`text:"   "`、`text:{kind:"text",key:""}` 都被 isSlashEffect 放行（已用 bun 探针核实：前两种 true；空 key 文字引用 true）。浏览器会走 notice 分支，show(空文字) 换掉“正在执行”，composer 里 `composer.notice !== undefined` 为真，渲染出一条空白的说明（AgentConversationComposer.vue:531）。
+为什么：这正是 F1 要杜绝的“读不出文字却静默清掉正在执行”；`{"en-US":""}` 比空字符串更隐蔽，SDK 的 slashNotice 构造函数也同样放行，构造期不会抛 RangeError。空语言映射被拒但映射里的空值被收，判据不一致。
+如何核实：用 isSlashEffect({kind:"notice",text:{"en-US":""}}) 得 true；resolveLocaleMap 对它得 ""。
+建议改法：isNoticeText 对语言映射要求至少一项且所有值非空字符串（字面字符串可 trim 后非空）；文字引用要求 key 非空。属于边角，收益小，若开发者不要可记为已知限制。
+
+## 4. 低 | Lab 场景 | agent 无关：plugins/web/lab/PluginsPageFixture.vue（market-presets、MARKET_ITEMS）与 fixtures.ts 的 market-presets-english
+现象：(1) “market-presets” 的已装插件与市场源两张表与“market-results”逐字相同，场景只在 fixtures.ts 里登记了英文一个；(2) 新的 example.persona 被加进全场景共享的 MARKET_ITEMS，market-results、market-states、market-add、market-stale 等所有带 shufang 源的场景都多出一行，而注释写成“market-presets 场景用它”；(3) market-results-english 现在已经含这一行，market-presets-english 与它除场景名外没有区别。
+为什么：既有场景的取证画面悄悄变了（行数、“Browse 8 plugins”），而新场景并没有隔离出自己要看的东西；截图（PluginsPage__market-presets-english__390x1300）与实现一致，Persona 行在 390 宽被截成“Server code, 2 Agent tools, 1 profile, and 1 bot …”，已知项，不重复。
+如何核实：对比 PluginsPageFixture.vue 第 105-106、296-297 行与 308-318 行；截图 Browse 计数为 8。
+建议改法：删掉 market-presets 的重复表，让 market-results-english 直接承担这条取证（在 fixtures.ts 的 label 里写明含 bot 预设行）；或把 persona 行做成只在 market-presets 场景出现（按 base 过滤）。
+
+## 5. 低 | 测试 | PluginsPage.dom.test.ts、PluginMarketPage.dom.test.ts 的“没有预设不写”
+现象：否定断言只覆盖“键不存在”（`contributes: base`），没有覆盖显式 `botPresets: 0`。实现是 `> 0` 判断，若被改成 `!== undefined`，显式 0 会写出“0 个 bot 预设”，两处否定断言仍过。
+为什么：计划第 6 节要求“0 不写键”类否定断言有变异证明；服务端确实不会发 0（summarizeContributions），所以这只是前端防御面的缺口，风险低。非零用例与次序用例本身是真的（给了 1、2 个，toContain 含 Profile 之后的整句，zh 与 en 单复数各一），否定断言的另一半“不含 bot 预设”也不会空过，因为同行的 Profile 文字在。
+如何核实：把 plugin-status.ts:247-255 的 `> 0` 临时改成 `!== undefined` 后重跑 vitest，应当仍全过（推断，未跑）。
+建议改法：在“没有预设”用例里加一项 `{...base, botPresets: 0}`，断言不含 bot 预设。
+
+## 汇总
+重要 0、中 1、低 4、合计 5。
+未发现问题的重点项（已核对）：en-US 的 `_one`/`_other` 与 zh-CN `_other` 键齐全，与既有计数键同构，plugins 文案没有 `contrib.botPresets` 同名分组冲突；“bot 预设”在 CLI、插件页 zh、市场行三处同词，en 的 “bot preset(s)” 与 bots 插件的 “Bot”/“Preset” 用词一致；服务端交回失败码时浏览器只显示一次、不再兜底第二次（兜底只在 ok 路径）；`later` 与读不懂同时出现时只显示读不懂，`value:null` 与 undefined 都只显示 later，用例 `nope`、`weird` 能区分这两条路径；host 命令不走 pluginCommand，不会被误兜底。
