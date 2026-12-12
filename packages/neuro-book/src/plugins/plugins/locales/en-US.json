@@ -371,7 +371,12 @@
             "remove": "Remove",
             "removeLabel": "Remove {{name}}",
             "problemsTip_other": "The last refresh skipped {{count}} invalid entries",
-            "problemsTip_one": "The last refresh skipped {{count}} invalid entry"
+            "problemsTip_one": "The last refresh skipped {{count}} invalid entry",
+            "summaryMarkets_other": "{{count}} marketplaces",
+            "summaryMarkets_one": "{{count}} marketplace",
+            "summaryStale_other": "{{count}} stale",
+            "summaryFailed_other": "{{count}} failed to refresh",
+            "moreLabel": "More actions: {{name}}"
         },
         "state": {
             "unavailable": "Not open yet",
@@ -423,7 +428,7 @@
             "cancelLabel": "Cancel fetching {{name}} ({{market}})",
             "installed": "Installed",
             "installedElsewhere": "The installed copy came from another source",
-            "needsNewApp": "Requires a newer NeuroBook"
+            "needsNewApp": "Needs newer app"
         },
         "empty": {
             "noSource": "No marketplace available",

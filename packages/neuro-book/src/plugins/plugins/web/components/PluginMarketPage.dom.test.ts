@@ -7,6 +7,7 @@
 import {flushPromises, mount} from "@vue/test-utils";
 import type {VueWrapper} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {nextTick} from "vue";
 
 import type {MarketSearchItem, MarketStatusWire} from "nbook/plugin-platform/shared/market-types";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
@@ -304,6 +305,37 @@ const marketRow = (key: string): HTMLElement => q(`[data-plugin-market-row="${ke
 const result = (id: string, market: string): HTMLElement => q(`[data-plugin-market-result="${id}"][data-plugin-market-result-market="${market}"]`)!;
 const rowState = (key: string): string => clean(marketRow(key).querySelector("[data-plugin-market-state-text]")?.textContent);
 const rowButton = (key: string, attribute: string): HTMLElement => marketRow(key).querySelector<HTMLElement>(`[${attribute}]`)!;
+
+/** 市场源一节默认收起：点摘要行展开（已展开的不动）。 */
+async function expandSources(): Promise<void> {
+    const toggle = q("[data-plugin-market-sources-toggle]")!;
+    if (toggle.getAttribute("aria-expanded") !== "true") toggle.click();
+    await flushPromises();
+}
+
+const keyDown = (target: Element, name: string): void => {
+    target.dispatchEvent(new KeyboardEvent("keydown", {key: name, bubbles: true, cancelable: true}));
+};
+
+/** 像用户那样打开某一行的“更多”菜单（焦点在按钮上按↓），菜单画在 body 下；返回带这个属性的菜单项文字。 */
+async function moreItem(key: string, attribute: "data-plugin-market-toggle" | "data-plugin-market-remove"): Promise<HTMLElement> {
+    const button = rowButton(key, "data-plugin-market-more");
+    button.focus();
+    keyDown(button, "ArrowDown");
+    for (let index = 0; index < 8; index += 1) await nextTick();
+    return q(`[${attribute}]`)!;
+}
+
+/** 菜单项是否停用：菜单项根上没有 `aria-disabled` 或 `data-disabled` 就是可点。 */
+const itemDisabled = (label: HTMLElement): boolean => {
+    const item = label.closest("[role=menuitem]")!;
+    return item.hasAttribute("data-disabled") || item.getAttribute("aria-disabled") === "true";
+};
+
+async function chooseMore(key: string, attribute: "data-plugin-market-toggle" | "data-plugin-market-remove"): Promise<void> {
+    (await moreItem(key, attribute)).closest<HTMLElement>("[role=menuitem]")!.click();
+    await flushPromises();
+}
 /** 停用的按钮上悬停说明写在外面包着它的元素上（停用的按钮自己收不到悬停）。 */
 const reasonOf = (button: HTMLElement): string => button.closest("[title]")?.getAttribute("title") ?? "";
 
@@ -339,9 +371,77 @@ describe("市场页：入口、市场源与刷新", () => {
         expect(fake.calls.filter((call) => call.startsWith("refresh"))).toEqual([]);
     });
 
+    it("市场源平时只剩一行摘要：每个源一枚状态点、市场数，旧副本与刷新失败的个数为 0 时不写；点摘要展开各行", async () => {
+        await open(registry([BUILTIN]), markets([status("official", {pluginCount: 1}), SHUFANG]));
+        await openMarket();
+        const toggle = q("[data-plugin-market-sources-toggle]")!;
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        expect(clean(q("[data-plugin-market-sources-summary]")!.textContent)).toBe("2 个市场");
+        expect(qa("[data-plugin-market-summary-dot]").map((dot) => dot.getAttribute("data-plugin-market-summary-dot"))).toEqual(["fresh", "fresh"]);
+        expect(q("[data-plugin-market-row]")).toBeNull();
+        expect(q("[data-plugin-market-add]")).toBeNull();
+
+        toggle.click();
+        await flushPromises();
+        expect(toggle.getAttribute("aria-expanded")).toBe("true");
+        expect(qa("[data-plugin-market-row]")).toHaveLength(2);
+        expect(q("[data-plugin-market-add]")).not.toBeNull();
+        toggle.click();
+        await flushPromises();
+        expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        await vi.waitFor(() => expect(q("[data-plugin-market-row]")).toBeNull());
+    });
+
+    it("摘要写旧副本与刷新失败的个数，状态点按各源的状态；停用与尚未开放的是空心点", async () => {
+        await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE, BROKEN_FAILED]));
+        await openMarket();
+        expect(clean(q("[data-plugin-market-sources-summary]")!.textContent)).toBe("4 个市场 · 1 个旧副本 · 1 个刷新失败");
+        expect(qa("[data-plugin-market-summary-dot]").map((dot) => dot.getAttribute("data-plugin-market-summary-dot"))).toEqual(["unavailable", "fresh", "stale", "failed"]);
+        await expandSources();
+        expect(marketRow("official").querySelector("[data-plugin-market-dot]")!.getAttribute("data-plugin-market-dot")).toBe("unavailable");
+        expect(marketRow("broken").querySelector("[data-plugin-market-dot]")!.getAttribute("data-plugin-market-dot")).toBe("failed");
+    });
+
+    it("读列表的过程中可用数也是 0，但不能因此展开：读完有可用市场时保持收起", async () => {
+        const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
+        const release = fake.deferNext("list");
+        await open(registry([BUILTIN]), fake);
+        await openMarket();
+
+        release();
+        await flushPromises();
+        expect(q("[data-plugin-market-sources-toggle]")!.getAttribute("aria-expanded")).toBe("false");
+        expect(q("[data-plugin-market-row]")).toBeNull();
+    });
+
+    it("没有可用市场时读完列表就自动展开；读的过程中不展开；展开之后可用数变成 1 也不自动收起", async () => {
+        const fake = markets([OFFICIAL_CLOSED]);
+        const release = fake.deferNext("list");
+        await open(registry([BUILTIN]), fake);
+        await openMarket();
+        // 还在读：此时可用数也是 0，但不能展开。
+        expect(q("[data-plugin-market-sources-toggle]")).toBeNull();
+
+        release();
+        await flushPromises();
+        expect(q("[data-plugin-market-sources-toggle]")!.getAttribute("aria-expanded")).toBe("true");
+        expect(q("[data-plugin-market-row]")).not.toBeNull();
+
+        // 去添加一个第三方市场：可用数从 0 变 1，正在看的行不消失。
+        q("[data-plugin-market-add]")!.click();
+        await flushPromises();
+        await typeInto(inputIn("[data-plugin-market-add-input]"), "https://new.example.org/index.json");
+        await submitAddForm();
+        await gone("[data-plugin-market-add-dialog]");
+        expect(clean(q("[data-plugin-market-summary]")!.textContent)).toContain("1 个可用市场");
+        expect(q("[data-plugin-market-sources-toggle]")!.getAttribute("aria-expanded")).toBe("true");
+        expect(q("[data-plugin-market-row=\"official\"]")).not.toBeNull();
+    });
+
     it("四种市场源状态各写各的文字，状态也在行上；失败原因写在这一行上，服务端详情只在悬停提示里", async () => {
         await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE, BROKEN_FAILED]));
         await openMarket();
+        await expandSources();
 
         expect(rowState("official")).toBe("尚未开放");
         expect(marketRow("official").getAttribute("data-plugin-market-state")).toBe("unavailable");
@@ -359,13 +459,19 @@ describe("市场页：入口、市场源与刷新", () => {
         expect(marketRow("broken").querySelector("[data-plugin-market-state-text]")!.closest("[title]")!.getAttribute("title")).toContain("索引不是合法 JSON");
         // 官方尚未开放：刷新没有意义，按钮停用并说明原因。
         expect(rowButton("official", "data-plugin-market-refresh").hasAttribute("disabled")).toBe(true);
-        expect(marketRow("official").querySelector("[data-plugin-market-remove]")).toBeNull();
-        expect(marketRow("shufang").querySelector("[data-plugin-market-toggle]")).toBeNull();
+        // 官方市场的菜单只有停用或启用，第三方的只有移除。
+        expect(await moreItem("official", "data-plugin-market-toggle")).not.toBeNull();
+        expect(q("[data-plugin-market-remove]")).toBeNull();
+        keyDown(document.activeElement ?? document.body, "Escape");
+        await flushPromises();
+        expect(await moreItem("shufang", "data-plugin-market-remove")).not.toBeNull();
+        expect(q("[data-plugin-market-toggle]")).toBeNull();
     });
 
     it("市场的名字：官方写“官方市场”，第三方写索引里的名字，没有名字写 key，搜索结果上是同一个写法", async () => {
         await open(registry([BUILTIN]), markets([status("official", {pluginCount: 1}), SHUFANG, NAMELESS]));
         await openMarket();
+        await expandSources();
 
         const names = qa("[data-plugin-market-name]").map((element) => clean(element.textContent));
         expect(names).toEqual(["官方市场", "书坊插件集", "plain"]);
@@ -376,6 +482,7 @@ describe("市场页：入口、市场源与刷新", () => {
     it("市场源行写地址与插件数：第三方写索引地址与“N 个插件”，官方尚未开放写“—”（没有数）", async () => {
         await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
         await openMarket();
+        await expandSources();
 
         const rowText = (key: string): string => clean(marketRow(key).textContent);
         expect(rowText("shufang")).toContain(SHUFANG_URL);
@@ -403,6 +510,7 @@ describe("市场页：入口、市场源与刷新", () => {
         const reg = registry([BUILTIN]);
         await open(reg, fake);
         await openMarket();
+        await expandSources();
         const listsBefore = reg.calls.filter((call) => call === "list").length;
 
         rowButton("mirror", "data-plugin-market-refresh").click();
@@ -418,6 +526,7 @@ describe("市场页：入口、市场源与刷新", () => {
         const fake = markets([OFFICIAL_CLOSED, MIRROR_STALE]);
         await open(registry([BUILTIN]), fake);
         await openMarket();
+        await expandSources();
         fake.answerNext("refresh", {ok: true, value: {results: [{key: "mirror", ok: false, code: "market-unreachable", detail: "连不上 mirror.example.org"}]}});
 
         rowButton("mirror", "data-plugin-market-refresh").click();
@@ -435,6 +544,7 @@ describe("市场页：入口、市场源与刷新", () => {
         const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
         await open(registry([BUILTIN]), fake);
         await openMarket();
+        await expandSources();
         fake.answerNext("refresh", {ok: false, code: "markets-file-failed", detail: {detail: "EACCES"}});
 
         rowButton("shufang", "data-plugin-market-refresh").click();
@@ -457,23 +567,21 @@ describe("市场页：入口、市场源与刷新", () => {
         const fake = markets([status("official", {pluginCount: 1}), SHUFANG]);
         await open(registry([BUILTIN]), fake);
         await openMarket();
+        await expandSources();
         expect(result("example.official-one", "official")).not.toBeNull();
-        const toggle = (): HTMLElement => rowButton("official", "data-plugin-market-toggle");
-        expect(clean(toggle().textContent)).toBe("停用");
+        expect(clean((await moreItem("official", "data-plugin-market-toggle")).textContent)).toBe("停用");
 
-        toggle().click();
-        await flushPromises();
+        await chooseMore("official", "data-plugin-market-toggle");
 
         expect(fake.calls).toContain("setOfficialEnabled false");
         expect(rowState("official")).toBe("已停用");
-        expect(clean(toggle().textContent)).toBe("启用");
+        expect(clean((await moreItem("official", "data-plugin-market-toggle")).textContent)).toBe("启用");
         expect(q('[data-plugin-market-result="example.official-one"]')).toBeNull();
 
-        toggle().click();
-        await flushPromises();
+        await chooseMore("official", "data-plugin-market-toggle");
 
         expect(fake.calls).toContain("setOfficialEnabled true");
-        expect(clean(toggle().textContent)).toBe("停用");
+        expect(clean((await moreItem("official", "data-plugin-market-toggle")).textContent)).toBe("停用");
         expect(result("example.official-one", "official")).not.toBeNull();
     });
 
@@ -481,15 +589,14 @@ describe("市场页：入口、市场源与刷新", () => {
         const fake = markets([status("official", {pluginCount: 1}), SHUFANG]);
         await open(registry([BUILTIN]), fake);
         await openMarket();
+        await expandSources();
         const release = fake.deferNext("refresh");
 
         rowButton("shufang", "data-plugin-market-refresh").click();
         await flushPromises();
 
         const guarded = [
-            rowButton("official", "data-plugin-market-toggle"),
             rowButton("official", "data-plugin-market-refresh"),
-            rowButton("shufang", "data-plugin-market-remove"),
             q("[data-plugin-market-add]")!,
             result("example.hello", "shufang").querySelector<HTMLElement>("[data-plugin-market-install]")!,
         ];
@@ -497,18 +604,28 @@ describe("市场页：入口、市场源与刷新", () => {
             expect(button.hasAttribute("disabled")).toBe(true);
             expect(reasonOf(button)).toContain("正在刷新");
         }
-        // 点不动的按钮不会发出请求：被挡的写操作没有静默丢掉的路径。
-        rowButton("official", "data-plugin-market-toggle").click();
-        await flushPromises();
+        // “更多”菜单里的写操作也停用，悬停说明写原因。
+        for (const [key, attribute] of [["official", "data-plugin-market-toggle"], ["shufang", "data-plugin-market-remove"]] as const) {
+            const label = await moreItem(key, attribute);
+            expect(itemDisabled(label)).toBe(true);
+            expect(reasonOf(label)).toContain("正在刷新");
+            // 点不动的菜单项不会发出请求：被挡的写操作没有静默丢掉的路径。
+            label.closest<HTMLElement>("[role=menuitem]")!.click();
+            await flushPromises();
+            keyDown(document.activeElement ?? document.body, "Escape");
+            await flushPromises();
+        }
         expect(fake.calls.filter((call) => call.startsWith("setOfficialEnabled"))).toEqual([]);
+        expect(q("[data-plugin-market-remove-dialog]")).toBeNull();
 
         release();
         await flushPromises();
 
-        for (const button of [rowButton("official", "data-plugin-market-toggle"), rowButton("shufang", "data-plugin-market-remove"), q("[data-plugin-market-add]")!, rowButton("official", "data-plugin-market-refresh")]) {
+        for (const button of [q("[data-plugin-market-add]")!, rowButton("official", "data-plugin-market-refresh")]) {
             expect(button.hasAttribute("disabled")).toBe(false);
         }
         expect(reasonOf(q("[data-plugin-market-add]")!)).toBe("");
+        expect(itemDisabled(await moreItem("shufang", "data-plugin-market-remove"))).toBe(false);
     });
 });
 
@@ -620,8 +737,9 @@ describe("市场页：添加与移除", () => {
         const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
         await open(registry([BUILTIN]), fake);
         await openMarket();
+        await expandSources();
 
-        rowButton("shufang", "data-plugin-market-remove").click();
+        await chooseMore("shufang", "data-plugin-market-remove");
         await flushPromises();
 
         const dialog = q("[data-plugin-market-remove-dialog]")!;
@@ -640,9 +758,10 @@ describe("市场页：添加与移除", () => {
         const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
         await open(registry([BUILTIN]), fake);
         await openMarket();
+        await expandSources();
         fake.answerNext("remove", {ok: false, code: "markets-file-failed", detail: {detail: "EACCES"}});
 
-        rowButton("shufang", "data-plugin-market-remove").click();
+        await chooseMore("shufang", "data-plugin-market-remove");
         await flushPromises();
         expect(q("[data-plugin-market-remove-dialog] [data-alert-failure]")).toBeNull();
         q("[data-plugin-market-remove-dialog] [data-alert-confirm]")!.click();
@@ -658,6 +777,7 @@ describe("市场页：浏览、搜索与从市场安装", () => {
     it("结果的四种状态：可安装、已安装、可更新、不兼容（另有待生效的安装）", async () => {
         await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
         await openMarket();
+        await expandSources();
 
         const hello = result("example.hello", "shufang");
         expect(hello.querySelector("[data-plugin-market-install]")).not.toBeNull();
@@ -672,7 +792,7 @@ describe("市场页：浏览、搜索与从市场安装", () => {
 
         const future = result("example.future", "shufang");
         expect(future.querySelector("[data-plugin-market-incompatible]")).not.toBeNull();
-        expect(clean(future.querySelector("[data-plugin-market-incompatible]")!.textContent)).toBe("要求更新的 NeuroBook");
+        expect(clean(future.querySelector("[data-plugin-market-incompatible]")!.textContent)).toBe("需要新版应用");
         expect(future.querySelector("button")).toBeNull();
         expect(future.textContent).toContain("3.0.0");
 
@@ -1043,13 +1163,14 @@ describe("英文界面", () => {
     it("市场页的文字、复数与名字都走英文目录", async () => {
         await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE]), "en-US");
         await openMarket();
+        await expandSources();
 
         expect(clean(q("[data-plugin-market-summary]")!.textContent)).toBe("2 marketplaces available · 8 plugins");
         expect(rowState("official")).toBe("Not open yet");
         expect(rowState("mirror")).toMatch(/^Refresh failed: .+\. Using the copy from /u);
         expect(clean(marketRow("official").querySelector("[data-plugin-market-name]")?.textContent)).toBe("Official marketplace");
         expect(clean(result("example.reader", "shufang").querySelector("[data-plugin-market-updatable]")!.textContent)).toBe("Update to 1.2.0");
-        expect(clean(result("example.future", "shufang").querySelector("[data-plugin-market-incompatible]")!.textContent)).toBe("Requires a newer NeuroBook");
+        expect(clean(result("example.future", "shufang").querySelector("[data-plugin-market-incompatible]")!.textContent)).toBe("Needs newer app");
     });
 });
 
@@ -1190,6 +1311,7 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
         const {deliver, busyNotices} = await openWithLink(fake, null, {later: true});
         await openMarket();
+        await expandSources();
         const release = fake.deferNext("refresh");
         rowButton("shufang", "data-plugin-market-refresh").click();
         await flushPromises();
@@ -1204,7 +1326,8 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         const fake = markets([OFFICIAL_CLOSED, SHUFANG]);
         const {deliver, busyNotices} = await openWithLink(fake, null, {later: true});
         await openMarket();
-        rowButton("shufang", "data-plugin-market-remove").click();
+        await expandSources();
+        await chooseMore("shufang", "data-plugin-market-remove");
         await flushPromises();
         expect(q("[data-plugin-market-remove-dialog]")).not.toBeNull();
         await deliver(LINK);
@@ -1224,6 +1347,7 @@ describe("市场页：外部链接添加市场（plugin-marketplace 输出 17、
         const reg = registry([BUILTIN]);
         const {deliver, busyNotices} = await openWithLink(fake, null, {later: true, registry: reg});
         await openMarket();
+        await expandSources();
         q("[data-plugin-market-add]")!.click();
         await flushPromises();
         await typeInto(inputIn("[data-plugin-market-add-input]"), "https://mine.example.org/index.json");

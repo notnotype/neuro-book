@@ -308,6 +308,7 @@ const MARKET_SOURCES: Readonly<Record<string, MarketStatusWire[]>> = {
     "market-add": [OFFICIAL_CLOSED, SHUFANG],
     "market-results": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE],
     "market-states": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE, BROKEN_FAILED],
+    "market-summary": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE, BROKEN_FAILED],
     "banned": [OFFICIAL_CLOSED, SHUFANG],
 };
 const CONTRIB = {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0} as const;
@@ -402,10 +403,12 @@ const page = ref<{$el: Element} | null>(null);
 let stopWatching: (() => void) | null = null;
 const STEPS: Readonly<Record<string, readonly string[]>> = {
     "market-unavailable": ["[data-plugins-market-entry]"],
-    "market-stale": ["[data-plugins-market-entry]"],
-    "market-add": ["[data-plugins-market-entry]", "[data-plugin-market-add]"],
+    // 有可用市场时市场源一节默认收起，要看各行与“添加市场…”先点摘要行展开；没有可用市场时读完自动展开，再点会收起。
+    "market-stale": ["[data-plugins-market-entry]", "[data-plugin-market-sources-toggle]"],
+    "market-add": ["[data-plugins-market-entry]", "[data-plugin-market-sources-toggle]", "[data-plugin-market-add]"],
     "market-results": ["[data-plugins-market-entry]"],
-    "market-states": ["[data-plugins-market-entry]"],
+    "market-states": ["[data-plugins-market-entry]", "[data-plugin-market-sources-toggle]"],
+    "market-summary": ["[data-plugins-market-entry]"],
 };
 onMounted(() => {
     const steps = [...(STEPS[base] ?? [])];

@@ -358,7 +358,11 @@
             "enableLabel": "启用 {{name}}",
             "remove": "移除",
             "removeLabel": "移除 {{name}}",
-            "problemsTip_other": "最近一次刷新跳过了 {{count}} 个不合格的条目"
+            "problemsTip_other": "最近一次刷新跳过了 {{count}} 个不合格的条目",
+            "summaryMarkets_other": "{{count}} 个市场",
+            "summaryStale_other": "{{count}} 个旧副本",
+            "summaryFailed_other": "{{count}} 个刷新失败",
+            "moreLabel": "更多操作：{{name}}"
         },
         "state": {
             "unavailable": "尚未开放",
@@ -409,7 +413,7 @@
             "cancelLabel": "取消获取 {{name}}（{{market}}）",
             "installed": "已安装",
             "installedElsewhere": "已安装的是来自别处的同名插件",
-            "needsNewApp": "要求更新的 NeuroBook"
+            "needsNewApp": "需要新版应用"
         },
         "empty": {
             "noSource": "没有可用的市场源",

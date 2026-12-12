@@ -43,6 +43,8 @@ export const fixtures: LabFixture[] = [
             {id: "market-unavailable-english", label: "市场：官方尚未开放，英文界面", input: {props: {locale: "en-US"}}},
             {id: "market-stale", label: "市场：刷新失败用旧副本（点“刷新”看再次失败）", input: {props: {locale: "zh-CN"}}},
             {id: "market-states", label: "市场：四种状态各一行（尚未开放、最新、旧副本、失败）", input: {props: {locale: "zh-CN"}}},
+            {id: "market-summary", label: "市场：市场源收起，只剩一行摘要（状态点、市场数、旧副本与刷新失败的个数）", input: {props: {locale: "zh-CN"}}},
+            {id: "market-summary-english", label: "市场：市场源摘要，英文界面", input: {props: {locale: "en-US"}}},
             {id: "market-add", label: "市场：添加市场的警告（地址里写 bad 看失败写在框里）", input: {props: {locale: "zh-CN"}}},
             {id: "market-add-english", label: "市场：添加市场的警告，英文界面", input: {props: {locale: "en-US"}}},
             {id: "market-results", label: "市场：搜索结果含不兼容、已装、可更新与待生效", input: {props: {locale: "zh-CN"}}},
