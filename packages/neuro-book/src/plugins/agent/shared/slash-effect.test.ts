@@ -28,9 +28,15 @@ describe("命令交回的界面效果（conversation.md 输出 69）", () => {
         expect(rejected.map((value) => [JSON.stringify(value) ?? "undefined", isSlashEffect(value)])).toEqual(rejected.map((value) => [JSON.stringify(value) ?? "undefined", false]));
     });
 
-    test("notice 的文字判断与 nb-ui 的 isText 一致，只在“空字符串、空语言映射”上更严", () => {
-        const samples: unknown[] = ["字", "", {kind: "text", key: "a.b"}, {kind: "text"}, {"en-US": "x"}, {}, {"zh-CN": 1}, 7, null, undefined, [], ["x"], {kind: "text", key: 3}];
-        const empty = (value: unknown): boolean => value === "" || (typeof value === "object" && value !== null && !Array.isArray(value) && Object.keys(value).length === 0);
+    test("notice 的文字判断与 nb-ui 的 isText 一致，只在“空白字符串、空语言映射与映射里的空白项、空键的文字引用”上更严", () => {
+        const samples: unknown[] = ["字", "", "  ", {kind: "text", key: "a.b"}, {kind: "text", key: ""}, {kind: "text"}, {"en-US": "x"}, {"en-US": ""}, {"en-US": "x", "zh-CN": " "}, {}, {"zh-CN": 1}, 7, null, undefined, [], ["x"], {kind: "text", key: 3}];
+        const blank = (value: unknown): boolean => typeof value === "string" && value.trim() === "";
+        const empty = (value: unknown): boolean => {
+            if (blank(value)) return true;
+            if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+            if ((value as {kind?: unknown}).kind === "text") return blank((value as {key?: unknown}).key);
+            return Object.keys(value).length === 0 || Object.values(value).some(blank);
+        };
         for (const sample of samples) expect([sample, isSlashEffect({kind: "notice", text: sample})]).toEqual([sample, isText(sample) && !empty(sample)]);
     });
 
@@ -45,6 +51,13 @@ describe("命令交回的界面效果（conversation.md 输出 69）", () => {
         expect(() => slashNotice({})).toThrow(RangeError);
         expect(() => slashSubmit("")).toThrow(RangeError);
         expect(() => slashOpenSession("")).toThrow(RangeError);
+        // 纯空白、语言映射里的空白项、空键同样在构造时就拒（审查 B8）。
+        expect(() => slashNotice("   ")).toThrow(RangeError);
+        expect(() => slashNotice({"en-US": ""})).toThrow(RangeError);
+        expect(() => slashNotice({"zh-CN": "好", "en-US": " "})).toThrow(RangeError);
+        expect(() => slashNotice(textRef(""))).toThrow(RangeError);
+        expect(() => slashSubmit(" \n ")).toThrow(RangeError);
+        expect(() => slashOpenSession("  ")).toThrow(RangeError);
     });
 
     test("构造函数的返回值直接就是命令能交回的值（内核的 JsonValue）：类型对照，靠 typecheck 钉住", () => {
