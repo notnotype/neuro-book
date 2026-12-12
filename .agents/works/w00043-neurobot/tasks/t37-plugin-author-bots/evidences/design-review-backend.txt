@@ -1,0 +1,66 @@
+# w00043 t37 后端、SDK、构建与文档部分设计审查（只读，审的是 plan-copy.md）
+
+## 1. 重要 / 构建与安装合同不一致 / 3.3 与 6 的 bots.md 新-1
+位置：计划 3.3“复用 check，目录递归复制”；src/plugins/bots/backend/presets.ts 的 check 与 seedProblem；src/plugin-platform/backend/copy.ts 的 walk 与 ALWAYS_EXCLUDED。
+现象：check 与 seedProblem 对“目录存在、文件数不超限”就放行，0 个普通文件的记忆种子目录也合格。而 nbooke pack 与 nbook plugin install 的复制范围只收集普通文件（copy.ts walk 只 add 文件），并且路径里任何一段是 node_modules 或 .git 都被排除（ALWAYS_EXCLUDED）。所以：构建产物的 dist 里有空的 preset/memory/ 目录，构建与 nbooke dev 都过；打成包或装上之后目录没了，运行时 check 报“记忆种子不是插件包里的目录”，写 bots.preset-invalid——正是本 Task 要消除的那种“只写服务端日志的静默失败”。声明在 node_modules/.git 段下的头像、人设同理（构建过、装上后“不是普通文件”）。
+为什么是问题：计划的验收只说“缺文件、越界、链接、超限、扩展名”，这几类之外还有“构建能看到、安装不带”的一类；本地没有 .gitkeep 的空目录在 git 里也不存在，所以作者在自己机器上构建通过、CI 上才发现。
+如何核实：已跑 /tmp/w00043-t37/probe-run.ts：dist 下建空 preset/memory 与 preset/seed/node_modules/a.md，collectCopyRange(dist, null, {}) 只返回 package.json。
+建议改法：botsBuild 的复制步骤里把“种子目录至少有一个会被带上的普通文件”与“声明的路径任一段不是 node_modules、.git”作为构建期检查（Spec 输出 1 的运行时核对也可同步加“种子至少一个文件”，让两边仍是同一份函数）；验收加这两条的用例。
+
+## 2. 重要 / 漏处理 Spec 已写的规则 / 3.3、6
+位置：计划 3.3 第二条、3.3 第三条（复制幂等）、第 6 节验收映射；docs/specs/bots/bots.md 输出 1 首句“同一个预设 id 有两份声明时两份都不接受”；nb-runtime/src/plugins/contracts.ts:372 的 duplicate-contribution。
+现象：计划的构建期核对列了 schema、validate、id 前缀、文件，没有“同一预设 id 两份声明”。nb-runtime/src/plugin-manifest 的读取与构建只查入口 id、贡献点 id、服务 id 等重复，不查贡献 id 重复（grep 重复/duplicate 只有这些），所以 descriptor 与入口里各写一份同 id 的 bots.presets 时，构建与 nbooke dev 都过，运行时两份都被拒、预设不可用。
+另：3.3 的“相同来源同一目标跳过、不同来源同一目标报错”只在同一步内能跟踪来源；botsBuild 排在 skillsBuild 之后，看到 out 里已有的文件时不知道它是 Skill 步骤原样复制的还是打包改写的（skills-build 会把 JS/TS 打成单文件）。“与 Skill 目录重叠”的幂等没有可执行的判据。
+如何核实：grep -n "重复" packages/nb-runtime/src/plugin-manifest/read.ts build.ts，无贡献 id 重复的检查；plugin-sdk/skills-build.ts 的 copySkill 对 .js/.ts 打包改写。
+建议改法：构建期对同 capability 的贡献 id 去重并报错（带 contributes.<id>）；与 Skill 目录重叠时直接按“目标已存在即冲突”处理（比较字节相同才算同来源，否则报错），不写“相同来源”这种无法判定的说法；验收映射补这两条。
+
+## 3. 重要 / 验收映射缺口 / 第 6 节与 3.3 的“不变量”
+位置：计划第 6 节，第 3.3 节“不变量”，第 9 节风险第二条。
+现象：计划自己立了几条不变量与行为，验收映射里没有对应用例：
+ (a) 构建期 schema 不合、名字不合 normalizeBotName、id 不以插件 id 加点开头、同 id 重复（见发现 2）——只有“文件类”五项；
+ (b) “构建期与运行时同一份函数”只在风险里说“用同一组坏输入”，没有落成共享的坏输入表，也没有变异检查（把 build 里的 check 换成宽松副本要有用例红）；
+ (c) ContributionSummary 的旧包说明、旧索引、带多余字段都能读：映射只写 package-format.test.ts，没有写“没有 botPresets 的旧 info 仍通过 parsePackageInfo；带 botPresets 的新 info 被旧形状的 schema 读取也通过”；
+ (d) “nbooke dev 的构建同样带预设文件”映射到 dev.test.ts 一条：该文件起的是真实 SDK tarball、真实 nbook 命令行与监管进程（dev.test.ts 头注释），负载与耗时都重，而被验证的只是 dev.ts 调同一个 buildPlugin；build-plugin.test.ts 里 dev 选项那一条已经覆盖同一件事。
+为什么是问题：S2 的自跑验证里点名了 dev.test.ts，每次都要建 SDK 与 CLI；而真正新增的分支（(a)(b)）没有用例，变异检查清单里也没有。
+建议改法：补 (a)(b)(c) 用例；(d) 改为 build-plugin.test.ts 的 dev 选项用例，dev.test.ts 只在确实改了 dev.ts 时跑。
+
+## 4. 建议 / SDK 约定 / 3.1、3.2
+位置：计划 3.2“签名 botPreset(...)”与 3.1；src/sdk/files.ts 头注释“规则同 index.ts：只再导出已有实现”；plugin-sdk/pack.ts 的 entryExports（读语法树里的 export … from，生成 docs/exports.md）。
+现象：计划没说 botPreset 定义在哪。src/sdk/*.ts 的约定是只再导出，助手函数在内置插件的 shared 里（agentSkills 在 plugins/agent/shared/points.ts:229）。若把 botPreset 直接写在 src/sdk/bots.ts，entryExports 只认 export {…} from 语句，docs/exports.md 与应用内 Agent 读到的 docs://builtin/sdk/docs/exports.md 里 /bots 的“值”会显示“无”，而 sdk.test.ts 的运行时导出表仍会过，没人发现。BOT_PRESETS_POINT 是 PRESETS_POINT 的改名导出，也要用 export {PRESETS_POINT as BOT_PRESETS_POINT}，entryExports 取 element.name.text，写法要对。
+如何核实：读 pack.ts 的 entryExports；对照 src/sdk/agent.ts 对 agentSkills 的写法。
+建议改法：3.1 的 preset.ts 里放 botPreset（与常量），src/sdk/bots.ts 只再导出；pack.test.ts 加一条断言 exports.md 的 /bots 一节含 botPreset。
+
+## 5. 建议 / 复用的边界 / 3.1、3.3
+位置：计划 3.1 末句“构建在应用源码里跑，不受闭包限制”，3.3 “把 backend/presets.ts 的 check 导出”。
+现象：(a) plugin-sdk 引应用内置插件后端内部件有先例（skills-build.ts 引 plugins/agent/backend/skills/package，architecture.test.ts 只禁产品代码引 plugin-sdk，方向合规），但“构建在应用源码里跑”不准确：随包的 build.js 是 rolldown 打出来的（pack.ts 的 tools 一步），presets.ts 与 contracts.ts 的闭包都会被打进 SDK 的 build.js，包括 botsContract（defineRemoteService）与 PresetTable。以后 presets.ts 多引服务、诊断之类的运行时依赖，build.js 与 build.d.ts 悄悄变大或在作者机器上起不来，没有测试守。(b) 现有 check 的失败原因只带路径、不带字段名（“x 不是插件包里的普通文件”“人设要是 Markdown 文件”），计划 3.3 示例 message 是“avatar：preset/avatar.png …”，要字段名就得改 check 的返回形状，连带 bots.preset-invalid 的 reason 文本与 presets.test.ts 断言，计划没列。
+如何核实：presets.ts 的 check 返回 {ok:false, reason}，reason 不含字段；pack.ts 约 550 行 tools 的 input 是 plugin-sdk/build.ts 与 cli.ts。
+建议改法：把 check、sizedFile、seedProblem 拆到一个只依赖 node:fs、shared/preset.ts 的叶子文件（如 backend/preset-files.ts），presetsPoint 与 normalizeBotName 也跟着放进叶子或让叶子不依赖 contracts.ts；check 的结果改为带 field；pack.test.ts 或 architecture.test.ts 加一条“build.js 不含 botsContract/PresetTable”的守卫（至少给出为什么不需要）。
+
+## 6. 建议 / 路径规则不一致 / 3.3
+位置：计划 3.3；nb-plugin-format/src/plugin-upload.ts 的 uploadPathProblem（Windows 保留名、结尾点或空格、:<>"|?*、单段 255 字节、整条 1024 字节、NFC 与大小写撞名）。
+现象：运行时 check 与构建期复用的 check 只验声明里三个路径的形态，不验种子目录里各文件的名字。nbooke pack 与 zip 解包、上传文件夹都用 uploadPathProblem（archive.ts、package-format 的 checkPackageRange），所以含 “a:b.md”、“con.md”、结尾带点、大小写撞名的种子文件构建与 dev 都过，pack 才失败（或在 Windows 与 macOS 上装出撞名）。
+为什么是问题：计划期望“出错在构建期看到原因”，这一类要等到 pack。
+如何核实：plugin-sdk/plugin-package.ts 第 3 步 checkPackageRange；构建期没有调用。
+建议改法：botsBuild 复制每个文件前对相对路径跑 uploadPathProblem（nb-plugin-format 已是 SDK 的依赖链），或在 Spec 里写明“路径合规由 pack 兜底”并在 README 里提一句。
+
+## 7. 建议 / 斜杠效果构造函数的可用性 / 3.4 与验证
+位置：计划 3.4；src/plugins/agent/web/session-host.ts:111-115 SLASH_EFFECT（notice 的 text 是 Type.Unknown，submit 与 open-session 的字符串 minLength 1）；nb-harness/src/kernel/api/slash.ts:20 SlashText、:76 SlashReturn。
+现象：(a) slashSubmit("")、slashOpenSession("") 能编译，产物过不了 schema，界面仍显示读不懂——构造函数正是为了消除这类静默失败，却不拦；(b) SlashReturn 不动，作者直接写 {value:{kind:"notice", text:5}} 照常编译，F10 的失败方式对不用构造函数的人原样存在；SDK 也不导出 SlashEffectSchema 或判断函数，第三方在自己的 bun test 里没法断言“我的命令返回值界面读得懂”（计划为 F10 补的 /proof 断言只在仓库内部场景里）；(c) “类型对照测试”：bun test 不做类型检查，赋给 {value?: JsonValue} 编得过只能靠 bun run typecheck，测试文件要写成被 tsc 覆盖并带 satisfies 或 @ts-expect-error，验收映射里没有这一条的落点；(d) text 的类型：SlashText 含联合与可选字段 ns?、params?，在 exactOptionalPropertyTypes 下能否赋给 JsonValue 计划已承认没验证。
+如何核实：(a) 读 SLASH_EFFECT 定义；(c) src/architecture 之外的类型测试惯例见 backend tsc 也查测试文件。
+建议改法：构造函数里对空串抛错（或在类型上收窄），同时从 /agent 再导出 SlashEffectSchema（或 isSlashEffect），README 的“8 行写法”里给出断言；类型对照写成 typecheck 覆盖的 .ts 文件并在验收映射里点名。
+
+## 8. 建议 / 类型检查范围遗漏 / 3.2、3.6
+位置：计划 3.2“要改”清单只写 tsconfig.json 与 tsconfig.web.json 的 paths；packages/neuro-book/tsconfig.web.json 的 include 与 exclude。
+现象：tsconfig.web.json include 了 src/sdk 与 plugin-sdk/examples/plugins/*/plugin.ts 和 */shared，并按名字排除用 /agent 的示例（exclude 里 skill-pack、word-stats）与 src/sdk/agent.ts。proofreader 的 plugin.ts 引 /bots 与 /agent，shared/contracts 很可能引 /agent，必须同样排除；src/sdk/bots.ts 是否需要排除也没有判断。计划没列，S5 的 bun run typecheck 才会炸。skill-pack/plugin.ts 头注释就是为这件事写的。
+如何核实：读 tsconfig.web.json 的 exclude 与 plugin-sdk/examples/plugins/skill-pack/plugin.ts 头注释。
+建议改法：3.2 与 3.6 的“要改”清单补 tsconfig.web.json 的 exclude 加 plugin-sdk/examples/plugins/proofreader（及 bots.ts 的判断）。
+
+## 9. 建议 / 摘要字段细节 / 3.5
+位置：计划 3.5；nb-plugin-format/src/package-format.ts:30-53、:89-96、marketplace-format.ts:171、nb-site-market/src/collect/checker.ts:290 的 storedInfo。
+现象与核实：我核对了兼容性，结论是加可选字段确实兼容：ContributionSummarySchema 是默认开放的 Type.Object，parsePackageInfo 的 Value.Check 保留多余键，marketplace-format 把 info.contributes 整个带过，官方市场 storedInfo 也整个存 contributes，nb-site-* 与 inventory 里没有拿它与清单重算对比。没发现旧包、旧索引、旧市场读不了的路径。留下的是两个细节：(a) 计划没定 summarizeContributions 对没有预设的插件是写 botPresets: 0 还是不写：写 0 会让 nbooke pack 产出的 nbook-plugin.json 对所有旧插件多一个键（计划里“预期不变”的 plugins.e2e、fake-market.ts:147 与 Lab 夹具里写死的 contributes 对象不受类型影响，但 toEqual 之类的快照会）；不写则 count 与展示要处理 undefined；(b) “旧客户端不拒”的论据只靠 TypeBox 缺省开放，没有测试钉住，以后有人给摘要加 additionalProperties:false 就静默破坏。
+建议改法：定为“0 也不写”或“总写”并写进 Spec；package-format.test.ts 加“旧形状 info 与带多余键的 info 都能读”两条。
+
+## 汇总
+未发现问题的方面：ContributionSummary 的旧包、旧索引与市场侧兼容（发现 9 已核实无阻断）；plugin-sdk 引应用内部件的依赖方向（skills-build.ts 有先例，architecture.test.ts 只禁产品代码引 plugin-sdk，不违规）；PLUGIN_API_SINCE（全是新增，不动正确）；SlashReturn 不动因此现有插件编译不受影响；dev 监视会因 preset 文件改动重建（dev-watch.ts 只忽略 dist 等）；场景 11 所需的 pluginPackagesKey 装配在 bots.test.ts:498 已有写法，可行。
+各级数量：阻断 0，重要 3（1、2、3），建议 6（4 到 9）。
+有效发现编号：1 到 9。

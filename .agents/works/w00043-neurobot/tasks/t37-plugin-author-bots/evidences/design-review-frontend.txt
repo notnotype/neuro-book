@@ -1,0 +1,85 @@
+【前端设计审查：w00043 t37】对象：plan-copy.md 的 3.4 界面部分、3.5 摘要展示、3.6 README“做一个 bot”。只读，未跑 vitest（审查时负载 98）。
+
+--- 发现 1 ---
+严重程度：高
+类别：遗漏（静默失败没有堵完）
+位置：计划 3.4“界面”与 session-host.ts:111-115 的 SLASH_EFFECT、:1953（notice 分支）
+现象：计划只在 `Value.Check(SLASH_EFFECT, value)` 失败时换新文案并记诊断；并把 SLASH_EFFECT 原样挪成 `SlashEffectSchema`。但 notice 的 `text` 是 `Type.Unknown()`，`{kind:"notice", text: 42}`、`{kind:"notice", text: {msg:"x"}}` 这类值能通过校验，随后 `scopedText()` 因 `isText` 为假返回 null，:1953 的 `show(scopedText(...) ?? later)` 变成 `show(null)`：输入框上方的“正在执行 /proof”被清掉，什么也不显示，也没有诊断。这正是作者体验报告 F10 的症状（命令跑了、界面没反应），只是换了个输入。
+为什么：计划把“读不懂”等同于“schema 不过”，而真正的可读性判据有两层（形状 + 文字能否被 `isText` 认）。SDK 的 `slashNotice(text)` 构造函数只能防住用构造函数的作者，README 同时教三种写法，手写 `{kind:"notice", text:…}` 的人仍会踩。另外 `text: ""`（空串）算 Text，会画出一条只有图标的空说明。
+如何核实：看 session-host.ts:1898-1901 与 1951-1954；`isText` 在 packages/nb-ui/src/text/index.ts:58，只认 string、TextRef、LocaleMap。把 session-host.test.ts:4443 附近“weird”命令的返回值改成 `{kind:"notice", text: 42}`，现状下 notice 被清空且没有 report。
+建议改法：新的 `SlashEffectSchema` 里 notice 的 `text` 用 `Type.Unsafe`/自定义校验接 `isText` 且 `minLength` 非空；或在 :1953 `scopedText` 返回 null 且 `later` 也为 null 时走同一条“读不懂”分支并记诊断。验收里加这一例，并做变异（让 text 放宽成 Unknown）证明用例会红。
+
+--- 发现 2 ---
+严重程度：中
+类别：文案（给谁看）
+位置：计划 3.4 新键 `conversation.slash.invalidEffect`“/{{name}} 交回的结果界面读不懂”；zh-CN.json:353 起的 slash 组
+现象：这句话是写给插件作者的内部口径，用户读到的是：“结果”“界面读不懂”都是系统内部说法，既不说命令有没有执行，也没有下一步。按 ui-development SKILL 第三节第 5 条（不写解释内部处理的话）与审查固定检查第 2 条（错误写清对象与下一步）不过。更实质的是，走到这个分支时 `result.ok` 已为真，命令已经执行完、`written` 也可能已写入（见 :1938 之后）；旧文案“出错了”会让用户重试，新文案没说“已执行”，同样会诱导重试，而 /proof 这类命令重试会重复写 memory。计划里也没有给 en-US 的措辞，只说“两份目录”。
+为什么：用户能做的只有两件事：别重试、把问题告诉插件作者。诊断细节（具体是什么值）该进浏览器诊断，不进这句话。
+如何核实：看 session-host.ts:1938-1944 的顺序：`!result.ok` 分支在前并 return，Value.Check 在 `result.ok` 之后。
+建议改法：用户文案写动作与归属，例如 zh「/{{name}} 已执行，但插件交回的结果无法显示」（可带插件名，`plugin` 变量在 pluginCommand 里已有，用显示名或 id 都行），en「/{{name}} ran, but the plugin's result can't be shown」；作者向的原因（期望三种形状）只放在诊断与 README。计划里 en-US 措辞要写进 3.4，由 locales 测试核对占位符一致（`name`）。
+
+--- 发现 3 ---
+严重程度：中
+类别：诊断可达性
+位置：计划 3.4“经 deps.report('slash-effect-unreadable', …) 记浏览器诊断”；验收映射第 6 节
+现象：浏览器诊断的出口只有 console（nb-host/src/web/diagnostics/console-exporter.ts，Spec runtime/diagnostics.md 写“浏览器使用宿主 console，不要求落盘”），不进服务端 logs/、也不进会话日志。作者报告 F10 的原话是“我 grep 了 state 的 logs/ 与 session.jsonl，没有任何诊断”。按计划实现后，作者照旧 grep 日志仍然什么也没有；要打开 DevTools 看 console 的 `agent.slash-effect-unreadable` 才有。计划与 README 大纲都没有告诉作者去哪里看。对照：同一路径上的 `slash-command-threw` 与 `slash-command-invalid-output` 内核都会写服务端诊断（nb-harness/src/kernel/session/slash.ts:254、:260），只有“效果读不懂”落到浏览器，两类失败的诊断位置不一致。
+为什么：该 Task 的期望是“出错时在构建期或界面上看到原因”。界面文案按发现 2 不能带细节，诊断又只在 console，作者没有入口。
+如何核实：读 console-exporter.ts 全文（只调 console.warn/error）；grep README 大纲 3.6 里“控制台”“诊断”零命中。
+建议改法：二选一并写进计划：(a) README“命令的返回值”一节明写“效果读不懂时看浏览器控制台里的 `agent.slash-effect-unreadable`，data 里有命令名与结果摘要”；(b) 更好：把校验放到服务端（返回值在服务端已经拿到），不过那要动内核边界，属于“改上游”的候选，写进待确认由开发者定。另外 `source: {plugin: descriptor.id}` 恒为 nbook.agent，所以 data 里的 `plugin` 字段要保留。摘要内容可能含用户正文（notice 文字），console 不落盘问题不大，但计划里“不含超长内容”应改成“截断且只在 console”。
+
+--- 发现 4 ---
+严重程度：中
+类别：版式（窄屏与英文）
+位置：计划 3.5；PluginMarketPage.vue:442 与 :929-937（`.market-result-row__sub` 单行 nowrap + ellipsis）；PluginDetail.vue、PluginConfirmDialog.vue:302（`overflow-wrap:anywhere`，可换行）
+现象：市场列表行里“发布者 · 贡献摘要”是一整行省略号截断。bot 预设会带服务端代码、工具、Profile，英文摘要典型长度 “Server code, 2 Agent tools, 1 profile, 1 bot preset” 约 50 字符，再加发布者名，390 宽下必然被省略号吃掉末尾，而新增项恰好排在最后。用户在市场里做取舍时看不到这一项；`:title` 悬停在触屏上没有。确认框与详情页是可换行的，没有这个问题。计划没有给出这一项排在哪个位置，也没提 Lab/截图。这是从代码推断，未在浏览器量过。
+为什么：SKILL 第三节第 7 条要求：文字放在单行截断的区域，Lab 至少登记一个英文场景并按 390 截图。计划 3.5 的验证只有 dom 与 locales 测试。
+如何核实：Lab 里登记一个 `{serverCode:true, agentTools:2, profiles:1, botPresets:1}` 的英文市场行，390 宽截图；或在 dom 里断言整行文字含 “bot preset” 只能证明文字在 DOM，证明不了可见。
+建议改法：计划明确次序（建议紧接 profiles 之后，与 Profile 同属 Agent 能力）；市场行的截断是已有取舍，若开发者认为 bot 预设必须可见，则让 `botPresets` 在 `contributionsText` 里排在 `profiles` 之前、或市场行允许两行；至少加一个 390 英文截图场景。
+
+--- 发现 5 ---
+严重程度：中
+类别：文案目录（复数）与测试盲区
+位置：计划 3.5“locales（zh-CN、en-US 各一键 contrib.botPresets）”；plugins/locales/en-US.json:243-255；locales.test.ts:196-204、ENGLISH_ONE:148-155
+现象：现有的计数键都是复数成对：en-US 写 `xxx_one` 与 `xxx_other`，zh-CN 写 `xxx_other`。计划写“各一键”。若 en-US 只写 `contrib.botPresets`: "{{count}} bot presets"，1 个预设时显示 “1 bot presets”。现有 locales 测试“数量键”只对已带后缀的键检查成对，不带后缀的键不检查，所以这个错误测试过得去；ENGLISH_ONE 也要手动加一行 `contrib.botPresets_one`。
+为什么：测试盲区使错误能合入；而且 PluginsPage.dom.test.ts 现有用例里 skills、profiles 全是 0（:42、:74、:571、:688），没有任何用例断言过“某个计数为 1 的英文单数”，“plugins 页 dom 与 locales 测试”这个验收项目前没有一条具体用例对应。
+如何核实：读 locales.test.ts 的 “数量键” 一例与 `grep -n "profiles:" PluginsPage.dom.test.ts`。
+建议改法：3.5 改成 zh `contrib.botPresets_other`、en `_one` 加 `_other`，并在 ENGLISH_ONE 加一行；验收映射里写明具体用例：确认框、详情页、市场行各一例，英文 1 个与 2 个各一，且摘要里同时有 profiles 以验证次序；`ContributionCounts`（plugin-status.ts:231）要同步加 `botPresets?: number`，计划没有列这个接口。
+
+--- 发现 6 ---
+严重程度：低
+类别：一致性
+位置：计划 3.5 对 src/cli/plugin.ts:216 `contributesText` 的修改
+现象：CLI 与界面各有一份硬编码摘要拼接（CLI 写死中文且叫“界面代码”，界面叫“浏览器代码”；CLI 没有英文）。计划继续在两处各补一句，没有一致性测试，“bot 预设”这个新词两边容易写岔（计划自己在 CLI 写“bot 预设”，在界面目录里用“bot 预设”也许一致，但 Bot 页的目录用“Bot”“新建 bot”，写法是对的）。
+为什么：AGENTS.md 提示“同一件事各写一份”是质疑上游的信号；此处是已有债，不要求本 Task 还，但要在两处用同一词并有断言。
+如何核实：对比 cli/plugin.ts:216-225 与 plugin-status.ts:245-252。
+建议改法：cli.test.ts 的新用例里断言 CLI 输出含“1 个 bot 预设”，界面 zh 用例断言同一句；不重构。
+
+--- 发现 7 ---
+严重程度：中
+类别：README 可懂性（顺序）
+位置：计划 3.6 README“做一个 bot”的列举顺序与“用到的最低版本（待确认 5）”放在末尾
+现象：作者报告里第一个撞墙的是版本：`nbooke create` 写 ^0.19.2，npm 上 0.19.2 没有 slashCommands（F07）。计划把“最低版本”排在清单靠后，而且写法是“需要含本改动的版本（见变更记录）”。包的 `files` 不含 CHANGELOG（plugin-sdk/pack.ts:596，只有 README、GUIDELINES、LICENSE、THIRD-PARTY-NOTICES），应用内 Agent 读的 docs://builtin/sdk/ 也没有它，所以作者拿不到“变更记录”。
+为什么：读 README 的人只有 SDK 包。版本放最后、又指向读不到的文件，作者得先踩一遍才知道。
+如何核实：看 pack.ts:596 的 files 列表与 :371-378 的 SHIPPED_EXAMPLES。
+建议改法：版本要求放在“做一个 bot”的第一段；写法给作者能自查的办法，例如“`@notnotype/nb-plugin-sdk` 版本低于 X 时 `/bots` 子路径不存在，装上后 `npm view` 或看 node_modules 的 package.json”，数字由发版提交填，并在 Task 的“交开发者”清单里列成必改项（计划已有），再加一条 `pack.test.ts` 断言 README 里不残留占位文字。
+
+--- 发现 8 ---
+严重程度：中
+类别：README 可懂性（内容与结构）
+位置：计划 3.6 README 大纲
+现象：(1) 大纲把九个主题塞进一节，其中“眼下没有的（周期任务、程序化新建 bot、主动发话）”排在倒数第二；想做定时唤醒的作者要读完整节才知道没有。(2) “命令的返回值（三种效果与构造函数）”漏了另外两种合法返回：`void`/不返回值（不显示任何东西）与 `{reject:{code,text}}`（给用户看一句拒绝原因，session-host.ts:1930-1933 会显示）。命令想告诉用户“不行”时，作者只知道三种效果，容易把错误说明塞进 notice 或抛异常（抛异常显示“出错了”）。(3) notice 的 text 能写字面串，也能写带 key 的文字引用（自动补插件命名空间，session-host.ts:1898-1901）；大纲只说“三种效果与构造函数”，没说多语言写法，作者的 locales/zh-CN.json 里加了键却不知道怎么引用。(4) 大纲写“自含这些规则，不让作者读 Spec 才能动手”，同时让随包 Spec 副本多带 bots.md 与 memory.md（+120 KB），实际是两条路并行，文字里要分清哪些写在 README、哪些只能去 Spec。
+为什么：这一节是作者体验试作的直接交付物，验收标准是“作者只靠 SDK 包里的文档做出 bot”。
+如何核实：对照 slash.ts:60-62 的 SlashReturn 联合与 session-host.ts 的分支。
+建议改法：一节之内按“版本与前置 → 眼下没有什么 → 最小可跑清单（预设、Profile、三件事配合）→ 记忆与 bot:// → 命令返回值（含 reject、void、文字引用）→ 调测与诊断位置（发现 3）”排；每个子主题给一个能运行的最小片段，指向示例 proofreader 的文件而不是转述。
+
+--- 发现 9 ---
+严重程度：低
+类别：验收映射
+位置：计划第 6 节“conversation.md 输出 69”一行与“斜杠命令三种效果各自生效”
+现象：(1) 现有“读不懂”用例在 session-host.test.ts:4443 的 harness 里默认 `report` 会直接 throw（:159-161），新增的诊断调用在没有显式传 `report` 的用例里会让 pluginCommand 抛出、notice 停在“正在执行”；计划只写“断言新键与诊断被记”，没说用例要传 `report` 并先断言被调用（参见 memory 里“去重/回调用例要先断言回调真被调用”）。(2) 变异清单里只有“效果校验放宽成全收”，没有“去掉 report 调用”“摘要不截断”，诊断和 200 字符截断没有变异证明。(3) 没有对 `later`（written 为 later）与读不懂同时出现、对 `value: null` 与对 notice 文字不可读（发现 1）的用例。(4) 界面上“正在执行”换成结果说明属于状态变化，本任务不新增组件，不需要动效；但“在开发服务上点一遍”只是手工，没有 e2e 能区分新旧文案，只有 dom/单测层，可接受，但要在验收里写明“界面层由 session-host 单测断言键、渲染由已有 composer 说明承担”。
+如何核实：读 session-host.test.ts:150-165、4437-4443。
+建议改法：补用例与变异：去掉 report 调用、把截断改成不截断（传 5000 字符值断言长度 ≤ 200+前缀）、notice 文字不可读。
+
+--- 汇总 ---
+高 1、中 6、低 2，共 9 条。
+最严重：发现 1（notice 文字不可读仍然静默）、发现 3（浏览器诊断只在 console，作者照旧在日志里找不到）、发现 2（用户文案是作者口径且没说命令已执行）。

@@ -1,0 +1,24 @@
+# t37 计划设计审查的处理（主会话 2026-12-12）
+
+前端（design-frontend.txt，9 条）
+F1 高 成立，要改：notice 的 text 收紧为字符串或文字引用；读不出文字同样按“结果读不懂”处理，不静默清掉“正在执行”。
+F2 中 成立，要改：用户文案说明命令已执行、结果无法显示（不诱导重试），中英两份；作者细节进诊断。
+F3 中 成立，改法调整：效果的校验挪到服务端命令交回处（与 slash-command-threw、slash-command-invalid-output 同一处写服务端诊断），进程内 runSlashCommand 与场景测试也能拦住（同时解决作者 F5“场景测试是绿的”）；浏览器只兜底显示。
+F4 中 成立，要改：定摘要项次序；补英文 390 宽的 Lab 场景或截图核对。
+F5 中 成立，要改：计数键按现有约定 en `_one`/`_other`、zh `_other`；dom 用例给非零的预设数。
+F6 低 不改：CLI 与界面是两处表面，各自拼接沿用现状；成本高于收益。
+F7 中 成立，要改：最低版本放 README 靠前；不指向不随包的 CHANGELOG，写版本号占位（发版时替换）或 npm 发布说明。
+F8 中 成立，要改：返回值补 reject、void 与文字引用；分清“自含示例”与“随包 Spec 副本”各管什么。
+F9 低 成立，要改：harness 的 report 缺省 throw 的处理；变异清单补“去掉 report”“不截断”；补 later 加读不懂、value:null、文字不可读用例。
+
+后端（design-backend.txt，9 条）
+B1 重要 成立，要改：构建核对与 pack/install 的复制范围一致：空的记忆种子目录、路径含 node_modules 或 .git 段的文件在构建时报错（复用 collectCopyRange 的判据，不另写一份）。
+B2 重要 成立，要改：构建查同一预设 id 的重复声明；幂等改为按目标文件内容判定（或先清再复制），写明可判定的依据。
+B3 重要 成立，要改：构建与运行时共用一张坏输入表（schema、名字、id 前缀、重复 id、空目录、排除段）各跑一遍，加变异检查；旧包说明、旧索引兼容补用例；去掉 dev.test.ts 那条重的，由 build-plugin.test.ts 的 dev 选项用例覆盖。
+B4 建议 成立，要改：botPreset 定义在 bots/shared/preset.ts，src/sdk/bots.ts 只再导出，exports.md 能列出它。
+B5 建议 成立，要改：check 返回形状变化的连带改动（bots.preset-invalid 文本、presets.test.ts 断言）列进计划；“构建在应用源码里跑”改成准确说法（打进 build.js）。
+B6 建议 成立，要改：种子文件名过 uploadPathProblem。
+B7 建议 成立，要改：构造函数拒空串；SDK 导出判断函数（例如 isSlashEffect）供第三方测试；类型对照测试写明靠 typecheck。
+B8 建议 成立，要改：tsconfig.web.json 排除 proofreader 示例。
+B9 建议 成立，要改：没有预设时 botPresets 按现有摘要字段的约定（先查其它计数字段写 0 还是不写）；加一条旧客户端读带新字段的摘要不拒的用例。
+另：t38 的通用预设沿用现有声明字段（默认岗位、人设空模板），不改字段形状；/bots 的字段可以按现状冻结。
