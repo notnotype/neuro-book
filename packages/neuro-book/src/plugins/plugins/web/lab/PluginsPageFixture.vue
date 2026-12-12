@@ -117,6 +117,20 @@ const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
         fromGithub("reader", "2.0.0", {update: updateInfo(null, {newestIncompatible: "3.0.0"})}),
         third("example.local", "0.1.0", {origin: {kind: "local", path: "/work/local/dist", file: false}}),
     ],
+    // 点“更新”（或“全部更新”）后 Hello 变成待生效、离开“需处理”，滑到“其余第三方”。
+    "move": [
+        fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")}),
+        fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)}),
+        fromGithub("reader", "2.0.0", {update: updateInfo(null)}),
+    ],
+    // 同时有问题与可更新：左栏读数写问题条数，详情的主状态行是问题、可更新是次要行。
+    "multi-status": [
+        fromGithub("hello", "1.0.0", {
+            update: updateInfo("1.1.0"),
+            problems: [{kind: "entry-failed", plugin: "example.hello", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"}],
+        }),
+        fromGithub("notes-lite", "0.2.0", {update: updateInfo("0.3.0")}),
+    ],
     "pinned": [fromGithub("hello", "1.0.0", {pinned: true}), fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)})],
     "check-failed": [
         fromGithub("hello", "1.0.0", {update: updateInfo(null, {error: {code: "source-unreachable", detail: "连不上 github.com"}})}),

@@ -3,23 +3,26 @@
  * 插件页左栏（同名 .md）：参照 `ProviderRail` 与 `ProfileRail`。
  *
  * - 顶部固定“市场”项（行尾写可用市场里的插件总数）与一条分隔线，下面才是分组列表；
- * - 分组：需处理（被封禁、有问题或可更新的第三方插件；它们在“第三方”里也各有一行）、第三方、内置；每行等高，行尾定宽一格画主状态图标，
+ * - 分组：需处理（被封禁、有问题或可更新的第三方插件）、其余第三方、内置（没有需处理时是“第三方”“内置”）。一个插件在左栏只出现一次，
+ *   所以滚动区只有一个 `TransitionGroup`：组标题与行压平成同一列的子项，插件换组时位置变了的行与标题滑过去（key 是插件 id，不重建节点，
+ *   焦点保持）；`data-plugin-group` 在行自己身上。每行等高，行尾定宽一格画主状态图标，需处理组的行尾多一格读数（可更新写版本、有问题写条数），
  *   状态的文字写在 `title` 与读屏描述里；
- * - 键盘：上下键、Home、End 在“市场”、“第三方”与“内置”的条目之间移动并选中，只有当前项在 Tab 序列里；“需处理”里的是同一批插件的快捷入口，
- *   不进方向键的序列（同一个插件不在序列里出现两次）；
- * - 底部固定的动作区：有可更新的插件时“全部更新”，常驻的“检查更新”与上次检查的时间，以及“安装插件…”。
+ * - 键盘：上下键、Home、End 在“市场”与所有插件行之间移动并选中，只有当前项在 Tab 序列里；
+ * - 底部固定的动作区：有可更新的插件时“全部更新”，常驻的“检查更新”与上次检查的时间，以及“安装插件…”，与列表同一条左缘与图标列。
  */
-import {Button} from "@notnotype/nb-ui/components";
+import {Badge, Button} from "@notnotype/nb-ui/components";
 import {computed, nextTick, ref} from "vue";
 
 import type {PluginListEntry} from "../../shared/contracts";
-import {pluginIconOf} from "../plugin-status";
+import {pluginIconOf, updatableVersion} from "../plugin-status";
 import type {StatusView} from "../plugin-status";
 import {usePluginsText} from "../text";
 
 const props = defineProps<{
+    /** 需处理的第三方插件；与 `rest` 不相交（一个 id 只出现一次，否则 `TransitionGroup` 的 key 重复）。 */
     attention: ReadonlyArray<PluginListEntry>;
-    thirdParty: ReadonlyArray<PluginListEntry>;
+    /** 其余第三方插件。 */
+    rest: ReadonlyArray<PluginListEntry>;
     builtin: ReadonlyArray<PluginListEntry>;
     /** 每个插件的状态（左栏只用主状态）；缺了的当作没有状态。 */
     statuses: ReadonlyMap<string, StatusView>;
@@ -51,25 +54,53 @@ const emit = defineEmits<{
 const text = usePluginsText();
 const root = ref<HTMLElement | null>(null);
 
-interface RailGroup {
-    readonly key: "attention" | "third-party" | "builtin";
-    readonly title: string;
-    readonly items: ReadonlyArray<PluginListEntry>;
-}
+type RailGroupKey = "attention" | "third-party" | "builtin";
 
-const groups = computed<ReadonlyArray<RailGroup>>(() => [
-    ...(props.attention.length > 0 ? [{key: "attention" as const, title: text("rail.attention"), items: props.attention}] : []),
-    {key: "third-party", title: text("groups.thirdParty"), items: props.thirdParty},
-    {key: "builtin", title: text("groups.builtin"), items: props.builtin},
-]);
+/** 滚动区的一列：组标题、空态行与插件行压平在一起，由一个 `TransitionGroup` 管移动。 */
+type RailEntry =
+    | {readonly kind: "title"; readonly key: string; readonly group: RailGroupKey; readonly title: string; readonly count: number}
+    | {readonly kind: "empty"; readonly key: string}
+    | {readonly kind: "row"; readonly key: string; readonly group: RailGroupKey; readonly item: PluginListEntry};
 
-/** 方向键的序列：“需处理”是快捷入口，同一个插件只在“第三方”或“内置”里出现一次。 */
-const orderedIds = computed(() => [...props.thirdParty, ...props.builtin].map((item) => item.id));
+const entries = computed<ReadonlyArray<RailEntry>>(() => {
+    const hasAttention = props.attention.length > 0;
+    const thirdPartyCount = props.attention.length + props.rest.length;
+    const out: RailEntry[] = [];
+    const rows = (group: RailGroupKey, items: ReadonlyArray<PluginListEntry>): void => {
+        for (const item of items) out.push({kind: "row", key: item.id, group, item});
+    };
+    if (hasAttention) {
+        out.push({kind: "title", key: "title:attention", group: "attention", title: text("rail.attention"), count: props.attention.length});
+        rows("attention", props.attention);
+    }
+    // 有需处理时，没有“其余第三方”就不画这一组；整个第三方都没有时才写空态。
+    if (!hasAttention || props.rest.length > 0) {
+        out.push({kind: "title", key: "title:third-party", group: "third-party", title: text(hasAttention ? "groups.otherThirdParty" : "groups.thirdParty"), count: props.rest.length});
+        if (thirdPartyCount === 0) out.push({kind: "empty", key: "empty"});
+        rows("third-party", props.rest);
+    }
+    out.push({kind: "title", key: "title:builtin", group: "builtin", title: text("groups.builtin"), count: props.builtin.length});
+    rows("builtin", props.builtin);
+    return out;
+});
+
+/** 方向键的序列：所有插件行，按屏幕上的先后。 */
+const orderedIds = computed(() => [...props.attention, ...props.rest, ...props.builtin].map((item) => item.id));
 
 /** 键盘序列里“市场”项的位置标记：它排在所有插件前面。 */
 const MARKET_STOP = "";
 
-const statusIdOf = (group: string, id: string): string => `plugins-rail-status-${group}-${id.replace(/[^a-z0-9-]/giu, "-")}`;
+const slug = (id: string): string => id.replace(/[^a-z0-9-]/giu, "-");
+const statusIdOf = (id: string): string => `plugins-rail-status-${slug(id)}`;
+const titleIdOf = (group: RailGroupKey): string => `plugins-rail-title-${group}`;
+
+/** 需处理组行尾的读数：可更新写目标版本，有问题写条数；封禁只画图标。 */
+function readoutOf(item: PluginListEntry): string | null {
+    const view = props.statuses.get(item.id);
+    if (view?.primary?.kind === "update") return updatableVersion(item);
+    if (view?.primary?.kind === "problem") return String(view.problemCount);
+    return null;
+}
 
 function titleOf(item: PluginListEntry): string {
     const view = props.statuses.get(item.id);
@@ -95,7 +126,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 /** 把焦点放到当前项在序列里的那一行（卸载后选中下一个时，页面也用它）。 */
 function focusCurrent(): void {
-    root.value?.querySelector<HTMLElement>("[data-plugins-market-entry][aria-current='true'], [data-plugin-group='third-party'] [data-plugin-row][aria-current='true'], [data-plugin-group='builtin'] [data-plugin-row][aria-current='true']")?.focus();
+    root.value?.querySelector<HTMLElement>("[data-plugins-market-entry][aria-current='true'], [data-plugin-row][aria-current='true']")?.focus();
 }
 
 defineExpose({focusCurrent});
@@ -114,47 +145,48 @@ defineExpose({focusCurrent});
         >
             <span class="i-lucide-store plugins-rail__icon" aria-hidden="true" />
             <span class="plugins-rail__name">{{ text("rail.market") }}</span>
-            <span class="plugins-rail__end plugins-rail__count" data-plugins-market-count>{{ marketCount ?? "" }}</span>
+            <span class="plugins-rail__end plugins-rail__count" data-plugins-market-count>{{ marketCount === null || marketCount === 0 ? "" : marketCount }}</span>
         </button>
 
         <div class="plugins-rail__divider" aria-hidden="true" />
 
         <div class="plugins-rail__scroll nb-ui-scrollbar-thin">
-            <section v-for="group in groups" :key="group.key" class="plugins-rail__group" :data-plugin-group="group.key">
-                <div class="plugins-rail__title">
-                    <span>{{ group.title }}</span>
-                    <span class="plugins-rail__end plugins-rail__count">{{ group.items.length }}</span>
-                </div>
-                <p v-if="group.key === 'third-party' && group.items.length === 0" class="plugins-rail__empty" data-plugins-empty>{{ text("groups.noThirdParty") }}</p>
-                <TransitionGroup v-else tag="div" name="plugins-rail-row" class="plugins-rail__list">
+            <TransitionGroup tag="div" name="plugins-rail-row" class="plugins-rail__list">
+                <template v-for="entry in entries" :key="entry.key">
+                    <div v-if="entry.kind === 'title'" :id="titleIdOf(entry.group)" class="plugins-rail__title" role="presentation" data-plugin-group-title :data-plugin-group-title-of="entry.group">
+                        <span>{{ entry.title }}</span>
+                        <span class="plugins-rail__end plugins-rail__count">{{ entry.count === 0 ? "" : entry.count }}</span>
+                    </div>
+                    <p v-else-if="entry.kind === 'empty'" class="plugins-rail__empty" data-plugins-empty>{{ text("groups.noThirdParty") }}</p>
                     <button
-                        v-for="item in group.items"
-                        :key="item.id"
+                        v-else
                         type="button"
                         class="plugins-rail__item nb-ui-focus-ring-inset"
-                        :class="{'is-muted': item.source === 'third-party' && item.state === 'disabled' && statuses.get(item.id)?.primary == null}"
-                        :aria-current="item.id === current && !marketSelected ? 'true' : undefined"
-                        :aria-describedby="statuses.get(item.id)?.primary ? statusIdOf(group.key, item.id) : undefined"
-                        :tabindex="item.id === current && !marketSelected && group.key !== 'attention' ? 0 : -1"
-                        :title="titleOf(item)"
-                        :data-plugin-row="item.id"
-                        :data-plugin-status="statuses.get(item.id)?.primary?.kind"
-                        @click="emit('select', item.id)"
+                        :class="{'is-muted': entry.item.source === 'third-party' && entry.item.state === 'disabled' && statuses.get(entry.item.id)?.primary == null}"
+                        :aria-current="entry.item.id === current && !marketSelected ? 'true' : undefined"
+                        :aria-describedby="statuses.get(entry.item.id)?.primary ? `${titleIdOf(entry.group)} ${statusIdOf(entry.item.id)}` : titleIdOf(entry.group)"
+                        :tabindex="entry.item.id === current && !marketSelected ? 0 : -1"
+                        :title="titleOf(entry.item)"
+                        :data-plugin-row="entry.item.id"
+                        :data-plugin-group="entry.group"
+                        :data-plugin-status="statuses.get(entry.item.id)?.primary?.kind"
+                        @click="emit('select', entry.item.id)"
                     >
-                        <span :class="pluginIconOf(item)" class="plugins-rail__icon" aria-hidden="true" />
-                        <span class="plugins-rail__name">{{ nameOf(item) }}</span>
+                        <span :class="pluginIconOf(entry.item)" class="plugins-rail__icon" aria-hidden="true" />
+                        <span class="plugins-rail__name">{{ nameOf(entry.item) }}</span>
+                        <span v-if="entry.group === 'attention' && readoutOf(entry.item) !== null" class="plugins-rail__readout" data-plugin-readout aria-hidden="true">{{ readoutOf(entry.item) }}</span>
                         <span class="plugins-rail__end" aria-hidden="true">
-                            <span v-if="updatingId === item.id" class="i-lucide-loader-2 animate-spin plugins-rail__flag plugins-rail__flag--accent" />
+                            <span v-if="updatingId === entry.item.id" class="i-lucide-loader-2 animate-spin plugins-rail__flag plugins-rail__flag--accent" />
                             <span
-                                v-else-if="statuses.get(item.id)?.primary"
-                                :class="[statuses.get(item.id)!.primary!.icon, `plugins-rail__flag--${statuses.get(item.id)!.primary!.tone}`]"
+                                v-else-if="statuses.get(entry.item.id)?.primary"
+                                :class="[statuses.get(entry.item.id)!.primary!.icon, `plugins-rail__flag--${statuses.get(entry.item.id)!.primary!.tone}`]"
                                 class="plugins-rail__flag"
                             />
                         </span>
-                        <span v-if="statuses.get(item.id)?.primary" :id="statusIdOf(group.key, item.id)" hidden>{{ statuses.get(item.id)!.primary!.longText }}</span>
+                        <span v-if="statuses.get(entry.item.id)?.primary" :id="statusIdOf(entry.item.id)" hidden>{{ statuses.get(entry.item.id)!.primary!.longText }}</span>
                     </button>
-                </TransitionGroup>
-            </section>
+                </template>
+            </TransitionGroup>
         </div>
 
         <div class="plugins-rail__divider" aria-hidden="true" />
@@ -164,7 +196,8 @@ defineExpose({focusCurrent});
                 <Button
                     v-if="updatableCount > 0"
                     size="sm"
-                    variant="secondary"
+                    variant="ghost"
+                    class="plugins-rail__action"
                     icon-class="i-lucide-arrow-up-circle"
                     block
                     :loading="updatingAll"
@@ -174,13 +207,14 @@ defineExpose({focusCurrent});
                 >
                     <span class="plugins-rail__update-all-label">
                         <span>{{ updatingAll ? text("rail.updatingAll") : text("rail.updateAll") }}</span>
-                        <span class="plugins-rail__update-all-count">{{ updatableCount }}</span>
+                        <Badge tone="info" variant="soft" size="sm" data-plugins-update-all-count>{{ updatableCount }}</Badge>
                     </span>
                 </Button>
             </Transition>
             <Button
                 size="sm"
                 variant="ghost"
+                class="plugins-rail__action"
                 icon-class="i-lucide-refresh-cw"
                 block
                 :loading="checking"
@@ -194,6 +228,7 @@ defineExpose({focusCurrent});
             <Button
                 size="sm"
                 variant="ghost"
+                class="plugins-rail__action"
                 icon-class="i-lucide-plus"
                 block
                 :disabled="busy"
@@ -228,16 +263,15 @@ defineExpose({focusCurrent});
 }
 
 .plugins-rail__scroll {
-    display: flex;
     min-height: 0;
     flex: 1;
-    flex-direction: column;
-    gap: var(--space-3);
     overflow-y: auto;
     padding-bottom: var(--space-1);
 }
 
-.plugins-rail__group {
+/* 组标题与行压平在同一列里；组与组之间的空用标题的上边距给（不用行间 gap，移动时标题与行的间距才不变）。 */
+.plugins-rail__list {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -247,15 +281,14 @@ defineExpose({focusCurrent});
     display: flex;
     align-items: center;
     justify-content: space-between;
+    margin-top: var(--space-3);
     padding: var(--space-1) var(--space-1) 2px var(--space-3);
     font-size: var(--text-xs);
     color: var(--text-muted);
 }
 
-.plugins-rail__list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+.plugins-rail__title:first-child {
+    margin-top: 0;
 }
 
 .plugins-rail__empty {
@@ -332,13 +365,29 @@ defineExpose({focusCurrent});
     height: 14px;
 }
 
-/* 类名后缀是 `BadgeTone`：neutral（已固定、不兼容）按次要文字色，比旁边的名称轻。 */
+/* 需处理组的读数：可更新写版本、有问题写条数，名称先截断给它让位。 */
+.plugins-rail__readout {
+    max-width: 64px;
+    flex-shrink: 0;
+    overflow: hidden;
+    font-size: var(--text-2xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 类名后缀是 `BadgeTone`：neutral（检查失败、不兼容）按次要文字色，比旁边的名称轻。 */
 .plugins-rail__flag--neutral {
     color: var(--text-secondary);
 }
 
 .plugins-rail__flag--accent {
     color: var(--accent-main);
+}
+
+.plugins-rail__flag--info {
+    color: var(--status-info);
 }
 
 .plugins-rail__flag--warning {
@@ -357,9 +406,16 @@ defineExpose({focusCurrent});
     padding-top: 2px;
 }
 
+/* 底部动作与列表同一条左缘与图标列：左对齐的 ghost 按钮，图标落在行图标的竖列上。 */
+.plugins-rail__action {
+    justify-content: flex-start;
+    padding-inline: var(--space-3);
+}
+
+/* “上次检查”缩进到按钮文字的起点（行内边距 + 图标 + 间距）。 */
 .plugins-rail__checked {
     margin: 0;
-    padding: 0 var(--space-3);
+    padding: 0 var(--space-3) 0 calc(var(--space-3) + 16px + var(--space-2));
     font-size: var(--text-2xs);
     line-height: var(--leading-ui);
     color: var(--text-muted);
@@ -369,13 +425,7 @@ defineExpose({focusCurrent});
 .plugins-rail__update-all-label {
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
-}
-
-.plugins-rail__update-all-count {
-    font-size: var(--text-2xs);
-    font-variant-numeric: tabular-nums;
-    color: var(--accent-text);
+    gap: var(--space-2);
 }
 
 .plugins-rail-row-move {
@@ -385,6 +435,13 @@ defineExpose({focusCurrent});
 .plugins-rail-row-enter-active,
 .plugins-rail-row-leave-active {
     transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+/* 离开的行先脱离文档流再淡出，后面的行才会先滑过来而不是先跳；固定宽度，免得脱离后变窄。 */
+.plugins-rail-row-leave-active {
+    position: absolute;
+    right: 0;
+    left: 0;
 }
 
 .plugins-rail-row-enter-from,

@@ -270,8 +270,16 @@ function problemLine(problem: PluginProblem): ProblemLine {
 const thirdParty = computed(() => items.value.filter((item) => item.source === "third-party"));
 const builtin = computed(() => items.value.filter((item) => item.source === "builtin"));
 const statuses = computed<ReadonlyMap<string, StatusView>>(() => new Map(items.value.map((item) => [item.id, statusViewOf(text, item, problemsOf(item).length, {marketNameOf: market.nameOfKey, join})])));
-/** 需处理：被封禁、有问题或有可更新版本的第三方插件；它们在“第三方”里也各有一行（同一插件两处出现，是快捷入口）。 */
-const attention = computed(() => thirdParty.value.filter((item) => needsAttention(item, problemsOf(item).length)));
+/**
+ * 需处理：被封禁、有问题或有可更新版本的第三方插件，有问题的在前、可更新的其后，同类按名字排；它们不再在“其余第三方”里出现
+ * （一个 id 在左栏只出现一次）。
+ */
+const attentionRank = (item: PluginListEntry): number => (statuses.value.get(item.id)?.kinds.some((kind) => kind === "banned" || kind === "problem") === true ? 0 : 1);
+const attention = computed(() => thirdParty.value
+    .filter((item) => needsAttention(item, problemsOf(item).length))
+    .sort((a, b) => attentionRank(a) - attentionRank(b) || displayNameOf(a).localeCompare(displayNameOf(b))));
+const attentionIds = computed(() => new Set(attention.value.map((item) => item.id)));
+const restThirdParty = computed(() => thirdParty.value.filter((item) => !attentionIds.value.has(item.id)));
 const updatableIds = computed(() => thirdParty.value.filter((item) => updatableVersion(item) !== null).map((item) => item.id));
 const checkedAtText = computed(() => (checkedAt.value === null ? text("rail.neverChecked") : text("rail.checkedAt", {time: timeText(checkedAt.value)})));
 
@@ -283,8 +291,8 @@ const currentId = computed(() => selected.value);
 const current = computed(() => items.value.find((item) => item.id === currentId.value) ?? null);
 const updatingId = computed(() => (busy.value?.startsWith("update:") === true ? busy.value.slice("update:".length) : null));
 
-const PICKER_TONE = {accent: "accent", danger: "danger", warning: "warning", neutral: undefined} as const;
-const pickerOptions = computed<SelectOption[]>(() => [{value: MARKET_SELECTION, label: text("rail.market"), iconClass: "i-lucide-store"}, ...[...thirdParty.value, ...builtin.value].map((item) => {
+const PICKER_TONE = {accent: "accent", info: "info", danger: "danger", warning: "warning", neutral: undefined} as const;
+const pickerOptions = computed<SelectOption[]>(() => [{value: MARKET_SELECTION, label: text("rail.market"), iconClass: "i-lucide-store"}, ...[...attention.value, ...restThirdParty.value, ...builtin.value].map((item) => {
     const primary = statuses.value.get(item.id)?.primary ?? null;
     const tone = primary === null ? undefined : PICKER_TONE[primary.tone];
     return {
@@ -1169,7 +1177,7 @@ onBeforeUnmount(() => {
                 ref="rail"
                 class="plugins-page__rail"
                 :attention="attention"
-                :third-party="thirdParty"
+                :rest="restThirdParty"
                 :builtin="builtin"
                 :statuses="statuses"
                 :name-of="displayNameOf"

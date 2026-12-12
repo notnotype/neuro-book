@@ -33,6 +33,8 @@ export const fixtures: LabFixture[] = [
             {id: "confirm-origin-changed-english", label: "确认框：来源变了，英文界面", input: {props: {locale: "en-US"}}},
             {id: "has-update", label: "有可更新的版本、最新版不兼容、本地来源（点更新、检查更新）", input: {props: {locale: "zh-CN"}}},
             {id: "has-update-english", label: "有可更新的版本，英文界面", input: {props: {locale: "en-US"}}},
+            {id: "move", label: "点“更新”：Hello 从需处理滑到其余第三方（在开发服务上看过渡）", input: {props: {locale: "zh-CN"}}},
+            {id: "multi-status", label: "同时有问题与可更新：左栏读数写问题条数，详情主次状态行", input: {props: {locale: "zh-CN"}}},
             {id: "pinned", label: "固定在当前版本（菜单里取消固定）", input: {props: {locale: "zh-CN"}}},
             {id: "check-failed", label: "检查更新失败（点重试）", input: {props: {locale: "zh-CN"}}},
             {id: "update-all-paused", label: "全部更新：在要确认的插件处暂停（点“全部更新”）", input: {props: {locale: "zh-CN"}}},

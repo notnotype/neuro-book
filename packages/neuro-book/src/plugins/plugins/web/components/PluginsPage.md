@@ -13,7 +13,7 @@
 
 页面根是一个容器（`container-type: inline-size`），内容宽度按它而不是视口：
 
-1. 左栏（定宽，右边一条竖线）：自上而下是“需处理”（有问题或有可更新版本的第三方插件；它们在“第三方插件”里也各有一行，是快捷入口，所以同一个 `data-plugin-row` 在页面上最多出现两次）、“第三方插件”（没有时写“还没有安装第三方插件。”）、“内置插件”；底部固定一个动作区：“全部更新”（有至少一个可更新插件时出现，哪怕只有一个，按钮上写个数）、“检查更新”、上次检查的时刻（没查成过写“还没检查过”）、“安装插件…”。顶部没有占位。
+1. 左栏（定宽，右边一条竖线）：自上而下是“需处理”（有问题、被封禁或有可更新版本的第三方插件，有问题的在前）、“其余第三方”（没有需处理的时候叫“第三方”，一个第三方插件也没有时写“还没有安装第三方插件。”）、“内置”；一个插件在左栏只出现一行；底部固定一个动作区：“全部更新”（有至少一个可更新插件时出现，哪怕只有一个，按钮上写个数）、“检查更新”、上次检查的时刻（没查成过写“还没检查过”）、“安装插件…”。顶部没有占位。
 2. 右栏：自上而下是安全模式说明行（警告色）、问题说明行（有插件有问题时：“服务端的状态是打开这一页时的；本窗口的随时更新。”）、页面的失败说明区、所选插件的详情、底部常驻的提示行（生效时机、“立即重启”与最近一次操作的结果）。
 3. 页面不到 600px 宽时左栏收起，右栏顶部换成一块：下拉选插件，旁边是“安装”，下面是上次检查时刻、“全部更新”与“检查更新”。
 4. 拖入的覆盖层：拖着文件经过设置窗口时盖住页面，虚线框加“松开以安装插件”，不收指针事件。
@@ -22,11 +22,11 @@
 
 ## 状态与徽标
 
-一个插件同时命中几种状态时，左栏条目与右栏标题行只画一枚主徽标，其余写进右栏第二行。顺序是开发者定的：待生效、已封禁（目标版本被市场封禁，进“需处理”）、问题、可更新、已固定、检查失败、只有不兼容的新版本。左栏条目只在行尾画一格图标，文字写在 `title` 与读屏描述里；条目带 `data-plugin-status`（主状态的种类，没有则无该属性）。已禁用不是主徽标的候选，只写进第二行。
+一个插件同时命中几种状态时，左栏条目与右栏标题行只画一枚主徽标，其余写进右栏第二行。顺序是开发者定的：待生效、已封禁（目标版本被市场封禁，进“需处理”）、问题、可更新、检查失败、只有不兼容的新版本。固定不是状态：左栏与头部都不写，只在详情的属性里写。颜色分工：info 只表示可更新；warning 表示待生效与旧副本；danger 表示问题与封禁；accent 只给选中、主按钮与链接。左栏条目只在行尾画一格图标，文字写在 `title` 与读屏描述里；条目带 `data-plugin-status`（主状态的种类，没有则无该属性）。已禁用不是主徽标的候选，只写进第二行。
 
 ## 交互
 
-- **选中**：点左栏条目选中，右栏换成它（淡入淡出）。首次读到列表时明确选中第一个第三方插件，没有时选第一个内置插件；之后列表怎么变都不换用户正在看的插件，选中的插件不在新列表里了（别的会话卸载、重启后被删）才按卸载后的同一规则换成它的邻居。键盘：上下键、Home、End 在“第三方”与“内置”的条目之间移动并选中，只有当前项在 Tab 序列里；“需处理”里的快捷入口不在序列里（同一个插件不出现两次）。
+- **选中**：点左栏条目选中，右栏换成它（淡入淡出）。首次读到列表时明确选中第一个第三方插件，没有时选第一个内置插件；之后列表怎么变都不换用户正在看的插件，选中的插件不在新列表里了（别的会话卸载、重启后被删）才按卸载后的同一规则换成它的邻居。键盘：上下键、Home、End 在“市场”与所有插件行之间按屏幕上的先后移动并选中，只有当前项在 Tab 序列里。
 - **安装**：点“安装插件…”（或窄屏的“安装”）、把文件夹或插件包拖进页面、在对话框里“选择文件夹…”，都打开安装对话框（`PluginInstallDialog`）。来源为空时只把焦点放进输入框。否则先调 `stage`：本地路径原样交回，远程来源取到暂存区交回 `upload`；取得期间提交按钮换成“正在获取…”，点它（或“取消获取”、Esc）放弃获取，输入框保留文字、焦点回输入框，已暂存的上传随之删掉。取得成功后对暂存的上传或路径调 `inspect`：
   - 失败：原因写在安装对话框里（来源失败码有自己的文字，限流带恢复时刻），框不关；
   - 成功：安装对话框先关，等它收起（`closed`）再打开确认框，两个模态不叠放。`stage` 给的一句提示（`hint`，例如本机路径盖住了 `o/r` 的写法）不论哪种来源都写在确认框来源一行下面（`data-plugin-confirm-hint`）。
@@ -90,7 +90,7 @@ type Props = {
 
 - 页面根：`data-plugins-page`、`data-plugins-state`（`loading`、`failed` 或 `ready`）、`data-plugin-drop`（拖入的覆盖层）；读取失败的说明 `data-plugins-load-failure`，其中的“重试”`data-plugins-retry`；安全模式说明 `data-plugins-safe-mode`；问题说明行 `data-plugins-snapshot`；失败说明区 `data-plugin-problem`（失败码，没有失败时没有这个属性；安装对话框开着时同一时刻只有对话框里那一处带它）；提示行 `data-plugins-restart`，其中的结果文字 `data-plugins-live-note`，“立即重启”`data-plugins-restart-now`（请求成功后另带 `data-plugins-restarting`），工作确认框里的列表 `data-plugins-restart-work`。
 - 窄页面顶部：`data-plugins-narrow-picker`、`data-plugin-picker`、`data-plugin-open-install-narrow`、`data-plugin-update-all-narrow`、`data-plugin-check-narrow`。
-- 左栏：`data-plugins-market-entry`（市场入口，选中时 `aria-current`）、`data-plugins-market-count`、`data-plugins-rail`；分组 `data-plugin-group`（`attention`、`third-party`、`builtin`）；第三方为空时的说明 `data-plugins-empty`；条目 `data-plugin-row`（id）、`aria-current="true"`（当前项）、`data-plugin-status`（主状态种类）；动作区 `data-plugins-update-all`、`data-plugins-check`、`data-plugins-checked-at`、`data-plugins-install-open`。
+- 左栏：`data-plugins-market-entry`（市场入口，选中时 `aria-current`）、`data-plugins-market-count`、`data-plugins-rail`；组标题 `data-plugin-group-title`（值在 `data-plugin-group-title-of`：`attention`、`third-party`、`builtin`）；条目上的 `data-plugin-group` 是它所在的组；需处理组条目的读数 `data-plugin-readout`；第三方为空时的说明 `data-plugins-empty`；条目 `data-plugin-row`（id）、`aria-current="true"`（当前项）、`data-plugin-status`（主状态种类）；动作区 `data-plugins-update-all`、`data-plugins-check`、`data-plugins-checked-at`、`data-plugins-install-open`。
 - 右栏详情：`data-plugin-detail`（id）、`data-plugin-source`、`data-plugin-display-name`、`data-plugin-description`、`data-plugin-primary-badge`（种类）、`data-plugin-builtin-badge`、`data-plugin-secondary-status`、`data-plugin-toggle`、`data-plugin-more`（菜单项的文字上有 `data-plugin-pin`、`data-plugin-unpin`、`data-plugin-uninstall`）、`data-plugin-section`（节名）、`data-plugin-pending`（种类）、`data-plugin-not-loaded`（码）、`data-plugin-problems`（类别）与 `data-plugin-problem-line`、`data-plugin-update`（最新版本）、`data-plugin-update-run`、`data-plugin-update-error`（码）、`data-plugin-retry-check`、`data-plugin-incompatible`（版本）、`data-plugin-origin`（来源种类）、`data-plugin-repository`与`data-plugin-repository-link`、`data-plugin-publisher`、`data-plugin-pinned`（只在已固定时有）、`data-plugin-contributes`。
 - 右栏详情的封禁：`data-plugin-banned`（详情根，值是市场 key）、`data-plugin-ban-item`（市场 key）、`data-plugin-banned-uninstall`；`data-plugin-origin` 的值在来源是市场时为 `market`。
 - 市场页：见 [`PluginMarketPage.md`](./PluginMarketPage.md) 的“数据”。
@@ -102,7 +102,7 @@ type Props = {
 
 - **加载中**：列表的位置是转圈与“正在读取插件…”（`role="status"`、`aria-busy`），约 200ms 后才出现，读得快时不闪。
 - **读取失败**：列表的位置是原因与“重试”（`role="alert"`），不画两组。
-- **空**：没有第三方插件时第三方一组只有一句说明，右栏是第一个内置插件；内置插件一组总有内容。
+- **空**：没有第三方插件时“第三方”一组只有一句说明，右栏是第一个内置插件；内置插件一组总有内容。
 - **进行中**：见“交互”；停用的控件按 nb-ui 的停用外观。
 - **安全模式**：安全模式说明行；第三方插件的右栏写一行“安全模式未加载”（不算问题，条目没有徽标），开关与“卸载”照常可用（写登记表，下一次启动生效）。
 - **重启中**：请求成功之后，“立即重启”显示“正在重启”并停用，页面里别的写控件也停用；没有退出这个状态的路径，它在窗口整页重新加载时随页面结束（重启后窗口停在“服务端已重启”页时，页面被失败页取代）。按钮的进行中与停用沿用 `Button` 的 `loading`，不另加过渡。
@@ -121,7 +121,7 @@ type Props = {
 - 失败说明的原因是按失败码的固定文字；补充信息只在能补充时（清单无效、路径不能用、复制失败、缺入口文件、登记表失败、不兼容、版本的旧目录还在使用中，以及不认识的码）显示：有出错字段时只列出错字段，没有时显示服务端的一句 `detail`，文件系统错误只带错误码。路由层的失败码（连不上、超时、结果未知等）用宿主目录的文案、不列服务端详情；不认识的码显示宿主的未知码文案（附上码）并列出服务端详情（[`ui.i18n`](../../../../../../../docs/specs/ui/i18n.md) 输出 13）。
 - 升级的确认框按预览的 `blocked` 列出重启后会受阻的插件、受阻的入口与原因（版本不在范围内时写出范围），`unchecked` 单独一行写“没有核对”；两者都不挡确认。列表按界面语言连接。
 - 安装确认框、卸载确认框与重启确认框都是 `AlertDialog`，用 `run` 在框里等结果，进行中与失败原因由它管（w00063 的规范：确认后要等结果的确认框不用 `ModalDialog` 加 `busy` 另起写法）；安装对话框要输入来源，是 `ModalDialog`。`AlertDialog` 没有页脚状态行，“全部更新”的进度写在确认框正文末尾。
-- 同一个插件在“需处理”与“第三方”里各有一行：e2e 与测试按 `data-plugin-group` 限定后再找 `data-plugin-row`。
+- 一个插件在左栏只有一行：不关心它在哪一组时用 `[data-plugins-rail] [data-plugin-row="…"]`，要限定组时写 `[data-plugin-row="…"][data-plugin-group="…"]`（`data-plugin-group` 在条目自己身上，不在祖先上）。
 
 ## 不支持
 

@@ -109,7 +109,7 @@ async function runCommand(page: Page, text: string): Promise<void> {
 }
 
 /** 两栏版插件页：点左栏条目选中（按“第三方”组取，同一个插件有问题时还会在“需处理”里再出现一次），开关、待生效、卸载在右栏详情里。 */
-const railItem = (page: Page) => page.locator(`[data-plugin-group="third-party"] [data-plugin-row="${PLUGIN}"]`);
+const railItem = (page: Page) => page.locator(`[data-plugins-rail] [data-plugin-row="${PLUGIN}"]`);
 async function openPlugin(page: Page): Promise<Locator> {
     await railItem(page).click();
     const detail = page.locator(`[data-plugin-detail="${PLUGIN}"]`);
@@ -173,6 +173,6 @@ test("仓库外 create、build 的插件：安装、重启后视图显示设置�
     await restart(page);
     await openWorkbench(page);
     await openSettings(page, "nbook.plugins.installed");
-    await expect(page.locator("[data-plugin-group='builtin'] [data-plugin-row='nbook.settings']")).toBeVisible();
+    await expect(page.locator("[data-plugin-row='nbook.settings'][data-plugin-group='builtin']")).toBeVisible();
     await expect(page.locator(`[data-plugin-row="${PLUGIN}"]`)).toHaveCount(0);
 });

@@ -69,8 +69,9 @@
         }
     },
     "groups": {
-        "thirdParty": "Third-party plugins",
-        "builtin": "Built-in plugins",
+        "thirdParty": "Third-party",
+        "otherThirdParty": "Other third-party",
+        "builtin": "Built-in",
         "noThirdParty": "No third-party plugins installed."
     },
     "row": {
@@ -189,6 +190,7 @@
         "problems_other": "{{count}} problems",
         "problems_one": "{{count}} problem",
         "updatable": "Update to {{version}} available",
+        "updatableShort": "Update",
         "pinned": "Pinned",
         "checkFailed": "Check failed",
         "incompatible": "Needs newer NeuroBook",

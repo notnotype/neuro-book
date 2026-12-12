@@ -924,7 +924,7 @@ describe("被封禁的已安装插件", () => {
 
     const openDetail = async (plugin: PluginListEntry, sources: MarketStatusWire[]): Promise<HTMLElement> => {
         await open(registry([plugin, BUILTIN]), markets(sources));
-        q(`[data-plugin-group=third-party] [data-plugin-row="${plugin.id}"]`)!.click();
+        q(`[data-plugin-row="${plugin.id}"]`)!.click();
         await flushPromises();
         return q("[data-plugin-detail]")!;
     };
@@ -933,16 +933,18 @@ describe("被封禁的已安装插件", () => {
         const pending = third("example.hello", "1.0.0", {pending: [{kind: "upgrade", version: "1.1.0"}]});
         await open(registry([BANNED, pending, BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG]));
 
-        const bannedRow = q("[data-plugin-group=third-party] [data-plugin-row=\"example.snoop\"]")!;
+        const bannedRow = q("[data-plugin-row=\"example.snoop\"]")!;
         expect(bannedRow.getAttribute("data-plugin-status")).toBe("banned");
-        expect(bannedRow.textContent).toContain("已被 书坊插件集 封禁");
-        expect(q("[data-plugin-group=attention] [data-plugin-row=\"example.snoop\"]")).not.toBeNull();
+        expect(bannedRow.getAttribute("data-plugin-group")).toBe("attention");
+        expect(bannedRow.getAttribute("title")).toContain("已被 书坊插件集 封禁");
+        // 一个 id 在左栏只出现一次：不在“其余第三方”里再有一行。
+        expect(qa("[data-plugin-row=\"example.snoop\"]")).toHaveLength(1);
     });
 
     it("详情写封禁的市场名与原因（危险色），开关停用，卸载照常", async () => {
         const reg = registry([BANNED, BUILTIN]);
         await open(reg, markets([OFFICIAL_CLOSED, SHUFANG]));
-        q("[data-plugin-group=third-party] [data-plugin-row=\"example.snoop\"]")!.click();
+        q("[data-plugin-row=\"example.snoop\"]")!.click();
         await flushPromises();
 
         const detail = q("[data-plugin-detail]")!;
@@ -966,7 +968,7 @@ describe("被封禁的已安装插件", () => {
     it("官方市场的封禁写“官方市场”；市场已被移除时退回 key", async () => {
         const official = fromMarket("example.snoop", "1.2.0", {banned: [{market: "official", reason: "夹带挖矿程序。"}]});
         await open(registry([official, BUILTIN]), markets([status("official", {pluginCount: 1})]));
-        q("[data-plugin-group=third-party] [data-plugin-row=\"example.snoop\"]")!.click();
+        q("[data-plugin-row=\"example.snoop\"]")!.click();
         await flushPromises();
         expect(q("[data-plugin-ban-item=official]")!.textContent).toContain("官方市场");
         mounted.pop()!.unmount();
@@ -974,7 +976,7 @@ describe("被封禁的已安装插件", () => {
 
         // 来源市场不在市场表里了（移除后）：封禁行写原样的 key。
         await open(registry([BANNED, BUILTIN]), markets([OFFICIAL_CLOSED]));
-        q("[data-plugin-group=third-party] [data-plugin-row=\"example.snoop\"]")!.click();
+        q("[data-plugin-row=\"example.snoop\"]")!.click();
         await flushPromises();
         expect(q("[data-plugin-ban-item=shufang]")!.textContent).toContain("shufang");
     });
@@ -1003,7 +1005,7 @@ describe("详情的来源一行", () => {
     const origin = (sourceUrl: string): PluginListEntry => third("example.hello", "1.0.0", {origin: {kind: "market", market: sourceUrl, sha256: "a".repeat(64)}, publisher: "example"});
     const originLineOf = async (plugin: PluginListEntry, sources: MarketStatusWire[]): Promise<string> => {
         await open(registry([plugin, BUILTIN]), markets(sources));
-        q(`[data-plugin-group=third-party] [data-plugin-row="${plugin.id}"]`)!.click();
+        q(`[data-plugin-row="${plugin.id}"]`)!.click();
         await flushPromises();
         return clean(q("[data-plugin-origin=market]")!.textContent);
     };

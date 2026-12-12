@@ -69,8 +69,9 @@
         }
     },
     "groups": {
-        "thirdParty": "第三方插件",
-        "builtin": "内置插件",
+        "thirdParty": "第三方",
+        "otherThirdParty": "其余第三方",
+        "builtin": "内置",
         "noThirdParty": "还没有安装第三方插件。"
     },
     "row": {
@@ -188,6 +189,7 @@
     "status": {
         "problems_other": "{{count}} 个问题",
         "updatable": "可更新到 {{version}}",
+        "updatableShort": "可更新",
         "pinned": "已固定",
         "checkFailed": "检查失败",
         "incompatible": "需新版 NeuroBook",

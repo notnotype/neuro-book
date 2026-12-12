@@ -13,10 +13,10 @@ import type {PluginsTextKey, usePluginsText} from "./text";
 export type PluginText = ReturnType<typeof usePluginsText>;
 
 /** 主徽标的取值，同时是左栏条目 `data-plugin-status` 的值。 */
-export type PluginStatusKind = "pending" | "banned" | "problem" | "update" | "pinned" | "check-failed" | "incompatible";
+export type PluginStatusKind = "pending" | "banned" | "problem" | "update" | "check-failed" | "incompatible";
 
-/** 判断的顺序就是主徽标的优先级：待生效、封禁、问题、可更新、已固定、检查失败、只有不兼容的新版本。 */
-const ORDER: ReadonlyArray<PluginStatusKind> = ["pending", "banned", "problem", "update", "pinned", "check-failed", "incompatible"];
+/** 判断的顺序就是主徽标的优先级：待生效、封禁、问题、可更新、检查失败、只有不兼容的新版本。固定不是状态，只在属性清单里写。 */
+const ORDER: ReadonlyArray<PluginStatusKind> = ["pending", "banned", "problem", "update", "check-failed", "incompatible"];
 
 export const isUninstalling = (item: PluginListEntry): boolean => item.state === "uninstalling";
 
@@ -79,7 +79,6 @@ export function statusKindsOf(item: PluginListEntry, problemCount: number): Read
         "banned": isBanned(item),
         "problem": problemCount > 0 || hasNotLoadedProblem(item),
         "update": updatableVersion(item) !== null,
-        "pinned": item.pinned === true,
         "check-failed": item.pinned !== true && !isUninstalling(item) && !isBanned(item) && item.update?.error != null,
         "incompatible": incompatibleVersion(item) !== null,
     };
@@ -96,7 +95,8 @@ export function needsAttention(item: PluginListEntry, problemCount: number): boo
 /** 插件的图标（lucide 类名）：左栏、详情标题与窄页下拉共用。 */
 export const pluginIconOf = (item: PluginListEntry): string => (item.source === "builtin" ? "i-lucide-box" : "i-lucide-puzzle");
 
-export type BadgeTone = "neutral" | "accent" | "warning" | "danger";
+/** 颜色分工：info 只表示可更新；warning 待生效、旧副本与受阻；danger 问题与封禁；accent 只给选中、主按钮与链接。 */
+export type BadgeTone = "neutral" | "accent" | "info" | "warning" | "danger";
 
 export interface PrimaryStatus {
     readonly kind: PluginStatusKind;
@@ -114,6 +114,10 @@ export interface StatusView {
     readonly primary: PrimaryStatus | null;
     /** 其余状态的文字，写进详情的第二行；已禁用也在这里（它不是主徽标的候选）。 */
     readonly secondary: ReadonlyArray<string>;
+    /** 已禁用（不含刚点了启用或禁用、重启后才生效的）：详情头部第二行只写它。 */
+    readonly disabled: boolean;
+    /** 服务端与本窗口的问题合起来的条数；没登记的原因另算 1。头部徽标、状态区标题、左栏读数都读它。 */
+    readonly problemCount: number;
 }
 
 /** 换到更低的版本写“降级”，与安装确认框的说法一致。 */
@@ -140,7 +144,6 @@ function statusText(text: PluginText, item: PluginListEntry, kind: PluginStatusK
         case "banned": return text("status.bannedBy", {market: bannedMarketsText(item, names)});
         case "problem": return problemCount > 0 ? text("status.problems", {count: problemCount}) : notLoadedText(text, item.notLoaded!.code);
         case "update": return text("status.updatable", {version: updatableVersion(item) ?? ""});
-        case "pinned": return text("status.pinned");
         case "check-failed": return text("status.checkFailed");
         case "incompatible": return text("status.incompatibleLine", {version: incompatibleVersion(item) ?? ""});
     }
@@ -150,9 +153,8 @@ const BADGE: Readonly<Record<PluginStatusKind, {readonly tone: BadgeTone; readon
     "pending": {tone: "warning", variant: "soft", icon: "i-lucide-rotate-cw"},
     "banned": {tone: "danger", variant: "soft", icon: "i-lucide-shield-ban"},
     "problem": {tone: "danger", variant: "soft", icon: "i-lucide-circle-alert"},
-    "update": {tone: "accent", variant: "soft", icon: "i-lucide-arrow-up-circle"},
-    "pinned": {tone: "neutral", variant: "soft", icon: "i-lucide-pin"},
-    "check-failed": {tone: "warning", variant: "soft", icon: "i-lucide-triangle-alert"},
+    "update": {tone: "info", variant: "soft", icon: "i-lucide-arrow-up-circle"},
+    "check-failed": {tone: "neutral", variant: "soft", icon: "i-lucide-triangle-alert"},
     "incompatible": {tone: "neutral", variant: "outline", icon: "i-lucide-info"},
 };
 
@@ -173,6 +175,7 @@ export function bannedMarketsText(item: PluginListEntry, names: StatusNames): st
 function primaryText(text: PluginText, item: PluginListEntry, kind: PluginStatusKind, problemCount: number, names: StatusNames): string {
     if (kind === "incompatible") return text("status.incompatible");
     if (kind === "banned") return text("status.banned");
+    if (kind === "update") return text("status.updatableShort");
     return statusText(text, item, kind, problemCount, names);
 }
 
@@ -186,14 +189,15 @@ export function statusViewOf(text: PluginText, item: PluginListEntry, problemCou
     const first = kinds[0];
     const primary: PrimaryStatus | null = first === undefined
         ? null
-        : {kind: first, text: primaryText(text, item, first, problemCount, names), longText: first === "banned" ? bannedLongText(text, item, names) : primaryText(text, item, first, problemCount, names), ...BADGE[first]};
+        : {kind: first, text: primaryText(text, item, first, problemCount, names), longText: first === "banned" ? bannedLongText(text, item, names) : statusText(text, item, first, problemCount, names), ...BADGE[first]};
+    const disabled = item.source === "third-party" && item.state === "disabled" && !item.pending.some((change) => change.kind === "disable" || change.kind === "enable");
     const secondary = [
         // 主徽标只写第一条待生效变化，其余的变化（例如升级加禁用）进第二行。
         ...(first === "pending" ? item.pending.slice(1).map((change) => pendingText(text, change, item.version)) : []),
         ...kinds.slice(1).map((kind) => statusText(text, item, kind, problemCount, names)),
-        ...(item.source === "third-party" && item.state === "disabled" && !item.pending.some((change) => change.kind === "disable" || change.kind === "enable") ? [text("status.disabled")] : []),
+        ...(disabled ? [text("status.disabled")] : []),
     ];
-    return {kinds, primary, secondary};
+    return {kinds, primary, secondary, disabled, problemCount: problemCount + (problemCount === 0 && hasNotLoadedProblem(item) ? 1 : 0)};
 }
 
 /** 代码仓库地址的显示：主机名加路径，去掉末尾斜杠与 `.git`。 */

@@ -229,7 +229,7 @@ async function restartNow(page: Page): Promise<void> {
 /** 输入框：`data-*` 可能挂在输入框自己上，也可能挂在包着它的容器上。 */
 const fieldOf = (scope: Page | Locator, attribute: string): Locator => scope.locator(`input[${attribute}], [${attribute}] input`).first();
 
-const railItem = (page: Page, id: string): Locator => page.locator(`[data-plugin-group="third-party"] [data-plugin-row="${id}"]`);
+const railItem = (page: Page, id: string): Locator => page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]`);
 const detailOf = (page: Page, id: string): Locator => page.locator(`[data-plugin-detail="${id}"]`);
 /** 被封禁时 `data-plugin-banned="<市场 key>"` 挂在详情根上（与 `data-plugin-detail` 同一个元素）。 */
 const bannedDetail = (page: Page, id: string): Locator => page.locator(`[data-plugin-detail="${id}"][data-plugin-banned]`);
@@ -431,7 +431,7 @@ test("封禁（验收 6）：索引加封禁项后在市场页刷新，出现“
 
     // 插件页：左栏标 banned 并进“需处理”，详情写市场与原因，开关停用；卸载照常（更多菜单的按钮还能用）。
     await expect(railItem(page, id)).toHaveAttribute("data-plugin-status", "banned");
-    await expect(page.locator(`[data-plugin-group="attention"] [data-plugin-row="${id}"]`)).toBeVisible();
+    await expect(page.locator(`[data-plugin-row="${id}"][data-plugin-group="attention"]`)).toBeVisible();
     const banned = await openPlugin(page, id);
     await expect(bannedDetail(page, id)).toHaveAttribute("data-plugin-banned", "official");
     const banItem = banned.locator("[data-plugin-ban-item='official']");

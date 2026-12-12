@@ -66,13 +66,14 @@ async function openSettings(page: Page, section: string): Promise<void> {
 
 /**
  * 两栏版插件页（t03 计划第 8 节“两栏版插件页的 data-* 与可观察状态”）：左栏是条目，开关、卸载、待生效、问题这些在选中后的右栏详情里。
- * 同一个插件可能同时在“需处理”和“第三方”两组里出现，所以左栏条目总按组取，不取到两个。
+ * 一个插件在左栏只出现一行：需处理的在“需处理”组，其余第三方在“其余第三方”组（`data-plugin-group="third-party"`）。
+ * 不关心在哪一组时不传 `group`。
  */
 type Group = "attention" | "third-party" | "builtin";
-const railItem = (page: Page, id: string, group: Group = "third-party") => page.locator(`[data-plugin-group="${group}"] [data-plugin-row="${id}"]`);
+const railItem = (page: Page, id: string, group?: Group) => page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]${group === undefined ? "" : `[data-plugin-group="${group}"]`}`);
 const detailOf = (page: Page, id: string) => page.locator(`[data-plugin-detail="${id}"]`);
 /** 点左栏条目选中它，交回右栏详情。 */
-async function openPlugin(page: Page, id: string, group: Group = "third-party"): Promise<Locator> {
+async function openPlugin(page: Page, id: string, group?: Group): Promise<Locator> {
     await railItem(page, id, group).click();
     await expect(railItem(page, id, group)).toHaveAttribute("aria-current", "true");
     const detail = detailOf(page, id);
