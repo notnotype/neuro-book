@@ -1,0 +1,80 @@
+w00065 t05 实现审查报告（范围 git diff 51ad8f9fb..HEAD，只读；未跑 e2e，未跑 vitest/bun test）
+结论：没有阻断。重要 3、建议 6、提示 2。
+
+== 发现清单（编号 / 严重程度 / 一句话 / 位置） ==
+1  重要  窄屏下拉选项的说明仍取 primary.text（短文案“可更新”“已封禁”），计划写明改取 longText；可更新不再带版本号，无测试  PluginsPage.vue:318
+2  重要  属性清单里的“取消固定”按钮在卸载中的插件上仍可点（菜单已隐藏固定项），点后服务端 uninstall-pending 失败  PluginDetail.vue 属性清单 pinned 行
+3  重要  确认框三层提醒没有 aria-label，计划修订第 15 条要求替代被删的 confirm.warningsLabel；旧版有 role=region + 名称  PluginConfirmDialog.vue 三层区
+4  建议  测试缺口：update 与 newestIncompatible 并存时只画一行的互斥无用例；data-plugin-status-main 与“只有主行实心按钮”无任何断言（附录 C 点名的否定断言）  PluginsPage.dom.test.ts
+5  建议  注释错位：listedAt 插在“上次检查更新结束的时刻”那条注释和 checkedAt 之间，注释现在挂在 listedAt 上  PluginsPage.vue:121-124
+6  建议  PluginsPage.md 仍有过时句（问题说明行、“其余写进右栏第二行”、右栏“更新”节），且没记 data-plugins-restart-pending 与单行省略；PluginDetail.md 属性行顺序与实现不一致  PluginsPage.md:17,25,43,44,91
+7  建议  底部句单行省略后，结果句 liveNote 排在末尾，窄宽下先被截掉；触屏没有 title；600px 以下又去掉了 flex-wrap  PluginsPage.vue 底部句 CSS
+8  建议  locales.test.ts 的 LEGACY 表（“迁移时就有的键，逐字相同”）被改过值、还塞进了新键 groups.otherThirdParty，表的语义被稀释  locales.test.ts:60-64
+9  建议  需处理组的读数只看主状态：主状态是“待生效”的需处理行（待生效加可更新或问题）没有读数  PluginsRail.vue readoutOf
+10 提示  e2e 里 not.toHaveAttribute("data-plugin-status", /.+/) 对元素不存在也通过，较弱（前面已操作过该行，风险小）  plugin-sources.e2e.ts:447,457
+11 提示  未发现仍被引用的已删文案键；中英目录键集一致（基础键逐一比对，zh-only、en-only 都为空）
+
+== 逐条核实 ==
+
+[1 重要] 窄屏下拉说明没按计划改成 longText
+证据：PluginsPage.vue:318 `...(primary === null ? {} : {description: primary.text})`。plan.md“状态模型与颜色”写明“窄屏下拉选项的 description 改取 longText”。S2 把 update 的 primaryText 改成短键 status.updatableShort（“可更新”），banned 的 text 是“已封禁”，所以窄屏（<600px）下拉里：可更新的插件不再写目标版本（原来是“可更新到 1.1.0”），封禁的不再写是哪个市场封的。longText 本来就是为此而加的（plugin-status.ts 的 PrimaryStatus.longText，左栏 title 与读屏描述已在用）。
+测试：PluginsPage.dom.test.ts“左栏收成下拉”只断言存在性，没有断言选项顺序、色点或说明；计划里写的“只改选项顺序与色点”没落成断言，所以这条退化没人发现。
+建议：description 改 primary.longText；dom 测试补一条：选项顺序为需处理、其余第三方、内置，可更新项的说明含版本。
+
+[2 重要] 卸载中的插件上“取消固定”按钮仍可点
+证据：PluginDetail.vue 模板里 `actions`（开关与“更多”）`v-if="!isBuiltin && !uninstalling"`，菜单里的固定项因此在卸载中不可达；但属性清单的 pinned 行里新加的 `<Button … data-plugin-pinned-unpin :disabled="banned || busyKey !== null" @click="emit('pin', false)">` 没有 uninstalling 条件。旧版 pinned 行只有文字，没有按钮。
+后果：对一个已固定且处于卸载中（pending uninstall）的插件，用户可点“取消固定”，页面 setPinned → 服务端 inventory.ts:501-507 返回 uninstall-pending，页面在失败说明区报错。行为上是新增的可点但必失败的控件；与“被封禁卸载中不画按钮”的做法也不一致（封禁行有 !uninstalling 判断）。
+建议：按钮 disabled 加 uninstalling（或卸载中不画这个按钮，只留文字）；dom 加“卸载中的已固定插件没有可点的取消固定”。
+
+[3 重要] 三层提醒没有可访问名称
+证据：plan.md“计划审查后的修订”第 15 条：“三层各给 aria-label（替代被删的 confirm.warningsLabel）”。PluginConfirmDialog.vue 里 grep aria-label、role= 零命中；三层是裸 <section>（无名称的 section 不是 landmark）。旧版 `<div role="region" :aria-label="confirm.warningsLabel">`，读屏用户能跳到“需要注意的变化”。现在警告区在读屏里与正文无分隔，标题句靠 confirm-layer__title 一个 <p>，没有语义。
+建议：三层 section 各加 :aria-label（用各层标题文案：降级/本地改动的标题、“能做的事变多了”、“重启后 N 个插件受阻”），danger 层要有一个固定的键（现在 danger 层只有降级句或 modifiedTitle，可能同时有两条标题，名称可取 modifiedTitle 或 downgradeWarning 里先有的）；不想加键就用 aria-labelledby 指向各层第一条标题。dom 加一条断言。
+
+[4 建议] 测试缺口（状态区互斥与主行）
+证据：
+- 计划“详情”节与风险 5 专门强调“可更新、检查失败、不兼容同一时刻只画一行”。实现 PluginDetail.vue 的 UPDATE_LINE_KINDS + updateLineDrawn 是对的（我对照了 plugin-status.ts：updatableVersion/incompatibleVersion/check-failed 在封禁、卸载中、固定时都为空；update 先于 check-failed 先于 incompatible，行为与旧 v-else-if 一致）。但 dom 里没有“latest 与 newestIncompatible 同时存在”的用例（PluginsPage.dom.test.ts:1157-1179 的三个插件都是单一状态），去掉互斥代码测试仍全过。
+- grep 全仓 e2e 与 dom：data-plugin-status-main 没有任何断言；“状态区实底按钮只有一个”（附录 C 否定断言清单）也没有；主行判定 index===0 与按钮 variant（primary/secondary）没人测。multi-status 只有 Lab 场景。
+建议：补两条 dom：A) update+newestIncompatible 同时存在，状态区只有 update 一行，没有 [data-plugin-incompatible]；B) 问题加可更新：status-main 是 problem 行，[data-plugin-update-run] 是 secondary 样式，整块没有 primary 样式的按钮（用 nb-ui 按钮的 variant 类或 data 属性断言，先变异：把 `index === 0 ? 'primary'` 改成恒 primary 看它失败）。
+已核实无问题的：封禁且有新版本的否定断言（PluginMarketPage.dom.test.ts“被封禁而且有新版本”）先断言了状态区只有 banned 行，再断言没有 update-run，不会空过。
+
+[5 建议] 注释错位
+证据：PluginsPage.vue:121-124
+  /** 上次检查更新结束的时刻（毫秒）；一次也没查成过为 null。 */
+  const listedAt = ref<number | null>(null);
+  const checkedAt = ref<number | null>(null);
+listedAt 是 S3 新加的，插在了 checkedAt 的注释和声明之间。现在 checkedAt 没有注释，listedAt 的注释说错了。应给 listedAt 写“refresh 读到列表的浏览器时刻（毫秒），详情的‘服务端的问题截至’用它；还没读到为 null”，并把原注释放回 checkedAt 上面。
+
+[6 建议] 组件文档与实现不一致
+- PluginsPage.md:17 仍写右栏有“问题说明行（……服务端的状态是打开这一页时的……）”，S6 已删（hasProblems、data-plugins-snapshot 与文案键都没了）。
+- PluginsPage.md:25 仍写“其余写进右栏第二行”；现在每种状态在状态区各占一行，头部第二行只有 id、版本、已禁用。
+- PluginsPage.md:43、44 仍写右栏“更新”节、“不再有‘更新’节”，实现是状态区的 update 行。
+- 底部提示行：实现有 data-plugins-restart-pending、title 全文、单行省略、定高，PluginsPage.md 的 data-* 列表（第 91 行附近）与布局都没写（计划“组件说明”一节要求写）。
+- PluginDetail.md 属性清单写的顺序是 来源、版本、代码仓库、发布者、版本固定、贡献；实现与附录 A 是 来源、代码仓库、发布者、贡献，最后才是版本（固定或本地）行。
+- 旁证：PluginDetail.vue 头注释写“状态区……整块包在 Collapsible 里”与实现一致；PluginsRail.md、PluginMarketPage.md、PluginConfirmDialog.md 与实现一致，我没发现矛盾。
+
+[7 建议] 底部生效句的信息损失
+证据：.plugins-page__status 改为 overflow:hidden; white-space:nowrap; text-overflow:ellipsis；liveNote 以 ` · ${liveNote}` 接在同一个 span 末尾；@container (max-width: 600px) 里原来的 `.plugins-page__footer {flex-wrap: wrap}` 删了。
+后果：待生效时基础句“有待生效的变化，重启 NeuroBook 后生效。”约 25 个中文字，右栏不够宽（窄页面或英文长句）时，用户刚做的操作结果（“已将 X 固定在 1.0.0”“检查完成，N 个可更新”“已停止全部更新，其余 M 个保持原版本”）整个落在省略号后面，只在 title 里；触屏与键盘用户拿不到 title。role=status 仍会把全文播报，所以读屏没损失，视觉用户有。计划（第 13 条）写的是“liveNote 全文放进 role=status 的视觉隐藏副本、视觉那份省略并带 title”，实现是同一个节点既当 live region 又被省略，等价于读屏无损，这点没问题。
+建议（低优先级，窄场景）：窄于 600px 时让 live-note 单独成第二个不换行的槽并省略，或把基础句缩短让结果句优先；也可记为已知限制。
+
+[8 建议] LEGACY 表的语义
+证据：locales.test.ts 的测试名是“迁移时就有的键，文字与迁移前的字面量逐字相同”。S6 把 groups.thirdParty/groups.builtin 的值改成了新文案（“第三方”“内置”），并把新键 groups.otherThirdParty 也加进 LEGACY。前者是产品文案按设计变了，后者根本不是迁移时的键。这张表的价值是“迁移没有静默改字”，被产品改字追着改值后只剩“目录里有这些字”的快照，且名字仍说“迁移前的字面量”。计划里写的是“S6 删改键时同步改该表”，改法可接受，但至少应把新键放到别的表（或新开一张“t05 起的键”），并在表头说明 groups.* 两项是 t05 有意改字。
+
+[9 建议] 读数只看主状态
+PluginsRail.vue readoutOf 只在 view.primary.kind 为 update 或 problem 时给读数。主状态是 pending（顺序最先）的插件如果同时有可更新或问题，会进“需处理”组（needsAttention 看 kinds），行尾只有待生效图标、没有读数。计划写“需处理组的行尾多一格读数（可更新写版本、有问题写条数）”，没说待生效优先时怎么办。属于设计边角，建议要么按 kinds 取读数（problem 优先于 update），要么在计划里记成已知限制。dom 的读数用例（PluginsPage.dom.test.ts“左栏组标题与行尾读数”）只覆盖单一状态。
+
+[10 提示] e2e 弱否定
+plugin-sources.e2e.ts:447、457：`expect(railItem(...)).not.toHaveAttribute("data-plugin-status", /.+/u)`。Playwright 对不存在的元素，not 断言也通过。该行前面刚 openPlugin 过（点击并等 aria-current），所以不会空过，只是写成 `toHaveCount(1)` 加 `not` 或先 toBeVisible 更稳。市场 e2e 里“官方行没有移除、第三方行没有停用”的新写法是对的：先断言另一项在菜单里（证明菜单已打开）再断言没有对方，plugin-marketplace.e2e.ts 三处都这样，dom 的 moreItem 同理，不空过。
+
+[11 提示] 没问题的核对结果（用来界定“没发现”的范围）
+- 删除的文案键：用 git grep 在 packages（排除 legacy）与 e2e 里搜全部被删键的带引号写法，src 与 e2e 零命中（命中只在 .agents 记录与 w00038-t03 Lab 草稿，草稿自带硬编码文字、不走目录）；CLI 不引用这些键；中英基础键集合一致；英文 _one 形都补了（scopeTools、blockedTitle、summaryMarkets）。
+- 市场页自动展开：watch(loadState, immediate) 只在 state==="ready" 且 availableCount===0 时展开，sources 与 loadState 在 market-state.ts load() 里同一同步段赋值，watch 读到的是一致的值；换页重挂（组件内状态）、重试（failed→ready）再判断一次，符合“开合状态在组件内，换页后回到默认”。添加框与移除框在 Collapsible 之外（article 层），折叠时 linkAdd、空态按钮 openAdd 都能开框；hold-change 的 watch 与 onBeforeUnmount 补发保持原样。三个新 dom 用例（读列表中不展开、读完且有可用市场保持收起、0 展开后变 1 不收）能抓到“加载中也展开”的错误实现。
+- 更多菜单：停用项带 title=blockedReason，进行中阻挡、itemDisabled 两头断言（停用时 true、放开后 false）不空过；toggle 的发射没有再查 blocked，但菜单项已 disabled，页面处理函数也有自己的守卫，不构成问题。
+- 详情状态行：封禁、卸载中、固定时 update/check-failed/incompatible 都为空（plugin-status.ts 的判定里已排除），“封禁冒出更新按钮”不会发生；shownRows 只在行非空时更新，收起期间保留上一次的行，Reka 默认收起后卸载内容，不会长期显示过期内容；详情按 current.id 做 key，换插件不会带着上一个插件的缓存行。收起过渡的几百毫秒里缓存行里的“更新”“重试”按钮仍可点，属于可忽略的窄窗口。
+- 确认框：repositoryRow 的各组合（有无原地址、有无新地址、changed 真假）我逐种推过，与计划附录 A 和 dom 三个用例一致；后端 repositoryChanged 在 previous 非空时才为真，所以“changed 且 previous 为 null 且 repository 为空”不会出现；originWas 条件与旧版 sourceChanged && originFrom!==null 相同；originMarket 认不出时退回 originText；旧版 hasWarnings 里的各项（降级、本地改动、新增服务端代码与工具、受阻、没核对）都在三层里，来源变了与仓库变了改在原行，没有漏项；remindersOf 仍是唯一判断源。
+- 属性清单、问题分段、快照时刻：fromServer 用与合并相同的 problemKeyOf 认，只有本窗口问题时不写快照时刻（有 dom 用例）。
+
+== 没有核对 / 未验证 ==
+- 没有跑 vitest、bun test 与 e2e（机器负载 28 以上，且 brief 要求不跑）；所有结论来自读代码与 diff。
+- 过渡与高度动画、窄屏版面、nb-ui 的 Reka Collapsible 卸载时机我按计划里引用的 Reka 默认行为推断，没有在页面上看。
+- Spec 改动在主工作区（c1473618d），不在本范围，我只确认了它存在。

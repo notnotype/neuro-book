@@ -23,7 +23,6 @@
         "restartNote": "安装、卸载、升级、启用与禁用在下一次启动后生效。",
         "pendingNote": "有待生效的变化，重启 NeuroBook 后生效。",
         "safeMode": "安全模式：第三方插件没有加载，可以在这里禁用或卸载它们。",
-        "problemsSnapshot": "服务端的状态是打开这一页时的；本窗口的随时更新。",
         "loading": "正在读取插件…",
         "retry": "重试"
     },
@@ -69,8 +68,9 @@
         }
     },
     "groups": {
-        "thirdParty": "第三方插件",
-        "builtin": "内置插件",
+        "thirdParty": "第三方",
+        "otherThirdParty": "其余第三方",
+        "builtin": "内置",
         "noThirdParty": "还没有安装第三方插件。"
     },
     "row": {
@@ -95,10 +95,6 @@
         }
     },
     "problems": {
-        "entryFailed": "入口 {{entry}}（{{location}}）激活失败：{{reason}}",
-        "entryBlocked": "入口 {{entry}}（{{location}}）受阻：{{reason}}",
-        "contributionRejected": "{{capability}} 的 {{id}} 被拒：{{reason}}",
-        "catalogUnavailable": "{{locale}} 的文字没有取到：{{reason}}",
         "withDetail": "{{reason}}（{{detail}}）",
         "blockedReasons": {
             "missing-service": "需要的服务 {{key}} 没有提供",
@@ -118,7 +114,15 @@
             "implementation-required": "这个贡献点要实现，要写在入口里",
             "implementation-not-accepted": "这个贡献点只收声明，不收实现",
             "duplicate-contribution": "别的插件用了同一个 id"
-        }
+        },
+        "what": {
+            "entryFailed": "激活失败",
+            "entryBlocked": "受阻",
+            "contributionRejected": "{{capability}} 的 {{id}} 被拒",
+            "catalogUnavailable": "文字没有取到"
+        },
+        "tagManifest": "清单",
+        "atLocation": "（{{location}}）"
     },
     "preview": {
         "install": {
@@ -138,7 +142,6 @@
             "confirm": "更新来源"
         },
         "downgradeWarning": "降级后插件可能读到新版本已迁移过的数据。",
-        "blockedTitle": "重启后这些插件的部分功能将不可用：",
         "blockedReasons": {
             "version-mismatch": "{{plugin}}（{{entries}}）：要求版本 {{range}}",
             "missing-service": "{{plugin}}（{{entries}}）：需要的服务 {{service}} 不再提供",
@@ -188,7 +191,7 @@
     "status": {
         "problems_other": "{{count}} 个问题",
         "updatable": "可更新到 {{version}}",
-        "pinned": "已固定",
+        "updatableShort": "可更新",
         "checkFailed": "检查失败",
         "incompatible": "需新版 NeuroBook",
         "incompatibleLine": "{{version}} 要求更新的 NeuroBook",
@@ -201,34 +204,28 @@
         "moreLabel": "更多操作：{{id}}",
         "pin": "固定在此版本",
         "unpin": "取消固定",
-        "sectionPending": "待生效",
-        "sectionProblems": "问题",
-        "sectionUpdate": "更新",
-        "sectionSource": "来源",
-        "sectionContributes": "贡献",
-        "latest": "最新兼容版本",
         "updateRun": "更新",
         "updating": "正在更新…",
-        "checkFailedLabel": "检查失败",
         "retry": "重试",
-        "compatLabel": "兼容状态",
-        "installedFrom": "安装来源",
         "repository": "代码仓库",
         "publisher": "发布者",
-        "pinLabel": "版本固定",
-        "pinnedState": "已固定在此版本，不检查更新",
-        "unpinnedState": "未固定，跟随兼容更新",
         "localState": "本地来源，不参与检查更新",
-        "contributesLabel": "贡献摘要",
-        "sectionBanned": "封禁",
-        "banLoadState": "加载状态",
         "banLoadStateRunning": "下次启动起不再加载，无法启用或更新。",
         "banLoadStateNotLoaded": "本次启动没有加载这个插件；封禁解除或换到没被封禁的版本后，下次启动恢复。",
         "banLoadStateUninstalling": "已标记卸载，将在重启后删除安装目录。",
         "bannedToggle": "已被市场封禁，无法启用",
         "bannedPin": "已被市场封禁，无法调整固定状态",
-        "pinStateBanned": "已封禁，不检查更新",
-        "pinStateBannedPinned": "已固定在此版本（已封禁）"
+        "problemsSnapshotAt": "服务端的问题截至 {{time}}",
+        "status": {
+            "current": "当前 {{version}}",
+            "running": "现在运行的是 {{version}}"
+        },
+        "props": {
+            "origin": "来源",
+            "version": "版本",
+            "pinnedAt": "固定在 {{version}}",
+            "contributes": "贡献"
+        }
     },
     "origin": {
         "github": "GitHub {{repo}}，Release {{tag}}",
@@ -256,15 +253,19 @@
         "repositoryLabel": "代码仓库",
         "contributesLabel": "贡献",
         "sameContent": "暂存内容与已安装目录完全相同，确认后只更新来源记录与固定状态，不复制文件。",
-        "warningsLabel": "需要注意的变化",
-        "originChanged": "来源变了：{{from}} → {{to}}",
-        "modified": "安装目录里的文件与安装时不同，继续安装会覆盖本地改动。",
-        "repositoryChanged": "代码仓库地址与已安装版本不同。",
-        "repositoryChangedFrom": "代码仓库地址变了：{{from}} → {{to}}",
-        "repositoryRemoved": "代码仓库地址变了：{{from}} → 新版本没有写地址",
-        "addedServer": "新版本新增了服务端代码。",
-        "addedTools_other": "新版本新增了 {{count}} 个 Agent 工具。",
-        "marketPublisher": "市场写的发布者：{{publisher}}"
+        "marketPublisher": "市场写的发布者：{{publisher}}",
+        "changed": "变了",
+        "modifiedTitle": "会覆盖你在安装目录里的改动",
+        "modifiedBody": "安装目录里的文件与安装时不同。",
+        "layerDanger": "会丢失改动的提醒",
+        "layerScope": "权限范围的提醒",
+        "layerBlocked": "受阻插件的提醒",
+        "scopeTitle": "能做的事变多了",
+        "scopeServer": "+ 服务端代码",
+        "scopeTools_other": "+ {{count}} 个 Agent 工具",
+        "blockedTitle_other": "重启后 {{count}} 个插件受阻",
+        "repositoryUnknownFrom": "与已安装版本不同",
+        "repositoryNone": "新版本没写地址"
     },
     "updateAll": {
         "pauseRest": "升级后继续更新其余 {{count}} 个；取消则停止",
@@ -334,11 +335,12 @@
             "refreshDisabled": "市场已停用，启用后可刷新",
             "disable": "停用",
             "enable": "启用",
-            "disableLabel": "停用 {{name}}",
-            "enableLabel": "启用 {{name}}",
             "remove": "移除",
-            "removeLabel": "移除 {{name}}",
-            "problemsTip_other": "最近一次刷新跳过了 {{count}} 个不合格的条目"
+            "problemsTip_other": "最近一次刷新跳过了 {{count}} 个不合格的条目",
+            "summaryMarkets_other": "{{count}} 个市场",
+            "summaryStale_other": "{{count}} 个旧副本",
+            "summaryFailed_other": "{{count}} 个刷新失败",
+            "moreLabel": "更多操作：{{name}}"
         },
         "state": {
             "unavailable": "尚未开放",
@@ -389,7 +391,7 @@
             "cancelLabel": "取消获取 {{name}}（{{market}}）",
             "installed": "已安装",
             "installedElsewhere": "已安装的是来自别处的同名插件",
-            "needsNewApp": "要求更新的 NeuroBook"
+            "needsNewApp": "需要新版应用"
         },
         "empty": {
             "noSource": "没有可用的市场源",

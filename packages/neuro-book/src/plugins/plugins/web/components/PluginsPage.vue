@@ -122,6 +122,8 @@ const safeMode = ref(false);
 const restart = ref<RestartAvailability>({available: false});
 /** 上次检查更新结束的时刻（毫秒）；一次也没查成过为 null。 */
 const checkedAt = ref<number | null>(null);
+/** 本页上次读到插件列表的时刻（毫秒）；确认框的问题清单据此写“截至何时”。 */
+const listedAt = ref<number | null>(null);
 /**
  * 进行中的写操作：`stage`（取得与预览）、`upload`、`install`、`check`、`toggle:<id>`、`pin:<id>`、`update:<id>`、`uninstall:<id>`、
  * `restart`；没有为 null。重启请求成功之后 `restart` 一直留着：服务端马上停止，窗口随后自己整页重新加载（browser-host 输出 13），
@@ -210,6 +212,8 @@ const mib = (bytes: number): string => `${String(bytes / MIB)} MiB`;
 const sizeText = (bytes: number): string => (bytes < MIB ? `${String(Math.max(1, Math.round(bytes / 1024)))} KiB` : `${(bytes / MIB).toFixed(1)} MiB`);
 
 const hasPending = computed(() => items.value.some((item) => item.pending.length > 0));
+/** 底部那句的全文：这一行高度固定、文字单行省略，放不下的部分靠悬停看。 */
+const footerTitle = computed(() => [text(restarting.value ? "restart.restarting" : hasPending.value ? "page.pendingNote" : "page.restartNote"), liveNote.value].filter((part) => part !== "").join(" · "));
 
 /** 本窗口的问题：变化通知到来时重读（通知不精确，读方重新查询）。 */
 const windowProblems = shallowRef<ReadonlyArray<PluginProblem>>(props.windowPlugins?.problems() ?? []);
@@ -220,17 +224,18 @@ onBeforeUnmount(() => stopWindow?.());
 
 const problemKey = (problem: PluginProblem): string => [problem.kind, problem.kind === "catalog-unavailable" ? problem.locale : (problem.entry ?? ""), problem.location, problem.kind === "contribution-rejected" ? `${problem.capability} ${problem.id}` : ""].join("|");
 
-/** 一个插件的问题：服务端的加上本窗口的。顶层声明在每个实例里都登记，被拒时两边各有一条，按贡献合成一条。 */
+/** 合并问题用的键：顶层声明在每个实例里都登记，被拒时两边各有一条，按贡献合成一条。 */
+const problemKeyOf = (problem: PluginProblem): string => (problem.kind === "contribution-rejected" && problem.entry === null ? `top|${problem.capability} ${problem.id}` : problemKey(problem));
+
+/** 一个插件的问题：服务端的加上本窗口的。 */
 function problemsOf(item: PluginListEntry): ReadonlyArray<PluginProblem> {
     const merged = new Map<string, PluginProblem>();
     for (const problem of [...item.problems, ...windowProblems.value.filter((candidate) => candidate.plugin === item.id)]) {
-        const key = problem.kind === "contribution-rejected" && problem.entry === null ? `top|${problem.capability} ${problem.id}` : problemKey(problem);
+        const key = problemKeyOf(problem);
         if (!merged.has(key)) merged.set(key, problem);
     }
     return [...merged.values()];
 }
-
-const hasProblems = computed(() => items.value.some((item) => problemsOf(item).length > 0));
 
 const BLOCKED_REASON_KEYS: Readonly<Record<Extract<PluginProblem, {kind: "entry-blocked"}>["reason"], PluginsTextKey>> = {
     "missing-service": "problems.blockedReasons.missing-service",
@@ -254,24 +259,45 @@ const REJECTED_REASON_KEYS: Readonly<Record<Extract<PluginProblem, {kind: "contr
     "duplicate-contribution": "problems.rejectedReasons.duplicate-contribution",
 };
 
-/** 一条问题写成一句话：固定的部分按界面语言，激活错误的消息与拒绝的详情原样接上。 */
-function problemLine(problem: PluginProblem): ProblemLine {
-    if (problem.kind === "entry-failed") return {group: "entries", text: text("problems.entryFailed", {entry: problem.entry, location: problem.location, reason: problem.message ?? `${problem.stage}/${problem.reason}`})};
-    if (problem.kind === "entry-blocked") return {group: "entries", text: text("problems.entryBlocked", {entry: problem.entry, location: problem.location, reason: text(BLOCKED_REASON_KEYS[problem.reason], {key: problem.key})})};
+/** 一条问题拆成标签、事、原因：固定的部分按界面语言，激活错误的消息与拒绝的详情原样接上；位置与入口名不同时在事后加“（位置）”。 */
+function problemLine(problem: PluginProblem, fromServer: boolean): ProblemLine {
+    const at = (entry: string, location: string): string => (entry === location ? "" : text("problems.atLocation", {location}));
+    if (problem.kind === "entry-failed") return {group: "entries", tag: problem.entry, what: `${text("problems.what.entryFailed")}${at(problem.entry, problem.location)}`, why: problem.message ?? `${problem.stage}/${problem.reason}`, fromServer};
+    if (problem.kind === "entry-blocked") return {group: "entries", tag: problem.entry, what: `${text("problems.what.entryBlocked")}${at(problem.entry, problem.location)}`, why: text(BLOCKED_REASON_KEYS[problem.reason], {key: problem.key}), fromServer};
     if (problem.kind === "catalog-unavailable") {
         const reason = text(CATALOG_REASON_KEYS[problem.reason]);
-        return {group: "catalogs", text: text("problems.catalogUnavailable", {locale: problem.locale, reason: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail})})};
+        return {group: "catalogs", tag: problem.locale, what: text("problems.what.catalogUnavailable"), why: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail}), fromServer};
     }
     const reason = text(REJECTED_REASON_KEYS[problem.reason]);
-    return {group: "contributions", text: text("problems.contributionRejected", {capability: problem.capability, id: problem.id, reason: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail})})};
+    return {
+        group: "contributions",
+        tag: problem.entry ?? text("problems.tagManifest"),
+        what: text("problems.what.contributionRejected", {capability: problem.capability, id: problem.id}),
+        why: problem.detail === null ? reason : text("problems.withDetail", {reason, detail: problem.detail}),
+        fromServer,
+    };
+}
+
+/** 详情要的问题行：来自服务端快照的（`item.problems`，按同一个键认）标出来，快照时刻只给它们写。 */
+function problemLinesOf(item: PluginListEntry): ReadonlyArray<ProblemLine> {
+    const serverKeys = new Set(item.problems.map(problemKeyOf));
+    return problemsOf(item).map((problem) => problemLine(problem, serverKeys.has(problemKeyOf(problem))));
 }
 
 // ---- 分组与状态 ----
 const thirdParty = computed(() => items.value.filter((item) => item.source === "third-party"));
 const builtin = computed(() => items.value.filter((item) => item.source === "builtin"));
 const statuses = computed<ReadonlyMap<string, StatusView>>(() => new Map(items.value.map((item) => [item.id, statusViewOf(text, item, problemsOf(item).length, {marketNameOf: market.nameOfKey, join})])));
-/** 需处理：被封禁、有问题或有可更新版本的第三方插件；它们在“第三方”里也各有一行（同一插件两处出现，是快捷入口）。 */
-const attention = computed(() => thirdParty.value.filter((item) => needsAttention(item, problemsOf(item).length)));
+/**
+ * 需处理：被封禁、有问题或有可更新版本的第三方插件，有问题的在前、可更新的其后，同类按名字排；它们不再在“其余第三方”里出现
+ * （一个 id 在左栏只出现一次）。
+ */
+const attentionRank = (item: PluginListEntry): number => (statuses.value.get(item.id)?.kinds.some((kind) => kind === "banned" || kind === "problem") === true ? 0 : 1);
+const attention = computed(() => thirdParty.value
+    .filter((item) => needsAttention(item, problemsOf(item).length))
+    .sort((a, b) => attentionRank(a) - attentionRank(b) || displayNameOf(a).localeCompare(displayNameOf(b))));
+const attentionIds = computed(() => new Set(attention.value.map((item) => item.id)));
+const restThirdParty = computed(() => thirdParty.value.filter((item) => !attentionIds.value.has(item.id)));
 const updatableIds = computed(() => thirdParty.value.filter((item) => updatableVersion(item) !== null).map((item) => item.id));
 const checkedAtText = computed(() => (checkedAt.value === null ? text("rail.neverChecked") : text("rail.checkedAt", {time: timeText(checkedAt.value)})));
 
@@ -283,14 +309,14 @@ const currentId = computed(() => selected.value);
 const current = computed(() => items.value.find((item) => item.id === currentId.value) ?? null);
 const updatingId = computed(() => (busy.value?.startsWith("update:") === true ? busy.value.slice("update:".length) : null));
 
-const PICKER_TONE = {accent: "accent", danger: "danger", warning: "warning", neutral: undefined} as const;
-const pickerOptions = computed<SelectOption[]>(() => [{value: MARKET_SELECTION, label: text("rail.market"), iconClass: "i-lucide-store"}, ...[...thirdParty.value, ...builtin.value].map((item) => {
+const PICKER_TONE = {accent: "accent", info: "info", danger: "danger", warning: "warning", neutral: undefined} as const;
+const pickerOptions = computed<SelectOption[]>(() => [{value: MARKET_SELECTION, label: text("rail.market"), iconClass: "i-lucide-store"}, ...[...attention.value, ...restThirdParty.value, ...builtin.value].map((item) => {
     const primary = statuses.value.get(item.id)?.primary ?? null;
     const tone = primary === null ? undefined : PICKER_TONE[primary.tone];
     return {
         value: item.id,
         label: displayNameOf(item),
-        ...(primary === null ? {} : {description: primary.text}),
+        ...(primary === null ? {} : {description: primary.longText}),
         ...(tone === undefined ? {iconClass: pluginIconOf(item)} : {tone}),
     };
 })]);
@@ -379,6 +405,8 @@ async function refresh(): Promise<"failed" | "ready" | null> {
     safeMode.value = result.value.safeMode;
     restart.value = result.value.restart;
     checkedAt.value = result.value.checkedAt;
+    // 服务端的问题是这一次读到列表时的快照：详情写出这个时刻（浏览器收到列表的时刻，比服务端算出晚一次往返）。
+    listedAt.value = Date.now();
     state.value = "ready";
     return "ready";
 }
@@ -1169,7 +1197,7 @@ onBeforeUnmount(() => {
                 ref="rail"
                 class="plugins-page__rail"
                 :attention="attention"
-                :third-party="thirdParty"
+                :rest="restThirdParty"
                 :builtin="builtin"
                 :statuses="statuses"
                 :name-of="displayNameOf"
@@ -1193,7 +1221,10 @@ onBeforeUnmount(() => {
                 <!-- 页面不到 600px 时左栏收成这一块：下拉选插件，加安装、检查与全部更新。 -->
                 <div class="plugins-page__picker" data-plugins-narrow-picker>
                     <div class="plugins-page__picker-row">
-                        <Select class="plugins-page__picker-select" :model-value="currentId" :options="pickerOptions" size="sm" :aria-label="text('rail.picker')" data-plugin-picker @update:model-value="select" />
+                        <!-- 缩宽的规则落在外层：Select 的触发器不是它的根元素，拿不到这个组件的样式作用域属性，直接挂在 Select 上不生效，很长的 id 会把右边的按钮挤出去。 -->
+                        <div class="plugins-page__picker-select">
+                            <Select :model-value="currentId" :options="pickerOptions" size="sm" :aria-label="text('rail.picker')" data-plugin-picker @update:model-value="select" />
+                        </div>
                         <Button size="sm" variant="ghost" icon-class="i-lucide-plus" :disabled="working" data-plugin-open-install-narrow @click="openInstall">{{ text('rail.installShort') }}</Button>
                     </div>
                     <div class="plugins-page__picker-actions">
@@ -1213,10 +1244,6 @@ onBeforeUnmount(() => {
                     <p v-if="safeMode" class="plugins-page__note plugins-page__note--warning" data-plugins-safe-mode>
                         <span class="i-lucide-shield-alert plugins-page__note-icon" aria-hidden="true"></span>
                         <span>{{ text('page.safeMode') }}</span>
-                    </p>
-                    <p v-if="hasProblems" class="plugins-page__note" data-plugins-snapshot>
-                        <span class="i-lucide-info plugins-page__note-icon" aria-hidden="true"></span>
-                        <span>{{ text('page.problemsSnapshot') }}</span>
                     </p>
                     <!-- 空着时不占高度；`display: none` 让它暂时不在无障碍树里，第一次失败时容器与文字一起出现，靠 alert 角色出现时的播报。 -->
                     <div ref="problemRegion" class="plugins-page__problem" role="alert" :data-plugin-problem="installOpen ? undefined : problem?.code">
@@ -1270,7 +1297,8 @@ onBeforeUnmount(() => {
                             :name="displayNameOf(current)"
                             :description="descriptionOf(current)"
                             :status="statuses.get(current.id)!"
-                            :problems="problemsOf(current).map(problemLine)"
+                            :problems="problemLinesOf(current)"
+                            :snapshot-at="listedAt"
                             :busy-key="busy"
                             :checking="busy === 'check'"
                             :join="join"
@@ -1287,10 +1315,10 @@ onBeforeUnmount(() => {
                 </div>
 
                 <!-- 右栏底部常驻：生效时机的提示与“立即重启”。上边线只画在右栏内，不穿过左栏的竖线。 -->
-                <footer class="plugins-page__footer" :class="{'plugins-page__footer--pending': hasPending}" data-plugins-restart>
+                <footer class="plugins-page__footer" :class="{'plugins-page__footer--pending': hasPending}" :data-plugins-restart-pending="hasPending ? '' : undefined" data-plugins-restart>
                     <span :class="hasPending ? 'i-lucide-triangle-alert' : 'i-lucide-info'" class="plugins-page__footer-icon" aria-hidden="true"></span>
                     <!-- 重启请求受理后文字换成“正在重启”：role=status 的内容变化会播报；按钮停用后焦点也移到这里（requestRestart）。 -->
-                    <span ref="restartStatus" class="plugins-page__status" role="status" tabindex="-1">
+                    <span ref="restartStatus" class="plugins-page__status" role="status" tabindex="-1" :title="footerTitle">
                         <span>{{ text(restarting ? 'restart.restarting' : hasPending ? 'page.pendingNote' : 'page.restartNote') }}</span>
                         <span v-if="liveNote !== ''" class="plugins-page__live-note" data-plugins-live-note> · {{ liveNote }}</span>
                     </span>
@@ -1338,6 +1366,7 @@ onBeforeUnmount(() => {
             :source-note="confirm?.source.kind === 'upload' ? confirm.source.note : ''"
             :hint="confirm?.hint ?? ''"
             :join="join"
+            :origin-market="market.sourceOfUrl"
             @update:open="onConfirmOpenChange"
             @closed="onConfirmClosed"
         />
@@ -1515,22 +1544,28 @@ onBeforeUnmount(() => {
     }
 }
 
+/*
+ * 常驻、高度固定：有待生效的变化时整行铺底色，只换颜色与文字，不改高度，右栏的内容不跟着动。文字单行省略（全文在 title），
+ * 窄页面也不折行，否则接上结果文字（liveNote）会把这一行撑高。
+ */
 .plugins-page__footer {
     display: flex;
-    min-height: calc(var(--control-h-sm) + var(--space-3));
+    height: calc(var(--control-h-sm) + var(--space-4));
     flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-2) 0;
+    padding: 0 var(--space-3);
     border-top: var(--border-w) solid var(--divider);
+    background: transparent;
     font-size: var(--text-xs);
     line-height: var(--leading-ui);
     color: var(--text-muted);
     user-select: none;
-    transition: color var(--motion-fast) var(--ease-layout);
+    transition: color var(--motion-move) var(--ease-layout), background-color var(--motion-move) var(--ease-layout);
 }
 
 .plugins-page__footer--pending {
+    background: var(--status-warning-bg);
     color: color-mix(in srgb, var(--status-warning) 75%, var(--text-main));
 }
 
@@ -1544,8 +1579,10 @@ onBeforeUnmount(() => {
 .plugins-page__status {
     min-width: 0;
     flex: 1 1 0;
+    overflow: hidden;
     outline: none;
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .plugins-page__live-note {
@@ -1621,10 +1658,6 @@ onBeforeUnmount(() => {
         flex-wrap: wrap;
         align-items: center;
         gap: var(--space-1);
-    }
-
-    .plugins-page__footer {
-        flex-wrap: wrap;
     }
 }
 </style>

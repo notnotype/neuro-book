@@ -253,7 +253,7 @@ const texts = (selector: string): Array<string | null> => qa(selector).map((elem
 
 /** 左栏里这个插件的条目；“需处理”里的快捷入口不算（同一个插件在“第三方”里也有一行）。 */
 function row(id: string): HTMLElement {
-    return q(`[data-plugin-group="third-party"] [data-plugin-row="${id}"], [data-plugin-group="builtin"] [data-plugin-row="${id}"]`)!;
+    return q(`[data-plugins-rail] [data-plugin-row="${id}"]`)!;
 }
 
 /** 点左栏条目选中插件，等右栏换好。 */
@@ -388,9 +388,9 @@ describe("PluginsPage 的左栏与右栏", () => {
             {...HELLO, id: "example.locked", notLoaded: {code: "unreadable", detail: "EACCES"}},
         ]);
         await open(fake.client);
-        // 有问题的第三方插件在“需处理”里还有一行快捷入口，之后是第三方、内置。
-        expect(qa("[data-plugin-group]").map((group) => group.getAttribute("data-plugin-group"))).toEqual(["attention", "third-party", "builtin"]);
-        expect(qa("[data-plugin-group=attention] [data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.old", "example.gutted", "example.locked"]);
+        // 有问题的第三方插件进“需处理”，没问题的第三方在“其余第三方”，之后是内置。
+        expect(qa("[data-plugin-group-title]").map((title) => title.getAttribute("data-plugin-group-title-of"))).toEqual(["attention", "third-party", "builtin"]);
+        expect(qa("[data-plugin-row][data-plugin-group=attention]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.gutted", "example.locked", "example.old"]);
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pending");
         expect(row("example.old").getAttribute("data-plugin-status")).toBe("problem");
         // 默认选中第一个第三方插件。
@@ -416,13 +416,37 @@ describe("PluginsPage 的左栏与右栏", () => {
         expect(q("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
     });
 
-    it("同时命中几种状态：主徽标按“待生效、问题、可更新”的顺序取第一个，其余写进第二行；已禁用也在第二行", async () => {
+    it("同时命中几种状态：主徽标按“待生效、问题、可更新”的顺序取第一个，其余各占状态区的一行；没有待生效的启用时，已禁用写在头部第二行", async () => {
         const failed: PluginProblem = {kind: "entry-failed", plugin: "example.hello", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {state: "disabled", pending: [{kind: "enable"}], problems: [failed], update: updateInfo("2.0.0")})]);
         await open(fake.client);
         expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pending");
         expect(texts("[data-plugin-primary-badge]")).toEqual(["重启后启用"]);
-        expect(texts("[data-plugin-secondary-status]")).toEqual(["1 个问题", "可更新到 2.0.0"]);
+        // 每种状态一行，顺序同主徽标。待生效的“启用”已经说明了会变成什么，头部不再另写“已禁用”。
+        expect(qa("[data-plugin-status-row]").map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["pending", "problem", "update"]);
+        expect(detail().querySelector("[data-plugin-status-row=problem]")?.textContent).toContain("1 个问题");
+        expect(detail().querySelector("[data-plugin-status-row=update]")?.textContent).toContain("可更新到 2.0.0");
+        expect(detail().querySelector("[data-plugin-disabled-note]")).toBeNull();
+        // 只有第一行（主状态）带标记。
+        expect(qa("[data-plugin-status-main]").map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["pending"]);
+    });
+
+    it("有可更新版本时，同时记着的不兼容新版本不另占一行：状态区只有“可更新”，且它是主状态", async () => {
+        await open(registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0", {newestIncompatible: "3.0.0"})})]).client);
+        expect(qa("[data-plugin-status-row]").map((entry) => entry.getAttribute("data-plugin-status-row"))).toEqual(["update"]);
+        expect(detail().querySelector("[data-plugin-status-row=update]")?.hasAttribute("data-plugin-status-main")).toBe(true);
+        expect(detail().querySelector("[data-plugin-incompatible]")).toBeNull();
+    });
+
+    it("卸载中的插件：属性里的“取消固定”停用", async () => {
+        await open(registry([BUILTIN, fromGithub("hello", "1.0.0", {pinned: true, state: "uninstalling", pending: [{kind: "uninstall"}]})]).client);
+        expect(disabled(detail().querySelector("[data-plugin-pinned-unpin]"))).toBe(true);
+    });
+
+    it("已禁用且没有待生效的启用：头部第二行写“已禁用”，状态区不开", async () => {
+        await open(registry([BUILTIN, fromGithub("hello", "1.0.0", {state: "disabled"})]).client);
+        expect(detail().querySelector("[data-plugin-disabled-note]")?.textContent).toBe("已禁用");
+        expect(qa("[data-plugin-status-row]")).toHaveLength(0);
     });
 
     it("显示名跟在 id 前面、说明在下一行；服务端与本窗口的问题逐条写出原因，本窗口的随变化通知更新；换到更低的版本写“降级”", async () => {
@@ -442,12 +466,18 @@ describe("PluginsPage 的左栏与右栏", () => {
         }});
         expect(detail().querySelector("[data-plugin-display-name]")?.textContent).toBe("Daily Goal");
         expect(detail().querySelector("[data-plugin-description]")?.textContent).toBe("每天写多少字");
-        const lines = () => texts("[data-plugin-problem-line]");
-        expect(lines()).toEqual(["入口 server（server）激活失败：local 记录需要客户端身份", "workbench.views 的 other.goal 被拒：声明不合规则（前缀不对）"]);
+        // 每条分三段：标签（出问题的入口或能力）、什么问题、原因。
+        const lines = () => qa("[data-plugin-problem-line]").map((line) => {
+            const tag = line.querySelector("[data-plugin-problem-tag]")?.textContent ?? "";
+            const [what, why] = [...line.querySelectorAll("p")].map((paragraph) => paragraph.textContent ?? "");
+            return `${tag}｜${(what ?? "").replace(tag, "")}｜${why ?? ""}`;
+        });
+        expect(lines()).toEqual(["server｜激活失败｜local 记录需要客户端身份", "browser｜workbench.views 的 other.goal 被拒｜声明不合规则（前缀不对）"]);
         expect(qa("[data-plugin-problems=entries]")).toHaveLength(1);
         expect(qa("[data-plugin-problems=contributions]")).toHaveLength(1);
         expect(texts("[data-plugin-primary-badge]")).toEqual(["2 个问题"]);
-        expect(q("[data-plugins-snapshot]")).not.toBeNull();
+        // 服务端报的问题是列表读取那一刻的快照：写出截至时刻。
+        expect(detail().querySelector("[data-plugin-problems-snapshot]")?.textContent).toContain("服务端的问题截至");
         // 内置插件没有清单：名称与说明取页面这侧的名称表，按界面语言。
         await select("nbook.settings");
         expect(detail().querySelector("[data-plugin-display-name]")?.textContent).toBe("设置");
@@ -460,7 +490,7 @@ describe("PluginsPage 的左栏与右栏", () => {
         windowProblems = [blocked];
         notify();
         await flushPromises();
-        expect(lines()).toEqual(["入口 server（server）激活失败：local 记录需要客户端身份", "入口 browser（browser）受阻：需要的服务 example.goal/progress 没有提供"]);
+        expect(lines()).toEqual(["server｜激活失败｜local 记录需要客户端身份", "browser｜受阻｜需要的服务 example.goal/progress 没有提供"]);
         expect(qa("[data-plugin-problems=entries]")).toHaveLength(2);
         expect(qa("[data-plugin-problems=contributions]")).toHaveLength(0);
 
@@ -470,7 +500,20 @@ describe("PluginsPage 的左栏与右栏", () => {
         await flushPromises();
         expect(qa("[data-plugin-problems=entries]")).toHaveLength(2);
         expect(qa("[data-plugin-problems=catalogs]")).toHaveLength(1);
-        expect(lines().at(-1)).toBe("en-US 的文字没有取到：目录内容不合规则（menu.open：值必须是字符串或嵌套的对象，这里是number）");
+        expect(lines().at(-1)).toBe("en-US｜文字没有取到｜目录内容不合规则（menu.open：值必须是字符串或嵌套的对象，这里是number）");
+    });
+
+    it("只有本窗口的问题时，状态区不写“服务端的问题截至”；有服务端的问题才写", async () => {
+        const rejected: PluginProblem = {kind: "contribution-rejected", plugin: "example.goal", entry: "browser", location: "browser", capability: "workbench.views", id: "other.goal", reason: "invalid-declaration", detail: "前缀不对"};
+        const failed: PluginProblem = {kind: "entry-failed", plugin: "example.goal", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
+        const windowOnly = await open(registry([BUILTIN, {...HELLO, id: "example.goal"}]).client, "zh-CN", {problems: () => [rejected], onChange: () => () => undefined});
+        expect(qa("[data-plugin-problem-line]")).toHaveLength(1);
+        expect(q("[data-plugin-problems-snapshot]")).toBeNull();
+        windowOnly.unmount();
+        mounted.splice(mounted.indexOf(windowOnly), 1);
+
+        await open(registry([BUILTIN, {...HELLO, id: "example.goal", problems: [failed]}]).client);
+        expect(q("[data-plugin-problems-snapshot]")).not.toBeNull();
     });
 
     it("英文界面里内置插件的名称与说明是英文；名称表里没有的内置插件只显示 id", async () => {
@@ -492,7 +535,7 @@ describe("PluginsPage 的左栏与右栏", () => {
             return () => void (listening -= 1);
         }};
         const quiet = await open(registry([BUILTIN, {...HELLO, id: "example.goal"}]).client, "zh-CN", windowPlugins);
-        expect(q("[data-plugins-snapshot]")).toBeNull();
+        expect(q("[data-plugin-problems-snapshot]")).toBeNull();
         quiet.unmount();
         mounted.splice(mounted.indexOf(quiet), 1);
         expect(listening).toBe(0);
@@ -533,19 +576,42 @@ describe("PluginsPage 的左栏与右栏", () => {
         expect(detail().getAttribute("data-plugin-detail")).toBe("nbook.settings");
     });
 
-    it("有问题或有可更新版本的插件进“需处理”，在“第三方”里仍有一行；“需处理”的行不进键盘的 Tab 序列", async () => {
+    it("有问题或有可更新版本的插件进“需处理”，不再在“其余第三方”里出现；每个插件只有一行，当前行是 Tab 序列里的唯一一站", async () => {
         const failed: PluginProblem = {kind: "entry-failed", plugin: "example.bad", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
         const fake = registry([BUILTIN, fromGithub("bad", "1.0.0", {problems: [failed]}), fromGithub("good", "1.0.0"), fromGithub("new", "1.0.0", {update: updateInfo("1.1.0")})]);
         await open(fake.client);
-        expect(qa("[data-plugin-group=attention] [data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.bad", "example.new"]);
-        expect(qa("[data-plugin-group=third-party] [data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.bad", "example.good", "example.new"]);
-        expect(qa("[data-plugin-group=attention] [data-plugin-row]").every((entry) => entry.getAttribute("tabindex") === "-1")).toBe(true);
+        expect(qa("[data-plugin-row][data-plugin-group=attention]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.bad", "example.new"]);
+        expect(qa("[data-plugin-row][data-plugin-group=third-party]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.good"]);
+        // 每个 id 只有一行；选中的行是 Tab 序列里唯一的一站。
+        const ids = qa("[data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"));
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(qa("[data-plugin-row]").filter((entry) => entry.getAttribute("tabindex") === "0").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.bad"]);
         expect(row("example.new").getAttribute("data-plugin-status")).toBe("update");
-        // 点“需处理”里的快捷入口与点“第三方”里的同一个插件一样：选中它，两处的行都标当前。
-        q("[data-plugin-group=attention] [data-plugin-row=\"example.new\"]")!.click();
+        q("[data-plugin-row=\"example.new\"]")!.click();
         await flushPromises();
         expect(detail().getAttribute("data-plugin-detail")).toBe("example.new");
-        expect(qa("[aria-current=true]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.new", "example.new"]);
+        expect(qa("[aria-current=true]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.new"]);
+    });
+
+    it("左栏组标题与行尾读数：有需处理时是“需处理、其余第三方、内置”，需处理的行尾写版本或条数，别的行没有", async () => {
+        const failed: PluginProblem = {kind: "entry-failed", plugin: "example.bad", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"};
+        const fake = registry([BUILTIN, fromGithub("bad", "1.0.0", {problems: [failed]}), fromGithub("good", "1.0.0"), fromGithub("new", "1.0.0", {update: updateInfo("1.1.0")})]);
+        await open(fake.client);
+        const titles = qa("[data-plugin-group-title]");
+        expect(titles.map((title) => title.querySelector("span")?.textContent)).toEqual(["需处理", "其余第三方", "内置"]);
+        expect(titles.map((title) => title.textContent?.replace(/\D/gu, ""))).toEqual(["2", "1", "1"]);
+        expect(q("[data-plugin-row=\"example.bad\"] [data-plugin-readout]")?.textContent).toBe("1");
+        expect(q("[data-plugin-row=\"example.new\"] [data-plugin-readout]")?.textContent).toBe("1.1.0");
+        expect(qa("[data-plugin-readout]")).toHaveLength(2);
+        // 先问题后更新；组标题在行之前。
+        expect(qa("[data-plugin-group-title], [data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row") ?? entry.getAttribute("data-plugin-group-title-of")))
+            .toEqual(["attention", "example.bad", "example.new", "third-party", "example.good", "builtin", "nbook.settings"]);
+    });
+
+    it("左栏没有需处理的插件时，组标题是“第三方、内置”", async () => {
+        const fake = registry([BUILTIN, fromGithub("good", "1.0.0")]);
+        await open(fake.client);
+        expect(qa("[data-plugin-group-title] span:first-child").map((title) => title.textContent)).toEqual(["第三方", "内置"]);
     });
 
     it("安全模式下显示安全模式横幅，第三方插件的右栏写中性的“安全模式未加载”，条目没有徽标", async () => {
@@ -555,7 +621,7 @@ describe("PluginsPage 的左栏与右栏", () => {
         expect(detail().querySelector("[data-plugin-not-loaded=safe-mode]")?.textContent).toContain("安全模式未加载");
         expect(detail().textContent).not.toContain("安全模式下不加载第三方插件");
         expect(row("example.hello").getAttribute("data-plugin-status")).toBeNull();
-        expect(q("[data-plugin-group=attention]")).toBeNull();
+        expect(q("[data-plugin-group-title-of=attention]")).toBeNull();
     });
 
     it("英文界面：文字取英文目录，数量取英文的复数形，列表按英文连接", async () => {
@@ -572,7 +638,7 @@ describe("PluginsPage 的左栏与右栏", () => {
         }});
         await open(fake.client, "en-US");
         expect(texts("[data-plugin-primary-badge]")).toEqual(["1 problem"]);
-        expect(texts("[data-plugin-problem-line]")).toEqual(["Entry server (server) failed to activate: boom"]);
+        expect(qa("[data-plugin-problem-line]").map((line) => line.textContent)).toEqual(["serverFailed to activateboom"]);
         await submitSource("/plugins/new");
         await confirmShown();
         expect(q("[data-plugin-confirm-dialog]")?.textContent).toContain("Upgrade plugin");
@@ -740,13 +806,24 @@ describe("PluginsPage 的安装与确认", () => {
         const dialog = await confirmShown();
         expect(dialog.textContent).toContain("升级插件");
         expect(dialog.querySelector("[data-plugin-confirm-version]")?.textContent).toBe("1.0.0 → 1.1.0");
-        expect(dialog.querySelector("[data-plugin-confirm-origin-changed]")?.textContent).toBe("来源变了：GitHub example/hello，Release v1.0.0 → GitHub other/hello，Release v1.1.0");
-        expect(dialog.querySelector("[data-plugin-confirm-modified]")?.textContent).toContain("覆盖本地改动");
-        expect(dialog.querySelector("[data-plugin-confirm-repository-changed]")?.textContent).toContain("代码仓库地址变了：github.com/example/hello → github.com/other/hello");
-        expect(dialog.querySelector("[data-plugin-confirm-added=server]")).not.toBeNull();
-        expect(dialog.querySelector("[data-plugin-confirm-added=tools]")?.textContent).toContain("3 个 Agent 工具");
+        // 来源与仓库变了：在原行上划掉原值，行尾是“变了”徽标。
+        const originRow = dialog.querySelector("[data-plugin-confirm-origin]")!;
+        expect(originRow.querySelector("[data-plugin-confirm-origin-was]")?.textContent).toBe("GitHub example/hello，Release v1.0.0");
+        expect(originRow.textContent).toContain("GitHub other/hello，Release v1.1.0");
+        expect(dialog.querySelector("[data-plugin-confirm-origin-changed]")?.textContent).toBe("变了");
+        const repositoryRow = dialog.querySelector("[data-plugin-confirm-repository]")!;
+        expect(repositoryRow.querySelector("s")?.textContent).toBe("github.com/example/hello");
+        expect(repositoryRow.textContent).toContain("github.com/other/hello");
+        expect(dialog.querySelector("[data-plugin-confirm-repository-changed]")?.textContent).toBe("变了");
+        // 三层提醒：会丢东西的、能做的事变多了、重启后受阻，按这个顺序。
+        expect(qa("[data-plugin-confirm-layer]").map((layer) => layer.getAttribute("data-plugin-confirm-layer"))).toEqual(["danger", "scope", "blocked"]);
+        expect(qa("[data-plugin-confirm-layer]").map((layer) => layer.getAttribute("aria-label"))).toEqual(["会丢失改动的提醒", "权限范围的提醒", "受阻插件的提醒"]);
+        expect(dialog.querySelector("[data-plugin-confirm-layer=danger] [data-plugin-confirm-modified]")?.textContent).toContain("会覆盖你在安装目录里的改动");
+        expect(dialog.querySelector("[data-plugin-confirm-layer=scope] [data-plugin-confirm-added=server]")?.textContent).toContain("服务端代码");
+        expect(dialog.querySelector("[data-plugin-confirm-layer=scope] [data-plugin-confirm-added=tools]")?.textContent).toContain("3 个 Agent 工具");
+        expect(dialog.querySelector("[data-plugin-confirm-layer=blocked] [data-plugin-preview-blocked]")?.textContent).toContain("重启后 2 个插件受阻");
         expect(texts("[data-plugin-preview-blocked-item]")).toEqual(["example.panel（main）：依赖的插件不可用", "example.reader（main、ui）：要求版本 ^1.0.0"]);
-        expect(dialog.querySelector("[data-plugin-preview-unchecked]")?.textContent).toContain("example.broken");
+        expect(dialog.querySelector("[data-plugin-confirm-layer=blocked] [data-plugin-preview-unchecked]")?.textContent).toContain("example.broken");
         expect(disabled(q("[data-plugin-confirm-dialog] [data-alert-confirm]"))).toBe(false);
         // 焦点在“取消”上：确认的是完全受信任的代码，不让回车直接确认。
         expect(document.activeElement).toBe(q("[data-plugin-confirm-dialog] [data-alert-cancel]"));
@@ -802,6 +879,39 @@ describe("PluginsPage 的安装与确认", () => {
         expect(dialog.querySelector("[data-plugin-confirm-version]")?.textContent).toBe("1.0.0 → 0.9.0");
         expect(dialog.querySelector("[data-plugin-confirm-downgrade]")?.textContent).toContain("新版本已迁移过的数据");
         expect(q("[data-plugin-confirm-dialog] [data-alert-confirm]")?.textContent).toContain("降级");
+    });
+
+    it("确认框没有需要留意的变化时不画提醒区；仓库地址变了而服务端没给原地址时没有可划的原值，徽标的悬停说明写“与已安装版本不同”；新版本没写地址时这一行仍画", async () => {
+        const plain = registry([BUILTIN]);
+        await open(plain.client);
+        await submitSource("/plugins/plain");
+        const first = await confirmShown();
+        expect(qa("[data-plugin-confirm-layer]")).toHaveLength(0);
+        expect(first.querySelector("[data-plugin-confirm-origin-changed]")).toBeNull();
+        expect(first.querySelector("[data-plugin-confirm-repository-changed]")).toBeNull();
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
+        await flushPromises();
+        await confirmGone();
+        mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+
+        const unknown = registry([BUILTIN, HELLO], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", repository: "https://github.com/other/hello", repositoryChanged: true, previousRepository: null, blocked: [], unchecked: []}});
+        await open(unknown.client);
+        await submitSource("/plugins/hello");
+        const second = await confirmShown();
+        expect(second.querySelector("[data-plugin-confirm-repository] s")).toBeNull();
+        expect(second.querySelector("[data-plugin-confirm-repository-changed]")?.getAttribute("title")).toBe("与已安装版本不同");
+        click("[data-plugin-confirm-dialog] [data-alert-cancel]");
+        await flushPromises();
+        await confirmGone();
+        mounted.splice(0).forEach((wrapper) => wrapper.unmount());
+
+        const removed = registry([BUILTIN, HELLO], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "1.1.0", installed: "1.0.0", relation: "upgrade", repository: null, repositoryChanged: true, previousRepository: "https://github.com/example/hello", blocked: [], unchecked: []}});
+        await open(removed.client);
+        await submitSource("/plugins/hello");
+        const third = await confirmShown();
+        const row = third.querySelector("[data-plugin-confirm-repository]")!;
+        expect(row.querySelector("s")?.textContent).toBe("github.com/example/hello");
+        expect(row.textContent).toContain("新版本没写地址");
     });
 
     it("同版本换来源（same-content）的确认框写“更新插件的来源”，确认按钮是“更新来源”，不写降级提示；装成后提示行写一句", async () => {
@@ -905,15 +1015,15 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         expect(detail().querySelector("[data-plugin-pending=disable]")).not.toBeNull();
     });
 
-    it("固定：菜单里“固定在此版本”，之后主徽标是“已固定”、详情写已固定、菜单变成“取消固定”；取消固定后恢复", async () => {
+    it("固定：菜单里“固定在此版本”，之后固定不是状态（左栏与头部都没有徽标）、只在详情的属性里写、菜单变成“取消固定”；取消固定后恢复", async () => {
         const fake = registry([BUILTIN, fromGithub("hello", "1.0.0", {update: updateInfo(null)})]);
         await open(fake.client);
         expect(detail().querySelector("[data-plugin-pinned]")).toBeNull();
         await chooseMenu("data-plugin-pin");
         expect(fake.calls).toContain("setPinned example.hello true");
-        expect(row("example.hello").getAttribute("data-plugin-status")).toBe("pinned");
-        expect(detail().querySelector("[data-plugin-primary-badge=pinned]")?.textContent).toContain("已固定");
-        expect(detail().querySelector("[data-plugin-pinned]")?.textContent).toContain("已固定在此版本");
+        expect(row("example.hello").getAttribute("data-plugin-status")).toBeNull();
+        expect(detail().querySelector("[data-plugin-primary-badge]")).toBeNull();
+        expect(detail().querySelector("[data-plugin-pinned]")?.textContent).toContain("固定在 1.0.0");
         expect(q("[data-plugins-live-note]")?.textContent).toContain("已将 example.hello 固定在 1.0.0");
         // 结果以服务端为准：固定后重新读了列表。
         expect(fake.calls.at(-1)).toBe("list");
@@ -993,7 +1103,7 @@ describe("PluginsPage 的启停、固定与卸载", () => {
         fake.failNextList({ok: false, code: "registry-failed", detail: {detail: "插件登记表不是合法 JSON"}});
         const wrapper = await open(fake.client);
         expect(wrapper.find("[data-plugins-page]").attributes("data-plugins-state")).toBe("failed");
-        expect(q("[data-plugin-group]")).toBeNull();
+        expect(q("[data-plugins-rail]")).toBeNull();
         expect(q("[data-plugins-load-failure]")?.textContent).toContain("插件登记表不是合法 JSON");
         // 再失败一次：焦点到新的“重试”；成功后到左栏的当前条目。
         fake.failNextList({ok: false, code: "registry-failed", detail: {detail: "插件登记表不是合法 JSON"}});
@@ -1048,8 +1158,8 @@ describe("PluginsPage 的检查更新与更新", () => {
         expect(q("[data-plugins-update-all]")?.textContent).toContain("全部更新");
         expect(q("[data-plugins-update-all]")?.textContent?.trim()).toMatch(/全部更新\s*1$/u);
         expect(q("[data-plugins-live-note]")?.textContent).toContain("检查完成，1 个可更新");
-        expect(qa("[data-plugin-group=attention] [data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.hello"]);
-        expect(detail().querySelector("[data-plugin-update=\"1.1.0\"]")?.textContent).toContain("1.0.0 → 1.1.0");
+        expect(qa("[data-plugin-row][data-plugin-group=attention]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.hello"]);
+        expect(detail().querySelector("[data-plugin-update=\"1.1.0\"]")?.textContent).toContain("当前 1.0.0");
         expect(detail().querySelector("[data-plugin-update=\"1.1.0\"]")?.textContent).toContain("上次检查：");
     });
 
@@ -1604,9 +1714,13 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         await open(registry([BUILTIN, PENDING]).client);
         expect(restartButton()?.textContent).toContain("立即重启");
         expect(q("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
+        // 这一行常驻：有待生效的变化时标出来（整行换底色），全文放进悬停说明（文字单行省略）。
+        expect(q("[data-plugins-restart]")?.hasAttribute("data-plugins-restart-pending")).toBe(true);
+        expect(q("[data-plugins-restart] [role=status]")?.getAttribute("title")).toContain("重启 NeuroBook 后生效");
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
 
         await open(registry([BUILTIN, HELLO]).client);
+        expect(q("[data-plugins-restart]")?.hasAttribute("data-plugins-restart-pending")).toBe(false);
         expect(restartButton()).toBeNull();
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
 

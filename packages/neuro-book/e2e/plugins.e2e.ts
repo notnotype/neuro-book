@@ -66,13 +66,14 @@ async function openSettings(page: Page, section: string): Promise<void> {
 
 /**
  * 两栏版插件页（t03 计划第 8 节“两栏版插件页的 data-* 与可观察状态”）：左栏是条目，开关、卸载、待生效、问题这些在选中后的右栏详情里。
- * 同一个插件可能同时在“需处理”和“第三方”两组里出现，所以左栏条目总按组取，不取到两个。
+ * 一个插件在左栏只出现一行：需处理的在“需处理”组，其余第三方在“其余第三方”组（`data-plugin-group="third-party"`）。
+ * 不关心在哪一组时不传 `group`。
  */
 type Group = "attention" | "third-party" | "builtin";
-const railItem = (page: Page, id: string, group: Group = "third-party") => page.locator(`[data-plugin-group="${group}"] [data-plugin-row="${id}"]`);
+const railItem = (page: Page, id: string, group?: Group) => page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]${group === undefined ? "" : `[data-plugin-group="${group}"]`}`);
 const detailOf = (page: Page, id: string) => page.locator(`[data-plugin-detail="${id}"]`);
 /** 点左栏条目选中它，交回右栏详情。 */
-async function openPlugin(page: Page, id: string, group: Group = "third-party"): Promise<Locator> {
+async function openPlugin(page: Page, id: string, group?: Group): Promise<Locator> {
     await railItem(page, id, group).click();
     await expect(railItem(page, id, group)).toHaveAttribute("aria-current", "true");
     const detail = detailOf(page, id);
@@ -196,14 +197,17 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
 
     await restart(page);
     await openSettings(page, "nbook.plugins.installed");
-    // 有问题的插件在“需处理”与“第三方”里各出现一次；左栏条目的主徽标是“问题”。
+    // 有问题的插件在左栏只出现一次（在“需处理”组）；左栏条目的主徽标是“问题”。
     await expect(railItem(page, "example.broken")).toHaveAttribute("data-plugin-status", "problem");
     const detail = await openPlugin(page, "example.broken");
     await expect(detail.locator("[data-plugin-display-name]")).toHaveText("Broken");
-    // 详情的“问题”分区一行一条（行上 `data-plugin-problems` 是类别），没有单独的“N 个入口没有运行”汇总行。
+    // 详情的“问题”行下一条一条列出（行上 `data-plugin-problems` 是类别），没有单独的“N 个入口没有运行”汇总行。
     await expect(detail.locator("[data-plugin-problem-line]")).toHaveCount(1);
-    await expect(detail.locator("[data-plugin-problems='entries']")).toHaveText("入口 server（server）激活失败：provide is not a function");
-    await expect(page.locator("[data-plugins-snapshot]")).toBeVisible();
+    const line = detail.locator("[data-plugin-problems='entries']");
+    await expect(line.locator("[data-plugin-problem-tag]")).toHaveText("server");
+    await expect(line).toContainText("激活失败");
+    await expect(line).toContainText("provide is not a function");
+    await expect(detail.locator("[data-plugin-problems-snapshot]")).toBeVisible();
 });
 
 test("选择文件夹上传安装（输出 11、场景 18）：不带 node_modules，预览写明来源，装好后暂存目录清空；取消预览也清空；拖入的不是文件夹、落在页面以外都有提示、页面不被导航走", async ({page}) => {

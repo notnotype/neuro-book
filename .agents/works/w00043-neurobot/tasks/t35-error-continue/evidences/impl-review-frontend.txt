@@ -1,0 +1,98 @@
+# t35 切片 2、3 前端实现审查（审查对象 d0d74eaf2..fc9ed6f0e，只读）
+
+跑测试的版本：实现 worktree 在审查期间提交了 c476d8934（内核修正，同时改了 nb-agent-ui 的 continue-codes.ts：码表改从 nb-harness 的 noContinueCodes 取，另有几处导入路径）。我跑的时候该文件还是未提交的工作区改动，等价于 c476d8934 的版本，与 fc9ed6f0e 的差别只有这张码表的来源（内容相同）。
+结果：bun test（kernel-transcript、conversation-turns、locales）161 过；vitest（AgentRetryNotice、Composer、StatusBar、AgentConversationView 的 dom 测试）134 过。负载 47 到 66（8 核），没等到低于 14，测试没有超时失败。未跑类型检查（vue-tsc 在这个负载下会 OOM）。
+
+---
+编号 1
+严重程度：重要
+类别：测试缺口（计划的验收映射没落地）
+位置：packages/neuro-book/src/plugins/agent/session-host.test.ts（本范围只新增一例，约 613 行）；web/session-host.ts 的 continueRun（约 1540 行）与 case "run.continue"（约 2171 行）
+现象：切片 3 提前做的 session-host 改动里，最关键的出错分支没有任何用例。整个测试文件里没有一个出错叶子（grep "fail:"、"503"、"error-fix" 都没有命中与出错继续有关的用例）。新增的那一例标题写“只读、模型解析失败、已有运行在跑”三个失败码，实际只断言了 read-only 一个，而且叶子是“中断”不是“出错”。
+为什么：plan/tests.md 的验收映射把“合并 + 出错直接 send{replaces}、不先 start”“保留 + 出错走 resume{keep}”“run.continue 被拒有提示”列在 session-host.test.ts。现在把 `continuable() === "interrupted"` 改成 `!== null`（出错时合并模式会先 start 重放失败请求，违反 Spec 输出 9“出错时不先 start”和决定 F7），全部测试仍然是绿的。这是计划审查 F7 的核心行为，现在没有守卫。
+如何核实：grep -n "出错\|fail:\|503" session-host.test.ts 只有两条无关命中；把 1542 行的判断改成 !== null 后没有测试变红（从代码推断，我没改文件跑变异，审查只读）。
+建议改法：补三例：出错叶子 + merge 模式写字，断言 start 次数为 0、send 带 replaces；出错叶子 + keep 模式空着继续，断言走 resume{keep}；出错叶子空着继续得 read-only、already-running 时各给出提示并保持继续态。三例都要先变异再信。
+
+---
+编号 2
+严重程度：建议
+类别：状态错借（重发段在上下文溢出压缩期间残留）
+位置：packages/nb-agent-ui/src/kernel-transcript.ts 的 modelFailed 分支（约 742 到 750 行）与 retryView（约 529 行）；vue/composer/AgentStatusBar.vue 约 61 行
+现象：同一次运行里先一次带 retry 的 503，重发的请求又以 context_overflow 失败（不带 retry，内核写 modelFailed 后转去压缩续跑，loop.ts 约 340 到 349 行），这时 retrySegment 仍是第一次 503 的那段。压缩期间 run().retry 读到 {attempt:1, max:5, resumeAt:null, cause:{network,503}}。
+为什么：气泡里会画“模型服务繁忙（503），正在重发（第 1/5 次）”，状态栏也把“正在压缩”换成“正在重发 1/5”（状态栏先判 retry 再显示阶段）。但此时请求已经落定（溢出失败，不重发），压缩也不是重发。这正是计划 T2“上一次的失败被错借”的一种：段的结束条件只列了回复、增量、收口、新运行，漏了“该请求以不带 retry 的失败落定”。
+如何核实：我在实现 worktree 用 bun 脚本喂 runStarted、turnStarted、modelStarted(1)、modelFailed(1,network,503,retry)、modelStarted(2)、modelFailed(2,context_overflow,413)、modelStarted(3,compaction)，再喂 phase 为 compacting 的运行中状态帧，输出 {"attempt":1,"max":5,"resumeAt":null,"cause":{"kind":"network","status":503}}（脚本在 /tmp/w00043-t35/impl-review/probe/p1.ts）。
+建议改法：modelFailed 分支里，对话请求的失败不带 retry 时把 retrySegment 置 null；补一例（503 重发后溢出，断言 retry 为 null），变异办法：删掉这一句，用例变红。
+
+---
+编号 3
+严重程度：建议
+类别：Spec 与实现不一致；断言空过
+位置：docs/specs/ui/agent-conversation-view.md 第 265 行；packages/nb-agent-ui/src/conversation-turns.test.ts 新例（约 417 到 444 行）的 `expect(done.metrics.failed).toBe(0)`；vue/stream/AgentConversationTurn.md 新增的“继续之后”条
+现象：Spec（planned）写“折叠摘要的告警只在出错块是这一组最后一个非系统块时标红”。实现里整轮摘要的告警只数失败的工具调用（process-summary.ts 的 failedAlert(metrics.failed)），错误块从来不让摘要变红，出错停在这里时摘要也不红（截图 host-resume-error 里摘要行是灰的）。AgentConversationTurn.md 自己写了“不数错误块”，Spec 没跟着改。
+为什么：晋升 Spec 时逐句核对，这一句找不到对应行为，要么改 Spec（删掉这半句，写“摘要的告警只数失败的工具调用，不数错误块”），要么实现。另外 dom/单元测试里“摘要不标红”的断言是 `metrics.failed === 0`，在本次改动之前也恒为 0（错误块从不计入 failed），变异也变不红，不能证明“继续成功后摘要不标红”。
+如何核实：grep failedAlert、turnAlert 只有 process-summary.ts 与 Turn.vue 两处，来源都是 metrics.failed；conversation-turns.ts 的 collectTools/isFailed 只看工具调用。
+建议改法：改 Spec 这一句与实现一致；把测试里这条断言换成能区分的（例如旧错误块之前放一次失败的工具调用，断言继续成功后摘要仍红、没有工具失败时不红），或删掉空断言。
+
+---
+编号 4
+严重程度：建议
+类别：Lab 场景表现了不可达的状态
+位置：packages/neuro-book/src/plugins/lab/web/fixtures/nb-agent-ui/view.scenes.ts 场景 error-continue-running（约 297 到 300 行）
+现象：场景里同时有“流式中的新回复（fa-a2，status streaming，已有文字和光标）”与 run.retry（带原因、3 秒后重发）。截图 AgentConversationView__error-continue-running 里能看到流式光标下面一行“模型服务繁忙（503），3 秒后重发（第 2/5 次）”。该助手消息的 timestamp 写成 0。
+为什么：转录器保证第一个流式增量就清掉 retry（kernel-transcript.ts applyDelta 与单元测试“四条消失的路”），有流式文字时不会同时有重发行；这张图是产品里出不来的组合，之后拿它做取证或 e2e 对照会误导。计划 V3 写的就是“旧错误块加重发行加流式新回复”，但与 T2 的消失规则自相矛盾。timestamp 0 在流式态不显示，但换成已结束态会显示 1970 年的时刻。
+如何核实：读场景代码与上面那张截图；用 bun 脚本喂转录器，流式增量到达后 run().retry 为 null（见编号 2 的脚本同一套输入再加一帧 delta）。
+建议改法：场景拆成两个可达状态：A 旧错误块 + 重发行（新回复还没有消息，只有重发行，请求在途）；B 旧错误块 + 流式新回复（无重发行）。同时把 timestamp 改成 FAILURE_NOW 附近的值。
+
+---
+编号 5
+严重程度：建议
+类别：重复失败时错误块堆叠
+位置：packages/nb-agent-ui/src/conversation-turns.ts isOutcomeAt（约 198 行）
+现象：继续后没有产出任何助手消息就再次出错（503 一直不好），同一组里是 [过程, 错误1, 错误2]，两条错误块都 index > answerAfter，都留在结果位，文字完全一样。用户连按几次回车就堆几条一样的红块。
+为什么：Spec 与计划写的是“旧错误块在这一组又有了新的助手消息时收进过程区”；只有答案才取代旧错误块，“又出了一次同样的错”不算，结果位会越堆越长，轮末汇总也被推下去。
+如何核实：bun 脚本用 buildTurns 喂 [user, assistant(工具), error, error]，输出 blocks 为 [chain, error, error]，outcomeStart 1，status error（/tmp/w00043-t35/impl-review/probe/p2.ts）。
+建议改法：结果位只保留最后一个错误块，前面连续的旧错误块（后面没有别的助手内容隔开）也收进过程区；或明确写进 Spec 为已知限制。单元测试补一例连续两个错误块。
+
+---
+编号 6
+严重程度：建议
+类别：重复触发的假失败提示
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts case "run.continue" 的 else 分支（约 2176 到 2184 行）
+现象：没有留着的话时，“继续”直接 `await remote.start(...)`，不经过 continueRun，所以不设 `continuing`（输入框的发送键就是靠它在宿主处理期间禁用的）。回车或点击连发两次，第二次 start 得 already-running，输入框上方出现“继续失败（already-running）”，而第一次其实成功了、运行已经在跑。
+为什么：新加的提示把 already-running 也当失败展示（计划 V1 点名了这一码），但这个码在这条路上最常见的来源就是自己刚发出的上一次 start；之前这里丢弃结果，不会有误报。
+如何核实：从代码推断：continueRun 才 setcontinuing（约 1511 行），start 分支没有；Composer 的 sendDisabled 只看 interaction.continuing 与 run 状态，状态帧到达前的窗口里两次点击都放行。我没在真实页面上点。
+建议改法：start 分支也走 `continuing` 标志，或对 already-running 且 transcript 此刻已是运行中时不提示；补一例连发两次 run.continue 只提示零次。
+
+---
+编号 7
+严重程度：建议
+类别：可达性与动效（未实测）
+位置：packages/nb-agent-ui/src/vue/stream/AgentRetryNotice.vue；vue/stream/AgentConversationTurn.vue 约 348 行的 `v-if="props.latest && turn.status === 'running'"`
+现象：(a) role="status" 的节点是在出现的同一次渲染里带着内容被插入的（v-if 挂上），多数读屏对“新插入且已有文字”的 live region 不播报，而这一行最需要播的恰恰是第一次出现。(b) 淡出只在组件仍挂着、retry 变 null 时有；运行收口或停止时，父级 `turn.status` 离开 running，AgentRetryNotice 被整个卸载，没有淡出，和 .md 写的“出现与消失淡入淡出”不符（与此同时错误块出现，视觉上是一行直接换成红块）。
+为什么：计划 V2 要求“只在出现和原因变化时播报”；.md 的状态表写了三态。
+如何核实：(a) 靠读屏实测，我没有环境，从实现推断；(b) 读代码：父级条件与子级 v-if 分别卸载，dom 测试的“消失”例只覆盖 retry 变 null，且 dom 测试里 Transition 是替身（happy-dom 无 transitionend），看不到淡出本身。
+建议改法：(a) 把 role="status" 容器放在外面一直挂着（空容器），内层 v-if 出现时才有文字；(b) 父级总是挂 AgentRetryNotice（latest 即可），让它自己按 run.retry 与 run.status 决定；或在 .md 写明收口时直接卸载。开发服务上点一遍（计划已写明这一步还没做）。
+
+---
+编号 8
+严重程度：建议
+类别：测试覆盖（对照测试只比快照路；内核一侧判据偏弱）
+位置：packages/nb-agent-ui/src/kernel-transcript.test.ts 的“对照”describe（约 1290 到 1420 行）；expectConsistent（约 64 行）
+现象：(a) 对照测试每片叶子都用 rebuilt（applySnapshot + applyPath）算 continuable()，没有同一份日志走 applyEvent 增量；增量与快照一致只由 expectConsistent 在少数既有用例里顺带比（出错只有 provider 一例，stop、/clear、只压缩都没有）。计划 T1 与 F10 要求两条路都比。(b) 内核一侧用 `started.ok || code !== "nothing-to-continue"` 判“能接着跑”，界面给继续的那些叶子，内核回 not-allowed、no-model 等任何别的失败都算“能”。(c) tools-missing、thinking-loop、tool-call-loop 的叶子用模型脚本 fail:"local" 加 code 伪造，没有走真实产生它们的路径（只有 tool-call-loop 另有一例真实守卫）。
+为什么：以后内核改动让增量路径或某种拒绝码变化时，这条“先红”的测试不一定红。
+如何核实：我在实现 worktree 用 bun 脚本对普通出错、/clear、只压缩成功、只压缩失败、新运行刚开始五种日志分别喂 applyPath 与逐条 applyEvent，continuable() 完全一致（probe/p3.ts），所以现在没有功能错误，只是守卫不全。
+建议改法：对照测试里每片叶子同时算 follow（增量）一份，比两份相等；内核一侧对界面给继续的叶子要求 started.ok，或收窄为只允许 read-only、no-model 这类有意的失败。
+
+---
+编号 9
+严重程度：建议
+类别：文案
+位置：packages/nb-agent-ui/src/locales/zh-CN.ts、en-US.ts 的 kernel.error.costLimit：“会话费用已达上限，运行已停止。调高上限后可继续。”（未改动的旧文案，计划写了“不变”）
+现象：错误块里仍写“可继续”，与 Spec 输出 18“错误块与重发行只写原因，下一步写在输入框”和计划 T3“错误块是历史”冲突；cost-limit 出错之后用户调高上限、继续成功，这条历史错误块仍永远写着“调高上限后可继续”。另 harness.causeLine.emptyReply、harness.causeLine.firstEventTimeout 两个键对错误块不可达（CODE_KEYS 里的 kernel.error.* 优先于原因表），只是被一一对应的目录测试逼着存在；retry 行（harness.cause.*）才用得到它们的短语版。
+为什么：焦点 5“没有输入框处不说可以继续”：错误块不论有没有输入框都是历史，不该写下一步；输入框占位已经给了“处理后按回车继续”。死键增加维护成本但没有行为后果。
+如何核实：grep CODE_KEYS 与 errorText（kernel-transcript.ts 约 196、222 行），errorText 先走 byCode；locales.test.ts 的对应测试只比两套键成对，不比可达。
+建议改法：costLimit 改成只写原因（“会话费用已达上限，运行已停止。”），占位承担下一步；死键保留即可，在 cause.ts 注释里说明哪两个只给 retry 行用，或目录测试里豁免。
+
+---
+各级数量：阻断 0，重要 1，建议 8（共 9 条）。
+仔细检查后没有发现问题的点：continuable() 与内核 reducePathKernel 的 lastChat 判据逐行一致（runStarted 只在非 compact 开新条、turnStarted/turnEnded 只改同一次运行、runEnded 按 runId、contextCleared 清空）；NO_CONTINUE_CODES 与内核 noContinueCodes 内容相同；按请求号回查 purpose、运行收口读后即清、运行 B 读不到运行 A 的 503；快照与状态帧两种到达顺序；重发段在回复、首个增量、收口、新运行时清除（除编号 2 的溢出分支）；中英文案与状态码占位；子代理行仍用旧 harness.error 键、没有“可以继续”。

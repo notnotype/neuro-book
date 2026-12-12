@@ -25,6 +25,7 @@ updated: 2026-12-12
 
 4. 计划草稿 2（`f81312abe`）主会话接受，含它自补的几处：首事件超时重发的 `retry` 写“连续超时次数 / 上限”（1/1）；重发行在第一个流式增量时也清掉；错误块只写短原因，“改好后可以继续”由输入框占位承担；带留着的话时三种出错档共用一句占位；`thinking-loop` 按 models.md 失败表列入“不给继续”。
 5. pi-ai 调研（[evidences/pi-ai-anthropic-retry.txt](evidences/pi-ai-anthropic-retry.txt)）：本机 18.14.0 与上游最新 v19.5.1 的 Anthropic 内层 10 次重发都没有开关。调研列的做法 A（在 fetch 包装里给可重发的回应加超长 `retry-after` 诱使提供方立刻抛错）靠未文档化的行为，主会话不采用；本 Task 只记已知限制，给上游提 issue 待开发者同意。
+6. 上游（开发者 2026-12-12“这两点都同意”，[调研](evidences/pi-ai-issue-research.txt)）：给 can1357/oh-my-pi 提小 PR，让 Anthropic 提供方循环也认 `maxHttpAttempts`（不传时仍是 10 次）。主会话在仓库外准备改动、回归测试与正文草稿；开发者审过、亲自跑通复现、用自己的话改正文后用自己的账号提交（上游 CONTRIBUTING 要求）。不阻塞本 Task。
 
 ## 下一步
 

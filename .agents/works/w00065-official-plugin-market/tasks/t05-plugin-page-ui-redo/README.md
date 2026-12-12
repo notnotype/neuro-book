@@ -64,8 +64,13 @@ Opus 自由设计两个方向（稿在评审板 `r2/` 里：`direction-a.html`�
 
 S0 基线（2026-12-12，master 51ad8f9fb 之后快进的 w00065 分支，负载 11 起跑）：8 份 e2e 共 37 条通过；`lab-scenes` 挂在 StickerPickerPanel/narrow 等不到就绪（第 15.4 分钟，此前的场景都过了），与 t44 期间的 AddToolsDialog 同类，是 Lab 场景冷启动等不到就绪的环境问题。之后收口用 `nbdev shot` 的 measure 代替 lab-scenes 的版面检查（docs/testing/README.md 的 Lab 一条）。
 
-下一步：S2 状态模型与左栏。
+S2 到 S6 与 e2e 跟进已实现，并合入本地 master（2026-12-12，提交 c44bce64d；不 push）。
+
+- 实现审查（Sonnet 前端，报告 `evidences/impl-review.txt`）：阻断 0、重要 3、建议 6、备注 2。已处理：窄屏下拉说明改取 `longText`；卸载中停用“取消固定”；确认框三层提醒加读屏名（`aria-label`，新增三个文案键）；补“更新与不兼容新版本不并列”“只有主状态行带标记”“卸载中取消固定停用”三条用例，并做过变异检查；`listedAt` 挪到 `checkedAt` 之后；`PluginsPage.md`、`PluginDetail.md` 陈旧句子改掉。不改：属性清单固定行在别的写操作进行时的停用（与菜单一致，不另处理）、e2e 里 `not.toHaveAttribute` 的写法（属性缺失即通过，是想要的断言）；已知限制：待生效的主状态行在左栏没有读数（行尾仍画图标）。
+- 收口验证：`src/plugins/plugins` 3 个文件 157 条 dom 用例通过；`bun run typecheck`（含 `tsconfig.browser-test.json`）、`docs:check`、`governance:check` 通过（`governance:check` 发现 en-US 两个单复数同形的复数键，改成不带后缀）；8 份 e2e 的 37 条通过。
+- 版面证据：`nbdev shot` 在 900、640、390 宽下拍 9 个场景（含很长的 id、英文），版面检查发现窄屏选择行在很长的 id 下把“安装”挤出 64px，原因是缩宽规则挂在 `Select` 上而它的触发器拿不到样式作用域属性，是改版之前就有的问题，已改成挂在外层并复量；之后没有违规。
+- `lab-scenes` e2e 仍有 24 条与插件页无关的问题（AgentToolStepRow 验证入口警告、HomepageSanctum、ThemeEditor 与 BotAvatar 404），没有在 master 上复现，按无关处理，未改。
 
 ## 下一步
 
-按 `plan.md` 的切片 S2 到 S6 实施；S4、S5 完成后派 `coder` 改 e2e；每片提交，收口前跑 8 份 e2e，实现审查一次，合入 master。
+合入后无后续切片。要换标题字体时单独一小片（见“字体”一节）。
