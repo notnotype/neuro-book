@@ -1,0 +1,25 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00065-official-plugin-market",
+    "taskId": "t04-market-site-frontend",
+    "artifactId": "review",
+    "answerId": "20261212T050024992Z-816e775e",
+    "artifactVersion": 1,
+    "contentHash": "dd2ecbaf77249fed295a32c1766a7e447428893c73993a91aa71e700c7193161",
+    "submittedAt": "2026-12-12T05:00:23.338Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "data-source": "public-api",
+        "category-source": "manifest-table",
+        "author-page": "publisher",
+        "home-layout": "featured",
+        "detail-layout": "two-col",
+        "author-versions": "one-table",
+        "admin-queue": "grouped"
+    },
+    "comments": {},
+    "note": null
+}
