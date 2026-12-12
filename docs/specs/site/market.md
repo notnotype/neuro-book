@@ -16,7 +16,8 @@ owners:
 - 作者用官方站账号登录，占发布者名，登记 GitHub 仓库；
 - 市场从仓库的 Release 拉取新版本，自动检查后收录；第一次收录、来源变了、密钥扫描有命中，这三种情况转管理员批准；
 - 管理员可以撤下版本、下架插件、封禁；
-- 市场出一份 `nbook.marketplace/v1` 索引与签名文件，供应用里的官方市场读取。
+- 市场出一份 `nbook.marketplace/v1` 索引与签名文件，供应用里的官方市场读取；
+- 不登录的访客经公开目录接口浏览市场：列表、搜索、按分类与标签筛选、单插件详情、按发布者名列、管理员挑的精选（planned）。
 
 索引格式与客户端的读法见 [`runtime.plugin-marketplace`](../runtime/plugin-marketplace.md)，包与包说明见 [`runtime.plugin-sources`](../runtime/plugin-sources.md)。进程装配、配置与备份见 [`site.operations`](operations.md)，登录与写操作前的会话复核同 [`site.novels`](novels.md)，一方派生会话检验见 [`site.oauth-provider`](oauth-provider.md)。
 
@@ -25,7 +26,8 @@ owners:
 - Skill、Profile 单独上架；预发布版本；付费插件；评分与评论；发布者认证（`verified`）。
 - 上传接口、命令行令牌、受信发布；GitHub 以外的仓库。
 - 杀毒与沙箱动态分析。
-- 公开浏览网页（前端另定）。
+- 公开浏览网页（前端另定）（planned：删除，由输出 22 到 29 的公开目录接口取代；网页怎么画仍由前端定）。
+- 下载量的统计与按下载量排序；公开目录接口的跨源访问（CORS）；精选的定时上下架与期号（planned）。
 - 防住服务器本身被攻破：签名私钥在线。
 - 把收录子进程当作安全边界：它与主进程是同一系统用户。子进程不经环境变量、参数或继承的文件描述符得到私钥，主进程不可转储；但在子进程里取得任意代码执行（要靠解包库或运行时的漏洞）时，它能读私钥文件、改 `market.db`。
 
@@ -37,6 +39,8 @@ owners:
 - hosted 模式下，`import-bans` 认不出副本地址对应的 Release 标签，只补得回仍在最近 10 个 Release 里的版本（输出 20）。
 - 作者账号的封禁只在他最近一次登录市场后约 15 天内能被市场发现（输出 4）。账号库从备份恢复之后，要等作者重新登录市场。
 - Release 在 GitHub 上手动标成预发布、版本号却不带 `-` 的，会被收录（输出 5）。
+- 公开目录读的是库里当下的内容，对外索引按输出 16 在一分钟内跟上，两者之间可能差这一分钟；索引放不下时被略去的插件（输出 12）在公开目录里照常出现，应用里却装不上（planned）。
+- 按名称排序比较的是显示名的 Unicode 码位（不分大小写），不做拼音或按语言的排序（planned）。
 
 ## 术语与参与者
 
@@ -49,6 +53,12 @@ owners:
 - **待批准**：通过了自动检查、等管理员批准的状态。
 - **撤下**：一个版本从索引里拿掉。**下架**：整个插件从索引里拿掉。**封禁**：写进索引 `blocked` 的 id 与版本范围（客户端的处理见 plugin-marketplace 输出 9 到 13）。
 - **下载模式**：`external`（索引里的地址指向原 Release 附件）或 `hosted`（指向市场存的副本）。
+- **可装版本**（planned）：已收录、没有被生效中的封禁命中的版本。命中的判断同 [`runtime.plugin-marketplace`](../runtime/plugin-marketplace.md) 输出 9：版本在封禁的范围内，范围包含预发布，`*` 是全部。
+- **公开可见**（planned）：插件没有下架，且至少有一个可装版本。
+- **代表版本**（planned）：公开可见的插件里版本号最高的可装版本。公开目录里插件的显示名、说明、许可、分类、标签、贡献摘要都取自它的包说明。
+- **公开目录**（planned）：不登录就能读的几个接口（输出 23 到 27），只列公开可见的插件。
+- **精选**（planned）：管理员挑出、放在公开首屏的至多 4 个插件，各带一句可空的编辑语。
+- **分类**（planned）：插件所属的类别，取自本 Spec 的分类表，由作者在清单里声明。**标签**：作者在清单 `keywords` 里自填的词，写法见 [`runtime.plugin-manifest`](../runtime/plugin-manifest.md) 的字段表。
 
 ## 输入与前置条件
 
@@ -83,6 +93,12 @@ owners:
 | 生效中的封禁（写进索引的形状合计） | 2 MiB，超出时新增封禁回 `ban_limit` |
 | 签名文件 | 4 KiB |
 | 网页接口的写请求（作者与管理员） | 每个账号每分钟 60 次、每个来源地址 120 次，超出回 `rate_limited`；应急命令行不受限 |
+| 公开目录接口的请求（planned） | 每个来源地址每分钟 120 次，几个公开目录接口合计（输出 29） |
+| 公开列表每页（planned） | 1 到 48 条，缺省 24 |
+| 管理区列表每页（planned） | 1 到 100 条，缺省 20 |
+| 搜索词（planned） | 去掉首尾空白后 64 个字符 |
+| 精选（planned） | 4 个；编辑语 40 个字符 |
+| 每个插件的分类与标签（planned） | 分类 3 个；标签 10 个，各 1 到 24 个字符（写法见 [`runtime.plugin-manifest`](../runtime/plugin-manifest.md) 的字段表） |
 
 ### 公开文件（`market` 入口，不需要登录）
 
@@ -92,16 +108,51 @@ owners:
 | `GET /nbook-marketplace.json.sig` | 签名文件 |
 | `GET /packages/<id>/<version>/<文件名>` | `hosted` 模式下的包副本；`external` 模式下 404 |
 
+### 公开目录接口（planned，市场 API 前缀下，不需要登录）
+
+都是 `GET`，路径与形状写在合同包里，与作者、管理员的操作分开命名（作者与管理员用的 `/plugins/:id` 详情仍要登录）。带着会话来访也按匿名处理，响应不因登录与否而不同。
+
+| 操作 | 内容 |
+|---|---|
+| 精选 | 首屏的精选（输出 26） |
+| 分类 | 分类表里的每个分类与它下面公开可见的插件数（输出 27） |
+| 插件列表 | 搜索、筛选、排序与分页（输出 23） |
+| 单插件详情 | 插件与它的公开版本（输出 24） |
+| 按发布者列 | 一个发布者名下的插件，参数同插件列表（输出 25） |
+
+### 分类表（planned）
+
+分类的 id 是小写英文与连字符。表的增删改是本 Spec 的修订；插件清单里写了表里没有的 id，公开目录与索引都当它没写（输出 30）。
+
+| id | 中文名 | 英文名 | 说明 |
+|---|---|---|---|
+| `writing` | 写作 | Writing | 起草、续写、改写与润色正文 |
+| `review` | 审读 | Review | 校对、审稿，查前后矛盾与文风 |
+| `worldbuilding` | 设定 | Worldbuilding | 人物、地点、势力与世界观资料 |
+| `plotting` | 情节 | Plotting | 大纲、章节结构与故事时间线 |
+| `research` | 资料 | Research | 查资料、摘录、引用与知识库 |
+| `translation` | 翻译 | Translation | 正文翻译与多语言版本 |
+| `agents` | 智能体 | Agents | Agent 的工具、Skill、Profile 与 bot 预设 |
+| `models` | 模型 | Models | 接入模型服务与模型提供方 |
+| `media` | 多媒体 | Media | 插图、封面、语音与音乐的生成和管理 |
+| `import-export` | 导入导出 | Import & Export | 各种文件格式的导入导出，发布到别的平台 |
+| `appearance` | 外观 | Appearance | 主题、字体与界面布局 |
+| `productivity` | 效率 | Productivity | 写作目标、统计、计划与专注 |
+| `integrations` | 集成 | Integrations | 连接外部服务与工具：同步、网盘、版本库 |
+| `other` | 其他 | Other | 放不进上面各类的 |
+
 ### 作者与管理员的操作
 
 HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本 Spec 只约定有哪些操作、各自的权限与失败码：
 
-- **作者**：占发布者名；登记仓库与插件 id；删除还没验证过的登记；改已验证登记的仓库地址；列出自己的插件、版本与每个版本的检查结果；立即检查；重新检查一个未收录的版本；撤下自己的版本；下架自己的插件。
+- **作者**：占发布者名；登记仓库与插件 id；删除还没验证过的登记；改已验证登记的仓库地址；列出自己的插件、版本与每个版本的检查结果（插件摘要另带各状态的版本数与下次能手动检查的时刻，输出 33，planned）；立即检查；重新检查一个未收录的版本；撤下自己的版本；下架自己的插件。
 - **管理员**：
   - 待批准队列（版本与来源项）：批准、拒绝（写理由）；
   - 撤下、下架、恢复下架的插件；释放没验证过的登记；封禁、撤销封禁（公开理由与内部备注分开）；
   - 转让发布者名、冻结与解冻发布者；
-  - 查近似名提醒、查审计。
+  - 查近似名提醒、查审计；
+  - 读精选、整表替换精选（输出 28）（planned）；
+  - 列出发布者、已下架的插件、副本有问题的版本（输出 34 到 37）（planned）。
 - **应急命令行**：`nb-site market ban <id> <版本范围> --reason <理由> [--note <内部备注>]`、`nb-site market import-bans <索引文件> [--apply]`，在容器里运行，不经网页登录。整次拒绝时非零退出，失败行的 `code` 取本 Spec 失败表里的码；命令行用法写错（缺参数等）按 [`site.operations`](operations.md) 只保证非零退出。
 
 ## 输出与可观察行为
@@ -137,6 +188,8 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
     - 未下架的插件里已收录、未撤下的版本，每个版本的 `url`（按下载模式）与 `sha256`（检查时算出的）；
     - 全部生效中的封禁。
 
+    插件条目另带首次收录时刻 `firstIncludedAt`、分类 `categories` 与标签 `keywords`，代码仓库 `repository` 写市场钉住的来源而不是作者包说明里的（输出 30 到 32）（planned）。
+
     没有版本可列的插件不出现。只有内容变了，索引才重写，所以字节与 ETag 平时不变。
 
     放不下时（超过 7.5 MiB），封禁全部保留；先按每个插件的字节预算裁掉较老的版本，被裁的插件条目带 `olderVersionsOmitted: true`；每个插件只剩一个版本仍放不下时，按首次收录从新到旧略去整个插件，顶层带 `pluginsOmitted: <个数>`。不因超限停止签发；唯一的例外是裁剪后仍超过客户端读得下的上限（只可能是从索引补回的封禁撑大的，输出 19），这时拒绝签名，健康检查的 `lastPublishError` 报 `index_too_large`，对外文件保持原样。
@@ -166,7 +219,51 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
 20. **从备份恢复。** 恢复只换回库文件。服务启动时发现盘上已签出的索引比库新，就继续对外发那一对、不从库重建，健康检查报 `restorePending`，直到下面的命令带 `--apply` 跑过。`nb-site market import-bans <索引文件> [--apply]` 要求同目录有 `<索引文件>.sig`，能用本站公钥验过，且签发时刻不早于库里记的、内容读得完整，否则整次失败、库不变。
     - 总是：补进库里没有的封禁（内部备注记“从索引补回”）；索引里有、库里没有记录的版本排进检查；列出库与索引的差异，含索引里有而库里没登记的插件、索引里有而库里没收录的版本。
     - `--apply`：库里收录而索引里没有的版本退回待批准，整个插件不在索引里的下架；被裁掉的不算缺。库里生效而索引里没有的封禁只列出，不自动撤销。
-21. **审计。** 管理员的每个操作（批准、拒绝、撤下、下架、恢复、释放登记、清除副本问题、封禁、撤销、转让、冻结与解冻）、应急命令行的操作（含从索引补回）与市场自动做的撤下和冻结，同事务写一条审计：操作者、对象、时刻、理由。
+21. **审计。** 管理员的每个操作（批准、拒绝、撤下、下架、恢复、释放登记、清除副本问题、封禁、撤销、转让、冻结与解冻）、应急命令行的操作（含从索引补回）与市场自动做的撤下和冻结，同事务写一条审计：操作者、对象、时刻、理由。替换精选同样写一条（输出 28）（planned）。
+
+### 公开目录（planned）
+
+22. **哪些插件出现，给哪些字段（planned）。** 公开目录只列公开可见的插件；不可见的（未验证的登记、只有检查不通过或待批准的版本、已下架、版本全被撤下或全被封禁）在列表、详情、发布者、分类计数与精选里都当作不存在。列表里的每一项只给下面这些字段：
+    - id、发布者名；
+    - 代表版本包说明里的显示名、说明、许可（没写为 null）、分类与标签（按输出 30 筛过的，顺序同包说明）；
+    - 代码仓库：市场钉住的来源，写作 `https://github.com/<owner>/<repo>`；
+    - 代表版本的版本号、要求的 NeuroBook 版本范围、需要的宿主特性与贡献摘要；
+    - 首次收录时刻（输出 31）；最近更新时刻：可装版本里最晚的收录时刻。
+
+    账号（用户 id、用户名）、登记时填的仓库写法、数字仓库 id、待批准与检查不通过的版本、检查失败原因、密钥扫描结果、拒绝与撤下的理由、封禁的内部备注、副本问题，一概不出现在公开目录里。
+23. **插件列表（planned）。** 参数都可选，几个条件同时给时取交集：
+    - `q`：去掉首尾空白后为空时不搜索，超过 64 个字符回 `bad_request`。匹配范围与相关度分档同 [`runtime.plugin-marketplace`](../runtime/plugin-marketplace.md) 输出 14（id 或显示名完全相同、前缀匹配、含有，标签里含有，说明里含有；不分大小写）。
+    - `category`：分类表里的一个 id，只列分类里有它的插件；表里没有的回 `bad_request`。
+    - `tag`：按标签的写法规范化（[`runtime.plugin-manifest`](../runtime/plugin-manifest.md) 的字段表）后与插件的标签逐个比较，相等才算；规范化后不合写法的回 `bad_request`。
+    - `sort`：`relevance`、`updated`、`first-included`、`name` 之一，别的回 `bad_request`。有 `q` 时缺省 `relevance`，否则缺省 `updated`；没有 `q` 时 `relevance` 等同 `updated`。`relevance` 按分档，`updated` 按最近更新时刻从新到旧，`first-included` 按首次收录时刻从新到旧，`name` 按显示名（没有时用 id）不分大小写的码位升序；各种排序里并列的再按 id 升序。
+    - `page` 从 1 起，`pageSize` 1 到 48、缺省 24，写法不对回 `bad_request`；`page` 超过最后一页时 `items` 为空，不算错误。
+
+    响应带 `items`、`total`（符合条件的总数）、`page`、`pageSize`。列表不带翻页基准：翻页期间收录、撤下或封禁了插件，后面的页按新的内容算，可能少看到或重复看到一项。
+24. **单插件详情（planned）。** 公开可见的插件给出输出 22 的全部字段，另加安装写法 `official:<id>` 与公开版本：收录过的版本里现在已收录或已撤下的，按 semver 从高到低。每个版本给：版本号、状态（`included` 或 `withdrawn`）、要求的 NeuroBook 版本范围、需要的宿主特性、贡献摘要、sha256、大小、收录时刻、检查时钉住的来源 `owner/repo`、命中它的生效封禁（范围、公开理由、时刻）。撤下的版本不给撤下理由。插件不可见或不存在回 `not_found`。
+25. **按发布者列（planned）。** 给一个发布者名，参数与响应同插件列表（输出 23），只列这个发布者名下的，响应另带 `publisher: {name}`。名字按原样比较，不做大小写归一：发布者名只能是小写 ASCII 字母开头、只含小写字母、数字与连字符（输出 1），不合这个写法的、不存在的、名下没有公开可见插件的，都回 `not_found`。
+26. **精选（公开）（planned）。** 按管理员排的顺序给出精选里公开可见的插件，每项是编辑语（没有为 null）加输出 22 的字段；不可见的项跳过，不补位。精选是空的或全部不可见时 `items` 为空数组。不分页。
+27. **分类与计数（planned）。** 按分类表的顺序给出每个分类的 id 与其下公开可见插件的个数，个数为 0 的也给。分类的中英文名与说明不经接口，取自合同包里的分类表。
+28. **精选的管理（planned）。** 只有管理员能读与改：
+    - 读：给出修订号（从没存过时为 0）与各项：插件 id、编辑语、创建时刻、创建者（用户 id 与用户名）、现在是否公开可见（不可见的就是“已失效”）、可见时的显示名。
+    - 整表替换：请求带读到的修订号与新的整张表（0 到 4 项，按顺序，每项是插件 id 与可选的编辑语）。修订号与现在的不同回 `review_stale`，什么都不改；插件 id 重复、超过 4 项回 `bad_request`；表里原来没有的插件 id 必须公开可见，否则回 `not_found`；原来就在表里的可以留着，即使已失效。编辑语去掉首尾空白后为空就存 null，超过 40 个字符（按 Unicode 码位数）或含换行与控制字符回 `bad_request`；不审核内容。成功后修订号加一；留下的项保留原来的创建时刻与创建者（只改编辑语或顺序也不变），新加的项记这次的时刻与管理员；同事务写一条审计，对象是新表里依次的插件 id，以空格分隔，表清空时写 `-`。
+    - 插件下架、版本撤下或被封禁后它在精选里立即失效，不改精选表；恢复可见后自动重新出现。
+29. **公开目录的限流与缓存（planned）。** 输出 23 到 27 的接口合计每个来源地址每分钟 120 次，窗口按整分钟对齐，所以跨边界的一分钟里至多到两倍；超出回 `rate_limited` 并带 `Retry-After`。取不到来源地址的请求不计数、不拦，同登录入口。响应带 `Cache-Control: public, max-age=60`。对外文件（索引、签名文件、包副本）与 `/meta` 不受这个限流。
+
+### 分类、标签与索引的显示字段（planned）
+
+30. **分类与标签从哪来（planned）。** 检查通过时，市场在存下的包说明字段里多留 `categories` 与 `keywords`，此外仍只留已有的那些（输出 12 的版本项形状）。存的时候先规范化：标签按 [`runtime.plugin-manifest`](../runtime/plugin-manifest.md) 字段表的写法规范化，不合写法的项丢掉，重复的只留第一个，至多留前 10 个；分类只留在分类表里的，重复的只留第一个，至多留前 3 个。写法不对（不是字符串数组等）只当作没写，不让检查不通过。写索引与回答公开目录时，分类再按当时的分类表筛一遍，所以表里删掉的分类随之消失。
+31. **首次收录时刻（planned）。** 插件的第一个版本被收录（自动收录或批准）的时刻，记下以后不再改：撤下、下架后恢复、版本全被撤下后又收录新版本、来源变更、转让发布者名，都不改它。公开目录给出它（输出 22）；索引的插件条目带 `firstIncludedAt`（RFC 3339 UTC），输出 12 的裁剪也按它排先后。
+32. **索引条目的显示字段（planned）。** 插件条目的 `displayName`、`description`、`license`、`categories`、`keywords` 取最高的已收录版本存下的值（输出 30），与现有的显示字段同一个来源。`repository` 不再取作者包说明里的值，改写为 `https://github.com/<钉住的规范路径>`：来源待批准期间仍写原来钉住的那个，批准后随下一次发布换成新的（输出 3、16）。版本项是包说明的原样，里面作者自填的 `repository` 不改写。应用的市场搜索结果交回的代码仓库取自条目的 `repository`（[`runtime.plugin-marketplace`](../runtime/plugin-marketplace.md) 输出 14），所以是钉住的来源；安装确认框显示的是包里清单的 `repository`（[`runtime.plugin-sources`](../runtime/plugin-sources.md) 输出 11），两处可能不同。客户端读法不变。
+
+### 作者与管理区的补充（planned）
+
+33. **作者看到的插件摘要（planned）。** `/me` 的每个插件摘要（插件详情同样）另带：
+    - 各状态的版本数：检查不通过、待批准、已收录、已拒绝、已撤下五种各一个数，0 也给；
+    - 下次能手动检查的时刻：上次“立即检查”或“重新检查”起 5 分钟还没到时，给到点的时刻，到了给 null。两种检查共用这一个冷却；账号排队中的检查排满造成的 `rate_limited`（输入的上限表）不预告。插件已下架或发布者已冻结时同样给出，那时两种检查回 `publisher_frozen`。
+34. **管理区：发布者（planned）。** 列出全部发布者名，可按名字里含有的文字（`q`，至多 64 个字符）与状态（`active`、`frozen`）筛选。每项：名字、状态、冻结理由、属主账号（用户 id 与用户名）、占下的时刻、名下登记的插件数、其中公开可见的插件数。按占下的时刻从新到旧，再按名字。响应另带 `counts`：当前 `q` 下两种状态各有多少。
+35. **管理区：已下架的插件（planned）。** 每项：插件 id、发布者名、钉住的来源（还没读到时是登记时的写法）、下架时刻、下架者（`author`、`admin`、`cli`、`system` 与用户 id）、理由（可空）、已收录的版本数。按下架时刻从新到旧，再按 id。市场从此每次下架都记下时刻、下架者与理由（作者下架时给的理由也记），恢复时清掉；这一条实现之前下架的插件，这三项为 null，排在最后。
+36. **管理区：副本有问题的版本（planned）。** 列出带副本问题码（输出 17）的版本，每项：插件 id、版本、问题码（取检查不通过的原因码）、记下问题的时刻、sha256、收录时刻、版本状态。按记下问题的时刻从新到旧，再按插件 id 与版本；市场从此记下问题时一并记时刻，这一条实现之前记下的问题时刻为 null，排在最后。管理员清除问题码后它离开列表；切回 `external` 后问题码仍在，照样列出。
+37. **管理区列表的翻页（planned）。** 输出 34 到 36 的参数与响应同审计列表：`page` 从 1 起，`pageSize` 1 到 100、缺省 20，`anchor` 取自同一次翻页里上一个响应、写法由市场定，调用方原样带回；响应带 `items`、`total`、`page`、`pageSize`、`anchor`。带 `anchor` 的请求只看基准那一刻已在列表里的条目（占下、下架、记下问题的时刻不晚于基准；时刻为 null 的总算在内），之后进入列表的不进 `items`、不计入 `total` 与 `counts`；条目在翻页期间离开列表或状态变了的，后面的页按新状态算。`page` 超过最后一页时 `items` 为空；参数写法不对回 `bad_request`。
 
 ## 状态与转换
 
@@ -189,10 +286,13 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
 - 定时任务（测试控制入口用这些名字）：`poll`、`publish`、`links`、`hosted`、`accounts`、`purge`。
 - 收录、撤下、下架、封禁先在 `market.db` 的事务里生效，再在一分钟内体现到对外文件（输出 16）。对外文件的更新顺序是先签名文件、后索引。
 - 管理员操作在写事务前实时复核会话，作者的写操作按 `site.novels` 的写复核缓存复核。
+- 公开目录读库里当下的内容（planned）：收录、撤下、下架、封禁与精选的替换一提交，下一个请求就看得到（不计 60 秒的缓存）；对外索引按输出 16 在一分钟内跟上。
+- 精选的整表替换是一个事务（planned）：两个管理员带同一个修订号同时提交时只成一个，另一个回 `review_stale`，不会两边各改一半。
 
 ## 副作用与数据
 
-- `market.db`：发布者名、登记与来源、版本与检查结果、审批、撤下、下架、封禁（含内部备注）、审计、会话与账号投影、上次发布的签发时刻与公钥。格式只向前迁移，见 [`site.operations`](operations.md)。备份副本里不带会话、登录中间状态与账号复核凭证。
+- `market.db`：发布者名、登记与来源、版本与检查结果、审批、撤下、下架、封禁（含内部备注）、审计、会话与账号投影、上次发布的签发时刻与公钥。格式只向前迁移，见 [`site.operations`](operations.md)。备份副本里不带会话、登录中间状态与账号复核凭证。另存（planned）：精选（插件 id、顺序、编辑语、创建时刻与创建者，以及整张表的修订号）、插件的下架时刻、下架者与理由、副本问题的记下时刻；精选进备份，从备份恢复后照恢复时的内容。
+- 限流计数（含公开目录的，planned）只在进程内存里，重启清零。
 - 对外文件：索引与签名文件，写在数据目录里，用改名原子替换。
 - `hosted` 模式的副本：`blobs/market/` 下按 sha256 存放，进备份时与小说站的封面同样处理。
 - 临时文件：数据目录下的 `market/tmp/`，每个版本处理完就删，启动时清掉残留；不进备份。
@@ -207,17 +307,17 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
 | `forbidden` | 403 | 不是这个发布者的作者，或不是管理员；来源头不对；登记的验证状态不允许这个操作（删除、释放已验证的登记，给未验证的登记改地址） | 不操作 |
 | `consent_required` | 403 | 站点条款升级了，要先补交同意 | 重新登录补签 |
 | `account_banned` | 403 | 账号被封禁 | 无 |
-| `not_found` | 404 | 发布者、插件、版本或副本不存在 | 无 |
+| `not_found` | 404 | 发布者、插件、版本或副本不存在；公开目录里插件不可见、发布者名下没有可见插件或名字不合写法，精选新加的插件不可见（planned） | 无 |
 | `bad_request` | 400 | 字段不合规则 | 按字段修正 |
 | `publisher_taken` | 409 | 发布者名已被占用或在保留名单里 | 换一个名字，或申诉 |
 | `publisher_limit` | 409 | 账号已有 3 个发布者名 | 无 |
 | `plugin_limit` | 409 | 账号已有 20 个插件 | 无 |
 | `already_registered` | 409 | 这个 id 已经登记过，或这个仓库已被验证过的登记占着 | 用已有的登记，或申诉 |
 | `ban_limit` | 409 | 生效中的封禁合计到了上限 | 撤销不再需要的封禁，或把同一插件的多条合成一个版本范围 |
-| `review_stale` | 409 | 操作时看到的内容已经过时：来源又变了、版本还要先批来源或已不在待批准、要撤下的版本不是已收录、封禁已撤销 | 刷新后再操作 |
+| `review_stale` | 409 | 操作时看到的内容已经过时：来源又变了、版本还要先批来源或已不在待批准、要撤下的版本不是已收录、封禁已撤销；替换精选时带的修订号不是最新的（planned） | 刷新后再操作 |
 | `not_recheckable` | 409 | 版本不是“检查不通过” | 无 |
 | `publisher_frozen` | 409 | 发布者已冻结，或插件已下架（检查与批准也回它） | 联系管理员 |
-| `rate_limited` | 429 | 立即检查或重新检查太频繁、账号排队中的检查已满，或触发限流（带 `Retry-After`） | 等待后再试 |
+| `rate_limited` | 429 | 立即检查或重新检查太频繁、账号排队中的检查已满，或触发限流（带 `Retry-After`）；公开目录接口超出来源地址的额度（planned） | 等待后再试 |
 | `unavailable` | 503 | 账号模块不可达、实时复核超时，或库正被占用 | 稍后重试 |
 
 检查不通过的原因与暂时失败的原因不用 HTTP 码表达，作者在版本的检查结果里看到。未预料的程序错误回 HTTP 500，正文 `error` 仍是 `unavailable`（与小说站一致）。健康检查的明细（`details.market`）给最近一次成功签名的时刻、最近一次发布失败的码（`sign_failed`、`clock_behind`、`index_too_large`）、索引字节数、裁剪情况与 `restorePending`。签名失败（输出 15）不影响已发布的对外文件：客户端在 `validUntil` 之前照常接受旧的那份。
@@ -230,6 +330,8 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
   - Release、包说明、包、atom 都是不可信输入；解包与扫描在子进程里，资源按字节限量。
   - 作者只能动自己发布者名下的东西。
   - 市场不读 `identity.db`，账号经 OIDC 与一方检验端点。
+  - 公开目录只给输出 22、24、26、27 列出的字段（planned）；账号、审核与处置的内部信息只经要登录的接口给出。
+- 公开目录接口与精选的管理接口是公开合同的一部分（planned），路径与形状在合同包里；分类表是合同，增删改分类要改本 Spec。索引插件条目新加的 `firstIncludedAt`、`categories`、`keywords` 都是可选字段，不认识它们的客户端按 [`runtime.plugin-marketplace`](../runtime/plugin-marketplace.md) 输出 1 忽略，索引格式仍是 `nbook.marketplace/v1`（planned）。
 
 ## 验收与 Smoke
 
@@ -243,7 +345,12 @@ HTTP 路径、字段与形状写在合同包 `nb-site-market-contract` 里。本
 8. **主机白名单。** 附件跳转到名单外的主机时，这次检查失败，原因写出主机。
 9. **从备份恢复。** 恢复到较早的备份后启动，对外仍是恢复前的索引；对它跑 `import-bans --apply` 后，补回的封禁进入新签的索引，备份之后撤下的版本不再出现。
 
-Smoke：合同测试包里用假 GitHub（atom、包说明、附件跳转）与注入的时钟跑场景 1 到 9。上线前手工冒烟（不属合同测试）：在预发布环境用测试版应用经 `NBOOK_OFFICIAL_MARKET_URL` 与测试公钥接入，走一遍浏览、安装、封禁；等应用侧官方市场与市场网页就绪后做，记在 Task 里。
+10. **公开目录（planned）。** 三个插件：A 已收录两个版本，B 只有待批准的版本，C 已收录后被下架。匿名请求列表只看到 A，详情与按发布者列看不到 B、C（`not_found`）；A 撤下最高版本后，详情里它是 `withdrawn`、代表版本换成次高的；封禁 A 的全部版本后 A 从列表、分类计数与精选里消失，撤销后回来。列表的字段里没有账号、检查失败与审核信息。`q`、`category`、`tag`、四种 `sort` 与越界的 `page` 各一例；同一来源每分钟第 121 个请求回 `rate_limited`。
+11. **精选（planned）。** 管理员存进 A、D 两项后公开接口按顺序给出；两个管理员带同一个修订号各提交一次，只成一个，另一个回 `review_stale`；新加一个不可见的插件回 `not_found`；D 下架后公开接口跳过它、管理接口标为已失效，留着它照样能存；只改顺序时两项的创建时刻与创建者不变；每次替换各有一条审计。表清空后公开接口回空数组。
+12. **分类与标签进索引（planned）。** 作者清单写 `categories: ["writing", "nope"]`、`keywords: ["Fantasy", "fantasy", "世界观"]`，`nbooke pack` 后收录：索引的插件条目是 `categories: ["writing"]`、`keywords: ["fantasy", "世界观"]`，带 `firstIncludedAt`，`repository` 是钉住的来源而不是包说明里的；发新版本后 `firstIncludedAt` 不变；按 `category=writing` 与 `tag=fantasy` 都查得到。
+13. **作者与管理区的补充（planned）。** 作者“立即检查”后摘要的下次可检查时刻是 5 分钟后，到点变回 null；各状态的版本数与版本表一致。作者与管理员各下架一个插件，已下架列表给出时刻、下架者与理由，恢复后离开列表；副本问题被记下后出现在列表里，清除后离开；发布者列表带着 `anchor` 翻第 2 页时，新占的名字不出现、`total` 不变。
+
+Smoke：合同测试包里用假 GitHub（atom、包说明、附件跳转）与注入的时钟跑场景 1 到 9（场景 10 到 13 同样，planned）。上线前手工冒烟（不属合同测试）：在预发布环境用测试版应用经 `NBOOK_OFFICIAL_MARKET_URL` 与测试公钥接入，走一遍浏览、安装、封禁；等应用侧官方市场与市场网页就绪后做，记在 Task 里。
 
 ## 实现合同
 
@@ -253,7 +360,7 @@ Smoke：合同测试包里用假 GitHub（atom、包说明、附件跳转）与�
 
 ## 证据
 
-- 批准依据：开发者 2026-12-11 接受 [官方插件市场提案](../../proposals/official-plugin-market.md)；[ADR 0071](../../adr/0071-official-plugin-market-artifacts-and-signed-index.md)；2026-12-11 开发者定实施计划列出的改动（[w00065 t02 计划](../../../.agents/works/w00065-official-plugin-market/tasks/t02-market-server/plan.md)第 4、12 节）。
+- 批准依据：开发者 2026-12-11 接受 [官方插件市场提案](../../proposals/official-plugin-market.md)；[ADR 0071](../../adr/0071-official-plugin-market-artifacts-and-signed-index.md)；2026-12-11 开发者定实施计划列出的改动（[w00065 t02 计划](../../../.agents/works/w00065-official-plugin-market/tasks/t02-market-server/plan.md)第 4、12 节）；公开目录、精选、分类与标签、首次收录时刻进索引、索引的代码仓库改写与管理区列表（输出 22 到 37、场景 10 到 13）依据开发者 2026-12-12 在 [w00065 t04](../../../.agents/works/w00065-official-plugin-market/tasks/t04-market-site-frontend/README.md) 两轮评审里的决定与 [t08](../../../.agents/works/w00065-official-plugin-market/tasks/t08-market-public-catalog/README.md)。
 - 实现入口：[`packages/nb-site-market/src/index.ts`](../../../packages/nb-site-market/src/index.ts)、[`packages/nb-site-market-contract/src/index.ts`](../../../packages/nb-site-market-contract/src/index.ts)、[`packages/nb-plugin-format/src/format.ts`](../../../packages/nb-plugin-format/src/format.ts)
 - 合同测试：[`packages/nb-site-contract-tests/src/market-publish.test.ts`](../../../packages/nb-site-contract-tests/src/market-publish.test.ts)、[`market-source.test.ts`](../../../packages/nb-site-contract-tests/src/market-source.test.ts)、[`market-moderation.test.ts`](../../../packages/nb-site-contract-tests/src/market-moderation.test.ts)、[`market-signing.test.ts`](../../../packages/nb-site-contract-tests/src/market-signing.test.ts)、[`market-distribution.test.ts`](../../../packages/nb-site-contract-tests/src/market-distribution.test.ts)、[`market-accounts.test.ts`](../../../packages/nb-site-contract-tests/src/market-accounts.test.ts)、[`market-config.test.ts`](../../../packages/nb-site-contract-tests/src/market-config.test.ts)
 - Smoke：[`packages/nb-site-server/image/smoke.ts`](../../../packages/nb-site-server/image/smoke.ts)

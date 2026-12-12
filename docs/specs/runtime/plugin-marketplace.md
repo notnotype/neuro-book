@@ -49,6 +49,7 @@ owners:
     publisher?: {name: string, url?: string, verified?: unknown},
     repository?: string, homepage?: string, license?: string,
     rating?: unknown,
+    firstIncludedAt?: string,      // RFC 3339 UTC（planned）
     versions: Array<包说明去掉 file、加上 url，可带 publishedAt>,
   }>,
   blocked?: Array<{id: string, versions: string, reason: string, at: string}>,
@@ -56,7 +57,7 @@ owners:
 }
 ```
 
-包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 是预留字段，读到时忽略；版本项的 `extra` 是包说明的预留字段，原样保留、不解释。版本项的 `hostFeatures` 同包说明：浏览、搜索、按 id 安装与检查更新都按它判断兼容，没写的只看版本。
+包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 是预留字段，读到时忽略；版本项的 `extra` 是包说明的预留字段，原样保留、不解释。版本项的 `hostFeatures` 同包说明：浏览、搜索、按 id 安装与检查更新都按它判断兼容，没写的只看版本。（planned）官方市场的插件条目另带 `firstIncludedAt`（首次收录时刻）与 `categories`、`keywords`，`repository` 是市场钉住的来源（[`site.market`](../site/market.md) 输出 31、32）；版本项按包说明的形状也可能带 `categories`、`keywords`。客户端只用条目的 `keywords`（搜索匹配）与 `repository`（搜索结果交回的代码仓库，输出 14），`firstIncludedAt`、`categories` 与版本项里的这两个字段只读不用，按输出 1 忽略，不认识它们的旧版客户端读同一份索引不受影响。
 
 **来源写法**：`<id>[@版本]`、`<key>:<id>[@版本]`（[`runtime.plugin-sources`](plugin-sources.md) 的来源写法表）。
 
@@ -198,7 +199,7 @@ owners:
 
 ## 边界与兼容
 
-- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid`、`index-expired` 与 `public-key-invalid`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
+- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。（planned）索引新加的可选字段（`firstIncludedAt`，条目与版本项里的 `categories`、`keywords`）都在被签的索引正文里：签名覆盖整份索引的原始字节（签名文件的 `indexSha256`，输出 18），签名格式与覆盖范围都不变。签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid`、`index-expired` 与 `public-key-invalid`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
 - 远程合同：
   - 新增 `nbook.plugins/markets`（版本 1）：`list`、`add`、`remove`、`setOfficialEnabled`、`refresh`、`browse`、`search`。其中会改东西的方法只允许插件所有者。
   - `nbook.plugins/registry` 升到版本 9：新增 `notices`、`ackNotice` 与事件 `noticesChanged`，列表项加 `banned`。
