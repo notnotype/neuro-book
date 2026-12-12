@@ -296,7 +296,7 @@ owners:
 
 12. （planned）**第三方构建预设。** 一个第三方插件用 `botPreset` 声明预设，带头像、人设与有两个文件的记忆种子目录：`nbooke build` 成功，产物里有这些文件，清单的 `hostFeatures` 含 `bots.presets`，用这个产物作插件包装上后 `presets()` 里有它。分别造这些坏输入，构建都失败并写明预设 id 与字段：缺头像、人设越出插件包、名字首尾有空白、预设 id 不以插件 id 开头、记忆种子是空目录、种子里有 `node_modules` 目录下的文件、同一预设 id 两份声明；产物里已有同路径文件时，字节相同通过、不同失败。
 13. （planned）**构建与运行时同一份规则。** 同一张坏输入表（缺文件、越界、链接、扩展名、超限、名字与路径形态）分别喂给构建与运行时的核对，两边都判不可用、字段一致；表里只在构建时才判的几条（输出 28）不喂运行时。
-14. （planned）**命令返回值读不懂。** 见 [`agent/conversation.md`](../agent/conversation.md) 输出 69；这里的作者场景是：示例 bot 插件的斜杠命令返回读不懂的效果时，用户看到“已执行、结果没有显示”，服务端诊断写明命令名与摘要。
+14. （planned）**命令返回值读不懂。** 见 [`agent/conversation.md`](../agent/conversation.md) 输出 69；这里的作者场景是：示例 bot 插件的斜杠命令返回读不懂的效果时，用户看到“结果没有显示”并被指向检查或更新插件，服务端诊断写明命令名与摘要。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试；验收 3、4 是 `e2e/bot-settings.e2e.ts`。验收 5 是插件测试，验收 6 是 `e2e/bot-settings.e2e.ts`，验收 7 是 `e2e/bots-chat.e2e.ts`。
 
