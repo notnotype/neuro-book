@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：插件页的左栏、详情、确认框与市场页</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; --ok: #1a7f37; --warn: #9a6700; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.now { margin: 0 0 16px; display: flex; gap: 16px; align-items: flex-start; }
+.now img { width: 320px; max-width: 45%; border: 1px solid var(--line); border-radius: 6px; }
+.now div { font-size: 14px; color: var(--muted); }
+.now a { font-size: 13px; }
+.wf { border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 8px; font-size: 12px; color: var(--muted); display: grid; gap: 3px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sp { flex: 1; }
+.sel { background: #e9e5da; border-radius: 4px; padding: 1px 4px; }
+.hd { font-weight: 600; color: var(--text); }
+.btn { padding: 1px 8px; border-radius: 4px; background: var(--accent); color: #fff; white-space: nowrap; }
+.ghost { color: var(--accent); }
+.hot { outline: 2px solid var(--mark); outline-offset: 1px; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--mark); }
+.box { border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; background: #fbfaf6; }
+hr { border: 0; border-top: 1px solid #ece7db; margin: 2px 0; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：插件页的左栏、详情、确认框与市场页</h1>
+
+<section data-nbdev-question="rail-attention" data-nbdev-type="single" data-nbdev-recommend="moved-out">
+  <h2>左栏里“需处理”的插件要不要在“第三方”里再出现一次？</h2>
+  <p class="rec"><strong>推荐 A 移出、不重复：第二轮评审板的定稿原型就是“需处理 / 其余第三方”，现在的重复没有记录理由；重复让同一个插件出现两行、两行同时高亮。</strong></p>
+  <div class="now"><img src="r1/current-rail.webp" alt="现状：Daily Goal 与 example.typo 在需处理和第三方里各出现一次，两行同时是选中底色"><div>现状：Daily Goal 在“需处理”与“第三方插件”里各一行，两行同时高亮。<br><a href="http://127.0.0.1:4417/lab?c=PluginsPage&amp;s=problems" data-nbdev-skip>在 Lab 里打开</a></div></div>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="moved-out" data-nbdev-label="A 移出、不重复">
+      <h3>A 移出、不重复</h3>
+      <div class="wf">
+        <div class="row"><span>市场</span></div><hr>
+        <div class="row"><span class="hd">需处理 2</span><span class="sp"></span><span class="ghost hot">全部更新 2</span></div>
+        <div class="row sel"><span>Daily Goal</span><span class="sp"></span><span class="bad">ⓘ</span></div>
+        <div class="row"><span>example.typo</span><span class="sp"></span><span class="bad">ⓘ</span></div>
+        <div class="row"><span class="hd">其余第三方 1</span></div>
+        <div class="row"><span>Hello</span></div>
+      </div>
+      <p>常态（没有需处理的）时这一组不存在，页面上没有任何状态色。条目状态解除后换组，配位移动效。</p>
+    </div>
+    <div class="cand" data-nbdev-option="one-group" data-nbdev-label="B 不分组，排序加图标">
+      <h3>B 不分组，排序加图标</h3>
+      <div class="wf">
+        <div class="row"><span>市场</span></div><hr>
+        <div class="row"><span class="hd">第三方 3 · 2 个需处理</span></div>
+        <div class="row sel"><span>Daily Goal</span><span class="sp"></span><span class="bad">ⓘ</span></div>
+        <div class="row"><span>example.typo</span><span class="sp"></span><span class="bad">ⓘ</span></div>
+        <div class="row"><span>Hello</span></div>
+      </div>
+      <p>更省，但需处理的只靠排序在前和行尾图标区分，第一眼不如分组醒目；“全部更新”没有自然的位置。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="rail-bottom" data-nbdev-type="single" data-nbdev-recommend="one-line">
+  <h2>左栏底部的四个动作怎么放？</h2>
+  <p class="rec"><strong>推荐 B：“安装插件…”紧跟列表末尾（和模型页的“+ 添加服务商”同构）；“全部更新”进“需处理”组标题右端；底部只留“检查更新”与上次检查时刻。选 B 要改两处已定：Spec 写的“全部更新在左栏底部”，和第二轮板上“安装放左栏底部”。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="bottom-four" data-nbdev-label="A 保持底部四行">
+      <h3>A 保持底部四行</h3>
+      <div class="wf">
+        <div class="row"><span class="hd">需处理 2</span></div>
+        <div class="row"><span>Daily Goal</span></div>
+        <div class="row"><span class="hd">第三方 3 · 内置 6</span></div>
+        <hr>
+        <div class="row" style="justify-content:center"><span class="btn hot">全部更新 2</span></div>
+        <div class="row" style="justify-content:center"><span>检查更新</span></div>
+        <div class="row" style="justify-content:center"><span>上次检查：12/9 09:30</span></div>
+        <div class="row" style="justify-content:center"><span class="ghost">＋ 安装插件…</span></div>
+      </div>
+      <p>底部约 100 像素竖排四行；主入口“安装插件”在最下面，是小字。</p>
+    </div>
+    <div class="cand" data-nbdev-option="one-line" data-nbdev-label="B 收成一行">
+      <h3>B 收成一行</h3>
+      <div class="wf">
+        <div class="row"><span class="hd">需处理 2</span><span class="sp"></span><span class="ghost hot">全部更新 2</span></div>
+        <div class="row"><span>Daily Goal</span></div>
+        <div class="row"><span class="hd">第三方 3</span></div>
+        <div class="row"><span>Hello</span></div>
+        <div class="row"><span class="ghost hot">＋ 安装插件…</span></div>
+        <div class="row"><span class="hd">内置 6 ▸</span></div>
+        <hr>
+        <div class="row"><span>检查更新</span><span class="sp"></span><span>12/9 09:30</span></div>
+      </div>
+      <p>窄于 600 像素时左栏收成下拉，“全部更新”留在顶部那块（推断，做稿时验证）。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="detail-blocks" data-nbdev-type="single" data-nbdev-recommend="three-blocks">
+  <h2>插件详情是三块，还是保持“更新 / 来源 / 贡献”几节？</h2>
+  <p class="rec"><strong>推荐 A 三块：现在一个“可更新”写了四遍、版本号写两遍，能操作的只有“更新”一件却有三个节标题；默认值行（“未固定，跟随兼容更新”）也占一行。</strong></p>
+  <div class="now"><img src="r1/current-detail.webp" alt="现状：更新、来源、贡献三个节标题加键值行"><div>现状：三个节标题、六行键值；头部徽标、更新节、左栏图标、底部“全部更新”都在说同一件事。<br><a href="http://127.0.0.1:4417/lab?c=PluginsPage&amp;s=has-update" data-nbdev-skip>在 Lab 里打开</a></div></div>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="three-blocks" data-nbdev-label="A 三块">
+      <h3>A 三块</h3>
+      <div class="wf">
+        <div class="row"><span class="hd">example.hello</span><span class="box">可更新</span><span class="sp"></span><span>◉ ⋯</span></div>
+        <div class="row"><span>example.hello · 1.0.0</span></div><hr>
+        <div class="row box hot"><span>1.1.0 可用 · 12/9 检查</span><span class="sp"></span><span class="btn">更新</span></div>
+        <hr>
+        <div class="row"><span style="width:44px">来源</span><span>GitHub example/hello · v1.0.0</span></div>
+        <div class="row"><span style="width:44px">仓库</span><span class="ghost">github.com/example/hello ↗</span></div>
+        <div class="row"><span style="width:44px">发布者</span><span>example</span></div>
+        <div class="row"><span style="width:44px">贡献</span><span>浏览器代码、1 个视图</span></div>
+      </div>
+      <p>状态区里此刻有几种状态画几行（待生效、封禁、问题、更新、检查失败、已固定），只有主状态那行带显著动作；没有状态时整块不画。属性清单一张表不分节，默认值不写。</p>
+    </div>
+    <div class="cand" data-nbdev-option="sections" data-nbdev-label="B 保持节标题">
+      <h3>B 保持节标题</h3>
+      <div class="wf">
+        <div class="row"><span class="hd">example.hello</span><span class="box">可更新到 1.1.0</span><span class="sp"></span><span>◉ ⋯</span></div><hr>
+        <div class="row"><span class="hd">更新</span></div>
+        <div class="row"><span>最新兼容版本 1.0.0 → 1.1.0</span><span class="sp"></span><span class="btn">更新</span></div>
+        <div class="row"><span class="hd">来源</span></div>
+        <div class="row"><span>安装来源 / 仓库 / 发布者</span></div>
+        <div class="row"><span class="hd">贡献</span></div>
+        <div class="row"><span>浏览器代码、1 个视图</span></div>
+      </div>
+      <p>只删默认值那一行，其余照旧。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="confirm-layers" data-nbdev-type="single" data-nbdev-recommend="layered">
+  <h2>安装与升级的确认框，提醒要不要按严重程度分层？</h2>
+  <p class="rec"><strong>推荐 B 分层：会丢东西的用危险色放最前；权限扩大合成一行警告；来源与仓库变化直接在来源行标“已变”并写原值，不再另起两行提醒。现在五种提醒各占一行、同一个警告色，会丢数据的和只是告知的分不出来。框宽固定 420 像素，所以靠合并省高度。选 B 改的是第二轮已定的确认框写法。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="flat" data-nbdev-label="A 现状：各占一行、同色">
+      <h3>A 现状：各占一行、同色</h3>
+      <div class="wf">
+        <div class="hd">升级插件</div>
+        <div>example.hello 1.0.0 → 1.1.0 · example</div><hr>
+        <div class="row"><span style="width:44px">来源</span><span>GitHub other/hello · v1.1.0</span></div>
+        <div class="row"><span style="width:44px">仓库</span><span>github.com/other/hello</span></div>
+        <div class="warn">⚠ 已装目录被改过，升级会覆盖</div>
+        <div class="warn">⚠ 新增了服务端代码</div>
+        <div class="warn">⚠ 新增了 1 个 Agent 工具</div>
+        <div class="warn">⚠ 来源变了：example/hello → other/hello</div>
+        <div class="warn">⚠ 代码仓库地址变了：…</div>
+        <div class="warn">⚠ 重启后受阻：example.panel 缺依赖</div>
+        <div>🛡 插件能访问你的全部作品和这台电脑。只安装信任的来源。</div>
+        <div class="row"><span class="sp"></span><span class="box">取消</span><span class="btn">升级</span></div>
+      </div>
+      <p>来源、仓库的变化写了两遍（来源行一遍、提醒行一遍）。</p>
+    </div>
+    <div class="cand" data-nbdev-option="layered" data-nbdev-label="B 分层">
+      <h3>B 分层</h3>
+      <div class="wf">
+        <div class="hd">升级插件</div>
+        <div>example.hello 1.0.0 → 1.1.0 · example</div><hr>
+        <div class="bad hot">⛔ 已装目录被改过，升级会覆盖</div>
+        <div class="warn hot">⚠ 新增服务端代码、1 个 Agent 工具</div>
+        <div class="row"><span style="width:44px">来源</span><span>GitHub other/hello · v1.1.0</span><span class="warn hot">已变：原 example/hello</span></div>
+        <div class="row"><span style="width:44px">仓库</span><span>github.com/other/hello</span><span class="warn hot">已变</span></div>
+        <div class="warn">⚠ 重启后受阻：example.panel 缺依赖</div>
+        <div>🛡 插件能访问你的全部作品和这台电脑。只安装信任的来源。</div>
+        <div class="row"><span class="sp"></span><span class="box">取消</span><span class="btn">升级</span></div>
+      </div>
+      <p>受阻插件的明细常驻、排在提醒区最后（Spec 要求列出）；信任句常驻（Spec 要求，确认框是唯一的告知点）。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="market-sources" data-nbdev-type="single" data-nbdev-recommend="folded">
+  <h2>市场页里，“市场源”管理放在浏览上面，还是收成一行？</h2>
+  <p class="rec"><strong>推荐 A 收成一行摘要：来市场是为了找插件，添加、刷新、移除市场是低频动作，现在它占了首屏一半，结果只露出五个。仍是“市场源 / 浏览”两节（Spec 要求），只是第一节默认收起。</strong></p>
+  <div class="now"><img src="r1/current-market.webp" alt="现状：市场源四行压在浏览结果上面；刷新失败的说明压在插件数上"><div>现状：市场源四行在上；画布约 640 宽时源的名字被挤成 0 宽，“刷新失败…”压在插件数上（这两处是缺陷，不管选哪个都会修）。<br><a href="http://127.0.0.1:4417/lab?c=PluginsPage&amp;s=market-states" data-nbdev-skip>在 Lab 里打开</a></div></div>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="folded" data-nbdev-label="A 收成一行">
+      <h3>A 收成一行</h3>
+      <div class="wf">
+        <div class="row"><span class="hd">市场</span><span class="sp"></span><span class="box">3 个市场 · 1 个刷新失败 ▸</span></div>
+        <div class="row"><span class="box sp">🔍 搜索名称、id、关键词…</span><span class="box">全部市场 ▾</span></div>
+        <div class="row"><span>Hello · example.hello · 1.0.0</span><span class="sp"></span><span class="btn">安装</span></div>
+        <div class="row"><span>Notes Lite · 0.2.0</span><span class="sp"></span><span>已安装</span></div>
+        <div class="row"><span>Reader · 1.2.0</span><span class="sp"></span><span class="btn">更新到 1.2.0</span></div>
+        <div class="row"><span>Future · 3.0.0</span><span class="sp"></span><span>要求更新的 NeuroBook</span></div>
+      </div>
+      <p>结果行右端统一成同宽的一格，四种形态（安装、已安装、更新、不兼容）同位置；展开摘要才见各市场与“添加市场…”。没有可用市场时浏览换成空态，市场源自动展开。</p>
+    </div>
+    <div class="cand" data-nbdev-option="expanded" data-nbdev-label="B 保持在上面">
+      <h3>B 保持在上面</h3>
+      <div class="wf">
+        <div class="row"><span class="hd">市场源 4</span><span class="sp"></span><span class="box">＋ 添加市场…</span></div>
+        <div class="row"><span>官方 · 尚未开放</span></div>
+        <div class="row"><span>书坊插件集 · 更新于 12/12 01:57</span></div>
+        <div class="row"><span>镜像站 · 刷新失败</span></div>
+        <div class="row"><span>… 共 4 行</span></div><hr>
+        <div class="row"><span class="hd">浏览 7</span></div>
+        <div class="row"><span>🔍 搜索…</span></div>
+        <div class="row"><span>Hello …</span></div>
+      </div>
+      <p>管理一眼可见；官方市场开放后源会更多，首屏更挤。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="drop-snapshot-line" data-nbdev-type="confirm" data-nbdev-label="删掉详情顶部那句“服务端的状态是打开这一页时的；本窗口的随时更新”">
+  <h2>删掉详情顶部那句“服务端的状态是打开这一页时的；本窗口的随时更新”？</h2>
+  <p class="rec"><strong>推荐同意：出现“问题”时它让详情整体下移。改成在问题块上标出服务端快照的时刻，信息还在。底部“下一次启动后生效”那句是 Spec 要求，只缩短不删。</strong></p>
+</section>
+
+<section>
+  <h2>按推荐处理，有异议再提</h2>
+  <table>
+    <thead><tr><th>事项</th><th>处理</th></tr></thead>
+    <tbody>
+      <tr><td>“市场”入口</td><td>保持左栏第一项，不做“已安装 / 市场”上层页签（第一轮评审板上开发者否过页签版；Spec 也这样写）</td></tr>
+      <tr><td>“可更新”的颜色</td><td>现在用 accent，和“选中”、主按钮同色。改用 info 色；nb-ui 的徽标还没有 info 档，要先在 nb-ui 补一档（另开小改，不绕开）</td></tr>
+      <tr><td>两处实测缺陷</td><td>画布约 640 宽时市场源名字宽 0；“刷新失败…”压在插件数上。不管上面怎么选都修</td></tr>
+      <tr><td>其他小处</td><td>“市场 0”这类计数为 0 时不显示；详情头里等宽的 id 与版本号基线对齐；封禁一处用了四次红，收到一两处</td></tr>
+      <tr><td>市场结果行与已装行</td><td>不做成同一种行：已装是单行导航行，结果是三行评估行（Spec 规定了必须写的字段）；只共用状态的词、颜色与右端格宽</td></tr>
+      <tr><td>侧栏写法</td><td>沿用手写定宽的两栏（插件页、模型页现状一致），不改成 nb-layout 的 Splitter；以后统一时另开</td></tr>
+      <tr><td>已定不动</td><td>左栏宽 196 像素；封禁走工作台通知；“全部更新停在要确认的插件、确认后继续”的行为；行为合同不变</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>四块都重做：左栏结构、市场浏览页、详情与安装确认框、整体视觉与密度（2026-12-12）</li>
+    <li>两栏、不用页签（w00038 t03 第 1、2 轮）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

@@ -1,0 +1,156 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00065-official-plugin-market",
+    "taskId": "t05-plugin-page-ui-redo",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：插件页的左栏、详情、确认框与市场页",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "60e510860162e52236596a3c4def63eda44a2f163e0899feabfadd4f2ffb434e",
+    "files": [
+        "index.html",
+        "r1/current-detail.webp",
+        "r1/current-market.webp",
+        "r1/current-rail.webp"
+    ],
+    "questions": [
+        {
+            "id": "rail-attention",
+            "type": "single",
+            "label": "左栏里“需处理”的插件要不要在“第三方”里再出现一次？",
+            "options": [
+                {
+                    "value": "moved-out",
+                    "label": "A 移出、不重复"
+                },
+                {
+                    "value": "one-group",
+                    "label": "B 不分组，排序加图标"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "moved-out"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "rail-bottom",
+            "type": "single",
+            "label": "左栏底部的四个动作怎么放？",
+            "options": [
+                {
+                    "value": "bottom-four",
+                    "label": "A 保持底部四行"
+                },
+                {
+                    "value": "one-line",
+                    "label": "B 收成一行"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "one-line"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "detail-blocks",
+            "type": "single",
+            "label": "插件详情是三块，还是保持“更新 / 来源 / 贡献”几节？",
+            "options": [
+                {
+                    "value": "three-blocks",
+                    "label": "A 三块"
+                },
+                {
+                    "value": "sections",
+                    "label": "B 保持节标题"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "three-blocks"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "confirm-layers",
+            "type": "single",
+            "label": "安装与升级的确认框，提醒要不要按严重程度分层？",
+            "options": [
+                {
+                    "value": "flat",
+                    "label": "A 现状：各占一行、同色"
+                },
+                {
+                    "value": "layered",
+                    "label": "B 分层"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "layered"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "market-sources",
+            "type": "single",
+            "label": "市场页里，“市场源”管理放在浏览上面，还是收成一行？",
+            "options": [
+                {
+                    "value": "folded",
+                    "label": "A 收成一行"
+                },
+                {
+                    "value": "expanded",
+                    "label": "B 保持在上面"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "folded"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "drop-snapshot-line",
+            "type": "confirm",
+            "label": "删掉详情顶部那句“服务端的状态是打开这一页时的；本窗口的随时更新”",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-12T05:05:54.579Z"
+}
