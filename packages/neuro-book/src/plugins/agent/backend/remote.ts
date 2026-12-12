@@ -196,6 +196,9 @@ function listedSession({runs: _runs, ...session}: SessionIndexEntry): ListedSess
     return session.caller?.kind === "session" ? {...session, parent: session.caller.id} : session;
 }
 
+/** 诊断 `slash-effect-invalid` 里按 `written` 补的一句：`now` 已经写下，`later` 要等本次运行结束才写，此刻还没有生效。 */
+const WRITE_NOTES = {none: "", now: ", the write has taken effect", later: ", the write will take effect when the run ends"} as const;
+
 /** 诊断 `slash-effect-invalid` 里值的摘要最多留几个字符。 */
 const SLASH_VALUE_SUMMARY = 200;
 
@@ -224,13 +227,13 @@ export function agentRemote(options: AgentRemoteOptions, previews: PreviewTokens
             const result = await view(sessionId).runSlashCommand(args);
             if (!result.ok) return context.fail(result.code as never, ("detail" in result ? result.detail : undefined) as never);
             // 插件命令交回的界面效果在这里核对（conversation.md 输出 69）：读不懂就交回内核自己的 `slash-command-invalid-output`，浏览器
-            // 说“已执行，但结果没有显示”。命令此刻已经执行完、写入也按 `written` 处理过，所以诊断里注明写入是否生效。重发同一个
+            // 说“结果没有显示”。命令此刻已经执行完、写入也按 `written` 处理过，所以诊断里注明写入是否生效。重发同一个
             // `commandId` 内核交回同一个成功结果，这里再判一次得同一个结论，不再写第二条诊断。
             const {value, written} = result.value;
             if (!HOST_SLASH_NAMES.has(args.name) && value !== null && value !== undefined && !isSlashEffect(value)) {
                 if (!result.replayed) {
                     const shown = JSON.stringify(value);
-                    report("slash-effect-invalid", `the slash command /${args.name} of session ${sessionId} returned a value that is not a UI effect (written: ${written}${written === "none" ? "" : ", the write has taken effect"}); the browser shows that the command ran without a visible result`, {session: sessionId, command: args.name, written, value: shown.length > SLASH_VALUE_SUMMARY ? `${shown.slice(0, SLASH_VALUE_SUMMARY)}...` : shown});
+                    report("slash-effect-invalid", `the slash command /${args.name} of session ${sessionId} returned a value that is not a UI effect (written: ${written}${WRITE_NOTES[written]}); the browser tells the user the result is not shown`, {session: sessionId, command: args.name, written, value: shown.length > SLASH_VALUE_SUMMARY ? `${shown.slice(0, SLASH_VALUE_SUMMARY)}...` : shown});
                 }
                 return context.fail("slash-command-invalid-output");
             }

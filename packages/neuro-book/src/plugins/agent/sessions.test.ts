@@ -697,7 +697,9 @@ describe("斜杠命令（conversation.md 输出 68，harness/runtime.md 输出 1
             await hold.arrived;
             gate.resolve();
             expect(await pending).toEqual({ok: false, code: "slash-command-invalid-output"});
-            expect((invalidRecords(w).at(-1)!.data as {written: string}).written).toBe("later");
+            const later = invalidRecords(w).at(-1)!;
+            // later 的写入此刻还没有生效：诊断不能说“已生效”。
+            expect([(later.data as {written: string}).written, later.message.includes("will take effect when the run ends"), later.message.includes("has taken effect")]).toEqual(["later", true, false]);
             hold.release();
             await w.service.session(sessionId).waitRun(sent.value.runId!);
         });

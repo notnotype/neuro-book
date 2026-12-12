@@ -4463,7 +4463,7 @@ describe("插件的斜杠命令（conversation.md 输出 69）", () => {
         h.host.act({type: "command.run", name: "nope", argsText: ""});
         await until("拒绝", () => noticeOf(h) === "这次不行" || undefined);
         h.host.act({type: "command.run", name: "weird", argsText: ""});
-        // 服务端核对出读不懂：说明命令已执行、结果没有显示，带命令名；不是“出错了”（命令并没有出错，写入也可能已经生效）。
+        // 服务端核对出读不懂（或内核拦下）：说明结果没有显示，带命令名；不是“出错了”，也不说“已执行”（内核拦下时写入没有生效）。
         await until("读不懂", () => (noticeOf(h) as {key?: string} | undefined)?.key === "conversation.slash.invalidOutput" || undefined);
         expect(noticeOf(h)).toMatchObject({params: {name: "weird"}});
     });

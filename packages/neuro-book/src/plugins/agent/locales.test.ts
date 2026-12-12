@@ -22,8 +22,9 @@ describe("斜杠命令说明（conversation.slash.*）的目录", () => {
         for (const key of ["conversation.slash.invalidOutput", "conversation.slash.failed"]) expect([key, placeholders(zh[key]!)]).toEqual([key, ["name"]]);
     });
 
-    it("输出 69：读不懂的效果说“已执行、结果没有显示”，不说“出错了”，也不引导重试", () => {
-        expect(zhCN.conversation.slash.invalidOutput).toBe("/{{name}} 已执行，但插件交回的内容有问题，结果没有显示");
-        expect(enUS.conversation.slash.invalidOutput).toBe("/{{name}} ran, but what the plugin returned can't be shown");
+    it("输出 69：读不懂的效果说“结果没有显示”并指向检查或更新插件，不断言“已执行”（内核拦下的写入没有生效），不说“出错了”，也不引导重试", () => {
+        expect(zhCN.conversation.slash.invalidOutput).toBe("/{{name}} 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件");
+        expect(enUS.conversation.slash.invalidOutput).toBe("The result of /{{name}} isn't shown: the plugin returned something invalid. Check or update the plugin.");
+        for (const text of [zhCN.conversation.slash.invalidOutput, enUS.conversation.slash.invalidOutput]) expect(text).not.toMatch(/已执行|ran,|再试|try again/u);
     });
 });

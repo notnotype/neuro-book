@@ -1931,7 +1931,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             return;
         }
         const value: unknown = result.value.value.value;
-        // 服务端已经核对过；这里兜底旧服务端与版本错开。读不懂的效果命令其实已经执行了，同服务端交回失败码时的说明，不记诊断。
+        // 服务端已经核对过；这里兜底旧服务端与版本错开，读不懂时的说明同服务端交回失败码时一样，不记诊断。
         if (value !== null && value !== undefined && !isSlashEffect(value)) {
             show(agentText("conversation.slash.invalidOutput", {name}));
             return;
@@ -1943,12 +1943,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         const effect = value as SlashEffect;
         switch (effect.kind) {
-            case "notice": {
-                // 补上命名空间后仍读不出文字（只会出在旧服务端放过的值上）：命令已执行，同样说结果没有显示，不留着“正在执行”。
-                const text = scopedText(effect.text, plugin);
-                show(text ?? agentText("conversation.slash.invalidOutput", {name}));
+            case "notice":
+                // `isSlashEffect` 已保证文字读得出（非空字符串、文字引用、有非空值的语言映射），这里不会得到 null。
+                show(scopedText(effect.text, plugin));
                 return;
-            }
             case "open-session":
                 show(later);
                 await open(effect.sessionId);
