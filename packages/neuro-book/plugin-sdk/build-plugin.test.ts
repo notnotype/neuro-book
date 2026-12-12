@@ -61,10 +61,15 @@ async function build(root: string) {
 }
 
 async function failure(root: string): Promise<ReadonlyArray<string>> {
+    return (await failureProblems(root)).map((problem) => problem.message);
+}
+
+/** 与 `failure` 同一条路径，交回完整的问题（位置 `path` 与文字 `message`），要断言问题落在哪条贡献上时用。 */
+async function failureProblems(root: string, options: {readonly clean?: boolean} = {}): Promise<ReadonlyArray<{readonly path: string; readonly message: string}>> {
     try {
-        await build(root);
+        await buildPlugin({root, outDir: join(root, "dist"), ...options, ...IN_REPO_BUILD});
     } catch (error) {
-        if (error instanceof PluginBuildError) return error.problems.map((problem) => problem.message);
+        if (error instanceof PluginBuildError) return error.problems;
         throw error;
     }
     throw new Error("期望构建失败");
@@ -550,15 +555,47 @@ describe("bot 预设（bots.presets）", () => {
         expect((result.manifest as {version: string}).version).toContain("+dev.");
     });
 
+    it("输出 29：同一个输出目录再构建一次（nbooke dev 每轮的 clean 构建）：改了预设的文件与声明，产物是新的，删掉的文件不在了；构建失败的问题照常给出", async () => {
+        const outside = join(tmp, "preset-outside.md");
+        const root = await presetProject("presetrebuild", GOOD, outside);
+        const rebuild = () => buildPlugin({root, outDir: join(root, "dist"), clean: true, dev: {now: new Date("2026-12-12T10:00:00Z")}, ...IN_REPO_BUILD});
+        const first = await rebuild();
+        expect(first.files.filter((file) => !file.startsWith("package"))).toEqual(["a/avatar.png", "a/persona.md", "seed/deep/more.md", "seed/notes.md"]);
+        expect(await readFile(join(root, "dist/a/persona.md"), "utf8")).toBe("人设");
+
+        // 改人设的内容、删掉种子里的一个文件、把头像换成另一个路径并改声明。
+        await writeFile(join(root, "a/persona.md"), "新人设");
+        await rm(join(root, "seed/notes.md"));
+        await writeAll(root, {"b/avatar.png": "新图"});
+        await writeFile(join(root, "plugin.ts"), PRESETS_PLUGIN("presetrebuild", [["acme.presetrebuild.bad", {...declarationOf(GOOD), avatar: "b/avatar.png", name: "新名字"}]]));
+        const second = await rebuild();
+        expect(second.files.filter((file) => !file.startsWith("package"))).toEqual(["a/persona.md", "b/avatar.png", "seed/deep/more.md"]);
+        expect(await readFile(join(root, "dist/a/persona.md"), "utf8")).toBe("新人设");
+        expect(await readFile(join(root, "dist/b/avatar.png"), "utf8")).toBe("新图");
+        expect(existsSync(join(root, "dist/seed/notes.md"))).toBe(false);
+        expect(existsSync(join(root, "dist/a/avatar.png"))).toBe(false);
+        expect(second.manifest.contributes).toEqual([{capability: "bots.presets", id: "acme.presetrebuild.bad", declaration: {...declarationOf(GOOD), avatar: "b/avatar.png", name: "新名字"}}]);
+
+        // 改坏之后这一轮构建失败，问题照常给出；改好再构建恢复。
+        await rm(join(root, "b/avatar.png"));
+        expect((await failureProblems(root, {clean: true})).map((problem) => problem.message)).toEqual([expect.stringContaining("预设 acme.presetrebuild.bad 的 avatar：")]);
+        await writeAll(root, {"b/avatar.png": "好了"});
+        expect((await rebuild()).files).toContain("b/avatar.png");
+        expect(await readFile(join(root, "dist/b/avatar.png"), "utf8")).toBe("好了");
+    });
+
     it("输出 27、28：共用坏输入表里的每一条构建都失败，问题写明预设 id 与出错的字段，不留产物", async () => {
         const outside = join(tmp, "preset-outside.md");
         await writeFile(outside, "包外的文件");
         for (const [index, entry] of BAD_PRESETS.entries()) {
             const name = `badpreset${String(index)}`;
             const root = await presetProject(name, entry, outside);
-            const messages = await failure(root);
+            const problems = await failureProblems(root);
             const id = entry.id ?? `acme.${name}.bad`;
-            expect([entry.name, messages.some((message) => message.includes(`预设 ${id} 的 ${entry.field}：`))]).toEqual([entry.name, true]);
+            const found = problems.filter((problem) => problem.message.includes(`预设 ${id} 的 ${entry.field}：`));
+            expect([entry.name, found.length > 0]).toEqual([entry.name, true]);
+            // 问题的位置是这条贡献（bots.md 输出 27 第 1 条）：作者的工具靠它把问题指到声明的那一条。
+            expect([entry.name, found.map((problem) => problem.path)]).toEqual([entry.name, found.map(() => `contributes.${id}`)]);
             expect([entry.name, existsSync(join(root, "dist/package.json"))]).toEqual([entry.name, false]);
         }
     });
