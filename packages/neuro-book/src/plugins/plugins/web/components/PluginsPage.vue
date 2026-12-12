@@ -1221,7 +1221,10 @@ onBeforeUnmount(() => {
                 <!-- 页面不到 600px 时左栏收成这一块：下拉选插件，加安装、检查与全部更新。 -->
                 <div class="plugins-page__picker" data-plugins-narrow-picker>
                     <div class="plugins-page__picker-row">
-                        <Select class="plugins-page__picker-select" :model-value="currentId" :options="pickerOptions" size="sm" :aria-label="text('rail.picker')" data-plugin-picker @update:model-value="select" />
+                        <!-- 缩宽的规则落在外层：Select 的触发器不是它的根元素，拿不到这个组件的样式作用域属性，直接挂在 Select 上不生效，很长的 id 会把右边的按钮挤出去。 -->
+                        <div class="plugins-page__picker-select">
+                            <Select :model-value="currentId" :options="pickerOptions" size="sm" :aria-label="text('rail.picker')" data-plugin-picker @update:model-value="select" />
+                        </div>
                         <Button size="sm" variant="ghost" icon-class="i-lucide-plus" :disabled="working" data-plugin-open-install-narrow @click="openInstall">{{ text('rail.installShort') }}</Button>
                     </div>
                     <div class="plugins-page__picker-actions">
