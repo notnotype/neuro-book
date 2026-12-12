@@ -21,6 +21,8 @@ describe("命令交回的界面效果（conversation.md 输出 69）", () => {
             {}, {kind: "explode"}, {msg: "x"}, {text: "没有 kind"},
             {kind: "open-session"}, {kind: "open-session", sessionId: ""}, {kind: "open-session", sessionId: 3},
             {kind: "submit"}, {kind: "submit", text: ""}, {kind: "submit", text: 3},
+            // 纯空白的文字、会话 id 同样不收：发出去是空消息、打开的是一个叫空白的会话（输出 69、验收 18）。
+            {kind: "submit", text: "  "}, {kind: "submit", text: " \n\t "}, {kind: "open-session", sessionId: "  "},
             {kind: "notice"}, {kind: "notice", text: ""}, {kind: "notice", text: 42}, {kind: "notice", text: null},
             {kind: "notice", text: {}}, {kind: "notice", text: []}, {kind: "notice", text: {"zh-CN": 1}}, {kind: "notice", text: {not_a_tag_: "x"}},
         ];
