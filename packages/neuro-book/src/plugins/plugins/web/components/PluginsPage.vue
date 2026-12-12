@@ -211,6 +211,8 @@ const mib = (bytes: number): string => `${String(bytes / MIB)} MiB`;
 const sizeText = (bytes: number): string => (bytes < MIB ? `${String(Math.max(1, Math.round(bytes / 1024)))} KiB` : `${(bytes / MIB).toFixed(1)} MiB`);
 
 const hasPending = computed(() => items.value.some((item) => item.pending.length > 0));
+/** 底部那句的全文：这一行高度固定、文字单行省略，放不下的部分靠悬停看。 */
+const footerTitle = computed(() => [text(restarting.value ? "restart.restarting" : hasPending.value ? "page.pendingNote" : "page.restartNote"), liveNote.value].filter((part) => part !== "").join(" · "));
 
 /** 本窗口的问题：变化通知到来时重读（通知不精确，读方重新查询）。 */
 const windowProblems = shallowRef<ReadonlyArray<PluginProblem>>(props.windowPlugins?.problems() ?? []);
@@ -1309,10 +1311,10 @@ onBeforeUnmount(() => {
                 </div>
 
                 <!-- 右栏底部常驻：生效时机的提示与“立即重启”。上边线只画在右栏内，不穿过左栏的竖线。 -->
-                <footer class="plugins-page__footer" :class="{'plugins-page__footer--pending': hasPending}" data-plugins-restart>
+                <footer class="plugins-page__footer" :class="{'plugins-page__footer--pending': hasPending}" :data-plugins-restart-pending="hasPending ? '' : undefined" data-plugins-restart>
                     <span :class="hasPending ? 'i-lucide-triangle-alert' : 'i-lucide-info'" class="plugins-page__footer-icon" aria-hidden="true"></span>
                     <!-- 重启请求受理后文字换成“正在重启”：role=status 的内容变化会播报；按钮停用后焦点也移到这里（requestRestart）。 -->
-                    <span ref="restartStatus" class="plugins-page__status" role="status" tabindex="-1">
+                    <span ref="restartStatus" class="plugins-page__status" role="status" tabindex="-1" :title="footerTitle">
                         <span>{{ text(restarting ? 'restart.restarting' : hasPending ? 'page.pendingNote' : 'page.restartNote') }}</span>
                         <span v-if="liveNote !== ''" class="plugins-page__live-note" data-plugins-live-note> · {{ liveNote }}</span>
                     </span>
@@ -1538,22 +1540,28 @@ onBeforeUnmount(() => {
     }
 }
 
+/*
+ * 常驻、高度固定：有待生效的变化时整行铺底色，只换颜色与文字，不改高度，右栏的内容不跟着动。文字单行省略（全文在 title），
+ * 窄页面也不折行，否则接上结果文字（liveNote）会把这一行撑高。
+ */
 .plugins-page__footer {
     display: flex;
-    min-height: calc(var(--control-h-sm) + var(--space-3));
+    height: calc(var(--control-h-sm) + var(--space-4));
     flex-shrink: 0;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-2) 0;
+    padding: 0 var(--space-3);
     border-top: var(--border-w) solid var(--divider);
+    background: transparent;
     font-size: var(--text-xs);
     line-height: var(--leading-ui);
     color: var(--text-muted);
     user-select: none;
-    transition: color var(--motion-fast) var(--ease-layout);
+    transition: color var(--motion-move) var(--ease-layout), background-color var(--motion-move) var(--ease-layout);
 }
 
 .plugins-page__footer--pending {
+    background: var(--status-warning-bg);
     color: color-mix(in srgb, var(--status-warning) 75%, var(--text-main));
 }
 
@@ -1567,8 +1575,10 @@ onBeforeUnmount(() => {
 .plugins-page__status {
     min-width: 0;
     flex: 1 1 0;
+    overflow: hidden;
     outline: none;
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .plugins-page__live-note {
@@ -1644,10 +1654,6 @@ onBeforeUnmount(() => {
         flex-wrap: wrap;
         align-items: center;
         gap: var(--space-1);
-    }
-
-    .plugins-page__footer {
-        flex-wrap: wrap;
     }
 }
 </style>

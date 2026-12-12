@@ -1679,9 +1679,13 @@ describe("PluginsPage 的立即重启（plugin-install 输出 12）", () => {
         await open(registry([BUILTIN, PENDING]).client);
         expect(restartButton()?.textContent).toContain("立即重启");
         expect(q("[data-plugins-restart]")?.textContent).toContain("重启 NeuroBook 后生效");
+        // 这一行常驻：有待生效的变化时标出来（整行换底色），全文放进悬停说明（文字单行省略）。
+        expect(q("[data-plugins-restart]")?.hasAttribute("data-plugins-restart-pending")).toBe(true);
+        expect(q("[data-plugins-restart] [role=status]")?.getAttribute("title")).toContain("重启 NeuroBook 后生效");
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
 
         await open(registry([BUILTIN, HELLO]).client);
+        expect(q("[data-plugins-restart]")?.hasAttribute("data-plugins-restart-pending")).toBe(false);
         expect(restartButton()).toBeNull();
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
 
