@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：市场站的数据来源与四个版式</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; --ok: #1a7f37; --warn: #9a6700; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1040px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.cands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 760px) { .cands { grid-template-columns: minmax(0, 1fr); } }
+.cand { padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3 { margin: 0 0 8px; font-size: 16px; }
+.cand p { margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+/* 线框 */
+.wf { border: 1px solid var(--line); border-radius: 6px; background: #fff; padding: 8px; font-size: 12px; color: var(--muted); display: grid; gap: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bar { padding: 3px 8px; border: 1px solid var(--line); border-radius: 4px; background: #f6f3ec; white-space: nowrap; }
+.grow { flex: 1; }
+.chip { padding: 1px 8px; border-radius: 10px; background: #eef3fb; color: var(--accent); white-space: nowrap; }
+.card { border: 1px solid var(--line); border-radius: 4px; padding: 6px; background: #fbfaf6; }
+.cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.btn { padding: 2px 10px; border-radius: 4px; background: var(--accent); color: #fff; white-space: nowrap; }
+.hot { outline: 2px solid var(--mark); outline-offset: 1px; }
+.ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--mark); }
+.t { display: grid; gap: 0; }
+.t > div { display: grid; padding: 3px 4px; border-bottom: 1px solid #ece7db; }
+.t.v > div { grid-template-columns: 54px 76px 70px 1fr 14px; }
+.t.q > div { grid-template-columns: 84px 44px 56px 52px 52px 14px; }
+.sub { padding-left: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：市场站的数据来源与四个版式</h1>
+
+<section data-nbdev-question="data-source" data-nbdev-type="single" data-nbdev-recommend="public-api">
+  <h2>公开页的数据从哪里来？</h2>
+  <p class="rec"><strong>推荐 A 新增公开目录接口：能带钉住的来源、首次收录时刻，不受索引裁剪影响。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="public-api" data-nbdev-label="A 新增公开目录接口">
+      <h3>A 新增公开目录接口</h3>
+      <div class="wf">
+        <div class="row"><span class="bar">浏览器</span>→<span class="bar hot">GET /api/market/v1/catalog?q&amp;category&amp;tag&amp;sort</span></div>
+        <div class="row"><span class="bar">浏览器</span>→<span class="bar hot">GET …/catalog/plugins/:id</span></div>
+        <div class="row"><span class="bar">浏览器</span>→<span class="bar hot">GET …/catalog/publishers/:name</span></div>
+      </div>
+      <p>服务端加三个匿名只读接口，数据取自库，与索引同一口径（已收录、未撤下、未下架）。要先在 Spec 里加条目，并多一个服务端 Task。</p>
+    </div>
+    <div class="cand" data-nbdev-option="read-index" data-nbdev-label="B 浏览器读整份索引">
+      <h3>B 浏览器读整份索引</h3>
+      <div class="wf">
+        <div class="row"><span class="bar">浏览器</span>→<span class="bar hot">GET /nbook-marketplace.json（整份）</span></div>
+        <div class="row">在浏览器里搜索、筛选、排序</div>
+        <div class="row bad">超过 7.5 MiB 被裁剪：被裁的插件网页上看不到</div>
+      </div>
+      <p>服务端不改。但每次进站下整份索引，拿不到钉住的来源与首次收录时刻，作者主页也不好做。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="category-source" data-nbdev-type="single" data-nbdev-recommend="manifest-table">
+  <h2>分类与标签从哪里来？</h2>
+  <p class="rec"><strong>推荐 A：分类取自 Spec 里的一张固定表，由作者在清单里声明；标签作者自填。应用里的市场搜索也能用上。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="manifest-table" data-nbdev-label="A 作者在清单声明">
+      <h3>A 作者在清单声明</h3>
+      <div class="wf">
+        <div class="row"><span class="bar">package.json / 清单</span><span class="chip">categories: ["写作工具"]</span><span class="chip">keywords: ["章节","导出"]</span></div>
+        <div class="row">nbooke pack 抄进包说明 → 市场收录时写进索引</div>
+        <div class="row warn">要改四处：清单 Spec、包说明、nbooke pack、市场；表外的分类值丢弃，不算检查不通过</div>
+      </div>
+      <p>管理员不用维护；分类表要在 Spec 里先定下来（我会出一版草表交你改）。</p>
+    </div>
+    <div class="cand" data-nbdev-option="admin-managed" data-nbdev-label="B 管理员在后台维护">
+      <h3>B 管理员在后台维护</h3>
+      <div class="wf">
+        <div class="row"><span class="bar">管理页</span>→<span class="bar">给每个插件指定分类与标签</span></div>
+        <div class="row warn">要新加一张表与接口；每个新插件都要管理员手动归类</div>
+      </div>
+      <p>分类质量更可控，但管理员的负担随插件数增长，也不影响应用里的搜索。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="author-page" data-nbdev-type="single" data-nbdev-recommend="publisher">
+  <h2>“作者主页”按什么聚合？</h2>
+  <p class="rec"><strong>推荐 A 按发布者名：一个账号可占至多 3 个发布者名，按账号聚合会公开“这几个名字是同一个人”，Spec 里没有这件事能否公开的规定。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="publisher" data-nbdev-label="A 按发布者名">
+      <h3>A 按发布者名</h3>
+      <div class="wf"><div class="row"><span class="bar">/publishers/acme</span></div><div class="row">acme 名下的插件</div></div>
+      <p>只展示发布者名与它名下已收录的插件。</p>
+    </div>
+    <div class="cand" data-nbdev-option="account" data-nbdev-label="B 按账号">
+      <h3>B 按账号</h3>
+      <div class="wf"><div class="row"><span class="bar">/authors/alice</span></div><div class="row">alice 的全部发布者名与插件</div></div>
+      <p>要先在 Spec 里写明同一账号的几个名字可以关联公开，并依赖账号站的公开用户名。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="home-layout" data-nbdev-type="single" data-nbdev-recommend="search-list">
+  <h2>公开首屏是“搜索加列表”还是“精选加分类入口”？</h2>
+  <p class="rec"><strong>推荐 A：精选没有数据来源，早期插件少，精选与“最近更新”会是同一批；A 与小说站书库同一套版式。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="search-list" data-nbdev-label="A 搜索加列表">
+      <h3>A 搜索加列表</h3>
+      <div class="wf">
+        <div class="row"><span class="bar">品牌</span><span class="bar">浏览</span><span class="bar grow">搜索插件…</span><span class="bar">作者控制台</span></div>
+        <div class="row"><span>插件 128</span><span class="grow"></span><span class="bar">最近更新 ▾</span></div>
+        <div class="row"><span class="chip hot">全部</span><span class="chip">分类 1</span><span class="chip">分类 2</span><span class="chip">分类 3</span></div>
+        <div class="cols3"><div class="card">卡</div><div class="card">卡</div><div class="card">卡</div><div class="card">卡</div><div class="card">卡</div><div class="card">卡</div></div>
+      </div>
+      <p>分类是列表上方定高的一条单选条，窄屏可横滑；标签从卡片点进来，以摘要行里的标记出现。</p>
+    </div>
+    <div class="cand" data-nbdev-option="featured" data-nbdev-label="B 精选加分类入口">
+      <h3>B 精选加分类入口</h3>
+      <div class="wf">
+        <div class="row"><span class="bar">品牌</span><span class="bar">浏览</span><span class="bar grow">搜索…</span><span class="bar">作者控制台</span></div>
+        <div class="card hot" style="padding:14px">精选：大卡 · 大卡 · 大卡</div>
+        <div class="row"><span class="chip">分类 1</span><span class="chip">分类 2</span><span class="chip">分类 3</span></div>
+        <div>最近更新</div>
+        <div class="cols3"><div class="card">卡</div><div class="card">卡</div><div class="card">卡</div></div>
+      </div>
+      <p>要另加一张管理员维护的“精选”表与管理入口。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="detail-layout" data-nbdev-type="single" data-nbdev-recommend="two-col">
+  <h2>详情页里，安装与版本表怎么放？</h2>
+  <p class="rec"><strong>推荐 A 两栏：内容短，分标签页每页都很空；安装与“能不能信”的信息并排，一眼看全。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="two-col" data-nbdev-label="A 两栏">
+      <h3>A 两栏</h3>
+      <div class="wf">
+        <div class="row"><b>示例笔记</b><span>acme.notes</span></div>
+        <div>一行说明</div>
+        <div class="row" style="align-items:flex-start">
+          <div class="grow t v">
+            <div><span>版本</span><span>收录</span><span>大小</span><span>sha256</span><span></span></div>
+            <div><span>1.4.0</span><span>12-10</span><span>2 MB</span><span>3fa9c1…</span><span>⧉</span></div>
+            <div><span>1.3.2</span><span>11-28</span><span>2 MB</span><span>91bc07…</span><span>⧉</span></div>
+            <div><span>1.2.0</span><span class="bad" style="grid-column:2/5">已封禁：理由</span><span></span></div>
+          </div>
+          <div class="card" style="width:38%"><span class="btn hot">在 NeuroBook 中安装</span><div>最新 1.4.0</div><div>需要 NeuroBook ≥ 0.9</div><div>来源 github.com/o/r</div></div>
+        </div>
+      </div>
+      <p>封禁的版本在表里原位标出并写理由；窄屏时右栏移到说明下面。</p>
+    </div>
+    <div class="cand" data-nbdev-option="tabs" data-nbdev-label="B 单列标签页">
+      <h3>B 单列标签页</h3>
+      <div class="wf">
+        <div class="row"><b>示例笔记</b><span>acme.notes</span><span class="grow"></span><span class="btn hot">在 NeuroBook 中安装</span></div>
+        <div>一行说明</div>
+        <div class="row"><span class="chip">概览</span><span class="bar">版本</span><span class="bar">校验</span></div>
+        <div class="card" style="height:78px">标签页内容</div>
+      </div>
+      <p>每页内容少；要看版本表得多点一次。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="author-versions" data-nbdev-type="single" data-nbdev-recommend="one-table">
+  <h2>作者控制台里，各版本按状态怎么排？</h2>
+  <p class="rec"><strong>推荐 B 一张表加状态列：版本按版本号固定，重新检查、批准只换状态那一格；分段（A）会让行从一段跳到另一段、周围跟着位移，违反“状态变化不推动周围内容”。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="sections" data-nbdev-label="A 按状态分段">
+      <h3>A 按状态分段</h3>
+      <div class="wf">
+        <b>需要处理 (1)</b>
+        <div class="t v"><div><span>1.4.1</span><span class="bad">检查不通过</span><span style="grid-column:3/5">sha256 与包说明不符</span><span>⋯</span></div></div>
+        <b>待批准 (1)</b>
+        <div class="t v"><div><span>1.4.0</span><span class="warn">待批准</span><span style="grid-column:3/5">首次收录</span><span>⋯</span></div></div>
+        <b>已收录 (2)</b>
+        <div class="t v"><div><span>1.3.2</span><span class="ok">已收录</span><span style="grid-column:3/5">12-01</span><span>⋯</span></div></div>
+      </div>
+      <p>点“重新检查”后那行从“需要处理”跳到别的段。</p>
+    </div>
+    <div class="cand" data-nbdev-option="one-table" data-nbdev-label="B 一张表加状态列">
+      <h3>B 一张表加状态列</h3>
+      <div class="wf">
+        <div class="row"><span class="chip hot">全部 9</span><span class="bar">需要处理 1</span><span class="bar">待批准 1</span><span class="bar">已收录 5</span><span class="bar">已结束 2</span></div>
+        <div class="t v">
+          <div><span>1.4.1</span><span class="bad">检查不通过</span><span style="grid-column:3/5">sha256 与包说明不符</span><span>⋯</span></div>
+          <div><span>1.4.0</span><span class="warn">待批准</span><span style="grid-column:3/5">首次收录</span><span>⋯</span></div>
+          <div><span>1.3.2</span><span class="ok">已收录</span><span style="grid-column:3/5">12-01</span><span>⋯</span></div>
+          <div><span>1.3.0</span><span>已撤下</span><span style="grid-column:3/5">下载地址已失效</span><span>⋯</span></div>
+        </div>
+      </div>
+      <p>“需要处理”只放检查不通过（作者唯一能动手的状态）；“已结束”合并已撤下与已拒绝。</p>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="admin-queue" data-nbdev-type="single" data-nbdev-recommend="grouped">
+  <h2>管理员的待批准队列，扁平表格还是按插件分组？</h2>
+  <p class="rec"><strong>推荐 B 按插件分组：批准是按插件一次带一份版本清单、来源要先于版本批；申请人与仓库所有者只在组头写一次，不一致时标警告供核对。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="flat" data-nbdev-label="A 扁平表格">
+      <h3>A 扁平表格</h3>
+      <div class="wf">
+        <div class="t q">
+          <div><span>插件</span><span>版本</span><span>原因</span><span>申请人</span><span>所有者</span><span></span></div>
+          <div><span>acme.notes</span><span>1.0.0</span><span>首次</span><span>alice</span><span>bob</span><span>⋯</span></div>
+          <div><span>acme.notes</span><span>1.0.1</span><span>首次</span><span>alice</span><span>bob</span><span>⋯</span></div>
+          <div><span>foo.bar</span><span>2.1.0</span><span>密钥</span><span>carol</span><span>carol</span><span>⋯</span></div>
+        </div>
+      </div>
+      <p>同一插件的申请人与所有者每行重复；“先批来源”只能靠停用按钮表达；一次批几个版本要跨行勾选。</p>
+    </div>
+    <div class="cand" data-nbdev-option="grouped" data-nbdev-label="B 按插件分组">
+      <h3>B 按插件分组</h3>
+      <div class="wf">
+        <div class="row"><b>▾ acme.notes</b><span>申请人 alice</span><span>所有者 bob</span><span class="warn hot">⚠ 不一致</span></div>
+        <div class="row sub"><span class="grow">来源 acme/notes → bob/notes</span><span class="btn">批准来源</span></div>
+        <div class="row sub"><span>☑ 1.0.1</span><span class="grow">首次 · 密钥 2 处 ▸</span><span>⋯</span></div>
+        <div class="row sub"><span>☑ 1.0.0</span><span class="grow">首次</span><span>⋯</span></div>
+        <div class="row sub"><span class="grow"></span><span class="btn">批准所选 2</span></div>
+        <div class="row"><b>▾ foo.bar</b><span>申请人 carol</span><span>所有者 carol</span></div>
+      </div>
+      <p>每个组头、来源行、版本行各自定高；密钥命中在版本行展开里；批准、拒绝后整组或单行退场，后面的行上移。</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>按推荐处理，有异议再提</h2>
+  <table>
+    <thead><tr><th>事项</th><th>处理</th></tr></thead>
+    <tbody>
+      <tr><td>公开页的“来源仓库”</td><td>现在索引里的 <code>repository</code> 是作者自填的包说明值，不是市场钉住的来源，网页显示它等于让作者能写别人的仓库。Spec 改成写钉住的来源；应用里的安装确认框是否读同一个字段，在 t05 里核对</td></tr>
+      <tr><td>公开页的“检查结果摘要”</td><td>公开页只看得到已收录的版本，摘要只给 sha256、大小、收录时刻、来源与封禁；失败原因与密钥命中只给作者和管理员</td></tr>
+      <tr><td>“在 NeuroBook 中安装”</td><td>按钮用 <code>nbook://install?source=official:&lt;id&gt;</code>，旁边留“复制安装写法”。应用里官方市场还是“尚未开放”、公钥表也是空的，所以网页上线排在应用开放官方市场之后，或两件事同时上线</td></tr>
+      <tr><td>排序</td><td>相关度、最近更新、首次收录、名称；下载量不做（外链模式下载直连 GitHub，市场没有数据）。首次收录时刻要补进索引</td></tr>
+      <tr><td>外壳与路由</td><td>公开区照小说站的顶栏版式；作者控制台与管理区照账号站的侧栏版式，“管理”一组只给管理员；详情页路由用 <code>/plugins/:id</code>（避开服务端已占的 <code>/packages</code>、<code>/auth</code>、<code>/api</code>）</td></tr>
+      <tr><td>合同缺口，随这次一并补</td><td>作者列表要有各状态的版本计数；“立即检查”的下次可点时刻要给出来；管理区补三个列表：发布者、已下架插件、副本有问题的版本</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>做公开浏览页，做完整版：分类、标签、排序、作者主页都做；不做评分与评论（2026-12-12）</li>
+    <li>作者控制台与管理页同一个前端，管理员多一个“管理”分区（2026-12-12）</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

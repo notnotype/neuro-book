@@ -1,0 +1,188 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00065-official-plugin-market",
+    "taskId": "t04-market-site-frontend",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：市场站的数据来源与四个版式",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "dd2ecbaf77249fed295a32c1766a7e447428893c73993a91aa71e700c7193161",
+    "files": [
+        "index.html"
+    ],
+    "questions": [
+        {
+            "id": "data-source",
+            "type": "single",
+            "label": "公开页的数据从哪里来？",
+            "options": [
+                {
+                    "value": "public-api",
+                    "label": "A 新增公开目录接口"
+                },
+                {
+                    "value": "read-index",
+                    "label": "B 浏览器读整份索引"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "public-api"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "category-source",
+            "type": "single",
+            "label": "分类与标签从哪里来？",
+            "options": [
+                {
+                    "value": "manifest-table",
+                    "label": "A 作者在清单声明"
+                },
+                {
+                    "value": "admin-managed",
+                    "label": "B 管理员在后台维护"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "manifest-table"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "author-page",
+            "type": "single",
+            "label": "“作者主页”按什么聚合？",
+            "options": [
+                {
+                    "value": "publisher",
+                    "label": "A 按发布者名"
+                },
+                {
+                    "value": "account",
+                    "label": "B 按账号"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "publisher"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "home-layout",
+            "type": "single",
+            "label": "公开首屏是“搜索加列表”还是“精选加分类入口”？",
+            "options": [
+                {
+                    "value": "search-list",
+                    "label": "A 搜索加列表"
+                },
+                {
+                    "value": "featured",
+                    "label": "B 精选加分类入口"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "search-list"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "detail-layout",
+            "type": "single",
+            "label": "详情页里，安装与版本表怎么放？",
+            "options": [
+                {
+                    "value": "two-col",
+                    "label": "A 两栏"
+                },
+                {
+                    "value": "tabs",
+                    "label": "B 单列标签页"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "two-col"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "author-versions",
+            "type": "single",
+            "label": "作者控制台里，各版本按状态怎么排？",
+            "options": [
+                {
+                    "value": "sections",
+                    "label": "A 按状态分段"
+                },
+                {
+                    "value": "one-table",
+                    "label": "B 一张表加状态列"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "one-table"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "admin-queue",
+            "type": "single",
+            "label": "管理员的待批准队列，扁平表格还是按插件分组？",
+            "options": [
+                {
+                    "value": "flat",
+                    "label": "A 扁平表格"
+                },
+                {
+                    "value": "grouped",
+                    "label": "B 按插件分组"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "grouped"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-12T04:57:37.134Z"
+}
