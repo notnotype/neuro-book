@@ -352,8 +352,8 @@
             "problemsTip_one": "The last refresh skipped {{count}} invalid entry",
             "summaryMarkets_other": "{{count}} marketplaces",
             "summaryMarkets_one": "{{count}} marketplace",
-            "summaryStale_other": "{{count}} stale",
-            "summaryFailed_other": "{{count}} failed to refresh",
+            "summaryStale": "{{count}} stale",
+            "summaryFailed": "{{count}} failed to refresh",
             "moreLabel": "More actions: {{name}}"
         },
         "state": {
