@@ -342,8 +342,17 @@ test("浮动窗里自绘头（workbench/views.md 输出 19 的“自绘头”，
     await expect(page.getByRole("menu")).toHaveCount(0);
     await input(page).click();
     await expect(title).toHaveCSS("opacity", "0");
-    // F6 在面板之间走时，落在浮动窗上的是它的标题按钮（输出 19：F6、焦点落到标题、空格拿起、菜单键开“移动到”都落在它上）。
-    for (let step = 0; step < 12 && !(await focusedIs(title)); step += 1) await page.keyboard.press("F6");
+    // F6 在面板之间走：标题按钮在这块窗的停靠点里（输出 19：F6、焦点落到标题、空格拿起、菜单键开“移动到”都落在它上）。
+    // 回到一块面板时去它上次聚焦的元素，所以先把焦点放在标题上，F6 走开再走回来，落回标题才说明它是这块窗的一个停靠元素（落到输入框说明它不在里面）。
+    const inWindow = () => page.evaluate((id) => {
+        const active = document.activeElement;
+        return active !== null && (active.closest(`[data-panel-head="${id}"]`) !== null || active.closest(`[data-content-leaf="${id}"]`) !== null);
+    }, target);
+    await title.focus();
+    for (let step = 0; step < 12 && (await inWindow()); step += 1) await page.keyboard.press("F6");
+    expect(await inWindow(), "F6 走出了这块窗").toBe(false);
+    for (let step = 0; step < 12 && !(await inWindow()); step += 1) await page.keyboard.press("F6");
+    expect(await inWindow(), "F6 走回了这块窗").toBe(true);
     await expect(title).toBeFocused();
     await expect(title).toHaveCSS("opacity", "1");
     await input(page).click();
