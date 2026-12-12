@@ -1,0 +1,26 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00065-official-plugin-market",
+    "taskId": "t05-plugin-page-ui-redo",
+    "artifactId": "review",
+    "answerId": "20261212T054222756Z-8dfa199a",
+    "artifactVersion": 2,
+    "contentHash": "881560663a2897acbec794a02d502793c03a8a3124894e39d6b8e76a36a7238c",
+    "submittedAt": "2026-12-12T05:42:18.977Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "direction": "a-plus-b",
+        "take-from-b": [
+            "readout",
+            "status-card",
+            "source-dots",
+            "pending-tint"
+        ],
+        "confirm-final": "layered"
+    },
+    "comments": {},
+    "note": null
+}
