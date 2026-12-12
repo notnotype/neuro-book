@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00065-official-plugin-market",
+    "taskId": "t04-market-site-frontend",
+    "artifactId": "review",
+    "ackId": "20261212T062042097Z-41c12866",
+    "answers": [
+        "20261212T061928493Z-be5aeeb9"
+    ],
+    "through": "20261212T061928493Z-be5aeeb9",
+    "included": [],
+    "ackedAt": "2026-12-12T06:20:42.097Z"
+}
