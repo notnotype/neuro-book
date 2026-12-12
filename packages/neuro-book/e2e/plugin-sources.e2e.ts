@@ -150,7 +150,7 @@ async function openPluginsPage(page: Page, server: Started): Promise<void> {
     await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
 }
 
-/** 左栏条目：同一个插件有问题或可更新时也在“需处理”里出现，所以按“第三方”组取。 */
+/** 左栏条目：一个插件在左栏只出现一次（有问题或可更新的在“需处理”组），不按组取。 */
 const railItem = (page: Page, id: string = ID): Locator => page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]`);
 const detailOf = (page: Page, id: string = ID): Locator => page.locator(`[data-plugin-detail="${id}"]`);
 /** 点左栏条目选中它，交回右栏详情。 */
@@ -247,7 +247,7 @@ test("插件页输入 o/r 安装（验收 2）：暂存后确认框写明发布�
 
     await stageFromPage(page, REPO);
     const dialog = confirmDialog(page);
-    // 现有确认框就能看到的：发布者 acme（插件 id 的前一段）、来源是 GitHub 的这个仓库与最新兼容的版本 1.1.0；2.0.0 要求更新的 NeuroBook，不是装的对象。
+    // 现有确认框就能看到的：发布者 acme（插件 id 的前一段）、来源是 GitHub 的这个仓库与最新兼容的版本 1.1.0；2.0.0 需要新版应用，不是装的对象。
     await expect(dialog).toContainText("acme");
     await expect(dialog).toContainText("GitHub");
     await expect(dialog).toContainText(REPO);

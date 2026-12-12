@@ -108,7 +108,7 @@ async function runCommand(page: Page, text: string): Promise<void> {
     await page.keyboard.press("Enter");
 }
 
-/** 两栏版插件页：点左栏条目选中（按“第三方”组取，同一个插件有问题时还会在“需处理”里再出现一次），开关、待生效、卸载在右栏详情里。 */
+/** 两栏版插件页：点左栏条目选中（一个插件在左栏只出现一次，不分组取），开关、待生效、卸载在右栏详情里。 */
 const railItem = (page: Page) => page.locator(`[data-plugins-rail] [data-plugin-row="${PLUGIN}"]`);
 async function openPlugin(page: Page): Promise<Locator> {
     await railItem(page).click();

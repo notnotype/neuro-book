@@ -197,7 +197,7 @@ test("入口激活失败的插件：重启后插件页这一行显示“入口�
 
     await restart(page);
     await openSettings(page, "nbook.plugins.installed");
-    // 有问题的插件在“需处理”与“第三方”里各出现一次；左栏条目的主徽标是“问题”。
+    // 有问题的插件在左栏只出现一次（在“需处理”组）；左栏条目的主徽标是“问题”。
     await expect(railItem(page, "example.broken")).toHaveAttribute("data-plugin-status", "problem");
     const detail = await openPlugin(page, "example.broken");
     await expect(detail.locator("[data-plugin-display-name]")).toHaveText("Broken");
