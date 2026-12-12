@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t18-messages-float-window-im
-status: active
-updated: 2026-11-25
+status: done
+updated: 2026-12-12
 ---
 
 # 消息视图浮动成窗口时像 IM：列表栏可拖宽、bot 与会话的切换控件、浮动窗里视图自绘头
@@ -48,8 +48,14 @@ updated: 2026-11-25
   - `lab-scenes`（临时滤掉 ThemeEditor 的原有 404 才跑得到版面比对）与同一 master 的对照逐条比：新场景多出“头像列顶上按钮的聚焦光晕被裁”（Lab 不给头高、按缺省 32 时按钮离列顶 2px），改成 `windowDrag` 时缺省 40 后消失；其余与 master 相同（切换行的光晕被裁是所有消息场景原有的）。
   - 开发服务上的真实页面（不减弱动效，`--sample`）：浮出与回到停靠的飞行逐帧单调（13、20 帧，没有回跳），按对话头空白拖窗挪了 (-60, +30)，回到停靠后自绘头与拖动标记都去掉，控制台没有报错与警告。
 
+- 2026-12-12 Spec 晋升收口（补测合并提交 `942d3c747`，Spec 提交 `5d2f1e177`；逐句核对见 [`evidences/promotion-check-sonnet.txt`](evidences/promotion-check-sonnet.txt)，补测与变异检查见 [`evidences/promotion-tests-report.txt`](evidences/promotion-tests-report.txt)）：
+  - 补测：`layout-drag.dom.test.ts`（`windowDragRegion`）、`layout-present.test.ts`（自绘头窗上边距）、`agent-conversation.e2e.ts` 自绘头用例（聊天头按钮上不起拖、图片上右键、F6、region 名称）、`agent-messages-float.e2e.ts`“顶格”用例（`--workbench-own-head-inset-end` 的写入、聊天头右端不留位）；变异检查五处都有断言挂掉。
+  - 去掉标记：`workbench/views.md` 输出 19“自绘头”的总标记（声明、单标签浮动窗就绪才自绘、不画面板头、内容到窗口顶、`ownHead`、顶格、右端不留位、`--workbench-own-head-inset-end`、标题按钮、`data-window-drag`、`slots` 为 null）；`ui/workbench-layout.md` 输出 20 的自绘头前半（不画面板头）、输出 39 整窗移动。两份 Spec 的“验收与 Smoke”补了 views 验收 12、layout 验收 38，“证据”补了测试链接。
+  - 保留 planned 并把标记缩到那半句：自绘头窗“按已提交的文档算”；窗里有几个标签、加载中、交付撤回与“直接换、不过渡”（产品里消息视图只允许单标签，到不了多标签）；视图声明的动作画进自绘头与竖直居中；`claim` 写 false 不起作用；layout 输出 20 的“拖到头上是添加到最后”（自绘头版）；输出 20 的“面板头回来、不过渡”。别的 planned 属 t19、t20 的侧轨版式，不动；`conversation.md` 输出 57“头只写标题与动作”属 t19，措辞不清，不动。
+  - 输出 51 改成贴实现：原文“视图声明的与贡献的标题动作排在聊天头右端，按聊天头实际宽度预算，放不下进‘⋯’（planned）”，实现是工作台经 `#actions` 把动作盖在自绘头那一条右端、占的宽度经 `--workbench-own-head-inset-end` 让给视图，聊天头不做预算；Spec 改写成这个说法（动作画进自绘头仍无测试，保留 planned）。
+  - 证据缺口：F6 修正后未变异的自绘头用例没有留下整条通过的记录，只有变异运行各自挂在目标行。
+- 2026-11-30 开发者撤回 `dock-seam`：“这个问题好过时了，现在设计好像和当时不一样了，如果还有问题可以重新开一轮评审稿”。t19、t20 已把停靠时的画法重做，这一题不再实施；以后看到接缝问题另开一轮评审。
+
 ## 下一步
 
-- 开发者 2026-11-25 指出停靠时消息视图的头与下面两栏接得突兀（面板头横穿整宽、下沿无线，头像列分隔线与气泡边框都在头下沿被切断；停靠画法第 3 条没动）。评审板第 3 轮（`dock-seam`）：现状、A 头下画线（推荐，只加在消息视图停靠时）、B 分隔线上下缩 8 像素，稿是真实页面注入样式截的，原图在本地 `shots/r3-dock/`。等答复后实施。
-- 2026-11-30 开发者撤回 `dock-seam`：“这个问题好过时了，现在设计好像和当时不一样了，如果还有问题可以重新开一轮评审稿”。t19、t20 已把停靠时的画法重做，这一题不再实施；以后看到接缝问题另开一轮评审。
-- 核对第 3 条 Spec 的 planned 标记并晋升（要开发者批准）。
+无。
