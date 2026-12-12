@@ -1,0 +1,90 @@
+# w00043 t35 前端设计审查（Sonnet，只读；未跑 vitest：审查时负载 18 高于 14）
+
+[1] 严重度：高　类别：合同／回归
+位置：plan 3.5(a)“`resuming` 读 `resume !== null`”；packages/nb-agent-ui/src/context.ts 第 45 到 49 行；AgentConversationComposer.vue 第 232 行
+现象：`createAgentContext` 的 composer 缺省值里没有 `resume`，字段值是 `undefined`。照计划写成 `!== null`，缺省上下文下 `resuming` 恒为真：发送键永远是继续、空文本也能发、占位文字走 `resume` 那一支。
+为什么：现在的类型是 `resume?: boolean`（types.ts 第 521 行），所有 dom 测试、Lab 场景和别的宿主（`createAgentContext` 是导出的）都可能不给它。计划只列了 session-host 与 Lab 三个文件，漏了 `context.ts` 缺省、各 dom 测试里的 `resume: true`（AgentConversationComposer.dom.test.ts 第 439、561 行）。
+如何核实：读 context.ts 缺省与组合框第 232 行；把判断改成 `!== null` 后跑 AgentConversationComposer.dom.test.ts，多数用例会挂。
+建议：判断写 `composer.resume != null`（或 `?? null` 归一化），`createAgentContext` 缺省补 `resume: null`；类型保留可选或同时接受旧的 `true`（当作 `"interrupted"`），迁移列表补上 dom 测试；加一例“不给 resume 字段时没有继续态”，先变异（把判断改回 `!== null`）确认会红。
+
+[2] 严重度：中　类别：时序／动效
+位置：plan 3.5(b)“重发等完、下一次请求开始后 `retry` 去掉……这一行消失”“出现与消失淡入淡出”；kernel-transcript.ts 第 959 到 966 行 `applyStatus`
+现象：`retry` 只在“等”的那段非空，请求发出去的那段（503 通常几十毫秒回来，下一轮又进入等待）是空的。重发行会在每次失败之间卸载再挂载：淡出刚开始就被淡入打断，加上助手一侧多一行再少一行，气泡高度跳。0.5 秒那档退避更是闪一下。plan 自己写“只出现约 0.5 秒”并因此把 e2e 改成拉长等待，说明用户也只会瞥到。
+为什么：这一行的价值是告诉用户“还在重发、为什么”，而不是秒数；请求在途时消失，正好是用户最想知道“它还在试吗”的时候。
+如何核实：Lab 里用 `resumeAt` 紧挨着的两次 `retry` 中间插一帧 null 的场景（本计划没有这个场景），或看 daily.txt 现象 1 的重发时间表（请求间隔 0.5、1、1.6 秒）。
+建议：这一行从第一次带 `retry` 的 `modelFailed` 起一直留到这一轮出现下一条 `assistant`、`runEnded` 或停止，请求在途时文字换成“正在重发（第 n/max 次）”，等待时才带倒计时；不再随 `retry` 的有无进出，也就不需要靠拉长 `retry-after` 才能让 e2e 稳定看到它。
+
+[3] 严重度：中　类别：状态来源／时序
+位置：plan 3.4(c)“`cause` 取记下的在重发的原因……`runStarted`、`assistant`、`runEnded` 时清掉”；kernel-transcript.ts 第 85 到 88、959 到 966 行；第 1127 行 `run: () =>` 的注释
+现象：`run.retry` 来自 status 帧，`cause` 来自路径上的 `modelFailed` 事件，两路到达先后不定（代码里 `kind` 已经为此在读时现算）。plan 没说 `cause` 在哪一刻合进 `run()`。若在 `applyStatus` 里合，status 帧先到时 `cause` 为 null，重发行会先写“请求失败”，事件到了才换成“模型服务繁忙（503）”（Spec 把 null 定义为压缩、审批的请求）；刷新页面重连时也是这个顺序（先快照后路径）。
+为什么：同一个错误的文字在一秒内换两次，且第一次的内容在 Spec 里有另一个含义。
+如何核实：在 kernel-transcript.test.ts 里先 `applyStatus`（带 retry）再 `applyEvent(modelFailed{retry})`，看 `run().retry.cause`。
+建议：`cause` 与 `kind` 一样在 `run()` 读的时候现算（`retry !== null` 时取最近一条“带 retry 的 turn 请求失败”）；两种到达顺序都写一例；`status.retry` 的字段当不可信输入校验数字类型，不用 `toJsonValue` 原样放进已声明形状的类型。
+
+[4] 严重度：中　类别：数据／状态残留
+位置：plan 3.4(b)“不带 retry 的记成收口的原因”“`error.kind` 与记下的收口原因一致就用它的 `status`”
+现象：不带 `retry` 的 `modelFailed` 不只出现在收口那一条：loop.ts 第 340 到 349 行的上下文溢出分支先写一条不带 `retry` 的 `modelFailed`、压缩成功后继续跑。plan 只写了 `runStarted`、`assistant`、`runEnded` 清掉重发原因，没写清“收口原因”的清理时机。比如上一次运行以 503 收口、用户 `start` 继续，新运行以不经过 turn 请求的 `network` 码出错（例如审批请求、压缩链），`kind` 一致就会错借上一次的 503。
+为什么：靠“kind 一致”来对上两条事件是猜的，不是按 `request` 或批次对。
+如何核实：喂事件序列：运行 A 以 503 收口，运行 B 的 `runEnded{error:{kind:"network"}}` 前没有 `modelFailed`，看错误块文字。
+建议：收口原因在 `runStarted` 清空，在 `runEnded` 读后立即清；匹配时再带上 `request` 是最后一次 turn 请求这一条件，或只在同一写入批（紧邻前一条 `modelFailed`）内取；补上述用例。
+
+[5] 严重度：中　类别：文案／共用键
+位置：plan 3.4(b) 表“原键改文案”（rateLimit、quota、auth）；nb-agent-ui/src/harness.ts 第 99 到 114 行 `modelErrorText`；neuro-book/.../SubagentsEntry.vue 第 121 行；nb-agent-ui/src/locales.test.ts 第 205 到 211 行
+现象：`harness.error.*` 键不是转录器独有：`modelErrorText` 导出给子代理行（失败原因）与 nb-story 一类的宿主用，locales.test.ts 把现在这几句锁成快照。plan 把 `quota`、`auth` 改成“充值或换个模型后可以继续”“在设置里改好后可以继续”，并把 `rateLimit`“请稍后重试”去掉。子代理行里的失败原因并没有“继续”入口；另外 `rate_limit` 的文案改完后没有下一步，用户不知道可以按回车。
+为什么：同一个键在没有输入框的地方说“可以继续”是错的；改键文案又不更新 locales.test 与 en-US 会让测试挂或中英不一致。
+如何核实：grep `modelErrorText`、`harness.error`；读 locales.test.ts 的表。
+建议：转录器用新键（如 `harness.errorCause.*`）带“可继续”的写法，旧 `harness.error.*` 与 `modelErrorText` 保持不变；plan 补 en-US 全文与 locales.test.ts 的新条目；`rate_limit`、`provider` 其余状态也要有表内的归宿（见 6）。
+
+[6] 严重度：中　类别：文案
+位置：plan 3.4(b) 文案表与 3.5(b)“原因短语”；classify.ts 第 11 到 32 行
+现象：(a) 重发行的短语写死了“（503）”“（502）”，但同一个键要覆盖 503/529、502/504/52x，应带 `{{status}}`；(b) 表里 `provider` 只有 500 一行，classify.ts 把除 408/502/503/504/52x 之外的状态（400、404、422、含内容拦截）都归 `provider`，这些走回“模型服务出错，请稍后重试”，不带状态码（违背已定的“文案带状态码”），也对不可恢复的错误给了“稍后重试”；(c)“这次没有回复”：529 或流中途的 overloaded 事件可能带半截回复（`partial` 会落成助手气泡），文案与气泡矛盾；(d) 空回复重发（`code: empty-reply`，loop.ts 第 372 到 377 行）与 `thinking-loop` 的重发会落到“请求失败”。
+为什么：开发者定的是“文案带状态码”；用户反馈问题时用的就是这个数字。
+如何核实：读 classify.ts 与 loop.ts 第 372 行以下。
+建议：`provider` 带任意 `status` 时统一“模型服务出错（{{status}}）”；重发短语全部用 `{{status}}`；`empty-reply` 写“模型没有返回内容”；“这次没有回复”改成不否定性的句式，或按有无半截回复分两个键；用同一个函数给两处，加断言表里每个键恰好被某个状态选中。
+
+[7] 严重度：中　类别：交互／语义
+位置：plan 3.4(a)、3.1 判据与 3.7“`continueRun` 合并路径改成 `continuable() !== null`”；session-host.ts 第 1542 到 1560 行；Spec 输出 50 表第二行
+现象：有留着的话（或写了字）加出错、模式是缺省的“合并”时，宿主先 `start` 接着跑那一轮失败的请求，再把合并的话 `send` 进去。出错的原因多半是服务商此刻不稳，所以这一步会先走一遍完整重发链（5 次、约 16 秒，期间 `continuing` 为真、发送键不可用），而且 `start` 重放的是用户已经想换掉的旧问题。出错后内核里最后一条本来就是未答的用户话，空闲时直接 `send` 新话，模型看到的是“旧话加新话”（mergeAdjacentUsers），根本不需要先 `start`。
+为什么：中断时 `start` 是为了不丢掉那一轮正在做的事；出错的那一轮没有已完成的产出（工具成功的结果才是例外，但新话进来后也在历史里），先续跑只多付一次请求与等待，还把输出 9 的“写了字走 `send`，是新的一轮”变成了先续跑再发。
+如何核实：读 continueRun 第 1542 行与 `runResult` 的判断；在 session-host.test.ts 里造 error + 两条 held + 合并模式。
+建议：出错且写了字时跳过 `start`，直接 `send{replaces}`；空着继续时才先 `start`（与输出 9 空着回车一致）；若坚持先 `start`，Spec 表要写明用户会先看到一次续跑，并补一例“`start` 又 503 时，留着的话不丢、不重复、提示是什么”（现在的提示“这次运行已经结束，合并的话没有发出”不是在说出错）。
+
+[8] 严重度：中　类别：交互／状态
+位置：plan 3.1 判据（只看收口方式，不看错误码）、3.4(b) 文案“改好后可以继续”、3.5(a) 占位文字；session-host.ts 第 2171 到 2177 行 `case "run.continue"`
+现象：`continuable()` 对所有 `error` 都给继续，包括要用户先处理的：`quota`、`auth`、`cost-limit`（kernel.error.costLimit）、`tool-call-loop`、`thinking-loop`、`empty-reply`。占位文字一律“上一轮出错了。按回车继续”。用户按回车，`start` 开新运行，立刻因同一原因再收口，日志多一组 `runStarted`、`turnStarted`、`modelFailed`、`runEnded`，消息流多一个同样的错误块，连按连叠。没有留着的话时 `run.continue` 直接 `await remote.start(...)` 且丢掉结果，`start` 因 `startProblem`（read-only、模型解析失败）或 `already-running` 被拒时按回车没有任何反馈。
+为什么：错误块说“改好后可以继续”，占位文字却不分原因，用户先读到的是占位里的“按回车继续”。用户的确会习惯性回车（体验报告现象 3 的原话就是“空着按回车什么也不发生”）。
+如何核实：读 session-host.ts 第 2171 到 2177 行；P1 探针证明 `start` 对这些码也成功（kernel-probe）。
+建议：不限制内核（接着跑本来就合法），但占位文字对“要先处理”那几类写“……处理后按回车继续”（可与 `placeholderResumeError` 共一个键加参数，不再多一个状态），或给 `continuable()` 返回的原因里带 `code`；`run.continue` 的 `remote.start` 结果按已有 `conversation.continue.failed` 提示失败原因，并补一例。
+
+[9] 严重度：中　类别：视图／状态
+位置：plan 3.4、3.5、3.8 没有一处描述“继续之后”这一轮长什么样；conversation-turns.ts 第 268 到 279 行 `splitIntoTurnGroups`、第 640 到 668 行 `resolveStatus`、第 194 行 `isOutcome`
+现象：继续是没有新用户消息的运行，它的助手消息并进上一次失败的那一组。旧的错误块仍在这一组里（`kind: "error"` 的消息在，`isOutcome` 把它当结果块），这一轮又是运行中的最新一轮：旧的“模型服务繁忙（503）”和新的重发行、新的流式文字同时在一个气泡里。plan 3.1 说“错误块是历史”，但视图怎么画“历史错误块 + 正在继续的这一轮”没有设计，也没有 Lab 场景或 dom 测试。成功之后这一轮的 `turnAlert`（折叠摘要上的告警）是否还标红，也没人看过。
+为什么：这是新增的、而且是计划主路径（503 用完 → 继续）里必经的一帧。
+如何核实：在 conversation-turns.test.ts 里喂 [user, error, assistant(新)] 看 `blocks`、`status`、`alert`；Lab 里加此场景截图。
+建议：把“继续后同一组含旧错误块”写进 Spec 与 3.5；错误块在这一轮重新运行时收进过程区（不在结果位），旧错误块不触发折叠摘要的告警（仅当它是最后一个非系统块时才算）；补 conversation-turns 用例与 Lab 的“出错后继续中”场景。
+
+[10] 严重度：中　类别：验收映射
+位置：plan 第 6 节与第 9 节“风险”
+现象：缺口有五处。(1)“界面给继续 ⇔ 内核 `start` 不得 `nothing-to-continue`”的对照测试只写在风险里，不在任何切片与映射行里，没有人负责它；它又是对 3.1 判据一致性的唯一机检。(2) 输出 9 的几条否定（`/clear` 后不给、被停止不给、之后一次正常结束不给、最后一轮已 completed 不给）与 e2e“没有重试消息操作”都是否定断言，plan 没写变异；仓库记忆已记录这类断言易空过。(3) 转录器“快照与增量两条路”只在 `expectConsistent` 里比 `interrupted()`，plan 没说换成 `continuable()`；其中 status 帧（`idle` 才给 error）先后到达没有用例。(4) 重发行的四条消失路径（重发成功、最终出错、用户停止、刷新重连）只映射了“出现、秒数、消失”一个 dom 测试，没有按路径分；第 2 条里说的闪现也没覆盖。(5) 输入框三态只映射“dom 测试”，没有列“`resume: "error"` 加留着的话”“空着 `resume` 字段”“带文字不显示继续”几例。
+为什么：这几处是出错后“界面与内核各说各话”最容易复发的地方，也是审查最该盯的。
+如何核实：对照 plan 第 6 节表与第 5 节切片。
+建议：把对照测试放进切片 2 并列入映射；否定断言每条写出变异办法（例如把 `end === "error"` 判断删掉、把 `contextCleared` 清空去掉，用例必须变红）；`expectConsistent` 改比 `continuable()`；dom 测试按“成功、出错、停止、重连”分例。
+
+[11] 严重度：低　类别：规范（动效、可达性、性能）
+位置：plan 3.5(b)；packages/nb-agent-ui/src/vue/stream/AgentConversationTurn.vue 第 51 到 61 行
+现象：(a) 这个组件有意把 `ctx.now` 隔离成 `now` 计算量，宿主每秒换 `ctx` 时整轮不重算（第 48 到 50 行注释）；plan 允许“直接在 turn 里一个块”，倒计时若在 turn 模板里读 `props.ctx.now`，每秒会让整条气泡的渲染函数重跑。应单独成组件，自己读 `ctx.now`。(b) 没写 `role="status"` 与播报策略：每秒变一次的数字放进 live 区会被读屏每秒念一遍，应只播出现与原因，秒数 `aria-hidden`。(c) 秒数与次数没提 `tabular-nums`。(d) 同名 `.md` 的“状态”要写进出现、消失、减弱动效三态的令牌与时长（固定检查第 3、4、5 条）。
+为什么：ui-development 规范第 6 条与固定检查的自检项；(a) 是已有的性能约定。
+如何核实：读 AgentConversationTurn.vue 第 48 到 61 行与 AgentStatusBar 的现有做法。
+建议：新组件 `AgentRetryNotice.vue`（文件、`.md`、dom 测试）；时间走 `ctx.now`（已由宿主 `deps.now` 驱动，不用另起定时器）；在 `.md` 写明。
+
+[12] 严重度：低　类别：中英文／窄屏
+位置：plan 3.4(b)、3.5 只给出 zh-CN 草稿；新键 `composer.placeholderResumeError`、`placeholderResumeHeldError`、`harness.retry.*`
+现象：en-US 全文没有草稿；英文占位（现有 `placeholderResume` 已有约 80 字符）加“error”变体和“Model service busy (503), retrying in 3 s (attempt 2/5)”这类重发行在 390 宽下会折行或截断，plan 的 Lab 场景（`host-resume` 加一个出错的、新加“等重发”的 turn 场景）只写了一份，规范第 7 条要求固定尺寸里的文字至少有一个英文场景并按 390 宽截图。
+为什么：英文文案常比中文长一倍。
+如何核实：看 en-US.ts 第 188 到 190 行现有占位的长度。
+建议：en-US 与 zh-CN 同批写出并过 locales.test.ts；Lab 的两个新场景各登记一个英文 390 宽版本；占位文字过长时用现有的截断规则并在悬停里写全文。
+
+—— 汇总 ——
+高 1　中 8　低 3　（共 12 条）
+最重的几条：[1] `resume` 缺省 undefined 与 `!== null` 把缺省上下文变成永久继续态；[7] 出错加留着的话时先 `start` 重放旧请求；[2] 重发行随 `retry` 进出会闪、高度跳；[9] 继续之后旧错误块与新重发行同在一个气泡，没有设计；[10] 对照测试与否定断言没有落到映射。
+未发现问题的重点：`continuable()` 照 kernel-state.ts 第 63 到 125 行 `lastChat` 逐分支（`runStarted` 排除只压缩运行、`turnStarted` 置假、`turnEnded` 看 `completed`、`runEnded` 对 `runId`、`contextCleared` 清空）与 permissions.ts `continuableEnded`、commands.ts `continueDrafts` 对照，计划写下的判据与内核一致；差异只有 `aborted`（内核接、界面有意不给，已在计划里写明）。

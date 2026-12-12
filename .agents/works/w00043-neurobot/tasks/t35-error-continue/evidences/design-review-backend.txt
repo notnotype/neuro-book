@@ -1,0 +1,84 @@
+# w00043 t35 设计审查（内核与后端部分）
+范围：计划 3.1、3.3、3.6、3.7 与 Spec 草稿一、二；依据 master 工作区现状。负载 41，未跑任何测试，凡标“从代码推断”的都没实跑。
+
+[1] 重要｜设计合同（内核与界面共用的判据）｜计划 3.1“所有出错都给继续”
+现象：`continuable()` 对叶子上所有 `error` 收口且最后一轮没完成的运行都给“继续”，其中 `tool-call-loop` 是内核保证再失败的一类：run-guards 输出 10 与 loop-guard.ts 第 68、87 至 88 行写明，`start` 接着跑（`inputId: null`）不解除守卫，下一次请求被 `refusal` 拒绝，以同一个码立刻再收口，没有模型请求。
+为什么：计划只把 `quota`、`auth`、`cost-limit` 列为“改好后继续”，漏了这一类。按计划，输入框占位写“上一轮出错了。按回车继续”，用户每按一次写一组 runStarted、turnStarted、runEnded、wakeGate，什么都没发生；而真正的解法（发一句新话）被占位文字挡在后面。schedule.md 输出 10、12 已经把 `tool-call-loop` 与 `cost-limit` 单列为“等你处理”，说明项目里早知道这两类不同。
+如何核实：读 loop-guard.ts 第 60 至 90 行与 run-guards.md 输出 10；用真实内核造一个 stopped 的守卫再 `start`，断言 runEnded 码仍为 tool-call-loop 且 modelStarted 没增加。（未实跑）
+建议：3.1 的判据加一条排除：`error.code` 是 `tool-call-loop` 时不给继续（占位文字照旧，用户发新话）；同时把“内核保证 `start` 立刻再失败的码”列成一张表，由转录器与内核测试里的对照测试共用，避免以后加守卫又漏。这一条与前端审查重叠，判据本身属于内核合同，所以在这里记。
+
+[2] 重要｜缺省值回归｜计划 3.6：首事件超时 300 改 120 加“连续至多重发 1 次”
+现象：首事件超时从“等 300 秒、最多重发 10 次”变成“等 120 秒、最多两次请求”。这个超时是确定性的：一次请求需要 150 秒才出第一个事件（本地大模型对长上下文预填充；隐藏思考的推理模型），重发多半同样超时。以前缺省 300 秒时这类请求能成功，现在没改过设置的用户升级后每次都以 first-event-timeout 收口，点“继续”又是两次 120 秒，永远过不去。
+为什么：models 设置的说明文字本来就写“本地大模型处理长上下文很慢时可以调大”，说明这是已知的真实用法；`firstEventWatch`（omp.ts 第 133 至 143 行）只认“第一个非 start 事件”，没有保活事件可延长。计划自己在“未验证边界”承认 120 秒对隐藏思考的推理模型没有数据，又把它放进“缺省值”而不是“可选建议”。另外错误文案“模型服务一直没有开始回复。”没有指向这个设置，用户不知道可以调。
+如何核实：从代码推断（omp.ts firstEventWatch、model-call 无其他保活）；可用本机端点延迟 150 秒回第一个事件，缺省设置下两次都超时。
+建议：开发者已定三个数，不改数；但补两件事：①first-event-timeout 的错误文案写“可在设置里调大等第一个事件的时限”；②3.6 的“影响”里写明会让预填充超过 120 秒的本地模型回归，并在 CHANGELOG 里单列一句。若愿意再退一步，缺省取 180 秒也能把最坏等待压到约 6 分钟。
+
+[3] 重要｜证据不成立｜计划 3.6“一直 503：约 16 秒；现在 56 秒”
+现象：这个数只对 `openai-completions`（`maxHttpAttempts: 1`）成立。`anthropic-messages` 在 pi-ai 里自带内层重发：anthropic.ts `PROVIDER_MAX_RETRIES = 10`，退避 0.5 秒翻倍封顶 8 秒（anthropic-client.ts 第 38、39、132 行），503、529 都在内层重发之列，重发期间不返回内核。所以 Anthropic 路径一次外层尝试约 55 秒，缺省 5 次重发（共 6 次外层）约 5.5 分钟，改前约 10 分钟；“约 16 秒后出错气泡加继续”对它不成立。
+为什么：nb-harness 看不到内层重发：不写 `modelFailed`，状态栏与气泡的“第 n/5 次”不动，用户要在“生成中”卡约 55 秒才看到第一条重发提示。omp.ts 第 125 行注释与 models.md 输出 18 只提到 anthropic 的首事件内层重试已被关掉，没提状态码类失败；计划的探针与 e2e（假端点）也只覆盖 openai-completions，“未验证边界”只列了状态码是否原样到 `status`。pi-ai 里没有 `maxHttpAttempts` 的对应开关，这个常量是上游的。
+如何核实：node_modules/@oh-my-pi/pi-ai/src/providers/anthropic.ts 第 3535 至 3575 行；用 anthropic-messages 模型指向一直回 503 的本机端点，数 HTTP 次数（预计 11 次对应一次外层尝试）。（未实跑）
+建议：①计划与 CHANGELOG 不写“16 秒”，改写“外层 6 次请求，内层重发另计”；②把“Anthropic 接口的内层重发”列入未验证边界与探针 P8；③若要让缩短等待对 Anthropic 也生效，按“质疑上游选择”的规矩把“改 pi-ai 或在适配器里接管发送（models/probe.ts 已有 `ResolveHooks.send` 接管的先例）”作为候选交开发者，而不是只调 `modelRetries`。
+
+[4] 重要｜验收映射漏项｜计划第 6 节与切片 1：改了 `resume` 与 `release` 的行为，但没列出会反过来失败的现有用例与 Spec 条目
+现象：现有用例直接断言旧行为，计划只写“新增”不写“改”：
+ - buffer.test.ts 第 590 行“输出 106：出错之后用户 resume 不接着跑出错的那一轮，用留着的话开新运行”：断言两轮都是 `inputId` 非 null、请求输入是 ["问","排着的"]。改后第一轮是 `inputId: null` 的继续，排着的话在那一轮完成后才取，这条必失败，要改写成新语义。
+ - wake.test.ts 第 218 至 245 行（用户的 resume 在出错叶子上只带待发提醒）与第 298 至 323 行（用户 `release` 一条宿主排的话作为“开门的入口”）：出错叶子上现在会先接着跑出错那一轮，请求形状、脚本消耗次数都变（提醒或放行的话跟在继续之后，`outline().at(-1)` 与第二次脚本回复的对应关系会变）。从代码推断，未实跑。
+ - runtime.md 输出 114 末句“没有可接着跑的运行但有待发的提醒时开一次运行”与输出 107（`release` 空闲时“同输出 106”）都被同一处改动改变，Spec 草稿只改了输出 106 一处括号，`release` 没有验收场景（`releaseWhileIdle` 对 `resume`、`release` 共用，计划 3.3 a 自己写了“以及空闲时的 release”）。
+另：计划验收 4“测试模型连续两次 first-event-timeout”做不到：testing/model.ts 的 `Reply` 只有 `fail`（类别）、`retryable`、`retryAfterMs`、`partial`、`message`，没有 `code`，交回的 error 不带码。
+如何核实：grep -n "出错" buffer.test.ts；读 wake.test.ts 上述行段；读 testing/model.ts 第 14 至 30 行与第 75 行。
+建议：计划切片 1 写明要改的现有用例清单（上面三处）；Spec 106、107、114 同步；给测试模型的 `Reply` 加可选 `code`（一行改动），或首事件超时的用例改用真实 OMP 适配器加本机端点（`firstEventTimeoutMs` 取几十毫秒，retry.test.ts 第 434 行以后已有这种写法）。
+
+[5] 建议｜依据与理由写错｜计划 3.3 a“只放开用户”的理由
+现象：计划写“让会话、宿主的 `resume` 也自动续出错的运行，可能在服务商故障时形成程序间的重试环”。但同样的发出者本来就能用 `start` 接着跑自己开的出错运行（输出 4，子代理 `continueChild` 先 `start` 就是这样），所以放开 `resume` 不会新增重试环；这条理由不成立。
+真正需要保持不放开的原因在别处：schedule.md 输出 10 第 117 行那一行规定宿主在出错收口后对留着的话 `release`（至多 3 次）：宿主的 `release` 要的是“用留着的话开新运行”，不是“重新发刚失败的请求”。把宿主放开会让每次 release 先重发一遍失败的请求、再发日程消息，每次 release 多出一次对失败请求的重发。
+为什么：以后有人看到这条理由会觉得不对称没有必要而“统一”，悄悄改坏日程。AGENTS.md 也要求“替现状解释理由先查 Spec”。
+如何核实：读 commands.ts 第 340 行、subagents/tools.ts 第 573 至 590 行、schedule.md 输出 10 的表。
+建议：计划与 `continueDrafts` 的注释改写成上面这条真正的理由，并在 buffer.test.ts 补一条“宿主身份对出错叶子 `release` 仍开新运行、不接着跑”的回归用例（计划只写了会话身份的）。
+
+[6] 建议｜与既有写法不一致、计数边界没写全｜计划 3.3 b：`modelFailed.retry.max` 照写 `maxRetries`；“连续”怎样清零
+现象：①先例相反：空回复重发写的是真实上限 `max = Math.min(EMPTY_REPLY_RETRIES, policy.maxRetries)`（loop.ts 第 372 行），计划说“按上限另算分母会让界面上的第 n/max 次跳动”，但空回复就是另算的，没有人觉得跳。首事件超时写 `max: 5` 时，界面会显示“模型服务没有开始回复，120 秒后重发（第 1/5 次）”，第二次超时却直接收口，用户等了两分钟盼着还有 4 次。②“有一次别的失败就重新计”在 loop.ts 里要改三个出口：普通可重发失败、空回复（单独的分支，第 369 至 377 行）、溢出压缩后重发（第 346 至 357 行，`continue` 不经 `retries` 分支）；Spec 草稿与计划都没说空回复、溢出重发算不算“别的失败”，实现者按字面会漏。③`modelCaller` 里的计数必须按每次 `ctx.model` 调用各记一个（它的 `for` 循环本来就是每次调用一个 `retries`），不能放进 run 级变量，否则压缩方法连发两个请求会互相算进去；Spec 草稿“对 `ctx.model` 的请求都适用”没写这一点。
+如何核实：读 loop.ts 第 340 至 381 行、model-call.ts 第 191 至 205 行。
+建议：①首事件超时的 `retry.max` 写成“这次是第几次连续超时时的剩余”，最简单是对这个码写 `max: Math.min(policy.maxRetries, 1)` 并让界面只在 `attempt <= max` 时显示分母；②Spec 62 的句子改成“同一个请求的失败序列里，连续两次都是 first-event-timeout 时第二次不重发；中间任何一次别的失败（含空回复）或写下回复都重新计”；③`modelCaller` 与 `loop.ts` 各一个局部计数，并各一条测试。
+
+[7] 建议｜影响面漏分析｜计划 3.6“后台会话、子代理没人看着，重试少一点可以接受”
+现象：计划只分析了子代理（父会话可 `agent_send`/`start`）。没分析：出错收口会关门（runtime.md 输出 117，`wakeGate{open:false, cause:error}`），门关着时带唤起的提醒（后台任务完成通知 `jobs/delivery.ts` 第 213 至 223 行的 `wake`）不再唤起会话，要等用户发话或点继续。缺省重发从 10 次约 56 秒缩到 5 次约 16 秒（openai-completions）后，服务商抖动 20 至 60 秒这一档由“扛过去”变成“收口加关门”，bot 主对话的后台收尾与日程消息触发的运行更常停在“等用户”。日程那边有补救（schedule.md 输出 10：留着的话在出错收口后宿主 `release` 至多 3 次），但对 wake 提醒、没有话留着的运行没有。
+为什么：这是计划自己列的风险“重试次数少了”之外的、无人值守的另一半，兜底（`agent_send`）不适用；而且 rate_limit（429）的窗口常是整分钟，15 秒的总退避扛不过去，以前 56 秒也扛不过，但差别是从“偶尔”到“经常”。
+如何核实：从代码推断（settle.ts 第 146 至 148 行 `closeCause`；jobs/delivery.ts 第 222 行）。
+建议：①风险一节补这一类；②`host.retry` 是函数 `() => RetryPolicy`，可以在应用层按运行的开启者（`runStarted.by`/`wake`）给无人值守的运行更大的 `maxRetries`，但现在回调拿不到运行上下文，若要做要改合同——先作为候选交开发者，不在本 Task 里做；③至少 CHANGELOG 写明“抖动超过十几秒会停下等你继续”。
+
+[8] 建议｜目标未达成｜计划 3.6“缩短等待”只管了首事件，流中途卡住不变
+现象：`streamIdleTimeoutSeconds` 缺省 300 不动，而中途卡住的失败没有码（不是 first-event-timeout），照旧按 `modelRetries` 重发：缺省 5 次重发，最坏 6 × 300 秒 = 30 分钟，每次重发都丢掉半截回复重新生成、重新计费。计划的理由“气泡里已有半截文字，不是什么都没有”只说明用户看得到卡了，不说明等得起；开发者定的第 3 点是“缩短等待”。
+为什么：首事件超时之所以能限 1 次，是因为“一次已等满一个超时”；空闲超时同理（一次已等满 300 秒，且已经浪费了一段输出），同样的限制没有理由不适用，只是现在 `ModelResponse.error` 对它没有码，内核无法按码识别。
+如何核实：omp.ts 第 478 行只把 `idleTimeoutMs` 原样传给 OMP；classify.ts 对它不给 code（`Flag.Timeout` 归 network）。读代码可见；未实跑。
+建议：二选一并在计划里写明：①适配器给空闲超时也加码（例如 `stream-idle-timeout`），上限规则对两个码合并计“连续超时”次数；②明说“这一档不改、已知限制”，不要让“缩短等待”的验收读起来覆盖了它。
+
+[9] 建议｜合同缺口｜计划 3.4 b：“`modelFailed`（`purpose` 是 `turn`）时记原因”
+现象：`modelFailed` 的数据里没有 `purpose`（events.ts 第 238 至 249 行：request、kind、code、status、message、partial、usage、retry）；`purpose` 只在 `modelStarted`。非对话请求的失败（`settlement()`，model-call.ts 第 81 至 85 行）写的 `modelFailed` 带 `retry` 但不带 `status`、`message`。所以转录器要“按 request 号对回 `modelStarted.purpose`”才能分清是对话请求还是压缩、审批请求的重发；拦截层不调 `next` 时没有 `modelStarted`（chain 注释），这时 `modelFailed` 找不到 purpose。计划写得好像事件自带。
+为什么：`run.retry.cause` 在压缩重发时要为 null，靠的就是这个判断；找不到 purpose 时不明确怎么处理，会把压缩的 503 当成对话的原因显示。
+如何核实：读 events.ts 第 238 至 249 行与 model-call.ts 第 79 至 85 行。
+建议：计划写明做法（按 request 号查最近的 `modelStarted`，查不到按“请求失败”处理）；或者让内核在 `modelFailed` 里直接加 `purpose`，那是日志格式变化，要走兼容读取，更重，推荐前者。这条与前端审查重叠，只记合同这一半。
+
+[10] 建议｜前提未核实｜计划 3.1：`context_overflow` 后“`/compact` 之后继续是唯一的接着跑办法”
+现象：出错收口时那一轮已 `turnEnded{error}` 提交（history.ts 第 71 至 73 行），“继续”开的是一个新的空轮。压缩的合法切点里，进行中这一轮的“步切点”只对 `history.current` 生成（compact.ts 第 89 至 112 行）：出错后会话空闲，`current` 为 null，这一轮成了已提交的轮，只剩一个“轮切点”。摘要类方法的 `pickCut`（kit/compaction/cuts.ts 第 19 至 23 行）去掉第一个切点，只有一个轮切点时交回 null、整段换成摘要。所以“一个很长的轮（用户一句话加上百步工具）溢出”这一最典型的情形，运行中途的自动压缩有步切点可用，而出错之后用户手动 `/compact` 没有，只能把整轮包括用户原话压成摘要，之后的“继续”请求里没有那句用户话，只有摘要。
+为什么：计划把“出错后 `/compact` 再继续”称作 `context_overflow` 的正路；这条路比运行内压缩更差，而且运行内那次压缩已经失败过（所以才收口），用户手动再来多半同样失败。
+如何核实：从代码推断，没有跑。用 `summarizingCompaction` 类的方法造一个单轮多步的会话，让第二次请求 `context_overflow` 两次，出错后 `compact` 再 `start`，看第三次请求的消息里有没有原来那句用户话。
+建议：先实测；若确认，计划别把它写成正路，写成“已知限制：单轮长任务溢出后继续的上下文可能只剩摘要”，不为它加机制（按 AGENTS 的“窄场景记为已知限制”）。
+
+[11] 建议｜行为不一致、Spec 没写｜推迟的 `resume` 与空闲的 `resume` 在出错叶子上做不同的事
+现象：压缩进行中（`/compact` 的运行在跑，不再取输入）收到用户的继续：有留着的话时走 `resume{mode}`，受理成功但放行推迟到收口，收口后 `deferredRun` 用放行出来的话开新运行（新轮，不接着跑出错那一轮）；而空闲时同一个 `resume` 会接着跑出错那一轮。计划 3.3 a 只写“推迟的 `resume`（输出 104）不变”，没说明这会让同一次点击按时机给出两种结果；没有留着的话时是 `start`，得 `already-running`，界面出“继续失败”。
+为什么：同一条指令按时机给出两种结果，Spec 没写。界面自己不会撞上（压缩时 `run().status` 不是 idle，不给继续），只有另一个窗口的过期状态、插件或脚本发 `resume` 时才会；所以严重程度低，记为 Spec 文字缺口。
+如何核实：commands.ts 第 372 至 375 行（`control.active !== null && !control.takesInput`）、settle.ts 第 167 至 195 行 `deferredRun` 只开有就绪话的运行。
+建议：不改机制，Spec 草稿输出 104 或 106 补一句“出错叶子上的推迟放行与中断一样，不接着跑”，并在计划“不做”里列一行；界面在压缩进行中不给“继续”（`continuable()` 本来就要求 idle，计划 3.4 a 已写，与此一致）。
+
+== 未发现问题的方面（读过代码与现有用例后）==
+- 两个窗口同时继续：`start` 在单写者队列里受理，后到的得 `already-running`（或第一次已完成后的 `nothing-to-continue`）；`resume{mode}` 后到的得 `nothing-to-resume`，界面已忽略该码。再次出错时第二次点击会再续一次，无害。
+- 会话、宿主不放开：`continueDrafts` 只有 `startCommand` 与 `releaseWhileIdle` 两处调用，`deferredRun`、`send{release}`、`rewind{resend}` 不经它；`which` 按发出者取，入口守得住（但理由见 [5]）。
+- 回退、切分支、`/clear`：`lastChat` 是按叶子路径归约的（kernel-state.ts 第 72 至 115 行），回退到出错之前就是更早的运行，`/clear` 置 null，只压缩的运行不改它，所以“接哪一轮”按构造不会接错；切回出错的旧分支会再给继续，与中断一致，是设计内。
+- `settlePending` 只许用户在 `send` 上带，与 `resume` 无关；异步提问留在路径上，不影响继续。出错收口后缓冲区里没有就绪的话（全转成留着），所以“出错后又排进来的话”只有用户空闲时 `send`（开新运行，新的最后一轮，出错那轮不再可继续）与宿主排的留着两种，行为自洽。
+- 旧日志与旧设置：首事件超时上限是运行内存里的计数，不读日志，旧日志无影响；设置里存过 10 的值照读（范围 0 至 20 不变），只是不受新缺省惠及，这是“只存改过的值”的预期，没有迁移问题。
+- 依赖旧缺省的测试：agent.test.ts、usage.test.ts、subagents.test.ts、guards.test.ts、crash-session 夹具都显式给了 `modelRetries` 或只脚本一次 503，没有依赖 10 或 300 的断言；模型服务设置的 300 只出现在 settings.ts 与 service.md。
+- `retry-after`：`retryDelay` 取退避与要求等待的较大者、超过 5 分钟不重发，首事件超时没有 `retry-after`，两者不冲突；P7 已核实 e2e 可用 `retry-after: 3` 拉长重发行。
+- 出错后 `start` 不重放已成功的工具、那句话只发一次：探针 P1、P4 与 buffer.test.ts 第 308 行现有用例已覆盖。
+
+== 各级数量 ==
+阻断 0；重要 4（[1] tool-call-loop 给了死胡同的继续、[2] 首事件超时缺省 120 加重发 1 次会让慢首包的请求永久失败、[3] “16 秒”对 anthropic-messages 不成立、[4] 验收映射漏掉会反向失败的现有用例与 `release`、测试模型没有 `code`）；建议 7（[5] 不对称的理由写错、[6] retry.max 与计数边界、[7] 无人值守加关门的影响面、[8] 流中途卡住不在“缩短等待”里、[9] `modelFailed` 没有 purpose、[10] 出错后手动压缩再继续的前提、[11] 推迟的 resume 与空闲的 resume 不一致）。
