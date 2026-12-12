@@ -8,8 +8,9 @@
  * - 用户新建 bot 时选这个预设：bot 目录里有人设与记忆种子的副本，主对话的提示词里有人设与常驻记忆（`alwaysLoad: true`），没有只按需读的那份。
  * - 专属工具照常调用，`note-correction` 把勘误写进 bot 自己的记忆目录（`bot://memory/…`）。
  * - 斜杠命令只在这个 bot 的主对话里有：别的会话（没有归属）的命令清单里没有 `/proof`。命令的返回值是界面效果，经窗口的远程客户端
- *   执行，所以服务端对效果的核对（读不懂的值得到 `slash-command-invalid-output`）也在这条路径上；直接调内核 `SessionApi.runSlashCommand`
- *   的测试不经过它，要自己用 SDK 的 `isSlashEffect` 断言。
+ *   执行；服务端会先核对它读不读得懂（读不懂的值得到 `slash-command-invalid-output`，输出 69），`/proof` 交回的是 SDK 构造函数写的
+ *   合法效果，所以这里只看到正常的结果。直接调内核 `SessionApi.runSlashCommand` 的测试不经过服务端的核对，要自己用 SDK 的
+ *   `isSlashEffect` 断言。
  *
  * 阅读顺序：`plugins/proofreader/shared/contracts.ts` → `plugin.ts` → `backend/plugin.ts` → 这里。
  *
