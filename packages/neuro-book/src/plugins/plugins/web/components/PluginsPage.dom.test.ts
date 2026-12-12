@@ -580,6 +580,14 @@ describe("PluginsPage 的左栏与右栏", () => {
         // 贡献摘要单独成行：英文只有首字母大写，其余各项照目录里的小写。
         expect(q("[data-plugin-confirm-contributes]")?.textContent).toContain("Server code, browser code, 2 Agent tools, and 1 view");
     });
+
+    it("英文确认框的贡献摘要写 bot 预设（单数形），紧接 Profile 之后", async () => {
+        const one = registry([BUILTIN], {preview: {...PREVIEW_FACTS, id: "example.hello", version: "2.0.0", installed: null, relation: "install", blocked: [], unchecked: [], contributes: {serverCode: true, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 1, botPresets: 1}}});
+        await open(one.client, "en-US");
+        await submitSource("/plugins/new");
+        await confirmShown();
+        expect(q("[data-plugin-confirm-contributes]")?.textContent).toContain("Server code, 1 profile, and 1 bot preset");
+    });
 });
 
 describe("PluginsPage 的安装与确认", () => {
@@ -685,7 +693,7 @@ describe("PluginsPage 的安装与确认", () => {
     it("确认框写明来源：GitHub 来源与代码仓库、贡献摘要、发布者；本地路径安装没有提醒时没有“需要注意的变化”", async () => {
         const fake = registry([BUILTIN], {preview: {
             ...PREVIEW_FACTS, id: "example.new", version: "1.0.0", installed: null, relation: "install", blocked: [], unchecked: [],
-            repository: "https://github.com/acme/new", origin: github("new", "v1.0.0"), contributes: {serverCode: true, browserCode: true, agentTools: 2, views: 1, skills: 0, profiles: 0},
+            repository: "https://github.com/acme/new", origin: github("new", "v1.0.0"), contributes: {serverCode: true, browserCode: true, agentTools: 2, views: 1, skills: 0, profiles: 1, botPresets: 2},
         }});
         await open(fake.client);
         fake.stageNext({upload: "staged-1", origin: github("new", "v1.0.0")});
@@ -695,7 +703,7 @@ describe("PluginsPage 的安装与确认", () => {
         expect(dialog.querySelector("[data-plugin-confirm-publisher]")?.textContent).toContain("发布者 example");
         expect(dialog.querySelector("[data-plugin-confirm-repository]")?.textContent).toContain("github.com/acme/new");
         expect(dialog.querySelector("[data-plugin-confirm-repository] a")?.getAttribute("href")).toBe("https://github.com/acme/new");
-        expect(dialog.querySelector("[data-plugin-confirm-contributes]")?.textContent).toContain("服务端代码、浏览器代码、2 个 Agent 工具、1 个视图");
+        expect(dialog.querySelector("[data-plugin-confirm-contributes]")?.textContent).toContain("服务端代码、浏览器代码、2 个 Agent 工具、1 个视图、1 个 Profile、2 个 bot 预设");
         expect(dialog.querySelector("[data-plugin-confirm-hint]")).toBeNull();
         expect(dialog.querySelector("[data-plugin-confirm-modified]")).toBeNull();
         expect(dialog.querySelector("[data-plugin-confirm-origin-changed]")).toBeNull();
@@ -1043,6 +1051,16 @@ describe("PluginsPage 的检查更新与更新", () => {
         expect(qa("[data-plugin-group=attention] [data-plugin-row]").map((entry) => entry.getAttribute("data-plugin-row"))).toEqual(["example.hello"]);
         expect(detail().querySelector("[data-plugin-update=\"1.1.0\"]")?.textContent).toContain("1.0.0 → 1.1.0");
         expect(detail().querySelector("[data-plugin-update=\"1.1.0\"]")?.textContent).toContain("上次检查：");
+    });
+
+    it("详情的贡献摘要写 bot 预设；没有这个键（旧包说明）的插件不写", async () => {
+        const base = {serverCode: true, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 1} as const;
+        const fake = registry([BUILTIN, fromGithub("persona", "1.0.0", {contributes: {...base, botPresets: 2}}), fromGithub("plain", "1.0.0", {contributes: base})]);
+        await open(fake.client);
+        await select("example.persona");
+        expect(detail().querySelector("[data-plugin-contributes]")?.textContent).toBe("服务端代码、1 个 Profile、2 个 bot 预设");
+        await select("example.plain");
+        expect(detail().querySelector("[data-plugin-contributes]")?.textContent).toBe("服务端代码、1 个 Profile");
     });
 
     it("详情的来源区：安装来源、仓库链接、发布者、固定状态与贡献摘要；本地来源写不参与检查更新", async () => {

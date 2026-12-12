@@ -235,6 +235,8 @@ export interface ContributionCounts {
     readonly views: number;
     readonly skills: number;
     readonly profiles: number;
+    /** 旧的包说明与旧市场索引没有它，当作 0。 */
+    readonly botPresets?: number;
 }
 
 /**
@@ -242,6 +244,7 @@ export interface ContributionCounts {
  * 所以连接之后把首字母大写：英文的各项在目录里小写，因为它们大多在句中；中文没有大小写，不受影响。
  */
 export function contributionsText(text: PluginText, contributes: ContributionCounts, join: (parts: ReadonlyArray<string>) => string): string {
+    const botPresets = contributes.botPresets ?? 0;
     const parts = [
         ...(contributes.serverCode ? [text("contrib.serverCode")] : []),
         ...(contributes.browserCode ? [text("contrib.browserCode")] : []),
@@ -249,6 +252,7 @@ export function contributionsText(text: PluginText, contributes: ContributionCou
         ...(contributes.views > 0 ? [text("contrib.views", {count: contributes.views})] : []),
         ...(contributes.skills > 0 ? [text("contrib.skills", {count: contributes.skills})] : []),
         ...(contributes.profiles > 0 ? [text("contrib.profiles", {count: contributes.profiles})] : []),
+        ...(botPresets > 0 ? [text("contrib.botPresets", {count: botPresets})] : []),
     ];
     if (parts.length === 0) return text("contrib.none");
     const joined = join(parts);

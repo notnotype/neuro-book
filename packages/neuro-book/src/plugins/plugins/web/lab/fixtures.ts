@@ -45,6 +45,7 @@ export const fixtures: LabFixture[] = [
             {id: "market-add-english", label: "市场：添加市场的警告，英文界面", input: {props: {locale: "en-US"}}},
             {id: "market-results", label: "市场：搜索结果含不兼容、已装、可更新与待生效", input: {props: {locale: "zh-CN"}}},
             {id: "market-results-english", label: "市场：搜索结果，英文界面", input: {props: {locale: "en-US"}}},
+            {id: "market-presets-english", label: "市场：带 bot 预设的搜索结果行（摘要最长的一行），英文界面", input: {props: {locale: "en-US"}}},
             {id: "banned", label: "被封禁的已安装插件（左栏状态、详情的封禁与卸载）", input: {props: {locale: "zh-CN"}}},
             {id: "banned-english", label: "被封禁的已安装插件，英文界面", input: {props: {locale: "en-US"}}},
             {id: "link-install", label: "外部链接：打开设置时带来安装链接，安装框预填、写明来自外部链接、焦点在“取消”", input: {props: {locale: "zh-CN", focus: "nbook://install?source=github%3Aacme%2Fnbook-tts%401.2.0"}}},

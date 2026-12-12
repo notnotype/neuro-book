@@ -74,6 +74,25 @@ describe("贡献摘要", () => {
         expect(summarizeContributions(manifest as never)).toEqual({serverCode: true, browserCode: true, agentTools: 2, views: 1, skills: 1, profiles: 1});
         expect(summarizeContributions({contributes: [], entries: [{location: "browser", contributes: []}]} as never)).toEqual({serverCode: false, browserCode: true, agentTools: 0, views: 0, skills: 0, profiles: 0});
     });
+
+    it("bot 预设有才写 botPresets：顶层与入口下的都算；没有预设的插件的摘要没有这个键（包说明逐字节不变）", () => {
+        const manifest = {
+            contributes: [{capability: "bots.presets", id: "a", declaration: {}}],
+            entries: [{location: "project", contributes: [{capability: "bots.presets", id: "b", declaration: {}}]}],
+        };
+        expect(summarizeContributions(manifest as never)).toEqual({serverCode: true, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0, botPresets: 2});
+        const none = summarizeContributions({contributes: [], entries: [{location: "project", contributes: []}]} as never);
+        expect(Object.keys(none)).not.toContain("botPresets");
+        expect(JSON.stringify(none)).toBe('{"serverCode":true,"browserCode":false,"agentTools":0,"views":0,"skills":0,"profiles":0}');
+    });
+
+    it("包说明读 botPresets：旧形状（没有这个键）与带多余键的都能读，写了就按非负整数检查", () => {
+        expect(problemsOf(info())).toEqual([]);
+        expect(problemsOf(info({contributes: {serverCode: true, browserCode: false, agentTools: 1, views: 0, skills: 0, profiles: 0, botPresets: 1}}))).toEqual([]);
+        expect(problemsOf(info({contributes: {serverCode: true, browserCode: false, agentTools: 1, views: 0, skills: 0, profiles: 0, futureKind: 3}}))).toEqual([]);
+        expect(problemsOf(info({contributes: {serverCode: true, browserCode: false, agentTools: 1, views: 0, skills: 0, profiles: 0, botPresets: -1}}))).toEqual([expect.stringContaining("botPresets")]);
+        expect(problemsOf(info({contributes: {serverCode: true, browserCode: false, agentTools: 1, views: 0, skills: 0, profiles: 0, botPresets: "1"}}))).toEqual([expect.stringContaining("botPresets")]);
+    });
 });
 
 describe("路径与上限检查", () => {

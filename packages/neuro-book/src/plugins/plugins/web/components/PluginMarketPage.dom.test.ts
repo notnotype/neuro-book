@@ -398,6 +398,21 @@ describe("市场页：入口、市场源与刷新", () => {
         expect(rowText("example.forked")).toContain("发布者 example · 0.1.0 需要 workbench.theme-stages、workbench.themes/glass，当前 NeuroBook 没有");
     });
 
+    it("搜索结果行写 bot 预设的个数：紧接 Profile 之后；没有预设（含旧索引没有这个键）的不写；英文单复数各一", async () => {
+        const base = {serverCode: true, browserCode: false, agentTools: 2, views: 0, skills: 0, profiles: 1} as const;
+        const presets = [
+            item("example.persona", "shufang", {contributes: {...base, botPresets: 1}}),
+            item("example.personas", "shufang", {contributes: {...base, botPresets: 2}}),
+            item("example.plain", "shufang", {contributes: base}),
+        ];
+        await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG], presets));
+        await openMarket();
+        const rowText = (id: string): string => clean(result(id, "shufang").textContent);
+        expect(rowText("example.persona")).toContain("发布者 example · 服务端代码、2 个 Agent 工具、1 个 Profile、1 个 bot 预设");
+        expect(rowText("example.personas")).toContain("1 个 Profile、2 个 bot 预设");
+        expect(rowText("example.plain")).not.toContain("bot 预设");
+    });
+
     it("刷新一个市场：带 key 调用，进行中按钮在转，完成后写“刚刚更新”并重读列表", async () => {
         const fake = markets([OFFICIAL_CLOSED, MIRROR_STALE]);
         const reg = registry([BUILTIN]);
@@ -1040,6 +1055,18 @@ describe("英文界面", () => {
         expect(clean(marketRow("official").querySelector("[data-plugin-market-name]")?.textContent)).toBe("Official marketplace");
         expect(clean(result("example.reader", "shufang").querySelector("[data-plugin-market-updatable]")!.textContent)).toBe("Update to 1.2.0");
         expect(clean(result("example.future", "shufang").querySelector("[data-plugin-market-incompatible]")!.textContent)).toBe("Requires a newer NeuroBook");
+    });
+
+    it("市场行的 bot 预设个数走英文复数：1 个写 bot preset，2 个写 bot presets", async () => {
+        const base = {serverCode: true, browserCode: false, agentTools: 2, views: 0, skills: 0, profiles: 1} as const;
+        const presets = [
+            item("example.persona", "shufang", {contributes: {...base, botPresets: 1}}),
+            item("example.personas", "shufang", {contributes: {...base, botPresets: 2}}),
+        ];
+        await open(registry([BUILTIN]), markets([OFFICIAL_CLOSED, SHUFANG], presets), "en-US");
+        await openMarket();
+        expect(clean(result("example.persona", "shufang").textContent)).toContain("Server code, 2 Agent tools, 1 profile, and 1 bot preset");
+        expect(clean(result("example.personas", "shufang").textContent)).toContain("Server code, 2 Agent tools, 1 profile, and 2 bot presets");
     });
 });
 

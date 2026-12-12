@@ -214,6 +214,7 @@ function originText(origin: Origin): string {
 
 /** 贡献摘要写成一句话：“服务端代码、3 个 Agent 工具、1 个视图”；什么也没有时写“没有贡献”。 */
 function contributesText(summary: ContributionSummary): string {
+    const botPresets = summary.botPresets ?? 0;
     const parts = [
         ...(summary.serverCode ? ["服务端代码"] : []),
         ...(summary.browserCode ? ["界面代码"] : []),
@@ -221,6 +222,7 @@ function contributesText(summary: ContributionSummary): string {
         ...(summary.views > 0 ? [`${String(summary.views)} 个视图`] : []),
         ...(summary.skills > 0 ? [`${String(summary.skills)} 个 Skill`] : []),
         ...(summary.profiles > 0 ? [`${String(summary.profiles)} 个 Profile`] : []),
+        ...(botPresets > 0 ? [`${String(botPresets)} 个 bot 预设`] : []),
     ];
     return parts.length === 0 ? "没有贡献" : parts.join("、");
 }
