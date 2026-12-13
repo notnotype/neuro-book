@@ -20,7 +20,7 @@ const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const VITE = join(dirname(createRequire(join(PACKAGE_ROOT, "package.json")).resolve("vite/package.json")), "bin", "vite.js");
 
 /** 入口静态导入闭包 gzip 之后的上限。确实要加大时改这里并写明为什么。 */
-const ENTRY_GZIP_LIMIT = 90 * 1024;
+const ENTRY_GZIP_LIMIT = 85 * 1024;
 
 /** 认一个包：块的 sourcemap 里 `sources` 有这个包目录下的文件。Bun 的工作区把包装在 `node_modules/.bun/<包@版本>/node_modules/<包>/` 下，所以中间可以隔几层。 */
 const fromPackage = (...names: readonly string[]): RegExp => new RegExp(`(?:^|/)node_modules/(?:.+/node_modules/)?(?:${names.join("|")})/`, "u");
@@ -36,6 +36,8 @@ const TYPEBOX_SOURCE = fromPackage("typebox");
 /** 清单里的键相对 Vite 的根 `src/`：站点版式与首页都按需加载。 */
 const HOME_SOURCE = "pages/HomePage.vue";
 const LAYOUT_SOURCE = "layouts/SiteLayout.vue";
+/** 控制台与管理区的版式和页面：访客用不到，都按需加载，进了入口闭包就是预算被吃掉的信号。 */
+const ACCOUNT_SOURCES = ["layouts/AccountLayout.vue", "pages/ConsolePage.vue", "pages/ConsolePluginPage.vue", "admin/AdminLayout.vue", "admin/QueuePage.vue", "admin/FeaturedPage.vue", "admin/PublishersPage.vue"] as const;
 /** 块的原始（未压缩）字节上限：没有哪个块该长到这个数。 */
 const CHUNK_LIMIT = 600_000;
 
@@ -124,11 +126,11 @@ describe("vite build", () => {
         expect((await builtCss()).includes(".nb-site-page-leave-active")).toBe(true);
     });
 
-    test("版式与首页按需加载；访客下载的入口与版式不带对话框与下拉菜单，哪个块都不带 TypeBox", async () => {
+    test("版式、首页、控制台与管理区按需加载；访客下载的入口与版式不带对话框与下拉菜单，哪个块都不带 TypeBox", async () => {
         const chunks = await manifest();
         const sourcesIn = async (keys: Iterable<string>): Promise<string[]> => (await Promise.all([...keys].map((key) => sourcesOf(chunks[key]!.file)))).flat();
         const popups = (sources: readonly string[]): string[] => sources.filter((source) => POPUP_SOURCES.some((pattern) => pattern.test(source)));
-        for (const key of [HOME_SOURCE, LAYOUT_SOURCE]) expect({key, lazy: chunks[key]?.isDynamicEntry}).toEqual({key, lazy: true});
+        for (const key of [HOME_SOURCE, LAYOUT_SOURCE, ...ACCOUNT_SOURCES]) expect({key, lazy: chunks[key]?.isDynamicEntry}).toEqual({key, lazy: true});
         const entrySources = await sourcesIn(entryClosure(chunks));
         for (const probe of ENTRY_PROBES) expect({probe: probe.source, found: entrySources.some((source) => probe.test(source))}).toEqual({probe: probe.source, found: true});
         expect(popups(entrySources)).toEqual([]);
