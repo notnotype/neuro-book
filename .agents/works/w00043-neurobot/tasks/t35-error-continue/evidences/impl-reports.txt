@@ -1,0 +1,31 @@
+===== impl-1-report.txt
+w00043 t35 切片 0 + 1 交回（实施者）
+提交：Spec 83b64fdc7（master）；内核 e3771ec3d 与 9c7ef4006（分支 w00043-t35/error-continue，worktree .worktree/w00043-t35）
+验证：nb-harness tsc 通过；bun test src/kernel/run 306+ 全过；nb-harness 全量 1315 pass/0 fail（test:affected 内）；governance:check 无失败；docs:check 无失败。
+test:affected：nb-agent-ui、nb-harness、nb-markdown、nb-models、nb-site-* 全过；nb-story 两条 5000ms 超时（负载 40+），单独重跑 706 pass/0 fail。
+neuro-book test:bun 6 失败（负载超时与原有）：sdk.test.ts 两条“导出面”在主工作区 master 同样失败（原有）；workspace-files、package-io 在 master 同样因负载超时（失败的用例每次不同）；subagents.test.ts 的 killJob 一例（5064ms）单独重跑 40/40 过；plugin-sdk 类型检查 60 秒超时（环境）。
+vitest 两条 dom（SnippetsPage、PluginMarketPage）：重跑时失败的用例每次不同，都是“等待超时”，与改动无关。
+变异：见 /tmp/w00043-t35/mutations.txt（M1 在补测试后复跑，被抓到）。
+===== impl-2-report.txt
+t35 切片 2、3 汇报（完整输出在同目录各文件）
+提交：d0d74eaf2（切片 2 转录器）、d753103cf（切片 3 视图）、其后一条小提交（旧宿主不给 resume 字段的用例）
+验证：nb-agent-ui bun 381 过、vitest 25 文件 296 过（之后加的用例另跑通过）；app session-host.test.ts 167 过；
+  tsc-native 与 vue-tsc（nb-agent-ui 两份、neuro-book 的 tsc、web、browser-test）全 0；governance:check 无 failures、无 warnings。
+变异：M1 到 M11 全部使对应测试变红，已恢复（见交回摘要）。
+截图：/tmp/w00043-t35/shots/（16 张，390 宽、light）。
+===== impl-3-report.txt
+w00043 t35 第三段交回（worktree .worktree/w00043-t35，分支 w00043-t35/error-continue，基点 fc9ed6f0e）
+提交（均无署名行、未 push）：
+ c476d8934 fix(nb-harness) K1、K4、K5：noContinueCodes 码表在内核 api/codes.ts，用户 resume/release 不先接着跑以这些码收口的叶子；retryProgress 去掉恒为 1 的 Math.min 并改名测试；host.ts 注释与 nb-harness CHANGELOG
+ e0c563a03 test(nb-agent-ui) 边界测试允许核心取 @notnotype/nb-harness/kernel/codes
+ 0ad0765d1 fix(nb-markdown) PromptEditor 占位单行加省略号；PlainPromptEditor 占位 nowrap；.md、CHANGELOG、Lab 场景 long-placeholder、两个 Lab e2e
+ 67ec45e4a feat(agent) modelRetries 缺省 5；session-host 用例；agent-conversation 与 bots-chat 的 e2e（503 加 retry-after: 3，fakeEndpoint 支持自定义头）
+ 58c3a27fc test(lab) AgentRetryNotice 登记 Lab 场景（切片 3 遗留的缺口，不是本段引入）
+截图：/tmp/w00043-t35/shots2/before、after；AgentRetryNotice 新场景 /tmp/w00043-t35/shots3
+test:affected（/tmp/w00043-t35/affected3.txt，结尾 affected exit=1）：bun.lock 改了，选中 49 个包全量。失败共 7 条：
+ 1 nb-site-web SurveyResultsPage.dom 一条（单独重跑 13 过，负载超时）
+ 2 nb-story ingest/runner.test 一条（单独连跑 3 次 28 过，负载偶发）
+ 3 neuro-book bun：sdk.test.ts 两条组件名单（已知原有失败）
+ 4 neuro-book vitest：PluginsPage.dom 两条（42s 超时类，单独重跑 2 次 86 过）
+ 5 neuro-book vitest：lab/fixtures/index.dom 「每个可挂载组件都登记了场景」：AgentRetryNotice 缺场景，来源是祖先提交 d753103cf（切片 3），已在 58c3a27fc 补，重跑 11 过，lab 目录 10 文件 48 过
+变异：见 /tmp/w00043-t35/mutations.txt 与 mutations-3.txt（M1、M9、M14、M15 等均被抓；session-host、默认值、两个 CSS、e2e 的变异均被抓，已全部恢复）
