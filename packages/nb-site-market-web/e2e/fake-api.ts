@@ -108,18 +108,32 @@ export interface FakeMarket {
     session: FakeSession;
     plugins: FakePlugin[];
     featured: FakeFeatured[];
-    /** 命中这条路径（含查询串前缀）的请求失败。 */
+    /** 命中这条键（写法见 `keyMatches`）的请求失败。 */
     failures: Map<string, Failure>;
-    /** 命中这条路径的请求先挂着，调用返回的函数放行。 */
-    hold(path: string): () => void;
+    /** 命中这条键的请求先挂着，调用返回的函数放行；同一条键只能挂一次，要分先后放行就用查询参数区分成不同的键。 */
+    hold(key: string): () => void;
     /** 页面发出的全部请求，`方法 路径?查询串`，按到达顺序。 */
     readonly requests: string[];
+    /** 假接口答完（含被页面取消后答不出去）的请求，写法同 `requests`，按答完的先后；扣住后放行的请求在这里排在放行之后。 */
+    readonly answered: string[];
     readonly contractViolations: string[];
     readonly unexpected: string[];
 }
 
 function matches(schema: TSchema, value: unknown, label: string, into: string[]): void {
     if (!Value.Check(schema, value)) into.push(`${label}: ${JSON.stringify([...Value.Errors(schema, value)].slice(0, 2))}`);
+}
+
+/**
+ * 失败与扣住的键：不带 `?` 时按路径前缀比；带 `?` 时路径要完全相同，写出的查询参数都要在请求里出现且值相同（`/catalog/plugins?q=大纲`），
+ * 不带参数的 `/catalog/plugins?` 只命中列表请求、不命中详情。
+ */
+function keyMatches(key: string, path: string, params: URLSearchParams): boolean {
+    const mark = key.indexOf("?");
+    if (mark < 0) return path.startsWith(key);
+    if (path !== key.slice(0, mark)) return false;
+    for (const [name, value] of new URLSearchParams(key.slice(mark + 1))) if (params.get(name) !== value) return false;
+    return true;
 }
 
 function sortPlugins(list: readonly FakePlugin[], sort: string): FakePlugin[] {
@@ -163,12 +177,13 @@ export async function installFakeMarket(page: Page, options: FakeMarketOptions =
         featured: [...(options.featured ?? [])],
         failures: new Map(),
         requests: [],
+        answered: [],
         contractViolations: [],
         unexpected: [],
-        hold(path) {
-            const gate = new Promise<void>((resolve) => releases.set(path, resolve));
-            holds.set(path, gate);
-            return () => releases.get(path)?.();
+        hold(key) {
+            const gate = new Promise<void>((resolve) => releases.set(key, resolve));
+            holds.set(key, gate);
+            return () => releases.get(key)?.();
         },
     };
     if (options.featuredFails === true) state.failures.set("/catalog/featured", {error: "unavailable"});
@@ -180,15 +195,15 @@ export async function installFakeMarket(page: Page, options: FakeMarketOptions =
     const error = (route: Route, code: MarketErrorCode, headers: Record<string, string> = {}): Promise<void> =>
         json(route, MARKET_ERROR_STATUS[code], {error: code, message: code}, MarketErrorBody, headers);
 
-    await page.route(/\/(?:api|auth)\//u, async (route) => {
+    const answer = async (route: Route, label: string): Promise<void> => {
         const request = route.request();
         const url = new URL(request.url());
         const path = url.pathname.replace(/^\/api\/market\/v1/u, "");
-        state.requests.push(`${request.method()} ${path}${url.search}`);
+        state.requests.push(label);
 
-        for (const [prefix, gate] of holds) if (path.startsWith(prefix)) await gate;
+        for (const [key, gate] of holds) if (keyMatches(key, path, url.searchParams)) await gate;
         for (const [prefix, failure] of state.failures) {
-            if (!path.startsWith(prefix)) continue;
+            if (!keyMatches(prefix, path, url.searchParams)) continue;
             const count = (seen.get(prefix) ?? 0) + 1;
             seen.set(prefix, count);
             if (failure.times !== undefined && count > failure.times) continue;
@@ -245,6 +260,18 @@ export async function installFakeMarket(page: Page, options: FakeMarketOptions =
         }
         state.unexpected.push(`${request.method()} ${path}`);
         return error(route, "not_found");
+    };
+    await page.route(/\/(?:api|auth)\//u, async (route) => {
+        const url = new URL(route.request().url());
+        const label = `${route.request().method()} ${url.pathname.replace(/^\/api\/market\/v1/u, "")}${url.search}`;
+        try {
+            await answer(route, label);
+        } catch (failure) {
+            // 页面已经取消的请求（扣住期间被换掉的旧提交）放行后答不出去，不是假接口的错。
+            if (!(failure instanceof Error) || !/closed|aborted|already handled|disposed/iu.test(failure.message)) throw failure;
+        } finally {
+            state.answered.push(label);
+        }
     });
     return state;
 }
