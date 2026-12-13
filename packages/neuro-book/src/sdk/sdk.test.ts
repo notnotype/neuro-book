@@ -11,6 +11,7 @@ import {fileURLToPath} from "node:url";
 import {moduleExports} from "@notnotype/neuro-book-test-support/module-exports";
 
 import {changedNames, nbLayoutSurface, SNAPSHOT} from "../../scripts/nb-layout-surface";
+import {BROWSER_SHARED_MODULES} from "../plugin-platform-profile";
 import {SDK_ENTRIES} from "./entries";
 
 const PACKAGE_ROOT = join(import.meta.dir, "..", "..");
@@ -44,6 +45,12 @@ describe("SDK 的导出面", () => {
         for (const [file, names] of Object.entries(EXPORTS)) {
             expect({file, names: Object.keys(await import(`./${file}`) as object).sort()}).toEqual({file, names: [...names].sort()});
         }
+    });
+
+    it("只给服务端的子路径（/files、/bots、/agent、/agent/jsx-runtime）：浏览器的宿主模块表里没有，服务端可用", () => {
+        const serverOnly = SDK_ENTRIES.filter((entry) => "browser" in entry && entry.browser === false);
+        expect(serverOnly.map((entry) => entry.subpath)).toEqual(["./files", "./bots", "./agent", "./agent/jsx-runtime"]);
+        for (const entry of serverOnly) expect({specifier: entry.specifier, server: entry.server, inBrowserTable: (BROWSER_SHARED_MODULES as ReadonlyArray<string>).includes(entry.specifier)}).toEqual({specifier: entry.specifier, server: true, inBrowserTable: false});
     });
 
     it("组件子路径逐个列名，与 nb-ui、nb-layout、nb-workbench-layout 入口里的单文件组件逐个对上：新增组件漏列、或列了入口里没有的，这里失败", () => {
