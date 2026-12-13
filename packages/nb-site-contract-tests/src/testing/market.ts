@@ -273,3 +273,15 @@ export async function startMarketSite(sandbox: SiteSandbox, github: FakeGithub):
         },
     };
 }
+
+/**
+ * 再建一个管理员并登录市场，返回与 `market.admin` 同形的账号：两个管理员各带自己的会话，用来测两个人同时操作。
+ * 账号站在进程运行时也能建（命令行与服务进程共用同一份库）；管理员要先同意条款才能进市场。
+ */
+export async function addAdmin(sandbox: Pick<SiteSandbox, "run">, market: MarketSite, username: string): Promise<MarketUser> {
+    const userId = await createAdmin(sandbox, market.dataDir, [username, `${username}@market.test`], PASSWORD);
+    const accountJar = await market.accountLogin(market.site.url, username);
+    const consent = await identityRequest(market.site.url, IDENTITY_PATHS.meConsent, {method: "POST", jar: accountJar, from: nextIp(), body: {termsVersion: TERMS_VERSION, overseasStorage: true}});
+    if (consent.status !== 200) throw new Error(`consent of ${username} answered ${String(consent.status)}`);
+    return {username, userId, accountJar, jar: await loginToMarket(market.site.url, accountJar, market.client)};
+}
