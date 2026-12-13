@@ -50,6 +50,8 @@ updated: 2026-12-13
 
    第一段审查的修正交一位 coder 在分支上做；第二段实现审查前后端各一位 Sonnet，固定在 `be4673329` 审。
 
+   第二段实现审查共 18 条（[前端](evidences/impl-review-2-frontend.txt) 10、[后端](evidences/impl-review-2-backend.txt) 8，两条重合），[处理](evidences/impl-review-2-disposition.txt)：除一条记后续外都改，Spec 部分在晋升时改。人设不是合法 UTF-8 时按“读不了”处理、不报“已变”，主会话定。
+
 ## 下一步
 
 第一段审查的修正交回后审 diff；第二段审查报告回来后处理。然后收口：test:affected、覆盖改动的 e2e、晋升前逐条核对、Spec 晋升（第二段实施报告列了 agent-tools 输出 29、contributions 输出 28、conversation 新增 3 与输出 71、agent-conversation-view 摘要行要补）、合入。
