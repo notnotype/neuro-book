@@ -228,7 +228,7 @@ type Subject =
 19. 归属插件的自有根：bot 的主对话在 `plan` 下 `write bot://memory/a.md`（`memory/` 已在）不被闸门拦、不问，来源 `own`，审批钩子与执行用的是同一个全局地址；`ask` 下 `write bot://memory/new/a.md`（`new/` 还不在）询问，写成之后再写 `bot://memory/new/b.md` 不问；用户层一条拒绝 `bot://memory/**` 写的规则让 `write bot://memory/a.md` 得 `rule-denied`；`ask` 下 `write bot://PERSONA.md` 询问；`memory/` 里指向 bot 目录外文件的链接，经它写在 `ask` 下询问；这个 bot 派的子代理与一个普通会话的自有目录里没有 `bot://`，两者写 `bot://x` 得 `no-owner-root`。
 20. 路径条件在本会话不适用：用户层一条拒绝 `bot://memory/**` 写的规则、一条拒绝 `project://secret/**` 写的规则；没有归属的普通会话（没有作品）里 `read session://a.md` 与 `write session://a.md` 都照常（不得 `rule-denied`、不写 `permission-rule-unevaluable`）；bot 的主对话里 `write bot://memory/a.md` 仍得 `rule-denied`；带作品的会话里 `write project://secret/x.md` 仍得 `rule-denied`；`not` 包住这条路径条件的询问规则在普通会话里命中。
 21. （planned）没有所属书的会话里，模型不写 `project` 调带 `book` 标记的写设定工具：不出审批卡、结果是 `invalid-arguments`，写上 `project` 重试才进入审批；`eval` 里的嵌套调用缺 `project` 同样被拒；有所属书的会话里同一个工具的声明与版本不变。
-22. （planned）bot 的主对话写别的 bot 的头像、写 bot 根下的新文件、读写他人的主对话回执：拒绝结果的码后各带自己的原因，读与写的原因不同；方案不给原因的挂载，拒绝结果与原来一字不差。
+22. （planned）bot 的拒绝结果的码后各带自己的原因：别的会话写这个 bot 的人设或记忆，原因说只有这个 bot 自己的主对话能写；写头像（含别的 bot 的主对话写别人的头像）说头像在设置页“Bot”里改；写根下的新文件说只能写 `persona.md` 与 `memory/` 下的文件；写挂载点本身说不能改动；读写创建凭据说不对任何调用方开放。方案不给原因的挂载，拒绝结果与原来一字不差；方案给原因的实现抛错时，拒绝照旧给出、码不变，不变成异常或 `provider-error`。
 
 Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:llm`，真实模型：`auto` 放行一次、转人工一次；`plan` 走完）。
 

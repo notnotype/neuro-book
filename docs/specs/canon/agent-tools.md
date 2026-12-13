@@ -137,7 +137,7 @@ owners:
 10. **写入者与请求 id。**
     - 写入者是 `{kind: "agent", session: 会话 id}`，`what` 是 `creative`。
     - 请求 id 是“`agent:` 会话 id `:` 这次调用的 `invocation`”。同一次调用重发得到第一次的结果，回话写明：先按请求 id 查这次调用写过没有（`outcome`），写过就照那次修订回话，不再解析参数里的名字（第一次可能改了名字或删了条目）；两条回复里的调用即使 `callId` 相同也各算一次。
-11. **结果。** 成功写修订 id、新版本、新建条目的代号到 id、带来的变化的前 20 处（改前改后，另写让几条剧情变更套不上、待处理的增减）、后面还有几条记录改过同一处；最多 1500 字。`details` 里有修订、版本与 id 对照，另有 `project`（项目 id）。
+11. **结果。** 成功写修订 id、新版本、新建条目的代号到 id、带来的变化的前 20 处（改前改后，另写让几条剧情变更套不上、待处理的增减）、后面还有几条记录改过同一处；最多 1500 字。`details` 里有修订、版本与 id 对照，另有 `project`（这次落到的作品的项目 id）：只有对话里的 `canon_write` 的成功结果（写入与还原）带，eval 的 `canon.edit`、`revert` 的 `details` 不加这个字段，失败的结果不带。没有写入的成功结果（回话“主文字没有改动”）的 `details` 里 `unchanged` 为真，同样带 `project`。
 12. **失败的回话。** 写码、第几项、为什么、该怎么改：
     - `accumulated-value` 指向 `story` 的 `add`、`note`，或用 `origins` 找到那一笔；
     - `element-from-change` 指向 `story`；
@@ -188,13 +188,13 @@ owners:
 29. **作品标注。**
     - 读取结果（输出 2 的第一行；工具侧的 `canon_lookup`、`canon_tree`、`canon_read` 与 eval 的读取方法 `query`、`get`、`schema`、`history` 的结果文字）：写了 `project` 的调用，第一行行首标“作品：<短名>｜”，后面照旧；版本串仍是第一行的最后一项。没写 `project` 的调用第一行不变。
     - 写入与还原的回话（输出 6、13；eval 的 `edit`、`revert` 的结果文字）：无论写没写 `project`，成功与世界侧失败（例如找不到条目、`stale-read`）的回话行首都标“作品：<短名>｜”。漏写 `project` 的写入因此在回话里露出落到了哪本书，写入被拒时也看得出是哪本书拒的。取书失败（`no-project`、`unknown-project`、`project-unavailable`、调用已取消）没有落到哪本书，不标，文字自己说明了出在哪。
-    - 标的是这次落到的作品的短名，模型写的是 id 时也一样；`details` 的结构不变（写入结果的 `details` 多一个 `project`，输出 11），文字里没有项目 id。
+    - 标的是这次落到的作品的短名，模型写的是 id 时也一样；文字里没有项目 id；`details` 的结构不变，只有对话里 `canon_write` 的成功结果多一个 `project`（输出 11）。
 30. **审批对象。** 输出 27 的四个工具与六个方法（读与写都有）在写了 `project` 时交出一个判定对象 `{kind: "project", value: <模型写的原字符串>}`，没写时不交判定对象。
     - 用户层与作品层的规则可以写 `{type: "subject", kind: "project", glob}` 按书匹配（[`agent.permissions`](../agent/permissions.md) 输入一节的 `subject` 匹配器）：字面比，短名与 id 写法不等价；拒绝规则在一切审批模式下先于别的步骤（[`agent.permissions`](../agent/permissions.md) 输出 1）。
     - `auto` 下交给审批模型的请求，这次调用的判定对象里含它（[`agent.permissions`](../agent/permissions.md) 输出 20）；没写 `project` 的调用没有这个对象。
     - 已知限制：它的值是模型写的字符串，而审批模型的输入里会话所属作品用全局地址表示；写了本书自己的短名时审批模型认不出是同一本，只会偏向转人工，不会因此放过。
 31. **没有所属作品时 `project` 必填。** 会话没有所属作品时，输出 27 里带 `project` 的全部工具与方法（`canon_lookup`、`canon_tree`、`canon_read`、`canon_write` 与 eval 的 `canon` 对象的六个方法；plot 里带同样参数的工具与方法同样）声明里 `project` 必填、版本带 `+book`（[`agent.permissions`](../agent/permissions.md) 输出 29）：缺它的调用在批准之前得 `invalid-arguments`，用户不被问；有所属作品的会话里声明不变。
-32. **写设定的结果行。** 写入成功后，对话里这次调用画成一行；展开后每个新建的条目是名字（名字与种类取自参数，不向 canon 查）：窗口绑定的作品就是 `details.project` 那本时可点（命令 `nbook.canon.open-entry`），否则只显示文字；只改字段、没有新条目的给修订回执的入口。行标题与折叠行的写法见 [`agent/conversation.md`](../agent/conversation.md) 输出 71。
+32. **写设定的结果行。** 写入成功后，对话里这次调用画成一行；展开后先是一句与审批卡同样写法的摘要（[`agent/conversation.md`](../agent/conversation.md) 输出 73），成功且新建了条目的再列出每个新条目的名字与种类（名字与种类取自参数，不向 canon 查；条目 id 取自 `details.ids`，对不上的不列）。窗口绑定的作品就是 `details.project` 那本、窗口里能执行命令时，名字是按钮，读屏名“打开条目 <名字>”，点了打开条目页（命令 `nbook.canon.open-entry`），名字过长时在按钮里省略、悬停写完整名字；窗口绑定的是别的书、没绑书、窗口里不能执行命令，或旧记录里没有 `details.project` 时只显示文字。成功、没有新建条目、有修订 id 且是同一本书时给“看这次修改”按钮，打开修订回执页（命令 `nbook.canon.open-receipt`）。被拒、出错、运行中与没有改动的调用只有摘要，没有条目与回执入口。已知限制：命令执行失败（条目页打不开）时没有提示。行标题与折叠行的写法见 [`agent/conversation.md`](../agent/conversation.md) 输出 71。
 
 ## 状态与转换
 
@@ -239,7 +239,7 @@ owners:
 13. **子会话继承。**绑甲书的会话派出的子会话（有设定工具的 Profile）不写 `project` 读到甲书；不绑作品的会话派出的子会话得 `no-project`。
 14. **eval 的 `canon` 对象带 `project`。**不绑作品的会话里 `canon.query`、`canon.edit` 带 `project` 读写那本书；写没登记的名字抛 `ToolCallError`，`details.code` 是 `unknown-project`。
 15. **版本串不绑作品**（已知限制）。两本书构造成相同的世界版本号与读取输入摘要（两个版本串相等）时，拿甲书的版本串写乙书通过。
-16. 不绑作品的会话：不写 `project` 调 `canon_write`、`canon_lookup` 与 eval 里的 `canon.edit`，都在批准之前得 `invalid-arguments`，没有审批卡；写上 `project` 后进入审批；绑作品的会话里这些声明与版本和现在一致。写入成功后 `details.project` 在；窗口绑定的是被写的那本书时新建的条目名可点，换成别的书时不可点；折叠行写“改了设定”，被拒的调用不计入。
+16. 不绑作品的会话：不写 `project` 调 `canon_write`、`canon_lookup` 与 eval 里的 `canon.edit`，都在批准之前得 `invalid-arguments`，没有审批卡；写上 `project` 后进入审批；绑作品的会话里这些声明与版本和现在一致。写入成功后 `details.project` 在；窗口绑定的是被写的那本书时新建的条目名可点，换成别的书时不可点；折叠行写“改了设定”，被拒的调用不计入；读到的值与现在相同、没有写入的调用标题写“设定没有改动”，折叠行不写“改了设定”。
 
 Smoke：在应用里让写作助手“给星瑕加别名小瑕、把性格改成沉默”，看条目页与改动记录（真实模型的验收留到人物闭环）。
 

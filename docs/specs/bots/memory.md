@@ -134,10 +134,10 @@ owners:
    - `memory/` 下某个目录列不出来，或某个记忆文件读不了（读失败、悬空链接、正文不是合法的 UTF-8）时跳过它，写诊断 `bots.memory-unreadable`（带地址与码）。frontmatter 读不懂的按不常驻算，写诊断 `bots.memory-frontmatter-invalid`（带地址）：开头 8 KiB 内没有结束的那一行（结束行后面的换行也要在 8 KiB 之内，除非文件就在那里结束）、frontmatter 不是合法的 UTF-8，或不是 YAML 映射。
    - （planned）这几种读不到的原因，除写诊断外也以对话里的提醒出现（输出 11）。
 10. **用户怎么看与改。** `bots://` 出现在资源管理器的 Agent 组（[`workbench/files-explorer.md`](../workbench/files-explorer.md) 的“挂载方案的根”），根名“Bot”，挂载点行显示 bot 的名字；人设与记忆文件在编辑器里打开、保存（[`workspace/resources.md`](../workspace/resources.md) 的“浏览器访问已注册的方案”）；头像文件看得到，改名、删除、覆盖得 `permission-denied`。对话里 `bot://` 的改动标签与链接在编辑器里打开（[`agent/conversation.md`](../agent/conversation.md) 输出 58）；只在有编辑器的窗口（绑定作品的窗口）里打得开，书房里同别的文件链接，按编辑器命令的结果。设置窗口“Bot”页的“人设与记忆”一组见 [`bots.md`](bots.md) 输出 18。
-11. （planned）**人设与记忆的提醒。** bot 的主对话的状态栏上出现下面两种提醒（没事时不出现；人设为空、缺或是垃圾不算，回落岗位默认是设计）：
-    - **人设已变**：磁盘上的人设文件渲染出的内容与这个会话的快照不同。带动作“应用”，等价 `/reload`（[`agent/conversation.md`](../agent/conversation.md) 输出 65、74）。只看人设，不看记忆：bot 自己写记忆，不催用户重新载入（重载让提示词缓存失效）。
-    - **记忆有问题**：人设或记忆读不到（含不是合法的 UTF-8）、frontmatter 写坏没加载、常驻部分放不全（超出输出 7 的上限或标签上限）、或扫描被截断。没有动作（重新读取也修不好），文件修好之后状态变了才消失。
-    两种可以同时有。状态由服务端现读磁盘算出，回答“现在重新读取会发生什么”；检查不写诊断；同一 bot 的几次检查并成一次、结果短时间内复用；`/reload`、`/clear`、压缩、一轮结束与 bot 目录里的文件变动之后刷新。会话的人设指纹在会话打开时登记，所以重启进程后打开已有的主对话、改人设，提醒照样出现。回退与分叉的会话，人设指纹跟最近一次取快照。
+11. （planned）**人设与记忆的提醒。** bot 的主对话的状态栏上出现下面两种提醒（没事时不出现，主对话没被持有时也没有；人设为空或缺不算问题，回落岗位默认是设计）：
+    - **人设已变**（文字“人设改过了”）：磁盘上的人设文件渲染出的内容与这个会话的快照不同。带动作“应用”，等价 `/reload`（[`agent/conversation.md`](../agent/conversation.md) 输出 65、74）。只看人设，不看记忆：bot 自己写记忆，不催用户重新载入（重载让提示词缓存失效）。人设读不了（成了目录、正文不是合法的 UTF-8）时不报“已变”，只报下一条的“读不了”。
+    - **记忆有问题**：人设或记忆读不到（含不是合法的 UTF-8）、frontmatter 写坏没加载、常驻部分放不全（超出输出 7 的上限或标签上限）、或扫描被截断。没有动作（重新读取也修不好），文件修好之后状态变了才消失。只有一种问题时写具体的（“记忆或人设读不了”“记忆文件头写坏了”“常驻记忆放不全”），几种同时有时合成一块写“记忆有问题”。
+    两种可以同时有。状态由服务端现读磁盘算出，回答“现在重新读取会发生什么”。检查读到的问题不另写诊断（取快照时已经写过）；检查自己失败（读盘出了意外的错误）写诊断 `bots.health-check-failed`，监视 bot 目录失败写 `bots.health-watch-failed`（都是 warning，带 bot id），检查失败时提醒保持上一次的状态。同一 bot 的检查不并发：触发之后等约 0.2 秒再读盘，这段时间里的触发并成一次；检查在途时又来的触发，在这次结束后重查一次。`/reload`、`/clear`、压缩、一轮结束与 bot 目录里人设与 `memory/` 下的文件变动（头像等不算）之后刷新。会话的人设指纹在取快照时登记；重启进程后打开已有的主对话，按这个会话日志里的快照补登记，不看打开时的磁盘，所以进程停着时改的人设也提醒，重启后再改同样提醒。回退与分叉的会话，人设指纹跟最近一次取快照。
 
 ## 状态与转换
 
@@ -162,7 +162,7 @@ owners:
 ## 副作用与数据
 
 - 不新增文件与记录：人设与记忆就是 bot 目录里的文件（[`bots.md`](bots.md) 的“副作用与数据”）；快照存在主对话的会话日志里（扩展的 path 片），随日志的寿命。
-- 诊断：`bots.memory-unreadable`、`bots.memory-frontmatter-invalid`、`bots.memory-scan-truncated`（都是 warning，带 bot id）。
+- 诊断：`bots.memory-unreadable`、`bots.memory-frontmatter-invalid`、`bots.memory-scan-truncated`（都是 warning，带 bot id）；（planned）另有 `bots.health-check-failed`、`bots.health-watch-failed`（输出 11）。
 
 ## 失败与恢复
 
@@ -178,6 +178,8 @@ owners:
 | `bots.memory-unreadable`（诊断） | 记忆目录或某个文件读不了，或 `memory` 不是真目录，跳过 | 按地址与码查文件 |
 | `bots.memory-frontmatter-invalid`（诊断） | frontmatter 读不懂，按不常驻算 | 改 frontmatter |
 | `bots.memory-scan-truncated`（诊断） | `memory/` 下的目录项超过 1,000 个，后面的没看 | 减少文件或分开放 |
+| （planned）`bots.health-check-failed`（诊断） | 检查人设与记忆的状态时出了意外的错误（输出 11），状态栏的提醒保持上一次的样子 | 按诊断里的原因查，下一次触发会重查 |
+| （planned）`bots.health-watch-failed`（诊断） | 监视 bot 目录失败（目录不在或平台不支持），提醒只靠别的触发刷新（`/reload`、一轮结束等） | 按诊断里的原因查 |
 | `slot-unplaced`（内核诊断） | Profile 的模板没摆 `persona` 或 `memory` | Profile 作者摆上，或写 `drop` 表示不要 |
 | `extensionFailed`（日志事件） | bot 目录读不到，这一次没有取快照；或写入后重算超过 3 秒、重算出错，这一次不提示（工具结果照原样） | 按诊断查 bot 目录，再 `/reload` |
 
@@ -197,7 +199,7 @@ owners:
 5. 真实浏览器、绑定作品的窗口：资源管理器的 Agent 组里有“Bot”根，展开是“星璃”，下面有 `persona.md`、`memory/` 与头像文件，没有 `.created.json`；在编辑器里打开 `persona.md` 改一句并保存，在 bot 的对话里打 `/reload`，下一次请求的人设带这一句；bot 写记忆之后，对话里的改动标签在编辑器里打开 `bots://lyra/memory/…`；回复正文里的链接 `bot://memory/a.md` 在编辑器里打开 `bots://lyra/memory/a.md`。
 6. 摆放交给 Profile：测试插件交三个 Profile，bot `lyra` 的记录依次指向它们（每次用新的状态根）：不写模板的，第一次请求的系统块在 Profile 的 `system` 之后有两个槽；自写模板只摆 `persona`、写了 `<Slot name="memory" drop>` 的，请求里只有人设、没有 `slot-unplaced`；自写模板两个都不摆、也没有通配槽的，请求里两个都没有，`persona`、`memory` 各一条 `slot-unplaced`。三种 `ensureMain` 都成功、主对话是 `held`。同一进程里一个主创的普通会话：请求里没有这两个槽、没有它们的 `slot-unplaced`，日志里没有 `nbook.bots.memory` 的状态事件，写 `project://a.md` 的结果文字与不装 `nbook.bots` 时相同。
 7. **搬迁之后照常。** 状态根是 bot 目录还在 `user/bots/` 的旧布局（含缺省 bot、改过的人设与常驻记忆文件、一个墓碑）：迁移 0001 之后，`bots://lyra/persona.md` 与 `memory/` 里的文件读得到且与旧位置逐字节相同，墓碑不挂 `bots://`；主对话建立时的两个槽读到的是搬过来的人设与常驻记忆；资源管理器里这批文件只在 Agent 组的“Bot”根下出现一次；`user://bots` 不存在（[`runtime/state-migrations.md`](../runtime/state-migrations.md) 验收 1）。
-8. （planned）真实内核、真实 `nbook.agent`：主对话开着，改 `persona.md`：提醒“人设已变”出现且带动作，点动作后消失、对话里出“已重新读取”线；改 `INDEX.md` 的正文不出现提醒；把 `persona.md` 换成目录或把一个常驻文件写成非 UTF-8、把 frontmatter 写坏、常驻部分写超上限：记忆提醒出现、没有动作，修好后消失；检查之后诊断条数不变；重启进程后打开已有主对话再改人设，提醒出现；运行中动作禁用。
+8. （planned）真实内核、真实 `nbook.agent`：主对话开着，改 `persona.md`：提醒“人设已变”出现且带动作，点动作后消失、对话里出“已重新读取”线；改 `INDEX.md` 的正文不出现提醒；把 `persona.md` 换成目录或写成非 UTF-8（不出“人设已变”，只出记忆提醒）、把一个常驻文件写成非 UTF-8、把 frontmatter 写坏、常驻部分写超上限：记忆提醒出现、没有动作，修好后消失；检查之后诊断条数不变；重启进程后打开已有主对话再改人设，提醒出现；运行中动作禁用。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核、真实 `nbook.agent`、本机假端点）；验收 5 在 `packages/neuro-book/e2e/bots-chat.e2e.ts`。
 

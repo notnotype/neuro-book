@@ -108,6 +108,7 @@ owners:
    - 版本 4：`list()` 的项多了必有的 `profile`（记录里岗位 Profile 的 key，“Bot”页的“岗位”一行用它）与 `avatar: {version, custom}`（`version` 是头像版本；`custom` 是按输出 9 的先后找到的第一个头像文件是不是用户头像，不合规的用户头像也算，“恢复预设头像”能删掉它），多了方法 `rename`（输出 10）；版本 3 的客户端照通道的规则得 `version-changed`。
    - 在版本 4 之上再升一版（版本 5）：`list()` 项的 `main` 多了 `{state: "unavailable", code, profile, problem?}`，`ensureMain` 多了失败码 `bot-unavailable`（[`main-conversation.md`](main-conversation.md) 输出 3、10）；版本 4 的客户端照通道的规则得 `version-changed`。
    - 版本 6：`list()` 的项多了必有的 `pinnedAt`（输出 24），多了方法 `presets`（输出 20）、`create`（输出 21）、`remove`（输出 23）与 `setPinned`（输出 24）；版本 5 的客户端照通道的规则得 `version-changed`。
+   - （planned）版本 7：`list()` 的项多了必有的 `health: {personaChanged, memory}`（人设与记忆的状态，[`memory.md`](memory.md) 输出 11）：`personaChanged` 是布尔，磁盘上的人设与主对话取快照时的不同；`memory` 是记忆问题的数组，元素是 `unreadable`、`frontmatter`、`incomplete`，按这个先后列出，没有问题为空数组；主对话没被持有时是没有问题。状态变了推 `botsChanged`；版本 6 的客户端照通道的规则得 `version-changed`。
    - `list()` 按 bot 记录的先后交出：新建的在末尾（启动时照创建凭据补写的同样在末尾），删除的拿掉，置顶与最近消息不改变这个次序（显示次序由消息视图排，[`agent/conversation.md`](../agent/conversation.md) 输出 53）。
 
    不认识的 `botId` 得 `unknown-bot`。
@@ -278,7 +279,7 @@ owners:
 
 ## 边界与兼容
 
-- 公开接口：贡献点 `bots.presets` 的声明形状、远程服务 `nbook.bots/bots` 版本 6（输出 7）、Profile `nbook.bots.companion`；头像路由的 `PUT`、`DELETE` 与它们的回执与失败码（输出 11、12），设置分区 id `nbook.bots`（输出 14）；预设头像路由（输出 20），删除标记与墓碑的文件名（输出 23）、置顶记录 `bots-pinned` 的格式（输出 24）；插件 SDK 的子路径 `/bots`（“输入与前置条件”），它是 `engines.neurobook` 兼容范围内的承诺，只放 `botPreset`、`BOT_PRESETS_POINT` 与 `BotPresetDeclaration`，字段以后加要在宿主特性里登记 `bots.presets/<字段>`。
+- 公开接口：贡献点 `bots.presets` 的声明形状、远程服务 `nbook.bots/bots` 版本 7（输出 7）、Profile `nbook.bots.companion`；头像路由的 `PUT`、`DELETE` 与它们的回执与失败码（输出 11、12），设置分区 id `nbook.bots`（输出 14）；预设头像路由（输出 20），删除标记与墓碑的文件名（输出 23）、置顶记录 `bots-pinned` 的格式（输出 24）；插件 SDK 的子路径 `/bots`（“输入与前置条件”），它是 `engines.neurobook` 兼容范围内的承诺，只放 `botPreset`、`BOT_PRESETS_POINT` 与 `BotPresetDeclaration`，字段以后加要在宿主特性里登记 `bots.presets/<字段>`。
 - 信任边界：浏览器是用户本人；远程方法不收会话身份。头像写入只认同源页面：跨站的请求拒绝，类型按文件内容判定，大小在接收时限住。
 
 ## 验收与 Smoke

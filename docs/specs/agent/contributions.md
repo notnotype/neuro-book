@@ -92,7 +92,8 @@ owners:
 26. **按需扩展。** `agent.extensions` 的声明写 `install: "on-request"` 的扩展不自动装到所有 Profile，Profile 按 id 引用（`referencedExtensions`）才装；装配规则在内核（[`harness/extensions.md`](../harness/extensions.md) 输出 32、33）。插件 Profile 的引用只认 `agent.profiles` 声明里的 `referencedExtensions`：交给内核的 Profile 是实现加上声明的引用；实现里另写了不同的引用时以声明为准，写诊断 `profile-references-mismatch`。用户级 Profile 在 `defineProfile` 里写 `referencedExtensions`。同一代插件 Profile 的句柄每次解析交回同一个对象；入口停止中、撤回还没送达时解析不到（同没有这个 Profile），缓存不绕过这一步。内置的按需扩展是 Agent 模式 `nbook.agent.modes` 与它的提醒 `nbook.agent.mode-reminder`（[`agent/modes.md`](modes.md)）。给某个 bot 专属的扩展（例如只在它的岗位里有的斜杠命令）：扩展声明写 `install: "on-request"`，bot 预设指向的岗位 Profile 在 `agent.profiles` 声明的 `referencedExtensions` 里引用它；只有用这个 Profile 的会话装它，bot 预设与岗位的关系见 [`bots/bots.md`](../bots/bots.md) 输出 1、3。
 27. （planned）**聊天头的按钮。** `agent.headActions` 的贡献在消息视图聊天头的右列、子代理入口前面加一个图标按钮（[conversation.md](conversation.md) 输出 44；编辑区页面的对话头同样），至多 2 个，按贡献 id 排，多出的进“更多”菜单。实现 `{load(): Promise<Component>}`，组件的属性是 `{sessionId, owner}`（`owner` 是会话头的归属，没有时为 null），画按钮与它打开的东西（例如从聊天区右边滑出的抽屉）。`show`：`always` 每个会话都有；`owned` 只在有归属的会话上有；`when` 由实现的 `visible({sessionId, owner}): boolean` 决定，不在头上的进“更多”菜单。加载失败时不画、写诊断 `head-action-failed`。
 28. **工具卡片。** `agent.toolCards` 的贡献给贡献插件自己的一个工具在对话里换一种画法（[conversation.md](conversation.md) 输出 71）：`node` 是常显的卡片（同子代理卡片，切开思维链），`card` 与 `line` 收进“过程”、展开后分别是一张卡片与一行；`title` 是 `card`、`line` 那一行的标题（写法同 `agent.statusItems` 的 `title`），不给时这一行只写工具名。实现 `{load(): Promise<Component>}`，组件的属性是这次调用的视图（工具 id、参数、状态、结果）与 `sessionId`。`tool` 不是贡献插件自己的工具、同一个工具有两条贡献、或贡献插件不是内置插件（id 不以 `nbook.` 开头）时都不生效，写诊断 `tool-card-invalid`。加载失败时这次调用画成只写工具名的一行、写诊断 `tool-card-failed`（失败的结果缓存到页面重载，不逐次重试）。
-（planned）实现还可以带同步的纯函数 `approval(args, ctx) => {title, summary} | undefined`，给这个工具的审批卡标题与一句话摘要（[conversation.md](conversation.md) 输出 73），抛错或交回 `undefined` 当没有；渲染器登记可以带 `phrase(calls)`，给折叠的过程行写一句话（[conversation.md](conversation.md) 输出 71）。
+（planned）实现还可以带三个同步的纯函数：`approval(args, ctx) => {title, summary} | undefined`，给这个工具的审批卡标题与一句话摘要（[conversation.md](conversation.md) 输出 73；`ctx.text` 把带参数的文字翻译成当前语言，拼“新建 2 个、修改 1 个”要用）；`title(call)`，按这次调用的状态与结果给 `card`、`line` 那一行的标题，没给或返回 `undefined` 时用声明的静态 `title`；`phrase(calls)`，给折叠的过程行写一句话（[conversation.md](conversation.md) 输出 71）：收到这条链里这个工具成功的调用，被拒、出错与运行中的不给，返回 `undefined` 表示不写，想把某几次（例如没有写入的）排除在外就在收到的 `calls` 里滤掉、滤光了返回 `undefined`，写了就不再把这些调用算进“另有 N 次操作”；几个工具各登记一个贡献、写同一句时，折叠行只写一次。`card`、`line` 的 `load` 可以不给，不给时展开后画对话视图的缺省详情（原始参数与结果）；`node` 一定要给。
+`approval`、`title`、`phrase` 抛错，或返回的形状不对（`approval` 的 `title`、`summary` 不是文字，`title`、`phrase` 返回的不是文字），都当作没给：审批卡按显示名、静态标题、不写那一句，并写诊断 `tool-card-failed`。同一个贡献的同一个回调只写一次（它们每次渲染都被问，不刷屏），贡献撤回后清掉，修好重新发布再坏会再写；审批卡文字翻译失败（文字引用坏了）时同样按显示名画，同一个工具只写一次诊断。
 29. （planned）**工具声明的 `book` 标记。** `agent.tools` 的声明加可选 `book?: true`：这个工具有 `project` 参数，会话没有所属书时必须写（[`agent/permissions.md`](permissions.md) 输出 29）。只有带标记的工具受影响；标记不进日志，日志里的工具记录仍只有 id 与版本。
 
 ## 状态与转换
@@ -144,7 +145,7 @@ owners:
 3. 工具绑定给这个 Profile 加一个它没写的工具、去掉一个可选工具，下一次请求的工具集跟着变。
 4. 一个测试插件交出 Profile，声明里引用 `nbook.agent.modes`、工具里没有 `switch_mode`：目录带这个引用，对话里有模式控件，用户切到计划模式成功；草稿里先选计划再新建，建好就是计划模式。另一个只列了 `switch_mode`、不引用的：没有模式控件（开发者 2026-11-25 报告的“发送失败(unknown-extension)”不再出现）。
 5. （planned）一个测试插件贡献两个 `agent.headActions`（`always` 与 `owned`）：普通会话的聊天头只有第一个，bot 主对话两个都有，都在子代理入口前面；第三个贡献进“更多”菜单。
-6. （planned）一个测试插件贡献带 `book` 的工具：绑书的会话里声明没变；不绑书的会话里 `project` 在必填列表里、版本带 `+book`。一个登记了 `approval` 的工具，审批卡的标题与摘要取它；`approval` 抛错时审批卡照旧。
+6. （planned）一个测试插件贡献带 `book` 的工具：绑书的会话里声明没变；不绑书的会话里 `project` 在必填列表里、版本带 `+book`。一个登记了 `approval` 的工具，审批卡的标题与摘要取它；`approval` 抛错、或返回的 `title` 不是文字时审批卡照旧按显示名画，诊断 `tool-card-failed` 只写一次；`title`、`phrase` 抛错时标题回到静态的、折叠行不写那一句。
 
 Smoke：`packages/neuro-book/src/plugins/agent/` 的插件测试。
 
