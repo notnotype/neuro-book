@@ -47,7 +47,7 @@
   - `known && banned`：`markAccountBanned`（同现状）；
   - `known && !banned`：`last_status='active'`、`last_checked_at=now`，不碰用户名与角色（投影刷新仍只在登录与会话复核里做）；这一条保证被冻结的属主解封后，`last_status` 在一小时内回到 active，`transferPublisher` 不会因旧的 banned 拒绝；
   - `!known`：只在 `last_status` 不是 `banned` 时写 `unknown`，不冻结、不覆盖 banned。一轮里不认识的属主占问到的一半以上时按 error 记一条汇总（数据或配置错的信号：换了客户端 id、用户集缺失），否则 warn 一条汇总，日志只写个数。
-- 删除不再有读者的凭证存取：`recordGrant`、`GRANT_LIFETIME_MS`、`GRANT_STALE_MS`、`auth.ts` 里登录时写 accounts.grant_id 的那一处、`purge.ts` 与 `backup.ts` 里清这两列的语句；新迁移 `0003_drop_account_grants.sql` 把两列置空（保留列，不做 `DROP COLUMN`，守住相邻版本向前兼容）；`0001_init.sql` 里“每小时复核用它”的注释不动（已发布迁移不改），新迁移头注释写明现在不再读。bff 会话用的是 `bff_sessions.grant_id`，不受影响。
+- 删除不再有读者的凭证存取：`recordGrant`、`GRANT_LIFETIME_MS`、`GRANT_STALE_MS`、`auth.ts` 里登录时写 accounts.grant_id 的那一处，以及 `BffOptions.onLogin`（实现时改定：不写市场迁移、保留 `purge.ts` 与 `backup.ts` 里清两列的语句，旧列由 purge 在到期后自然清完；这样回退到旧市场程序不被破坏）。bff 会话用的是 `bff_sessions.grant_id`，不受影响。
 - 解封不自动解冻（同现状，管理员手动）。
 
 ### 3.5 Spec 与运维

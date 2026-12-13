@@ -1,0 +1,87 @@
+w00065 t06 实现审查报告（审查范围 master...HEAD，四个提交 0698d46f0 49738cc6a 8cb06ce88 b700f1b51）
+审查者：reviewer 子代理，只读；跑过 nb-site-bff、nb-site-identity-contract、nb-site-market 全量 bun test，
+nb-site-identity 的 first-party.test.ts、architecture.test.ts、schema.test.ts，contract-tests 的 market-moderation.test.ts 新增那组，
+以及 bff、identity、market、contract-tests 四包 typecheck，全部通过；补跑 identity 全量 636 条、contract-tests 的 market-accounts、market-moderation（全文件）、oauth-first-party 共 105 条，全过。未发现阻断问题。
+
+发现清单（编号 严重程度 一句话 位置）
+1  重要  计划映射到合同测试包的 user-status 黑盒用例（oauth-first-party.test.ts 追加）没有写；整条接口在整站层只被 market-moderation 的一个成功用例间接覆盖；401/403/校验/范围隔离只在账号站单测里；计划要求的合同测试里“解封后可转让”“账号站不可达不冻结”也没有 | packages/nb-site-contract-tests/src（无改动）
+2  建议  "并发撤权拒绝时不写 subject"没有任何测试断言：把 INSERT 挪到各拒绝分支之前，现有用例全过 | packages/nb-site-identity/src/oauth/first-party.test.ts 第 234 到 287 行那两条只断言"不写 grant"
+3  建议  市场批大小 USER_STATUS_BATCH=100 是账号站 FIRST_PARTY_USER_STATUS_MAX 的手抄副本，没有任何测试把两者拴在一起；账号站将来调小上限，市场每批都 400，表现为 bff 抛 unavailable、只记 warn，封禁复核静默停摆 | packages/nb-site-market/src/accounts.ts:34
+4  建议  计划里写了但没做的收尾：市场迁移 0003 置空两列未写（改为保留 purge 与备份里的清理语句，计划却写要删）；账号站 backup.ts 补"不清 subject 表"的注释未写；部署 README 的"降级后重升注意"没有 0006 对应一条；回退到旧版市场程序后，新版期间登录的人没有 accounts.grant_id，旧版复核静默跳过他们 | packages/nb-site-market/src/purge.ts、packages/nb-site-identity/src/backup.ts、packages/nb-site-server/deploy/README.md:83
+5  建议  oauth-constants.ts 新常量的注释插进了 FIRST_PARTY_GRANT_ID 与它自己的注释之间，GRANT_ID 变成没有文档注释，上一条注释悬空 | packages/nb-site-identity-contract/src/oauth-constants.ts:62-66
+6  建议  几处文字没跟着改：first-party.ts 文件头"仅精确两个 POST 路径"，index.ts:52 与 nb-site-server/src/module.ts:112 只列 session-check、session-revoke；nb-site-bff/src/index.ts 删 import 后留下连续两个空行；BffOptions.onLogin 已无使用者（市场与小说站都传空函数），应连同 oidc.ts 的调用一起删 | 见论证
+7  建议  市场 recheckAccounts 的几处小缺口：中途某一批失败时 return 会跳过 unknown 汇总日志；"解封后可转让"这条交互只在单测里验了 last_status，没有验 transferPublisher 真能转；最小规模（1 个属主不被认得）也会记 error | packages/nb-site-market/src/accounts.ts、moderation.test.ts
+
+==================== 论证 ====================
+
+[1 重要] 合同测试包缺 user-status 黑盒用例
+核实：计划第 5 节验收映射把"oauth-provider 输出 19 / 验收 24"指给 nb-site-contract-tests/src/oauth-first-party.test.ts 追加用例；git diff master...HEAD --stat 里该文件没有改动，合同测试包与 nb-site-server 的源码里 user-status、UserStatus 零次出现（grep 过 nb-site-contract-tests/src、nb-site-server/src；market-moderation 的新用例只经 bff 间接用到）。
+影响：账号站单测（first-party.test.ts 三组）是用 identity 模块自带的 testing 组装跑的，覆盖了鉴权、范围、升序、无 Origin 豁免、函数桥；但"真实 nb-site-server 组装起来之后，模块间装配是否真的把新路径带上"只靠 market-moderation 那一个成功用例间接证明（已核实：合同测试包里没有设 NB_SITE_MARKET_OIDC_INTERNAL_URL，市场调账号站一律走进程内函数桥，没有走 HTTP 路径，也没有走 internalUrl 的 fetch 分支）。具体没有端到端覆盖的失败方式：
+  - 缺凭据 401、公开客户端与无能力客户端 403、体不合规 400 在整站组装下的表现（nb-site-server 的 module.ts 文档还只写 session-check）；
+  - 另一个一方客户端授权过的用户对本客户端不可见（验收 24 的一条，单测里有，合同测试里没有）；
+  - HTTP 路径 /api/identity/v1/oauth/first-party/user-status 经真实 HTTP 到达（requireSameOrigin 豁免在整站里生效）。
+建议：按计划在 oauth-first-party.test.ts 追加一组；至少补范围隔离与 401/403/400 各一条，走 HTTP。严重程度取"重要"是因为计划明确列了而没做，并非发现了缺陷；账号站单测的覆盖本身扎实。
+adjacent-version.test.ts 无需改：它不调 user-status，没有"上一版没有此接口"的问题；0006 是纯加表，上一版的就绪检查只看自己的清单是否都在账本里（nb-site-server/src/db/migrate.ts:292 migrationsApplied，账本里多出来的不影响），所以上一版能启动。这一点我从代码推断，未跑 build:previous。
+
+[2 建议] subject 写入在并发撤权拒绝路径上没有断言
+核实：first-party.ts 里 INSERT OR IGNORE 在 issueFirstPartyGrantForAccessToken 末尾，位于所有 rejected 的 return 之后，结构上正确，被拒绝的换码不会写。但测试：first-party.test.ts 第 234 行（用户级撤权）和第 264 行（关闭一方能力）两条"仅撤销刚发令牌且不写 grant"都没有查 identity_first_party_subject（grep first_party_subject 在测试里只有架构测试、schema 测试与新增的回填测试）。设想一次改动把 subject 的 INSERT 提到状态检查之前（或挪到 grant 事务之外），因为 rejected 分支会 commit 撤令牌的写，subject 行会落库，而所有现有用例仍通过，且"被封禁或被撤权的人进入用户集"会让后续 user-status 对他回 known:true。计划验证一节的变异清单有"去掉 subject 的写入"，没有这一条。
+建议：在那两条用例里各加一句"subject 表里没有这个 (客户端, 用户)"。成本两行。
+
+[3 建议] 批大小两处各写一份，没有测试拴在一起
+核实：accounts.ts:34 const USER_STATUS_BATCH = 100，注释写"账号站的 FIRST_PARTY_USER_STATUS_MAX"。nb-site-market 不依赖 nb-site-identity-contract（package.json 与 src 里没有导入），这是模块边界的刻意结果，我不建议改成直接导入。问题是没有任何测试同时看到两个数：market 单测用 101 个属主验证"100 + 1"，账号站合同测试验证 100 过、101 拒；两边各自都绿。
+失败方式：账号站日后把上限调小（例如 50）或改成别的校验，市场照发 100 个，账号站回 400 validation_failed；bff 的 lookupUserStatus 把非 200 一律当 unavailable（backchannel.ts 里 status !== 200 分支，只记 warn），recheckAccounts 捕获后只记一条 warn market.accounts_unavailable 并整轮结束。结果是封禁复核永远不进行，只有每小时一条 warn，与"账号站暂时不可达"的日志无法区分。
+建议：把 USER_STATUS_BATCH 导出，在 nb-site-contract-tests（两边都能导入）里加一条 expect(USER_STATUS_BATCH).toBeLessThanOrEqual(FIRST_PARTY_USER_STATUS_MAX)；或让 bff 在收到 400 时记 error 而非 warn。
+
+[4 建议] 计划里写了、实现里没有的收尾项（实现与计划不一致，逐项）
+a) 市场迁移 0003_drop_account_grants.sql：计划 3.4 写"新迁移把两列置空，purge 与 backup 里清这两列的语句删除"。实现没有加迁移，反而保留了 purge.ts 的 UPDATE 与 backup.ts 的 UPDATE（并改了注释）。行为上可接受（旧凭证最迟在过期后一天被 purge 清掉，备份副本里一律置空），但 purge.ts 的注释"等没有旧行以后连同备份里那一句一起删"没有触发条件，没有 Task 或待办跟踪，容易成为永久遗留；也未同步更新计划。要么按计划补迁移并删语句，要么改计划与注释，写明何时删。
+b) 账号站 backup.ts：计划 3.2 写"不清 subject 表，补注释"，diff 里 nb-site-identity/src/backup.ts 无改动，其文件头仍只列"清空 session、verification、oauthAccessToken、oauthRefreshToken、identity_first_party_grant"。该决定本身对（subject 是成员集合，不是在线会话，也不含可重放凭据，恢复后保留它市场的封禁复核才不断），但没有写出来，下一个改备份脱敏的人会以为是遗漏而把它加进清单。
+c) 部署 README 第 83、134 行有"回退到不含 0005 再重升"的注意事项；0006 对应的"回退期间的登录不写 subject，升回后这些人对该客户端是 known:false 直到再次登录"计划说写进 Spec 输出 19 末句，Spec 晋升之后才有；部署文档里没有，运维读不到。
+d) 回退到上一版程序的后果：新版市场登录不再写 accounts.grant_id（auth.ts 的 onLogin 改成空函数）。如果之后换回上一个版本的程序（部署文档允许相邻版本互换），旧版 recheckAccounts 的查询是 grant_id IS NOT NULL AND grant_expires_at > ?，新版期间登录的属主查不到，封禁复核对他们静默失效，没有日志。市场未上线、无存量，影响为零；只是 ADR 0072 / Spec 若声称"相邻版本互换不丢封禁复核"就不对，请在晋升 Spec 时写准。
+
+[5 建议] 悬空的文档注释
+核实（git diff 原样）：oauth-constants.ts 里原先是
+  /** 一方派生会话凭证字符串的长度上限（按码点计；正常为 43 字符 base64url）。 */
+  export const FIRST_PARTY_GRANT_ID = ...
+新增后变成
+  /** 一方派生会话凭证字符串的长度上限…… */
+  /** `POST oauth/first-party/user-status` 一次最多问多少个用户（输出 19）。 */
+  export const FIRST_PARTY_USER_STATUS_MAX = 100;
+  <空行>
+  export const FIRST_PARTY_GRANT_ID = ...
+新常量被插到了旧常量与它的注释之间：FIRST_PARTY_GRANT_ID 失去文档注释，第一条注释悬空并被 IDE 误挂到新常量上（两条 JSDoc 叠在一起，工具只取最后一条）。把新常量连同注释挪到 FIRST_PARTY_GRANT_ID 之后即可。
+
+[6 建议] 没跟着改的文字
+- nb-site-identity/src/oauth/first-party.ts 文件头第 5 行"仅精确两个 POST 路径豁免 requireSameOrigin"，现在是三个；文件头标题"一方派生会话检验与主动撤销"也没覆盖 user-status。
+- nb-site-identity/src/index.ts:52 与 nb-site-server/src/module.ts:112 的 firstPartyIdentity 文档只列 session-check、session-revoke。
+- nb-site-bff/src/index.ts 第 9 到 11 行：删掉 FirstPartySessionCheckResponse 的类型导入后，两条 import 之间留了连续两个空行（若项目格式化检查开着可能被拒；我没跑 lint）。
+- BffOptions.onLogin 已无使用者（见下面“6 补充”）。
+
+[7 建议] recheckAccounts 的几处小缺口（均不影响主流程）
+a) 分批中途失败：第 N 批 checkUsers 抛 unavailable 时 return，前面批次已写库，但函数末尾的 unknown 汇总日志被跳过，前面批次里不认得的人没有汇总记录。窄场景，可忽略，记为已知限制即可。
+b) "解封后可被转让"：accounts.ts 注释写"冻结之后又解封的属主靠这一步重新能被转让"，该交互在 moderation.ts 的 transferPublisher 里只认 last_status === "banned"。单测"已冻结的属主解封后，last_status 回到 active，不自动解冻"只断言 last_status 与发布者仍冻结，没有调 transferPublisher 验证真的可转；计划 5 节写的是"可转让"。变异"last_status 不再写 active"会被单测抓到，所以覆盖是有的，只是少了集成那一步。
+c) 日志阈值：unknown * 2 >= asked 与注释、测试名"一半以上"一致（中文惯例含本数），不是偏差；只是 asked 很小时（只有 1 个属主，他恰好是回退期间登录的）也记 error，会在一个小站上每小时一条 error。建议阈值加 asked 下限或改成 warn 与 error 的区分只看"全部不认得且 asked ≥ 3"之类；纯运营噪声，不是正确性问题。
+d) 时序窗口：checkUsers 的 await 返回后，批内写库是同步的，期间不会插入别的写；但从账号站读到"没被封"到市场写 last_status='active' 之间，如果恰好另一请求的会话复核已把同一个人 markAccountBanned，那次写会把 banned 覆盖成 active（发布者仍冻结，下一小时自愈）。窗口是毫秒级，后果仅是转让检查多放过一次，不建议处理。
+
+[6 补充，已核实] BffOptions.onLogin 现在是死钩子
+grep onLogin：nb-site-bff/src/oidc.ts:403 调用，types.ts:73 声明，nb-site-market/src/auth.ts:55 与 nb-site-novels/src/auth/session.ts:70 都传 () => {}。两个使用者都不用它了，应从 BffOptions 与 oidc.ts 删掉（连同 grantId、issuedAt 的传参），而不是让市场写一条注释解释空函数；这是 t06 删 recordGrant 造成的，属于本 Task 的收尾。留着不会出错，只是多一个无人使用的合同点。
+
+==================== 未发现问题的方面 ====================
+1 范围限制：user-status 的 SQL 以 s.client_id = 认证得出的 clientId 与 s.user_id IN (...) 同时限定，clientId 来自 authenticateFirstPartyClient 而非请求体；请求体只含 userIds（strictObject，多余字段 400）。没有发现绕过方式：别的客户端的用户、不存在的 id 一律 known:false, banned:false，不可区分（单测断言了）。
+2 响应形状：ids 先升序再 map 出每个请求 id 一项，重复被合同 uniqueItems 拒收；banned 用 row.banned === 1 判，NULL 当 false（单测直接把 banned 改 NULL 验证了）；占位符只拼 "?"，参数是校验过的整数，无注入。超大整数（1e300、2^53）经 bun:sqlite 绑定不报错，返回 known:false（我跑了探针）。
+3 鉴权：与 session-check、session-revoke 共用 authenticateFirstPartyClient 与 respondClientAuthFailure，401 带 WWW-Authenticate，403 给公开客户端与无能力客户端；先鉴权后读体，与既有两个端点顺序一致。
+4 requireSameOrigin 豁免与函数桥：isFirstPartyMachineRequest 已含新路径；app.ts 用同一个 firstPartyApp 实例挂在 FIRST_PARTY_MOUNT_PREFIX 下，函数桥 createFirstPartyIdentityHandler 按前缀路由，新子路径自动带上；无 Origin 的 HTTP 调用与桥调用在单测里都通过。
+5 subject 写入：与 grant 同一个写事务（issueFirstPartyGrantForAccessToken），位于所有 rejected return 之后，INSERT OR IGNORE 幂等；架构测试断言只有 oauth/first-party.ts 一处插入、没有 UPDATE/DELETE，反例用例覆盖了检测函数本身。
+6 迁移 0006：STRICT、NOT NULL、外键写法与 0005 一致（clientId 级联删，user 无级联，账号不可删，全仓 grep 无 DELETE FROM "user"）、主键 (client_id, user_id) 兼作 user-status 的查询索引；回填 INSERT OR IGNORE ... SELECT DISTINCT 正确；migrations.ts 登记与 schema.test.ts 的清单一致，测试通过。相邻版本：加表对上一版无影响（见 1 的推断）。
+7 备份：subject 表留在备份里是对的（成员集合，不含可重放凭据）；仅缺注释，见 4b。
+8 bff lookupUserStatus：失败语义与 introspectGrant 一致；id 集合校验覆盖多回、少回、重复回、换 id 四种（answer.size 对比 parsed.users.length 抓重复，对比 asked.size 抓数量，逐个 key 抓未问到的 id），单测四种各一条并断言记 error 日志；401/403/500/坏 JSON/缺字段/多字段/网络错误各一条。callFirstParty 改成收任意体后，session-check 与 session-revoke 的调用点都已改成 {grantId}，请求体字节不变；checkGrant 的调用方全仓只有市场一处，已删净。
+9 市场 recheckAccounts：属主范围是名下有发布者名的人（含已冻结）；100 个一批并有单测；known&&banned 走 markAccountBanned（幂等，只冻结 state='active'，每个名字一条审计，重复调用不重复写审计）；known&&!banned 写 active；!known 只在 last_status <> 'banned' 时写 unknown（last_status 是 NOT NULL，比较不会因 NULL 失效）；账号站不可达整轮停下谁都不冻结。与 transferPublisher（只认 last_status==='banned'）的交互方向正确。recordGrant、GRANT_LIFETIME_MS、GRANT_STALE_MS 已无引用。
+10 测试能否失败：market-moderation 新增一组在真实站点上拨 16 天、跑 identity purge、断言凭证行为 0 后封禁并跑 accounts 任务，读库验证冻结；如果把 recheck 改回按凭证问，凭证为 0 这组必挂。账号站单测里"去掉范围条件"（别的客户端用户可见）会被 otherClient 那组断言抓住；"banned 取反""不写 subject"（回填之外的正常登录路径）会被第一组抓住。
+
+验证时没跑的：e2e、build:previous 的相邻版本用例、nb-site-server 全量、governance:check。
+自己起的后台进程：无。留在 /tmp/claude-1000/review-t06-impl/probe/p.ts 一个一次性探针脚本（只读内存库，不是进程）。
+
+补注：第 10 条"会被抓住"一律是读测试断言推断的，我没有做变异检查（只读审查不改仓库文件）；做变异检查时请重点试 [2] 的那一条（subject 插入挪到拒绝分支之前）。
+
+补充（回应自检）：计划第 5 节对 market 输出 4 的合同测试，还要求两步："解封后一小时内 last_status 回 active、不自动解冻、可转让"与"账号站不可达不冻结"。新增的 describe（market-moderation.test.ts 第 666 行起）只覆盖"凭证清掉后被封仍冻结"一步，这两步在合同测试里都没有；它们只在 nb-site-market 的单测里有（解封回 active、不可达不冻结，但单测里没有 transferPublisher）。与 [1] 合并看，t06 在整站层面的验收映射缺三块：user-status 黑盒、解封后转让、账号站不可达。
+补跑结果：contract-tests 的 market-accounts.test.ts、market-moderation.test.ts（全文件）、oauth-first-party.test.ts 共 105 条全过（含原有的"作者账号被封禁后经 accounts 任务冻结发布者"那组）。
+补跑结果（续）：nb-site-identity 全量 bun test 636 条全过（43 个文件）。
