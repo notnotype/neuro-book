@@ -1,0 +1,73 @@
+【1】阻断｜机制不存在｜S3 审批卡“按工具 id 选标题与一句话”｜design.md 审批卡一节
+现象：计划写“标题与参数画法由 nb-agent-ui 的工具注册表按完整 id 查……不能就加可选 approval”，并说 canon 在 canon/web“登记审批概述”。实际三处都没有承载：(a) `agent.toolCards` 的声明只有 `{tool, presentation, title?}`，title 是静态文字，实现只有 `load()` 交组件（agent/shared/tool-card-point.ts），没有“args 算一句话”的函数位；(b) AgentApprovalWizard、AgentWizard、AgentDock 只收 `items`/`state`，没有 registry，向导是纯数据组件（AgentWizard.vue props 只有 pending、state）；(c) 书名需要查书库，向导里不能异步。所以“toolId 进 PendingApprovalView”只解决了识别，标题和一句话从哪来、谁算、谁翻译，计划没设计，却被写成“待核”。
+为什么是问题：S3 的主体工作量与合同面（新贡献字段、接收者校验、同名 .md、contributions.md 输出 28 的改写）都在这里，spec-draft 一行没提；实施者会临场发明，且 canon 要么硬塞进 agent（违反“agent 不认识别的插件”），要么再造一个点。
+核实：读 tool-card-point.ts、tool-cards.ts（接收者只把 title 填进 ToolRendererEntry.label）、AgentWizard.vue props。
+建议：由宿主算好数据，nb-agent-ui 保持纯：`PendingApprovalView` 加可选 `title?: Text`、`summary?: Text`（或 `describe`），session-host 的 pendingView 按 toolId 查一个“审批概述”登记表填；这张表由 `agent.toolCards` 实现上新增可选 `approval(args, ctx)`（同步，返回 `{title, summary}`，书名由宿主已有的作品登记表同步查，查不到写短名）提供。把这条写进 contributions.md 输出 28 与 spec-draft，并列出 `toolId` 之外 `title/summary` 对 Lab 夹具与旧宿主的缺省行为。
+【2】重要｜遗漏｜`item.tool`（显示名）在四处当给用户看的名字用，计划只改一处｜S3
+现象：`item.tool` 被用在：AgentApprovalWizard 标题（`tool==="edit"||"write"` 即“修改文件”，`tool==="shell"` 走命令画法）、AgentWizard.vue `collapsedWhat`（收起小条直接写 `item.tool`）、AgentDock.vue `summary`（“要你批准 {{tool}}”）、AgentConversationView.vue `dockAnnouncement`（读屏播报），再加 `wizard.ts rememberKey = ${tool}\n${label}`。canon 写入的显示名是 `write`，所以现在：展开写“修改文件”，收起写“write”，停靠区写“要你批准 write”。计划只改向导标题，改完会出现展开写“修改设定”、收起仍写“write”。
+更隐蔽的：`rememberKey` 用显示名分组，`nbook.canon.write` 与内置 `nbook.agent.write`（remember 都缺省时）键相同，同一批里点 canon 的“本会话都批准”会顺带把别的 `write` 页也选成 allow-session（choose 与 AgentConversationView 的停靠区补选都按它）。同理名字为 `shell`/`edit` 的任何插件工具会被画成 shell 命令卡或“修改文件”。
+为什么是问题：`toolId` 加了却不改分组键，旧撞名仍在；名字分派是根因，不是 canon 一例。
+核实：grep `\.tool\b` 于 nb-agent-ui/src/wizard.ts、vue/wizard/*.vue、AgentConversationView.vue。
+建议：把“内置的 edit/write/shell 画法”改为按 toolId 判断（无 toolId 的宿主回落显示名，保旧测试与 Lab 夹具）；`rememberKey` 优先用 toolId；收起小条、停靠区、播报都吃宿主给的 `title`，不再各自拼 `tool`。改完补一条“canon 写与内置 write 同批，点前者本会话都批准不连带后者”的用例。
+【3】重要｜被破坏的约定｜canon 结果行的标题是静态“改了设定”，对没改的调用说谎｜S3 canon/web/tool-cards.ts
+现象：计划给 `nbook.canon.write` 登记 `line` + `title: 改了设定`。接收者把 title 当 `label`（tool-cards.ts：`label: title ?? ""`），行是“标题 · summary · note”，状态只靠右边的状态图标。于是：运行中（等批准、正在写）写“改了设定”；被用户拒绝写“改了设定 · 已被你拒绝”；will-fail 写“改了设定 · 没有执行：缺少必要的信息”；出错写“改了设定 · <原因>”。feedback 的 `report_issue` 行是名词性标题（“记了一个问题”类）也有同样毛病，但这里的动作义更强，前后矛盾更刺眼。另外 `canon_write` 带 `revert` 时（结果“已还原”，details 无 `ids`）同样写“改了设定”。
+为什么是问题：条目 21 想让“人话”替代“1 次操作”，却让每一次没写成的调用也写“改了”；用户读行就会信。
+核实：读 tool-cards.ts rebuild 与 AgentToolStepRow.vue（detail = summary · note）；`failureOf` 把 denied 排除在外，所以 denied 的行尾只有 note。
+建议：标题用不带完成义的名词（“设定改动”“设定查询”），或让声明的 title 可按状态给（`{running, done}`），至少成功才写“改了”；revert 单独写“还原了设定”。把四种状态各登一个 Lab 场景。
+【4】重要｜依赖的机制不成立｜“折叠行把‘1 次操作’换成人话”靠工具卡片 title 做不到｜S3、spec-draft 新增 6 与输出 71
+现象：条目 21 的第二半说的是折叠的“过程 · 1 次操作 · 2 次请求”。这行来自 process-summary.ts `describeChain`：只有思考、读改文件数（`effects`）、`others`（成功且没碰文件的工具数）三类，没有按工具定制的口子。toolCards 的 `title` 只改展开后那一行的 label，不改这行汇总。所以按计划做完，折叠行仍是“1 次操作”，用户要展开才看到“改了设定”——正是条目 21 抱怨的“要展开两层”。计划在 spec-draft 里却写成“折叠的过程行用‘改了设定’‘查了设定’代替‘N 次操作’”，输出 71 的改写与验收都会落空。
+另：canon 的 lookup/tree/read 现在 category 是 other 的 line，不再并入 explore 的“读了 N 个文件”短语；`nbook.canon.read` 当前按显示名 `read` 落到内置 read 渲染器（只看 path，canon 没有）——登记后行为变化，计划没提。
+核实：process-summary.ts 全文；registry.ts `resolveTool` 先 toolId 后工具名；builtin-tools.ts read 的 toolNames。
+建议：二选一并写进 Spec：(a) 只承诺展开行，删掉“折叠行”一句；(b) 给 `ToolRendererEntry` 加可选 `phrase(calls)`（同 explore 的 groupPhrase 但用于 other/mutate），`describeChain` 汇总进摘要，nb-agent-ui 改动与同名 .md、process-summary 单测都要列。
+【5】重要｜边界｜“新建条目可点”在 bot 主对话里多半打不开（没有书的上下文）｜S3 CanonWriteLine
+现象：计划让每个新建条目名触发 `nbook.canon.open-entry {id}`。该命令用窗口的世界客户端开条目页（commands.ts → OPEN_PAGE_COMMAND ENTRY_PAGE；client.ts `createCanonClient(access)`，窗口没绑作品时 access 为 null，返回 `no-project`）。而这个功能的主场景恰是 bot 主对话：它没有所属的书，所以才必须写 `project` 参数，写的往往不是窗口当前绑定的那本，窗口也可能没有绑定（SessionHostDeps.project 可为 null）。条目 id 属于被写的那本书。结果：点了要么“没有绑定项目”，要么在另一本书里找不到 id。
+另外：(1) 工具结果 `details` 是 `{revision, version, ids}`，没有 project（agent-tools.ts:282），组件无从知道是哪本书；(2) `ids` 只含新建条目（修订的 idMap），改字段/删除没有，计划的“只改字段给回执入口”的参数 `open-receipt` 实为 `{revision}`（commands.ts OPEN_RECEIPT_ARGS），同样带不出书；(3) 计划说“名字与种类由组件向 canon 查”，同一个窗口客户端，同样会失败；而名字与种类其实在调用 args 的 `edits[].name/kind` 里，`#n`/`tmp:key` 可对应，无需查询。
+为什么是问题：卖点功能在最主要的场景失效，e2e 若只在“窗口绑定同一本书”下写会漏掉。
+核实：读 commands.ts、client.ts 头部、session-host.ts SessionHostDeps.project；从代码推断，未在运行时验证。
+建议：details 加 `project`（项目 id）；打开命令加可选 `project` 参数并在窗口未绑定或不同书时给出明确结果（或切换/提示）；先和开发者确认“打开别的书的条目”的行为，再定行是否可点；名字取自 args。e2e 加“窗口绑定书 A、bot 写书 B”一条。
+【6】重要｜别扭与反常｜状态栏项当“没生效”的载体：窄时先被收进“…”，且收起后悬停只写固定标题｜S4 / 待确认 1
+现象：AgentStatusBar 的收起规则（ui/agent-conversation-view.md 状态栏）：窄时先收右边、再收左边“从后往前”，宿主的项排在 `context` 之后，所以它是左边最先被收的；收起的项悬停“只有标题”（AgentStatusBar.vue `textOf`：宿主项取 `text(item.title)`），而标题是声明里的固定“人设与记忆状态”，不是当前状态。bot 的对话在右栏消息视图与书房右滑面板里，宽度本来就窄；提醒类（断线、费用告警）被特意排除在目录外“总显示、不收”，说明项目已把“有问题要用户知道”的东西划为提醒，而这个小条放进可被收、可被用户关的数据项。样式也是 `--text-2xs` 的淡灰字（`.acv-status` color text-muted），不如旁边断线、费用告警的 `--status-warning`。
+再者：用户保存人设时多半在中间编辑区的标签页，右栏可能收起；计划又明确不做保存时的编辑器提示（条目 12 的期望是“聊天面板顶上出现一条可点的提示”），所以最需要看到它的时刻看不到。
+核实：AgentStatusBar.vue（hostEntries、collapsedText、样式）与规范“可选项、次序与边”“窄时”。
+建议：(1) 至少让收起后的悬停写当前状态（给宿主项一个可选的 `summary` 文本，或把有告警的项归到“提醒”块，不收、用 warning 色）；(2) 在 390 宽与右栏 320 宽各出一张截图；(3) 和开发者确认注意力排序（ui-development 第三节第 4 条）：方案 A 的缺点计划已写“不如输入框上方显眼”，这是内容问题不是风格问题，需要拍板而不是推荐。
+【7】重要｜依赖的机制不存在｜“点了执行 /reload”没有通路，直接复用 contextCommand 会出错｜S4
+现象：计划写“组件通过 ctx 上的命令入口触发（待核）”。核实：宿主项组件只收 `{ctx}`（AgentStatusItem.vue：`<component :is="host" :ctx>`），不发 action、没有命令服务；`reload` 只在 session-host.ts 的 `contextCommand`（只作用于 `current` 会话）和输入框斜杠命令里，没有 `nbook.agent.*` 命令暴露。要点击生效必须新加通路（给宿主项一个 `action` 发射或新命令）。
+两个后果：(1) `contextCommand` 在运行中被拒（`running`）时会 `setDraft("/reload")` 并写 notice——从状态栏点击会把“/reload”塞进用户的输入框，用户没打过它；而“她正在回复”恰是人设已改最常见的时刻。(2) 多个对话窗格时 `current` 与被点的那条状态栏不一定是同一个会话（待核是否一窗一 host）。
+为什么是问题：整个 S4 的“一键生效”依赖它；plan 把 reload 的拒绝路径、并发与未知结果（`pendingContextCommand` 的复用 id）都当成现成的。
+核实：读 session-host.ts 1705–1738 与 AgentStatusItem.vue。
+建议：为状态项新开 `reloadSession(sessionId)` 入口（不带 setDraft/notice，运行中时按钮置灰或排到这一轮结束后再点），在 spec-draft 写拒绝与未知结果的行为；e2e 加“她在回复时点击”。
+【8】重要｜被破坏的约定（与事实不符）｜“出现与消失用状态栏现有的项过渡”——状态栏没有任何过渡｜S4 动效
+现象：design.md 写“动效：出现与消失用状态栏现有的项过渡；状态变化时项的文字交叉淡入”。AgentStatusBar.vue、AgentStatusItem.vue 里没有任何 `transition`/`motion` 样式（grep 为空）；空项靠 `is-empty`/`is-collapsed`（绝对定位 + visibility:hidden）不占位，出现时是宽度 0 到 N 的瞬时跳变，ResizeObserver 触发后还会重新算一遍收起集合，小条出现可能把 usage、cost 挤进“…”。开发者的长期偏好是“状态变化要有动效”，ui-development 第三节第 6 条同。
+为什么是问题：计划把动效外包给一个不存在的机制，实施时要么没动效，要么在业务插件里自己写（库做不到就改库，第二节第 3 条）。
+核实：grep transition 于 nb-agent-ui/src/vue/composer/AgentStatusBar.vue、AgentStatusItem.vue。
+建议：另开一个改 nb-agent-ui 的子任务：状态栏槽位宽度与透明度过渡（遵守 ResizeObserver 量宽：用 grid 0fr 到 1fr 或测完整宽度后过渡），更新 AgentStatusBar.md 的状态与动效清单；Lab 加“出现、消失、换文字”场景并在开发服务里点一遍。
+【9】建议｜别扭与反常｜点击后两处说法互相矛盾；小条看不出能点、点了做什么｜S4 / plan 第 9 节“不做”
+现象：计划“不让 /reload 的结果行写原因，避免两处各一份”，并承认结果线仍写“已重新读取”（memory.md 已知限制第 30 行）。可是在“读不了/frontmatter 坏/超上限”三类里，用户点小条后聊天里立刻多一条“已重新读取人设与记忆”的分隔线，而小条仍写“人设与记忆没读到”：这不是重复，是矛盾，用户会以为点没用。另外条目 12 本身抱怨“重新读取人设与记忆”不通俗，计划 spec 里仍把动作叫“重新读取”，小条文案只写“人设或记忆改过了”，没有动作词，也没写它是个可点的按钮（无图标、无悬停底、无 aria）。固定检查第 5、9 条（反馈、可达性）：结果要进 `role="status"`、状态不只靠颜色。
+建议：小条做成真正的按钮（nb-ui 的 `Button`/`IconButton` 变体或带图标的行内按钮），文案写动作与对象（如“应用新人设”，不是内部词“重新读取”），点击后到完成之间有进行中态；仍异常时把原因（三类之一）作为小条本身的文字，同时由 /reload 的结果线写一句“仍没读到”，不要写“已重新读取”（这不属于“解释内部处理”）。
+【10】建议｜接口与合同｜`will-fail` 的副文字写死“缺少必要的信息”，与码的通用含义不符；用户看不到重试｜S2 界面部分
+现象：spec-draft 新增 4：“码 will-fail 的拒绝，副文字写‘没有执行：缺少必要的信息’”，但 design.md 说 will-fail 是批准前检查的通用码（“按 permissions.md 对齐”“canon 只是第一个”）。以后第二个 precheck（例如参数值不合法）会被一句“缺少必要的信息”误导。callOutcome 只按 `code`/`by` 选 note（kernel-transcript.ts 291–301），原因文字在模型看的 `result.text` 里，不进界面。
+与现有行的区分：denied 现有四种副文字——“已被你拒绝”“已被规则拒绝”“只读模式下不可修改”“当前模式下不能修改，切换模式后再试”，加“未执行：运行已停止”。新行“没有执行：…”与“未执行：运行已停止”只差一个字（没有/未），读起来是同一类。
+重试不刷屏：denied 不计入 `failed`（toolCallPhase 为 done）也不计入 `others`（只数 success），所以连续几次被拒的调用完全不出现在折叠摘要里；展开才看得到，用户无从知道模型重试了几次，直到重复调用守卫（loop-guard，同参数同结果提醒后再停）以“模型反复发起相同的工具调用，运行已停止”收尾。可接受，但 Spec 应写明“这类被拒绝不进摘要”。
+建议：note 文案写成可对号的事实“缺少作品名，没有执行”之类，或让 will-fail 的码带子码（`will-fail:no-project`）各配一条；文案与“未执行：运行已停止”拉开；en-US 同步（locales.test 会查）。
+【11】建议｜验收映射与 UI 规矩｜Lab/英文/390、同名 .md、动效清单、静态稿都没排｜tests.md 末段
+现象：tests.md 只写“Lab：状态项与卡片各登记一个场景”。按 ui-development 第三节：(7) 状态栏是固定高 24px、单行截断的区域，审批卡的一句话也是定宽卡内的文字，必须登记英文场景并按 390 截图；(3) 动效清单要写进同名 .md；二（5）新建组件先写 .md：CanonWriteLine.vue、bots 状态项组件都是新组件，且 AgentApprovalWizard.md（现写“edit、write 显示预览……别的工具列参数”）、AgentStatusBar.md、AgentDock.md、AgentWizard.md 都要随改；第 4 条注意力排序与 design-review：状态小条与审批卡一句话属于新界面，计划没出静态稿或请设计顾问，直接实现。（现在设计顾问改派 Opus，见记忆。）
+另：Lab 场景表不全：审批卡要覆盖“长书名、多条 edits 合并、edits 太杂退成 N 项、无 toolId 宿主、within 嵌套、批量第 n/m 页”；状态项要覆盖四态与“ok 不画”；结果行要覆盖 running/denied/error/success/revert 五态。
+测试缺口：tests.md 的变异清单没有“toolId 缺失时仍是原行为”“rememberKey 不连带”“窄宽收起后悬停文字”。
+【12】建议｜待确认项前提不实｜待确认 3“以后都允许”的范围
+现象：待确认 3 写“先看 design.md 里读到的实际范围”，design.md 里没有这一节，推荐 B“不动”没有证据。另外向导已有悬停文字 `wizard.approval.allowAlwaysHint`：“写进‘我的规则’，所有作品都生效；可以在设置里改”，研究条目 19 的“范围没说明”其实是“只有悬停（触屏看不到）”。更要紧的是，加了“在《雾港》里新建……”这句之后，按钮显得是针对这本书这个动作，实际“本会话都批准”“以后都允许”记的是整个工具（hook.ts 记 `{tool, action:"allow"}`，canon 的 `subjects` 是否缩到书待核）。
+建议：先读后端 subjects 与规则，写出实际范围；如果是整个工具，宿主可以给 `remember.label`（现成的“本会话都批准 {{rule}}”按钮文案，无需新增说明文字）；如果缩到书，label 写书名。
+
+====== 汇总 ======
+条数：阻断 1（#1），重要 7（#2 至 #8），建议 4（#9 至 #12），共 12。
+
+未发现问题的方面：
+- `PendingApprovalView.toolId` 作为可选字段加入，对现有宿主与测试本身无破坏：Lab 夹具、site 的 desk-lyra、wizard.test 等构造对象不带它仍合法；`ToolCallView.toolId` 早有同样先例。问题只在“加了却没改分组键与四处显示名”（#2）。
+- en-US 与 zh-CN 的键一致性由 nb-agent-ui/src/locales.test.ts 与仓库目录检查机检，不会漏英文键（但英文长度要 Lab 场景，见 #11）。
+- 工具卡片组件加载失败有兜底（tool-cards.ts Fallback），不会拖垮会话。
+- 只读调用不被问，precheck 只对非只读做，界面侧无影响。
+
+对 4 个待确认项的判断：
+1. 载体选 A（状态项）：不同意直接推荐。A 的缺点不是“不够显眼”这种风格差，而是窄时第一个被收、收起后悬停只写固定标题、可被用户关、淡灰 2xs 字（#6），而被承载的是“人设没生效”这类错误态，项目里同类（断线、费用告警）被特意划成不收的提醒块。建议改成：A 的数据通路 + 提醒块的呈现（新增“宿主提醒”口子），或交开发者在 A/B 间拍板并带上这些代价；C 单独不够。
+2. 判据选 A（渲染后比较）：同意。“拿不到会话快照再退 B”会产生保存一次内容没变也报的误报，若退就把小条文案降成中性，不要写“改过了”。
+3. 推荐 B（不动）：前提不实（#12）。现有悬停已说“所有作品都生效”，且新的一句话会让范围显得更窄；先读清 subjects/规则范围，再决定用 `remember.label` 承载，不是“按钮旁次要文字”。
+4. 推荐 A（deny 不动内核）：同意方向。但副文字要拉开与“未执行：运行已停止”“已被规则拒绝”的区别、带原因，不写死“缺少必要的信息”（#10）；红/非红画法已满足（denied 不算失败）；折叠摘要不数它，需要在 Spec 写明。
