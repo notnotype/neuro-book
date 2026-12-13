@@ -90,9 +90,9 @@ function stateText(state: RowState): string {
 
 const nameOf = (row: PanelRow): string => props.profiles.find((profile) => profile.key === row.profile)?.name ?? t("conversation.subagents.unnamed");
 
-/** 注册表里的动作名（“读取”）；查不到时写工具名。 */
-const action = (tool: string): string => {
-    const label = actionOf?.(tool) ?? null;
+/** 注册表里的动作名（“读取”）；查不到时写工具名。有完整工具 id 时按它认（显示名撞名的插件工具不会被写成内置的）。 */
+const action = (tool: string, toolId?: string): string => {
+    const label = actionOf?.(tool, toolId) ?? null;
     return label === null ? tool : port.t(label);
 };
 
@@ -101,7 +101,7 @@ function detail(row: PanelRow): string {
     switch (row.state) {
         case "waiting": {
             const waiting = row.waitingFor;
-            if (waiting?.kind === "approval") return t("conversation.subagent.waitingApproval", {tool: action(waiting.tool)});
+            if (waiting?.kind === "approval") return t("conversation.subagent.waitingApproval", {tool: action(waiting.tool, waiting.toolId)});
             if (waiting?.kind === "question") return t("conversation.subagent.waitingAnswer", {text: waiting.text});
             if (waiting?.kind === "mode-switch") return t("conversation.subagent.waitingMode");
             return "";
@@ -111,7 +111,7 @@ function detail(row: PanelRow): string {
             const parts: string[] = [];
             if (row.tools !== undefined) parts.push(t("conversation.subagent.tools", {count: row.tools}));
             if (row.startedAt !== undefined) parts.push(duration((store?.now.value ?? row.startedAt) - row.startedAt));
-            if (row.step !== undefined) parts.push(row.step.target === undefined ? action(row.step.tool) : `${action(row.step.tool)} ${row.step.target}`);
+            if (row.step !== undefined) parts.push(row.step.target === undefined ? action(row.step.tool, row.step.toolId) : `${action(row.step.tool, row.step.toolId)} ${row.step.target}`);
             return parts.join(" · ");
         }
         case "done":

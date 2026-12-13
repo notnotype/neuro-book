@@ -13,6 +13,8 @@ import {ref, shallowRef} from "vue";
 
 import type {ProfileEntry} from "nbook/plugins/agent/shared/contracts";
 import type {TreeItem} from "nbook/plugins/agent/shared/subagents";
+import {registryWithCanonWrite} from "nbook/plugins/agent/testing/canon-write-registry";
+import {canonCatalogs} from "nbook/plugins/canon/web/text";
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {AGENT_TEXT_NAMESPACE} from "../../shared/text";
@@ -24,7 +26,7 @@ import {agentCatalogs} from "../text";
 import SubagentCard from "./SubagentCard.vue";
 import SubagentsEntry from "./SubagentsEntry.vue";
 
-const port = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs});
+const port = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs, "nbook.canon": canonCatalogs});
 const registry = createAgentViewRegistry([...builtinContributions, subagentContribution({card: SubagentCard})]);
 const NOW = 1_000_000;
 const PROFILES: ProfileEntry[] = [{key: "x.checker", name: "称谓检查", description: "", source: "test", status: "ok"}];
@@ -41,7 +43,7 @@ function item(id: string, parent: string, patch: Partial<TreeItem> = {}): TreeIt
 
 const runResult = (patch: Partial<RunResult>): RunResult => ({runId: "r1", reason: "completed", stopReason: "stop", text: "", result: null, error: null, usage: {} as never, entries: {first: 1, last: 2}, ...patch});
 
-function render(items: readonly TreeItem[], results: Readonly<Record<string, RunResult>> = {}) {
+function render(items: readonly TreeItem[], results: Readonly<Record<string, RunResult>> = {}, used: typeof registry = registry) {
     const stopped: string[] = [];
     const fetched: string[] = [];
     const store: SubagentStore = {
@@ -57,7 +59,7 @@ function render(items: readonly TreeItem[], results: Readonly<Record<string, Run
         },
     };
     const seen = createSeenErrors(0);
-    const provide = {...provideText(port), [subagentStoreKey as symbol]: store, [toolActionKey as symbol]: (tool: string) => toolActionOf(registry, tool)};
+    const provide = {...provideText(port), [subagentStoreKey as symbol]: store, [toolActionKey as symbol]: (tool: string, toolId?: string) => toolActionOf(used, tool, toolId)};
     const wrapper = mount(SubagentsEntry, {global: {provide}, props: {profiles: PROFILES, seen, results: createRunResults(() => undefined)}, attachTo: document.body});
     mounted.push(wrapper);
     return {wrapper, store, stopped, fetched};
@@ -90,6 +92,19 @@ describe("SubagentsEntry", () => {
         expect(rowOf("b1").querySelector("[data-subagent-detail]")).toBeNull();
         expect(text(rowOf("b1"), ".sa-row__name")).toBe("子代理");
         expect(text(rowOf("b1"), "[data-subagent-state]")).toBe("运行中");
+    });
+
+    it("等你批准的行：设定的写入与内置的 write 显示名相同，按完整工具 id 写各自的动作名", async () => {
+        const {wrapper} = render([
+            item("a", "root", {state: "waiting", pending: [{id: "p", kind: "approval", callId: "c", request: {tool: "nbook.agent.write"}}]}),
+            item("c", "root", {state: "waiting", pending: [{id: "p", kind: "approval", callId: "c", request: {tool: "nbook.canon.write"}}]}),
+            item("r", "root", {state: "running", step: {tool: "nbook.canon.write"}}),
+        ], {}, registryWithCanonWrite());
+        await wrapper.get("[data-subagents-entry]").trigger("click");
+        await flushPromises();
+        expect(text(rowOf("a"), "[data-subagent-detail]")).toBe("等你批准：写入");
+        expect(text(rowOf("c"), "[data-subagent-detail]")).toBe("等你批准：修改设定");
+        expect(text(rowOf("r"), "[data-subagent-detail]")).toContain("修改设定");
     });
 
     it("收口了的行打开时才取结果：完成写回复的第一行，出错写按类别的那句话；看过的出错不再亮红点", async () => {

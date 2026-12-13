@@ -32,7 +32,7 @@ const store: SubagentStore = {
 };
 provide(subagentStoreKey, store);
 const registry = createAgentViewRegistry([...builtinContributions, subagentContribution({card: SubagentCard})]);
-provide(toolActionKey, (tool) => toolActionOf(registry, tool));
+provide(toolActionKey, (tool, toolId) => toolActionOf(registry, tool, toolId));
 
 // 激活时刻早于样本里的出错：没看过，入口亮红点。
 const seen = createSeenErrors(0);

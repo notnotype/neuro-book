@@ -46,10 +46,10 @@ describe("行（输出 43）", () => {
         expect(rows.map((row) => [row.id, row.state])).toEqual([["run", "running"], ["trim", "running"], ["wait", "waiting"], ["ask", "question"], ["done", "done"], ["fin", "done"], ["err", "failed"], ["stop", "aborted"], ["int", "interrupted"], ["new", "unknown"]]);
         const [run, trim, wait, ask, done] = rows;
         // 最近一步：工具写视图认的键，地址只留最后一段。
-        expect(run).toMatchObject({tools: 7, startedAt: 500, step: {tool: "read", target: "第二章 雨夜.md"}, ended: null});
+        expect(run).toMatchObject({tools: 7, startedAt: 500, step: {tool: "read", toolId: "nbook.agent.read", target: "第二章 雨夜.md"}, ended: null});
         // 子树太大时服务端截掉动态字段：行上只写状态。
         expect(trim!.tools === undefined && trim!.startedAt === undefined && trim!.step === undefined).toBe(true);
-        expect(wait!.waitingFor).toEqual({kind: "approval", tool: "write"});
+        expect(wait!.waitingFor).toEqual({kind: "approval", tool: "write", toolId: "nbook.agent.write"});
         expect(ask!.question).toBe("周叔和周伯是同一个人吗？");
         expect(done!.ended).toEqual({runId: "r1", endedAt: 20});
     });

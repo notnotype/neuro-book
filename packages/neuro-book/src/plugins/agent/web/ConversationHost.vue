@@ -85,7 +85,7 @@ useDropTarget(viewEl, [WORKBENCH_REFERENCE_DROP], () => referenceDrop);
 
 // 子代理与后台命令卡片的数据：按宿主（这个对话位置的当前会话）一份，卡片注入，不进 ctx。
 provide(subagentStoreKey, props.host.subagents);
-provide(toolActionKey, (tool) => toolActionOf(props.registry, tool));
+provide(toolActionKey, (tool, toolId) => toolActionOf(props.registry, tool, toolId));
 
 /**
  * 头送进面板头的三列（视图的 `headTargets`）：面板头画出位置时送过去，成了标签条、浮动窗等不给位置时回到内容里。位置是工作台的

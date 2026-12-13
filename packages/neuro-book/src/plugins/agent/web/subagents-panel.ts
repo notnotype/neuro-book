@@ -41,7 +41,7 @@ function rowOf(item: TreeItem, depth: number): PanelRow {
             ended: null,
             ...(item.tools === undefined ? {} : {tools: item.tools}),
             ...(item.startedAt === undefined ? {} : {startedAt: item.startedAt}),
-            ...(item.step === undefined ? {} : {step: {tool: displayToolName(item.step.tool), ...(item.step.target === undefined ? {} : {target: shortTarget(item.step.target)})}}),
+            ...(item.step === undefined ? {} : {step: {tool: displayToolName(item.step.tool), toolId: item.step.tool, ...(item.step.target === undefined ? {} : {target: shortTarget(item.step.target)})}}),
         };
         case "waiting": {
             const waitingFor = waitingOf(item.pending?.[0]);
