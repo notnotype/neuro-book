@@ -18,6 +18,7 @@ import {NEUROBOOK_DISTRIBUTION} from "@notnotype/nb-plugin-format/neurobook";
 import {parseSignatureFile, signatureTime, signIndex, verifySignature} from "@notnotype/nb-plugin-format/signature";
 import {MARKET_LIMITS} from "@notnotype/nb-site-market-contract/constants";
 
+import {changeToken, dataVersion} from "../db-token";
 import type {MarketLog} from "../log";
 import {readMeta, writeMeta} from "../meta";
 import {buildIndex, downloadsOf, type IndexTrim} from "./index-file";
@@ -211,15 +212,6 @@ export class IndexPublisher {
 function snapshotOf(index: Uint8Array, signature: Uint8Array, generatedAtMs: number, downloads: ReadonlyMap<string, string>): Snapshot {
     const published = (bytes: Uint8Array): PublishedFile => ({bytes, etag: `"${sha256(bytes).slice(0, 32)}"`});
     return {index: published(index), signature: published(signature), indexSha256: sha256(index), generatedAtMs, downloads};
-}
-
-/** 别的连接每提交一次就变；本连接自己的提交不动它。 */
-const dataVersion = (db: Database): number => db.query<{data_version: number}, []>(`PRAGMA data_version`).get()!.data_version;
-
-/** 别的连接提交过（`others`）或本连接改过行（`total_changes`）就变。 */
-function changeToken(db: Database, others: number): string {
-    const changes = db.query<{changes: number}, []>(`SELECT total_changes() AS changes`).get()!.changes;
-    return `${String(others)}:${String(changes)}`;
 }
 
 function replaceFile(path: string, bytes: Uint8Array): void {

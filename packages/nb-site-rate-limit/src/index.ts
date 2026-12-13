@@ -53,6 +53,11 @@ export interface RateLimiterOptions {
     readonly now: () => number;
     /** 缺省 `RATE_LIMIT_MAX_SOURCES`；包内测试给小一点的值。 */
     readonly maxSources?: number;
+    /**
+     * 窗口里记着的来源数到了 `maxSources`、来的又是新来源时怎么办。缺省 `"reject"`：拒绝，保护写接口与账号。
+     * `"pass"`：放行但不记（`commit` 什么都不做）：匿名只读接口记满时拒绝所有新访客是反的；已记着的来源照常计数，/48 的合计也照常先判。
+     */
+    readonly whenFull?: "reject" | "pass";
 }
 
 /**
@@ -91,6 +96,7 @@ function keysOf(source: string): {readonly source: string; readonly prefix48: st
 export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
     const maxSources = options.maxSources ?? RATE_LIMIT_MAX_SOURCES;
     const windowMs = options.windowMs ?? RATE_LIMIT_WINDOW_MS;
+    const whenFull = options.whenFull ?? "reject";
     const prefix48Limit = options.limit * PREFIX48_LIMIT_FACTOR;
     /** 来源（IPv4 地址或 IPv6 的 /64）在本窗口里计入的请求数；它的大小就是来源数。 */
     const counts = new Map<string, number>();
@@ -118,7 +124,7 @@ export function createRateLimiter(options: RateLimiterOptions): RateLimiter {
         const prefix48Count = keys.prefix48 === null ? 0 : (prefix48Counts.get(keys.prefix48) ?? 0);
         if (prefix48Count >= prefix48Limit) return rejected();
         const count = counts.get(keys.source);
-        if (count === undefined && counts.size >= maxSources) return rejected();
+        if (count === undefined && counts.size >= maxSources) return whenFull === "pass" ? {ok: true, commit: () => {}} : rejected();
         if ((count ?? 0) >= options.limit) return rejected();
         return {
             ok: true,

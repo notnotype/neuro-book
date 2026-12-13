@@ -12,6 +12,8 @@ import {createDualRateLimiter} from "@notnotype/nb-site-rate-limit";
 
 import {recheckAccounts} from "./accounts";
 import {createMarketBff} from "./auth";
+import {createCatalogLimiter} from "./catalog/limiter";
+import {CatalogCache} from "./catalog/snapshot";
 import {Checker} from "./collect/checker";
 import type {MarketConfig} from "./config";
 import {HostedStore} from "./distribution/hosted";
@@ -25,6 +27,7 @@ import {publishedFileRoutes} from "./publish/routes";
 import {purgeMarket} from "./purge";
 import {mountAdminRoutes} from "./routes/admin";
 import {mountAuthorRoutes} from "./routes/author";
+import {mountCatalogRoutes} from "./routes/catalog";
 import type {RouteContext} from "./routes/context";
 import {readSigningKey} from "./signing-key";
 
@@ -147,6 +150,8 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
             init.log.error("market.hosted_failed", "storing package copies failed", {errorType: error instanceof Error ? error.name : typeof error});
         });
     };
+    const catalog = new CatalogCache(init.db);
+    const catalogLimiter = createCatalogLimiter(now);
     const routes: RouteContext = {
         db: init.db,
         clock: init.clock,
@@ -154,6 +159,7 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
         writeLimiter,
         clientIp,
         checker,
+        catalog,
         publish: changed,
     };
     const api = new Hono();
@@ -170,6 +176,7 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
         c.header("Cache-Control", "public, max-age=300");
         return c.json(body);
     });
+    mountCatalogRoutes(api, {db: init.db, cache: catalog, limiter: catalogLimiter, clientIp});
     mountAuthorRoutes(api, routes);
     mountAdminRoutes(api, routes);
     api.all("*", (c) => c.json({error: "not_found", message: "endpoint not found"}, 404));
@@ -210,8 +217,9 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
             purgeMarket(init.db, now());
             loginLimiter.purge();
             writeLimiter.purge();
+            catalogLimiter.sweep();
         },
-        health: () => ({...publisher.state()}),
+        health: () => ({...publisher.state(), catalogRateLimit: catalogLimiter.health()}),
         ready: () => init.db.query<{ok: number}, []>(`SELECT 1 AS ok`).get()?.ok === 1,
     };
 }

@@ -10,7 +10,7 @@ import {createRateLimiter, RATE_LIMIT_WINDOW_MS, type RateLimitDecision} from ".
 /** 一个窗口的开头，任取一个对齐的时间。 */
 const WINDOW_START = Math.floor(Date.parse("2026-11-24T12:00:00Z") / RATE_LIMIT_WINDOW_MS) * RATE_LIMIT_WINDOW_MS;
 
-function limiterAt(limit: number, options: {readonly maxSources?: number} = {}) {
+function limiterAt(limit: number, options: {readonly maxSources?: number; readonly whenFull?: "reject" | "pass"} = {}) {
     let now = WINDOW_START;
     const limiter = createRateLimiter({limit, now: () => now, ...options});
     return {
@@ -102,6 +102,19 @@ describe("来源数的上限", () => {
         expect(takeMany(limiter.take, "198.51.100.1", 3)).toEqual([true, true, false]);
         setNow(WINDOW_START + RATE_LIMIT_WINDOW_MS);
         expect(limiter.take("198.51.100.3")).toEqual(OK);
+    });
+});
+
+describe("来源数满了放行（whenFull: pass）", () => {
+    it("新来源放行但不记，已记着的来源照常计数到额度被拒", () => {
+        const {limiter} = limiterAt(2, {maxSources: 2, whenFull: "pass"});
+        expect(limiter.take("198.51.100.1")).toEqual(OK);
+        expect(limiter.take("198.51.100.2")).toEqual(OK);
+        // 第三个来源不记：连发多少次都能过，来源数不变。
+        expect(takeMany(limiter.take, "198.51.100.3", 5)).toEqual([true, true, true, true, true]);
+        expect(limiter.sources()).toBe(2);
+        expect(takeMany(limiter.take, "198.51.100.1", 2)).toEqual([true, false]);
+        expect(takeMany(limiter.take, "198.51.100.2", 2)).toEqual([true, false]);
     });
 });
 

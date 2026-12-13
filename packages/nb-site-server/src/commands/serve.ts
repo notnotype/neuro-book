@@ -95,10 +95,10 @@ export async function serve(env: Env, modules: readonly SiteModule[], log: Logge
 
         // 4. 探测连接（try 之内、受理之前）：库在上一步已经建好。
         for (const module of enabled) probes.set(module.name, openProbeDb(base.dataDir, module.name));
-        const clientAddress = createClientAddress(base.trustedProxies);
         // 测试控制入口的状态属于这一次运行；没设口令时不建，模块拿到的就是墙钟。
         const testControl = base.testControlToken === null ? undefined : createTestControl({token: base.testControlToken, scheduler, log});
         const clock = testControl?.clock ?? SYSTEM_CLOCK;
+        const clientAddress = createClientAddress(base.trustedProxies, {warn: (event, message) => log.warn(event, message), now: () => clock.now()});
         for (const module of enabled) {
             const moduleLog = log.child({module: module.name});
             let instance: ModuleInstance;

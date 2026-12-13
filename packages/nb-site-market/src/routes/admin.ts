@@ -2,9 +2,10 @@ import type {Context, Hono} from "hono";
 import {Value} from "typebox/value";
 
 import {assertAdminTxFresh} from "@notnotype/nb-site-bff";
-import {AdminReasonRequest, ApproveSourceRequest, ApproveVersionsRequest, AuditListQuery, CreateBanRequest, TransferPublisherRequest} from "@notnotype/nb-site-market-contract";
+import {AdminReasonRequest, ApproveSourceRequest, ApproveVersionsRequest, AuditListQuery, CreateBanRequest, ReplaceFeaturedRequest, TransferPublisherRequest} from "@notnotype/nb-site-market-contract";
 
 import {listAudit} from "../audit";
+import {readFeatured, replaceFeatured} from "../catalog/featured";
 import {failBff, MarketFailure, readJsonBody} from "../errors";
 import {
     addBan,
@@ -130,6 +131,20 @@ export function mountAdminRoutes(api: Hono, context: RouteContext): void {
         await bff.requireAdmin(c);
         c.header("Cache-Control", "private, no-store");
         return c.json(listNameAlerts(db));
+    });
+
+    api.get("/admin/featured", async (c) => {
+        await bff.requireAdmin(c);
+        c.header("Cache-Control", "private, no-store");
+        return c.json(readFeatured(db, context.catalog.current()));
+    });
+
+    // 精选不进索引，所以不触发发布。
+    api.put("/admin/featured", async (c) => {
+        const input = await readJsonBody(c, ReplaceFeaturedRequest);
+        const {admin, now} = await reviewer(c);
+        const body = replaceFeatured({db, now, actor: {kind: "admin", userId: admin.userId}, confirm: () => assertAdminTxFresh(db, admin, failBff)}, context.catalog, input);
+        return c.json(body);
     });
 
     api.get("/admin/audit", async (c) => {
