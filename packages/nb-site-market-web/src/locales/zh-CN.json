@@ -165,5 +165,160 @@
         "since": "{{date}} 起",
         "pluginsCount": "{{count}} 个插件",
         "kind": "发布者"
+    },
+    "console": {
+        "title": "我的插件",
+        "pageTitle": "作者控制台",
+        "navLabel": "控制台",
+        "gate": {
+            "loading": "正在确认登录状态",
+            "redirecting": "正在前往登录…",
+            "loopTitle": "登录没有生效",
+            "loopDesc": "登录回来后仍然读不到登录状态。请检查浏览器是否拒收了 Cookie，然后再试一次。",
+            "blockedTitle": "现在不能使用控制台",
+            "unavailableTitle": "暂时读不到登录状态",
+            "login": "重新登录",
+            "retry": "重试"
+        },
+        "expired": "登录已过期，请重新登录后再试，已填的内容不会丢。",
+        "reauth": "重新登录",
+        "publishers": {
+            "title": "发布者名",
+            "claimLabel": "新的发布者名",
+            "claimPlaceholder": "例如 acme",
+            "claim": "占一个",
+            "free": "空位",
+            "frozen": "已冻结",
+            "limit": "最多 {{count}} 个，已占满。"
+        },
+        "register": {
+            "title": "登记插件",
+            "needPublisher": "先占一个发布者名，才能登记插件。",
+            "idLabel": "插件 id",
+            "idPlaceholder": "发布者.名字，例如 acme.outline",
+            "repoLabel": "GitHub 仓库",
+            "repoPlaceholder": "owner/repo",
+            "submit": "登记"
+        },
+        "problem": {
+            "empty": "请填写。",
+            "segment": "只能用小写字母、数字与连字符，并以字母开头。",
+            "tooLong": "太长了。",
+            "reserved": "这个名字是保留的，不能占用。",
+            "idShape": "写成“发布者.名字”，两段各自只含小写字母、数字与连字符。",
+            "idPublisher": "发布者必须是你名下的发布者名。",
+            "repository": "写成 owner/repo，例如 acme/outline。"
+        },
+        "mine": {
+            "title": "登记的插件",
+            "empty": "还没有登记插件。",
+            "emptyHint": "先占一个发布者名，再登记仓库。",
+            "open": "管理",
+            "included": "已收录 {{count}}",
+            "pending": "待批准 {{count}}",
+            "failed": "检查不通过 {{count}}",
+            "noVersions": "还没有版本"
+        },
+        "plugin": {
+            "back": "我的插件",
+            "repository": "来源仓库",
+            "viewPublic": "查看公开页",
+            "lastCheck": "最近检查 {{time}}",
+            "neverChecked": "还没有检查过",
+            "pollingNote": "检查进行中，这一页会自动更新。",
+            "status": {
+                "checking": "检查中",
+                "unverified": "未验证",
+                "verified": "已验证",
+                "delisted": "已下架",
+                "sourcePending": "新来源待批准",
+                "sourcePendingRequested": "仓库地址改为 {{path}}，等管理员批准",
+                "sourcePendingFound": "检查发现来源变成 {{path}}，等管理员批准"
+            },
+            "transient": {
+                "source-unreachable": "上一轮检查时读不到仓库，稍后会自动再试。",
+                "rate-limited": "上一轮检查被 GitHub 限流，稍后会自动再试。"
+            },
+            "checkError": "读仓库本身失败：{{reason}}",
+            "checkNow": "立即检查",
+            "checkQueued": "已排队检查",
+            "cooldown": "{{time}} 后可再检查",
+            "changeRepo": "改仓库地址",
+            "delist": "下架插件",
+            "deleteReg": "删除登记",
+            "restore": "恢复",
+            "release": "释放登记",
+            "clearProblem": "清除副本问题",
+            "adminNote": "你在以管理员身份处理别人的插件，撤下与下架需要写理由。",
+            "waitingTitle": "等待包说明的标签",
+            "waitingTag": "{{tag}}",
+            "waitingGaveUp": "已放弃自动重试，点“立即检查”重新开始。"
+        },
+        "versions": {
+            "title": "版本",
+            "filterLabel": "按状态筛选",
+            "all": "全部",
+            "empty": "还没有版本记录。",
+            "emptyFiltered": "这个状态下没有版本。",
+            "state": {
+                "check_failed": "检查不通过",
+                "pending": "待批准",
+                "included": "已收录",
+                "refused": "已拒绝",
+                "withdrawn": "已撤下"
+            },
+            "recheck": "重新检查",
+            "withdraw": "撤下",
+            "size": "{{size}}",
+            "includedAt": "收录于 {{time}}",
+            "reason": {
+                "first": "首次发布，等管理员批准。",
+                "source": "来源变更，先批准来源。",
+                "secret": "包里疑似有密钥，管理员复核。",
+                "restore": "被撤下后恢复，等管理员批准。"
+            },
+            "failure": {
+                "source-invalid": "来源不合规。",
+                "source-not-found": "找不到来源仓库或发布。",
+                "source-unreachable": "读不到来源仓库。",
+                "checksum-mismatch": "包的校验和对不上。",
+                "info-too-large": "包说明太大。",
+                "repository-taken": "这个仓库已被别的登记占用。",
+                "worker-crashed": "检查进程异常退出，请重新检查。",
+                "resources-exceeded": "检查超出资源限制。"
+            },
+            "failureHost": "（主机 {{host}}）",
+            "finding": "疑似密钥：规则 {{rule}}，路径 {{path}}",
+            "refusedReason": "拒绝理由：{{reason}}",
+            "withdrawnReason": "撤下理由：{{reason}}",
+            "hostedProblem": "副本问题：{{problem}}"
+        },
+        "dialog": {
+            "reasonLabel": "理由",
+            "reasonOptional": "理由（可选）",
+            "reasonPlaceholder": "公开显示给作者与访客时的说明",
+            "reasonRequired": "请写理由。",
+            "withdrawTitle": "撤下版本 {{version}}？",
+            "withdrawDesc": "撤下后新用户不能再安装这个版本，已安装的不受影响。",
+            "withdrawConfirm": "撤下",
+            "delistTitle": "下架 {{id}}？",
+            "delistDesc": "下架后公开目录不再显示这个插件，已安装的不受影响。可以请管理员恢复。",
+            "delistConfirm": "下架",
+            "deleteTitle": "删除 {{id}} 的登记？",
+            "deleteDesc": "只有还没验证的登记能删除，删除后这个 id 可以重新登记。",
+            "deleteConfirm": "删除",
+            "repoTitle": "改仓库地址",
+            "repoDesc": "改后的地址要等管理员批准才生效，批准前仍用旧来源。",
+            "repoConfirm": "提交",
+            "restoreTitle": "恢复 {{id}}？",
+            "restoreDesc": "恢复后插件重新出现在公开目录。",
+            "restoreConfirm": "恢复",
+            "releaseTitle": "释放 {{id}} 的登记？",
+            "releaseDesc": "释放后这个 id 与仓库可以被重新登记。",
+            "releaseConfirm": "释放",
+            "clearTitle": "清除 {{version}} 的副本问题？",
+            "clearDesc": "确认附件没有问题后再清除。",
+            "clearConfirm": "清除"
+        }
     }
 }

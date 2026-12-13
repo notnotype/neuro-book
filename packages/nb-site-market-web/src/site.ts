@@ -36,7 +36,7 @@ export function startMarketSite(options: StartMarketSiteOptions): StartedMarketS
 
     let ctxRef: AppContext | null = null;
     const api = createMarketApi(options.fetch, {onSessionChanged: () => void ctxRef?.refreshSession()});
-    const ctx = createAppContext({api, theme, navigateExternal: options.leave});
+    const ctx = createAppContext({api, theme, navigateExternal: options.leave, sessionStorage: safeStorage(() => options.window.sessionStorage)});
     ctxRef = ctx;
     const pageSwap = createPageSwap();
     const router = createMarketRouter(options.history, pageSwap);

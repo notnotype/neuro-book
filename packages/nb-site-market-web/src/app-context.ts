@@ -31,6 +31,12 @@ export interface AppContext {
     start(): void;
     refreshSession(): Promise<void>;
     loginUrl(nextPath: string): string;
+    /**
+     * 控制台与管理区对匿名访客整页跳登录：跳之前记一笔，登录回来 `/me` 仍是匿名时（例如浏览器拒收 Cookie）
+     * 看到这笔记录就停在错误页，不再自动跳，免得来回弹。读到已登录时清掉。
+     */
+    loginRedirected(): boolean;
+    markLoginRedirect(): void;
     logout(): Promise<boolean>;
     /** 失败的文案：`code` 类按目录，其余按网络与取消。 */
     failureText(failure: MarketApiFailure): FailureText;
@@ -42,11 +48,31 @@ export function createAppContext(options: {
     readonly api: MarketApiClient;
     readonly theme: MarketTheme;
     readonly navigateExternal: (url: string) => void;
+    /** 会话级存储（`sessionStorage`）：登录跳转记录放这里；不可用时没有环保护，只会多跳一次。 */
+    readonly sessionStorage?: Storage | null;
 }): AppContext {
     const user = ref<SessionUser | null>(null);
     const account = ref<MarketMeResponse | null>(null);
     const sessionState = ref<SessionState>("loading");
     const meta = ref<MarketMetaResponse | null>(null);
+
+    const LOGIN_MARK = "nb-site-market.login-redirect";
+    const marks = options.sessionStorage ?? null;
+    const loginRedirected = (): boolean => {
+        try {
+            return marks?.getItem(LOGIN_MARK) === "1";
+        } catch {
+            return false;
+        }
+    };
+    const setLoginMark = (on: boolean): void => {
+        try {
+            if (on) marks?.setItem(LOGIN_MARK, "1");
+            else marks?.removeItem(LOGIN_MARK);
+        } catch {
+            // 浏览器禁用存储时没有环保护
+        }
+    };
 
     const LOCAL_HANDLES = new Set(["unauthenticated", "consent_required", "account_banned", "unavailable"] as const);
 
@@ -56,6 +82,7 @@ export function createAppContext(options: {
             user.value = result.value.user;
             account.value = result.value;
             sessionState.value = "authenticated";
+            setLoginMark(false);
             return;
         }
         const failure = result.failure;
@@ -127,6 +154,8 @@ export function createAppContext(options: {
         start,
         refreshSession,
         loginUrl,
+        loginRedirected,
+        markLoginRedirect: () => setLoginMark(true),
         logout,
         failureText,
     };

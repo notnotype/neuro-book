@@ -95,7 +95,9 @@ function goLogin(): void {
                     @click="ctx.theme.cycleAppearance()"
                 />
                 <template v-if="signedIn">
-                    <Button :as="RouterLink" to="/console" variant="subtle" data-market-console>{{ t("brand.console") }}</Button>
+                    <Button :as="RouterLink" to="/console" variant="subtle" icon-class="i-lucide-layout-dashboard" :aria-label="t('brand.console')" data-market-console>
+                        <span class="market-header__console-label">{{ t("brand.console") }}</span>
+                    </Button>
                     <Button v-if="isAdmin" :as="RouterLink" to="/admin" variant="ghost" class="market-header__admin" data-market-admin>{{ t("brand.admin") }}</Button>
                     <IconButton icon-class="i-lucide-log-out" :title="t('brand.logout')" :aria-label="t('brand.logout')" data-market-logout @click="ctx.logout()" />
                 </template>
@@ -131,9 +133,10 @@ function goLogin(): void {
     font-weight: var(--weight-medium);
 }
 
-/* 手机宽只留品牌、搜索、外观与账号入口：管理入口在控制台里也能进。 */
+/* 手机宽只留品牌、搜索、外观与账号入口（控制台入口只剩图标）：管理入口在控制台页里也能进。 */
 @media (max-width: 720px) {
-    .market-header__admin {
+    .market-header__admin,
+    .market-header__console-label {
         display: none;
     }
 }
