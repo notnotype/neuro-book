@@ -6,7 +6,6 @@
  * 释放未验证的登记在 `market-accounts.test.ts`，这里只测验证过的登记释放不了。
  */
 
-import {Database} from "bun:sqlite";
 import {afterAll, beforeAll, describe, expect, it} from "bun:test";
 import {mkdir, writeFile} from "node:fs/promises";
 import {join} from "node:path";
@@ -15,6 +14,7 @@ import {identityPath} from "@notnotype/nb-site-identity-contract";
 import {MARKET_AUTH_PREFIX, MARKET_LIMITS, MARKET_PATHS, type AuditItem, type Ban, type CreateBanRequest, type MarketMeResponse, type PluginDetail} from "@notnotype/nb-site-market-contract";
 
 import {startFakeGithub, type FakeGithub, type FakeRepository} from "./testing/fake-github";
+import {countFirstPartyGrants, readPublisherFreeze} from "./testing/backup";
 import {identityRequest} from "./testing/identity";
 import {fetchPublished, loginToMarket, marketApi, marketFetch, nextIp, startMarketSite, type MarketResponse, type MarketSite, type MarketUser} from "./testing/market";
 import {blockedFor, marketCommand, moderation, paired, publishedWhen, versionsIn, type Moderation} from "./testing/market-moderation";
@@ -677,23 +677,13 @@ describe("作者很久没登录市场、账号站的复核凭证早已清掉之�
         // 过 14 天凭证到期、再过 1 天宽限，账号站的清理任务把凭证行删掉：之后拿凭证问不出任何东西，只能按用户 id 问。
         await stage.market.site.advanceClock(16 * 24 * 3_600_000);
         if ((await stage.market.site.runJob("identity", "purge")).status !== 200) throw new Error("identity purge failed");
-        const identityDb = new Database(join(stage.market.dataDir, "identity.db"), {readonly: true});
-        try {
-            grantsAfterPurge = identityDb.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_grant`).get()!.n;
-        } finally {
-            identityDb.close();
-        }
+        grantsAfterPurge = countFirstPartyGrants(stage.market.dataDir);
         const response = await identityRequest(stage.market.site.url, identityPath.adminUserAction(mia.userId, "ban"), {method: "POST", jar: stage.market.admin.accountJar, from: nextIp()});
         if (response.status !== 200) throw new Error(`ban answered ${String(response.status)}`);
         job = await stage.market.site.runJob("market", "accounts");
         // 拨过的是模块的时钟，账号站库用的 id_token 仍按真实时间签发，市场验它时按拨过的时间算：拨了之后没法再登录市场，
         // 所以直接读市场库里发布者的状态，不经过市场的会话。
-        const marketDb = new Database(join(stage.market.dataDir, "market.db"), {readonly: true});
-        try {
-            publisher = marketDb.query<{state: string; frozen_reason: string | null}, []>(`SELECT state, frozen_reason FROM publishers WHERE name = 'mallow'`).get();
-        } finally {
-            marketDb.close();
-        }
+        publisher = readPublisherFreeze(stage.market.dataDir, "mallow");
     }, SETUP_MS);
 
     it("前提：账号站里已经没有这个作者的凭证行", () => {
