@@ -100,15 +100,15 @@ describe("预设的文件核对", () => {
         const reasons = new Map(reports.map((report) => [report.preset as string, report.reason as string]));
         expect([...reasons.keys()].sort()).toEqual(cases.slice(1).map(([id]) => id).sort());
         expect(Object.fromEntries([...reasons].map(([id, reason]) => [id, reason.split("：")[0]]))).toEqual({
-            "linked.bad": "a/persona.md 不是插件包里的普通文件",
-            "good.missing": "a/nope.md 不是插件包里的普通文件",
+            "linked.bad": "a/persona.md 不存在，或不是插件包里的普通文件",
+            "good.missing": "a/nope.md 不存在，或不是插件包里的普通文件",
             "big.bad": expect.stringContaining("a/persona.md 有"),
             "good.extension": "头像要是 png、jpg、jpeg、webp 图片",
             "crowded.bad": "记忆种子 seed",
             "heavy.avatar": expect.stringContaining("a/avatar.png 有"),
             "seedheavy.bad": "记忆种子 seed",
             "seedlink.bad": "记忆种子 seed",
-            "nobody.bad": "a/persona.md 不是插件包里的普通文件",
+            "nobody.bad": "a/persona.md 不存在，或不是插件包里的普通文件",
         });
         // 诊断带出是哪个字段不合，构建期的核对用同一份规则、同样指明字段（bots.md 输出 27）。
         expect(Object.fromEntries(reports.map((report) => [report.preset, report.field]))).toEqual({
