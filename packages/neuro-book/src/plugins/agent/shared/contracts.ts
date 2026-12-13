@@ -260,6 +260,18 @@ export interface OwnerContact {
 export type OwnerContactsState = {readonly kind: "loading"} | {readonly kind: "ready"} | {readonly kind: "failed"; readonly code: string};
 
 /**
+ * 归属插件给一个联系人的会话挂的提醒（docs/specs/agent/conversation.md 输出 74）：宿主画在对话状态栏的提醒块里。`action` 的种类由宿主
+ * 认，目前只有 `reload`（等价 `/reload`，重取人设与记忆）；归属插件不执行它，也不知道点没点。
+ */
+export interface OwnerReminder {
+    /** 在这个联系人的提醒里唯一；提醒消失再出现算新的一次。 */
+    readonly id: string;
+    /** 短句，状态栏窄时要放得下。 */
+    readonly text: string;
+    readonly action?: {readonly kind: "reload"; readonly label: string};
+}
+
+/**
  * 归属插件的实现。`contacts`、`state` 是响应式的值（浏览器一侧给 Vue 的 ref；共用合同不带 Vue 类型，写成只读的 `value`），消息视图与
  * 视图的计数在计算里读它们。
  */
@@ -268,6 +280,11 @@ export interface SessionOwnerProvider {
     readonly state: {readonly value: OwnerContactsState};
     /** 重读联系人（读不到时的“重试”）。 */
     reload(): void;
+    /**
+     * 这个联系人的会话上此刻要显示的提醒（conversation.md 输出 74）。响应式：在 Vue 的计算里读，读到的 `ref` 变了宿主跟着重画。可选：
+     * 没有它的提供者没有提醒。
+     */
+    reminders?(ownerId: string): readonly OwnerReminder[];
     /**
      * 取这个联系人的主对话（建或持有），交回会话 id。失败带 `unavailable` 时是归属插件标明的“联系人不能用”与原因文字：聊天区按不能用
      * 处理（同联系人带 `unavailable` 的盖层），不当成普通的打开失败。

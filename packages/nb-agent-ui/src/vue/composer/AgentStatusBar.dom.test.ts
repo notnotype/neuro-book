@@ -289,3 +289,91 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
         }
     });
 });
+
+describe("AgentStatusBar 的宿主提醒（ui/agent-conversation-view.md 状态栏“宿主提醒”，验收 51）", () => {
+    const apply = {id: "persona", text: "人设改过了", action: {label: "应用"}};
+    const memory = {id: "memory", text: "记忆有 2 处问题"};
+    const mountWith = (reminders: AgentConversationContext["reminders"]) => mount(AgentStatusBar, {props: {ctx: {...createAgentContext({usage, session: SESSION}), ...(reminders === undefined ? {} : {reminders})}, registry}, attachTo: document.body, global: {stubs: {TransitionGroup: false}}});
+    const withReminders = (view: ReturnType<typeof mountWith>, reminders: AgentConversationContext["reminders"]) => view.setProps({ctx: {...createAgentContext({usage, session: SESSION}), ...(reminders === undefined ? {} : {reminders})}});
+    const settleFrames = async () => {
+        await flushPromises();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        await flushPromises();
+    };
+
+    it("一直为空（不给或给空数组）：提醒块里没有任何宿主提醒的元素，读屏播报区仍在", () => {
+        for (const reminders of [undefined, []]) {
+            const view = mountWith(reminders);
+            expect(view.find("[data-status-reminder]").exists()).toBe(false);
+            expect(view.find("[data-status-reminders]").exists()).toBe(false);
+            expect(view.find("[role='status'][data-status-live]").exists()).toBe(true);
+        }
+    });
+
+    it("两块都在提醒块里、各有 data-status-reminder；带动作的是按钮、点击发出它的 id，不带动作的不是按钮、点了没有事", async () => {
+        const view = mountWith([apply, memory]);
+        expect(view.findAll("[data-status-reminders] [data-status-reminder]").map((node) => node.attributes("data-status-reminder"))).toEqual(["persona", "memory"]);
+        expect(view.get("[data-status-reminder='persona'] button[data-status-reminder-action]").text()).toBe("人设改过了应用");
+        expect(view.find("[data-status-reminder='memory'] button").exists()).toBe(false);
+        expect(view.get("[data-status-reminder='memory']").text()).toBe("记忆有 2 处问题");
+        await view.get("[data-status-reminder='memory']").trigger("click");
+        expect(view.emitted("actReminder")).toBeUndefined();
+        await view.get("[data-status-reminder-action]").trigger("click");
+        expect(view.emitted("actReminder")).toEqual([["persona"]]);
+    });
+
+    it("禁用与忙碌：按钮 aria-disabled、忙碌时 aria-busy，点击都不发出、不排队", async () => {
+        const view = mountWith([{...apply, action: {label: "应用", disabled: true}}]);
+        const button = () => view.get("[data-status-reminder-action]");
+        expect(button().attributes("aria-disabled")).toBe("true");
+        await button().trigger("click");
+        expect(view.emitted("actReminder")).toBeUndefined();
+        await withReminders(view, [{...apply, action: {label: "应用", busy: true}}]);
+        expect(button().attributes("aria-busy")).toBe("true");
+        expect(button().attributes("aria-disabled")).toBe("true");
+        await button().trigger("click");
+        // 恢复可用之后点一次才发：之前的点击没有排队。
+        await withReminders(view, [apply]);
+        expect(view.emitted("actReminder")).toBeUndefined();
+        expect(button().attributes("aria-disabled")).toBeUndefined();
+        await button().trigger("click");
+        expect(view.emitted("actReminder")).toEqual([["persona"]]);
+    });
+
+    it("出现时播报提醒的文字、消失时播报“已处理”；消失之后不再画；提醒块因宿主提醒而存在，也随它们走完而撤", async () => {
+        const view = mountWith(undefined);
+        const live = () => view.get("[data-status-live]").text();
+        await withReminders(view, [apply]);
+        expect(live()).toBe("人设改过了");
+        expect(view.find("[data-status-reminders]").exists()).toBe(true);
+        await withReminders(view, []);
+        expect(live()).toBe("已处理");
+        await settleFrames();
+        expect(view.find("[data-status-reminder]").exists()).toBe(false);
+        expect(view.find("[data-status-reminders]").exists()).toBe(false);
+    });
+
+    it("按钮有焦点时它消失：发出 focusComposer，让输入框接走焦点；焦点不在它上面时不发", async () => {
+        const view = mountWith([apply]);
+        (view.get("[data-status-reminder-action]").element as HTMLElement).focus();
+        expect(document.activeElement).toBe(view.get("[data-status-reminder-action]").element);
+        await withReminders(view, []);
+        await settleFrames();
+        expect(view.emitted("focusComposer")).toHaveLength(1);
+
+        const other = mountWith([apply]);
+        const input = document.createElement("textarea");
+        document.body.append(input);
+        input.focus();
+        await withReminders(other, []);
+        await settleFrames();
+        expect(other.emitted("focusComposer")).toBeUndefined();
+    });
+
+    it("与断线、费用告警并列、不收起：状态栏里三类提醒同时在", () => {
+        const view = mount(AgentStatusBar, {props: {ctx: {...createAgentContext({usage: {...usage, costState: "warned"}, session: SESSION, connection: {status: "disconnected"}}), reminders: [apply]}, registry}, attachTo: document.body, global: {stubs: {TransitionGroup: false}}});
+        expect(view.find("[data-status-cost-warned]").exists()).toBe(true);
+        expect(view.find("[data-status-connection]").exists()).toBe(true);
+        expect(view.find("[data-status-reminder='persona']").exists()).toBe(true);
+    });
+});

@@ -578,6 +578,24 @@ export type ConnectionView = {
 };
 
 /**
+ * 宿主给的提醒（docs/specs/ui/agent-conversation-view.md 的“状态栏”宿主提醒）：画在状态栏的提醒块里，与断线、费用告警并列。
+ * 有 `action` 时整块是一个按钮，点击发 `reminder.act`；动作是什么、做不做由宿主定，视图只画与转发。
+ */
+export type HostReminderView = {
+    /** 在这一个数组里唯一；视图按它判断出现与消失、对读屏播报。 */
+    id: string;
+    /** 短句：窄宽下要放得下，不换行。 */
+    text: string;
+    action?: {
+        label: string;
+        /** 宿主此刻不让做（例如运行中）：按钮仍在、读作禁用，点击无效、不排队。 */
+        disabled?: boolean;
+        /** 动作在进行中：显示忙碌，点击无效。 */
+        busy?: boolean;
+    };
+};
+
+/**
  * 面板数据按面板 id 分区。各面板在 S7 实现时各自收窄自己的那一份；
  * 分区而不是逐个写死字段，是为了让插件登记的面板和内置面板走同一条路。
  */
@@ -654,6 +672,8 @@ export type AgentConversationContext = {
     composer: ComposerView;
     usage: UsageSummaryView;
     connection: ConnectionView;
+    /** 宿主提醒（见 `HostReminderView`）；不给等于空。 */
+    reminders?: readonly HostReminderView[];
     panels: PanelsView;
     /** 宿主提供的当前时间（毫秒）。视图不自己计时，运行中的用时按它计算。 */
     now: number;
@@ -763,6 +783,8 @@ export type BuiltinAgentViewAction =
     // 恢复
     | {type: "availability.act"; action: string}
     | {type: "connection.reconnect"}
+    // 宿主提醒的动作（`HostReminderView.action`）
+    | {type: "reminder.act"; id: string}
     // 状态栏：右键菜单里勾选一项、打开设置（宿主改用户设置、打开设置分区）
     | {type: "statusLine.toggle"; id: string}
     | {type: "statusLine.openSettings"}

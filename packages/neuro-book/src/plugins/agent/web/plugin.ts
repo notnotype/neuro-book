@@ -498,6 +498,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     return contact === undefined ? null : {name: contact.name, ...(contact.avatar === undefined ? {} : {avatar: contact.avatar})};
                 },
                 seenOf: (owner) => providerOf(owner.plugin)?.contacts.value.find((candidate) => candidate.id === owner.id)?.seenSeq ?? null,
+                reminders: (owner) => providerOf(owner.plugin)?.reminders?.(owner.id) ?? [],
             };
             /** 会话树的根有没有归属（这个会话本身，或它的祖先链里的根）：`focus-session` 据此决定打开到消息视图。读不到时当成没有，照旧。 */
             const ownedTree = async (id: string): Promise<boolean> => {

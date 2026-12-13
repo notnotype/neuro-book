@@ -16,7 +16,7 @@ import type {ComputedRef, ShallowRef} from "vue";
 import {createAgentContext, createKernelTranscript} from "@notnotype/nb-agent-ui";
 import {decodeTarget, findPromptLinks, pathPart} from "@notnotype/nb-markdown";
 import type {KernelNotice, KernelQueued} from "@notnotype/nb-agent-ui";
-import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, AgentViewAction, ApprovalPreviewView, ComposerEffortView, ComposerGroupView, ComposerIcon, ComposerModelView, BranchView, ComposerRoleView, ContextInspectionView, EditingView, HostReminderView, KernelAnchor, KernelIssuer, MessageView, SessionTreeNodeView, SessionTreeView, KernelTranscript, PendingInputView, PendingQuestionView, SystemPromptView} from "@notnotype/nb-agent-ui";
 import type {RemoteClient} from "@notnotype/nb-runtime/remote";
 import type {Text} from "@notnotype/nb-ui/text";
 import {isText, isTextRef} from "@notnotype/nb-ui/text";
@@ -37,7 +37,7 @@ import {AGENT_MODE_NAMES, AGENT_MODES_EXTENSION, MODE_SWITCH_KIND} from "../shar
 import type {AgentMode, ModeSwitchRequest, Rule} from "../shared/permissions";
 import {rulesToRemember} from "./permission-rules";
 import type {SettingWriteResult} from "nbook/shared/settings";
-import type {ProfileEntry} from "../shared/contracts";
+import type {OwnerReminder, ProfileEntry} from "../shared/contracts";
 import {modelNeedsText} from "./profile-view";
 import {MODEL_KEYS, modelNotice} from "./model-notice";
 import type {ModelFailure, ModelNoticeInput} from "./model-notice";
@@ -317,6 +317,8 @@ export interface SessionOwners {
     identity(owner: SessionOwner): {readonly name: string; readonly avatar?: string} | null;
     /** 这个联系人“看到”的位置；归属插件不在、没有这个联系人、未读还没数完时为 null。读的是响应式数据。 */
     seenOf(owner: SessionOwner): number | null;
+    /** 归属插件给这个联系人的会话挂的提醒（conversation.md 输出 74）；归属插件不在或没有这个口子时为空。读的是响应式数据。可选：不给等于没有。 */
+    reminders?(owner: SessionOwner): readonly OwnerReminder[];
     /**
      * 只有编辑区页面的宿主给：有归属的会话不在这里开，交给它（打开到消息视图），等它打开完或失败。页面没有联系人列表，也不记“看到”。
      */
@@ -1708,7 +1710,11 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
      * 再执行一次用同一个指令 id（按会话与命令记），服务端其实受理过的就按受理记录重放，不会写第二条线。
      */
     let pendingContextCommand: {readonly session: string; readonly name: "reload" | "clear"; readonly commandId: string} | null = null;
-    async function contextCommand(name: "reload" | "clear"): Promise<void> {
+    /**
+     * `fromInput` 为假（状态栏提醒的动作）时不碰输入框：成功不清草稿，被拒也不把 `/reload` 放回去，只给与命令相同的通知文字
+     * （输出 65、74）；输入框里正写着的话不受影响。
+     */
+    async function contextCommand(name: "reload" | "clear", fromInput = true): Promise<void> {
         const target = current;
         notice = null;
         if (target === null) {
@@ -1716,7 +1722,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             bump();
             return;
         }
-        setDraft("");
+        if (fromInput) setDraft("");
         bump();
         const reuse = pendingContextCommand !== null && pendingContextCommand.session === target.id && pendingContextCommand.name === name;
         const id = reuse ? pendingContextCommand!.commandId : commandId();
@@ -1729,12 +1735,40 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (unknown) {
             notice = agentText(name === "reload" ? "conversation.reload.unknown" : "conversation.clear.unknown");
         } else {
-            setDraft(`/${name}`);
+            if (fromInput) setDraft(`/${name}`);
             const keys = name === "reload" ? RELOAD_REJECT_KEYS : CLEAR_REJECT_KEYS;
             const key = keys[result.code as keyof typeof keys];
             notice = key === undefined ? agentText("conversation.history.failed", {code: result.code}) : agentText(key);
         }
         bump();
+    }
+
+    /** 状态栏提醒的动作在进行中：同一块不重复触发，按钮显示忙碌（输出 74）。 */
+    let reminderRunning = false;
+    /** 提醒的动作（输出 74）：现在只有“重新载入”，走与 `/reload` 同一条宿主命令，日志里留下的一样；运行中被拒时给命令的通知文字。 */
+    async function actOnReminder(id: string): Promise<void> {
+        const target = current;
+        if (target === null || reminderRunning) return;
+        const reminder = remindersOf(target).find((item) => item.id === id);
+        if (reminder?.action === undefined) return;
+        reminderRunning = true;
+        bump();
+        try {
+            await contextCommand("reload", false);
+        } finally {
+            reminderRunning = false;
+            bump();
+        }
+    }
+    /** 这个会话的归属插件此刻给的提醒；提供者抛错时记诊断、当作没有（提醒只是提示，不让对话打不开）。 */
+    function remindersOf(target: Current): readonly OwnerReminder[] {
+        if (target.owner === null || target.owner === undefined || deps.owners?.reminders === undefined) return [];
+        try {
+            return deps.owners.reminders(target.owner);
+        } catch (error) {
+            deps.report("conversation-reminders-failed", `reminders of ${target.owner.plugin}/${target.owner.id}: ${error instanceof Error ? error.message : String(error)}`);
+            return [];
+        }
     }
 
     /** `sessionId`：事项所在的会话（停靠区里后代的事项）；缺省是当前会话。 */
@@ -2341,6 +2375,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             case "link.open":
                 deps.openLink(action.href);
                 return;
+            case "reminder.act":
+                await actOnReminder(action.id);
+                return;
             case "availability.act": {
                 const modelCard = modelNotice(noticeInput());
                 if (modelCard !== null && action.action === modelCard.action.id) deps.openSettings(modelCard.target);
@@ -2419,6 +2456,12 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const model = (meta?.model ?? null) as {ok: true; id: string; contextWindow: number; efforts: readonly string[]; reasoning?: ModelReasoning; effectiveEffort?: string | null; effortSource?: EffortSource | null; role?: string; defaultEffort?: string} | ({ok: false} & ModelFailure) | null;
         const usage = target?.transcript.usage();
         const run = target?.transcript.run();
+        // 归属插件的提醒（输出 74）：运行中照常显示、动作禁用（重新载入在运行中会被拒，与 /reload 一致）；动作在进行中时显示忙碌。
+        const hostReminders = target === null ? [] : remindersOf(target).map((item): HostReminderView => ({
+            id: item.id,
+            text: item.text,
+            ...(item.action === undefined ? {} : {action: {label: item.action.label, ...(run !== undefined && run.status !== "idle" ? {disabled: true} : {}), ...(reminderRunning ? {busy: true} : {})}}),
+        }));
         const warnCost = deps.warnCost();
         const models = deps.models();
         const roles = (deps.roles() ?? []).map((role): ComposerRoleView => ({
@@ -2526,6 +2569,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 costState: warnCost > 0 && usage.cost >= warnCost ? "warned" : usage.unpriced > 0 ? "unpriced" : "ok",
             },
             now,
+            ...(hostReminders.length === 0 ? {} : {reminders: hostReminders}),
             // 有归属的会话画按天与未读的线（agent/conversation.md 输出 55）；普通会话不给，画面不变。
             ...(target !== null && target.owner !== null && target.owner !== undefined ? {dividers: {day: true, unreadFrom: unreadMark?.sessionId === target.id ? unreadMark.from ?? null : null}} : {}),
         });

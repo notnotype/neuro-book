@@ -81,7 +81,12 @@ const usage = {contextTokens: 16_300, contextLimit: 128_000, totalTokens: 162_40
 const session = {id: "s1", title: "第三章节奏调整", summary: "", profileName: "主创", profileIcon: "i-lucide-feather", archived: false, summaryState: "idle" as const};
 const withModel = {effectiveModel: "Claude Sonnet", thinking: "low", thinkingLevels: ["low", "medium", "high"]};
 
-/** 场景 id 以 `narrow` 开头的把状态栏放进 280px 宽里（`AgentStatusBarFixture.vue`），看右边从前往后收。 */
+const personReminder = {id: "persona", text: "星璃的人设改过了", action: {label: "应用"}};
+const memoryReminder = {id: "memory", text: "记忆有 2 处待整理"};
+const personReminderEn = {id: "persona", text: "Lyra's persona was edited", action: {label: "Apply"}};
+const memoryReminderEn = {id: "memory", text: "2 memory issues need attention"};
+
+/** 场景 id 以 `narrow` 开头的把状态栏放进 280px 宽里、以 `phone` 开头的放进 390px（`AgentStatusBarFixture.vue`），含 `-en` 的换英文界面；看右边从前往后收与提醒的省略。 */
 export const agentStatusBarScenes: LabFixtureDefinition<typeof AgentStatusBar>["scenes"] = [
     {id: "idle", label: "空闲", input: {props: {ctx: createAgentContext({session, usage})}}},
     {id: "running", label: "运行中", input: {props: {ctx: createAgentContext({session, usage, now: 72_000, run: {status: "running", phase: "生成中", startedAt: 0}})}}},
@@ -91,5 +96,14 @@ export const agentStatusBarScenes: LabFixtureDefinition<typeof AgentStatusBar>["
     {id: "narrow", label: "右栏窄（280px）：模型、用量、费用三项，从前往后收进悬停，费用最后收", input: {props: {ctx: createAgentContext({session, usage, composer: withModel}), statusLine: {order: ["model", "usage", "cost"], visible: {model: true}}}}},
     {id: "no-session", label: "没选会话：数据项都不画", input: {props: {ctx: createAgentContext({usage}), statusLine: {}}}},
     {id: "left-usage", label: "用量换到左边、在等回答：用量画在上下文后面，提醒跟在后面", input: {props: {ctx: createAgentContext({session, usage, composer: withModel, run: {status: "waiting", phase: ""}}), statusLine: {side: {usage: "left"}, visible: {model: true}}}}},
+    {id: "narrow-reminder-both-en", label: "右栏窄（280px、英文）：两条提醒放不下，宿主提醒那一块文字省略、动作与数据项仍在", input: {props: {ctx: createAgentContext({session, usage, reminders: [personReminderEn, memoryReminderEn]})}}},
     {id: "narrow-left-usage", label: "右栏窄（280px）、用量在左边、在等回答：先收右边，再收左边的用量；提醒不收", input: {props: {ctx: createAgentContext({session, usage, composer: withModel, run: {status: "waiting", phase: ""}}), statusLine: {side: {usage: "left"}, visible: {model: true}}}}},
+    {id: "reminder-person", label: "宿主提醒：人设改过了，动作可点", input: {props: {ctx: createAgentContext({session, usage, reminders: [personReminder]})}}},
+    {id: "reminder-both", label: "宿主提醒：人设与记忆两条并排", input: {props: {ctx: createAgentContext({session, usage, reminders: [personReminder, memoryReminder]})}}},
+    {id: "reminder-running", label: "宿主提醒：运行中动作禁用", input: {props: {ctx: createAgentContext({session, usage, now: 72_000, run: {status: "running", phase: "生成中", startedAt: 0}, reminders: [{...personReminder, action: {label: "应用", disabled: true}}]})}}},
+    {id: "reminder-busy", label: "宿主提醒：动作进行中", input: {props: {ctx: createAgentContext({session, usage, reminders: [{...personReminder, action: {label: "应用", busy: true}}]})}}},
+    {id: "reminder-memory-only", label: "宿主提醒：只有记忆提醒、没有动作", input: {props: {ctx: createAgentContext({session, usage, reminders: [memoryReminder]})}}},
+    {id: "reminder-both-en", label: "宿主提醒（英文）：两条并排", input: {props: {ctx: createAgentContext({session, usage, reminders: [personReminderEn, memoryReminderEn]})}}},
+    {id: "phone-reminder-both", label: "390 宽：两条提醒并排，数据项先收、提醒不收、放不下时文字省略", input: {props: {ctx: createAgentContext({session, usage, composer: withModel, reminders: [personReminder, memoryReminder]}), statusLine: {visible: {model: true}}}}},
+    {id: "phone-reminder-both-en", label: "390 宽（英文）：两条提醒并排，文字省略", input: {props: {ctx: createAgentContext({session, usage, composer: withModel, reminders: [personReminderEn, memoryReminderEn]}), statusLine: {visible: {model: true}}}}},
 ];

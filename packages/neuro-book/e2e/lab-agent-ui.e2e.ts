@@ -963,6 +963,37 @@ test.describe("状态栏的可选项（docs/specs/agent/conversation.md 输出 4
         await expect(page.locator(".nb-ui-tooltip-surface")).toContainText(/^162\.4k · .*\$0\.07 · Claude Sonnet/u);
     });
 
+    test("宿主提醒（agent-conversation-view.md 验收 51）：并排显示、动作可点；运行中动作禁用；窄时提醒不收、文字省略、不挤掉上下文", async ({page}) => {
+        const reminder = (id: string) => page.locator(`[data-agent-status] [data-status-reminder="${id}"]`);
+        const action = (id: string) => reminder(id).locator("[data-status-reminder-action]");
+
+        await openScene(page, "AgentStatusBar", "reminder-both", "desktop");
+        await expect(reminder("persona")).toContainText("星璃的人设改过了");
+        await expect(reminder("memory")).toContainText("记忆有 2 处待整理");
+        await expect(action("persona")).toHaveText("应用");
+        await expect(action("persona")).not.toHaveAttribute("aria-disabled", "true");
+        await expect(reminder("memory").locator("[data-status-reminder-action]")).toHaveCount(0);
+        const first = await box(page, "[data-status-reminder='persona']");
+        const second = await box(page, "[data-status-reminder='memory']");
+        expect(first.x + first.width).toBeLessThanOrEqual(second.x + TOLERANCE_PX);
+
+        await openScene(page, "AgentStatusBar", "reminder-running", "desktop");
+        await expect(action("persona")).toHaveAttribute("aria-disabled", "true");
+        await openScene(page, "AgentStatusBar", "reminder-busy", "desktop");
+        await expect(action("persona")).toHaveAttribute("aria-busy", "true");
+
+        // 280px、英文：提醒放不下时右边的数据项收进“…”、上下文留着，提醒那一块不超出状态栏，被截的文字以省略号收尾。
+        await openScene(page, "AgentStatusBar", "narrow-reminder-both-en", "desktop");
+        await expect(page.locator("[data-status-more]")).toBeVisible();
+        await expect(action("persona")).toBeVisible();
+        await expect(item(page, "context")).toBeVisible();
+        const bar = await box(page, "[data-agent-status]");
+        const group = await box(page, "[data-status-host-reminders]");
+        expect(group.x + group.width).toBeLessThanOrEqual(bar.x + bar.width + TOLERANCE_PX);
+        const clipped = await page.locator("[data-status-host-reminders]").evaluate((node) => node.scrollWidth > node.clientWidth);
+        expect(clipped).toBe(true);
+    });
+
     test("右键弹勾选菜单，勾一项发 statusLine.toggle，最后一项发 statusLine.openSettings", async ({page}) => {
         await openScene(page, "AgentConversationView", "status-line");
         await page.locator("[data-agent-status]").click({button: "right", position: {x: 20, y: 10}});

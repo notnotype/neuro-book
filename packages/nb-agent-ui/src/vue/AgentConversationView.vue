@@ -631,6 +631,8 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
             @inspect="openInspector"
             @toggle="(id: string) => emit('action', {type: 'statusLine.toggle', id})"
             @open-settings="emit('action', {type: 'statusLine.openSettings'})"
+            @act-reminder="(id: string) => emit('action', {type: 'reminder.act', id})"
+            @focus-composer="focusComposer"
         />
         <FloatingWindow
             ref="inspectorWindow"

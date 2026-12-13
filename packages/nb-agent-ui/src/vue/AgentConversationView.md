@@ -76,7 +76,7 @@ type AgentConversationViewProps = {
     composerLayout?: "stacked" | "inline";
     /** 输入框下面的状态栏。默认 false。 */
     statusBar?: boolean;
-    /** 用户的状态栏设置（显隐与次序，见 AgentStatusBar）；给了才有右键菜单，菜单发 `statusLine.toggle {id}`、`statusLine.openSettings` 两个 action。 */
+    /** 用户的状态栏设置（显隐与次序，见 AgentStatusBar）；给了才有右键菜单，菜单发 `statusLine.toggle {id}`、`statusLine.openSettings` 两个 action。宿主提醒（`ctx.reminders`）的动作发 `reminder.act {id}`，见 AgentStatusBar 的“宿主提醒”。 */
     statusLine?: StatusLineSetting;
     /** 顶层会话时头的左边放新建按钮。默认 false。 */
     newSession?: boolean;

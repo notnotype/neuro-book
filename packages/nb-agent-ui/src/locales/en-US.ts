@@ -463,6 +463,7 @@ export default {
         costWarned: "Over the warning line",
         connecting: "Reconnecting",
         disconnected: "Disconnected",
+        reminderHandled: "Handled",
         free: "Free",
         unpriced: "This model has no price, so the cost limit doesn't apply to it",
         detail: "Input {{input}}, output {{output}}, cache read {{cacheRead}}, cache write {{cacheWrite}}",

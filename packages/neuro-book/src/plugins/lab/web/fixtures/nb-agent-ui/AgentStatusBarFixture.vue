@@ -7,13 +7,14 @@ import {labAgentRegistry, provideLabAgentHost} from "./host";
 
 const props = defineProps<LabFixtureProps>();
 
-provideLabAgentHost();
+// 场景 id 含 `-en` 的换英文界面；`narrow` 开头的框宽 280px，`phone` 开头的 390px。
+provideLabAgentHost({}, () => props.scene.includes("-en") ? "en-US" : "zh-CN");
 const subject = useLabSubject<typeof AgentStatusBar>(() => props.input, []);
 const registry = labAgentRegistry();
 </script>
 
 <template>
-    <div :class="props.scene.startsWith('narrow') ? 'w-[280px]' : 'w-full'">
+    <div :class="props.scene.startsWith('narrow') ? 'w-[280px]' : props.scene.startsWith('phone') ? 'w-[390px]' : 'w-full'">
         <AgentStatusBar data-lab-subject class="w-full" v-bind="subject.bindings.value" :registry="registry" />
     </div>
 </template>

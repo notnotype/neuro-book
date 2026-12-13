@@ -455,6 +455,7 @@ export default {
         costWarned: "超过告警线",
         connecting: "正在重连",
         disconnected: "连接断开",
+        reminderHandled: "已处理",
         free: "免费",
         unpriced: "此模型没有单价，费用上限对它无效",
         detail: "输入 {{input}}，输出 {{output}}，缓存读 {{cacheRead}}，缓存写 {{cacheWrite}}",

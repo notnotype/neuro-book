@@ -9,7 +9,7 @@
 
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 
-import type {OwnerContact, SessionOwnerProvider} from "../shared/contracts";
+import type {OwnerContact, OwnerReminder, SessionOwnerProvider} from "../shared/contracts";
 
 /** 交给消息视图的联系人：`pinnedAt` 必有。 */
 export type ShownContact = OwnerContact & {readonly pinnedAt: number | null};
@@ -21,6 +21,8 @@ export interface OwnerProvider extends SessionOwnerProvider {
     readonly contacts: {readonly value: readonly ShownContact[]};
     /** 此刻的实现有没有 `setPinned`；停了为假。 */
     readonly pinnable: boolean;
+    /** 此刻的提醒；提供者停了或没有这个口子时是空的。 */
+    reminders(ownerId: string): readonly OwnerReminder[];
     /** 不能置顶时交回 `unsupported`，停了交回 `provider-stopped`。 */
     setPinned(id: string, pinned: boolean): Promise<PinResult>;
 }
@@ -55,6 +57,7 @@ export function gatedProvider(handle: Pick<ContributionHandle<unknown, SessionOw
             return current()?.setPinned !== undefined;
         },
         reload: () => current()?.reload(),
+        reminders: (ownerId) => current()?.reminders?.(ownerId) ?? [],
         open: async (id) => {
             const provider = current();
             if (provider === null) return {ok: false, code: "provider-stopped"};
