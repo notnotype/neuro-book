@@ -2,7 +2,7 @@
  * 一方派生会话检验与主动撤销（`site.oauth-provider` 输出 18、验收 23；ADR 0065 决策 3）。
  *
  * - 独立子应用 `firstPartyApp` 自带 `Cache-Control: no-store`、`bodySizeLimit` 与 `onError`，既挂在 `createIdentityApp` 下
- *   对外提供 HTTP 接口（仅精确两个 POST 路径豁免 `requireSameOrigin`），又通过同进程函数桥 `firstPartyIdentity` 直接调用，
+ *   对外提供 HTTP 接口（仅精确三个 POST 路径豁免 `requireSameOrigin`），又通过同进程函数桥 `firstPartyIdentity` 直接调用，
  *   保证同进程与跨进程 HTTPS 走完全相同的鉴权、校验与错误处理链。
  * - 鉴权只认 `Authorization: Basic`（`client_secret_basic`），绝不读 Cookie：
  *   - 缺头、格式错、客户端不存在、已停用、机密客户端密钥错 → 401 `invalid_credentials`（附 `WWW-Authenticate: Basic`）；

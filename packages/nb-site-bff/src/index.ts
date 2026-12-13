@@ -8,7 +8,6 @@
 
 import type {Context, Hono, MiddlewareHandler} from "hono";
 
-
 import {introspectGrant, lookupUserStatus, type UserStatus} from "./backchannel";
 import {mountAuthRoutes} from "./oidc";
 import {resolveSession} from "./session";
@@ -19,6 +18,7 @@ export {buildHostCookie, clearHostCookie, parseCookieHeader} from "./cookies";
 export {parseInternalUrl, type InternalUrlResult} from "./internal-url";
 export {BFF_SESSION_TTL_MS, OIDC_STATE_TTL_MS, sanitizeNextPath} from "./oidc";
 export {assertAdminTxFresh} from "./session";
+export {FIRST_PARTY_USER_STATUS_MAX as USER_STATUS_BATCH_MAX} from "@notnotype/nb-site-identity-contract";
 export type {UserStatus} from "./backchannel";
 export type {AuthenticatedUser, BffFail, BffFailureCode, BffOptions, BffUser, SessionMode} from "./types";
 

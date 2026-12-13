@@ -229,6 +229,8 @@ describe("换码签发 grant_id 与并发撤权窗口（输出 18、B1）", () =
         expect(await res.json()).toMatchObject({error: "invalid_grant"});
         const grantCount = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_grant`).get()!.n);
         expect(grantCount).toBe(0);
+        // 被拒的换码也不进客户端的用户集：用户集只记真的拿到过凭证的人。
+        expect(await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_subject`).get()!.n)).toBe(0);
     });
 
     it("并发撤权（库返回 200 后、写 grant 前发生用户级改密/封禁）：严格命中水位逻辑、回 {error: invalid_grant}、撤销刚发令牌且不写 grant（I1）", async () => {
@@ -257,6 +259,8 @@ describe("换码签发 grant_id 与并发撤权窗口（输出 18、B1）", () =
         expect(await res.json()).toEqual({error: "invalid_grant"});
         const grantCount = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_grant`).get()!.n);
         expect(grantCount).toBe(0);
+        // 被拒的换码也不进客户端的用户集：用户集只记真的拿到过凭证的人。
+        expect(await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_subject`).get()!.n)).toBe(0);
         const activeTokens = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM "oauthAccessToken" WHERE "revoked" IS NULL`).get()!.n);
         expect(activeTokens).toBe(0);
     });
@@ -287,6 +291,8 @@ describe("换码签发 grant_id 与并发撤权窗口（输出 18、B1）", () =
         expect(await res.json()).toEqual({error: "invalid_grant"});
         const grantCount = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_grant`).get()!.n);
         expect(grantCount).toBe(0);
+        // 被拒的换码也不进客户端的用户集：用户集只记真的拿到过凭证的人。
+        expect(await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_subject`).get()!.n)).toBe(0);
         const activeTokens = await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM "oauthAccessToken" WHERE "revoked" IS NULL`).get()!.n);
         expect(activeTokens).toBe(0);
     });

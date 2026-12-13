@@ -4,7 +4,7 @@
 
 import type {Database} from "bun:sqlite";
 
-import type {Bff, BffUser} from "@notnotype/nb-site-bff";
+import {USER_STATUS_BATCH_MAX, type Bff, type BffUser} from "@notnotype/nb-site-bff";
 
 import {appendAudit} from "./audit";
 import type {MarketLog} from "./log";
@@ -30,9 +30,6 @@ export function writeAccount(db: Database, user: BffUser, nowMs: number): void {
     ).run(user.id, user.username, user.displayName, user.role, nowMs);
 }
 
-/** 一次问账号站的人数上限（账号站的 `FIRST_PARTY_USER_STATUS_MAX`）。 */
-const USER_STATUS_BATCH = 100;
-
 export interface AccountsCheck {
     readonly db: Database;
     readonly bff: Pick<Bff, "checkUsers">;
@@ -54,8 +51,8 @@ export async function recheckAccounts(check: AccountsCheck): Promise<void> {
         .map((row) => row.user_id);
     let asked = 0;
     let unknown = 0;
-    for (let start = 0; start < owners.length; start += USER_STATUS_BATCH) {
-        const batch = owners.slice(start, start + USER_STATUS_BATCH);
+    for (let start = 0; start < owners.length; start += USER_STATUS_BATCH_MAX) {
+        const batch = owners.slice(start, start + USER_STATUS_BATCH_MAX);
         let answer: Awaited<ReturnType<Bff["checkUsers"]>>;
         try {
             answer = await bff.checkUsers(batch);
@@ -77,7 +74,7 @@ export async function recheckAccounts(check: AccountsCheck): Promise<void> {
     // 账号站不认得的占一半以上多半是数据或配置出了错（换了客户端 id、用户集缺失、账号库换了），封禁复核等于停摆，要报 error。
     if (unknown > 0) {
         const message = "identity service does not know some publisher owners; their bans cannot be detected until they log in again";
-        if (unknown * 2 >= asked) log.error("market.accounts_unknown", message, {unknown, asked});
+        if (asked >= 2 && unknown * 2 >= asked) log.error("market.accounts_unknown", message, {unknown, asked});
         else log.warn("market.accounts_unknown", message, {unknown, asked});
     }
 }

@@ -51,8 +51,6 @@ export function createMarketBff(init: MarketBffInit): Bff {
         },
         fail: failBff,
         failureStatus: (error) => (error instanceof MarketFailure ? error.status : undefined),
-        // 复核凭证只存在会话行里（bff_sessions.grant_id）。封禁复核按用户 id 问账号站（site.market 输出 4），不再靠凭证，所以这里不另存。
-        onLogin: () => {},
         onAccountInactive: (userId) => markAccountBanned(init.db, userId, init.clock.now()),
     });
 }

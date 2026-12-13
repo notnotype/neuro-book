@@ -578,6 +578,7 @@ describe("作者账号被封禁后经 accounts 任务冻结发布者（输出 1�
     let signedIn: MarketMeResponse;
     let loggedOut: MarketMeResponse;
     let transferToBanned: MarketResponse;
+    let transferAfterUnban: MarketResponse;
     let check: MarketResponse;
     let approve: MarketResponse;
     let whileFrozen: PluginDetail;
@@ -614,6 +615,9 @@ describe("作者账号被封禁后经 accounts 任务冻结发布者（输出 1�
 
         await act(jan.userId, "unban");
         await act(kim.userId, "unban");
+        // 解封后一小时内复核把 last_status 刷回 active：被封期间的转让拒绝不再成立（发布者仍冻结，解冻要管理员做）。
+        await stage.market.site.runJob("market", "accounts");
+        transferAfterUnban = await stage.mod.transfer("lilac", "jan");
         const again = async (user: MarketUser): Promise<MarketUser> => {
             const accountJar = await stage.market.accountLogin(stage.market.site.url, user.username);
             return {...user, accountJar, jar: await loginToMarket(stage.market.site.url, accountJar, stage.market.client)};
@@ -635,12 +639,17 @@ describe("作者账号被封禁后经 accounts 任务冻结发布者（输出 1�
 
     it("accounts 任务成功，账号解封后发布者仍是冻结的（解冻要管理员做），登录着与退出过的作者都一样", () => {
         expect(job.status).toBe(200);
-        expect(signedIn.publishers.map(({name, state}) => ({name, state}))).toEqual([{name: "juniper", state: "frozen"}]);
+        // jan 解封后又接了 lilac 转来的发布者（见下一条），那一个不是冻结的。
+        expect(signedIn.publishers.map(({name, state}) => ({name, state})).sort((x, y) => x.name.localeCompare(y.name))).toEqual([
+            {name: "juniper", state: "frozen"},
+            {name: "lilac", state: "active"},
+        ]);
         expect(loggedOut.publishers.map(({name, state}) => ({name, state}))).toEqual([{name: "kapok", state: "frozen"}]);
     });
 
-    it("不能转让给被封禁的账号（400 bad_request）", () => {
+    it("不能转让给被封禁的账号（400 bad_request）；解封并经下一轮复核后可以", () => {
         expect(outcome(transferToBanned)).toBe(refusal("bad_request"));
+        expect(outcome(transferAfterUnban)).toBe("2xx");
     });
 
     it("冻结后不收录新版本、检查与批准回 409 publisher_frozen，已收录的版本保持原状", () => {

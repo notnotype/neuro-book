@@ -109,7 +109,7 @@ export interface ModuleContext<C> {
     whoami(request: Request): Promise<Response>;
     /**
      * 一方派生会话检验与主动撤销（`site.oauth-provider` 输出 18；ADR 0065 决策 3）：在进程内调账号模块的一方子应用，
-     * 与经 HTTPS 访问 `POST /api/identity/v1/oauth/first-party/session-check`、`session-revoke` 走完全相同的处理链。
+     * 与经 HTTPS 访问 `POST /api/identity/v1/oauth/first-party/session-check`、`session-revoke`、`user-status` 走完全相同的处理链。
      * 本进程没有账号模块或正在停止时回 503 `unavailable`。
      */
     firstPartyIdentity(request: Request): Promise<Response>;
