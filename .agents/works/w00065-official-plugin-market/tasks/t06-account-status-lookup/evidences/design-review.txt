@@ -1,0 +1,145 @@
+# w00065 t06 设计审查报告（只读，对象：plan-copy.md）
+
+## 发现清单
+
+| 编号 | 严重程度 | 一句话 | 位置 |
+|---|---|---|---|
+| 1 | 重要 | ADR 0065 决策 3 明文写着“不开放按任意裸 userId 遍历账号资料的查询”，计划只改 Spec、不补 ADR，也没把冲突点交开发者看 | 计划 1、3.5；ADR 0065 第 30 行 |
+| 2 | 重要 | 市场对“回答里有、banned=false”的人不写 last_status；改成只查有未冻结发布者的属主后，解封的账号 last_status 永远停在 banned，转让被拒 | 计划 3.4；moderation.ts:222 |
+| 3 | 重要 | 验收映射指错文件，且没写怎样证明“凭证行已被清掉”；不证明的话新旧实现都能过，核心场景测不到 | 计划 5 |
+| 4 | 重要 | unknown 只记 warn：换 client id、subject 缺失、部分恢复时整批属主变成 unknown，封禁复核静默全部失效 | 计划 3.4 |
+| 5 | 重要 | bff.checkUsers 的返回值没校验“是请求的子集”；账号站回了没问的 id 时市场会去冻结别人 | 计划 3.3、3.4 |
+| 6 | 建议 | 限流理由不成立：session-check 的猜测空间是 256 位，user-status 是从 1 起的整数，可顺序枚举；泄漏的密钥第一次有实质读能力 | 计划 3.2 |
+| 7 | 建议 | 账号站回退到旧版本期间的登录不写 subject 表，升回后这些用户永久 unknown；计划没有对应 Spec 11 的那类回退说明，也没提相邻版本测试的开关 | 计划 3.2、3.5 |
+| 8 | 建议 | “accounts.grant_id 仍用于 bff 会话”不对：bff 会话用的是 bff_sessions.grant_id；改后 accounts.grant_id、grant_expires_at、recordGrant、两处清理、Bff.checkGrant 全成无读者的死代码，还在库里留着 14 天有效的凭证 | 计划 3.4 |
+| 9 | 建议 | subject 行永不删：用户撤销授权、客户端停用或关能力后，客户端仍能查这个人的封禁位；计划没定 | 计划 3.2 |
+| 10 | 建议 | 迁移 SQL 细节：主键列缺 NOT NULL、回填的 SELECT DISTINCT 带 created_at 不会取最早一条、banned 列可为 NULL 要按 =1 判 | 计划 3.2 |
+| 11 | 建议 | “封了又解封的盲区”只在封禁跨过一次整点轮询时才补上，Spec 不能写成消除 | 计划 1、3.5 |
+| 12 | 建议 | “删除恢复备份后要等重新登录的限制”写得过满：只有账号库与市场库按 ADR 决策 4 的顺序同一次备份恢复时才成立 | 计划 3.5 |
+| 13 | 建议 | 能力开关 firstPartySessionIntrospect 现在同时管会话检验与用户查询，Spec 与管理界面的描述要跟着改，关它会连带停掉封禁复核 | 计划 3.2 |
+
+---
+
+## 1 [重要] ADR 0065 决策 3 与本接口直接冲突，计划没补 ADR
+
+依据：docs/adr/0065-official-site-subdomain-expansion-and-first-party-auth.md 第 30 行，决策 3 的四条硬边界之一：“仅校验归属该客户端、由 OIDC 授权码换码绑定的派生会话凭证 grantId，不开放按任意裸 userId 遍历账号资料的查询”。site.oauth-provider 输出 18 的“拒收 userId 等多余字段”是这条的落地。
+
+新接口按 userId 查，虽然用 subject 表限定在“本客户端的用户集”，仍是“凭 userId 问账号状态”。计划 3.5 只改 Spec，计划 1 把 ADR 0065 当“依据”，但没说它要被补充。开发者 2026-12-11 批准的是“加按用户查状态的接口、改 site.oauth-provider 合同”，没有批准推翻 ADR 的边界；而 ADR 是 Spec 的上位真相源，Spec 与 ADR 不一致，下次审查或 Spec 晋升核对时会被判违反。
+
+要补的内容：ADR 0065 补一条决策（或新开一个 ADR）：边界改为“凭 grantId 检验会话；另可凭 userId 查封禁位，但仅限本客户端经授权码换码登录过的用户，只回封禁位”，并写明为什么 grantId 路不够（凭证寿命）。计划里还应显式说明这是对上位决策的修改，请开发者确认，而不是写成“沿用现有”。
+
+## 2 [重要] 只改 banned 的路径，last_status 会陈旧；转让会被拒
+
+计划 3.4：回答里 banned 的调 markAccountBanned；不在回答里的记 unknown；对“回答里有、banned=false”的人什么都没写（writeAccount 也不再由复核调用）。同时属主范围从“有 grant 且名下有发布者名（任意状态）”改成“名下有未冻结发布者”。
+
+现行实现（accounts.ts:56-73）的两个相关行为：属主查询 JOIN publishers 不看状态，所以被冻结的属主仍每小时被问；问到 active 就 writeAccount，把 last_status 写回 active，问到 revoked 写 revoked。transferPublisher（moderation.ts:219-222）只认 last_status === 'banned' 就拒绝。
+
+改后：
+- 属主全部发布者都被冻结（封禁冻结的典型结局），之后账号被解封：他不在“有未冻结发布者”的集合里，永远不再被问；last_status 停在 banned，直到他自己重新登录市场（writeAccount 写 active）。管理员想转让一个发布者给这个已解封的人，得到 400 bad_request “that account is banned”。现状下一小时内就会被刷成 revoked/active，这是回归。
+- 即使在集合里，banned=false 的回答也要明确写 last_status='active' 与 last_checked_at，计划没写；否则 unknown 被写过之后也不会恢复。
+- unknown 会覆盖已有的 banned 状态（owner 仍有未冻结发布者时，例如管理员手动解冻后又失去 subject），应规定 unknown 不降级 banned。
+
+建议：回答里 banned=false 的统一写 active（只改 last_status、last_checked_at，不碰用户名角色）；属主集合改成“有发布者名（任意状态）的属主”，与现状一致，仍按 100 个一批，代价只是多问几个已冻结的人；或者单独在 3.4 写清“被冻结的属主不再复核、last_status 的含义改为‘最近一次观察到封禁’”，并同步改 transferPublisher 的判断（改读账号站的实时回答比读缓存更对）。
+
+## 3 [重要] 验收映射：文件指错，核心场景缺“凭证已清”的证明
+
+核实：
+- 计划 5 把 market 输出 4 的合同测试放在 nb-site-contract-tests/src/market-accounts.test.ts。该文件没有任何复核或 accounts 任务用例（grep 到的只有第 445-447 行的 advanceClock，用于会话复核缓存）。现有复核的合同用例在 market-moderation.test.ts 第 569 行起的“作者账号被封禁后经 accounts 任务冻结发布者（输出 1、4）”（juniper、kapok，第 608 行 runJob("market","accounts")），它的 kim 登出后仍被冻结靠的就是 grant；这组用例要被改动，计划没列。
+- 单测 packages/nb-site-market/src/moderation.test.ts 第 108 行起的“账号复核（site.market 输出 4）”三例用 recordGrant、`Pick<Bff,"checkGrant">`，其中“凭证过期超过一天后不再拿它去问”在新设计下正好相反（应当照样去问）。三例都要重写，计划的“市场单测”一行没点名。
+- 核心场景是“凭证清理后仍可问”。advanceClock 拨的是整站的钟。要证明，合同用例必须：作者登录市场 → 拨过 14 天加 1 天以上 → 跑 identity 的 purge 任务（identity 的清理在 session.ts:333 经 purgeExpiredOAuthRows 删 grant 行，每 10 分钟一次，advanceClock 不会自己触发它，要 runJob("identity","purge")）→ 用旧 grantId 调 session-check，断言得到 revoked 而不是 expired（输出 18 写明：宽限期清理后行已删除回 revoked），证明行确实被清掉 → 此时再封禁 → 跑 market accounts 任务 → 断言冻结。缺最后一步以前的断言，新旧实现在“拨 15 天”这一步都可能碰巧过（例如旧实现因 grant_expires_at 过期而不问，新实现问到——需要对照出旧实现失败，才算测到）。账号站默认会话 30 天（config.ts:67），管理员的 accountJar 拨 15 天后仍有效，不用重登；如果测试环境改了 NB_SITE_IDENTITY_SESSION_DAYS 要核对。
+- 计划 6 的变异检查（去范围 JOIN、去 subject 写入、banned 取反）缺：把属主集合恢复成“要求 grant 未过期”，该用例必须失败；把 unknown 改成冻结，对应用例必须失败。
+- 市场“登录过但账号库没有此用户”的 unknown 用例，合同层很难造（要手工删 identity_first_party_subject 行），应放账号站不可达之外的单测里，计划映射表只写了合同层。
+
+## 4 [重要] unknown 只记 warn，会让整个市场的封禁复核静默失效
+
+计划 3.4：不在回答里的属主记 unknown 并“warn 一次汇总”，不冻结。
+
+会让整批属主同时变 unknown 的真实情形：
+- 市场的 OIDC client id 被换（密钥泄漏后重新登记客户端，注意 rotate-secret 不换 clientId，但“删了重建”换；管理接口里没找到删除客户端的路径，所以主要靠手工改库或将来的功能）。新 clientId 的 subject 集为空，全体属主 unknown。
+- identity_first_party_subject 回填遗漏、迁移被改坏、部分恢复。
+- 账号站回退版本期间的登录（见 7）。
+
+此时市场每小时 warn 一次，不冻结任何人，封禁复核实质上关闭，且没有任何错误级信号、健康检查或审计。老实现的同类情形也是静默（grant 缺失 → revoked），但计划把它包装成“覆盖从 15 天改为只要登录过”，读者会以为已经可靠。
+
+建议：全部或超过一半的被问属主都是 unknown 时按 error 记（配置或数据错误的信号，而不是个别备份遗留）；单个 unknown 的 warn 按用户 id 去重，避免每小时刷同一行；Spec 的已知限制保留一条“账号站不认得的属主不会被复核”，不要删。
+
+## 5 [重要] bff.checkUsers 的返回没校验是请求的子集
+
+计划 3.3 沿用 introspectGrant 的失败语义：非 200、坏 JSON、schema 不对抛 unavailable。但 FirstPartyUserStatusResponse 只校验形状，不校验“回的 id 都在请求里、没有重复”。计划 3.4 对回答里 banned 的 id 直接调 markAccountBanned(db, id)。账号站有 bug、被中间人改写（HTTP 内网地址 oidcInternalUrl 的情形）或将来别的实现多回了 id 时，市场会冻结一个没被问的人的全部发布者名，并写审计。markAccountBanned 本身“可以重复调用”、没有二次确认。
+
+建议：checkUsers 里在返回前校验回答的 id 集合 ⊆ 请求集合且无重复，否则按 schema 不对抛 unavailable；加一条 bff 单测。
+
+## 6 [建议] 枚举面与限流：“同 session-check”的理由不成立
+
+计划 3.2：“同 session-check，没有限流”。session-check 要猜 256 位随机 grantId，无限流是安全的。user-status 的 id 是从 1 起的自增整数，每次 100 个，3 秒内一个读事务；拿到市场密钥（或任何一方客户端的密钥）的人可以每秒枚举数千个 id，得到：（a）该客户端的用户集成员资格（回答里出现 = 登录过该客户端），（b）每个成员的封禁位。回答不出现的 id 确实分不清是不存在还是别的客户端的用户（这条做对了），但成员资格本身就是信息：能知道“某个具体 id 的人用过官方市场”。
+
+影响面：泄漏的一方客户端密钥此前能做的事很少（session-check、session-revoke 都要有效 grantId），现在是第一次能批量读用户数据。风险不大（只有封禁位和成员资格；有 rotate-secret 可止损），但计划应该：
+- 删掉“同 session-check”的论证，改写为“枚举面小、只读、已选择不限流”或加一个每客户端的简单限速；
+- 响应按 id 升序排，不给“回答顺序不保证”，避免实现细节（插入顺序）泄漏进测试与调用方；
+- 日志里不要记 userIds 全量，只记个数。
+
+## 7 [建议] 回退版本、相邻版本与升级顺序
+
+- 账号站回退到不识别 subject 表的旧版本期间发生的登录，不会写 subject 行；升回后这些人对该客户端永久 unknown，直到再次登录。site.oauth-provider 输出 18 末句对 identity_first_party_grant 有同类的“回退期间……恢复升级前须按部署文档清空”说明，计划没有给 subject 表写对应的一句。
+- site.operations 输出 7 / packages/nb-site-server/AGENTS.md 的“相邻版本”要求上一个版本能在本版本迁移过的数据目录上启动并读写。新增表是加法，应当通过，但计划 6 没有列这项验证，相邻版本合同测试需要为“上一个版本没有 user-status”给开关（AGENTS.md 里写了加新接口时的办法）。
+- 计划 3.5 的“账号站要先于市场升级”：identity 与 market 是 nb-site-server 里同一进程的两个模块（modules.ts），同镜像同时升级，这条顺序只在将来拆成独立进程时才有意义；写进部署文档时注明，免得运维误以为现在要分两次发布。拆开后顺序反了的后果比计划说的重：旧市场调不到新接口时，原有的 15 天复核也一并停掉（市场不再用 checkGrant），不只是“记 unavailable”。
+
+## 8 [建议] accounts.grant_id 的处置说错了，改后一批代码变死代码
+
+计划 3.4：“accounts.grant_id 不再被 accounts 任务读，仍用于 bff 会话（不动）”。核实：bff 会话读的是 bff_sessions.grant_id（nb-site-bff/src/session.ts 的 row.grant_id；market 0001_init.sql 第 19 行）；accounts.grant_id 与 grant_expires_at 的读者只有 recheckAccounts。改后无读者的有：
+- accounts.ts 的 recordGrant、GRANT_LIFETIME_MS、GRANT_STALE_MS，auth.ts 里 onLogin 的回调；
+- purge.ts 清 accounts 凭证列的那一行、backup.ts 的同类 UPDATE；
+- migrations/0001_init.sql 第 27 行的注释（“每小时复核用它”）；
+- Bff.checkGrant 公开方法（nb-site-bff/src/index.ts）与它在 moderation.test.ts 里的用法。
+
+这些不删，库里继续存着 14 天有效的复核凭证（泄漏面不为零），Spec 与注释也会说谎。要么在本 Task 里一并删除（需要一条迁移把列置空或保留列不再写），要么在计划里明写“保留，下一个 Task 清理”及理由。
+
+## 9 [建议] subject 行永不删，撤销授权与停用后的语义没定
+
+grant 行会被撤、会被清；subject 行计划里只有 INSERT OR IGNORE。后果：
+- 用户经 me/grants 撤销对客户端的授权（revokeOAuthForGrant，revoke.ts:80）、管理员停用客户端、关闭一方能力：subject 行都保留，客户端之后仍能查这个人的封禁位。对 skipConsent 的自家客户端（市场的测试客户端是 skipConsent: true，contract-tests/testing/market.ts:233，用户看不到也撤不了）无所谓；对 skipConsent=false 的一方客户端，用户撤销授权后仍被查封禁位，与“撤销”的直觉不符。
+- 反过来，若撤销时删 subject 行，用户先撤销授权再被封，市场就查不到他，等于用户可以靠撤销授权逃出复核。
+
+两边都有道理，要做取舍并写进输出 19。我倾向于保留（市场里的发布者名与账号的联系不因撤授权而消失），并在 Spec 里写明“撤销授权不清用户集”。另：用户集增长无上限，没有清理策略，也该写一句（不清理，每个人每个客户端一行）。
+
+## 10 [建议] 迁移与 SQL 细节
+
+- `PRIMARY KEY (client_id, user_id)`：SQLite 的 rowid 表（STRICT 也一样）允许主键列为 NULL，除非列自己写 NOT NULL。两列应写 NOT NULL，或表加 WITHOUT ROWID。计划的列定义没写。
+- 外键写法：既有迁移引用的是带引号的 "oauthClient" ("clientId") 与 "user" ("id")，计划里是 oauthClient(clientId)、user(id)，核对 schema.test.ts 对外键写法的检查。
+- 回填 `SELECT DISTINCT client_id, user_id, created_at`：同一对 (client,user) 有多行 grant 时，DISTINCT 保留多行、INSERT OR IGNORE 收第一行，哪一行是“第一”由查询计划决定，不一定是最早的。写成 `GROUP BY client_id, user_id` 加 `MIN(created_at)`。first_at 目前没有读者；如果不打算用，删掉这列。
+- 处理 `"user"."banned"` 可为 NULL：session-check 用 `row.banned === 1`，新处理也要这样判，计划只写“banned: Boolean”。
+- IN (…) 要按请求的 id 个数拼占位符（≤100，没有问题），响应里的 id 来自 subject 而不是请求，保证不会回出没问的 id。
+
+## 11 [建议] 封了又解封的盲区只补一部分
+
+计划 1 把“登录后被封又解封，检查那一刻若已解封只会回 revoked，封禁事实丢了”列为要解决的第二个盲区。新接口只回当前的 banned。每小时一次的轮询，封禁持续不到下一个整点就仍然看不到，市场照样不冻结。Spec 输出 4 与已知限制应写成“封禁持续到下一次复核（至多一小时）才会被发现”，不能写成消除。要彻底消除需要账号站回“最近一次被封禁的时刻”之类，计划没做、也没必要，但文字要讲准。
+
+## 12 [建议] 恢复备份的限制：删得过满
+
+计划 3.5 要删“账号库从备份恢复之后要等作者重新登录市场”。ADR 0065 决策 4：备份顺序是先业务库、最后 identity.db，所以同一次备份里 identity 不早于市场，恢复同一份快照时，市场 accounts 里的人在 subject 里都有，这条成立。但：
+- 只恢复账号库（比市场库更早的快照，例如事故只坏了账号库）：之后登录的作者在 subject 里没有，对应 unknown，要等重新登录。
+- 账号库恢复到旧快照，封禁状态本身也回滚（封禁是账号库的数据），市场并不知道，这是已有的限制，不是本接口的问题，但“恢复后市场仍能问”这句话会让运维以为封禁也恢复了。
+
+建议已知限制改写成“只有账号库与市场库取自同一次备份时，恢复后无需重新登录”，并保留 unknown 的说明（与 4 一致）。
+
+## 13 [建议] 能力开关的名称与语义
+
+用户查询复用 firstPartySessionIntrospect（authenticateFirstPartyClient 同一函数）。Spec 输出 18 把它定义成“一方派生会话检验端点与独立能力开关”，管理界面与审计文案大概也是“会话检验”。现在关掉它（比如怀疑某客户端有问题想停 session-check）会同时停掉封禁复核，且开着的客户端不能只用其中一个。要么在 Spec 里把开关重新定义成“一方客户端接口”（并检查管理界面与 oauth-clients.ts 的文案），要么计划里写明“不拆开关”及理由。不用新开关，成本太高，只是不要让文字与行为不一致。另外：被停用的客户端回 401，被关能力回 403，都进 bff 的“配置错误”分支，市场 error 日志就是唯一信号（与 4 呼应）。
+
+---
+
+## 更简单的做法与能否回头（重点 4 的结论）
+
+- “不清理凭证行”：grant 行每次登录一行、带哈希与撤权状态，清理是为了限制增长与泄漏面；留着它就要给它另一套保留期，与 subject 表在语义上重复。subject 表（每对一行）更小，我不认为有更简单的、同样能在服务端强制“只回本客户端用户”的做法。
+- “市场自己记用户集”：市场的 accounts 表本来就有全部登录过的 user_id，所以功能上不需要账号站再存一份；账号站存 subject 的唯一理由是服务端强制范围，防止泄漏的密钥枚举全站用户。这个理由成立，且正是 ADR 0065 决策 3 的精神；放弃范围限制（任意 id 都能问）才是更简单的做法，但违反 ADR，除非开发者要改上位决策，不建议。
+- 合同难回头的点：响应用“省略”表示 unknown，调用方只能靠集合差判断，以后想区分“不认识”与“别的原因”时要改响应形状。可以现在就让响应对每个请求的 id 都回一项（`{id, known: boolean, banned: boolean}`，不认识与不在集合里都是 known:false），既保持“两种情形无法区分”，又省掉市场侧的集合运算，并让 5 的校验更直接（回答 id 集合必须等于请求集合）。另外响应是 strictObject，将来账号站给每项加字段，旧版本市场的 Value.Check 会拒收，与 session-check 一样，需要在合同里写明“加字段按相邻版本规则先升市场再升账号站”或放宽响应 schema。
+
+## 未发现问题的方面
+
+- subject 的写入点覆盖：授权码换码是 identity 里签发 grant 的唯一路径（mount.ts 经 issueFirstPartyGrantForAccessToken），刷新令牌不签 grant，所以“写入点只有一处”成立；换码被并发撤权拒绝（rejected）时不写 subject 是正确的。
+- 鉴权复用 authenticateFirstPartyClient、先鉴权再读体、401/403 与 session-check 一致；isFirstPartyMachineRequest 与 createFirstPartyIdentityHandler 的路径名单要同步改，计划已列出，没有遗漏的第三处（app.ts 只是挂子应用）。
+- bodySizeLimit 16 KiB 放得下 100 个 id（约 1 KB）。
+- ON DELETE CASCADE：代码里没有删除 oauthClient 的路径（admin/oauth-clients.ts 只有登记、改动、换密钥），所以级联不会在正常运行中触发；与既有 identity_first_party_grant 的同类外键一致，不新增风险。
+- architecture.test.ts 的“只有 revoke.ts 改 grant 表”不受影响（subject 表在 first-party.ts 里 INSERT，与 grant 的 INSERT 同样不被那条正则统计）；新增的写入点断言思路没问题。
+- 与会话复核（auth.ts 的 recheckSeconds）：两条路各自独立地调 markAccountBanned，它可重复调用，不冲突；会话复核先判 banned 再判 revoked，与新接口的结果一致。
+- 备份：subject 表不进 prepareIdentityBackupCopy 的清单、保留在备份里是合理的（它不是可重放的凭据）。

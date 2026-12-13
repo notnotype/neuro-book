@@ -1,0 +1,13 @@
+t06 计划设计审查（Sonnet，13 条：重要 5、建议 8）处理结果，2026-12-13
+1 成立，要改：另写 ADR 0072 补充 ADR 0065 决策 3，0065 头部加指向，待确认 27
+2 成立，要改：属主范围保持“任意状态发布者”；banned=false 写 active；unknown 不覆盖 banned
+3 成立，要改：验收映射指向 market-moderation.test.ts 与 nb-site-market 单测，补 advanceClock + purge + 旧凭证 session-check=revoked 的步骤，补变异项
+4 成立，要改：半数以上 unknown 记 error，汇总只记个数
+5 成立，要改：响应对每个请求 id 回一项（known、banned），bff 校验 id 集合等于请求集合
+6 部分成立：不加限流，理由改写如实，响应按 id 升序，日志只记个数，风险写进 ADR 0072 与待确认 27
+7 成立，要改：回退版本说明、相邻版本测试开关；升级顺序说明改为“同进程无顺序问题，拆分后先升账号站”
+8 成立，要改：删除 recordGrant 等死代码，新迁移置空两列（保留列）
+9 接受取舍：subject 行只增不删，写进 ADR 与 Spec
+10 成立，要改：NOT NULL、外键写法、回填、banned=1 判断、删 first_at
+11、12 成立：Spec 措辞收窄
+13 成立：不拆开关，Spec 文字改为“一方客户端接口”能力
