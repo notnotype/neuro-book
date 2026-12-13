@@ -90,6 +90,23 @@ describe("nbooke pack", () => {
         expect(await inventory.install(source)).toMatchObject({ok: true, value: {id: "example.notes"}});
     });
 
+    it("包说明里的分类与标签（plugin-sources 场景 14）：抄清单的；手改成不合规则的给警告、不写进包说明、能被读回；没有这两个字段时包说明里没有它们", async () => {
+        const plain = await packPlugin({directory: notes, outDir: join(tmp, "out-plain-catalog")});
+        expect(Object.keys(plain.info)).not.toContain("categories");
+        expect(Object.keys(plain.info)).not.toContain("keywords");
+
+        const tagged = await copyOf(notes, "notes-tagged");
+        await editManifest(tagged, (manifest) => { manifest.categories = ["writing"]; manifest.keywords = ["fantasy"]; });
+        const good = await packPlugin({directory: tagged, outDir: join(tmp, "out-tagged")});
+        expect(good.info).toMatchObject({categories: ["writing"], keywords: ["fantasy"]});
+        expect(parsePackageInfo(NEUROBOOK_PROFILE, JSON.parse(await readFile(good.infoFile, "utf8")))).toMatchObject({ok: true, info: {categories: ["writing"], keywords: ["fantasy"]}});
+
+        await editManifest(tagged, (manifest) => { manifest.keywords = ["A B"]; });
+        const dropped = await packPlugin({directory: tagged, outDir: join(tmp, "out-tagged-bad")});
+        expect(Object.keys(dropped.info)).not.toContain("keywords");
+        expect(dropped.warnings.some((warning) => warning.includes("keywords") && warning.includes("A B"))).toBe(true);
+    });
+
     it("示例的发布者是 example：警告，但打包成功", async () => {
         const result = await packPlugin({directory: notes, outDir: join(tmp, "out-warn")});
         expect(result.warnings).toEqual([expect.stringContaining("example")]);

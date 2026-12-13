@@ -19,7 +19,7 @@ import {dirname, join, resolve} from "node:path";
 
 import {PackageInvalidError, unpackPackage} from "@notnotype/nb-plugin-format/archive";
 import {catalogProblemsIn, installedManifest, missingEntries} from "@notnotype/nb-plugin-format/manifest-file";
-import {checkPackageRange, packageFileName, parsePackageInfo, summarizeContributions, UPLOAD_LIMITS} from "@notnotype/nb-plugin-format/package";
+import {checkPackageRange, packageFileName, parsePackageInfo, readCatalogFields, summarizeContributions, UPLOAD_LIMITS} from "@notnotype/nb-plugin-format/package";
 import type {PackageInfo, UploadLimits} from "@notnotype/nb-plugin-format/package";
 import {zipSync} from "fflate";
 import type {Zippable} from "fflate";
@@ -119,6 +119,7 @@ export async function packPlugin(options: PackPluginOptions): Promise<PackPlugin
     // 5. 包说明。
     const file = packageFileName(profile, manifest.id, manifest.version);
     const licence = typeof raw === "object" && raw !== null && typeof (raw as {license?: unknown}).license === "string" ? (raw as {license: string}).license : undefined;
+    const catalog = readCatalogFields(typeof raw === "object" && raw !== null ? (raw as {categories?: unknown; keywords?: unknown}) : {}, "清单");
     const info: PackageInfo = {
         schema: profile.packageSchema,
         id: manifest.id,
@@ -130,6 +131,8 @@ export async function packPlugin(options: PackPluginOptions): Promise<PackPlugin
         ...(manifest.description === null ? {} : {description: manifest.description}),
         ...(licence === undefined ? {} : {license: licence}),
         ...(manifest.repository === null ? {} : {repository: manifest.repository}),
+        ...(catalog.categories.length === 0 ? {} : {categories: catalog.categories}),
+        ...(catalog.keywords.length === 0 ? {} : {keywords: catalog.keywords}),
         contributes: summarizeContributions(manifest),
         file,
         size: bytes.length,
@@ -149,9 +152,12 @@ export async function packPlugin(options: PackPluginOptions): Promise<PackPlugin
     await writeAtomically(target, bytes);
     await writeAtomically(infoTarget, `${JSON.stringify(info, null, 4)}\n`);
 
-    const warnings = LOCAL_PUBLISHERS.includes(manifest.publisher)
-        ? [`发布者 ${manifest.publisher} 是留给本机试用与示例的，发出去的插件请在 package.json 里换成自己的发布者（发布后 id 不能再改）`]
-        : [];
+    const warnings = [
+        ...(LOCAL_PUBLISHERS.includes(manifest.publisher)
+            ? [`发布者 ${manifest.publisher} 是留给本机试用与示例的，发出去的插件请在 package.json 里换成自己的发布者（发布后 id 不能再改）`]
+            : []),
+        ...catalog.warnings,
+    ];
     return {file: target, infoFile: infoTarget, info, warnings};
 }
 

@@ -67,3 +67,31 @@ export function readCategories(value: unknown, table: ReadonlyArray<string> = PL
 export function readKeywords(value: unknown): CatalogFieldRead {
     return readField(value, CATALOG_FIELD_LIMITS.keywords, normalizeKeyword);
 }
+
+export interface CatalogFields {
+    /** 要写进清单或包说明的值；空的不写这个键，没有这两个字段的插件产物逐字节不变。 */
+    readonly categories: ReadonlyArray<string>;
+    readonly keywords: ReadonlyArray<string>;
+    /** 给作者看的警告：不合规则的项与超出个数的部分各一条，整个字段形状不对一条。 */
+    readonly warnings: ReadonlyArray<string>;
+}
+
+/**
+ * 构建预设（读作者 `package.json`）与 `nbooke pack`（读清单）共用：按同一套规则筛 `categories` 与 `keywords`，并把筛掉的写成警告。
+ * `source` 是警告里写的来源（例如 `package.json`、`清单`），警告只提醒、不让构建或打包失败。
+ */
+export function readCatalogFields(raw: {readonly categories?: unknown; readonly keywords?: unknown}, source: string): CatalogFields {
+    const warnings: string[] = [];
+    const each = (name: "categories" | "keywords", read: CatalogFieldRead, reason: string): ReadonlyArray<string> => {
+        if (read.malformed) {
+            if (raw[name] !== undefined) warnings.push(`${source} 的 ${name} 不是字符串数组，没有写进${source === "清单" ? "包说明" : "清单"}`);
+            return [];
+        }
+        for (const dropped of read.dropped) warnings.push(`${source} 的 ${name} 里的 ${JSON.stringify(dropped)} ${reason}，没有写进${source === "清单" ? "包说明" : "清单"}`);
+        if (read.overflow.length > 0) warnings.push(`${source} 的 ${name} 超过 ${String(CATALOG_FIELD_LIMITS[name])} 个，第 ${String(CATALOG_FIELD_LIMITS[name] + 1)} 个起没有写进${source === "清单" ? "包说明" : "清单"}`);
+        return read.values;
+    };
+    const categories = each("categories", readCategories(raw.categories), "不在分类表里");
+    const keywords = each("keywords", readKeywords(raw.keywords), "不合写法（字母、数字与连字符，至多 24 个字符）");
+    return {categories, keywords, warnings};
+}

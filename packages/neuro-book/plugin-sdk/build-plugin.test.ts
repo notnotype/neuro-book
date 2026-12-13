@@ -289,6 +289,29 @@ export const echoBrowser = {id: "acme.echo", entries: [defineEntry({id: "browser
         expect((await build(await authorProject("plain", {"web/plugin.ts": `export const p = {id: "acme.plain", entries: [{id: "browser", location: "browser", activate: () => ({})}]};\n`}))).warnings).toEqual([]);
     }, 120_000);
 
+    it("categories 与 keywords（plugin-manifest 场景 19）：合格的写进清单，不合规则的项警告并丢掉、构建照常成功；没写这两个字段时清单里没有它们；手改成不合格的清单照常能读", async () => {
+        const entry = {"web/plugin.ts": `export const p = {id: "acme.tagged", entries: [{id: "browser", location: "browser", activate: () => ({})}]};\n`};
+        const root = await authorProject("tagged", entry);
+        await writeFile(join(root, "package.json"), JSON.stringify({publisher: "acme", name: "tagged", version: "1.0.0", type: "module", categories: ["writing", "nope", "review", "plotting", "research"], keywords: ["Fantasy", "fantasy", "a b"]}));
+        const result = await build(root);
+        expect(result.manifest).toMatchObject({categories: ["writing", "review", "plotting"], keywords: ["fantasy"]});
+        expect(result.warnings).toEqual([
+            expect.stringContaining("\"nope\" 不在分类表里"),
+            expect.stringContaining("categories 超过 3 个"),
+            expect.stringContaining("\"a b\" 不合写法"),
+        ]);
+        expect(JSON.parse(await readFile(join(root, "dist", "package.json"), "utf8"))).toMatchObject({categories: ["writing", "review", "plotting"], keywords: ["fantasy"]});
+
+        const plain = await build(await authorProject("untagged", {"web/plugin.ts": `export const p = {id: "acme.untagged", entries: [{id: "browser", location: "browser", activate: () => ({})}]};\n`}));
+        expect(Object.keys(plain.manifest)).not.toContain("categories");
+        expect(Object.keys(plain.manifest)).not.toContain("keywords");
+
+        await writeFile(join(root, "package.json"), JSON.stringify({publisher: "acme", name: "tagged", version: "1.0.0", type: "module", categories: [1], keywords: "x"}));
+        const malformed = await buildPlugin({root, outDir: join(root, "dist"), clean: true, ...IN_REPO_BUILD});
+        expect(malformed.warnings).toEqual([expect.stringContaining("categories 不是字符串数组"), expect.stringContaining("keywords 不是字符串数组")]);
+        expect(Object.keys(malformed.manifest)).not.toContain("categories");
+    }, 120_000);
+
     it("插件目录没有 package.json、或者它不是合法的 JSON：构建失败，写明文件", async () => {
         const root = join(tmp, "no-package");
         await mkdir(root, {recursive: true});

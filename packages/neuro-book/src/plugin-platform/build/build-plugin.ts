@@ -38,6 +38,7 @@ import {stripVTControlCharacters} from "node:util";
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath} from "node:url";
 
+import {readCatalogFields} from "@notnotype/nb-plugin-format/package";
 import {localeTagProblem, parseCatalog} from "@notnotype/nb-runtime/plugin-manifest";
 import type {ManifestL10n, ManifestProblem, ManifestSource, MessageCatalog, PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 import type {ContributionDeclaration, PluginDefinition, PluginDescriptor, PluginEntryDefinition} from "@notnotype/nb-runtime/plugins";
@@ -150,6 +151,9 @@ interface AuthorPackage {
     readonly displayName?: string;
     readonly description?: string;
     readonly license?: string;
+    /** 分类与标签：形状不限，按 `readCatalogFields` 的规则筛（规则在 plugin-manifest 字段表）。 */
+    readonly categories?: unknown;
+    readonly keywords?: unknown;
     /** npm 的写法（字符串或 `{type, url}`），形状不限；规范成 https 地址见 `normalizeRepository`。 */
     readonly repository?: unknown;
     readonly engines?: Readonly<Record<string, string>>;
@@ -779,7 +783,10 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         const features = neededHostFeatures(profile, early.manifest, author.hostFeatures ?? []);
         const final = profile.format.build({...source, ...(features.needed.length === 0 ? {} : {hostFeatures: features.needed}), ...(style === null ? {} : {style: "style.css"})});
         if (final.status === "invalid") throw new PluginBuildError("代码定义写不成清单", final.problems);
-        const manifest = final.json;
+        // 分类与标签不经内核的 ManifestSource：内核不读它们，清单 schema 的根对象本来就接受多余字段；
+        // 在 `final` 之后补写，内核包就不必为不读的字段多一个公开输入。没写这两个字段时清单逐字节不变。
+        const catalog = readCatalogFields(author, "package.json");
+        const manifest = {...final.json, ...(catalog.categories.length === 0 ? {} : {categories: catalog.categories}), ...(catalog.keywords.length === 0 ? {} : {keywords: catalog.keywords})};
 
         await mkdir(outDir, {recursive: true});
         for (const {located: item, directory} of built) {
@@ -809,7 +816,7 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         await writeFile(join(outDir, "package.json"), `${JSON.stringify(manifest, null, 4)}\n`);
         files.push("package.json");
         const repositoryWarnings = author.repository !== undefined && repository === null ? ["package.json 的 repository 认不出是 https 可访问的地址（支持 https 地址、github:o/r、o/r、git+https://…、scp 写法），没有写进清单"] : [];
-        return {manifest, files: files.sort(), warnings: [...warnings, ...icons.warnings, ...repositoryWarnings, ...features.warnings]};
+        return {manifest, files: files.sort(), warnings: [...warnings, ...icons.warnings, ...repositoryWarnings, ...features.warnings, ...catalog.warnings]};
     } finally {
         await rm(workDir, {recursive: true, force: true});
     }
