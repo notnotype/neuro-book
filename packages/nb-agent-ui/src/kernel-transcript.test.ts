@@ -1384,20 +1384,48 @@ describe("对照：界面给继续 ⇔ 内核 start 能接着跑（t35）", () =
             await session.raw.waitRun(runId);
             return session;
         }},
+        // 这四个码的叶子是伪造的：模型脚本以 `fail: "local"` 加上码收口，不经过真正产生它们的路径（守卫、请求校验、工具缺失）；
+        // 只用来核对内核与界面对“收口码”的判断一致。tool-call-loop 另有一例真实守卫（见下）。
         ...[...NO_CONTINUE_CODES].map((code): Leaf => ({name: `出错：${code}`, ui: null, intentionalDifference: `内核接着跑，但 ${code} 再跑必然再失败或按 Spec 要换说法（continue-codes.ts）`, build: failing({fail: "local", code})})),
     ];
+
+    /**
+     * 增量一路：从空路径起把整份日志一条条交给 `applyEvent`，与宿主跟着帧走同一条路（`follow` 里订阅之后的那一段）。
+     * 遇到 `leaf-changed`（/clear 等）与宿主一样重取路径。
+     */
+    async function replayed(session: SessionApi): Promise<KernelTranscript> {
+        const transcript = createKernelTranscript({toolName: (tool) => tool.slice(tool.lastIndexOf(".") + 1)});
+        // `head` 归零：快照之前的日志帧会被丢掉，这里要的正是从头再走一遍。
+        transcript.applySnapshot({...(await session.snapshot()), head: 0});
+        transcript.applyPath([]);
+        for (let after = 0;;) {
+            const page = await session.log({afterSeq: after});
+            for (const event of page.events) {
+                if (transcript.applyEvent(event) === "leaf-changed") transcript.applyPath(await session.path());
+            }
+            if (!page.more) return transcript;
+            after = page.through;
+        }
+    }
 
     for (const leaf of leaves) {
         test(`${leaf.name}：界面${leaf.ui === null ? "不给" : `给 ${leaf.ui}`}${leaf.intentionalDifference === undefined ? "，内核" + (leaf.ui === null ? "不能" : "能") + "接着跑" : "（有意的差异）"}`, async () => {
             await using session = await leaf.build();
-            const transcript = await rebuilt(session.raw);
-            expect(transcript.continuable()).toBe(leaf.ui);
-            // 内核：叶子上没有可接着跑的运行时 start 得 nothing-to-continue；别的失败（只读、模型解析）是接着跑之后的事。
+            // 快照加路径重建，与逐条日志增量，两条路都要给同一个答案。
+            expect((await rebuilt(session.raw)).continuable()).toBe(leaf.ui);
+            expect((await replayed(session.raw)).continuable()).toBe(leaf.ui);
             session.model.script("接着做完");
             const started = await session.raw.start({commandId: id()});
-            const kernelContinues = started.ok || started.code !== "nothing-to-continue";
             if (started.ok) await session.raw.waitRun(started.value.runId);
-            expect(kernelContinues).toBe(leaf.intentionalDifference === undefined ? leaf.ui !== null : true);
+            if (leaf.intentionalDifference !== undefined) {
+                // 内核认得出这是可接着跑的叶子（得到的失败不是 nothing-to-continue；tools-missing 得 read-only 之类），只是界面按产品判断不给。
+                expect(started.ok || started.code !== "nothing-to-continue").toBe(true);
+            } else if (leaf.ui !== null) {
+                // 界面给继续的叶子，内核必须真的接着跑起来；别的失败（只读、模型解析失败）会让界面给出去的按钮点了没用。
+                expect(started).toMatchObject({ok: true});
+            } else {
+                expect(started).toMatchObject({ok: false, code: "nothing-to-continue"});
+            }
         });
     }
 
