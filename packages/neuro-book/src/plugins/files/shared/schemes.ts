@@ -110,6 +110,12 @@ export interface MountedSchemeSpec {
      * 列出的子项逐项按 `read` 调用。同步、不抛错：它在每个请求的热路径上。
      */
     authorize(caller: SchemeCaller, mount: string, operation: SchemeOperation, path: string): AuthorizeResult;
+    /**
+     * 拒绝的原因（docs/specs/agent/permissions.md 输出 30）：`authorize` 得 `code` 之后，Files 在拒绝结果的码后面写“（原因）”，给模型看，
+     * 让它知道改哪里。参数同 `authorize`，同步、不抛错；不给或交回 `undefined` 时结果只有码。原因按操作与调用方写（读与写、哪个调用方
+     * 被拒的原因不同）；资源管理器对已知的码不显示这段文字。
+     */
+    explain?(caller: SchemeCaller, mount: string, operation: SchemeOperation, path: string, code: Exclude<AuthorizeResult, true>): string | undefined;
     readonly presentation?: SchemePresentation;
     /**
      * 虚拟根的条目变了（新会话、改标题、新的 Profile）时调用 `notify`：有人订阅这个方案的根时 Files 调用它，最后一个订阅

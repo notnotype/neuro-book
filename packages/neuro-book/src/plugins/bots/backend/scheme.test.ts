@@ -255,6 +255,50 @@ describe("谁能写（memory.md 输出 2）", () => {
     });
 });
 
+describe("拒绝写出原因（permissions.md 输出 30，验收 22）", () => {
+    /** 失败结果里的说明文字；成功算失败用例。 */
+    const detailOf = (result: {readonly ok: boolean; readonly detail?: unknown}): string => {
+        if (result.ok) return "成功了";
+        const {detail} = result;
+        if (typeof detail === "string") return detail;
+        // 经远程合同来的失败把说明包在 `{detail}` 里。
+        return typeof detail === "object" && detail !== null && "detail" in detail && typeof detail.detail === "string" ? detail.detail : "";
+    };
+
+    test("头像、根下新建、别的会话写：detail 在 permission-denied 后写出原因，四个判定位置（覆盖、批量、改名到新位置、经链接落到头像）都带", async () => {
+        const s = await scene();
+        const lyra = join(s.container, "lyra");
+        await symlink(join(lyra, "avatar.webp"), join(lyra, "memory", "face.webp"));
+        const own = "只有 bot lyra 自己的主对话能写它的目录，当前会话只能读";
+        const shape = "bot 的目录里只能写 persona.md 与 memory/ 下的文件，头像在设置页“Bot”里改";
+
+        // 单条写：覆盖头像（#run）。
+        const overwrite = await s.server.write("bots://lyra/avatar.webp", "新", {expect: "any", ...asSession("bot-lyra")});
+        expect(detailOf(overwrite)).toContain(`permission-denied（${shape}）`);
+        // 别的会话写：原因是调用方的身份，不是路径。
+        const other = await s.server.write("bots://lyra/memory/a.md", "新", {expect: "any", ...asSession("bot-mira")});
+        expect(detailOf(other)).toContain(`permission-denied（${own}）`);
+        // 批量：删头像（#runBatch）。
+        const removed = await s.browser.delete({scheme: "bots", operation: "d1", items: [{path: "lyra/avatar.webp"}]});
+        expect(detailOf(removed)).toContain(`permission-denied（${shape}）`);
+        // 改名到不能写的名字（#authorizeAt，新位置）。
+        const renamed = await s.browser.rename({scheme: "bots", path: "lyra/persona.md", name: "avatar-user.png"});
+        expect(detailOf(renamed)).toContain(`permission-denied（${shape}）`);
+        // 经链接写到头像：按真实落点判（#judgeReal），原因同样写出。
+        const viaLink = await s.server.write("bots://lyra/memory/face.webp", "新", {expect: "any", ...asSession("bot-lyra")});
+        expect(detailOf(viaLink)).toContain(`permission-denied（${shape}）`);
+        expect(await readFile(join(lyra, "avatar.webp"), "utf8")).toBe("图");
+    });
+
+    test(".created.json 是 protected-path 并说明这是创建凭据；能写的位置不带原因", async () => {
+        const s = await scene();
+        const denied = await s.server.read("bots://lyra/.created.json", asSession("bot-lyra"));
+        expect(denied.ok ? "成功了" : denied.detail).toContain("protected-path（");
+        expect(denied.ok ? "" : denied.detail).toContain("创建凭据");
+        expect(await writeCode(s.server, "bots://lyra/persona.md", "bot-lyra")).toBe("ok");
+    });
+});
+
 describe("经链接（memory.md 验收 4 的方案部分；workspace/resources.md 的“挂载方案”按真实落点判）", () => {
     test("memory/up 指回 bot 目录根：经它写头像位置被拒、根下没有新文件，读凭据是 protected-path；memory/ 下指到头像的链接写不进；指到目录外的链接读写都是 outside-root", async () => {
         const s = await scene();

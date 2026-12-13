@@ -70,6 +70,15 @@ const STRUCTURAL_REASONS: Partial<Record<SchemeOperation, string>> = {
     create: "不能在这个名字上新建",
     write: "不能在这个名字上写文件",
 };
+/**
+ * 拒绝文字里的“码（原因）”（Spec agent/permissions.md 输出 30）。授权被拒的四个出口（字面路径的单个与批量、改名与批量里另一个位置、
+ * 真实位置的第二道）都经过它，所以方案给了原因就一处不漏；结构性保护（`#structural`）自带原因，不走这里。
+ */
+function coded(spec: MountedSchemeSpec, caller: SchemeCaller, mount: string, operation: SchemeOperation, path: string, code: Exclude<AuthorizeResult, true>): string {
+    const reason = spec.explain?.(caller, mount, operation, path, code);
+    return reason === undefined || reason === "" ? code : `${code}（${reason}）`;
+}
+
 /** 会建目录的操作：读与列出不会让挂载点或 `ensure` 的子目录出现。浏览器取真实路径另行指明不建（见 `realPath`）。 */
 const MATERIALIZES: ReadonlySet<SchemeOperation> = new Set(["write", "create", "realPath"]);
 
@@ -499,7 +508,7 @@ export class MountedScheme {
         const {mount, inner} = splitMount(path);
         return this.#inMount(operation, mount, signal, materialize, atRoot, async (spec) => {
             const lexical = spec.authorize(caller, mount, operation, inner);
-            return lexical === true ? null : fail(lexical, `${this.#address(path)}：${lexical}`);
+            return lexical === true ? null : fail(lexical, `${this.#address(path)}：${coded(spec, caller, mount, operation, inner, lexical)}`);
         }, async (target) => {
             const scoped = {...target, path: inner};
             if (scoped.opened !== null && materialize) {
@@ -527,7 +536,7 @@ export class MountedScheme {
         return this.#inMount(operation, mount, signal, false, async () => this.#readOnlyRoot(), async (spec) => {
             for (const [index, inner] of inners.entries()) {
                 const lexical = spec.authorize(caller, mount, paths[index]?.operation ?? operation, inner);
-                if (lexical !== true) return fail(lexical, `${this.#address(mount === "" ? inner : `${mount}/${inner}`)}：${lexical}`);
+                if (lexical !== true) return fail(lexical, `${this.#address(mount === "" ? inner : `${mount}/${inner}`)}：${coded(spec, caller, mount, paths[index]?.operation ?? operation, inner, lexical)}`);
             }
             return null;
         }, async (target) => {
@@ -627,7 +636,7 @@ export class MountedScheme {
         }
         const granted = target.spec.authorize(caller, target.mount, operation, real);
         if (granted === true) return null;
-        return {ok: false, code: granted, detail: this.#denial(target, real, shown, granted)};
+        return {ok: false, code: granted, detail: this.#denial(target, real, shown, coded(target.spec, caller, target.mount, operation, real, granted))};
     }
 
     /** 拒绝的说明：`<调用方地址>（实际位置 <真实地址>）：<码>`，真实位置与调用方写的相同时不写括号。 */
@@ -640,7 +649,7 @@ export class MountedScheme {
     /** 挂载点里另一个位置的授权（改名的新名字、批量的每一项）：先按字面路径，再按真实路径。 */
     async #authorizeAt(target: Target, caller: SchemeCaller, operation: SchemeOperation, inner: string): Promise<Fail | null> {
         const lexical = target.spec.authorize(caller, target.mount, operation, inner);
-        if (lexical !== true) return fail(lexical, `${this.#address(target.mount)}/${inner}：${lexical}`);
+        if (lexical !== true) return fail(lexical, `${this.#address(target.mount)}/${inner}：${coded(target.spec, caller, target.mount, operation, inner, lexical)}`);
         return this.#authorizeReal(target, caller, operation, inner);
     }
 

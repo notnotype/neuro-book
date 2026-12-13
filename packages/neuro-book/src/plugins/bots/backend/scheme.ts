@@ -52,6 +52,18 @@ export function authorizeBots(caller: SchemeCaller, mount: string, operation: Sc
     return writable(path) ? true : "permission-denied";
 }
 
+/**
+ * 拒绝的原因（agent/permissions.md 输出 30）：给模型与对话里的工具结果看，让它知道换个什么写法；资源管理器对这两个码不显示这段文字。
+ * 与 `authorizeBots` 同一套判断，调用方与读写不同原因不同：别的会话不能写这个 bot 的目录，主对话自己写错了地方则指出能写哪里。
+ */
+export function explainBots(caller: SchemeCaller, mount: string, operation: SchemeOperation, path: string, code: Exclude<AuthorizeResult, true>): string | undefined {
+    if (code === "protected-path") return "这是 bot 的创建凭据，不对任何调用方开放读写";
+    if (code !== "permission-denied" || !writesTo(operation)) return undefined;
+    if (caller.agent !== null && caller.agent.session !== mainSessionId(mount)) return `只有 bot ${mount} 自己的主对话能写它的目录，当前会话只能读`;
+    // 主对话、用户与服务端插件都只写两项：头像经设置页“Bot”的头像入口改，不经这个方案。
+    return path === "" ? "挂载点本身不能改动" : "bot 的目录里只能写 persona.md 与 memory/ 下的文件，头像在设置页“Bot”里改";
+}
+
 export function botsScheme(options: BotsSchemeOptions): MountedSchemeSpec {
     return {
         capabilities: ["read", "write", "list", "realPath"],
@@ -63,6 +75,7 @@ export function botsScheme(options: BotsSchemeOptions): MountedSchemeSpec {
         // 目录由建 bot 时建出；记录在、目录不在时不替它建（memory.md 输出 1）。
         mount: (name) => (options.has(name) ? {create: false} : null),
         authorize: authorizeBots,
+        explain: explainBots,
         presentation: {group: "agent", order: 4},
         watchRoot: (notify) => options.onRecordsChanged(notify),
     };
