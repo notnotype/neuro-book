@@ -652,7 +652,145 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         return {w: await world({}, dir), id};
     }
 
-    test("输出 9：只有中断的运行、空着继续被拒（只读、模型解析失败、已有运行在跑）时输入框给出原因与失败码，输入框仍是继续态", async () => {
+    /** 记下一个宿主发给内核的 start、resume、send（入参原样），再照常交给真远程。 */
+    function recordCalls(client: SessionsClient): {readonly client: SessionsClient; readonly calls: {readonly name: string; readonly input: Record<string, unknown>}[]} {
+        const calls: {readonly name: string; readonly input: Record<string, unknown>}[] = [];
+        const watched = new Proxy(client, {get(target, key, receiver) {
+            if (key !== "start" && key !== "resume" && key !== "send") return Reflect.get(target, key, receiver);
+            return async (input: Record<string, unknown>) => {
+                calls.push({name: String(key), input});
+                return (target[key] as (value: Record<string, unknown>) => Promise<unknown>).call(target, input);
+            };
+        }}) as SessionsClient;
+        return {client: watched, calls};
+    }
+
+    /** 开一轮、模型服务答 503 且不重发（出错收口），运行中排 `queued` 几条：出错后话留着。起手的 send 不记进 `calls`。 */
+    async function erroredWithHeld(w: AgentWorld, queued: readonly string[], overrides: Partial<SessionHostDeps>): Promise<{readonly h: Harness; readonly calls: ReturnType<typeof recordCalls>["calls"]}> {
+        const base = await started(w);
+        const recorded = recordCalls(base.client);
+        const h = await harness(w, {remote: recorded.client, ...overrides});
+        await h.host.open(base.host.sessionId.value!);
+        const hold = endpoint.hold();
+        endpoint.script({status: 503});
+        h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+        await hold.arrived;
+        await until("运行中", () => h.ctx().run.status === "running");
+        for (const text of queued) h.host.act({type: "composer.submit", text, delivery: "followup"});
+        await until("都排上", () => h.ctx().composer.queued.length === queued.length);
+        hold.release();
+        await until("出错并留着", () => h.ctx().composer.resume === "error" && h.ctx().composer.queued.length === queued.length && h.ctx().composer.queued.every((item) => item.held !== undefined));
+        recorded.calls.length = 0;
+        return {h, calls: recorded.calls};
+    }
+
+    test("输出 9、50：出错收口且留着一条话时，合并模式写字回车直接 send{replaces} 合成一条：不先 start，出错的那一轮只在合成的这次请求里带着", async () => {
+        const w = await world({"nbook.agent/modelRetries": 0});
+        const {h, calls} = await erroredWithHeld(w, ["排一"], {});
+        const before = endpoint.requests.length;
+        endpoint.script("合成的处理了");
+        h.host.act({type: "composer.submit", text: "新的话", delivery: "prompt"});
+        await until("跑完", () => assistants(h.ctx().messages).at(-1)?.text === "合成的处理了");
+        await idle(h);
+        expect(calls.map((call) => call.name)).toEqual(["send"]);
+        expect(calls[0]!.input).toMatchObject({input: {text: "排一\n\n新的话"}});
+        expect(calls[0]!.input.replaces).toHaveLength(1);
+        expect(endpoint.requests.length - before).toBe(1);
+        expect(userTexts(h).at(-1)).toBe("排一\n\n新的话");
+        expect(h.ctx().composer.resume).toBeNull();
+    }, 30_000);
+
+    test("输出 9、50：出错收口且只留着一条话时，合并模式空着继续走 resume{keep}：不先 start，不合成", async () => {
+        const w = await world({"nbook.agent/modelRetries": 0});
+        const {h, calls} = await erroredWithHeld(w, ["排一"], {});
+        endpoint.script("接着处理了", "处理了排一");
+        h.host.act({type: "run.continue"});
+        await until("跑完", () => assistants(h.ctx().messages).at(-1)?.text === "处理了排一");
+        await idle(h);
+        expect(calls.map((call) => call.name)).toEqual(["resume"]);
+        expect(calls[0]!.input).toMatchObject({mode: "keep"});
+        expect(userTexts(h).at(-1)).toBe("排一");
+    }, 30_000);
+
+    test("输出 9、50：出错收口时保留模式空着继续走 resume{mode: keep}，写字回车走 send{release: keep}；都不先 start", async () => {
+        const w = await world({"nbook.agent/modelRetries": 0});
+        const {h, calls} = await erroredWithHeld(w, ["排一", "排二"], {resumeMode: () => "keep"});
+        endpoint.script("接着处理了", "处理了一", "处理了二");
+        h.host.act({type: "run.continue"});
+        await until("都跑完", () => assistants(h.ctx().messages).at(-1)?.text === "处理了二");
+        await idle(h);
+        expect(calls.map((call) => call.name)).toEqual(["resume"]);
+        expect(calls[0]!.input).toMatchObject({mode: "keep"});
+        expect(userTexts(h).slice(-2)).toEqual(["排一", "排二"]);
+
+        const second = await erroredWithHeld(w, ["再一"], {resumeMode: () => "keep"});
+        endpoint.script("接着处理了", "处理了再一");
+        second.h.host.act({type: "composer.submit", text: "新的话", delivery: "prompt"});
+        await until("都跑完", () => assistants(second.h.ctx().messages).at(-1)?.text === "处理了再一" && second.h.ctx().run.status === "idle");
+        expect(second.calls.map((call) => call.name)).toEqual(["send"]);
+        expect(second.calls[0]!.input).toMatchObject({input: {text: "新的话"}, release: "keep"});
+        expect(userTexts(second.h).slice(-2)).toEqual(["再一", "新的话"]);
+    }, 60_000);
+
+    test("输出 9：出错收口、没有留着的话时空着继续走 start，被拒（这里是只读）时给原因与失败码，输入框仍是继续态", async () => {
+        const w = await world({"nbook.agent/modelRetries": 0});
+        const base = await started(w);
+        const starts: unknown[] = [];
+        const watched = new Proxy(base.client, {get(target, key, receiver) {
+            if (key !== "start") return Reflect.get(target, key, receiver);
+            return async (input: unknown) => {
+                starts.push(input);
+                return {ok: false, code: "read-only"};
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: watched});
+        await h.host.open(base.host.sessionId.value!);
+        endpoint.script({status: 503});
+        h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+        await until("出错", () => h.ctx().composer.resume === "error");
+
+        h.host.act({type: "run.continue"});
+        await until("说明原因", () => (h.ctx().composer.notice as {key?: string} | undefined)?.key === "conversation.continue.failed");
+        expect(h.ctx().composer.notice).toMatchObject({params: {code: "read-only"}});
+        expect(starts).toHaveLength(1);
+        expect(h.ctx().composer.resume).toBe("error");
+    }, 30_000);
+
+    test("输出 9、50：没有留着的话时空着继续，回应没回来前连点只发一次 start，之后没有“继续失败”的提示", async () => {
+        const w = await world({"nbook.agent/modelRetries": 0});
+        const base = await started(w);
+        const starts: unknown[] = [];
+        let open = () => undefined as void;
+        const gate = new Promise<void>((resolve) => {
+            open = resolve;
+        });
+        const watched = new Proxy(base.client, {get(target, key, receiver) {
+            if (key !== "start") return Reflect.get(target, key, receiver);
+            return async (input: Parameters<SessionsClient["start"]>[0]) => {
+                starts.push(input);
+                await gate;
+                return target.start(input);
+            };
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: watched});
+        await h.host.open(base.host.sessionId.value!);
+        endpoint.script({status: 503});
+        h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+        await until("出错", () => h.ctx().composer.resume === "error");
+
+        endpoint.script("接着写完了");
+        h.host.act({type: "run.continue"});
+        await until("在继续", () => h.ctx().interaction.continuing === true);
+        h.host.act({type: "run.continue"});
+        open();
+        await until("跑完", () => assistants(h.ctx().messages).at(-1)?.text === "接着写完了");
+        await idle(h);
+        expect(starts).toHaveLength(1);
+        expect(h.ctx().composer.notice).toBeUndefined();
+        expect(h.ctx().interaction.continuing).toBe(false);
+    }, 30_000);
+
+    test("输出 9：只有中断的运行、空着继续被拒（这里是只读）时输入框给出原因与失败码，输入框仍是继续态", async () => {
         const {w, id} = await interruptedWithHeld([]);
         const base = await harness(w);
         const starts: unknown[] = [];

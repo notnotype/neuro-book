@@ -1566,6 +1566,27 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
     }
 
+    /**
+     * 没有留着的话时的继续：直接 `start`，接着跑中断或出错的那一轮。与 `continueRun` 共用 `continuing`：状态帧到达前的窗口里连点两次，
+     * 第二次的 `start` 会得 `already-running`，那是自己刚发出的上一次，不能当成失败提示。
+     * 被拒（只读、模型解析失败、已有运行在跑）时给原因，与留着的话那条路同一句；成功后状态帧自会把输入框换回原样。
+     */
+    async function startInterrupted(target: Current): Promise<void> {
+        if (continuing) return;
+        continuing = true;
+        bump();
+        try {
+            const started = await remote.start({sessionId: target.id, commandId: commandId()});
+            if (!started.ok && current === target) {
+                notice = agentText("conversation.continue.failed", {code: started.code});
+                bump();
+            }
+        } finally {
+            continuing = false;
+            if (current === target) bump();
+        }
+    }
+
     /** 合并的一条：用户留着的话（与写的字）合成；空着继续、用户留着的不到两条时只放行。`input-stale` 时按新的快照重新合成、再发一次。 */
     async function sendMerged(target: Current, typed: {readonly text: string; readonly attachments: readonly UploadedAttachment[]; restore(): void} | null, input: {readonly text: string; readonly attachments?: readonly UploadedAttachment[]} | null): Promise<void> {
         for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -2173,14 +2194,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 有留着的话或待发的提醒：按恢复方式继续（输出 50、51）；只有提醒时最后都落到 `resume`，内核接着跑中断的那一轮或开一次运行，
                 // 提醒随第一次请求带上（harness/runtime.md 输出 114）。只有中断的运行：照旧接着跑（输出 9）。
                 if (target.transcript.queue().some((item) => item.state === "held") || target.transcript.notices().length > 0) await continueRun(target, null);
-                else {
-                    // 被拒（只读、模型解析失败、已有运行在跑）时给原因，与留着的话那条路同一句；成功后状态帧自会把输入框换回原样。
-                    const started = await remote.start({sessionId: target.id, commandId: commandId()});
-                    if (!started.ok && current === target) {
-                        notice = agentText("conversation.continue.failed", {code: started.code});
-                        bump();
-                    }
-                }
+                else await startInterrupted(target);
                 return;
             case "input.submit":
                 await resolveInput(action.batchKey, action.resolutions as never, action.sessionId);
