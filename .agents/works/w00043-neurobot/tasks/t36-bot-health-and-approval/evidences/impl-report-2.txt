@@ -1,0 +1,40 @@
+w00043 t36 第二段（S4 到 S6）实现报告
+
+提交（worktree .worktree/w00043-t36，分支 w00043-t36/health-approval，未 push）
+- S4 e6c8f04db bots 人设与记忆的状态提醒，人设变了可点应用
+- S5 77e70d669 审批卡按 toolId 认并写清这一次要做什么，写设定的审批卡与展开行
+- S6 be4673329 结果行按结果写标题，折叠行与整轮摘要写“改了设定”，新建的条目在同一本书里可点；CHANGELOG（neuro-book、nb-agent-ui）在这一片
+
+S6 做了什么
+- nb-agent-ui：ToolRendererEntry 加 labelOf(call)（所有类别）与 phrase(calls)（非探索类）；rendererLabel；ChainSummary.phrases 与 TurnMetrics.phrases（整轮收起后的摘要行也写，这是 e2e 才发现的缺口：只改 describeChain 时，结果结束后用户看到的仍是“过程 · 1 次操作 · 2 次请求”）；others 不再计入有 phrase 且无文件效果的调用。
+- neuro-book agent：tool-card 实现加 title(call)、phrase(calls)，load 对 card/line 变可选（node 仍必填）；实现抛错由接收者吞掉并回退。
+- canon：四个工具各一张 line 卡（写/读/查/树）；card-titles.ts 按状态写标题（运行中、成功、被拒、出错/无效/未知）；written-entries.ts 从参数与 details 取新建条目与修订；write-line-env.ts 给界面的 boundProject/openEntry/openReceipt；CanonWriteLine.vue 重写（条目名链接式按钮，只有 details.project 等于窗口绑定的书才可点，字段型修改给“看这次修改”回执入口）；Lab 15 个场景（含 zh、en、390 宽）。
+- 后端：写、还原工具的成功结果 details 带 project（书的租约 id，与 windowProjectKey 同形）；只在对话工具路径加（withProject），eval 对象不受影响。
+
+验证
+- 类型检查：neuro-book 三段（tsc、web、browser-test）exit 0；nb-agent-ui tsc 与 vue-tsc exit 0。
+- bun test：nb-agent-ui 393 pass 0 fail；neuro-book canon 362 pass；architecture 15 pass；agent+bots 在负载 78 时三条 5 秒超时（switch_mode、owner-roots 两条），隔离重跑 91 pass 0 fail，判为负载超时。
+- vitest：neuro-book agent+canon 540 pass（含 lab 目录的前一轮 588 pass）；nb-agent-ui vitest exit 0。
+- governance:check exit 0，无新增警告。
+- e2e（prox bun run test:e2e）：agent-approval-canon 2 pass（新增 S6 断言：整轮摘要行与思维链折叠行写“改了设定”，展开步骤行后条目名是链接，点开出条目页；F5 的 details.project 与窗口项目 id 同一性由此在真实运行里确认）；bots-health 4 pass；canon-write 全过；lab-agent-ui 首轮 5 条失败（重取开场 4 条、停在底部 1 条、插件命令列表 1 条，负载 40 以上，predicate 超时），按名单单独重跑全过；agent-conversation、bots-chat、bot-settings 61 pass 1 fail，唯一失败是已知原有的 agent-conversation.e2e.ts 927 行（附件）。
+- 截图（/tmp/w00043-t36/shots2/，亮色）：15 个场景加 390 宽英文两张，逐个看过；改了点击样式（链接式带下划线）后同书与别的书可区分。lab:shot 对 AgentToolStepRow 报“验证入口应当是宿主组件名”警告，使 nbdev shot 退出码 1，图照常产出，与反馈插件 report_issue 一行同一类。
+- 变异检查（记在 /tmp/w00043-t36/mutations-2.txt，S4、S5 两段已有）：S6 七项全部被现有断言抓住——others 不减 phrased、整轮 phrases 恒空、phrase 算被拒/出错调用、describeTurn 不写 phrases、openable 恒真、写工具不带 details.project、标题不分状态。都已改回，工作区干净。
+
+偏离与原因
+- 计划只提折叠行靠 describeChain；实际整轮收起后用户看到的是 describeTurn 的摘要行，所以 TurnMetrics 也加了必填的 phrases（CHANGELOG 已写）。
+- nb-agent-ui 审批抽屉里仍写死内置工具 id（SHELL_TOOL_ID、EDIT_TOOL_IDS），缺 toolId 时按显示名回退。
+- approval(args, ctx) 收到翻译器 ctx。
+- tool-card 的 load 对 card/line 变可选；读/查/树三个工具没有 load，用缺省的原始详情。
+- 条目可点只靠 details.project，旧记录没有 project 时不可点（不迁移旧数据）。
+- M7 弱代理与“以后都允许”的已知限制沿用前面记录。
+- 重验证时 loadavg 多次高于 14（别的会话在跑，最高 78），没能等到低负载；失败都按名单隔离重跑确认。
+
+需要主会话改的 Spec
+- docs/specs/agent/agent-tools.md 输出 29：写、还原成功结果 details 带 project（对话工具路径）。
+- docs/specs/agent/contributions.md 输出 28：实现侧的 approval、title、phrase，load 对 card/line 可选。
+- docs/specs/agent/conversation.md 新增 3 与输出 71：行标题按结果状态、折叠行与整轮摘要的 phrase、条目只在窗口绑定同一本书时可点。
+- ui/agent-conversation-view 的摘要行条目也应提到 TurnMetrics.phrases。
+
+未解决
+- agent-conversation.e2e.ts 927 行（附件）原有失败，未动。
+- 没有留下我起的后台进程（开发服务已停、e2e 与验证脚本都已结束）；ps 里剩下的 chrome、nbdev shot（w00039 t54）、omp 都是别的会话的。

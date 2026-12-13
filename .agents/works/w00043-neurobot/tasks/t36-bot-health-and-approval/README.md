@@ -44,6 +44,12 @@ updated: 2026-12-13
 
    实现审查前后端各一位 Sonnet，固定在 `f2ebf6e01` 审；第二段 S4–S6 同时在实施。
 
+7. 第二段到 `be4673329`：S4 人设与记忆的状态提醒（`e6c8f04db`）、S5 审批卡（`77e70d669`）、S6 结果行与折叠行（`be4673329`）。实施报告见 [impl-report-1](evidences/impl-report-1.txt)、[impl-report-2](evidences/impl-report-2.txt)，变异记录见 [mutations](evidences/mutations.txt)。与计划不同的有两处：
+   - 整轮收起后的摘要行也写“改了设定”，所以 `TurnMetrics` 也加了必填的 `phrases`；
+   - 条目名只在 `details.project` 等于窗口绑定的书时可点，旧记录没有这个字段就不可点。
+
+   第一段审查的修正交一位 coder 在分支上做；第二段实现审查前后端各一位 Sonnet，固定在 `be4673329` 审。
+
 ## 下一步
 
-实施：第一段 S1–S3（核实与文件拒绝原因、必填声明、宿主提醒口子），第二段 S4–S6。
+第一段审查的修正交回后审 diff；第二段审查报告回来后处理。然后收口：test:affected、覆盖改动的 e2e、晋升前逐条核对、Spec 晋升（第二段实施报告列了 agent-tools 输出 29、contributions 输出 28、conversation 新增 3 与输出 71、agent-conversation-view 摘要行要补）、合入。

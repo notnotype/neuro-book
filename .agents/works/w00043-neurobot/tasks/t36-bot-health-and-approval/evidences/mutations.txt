@@ -1,0 +1,73 @@
+S1 变异 #run 单条（行 511 去掉原因）： 6 pass  2 fail
+S1 变异 #runBatch 批量（行 539 去掉原因）： 7 pass  1 fail
+S1 变异 #judgeReal 经链接（行 639 去掉原因）： 7 pass  1 fail
+S1 变异 #authorizeAt 改名新位置（行 652 去掉原因）： 7 pass  1 fail
+S2 变异 canon_write 去掉 book 标记： 3 pass  2 fail
+S2 变异 forSession 不套 requireBook： 3 pass  3 fail
+S2 变异 requireBook 不加版本后缀： 37 pass  2 fail
+S2 变异 有所属作品也必填： 37 pass  2 fail
+S2 变异 object 工具去掉 book： 0 pass  1 fail
+S2 变异 plot 去掉 book： 3 pass  1 fail
+S3 变异 禁用时仍发出动作: 测试退出码=1（非 0 才算抓到）；     × 禁用与忙碌：按钮 aria-disabled、忙碌时 aria-busy，点击都不发出、不排队 10ms| FAIL  src/vue/composer/AgentStatusBar.dom.test.ts > AgentStatusBar 的宿主提醒（ui/agent-conversation-view.md 状态栏“宿主提醒”，验收 51） > 禁用与忙碌：按钮 aria-disabled、忙碌时 aria-busy，点击都不发出、不排队|
+S3 变异 禁用不置 aria-disabled: 测试退出码=1（非 0 才算抓到）；     × 禁用与忙碌：按钮 aria-disabled、忙碌时 aria-busy，点击都不发出、不排队 12ms| FAIL  src/vue/composer/AgentStatusBar.dom.test.ts > AgentStatusBar 的宿主提醒（ui/agent-conversation-view.md 状态栏“宿主提醒”，验收 51） > 禁用与忙碌：按钮 aria-disabled、忙碌时 aria-busy，点击都不发出、不排队|
+S3 变异 忙碌不置 aria-busy: 测试退出码=1（非 0 才算抓到）；     × 禁用与忙碌：按钮 aria-disabled、忙碌时 aria-busy，点击都不发出、不排队 15ms| FAIL  src/vue/composer/AgentStatusBar.dom.test.ts > AgentStatusBar 的宿主提醒（ui/agent-conversation-view.md 状态栏“宿主提醒”，验收 51） > 禁用与忙碌：按钮 aria-disabled、忙碌时 aria-busy，点击都不发出、不排队|
+S3 变异 没有提醒时也画宿主提醒组: 测试退出码=1（非 0 才算抓到）；     × 一直为空（不给或给空数组）：提醒块里没有任何宿主提醒的元素，读屏播报区仍在 11ms|     × 出现时播报提醒的文字、消失时播报“已处理”；消失之后不再画；提醒块因宿主提醒而存在，也随它们走完而撤 21ms|
+S3 变异 消失时不播报已处理: 测试退出码=1（非 0 才算抓到）；     × 出现时播报提醒的文字、消失时播报“已处理”；消失之后不再画；提醒块因宿主提醒而存在，也随它们走完而撤 17ms| FAIL  src/vue/composer/AgentStatusBar.dom.test.ts > AgentStatusBar 的宿主提醒（ui/agent-conversation-view.md 状态栏“宿主提醒”，验收 51） > 出现时播报提醒的文字、消失时播报“已处理”；消失之后不再画；提醒块因宿主提醒而存在，也随它们走完而撤|
+S3 变异 焦点按钮消失时不还焦点: 测试退出码=1（非 0 才算抓到）；     × 按钮有焦点时它消失：发出 focusComposer，让输入框接走焦点；焦点不在它上面时不发 34ms| FAIL  src/vue/composer/AgentStatusBar.dom.test.ts > AgentStatusBar 的宿主提醒（ui/agent-conversation-view.md 状态栏“宿主提醒”，验收 51） > 按钮有焦点时它消失：发出 focusComposer，让输入框接走焦点；焦点不在它上面时不发|
+S3 变异 点动作按输入框命令处理（fromInput=true，动草稿）: 测试退出码=1（非 0 才算抓到）；(fail) 有归属的会话（conversation.md 输出 53：档位按归属） > 归属插件给的提醒（conversation.md 输出 74） > 点动作走重新载入：消息流多一条重取的线，输入框里正写着的话不动、没有说明；提醒去掉之前它进行中显示忙碌、不重复触发 [108.38ms]|(fail) 有归属的会话（conversation.md 输出 53：档位按归属） > 归属插件给的提醒（conversation.md 输出 74） > 运行中：提醒照常显示、动作
+S3 变异 忙碌中重复触发: 测试退出码=1（非 0 才算抓到）；(fail) 有归属的会话（conversation.md 输出 53：档位按归属） > 归属插件给的提醒（conversation.md 输出 74） > 点动作走重新载入：消息流多一条重取的线，输入框里正写着的话不动、没有说明；提醒去掉之前它进行中显示忙碌、不重复触发 [166.62ms]|
+S3 变异 忙碌不标 busy: 测试退出码=1（非 0 才算抓到）；(fail) 有归属的会话（conversation.md 输出 53：档位按归属） > 归属插件给的提醒（conversation.md 输出 74） > 点动作走重新载入：消息流多一条重取的线，输入框里正写着的话不动、没有说明；提醒去掉之前它进行中显示忙碌、不重复触发 [5021.53ms]|
+S3 变异 gated 提醒不看句柄是否还发布: 测试退出码=1（非 0 才算抓到）；(fail) 经句柄用提供者 > 提醒转给提供者、按归属人取；没有 reminders 的提供者当作没有；停了之后读不到（conversation.md 输出 74） [0.24ms]|
+S3 变异 运行中动作不禁用: 测试退出码=1（非 0 才算抓到）；(fail) 有归属的会话（conversation.md 输出 53：档位按归属） > 归属插件给的提醒（conversation.md 输出 74） > 运行中：提醒照常显示、动作禁用；点了被拒时给 /reload 的说明，输入框的话不动、没有线；运行结束后动作可用 [15196.31ms]|
+S3 变异 宿主提醒不限宽（挤掉上下文，e2e）: 测试退出码=1（非 0 才算抓到）；        31 × locator resolved to <span data-v-b437e130="" data-status-item="context" class="acv-status__slot is-collapsed">…</span>|
+M1 指纹恒等：人设怎么改都不报已变: exit=1 fail=9
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > 输出 11、验收 8：主对话开着，改人设：人设已变；/reload 之后消失；改常驻记忆的内容不报；frontmatter 写坏报记忆问题、修好后消失；检查不写诊断 [5032.96ms]
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > 输出 11、验收 8：重启进程后打开已有主对话，再改人设，提醒照样出现（指纹在会话装上时登记） [5007.53ms]
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > view 输出 9：浏览器提供方的 reminders 读服务端推来的状态：人设已变带动作，应用（重新载入）后消失；记忆写坏的提醒没有动作 [5020.04ms]
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > 输出 11：压缩与 /clear 之后刷新：压缩取了新快照，提醒消失 [5018.85ms]
+M2 会话装上时不登记指纹（重启后打开已有会话）: exit=1 fail=1
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > 输出 11、验收 8：重启进程后打开已有主对话，再改人设，提醒照样出现（指纹在会话装上时登记） [5007.48ms]
+M3 reloaded/contextCleared/compaction 帧不触发重查: exit=1 fail=1
+    (fail) 人设与记忆的状态（输出 11） > 跟踪 > 触发之后等合并窗口再读：一阵触发只查一次；日志帧 reloaded、contextCleared、compaction 与一轮结束的状态帧都触发，别的帧不触发 [5000.74ms]
+M4 所有记忆提醒都带应用动作: exit=1 fail=2
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > view 输出 9：浏览器提供方的 reminders 读服务端推来的状态：人设已变带动作，应用（重新载入）后消失；记忆写坏的提醒没有动作 [116.76ms]
+    (fail) 宿主提醒（view 输出 9） > 人设已变：带“重新载入”动作；记忆的问题没有动作；两种可以同时有 [2.93ms]
+M5 人设已变不带动作: exit=1 fail=2
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > view 输出 9：浏览器提供方的 reminders 读服务端推来的状态：人设已变带动作，应用（重新载入）后消失；记忆写坏的提醒没有动作 [113.14ms]
+    (fail) 宿主提醒（view 输出 9） > 人设已变：带“重新载入”动作；记忆的问题没有动作；两种可以同时有 [1.81ms]
+M6 取快照时不登记指纹: exit=1 fail=3
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > 输出 11、验收 8：主对话开着，改人设：人设已变；/reload 之后消失；改常驻记忆的内容不报；frontmatter 写坏报记忆问题、修好后消失；检查不写诊断 [5007.85ms]
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > view 输出 9：浏览器提供方的 reminders 读服务端推来的状态：人设已变带动作，应用（重新载入）后消失；记忆写坏的提醒没有动作 [5022.60ms]
+    (fail) 人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验收 1–4、6，时序与寿命） > 输出 11：压缩与 /clear 之后刷新：压缩取了新快照，提醒消失 [5021.80ms]
+M7 记忆检查改用写诊断的 report（collect 的诊断出口）: exit=1 fail=1
+    (fail) 人设与记忆的状态（输出 11） > 记忆的问题各自成立且可以同时有：读不了（人设成了目录、正文非 UTF-8）、frontmatter 写坏、常驻部分放不全（超上限、标签超额度、扫描被截断）；人设读不了时不知道变没变 [6.48ms]
+
+== S5（提交 77e70d669 之后做，改回用 git checkout）==
+M5-1 approvalDrawing 有 toolId 时仍按显示名判断（wizard.ts 第 50 行）
+  结果：wizard.test.ts“按工具 id 选画法…”失败、AgentWizard.dom.test.ts“没有宿主标题时按工具 id 画…”失败。检出。
+M5-2 rememberKey 退回按显示名（wizard.ts 第 57 行）
+  结果：wizard.test.ts“本会话都批准按工具 id 认同一个工具…”失败、AgentConversationView.dom.test.ts dock 混合批用例失败。检出。
+M5-3 有一句话时原始参数不收进“详情”（AgentApprovalWizard.vue 第 103 行 v-if 改假）
+  结果：AgentWizard.dom.test.ts“宿主给了标题与一句话…原始参数收进详情”失败。检出。
+M5-4 tool-cards.ts 的 approval 不吞实现抛的错
+  结果：tool-cards.dom.test.ts“审批卡文字（approval）…抛错…都是 undefined”失败。检出。
+
+== S6（提交 be4673329 之后做，改回用 git checkout）==
+M6-1 others 不减 phrased（conversation-turns.ts）: exit=1 1 条失败
+    (fail) buildTurns 探查工具分组 > 渲染器给了 phrase 的工具：折叠行写它的一句，成功的才计，不再算进“其余操作”；被拒、出错与运行中的不给 phrase 也不计 [2.90ms]
+M6-2 整轮 metrics.phrases 恒空: exit=1 1 条失败
+    (fail) buildTurns 探查工具分组 > 渲染器给了 phrase 的工具：折叠行写它的一句，成功的才计，不再算进“其余操作”；被拒、出错与运行中的不给 phrase 也不计 [0.84ms]
+M6-3 phrase 把被拒、出错的调用也算进去: exit=1 2 条失败
+    (fail) buildTurns 探查工具分组 > 渲染器给了 phrase 的工具：折叠行写它的一句，成功的才计，不再算进“其余操作”；被拒、出错与运行中的不给 phrase 也不计 [0.77ms]
+    (fail) buildTurns 探查工具分组 > 只有被拒的调用时折叠行没有 phrase，也不算“其余操作” [0.59ms]
+M6-4 describeTurn 不写 phrases: exit=1 1 条失败
+    (fail) describeTurn > 渲染器给的几句话接在读改文件数后面 [0.48ms]
+M6-5 条目名恒可点（openable 恒真）: exit=1 2 条失败
+     FAIL  src/plugins/agent/web/tool-cards.canon.dom.test.ts > 写设定的结果行里的条目（输出 71 新增 8） > 换一本书（或窗口没绑书、结果里没有 project）：名字只是文字，不可点
+     FAIL  src/plugins/agent/web/tool-cards.canon.dom.test.ts > 写设定的结果行里的条目（输出 71 新增 8） > 只改了字段的：同一本书里给修订回执的入口，别的书没有
+M6-6 写工具不带 details.project: exit=1 1 条失败
+    (fail) canon 的 Agent 工具（canon/agent-tools.md） > 看树、还原；会话不属于作品时回一句话 [1100.02ms]
+M6-7 标题不分状态（总是完成）: exit=1 3 条失败
+    (fail) 行标题按状态写 > 写入：运行中、成功、被拒、出错各一句；结果不明（unknown）不说改了 [3.20ms]
+    (fail) 行标题按状态写 > 还原一次修订另写一套 [0.79ms]
+    (fail) 行标题按状态写 > 查询：同一套，三个查询工具共用 [0.70ms]
