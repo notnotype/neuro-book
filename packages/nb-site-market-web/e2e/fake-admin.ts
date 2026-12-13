@@ -40,6 +40,13 @@ import type {FakeMarket} from "./fake-api";
 type BanRow = Static<typeof Ban>;
 type AuditRow = Static<typeof AuditListResponse>["items"][number];
 
+/**
+ * 翻页的 `anchor`（`site.admin` 输出 9、10，`site.market` 输出 37）：它是这一次翻页的基准，取自同一次翻页里上一个响应、由调用方原样带回，
+ * 带着它的请求响应里还是它，不带的请求拿到一个新的。假实现每个新基准给一个不同的值，并且逐个列表记住最近一次响应给出的值：
+ * 翻到第 2 页及以后时请求没带它、或带的不是它，记一条合同违规。固定值的假实现分不出“原样带回”与“自己编一个”。
+ */
+const anchorOf = (basis: number): string => `t${String(1000 + basis)}`;
+
 export interface FakeAdmin {
     versions: QueuedVersion[];
     sources: QueuedSource[];
@@ -53,6 +60,10 @@ export interface FakeAdmin {
     audit: AuditRow[];
     /** 每个写请求：`方法 路径`与请求体。 */
     readonly writes: Array<{method: string; path: string; body: unknown}>;
+    /** 页面发往管理接口的全部请求（读写都算），`方法 路径?查询串`，按到达顺序；分页参数看这里。 */
+    readonly requests: string[];
+    /** 扣住下一个 `PUT /admin/featured`，调用返回的函数放行；放行前它不改数据也不回应，用来在途中排上第二个操作。 */
+    holdFeaturedPut(): () => void;
     /** 模拟另一个管理员先改了精选：修订号加一。 */
     bumpFeatured(): void;
 }
@@ -107,6 +118,13 @@ export async function installFakeAdmin(page: Page, market: FakeMarket, seed: Par
         nameAlerts: seed.nameAlerts ?? [],
         audit: seed.audit ?? [],
         writes: [],
+        requests: [],
+        holdFeaturedPut() {
+            featuredGate = new Promise<void>((resolve) => {
+                releaseFeatured = resolve;
+            });
+            return () => releaseFeatured?.();
+        },
         bumpFeatured() {
             admin.featuredRevision += 1;
         },
@@ -119,11 +137,19 @@ export async function installFakeAdmin(page: Page, market: FakeMarket, seed: Par
         return route.fulfill({status, contentType: "application/json; charset=utf-8", body: JSON.stringify(body)});
     };
     const fail = (route: Route, code: MarketErrorCode): Promise<void> => json(route, MARKET_ERROR_STATUS[code], {error: code, message: code}, MarketErrorBody);
-    const paged = <T>(items: readonly T[], query: URLSearchParams) => {
+    let basis = 0;
+    const lastAnchor = new Map<string, string>();
+    const paged = <T>(items: readonly T[], query: URLSearchParams, path: string) => {
         const pageSize = Number(query.get("pageSize") ?? 20);
         const page = Number(query.get("page") ?? 1);
-        return {items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, pageSize, anchor: "t1"};
+        const sent = query.get("anchor");
+        if (page > 1 && sent !== lastAnchor.get(path)) market.contractViolations.push(`${path} 翻到第 ${String(page)} 页没有原样带回上一个响应的 anchor：带了 ${String(sent)}，上一个响应给的是 ${String(lastAnchor.get(path))}`);
+        const anchor = sent ?? anchorOf((basis += 1));
+        lastAnchor.set(path, anchor);
+        return {items: items.slice((page - 1) * pageSize, page * pageSize), total: items.length, page, pageSize, anchor};
     };
+    let featuredGate: Promise<void> | null = null;
+    let releaseFeatured: (() => void) | null = null;
     const featuredBody = () => ({revision: admin.featuredRevision, items: admin.featured});
 
     await page.route(ADMIN_PATH, async (route) => {
@@ -131,7 +157,11 @@ export async function installFakeAdmin(page: Page, market: FakeMarket, seed: Par
         const url = new URL(request.url());
         const path = url.pathname.replace(/^\/api\/market\/v1/u, "");
         const method = request.method();
-        if (market.session !== "admin") return route.fallback();
+        const authed = market.session === "user" || market.session === "admin";
+        if (!authed) return route.fallback();
+        admin.requests.push(`${method} ${path}${url.search}`);
+        // 登录了但不是管理员：管理接口回 `forbidden`，页面据此回控制台。
+        if (market.session !== "admin") return fail(route, "forbidden");
         const body = method === "GET" || request.postData() === null ? undefined : request.postDataJSON();
         if (method !== "GET") {
             admin.writes.push({method, path, body});
@@ -170,6 +200,11 @@ export async function installFakeAdmin(page: Page, market: FakeMarket, seed: Par
         if (method === "GET" && path === "/admin/featured") return json(route, 200, featuredBody(), FeaturedAdminResponse);
         if (method === "PUT" && path === "/admin/featured") {
             check(ReplaceFeaturedRequest, body, "PUT featured body");
+            if (featuredGate !== null) {
+                const gate = featuredGate;
+                featuredGate = null;
+                await gate;
+            }
             const input = body as {revision: number; items: Array<{pluginId: string; note?: string}>};
             if (input.revision !== admin.featuredRevision) return fail(route, "review_stale");
             if (input.items.length > MARKET_LIMITS.featuredMax) return fail(route, "bad_request");
@@ -199,7 +234,7 @@ export async function installFakeAdmin(page: Page, market: FakeMarket, seed: Par
             const state = url.searchParams.get("state") ?? "";
             const matched = admin.publishers.filter((item) => item.name.includes(q));
             const counts = {active: matched.filter((item) => item.state === "active").length, frozen: matched.filter((item) => item.state === "frozen").length};
-            return json(route, 200, {...paged(matched.filter((item) => state === "" || item.state === state), url.searchParams), counts}, AdminPublisherListResponse);
+            return json(route, 200, {...paged(matched.filter((item) => state === "" || item.state === state), url.searchParams, path), counts}, AdminPublisherListResponse);
         }
         const publisher = /^\/admin\/publishers\/([^/]+)\/(freeze|unfreeze|transfer)$/u.exec(path);
         if (method === "POST" && publisher !== null) {
@@ -210,10 +245,10 @@ export async function installFakeAdmin(page: Page, market: FakeMarket, seed: Par
             return route.fulfill({status: 204});
         }
 
-        if (method === "GET" && path === "/admin/delisted-plugins") return json(route, 200, paged(admin.delisted, url.searchParams), DelistedPluginListResponse);
-        if (method === "GET" && path === "/admin/hosted-problems") return json(route, 200, paged(admin.problems, url.searchParams), HostedProblemListResponse);
+        if (method === "GET" && path === "/admin/delisted-plugins") return json(route, 200, paged(admin.delisted, url.searchParams, path), DelistedPluginListResponse);
+        if (method === "GET" && path === "/admin/hosted-problems") return json(route, 200, paged(admin.problems, url.searchParams, path), HostedProblemListResponse);
         if (method === "GET" && path === "/admin/name-alerts") return json(route, 200, {items: admin.nameAlerts}, NameAlertListResponse);
-        if (method === "GET" && path === "/admin/audit") return json(route, 200, paged(admin.audit, url.searchParams), AuditListResponse);
+        if (method === "GET" && path === "/admin/audit") return json(route, 200, paged(admin.audit, url.searchParams, path), AuditListResponse);
 
         const restore = /^\/admin\/plugins\/([^/]+)\/restore$/u.exec(path);
         if (method === "POST" && restore !== null) {
