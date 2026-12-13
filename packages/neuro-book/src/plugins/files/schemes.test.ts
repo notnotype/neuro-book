@@ -223,6 +223,49 @@ describe("挂载方案", () => {
         expect(await agent.read("notes://a/door/x.key")).toMatchObject({ok: false, code: "protected-path"});
     });
 
+    test("拒绝文字的原因由方案的 explain 给（permissions.md 验收 22）：方案没有 explain、explain 给空串或没有原因时，四个出口（单个写、批量删、改名到新位置、经链接）的 detail 逐字等于原来的“地址：码”；explain 抛错也仍是同一个拒绝", async () => {
+        /** 失败结果里的说明文字；经远程合同来的失败把说明包在 `{detail}` 里。 */
+        const detailOf = (result: {readonly ok: boolean; readonly detail?: unknown}): string => {
+            if (result.ok) return "成功了";
+            const {detail} = result;
+            if (typeof detail === "string") return detail;
+            return typeof detail === "object" && detail !== null && "detail" in detail && typeof detail.detail === "string" ? detail.detail : "";
+        };
+        /** 同一个场地、同样四个出口：单个写、批量删、改名到不能写的名字、经链接落到只读位置。交回各出口的 detail。 */
+        async function details(spec?: (container: string) => MountedSchemeSpec): Promise<unknown[]> {
+            const {world, agent, container} = await scene(spec === undefined ? {} : {spec});
+            const window = probe();
+            await world.window("w1", [definitionAt("browser", descriptor, filesBrowserPlugin), probePlugin("x.explorer", "browser", window)], {bound: false});
+            const browser = remote(window).use(schemesFilesContract);
+            await mkdir(join(container, "a", "locked"), {recursive: true});
+            await writeFile(join(container, "a", "locked", "doc.md"), "只读");
+            await writeFile(join(container, "a", "open.md"), "公开");
+            await writeFile(join(container, "a", "secret.txt"), "机密");
+            await symlink(join(container, "a", "locked"), join(container, "a", "lk"));
+            const single = await agent.write("notes://a/locked/new.md", "x", {expect: "absent", ...asAgent("a")});
+            const batch = await browser.delete({scheme: "notes", operation: "d1", items: [{path: "a/secret.txt"}]});
+            const renamed = await browser.rename({scheme: "notes", path: "a/open.md", name: "locked-open.md"});
+            const linked = await agent.write("notes://a/lk/new.md", "x", {expect: "any", ...asAgent("a")});
+            return [single, batch, renamed, linked].map(detailOf);
+        }
+        const original = [
+            "notes://a/locked/new.md：permission-denied",
+            "notes://a/secret.txt：protected-path",
+            "notes://a/locked-open.md：permission-denied",
+            "notes://a/lk/new.md（实际位置 notes://a/locked/new.md）：permission-denied",
+        ];
+        expect(await details()).toEqual(original);
+        // 方案给了 explain 但这个拒绝没有原因：空串与 undefined 都不写括号。
+        expect(await details((container) => ({...notesSpec(container), explain: () => ""}))).toEqual(original);
+        expect(await details((container) => ({...notesSpec(container), explain: () => undefined}))).toEqual(original);
+        // explain 的合同是不抛错；抛了也只是少了原因，拒绝与码照旧，不变成异常。
+        expect(await details((container) => ({...notesSpec(container), explain: () => {
+            throw new Error("boom");
+        }}))).toEqual(original);
+        // 对照：给了原因的方案四个出口都带。
+        expect(await details((container) => ({...notesSpec(container), explain: () => "只读"}))).toEqual(original.map((line) => `${line}（只读）`));
+    });
+
     test("验收 26：写一个还不存在的文件也不能占住声明的监视子目录名（不在 ensure 里、还没建），失败说明写调用方地址与实际位置；替换已有文件与新建别的文件照常", async () => {
         const {agent, container} = await scene({spec: (at) => ({...notesSpec(at), mount: (name) => (name === "a" ? {create: true, watch: "inbox"} : null)})});
         expect(await agent.write("notes://a/open.md", "旧", {expect: "absent", ...asAgent("a")})).toMatchObject({ok: true});

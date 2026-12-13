@@ -75,7 +75,13 @@ const STRUCTURAL_REASONS: Partial<Record<SchemeOperation, string>> = {
  * 真实位置的第二道）都经过它，所以方案给了原因就一处不漏；结构性保护（`#structural`）自带原因，不走这里。
  */
 function coded(spec: MountedSchemeSpec, caller: SchemeCaller, mount: string, operation: SchemeOperation, path: string, code: Exclude<AuthorizeResult, true>): string {
-    const reason = spec.explain?.(caller, mount, operation, path, code);
+    // 原因只是辅助信息：explain 抛错时拒绝照旧给出（码不变），不让一条本来就是拒绝的结果变成异常或换成 provider-error。
+    let reason: string | undefined;
+    try {
+        reason = spec.explain?.(caller, mount, operation, path, code);
+    } catch {
+        reason = undefined;
+    }
     return reason === undefined || reason === "" ? code : `${code}（${reason}）`;
 }
 
