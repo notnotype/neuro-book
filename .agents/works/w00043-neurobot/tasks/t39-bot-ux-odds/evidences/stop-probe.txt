@@ -1,0 +1,93 @@
+t39 探针：真实内核（createTestSession）加 nb-agent-ui 的转录器。2026-12-13，从 packages/nb-agent-ui 目录用 bun test 运行 /tmp/t39-probe 下的两个文件。
+
+== 探针 1：运行中排一条补充说明与一条排队，停止（保留排队），再继续 ==
+running queue [["插话A","steer","ready"],["排队B","followup","ready"]]
+abort {ok:true, value:{aborted:true}}
+after stop queue 两条都是 held，cause {end:"aborted"}；continuable() 为 null（被停止的一轮不给“继续”，输入框的继续态只由留着的话撑起）
+resume {ok:true, value:{runId, released:[两条的 id]}}
+after resume queue []，continuable null，run idle：继续之后没有留着的话，占位回到普通占位
+
+== 探针 2：停止并清空（不带 keepQueue），工具还在跑时 ==
+停止受理之后、工具还没返回：queue 仍是 [插话A, 排队B]，run.status 为 stopping（清空发生在收口批，不在受理那一刻）
+停止中又排一条：enqueue 成功（placement later），不在清空范围里，收口后日志里有它的 inputConsumed（被取走）
+abort 结果到达时：日志里已有两条 inputRemoved{reason:aborted}，转录器的 queue 已是 []（帧先于指令结果到达）
+
+== 脚本 ==
+import {expect, test} from "bun:test";
+import {createTestSession} from "/home/notnotype/CodeRepository/neuro-book/packages/nb-harness/src/kernel/testing/index.ts";
+import {createKernelTranscript} from "/home/notnotype/CodeRepository/neuro-book/packages/nb-agent-ui/src/kernel-transcript.ts";
+
+let n = 0;
+const id = () => `p-${++n}`;
+
+test("stop keepQueue then resume: queue and continuable states", async () => {
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    let open!: () => void;
+    const released = new Promise<void>((r) => (open = r));
+    await using session = await createTestSession({tools: [{id: "lab.block", execute: async () => { started(); await released; return "好了"; }}]});
+    const transcript = createKernelTranscript({toolName: (t) => t.slice(t.lastIndexOf(".") + 1)});
+    const stopSub = session.raw.subscribe((frame: any) => { if (frame.type === "log") transcript.applyEvent(frame.event); else transcript.applyFrame(frame); });
+    transcript.applySnapshot(await session.raw.snapshot());
+    transcript.applyPath(await session.raw.path());
+    session.model.script({tools: [{tool: "lab.block"}]}, "收尾");
+    const sent = await session.raw.send({commandId: id(), input: {text: "第一句"}});
+    if (!sent.ok || sent.value.runId === null) throw new Error("send");
+    await running;
+    await session.raw.enqueue({commandId: id(), input: {text: "插话A"}, mode: "steer"});
+    await session.raw.enqueue({commandId: id(), input: {text: "排队B"}, mode: "followup"});
+    console.log("running queue", JSON.stringify(transcript.queue().map((q) => [q.text, q.mode, q.state, q.by ?? null])));
+    const aborting = session.raw.abort({commandId: id(), keepQueue: true});
+    open();
+    console.log("abort", JSON.stringify(await aborting));
+    await session.raw.waitRun(sent.value.runId);
+    console.log("after stop queue", JSON.stringify(transcript.queue().map((q) => [q.text, q.mode, q.state, JSON.stringify(q.cause ?? null)])), "continuable", transcript.continuable());
+    session.model.script("续答");
+    const r = await session.raw.resume({commandId: id()});
+    console.log("resume", JSON.stringify(r));
+    await new Promise((res) => setTimeout(res, 300));
+    console.log("after resume queue", JSON.stringify(transcript.queue().map((q) => [q.text, q.state])), "continuable", transcript.continuable(), "run", JSON.stringify(transcript.run?.() ?? null));
+    stopSub();
+});
+
+----
+import {test} from "bun:test";
+import {createTestSession} from "/home/notnotype/CodeRepository/neuro-book/packages/nb-harness/src/kernel/testing/index.ts";
+import {createKernelTranscript} from "/home/notnotype/CodeRepository/neuro-book/packages/nb-agent-ui/src/kernel-transcript.ts";
+
+let n = 0;
+const id = () => `q-${++n}`;
+
+test("stop and clear: when do removals reach the transcript relative to the abort result", async () => {
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    let open!: () => void;
+    const released = new Promise<void>((r) => (open = r));
+    await using session = await createTestSession({tools: [{id: "lab.block", execute: async () => { started(); await released; return "好了"; }}]});
+    const transcript = createKernelTranscript({toolName: (t) => t.slice(t.lastIndexOf(".") + 1)});
+    const log: string[] = [];
+    session.raw.subscribe((frame: any) => {
+        if (frame.type === "log") { transcript.applyEvent(frame.event); if (/input(Removed|Consumed)/.test(frame.event.type)) log.push(`${frame.event.type}:${frame.event.data.reason ?? ""}`); }
+        else transcript.applyFrame(frame);
+    });
+    transcript.applySnapshot(await session.raw.snapshot());
+    transcript.applyPath(await session.raw.path());
+    session.model.script({tools: [{tool: "lab.block"}]}, "收尾");
+    const sent = await session.raw.send({commandId: id(), input: {text: "第一句"}});
+    if (!sent.ok || sent.value.runId === null) throw new Error("send");
+    await running;
+    await session.raw.enqueue({commandId: id(), input: {text: "插话A"}, mode: "steer"});
+    await session.raw.enqueue({commandId: id(), input: {text: "排队B"}, mode: "followup"});
+    const aborting = session.raw.abort({commandId: id()});
+    await new Promise((r) => setTimeout(r, 100));
+    console.log("while stopping (tool still running) queue:", transcript.queue().map((q) => q.text), "run:", transcript.run().status);
+    // 停止受理之后新排的话：不在清空范围里
+    const late = await session.raw.enqueue({commandId: id(), input: {text: "停止中才排的"}, mode: "followup"});
+    console.log("enqueue while stopping:", JSON.stringify(late));
+    open();
+    const result = await aborting;
+    console.log("abort result", JSON.stringify(result), "log at result time:", log, "queue at result time:", transcript.queue().map((q) => [q.text, q.state]));
+    await session.raw.waitRun(sent.value.runId);
+    await new Promise((r) => setTimeout(r, 100));
+    console.log("final queue:", transcript.queue().map((q) => [q.text, q.state]), "events:", log);
+});
