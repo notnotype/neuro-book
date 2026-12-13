@@ -732,6 +732,21 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         expect(userTexts(second.h).slice(-2)).toEqual(["再一", "新的话"]);
     }, 60_000);
 
+    test("输出 9：出错收口、没有留着的话时写了字回车是新的一轮：只发 send，不先 start，也不 resume；那句话在请求里只出现一次", async () => {
+        const w = await world({"nbook.agent/modelRetries": 0});
+        const {h, calls} = await erroredWithHeld(w, [], {});
+        const before = endpoint.requests.length;
+        endpoint.script("新一轮处理了");
+        h.host.act({type: "composer.submit", text: "换个说法", delivery: "prompt"});
+        await until("跑完", () => assistants(h.ctx().messages).at(-1)?.text === "新一轮处理了");
+        await idle(h);
+        expect(calls.map((call) => call.name)).toEqual(["send"]);
+        expect(calls[0]!.input).toMatchObject({input: {text: "换个说法"}});
+        expect(endpoint.requests.length - before).toBe(1);
+        expect(userTexts(h).at(-1)).toBe("换个说法");
+        expect(h.ctx().composer.resume).toBeNull();
+    }, 30_000);
+
     test("输出 9：出错收口、没有留着的话时空着继续走 start，被拒（这里是只读）时给原因与失败码，输入框仍是继续态", async () => {
         const w = await world({"nbook.agent/modelRetries": 0});
         const base = await started(w);
