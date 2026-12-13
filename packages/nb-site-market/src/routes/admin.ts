@@ -1,9 +1,11 @@
 import type {Context, Hono} from "hono";
+import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
 import {assertAdminTxFresh} from "@notnotype/nb-site-bff";
-import {AdminReasonRequest, ApproveSourceRequest, ApproveVersionsRequest, AuditListQuery, CreateBanRequest, ReplaceFeaturedRequest, TransferPublisherRequest} from "@notnotype/nb-site-market-contract";
+import {AdminListQuery, AdminPublisherListQuery, AdminReasonRequest, ApproveSourceRequest, ApproveVersionsRequest, AuditListQuery, CreateBanRequest, ReplaceFeaturedRequest, TransferPublisherRequest} from "@notnotype/nb-site-market-contract";
 
+import {listDelistedPlugins, listHostedProblems, listPublishers} from "../admin-lists";
 import {listAudit} from "../audit";
 import {readFeatured, replaceFeatured} from "../catalog/featured";
 import {failBff, MarketFailure, readJsonBody} from "../errors";
@@ -132,6 +134,20 @@ export function mountAdminRoutes(api: Hono, context: RouteContext): void {
         c.header("Cache-Control", "private, no-store");
         return c.json(listNameAlerts(db));
     });
+
+    /** 三个列表共用：复核管理员、检查查询串、`private, no-store`。 */
+    const listing = <Q extends typeof AdminListQuery | typeof AdminPublisherListQuery>(path: string, schema: Q, read: (query: Static<Q>) => object): void => {
+        api.get(path, async (c) => {
+            await bff.requireAdmin(c);
+            const query = c.req.query();
+            if (!Value.Check(schema, query)) throw new MarketFailure("bad_request", "invalid query");
+            c.header("Cache-Control", "private, no-store");
+            return c.json(read(query as Static<Q>));
+        });
+    };
+    listing("/admin/publishers", AdminPublisherListQuery, (query) => listPublishers(db, context.catalog.current(), query, clock.now()));
+    listing("/admin/delisted-plugins", AdminListQuery, (query) => listDelistedPlugins(db, query, clock.now()));
+    listing("/admin/hosted-problems", AdminListQuery, (query) => listHostedProblems(db, query, clock.now()));
 
     api.get("/admin/featured", async (c) => {
         await bff.requireAdmin(c);
