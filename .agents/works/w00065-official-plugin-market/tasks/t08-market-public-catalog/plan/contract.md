@@ -10,7 +10,7 @@
   - `adminFeatured: "/admin/featured"`（`GET` 读，`PUT` 整表替换）、`adminPublishers: "/admin/publishers"`、`adminDelistedPlugins: "/admin/delisted-plugins"`、`adminHostedProblems: "/admin/hosted-problems"`。
 
   公开目录另起 `/catalog` 前缀，不动要登录的 `/plugins/:id`。
-- `MARKET_LIMITS` 加：`catalogPageSizeMax: 48`、`catalogPageSizeDefault: 24`、`adminPageSizeDefault: 20`、`searchMax: 64`、`featuredMax: 4`、`featuredNoteMax: 40`、`catalogPerMinute: 120`。
+- `MARKET_LIMITS` 加：`catalogPageSizeMax: 48`、`catalogPageSizeDefault: 24`、`adminPageSizeDefault: 20`、`searchMax: 64`、`featuredMax: 4`、`featuredNoteMax: 40`、`catalogPerMinute: 120`、`catalogDetailVersionsMax: 200`。
 - `MARKET_CATEGORIES`：`ReadonlyArray<{id, nameZh, nameEn, summary}>`，按 site.market 分类表的顺序逐行抄写。`summary` 只有中文，表里就只有中文。
 - `CATALOG_SORTS = ["relevance", "updated", "first-included", "name"] as const`。
 - `DELISTED_BY_KINDS = ["author", "admin", "cli", "system"] as const`。
@@ -24,7 +24,7 @@
 const ContributionCounts = StrictObject({serverCode: Boolean, browserCode: Boolean, agentTools: NonNegativeInt, views: NonNegativeInt, skills: NonNegativeInt, profiles: NonNegativeInt, botPresets: Optional(NonNegativeInt)});
 ```
 
-`botPresets` 是 plugin-sources 已经计划加的键（planned）。包说明里有它时原样给出；schema 不写它的话，严格对象会拒收带它的响应。
+`botPresets` 是 plugin-sources 已经计划加的键（planned）。包说明里它是数字时给出；schema 不写它的话，严格对象会拒收带它的响应。市场按这里的键逐个重建，不透传包说明里的 `contributes`（见[公开目录](catalog.md)的“输出”）。
 
 ```ts
 export const CatalogListQuery = StrictObject({
@@ -45,7 +45,7 @@ export const CatalogPlugin = StrictObject({
     firstIncludedAt: IsoDateTime, updatedAt: IsoDateTime,
 });
 export const CatalogListResponse = StrictObject({items: Array(CatalogPlugin), total: NonNegativeInt, page: PositiveInt, pageSize: PositiveInt});
-export const CatalogPublisherResponse = StrictObject({...CatalogListResponse.properties, publisher: StrictObject({name: String})});
+export const CatalogPublisherResponse = StrictObject({...CatalogListResponse.properties, publisher: StrictObject({name: String, since: IsoDateTime})});   // since：占下发布者名的时刻
 export const CatalogBan = StrictObject({versions: String, reason: String, at: IsoDateTime});
 export const CatalogVersion = StrictObject({
     version: String, state: LiteralUnion(["included", "withdrawn"]),
@@ -54,7 +54,12 @@ export const CatalogVersion = StrictObject({
     source: String,                              // 检查时钉住的 owner/repo
     bans: Array(CatalogBan),
 });
-export const CatalogPluginDetail = StrictObject({...CatalogPlugin.properties, install: String, versions: Array(CatalogVersion)});
+export const CatalogPluginDetail = StrictObject({
+    ...CatalogPlugin.properties, install: String,
+    installable: Boolean,                        // 公开可见时为真；整个插件被封禁或版本全被撤下时为假，详情仍可读
+    versionsTotal: NonNegativeInt,               // 已收录与已撤下的版本总数
+    versions: Array(CatalogVersion, {maxItems: MARKET_LIMITS.catalogDetailVersionsMax}),   // semver 最高的至多 200 个
+});
 export const CatalogFeaturedResponse = StrictObject({items: Array(StrictObject({...CatalogPlugin.properties, note: Nullable(String)}))});
 export const CatalogCategoriesResponse = StrictObject({items: Array(StrictObject({id: String, count: NonNegativeInt}))});
 ```
@@ -62,7 +67,7 @@ export const CatalogCategoriesResponse = StrictObject({items: Array(StrictObject
 几处取舍：
 
 - **查询串用严格对象**：多余的参数回 `bad_request`，与审计列表一致。前端不能拿 `?_=时间戳` 绕缓存；它也不需要这样做，因为响应只缓存 60 秒。
-- **长度按码位查**：`q` 与 `tag` 在 schema 里只给一个宽的上限，真正的上限（`q` 去掉首尾空白后 64 个码位）由模块按码位数检查。TypeBox 的 `maxLength` 按 UTF-16 单元计，与 Spec 的“字符”对不上（写进 Spec 改动清单第 3 条）。
+- **长度按码位查**：`q` 与 `tag` 在 schema 里只给一个宽的上限，真正的上限（`q` 去掉首尾空白后 64 个码位）由模块按码位数检查。TypeBox 的 `maxLength` 按 UTF-16 单元计，而 Spec 按码位（site.market 已知限制）。
 - **精选项是平铺的**：每项是输出 22 的字段加 `note`，照 Spec 的写法。
 
 ## `src/admin.ts` 加的部分（site.market 输出 28、34 到 37）

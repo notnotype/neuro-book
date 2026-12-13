@@ -14,7 +14,7 @@ export function listHostedProblems(db: Database, query: AdminListQuery, now: num
 
 - **写法**：基准写成 `t<毫秒>`。第一页的基准就是 `now`；带回来的基准大于 `now`，或写法不对，回 `bad_request`。这与审计列表“基准不大于当前最大 id”是同一条规则，只是换成了时刻。
 - **哪些条目算在内**：时刻不晚于基准的条目；时刻为 NULL 的总算在内（`col IS NULL OR col <= ?`）。
-- **同一毫秒**：基准之后同一毫秒里进入列表的条目也会被算进来。测试在拿第一页与造新条目之间，用 `advanceClock` 至少拨 1 毫秒。Spec 怎么写这一条，见 Spec 改动清单第 4 条。
+- **同一毫秒**：与基准同一毫秒进入列表的条目也算在内，Spec 输出 37 已写明。测试在拿第一页与造新条目之间，用 `advanceClock` 至少拨 1 毫秒。
 - **计数**：`total` 与 `counts` 按同样的条件算。条目在翻页期间离开列表或状态变了的，后面的页按新的状态算，这是筛选条件本身带来的结果，不用另做处理。
 
 ### 发布者列表（输出 34）
@@ -43,7 +43,8 @@ ORDER BY q.created_at DESC, q.name LIMIT ?4 OFFSET ?5
 ### 副本有问题的版本（输出 36）
 
 - 条件：`WHERE v.hosted_problem IS NOT NULL AND (v.hosted_problem_at IS NULL OR v.hosted_problem_at <= ?)`。
-- 排序：`ORDER BY v.hosted_problem_at IS NULL, v.hosted_problem_at DESC, v.plugin_id, v.version`。版本按字符串排，Spec 没写按 semver 还是按字符串，见改动清单第 9 条。
+- 排序（输出 36）：记下问题的时刻从新到旧（NULL 在最后），再按插件 id 升序，版本按 semver 从高到低。semver 交不给 SQL 的 `ORDER BY`，所以这个列表不在 SQL 里 `LIMIT/OFFSET`：取回全部满足条件的行，在 JS 里用比较函数（时刻、插件 id、`compareVersions` 取反）排好再切页，`total` 就是行数。这个列表只有带问题码的版本，量在百行以内。
+- 同一个插件的几个版本常在同一毫秒记下问题（补副本的一次循环拿到同一个 `now`），版本的先后只能靠 semver 这一级。
 - 切回 `external` 后问题码仍在，所以这类版本照样列出，不用额外处理。
 
 ## 路由（`routes/admin.ts`）
@@ -59,6 +60,7 @@ ORDER BY q.created_at DESC, q.name LIMIT ?4 OFFSET ?5
 ### 单元测试 `src/admin-lists.test.ts`
 
 - 每个列表各测：排序、NULL 时刻排在最后、`page` 超过最后一页；
+- 副本问题：同一个插件三个版本在同一毫秒记下问题（`1.9.0`、`1.10.0`、`2.0.0-beta.1` 一类），顺序按 semver 从高到低，跨页时第 2 页接着第 1 页；
 - 带上 `anchor` 之后再新增一条：它不进 `items` 与 `total`，发布者列表的 `counts` 也不变；
 - 条目在翻页期间离开列表（恢复下架、清除问题），后面的页按新状态算；
 - 发布者的 `q` 与 `state` 组合筛选；`counts` 不看 `state`。

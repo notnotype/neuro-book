@@ -1,0 +1,143 @@
+# w00065 t08 设计审查：发现清单（阻断 0 / 重要 7 / 建议 9）
+报告路径：/tmp/w65-t08/design-review.txt（清单后是按编号的论证、“未发现问题的方面”、对待确认项的判断）
+
+| 编号 | 级别 | 一句话结论 | 位置 |
+|---|---|---|---|
+| F1 | 重要 | 限流“兜底”不存在：200 无限流头、access_log 关闭且进程不记 429，漏配可信代理时全站共用 120 次/分钟却无法观察 | plan.md 风险 1、2；catalog.md 路由；nb-site-market.conf |
+| F2 | 重要 | 错误响应缓存头：Spec 输出 29 要 no-store，计划“保持现状”（不带头），验收写“404 不带” | catalog.md 缓存头；errors.ts；输出 29 |
+| F3 | 重要 | `contributes` 原样透传（实测额外键保留），白名单漏；详情页版本与封禁另有一份投影 | catalog.md 输出；checker.ts:289 |
+| F4 | 重要 | 公开详情返回全部版本，无上限；1000 个版本 6 ms/321 KiB，5000 个 29 ms/1.6 MiB 每请求 | catalog.md 详情页；输出 24 |
+| F5 | 重要 | 分类、标签写进每个版本项：客户端不读，占索引字节并挤占作者 8 KiB 额度；应在 versionEntry 去掉 | market-db-and-index.md；index-file.ts versionEntry |
+| F6 | 重要 | 计划与已提交 Spec 不一致：输出 36 已是 semver 排序，计划按字符串；计划末尾“Spec 要改”整段过期；semver 排序与 LIMIT 的实现没写 | admin-lists.md；plan.md 末尾 |
+| F7 | 重要 | 验收缺口：泄漏判据无金丝雀、输出 29 的 IPv6/空地址/窗口无用例、输出 25 到 27 无单元、场景 11 只有一个管理员 | plan.md 验收映射；contract-tests 夹具 |
+| F8 | 建议 | `current()` “事务里也安全”不成立：写后取快照、回滚后缓存留着已回滚数据（已实验）；当前未触发 | catalog.md 变化令牌 |
+| F9 | 建议 | 限流表满（10 万来源）时新来源全 429，只读匿名接口应改放行 | nb-site-rate-limit index.ts |
+| F10 | 建议 | 分类 id 三处各一份、Spec 表无机检；零依赖子路径方案的成本被说重了 | plan.md 方案 A/B/C |
+| F11 | 建议 | 存下时按当时的表筛，表里新增的分类对已存版本永不生效，被丢的值作者看不到 | 输出 30 |
+| F12 | 建议 | 标签规则整条丢弃空格、`C++`、日文中点、泰文梵文等常见写法 | plugin-manifest 字段表 |
+| F13 | 建议（交开发者） | 待确认 22 的“封禁后详情 404”与他选的 A 骨架稿里画的封禁详情页相反，评审板没展示过那一页 | 输出 22、24；direction-a.html:954 |
+| F14 | 建议 | 稿子里发布者页写“某年某月起”，合同没有该字段 | contract.md `CatalogPublisherResponse` |
+| F15 | 建议 | 空 `category=`/`tag=` 回 400，空 `q=` 却放行 | catalog.md 参数 |
+| F16 | 建议 | 回滚窗口里旧程序再次下架会显示上一次的下架信息；`delistPlugin` 改签名要同改 distribution.test.ts:116 | market-db-and-index.md |
+
+---
+# w00065 t08 设计审查报告（只读审查，Sonnet）
+说明：发现清单最后会移到文件开头；若中途被截停，下面各条都是已核实的发现，按编号追加。
+审查范围：plan.md 与 plan/*.md；site.market（输出 22 到 37、场景 10 到 13、分类表、限流与缓存）；plugin-manifest / plugin-sources / plugin-marketplace 相关条目；对照 packages/nb-site-market*、nb-plugin-format、nb-site-rate-limit、nb-site-server 的真实代码与部署配置。
+没有起任何后台进程；实验脚本都在 /tmp/w65-t08/exp（仓库外）。
+
+========== 论证 ==========
+
+## F1 重要 / 安全与性能：限流的“兜底”在计划里并不存在，漏配可信代理 = 公开目录整体不可用且看不出来
+位置：plan.md“不做与风险”第 1、2 条；plan/catalog.md“路由与装配”“来源地址与 Nginx”；deploy/nginx/nb-site-market.conf
+现象：
+- plan.md 风险 1 的兜底是“部署说明写明，加上线冒烟时看一次返回的限流头”。catalog.md 只在 429 时回 `Retry-After`，200 响应没有任何限流头（没有 RateLimit-* 之类），所以冒烟“看限流头”没有东西可看。
+- 风险 2 写“上线后看 429 的情况，偏紧就调高”。但 nb-site-market.conf 是 `access_log off`（隐私政策前置），市场进程里 `limited()`（src/index.ts:104）也不记日志、健康检查 `details.market` 没有计数。429 的比例无处可观察。
+- 漏配 `NB_SITE_TRUSTED_PROXIES` 时 `createClientAddress` 对不可信对端直接返回对端地址（172.31.0.1），全站落进同一个桶：每分钟 120 次，首屏 3 个请求，即全站每分钟只够约 40 次打开首页，全部访问者一起被 429。写接口有同样依赖，但写接口只有作者与管理员用，公开目录是所有访客的入口，同一个漏配的后果差了一个量级。
+如何核实：读 client-address.ts 的 `createClientAddress`（不可信对端分支 `return peer.address`）；grep `rate_limited` 在 nb-site-market/src 只有构造点，没有日志或计数。
+建议改法（任选其一或并用）：(a) 健康检查 details.market 加一个只增不记地址的计数（本窗口 catalog 429 次数、限流器 `sources()`），上线与调参都看它；(b) 取不到地址的信号补上：对端不在可信表、却带着 `X-Forwarded-For` 时记一次告警（漏配的典型特征，成本是一行判断）；(c) 上游选择：同仓库的 homepage.conf 已用 Nginx `limit_req_zone $binary_remote_addr` 做防刷，Nginx 这一层不依赖进程里的可信代理表，也在 Bun 事件循环之前挡掉；公开目录可在 market vhost 对 `/api/market/v1/catalog/` 同样加 `limit_req`，进程内的 120 次保留为合同行为。若采纳，计划“不做”里关于 proxy_cache 的理由也该重看：`max-age=60` 现在没有共享缓存可用，`public` 只是写给不存在的 CDN 看的。
+
+## F2 重要 / 合同：错误响应的缓存头，计划与 Spec 输出 29 直接相反
+位置：plan/catalog.md“路由与装配”缓存头一条；plan.md“验收映射”输出 29 一行；site.market 输出 29；src/errors.ts `respondError`
+现象：Spec 输出 29 写“错误响应（not_found、bad_request、rate_limited）带 `no-store`”。计划写“失败响应保持错误出口现有的写法，不带 public 缓存”，验收映射写“404 不带 Cache-Control”。现有 `respondError` 只设 `Retry-After`、不设任何 Cache-Control，所以按计划实现出来的是 404 不带头，而 Spec 要的是带 no-store。计划里那句“Spec 改动清单第 2 条”已经被 Spec 采纳（feb0ae706），但采纳后的写法与计划的实现不同。
+为什么是问题：无显式新鲜度的 404 可以被共享缓存启发式存放（RFC 9111 的可启发式缓存状态码含 404）；而按计划写的合同测试（“404 不带”）会让实现与 Spec 都过不了对方的断言，三方互相打架。
+建议改法：给 `/catalog/*` 挂一个中间件：先 `Cache-Control: no-store`，成功的处理函数再覆盖成 `public, max-age=60`；`respondError` 与 `api.onError` 不用改。合同测试断言 200 带 public、404/400/429 带 no-store。另：Spec 输出 29 有一处笔误“响应带 200 响应带 `Cache-Control`”，要改成“200 响应带”。
+
+## F3 重要 / 安全：`contributes` 原样透传，字段白名单在这里是漏的，“白名单只在 catalogItem 一处”也不成立
+位置：plan/catalog.md“输出”一节“`contributes` 原样给出”“字段白名单只写这一处”；src/collect/checker.ts:289 `storedInfo`；nb-plugin-format/src/package-format.ts `ContributionSummarySchema`
+现象：`ContributionSummarySchema` 是普通 `Type.Object`（没有 additionalProperties:false）。实验（/tmp/w65-t08/exp/ct.ts）：把 `contributes` 写成 `{...六个合法键, evil:"xxxx", nested:{a:[1,2]}}`，`parsePackageInfo` 返回 ok 且原样保留；`storedInfo` 又整块存进 `info_json`。按计划“原样给出”，作者能在公开 JSON 里放任意键（上限只有版本项 8 KiB），而合同的 `ContributionCounts` 是 StrictObject，前端若用合同 schema 校验响应就整页失败。
+另一处：详情页的版本数组与封禁（`SELECT … FROM versions`、命中的 bans）是在 `catalogItem` 之外另写的一份投影，“结构保证”只覆盖列表项。
+建议改法：`catalogItem` 与详情版本项对 `contributes` 只投影 7 个已知键（botPresets 可选），`engines` 只取 neurobook 键；详情里的封禁查询显式列 `versions, reason, at` 三列，不用 `SELECT *`（bans 表有内部备注 `note`）。验收上加“金丝雀”断言，见 F7。
+
+## F4 重要 / 安全与性能：公开详情页的版本数没有上限，一个匿名请求的开销随作者发版线性增长
+位置：plan/catalog.md“详情页”第 2 步；site.market 输出 24；合同 `CatalogPluginDetail.versions`
+现象：详情页把该插件所有 `included`/`withdrawn` 版本全部查出、逐个 `JSON.parse(info_json)`、排序、全部返回。市场没有任何版本数上限（grep versionsMax 无），首个版本以后的新版本由市场自动收录、不经批准；每次发版就多一行。
+实测（/tmp/w65-t08/exp/detail.ts，bun:sqlite 内存库，每个版本 info 约 1 KiB）：100 个版本 1.0 ms、32 KiB；1000 个 6.1 ms、321 KiB；5000 个 28.6 ms、1.6 MiB（每次请求，不走快照）。每日构建的插件三年约 1000 个版本；恶意作者用 CI 对 20 个插件各刷几千个版本也不被拦。每来源每分钟 120 次的额度下，单个来源就能让进程持续花 0.7 到 3.4 秒/分钟，而这个开销来自一个匿名接口。索引侧本来就有字节预算裁剪，唯独公开详情没有。
+建议改法：详情只返回最近 N 个版本（例如 50）加 `versionsTotal`，更早的用 `?before=` 之类翻页（或 Spec 先写成“只给最近 50 个”）；至少把已撤下的版本折叠成计数。同时把版本的解析结果也放进快照缓存（计划已为代表版本这么做）。这是需要改 Spec 输出 24 与合同的，趁合同包切片 2 合入前改成本最低。
+
+## F5 重要 / 兼容与索引大小：分类与标签在每个版本项里重复存一份，客户端不读，却占索引字节和作者的 8 KiB 额度
+位置：plan/market-db-and-index.md“检查器（输出 30）”“签名与大小”；src/collect/checker.ts:259-262；src/publish/index-file.ts `versionEntry`；plugin-marketplace 第 60 行（“版本项……也可能带 categories、keywords”）
+现象：`versionEntry` 展开整个 `info`，所以 `categories`、`keywords` 会写进每个版本项；检查器对 `versionEntry` 做 8 KiB 判断，所以这两个字段还挤占单个版本项的上限（计划自己已把它记成风险 5：贴着上限的作者加了标签被判 `info-too-large`）。而 plugin-marketplace 明说客户端不读版本项里的这两个字段，公开目录读的是库里的 `info_json`。也就是说这一份重复没有任何读者。
+数字：计划自己估每个版本多 150 到 800 字节；按 500 个插件、各 20 个版本、均 300 字节算约 3 MB，占 7.5 MiB 裁剪线的 40%，索引会更早进入裁剪（旧版本被略去，应用里装不上旧版本）。
+建议改法：`info_json` 里照存（目录要用），`versionEntry` 展开时去掉这两个键（一处改，检查器的 8 KiB 判断自动用同一个形状，同时让作者额度不受影响）；plugin-marketplace 第 60 行的“版本项也可能带”删去。不改签名格式，也不影响旧客户端。条目一级的 `categories`、`keywords` 保留。
+
+## F6 重要 / 文档：plan.md 与已提交的 Spec 已经对不上（输出 36 的排序、改动清单整段过期）
+位置：plan/admin-lists.md“副本有问题的版本”；plan.md 末尾“Spec 草案要改的地方”；site.market 输出 36
+现象：feb0ae706 已把 Spec 改成：输出 36“版本按 semver 从高到低”、输出 37 写进“同一毫秒也算在内”、输出 35 的 system“预留”、已知限制补了两条、输出 29 补了 IPv6 与代理依赖、场景 12 改成直接造包说明。但 plan 末尾仍写“交主会话改”的 10 条，并且 admin-lists.md 仍写“版本按字符串排，Spec 没写”，SQL 是 `ORDER BY v.hosted_problem_at IS NULL, v.hosted_problem_at DESC, v.plugin_id, v.version`。按 plan 实现，合同测试（按 Spec 写）会在“同一插件几个版本同一时刻记下问题”时顺序对不上；合同测试的时钟是手动的、同一毫秒极常见（`补副本` 一次循环里记下的几个版本拿到同一个 now）。
+还有：semver 排序没法交给 SQL 的 ORDER BY，而 LIMIT/OFFSET 又在 SQL 里，所以要么整个列表取回 JS 再排再切页（列表只有“有问题的版本”，量小，可行），要么在 SQL 里先取全、JS 里排。计划没有写这一步。
+建议改法：删掉 plan 末尾“Spec 草案要改”整段，换成“已采纳”的一句；admin-lists.md 改为“取全部满足条件的行，在 JS 里按 时刻（NULL 在后）、插件 id、semver 排序，再切页”，并加一个同毫秒多版本的用例。第 2 条（缓存头）的采纳结果见 F2。
+
+## F7 重要 / 验收映射：几条 Spec 判据没有对应用例，泄漏类判据没有能抓出漏项的写法，场景 11 的前提 helper 不存在
+位置：plan.md“验收映射”；plan/catalog.md“测试（切片 6）”；nb-site-contract-tests/src/testing/market.ts、market-moderation.ts
+逐条：
+1. 输出 22 的“一概不出现”只靠“字段由结构保证”加场景 10 一句“字段里没有账号、检查失败与审核信息”。没有用例能抓住漏项（F3 就是漏项）。建议：合同测试里给内部字段埋金丝雀（账号用户名、封禁内部备注 `note`、版本 `withdrawn_reason`、检查失败 detail、拒绝理由、`extra` 里的串），然后对 5 个公开接口的整段响应文本断言一个都不出现；再对每个响应做 `Value.Check(合同 schema)`。这两条能同时抓住 F3。
+2. 输出 29 只有“第 121 个请求”。IPv6 按 /64 合并与 /48 合计 16 倍、取不到来源地址不计数、整分钟对齐的边界，计划里都没有用例（限流包自己有测试，但“公开目录这一路确实用了 windowMs:60_000、确实在 null 时放行”没人测；limiter 缺省窗口是 10 分钟，漏写 windowMs 就是默认 10 分钟，计划只在文字里提醒）。建议加一个用 `from` 固定地址的用例：第 120 个过、第 121 个拒、拨过下一分钟又能过；以及一个不带 `X-Forwarded-For`、对端不可信的用例（合同测试进程是否能构造这种请求要先确认）。
+3. 输出 25：单元与合同用例都没写“发布者名不合写法（大写、含点、含斜杠）与名下无可见插件都回 not_found”“响应带 publisher.name”。输出 26“不可见项跳过、不补位”只在场景 11 一句里；输出 27“个数为 0 的也给、顺序同分类表”没有单元用例。
+4. 场景 11“两个管理员带同一个修订号各提交一次”：测试夹具只有一个管理员 `market.admin`（startMarketSite 只建一个）。同一个管理员两次顺序请求即可得到 review_stale，但这只证明比对修订号，不证明原子；原子性靠“单连接、同步事务”这一结构，没有变异能验证它。建议计划写明：场景 11 用同一管理员的 jar、`Promise.all` 发两次；单元用例直接对 `replaceFeatured` 连调两次同一修订号；并做一次变异检查（把修订号比对挪出事务）确认用例会挂。
+5. `catalog.md` 写切片 6 的单元测试在 `src/catalog/*.test.ts`，plan.md 验收映射里写的是 `catalog/snapshot.test.ts`、`query.test.ts`、`featured.test.ts`，一致；但“公开限流”没有单元文件，也没写在映射里的 `index.ts` 装配（purge 里的 `sweep`）用什么测。
+
+## F8 建议 / 不变量：“`current()` 在事务里调用也安全”不成立；写之后在事务里取快照，回滚后缓存里留着已回滚的数据
+位置：plan/catalog.md“变化令牌”一节与 `CatalogCache.current()` 的注释
+实验（/tmp/w65-t08/exp/tok.ts，bun:sqlite）：事务开始时令牌 `1:0`；事务内先插一行再取令牌得 `1:1`（快照里含这一行）；抛错回滚后令牌仍是 `1:1`、表却是空的。`total_changes()` 不因回滚回退，`data_version` 对本连接自己的提交不变，所以此后 `current()` 一直认为缓存有效，直到下一次写入。
+当前是否触发：`replaceFeatured` 的第 4 步在 DELETE/INSERT 之前调用 `current()`，且 `confirm()` 只读，所以眼下不触发。但“安全”这句话是写给后来调用者看的：切片 7 的发布者列表或以后任何在事务里写完再取快照的人都会撞上。
+建议改法：二选一：(a) 注释改成“只能在事务内第一次写之前调用”，并在 `current()` 里用 `db.inTransaction` 判断：事务内一律重建、不存缓存；(b) 令牌只在 `inTransaction === false` 时读写缓存。注意不要把取快照挪到事务外：应急命令行在 `BEGIN IMMEDIATE` 之前提交的内容会漏掉。
+
+## F9 建议 / 安全：限流表满时拒绝新来源，匿名只读接口宜在表满时放行而不是全员 429
+位置：nb-site-rate-limit/src/index.ts `check`（`count === undefined && counts.size >= maxSources` 时 `rejected()`）；plan/catalog.md 路由一节
+现象：每个窗口至多 100000 个来源；满了以后所有新来源一律被拒到窗口结束。对写接口这是合理的（保护账号），对只读公开目录是反的：有人用 10 万个来源（IPv4 僵尸网络，或一个 /32 的 IPv6 里约 52 个 /48 各发 1920 个请求，每个 /64 算一个来源）就能让真实访客全部 429。该限流器的缺省值是为统计与反馈入口选的，计划“直接用”时没有评估这一点。
+建议改法：不改限流包语义；公开目录这一路的 `maxSources` 保持缺省，但在满表时由路由层改为放行并记一次计数（见 F1），因为这条路径的代价是单次 2 ms 的内存查询，不是写库。或者接受并在“已知限制”写一句。严重度取建议：攻击需要的规模高，且写接口同样有此特性。
+
+## F10 建议 / 上游选择：分类 id 在 Spec 表、`PLUGIN_CATEGORY_IDS`、`MARKET_CATEGORIES` 三处各写一份，只有后两份之间有测试
+位置：plan.md“分类表放在哪里”方案 A；plan/contract.md“测试”
+现象：Spec 分类表（market.md）是第三份；计划的一致性测试只核对合同包与 `nb-plugin-format` 两份，Spec 表与常量之间没有机检（Spec 只靠人改）。方案 B 的否决理由是“`./package` 会把 typebox 带进前端、constants.test 会坏、要再开零依赖子路径并改 SDK 路径映射”。核实：constants.test.ts 是 `Bun.build({external:["typebox"]})` 后断言产物不含 "typebox"，从一个零依赖的 `nb-plugin-format/categories`（只放 id 数组与 `PluginCategoryId`）再导出，产物里只会内联这个文件，测试照过；SDK 路径映射是 plugin-sdk/pack.ts:87 的一个名字数组，加一个名字即可。也就是说方案 B' 的成本是：一个新文件、一个 exports 项、一个映射名、合同包加一个 workspace 依赖，换来 id 只有一处真相，一致性测试可以删。计划把这个成本写成“得再开一个子路径并改 SDK 的路径映射”，说重了。
+建议：把 B' 作为候选列给开发者（成本如上），不选的话至少在 Spec 分类表旁加一条机检（解析表格里的反引号 id 与 `PLUGIN_CATEGORY_IDS` 比），否则改表时 Spec 与代码会静默分叉。名称与说明（中英文）仍留在合同包。
+
+## F11 建议 / 兼容：分类在“存下时”就按当时的表筛掉，之后表里新增的分类永远补不回；被丢弃的值作者看不到
+位置：site.market 输出 30；plan/market-db-and-index.md“检查器”；plan.md“复核结论”第 5 条、风险 4
+现象：Spec 输出 30 先在存下时筛一遍（只留表里的），写索引与回答目录时再筛一遍。第二遍只能让“表里删掉的分类”消失，第一遍让“表里后来新增的分类”永远回不来：新 SDK 带新分类 X 的包，在市场表还没有 X 的那天被检查通过，`info_json` 里就没有 X，市场后来加了 X 也不会出现，直到作者再发新版本。计划风险 4 只写了“先部署市场再发 SDK”，没有讲这个单向性。另外，被丢掉的分类与标签只出现在 `nbooke build/pack` 的本地警告里；市场检查通过时不告诉作者丢了什么，作者的版本表里看不到，插件悄悄不进任何分类。
+建议改法：存下时只做形状规范化（NFKC、去重、截数量；分类只检查是合法 id 形状），“在不在表里”只在读时判断；或存下时保留原值与规范值。并在版本的检查结果里加一个不阻断的提示字段（收录不受影响）。如果认为边角不值得，把“作者发新版本才生效”写进 Spec 已知限制。
+
+## F12 建议 / 范围：标签规则会整条丢弃很常见的写法
+位置：plugin-manifest 字段表 `keywords`；plan/format-and-pack.md `normalizeKeyword`
+实验（/tmp/w65-t08/exp/kw.ts，按计划的规则实现）：`world building`（含空格）、`C++`、`c#`、`A_B`、日文 `ワールド・ビルディング`（U+30FB 是标点）、泰文 `สวัสดี`、梵文 `नमस्ते`（元音符号是 `\p{M}`）全部为 null。计划只记了 `İ` 一个边角。npm 的 `keywords` 习惯里多词用空格很常见，作者按习惯写，整条被丢（构建只给警告）。
+建议改法：规范化时先把内部的空白段与下划线换成 `-`（“world building”变成 `world-building`，与 Spec 的目标写法一致），首字符之后的 `\p{M}` 允许进入；`C++`、`c#` 丢掉可以接受。改动都在 `normalizeKeyword` 一个函数里，场景 19 的输入也要更新（`a b` 现在是“不合写法”的示例）。不改的话，在 Spec 里写明空格不会被转成连字符。
+
+## F13 建议（交开发者）/ 对照需求：待确认第 22 条“整个插件被 * 封禁时详情页 404”，与开发者选定的 A 骨架稿里的页面相反
+位置：docs/specs/site/market.md 输出 22、24；.agents/works/w00065-official-plugin-market/tasks/t04-market-site-frontend/artifacts/review/r2/direction-a.html 第 704 行、第 954 到 970 行（场景 a-detail-banned）
+现象：开发者第 2 轮定“以 A 为骨架取 B 的几处”。A 的稿子里专门画了“整个插件被封禁”的详情页：注释写“不出现在列表与搜索里，详情页仍可从链接打开”，页面上安装按钮变成禁用的“已封禁”，下面写公开理由。Spec/计划取了相反的做法（404，看不到封禁原因）。核实：评审板 index.html 里没有放 a-detail-banned 的图（r2 目录里也没有这一张），开发者很可能没看到这一页，所以不能当作他已经否定它。
+为什么值得问：已装用户在应用里看到“该插件被封禁”后，会拿着插件名去查，404 等于没有公开解释；封禁理由本来就在公开索引的 `blocked` 里，详情页展示不增加泄漏面。
+建议改法（若开发者要 A 稿的行为）：详情页的可见规则放宽为“未下架且有至少一个已收录或已撤下的版本”，响应带 `state`/`banned`（所有版本都被封禁时为真）与 bans；列表、搜索、精选、分类计数、发布者页仍用严格可见规则。改动局限在输出 22、24 与 `catalogDetail` 的第 1 步，计划已记录“改一处判定”，此处补上证据与对应的稿子。
+
+## F14 建议 / 对照需求：稿子里的发布者主页显示“某年某月起”，合同里没有这个字段
+位置：plan/contract.md `CatalogPublisherResponse`（`publisher: {name}`）；direction-a.html 第 1000 行、direction-b.html 第 1071 行
+现象：两份方向稿的发布者主页头部都写“N 个插件 · 2026年5月起”（A 的 `muted num` 行）。合同只有 `publisher.name`；“最近更新”可以由列表第一页推出，“起始时间”（占下发布者名的时刻或名下第一个插件的首次收录时刻）没有来源。不是阻断，t04 可以删掉这一项，但合同在切片 2 就定下来，t04 写计划时再要就得改合同。
+建议改法：`publisher` 里加 `since`（取名下可见插件的最早 `firstIncludedAt`，不暴露占名时刻与账号，也不需要新表），或者在 t04 计划里记“发布者页不显示起始时间”。
+
+## F15 建议 / 接口：空参数的行为不一致
+位置：plan/catalog.md“参数”
+现象：`q=`（空串）按“不搜索”处理，但 `category=`、`tag=` 空串分别落到“不在表里”“规范化为 null”，回 `bad_request`。表单提交或前端拼 URL 时空值参数很常见（筛选清空时变成 `category=`）。Spec 输出 23 对空值没写，前端被迫自己丢空参数。
+建议改法：三个参数一致：去掉首尾空白后为空就当没给；Spec 输出 23 写一句。`tag` 同样需要先去空白再规范化的顺序写明。
+
+## F16 建议 / 迁移：下架收口的两个小漏
+位置：plan/market-db-and-index.md“与回滚、备份恢复的关系”“写入点”；distribution/distribution.test.ts:116
+1. 回滚到旧程序后，旧程序恢复的插件不清 `delisted_*`（计划已经想到，所以列表按 `delisted = 1` 筛）。但旧程序对同一个插件再次下架时也不写这四列，管理区会把上一次下架的时刻、下架者与理由当成这一次的显示出来，归属是错的。窗口很窄（只在回滚期间发生），但是“理由”会给出错误信息。建议改法：在回滚手册里写一句“回滚期间旧程序做的下架，管理区显示的下架信息可能是上一次的”，记为已知限制；不值得为它加机制。
+2. `delistPlugin(db, id)` 改成三参数后，现有测试 `distribution.test.ts:116` 用旧签名，计划的测试清单没有列到它（类型检查会拦，改一行即可，但应写进切片 4 的改动清单）。
+
+========== 未发现问题的方面（已核实） ==========
+- 迁移 0002：SQLite 3.53.4 上 `ADD COLUMN … CHECK (…)` 对已有行放行（新列为 NULL）、之后写非法值被拒（/tmp/w65-t08/exp/mig.ts）；SQL 里没有 PRAGMA/ATTACH/DETACH/VACUUM（运行器的禁用正则只匹配语句开头的这四个词，注释行不受影响）；新列全可空，旧程序不写也不读它们；备份副本不需要改（`prepareMarketBackupCopy` 只清会话与凭证，`featured` 与 `market_meta` 的修订号随副本走）；`audit.action` 列没有 CHECK，新动作不需要迁移。
+- 迁移与恢复：`import-bans` 的入口 `module-command.ts` 先 `openAndMigrate`、未迁完回 `not_ready`，所以对 0002 之前的备份跑 `--apply` 不会撞上缺列；`restore.ts:174` 的下架本来就只在 `delisted=0` 的插件上发生，改成经 `delistPlugin` 不改变行为。
+- 下架的三个入口确实只有计划列的那三处（moderation.ts:71、routes/author.ts:96、restore.ts:174）；`adminDelist` 签名不变，作者下架路由现在把理由丢掉，改后会记下（`AuthorRemovalRequest.reason` 上限 500，进的只是管理区）。
+- 索引：`buildIndex` 已经按 `firstIncludedAt` 排序略去整个插件（index-file.ts:123 起），计划说的“裁剪改按 firstIncludedAt”其实是原样不变，只有 `firstIncludedAt` 的取法改成稳定表达式，这是改进而非行为变化。签名覆盖整份原始字节，格式不变；第一次发布会重签一次（`builtFrom` 在新进程为 null，sha 不同）。客户端 `readPlugin` 读条目的 `keywords`、`categories` 本来就是宽容的字符串数组，`readVersion` 逐个字段挑，新字段不会影响已发布的 `nbook.marketplace/v1` 客户端；新增后应用的官方市场搜索会开始命中关键词档（以前条目一级没有 keywords），这是想要的改变。
+- 限流：`createRateLimiter` 的 `windowMs` 缺省确是 10 分钟（RATE_LIMIT_WINDOW_MS=600000），计划显式传 60_000 正确；`take` 不合规范地址会抛 TypeError，但 `clientAddress` 已规范化；Nginx 用 `X-Forwarded-For $remote_addr` 覆盖、可信网关 172.31.0.1 的来源链路与计划所述一致；整分钟对齐与 Spec 的“跨边界至多两倍”一致。
+- 请求参数与 ReDoS：标签正则 `^[\p{L}\p{N}][\p{L}\p{N}-]*$` 与 `anchor` 的 pattern 都是线性的；`q` 只用 includes；`q` 与 `tag` 在 schema 里 256 的宽上限加模块内按码位检查，足以限住 NFKC 的膨胀。
+- 快照重建开销：写入频率主要来自轮询对每个插件的 `next_check_at` 更新（每轮询间隔 N 次写），2000 个插件时约每秒 1 次、每次 26 ms，约 3% 的事件循环占用；现在几百个插件的量级可以忽略。同步重建，不存在重建并发。内存：条目数受管理员首批准入限制，每条 info 至多 8 KiB，2000 个约 16 MiB 上限，计划实测堆约 3 MB。
+- 精选整表替换：单连接、同步事务内比对修订号再写，进程内原子；`.immediate()` 对应应急命令行另一个进程的写，选择正确；新加项可见性判断发生在写之前，当前不受 F8 影响。
+- Spec 内部：输出 12、16、17 与新增的输出 22 到 37 没有互相矛盾；除 F2 里的笔误外，上限表“64 个字符”与已知限制里的“按码位”一致。
+
+========== 对待确认项的判断 ==========
+- 第 21 条（分类表 14 个、每个插件至多 3 个）：可以接受作为草案；表本身由开发者改。需要同时注意 F10（三处一致）与 F11（新增分类对已发布版本不生效）。方向稿里用的分类（editor、reading、io 等）与表不同，t04 出图时要照表改。
+- 第 22 条（六个取舍）：公开可见规则与页码分页、整表替换加修订号、只改写条目一级的 `repository`、构建只警告，都合理。“整个插件被 `*` 封禁时详情 404”见 F13，建议问开发者（他选定的 A 骨架稿画了相反的页面，且没在评审板上展示过那一页）。“每分钟 120 次”的数字本身没问题，问题是 F1：没有任何办法在上线后观察它是否合适。
+
+========== 数量 ==========
+重要 7 条（F1 到 F7）；建议 9 条（F8 到 F16）；阻断 0 条。
+有效发现的编号：F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13 F14 F15 F16

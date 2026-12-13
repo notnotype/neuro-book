@@ -36,6 +36,7 @@ CREATE TABLE featured (
   - `featured` 表旧程序不读。
 - **备份**：`prepareMarketBackupCopy` 不用改。精选表与 `market_meta` 里的修订号都随备份走，符合 Spec 的“精选进备份，从备份恢复后照恢复时的内容”。
 - **恢复到 0002 之前的备份**：启动时运行器补跑 0002，精选为空，修订号为 0。`import-bans --apply` 的逻辑不变，只是它做的下架从此也记下下架信息，见下。
+- **回滚期间的再次下架**：旧程序下架时不写 `delisted_*` 四列。回滚期间旧程序对一个下架过又恢复的插件再次下架，管理区会把上一次的下架时刻、下架者与理由当成这一次的显示，理由会给出错误的信息。窗口只在回滚期间，记为已知限制：回滚手册（`packages/nb-site-server/deploy/README.md` 的回滚一节）写一句，不加机制。
 - **修订号的 ABA**：恢复后修订号回到旧值。如果某位管理员恢复前读到的修订号恰好等于恢复后的值，他的提交会被收下。这只会发生在恢复期间页面一直开着的情况下，接受，不处理。
 
 ### 写入点（一个函数收口）
@@ -57,7 +58,8 @@ export function delistPlugin(db: Database, pluginId: string, by: Delisting): boo
 | `restore.ts` 的 `--apply`（第 174 行附近） | 直接 `UPDATE plugins SET delisted = 1` | 调 `delistPlugin`，传 `{kind: "cli", userId: null, reason: "索引里没有，下架", at: now}`，与它写的审计理由同一句 |
 
 - `restorePlugin` 恢复时把四列一起清成 NULL。
-- `system` 现在没有写入的入口（市场自己不会下架插件），保留它是为了照 Spec 的枚举。是否从 Spec 里删掉，见 Spec 改动清单第 5 条。
+- 现有测试 `distribution/distribution.test.ts` 第 116 行用旧签名 `delistPlugin(w.db, "alice.demo")`，同片改成三个参数（类型检查会拦下漏改）。
+- `system` 现在没有写入的入口（市场自己不会下架插件），保留它是为了照 Spec 的枚举；Spec 输出 35 已写明“预留”。
 - **副本问题的时刻**：`distribution/hosted.ts` 的 `store()` 记问题时，在同一句 UPDATE 里写 `hosted_problem_at`。`HostedStoreDeps` 加 `clock`，由 `index.ts` 传入。`clearHostedProblem` 清问题时把两列一起清掉。
 
 ### 检查器（输出 30）
@@ -65,7 +67,8 @@ export function delistPlugin(db: Database, pluginId: string, by: Delisting): boo
 `collect/checker.ts` 的 `storedInfo` 白名单加 `categories, keywords`。`parsePackageInfo` 已经把这两个字段规范好了（切片 1），这里照抄；空的或形状不对的已经不带这个键，`JSON.parse(JSON.stringify(...))` 会去掉 `undefined`。
 
 - 写法不对不会让检查不通过，因为规范化在 `parsePackageInfo` 里已经做完。
-- 版本项 8 KiB 的上限仍对整个项生效。两个字段最多多出约 800 字节（10 个 24 字的中文标签约 720 字节，3 个分类约 60 字节）。贴着上限的作者加了标签以后会被判 `info-too-large`，这条可以接受，记为风险。
+- `info_json` 里照存这两个字段（公开目录与索引的插件条目要用），但写进索引的版本项不带（输出 32）：`publish/index-file.ts` 的 `versionEntry` 展开 `info` 时去掉 `categories`、`keywords`。检查器第 259 行的 8 KiB 判断本来就用 `versionEntry` 的结果，所以一处改动同时让作者的 8 KiB 额度不受标签影响。
+- 存下时分类按当时的表筛（输出 30），表里后来新增的分类对已存的版本不追溯，Spec 已知限制已写明；不另存原值。
 
 ### 测试（切片 4）
 
@@ -77,7 +80,8 @@ export function delistPlugin(db: Database, pluginId: string, by: Delisting): boo
 - `distribution/distribution.test.ts`：问题与时刻一起记下、一起清掉，时刻取注入的时钟。
 - `collect/checker.test.ts`：
   - 包说明带 `categories: ["writing","nope"]`、`keywords: ["Fantasy","fantasy","a b"]` 时，存下的是 `["writing"]` 与 `["fantasy"]`；
-  - `keywords: 5` 不影响检查通过，存下的没有这个键。
+  - `keywords: 5` 不影响检查通过，存下的没有这个键；
+  - 版本项不带标签时差几个字节到 8 KiB 的包说明，加上 10 个最长的标签仍然通过（标签不算进版本项）。
 - `migrations.test.ts`：现有用例覆盖新迁移；另加一例：在只有 0001 的库上插一个下架的插件，跑完 0002 后读得到 `delisted_at` 为 NULL。
 
 ### 验证（切片 4）
@@ -119,7 +123,7 @@ return {
 
 - `categories` 取 `readCategories(head.categories).values`，按部署这一版的表再筛一次，表里删掉的分类就此消失。`keywords` 取 `readKeywords(head.keywords).values`，存下时已经规范过，再过一次不改变结果，也防住将来改了规则以后的旧数据。
 - `repo_path` 为 NULL 时不写 `repository`，避免写出 `https://github.com/null`。已收录的插件都读到过仓库，这条只是防御。
-- 版本项不动，仍是存下的包说明原样，作者自填的 `repository` 照留。
+- 版本项由 `versionEntry` 生成：存下的包说明去掉 `categories`、`keywords` 之后的原样（见上文“检查器”），作者自填的 `repository` 照留。
 - 键的顺序是固定的，`buildIndex` 仍是纯函数：同样的输入得到同样的字节，内容没变时不重写、ETag 不变。
 
 ### 签名与大小
@@ -127,8 +131,8 @@ return {
 - **签名**：签名覆盖整份索引的原始字节（`indexSha256`），格式不变。上线后第一次 `publishNow` 时所有插件条目都会变，会重签一次。`builtFrom` 的令牌对新进程是 null，所以启动时本来就会重建。这之后照旧，只有内容变了才重签。
 - **大小**：
   - 每个插件条目最多多出约 1.1 KB：`firstIncludedAt` 约 40 字节，钉住的 `repository` 约 60 字节，分类与标签最多约 800 字节。
-  - 版本项里存下的包说明也带这两个字段，所以每个版本最多再多约 800 字节；常见情况是每个版本多 150 到 300 字节。
-  - 裁剪的门槛（7.5 MiB）与先后不变，只是会早一点触发。按字节预算裁剪的逻辑（`PLUGIN_BUDGETS`）本来就是按实际字节算的，不用改。
+  - 版本项不带分类与标签，大小不变。
+  - 裁剪的门槛（7.5 MiB）与先后不变，只是会略早触发。按字节预算裁剪的逻辑（`PLUGIN_BUDGETS`）本来就是按实际字节算的，不用改。
   - 输出 12 说放不下时按首次收录从新到旧略去整个插件，这一步已经按 `firstIncludedAt` 排，不改。
 - **旧数据**：之前收录的版本没有这两个字段，没法补。插件要等作者发了新版本，才会出现在分类里、有标签可搜。
 
@@ -136,6 +140,7 @@ return {
 
 - `publish/index-file.test.ts`：
   - 插件条目带 `firstIncludedAt` 与钉住的 `repository`，版本项里作者的 `repository` 原样保留；
+  - 存下的包说明带 `categories`、`keywords` 时，插件条目有这两个字段，版本项里没有；
   - 存下的 `categories: ["writing","nope"]`（模拟表里删掉的分类）写进索引只剩 `["writing"]`；
   - `repositoryPath` 为 null 时没有 `repository` 键。
 - `publish/publisher.test.ts`：现有的“内容不变不重签”用例原样通过。

@@ -26,11 +26,8 @@ updated: 2026-12-12
 
 ## 当前状态
 
-2026-12-12：Spec 草案已提交（`site.market` 输出 22 到 37、场景 10 到 13、分类表；manifest、plugin-sources、plugin-marketplace 各补字段），待确认第 21、22 条；实施计划已写：[plan.md](plan.md)（细节在 `plan/`），Opus 复核后提出的 9 处 Spec 修订已改。下一步设计审查（Sonnet），处理后实施。
-
-计划没有另做“独立设计”：内存快照对 FTS 的取舍有实测（2000 个插件每次查询约 2ms），分类表放合同包，理由写在计划里。
+2026-12-13：Spec 草案、实施计划（[plan.md](plan.md)，细节在 `plan/`）与设计审查都已完成。审查（Sonnet，`evidences/design-review.txt`）：阻断 0、重要 7、建议 9，已全部按计划与 Spec 处理（采纳 F1 到 F9、F13 到 F16，接受 F10 到 F12 为已知限制），处理结果不再另审，实现审查时核对。F13 把“整个插件被封禁时详情仍可读”改成与开发者选定的 A 稿一致，写在待确认第 22 条。计划没有另做“独立设计”：内存快照对 FTS 有实测，分类表放合同包。
 
 ## 下一步
 
-1. 设计审查（计划加 Spec），处理。
-2. 按计划切片 1 到 8 实施；合同测试 `market-catalog.test.ts` 分两段派 Sonnet `coder`。
+按计划切片 1 到 8 实施；合同测试 `market-catalog.test.ts` 分两段派 Sonnet `coder`。
