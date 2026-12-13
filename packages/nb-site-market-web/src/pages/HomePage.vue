@@ -6,7 +6,7 @@
  * 错误行会把下面的内容顶下去），分类失败画一行带重试的错误。最近更新单独读、画在首屏后面，所以它不会被首屏的落定推动。
  */
 import {MARKET_CATEGORIES} from "@notnotype/nb-site-market-contract/constants";
-import {Button, Skeleton} from "@notnotype/nb-ui/components";
+import {Button, EmptyState, Skeleton} from "@notnotype/nb-ui/components";
 import {computed, onMounted} from "vue";
 import {RouterLink} from "vue-router";
 
@@ -76,6 +76,9 @@ const total = computed(() => recent.data.value?.total ?? 0);
             <div v-else-if="recent.state.value === 'loading'" class="market-home__grid" aria-busy="true">
                 <PluginCard v-for="index in RECENT_COUNT" :key="index" skeleton />
             </div>
+            <EmptyState v-else-if="recent.state.value === 'empty'" :title="t('home.recentEmpty')" icon-class="i-lucide-package" data-market-recent-empty>
+                <template #action><Button :as="RouterLink" to="/console" variant="subtle" size="sm" data-market-register>{{ t("home.register") }}</Button></template>
+            </EmptyState>
             <div v-else class="market-home__grid">
                 <PluginCard v-for="(plugin, index) in recent.data.value?.items ?? []" :key="plugin.id" :plugin="plugin" :enter-step="index" />
             </div>

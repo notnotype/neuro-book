@@ -37,6 +37,7 @@
     "session": {
         "consentDesc": "你的账号还没有同意最新的服务条款，同意之后才能使用控制台。",
         "consentAction": "前往账号中心确认",
+        "consentTerms": "查看服务条款",
         "bannedDesc": "这个账号已被限制，无法使用控制台。公开的插件目录仍可浏览。",
         "unavailableNotice": "暂时无法确认登录状态。公开的插件目录不受影响。"
     },
@@ -46,6 +47,8 @@
         "categories": "分类",
         "recent": "最近更新",
         "allPlugins": "全部 {{count}} 个插件",
+        "recentEmpty": "市场里还没有插件",
+        "register": "登记一个插件",
         "leadLabel": "领衔精选",
         "viewPlugin": "查看",
         "loadingLabel": "正在加载精选与分类"
@@ -180,7 +183,7 @@
             "login": "重新登录",
             "retry": "重试"
         },
-        "expired": "登录已过期，请重新登录后再试，已填的内容不会丢。",
+        "expired": "登录已过期，请重新登录后再试。",
         "reauth": "重新登录",
         "publishers": {
             "title": "发布者名",
@@ -249,7 +252,8 @@
             "restore": "恢复",
             "release": "释放登记",
             "clearProblem": "清除副本问题",
-            "adminNote": "你在以管理员身份处理别人的插件，撤下与下架需要写理由。",
+            "adminNote": "管理员视角：这是别人的插件",
+            "refreshFailed": "没能刷新检查状态，下面显示的可能已经过时。",
             "waitingTitle": "等待包说明的标签",
             "waitingTag": "{{tag}}",
             "waitingGaveUp": "已放弃自动重试，点“立即检查”重新开始。"
@@ -380,7 +384,6 @@
             "slot": "第 {{index}} 位",
             "empty": "空位",
             "invalid": "已失效",
-            "invalidHint": "插件已下架、没有可装版本或不存在，不会在首页显示。",
             "note": "编辑语",
             "notePlaceholder": "一句话推荐（可选）",
             "noteCount": "{{count}}/{{max}}",

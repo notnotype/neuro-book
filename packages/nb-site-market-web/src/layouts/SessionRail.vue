@@ -25,6 +25,9 @@ const visible = computed(() => state.value === "consent_required" || state.value
             <template v-if="state === 'consent_required'">
                 <span>{{ t("session.consentDesc") }}</span>
                 <div class="market-session-rail__actions">
+                    <Link v-if="ctx.meta.value" :href="ctx.meta.value.termsUrl" class="market-session-rail__link" rel="noopener" data-session-terms>
+                        {{ t("session.consentTerms") }}
+                    </Link>
                     <Link v-if="ctx.meta.value" :href="ctx.meta.value.accountUrl" class="market-session-rail__link" rel="noopener">
                         {{ t("session.consentAction") }}
                     </Link>

@@ -37,7 +37,8 @@ const displayName = computed(() => plugin.value?.displayName ?? id.value.slice(i
 useDocumentTitle(() => (notFound.value ? t("catalog.pluginNotFound") : displayName.value));
 
 const category = computed(() => MARKET_CATEGORIES.find((entry) => entry.id === plugin.value?.categories[0]) ?? null);
-const latestVersion = computed(() => plugin.value?.versions.find((version) => version.state === "included") ?? null);
+/** 最新版本取响应的代表版本（可装版本里的最高者，已排除被封禁的）；日期是它自己的收录时刻。 */
+const latestVersion = computed(() => plugin.value?.versions.find((version) => version.version === plugin.value?.version) ?? null);
 /** 停用安装按钮的原因：有已收录的版本却不可装，是被封禁。 */
 const blockedReason = computed(() => {
     if (plugin.value === null || plugin.value.installable) return null;
@@ -110,7 +111,7 @@ const specs = computed<SpecCell[]>(() => {
                             <dd class="market-detail__spec-label">{{ cell.label }}</dd>
                         </div>
                     </dl>
-                    <VersionTable :versions="plugin.versions" :total="plugin.versionsTotal" />
+                    <VersionTable :versions="plugin.versions" :total="plugin.versionsTotal" :latest="plugin.version" />
                 </template>
                 <div v-else class="market-detail__skeleton" aria-busy="true">
                     <div class="market-detail__skeleton-head">
@@ -134,7 +135,7 @@ const specs = computed<SpecCell[]>(() => {
                     <dl class="market-detail__meta">
                         <div v-if="latestVersion" class="market-detail__meta-row">
                             <dt>{{ t("detail.latest") }}</dt>
-                            <dd><code>{{ latestVersion.version }}</code> · {{ fullDate(plugin.updatedAt) }}</dd>
+                            <dd><code>{{ latestVersion.version }}</code> · {{ fullDate(latestVersion.includedAt) }}</dd>
                         </div>
                         <div class="market-detail__meta-row">
                             <dt>{{ t("detail.requires") }}</dt>

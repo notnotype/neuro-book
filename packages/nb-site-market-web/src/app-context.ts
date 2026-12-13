@@ -122,7 +122,9 @@ export function createAppContext(options: {
     }
 
     function loginUrl(nextPath: string): string {
-        const safe = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
+        // `next` 只带路径与查询串，不带片段：三处构造登录跳转（顶栏、门、写操作过期）都从这里出。
+        const path = nextPath.split("#")[0] ?? "/";
+        const safe = path.startsWith("/") && !path.startsWith("//") ? path : "/";
         return safe === "/" ? `${MARKET_AUTH_PREFIX}/login` : `${MARKET_AUTH_PREFIX}/login?next=${encodeURIComponent(safe)}`;
     }
 

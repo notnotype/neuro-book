@@ -1,5 +1,7 @@
 import {describe, expect, it} from "bun:test";
 
+import {MARKET_LIMITS} from "@notnotype/nb-site-market-contract/constants";
+
 import {listQueryToRequest, listQueryToRoute, parseListQuery, type ListQuery} from "../src/catalog/list-query";
 
 describe("列表条件与地址", () => {
@@ -16,6 +18,14 @@ describe("列表条件与地址", () => {
         expect(parseListQuery({q: "  大纲 ", sort: "bogus", page: "0"})).toEqual({q: "大纲", category: "", tag: "", sort: "relevance", page: 1});
         expect(parseListQuery({sort: "name", page: ["2", "9"], tag: ["a", "b"]})).toEqual({q: "", category: "", tag: "a", sort: "name", page: 2});
         expect(parseListQuery({page: "1000000000"}).page).toBe(1);
+    });
+
+    it("读地址：不在分类表里的分类按没有处理；搜索词与标签按码位截到上限（服务端超过会整次拒绝）", () => {
+        expect(parseListQuery({category: "foo"}).category).toBe("");
+        expect(parseListQuery({category: "writing"}).category).toBe("writing");
+        const long = "字".repeat(MARKET_LIMITS.searchMax + 10);
+        expect(Array.from(parseListQuery({q: long, tag: long}).q)).toHaveLength(MARKET_LIMITS.searchMax);
+        expect(Array.from(parseListQuery({tag: long}).tag)).toHaveLength(MARKET_LIMITS.searchMax);
     });
 
     it("读了再写得回同一个地址（往返稳定）", () => {

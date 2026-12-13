@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 详情页的版本表：版本号、收录时刻、大小、sha256（可复制）与状态。已撤下的版本划线并标“已撤下”；命中封禁的版本照样列出，
- * 行下带封禁的范围与公开理由。最新的是 semver 最高的一个（接口按 semver 降序给）。
+ * 行下带封禁的范围与公开理由。标“最新”的是调用方给的代表版本。
  */
 import type {CatalogVersion} from "@notnotype/nb-site-market-contract/constants";
 import {Button, CopyButton} from "@notnotype/nb-ui/components";
@@ -11,14 +11,12 @@ import {byteSize, fullDate} from "../catalog/format";
 import {useMarketText} from "../text";
 
 const COLLAPSED_COUNT = 5;
-const props = defineProps<{readonly versions: readonly CatalogVersion[]; readonly total: number}>();
+const props = defineProps<{readonly versions: readonly CatalogVersion[]; readonly total: number; /** 代表版本（可装的最高版本）：只有它标“最新”，被封禁的不算。 */ readonly latest: string}>();
 const t = useMarketText();
 
 const expanded = ref(false);
 const shown = computed(() => (expanded.value ? props.versions : props.versions.slice(0, COLLAPSED_COUNT)));
 const hiddenCount = computed(() => props.versions.length - COLLAPSED_COUNT);
-/** 最新版本：已收录的最高版本（接口按 semver 降序给，撤下的不算最新）。 */
-const latest = computed(() => props.versions.find((version) => version.state === "included")?.version ?? null);
 </script>
 
 <template>
@@ -32,7 +30,7 @@ const latest = computed(() => props.versions.find((version) => version.state ===
                 <div class="market-versions__main">
                     <span class="market-versions__no">
                         <span class="market-versions__no-text">{{ version.version }}</span>
-                        <span v-if="version.version === latest" class="market-versions__badge">{{ t("detail.latestBadge") }}</span>
+                        <span v-if="version.version === props.latest" class="market-versions__badge">{{ t("detail.latestBadge") }}</span>
                     </span>
                     <span class="market-versions__date">{{ fullDate(version.includedAt) }}</span>
                     <span v-if="version.state === 'withdrawn'" class="market-versions__state">{{ t("detail.withdrawn") }}</span>

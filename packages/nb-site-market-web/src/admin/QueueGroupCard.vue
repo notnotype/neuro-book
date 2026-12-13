@@ -94,8 +94,9 @@ const reasons = computed(() => (item: QueueGroup["versions"][number]) => item.ve
                     :aria-label="t('admin.queue.selectVersion', {version: item.version.version})"
                     data-queue-select
                     @update:model-value="(on: boolean) => toggle(item.version.version, on)"
-                />
-                <code class="market-qgroup__version">{{ item.version.version }}</code>
+                >
+                    <code class="market-qgroup__version">{{ item.version.version }}</code>
+                </Checkbox>
                 <span class="market-qgroup__why">
                     <template v-if="needsSourceFirst(item)"><span data-source-first>{{ t("admin.queue.sourceFirst") }}</span> · </template>{{ reasons(item).join("；") }}
                 </span>
@@ -112,7 +113,7 @@ const reasons = computed(() => (item: QueueGroup["versions"][number]) => item.ve
             </span>
             <span class="market-qgroup__why">{{ group.source.proposed.requested ? t("admin.queue.sourceRequested") : t("admin.queue.sourceFound") }}</span>
             <span class="market-qgroup__actions">
-                <Button variant="primary" size="sm" :disabled="sourceWrite.pending.value" data-source-approve @click="approveSource">{{ t("admin.queue.sourceApprove") }}</Button>
+                <Button variant="secondary" size="sm" :disabled="sourceWrite.pending.value" data-source-approve @click="approveSource">{{ t("admin.queue.sourceApprove") }}</Button>
                 <Button variant="subtle" size="sm" data-source-reject @click="sourceRejectOpen = true">{{ t("admin.queue.sourceReject") }}</Button>
             </span>
         </div>

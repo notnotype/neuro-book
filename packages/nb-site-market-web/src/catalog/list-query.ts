@@ -2,7 +2,7 @@
  * 列表页的筛选条件与地址的互转。条件只在查询串里（刷新、分享链接结果不变）：写出时顺序固定（`q`、`category`、`tag`、`sort`、`page`），
  * 缺省值不写，所以同一组条件永远是同一个地址：公开目录的响应可被浏览器按完整地址缓存 60 秒，地址不稳定就命不中。
  */
-import {CATALOG_SORTS, type CatalogSort} from "@notnotype/nb-site-market-contract/constants";
+import {CATALOG_SORTS, MARKET_CATEGORIES, MARKET_LIMITS, type CatalogSort} from "@notnotype/nb-site-market-contract/constants";
 
 export interface ListQuery {
     readonly q: string;
@@ -22,13 +22,18 @@ function first(value: unknown): string {
     return typeof single === "string" ? single : "";
 }
 
-/** 读地址：认不得的排序与不合规的页码按缺省处理，不报错（手写的地址也该打得开）。 */
+/** 搜索词与标签按码位截到服务端的上限（超过会整次回 `bad_request`）。 */
+const clip = (text: string): string => Array.from(text).slice(0, MARKET_LIMITS.searchMax).join("");
+
+/** 读地址：认不得的排序、分类与不合规的页码按缺省处理，不报错（手写的地址也该打得开）；过长的搜索词与标签截断。 */
 export function parseListQuery(query: Readonly<Record<string, unknown>>): ListQuery {
-    const q = first(query.q).trim();
+    const q = clip(first(query.q).trim());
     const rawSort = first(query.sort);
     const sort = (CATALOG_SORTS as readonly string[]).includes(rawSort) ? (rawSort as CatalogSort) : defaultSort(q);
     const page = /^[1-9][0-9]{0,8}$/u.test(first(query.page)) ? Number(first(query.page)) : 1;
-    return {q, category: first(query.category).trim(), tag: first(query.tag).trim(), sort, page};
+    const rawCategory = first(query.category).trim();
+    const category = MARKET_CATEGORIES.some((entry) => entry.id === rawCategory) ? rawCategory : "";
+    return {q, category, tag: clip(first(query.tag).trim()), sort, page};
 }
 
 /** 写地址的查询串：顺序固定，缺省值（空条件、与搜索词对应的缺省排序、第 1 页）不写。 */

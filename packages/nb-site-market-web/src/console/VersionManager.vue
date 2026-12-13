@@ -38,6 +38,10 @@ const shown = computed(() => (filter.value === "all" ? props.plugin.versions : p
 
 const TONE: Record<VersionState, "neutral" | "info" | "success" | "warning" | "danger"> = {check_failed: "danger", pending: "warning", included: "success", refused: "danger", withdrawn: "neutral"};
 
+/** 副本问题的码与检查失败同一套：认得的写成句子，不认得的原样给管理员看。 */
+const HOSTED_PROBLEM_CODES = new Set(["source-invalid", "source-not-found", "source-unreachable", "checksum-mismatch", "info-too-large", "repository-taken", "worker-crashed", "resources-exceeded"]);
+const hostedProblemText = (code: string): string => (HOSTED_PROBLEM_CODES.has(code) ? t(`console.versions.failure.${code}` as MarketTextKey) : code);
+
 function notes(version: PluginVersion): string[] {
     const lines: string[] = [];
     if (version.failure !== null) {
@@ -48,7 +52,7 @@ function notes(version: PluginVersion): string[] {
     for (const finding of version.findings) lines.push(t("console.versions.finding", {rule: finding.rule, path: finding.path}));
     if (version.decisionReason !== null) lines.push(t("console.versions.refusedReason", {reason: version.decisionReason}));
     if (version.withdrawnReason !== null) lines.push(t("console.versions.withdrawnReason", {reason: version.withdrawnReason}));
-    if (version.hostedProblem !== null) lines.push(t("console.versions.hostedProblem", {problem: version.hostedProblem}));
+    if (version.hostedProblem !== null) lines.push(t("console.versions.hostedProblem", {problem: hostedProblemText(version.hostedProblem)}));
     return lines;
 }
 
@@ -93,7 +97,7 @@ const withdraw = (reason: string) => {
                     <span v-if="version.size !== null" class="market-vm__meta">{{ byteSize(version.size) }}</span>
                     <span v-if="version.includedAt !== null" class="market-vm__meta">{{ t("console.versions.includedAt", {time: fullDate(version.includedAt)}) }}</span>
                     <span class="market-vm__actions">
-                        <Button v-if="canRecheck(version)" variant="subtle" size="sm" :disabled="cooldown > 0 || rowWrite.pending.value" data-version-recheck @click="recheck(version.version)">
+                        <Button v-if="canRecheck(version)" variant="subtle" size="sm" class="market-vm__tnum" :disabled="cooldown > 0 || rowWrite.pending.value" data-version-recheck @click="recheck(version.version)">
                             {{ cooldown > 0 ? t("console.plugin.cooldown", {time: cooldownClock(cooldown)}) : t("console.versions.recheck") }}
                         </Button>
                         <Button v-if="canWithdraw(version)" variant="subtle" size="sm" data-version-withdraw @click="askWithdraw(version.version)">{{ t("console.versions.withdraw") }}</Button>
@@ -121,6 +125,10 @@ const withdraw = (reason: string) => {
 </template>
 
 <style scoped>
+.market-vm__tnum {
+    font-variant-numeric: tabular-nums;
+}
+
 .market-vm {
     display: flex;
     flex-direction: column;

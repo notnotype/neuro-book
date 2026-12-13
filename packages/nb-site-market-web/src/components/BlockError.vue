@@ -33,13 +33,18 @@ const detail = computed(() => {
     <div class="market-block-error" role="alert" :data-block-error="block">
         <span class="i-lucide-circle-alert market-block-error__icon" aria-hidden="true" />
         <span class="market-block-error__text">{{ title }}{{ detail }}</span>
-        <Button variant="subtle" size="sm" :disabled="retryIn > 0" :data-retry="block" :data-retry-after="retryIn > 0 ? retryIn : undefined" @click="emit('retry')">
+        <Button variant="subtle" size="sm" class="market-block-error__retry" :disabled="retryIn > 0" :data-retry="block" :data-retry-after="retryIn > 0 ? retryIn : undefined" @click="emit('retry')">
             {{ retryIn > 0 ? t("catalog.retryIn", {seconds: retryIn}) : t("catalog.retry") }}
         </Button>
     </div>
 </template>
 
 <style scoped>
+/* 限流倒数每秒变一次。 */
+.market-block-error__retry {
+    font-variant-numeric: tabular-nums;
+}
+
 .market-block-error {
     display: flex;
     align-items: center;

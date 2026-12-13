@@ -51,7 +51,8 @@ let ticks = 0;
 const timer = setInterval(() => {
     now.value = Date.now();
     ticks += 1;
-    if (plugin.value?.checking === true && ticks % POLL_EVERY_TICKS === 0 && !block.pending.value) void block.run();
+    // 限流倒数期间不再重读（再读只会再撞上限）。
+    if (plugin.value?.checking === true && ticks % POLL_EVERY_TICKS === 0 && !block.pending.value && block.retryIn.value === 0) void block.run();
 }, 1000);
 onBeforeUnmount(() => clearInterval(timer));
 
@@ -143,6 +144,8 @@ const publicVisible = computed(() => plugin.value !== null && plugin.value.verif
         <BlockError v-if="block.state.value === 'error' && plugin === null" block="plugin" :failure="block.failure.value" :retry-in="block.retryIn.value" :title="t('catalog.loadFailed')" @retry="block.run()" />
 
         <template v-else-if="plugin">
+            <!-- 重读失败（含限流）时旧内容留着，状态行可能已经过时，所以在上面说一声并给重试。 -->
+            <BlockError v-if="block.state.value === 'error'" block="plugin" :failure="block.failure.value" :retry-in="block.retryIn.value" :title="t('console.plugin.refreshFailed')" @retry="block.run()" />
             <header class="market-cplugin__head">
                 <PluginMark :id="plugin.id" size="lg" />
                 <div class="market-cplugin__ids">
@@ -165,7 +168,7 @@ const publicVisible = computed(() => plugin.value !== null && plugin.value.verif
             </section>
 
             <div class="market-cplugin__actions" data-plugin-actions>
-                <Button v-if="isOwner" variant="primary" size="sm" :disabled="cooldown > 0 || actionWrite.pending.value" :data-cooldown="cooldown > 0 ? cooldown : undefined" data-check-now @click="checkNow">
+                <Button v-if="isOwner" variant="primary" size="sm" class="market-cplugin__tnum" :disabled="cooldown > 0 || actionWrite.pending.value" :data-cooldown="cooldown > 0 ? cooldown : undefined" data-check-now @click="checkNow">
                     {{ cooldown > 0 ? t("console.plugin.cooldown", {time: cooldownClock(cooldown)}) : t("console.plugin.checkNow") }}
                 </Button>
                 <Button v-if="isOwner && plugin.verified" variant="subtle" size="sm" data-change-repo @click="openRepoDialog">{{ t("console.plugin.changeRepo") }}</Button>
@@ -254,6 +257,11 @@ const publicVisible = computed(() => plugin.value !== null && plugin.value.verif
 </template>
 
 <style scoped>
+/* 冷却倒计时每秒变一次，等宽数字让按钮宽度不跟着抖。 */
+.market-cplugin__tnum {
+    font-variant-numeric: tabular-nums;
+}
+
 .market-cplugin {
     display: flex;
     flex-direction: column;

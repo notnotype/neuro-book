@@ -50,11 +50,19 @@ async function commitNote(id: string): Promise<void> {
 const term = ref("");
 const results = ref<readonly CatalogPlugin[] | null>(null);
 const searching = ref(false);
+const searchFailure = ref<string | null>(null);
 async function search(): Promise<void> {
     searching.value = true;
     const result = await ctx.api.listPlugins({q: term.value.trim(), pageSize: 8});
     searching.value = false;
-    if (result.ok) results.value = result.value.items;
+    if (result.ok) {
+        results.value = result.value.items;
+        searchFailure.value = null;
+        return;
+    }
+    if (result.failure.kind === "aborted") return;
+    const {key, params} = ctx.failureText(result.failure);
+    searchFailure.value = t(key, params);
 }
 const featuredIds = computed(() => new Set(board.items.value.map((item) => item.pluginId)));
 </script>
@@ -87,7 +95,7 @@ const featuredIds = computed(() => new Set(board.items.value.map((item) => item.
                         <div class="market-featured__main">
                             <span class="market-featured__name">{{ itemOf(itemKey).displayName ?? itemKey }}</span>
                             <code class="market-featured__id">{{ itemKey }}</code>
-                            <Badge v-if="!itemOf(itemKey).visible" tone="warning" variant="soft" size="sm" :title="t('admin.featured.invalidHint')" data-featured-invalid>{{ t("admin.featured.invalid") }}</Badge>
+                            <Badge v-if="!itemOf(itemKey).visible" tone="warning" variant="soft" size="sm" data-featured-invalid>{{ t("admin.featured.invalid") }}</Badge>
                         </div>
                         <div class="market-featured__note">
                             <Input
@@ -121,7 +129,8 @@ const featuredIds = computed(() => new Set(board.items.value.map((item) => item.
                 <Button type="submit" variant="subtle" :disabled="searching" data-featured-search-submit>{{ t("admin.featured.searchSubmit") }}</Button>
             </form>
             <p v-if="isFull" class="market-featured__full" data-featured-full>{{ t("admin.featured.full", {max: MARKET_LIMITS.featuredMax}) }}</p>
-            <p v-if="results !== null && results.length === 0" class="market-featured__full">{{ t("admin.featured.noResults") }}</p>
+            <p v-if="searchFailure !== null" class="market-featured__full" role="alert" data-featured-search-error>{{ searchFailure }}</p>
+            <p v-else-if="results !== null && results.length === 0" class="market-featured__full">{{ t("admin.featured.noResults") }}</p>
             <ul v-if="results !== null && results.length > 0" class="market-featured__results">
                 <li v-for="plugin in results" :key="plugin.id" class="market-featured__candidate" :data-featured-candidate="plugin.id">
                     <PluginMark :id="plugin.id" :display-name="plugin.displayName" size="sm" />
