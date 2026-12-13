@@ -122,7 +122,9 @@ describe("工具集", () => {
         await copy.say("分叉后问");
         expect(await noticeCodes(strict)).toEqual([]);
         expect(await noticeCodes(copy)).toEqual([]);
-        expect(JSON.stringify(await strict.raw.log({}))).not.toContain("\"required\"");
+        const forkLog = JSON.stringify(await strict.raw.log({afterSeq: 0}));
+        expect(forkLog).toContain("再问"); // 先确认读到了日志，否则下一句空过
+        expect(forkLog).not.toContain("\"required\"");
 
         // 旧版本的会话（声明是 `1`）换成新声明：版本变了，写一次提醒，之后不再写。
         let tools: TestTool[] = [optional];
