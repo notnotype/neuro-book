@@ -153,6 +153,29 @@ describe("按调用写标题与折叠行的一句", () => {
         expect(entry!.phrase?.([view({args: {boom: true}})])).toBeNull();
     });
 
+    it("title、phrase 抛错或返回的不是文字：退回缺省并写 tool-card-failed，同一贡献的同一回调只写一次；撤回后再发布坏了会再写", () => {
+        const reports: string[] = [];
+        const cards = createToolCards((code, message) => reports.push(`${code}:${message}`));
+        const receiver = cards.receiver();
+        const broken = handle({declaration: line, implementation: () => ({title: () => {throw new Error("标题坏了");}, phrase: () => 42})});
+        receiver.published?.(broken as never, undefined as never);
+        const [entry] = cards.entries.value;
+        for (let round = 0; round < 3; round += 1) {
+            expect(entry!.labelOf?.(view({}))).toBe("静态标题");
+            expect(entry!.phrase?.([view({})])).toBeNull();
+        }
+        expect(reports).toHaveLength(2);
+        expect(reports[0]).toMatch(/^tool-card-failed:.*title\(\).*标题坏了/);
+        expect(reports[1]).toMatch(/^tool-card-failed:.*phrase\(\)/);
+
+        receiver.revoke?.(broken as never, undefined as never, "activation-stopped");
+        const again = handle({declaration: line, implementation: () => ({title: () => {throw new Error("又坏了");}})});
+        receiver.published?.(again as never, undefined as never);
+        cards.entries.value[0]!.labelOf?.(view({}));
+        cards.entries.value[0]!.labelOf?.(view({}));
+        expect(reports).toHaveLength(3);
+    });
+
     it("都没给时登记项上没有 labelOf、phrase，行照旧", () => {
         const cards = createToolCards(() => undefined);
         cards.receiver().published?.(handle({declaration: line}) as never, undefined as never);
@@ -241,6 +264,24 @@ describe("审批卡文字（approval）", () => {
         expect(cards.approval("nbook.feedback.throws", {}, text)).toBeUndefined();
         expect(cards.approval("nbook.feedback.odd", {}, text)).toBeUndefined();
         expect(cards.approval("nbook.feedback.nothing", {}, text)).toBeUndefined();
+    });
+
+    it("返回的卡缺标题或一句话、或不是文字（对象、数字）：当作没有、写一次 tool-card-failed；抛错同样；正常的卡不写", () => {
+        const reports: string[] = [];
+        const cards = createToolCards((code, message) => reports.push(`${code}:${message}`));
+        const receiver = cards.receiver();
+        const publish = (name: string, approval: unknown) => receiver.published?.(withApproval(approval, {id: `nbook.feedback.${name}`, declaration: {tool: `nbook.feedback.${name}`, presentation: "line"}}) as never, undefined as never);
+        publish("noSummary", () => ({title: "只有标题"}));
+        publish("objectTitle", () => ({title: {kind: "table", rows: 3}, summary: "一句话"}));
+        publish("numberSummary", () => ({title: "标题", summary: 7}));
+        publish("throws", () => {throw new Error("坏了");});
+        publish("fine", () => ({title: "标题", summary: "一句话"}));
+        for (let round = 0; round < 2; round += 1) {
+            for (const name of ["noSummary", "objectTitle", "numberSummary", "throws"]) expect(cards.approval(`nbook.feedback.${name}`, {}, text)).toBeUndefined();
+            expect(cards.approval("nbook.feedback.fine", {}, text)).toEqual({title: "标题", summary: "一句话"});
+        }
+        expect(reports).toHaveLength(4);
+        expect(reports.every((line) => line.startsWith("tool-card-failed:") && line.includes("approval()"))).toBe(true);
     });
 
     it("不生效的贡献（非内置插件、别人的工具、同一工具两条）不给审批文字，撤回对手后恢复", () => {

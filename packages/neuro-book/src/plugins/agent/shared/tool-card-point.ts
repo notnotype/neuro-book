@@ -34,18 +34,20 @@ export interface AgentToolCardImplementation {
      */
     load?(): Promise<unknown>;
     /**
-     * 这一行的标题随调用的状态与结果变（运行中、成功、被拒、出错各写各的）；同步、纯函数。返回 `undefined`、抛错时用声明的静态 `title`。
+     * 这一行的标题随调用的状态与结果变（运行中、成功、被拒、出错各写各的）；同步、纯函数。返回 `undefined`、抛错或返回的不是文字时用声明的静态 `title`
+     * （后两种写一次诊断 `tool-card-failed`）。
      * 只对 `card`、`line` 有效。
      */
     title?(call: ToolCardCall): Text | undefined;
     /**
-     * 折叠的过程行里这个工具写的一句（例如“改了设定”）：收到这条链里这个工具成功的调用（被拒、出错、运行中的不给），返回 `undefined`、抛错时不写；
-     * 写了就不再把这些调用算进“另有 N 次操作”。
+     * 折叠的过程行里这个工具写的一句（例如“改了设定”）：收到这条链里这个工具成功的调用（被拒、出错、运行中的不给），返回 `undefined`、抛错或返回的不是文字时不写（后两种写一次诊断 `tool-card-failed`）；
+     * 写了就不再把这些调用算进“另有 N 次操作”。几个工具各登记一个贡献、写同一句时，折叠行只写一次。
+     * 想把某几次成功的调用排除在外（例如“没有改动”的写入）：在收到的 `calls` 里滤掉，滤光了返回 `undefined`，那些调用仍算进“另有 N 次操作”。
      */
     phrase?(calls: readonly ToolCardCall[]): Text | undefined;
     /**
      * 等批准时审批卡上写什么（docs/specs/agent/contributions.md 输出 28）：同步、不读任何服务，只由调用的参数算出。不给，或返回 `undefined`、抛错
-     * （当作没有；不写诊断，同一次调用每次渲染都会问一遍），审批卡照旧按工具的显示名画。
+     * （当作没有），或返回的 `title`、`summary` 不是文字，审批卡照旧按工具的显示名画，并写一次诊断 `tool-card-failed`（同一个贡献只写一次，不因每次渲染都问而刷屏）。
      */
     approval?(args: unknown, ctx: ToolApprovalContext): ToolApprovalCard | undefined;
 }

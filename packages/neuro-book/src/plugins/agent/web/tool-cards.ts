@@ -7,6 +7,9 @@
  * - 同一个工具有两条贡献：两条都不生效，与发布先后无关（Spec 输出 28）；各写一条诊断，其中先发布的那条在第二条发布时才被判为无效，
  *   所以诊断在那时补上。只在通过了前两项检查的贡献里找对手：不是自己工具、非内置的那条本来就无效，不挡合法的那条。撤回其中一条后另一条恢复生效；
  * - 贡献插件不是内置插件（id 不以 `nbook.` 开头）。
+ * 实现的回调（`title`、`phrase`、`approval`）抛错或返回的形状不对（审批卡的标题与一句话不是文字）时写诊断 `tool-card-failed`：每个贡献、
+ * 每个回调只写一次（撤回贡献后清掉，修好重新发布再坏会再写），并退回缺省画法（静态标题、没有这一句、审批卡按显示名）；这些回调在每次渲染都会被问，
+ * 不去重会刷屏。
  * 组件加载失败时（`tool-card-failed`）这一项画成只写工具名的一行：卡片要等组件加载完才有，失败后注册表里没有别的画法可退，
  * 所以由包装组件自己兜底，不让加载的错误冒到应用的错误处理里。
  */
@@ -14,6 +17,7 @@
 import {defineAsyncComponent, defineComponent, h, markRaw, shallowRef} from "vue";
 import type {Component, ShallowRef} from "vue";
 import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
+import {isText} from "@notnotype/nb-ui/text";
 import type {Text} from "@notnotype/nb-ui/text";
 import type {ToolCallView, ToolComponentProps, ToolRendererEntry} from "@notnotype/nb-agent-ui";
 
@@ -26,7 +30,7 @@ export interface ToolCards {
     readonly entries: ShallowRef<readonly ToolRendererEntry[]>;
     /**
      * 这个工具（完整的工具 id）等批准时审批卡上写什么：有生效的贡献、实现给了 `approval`、算出了结果才有，别的都是 `undefined`。
-     * 实现抛错或返回的不是 `{title, summary}` 也是 `undefined`：卡片照旧按显示名画，不让一个插件的错挡住审批。
+     * 实现抛错或返回的不是 `{title, summary}`（两项都是文字）也是 `undefined`，并写一次诊断 `tool-card-failed`：卡片照旧按显示名画，不让一个插件的错挡住审批。
      */
     approval(toolId: string, args: unknown, text: (text: Text) => string): ToolApprovalCard | undefined;
     receiver(): ContributionReceiver<AgentToolCardDeclaration, AgentToolCardImplementation>;
@@ -41,16 +45,6 @@ function failureOf(call: ToolCallView): string {
 /** 渲染器回调看到的调用：只给状态、参数与结果的 `details`。 */
 const cardCall = (call: ToolCallView): ToolCardCall => ({status: call.status, args: call.args, ...(call.result?.details === undefined ? {} : {details: call.result.details})});
 
-/** 实现的回调抛错、返回 `undefined` 或空时不写（注册表会再包一层，但那一层退回通用结果；这里先按“这一句没有”处理）。 */
-function ask<R>(handle: Handle, name: "title" | "phrase", ...args: [ToolCardCall] | [readonly ToolCardCall[]]): R | undefined {
-    try {
-        const callback = (handle.implementation() as Partial<AgentToolCardImplementation>)[name] as ((...values: unknown[]) => R | undefined) | undefined;
-        return callback?.(...args);
-    } catch {
-        return undefined;
-    }
-}
-
 /** `report`：贡献不合、组件加载失败时写诊断，不抛出。 */
 export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-failed", message: string) => void): ToolCards {
     const handles = new Map<string, Handle>();
@@ -58,6 +52,32 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
     let flagged = new Set<Handle>();
     const entries = shallowRef<readonly ToolRendererEntry[]>([]);
     const components = new WeakMap<Handle, Component>();
+    /** 已经写过“回调坏了”诊断的 `贡献 id + 回调名`；贡献撤回时清掉。 */
+    const failedCallbacks = new Set<string>();
+    const callbackKey = (handle: Handle, name: string): string => `${handle.id}\u0000${name}`;
+    const failedCallback = (handle: Handle, name: string, reason: unknown): void => {
+        const key = callbackKey(handle, name);
+        if (failedCallbacks.has(key)) return;
+        failedCallbacks.add(key);
+        report("tool-card-failed", `Tool card ${handle.id}: ${name}() ${reason instanceof Error ? `threw: ${reason.message}` : String(reason)}`);
+    };
+
+    /** 实现的回调抛错、返回 `undefined` 时不写（注册表还会再包一层，但它那一层看不到这里已吞掉的错，所以诊断在这里写）。 */
+    const ask = <R>(handle: Handle, name: "title" | "phrase", ...args: [ToolCardCall] | [readonly ToolCardCall[]]): R | undefined => {
+        try {
+            const callback = (handle.implementation() as Partial<AgentToolCardImplementation>)[name] as ((...values: unknown[]) => R | undefined) | undefined;
+            const value = callback?.(...args);
+            // 标题与这一句要给界面当文字用，别的类型会在渲染里炸开，按没有处理。
+            if (value !== undefined && !isText(value)) {
+                failedCallback(handle, name, "returned something that is not text");
+                return undefined;
+            }
+            return value;
+        } catch (error) {
+            failedCallback(handle, name, error);
+            return undefined;
+        }
+    };
 
     /** 单条贡献自己的问题：不是内置插件的、不是自己的工具。 */
     const ownProblem = (handle: Handle): string | null => {
@@ -144,8 +164,14 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
             if (handle === undefined) return undefined;
             try {
                 const card = (handle.implementation() as Partial<AgentToolCardImplementation>).approval?.(args, {text});
-                return card !== undefined && card !== null && typeof card === "object" && "title" in card && "summary" in card ? card : undefined;
-            } catch {
+                if (card === undefined || card === null) return undefined;
+                if (typeof card !== "object" || !isText((card as {title?: unknown}).title) || !isText((card as {summary?: unknown}).summary)) {
+                    failedCallback(handle, "approval", "returned something other than {title, summary} as text");
+                    return undefined;
+                }
+                return card;
+            } catch (error) {
+                failedCallback(handle, "approval", error);
                 return undefined;
             }
         },
@@ -162,6 +188,7 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
             revoke: (handle) => {
                 if (handles.get(handle.id) !== handle) return;
                 handles.delete(handle.id);
+                for (const key of [...failedCallbacks]) if (key.startsWith(`${handle.id}\u0000`)) failedCallbacks.delete(key);
                 rebuild();
             },
         }),

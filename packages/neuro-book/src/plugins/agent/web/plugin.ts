@@ -524,6 +524,8 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             // 归属插件的单数地址（resources.md 输出 21、22）：与服务端按同一批顶层声明挑一次，诊断只由服务端写。
             const ownerRoots = validOwnerRoots(context.declarations);
+            /** 审批卡文字翻译失败已写过诊断的工具 id：审批卡每次渲染都会问，同一个工具只写一次。 */
+            const approvalTranslateFailed = new Set<string>();
             /** 对话位置（右栏的消息视图、编辑区页面、书房的面板）共用的依赖；`position` 分开最近用过的记录与 Skill 初始化的确认框。 */
             const hostDeps = (position: ConversationPosition): SessionHostDeps => ({
                     remote,
@@ -535,7 +537,16 @@ export const agentBrowserPlugin: PluginDefinition = {
                     text,
                     approvalCard: (toolId, args) => {
                         const card = toolCards.approval(toolId, args, (value) => text.t(value));
-                        return card === undefined ? undefined : {title: text.t(card.title), summary: text.t(card.summary)};
+                        if (card === undefined) return undefined;
+                        // 翻译也可能因为贡献给的文字引用坏了而抛错；这个映射在待处理事项列表里，抛出去会让整张列表出不来，审批也就出不来，所以退回按显示名画。
+                        try {
+                            return {title: text.t(card.title), summary: text.t(card.summary)};
+                        } catch (error) {
+                            if (approvalTranslateFailed.has(toolId)) return undefined;
+                            approvalTranslateFailed.add(toolId);
+                            report("tool-card-failed", `Approval card for ${toolId} could not be translated: ${error instanceof Error ? error.message : String(error)}`);
+                            return undefined;
+                        }
                     },
                     newId: () => crypto.randomUUID(),
                     recent: {
