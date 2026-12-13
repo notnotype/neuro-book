@@ -10,7 +10,7 @@ import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
 import type {ToolCallView} from "@notnotype/nb-agent-ui";
 
 import {validateToolCardContribution} from "../shared/tool-card-point";
-import {createToolCards} from "./tool-cards";
+import {createToolCards, translatedApproval} from "./tool-cards";
 
 const descriptor = (patch: Partial<ContributionDescriptor> = {}): ContributionDescriptor => ({capability: "agent.toolCards", id: "nbook.feedback.card", plugin: "nbook.feedback", location: "browser", declaration: {tool: "nbook.feedback.feedback_draft", presentation: "node"}, ...patch} as ContributionDescriptor);
 
@@ -298,6 +298,25 @@ describe("审批卡文字（approval）", () => {
         expect(cards.approval("nbook.feedback.t", {}, text)).toBeUndefined();
         receiver.revoke?.(second as never, undefined as never, "activation-stopped");
         expect(cards.approval("nbook.feedback.t", {}, text)).toEqual({title: "标题", summary: "一句话"});
+    });
+
+    it("宿主的审批卡文字：翻译抛错时按显示名画（undefined），同一工具只写一次 tool-card-failed；能翻的工具不受影响", () => {
+        const reports: string[] = [];
+        const cards = createToolCards(() => undefined);
+        const receiver = cards.receiver();
+        receiver.published?.(withApproval(() => ({title: "坏引用", summary: "一句话"}), {id: "nbook.feedback.broken", declaration: {tool: "nbook.feedback.broken", presentation: "line"}}) as never, undefined as never);
+        receiver.published?.(withApproval(() => ({title: "标题", summary: "一句话"}), {id: "nbook.feedback.fine", declaration: {tool: "nbook.feedback.fine", presentation: "line"}}) as never, undefined as never);
+        const approvalCard = translatedApproval(cards, (value) => {
+            if (value === "坏引用") throw new Error("没有这个键");
+            return `译:${String(value)}`;
+        }, (code, message) => reports.push(`${code}:${message}`));
+        for (let round = 0; round < 3; round += 1) {
+            expect(approvalCard("nbook.feedback.broken", {})).toBeUndefined();
+            expect(approvalCard("nbook.feedback.fine", {})).toEqual({title: "译:标题", summary: "译:一句话"});
+        }
+        expect(reports).toHaveLength(1);
+        expect(reports[0]).toContain("tool-card-failed:");
+        expect(reports[0]).toContain("nbook.feedback.broken");
     });
 
     it("实现收到把文字引用翻成字符串的函数", () => {

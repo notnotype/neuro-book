@@ -194,3 +194,24 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
         }),
     };
 }
+
+/**
+ * 宿主审批卡要的已翻译文字（会话宿主的 `approvalCard`）：先问 `cards.approval`，再把标题与一句话翻成字符串。翻译也可能因为贡献给的
+ * 文字引用坏了而抛错；这个映射在待处理事项列表里，抛出去整张列表与审批都出不来，所以退回按显示名画（`undefined`），每个工具只写一次
+ * `tool-card-failed`（审批卡每次渲染都会问）。
+ */
+export function translatedApproval(cards: Pick<ToolCards, "approval">, translate: (text: Text) => string, report: (code: "tool-card-failed", message: string) => void): (toolId: string, args: unknown) => {readonly title: string; readonly summary: string} | undefined {
+    const failed = new Set<string>();
+    return (toolId, args) => {
+        const card = cards.approval(toolId, args, translate);
+        if (card === undefined) return undefined;
+        try {
+            return {title: translate(card.title), summary: translate(card.summary)};
+        } catch (error) {
+            if (failed.has(toolId)) return undefined;
+            failed.add(toolId);
+            report("tool-card-failed", `Approval card for ${toolId} could not be translated: ${error instanceof Error ? error.message : String(error)}`);
+            return undefined;
+        }
+    };
+}
