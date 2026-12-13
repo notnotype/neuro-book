@@ -15,7 +15,7 @@ import {Value} from "typebox/value";
 
 import {createProjectRegistry} from "nbook/server/projects/registry";
 
-import {BOOK_PARAMETER, BookParameter, bookSubjects, withBook} from "./book-ref";
+import {BOOK_PARAMETER, BookParameter, bookRequired, bookSubjects, requireBook, withBook} from "./book-ref";
 import type {BookRef} from "./book-ref";
 import type {
     ProjectAcquireResult,
@@ -432,5 +432,21 @@ describe("合同：替身的引用解析与真实登记表一致", () => {
             expect(real.ok && fakeOne.ok).toBe(true);
             expect(fakeOne.ok ? fakeOne.value?.id ?? null : "x").toBe(real.ok ? real.value?.id ?? null : "y");
         }
+    });
+});
+
+describe("没有所属作品时 project 必填（permissions.md 输出 29）", () => {
+    it("bookRequired 与 withBook 对“没有所属作品”是同一个判据：会话头没有项目才必填", () => {
+        expect(bookRequired({})).toBe(true);
+        expect(bookRequired({project: undefined})).toBe(true);
+        expect(bookRequired({project: "p1"})).toBe(false);
+    });
+
+    it("requireBook 把 project 并进 required、版本加 +book；已经必填的原样不动，不改传入的对象", () => {
+        const declaration = {version: "2", parameters: {type: "object", properties: {project: {type: "string"}}, required: ["names"]}};
+        expect(requireBook(declaration)).toEqual({version: "2+book", parameters: {type: "object", properties: {project: {type: "string"}}, required: ["names", "project"]}});
+        expect(declaration.parameters.required).toEqual(["names"]);
+        const required = {version: "4", parameters: {required: ["project"]}};
+        expect(requireBook(required)).toBe(required);
     });
 });

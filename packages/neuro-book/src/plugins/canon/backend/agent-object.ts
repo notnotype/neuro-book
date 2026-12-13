@@ -190,6 +190,7 @@ const objectTool = (id: string, method: string, description: string, effect: "re
     global: {object: CANON_OBJECT, method},
     // 2：加可选参数 project（w00043 t34）。
     version: "2",
+    book: true,
     effect,
     concurrency: effect === "read" ? "shared" : "exclusive",
     group: "设定",

@@ -95,6 +95,45 @@ describe("工具集", () => {
         expect((changed[1]!.data as {text: string}).text).toContain("added: lab.write; removed: lab.read; updated: lab.grep");
         expect(third.requests[0]!.outline().at(-1)).toBe("user: event:notice | event:input");
     });
+
+    test("输出 16（同一个工具 id 的声明因会话而异）：宿主只报 id 与版本，必填的参数只在声明里、不进日志；声明里加了版本后缀的会话重开、分叉都不写 tools-changed，旧版本的会话升级后写一次", async () => {
+        const parameters = (required: readonly string[]) => ({type: "object", properties: {project: {type: "string"}}, ...(required.length === 0 ? {} : {required})});
+        const optional = echo("lab.write", {version: "1", parameters: parameters([])});
+        const required = echo("lab.write", {version: "1+book", parameters: parameters(["project"])});
+        const noticeCodes = async (session: TestSession) => (await session.eventsOf("notice")).map((event) => (event.data as {code: string}).code);
+
+        // 两个会话各自带自己的声明，互不影响：必填的那个在审批之前就拒收漏写的调用。
+        await using strict = await createTestSession({store: {root}, tools: [required]});
+        await using loose = await createTestSession({tools: [optional]});
+        strict.model.script({tools: [{tool: "lab.write", args: {}}]}, "一", "二", "三");
+        loose.model.script({tools: [{tool: "lab.write", args: {}}]}, "一");
+        const missing = await strict.say("漏写");
+        expect(dataOf(missing.events, "toolResult")[0]).toMatchObject({status: "error", code: "invalid-arguments"});
+        expect(dataOf((await loose.say("漏写")).events, "toolResult")[0]).toMatchObject({status: "ok"});
+        expect(dataOf(missing.events, "toolsAnnounced")).toEqual([{tools: [{id: "lab.write", version: "1+book"}]}]);
+
+        // 重开与分叉：版本没变就不写提醒；日志里没有参数的 schema。
+        await strict.reopen();
+        await strict.say("再问");
+        const forked = await strict.raw.fork({commandId: "fork-book"});
+        if (!forked.ok) throw new Error(forked.code);
+        await using copy = await createTestSession({store: {root}, open: forked.value.sessionId, tools: [required]});
+        copy.model.script("四");
+        await copy.say("分叉后问");
+        expect(await noticeCodes(strict)).toEqual([]);
+        expect(await noticeCodes(copy)).toEqual([]);
+        expect(JSON.stringify(await strict.raw.log({}))).not.toContain("\"required\"");
+
+        // 旧版本的会话（声明是 `1`）换成新声明：版本变了，写一次提醒，之后不再写。
+        let tools: TestTool[] = [optional];
+        await using old = await createTestSession({tools: () => tools});
+        old.model.script("一", "二", "三");
+        await old.say("旧版");
+        tools = [required];
+        await old.say("升级后");
+        await old.say("再问");
+        expect(await noticeCodes(old)).toEqual(["tools-changed"]);
+    });
 });
 
 describe("执行", () => {

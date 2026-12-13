@@ -79,7 +79,7 @@ describe("哪些对象有效（contributions.md 输出 25）", () => {
         expect(tools.catalog().map((item) => item.object?.owner)).toEqual(["nbook.canon", "nbook.canon"]);
         expect(tools.methodsOf()("canon")).toEqual(expectedIds);
         expect(tools.evalMethods().map((item) => `${item.object}.${item.method}`)).toEqual(["canon.query", "canon.ledger"]);
-        expect(tools.forSession({required: [], optional: []}, undefined, false).map((item) => item.id)).toEqual(expectedIds);
+        expect(tools.forSession({required: [], optional: []}, undefined, false, {project: "p1"}).map((item) => item.id)).toEqual(expectedIds);
         // 再次调用不重复诊断。
         tools.catalog();
         expect(reports.map((item) => [item.code, item.data?.tool])).toEqual([
@@ -101,7 +101,7 @@ describe("工具目录与会话工具集里的对象（profile-settings.md 输�
             ["acme.a.point", {name: "page", method: "point", description: {"zh-CN": "看页面", "en-US": "See the page"}, owner: "acme.a"}],
             ["acme.b.peek", {name: "other", method: "peek", description: "other 的摘要", owner: "acme.b"}],
         ]);
-        const ids = (binding?: Parameters<AgentTools["forSession"]>[1]) => tools.forSession({required: [], optional: []}, binding, false).map((tool) => tool.id);
+        const ids = (binding?: Parameters<AgentTools["forSession"]>[1]) => tools.forSession({required: [], optional: []}, binding, false, {project: "p1"}).map((tool) => tool.id);
         expect(ids()).toEqual(["acme.a.look", "acme.a.point", "acme.b.peek"]);
         expect(ids({added: [], removed: [], objects: {added: [], removed: ["page"]}})).toEqual(["acme.b.peek"]);
     });

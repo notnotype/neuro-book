@@ -14,6 +14,9 @@ import type {ToolContext, ToolDeclaration, ToolEffect, ToolImplementation, ToolR
 import {providerToolName} from "@notnotype/nb-harness/kernel/contracts";
 import type {Text} from "@notnotype/nb-ui/text";
 
+import {bookRequired, requireBook} from "nbook/shared/book-ref";
+import type {BookSession} from "nbook/shared/book-ref";
+
 import type {ToolCatalogEntry} from "../shared/contracts";
 import type {EvalMethod} from "./eval/objects";
 import type {CodeTool} from "./eval/tool";
@@ -170,14 +173,16 @@ export class AgentTools {
     /**
      * 一个会话的工具集（contributions.md 输出 4、24）：从同一有效工具索引派生。Profile 要的 + 装到所有 Profile 的 + 绑定加的 − 绑定去掉的，
      * 必需的去不掉；不存在或被排除的 id 忽略（必需工具缺失由内核判定）。没有人在窗口前的会话（`unattended`）去掉声明了 `foreground` 的。
+     * 声明了 `book` 的工具在没有所属作品的会话里 `project` 必填（permissions.md 输出 29）：这是内核在批准之前拒绝漏写的依据。
      */
-    forSession(requirements: ToolRequirements, binding: ToolBinding | undefined, unattended: boolean): ToolDeclaration[] {
+    forSession(requirements: ToolRequirements, binding: ToolBinding | undefined, unattended: boolean, session: BookSession): ToolDeclaration[] {
         const {entries, methods} = this.#resolved();
         const all = new Map<string, ToolDeclaration>();
         const defaultForAll: string[] = [];
         const foreground = new Set<string>();
         for (const {descriptor} of entries) {
-            all.set(descriptor.id, this.#declaration(descriptor.id, descriptor.plugin, descriptor.declaration));
+            const declaration = this.#declaration(descriptor.id, descriptor.plugin, descriptor.declaration);
+            all.set(descriptor.id, descriptor.declaration.book === true && bookRequired(session) ? requireBook(declaration) : declaration);
             if (descriptor.declaration.defaultForAll === true) defaultForAll.push(descriptor.id);
             if (unattended && descriptor.declaration.foreground === true) foreground.add(descriptor.id);
         }
