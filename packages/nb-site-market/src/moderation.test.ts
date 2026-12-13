@@ -168,6 +168,12 @@ describe("账号复核（site.market 输出 4）", () => {
         expect(logs).toEqual(["error market.accounts_unknown"]);
     });
 
+    it("账号站回 known:false 与没回这个 id 一样当作不认得", async () => {
+        const db = owners();
+        await check(db, async () => answerOf({1: {known: false, banned: false}, 2: {known: false, banned: false}}));
+        expect([lastStatus(db, 1), lastStatus(db, 2)]).toEqual(["unknown", "unknown"]);
+    });
+
     it("少数不认得时只记 warn", async () => {
         const db = openMarketDb();
         for (const id of [1, 2, 3]) {
