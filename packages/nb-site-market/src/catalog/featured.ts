@@ -55,11 +55,11 @@ export function readFeatured(db: Database, snapshot: CatalogSnapshot): FeaturedA
     };
 }
 
-/** 编辑语：去首尾空白，空就是没有；至多 40 个码位，不含换行等控制字符。 */
+/** 编辑语：去首尾空白，空就是没有；至多 40 个码位，不含换行等控制字符（含 U+2028、U+2029 两个行分隔符，它们不属于 `Cc`）。 */
 function normalizeNote(note: string | undefined): string | null {
     const value = note?.trim() ?? "";
     if (value === "") return null;
-    if (Array.from(value).length > MARKET_LIMITS.featuredNoteMax || /\p{Cc}/u.test(value)) throw new MarketFailure("bad_request", "invalid note");
+    if (Array.from(value).length > MARKET_LIMITS.featuredNoteMax || /[\p{Cc}\u2028\u2029]/u.test(value)) throw new MarketFailure("bad_request", "invalid note");
     return value;
 }
 

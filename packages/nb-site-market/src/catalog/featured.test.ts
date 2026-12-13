@@ -36,8 +36,12 @@ describe("精选的整表替换（输出 28）", () => {
         expect(() => put(w, 0, [{pluginId: "a.one"}, {pluginId: "a.one"}])).toThrow("duplicate");
         expect(() => put(w, 0, [{pluginId: "a.one", note: "x".repeat(41)}])).toThrow("invalid note");
         expect(() => put(w, 0, [{pluginId: "a.one", note: "a\nb"}])).toThrow("invalid note");
-        expect(put(w, 0, [{pluginId: "a.one", note: "x".repeat(40)}]).items[0]!.note).toBe("x".repeat(40));
-        expect(put(w, 1, [{pluginId: "a.one", note: "   "}]).items[0]!.note).toBeNull();
+        expect(() => put(w, 0, [{pluginId: "a.one", note: "a\u2028b"}])).toThrow("invalid note");
+        // 按码位计：40 个四字节字符放得下，41 个不行。
+        expect(() => put(w, 0, [{pluginId: "a.one", note: "𠮷".repeat(41)}])).toThrow("invalid note");
+        expect(put(w, 0, [{pluginId: "a.one", note: "𠮷".repeat(40)}]).items).toHaveLength(1);
+        expect(put(w, 1, [{pluginId: "a.one", note: "x".repeat(40)}]).items[0]!.note).toBe("x".repeat(40));
+        expect(put(w, 2, [{pluginId: "a.one", note: "   "}]).items[0]!.note).toBeNull();
     });
 
     it("新加的必须公开可见，留着已失效的项照样能保存", () => {
@@ -82,14 +86,22 @@ describe("精选的整表替换（输出 28）", () => {
         expect(rows).toEqual([{action: "replace_featured", object: "a.two a.one"}, {action: "replace_featured", object: "-"}]);
     });
 
-    it("事务里抛错时整表不变、修订号不加（插入第二项失败）", () => {
+    it("管理员复核失败时整表不变、修订号不加", () => {
         const w = world();
         put(w, 0, [{pluginId: "a.one"}]);
-        // 管理员复核失败时在改动之前抛出，整表不动。
         const refusing: Operator = {...w.operator(), confirm: () => {
             throw new Error("stale session");
         }};
         expect(() => replaceFeatured(refusing, w.cache, {revision: 1, items: []})).toThrow("stale session");
         expect(readFeatured(w.db, w.cache.current())).toMatchObject({revision: 1, items: [{pluginId: "a.one"}]});
+    });
+
+    it("写到一半失败（审计写不进去）时整个事务回滚：旧表、修订号都不变", () => {
+        const w = world();
+        put(w, 0, [{pluginId: "a.one", note: "keep"}]);
+        w.db.exec(`CREATE TRIGGER fail_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'audit down'); END`);
+        expect(() => put(w, 1, [{pluginId: "a.two"}, {pluginId: "a.three"}])).toThrow("audit down");
+        w.db.exec(`DROP TRIGGER fail_audit`);
+        expect(readFeatured(w.db, w.cache.current())).toMatchObject({revision: 1, items: [{pluginId: "a.one", note: "keep"}]});
     });
 });

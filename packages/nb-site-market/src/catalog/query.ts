@@ -77,7 +77,7 @@ export function listCatalog(snapshot: CatalogSnapshot, params: ListParams, scope
         return true;
     };
     const found = ordered.filter(matches);
-    // 没有 `q` 时 `relevance` 等同 `updated`；`byUpdated` 里同档的已按“最近更新、id”排好，稳定排序保持这个次序。
+    // 有 `q` 时按档排，同档再按 id 升序（Spec 输出 23：各种排序里并列的再按 id）；没有 `q` 时 `relevance` 等同 `updated`，不进这一步。
     if (params.sort === "relevance" && params.q !== "") found.sort((left, right) => (tiers.get(left.id) ?? SEARCH_TIER.all) - (tiers.get(right.id) ?? SEARCH_TIER.all) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
     const start = (params.page - 1) * params.pageSize;
     return {items: found.slice(start, start + params.pageSize).map(catalogItem), total: found.length, page: params.page, pageSize: params.pageSize};

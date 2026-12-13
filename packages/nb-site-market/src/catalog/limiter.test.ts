@@ -36,3 +36,17 @@ describe("公开目录的限流（输出 29）", () => {
         expect(l.health()).toEqual({rejected: 0, sources: 0});
     });
 });
+
+describe("来源数记满（输出 29）", () => {
+    it("10 万个来源记满之后，新来源照样放行、不计数；已记着的来源照常计数", () => {
+        const {limiter: l} = limiter();
+        const address = (index: number): string => `10.${String(Math.floor(index / 65_536))}.${String(Math.floor(index / 256) % 256)}.${String(index % 256)}`;
+        for (let index = 0; index < 100_000; index += 1) l.take(address(index));
+        expect(l.health().sources).toBe(100_000);
+        // 第 100001 个新来源连发超过额度也不被拒，也不进表。
+        expect(Array.from({length: 130}, () => l.take("203.0.113.1").ok).every(Boolean)).toBe(true);
+        expect(l.health().sources).toBe(100_000);
+        // 已记着的来源仍按额度计。
+        expect(Array.from({length: 121}, () => l.take(address(0)).ok).filter((ok) => !ok)).toHaveLength(2);
+    });
+});
