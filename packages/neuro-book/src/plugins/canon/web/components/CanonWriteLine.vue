@@ -4,6 +4,7 @@
  * 只改了字段的给修订回执的入口。
  */
 import type {ToolCallView} from "@notnotype/nb-agent-ui";
+import {Button} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed} from "vue";
 
@@ -41,12 +42,12 @@ const openable = computed(() => {
         <p class="canon-write-line__summary" data-canon-write-summary>{{ summary }}</p>
         <ul v-if="written !== null && written.created.length > 0" class="canon-write-line__entries" data-canon-write-entries :aria-label="text('toolCard.createdEntries')">
             <li v-for="entry in written.created" :key="entry.id" :data-canon-write-entry="entry.id">
-                <button v-if="openable" type="button" class="canon-write-line__open nb-ui-focus-ring" data-canon-write-entry-open @click="writeLineEnv()?.openEntry(entry.id)">{{ entry.name }}</button>
+                <Button v-if="openable" class="canon-write-line__open" variant="accent" size="xs" :aria-label="text('toolCard.openEntry', {name: entry.name})" :title="entry.name" data-canon-write-entry-open @click="writeLineEnv()?.openEntry(entry.id)"><span class="canon-write-line__open-name">{{ entry.name }}</span></Button>
                 <span v-else class="canon-write-line__name" data-canon-write-entry-plain>{{ entry.name }}</span>
                 <span class="canon-write-line__kind">{{ entry.kind }}</span>
             </li>
         </ul>
-        <button v-else-if="written !== null && written.revision !== null && openable" type="button" class="canon-write-line__open canon-write-line__receipt nb-ui-focus-ring" data-canon-write-receipt @click="writeLineEnv()?.openReceipt(written.revision)">{{ text("toolCard.receipt") }}</button>
+        <Button v-else-if="written !== null && written.revision !== null && openable" class="canon-write-line__receipt" variant="accent" size="xs" data-canon-write-receipt @click="writeLineEnv()?.openReceipt(written.revision)">{{ text("toolCard.receipt") }}</Button>
     </div>
 </template>
 
@@ -79,25 +80,25 @@ const openable = computed(() => {
     display: inline-flex;
     align-items: center;
     gap: var(--space-1);
+    min-width: 0;
+    max-width: 100%;
     font-size: var(--text-xs);
 }
 
-/* 可点的名字：强调色加下划线，与不可点的文字（`--text-main`）一眼分开。 */
+/* 可点的名字与回执入口是 nb-ui 的强调色文字按钮；名字过长时在按钮里截断（按钮本身单行），完整名字在读屏名与悬停提示里。 */
 .canon-write-line__open {
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-inline);
-    background: none;
-    color: var(--accent-text);
-    font: inherit;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.canon-write-line__open-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .canon-write-line__receipt {
     align-self: flex-start;
-    font-size: var(--text-xs);
 }
 
 .canon-write-line__name {

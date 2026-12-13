@@ -4,7 +4,11 @@
  */
 
 import {flushPromises, mount} from "@vue/test-utils";
-import type {ToolCallView} from "@notnotype/nb-agent-ui";
+import {createAgentViewRegistry} from "@notnotype/nb-agent-ui";
+import type {AssistantMessageView, ToolCallView, UserMessageView} from "@notnotype/nb-agent-ui";
+import {builtinContributions} from "@notnotype/nb-agent-ui/vue";
+import {buildTurns} from "@notnotype/nb-agent-ui/lab";
+import type {ChainBlock} from "@notnotype/nb-agent-ui/lab";
 import type {ContributionHandle} from "@notnotype/nb-runtime/plugins";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
@@ -83,6 +87,9 @@ describe("canon 的写设定卡经 agent.toolCards 登记", () => {
         };
         expect(translated(zh)).toEqual({title: "修改设定", summary: "在《雾港》里新建 人物“老陈”"});
         expect(translated(en)).toEqual({title: "Edit canon", summary: "In “雾港”: Create 人物 “老陈”"});
+        // 同时给了 revert 与 edits：后端只执行 revert，审批卡也只写还原。
+        const both = cards.approval(AGENT_TOOL_IDS.write, {...args, revert: {revision: "r1"}}, (value) => zh.t(value));
+        expect(both === undefined ? undefined : zh.t(both.summary)).toBe("在《雾港》里还原一次修订");
         expect(cards.approval(AGENT_TOOL_IDS.read, args, (value) => String(value))).toBeUndefined();
         expect(cards.approval("nbook.agent.write", args, (value) => String(value))).toBeUndefined();
     });
@@ -99,6 +106,37 @@ describe("canon 的写设定卡经 agent.toolCards 登记", () => {
         expect(wrapper.get("[data-canon-write-line]").text()).toBe("新建 1 个、修改 1 个");
         expect(wrapper.find("[data-tool-card-failed]").exists()).toBe(false);
     }, 30_000);
+});
+
+describe("折叠行与整轮摘要里的设定（真实登记的四张卡经真实注册表进 buildTurns）", () => {
+    const call = (id: string, tool: keyof typeof AGENT_TOOL_IDS, args: ToolCallView["args"], details?: unknown): ToolCallView => ({
+        id, name: tool, toolId: AGENT_TOOL_IDS[tool], status: "success", args,
+        ...(details === undefined ? {} : {result: {text: "", truncated: false, details}}),
+    }) as ToolCallView;
+    const turnOf = (toolCalls: ToolCallView[]) => {
+        const {cards} = published();
+        const registry = createAgentViewRegistry([...builtinContributions, {source: "agent.toolCards", tools: cards.entries.value}]);
+        const user: UserMessageView = {kind: "user", id: "u1", timestamp: 1, intent: "normal", blocks: [{kind: "text", text: "查一下"}], contentOmitted: false};
+        const calls: AssistantMessageView = {kind: "assistant", id: "a1", timestamp: 2, status: "done", text: "", thinking: "", model: "m", toolCalls, contentOmitted: false};
+        const reply: AssistantMessageView = {...calls, id: "a2", timestamp: 3, text: "好了。", toolCalls: []};
+        const [turn] = buildTurns({messages: [user, calls, reply], registry, run: {status: "idle", phase: ""}, history: {hasMore: false, loading: false, error: null}, now: 60_000});
+        return {turn: turn!, chain: turn!.blocks.find((block): block is ChainBlock => block.kind === "chain")!};
+    };
+
+    it("同一轮里查目录、查条目、读设定：折叠行与整轮摘要只写一次“查了设定”，且不剩“其余操作”", () => {
+        const {turn, chain} = turnOf([call("c1", "tree", {}), call("c2", "lookup", {names: ["甲"]}), call("c3", "read", {entry: "甲"})]);
+        expect(chain.summary).toMatchObject({phrases: [{key: "toolCard.readDone"}], others: 0});
+        expect(turn.metrics.phrases).toHaveLength(1);
+    });
+
+    it("什么都没改的写入（details.unchanged）不写“改了设定”，也不凭空多出一句；真有改动的照写", () => {
+        const noop = call("c1", "write", {title: "改", edits: [{op: "set", entry: "甲", field: "a", value: 1}]}, {unchanged: true, project: "p1"});
+        const alone = turnOf([noop]);
+        expect(alone.chain.summary.phrases).toEqual([]);
+        expect(alone.turn.metrics.phrases).toEqual([]);
+        const mixed = turnOf([noop, call("c2", "write", {title: "建", edits: [{op: "create", name: "乙", kind: "人物"}]}, {revision: "r1", project: "p1"})]);
+        expect(mixed.chain.summary.phrases).toHaveLength(1);
+    });
 });
 
 describe("写设定的结果行里的条目（输出 71 新增 8）", () => {
@@ -126,6 +164,9 @@ describe("写设定的结果行里的条目（输出 71 新增 8）", () => {
         await settled(wrapper);
         expect(wrapper.get("[data-canon-write-entry=\"e1\"]").text()).toContain("星瑕");
         expect(wrapper.get("[data-canon-write-entry=\"e1\"]").text()).toContain("人物");
+        // 读屏名带“打开条目”，名字被截断时完整名字也在悬停提示里。
+        expect(wrapper.get("[data-canon-write-entry-open]").attributes("aria-label")).toBe("打开条目 星瑕");
+        expect(wrapper.get("[data-canon-write-entry-open]").attributes("title")).toBe("星瑕");
         await wrapper.get("[data-canon-write-entry-open]").trigger("click");
         expect(opened).toEqual(["entry:e1"]);
     }, 30_000);

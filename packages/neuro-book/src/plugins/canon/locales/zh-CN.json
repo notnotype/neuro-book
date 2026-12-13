@@ -1095,6 +1095,7 @@
     "approval": {
         "title": "修改设定",
         "revert": "还原一次修订",
+        "revertWithDependents": "还原一次修订，并连带还原依赖它的后续修订",
         "createOne": "新建 {{kind}}“{{name}}”",
         "create": "新建 {{n}} 个",
         "change": "修改 {{n}} 个",
@@ -1108,6 +1109,7 @@
         "writeDone": "改了设定",
         "writeDenied": "没改设定",
         "writeFailed": "改设定没成功",
+        "writeUnchanged": "设定没有改动",
         "revertRunning": "正在还原设定",
         "revertDone": "还原了设定",
         "revertDenied": "没还原设定",
@@ -1117,6 +1119,7 @@
         "readDenied": "没查设定",
         "readFailed": "查设定没成功",
         "createdEntries": "新建的条目",
+        "openEntry": "打开条目 {{name}}",
         "receipt": "看这次修改",
         "receiptOther": "修订 {{revision}}（在别的书里）"
     }

@@ -16,9 +16,11 @@ import type {AgentToolCardDeclaration, AgentToolCardImplementation} from "nbook/
 import {windowProjectKey} from "nbook/shared/projects";
 import {commandServiceKey} from "nbook/plugins/commands/shared/contracts";
 
+import {OPEN_ENTRY_COMMAND} from "../shared/contracts";
 import {canonText} from "../shared/text";
 import {canonWriteApproval} from "./approval";
 import {readPhrase, readTitle, writePhrase, writeTitle} from "./card-titles";
+import {OPEN_RECEIPT_COMMAND} from "./commands";
 import {provideWriteLineEnv} from "./write-line-env";
 
 /** `agent.toolCards` 的点 id；写字面量的理由见文件头。 */
@@ -58,7 +60,8 @@ export const canonToolCardsEntry = defineEntry({
         {capability: TOOL_CARDS_POINT, id: TREE_CARD, declaration: readDeclaration(READ_TOOLS.tree)},
     ],
     activate: async (context) => {
-        // 结果行点条目要窗口绑定的书与命令服务；命令服务缺（只装世界客户端的测试窗口）时点了没有反应。
+        // 结果行点条目要窗口绑定的书与命令服务。命令服务缺（只装世界客户端的测试窗口）时按“没绑书”报：名字与回执入口画成纯文字，
+        // 不画一个点了没有反应的按钮。命令执行失败（条目页打不开）时命令层不提示，这里也不另加：与别处用命令打开页面的写法一致。
         const windowProject = context.services.require(windowProjectKey);
         const resolved = await context.services.resolve(commandServiceKey);
         const commands = resolved.status === "resolved" ? resolved.instance : null;
@@ -66,9 +69,9 @@ export const canonToolCardsEntry = defineEntry({
             void commands?.execute(command, args);
         };
         context.onStop(provideWriteLineEnv({
-            boundProject: () => windowProject.project?.id ?? null,
-            openEntry: (id) => run("nbook.canon.open-entry", {id}),
-            openReceipt: (revision) => run("nbook.canon.open-receipt", {revision}),
+            boundProject: () => (commands === null ? null : windowProject.project?.id ?? null),
+            openEntry: (id) => run(OPEN_ENTRY_COMMAND, {id}),
+            openReceipt: (revision) => run(OPEN_RECEIPT_COMMAND, {revision}),
         }));
         return {contributions: {[TOOL_CARDS_POINT]: {
             [WRITE_CARD]: WRITE_CARD_IMPLEMENTATION,

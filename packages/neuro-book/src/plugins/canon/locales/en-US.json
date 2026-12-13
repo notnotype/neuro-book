@@ -1095,6 +1095,7 @@
     "approval": {
         "title": "Edit canon",
         "revert": "Revert one revision",
+        "revertWithDependents": "Revert one revision and the later revisions that depend on it",
         "createOne": "Create {{kind}} “{{name}}”",
         "create": "Create {{n}}",
         "change": "Change {{n}}",
@@ -1108,6 +1109,7 @@
         "writeDone": "Edited canon",
         "writeDenied": "Canon not edited",
         "writeFailed": "Canon edit failed",
+        "writeUnchanged": "Canon unchanged",
         "revertRunning": "Reverting canon",
         "revertDone": "Reverted canon",
         "revertDenied": "Canon not reverted",
@@ -1117,6 +1119,7 @@
         "readDenied": "Canon not looked up",
         "readFailed": "Canon lookup failed",
         "createdEntries": "New entries",
+        "openEntry": "Open entry {{name}}",
         "receipt": "See this change",
         "receiptOther": "Revision {{revision}} (in another book)"
     }

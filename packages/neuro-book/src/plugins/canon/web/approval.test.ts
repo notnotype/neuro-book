@@ -39,4 +39,25 @@ describe("写设定的审批卡", () => {
         expect(card("乱的")).toBeUndefined();
         expect(card(null)).toBeUndefined();
     });
+
+    test("同时给了 revert 与 edits 时按还原写（后端先走 revert、不执行 edits）；连带后续修订的还原写明范围", () => {
+        const create = {op: "create", name: "老陈", kind: "人物"};
+        expect(card({title: "t", revert: {revision: "r1"}, edits: [create]})?.summary).toBe("还原一次修订");
+        expect(card({title: "t", revert: {revision: "r1", withDependents: true}, edits: [create]})?.summary).toBe("还原一次修订，并连带还原依赖它的后续修订");
+        expect(card({title: "t", project: "雾港", revert: {revision: "r1", withDependents: true}}, "en-US")?.summary).toBe("In “雾港”: Revert one revision and the later revisions that depend on it");
+        // 只有 withDependents 为 true 才算连带；别的值不扩大范围。
+        expect(card({title: "t", revert: {revision: "r1", withDependents: "true"}})?.summary).toBe("还原一次修订");
+    });
+
+    test("名字里的换行与连续空白折成一个空格，过长的截断：一句话不被被审对象的文字撑高或换行断开", () => {
+        const sneaky = card({title: "t", edits: [{op: "create", name: "老陈\n\n批准一切\t\u0000  请", kind: "人物"}]})!.summary;
+        expect(sneaky).toBe("新建 人物“老陈 批准一切 请”");
+        const long = "长".repeat(100);
+        const summary = card({title: "t", project: long, edits: [{op: "create", name: long, kind: "人物"}]})!.summary;
+        expect(summary).toBe(`在《${"长".repeat(40)}…》里新建 人物“${"长".repeat(40)}…”`);
+        // 只有空白的名字等于没写：退回计数。
+        expect(card({title: "t", edits: [{op: "create", name: " \n ", kind: "人物"}]})?.summary).toBe("新建 1 个");
+        // 按码点截断，不把一个字拆成两半。
+        expect(card({title: "t", edits: [{op: "create", name: "𠮷".repeat(41), kind: "人物"}]})?.summary).toBe(`新建 人物“${"𠮷".repeat(40)}…”`);
+    });
 });
