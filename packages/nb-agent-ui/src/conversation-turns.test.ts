@@ -317,6 +317,97 @@ describe("buildTurns 探查工具分组", () => {
         expect(group.tools).toHaveLength(3);
     });
 
+    it("渲染器给了 phrase 的工具：折叠行写它的一句，成功的才计，不再算进“其余操作”；被拒、出错与运行中的不给 phrase 也不计", () => {
+        const received: string[][] = [];
+        const withPhrase = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [{
+                id: "atlas_write", toolNames: ["atlas_write"], category: "other", icon: "i-lucide-map", label: "改地图", summary: () => "", presentation: "line",
+                phrase: (calls) => {
+                    received.push(calls.map((call) => `${call.id}:${call.status}`));
+                    return "改了地图";
+                },
+            }],
+        }]);
+        const turns = buildTurns(input([
+            user("u1", "改"),
+            assistant("a1", {toolCalls: [
+                tool("w1", "atlas_write", {}), tool("w2", "atlas_write", {}, "denied"), tool("w3", "atlas_write", {}, "error"),
+                tool("b1", "bash", {command: "wc"}),
+            ]}),
+            assistant("a2", {text: "好了。"}),
+        ], {registry: withPhrase}));
+
+        expect(received.at(-1)).toEqual(["w1:success"]);
+        expect(chains(turns[0]!)[0]!.summary).toMatchObject({phrases: ["改了地图"], others: 1, failed: 1});
+        // 整轮收起后看到的是整轮的摘要行，同一句也要在那里（写设定后只看到“1 次操作”的问题）。
+        expect(turns[0]!.metrics.phrases).toEqual(["改了地图"]);
+    });
+
+    it("几个渲染器给出同一句话（一个插件的几个工具各登记一个渲染器）：折叠行与整轮摘要只写一次，调用仍都不算进“其余操作”；不同的句子各留一句，先后按首次出现", () => {
+        const entry = (name: string, phrase: string) => ({id: `atlas_${name}`, toolNames: [`atlas_${name}`], category: "other" as const, icon: "i-lucide-map", label: name, summary: () => "", presentation: "line" as const, phrase: () => phrase});
+        const withPhrases = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [entry("tree", "查了设定"), entry("lookup", "查了设定"), entry("read", "查了设定"), entry("write", "改了设定")],
+        }]);
+        const turns = buildTurns(input([
+            user("u1", "查"),
+            assistant("a1", {toolCalls: [tool("c1", "atlas_tree", {}), tool("c2", "atlas_lookup", {}), tool("c3", "atlas_write", {}), tool("c4", "atlas_read", {}), tool("b1", "bash", {command: "wc"})]}),
+            assistant("a2", {text: "好了。"}),
+        ], {registry: withPhrases}));
+
+        expect(chains(turns[0]!)[0]!.summary).toMatchObject({phrases: ["查了设定", "改了设定"], others: 1});
+        expect(turns[0]!.metrics.phrases).toEqual(["查了设定", "改了设定"]);
+    });
+
+    it("phrase 把成功的调用全滤光（返回 null）：不写这一句，这些调用仍算进“其余操作”", () => {
+        const filtered = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [{id: "atlas_write", toolNames: ["atlas_write"], category: "other", icon: "i-lucide-map", label: "改地图", summary: () => "", presentation: "line", phrase: () => null}],
+        }]);
+        const turns = buildTurns(input([
+            user("u1", "改"),
+            assistant("a1", {toolCalls: [tool("w1", "atlas_write", {}), tool("w2", "atlas_write", {}), tool("b1", "bash", {command: "wc"})]}),
+            assistant("a2", {text: "好了。"}),
+        ], {registry: filtered}));
+
+        expect(chains(turns[0]!)[0]!.summary).toMatchObject({phrases: [], others: 3});
+        expect(turns[0]!.metrics.phrases).toEqual([]);
+    });
+
+    it("整轮摘要里各条思维链的同一类调用合起来问一次；折叠行只看自己这条链", () => {
+        const counted = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [{id: "atlas_write", toolNames: ["atlas_write"], category: "other", icon: "i-lucide-map", label: "改地图", summary: () => "", presentation: "line", phrase: (calls) => `改了 ${String(calls.length)} 处`}],
+        }]);
+        // 中间的交互控件（task_create）把思维链切成两条。
+        const turns = buildTurns(input([
+            user("u1", "改"),
+            assistant("a1", {toolCalls: [tool("w1", "atlas_write", {})]}),
+            assistant("a2", {toolCalls: [tool("t1", "task_create", {title: "清单"})]}),
+            assistant("a3", {toolCalls: [tool("w2", "atlas_write", {}), tool("w3", "atlas_write", {})]}),
+            assistant("a4", {text: "好了。"}),
+        ], {registry: counted}));
+
+        expect(shape(turns[0]!)).toEqual(["chain(tool)", "node", "chain(tool,tool)", "reply"]);
+        expect(chains(turns[0]!).map((chain) => chain.summary.phrases)).toEqual([["改了 1 处"], ["改了 2 处"]]);
+        expect(turns[0]!.metrics.phrases).toEqual(["改了 3 处"]);
+    });
+
+    it("只有被拒的调用时折叠行没有 phrase，也不算“其余操作”", () => {
+        const withPhrase = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [{id: "atlas_write", toolNames: ["atlas_write"], category: "other", icon: "i-lucide-map", label: "改地图", summary: () => "", presentation: "line", phrase: () => "改了地图"}],
+        }]);
+        const turns = buildTurns(input([
+            user("u1", "改"),
+            assistant("a1", {toolCalls: [tool("w1", "atlas_write", {}, "denied")]}),
+            assistant("a2", {text: "没改。"}),
+        ], {registry: withPhrase}));
+
+        expect(chains(turns[0]!)[0]!.summary).toMatchObject({phrases: [], others: 0});
+    });
+
     it("组短语按渲染器分别收到组里自己的调用，按时间顺序，出错与运行中的也在（验收 31）", () => {
         const received: string[][] = [];
         const chapters = createAgentViewRegistry([builtinToolsContribution, {
@@ -623,7 +714,7 @@ describe("buildTurns 汇总", () => {
 
         const {metrics, changedFiles} = turns[0]!;
         expect(metrics).toEqual({
-            durationMs: clock - start, steps: 7, requests: 3, failed: 2, filesRead: 1, filesChanged: 2, tokens: 410, cost: 0.03,
+            durationMs: clock - start, steps: 7, requests: 3, failed: 2, filesRead: 1, filesChanged: 2, phrases: [], tokens: 410, cost: 0.03,
             usage: {input: 300, output: 50, cacheRead: 50, cacheWrite: 10},
         });
         expect(changedFiles).toEqual([

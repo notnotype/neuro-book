@@ -60,7 +60,7 @@ import {ownerRootsPoint, validOwnerRoots} from "../shared/owner-roots";
 import type {SettingWriteResult} from "nbook/shared/settings";
 import {MESSAGES_HEAD_BAND, MESSAGES_RAIL_BOUNDS} from "./messages-head";
 import {createStatusItems} from "./status-items";
-import {createToolCards} from "./tool-cards";
+import {createToolCards, translatedApproval} from "./tool-cards";
 import {createStatusLineWriter} from "./status-line-writes";
 import {statusLinePage, statusCatalog} from "./status-line-page";
 import {profileAllowlist} from "../shared/profile-allowlist";
@@ -498,6 +498,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     return contact === undefined ? null : {name: contact.name, ...(contact.avatar === undefined ? {} : {avatar: contact.avatar})};
                 },
                 seenOf: (owner) => providerOf(owner.plugin)?.contacts.value.find((candidate) => candidate.id === owner.id)?.seenSeq ?? null,
+                reminders: (owner) => providerOf(owner.plugin)?.reminders?.(owner.id) ?? [],
             };
             /** 会话树的根有没有归属（这个会话本身，或它的祖先链里的根）：`focus-session` 据此决定打开到消息视图。读不到时当成没有，照旧。 */
             const ownedTree = async (id: string): Promise<boolean> => {
@@ -523,6 +524,7 @@ export const agentBrowserPlugin: PluginDefinition = {
 
             // 归属插件的单数地址（resources.md 输出 21、22）：与服务端按同一批顶层声明挑一次，诊断只由服务端写。
             const ownerRoots = validOwnerRoots(context.declarations);
+            const approvalCard = translatedApproval(toolCards, (value) => text.t(value), (code, message) => report(code, message));
             /** 对话位置（右栏的消息视图、编辑区页面、书房的面板）共用的依赖；`position` 分开最近用过的记录与 Skill 初始化的确认框。 */
             const hostDeps = (position: ConversationPosition): SessionHostDeps => ({
                     remote,
@@ -532,6 +534,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     now: () => clock.now(),
                     schedule: (run, delay) => clock.schedule(run, delay),
                     text,
+                    approvalCard,
                     newId: () => crypto.randomUUID(),
                     recent: {
                         read: async () => {

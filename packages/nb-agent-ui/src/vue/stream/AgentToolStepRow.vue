@@ -7,7 +7,7 @@
 import {computed} from "vue";
 import {CollapsibleRow} from "@notnotype/nb-ui/components";
 import type {AgentConversationContext, AgentConversationServices} from "../../types";
-import {callEffects, type AgentViewRegistry} from "../../registry";
+import {callEffects, rendererLabel, type AgentViewRegistry} from "../../registry";
 import type {ToolStep} from "../../conversation-turns";
 import {toolCallPhase} from "../../tool-status";
 import AgentToolDetail from "../tools/AgentToolDetail.vue";
@@ -51,7 +51,7 @@ const stat = computed(() => {
     <CollapsibleRow
         :running-label="t('turn.running')"
         :icon="renderer.icon"
-        :label="text(renderer.label)"
+        :label="text(rendererLabel(renderer, props.step.call))"
         :detail="detail"
         :stat="stat"
         :status="toolCallPhase(props.step.call.status)"

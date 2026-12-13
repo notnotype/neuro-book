@@ -368,7 +368,9 @@
         "reload": {
             "running": "Can't reload while running. Stop it first.",
             "noSession": "There is no conversation yet.",
-            "unknown": "Not sure whether it reloaded. Run /reload again; it will not run twice."
+            "unknown": "Not sure whether it reloaded. Run /reload again; it will not run twice.",
+            "unknownAction": "Not sure whether it reloaded. Click Apply again; it will not run twice.",
+            "noEffect": "The reload did not take effect; the persona is still the old one. You can try again."
         },
         "clear": {
             "running": "Can't clear while running. Stop it first.",

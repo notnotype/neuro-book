@@ -963,6 +963,95 @@ test.describe("状态栏的可选项（docs/specs/agent/conversation.md 输出 4
         await expect(page.locator(".nb-ui-tooltip-surface")).toContainText(/^162\.4k · .*\$0\.07 · Claude Sonnet/u);
     });
 
+    test("宿主提醒（agent-conversation-view.md 验收 51）：并排显示、动作可点；运行中动作禁用、忙碌时标忙碌", async ({page}) => {
+        const reminder = (id: string) => page.locator(`[data-agent-status] [data-status-reminder="${id}"]`);
+        const action = (id: string) => reminder(id).locator("[data-status-reminder-action]");
+
+        await openScene(page, "AgentStatusBar", "reminder-both", "desktop");
+        await expect(reminder("persona")).toContainText("星璃的人设改过了");
+        await expect(reminder("memory")).toContainText("记忆有 2 处待整理");
+        await expect(action("persona")).toContainText("应用");
+        await expect(action("persona")).not.toHaveAttribute("aria-disabled", "true");
+        await expect(reminder("memory").locator("[data-status-reminder-action]")).toHaveCount(0);
+        const first = await box(page, "[data-status-reminder='persona']");
+        const second = await box(page, "[data-status-reminder='memory']");
+        expect(first.x + first.width).toBeLessThanOrEqual(second.x + TOLERANCE_PX);
+
+        await openScene(page, "AgentStatusBar", "reminder-running", "desktop");
+        await expect(action("persona")).toHaveAttribute("aria-disabled", "true");
+        await openScene(page, "AgentStatusBar", "reminder-busy", "desktop");
+        await expect(action("persona")).toHaveAttribute("aria-busy", "true");
+    });
+
+    /**
+     * 状态栏里提醒的几何（真实布局）：被左边那一块裁掉的东西既不在命中测试里，也不在可见右缘内，所以量“右缘不超出左块”与
+     * “元素中心、右端点打得到它自己”，不用 `toBeVisible`（只看盒子非空，裁掉的也算可见）。
+     */
+    const reminderGeometry = (page: Page, selector: string) => page.evaluate((target) => {
+        const element = document.querySelector<HTMLElement>(target);
+        if (element === null) return null;
+        const bounds = element.getBoundingClientRect();
+        const leftBox = document.querySelector(".acv-status__left")!.getBoundingClientRect();
+        const hits = (x: number, y: number): boolean => element.contains(document.elementFromPoint(x, y));
+        const y = bounds.y + bounds.height / 2;
+        return {
+            width: bounds.width,
+            inside: bounds.right <= leftBox.right + 1.5,
+            // 中心与右端（往里 2px）都打得到它：右半截被裁掉时右端点打到的是别的东西。
+            visible: hits(bounds.x + bounds.width / 2, y) && hits(bounds.right - 2, y),
+        };
+    }, selector);
+    const expectWhole = async (page: Page, selector: string): Promise<void> => {
+        const geometry = await reminderGeometry(page, selector);
+        expect(geometry, selector).not.toBeNull();
+        expect(geometry!.width, selector).toBeGreaterThan(0);
+        expect(geometry!.inside, `${selector} 右缘在左块之内`).toBe(true);
+        expect(geometry!.visible, `${selector} 没被裁掉`).toBe(true);
+    };
+
+    for (const [scene, flags] of [
+        ["phone-reminder-both-en", []],
+        ["phone-reminder-warned-en", ["[data-status-cost-warned]", "[data-status-connection]"]],
+        ["narrow-reminder-both-en", []],
+        ["narrow-reminder-connection-en", ["[data-status-cost-warned]", "[data-status-connection]"]],
+        ["narrow-reminder-wide-first-en", []],
+    ] as const) {
+        test(`宿主提醒放不下（${scene}）：断线、告警按自然宽度完整保留，动作词总看得见，被截的文字画省略号`, async ({page}) => {
+            await openScene(page, "AgentStatusBar", scene, "desktop");
+            for (const flag of flags) await expectWhole(page, flag);
+            await expectWhole(page, "[data-status-reminder='persona'] [data-status-reminder-label]");
+
+            // 文字被截的地方要有省略号（computed 的 text-overflow），且场景里确实有被截的文字：否则上面的断言没有遇到“放不下”。
+            const texts = await page.locator("[data-status-reminder-text]").evaluateAll((nodes) => nodes.map((node) => ({
+                truncated: node.scrollWidth > node.clientWidth,
+                ellipsis: getComputedStyle(node).textOverflow === "ellipsis",
+            })));
+            expect(texts.some((entry) => entry.truncated)).toBe(true);
+            expect(texts.every((entry) => entry.ellipsis)).toBe(true);
+            // 没有断线、告警占位时，第一块（带动作）比后面的块后收：它的文字至少还能看见一部分（有它们占位时只剩动作词与省略号也算）。
+            if (flags.length === 0) expect((await page.locator("[data-status-reminder='persona'] [data-status-reminder-text]").boundingBox())!.width).toBeGreaterThan(16);
+            // 后面的块先收（验收 51）：放不下时第二块（记忆）被截掉的比第一块多出一截；按比例各截一点会让两块差不多。
+            if (flags.length === 0) {
+                const [first, second] = await page.locator("[data-status-reminder-text]").evaluateAll((nodes) => nodes.map((node) => ({cut: node.scrollWidth - node.clientWidth})));
+                expect(second!.cut).toBeGreaterThan(first!.cut + 8);
+            }
+        });
+    }
+
+    test("宿主提醒放不下：数据项先收，上下文留着；左边第一项（模型）很宽时它先收起，宿主提醒不被挤成 0 宽", async ({page}) => {
+        await openScene(page, "AgentStatusBar", "narrow-reminder-both-en", "desktop");
+        await expect(page.locator("[data-status-more]")).toBeVisible();
+        await expect(item(page, "context")).toBeVisible();
+        const bar = await box(page, "[data-agent-status]");
+        const group = await box(page, "[data-status-host-reminders]");
+        expect(group.x + group.width).toBeLessThanOrEqual(bar.x + bar.width + TOLERANCE_PX);
+
+        await openScene(page, "AgentStatusBar", "narrow-reminder-wide-first-en", "desktop");
+        await expect(item(page, "model")).toBeHidden();
+        await expect(item(page, "context")).toBeHidden();
+        expect((await box(page, "[data-status-host-reminders]")).width).toBeGreaterThanOrEqual(120);
+    });
+
     test("右键弹勾选菜单，勾一项发 statusLine.toggle，最后一项发 statusLine.openSettings", async ({page}) => {
         await openScene(page, "AgentConversationView", "status-line");
         await page.locator("[data-agent-status]").click({button: "right", position: {x: 20, y: 10}});

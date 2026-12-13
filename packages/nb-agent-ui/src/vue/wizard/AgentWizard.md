@@ -15,6 +15,8 @@
 
 属性 `pending`（`ctx.pendingInputs` 里阻塞的：不带 `source`、不是异步提问的；其余在 [`AgentDock`](AgentDock.md)）、`state`（`ctx.wizardState`，挂载时读一次）。事件 `action`：`input.submit`（一个事项一条）、`input.cancelRun`、`wizard.state`。
 
+收起的小条里审批事项写宿主给的 `title`，没有就写显示名（`approvalLabel`）。
+
 这一批的 id 出现新的就从头来；别的窗口先答了的事项从 `pending` 消失，这里跟着走。
 
 ## 隐藏通道理由

@@ -361,6 +361,7 @@ const plotObjectTool = (
     errors: errorsFor(codes),
     global: {object: CANON_OBJECT, method},
     version: "1",
+    book: true,
     effect,
     concurrency: effect === "read" ? "shared" : "exclusive",
     group: "剧情",

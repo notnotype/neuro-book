@@ -57,18 +57,25 @@ export async function withWorld(
     signal: AbortSignal,
     effect: "read" | "write",
     run: (call: Call) => Promise<ToolResult>,
+    /** 成功的写入与还原是否在 `details` 里带 `project`（只有对话里的工具要：eval 的 `details` 有声明好的形状，不加字段）。 */
+    withProject = false,
 ): Promise<ToolResult> {
     return withBook<ToolResult>(services.projects, session, args["project"], signal, async (book, lease) => {
         const client = services.remote.use(canonWorldContract).at({project: lease.id}) as unknown as Record<string, (input: unknown, options: {signal: AbortSignal}) => Promise<RemoteRaw>>;
         const call: Call = async (method, input) => fromRemote(await client[method]!(input, {signal}));
-        return marked(book, effect, await run(call));
+        return marked(book, effect, await run(call), withProject);
     }, (code, text) => failed(code, text));
 }
 
-/** 结果文字行首标“作品：<短名>｜”（输出 29）：写入与还原总标（成功与失败），读取只在写了 `project` 的成功结果上标。`details` 不变。 */
-function marked(book: BookRef, effect: "read" | "write", result: ToolResult): ToolResult {
+/**
+ * 结果文字行首标“作品：<短名>｜”（输出 29）：写入与还原总标（成功与失败），读取只在写了 `project` 的成功结果上标。写入与还原的成功结果在
+ * `details` 里另带 `project`（`withProject`，只有对话里的工具；项目 id，给界面用，不进模型看的文字）：对话里的结果行拿它与窗口绑定的书比，是同一本才让点条目、点回执。
+ */
+function marked(book: BookRef, effect: "read" | "write", result: ToolResult, withProject: boolean): ToolResult {
     if (effect === "read" && (result.status === "error" || !book.explicit)) return result;
-    return {...result, text: `作品：${book.name}｜${result.text}`};
+    const text = `作品：${book.name}｜${result.text}`;
+    if (!withProject || effect === "read" || result.status === "error") return {...result, text};
+    return {...result, text, details: {...(result.details as Record<string, unknown> | undefined), project: book.id}};
 }
 
 /** 一次调用里用到的世界信息：章表、登记的类型、读取位置，以及登记的条目种类（新建时套默认的模块）。 */

@@ -35,6 +35,25 @@ export const BOOK_PARAMETER = {type: "string", minLength: 1, description: BOOK_D
 /** eval 方法的参数里 `project` 的 TypeBox 版：与 `BOOK_PARAMETER` 同一个判据、同一段说明，可选。 */
 export const BookParameter = Type.Optional(Type.String({minLength: 1, description: BOOK_DESCRIPTION}));
 
+/**
+ * 这个会话的 `book` 工具要不要把 `project` 声明成必填（permissions.md 输出 29）：会话没有所属作品，漏写 `project` 时 `withBook` 只能返回
+ * `no-project`，而那是批准之后才发生的。判据只在这里，工具集的声明与 `withBook` 对“没有所属作品”的理解一致。
+ */
+export const bookRequired = (session: BookSession): boolean => session.project === undefined;
+
+/** 必填 `project` 的声明版本后缀（`requireBook`）。 */
+export const BOOK_VERSION_SUFFIX = "+book";
+
+/**
+ * 给 `book` 工具的声明加上“`project` 必填”：写进 `parameters.required`，版本加 `+book` 后缀。内核只认版本来判断工具集有没有变，所以声明
+ * 因会话而异（有所属作品的会话与改动前一字不差）时，版本必须跟着变，否则同一个版本在不同会话里写着不同的参数。
+ */
+export function requireBook<D extends {readonly parameters: Readonly<Record<string, unknown>>; readonly version: string}>(declaration: D): D {
+    const required = Array.isArray(declaration.parameters["required"]) ? (declaration.parameters["required"] as string[]) : [];
+    if (required.includes("project")) return declaration;
+    return {...declaration, parameters: {...declaration.parameters, required: [...required, "project"]}, version: `${declaration.version}${BOOK_VERSION_SUFFIX}`};
+}
+
 /** 取书失败的码：前三个是失败表里的，`cancelled` 是调用在取到租约时已被取消。 */
 export type BookFailureCode = "no-project" | "unknown-project" | "project-unavailable" | "cancelled";
 

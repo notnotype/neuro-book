@@ -16,10 +16,13 @@ import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 import {AGENT_TEXT_NAMESPACE} from "../../shared/text";
 import {subagentContribution} from "../subagent-renderers";
 import {subagentStoreKey, toolActionKey, toolActionOf} from "../subagent-store";
+import {canonCatalogs} from "nbook/plugins/canon/web/text";
+import {registryWithCanonWrite} from "nbook/plugins/agent/testing/canon-write-registry";
+
 import {agentCatalogs} from "../text";
 import SubagentCard from "./SubagentCard.vue";
 
-const port = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs});
+const port = testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs, "nbook.canon": canonCatalogs});
 const registry = createAgentViewRegistry([...builtinContributions, subagentContribution({card: SubagentCard})]);
 
 const mounted: Array<{unmount(): void}> = [];
@@ -27,12 +30,14 @@ afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
 });
 
-function lineOf(sample: CardSample, options: {actions?: boolean} = {}): string {
-    const provide = {...provideText(port), [subagentStoreKey as symbol]: sampleStore(sample), ...(options.actions === false ? {} : {[toolActionKey as symbol]: (tool: string) => toolActionOf(registry, tool)})};
+function lineOf(sample: CardSample, options: {actions?: boolean; registry?: typeof registry} = {}): string {
+    const used = options.registry ?? registry;
+    const provide = {...provideText(port), [subagentStoreKey as symbol]: sampleStore(sample), ...(options.actions === false ? {} : {[toolActionKey as symbol]: (tool: string, toolId?: string) => toolActionOf(used, tool, toolId)})};
     const wrapper = mount(SubagentCard, {global: {provide}, props: sampleProps(sample)});
     mounted.push(wrapper);
     return wrapper.get("[data-subagent-line]").text();
 }
+
 
 /** 运行中的样本，换掉最近一步。 */
 const runningWith = (step: TreeItem["step"]): CardSample => ({...CARD_SAMPLES.running!, tree: CARD_SAMPLES.running!.tree.map((item) => ({...item, step}))});
@@ -48,6 +53,16 @@ describe("SubagentCard 的动作名", () => {
 
     it("等你批准写动作名", () => {
         expect(lineOf(CARD_SAMPLES.waiting!)).toBe("等你批准：写入");
+    });
+
+    it("插件工具的显示名与内置工具相同（设定的写入也叫 write）：按完整的工具 id 认，不写成内置的“写入”", () => {
+        const canon = registryWithCanonWrite();
+        const waitingFor = (tool: string): CardSample => ({...CARD_SAMPLES.waiting!, tree: CARD_SAMPLES.waiting!.tree.map((item) => ({...item, pending: [{id: "p1", kind: "approval" as const, callId: "x", request: {tool, args: {}}}]}))});
+        expect(lineOf(waitingFor("nbook.agent.write"), {registry: canon})).toBe("等你批准：写入");
+        expect(lineOf(waitingFor("nbook.canon.write"), {registry: canon})).toBe("等你批准：修改设定");
+        expect(lineOf(runningWith({tool: "nbook.canon.write"}), {registry: canon})).toBe("修改设定");
+        // 没有设定卡的注册表里，同一个工具退回按显示名认。
+        expect(lineOf(waitingFor("nbook.canon.write"))).toBe("等你批准：写入");
     });
 
     it("没有提供动作名（单独挂载）时写工具名", () => {

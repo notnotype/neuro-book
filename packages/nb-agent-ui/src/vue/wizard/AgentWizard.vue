@@ -12,7 +12,7 @@ import {computed, nextTick, onMounted, ref, watch} from "vue";
 import {IconButton} from "@notnotype/nb-ui/components";
 
 import type {InputResolution, JsonValue, PendingInputView} from "../../types";
-import {approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readWizardState} from "../../wizard";
+import {approvalLabel, approvalResolution, isApproval, isModeSwitch, isQuestions, questionResolution, readWizardState} from "../../wizard";
 import type {WizardState} from "../../wizard";
 import {useAgentText} from "../host";
 import type {ViewAction} from "../view-action";
@@ -108,7 +108,7 @@ function onKeydown(event: KeyboardEvent): void {
 const collapsedWhat = computed(() => {
     const within = (item: {within?: {tool: string}}, what: string) => (item.within === undefined ? what : t("wizard.within", {tool: item.within.tool, what}));
     const item = showApprovals.value ? approvals.value[Math.min(state.value.step, approvals.value.length - 1)] : null;
-    if (item !== undefined && item !== null) return within(item, item.tool);
+    if (item !== undefined && item !== null) return within(item, approvalLabel(item));
     if (modeSwitch.value !== null) return modeSwitch.value.toLabel;
     return questions.value === null ? "" : within(questions.value, questions.value.questions[0]?.question ?? "");
 });

@@ -67,6 +67,8 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
             const parameters = contribution.declaration.parameters as {properties: Record<string, unknown>; required?: string[]};
             expect(parameters.properties["project"], contribution.id).toEqual(BOOK_PARAMETER);
             expect(parameters.required ?? [], contribution.id).not.toContain("project");
+            // 没有所属作品的会话里 project 必填（permissions.md 输出 29）靠这个标记；漏标的工具模型漏写时要到批准之后才失败。
+            expect((contribution.declaration as {book?: true}).book, contribution.id).toBe(true);
         }
         expect(CANON_AGENT_TOOL_CONTRIBUTIONS.map((item) => [item.id, item.declaration.version])).toEqual([
             [AGENT_TOOL_IDS.lookup, "2"],
@@ -95,6 +97,7 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
             expect(Value.Check(parameters, {...spec.args, project: ""}), contribution.id).toBe(false);
             expect(Value.Check(parameters, {...spec.args, project: 3}), contribution.id).toBe(false);
             expect(contribution.declaration.version, contribution.id).toBe(spec.version);
+            expect((contribution.declaration as {book?: true}).book, contribution.id).toBe(true);
         }
     });
 

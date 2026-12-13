@@ -312,7 +312,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
         models,
         retry: () => ({maxRetries: options.settings.get(agentSettings.settings.modelRetries)}),
         tools: {
-            declarations: (context) => sessionDeclarations(tools.forSession(profiles.requirements(context.profile), bindings()[context.profile], unattended(context)), evalObjects),
+            declarations: (context) => sessionDeclarations(tools.forSession(profiles.requirements(context.profile), bindings()[context.profile], unattended(context), context), evalObjects),
             create: (id, context) => tools.create(id, context),
         },
         resources: (context) => kernelResources(sessionFilesFor(context, null)),
@@ -540,7 +540,7 @@ export async function createAgentRuntime(options: AgentRuntimeOptions): Promise<
     return {
         host,
         tools,
-        codeTools: (context) => tools.codeToolsOf(tools.forSession(profiles.requirements(context.profile), bindings()[context.profile], unattended(context))),
+        codeTools: (context) => tools.codeToolsOf(tools.forSession(profiles.requirements(context.profile), bindings()[context.profile], unattended(context), context)),
         evalObjects,
         evalDocs: () => {
             const methods = tools.evalMethods();

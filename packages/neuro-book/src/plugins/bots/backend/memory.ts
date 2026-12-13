@@ -25,6 +25,7 @@ import type {AgentExtensionImplementation} from "nbook/plugins/agent/shared/cont
 import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import {MEMORY_LIMIT_EXTENSION} from "../shared/contracts";
+import type {PersonaFingerprints} from "./health";
 import {memoryContract} from "./memory-contract";
 
 /** 上限（memory.md“输入与前置条件”的表）。 */
@@ -409,6 +410,9 @@ function shortfall(collected: Collected): string | null {
     return `${parts.join("；")}。`;
 }
 
+/** 常驻部分有没有放不全（超上限、标签超额度，输出 7）：状态提醒用，判据同槽末行的列表。 */
+export const isIncomplete = (collected: Collected): boolean => shortfall(collected) !== null;
+
 const formatKib = (bytes: number): string => `${(bytes / 1024).toFixed(1)} KiB`;
 /** 上限在文字里的写法（整数 KiB）。 */
 const LIMIT_TEXT = `${String(RESIDENT_LIMIT / 1024)} KiB`;
@@ -427,7 +431,11 @@ frontmatter 写了 alwaysLoad: true 的记忆文件常驻：和人设一起放�
 要记下的事写进 bot://memory/。改了人设或常驻记忆，要到下一次压缩、/reload 或 /clear 才进到这里。
 </memory_guide>`;
 
-/** 两个槽的内容（输出 5、7）。 */
+/**
+ * 两个槽的内容（输出 5、7）。人设槽的文字格式（`openTag` 的标签、转义、前后换行）同时是 `health.ts` 里“人设已变”指纹的输入：重启后的指纹取自
+ * 日志里存的这段文字，检查时用本函数现渲染再比。改这个格式会让已有会话的指纹全部对不上（升级后每个 bot 都报“人设改过了”），要同时处理，
+ * 见 `health.ts` 的 `fingerprintOf`；`memory.test.ts` 的固定字符串用例会先失败。
+ */
 export function render(collected: Collected): {readonly persona: string | null; readonly memory: string} {
     const shown = collected.persona;
     const persona = shown === null || shown.text === null ? null : `${openTag("persona", shown.source)}\n${shown.text}\n</persona>`;
@@ -459,18 +467,22 @@ type Snapshot = {readonly persona: string | null; readonly memory: string};
 export interface MemoryExtensionOptions {
     readonly files: WorkspaceFiles;
     readonly report: MemoryReport;
+    /** 登记每个会话取快照时的人设指纹（输出 11）；不给时不登记（只测取快照的测试）。 */
+    readonly fingerprints?: PersonaFingerprints;
 }
 
 /** 交槽的扩展 `nbook.bots.memory`（输出 5）。 */
 export function memoryExtension(options: MemoryExtensionOptions): AgentExtensionImplementation {
-    const take = async (ctx: {readonly resources: Resources; readonly signal: AbortSignal; set(slice: "snapshot", value: Snapshot | null): void}): Promise<void> => {
+    const take = async (ctx: {readonly resources: Resources; readonly signal: AbortSignal; readonly session: {readonly sessionId: string}; set(slice: "snapshot", value: Snapshot | null): void}): Promise<void> => {
         const root = botRoot(ctx.resources);
         if (root === null) {
             ctx.set("snapshot", null);
             return;
         }
         // collect 抛出时不 set：片保持上一份，内核写 extensionFailed（输出 9）。
-        ctx.set("snapshot", render(await collect(options.files, root, ctx.signal, options.report, "snapshot")));
+        const snapshot = render(await collect(options.files, root, ctx.signal, options.report, "snapshot"));
+        ctx.set("snapshot", snapshot);
+        options.fingerprints?.record(ctx.session.sessionId, snapshot.persona);
     };
     return implement(memoryContract, {
         version: "1",
@@ -480,6 +492,13 @@ export function memoryExtension(options: MemoryExtensionOptions): AgentExtension
             compaction: (_event, ctx) => take(ctx),
             reloaded: (_event, ctx) => take(ctx),
             contextCleared: (_event, ctx) => take(ctx),
+        },
+        // 重启后打开已有会话：取快照的四个时刻都没有发生，指纹表是空的，按日志里的片补登记（输出 11）。刚取过快照的会话已经有了，`adopt` 不盖它。
+        mount: (ctx) => {
+            if (options.fingerprints === undefined || botRoot(ctx.resources) === null) return;
+            const {sessionId} = ctx.session;
+            options.fingerprints.adopt(sessionId, ctx.state.snapshot?.persona ?? null);
+            return () => options.fingerprints?.forget(sessionId);
         },
         // 键序就是缺省布局里两块的先后：人设在前。两个槽都不写 shared：官方槽位只由这里交，别人也交时内核报 slot-collision。
         contribute: {

@@ -23,11 +23,12 @@ import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 
 import {BOTS_PLUGIN, DEFAULT_BOT, DEFAULT_PRESET, normalizeBotName} from "../shared/contracts";
-import type {BotAvatar, BotItem, BotNameProblem} from "../shared/contracts";
+import type {BotAvatar, BotHealth, BotItem, BotNameProblem} from "../shared/contracts";
 import {avatarState} from "./avatar";
 import type {AvatarWrites} from "./avatar";
 import {allocateBotId, createBot, entomb, errnoText, markRemoved, placeBot, recoverBots} from "./create";
 import type {BotFilesOptions} from "./create";
+import {HEALTHY} from "./health";
 import {BotsStopping, stopMainRun} from "./main";
 import type {EnsureResult, MainConversations} from "./main";
 import type {PinnedBots} from "./pinned";
@@ -43,6 +44,8 @@ export interface BotServiceOptions {
     readonly presets: PresetTable;
     readonly main: MainConversations;
     readonly unread: UnreadTracker;
+    /** 人设与记忆的状态（memory.md 输出 11）；不给时都是“没有问题”。 */
+    readonly health?: {item(botId: string): BotHealth};
     /** 置顶记录（bots.md 输出 24）：后台任务读完 bot 记录后由这里读一次，之后只经写入链写。 */
     readonly pinned: PinnedBots;
     /** 分配新 bot 的 id 时读主对话的会话头（bots.md 输出 22）；删除时停下主对话在跑的一轮（输出 23 的第 3 步）。 */
@@ -136,7 +139,7 @@ export class BotService {
     }
 
     list(): BotItem[] {
-        return this.#bots.map((bot) => ({id: bot.id, name: bot.name, main: this.options.main.state(bot.id), ...this.options.unread.item(bot.id), avatar: this.#avatars.get(bot.id) ?? NO_AVATAR, profile: bot.profile, pinnedAt: this.options.pinned.get(bot.id)}));
+        return this.#bots.map((bot) => ({id: bot.id, name: bot.name, main: this.options.main.state(bot.id), ...this.options.unread.item(bot.id), avatar: this.#avatars.get(bot.id) ?? NO_AVATAR, profile: bot.profile, pinnedAt: this.options.pinned.get(bot.id), health: this.options.health?.item(bot.id) ?? HEALTHY}));
     }
 
     /** 后台任务读完记录、建完 bot（或停止、出错）之后 resolve。 */

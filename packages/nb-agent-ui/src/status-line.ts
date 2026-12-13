@@ -173,3 +173,26 @@ export function collapsedItems(input: {
     }
     return order.map((item) => item.id);
 }
+
+/**
+ * 宿主提醒那一组能分到的宽度（`AgentStatusBar` 的“窄时”）。断线、等重发这类提醒（`fixed`，连同它与这一组之间的间距）按自然宽度留着、
+ * 不被压；数据项（左边第一项 `keep`，收项时最后一个收的，与“…”）让出剩下的给宿主提醒，不够时宿主提醒的文字用省略号截断。
+ * 但不低于 `floor`（至少放得下第一块的动作词）：左边第一项很宽时，提醒按 `floor` 留位，`collapsedItems` 放不下就连这一项一起收，
+ * 提醒不被挤没。`floor` 也不超过整行去掉提醒、“…”与间距后实际剩下的（那时数据项全收了也只有这么多）。交回的宽度不大于自然宽度。
+ */
+export function hostReminderRoom(input: {
+    readonly barWidth: number;
+    /** 状态栏的左右内边距。 */
+    readonly padding: number;
+    readonly gap: number;
+    readonly moreWidth: number;
+    readonly keep: number;
+    readonly fixed: number;
+    readonly natural: number;
+    readonly floor: number;
+}): number {
+    const {barWidth, padding, gap, moreWidth, keep, fixed, natural, floor} = input;
+    const whole = barWidth - padding - gap - moreWidth - fixed;
+    const room = whole - (keep > 0 ? keep + gap : 0);
+    return Math.max(0, Math.min(natural, Math.max(Math.min(floor, whole), room)));
+}

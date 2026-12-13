@@ -44,9 +44,9 @@ const meta = computed(() => {
     return parts.join(" · ");
 });
 
-/** 注册表里的动作名（“读取”）；查不到时写工具名。 */
-const action = (tool: string): string => {
-    const label = actionOf?.(tool) ?? null;
+/** 注册表里的动作名（“读取”）；查不到时写工具名。有完整工具 id 时按它认（显示名撞名的插件工具不会被写成内置的）。 */
+const action = (tool: string, toolId?: string): string => {
+    const label = actionOf?.(tool, toolId) ?? null;
     return label === null ? tool : port.t(label);
 };
 
@@ -59,12 +59,12 @@ const line = computed(() => {
         case "invalid": return t("conversation.subagent.invalid");
         case "running": {
             const step = model.value.step;
-            if (step !== undefined) return step.target === undefined ? action(step.tool) : `${action(step.tool)} ${step.target}`;
+            if (step !== undefined) return step.target === undefined ? action(step.tool, step.toolId) : `${action(step.tool, step.toolId)} ${step.target}`;
             return t(model.value.thinking === true ? "conversation.subagent.thinking" : "conversation.subagent.starting");
         }
         case "waiting": {
             const waiting = model.value.waitingFor;
-            if (waiting?.kind === "approval") return t("conversation.subagent.waitingApproval", {tool: action(waiting.tool)});
+            if (waiting?.kind === "approval") return t("conversation.subagent.waitingApproval", {tool: action(waiting.tool, waiting.toolId)});
             if (waiting?.kind === "question") return t("conversation.subagent.waitingAnswer", {text: waiting.text});
             if (waiting?.kind === "mode-switch") return t("conversation.subagent.waitingMode");
             return t("conversation.subagent.waiting");

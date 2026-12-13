@@ -16,6 +16,7 @@
 
 ### 新增
 
+- 测试用的 `createTestSession`（`@notnotype/nb-harness/kernel/testing`）多了 `resources` 选项：扩展要解析 `bot://` 这类地址时自己给资源，缺省行为不变。
 - 空闲时能留着话：会话与宿主发来的话在空闲时可以不开运行而留着，新指令 `resume`（只放行）与 `release`（按条放行），`send` 多了 `release`、`replaces`、`settlePending` 参数并交回 `placement`，新查询 `inputFate` 说一条话的去向；`abort` 可以点名 `runId` 只停某一次运行。
 - 提醒：`notice` 与 `removeNotice` 指令交给会话一段文字，下一次对话请求带上，可带 `key` 替换、`wake` 唤起一次运行、`senderOnly` 限发出者撤回；Profile 可用 `queue.order` 定同一个边界里提醒与插话的先后，辅助函数 `mergeSteers` 把同一个边界取走的相邻插话合成一条。
 - 重取开场与清空上下文：`reload` 与 `clear` 指令，对应事件 `reloaded`、`contextCleared`；清空之后它之前的对话不再进请求，随压缩回到初值的片也随之回到初值，压缩后的文件放回只放清空之后的路径。

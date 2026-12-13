@@ -947,6 +947,16 @@ describe("宿主每秒换 now", () => {
         view.unmount();
     });
 
+    it("placement 为 dock：显示名都是 write 的 canon 写入与内置 write，“本会话都批准”不带过去；读屏播报写宿主给的标题", async () => {
+        const approval = (id: string, toolId: string, title?: string) => ({kind: "approval" as const, id, toolCallId: `c-${id}`, tool: "write", toolId, ...(title === undefined ? {} : {title}), args: {}, preview: {state: "ready" as const, files: []}});
+        const view = mountView("zh-CN", {}, {ctx: dockCtx([approval("a1", "nbook.canon.write", "修改设定"), approval("a2", "nbook.agent.write"), approval("a3", "nbook.canon.write", "修改设定")])});
+        expect(view.get("[role='status']").text()).toContain("要你批准 修改设定");
+        await view.get("[data-approval-decision='allow-session']").trigger("click");
+        const submitted = (view.emitted("action") ?? []).map(([action]) => action as AgentViewAction).filter((action) => action.type === "input.submit");
+        expect(submitted.map((action) => action.type === "input.submit" ? action.batchKey : null)).toEqual(["a1", "a3"]);
+        view.unmount();
+    });
+
     it("placement 为 dock：答完一个，焦点到停靠区的容器（不落到按钮上）；都答完回到输入框；换了会话不算答完", async () => {
         const question = (id: string, text: string) => ({kind: "question" as const, id, toolCallId: `c-${id}`, questions: [{question: text, options: [{label: "是"}, {label: "否"}]}]});
         const view = mountView("zh-CN", {}, {ctx: dockCtx([question("q1", "第一问"), question("q2", "第二问")])});

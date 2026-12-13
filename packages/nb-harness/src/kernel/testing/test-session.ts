@@ -60,6 +60,8 @@ export interface TestSessionOptions {
     readonly background?: boolean;
     /** 会话头的归属（session.md 输出 25）。 */
     readonly owner?: SessionHeader["owner"];
+    /** 资源（`ctx.resources`）：缺省只认 `read` 为空、`resolve` 原样交回；要让依赖地址解析的扩展（例如把 `bot://` 解到真实根）跑起来时给。 */
+    readonly resources?: SessionEnv["resources"];
     /** 测试模型的模型信息（缺省 `TEST_MODEL_INFO`）。 */
     readonly modelInfo?: ModelInfo;
     /** 测试模型按解析请求给的角色默认档（`ModelResolution.defaultEffort`）。 */
@@ -146,7 +148,7 @@ export async function createTestSession(options: TestSessionOptions = {}): Promi
         },
         resources: (context) => {
             hostContexts.push(context);
-            return {read: async () => undefined, resolve: (uri) => uri};
+            return options.resources?.(context) ?? {read: async () => undefined, resolve: (uri) => uri};
         },
         // 只认这个会话自己（斜杠命令经它发会话指令）；别的会话测试会话打不开。
         sessions: {get: (id, issuer) => (id === session.id ? Promise.resolve(session.raw.as(issuer)) : Promise.reject(new Error(`the test session cannot open session ${id}`)))},

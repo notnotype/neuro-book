@@ -3,11 +3,11 @@
  * 审批向导（docs/specs/agent/conversation.md 输出 11、12）：一条回复要批准的调用是一批，一步一个，全部选完才能提交。
  * 不加“全部批准”，开发者第 3 轮定的。选了的只在界面状态里，由 `AgentWizard` 管。
  */
-import {computed} from "vue";
-import {Button, CodeBlock, DiffView, Textarea} from "@notnotype/nb-ui/components";
+import {computed, ref, watch} from "vue";
+import {Button, CodeBlock, CollapsibleRow, DiffView, Textarea} from "@notnotype/nb-ui/components";
 
 import type {JsonValue, PendingApprovalView} from "../../types";
-import {allChosen, choose, nextUnchosen} from "../../wizard";
+import {allChosen, approvalDrawing, choose, nextUnchosen} from "../../wizard";
 import type {ApprovalDecision, WizardState} from "../../wizard";
 import {useAgentText} from "../host";
 import AgentWizardFrame from "./AgentWizardFrame.vue";
@@ -35,15 +35,22 @@ const batch = computed(() => props.items.length > 1);
 const ready = computed(() => allChosen(props.state, props.items));
 
 const args = computed<{readonly [key: string]: JsonValue}>(() => (item.value.args !== null && typeof item.value.args === "object" && !Array.isArray(item.value.args) ? item.value.args : {}));
-const isShell = computed(() => item.value.tool === "shell");
+const drawing = computed(() => approvalDrawing(item.value));
+const isShell = computed(() => drawing.value === "shell");
 const command = computed(() => (typeof args.value.command === "string" ? args.value.command : ""));
 const files = computed(() => (item.value.preview.state === "ready" ? item.value.preview.files : []));
 const hasPreview = computed(() => files.value.length > 0);
 /** 算不出来、读不了时把参数也列出来：用户总得知道批的是什么。 */
 const showArgs = computed(() => !isShell.value && (item.value.preview.state !== "loading") && (!hasPreview.value || files.value.some((file) => file.kind !== "diff")));
+/** 宿主给了一句话时，原始参数收进“详情”（不删）：用户先读句子，要核对再展开；换一个事项时收回去。 */
+const hasSummary = computed(() => item.value.summary !== undefined && item.value.summary !== "");
+const detailsOpen = ref(false);
+watch(() => item.value.id, () => {
+    detailsOpen.value = false;
+});
 
 const title = computed(() => {
-    const what = isShell.value ? t("wizard.approval.shell") : item.value.tool === "edit" || item.value.tool === "write" ? t("wizard.approval.edit") : t("wizard.approval.tool", {tool: item.value.tool});
+    const what = item.value.title ?? (drawing.value === "shell" ? t("wizard.approval.shell") : drawing.value === "edit" ? t("wizard.approval.edit") : t("wizard.approval.tool", {tool: item.value.tool}));
     // 代码里调的工具（例如 eval 的 `tool.write`）：写明是哪个工具里的调用，用户才知道它从哪来（Spec“输入框与待处理区”）。
     return item.value.within === undefined ? what : t("wizard.within", {tool: item.value.within.tool, what});
 });
@@ -76,6 +83,7 @@ function go(delta: number): void {
 
 <template>
     <AgentWizardFrame icon="i-lucide-shield-question" :title="title" :detail="detail" :count="count" :tall="tall" @collapse="emit('collapse')">
+        <p v-if="hasSummary" class="acv-approval__summary" data-approval-summary>{{ item.summary }}</p>
         <p v-if="item.reason" class="acv-approval__reason" data-approval-reason>{{ item.reason }}</p>
         <template v-if="isShell">
             <code class="acv-approval__command" data-approval-command>{{ command }}</code>
@@ -92,7 +100,15 @@ function go(delta: number): void {
                 <p v-else-if="file.kind === 'too-large'" class="acv-approval__note"><code>{{ file.address }}</code> {{ t("wizard.approval.tooLarge") }}</p>
                 <p v-else class="acv-approval__note"><code>{{ file.address }}</code> {{ t("wizard.approval.fileFailed") }}</p>
             </div>
-            <dl v-if="showArgs" class="acv-approval__args">
+            <CollapsibleRow v-if="showArgs && hasSummary" v-model:expanded="detailsOpen" icon="i-lucide-braces" :label="t('wizard.approval.details')" data-approval-details>
+                <dl class="acv-approval__args">
+                    <template v-for="entry in argEntries" :key="entry.key">
+                        <dt>{{ entry.key }}</dt>
+                        <dd><CodeBlock :lines="codeLines(entry.text)" /></dd>
+                    </template>
+                </dl>
+            </CollapsibleRow>
+            <dl v-else-if="showArgs" class="acv-approval__args">
                 <template v-for="entry in argEntries" :key="entry.key">
                     <dt>{{ entry.key }}</dt>
                     <dd><CodeBlock :lines="codeLines(entry.text)" /></dd>
@@ -138,6 +154,14 @@ function go(delta: number): void {
 
 .acv-approval__hint {
     margin: 0;
+}
+
+/* 一句话是这张卡的主角：比“为什么问”的淡色小字醒目，仍随卡的字号。 */
+.acv-approval__summary {
+    margin: 0 0 6px;
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
 }
 
 .acv-approval__reason {

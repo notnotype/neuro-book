@@ -20,6 +20,15 @@ function dock(items: readonly PendingInputView[], options: {held?: boolean; stat
 const actions = (view: ReturnType<typeof dock>) => (view.emitted("action") ?? []).map(([action]) => action as {type: string; batchKey?: string; sessionId?: string; resolutions?: {kind: string; decision?: string}});
 
 describe("AgentDock", () => {
+    it("宿主给了标题时，收起的一条写标题；没有写显示名", async () => {
+        const view = dock([{...approval("a"), title: "修改设定"}], {state: {collapsed: true, index: 0, wizard: {step: 0, answers: {}, approvals: {}, notes: {}}} as never});
+        expect(view.get("[data-dock-collapsed]").text()).toContain("要你批准 修改设定");
+        view.unmount();
+        const plain = dock([approval("a")], {state: {collapsed: true, index: 0, wizard: {step: 0, answers: {}, approvals: {}, notes: {}}} as never});
+        expect(plain.get("[data-dock-collapsed]").text()).toContain("要你批准 write");
+        plain.unmount();
+    });
+
     it("带来源的标题写子代理与它在等什么、图标换成子代理的；批准单独提交并带事项所在的会话；没有全部拒绝", async () => {
         const view = dock([approval("a")]);
         expect(view.get("[data-agent-dock]").text()).toContain("子代理「核对员」");

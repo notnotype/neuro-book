@@ -42,6 +42,7 @@ const lookup = agentTool(AGENT_TOOL_IDS.lookup, {
     parameters: {type: "object", properties: {names: {type: "array", items: {type: "string"}, minItems: 1, maxItems: 20}, at: AT, project: BOOK_PARAMETER}, required: ["names"], additionalProperties: false},
     // 2：加可选参数 project（指明一本书，w00043 t34）。
     version: "2",
+    book: true,
     effect: "read",
     concurrency: "shared",
     group: "设定",
@@ -54,6 +55,7 @@ const tree = agentTool(AGENT_TOOL_IDS.tree, {
     parameters: {type: "object", properties: {parent: {type: "string"}, limit: {type: "integer", minimum: 1, maximum: 50}, cursor: {type: "string"}, at: AT, project: BOOK_PARAMETER}, additionalProperties: false},
     // 2：加可选参数 project（w00043 t34）。
     version: "2",
+    book: true,
     effect: "read",
     concurrency: "shared",
     group: "设定",
@@ -75,6 +77,7 @@ const read = agentTool(AGENT_TOOL_IDS.read, {
     },
     // 2：主文字换成标签写法，读到的是带值写法（w00055 t02）。3：加可选参数 project（w00043 t34）。
     version: "3",
+    book: true,
     effect: "read",
     concurrency: "shared",
     group: "设定",
@@ -107,6 +110,7 @@ const write = agentTool(AGENT_TOOL_IDS.write, {
     },
     // 2：主文字换成标签写法，交回的文字去值后写入（w00055 t02）。3：改法清单写出 precision 的取值（w00039 t53）。4：加可选参数 project（w00043 t34）。
     version: "4",
+    book: true,
     effect: "write",
     concurrency: "exclusive",
     strict: false,
@@ -315,7 +319,7 @@ function writeTool(services: Services): AgentToolImplementation {
                 // 工具不要预览（请求里没有 `preview`），走不到这里。
                 if (outcome.kind === "preview") throw new Error("canon_write never previews");
                 return writtenReply(call, {revision: outcome.revision, version: outcome.version, repeated: outcome.repeated, groups: outcome.groups, ...(outcome.laterRecords === undefined ? {} : {laterRecords: outcome.laterRecords}), ...(valueNote === "" ? {} : {note: valueNote})});
-            }),
+            }, true),
         }),
     };
 }

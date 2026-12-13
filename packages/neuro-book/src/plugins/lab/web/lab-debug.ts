@@ -236,9 +236,11 @@ function clippedBy(element: HTMLElement, root: HTMLElement, extent: number): Lab
         // 可滚动的方向上，容器边不是裁切边（内容滚过去就露出来），只看不滚动的那个轴。
         const scrollsX = (style.overflowX === "auto" || style.overflowX === "scroll") && node.scrollWidth > node.clientWidth;
         const scrollsY = (style.overflowY === "auto" || style.overflowY === "scroll") && node.scrollHeight > node.clientHeight;
+        // `overflow: clip` 的裁切边可以用 `overflow-clip-margin` 往外让（计算值形如 "4px" 或 "content-box 4px"）；别的 overflow 取值没有它。
+        const clipMargin = style.overflowX === "clip" || style.overflowY === "clip" ? Number.parseFloat(style.overflowClipMargin.split(" ").find((part) => /^[\d.]/u.test(part)) ?? "0") || 0 : 0;
         const gaps = [
-            ...(style.overflowX === "visible" || scrollsX || scrolledX ? [] : [box.left - (inner.left + inset.left), inner.right - inset.right - box.right]),
-            ...(style.overflowY === "visible" || scrollsY || scrolledY ? [] : [box.top - (inner.top + inset.top), inner.bottom - inset.bottom - box.bottom]),
+            ...(style.overflowX === "visible" || scrollsX || scrolledX ? [] : [box.left - (inner.left + inset.left) + clipMargin, inner.right - inset.right - box.right + clipMargin]),
+            ...(style.overflowY === "visible" || scrollsY || scrolledY ? [] : [box.top - (inner.top + inset.top) + clipMargin, inner.bottom - inset.bottom - box.bottom + clipMargin]),
         ];
         scrolledX ||= scrollsX;
         scrolledY ||= scrollsY;

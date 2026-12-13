@@ -37,8 +37,24 @@ export const isApproval = (item: PendingInputView): item is PendingApprovalView 
 export const isQuestions = (item: PendingInputView): item is PendingQuestionsView => item.kind === "question";
 export const isModeSwitch = (item: PendingInputView): item is PendingModeSwitchView => item.kind === "mode-switch";
 
-/** “本会话都批准”覆盖的范围：同一个工具、同一条记住的规则。不能记住的为 null。 */
-export const rememberKey = (item: PendingApprovalView): string | null => (item.remember === false ? null : `${item.tool}\n${item.remember?.label ?? ""}`);
+/** 内置工具的完整 id：审批卡按它们选怎么画。 */
+const SHELL_TOOL_ID = "nbook.agent.shell";
+const EDIT_TOOL_IDS: readonly string[] = ["nbook.agent.write", "nbook.agent.edit", "nbook.agent.edit-replace"];
+
+/**
+ * 审批卡怎么画：`shell` 看命令，`edit` 看改动预览（`write`、`edit` 同画法），`other` 列参数。有 `toolId` 时只认它：插件的工具显示名可能是
+ * `shell`、`write`，不能被画成命令或改文件；没有（旧宿主）才按显示名。
+ */
+export function approvalDrawing(item: Pick<PendingApprovalView, "tool" | "toolId">): "shell" | "edit" | "other" {
+    if (item.toolId === undefined) return item.tool === "shell" ? "shell" : item.tool === "edit" || item.tool === "write" ? "edit" : "other";
+    return item.toolId === SHELL_TOOL_ID ? "shell" : EDIT_TOOL_IDS.includes(item.toolId) ? "edit" : "other";
+}
+
+/** 收起的小条、停靠区摘要、读屏播报里写的“是哪个调用”：宿主给了标题写标题，否则写显示名。 */
+export const approvalLabel = (item: Pick<PendingApprovalView, "tool" | "title">): string => item.title ?? item.tool;
+
+/** “本会话都批准”覆盖的范围：同一个工具、同一条记住的规则。不能记住的为 null。同显示名的不同工具（插件的 `write` 与内置的 `write`）不互相带过去。 */
+export const rememberKey = (item: PendingApprovalView): string | null => (item.remember === false ? null : `${item.toolId ?? item.tool}\n${item.remember?.label ?? ""}`);
 
 /**
  * 选了一个决定。“本会话都批准”“以后都允许”同时选中这批里记的东西相同、还没选的调用：已经选了的（尤其是拒绝）是用户的决定，不改。

@@ -45,11 +45,13 @@ export interface CardModel {
  */
 export interface Step {
     readonly tool: string;
+    /** 完整的工具 id：显示名撞名时（插件的 `write` 与内置的 `write`）靠它认出是哪个工具，没有时按显示名认。 */
+    readonly toolId?: string;
     readonly target?: string;
 }
 
-/** `approval` 的 `tool` 同 `Step.tool`。 */
-export type WaitingFor = {readonly kind: "approval"; readonly tool: string} | {readonly kind: "question"; readonly text: string} | {readonly kind: "mode-switch"};
+/** `approval` 的 `tool`、`toolId` 同 `Step`。 */
+export type WaitingFor = {readonly kind: "approval"; readonly tool: string; readonly toolId?: string} | {readonly kind: "question"; readonly text: string} | {readonly kind: "mode-switch"};
 
 type Details = {readonly sessionId?: string; readonly jobId?: string; readonly runId?: string; readonly status?: string; readonly line?: string; readonly code?: string; readonly jobs?: readonly {readonly runId?: string; readonly state?: string; readonly line?: string}[]};
 
@@ -66,7 +68,8 @@ export function waitingOf(item: TreePending | undefined): WaitingFor | undefined
     if (item === undefined) return undefined;
     const request = record(item.request);
     if (item.kind === "approval") {
-        return {kind: "approval", tool: displayToolName(typeof request.tool === "string" ? request.tool : "")};
+        const toolId = typeof request.tool === "string" && request.tool !== "" ? request.tool : undefined;
+        return {kind: "approval", tool: displayToolName(toolId ?? ""), ...(toolId === undefined ? {} : {toolId})};
     }
     const data = record(request.data);
     if (data.kind === MODE_SWITCH_KIND) return {kind: "mode-switch"};
@@ -139,7 +142,7 @@ export function cardModel(call: ToolCallView, tree: ReadonlyMap<string, TreeItem
             return {...base, state, line: state === "done" ? (run.line ?? "") : "", background};
         }
         if (item !== undefined && item.runId === runId && item.state !== "idle") {
-            const step = item.step === undefined ? undefined : {tool: displayToolName(item.step.tool), ...(item.step.target === undefined ? {} : {target: shortTarget(item.step.target)})};
+            const step = item.step === undefined ? undefined : {tool: displayToolName(item.step.tool), toolId: item.step.tool, ...(item.step.target === undefined ? {} : {target: shortTarget(item.step.target)})};
             return {
                 ...base,
                 state: item.state === "question" ? "question" : item.state === "waiting" ? "waiting" : "running",

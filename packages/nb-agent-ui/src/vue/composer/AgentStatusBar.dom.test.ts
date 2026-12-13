@@ -154,8 +154,12 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
     // jsdom 没有布局：用按 data-status-item 给宽度的假布局代替（提醒那一块按 data-status-reminders），状态栏宽 200（可用 200 - 24 = 176）。
     const DEFAULT_WIDTHS: Record<string, number> = {usage: 120, cost: 40, "x.empty": 0, "x.w": 30};
     let WIDTHS = DEFAULT_WIDTHS;
+    /** 提醒块里断线、等重发这类提醒的宽（含它们与宿主提醒那一组之间的间距）。 */
     let remindersWidth = 0;
-    const originals = {observer: globalThis.ResizeObserver, offset: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth"), client: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")};
+    /** 宿主提醒不被截断时的宽度（一块文字）；给了 `max-width` 就按它截：同真实布局，量到的是被压过的宽度。 */
+    let hostNatural = 0;
+    const hostGroupWidth = (group: HTMLElement): number => Math.min(hostNatural, Number.parseFloat(group.style.maxWidth) || Number.POSITIVE_INFINITY);
+    const originals = {observer: globalThis.ResizeObserver, offset: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth"), client: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth"), scroll: Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth")};
     let barWidth = 200;
     /** 只量登记过的元素：被取消观察的元素再变宽，状态栏不会知道（同真实的 ResizeObserver）。`resize` 模拟这些元素尺寸变了。 */
     const observed = new Set<Element>();
@@ -172,21 +176,33 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
     const install = (): void => {
         globalThis.ResizeObserver = FakeObserver as unknown as typeof ResizeObserver;
         Object.defineProperty(HTMLElement.prototype, "offsetWidth", {configurable: true, get() {
-            if ((this as HTMLElement).hasAttribute("data-status-reminders")) return remindersWidth;
+            const self = this as HTMLElement;
+            if (self.hasAttribute("data-status-host-reminders")) return hostGroupWidth(self);
+            if (self.hasAttribute("data-status-reminders")) {
+                const group = self.querySelector<HTMLElement>("[data-status-host-reminders]");
+                return remindersWidth + (group === null ? 0 : hostGroupWidth(group));
+            }
             const id = (this as HTMLElement).getAttribute("data-status-item");
             return id === null ? 0 : WIDTHS[id] ?? 0;
         }});
-        Object.defineProperty(HTMLElement.prototype, "clientWidth", {configurable: true, get() { return (this as HTMLElement).hasAttribute("data-agent-status") ? barWidth : 0; }});
+        Object.defineProperty(HTMLElement.prototype, "clientWidth", {configurable: true, get() {
+            const self = this as HTMLElement;
+            if (self.hasAttribute("data-agent-status")) return barWidth;
+            const group = self.hasAttribute("data-status-reminder-text") ? self.closest<HTMLElement>("[data-status-host-reminders]") : null;
+            return group === null ? 0 : hostGroupWidth(group);
+        }});
+        Object.defineProperty(HTMLElement.prototype, "scrollWidth", {configurable: true, get() { return (this as HTMLElement).hasAttribute("data-status-reminder-text") ? hostNatural : 0; }});
     };
     afterEach(() => {
         globalThis.ResizeObserver = originals.observer;
-        for (const [name, descriptor] of [["offsetWidth", originals.offset], ["clientWidth", originals.client]] as const) {
+        for (const [name, descriptor] of [["offsetWidth", originals.offset], ["clientWidth", originals.client], ["scrollWidth", originals.scroll]] as const) {
             if (descriptor === undefined) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
             else Object.defineProperty(HTMLElement.prototype, name, descriptor);
         }
         barWidth = 200;
         WIDTHS = DEFAULT_WIDTHS;
         remindersWidth = 0;
+        hostNatural = 0;
         observed.clear();
         observers = [];
     });
@@ -260,6 +276,68 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
         expect(collapsed(view)).toEqual([]);
     });
 
+    describe("宿主提醒放不下时（假布局：宿主提醒的宽度按给它的 max-width 截断）", () => {
+        const persona = {id: "persona", text: "人设改过了", action: {label: "应用"}};
+        const openWithHost = async (width: number, widths: Record<string, number>, options: {readonly natural: number; readonly fixed?: number; readonly connection?: boolean}) => {
+            install();
+            barWidth = width;
+            WIDTHS = widths;
+            hostNatural = options.natural;
+            remindersWidth = options.fixed ?? 0;
+            const view = mount(AgentStatusBar, {
+                props: {ctx: {...createAgentContext({usage, session: SESSION, ...(options.connection === true ? {connection: {status: "disconnected" as const}} : {})}), reminders: [persona]}, registry},
+                attachTo: document.body,
+                global: {stubs: {TransitionGroup: false}},
+            });
+            await settle();
+            return view;
+        };
+        const maxWidthOf = (view: Awaited<ReturnType<typeof openWithHost>>) => (view.get("[data-status-host-reminders]").element as HTMLElement).style.maxWidth;
+
+        it("放不下时右边的数据项先收，宿主提醒拿剩下的宽度（上限写在组上）；放得下就不设上限", async () => {
+            // 300 - 24 - 间距 6 - “…”16 - 上下文 60 与间距 6 = 188：右边的用量、费用收进“…”，宿主提醒截到 188。
+            const narrow = await openWithHost(300, {context: 60, usage: 120, cost: 40}, {natural: 200});
+            expect(collapsed(narrow)).toEqual(["usage", "cost"]);
+            expect(maxWidthOf(narrow)).toBe("188px");
+            const wide = await openWithHost(600, {context: 60, usage: 120, cost: 40}, {natural: 200});
+            expect(collapsed(wide)).toEqual([]);
+            expect(maxWidthOf(wide)).toBe("");
+        });
+
+        it("断线这类提醒按自然宽度先留出，宿主提醒只拿剩下的；它们不被压", async () => {
+            const view = await openWithHost(300, {context: 60, usage: 120, cost: 40}, {natural: 200, fixed: 50, connection: true});
+            // 300 - 24 - 6 - 16 - 断线等 50 - 上下文 60 与间距 6 = 138。
+            expect(maxWidthOf(view)).toBe("138px");
+            expect(view.find("[data-status-connection]").exists()).toBe(true);
+        });
+
+        it("左边第一项很宽：宿主提醒不被挤成 0 宽，那一项连同右边的项一起收起，提醒拿回整行剩下的宽度", async () => {
+            const view = await openWithHost(300, {context: 150, usage: 120, cost: 40}, {natural: 200});
+            expect(collapsed(view)).toEqual(["context", "usage", "cost"]);
+            // 数据项都收了：300 - 24 - 间距 6 - “…”16 = 254，够放自然宽度，不设上限。
+            expect(maxWidthOf(view)).toBe("");
+            expect(view.find("[data-status-reminder-action]").exists()).toBe(true);
+        });
+    });
+
+    it("断线等提醒已占满整行、宿主提醒整块被裁掉看不见时不播报；放得下时照播", async () => {
+        const live = (view: ReturnType<typeof withLine>) => view.get("[data-status-live]").text();
+        for (const [fixed, spoken] of [[300, ""], [60, "人设改过了"]] as const) {
+            install();
+            barWidth = 200;
+            WIDTHS = {context: 40};
+            remindersWidth = fixed;
+            const ctx = createAgentContext({usage, session: SESSION, connection: {status: "disconnected"}});
+            const view = mount(AgentStatusBar, {props: {ctx, registry}, attachTo: document.body, global: {stubs: {TransitionGroup: false}}});
+            await settle();
+            hostNatural = 80;
+            await view.setProps({ctx: {...ctx, reminders: [{id: "persona", text: "人设改过了", action: {label: "应用"}}]}});
+            await settle();
+            expect(live(view)).toBe(spoken);
+            view.unmount();
+        }
+    });
+
     it("宽度为 0 的项（没有内容、还在加载）不占位，也不让别的项失去收起", async () => {
         const view = await open([plugin("x.w", Words), plugin("x.empty", Empty)]);
         expect(collapsed(view)).toEqual(["usage"]);
@@ -287,5 +365,146 @@ describe("AgentStatusBar 窄时收项与宿主项的隔离（conversation.md 输
             await settle();
             expect(document.activeElement).toBe(input);
         }
+    });
+});
+
+describe("AgentStatusBar 的宿主提醒（ui/agent-conversation-view.md 状态栏“宿主提醒”，验收 51）", () => {
+    const apply = {id: "persona", text: "人设改过了", action: {label: "应用"}};
+    const memory = {id: "memory", text: "记忆有 2 处问题"};
+    const mountWith = (reminders: AgentConversationContext["reminders"]) => mount(AgentStatusBar, {props: {ctx: {...createAgentContext({usage, session: SESSION}), ...(reminders === undefined ? {} : {reminders})}, registry}, attachTo: document.body, global: {stubs: {TransitionGroup: false}}});
+    const withReminders = (view: ReturnType<typeof mountWith>, reminders: AgentConversationContext["reminders"]) => view.setProps({ctx: {...createAgentContext({usage, session: SESSION}), ...(reminders === undefined ? {} : {reminders})}});
+    const settleFrames = async () => {
+        await flushPromises();
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        await flushPromises();
+    };
+
+    it("一直为空（不给或给空数组）：提醒块里没有任何宿主提醒的元素，读屏播报区仍在", () => {
+        for (const reminders of [undefined, []]) {
+            const view = mountWith(reminders);
+            expect(view.find("[data-status-reminder]").exists()).toBe(false);
+            expect(view.find("[data-status-reminders]").exists()).toBe(false);
+            expect(view.find("[role='status'][data-status-live]").exists()).toBe(true);
+        }
+    });
+
+    it("两块都在提醒块里、各有 data-status-reminder；带动作的是按钮、点击发出它的 id，不带动作的不是按钮、点了没有事", async () => {
+        const view = mountWith([apply, memory]);
+        expect(view.findAll("[data-status-reminders] [data-status-reminder]").map((node) => node.attributes("data-status-reminder"))).toEqual(["persona", "memory"]);
+        expect(view.get("[data-status-reminder='persona'] button[data-status-reminder-action]").text()).toBe("人设改过了应用");
+        expect(view.find("[data-status-reminder='memory'] button").exists()).toBe(false);
+        expect(view.get("[data-status-reminder='memory']").text()).toBe("记忆有 2 处问题");
+        await view.get("[data-status-reminder='memory']").trigger("click");
+        expect(view.emitted("actReminder")).toBeUndefined();
+        await view.get("[data-status-reminder-action]").trigger("click");
+        expect(view.emitted("actReminder")).toEqual([["persona"]]);
+    });
+
+    it("禁用与忙碌：按钮 aria-disabled、忙碌时 aria-busy，点击都不发出、不排队", async () => {
+        const view = mountWith([{...apply, action: {label: "应用", disabled: true}}]);
+        const button = () => view.get("[data-status-reminder-action]");
+        expect(button().attributes("aria-disabled")).toBe("true");
+        await button().trigger("click");
+        expect(view.emitted("actReminder")).toBeUndefined();
+        await withReminders(view, [{...apply, action: {label: "应用", busy: true}}]);
+        expect(button().attributes("aria-busy")).toBe("true");
+        expect(button().attributes("aria-disabled")).toBe("true");
+        await button().trigger("click");
+        // 恢复可用之后点一次才发：之前的点击没有排队。
+        await withReminders(view, [apply]);
+        expect(view.emitted("actReminder")).toBeUndefined();
+        expect(button().attributes("aria-disabled")).toBeUndefined();
+        await button().trigger("click");
+        expect(view.emitted("actReminder")).toEqual([["persona"]]);
+    });
+
+    it("出现时播报提醒的文字、消失时播报“已处理”；消失之后不再画；提醒块因宿主提醒而存在，也随它们走完而撤", async () => {
+        const view = mountWith(undefined);
+        const live = () => view.get("[data-status-live]").text();
+        await withReminders(view, [apply]);
+        await flushPromises();
+        expect(live()).toBe("人设改过了");
+        expect(view.find("[data-status-reminders]").exists()).toBe(true);
+        await withReminders(view, []);
+        await flushPromises();
+        expect(live()).toBe("已处理");
+        await settleFrames();
+        expect(view.find("[data-status-reminder]").exists()).toBe(false);
+        expect(view.find("[data-status-reminders]").exists()).toBe(false);
+    });
+
+    describe("读屏播报", () => {
+        const inSession = (view: ReturnType<typeof mountWith>, id: string, reminders: AgentConversationContext["reminders"]) => view.setProps({ctx: {...createAgentContext({usage, session: {...SESSION, id}}), ...(reminders === undefined ? {} : {reminders})}});
+        const liveOf = (view: ReturnType<typeof mountWith>) => view.get("[data-status-live]");
+
+        it("换会话时整套提醒被换掉：不播“已处理”，也不播新会话的提醒；同一个会话里的增减照播", async () => {
+            const view = mountWith([apply]);
+            await inSession(view, "s2", [memory]);
+            await flushPromises();
+            expect(liveOf(view).text()).toBe("");
+            await inSession(view, "s3", []);
+            await flushPromises();
+            expect(liveOf(view).text()).toBe("");
+            await inSession(view, "s3", [memory]);
+            await flushPromises();
+            expect(liveOf(view).text()).toBe("记忆有 2 处问题");
+        });
+
+        it("同一次更新里一块消失、一块新增：两句都播", async () => {
+            const view = mountWith([apply]);
+            await withReminders(view, [memory]);
+            await flushPromises();
+            expect(liveOf(view).text()).toBe("已处理，记忆有 2 处问题");
+        });
+
+        it("连着两次同一句（先去掉一块、再去掉另一块）：播报区里的文字中间清空过一次，读屏才会再读", async () => {
+            const view = mountWith([apply, memory]);
+            const texts: string[] = [];
+            const record = new MutationObserver(() => texts.push(liveOf(view).text()));
+            record.observe(liveOf(view).element, {childList: true, characterData: true, subtree: true});
+            await withReminders(view, [memory]);
+            await flushPromises();
+            await withReminders(view, []);
+            await flushPromises();
+            record.disconnect();
+            expect(texts.filter((text) => text !== "")).toEqual(["已处理", "已处理"]);
+            expect(texts).toContain("");
+            // 两句之间有空文字：不是一次写成两遍。
+            const firstEnd = texts.indexOf("已处理");
+            expect(texts.slice(firstEnd + 1).indexOf("")).toBeGreaterThanOrEqual(0);
+            expect(liveOf(view).text()).toBe("已处理");
+        });
+    });
+
+    it("第一块提醒从无到有也淡入（与消失对称），不只是第二块起", async () => {
+        const view = mountWith(undefined);
+        await withReminders(view, [apply]);
+        expect(view.get("[data-status-reminder='persona']").classes()).toContain("acv-reminder-enter-active");
+        await settleFrames();
+        expect(view.get("[data-status-reminder='persona']").classes()).not.toContain("acv-reminder-enter-active");
+    });
+
+    it("按钮有焦点时它消失：发出 focusComposer，让输入框接走焦点；焦点不在它上面时不发", async () => {
+        const view = mountWith([apply]);
+        (view.get("[data-status-reminder-action]").element as HTMLElement).focus();
+        expect(document.activeElement).toBe(view.get("[data-status-reminder-action]").element);
+        await withReminders(view, []);
+        await settleFrames();
+        expect(view.emitted("focusComposer")).toHaveLength(1);
+
+        const other = mountWith([apply]);
+        const input = document.createElement("textarea");
+        document.body.append(input);
+        input.focus();
+        await withReminders(other, []);
+        await settleFrames();
+        expect(other.emitted("focusComposer")).toBeUndefined();
+    });
+
+    it("与断线、费用告警并列、不收起：状态栏里三类提醒同时在", () => {
+        const view = mount(AgentStatusBar, {props: {ctx: {...createAgentContext({usage: {...usage, costState: "warned"}, session: SESSION, connection: {status: "disconnected"}}), reminders: [apply]}, registry}, attachTo: document.body, global: {stubs: {TransitionGroup: false}}});
+        expect(view.find("[data-status-cost-warned]").exists()).toBe(true);
+        expect(view.find("[data-status-connection]").exists()).toBe(true);
+        expect(view.find("[data-status-reminder='persona']").exists()).toBe(true);
     });
 });

@@ -16,8 +16,8 @@ const PRESET = new URL("../../builtin/lyra/avatar.webp", import.meta.url).href;
 const CUSTOM = new URL("../../../stickers/builtin/lyra/bixin.webp", import.meta.url).href;
 
 export const SAMPLE_BOTS: readonly BotItem[] = [
-    {id: "lyra", name: "星璃", main: {state: "held"}, unread: 0, latestSeq: 4, seenSeq: 4, last: null, avatar: {version: "custom", custom: true}, profile: "nbook.bots.companion", pinnedAt: null},
-    {id: "nova", name: "诺娃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "preset", custom: false}, profile: "user.night-shift", pinnedAt: null},
+    {id: "lyra", name: "星璃", main: {state: "held"}, unread: 0, latestSeq: 4, seenSeq: 4, last: null, avatar: {version: "custom", custom: true}, profile: "nbook.bots.companion", pinnedAt: null, health: {personaChanged: false, memory: []}},
+    {id: "nova", name: "诺娃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: "preset", custom: false}, profile: "user.night-shift", pinnedAt: null, health: {personaChanged: false, memory: []}},
 ];
 
 /** 内置的一个预设；多个预设的样子在 `NewBotDialog` 的场景里摆。 */

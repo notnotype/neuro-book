@@ -76,8 +76,10 @@ export type ChainSummary = {
     steps: number;
     filesRead: number;
     filesChanged: number;
-    /** 成功但既没读也没改文件的工具调用次数，例如搜索、命令。 */
+    /** 成功、既没读也没改文件、渲染器也没给 `phrase` 的工具调用次数，例如搜索、命令。 */
     others: number;
+    /** 渲染器给了 `phrase` 的工具，各写的一句（例如“改了设定”），按渲染器第一次出现的先后；被拒、出错与运行中的调用不计。 */
+    phrases: Text[];
     /** 出错或参数无效的工具调用次数。 */
     failed: number;
     /** 包含思考。 */
@@ -119,6 +121,8 @@ export type TurnMetrics = {
     failed: number;
     filesRead: number;
     filesChanged: number;
+    /** 渲染器给的几句话（“改了设定”），整轮收起后的摘要行与读改文件数并列；各条链上的同一类调用合起来问一次。 */
+    phrases: Text[];
     /** 本轮没有任何用量数据时为 null。 */
     tokens: number | null;
     cost: number | null;
@@ -543,6 +547,7 @@ function makeChain(flat: readonly FlatEntry[], registry: AgentViewRegistry): Cha
             touching += 1;
         }
     }
+    const {phrases, phrased} = chainPhrases(tools, registry);
     const messages = new Set(flat.flatMap((entry) => "messageId" in entry ? [entry.messageId] : []));
     return {
         kind: "chain",
@@ -552,13 +557,49 @@ function makeChain(flat: readonly FlatEntry[], registry: AgentViewRegistry): Cha
             steps: tools.length,
             filesRead: read.size,
             filesChanged: changed.size,
-            others: tools.filter((tool) => tool.call.status === "success").length - touching,
+            others: tools.filter((tool) => tool.call.status === "success").length - touching - phrased,
+            phrases,
             failed: tools.filter(isFailed).length,
             thinking: flat.some((entry) => entry.kind === "thinking"),
             messages: messages.size,
         },
         active: tools.findLast(isActive) ?? null,
     };
+}
+
+/**
+ * 折叠行里渲染器给的几句话：按渲染器收集这条链上成功的调用，各问一句，文字相同的只留第一句。读改了文件的调用已经算进文件数，不再算进 `phrased`，
+ * 免得“另有几次操作”被减成负数。
+ */
+function chainPhrases(tools: readonly ToolStep[], registry: AgentViewRegistry): {phrases: Text[]; phrased: number} {
+    const byRenderer = new Map<ToolRendererEntry, ToolStep[]>();
+    for (const tool of tools) {
+        if (tool.call.status !== "success") continue;
+        const renderer = registry.resolveTool(tool.call.name, tool.call.toolId);
+        if (renderer.phrase === undefined) continue;
+        const steps = byRenderer.get(renderer);
+        if (steps === undefined) byRenderer.set(renderer, [tool]);
+        else steps.push(tool);
+    }
+    const phrases: Text[] = [];
+    // 同一个插件的几个工具常各登记一个渲染器却说同一句（查设定的三个工具都写“查了设定”）：按文字去重，保留首次出现的先后。
+    // 只去重“写出来的句子”，下面的 `phrased` 仍按调用数算，免得“另有 N 次操作”少减。
+    const said = new Set<string>();
+    let phrased = 0;
+    for (const [renderer, steps] of byRenderer) {
+        const phrase = renderer.phrase!(steps.map((step) => step.call));
+        if (phrase === null) continue;
+        const key = JSON.stringify(phrase);
+        if (!said.has(key)) {
+            said.add(key);
+            phrases.push(phrase);
+        }
+        phrased += steps.filter((step) => {
+            const effects = callEffects(renderer, step.call);
+            return effects === undefined || (effects.read.length === 0 && effects.changed.length === 0);
+        }).length;
+    }
+    return {phrases, phrased};
 }
 
 function isActive(tool: ToolStep): boolean {
@@ -727,6 +768,7 @@ function computeMetrics(
         failed: tools.filter(isFailed).length,
         filesRead: read.size,
         filesChanged: changed.size,
+        phrases: chainPhrases(tools, registry).phrases,
         tokens,
         cost,
         usage,

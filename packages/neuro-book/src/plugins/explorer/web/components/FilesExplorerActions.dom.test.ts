@@ -255,7 +255,7 @@ describe("FilesExplorerView：确认框与结果区", () => {
         const report: OperationReport = {
             action: "delete",
             items: [
-                {address: "project://plain", target: null, result: {status: "failed", code: "permission-denied", detail: "没有权限", partial: {removed: {paths: ["plain/a.md"], truncated: false}}}},
+                {address: "project://plain", target: null, result: {status: "failed", code: "permission-denied", detail: "plain：permission-denied（只有 bot lyra 自己的主对话能写）", partial: {removed: {paths: ["plain/a.md"], truncated: false}}}},
                 {address: "project://a.md", target: null, result: {status: "done"}},
                 {address: "project://b.md", target: null, result: {status: "cancelled"}},
             ],
@@ -269,6 +269,8 @@ describe("FilesExplorerView：确认框与结果区", () => {
         const section = wrapper.get("[data-explorer-report]");
         expect(section.text()).toContain("删除：1 项完成，2 项没有完成");
         expect(section.get("[data-explorer-report-item=\"failed\"]").text()).toContain("失败：没有权限");
+        // 文件工具的拒绝结果里方案给的原因只给模型，资源管理器照旧只写“没有权限”（permissions.md 输出 30）。
+        expect(section.get("[data-explorer-report-item=\"failed\"]").text()).not.toContain("bot lyra");
         expect(section.get("[data-explorer-report-item=\"failed\"]").text()).toContain("已删除：plain/a.md");
         expect(section.get("[data-explorer-report-item=\"cancelled\"]").text()).toContain("已取消");
         expect(section.text()).toContain("清单 lore.content/content.xml 没有更新：写不进去");

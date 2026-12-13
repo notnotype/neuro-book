@@ -101,4 +101,26 @@ describe("经句柄用提供者", () => {
         expect(await gated.setPinned("lyra", true)).toEqual({ok: false, code: "provider-stopped"});
         expect(asked).toEqual([["lyra", false], ["lyra", true]]);
     });
+
+    it("提醒转给提供者、按归属人取；没有 reminders 的提供者当作没有；停了之后读不到（conversation.md 输出 74）", () => {
+        const asked: string[] = [];
+        const reminder = {id: "persona", text: "人设改过了", action: {kind: "reload" as const, label: "应用"}};
+        const base = {
+            contacts: shallowRef([]),
+            state: shallowRef({kind: "ready" as const}),
+            reload: () => undefined,
+            open: async () => ({ok: true as const, sessionId: "bot-lyra"}),
+            seen: () => undefined,
+        };
+        const withReminders = handleOf({...base, reminders: (ownerId) => (asked.push(ownerId), ownerId === "lyra" ? [reminder] : [])});
+        const gated = gatedProvider(withReminders);
+        expect(gated.reminders("lyra")).toEqual([reminder]);
+        expect(gated.reminders("other")).toEqual([]);
+        expect(asked).toEqual(["lyra", "other"]);
+        withReminders.published = false;
+        expect(gated.reminders("lyra")).toEqual([]);
+        expect(asked).toEqual(["lyra", "other"]);
+
+        expect(gatedProvider(handleOf(base)).reminders("lyra")).toEqual([]);
+    });
 });

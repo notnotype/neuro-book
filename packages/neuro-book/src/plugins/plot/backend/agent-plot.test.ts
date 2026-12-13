@@ -163,6 +163,8 @@ describe("eval canon 编排方法（5 内核 + 6 剧情）", () => {
             [PLOT_OBJECT_TOOL_IDS.writeForeshadow, "canon", "writeForeshadow", "write", "exclusive", true],
             [PLOT_OBJECT_TOOL_IDS.writeSecret, "canon", "writeSecret", "write", "exclusive", true],
         ]);
+        // 没有所属作品的会话里 project 必填靠这个标记（permissions.md 输出 29）。
+        expect(PLOT_OBJECT_CONTRIBUTIONS.map((item) => (item.declaration as {book?: true}).book)).toEqual(Array(6).fill(true));
     });
 
     it("chapters / writeChanges / changes：支持卷分组、tmp: 互引、standalone、requestId 幂等与冲突、以及 write-unknown 提示", async () => {

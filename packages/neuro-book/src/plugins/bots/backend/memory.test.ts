@@ -7,6 +7,7 @@ import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {chmod, mkdir, rm, symlink, writeFile} from "node:fs/promises";
 import {dirname, join} from "node:path";
 
+import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -19,7 +20,13 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 import {settingsWorld} from "nbook/plugins/settings/testing/world";
 import type {SettingsWorld} from "nbook/plugins/settings/testing/world";
 
-import {collect, HEAD_BYTES, LABELS_LIMIT, limitNotice, MemoryUnavailable, render, RESIDENT_LIMIT, SCAN_LIMIT, TAIL_LIMIT} from "./memory";
+import {ManualClock} from "@notnotype/nb-runtime/lifecycle/testing";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import type {AgentService} from "nbook/plugins/agent/shared/contracts";
+
+import {checkHealth, fingerprintOf, HEALTH_DEBOUNCE_MS, HEALTHY, HealthTracker, isRelevantChange, PersonaFingerprints} from "./health";
+import {collect, HEAD_BYTES, LABELS_LIMIT, limitNotice, MemoryUnavailable, memoryExtension, render, RESIDENT_LIMIT, SCAN_LIMIT, TAIL_LIMIT} from "./memory";
 import type {Collected} from "./memory";
 import {botsScheme} from "./scheme";
 
@@ -373,5 +380,348 @@ describe("frontmatter 与读不到（输出 9）", () => {
         const lyra = await s.run("lyra");
         expect(lyra.persona).toBeNull();
         expect(sources(lyra)).toEqual(["bot://memory/a.md"]);
+    });
+});
+
+describe("人设与记忆的状态（输出 11）", () => {
+    const abort = new AbortController().signal;
+    /** 会话取快照时的人设指纹：用磁盘当时的内容算，同 `nbook.bots.memory` 取快照。 */
+    const snapshotOf = async (s: Scene, bot = "lyra"): Promise<string> => fingerprintOf(render(await s.run(bot)).persona);
+
+    test("什么都没变：没有问题；改人设只报人设已变；改常驻记忆的内容、加不常驻的文件都不报", async () => {
+        const s = await scene({"lyra/persona.md": "我是星璃。\n", "lyra/memory/INDEX.md": fm("索引")});
+        const expected = await snapshotOf(s);
+        expect(await checkHealth(s.files, "lyra", abort, expected)).toEqual(HEALTHY);
+        await writeFile(join(s.container, "lyra", "memory", "INDEX.md"), fm("索引改了，bot 自己写的"));
+        await writeFile(join(s.container, "lyra", "memory", "note.md"), "# 不常驻\n");
+        expect(await checkHealth(s.files, "lyra", abort, expected)).toEqual(HEALTHY);
+        await writeFile(join(s.container, "lyra", "persona.md"), "我是新的星璃。\n");
+        expect(await checkHealth(s.files, "lyra", abort, expected)).toEqual({personaChanged: true, memory: []});
+        // 改回去就不再报：比的是内容，不是有没有写过。
+        await writeFile(join(s.container, "lyra", "persona.md"), "我是星璃。\n");
+        expect(await checkHealth(s.files, "lyra", abort, expected)).toEqual(HEALTHY);
+    });
+
+    test("会话没有登记过指纹（没打开过）时不报人设已变；人设被删（回落岗位默认）是变了", async () => {
+        const s = await scene({"lyra/persona.md": "我是星璃。\n"});
+        const expected = await snapshotOf(s);
+        await writeFile(join(s.container, "lyra", "persona.md"), "别的人设\n");
+        expect(await checkHealth(s.files, "lyra", abort, undefined)).toEqual(HEALTHY);
+        await rm(join(s.container, "lyra", "persona.md"));
+        expect(await checkHealth(s.files, "lyra", abort, expected)).toEqual({personaChanged: true, memory: []});
+    });
+
+    test("记忆的问题各自成立且可以同时有：读不了（人设成了目录、正文非 UTF-8）、frontmatter 写坏、常驻部分放不全（超上限、标签超额度、扫描被截断）；人设读不了时不知道变没变", async () => {
+        const unreadable = await scene({"lyra/persona.md/x": "人设成了目录"});
+        expect(await checkHealth(unreadable.files, "lyra", abort, "p:旧")).toEqual({personaChanged: false, memory: ["unreadable"]});
+
+        const bad = await scene({"lyra/memory/bad.md": new Uint8Array([...new TextEncoder().encode(fm("")), 0xff, 0xfe, 0x41]), "lyra/memory/ok.md": fm("好")});
+        expect(await checkHealth(bad.files, "lyra", abort, undefined)).toEqual({personaChanged: false, memory: ["unreadable"]});
+
+        const broken = await scene({"lyra/memory/broken.md": "---\nalwaysLoad: [\n---\n正文"});
+        expect(await checkHealth(broken.files, "lyra", abort, undefined)).toEqual({personaChanged: false, memory: ["frontmatter"]});
+
+        const big = await scene({"lyra/memory/big.md": fm("甲".repeat(RESIDENT_LIMIT))});
+        expect(await checkHealth(big.files, "lyra", abort, undefined)).toEqual({personaChanged: false, memory: ["incomplete"]});
+
+        // 标签超额度：正文很小、地址很长的常驻文件太多。
+        const tags: Record<string, string> = {};
+        for (let index = 0; index < 120; index += 1) tags[`lyra/memory/${String(index).padStart(3, "0")}-${"n".repeat(100)}.md`] = fm("x");
+        const labels = await scene(tags);
+        expect(await checkHealth(labels.files, "lyra", abort, undefined)).toEqual({personaChanged: false, memory: ["incomplete"]});
+
+        const many: Record<string, string> = {};
+        for (let index = 0; index <= SCAN_LIMIT; index += 1) many[`lyra/memory/f${String(index).padStart(4, "0")}.md`] = "x";
+        const scanned = await scene(many);
+        expect(await checkHealth(scanned.files, "lyra", abort, undefined)).toEqual({personaChanged: false, memory: ["incomplete"]});
+
+        const several = await scene({"lyra/memory/broken.md": "---\nalwaysLoad: [\n---\n", "lyra/memory/bad.md": new Uint8Array([...new TextEncoder().encode(fm("")), 0xff]), "lyra/memory/big.md": fm("乙".repeat(RESIDENT_LIMIT))});
+        expect(await checkHealth(several.files, "lyra", abort, undefined)).toEqual({personaChanged: false, memory: ["unreadable", "frontmatter", "incomplete"]});
+    });
+
+    test("人设正文不是合法的 UTF-8（例如记事本存成 GBK）：按“读不了”报，不报人设已变（点“应用”只会丢掉人设）；改回正常后恢复；人设为空照旧算变了（回落岗位默认）", async () => {
+        const s = await scene({"lyra/persona.md": "我是星璃。\n"});
+        const expected = await snapshotOf(s);
+        await writeFile(join(s.container, "lyra", "persona.md"), new Uint8Array([0xff, 0xfe, 0x41]));
+        expect(await checkHealth(s.files, "lyra", abort, expected)).toEqual({personaChanged: false, memory: ["unreadable"]});
+        // 同一份坏字节的人设，会话没有登记过指纹时同样是读不了。
+        expect(await checkHealth(s.files, "lyra", abort, undefined)).toEqual({personaChanged: false, memory: ["unreadable"]});
+        await writeFile(join(s.container, "lyra", "persona.md"), "我是新的星璃。\n");
+        expect(await checkHealth(s.files, "lyra", abort, expected)).toEqual({personaChanged: true, memory: []});
+        await writeFile(join(s.container, "lyra", "persona.md"), "  \n");
+        expect(await checkHealth(s.files, "lyra", abort, expected)).toEqual({personaChanged: true, memory: []});
+    });
+
+    test("bot 目录不在：读不了；修好之后状态消失", async () => {
+        const s = await scene({"lyra/persona.md": "我是星璃。\n"}, ["lyra", "gone"]);
+        expect(await checkHealth(s.files, "gone", abort, "p:x")).toEqual({personaChanged: false, memory: ["unreadable"]});
+        // 修好：目录回来、人设还是取快照时的那份。
+        await mkdir(join(s.container, "gone"), {recursive: true});
+        await writeFile(join(s.container, "gone", "persona.md"), "我是小岛。\n");
+        const expected = await snapshotOf(s, "gone");
+        expect(await checkHealth(s.files, "gone", abort, expected)).toEqual(HEALTHY);
+    });
+
+    describe("人设指纹的登记与清理（会话装上与摘下）", () => {
+        /** 真内核里装上 `nbook.bots.memory`：`bot://` 解到真实的 bot 目录，取快照、装上、摘下都走扩展自己的路径。 */
+        async function memorySession(s: Scene, fingerprints: PersonaFingerprints) {
+            const extension = memoryExtension({files: s.files, report: () => undefined, fingerprints});
+            return createTestSession({extensions: [extension], resources: () => ({read: async () => undefined, resolve: (uri) => (uri === "bot://" ? "bots://lyra" : uri)})});
+        }
+
+        test("取快照时登记、会话摘下时清掉；重启后装上的会话按日志里的快照补登记（磁盘上后来改的人设不算），不沿用摘下前的表", async () => {
+            const s = await scene({"lyra/persona.md": "我是星璃。\n"});
+            const fingerprints = new PersonaFingerprints();
+            const session = await memorySession(s, fingerprints);
+            const snapshotFingerprint = fingerprintOf(render(await s.run("lyra")).persona);
+            expect(fingerprints.get(session.id)).toBe(snapshotFingerprint);
+
+            await session.close();
+            expect(fingerprints.get(session.id)).toBeUndefined();
+
+            // 摘下期间人设被改：重新装上时登记的是日志里取快照那一刻的指纹，所以现读磁盘会报人设已变。
+            await writeFile(join(s.container, "lyra", "persona.md"), "我是新的星璃。\n");
+            await session.reopen();
+            expect(fingerprints.get(session.id)).toBe(snapshotFingerprint);
+            expect(await checkHealth(s.files, "lyra", abort, fingerprints.get(session.id))).toEqual({personaChanged: true, memory: []});
+            await session.close();
+            expect(fingerprints.get(session.id)).toBeUndefined();
+        });
+
+        test("指纹按现行的槽格式算：固定的人设正文与地址对应固定的槽文字与指纹（改了人设槽的渲染格式，已有会话的指纹就全对不上，这条先失败）", async () => {
+            const s = await scene({"lyra/persona.md": "我是星璃。\n"});
+            const slot = render(await s.run("lyra")).persona;
+            expect(slot).toBe("<persona source=\"bot://persona.md\">\n我是星璃。\n\n</persona>");
+            expect(fingerprintOf(slot)).toBe("p:9b3eb7cc59c5b635edb677d47fb1785697f0b4f0c8137208acff89e9d0b48def");
+        });
+    });
+
+    describe("跟踪", () => {
+        /** 门面的替身：只给订阅（日志帧与状态帧）；`emit` 把帧交给订阅者。 */
+        function fakeAgent(): {readonly service: AgentService; emit(frame: unknown): void; subscribers(): number} {
+            const listeners = new Set<(frame: unknown) => void>();
+            return {
+                service: {session: () => ({subscribe: (listener: (frame: unknown) => void) => {
+                    listeners.add(listener);
+                    return () => listeners.delete(listener);
+                }})} as unknown as AgentService,
+                emit: (frame) => listeners.forEach((listener) => listener(frame)),
+                subscribers: () => listeners.size,
+            };
+        }
+        const logFrame = (type: string) => ({type: "log", event: {type, seq: 1}});
+        const statusFrame = (state: string) => ({type: "status", status: {state}, afterSeq: 1});
+
+        /**
+         * 数 `bots://lyra` 这个目录被读了几次（每次检查读它一次），并记同一时刻在读的最多几次。`hold` 为真时第一次检查停在这次读上，
+         * 直到 `release()`：用来在检查在途时制造又一次触发。
+         */
+        function counting(files: WorkspaceFiles, hold = false): {readonly files: WorkspaceFiles; checks(): number; maxInflight(): number; release(): void; failWith(error: Error | null): void} {
+            let checks = 0;
+            let inflight = 0;
+            let max = 0;
+            let release = (): void => undefined;
+            let failure: Error | null = null;
+            const gate = hold ? new Promise<void>((resolve) => {
+                release = resolve;
+            }) : null;
+            return {
+                files: new Proxy(files, {get(target, key, receiver) {
+                    if (key !== "readPath") return Reflect.get(target, key, receiver);
+                    return async (address: string, options: never) => {
+                        if (address !== "bots://lyra") return target.readPath(address, options);
+                        checks += 1;
+                        inflight += 1;
+                        max = Math.max(max, inflight);
+                        try {
+                            if (checks === 1 && gate !== null) await gate;
+                            // 文件服务读盘时出了意外的错（不是“读不了”的返回码，而是抛出）。
+                            if (failure !== null) throw failure;
+                            return await target.readPath(address, options);
+                        } finally {
+                            inflight -= 1;
+                        }
+                    };
+                }}),
+                checks: () => checks,
+                maxInflight: () => max,
+                release: () => release(),
+                failWith: (error) => {
+                    failure = error;
+                },
+            };
+        }
+
+        async function tracked(layout: Readonly<Record<string, string>>, hold = false) {
+            const s = await scene(layout);
+            const fingerprints = new PersonaFingerprints();
+            const clock = new ManualClock();
+            const agent = fakeAgent();
+            const spy = counting(s.files, hold);
+            const reports: string[] = [];
+            let changed = 0;
+            const tracker = new HealthTracker({agent: agent.service, files: spy.files, clock, container: s.container, fingerprints, report: (code) => void reports.push(code), changed: () => {
+                changed += 1;
+            }});
+            return {s, fingerprints, clock, agent, tracker, spy, reports, changes: () => changed};
+        }
+
+        test("触发之后等合并窗口再读：一阵触发只查一次；日志帧 reloaded、contextCleared、compaction 与一轮结束的状态帧都触发，别的帧不触发", async () => {
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"});
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.tracker.track("lyra");
+            t.clock.advance(HEALTH_DEBOUNCE_MS - 1);
+            expect(t.spy.checks()).toBe(0);
+            t.clock.advance(1);
+            await waitUntil("第一次检查", () => t.spy.checks() === 1);
+
+            for (const frame of [logFrame("reloaded"), logFrame("contextCleared"), logFrame("compaction"), statusFrame("idle")]) {
+                const before = t.spy.checks();
+                // 一阵触发（同一窗口里五次）并成一次。
+                for (let count = 0; count < 5; count += 1) t.agent.emit(frame);
+                t.clock.advance(HEALTH_DEBOUNCE_MS);
+                await waitUntil("这一帧触发了检查", () => t.spy.checks() === before + 1);
+            }
+            const quiet = t.spy.checks();
+            for (const frame of [logFrame("assistant"), statusFrame("running"), {type: "diagnostic"}]) t.agent.emit(frame);
+            t.clock.advance(HEALTH_DEBOUNCE_MS * 5);
+            expect(t.spy.checks()).toBe(quiet);
+            t.tracker.stop();
+        });
+
+        test("检查在途时又来的触发并成随后的一次重查（单飞）：同一时刻在途的检查不超过一个", async () => {
+            // 第一次检查停在读盘上，期间窗口再次到期：没有守卫时第二次会并发去读，旧检查晚结束还会把新结果盖掉。
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"}, true);
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.tracker.track("lyra");
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("第一次检查在读盘", () => t.spy.checks() === 1);
+            t.agent.emit(statusFrame("idle"));
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            // 窗口到期、触发已经交到 #run：给它几轮微任务，仍只有那一次在读。
+            for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+            expect(t.spy.checks()).toBe(1);
+            t.spy.release();
+            await waitUntil("放行后恰好再查一次", () => t.spy.checks() === 2);
+            t.clock.advance(HEALTH_DEBOUNCE_MS * 3);
+            expect(t.spy.checks()).toBe(2);
+            expect(t.spy.maxInflight()).toBe(1);
+            t.tracker.stop();
+        });
+
+        test("登记指纹触发重查：人设已变在 /reload 取到新快照后消失；状态变了才通知，没变不通知", async () => {
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"});
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.tracker.track("lyra");
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("第一次检查", () => t.spy.checks() === 1);
+            expect(t.tracker.item("lyra")).toEqual(HEALTHY);
+            expect(t.changes()).toBe(0);
+
+            await writeFile(join(t.s.container, "lyra", "persona.md"), "我是新的星璃。\n");
+            t.agent.emit(statusFrame("idle"));
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("人设已变", () => t.tracker.item("lyra").personaChanged);
+            expect(t.changes()).toBe(1);
+
+            // 同样的状态再查一次：不再通知。
+            t.agent.emit(statusFrame("idle"));
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("又查了一次", () => t.spy.checks() === 3);
+            expect(t.changes()).toBe(1);
+
+            // 取了新快照：会话登记新指纹，触发重查，提醒消失。
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("人设已变消失", () => !t.tracker.item("lyra").personaChanged);
+            expect(t.changes()).toBe(2);
+            t.tracker.stop();
+        });
+
+        test("bot 目录里人设与 memory/ 下的文件变动触发重查（真实监视）", async () => {
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"});
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.tracker.track("lyra");
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("第一次检查", () => t.spy.checks() === 1);
+
+            await writeFile(join(t.s.container, "lyra", "persona.md"), "我是新的星璃。\n");
+            await waitUntil("人设变动触发了检查", () => {
+                t.clock.advance(HEALTH_DEBOUNCE_MS);
+                return t.tracker.item("lyra").personaChanged;
+            });
+            await mkdir(join(t.s.container, "lyra", "memory", "sub"), {recursive: true});
+            await writeFile(join(t.s.container, "lyra", "memory", "sub", "a.md"), "---\nalwaysLoad: [\n---\n");
+            await waitUntil("memory 下的新文件触发了检查", () => {
+                t.clock.advance(HEALTH_DEBOUNCE_MS);
+                return t.tracker.item("lyra").memory.includes("frontmatter");
+            });
+            t.tracker.stop();
+        });
+
+        test("检查自己失败（读盘抛出意外的错）：写 bots.health-check-failed、提醒保持上一次的状态且不通知；读盘恢复后的下一次检查照常更新", async () => {
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"});
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.tracker.track("lyra");
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("第一次检查", () => t.spy.checks() === 1);
+            await writeFile(join(t.s.container, "lyra", "persona.md"), "我是新的星璃。\n");
+            t.agent.emit(statusFrame("idle"));
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("人设已变", () => t.tracker.item("lyra").personaChanged);
+            const changes = t.changes();
+            expect(t.reports).toEqual([]);
+
+            t.spy.failWith(new Error("磁盘出错了"));
+            t.agent.emit(statusFrame("idle"));
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("检查失败写了诊断", () => t.reports.length === 1);
+            expect(t.reports).toEqual(["health-check-failed"]);
+            // 保持上一次：不是退回“没有问题”，也没有状态变化的通知。
+            expect(t.tracker.item("lyra")).toEqual({personaChanged: true, memory: []});
+            expect(t.changes()).toBe(changes);
+
+            // 读盘好了：这一次的结果照常取代旧的（取了新快照，人设已变消失）。
+            t.spy.failWith(null);
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("恢复后更新", () => !t.tracker.item("lyra").personaChanged);
+            expect(t.reports).toEqual(["health-check-failed"]);
+            t.tracker.stop();
+        });
+
+        test("监视 bot 目录失败（目录不在）：写 bots.health-watch-failed，仍靠别的触发刷新，检查照常读出“读不了”", async () => {
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"});
+            await rm(join(t.s.container, "lyra"), {recursive: true, force: true});
+            t.tracker.track("lyra");
+            expect(t.reports).toEqual(["health-watch-failed"]);
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("检查读出读不了", () => t.tracker.item("lyra").memory.includes("unreadable"));
+            t.tracker.stop();
+        });
+
+        test("哪些变动算：人设与 memory/ 下的（不分大小写、含反斜杠路径），头像与创建凭据不算；平台没给文件名时算", () => {
+            for (const name of ["persona.md", "Persona.md", "memory", "memory/a.md", "MEMORY\\sub\\a.md", null]) expect(isRelevantChange(name)).toBe(true);
+            for (const name of ["avatar.webp", "avatar-user.png", ".created.json", "persona.md.bak", "memories/a.md"]) expect(isRelevantChange(name)).toBe(false);
+        });
+
+        test("放掉持有：不再订阅、不再监视，状态回到没有问题并通知；重复 track 不重复订阅", async () => {
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"});
+            t.fingerprints.record("bot-lyra", "旧人设");
+            t.tracker.track("lyra");
+            t.tracker.track("lyra");
+            expect(t.agent.subscribers()).toBe(1);
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("人设已变", () => t.tracker.item("lyra").personaChanged);
+            const changes = t.changes();
+            t.tracker.untrack("lyra");
+            expect(t.agent.subscribers()).toBe(0);
+            expect(t.tracker.item("lyra")).toEqual(HEALTHY);
+            expect(t.changes()).toBe(changes + 1);
+            const before = t.spy.checks();
+            t.agent.emit(statusFrame("idle"));
+            t.clock.advance(HEALTH_DEBOUNCE_MS * 3);
+            expect(t.spy.checks()).toBe(before);
+        });
     });
 });

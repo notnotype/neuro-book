@@ -278,6 +278,8 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         const again = await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]});
         const unchanged = await run(AGENT_TOOL_IDS.write, {title: "原样交回", version: versionIn(again), edits: [{op: "set", entry: xia, field: "text[b1]", value: '她的性格 <V of="character.性格">"冷静"</V>。'}]});
         expect([unchanged.status, unchanged.text]).toEqual([undefined, "作品：book｜主文字没有改动：去掉读到的值以后与现在相同，没有写入。"]);
+        // 界面靠 details.unchanged 画“设定没有改动”（canon/agent-tools 输出 11），并用 project 判断是不是窗口绑定的那本书。
+        expect(unchanged.details).toMatchObject({unchanged: true, project: expect.any(String)});
         expect(versionIn(await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]}))).toBe(versionIn(again));
         await close();
     }, 60_000);
@@ -528,6 +530,11 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         expect(below.text).toContain("星瑕 [人物]");
         const reverted = await run(AGENT_TOOL_IDS.write, {title: "撤回", revert: {revision: (created.details as {revision: string}).revision}});
         expect(reverted.text).toStartWith("作品：book｜已还原：");
+        // 写入与还原的成功结果在 details 里带被写的那本书的项目 id（输出 29），对话里的结果行拿它与窗口绑定的书比；读取的结果不带。
+        const projectOf = (result: {details?: unknown}): unknown => (result.details as {project?: unknown}).project;
+        expect(typeof projectOf(created)).toBe("string");
+        expect(projectOf(reverted)).toBe(projectOf(created));
+        expect(top.details).not.toHaveProperty("project");
         expect((await run(AGENT_TOOL_IDS.tree, {})).text).toContain("这一层没有条目");
         await close();
         const lonely = await scene(null);

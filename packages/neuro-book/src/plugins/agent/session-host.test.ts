@@ -46,7 +46,7 @@ import type {AgentWorld, SessionsClient} from "./testing/world";
 import {createAgentActivity} from "./web/activity";
 import {createContactOpener} from "./web/contact-opener";
 import type {ContactOpener} from "./web/contact-opener";
-import type {OwnerContact, OwnerContactsState, SessionOwnerProvider} from "./shared/contracts";
+import type {OwnerContact, OwnerContactsState, OwnerReminder, SessionOwnerProvider} from "./shared/contracts";
 import {agentBrowserPlugin} from "./web/plugin";
 import {createRecentSessions, createSessionList} from "./web/session-list";
 import {agentCatalogs} from "./web/text";
@@ -1257,8 +1257,11 @@ describe("审批与提问（输出 10–14）", () => {
         await until("预览", () => approvals(h.ctx()).every((item) => item.preview.state === "ready"));
         expect(h.ctx().run.status).toBe("waiting");
         const [first, second, third] = approvals(h.ctx());
-        expect(first).toMatchObject({tool: "write", preview: {files: [{kind: "diff", before: "", after: "一的内容"}]}});
-        expect(third).toMatchObject({tool: "shell", args: {command: "touch 三"}, preview: {files: []}});
+        // 显示名之外带完整的工具 id：视图按它选画法（插件的工具可以叫 write、shell）；没有卡片实现时不带标题与一句话。
+        expect(first).toMatchObject({tool: "write", toolId: "nbook.agent.write", preview: {files: [{kind: "diff", before: "", after: "一的内容"}]}});
+        expect(third).toMatchObject({tool: "shell", toolId: "nbook.agent.shell", args: {command: "touch 三"}, preview: {files: []}});
+        expect(first).not.toHaveProperty("title");
+        expect(first).not.toHaveProperty("summary");
 
         h.host.act({type: "input.submit", batchKey: first!.id, resolutions: {kind: "approval", decision: "allow"}});
         h.host.act({type: "input.submit", batchKey: second!.id, resolutions: {kind: "approval", decision: "deny", note: "这个不要"}});
@@ -1268,6 +1271,26 @@ describe("审批与提问（输出 10–14）", () => {
         const calls = assistants(h.ctx().messages)[0]!.toolCalls;
         expect(calls.map((call) => call.status)).toEqual(["success", "denied", "denied"]);
         expect(JSON.stringify(endpoint.requests.at(-1)!.messages)).toContain("这个不要");
+    });
+
+    test("卡片实现给了审批文字：待批准事项带标题与一句话，用工具 id 和参数问，只问给了的那个工具", async () => {
+        const w = await world();
+        const asked: Array<{toolId: string; args: unknown}> = [];
+        const h = await started(w, {approvalCard: (toolId, args) => {
+            asked.push({toolId, args});
+            return toolId === "nbook.agent.write" ? {title: "写文件卡", summary: "写了一个文件"} : undefined;
+        }});
+        endpoint.script({tools: [{tool: "write", args: {path: "profile://一.md", content: "一的内容"}}, {tool: "shell", args: {command: "touch 三"}}]}, "处理完了");
+        h.host.act({type: "composer.submit", text: "写一个文件", delivery: "prompt"});
+        await until("两个审批", () => approvals(h.ctx()).length === 2);
+        const [write, shell] = approvals(h.ctx());
+        expect(write).toMatchObject({toolId: "nbook.agent.write", title: "写文件卡", summary: "写了一个文件"});
+        expect(shell).toMatchObject({toolId: "nbook.agent.shell"});
+        expect(shell).not.toHaveProperty("title");
+        expect(asked).toContainEqual({toolId: "nbook.agent.write", args: {path: "profile://一.md", content: "一的内容"}});
+        h.host.act({type: "input.submit", batchKey: write!.id, resolutions: {kind: "approval", decision: "deny"}});
+        h.host.act({type: "input.submit", batchKey: shell!.id, resolutions: {kind: "approval", decision: "deny"}});
+        await idle(h);
     });
 
     test("别的窗口先答了：向导跟着消失；答复撞上 already-answered 不报错", async () => {
@@ -3610,6 +3633,234 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         ]);
         expect(h.ctx().composer.notice).toBeUndefined();
         expect(h.host.sessionId.value).toBe(ownedId);
+    });
+
+    describe("归属插件给的提醒（conversation.md 输出 74）", () => {
+        const persona = {id: "persona", text: "人设改过了", action: {kind: "reload" as const, label: "应用"}};
+
+        /** 归属表加上测试改得动的提醒；`reminders` 在计算里读 `ref`，同真实提供者。 */
+        async function withReminders(w: AgentWorld, list: {readonly value: readonly OwnerReminder[]}): Promise<SessionOwners> {
+            return {...await ownersFor(w, {lyra: {name: "星璃"}}), reminders: () => list.value};
+        }
+        const reminderLines = (h: Harness) => (h.ctx().reminders ?? []).map((item) => [item.id, item.text, item.action?.label ?? null]);
+
+        test("bot 的会话上显示提醒，普通会话上没有；去掉之后 ctx 里也没有", async () => {
+            const w = await world();
+            const ownedId = await ownedSession(w);
+            const plainId = (await started(w)).host.sessionId.value!;
+            const list = shallowRef<readonly OwnerReminder[]>([persona]);
+            const h = await harness(w, {owners: await withReminders(w, list)});
+            await h.host.open(ownedId);
+            await until("提醒", () => reminderLines(h).length === 1 || undefined);
+            expect(reminderLines(h)).toEqual([["persona", "人设改过了", "应用"]]);
+            expect(h.ctx().reminders![0]!.action).toEqual({label: "应用"});
+
+            list.value = [];
+            await until("没有了", () => h.ctx().reminders === undefined || undefined);
+
+            list.value = [persona];
+            await h.host.open(plainId);
+            await until("普通会话", () => h.ctx().session?.id === plainId && h.ctx().availability.status === "ready");
+            expect(h.ctx().reminders).toBeUndefined();
+        });
+
+        test("点动作走重新载入：消息流多一条重取的线，输入框里正写着的话不动、没有说明；提醒去掉之前它进行中显示忙碌、不重复触发", async () => {
+            const w = await world();
+            const ownedId = await ownedSession(w);
+            const window = await w.window("sh-reminder-gate");
+            const runs: string[] = [];
+            const release = Promise.withResolvers<void>();
+            const gated = new Proxy(window.client, {get(target, key, receiver) {
+                if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+                return async (input: {commandId: string; name: string}) => {
+                    runs.push(input.name);
+                    await release.promise;
+                    return target.runSlashCommand(input as never);
+                };
+            }}) as SessionsClient;
+            const list = shallowRef<readonly OwnerReminder[]>([persona]);
+            const h = await harness(w, {owners: await withReminders(w, list), remote: gated});
+            await h.host.open(ownedId);
+            await until("提醒", () => reminderLines(h).length === 1 || undefined);
+            h.host.act({type: "composer.fill", text: "写到一半的话"});
+
+            h.host.act({type: "reminder.act", id: "persona"});
+            await until("忙碌", () => h.ctx().reminders?.[0]?.action?.busy === true || undefined);
+            h.host.act({type: "reminder.act", id: "persona"});
+            release.resolve();
+            await until("线", () => h.ctx().messages.some((message) => message.kind === "system" && message.source === "reloaded") || undefined);
+            expect(runs).toEqual(["reload"]);
+            expect(h.ctx().composer.draft.text).toBe("写到一半的话");
+            expect(h.ctx().composer.notice).toBeUndefined();
+            // 服务端受理了、提醒还在（检查结果没回来）：忙碌不放开，再点不会写第二条线。
+            await idle(h);
+            expect(h.ctx().reminders?.[0]?.action?.busy).toBe(true);
+            h.host.act({type: "reminder.act", id: "persona"});
+            await idle(h);
+            expect(runs).toEqual(["reload"]);
+            expect(h.ctx().messages.filter((message) => message.kind === "system" && message.source === "reloaded")).toHaveLength(1);
+            // 提醒消失（人设对上了）：忙碌到此为止；再出现是新的一次，按钮可点。
+            list.value = [];
+            await until("没有了", () => h.ctx().reminders === undefined || undefined);
+            list.value = [persona];
+            await until("再出现", () => h.ctx().reminders?.[0]?.action?.busy === undefined && h.ctx().reminders?.length === 1 || undefined);
+
+            // 没有这个 id 的提醒：什么也不做。
+            h.host.act({type: "reminder.act", id: "nothing"});
+            h.host.act({type: "reminder.act", id: "persona-gone"});
+            expect(runs).toEqual(["reload"]);
+        });
+
+        test("忙碌按会话记：两个 bot 的提醒 id 相同，一个在飞着不让另一个显示忙碌、不吞它的点击；切回去仍在忙", async () => {
+            const w = await world();
+            const lyraId = await ownedSession(w, "lyra");
+            const vegaId = await ownedSession(w, "vega");
+            const window = await w.window("sh-reminder-two");
+            const runs: string[] = [];
+            const release = Promise.withResolvers<void>();
+            const gated = new Proxy(window.client, {get(target, key, receiver) {
+                if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+                return async (input: {commandId: string; name: string; sessionId?: string}) => {
+                    runs.push(`${input.name}`);
+                    if (runs.length === 1) await release.promise;
+                    return target.runSlashCommand(input as never);
+                };
+            }}) as SessionsClient;
+            const lists = new Map<string, ReturnType<typeof shallowRef<readonly OwnerReminder[]>>>([["lyra", shallowRef([persona])], ["vega", shallowRef([persona])]]);
+            const owners: SessionOwners = {...await ownersFor(w, {lyra: {name: "星璃"}, vega: {name: "织女"}}), reminders: (owner) => lists.get(owner.id)?.value ?? []};
+            const h = await harness(w, {owners, remote: gated});
+            await h.host.open(lyraId);
+            await until("星璃的提醒", () => h.ctx().session?.id === lyraId && reminderLines(h).length === 1 || undefined);
+            h.host.act({type: "reminder.act", id: "persona"});
+            await until("忙碌", () => h.ctx().reminders?.[0]?.action?.busy === true || undefined);
+
+            await h.host.open(vegaId);
+            await until("织女的提醒", () => h.ctx().session?.id === vegaId && reminderLines(h).length === 1 || undefined);
+            expect(h.ctx().reminders![0]!.action?.busy).toBeUndefined();
+            h.host.act({type: "reminder.act", id: "persona"});
+            await until("织女也在忙", () => h.ctx().reminders?.[0]?.action?.busy === true || undefined);
+            expect(runs).toEqual(["reload", "reload"]);
+
+            await h.host.open(lyraId);
+            await until("切回星璃", () => h.ctx().session?.id === lyraId && reminderLines(h).length === 1 || undefined);
+            expect(h.ctx().reminders![0]!.action?.busy).toBe(true);
+            release.resolve();
+            lists.get("lyra")!.value = [];
+            await until("星璃没有了", () => h.ctx().reminders === undefined || undefined);
+        });
+
+        test("受理了而提醒一直不消失：到时限放开忙碌并说明没有生效，可以再点", async () => {
+            const w = await world();
+            const ownedId = await ownedSession(w);
+            const list = shallowRef<readonly OwnerReminder[]>([persona]);
+            const h = await harness(w, {owners: await withReminders(w, list)});
+            await h.host.open(ownedId);
+            await until("提醒", () => reminderLines(h).length === 1 || undefined);
+            h.host.act({type: "reminder.act", id: "persona"});
+            await until("线", () => h.ctx().messages.some((message) => message.kind === "system" && message.source === "reloaded") || undefined);
+            expect(h.ctx().reminders![0]!.action?.busy).toBe(true);
+            expect(h.ctx().composer.notice).toBeUndefined();
+
+            w.settings.clock.advance(14_000);
+            expect(h.ctx().reminders![0]!.action?.busy).toBe(true);
+            w.settings.clock.advance(1_001);
+            await until("放开", () => h.ctx().reminders?.[0]?.action?.busy === undefined || undefined);
+            expect(h.ctx().composer.notice).toMatchObject({key: "conversation.reload.noEffect"});
+        });
+
+        test("点动作结果未知：说明让人再点一次（不让人去输 /reload）、输入框不动，再点用同一个指令 id、只写一条线；read-only 按只读说明、输入框不放回 /reload", async () => {
+            const w = await world();
+            const ownedId = await ownedSession(w);
+            const window = await w.window("sh-reminder-outcomes");
+            const outcomes: (string | null)[] = ["unknown-outcome", null, "read-only"];
+            const seen: string[] = [];
+            const gated = new Proxy(window.client, {get(target, key, receiver) {
+                if (key !== "runSlashCommand") return Reflect.get(target, key, receiver);
+                return async (input: {commandId: string; name: string}) => {
+                    seen.push(input.commandId);
+                    const code = outcomes.shift();
+                    return code === null || code === undefined ? target.runSlashCommand(input as never) : code === "unknown-outcome" ? {ok: false, code} : {ok: false, code: "slash-command-rejected", detail: {code}};
+                };
+            }}) as SessionsClient;
+            const list = shallowRef<readonly OwnerReminder[]>([persona]);
+            const h = await harness(w, {owners: await withReminders(w, list), remote: gated});
+            await h.host.open(ownedId);
+            await until("提醒", () => reminderLines(h).length === 1 || undefined);
+            h.host.act({type: "composer.fill", text: "写到一半的话"});
+            const noticeKey = () => (h.ctx().composer.notice as {key?: string} | undefined)?.key;
+
+            h.host.act({type: "reminder.act", id: "persona"});
+            await until("结果未知", () => noticeKey() === "conversation.reload.unknownAction" || undefined);
+            expect(h.ctx().composer.draft.text).toBe("写到一半的话");
+            // 不受理：马上放开，能再点。
+            expect(h.ctx().reminders![0]!.action?.busy).toBeUndefined();
+
+            h.host.act({type: "reminder.act", id: "persona"});
+            await until("线", () => h.ctx().messages.some((message) => message.kind === "system" && message.source === "reloaded") || undefined);
+            expect(seen).toHaveLength(2);
+            expect(seen[1]).toBe(seen[0]);
+            list.value = [];
+            await until("没有了", () => h.ctx().reminders === undefined || undefined);
+
+            list.value = [persona];
+            await until("再出现", () => reminderLines(h).length === 1 || undefined);
+            h.host.act({type: "reminder.act", id: "persona"});
+            await until("只读", () => noticeKey() === "conversation.reject.readOnly" || undefined);
+            expect(h.ctx().composer.draft.text).toBe("写到一半的话");
+            expect(seen[2]).not.toBe(seen[1]);
+            expect(h.ctx().reminders![0]!.action?.busy).toBeUndefined();
+        });
+
+        test("提供者抛错：当作没有提醒，同一个错只记一次诊断；提供者恢复后提醒回来，再出错再记", async () => {
+            const w = await world();
+            const ownedId = await ownedSession(w);
+            const reported: string[] = [];
+            // 提供者读响应式状态，同真实提供者：状态变了 ctx 才重算。
+            const failure = shallowRef<string | null>("检查服务没起来");
+            const owners: SessionOwners = {...await ownersFor(w, {lyra: {name: "星璃"}}), reminders: () => {
+                if (failure.value !== null) throw new Error(failure.value);
+                return [persona];
+            }};
+            const h = await harness(w, {owners, report: (code, message) => void reported.push(`${code}: ${message}`)});
+            await h.host.open(ownedId);
+            await until("就绪", () => h.ctx().session?.id === ownedId && h.ctx().availability.status === "ready" || undefined);
+            // 多次重算（输入框的话、通知都会让 ctx 重算）也只记一次。
+            for (const text of ["一", "一二", "一二三"]) h.host.act({type: "composer.fill", text});
+            await idle(h);
+            expect(h.ctx().reminders).toBeUndefined();
+            expect(reported).toEqual(["conversation-reminders-failed: reminders of test.agent-probe/lyra: 检查服务没起来"]);
+
+            failure.value = null;
+            await until("恢复", () => reminderLines(h).length === 1 || undefined);
+            failure.value = "又坏了";
+            await until("再记", () => h.ctx().reminders === undefined && reported.length === 2 || undefined);
+            expect(reported[1]).toBe("conversation-reminders-failed: reminders of test.agent-probe/lyra: 又坏了");
+        });
+
+        test("运行中：提醒照常显示、动作禁用；点了被拒时给 /reload 的说明，输入框的话不动、没有线；运行结束后动作可用", async () => {
+            const w = await world();
+            const ownedId = await ownedSession(w);
+            const list = shallowRef<readonly OwnerReminder[]>([persona]);
+            const h = await harness(w, {owners: await withReminders(w, list)});
+            await h.host.open(ownedId);
+            await until("提醒", () => reminderLines(h).length === 1 || undefined);
+            const hold = endpoint.hold();
+            endpoint.script("答一");
+            h.host.act({type: "composer.submit", text: "第一问", delivery: "prompt"});
+            await hold.arrived;
+            await until("禁用", () => h.ctx().reminders?.[0]?.action?.disabled === true || undefined);
+            expect(reminderLines(h)).toEqual([["persona", "人设改过了", "应用"]]);
+
+            h.host.act({type: "composer.fill", text: "运行中写的"});
+            h.host.act({type: "reminder.act", id: "persona"});
+            await until("被拒", () => h.ctx().composer.notice !== undefined);
+            expect(h.ctx().composer.notice).toMatchObject({key: "conversation.reload.running"});
+            expect(h.ctx().composer.draft.text).toBe("运行中写的");
+            hold.release();
+            await idle(h);
+            expect(h.ctx().messages.filter((message) => message.kind === "system" && message.source === "reloaded")).toHaveLength(0);
+            await until("可用", () => h.ctx().reminders?.[0]?.action?.disabled === undefined || undefined);
+        }, 40_000);
     });
 
     test("bot 的 /clear 没有会话时不新建、说明还没有对话；结果未知只说明、文字不放回，再执行一次用同一个指令 id；read-only 与别的码各按自己的文案说明并放回", async () => {

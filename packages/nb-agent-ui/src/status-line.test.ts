@@ -5,7 +5,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {collapsedItems, moveStatusItem, resolveStatusLine, shiftStatusItem, statusLineCatalog, toggleStatusItem} from "./status-line";
+import {collapsedItems, hostReminderRoom, moveStatusItem, resolveStatusLine, shiftStatusItem, statusLineCatalog, toggleStatusItem} from "./status-line";
 import type {StatusLineItem, StatusLineSetting} from "./status-line";
 
 const plugin = (id: string, side: "left" | "right", defaultVisible = false): StatusLineItem => ({id, side, title: id, defaultVisible, source: "x.words"});
@@ -151,5 +151,30 @@ describe("窄时收项", () => {
         expect(collapse({context: 40}, {cost: 50}, 175, 70)).toEqual(["cost"]);
         // 没有提醒：40 + 50 + 1 个间距 8 = 98
         expect(collapse({context: 40}, {cost: 50}, 98)).toEqual([]);
+    });
+});
+
+describe("宿主提醒分到的宽度", () => {
+    const room = (patch: Partial<Parameters<typeof hostReminderRoom>[0]>) => hostReminderRoom({barWidth: 300, padding: 24, gap: 6, moreWidth: 16, keep: 60, fixed: 0, natural: 200, floor: 120, ...patch});
+
+    it("数据项让出剩下的：左边第一项、“…”与间距之外都给宿主提醒，放得下就给自然宽度", () => {
+        // 300 - 24 - 间距 6 - “…”16 - 左边第一项 60 与它后面的间距 6 = 188
+        expect(room({})).toBe(188);
+        expect(room({natural: 150})).toBe(150);
+    });
+
+    it("断线、等重发这类提醒按自然宽度先留出，宿主提醒只拿剩下的", () => {
+        expect(room({fixed: 60})).toBe(128);
+    });
+
+    it("左边第一项很宽时宿主提醒也不被挤成 0 宽：不低于 floor，收项再把那一项收掉", () => {
+        expect(room({keep: 150})).toBe(120);
+        expect(room({keep: 400})).toBe(120);
+    });
+
+    it("floor 不超过整行真正剩下的：断线等提醒占去大半时只给剩下的，不为负", () => {
+        // 整行 300 - 24 - 6 - 16 - 190 = 64
+        expect(room({keep: 150, fixed: 190})).toBe(64);
+        expect(room({keep: 150, fixed: 400})).toBe(0);
     });
 });

@@ -290,6 +290,7 @@ const orchestrationTool = (
     errors: errorsFor(codes),
     global: {object: CANON_OBJECT, method: methodName},
     version: "1",
+    book: true,
     effect,
     concurrency: effect === "read" ? "shared" : "exclusive",
     group: "设定",

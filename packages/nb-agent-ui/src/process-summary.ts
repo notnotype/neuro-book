@@ -38,8 +38,10 @@ export function describeChain(summary: ChainSummary): ProcessDescription {
     if (files !== null) {
         parts.push(files);
     }
+    // 渲染器自己的一句（“改了设定”）与文件数并列；“另有”只在前面已经有话时才说。
+    parts.push(...summary.phrases);
     if (summary.others > 0) {
-        parts.push(agentRef(files === null ? "process.actions" : "process.others", {count: summary.others}));
+        parts.push(agentRef(files === null && summary.phrases.length === 0 ? "process.actions" : "process.others", {count: summary.others}));
     }
     if (parts.length === 0) {
         parts.push(agentRef("process.fallback"));
@@ -70,6 +72,7 @@ export function describeTurn(metrics: TurnMetrics): ProcessDescription {
     if (files !== null) {
         parts.push(files);
     }
+    parts.push(...metrics.phrases);
     return {parts, alert: failedAlert(metrics.failed)};
 }
 

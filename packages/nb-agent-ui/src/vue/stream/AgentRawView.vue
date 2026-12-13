@@ -6,7 +6,7 @@ import type {
     AssistantMessageView,
     MessageView,
 } from "../../types";
-import type {AgentViewRegistry} from "../../registry";
+import {rendererLabel, type AgentViewRegistry} from "../../registry";
 import {textLines} from "../../tool-detail-lines";
 import {firstLine, formatClock} from "../../format";
 import {formatCost} from "../../process-summary";
@@ -146,7 +146,7 @@ function usageLine(message: AssistantMessageView): string {
                         :class="{'acv-raw__nested': item !== call}"
                         :running-label="t('turn.running')"
                         :icon="props.registry.resolveTool(item.name, item.toolId).icon"
-                        :label="text(props.registry.resolveTool(item.name, item.toolId).label)"
+                        :label="text(rendererLabel(props.registry.resolveTool(item.name, item.toolId), item))"
                         :detail="props.registry.resolveTool(item.name, item.toolId).summary(item)"
                         :status="toolCallPhase(item.status)"
                         :expanded="openSet.isOpen(item.id)"

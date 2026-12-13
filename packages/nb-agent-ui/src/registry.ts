@@ -61,6 +61,11 @@ type ToolRendererBase = RegistryEntryBase & {
     /** 工具的动作名，例如“读取”。 */
     label: Text;
     /**
+     * 按调用写的动作名：运行中、成功、被拒、出错写得不同（例如“正在改设定”“改了设定”“没改设定”）。给了就取代 `label`，
+     * 读的地方都经 `rendererLabel(renderer, call)`；返回空串（不是 `undefined`）时这一行不写动作名。
+     */
+    labelOf?: (call: ToolCallView) => Text;
+    /**
      * 单行摘要，通常是操作对象，例如文件路径；没有合适的对象时返回空串。调用出错时也会调用，可以写出失败原因（`call.error` 可能为空：运行结束时还没有结果的调用也算出错）。
      * 同一句用在步骤行、工具组的明细与详情的代码块标签上。
      */
@@ -108,8 +113,20 @@ export type ToolRendererEntry =
          * 短语会随之变化。一组至少两次调用才成形，但同一渲染器在组里可能只有一次。
          */
         groupPhrase: (calls: readonly ToolCallView[]) => Text;
+        phrase?: never;
     })
-    | (ToolRendererBase & {category: "mutate" | "interact" | "other"; groupPhrase?: never});
+    | (ToolRendererBase & {
+        category: "mutate" | "interact" | "other";
+        groupPhrase?: never;
+        /**
+         * 折叠的过程行里本渲染器的那一句，例如“改了设定”：收到这条链里由本渲染器处理的成功调用（被拒、出错与运行中的不给），
+         * 返回 `null` 表示不写。给了它，这些调用不再算进“另有 N 次操作”；它们的 `effects` 照旧并进读改了几个文件。
+         * 不同渲染器给出相同的一句时，折叠行与整轮摘要只写一次（一个插件的几个工具各登记一个渲染器、说同一句话时不会重复）。
+         * 渲染器想把某几次成功调用排除在外（例如“没有改动”的写入），就在收到的 `calls` 里滤掉它们：滤光了返回 `null`，
+         * 那些调用仍算进“另有 N 次操作”；没滤光时被滤掉的调用与其余一起算作“已写了这句”，不再单独计数。
+         */
+        phrase?: (calls: readonly ToolCallView[]) => Text | null;
+    });
 
 /**
  * 注册表里宿主登记的组件都收到的部分（Spec“注册表”的宿主组件）。走 props 而不是注入：组件是宿主写的，签名上要看得出
@@ -347,17 +364,20 @@ function guardTool(entry: ToolRendererEntry): ToolRendererEntry {
             }
         };
     }
-    const {effects, diff} = entry;
+    const {effects, diff, labelOf} = entry;
     // 只替换函数字段，类别与 groupPhrase 的对应留在展开的 entry 里；explore 的 groupPhrase 单独再包一层。
     const common = {
         summary: guarded("summary", entry.summary, GENERIC_TOOL_RENDERER.summary),
         ...(effects === undefined ? {} : {effects: guarded("effects", effects, (): ToolEffects => ({read: [], changed: []}))}),
         ...(diff === undefined ? {} : {diff: guarded("diff", diff, () => null)}),
+        // 抛错时退回静态的动作名，这一行照常画。
+        ...(labelOf === undefined ? {} : {labelOf: guarded("labelOf", labelOf, () => entry.label)}),
     };
     if (entry.category === "explore") {
         return {...entry, ...common, groupPhrase: guarded("groupPhrase", entry.groupPhrase, (calls: readonly ToolCallView[]): Text => (agentRef("toolGroup.generic", {count: calls.length})))};
     }
-    return {...entry, ...common};
+    const {phrase} = entry;
+    return {...entry, ...common, ...(phrase === undefined ? {} : {phrase: guarded("phrase", phrase, (): Text | null => null)})};
 }
 
 /**
@@ -490,6 +510,9 @@ export function presentationOf(renderer: Pick<ToolRendererEntry, "presentation" 
         return renderer.presentation;
     }
 }
+
+/** 一次调用的动作名：渲染器按调用给了（`labelOf`）取它，否则是静态的 `label`。 */
+export const rendererLabel = (renderer: Pick<ToolRendererEntry, "label" | "labelOf">, call: ToolCallView): Text => renderer.labelOf?.(call) ?? renderer.label;
 
 /**
  * 一次调用对文件的影响（渲染器的 `effects`），读影响的地方都经它。参数只给了预览的（`argsPreview`：嵌套调用里的长字符串被内核截短）

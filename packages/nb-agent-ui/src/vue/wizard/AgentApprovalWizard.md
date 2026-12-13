@@ -9,9 +9,13 @@
 
 ## 布局与交互
 
-内容区第一行是宿主写好的“为什么问”（`item.reason`，例如“你的规则要求询问”），淡色小字，长了折行；没有就不画。视图不解释它，按什么写见 docs/specs/agent/conversation.md 输出 63。
+宿主给了一句话（`item.summary`，例如“在《雾港》里新建 人物“老陈””）时，它是内容区第一行（`data-approval-summary`），标题也取宿主给的 `item.title`；原始参数收进一行可展开的“详情”（`data-approval-details`，换事项时收回去），不删。没给就照旧。
 
-`edit`、`write` 显示预览（`DiffView`，多文件按文件分节），过大或读不了的写明原因并列出参数；`shell` 显示命令、工作目录与超时；别的工具列参数。附言框写了字就是拒绝：批准不可点，有提示。
+“为什么问”是宿主写好的一行（有一句话时在它下面，没有时是内容区第一行）（`item.reason`，例如“你的规则要求询问”），淡色小字，长了折行；没有就不画。视图不解释它，按什么写见 docs/specs/agent/conversation.md 输出 63。
+
+怎么画按 `item.toolId` 判：内置的 `nbook.agent.edit`、`nbook.agent.write`、`nbook.agent.edit-replace` 显示预览，`nbook.agent.shell` 显示命令；显示名只是工具 id 的末一段，插件的工具可以叫 `shell`、`write`，它们按“别的工具”画（标题写“调用工具 write”，列参数）。没有 `toolId` 的宿主才按显示名判（`approvalDrawing`）。
+
+`edit`、`write`（内置）显示预览（`DiffView`，多文件按文件分节），过大或读不了的写明原因并列出参数；`shell` 显示命令、工作目录与超时；别的工具列参数。附言框写了字就是拒绝：批准不可点，有提示。
 
 代码里调的工具（事项带 `within`，例如 eval 里的 `tool.write`）：标题前写明是哪个工具里的调用（“eval 里的调用：修改文件”）；预览、按钮、批量与“第几个”照旧。
 
@@ -27,9 +31,9 @@
 
 ## 数据
 
-属性 `items`（`PendingApprovalView[]`，本组件读 `reason`、`remember`、`always`）、`state`（`WizardState`）；事件 `update:state`、`submit`、`denyAll`（带附言）、`collapse`。状态由 `AgentWizard` 管。
+属性 `items`（`PendingApprovalView[]`，本组件读 `toolId`、`title`、`summary`、`reason`、`remember`、`always`）、`state`（`WizardState`）；事件 `update:state`、`submit`、`denyAll`（带附言）、`collapse`。状态由 `AgentWizard` 管。
 
-测试与 e2e 用的属性：`data-approval-reason`（第一行）、`data-approval-decision`（`allow`、`allow-session`、`allow-always`、`deny`）、`data-approval-command`。
+测试与 e2e 用的属性：`data-approval-summary`（宿主给的一句话）、`data-approval-details`（原始参数的折叠行）、`data-approval-reason`、`data-approval-decision`（`allow`、`allow-session`、`allow-always`、`deny`）、`data-approval-command`。
 
 ## 隐藏通道理由
 

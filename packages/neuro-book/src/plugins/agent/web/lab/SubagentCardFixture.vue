@@ -21,7 +21,7 @@ const sample = computed(() => (kind.value === "card" ? CARD_SAMPLES : COMMAND_SA
 provide(subagentStoreKey, sampleStore(sample.value));
 // 同对话位置的组件：内置工具与子代理工具的注册表（plugin.ts）。
 const registry = createAgentViewRegistry([...builtinContributions, subagentContribution({card: SubagentCard})]);
-provide(toolActionKey, (tool) => toolActionOf(registry, tool));
+provide(toolActionKey, (tool, toolId) => toolActionOf(registry, tool, toolId));
 /** 场景的输入就是卡片的属性（Lab 能改）；读不到时用样本自己的。 */
 const cardProps = computed(() => ({...sampleProps(sample.value), ...((props.input?.props ?? {}) as object)}) as ReturnType<typeof sampleProps>);
 </script>
