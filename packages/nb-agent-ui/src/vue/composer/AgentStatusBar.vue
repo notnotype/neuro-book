@@ -395,9 +395,9 @@ const menuItems = computed<ContextMenuItem[]>(() => [
     flex: 1;
     align-items: center;
     gap: 6px;
-    /* 裁剪的边往外让一点：圆环能点，焦点环要看得见。 */
-    margin: -4px 0 -4px -4px;
-    padding: 4px 0 4px 4px;
+    /* 裁剪的边往外让一点：圆环能点，焦点环（往外 3px）与提醒动作的悬停底色（往外 4px）要看得见；四边各让 4px，内容盒的位置不变。 */
+    margin: -4px;
+    padding: 4px;
     overflow: hidden;
 }
 
@@ -453,8 +453,7 @@ const menuItems = computed<ContextMenuItem[]>(() => [
     min-width: 0;
     align-items: center;
     gap: 4px;
-    padding: 0 4px;
-    margin: 0 -4px;
+    padding: 0;
     border: 0;
     border-radius: 3px;
     background: transparent;
@@ -463,8 +462,10 @@ const menuItems = computed<ContextMenuItem[]>(() => [
     cursor: pointer;
 }
 
+/* 悬停底色用阴影往外扩 4px：不占布局宽度，量宽度与省略号都不受它影响。 */
 .acv-status__reminder-action:hover:not(.is-disabled) {
     background: var(--bg-hover);
+    box-shadow: 0 0 0 4px var(--bg-hover);
 }
 
 .acv-status__reminder-action:focus-visible {
