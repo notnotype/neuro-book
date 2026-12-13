@@ -1,7 +1,7 @@
 /**
  * 模型目录对话框（`AgentModelCatalog`）的数据与纯函数：服务商分成能用与用不了两段、按 `服务商/模型名` 三层搜索、各服务商的
  * 命中数。做法参照 OMP 的 `/models`：精确、连续子串、模糊三层，同层按默认顺序。视图类型由宿主从自己的目录映射过来
- * （nb-story 映射 nb-harness 的 `listCatalog`），本包不依赖 nb-harness 的实现。
+ * （nb-story 映射 nb-harness 的 `listCatalog`），本包不依赖 nb-harness。
  */
 
 /**

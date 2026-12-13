@@ -3,7 +3,7 @@
  * 数值的写法。纯函数，不碰远程。
  *
  * 记录由 nb-harness 的记录器产生（`kit/requests`），宿主经自己的远程层交来，并补上会话标题与后台标题会话的所属。本包不依赖
- * nb-harness 的实现，这里按结构声明同样的形状（同 `harness.ts` 的做法）；`request-trace.contract.test.ts` 用真实的记录器核对两边一致。
+ * nb-harness，这里按结构声明同样的形状（同 `harness.ts` 的做法）；`request-trace.contract.test.ts` 用真实的记录器核对两边一致。
  */
 
 /** `running` 是进行中；进程在进行中退出，下次启动时记为 `interrupted`。 */

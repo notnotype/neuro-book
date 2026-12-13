@@ -13,11 +13,11 @@ import {offendingSpecifiers, scanImports, sourceFiles, type ImportRule} from "@n
 const SOURCE_ROOT = import.meta.dir;
 const VUE_ROOT = join(SOURCE_ROOT, "vue");
 
-const CORE: ImportRule = {packages: [/^@notnotype\/nb-ui\/text$/u, /^@notnotype\/nb-harness\/kernel\/codes$/u], typeOnly: [/^vue$/u], within: SOURCE_ROOT, excluding: VUE_ROOT};
+const CORE: ImportRule = {packages: [/^@notnotype\/nb-ui\/text$/u], typeOnly: [/^vue$/u], within: SOURCE_ROOT, excluding: VUE_ROOT};
 const VUE: ImportRule = {packages: [/^vue$/u, /^@notnotype\/nb-ui(\/.*)?$/u, /^@notnotype\/nb-layout(\/vue)?$/u], within: SOURCE_ROOT};
 
 describe("包的导入", () => {
-    it("核心只导入核心自己的文件、nb-ui 的纯数据层与 nb-harness 的码表常量（不继续的码，内核与界面共用一张表），另外只许 import type 自 vue", () => {
+    it("核心只导入核心自己的文件与 nb-ui 的纯数据层，另外只许 import type 自 vue", () => {
         expect(scanImports(sourceFiles(SOURCE_ROOT, new Set(["vue"])), CORE)).toEqual([]);
     });
 

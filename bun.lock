@@ -175,12 +175,12 @@
       "name": "@notnotype/nb-agent-ui",
       "version": "0.4.0",
       "dependencies": {
-        "@notnotype/nb-harness": "workspace:^",
         "@notnotype/nb-layout": "workspace:^",
         "@notnotype/nb-ui": "workspace:^",
       },
       "devDependencies": {
         "@iconify-json/lucide": "^1.2.95",
+        "@notnotype/nb-harness": "workspace:^",
         "@notnotype/nb-profile": "workspace:^",
         "@notnotype/nb-session": "workspace:^",
         "@notnotype/neuro-book-test-support": "workspace:*",

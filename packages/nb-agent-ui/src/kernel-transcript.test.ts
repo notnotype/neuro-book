@@ -8,6 +8,7 @@ import {rm} from "node:fs/promises";
 
 import {closeSession, conv, defineExtension, defineProfile, ext} from "@notnotype/nb-harness/kernel";
 import type {AnyProfile, ApproveHook, CompactionMethodImpl, Frame, SessionApi, ToolContext} from "@notnotype/nb-harness/kernel/contracts";
+import {noContinueCodes} from "@notnotype/nb-harness/kernel/codes";
 import {loopGuard} from "@notnotype/nb-harness/kit/guards";
 import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
 import type {TestSession, TestTool} from "@notnotype/nb-harness/kernel/testing";
@@ -1095,7 +1096,8 @@ describe("继续：叶子上最后一次对话运行停在当中（conversation.
     });
 
     test("接着跑必然再失败、或按 Spec 要换说法的码不给继续：码表里的每个码", () => {
-        expect([...NO_CONTINUE_CODES].sort()).toEqual(["request-invalid", "thinking-loop", "tool-call-loop", "tools-missing"]);
+        // 内核那份是真相源（nb-agent-ui 核心不依赖 nb-harness，自己按结构写了一份）：两份相等。
+        expect([...NO_CONTINUE_CODES].sort()).toEqual([...noContinueCodes].sort());
         for (const code of NO_CONTINUE_CODES) expect(pathOf(erroredRun("local", {code})).continuable()).toBeNull();
     });
 
