@@ -42,6 +42,7 @@ import type {
     AgentTaskListNode,
     AgentToolDetail,
     AgentToolStepRow,
+    AgentRetryNotice,
     AgentTurnBlock,
     AgentUserContent,
     PlainMarkdown,
@@ -76,6 +77,7 @@ import {
     agentTaskListScenes,
     agentToolDetailScenes,
     agentToolStepRowScenes,
+    agentRetryNoticeScenes,
     agentTurnBlockScenes,
     agentUserContentScenes,
 } from "./parts.scenes";
@@ -178,6 +180,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
             return {registry: host.labAgentRegistry(), services: host.labAgentServices()};
         },
     }),
+    defineSubjectFixture<typeof AgentRetryNotice>({component: "AgentRetryNotice", scenes: agentRetryNoticeScenes, subject: agentSubject("AgentRetryNotice"), class: "w-full"}),
     defineSubjectFixture<typeof AgentFileContentDetail>({component: "AgentFileContentDetail", scenes: agentFileContentDetailScenes, subject: agentSubject("AgentFileContentDetail"), class: "w-full", runtimeProps: async () => ({services: (await import("./host")).labAgentServices()})}),
     defineSubjectFixture<typeof AgentCommandDetail>({component: "AgentCommandDetail", scenes: agentCommandDetailScenes, subject: agentSubject("AgentCommandDetail"), class: "w-full", runtimeProps: async () => ({services: (await import("./host")).labAgentServices()})}),
     defineSubjectFixture<typeof AgentMessageActions>({component: "AgentMessageActions", scenes: agentMessageActionsScenes, subject: agentSubject("AgentMessageActions"), events: ["select", "branch"]}),
