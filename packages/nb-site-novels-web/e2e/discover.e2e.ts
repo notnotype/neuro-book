@@ -80,7 +80,7 @@ test.describe("首页与搜索页的列表（输出 19）", () => {
         await arrived(page, "[data-library-grid]");
 
         await expect(page.locator("[data-discover-heading]")).toHaveText("最近更新");
-        await expect(page.locator("[data-library-total]")).toHaveText("共 8 部公开作品");
+        await expect(page.locator("[data-discover-total]")).toHaveText("共 8 部公开作品");
         await expect(page.locator("[data-work-card]")).toHaveCount(8);
         expect(listRequests(fake)[0]).toContain("sort=updated");
         await expect(page.locator("[data-discover-resume]")).toHaveCount(0);
@@ -203,7 +203,7 @@ test.describe("首页与搜索页的列表（输出 19）", () => {
         await arrived(page, "[data-library-grid]");
         await expect(page.locator("[data-discover-heading]")).toHaveText("搜索“渡口”");
         expect(lastListRequest(fake)).toContain("q=渡口");
-        await expect(page.locator("[data-library-total]")).toHaveText("找到 1 部作品");
+        await expect(page.locator("[data-discover-total]")).toHaveText("找到 1 部作品");
 
         // 标题与简介里的“渡口”各标一处；作者名不含这个词，不标。
         const card = page.locator("[data-work-card]");

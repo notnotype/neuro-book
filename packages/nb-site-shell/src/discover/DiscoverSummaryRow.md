@@ -1,5 +1,5 @@
 ---
-标签: [state:inject]
+标签: [state:local]
 ---
 
 # DiscoverSummaryRow
@@ -24,19 +24,24 @@ type DiscoverSummaryRowProps = {
     /** 结果数或“正在加载…”。 */
     summary: string;
     /** 已选条件，顺序即显示顺序；搜索词不在其中，它写在页面标题里。 */
-    chips: readonly DiscoverChip[];
+    chips: readonly DiscoverChip<Id>[];
     /** 有任何条件（含只有搜索词）时才显示“清除筛选”。 */
     clearable: boolean;
+    /** 芯片组的读屏名称。 */
+    chipsLabel: string;
+    /** “清除筛选”按钮的文字。 */
+    clearLabel: string;
 };
 
+/** 芯片的 id 由调用方定（组件泛型 `Id extends string`），移除时原样交回。 */
+type DiscoverChip<Id extends string = string> = {id: Id; label: string; removeLabel: string};
+
 type DiscoverSummaryRowEmits = {
-    (event: "remove", id: DiscoverChipId): void;
+    (event: "remove", id: Id): void;
     (event: "clear"): void;
 };
 ```
 
-无 slots、无 expose、不透传 attrs。钩子：结果数 `data-library-total`，每枚芯片 `data-discover-chip="id"`，“清除筛选”`data-discover-clear`。
+无 slots、无 expose、不透传 attrs。钩子：结果数 `data-discover-total`，每枚芯片 `data-discover-chip="id"`，“清除筛选”`data-discover-clear`。
 
-## 隐藏通道理由
-
-`state:inject`：经 `useNovelsText()` 取界面文案。
+本组件没有隐藏通道：界面文字（读屏名称、“清除筛选”）全由属性传入，不依赖宿主的文案目录。

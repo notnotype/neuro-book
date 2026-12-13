@@ -1,5 +1,6 @@
 /** 首页与搜索页的列表零件共用的取值与类型：排序、筛选的“全部”占位与条件芯片。 */
 import {AI_DISCLOSURES, SERIAL_STATUSES, type AiDisclosure, type SerialStatus} from "@notnotype/nb-site-novels-contract/constants";
+import type {DiscoverChip as ShellDiscoverChip} from "@notnotype/nb-site-shell/discover";
 
 import type {NovelsTextKey} from "../../text";
 
@@ -17,12 +18,7 @@ export const ALL_FILTER_VALUE = "__all__";
 
 export type DiscoverChipId = "tag" | "serial" | "ai" | "sort";
 
-export interface DiscoverChip {
-    readonly id: DiscoverChipId;
-    readonly label: string;
-    /** 读屏名称：说清移除的是哪一项。 */
-    readonly removeLabel: string;
-}
+export type DiscoverChip = ShellDiscoverChip<DiscoverChipId>;
 
 export const isDiscoverSort = (value: unknown): value is DiscoverSort => DISCOVER_SORTS.some((sort) => sort === value);
 export const isSerialStatus = (value: unknown): value is SerialStatus => SERIAL_STATUSES.some((status) => status === value);

@@ -12,6 +12,7 @@
         "./transition": "./src/transition/index.ts",
         "./shell": "./src/shell/index.ts",
         "./appearance": "./src/appearance/index.ts",
+        "./discover": "./src/discover/index.ts",
         "./tailwind.css": "./src/tailwind.css",
         "./package.json": "./package.json"
     },

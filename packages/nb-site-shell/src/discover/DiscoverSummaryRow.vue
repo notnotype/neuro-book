@@ -1,31 +1,32 @@
-<script setup lang="ts">
+<script setup lang="ts" generic="Id extends string">
 import {Button, Chip} from "@notnotype/nb-ui/components";
 
-import {useNovelsText} from "../../text";
-import type {DiscoverChip, DiscoverChipId} from "./model";
+import type {DiscoverChip} from "./model";
 
 defineProps<{
     /** 结果数或“正在加载…”；播报给读屏。 */
     readonly summary: string;
     /** 已选的条件：标签、状态、标注与非默认排序，各一枚；搜索词不在其中（它在页面标题里）。 */
-    readonly chips: readonly DiscoverChip[];
+    readonly chips: readonly DiscoverChip<Id>[];
     /** 有任何条件（含只有搜索词）时才给“清除筛选”。 */
     readonly clearable: boolean;
+    /** 芯片组的读屏名称，例如“已选条件”。 */
+    readonly chipsLabel: string;
+    /** “清除筛选”按钮的文字。 */
+    readonly clearLabel: string;
 }>();
 
 const emit = defineEmits<{
-    (event: "remove", id: DiscoverChipId): void;
+    (event: "remove", id: Id): void;
     (event: "clear"): void;
 }>();
-
-const t = useNovelsText();
 </script>
 
 <template>
     <div class="dc-summary" data-discover-summary-row>
-        <span class="dc-summary__text" role="status" aria-live="polite" data-library-total>{{ summary }}</span>
+        <span class="dc-summary__text" role="status" aria-live="polite" data-discover-total>{{ summary }}</span>
 
-        <div v-if="chips.length > 0" class="dc-summary__chips" role="group" :aria-label="t('library.activeFilters')">
+        <div v-if="chips.length > 0" class="dc-summary__chips" role="group" :aria-label="chipsLabel">
             <Chip
                 v-for="chip in chips"
                 :key="chip.id"
@@ -40,7 +41,7 @@ const t = useNovelsText();
         </div>
 
         <Button v-if="clearable" variant="ghost" size="xs" class="dc-summary__clear" data-discover-clear @click="emit('clear')">
-            {{ t("library.clearFilters") }}
+            {{ clearLabel }}
         </Button>
     </div>
 </template>
