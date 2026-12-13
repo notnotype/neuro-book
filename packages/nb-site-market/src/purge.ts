@@ -1,6 +1,9 @@
 import type {Database} from "bun:sqlite";
 
-/** 清掉过期的会话与登录中间状态。复核凭证过期一天后账号侧也清掉了，这里同样丢掉。 */
+/**
+ * 清掉过期的会话与登录中间状态。accounts 的两个凭证列不再写入（封禁复核改按用户 id 问账号站）；这条 UPDATE 只清旧版本留下的
+ * 凭证，等没有旧行以后连同备份里那一句一起删。
+ */
 export function purgeMarket(db: Database, nowMs: number): void {
     db.transaction(() => {
         db.query(`DELETE FROM bff_sessions WHERE expires_at <= ?`).run(nowMs);

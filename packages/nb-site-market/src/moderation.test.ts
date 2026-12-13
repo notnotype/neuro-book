@@ -1,7 +1,7 @@
 import {describe, expect, it} from "bun:test";
 
 import {banEntry} from "./publish/index-file";
-import {recheckAccounts, recordGrant, writeAccount} from "./accounts";
+import {recheckAccounts, writeAccount} from "./accounts";
 import {listAudit} from "./audit";
 import {addBan, adminDelist, adminWithdraw, clearHostedProblem, delistPlugin, releasePlugin, restorePlugin, revokeBan, transferPublisher, type Operator} from "./moderation";
 import {claimPublisher, readPublisher} from "./publishers";
@@ -106,52 +106,92 @@ describe("处置（site.market 输出 18、19、21）", () => {
 });
 
 describe("账号复核（site.market 输出 4）", () => {
-    const DAY = 24 * 3_600_000;
+    type Answer = ReadonlyMap<number, {known: boolean; banned: boolean}>;
 
     function owners() {
         const db = openMarketDb();
         for (const [id, name] of [[1, "alice"], [2, "bob"]] as const) {
             writeAccount(db, {id, username: name, displayName: name, role: "user"}, NOW);
-            recordGrant(db, {userId: id, grantId: `grant-${name}`, issuedAt: NOW});
             claimPublisher(db, id, name, NOW);
         }
         return db;
     }
-    const check = (db: ReturnType<typeof openMarketDb>, now: number, answer: (grantId: string) => Promise<{active: false; reason: "banned" | "consent_required"}>) => {
-        const asked: string[] = [];
+    const check = (db: ReturnType<typeof openMarketDb>, answer: (ids: readonly number[]) => Promise<Answer>) => {
+        const asked: (readonly number[])[] = [];
+        const logs: string[] = [];
         const done = recheckAccounts({
             db,
-            clock: {now: () => now},
-            log: {info: () => {}, warn: () => {}, error: () => {}},
+            clock: {now: () => NOW},
+            log: {info: () => {}, warn: (event) => logs.push(`warn ${event}`), error: (event) => logs.push(`error ${event}`)},
             bff: {
-                checkGrant: (grantId) => {
-                    asked.push(grantId);
-                    return answer(grantId);
+                checkUsers: (ids) => {
+                    asked.push(ids);
+                    return answer(ids);
                 },
             },
         });
-        return done.then(() => asked);
+        return done.then(() => ({asked, logs}));
     };
+    const answerOf = (entries: Record<number, {known: boolean; banned: boolean}>): Answer => new Map(Object.entries(entries).map(([id, value]) => [Number(id), value]));
     const states = (db: ReturnType<typeof openMarketDb>) => [readPublisher(db, "alice")!.state, readPublisher(db, "bob")!.state];
+    const lastStatus = (db: ReturnType<typeof openMarketDb>, id: number) => db.query<{last_status: string}, [number]>(`SELECT last_status FROM accounts WHERE user_id = ?`).get(id)!.last_status;
+    const KNOWN = {known: true, banned: false};
 
-    it("封禁的冻结发布者，别的失效原因不冻结", async () => {
+    it("封禁的冻结发布者，没被封的不动并刷成 active", async () => {
         const db = owners();
-        await check(db, NOW, async (grantId) => ({active: false, reason: grantId === "grant-alice" ? "banned" : "consent_required"}));
+        await check(db, async () => answerOf({1: {known: true, banned: true}, 2: KNOWN}));
         expect(states(db)).toEqual(["frozen", "active"]);
         expect(actions(db)).toEqual(["freeze_publisher"]);
+        expect([lastStatus(db, 1), lastStatus(db, 2)]).toEqual(["banned", "active"]);
+    });
+
+    it("不看登录时间：从没有复核凭证的属主照样被问到", async () => {
+        const db = owners();
+        const {asked} = await check(db, async () => answerOf({1: KNOWN, 2: KNOWN}));
+        expect(asked).toEqual([[1, 2]]);
+    });
+
+    it("已冻结的属主解封后，last_status 回到 active，不自动解冻", async () => {
+        const db = owners();
+        await check(db, async () => answerOf({1: {known: true, banned: true}, 2: KNOWN}));
+        await check(db, async () => answerOf({1: KNOWN, 2: KNOWN}));
+        expect(lastStatus(db, 1)).toBe("active");
+        expect(states(db)).toEqual(["frozen", "active"]);
+    });
+
+    it("账号站不认得的属主：记 unknown，不冻结，不覆盖已有的 banned；一半以上不认得时记 error", async () => {
+        const db = owners();
+        await check(db, async () => answerOf({1: {known: true, banned: true}, 2: KNOWN}));
+        const {logs} = await check(db, async () => answerOf({}));
+        expect(states(db)).toEqual(["frozen", "active"]);
+        expect([lastStatus(db, 1), lastStatus(db, 2)]).toEqual(["banned", "unknown"]);
+        expect(logs).toEqual(["error market.accounts_unknown"]);
+    });
+
+    it("少数不认得时只记 warn", async () => {
+        const db = openMarketDb();
+        for (const id of [1, 2, 3]) {
+            writeAccount(db, {id, username: `u${id}`, displayName: `u${id}`, role: "user"}, NOW);
+            claimPublisher(db, id, `pub${id}`, NOW);
+        }
+        const {logs} = await check(db, async () => answerOf({1: KNOWN, 3: KNOWN}));
+        expect(logs).toEqual(["warn market.accounts_unknown"]);
     });
 
     it("账号站问不到时这一轮停下，谁都不冻结", async () => {
         const db = owners();
-        const asked = await check(db, NOW, () => Promise.reject(new Error("down")));
+        const {asked} = await check(db, () => Promise.reject(new Error("down")));
         expect(asked).toHaveLength(1);
         expect(states(db)).toEqual(["active", "active"]);
     });
 
-    it("凭证过期超过一天后不再拿它去问", async () => {
-        const db = owners();
-        const answer = async () => ({active: false, reason: "banned"}) as const;
-        expect(await check(db, NOW + 15 * DAY + 1, answer)).toEqual([]);
-        expect(await check(db, NOW + 15 * DAY - 1, answer)).toHaveLength(2);
+    it("属主多于 100 个时分批问，每批至多 100 个", async () => {
+        const db = openMarketDb();
+        for (let id = 1; id <= 101; id += 1) {
+            writeAccount(db, {id, username: `u${id}`, displayName: `u${id}`, role: "user"}, NOW);
+            claimPublisher(db, id, `pub${id}`, NOW);
+        }
+        const {asked} = await check(db, async (ids) => new Map(ids.map((id) => [id, KNOWN])));
+        expect(asked.map((ids) => ids.length)).toEqual([100, 1]);
     });
 });

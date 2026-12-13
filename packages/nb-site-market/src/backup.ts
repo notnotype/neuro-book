@@ -1,6 +1,6 @@
 import type {Database} from "bun:sqlite";
 
-/** 备份副本里清掉会话、登录中间状态与复核凭证（`site.operations` 的备份）。 */
+/** 备份副本里清掉会话、登录中间状态与旧版本留下的复核凭证（`site.operations` 的备份）。 */
 export function prepareMarketBackupCopy(copy: Database): undefined {
     copy.transaction(() => {
         copy.exec(`DELETE FROM bff_sessions`);

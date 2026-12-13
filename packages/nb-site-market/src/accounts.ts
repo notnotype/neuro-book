@@ -9,9 +9,6 @@ import type {Bff, BffUser} from "@notnotype/nb-site-bff";
 import {appendAudit} from "./audit";
 import type {MarketLog} from "./log";
 
-/** 账号侧给一方会话的寿命（`nb-site-identity` 的 `oauth/first-party.ts`）；过了它凭证问不出结果。 */
-export const GRANT_LIFETIME_MS = 14 * 24 * 3_600_000;
-
 export function readAccount(db: Database, userId: number): Omit<BffUser, "id"> | null {
     const row = db
         .query<{username: string; display_name: string; role: "user" | "admin"}, [number]>(`SELECT username, display_name, role FROM accounts WHERE user_id = ?`)
@@ -19,7 +16,7 @@ export function readAccount(db: Database, userId: number): Omit<BffUser, "id"> |
     return row === null ? null : {username: row.username, displayName: row.display_name, role: row.role};
 }
 
-/** 登录与每次复核成功时调用。不碰 grant_id：它只在登录时换。 */
+/** 登录与会话复核成功时调用，把账号站给的用户名、显示名与角色写进投影。 */
 export function writeAccount(db: Database, user: BffUser, nowMs: number): void {
     db.query(
         `INSERT INTO accounts (user_id, username, display_name, role, last_checked_at, last_status)
@@ -33,43 +30,55 @@ export function writeAccount(db: Database, user: BffUser, nowMs: number): void {
     ).run(user.id, user.username, user.displayName, user.role, nowMs);
 }
 
-export function recordGrant(db: Database, login: {readonly userId: number; readonly grantId: string; readonly issuedAt: number}): void {
-    db.query(`UPDATE accounts SET grant_id = ?, grant_expires_at = ? WHERE user_id = ?`).run(login.grantId, login.issuedAt + GRANT_LIFETIME_MS, login.userId);
-}
-
-/** 凭证过期这么久以后不再拿它去问。 */
-const GRANT_STALE_MS = 24 * 3_600_000;
+/** 一次问账号站的人数上限（账号站的 `FIRST_PARTY_USER_STATUS_MAX`）。 */
+const USER_STATUS_BATCH = 100;
 
 export interface AccountsCheck {
     readonly db: Database;
-    readonly bff: Pick<Bff, "checkGrant">;
+    readonly bff: Pick<Bff, "checkUsers">;
     readonly clock: {now(): number};
     readonly log: MarketLog;
 }
 
 /**
- * 定时问账号站每个发布者属主的状态（`site.market` 输出 4）：封禁的冻结其发布者名。别的失效原因（撤销、过期、要重新同意）
- * 只记下来，账号本身还正常。账号站问不到时这一轮到此为止。
+ * 定时问账号站每个发布者属主是否被封（`site.market` 输出 4）：封禁的冻结其发布者名；没被封的把 `last_status` 刷回 active
+ * （冻结之后又解封的属主靠这一步重新能被转让）；账号站不认得的（备份恢复前登录的、账号站回退期间登录的）记 unknown，
+ * 既不冻结也不覆盖已有的 banned。属主范围是名下有发布者名的人（含已冻结的），不看登录时间：覆盖不再受凭证寿命限制。
+ * 账号站问不到时这一轮到此为止。
  */
 export async function recheckAccounts(check: AccountsCheck): Promise<void> {
     const {db, bff, clock, log} = check;
     const owners = db
-        .query<{user_id: number; grant_id: string}, [number]>(
-            `SELECT DISTINCT a.user_id, a.grant_id FROM accounts a JOIN publishers q ON q.owner_user_id = a.user_id
-             WHERE a.grant_id IS NOT NULL AND a.grant_expires_at > ? ORDER BY a.user_id`,
-        )
-        .all(clock.now() - GRANT_STALE_MS);
-    for (const owner of owners) {
-        let answer: Awaited<ReturnType<Bff["checkGrant"]>>;
+        .query<{user_id: number}, []>(`SELECT DISTINCT a.user_id FROM accounts a JOIN publishers q ON q.owner_user_id = a.user_id ORDER BY a.user_id`)
+        .all()
+        .map((row) => row.user_id);
+    let asked = 0;
+    let unknown = 0;
+    for (let start = 0; start < owners.length; start += USER_STATUS_BATCH) {
+        const batch = owners.slice(start, start + USER_STATUS_BATCH);
+        let answer: Awaited<ReturnType<Bff["checkUsers"]>>;
         try {
-            answer = await bff.checkGrant(owner.grant_id);
+            answer = await bff.checkUsers(batch);
         } catch {
             log.warn("market.accounts_unavailable", "identity service unavailable; checking accounts again next round");
             return;
         }
-        if (answer.active) writeAccount(db, {id: owner.user_id, username: answer.user.username, displayName: answer.user.displayName, role: answer.user.role}, clock.now());
-        else if (answer.reason === "banned") markAccountBanned(db, owner.user_id, clock.now());
-        else db.query(`UPDATE accounts SET last_status = ?, last_checked_at = ? WHERE user_id = ?`).run(answer.reason, clock.now(), owner.user_id);
+        const now = clock.now();
+        for (const userId of batch) {
+            const status = answer.get(userId);
+            asked += 1;
+            if (status === undefined || !status.known) {
+                unknown += 1;
+                db.query(`UPDATE accounts SET last_status = 'unknown', last_checked_at = ? WHERE user_id = ? AND last_status <> 'banned'`).run(now, userId);
+            } else if (status.banned) markAccountBanned(db, userId, now);
+            else db.query(`UPDATE accounts SET last_status = 'active', last_checked_at = ? WHERE user_id = ?`).run(now, userId);
+        }
+    }
+    // 账号站不认得的占一半以上多半是数据或配置出了错（换了客户端 id、用户集缺失、账号库换了），封禁复核等于停摆，要报 error。
+    if (unknown > 0) {
+        const message = "identity service does not know some publisher owners; their bans cannot be detected until they log in again";
+        if (unknown * 2 >= asked) log.error("market.accounts_unknown", message, {unknown, asked});
+        else log.warn("market.accounts_unknown", message, {unknown, asked});
     }
 }
 
