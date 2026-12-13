@@ -112,6 +112,7 @@ describe("从备份恢复（site.market 输出 20）", () => {
         w.run(true);
         expect(w.dump().versions).toContainEqual({plugin_id: "alice.demo", version: "1.1.0", state: "pending", pending_reasons: '["restore"]'});
         expect(w.dump().plugins).toEqual([{id: "alice.demo", delisted: 0}, {id: "bob.tool", delisted: 1}]);
+        expect(w.db.query(`SELECT delisted_by_kind AS kind, delisted_by_user AS user, delisted_reason AS reason, delisted_at AS at FROM plugins WHERE id = 'bob.tool'`).get()).toEqual({kind: "cli", user: null, reason: "索引里没有，下架", at: expect.any(Number)});
         expect(readMeta(w.db, "last_generated_at")).toBe(String(START + 2 * HOUR));
         held.publishNow();
         expect(held.state().restorePending).toBe(false);

@@ -285,8 +285,12 @@ export class Checker {
     }
 }
 
-/** 写进索引的包说明字段：只留认识的（`extra` 原样），不认识的不带。 */
+/**
+ * 存下的包说明字段：只留认识的（`extra` 原样），不认识的不带。`categories` 与 `keywords` 已经由 `parsePackageInfo` 按
+ * 同一套规则规范过（写错的只当没写，不让检查不通过，site.market 输出 30），公开目录与索引的插件条目读它们；
+ * 写进索引的版本项不带这两个字段（`versionEntry`）。
+ */
 function storedInfo(info: PackageInfo): Record<string, unknown> {
-    const {id, version, engines, pluginVersions, hostFeatures, displayName, description, license, repository, contributes, size, sha256, extra} = info;
-    return JSON.parse(JSON.stringify({id, version, engines, pluginVersions, hostFeatures, displayName, description, license, repository, contributes, size, sha256, extra})) as Record<string, unknown>;
+    const {id, version, engines, pluginVersions, hostFeatures, displayName, description, license, repository, categories, keywords, contributes, size, sha256, extra} = info;
+    return JSON.parse(JSON.stringify({id, version, engines, pluginVersions, hostFeatures, displayName, description, license, repository, categories, keywords, contributes, size, sha256, extra})) as Record<string, unknown>;
 }

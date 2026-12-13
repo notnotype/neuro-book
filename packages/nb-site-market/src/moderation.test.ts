@@ -3,7 +3,7 @@ import {describe, expect, it} from "bun:test";
 import {banEntry} from "./publish/index-file";
 import {recheckAccounts, recordGrant, writeAccount} from "./accounts";
 import {listAudit} from "./audit";
-import {addBan, adminWithdraw, releasePlugin, revokeBan, transferPublisher, type Operator} from "./moderation";
+import {addBan, adminDelist, adminWithdraw, clearHostedProblem, delistPlugin, releasePlugin, restorePlugin, revokeBan, transferPublisher, type Operator} from "./moderation";
 import {claimPublisher, readPublisher} from "./publishers";
 import {includeVersion, insertBan, insertPlugin, openMarketDb} from "./testing/db";
 
@@ -51,6 +51,34 @@ describe("处置（site.market 输出 18、19、21）", () => {
         expect(() => adminWithdraw(stale, "alice.demo", "1.0.0", 9, "r")).toThrow("stale");
         expect(db.query(`SELECT state FROM versions`).get()).toEqual({state: "included"});
         expect(actions(db)).toEqual([]);
+    });
+
+    it("下架记下谁、何时、为什么（输出 35）：作者与管理员各记各的，再下架一次不改原记录，恢复后清空", () => {
+        const db = openMarketDb();
+        insertPlugin(db, "alice.demo");
+        insertPlugin(db, "alice.other");
+        const row = (id: string) => db.query(`SELECT delisted, delisted_at AS at, delisted_by_kind AS kind, delisted_by_user AS user, delisted_reason AS reason FROM plugins WHERE id = ?`).get(id);
+
+        expect(delistPlugin(db, "alice.demo", {kind: "author", userId: 1, reason: "不再维护", at: 100})).toBe(true);
+        expect(row("alice.demo")).toEqual({delisted: 1, at: 100, kind: "author", user: 1, reason: "不再维护"});
+        expect(delistPlugin(db, "alice.demo", {kind: "admin", userId: 9, reason: "另一个理由", at: 200})).toBe(false);
+        expect(row("alice.demo")).toEqual({delisted: 1, at: 100, kind: "author", user: 1, reason: "不再维护"});
+
+        adminDelist(operator(db), "alice.other", "违规");
+        expect(row("alice.other")).toEqual({delisted: 1, at: NOW, kind: "admin", user: 9, reason: "违规"});
+        expect(actions(db)).toEqual(["delist_plugin"]);
+
+        restorePlugin(operator(db), "alice.other");
+        expect(row("alice.other")).toEqual({delisted: 0, at: null, kind: null, user: null, reason: null});
+    });
+
+    it("清除副本问题时一并清掉记下它的时刻", () => {
+        const db = openMarketDb();
+        insertPlugin(db, "alice.demo");
+        includeVersion(db, "alice.demo", "1.0.0");
+        db.query(`UPDATE versions SET hosted_problem = 'checksum-mismatch', hosted_problem_at = 5`).run();
+        clearHostedProblem(operator(db), "alice.demo", "1.0.0");
+        expect(db.query(`SELECT hosted_problem, hosted_problem_at FROM versions`).get()).toEqual({hosted_problem: null, hosted_problem_at: null});
     });
 
     it("撤下只对已收录的版本；验证过的登记释放不了", () => {

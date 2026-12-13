@@ -26,6 +26,7 @@ export interface HostedStoreDeps {
     readonly tmpDir: string;
     readonly testGithub: string | null;
     readonly signal: AbortSignal;
+    readonly clock: {now(): number};
     readonly inSlot: <T>(work: () => Promise<T>) => Promise<T>;
     /** 存下了一份：下载地址要换。 */
     readonly publish: () => void;
@@ -85,7 +86,9 @@ export class HostedStore {
     private async store(row: Missing): Promise<void> {
         const {db, directory, tmpDir, signal} = this.deps;
         const record = (column: "hosted_sha256" | "hosted_problem", value: string): void => {
-            db.query(`UPDATE versions SET ${column} = ? WHERE plugin_id = ? AND version = ?`).run(value, row.plugin_id, row.version);
+            // 记问题时一并记时刻（输出 36 的“副本有问题的版本”列表按它排）。
+            const at = column === "hosted_problem" ? ", hosted_problem_at = ?" : "";
+            db.query(`UPDATE versions SET ${column} = ?${at} WHERE plugin_id = ? AND version = ?`).run(value, ...(column === "hosted_problem" ? [this.deps.clock.now()] : []), row.plugin_id, row.version);
         };
         const target = join(directory, row.sha256);
         if (!existsSync(target)) {

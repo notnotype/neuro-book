@@ -62,6 +62,7 @@ async function world(options: {readonly freeBytes?: number} = {}) {
         tmpDir: join(root, "tmp"),
         testGithub: github.url,
         signal: new AbortController().signal,
+        clock: {now: () => now},
         inSlot: (work) => work(),
         publish: () => publisher.publishNow(),
         ...(options.freeBytes === undefined ? {} : {freeBytes: () => options.freeBytes!}),
@@ -113,7 +114,7 @@ describe("副本（site.market 输出 17）", () => {
         expect(response.headers.get("ETag")).toBe(`"${SHA}"`);
         expect((await w.fetchCopy("/alice.demo/1.0.0/other.zip")).status).toBe(404);
 
-        delistPlugin(w.db, "alice.demo");
+        delistPlugin(w.db, "alice.demo", {kind: "admin", userId: 1, reason: "test", at: 0});
         w.publisher.publishNow();
         expect((await w.fetchCopy()).status).toBe(404);
     });
@@ -123,6 +124,7 @@ describe("副本（site.market 输出 17）", () => {
         w.repo.releases[0]!.assets = {[w.asset]: "something else"};
         await w.store.fill();
         expect(w.row()).toMatchObject({state: "included", hosted: null, problem: "checksum-mismatch"});
+        expect(w.db.query(`SELECT hosted_problem_at AS at FROM versions`).get()).toEqual({at: Date.parse("2026-12-11T00:00:00.000Z")});
         expect(w.indexText()).toContain("github.com");
         const asked = github.requests.length;
         await w.store.fill();

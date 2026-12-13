@@ -16,6 +16,7 @@ import {parsePublicKey, parseSignatureFile, signatureTime, verifySignature} from
 import {appendAudit} from "./audit";
 import {queueAttempt} from "./collect/source";
 import {MarketFailure} from "./errors";
+import {delistPlugin} from "./moderation";
 import {readMeta, writeMeta} from "./meta";
 
 const SIGNATURE_MAX_BYTES = 4096;
@@ -171,7 +172,7 @@ export function restoreFromIndex(db: Database, input: {readonly path: string; re
             }
             if (!signed.pluginsOmitted) {
                 for (const id of missingPlugins) {
-                    db.query(`UPDATE plugins SET delisted = 1 WHERE id = ?`).run(id);
+                    delistPlugin(db, id, {kind: "cli", userId: null, reason: "索引里没有，下架", at: now});
                     record(id, "索引里没有，下架");
                 }
             }

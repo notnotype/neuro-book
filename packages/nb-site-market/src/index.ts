@@ -135,6 +135,7 @@ export function createMarketModule(init: MarketModuleInit): MarketModuleHandle {
         tmpDir: join(marketDir, "tmp"),
         testGithub: init.config.testGithub,
         signal: checker.signal,
+        clock: init.clock,
         inSlot: (work) => checker.inSlot(work),
         publish: () => publisher.publishNow(),
     });

@@ -75,6 +75,21 @@ describe("收录", () => {
         expect(kit.versions("acme.tool")["1.1.0"]).toBe("included");
     });
 
+    it("分类与标签（输出 30）：存下的是规范后的值；写成别的形状不让检查不通过；版本项的 8 KiB 额度不算标签", async () => {
+        const repo = await included();
+        release(repo, "acme.tool", "1.1.0", {}, {categories: ["writing", "nope"], keywords: ["Fantasy", "fantasy", "a b"]});
+        release(repo, "acme.tool", "1.2.0", {}, {keywords: 5, categories: "x"});
+        // 把版本项撑到差几字节 8 KiB，再加 10 个最长的标签：标签不算进版本项，所以仍然通过。
+        release(repo, "acme.tool", "1.3.0", {}, {displayName: "x".repeat(8 * 1024 - 560), keywords: Array.from({length: 10}, (_, index) => `${"k".repeat(23)}${String(index)}`)});
+        await kit.check("acme.tool");
+        expect(kit.versions("acme.tool")).toEqual({"1.0.0": "included", "1.1.0": "included", "1.2.0": "included", "1.3.0": "included"});
+        const stored = (version: string) => JSON.parse(kit.db.query<{info: string}, [string]>(`SELECT info_json AS info FROM versions WHERE version = ?`).get(version)!.info) as Record<string, unknown>;
+        expect(stored("1.1.0")).toMatchObject({categories: ["writing"], keywords: ["fantasy"]});
+        expect(Object.keys(stored("1.2.0"))).not.toContain("categories");
+        expect(Object.keys(stored("1.2.0"))).not.toContain("keywords");
+        expect((stored("1.3.0").keywords as string[]).length).toBe(10);
+    });
+
     it("发布列表没变化时仍然做到期的尝试", async () => {
         const repo = await included();
         release(repo, "acme.tool", "1.1.0");

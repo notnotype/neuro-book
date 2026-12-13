@@ -8,8 +8,9 @@ import type {Database} from "bun:sqlite";
 import {isIdSegment, npmVersions} from "@notnotype/nb-plugin-format/neurobook";
 import type {Ban, BanListResponse, CreateBanRequest} from "@notnotype/nb-site-market-contract";
 import {MARKET_LIMITS} from "@notnotype/nb-site-market-contract/constants";
+import type {DelistedByKind} from "@notnotype/nb-site-market-contract/constants";
 
-import {appendAudit, type Actor} from "./audit";
+import {actorUserId, appendAudit, type Actor} from "./audit";
 import {MarketFailure} from "./errors";
 import {readPlugin} from "./plugin-views";
 import {banEntry} from "./publish/index-file";
@@ -61,25 +62,42 @@ export function clearHostedProblem(operator: Operator, pluginId: string, version
         const row = operator.db.query<{problem: string | null}, [string, string]>(`SELECT hosted_problem AS problem FROM versions WHERE plugin_id = ? AND version = ?`).get(pluginId, version);
         if (row === null) throw new MarketFailure("not_found", "version not found");
         if (row.problem === null) return;
-        operator.db.query(`UPDATE versions SET hosted_problem = NULL WHERE plugin_id = ? AND version = ?`).run(pluginId, version);
+        operator.db.query(`UPDATE versions SET hosted_problem = NULL, hosted_problem_at = NULL WHERE plugin_id = ? AND version = ?`).run(pluginId, version);
         audit(operator, "clear_hosted_problem", `${pluginId}@${version}`);
     });
 }
 
-/** 下架不动版本状态与封禁：恢复后原来收录的版本回到索引。返回 false 表示本来就下架着。 */
-export function delistPlugin(db: Database, pluginId: string): boolean {
-    return db.query(`UPDATE plugins SET delisted = 1 WHERE id = ? AND delisted = 0`).run(plugin(db, pluginId).id).changes > 0;
+/** 谁、何时、为什么下架（site.market 输出 35）。`system` 预留，市场自己目前不下架插件。 */
+export interface Delisting {
+    readonly kind: DelistedByKind;
+    readonly userId: number | null;
+    readonly reason: string | null;
+    readonly at: number;
+}
+
+/**
+ * 下架并记下下架信息。下架不动版本状态与封禁：恢复后原来收录的版本回到索引。返回 false 表示本来就下架着，原来的记录不改。
+ * 下架只有作者、管理员与应急命令行的 `import-bans --apply` 三个入口，都经这里，管理区的“已下架”列表才有完整的记录。
+ */
+export function delistPlugin(db: Database, pluginId: string, by: Delisting): boolean {
+    return (
+        db
+            .query(`UPDATE plugins SET delisted = 1, delisted_at = ?, delisted_by_kind = ?, delisted_by_user = ?, delisted_reason = ? WHERE id = ? AND delisted = 0`)
+            .run(by.at, by.kind, by.userId, by.reason, plugin(db, pluginId).id).changes > 0
+    );
 }
 
 export function adminDelist(operator: Operator, pluginId: string, reason: string): void {
     operate(operator, () => {
-        if (delistPlugin(operator.db, pluginId)) audit(operator, "delist_plugin", pluginId, reason);
+        if (delistPlugin(operator.db, pluginId, {kind: operator.actor.kind, userId: actorUserId(operator.actor), reason, at: operator.now})) audit(operator, "delist_plugin", pluginId, reason);
     });
 }
 
 export function restorePlugin(operator: Operator, pluginId: string): void {
     operate(operator, () => {
-        const changed = operator.db.query(`UPDATE plugins SET delisted = 0, next_check_at = ? WHERE id = ? AND delisted = 1`).run(operator.now, plugin(operator.db, pluginId).id).changes;
+        const changed = operator.db
+            .query(`UPDATE plugins SET delisted = 0, delisted_at = NULL, delisted_by_kind = NULL, delisted_by_user = NULL, delisted_reason = NULL, next_check_at = ? WHERE id = ? AND delisted = 1`)
+            .run(operator.now, plugin(operator.db, pluginId).id).changes;
         if (changed > 0) audit(operator, "restore_plugin", pluginId);
     });
 }

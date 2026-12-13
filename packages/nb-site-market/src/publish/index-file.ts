@@ -52,11 +52,18 @@ const PLUGIN_BUDGETS = [...[64, 32, 16, 8].map((kib) => kib * 1024), 0];
 const size = (value: unknown): number => Buffer.byteLength(JSON.stringify(value), "utf8");
 const byText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
 
-export const versionEntry = (version: IndexedVersion): Record<string, unknown> => ({
-    ...version.info,
-    url: version.url,
-    publishedAt: new Date(version.publishedAt).toISOString(),
-});
+/**
+ * 版本项是存下的包说明原样（作者自填的 `repository` 也留着），只去掉 `categories` 与 `keywords`：它们只在插件条目一级
+ * （site.market 输出 32），客户端不读版本项里的，写进来只占索引字节与作者的 8 KiB 额度。
+ */
+export const versionEntry = (version: IndexedVersion): Record<string, unknown> => {
+    const {categories: _categories, keywords: _keywords, ...info} = version.info;
+    return {
+        ...info,
+        url: version.url,
+        publishedAt: new Date(version.publishedAt).toISOString(),
+    };
+};
 
 export const banEntry = (ban: Pick<IndexedBan, "id" | "versions" | "reason" | "at">): Record<string, unknown> => ({
     id: ban.id,

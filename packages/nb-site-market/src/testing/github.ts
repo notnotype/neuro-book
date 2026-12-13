@@ -87,7 +87,8 @@ export class FakeGithub {
 }
 
 /** 往仓库里加一个带插件包与包说明的 Release（格式照 `runtime.plugin-sources`）。 */
-export function release(repo: FakeRepo, id: string, version: string, files: Readonly<Record<string, string>> = {}): FakeRelease {
+/** `infoExtra` 并进包说明（例如 `categories`、`keywords`）。 */
+export function release(repo: FakeRepo, id: string, version: string, files: Readonly<Record<string, string>> = {}, infoExtra: Readonly<Record<string, unknown>> = {}): FakeRelease {
     const [publisher, name] = id.split(".");
     const encoder = new TextEncoder();
     const manifest = {publisher, name, version, engines: {neurobook: ">=0.1.0"}, entries: {}};
@@ -104,6 +105,7 @@ export function release(repo: FakeRepo, id: string, version: string, files: Read
         file,
         size: bytes.byteLength,
         sha256: createHash("sha256").update(bytes).digest("hex"),
+        ...infoExtra,
     };
     const created = {tag: `v${version}`, assets: {"nbook-plugin.json": JSON.stringify(info), [file]: bytes}};
     repo.releases.unshift(created);

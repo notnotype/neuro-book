@@ -91,10 +91,10 @@ export function mountAuthorRoutes(api: Hono, context: RouteContext): void {
     });
 
     api.post("/plugins/:id/delist", async (c) => {
-        // 作者给的理由没有读者（审计只记管理员与命令行），只核对形状。
-        await readOptionalJsonBody(c, AuthorRemovalRequest);
+        const body = await readOptionalJsonBody(c, AuthorRemovalRequest);
         const user = await writer(c);
-        delistPlugin(db, requireOwnPlugin(db, user.userId, c.req.param("id")).id);
+        // 作者下架不进审计，理由记在插件上，给管理区的“已下架”列表。
+        delistPlugin(db, requireOwnPlugin(db, user.userId, c.req.param("id")).id, {kind: "author", userId: user.userId, reason: body?.reason ?? null, at: clock.now()});
         context.publish();
         return c.body(null, 204);
     });
