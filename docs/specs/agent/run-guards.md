@@ -32,11 +32,11 @@ owners:
 
 | 设置 | 缺省 | 范围 | 含义 |
 |---|---|---|---|
-| `nbook.agent/modelRetries` | 10（planned）改为 5 | 整数 0–20 | 模型请求失败后最多重发几次 |
+| `nbook.agent/modelRetries` | 5 | 整数 0–20 | 模型请求失败后最多重发几次 |
 | `nbook.agent/toolLoopThreshold` | 5 | 整数 0–100 | 连续多少次重复调用算循环 |
 | `nbook.agent/warnCost` | 0 | 不小于 0，美元 | 费用告警线 |
 | `nbook.agent/maxCost` | 0 | 不小于 0，美元 | 费用上限 |
-| `nbook.models/streamFirstEventTimeoutSeconds` | 300 | 整数 0–3600 | 等第一个事件的时限（planned）到时这次请求按可重发失败处理，连续超时至多重发 1 次（[`harness/runtime.md`](../harness/runtime.md) 输出 62）；本机大模型处理长上下文很慢时调大 |
+| `nbook.models/streamFirstEventTimeoutSeconds` | 300 | 整数 0–3600 | 等第一个事件的时限；到时这次请求按可重发失败处理，连续超时至多重发 1 次（[`harness/runtime.md`](../harness/runtime.md) 输出 62）；本机大模型处理长上下文很慢时调大 |
 | `nbook.models/streamIdleTimeoutSeconds` | 300 | 整数 0–3600 | 流中途没有事件的时限 |
 | `nbook.agent/subagentDepth` | 3 | 整数 1–5 | 子代理最深几层（[`subagents.md`](subagents.md)） |
 | `nbook.agent/subagentsPerSession` | 8 | 整数 1–16 | 一个会话同时在跑的子代理（同上） |
@@ -84,8 +84,8 @@ owners:
 
 | 码 | 含义 | 调用方怎么办 |
 |---|---|---|
-| `cost-limit` | 费用到上限，请求没发 | 调高或关掉 `maxCost` 后 `start`（planned）界面：给“继续”，占位写“处理后按回车继续”（[`agent/conversation.md`](conversation.md) 输出 9） |
-| `tool-call-loop` | 重复调用，提醒后仍没有改 | 用户发新话，或把阈值设 0（planned）界面：不给“继续”，只能发新话（[`agent/conversation.md`](conversation.md) 输出 9） |
+| `cost-limit` | 费用到上限，请求没发 | 调高或关掉 `maxCost` 后 `start`；界面：给“继续”，占位写“处理后按回车继续”（[`agent/conversation.md`](conversation.md) 输出 9） |
+| `tool-call-loop` | 重复调用，提醒后仍没有改 | 用户发新话，或把阈值设 0；界面：不给“继续”，只能发新话（[`agent/conversation.md`](conversation.md) 输出 9） |
 
 ## 边界与兼容
 
@@ -114,6 +114,7 @@ Smoke：`packages/neuro-book/src/plugins/agent/run-guards.llm.test.ts`（`test:l
 ## 证据
 
 - 批准依据：[w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md) 的决定与[第二稿计划](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/plan.md)；开发者 2026-11-04 确认，同日批准晋升为 `implemented`。；输出 10 只认用户的新话（planned）见 [提案：NeuroBook 的 bot](../../proposals/neurobot.md) 第四节第 6 小节与 [w00043 t10](../../../.agents/works/w00043-neurobot/tasks/t10-schedule/README.md)。
-- 实现入口：[`backend/guards/index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/guards/index.ts)、[`shared/settings.ts`](../../../packages/neuro-book/src/plugins/agent/shared/settings.ts)；nb-harness 的 [`kit/guards/cost-guard.ts`](../../../packages/nb-harness/src/kit/guards/cost-guard.ts)、[`loop-guard.ts`](../../../packages/nb-harness/src/kit/guards/loop-guard.ts)
-- 合同测试：nb-harness 的 [`kit/guards/guards.test.ts`](../../../packages/nb-harness/src/kit/guards/guards.test.ts)（真实内核）、[`agent.test.ts`](../../../packages/neuro-book/src/plugins/agent/agent.test.ts)（真实插件、设置与本机的 OpenAI 兼容端点）、[`retry.test.ts`](../../../packages/nb-harness/src/kernel/run/retry.test.ts)、[`spend.test.ts`](../../../packages/nb-harness/src/kernel/run/spend.test.ts)
+- 批准依据：`modelRetries` 缺省 5、首事件超时的重发与失败表两行的界面处理依据开发者 2026-12-12 在 [w00043 t35](../../../.agents/works/w00043-neurobot/tasks/t35-error-continue/README.md) 的决定（方向、五项待确认与两项审查引出的调整），逐句核对见 [`promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t35-error-continue/evidences/promotion-check.txt)。
+- 实现入口：[`backend/guards/index.ts`](../../../packages/neuro-book/src/plugins/agent/backend/guards/index.ts)、[`shared/settings.ts`](../../../packages/neuro-book/src/plugins/agent/shared/settings.ts)；nb-harness 的 [`kit/guards/cost-guard.ts`](../../../packages/nb-harness/src/kit/guards/cost-guard.ts)、[`loop-guard.ts`](../../../packages/nb-harness/src/kit/guards/loop-guard.ts)；`modelRetries` 缺省 5（w00043 t35）：[`shared/settings.ts`](../../../packages/neuro-book/src/plugins/agent/shared/settings.ts)
+- 合同测试：nb-harness 的 [`kit/guards/guards.test.ts`](../../../packages/nb-harness/src/kit/guards/guards.test.ts)（真实内核）、[`agent.test.ts`](../../../packages/neuro-book/src/plugins/agent/agent.test.ts)（真实插件、设置与本机的 OpenAI 兼容端点）、[`retry.test.ts`](../../../packages/nb-harness/src/kernel/run/retry.test.ts)、[`spend.test.ts`](../../../packages/nb-harness/src/kernel/run/spend.test.ts)；`modelRetries` 缺省 5 与首事件超时的重发（w00043 t35）：[`agent.test.ts`](../../../packages/neuro-book/src/plugins/agent/agent.test.ts)、[`kernel/run/retry.test.ts`](../../../packages/nb-harness/src/kernel/run/retry.test.ts)
 - Smoke：[`run-guards.llm.test.ts`](../../../packages/neuro-book/src/plugins/agent/run-guards.llm.test.ts)（`test:llm`，真实模型）
