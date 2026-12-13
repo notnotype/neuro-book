@@ -9,6 +9,7 @@ import {
     type AdminQueueResponse,
     type AuditListQuery,
     type AuditListResponse,
+    type Ban,
     type BanListResponse,
     type CatalogCategoriesResponse,
     type CatalogFeaturedResponse,
@@ -78,7 +79,7 @@ export interface MarketApiClient {
 
     /** 管理接口：理由必填的操作在页面先检查，服务端仍会校验。 */
     adminQueue(signal?: AbortSignal): Promise<ApiResult<AdminQueueResponse>>;
-    adminApprove(id: string, versions: readonly string[]): Promise<ApiResult<PluginDetail>>;
+    adminApprove(id: string, versions: readonly string[]): Promise<ApiResult<void>>;
     adminReject(id: string, version: string, reason: string): Promise<ApiResult<void>>;
     adminApproveSource(id: string, source: PluginSource): Promise<ApiResult<void>>;
     adminRejectSource(id: string, reason: string): Promise<ApiResult<void>>;
@@ -90,7 +91,7 @@ export interface MarketApiClient {
     adminFeatured(signal?: AbortSignal): Promise<ApiResult<FeaturedAdminResponse>>;
     adminReplaceFeatured(body: ReplaceFeaturedRequest): Promise<ApiResult<FeaturedAdminResponse>>;
     adminBans(signal?: AbortSignal): Promise<ApiResult<BanListResponse>>;
-    adminCreateBan(body: CreateBanRequest): Promise<ApiResult<void>>;
+    adminCreateBan(body: CreateBanRequest): Promise<ApiResult<Ban>>;
     adminRevokeBan(banId: number, reason: string): Promise<ApiResult<void>>;
     adminPublishers(query: AdminPublisherListQuery, signal?: AbortSignal): Promise<ApiResult<AdminPublisherListResponse>>;
     adminFreezePublisher(name: string, reason: string): Promise<ApiResult<void>>;
@@ -195,7 +196,7 @@ export function createMarketApi(fetchImpl: typeof fetch, hooks: MarketApiHooks =
         deleteRegistration: (id) => write<void>("DELETE", MARKET_PATHS.plugin(id)),
 
         adminQueue: (signal) => request<AdminQueueResponse>("GET", MARKET_PATHS.adminQueue, {signal}),
-        adminApprove: (id, versions) => write<PluginDetail>("POST", MARKET_PATHS.adminApprove(id), {versions}),
+        adminApprove: (id, versions) => write<void>("POST", MARKET_PATHS.adminApprove(id), {versions}),
         adminReject: (id, version, reason) => write<void>("POST", MARKET_PATHS.adminReject(id, version), {reason}),
         adminApproveSource: (id, source) => write<void>("POST", MARKET_PATHS.adminSourceApprove(id), source),
         adminRejectSource: (id, reason) => write<void>("POST", MARKET_PATHS.adminSourceReject(id), {reason}),
@@ -207,7 +208,7 @@ export function createMarketApi(fetchImpl: typeof fetch, hooks: MarketApiHooks =
         adminFeatured: (signal) => request<FeaturedAdminResponse>("GET", MARKET_PATHS.adminFeatured, {signal}),
         adminReplaceFeatured: (body) => write<FeaturedAdminResponse>("PUT", MARKET_PATHS.adminFeatured, body),
         adminBans: (signal) => request<BanListResponse>("GET", MARKET_PATHS.adminBans, {signal}),
-        adminCreateBan: (body) => write<void>("POST", MARKET_PATHS.adminBans, body),
+        adminCreateBan: (body) => write<Ban>("POST", MARKET_PATHS.adminBans, body),
         adminRevokeBan: (banId, reason) => write<void>("POST", MARKET_PATHS.adminRevokeBan(banId), {reason}),
         adminPublishers: (query, signal) => request<AdminPublisherListResponse>("GET", MARKET_PATHS.adminPublishers, {query, signal}),
         adminFreezePublisher: (name, reason) => write<void>("POST", MARKET_PATHS.adminFreezePublisher(name), {reason}),
