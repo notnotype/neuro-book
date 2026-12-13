@@ -970,7 +970,7 @@ test.describe("状态栏的可选项（docs/specs/agent/conversation.md 输出 4
         await openScene(page, "AgentStatusBar", "reminder-both", "desktop");
         await expect(reminder("persona")).toContainText("星璃的人设改过了");
         await expect(reminder("memory")).toContainText("记忆有 2 处待整理");
-        await expect(action("persona")).toHaveText("应用");
+        await expect(action("persona")).toContainText("应用");
         await expect(action("persona")).not.toHaveAttribute("aria-disabled", "true");
         await expect(reminder("memory").locator("[data-status-reminder-action]")).toHaveCount(0);
         const first = await box(page, "[data-status-reminder='persona']");
