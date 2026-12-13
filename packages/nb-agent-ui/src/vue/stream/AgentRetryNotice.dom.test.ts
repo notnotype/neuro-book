@@ -85,7 +85,7 @@ describe("AgentRetryNotice", () => {
         expect(region.text()).toBe("");
         await view.set(running(busy, 10_000));
         expect(view.wrapper.get("[role=status]").element).toBe(region.element);
-        expect(region.get("[data-retry-notice]").exists()).toBe(true);
+        expect(region.find("[data-retry-notice]").exists()).toBe(true);
         await view.set(running(null, 10_000));
         await flushPromises();
         expect(view.wrapper.get("[role=status]").element).toBe(region.element);
