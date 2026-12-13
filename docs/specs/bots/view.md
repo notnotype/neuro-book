@@ -47,6 +47,7 @@ owners:
    | `profile-unavailable` | 岗位 Profile <key> 不可用：<原因>（原因按 `problem.code` 写：`tools-missing` 写“缺少工具 <id>、…”，`extensions-missing` 写“缺少扩展 <id>、…”，带的 id 列表取 `problem` 里的，运行时判出、不带 id 的只写“缺少工具”；别的码写“<码>”；没有 `problem` 时只写前半句。文字归 `nbook.bots`，不借用 Profile 页的） |
    | `profile-invalid` | 岗位 Profile <key> 装不起来 |
 8. **置顶。** 贡献实现的 `setPinned(id, pinned)` 调远程 `setPinned`（[`bots.md`](bots.md) 输出 24）：成功交回 `{ok: true}`；失败交回 `{ok: false, code}`，`code` 是远程的失败码（`unknown-bot`、`storage-failed`）或通道的码。不先改本地的联系人：`pinnedAt` 等 `botsChanged` 推来再变。入口停止之后，消息视图那一侧的调用得 `provider-stopped`（[`agent/conversation.md`](../agent/conversation.md) 输出 53）。
+9. （planned）**宿主提醒。** 贡献实现的 `reminders(ownerId)` 读服务端随 bot 数据推来的状态（[`bots/memory.md`](memory.md) 输出 11），给出“人设已变”（带“重新载入”动作）与“记忆有问题”（无动作），文字短句；状态变了即变，不用刷新页面。入口停止时没有提醒。
 
 ## 状态与转换
 
@@ -81,6 +82,7 @@ owners:
 5. 两个窗口：一个开着消息视图、停在星璃的主对话，另一个在设置的“Bot”页改名并换头像；第一个窗口的头像列里的这个联系人、面板头随即是新名字与新头像，主对话不重开。
 6. 星璃的岗位 Profile 是用户级 Profile，消息视图停在她的主对话：删掉那个 Profile 的文件，聊天区换成“找不到岗位 Profile <key>”与“重试”，主对话的消息与输入框不在；放回文件，不点任何东西，聊天区回到她的主对话、能发话。再删一次，在盖层上点“重试”，得到同样的原因；放回文件，不点任何东西，仍回到主对话。对照：普通的打开失败（`session-busy`）的盖层不自己重试。
 7. 两个窗口都开着消息视图，有两个都还没回过话的 bot：在第一个窗口里置顶先建的那个，两个窗口的 bot 一页与侧轨都随即把她排在最前；在第二个窗口里取消置顶，两处随即回到置顶之前的次序（后建的在前）。
+8. （planned）星璃的主对话开着：改她的人设文件，状态栏的提醒块出现“人设已变”，点“应用”后消失；记忆文件写坏时出现没有动作的记忆提醒。
 
 Smoke：[`bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)；验收 6 由 bots 的插件测试（服务端那半：真实 `nbook.agent`，删、放用户级 Profile 的文件）与消息视图模型的测试（聊天区那半）合起来覆盖，没有 e2e：e2e 的状态根是全新的，首次启动只建得出用岗位 Profile 的星璃。验收 5 是 `e2e/bot-settings.e2e.ts`。验收 7 是 `e2e/bots-chat.e2e.ts`。
 

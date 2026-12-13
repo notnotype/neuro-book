@@ -129,6 +129,7 @@ type AgentConversationViewEmits = {
 | `composer` | 可选模型（各带分组名与用不了的原因，可选）与当前模型、思考档位、Agent 模式、排队中的消息（条目形状见“输入框与待处理区”的排队区）、已登记的会话附件、模型是否支持图片、输入框中附件（图片与文件）的上传状态（就绪的带附件目标）、已发送内容（供输入历史使用）、粘贴分档设置、草稿（文字加版本号；版本号变化时视图用它替换输入框内容） |
 | `usage` | 上下文用量与上限、累计 tokens、缓存读写、缓存命中率、累计费用、费用显示币种。上下文用量取最近一次模型请求的输入（含缓存读写，同 OMP 的口径），运行中是上一次请求的值 |
 | `connection` | 连接状态与是否需要用户操作 |
+| `reminders` | （planned）可选：宿主提醒的数组，每项 `{id, text, action?: {label, disabled?, busy?}}`，画在状态栏的提醒块里（见“状态栏”）；不给等于空 |
 | `panels` | 附件列表页、关联 Agent、系统提示、会话列表页、分支树、上下文检查数据 |
 | `now` | 宿主提供的当前时间，用于显示运行中的用时 |
 | `dividers` | 可选：`day` 为真时轮次之间画按天的线；`unreadFrom` 是未读线起点的消息 id（见“分轮视图”）；不给时两种线都不画 |
@@ -386,6 +387,8 @@ Lab 两档各一个场景（`AgentConversationView` 的 `bot` 场景是 bot 档�
 
 **窄时**：规则见上一段末尾（先右后左，提醒不收）。收起与否只看状态栏自己的宽度；量到宽度 0 的项（宿主的组件还在加载、没有内容）不占位，不参与计数。
 
+**宿主提醒**（planned）：提醒块里除断线与费用告警外，宿主可以经 `ctx.reminders` 再给出别的提醒，画法一致：警示色、不因窄而收起、宽度计入保留宽度。有 `action` 的提醒整块是一个按钮，点击发内置动作 `reminder.act {id}`；`disabled` 时点击无效、不排队，读屏读作禁用，`busy` 时显示忙碌、不可重复触发。出现与消失只做透明度过渡，不做宽度动画，减弱动效偏好下无过渡；提醒出现或消失时，状态栏里常驻的读屏提示区播报一句（出现读 `text`，消失读“已处理”）；提醒按钮有焦点时它消失，焦点回到输入框。每块外层带 `data-status-reminder="<id>"`，带动作的按钮带 `data-status-reminder-action`，禁用时同属性加 `aria-disabled`。运行中（`run.status` 不是 `idle`）时提醒照常显示、动作由宿主置为禁用；被拒的结果用与 `/reload` 相同的通知文字（[`agent/conversation.md`](../agent/conversation.md) 输出 65），不改输入框。
+
 **右键菜单**：在状态栏上右键，弹出勾选菜单，列出目录里全部的项（插件的项标“插件”），勾选状态是当前的显隐，最后一项“状态栏设置…”。点一项发出 `statusLine.toggle {id}`（宿主改设置），“状态栏设置…”发出 `statusLine.openSettings`。没有 `statusLine` 能力的宿主（不处理这两个 action）不受影响：视图只是多画一个菜单，`statusLine` 属性与这两个 action 都是可选的，不给 `statusLine` 时不弹菜单。
 
 ### 会话列表
@@ -447,7 +450,7 @@ type AgentSessionListItem = {
 | 中断与排队 | `run.continue`、`queued.edit {id}`、`queued.remove {id}` |
 | 审批模式 | `approval.set {mode}` |
 | 恢复 | `availability.act {action}`、`connection.reconnect` |
-| 状态栏 | `statusLine.toggle {id}`、`statusLine.openSettings`（见“状态栏”） |
+| 状态栏 | `statusLine.toggle {id}`、`statusLine.openSettings`（见“状态栏”）、（planned）`reminder.act {id}`（宿主提醒的动作） |
 | 面板数据 | `attachments.query {search, offset}`、`linkedAgents.refresh`、`systemPrompt.load {refresh}`、`tree.activate {entryId}`、`tree.copyId {entryId}`、`context.selectTrace {traceId}`、`context.refresh` |
 | 工作区变更 | `changes.select {path}`、`changes.accept {path}`、`changes.acceptAll`、`changes.refresh`、`changes.openInbox` |
 | Workflow | `workflow.submit {runId, answers}`、`workflow.cancel {toolCallId}` |
@@ -550,6 +553,7 @@ type AgentSessionListItem = {
 48. Given harness 适配器读到的路径是两轮对话、一条 `contextCleared`、再一轮，When 以分轮视图显示，Then 前两轮照常、第二轮的结果之后是“已清空上下文”的分隔线，第二轮整轮收起时线仍在、结果仍露出；`reloaded` 画成“已重新读取规则文件”的线；两种线都不能展开，`countedSeq` 对它们给 null；`interaction.commands` 列了 `reload`、`clear` 时 `/` 菜单显示这两条与新的说明。
 49. Given `composer.resume` 为 `"error"`、`"error-fix"` 或 `"error-wait"`，When 显示，Then 占位文字是各自那句、发送键是继续，空着回车发出 `run.continue`；同时有留着的条目时是合起来的那句；不给 `resume` 字段时没有继续态。
 50. Given 最新一轮在跑、`run.retry = {attempt: 2, max: 5, resumeAt: now+3000, cause: {kind: "network", status: 503}}`，When 显示，Then 气泡末尾一行“模型服务繁忙（503），3 秒后重发（第 2/5 次）”，时间每秒减；`resumeAt` 变 null 时同一行变“正在重发”，不卸载；这一轮有结果后这一行消失。
+51. （planned）Given `ctx.reminders` 先是空、再给一块带动作的“人设改过了”（动作“应用”）与一块不带动作的记忆提醒，When 显示，Then 两块都在提醒块里、有警示色与各自的 `data-status-reminder`，窄宽（390）放不下时后面的块被省略号截断、不收进“…”、不挤掉右侧的上下文用量；点第一块发出 `reminder.act` 且带它的 `id`；不带动作的那块不是按钮。Given 动作 `disabled`，Then 按钮 `aria-disabled`、点击不发出动作；`busy` 时点击同样不发出。Given 提醒从数组里去掉，Then 读屏提示区有“已处理”，`prefers-reduced-motion` 下没有过渡类；按钮有焦点时去掉，焦点回到输入框。Given 数组一直为空，Then 提醒块里没有任何宿主提醒的元素。
 
 Smoke：分轮、摘要、发送规则与注册表有单元测试（`packages/nb-agent-ui` 的 `bun run test`，第 13、14、15、20、23、25、28 到 31、34 条的搜索）；第 21、22、24、26 到 29、32 到 35 条另有挂载测试（`*.dom.test.ts`）与 e2e；消息流随时间变化的行为与输入框由新应用的 `bun run test:e2e -- lab-agent-ui` 覆盖（第 4、7、9、10、11 条及“历史与滚动”），全部 Lab 场景的手机宽度巡检在 `lab-scenes.e2e.ts`。第 18 条没有单独的自动检查：颜色都取 nb-ui 的文字与背景 token，对比度由 token 保证。
 

@@ -4,7 +4,7 @@ import type {Database} from "bun:sqlite";
 
 import {createBff, type Bff, type BffOptions} from "@notnotype/nb-site-bff";
 
-import {markAccountBanned, readAccount, recordGrant, writeAccount} from "./accounts";
+import {markAccountBanned, readAccount, writeAccount} from "./accounts";
 import type {MarketConfig} from "./config";
 import {failBff, MarketFailure} from "./errors";
 import type {MarketLog} from "./log";
@@ -51,7 +51,6 @@ export function createMarketBff(init: MarketBffInit): Bff {
         },
         fail: failBff,
         failureStatus: (error) => (error instanceof MarketFailure ? error.status : undefined),
-        onLogin: (login) => recordGrant(init.db, login),
         onAccountInactive: (userId) => markAccountBanned(init.db, userId, init.clock.now()),
     });
 }

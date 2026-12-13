@@ -55,6 +55,7 @@ owners:
 | `GET me/grants`、`DELETE me/grants/:id` | 用户 | 列出、撤销自己给过的授权 |
 | `GET admin/oauth-clients`、`POST admin/oauth-clients`、`PATCH admin/oauth-clients/:id`、`POST admin/oauth-clients/:id/rotate-secret` | 管理员 | 列出、登记、改动客户端，换密钥；`:id` 是客户端 id |
 | `POST oauth/first-party/session-check` | 具备一方会话检验能力的机密客户端（`client_secret_basic`） | 检验本客户端某次 OIDC 授权派生的会话凭证是否仍有效、账号状态、角色与最新条款同意 |
+| `POST oauth/first-party/user-status` | 同上 | 按用户 id 问本客户端用户是否被封禁（输出 19） |
 
 客户端的属性：名字（1 到 100 个字符，按码点计）、回调地址（一到五个）、种类（机密或公开，登记后不能改）、是否免确认（只用于自家的应用）、是否停用。机密客户端的认证方式是 `client_secret_basic`，公开客户端是 `none`。
 
@@ -95,6 +96,7 @@ owners:
     - 凭证不存在、不属于本客户端、已过期（过 24 小时宽限期清理后行已删除，同样回 `revoked`）、已被撤权或账号已封禁回 200 `{"active": false, "reason": "revoked" | "banned" | "expired"}`（不向错误客户端泄漏凭证存在性）；
     - 缺少/无效凭据、客户端不存在、已停用或机密客户端密钥不对回 401 `invalid_credentials`（带 `WWW-Authenticate: Basic`）；未停用的公开客户端或未授予 `firstPartySessionIntrospect` 能力的机密客户端回 403 `forbidden`；同进程函数桥与跨进程 HTTPS 调用走同一处理链与鉴权逻辑；
     - 撤权传播：账号被封禁、改角色、管理员重置密码、用户自己改密码、管理员结束全部会话、`create-admin`、撤销该客户端授权、该客户端被停用或关闭 `firstPartySessionIntrospect` 能力时，对应 `grantId` 在同一写事务内立即吊销（客户端换密钥不吊销已有 `grantId`，仅拒绝旧密钥）；账号中心退出单次会话或单次会话自然到期不连锁吊销一方 `grantId`；回退到不识别一方表的旧版本期间发生的撤权不会自动写入一方凭证表，恢复升级前须按部署文档清空 `identity_first_party_grant`。
+19. **一方按用户查封禁位。** 同一个具备 `firstPartySessionIntrospect` 的机密客户端可持 `client_secret_basic` 调 `POST /api/identity/v1/oauth/first-party/user-status`（鉴权、能力、失败码与同进程函数桥同输出 18；开关同时管两个端点，不拆），请求体 `{"userIds": [数字, …]}`：1 到 100 个不重复的用户 id，多余字段、空数组、超过 100 个、重复 id 为校验错误。回 200 `{"users": [{"id": 数字, "known": 布尔, "banned": 布尔}, …]}`：对请求的每个 id 回一项，按 id 升序；`known` 为 `true` 表示这个用户经授权码换码为本客户端登录过（账号站为每个一方客户端另存这份用户集，随换码签发 `grant_id` 的同一事务写入，只增不删，不随凭证清理而清），`banned` 是他当前是否被封禁；不在本客户端用户集里的 id（不存在的、只给别的客户端登录过的）一律 `known: false, banned: false`，彼此不可区分。只回封禁位，不回角色、用户名、显示名与条款同意。用户撤销授权、客户端换密钥、关闭再开启能力都不清用户集；回退到不识别用户集表的旧版本期间的登录不写入，升回后这些用户对该客户端为 `known: false`，直到再次登录。依据与对 [ADR 0065](../../adr/0065-official-site-subdomain-expansion-and-first-party-auth.md) 决策 3 的补充见 [ADR 0072](../../adr/0072-first-party-user-ban-status-lookup.md)。
 
 ## 状态与转换
 
@@ -164,6 +166,7 @@ owners:
 21. 查询串正好 4096 个字符的授权请求，分别经匿名登录、补交同意、确认三条路径都拿到授权码；4097 个字符的跳回 `invalid_request`。
 22. 带 `resource` 的授权请求与换码请求：拿到的访问令牌与不带时同形（不透明），自己改密码后它得 401；id_token 照常签发。带 `response_mode=fragment` 的授权请求跳回 `invalid_request`，码在查询串里。
 23. **一方派生会话检验与独立能力边界**：仅把普通机密客户端设为 `skipConsent: true` 不授予 `firstPartySessionIntrospect`，换码不发 `grant_id` 且调 `session-check` 得 403；授予能力后走完授权码换码拿到 `grant_id`，检验返回 `active: true` 及角色；分别执行重置密码、自己改密码、管理员结束全部会话、改角色、封禁再解封、提高条款版本、停用客户端后，同 `grantId` 立即不再返回 `active: true`（条款升版返 `consent_required`，补交同意后恢复 `active: true`）；换密钥后旧密钥得 401、新密钥照常有效；仅在账号中心登出单次会话时，该 `grantId` 仍保持 `active: true`。
+24. **一方按用户查封禁位**：具备能力的机密客户端为两个用户换过码、另一个一方客户端为第三个用户换过码：查前者的两个用户与第三个用户与一个不存在的 id，回答按 id 升序、每个 id 一项，前两个 `known: true`，后两个 `known: false, banned: false`（两种不可区分）；封禁其中一个，回 `banned: true`，再解封回 `false`；凭证过期、过宽限期并经清理任务删掉之后，旧凭证的 `session-check` 回 `revoked`，而这个用户的 `user-status` 仍回封禁状态；缺凭据与密钥错回 401，公开客户端与没有该能力的机密客户端回 403，体不合规为校验错误；关闭再开启能力与换密钥都不清用户集。
 
 Smoke：合同测试包里的完整授权流程用例（含 id_token 的验证）。
 
@@ -174,10 +177,11 @@ Smoke：合同测试包里的完整授权流程用例（含 id_token 的验证�
 - 库的端点只经挂载层的白名单可达：按“方法加路径”逐个放行，编码后的路径与解码后不同的回 404；守卫用例遍历库的全部端点与方法。
 - 授权请求只把列出的参数交给库，长度上限按原样与重新编码两种算法都判；`resource`、`claims` 在交库之前去掉。
 - 让会话失效的四种变更（结束会话、封禁、改角色、改密码）在同一个写事务里撤掉对应的访问令牌与没用掉的授权码，都经删会话的那组函数。
+- 一方客户端的用户集（`identity_first_party_subject`）只增不删，只在换码签发 `grant_id` 的同一事务里写；`user-status` 只回本客户端用户集里的用户，且只回封禁位（架构测试守写入点，单测守范围）。
 
 ## 证据
 
-- 批准依据：[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0060](../../adr/0060-official-site-identity-on-better-auth.md)、[官方站扩展蓝图与官方小说站](../../proposals/site-novels.md)、[ADR 0065](../../adr/0065-official-site-subdomain-expansion-and-first-party-auth.md)、开发者 2026-11-24 的决定（按标准 OpenID Connect；签发者为站点地址）与 2026-11-25 的四条决定（结束会话与改密码撤 OAuth 令牌、社交注册只收已验证邮箱、关联不要求邮箱相同），见 [t08 的 Task 记录](../../../.agents/works/w00037-official-site/tasks/t08-social-login-and-oauth-provider/README.md)
+- 批准依据：[官方站重写](../../proposals/official-site-rewrite.md)、[ADR 0060](../../adr/0060-official-site-identity-on-better-auth.md)、[官方站扩展蓝图与官方小说站](../../proposals/site-novels.md)、[ADR 0065](../../adr/0065-official-site-subdomain-expansion-and-first-party-auth.md)、[ADR 0072](../../adr/0072-first-party-user-ban-status-lookup.md)、开发者 2026-11-24 的决定（按标准 OpenID Connect；签发者为站点地址）与 2026-11-25 的四条决定（结束会话与改密码撤 OAuth 令牌、社交注册只收已验证邮箱、关联不要求邮箱相同），见 [t08 的 Task 记录](../../../.agents/works/w00037-official-site/tasks/t08-social-login-and-oauth-provider/README.md)
 - 实现入口：[`packages/nb-site-identity/src/oauth/mount.ts`](../../../packages/nb-site-identity/src/oauth/mount.ts)、[`packages/nb-site-identity/src/oauth/first-party.ts`](../../../packages/nb-site-identity/src/oauth/first-party.ts)
-- 合同测试：[`oauth-provider.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-provider.test.ts)、[`oauth-invalidation.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-invalidation.test.ts)、[`oauth-admin.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-admin.test.ts)、[`oauth-first-party.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-first-party.test.ts)
+- 合同测试：[`first-party.test.ts`](../../../packages/nb-site-identity/src/oauth/first-party.test.ts)、[`oauth-provider.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-provider.test.ts)、[`oauth-invalidation.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-invalidation.test.ts)、[`oauth-admin.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-admin.test.ts)、[`oauth-first-party.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-first-party.test.ts)
 - Smoke：[`oauth-provider.test.ts`](../../../packages/nb-site-contract-tests/src/oauth-provider.test.ts)

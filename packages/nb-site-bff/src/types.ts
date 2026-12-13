@@ -69,8 +69,6 @@ export interface BffOptions {
     readonly fail: BffFail;
     /** 认出模块自己的失败并给出它的 HTTP 状态；认不出的返回 undefined。登录回调的错误页按它定状态码。 */
     readonly failureStatus: (error: unknown) => number | undefined;
-    /** 与写下会话行在同一个事务里调用。 */
-    readonly onLogin: (login: {readonly userId: number; readonly grantId: string; readonly issuedAt: number}) => void;
     /** 复核得知账号被封禁时调用，在删掉本地会话之前。 */
     readonly onAccountInactive: (userId: number, reason: "banned") => void;
 }

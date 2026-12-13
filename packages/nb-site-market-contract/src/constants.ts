@@ -200,3 +200,10 @@ export const AUDIT_ACTIONS = [
     "replace_featured",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+// 市场网页只从 `./constants` 取运行时常量，请求与响应的类型也从这里取：`export type *` 编译后整行消失，不把 typebox 带进浏览器产物。
+export type * from "./errors";
+export type * from "./plugins";
+export type * from "./admin";
+export type * from "./catalog";
+export type * from "./meta";

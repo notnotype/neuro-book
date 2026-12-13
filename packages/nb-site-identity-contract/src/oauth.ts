@@ -12,7 +12,7 @@ import type {Static} from "typebox";
 import {RoleSchema} from "./account";
 import {PageQuery, PageResponse} from "./admin";
 import {codePointPattern, DECIMAL_ID_PATTERN, DisplayName, Email, Id, Username} from "./fields";
-import {FIRST_PARTY_GRANT_ID, FIRST_PARTY_SESSION_INACTIVE_REASONS, OAUTH_CLIENT_NAME, OAUTH_CLIENT_TYPES, OAUTH_SCOPES, REDIRECT_URI} from "./oauth-constants";
+import {FIRST_PARTY_GRANT_ID, FIRST_PARTY_SESSION_INACTIVE_REASONS, FIRST_PARTY_USER_STATUS_MAX, OAUTH_CLIENT_NAME, OAUTH_CLIENT_TYPES, OAUTH_SCOPES, REDIRECT_URI} from "./oauth-constants";
 import {literalUnion, strictObject} from "./schema";
 import {IsoTimestamp} from "./time";
 
@@ -266,3 +266,21 @@ export const DiscoveryDocument = strictObject({
 });
 
 export type DiscoveryDocument = Static<typeof DiscoveryDocument>;
+
+/** `POST oauth/first-party/user-status` 请求体（输出 19）：一批用户 id，不重复，至多 `FIRST_PARTY_USER_STATUS_MAX` 个。 */
+export const FirstPartyUserStatusRequest = strictObject({
+    userIds: Type.Array(Id, {minItems: 1, maxItems: FIRST_PARTY_USER_STATUS_MAX, uniqueItems: true}),
+});
+
+export type FirstPartyUserStatusRequest = Static<typeof FirstPartyUserStatusRequest>;
+
+/**
+ * `POST oauth/first-party/user-status` 响应体（输出 19）：对请求里的每个 id 回一项，按 id 升序。
+ * 不在本客户端用户集里的 id（含不存在的）一律 `known: false, banned: false`，两种情形不可区分。
+ * 项是 strictObject：以后给项加字段，旧版调用方的校验会拒收，所以按相邻版本规则先升调用方（市场）再升账号站。
+ */
+export const FirstPartyUserStatusResponse = strictObject({
+    users: Type.Array(strictObject({id: Id, known: Type.Boolean(), banned: Type.Boolean()})),
+});
+
+export type FirstPartyUserStatusResponse = Static<typeof FirstPartyUserStatusResponse>;

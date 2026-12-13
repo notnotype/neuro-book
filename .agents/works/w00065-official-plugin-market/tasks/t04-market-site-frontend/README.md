@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t04-market-site-frontend
-status: planned
-updated: 2026-12-12
+status: done
+updated: 2026-12-13
 ---
 
 # 官方市场站的前端
@@ -56,9 +56,8 @@ Opus 自由设计两个方向（稿在评审板 `r2/` 里）。答复：
 
 ## 当前状态
 
-设计已定（第 1、2 轮）。前置：t08（公开目录接口、分类表、精选表、字段补充）先写 Spec 与计划。
+2026-12-13：已实现并合入本地 master（未 push），`site.market-web` 晋升为 `implemented`。包 `nb-site-market-web`：公开页（首页、分类、列表、详情、作者主页、`nbook://` 安装入口）、作者控制台、管理区九个分区；摘要行（`DiscoverSummaryRow`）移进共用外壳包 `./discover`，卡片留在小说站、市场自己写。验证：dom 测试 37 项、包内 bun 测试 36 项、e2e 149 条（三段，coder 写，其中第三段发现并修了发布者页窄屏溢出）、类型检查、`governance:check`、`docs:check`、`test:affected --typecheck`（失败项都是高负载下的超时，单独重跑通过；`server-projects.test.ts` 偶发两条，交替跑 master 也出现）。实现审查（Sonnet，`evidences/impl-review.txt`）：阻断 0、重要 7、建议 13；重要 7 条与大部分建议已修并补测试（退出回首页、已登录会话降级不卸页、门只在进门时判跳转、离开页面不多读目录、精选失败丢弃排队并保留输入、`review_stale` 重读、确认框内重新登录等）。记为已知限制：登录跳转标记放弃登录后仍当成登录失败；冷却倒计时用本机时钟；约 25 个文案键未引用；列表页错误行出现时推动内容（需截图复核）；管理接口回 `forbidden` 不单独回控制台（Spec 改成按 `/me.role` 判断）；确认框内 401 重新登录与精选失败路径没有 e2e，只有代码修复与 dom 测试。取舍记在待确认第 24、25 条。
 
 ## 下一步
 
-1. t08：写 Spec 草案（公开目录接口、分类固定表草案交开发者改、精选及管理接口、首次收录时刻、管理区三个列表、`PluginSummary` 版本计数、`nextManualCheckAt`、索引 `repository` 改写钉住来源），再出实施计划与审查。
-2. t04：t08 合同定下后写实施计划（前端包 `nb-site-market-web`）。
+开发者上线前：账号站注册 OIDC 客户端；生成第一代签名密钥并把公钥放进应用信任表、再切 `officialMarket.live`；域名、证书、Nginx、Compose；手工冒烟（Spec 的 Smoke）。之后做 t06、t07。

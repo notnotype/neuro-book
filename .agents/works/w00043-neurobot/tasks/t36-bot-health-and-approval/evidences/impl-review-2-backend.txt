@@ -1,0 +1,80 @@
+w00043 t36 第二段（S4 到 S6）后端实现审查
+审查提交：be4673329（实现 worktree HEAD 实测同一提交；该 worktree 另有未提交的 nb-agent-ui 状态栏改动，不碰后端文件，实验结果不受影响）
+按发现顺序追加，最后汇总排序与数量。
+
+==== 发现 1 ====
+严重程度：建议　类别：测试
+位置：packages/neuro-book/src/plugins/bots/backend/memory.test.ts 的“检查在途时又来的触发并成随后的一次重查（单飞），不并发读盘”；被测代码 health.ts:187-192（`#run` 的 `running` 守卫）
+现象：用例名声称“不并发读盘”，断言却只数总检查次数（`spy.checks() === 2`，再推进时钟后仍是 2）。把 `#run` 里的守卫（`if (tracked.running) {again = true; return;}`）整段去掉，这条用例照样通过。
+如何核实：在 /tmp/w00043-t36/review2/scratch/p/ 复制 health.ts 为 health-mut.ts（去掉守卫），用与原用例同一序列（track、推进、发 idle 帧、再推进、waitUntil checks===2、再推进 3 个窗口断言仍为 2），另在 readPath 上记在途数：断言全部通过，同时 `maxInflight = 2`（两次检查并发）。
+为什么是问题：单飞守卫保护的是“旧检查晚结束把新结果盖掉”这类乱序（两次读盘之间人设被改时，先开始的检查读到旧盘、后结束，会把 `tracked.health` 写回旧状态）。守卫被误删或重构掉时没有任何用例报警；bots.test.ts 的几条用例也不覆盖（它们只看最终状态）。
+建议改法：在 `counting` 的 readPath 替身里同时记在途数，并让 readPath 在第一次检查里挂起（手动放行）；断言挂起期间触发第二次窗口到期时在途数始终为 1，放行后恰好再查一次。变异检查：去掉守卫应使它失败。
+
+==== 发现 2 ====
+严重程度：重要　类别：正确性（审批卡与实际动作不符，信任面）
+位置：packages/neuro-book/src/plugins/canon/web/approval.ts:21-25（canonWriteApproval）与 canon/backend/agent-tools.ts:299-304（writeTool 的 revert 分支）、声明 agent-tools.ts:105-110（参数没有 edits 与 revert 互斥）
+现象：canon_write 同时给 `edits` 与 `revert` 时，后端先判 `revert`，整批 `edits` 被静默丢弃，只还原那次修订。审批卡的一句话却是 `edits.length === 0` 才看 `revert`：两个都给时只描述 `edits`（例如“新建 物品「乙」”），完全不提还原。
+如何核实（真实运行时，在实现 worktree 的 canon 场地 agentScene 上跑，探针在 /tmp/w00043-t36/review2/scratch/p/probe3.test.ts）：先写一条新建「甲」得修订 r2；再调 canon_write {title, revert:{revision:"r2"}, edits:[{op:"create",name:"乙",kind:"物品"}]}：结果文字“已还原：修订 r3”，之后 canon_tree 为空（甲被还原掉，乙从未建）。此时 approval.ts 对同一份参数会给出 createOne“新建 物品「乙」”：用户批准的是“新建乙”，实际发生的是撤销甲的那次修订。
+为什么是问题：S5 的目的就是让审批卡说清“这一次要做什么”。参数声明允许两者并存，内核的参数校验不拦；模型写错或被诱导写成这种参数时，卡上的文字把还原（可能带 withDependents 连带还原后续修订）说成无害的新建。“详情”里虽有原始参数，但默认收起，用户看的是那一句话。另外还原的一句话没有带 `withDependents`：`withDependents: true` 会连带还原依赖这次修订的后续修订，范围比一句“还原一次修订”大。
+建议改法：二选一或都做。（a）审批卡文字：`args.revert` 是对象时一律按还原写（还原优先，与后端一致），并在 `withDependents === true` 时写明“连同依赖它的修订”；两者并存时可在句尾加“另有 N 处修改不会执行”。（b）更根本：声明里让 `edits` 与 `revert` 互斥（JSON Schema 的 `not`/`oneOf`，或 execute 开头两者并存直接返回 invalid-arguments），让并存在批准之前被内核拒绝；工具版本号 +1（现在是 "4"，加 `+book` 后缀的机制已有）。（b）还消除“edits 被静默丢掉”这个对模型的坑。需补用例：approval.test.ts 的并存参数、agent-tools.test.ts 的并存调用。
+
+==== 发现 3 ====
+严重程度：建议　类别：正确性（结果行标题与实际结果不符；跨前后端合同）
+位置：canon/backend/agent-tools.ts:318（unchanged 分支，`status` 为空、`details: {unchanged: true}`）、agent-core.ts:77-78（`marked` 给它也加 `project`）；前端 canon/web/card-titles.ts:29-38（`writeTitle`、`writePhrase` 只看 `call.status`）
+现象：模型把主文字整块原样交回时，工具回“主文字没有改动：去掉读到的值以后与现在相同，没有写入”，`status` 是成功（agent-tools.test.ts:280 的既有断言：`[undefined, "作品：book｜主文字没有改动…"]`）。S6 的行标题与折叠行只按 `call.status` 选“改了设定”，所以一次没写入任何东西的调用，展开行写“改了设定”，折叠的过程行与整轮摘要也写“改了设定”。后端还给这个结果的 `details` 加了 `project`（`{unchanged: true, project}`）；条目名可点、回执入口都以 `project` 为前提，没有修订号时回执入口自然没有，但标题已经说了“改了”。
+如何核实：agent-tools.test.ts 第 257 到 283 行的 unchanged 用例拿到的结果就是这个形状；card-titles.ts 里没有出现 `unchanged`（grep canon/web 与 agent/web 无命中）。
+为什么是问题：S6 的目标是“标题按结果写”；同一份结果里 `details.unchanged` 已经是机器可读的区分，前端没用。用户在折叠摘要里看到“改了设定”会以为世界变了。
+建议改法：前端 `writeTitle`/`writePhrase` 读 `call.details`：`unchanged === true` 时写“设定没有改动”（折叠行不计入“改了设定”）。后端不必改，但 `marked` 对 unchanged 与 repeated 也加 `project` 是无害的；如果想让 `project` 严格表示“被写的那本书”，可以只在有 `revision` 时加。需补用例：card-titles.test.ts 的 unchanged、writePhrase 的 unchanged。
+
+==== 发现 4 ====
+严重程度：建议　类别：文档
+位置：health.ts:152、156、200（诊断码 `bots.health-watch-failed`、`bots.health-check-failed`）；docs/specs/bots/memory.md 失败表（第 177 行起）与输出 11（含 plan/spec-draft.md）
+现象：新增两个诊断码，Spec 里没有。核对：对 `health-check-failed`、`health-watch-failed` 在 docs/ 与本 Task 目录全文搜索无命中；而同表里 `bots.container-failed`、`bots.memory-unreadable`、`bots.memory-scan-truncated` 等本插件的诊断都登记了“触发条件、怎么处理”，main-conversation.md 也登记了 `bots.unread-failed`。输出 11 还写了“检查不写诊断”，读者会以为这条路径从不写诊断；实际检查本身抛出意外错误（非取消）与监视目录失败时会写。
+为什么是问题：失败表是排查入口；晋升 Spec 时按“逐条核对”只会看已写的条目，这两个码会成为没有合同的行为。
+建议改法：晋升时在 memory.md 失败表加两行：`bots.health-watch-failed`（监视 bot 目录失败：目录不在或平台不支持；状态只靠 /reload、压缩、一轮结束等触发刷新）、`bots.health-check-failed`（检查本身抛出意外错误，保留上一次状态）；输出 11 的“检查不写诊断”改成“检查读到的记忆问题不写 `bots.memory-*` 诊断（取快照时已写）”。
+
+==== 发现 5 ====
+严重程度：建议　类别：测试
+位置：memory.test.ts“bot 目录不在：读不了；修好之后状态消失”；memory.ts:492-498（mount 的 adopt 与清理里的 forget）
+现象：（a）用例名带“修好之后状态消失”，只有一条断言（目录不在得 unreadable），没有“修好”那一步，名实不符。（b）`PersonaFingerprints.forget`（会话摘下时清表，输出 11 与 Task 决定 5 写明“信号结束时清理”）在 bots.test.ts、memory.test.ts、service.test.ts 里没有任何用例走到（搜 forget、adopt：只有无关的 pinned、unread 命中）。重启用例每次 `close(world)` 后新开的是新插件实例、新指纹表，不经过 forget。去掉 mount 的清理函数（或写错 sessionId）所有用例仍通过。
+为什么是问题：不清表的后果是内存里残留（每个取过快照、没有摘下清理的 bot 会话一条，含非主会话），以及同一进程里 Profile 换装（unmountAll 再 mountAll）后表里的值与日志不一致时没人纠正；这是 Task 决定 5 要求“实现审查时核对”的点，现在没有测试守着。
+建议改法：（a）把“修好”补上（重建 bot 目录或改回，断言回到 HEALTHY），或改名。（b）加一条直接用例：取快照登记后摘下会话（或经内核的换 Profile 重新装配）→ 指纹表 `get` 得 undefined；重新装上后 `get` 是日志里快照的指纹。
+
+==== 发现 6 ====
+严重程度：建议　类别：文档（合同版本与字段没进 Spec）
+位置：bots/shared/contracts.ts（`version: 7`、`BotItem.health`、`BotHealth`、`MemoryProblem`）；docs/specs/bots/bots.md 输出 7（第 102-111 行的版本列表止于“版本 6”）与第 281 行“公开接口……`nbook.bots/bots` 版本 6”；plan/spec-draft.md 里没有 bots.md 的改动
+现象：代码把远程合同升到版本 7，`list()` 的项多了必有的 `health: {personaChanged, memory: ("unreadable"|"frontmatter"|"incomplete")[]}`，旧窗口会得 `version-changed`；Spec 里 bots.md 仍写版本 6，没有 `health` 字段，也没有“版本 7”的一条（对照版本 4、5、6 每升一版都写了新增字段与旧客户端的后果）；view.md 输出 9 与 memory.md 输出 11 只写了“读服务端随 bot 数据推来的状态”，没有字段形状与三种取值。
+如何核实：grep -n "health" docs/specs/bots/*.md 无命中；grep -n "版本 6" docs/specs/bots/bots.md 命中 110、281 行。
+为什么是问题：合同版本与 `list()` 项的形状是公开接口（第 281 行明列），升了版本而 Spec 不记，第三方窗口与 state-fixtures（scripts/state-fixtures/make.ts 按检出里的版本带调用）排查版本不符时没有依据。
+建议改法：晋升时在 bots.md 输出 7 加“版本 7”一条（`list()` 项多了必有的 `health`，字段与取值，版本 6 的客户端得 `version-changed`），第 281 行改成版本 7；memory.md 输出 11 或 bots.md 写清 `health` 的形状，并写明主对话没持有时为 `{personaChanged: false, memory: []}`。
+
+==== 发现 7 ====
+严重程度：建议　类别：正确性（提醒措辞与动作后果）
+位置：health.ts:80-89（checkHealth）、memory.ts:350-370 与 435-441（collect 对坏字节人设 `continue`、render 得 persona 为 null）、bots/web/reminders.ts:20-22、locales/zh-CN.json reminders.unreadable
+现象：人设文件不是合法 UTF-8（Windows 记事本旧版存成 GBK 就是这样）时，checkHealth 同时给出 `personaChanged: true` 与 `memory: ["unreadable"]`（实测：先取快照指纹，再把 persona.md 写成 0xff 0xfe 0x41，探针 /tmp/w00043-t36/review2/scratch/p/probe1.test.ts，输出 `{"personaChanged":true,"memory":["unreadable"]}`）。界面于是出两块：“人设改过了”带“应用”，和“记忆读不了”。点“应用”走 /reload，取快照时坏字节的人设被跳过，槽里人设为 null，bot 丢掉人设、回落岗位默认；“记忆读不了”那一块仍在，措辞指的是记忆、不是人设。
+为什么是问题：“应用”的后果是丢人设，而提醒文字只说“人设改过了”；用户编辑人设的编码出了错，得到的指引是“记忆读不了”。同时 Spec 输出 11 自己有一句“人设为空、缺或是垃圾不算，回落岗位默认是设计”，与“人设读不到（含不是合法 UTF-8）算记忆有问题”两句并存，没有说清垃圾人设该不该出提醒、出的话怎么说；实现按后一句做了，而且同时报了“已变”。
+建议改法：开发者先定垃圾人设的口径。若按“读不了”处理：人设正文解码失败时 checkHealth 不报 `personaChanged`（只报 unreadable，同人设成了目录时一致），并把 memory 的 unreadable 文案改成“记忆或人设读不了”，这样“应用”不会出现在注定丢人设的时候。若按“回落默认是设计”处理：则坏字节人设不进 unreadable。补用例：checkHealth 的坏字节人设（现有用例只覆盖“人设成了目录”）。
+
+==== 发现 8 ====
+严重程度：建议　类别：不变量（没写出来的假设）
+位置：memory.ts:492-498（mount 里 `adopt(sessionId, ctx.state.snapshot?.persona ?? null)`）与 health.ts:34（指纹是渲染后文字的哈希）
+现象：重启后的指纹取自日志里存的渲染后快照文字，检查时用当前版本的 `render()` 重新渲染再比。两者相等只在“渲染格式在两个版本之间没变”时成立。核对 v0.19.2 到本提交 memory.ts 对 `openTag`、`render` 没有改动，所以现在不误报；但以后任何改动 persona 槽的写法（标签属性、转义、前后空行），升级后第一次启动每个已有 bot 的主对话都会报“人设改过了”，直到用户逐个点“应用”（还会因此重取快照、让提示词缓存失效）。这个假设现在只在 health.ts 头注释里隐含，没有写出，也没有测试守着。
+如何核实：git diff v0.19.2..HEAD -- packages/neuro-book/src/plugins/bots/backend/memory.ts 里 openTag、render 无改动。
+建议改法：在 `render` 的注释里写明“改渲染格式会让已有会话的人设指纹全部对不上，要连同处理（例如格式带版本号，指纹比对时只比人设正文）”，或让指纹取人设正文（去掉标签）而不是整段渲染文字；至少加一条用例用日志里存的固定字符串（现行格式）断言 `fingerprintOf(render(...).persona)` 与它相等，格式一改就报警。
+
+==== 汇总（按影响排序）====
+重要：发现 2（canon_write 同给 edits 与 revert，审批卡说“新建”，实际执行还原；真实运行时复现）。
+建议：发现 3（没有写入的 unchanged 结果被标成“改了设定”）、发现 7（坏字节人设：“应用”会丢人设，且措辞指向记忆）、发现 1（单飞用例去掉守卫仍通过，变异实测）、发现 5（forget 与“修好”无用例）、发现 8（指纹依赖渲染格式不变）、发现 4（两个新诊断码没进 Spec）、发现 6（合同版本 7 与 health 字段没进 Spec）。
+数量：阻断 0，重要 1，建议 7，共 8。
+
+未发现问题的方面（仔细检查后）：
+- 指纹登记与比对的先后：新会话 `sessionCreated` 的 take 先登记，之后才 mount，`adopt` 不盖；重启后 mount 先于 `held`/`track`，首次检查就用日志里的指纹，没有新会话误报“已变”的窗口（读 session.ts 的建会话顺序核对）。同内容重写、改回原样都不报（探针实测）。
+- memoryHealth 边界（探针实测）：常驻恰好 32 KiB 为无问题，多 1 字节为 incomplete；空文件、只有头部的常驻文件无问题；扫描恰好 1000 个不报、1001 个报 incomplete；非常驻文件的坏字节正文不报（与取快照一致）。
+- 提醒 id 在同一问题持续时不变（常量 `persona-changed`、`memory-problem`），三种记忆问题并成一块时 id 不随种类变，文字变，没有消费方依赖按 id 重播的证据。
+- gatedProvider 与归属：只有主会话建时带 owner（main.ts 217、260），非主会话没有提醒；提醒按 owner.id 在本窗口的列表里找，不会拿到别的 bot 的；主对话不可用时 `untrack`，状态回到“没有问题”。提供者抛错由 session-host 的 try/catch 隔离（第一段已审）。
+- canon `details.project`：只由 `withWorld(..., true)` 的对话工具路径加，eval 的六个方法（agent-object.ts:321）不受影响（其 returns 带 additionalProperties:false，泄漏会被 returns-mismatch 抓到）；`details` 不进模型请求（nb-harness 请求构造与压缩里没有读 details；eval 嵌套调用只在声明了 returns 时才把 details 交给代码，canon_write 没声明）；值是项目 id（UUID，与会话头里的引用同一个），不含路径与短名之外的东西；失败结果不加。
+- 文件监视：Bun 的递归监视在 20,000 文件、符号链接环、整目录删除重建与换位后仍有事件；检查自己读盘不触发事件（实测 0 次），不会自激。
+- 真实运行时的相关测试在被审提交上通过：memory.test.ts 与 reminders.test.ts 共 30 条、bots.test.ts 输出 11 与 view 输出 9 共 4 条（连跑 3 遍）、canon agent-tools.test.ts“看树、还原”、session-host.test.ts“审批”34 条。
+
+实验加载的版本：实现 worktree HEAD = be4673329（与被审提交一致）；该 worktree 有两个未提交的前端文件（nb-agent-ui status-line.ts、AgentStatusBar.vue），不在后端范围，不影响任何实验。
+有效发现编号：1、2、3、4、5、6、7、8

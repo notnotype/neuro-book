@@ -15,7 +15,7 @@ import {offendingSpecifiers, type ImportRule} from "@notnotype/neuro-book-test-s
 
 const PACKAGE_ROOT = join(import.meta.dir, "..");
 const SOURCE_ROOT = join(PACKAGE_ROOT, "src");
-const SECTIONS = ["appearance", "brand", "shell", "transition"] as const;
+const SECTIONS = ["appearance", "brand", "discover", "shell", "transition"] as const;
 
 const NB_UI = /^@notnotype\/nb-ui(?:\/|$)/u;
 const BROWSER_PACKAGES = [NB_UI, /^vue$/u, /^vue-router$/u];

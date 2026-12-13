@@ -1,0 +1,46 @@
+w00043 t36 第一段实施报告（S0 到 S3）
+代码 worktree：.worktree/w00043-t36（分支 w00043-t36/health-approval，最新提交 f2ebf6e01）。没有 push、没有改 .agents、没有真实模型调用、没有跑 test:affected。
+
+== S0：Spec（master，提交 7bd801f89，标 planned）
+permissions 输出 29/30、验收 21/22；contributions 输出 28/29；conversation 输出 65/71/73/74；ui/agent-conversation-view 的“状态栏”宿主提醒段、ctx 的 reminders 行、reminder.act、验收 51；bots/memory 输出 11、验收 8；bots/view 输出 9、验收 8；canon/agent-tools 输出 11/29/31/32、验收 16。
+
+== S1：提交 8a440b74d
+挂载方案的拒绝写出原因：MountedSchemeSpec.explain? 加 coded()，用在 #run、#runBatch、#judgeReal、#authorizeAt 四处，拒绝细节写成“码（原因）”；bots:// 的 explainBots。测试 bots/backend/scheme.test.ts 新 describe。变异四条（见 mutations.txt）。
+
+== S2：提交 13328a5c8，修正 a93905271
+声明新字段 book:true；AgentTools.forSession 按会话算声明：没有所属作品的会话里 project 进 required、版本加 +book，有所属作品的会话与改动前一字不差；内核按声明在批准之前拒收漏写 project 的调用（含 eval 内嵌调用）。canon 4 个工具、objectTool、orchestration、plot 标 book。测试：tools-book.test.ts、book-ref.test.ts、agent-books-session.test.ts、nb-harness tools.test.ts（输出 16）。变异六条。
+a93905271 是修 S2 的一个类型错误（log({}) 缺 afterSeq，nb-harness typecheck 才查出），并让该用例先确认读到了日志再做否定断言（原来的否定断言有空过风险）。
+已知限制：没有 project 时的报错变成通用的 invalid-arguments，不再列已登记的书（Spec 已写）。
+
+== S3：提交 5f2a5ef0b，修正 f2ebf6e01
+- nb-agent-ui：ctx.reminders（HostReminderView）、ViewAction reminder.act；AgentStatusBar 画宿主提醒（TransitionGroup 只过渡透明度、减弱动效无过渡、常驻 role=status 播报出现文字与“已处理”、按钮有焦点时消失则发 focusComposer、aria-disabled/aria-busy）；同名 .md（AgentStatusBar.md 新增“宿主提醒”节，AgentConversationView.md 补 action）。
+- neuro-book agent 插件：SessionOwnerProvider.reminders?(ownerId)、OwnerReminder（action.kind 目前只有 "reload"）、gatedProvider 透传（停了之后为空）、session-host 的 actOnReminder（走 contextCommand("reload", false)：与 /reload 同一条命令、不碰输入框、被拒时同一句通知）、运行中 disabled、进行中 busy 且不重复触发。
+- Lab：AgentStatusBar 场景 reminder-person / reminder-both / reminder-running / reminder-busy / reminder-memory-only / reminder-both-en / phone-reminder-both / phone-reminder-both-en / narrow-reminder-both-en；夹具支持 phone 开头 390 宽、id 含 -en 换英文。
+- 截图（--cw light，2 倍）：/tmp/w00043-t36/shots/ 下 10 张 AgentStatusBar__*__900x200__light.png，report.json 无溢出、无被裁文字。已看过：两块并排、动作带下划线、运行中动作变淡、忙碌带转圈、390 与 280 宽放不下时后面的整块被省略号截断、上下文 13% 留着、数据项收进“…”。
+- 走查发现并修了一处与 Spec 验收 51 不符：提醒按自然宽度保留，会把上下文也挤进“…”。改成宿主提醒那一组放不下时自己被压（reservedWidth：给左边第一项与“…”留位，扣宿主提醒的部分，断线等其它提醒不扣）。
+- 宿主的行内块是整块省略（不切半截字），这是 CSS 对行内原子块的行为，已写进 AgentStatusBar.md。
+
+== 验证（退出码）
+- bun test（packages/neuro-book：agent、lab、shared 三个目录）：1103 pass、0 fail，exit 0（/tmp/w00043-t36/nb-unit-s3.txt）
+- vitest（neuro-book agent、lab）：159 pass，exit 0
+- nb-agent-ui：bun test 384 pass exit 0；vitest 303 pass exit 0
+- typecheck：neuro-book（bun run typecheck，三段，NODE_OPTIONS=--max-old-space-size=6144）exit 0；nb-agent-ui exit 0；nb-harness 修正后 exit 0（第一次查出上面的类型错误）
+- governance:check：failures 空、warnings 空，exit 0
+- e2e（bots-chat、bot-settings、canon-write、agent-conversation、lab-agent-ui，共 157 条）：155 过；失败两条：agent-conversation.e2e.ts:927“附件”（已知原有失败，基线同样失败），以及我新写的 lab-agent-ui 宿主提醒用例（我断言写错：按钮文字含提醒文字，toHaveText 改 toContainText）；修后单独重跑 1 passed（exit 0）。基线里的两条偶发（bot-settings:473、lab-agent-ui:332）这次都过了。
+- 变异检查：/tmp/w00043-t36/mutations.txt，S1 四条、S2 六条、S3 十二条（dom 六条、session-host 四条、owner-providers 一条、e2e 一条：去掉宿主提醒的限宽，用例因上下文被收起而挂），全部被抓到，已恢复，工作树干净。变异中途有一次脚本的恢复命令路径写错，文件被截空，已用 git checkout 恢复并重跑那几条，无效记录已删。
+
+== 与计划不同的地方
+1. 临时开发 worktree w00043-t36-dev / 分支 w00043-t36/dev 用过并已 ff 合入主分支，现已删除。
+2. reloadSession 没单做函数，做成 contextCommand(name, fromInput = true) 的一个参数（fromInput=false 不碰草稿）。
+3. OwnerReminder.action 带 kind: "reload"。
+4. 没有所属作品时缺 project 的报错是通用的 invalid-arguments（Spec 已记为已知限制）。
+5. e2e 新用例加在现有的 lab-agent-ui.e2e.ts 里，没有新增 e2e 文件；bots-health、agent-approval-canon 等留给后段。
+
+== 未解决 / 留给后段
+- S4（nbook.bots 的 provider 给提醒、memoryHealth）与 F5 未做；bots-health.e2e 等随 S4。
+- 提醒的出现与消失过渡、禁用态：计划要求交开发者在开发服务上点一遍；本段只在 Lab 截图与 dom 测试里看了静态结果，没有在开发服务上看动画。
+- CHANGELOG [Unreleased] 还没补（合入前要补用户可见的条目）。
+- 基线原有失败 agent-conversation.e2e.ts:927 仍在；两条偶发没有查根因。
+
+== 残留进程
+没有。我起的 nbdev dev 服务已 nbdev dev stop（nbdev dev status：没有经 nbdev 起的服务），e2e 与测试都已退出。

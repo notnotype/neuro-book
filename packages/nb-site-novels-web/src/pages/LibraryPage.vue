@@ -3,6 +3,7 @@
  * 首页 `/`、搜索页 `/search?q=` 与标签页 `/?tag=` 共用的作品列表。
  * 搜索词与标签只在地址里（词由顶栏的搜索框提交，标签从作品页或书目里的标签点进来）；排序、状态与标注是页内状态，不进地址。
  */
+import {DiscoverSummaryRow} from "@notnotype/nb-site-shell/discover";
 import {Button, EmptyState} from "@notnotype/nb-ui/components";
 import type {AiDisclosure, SerialStatus, WorkSummary} from "@notnotype/nb-site-novels-contract/constants";
 import {computed, onBeforeUnmount, onMounted, ref, useId, watch} from "vue";
@@ -12,7 +13,6 @@ import {useAppContext} from "../app-context";
 import DiscoverCard from "../components/discover/DiscoverCard.vue";
 import DiscoverFilters from "../components/discover/DiscoverFilters.vue";
 import DiscoverResume from "../components/discover/DiscoverResume.vue";
-import DiscoverSummaryRow from "../components/discover/DiscoverSummaryRow.vue";
 import {DEFAULT_SORT, SORT_TEXT_KEY, type DiscoverChip, type DiscoverChipId, type DiscoverSort} from "../components/discover/model";
 import {useNarrowViewport} from "../components/discover/use-narrow-viewport";
 import {useNovelsText} from "../text";
@@ -217,7 +217,15 @@ onBeforeUnmount(() => {
             />
         </header>
 
-        <DiscoverSummaryRow :summary="summary" :chips="chips" :clearable="narrowing || panelActiveCount > 0" @remove="removeChip" @clear="clearFilters" />
+        <DiscoverSummaryRow
+            :summary="summary"
+            :chips="chips"
+            :clearable="narrowing || panelActiveCount > 0"
+            :chips-label="t('library.activeFilters')"
+            :clear-label="t('library.clearFilters')"
+            @remove="removeChip"
+            @clear="clearFilters"
+        />
         <div class="dc-rule" aria-hidden="true" />
 
         <Transition name="dc-stage" mode="out-in">

@@ -10,6 +10,7 @@ superseded-by: null
 - 日期：2026-12-03
 - 决策者：开发者
 - 补充：[ADR 0059](0059-official-site-one-process-split-ready-modules.md) 决策 1、决策 5；不改动 ADR 0059 其余决定
+- 被补充：决策 3 第二条“不开放按任意裸 `userId` 遍历账号资料的查询”由 [ADR 0072](0072-first-party-user-ban-status-lookup.md) 补充一种受限的按用户查封禁位
 - 关联工作：[w00059 t01](../../.agents/works/w00059-site-novels/tasks/t01-architecture-and-proposal/README.md)；提案 [官方站扩展蓝图与官方小说站](../proposals/site-novels.md)
 
 ## 背景

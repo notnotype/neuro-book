@@ -33,7 +33,27 @@ updated: 2026-12-13
    - 文案在 Lab 走查时定。
 
    B5 做成闭包里的指纹表：会话打开时按日志登记，信号结束时清理；只存人设指纹，重启后打开会话时重建。实现审查时核对它是否守住“扩展状态由日志归约”。
+6. 第一段（分支 `w00043-t36/health-approval`）：Spec 已写进 master 并标 planned（`7bd801f89`）。三片代码各自提交，到 `f2ebf6e01`：
+   - S1 拒绝原因（`8a440b74d`）；
+   - S2 没有所属作品的会话里书参数必填（`13328a5c8`）；
+   - S3 宿主提醒口子（`5f2a5ef0b`）。
+
+   五个 e2e 文件 157 条，155 条通过：一条是已知原有失败，一条是新用例的断言写错，改后通过。新断言都做了变异检查。与计划不同的有两处：
+   - 宿主提醒放不下时自己先被压缩，给左边第一项与“…”留位；
+   - 重新载入没有单做函数，`contextCommand` 加了 `fromInput` 参数。
+
+   实现审查前后端各一位 Sonnet，固定在 `f2ebf6e01` 审；第二段 S4–S6 同时在实施。
+
+7. 第二段到 `be4673329`：S4 人设与记忆的状态提醒（`e6c8f04db`）、S5 审批卡（`77e70d669`）、S6 结果行与折叠行（`be4673329`）。实施报告见 [impl-report-1](evidences/impl-report-1.txt)、[impl-report-2](evidences/impl-report-2.txt)，变异记录见 [mutations](evidences/mutations.txt)。与计划不同的有两处：
+   - 整轮收起后的摘要行也写“改了设定”，所以 `TurnMetrics` 也加了必填的 `phrases`；
+   - 条目名只在 `details.project` 等于窗口绑定的书时可点，旧记录没有这个字段就不可点。
+
+   第一段审查的修正交一位 coder 在分支上做；第二段实现审查前后端各一位 Sonnet，固定在 `be4673329` 审。
+
+   第二段实现审查共 18 条（[前端](evidences/impl-review-2-frontend.txt) 10、[后端](evidences/impl-review-2-backend.txt) 8，两条重合），[处理](evidences/impl-review-2-disposition.txt)：除一条记后续外都改，Spec 部分在晋升时改。人设不是合法 UTF-8 时按“读不了”处理、不报“已变”，主会话定。
+
+   第一段审查的修正到 `9bd34fe78`（[报告](evidences/fix-report-1.txt)）。与处理意见不同的一处：bots 的提供者没有“检查结果回来”的信号，忙碌留到提醒消失，受理后 15 秒提醒还在就放开并提示“重新读取没有生效”。已知限制：窄到极限时，没有动作的第二块宿主提醒只剩一个字符宽。第二段审查的修正已派出。
 
 ## 下一步
 
-实施：第一段 S1–S3（核实与文件拒绝原因、必填声明、宿主提醒口子），第二段 S4–S6。
+第一段审查的修正交回后审 diff；第二段审查报告回来后处理。然后收口：test:affected、覆盖改动的 e2e、晋升前逐条核对、Spec 晋升（第二段实施报告列了 agent-tools 输出 29、contributions 输出 28、conversation 新增 3 与输出 71、agent-conversation-view 摘要行要补）、合入。

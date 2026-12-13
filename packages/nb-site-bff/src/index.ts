@@ -8,9 +8,7 @@
 
 import type {Context, Hono, MiddlewareHandler} from "hono";
 
-import type {FirstPartySessionCheckResponse} from "@notnotype/nb-site-identity-contract";
-
-import {introspectGrant} from "./backchannel";
+import {introspectGrant, lookupUserStatus, type UserStatus} from "./backchannel";
 import {mountAuthRoutes} from "./oidc";
 import {resolveSession} from "./session";
 import type {AuthenticatedUser, BffOptions, SessionMode} from "./types";
@@ -20,6 +18,8 @@ export {buildHostCookie, clearHostCookie, parseCookieHeader} from "./cookies";
 export {parseInternalUrl, type InternalUrlResult} from "./internal-url";
 export {BFF_SESSION_TTL_MS, OIDC_STATE_TTL_MS, sanitizeNextPath} from "./oidc";
 export {assertAdminTxFresh} from "./session";
+export {FIRST_PARTY_USER_STATUS_MAX as USER_STATUS_BATCH_MAX} from "@notnotype/nb-site-identity-contract";
+export type {UserStatus} from "./backchannel";
 export type {AuthenticatedUser, BffFail, BffFailureCode, BffOptions, BffUser, SessionMode} from "./types";
 
 export interface Bff {
@@ -33,8 +33,11 @@ export interface Bff {
     requireUser(c: Context): Promise<AuthenticatedUser>;
     /** 实时复核；不是管理员抛 `forbidden`。写操作另在事务里调 `assertAdminTxFresh`。 */
     requireAdmin(c: Context): Promise<AuthenticatedUser>;
-    /** 不经请求直接问账号站一个派生授权还作不作数（定时复核用）。账号站不可达或回答读不懂时抛 `unavailable`。 */
-    checkGrant(grantId: string): Promise<FirstPartySessionCheckResponse>;
+    /**
+     * 不经请求直接问账号站一批用户是否被封禁（定时复核用，`site.oauth-provider` 输出 19）：只能问本站登录过的用户；
+     * 账号站不认得的 `known` 为 false。一次至多 100 个。账号站不可达或回答读不懂时抛 `unavailable`。
+     */
+    checkUsers(userIds: readonly number[]): Promise<ReadonlyMap<number, UserStatus>>;
 }
 
 export function createBff(options: BffOptions): Bff {
@@ -53,7 +56,7 @@ export function createBff(options: BffOptions): Bff {
             await next();
         },
         resolveSession: (c, mode) => resolveSession(options, c, mode),
-        checkGrant: (grantId) => introspectGrant(options, grantId),
+        checkUsers: (userIds) => lookupUserStatus(options, userIds),
         requireUser: (c) => required(c, "checked"),
         requireAdmin: async (c) => {
             const user = await required(c, "admin_realtime");

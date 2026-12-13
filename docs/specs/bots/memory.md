@@ -27,7 +27,7 @@ owners:
   - 要写的目录还不在时，那一次写照审批模式问（输出 4）：在 `memory/` 下建新子目录的那一次；用户删了 `memory/` 之后的第一次；本能力之前的版本建出、没有记忆种子的 bot（那时不建空的 `memory/`）第一次写记忆。写成之后目录已在，之后不再因此问。
   - `auto` 下的免问写只看地址（[`agent/permissions.md`](../agent/permissions.md) 输出 19）：`memory/` 里有一个指向 `persona.md`（或指回 bot 目录）的链接时，主对话经它写人设，`auto` 下不交审批模型。执行时文件服务照样按真实位置授权，主对话本来就能写人设，所以少的只是这一次询问。
   - 用户在资源管理器里把一个目录复制或移到 `persona.md` 这个名字上时，文件服务只按最外层授权、照样完成；之后人设读不出，两个槽都取不到新快照（同 bot 目录读不到），把那个目录挪走即恢复。
-  - `/reload`、`/clear` 时 bot 目录读不到（输出 9），两个槽仍是上一份快照，对话里照样画“已重新读取人设与记忆”的线；原因只在诊断里。
+  - `/reload`、`/clear` 时 bot 目录读不到（输出 9），两个槽仍是上一份快照，对话里照样画“已重新读取人设与记忆”的线；原因在诊断里，（planned）也以记忆提醒出现（输出 11），状态以提醒为准。
   - `memory/` 里单层目录项很多时，文件服务仍整层列出那一层（输出 6 的 1,000 项只限制看多少项，不限制这一层的列出）。
   - 这个版本之前建出的主对话，提示词里没有人设与记忆，到下一次压缩、`/reload` 或 `/clear` 才有。
   - 两个扩展（输出 5、8）装在每个会话里：普通会话里每次建立、压缩、`/reload`、`/clear` 与每次写入工具调用，各多一次单数地址的改写判断，不读盘、不写日志、不写诊断。装上它们的这个版本第一次打开每个已有会话时，日志里多一条装配变化（`profileChanged`，原因 `code-updated`）。之后 `nbook.bots` 单独停止、重启或更新时，每个打开着的会话都重新装配，日志各多一条 `profileChanged`（`plugin-removed`，回来时 `plugin-added`），`nbook.bots` 的停止要等正在跑的运行结束（[`harness/runtime.md`](../harness/runtime.md) 输出 57）。
@@ -132,7 +132,12 @@ owners:
    - 人设不在（`not-found`）时没有人设，不写诊断。
    - 取 bot 目录本身失败（bot 记录还在、目录却不在时也是这样；方案不在、目录被换掉、读写出错、取消）、列 bot 目录失败，或读人设得 `not-found` 以外的失败时，这一次不取：两个槽保持上一份快照，写 `extensionFailed`（[`harness/extensions.md`](../harness/extensions.md) 输出 13），会话照常。
    - `memory/` 下某个目录列不出来，或某个记忆文件读不了（读失败、悬空链接、正文不是合法的 UTF-8）时跳过它，写诊断 `bots.memory-unreadable`（带地址与码）。frontmatter 读不懂的按不常驻算，写诊断 `bots.memory-frontmatter-invalid`（带地址）：开头 8 KiB 内没有结束的那一行（结束行后面的换行也要在 8 KiB 之内，除非文件就在那里结束）、frontmatter 不是合法的 UTF-8，或不是 YAML 映射。
+   - （planned）这几种读不到的原因，除写诊断外也以对话里的提醒出现（输出 11）。
 10. **用户怎么看与改。** `bots://` 出现在资源管理器的 Agent 组（[`workbench/files-explorer.md`](../workbench/files-explorer.md) 的“挂载方案的根”），根名“Bot”，挂载点行显示 bot 的名字；人设与记忆文件在编辑器里打开、保存（[`workspace/resources.md`](../workspace/resources.md) 的“浏览器访问已注册的方案”）；头像文件看得到，改名、删除、覆盖得 `permission-denied`。对话里 `bot://` 的改动标签与链接在编辑器里打开（[`agent/conversation.md`](../agent/conversation.md) 输出 58）；只在有编辑器的窗口（绑定作品的窗口）里打得开，书房里同别的文件链接，按编辑器命令的结果。设置窗口“Bot”页的“人设与记忆”一组见 [`bots.md`](bots.md) 输出 18。
+11. （planned）**人设与记忆的提醒。** bot 的主对话的状态栏上出现下面两种提醒（没事时不出现；人设为空、缺或是垃圾不算，回落岗位默认是设计）：
+    - **人设已变**：磁盘上的人设文件渲染出的内容与这个会话的快照不同。带动作“应用”，等价 `/reload`（[`agent/conversation.md`](../agent/conversation.md) 输出 65、74）。只看人设，不看记忆：bot 自己写记忆，不催用户重新载入（重载让提示词缓存失效）。
+    - **记忆有问题**：人设或记忆读不到（含不是合法的 UTF-8）、frontmatter 写坏没加载、常驻部分放不全（超出输出 7 的上限或标签上限）、或扫描被截断。没有动作（重新读取也修不好），文件修好之后状态变了才消失。
+    两种可以同时有。状态由服务端现读磁盘算出，回答“现在重新读取会发生什么”；检查不写诊断；同一 bot 的几次检查并成一次、结果短时间内复用；`/reload`、`/clear`、压缩、一轮结束与 bot 目录里的文件变动之后刷新。会话的人设指纹在会话打开时登记，所以重启进程后打开已有的主对话、改人设，提醒照样出现。回退与分叉的会话，人设指纹跟最近一次取快照。
 
 ## 状态与转换
 
@@ -192,6 +197,7 @@ owners:
 5. 真实浏览器、绑定作品的窗口：资源管理器的 Agent 组里有“Bot”根，展开是“星璃”，下面有 `persona.md`、`memory/` 与头像文件，没有 `.created.json`；在编辑器里打开 `persona.md` 改一句并保存，在 bot 的对话里打 `/reload`，下一次请求的人设带这一句；bot 写记忆之后，对话里的改动标签在编辑器里打开 `bots://lyra/memory/…`；回复正文里的链接 `bot://memory/a.md` 在编辑器里打开 `bots://lyra/memory/a.md`。
 6. 摆放交给 Profile：测试插件交三个 Profile，bot `lyra` 的记录依次指向它们（每次用新的状态根）：不写模板的，第一次请求的系统块在 Profile 的 `system` 之后有两个槽；自写模板只摆 `persona`、写了 `<Slot name="memory" drop>` 的，请求里只有人设、没有 `slot-unplaced`；自写模板两个都不摆、也没有通配槽的，请求里两个都没有，`persona`、`memory` 各一条 `slot-unplaced`。三种 `ensureMain` 都成功、主对话是 `held`。同一进程里一个主创的普通会话：请求里没有这两个槽、没有它们的 `slot-unplaced`，日志里没有 `nbook.bots.memory` 的状态事件，写 `project://a.md` 的结果文字与不装 `nbook.bots` 时相同。
 7. **搬迁之后照常。** 状态根是 bot 目录还在 `user/bots/` 的旧布局（含缺省 bot、改过的人设与常驻记忆文件、一个墓碑）：迁移 0001 之后，`bots://lyra/persona.md` 与 `memory/` 里的文件读得到且与旧位置逐字节相同，墓碑不挂 `bots://`；主对话建立时的两个槽读到的是搬过来的人设与常驻记忆；资源管理器里这批文件只在 Agent 组的“Bot”根下出现一次；`user://bots` 不存在（[`runtime/state-migrations.md`](../runtime/state-migrations.md) 验收 1）。
+8. （planned）真实内核、真实 `nbook.agent`：主对话开着，改 `persona.md`：提醒“人设已变”出现且带动作，点动作后消失、对话里出“已重新读取”线；改 `INDEX.md` 的正文不出现提醒；把 `persona.md` 换成目录或把一个常驻文件写成非 UTF-8、把 frontmatter 写坏、常驻部分写超上限：记忆提醒出现、没有动作，修好后消失；检查之后诊断条数不变；重启进程后打开已有主对话再改人设，提醒出现；运行中动作禁用。
 
 Smoke：`packages/neuro-book/src/plugins/bots/` 的插件测试（真实内核、真实 `nbook.agent`、本机假端点）；验收 5 在 `packages/neuro-book/e2e/bots-chat.e2e.ts`。
 

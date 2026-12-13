@@ -56,6 +56,7 @@ const PLUGIN_FORMAT = "@notnotype/nb-plugin-format";
 const SERVER = "@notnotype/nb-site-server";
 const WEB = "@notnotype/nb-site-web";
 const NOVELS_WEB = "@notnotype/nb-site-novels-web";
+const MARKET_WEB = "@notnotype/nb-site-market-web";
 const SHELL = "@notnotype/nb-site-shell";
 const CONTRACT_RULE: DependencyRule = {dependencies: [], devDependencies: [TEST_SUPPORT], thirdParty: ["typebox"]};
 
@@ -75,7 +76,7 @@ const ALLOWED: Readonly<Record<string, DependencyRule>> = {
     [MARKET]: {dependencies: [MARKET_CONTRACT, RATE_LIMIT, BFF, PLUGIN_FORMAT], devDependencies: [TEST_SUPPORT]},
     [SERVER]: {
         dependencies: [IDENTITY, TELEMETRY, FEEDBACK, NOVELS, MARKET, IDENTITY_CONTRACT, TELEMETRY_CONTRACT, FEEDBACK_CONTRACT, NOVELS_CONTRACT, MARKET_CONTRACT, "@notnotype/nb-flock"],
-        devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB, PLUGIN_FORMAT],
+        devDependencies: [TEST_SUPPORT, WEB, NOVELS_WEB, MARKET_WEB, PLUGIN_FORMAT],
     },
     // 两个前端共用的外壳包：只许建在 nb-ui 上。它自己的 `boundary.test.ts` 另查导入与子目录之间的边界。
     [SHELL]: {dependencies: ["@notnotype/nb-ui"], devDependencies: [TEST_SUPPORT]},
@@ -208,7 +209,7 @@ describe("夹具目录", () => {
 });
 
 /** 前端包（含子路径）以外的说明符都放行；相对导入不出本包。 */
-const NO_WEB_IMPORT = {packages: [/^(?!@notnotype\/nb-site-(?:web|novels-web)(?:\/|$))/u], within: join(import.meta.dir, "..")};
+const NO_WEB_IMPORT = {packages: [/^(?!@notnotype\/nb-site-(?:web|novels-web|market-web)(?:\/|$))/u], within: join(import.meta.dir, "..")};
 /** `src/` 下全部 `.ts`，连同测试文件：测试里导入前端包同样会把它拉进本包的依赖图。 */
 function allSources(): string[] {
     return readdirSync(import.meta.dir, {withFileTypes: true, recursive: true})
@@ -234,11 +235,13 @@ describe("前端包", () => {
         const offending = (text: string): string[] => webImports([file], () => text);
         expect(offending(`import {x} from "${WEB}";`)).toEqual([`web.ts: ${WEB}`]);
         expect(offending(`import {x} from "${NOVELS_WEB}";`)).toEqual([`web.ts: ${NOVELS_WEB}`]);
+        expect(offending(`import {x} from "${MARKET_WEB}";`)).toEqual([`web.ts: ${MARKET_WEB}`]);
         expect(offending(`const page = await import("${WEB}/dist/index.html");`)).toEqual([`web.ts: ${WEB}/dist/index.html`]);
         expect(offending(`import "${WEB}/package.json";`)).toEqual([`web.ts: ${WEB}/package.json`]);
         const sibling = `${".."}/../nb-site-web/src/main`;
         expect(offending(`import {x} from "${WEB}-extras"; import {y} from "${sibling}";`)).toEqual([`web.ts: ${sibling}`]);
         expect(offending(`const dir = import.meta.resolve("${WEB}/package.json");`)).toEqual([]);
         expect(offending(`const dir = import.meta.resolve("${NOVELS_WEB}/package.json");`)).toEqual([]);
+        expect(offending(`const dir = import.meta.resolve("${MARKET_WEB}/package.json");`)).toEqual([]);
     });
 });

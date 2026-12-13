@@ -61,3 +61,6 @@ export type FirstPartySessionInactiveReason = (typeof FIRST_PARTY_SESSION_INACTI
 
 /** 一方派生会话凭证字符串的长度上限（按码点计；正常为 43 字符 base64url）。 */
 export const FIRST_PARTY_GRANT_ID = {minLength: 1, maxLength: 256, pattern: codePointPattern(1, 256)} as const;
+
+/** `POST oauth/first-party/user-status` 一次最多问多少个用户（输出 19）。 */
+export const FIRST_PARTY_USER_STATUS_MAX = 100;

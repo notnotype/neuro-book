@@ -400,7 +400,6 @@ export function mountAuthRoutes(app: Hono, options: BffOptions): void {
                          VALUES (?, ?, ?, ?, ?, ?)`,
                     )
                     .run(sessionHash, userId, grantId, issuedAt, issuedAt, issuedAt + BFF_SESSION_TTL_MS);
-                options.onLogin({userId, grantId, issuedAt});
             })();
 
             c.header("Set-Cookie", buildHostCookie(cookieNames.session, rawSessionToken, BFF_SESSION_TTL_MS / 1000), {append: true});

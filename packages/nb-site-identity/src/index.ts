@@ -49,7 +49,7 @@ export interface IdentityModule {
     whoami(request: Request): Promise<Response>;
     /**
      * 一方派生会话检验与主动撤销（`site.oauth-provider` 输出 18；ADR 0065 决策 3）：与
-     * `POST /api/identity/v1/oauth/first-party/session-check`、`session-revoke` 走同一个处理链与鉴权逻辑。
+     * `POST /api/identity/v1/oauth/first-party/session-check`、`session-revoke`、`user-status` 走同一个处理链与鉴权逻辑。
      */
     firstPartyIdentity(request: Request): Promise<Response>;
     /** 同进程一方子应用直调账号模块 OIDC 标准后端端点（`/api/identity/auth/*`：token/userinfo/revoke/jwks）。 */

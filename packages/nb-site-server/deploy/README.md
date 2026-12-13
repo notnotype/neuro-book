@@ -132,6 +132,7 @@ docker compose up -d && docker compose ps
 
 - 仅临时停用小说站（保留账号中心、统计、反馈与数据）：从 `.env` 注释掉 `NB_SITE_NOVELS_URL`、`NB_SITE_NOVELS_OIDC_CLIENT_ID`、`NB_SITE_NOVELS_OIDC_CLIENT_SECRET`、`NB_SITE_NOVELS_SESSION_SECRET` 并 `docker compose up -d`；撤掉 `/etc/nginx/conf.d/nb-site-novels.conf` 并 reload Nginx。`novels.db` 与封面 blobs 完整留在 `/srv/nb-site/data/` 中。
 - 回滚到不含 `0005_first_party_session` 的旧镜像后再重升时，按上文提示先停服务并清空 `identity_first_party_grant`。
+- 回滚到不含 `0006_first_party_subject` 的旧镜像期间登录的用户不会进客户端的用户集（`identity_first_party_subject`），升回后市场对他们的封禁复核记 `unknown`，要他们再登录一次市场才恢复；回退期间市场也只能按旧办法（登录凭证）复核，而新版市场不再存登录凭证，所以回退后旧版市场对新版期间登录的作者不复核。账号与市场同进程同镜像，无升级顺序问题；将来拆成独立进程时先升账号站。
 
 ### 账号注销时的人工清理与匿名化流程（`identity.db` + `novels.db` + 封面 blobs）
 
@@ -170,6 +171,8 @@ docker compose up -d && docker compose ps
    最后一条打印的公钥（`ed25519:…`）要写进应用的内置信任名单。私钥丢了就换不回来：离线另存一份，它不进数据目录的备份。
 4. 签证书、放 `nginx/nb-site-market.conf`、在 `stream-map.conf` 的映射里加 `MARKET_HOST 127.0.0.1:31450`，`nginx -t && systemctl reload nginx`。
 5. 在 `/srv/nb-site/.env` 追加 `env.example` 里市场那几项，`docker compose up -d`。检查 `curl -s http://127.0.0.1:3100/health/ready`：`details.market.lastSignedAt` 有值、`lastPublishError` 是 null。
+6. 冒烟网页（镜像里的 `NB_SITE_MARKET_WEB_DIR=/app/market-web` 已设好，不用另配）：`curl -s https://<MARKET_HOST>/` 是 HTML；`curl -s -o /dev/null -w '%{http_code}\n' https://<MARKET_HOST>/plugins/acme/demo` 是 200（深链回 index.html）；`curl -s https://<MARKET_HOST>/api/market/v1/catalog/featured` 是 JSON。公开目录按来源地址限流（每分钟 120 次），来源地址取自 `NB_SITE_TRUSTED_PROXIES` 认的反向代理的 `X-Forwarded-For`：这一项没写对时所有访客共用一个桶，目录很快回 429。再从两个不同的外网地址各请求一次目录，确认互不影响。
+7. 回滚到不含市场网页的旧镜像时，市场主机上的网页变成 404，接口、索引与签名不受影响；插件客户端照常工作。
 
 ### 应急封禁
 

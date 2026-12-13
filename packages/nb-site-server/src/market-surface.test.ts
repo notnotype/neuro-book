@@ -92,6 +92,20 @@ describe("市场入口", () => {
         expect((await fetch(`${url}some/page`)).status).toBe(404);
     });
 
+    it("市场网页的深链都回 index.html：详情页的路径里有带点的发布者名，末段是不带扩展名的插件名", async () => {
+        const web = join(root, "market-web-deeplinks");
+        await mkdir(web);
+        await writeFile(join(web, "index.html"), "<!doctype html><title>market</title>\n");
+        const {url} = await startServing({root, env: env({NB_SITE_MARKET_WEB_DIR: web})});
+        const paths = ["/", "/categories", "/plugins", "/plugins/acme/demo-tool", "/plugins/nbook.writer/helper", "/publishers/acme", "/console", "/console/plugins/acme/demo-tool", "/admin", "/admin/featured", "/admin/name-alerts"];
+        for (const path of paths) {
+            const page = await fetch(`${url}${path.slice(1)}`, ON_MARKET);
+            expect({path, status: page.status, body: await page.text()}).toEqual({path, status: 200, body: "<!doctype html><title>market</title>\n"});
+        }
+        // 把插件 id 当成一段写（带点）会被当成在要文件：这就是详情页用两段路径的原因。
+        expect((await fetch(`${url}plugins/acme.demo-tool`, ON_MARKET)).status).toBe(404);
+    });
+
     it.each([
         ["没给市场地址", {NB_SITE_MARKET_URL: ""}, {name: "NB_SITE_MARKET_URL", problem: "missing"}],
         ["与站点同主机名", {NB_SITE_MARKET_URL: "https://site.example"}, {name: "NB_SITE_MARKET_URL", problem: "same_host"}],

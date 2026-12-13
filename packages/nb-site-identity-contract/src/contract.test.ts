@@ -38,6 +38,8 @@ import {
     FirstPartySessionCheckRequest,
     FirstPartySessionCheckResponse,
     FirstPartySessionRevokeRequest,
+    FirstPartyUserStatusRequest,
+    FirstPartyUserStatusResponse,
     GrantItem,
     GrantListResponse,
     IDENTITY_AUTH_PREFIX,
@@ -352,6 +354,7 @@ describe("请求拒收多余的键", () => {
         ["ClientIdParams", ClientIdParams, {id: CLIENT_ID}],
         ["FirstPartySessionCheckRequest", FirstPartySessionCheckRequest, {grantId: "opaque-grant-token"}],
         ["FirstPartySessionRevokeRequest", FirstPartySessionRevokeRequest, {grantId: "opaque-grant-token"}],
+        ["FirstPartyUserStatusRequest", FirstPartyUserStatusRequest, {userIds: [1, 2]}],
     ];
     for (const [name, schema, sample] of requests) {
         it(`${name}：样例合格，多一个键就不合格`, () => {
@@ -908,6 +911,20 @@ describe("对外 OAuth（site.oauth-provider）", () => {
         expect(check(FirstPartySessionCheckResponse, {active: false, reason: "unknown"})).toBe(false);
         expect(check(FirstPartySessionCheckResponse, {active: false, reason: "revoked", user: {id: 7, username: "alice", displayName: "Alice", role: "user"}})).toBe(false);
     });
+    it("一方按用户查封禁位（输出 19）：1 到 100 个不重复的 id；响应每项带 known 与 banned", () => {
+        expect(check(FirstPartyUserStatusRequest, {userIds: [7]})).toBe(true);
+        expect(check(FirstPartyUserStatusRequest, {userIds: Array.from({length: 100}, (_, i) => i + 1)})).toBe(true);
+        expect(check(FirstPartyUserStatusRequest, {userIds: Array.from({length: 101}, (_, i) => i + 1)})).toBe(false);
+        expect(check(FirstPartyUserStatusRequest, {userIds: []})).toBe(false);
+        expect(check(FirstPartyUserStatusRequest, {userIds: [7, 7]})).toBe(false);
+        expect(check(FirstPartyUserStatusRequest, {userIds: [0]})).toBe(false);
+        expect(check(FirstPartyUserStatusRequest, {userIds: ["7"]})).toBe(false);
+        expect(check(FirstPartyUserStatusRequest, {userIds: [7], grantId: "g1"})).toBe(false);
+        expect(check(FirstPartyUserStatusResponse, {users: [{id: 7, known: true, banned: false}, {id: 8, known: false, banned: false}]})).toBe(true);
+        expect(check(FirstPartyUserStatusResponse, {users: []})).toBe(true);
+        expect(check(FirstPartyUserStatusResponse, {users: [{id: 7, known: true}]})).toBe(false);
+        expect(check(FirstPartyUserStatusResponse, {users: [{id: 7, known: true, banned: false, role: "user"}]})).toBe(false);
+    });
     it("路径里的客户端 id：1 到 64 个 URL 安全的字符", () => {
         for (const id of [CLIENT_ID, "a", "A-b_9", "x".repeat(64)]) expect(check(ClientIdParams, {id})).toBe(true);
         for (const id of ["", "x".repeat(65), "a/b", "a b", "a.b", "a%2Fb"]) expect(check(ClientIdParams, {id})).toBe(false);
@@ -933,6 +950,7 @@ describe("路径（三份 Spec 输入与前置条件的接口表）", () => {
             oauthAuthorization: "/oauth/authorization",
             oauthFirstPartySessionCheck: "/oauth/first-party/session-check",
             oauthFirstPartySessionRevoke: "/oauth/first-party/session-revoke",
+            oauthFirstPartyUserStatus: "/oauth/first-party/user-status",
             adminUsers: "/admin/users",
             adminRegistrationCodes: "/admin/registration-codes",
             adminInviteCodes: "/admin/invite-codes",

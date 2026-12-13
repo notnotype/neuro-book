@@ -18,6 +18,8 @@ owners:
 
 - **规则不是安全边界**：它覆盖模型通常的写法，不防刻意绕过。例如 `git push *` 不命中 `git -c x=y push`。要隔离用操作系统沙箱，本能力不做。记住的放行规则同样只按命令行判断：已知还能绕过的有 `cd tmp://x && git status`、`git -C tmp://x status`（`git` 读那个目录里模型免问写下的 `.git/config`，可执行其中的程序），放行写入下作品里的同类配置，`trap`、`alias` 的正文，裸变量名的算术把上一次调用留下的值当表达式再算，包装命令（`timeout`、`nice`）参数里的通配符，命令名带花括号时拒绝规则按原文包含比对（`{git,push} origin main` 不命中 `git push *`），条件表达式与下标、切片里把值当算术再算一次的写法（`[[ 1 -eq HOME=1 ]]`、`(( _ ))`、`${a[$(<f)]}`，只能改成整数），以及记住的前缀里还没列进“太宽”的、靠参数就能执行别的程序的命令。这一类以后再发现的同样按已知限制记，不改判定。
 - 第一版不开放贡献点：匹配器类型与方言是代码里的表，第三方插件不能新增。
+- （planned）**“以后都允许”的范围很大**：它记进用户规则的是整个工具，对所有书、所有会话、永久有效（没有更细的 `remember`，只有命令类的审批有，输出 18），审批卡上不另写说明。例如批准一次 `canon_write` 并点“以后都允许”，之后任何会话写任何一本书的设定都不再问。
+- （planned）**没有所属书时的必填声明只挡漏写**：书名写错（`unknown-project`）要查书库，仍在批准之后才失败；第一次失败的文字是通用的参数错误，不带已登记的书。已有的、没有所属书的会话升级之后，下一次请求会多一条“工具变了”的提示（输出 29）。
 
 ## 术语与参与者
 
@@ -174,6 +176,8 @@ type Subject =
     | `gate`、`confirm-writes`、`rules-invalid` | 不显示 | 不显示 |
 
     这次询问不能记（`remember: false`，输出 18、25）时两个都不显示。没有 `cause` 的询问按 `remember` 显示（同现在）。
+29. （planned）**没有所属书的会话，带书的工具把 `project` 声明为必填。** 工具声明可以带 `book` 标记（[`agent/contributions.md`](contributions.md) 输出 29）。会话没有所属书时，带标记的工具给模型的声明里 `project` 是必填参数，工具版本加后缀 `+book`；缺它的调用（含 `eval` 里的嵌套调用）在批准之前被参数校验拒绝（`invalid-arguments`），用户不被问，模型据此补上重试。会话有所属书时声明与不带标记时一字不差。所属书创建之后不变，所以同一个会话里声明不会前后不一致，回放与分叉看到的与当时一致。
+30. （planned）**文件被拒带原因。** 挂载方案授权时可以给出“码、操作、调用方”对应的一句原因；文件工具的拒绝结果在码后带“（原因）”，字面授权的拒绝与结构性拒绝走同一个出口，读与写的原因分别给；方案不给原因时与现在一样只有码。原因只给模型与对话里的工具结果，资源管理器不显示。
 
 ## 状态与转换
 
@@ -223,6 +227,8 @@ type Subject =
 18. `auto` 下（有主项目）一次 `edit` 同时改 `session://a.md` 与 `project://b.md`：不发审批模型的请求，来源 `auto-writes`；只改 `session://a.md` 时来源是 `own`；把其中一个换成 `session://artifacts/x` 时问审批模型。
 19. 归属插件的自有根：bot 的主对话在 `plan` 下 `write bot://memory/a.md`（`memory/` 已在）不被闸门拦、不问，来源 `own`，审批钩子与执行用的是同一个全局地址；`ask` 下 `write bot://memory/new/a.md`（`new/` 还不在）询问，写成之后再写 `bot://memory/new/b.md` 不问；用户层一条拒绝 `bot://memory/**` 写的规则让 `write bot://memory/a.md` 得 `rule-denied`；`ask` 下 `write bot://PERSONA.md` 询问；`memory/` 里指向 bot 目录外文件的链接，经它写在 `ask` 下询问；这个 bot 派的子代理与一个普通会话的自有目录里没有 `bot://`，两者写 `bot://x` 得 `no-owner-root`。
 20. 路径条件在本会话不适用：用户层一条拒绝 `bot://memory/**` 写的规则、一条拒绝 `project://secret/**` 写的规则；没有归属的普通会话（没有作品）里 `read session://a.md` 与 `write session://a.md` 都照常（不得 `rule-denied`、不写 `permission-rule-unevaluable`）；bot 的主对话里 `write bot://memory/a.md` 仍得 `rule-denied`；带作品的会话里 `write project://secret/x.md` 仍得 `rule-denied`；`not` 包住这条路径条件的询问规则在普通会话里命中。
+21. （planned）没有所属书的会话里，模型不写 `project` 调带 `book` 标记的写设定工具：不出审批卡、结果是 `invalid-arguments`，写上 `project` 重试才进入审批；`eval` 里的嵌套调用缺 `project` 同样被拒；有所属书的会话里同一个工具的声明与版本不变。
+22. （planned）bot 的主对话写别的 bot 的头像、写 bot 根下的新文件、读写他人的主对话回执：拒绝结果的码后各带自己的原因，读与写的原因不同；方案不给原因的挂载，拒绝结果与原来一字不差。
 
 Smoke：`packages/neuro-book/src/plugins/agent/permissions.llm.test.ts`（`test:llm`，真实模型：`auto` 放行一次、转人工一次；`plan` 走完）。
 

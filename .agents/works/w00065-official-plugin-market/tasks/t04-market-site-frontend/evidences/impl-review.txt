@@ -1,0 +1,177 @@
+w00065 t04 实现审查报告（packages/nb-site-market-web，提交范围 9b6a5279d..95d9ffe1f，审查者：reviewer 子代理）
+只读：未改仓库文件；实验在 /tmp/w65-t04/review/exp/（exp1~exp5.dom.test.ts，借用真实挂载方式跑 happy-dom，用例：已跑的写“已跑”，其余写“从代码推断”）。
+
+== 发现清单（编号 / 严重程度 / 一句话 / 位置）==
+F1  重要  匿名首次进 /console 时，跳转的瞬间画的是“请检查 Cookie”的循环保护页，“正在跳转”分支到不了（已跑）  layouts/AccountLayout.vue:376-415
+F2  建议  循环保护标记只在登录成功时清：放弃登录后同标签页再进控制台被当成登录失败  app-context.ts:245-262
+F3  重要  离开列表页/作者页时 watch 多发请求（缺省条件的列表请求；作者页发出 /catalog/publishers/<插件名>）（已跑）  components/PluginListView.vue:37-42，pages/PublisherPage.vue:46
+F4  重要  精选板：非 stale 失败被下一个排队操作抹掉、后续操作作用在失败前的表上、编辑语失败后输入丢失  admin/featured-board.ts:45-69，use-write.ts:18-22，admin/FeaturedPage.vue:37-43
+F5  建议  精选板上移下移用点击时的下标，与“轮到才读表”的队列语义冲突  admin/FeaturedPage.vue:103-104
+F6  重要  review_stale 在待批准与撤销封禁里不刷新列表，专用文案 admin.queue.stale 没接上  admin/QueueGroupCard.vue:43-60，admin/BansPage.vue:62
+F7  重要  已登录时一次 503/网络抖动使 sessionState=unavailable，整页卸载、表单输入丢失（已跑）  http/api.ts:112,172，app-context.ts:256-286，layouts/AccountLayout.vue:396
+F8  重要  在控制台/管理区退出登录后立刻被送去登录页，没有“回首页”（Spec 输出 10）（已跑）  layouts/SiteHeader.vue:102
+F9  建议  列表筛选的服务端限制（q/tag 64 码位、未知 category）客户端不兑现，用户看到“提交的内容不符合要求”加无效重试  catalog/list-query.ts:99-111，components/PluginListView.vue
+F10 建议  控制台插件页轮询失败无提示；冷却倒计时用本机时钟  pages/ConsolePluginPage.vue:51-55,61,143
+F11 建议  详情页“最新版本”取了 semver 最高的已收录版本，日期却是 updatedAt（另一个版本的时刻），被封禁版本也会被标“最新”  pages/PluginDetailPage.vue:35,133，components/VersionTable.vue:21
+F12 建议  文案目录里约 25 个未引用的键，部分指向没接上的行为  locales/zh-CN.json
+F13 建议  说明性文字：adminNote、expired 后半句、invalidHint 藏进 title、hostedProblem 漏出内部码  见论证
+F14 重要  确认框内写操作 401：框内没有“重新登录”，关闭再开会清空已填理由（Spec 输出 11）  console/ReasonDialog.vue:132-150
+F15 建议  吞错与漏处理：精选候选搜索失败静默、forbidden 回控制台未实现、条款提示缺 termsUrl、next 带片段不一致  admin/FeaturedPage.vue:49-54，SessionRail.vue:27，SiteHeader.vue:76
+F16 建议  列表页 BlockError 条件插入，出现时推动卡片网格 48px（需截图复核）  components/PluginListView.vue，admin/AdminListFrame.vue:122
+F17 建议  待批准卡：复选框标签不可点、一张卡两个 primary  admin/QueueGroupCard.vue:81-112
+F18 建议  冷却/限流倒数没用 tabular-nums；首页“最近更新”为空无空态  ConsolePluginPage.vue:168，VersionManager.vue:96，BlockError.vue:223，HomePage.vue:79
+F19 建议  DiscoverSummaryRow.md 无“状态”一节且留着小说站措辞；market-web 新组件全无同名 .md  nb-site-shell/src/discover/DiscoverSummaryRow.md
+F20 建议  测试缺口与重复规则（门的首次跳转、退出、503、精选失败路径、离开页面的请求）  tests/design-guards.test.ts，*.dom.test.ts
+
+数量：阻断 0；重要 7（F1 F3 F4 F6 F7 F8 F14）；建议 13（F2 F5 F9 F10 F11 F12 F13 F15 F16 F17 F18 F19 F20）；共 20。
+最该先看：F8（Spec 明文行为没做、一点退出就弹去登录）、F7（503 毁掉表单）、F3（每次离开列表都多发请求、作者页还发错名字的请求）、F1、F4。
+
+=== 逐条论证（追加中；清单与统计在文件最前，收尾时补写） ===
+
+[F1] 重要 / 正确性（会话门）
+位置：packages/nb-site-market-web/src/layouts/AccountLayout.vue:376-386（watch immediate 写标记）与 :412-415（looped 分支）；app-context.ts:238-252。
+现象：匿名访客第一次进 /console，门在 watch 回调里先 markLoginRedirect()，随后渲染读 computed `looped`（= anonymous && loginRedirected()）。computed 依赖里只有 state，sessionStorage 读不是响应式的，但它在标记写入之后才首次求值，结果为 true，于是正在跳转的这一刻画的是“登录没有生效……请检查浏览器是否拒收了 Cookie”的循环保护页，不是“正在跳转”的占位。“正在跳转”那个分支（data-gate 的 anonymous EmptyState，行 415）在 sessionStorage 可用时永远到不了。
+核实（已跑）：/tmp/w65-t04/review/exp/pkg/src/exp1.dom.test.ts，用与 console.dom.test.ts 相同的挂载方式，匿名 /console，等 leave 被调用一次后读 DOM：left=['/auth/login?next=%2Fconsole']，同时 [data-gate-loop] 存在，文本是“登录没有生效 登录回来后仍然读不到登录状态。请检查浏览器是否拒收了 Cookie……重新登录”。现有测试只在“第二次进入”断言 data-gate-loop，没有断言第一次不该是它，所以没抓到。
+为什么是问题：真浏览器里导航到登录页之前有若干帧，访客先看到一个错误页，措辞还指向 Cookie；后退（bfcache 恢复）时又合理地看到它，两种情形无法区分。也让 `console.gate.redirecting` 文案成了死文案。
+建议改法：在 watch 里先取 `const already = ctx.loginRedirected()` 存进 ref（`looped`），再决定写标记与跳转；渲染只读这个 ref。同时把测试补成“第一次进入时没有 [data-gate-loop]、有 redirecting 占位”。
+
+[F2] 建议 / 正确性（循环保护标记的寿命）
+位置：app-context.ts:245-252、262（只有 refreshSession 读到已登录才清）；AccountLayout.vue:381。
+现象：标记写进 sessionStorage（每标签页一份），只在读到已登录时清。访客被跳到登录页后放弃（关登录页返回、换账号站别的页再回来），同一标签页之后再点“作者控制台”，门看到标记 + 匿名，直接画“请检查 Cookie”的错误页而不再跳登录。Spec 输出 10 要的是“登录回来仍匿名”才停，这里“放弃登录再来”也被当成了登录失败。
+为什么是问题：用户得多点一次“重新登录”按钮才进得去，且错误原因是错的。严重度低（有出口按钮）。
+建议改法：标记写入时带时间戳，只在 N 分钟内（略大于一次登录往返）算数；或只对 document.referrer/导航来源是 /auth 回调的那一次生效。
+
+[F3] 重要 / 不变量（公开目录请求，离开页面时多发请求）
+位置：components/PluginListView.vue:37-42（`watch(query, …, {immediate, flush:"sync"})`，query 是 `computed(() => parseListQuery(route.query))`）；pages/PublisherPage.vue:46（load 闭包读 `name = route.params.name`）。
+现象：`query` 每次重算都是新对象，且 `route.query` 在任何导航（含离开列表页）后都会变，所以离开页面时 watcher 同步触发 `block.run()`：
+ - /plugins?q=abc&category=writing 点到 /categories：多发一条 `GET /catalog/plugins?pageSize=24`（缺省条件，不是用户的条件）。
+ - /publishers/acme 点卡片进 /plugins/acme/demo：路由参数里的 `name` 变成插件名 `demo`，PublisherPage 的 load 闭包随之读到 `demo`，发出 `GET /catalog/publishers/demo?pageSize=24`（根本不是这个发布者），它回 404，`onFailed` 会把 `missing` 置真，旧页在淡出期间有可能闪出“未找到发布者”。
+核实（已跑）：exp2/exp3.dom.test.ts：挂载列表页等 ready，清空请求记录后 `router.push("/categories")`，100ms 内记录为 ["/api/market/v1/catalog/plugins?pageSize=24", "/api/market/v1/catalog/categories"]；挂载作者页后 push("/plugins/acme/demo")，记录为 ["/api/market/v1/catalog/publishers/demo?pageSize=24", "/api/market/v1/catalog/plugins/acme.demo"]。
+为什么是问题：公开目录每个来源每分钟 120 次（MARKET_LIMITS.catalogPerMinute），每次离开列表就白烧一次；旧页在 out-in 过渡期间内容会换成缺省结果（同时 PluginsPage 的标题 computed 也回到“插件列表”）；作者页的错误请求会产生误导性的 404。这正是项目记忆里“watch 的 getter 每次求值都返回新对象则总触发”的那一类。
+建议改法：watch 的源改成稳定的字符串键（例如 `JSON.stringify(listQueryToRequest(query.value, PAGE_SIZE))`），并且只在 `route.name` 仍是本页时才 run（组件挂载时记下 `route.name`，离开后不再响应）；PublisherPage 的 `name` 同理要在 route 仍是 publisher 时才更新。再补一条 dom 测试：从列表页离开后断言没有新的目录请求。
+
+[F4] 重要 / 不变量与 Spec 一致（精选板：失败后队列与界面）
+位置：admin/featured-board.ts:45-69（enqueue）、use-write.ts:18-22（run 开头清 failure）、admin/FeaturedPage.vue:37-43（commitNote 先删草稿）。
+现象：
+ (a) 非 stale 的失败（网络错误、bad_request、not_found）不清队列也不记账：`write.run` 一开始就把 `failure` 清空，所以排在后面的下一个操作一开始，前一个操作的失败说明就被抹掉。连点“移出”两个项、第一个失败（比如断网一瞬）、第二个成功时，界面上没有任何错误，第一个操作无声地丢了；`stale`/`queued` 也都不反映它。
+ (b) 失败的后续操作仍按“失败前”的表和修订号计算并提交：队列的 `next(items.value)` 是在轮到时才算，这让后续操作在前一个失败后作用在一张用户看不到的“前一步没发生”的表上（用户点“上移 B”时看到的是 A 已移出的表）。Spec 输出 17 只规定 stale 与离开时清队列，这里的失败路径是规格空白，但行为上应与 stale 一致（失败即换代并重读）或至少把失败留在界面上。
+ (c) 编辑语：`commitNote` 在入队之前就 `delete drafts[id]`，PUT 失败后输入框退回旧值，用户敲的编辑语丢了（Spec 失败与恢复：“写操作失败保留用户输入”）；在 PUT 返回前输入框还会先闪回旧值再变新值（草稿删掉后 noteValue 回落到旧的 itemOf().note）。
+为什么是问题：精选是管理员唯一的写入口，失败静默等于数据丢失而没有任何信号；(c) 违反失败与恢复一节。
+如何核实（从代码推断，未跑）：读 featured-board.ts 与 use-write.ts 即可推演；可在 admin.dom.test.ts 里让第一次 PUT 回 500、第二次回 200，连续点两个“移出”，断言 [data-write-error] 仍在——现在不会在。
+建议改法：失败（任何非 aborted）时 `generation += 1` 丢掉排队中的后续操作并 `await load()` 回到服务端的表，把失败说明放进独立的 `failure`（不被下一个 run 清掉，直到用户操作或关闭）；编辑语草稿只在 PUT 成功后再删。
+
+[F5] 建议 / 正确性（精选板：上移与下移用点击时的下标）
+位置：admin/FeaturedPage.vue:103-104（`board.move(itemKey, findIndex ± 1)`）、featured-board.ts:85-93。
+现象：上移、下移按钮在点击时用界面当前的表（还没有包含排队中的操作）算出目标下标 `findIndex ± 1`，操作在队列里轮到时却作用于更新后的表。界面又不做乐观更新，PUT 返回前用户看不到变化，容易再点一次：两下“下移 A”第二下目标仍是 1，A 已经在 1，结果只移了一格；对不同项连点（先点 A 下移，再点 C 上移）则第二下的下标是按旧表算的，执行时 C 的位置已不同，落点可能不是用户所指。
+（从代码推断，未跑。）为什么是问题：队列“轮到才读当前表”的设计只对按 id 的操作成立（添加、移出、改编辑语），下标型操作破坏了它。
+建议改法：move 带方向（`{pluginId, by: -1 | 1}`），在 next() 里用当前表的位置算；拖动（SortableList 给的是绝对下标）保持现状。
+
+[F6] 重要 / 不变量（待批准与撤销封禁：review_stale 后列表不刷新）
+位置：admin/QueueGroupCard.vue:43-47、58-60、116-117（只有成功才 emit("changed")）；admin/BansPage.vue:62-63；locales/zh-CN.json 的 `admin.queue.stale`（“这一项已经变了，列表已刷新，请再看一眼。”）没有任何引用。
+现象：服务端在版本已不是待批（review.ts:39）、来源已改（review.ts:85、123）、封禁已撤销（moderation.ts:180）时回 `review_stale`。两个管理员同时处理同一项时，后到的那个只看到通用文案“页面上的内容已经过期，请刷新后重试。”，队列还是旧的，而界面上没有刷新按钮，用户只能整页重载；已经写好的专用文案没接上，说明这条路径原本是要“刷新队列并提示”的。批量批准里只要有一个版本过期整批失败，而勾选状态原样保留，再点还是同样失败。
+建议改法：QueueGroupCard 与封禁撤销在 `review_stale` 时也 emit("changed")（重读队列）并显示 `admin.queue.stale`；同时清掉过期的勾选。顺带删掉用不到的文案键（见 F12）。
+
+[F7] 重要 / 正确性（会话状态：一次 503 把已登录的整页换成错误页，输入丢失）
+位置：http/api.ts:112、172（SESSION_CODES 含 `unavailable`，写操作的 localHandles 只有 `unauthenticated`）；app-context.ts:256-286（`/me` 失败即 `sessionState = "unavailable"`）；layouts/AccountLayout.vue:396、406（`allowed` 为假时整个 RouterView 卸下）。
+现象：已登录作者在控制台填好登记表单提交，服务端回 503 `unavailable`（发布、重启时常见）。api 层对该码触发 refreshSession；`/me` 若仍在 503（或一次网络抖动，kind=network 同样归 unavailable），状态变成 `unavailable`，AccountLayout 把整页换成“暂时读不到登录状态”的门，登记表单与已填内容随组件卸载消失。再点重试后页面重新挂载，输入没了。同样的路径也发生在 3 秒轮询（ConsolePluginPage）、afterChange 里的 `refreshSession`、管理区任何读请求遇到 503 时。
+核实（已跑）：/tmp/w65-t04/review/exp/pkg/src/exp4.dom.test.ts：已登录挂载 /console，填表单，POST 回 503 且之后 /me 也回 503：200ms 后 `[data-register-form]` 不存在、`data-gate="unavailable"`。
+为什么是问题：违反 Spec 失败与恢复“写操作失败保留用户输入”与输出 11 的精神；“服务暂不可达也不等于已登出”（app-context 里自己写的注释）却让已登录页面被销毁。
+建议改法：已经是 authenticated 时 `/me` 的 unavailable/network 失败只在顶栏的 SessionRail 提示，不改 `sessionState`（或把门分成“首次确认”与“已确认后”两个状态）；`allowed` 只依据“有没有确认过已登录”。补一条 dom 测试：已登录后写操作 503，断言表单仍在、输入保留。
+
+[F8] 重要 / Spec 一致（退出登录没有回首页，在控制台或管理区退出会立刻被送去登录）
+位置：layouts/SiteHeader.vue:102（`@click="ctx.logout()"`，之后什么都没做）；app-context.ts:293-303；layouts/AccountLayout.vue:378-386。Spec 输出 10：“退出登录（POST /auth/logout），之后回首页”。
+现象：logout 成功后只把 sessionState 置为 anonymous。公开页上无碍；但在 /console 或 /admin 上退出时，AccountLayout 的 watch 看到 anonymous 且还没有跳转标记，马上写标记并 `navigateExternal('/auth/login?next=%2Fconsole')`，用户刚点了退出，浏览器就被带去重新登录（账号站若保留着单点会话，会被静默登回去，等于退不出去）。
+核实（已跑）：exp5.dom.test.ts：已登录挂载 /console，点 [data-market-logout]，300ms 后 left = ['/auth/login?next=%2Fconsole']，路由仍是 /console。现有测试没有在控制台页上退出的用例。
+建议改法：logout 成功后 `router.replace("/")`（先换路由再改会话状态，或在 AccountLayout 里区分“用户主动退出”）；退出失败时 `sessionState = "unavailable"` 也会把控制台整页换成错误页（同 F7），失败只应提示。补 dom 测试。
+
+[F9] 建议 / 异常输入（列表筛选的服务端限制没在客户端兑现）
+位置：catalog/list-query.ts:99-111（注释写着“手写的地址也该打得开”）；components/PluginListView.vue 的搜索与标签 Input（没有 maxlength）；MARKET_LIMITS.searchMax = 64 码位在网页里没有任何引用。
+现象：服务端 `parseListQuery` 对 q/tag 超过 64 个码位、`category` 不在分类表里、多出的参数名一律回 `bad_request`（nb-site-market/src/catalog/query.ts:37-43）。网页只对 sort、page 做了容错：地址里写 `?category=foo` 或用户在搜索框里粘贴一段长文本，整个列表块变成“没能读到插件目录。提交的内容不符合要求。”加一个永远重试不好的“重试”按钮，文案也没指出是哪个条件。
+建议改法：parseListQuery 里把不在 MARKET_CATEGORIES 的 category 置空；搜索与标签输入加 `maxlength`（码位数不能用 maxlength 直接表达，至少本地截断到 64 码位再提交）；`bad_request` 在列表块里提示“筛选条件不合规”并给“清除筛选”而不是重试。
+
+[F10] 建议 / 不变量（控制台插件页：轮询失败静默、冷却用本机时钟）
+位置：pages/ConsolePluginPage.vue:143（错误块只在 `plugin === null` 时画）、:51-55（轮询）、:61（cooldown 用 Date.now()）。
+现象：(a) 检查进行中每 3 秒重读；某次重读失败（网络、503、rate_limited）时 useCatalogBlock 保留旧数据、state 变 error，但页面因为 `plugin !== null` 什么也不画：状态行永远停在“检查中”，没有任何失败提示；rate_limited 时 `run()` 每次都先 `stopCountdown()`，轮询还会继续撞限流。(b) 冷却倒计时 = `nextManualCheckAt − Date.now()`，本机时钟快或慢几分钟，按钮会提前可点（服务端拒绝，显示 check_cooldown 失败）或多停用几分钟，页面没有拿服务端时间校准。
+建议改法：(a) 在状态行下用 BlockError（不换掉旧内容）画“没能刷新检查状态”并在 rate_limited 倒数期间暂停轮询；(b) 记下读取响应时的 Date 响应头与本机时间之差再算冷却，或在文档里记为已知限制。
+
+[F11] 建议 / 正确性（详情页“最新版本”行取错数据）
+位置：pages/PluginDetailPage.vue:35、:133-136（`latestVersion` = 版本列表里第一个 state 为 included 的；日期取 `plugin.updatedAt`）。
+现象：`updatedAt` 在合同里是“可装版本里最晚的收录时刻”（catalog.ts:61），而这里显示它的版本是 semver 最高的已收录版本，两者可能不是同一个版本：低版本线上晚发了补丁、或最高版本被封禁（bans 非空但 state 仍是 included）时，“最新版本 1.4.0 · 日期”配的是别的版本的日期，被封禁的版本还会被标“最新”（VersionTable 的 `latest` 同取法，components/VersionTable.vue:21）。
+建议改法：用响应里的代表版本 `plugin.version`（以及它在 versions 里的 `includedAt`）；“最新”徽标只给未被封禁的最高已收录版本。
+
+[F12] 建议 / 代码质量（文案目录里没人引用的键，其中有的指向没接上的行为）
+位置：locales/zh-CN.json。我用脚本扫了 src 里所有 .vue/.ts（排除动态拼接的前缀 errors./console.versions.failure./reason./problem./plugin.transient./status./state./categories.）：未被引用的键有 admin.queue.stale、admin.list.reload、admin.bans.at、console.dialog.clearTitle/clearDesc/clearConfirm、console.plugin.checkQueued、console.plugin.pollingNote、console.plugin.waitingTag、console.publishers.limit、console.versions.size、common.confirm、common.back、console.navLabel、detail.installSource、detail.publisher、detail.updatedAt、home.leadLabel、card.by、catalog.unnamed、brand.home、publisherPage.kind、admin.title、admin.pageTitle 等（admin.audit.action.*、admin.delisted.by*、admin.nameAlerts.* 是动态拼接，不算）。
+为什么是问题：多数是计划里写了又没做的东西，留在目录里让读者以为功能存在；其中 admin.queue.stale、console.dialog.clear* 说明“review_stale 后刷新队列”“清除副本问题要确认”被设计过又丢了（见 F6 与 pending 第 25 条④）。
+建议改法：确认后删掉；或接上（F6）。
+
+[F13] 建议 / 文案（说明性文字与泄漏的内部码）
+位置与现象（按设计语言“四、排版”三类表逐句归类的结果见文末固定检查 1，这里列不过的）：
+ - console.plugin.adminNote“你在以管理员身份处理别人的插件，撤下与下架需要写理由。”（ConsolePluginPage.vue:164）：复述界面本身看得见的事实（对话框里理由本来就必填），属内部处理/复述，应删。
+ - console.expired“……请重新登录后再试，已填的内容不会丢。”后半句是对内部处理的保证，不是状态也不是下一步，应删；前半句是状态+下一步，保留。
+ - admin.featured.invalidHint 只放在“已失效”徽标的 `title` 里（FeaturedPage.vue:86）：“不会在首页显示”是后果，约束与后果应常驻可见，而 title 键盘与触屏都读不到。
+ - console.versions.hostedProblem“副本问题：{{problem}}”（VersionManager.vue:46）：`version.hostedProblem` 是检查失败码（如 checksum-mismatch）原样进了界面；管理区的同一个码经 console.versions.failure.* 翻译，两处不一致。
+建议改法：删前两条半句；invalidHint 改成徽标旁常驻文字或并进徽标文字；hostedProblem 过 console.versions.failure.*。
+
+[F14] 重要 / Spec 一致（确认框里的写操作 401：没有“重新登录”，已填的理由随框重置）
+位置：console/ReasonDialog.vue:132-140（打开时 `reason.value = ""`）、:150（401 只返回文案 `console.expired`）；Spec 输出 11“就地提示登录已过期并保留表单输入，给带 next 的重新登录”。
+现象：撤下、下架、拒绝、冻结、撤销封禁等都走 ReasonDialog。401 时框里只有一行“登录已过期，请重新登录后再试……”，框内没有重新登录入口；真正的入口（WriteStatus 的 data-reauth）在页面上，被模态框盖住，要先取消。取消再点同一个按钮，`watch(open)` 又把理由清空，用户写的长理由（至多 500 字）没了。
+为什么是问题：违反输出 11 的两个要求（带 next 的重新登录、保留输入），而这恰是写操作里最可能写长文字的地方。
+建议改法：框内失败行在 expired 时多画一个“重新登录”按钮（调 `write.reauth`）；理由只在“打开一个不同的目标”时重置，同一目标重开保留；e2e 里已有“写操作 401 保留输入”用例只覆盖了登记表单，补一条对话框的。
+
+[F15] 建议 / 异常输入与 Spec 一致（几处吞错与漏处理）
+ - 精选板候选搜索 admin/FeaturedPage.vue:49-54：`if (result.ok) results.value = …`，失败（rate_limited、bad_request、网络）什么也不显示，旧结果留在原位，用户以为没有变化。
+ - Spec 输出 10“管理接口回 forbidden 时回控制台首页”：src 里除 ConsolePluginPage 把 forbidden 当“未找到”外没有任何处理，管理区所有列表对 forbidden 只显示通用错误行；目前只靠 `/me` 里的 role 判断（AccountLayout.vue:391），角色在会话期间被撤销时不会回控制台。
+ - layouts/SessionRail.vue:27-31 条款待补只链到 `accountUrl`，Spec 输出 10 写的是“链接到 /meta 给出的条款与账号地址”（termsUrl 没用）；`/meta` 读失败时（meta 为 null）整个链接不画，只剩“重试”。
+ - layouts/SiteHeader.vue:76 `goLogin` 用 `route.fullPath`（带 #片段）作 next，而 AccountLayout 与 WriteStatus 都去掉片段：同一个站内三处构造 next 的规则不一致，应收到 `ctx.loginUrl` 里统一去片段。
+建议改法：分别补齐；next 的构造收进 loginUrl。
+
+[F16] 建议 / 反馈（块内错误行会推动周围内容）
+位置：components/PluginListView.vue（`<BlockError v-if="block.state === 'error'">` 夹在摘要行与卡片网格之间）、admin/AdminListFrame.vue:122、admin/BansPage.vue:76。
+现象：BlockError 的注释写“出现与消失都不推动周围的内容（页面把它放在原本就留着的位置）”，列表页却是条件插入的 48px 高的块：限流或失败出现时整个卡片网格被往下推 48px，重试成功后又顶回去；固定检查 5“状态变化不推动周围内容”不过。需截图复核（规则读代码已能判定）。
+建议改法：列表页给错误行预留一行（与 DiscoverSummaryRow 同样做成定高占位），或把错误并进摘要行的位置。
+
+[F17] 建议 / 可点区域与对齐规则（管理区待批准的复选框）
+位置：admin/QueueGroupCard.vue:81-88。
+现象：Checkbox 只给了 aria-label，旁边的版本号 `<code>` 是兄弟节点，不在 `<label>` 里，所以点版本号不会勾选；nb-ui 的 Checkbox 自带 label 插槽（Checkbox.vue:92-137）却没用。同一张卡里还有两个 `primary`（“批准来源”在行尾、“批准 N 个”在卡脚），且整页每张卡都有一份：固定检查 7“一块区域至多一个 primary”不过。
+建议改法：版本号放进 Checkbox 的默认插槽；卡内只留“批准 N 个”为 primary，批准来源用 subtle。
+
+[F18] 建议 / 四态与数字（会变的数字没有 tabular-nums）
+位置：pages/ConsolePluginPage.vue:168-170 与 console/VersionManager.vue:96-98（冷却倒计时“4:30”每秒变）、components/BlockError.vue:223-225（限流倒数每秒变）。
+现象：按钮文字每秒变化而不是等宽数字，按钮宽度随数字抖动（“1”比“0”窄），旁边的按钮跟着动。其余会变的数字（计数、总数）已加。
+另：首页“最近更新”为空（市场还没有任何插件）时只画一个标题，没有空态（HomePage.vue:79 的 v-else 画空网格）；固定检查 10 的“三态都画”不过，空态也没有能产生内容的入口（可放“去控制台登记插件”）。
+建议改法：给这几处加 `tabular-nums`；首页 recent 空态补 EmptyState。
+
+[F19] 建议 / 动效清单（共享摘要行与整包组件文档）
+位置：packages/nb-site-shell/src/discover/DiscoverSummaryRow.md；packages/nb-site-market-web/src 下新建的 20 多个 .vue 没有一份同名 .md（小说站前端的同类组件都有）。
+现象：docs/standards/code/components.md 第 18 行“新建组件必须有一份同名 Markdown 文档”，固定检查 3 要求同名 .md 的“状态”一节写清状态之间怎么过渡或不过渡的理由。DiscoverSummaryRow.md 只有“布局、交互、数据”三节，没有“状态”一节；芯片增删、结果数在“正在加载…”与数字之间变化到底过不过渡、为什么不过渡，文档没写（实现也确实没有任何过渡）。同一份文档里还留着小说站的措辞：“芯片：搜索词、标签、连载状态、创作标注、非默认排序”与同文件“搜索词不在其中”自相矛盾，类名也还是小说站的 `dc-` 前缀。market-web 的 PluginCard、FeaturedSpread、PluginListView、QueueGroupCard 等新组件没有 .md。
+说明：components.md 第 3 行把适用范围写成“新应用与前端共享包”，nb-site-market-web 是否在范围内规范没说死；但小说站前端同类组件有 .md，所以按“从严”报不过，是否放行由开发者定。
+建议改法：补 DiscoverSummaryRow.md 的“状态”一节并改正芯片说明；market-web 至少给 PluginCard、FeaturedSpread、PluginListView、QueueGroupCard、BlockError 补 .md，或在包的 AGENTS.md 写明免。
+
+[F20] 建议 / 测试（只覆盖了顺利路径的几处）
+ - tests/design-guards.test.ts 的“src 仅从 ./constants 导入”与 tests/boundary.test.ts 的扫描重复；而它的正则 `from "…"` 看不到 `import "x"`（副作用导入）与 `import("x")`（动态导入），重复的一份反而更弱。建议删掉这一条，规则只留 boundary.test.ts 一处。
+ - 精选板只测了“连续移出 + stale”（admin.dom.test.ts:105-143）；没有测非 stale 失败、离开页面（dispose）时在途与排队中的操作、编辑语提交、移动，也没有测 F4 的静默丢失。
+ - 门的测试只测了第二次进入出现循环页（console.dom.test.ts:73-81），没有断言第一次是“正在跳转”（F1）；没有在 /console 退出（F8）与 503（F7）的用例。
+ - 点击“最近更新”卡片、作者页点卡片进详情（F3）没有“没有多余请求”的断言。
+
+=== 未发现问题的方面（仔细检查后没有发现）===
+- 安全：全包零 v-html（tests/design-guards.test.ts 机检，我另外 grep 过 innerHTML、window.open、:href、:src：只有 SiteFooter 三个来自 /meta 的账号站地址、详情页的仓库链接与 nbook:// 安装链接）。仓库链接只在以 `https://github.com/` 开头（带结尾斜杠，不会被 `github.com@evil` 绕过）时画成 `rel="noopener noreferrer" target=_blank` 的链接；安装链接 `nbook://install?source=` + `encodeURIComponent("official:<id>")`（catalog/install.ts，id 来自接口，整体编码）。没有外站图片与字体（字标是 CSS，build.test 查 woff2 且不内联）。`loginUrl` 只接受以 `/` 开头且非 `//` 的路径，next 来源是路由的 fullPath，实际入口只在 /console、/admin 与页面自己的路径，不可注入外站（反斜杠开头的路径到不了 AccountLayout 的路由）。
+- 精选板的串行与换代：stale 时重读并丢弃排队中的操作、dispose 让未执行的操作作废、第二个操作用第一个返回的修订号，这条主路径与 Spec 一致，dom 测试断言了两次 PUT 的修订号与体；问题只在失败与下标型操作（F4、F5）。
+- useCatalogBlock 的取消与序号：每次 run 取消上一个请求并换序号，晚到的旧响应不落地，卸载时取消并停倒计时；rate_limited 的倒计时在新一次 run 与卸载时停；失败保留旧内容。这块自身没发现问题（F3、F10 是调用方的用法问题）。
+- 控制台状态优先级（status.ts：检查中、已下架、来源待批、未验证/已验证）与 cooldown.ts 的取整、非法时间容错；3 秒轮询在离开页面（onBeforeUnmount 清定时器）与检查完成后（只在 checking 时触发）都会停，没有泄漏。
+- 待批准“先批来源”的置灰与默认勾选、请求体只带版本号（admin.dom.test 断言了 body）；翻页 anchor 取第 1 页响应、后续页原样带回、reload 清 anchor（e2e 覆盖）。
+- 请求客户端：202/204 无响应体、错误体 `{error,message}` 与未知码都落到 network/通用文案、Retry-After 取整、写操作的 401 不触发会话刷新；与 nb-site-market 路由的形状一致。
+- 包边界与体积预算：boundary.test（清单、导入白名单、反例）与 build.test（懒加载清单、入口闭包 85 KB gzip、无 TypeBox、无对话框进入口）的设计合理；bun 单测 29 条与 dom 测试 31 条在我这里通过；governance 的 ModalDialog 规则对本包 .vue 全部通过（`bun scripts/ci/ui-conventions.ts`，findings 为空）。
+- 文案里确认类按钮都写动作（撤下、下架、删除、释放、恢复、拒绝、撤销、冻结、解冻、转让），没有“确定”。
+未运行：vue-tsc 类型检查（本机负载 20+，易 OOM，按项目记忆不跑）、tests/build.test.ts（要真构建）、e2e（按说明不跑）。
+
+=== 固定检查十条 ===
+1 说明文字：不过。逐句归类后，约束与后果类（确认框的 withdrawDesc/delistDesc/deleteDesc/repoDesc/releaseDesc/revokeDesc/freezeDesc/sourceRejectDesc、格式与上限提示、停用原因）合格；不过的是 adminNote（复述）、console.expired 后半句（内部处理）、admin.featured.invalidHint（后果藏进 title）、hostedProblem 漏出内部码，见 F13。
+2 文案：不过（轻）。按钮都写动作且没有“确定”，名词与目录一致；不过的是 F13 的几处，以及 errors.review_stale“请刷新后重试”而界面没有刷新入口（F6）、bad_request 的“提交的内容不符合要求”在列表块里不指出对象（F9）。
+3 动效清单：不过。DiscoverSummaryRow.md 没有“状态”一节，market-web 新组件无 .md（F19）；实现侧合格：全包只用 var(--motion-*) 与 var(--ease-layout)，没有写死时长、没有 transition-all、没有 cubic-bezier（design-guards 机检）。
+4 动效行为：过（需截图复核）。stale 网格的透明度用 transition 可折返；过渡期间不停用控件；首页首屏淡入是 Spec 要求；PluginCard 的入场动画在数据落地时播放（HomePage 的 enter-step），是否算“首次挂载不播入场”需截图复核。减弱动效依赖 nb-ui 令牌的 prefers-reduced-motion 归零，包内没有另写。
+5 反馈：不过。WriteStatus 是固定 28px 的 role=status 行、结果不移焦点，这点合格；不过的是 F4（失败被抹掉）、F10（轮询失败无提示）、F16（错误行推动内容）。
+6 确认与通知：过。每个确认框都有对应的找不回的损失（撤下版本、下架、删登记、释放登记、拒绝、撤销封禁、冻结）；恢复与解冻也走框，偏谨慎但无害；“清除副本问题”无确认（下一轮补副本会重新下载，可恢复，pending 第 25 条已记）；常规成功不发通知。
+7 分组：不过。待批准卡里两个 primary（F17）；间距与组标题需截图复核。
+8 可点区域：不过。待批准复选框标签不可点（F17）；其余目标尺寸（Button xs=24px、IconButton）取自 nb-ui，24×24 需截图复核。
+9 可达性：需截图复核。颜色对比（徽标、字标、置灰复选框）未量；状态不只靠颜色（徽标都有文字、“已失效”“先批准来源”有文字）；吸顶区遮挡 Tab 的情形需在页面里 Tab 一遍。
+10 四态：不过。首页“最近更新”空态缺（F18）；冷却/倒数数字未用 tabular-nums（F18）；其余块（列表、详情、控制台插件页、管理区列表、队列、精选）三态都有，空态在列表页有“清除筛选/回第一页”的按钮。

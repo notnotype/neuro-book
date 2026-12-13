@@ -2,7 +2,7 @@
  * 一方派生会话检验与主动撤销（`site.oauth-provider` 输出 18、验收 23；ADR 0065 决策 3）。
  *
  * - 独立子应用 `firstPartyApp` 自带 `Cache-Control: no-store`、`bodySizeLimit` 与 `onError`，既挂在 `createIdentityApp` 下
- *   对外提供 HTTP 接口（仅精确两个 POST 路径豁免 `requireSameOrigin`），又通过同进程函数桥 `firstPartyIdentity` 直接调用，
+ *   对外提供 HTTP 接口（仅精确三个 POST 路径豁免 `requireSameOrigin`），又通过同进程函数桥 `firstPartyIdentity` 直接调用，
  *   保证同进程与跨进程 HTTPS 走完全相同的鉴权、校验与错误处理链。
  * - 鉴权只认 `Authorization: Basic`（`client_secret_basic`），绝不读 Cookie：
  *   - 缺头、格式错、客户端不存在、已停用、机密客户端密钥错 → 401 `invalid_credentials`（附 `WWW-Authenticate: Basic`）；
@@ -18,9 +18,11 @@ import {Hono, type Context} from "hono";
 import {
     FirstPartySessionCheckRequest,
     FirstPartySessionRevokeRequest,
+    FirstPartyUserStatusRequest,
     IDENTITY_API_PREFIX,
     IDENTITY_PATHS,
     type FirstPartySessionCheckResponse,
+    type FirstPartyUserStatusResponse,
     type Role,
 } from "@notnotype/nb-site-identity-contract";
 
@@ -150,6 +152,7 @@ export const FIRST_PARTY_MOUNT_PREFIX = "/oauth/first-party";
 
 const SESSION_CHECK_SUBPATH = IDENTITY_PATHS.oauthFirstPartySessionCheck.slice(FIRST_PARTY_MOUNT_PREFIX.length);
 const SESSION_REVOKE_SUBPATH = IDENTITY_PATHS.oauthFirstPartySessionRevoke.slice(FIRST_PARTY_MOUNT_PREFIX.length);
+const USER_STATUS_SUBPATH = IDENTITY_PATHS.oauthFirstPartyUserStatus.slice(FIRST_PARTY_MOUNT_PREFIX.length);
 
 /**
  * 构造一方派生会话检验与主动撤销子应用。
@@ -212,6 +215,29 @@ export function createFirstPartyApp(options: FirstPartyAppOptions): Hono {
         return c.json({});
     });
 
+    // 输出 19：按用户 id 问本客户端用户的封禁位。范围限定在 identity_first_party_subject（经换码为本客户端登录过的用户）：
+    // 不在里面的 id（不存在的、别的客户端的用户）一律回 known:false，彼此不可区分。只回封禁位，不回角色与姓名。
+    app.post(USER_STATUS_SUBPATH, async (c) => {
+        const authResult = await conn.read((tx) => authenticateFirstPartyClient(tx, c.req.header("Authorization")));
+        if (!authResult.ok) return respondClientAuthFailure(c, authResult.code);
+        const body = await readBody(c, FirstPartyUserStatusRequest);
+        const ids = [...body.userIds].sort((a, b) => a - b);
+        const response = await conn.read((tx): FirstPartyUserStatusResponse => {
+            const placeholders = ids.map(() => "?").join(", ");
+            const rows = tx
+                .query<{id: number; banned: number | null}, (string | number)[]>(
+                    `SELECT u."id" AS id, u."banned" AS banned
+                       FROM identity_first_party_subject s
+                       JOIN "user" u ON u."id" = s.user_id
+                      WHERE s.client_id = ? AND s.user_id IN (${placeholders})`,
+                )
+                .all(authResult.clientId, ...ids);
+            const known = new Map(rows.map((row) => [row.id, row.banned === 1]));
+            return {users: ids.map((id) => ({id, known: known.has(id), banned: known.get(id) === true}))};
+        });
+        return c.json(response);
+    });
+
     app.all("*", (c) => respondFailure(c, failureResponse("not_found")));
     app.onError((error, c) => respondFailure(c, failureFor(error, log)));
     return app;
@@ -219,7 +245,7 @@ export function createFirstPartyApp(options: FirstPartyAppOptions): Hono {
 
 /**
  * 进程内调用一方接口的函数桥：接受与跨进程 HTTPS 完全相同的完整路径（`/api/identity/v1/oauth/first-party/session-check`、
- * `session-revoke`），不复制请求体流，直接走同一个 `firstPartyApp`。
+ * `session-revoke`、`user-status`），不复制请求体流，直接走同一个 `firstPartyApp`。
  */
 export function createFirstPartyIdentityHandler(app: Hono): (request: Request) => Promise<Response> {
     const router = new Hono();
@@ -384,6 +410,8 @@ export function issueFirstPartyGrantForAccessToken(
         `INSERT INTO identity_first_party_grant (grant_hash, client_id, user_id, authorization_code_id, created_at, expires_at, revoked_at)
          VALUES (?, ?, ?, ?, ?, ?, NULL)`,
     ).run(hashFirstPartyGrant(grantId), tokenRow.clientId, tokenRow.userId, tokenRow.authorizationCodeId, createdAt, expiresAt);
+    // 与 grant 同一事务进客户端的用户集（输出 19）：授权码换码是签发 grant 的唯一路径，被并发撤权拒绝的换码走不到这里。
+    tx.query(`INSERT OR IGNORE INTO identity_first_party_subject (client_id, user_id) VALUES (?, ?)`).run(tokenRow.clientId, tokenRow.userId);
     return {kind: "issued", grantId};
 }
 
@@ -412,6 +440,7 @@ export function isFirstPartyMachineRequest(method: string, path: string): boolea
     if (method !== "POST") return false;
     return (
         path === `${IDENTITY_API_PREFIX}${IDENTITY_PATHS.oauthFirstPartySessionCheck}` ||
-        path === `${IDENTITY_API_PREFIX}${IDENTITY_PATHS.oauthFirstPartySessionRevoke}`
+        path === `${IDENTITY_API_PREFIX}${IDENTITY_PATHS.oauthFirstPartySessionRevoke}` ||
+        path === `${IDENTITY_API_PREFIX}${IDENTITY_PATHS.oauthFirstPartyUserStatus}`
     );
 }

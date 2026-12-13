@@ -8,6 +8,7 @@ import {Value} from "typebox/value";
 
 import {
     FirstPartySessionCheckResponse,
+    FirstPartyUserStatusResponse,
     IDENTITY_API_PREFIX,
     IDENTITY_PATHS,
     identityPath,
@@ -203,6 +204,34 @@ describe("一方派生会话检验与独立能力边界（输出 18、验收 23�
         expect((await firstPartyPost(site.url, IDENTITY_PATHS.oauthFirstPartySessionRevoke, basicAuthHeader(fpClient.clientId, fpClient.clientSecret!), {grantId})).status).toBe(200);
         expect((await firstPartyPost(site.url, IDENTITY_PATHS.oauthFirstPartySessionRevoke, basicAuthHeader(fpClient.clientId, fpClient.clientSecret!), {grantId})).status).toBe(200);
         expect((await firstPartyPost(site.url, IDENTITY_PATHS.oauthFirstPartySessionCheck, basicAuthHeader(fpClient.clientId, fpClient.clientSecret!), {grantId})).body).toEqual({active: false, reason: "revoked"});
+    });
+
+    it("按用户查封禁位（输出 19、验收 24）：只认本客户端登录过的用户，不存在的与别的客户端的用户不可区分；鉴权失败与体不合规的回码", async () => {
+        const userJar = cookieJar();
+        expect((await login(site.url, "fpwriter", USER_PASSWORD, {jar: userJar, from: "203.0.113.21"})).status).toBe(200);
+        await issueGrantId(site.url, userJar, fpClient);
+        const ask = (client: RegisteredClient, userIds: number[]) =>
+            firstPartyPost(site.url, IDENTITY_PATHS.oauthFirstPartyUserStatus, basicAuthHeader(client.clientId, client.clientSecret!), {userIds});
+
+        const own = await ask(fpClient, [999_999, userId]);
+        expect(own.status).toBe(200);
+        expect(own.headers.get("cache-control")).toBe("no-store");
+        expect(Value.Check(FirstPartyUserStatusResponse, own.body)).toBe(true);
+        expect(own.body).toEqual({
+            users: [
+                {id: userId, known: true, banned: false},
+                {id: 999_999, known: false, banned: false},
+            ],
+        });
+        // 另一个一方客户端没为这个用户换过码：看不到他，与不存在的 id 一样。
+        expect((await ask(secondFpClient, [userId])).body).toEqual({users: [{id: userId, known: false, banned: false}]});
+
+        expect((await firstPartyPost(site.url, IDENTITY_PATHS.oauthFirstPartyUserStatus, null, {userIds: [userId]})).status).toBe(401);
+        expect((await ask(skipConsentOnlyClient, [userId])).status).toBe(403);
+        expect((await firstPartyPost(site.url, IDENTITY_PATHS.oauthFirstPartyUserStatus, basicAuthHeader(publicClient.clientId, ""), {userIds: [userId]})).status).toBe(403);
+        expect((await ask(fpClient, [])).status).toBe(400);
+        expect((await ask(fpClient, [userId, userId])).status).toBe(400);
+        expect((await firstPartyPost(site.url, IDENTITY_PATHS.oauthFirstPartyUserStatus, basicAuthHeader(fpClient.clientId, fpClient.clientSecret!), {userIds: [userId], grantId: "g"})).status).toBe(400);
     });
 
     it("撤权传播、换密钥、停用客户端与条款升级（验收 23）", async () => {

@@ -66,8 +66,7 @@ export function createNovelsBff(init: NovelsBffInit): Bff {
         },
         fail: failBff,
         failureStatus: (error) => (error instanceof NovelsFailure ? error.status : undefined),
-        // 小说站不留登录凭证、账号被封时除了会话没有别的要处理。
-        onLogin: () => {},
+        // 账号被封时除了会话没有别的要处理。
         onAccountInactive: () => {},
     });
 }
