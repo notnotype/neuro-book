@@ -89,10 +89,19 @@ test("验收 8：主对话开着，改人设：提醒“人设已变”出现且
     await expect(persona.locator("[data-status-reminder-action]")).toBeVisible();
     await expect(reminder(page, "memory-problem")).toHaveCount(0);
 
+    // “应用”不经输入框：输入框里写到一半、没发送的草稿原样留着（先写草稿，否则“草稿还在”对空输入框是空断言）。
+    const draft = "写到一半的草稿";
+    await input(page).click();
+    await page.keyboard.type(draft);
+    await expect(input(page)).toHaveText(draft);
     const before = await reloadedLines(page).count();
     await persona.locator("[data-status-reminder-action]").click();
     await expect(reloadedLines(page)).toHaveCount(before + 1);
     await expect(persona).toHaveCount(0);
+    await expect(input(page)).toHaveText(draft);
+    await input(page).click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Delete");
     await expect(input(page)).toHaveText("");
 
     await writeFile(join(botDir(), "persona.md"), original);
