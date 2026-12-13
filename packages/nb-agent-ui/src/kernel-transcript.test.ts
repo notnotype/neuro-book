@@ -1249,6 +1249,12 @@ describe("重发进度：从第一次重发留到这一轮有结果（输出 15�
         expect(next.run().retry).toBeNull();
     });
 
+    test("重发的请求以不带 retry 的失败落定（上下文溢出转去压缩）：重发行消失，压缩期间不写“正在重发”", () => {
+        const transcript = pathOf([runStarted(), turnStarted(), modelStarted(1), retryFailed(1, 1), modelStarted(2), failed(2, "context_overflow", {status: 413}), modelStarted(3, "compaction")]);
+        transcript.applyFrame({type: "status", status: {state: "running", runId: "r", turnId: "t", phase: "compacting", request: 3}});
+        expect(transcript.run().retry).toBeNull();
+    });
+
     test("上一次失败的请求晚到的增量不清掉它；压缩请求的重发没有原因；状态帧里的重发字段不是数字时当没有", () => {
         const transcript = pathOf([runStarted(), turnStarted(), modelStarted(1), retryFailed(1, 1)]);
         transcript.applyFrame(statusFrame());

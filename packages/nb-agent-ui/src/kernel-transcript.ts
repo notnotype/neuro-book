@@ -745,7 +745,10 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 // 原因按请求号对上：`modelFailed` 不带用途，上面按 `modelStarted` 回查；压缩与审批请求的失败不进来，原因为 null。
                 lastFailure = causeOf(data);
                 const retry = isRecord(data.retry) ? statusRetryOf(data.retry) : null;
+                // 不带 retry 的失败（上下文溢出转去压缩续跑，或收口前的最后一次）：这条请求已经落定，不再重发，上一次 503 留下的重发段到此为止，
+                // 否则压缩期间气泡与状态栏还写“正在重发”。
                 if (retry !== null) retrySegment = {attempt: retry.attempt, max: retry.max, cause: lastFailure};
+                else if (data.retry === undefined) retrySegment = null;
                 // 带 retry：这次运行还要接着发，半截文字作废。没带的半截落成一条消息，已经花了钱，不能丢。
                 if (data.retry !== undefined || !Array.isArray(data.partial) || data.partial.length === 0) return;
                 const kind = stringField(data, "kind");
