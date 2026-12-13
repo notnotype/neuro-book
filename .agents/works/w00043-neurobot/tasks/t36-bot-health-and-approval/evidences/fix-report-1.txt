@@ -1,0 +1,66 @@
+w00043 t36 第一段实现审查修正（F1-F8、B1-B4、B6；B5 已在 master，不做）
+worktree：.worktree/w00043-t36，分支 w00043-t36/health-approval，起点 be4673329，本轮提交 a4335166a..9bd34fe78（共 11 个）
+
+提交
+- a4335166a F1 F2 F3 F5 F8：状态栏宿主提醒放不下时原有提醒不裁、文字省略号、动作词总可见、第一条提醒淡入、播报不播假的已处理
+- 29ca51234 F4 F6 F7：提醒忙碌按会话与提醒记；提供者抛错只记一次诊断；点按钮结果未知的说明
+- 0da58055f B1：eval 对象说明里漏写 project 的失败改成参数校验拒收
+- bb7da0f80 B2 B3：coded() 包住 explain；不给原因时文字一字不差的用例
+- 68bec6caa B4：有书会话声明 toEqual；真实内核读工具集版本与 tools-changed
+- c68a5dff3 B6：别的会话写头像的原因；根下新建与挂载点本身的用例
+- ac8238065 / a597ca0fd：bots e2e 连点断言加上又撤回（见偏离）；neuro-book CHANGELOG 一行
+- 3f6e25846：Lab 的“光晕被裁”检查认 overflow-clip-margin（lab-debug.ts，见偏离）
+- 9bd34fe78：提醒动作悬停底色改阴影，焦点环不被切
+
+逐条改动
+F1/F2/F8（AgentStatusBar.vue、status-line.ts 的 hostReminderRoom、AgentStatusBar.md、wizard.scenes.ts 三个新场景）
+- 断线、等重发、费用告警（原有提醒）按自然宽度保留，不压不裁；宿主提醒那一组的 max-width 由纯函数 hostReminderRoom 按“整行减原有提醒、减间距、减“…”、减留着的左边项”算，放不下时每块文字用省略号，动作词（flex-shrink:0）总可见；多块时后面的块先收。
+- 左边第一项很宽：给宿主提醒留 120px 下限（HOST_FLOOR），放不下时那一项先收起（两遍布局），宿主提醒不再被挤成 0 宽。
+- 自然宽度由 group.offsetWidth 加上各文字 scrollWidth-clientWidth 恢复，不量被压过的宽度。
+- 宿主提醒看不见时（原有提醒占满整行）不播报。
+- 本轮追加（截图时发现）：动作按钮原来用 margin:0 -4px 探出 4px，焦点环被宿主提醒组与左块裁掉 3px（Lab 报“光晕被裁”）；改成 padding:0 加悬停 box-shadow 0 0 0 4px，左块四边各让 4px（margin:-4px、padding:4px，内容盒位置不变）。
+F3：监视 `会话键 + 提醒 id 列表`，换会话不播；同一次更新里既有消失又有新增时两句连着播（“已处理，<文字>”）；连着两次同一句先清空再写（nextTick，序号守卫）。dom 用例补：换会话不播、同时增减、连续相同文字。
+F5：TransitionGroup 加 appear，第一条提醒也淡入（减弱动效下无过渡）。
+F4（session-host.ts、locales）：忙碌不再是宿主一个布尔，改按“会话+提醒 id”记（人设提醒的 id 在各 bot 之间相同）。点下去就忙碌，留到这条提醒从归属插件的数组里消失（或被服务端拒/结果未知时马上放开）；服务端受理了而 15 秒后提醒还在，放开忙碌并说“重新读取没有生效，人设还是旧的，可以再点”（新文案键 conversation.reload.noEffect）。切会话不吞点击：另一个会话的同 id 提醒不显示忙碌、点得动，切回去仍在忙。
+F6：remindersFor 对同一提供者的同一错误只记一次诊断，恢复后再出错再记；补真实抛错用例。
+F7：点按钮结果未知的说明改为“不确定重新读取了没有。再点一次“应用”，不会重复。”（conversation.reload.unknownAction）；键入 /reload 的仍是原文案。两入口共用 pendingContextCommand，再点复用同一指令 id；用例覆盖 unknown（输入框不动、再点同一 id、只写一条线）与 read-only（按只读说明、输入框不放回 /reload）。
+B1：agent-object-docs.ts 改成“没写又没有所属的书，调用在参数校验就被拒（invalid-arguments，文字指出缺 project），先读 projects:// 再带上 project 重试”；unknown-project 半句保留。
+B2：files/schemes.test.ts 加用例：无 explain、explain 返回空串、返回 undefined 时，四个出口（单个写、批量删、改名到新位置、经链接）的 detail 逐字等于“地址：码”；对照组给了原因的方案四个出口都带。
+B3：mounted.ts coded() 里 try/catch 包 explain，抛错时取不带原因的原文字、码不变；用例含 explain 抛错。
+B4：tools-book.test.ts 有书声明与注册表原声明 toEqual（比数据部分，声明里的函数每次新建）；agent-books-session.test.ts 读 session.path()：有书会话 nbook.canon.write 的工具集版本是 "4" 且没有 tools-changed，没书会话是 "4+book"。
+B6：bots/backend/scheme.ts：别的会话写能写的两项仍说“只有主对话能写”；写到头像等不能写的位置（含别的会话）说“头像在设置页“Bot”里改”。scheme.test.ts 补：别的会话写头像、根下新建 new.md、挂载点本身（批量删，detail 写“挂载点本身不能改动”）。
+
+验证（均在 worktree，负载 3 到 9）
+- neuro-book typecheck 三段分开跑（tsc-native、vue-tsc web、vue-tsc browser-test，NODE_OPTIONS=--max-old-space-size=6144）全 0；最后一次改样式后又跑了 tsc、vue-tsc web 全 0。整条 bun run typecheck 在这台机器上 vue-tsc 内存不够以 134 退出（已知）。
+- nb-agent-ui：typecheck 0；vitest 全过（AgentStatusBar.dom 32 条）；status-line.test.ts 过。
+- bun test 548 过 0 失败：session-host.test.ts（整文件）、tools-book、files/schemes、bots 全目录、canon agent-books 与 agent-books-session。
+- bun run governance:check 0（两次）。
+- e2e（生产构建）：bots-health.e2e.ts 加 lab-agent-ui.e2e.ts 共 90 过（含先前记的 agent-conversation 原有失败不在这两个文件里）；改悬停阴影后重建重跑 lab-agent-ui 的“状态栏|宿主提醒”27 过。
+- 截图（nbdev shot，--cw light，900x200）：/tmp/w00043-t36/shots-fix1g/ 12 个场景（narrow 280 与 phone 390、英文）报告里越界 0、光晕被裁 0、文字被裁 0。已看过：narrow-reminder-connection-en（“Over the warning line”“Disconnected”完整，宿主文字“L…”，“Apply”可见）、narrow-reminder-wide-first-en（模型收起，宿主提醒两块都在）、reminder-person。更早一版 /tmp/w00043-t36/shots-fix1/、shots-fix1b..f 是调样式过程中的，不作证据。
+
+变异检查（先提交再变异，改回后 git status 干净）
+- B3 去掉 try/catch：新用例红（error: boom）；B2 去掉 "" 分支、把无原因写成“码（）”：两种都红。
+- B6 去掉 writable(path) 条件、去掉挂载点本身分支：scheme.test.ts 各 1 条红。
+- B4 把 agent.ts forSession 的 context 换成 {}：agent-books-session 红（有书会话变成要写 project）；让有书声明版本多挂 +x：agent-books-session 与 tools-book 都红。
+- F4/F6/F7（session-host）：busyKey 不带会话；去掉诊断去重；去掉“提醒消失放开忙碌”的监视；未知结果仍用 /reload 文案；时限放大到不触发；去掉点击时的忙碌守卫：对应用例各红。
+- 前端 e2e：去掉 hostStyle，“宿主提醒放不下”6 条全红；text-overflow 改 clip，5 条红；HOST_FLOOR 改 0，2 条红（wide-first 两条）。
+- Lab 检查：把 overflow-clip-margin 改 0，reminder-person 报光晕被裁 1，改回 0。
+
+偏离与理由
+1. F4 的“检查结果回来”信号：bots 的提供者只给提醒数组，没有单独的检查结果通知。所以忙碌的结束条件取“提醒从数组里消失”，加 15 秒保底与说明；没有改 bots 的合同。若要更准（人设又被改、检查没回来时的提示），要 bots 提供者另给状态。
+2. bots-health e2e 我加了“连点两下只多一条线”的断言，变异（去掉点击守卫）它照过，不能区分好坏，所以撤回（ac8238065 加、a597ca0fd 撤）；守卫由 session-host 用例覆盖，变异已验证。真实路径上 e2e 仍覆盖“点应用后提醒消失、对话里出线”。
+3. 改了 packages/neuro-book/src/plugins/lab/web/lab-debug.ts：Lab 的“光晕被裁”检查不认 overflow-clip-margin，会对所有带 overflow:clip 外延的容器误报（按应用 Lab 的检查是 lab:shot 的退出条件之一）。这是上游工具的缺口，按“库做不到就改库”改在检查里（不在组件里绕开）；没有专门的单测（该文件没有单测），用上面的 Lab 变异核对。
+4. 窄到只剩一两个像素时，第二块宿主提醒（无动作的记忆提醒）会显示成一个字符的小片（phone-reminder-warned-en 里的“2”）；动作词与原有提醒不受影响。属于放不下时的边角，没有再加“小于多少就整块隐藏”的机制（记为已知限制）。
+5. 变异 HOST_FLOOR=0 时跑完整个 AgentStatusBar.dom 文件曾卡住一次，单条单独跑正常失败，没复现；已恢复。
+
+需要的 Spec 改动（我没改 docs/specs 与 .agents/works）
+- docs/specs/agent/conversation.md（输出 74、验收 51 一带）：写明宿主提醒的忙碌按会话与提醒记、留到提醒消失或 15 秒后放开并说明没有生效；点按钮结果未知的说明是“再点一次应用”；换会话不播报、同次增减连着播报；放不下时原有提醒不压不裁、宿主提醒文字省略、动作词总可见、左边第一项很宽时它先收起。
+- docs/specs/canon/agent-tools.md 验收 7：删掉“文字列出已登记的作品”（后端审查 [5]；实现是通用参数错误，permissions.md 已按这个写）。
+- docs/specs/agent/permissions.md 验收 22：补一句“explain 抛错时拒绝照旧给出、码不变”；bots 方案别的会话写头像的原因说头像在设置页改。
+- 新文案键 conversation.reload.unknownAction、conversation.reload.noEffect 已加 zh-CN 与 en-US。
+
+CHANGELOG：packages/neuro-book/CHANGELOG.md [Unreleased] 里补了状态栏提醒忙碌与未生效的一句；packages/nb-agent-ui/CHANGELOG.md 的宿主提醒那条本轮已改写（放不下的行为）。
+
+未解决
+- 无阻塞项。上面偏离 1、4 是已知限制。
+- 没有留下我起的后台进程（开发服务已用 nbdev dev stop 停掉，e2e、构建与验证脚本都已结束）；ps 里剩下的 zsh（w00039 t54）与 omp（w00056 t06）是别的会话的。
