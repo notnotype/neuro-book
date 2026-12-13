@@ -1,0 +1,69 @@
+# w00043 t36 S3 前端实现审查（f2ebf6e01；实现 worktree HEAD 核对仍是 f2ebf6e01；已跑 AgentStatusBar dom 测试 24 条、nb-agent-ui 全部 303 条 vitest、status-line 14 条、session-host「归属插件给的提醒」3 条、owner-providers 5 条，全过；未跑 e2e）
+
+## 1. 阻断/重要：提醒块改成可压（flex-shrink:1, min-width:0）后，断线、等重发、费用告警这类“不被压”的提醒量到的是被压过的宽，保留宽度算少了
+位置：packages/nb-agent-ui/src/vue/composer/AgentStatusBar.vue 样式 .acv-status__reminders（flex-shrink:1、min-width:0）、measureReminders、reservedWidth；同名 AgentStatusBar.md 仍写“提醒那一块不收缩、量的是自然宽”“断线、等重发这类提醒不被压”。
+现象：左边数据项槽 flex-shrink:0，提醒块（.acv-status__reminders）现在可收缩，所以左块装不下时，提醒块的盒子（offsetWidth）被压到“剩余宽度”，而它里面不收缩的子块（phase、flag）溢出盒子、靠左块的 overflow:hidden 裁掉。measureReminders 的 `remindersWidth = offsetWidth - group.offsetWidth + group.scrollWidth` 与没有宿主提醒时的 `remindersRef.offsetWidth` 量到的“固定部分”因此是被压过的值，不是它要的宽。
+实验（真实 Chrome，复刻同样的 flex 结构与 CSS，文件 /tmp/w00043-t36-impl-review/exp-frontend/shrink.html、run.mjs）：左块 200px、槽 120px、一个自然宽 100px 的不收缩子块：提醒块 offsetWidth = 74（自然 100）；再加一组宿主提醒时 fixed = remindersWidth - hostRemindersWidth = 74，仍是 74。
+为什么是问题：改动前提醒块 flex-shrink:0，量到的就是自然宽，收项算法据此把数据项一直收到放得下。现在左块一旦装不下，量到的宽 = 左块剩余宽，算法认为“正好放得下”，不再继续收：窄宽下（280 英文：重发倒计时 + 重连中 + 超过告警线，三者自然宽相加约 300）上下文项留着、断线等提醒被左块裁掉半截，与旧行为（先收数据项，提醒完整显示）和 Spec 状态栏“提醒不收”相反。没有宿主提醒时同样受影响（分支 group === null），即对既有行为有回归，既有 dom 测试因为 happy-dom 没有布局而测不到。
+如何核实：上面的静态实验；在 Lab 的 narrow 场景里同时开 connection=disconnected、costState=warned、run=等重发 的 ctx，对比 master 与 f2ebf6e01 的 [data-status-item="context"] 是否仍可见、[data-status-connection] 的右缘是否在左块内。
+建议改法：保持 .acv-status__reminders 为 flex-shrink:0，把“压”只放在宿主提醒那一组上（给它设 max-width，宽度由 reservedWidth 算出后通过 style 绑上，或让提醒块用 CSS 容器约束）；或者量宽改用提醒块的 scrollWidth（含溢出的子块）而不是 offsetWidth。并把 reservedWidth 抽成 status-line.ts 里的纯函数加单测（现在这段算法只有 e2e 覆盖，dom 层零覆盖）。
+
+## 2. 重要：放不下时宿主提醒是“硬裁”，没有省略号，带动作的按钮丢掉动作词；Spec 验收 51、实现注释、e2e 注释都说有省略号，但没有任何断言
+位置：AgentStatusBar.vue 样式 .acv-status__host-reminders / .acv-status__reminder / .acv-status__reminder-label；e2e/lab-agent-ui.e2e.ts 新用例末段；wizard.scenes.ts 的 phone-reminder-both(-en) 场景。
+现象：实验 /tmp/w00043-t36-impl-review/exp-frontend/clip.html（复刻 280 宽、左边一个 70px 的上下文槽、右边“…”、两条英文提醒，真实 Chrome 量布局并截图 clip.png、clip2.png）：
+(a) 两块并排放不下时，第二块被整块裁掉，截图里第一块之后没有“…”——text-overflow:ellipsis 对 inline-flex 原子行内块在这个结构里没有画出省略号。
+(b) 第一块自己就比分到的宽度长时（文字稍长，如 bot 名字长的“xxx 的人设改过了”）：按钮宽 166、文字 88→284、动作词“Apply”在 288→315，而宿主提醒组右缘只到 246。文字被硬切（截图里是“a lot c”），动作词完全不可见；按钮是整块可点的，但用户看不到“应用”二字，只看到被切的半句。reminder-text 与 reminder-label 都没有自己的 min-width:0/overflow/ellipsis，.acv-status__reminder 只有 max-width:100%，按钮内部没有收缩出口。
+为什么是问题：设计与 Spec 都写“放不下时后来的块省略号截断”；动作词是点什么的唯一说明（title 只在悬停出现）。e2e 的断言（[data-status-more] 可见、动作与上下文 toBeVisible、组右缘 ≤ 状态栏右缘、scrollWidth > clientWidth）全是空过的：组本身 overflow:hidden 所以右缘必然不超出；toBeVisible 只看盒子非空；scrollWidth>clientWidth 只证明被裁，不证明有省略号或动作词看得见。用例注释“被截的文字以省略号收尾”无断言。验收 51 写的是 390 宽，phone-reminder-both(-en) 两个场景登记了但 e2e 没有一处用到，实际只验了 280。
+如何核实：运行 exp-frontend/run3.mjs；或在 Lab 打开 phone-reminder-both-en，量 [data-status-reminder-action] 的 label 右缘是否在 [data-status-host-reminders] 内。
+建议改法：让带动作的块内部可收缩：reminder-text 加 min-width:0、overflow:hidden、text-overflow:ellipsis，label 保持 flex-shrink:0（这样被截的是文字而不是动作词）；组内多块放不下的省略号用 flex 布局自己画（最后一块之后放不下就隐藏并显示“…”）而不是依赖 text-overflow 作用于原子行内块。e2e 补：390 宽用 phone-reminder-both(-en)，断言 label 的右缘 ≤ 组右缘、文字元素 scrollWidth>clientWidth 时 getComputedStyle(textOverflow)==="ellipsis"。
+
+## 3. 重要：读屏播报区在换会话、同时增减时播错话；同一句不会重复播
+位置：AgentStatusBar.vue 的 watch(() => hostReminders.value.map(id), …) 与 announcement。
+现象：(a) AgentConversationView 里 <AgentStatusBar> 没有 :key，换会话时同一个实例只是 ctx 换了；会话 A 有 persona 提醒、换到会话 B（没有或另一种提醒）时，ids 从 [persona] 变成 []，watch 当作“提醒消失”，播“已处理”并走一遍离场过渡；实际上什么也没处理。(b) 一次更新里既有消失又有新增（A 的 persona 没了、B 的 memory 来了）时，`if (removed.length > 0) … else if (added.length > 0)`：只播“已处理”，新增的 text 不播。(c) announcement 只赋值不清空；连着两次消失（先去掉 persona，再去掉 memory）两次都写同一句“已处理”，role=status 区文字没变，读屏不会再播第二次。
+为什么是问题：Spec 输出 51 与设计写“消失读已处理”是针对一条提醒被处理；会话切换是最常见的 ctx 整体替换（bot 联系人互相切），会让每次从有提醒的 bot 切到别处都播一句假的“已处理”；同一页上的重复播报则会漏掉第二条。dom 测试只测了单条出现、单条消失，没有覆盖这三种。
+如何核实：dom 测试里先 mount 带 [apply]，setProps 换成 [memory]：期望播 memory 的文字，现状播“已处理”；连续去掉两条看 live 区是否清空过。
+建议改法：播报区在写新句之前先置空再 nextTick 写（或换 key 重绘文字节点）；增减同时发生时两句都播（用“，”连起来）；会话切换不播（宿主在 ctx 里给会话 id，视图据此判断是换了对象还是提醒被处理；或把提醒按会话 id 做 key，换会话直接重建这一块而不是算 diff）。
+
+## 4. 重要（从代码推断，提供方在 S3 里还没有实现）：busy 只覆盖 RPC 这一段，提醒消失之前按钮又恢复可点；busy 标志是宿主全局的，不属于会话
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts 的 reminderRunning、actOnReminder、ctx 里的 busy 映射。
+现象：(a) 设计（plan/design.md 第 2 节）写“检查结果回来之前，动作显示 busy；回来后人设已变提醒消失”。实现里 busy = reminderRunning，在 contextCommand 返回（RPC 受理）的 finally 里就清掉了。受理之后到归属插件把提醒撤掉之间（服务端要重新检查、再推到浏览器），按钮是“可点、未忙碌”，再点一次会再发一条 reload 并在日志里多一条 reloaded 线（每次都是新的 commandId，不被去重）。目前 S3 没有任何真实提供者，窗口大小要看 S4；测试里 `reminders` 是手动 ref，不会暴露它。(b) reminderRunning 是 createSessionHost 闭包里的一个布尔，不是按会话记。会话 A 的重新载入在飞时切到会话 B：B 上同 id（人设提醒 id 在各 bot 之间必然相同，如 "persona"）的提醒按钮显示 busy，点击被 `if (target === null || reminderRunning) return` 静默吞掉，没有任何反馈。
+为什么是问题：(a) 违背“完成前不可重复点”的设计与 Spec 验收“busy 时显示忙碌、不可重复触发”的意图；(b) 状态属于哪个对象没有划清，同 id 是合同保证的情形。
+如何核实：session-host 测试里给 owners.reminders 加一个“reload 后 2 秒才去掉”的 ref，连续点两次、间隔 RPC 返回之后：runs 会是 ["reload","reload"]；(b) 开两个 owned 会话，在 A 的 runSlashCommand 里挂住，open(B) 后看 B 的 reminders[0].action.busy。
+建议改法：reminderRunning 改成 Map<sessionId, …> 或存 {sessionId, id}，ctx 里只对同会话同 id 置 busy；busy 持续到该提醒从提供者的数组里消失或超时（超时后恢复并给“没有生效”的说明），而不是 RPC 一返回就放开。
+
+## 5. 建议：第一块提醒出现（0 到 1）没有淡入，只有离场有淡出
+位置：AgentStatusBar.vue 模板 `v-if="hasReminders || lingering"` 的提醒块里的 <TransitionGroup>，样式 .acv-reminder-enter-*。
+现象：提醒块与里面的 TransitionGroup 都在没有提醒时不存在，第一块提醒出现时它们和这一块同时新建。Vue 的 TransitionGroup 对自己初次挂载的子元素不播入场（node_modules/@vue/runtime-core/dist/runtime-core.cjs.js 第 1519 行起：`if (!state.isMounted) { if (appear) … else return }`，没有设 appear）。所以最常见的那一次出现（人设改了、0 到 1）是直接弹出，只有 1 到 2 才淡入；而离场（靠 lingering 撑住外层）是淡出的，出入不对称。AgentStatusBar.md 写“首次挂载不播入场”，把它当成了预期，但这里“首次挂载”其实是“每次从无到有”。
+为什么是问题：UI 规矩第 6 条“状态变化有动效”、设计“出现与消失只做透明度过渡”。主要出现场景落在没有动效的那一边，也没有测试覆盖（dom 测试的 TransitionGroup 虽然是真的，但没有断言入场类）。
+如何核实：dom 测试里从无提醒 setProps 到 [apply]，在 nextTick 之后断言元素有没有 acv-reminder-enter-from/active 类，现状没有。
+建议改法：让提醒块在宿主提醒存在期间一直挂着 TransitionGroup（把 v-if 放到 group 内侧，外层按 hasReminders||lingering 但 group 不随它重建），或给 TransitionGroup 加 appear 并另用“会话切换不播”的办法（见第 3 条）。
+
+## 6. 建议：提供者抛错的诊断写在 computed 里，没有节流；对应用例标题声称测了抛错，实际没测
+位置：session-host.ts remindersOf（deps.report("conversation-reminders-failed", …)）；session-host.test.ts「bot 的会话上显示提醒，普通会话上没有；去掉之后 ctx 里也没有；提供者抛错时当作没有、记诊断」。
+现象：remindersOf 在 ctx 这个 computed 里调用，每次 ctx 重算（流式输出每一块都 bump）都会重新调用提供者并在抛错时再记一条 warn 诊断；plugin.ts 的 report 直接 diagnostics.record，没有去重。提供者持续抛错时每个流式块一条。computed 里做有副作用的上报也不干净。再者该用例的标题写了“提供者抛错时当作没有、记诊断”，用例体里没有任何抛错的 owners.reminders，整条抛错路径（try/catch 与 report）没有测试。
+如何核实：grep 该用例体，没有 throw；给 owners.reminders 抛错后向会话发一轮流式输出，数 diagnostics 条数。
+建议改法：同一 (插件, 联系人, 错误信息) 只报一次（和 seenOf 的错误同法）；补一条真抛错的用例，断言 ctx.reminders 为空、diagnostics 一条且流式几块后仍一条；标题与用例体对齐。
+
+## 7. 建议：动作的“结果未知”说明还叫用户“再执行一次 /reload”；提醒动作走 contextCommand 而不是设计里的专用入口，失败与未知两条路径没有测试
+位置：session-host.ts contextCommand(name, fromInput=false)、locales conversation.reload.unknown（"不确定重新读取了没有。再执行一次 /reload，不会重复。"）；session-host.test.ts 新增的三条用例。
+现象：设计审查处理表决定 1 与 design.md 写明“reminder.act 由新的 reloadSession 执行，不走 contextCommand”；实现反过来给 contextCommand 加 fromInput 参数。核对结果：fromInput=false 确实避开了 setDraft("") 与失败后 setDraft("/reload")（成功、被拒两条路径输入框不动），runBuiltin 显式传 target、`if (current !== target) return` 防串会话，动作作用的是点击时的 current，没有发现作用到别的会话的路径，所以这一偏离本身不阻断。遗留：(a) 结果未知时 notice 是“再执行一次 /reload”，用户点的是按钮，没敲过命令；(b) contextCommand 开头无条件 `notice = null`，会冲掉输入框当前挂着的别的通知（如模型报错）；(c) pendingContextCommand 与键入的 /reload 共用同一个命令 id 槽：点按钮结果未知后又键入 /reload 会复用同一个 id，这是有意的去重，但没有写进注释与 Spec；(d) 三条新用例只覆盖“运行中被拒”和“成功”，没有“结果未知（UNKNOWN_OUTCOME）”“read-only 被拒”“其它失败码”三条经按钮走的路径，也没有断言“再点一次复用同一个 commandId”。
+如何核实：让 gated 代理对 reload 返回 UNKNOWN_OUTCOME 里的码，点按钮，读 composer.notice 的文字；再点一次看 runs 与 commandId。
+建议改法：提醒动作的结果未知文案单独一条（“再点一次”，同样不会重复）；用例补 unknown 与 read-only 两条；contextCommand 的 fromInput 注释里写明共用 pendingContextCommand 的意图。
+
+## 8. 建议：数据项里“左边第一项”很宽时，宿主提醒被分到 0 宽，整块（含动作按钮）不可见却仍被播报
+位置：AgentStatusBar.vue reservedWidth：`room = barWidth - PADDING - (keep + GAP) - GAP - MORE_WIDTH - fixed`，`Math.min(hostRemindersWidth, Math.max(0, room))`。
+现象：keep 是左边第一个有宽度的项。用户把“模型”等宽项（设置允许任一项在左边）排在左边第一位时，keep 可以达到 150px 以上；280 宽下 room 接近 0，宿主提醒组被分到 0 宽，整块提醒（含“应用”按钮）既看不见也点不到，而 role=status 已经播了它的文字、状态栏里没有任何可见的提示。Spec 写“提醒总显示”，设计写“后来的块省略号截断，不挤掉右侧的上下文用量”，没有说宿主提醒可以被压到消失。
+为什么是问题：宿主提醒是要用户处理的状态（人设没生效），比数据项更不该隐藏；最后一个被收起的应是数据项而不是提醒。
+如何核实：Lab 里 statusLine={side:{model:"left"}, order:["model","context"…]}，280 宽，看 [data-status-host-reminders] 的 clientWidth。
+建议改法：给宿主提醒组设一个下限（至少放得下第一块的动作词）；放不下时先收左边第一项而不是把提醒压到 0。
+
+## 未发现问题的方面
+- 重点 1：contextCommand(…, false) 不 setDraft、不放回 /reload；runBuiltin 显式用 actOnReminder 取到的 target，同步调用之间没有 await，不会串到别的会话；回来时 `current !== target` 则不写通知。运行中被拒时 notice 用 conversation.reload.running，输入框的话不动（测试断言了）。
+- 运行中禁用的判据与 Spec 一致（run.status !== "idle" 置 disabled）；宿主侧另外不拦截 disabled，被点到时由服务端拒绝并给通知，行为一致。
+- gatedProvider.reminders 与 contacts/state 同一种“读 handle.published + implementation()”的写法：提供方没发布返回 []；实现与测试（含没有 reminders 的提供者）一致。提供方停用后旧提醒的清除依赖 ctx 再算——与联系人的行为相同，没有比既有口子更差。
+- 既有 nb-agent-ui 全部 303 条 vitest、status-line 14 条单测在 f2ebf6e01 上通过，没有回归到既有断言（第 1 条的回归是布局层的，happy-dom 看不到）。
+- 否定断言：dom 的“禁用/忙碌点击不发出”“不带动作的块点击没有事”“焦点不在按钮上不发 focusComposer”都是有对照的（带动作/可用时发出），删掉 actOn 的守卫会失败；host 的“不重复触发”用例以 runs 数组断言，去掉 reminderRunning 守卫会得到两次 reload，不空过。
+- aria：aria-disabled 而不是 disabled、aria-busy、常驻的 role=status 区（sr-only，绝对定位不占 gap）符合设计。样式 token（--status-warning、--bg-hover、--focus-outline、--motion-fast、--ease-layout）都存在；减弱动效媒体查询下 transition:none。
+
+## 数量
+阻断 0；重要 4（第 1、2、3、4 条）；建议 4（第 5、6、7、8 条）。第 1 条在我的复刻实验里成立但没有在真实 Lab 页面里复现，主会话可按第 1 条“如何核实”确认；第 1、2、8 条建议在 Lab 里用 280/390 宽的 reminder 场景复核。

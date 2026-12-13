@@ -230,7 +230,7 @@ owners:
 4. **代码里批量改。** 主创的会话里一段 eval 代码先读 `docs://eval/canon.md`，用 `canon.edit` 建一个组织与它下面三个带数值初值的人物，`canon.query` 按种类读这批、带字段，按值挑出几个再 `canon.edit` 加别名；连着几次 `edit` 都带上一次交回的 `version`，不重读。代码里每次写入各问一次审批（已知限制），作者在树与条目页看得到结果，卡片里有代码的输出。
 5. **写回同作者。** 第 2 章里剧情改过的字段，在缺省位置用 `canon.edit` 改：写回第 2 章那一笔，`wroteTo` 写出章与变更的文字；`at: "initial"` 时改的是初值；预览不发布。
 6. **因果编排与轻决策**（planned）。在 eval 代码里先调 `canon.chapters()` 拿到卷章结构，用 `canon.writeChanges` 一次批建人物前史事件与第 2 章承接计划（`causedBy` 引用同批 `tmp:` id）、同时建一条未排章灵感与一条 `standalone: true` 的日常拍；调 `canon.changes({causal: "unlinked"})` 确认独立拍不进未接因列表；用 `canon.writeDecisions` 建一条带到期章的待定决策并提 `suggestion`，试图不带作者授权直接转 `decided` 抛 `ToolCallError`（码 `author-source-required`）；再调 `canon.writeGoal` / `canon.goals`、`canon.writeForeshadow` / `canon.foreshadowing`、`canon.writeSecret` / `canon.secrets` 验证剧情高阶读写端到端一致。
-7. **没有所属作品的会话读写别的书。**不绑作品的会话（bot 的主对话）不写 `project` 调 `canon_lookup`，得 `invalid-arguments`（参数校验，输出 31），文字列出已登记的作品、不含项目 id；写短名用 `canon_write` 建一个条目，再用项目 id 写法读到同一个条目；读取结果第一行以“作品：<短名>｜位置：”开头；那本书的改动记录里这次修订的写入者是这个会话的 Agent。
+7. **没有所属作品的会话读写别的书。**不绑作品的会话（bot 的主对话）不写 `project` 调 `canon_lookup`，得 `invalid-arguments`（参数校验，输出 31），文字是参数校验的通用说明，不列已登记的作品（已知限制，见 [`agent/permissions.md`](../agent/permissions.md)）；写短名用 `canon_write` 建一个条目，再用项目 id 写法读到同一个条目；读取结果第一行以“作品：<短名>｜位置：”开头；那本书的改动记录里这次修订的写入者是这个会话的 Agent。
 8. **绑着作品的会话指别的书。**绑甲书的会话：不写 `project` 读写甲书，读取第一行不带“作品：”；写乙书的短名，读写落在乙书，甲书的改动记录里没有；写甲书自己的短名与不写落点相同，只是读取第一行多了标注；`canon_tree`、`canon_lookup` 同样可以带 `project` 读别的书；写没登记的名字得 `unknown-project`；写 `project://` 或 `projects://x` 得同码与只写短名的提示。
 9. **漏写 `project` 回落所属作品。**绑甲书的会话读乙书（写了 `project`）后，不写 `project` 写入：落在甲书，回话行首标的是甲书的短名。
 10. **所属作品已不在书架上。**会话所属的作品不在登记表里：不写 `project` 的调用得 `unknown-project`，文字说所属作品已不在书架上、不叫模型改 `project`，不含那个项目 id；写另一本书的短名照常用。
