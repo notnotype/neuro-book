@@ -58,7 +58,7 @@ describe("nb-site-market-web 会话与外壳", () => {
         });
         await mount(fetchWith(() => jsonResponse({error: "unauthenticated", message: "no"}, 401), gate), "/", (url) => opened.push(url));
         // 会话的回应被扣着：首页已经画出来，会话格还是 loading。
-        expect(mountEl!.querySelector("[data-market-home]")).not.toBeNull();
+        expect(mountEl!.querySelector('[data-market-page="home"]')).not.toBeNull();
         expect(state()).toBe("loading");
         release();
         await vi.waitFor(() => expect(state()).toBe("anonymous"));

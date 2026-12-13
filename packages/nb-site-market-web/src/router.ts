@@ -15,6 +15,10 @@ export function createMarketRouter(history: RouterHistory, pageSwap: PageSwap): 
                 component: () => import("./layouts/SiteLayout.vue"),
                 children: [
                     {path: "", name: "home", component: () => import("./pages/HomePage.vue")},
+                    {path: "categories", name: "categories", component: () => import("./pages/CategoriesPage.vue")},
+                    {path: "plugins", name: "plugins", component: () => import("./pages/PluginsPage.vue")},
+                    {path: "plugins/:publisher/:name", name: "plugin-detail", component: () => import("./pages/PluginDetailPage.vue")},
+                    {path: "publishers/:name", name: "publisher", component: () => import("./pages/PublisherPage.vue")},
                     {path: ":pathMatch(.*)*", name: "not-found", component: () => import("./pages/NotFoundPage.vue")},
                 ],
             },

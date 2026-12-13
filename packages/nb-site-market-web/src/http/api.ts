@@ -3,6 +3,11 @@ import {
     MARKET_AUTH_PREFIX,
     MARKET_ERROR_STATUS,
     MARKET_PATHS,
+    type CatalogCategoriesResponse,
+    type CatalogFeaturedResponse,
+    type CatalogListResponse,
+    type CatalogPluginDetail,
+    type CatalogPublisherResponse,
     type MarketErrorCode,
     type MarketMeResponse,
     type MarketMetaResponse,
@@ -33,7 +38,16 @@ export interface MarketApiClient {
     meta(signal?: AbortSignal): Promise<ApiResult<MarketMetaResponse>>;
     me(options?: RequestOptions): Promise<ApiResult<MarketMeResponse>>;
     logout(): Promise<ApiResult<void>>;
+    /** 公开目录（`site.market` 输出 22 到 27）：不登录、只读；响应 60 秒内可被浏览器缓存，所以调用方的查询串要稳定。 */
+    featured(signal?: AbortSignal): Promise<ApiResult<CatalogFeaturedResponse>>;
+    categories(signal?: AbortSignal): Promise<ApiResult<CatalogCategoriesResponse>>;
+    listPlugins(query: CatalogQuery, signal?: AbortSignal): Promise<ApiResult<CatalogListResponse>>;
+    getPlugin(id: string, signal?: AbortSignal): Promise<ApiResult<CatalogPluginDetail>>;
+    getPublisher(name: string, query: CatalogQuery, signal?: AbortSignal): Promise<ApiResult<CatalogPublisherResponse>>;
 }
+
+/** 列表类接口的查询参数（`q`、`category`、`tag`、`sort`、`page`、`pageSize`），值已按 `catalog/list-query.ts` 写成字符串。 */
+export type CatalogQuery = Readonly<Record<string, string | number>>;
 
 const SESSION_CODES: ReadonlySet<string> = new Set<MarketErrorCode>(["unauthenticated", "consent_required", "account_banned", "unavailable"]);
 
@@ -102,5 +116,10 @@ export function createMarketApi(fetchImpl: typeof fetch, hooks: MarketApiHooks =
         meta: (signal) => request<MarketMetaResponse>("GET", MARKET_PATHS.meta, {signal}),
         me: (options) => request<MarketMeResponse>("GET", MARKET_PATHS.me, options),
         logout: () => request<void>("POST", `${MARKET_AUTH_PREFIX}/logout`, {absolutePath: true}),
+        featured: (signal) => request<CatalogFeaturedResponse>("GET", MARKET_PATHS.catalogFeatured, {signal}),
+        categories: (signal) => request<CatalogCategoriesResponse>("GET", MARKET_PATHS.catalogCategories, {signal}),
+        listPlugins: (query, signal) => request<CatalogListResponse>("GET", MARKET_PATHS.catalogPlugins, {query, signal}),
+        getPlugin: (id, signal) => request<CatalogPluginDetail>("GET", MARKET_PATHS.catalogPlugin(id), {signal}),
+        getPublisher: (name, query, signal) => request<CatalogPublisherResponse>("GET", MARKET_PATHS.catalogPublisher(name), {query, signal}),
     };
 }

@@ -41,7 +41,14 @@
         "unavailableNotice": "暂时无法确认登录状态。公开的插件目录不受影响。"
     },
     "home": {
-        "title": "NeuroBook 插件市场"
+        "title": "插件目录",
+        "featured": "精选",
+        "categories": "分类",
+        "recent": "最近更新",
+        "allPlugins": "全部 {{count}} 个插件",
+        "leadLabel": "领衔精选",
+        "viewPlugin": "查看",
+        "loadingLabel": "正在加载精选与分类"
     },
     "notFound": {
         "title": "没有找到这个页面",
@@ -65,5 +72,98 @@
         "publisher_frozen": "这个发布者已被冻结。",
         "rate_limited": "操作过于频繁，请稍后重试。",
         "unavailable": "服务暂时不可用，请稍后重试。"
+    },
+    "catalog": {
+        "loadFailed": "没能读到插件目录。",
+        "retry": "重试",
+        "retryIn": "{{seconds}} 秒后可重试",
+        "empty": "没有符合条件的插件",
+        "clearFilters": "清除筛选",
+        "backToFirst": "回到第一页",
+        "pluginNotFound": "没有找到这个插件",
+        "publisherNotFound": "没有找到这位发布者",
+        "unnamed": "未命名插件"
+    },
+    "categoriesPage": {
+        "title": "插件分类",
+        "count": "{{count}} 个"
+    },
+    "list": {
+        "title": "全部插件",
+        "searchLabel": "搜索插件",
+        "searchPlaceholder": "搜索插件、发布者或关键词",
+        "submit": "搜索",
+        "category": "分类",
+        "allCategories": "全部分类",
+        "tag": "标签",
+        "sort": "排序",
+        "sortRelevance": "相关度",
+        "sortUpdated": "最近更新",
+        "sortFirstIncluded": "首次收录",
+        "sortName": "名称",
+        "total": "共 {{total}} 个插件",
+        "found": "找到 {{total}} 个插件",
+        "loading": "正在加载…",
+        "activeFilters": "已选条件",
+        "removeCategory": "移除分类：{{name}}",
+        "removeTag": "移除标签：{{name}}",
+        "removeSort": "恢复默认排序",
+        "queryTitle": "“{{q}}”的搜索结果",
+        "pagination": "插件列表分页"
+    },
+    "card": {
+        "by": "{{publisher}}",
+        "open": "查看 {{name}}"
+    },
+    "contributes": {
+        "serverCode": "服务端代码",
+        "browserCode": "浏览器代码",
+        "agentTools": "{{count}} 个 Agent 工具",
+        "views": "{{count}} 个视图",
+        "skills": "{{count}} 个 Skill",
+        "profiles": "{{count}} 个 Profile",
+        "botPresets": "{{count}} 个 bot 预设",
+        "has": "有",
+        "none": "无"
+    },
+    "detail": {
+        "breadcrumb": "路径",
+        "directory": "插件目录",
+        "install": "在 NeuroBook 中安装",
+        "copyInstall": "复制安装写法",
+        "installSource": "安装写法",
+        "notInstallableBanned": "这个插件已被封禁，现在不能安装。",
+        "notInstallableNoVersion": "没有可安装的版本。",
+        "latest": "最新版本",
+        "requires": "需要",
+        "requiresValue": "NeuroBook {{range}}",
+        "repository": "来源仓库",
+        "license": "许可",
+        "firstIncluded": "首次收录",
+        "updatedAt": "最近更新",
+        "publisher": "发布者",
+        "category": "分类",
+        "tags": "标签",
+        "versions": "版本",
+        "versionsTotal": "共 {{total}} 个",
+        "versionsShown": "仅显示版本最高的 {{shown}} 个",
+        "latestBadge": "最新",
+        "withdrawn": "已撤下",
+        "banned": "已封禁",
+        "banVersions": "范围 {{versions}}",
+        "showAll": "显示全部 {{count}} 个版本",
+        "showLess": "收起",
+        "copyHash": "复制 sha256",
+        "specs": "贡献",
+        "specTools": "Agent 工具",
+        "specViews": "视图",
+        "specSkills": "Skill",
+        "specProfiles": "Profile",
+        "specBots": "bot 预设"
+    },
+    "publisherPage": {
+        "since": "{{date}} 起",
+        "pluginsCount": "{{count}} 个插件",
+        "kind": "发布者"
     }
 }
