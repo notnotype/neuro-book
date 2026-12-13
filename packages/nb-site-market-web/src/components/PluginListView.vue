@@ -36,9 +36,14 @@ const router = useRouter();
 const query = computed<ListQuery>(() => parseListQuery(route.query));
 const block = useCatalogBlock((signal) => props.load(listQueryToRequest(query.value, PAGE_SIZE), signal), (data) => data.items.length === 0);
 
+// 触发源是请求本身的序列化：`query` 每次求值都是新对象，路由参数一变就会白读一次；而离开本页（路由名变了）时
+// 地址上的查询串会换成别的页的，这时不能再读（会多发一条缺省条件的目录请求）。
+const hostRoute = route.name;
 watch(
-    query,
-    () => void block.run(),
+    () => (route.name === hostRoute ? JSON.stringify(listQueryToRequest(query.value, PAGE_SIZE)) : null),
+    (key) => {
+        if (key !== null) void block.run();
+    },
     {immediate: true, flush: "sync"},
 );
 watch(block.data, (data) => {

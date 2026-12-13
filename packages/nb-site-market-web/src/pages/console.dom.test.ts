@@ -73,6 +73,8 @@ describe("控制台的门", () => {
     it("匿名访问整页跳登录，next 带路径与查询串；登录回来仍匿名就停在错误页，不再跳", async () => {
         const first = await mount("/console/plugins/acme/demo?tab=x", {me: () => json({error: "unauthenticated", message: "x"}, 401)});
         await vi.waitFor(() => expect(first.left).toEqual([`/auth/login?next=${encodeURIComponent("/console/plugins/acme/demo?tab=x")}`]));
+        // 第一次进门：正在跳转，不是“登录没有生效”的循环保护页。
+        expect(q("[data-gate-loop]")).toBeNull();
         site!.unmount();
         mountEl!.remove();
         // 同一个标签页里再次进入：跳转记录还在，`/me` 仍是匿名。
@@ -140,5 +142,59 @@ describe("控制台插件页", () => {
     it("不是自己的插件、也不是管理员时显示未找到", async () => {
         await mount("/console/plugins/other/demo", {me, api: () => json({error: "forbidden", message: "x"}, 403)});
         await vi.waitFor(() => expect(q("[data-market-not-found]")).not.toBeNull());
+    });
+});
+
+describe("已登录之后的会话变化", () => {
+    const signedIn = (): Response => json({user: USER, publishers: [{name: "acme", state: "active", createdAt: "2026-08-02T12:00:00.000Z"}], plugins: []});
+
+    it("在控制台退出登录回首页，不被送去登录", async () => {
+        const mounted = await mount("/console", {me: signedIn, api: (url, init) => (url.pathname.endsWith("/logout") && init?.method === "POST" ? new Response(null, {status: 204}) : json({error: "not_found", message: "x"}, 404))});
+        await vi.waitFor(() => expect(q("[data-register-form]")).not.toBeNull());
+        q<HTMLButtonElement>("[data-market-logout]")!.click();
+        await vi.waitFor(() => expect(site!.router.currentRoute.value.fullPath).toBe("/"));
+        expect(mounted.left).toEqual([]);
+    });
+
+    it("写操作遇到 503、随后读会话也失败时，表单与输入留着，只在状态行提示", async () => {
+        let down = false;
+        await mount("/console", {
+            me: () => (down ? json({error: "unavailable", message: "x"}, 503) : signedIn()),
+            api: (_url, init) => {
+                if (init?.method === "POST") {
+                    down = true;
+                    return json({error: "unavailable", message: "x"}, 503);
+                }
+                return json({error: "not_found", message: "x"}, 404);
+            },
+        });
+        await vi.waitFor(() => expect(q("[data-register-form]")).not.toBeNull());
+        setValue("[data-register-id] input, input[data-register-id]", "acme.demo2");
+        setValue("[data-register-repo] input, input[data-register-repo]", "acme/demo");
+        q<HTMLButtonElement>("[data-register-submit]")!.click();
+        await vi.waitFor(() => expect(q("[data-market-session-rail]")).not.toBeNull());
+        expect(q("[data-register-form]")).not.toBeNull();
+        expect(q<HTMLInputElement>("[data-register-id] input, input[data-register-id]")!.value).toBe("acme.demo2");
+    });
+
+    it("登录中途过期（读会话回匿名）时页面留着，不整页跳走", async () => {
+        let expired = false;
+        const mounted = await mount("/console", {
+            me: () => (expired ? json({error: "unauthenticated", message: "x"}, 401) : signedIn()),
+            api: (_url, init) => {
+                if (init?.method === "POST") {
+                    expired = true;
+                    return json({error: "unauthenticated", message: "x"}, 401);
+                }
+                return json({error: "not_found", message: "x"}, 404);
+            },
+        });
+        await vi.waitFor(() => expect(q("[data-register-form]")).not.toBeNull());
+        setValue("[data-register-id] input, input[data-register-id]", "acme.demo2");
+        setValue("[data-register-repo] input, input[data-register-repo]", "acme/demo");
+        q<HTMLButtonElement>("[data-register-submit]")!.click();
+        await vi.waitFor(() => expect(q("[data-session-expired]")).not.toBeNull());
+        expect(mounted.left).toEqual([]);
+        expect(q<HTMLInputElement>("[data-register-id] input, input[data-register-id]")!.value).toBe("acme.demo2");
     });
 });

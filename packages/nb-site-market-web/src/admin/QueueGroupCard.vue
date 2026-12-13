@@ -12,7 +12,8 @@ import {useAppContext} from "../app-context";
 import PluginMark from "../components/PluginMark.vue";
 import {pluginPath} from "../catalog/paths";
 import ReasonDialog from "../console/ReasonDialog.vue";
-import {useWrite} from "../console/use-write";
+import {useWrite, type WriteState} from "../console/use-write";
+import type {ApiResult} from "../http/api";
 import WriteStatus from "../console/WriteStatus.vue";
 import {useMarketText} from "../text";
 import {defaultSelection, needsSourceFirst, type QueueGroup} from "./queue-groups";
@@ -40,10 +41,18 @@ const toggle = (version: string, on: boolean): void => {
     selected.value = on ? [...new Set([...selected.value, version])] : selected.value.filter((entry) => entry !== version);
 };
 
+// 别的管理员先处理了这一项（`review_stale`）：重读队列，并用专用说明替换通用的“页面已过期”。
+const isStale = (result: ApiResult<unknown>): boolean => !result.ok && result.failure.kind === "code" && result.failure.code === "review_stale";
+function staleRefresh(write: WriteState): void {
+    write.failure.value = {key: "admin.queue.stale", params: {}};
+    emit("changed");
+}
+
 async function approve(): Promise<void> {
     if (selected.value.length === 0) return;
     const result = await approveWrite.run(() => ctx.api.adminApprove(props.group.pluginId, selected.value));
     if (result.ok) emit("changed");
+    else if (isStale(result)) staleRefresh(approveWrite);
 }
 
 const rejecting = ref<string | null>(null);
@@ -57,6 +66,7 @@ async function approveSource(): Promise<void> {
     if (source === null) return;
     const result = await sourceWrite.run(() => ctx.api.adminApproveSource(props.group.pluginId, {repoId: source.proposed.repoId, path: source.proposed.path}));
     if (result.ok) emit("changed");
+    else if (isStale(result)) staleRefresh(sourceWrite);
 }
 
 const reasons = computed(() => (item: QueueGroup["versions"][number]) => item.version.pendingReasons.map((reason) => t(`console.versions.reason.${reason}`)));

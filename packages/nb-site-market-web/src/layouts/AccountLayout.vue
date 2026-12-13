@@ -7,7 +7,7 @@
  * - 管理区只给管理员：别的账号回控制台首页。
  */
 import {Button, EmptyState, Skeleton} from "@notnotype/nb-ui/components";
-import {computed, watch} from "vue";
+import {computed, ref, watch} from "vue";
 import {RouterView, useRoute, useRouter} from "vue-router";
 
 import {useAppContext} from "../app-context";
@@ -24,12 +24,17 @@ const area = computed(() => (route.meta.area === "admin" ? "admin" : "console"))
 const state = computed(() => ctx.sessionState.value);
 /** `next` 只带路径与查询串，不带片段。 */
 const here = computed(() => route.fullPath.split("#")[0] ?? "/");
-const looped = computed(() => state.value === "anonymous" && ctx.loginRedirected());
+/** 这一次进门是不是刚发起了跳转：跳转记录写下之后“记录还在”不能再读成“上一次跳过了”。 */
+const jumping = ref(false);
+const looped = computed(() => state.value === "anonymous" && !jumping.value && ctx.loginRedirected());
 
+// 只在进门时的第一次会话判定（加载中 → 匿名）跳登录。门开着的时候会话中途变匿名（登录过期）不跳：页面与表单留着，
+// 写操作自己提示“登录已过期”并给重新登录（输出 11）；主动退出登录（`signedOut`）由退出按钮送回首页。
 watch(
     state,
-    (value) => {
-        if (value !== "anonymous" || ctx.loginRedirected()) return;
+    (value, previous) => {
+        if (value !== "anonymous" || (previous !== undefined && previous !== "loading") || ctx.loginRedirected()) return;
+        jumping.value = true;
         ctx.markLoginRedirect();
         ctx.navigateExternal(ctx.loginUrl(here.value));
     },
@@ -44,7 +49,13 @@ watch(
     {immediate: true},
 );
 
-const allowed = computed(() => state.value === "authenticated" && (area.value === "console" || ctx.user.value?.role === "admin"));
+/** 门打开过：这一次进门时确认过已登录（管理区还要是管理员）。之后会话中途变匿名，页面仍留着。 */
+const opened = ref(false);
+const authorized = computed(() => state.value === "authenticated" && (area.value === "console" || ctx.user.value?.role === "admin"));
+watch(authorized, (value) => {
+    if (value) opened.value = true;
+}, {immediate: true});
+const allowed = computed(() => authorized.value || (opened.value && state.value === "anonymous" && !ctx.signedOut.value));
 
 function loginAgain(): void {
     ctx.navigateExternal(ctx.loginUrl(here.value));
@@ -60,6 +71,7 @@ function loginAgain(): void {
                 <Skeleton shape="block" height="140px" />
                 <Skeleton shape="block" height="220px" />
             </div>
+            <div v-else-if="opened && ctx.signedOut.value" data-gate-signed-out />
             <EmptyState v-else-if="looped" class="market-account__gate" :title="t('console.gate.loopTitle')" :description="t('console.gate.loopDesc')" icon-class="i-lucide-cookie" data-gate-loop>
                 <template #action><Button variant="primary" data-gate-login @click="loginAgain">{{ t("console.gate.login") }}</Button></template>
             </EmptyState>

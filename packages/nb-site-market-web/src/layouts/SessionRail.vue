@@ -10,7 +10,7 @@ const ctx = useAppContext();
 const t = useMarketText();
 
 const state = computed(() => ctx.sessionState.value);
-const visible = computed(() => state.value === "consent_required" || state.value === "banned" || state.value === "unavailable");
+const visible = computed(() => state.value === "consent_required" || state.value === "banned" || state.value === "unavailable" || ctx.sessionDegraded.value);
 </script>
 
 <template>

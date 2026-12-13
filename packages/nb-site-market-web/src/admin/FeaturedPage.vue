@@ -34,12 +34,16 @@ const isFull = computed(() => board.items.value.length >= MARKET_LIMITS.featured
 const drafts = ref<Record<string, string>>({});
 const noteValue = (id: string): string => drafts.value[id] ?? itemOf(id).note ?? "";
 const noteTooLong = (id: string): boolean => noteLength(noteValue(id)) > MARKET_LIMITS.featuredNoteMax;
-function commitNote(id: string): void {
+async function commitNote(id: string): Promise<void> {
     const draft = drafts.value[id];
     if (draft === undefined) return;
     if (noteTooLong(id)) return;
-    delete drafts.value[id];
-    if (draft.trim() !== (itemOf(id).note ?? "")) void board.setNote(id, draft);
+    if (draft.trim() === (itemOf(id).note ?? "")) {
+        delete drafts.value[id];
+        return;
+    }
+    // 草稿等提交成功才放掉：失败时输入框里还是用户写的字；等待期间又改过的不放。
+    if ((await board.setNote(id, draft)) && drafts.value[id] === draft) delete drafts.value[id];
 }
 
 // 候选：公开目录的搜索结果（`PUT` 要求新加的插件公开可见）。
@@ -100,8 +104,8 @@ const featuredIds = computed(() => new Set(board.items.value.map((item) => item.
                             <span class="market-featured__count" :class="{'market-featured__count--over': noteTooLong(itemKey)}" data-featured-count>{{ t("admin.featured.noteCount", {count: noteLength(noteValue(itemKey)), max: MARKET_LIMITS.featuredNoteMax}) }}</span>
                         </div>
                         <div class="market-featured__ops">
-                            <IconButton icon-class="i-lucide-chevron-up" :title="t('admin.featured.moveUp')" :aria-label="t('admin.featured.moveUp')" :disabled="board.items.value[0]?.pluginId === itemKey" data-featured-up @click="board.move(itemKey, board.items.value.findIndex((item) => item.pluginId === itemKey) - 1)" />
-                            <IconButton icon-class="i-lucide-chevron-down" :title="t('admin.featured.moveDown')" :aria-label="t('admin.featured.moveDown')" :disabled="board.items.value[board.items.value.length - 1]?.pluginId === itemKey" data-featured-down @click="board.move(itemKey, board.items.value.findIndex((item) => item.pluginId === itemKey) + 1)" />
+                            <IconButton icon-class="i-lucide-chevron-up" :title="t('admin.featured.moveUp')" :aria-label="t('admin.featured.moveUp')" :disabled="board.items.value[0]?.pluginId === itemKey" data-featured-up @click="board.shift(itemKey, -1)" />
+                            <IconButton icon-class="i-lucide-chevron-down" :title="t('admin.featured.moveDown')" :aria-label="t('admin.featured.moveDown')" :disabled="board.items.value[board.items.value.length - 1]?.pluginId === itemKey" data-featured-down @click="board.shift(itemKey, 1)" />
                             <IconButton icon-class="i-lucide-x" :title="t('admin.featured.remove')" :aria-label="t('admin.featured.remove')" data-featured-remove @click="board.remove(itemKey)" />
                         </div>
                     </div>

@@ -15,7 +15,15 @@ import {useMarketText} from "../text";
 const ctx = useAppContext();
 const t = useMarketText();
 const route = useRoute();
-const name = computed(() => String(route.params.name));
+// 路由参数 `name` 在离开本页时会变成别的页的（例如详情页的插件名）：只在本页还是当前路由时跟着变。
+const hostRoute = route.name;
+const name = ref(String(route.params.name));
+watch(
+    () => (route.name === hostRoute ? String(route.params.name) : null),
+    (next) => {
+        if (next !== null) name.value = next;
+    },
+);
 useDocumentTitle(() => name.value);
 
 const since = ref<string | null>(null);

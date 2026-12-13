@@ -47,6 +47,11 @@ function inSection(prefix: string): boolean {
     return route.path === prefix || route.path.startsWith(`${prefix}/`);
 }
 
+/** 退出成功后回首页；先让会话变匿名、门不跳登录（`signedOut`），再换路由。失败时留在原页，状态行提示重试。 */
+async function logout(): Promise<void> {
+    if (await ctx.logout()) await router.replace("/");
+}
+
 function goLogin(): void {
     ctx.navigateExternal(ctx.loginUrl(route.fullPath));
 }
@@ -99,7 +104,7 @@ function goLogin(): void {
                         <span class="market-header__console-label">{{ t("brand.console") }}</span>
                     </Button>
                     <Button v-if="isAdmin" :as="RouterLink" to="/admin" variant="ghost" class="market-header__admin" data-market-admin>{{ t("brand.admin") }}</Button>
-                    <IconButton icon-class="i-lucide-log-out" :title="t('brand.logout')" :aria-label="t('brand.logout')" data-market-logout @click="ctx.logout()" />
+                    <IconButton icon-class="i-lucide-log-out" :title="t('brand.logout')" :aria-label="t('brand.logout')" data-market-logout @click="logout" />
                 </template>
                 <Button v-else-if="ctx.sessionState.value === 'anonymous'" data-market-login @click="goLogin">{{ t("brand.login") }}</Button>
                 <Button v-else-if="ctx.sessionState.value === 'unavailable'" variant="subtle" @click="ctx.refreshSession()">{{ t("common.retry") }}</Button>

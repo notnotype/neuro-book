@@ -14,6 +14,8 @@ export function noteLength(note: string): number {
  *
  * 时序：操作排成一条队，同时只有一个 `PUT` 在途；每个操作在轮到它时才读当前的表和修订号来算新表，所以前一个成功后
  * 后一个用的是它返回的修订号。`review_stale`（别人先改了）时重读，丢弃队列里还没执行的操作，并置 `stale` 提示一次。
+ * 别的失败（网络、服务端错误）同样丢弃排队中的后续操作并重读：它们是照“前一步成功了”的表点出来的，在失败后的表上执行会作用在
+ * 用户看不到的状态上；失败说明留在 `write.failure`，重读之后不清，直到用户做下一个操作。
  * 页面离开时 `dispose` 让队列里没执行的操作作废。
  */
 export function useFeaturedBoard() {
@@ -41,25 +43,25 @@ export function useFeaturedBoard() {
         loaded.value = true;
     }
 
-    /** 排一个操作：`next` 从当前的表算出新表（顺序与编辑语），返回的 Promise 在这个操作 `PUT` 完成（成功或失败）后 resolve。 */
-    function enqueue(next: (current: readonly FeaturedAdminItem[]) => Array<{pluginId: string; note: string | null}>): Promise<void> {
+    /** 排一个操作：`next` 从当前的表算出新表（顺序与编辑语），返回的 Promise 在这个操作 `PUT` 完成后 resolve：成功为真，失败、被丢弃为假。 */
+    function enqueue(next: (current: readonly FeaturedAdminItem[]) => Array<{pluginId: string; note: string | null}>): Promise<boolean> {
         const mine = generation;
         queued.value += 1;
         const task = chain.then(async () => {
             try {
-                if (mine !== generation) return;
+                if (mine !== generation) return false;
                 const body = {revision: revision.value, items: next(items.value).map((entry) => (entry.note === null || entry.note === "" ? {pluginId: entry.pluginId} : {pluginId: entry.pluginId, note: entry.note}))};
                 const result = await write.run(() => ctx.api.adminReplaceFeatured(body));
                 if (result.ok) {
                     items.value = result.value.items;
                     revision.value = result.value.revision;
-                    return;
+                    return true;
                 }
-                if (result.failure.kind === "code" && result.failure.code === "review_stale") {
-                    generation += 1;
-                    stale.value = true;
-                    await load();
-                }
+                if (result.failure.kind === "aborted") return false;
+                generation += 1;
+                if (result.failure.kind === "code" && result.failure.code === "review_stale") stale.value = true;
+                await load();
+                return false;
             } finally {
                 queued.value -= 1;
             }
@@ -89,6 +91,18 @@ export function useFeaturedBoard() {
                 if (from < 0) return list;
                 const [moved] = list.splice(from, 1);
                 list.splice(Math.max(0, Math.min(list.length, toIndex)), 0, moved!);
+                return list;
+            }),
+        /** 成功为真：编辑语的草稿只在成功之后才放掉，失败时输入框里的字还在。 */
+        /** 上移（-1）与下移（1）：位置轮到这个操作时才算，前面排着的操作改了顺序也不会错位。 */
+        shift: (pluginId: string, delta: -1 | 1) =>
+            enqueue((current) => {
+                const list = current.map(asDraft);
+                const from = list.findIndex((entry) => entry.pluginId === pluginId);
+                const to = from + delta;
+                if (from < 0 || to < 0 || to >= list.length) return list;
+                const [moved] = list.splice(from, 1);
+                list.splice(to, 0, moved!);
                 return list;
             }),
         setNote: (pluginId: string, note: string) => enqueue((current) => current.map((entry) => (entry.pluginId === pluginId ? {pluginId, note: note.trim()} : asDraft(entry)))),

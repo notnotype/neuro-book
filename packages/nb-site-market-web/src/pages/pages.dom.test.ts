@@ -33,7 +33,10 @@ afterEach(() => {
     localStorage.clear();
 });
 
+const seen: string[] = [];
+
 async function mount(path: string, catalog: Handler): Promise<void> {
+    seen.length = 0;
     mountEl = document.createElement("div");
     document.body.appendChild(mountEl);
     if (!window.matchMedia) {
@@ -43,6 +46,7 @@ async function mount(path: string, catalog: Handler): Promise<void> {
         const url = new URL(String(input), "http://localhost");
         if (url.pathname.endsWith("/meta")) return json(META);
         if (url.pathname.endsWith("/me")) return json({error: "unauthenticated", message: "no"}, 401);
+        seen.push(`${url.pathname}${url.search}`);
         return catalog(url);
     }) as typeof fetch;
     const history = createMemoryHistory();
@@ -101,5 +105,34 @@ describe("市场公开页", () => {
         await vi.waitFor(() => expect(q("[data-block-error]")).not.toBeNull());
         expect(q('[data-plugin-card="acme.demo"]')).not.toBeNull();
         expect(q("[data-retry]")!.getAttribute("data-retry-after")).toBe("9");
+    });
+});
+
+describe("离开页面", () => {
+    const catalog = (url: URL): Response => {
+        if (url.pathname.endsWith("/catalog/categories")) return json({items: [{id: "writing", count: 1}]});
+        if (/\/catalog\/publishers\//u.test(url.pathname)) return json({items: [plugin("acme.demo")], total: 1, page: 1, pageSize: 24, publisher: {name: "acme", since: "2026-08-02T12:00:00.000Z"}});
+        if (/\/catalog\/plugins\/[^/]+$/u.test(url.pathname)) return json({...plugin("acme.demo"), versions: [version], versionsTotal: 1, installable: true, bans: []});
+        return json({items: [plugin("acme.demo")], total: 1, page: 1, pageSize: 24});
+    };
+
+    it("从列表页走到别的页不再读目录列表（不带着别的页的查询串多发一条）", async () => {
+        await mount("/plugins?q=abc&category=writing", catalog);
+        await vi.waitFor(() => expect(q("[data-plugin-card]")).not.toBeNull());
+        seen.length = 0;
+        await site!.router.push("/categories");
+        await vi.waitFor(() => expect(seen.some((path) => path.includes("/catalog/categories"))).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(seen.filter((path) => path.includes("/catalog/plugins?"))).toEqual([]);
+    });
+
+    it("从作者页进插件详情不会拿插件名去读作者", async () => {
+        await mount("/publishers/acme", catalog);
+        await vi.waitFor(() => expect(q("[data-plugin-card]")).not.toBeNull());
+        seen.length = 0;
+        await site!.router.push("/plugins/acme/demo");
+        await vi.waitFor(() => expect(seen.some((path) => /\/catalog\/plugins\/acme\.demo/u.test(path))).toBe(true));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(seen.filter((path) => path.includes("/catalog/publishers/"))).toEqual([]);
     });
 });

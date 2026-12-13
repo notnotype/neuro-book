@@ -25,6 +25,13 @@ export interface AppContext {
     /** 登录用户名下的发布者与插件：控制台页用，随会话刷新。 */
     readonly account: Readonly<Ref<MarketMeResponse | null>>;
     readonly sessionState: Readonly<Ref<SessionState>>;
+    /**
+     * 已登录之后读 `/me` 失败（服务重启、网络抖动）或退出请求失败：会话状态仍是已登录，页面与表单里的输入原样留着，
+     * 只在顶栏下的状态行提示并给重试。`sessionState` 的 `unavailable` 只出现在还没确认过会话的首次读取。
+     */
+    readonly sessionDegraded: Readonly<Ref<boolean>>;
+    /** 访客在本页主动退出了登录：控制台与管理区的门看到它就不再把匿名当成“要去登录”（退出后回首页）。 */
+    readonly signedOut: Readonly<Ref<boolean>>;
     readonly meta: Readonly<Ref<MarketMetaResponse | null>>;
     readonly navigateExternal: (url: string) => void;
     /** 首帧之后调用一次：读 `/meta` 与 `/me`。 */
@@ -54,6 +61,8 @@ export function createAppContext(options: {
     const user = ref<SessionUser | null>(null);
     const account = ref<MarketMeResponse | null>(null);
     const sessionState = ref<SessionState>("loading");
+    const sessionDegraded = ref(false);
+    const signedOut = ref(false);
     const meta = ref<MarketMetaResponse | null>(null);
 
     const LOGIN_MARK = "nb-site-market.login-redirect";
@@ -82,6 +91,8 @@ export function createAppContext(options: {
             user.value = result.value.user;
             account.value = result.value;
             sessionState.value = "authenticated";
+            sessionDegraded.value = false;
+            signedOut.value = false;
             setLoginMark(false);
             return;
         }
@@ -105,7 +116,9 @@ export function createAppContext(options: {
                 return;
             }
         }
-        sessionState.value = "unavailable";
+        // 已经确认过登录时，一次读不到不推翻它：页面（含写到一半的表单）留着，只提示。
+        if (sessionState.value === "authenticated") sessionDegraded.value = true;
+        else sessionState.value = "unavailable";
     }
 
     function loginUrl(nextPath: string): string {
@@ -116,9 +129,11 @@ export function createAppContext(options: {
     async function logout(): Promise<boolean> {
         const result = await options.api.logout();
         if (!result.ok) {
-            sessionState.value = "unavailable";
+            sessionDegraded.value = true;
             return false;
         }
+        signedOut.value = true;
+        sessionDegraded.value = false;
         user.value = null;
         account.value = null;
         sessionState.value = "anonymous";
@@ -149,6 +164,8 @@ export function createAppContext(options: {
         user: readonly(user),
         account: readonly(account) as Readonly<Ref<MarketMeResponse | null>>,
         sessionState: readonly(sessionState),
+        sessionDegraded: readonly(sessionDegraded),
+        signedOut: readonly(signedOut),
         meta: readonly(meta),
         navigateExternal: options.navigateExternal,
         start,
