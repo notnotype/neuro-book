@@ -1,0 +1,127 @@
+## B1 【阻断】依赖的机制不覆盖主路径：S1 只改 `#denial`，字面路径那一道授权的拒绝文字不经它
+- 位置：files/backend/mounted.ts:501-502（`#run` 的字面授权）、:529-530（`#runBatch`）、:641-644（`#authorizeAt`）、:425-426（订阅 `ended{reason: granted}`）；计划 design.md“files”一节、spec-draft 新增 2。
+- 现象：design.md 写“`#denial` 在 code 之后追加 explain 的返回；12 处调用点不动”。但服务入口对同一次操作先做“字面路径”授权，拒绝时直接 `fail(lexical, \`${address}：${lexical}\`)`，不调 `#denial`；只有字面通过、真实路径（链接解析后）再判时才走 `#denial`（:628-630）。写 `bots://lyra/avatar.webp`、`bots://lyra/new.md`、非主对话写 memory/，字面路径一判就拒，走的全是上面三处直拼文字。
+- 实测（/tmp/w00043-t36-review/exp-backend/exp-explain.test.ts，用 bots/backend/scheme.test.ts 的真实 scene，bun test --tsconfig-override）：
+  MAIN avatar -> detail "bots://lyra/avatar.webp：permission-denied"
+  MAIN new.md -> "bots://lyra/new.md：permission-denied"
+  OTHER(child-of-bot-lyra) memory/a.md -> "bots://lyra/memory/a.md：permission-denied"
+  RECEIPT .created.json -> "bots://lyra/.created.json：protected-path"
+  四条都是字面路径拒绝，与研究报告里“permission-denied: bots://lyra/avatar.webp：permission-denied”同一格式。
+- 为什么是问题：按计划只改 `#denial`，S1 的验收（头像、根下新文件、非主对话三条结果文字带原因）在真实调用上一条都不会变；只有“经链接落到受保护位置”的少见路径会带原因。单测若直接调 `#denial` 或造链接场景会过，主路径却没改，是典型的“用例绕过真实路径”。
+- 核实：读 mounted.ts 上述四处；跑上面的实验文件。
+- 建议：把“拒绝文字拼接”收成一个方法，`#run`、`#runBatch`、`#authorizeAt`、`#judgeReal` 四处都经它（字面拒绝的 `shown` 就是调用方写的路径、`real` 同值）；或者让 `authorize` 直接返回 `{code, reason?}`（见 B2），在 4 处统一取 reason。验收用例必须经 `files.write("bots://lyra/avatar.webp", …)` 这种字面拒绝入口断言文字，不另造链接场景。变异检查“`#denial` 不追加原因”也要换成“四处拼接各改回”。
+
+## B2 【重要】接口：`explain(mount, operation, path, code)` 没有 caller，分不清 `authorizeBots` 的两种 `permission-denied`
+- 位置：design.md“files”一节的 `explain?` 签名；bots/backend/scheme.ts:46-53。
+- 现象：`authorizeBots` 的 `permission-denied` 有两个不同的原因：(a) `caller.agent.session !== mainSessionId(mount)`（不是这个 bot 的主对话），(b) 路径不是 persona.md 与 memory/ 下。分支 (a) 取决于调用方，(b) 只取决于路径。计划给的 `explain` 只拿 `mount, operation, path, code`，没有 `caller`：
+  - 子代理写 `bots://lyra/memory/a.md`（路径本身合法）：explain 看到的 path 在 memory/ 下，只能说“可以写”，说不出“不是主对话”；
+  - 主对话写 avatar：path 不合法，文字对；
+  - 子代理写 avatar：两个原因同时成立，应说哪一个？计划没定。
+  - scheme.test.ts:195 起“别的 Agent 会话”那一组测试要求的恰恰是 (a)。
+- 为什么是问题：design.md 列的三条文字里第二条（“只有这个 bot 自己的主对话能写它的目录”）按这个签名写不出来；实施时会被迫在 `explain` 里重做一遍 `authorize` 的判断（两份逻辑，改一份漏一份）。
+- 建议：别另开 `explain`，把原因放进授权结果。`authorize` 返回 `true | Code | {code, reason}`，12 处 `!== true` 不动（对象也是真值非 true，比较语义要重新核：`!== true` 对对象仍成立，所以拒绝仍被识别；但 `fail(lexical, …)`、`ended{reason: granted}`、`code: granted` 要取 `.code`，这几处本来就要改，见 B1）。或 `explain(caller, mount, operation, path, code)` 并让 `authorizeBots` 与 `explain` 共用同一个“拒绝原因”函数。需先定：两个原因并存时先报哪个（建议先报“不是主对话”，因为它比路径更根本）。
+- 另：计划写“12 处用 `!== true` 比较”，实际 `authorize(` 调用点是 mounted.ts 的 :220 :230 :425 :501 :529 :628 :642 共 7 处；写“12”没有依据，实施时以 grep 为准（`grep -n "authorize(" files/backend/mounted.ts`）。
+（B2 更正：`authorize(` 调用点实为 mounted.ts 的 :220 :230 :425 :501 :529 :628 :642 :911 共 8 处，上文写 7 处少数了 :911；计划的“12 处”无依据。其中 :220 :230 :911 是静默过滤，不出文字；要出文字的是 :425 :501 :529 :628 :642 五处。)
+
+## B3 【重要】接口：`precheck(args)` / `precheckOf(tool, args)` 拿不到会话上下文，而“有没有当前书”只在会话上下文里
+- 位置：design.md“approval 与 agent/backend”一节；shared/book-ref.ts:92-108（`withBook`）、:37（`BookSession.project`）；nb-harness/src/kernel/api/host.ts:435（`ToolSessionContext.project`）、:455-459（`ApprovalCtx.context`）；agent/shared/points.ts:143-148、agent/backend/tools.ts:208-216。
+- 现象：`no-project` 的判据是 `given === undefined && session.project === undefined`（book-ref.ts:97）。`session.project` 是会话头里的项目，只出现在 `ToolSessionContext`：工具的 `create(session)` 拿到它，审批钩子经 `ctx.context` 拿到它。计划仿 `subjects?(args)` 的接线给 `precheck?(args)`，但 `AgentToolImplementation` 是插件级的一份实现（`AgentTools.#published` 里的 handle，所有会话共用），不是每会话一份；`subjects(args)` 只看参数所以够用，`precheck` 要看会话，签名里没有。design.md 把它写成“这是纯参数判断，所以能同步”，与“bot 主对话没有当前书”这个前提自相矛盾：同一份参数在“带作品的会话”里合法、在 bot 主对话里不合法。
+- 为什么是问题：按计划签名实施会发现写不出来，最容易的“补救”是在 canon 的 precheck 里直接读 `context.project`，被 architecture.test.ts:584-601（取书只经 book-ref）拦下，或者干脆退成“没给 project 就拒绝”，把带作品的会话里合法的调用（漏写 project 落到所属书，这是 canon 工具的缺省行为，agent-tools.md 输出 27）也拒了。
+- 核实：读上述行；`grep -n "project" nb-harness/src/kernel/api/host.ts` 看 `ToolSessionContext` 与 `ApprovalCtx.context`。
+- 建议：`precheck?(args, context: ToolSessionContext): {reason}|null`、`precheckOf(tool, args, context)`（钩子里是 `ctx.context`）；book-ref.ts 里加一个与 `withBook` 共用判据的 `noBook(session, given): boolean`，canon 的 precheck 只调它，这样“判据只在一处”的架构规则不被破坏，验收用例要分别断言：带作品的会话不给 project 不拒、bot 主对话不给 project 拒、给了 project 都不拒。
+- 附：`AgentTools` 取实现走 `#published.get(id)`，提供方没激活时没有 handle，`precheckOf` 同步就只能跳过（与 `effect()` 同，permissions.md“边界与兼容”已承认激活前后结论可能不同）。canon 声明 `activationEvents: ["onStartup"]`（canon/backend/plugin.ts:39），所以实际都已激活，但这条要写进 Spec 的“已知限制”，第三方工具的 precheck 在首次调用前不生效。
+
+## B4 【重要】合同：设计里的 deny 判定形状错了，且“没有执行”文字与内核固定文字对不上；工具 id 写错
+- 位置：design.md“precheckOf … `{verdict: "deny", code: "will-fail", reason}`”；spec-draft 新增 1、新增 5；nb-harness/src/kernel/run/tools.ts:443；kit/approval/judge.ts:29；canon/backend/agent-tools.ts:28、agent-object.ts:37。
+- 现象一（形状）：`ApprovalVerdict` 的 deny 是 `{verdict: "deny", rejection: {code, by, params?: {reason}}}`（judge.ts:29 的 `denied()`），`by` 必填。计划写成 `{verdict, code, reason}`，实施照抄会过不了类型。`by` 要取一个值，`callOutcome` 对 `by === "user"` 另有分支（kernel-transcript.ts:297），取值不能是 "user"；建议 `"precheck"` 并写进 permissions.md。
+- 现象二（文字）：内核对 deny 的结果文字是固定的 `The call to ${tool} was denied (${code}). ${params.reason}`（tools.ts:443）。spec-draft 新增 1 写“工具结果写‘没有执行’与原因”，实际模型看到的是 "The call to nbook.canon.write was denied (will-fail). 没指明是哪本书…"。英文套话说 “denied” 会让模型把它当权限被拒（可能停手、转告用户“我没有权限”），而不是“补参数重试”。reason 文字里要明确写“没有执行；补上 project 参数后重新调用”，不能只写“没指明是哪本书”；Spec 的措辞要改成与内核文字一致。
+- 现象三（工具名）：计划与 spec-draft 新增 5 说“canon_write 与 canon_revert”。模型看得见的工具只有 `canon_write`（还原是它的 `revert:` 参数，agent-tools.ts:100-101）；`nbook.canon.revert`/`nbook.canon.edit` 是 eval 里 `canon.*` 对象的 code-only 方法（agent-object.ts:37、:216，带 global）。所以要覆盖的是：`nbook.canon.write`（含 revert 参数）、以及 eval 嵌套调用的 `nbook.canon.edit`、`nbook.canon.revert`（嵌套调用同样走 `judge(final, within)`，tools.ts:655，钩子会被调到）。同一个 no-project 失败还在 `nbook.plot.*`（plot 插件同样用 `withBook`）上，计划只字不提：写进“不做”或一并覆盖。嵌套调用被 precheck 拒后，eval 代码收到 `ToolCallError(status:"denied", code:"will-fail")`，不在该方法声明的 `errors`（WRITE_CODES，agent-object.ts:181）里，要在 Spec 说明。
+- 建议：改正形状；reason 文案带动作；工具清单按 `nbook.canon.write/edit/revert` 列并说明 plot 不覆盖。
+
+## B5 【重要】依赖的机制不成立：会话快照存“内存表（会话 id → 哈希）”违反扩展状态由日志归约的不变量，重启后恰好是最需要小条的场景没有小条
+- 位置：design.md S4“后端”一节的“备选：不放片，放扩展工厂里的内存表…推荐内存表”；plan.md 待确认 2；memory.ts:465-478（`take`）、:488-510（`memoryExtension`）；docs/specs/harness/extensions.md 第 14 行（“扩展的状态全部由会话日志归约而来，所以回退、fork、重启、压缩之后自动正确”）。
+- 现象：快照 `{persona, memory}` 本来就在日志归约出的片 `snapshot` 里。计划另存一份“渲染结果的哈希”在进程内存表里（`memoryExtension` 工厂是全会话共用的一个对象）。后果：
+  1. 重启：服务重启后表是空的，计划自己承认“下一次取快照前没有小条”。但只有 `sessionCreated`、压缩、/reload、/clear 才取快照，一个已经存在的 bot 主对话重启后可能几周不再取快照；而“改了人设忘了 /reload”这类 P1 场景大多发生在一次长期会话里。所以表在 P1 的主场景里是空的，小条不出现，等于该切片对已有会话不生效。
+  2. 回退与 fork：片跟着叶子走（`stateAt()`），回退到上一次 /reload 或压缩之前、fork 出新会话，会话实际用的是旧的快照，表里却是最新的哈希（回退）或没有记录（fork 出的新 id）。“已变”会漏报或误报。
+  3. 没有清理：表只加不删，没有写“会话关了/摘下时删”；扩展对象被所有会话共用，`mount` 的 `ctx.signal`（摘下时触发）是现成的清理点。
+  4. 写表时机在处理函数里（`set` 之前），批写入失败或超时（“抛错或超时就都不写”）时表已变、片没变。
+- 更重要的是计划漏了更简单的路：`mount`（extensions.md 输出 19，会话打开与换 Profile 后新装上时调用）的上下文 `MountCtx` 带 `state` 与 `session`，可以在 `mount` 里按当前片算指纹登记，重启后第一次打开就有；`take` 里再更新；`mount` 的 `signal` 里删。这样至少消掉重启与清理两条。回退与 fork 需另说：要么记为已知限制（“回退到取快照之前的位置时以最近一次取到的为准”，窄边角，开发者偏好记限制），要么不用表、改成扩展内读片（见下）。
+- 另一条路：`SessionSnapshot` 没有暴露扩展的片，`preview()` 的 `slots` 只有 token 数；`preview().request` 里有 `<persona>`/`<memory>` 渲染文字可以哈希，但 `preview` 要组整个请求、估 token，每次小条刷新都做太重，只能作兜底。
+- 如何核实：读 extensions.md 第 14、89 行；`grep -n "interface MountCtx" -A10 packages/nb-harness/src/kernel/api/ctx.ts`。
+- 建议：改写 design.md 的推荐：表在 `mount` 与 `take` 里登记，`mount` 的 `signal` 里清理；Spec 增一条已知限制（回退到旧快照位置时小条按最近一次取到的算）；e2e 加“重启后打开已有会话，改人设，小条出现”这一条（计划里现在没有，现有的“改人设后状态项出现”在同一进程里会话刚建，表是满的，测不出重启缺口）。
+
+## B6 【重要】遗漏：`memoryHealth` 复用 `collect` 会把诊断再写一遍，且健康状态里有两类判据 `Collected` 里根本没有
+- 位置：design.md S4“状态四种”表与“后端接口”；memory.ts:190,198,208,255,264,271,327,368,373（`report(...)`）、:79-85（`Collected`）。
+- 现象一：design.md 说 `memoryHealth` “只读，不写诊断”，但 `collect(files, root, signal, report, mode)` 的 `report` 参数在遇到 frontmatter 写坏、单个文件读不了、正文非 UTF-8、目录项超过 1000 个时都会调（9 处）。实现若照 `take` 一样传 `options.report`，每次小条刷新都会再写一遍 `bots.memory-frontmatter-invalid`。实验（exp-backend/exp-collect.test.ts，900 个小文件 + 一个坏 frontmatter，连跑 5 次 `collect`）：每次都触发 1 次 `memory-frontmatter-invalid`，累计 5 次。必须传一个只捕获的 report，而计划没写。
+- 现象二：“frontmatter 坏”的文件清单、单个文件读不了（`memory-unreadable`）、非 UTF-8（`not-text`）、扫描被截断（`memory-scan-truncated`）这几类信息只存在于 `report` 调用里，`Collected` 不带。四种状态里的“frontmatter 坏”要靠捕获 report 才拿得到，但计划状态表里没有“某个常驻文件读不了或不是 UTF-8、被悄悄跳过”“目录项超过 1000 个后面的没看”这两类，而它们同样是“用户以为生效实际没生效”（P2 的定义）。至少要在状态表里写明它们归哪一类或明确不做。
+- 现象三（判据写错）：状态表“超上限：常驻合计超过 32 KiB（`Collected.total`）”。但 `exceeded()`（memory.ts 约 416 行）还处理第二种原因：正文没超、常驻文件太多、标签合计超过 8 KiB 的额度（`LABELS_LIMIT`），此时 `total ≤ 32 KiB` 也有文件 `placed: "none"`。只判 `total` 会漏掉后一种，正确判据是 `shortfall(collected) !== null`（或 `limitNotice` 的同一条件）。
+- 建议：给 `collect` 传捕获用的 report（返回 `{code, address}[]`），状态由 `Collected` + 捕获结果算；“超上限”用 `shortfall`；状态表补两类。
+
+## B7 【重要】遗漏：刷新触发点缺“重新读取/清空/压缩完成”，读盘开销没有合并与限频，bot 自己写记忆会让小条常亮
+- 位置：design.md S4“浏览器”一段（“打开、一轮结束、目录变动去抖 500 毫秒”）、plan.md 风险一条、spec-draft 新增 7 最后一句；agent/web/session-host.ts:1711（`contextCommand`）；runtime.md 输出 131、134。
+- 现象一（触发点）：点击小条 = 执行 `reload`，`reloaded` 的反应批写完后指令才交回（runtime.md 131）。这件事既不是“打开会话”也不是“一轮结束”，也不改 bot 目录里的文件，计划里三个触发点都不会因它刷新。结果：点了“重新读取”，快照已更新，小条仍显示“已变”，直到下一轮结束。plan 的 e2e 写的是“点击后消失”，要通过只能在点击处理里手工再问一次，而 Spec 新增 7 只写了三个触发点。`/clear`、自动压缩（`compaction`）同理：它们同样改快照。还有 `reload` 在读取失败时指令照样成功（runtime.md 134，`load` 抛错片不变），点击后的状态要按“重新读磁盘”再算，不能把成功当作“已同步”。建议：触发点里加“会话日志里出现 `reloaded`、`contextCleared`、`compaction`”（浏览器本来就订阅会话帧），Spec 新增 7 同步。
+- 现象二（开销）：`memoryHealth` 每次现读 = `collect(..., "snapshot")` + `render`：先 `readPath`、`list` 根，再深度优先扫 `memory/` 至多 1000 个目录项（`SCAN_LIMIT`），对每个 `.md` 候选各读 8 KiB 头（`HEAD_BYTES`）。实验（exp-backend/exp-collect.test.ts，真实 scene，20 个子目录 × 45 个文件 = 900 个 .md + 2 个常驻/坏文件，本机负载 1.7 左右）：5 次 `collect`+`render` 为 537、275、366、281、276 毫秒，即约 0.3 秒/次、串行读 900 次文件头。触发却可能很密：bot 在一轮里写记忆（t13 起 bot 目录写入免问）每写一个文件，bot 目录就有一次变动，每个打开的窗口各自 500 毫秒去抖后各发一次 `memoryHealth`，服务端没有合并（single-flight）也没有缓存（按目录变动令牌）。大记忆库（接近 1000 项）下一轮写 5 个文件就是 5 次约 0.3 到 0.5 秒的串行读盘。风险一条写“一轮结束时读一次可接受”，没有算目录变动这一路。
+- 现象三（语义）：bot 自己改 `persona.md` 或 `alwaysLoad` 的记忆（这是它的正常行为：GUIDE 里就叫它“要记下的事写进 bot://memory/”）也会让磁盘与快照不同，小条就会显示“人设或记忆改过了”并请用户点重新读取。点一次 /reload 会让开场槽变化、服务商提示词缓存从这里起重算（runtime.md 131），小条等于在催用户去付这笔缓存成本，而且每次 bot 写常驻记忆都再催一次。需要定：小条的“已变”是否只对用户（浏览器或非本会话）改的出现；本会话自己写的算不算（`memoryLimitExtension` 已经能认出本会话写了常驻文件，`wroteResident`，见 memory.ts:503-518）。这是产品语义，开发者没答，应列入待确认而不是默默按“磁盘与快照不同”实现。
+- 建议：服务端按 bot 目录单飞并缓存一小段（例如 2 秒或按目录变动令牌），多窗口共用；触发点补上述三类事件；“已变”对本会话自己写入的只在下一次取快照前不报，或明确写进已知限制并让开发者拍板。
+
+## B8 【建议】上游选择：为一个判据新开“批准前检查 + will-fail 码 + 界面副文字”三层机制，而工具声明本来就是按会话算的
+- 位置：plan.md 问题清单 P3 与待确认 4；design.md S2；agent/backend/agent.ts:314（`declarations: (context) => sessionDeclarations(tools.forSession(...), …)`，已按会话上下文算，`unattended(context)` 就是先例）；agent/backend/tools.ts:#declaration；nb-harness/src/kernel/run/tools.ts:427-429（`argumentProblems` 在审批之前、状态 error、不问）。
+- 现象：P3 的唯一落点是“bot 主对话没有所属的书时 `project` 必填”。工具声明是按会话生成的（`declarations(context)`、`forSession` 已按 `unattended` 取舍工具），所以可以在会话没有所属作品时把 `canon_write` 声明里的 `project` 设为 `required`：
+  1. 模型看到的 schema 就写明必填（现在只在 description 里说“会话没有所属的书时必须写”，是软提示）；
+  2. 漏写时内核现成的 `argumentProblems` 在审批之前拒绝（`invalid-arguments`，不问用户），界面现成映射为 `invalid`（kernel-transcript.ts callOutcome 的 `case "error"`），不需要 `will-fail` 码、precheck 接口、钩子改动、副文字、Spec 新增 1/4；
+  3. 嵌套调用（eval 的 `nbook.canon.edit`/`revert`）同走 `judge` 里的 `argumentProblems`，一并覆盖；`nbook.canon.lookup/tree/read`（读，本来不问，但同样白白失败一次）与 plot 也可以一起处理。
+  待核的点（计划未列）：生成会话声明时是否要求同一工具同一版本的声明不变（日志里有没有按 id+version 记工具声明的哈希，`toolsChanged` 之类）；`strict` 工具的 required 规则。计划的待确认 4 只比较了“钩子 deny”与“改内核判定顺序”两个候选，没有提这第三条。
+- 另：plan.md P3 说“canon 缺 project 是常见的”，依据只有研究条目 20，而该条目自己写了“假端点排一次不带 project 的 canon_write……我的脚本里没有‘模型自行改正’的后续，所以只代表一次试验”。即没有真实模型漏写的证据；真实模型看到 description 与 `no-project` 的失败文字（列出已登记作品）通常一次重试就好。要不要为它建新机制，应先写明这一频率判断是推断。对照开发者偏好“审批规则保持最低限度、窄边角记已知限制”，更小的做法是只做上面的声明收紧，或干脆记已知限制。
+- 建议：待确认 4 增加候选 C（按会话声明收紧 `project` 为必填，沿用 `invalid-arguments`），列出它与 A 的差别：A 对 `unknown-project` 也无能为力，C 同样；C 不新增日志码、不碰 nb-harness、不碰界面；代价是 `forSession` 要接会话上下文，且 `ToolDeclaration` 随会话变，需核对 prompt 缓存稳定性（同会话内不变，所以不影响缓存）。
+（B8 更正：`declarations: (context) => …` 在 agent/backend/agent.ts:315，上文写 314。）
+
+## B9 【重要】合同：precheck 的原因文字与 book-ref 的既定合同冲突，且同步、不读盘就给不出“已登记的作品清单”，模型拿到的信息比现在批准后失败时还少
+- 位置：design.md S2 canon 一段（原因文案“没指明是哪本书：用 project 参数写书名或书的 id”）；shared/book-ref.ts:1-11、:37-42（`BOOK_DESCRIPTION`）、:48-67（`registeredText`）、:94-99；docs/specs/canon/agent-tools.md 输出 27（只讲短名）。
+- 现象：
+  1. book-ref.ts 文件头：“对模型只讲短名……失败文字里不出现任何项目 id”；`BOOK_DESCRIPTION` 与 `unknown-project` 的文字都明确“project 写作品的短名，不是书名”；写地址（`project://…`）还会被 `unknown-project` 拒。计划给的原因写“写书名或书的 id”，照做的模型下一次就会写书名（如“雾港”以外的中文书名）或 id，得到 `unknown-project`，白白多一轮。
+  2. 现在的 `no-project` 失败文字是“这个会话没有所属的作品。要在 project 参数里写哪本书：作品的短名。已登记：雾港（《雾港》）、…”，`registeredText` 要 `await projects.list()` 与 `readMetadata`，是异步读登记表。precheck 按设计是同步、纯函数、不读盘，给不出清单。于是 S2 让模型更早被拦，但拦下时没有可用的短名，模型必须再调一个读工具（`projects://`）才知道，或者猜。而 e2e 计划写的是“模型收到原因后重试”，假模型端点脚本里自己写了正确的 project，测不出这个缺口。
+  3. 两处文字会各有一份（precheck 一份、`withBook` 一份），改一份漏一份。
+- 建议：原因文字复用 book-ref 导出的同一个常量/函数（只讲短名，指向 `projects://` 列出的短名），不另写；若要带清单就不能是同步 precheck，那就只能让 `precheckOf` 是异步的（钩子本身是 async，可行），由 book-ref 导出 `noBookReason(projects, session, given): Promise<string|null>`，与 `withBook` 共用 `registeredText`。这又牵出：钩子里读登记表属于 I/O，设计里“同步、纯函数、不读盘”要改写，并写明失败（登记表读不了）时回退为无清单文字、仍然拒绝。（若采纳 B8 的声明收紧，此条随之消失，只剩 `invalid-arguments` 的通用文字，没有清单也要权衡。）
+
+## B10 【建议】`explain` 的文字与出口：对读操作也写“不能改”，说话对象没定（模型 / 浏览器 / 子代理）
+- 位置：design.md files 一节的三条文字；bots/backend/scheme.ts:46-48（`isReceipt` 先于 `writesTo` 判断）。
+- 现象：
+  1. `authorizeBots` 对 `.created.json`（及 Windows 上推不出指向谁的别名）无论读还是写都给 `protected-path`（:47 在 `if (!writesTo(operation)) return true` 之前）。计划给这个码的文字是“系统维护，不能改”。读它（模型 `read bots://lyra/.created.json`）得到 `protected-path（系统维护，不能改）`，说的和操作对不上。`explain` 有 `operation` 参数，文字要按它分；计划没写。
+  2. 出口核对（读代码，未改）：`detail` 文字进 (a) 模型的工具结果与日志（本来的目的），(b) 浏览器文件客户端 `fromRemote` 原样带出（files/web/client.ts:494-497）；但资源管理器对已知码（含 `permission-denied`）用自己的文案，不显示 `detail`（explorer/web/feedback-text.ts:41-44，`reasonText` 只有未知码才拼 `detail`）。所以计划“不进界面”基本成立，但前提是码仍是已知码。文字是静态句子，不含路径或别的 bot 的信息，没有泄露面；若实现为“把 `path` 嵌进原因句”就要重查（计划没这么写）。
+  3. 文字里的“头像在 Bot 页更换”只对人设与记忆的写者成立；对子代理、别的 bot 主对话写 avatar 时更该说“只有这个 bot 自己的主对话能写”（见 B2 的先后）。
+- 建议：`explain` 的签名带 `caller` 与 `operation`；`protected-path` 读写分句；验收用例各断言一遍读与写。
+
+## B11 【重要】别扭与反常：“已变”与其余三种状态的时间基准没定义，互斥取一会盖掉“已变”、也会说错话
+- 位置：design.md S4“状态四种”表与“后端”一段（“take 里把这份快照读出时的状态写进…”与“现读算出当前会得到的快照，与会话那份比”两种读法并存）；plan.md 问题表 P2。
+- 现象：三类“没生效”状态既可以按“取快照那一刻”（写表）算，也可以按“现在磁盘上”（现读）算，计划两处各写了一种：
+  - 若按取快照时：用户把一个常驻文件的 frontmatter 改坏、还没 /reload，会话里那份旧内容仍在快照里，小条应是“已变”；而“有记忆文件没加载”此刻并不是事实（它还在会话里，点重新读取之后才会没）。
+  - 若按现读：同一个场景小条说“有记忆文件没加载”，点击 /reload 之后才真的成立；点之前文字对用户是误导。
+  - 又因为“互斥、按严重性取一”，只要取快照时有一个文件被跳过（状态 = frontmatter），之后用户再改人设，“已变”永远被盖住，用户看到的始终是“有记忆文件没加载”，不知道人设也已过期。
+  - 三类按取快照时记，重启后表丢（B5），小条消失，而这类原因才是 P2 想让用户看到的。
+- 为什么是问题：P2 的目标是“用户以为生效实际没生效”，三类文字要对应“会话现在用着什么”；时间基准不统一，同一份磁盘状态在不同时刻得出相反的话。
+- 建议：统一为“现读磁盘，回答‘现在点重新读取会发生什么’”：unreadable/frontmatter/over-limit 都由这次现读的结果与捕获的 report（B6）得出，不依赖表；表里只留“会话现在用的是哪份”的指纹，用于 stale。小条文字改为不互斥的集合（“改过了”可与“某文件会被跳过”并列），或把“已变”作为主状态、其余作为附注。对应 Spec 新增 7 要把“磁盘上的人设与常驻记忆与会话里这一份不同”与前三种分开写。
+- 顺带：design.md 写“会话如何对应到 bot 待核”“扩展回调的 ctx 是否带会话 id 待核”，读代码已可确认：`ReactCtx.session`（nb-harness/src/kernel/api/ctx.ts:62 起）与 `MountCtx.session` 都带 `ToolSessionContext.sessionId`；远程方法里按 `agent.header(sessionId).owner`（plugin 为 `nbook.bots`，id 为 bot id）取 bot；`memoryHealth` 要校验 owner.plugin，非 bot 会话返回“不适用”，不要读任意 id 对应的目录。
+
+## B12 【建议】S2 的次序与失败路径：precheck 排在闸门与规则之前；抛错要在钩子内接住；Spec 失败码表没列新码；命名不一致
+- 位置：design.md S2“在钩子最前面（取主体之前）调”；hook.ts:71-155（真实顺序：取规则与主体 → `decide`）；tools.ts:416-419、:446-448（钩子抛错 => `denied intercept-failed`）；spec-draft 新增 1、4；permissions.md“失败与恢复”表（:195-199 只有 `rule-denied`、`mode-blocked` 两行）；plan.md 与 design.md/tests.md 的接口名。
+- 现象：
+  1. 次序：`discuss`/`plan` 的只读闸门（`mode-blocked`）与用户的 `deny` 规则按现有顺序比“这次调用能不能写”更根本。precheck 放在最前，plan 模式下缺 project 的写入先得 `will-fail`，模型补上 project 重试后又得 `mode-blocked`，多白走一轮；用户拒绝规则同理。计划写“规则里的 deny 与这个都是 deny，先后无所谓”，对结果码有所谓：模型看到哪个码决定下一步做什么。建议放在 `decide` 之后、`verdict` 为 `ask` 或 `allow` 时（即只有“本来要执行或要问”的调用才做），deny 与闸门的结论保持原样。
+  2. 失败路径：内核对“钩子抛错”的处理是整条调用 `denied intercept-failed` 并写诊断 `intercept-threw`（tools.ts:416-419），不是“无结论”。design.md 写“抛错当无结论，写诊断”，这要由 `precheckOf` 自己 try/catch 实现（像 `subjectsOf` 那样，tools.ts:208-216）；漏了 catch，canon 的 precheck 一抛错整个 canon_write 变成 `intercept-failed`。需要一条用例：precheck 抛错 → 调用照常走询问，并写诊断（诊断码也要选名，不要用不存在的码）。
+  3. Spec：permissions.md 的“失败与恢复”表要加 `will-fail` 一行（含 `by` 的值），spec-draft 只在 conversation.md 写了副文字，没改这张表，也没改 agent-tools.md 的 canon 一节之外的表；“`by`”取值也没写。
+  4. 命名：plan.md 写远程接口 `botHealth(sessionId)`，design.md、tests.md 写 `memoryHealth({sessionId})`；`data-nb-bot-health` 与 `memory-health`（statusItems id）也有三种叫法。实施前统一，Spec 写哪个，用例就用哪个。
+  5. 验收映射缺口（tests.md）：没有 eval 嵌套调用（`nbook.canon.edit`/`revert`，B4）的用例；没有“旧会话日志里没有 `will-fail`、新日志在旧界面落到‘已被规则拒绝’”这类兼容说明（可记已知限制，不迁移）；`precheckOf` 在 `yolo`/`auto`/`ask` 三种审批模式下都拒的用例；precheck 与会话是否有所属作品两种情形（B3）；“`denial()` 不追加原因”的变异没覆盖字面拒绝路径（B1）；“重启后打开已有会话”（B5）；“点击 /reload 后小条消失”需要的刷新触发（B7）。
+
+## B13 【建议】待确认 3 的事实：canon_write 的“以后都允许”现在记的是整个工具、所有书、所有会话，钩子能收窄
+- 位置：agent/web/permission-rules.ts:101-106（`rulesToRemember`）、agent/web/session-host.ts:1745-1750；hook.ts:148-153（只有命令视图才给 `remember`，别的工具返回的 verdict 不带 `remember`）；permissions.md 输出 18（“别的工具记整个工具”）；shared/book-ref.ts:`bookSubjects`（已交出 `{kind:"project", value}`）。
+- 现象：`canon_write` 没有命令视图，钩子交回的询问不带 `remember`，`rulesToRemember` 落到 `[{tool: "nbook.canon.write", action: "allow"}]`；“以后都允许”把它写进用户层规则（`deps.rememberRules`），此后任何 bot、任何会话、任何一本书的 canon 写入都不再问，包括还原（`revert` 参数）。研究问的“所有 bot？所有书？”答案是：全部，永久。计划待确认 3 把它当文案问题（推荐“不动”），没有写出这个事实，开发者按“范围大概是这个 bot 这本书”去选会选偏。
+- 后端能收窄：规则引擎已有 `{type: "subject", kind, glob}` 匹配器，`bookSubjects` 已交出 `project` 判定对象；钩子对有 `project` 判定对象的写入，可以像命令那样给 `remember: {label: "《雾港》的设定写入", rules: [{tool, when: {type:"subject", kind:"project", glob: <project>}, action:"allow"}]}`。这是计划“不增机制”之外的小改（`rememberFor` 的同构分支），代价是 e2e 与 Spec 输出 18 各补一条。会话没有所属作品、模型又漏写 project 的情形 precheck 已经拦下，剩下被问到的写入都带 project 值（但“模型写的是 id 还是短名”两种写法各自成条规则，字面比，见 `bookSubjects` 注释）。
+- 判断：不收窄就应在待确认里写明“整个工具”，由开发者选；不要只写“范围见 design.md”（design.md 里也没有这个事实）。
+
+## 汇总
+- 条数：阻断 1（B1）；重要 8（B2、B3、B4、B5、B6、B7、B9、B11）；建议 4（B8、B10、B12、B13）；共 13 条。
+- 未发现问题的方面：(1) deny 判定在内核里的位置与日志：`judge` 在参数校验、只读模式之后调钩子，deny 直接 settle 成 `denied`、带 `rejection.code/by`，不写审批事项也不写 `toolStarted`，同批别的调用照常问；`code` 是自由字符串，`toolResultCodes` 只是文档清单，不做校验，旧日志与旧会话不受新码影响，界面落到“已被规则拒绝”是误导但不坏数据。(2) 拒绝原因的泄露面：静态句子、不含路径或别的 bot 信息；资源管理器对已知码不显示 `detail`。(3) 并发判错：`session.project` 是会话头里的固定值，批准前与执行时取同一份，不存在“批准前没书、执行时有书”的竞态（问题在 B3：precheck 拿不到它，而不是竞态）。(4) canon 在启动时激活（`onStartup`），`#published` 实际总有值，同步取实现可行。(5) “已变”候选 A（现读渲染比对）本身比 B 准，思路成立；渲染是确定性的（目录按码元排序）。
+- 待确认 4 项的判断：
+  1. 载体 A（状态栏项）：后端无异议，缺省可关可接受；但触发点和刷新要补（B7）。
+  2. “已变”判据 A：同意；但“拿不到会话快照再退到 B”不成立：B 要比较的“取快照时间”同样存在内存表里，表空了 B 也没有基准，所以不是退路，是同一个缺口（B5）；先把快照指纹登记点定到 `mount` 与日志归约。
+  3. “以后都允许”：计划写“范围见 design.md”，design.md 里没有；实际是整个工具、所有书、所有会话、永久（B13）。推荐 B（不动文案）可以，但要把这个事实写给开发者，并考虑钩子按 project 判定对象收窄。
+  4. 必败调用：A 的方向可以，但有更小的候选 C（按会话声明把 `project` 设为必填，沿用 `invalid-arguments`，不增码、不碰内核与界面，B8）；若仍选 A，要修正形状与文字（B4、B9）、次序与抛错（B12）、会话上下文（B3）。
