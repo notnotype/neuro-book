@@ -133,6 +133,14 @@ function goLogin(): void {
     font-weight: var(--weight-medium);
 }
 
+/* 登录态在 390 宽时右侧四个按钮占去的宽度，让品牌的“/ 插件市场”后缀压到搜索图标上；窄到这个程度只留品牌名。 */
+@media (max-width: 440px) {
+    .market-header__brand :deep(.nb-site-lockup__slash),
+    .market-header__brand :deep(.nb-site-lockup__suffix) {
+        display: none;
+    }
+}
+
 /* 手机宽只留品牌、搜索、外观与账号入口（控制台入口只剩图标）：管理入口在控制台页里也能进。 */
 @media (max-width: 720px) {
     .market-header__admin,
