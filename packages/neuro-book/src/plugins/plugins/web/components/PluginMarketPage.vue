@@ -7,8 +7,8 @@
  * 的结果，所以两个对话框收一个返回原因的异步函数，在框内写失败、框不关。
  */
 import {compareVersions} from "@notnotype/nb-plugin-format/package";
-import {AlertDialog, Badge, Button, EmptyState, Field, InfoTip, Input, ModalDialog, Select, Spinner} from "@notnotype/nb-ui/components";
-import type {SelectOption} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, Collapsible, DropdownMenu, EmptyState, Field, IconButton, InfoTip, Input, ModalDialog, Select, Spinner} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData, SelectOption} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import type {TextRef} from "@notnotype/nb-ui/text";
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
@@ -127,6 +127,44 @@ function refreshDisabledReason(source: MarketStatusWire): string | undefined {
 }
 
 const countText = (source: MarketStatusWire): string => (source.state === "unavailable" || source.pluginCount === null ? text("market.sources.noCount") : text("market.sources.pluginCount", {count: source.pluginCount}));
+
+/** 状态点的取值：停用与尚未开放的画空心，其余照服务端的状态。 */
+function dotState(source: MarketStatusWire): "disabled" | "unavailable" | "fresh" | "stale" | "failed" {
+    if (!source.enabled) return "disabled";
+    return source.state;
+}
+
+// ---- 市场源的开合 ----
+/**
+ * 默认收起，只剩一行摘要。列表读完之后可用市场为 0 就自动展开（添加入口在折叠区里，官方市场没开放时用户要在这里添加第三方市场）；
+ * 只在“读完”这一刻判断：加载中可用数也是 0，在那时展开的话，打开页面就永久展开了。展开之后不自动收起：去添加市场时可用数会从 0
+ * 变 1，用户正在看的那一行不能随之消失。
+ */
+const sourcesOpen = ref(false);
+watch(() => props.loadState, (state) => {
+    if (state === "ready" && props.availableCount === 0) sourcesOpen.value = true;
+}, {immediate: true});
+
+const staleCount = computed(() => props.sources.filter((source) => dotState(source) === "stale").length);
+const failedCount = computed(() => props.sources.filter((source) => dotState(source) === "failed").length);
+/** 摘要里计数为 0 的段不写。 */
+const summaryText = computed(() => [
+    text("market.sources.summaryMarkets", {count: props.sources.length}),
+    ...(staleCount.value > 0 ? [text("market.sources.summaryStale", {count: staleCount.value})] : []),
+    ...(failedCount.value > 0 ? [text("market.sources.summaryFailed", {count: failedCount.value})] : []),
+].join(" · "));
+
+/** 每个源的“更多”菜单：官方市场只能停用或启用，第三方市场只能移除；写操作进行中时停用，悬停说明写原因。 */
+function moreItems(source: MarketStatusWire): DropdownMenuItemData[] {
+    return source.official
+        ? [{id: "toggle", label: text(source.enabled ? "market.sources.disable" : "market.sources.enable"), iconClass: source.enabled ? "i-lucide-power-off" : "i-lucide-power", disabled: blocked.value, title: blockedTitle.value}]
+        : [{id: "remove", label: text("market.sources.remove"), iconClass: "i-lucide-trash-2", tone: "danger", disabled: blocked.value, title: blockedTitle.value}];
+}
+
+function onMoreSelect(source: MarketStatusWire, id: string): void {
+    if (id === "toggle") emit("toggle-official", !source.enabled);
+    else if (id === "remove") openRemove(source);
+}
 
 // ---- 添加 ----
 const addOpen = ref(false);
@@ -321,80 +359,89 @@ function clearSearch(): void {
 
         <template v-else>
             <section class="market-section" aria-labelledby="plugins-market-sources" data-plugin-markets>
-                <div class="market-section__head">
-                    <h4 id="plugins-market-sources" class="market-section__title">{{ text("market.sources.title") }}</h4>
-                    <span class="market-section__count">{{ sources.length }}</span>
-                    <div class="market-section__side">
-                        <span class="market-action-wrap" :title="blockedTitle">
-                            <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="blocked" data-plugin-market-add @click="openAdd">
-                                {{ text("market.sources.add") }}
-                            </Button>
+                <!-- 节标题就是开合按钮（读屏读到“市场源”与展开状态）；摘要放在按钮里，状态变化由它的 aria-live 播报，各行不再各自播报 -->
+                <h4 class="market-section__head market-section__head--sources">
+                    <button
+                        id="plugins-market-sources"
+                        type="button"
+                        class="market-summary"
+                        :aria-expanded="sourcesOpen"
+                        aria-controls="plugins-market-sources-body"
+                        data-plugin-market-sources-toggle
+                        @click="sourcesOpen = !sourcesOpen"
+                    >
+                        <span class="i-lucide-chevron-right market-summary__chevron" :class="{'market-summary__chevron--open': sourcesOpen}" aria-hidden="true" />
+                        <span class="market-section__title">{{ text("market.sources.title") }}</span>
+                        <span class="market-summary__dots" aria-hidden="true">
+                            <span v-for="source in sources" :key="source.key" class="market-dot" :class="`market-dot--${dotState(source)}`" :data-plugin-market-summary-dot="dotState(source)" />
                         </span>
+                        <span class="market-summary__text" aria-live="polite" data-plugin-market-sources-summary>{{ summaryText }}</span>
+                    </button>
+                </h4>
+
+                <Collapsible :open="sourcesOpen">
+                    <div id="plugins-market-sources-body" class="market-sources-body">
+                        <ul class="market-list">
+                            <li v-for="source in sources" :key="source.key" class="market-source-row" :data-plugin-market-row="source.key" :data-plugin-market-state="source.state">
+                                <div class="market-source-row__meta">
+                                    <div class="market-source-row__line1">
+                                        <span class="market-source-row__name" data-plugin-market-name>{{ sourceName(source) }}</span>
+                                        <Badge size="sm" :variant="source.official ? 'soft' : 'outline'" tone="neutral">
+                                            {{ text(source.official ? "market.sources.official" : "market.sources.thirdParty") }}
+                                        </Badge>
+                                        <span class="market-source-row__count">{{ countText(source) }}</span>
+                                        <span class="market-source-row__url select-text" :title="source.url">{{ source.url }}</span>
+                                    </div>
+                                    <div class="market-source-row__state" :class="`market-state--${stateView(source).tone}`" :title="stateView(source).title">
+                                        <span class="market-dot" :class="`market-dot--${dotState(source)}`" :data-plugin-market-dot="dotState(source)" aria-hidden="true" />
+                                        <span class="market-source-row__state-text" data-plugin-market-state-text>{{ stateView(source).text }}</span>
+                                        <InfoTip v-if="source.problems > 0" :text="text('market.sources.problemsTip', {count: source.problems})" />
+                                    </div>
+                                </div>
+
+                                <div class="market-source-row__actions">
+                                    <span class="market-action-wrap" :title="refreshDisabledReason(source) ?? blockedTitle">
+                                        <Button
+                                            size="sm"
+                                            variant="secondary"
+                                            class="market-action-btn"
+                                            :loading="refreshing.has(source.key)"
+                                            :disabled="(blocked || source.state === 'unavailable' || !source.enabled) && !refreshing.has(source.key)"
+                                            :aria-label="text('market.sources.refreshLabel', {name: sourceName(source)})"
+                                            data-plugin-market-refresh
+                                            @click="emit('refresh', source.key)"
+                                        >
+                                            {{ text("market.sources.refresh") }}
+                                        </Button>
+                                    </span>
+                                    <DropdownMenu align="end" :items="moreItems(source)" @select="(id: string) => onMoreSelect(source, id)">
+                                        <IconButton
+                                            size="sm"
+                                            variant="default"
+                                            icon-class="i-lucide-ellipsis"
+                                            :aria-label="text('market.sources.moreLabel', {name: sourceName(source)})"
+                                            data-plugin-market-more
+                                        />
+                                        <template #item="{item: menu}">
+                                            <span
+                                                class="nb-ui-menu-item__label"
+                                                :data-plugin-market-toggle="menu.id === 'toggle' ? '' : undefined"
+                                                :data-plugin-market-remove="menu.id === 'remove' ? '' : undefined"
+                                            >{{ menu.label }}</span>
+                                        </template>
+                                    </DropdownMenu>
+                                </div>
+                            </li>
+                        </ul>
+                        <div class="market-sources-body__foot">
+                            <span class="market-action-wrap" :title="blockedTitle">
+                                <Button size="sm" variant="secondary" icon-class="i-lucide-plus" :disabled="blocked" data-plugin-market-add @click="openAdd">
+                                    {{ text("market.sources.add") }}
+                                </Button>
+                            </span>
+                        </div>
                     </div>
-                </div>
-
-                <ul class="market-list">
-                    <li v-for="source in sources" :key="source.key" class="market-source-row" :data-plugin-market-row="source.key" :data-plugin-market-state="source.state">
-                        <div class="market-source-row__meta">
-                            <div class="market-source-row__line1">
-                                <span class="market-source-row__name" data-plugin-market-name>{{ sourceName(source) }}</span>
-                                <Badge size="sm" :variant="source.official ? 'soft' : 'outline'" tone="neutral">
-                                    {{ text(source.official ? "market.sources.official" : "market.sources.thirdParty") }}
-                                </Badge>
-                                <span class="market-source-row__count">{{ countText(source) }}</span>
-                            </div>
-                            <p class="market-source-row__url select-text" :title="source.url">{{ source.url }}</p>
-                        </div>
-
-                        <div class="market-source-row__state" :class="`market-state--${stateView(source).tone}`" :title="stateView(source).title" aria-live="polite">
-                            <span class="market-source-row__state-text" data-plugin-market-state-text>{{ stateView(source).text }}</span>
-                            <InfoTip v-if="source.problems > 0" :text="text('market.sources.problemsTip', {count: source.problems})" />
-                        </div>
-
-                        <div class="market-source-row__actions">
-                            <span class="market-action-wrap" :title="refreshDisabledReason(source) ?? blockedTitle">
-                                <Button
-                                    size="sm"
-                                    variant="secondary"
-                                    class="market-action-btn"
-                                    :loading="refreshing.has(source.key)"
-                                    :disabled="(blocked || source.state === 'unavailable' || !source.enabled) && !refreshing.has(source.key)"
-                                    :aria-label="text('market.sources.refreshLabel', {name: sourceName(source)})"
-                                    data-plugin-market-refresh
-                                    @click="emit('refresh', source.key)"
-                                >
-                                    {{ text("market.sources.refresh") }}
-                                </Button>
-                            </span>
-                            <span v-if="source.official" class="market-action-wrap" :title="blockedTitle">
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    class="market-action-btn"
-                                    :disabled="blocked"
-                                    :aria-label="text(source.enabled ? 'market.sources.disableLabel' : 'market.sources.enableLabel', {name: sourceName(source)})"
-                                    data-plugin-market-toggle
-                                    @click="emit('toggle-official', !source.enabled)"
-                                >
-                                    {{ text(source.enabled ? "market.sources.disable" : "market.sources.enable") }}
-                                </Button>
-                            </span>
-                            <span v-else class="market-action-wrap" :title="blockedTitle">
-                                <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    class="market-action-btn market-action-btn--danger"
-                                    :disabled="blocked"
-                                    :aria-label="text('market.sources.removeLabel', {name: sourceName(source)})"
-                                    data-plugin-market-remove
-                                    @click="openRemove(source)"
-                                >
-                                    {{ text("market.sources.remove") }}
-                                </Button>
-                            </span>
-                        </div>
-                    </li>
-                </ul>
+                </Collapsible>
             </section>
 
             <section class="market-section" aria-labelledby="plugins-market-browse">
@@ -692,6 +739,92 @@ function clearSearch(): void {
     border-bottom: var(--border-w) solid var(--divider);
 }
 
+/* 市场源一节的标题行就是开合按钮：整行可点，摘要贴在后面。 */
+.market-section__head--sources {
+    margin: 0;
+    padding-bottom: 0;
+}
+
+.market-summary {
+    display: flex;
+    width: 100%;
+    min-height: var(--control-h-sm);
+    align-items: center;
+    gap: var(--space-2);
+    padding: 0 var(--space-1);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    text-align: left;
+    user-select: none;
+}
+
+.market-summary:hover {
+    background: color-mix(in srgb, var(--text-main) 6%, transparent);
+}
+
+.market-summary__chevron {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: var(--text-muted);
+    transition: transform var(--motion-move) var(--ease-layout);
+}
+
+.market-summary__chevron--open {
+    transform: rotate(90deg);
+}
+
+.market-summary__dots {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 3px;
+}
+
+.market-summary__text {
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 状态点：最新绿、旧副本琥珀、失败红；停用与尚未开放的画空心。 */
+.market-dot {
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--text-muted);
+}
+
+.market-dot--fresh {
+    background: var(--status-success);
+}
+
+.market-dot--stale {
+    background: var(--status-warning);
+}
+
+.market-dot--failed {
+    background: var(--status-danger);
+}
+
+.market-dot--disabled,
+.market-dot--unavailable {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--text-muted);
+}
+
+.market-sources-body__foot {
+    display: flex;
+    padding-block: var(--space-3);
+}
+
 .market-section__title {
     margin: 0;
     font-size: var(--text-sm);
@@ -717,13 +850,12 @@ function clearSearch(): void {
     list-style: none;
 }
 
-/* 市场源行：等高两行，状态列与操作列定宽对齐。 */
+/* 市场源行：两行等高。第一行名字不缩（最多占行宽一半）、地址先缩；第二行是状态文字的固定两行槽位，与插件数不在同一行。 */
 .market-source-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 232px 116px;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     gap: var(--space-3);
-    min-height: 58px;
     padding-block: var(--space-3);
     border-bottom: var(--border-w) solid var(--divider);
 }
@@ -744,7 +876,8 @@ function clearSearch(): void {
 }
 
 .market-source-row__name {
-    min-width: 0;
+    max-width: 50%;
+    flex: 0 0 auto;
     overflow: hidden;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
@@ -761,28 +894,31 @@ function clearSearch(): void {
 }
 
 .market-source-row__url {
-    height: 18px;
-    margin: 0;
+    min-width: 0;
+    flex: 1 1 0;
     overflow: hidden;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
-    line-height: 18px;
     color: var(--text-muted);
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
+/* 固定两行高：行与行等高，状态文字长短变化不推动下面的行。 */
 .market-source-row__state {
     display: flex;
+    height: 36px;
     min-width: 0;
-    align-items: center;
-    justify-content: flex-end;
-    gap: var(--space-1);
+    align-items: flex-start;
+    gap: var(--space-2);
     font-size: var(--text-xs);
-    text-align: right;
 }
 
-/* 失败原因写在这里，最多两行（行高固定，全文在 title）。 */
+.market-source-row__state > .market-dot {
+    margin-top: calc((18px - 7px) / 2);
+}
+
+/* 失败原因写在这里，最多两行（全文在 title）。 */
 .market-source-row__state-text {
     display: -webkit-box;
     min-width: 0;
@@ -819,16 +955,17 @@ function clearSearch(): void {
     gap: var(--space-1);
 }
 
+.market-sources-body {
+    display: flex;
+    flex-direction: column;
+}
+
 .market-action-wrap {
     display: inline-flex;
 }
 
 .market-action-btn {
     min-width: 52px;
-}
-
-.market-action-btn--danger {
-    color: var(--status-danger);
 }
 
 .market-search-bar {
@@ -849,6 +986,7 @@ function clearSearch(): void {
 }
 
 .market-results-box {
+    container-type: inline-size;
     min-height: 240px;
     padding-top: var(--space-2);
 }
@@ -856,7 +994,7 @@ function clearSearch(): void {
 /* 浏览结果行：固定三行结构等高，行尾操作列定宽对齐。 */
 .market-result-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 116px;
+    grid-template-columns: minmax(0, 1fr) 132px;
     align-items: center;
     gap: var(--space-3);
     min-height: 76px;
@@ -880,15 +1018,19 @@ function clearSearch(): void {
 }
 
 .market-result-row__name {
-    flex-shrink: 0;
+    min-width: 4em;
+    flex: 0 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     color: var(--text-main);
 }
 
 .market-result-row__id {
-    min-width: 0;
-    flex: 0 1 auto;
+    min-width: 8ch;
+    flex: 0 2 auto;
     overflow: hidden;
     font-family: var(--font-mono);
     font-size: var(--text-xs);
@@ -910,9 +1052,13 @@ function clearSearch(): void {
 }
 
 .market-result-row__market {
-    flex-shrink: 0;
+    min-width: 0;
+    flex: 0 10 auto;
+    overflow: hidden;
     font-size: var(--text-2xs);
     color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .market-result-row__desc {
@@ -941,14 +1087,25 @@ function clearSearch(): void {
     color: var(--text-secondary);
 }
 
+/* 尾格同宽：安装、更新到 x、已安装、需要新版应用四种形态在同一格里居中，行与行对得齐。 */
 .market-result-row__action {
     display: flex;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: center;
 }
 
 .market-install-btn {
-    min-width: 68px;
+    min-width: 96px;
+}
+
+@container (max-width: 480px) {
+    .market-result-row {
+        grid-template-columns: minmax(0, 1fr) 112px;
+    }
+
+    .market-install-btn {
+        min-width: 84px;
+    }
 }
 
 .market-result-row__incompat {
@@ -1031,21 +1188,8 @@ function clearSearch(): void {
     user-select: text;
 }
 
+/* 窄页面：搜索框与范围选择上下叠放。市场源行与结果行不改版式：名字与地址、市场名先缩，右边的格定宽。 */
 @container (max-width: 560px) {
-    .market-source-row {
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: var(--space-2);
-    }
-
-    .market-source-row__meta {
-        grid-column: 1 / -1;
-    }
-
-    .market-source-row__state {
-        justify-content: flex-start;
-        text-align: left;
-    }
-
     .market-search-bar {
         flex-direction: column;
         align-items: stretch;
@@ -1053,15 +1197,6 @@ function clearSearch(): void {
 
     .market-search-bar__scope {
         width: 100%;
-    }
-
-    .market-result-row {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-2);
-    }
-
-    .market-result-row__action {
-        justify-content: flex-start;
     }
 }
 </style>

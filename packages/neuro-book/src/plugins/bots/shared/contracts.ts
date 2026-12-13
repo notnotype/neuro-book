@@ -1,16 +1,14 @@
 /**
  * bot 的合同（docs/specs/bots/bots.md、main-conversation.md）：贡献点 `bots.presets`、远程服务 `nbook.bots/bots` 与主对话的持有状态。
- * 前后端共用，不引 Node。
+ * 前后端共用，不引 Node。预设声明的形状与名字、路径规则在叶子 `preset.ts`，这里再导出。
  */
 
 import {Type} from "typebox";
 import type {Static} from "typebox";
 
-import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 
 export const BOTS_PLUGIN = "nbook.bots";
-export const PRESETS_POINT = "bots.presets";
 /**
  * 岗位 Profile（bots.md 输出 3）。key 沿用已发布的名字，岗位现在是星璃（v0.19.2 及以前是一个不绑书的常驻岗位）；已有 bot 记录、会话头、Profile 设置与笔记目录
  * 都按这个 key 存，换 key 要迁移用户状态，所以不换。
@@ -45,69 +43,13 @@ export const PRESET_AVATAR_PATH = "/preset-avatar";
 /** 预设头像的地址（bots.md 输出 20）：新建对话框拿它当 `<img>` 的 `src`，图取不到时画名字的第一个字。 */
 export const presetAvatarUrl = (presetId: string): string => `/api/${BOTS_PLUGIN}${PRESET_AVATAR_PATH}/${encodeURIComponent(presetId)}`;
 
-/** bot 名字的上限（bots.md“输入与前置条件”），按码点数。 */
-export const BOT_NAME_MAX = 40;
 /** `rename` 与 `create` 收的名字的上限：更长的由通道按 `invalid-input` 拒收，不进名字的规则（bots.md 输出 10、21）。 */
 export const RENAME_INPUT_MAX = 1000;
 
-export type BotNameProblem = "empty" | "too-long" | "control";
-export type BotNameCheck = {readonly ok: true; readonly name: string} | {readonly ok: false; readonly problem: BotNameProblem; readonly detail: string};
-
-/**
- * bot 名字的规则（bots.md“输入与前置条件”）：去掉首尾空白后 1–40 个码点、不含 Unicode 的 Cc 控制字符。改名、“Bot”页与预设的校验都用这
- * 一份。交回去掉空白的名字；不合时交回哪一条不合（`problem` 给程序分支，`detail` 给人看）。
- */
-export function normalizeBotName(raw: string): BotNameCheck {
-    const name = raw.trim();
-    if (name === "") return {ok: false, problem: "empty", detail: "名字是空的"};
-    const length = [...name].length;
-    if (length > BOT_NAME_MAX) return {ok: false, problem: "too-long", detail: `名字至多 ${String(BOT_NAME_MAX)} 个字符，这个有 ${String(length)} 个`};
-    if (/\p{Cc}/u.test(name)) return {ok: false, problem: "control", detail: "名字里不能有换行、制表这类控制字符"};
-    return {ok: true, name};
-}
-
-/** 预设文件的上限（bots.md“输入与前置条件”）。 */
-export const PERSONA_MAX_BYTES = 256 * 1024;
-export const AVATAR_MAX_BYTES = 1024 * 1024;
-export const AVATAR_EXTENSIONS = ["png", "jpg", "jpeg", "webp"] as const;
-export const SEED_MAX_FILES = 200;
-export const SEED_MAX_BYTES = 4 * 1024 * 1024;
-
-/** `bots.presets` 的声明；贡献 id 就是预设 id。名字照 bot 名字的规则，由贡献点的 `validate` 核对（`normalizeBotName`）。 */
-export const PresetDeclarationSchema = Type.Object({
-    name: Type.String({minLength: 1}),
-    avatar: Type.String({minLength: 1}),
-    profile: Type.String({minLength: 1}),
-    persona: Type.String({minLength: 1}),
-    memorySeed: Type.Optional(Type.String({minLength: 1})),
-}, {additionalProperties: false});
-export type BotPresetDeclaration = Static<typeof PresetDeclarationSchema>;
-
-/** 插件包里的相对路径：用 `/` 分段，没有空段、`.`、`..`，不以 `/` 开头，没有反斜杠与冒号（协议、盘符）。 */
-export function presetPathProblem(field: string, path: string): string | null {
-    if (path.startsWith("/") || path.includes("\\") || path.includes(":")) return `${field} 要写成插件包里的相对路径（用 / 分段，不带协议或盘符）：${path}`;
-    if (path.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) return `${field} 不能有空段、. 或 ..：${path}`;
-    return null;
-}
-
-export const presetsPoint: ContributionPointDefinition<BotPresetDeclaration> = {
-    id: PRESETS_POINT,
-    implementation: "none",
-    idPrefix: "plugin",
-    schema: PresetDeclarationSchema,
-    validate: ({declaration}) => {
-        // 预设的名字原样成为 bot 的名字：首尾带空白的不收，免得存下的与 `rename` 存下的形状不同。
-        const name = normalizeBotName(declaration.name);
-        if (!name.ok) return `name 不合 bot 名字的规则：${name.detail}`;
-        if (name.name !== declaration.name) return "name 的首尾不能有空白";
-        const paths: [string, string | undefined][] = [["avatar", declaration.avatar], ["persona", declaration.persona], ["memorySeed", declaration.memorySeed]];
-        for (const [field, path] of paths) {
-            const problem = path === undefined ? null : presetPathProblem(field, path);
-            if (problem !== null) return problem;
-        }
-        return null;
-    },
-};
+export {
+    AVATAR_EXTENSIONS, AVATAR_MAX_BYTES, BOT_NAME_MAX, PERSONA_MAX_BYTES, PresetDeclarationSchema, PRESETS_POINT, presetPathProblem, presetsPoint, SEED_MAX_BYTES, SEED_MAX_FILES, normalizeBotName,
+} from "./preset";
+export type {BotNameCheck, BotNameProblem, BotPresetDeclaration} from "./preset";
 
 /**
  * bot 为什么不可用（main-conversation.md 输出 10）：`code` 是原因，`profile` 是 bot 的 Profile 的 key，`problem` 是 Profile 目录给的原因

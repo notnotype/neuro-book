@@ -650,6 +650,21 @@ describe("nbook plugin（真实进程）", () => {
         expect(await json(["plugin", "list", "--state-root", fine])).toMatchObject({exit: 0, result: {ok: true}});
     }, 30_000);
 
+    it("安装预览的“带有”一行：有 bot 预设就写个数，紧接 Profile 之后；没有预设的插件不出现这一项", async () => {
+        const root = nextRoot();
+        expect((await json(["plugin", "install", await pluginSource("persona", "2.0.0"), "--state-root", root])).result).toMatchObject({ok: true});
+        expect((await json(["plugin", "install", await pluginSource("plain", "2.0.0"), "--state-root", root])).result).toMatchObject({ok: true});
+        // 降级要确认，预览文字就在失败信息里。
+        const older = await pluginSource("persona", "1.0.0");
+        const presets = [1, 2].map((n) => ({capability: "bots.presets", id: `example.persona${String(n)}`, declaration: {name: "小禾", persona: "persona.md", avatar: "avatar.png"}}));
+        await writeFile(join(older, "package.json"), JSON.stringify({publisher: "example", name: "persona", version: "1.0.0", engines: {neurobook: `^${PRODUCT_VERSION}`}, contributes: [{capability: "agent.profiles", id: "example.prof", declaration: {}}, ...presets]}));
+        const withPresets = await json(["plugin", "install", older, "--state-root", root]);
+        expect(withPresets).toMatchObject({exit: 2, result: {ok: false, code: "confirmation-required"}});
+        expect(String(withPresets.result.message)).toContain("带有：1 个 Profile、2 个 bot 预设");
+        const plain = await json(["plugin", "install", await pluginSource("plain", "1.0.0"), "--state-root", root]);
+        expect(String(plain.result.message)).toContain("带有：没有贡献");
+    }, 30_000);
+
     it("降级要 --yes：没有时以 2 退出、码 confirmation-required，不动登记表；加上之后装成", async () => {
         const root = nextRoot();
         expect((await json(["plugin", "install", await pluginSource("down", "2.0.0"), "--state-root", root])).result).toMatchObject({ok: true});

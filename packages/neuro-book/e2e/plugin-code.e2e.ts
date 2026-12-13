@@ -375,7 +375,7 @@ test("clock、notes、counter、menu、file-menu 外置：产品服务端装载�
         await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
         for (const id of ["example.clock", "example.notes", "example.counter", "example.menu", "example.file-menu", "example.snippets"]) {
             // 两栏版：条目在左栏，“部分功能暂不可用”这类标记在选中后的右栏详情里，逐个选中核对。
-            const item = page.locator(`[data-plugin-group="third-party"] [data-plugin-row="${id}"]`);
+            const item = page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]`);
             await expect(item).toBeVisible();
             await item.click();
             const detail = page.locator(`[data-plugin-detail="${id}"]`);

@@ -26,9 +26,11 @@ updated: 2026-12-12
 
 ## 当前状态
 
-2026-12-12 新建，尚未开工；等 t04 第 2 轮定下精选的运作方式后写计划。
+2026-12-12：Spec 草案已提交（`site.market` 输出 22 到 37、场景 10 到 13、分类表；manifest、plugin-sources、plugin-marketplace 各补字段），待确认第 21、22 条；实施计划已写：[plan.md](plan.md)（细节在 `plan/`），Opus 复核后提出的 9 处 Spec 修订已改。下一步设计审查（Sonnet），处理后实施。
+
+计划没有另做“独立设计”：内存快照对 FTS 的取舍有实测（2000 个插件每次查询约 2ms），分类表放合同包，理由写在计划里。
 
 ## 下一步
 
-1. 写 Spec 草案：公开目录接口（列表分页、`q`、`category`、`tag`、`sort`；单插件含全部已收录版本；按发布者列）、分类固定表草案（交开发者改）、精选表与管理接口、首次收录时刻、管理区三个列表、`PluginSummary` 版本计数、`nextManualCheckAt`。
-2. 实现计划（含清单与包说明字段、`nbooke pack` 改动、索引 `repository` 改钉住来源）与开发者确认。
+1. 设计审查（计划加 Spec），处理。
+2. 按计划切片 1 到 8 实施；合同测试 `market-catalog.test.ts` 分两段派 Sonnet `coder`。

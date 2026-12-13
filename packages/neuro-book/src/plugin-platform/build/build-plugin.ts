@@ -32,7 +32,7 @@
  */
 
 import {existsSync} from "node:fs";
-import {mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile} from "node:fs/promises";
+import {lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile} from "node:fs/promises";
 import {builtinModules, createRequire} from "node:module";
 import {stripVTControlCharacters} from "node:util";
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
@@ -115,8 +115,8 @@ export interface ContributionBuild {
     readonly capability: string;
     /** 这一步有问题时，构建失败的一句话原因。 */
     readonly failure: string;
-    /** `contributions` 是清单里这个贡献点的全部贡献（顶层与各入口的）；`out` 对应输出目录的根。 */
-    build(input: {readonly root: string; readonly out: string; readonly contributions: ReadonlyArray<ContributionDeclaration>}): Promise<{readonly problems: ReadonlyArray<ManifestProblem>}>;
+    /** `plugin` 是插件 id；`contributions` 是清单里这个贡献点的全部贡献（顶层与各入口的）；`out` 对应输出目录的根。 */
+    build(input: {readonly plugin: string; readonly root: string; readonly out: string; readonly contributions: ReadonlyArray<ContributionDeclaration>}): Promise<{readonly problems: ReadonlyArray<ManifestProblem>}>;
 }
 
 export interface BuildPluginResult {
@@ -755,7 +755,7 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
         for (const step of contributionBuilds) {
             const contributions = contributionsOf(early.json, step.capability);
             if (contributions.length === 0) continue;
-            const result = await step.build({root, out: extraDir, contributions});
+            const result = await step.build({plugin: id, root, out: extraDir, contributions});
             if (result.problems.length > 0) throw new PluginBuildError(step.failure, result.problems);
         }
         const reserved = new Set(["package.json", "style.css", LOCALES_DIR, ...located.flatMap((item) => [`${item.entry.id}.js`, `${item.entry.id}.js.map`])]);
@@ -789,9 +789,11 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
                 files.push(name);
             }
         }
+        // 贡献带的顶层项可以是目录（Skill 的目录），也可以是直接放在包根目录的文件（bot 预设的人设与头像）：按实际类型判，不按扩展名。
         for (const name of extras) {
             await rename(join(extraDir, name), join(outDir, name));
-            files.push(...await filesUnder(join(outDir, name), outDir));
+            if ((await lstat(join(outDir, name))).isDirectory()) files.push(...await filesUnder(join(outDir, name), outDir));
+            else files.push(name);
         }
         if (style !== null) {
             await writeFile(join(outDir, "style.css"), style);

@@ -6,7 +6,7 @@
  * 不带 force 的重启请求以 `work-running` 拒绝（确认后带 force 才通过）；重启成功后页面停在“正在重启”，Lab 里没有窗口替它重新加载。“write-failed”场景的写操作都以带出错字段的“清单无效”失败，“busy”场景的写操作永不结算。“problems”场景摆出显示名、说明、服务端与本窗口的问题。
  * “fetching”场景的 `stage` 永不结算（安装框里点“获取”看取得中）；“confirm-github”“confirm-modified”“confirm-origin-changed”三个场景摆出确认框里 GitHub 来源、
  * 本地改动与来源变了的提醒行；“has-update”“pinned”“check-failed”“update-all-paused”四个场景摆出检查更新的各种结果（“update-all-paused”点“全部更新”会在要确认的那个插件处暂停）。
- * “market-*”五个场景摆出市场页：`markets` 的客户端也是内存里的市场表与插件表，场景一挂载就替用户点开左栏的“市场”（“market-add”
+ * “market-*”六个场景摆出市场页：`markets` 的客户端也是内存里的市场表与插件表，场景一挂载就替用户点开左栏的“市场”（“market-add”
  * 再点开“添加市场”）；“banned”场景摆出被市场封禁的已安装插件。刷新在“market-stale”场景里总是失败（保留旧副本），其余场景按“已更新”结算。
  * 场景名带 `-english` 的是同一场景的英文界面。
  *
@@ -102,6 +102,7 @@ const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
         third("example.stale", "0.4.0", {origin: {kind: "market", market: SHUFANG_URL, sha256: "3".repeat(64)}, notLoaded: {code: "banned", detail: "", bans: [{market: "official", reason: "Reported for bundling a miner."}, {market: "shufang", reason: "夹带挖矿程序。"}]}}),
         third("example.hello", "1.0.0"),
     ],
+    "market-presets": [],
     "market-results": [third("example.notes-lite", "0.2.0", {origin: {kind: "market", market: SHUFANG_URL, sha256: "4".repeat(64)}}), third("example.reader", "1.0.0", {origin: {kind: "market", market: SHUFANG_URL, sha256: "5".repeat(64)}})],
     "blocked": [third("example.reader", "1.0.0"), third("example.panel", "1.0.0"), third("example.tts", "1.0.0")],
     "english": [third("example.hello", "1.0.0", {pending: [{kind: "upgrade", version: "1.10.0-beta.3"}]})],
@@ -116,6 +117,20 @@ const THIRD_PARTY: Readonly<Record<string, PluginListEntry[]>> = {
         fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)}),
         fromGithub("reader", "2.0.0", {update: updateInfo(null, {newestIncompatible: "3.0.0"})}),
         third("example.local", "0.1.0", {origin: {kind: "local", path: "/work/local/dist", file: false}}),
+    ],
+    // 点“更新”（或“全部更新”）后 Hello 变成待生效、离开“需处理”，滑到“其余第三方”。
+    "move": [
+        fromGithub("hello", "1.0.0", {update: updateInfo("1.1.0")}),
+        fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)}),
+        fromGithub("reader", "2.0.0", {update: updateInfo(null)}),
+    ],
+    // 同时有问题与可更新：左栏读数写问题条数，详情的主状态行是问题、可更新是次要行。
+    "multi-status": [
+        fromGithub("hello", "1.0.0", {
+            update: updateInfo("1.1.0"),
+            problems: [{kind: "entry-failed", plugin: "example.hello", entry: "server", location: "server", stage: "activate", reason: "activation-threw", message: "boom"}],
+        }),
+        fromGithub("notes-lite", "0.2.0", {update: updateInfo("0.3.0")}),
     ],
     "pinned": [fromGithub("hello", "1.0.0", {pinned: true}), fromGithub("notes-lite", "0.2.0", {update: updateInfo(null)})],
     "check-failed": [
@@ -293,7 +308,9 @@ const MARKET_SOURCES: Readonly<Record<string, MarketStatusWire[]>> = {
     "market-stale": [OFFICIAL_CLOSED, MIRROR_STALE],
     "market-add": [OFFICIAL_CLOSED, SHUFANG],
     "market-results": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE],
+    "market-presets": [OFFICIAL_CLOSED, SHUFANG],
     "market-states": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE, BROKEN_FAILED],
+    "market-summary": [OFFICIAL_CLOSED, SHUFANG, MIRROR_STALE, BROKEN_FAILED],
     "banned": [OFFICIAL_CLOSED, SHUFANG],
 };
 const CONTRIB = {serverCode: false, browserCode: true, agentTools: 0, views: 1, skills: 0, profiles: 0} as const;
@@ -313,6 +330,14 @@ const MARKET_ITEMS: MarketSearchItem[] = [
     marketItem("example.mirror-only", "mirror", {description: null, publisher: null, repository: null}),
 ];
 
+/**
+ * “market-presets”场景自己的数据，不进共用的 `MARKET_ITEMS`（别的市场场景的行数与计数不变）：摘要最长的一行（服务端代码、Agent
+ * 工具、Profile 与 bot 预设都有），用来看窄屏下是否被截断。
+ */
+const MARKET_PRESET_ITEMS: MarketSearchItem[] = [
+    marketItem("example.persona", "shufang", {displayName: "Persona", description: "带 bot 预设的插件。", contributes: {serverCode: true, browserCode: false, agentTools: 2, views: 0, skills: 0, profiles: 1, botPresets: 1}}),
+];
+
 const markets = ((): PluginMarkets => {
     const baseSources = MARKET_SOURCES[base] ?? [OFFICIAL_CLOSED];
     let sources: MarketStatusWire[] = baseSources.map((source) => ({...source}));
@@ -322,7 +347,7 @@ const markets = ((): PluginMarkets => {
         return needle === "" || `${item.id} ${item.displayName ?? ""} ${item.description ?? ""}`.toLowerCase().includes(needle);
     };
     const pick = (keys: ReadonlySet<string>, query: string): {items: MarketSearchItem[]; total: number} => {
-        const items = MARKET_ITEMS.filter((item) => keys.has(item.market.key) && matches(item, query));
+        const items = (base === "market-presets" ? MARKET_PRESET_ITEMS : MARKET_ITEMS).filter((item) => keys.has(item.market.key) && matches(item, query));
         return {items, total: items.length};
     };
     return {
@@ -388,10 +413,13 @@ const page = ref<{$el: Element} | null>(null);
 let stopWatching: (() => void) | null = null;
 const STEPS: Readonly<Record<string, readonly string[]>> = {
     "market-unavailable": ["[data-plugins-market-entry]"],
-    "market-stale": ["[data-plugins-market-entry]"],
-    "market-add": ["[data-plugins-market-entry]", "[data-plugin-market-add]"],
+    // 有可用市场时市场源一节默认收起，要看各行与“添加市场…”先点摘要行展开；没有可用市场时读完自动展开，再点会收起。
+    "market-stale": ["[data-plugins-market-entry]", "[data-plugin-market-sources-toggle]"],
+    "market-add": ["[data-plugins-market-entry]", "[data-plugin-market-sources-toggle]", "[data-plugin-market-add]"],
     "market-results": ["[data-plugins-market-entry]"],
-    "market-states": ["[data-plugins-market-entry]"],
+    "market-presets": ["[data-plugins-market-entry]"],
+    "market-states": ["[data-plugins-market-entry]", "[data-plugin-market-sources-toggle]"],
+    "market-summary": ["[data-plugins-market-entry]"],
 };
 onMounted(() => {
     const steps = [...(STEPS[base] ?? [])];

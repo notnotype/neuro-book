@@ -69,6 +69,14 @@ describe("顶层", () => {
         expect(result.index).not.toHaveProperty("future");
     });
 
+    it("版本项的贡献摘要：旧索引没有 botPresets 照读且读出来也没有这个键，写了的原样带出", () => {
+        const base = {serverCode: true, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0};
+        const result = ok(index({plugins: [plugin("example.notes", [version("example.notes", "1.0.0"), version("example.notes", "1.1.0", {contributes: {...base, botPresets: 2}})])]}));
+        const [oldVersion, newVersion] = result.index.plugins[0]!.versions;
+        expect(oldVersion!.contributes).not.toHaveProperty("botPresets");
+        expect(newVersion!.contributes).toMatchObject({botPresets: 2});
+    });
+
     it("模式标记不对、plugins 不是数组、不是对象：整份失败；同一格式的别的版本提示更新应用", () => {
         expect(read(index({schema: "other/v1"}))).toMatchObject({ok: false, kind: "invalid"});
         expect(read(index({plugins: {}}))).toMatchObject({ok: false, kind: "invalid"});

@@ -150,8 +150,8 @@ async function openPluginsPage(page: Page, server: Started): Promise<void> {
     await page.locator("[data-settings-nav='nbook.plugins.installed']").click();
 }
 
-/** 左栏条目：同一个插件有问题或可更新时也在“需处理”里出现，所以按“第三方”组取。 */
-const railItem = (page: Page, id: string = ID): Locator => page.locator(`[data-plugin-group="third-party"] [data-plugin-row="${id}"]`);
+/** 左栏条目：一个插件在左栏只出现一次（有问题或可更新的在“需处理”组），不按组取。 */
+const railItem = (page: Page, id: string = ID): Locator => page.locator(`[data-plugins-rail] [data-plugin-row="${id}"]`);
 const detailOf = (page: Page, id: string = ID): Locator => page.locator(`[data-plugin-detail="${id}"]`);
 /** 点左栏条目选中它，交回右栏详情。 */
 async function openPlugin(page: Page, id: string = ID): Promise<Locator> {
@@ -247,7 +247,7 @@ test("插件页输入 o/r 安装（验收 2）：暂存后确认框写明发布�
 
     await stageFromPage(page, REPO);
     const dialog = confirmDialog(page);
-    // 现有确认框就能看到的：发布者 acme（插件 id 的前一段）、来源是 GitHub 的这个仓库与最新兼容的版本 1.1.0；2.0.0 要求更新的 NeuroBook，不是装的对象。
+    // 现有确认框就能看到的：发布者 acme（插件 id 的前一段）、来源是 GitHub 的这个仓库与最新兼容的版本 1.1.0；2.0.0 需要新版应用，不是装的对象。
     await expect(dialog).toContainText("acme");
     await expect(dialog).toContainText("GitHub");
     await expect(dialog).toContainText(REPO);
@@ -433,7 +433,7 @@ test("全部更新遇到要确认的就停下（验收 7、输出 11、18、19�
     await stop(page, server);
 });
 
-test("固定与取消固定（验收 3、输出 19）：固定后检查不显示可更新、不查它的来源，详情写已固定；取消固定后检查又显示可更新", async ({page}) => {
+test("固定与取消固定（验收 3、输出 19）：固定后检查不显示可更新、不查它的来源，详情的属性里写固定；取消固定后检查又显示可更新", async ({page}) => {
     const target = subject("pin-one");
     await publishSubject(target, "1.0.0");
     const root = await freshStateRoot();
@@ -444,7 +444,8 @@ test("固定与取消固定（验收 3、输出 19）：固定后检查不显示
     const detail = await openPlugin(page, target.id);
     await chooseFromMore(page, detail, "pin");
     await expect(detail.locator("[data-plugin-pinned]")).toBeVisible();
-    await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "pinned");
+    // 固定不是状态：左栏没有徽标（没有 data-plugin-status）。
+    await expect(railItem(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
     await expect.poll(async () => (await registry(root))[target.id]?.pinned).toBe(true);
 
     // 固定的不查：检查完成后没有新的 Atom 请求，也没有可更新。
@@ -453,7 +454,8 @@ test("固定与取消固定（验收 3、输出 19）：固定后检查不显示
     await checkUpdates(page);
     expect(github.requests.filter((request) => request === atom).length).toBe(queried);
     await expect(detail.locator("[data-plugin-update]")).toHaveCount(0);
-    await expect(railItem(page, target.id)).toHaveAttribute("data-plugin-status", "pinned");
+    // 固定不是状态：左栏没有徽标（没有 data-plugin-status）。
+    await expect(railItem(page, target.id)).not.toHaveAttribute("data-plugin-status", /.+/u);
 
     await chooseFromMore(page, detail, "unpin");
     await expect(detail.locator("[data-plugin-pinned]")).toHaveCount(0);

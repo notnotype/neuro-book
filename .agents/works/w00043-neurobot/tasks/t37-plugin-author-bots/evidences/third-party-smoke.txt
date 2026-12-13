@@ -1,0 +1,52 @@
+w00043 t37 冒烟报告 2026-12-12T12:21:56+00:00
+
+== 第 3 条 第三方冒烟（/tmp/w00043-t37-smoke/proofreader）==
+准备：worktree packages/neuro-book 里 `bun run build:sdk` 退出 0，tarball notnotype-nb-plugin-sdk-0.19.2.tgz（复制为 /tmp/w00043-t37-smoke/sdk.tgz）；
+  新目录 `prox bun add -d /tmp/w00043-t37-smoke/sdk.tgz` 退出 0，bin 里有 nbooke；
+  `./node_modules/.bin/nbooke create . --name proofreader --publisher example --sdk file:/tmp/.../sdk.tgz` 退出 0（写进只含 package.json、bun.lock、node_modules 的目录），`prox bun install` 退出 0。
+  然后复制 proofreader 的 plugin.ts、shared/contracts.ts、backend/、preset/、locales/zh-CN.json（例子里的 import 本来就是 @notnotype/nb-plugin-sdk 包路径，没有要改的）。
+[S1] 首次 `nbooke build --clean` 退出 1：「入口定义不合格 / plugin.ts：插件描述的 locations 没有写 browser，可是这些位置有入口。在 definePlugin 的 locations 里加上它们」
+  原因：模板留下的 web/plugin.ts（浏览器入口）还在，而 proofreader 只有 server。README“做一个 bot”没有说用模板起步时要删 web/、locales/en-US.json。删 web/ 后 build 退出 0。
+[1] build 退出 0，dist 含 preset/avatar.png、preset/memory/numbers.md、preset/memory/style-guide.md、preset/persona.md、server.js 等；dist/package.json 的 hostFeatures = [agent.extensions, agent.profiles, agent.tools, bots.presets]；contributes 里有 bots.presets 条目。通过。
+[2] 删头像再 build：退出 1，「bot 预设打包失败 / contributes.example.proofreader.xiaohe：预设 example.proofreader.xiaohe 的 avatar：preset/avatar.png 不是插件包里的普通文件」。预设 id 与字段 avatar 都写明。通过。恢复后 build 退出 0。
+[3] preset/memory 换成空目录：退出 1，「…的 memorySeed：preset/memory 是空目录，里面没有文件」；目录整个不存在：退出 1，「…的 memorySeed：记忆种子不是插件包里的目录：preset/memory」。通过。恢复后 build 退出 0。
+[4] `nbooke pack` 退出 0；zip 含 preset/avatar.png、preset/memory/numbers.md、preset/memory/style-guide.md、preset/persona.md、server.js、locales/*、package.json、style.css；nbook-plugin.json 的 contributes 有 botPresets:1，hostFeatures 含 bots.presets。通过。（警告：发布者 example 留给试用，符合预期。）
+[5a] 本机全局 nbook 是 0.18.0：`nbook plugin install --state-root … dist` 退出 1，「插件要求 NeuroBook ^0.19.2，当前是 0.18.0」。这是预期的版本拦截（插件 engines 取自 SDK 版本）。
+[5b] 用 worktree 源码的 CLI（bun packages/neuro-book/src/cli/main.ts plugin install --state-root /tmp/w00043-t37-smoke/state-cli dist）退出 0，预览：「带有：服务端代码、2 个 Agent 工具、1 个 Profile、1 个 bot 预设」。通过。
+[补] 其它核对：README“调测”一节的 buildPlugin 自测代码原样放进 preset.test.ts，`bun test` 通过；删 persona.md 后直接失败（PluginBuildError，写明 persona 字段）。memorySeed 里放 node_modules 目录：build 退出 1，写明路径与原因；头像超 1 MiB：退出 1，「avatar … 有 1200179 字节，超过 1048576」。三条与 README 一致。
+  `vue-tsc --noEmit`（模板的 typecheck）在复制 proofreader 之后退出 0。SDK 包里带 examples/plugins/proofreader 与 specs/bots，README 里的规范链接打包时已改写成包内相对路径（specs/bots/bots.md），可读。
+
+== 第 4 条 开发服务 ==
+起法：`NBOOK_STATE_ROOT=/tmp/w00043-t37-smoke/state-cli nbdev dev start --json`（run_in_background），READY http://127.0.0.1:4417/（缺省端口被占，顺延 200），日志里「状态根 /tmp/w00043-t37-smoke/state-cli」，没碰真实数据目录。插件先用第 3 条 5b 的 CLI 装进这个状态根，再起服务。
+- 插件页（设置→插件）：第三方 1 个“校对员小禾”，贡献一行「服务端代码、2 个 Agent 工具、1 个 Profile、1 个 bot 预设」。截图 shots/plugins-page.png（nbdev shot --page / -- --click … --theme light，page:shot 没有 --cw 开关，亮色用 --theme light）。
+- 设置→Bot→新建 bot：预设列表有“小禾”“星璃”；选小禾、名字缺省“小禾”，新建成功，rail 里出现 xiaohe:小禾。截图 shots/new-bot-dialog.png、bot-created-settings.png。
+- 聊天：新状态根没有模型，输入框只读（“先添加一个模型服务商”）。为了能输入，起了 e2e 自带的本机假端点 `bun e2e/support/agent-endpoint.ts`（只在 127.0.0.1，不是真实模型），写进 state-cli/settings.json。全程没发过普通消息，假端点 /requests 始终是 []（零模型请求）。
+- proofreader 的 /proof 是 `slashNotice(...)`，只在输入框上方说一句，不提交文字、不调模型，所以可发。输入 `/pro` 补全列表出现「/proof 统计标点问题数 · 要检查的文字」（shots/slash-proof-typed.png）；`/proof 你好,,世界` 回车后输入框上方显示「发现 2 处标点问题」（shots/proof-run-sent.png）。通过。
+- 临时改 /tmp/w00043-t37-smoke/proofreader-bad 的 run：返回 `{value: {kind: "notice", text: 42}}`（as never；不加 as never 也能编译，因为 JsonValue 收它），`nbooke build --clean --dev`，`nbook plugin install`（升级到 0.1.0+dev.…），`nbook restart --state-root …`，再执行 /proof 你好：
+  界面：输入框上方「/proof 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件」，与计划文案一字不差（shots/bad1-sent.png）。
+  服务端日志 <状态根>/logs/server-current.jsonl 一行：
+  {"timestamp":"2026-12-12T12:30:44.488Z","level":"warn","event":"agent.slash-effect-invalid","message":"the slash command /proof of session bot-xiaohe returned a value that is not a UI effect (written: none); the browser tells the user the result is not shown","data":{"session":"bot-xiaohe","command":"proof","written":"none","value":"{\"kind\":\"notice\",\"text\":42}","$source":{"location":"server",...,"plugin":"nbook.agent",...}}}
+  开发服务的终端/运行日志（.local/agent/logs/dev/…log）里没有这条，只有 logs/server-current.jsonl 有。
+- 再试返回不带 value 的 `{kind:"notice", text:42}`：类型检查直接报错（SlashReturn 不收）；强转后运行：没有提示也没有诊断，当作无返回值（与 README“没有 value 就是没有返回值”一致，只是 README 没点名这种写法）。
+- 收尾：nbdev dev stop 已停（「已停 dev-20261212T122345Z-6eabd0dc」），假端点与它的 tail -f /dev/null 已 kill。
+
+== README 需要改的地方 ==
+R1（卡住，必改）“做一个 bot”没说用 `nbooke create` 模板起步、再抄 proofreader 时要删模板里的浏览器部分。
+  现象：照 README 抄 plugin.ts、shared/contracts.ts、backend/、preset/ 后 `nbooke build` 退出 1：「入口定义不合格 / plugin.ts：插件描述的 locations 没有写 browser，可是这些位置有入口」。原因是模板的 web/plugin.ts、web/HelloView.vue 还在；模板的 locales/en-US.json 也留着 hello 视图/命令的键（不报错，但是残留）。
+  建议：在“最小清单”之前加一条，例如：「从 `nbooke create` 的模板起步时，proofreader 只有服务端入口：删掉模板的 `web/`，再把 `plugin.ts`、`shared/contracts.ts` 换成 proofreader 的，`locales/` 里留下的模板键（`views`、`commands`、`settings*`）一并清掉；`definePlugin` 的 `locations` 只写 `["server"]`。」
+R2（不准确）“调测”末条「出问题先看服务端日志 …（按插件 id 与事件名搜）」对 `agent.slash-effect-invalid` 不成立：这条诊断的 $source.plugin 是 nbook.agent，整行没有出现作者的插件 id（我 grep example.proofreader 为 0 行）。`bots.preset-invalid` 带插件与预设 id（README 已这么写），未触发、未验证。
+  建议改法：把括号改成「（按事件名搜；`agent.slash-effect-invalid` 的 `data.command` 是命令名（不带 `/`），`data.session` 是会话 id（bot 的主对话是 `bot-<bot id>`），`data.value` 是返回值的 JSON 文本，里面没有插件 id）」。
+R3（小）“命令的返回值”一段说「带命令名与返回值的摘要」：实际字段是 data.command、data.value（JSON 字符串）、data.session、data.written（none 等，表示命令是否已写入），level 是 warn，message 是英文。建议补一句 `written` 的含义，或照实列出字段。
+R4（小）proofreader 的 plugin.ts 与 backend/plugin.ts 头注释写「最后读 scenarios/11-bot-preset.test.ts」，SDK 包里没有这个文件（examples/plugins/proofreader 下无 scenarios）；README 第 382 行已说明“在仓库里”，但注释对第三方是死路。建议注释加「（只在 NeuroBook 仓库里）」。其它示例是否同样，未查。
+R5（小，措辞）缺头像时的错误文字是「avatar：preset/avatar.png 不是插件包里的普通文件」，没说“文件不存在”；作者容易以为是格式问题。字段与预设 id 都写了，README 描述（“缺文件……写明哪个预设的哪个字段”）成立，产品文案可以改成「不存在或不是普通文件」。非 README 问题。
+R6（说明）README“生成插件”一节写 `bunx -p @notnotype/nb-plugin-sdk nbooke create`，SDK 未发布时第三方只能按本次的做法：先 `bun add -d <tarball>` 再 `./node_modules/.bin/nbooke create . --name … --publisher … --sdk file:<tarball>`（写进只含 package.json/bun.lock/node_modules 的目录，通过）。README 已有 --sdk file: 的说明，足够。
+R7（说明）本机全局 nbook 是 0.18.0 时 `nbook plugin install` 拒绝：「插件要求 NeuroBook ^0.19.2，当前是 0.18.0」，文案清楚，README“版本与前置”一段与之一致。
+
+== 产品缺陷 ==
+未发现。观察（不算缺陷，未深查）：左侧栏“会话”里有一条“未命名对话”，来源未确认（可能是我先点“新对话”留下的），e2e 的 bots-chat 只断言了 nbook.agent.sessions 视图不在右栏。
+
+== 未验证 ==
+`nbooke dev` 整套流程（只用了 build+install+restart 等价路径，因为本机全局 nbook 是 0.18.0，nbooke dev 会拿它装）；`bots.preset-invalid` 诊断；Lab 的英文 390 市场行截图（任务没要求）；macOS 与桌面版；真实模型。
+
+== 产物位置 ==
+/tmp/w00043-t37-smoke/{proofreader,proofreader-bad,sdk.tgz,state-cli,drive/*.mjs,b*.log,shots/*.png,report.txt}

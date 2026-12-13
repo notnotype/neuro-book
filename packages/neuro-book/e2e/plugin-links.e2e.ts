@@ -57,6 +57,14 @@ const settingsWindow = (page: Page) => page.locator("[data-settings-window]");
 const installDialog = (page: Page) => page.locator("[data-plugin-install-dialog]");
 const marketDialog = (page: Page) => page.locator("[data-plugin-market-add-dialog]");
 
+/** “市场源”一节默认收起：看开合按钮的 `aria-expanded`，没展开才点（读完列表后没有可用市场时页面会自己展开，此时再点会收起）。 */
+async function openMarketSources(page: Page): Promise<void> {
+    const toggle = page.locator("[data-plugin-market-sources-toggle]");
+    await expect(toggle).toBeVisible();
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+}
+
 /** 像壳那样把一条链接交给页面。 */
 async function deliver(page: Page, link: string): Promise<void> {
     await page.evaluate((value) => window.dispatchEvent(new CustomEvent("nbook-desktop", {detail: {type: "link", link: value}})), link);
@@ -245,6 +253,7 @@ test("框已开着（空）时来添加市场链接：焦点移到“取消”�
     await page.locator("[data-plugin-market-add-cancel]").click();
     await expect(marketDialog(page)).toHaveCount(0);
 
+    await openMarketSources(page);
     await page.locator("[data-plugin-market-add]").click();
     await expect(marketDialog(page)).toBeVisible();
     await expect(inputOf(page, "[data-plugin-market-add-input]")).toBeFocused();
@@ -262,6 +271,7 @@ test("框已开着（空）时来添加市场链接：焦点移到“取消”�
 
     await page.locator("[data-plugin-market-add-cancel]").click();
     await expect(marketDialog(page)).toHaveCount(0);
+    await openMarketSources(page);
     await page.locator("[data-plugin-market-add]").click();
     await expect(inputOf(page, "[data-plugin-market-add-input]")).toHaveValue("");
     await expect(page.locator("[data-plugin-market-add-link]")).toHaveCount(0);

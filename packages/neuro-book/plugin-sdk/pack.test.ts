@@ -406,6 +406,42 @@ export const noProvides = plugin.entry({location: "server", activate: async () =
             "vue",
         ]);
     }, 120_000);
+
+    it("仓库外用生成的包里的 /bots 与构建预设构建带 bot 预设的插件：预设的文件进产物、清单有贡献与宿主特性；删掉头像构建失败并写明预设与字段", async () => {
+        // 另一个作者项目：只有顶层声明，没有入口（plugin.ts 里的描述就是作者写的那样）。
+        const root = await authorDirectory(join(tmp, "author-bot"), built.tarball);
+        await writeFile(join(root, "package.json"), JSON.stringify({publisher: "acme", name: "robot", version: "1.0.0", type: "module"}));
+        await writeFile(join(root, "plugin.ts"), `import {definePlugin} from "@notnotype/nb-plugin-sdk";
+import {botPreset} from "@notnotype/nb-plugin-sdk/bots";
+
+const plugin = definePlugin({id: "acme.robot", version: "1.0.0", locations: []});
+export const descriptor = plugin.descriptor([
+    botPreset("acme.robot.helper", {name: "小助", avatar: "preset/avatar.png", persona: "preset/persona.md", profile: "acme.robot.profile", memorySeed: "preset/memory"}),
+]);
+`);
+        await mkdir(join(root, "preset/memory"), {recursive: true});
+        await writeFile(join(root, "preset/persona.md"), "人设");
+        await writeFile(join(root, "preset/avatar.png"), "图");
+        await writeFile(join(root, "preset/memory/notes.md"), "种子");
+
+        const {buildPlugin, PluginBuildError} = await import(join(installed, "build.js")) as typeof import("./build");
+        const out = join(tmp, "robot-dist");
+        const result = await buildPlugin({root, outDir: out});
+        expect(result.files.filter((file) => file !== "package.json")).toEqual(["preset/avatar.png", "preset/memory/notes.md", "preset/persona.md"]);
+        expect(await readFile(join(out, "preset/persona.md"), "utf8")).toBe("人设");
+        expect(await readFile(join(out, "preset/memory/notes.md"), "utf8")).toBe("种子");
+        const manifest = manifestFormat.read(JSON.parse(await readFile(join(out, "package.json"), "utf8")));
+        if (manifest.status !== "valid") throw new Error(JSON.stringify(manifest.problems));
+        expect(manifest.manifest.contributes.map((item) => [item.capability, item.id])).toEqual([["bots.presets", "acme.robot.helper"]]);
+        expect(manifest.manifest.hostFeatures).toEqual(["bots.presets"]);
+
+        // 头像不在了：构建失败，问题的位置与文字写明是哪条预设的哪个字段。
+        await rm(join(root, "preset/avatar.png"));
+        const failed = await buildPlugin({root, outDir: join(tmp, "robot-dist-bad")}).then(() => null, (error: unknown) => error);
+        expect(failed).toBeInstanceOf(PluginBuildError);
+        expect((failed as InstanceType<typeof PluginBuildError>).problems).toEqual([{path: "contributes.acme.robot.helper", message: expect.stringContaining("预设 acme.robot.helper 的 avatar：")}]);
+        expect(existsSync(join(tmp, "robot-dist-bad/package.json"))).toBe(false);
+    }, 120_000);
 });
 
 /** 每个子路径的声明文件导出的名字（类型与值），组件子路径另行对照源码。 */
@@ -416,6 +452,7 @@ const DECLARED: Readonly<Record<string, ReadonlyArray<string>>> = {
     "state": ["definePublicState", "defineStore"],
     "storage": ["RecordDefinition", "RecordHandle", "RecordSnapshot", "Revision", "StorageFailure", "StorageService", "UpdateResult", "WriteResult", "defineRecord", "storageKey"],
     "files": ["Baseline", "CallOptions", "CommitExpect", "CommitOptions", "ReadPath", "ServerFilesResult", "StagedSink", "WorkspaceFiles", "baselineOf", "workspaceFilesKey"],
+    "bots": ["BOT_PRESETS_POINT", "BotPresetDeclaration", "botPreset"],
     "settings": ["SETTINGS_CHOICES_POINT", "SETTINGS_PAGES_POINT", "SETTINGS_SECTIONS_POINT", "SectionHelper", "SettingDefinition", "SettingLayer", "SettingWriteResult", "SettingsChoicesDeclaration", "SettingsFailure", "SettingsPageDeclaration", "SettingsSectionCategory", "SettingsSectionDeclaration", "SettingsService", "defineSetting", "displayLocale", "section", "setting", "settingsChoicesEvent", "settingsKey"],
     "settings/browser": ["ChoicesHelper", "OptionSource", "SettingsChoicesImplementation", "SettingsPageActions", "SettingsPageContext", "SettingsPageHelper", "SettingsPageList", "SettingsPageWriteFailure", "SettingsRow", "SettingsSaveBar", "choices", "settingsPage"],
     "commands": ["COMMANDS_POINT", "CommandDeclaration", "CommandFailure", "CommandFailureCode", "CommandHelper", "CommandImplementation", "CommandResult", "CommandService", "command", "commandServiceKey"],

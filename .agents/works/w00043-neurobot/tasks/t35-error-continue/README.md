@@ -25,7 +25,10 @@ updated: 2026-12-12
 
 4. 计划草稿 2（`f81312abe`）主会话接受，含它自补的几处：首事件超时重发的 `retry` 写“连续超时次数 / 上限”（1/1）；重发行在第一个流式增量时也清掉；错误块只写短原因，“改好后可以继续”由输入框占位承担；带留着的话时三种出错档共用一句占位；`thinking-loop` 按 models.md 失败表列入“不给继续”。
 5. pi-ai 调研（[evidences/pi-ai-anthropic-retry.txt](evidences/pi-ai-anthropic-retry.txt)）：本机 18.14.0 与上游最新 v19.5.1 的 Anthropic 内层 10 次重发都没有开关。调研列的做法 A（在 fetch 包装里给可重发的回应加超长 `retry-after` 诱使提供方立刻抛错）靠未文档化的行为，主会话不采用；本 Task 只记已知限制，给上游提 issue 待开发者同意。
+6. 上游（开发者 2026-12-12“这两点都同意”，[调研](evidences/pi-ai-issue-research.txt)）：给 can1357/oh-my-pi 提小 PR，让 Anthropic 提供方循环也认 `maxHttpAttempts`（不传时仍是 10 次）。主会话在仓库外准备改动、回归测试与正文草稿；开发者审过、亲自跑通复现、用自己的话改正文后用自己的账号提交（上游 CONTRIBUTING 要求）。不阻塞本 Task。
+7. 实施进展（分支 `w00043-t35/error-continue`）：切片 1–4 已提交，到 `58c3a27fc`。内核审查 K1、K3–K5 已改；输入框提示文字被裁成半行的库问题已在 nb-markdown 修好（单行、放不下时省略号）；`modelRetries` 缺省值改为 5；出错后继续有 e2e，普通会话与 bot 各一条（503 带 `retry-after: 3`，话只发一次）。受影响测试的 7 条失败逐条归类，都是负载超时或原有失败。
+8. 不给“继续”的码表：上一段让 nb-agent-ui 的核心在运行时依赖 nb-harness，推翻了“核心不依赖任何包”的边界。主会话改回该边界的现有做法：nb-agent-ui 自己写一份，nb-harness 只作开发依赖，用契约测试核对两份相等（[monorepo-boundaries](../../../../../docs/modules/monorepo-boundaries.md) 原有写法）。
 
 ## 下一步
 
-实施：先把 spec-diff-draft 写进 master 的 Spec（planned），再按切片 1（内核）到 5 推进；切片 1 后快速审查，切片 2、3 后前端审查。
+进行中：码表改回、前端审查处理 1–9（[处理表](evidences/impl-review-frontend-disposition.txt)）。之后：在恢复的 bun.lock 上跑受影响测试；切片 5（Spec 晋升、已知限制 K2、K6、错误块不让摘要标红的 Spec 改动、CHANGELOG）；合入 master。

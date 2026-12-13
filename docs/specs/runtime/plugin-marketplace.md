@@ -49,6 +49,7 @@ owners:
     publisher?: {name: string, url?: string, verified?: unknown},
     repository?: string, homepage?: string, license?: string,
     rating?: unknown,
+    firstIncludedAt?: string,      // RFC 3339 UTC（planned）
     versions: Array<包说明去掉 file、加上 url，可带 publishedAt>,
   }>,
   blocked?: Array<{id: string, versions: string, reason: string, at: string}>,
@@ -56,7 +57,7 @@ owners:
 }
 ```
 
-包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 是预留字段，读到时忽略；版本项的 `extra` 是包说明的预留字段，原样保留、不解释。版本项的 `hostFeatures` 同包说明：浏览、搜索、按 id 安装与检查更新都按它判断兼容，没写的只看版本。
+包说明见 [`runtime.plugin-sources`](plugin-sources.md)；版本项里的 `schema` 可以省略，写了就必须是包说明的格式标记。封禁项缺 `at` 时照收（封禁不因缺记账时刻而失效）。`verified`、`rating`、`signature` 是预留字段，读到时忽略；版本项的 `extra` 是包说明的预留字段，原样保留、不解释。版本项的 `hostFeatures` 同包说明：浏览、搜索、按 id 安装与检查更新都按它判断兼容，没写的只看版本。（planned）官方市场的插件条目另带 `firstIncludedAt`（首次收录时刻）与 `categories`、`keywords`，`repository` 是市场钉住的来源（[`site.market`](../site/market.md) 输出 31、32）；版本项按包说明的形状也可能带 `categories`、`keywords`。客户端只用条目的 `keywords`（搜索匹配）与 `repository`（搜索结果交回的代码仓库，输出 14），`firstIncludedAt`、`categories` 与版本项里的这两个字段只读不用，按输出 1 忽略，不认识它们的旧版客户端读同一份索引不受影响。
 
 **来源写法**：`<id>[@版本]`、`<key>:<id>[@版本]`（[`runtime.plugin-sources`](plugin-sources.md) 的来源写法表）。
 
@@ -132,8 +133,8 @@ owners:
 
     没有可装版本的插件不列出（版本全被封禁或只剩预发布）；部分版本被封禁时照常列出，被封的版本不参选。同一个 id 在几个市场里都有时各列一项。
 15. **插件页。** 左栏顶部的“市场”打开市场页，下面是已安装的插件（见 [`runtime.plugin-sources`](plugin-sources.md) 输出 19）。市场页分两节：
-    - 市场源一节：每个源一行，有名字、地址、状态、插件数与“刷新”；第三方源有“移除”，官方源有“停用/启用”；还有“添加市场…”。
-    - 浏览：搜索框加结果列表，范围是全部市场，或选中的一个。每项写显示名与 id、发布者、市场（第三方带标记）、说明、最新兼容版本与贡献摘要，按钮是“安装”“已安装”或“可更新到 <版本>”；只有不兼容版本的写“要求更新的 NeuroBook”，不给安装按钮；不兼容是因为缺宿主特性时写“<版本> 需要 <名字>、…，当前 NeuroBook 没有”，命令行 `plugin search` 同样。
+    - 市场源一节：平时收成一行摘要（几个市场、几个旧副本、几个刷新失败，每个市场一枚状态点），展开后每个源一行，有名字、地址、状态、插件数与“刷新”；第三方源的“移除”与官方源的“停用/启用”在这一行的更多操作里；还有“添加市场…”。没有可用市场时自动展开。
+    - 浏览：搜索框加结果列表，范围是全部市场，或选中的一个。每项写显示名与 id、发布者、市场（第三方带标记）、说明、最新兼容版本与贡献摘要，按钮是“安装”“已安装”或“更新到 <版本>”；只有不兼容版本的写“需要新版应用”，不给安装按钮；不兼容是因为缺宿主特性时写“<版本> 需要 <名字>、…，当前 NeuroBook 没有”，命令行 `plugin search` 同样。
 16. **命令行。** `plugin market list`、`plugin market add <地址或 o/r> [--yes]`、`plugin market remove <key>`、`plugin market refresh [key]`、`plugin market enable official`、`plugin market disable official`、`plugin search <词> [--limit N]`。命令格式见 [`runtime.cli`](cli.md)。
 17. **外部链接：添加市场。** `nbook://market/add?url=<地址>`。格式与拒收规则同 [`runtime.plugin-sources`](plugin-sources.md) 输出 22（长度、字符、片段、参数恰好一个），参数名是 `url`；地址必须是 https、不带用户名或口令，并通过那里输出 4 对来自应答的地址的检查，所以指向回环与私网地址的 http、GitHub 简写 `o/r` 都拒收，只能手动添加；主机含非 ASCII（同形字、全角字母、国际化域名）的拒收；收下的地址按浏览器 `URL` 解析后的形式预填。收到合格的链接后：
     - 打开设置窗口的插件分区，左栏选中“市场”，打开“添加市场”对话框，地址预填；框里多一行同样的来自外部链接的提示（`data-plugin-market-add-link`），位置、寿命与关闭时清空输入同 plugin-sources 输出 23；第三方警告照常显示（输出 2）；焦点在“取消”上；
@@ -198,7 +199,7 @@ owners:
 
 ## 边界与兼容
 
-- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid`、`index-expired` 与 `public-key-invalid`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
+- 索引格式 `nbook.marketplace/v1`。官方站以后按同一格式出索引，客户端只有一套。（planned）索引新加的可选字段（`firstIncludedAt`，条目与版本项里的 `categories`、`keywords`）都在被签的索引正文里：签名覆盖整份索引的原始字节（签名文件的 `indexSha256`，输出 18），签名格式与覆盖范围都不变。签名文件格式 `nbook.marketplace-signature/v1` 见 [`site.market`](../site/market.md) 输出 13；第三方市场照同一格式签。远程合同 `nbook.plugins/markets` 升到版本 2：`add` 多一个可选的 `publicKey`，失败码加 `index-signature-invalid`、`index-expired` 与 `public-key-invalid`；`nbook.plugins/registry` 升到版本 10，取得与更新的失败码同样加这两个。
 - 远程合同：
   - 新增 `nbook.plugins/markets`（版本 1）：`list`、`add`、`remove`、`setOfficialEnabled`、`refresh`、`browse`、`search`。其中会改东西的方法只允许插件所有者。
   - `nbook.plugins/registry` 升到版本 9：新增 `notices`、`ackNotice` 与事件 `noticesChanged`，列表项加 `banned`。
