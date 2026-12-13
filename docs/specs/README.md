@@ -272,7 +272,6 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 官方站：小说站（发布、导入与阅读） | [`site/novels.md`](site/novels.md) | OIDC BFF 登录与派生撤权复核、作品与封面管理、目录版本重排、草稿乐观并发与不可变修订回滚、`unlisted` 票据兑换、两步 `.txt`/`.md` 导入、方言发布净化、轻量 SEO/OG 与管理员下架审计 |
 | 官方站：小说站评论与段评迁移 | [`site/novels-comments.md`](site/novels-comments.md) | 作品/章节/段落三类统一评论、两层扁平回复、发段评绑定修订、三态独立软删除与脱敏占位计数、改稿高置信迁移与歧义脱离兜底、回滚按原文本哈希重锚 |
 | 官方站：插件市场 | [`site/market.md`](site/market.md) | 发布者名与仓库登记、来源钉住、拉取 Release 收录与自动检查、首发与来源变更的人工批准、撤下下架封禁、外链与副本两种下载模式、索引与签名文件、应急命令行 |
-| 官方站：插件市场网页 | [`site/market-web.md`](site/market-web.md) | 公开浏览（精选、分类、搜索筛选、详情、作者主页与 `nbook://` 安装入口）、作者控制台、管理区（待批准、精选槽位板、封禁与处置）、会话六态与失败呈现、含点插件 id 的两段路径；`planned` |
 
 ## 待实现规范
 
@@ -284,6 +283,7 @@ Code-first 只调整已授权 Task 内的修改顺序，不绕过开发者授权
 | 世界引擎：给 Agent 的设定工具 | [`canon/agent-tools.md`](canon/agent-tools.md) | `canon_lookup`、`canon_tree`、`canon_read`、`canon_write`：按会话的作品取租约调世界、名字与地址的解析、版本串与读取戳、写入者与请求 id、失败的回话；可选参数 `project`（写作品的短名读写别的书）：找不到书的回话、作品标注、审批对象；`canon_tags`、剧情插件追加的方法与另几项标 `(planned)` |
 | 插件清单、入口与服务依赖 | [`runtime/plugin-manifest.md`](runtime/plugin-manifest.md) | 清单格式、按入口声明的服务依赖、同一运行位置解析、受阻推导与启停顺序 |
 | 端点收集与 API 文档 | [`runtime/api-docs.md`](runtime/api-docs.md) | 对外 HTTP 路由的收集、OpenAPI 生成与展示，不含远程服务合同 |
+| 官方站：插件市场网页 | [`site/market-web.md`](site/market-web.md) | 公开浏览（精选、分类、搜索筛选、详情、作者主页与 `nbook://` 安装入口）、作者控制台、管理区（待批准、精选槽位板、封禁与处置）、会话六态与失败呈现、含点插件 id 的两段路径 |
 | 插件运行期启用与禁用 | [`runtime/plugin-hot-plug.md`](runtime/plugin-hot-plug.md) | 热插拔三档、引用账本与转发器、三步停止、在途调用结算 |
 | 插件安装与升级 | [`runtime/plugin-install.md`](runtime/plugin-install.md) | 本地文件夹安装、卸载、重启生效的升级、兼容与安全模式；操作在下一次启动生效 |
 | 插件代码的装载与回收 | [`runtime/plugin-code-loading.md`](runtime/plugin-code-loading.md) | 服务端装载与缓存回收、浏览器宿主模块表、纯度检查、插件文件端点 |
