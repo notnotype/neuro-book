@@ -286,9 +286,19 @@ export type RunView = {
     startedAt?: number | null;
     /** 只压缩的运行：它不属于任何一轮，分轮视图不把上一轮算成运行中。 */
     kind?: "compact";
-    /** 模型请求失败、在等重发：第几次、最多几次、什么时候再发。 */
-    retry?: {attempt: number; max: number; resumeAt: number} | null;
+    /**
+     * 模型请求失败后的重发：第几次、最多几次、什么时候再发。从第一次重发起一直留到这一轮有结果（下一条回复、第一个流式增量、收口或停止），
+     * 所以请求在途时也在：`resumeAt` 为 null 表示正在重发，数字表示在等。`cause` 是失败的原因；还不知道（压缩与审批请求的重发，
+     * 或状态帧先于事件到达）时为 null 或不给，重发行这时不画（docs/specs/ui/agent-conversation-view.md 的重发行）。
+     */
+    retry?: {attempt: number; max: number; resumeAt: number | null; cause?: Cause | null} | null;
 };
+
+/** 失败的原因（`harness.cause.*` 的输入）。 */
+export type Cause = {readonly kind: string; readonly status?: number; readonly code?: string};
+
+/** 输入框的继续态，见 `ComposerView.resume`。 */
+export type ResumeState = "interrupted" | "error" | "error-fix" | "error-wait";
 
 export type HistoryView = {
     hasMore: boolean;
@@ -517,8 +527,12 @@ export type ComposerView = {
     mode: string;
     /** 审批模式的菜单，和 `modes` 平行；缺省没有。 */
     approval?: {options: ComposerApprovalOption[]; value: string};
-    /** 上次运行被中断：占位文字换掉，发送按钮换成继续，空着也能发。 */
-    resume?: boolean;
+    /**
+     * 上一次运行停在当中、可以接着跑：占位文字换掉，发送按钮换成继续，空着也能发（docs/specs/agent/conversation.md 输出 9）。
+     * `interrupted` 是被中断；`error`、`error-fix`、`error-wait` 是出错收口（占位文字分别写“按回车继续”“处理后按回车继续”
+     * “稍等片刻按回车继续”）。没有可继续的是 null。字段必填：宿主不给就不会悄悄进继续态。
+     */
+    resume: ResumeState | null;
     /** 宿主要说的一句，例如发送被拒的原因；显示在输入框上方。 */
     notice?: Text;
     /**

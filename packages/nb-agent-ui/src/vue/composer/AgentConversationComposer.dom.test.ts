@@ -436,7 +436,7 @@ describe("AgentConversationComposer 可用性的说明（ui/agent-conversation-v
     it("模型用不了时是提示卡：标题、说明、第一个动作是主按钮，点了发 availability.act；占位写标题，原因优先于中断后继续", async () => {
         const {wrapper, actions} = mountWith(ctx({
             availability: {status: "profile-unavailable", title: "“深度”角色还没绑定模型", message: "主创用“深度”角色的模型对话。", icon: "i-lucide-link-2-off", actions: [{id: "bind-role", label: "去绑定"}]},
-            composer: {resume: true},
+            composer: {resume: "interrupted"},
         }));
         const card = wrapper.get("[data-notice-card]");
         expect(card.get(".acv-notice-card__title").text()).toBe("“深度”角色还没绑定模型");
@@ -558,9 +558,51 @@ describe("AgentConversationComposer 留着的话与停止的两个选项", () =>
         expect(actionsOf(view)).toEqual([{type: "run.continue"}, {type: "run.continue"}]);
         view.unmount();
 
-        const both = mountComposer({ctx: ctx({composer: {queued: [heldItem], resume: true}})});
+        const both = mountComposer({ctx: ctx({composer: {queued: [heldItem], resume: "interrupted"}})});
         expect(placeholderOf(both)).toBe("上次运行已中断，排队的话已暂停。按回车继续");
         both.unmount();
+    });
+
+    it("出错三档：占位按处理方式分档、发送键是继续、data-resume 带档名；与留着的话同时时三档共用一句", async () => {
+        const tiers = [
+            ["error", "上一轮出错了。按回车继续，或输入内容后发送"],
+            ["error-fix", "上一轮出错了。处理后按回车继续，或输入内容后发送"],
+            ["error-wait", "请求太频繁。稍等片刻按回车继续，或输入内容后发送"],
+        ] as const;
+        for (const [resume, expected] of tiers) {
+            const view = mountComposer({ctx: ctx({composer: {resume}})});
+            expect(placeholderOf(view)).toBe(expected);
+            expect(view.get("[data-agent-composer]").attributes("data-resume")).toBe(resume);
+            const primary = view.get(".acv-composer__primary");
+            expect(primary.attributes("data-composer-action")).toBe("resume");
+            expect(primary.attributes("title")).toBe("继续");
+            await primary.trigger("click");
+            expect(actionsOf(view)).toEqual([{type: "run.continue"}]);
+            view.unmount();
+
+            const held = mountComposer({ctx: ctx({composer: {resume, queued: [heldItem]}})});
+            expect(placeholderOf(held)).toBe("上一轮出错了，排队的话已暂停。按回车继续");
+            held.unmount();
+        }
+    });
+
+    it("没有继续态：不给 resume 字段与 null 都是普通占位、发送键是发送、不带 data-resume；写了字时出错档也是发送", () => {
+        const none = mountComposer({ctx: ctx()});
+        expect(placeholderOf(none)).toBe("输入消息，回车发送");
+        expect(none.get("[data-agent-composer]").attributes("data-resume")).toBeUndefined();
+        expect(none.get(".acv-composer__primary").attributes("data-composer-action")).toBe("send");
+        none.unmount();
+
+        // 旧宿主不给字段：undefined 不进继续态。createAgentContext 会补 null，所以直接改字面对象。
+        const base = ctx();
+        const legacy = mountComposer({ctx: {...base, composer: {...base.composer, resume: undefined as never}}});
+        expect(legacy.get(".acv-composer__primary").attributes("data-composer-action")).toBe("send");
+        expect(legacy.get("[data-agent-composer]").attributes("data-resume")).toBeUndefined();
+        legacy.unmount();
+
+        const typed = mountComposer({ctx: ctx({composer: {resume: "error", draft: {text: "换个写法", version: 1}}})});
+        expect(typed.get(".acv-composer__primary").attributes("data-composer-action")).toBe("send");
+        typed.unmount();
     });
 
     it("宿主正在继续：编辑器照常可写，发送键与头行的继续不可用、写明原因；点头行的继续后焦点回编辑器", async () => {

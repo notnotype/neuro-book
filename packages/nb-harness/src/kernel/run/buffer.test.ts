@@ -7,10 +7,12 @@ import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {rm} from "node:fs/promises";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import type {LogEvent, LogStore} from "../api/index.js";
+import {noContinueCodes} from "../api/codes.js";
 import {defineExtension} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {createJsonlStore} from "../log/jsonl-store.js";
 import {closeSession} from "../session/session.js";
+import {heldCompaction} from "../testing/compaction.js";
 import {createTestSession, defaultTestProfile, type TestTool} from "../testing/test-session.js";
 
 let root: string;
@@ -346,6 +348,19 @@ describe("接着跑与放行（harness.runtime 输出 4、105–108）", () => {
         expect(await session.raw.as(parent).resume({commandId: nextId()})).toEqual({ok: false, code: "nothing-to-resume"});
     });
 
+    test("输出 4：父会话开的运行出错后，父会话 start 接着跑，那句话只发一次（缺省重发缩短后的兜底）", async () => {
+        await using session = await createTestSession({caller: {kind: "session", id: "parent", callId: "c"}});
+        session.model.script({fail: "network"}, "接着答");
+        const sent = await session.raw.as(parent).send({commandId: nextId(), input: {text: "子任务"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
+        expect((await session.raw.waitRun(sent.value.runId)).reason).toBe("error");
+        const started = await session.raw.as(parent).start({commandId: nextId()});
+        if (!started.ok) throw new Error(started.code);
+        expect((await session.raw.waitRun(started.value.runId)).text).toBe("接着答");
+        expect(await inputsOf(session)).toEqual(["子任务"]);
+        expect(JSON.stringify(session.model.requests.at(-1)!.messages).split("子任务")).toHaveLength(2);
+    });
+
     test("验收 12：replaces 的条件写入：被改过得 input-stale、替换别人的得 not-allowed；成功时依次移除、放行、写新话", async () => {
         await using session = await createTestSession();
         session.model.script("答");
@@ -587,22 +602,166 @@ describe("权限与留着的每一格（内核实现审查）", () => {
         expect(await inputsOf(session)).toEqual(["用户的任务", "父会话排的"]);
     });
 
-    test("输出 106：出错之后用户 resume 不接着跑出错的那一轮，用留着的话开新运行", async () => {
+    /** 出错叶子：用户问了一句，工具成功、下一次请求失败，运行中排了一条话（出错收口时转成留着）。脚本要接着写后面的回复。 */
+    async function erroredWithHeld() {
         const block = blocking();
-        await using session = await createTestSession({tools: [block.tool]});
-        session.model.script({tools: [{tool: "lab.block"}]}, {fail: "network"}, "答排着的");
+        const session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]}, {fail: "network"});
         const sent = await session.raw.send({commandId: nextId(), input: {text: "问"}});
         if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
         await block.started;
         await session.raw.enqueue({commandId: nextId(), input: {text: "排着的"}, mode: "followup"});
         block.release();
         expect((await session.raw.waitRun(sent.value.runId)).reason).toBe("error");
+        return session;
+    }
+    /** 每一轮的输入：`null` 是没有新输入的“继续”轮。 */
+    const turnInputs = async (session: Awaited<ReturnType<typeof createTestSession>>) => (await session.events()).filter((event) => event.type === "turnStarted").map((event) => (event.data as {inputId: string | null}).inputId);
+
+    test("输出 106：出错之后用户 resume 先接着跑出错的那一轮，留着的话在这一轮完成后另开一轮；工具不重放", async () => {
+        await using session = await erroredWithHeld();
+        session.model.script("接着答", "答排着的");
         const resumed = await session.raw.resume({commandId: nextId()});
         if (!resumed.ok || resumed.value.runId === null) throw new Error("resume did not run");
         await session.raw.waitRun(resumed.value.runId);
-        const turns = (await session.events()).filter((event) => event.type === "turnStarted").map((event) => (event.data as {inputId: string | null}).inputId === null);
-        expect(turns).toEqual([false, false]);
+        const turns = await turnInputs(session);
+        expect(turns.map((inputId) => inputId === null)).toEqual([false, true, false]);
         expect(await inputsOf(session)).toEqual(["问", "排着的"]);
+        expect((await session.events()).filter((event) => event.type === "toolStarted")).toHaveLength(1);
+        expect(session.model.requests).toHaveLength(4);
+    });
+
+    test("输出 107：出错之后用户 release 与 resume 一样，先接着跑出错那一轮，再用放行的话另开一轮", async () => {
+        await using session = await erroredWithHeld();
+        session.model.script("接着答", "答排着的");
+        const held = (await session.raw.snapshot()).buffer[0]!;
+        const released = await session.raw.release({commandId: nextId(), inputIds: [held.id]});
+        if (!released.ok || released.value.runId === null) throw new Error("release did not run");
+        await session.raw.waitRun(released.value.runId);
+        expect((await turnInputs(session)).map((inputId) => inputId === null)).toEqual([false, true, false]);
+        expect(await inputsOf(session)).toEqual(["问", "排着的"]);
+    });
+
+    test("输出 106、107：会话与宿主身份不接着跑出错的运行：resume 得 nothing-to-resume；宿主 release 自己排的话，用话开新运行、没有“继续”轮", async () => {
+        await using failed = await createTestSession();
+        failed.model.script({fail: "network"}, "不该发到这里");
+        await failed.say("问");
+        expect(await failed.raw.as(parent).resume({commandId: nextId()})).toEqual({ok: false, code: "nothing-to-resume"});
+        expect(await failed.raw.as(host).resume({commandId: nextId()})).toEqual({ok: false, code: "nothing-to-resume"});
+        expect(failed.model.requests).toHaveLength(1);
+
+        const queued = await failed.raw.as(host).enqueue({commandId: nextId(), input: {text: "宿主排的"}, mode: "followup"});
+        if (!queued.ok) throw new Error(queued.code);
+        failed.model.script("答宿主排的");
+        const released = await failed.raw.as(host).release({commandId: nextId(), inputIds: [queued.value.inputId]});
+        if (!released.ok || released.value.runId === null) throw new Error("release did not run");
+        await failed.raw.waitRun(released.value.runId);
+        expect((await turnInputs(failed)).map((inputId) => inputId === null)).toEqual([false, false]);
+        expect(failed.model.requests).toHaveLength(2);
+    });
+
+    test("输出 106、107：运行是会话或宿主自己开的、出错了，它们的 resume、release 也不接着跑（只有 start 能），用话开新运行、没有“继续”轮", async () => {
+        await using byHost = await createTestSession();
+        byHost.model.script({fail: "network"}, "答宿主排的");
+        const sent = await byHost.raw.as(host).send({commandId: nextId(), input: {text: "宿主问"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
+        expect((await byHost.raw.waitRun(sent.value.runId)).reason).toBe("error");
+        const queued = await byHost.raw.as(host).enqueue({commandId: nextId(), input: {text: "宿主排的"}, mode: "followup"});
+        if (!queued.ok) throw new Error(queued.code);
+        const released = await byHost.raw.as(host).release({commandId: nextId(), inputIds: [queued.value.inputId]});
+        if (!released.ok || released.value.runId === null) throw new Error("release did not run");
+        await byHost.raw.waitRun(released.value.runId);
+        expect((await turnInputs(byHost)).map((inputId) => inputId === null)).toEqual([false, false]);
+        expect(byHost.model.requests).toHaveLength(2);
+
+        await using byParent = await createTestSession({caller: {kind: "session", id: "parent", callId: "c"}});
+        byParent.model.script({fail: "network"}, "答父会话排的");
+        const asked = await byParent.raw.as(parent).send({commandId: nextId(), input: {text: "父会话问"}});
+        if (!asked.ok || asked.value.runId === null) throw new Error("send failed");
+        expect((await byParent.raw.waitRun(asked.value.runId)).reason).toBe("error");
+        expect(await byParent.raw.as(parent).resume({commandId: nextId()})).toEqual({ok: false, code: "nothing-to-resume"});
+        await byParent.raw.as(parent).enqueue({commandId: nextId(), input: {text: "父会话排的"}, mode: "followup"});
+        const resumed = await byParent.raw.as(parent).resume({commandId: nextId()});
+        if (!resumed.ok || resumed.value.runId === null) throw new Error("resume did not run");
+        await byParent.raw.waitRun(resumed.value.runId);
+        expect((await turnInputs(byParent)).map((inputId) => inputId === null)).toEqual([false, false]);
+    });
+
+    test("输出 106、107：以 noContinueCodes 里的码出错收口的叶子，用户的 resume、release 不先接着跑，用留着的话开新运行；start 仍能接着跑", async () => {
+        expect([...noContinueCodes]).toEqual(["tool-call-loop", "thinking-loop", "tools-missing", "request-invalid"]);
+        for (const code of noContinueCodes) {
+            for (const via of ["resume", "release"] as const) {
+                await using session = await createTestSession();
+                session.model.script({fail: "local", code});
+                const sent = await session.raw.send({commandId: nextId(), input: {text: "问"}});
+                if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
+                expect((await session.raw.waitRun(sent.value.runId)).error).toMatchObject({code});
+                const queued = await session.raw.as(host).enqueue({commandId: nextId(), input: {text: "排着的"}, mode: "followup"});
+                if (!queued.ok) throw new Error(queued.code);
+                session.model.script("答排着的");
+                const released = via === "resume" ? await session.raw.resume({commandId: nextId()}) : await session.raw.release({commandId: nextId(), inputIds: [queued.value.inputId]});
+                if (!released.ok || released.value.runId === null) throw new Error(`${code} ${via} did not run`);
+                expect((await session.raw.waitRun(released.value.runId)).text).toBe("答排着的");
+                // 没有 inputId 为 null 的“继续”轮：排着的话直接开了新运行。
+                expect((await turnInputs(session)).map((inputId) => inputId === null)).toEqual([false, false]);
+                expect(session.model.requests).toHaveLength(2);
+            }
+        }
+        // 同一个码、没有留着的话：用户 resume 没有可放行的，得 nothing-to-resume；start 仍接着跑（输出 4）。
+        await using bare = await createTestSession();
+        bare.model.script({fail: "local", code: "tool-call-loop"}, "接着答");
+        await bare.say("问");
+        expect(await bare.raw.resume({commandId: nextId()})).toEqual({ok: false, code: "nothing-to-resume"});
+        expect((await bare.raw.start({commandId: nextId()})).ok).toBe(true);
+    });
+
+    test("输出 106：被停止的叶子上用户 resume 不接着跑（没有留着的话得 nothing-to-resume），要接着跑用 start", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]}, "接着答");
+        const sent = await session.raw.send({commandId: nextId(), input: {text: "问"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
+        await block.started;
+        const stopping = session.raw.abort({commandId: nextId()});
+        block.release();
+        await stopping;
+        expect((await session.raw.waitRun(sent.value.runId)).reason).toBe("aborted");
+        expect(await session.raw.resume({commandId: nextId()})).toEqual({ok: false, code: "nothing-to-resume"});
+        expect((await session.raw.start({commandId: nextId()})).ok).toBe(true);
+    });
+
+    test("输出 4：工具成功之后的请求失败，start 接着跑：不再执行那次工具，请求以工具结果结尾", async () => {
+        await using session = await erroredWithHeld();
+        session.model.script("接着答");
+        const started = await session.raw.start({commandId: nextId()});
+        if (!started.ok) throw new Error(started.code);
+        await session.raw.waitRun(started.value.runId);
+        expect((await session.events()).filter((event) => event.type === "toolStarted")).toHaveLength(1);
+        const last = session.model.requests.at(-1)!;
+        expect(last.messages.at(-1)!.role).toBe("tool");
+    });
+
+    test("输出 104：压缩进行中收到的用户 resume 推迟到收口，不接着跑出错那一轮：用留着的话开新运行", async () => {
+        const held = heldCompaction();
+        const profile = defineProfile({id: "lab.compact", version: "1", name: "c", description: "c", system: "s", compaction: {onThreshold: ["slow"]}});
+        await using session = await createTestSession({profile, compaction: {methods: {slow: held.method}}});
+        session.model.script("答一", {fail: "network"});
+        await session.say("第一问");
+        const failed = await session.say("会出错的问");
+        expect(failed.result.reason).toBe("error");
+        const queued = await session.raw.as(host).enqueue({commandId: nextId(), input: {text: "宿主留着的"}, mode: "followup"});
+        if (!queued.ok) throw new Error(queued.code);
+        const compacted = await session.raw.compact({commandId: nextId()});
+        if (!compacted.ok || compacted.value.runId === undefined) throw new Error("compact did not start");
+        await held.entered;
+        const resumed = await session.raw.resume({commandId: nextId()});
+        expect(resumed).toMatchObject({ok: true, value: {runId: null, released: []}});
+        session.model.script("答留着的");
+        held.release();
+        await session.raw.waitRun(compacted.value.runId);
+        const turns = await turnInputs(session);
+        expect(turns.map((inputId) => inputId === null)).toEqual([false, false, false]);
+        expect(await inputsOf(session)).toEqual(["第一问", "会出错的问", "宿主留着的"]);
     });
 
     test("输出 107：release 只放行自己排的；空列表与不在的得 nothing-to-release", async () => {

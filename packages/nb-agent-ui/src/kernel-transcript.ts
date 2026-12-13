@@ -1,6 +1,5 @@
 /**
- * 把新内核的会话（快照、当前路径、日志帧与状态帧）合成视图要的数据，给 NeuroBook 的宿主用。输入是 JSON，本包不依赖 nb-harness，
- * 只认这里读到的字段；另有跑真内核的对契约测试（`kernel-transcript.test.ts`）。旧内核的适配器见 `harness.ts`。
+ * 把新内核的会话（快照、当前路径、日志帧与状态帧）合成视图要的数据，给 NeuroBook 的宿主用。输入是 JSON，本包不依赖 nb-harness，只认这里读到的字段；另有跑真内核的对契约测试（`kernel-transcript.test.ts`）。旧内核的适配器见 `harness.ts`。
  *
  * 分工：
  * - **路径上的状态**（消息、待处理的事项、中断）由 `applyPath` 整份重建，之后按日志帧增量更新。回退、切分支时宿主重取路径再来一次，
@@ -17,9 +16,11 @@
 import {isLocaleMap} from "@notnotype/nb-ui/text";
 import type {LocaleMap, Text} from "@notnotype/nb-ui/text";
 
+import {causeLine} from "./cause";
+import {errorResumeState} from "./continue-codes";
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
-import type {AssistantMessageView, CompactionView, ContentBlockView, JsonValue, MessageView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
+import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
 
 export type KernelTranscriptProblem = {readonly source: string; readonly reason: string};
 
@@ -84,8 +85,12 @@ export type KernelRun = {
     readonly kind: "compact" | null;
     /** 这次运行的开始时刻（日志时间）；打开会话时运行已在跑、路径里找不到时为 null。 */
     readonly startedAt: number | null;
-    /** 模型请求失败、在等重发。 */
-    readonly retry: JsonValue | null;
+    /**
+     * 模型请求失败后的重发：从第一次重发起一直留到这一轮有结果（下一条回复、第一个流式增量、收口或停止）。`resumeAt` 为 null 是请求
+     * 在途（正在重发）；`cause` 为 null 是原因还不知道（压缩与审批请求的重发，或状态帧先于事件到达）。读的时候现算，
+     * 不依赖状态帧与路径事件谁先到。
+     */
+    readonly retry: {readonly attempt: number; readonly max: number; readonly resumeAt: number | null; readonly cause: Cause | null} | null;
 };
 
 /** 累计的费用与 token（跨回退、含失败与后台用途），加上下文占用（最近一次回复的输入、缓存读、缓存写之和，即下一次请求至少要带的量）。 */
@@ -157,8 +162,12 @@ export type KernelTranscript = {
     /** 唤起的门开着（runtime.md 输出 117）；没有门事件的旧会话按关着。 */
     wakeGateOpen(): boolean;
     meta(): KernelMeta;
-    /** 当前路径最后一次运行以 `interrupted` 结束，之后还没有新一轮。用户停止不算。 */
-    interrupted(): boolean;
+    /**
+     * 叶子上最后一次对话运行是不是停在当中、能接着跑（给输入框的“继续”）：以 `interrupted` 或 `error` 收口、最后一轮没有正常结束、
+     * 之后没有新的运行、没有 `/clear`；出错的还要会话空闲、码不在不继续的码表里（`continue-codes.ts`）。只压缩的运行不算。
+     * 判据照内核 `start` 能不能接着跑（`kernel-state.ts` 的 `lastChat`）写，两者的对照由测试守着；用户停止的，内核接、这里不给。
+     */
+    continuable(): ResumeState | null;
     problems(): readonly KernelTranscriptProblem[];
 };
 
@@ -182,15 +191,6 @@ function toJsonValue(value: unknown): JsonValue {
     return null;
 }
 
-const ERROR_KEYS: {readonly [kind: string]: AgentTextKey} = {
-    network: "harness.error.network",
-    rate_limit: "harness.error.rateLimit",
-    auth: "harness.error.auth",
-    quota: "harness.error.quota",
-    context_overflow: "harness.error.contextOverflow",
-    provider: "harness.error.provider",
-    local: "harness.error.local",
-};
 /** 运行结束的码（内核与守卫写的），比类别说得更清楚。 */
 const CODE_KEYS: {readonly [code: string]: AgentTextKey} = {
     "cost-limit": "kernel.error.costLimit",
@@ -210,14 +210,41 @@ const PINNED_CODE_KEYS: {readonly [code: string]: AgentTextKey} = {
 const RETRYABLE_KINDS = new Set(["network", "rate_limit", "provider"]);
 
 /** 不变成消息、也不影响别的状态的内核事件。列出来是为了和“认不出”分开：认不出的记问题。 */
-const IGNORED = new Set(["sessionCreated", "turnStarted", "turnEnded", "toolsAnnounced", "modelEnded", "profileChanged", "approvalRemembered", "extensionFailed", "reactionLimit"]);
+const IGNORED = new Set(["sessionCreated", "turnStarted", "toolsAnnounced", "modelEnded", "profileChanged", "approvalRemembered", "extensionFailed", "reactionLimit"]);
 const USAGE_EVENTS = new Set(["assistant", "modelEnded", "modelFailed"]);
 
-function errorText(error: JsonRecord, pinned: boolean): Text {
+/**
+ * 运行收口的错误块文字：内核与守卫写的码用自己的说法；其余按原因写（`cause.ts`），状态码是这次运行最后一条对话请求失败时带的
+ * （`status`，调用方按请求号对上），码比类别说得更清楚。
+ */
+function errorText(error: JsonRecord, pinned: boolean, status?: number): Text {
     const code = stringField(error, "code");
     const kind = stringField(error, "kind") ?? "local";
     const byCode = code === null ? undefined : (pinned ? PINNED_CODE_KEYS[code] : undefined) ?? CODE_KEYS[code];
-    return agentRef(byCode ?? ERROR_KEYS[kind] ?? ERROR_KEYS.local!);
+    if (byCode !== undefined) return agentRef(byCode);
+    return causeLine({kind, ...(status === undefined ? {} : {status}), ...(code === null ? {} : {code})});
+}
+
+/** 内核 `lastChat` 的界面镜像（`kernel-state.ts`）：叶子上最后一次对话运行的收口方式与最后一轮有没有正常结束。 */
+type LastChat = {readonly runId: unknown; readonly end: string | null; readonly lastTurnCompleted: boolean; readonly error: {readonly kind: string | null; readonly code: string | null} | null};
+
+/** 状态帧里的重发：`attempt`、`max` 必须是数字（日志与帧是不可信输入），`resumeAt` 是等待到的时刻。 */
+type StatusRetry = {readonly attempt: number; readonly max: number; readonly resumeAt: number | null};
+/** 一段“重发中”：第一条带 `retry` 的对话请求失败起，到这一轮有结果止。 */
+type RetrySegment = {readonly attempt: number; readonly max: number; readonly cause: Cause};
+
+function statusRetryOf(value: unknown): StatusRetry | null {
+    if (!isRecord(value)) return null;
+    const attempt = numberField(value, "attempt");
+    const max = numberField(value, "max");
+    return attempt === null || max === null ? null : {attempt, max, resumeAt: numberField(value, "resumeAt")};
+}
+
+/** `modelFailed` 的原因：类别缺省按 `local`；状态码与码不是预期类型时当没有。 */
+function causeOf(data: JsonRecord): Cause {
+    const status = numberField(data, "status");
+    const code = stringField(data, "code");
+    return {kind: stringField(data, "kind") ?? "local", ...(status === null ? {} : {status}), ...(code === null ? {} : {code})};
 }
 
 /** 压缩事件里能给界面的部分（数字与字符串）；缺字段、认不出的不显示，不报错。 */
@@ -423,7 +450,19 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     // 路径上的状态
     let logged: MessageView[] = [];
     let pending: KernelPending[] = [];
-    let interrupted = false;
+    /** 叶子上最后一次对话运行（只压缩的运行不算）；`/clear` 清空。 */
+    let lastChat: LastChat | null = null;
+    /** 正在跑的运行（含只压缩的）：`turnStarted`、`turnEnded` 只改它自己那次对话运行的 `lastTurnCompleted`。 */
+    let openRun: {readonly runId: unknown} | null = null;
+    /**
+     * 这次运行里最近一条对话请求的失败原因，运行收口时读后即清。任何新的对话请求（`modelStarted`）、回复、新的运行都清掉它：
+     * 只有紧挨着收口的那一条才算，上下文溢出先写一条不带 `retry` 的失败再压缩续跑，不是收口原因。
+     */
+    let lastFailure: Cause | null = null;
+    /** “重发中”这一段（带 `retry` 的对话请求失败起，到这一轮有结果止）；`run().retry` 读时与状态帧的等待时刻合并。 */
+    let retrySegment: RetrySegment | null = null;
+    /** 状态帧里的重发等待；与路径事件是两路输入，到达先后不定。 */
+    let statusRetry: StatusRetry | null = null;
     let startedAt: number | null = null;
     let context: number | null = null;
     let lastCacheHitRate: number | null = null;
@@ -476,8 +515,24 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     };
 
     let cached: readonly MessageView[] | null = null;
+    let runCached: KernelRun | null = null;
     const touched = (): void => {
         cached = null;
+        runCached = null;
+    };
+
+    /**
+     * 重发行的数据，读的时候现算：次数与等待时刻取状态帧（请求在途时帧里没有重发，`resumeAt` 为 null），原因取路径事件里的
+     * “重发中”这一段。帧先到、事件后到时原因先是 null，事件到了就有；压缩与审批请求的重发没有这一段，原因一直是 null。
+     */
+    const retryView = (): KernelRun["retry"] => {
+        if (statusRetry === null && retrySegment === null) return null;
+        return {
+            attempt: statusRetry?.attempt ?? retrySegment!.attempt,
+            max: statusRetry?.max ?? retrySegment!.max,
+            resumeAt: statusRetry?.resumeAt ?? null,
+            cause: retrySegment?.cause ?? null,
+        };
     };
 
     const updateCall = (callId: string, change: (call: ToolCallView) => ToolCallView): boolean => {
@@ -610,6 +665,8 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                     return;
                 }
                 settleRequest(numberField(data, "request"));
+                lastFailure = null;
+                retrySegment = null;
                 logged.push(assistantFrom(data, id, at, "done", data.content, data.toolCalls));
                 if (data.toolCalls.length === 0 && seq !== null) counted.set(id, seq);
                 contextOf(data);
@@ -676,13 +733,22 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             }
             case "modelStarted": {
                 const request = numberField(data, "request");
-                if (request !== null) purposes.set(request, stringField(data, "purpose") ?? "turn");
+                const purpose = stringField(data, "purpose") ?? "turn";
+                if (request !== null) purposes.set(request, purpose);
+                if (purpose === "turn") lastFailure = null;
                 return;
             }
             case "modelFailed": {
                 const request = numberField(data, "request");
                 if (request === null || (purposes.get(request) ?? "turn") !== "turn") return;
                 settleRequest(request);
+                // 原因按请求号对上：`modelFailed` 不带用途，上面按 `modelStarted` 回查；压缩与审批请求的失败不进来，原因为 null。
+                lastFailure = causeOf(data);
+                const retry = isRecord(data.retry) ? statusRetryOf(data.retry) : null;
+                // 不带 retry 的失败（上下文溢出转去压缩续跑，或收口前的最后一次）：这条请求已经落定，不再重发，上一次 503 留下的重发段到此为止，
+                // 否则压缩期间气泡与状态栏还写“正在重发”。
+                if (retry !== null) retrySegment = {attempt: retry.attempt, max: retry.max, cause: lastFailure};
+                else if (data.retry === undefined) retrySegment = null;
                 // 带 retry：这次运行还要接着发，半截文字作废。没带的半截落成一条消息，已经花了钱，不能丢。
                 if (data.retry !== undefined || !Array.isArray(data.partial) || data.partial.length === 0) return;
                 const kind = stringField(data, "kind");
@@ -693,11 +759,18 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             }
             case "turnStarted":
                 turnStarts.push(id);
+                if (lastChat !== null && openRun !== null && lastChat.runId === openRun.runId && lastChat.lastTurnCompleted) lastChat = {...lastChat, lastTurnCompleted: false};
+                return;
+            case "turnEnded":
+                if (lastChat !== null && openRun !== null && lastChat.runId === openRun.runId) lastChat = {...lastChat, lastTurnCompleted: data.reason === "completed"};
                 return;
             case "runStarted":
-                interrupted = false;
                 startedAt = at;
                 runKind = data.kind === "compact" ? "compact" : null;
+                openRun = {runId: data.runId};
+                lastFailure = null;
+                retrySegment = null;
+                if (runKind === null) lastChat = {runId: data.runId, end: null, lastTurnCompleted: false, error: null};
                 return;
             case "runEnded": {
                 live = null;
@@ -705,8 +778,15 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 startedAt = null;
                 const reason = stringField(data, "reason");
                 const compactRun = runKind === "compact";
-                // 只压缩的运行被打断时没有可继续的东西：“继续”会续跑已经完成的上一轮。
-                interrupted = reason === "interrupted" && !compactRun;
+                const failure = lastFailure;
+                lastFailure = null;
+                retrySegment = null;
+                openRun = null;
+                // 只压缩的运行不碰 `lastChat`（内核同样）：它被打断时没有可继续的东西，“继续”会续跑已经完成的上一轮。
+                if (lastChat !== null && lastChat.runId === data.runId) {
+                    const ended = isRecord(data.error) ? data.error : null;
+                    lastChat = {...lastChat, end: reason, error: ended === null ? null : {kind: stringField(ended, "kind"), code: stringField(ended, "code")}};
+                }
                 runKind = null;
                 if (compactRun) {
                     // 只压缩的运行没有这一轮：上一轮的回复不是它的，不改；停止与失败各给一行自己的说明。失败也写成系统条目，
@@ -720,7 +800,9 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                     else logged.push({kind: "assistant", id, timestamp: at, status: "stopped", text: "", thinking: "", model: "", toolCalls: [], contentOmitted: false});
                 } else if (reason === "error") {
                     const error = isRecord(data.error) ? data.error : {};
-                    logged.push({kind: "error", id, timestamp: at, message: errorText(error, pinned()), retryable: RETRYABLE_KINDS.has(stringField(error, "kind") ?? "")});
+                    // 状态码只借这次运行自己最后一条对话请求的失败，类别对不上（运行不是死在模型请求上）时不借。
+                    const status = failure !== null && failure.kind === (stringField(error, "kind") ?? "local") ? failure.status : undefined;
+                    logged.push({kind: "error", id, timestamp: at, message: errorText(error, pinned(), status), retryable: RETRYABLE_KINDS.has(stringField(error, "kind") ?? "")});
                 }
                 return;
             }
@@ -742,7 +824,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 context = null;
                 lastCacheHitRate = null;
                 // 内核清空时丢掉了停在当中的运行（输出 132），再“继续”只会被拒；界面跟着不给“继续”。
-                interrupted = false;
+                lastChat = null;
                 return;
             case "continued":
                 // `text` 是写给模型的，界面用自己的文案。
@@ -935,6 +1017,8 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             return;
         }
         if (request <= lastSettledRequest) return;
+        // 新一次请求开口了：重发行的使命到此为止。
+        retrySegment = null;
         // n 从 1 重新开始：重连后服务端的合并器重新编号，手里的内容接不上，清空重来；后面的增量会补上重连之后的部分。
         if (live === null || live.request !== request || n === 1) live = {request, next: 1, text: "", thinking: "", calls: [], broken: false};
         // 中间丢了帧：这条回复的临时内容已经不完整，不再画，等 `assistant` 事件。
@@ -962,15 +1046,19 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             status: state === "running" ? "running" : state === "waiting" ? "waiting" : state === "aborting" ? "stopping" : "idle",
             phase: state === "running" && (status.phase === "requesting" || status.phase === "streaming" || status.phase === "tools" || status.phase === "compacting") ? status.phase : null,
             startedAt,
-            retry: state === "running" && status.retry !== undefined ? toJsonValue(status.retry) : null,
+            retry: null,
             kind: null,
         };
+        statusRetry = state === "running" ? statusRetryOf(status.retry) : null;
     }
 
     const resetPath = (): void => {
         logged = [];
         pending = [];
-        interrupted = false;
+        lastChat = null;
+        openRun = null;
+        lastFailure = null;
+        retrySegment = null;
         startedAt = null;
         context = null;
         lastCacheHitRate = null;
@@ -1127,7 +1215,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         },
         pending: () => pending,
         // `kind` 来自路径上的 `runStarted`，与 status 帧是两路输入、到达先后不定：读的时候现算，不在收到帧时抄一份。
-        run: () => (run.status === "idle" || runKind === null ? run : {...run, kind: runKind}),
+        run: () => {
+            if (run.status === "idle") return run;
+            if (runCached === null) runCached = {...run, kind: runKind, retry: run.status === "running" ? retryView() : null};
+            return runCached;
+        },
         anchorOf: (messageId) => anchors.get(messageId) ?? null,
         attachmentsOf: (messageId) => inputAttachments.get(messageId) ?? [],
         countedSeq: (messageId) => counted.get(messageId) ?? null,
@@ -1138,7 +1230,14 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         notices: () => notices,
         wakeGateOpen: () => wakeGate,
         meta: () => meta,
-        interrupted: () => interrupted,
+        continuable: () => {
+            const last = lastChat;
+            if (last === null || last.lastTurnCompleted) return null;
+            if (last.end === "interrupted") return "interrupted";
+            // 出错的还要会话空闲：收口事件与空闲状态帧到达先后不定，没落定时先不给。
+            if (last.end !== "error" || run.status !== "idle") return null;
+            return errorResumeState(last.error ?? {});
+        },
         problems: () => problems,
     };
 }

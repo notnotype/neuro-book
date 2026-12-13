@@ -3,16 +3,23 @@
  * 一个适配器跟着帧走，另一个从快照与路径重建，两者的消息要一样：断线重连、刷新之后看到的和一直开着的相同。
  */
 
-import {describe, expect, test} from "bun:test";
+import {afterAll, beforeAll, describe, expect, test} from "bun:test";
+import {rm} from "node:fs/promises";
 
-import {conv, defineExtension, ext} from "@notnotype/nb-harness/kernel";
-import type {ApproveHook, Frame, SessionApi, ToolContext} from "@notnotype/nb-harness/kernel/contracts";
+import {closeSession, conv, defineExtension, defineProfile, ext} from "@notnotype/nb-harness/kernel";
+import type {AnyProfile, ApproveHook, CompactionMethodImpl, Frame, SessionApi, ToolContext} from "@notnotype/nb-harness/kernel/contracts";
+import {noContinueCodes} from "@notnotype/nb-harness/kernel/codes";
+import {loopGuard} from "@notnotype/nb-harness/kit/guards";
 import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
 import type {TestSession, TestTool} from "@notnotype/nb-harness/kernel/testing";
 
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+
+import {CAUSE_NAMES, causeName} from "./cause";
+import {NO_CONTINUE_CODES} from "./continue-codes";
 import {createKernelTranscript, NOTICE_SUMMARY_CHARS} from "./kernel-transcript";
 import type {KernelTranscript, KernelTranscriptOptions} from "./kernel-transcript";
-import type {AssistantMessageView, MessageView} from "./types";
+import type {AssistantMessageView, MessageView, ResumeState} from "./types";
 import {agentRef} from "./text";
 
 let commands = 0;
@@ -61,7 +68,7 @@ async function expectConsistent(session: TestSession, followed: KernelTranscript
     expect(followed.usage()).toEqual(fresh.usage());
     expect(followed.pending()).toEqual(fresh.pending());
     expect(followed.queue()).toEqual(fresh.queue());
-    expect(followed.interrupted()).toBe(fresh.interrupted());
+    expect(followed.continuable()).toBe(fresh.continuable());
     expect(followed.problems()).toEqual([]);
     expect(fresh.problems()).toEqual([]);
 }
@@ -429,7 +436,7 @@ describe("运行结束", () => {
         await session.raw.abort({commandId: id()});
         await session.raw.waitRun(runId);
         stop();
-        expect(transcript.interrupted()).toBe(false);
+        expect(transcript.continuable()).toBeNull();
         const [message] = assistants(transcript.messages());
         expect(message).toMatchObject({status: "stopped"});
         expect(message!.toolCalls[0]).toMatchObject({status: "denied", note: {key: "kernel.tool.notStarted"}});
@@ -447,7 +454,7 @@ describe("运行结束", () => {
         expect(messages[1]).toMatchObject({status: "error", text: "半截"});
         // 失败的半截也能重新生成：对上那次请求，不是死入口。
         expect(transcript.anchorOf(messages[1]!.id)?.modelParent).not.toBeNull();
-        expect(messages[2]).toMatchObject({retryable: true, message: {key: "harness.error.provider"}});
+        expect(messages[2]).toMatchObject({retryable: true, message: {key: "harness.causeLine.provider"}});
         expect(transcript.usage()).toMatchObject({cost: 1, input: 7});
         await expectConsistent(session, transcript);
     });
@@ -489,9 +496,9 @@ describe("运行结束", () => {
     test("中断：路径上最后一次运行 interrupted 才算；新运行一开始就不算了", () => {
         const transcript = createKernelTranscript();
         transcript.applyPath([{id: "a", type: "runStarted", at: 1, data: {runId: "r"}}, {id: "b", type: "runEnded", at: 2, data: {runId: "r", reason: "interrupted"}}]);
-        expect(transcript.interrupted()).toBe(true);
+        expect(transcript.continuable()).toBe("interrupted");
         transcript.applyEvent({id: "c", type: "runStarted", at: 3, data: {runId: "r2"}});
-        expect(transcript.interrupted()).toBe(false);
+        expect(transcript.continuable()).toBeNull();
     });
 });
 
@@ -657,7 +664,7 @@ describe("压缩（runtime.md 输出 46–52，t11）", () => {
 
         live.applyEvent({id: "r2", type: "runEnded", at: 3, data: {runId: "x", reason: "interrupted"}});
         live.applyFrame({type: "status", status: {state: "idle"}});
-        expect(live.interrupted()).toBe(false);
+        expect(live.continuable()).toBeNull();
         expect(live.run().kind).toBeNull();
     });
 });
@@ -718,13 +725,13 @@ describe("重取开场与清空上下文（ui/agent-conversation-view.md 的 har
             {id: "i1", type: "input", at: 1, data: {text: "问"}},
             {id: "re", type: "runEnded", at: 2, data: {runId: "r1", reason: "interrupted"}},
         ]) transcript.applyEvent(event);
-        expect(transcript.interrupted()).toBe(true);
+        expect(transcript.continuable()).toBe("interrupted");
 
         transcript.applyEvent({id: "r", type: "reloaded", at: 3, data: {}});
-        expect(transcript.interrupted()).toBe(true);
+        expect(transcript.continuable()).toBe("interrupted");
 
         transcript.applyEvent({id: "c", type: "contextCleared", at: 4, data: {}});
-        expect(transcript.interrupted()).toBe(false);
+        expect(transcript.continuable()).toBeNull();
         expect(transcript.problems()).toEqual([]);
     });
 
@@ -1029,5 +1036,409 @@ describe("插进来的消息（harness/session.md 输出 32，agent/conversation
         } finally {
             stop();
         }
+    });
+});
+
+
+// ─── t35：出错后继续、原因文案、重发进度（docs/specs/agent/conversation.md 输出 9、15、18） ───────────────
+
+type Ev = {id: string; type: string; at: number; data: Record<string, unknown>};
+let serial = 0;
+const ev = (type: string, data: Record<string, unknown> = {}): Ev => ({id: `e${String((serial += 1))}`, type, at: serial, data});
+const runStarted = (runId = "r", kind?: string) => ev("runStarted", {runId, ...(kind === undefined ? {} : {kind})});
+const turnStarted = () => ev("turnStarted", {turnId: `tt${String(serial)}`, inputId: null});
+const turnEnded = (reason: string) => ev("turnEnded", {turnId: "tt", reason});
+const runEnded = (reason: string, runId = "r", error?: {kind: string; code?: string}) => ev("runEnded", {runId, reason, ...(error === undefined ? {} : {error})});
+const failed = (request: number, kind: string, extra: Record<string, unknown> = {}) => ev("modelFailed", {request, kind, ...extra});
+const modelStarted = (request: number, purpose = "turn") => ev("modelStarted", {request, purpose});
+const answered = (request: number) => ev("assistant", {request, content: [{kind: "text", text: "好"}], toolCalls: [], stopReason: "stop", usage: {input: 1, output: 1, cacheRead: 0, cacheWrite: 0, cost: 0, complete: true}, model: "p/m"});
+const idle = {type: "status" as const, status: {state: "idle"}};
+
+/** 一次出错收口的运行：请求 `request` 以 `kind`（带状态码）失败，运行以同一类别收口。 */
+const erroredRun = (kind: string, options: {status?: number; code?: string; request?: number; runId?: string} = {}): Ev[] => {
+    const request = options.request ?? 1;
+    const runId = options.runId ?? "r";
+    return [
+        runStarted(runId), turnStarted(), modelStarted(request),
+        failed(request, kind, {...(options.status === undefined ? {} : {status: options.status}), ...(options.code === undefined ? {} : {code: options.code})}),
+        turnEnded("error"), runEnded("error", runId, {kind, ...(options.code === undefined ? {} : {code: options.code})}),
+    ];
+};
+const pathOf = (events: readonly Ev[]): KernelTranscript => {
+    const transcript = createKernelTranscript();
+    transcript.applyPath(events);
+    return transcript;
+};
+const lastError = (transcript: KernelTranscript) => transcript.messages().filter((message) => message.kind === "error").at(-1);
+
+describe("继续：叶子上最后一次对话运行停在当中（conversation.md 输出 9）", () => {
+    test("出错收口、会话空闲：给“继续”；出错只在会话空闲时给，状态帧还说在跑时先不给", () => {
+        const transcript = pathOf(erroredRun("network", {status: 503}));
+        expect(transcript.continuable()).toBe("error");
+        transcript.applyFrame({type: "status", status: {state: "running", runId: "r2", turnId: null, phase: "requesting", request: null}});
+        expect(transcript.continuable()).toBeNull();
+        transcript.applyFrame(idle);
+        expect(transcript.continuable()).toBe("error");
+    });
+
+    test("分档：额度与密钥与费用上限等要用户先处理的给 error-fix，请求太频繁给 error-wait，其余 error", () => {
+        const cases: [string, string | undefined, ResumeState][] = [
+            ["network", undefined, "error"], ["provider", undefined, "error"], ["context_overflow", undefined, "error"],
+            ["local", "first-event-timeout", "error"], ["local", "empty-reply", "error"], ["local", "internal", "error"],
+            ["quota", undefined, "error-fix"], ["auth", undefined, "error-fix"],
+            ["local", "cost-limit", "error-fix"], ["local", "profile-failed", "error-fix"], ["local", "no-model", "error-fix"], ["local", "no-credentials", "error-fix"],
+            ["local", "unknown-model", "error-fix"], ["local", "role-unbound", "error-fix"], ["local", "unsupported-content", "error-fix"], ["local", "endpoint-mismatch", "error-fix"],
+            ["rate_limit", undefined, "error-wait"],
+        ];
+        for (const [kind, code, expected] of cases) {
+            expect(pathOf(erroredRun(kind, code === undefined ? {} : {code})).continuable()).toBe(expected);
+        }
+    });
+
+    test("接着跑必然再失败、或按 Spec 要换说法的码不给继续：码表里的每个码", () => {
+        // 内核那份是真相源（nb-agent-ui 核心不依赖 nb-harness，自己按结构写了一份）：两份相等。
+        expect([...NO_CONTINUE_CODES].sort()).toEqual([...noContinueCodes].sort());
+        for (const code of NO_CONTINUE_CODES) expect(pathOf(erroredRun("local", {code})).continuable()).toBeNull();
+    });
+
+    test("之后又有一次正常结束的运行、被停止的、最后一轮已 completed 的（result-missing）都不给", () => {
+        const ok = [runStarted("r2"), turnStarted(), modelStarted(2), answered(2), turnEnded("completed"), runEnded("completed", "r2")];
+        expect(pathOf([...erroredRun("network"), ...ok]).continuable()).toBeNull();
+        expect(pathOf([runStarted(), turnStarted(), turnEnded("aborted"), runEnded("aborted")]).continuable()).toBeNull();
+        expect(pathOf([runStarted(), turnStarted(), turnEnded("completed"), runEnded("error", "r", {kind: "local", code: "result-missing"})]).continuable()).toBeNull();
+    });
+
+    test("/clear 之后不给；只压缩的运行不改它：出错、压缩、继续仍可继续，压缩被打断也不碰", () => {
+        const base = erroredRun("network", {status: 503});
+        expect(pathOf([...base, ev("contextCleared")]).continuable()).toBeNull();
+        const compacted = [runStarted("c", "compact"), turnStarted(), turnEnded("completed"), runEnded("completed", "c")];
+        expect(pathOf([...base, ...compacted]).continuable()).toBe("error");
+        const interruptedCompact = [runStarted("c2", "compact"), runEnded("interrupted", "c2")];
+        expect(pathOf([...base, ...interruptedCompact]).continuable()).toBe("error");
+        expect(pathOf([...base, ...compacted, ...interruptedCompact]).continuable()).toBe("error");
+    });
+
+    test("新运行一开始就不给；用户停止的不给；快照与状态帧先到、路径后到，两种先后一样", () => {
+        const events = erroredRun("network", {status: 503});
+        const live = pathOf(events);
+        live.applyEvent(runStarted("r2"));
+        expect(live.continuable()).toBeNull();
+
+        const framesFirst = createKernelTranscript();
+        framesFirst.applySnapshot({head: 9, status: {state: "idle"}} as never);
+        framesFirst.applyPath(events);
+        const pathFirst = createKernelTranscript();
+        pathFirst.applyPath(events);
+        pathFirst.applySnapshot({head: 9, status: {state: "idle"}} as never);
+        expect(framesFirst.continuable()).toBe("error");
+        expect(pathFirst.continuable()).toBe("error");
+    });
+});
+
+describe("原因按请求号对应，错误块写原因（输出 18）", () => {
+    test("503 用完：错误块是“模型服务繁忙（503）”，状态码取失败那次请求的", () => {
+        expect(lastError(pathOf(erroredRun("network", {status: 503})))).toMatchObject({message: {key: "harness.causeLine.overloaded", params: {status: 503}}, retryable: true});
+    });
+
+    test("运行 A 以 503 收口、运行 B 以不经过对话请求的 network 码出错：B 读不到 A 的 503", () => {
+        const second = [runStarted("r2"), turnStarted(), turnEnded("error"), runEnded("error", "r2", {kind: "network"})];
+        const transcript = pathOf([...erroredRun("network", {status: 503}), ...second]);
+        const errors = transcript.messages().filter((message) => message.kind === "error");
+        expect(errors.map((message) => message.kind === "error" ? message.message : null)).toMatchObject([{key: "harness.causeLine.overloaded"}, {key: "harness.causeLine.disconnected"}]);
+    });
+
+    test("类别对不上不借状态码；上下文溢出先写的失败（压缩续跑）不是收口原因；压缩请求的失败不进原因", () => {
+        const mismatch = pathOf([runStarted(), turnStarted(), modelStarted(1), failed(1, "network", {status: 503}), turnEnded("error"), runEnded("error", "r", {kind: "provider"})]);
+        expect(lastError(mismatch)).toMatchObject({message: {key: "harness.causeLine.provider"}});
+
+        const overflow = pathOf([runStarted(), turnStarted(), modelStarted(1), failed(1, "context_overflow", {status: 413}), modelStarted(2, "compaction"), ev("modelEnded", {request: 2, purpose: "compaction"}), modelStarted(3), turnEnded("error"), runEnded("error", "r", {kind: "network"})]);
+        expect(lastError(overflow)).toMatchObject({message: {key: "harness.causeLine.disconnected"}});
+
+        const compaction = pathOf([runStarted(), turnStarted(), modelStarted(1, "compaction"), failed(1, "network", {status: 503}), turnEnded("error"), runEnded("error", "r", {kind: "network"})]);
+        expect(lastError(compaction)).toMatchObject({message: {key: "harness.causeLine.disconnected"}});
+    });
+
+    test("拦截层不调 next、没有 modelStarted 的失败按对话请求处理，状态码照用", () => {
+        const transcript = pathOf([runStarted(), turnStarted(), failed(1, "provider", {status: 500}), turnEnded("error"), runEnded("error", "r", {kind: "provider"})]);
+        expect(lastError(transcript)).toMatchObject({message: {key: "harness.causeLine.providerStatus", params: {status: 500}}});
+    });
+
+    test("内核与守卫写的码用自己的说法，比原因优先；首事件超时的错误块指向设置", () => {
+        const guard = pathOf(erroredRun("local", {code: "tool-call-loop"}));
+        expect(lastError(guard)).toMatchObject({message: {key: "kernel.error.toolCallLoop"}});
+        const timeout = pathOf(erroredRun("network", {code: "first-event-timeout"}));
+        expect(lastError(timeout)).toMatchObject({message: {key: "kernel.error.firstEventTimeout"}});
+    });
+
+    test("表里每个键恰好被某组输入选中：503、529、502、408、无状态码的 network、provider 带码与不带码、rate_limit、quota、auth、溢出、空回复、首事件超时、其余", () => {
+        const inputs: [Parameters<typeof causeName>[0], (typeof CAUSE_NAMES)[number]][] = [
+            [{kind: "network", status: 503}, "overloaded"], [{kind: "provider", status: 529}, "overloaded"],
+            [{kind: "network", status: 502}, "gateway"], [{kind: "network", status: 504}, "gateway"], [{kind: "network", status: 522}, "gateway"],
+            [{kind: "network", status: 408}, "requestTimeout"], [{kind: "network"}, "disconnected"],
+            [{kind: "provider", status: 500}, "providerStatus"], [{kind: "provider", status: 400}, "providerStatus"], [{kind: "provider"}, "provider"],
+            [{kind: "rate_limit", status: 429}, "rateLimit"], [{kind: "rate_limit"}, "rateLimitPlain"],
+            [{kind: "quota"}, "quota"], [{kind: "auth"}, "auth"], [{kind: "context_overflow"}, "contextOverflow"],
+            [{kind: "local", code: "empty-reply"}, "emptyReply"], [{kind: "local", code: "first-event-timeout"}, "firstEventTimeout"],
+            [{kind: "network", code: "first-event-timeout"}, "firstEventTimeout"], [{kind: "local"}, "local"], [{kind: "unheard-of"}, "local"],
+        ];
+        for (const [cause, name] of inputs) expect(causeName(cause)).toBe(name);
+        expect(new Set(inputs.map(([, name]) => name))).toEqual(new Set(CAUSE_NAMES));
+    });
+});
+
+describe("重发进度：从第一次重发留到这一轮有结果（输出 15）", () => {
+    const statusFrame = (retry?: Record<string, unknown>) => ({type: "status" as const, status: {state: "running", runId: "r", turnId: "t", phase: "requesting", request: 2, ...(retry === undefined ? {} : {retry})}});
+    const retryFailed = (request: number, attempt: number, extra: Record<string, unknown> = {}) => failed(request, "network", {status: 503, retry: {attempt, max: 5, delayMs: 500}, ...extra});
+
+    test("等待中带等待时刻；请求在途时状态帧里没有重发，行留着、写“正在重发”（resumeAt 为 null）", () => {
+        const transcript = pathOf([runStarted(), turnStarted(), modelStarted(1), retryFailed(1, 1)]);
+        transcript.applyFrame(statusFrame({attempt: 1, max: 5, resumeAt: 5_000}));
+        expect(transcript.run().retry).toEqual({attempt: 1, max: 5, resumeAt: 5_000, cause: {kind: "network", status: 503}});
+        transcript.applyEvent(modelStarted(2));
+        transcript.applyFrame(statusFrame());
+        expect(transcript.run().retry).toEqual({attempt: 1, max: 5, resumeAt: null, cause: {kind: "network", status: 503}});
+        // 又失败一次：次数跟着最近一条带 retry 的失败。
+        transcript.applyEvent(retryFailed(2, 2));
+        transcript.applyFrame(statusFrame({attempt: 2, max: 5, resumeAt: 9_000}));
+        expect(transcript.run().retry).toEqual({attempt: 2, max: 5, resumeAt: 9_000, cause: {kind: "network", status: 503}});
+    });
+
+    test("状态帧先到、事件后到：原因先是 null，事件到了就有；刷新重连先快照后路径同理", () => {
+        const framed = createKernelTranscript();
+        framed.applyPath([runStarted(), turnStarted(), modelStarted(1)]);
+        framed.applyFrame(statusFrame({attempt: 1, max: 5, resumeAt: 5_000}));
+        expect(framed.run().retry).toEqual({attempt: 1, max: 5, resumeAt: 5_000, cause: null});
+        framed.applyEvent(retryFailed(1, 1));
+        expect(framed.run().retry?.cause).toEqual({kind: "network", status: 503});
+
+        const reconnect = createKernelTranscript();
+        reconnect.applySnapshot({head: 4, status: {state: "running", runId: "r", turnId: "t", phase: "requesting", request: 2, retry: {attempt: 1, max: 5, resumeAt: 5_000}}} as never);
+        expect(reconnect.run().retry).toMatchObject({cause: null});
+        reconnect.applyPath([runStarted(), turnStarted(), modelStarted(1), retryFailed(1, 1)]);
+        expect(reconnect.run().retry).toEqual({attempt: 1, max: 5, resumeAt: 5_000, cause: {kind: "network", status: 503}});
+    });
+
+    test("四条消失的路：下一条回复、第一个流式增量、收口（出错或停止）、新运行", () => {
+        const start = (): KernelTranscript => {
+            const transcript = pathOf([runStarted(), turnStarted(), modelStarted(1), retryFailed(1, 1)]);
+            transcript.applyFrame(statusFrame());
+            expect(transcript.run().retry).not.toBeNull();
+            return transcript;
+        };
+        const replied = start();
+        replied.applyEvent(modelStarted(2));
+        replied.applyEvent(answered(2));
+        expect(replied.run().retry).toBeNull();
+
+        const streaming = start();
+        streaming.applyEvent(modelStarted(2));
+        streaming.applyFrame({type: "delta", request: 2, purpose: "turn", n: 1, part: "text", text: "你"});
+        expect(streaming.run().retry).toBeNull();
+
+        for (const reason of ["error", "aborted"]) {
+            const ended = start();
+            ended.applyEvent(runEnded(reason, "r", reason === "error" ? {kind: "network"} : undefined));
+            ended.applyFrame(statusFrame());
+            expect(ended.run().retry).toBeNull();
+        }
+
+        const next = start();
+        next.applyEvent(runEnded("error", "r", {kind: "network"}));
+        next.applyEvent(runStarted("r2"));
+        next.applyFrame({type: "status", status: {state: "running", runId: "r2", turnId: null, phase: "requesting", request: null}});
+        expect(next.run().retry).toBeNull();
+    });
+
+    test("重发的请求以不带 retry 的失败落定（上下文溢出转去压缩）：重发行消失，压缩期间不写“正在重发”", () => {
+        const transcript = pathOf([runStarted(), turnStarted(), modelStarted(1), retryFailed(1, 1), modelStarted(2), failed(2, "context_overflow", {status: 413}), modelStarted(3, "compaction")]);
+        transcript.applyFrame({type: "status", status: {state: "running", runId: "r", turnId: "t", phase: "compacting", request: 3}});
+        expect(transcript.run().retry).toBeNull();
+    });
+
+    test("上一次失败的请求晚到的增量不清掉它；压缩请求的重发没有原因；状态帧里的重发字段不是数字时当没有", () => {
+        const transcript = pathOf([runStarted(), turnStarted(), modelStarted(1), retryFailed(1, 1)]);
+        transcript.applyFrame(statusFrame());
+        transcript.applyFrame({type: "delta", request: 1, purpose: "turn", n: 1, part: "text", text: "旧的"});
+        expect(transcript.run().retry).not.toBeNull();
+
+        const compaction = pathOf([runStarted(), turnStarted(), modelStarted(1, "compaction"), failed(1, "network", {status: 503, retry: {attempt: 1, max: 5, delayMs: 500}})]);
+        compaction.applyFrame(statusFrame({attempt: 1, max: 5, resumeAt: 5_000}));
+        expect(compaction.run().retry).toEqual({attempt: 1, max: 5, resumeAt: 5_000, cause: null});
+
+        const broken = pathOf([runStarted(), turnStarted(), modelStarted(1)]);
+        broken.applyFrame(statusFrame({attempt: "一", max: null, resumeAt: "soon"}));
+        expect(broken.run().retry).toBeNull();
+    });
+
+    test("真内核：重发中读到原因，重发成功后行消失，用量都算（跟着的与重建的一致）", async () => {
+        await using session = await createTestSession({retry: () => ({maxRetries: 2})});
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script({fail: "network", retryable: true, partial: "半截"}, {text: "重发成功"});
+        const runId = await send(session, "问");
+        await new Promise<void>((resolve) => {
+            const check = (status: {state: string; retry?: unknown}) => {
+                if (status.state !== "running" || status.retry === undefined) return;
+                unsubscribe();
+                resolve();
+            };
+            const unsubscribe = session.raw.subscribe((frame) => {
+                if (frame.type === "status") check(frame.status);
+            });
+            void session.raw.snapshot().then((snapshot) => check(snapshot.status));
+        });
+        expect(transcript.run().retry).toMatchObject({attempt: 1, cause: {kind: "network"}});
+        await session.clock.advance(60_000);
+        await session.raw.waitRun(runId);
+        stop();
+        expect(transcript.run().retry).toBeNull();
+        await expectConsistent(session, transcript);
+    });
+});
+
+describe("对照：界面给继续 ⇔ 内核 start 能接着跑（t35）", () => {
+    let root = "";
+    beforeAll(async () => {
+        root = await createTestTmpRoot("nb-agent-ui", "continue-contrast");
+    });
+    afterAll(async () => {
+        if (root !== "") await rm(root, {recursive: true, force: true});
+    });
+
+    const wholeSummary: CompactionMethodImpl = async (job) => ({method: job.method, firstKeptEntryId: null, replacement: "摘要", omitted: [], tokensBefore: job.tokens, tokensAfter: 1, details: {require: []}});
+    const compactingProfile = defineProfile({id: "lab.contrast", version: "1", name: "压缩", description: "压缩测试", system: "系统", compaction: {onThreshold: ["summarize"], onOverflow: ["summarize"]}}) as AnyProfile;
+
+    /** 叶子的做法：交回做好叶子的会话。 */
+    type Leaf = {readonly name: string; readonly ui: ResumeState | null; readonly build: () => Promise<TestSession>; readonly intentionalDifference?: string};
+    const failing = (reply: Parameters<TestSession["model"]["script"]>[0], options: Parameters<typeof createTestSession>[0] = {}) => async () => {
+        const session = await createTestSession(options);
+        session.model.script(reply);
+        await session.say("问");
+        return session;
+    };
+
+    const leaves: Leaf[] = [
+        {name: "正常结束", ui: null, build: async () => {
+            const session = await createTestSession();
+            session.model.script("好");
+            await session.say("问");
+            return session;
+        }},
+        {name: "出错（network）", ui: "error", build: failing({fail: "network", message: "503"})},
+        {name: "出错（provider）", ui: "error", build: failing({fail: "provider"})},
+        {name: "出错（quota）", ui: "error-fix", build: failing({fail: "quota"})},
+        {name: "出错（auth）", ui: "error-fix", build: failing({fail: "auth"})},
+        {name: "出错（rate_limit）", ui: "error-wait", build: failing({fail: "rate_limit"})},
+        {name: "出错（context_overflow）", ui: "error", build: failing({fail: "context_overflow"})},
+        {name: "出错（首事件超时）", ui: "error", build: failing({fail: "network", code: "first-event-timeout"})},
+        {name: "出错（费用上限类的码）", ui: "error-fix", build: failing({fail: "local", code: "cost-limit"})},
+        {name: "出错后又一次正常结束", ui: null, build: async () => {
+            const session = await createTestSession();
+            session.model.script({fail: "network"}, "好了");
+            await session.say("问");
+            await session.say("再问");
+            return session;
+        }},
+        {name: "出错后 /clear", ui: null, build: async () => {
+            const session = await failing({fail: "network"})();
+            expect(await session.raw.clear({commandId: id()})).toMatchObject({ok: true});
+            return session;
+        }},
+        {name: "出错后只压缩", ui: "error", build: async () => {
+            const session = await createTestSession({profile: compactingProfile, compaction: {methods: {summarize: wholeSummary}}});
+            session.model.script({fail: "network"});
+            await session.say("问");
+            const compacted = await session.raw.compact({commandId: id()});
+            if (!compacted.ok) throw new Error(compacted.code);
+            if (compacted.value.runId !== undefined) await session.raw.waitRun(compacted.value.runId);
+            return session;
+        }},
+        {name: "result-missing（最后一轮已 completed）", ui: null, build: async () => {
+            const session = await createTestSession({result: {mode: "required", schema: {type: "object", properties: {ok: {type: "boolean"}}}}});
+            session.model.script("没有交结果", "还是没有", "仍然没有", "依旧没有");
+            await session.say("问");
+            return session;
+        }},
+        {name: "中断（进程收尾）", ui: "interrupted", build: async () => {
+            // 收到中止就交回的工具：进程内中断按宽限期等工具，测试时钟不会自己走。
+            let entered: () => void = () => undefined;
+            const inTool = new Promise<void>((resolve) => (entered = resolve));
+            const tool: TestTool = {id: "lab.block", execute: (_args: unknown, context: ToolContext) => new Promise<string>((resolve) => {
+                entered();
+                context.signal.addEventListener("abort", () => resolve("停了"));
+            })};
+            const first = await createTestSession({store: {root}, tools: [tool]});
+            first.model.script({tools: [{tool: "lab.block"}]});
+            const sent = await first.raw.send({commandId: id(), input: {text: "任务"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error("send did not start a run");
+            await inTool;
+            await closeSession(first.raw, {reason: "interrupted"});
+            return createTestSession({store: {root}, open: first.id, tools: [tool]});
+        }},
+        {name: "被用户停止", ui: null, intentionalDifference: "内核接着跑被停止的运行（start），界面不给（决定 2(5)）", build: async () => {
+            const writer = {id: "lab.a", effect: "write" as const, execute: () => "好"};
+            const session = await createTestSession({approve: askForWrites, tools: [writer]});
+            session.model.script({text: "我要写了", tools: [{tool: "lab.a"}]});
+            const runId = await send(session, "写");
+            await waitingFor(session, 1);
+            await session.raw.abort({commandId: id()});
+            await session.raw.waitRun(runId);
+            return session;
+        }},
+        // 这四个码的叶子是伪造的：模型脚本以 `fail: "local"` 加上码收口，不经过真正产生它们的路径（守卫、请求校验、工具缺失）；
+        // 只用来核对内核与界面对“收口码”的判断一致。tool-call-loop 另有一例真实守卫（见下）。
+        ...[...NO_CONTINUE_CODES].map((code): Leaf => ({name: `出错：${code}`, ui: null, intentionalDifference: `内核接着跑，但 ${code} 再跑必然再失败或按 Spec 要换说法（continue-codes.ts）`, build: failing({fail: "local", code})})),
+    ];
+
+    /**
+     * 增量一路：从空路径起把整份日志一条条交给 `applyEvent`，与宿主跟着帧走同一条路（`follow` 里订阅之后的那一段）。
+     * 遇到 `leaf-changed`（/clear 等）与宿主一样重取路径。
+     */
+    async function replayed(session: SessionApi): Promise<KernelTranscript> {
+        const transcript = createKernelTranscript({toolName: (tool) => tool.slice(tool.lastIndexOf(".") + 1)});
+        // `head` 归零：快照之前的日志帧会被丢掉，这里要的正是从头再走一遍。
+        transcript.applySnapshot({...(await session.snapshot()), head: 0});
+        transcript.applyPath([]);
+        for (let after = 0;;) {
+            const page = await session.log({afterSeq: after});
+            for (const event of page.events) {
+                if (transcript.applyEvent(event) === "leaf-changed") transcript.applyPath(await session.path());
+            }
+            if (!page.more) return transcript;
+            after = page.through;
+        }
+    }
+
+    for (const leaf of leaves) {
+        test(`${leaf.name}：界面${leaf.ui === null ? "不给" : `给 ${leaf.ui}`}${leaf.intentionalDifference === undefined ? "，内核" + (leaf.ui === null ? "不能" : "能") + "接着跑" : "（有意的差异）"}`, async () => {
+            await using session = await leaf.build();
+            // 快照加路径重建，与逐条日志增量，两条路都要给同一个答案。
+            expect((await rebuilt(session.raw)).continuable()).toBe(leaf.ui);
+            expect((await replayed(session.raw)).continuable()).toBe(leaf.ui);
+            session.model.script("接着做完");
+            const started = await session.raw.start({commandId: id()});
+            if (started.ok) await session.raw.waitRun(started.value.runId);
+            if (leaf.intentionalDifference !== undefined) {
+                // 内核认得出这是可接着跑的叶子（得到的失败不是 nothing-to-continue；tools-missing 得 read-only 之类），只是界面按产品判断不给。
+                expect(started.ok || started.code !== "nothing-to-continue").toBe(true);
+            } else if (leaf.ui !== null) {
+                // 界面给继续的叶子，内核必须真的接着跑起来；别的失败（只读、模型解析失败）会让界面给出去的按钮点了没用。
+                expect(started).toMatchObject({ok: true});
+            } else {
+                expect(started).toMatchObject({ok: false, code: "nothing-to-continue"});
+            }
+        });
+    }
+
+    test("tool-call-loop 用真实守卫：start 之后仍以该码收口，没有新的 modelStarted（run-guards 输出 10）", async () => {
+        const read = {tools: [{tool: "lab.read", args: {path: "a"}}]};
+        await using session = await createTestSession({tools: [{id: "lab.read", execute: () => "同样的结果"}], extensions: [{extension: loopGuard({id: "kit.loop-guard", threshold: () => 3}), plugin: "kit"}]});
+        session.model.script(read, read, read, read, read, read);
+        await session.say("开始");
+        expect((await rebuilt(session.raw)).continuable()).toBeNull();
+        const requests = session.model.requests.length;
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok) throw new Error(started.code);
+        expect((await session.raw.waitRun(started.value.runId)).error).toMatchObject({code: "tool-call-loop"});
+        expect(session.model.requests).toHaveLength(requests);
     });
 });

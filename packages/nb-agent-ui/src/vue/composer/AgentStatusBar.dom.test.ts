@@ -127,6 +127,8 @@ describe("AgentStatusBar", () => {
         const now = 1_000_000;
         expect(bar(createAgentContext({now, run: {status: "running", phase: "生成中", startedAt: now - 72_000}})).get("[data-status-phase]").text()).toBe("生成中 1:12");
         expect(bar(createAgentContext({now, run: {status: "running", phase: "请求中", retry: {attempt: 2, max: 5, resumeAt: now + 7_500}}})).get("[data-status-phase]").text()).toBe("重发 2/5，8 秒后");
+        // 请求在途：重发行与状态栏都留着，状态栏写“正在重发”。
+        expect(bar(createAgentContext({now, run: {status: "running", phase: "请求中", retry: {attempt: 2, max: 5, resumeAt: null}}})).get("[data-status-phase]").text()).toBe("正在重发 2/5");
         expect(bar(createAgentContext({now, run: {status: "waiting", phase: ""}, pendingInputs: [{kind: "approval", id: "a", toolCallId: "c", tool: "edit", args: {}, preview: {state: "loading"}}]})).get("[data-status-phase]").text()).toBe("等你批准");
         expect(bar(createAgentContext({now, run: {status: "waiting", phase: ""}, pendingInputs: [{kind: "question", id: "q", toolCallId: "c", questions: []}]})).get("[data-status-phase]").text()).toBe("等你回答");
     });

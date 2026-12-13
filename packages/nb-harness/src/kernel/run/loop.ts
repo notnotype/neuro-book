@@ -24,7 +24,7 @@ import {failureDrafts} from "./chain.js";
 import {byField} from "./input.js";
 import {callModel, modelCaller, type ModelCallHost} from "./model-call.js";
 import type {Interactions} from "./interaction.js";
-import {backoffDelay, EMPTY_REPLY_RETRIES, isEmptyReply, NO_RETRY, retryDelay} from "./retry.js";
+import {backoffDelay, EMPTY_REPLY_RETRIES, isEmptyReply, NO_RETRY, nextTimeouts, retryDelay, retryProgress} from "./retry.js";
 import {readyEntries, takeInputDrafts, type SettleRequest} from "./settle.js";
 import {emptyTurnDraft, hasWake, opensEmptyTurn} from "./wake.js";
 import {ABORT_GRACE_MS, runTools, toolInfo, type ToolBox} from "./tools.js";
@@ -187,6 +187,11 @@ export async function runLoop(host: RunHost, run: ActiveRun): Promise<void> {
     let retries = 0;
     /** 这次请求因为空回复重发了几次（输出 69）。 */
     let emptyRetries = 0;
+    /**
+     * 连续首事件超时了几次（输出 62）。别的失败、空回复重发、溢出压缩后的重发与写下回复都清零：这三处的重发不经下面
+     * 普通可重发失败的出口，漏掉一处清零就会把不连续的超时算成连续。
+     */
+    let firstEventTimeouts = 0;
     /** 写下失败、等够时间。等完回到循环顶部：中止检查、插话、设置都在下一次请求之前生效（输出 66）。 */
     const failAndWait = async (drafts: EventDraft[], wait: RetryWait): Promise<void> => {
         await write(drafts);
@@ -351,16 +356,19 @@ export async function runLoop(host: RunHost, run: ActiveRun): Promise<void> {
                     if (outcome === "aborted") return await end("aborted", {reason: "aborted"});
                     if (outcome.ok) {
                         overflowRetried = true;
+                        firstEventTimeouts = 0;
                         continue;
                     }
                     if (outcome.code === "aborted" || signal.aborted) return await end("aborted", {reason: "aborted"});
                     return await end("error", {reason: "error", error: {kind: "context_overflow", ...(response.error.code === undefined ? {} : {code: response.error.code})}});
                 }
                 const policy = host.retry?.() ?? NO_RETRY;
-                const delayMs = retryDelay(response, retries, policy);
+                const delayMs = retryDelay(response, retries, policy, firstEventTimeouts);
                 if (delayMs !== null) {
                     retries += 1;
-                    await failAndWait([...modelFailures, ctrl("modelFailed", {...failureData, retry: {attempt: retries, max: policy.maxRetries, delayMs}})], {attempt: retries, max: policy.maxRetries, resumeAt: core.clock.now() + delayMs});
+                    firstEventTimeouts = nextTimeouts(response, firstEventTimeouts);
+                    const progress = retryProgress(response, retries, firstEventTimeouts, policy);
+                    await failAndWait([...modelFailures, ctrl("modelFailed", {...failureData, retry: {...progress, delayMs}})], {...progress, resumeAt: core.clock.now() + delayMs});
                     continue;
                 }
                 return await end("error", {reason: "error", error: {kind: response.error?.kind ?? "provider", ...(response.error?.code === undefined ? {} : {code: response.error.code})}}, [...modelFailures, failure]);
@@ -373,12 +381,14 @@ export async function runLoop(host: RunHost, run: ActiveRun): Promise<void> {
                 if (emptyRetries >= max) return await end("error", {reason: "error", error: {kind: "provider", code: "empty-reply"}}, [...modelFailures, ctrl("modelFailed", emptyData)]);
                 const delayMs = backoffDelay(emptyRetries);
                 emptyRetries += 1;
+                firstEventTimeouts = 0;
                 await failAndWait([...modelFailures, ctrl("modelFailed", {...emptyData, retry: {attempt: emptyRetries, max, delayMs}}), conv("continued", {text: EMPTY_REPLY_NUDGE, by: "core", count: continuedSoFar(core, "core") + 1})], {attempt: emptyRetries, max, resumeAt: core.clock.now() + delayMs});
                 continue;
             }
             overflowRetried = false;
             retries = 0;
             emptyRetries = 0;
+            firstEventTimeouts = 0;
             const replied = await write([...modelFailures, {type: "assistant", kind: "conv", scope: "path", data: {
                 request,
                 content: response.content,

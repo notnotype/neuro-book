@@ -49,4 +49,5 @@ type PlainPromptEditorExpose = {
 
 ## 状态与边界
 
+- 空时显示 `placeholder`，单行不折行；Chromium 不给原生文本框的占位画省略号，放不下时在框边缘切掉。
 - 正文在组件内；宿主换草稿版本时被替换。

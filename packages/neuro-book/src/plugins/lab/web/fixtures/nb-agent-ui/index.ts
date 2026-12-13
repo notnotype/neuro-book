@@ -42,6 +42,7 @@ import type {
     AgentTaskListNode,
     AgentToolDetail,
     AgentToolStepRow,
+    AgentRetryNotice,
     AgentTurnBlock,
     AgentUserContent,
     PlainMarkdown,
@@ -76,6 +77,7 @@ import {
     agentTaskListScenes,
     agentToolDetailScenes,
     agentToolStepRowScenes,
+    agentRetryNoticeScenes,
     agentTurnBlockScenes,
     agentUserContentScenes,
 } from "./parts.scenes";
@@ -178,6 +180,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
             return {registry: host.labAgentRegistry(), services: host.labAgentServices()};
         },
     }),
+    defineSubjectFixture<typeof AgentRetryNotice>({component: "AgentRetryNotice", scenes: agentRetryNoticeScenes, subject: agentSubject("AgentRetryNotice"), class: "w-full"}),
     defineSubjectFixture<typeof AgentFileContentDetail>({component: "AgentFileContentDetail", scenes: agentFileContentDetailScenes, subject: agentSubject("AgentFileContentDetail"), class: "w-full", runtimeProps: async () => ({services: (await import("./host")).labAgentServices()})}),
     defineSubjectFixture<typeof AgentCommandDetail>({component: "AgentCommandDetail", scenes: agentCommandDetailScenes, subject: agentSubject("AgentCommandDetail"), class: "w-full", runtimeProps: async () => ({services: (await import("./host")).labAgentServices()})}),
     defineSubjectFixture<typeof AgentMessageActions>({component: "AgentMessageActions", scenes: agentMessageActionsScenes, subject: agentSubject("AgentMessageActions"), events: ["select", "branch"]}),
@@ -251,6 +254,7 @@ export const nbAgentUiFixtures: LabFixture[] = [
         events: ["change", "submit", "escape", "shift-tab"],
         scenes: [
             {id: "empty", label: "空", input: {props: {draft: {text: "", version: 1}, locale: "zh-CN", placeholder: "给 Agent 写点什么"}}},
+            {id: "long-placeholder", label: "占位文字比宽度长：单行，不折行", input: {props: {draft: {text: "", version: 1}, locale: "zh-CN", placeholder: "上一轮出错了。处理后按回车继续，或输入内容后按回车发送，排队的话会一起放出去"}}},
             {id: "draft", label: "带草稿，只读", input: {props: {draft: {text: "保留雨夜那段对话。", version: 1}, locale: "zh-CN", readonly: true}}},
         ],
     }),

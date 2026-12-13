@@ -6,7 +6,7 @@
 import {NO_SPEND} from "../dispatch/core.js";
 import {requestEffort} from "../api/reasoning.js";
 import {addUsage} from "../run/results.js";
-import {retryDelay} from "../run/retry.js";
+import {nextTimeouts, retryDelay} from "../run/retry.js";
 import {replyText} from "../api/index.js";
 import type {AnyProfile, Complete, ModelRequest, RunResult} from "../api/index.js";
 import {assemble} from "../extension/assemble.js";
@@ -52,9 +52,11 @@ export const complete: Complete = async (env, options) => {
     let response = await resolution.call(request, signal, () => undefined);
     let usage = response.usage;
     // 不写日志，所以循环留在这里（docs/specs/harness/runtime.md 输出 67）。
+    let timeouts = 0;
     for (let retries = 0; ; retries += 1) {
-        const delayMs = env.retry === undefined ? null : retryDelay(response, retries, env.retry());
+        const delayMs = env.retry === undefined ? null : retryDelay(response, retries, env.retry(), timeouts);
         if (delayMs === null) break;
+        timeouts = nextTimeouts(response, timeouts);
         if (!(await env.clock.wait(delayMs, signal).then(() => true, () => false))) return {ok: true, result: {reason: "aborted", stopReason: "aborted", text: "", result: null, error: null, usage}};
         response = await resolution.call(request, signal, () => undefined);
         usage = addUsage(usage, response.usage);

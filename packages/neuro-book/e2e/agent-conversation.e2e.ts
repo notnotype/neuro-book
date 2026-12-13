@@ -51,7 +51,7 @@ test.beforeAll(async () => {
     const handle = track(child);
     const [, baseUrl, controlUrl] = await handle.waitFor(/READY (\S+) (\S+)/u);
     endpoint = {...handle, control: controlUrl!, child};
-    await writeFile(join(stateRoot, "settings.json"), JSON.stringify(localModelSettings(baseUrl!, {compactionRole: true})));
+    await writeFile(join(stateRoot, "settings.json"), JSON.stringify({...localModelSettings(baseUrl!, {compactionRole: true}), "nbook.agent/modelRetries": 1}));
     server = await startProductServer(stateRoot);
 });
 
@@ -802,6 +802,34 @@ test("改写历史：编辑重发开新分支，切换器切回原来的；重�
     await expect(page.getByText("重试的回复")).toBeVisible();
     await assistant.hover();
     await expect(assistant.locator(".agent-message-actions__branch-label")).toContainText("2/2");
+});
+
+test("t35：503 用完重发后出错：重发行在、错误块按原因写；空着回车继续，那句话只发一次；“重新生成”仍在", async ({page}) => {
+    const before = (await requests()).length;
+    // 重试只设了 1 次：503、503 之后出错；每次带 retry-after: 3，让“等重发”的行停得住。
+    await script({status: 503, headers: {"retry-after": "3"}}, {status: 503, headers: {"retry-after": "3"}});
+    await openConversation(page);
+    await newAgentSession(page);
+    await send(page, "继续测试这一句");
+    await expect(page.locator("[data-retry-notice]")).toBeVisible();
+    await expect(page.locator("[data-retry-notice]")).toContainText("模型服务繁忙（503）");
+    const assistant = page.locator(".acv-message[data-role='assistant']");
+    await expect(assistant.getByText("模型服务繁忙（503）。")).toBeVisible();
+    await expect(page.locator("[data-retry-notice]")).toHaveCount(0);
+    await expect(page.locator("[data-agent-composer]")).toHaveAttribute("data-resume", "error");
+    expect((await requests()).length - before).toBe(2);
+
+    await script("接着答了");
+    await input(page).click();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("接着答了")).toBeVisible();
+    await expect(page.locator("[data-agent-composer]")).not.toHaveAttribute("data-resume", /.+/u);
+    const sent = (await requests()).slice(before);
+    expect(sent).toHaveLength(3);
+    // 模型收到的最后一次请求里，用户那句话只出现一次（没有被重打一遍拼在后面）。
+    expect(JSON.stringify(sent.at(-1)!.messages).split("继续测试这一句")).toHaveLength(2);
+    await assistant.last().hover();
+    await expect(assistant.last().getByRole("button", {name: "重新生成"})).toBeVisible();
 });
 
 test("分支树：列表与图，图默认从上往下、能换方向；选别的分支切过去", async ({page}, testInfo) => {

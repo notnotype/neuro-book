@@ -45,6 +45,8 @@ export function createAgentContext(patch: AgentContextPatch = {}): AgentConversa
         composer: {
             models: [], modelKey: null, thinkingLevels: [], thinking: null, modes: [], mode: "",
             queued: [], attachments: [], recall: [], draft: {text: "", version: 0},
+            // 必填且缺省为 null：旧宿主、测试不给时不进继续态（ui/agent-conversation-view.md 的“输入框与待处理区”）。
+            resume: null,
             ...defined(composer),
         },
         usage: {

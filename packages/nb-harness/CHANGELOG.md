@@ -43,6 +43,8 @@
 - 审批：`shell` 的命令按 bash 方言拆解，花括号展开后再比对规则，改了变量的调用不套放行规则，太宽的前缀与路径类命令不能记成“都允许”；审批模型也看路径与命令之外的判定对象，算进长度上限。
 - 模型请求：请求头在交给观察者之前定稿，请求记录里是实际发出的头；请求直连时不再读进程环境里的代理变量；设了 `route` 的请求出口选不出路时按本地错误交回出口的码。
 - `read` 列目录按名字排序；`SessionTable` 的 `activity()` 返回里多了 `held`；只打开看一眼不再把旧会话顶到最前（补写的 `profileChanged{code-updated}` 不算会话活动）。
+- 用户身份的 `resume`、`release` 在空闲会话里也接着跑以 `error` 收口的运行（原来只接中断的）：宿主多发一次失败的请求，留着的话在这一轮完成后另开一轮；会话与宿主身份仍不接，出错码在 `noContinueCodes`（`tool-call-loop`、`thinking-loop`、`tools-missing`、`request-invalid`，从 `@notnotype/nb-harness/kernel/contracts` 取，或从只含码表、不拖内核实现的 `@notnotype/nb-harness/kernel/codes` 取）里的用户也不接，用留着的话开新运行。接着跑后运行的开启者变成用户（与中断时一致）。
+- 首事件超时连续至多重发 1 次：连续第二次超时直接以 `first-event-timeout` 出错收口，不再按 `maxRetries` 重发；`modelFailed.retry` 写“连续超时次数 / 1”。别的失败的重发次数与退避不变。
 
 ### 修复
 

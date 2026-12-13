@@ -10,10 +10,10 @@
  */
 
 /**
- * 一条回复：一段文字、分几块流出的文字、一次或几次工具调用（`chunked`：参数分块流出），或一个错误状态码。分块的文字可以带 `usage`：
+ * 一条回复：一段文字、分几块流出的文字、一次或几次工具调用（`chunked`：参数分块流出），或一个错误状态码（可带回应头，例如 `retry-after`）。分块的文字可以带 `usage`：
  * 换掉缺省的用量块（OpenAI 的 `usage` 原样，例如带 `prompt_tokens_details` 的缓存命中与写入）。
  */
-export type Scripted = string | {readonly status: number} | {readonly chunks: readonly string[]; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
+export type Scripted = string | {readonly status: number; readonly headers?: Readonly<Record<string, string>>} | {readonly chunks: readonly string[]; readonly usage?: Readonly<Record<string, unknown>>} |{readonly tools: ReadonlyArray<{readonly tool: string; readonly args?: Readonly<Record<string, unknown>>}>; readonly chunked?: boolean} | {readonly tool: string; readonly args?: Readonly<Record<string, unknown>>};
 
 export interface SeenRequest {
     readonly model: string;
@@ -92,7 +92,7 @@ export function fakeEndpoint(): FakeEndpoint {
             const route = routes.find((item) => item.replies.length > 0 && firstText.includes(item.text));
             const reply = route?.replies.shift() ?? queue.shift() ?? "好";
             calls += 1;
-            if (typeof reply === "object" && "status" in reply) return Response.json({error: {message: "Service overloaded"}}, {status: reply.status});
+            if (typeof reply === "object" && "status" in reply) return Response.json({error: {message: "Service overloaded"}}, {status: reply.status, ...(reply.headers === undefined ? {} : {headers: reply.headers})});
             const texts = typeof reply === "string" ? [reply] : "chunks" in reply ? reply.chunks : null;
             const toolCalls = (scripted: {readonly tool: string; readonly args?: unknown}, index: number, chunked: boolean): string[] => {
                 const id = `call-${String(calls)}-${String(index)}`;

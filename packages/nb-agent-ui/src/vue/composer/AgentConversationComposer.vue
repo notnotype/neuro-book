@@ -229,7 +229,7 @@ const sendTitle = computed(() => {
 /** 排队里有留着的话（ui/agent-conversation-view.md 的排队区）。 */
 const hasHeld = computed(() => composer.value.queued.some((item) => item.held !== undefined));
 /** 上次运行被中断，或空闲时有留着的话：空着也能发，发出去就是继续（docs/specs/agent/conversation.md 输出 9、50）。 */
-const resuming = computed(() => (composer.value.resume === true || hasHeld.value) && !running.value);
+const resuming = computed(() => (composer.value.resume != null || hasHeld.value) && !running.value);
 /** 排队区头上的“继续”为什么不可用：不可用的原因、不能发送、停止中（ui/agent-conversation-view.md）。 */
 const continueDisabled = computed(() => {
     if (props.ctx.run.status === "stopping") return t("status.stopping");
@@ -283,8 +283,17 @@ const placeholder = computed(() => {
     const availability = props.ctx.availability;
     const reason = availability.status === "ready" ? "" : availability.title ?? availability.message;
     if (reason !== "") return reason;
-    if (resuming.value && composer.value.resume === true && hasHeld.value) return t("composer.placeholderResumeHeld");
-    if (resuming.value && composer.value.resume === true) return t("composer.placeholderResume");
+    const resume = composer.value.resume ?? null;
+    if (resuming.value && resume !== null) {
+        // 出错的三档共用一句合起来的（窄场景，不再分处理方式）；单独出错时按处理方式分档。
+        if (hasHeld.value) return t(resume === "interrupted" ? "composer.placeholderResumeHeld" : "composer.placeholderResumeHeldError");
+        switch (resume) {
+            case "interrupted": return t("composer.placeholderResume");
+            case "error": return t("composer.placeholderResumeError");
+            case "error-fix": return t("composer.placeholderResumeErrorFix");
+            case "error-wait": return t("composer.placeholderResumeErrorWait");
+        }
+    }
     if (resuming.value) return t("composer.placeholderHeld");
     if (!running.value) return t("composer.placeholder");
     const {steer, followup} = deliveries.value;
@@ -520,7 +529,7 @@ defineExpose({
 </script>
 
 <template>
-    <footer class="acv-composer" :class="{'is-expanded': expanded}" data-agent-composer :data-readonly="readonly ? '' : undefined">
+    <footer class="acv-composer" :class="{'is-expanded': expanded}" data-agent-composer :data-readonly="readonly ? '' : undefined" :data-resume="composer.resume ?? undefined">
         <AgentQueuedMessages :queued="composer.queued" :continue-disabled="continueDisabled" @edit="emit('action', {type: 'queued.edit', id: $event})" @remove="emit('action', {type: 'queued.remove', id: $event})" @continue="onContinue" />
         <AgentNoticeCard v-if="props.ctx.availability.status === 'profile-unavailable'" :notice="props.ctx.availability" @act="emit('action', {type: 'availability.act', action: $event})" />
         <p v-else-if="props.ctx.availability.message !== ''" class="acv-composer__notice" role="status" data-composer-availability>

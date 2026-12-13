@@ -16,6 +16,7 @@ import AgentInsertedEntry from "./AgentInsertedEntry.vue";
 import AgentFileChanges from "./AgentFileChanges.vue";
 import AgentMessageActions from "./AgentMessageActions.vue";
 import AgentMessageEditor from "./AgentMessageEditor.vue";
+import AgentRetryNotice from "./AgentRetryNotice.vue";
 import AgentTurnBlock from "./AgentTurnBlock.vue";
 import AgentUserContent from "./AgentUserContent.vue";
 import {describeTurn, describeUsage} from "../../process-summary";
@@ -342,6 +343,9 @@ function bare(message: UserMessageView): boolean {
                     <span class="i-lucide-square acv-stopped__icon" aria-hidden="true" />{{ t("turn.stopped") }}
                 </p>
             </div>
+
+            <!-- 等重发的一行：自己读 ctx.now，所以这一轮的 now 计算量不必随秒变。是否可见由它按 run.retry 定。 -->
+            <AgentRetryNotice v-if="props.latest && turn.status === 'running'" :ctx="props.ctx" />
 
             <!-- 轮末汇总：改动文件靠左、用量靠右，同一行放不下时用量折到下一行 -->
             <footer v-if="turn.changedFiles.length > 0 || usage.parts.length > 0" class="acv-turn-end">

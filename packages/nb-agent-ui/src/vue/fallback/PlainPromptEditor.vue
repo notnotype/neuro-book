@@ -150,6 +150,14 @@ defineExpose(expose);
     max-height: none;
 }
 
+/*
+ * 占位单行，不折成两行被裁掉半行。Chromium 不给原生文本框（textarea）的占位画省略号（实测加 `text-overflow` 无效），
+ * 放不下时在框边缘切掉；要省略号得自己叠一层，这条后备路径不值得（真编辑器 nb-markdown 的 PromptEditor 画省略号）。
+ */
+.plain-prompt-editor::placeholder {
+    white-space: nowrap;
+}
+
 /* 去掉外框时焦点由外层（输入框外框的 focus-within）表示。 */
 .plain-prompt-editor.is-bare:focus-visible {
     outline: none;

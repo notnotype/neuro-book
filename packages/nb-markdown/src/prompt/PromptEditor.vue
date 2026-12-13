@@ -1202,12 +1202,23 @@ defineExpose({
     margin: 0;
 }
 
+/*
+ * 空态占位：单行，放不下时省略号，不折行。占位叠在空段落上（光标在它的开头），所以用绝对定位让它不占版面；
+ * 原来的 `float: left; height: 0` 让占位按段落宽度折行，第二行落在 0 高度的盒子外、被外层 `overflow` 裁掉半行。
+ */
+.prompt-editor__content :deep(.prompt-editor__prosemirror p.is-editor-empty:first-child) {
+    position: relative;
+}
+
 .prompt-editor__content :deep(.prompt-editor__prosemirror p.is-editor-empty:first-child::before) {
-    float: left;
-    height: 0;
+    position: absolute;
+    inset: 0 0 auto 0;
+    overflow: hidden;
     color: var(--text-muted);
     content: attr(data-placeholder);
     pointer-events: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /*

@@ -42,6 +42,8 @@ export interface LastChatRun {
     readonly end: RunEndReason | null;
     /** `abort` 停下时的停的人。 */
     readonly stoppedBy: Issuer | null;
+    /** 以 `error` 收口时的 `error.code`（模型失败的码、内核与守卫的码）；没有码、不是出错收口、还没收口时为 null。 */
+    readonly errorCode: string | null;
     /** 这次运行的最后一轮以 `completed` 结束（之后没有开新的轮）。 */
     readonly lastTurnCompleted: boolean;
 }
@@ -69,12 +71,12 @@ export function reducePathKernel(state: PathKernelState, event: LogEvent): PathK
             const by = (data.by as Issuer | undefined) ?? USER;
             run = {runId: data.runId as string, turnId: null};
             runBy = by;
-            if (data.kind !== "compact") lastChat = {runId: data.runId as string, by, end: null, stoppedBy: null, lastTurnCompleted: false};
+            if (data.kind !== "compact") lastChat = {runId: data.runId as string, by, end: null, stoppedBy: null, errorCode: null, lastTurnCompleted: false};
             break;
         }
         case "runEnded":
             if (lastChat !== null && lastChat.runId === data.runId) {
-                lastChat = {...lastChat, end: data.reason as RunEndReason, stoppedBy: (data.stoppedBy as Issuer | undefined) ?? null};
+                lastChat = {...lastChat, end: data.reason as RunEndReason, stoppedBy: (data.stoppedBy as Issuer | undefined) ?? null, errorCode: (data.error as {code?: string} | undefined)?.code ?? null};
             }
             run = null;
             runBy = null;

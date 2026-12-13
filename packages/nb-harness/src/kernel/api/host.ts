@@ -41,9 +41,9 @@ export interface CommandMap {
      * 会话有在跑或暂停的运行时 `currentRunId` 是它。
      */
     enqueue: {args: {input: UserInput; mode: InputMode}; value: {inputId: string; position: number; currentRunId?: string; runId?: string; placement: Placement}};
-    /** 只放行、不送新话（输出 106）；空闲时开运行或接着跑中断与暂停的运行。 */
+    /** 只放行、不送新话（输出 106）；空闲时开运行或接着跑中断与暂停的运行；用户身份还接着跑出错的（会话与宿主不接），出错码在 `noContinueCodes` 里的除外。 */
     resume: {args: {mode?: ReleaseMode}; value: {runId: string | null; released: string[]}};
-    /** 按条放行（输出 107）。 */
+    /** 按条放行（输出 107）；空闲时接着跑的规则同 `resume`。 */
     release: {args: {inputIds: string[]}; value: {runId: string | null; released: string[]}};
     edit: {args: {inputId: string; input: UserInput}; value: {}};
     remove: {args: {inputId: string}; value: {}};
