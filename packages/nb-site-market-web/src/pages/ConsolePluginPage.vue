@@ -77,6 +77,7 @@ const releaseOpen = ref(false);
 const deleteOpen = ref(false);
 const repoOpen = ref(false);
 const repoValue = ref("");
+const repoInitial = ref("");
 const repoTouched = ref(false);
 const repoProblem = computed(() => {
     if (!repoTouched.value) return null;
@@ -92,7 +93,8 @@ async function deleteRegistration() {
 }
 
 function openRepoDialog(): void {
-    repoValue.value = plugin.value?.requestedRepository ?? plugin.value?.repository ?? "";
+    repoInitial.value = plugin.value?.requestedRepository ?? plugin.value?.repository ?? "";
+    repoValue.value = repoInitial.value;
     repoTouched.value = false;
     repoWrite.clear();
     repoOpen.value = true;
@@ -231,7 +233,8 @@ const publicVisible = computed(() => plugin.value !== null && plugin.value.verif
                 @done="leave"
             />
 
-            <ModalDialog v-model:open="repoOpen" :title="t('console.dialog.repoTitle')" size="default" data-dialog="repository">
+            <!-- 挡页面：网页表单，改仓库地址要填一个字段后提交 -->
+            <ModalDialog v-model:open="repoOpen" :dirty="repoValue.trim() !== repoInitial" :title="t('console.dialog.repoTitle')" size="default" data-dialog="repository">
                 <form class="market-cplugin__repo-form" @submit.prevent="submitRepo">
                     <p class="market-cplugin__line">{{ t("console.dialog.repoDesc") }}</p>
                     <Field :label="t('console.register.repoLabel')" :error="repoProblem ?? ''">
