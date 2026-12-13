@@ -381,8 +381,6 @@ export default {
             quota: "The model service quota is used up.",
             auth: "The model service key is missing or invalid.",
             contextOverflow: "The conversation is longer than the model can read.",
-            emptyReply: "The model returned nothing.",
-            firstEventTimeout: "The model service did not start responding.",
             local: "This run failed.",
         },
         compaction: "Context compacted",
@@ -624,7 +622,7 @@ export default {
     },
     kernel: {
         error: {
-            costLimit: "This session reached its cost limit and the run stopped. Raise the limit to continue.",
+            costLimit: "This session reached its cost limit and the run stopped.",
             toolCallLoop: "The model kept making the same tool call, and the run stopped.",
             emptyReply: "The model returned nothing several times in a row, and the run stopped.",
             thinkingLoop: "The model's thinking kept repeating, and the run stopped.",

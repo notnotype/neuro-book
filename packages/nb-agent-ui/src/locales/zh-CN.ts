@@ -373,8 +373,6 @@ export default {
             quota: "模型服务的额度已用完。",
             auth: "模型服务的密钥缺失或无效。",
             contextOverflow: "对话太长，超出了模型能读的长度。",
-            emptyReply: "模型没有返回内容。",
-            firstEventTimeout: "模型服务一直没有开始回复。",
             local: "这次运行出错了。",
         },
         compaction: "上下文已压缩",
@@ -613,7 +611,7 @@ export default {
     },
     kernel: {
         error: {
-            costLimit: "会话费用已达上限，运行已停止。调高上限后可继续。",
+            costLimit: "会话费用已达上限，运行已停止。",
             toolCallLoop: "模型反复发起相同的工具调用，运行已停止。",
             emptyReply: "模型连续多次未返回内容，运行已停止。",
             thinkingLoop: "模型的思考内容不断重复，运行已停止。",

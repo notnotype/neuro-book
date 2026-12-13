@@ -13,7 +13,7 @@ import {describe, expect, it} from "bun:test";
 import {flattenCatalog, textRef} from "@notnotype/nb-ui/text";
 import {createMinimalTranslator} from "@notnotype/nb-ui/text/minimal";
 
-import {CAUSE_NAMES} from "./cause";
+import {CAUSE_NAMES, CODE_LINE_NAMES} from "./cause";
 import {NB_AGENT_UI_CATALOGS, NB_AGENT_UI_NAMESPACE, NB_AGENT_UI_SOURCE_LOCALE} from "./locales";
 import {agentRef} from "./text";
 
@@ -212,7 +212,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "harness.error.local": {"zh-CN": "这次运行出错了。", "en-US": "This run failed."},
     "harness.compaction": {"zh-CN": "上下文已压缩", "en-US": "Context compacted"},
     "render.failed": {"zh-CN": "此内容无法显示", "en-US": "This content can't be shown"},
-    "kernel.error.costLimit": {"zh-CN": "会话费用已达上限，运行已停止。调高上限后可继续。", "en-US": "This session reached its cost limit and the run stopped. Raise the limit to continue."},
+    "kernel.error.costLimit": {"zh-CN": "会话费用已达上限，运行已停止。", "en-US": "This session reached its cost limit and the run stopped."},
     "kernel.error.toolCallLoop": {"zh-CN": "模型反复发起相同的工具调用，运行已停止。", "en-US": "The model kept making the same tool call, and the run stopped."},
     "kernel.error.emptyReply": {"zh-CN": "模型连续多次未返回内容，运行已停止。", "en-US": "The model returned nothing several times in a row, and the run stopped."},
     "kernel.error.thinkingLoop": {"zh-CN": "模型的思考内容不断重复，运行已停止。", "en-US": "The model's thinking kept repeating, and the run stopped."},
@@ -464,8 +464,10 @@ describe("nb-agent-ui 的目录", () => {
             const stop = locale === "zh-CN" ? "。" : ".";
             const phrases = Object.keys(catalog).filter((key) => key.startsWith("harness.cause."));
             expect(phrases.map((key) => key.slice("harness.cause.".length)).sort()).toEqual([...CAUSE_NAMES].sort());
-            expect(Object.keys(catalog).filter((key) => key.startsWith("harness.causeLine.")).map((key) => key.slice("harness.causeLine.".length)).sort()).toEqual([...CAUSE_NAMES].sort());
-            for (const name of CAUSE_NAMES) {
+            // 空回复与首事件超时的整句在 `kernel.error.*`（码比类别说得更具体，错误块总先走码表），整句表里没有它们。
+            const lineNames = CAUSE_NAMES.filter((name) => !CODE_LINE_NAMES.includes(name));
+            expect(Object.keys(catalog).filter((key) => key.startsWith("harness.causeLine.")).map((key) => key.slice("harness.causeLine.".length)).sort()).toEqual([...lineNames].sort());
+            for (const name of lineNames) {
                 expect({name, line: catalog[`harness.causeLine.${name}`]}).toEqual({name, line: `${catalog[`harness.cause.${name}`]}${stop}`});
             }
         }

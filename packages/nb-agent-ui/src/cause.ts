@@ -1,7 +1,7 @@
 /**
  * 模型请求失败的原因怎么写（docs/specs/agent/conversation.md 输出 18）：状态码取失败请求自己的，按状态码与类别分开说，
  * 不一概写成“网络连接出错”。重发行用短语（`harness.cause.*`，不带句号），错误块用整句（`harness.causeLine.*`），两套键由同一张表
- * 生成，目录测试逐对核对。错误块只写原因，不写“按回车继续”：错误块是历史，之后运行正常结束它仍在；下一步只在输入框占位里写。
+ * 生成，目录测试逐对核对；空回复与首事件超时的整句另在 `kernel.error.*`（见 `CODE_LINE_NAMES`）。错误块只写原因，不写“按回车继续”：错误块是历史，之后运行正常结束它仍在；下一步只在输入框占位里写。
  */
 
 import type {Text} from "@notnotype/nb-ui/text";
@@ -14,6 +14,12 @@ export const CAUSE_NAMES = [
     "quota", "auth", "contextOverflow", "emptyReply", "firstEventTimeout", "local",
 ] as const;
 export type CauseName = (typeof CAUSE_NAMES)[number];
+
+/**
+ * 整句不在 `harness.causeLine.*`、而在 `kernel.error.*` 的名字：这两个码的错误块说得比类别更具体（还带下一步的提示），
+ * 所以 `causeLine` 对它们交回内核那句；短语表（重发行用，`harness.cause.*`）里照样有。
+ */
+export const CODE_LINE_NAMES: readonly CauseName[] = ["emptyReply", "firstEventTimeout"];
 
 /** 带 `{{status}}` 参数的名字：目录里的文字写了状态码，引用时要给。 */
 const WITH_STATUS: ReadonlySet<CauseName> = new Set(["overloaded", "gateway", "requestTimeout", "providerStatus", "rateLimit"]);
@@ -55,5 +61,7 @@ export function causePhrase(cause: Cause): Text {
 /** 原因的整句，错误块用。 */
 export function causeLine(cause: Cause): Text {
     const name = causeName(cause);
+    if (name === "emptyReply") return agentRef("kernel.error.emptyReply");
+    if (name === "firstEventTimeout") return agentRef("kernel.error.firstEventTimeout");
     return agentRef(`harness.causeLine.${name}` as AgentTextKey, WITH_STATUS.has(name) && cause.status !== undefined ? {status: cause.status} : undefined);
 }
