@@ -121,8 +121,9 @@ describe("离开页面", () => {
         await vi.waitFor(() => expect(q("[data-plugin-card]")).not.toBeNull());
         seen.length = 0;
         await site!.router.push("/categories");
-        await vi.waitFor(() => expect(seen.some((path) => path.includes("/catalog/categories"))).toBe(true));
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // 新页画出来、换页过渡落定之后，旧页的监听才算没有再触发的机会。
+        await vi.waitFor(() => expect(q("[data-market-page='categories']")).not.toBeNull());
+        await vi.waitFor(() => expect(q("[data-nb-site-transitioning]")).toBeNull());
         expect(seen.filter((path) => path.includes("/catalog/plugins?"))).toEqual([]);
     });
 
@@ -131,8 +132,8 @@ describe("离开页面", () => {
         await vi.waitFor(() => expect(q("[data-plugin-card]")).not.toBeNull());
         seen.length = 0;
         await site!.router.push("/plugins/acme/demo");
-        await vi.waitFor(() => expect(seen.some((path) => /\/catalog\/plugins\/acme\.demo/u.test(path))).toBe(true));
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await vi.waitFor(() => expect(q("[data-market-page='plugin-detail']")).not.toBeNull());
+        await vi.waitFor(() => expect(q("[data-nb-site-transitioning]")).toBeNull());
         expect(seen.filter((path) => path.includes("/catalog/publishers/"))).toEqual([]);
     });
 });

@@ -207,8 +207,8 @@ describe("已登录之后的会话变化", () => {
                 return json({error: "unauthenticated", message: "x"}, 401);
             },
         });
-        await vi.waitFor(() => expect(mounted.requests.filter((request) => request.endsWith("/me")).length).toBeGreaterThan(1));
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        // 读会话回了匿名（顶栏上看得到），门仍开着。
+        await vi.waitFor(() => expect(q("[data-market-session]")!.getAttribute("data-state")).toBe("anonymous"));
         expect(mounted.left).toEqual([]);
         expect(q("[data-market-account]")!.getAttribute("data-gate")).toBe("open");
     });
