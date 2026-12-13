@@ -36,6 +36,11 @@ export interface FakeAccount {
     /** 已被别人占用的发布者名。 */
     takenPublishers: Set<string>;
     readonly writes: Array<{method: string; path: string; body: unknown}>;
+    /**
+     * 让某个写请求失败：键写 `方法 路径`（`POST /publishers`、`POST /plugins/acme.outline/delist`），值是失败码；`times` 次之后恢复（缺省一直失败）。
+     * 请求照样记进 `writes`（页面确实发了），只是不改假数据。
+     */
+    failures: Map<string, {error: MarketErrorCode; times?: number}>;
     /** 把某个插件的检查置为完成，并记下最近检查时刻。 */
     finishCheck(id: string): void;
 }
@@ -98,12 +103,14 @@ export async function installFakeAccount(page: Page, market: FakeMarket, options
         managed: new Map((options.plugins ?? []).map((plugin) => [plugin.id, plugin])),
         takenPublishers: new Set(["taken"]),
         writes: [],
+        failures: new Map(),
         finishCheck(id) {
             const plugin = account.managed.get(id);
             if (plugin !== undefined) account.managed.set(id, {...plugin, checking: false, lastCheckAt: iso(account.now)});
         },
     };
 
+    const failed = new Map<string, number>();
     const check = (schema: TSchema, value: unknown, label: string): void => {
         if (!Value.Check(schema, value)) market.contractViolations.push(`${label}: ${JSON.stringify([...Value.Errors(schema, value)].slice(0, 2))}`);
     };
@@ -136,6 +143,12 @@ export async function installFakeAccount(page: Page, market: FakeMarket, options
             const body = request.postData() === null ? undefined : request.postDataJSON();
             account.writes.push({method, path, body});
             market.requests.push(`${method} ${path}`);
+            const failure = account.failures.get(`${method} ${path}`);
+            if (failure !== undefined) {
+                const count = (failed.get(`${method} ${path}`) ?? 0) + 1;
+                failed.set(`${method} ${path}`, count);
+                if (failure.times === undefined || count <= failure.times) return fail(route, failure.error);
+            }
         }
 
         if (method === "POST" && path === "/publishers") {
