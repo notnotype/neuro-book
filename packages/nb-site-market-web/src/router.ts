@@ -28,6 +28,28 @@ export function createMarketRouter(history: RouterHistory, pageSwap: PageSwap): 
                             {path: "plugins/:publisher/:name", name: "console-plugin", component: () => import("./pages/ConsolePluginPage.vue")},
                         ],
                     },
+                    {
+                        path: "admin",
+                        component: () => import("./layouts/AccountLayout.vue"),
+                        meta: {area: "admin"},
+                        children: [
+                            {
+                                path: "",
+                                component: () => import("./admin/AdminLayout.vue"),
+                                children: [
+                                    {path: "", name: "admin", component: () => import("./admin/QueuePage.vue")},
+                                    {path: "plugins", name: "admin-plugins", component: () => import("./admin/LookupPage.vue")},
+                                    {path: "featured", name: "admin-featured", component: () => import("./admin/FeaturedPage.vue")},
+                                    {path: "bans", name: "admin-bans", component: () => import("./admin/BansPage.vue")},
+                                    {path: "publishers", name: "admin-publishers", component: () => import("./admin/PublishersPage.vue")},
+                                    {path: "delisted", name: "admin-delisted", component: () => import("./admin/DelistedPage.vue")},
+                                    {path: "problems", name: "admin-problems", component: () => import("./admin/ProblemsPage.vue")},
+                                    {path: "name-alerts", name: "admin-name-alerts", component: () => import("./admin/NameAlertsPage.vue")},
+                                    {path: "audit", name: "admin-audit", component: () => import("./admin/AuditPage.vue")},
+                                ],
+                            },
+                        ],
+                    },
                     {path: ":pathMatch(.*)*", name: "not-found", component: () => import("./pages/NotFoundPage.vue")},
                 ],
             },
