@@ -289,14 +289,18 @@ export const agentConversationViewScenes: Scene[] = [
     ...resumeScenes("en-US"),
     ...retryScenes("zh-CN"),
     ...retryScenes("en-US"),
-    // 继续之后：同一个气泡里旧错误块收进过程区、新回复在流式、重发行在后面。
+    // 继续之后：旧错误块收进过程区。新回复还没有消息时（请求在途）只有重发行；第一个流式增量一到重发行就消失（转录器的规则），两者不并存。
     // 继续成功之后：旧错误块收进过程区，摘要行下面只有新回复；摘要不标红。
     failureScene("error-continue-done", "继续成功之后：旧错误块在折叠的过程里，结果位只有新回复", "zh-CN", {
         messages: [...failureTurn("zh-CN"), {kind: "assistant", id: "fa-a2", timestamp: FAILURE_NOW - 20_000, status: "done", text: "第六章的开头改成：门外的钟声敲了十三下。", thinking: "", model: "deepseek-chat", toolCalls: [], contentOmitted: false}],
     }),
-    failureScene("error-continue-running", "继续之后又在重发：旧错误块在过程里，不在结果位", "zh-CN", {
-        messages: [...failureTurn("zh-CN"), {kind: "assistant", id: "fa-a2", timestamp: 0, status: "streaming", text: "第六章的开头改成：", thinking: "", model: "deepseek-chat", toolCalls: [], contentOmitted: false}],
+    failureScene("error-continue-retrying", "继续之后请求又失败、等着重发：新回复还没有消息，旧错误块仍在结果位，下面是重发行", "zh-CN", {
+        messages: failureTurn("zh-CN"),
         ...retryNow({kind: "network", status: 503}, FAILURE_NOW + 3_000),
+    }),
+    failureScene("error-continue-streaming", "继续之后新回复在流式：旧错误块在过程里，没有重发行", "zh-CN", {
+        messages: [...failureTurn("zh-CN"), {kind: "assistant", id: "fa-a2", timestamp: FAILURE_NOW - 2_000, status: "streaming", text: "第六章的开头改成：", thinking: "", model: "deepseek-chat", toolCalls: [], contentOmitted: false}],
+        run: {status: "running", phase: "生成中", startedAt: FAILURE_NOW - 8_000},
     }),
     hostScene("approval-edit", "审批：改一个文件，一句话的改动", {...WAITING, pendingInputs: [editApproval("one")]}),
     hostScene("approval-long", "审批：长 diff，向导内部滚动", {...WAITING, pendingInputs: [editApproval("long", CHAPTER, LONG_BEFORE, LONG_AFTER)]}),
