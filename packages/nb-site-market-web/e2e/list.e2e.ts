@@ -37,11 +37,12 @@ const qInput = (page: Page) => page.locator('[data-filter="q"] input');
 
 test.describe("提交式搜索（输出 4）", () => {
     test("输入不发请求，点搜索才发，查询串随之更新，结果只剩匹配的", async ({page, fake}) => {
+        await page.clock.install();
         await openList(page);
         const before = listRequests(fake).length;
         await qInput(page).pressSequentially("大纲", {delay: 40});
-        // 给边输边搜留出它可能的防抖窗口（页面侧计时，不是测试的固定等待）：窗口过后仍没有请求，也没有改地址。
-        await page.evaluate(() => new Promise<void>((resolve) => setTimeout(resolve, 700)));
+        // 给边输边搜留出它可能的防抖窗口：把页面的时钟拨过去，窗口过后仍没有请求，也没有改地址。
+        await page.clock.runFor(700);
         expect(listRequests(fake)).toHaveLength(before);
         expect(searchOf(page)).toBe("");
         await expect(cards(page)).toHaveCount(13);
