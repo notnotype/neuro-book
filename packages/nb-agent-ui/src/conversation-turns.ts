@@ -568,7 +568,7 @@ function makeChain(flat: readonly FlatEntry[], registry: AgentViewRegistry): Cha
 }
 
 /**
- * 折叠行里渲染器给的几句话：按渲染器收集这条链上成功的调用，各问一句。读改了文件的调用已经算进文件数，不再算进 `phrased`，
+ * 折叠行里渲染器给的几句话：按渲染器收集这条链上成功的调用，各问一句，文字相同的只留第一句。读改了文件的调用已经算进文件数，不再算进 `phrased`，
  * 免得“另有几次操作”被减成负数。
  */
 function chainPhrases(tools: readonly ToolStep[], registry: AgentViewRegistry): {phrases: Text[]; phrased: number} {
@@ -582,11 +582,18 @@ function chainPhrases(tools: readonly ToolStep[], registry: AgentViewRegistry): 
         else steps.push(tool);
     }
     const phrases: Text[] = [];
+    // 同一个插件的几个工具常各登记一个渲染器却说同一句（查设定的三个工具都写“查了设定”）：按文字去重，保留首次出现的先后。
+    // 只去重“写出来的句子”，下面的 `phrased` 仍按调用数算，免得“另有 N 次操作”少减。
+    const said = new Set<string>();
     let phrased = 0;
     for (const [renderer, steps] of byRenderer) {
         const phrase = renderer.phrase!(steps.map((step) => step.call));
         if (phrase === null) continue;
-        phrases.push(phrase);
+        const key = JSON.stringify(phrase);
+        if (!said.has(key)) {
+            said.add(key);
+            phrases.push(phrase);
+        }
         phrased += steps.filter((step) => {
             const effects = callEffects(renderer, step.call);
             return effects === undefined || (effects.read.length === 0 && effects.changed.length === 0);
