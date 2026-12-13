@@ -89,6 +89,14 @@ export type BotLast = Static<typeof BotLastSchema>;
 /** 头像（bots.md 输出 7）：`version` 是头像版本（路由此刻给的那份图的 ETag 值，给不出图时为 null），`custom` 是有没有用户头像。 */
 const BotAvatarSchema = Type.Object({version: Type.Union([Type.String(), Type.Null()]), custom: Type.Boolean()}, {additionalProperties: false});
 export type BotAvatar = Static<typeof BotAvatarSchema>;
+/**
+ * 人设与记忆的状态（memory.md 输出 11）：`personaChanged` 是磁盘上的人设与主对话取快照时的不同；`memory` 是记忆的问题（读不了、frontmatter
+ * 写坏、常驻部分放不全），没有问题为空数组。主对话没持有时是“没有问题”。
+ */
+const MemoryProblemSchema = Type.Union([Type.Literal("unreadable"), Type.Literal("frontmatter"), Type.Literal("incomplete")]);
+export type MemoryProblem = Static<typeof MemoryProblemSchema>;
+const BotHealthSchema = Type.Object({personaChanged: Type.Boolean(), memory: Type.Array(MemoryProblemSchema)}, {additionalProperties: false});
+export type BotHealth = Static<typeof BotHealthSchema>;
 const BotItemSchema = Type.Object({
     id: Type.String(),
     name: Type.String(),
@@ -102,6 +110,7 @@ const BotItemSchema = Type.Object({
     profile: Type.String(),
     /** 置顶值（bots.md 输出 24）：越大越晚置顶，只用来比先后；没置顶为 null。`list()` 的次序不按它排。 */
     pinnedAt: Type.Union([Type.Number(), Type.Null()]),
+    health: BotHealthSchema,
 }, {additionalProperties: false});
 export type BotItem = Static<typeof BotItemSchema>;
 
@@ -122,13 +131,13 @@ const MAIN_CODES = ["session-busy", "log-corrupt", "log-broken", "needs-migratio
  * `provider-error`，升版本让它得 `version-changed`。版本 4：`list` 的项多了必有的 `avatar` 与 `profile`，多了 `rename`（bots.md 输出 7、10、17）。
  * 版本 5：持有状态多了 `unavailable`，`ensureMain` 会得 `bot-unavailable`（main-conversation.md 输出 3、10）；版本 4 的窗口读不了这个状态、
  * 不认识这个码，升版本让它得 `version-changed`。版本 6：多了新建、删除与置顶的方法，`list` 的项多了必有的 `pinnedAt`（bots.md 输出
- * 20–24）。
+ * 20–24）。版本 7：`list` 的项多了必有的 `health`（memory.md 输出 11）；版本 6 的窗口读不了它，升版本让它得 `version-changed`。
  *
  * 停止中在途的 `create`、`remove`、`setPinned` 不能以业务码 `unavailable` 交回（那是通道保留的码，合同里不能声明）：服务端按提供方失败交回，见入口。
  */
 export const botsContract = defineRemoteService({
     id: "nbook.bots/bots",
-    version: 6,
+    version: 7,
     provider: "server",
     callers: ["browser"],
     methods: {

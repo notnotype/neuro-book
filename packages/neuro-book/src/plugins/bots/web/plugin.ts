@@ -29,6 +29,7 @@ import {descriptor} from "../plugin";
 import {avatarUrl, botsContract, mainSessionId, presetsPoint} from "../shared/contracts";
 import type zhCN from "../locales/zh-CN.json";
 import {BOTS_TEXT_NAMESPACE, botsText} from "../shared/text";
+import {botReminders} from "./reminders";
 import {createAvatarHttp} from "./avatar-http";
 import {createBotMemoryActions} from "./memory-actions";
 import type {BotMemoryActions} from "./memory-actions";
@@ -75,6 +76,10 @@ export function createOwnerProvider(store: BotsStore, t: BoundText<typeof zhCN>,
             pinnedAt: item.pinnedAt,
         }))),
         state: computed((): OwnerContactsState => store.listState.value),
+        reminders: (id) => {
+            const item = store.items.value.find((candidate) => candidate.id === id);
+            return item === undefined ? [] : botReminders(item.health, t);
+        },
         reload: () => store.reload(),
         open: async (id) => {
             const opened = await store.ensureMain(id);

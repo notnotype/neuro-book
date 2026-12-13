@@ -51,6 +51,7 @@ import {filesUnder, FIXTURES, FIXTURE_SOURCES, RESIDUE_MOVED} from "nbook/server
 import {createBot} from "./backend/create";
 import {locateBuiltinBots} from "./backend/builtin-root";
 import {BUSY_RETRY_MS, MainConversations} from "./backend/main";
+import {HEALTH_DEBOUNCE_MS} from "./backend/health";
 import {LIMIT_TIMEOUT_MS} from "./backend/memory";
 import {memoryContract} from "./backend/memory-contract";
 import {createBotsBackendPlugin} from "./backend/plugin";
@@ -193,7 +194,7 @@ describe("bot 与主对话", () => {
         const path = fresh();
         const first = await open(path);
         await waitUntil("建出 lyra", async () => ok(await first.client.list({})).length === 1);
-        expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: expect.any(String), custom: false}, profile: "nbook.bots.companion", pinnedAt: null}]);
+        expect(ok(await first.client.list({}))).toEqual([{id: "lyra", name: "星璃", main: {state: "none"}, unread: null, latestSeq: 0, seenSeq: 0, last: null, avatar: {version: expect.any(String), custom: false}, profile: "nbook.bots.companion", pinnedAt: null, health: {personaChanged: false, memory: []}}]);
         // 没有记忆种子也建空的 memory/（bot 输出 5、验收 1）。
         expect((await readdir(join(first.bots, "lyra"))).sort()).toEqual([".created.json", "avatar.webp", "memory", "persona.md"]);
         expect(await readdir(join(first.bots, "lyra", "memory"))).toEqual([]);
@@ -704,7 +705,7 @@ describe("bot 与主对话", () => {
         expect(await locked(third.w, "bot-lyra")).toBe(false);
     });
 
-    test("bot 输出 7：合同是版本 6，按版本 5 调用得 version-changed", async () => {
+    test("bot 输出 7：合同是版本 7，按版本 5 调用得 version-changed", async () => {
         const {w} = await open(fresh());
         let captured: ActivationContext | null = null;
         const page: PluginDefinition = {id: "test.bots-old-page", entries: [defineEntry({id: "browser", location: "browser", activationEvents: ["onStartup"], activate: (context) => {
@@ -712,9 +713,9 @@ describe("bot 与主对话", () => {
             return {};
         }})]};
         await w.settings.window("bots-old", [page], {bound: false});
-        // 版本 6 多了新建与删除的方法：旧窗口按自己那份合同整个得 version-changed。
+        // 版本 7 比 5 多了新建与删除的方法、list 项的 health：旧窗口按自己那份合同整个得 version-changed。
         const old = (captured as ActivationContext | null)!.remote.use(defineRemoteService({...botsContract, version: 5}));
-        expect(botsContract.version).toBe(6);
+        expect(botsContract.version).toBe(7);
         expect(await old.list({})).toMatchObject({ok: false, code: "version-changed"});
     });
 
@@ -2150,6 +2151,105 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
         await writeFile(index, front("第五版索引\n"));
         expect(await reopened.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
         expect((await slots(reopened)).memory).toContain("第五版索引");
+    });
+
+    /** 推进时钟、等 `bots` 的列表里 lyra 的状态满足 `done`（状态靠文件监视与合并窗口得出）。 */
+    async function healthWhere(w: AgentWorld, client: BotsClient, label: string, done: (health: BotItem["health"]) => boolean): Promise<void> {
+        await waitUntil(label, async () => {
+            w.settings.clock.advance(HEALTH_DEBOUNCE_MS);
+            return done(ok(await client.list({}))[0]!.health);
+        });
+    }
+    const NOTHING = {personaChanged: false, memory: []};
+
+    test("输出 11、验收 8：主对话开着，改人设：人设已变；/reload 之后消失；改常驻记忆的内容不报；frontmatter 写坏报记忆问题、修好后消失；检查不写诊断", async () => {
+        const {w, client, dir, main} = await botWith({"persona.md": "第一版人设\n", "memory/INDEX.md": front("索引\n")});
+        await healthWhere(w, client, "没有问题", (health) => health.personaChanged === false && health.memory.length === 0);
+        expect(ok(await client.list({}))[0]!.health).toEqual(NOTHING);
+
+        await writeFile(join(dir, "memory", "INDEX.md"), front("bot 自己改的索引\n"));
+        await writeFile(join(dir, "persona.md"), "第二版人设\n");
+        await healthWhere(w, client, "人设已变", (health) => health.personaChanged);
+        expect(ok(await client.list({}))[0]!.health).toEqual({personaChanged: true, memory: []});
+
+        // /reload 取新快照，登记新指纹：提醒消失，槽里是第二版。
+        expect(await main.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        await healthWhere(w, client, "人设已变消失", (health) => !health.personaChanged);
+        expect((await slots(main)).persona).toContain("第二版人设");
+
+        const before = events(w, "bots.memory-frontmatter-invalid").length;
+        await writeFile(join(dir, "memory", "broken.md"), "---\nalwaysLoad: [\n---\n正文");
+        await healthWhere(w, client, "记忆有问题", (health) => health.memory.includes("frontmatter"));
+        // 检查读了磁盘却不写诊断：只有取快照那几次写（/reload 之后已经写过的不再重复）。
+        const afterCheck = events(w, "bots.memory-frontmatter-invalid").length;
+        w.settings.clock.advance(HEALTH_DEBOUNCE_MS);
+        await healthWhere(w, client, "再查一次", () => true);
+        expect(events(w, "bots.memory-frontmatter-invalid").length).toBe(afterCheck);
+        expect(afterCheck).toBe(before);
+
+        await rm(join(dir, "memory", "broken.md"));
+        await healthWhere(w, client, "记忆问题消失", (health) => health.memory.length === 0);
+    });
+
+    test("输出 11、验收 8：重启进程后打开已有主对话，再改人设，提醒照样出现（指纹在会话装上时登记）", async () => {
+        const path = fresh();
+        const first = await botWith({"persona.md": "重启前的人设\n"}, path);
+        await healthWhere(first.w, first.client, "没有问题", (health) => !health.personaChanged);
+        await close(first.w);
+
+        const second = await open(path, undefined, {settings: localModelSettings(endpoint.baseUrl, {compactionRole: true})});
+        await waitUntil("重新持有", async () => ok(await second.client.list({}))[0]?.main.state === "held");
+        await healthWhere(second.w, second.client, "重启后没有问题", (health) => !health.personaChanged);
+        await writeFile(join(first.dir, "persona.md"), "重启后改的人设\n");
+        await healthWhere(second.w, second.client, "重启后人设已变", (health) => health.personaChanged);
+        // 重启期间改的也算：快照是重启前取的，磁盘已经不同。
+        await close(second.w);
+        await writeFile(join(first.dir, "persona.md"), "停机时改的人设\n");
+        const third = await open(path, undefined, {settings: localModelSettings(endpoint.baseUrl, {compactionRole: true})});
+        await waitUntil("再次持有", async () => ok(await third.client.list({}))[0]?.main.state === "held");
+        await healthWhere(third.w, third.client, "停机时改的也报", (health) => health.personaChanged);
+    });
+
+    test("view 输出 9：浏览器提供方的 reminders 读服务端推来的状态：人设已变带动作，应用（重新载入）后消失；记忆写坏的提醒没有动作", async () => {
+        const {w, client, dir, main} = await botWith({"persona.md": "甲\n"});
+        const controller = new AbortController();
+        const store = createBotsStore({bots: client, report: () => undefined, signal: controller.signal});
+        const provider = createOwnerProvider(store, boundText<typeof zhCN>(testTextPort("zh-CN", {[BOTS_TEXT_NAMESPACE]: botsCatalogs}), BOTS_TEXT_NAMESPACE), client);
+        await waitUntil("联系人到了", () => store.items.value.length === 1);
+        expect(provider.reminders?.("lyra")).toEqual([]);
+        expect(provider.reminders?.("nobody")).toEqual([]);
+
+        await writeFile(join(dir, "persona.md"), "乙\n");
+        await writeFile(join(dir, "memory", "x.md"), "---\nalwaysLoad: [\n---\n");
+        await waitUntil("推来了状态", () => {
+            w.settings.clock.advance(HEALTH_DEBOUNCE_MS);
+            return (provider.reminders?.("lyra") ?? []).length === 2;
+        });
+        expect(provider.reminders?.("lyra")).toEqual([
+            {id: "persona-changed", text: "人设改过了", action: {kind: "reload", label: "应用"}},
+            {id: "memory-problem", text: "记忆文件头写坏了"},
+        ]);
+        expect(await main.reload({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        await waitUntil("应用之后人设提醒消失", () => {
+            w.settings.clock.advance(HEALTH_DEBOUNCE_MS);
+            return provider.reminders?.("lyra")?.map((item) => item.id).join() === "memory-problem";
+        });
+        controller.abort();
+    });
+
+    test("输出 11：压缩与 /clear 之后刷新：压缩取了新快照，提醒消失", async () => {
+        const {w, client, dir, main} = await botWith({"persona.md": "甲\n"});
+        await healthWhere(w, client, "没有问题", (health) => !health.personaChanged);
+        await writeFile(join(dir, "persona.md"), "乙\n");
+        await healthWhere(w, client, "人设已变", (health) => health.personaChanged);
+        await say(main, "先说一句，才有可压缩的");
+        endpoint.script("压缩摘要");
+        await compact(main);
+        await healthWhere(w, client, "压缩后消失", (health) => !health.personaChanged);
+        await writeFile(join(dir, "persona.md"), "丙\n");
+        await healthWhere(w, client, "又变", (health) => health.personaChanged);
+        expect(await main.clear({commandId: crypto.randomUUID()})).toMatchObject({ok: true});
+        await healthWhere(w, client, "清空后消失", (health) => !health.personaChanged);
     });
 
     test("输出 9：人设换成指到挂载点外的链接（列 bot 目录时看不到它、读路径得 outside-root），同时改了常驻记忆：/reload 后两个槽都是上一份，写 extensionFailed", async () => {

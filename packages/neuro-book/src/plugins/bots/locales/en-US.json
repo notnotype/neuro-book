@@ -95,6 +95,14 @@
         "extensionsMissingBare": "missing extensions",
         "separator": ", "
     },
+    "reminders": {
+        "persona": "Persona edited",
+        "apply": "Apply",
+        "unreadable": "Memory unreadable",
+        "frontmatter": "Memory header invalid",
+        "incomplete": "Resident memory cut off",
+        "several": "Memory has problems"
+    },
     "crop": {
         "title": "Adjust avatar",
         "use": "Use",

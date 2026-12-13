@@ -95,6 +95,14 @@
         "extensionsMissingBare": "缺少扩展",
         "separator": "、"
     },
+    "reminders": {
+        "persona": "人设改过了",
+        "apply": "应用",
+        "unreadable": "记忆读不了",
+        "frontmatter": "记忆文件头写坏了",
+        "incomplete": "常驻记忆放不全",
+        "several": "记忆有问题"
+    },
     "crop": {
         "title": "调整头像",
         "use": "使用",

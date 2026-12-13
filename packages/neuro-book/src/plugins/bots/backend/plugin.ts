@@ -30,6 +30,7 @@ import {BotService} from "./bots";
 import {locateBuiltinBots} from "./builtin-root";
 import {PinnedBots} from "./pinned";
 import {BotsStopping, MainConversations} from "./main";
+import {HealthTracker, PersonaFingerprints} from "./health";
 import {memoryExtension, memoryLimitExtension} from "./memory";
 import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
@@ -108,12 +109,20 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 let service: BotService | null = null;
                 const unread = new UnreadTracker({agent, storage, report, changed: () => service?.changed()});
                 await unread.load();
-                const main = new MainConversations({agent, clock, report: record, changed: () => service?.changed(), held: (bot) => unread.track(bot.id), released: (bot) => unread.untrack(bot.id, {freeze: true})});
+                const fingerprints = new PersonaFingerprints();
+                // bot 目录的容器只在这里拼一次，交给 bot 服务、头像路由与 `bots://`。v0.19.2 及更早在 `<状态根>/user/bots`，由迁移 0001 在启动序列里搬过来（runtime/state-migrations.md），这里不认旧位置。
+                const root = join(context.services.require(stateRootKey).path, "bots");
+                const health = new HealthTracker({agent, files, clock, container: root, fingerprints, report, changed: () => service?.changed()});
+                const main = new MainConversations({agent, clock, report: record, changed: () => service?.changed(), held: (bot) => {
+                    unread.track(bot.id);
+                    health.track(bot.id);
+                }, released: (bot) => {
+                    unread.untrack(bot.id, {freeze: true});
+                    health.untrack(bot.id);
+                }});
                 const presets = new PresetTable({locate, report, received: (handle) => {
                     if (handle.plugin === BOTS_PLUGIN && handle.id === DEFAULT_PRESET) service?.start();
                 }});
-                // bot 目录的容器只在这里拼一次，交给 bot 服务、头像路由与 `bots://`。v0.19.2 及更早在 `<状态根>/user/bots`，由迁移 0001 在启动序列里搬过来（runtime/state-migrations.md），这里不认旧位置。
-                const root = join(context.services.require(stateRootKey).path, "bots");
                 // 方案的容器每次打开挂载点都要是真实目录（nbook.files 核对）。建不出时写诊断照常往下：bot 服务读写这里时自己报错。
                 await mkdir(root, {recursive: true}).catch((error: unknown) => {
                     report("container-failed", `建不出 bot 目录的容器 ${root}：${error instanceof Error ? error.message : String(error)}`, {path: root});
@@ -125,6 +134,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                     presets,
                     main,
                     unread,
+                    health,
                     pinned: new PinnedBots({storage, clock, report}),
                     agent,
                     avatarWrites,
@@ -144,12 +154,13 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                     await avatarWrites.idle();
                     await bots.stop();
                     unread.stop();
+                    health.stop();
                     await main.stop();
                 });
                 return {
                     contributions: {
                         [PROFILES_POINT]: {[COMPANION.contribution.id]: companionProfile({persona: lyraPersona})},
-                        [EXTENSIONS_POINT]: {[MEMORY_EXTENSION]: memoryExtension({files, report}), [MEMORY_LIMIT_EXTENSION]: memoryLimitExtension({files, report})},
+                        [EXTENSIONS_POINT]: {[MEMORY_EXTENSION]: memoryExtension({files, report, fingerprints}), [MEMORY_LIMIT_EXTENSION]: memoryLimitExtension({files, report})},
                         [HTTP_ROUTES_POINT]: {[descriptor.id]: createAvatarRoutes({
                             root,
                             known: (botId) => bots.has(botId),
