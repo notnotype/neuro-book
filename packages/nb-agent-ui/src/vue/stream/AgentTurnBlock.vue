@@ -7,7 +7,7 @@ import type {Component} from "vue";
 import {CollapsibleCard, Spinner} from "@notnotype/nb-ui/components";
 import type {Text} from "@notnotype/nb-ui/text";
 import type {AgentConversationContext, AgentConversationServices} from "../../types";
-import type {AgentViewRegistry, ToolRendererEntry} from "../../registry";
+import {rendererLabel, type AgentViewRegistry, type ToolRendererEntry} from "../../registry";
 import type {ToolStep, TurnBlock, TurnStatus} from "../../conversation-turns";
 import {toolCallPhase} from "../../tool-status";
 import AgentMarkdown from "../parts/AgentMarkdown.vue";
@@ -119,7 +119,7 @@ function nodeSubtitle(step: ToolStep): string {
             v-else
             :running-label="t('turn.running')"
             :icon="rendererOf(props.block.step).icon"
-            :title="text(rendererOf(props.block.step).label)"
+            :title="text(rendererLabel(rendererOf(props.block.step), props.block.step.call))"
             :subtitle="nodeSubtitle(props.block.step)"
             :status="cardStatus(props.block.step)"
             :expanded="openSet.isOpen(props.block.id)"

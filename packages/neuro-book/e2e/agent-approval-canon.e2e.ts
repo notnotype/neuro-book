@@ -92,6 +92,22 @@ test("写设定的审批卡：标题“修改设定”，第一行是在哪本�
     await expect(wizard(page).locator("dl")).toContainText("沉稳寡言");
     await wizard(page).locator("[data-approval-decision='allow']").click();
     await expect(page.getByText("建好了")).toBeVisible();
+
+    // 结果行（conversation.md 输出 71）：整轮收起后的摘要行写“改了设定”，不只是“1 次操作”；展开后思维链的折叠行同样写，
+    // 再展开，新建的条目名是链接，点开就是那条目的页面。条目名可点只在窗口绑定的书就是写入的那本时成立，这里窗口 `?project=book`，是同一本。
+    const turnSummary = page.locator("[data-turn-summary]").last();
+    await expect(turnSummary).toContainText("改了设定");
+    if ((await turnSummary.getAttribute("aria-expanded")) !== "true") await turnSummary.click();
+    const chainSummary = page.locator("[data-chain-summary]").last();
+    await expect(chainSummary).toContainText("改了设定");
+    if ((await chainSummary.getAttribute("aria-expanded")) !== "true") await chainSummary.click();
+    // 步骤行的标题也是“改了设定”（按结果写，不是固定的“修改设定”）；展开它才看到写了什么。
+    const row = page.getByRole("button", {name: "改了设定", exact: true}).last();
+    await row.click();
+    const open = page.locator("[data-canon-write-entry-open]");
+    await expect(open).toHaveText("老陈");
+    await open.click();
+    await expect(page.locator("[data-entry-page]")).toBeVisible();
 });
 
 test("内置的写文件仍是“修改文件”；同一批里写设定与写文件，选“本会话都批准”不带着对方一起选", async ({page}) => {

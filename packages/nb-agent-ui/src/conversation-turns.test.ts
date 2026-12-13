@@ -317,6 +317,47 @@ describe("buildTurns 探查工具分组", () => {
         expect(group.tools).toHaveLength(3);
     });
 
+    it("渲染器给了 phrase 的工具：折叠行写它的一句，成功的才计，不再算进“其余操作”；被拒、出错与运行中的不给 phrase 也不计", () => {
+        const received: string[][] = [];
+        const withPhrase = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [{
+                id: "atlas_write", toolNames: ["atlas_write"], category: "other", icon: "i-lucide-map", label: "改地图", summary: () => "", presentation: "line",
+                phrase: (calls) => {
+                    received.push(calls.map((call) => `${call.id}:${call.status}`));
+                    return "改了地图";
+                },
+            }],
+        }]);
+        const turns = buildTurns(input([
+            user("u1", "改"),
+            assistant("a1", {toolCalls: [
+                tool("w1", "atlas_write", {}), tool("w2", "atlas_write", {}, "denied"), tool("w3", "atlas_write", {}, "error"),
+                tool("b1", "bash", {command: "wc"}),
+            ]}),
+            assistant("a2", {text: "好了。"}),
+        ], {registry: withPhrase}));
+
+        expect(received.at(-1)).toEqual(["w1:success"]);
+        expect(chains(turns[0]!)[0]!.summary).toMatchObject({phrases: ["改了地图"], others: 1, failed: 1});
+        // 整轮收起后看到的是整轮的摘要行，同一句也要在那里（写设定后只看到“1 次操作”的问题）。
+        expect(turns[0]!.metrics.phrases).toEqual(["改了地图"]);
+    });
+
+    it("只有被拒的调用时折叠行没有 phrase，也不算“其余操作”", () => {
+        const withPhrase = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [{id: "atlas_write", toolNames: ["atlas_write"], category: "other", icon: "i-lucide-map", label: "改地图", summary: () => "", presentation: "line", phrase: () => "改了地图"}],
+        }]);
+        const turns = buildTurns(input([
+            user("u1", "改"),
+            assistant("a1", {toolCalls: [tool("w1", "atlas_write", {}, "denied")]}),
+            assistant("a2", {text: "没改。"}),
+        ], {registry: withPhrase}));
+
+        expect(chains(turns[0]!)[0]!.summary).toMatchObject({phrases: [], others: 0});
+    });
+
     it("组短语按渲染器分别收到组里自己的调用，按时间顺序，出错与运行中的也在（验收 31）", () => {
         const received: string[][] = [];
         const chapters = createAgentViewRegistry([builtinToolsContribution, {
@@ -623,7 +664,7 @@ describe("buildTurns 汇总", () => {
 
         const {metrics, changedFiles} = turns[0]!;
         expect(metrics).toEqual({
-            durationMs: clock - start, steps: 7, requests: 3, failed: 2, filesRead: 1, filesChanged: 2, tokens: 410, cost: 0.03,
+            durationMs: clock - start, steps: 7, requests: 3, failed: 2, filesRead: 1, filesChanged: 2, phrases: [], tokens: 410, cost: 0.03,
             usage: {input: 300, output: 50, cacheRead: 50, cacheWrite: 10},
         });
         expect(changedFiles).toEqual([

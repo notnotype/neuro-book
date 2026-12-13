@@ -17,7 +17,7 @@ import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runti
 import type {Text} from "@notnotype/nb-ui/text";
 import type {ToolCallView, ToolComponentProps, ToolRendererEntry} from "@notnotype/nb-agent-ui";
 
-import type {AgentToolCardDeclaration, AgentToolCardImplementation, ToolApprovalCard} from "../shared/tool-card-point";
+import type {AgentToolCardDeclaration, AgentToolCardImplementation, ToolApprovalCard, ToolCardCall} from "../shared/tool-card-point";
 
 type Handle = ContributionHandle<AgentToolCardDeclaration, AgentToolCardImplementation>;
 
@@ -36,6 +36,19 @@ export interface ToolCards {
 function failureOf(call: ToolCallView): string {
     const failed = call.status === "error" || call.status === "invalid" || call.status === "unknown";
     return failed ? (call.error ?? call.result?.text ?? "") : "";
+}
+
+/** 渲染器回调看到的调用：只给状态、参数与结果的 `details`。 */
+const cardCall = (call: ToolCallView): ToolCardCall => ({status: call.status, args: call.args, ...(call.result?.details === undefined ? {} : {details: call.result.details})});
+
+/** 实现的回调抛错、返回 `undefined` 或空时不写（注册表会再包一层，但那一层退回通用结果；这里先按“这一句没有”处理）。 */
+function ask<R>(handle: Handle, name: "title" | "phrase", ...args: [ToolCardCall] | [readonly ToolCardCall[]]): R | undefined {
+    try {
+        const callback = (handle.implementation() as Partial<AgentToolCardImplementation>)[name] as ((...values: unknown[]) => R | undefined) | undefined;
+        return callback?.(...args);
+    } catch {
+        return undefined;
+    }
 }
 
 /** `report`：贡献不合、组件加载失败时写诊断，不抛出。 */
@@ -69,7 +82,7 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
             const Fallback = defineComponent({props: {call: {type: Object, required: true}}, setup: (props) => () => h("div", {"data-tool-card-failed": ""}, (props.call as ToolCallView).name)});
             const loaded = markRaw(defineAsyncComponent(async () => {
                 try {
-                    const module = await handle.implementation().load();
+                    const module = await handle.implementation().load!();
                     return "default" in (module as object) ? (module as {default: Component}).default : module as Component;
                 } catch (error) {
                     report("tool-card-failed", `Tool card ${handle.id} failed to load: ${error instanceof Error ? error.message : String(error)}`);
@@ -100,8 +113,11 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
         flagged = new Set(problems.keys());
         for (const handle of list) {
             if (problems.has(handle)) continue;
-            const component = componentOf(handle);
-            const {title} = handle.declaration;
+            const {title, presentation} = handle.declaration;
+            const hasComponent = typeof (handle.implementation() as Partial<AgentToolCardImplementation>).load === "function";
+            const component = hasComponent ? componentOf(handle) : undefined;
+            const hasTitle = typeof (handle.implementation() as Partial<AgentToolCardImplementation>).title === "function";
+            const hasPhrase = typeof (handle.implementation() as Partial<AgentToolCardImplementation>).phrase === "function";
             valid.push({
                 id: handle.id,
                 toolIds: [handle.declaration.tool],
@@ -110,8 +126,10 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
                 // 给了标题时行上写标题；行尾只在失败时写原因（没有这一句，出错的行看不出错在哪），不再重复工具名。
                 label: title ?? "",
                 summary: title === undefined ? (call) => call.name : failureOf,
-                presentation: handle.declaration.presentation,
-                ...(handle.declaration.presentation === "node" ? {node: component} : {detail: component}),
+                presentation,
+                ...(hasTitle ? {labelOf: (call: ToolCallView): Text => ask<Text>(handle, "title", cardCall(call)) ?? title ?? ""} : {}),
+                ...(hasPhrase ? {phrase: (calls: readonly ToolCallView[]): Text | null => ask<Text>(handle, "phrase", calls.map(cardCall)) ?? null} : {}),
+                ...(component === undefined ? {} : presentation === "node" ? {node: component} : {detail: component}),
             });
         }
         entries.value = valid;
@@ -134,8 +152,8 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
         receiver: () => ({
             published: (handle) => {
                 const implementation = handle.implementation() as Partial<AgentToolCardImplementation>;
-                if (typeof implementation.load !== "function") {
-                    report("tool-card-invalid", `Tool card ${handle.id} has an implementation without load()`);
+                if (typeof implementation.load !== "function" && handle.declaration.presentation === "node") {
+                    report("tool-card-invalid", `Tool card ${handle.id} is a node card but its implementation has no load()`);
                     return;
                 }
                 handles.set(handle.id, handle);

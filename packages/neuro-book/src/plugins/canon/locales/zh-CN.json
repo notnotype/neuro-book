@@ -1102,5 +1102,22 @@
         "join": "、",
         "many": "{{n}} 项修改",
         "inBook": "在《{{book}}》里{{what}}"
+    },
+    "toolCard": {
+        "writeRunning": "正在改设定",
+        "writeDone": "改了设定",
+        "writeDenied": "没改设定",
+        "writeFailed": "改设定没成功",
+        "revertRunning": "正在还原设定",
+        "revertDone": "还原了设定",
+        "revertDenied": "没还原设定",
+        "revertFailed": "还原设定没成功",
+        "readRunning": "正在查设定",
+        "readDone": "查了设定",
+        "readDenied": "没查设定",
+        "readFailed": "查设定没成功",
+        "createdEntries": "新建的条目",
+        "receipt": "看这次修改",
+        "receiptOther": "修订 {{revision}}（在别的书里）"
     }
 }

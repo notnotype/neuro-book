@@ -1,5 +1,5 @@
 import {describe, expect, it} from "bun:test";
-import {AgentViewRegistryConflictError, createAgentViewRegistry, GENERIC_TOOL_RENDERER, visibleEntries, type HeaderActionEntry} from "./registry";
+import {AgentViewRegistryConflictError, createAgentViewRegistry, GENERIC_TOOL_RENDERER, rendererLabel, visibleEntries, type HeaderActionEntry} from "./registry";
 import {createAgentContext} from "./context";
 import {builtinComposerContribution} from "./vue/builtin-composer";
 import {builtinToolRenderers} from "./builtin-tools";
@@ -147,6 +147,27 @@ describe("工具回调抛错", () => {
         expect(tool.summary(call)).toBe("boom");
         expect(tool.groupPhrase?.([call, call, call])).toEqual(agentRef("toolGroup.generic", {count: 3}));
         expect(tool.effects?.(call)).toEqual({read: [], changed: []});
+    });
+
+    it("phrase 与 labelOf 抛错时：phrase 当没有这一句（null），动作名退回静态的 label", () => {
+        const registry = createAgentViewRegistry([{
+            source: "test:plugin",
+            tools: [{id: "boom", toolNames: ["boom"], category: "other", icon: "i-lucide-bomb", label: "炸", presentation: "line", summary: () => "", phrase: () => {
+                throw new Error("phrase 坏了");
+            }, labelOf: () => {
+                throw new Error("labelOf 坏了");
+            }}],
+        }]);
+        const tool = registry.resolveTool("boom");
+        const call = {id: "c1", name: "boom", status: "success" as const, args: {}};
+        expect(tool.phrase?.([call])).toBeNull();
+        expect(rendererLabel(tool, call)).toBe("炸");
+    });
+
+    it("rendererLabel：给了 labelOf 按调用取，没给用 label", () => {
+        const call = {id: "c1", name: "x", status: "denied" as const, args: {}};
+        expect(rendererLabel({label: "改"}, call)).toBe("改");
+        expect(rendererLabel({label: "改", labelOf: (value) => (value.status === "denied" ? "没改" : "改了")}, call)).toBe("没改");
     });
 
     it("diff 抛错时当作这次给不出 diff（null），详情退回原始参数与结果", () => {

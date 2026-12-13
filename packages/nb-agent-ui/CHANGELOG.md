@@ -31,6 +31,8 @@
 - 审批向导：第一行写宿主给的“为什么问”，嵌套调用的向导标题写明外层工具（`within`），规则询问没有“以后都允许”（`always: false`）；工具详情末行写放行来源。
 - 内核适配器：`createKernelTranscript` 的选项类型是 `KernelTranscriptOptions`，新增 `pinned`、`approvalTextOf`；新导出 `NOTICE_SUMMARY_CHARS` 与 `KernelNotice`、`KernelApproval` 等类型；`createHarnessTranscript` 产出的 `ToolCallView` 带 `toolId`；新导出 `modelErrorText`，宿主在消息流之外写模型出错原因时用。
 - 消息流根上标 `data-nb-agent="skip"`，Agent 的页面快照不列消息内容。
+- 工具渲染项（`ToolRendererEntry`）多了可选的 `labelOf(call)`（按这次调用给卡片标题，不给就用固定的 `label`）与 `phrase(calls)`（折叠的过程行里这一类调用的一句话，只用于非探索类，返回 null 就不写）；包根导出 `rendererLabel(renderer, call)`。`ChainSummary` 与 `TurnMetrics` 多了必填的 `phrases`（整轮收起后的摘要行也写这一句），自己构造它们的宿主要补 `phrases: []`。
+- 审批向导的卡片按 `PendingApprovalView.toolId` 认工具，`title` 与 `summary` 由宿主给：显示名撞名的工具（例如写设定与内置的写文件都叫 `write`）不再互相带着选，缺 `toolId` 时仍按显示名回退。
 
 ### 改动
 

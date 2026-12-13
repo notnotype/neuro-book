@@ -119,6 +119,56 @@ describe("一行的写法", () => {
     });
 });
 
+describe("按调用写标题与折叠行的一句", () => {
+    const view = (patch: Record<string, unknown>): ToolCallView => ({id: "c1", name: "w", toolId: "nbook.feedback.w", status: "success", args: {}, ...patch}) as unknown as ToolCallView;
+    const line = {tool: "nbook.feedback.w", presentation: "line" as const, title: "静态标题"};
+
+    it("实现给了 title：行标题按调用的状态、参数与结果的 details 取；返回 undefined 或抛错时退回声明的静态标题", () => {
+        const seen: unknown[] = [];
+        const cards = createToolCards(() => undefined);
+        cards.receiver().published?.(handle({declaration: line, implementation: () => ({title: (call: unknown) => {
+            seen.push(call);
+            const {status, args} = call as {status: string; args: {fail?: boolean; boom?: boolean}};
+            if (args.boom) throw new Error("坏了");
+            return args.fail ? undefined : `状态 ${status}`;
+        }})}) as never, undefined as never);
+        const [entry] = cards.entries.value;
+        const label = (call: ToolCallView) => (entry!.labelOf ? entry!.labelOf(call) : entry!.label);
+        expect(label(view({status: "denied"}))).toBe("状态 denied");
+        expect(label(view({args: {fail: true}}))).toBe("静态标题");
+        expect(label(view({args: {boom: true}}))).toBe("静态标题");
+        label(view({result: {text: "", truncated: false, details: {project: "p1"}}}));
+        expect(seen.at(-1)).toEqual({status: "success", args: {}, details: {project: "p1"}});
+    });
+
+    it("实现给了 phrase：折叠行那一句收到这些调用；undefined 或抛错时不写（null）", () => {
+        const cards = createToolCards(() => undefined);
+        cards.receiver().published?.(handle({declaration: line, implementation: () => ({phrase: (calls: readonly {args: {n?: number; boom?: boolean}}[]) => {
+            if (calls.some((call) => call.args.boom)) throw new Error("坏了");
+            return calls.length === 0 ? undefined : `共 ${String(calls.length)} 次`;
+        }})}) as never, undefined as never);
+        const [entry] = cards.entries.value;
+        expect(entry!.phrase?.([view({}), view({})])).toBe("共 2 次");
+        expect(entry!.phrase?.([])).toBeNull();
+        expect(entry!.phrase?.([view({args: {boom: true}})])).toBeNull();
+    });
+
+    it("都没给时登记项上没有 labelOf、phrase，行照旧", () => {
+        const cards = createToolCards(() => undefined);
+        cards.receiver().published?.(handle({declaration: line}) as never, undefined as never);
+        const [entry] = cards.entries.value;
+        expect([entry!.labelOf, entry!.phrase]).toEqual([undefined, undefined]);
+    });
+
+    it("card、line 的实现可以不给 load：生效、不带展开组件（画默认详情）；node 仍要 load", () => {
+        const reports: string[] = [];
+        const cards = createToolCards((code) => reports.push(code));
+        cards.receiver().published?.(handle({id: "nbook.feedback.bare", declaration: line, implementation: () => ({title: () => "标题"})}) as never, undefined as never);
+        expect(reports).toEqual([]);
+        expect(cards.entries.value.map((entry) => [entry.id, entry.detail, entry.node])).toEqual([["nbook.feedback.bare", undefined, undefined]]);
+    });
+});
+
 describe("卡片组件", () => {
     const call = {id: "c1", name: "feedback_draft", toolId: "nbook.feedback.feedback_draft"} as unknown as ToolCallView;
 

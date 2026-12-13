@@ -6,7 +6,7 @@
  */
 import {Collapsible, CollapsibleCard, CollapsibleRow} from "@notnotype/nb-ui/components";
 import type {AgentConversationContext, AgentConversationServices, ToolCallView} from "../../types";
-import {presentationOf, type AgentViewRegistry, type ToolRendererEntry} from "../../registry";
+import {presentationOf, rendererLabel, type AgentViewRegistry, type ToolRendererEntry} from "../../registry";
 import {childFiles, notableChildren, type ChainBlock, type ToolStep, type TurnStatus} from "../../conversation-turns";
 import {describeChain, describeChildren, formatDuration} from "../../process-summary";
 import {toolCallPhase} from "../../tool-status";
@@ -47,7 +47,7 @@ function rendererOf(step: ToolStep): ToolRendererEntry {
 function chainLabel(): string {
     const active = props.chain.active;
     if (active !== null) {
-        return `${text(rendererOf(active).label)} ${rendererOf(active).summary(active.call)}`.trim();
+        return `${text(rendererLabel(rendererOf(active), active.call))} ${rendererOf(active).summary(active.call)}`.trim();
     }
     return describeChain(props.chain.summary).parts.map(text).join(" · ");
 }
@@ -78,7 +78,7 @@ function cardSubtitle(step: ToolStep): string {
         const active = running ? children.findLast((child) => toolCallPhase(child.status) === "running") : undefined;
         if (active !== undefined) {
             const renderer = props.registry.resolveTool(active.name, active.toolId);
-            parts.push(`${text(renderer.label)} ${renderer.summary(active)}`.trim());
+            parts.push(`${text(rendererLabel(renderer, active))} ${renderer.summary(active)}`.trim());
         }
     }
     return parts.filter((part) => part !== "").join(" · ");
@@ -160,7 +160,7 @@ function cardStatus(step: ToolStep): "running" | "waiting" | "success" | "error"
                     <CollapsibleCard
                         :running-label="t('turn.running')"
                         :icon="rendererOf(entry).icon"
-                        :title="text(rendererOf(entry).label)"
+                        :title="text(rendererLabel(rendererOf(entry), entry.call))"
                         :subtitle="cardSubtitle(entry)"
                         :status="cardStatus(entry)"
                         :expanded="openSet.isOpen(entry.id)"

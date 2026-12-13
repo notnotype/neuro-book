@@ -14,13 +14,17 @@ const translator = createMinimalTranslator({catalogs: {[NB_AGENT_UI_NAMESPACE]: 
 const translate = (text: Text, locale: string) => translator.translate(text, locale);
 
 const chain = (overrides: Partial<ChainSummary>): ChainSummary => ({
-    steps: 0, filesRead: 0, filesChanged: 0, others: 0, failed: 0, thinking: false, messages: 1, ...overrides,
+    steps: 0, filesRead: 0, filesChanged: 0, others: 0, phrases: [], failed: 0, thinking: false, messages: 1, ...overrides,
 });
 
 /** 摘要由哪几句组成：目录的键（去掉 `process.` 前缀）与参数。措辞属于目录，不在这里锁。 */
 function parts(texts: Text[]): Array<[string, Readonly<Record<string, string | number>> | undefined]> {
     return texts.map((text) => (isTextRef(text) ? [text.key.replace("process.", ""), text.params] : [String(text), undefined]));
 }
+
+const metrics = (overrides: Partial<TurnMetrics>): TurnMetrics => ({
+    durationMs: null, steps: 0, requests: 0, failed: 0, filesRead: 0, filesChanged: 0, phrases: [], tokens: null, cost: null, usage: null, ...overrides,
+});
 
 describe("describeChain", () => {
     it("读和改写成同一句，其余操作另起一段", () => {
@@ -38,6 +42,13 @@ describe("describeChain", () => {
         expect(parts(describeChain(chain({steps: 2, others: 2})).parts)).toEqual([["actions", {count: 2}]]);
     });
 
+    it("渲染器给的一句并在文件数后面；“另有”在有话在前时才说", () => {
+        const said = "改了设定";
+        expect(parts(describeChain(chain({steps: 3, filesChanged: 1, phrases: [said], others: 1})).parts)).toEqual([["files.changed", {count: 1}], [said, undefined], ["others", {count: 1}]]);
+        expect(parts(describeChain(chain({steps: 2, phrases: [said, "查了设定"]})).parts)).toEqual([[said, undefined], ["查了设定", undefined]]);
+        expect(parts(describeChain(chain({steps: 2, phrases: [said], others: 1})).parts)).toEqual([[said, undefined], ["others", {count: 1}]]);
+    });
+
     it("什么都没有时退回“过程”，失败次数单独作为提醒", () => {
         const result = describeChain(chain({steps: 1, failed: 1}));
         expect(parts(result.parts)).toEqual([["fallback", undefined]]);
@@ -47,15 +58,17 @@ describe("describeChain", () => {
 
 describe("describeTurn", () => {
     it("以“过程”开头，写总操作次数、模型请求次数与读改文件数", () => {
-        const metrics = {steps: 14, requests: 6, filesRead: 7, filesChanged: 2, failed: 0} as TurnMetrics;
-        expect(parts(describeTurn(metrics).parts)).toEqual([["fallback", undefined], ["actions", {count: 14}], ["requests", {count: 6}], ["files.readChanged", {read: 7, changed: 2, count: 7}]]);
+        const turn = metrics({steps: 14, requests: 6, filesRead: 7, filesChanged: 2});
+        expect(parts(describeTurn(turn).parts)).toEqual([["fallback", undefined], ["actions", {count: 14}], ["requests", {count: 6}], ["files.readChanged", {read: 7, changed: 2, count: 7}]]);
+    });
+
+    it("渲染器给的几句话接在读改文件数后面", () => {
+        const turn = metrics({steps: 1, requests: 2, phrases: ["改了设定"]});
+        expect(parts(describeTurn(turn).parts)).toEqual([["fallback", undefined], ["actions", {count: 1}], ["requests", {count: 2}], ["改了设定", undefined]]);
     });
 });
 
 describe("describeUsage", () => {
-    const metrics = (overrides: Partial<TurnMetrics>): TurnMetrics => ({
-        durationMs: null, steps: 0, requests: 0, failed: 0, filesRead: 0, filesChanged: 0, tokens: null, cost: null, usage: null, ...overrides,
-    });
     const shown = (description: ReturnType<typeof describeUsage>) => description.parts.map((part) => [part.icon, translate(part.text, "zh-CN")]);
 
     it("用时写成分:秒，千以上的 token 写成 k；缓存读取为 0 时省略", () => {

@@ -528,6 +528,11 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         expect(below.text).toContain("星瑕 [人物]");
         const reverted = await run(AGENT_TOOL_IDS.write, {title: "撤回", revert: {revision: (created.details as {revision: string}).revision}});
         expect(reverted.text).toStartWith("作品：book｜已还原：");
+        // 写入与还原的成功结果在 details 里带被写的那本书的项目 id（输出 29），对话里的结果行拿它与窗口绑定的书比；读取的结果不带。
+        const projectOf = (result: {details?: unknown}): unknown => (result.details as {project?: unknown}).project;
+        expect(typeof projectOf(created)).toBe("string");
+        expect(projectOf(reverted)).toBe(projectOf(created));
+        expect(top.details).not.toHaveProperty("project");
         expect((await run(AGENT_TOOL_IDS.tree, {})).text).toContain("这一层没有条目");
         await close();
         const lonely = await scene(null);

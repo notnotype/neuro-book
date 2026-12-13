@@ -319,7 +319,7 @@ function writeTool(services: Services): AgentToolImplementation {
                 // 工具不要预览（请求里没有 `preview`），走不到这里。
                 if (outcome.kind === "preview") throw new Error("canon_write never previews");
                 return writtenReply(call, {revision: outcome.revision, version: outcome.version, repeated: outcome.repeated, groups: outcome.groups, ...(outcome.laterRecords === undefined ? {} : {laterRecords: outcome.laterRecords}), ...(valueNote === "" ? {} : {note: valueNote})});
-            }),
+            }, true),
         }),
     };
 }

@@ -1102,5 +1102,22 @@
         "join": ", ",
         "many": "{{n}} changes",
         "inBook": "In “{{book}}”: {{what}}"
+    },
+    "toolCard": {
+        "writeRunning": "Editing canon",
+        "writeDone": "Edited canon",
+        "writeDenied": "Canon not edited",
+        "writeFailed": "Canon edit failed",
+        "revertRunning": "Reverting canon",
+        "revertDone": "Reverted canon",
+        "revertDenied": "Canon not reverted",
+        "revertFailed": "Canon revert failed",
+        "readRunning": "Looking up canon",
+        "readDone": "Looked up canon",
+        "readDenied": "Canon not looked up",
+        "readFailed": "Canon lookup failed",
+        "createdEntries": "New entries",
+        "receipt": "See this change",
+        "receiptOther": "Revision {{revision}} (in another book)"
     }
 }
