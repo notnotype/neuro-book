@@ -1,0 +1,37 @@
+w00043 t36 第一段后端审查（S1 8a440b74d、S2 13328a5c8/a93905271，范围 84577c806..f2ebf6e01）
+实现 worktree HEAD 核对为 f2ebf6e01，故在其中跑了相关测试：tools-book、book-ref、bots scheme、agent-books、agent-books-session、agent-plot、files/schemes、nb-harness tools.test 全过（共约 130 条，0 失败）。实验文件在 /tmp/w00043-t36-impl-review/exp-backend/。
+
+[1] 重要（偏轻） 类别：模型可见文档与实现不一致
+位置：packages/neuro-book/src/plugins/canon/shared/agent-object-docs.ts:19
+现象：eval 对象说明（docs://eval，每个会话的模型都读）写“没写又没有所属的书抛 `no-project`，错误文字里列出已登记的作品”。S2 之后，没有所属作品的会话漏写 project，eval 里的 canon.* 方法在内核参数校验就抛 ToolCallError/invalid-arguments（测试 agent-books-session 里断言了 `ToolCallError/invalid-arguments`），文字是通用的“must have required properties project”，不带已登记的作品，no-project 只留给声明之外的入口。这段文字 diff 里没动。
+为什么是问题：模型照文档写 `catch (e) { if (e.code === 'no-project') … 去读登记表 }` 会永远不命中；而且“错误里会列出作品”这句让模型指望失败文字给它短名，实际没有，要自己去读 projects://。恰好是本次要改善的那个场景。
+如何核实：grep -n "no-project" packages/neuro-book/src/plugins/canon/shared/agent-object-docs.ts；对照 agent-books-session.test.ts:291 的 eval 嵌套用例。errors 表（READ_CODES）列的是各码的 details 形状，invalid-arguments 是内核通用码，不必加进去，只有这句文字过时。
+建议改法：改成“没写又没有所属的书时，调用在参数校验就被拒（invalid-arguments，文字指出缺 project），短名用 projects:// 列出”；`unknown-project` 那半句保留。同时核对 plot 的 eval 说明与 Spec canon/agent-tools 验收 7 是否有同样的旧说法（见 [5]）。
+
+[2] 建议 类别：测试缺口（Spec 验收 22 的“不给原因时一字不差”没有断言）
+位置：packages/neuro-book/src/plugins/files/（无新增用例）；计划 plan/tests.md 新增 2 写了“方案不给原因时文字与现在一字不差”，Spec permissions 验收 22 同。
+现象：S1 只改了 bots/backend/scheme.test.ts。files 目录的现有用例里，字面授权拒绝只用 toMatchObject({code}) 断言（schemes.test.ts:126、160、211、263、275 等），带原文的 toEqual 只有结构性拒绝那一条（schemes.test.ts:232-238，它不经 coded()）。所以把 coded() 改成“reason 为 undefined 时也写成 `code（）`”或“无 explain 的方案也拼点什么”，现有测试都不会挂。
+如何核实：grep -rn "：permission-denied" packages/neuro-book/src --include='*.test.ts'，只命中 agent/resources.test.ts:281（agent 自有方案，不经 MountedScheme）与 files/schemes.test.ts:232-238（结构性）。实施者的变异记录里 S1 四条都是“去掉原因”，没有“无原因方案被改动”这一类。
+建议改法：在 files/schemes.test.ts 加一条：无 explain 的方案（notesSpec）字面授权拒绝，四个出口（单个、批量、改名新位置、经链接）的 detail 逐字等于原来的 `<地址>：permission-denied`（经链接那条是 `（实际位置 …）：permission-denied`）。再加一条 explain 返回 "" 与返回 undefined 的用例，因为 coded() 对 "" 有单独分支。
+
+[3] 建议 类别：边界（explain 抛错把结构化拒绝变成异常）
+位置：packages/neuro-book/src/plugins/files/backend/mounted.ts:77-80（coded）
+现象：explain 的合同写“同步、不抛错”，但 coded() 没有 try/catch。实验（exp2.test.ts）：让 bots 方案的 explain 抛 Error('boom')，经 files.write 直接抛出 `Error: boom`（调用方拿不到 {ok:false, code}），经浏览器远程合同变成 `{code:"provider-error", detail:"提供方执行失败"}`。写入没有发生（头像仍在），所以是失败即关，不是安全问题。
+为什么是问题：授权回调是第三方插件可以注册的合同；原因文字只是辅助信息，不该让一条本来就是拒绝的结果变成异常或换码（模型看到的 permission-denied 变 provider-error，会重试或误判）。authorize 自己抛错的结果同理，但 authorize 是判定本身，explain 不是。
+建议改法：coded() 里 try { spec.explain?.(...) } catch { 取 undefined }，必要时 report 一次诊断。加一条 explain 抛错时仍得 permission-denied 的用例。成本很低；若认为插件作者自负其责，也可记为已知限制。
+
+[4] 建议 类别：测试强度（“有所属作品声明一字不差”只用了部分匹配）
+位置：packages/neuro-book/src/plugins/agent/backend/tools-book.test.ts 的“有所属作品”用例；agent-books-session.test.ts 的“有所属作品的会话里声明不变”用例
+现象：①bound 声明用 toMatchObject({version:"2", parameters:{required:["names"]}}) 断言，是子集匹配：若实现给有书会话多挂了一个字段、或把 properties 改了，仍通过。更合适的是对注册表里的原声明做 toEqual（tools.all().get(id) 的 version 与 parameters 与 forSession 结果逐字相等）。②真实 agent 运行时没有任何用例读 toolsAnnounced 或 tools-changed：有书会话“不多出 tools-changed”只由 nb-harness 的假工具用例和 forSession 的假声明用例间接保证，真实的 agent.ts 传 context 进 forSession 这一跳（agent.ts:315）、与真实 canon 声明的版本（2、3、4 与 +book）没有在日志里验过。grep "toolsAnnounced\|+book" 在 neuro-book/src 的测试里只命中 tools-book.test 与 book-ref.test。
+如何核实：我对 21 个真实声明（canon 4+11、plot 6）跑了 requireBook（decl.test.ts）：全部 hasProp、book=true、缺 project 时 Value.Check 为 false，版本都是原版本加 +book，所以当前实现没问题；风险只在将来有人改 agent.ts:315 的传参（比如又把 context 换成别的对象）时测试不挂。
+建议改法：在 agent-books-session.test.ts 的有书用例里读一次 session.path() 里的 toolsAnnounced，断言 nbook.canon.write 的 version 是 "4"（无书的用例断言 "4+book"），并断言没有 notice code=tools-changed。
+
+[5] 建议 类别：Spec 自相矛盾（实现取了其中一边）
+位置：docs/specs/canon/agent-tools.md 验收 7（7bd801f89 里改成“得 invalid-arguments，文字列出已登记的作品、不含项目 id”）vs docs/specs/agent/permissions.md 7bd801f89 新增的已知限制行“第一次失败的文字是通用的参数错误，不带已登记的书”
+现象：同一个提交里两处对“漏写 project 的失败文字有没有已登记作品”说法相反。实现是后者（agent-books-session.test.ts 只断言文字含 “project” 且不含项目 id；已登记清单只在 withBook 的 no-project 路径里，那条路径现在到不了）。
+建议改法：晋升前把 canon/agent-tools 验收 7 的“文字列出已登记的作品”删掉。
+
+[6] 建议 类别：测试覆盖名实不符（S1）
+位置：packages/neuro-book/src/plugins/bots/backend/scheme.test.ts 新 describe“拒绝写出原因”第一条
+现象：测试名写“头像、根下新建、别的会话写”，函数体里没有“根下新建”：五个断言是覆盖头像、别的会话写 memory/a.md、批量删头像、改名到 avatar-user.png、经链接写头像；根下新文件（如 bots://lyra/new.md）和 path==="" 的“挂载点本身不能改动”分支都没断言。plan/tests.md 明确列了“写 bot 根下新文件”。我用实验补跑了这两条（exp1.test.ts）：new.md 得 `permission-denied（bot 的目录里只能写 persona.md 与 memory/ 下的文件，头像在设置页“Bot”里改）`，删挂载点得 `bots://lyra/：permission-denied（挂载点本身不能改动）`，行为是对的，只是没人测。另一处小的：别的会话写头像时给的是“只有 bot lyra 自己的主对话能写它的目录，当前会话只能读”，会让模型以为换成主对话就能写头像（其实主对话也不能写）；可在这条原因后补一句或在写入落到非 persona/memory 的路径时仍给“头像在设置页改”。
+建议改法：补两个断言（根下新文件、挂载点本身）；原因文字的措辞按需。
