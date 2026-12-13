@@ -44,22 +44,24 @@ const line = computed(() => {
 </script>
 
 <template>
-    <Transition name="acv-retry">
-        <div
-            v-if="current !== null"
-            class="acv-retry"
-            role="status"
-            data-retry-notice
-            :data-attempt="view?.attempt"
-            :data-max="view?.max"
-            :data-phase="phase"
-        >
-            <span class="i-lucide-loader-circle animate-spin acv-retry__icon" aria-hidden="true" />
-            <!-- 读屏只读原因：整句里的秒数每秒变，不该每秒播报 -->
-            <span class="acv-retry__cause">{{ cause }}</span>
-            <span class="acv-retry__line" aria-hidden="true">{{ line }}</span>
-        </div>
-    </Transition>
+    <!-- 播报区常驻：读屏对“带着文字一起插进来的”播报区不播，所以区在这一轮运行期间一直挂着，里面的一行出现时才有文字可播 -->
+    <div class="acv-retry-region" role="status">
+        <Transition name="acv-retry">
+            <div
+                v-if="current !== null"
+                class="acv-retry"
+                data-retry-notice
+                :data-attempt="view?.attempt"
+                :data-max="view?.max"
+                :data-phase="phase"
+            >
+                <span class="i-lucide-loader-circle animate-spin acv-retry__icon" aria-hidden="true" />
+                <!-- 读屏只读原因：整句里的秒数每秒变，不该每秒播报 -->
+                <span class="acv-retry__cause">{{ cause }}</span>
+                <span class="acv-retry__line" aria-hidden="true">{{ line }}</span>
+            </div>
+        </Transition>
+    </div>
 </template>
 
 <style scoped>
@@ -69,6 +71,8 @@ const line = computed(() => {
     align-items: center;
     gap: 6px;
     min-width: 0;
+    /* 与内容同缩进，紧跟在结果下面；缩进量由所在的轮次给，单独挂载时没有这个变量，外边距按零算。边距放在这一行上，播报区空着时不占位。 */
+    margin: 6px 0 0 var(--nb-agent-block-indent);
     color: var(--status-warning);
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;

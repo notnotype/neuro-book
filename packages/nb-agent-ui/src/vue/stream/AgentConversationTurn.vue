@@ -345,7 +345,7 @@ function bare(message: UserMessageView): boolean {
             </div>
 
             <!-- 等重发的一行：自己读 ctx.now，所以这一轮的 now 计算量不必随秒变。是否可见由它按 run.retry 定。 -->
-            <AgentRetryNotice v-if="props.latest && turn.status === 'running'" class="acv-retry-line" :ctx="props.ctx" />
+            <AgentRetryNotice v-if="props.latest && turn.status === 'running'" :ctx="props.ctx" />
 
             <!-- 轮末汇总：改动文件靠左、用量靠右，同一行放不下时用量折到下一行 -->
             <footer v-if="turn.changedFiles.length > 0 || usage.parts.length > 0" class="acv-turn-end">
@@ -569,11 +569,6 @@ function bare(message: UserMessageView): boolean {
 .acv-stopped__icon {
     width: 12px;
     height: 12px;
-}
-
-/* 重发行与内容同缩进，紧跟在结果下面。 */
-.acv-retry-line {
-    margin: 6px 0 0 var(--nb-agent-block-indent);
 }
 
 .acv-turn-end {

@@ -41,7 +41,8 @@ describe("AgentRetryNotice", () => {
     it("等待：原因、几秒后重发、第几次；秒数随 ctx.now 减，向上取整，到点后停在 0", async () => {
         const view = mountNotice(running(busy, 10_000));
         const root = view.wrapper.get("[data-retry-notice]");
-        expect(root.attributes()).toMatchObject({role: "status", "data-attempt": "2", "data-max": "5", "data-phase": "waiting"});
+        expect(root.attributes()).toMatchObject({"data-attempt": "2", "data-max": "5", "data-phase": "waiting"});
+        expect(root.element.closest("[role=status]")).not.toBeNull();
         expect(root.get(".acv-retry__line").text()).toBe("模型服务繁忙（503），3 秒后重发（第 2/5 次）");
         await view.set(running(busy, 11_200));
         expect(view.wrapper.get(".acv-retry__line").text()).toBe("模型服务繁忙（503），2 秒后重发（第 2/5 次）");
@@ -74,6 +75,21 @@ describe("AgentRetryNotice", () => {
         expect(view.wrapper.find("[data-retry-notice]").exists()).toBe(false);
         await view.set(running(busy, 10_000));
         expect(view.wrapper.find("[data-retry-notice]").exists()).toBe(true);
+        view.wrapper.unmount();
+    });
+
+    it("播报区常驻：没有那一行时区已经在、是空的；那一行出现、消失都在同一个区里，区的节点不换", async () => {
+        const view = mountNotice(running(undefined, 10_000));
+        const region = view.wrapper.get("[role=status]");
+        expect(region.find("[data-retry-notice]").exists()).toBe(false);
+        expect(region.text()).toBe("");
+        await view.set(running(busy, 10_000));
+        expect(view.wrapper.get("[role=status]").element).toBe(region.element);
+        expect(region.get("[data-retry-notice]").exists()).toBe(true);
+        await view.set(running(null, 10_000));
+        await flushPromises();
+        expect(view.wrapper.get("[role=status]").element).toBe(region.element);
+        expect(region.find("[data-retry-notice]").exists()).toBe(false);
         view.wrapper.unmount();
     });
 

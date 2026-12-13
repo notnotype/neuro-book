@@ -19,7 +19,7 @@ type AgentRetryNoticeProps = {
 };
 ```
 
-没有 emits、插槽和 expose。未声明的 attribute、`class` 与 `style` 落到根节点。
+没有 emits、插槽和 expose。未声明的 attribute、`class` 与 `style` 落到根节点（常驻的播报区，不是那一行）。
 
 ## 状态
 
@@ -27,21 +27,23 @@ type AgentRetryNoticeProps = {
 
 | 状态 | 条件 | 画法 |
 |---|---|---|
-| 隐藏 | `retry` 为 null，或 `retry.cause` 为 null（压缩、审批的请求在重发，或原因还没到） | 不画，没有根节点 |
+| 隐藏 | `retry` 为 null，或 `retry.cause` 为 null（压缩、审批的请求在重发，或原因还没到） | 不画那一行；常驻的播报区仍在，是空的，不占位 |
 | 等待 | `retry.resumeAt` 不为 null | “原因，N 秒后重发（第 a/m 次）”，N 每秒随 `ctx.now` 减 |
 | 在途 | `retry.resumeAt` 为 null | “原因，正在重发（第 a/m 次）” |
 
-等待与在途是同一个根节点内换文字，不卸载、不重新播放淡入：这一行从第一次重发起一直留到这一轮有结果（第一个流式增量、收口或停止，由适配器清掉 `retry`），所以请求在途时不闪、气泡高度不跳。刷新重连后按快照恢复。
+等待与在途是同一行内换文字，不卸载、不重新播放淡入：这一行从第一次重发起一直留到这一轮有结果（第一个流式增量、收口或停止，由适配器清掉 `retry`），所以请求在途时不闪、气泡高度不跳。刷新重连后按快照恢复。
 
-过渡：出现与消失只淡入淡出，`opacity` 用 `--motion-base` 与 `--ease-layout`，没有位移，首次挂载时（`retry` 已经有值）不播入场。减弱动效下直接出现与消失（`transition: none`）。转圈图标用 nb-ui 的 `animate-spin`，与别处的进行中图标一致。
+过渡：这一行出现与消失只淡入淡出，`opacity` 用 `--motion-base` 与 `--ease-layout`，没有位移，首次挂载时（`retry` 已经有值）不播入场。减弱动效下直接出现与消失（`transition: none`）。转圈图标用 nb-ui 的 `animate-spin`，与别处的进行中图标一致。
+
+淡出只在组件仍挂着、`retry` 变 null 时有（例如下一条回复开始）。运行收口或停止时，`AgentConversationTurn` 随这一轮不再运行把整个组件卸载，这一行没有淡出，直接让位给随后出现的错误块或结果；不另加机制。
 
 ## 可达性
 
-根节点 `role="status"`。可见文字整体 `aria-hidden`，读屏只读原因一句（隐藏的文字节点），所以只在这一行出现和原因变化时播报，每秒的秒数与次数不播。秒数与次数用 `tabular-nums`，数字变宽时文字不抖。提醒色是 `--status-warning`，状态同时由转圈图标与文字表达，不只靠颜色。
+根节点是常驻的播报区（`role="status"`），这一轮在运行期间一直挂着，那一行在里面出现与消失。播报区若随内容一起插入，多数读屏不会播第一次出现的文字，所以区先挂着、内容后到。那一行里可见文字整体 `aria-hidden`，读屏只读原因一句（隐藏的文字节点），所以只在这一行出现和原因变化时播报，每秒的秒数与次数不播。秒数与次数用 `tabular-nums`，数字变宽时文字不抖。提醒色是 `--status-warning`，状态同时由转圈图标与文字表达，不只靠颜色。
 
 ## 数据属性
 
-根节点带 `data-retry-notice`，以及 `data-attempt`、`data-max`（数字）与 `data-phase`（`waiting` 或 `sending`），供 e2e 与 Lab 读取。
+那一行带 `data-retry-notice`（隐藏时页面上没有这个节点），以及 `data-attempt`、`data-max`（数字）与 `data-phase`（`waiting` 或 `sending`），供 e2e 与 Lab 读取。
 
 ## 隐藏通道理由
 
