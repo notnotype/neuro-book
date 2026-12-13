@@ -2,11 +2,13 @@
 
 import type {Database} from "bun:sqlite";
 
+import {FIRST_INCLUDED_AT_SQL} from "../first-included";
 import type {IndexedBan, IndexedPlugin, IndexedVersion} from "./index-file";
 
 interface VersionRow {
     readonly plugin_id: string;
     readonly publisher: string;
+    readonly repo_path: string | null;
     readonly first_included_at: number | null;
     readonly version: string;
     readonly info_json: string;
@@ -22,16 +24,16 @@ export function readIndexInput(db: Database, urlOf: (row: {readonly pluginId: st
 } {
     const rows = db
         .query<VersionRow, []>(
-            `SELECT v.plugin_id, p.publisher, p.first_included_at, v.version, v.info_json, v.asset_url, v.hosted_sha256, v.included_at
+            `SELECT v.plugin_id, p.publisher, p.repo_path, ${FIRST_INCLUDED_AT_SQL} AS first_included_at, v.version, v.info_json, v.asset_url, v.hosted_sha256, v.included_at
              FROM versions v JOIN plugins p ON p.id = v.plugin_id
              WHERE v.state = 'included' AND p.delisted = 0`,
         )
         .all();
-    const plugins = new Map<string, {id: string; publisher: string; firstIncludedAt: number; versions: IndexedVersion[]}>();
+    const plugins = new Map<string, {id: string; publisher: string; repositoryPath: string | null; firstIncludedAt: number; versions: IndexedVersion[]}>();
     for (const row of rows) {
         let plugin = plugins.get(row.plugin_id);
         if (plugin === undefined) {
-            plugin = {id: row.plugin_id, publisher: row.publisher, firstIncludedAt: row.first_included_at ?? row.included_at, versions: []};
+            plugin = {id: row.plugin_id, publisher: row.publisher, repositoryPath: row.repo_path, firstIncludedAt: row.first_included_at ?? row.included_at, versions: []};
             plugins.set(row.plugin_id, plugin);
         }
         plugin.versions.push({

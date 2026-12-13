@@ -5,7 +5,7 @@
  */
 
 import {NEUROBOOK_DISTRIBUTION} from "@notnotype/nb-plugin-format/neurobook";
-import {compareVersions} from "@notnotype/nb-plugin-format/package";
+import {compareVersions, readCategories, readKeywords} from "@notnotype/nb-plugin-format/package";
 import {MARKET_LIMITS} from "@notnotype/nb-site-market-contract/constants";
 
 /** 版本项写进索引的形状：包说明去掉 `schema` 与 `file`，加 `url` 与 `publishedAt`。 */
@@ -20,6 +20,8 @@ export interface IndexedVersion {
 export interface IndexedPlugin {
     readonly id: string;
     readonly publisher: string;
+    /** 市场钉住的来源 `owner/repo`；还没读到过仓库时为 null。 */
+    readonly repositoryPath: string | null;
     readonly firstIncludedAt: number;
     readonly versions: readonly IndexedVersion[];
 }
@@ -83,13 +85,20 @@ function pluginEntry(plugin: IndexedPlugin & {readonly sorted: readonly IndexedV
         versions.push(entry);
     }
     const head = plugin.sorted[0]!.info;
+    // 分类按部署的这一版表再筛一次，表里删掉的分类随之消失；标签存下时已规范过，再读一遍不改变结果，也防住以后改了规则的旧数据。
+    const categories = readCategories(head.categories).values;
+    const keywords = readKeywords(head.keywords).values;
     return {
         id: plugin.id,
         displayName: head.displayName,
         description: head.description,
         license: head.license,
-        repository: head.repository,
+        // 钉住的来源，不是作者包说明里自填的值（输出 32）；版本项里的仍是包说明原样。
+        ...(plugin.repositoryPath === null ? {} : {repository: `https://github.com/${plugin.repositoryPath}`}),
         publisher: {name: plugin.publisher},
+        firstIncludedAt: new Date(plugin.firstIncludedAt).toISOString(),
+        ...(categories.length === 0 ? {} : {categories}),
+        ...(keywords.length === 0 ? {} : {keywords}),
         versions,
         ...(versions.length < plugin.sorted.length ? {olderVersionsOmitted: true} : {}),
     };
