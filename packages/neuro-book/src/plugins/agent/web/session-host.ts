@@ -58,6 +58,8 @@ export const RELEASE_DELAY_MS = 30_000;
 /** 切走的会话至多记这么多个的向导与停靠区状态。 */
 const KEPT_UI_STATES = 20;
 const TICK_MS = 1_000;
+/** 提醒的动作被服务端受理后，提醒还没消失就放开忙碌的时限（`actOnReminder`）。 */
+const REMINDER_BUSY_LIMIT_MS = 15_000;
 
 /** 发出去、结果还没定的一句话：重发用同一个指令 id 和同一份附件，明确被拒时 `restore` 把附件放回输入框。 */
 /**
@@ -1714,15 +1716,17 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     let pendingContextCommand: {readonly session: string; readonly name: "reload" | "clear"; readonly commandId: string} | null = null;
     /**
      * `fromInput` 为假（状态栏提醒的动作）时不碰输入框：成功不清草稿，被拒也不把 `/reload` 放回去，只给与命令相同的通知文字
-     * （输出 65、74）；输入框里正写着的话不受影响。
+     * （输出 65、74）；输入框里正写着的话不受影响。结果未知时的说明按入口写（键入的让人再执行命令，点按钮的让人再点按钮）。
+     * 两个入口共用 `pendingContextCommand`：点按钮结果未知后再键入 `/reload`（或反过来）复用同一个指令 id，服务端其实受理过的
+     * 按受理记录重放，不写第二条线。交回“服务端受理了”与否：受理了动作才算做出去了。
      */
-    async function contextCommand(name: "reload" | "clear", fromInput = true): Promise<void> {
+    async function contextCommand(name: "reload" | "clear", fromInput = true): Promise<boolean> {
         const target = current;
         notice = null;
         if (target === null) {
             notice = agentText(name === "reload" ? "conversation.reload.noSession" : "conversation.clear.noSession");
             bump();
-            return;
+            return false;
         }
         if (fromInput) setDraft("");
         bump();
@@ -1732,10 +1736,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const result = await runBuiltin(target, name, "", id);
         const unknown = !result.ok && UNKNOWN_OUTCOME.has(result.code);
         if (!unknown && pendingContextCommand?.commandId === id) pendingContextCommand = null;
-        if (current !== target) return;
-        if (result.ok) return;
+        if (current !== target) return result.ok;
+        if (result.ok) return true;
         if (unknown) {
-            notice = agentText(name === "reload" ? "conversation.reload.unknown" : "conversation.clear.unknown");
+            notice = agentText(name === "reload" ? (fromInput ? "conversation.reload.unknown" : "conversation.reload.unknownAction") : "conversation.clear.unknown");
         } else {
             if (fromInput) setDraft(`/${name}`);
             const keys = name === "reload" ? RELOAD_REJECT_KEYS : CLEAR_REJECT_KEYS;
@@ -1743,35 +1747,79 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             notice = key === undefined ? agentText("conversation.history.failed", {code: result.code}) : agentText(key);
         }
         bump();
+        return false;
     }
 
-    /** 状态栏提醒的动作在进行中：同一块不重复触发，按钮显示忙碌（输出 74）。 */
-    let reminderRunning = false;
-    /** 提醒的动作（输出 74）：现在只有“重新载入”，走与 `/reload` 同一条宿主命令，日志里留下的一样；运行中被拒时给命令的通知文字。 */
+    /**
+     * 状态栏提醒的动作在进行中（输出 74）：按“会话与提醒”记，不是宿主全局一个布尔：人设提醒的 id 在各 bot 之间相同，一个会话里的
+     * 重新载入在飞着，不能让另一个会话的同 id 提醒显示忙碌、点击被吞。忙碌从点下去一直留到这条提醒从归属插件的数组里消失（重新读取
+     * 之后人设对上了）；服务端不受理（被拒、结果未知）时马上放开；受理了而提醒一直不消失（又改了人设、检查没回来）到时限也放开，
+     * 并说明没有生效。
+     */
+    interface ReminderBusy {
+        readonly session: string;
+        readonly owner: SessionOwner;
+        readonly id: string;
+        cancel: (() => void) | null;
+    }
+    const reminderBusy = new Map<string, ReminderBusy>();
+    const busyKey = (session: string, id: string): string => `${session}\u0000${id}`;
+    /** `reminderBusy` 不是响应式的：增减时碰一下，监视提醒消失的 `watch` 才重新读。 */
+    const busyEpoch = ref(0);
+    function settleBusy(entry: ReminderBusy): void {
+        entry.cancel?.();
+        if (reminderBusy.get(busyKey(entry.session, entry.id)) === entry) reminderBusy.delete(busyKey(entry.session, entry.id));
+        busyEpoch.value += 1;
+        bump();
+    }
     async function actOnReminder(id: string): Promise<void> {
         const target = current;
-        if (target === null || reminderRunning) return;
-        const reminder = remindersOf(target).find((item) => item.id === id);
+        if (target === null || target.owner === null || target.owner === undefined) return;
+        const key = busyKey(target.id, id);
+        if (reminderBusy.has(key)) return;
+        const reminder = remindersFor(target.owner).find((item) => item.id === id);
         if (reminder?.action === undefined) return;
-        reminderRunning = true;
+        const entry: ReminderBusy = {session: target.id, owner: target.owner, id, cancel: null};
+        reminderBusy.set(key, entry);
+        busyEpoch.value += 1;
         bump();
-        try {
-            await contextCommand("reload", false);
-        } finally {
-            reminderRunning = false;
-            bump();
+        const accepted = await contextCommand("reload", false);
+        // 等待期间提醒已经消失（或被限时放开）：不再有忙碌可言。
+        if (reminderBusy.get(key) !== entry) return;
+        if (!accepted || disposed) {
+            settleBusy(entry);
+            return;
         }
+        entry.cancel = deps.schedule(() => {
+            entry.cancel = null;
+            if (reminderBusy.get(key) !== entry) return;
+            settleBusy(entry);
+            if (current?.id === entry.session) {
+                notice = agentText("conversation.reload.noEffect");
+                bump();
+            }
+        }, REMINDER_BUSY_LIMIT_MS);
     }
-    /** 这个会话的归属插件此刻给的提醒；提供者抛错时记诊断、当作没有（提醒只是提示，不让对话打不开）。 */
-    function remindersOf(target: Current): readonly OwnerReminder[] {
-        if (target.owner === null || target.owner === undefined || deps.owners?.reminders === undefined) return [];
+    /** 同一个提供者的同一个错误只记一次诊断（`remindersFor` 在计算里调用，流式输出每一块都会重算）；提供者恢复后再出错再记。 */
+    const reportedReminderFailure = new Map<string, string>();
+    /** 这个归属的提醒此刻有哪些；提供者抛错时记诊断、当作没有（提醒只是提示，不让对话打不开）。 */
+    function remindersFor(owner: SessionOwner): readonly OwnerReminder[] {
+        if (deps.owners?.reminders === undefined) return [];
+        const ownerKey = `${owner.plugin}\u0000${owner.id}`;
         try {
-            return deps.owners.reminders(target.owner);
+            const reminders = deps.owners.reminders(owner);
+            reportedReminderFailure.delete(ownerKey);
+            return reminders;
         } catch (error) {
-            deps.report("conversation-reminders-failed", `reminders of ${target.owner.plugin}/${target.owner.id}: ${error instanceof Error ? error.message : String(error)}`);
+            const message = error instanceof Error ? error.message : String(error);
+            if (reportedReminderFailure.get(ownerKey) !== message) {
+                reportedReminderFailure.set(ownerKey, message);
+                deps.report("conversation-reminders-failed", `reminders of ${owner.plugin}/${owner.id}: ${message}`);
+            }
             return [];
         }
     }
+    const remindersOf = (target: Current): readonly OwnerReminder[] => target.owner === null || target.owner === undefined ? [] : remindersFor(target.owner);
 
     /** `sessionId`：事项所在的会话（停靠区里后代的事项）；缺省是当前会话。 */
     async function resolveInput(id: string, resolutions: {kind: "approval"; decision: "allow" | "allow-session" | "allow-always" | "deny"; note?: string} | {kind: "mode-switch"; answer: {approved: boolean; approvalMode?: string; note?: string}} | {kind: "question"; answer: {text: string; data: {answers: unknown}}}, sessionId?: string): Promise<void> {
@@ -2463,7 +2511,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const hostReminders = target === null ? [] : remindersOf(target).map((item): HostReminderView => ({
             id: item.id,
             text: item.text,
-            ...(item.action === undefined ? {} : {action: {label: item.action.label, ...(run !== undefined && run.status !== "idle" ? {disabled: true} : {}), ...(reminderRunning ? {busy: true} : {})}}),
+            ...(item.action === undefined ? {} : {action: {label: item.action.label, ...(run !== undefined && run.status !== "idle" ? {disabled: true} : {}), ...(reminderBusy.has(busyKey(target.id, item.id)) ? {busy: true} : {})}}),
         }));
         const warnCost = deps.warnCost();
         const models = deps.models();
@@ -2600,6 +2648,18 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         if (current !== null) captureUnread(current);
     }, {flush: "sync"});
 
+    // 提醒从归属插件的数组里消失（重新读取之后人设对上了、检查结果回来）：那一块的忙碌到此为止。提醒消失再出现算新的一次，不带着旧的忙碌。
+    const stopWatchingReminders = watch(() => {
+        void busyEpoch.value;
+        return [...reminderBusy.values()].filter((entry) => !remindersFor(entry.owner).some((item) => item.id === entry.id)).map((entry) => busyKey(entry.session, entry.id)).join("\u0001");
+    }, (gone) => {
+        if (gone === "") return;
+        for (const key of gone.split("\u0001")) {
+            const entry = reminderBusy.get(key);
+            if (entry !== undefined) settleBusy(entry);
+        }
+    }, {flush: "sync"});
+
     return {
         ctx,
         sessionId,
@@ -2667,6 +2727,9 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             disposed = true;
             stopWatchingModels();
             stopWatchingSeen();
+            stopWatchingReminders();
+            for (const entry of reminderBusy.values()) entry.cancel?.();
+            reminderBusy.clear();
             generation += 1;
             cancelRelease?.();
             closeCurrent();
