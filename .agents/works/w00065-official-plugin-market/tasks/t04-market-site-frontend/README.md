@@ -56,9 +56,8 @@ Opus 自由设计两个方向（稿在评审板 `r2/` 里）。答复：
 
 ## 当前状态
 
-设计已定（第 1、2 轮）。前置：t08（公开目录接口、分类表、精选表、字段补充）先写 Spec 与计划。
+2026-12-13：t08 已合入，接口都就绪。实施计划 [plan.md](plan.md)（细节 `plan/details.md`）写好并经设计审查（Sonnet，`evidences/design-review.txt`：阻断 1、重要 9、建议 3，已按审查改计划；取舍记在待确认第 24 条）。下一步写 `site.market-web` Spec（planned）并设计审查，再开第 1 片。
 
 ## 下一步
 
-1. t08：写 Spec 草案（公开目录接口、分类固定表草案交开发者改、精选及管理接口、首次收录时刻、管理区三个列表、`PluginSummary` 版本计数、`nextManualCheckAt`、索引 `repository` 改写钉住来源），再出实施计划与审查。
-2. t04：t08 合同定下后写实施计划（前端包 `nb-site-market-web`）。
+切片 0 到 5 照计划；e2e 分三段派 Sonnet `coder`。

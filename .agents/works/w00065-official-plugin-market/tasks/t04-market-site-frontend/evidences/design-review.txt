@@ -1,0 +1,166 @@
+w00065 t04 实施计划设计审查报告（只读；审查对象 plan.md，2026-12-13）
+
+==== 发现清单（编号、严重程度、一句话、位置） ====
+F1  阻断  插件 id 含点，`/plugins/:id`、`/console/plugins/:id` 被服务端 `web.ts` 当“带扩展名的文件”回 404，深链接与刷新全坏（已用真实 createWebHandler 复现）。位置：plan.md 33、40、42 行；nb-site-server/src/web.ts 221 行
+F2  重要  “摘要行与定高卡片移进外壳”要动外壳包的封闭子目录名单、导出、文案改 props、类名与定位点改前缀，牵动小说站 85 处 e2e 与 dom 选择器，却没写；第 1 片的“不变绿就不继续”没有后路。位置：plan.md 54 到 56、72 行
+F3  重要  新包守卫与产物漏项：合同类型导入与小说站守卫不兼容、nb-layout 不在许可名单、没写路由分块与入口体积、没写 legal-manifest.json。位置：plan.md 24、32、60 行
+F4  重要  公开页顶栏：评审稿画的是登录态头像菜单，计划却写“公开页不读 /me”，二选一没选。位置：plan.md 45、46、86 行
+F5  重要  失败路径只写 401：consent_required、account_banned、unavailable、写操作中途过期、登录重定向环、退出登录、/meta 全没有。位置：plan.md 45 行
+F6  重要  管理员的撤下、下架、释放登记在八个分区里没有入口（评审稿的“插件查询”区被丢了）。位置：plan.md 42、43、75 行
+F7  重要  待批准队列与精选板和合同有七处对不上（批准无理由、先批来源、拒绝逐版本、队列无显示名、候选来源、翻页 anchor、撤下与下架理由）。位置：plan.md 48 到 51 行
+F8  重要  “精选为空整块不画且不位移”与“首页并行读三块各自画”不能同时成立，验收也测不出。位置：plan.md 37、46、85 行
+F9  重要  搜索与翻页对每分钟 120 次限流的影响没设计（提交式或防抖、取消在途请求、429 呈现、查询串稳定排序）。位置：plan.md 39、46 行
+F10 重要  切片与测试顺序会返工：没有先写 planned Spec 的一片；e2e 全在第 5 片；窄屏最后；第 1 片捆三件事；data-* 太少；真实服务端回退无测试。位置：plan.md 62 到 78、80 到 88、96 行
+F11 建议  宋体标题在 CSP 下无冲突，但汉字靠系统宋体，要写回退与已知限制；Fraunces 125 KB 计入体积；新包抄 woff2 不内联配置。位置：plan.md 14、101 行
+F12 建议  精选板即时提交还是批量没定；SortableList 已含键盘路径；空槽不是它的概念；编辑语按码位计数。位置：plan.md 21、49 行
+F13 建议  遗漏：标题与 noindex、未找到页、翻页越界、复制回退、控制台未用到的合同字段（checkError 等）、空态、侧栏徽标含义、时间显示、键盘逐页。位置：plan.md 33 到 52 行
+数量：阻断 1，重要 9，建议 3，共 13。
+
+==== 论证（按核实顺序追加；开头的清单在收尾时补到文件最前面） ====
+
+[F1] 阻断：插件 id 含点，`/plugins/:id`、`/console/plugins/:id` 被 `web.ts` 当成“要文件”回 404，深链接与刷新都打不开
+位置：plan.md 第 33、40、42 行；`packages/nb-site-server/src/web.ts` 末段（`if (extname(decoded.at(-1)!) !== "") return notFound(headers)`）
+现象：计划说“服务端对非保留前缀回退到 index.html”，并把详情页路径定成 `/plugins/:id`。插件 id 是 `publisher.name`（`docs/specs/runtime/plugin-manifest.md` 第 49 行），最后一段必然带点。`web.ts` 对“最后一段带扩展名”的路径在找不到文件时直接回 404，不交给 index.html。
+核实：用真实的 `createWebHandler`（临时目录里只有 index.html）跑了一遍：
+  /plugins/acme.notes -> 404
+  /console/plugins/acme.notes -> 404
+  /plugins/acme-notes -> 200；/publishers/acme、/plugins、/categories、/console、/admin、/admin/featured -> 200
+也就是说只有带点的两类地址坏，其余路径计划的判断是对的。
+为什么是问题：详情页是市场的主页面，别人分享的链接、刷新、搜索引擎入口、`nbook://` 之外的所有直达都会 404；只有应用内 `router.push` 的客户端跳转能到（不经服务端），所以 dev 服务与 Playwright 里用 Vite 回退很可能全绿（推断：Vite 的 SPA 回退对带扩展名的路径是否放行未核实，但假接口 e2e 不经 `web.ts`，必然测不到）。
+建议改法（任选，写进计划与 Spec）：
+  a. 路由改成 `/plugins/:publisher/:name`（对应 `MARKET_PATHS` 里的 id 拆成两段，发布者名与插件名各自不含点），控制台同理 `/console/plugins/:publisher/:name`；零服务端改动。
+  b. 或改 `web.ts` 放过这两个前缀（要改 `site.operations` 输出 12 与它的测试，影响面比 a 大，且计划声明“不改服务端”）。
+  c. 无论哪种，第 1 片的验证加一条：用真实 `createWebHandler` 或 `market-surface.test.ts` 对 `/plugins/<含点 id>` 要 200，并在 e2e 里放一条经 `nb-site-server` 构建产物（不是 Vite）的直达用例。
+
+[F2] 重要：“摘要行与定高卡片移进外壳包，卡片里依赖小说的部分用插槽传入”没写清要动哪些边界，第 1 片的验证也兜不住
+位置：plan.md 第 54 到 56 行、第 72 行；`packages/nb-site-shell/tests/boundary.test.ts`、`packages/nb-site-shell/AGENTS.md`、`packages/nb-site-shell/package.json`、`packages/nb-site-novels-web/src/components/discover/DiscoverCard.vue`、`DiscoverSummaryRow.vue`
+现象与核对：
+  1. 外壳包的子目录与导出是封闭名单：`boundary.test.ts` 的 `SECTIONS = ["appearance","brand","shell","transition"]`，第二条用例要求“子目录与名单一一对应：新开的子目录要先写进规则”；`package.json` 的 `exports` 也只有这几条子路径；AGENTS.md 写明“子路径按落进哪个代码块切分，互不导入”。放进 `./shell` 会把卡片拖进登录后才用的块（小说站按块切，`tests/build.test.ts` 量访客入口闭包）；新开 `./discover` 要改这三处加 AGENTS.md 的子路径表。计划只写“移进外壳包”。
+  2. 外壳包“没有文案目录：界面文字与读屏名称全部由调用方经属性传入；类名前缀 `nb-site-`，定位点 `data-nb-site-*`”。现在的两个组件用 `useNovelsText`（`library.activeFilters`、`library.clearFilters`、`library.tagsOf`、`serialStatus.*` 等）、`dc-` 类名与 `data-discover-*`、`data-work-card`。搬过去必须把全部文字改成 props、类名与定位点改前缀。仓库里直接依赖这些名字的：`e2e/discover.e2e.ts` 有 85 处 `data-discover`，`author.dom.test.ts` 有 4 处 `.dc-card__…` 选择器（核实：grep 数过）。改名等于重写小说站的 e2e 与 dom 测试，不是“搬完不变绿”那么轻。
+  3. 真实依赖（DiscoverCard.vue 第 1 到 12 行）：`WorkSummary`、`novelsPagePath`（小说站合同）、`authorPath`、`WorkCover`、`highlightSegments`、`formatWords`、`useNovelsText`；536 行里模板的 5 个区块（封面、标题行、署名行、简介、指标行、标签行）几乎每一块都带小说字段。能“通用”的只剩外层 `<article>` 的定高轨道、悬停纸面、入场动画与骨架——百来行样式，不是“卡片组件”。插槽方案要拆成骨架 + 5 个具名插槽，调用方各自重写内容；市场的卡片（字标、名称与版本、说明、分类与标签）布局与小说卡片（封面 150 高）并不同，定高轨道的数值也不会共用。
+  4. 摘要行（94 行）相对好搬：依赖只有 `DiscoverChip` 类型与两处文字，改成 props 就行。
+为什么是问题：计划把这件事放在第 1 片并规定“不变绿就不继续”，但没有写“不继续”之后怎么办；第 2 片的市场卡片又依赖它。这使“市场站前端”被“小说站重构”卡住，而开发者定的是“移进外壳”（README 第 2 轮），不是“必须先做完才能写市场卡片”。
+建议改法：
+  a. 计划里写明新子路径（如 `./discover`）、要改的 `boundary.test.ts` 的 `SECTIONS`、`exports`、AGENTS.md 子路径表，以及文字改 props、前缀改名带来的小说站测试改动量（估 e2e 85 处加 4 处 dom 选择器）。
+  b. 把顺序倒过来：第 1 片只搬摘要行（依赖少）；定高卡片先在市场包里写自己的 `MarketCard`，两个站各自稳定后，第 5 片或另开 Task 再抽共用骨架。这样不触碰小说站的卡片，也不卡第 2 片。
+  c. 若坚持搬卡片：第 1 片结束前先产出“搬什么、留什么”的清单（含 props 与插槽名）让开发者看，再动手。
+
+[F3] 重要：新包的守卫与产物清单漏了几项，“照小说站”照不出来
+位置：plan.md 第 24、32、60 行；`nb-site-novels-web/tests/{boundary,design-guards,build}.test.ts`、`nb-site-server/image/build.ts`、`nb-site-server/src/config.ts` 第 278 行、`nb-site-market-contract/src/constants.ts`
+核对：
+  1. 合同类型。小说站只从合同包 `./constants` 取值与类型，`design-guards.test.ts` 第 1 行与 boundary 的 `BROWSER_WORKSPACE` 都只放行 `nb-site-novels-contract/constants`；类型能过这一关，是因为小说合同的 `constants.ts` 末尾有 `export type * from "./works"` 等 7 行（237 到 243 行）。市场合同的 `constants.ts` 没有这些：`CatalogPlugin`、`PluginDetail`、`MarketMeResponse`、`FeaturedAdminResponse` 全在 `.` 入口（带 typebox 运行时）。计划写的“`.` 入口 `import type`”因此与小说站的守卫不兼容：要么给新包的 boundary 写 `typeOnly` 规则（`neuro-book-test-support/import-boundary` 支持），要么在市场合同 `constants.ts` 加 `export type *`（改合同包，计划说本 Task 不改合同）。计划没选，也没提 `tests/boundary.test.ts`、`tests/design-guards.test.ts`（零 hex、零 v-html 等）、`tests/build.test.ts` 的新包版本。
+  2. nb-layout。计划要用 `@notnotype/nb-layout` 的 `SortableList`（第 21 行）。nb-layout 不在小说站 boundary 的许可名单里，也不在外壳边界里；新包的 boundary 要把 `nb-layout/vue`、`nb-layout/style.css`、`nb-layout/text`（`SortableList.md`：文字经 `LAYOUT_TEXT_KEY` 注入，没注入用自带目录）写进许可。
+  3. 路由分块与体积。小说站“页面一律按需加载，只给登录用户的组件也按需加载”，访客入口闭包 gzip 上限 90 KiB（`tests/build.test.ts` 第 30 行）。计划只写了“构建产物体积 tests/build.test.ts 式的上限”，没写控制台与管理区（Table、Tabs、Dialog、SortableList、对照框）必须是动态导入的块、访客入口不带它们。不写就会在第 4 片做完后才发现入口超限，返工路由。
+  4. 法务清单。`build.ts` 对小说站前端复制账号站的 `legal-manifest.json` 并核对逐字相同（第 88 到 93 行），`config.ts` 第 278 行对市场产物目录同样核对 `termsVersion`（文件不存在时放行，所以漏了不会报错、只是少了条款版本核对）。计划在“接入服务端与镜像”里没写这一步。
+建议：把上面四项写进第 1 片的清单；第 1 片自跑验证里加新包 `tests/boundary.test.ts`。
+
+[F4] 重要：公开页顶栏的登录态与“公开页不发 /me”互相矛盾，设计稿画的是有登录态的顶栏
+位置：plan.md 第 45、46 行与验收映射第 86 行；评审稿 `artifacts/review/r2/direction-a.html` 第 803 到 815 行（`shell(logged)`）、`nb-site-shell/src/shell/SiteTopBar.md`（`actions` 插槽“写作、头像菜单或登录等”）、`nb-site-novels-web/src/app-context.ts` 第 98 行
+现象：评审定稿（骨架取 A）的公开区顶栏右端：已登录显示“作者控制台”按钮加头像菜单（用户名），未登录显示外观与“登录”按钮。要画出这个，公开页必须知道会话状态，即读 `/me`（小说站就是每页启动时读，`sessionState` 有 loading、anonymous、authenticated、consent_required、banned、unavailable 六态）。计划却写“公开页不需要会话；控制台与管理区进入时读 `/me`”，并把“未登录访问各公开页，不发 /me”当验收判据。
+为什么是问题：二选一没有选。照计划做，顶栏只能是静态的“登录”或“作者控制台”链接，与评审稿不一致；照稿做，e2e 判据就不成立，而且匿名访客的每次打开都多一个 401（`/me` 的 `Cache-Control: private, no-store`，不进缓存）。还会带来顶栏右端从“占位”变成头像时的位移（又碰“状态变化不推动周围内容”）。
+建议：开发者定一次，并写进 Spec：(a) 公开页读 `/me`，匿名时 401 视为正常，顶栏右端先占定宽位再填；验收判据改成“公开页内容不依赖 `/me` 的结果，`/me` 失败时页面照常”；(b) 公开页不读 `/me`，顶栏常驻“作者控制台”入口（点它才触发登录），评审稿的头像菜单只在控制台与管理区出现。我倾向 (b)：少一次请求、没有位移，且与“带着会话来访也按匿名处理”（`site.market` 公开目录一节）一致；代价是公开页看不出自己登录了没有。
+
+[F5] 重要：失败路径只写了 401，`/me` 与写操作的其它失败、会话中途过期、重定向环都没覆盖
+位置：plan.md 第 45 行；`nb-site-bff/src/session.ts` 第 52 到 61 行；`site.market` 失败与恢复表；小说站 `app-context.ts` 第 95 到 128 行
+核对：
+  - `GET /me`（及所有要登录的接口）可能回 `consent_required`（403）：条款升级，bff 注释写明“会话留着，补交同意之后接着用”（session.ts 第 52 行）。若前端把它当 401 跳 `/auth/login`，登录回来 `/me` 仍是 `consent_required`，形成重定向环（推断：账号站授权端点是否在会话已有时跳过同意页未核实，所以这个环是否真的出现取决于账号站；但前端必须有环保护）。应展示“去账号站补签条款”并用 `GET /meta` 的 `termsUrl`、`accountUrl` 链接。计划完全没提 `/meta`。
+  - `account_banned`（403）、`unavailable`（503，“账号模块不可达、实时复核超时、库被占用”）、网络错误：小说站专门有 `ME_LOCAL_HANDLES` 与对应状态；计划没有。
+  - 写操作的 401/403：管理员操作实时复核会话，作者写操作按缓存复核；批准队列里敲了一半的拒绝理由、登记表单，会话过期后点提交回 401。整页跳登录会丢掉输入。计划只在“进入时”处理。至少要写：写操作 401 时就地提示“登录已过期”，保留输入，给“重新登录”按钮（带 next）。
+  - 环保护：登录回来后 `/me` 仍 401（浏览器拒收 `__Host-` Cookie、第三方 Cookie 设置等），必须停在错误页，不再自动跳。
+  - 退出登录：`POST /auth/logout`（返回 204，要同源 `Origin`）计划没有入口。
+  - `next`：服务端 `sanitizeNextPath` 拒绝超过 512 字符、含控制字符或反斜杠的（回落到 `/`）；计划写“next 只收站内路径”，和它是同一方向，但要用 `location.pathname + search` 并对整个值 `encodeURIComponent`；控制台与管理区的地址不长，够用。登录要用整页跳转（`location.assign`），不能走 vue-router，因为 `/auth` 不是前端路由。
+建议改法：新增“会话状态”小节：六态（同小说站）、各态的页面表现、环保护、写操作 401 的处理；Spec 里列出来并给每态一条验收。
+
+[F6] 重要：管理员的撤下、下架、释放登记在计划的八个分区里没有入口
+位置：plan.md 第 42、43 行、第 75 行；`site.market` 作者与管理员的操作一节、输出 18、2；`nb-site-market/src/routes/author.ts` 第 54 到 61 行与 `admin.ts` 第 80 到 94 行；评审稿 `direction-a.html` 第 828 行（侧栏含“插件”）、第 1114 行（`qbar` 查找框 acme.word-count）、`direction-b.html` 的 `b-adm-plugin`“管理：插件查询”
+现象：合同里管理员能做的 `adminWithdraw`（撤下版本）、`adminDelist`（下架）、`adminRestore`、`adminRelease`（释放没验证过的登记）、`adminClearHostedProblem`。计划的八个分区里：待批准（批准、拒绝）、精选、封禁、发布者（转让、冻结）、已下架（恢复）、副本问题（清除）、名字提醒（只读）、审计（只读），撤下、下架、释放三项没有落点。评审稿两个方向都画了“管理：插件查询”（按 id 查一个插件，进它的版本表，管理员在那里撤下、下架）；计划把这一区丢了，也没在“不做”里记。
+核对：没有列出全部插件或全部未验证登记的接口（`routes/admin.ts` 的 GET 只有 queue、bans、name-alerts、publishers、delisted-plugins、hosted-problems、featured、audit）；`GET /plugins/:id` 对非属主的管理员放行（author.ts 第 59 行“管理员处置时也要看”）。所以只能按 id 查，不能浏览。“释放未验证登记”没有发现途径：未验证的登记既不在待批准队列，也不在任何管理列表里（推断：靠已下架列表或发布者的“登记插件数”看不到哪个没验证），管理员只能凭申诉里的 id 手输。
+为什么是问题：Spec 输出 18 写“管理员可以对任何插件这样做”，是已实现合同；网页上做不到就等于仍要走应急命令行（命令行只有 ban 与 import-bans，没有撤下与下架）。
+建议改法：补回“插件查询”分区：输入框填 id，跳 `/console/plugins/:publisher/:name`（见 F1），该页按“当前账号是不是属主”决定按钮调作者版还是管理员版接口（`withdraw` 对 `adminWithdraw`，`delist` 对 `adminDelist`），并给管理员多出“恢复”“释放”。还要在计划里写清“属主”怎么判：`PluginDetail.publisher` 是否在 `/me.publishers` 里。若开发者认为这几项以后再做，要在计划“不做”里写明，并在 `site.market-web` 里标 planned。
+
+[F7] 重要：待批准队列与精选板与合同的几处对不上，计划没写
+位置：plan.md 第 48 到 51 行；`nb-site-market-contract/src/admin.ts`、`nb-site-market/src/review.ts` 第 33 到 58 行
+逐项核对：
+  1. “批准、拒绝带理由”：批准没有理由字段，请求体只有 `versions: string[]`（`ApproveVersionsRequest`，1 到 100 个）；拒绝版本、拒绝来源才要 `reason`（1 到 500）。计划那句容易被实现成批准也弹理由框。
+  2. 先批准来源：版本的 `pendingReasons` 含 `source` 时，`approveVersions` 抛 `review_stale`（review.ts 第 55 行“approve the new source first”）；而且清单里有一个不能批就一个都不批。评审稿把这样的版本复选框置灰并写“先批准来源”，计划没有这条，实现者会写出“批准所选”整批失败。
+  3. 拒绝是逐版本的接口（`adminReject(id, version)`），“拒绝所选”要发 N 个请求，部分成功部分失败时的呈现（逐项结果、失败项留在队列）没写；管理员写限流每账号每分钟 60 次，一组 100 个版本会撞线。建议只做逐项拒绝，批量只做批准。
+  4. 队列项没有显示名与说明：`QueuedVersion` 的 `version` 是 `PluginVersion`，只有版本号、标签、状态、检查结果、sha256、大小。评审稿组头画了“字标 + id + 中文名”，中文名拿不到；同样 `/me` 的 `PluginSummary` 没有显示名。计划的“名字首字方形字标”（第 48 行）只在公开目录有 `displayName`（可为 null）；控制台与管理区只能用 id 的 name 段。要在计划里写“字标取显示名首字，没有时取 id 里点之后第一个字母”，评审稿的组头中文名删掉或改成别的。
+  5. 精选板的“添加”：`PUT` 对表里原来没有的插件要求公开可见（否则 `not_found`），所以候选必须来自公开目录搜索（`/catalog/plugins?q=`），计划没写数据来源；它走公开目录限流（见 F9）。编辑语 40 个码位（不是 UTF-16 单元）、不含换行与控制字符；前端计数用 `[...s].length`。保存的返回是新的 `revision`，要用它替换本地的，不能再用旧的。
+  6. 三个管理列表与审计用 `page` + `anchor`（响应里的 `anchor` 要在翻页时原样带回，换条件或刷新才丢）；计划没写，实现者容易只传 `page`，翻页期间列表变化时就会重复或漏项。
+  7. 版本的“撤下”对已收录版本才可用，别的状态回 `review_stale`；作者下架的理由可选、管理员下架的理由必填（`AuthorRemovalRequest` 对 `AdminReasonRequest`），表单要分开。
+建议：在 `site.market-web` 里为每个页面列“接口、请求体、成功后刷新什么、失败码各自的呈现”一张表，这样验收映射才有对象；第 50、51 行按上面改写。
+
+[F8] 重要：“精选为空整块不画且不位移”与“首页并行读三块、各块各自画”做不到同时成立
+位置：plan.md 第 37、46 行、验收映射第 85 行；评审板 `artifacts/review/index.html`（推荐文字：“精选是否为空在加载时就定了，不会在页面上出现又消失，所以不位移”）
+现象：开发者选“整块不画”的理由是“加载时就定了”。静态稿里成立；真实页面里，精选来自一个异步请求，首屏先画出分类入口和列表，精选回来为空就不画（没有位移），回来有内容就在最上面插进一整块（跨页，约一屏高），下面的内容整体被推下去，正好是“状态变化不推动周围内容”要避免的。反过来先给精选留骨架，为空时骨架消失，下面的内容整体上移，同样位移。计划没有规定首页的出现顺序。
+为什么是问题：判据“精选为空整块不画且不位移”写在验收映射里，却没有任何设计能同时满足；第 85 行写的“dom 测试与 e2e 截图对照”也测不出它（现有 e2e 量元素几何（小说站 `e2e/discover.e2e.ts` 第 473 行起的“不位移”用例量条的高度，`me.e2e.ts` 用 `boundingBox`），不是截图对照；dom 测试在 happy-dom 里没有布局）。
+建议改法：规定首页在“精选响应落定（成功、空、失败）之前，精选以下的块不出现，整页只显示一个定高的首屏骨架”，然后一起淡入；精选请求失败时当作空（不画错误行，只记一条诊断），免得错误行把页面顶下去。三块里精选与分类都是 60 秒缓存的轻量响应，等一个往返成本小。验收改成 e2e 量：精选以下第一个块的 `boundingBox().y` 在加载完成后不再变化。
+
+[F9] 重要：搜索与翻页对公开目录限流的影响没设计：搜框是即时还是提交、在途请求取消、429 的呈现都没写
+位置：plan.md 第 39、46 行；`site.market` 输出 29；`nb-site-market-contract` 的 `MARKET_LIMITS.catalogPerMinute`；小说站 `pages/LibraryPage.vue` 第 138 到 172 行
+核对：公开目录接口合计每个来源地址每分钟 120 次（窗口按整分钟对齐，跨界一分钟里至多 240），超出回 `rate_limited` 带 `Retry-After`，错误响应 `no-store`；`NB_SITE_TRUSTED_PROXIES` 漏配时全站共用一份。计划的请求量：首页 3 个并行（精选、分类、列表）；列表页每次改筛选、翻页 1 个；详情 1 个；候选搜索（精选板）也是同一个接口。
+问题：
+  - 搜索框若“边输边搜”，6 字符每秒的输入一分钟就是 360 次，一个人就能打满额度。计划没写是提交式还是防抖。顶栏搜索是 `SiteTopBar` 的 `<form>` 插槽，小说站是提交式（回车跳转路由，路由变化触发一次请求）；市场应明说同样做提交式，不做即时联想。
+  - 路由变化触发请求时，要取消在途请求并用序号丢弃旧响应（小说站 `fetchWorks` 的 `AbortController` 加 `requestSeq`）；计划的 `http/api.ts` 说“照小说站”，但没写 `signal` 参数与 `aborted` 这一类失败，页面层也没写。
+  - 429 时首页三块同时失败，各自一个“重试”按钮会再各打一枪；`Retry-After` 到点前应停用重试并显示倒计时。
+  - 前端不缓存是对的（60 秒 HTTP 缓存已在浏览器里生效，同一地址 60 秒内再取不出网），但注意：这个缓存按完整 URL 命中，所以筛选条件的查询串要稳定排序（`q`、`category`、`tag`、`sort`、`page` 固定顺序、省略缺省值），否则同一页面的不同写法各算一次。
+  - 精选板保存后立刻回公开首页，浏览器缓存里仍是旧精选最多 60 秒（计划“风险”一节已记）；管理员自己会困惑，可以在保存成功后对 `/catalog/featured` 用 `cache: "reload"` 预热，或不管。
+建议：Spec 与计划写明“搜索为提交式；列表请求可取消；`rate_limited` 时按 `Retry-After` 停用重试”，e2e 用假接口回 429 验证一次呈现。
+
+[F10] 重要：切片与测试顺序会造成返工，验收映射的对象还不存在
+位置：plan.md 第 62 到 66、68 到 78、80 到 88、96 行；`docs/specs/README.md` 的“开发方式：规格驱动、验收先行”（第 124 到 132 行）；`CLAUDE.md` 的“测试与业务并行”
+核对：
+  1. 没有“先写 planned Spec 并审查”这一步：计划把 `site.market-web` 放在“Spec 与文档改动”一节，切片表里只有第 5 片的“Spec 晋升”。流水线要求写合同（第 3 步）先于计划与实现，且“未批准需求不能进入 planned”；验收映射第 84 行写“写 Spec 时编号”，也就是现在映射的左列还不存在。建议加一片 0：写 `site.market-web`（planned）、登记注册表、改 `site.market` 的一行链接，交设计审查后再开第 1 片。
+  2. 验收先行没落地：每片的“自跑验证”只有 dom 测试与“开发服务上点一遍”，e2e 整个放第 5 片。仓库的做法是每片先写对应条目的合同测试并看它失败；`CLAUDE.md` 也规定 e2e 分段派给 Sonnet 并行（第一段写前几片的用例，那几片做完再派）。计划的“测试分工”只写了约定，没写分段，第 5 片会同时出现整套用例与全部失败归类，返工集中在最后。
+  3. 窄屏与键盘放最后：评审稿手机宽顶栏、搜索条收起、列表单列、控制台侧栏收成顶部导航都改变组件结构；`frontend.md` 的完成标准要求桌面与窄屏均可完成流程。放第 5 片意味着第 2 到 4 片先按宽屏写完再拆，应该从第 2 片起每页同时验 1440 与 390 两种视口（`nbdev shot` 可以直接截两张）。
+  4. 第 1 片同时做“新包骨架 + 接入 + 外壳搬移（改小说站）”三件互不相干的事，第 2 片依赖第 1 片的搬移结果（见 F2）。搬移一旦卡住，市场站的所有后续片都被挡。
+  5. `data-*` 约定偏少，黑盒 e2e 不够用：只有 8 个。缺：加载中/空/错误三态的统一标记（计划自己要求“各块各自画错误行”，e2e 要能区分）、`data-queue-item`（组内的版本行与来源行）与批准、拒绝按钮、`data-check-now` 及冷却状态、登记表单、会话状态（匿名、已登录、条款待补）、`data-retry`（已有）要注明在哪些块上。文字定位会被文案改动打断，约定应覆盖 e2e 要点的每个动作。
+  6. 真实服务端回退没有任何测试：e2e 跑的是 `vite preview`（小说站 `e2e/playwright.config.ts` 第 41 行），不经 `web.ts`；`market-surface.test.ts` 第 83 到 93 行只测了 `/some/page`，所以 F1 的 404 两边都测不到。建议第 1 片加一条用真实 `createWebHandler` 或 `nb-site-server` 起进程的用例：对 `/plugins/<publisher>/<name>`、`/console`、`/admin/featured` 发 GET 要 200 且是 `index.html`，对 `/plugins/x.y` 的结论按 F1 的选择定。
+  7. “公开页不依赖登录、不带 Set-Cookie”（第 86 行）：Set-Cookie 是服务端响应头，前端 e2e（假接口）看不到真实响应头；服务端已有这条断言（`nb-site-market/src/routes/catalog.test.ts` 第 49 到 63 行，含 `set-cookie` 为空）；映射里应引用它，前端 e2e 只能验“公开页不发 /me 与不发写请求”。
+建议：切片改为 0 Spec，1 骨架与接入（含回退测试），2 公开页（含窄屏与 e2e 第一段），3 控制台，4 管理区，5 收尾；外壳搬移按 F2 另排。
+
+[F11] 建议：宋体标题在 CSP 下没有冲突，但要写明回退与许可范围；woff2 不内联这条配置要照抄
+位置：plan.md 第 14、101 行；`nb-site-server/src/web.ts` 第 63 到 66 行（`font-src 'self'`）、`nb-ui/themes/nbook/vars.css` 第 28 到 48 行、`nb-site-novels-web/vite.config.ts` 第 22 到 25 行与 `build/woff2-only.ts`
+核对：计划写“字体用站内文件或系统字体”，没有说是哪个。评审稿用的是 nbook 主题的 `--font-display`：拉丁用随主题带着的 Fraunces（`themes/nbook/assets/fonts/fraunces-latin.woff2`，约 125 KB，许可 `OFL-Fraunces.txt` 已在主题里），汉字落到系统宋体栈（Noto Serif CJK、思源宋体、Songti SC、STSong、SimSun）。这套站内文件在 `font-src 'self'` 下可用，无冲突；汉字没有网页字体，所以：
+  - 没装 CJK 宋体的设备（多数 Android、部分 Linux）栈里的 `serif` 兜底可能是黑体或不一致，标题会变回黑体；Windows 只有 SimSun 时字重 500 不会变粗但 600 以上是合成粗体。评审稿用的字重是 500，落在安全区；计划里若出现 600 以上的宋体标题要避免。这是已知限制，写进 Spec 比逐设备修更合算（小说站的阅读字体是另一件事：`@fontsource/noto-serif-sc` 按字片懒加载，只在阅读页，不适用于全站标题，体积不可接受）。
+  - Fraunces 125 KB 随每个访客的首屏加载（`font-display: swap`）；小说站同样如此。体积预算（`tests/build.test.ts` 式）要把它算在内或明说排除。
+  - 小说站 `vite.config.ts` 的 `assetsInlineLimit` 对 woff2 关闭内联：缺省 4 KiB 以下内联成 `data:`，会被 `font-src 'self'` 拦下。Fraunces 超过 4 KiB 不受影响，但新包照抄配置才安全（别的小 woff2 以后进来也不会踩）。计划的 `build/` 只写了 `dev-proxy.ts`，没写 `woff2-only.ts` 是否需要（不引阅读字体就不需要，`assetsInlineLimit` 那行仍建议带上）。
+  - `--font-emphasis`（楷体栈，评审稿用在精选编辑语上）同理全靠系统字体。
+建议：计划写明“标题用主题的 `--font-display`，汉字取系统宋体，不引入新的字体文件”，Spec 的已知限制里记“没有宋体的设备显示为系统缺省字体”。
+  （上面各设备的字体覆盖是推断，没有在真机或各系统上验证过。）
+
+[F12] 建议：精选板的保存模型没定，SortableList 已自带键盘路径，空槽不是它的概念
+位置：plan.md 第 21、49 行；`nb-layout/src/vue/SortableList.md`；评审稿 `direction-a.html` 第 1136 到 1150 行
+核对：
+  1. 评审稿的精选页没有“保存”按钮，只有每行的上下移、移出、编辑语输入框与“添加插件”，所以实际是每次操作即时提交。计划写“保存时带读到的 revision”，却没说是即时还是批量。即时提交时：拖动、移出、编辑语失焦各发一次 `PUT`（每次写一条 `replace_featured` 审计）；多次操作必须串行（上一次返回的 `revision` 才是下一次的），管理员写限流每账号每分钟 60 次；`review_stale` 时要重新读取并把用户手上未提交的操作重放还是丢弃，计划只写“重新读取并提示”，丢掉用户刚拖的那一下是有意的吗，没说。
+  2. `SortableList` 的键盘路径（空格拿起、上下键一步一位、回车放下、Esc 取消，播报）已经内置，计划还要另做“上下移按钮”，评审稿是 A 的做法（开发者已采纳“拖动加上下移按钮”），不改也行；但要注意两条路径调同一个提交函数，避免两份状态。
+  3. 槽位是密集数组：`ReplaceFeaturedRequest.items` 0 到 4 项，没有“空洞”；`data-featured-slot` 值 0 到 3、`data-empty` 表示空位，空位只能是尾部的占位，不能被拖动或拖入（`SortableList` 的分区只有“空分区占位”，没有“固定四格”）。空位要在列表外自己画。
+  4. “已失效”的项（`visible: false`、`displayName: null`）仍可拖、可移出、可留；失效项的显示名取 `pluginId`。
+  5. 编辑语输入框按码位计数 40，`maxLength` 属性按 UTF-16 单元计，会把含 emoji 的短句提前截断；用自己的计数。
+建议：计划写明“即时提交、串行队列、`review_stale` 重新读取后放弃未提交的一次操作并提示”（或开发者要求别的），并在测试里覆盖一次并发冲突（假接口回 409）。
+
+[F13] 建议：几处遗漏，Spec 与计划里要么实现要么记入“不做”
+位置：plan.md 第 33 到 52、100 行
+  1. 标题与索引：SPA 里每个路由要设 `document.title`（详情页用插件名）；控制台与管理区应带 `noindex`（`<meta name="robots">`）。市场主机上 `/robots.txt` 没人接（模块不发，`web.ts` 对带扩展名的缺失路径回 404），搜索引擎能否收录详情页由此决定；SEO 是否做请开发者定，不做就写进“不做”。
+  2. 未找到：详情（不是详情可读）、发布者（无公开可见插件，或名字不合写法）都回 `not_found`；前端要有区别于“未知路由”的“没有这个插件/发布者”页，并给回列表入口。`page` 超过最后一页返回空 `items`、不报错，要有“回到第一页”的空态。
+  3. 详情的细节：`versionsTotal` 大于 200 时只给最高 200 个，要告诉读者；`installable` 为假时按钮停用并写原因，原因要能区分“整个插件被封禁”“版本全被撤下”（从 `versions` 与 `bans` 推）；被封禁的版本照样列出并带封禁理由与范围。
+  4. 复制与安装：`navigator.clipboard` 只在安全上下文可用（本地开发 `http://127.0.0.1` 算安全，别的 http 不算），失败要有回退（选中文字）；`nbook://` 链接在没装应用时浏览器多半没有反应，页面看不出来，建议主按钮旁始终保留“复制安装写法”，这一条计划已有，把它写成键盘与读屏可达。
+  5. 作者控制台没用上的合同字段：`PluginSummary.transientReason`、`checkError`、`sourcePending`、`PluginDetail.requestedRepository`、`waitingTags`（含 `gaveUp`）、`PluginVersion.failure`、`decisionReason`、`withdrawnReason`、`hostedProblem`。计划的“状态行”只写了 `versionCounts` 与 `nextManualCheckAt`；`checkError`（读仓库失败）与 `transientReason` 不画，作者在仓库不可读时什么也看不到。`publisher_frozen`（冻结或下架后检查与批准都回它）也要有统一的呈现。
+  6. 空态与首次使用：没有发布者名的新用户进 `/console` 看到什么（评审稿有占名字的表单），冻结的发布者下按钮停用的原因。
+  7. 管理侧栏的计数徽标（评审稿有“待批准 5”“近似名提醒 1”）要多发 `GET /admin/queue` 与 `/admin/name-alerts`；近似名提醒没有“已读”，徽标含义要定（总数？），否则删掉徽标。
+  8. 时间：接口给 ISO 时刻（UTC），页面按本地时区显示、`<time datetime>` 带原值；计划没提格式。
+  9. 键盘与读屏：队列组的展开收起、复选框行、拒绝理由对话框的焦点返回、分类目录页的点线计数（装饰性点线要 `aria-hidden`，计数进可访问名）。Spec 的“响应式与键盘”一节要逐页列出，而不是只写一句。
+
+==== 收尾 ====
+（重点 1 中“登录回跳 next 与 safeNext”：仔细检查后除 F5 记的几点外没有发现矛盾；重点 2 的字体与 CSP 见 F11，无冲突；重点 1 中除 F1 外，`/categories`、`/publishers/:name`、`/console`、`/admin` 已用真实 createWebHandler 验证回退到 index.html，也不与模块的 `/api`、`/auth`、`/packages`、`/nbook-marketplace.json` 冲突。）
+
+计划里各“待决”点的判断：
+- “第 1 片核对依赖再定移动范围”：核对结论现在就能给（见 F2），卡片只有骨架能共用、摘要行可搬；建议摘要行先搬，卡片先在市场包里自写，不要让它卡住第 1 片。
+- “搬完小说站 dom 测试与 Lab 文档不变绿就不继续”：没有后路就不是判据；写明“不继续则市场包自写卡片、搬移另开 Task”。我没在小说站包里找到 Lab 场景，只有同名 .md，计划说的“Lab 文档”指什么要明确。
+- “链接写法实施时对一遍”：已核对，`nbook://install?source=official:<id>` 合 plugin-sources 输出 22 的格式（单参数、无片段、市场写法 `<市场>:<id>`），只剩 `official` 是否内置市场名要在第 2 片对一次应用侧；不必再列待决。
+- “验收里‘写 Spec 时编号’”：不成立，Spec 要先于切片写完（F10）。
+- “管理区 8 个分区做不完按分区拆提交”：可行，但分区清单本身缺“插件查询”（F6），先补清单再谈拆分；队列与精选两区工作量最大，先做它们。
+- “字体用站内文件或系统字体”：定为“主题的 --font-display，不引新字体文件”（F11）。
+- “真实 Nginx 链路与真实 OIDC 登录只在上线前手工冒烟”：可接受，但深链接（带点的 id）与 consent_required 要进冒烟清单；前者本可自动化测出（F1、F10）。
+- “公开页上线开关与部署不在本 Task”：同意；`deploy/README.md` 的市场一节只补前端产物目录与 `legal-manifest.json` 一行。
+有效发现编号：F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12 F13
