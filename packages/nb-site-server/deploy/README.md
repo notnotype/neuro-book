@@ -132,6 +132,7 @@ docker compose up -d && docker compose ps
 
 - 仅临时停用小说站（保留账号中心、统计、反馈与数据）：从 `.env` 注释掉 `NB_SITE_NOVELS_URL`、`NB_SITE_NOVELS_OIDC_CLIENT_ID`、`NB_SITE_NOVELS_OIDC_CLIENT_SECRET`、`NB_SITE_NOVELS_SESSION_SECRET` 并 `docker compose up -d`；撤掉 `/etc/nginx/conf.d/nb-site-novels.conf` 并 reload Nginx。`novels.db` 与封面 blobs 完整留在 `/srv/nb-site/data/` 中。
 - 回滚到不含 `0005_first_party_session` 的旧镜像后再重升时，按上文提示先停服务并清空 `identity_first_party_grant`。
+- 回滚到不含 `0006_first_party_subject` 的旧镜像期间登录的用户不会进客户端的用户集（`identity_first_party_subject`），升回后市场对他们的封禁复核记 `unknown`，要他们再登录一次市场才恢复；回退期间市场也只能按旧办法（登录凭证）复核，而新版市场不再存登录凭证，所以回退后旧版市场对新版期间登录的作者不复核。账号与市场同进程同镜像，无升级顺序问题；将来拆成独立进程时先升账号站。
 
 ### 账号注销时的人工清理与匿名化流程（`identity.db` + `novels.db` + 封面 blobs）
 
