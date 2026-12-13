@@ -431,7 +431,11 @@ frontmatter 写了 alwaysLoad: true 的记忆文件常驻：和人设一起放�
 要记下的事写进 bot://memory/。改了人设或常驻记忆，要到下一次压缩、/reload 或 /clear 才进到这里。
 </memory_guide>`;
 
-/** 两个槽的内容（输出 5、7）。 */
+/**
+ * 两个槽的内容（输出 5、7）。人设槽的文字格式（`openTag` 的标签、转义、前后换行）同时是 `health.ts` 里“人设已变”指纹的输入：重启后的指纹取自
+ * 日志里存的这段文字，检查时用本函数现渲染再比。改这个格式会让已有会话的指纹全部对不上（升级后每个 bot 都报“人设改过了”），要同时处理，
+ * 见 `health.ts` 的 `fingerprintOf`；`memory.test.ts` 的固定字符串用例会先失败。
+ */
 export function render(collected: Collected): {readonly persona: string | null; readonly memory: string} {
     const shown = collected.persona;
     const persona = shown === null || shown.text === null ? null : `${openTag("persona", shown.source)}\n${shown.text}\n</persona>`;

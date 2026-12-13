@@ -30,7 +30,12 @@ export const HEALTHY: BotHealth = {personaChanged: false, memory: []};
 /** 触发之后等多久再读盘：一次 `/reload`、一阵文件写入合成一次检查。 */
 export const HEALTH_DEBOUNCE_MS = 200;
 
-/** 会话取快照时的人设指纹（`null` 与空串也各有一个）。 */
+/**
+ * 会话取快照时的人设指纹（`null` 与空串也各有一个）：哈希的是 `render` 渲染出的整段人设槽文字（含 `<persona source="…">` 标签），
+ * 所以重启后用日志里存的槽文字重建的指纹，要与新版本里 `render` 现渲染的文字一致才对得上。改人设槽的渲染格式（标签属性、转义、前后空行）
+ * 会让已有会话的指纹全部对不上，升级后每个已有 bot 的主对话都报“人设改过了”：要同时处理（例如指纹只取人设正文、或格式带版本号）；
+ * `memory.test.ts` 用现行格式的固定字符串守着这一点，格式一改它先失败。
+ */
 export const fingerprintOf = (persona: string | null): string => (persona === null ? "none" : `p:${createHash("sha256").update(persona).digest("hex")}`);
 
 /** 每个会话取快照时的人设指纹。内存里的一张表，不进日志：重启后由 `mount` 按日志里的片重建。 */
@@ -72,16 +77,22 @@ const ORDER: readonly MemoryProblem[] = ["unreadable", "frontmatter", "incomplet
  */
 export async function checkHealth(files: WorkspaceFiles, botId: string, signal: AbortSignal, expected: string | undefined): Promise<BotHealth> {
     const found = new Set<MemoryProblem>();
-    const report: MemoryReport = (code) => {
-        if (code === "memory-unreadable") found.add("unreadable");
-        else if (code === "memory-frontmatter-invalid") found.add("frontmatter");
+    const personaAddress = `bots://${botId}/persona.md`;
+    let personaUnreadable = false;
+    const report: MemoryReport = (code, _message, data) => {
+        if (code === "memory-unreadable") {
+            found.add("unreadable");
+            if (data?.address === personaAddress) personaUnreadable = true;
+        } else if (code === "memory-frontmatter-invalid") found.add("frontmatter");
         else if (code === "memory-scan-truncated") found.add("incomplete");
     };
     let personaChanged = false;
     try {
         const collected = await collect(files, `bots://${botId}`, signal, report, "snapshot");
         if (isIncomplete(collected)) found.add("incomplete");
-        personaChanged = expected !== undefined && fingerprintOf(render(collected).persona) !== expected;
+        // 人设正文读不了（不是合法 UTF-8）时取快照会跳过它、槽里没有人设，渲染出的指纹必然与取快照时不同：那不是“人设改过了”，
+        // 点“应用”只会丢掉人设，所以按“读不了”报（与人设成了目录时一致）。人设为空或缺不是问题，回落岗位默认，照常比指纹。
+        personaChanged = !personaUnreadable && expected !== undefined && fingerprintOf(render(collected).persona) !== expected;
     } catch (error) {
         if (!(error instanceof MemoryUnavailable)) throw error;
         found.add("unreadable");

@@ -31,9 +31,9 @@ describe("宿主提醒（view 输出 9）", () => {
     });
 
     test("记忆的问题：一种写具体的，几种并成一句；英文跟着语言", () => {
-        expect(botReminders(health({memory: ["unreadable"]}), textIn("zh-CN"))[0]!.text).toBe("记忆读不了");
+        expect(botReminders(health({memory: ["unreadable"]}), textIn("zh-CN"))[0]!.text).toBe("记忆或人设读不了");
         expect(botReminders(health({memory: ["incomplete"]}), textIn("zh-CN"))[0]!.text).toBe("常驻记忆放不全");
         expect(botReminders(health({memory: ["unreadable", "incomplete"]}), textIn("zh-CN"))[0]!.text).toBe("记忆有问题");
-        expect(botReminders(health({personaChanged: true, memory: ["unreadable"]}), textIn("en-US")).map((item) => item.text)).toEqual(["Persona edited", "Memory unreadable"]);
+        expect(botReminders(health({personaChanged: true, memory: ["unreadable"]}), textIn("en-US")).map((item) => item.text)).toEqual(["Persona edited", "Memory or persona unreadable"]);
     });
 });
