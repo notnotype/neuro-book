@@ -32,6 +32,7 @@
 - 内核适配器：`createKernelTranscript` 的选项类型是 `KernelTranscriptOptions`，新增 `pinned`、`approvalTextOf`；新导出 `NOTICE_SUMMARY_CHARS` 与 `KernelNotice`、`KernelApproval` 等类型；`createHarnessTranscript` 产出的 `ToolCallView` 带 `toolId`；新导出 `modelErrorText`，宿主在消息流之外写模型出错原因时用。
 - 消息流根上标 `data-nb-agent="skip"`，Agent 的页面快照不列消息内容。
 - 工具渲染项（`ToolRendererEntry`）多了可选的 `labelOf(call)`（按这次调用给卡片标题，不给就用固定的 `label`）与 `phrase(calls)`（折叠的过程行里这一类调用的一句话，只用于非探索类，返回 null 就不写）；包根导出 `rendererLabel(renderer, call)`。`ChainSummary` 与 `TurnMetrics` 多了必填的 `phrases`（整轮收起后的摘要行也写这一句），自己构造它们的宿主要补 `phrases: []`。
+- 宿主提醒：`ctx.reminders`（`HostReminderView[]`，每项 `{id, text, action?: {label, disabled?, busy?}}`）画在状态栏的提醒块里，与断线、费用告警并列；有 `action` 的块是按钮，点击发 `reminder.act {id}`。放不下时文字用省略号截断、动作词与断线等原有提醒完整保留，左边第一项很宽时它先收起；读屏区在同一会话里提醒增减时播报，换会话不播。
 - 审批向导的卡片按 `PendingApprovalView.toolId` 认工具，`title` 与 `summary` 由宿主给：显示名撞名的工具（例如写设定与内置的写文件都叫 `write`）不再互相带着选，缺 `toolId` 时仍按显示名回退。
 
 ### 改动

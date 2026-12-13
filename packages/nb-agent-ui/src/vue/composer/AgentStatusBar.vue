@@ -12,7 +12,7 @@ import {retrySeconds} from "../../format";
 import {formatDuration} from "../../process-summary";
 import {visibleEntries} from "../../registry";
 import type {AgentViewRegistry} from "../../registry";
-import {collapsedItems, resolveStatusLine, statusLineCatalog} from "../../status-line";
+import {collapsedItems, hostReminderRoom, resolveStatusLine, statusLineCatalog} from "../../status-line";
 import type {StatusLineItem, StatusLineSetting, StatusLineWidth} from "../../status-line";
 import type {AgentConversationContext, HostReminderView} from "../../types";
 import {useAgentText} from "../host";
@@ -80,20 +80,42 @@ const hasReminders = computed(() => phase.value !== null || costWarned.value || 
 
 /** 读屏播报区的文字：出现读提醒的文字，消失读“已处理”。播报区本身常驻，挂载时才出现的区域读屏不播。 */
 const announcement = ref("");
+let announceSeq = 0;
+/**
+ * 播一句话。同一句连着播两次读屏也要再读一遍，所以先清空、等这一轮更新写进页面，再写新的一句：区域里的文字变了两次。
+ */
+function announce(message: string): void {
+    announcement.value = "";
+    const seq = (announceSeq += 1);
+    void nextTick(() => {
+        if (seq === announceSeq) announcement.value = message;
+    });
+}
 /** 最后一块提醒消失后，外层要等它淡出完才撤：否则它随外层一起被卸掉，退出过渡没机会播。 */
 const lingering = ref(false);
 /** 消失的是有焦点的按钮：更新完成后把焦点交给输入框。 */
 let refocus = false;
-watch(() => hostReminders.value.map((item) => item.id), (ids, before) => {
+const sessionKey = computed(() => props.ctx.session?.id ?? "");
+// 上一次看到的会话与提醒：换会话时整套提醒是被换掉的，不是“处理了”或“新出现”，所以不播；同一个会话里的增减才播。
+let seenSession = sessionKey.value;
+let seenIds = hostReminders.value.map((item) => item.id);
+watch(() => `${sessionKey.value}\u0001${hostReminders.value.map((item) => item.id).join("\u0000")}`, () => {
+    const before = seenIds;
+    const ids = hostReminders.value.map((item) => item.id);
+    const switched = sessionKey.value !== seenSession;
+    seenSession = sessionKey.value;
+    seenIds = ids;
     const added = hostReminders.value.filter((item) => !before.includes(item.id));
     const removed = before.filter((id) => !ids.includes(id));
     if (removed.length > 0) {
         lingering.value = true;
         // 这一步在 DOM 更新之前（`flush: "pre"`）：此刻被去掉的按钮还在页面里，才看得到焦点是不是在它上面。
         refocus = removed.some((id) => barRef.value?.querySelector(`[data-status-reminder="${CSS.escape(id)}"] [data-status-reminder-action]`) === document.activeElement);
-        announcement.value = t("status.reminderHandled");
-    } else if (added.length > 0) {
-        announcement.value = added.map((item) => item.text).join("，");
+    }
+    // 同一次更新里有消失也有新增时两句都播；整块都挤不进状态栏（看不见）的不播。
+    if (!switched && hostVisible.value) {
+        const parts = [...removed.length > 0 ? [t("status.reminderHandled")] : [], ...added.length > 0 ? [added.map((item) => item.text).join("，")] : []];
+        if (parts.length > 0) announce(parts.join("，"));
     }
     if (refocus) void nextTick(() => {
         if (refocus) emit("focusComposer");
@@ -146,20 +168,22 @@ const widths = shallowReactive(new Map<string, number>());
  */
 const slots = new Map<string, HTMLElement>();
 const idOfSlot = (key: string): string => key.slice(key.indexOf(":") + 1);
-/** 提醒那一块的自然宽度：除宿主提醒外它不收缩，量到的就是它要的宽。 */
-const remindersWidth = ref(0);
-/** 其中宿主提醒那一组的自然宽度（含在 `remindersWidth` 里）：放不下时只有这一组被压，见 `collapsedIds`。 */
-const hostRemindersWidth = ref(0);
-let remindersRef: HTMLElement | null = null;
 /**
- * 提醒块想要的宽度。宿主提醒那一组放不下时自己用省略号截断（样式里），所以它的 `offsetWidth` 是被压过的；要的是不压时的宽度，
- * 取它的 `scrollWidth`。量被压过的宽度会让收项反复：右边收起，提醒块变宽，下一轮又要收。
+ * 提醒块里断线、等重发这类提醒（连同它们与宿主提醒那一组之间的间距）的宽度：这些不被压，量到的就是自然宽度。提醒块自己不收缩，
+ * 宿主提醒那一组的上限由 `hostAllowed` 经样式给，所以块的宽度总是“这一部分 + 那一组现在的宽”。
  */
+const fixedWidth = ref(0);
+/** 宿主提醒那一组不被截断时要的宽度：文字被省略号截掉的部分（`scrollWidth` 与可见宽度之差）加回去。 */
+const hostNatural = ref(0);
+let remindersRef: HTMLElement | null = null;
 function measureReminders(): void {
     if (remindersRef === null) return;
     const group = remindersRef.querySelector<HTMLElement>("[data-status-host-reminders]");
-    hostRemindersWidth.value = group === null ? 0 : group.scrollWidth;
-    remindersWidth.value = group === null ? remindersRef.offsetWidth : remindersRef.offsetWidth - group.offsetWidth + group.scrollWidth;
+    const groupWidth = group === null ? 0 : group.offsetWidth;
+    let cut = 0;
+    if (group !== null) for (const text of group.querySelectorAll<HTMLElement>("[data-status-reminder-text]")) cut += Math.max(0, text.scrollWidth - text.clientWidth);
+    fixedWidth.value = remindersRef.offsetWidth - groupWidth;
+    hostNatural.value = groupWidth + cut;
 }
 const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
     barWidth.value = barRef.value?.clientWidth ?? 0;
@@ -184,8 +208,8 @@ function bindReminders(element: unknown): void {
     remindersRef = next;
     if (next !== null) observer?.observe(next);
     else {
-        remindersWidth.value = 0;
-        hostRemindersWidth.value = 0;
+        fixedWidth.value = 0;
+        hostNatural.value = 0;
     }
 }
 function bindSlot(side: "left" | "right", id: string, element: unknown): void {
@@ -206,27 +230,40 @@ function bindSlot(side: "left" | "right", id: string, element: unknown): void {
 /** 量到宽度 0 的项不占位，不参与计数（调用前各项都已量到）。 */
 const sized = (items: readonly StatusLineItem[]): StatusLineWidth[] => items.filter((item) => widths.get(item.id)! > 0).map((item) => ({id: item.id, width: widths.get(item.id)!}));
 
-const collapsedIds = computed<ReadonlySet<string>>(() => {
+/** 宿主提醒那一组至少留的宽：放得下第一块的动作词与几个字；数据项为它让路，直到连左边第一项也收起。 */
+const HOST_FLOOR = 120;
+
+/**
+ * 窄时收哪几项，与宿主提醒那一组能分到的宽度。断线、等重发这类提醒按自然宽度留着；宿主提醒放不下时自己用省略号截断，不去挤数据项，
+ * 但也不被数据项挤没（见 `hostReminderRoom`）：左边第一项很宽时它先收起。
+ */
+const layout = computed<{collapsed: ReadonlySet<string>; hostAllowed: number | null}>(() => {
     // 还没量到（首次渲染、没有布局的环境）时不收；量到宽度 0 的项不占位，不参与计数。
-    if (barWidth.value === 0 || [...leftItems.value, ...rightItems.value].some((item) => !widths.has(item.id))) return new Set();
-    return new Set(collapsedItems({
-        left: sized(leftItems.value),
+    if (barWidth.value === 0 || [...leftItems.value, ...rightItems.value].some((item) => !widths.has(item.id))) return {collapsed: new Set(), hostAllowed: null};
+    const left = sized(leftItems.value);
+    const allowance = (keep: number): number => hostReminderRoom({barWidth: barWidth.value, padding: PADDING, gap: GAP, moreWidth: MORE_WIDTH, keep, fixed: fixedWidth.value, natural: hostNatural.value, floor: HOST_FLOOR});
+    const collapse = (host: number): string[] => collapsedItems({
+        left,
         right: sized(rightItems.value),
-        reserved: hasReminders.value ? reservedWidth(sized(leftItems.value)[0]?.width ?? 0) : 0,
+        reserved: hasReminders.value ? fixedWidth.value + host : 0,
         available: barWidth.value - PADDING,
         gap: GAP,
         moreWidth: MORE_WIDTH,
-    }));
+    });
+    let host = allowance(left[0]?.width ?? 0);
+    let collapsed = collapse(host);
+    // 左边第一项也收起了：它的位置让给宿主提醒，省略号少截一点。
+    if (left.length > 0 && collapsed.includes(left[0]!.id)) {
+        host = allowance(0);
+        collapsed = collapse(host);
+    }
+    return {collapsed: new Set(collapsed), hostAllowed: host};
 });
-/**
- * 给提醒块留的宽。宿主提醒放不下时被省略号截断，不去挤数据项：让左边第一项（`keep`，收项时最后一个收的）与“…”留得下，
- * 超出的从宿主提醒那一组里扣；断线、等重发这类提醒不扣，仍按自然宽度算。
- */
-function reservedWidth(keep: number): number {
-    const fixed = remindersWidth.value - hostRemindersWidth.value;
-    const room = barWidth.value - PADDING - (keep > 0 ? keep + GAP : 0) - GAP - MORE_WIDTH - fixed;
-    return fixed + Math.min(hostRemindersWidth.value, Math.max(0, room));
-}
+const collapsedIds = computed(() => layout.value.collapsed);
+/** 宿主提醒那一组的最大宽度：能放下自然宽度时不设。 */
+const hostStyle = computed(() => layout.value.hostAllowed !== null && layout.value.hostAllowed < hostNatural.value ? {maxWidth: `${layout.value.hostAllowed}px`} : undefined);
+/** 宿主提醒此刻看得见：连断线、等重发这类提醒就占满了整行时，宿主提醒整块被左边裁掉，那时不播报（没有布局时按看得见算）。 */
+const hostVisible = computed(() => barWidth.value === 0 || barWidth.value - PADDING - fixedWidth.value > 0);
 /** 收起的项按呈现顺序列在“…”的悬停里。 */
 const collapsedText = computed(() => [...leftItems.value, ...rightItems.value].filter((item) => collapsedIds.value.has(item.id)).map(textOf).join(" · "));
 /** 量到宽度 0 的项不占位：同收起的槽一样脱离文档流，不白占一个间距。 */
@@ -275,7 +312,7 @@ const menuItems = computed<ContextMenuItem[]>(() => [
             >
                 <AgentStatusItem :id="item.id" :ctx="props.ctx" :host="hostComponents.get(item.id)" @inspect="emit('inspect')" />
             </span>
-            <!-- 提醒不收缩、量自然宽；放不下的部分由左边整块裁掉（最后才截断）。 -->
+            <!-- 提醒块不收缩、量自然宽；宿主提醒那一组的宽度由 `hostStyle` 限定，放不下的文字在组内用省略号截断，其余提醒完整保留。 -->
             <span v-if="hasReminders || lingering" :ref="bindReminders" class="acv-status__reminders" data-status-reminders>
                 <span v-if="phase !== null" class="acv-status__phase" :data-tone="phase.tone" data-status-phase>
                     <span v-if="phase.tone === 'wait'" class="acv-status__dot" aria-hidden="true" />
@@ -284,8 +321,8 @@ const menuItems = computed<ContextMenuItem[]>(() => [
                 </span>
                 <span v-if="costWarned" class="acv-status__flag is-warn" data-status-cost-warned>{{ t("status.costWarned") }}</span>
                 <span v-if="disconnected" class="acv-status__flag is-warn" data-status-connection>{{ props.ctx.connection.status === "connecting" ? t("status.connecting") : t("status.disconnected") }}</span>
-                <!-- 宿主提醒：只做透明度过渡（宽度动画会让量宽的观察者反复触发）；放不下时这一组自己用省略号截断，不收进“…”。 -->
-                <TransitionGroup name="acv-reminder" tag="span" class="acv-status__host-reminders" data-status-host-reminders @after-leave="onReminderLeft">
+                <!-- 宿主提醒：只做透明度过渡（宽度动画会让量宽的观察者反复触发），第一块出现（组随外层一起新建）也淡入（`appear`）。 -->
+                <TransitionGroup appear name="acv-reminder" tag="span" class="acv-status__host-reminders" data-status-host-reminders :style="hostStyle" @after-leave="onReminderLeft">
                     <span v-for="item in hostReminders" :key="item.id" class="acv-status__reminder is-warn" :data-status-reminder="item.id">
                         <button
                             v-if="item.action !== undefined"
@@ -299,10 +336,10 @@ const menuItems = computed<ContextMenuItem[]>(() => [
                             @click="actOn(item)"
                         >
                             <Spinner v-if="item.action.busy === true" size="sm" :label="item.action.label" />
-                            <span class="acv-status__reminder-text">{{ item.text }}</span>
-                            <span class="acv-status__reminder-label">{{ item.action.label }}</span>
+                            <span class="acv-status__reminder-text" :title="item.text" data-status-reminder-text>{{ item.text }}</span>
+                            <span class="acv-status__reminder-label" data-status-reminder-label>{{ item.action.label }}</span>
                         </button>
-                        <span v-else class="acv-status__reminder-text">{{ item.text }}</span>
+                        <span v-else class="acv-status__reminder-text" :title="item.text" data-status-reminder-text>{{ item.text }}</span>
                     </span>
                 </TransitionGroup>
             </span>
@@ -366,35 +403,45 @@ const menuItems = computed<ContextMenuItem[]>(() => [
 
 .acv-status__reminders {
     display: inline-flex;
-    /* 能压：宿主提醒那一组放不下时自己截断；其余的块不收缩。收项的计算量的是不压时的宽度（`measureReminders`）。 */
-    min-width: 0;
-    flex-shrink: 1;
+    /* 不收缩：量到的就是它要的宽。放不下时只有宿主提醒那一组被压（它的 `max-width` 由脚本按剩余宽度给）。 */
+    flex-shrink: 0;
     align-items: center;
     gap: 6px;
 }
 
-.acv-status__reminders > :not([data-status-host-reminders]) {
-    flex-shrink: 0;
+/*
+ * 一组宿主提醒排在一行。放不下时每块里的文字自己用省略号截断（`.acv-status__reminder-text`），动作词不收缩；
+ * 第一块要保留，所以后面的块先收（收缩权重大得多），收到 0 宽才轮到前面的。
+ * `overflow: clip` 带 4px 外延：兜底，不让超出的东西画进旁边，又不把焦点环、悬停底色切掉。
+ */
+.acv-status__host-reminders {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+    overflow: clip;
+    overflow-clip-margin: 4px;
 }
 
-/* 一组宿主提醒排在一行：块是不可分的内联元素，放不下的整块被省略号替掉，不从中间切开。 */
-.acv-status__host-reminders {
-    display: block;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+.acv-status__host-reminders:empty {
+    display: none;
 }
 
 .acv-status__reminder {
-    display: inline-flex;
-    max-width: 100%;
+    display: flex;
+    min-width: 0;
+    flex: 0 1 auto;
     align-items: center;
-    vertical-align: middle;
 }
 
 .acv-status__reminder + .acv-status__reminder {
-    margin-inline-start: 6px;
+    flex-shrink: 100;
+}
+
+.acv-status__reminder-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .acv-status__reminder.is-warn {
@@ -402,7 +449,7 @@ const menuItems = computed<ContextMenuItem[]>(() => [
 }
 
 .acv-status__reminder-action {
-    display: inline-flex;
+    display: flex;
     min-width: 0;
     align-items: center;
     gap: 4px;

@@ -112,6 +112,8 @@ export const agentStatusBarScenes: LabFixtureDefinition<typeof AgentStatusBar>["
     {id: "no-session", label: "没选会话：数据项都不画", input: {props: {ctx: createAgentContext({usage}), statusLine: {}}}},
     {id: "left-usage", label: "用量换到左边、在等回答：用量画在上下文后面，提醒跟在后面", input: {props: {ctx: createAgentContext({session, usage, composer: withModel, run: {status: "waiting", phase: ""}}), statusLine: {side: {usage: "left"}, visible: {model: true}}}}},
     {id: "narrow-reminder-both-en", label: "右栏窄（280px、英文）：两条提醒放不下，宿主提醒那一块文字省略、动作与数据项仍在", input: {props: {ctx: createAgentContext({session, usage, reminders: [personReminderEn, memoryReminderEn]})}}},
+    {id: "narrow-reminder-connection-en", label: "右栏窄（280px、英文）：断线与超过告警线两条原有提醒按自然宽度完整保留，宿主提醒文字省略、动作仍在", input: {props: {ctx: createAgentContext({session, usage: {...usage, cost: 1.02, costState: "warned"}, connection: {status: "disconnected"}, reminders: [personReminderEn, memoryReminderEn]})}}},
+    {id: "narrow-reminder-wide-first-en", label: "右栏窄（280px、英文）：模型（宽）排在左边第一项：那一项先收起，宿主提醒不被挤成 0 宽", input: {props: {ctx: createAgentContext({session, usage, composer: {...withModel, effectiveModel: "Claude Sonnet 4.5 (extended thinking)"}, reminders: [personReminderEn, memoryReminderEn]}), statusLine: {side: {model: "left"}, order: ["model", "context", "usage", "cost"], visible: {model: true}}}}},
     {id: "narrow-left-usage", label: "右栏窄（280px）、用量在左边、在等回答：先收右边，再收左边的用量；提醒不收", input: {props: {ctx: createAgentContext({session, usage, composer: withModel, run: {status: "waiting", phase: ""}}), statusLine: {side: {usage: "left"}, visible: {model: true}}}}},
     {id: "reminder-person", label: "宿主提醒：人设改过了，动作可点", input: {props: {ctx: createAgentContext({session, usage, reminders: [personReminder]})}}},
     {id: "reminder-both", label: "宿主提醒：人设与记忆两条并排", input: {props: {ctx: createAgentContext({session, usage, reminders: [personReminder, memoryReminder]})}}},
@@ -120,5 +122,6 @@ export const agentStatusBarScenes: LabFixtureDefinition<typeof AgentStatusBar>["
     {id: "reminder-memory-only", label: "宿主提醒：只有记忆提醒、没有动作", input: {props: {ctx: createAgentContext({session, usage, reminders: [memoryReminder]})}}},
     {id: "reminder-both-en", label: "宿主提醒（英文）：两条并排", input: {props: {ctx: createAgentContext({session, usage, reminders: [personReminderEn, memoryReminderEn]})}}},
     {id: "phone-reminder-both", label: "390 宽：两条提醒并排，数据项先收、提醒不收、放不下时文字省略", input: {props: {ctx: createAgentContext({session, usage, composer: withModel, reminders: [personReminder, memoryReminder]}), statusLine: {visible: {model: true}}}}},
+    {id: "phone-reminder-warned-en", label: "390 宽（英文）：超过告警线与重连中两条原有提醒完整，宿主提醒文字省略、动作仍在", input: {props: {ctx: createAgentContext({session, usage: {...usage, cost: 1.02, costState: "warned"}, connection: {status: "connecting"}, reminders: [personReminderEn, memoryReminderEn]})}}},
     {id: "phone-reminder-both-en", label: "390 宽（英文）：两条提醒并排，文字省略", input: {props: {ctx: createAgentContext({session, usage, composer: withModel, reminders: [personReminderEn, memoryReminderEn]}), statusLine: {visible: {model: true}}}}},
 ];
