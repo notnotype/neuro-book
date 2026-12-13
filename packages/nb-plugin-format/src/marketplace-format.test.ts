@@ -69,6 +69,15 @@ describe("顶层", () => {
         expect(result.index).not.toHaveProperty("future");
     });
 
+    it("插件条目的 categories、keywords、firstIncludedAt 读得出来；版本项里写错的分类与标签不让它被跳过", () => {
+        const result = read(index({plugins: [{id: "example.notes", keywords: ["fantasy"], categories: ["writing"], firstIncludedAt: "2026-12-01T00:00:00.000Z", versions: [version("example.notes", "1.0.0", {keywords: [1], categories: "x"})]}]}));
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.index.plugins[0]).toMatchObject({keywords: ["fantasy"], categories: ["writing"], firstIncludedAt: "2026-12-01T00:00:00.000Z"});
+        expect(result.index.plugins[0]!.versions).toHaveLength(1);
+        expect(result.problems).toEqual([]);
+    });
+
     it("版本项的贡献摘要：旧索引没有 botPresets 照读且读出来也没有这个键，写了的原样带出", () => {
         const base = {serverCode: true, browserCode: false, agentTools: 0, views: 0, skills: 0, profiles: 0};
         const result = ok(index({plugins: [plugin("example.notes", [version("example.notes", "1.0.0"), version("example.notes", "1.1.0", {contributes: {...base, botPresets: 2}})])]}));

@@ -2,20 +2,15 @@
  * 市场搜索（docs/specs/runtime/plugin-marketplace.md 输出 14）：只在启用且已开放的市场的本地缓存上做，不联网。插件页的搜索与浏览、
  * 命令行的 `plugin search`、以后的 Agent 工具共用这一个函数，所以排序与“哪些不列出”只在这里定。
  *
- * 匹配按档，数字小的在前；同一档里官方市场在前，再按 id（同 id 的几个市场按市场 key，保证输出稳定）：
- * 0. id 或显示名与查询完全相同；
- * 1. id 或显示名以查询开头；
- * 2. id 或显示名里含有查询。Spec 的档位表没有单列这一档：id 是 `发布者.名字`，用户常只记得名字，不放在前缀与关键词之间的话，
- *    只能靠说明或关键词碰到它；
- * 3. 某个关键词含有查询；
- * 4. 说明里含有查询。
- * 查询为空时不筛选，全部列出（同档，只按官方在前与 id 排）。比较前都转小写，不做别的规范化。
+ * 匹配按档（分档函数 `searchTier` 在 nb-plugin-format 里，官方市场的公开目录共用它），数字小的在前；同一档里官方市场在前，再按 id
+ * （同 id 的几个市场按市场 key，保证输出稳定）。查询为空时不筛选，全部列出（同档，只按官方在前与 id 排）。
  *
  * 不列出的插件：没有任何可提供的版本，即全部版本都被封禁、或只剩预发布版本（`pickVersion` 不把预发布当最新）。被封禁的版本
  * 按 `bannedVersion` 排除，作用范围同安装：官方市场的封禁对所有同 id 的插件生效，第三方市场的封禁只对它自己的插件生效。
  * 部分版本被封禁而其余可用时照常列出，只是封禁的版本不参选。
  */
 
+import {searchTier} from "@notnotype/nb-plugin-format/marketplace";
 import type {MarketPlugin} from "@notnotype/nb-plugin-format/marketplace";
 import type {ContributionSummary} from "@notnotype/nb-plugin-format/package";
 
@@ -62,21 +57,6 @@ export interface MarketSearchOptions {
     readonly profile: PlatformProfile;
     /** 此刻登记的第三方插件；每次搜索现读（装完立刻在搜索里变成“已装”）。 */
     readonly installed: () => Promise<ReadonlyArray<InstalledPlugin>>;
-}
-
-/** 档位，越小越靠前；`ALL` 是空查询。 */
-const TIER = {exact: 0, prefix: 1, name: 2, keyword: 3, description: 4, all: 5} as const;
-
-/** 查询（已小写）对一个插件命中的最靠前的档；没命中为 null。 */
-function tierOf(plugin: MarketPlugin, query: string): number | null {
-    if (query === "") return TIER.all;
-    const names = [plugin.id.toLowerCase(), ...(plugin.displayName === undefined ? [] : [plugin.displayName.toLowerCase()])];
-    if (names.some((name) => name === query)) return TIER.exact;
-    if (names.some((name) => name.startsWith(query))) return TIER.prefix;
-    if (names.some((name) => name.includes(query))) return TIER.name;
-    if (plugin.keywords.some((keyword) => keyword.toLowerCase().includes(query))) return TIER.keyword;
-    if (plugin.description?.toLowerCase().includes(query) === true) return TIER.description;
-    return null;
 }
 
 /** 市场的显示名：市场自己写的，没写取 `name`；没有取到过索引时为 null。同市场状态与安装预览用同一个规则。 */
@@ -135,7 +115,7 @@ export function createMarketSearch(options: MarketSearchOptions): MarketSearch {
             const hits: Array<{readonly tier: number; readonly item: MarketSearchItem}> = [];
             for (const entry of searchable) {
                 for (const plugin of entry.cache!.index.plugins) {
-                    const tier = tierOf(plugin, query);
+                    const tier = searchTier(plugin, query);
                     if (tier === null) continue;
                     const item = itemOf(entry, plugin, {profile: options.profile, bans, installed});
                     if (item !== null) hits.push({tier, item});

@@ -37,6 +37,16 @@ describe("包说明", () => {
         expect(packageFileName(ACME, "acme.notes", "1.2.0")).toBe("acme.notes-1.2.0.acme.zip");
     });
 
+    it("分类与标签：写错的不让包说明不合格，读出来是规范后的样子，没有或全不合格时没有这两个键", () => {
+        const read = parsePackageInfo(ACME, info({categories: ["writing", "nope"], keywords: ["Fantasy", "a b"]}));
+        expect(read).toMatchObject({ok: true, info: {categories: ["writing"], keywords: ["fantasy"]}});
+        for (const overrides of [{categories: [1], keywords: "x"}, {categories: ["nope"], keywords: ["a b"]}, {}]) {
+            const result = parsePackageInfo(ACME, info(overrides));
+            expect(result.ok).toBe(true);
+            expect(result.ok && ("categories" in result.info || "keywords" in result.info)).toBe(false);
+        }
+    });
+
     it("需要的宿主特性原样读出；不是字符串数组或超过上限时拒绝；没写时没有这一项", () => {
         expect(parsePackageInfo(ACME, info({hostFeatures: ["acme.views", "acme.themes/glass"]}))).toMatchObject({ok: true, info: {hostFeatures: ["acme.views", "acme.themes/glass"]}});
         const plain = parsePackageInfo(ACME, info());

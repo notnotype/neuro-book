@@ -52,6 +52,8 @@ export interface MarketPlugin {
     readonly repository?: string;
     readonly homepage?: string;
     readonly license?: string;
+    /** 官方市场写的首次收录时刻（RFC 3339 UTC）；客户端只读不用，第三方市场没有。 */
+    readonly firstIncludedAt?: string;
     /** 至少有一个版本；一个合格的版本都没有的条目整条丢弃。 */
     readonly versions: ReadonlyArray<MarketVersion>;
 }
@@ -220,6 +222,7 @@ function readPlugin(profile: DistributionFormat, raw: unknown, options: ReadMark
         repository: httpsLink(object.repository),
         homepage: httpsLink(object.homepage),
         license: text(object.license),
+        firstIncludedAt: text(object.firstIncludedAt),
         versions,
     });
 }

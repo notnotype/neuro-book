@@ -3,6 +3,7 @@
  */
 
 export type {DistributionFormat} from "./distribution";
+export * from "./catalog-fields";
 export * from "./package-format";
 export * from "./plugin-upload";
 export * from "./versions";

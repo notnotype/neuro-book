@@ -16,6 +16,7 @@ import {isPluginId, MAX_HOST_FEATURE_LENGTH, MAX_HOST_FEATURES} from "@notnotype
 import type {PluginManifest} from "@notnotype/nb-runtime/plugin-manifest";
 
 import type {DistributionFormat} from "./distribution";
+import {readCategories, readKeywords} from "./catalog-fields";
 import {frameBytes, normalizeUploadPath, UPLOAD_LIMITS, UploadError, UploadPathSet} from "./plugin-upload";
 import type {UploadLimits} from "./plugin-upload";
 import {isCanonicalVersion, npmVersions} from "./versions";
@@ -76,6 +77,9 @@ export interface PackageInfo {
     readonly license?: string;
     /** 代码仓库的 https 地址。 */
     readonly repository?: string;
+    /** 分类与标签（`./package` 的 `catalog-fields` 规范化过的），只给市场的列表与筛选用，选版本、安装与检查更新都不读。 */
+    readonly categories?: ReadonlyArray<string>;
+    readonly keywords?: ReadonlyArray<string>;
     readonly contributes: ContributionSummary;
     /** 包的文件名，不含目录。 */
     readonly file: string;
@@ -118,6 +122,9 @@ export function packageInfoSchema(profile: DistributionFormat) {
         description: Type.Optional(Type.String()),
         license: Type.Optional(Type.String()),
         repository: Type.Optional(Type.String()),
+        // 写成 Unknown 而不是字符串数组：一个写错的标签不该让整个版本被拒收；读出后再按 catalog-fields 规范化。
+        categories: Type.Optional(Type.Unknown()),
+        keywords: Type.Optional(Type.Unknown()),
         contributes: ContributionSummarySchema,
         file: NonEmpty,
         size: Type.Integer({minimum: 1}),
@@ -137,7 +144,10 @@ export function parsePackageInfo(profile: DistributionFormat, value: unknown): P
     if (!Value.Check(schema, value)) {
         return {ok: false, problems: [...Value.Errors(schema, value)].map((error) => `${error.instancePath === "" ? "/" : error.instancePath}：${error.message}`)};
     }
-    const info = value as PackageInfo;
+    const {categories: rawCategories, keywords: rawKeywords, ...rest} = value as Omit<PackageInfo, "categories" | "keywords"> & {readonly categories?: unknown; readonly keywords?: unknown};
+    const categories = readCategories(rawCategories).values;
+    const keywords = readKeywords(rawKeywords).values;
+    const info: PackageInfo = {...rest, ...(categories.length > 0 ? {categories} : {}), ...(keywords.length > 0 ? {keywords} : {})};
     const problems: string[] = [];
     const engine = profile.format.platform.engine;
     if (!profile.format.platform.engine || info.engines[engine] === undefined) problems.push(`engines.${engine}：缺少`);

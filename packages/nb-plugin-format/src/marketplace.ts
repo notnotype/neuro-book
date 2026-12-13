@@ -8,3 +8,4 @@
 export * from "./address";
 export * from "./marketplace-format";
 export * from "./mirrors";
+export * from "./search-tier";
