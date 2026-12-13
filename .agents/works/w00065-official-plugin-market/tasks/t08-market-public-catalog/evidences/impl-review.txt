@@ -1,0 +1,118 @@
+# w00065 t08 实现审查：发现清单（阻断 0 / 重要 1 / 建议 9）
+范围：becb281a5..HEAD（33f76aa31）。只读，实验脚本在 /tmp/w65-t08/review-lab/（仓库外）。没有起后台进程。
+已跑：nb-site-market 单元 121 全过；nb-plugin-format 190、nb-site-rate-limit 13、nb-site-server 的 client-address 等 40、market-contract 6、neuro-book 的 plugin-package/build-plugin/markets 139 全过；合同测试 market-catalog.test.ts 70 全过；五个包 typecheck 退出码 0；governance:check 无失败、本次改动无警告。
+
+| 编号 | 级别 | 一句话结论 | 位置 |
+|---|---|---|---|
+| F1 | 重要 | 公开目录把“只剩预发布版本”的插件算公开可见、`installable: true`、代表版本取预发布，而应用的版本选择与市场搜索都不认预发布：网页写可装，应用装不上、也搜不到 | snapshot.ts:139-142；market.md 术语“可装版本”“代表版本”与输出 24；plugin-marketplace.md 输出 14 第 134 行；select.ts:53 |
+| F2 | 建议 | 快照令牌是全库 `total_changes`，会话、轮询、检查记账等与目录无关的写入也让下一个公开请求同步重建（1000 插件 x 10 版本实测 22 ms，阻塞事件循环） | snapshot.ts:85-95；db-token.ts |
+| F3 | 建议（测试） | 公开目录限流的 `whenFull: "pass"` 接线没有任何测试：删掉这一项，全部测试仍通过 | limiter.ts:19；limiter.test.ts |
+| F4 | 建议（测试） | 精选整表替换的原子性没测：测试名写“插入第二项失败”，实际只测了复核失败（发生在任何写入之前） | featured.test.ts:85-94；featured.ts:72-94 |
+| F5 | 建议 | 详情页对插件全部版本取回 `info_json` 再排序，只解析 200 个；5000 个版本实测 17.6 ms，两步查询 2.3 ms | query.ts:95-101 |
+| F6 | 建议 | 编辑语“换行与控制字符”只用 `\p{Cc}`，U+2028/U+2029 与方向控制符能进公开首屏；“40 个码位”没有非 BMP 用例，改成 `.length` 变异不挂 | featured.ts:62；featured.test.ts:34-41 |
+| F7 | 建议 | 首次收录时刻的 NULL 回退没有测试，快照里的 `?? latest(group)` 方向与注释相反且在 SQL 已回退后不可达 | snapshot.ts:149；read-index-input.ts:36；first-included.ts；testing/db.ts 默认写 0 |
+| F8 | 建议 | `query.ts` 第 80 行注释说同档保持“最近更新”次序，代码实际同档按 id，注释错 | query.ts:80-81 |
+| F9 | 建议 | 查询串长度上限在去空白之前检查，且多余参数一律 400：两处都比 Spec 字面严（Spec 输出 23 没写拒收多余参数） | contract catalog.ts CatalogListQuery；query.ts:38 |
+| F10 | 建议 | 代码零碎：`hosted.ts` 的 SQL 片段与参数数组靠两个三元同步；`moderation.ts` 同一模块两条 import；`testing/github.ts` 两段连续的 JSDoc | hosted.ts:88-92；moderation.ts:10-11；testing/github.ts:89-90 |
+
+（论证见下，按编号；末尾有“Spec 晋升前核对”“未发现问题的方面”。）
+
+========== 论证 ==========
+
+## F1 重要 / 对照需求：网页上的“可装”与应用能不能装不一致（预发布版本）
+位置：packages/nb-site-market/src/catalog/snapshot.ts:138-142（`installable`、`visible`、`representative`）；docs/specs/site/market.md 术语“可装版本”“公开可见”“代表版本”与输出 24；docs/specs/runtime/plugin-marketplace.md 第 134 行；packages/neuro-book/src/plugin-platform/backend/sources/select.ts:53-62、market.ts:159。
+现象：实现与 market.md 字面一致（可装 = 已收录且没被封禁命中，预发布算；代表版本 = 版本号最高的可装版本）。但应用一侧：
+- `pickVersion` 在没有显式指定版本时先去掉预发布（`semver.prerelease(...) === null`），市场搜索（search.ts）对“只剩预发布”的插件不列出（plugin-marketplace 第 134 行写明“没有可装版本的插件不列出（版本全被封禁或只剩预发布）”）。
+- 所以：(a) 只有 `1.0.0-beta.1` 的插件在网页公开目录里公开可见、详情 `installable: true`、`install: "official:<id>"`，应用里搜不到，`plugin install official:<id>` 失败 `没有可安装的稳定版本`；(b) 同时有 `1.0.0` 与 `2.0.0-beta.1` 时，网页的代表版本、显示名、说明、分类、标签、贡献摘要都取自 `2.0.0-beta.1`，应用实际装的却是 `1.0.0`。
+为什么是问题：同一个官方市场的两个入口对“能不能装、装的是哪一版”给出相反的回答；market.md 自己已经写了 `installable` 是“能不能装”的含义。这是两份 Spec 之间的冲突，不是实现笔误，所以改哪边要先定。
+如何核实：读 select.ts 的 `pickVersion` 与 `noCompatibleDetail`；snapshot.test.ts:45-57 的用例 `a.pre`（`2.0.0-beta.1`）反而把“预发布算代表版本”固定成了期望。
+建议改法：Spec 先定（需要开发者拍板）。若网页要与应用一致：代表版本改为“最高的非预发布可装版本，没有时才取预发布”，`installable` 与公开可见改为“至少有一个非预发布可装版本”；封禁命中仍包含预发布（输出 19 与 plugin-marketplace 输出 9 不变）。实现只动 snapshot.ts 的 `installable`/`representative` 两处与 market.md 术语、输出 22 到 27。若保留现状，至少在 market.md 输出 24 写明“`installable` 不代表应用能安装，预发布版本应用不会选”，并把 `a.pre` 的用例注明是这条决定。
+
+## F2 建议 / 性能：快照每次任何写入都重建
+位置：snapshot.ts:85-95；db-token.ts:`changeToken`。
+现象：令牌 = `PRAGMA data_version` + `total_changes()`。`total_changes` 数的是本连接对整个库的所有行变动，包括 `bff_sessions`、`oidc_states`、`check_attempts`、`plugins.next_check_at/last_check_at/atom_etag`（每次轮询都写）。实验（/tmp/w65-t08/review-lab/perf.ts）：1000 个插件 x 每个 10 个版本，首次构建 39 ms，改 `plugins.next_check_at` 这一个无关列后下一次 `current()` 重建 22 ms（infos 已缓存，仍要整表读 `versions` 加三次排序）；缓存命中 0.045 ms。
+为什么是问题：重建是同步的，期间进程里别的请求（包括作者与管理接口、登录）都等着；轮询、登录期间写入频繁，公开请求几乎每次都撞上重建。公开响应本身已带 `max-age=60`，对新鲜度的要求其实没有这么高。规模小（几百个插件）时没感觉，数字是按量放大的：重建成本与全部版本行数成正比。
+如何核实：运行 perf.ts；`grep total_changes` 只在 db-token.ts。
+建议改法（任选，不急）：公开路由对快照加一个很短的最小重建间隔（例如 2 到 5 秒，在这之内即使令牌变了也用旧的），管理员路径（`replaceFeatured`、管理区列表）仍用强一致的 `current()`；或把令牌改成只统计与目录有关的表（读 `versions`/`plugins`/`bans` 的 `max(rowid)` 不行，因为是更新，所以实际做不到，间隔法更现实）。合同测试里有“管理员操作后立刻读公开目录”的断言（revoke 后 A 回到列表），改间隔时要给这些断言用强一致入口或注入时钟。
+
+## F3 建议（测试）/ 限流：`whenFull: "pass"` 接线无测试
+位置：packages/nb-site-market/src/catalog/limiter.ts:19；limiter.test.ts 全文；nb-site-rate-limit/src/index.test.ts 只测了选项本身（`maxSources: 2`）。
+现象：Spec 输出 29 的“来源数到 10 万时新来源放行、不计数”靠 `createCatalogLimiter` 里这一个选项实现，已验证实现正确（实验 p5.ts：10 万个来源填满只用 57 ms，之后新来源 `ok: true`、`sources` 仍是 100000）。但 limiter.test.ts 与 market-catalog.test.ts 都没有填满的用例：把 `whenFull: "pass"` 删掉，所有测试照旧通过（从代码推断，未做变异，因为只读；两个测试文件里搜 `100_000`、`whenFull`、`maxSources` 都没有命中）。
+为什么是问题：`windowMs` 这个同类坑（缺省 10 分钟）已经有用例挡着，这一项没有；回退成缺省 `"reject"` 的后果是满 10 万来源后所有新访客都 429，正是设计审查 F9 想避免的。
+建议改法：limiter.test.ts 加一条：用 10 万个不同的 IPv4 地址各取一次（57 ms），再取一个新地址得 `ok`，`health().sources` 仍是 100000，已记着的来源仍计数到第 121 次被拒。
+
+## F4 建议（测试）/ 精选：整表替换的原子性没有被任何测试检验
+位置：packages/nb-site-market/src/catalog/featured.test.ts:85-94；featured.ts:72-94。
+现象：测试名“事务里抛错时整表不变、修订号不加（插入第二项失败）”，但测试体只让 `confirm` 抛错；`confirm()` 是事务里的第一步，抛在 `DELETE`、`INSERT`、`writeMeta`、`appendAudit` 之前，所以什么都没写过，“整表不变”是平凡成立的。把 `db.transaction(...).immediate()` 改成直接调用函数，这条测试和其余精选测试仍全部通过（从代码推断：校验失败的几个用例同样都在第一条写入之前抛出）。
+为什么是问题：原子性（`DELETE` 之后任何一步失败都要回滚，不能留下空表或旧修订号）是这个函数选用事务的全部理由，计划里列为重点，却没有一个用例会因它失效而失败。
+建议改法：在 `DELETE` 之后注入失败：例如给 `audit` 表建一个 `BEFORE INSERT ... SELECT RAISE(ABORT, ...)` 触发器，调用 `replaceFeatured` 期待抛错，再断言 `featured` 表、`featured_revision` 都是调用前的值；或用 `plugin_id` 的 UNIQUE 约束造第二项插入失败（先绕过前置的重复检查不行，所以触发器更直接）。测试名同步改成实际测的东西。
+
+## F5 建议 / 性能：详情页对全部版本取回 `info_json`
+位置：packages/nb-site-market/src/catalog/query.ts:95-101（注释写“只对最高的 200 个解析 info_json”）。
+现象：SQL 把该插件所有 included/withdrawn 版本的 `info_json` 整列取回 JS，排序后才截 200 个解析。实验（perf.ts）：同一个插件 5000 个版本、每个 info 约 1 KiB：详情一次 17.6 ms；只取 `version, state` 的窄查询 2.3 ms。设计审查 F4 担心的是解析和响应体，“200 个”只解决了这两块，字符串拷贝还在。
+为什么是问题：每个匿名请求 17 ms（每个来源每分钟 120 次，几个来源就够把一个核占满），而一个版本很多的插件正是首页常被点的那种。量级不大，但改法很便宜。
+建议改法：先 `SELECT version, state FROM versions ...` 在 JS 里按 semver 排好、取前 200，再对这 200 个按主键取 `info_json, sha256, size, included_at, checked_repo_path`（`WHERE plugin_id = ? AND version IN (...)`，200 个绑定参数在 SQLite 的 32766 上限内）。
+
+## F6 建议 / 输入边界：精选编辑语的“换行与控制字符”判定偏窄，码位计数没有用例
+位置：packages/nb-site-market/src/catalog/featured.ts:58-64；featured.test.ts:34-41；合同测试 market-catalog.test.ts 的 `rejections`（longNote、newline、control）。
+现象：判定是 `/\p{Cc}/u`。实测（p2.ts）`/\p{Cc}/u.test("a b")` 为 false，U+2029 同样，U+202E（从右到左覆盖）属于 Cf 也不在内。Spec 输出 28 写“含换行与控制字符回 bad_request”；U+2028 是 JS 与 Unicode 都认的行分隔符，算换行。编辑语显示在公开首屏。另外，“超过 40 个字符（按 Unicode 码位数）”这一条：用例只用 `"x".repeat(41)` 与 `"x".repeat(40)`（都是 BMP），把 `Array.from(value).length` 改成 `value.length` 这些用例仍通过；合同包里的 schema 上限放的是 `featuredNoteMax * 2`（UTF-16 单元），所以 40 个非 BMP 字符（80 单元）能过 schema，正好靠模块的码位检查把关，而这一层没有用例。
+为什么是问题：边角输入，管理员自己填的，危害有限；但“码位”是 Spec 特意写明的口径，也是同类 `q` 的用例（搜索词 64 个码位）测了的。
+建议改法：判定改成 `/[\p{Cc}\p{Zl}\p{Zp}]/u`（方向控制符是否也拒由 Spec 定，按“不审核内容”可不拒）；featured.test.ts 加：40 个 `𠀀` 通过、41 个 `bad_request`。
+
+## F7 建议 / 首次收录时刻：NULL 回退既没测试，快照里那一支又写反了
+位置：packages/nb-site-market/src/catalog/snapshot.ts:149（`first.first_included_at ?? latest(group)`）；read-index-input.ts:36（`?? row.included_at`）；first-included.ts；testing/db.ts（`insertPlugin` 默认 `firstIncludedAt ?? 0`，永不为 NULL）。
+现象：`FIRST_INCLUDED_AT_SQL` 已经 `COALESCE(p.first_included_at, MIN(included_at))`，所以 TS 里的 `??` 只在“所有版本的 `included_at` 都是 NULL”时才走，此时 `latest(group)` 恒为 0（实验 p4.ts：全 NULL 时 `firstIncludedAt` 为 0，即 1970 年）；而且它取的是“最晚”，名字却是“首次”。SQL 那一支有效（p4.ts：`first_included_at` 为 NULL、版本 3000 与 1000 时给 1000），但全仓库的测试没有一个把 `first_included_at` 置 NULL（grep `first_included_at` 只有 migrations.test.ts 一处插入语句），所以把 `MIN` 改成 `MAX` 或删掉整个 `COALESCE` 都不会失败。
+为什么是问题：这个回退是索引与目录“两处时刻一致”的唯一保证（first-included.ts 注释自己这么写），却无人看守；它同时改变了索引里 `firstIncludedAt` 的旧取法（原来取遍历到的第一行的 `included_at`，与行顺序有关，现在是 MIN，更对，但也该有用例钉住）。
+建议改法：query.test.ts 或 snapshot.test.ts 加一条 `first_included_at = NULL` 的用例，断言目录给 MIN；index-file 或 read-index-input 的测试里同样断言索引给同一个值；TS 里的二次回退删掉，类型上让 SQL 列非空（`COALESCE(..., 0)` 或在类型里去掉 `| null`）。
+
+## F8 建议 / 注释与代码相反
+位置：packages/nb-site-market/src/catalog/query.ts:80-81。
+现象：注释“`byUpdated` 里同档的已按‘最近更新、id’排好，稳定排序保持这个次序”，但比较函数是 `tier 之差 || id 比较`，同档内直接按 id 升序，不会保持“最近更新”的次序。代码与 Spec 输出 23（“各种排序里并列的再按 id 升序”）一致，query.test.ts:49 与合同测试 536 行也钉着“同档按 id”，错的是注释。
+为什么是问题：读注释的人会以为 `|| id` 一支多余而删掉它，那时同档按 `byUpdated` 次序，与 Spec 不符。
+建议改法：注释改成“同档并列按 id 升序（输出 23），不沿用 byUpdated 的次序”。
+
+## F9 建议 / 与 Spec 字面不一致：查询串上限在去空白之前，多余参数拒收 Spec 没写
+位置：packages/nb-site-market-contract/src/catalog.ts `CatalogListQuery`（`q` 256、`category` 64、`tag` 256 的 `maxLength`，StrictObject）；query.ts:38-45；docs/specs/site/market.md 输出 23。
+现象（实测 p2.ts）：`q` 为 300 个空格加 `a`、`category` 为 70 个空格加 `writing` 都回 `invalid query`；Spec 说“去掉首尾空白后为空的，与没给一样”“去掉首尾空白后超过 64 个字符回 bad_request”，按字面这两个应当通过。另外 `?utm_source=x`、`?_=时间戳` 之类多余参数回 400；Spec 输出 23 没有写拒收多余参数，只有 plan/contract.md:69 写了这个决定。
+为什么是问题：前一条没有现实场景；后一条是公开 GET 接口，链接常被带上 `utm_*`、`fbclid`，一律 400 对分享链接不友好，且这个行为是实现自己定的合同，没进 Spec。
+建议改法：要么在 Spec 输出 23 补一句“多余的参数回 `bad_request`”（计划的决定落进 Spec），要么放宽成忽略；`maxLength` 放宽到 1024 再由模块在 trim 后按码位判。两件事都不急。
+
+## F10 建议 / 代码质量零碎
+- hosted.ts:88-92 `record()`：用 `at` 字符串片段与 `...(column === "hosted_problem" ? [now] : [])` 两处三元，SQL 的 `?` 个数靠它们同时为真同时为假；改成两条显式语句更直白。
+- moderation.ts 第 10 行与第 11 行从同一个模块 `@notnotype/nb-site-market-contract/constants` 各 import 一次（一条 `type` 一条值）。
+- testing/github.ts:89-90 `release()` 上面有两段连续的 JSDoc，第一段（“往仓库里加一个带插件包…”）因此不再贴着函数。
+- 以上都不影响行为。
+
+========== Spec 晋升前核对（site/market.md 输出 22 到 37，场景 10 到 13） ==========
+逐条找到了实现与测试；下面只列有缺口的。实现位置：目录 catalog/{snapshot,query,project,featured,limiter}.ts 与 routes/catalog.ts；索引 publish/{index-file,read-index-input}.ts；管理区 admin-lists.ts、moderation.ts、plugin-views.ts；格式 nb-plugin-format/src/{catalog-fields,search-tier,package-format}.ts。
+
+### 没实现
+没有发现。输出 22 到 37 每一条都有对应代码路径。
+
+### 与字面不一致（含 Spec 之间冲突）
+- 输出 22、24 与 plugin-marketplace 输出 14（第 134 行）：预发布版本的“可装”与“公开可见”，见 F1。晋升前先定哪一边改。
+- 输出 23：去空白之前就按 UTF-16 单元挡长度；多余参数拒收 Spec 没写，见 F9。
+- 输出 28：编辑语的“换行”漏 U+2028/U+2029，见 F6。
+- 输出 31：行为一致（首个收录时刻不被撤下、恢复、新版本、来源变更、转让改动，实现里 `first_included_at` 只由 `review.ts:45` 的 `COALESCE` 写一次）。NULL 回退的口径是实现自己加的，见 F7。
+
+### 没有测试
+- 输出 29：“来源数满 10 万时新来源放行、不计数”在市场这一层没有用例，见 F3。
+- 输出 28：整表替换的原子性（`DELETE` 之后失败要整体回滚），见 F4；编辑语 40 个码位的非 BMP 边界，见 F6。
+- 输出 31：`first_included_at` 为 NULL 时目录与索引的回退，见 F7。
+- 输出 24：“详情可读而不公开可见时，最近更新时刻取已收录与已撤下版本里最晚的收录时刻”：snapshot.test.ts 只在“全是已撤下”的用例里断言了 `updatedAt`（3000），合同测试 market-catalog.test.ts:399 只断言格式（`toMatch(RFC3339_UTC)`）；“被 `*` 封禁的已收录版本加一个更晚的已撤下版本”这种混合情形没有断言。把 `latest(visible ? installable : group)` 里的 `group` 换成 `included`，只靠“全是已撤下”这一条能挂（`included` 为空得 0），所以变异检查不会漏，但混合情形仍建议补一行数字断言。
+- 输出 36 的“再按插件 id 升序”：admin-lists.test.ts:104 只覆盖同毫秒、同一个插件的几个版本按 semver 降序与 NULL 排最后，没有两个插件同毫秒的 id 先后（排序键在 admin-lists.ts:158）。
+
+========== 未发现问题的方面（已核实，不再展开） ==========
+1. 公开响应的泄漏面：公开 JSON 只由 project.ts 的 `catalogItem`/`catalogVersion`/`catalogBan`/`contributionCounts` 生成；详情的两条 SQL（query.ts:95-102）显式列出公开列（不含 `withdrawn_reason`、`failure_json`、`decision_reason`、账号、`note`、`created_by`）；`contributes` 按固定键重建（`botPresets` 仅数字时给），`extra` 与多余键不透传；合同 schema 是严格对象，路由测试与合同测试都带金丝雀标记（先证明标记在作者与管理员接口里存在）。精选公开响应是 `catalogItem` 加 `note`。
+2. 快照缓存：事务里 `db.inTransaction`（实测 `transaction()` 与 `.immediate()` 里都为 true）现建不存；回滚后 `total_changes` 不回退、令牌只会多变不会少变，最坏是多重建一次；跨连接写入靠 `data_version`（snapshot.test.ts 有真实第二连接的用例）；令牌在构建之前读，构建中途别的连接提交只会让下次多重建一次；令牌不依赖时间，同一毫秒多次写不影响。`infos` 按 `id@version` 缓存：info_json 只在 `INSERT OR REPLACE` 替换“检查不通过”的行时写，被缓存的是已收录或已撤下的版本，我没有找到让同一个 `id@version` 在两次重建之间被换内容的路径（`approveSource`/`dropPendingSource` 删的只是待批准版本，`releasePlugin` 只删未验证登记，而未验证登记没有已收录版本）。
+3. 可见性：`verified = 1 AND repo_path IS NOT NULL AND delisted = 0`、可装版本、代表版本、`updatedAt`（可装版本里最晚，否则已收录与已撤下里最晚）与 Spec 术语逐字对照一致；`versionInBanRange` 含预发布、`*` 全部、读不懂的范围不命中（semver.satisfies 不抛）；发布者冻结仍可见；已撤销的封禁不算。
+4. 精选整表替换：`.immediate()`、`confirm()`、修订号比对在任何写入之前；校验失败（重复、编辑语、不公开可见的新项）都在 `DELETE` 之前抛出；留下的项沿用创建时刻与创建者，新加的记这次的时刻；同进程里 `await` 只会出现在事务之外，两个管理员只可能一个成功（合同测试 909 行用真实两个管理员会话验证）；审计对象按 Spec（空格分隔、清空写 `-`）。
+5. 限流与来源地址：`windowMs: 60_000` 显式、`whenFull: "pass"` 实现正确（实验 p5.ts）；`nb-site-rate-limit` 新选项缺省 `"reject"`，既有调用方（feedback 七处、telemetry、双维度限流器）行为不变；中间件先设 `no-store`、成功才覆盖成 `public, max-age=60`，404、400、429 都带 `no-store`（实测 p3.ts，含坏的百分号编码路径与查询串都不 500）；`client-address.ts` 的告警每进程每分钟一条、事件名与 Spec 一致、不带地址，缺省可信表为空时对任何带 XFF 的直连访客也每分钟告警一条（日志量有界，符合 Spec）。
+6. 索引改写：`repository` 改写为钉住的路径（未读到仓库时不写），版本项去掉 `categories`/`keywords` 且 8 KiB 判断用的就是 `versionEntry`（checker.ts:259），作者自填的 `repository` 在版本项里保留；插件条目的 `firstIncludedAt` 与目录共用同一段 SQL；分类按当时的表再筛。客户端 `readPlugin` 对新键宽松读取，旧客户端忽略多出的键，`readMarketplace`（恢复命令用）也宽松。已存下的旧版本没有这两个字段，是 plan.md 风险 5 已登记的限制。
+7. 迁移 0002：只加可空列与新表；账本里多出的 `0002_catalog` 对旧程序是“更新版本留下的”，照常运行并报 `migration.unknown_newer`；旧程序下架后不写新列（列表排最后）、恢复后不清（列表按 `delisted = 1` 筛，残留值不会让它留在列表里）、旧程序清除副本问题后残留的 `hosted_problem_at` 因列表按 `hosted_problem IS NOT NULL` 筛而无害；新程序再次下架会 `UPDATE ... WHERE delisted = 0` 覆盖四列。已知的小问题是设计审查 F16 那一条（回滚窗口内旧程序再下架会显示上一次的信息），不重复。
+8. 管理区列表：`t<毫秒>` 基准、`<=` 含同毫秒、NULL 总算在内、基准大于现在或写法不对回 400；排序键与 Spec 一致且确定；副本问题列表在 JS 里排序再切页（量小）；`LIMIT/OFFSET` 的大偏移在 bun:sqlite 下可用（实测 99999999900 不报错）。
+9. 共用格式：`readField` 先丢不合写法再去重再截断，整个字段形状不对当作没写，从不抛；`parsePackageInfo` 用 `Type.Unknown()` 接收，写错的 `categories`/`keywords` 不会让包说明不合格；`searchTier` 与原 `tierOf` 逐行等价（包括不做别的规范化），应用的搜索行为不变（markets 测试全过）；`nbooke pack` 与构建预设共用 `readCatalogFields`，没写这两个字段时产物不变，警告只提醒。
+10. 测试规则：governance:check 对本次改动无失败也无警告。
+
+有效发现编号：F1 到 F10
+数量：阻断 0 / 重要 1（F1）/ 建议 9（F2 到 F10）。最该先处理：F1（需要开发者先定 Spec），其次 F3、F4（各补一个便宜的用例）。
