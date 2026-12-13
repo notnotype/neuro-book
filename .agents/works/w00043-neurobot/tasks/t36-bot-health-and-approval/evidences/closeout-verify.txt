@@ -1,0 +1,23 @@
+# t36 收口验证（主会话 2026-12-13，分支并入 master 之后的 315ca712c 起，到 7d84aea9d）
+
+## test:affected（并入 master 后）
+  neuro-book：bun run test:bun 退出码 1
+affected exit=1
+(fail) SDK 的导出面 > 组件子路径逐个列名，与 nb-ui、nb-layout、nb-workbench-layout 入口里的单文件组件逐个对上：新增组件漏列、或列了入口里没有的，这里失败 [13.98ms]
+(fail) SDK 的导出面 > 组件子路径的类型与 nb-ui 组件入口的公共类型逐个对上：nb-ui 新增或改名的类型漏列时这里失败 [11.75ms]
+两条失败是 SDK 组件子路径清单缺 nb-ui 新导出，master 上同样失败，原有问题（见 t37 留给后续）。
+
+## 类型检查（7d84aea9d）
+tc exit=0
+
+## e2e（8 个文件，7d84aea9d）
+  1 failed
+  173 passed (20.7m)
+e2e exit=1
+唯一失败 agent-conversation.e2e.ts:927 附件用例是已知原有失败。
+
+## governance:check
+退出码 0，没有新警告。
+
+## 主会话补的审批卡翻译用例（7d84aea9d）
+去掉去重、去掉翻译两种变异各让新用例失败，已改回。

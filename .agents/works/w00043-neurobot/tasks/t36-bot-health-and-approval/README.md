@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t36-bot-health-and-approval
-status: planned
+status: done
 updated: 2026-12-13
 ---
 
@@ -54,6 +54,8 @@ updated: 2026-12-13
 
    第一段审查的修正到 `9bd34fe78`（[报告](evidences/fix-report-1.txt)）。与处理意见不同的一处：bots 的提供者没有“检查结果回来”的信号，忙碌留到提醒消失，受理后 15 秒提醒还在就放开并提示“重新读取没有生效”。已知限制：窄到极限时，没有动作的第二块宿主提醒只剩一个字符宽。第二段审查的修正已派出。
 
+8. 收口：第二段审查的修正到 `4be4e3059`（[报告](evidences/fix-report-2.txt)）。晋升前逐条核对（[报告](evidences/promotion-check.txt)）没有没实现的条目；缺断言的补在 `ba9b3af09`（[报告](evidences/fix-report-3.txt)）。审批卡文字的翻译失败原是插件激活闭包里的代码、测不到，主会话抽成 `translatedApproval` 并补用例（`7d84aea9d`）。两句措辞贴实现（文件被拒的结构性出口、减弱动效）。[收口验证](evidences/closeout-verify.txt)：test:affected 与 8 个 e2e 文件只有原有失败。合入 master，Spec 晋升为已实现（t36 的 planned 标记全部去掉，证据一节补批准依据、实现入口与合同测试）。
+
 ## 下一步
 
-第一段审查的修正交回后审 diff；第二段审查报告回来后处理。然后收口：test:affected、覆盖改动的 e2e、晋升前逐条核对、Spec 晋升（第二段实施报告列了 agent-tools 输出 29、contributions 输出 28、conversation 新增 3 与输出 71、agent-conversation-view 摘要行要补）、合入。
+无，已完成。留给后续的有两件：nb-agent-ui 按内置工具 id 选审批卡的画法（第二段前端审查 F10），改成由宿主给画法要动对话视图的公开接口；条目名过长时的省略号只在 Lab 截图里看过，没有自动化断言。

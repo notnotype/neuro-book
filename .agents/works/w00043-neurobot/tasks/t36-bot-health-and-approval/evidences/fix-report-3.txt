@@ -1,0 +1,41 @@
+# w00043 t36 fix-3：补晋升核对缺的断言
+提交 ba9b3af09（worktree w00043-t36，只改测试，生产代码零改动，工作区干净）。路径省略 packages/neuro-book/src/plugins/（PL）。
+
+## 每条补在哪、断言什么、变异结果（变异均在提交后做，用 git 版本恢复；变异后工作区干净）
+1. canon 输出 11 unchanged：PL/canon/agent-tools.test.ts「写主文字（agent-tools 输出 6）」，原样交回的结果 details toMatchObject {unchanged:true, project:任意字符串}（后端真实路径）。变异：backend/agent-tools.ts 的 details:{unchanged:true} 改 {} -> 红。
+2. bots 输出 11 两个诊断（PL/bots/backend/memory.test.ts「跟踪」里两条新用例）：
+   a. 检查自己失败：真实 HealthTracker + 真实文件服务，在 readPath("bots://lyra") 上用代理抛 Error（文件服务出意外错误的表现），断言 reports 恰为 ["health-check-failed"]、状态保持上一次 {personaChanged:true}、changed 次数不增；读盘恢复并取新快照后状态照常更新、不再多写诊断。变异：去掉 report -> 红；失败时把状态改成 HEALTHY（不保持上一次）-> 红。
+   b. 监视失败：真实 fs.watch 对不存在的 bot 目录抛 ENOENT，断言写 ["health-watch-failed"]，且检查仍读出 unreadable。变异：去掉 report -> 红。
+   说明：health-check-failed 用代理注入抛错，不是真实磁盘故障：checkHealth 只在 readPath 抛出（而非返回 ok:false 的码）时走这条，真实文件系统错误都会被文件服务转成返回码，造不出来。
+3. contributions 输出 28 审批卡文字翻译失败：未补，见“未解决”。
+4. conversation 输出 71：
+   a. PL/agent/web/tool-cards.canon.dom.test.ts「什么都没改的写入」加 chain.summary.others 为 1（单独一次 unchanged 写入）；混着真写时 others 为 0（同一渲染器的几次调用合起来问一句，写出就都算这句说到的）。变异：chainPhrases 里 phrase 为 null 也把 steps 计入 phrased -> 红。
+   b. packages/nb-agent-ui/src/conversation-turns.test.ts 新增两条：「phrase 把成功的调用全滤光」（phrases 空、others 为 3、整轮 phrases 空；变异同上 -> 红）；「整轮摘要里各条思维链的同一类调用合起来问一次」（交互控件把链切成 chain(tool)、node、chain(tool,tool)；phrase 写成“改了 N 处”，两条链各为“改了 1 处”“改了 2 处”，整轮 metrics.phrases 为 ["改了 3 处"]）。变异：整轮 metrics 少算一个调用（filter 掉 w1）-> 红。
+5. 小项：
+   - 输出 63 末句：nb-agent-ui/src/vue/wizard/AgentWizard.dom.test.ts 新增用例，同时给 summary 与 reason：摘要是内容区第一个子元素、reason 是它的下一个兄弟。变异：模板里对调两行 -> 红。
+   - canon 验收 7：PL/canon/agent-books-session.test.ts 漏写 project 的被拒文字，断言不含短名（带边界的正则，避开 nbook.canon.* 里的 book 子串）与书名“雾港”“长夜”。变异：未做（被拒文字由内核的参数校验生成，没有可改的生产点能让它列出书；只验证了正则对“book（长夜）”会命中，之前不带边界的版本因 nbook 子串失败过一次）。属弱断言，如实说明。
+   - canon orchestration 工具 book:true：核对报告有误，已有覆盖：agent-books.test.ts 的“声明”用例对 CANON_OBJECT_CONTRIBUTIONS 全部（含 ORCHESTRATION_CONTRIBUTIONS 五个）断言 book 为 true。变异验证：去掉 agent-orchestration.ts 的 book:true -> 红。未新增。
+   - canon 输出 32 没有改动只有摘要：tool-cards.canon.dom.test.ts 新增用例（details {unchanged:true, project} 在同一本书里：有摘要，没有条目列表、回执按钮、条目按钮）。变异：回执按钮条件去掉 revision!==null -> 红。
+   - canon 输出 32 名字过长省略：未补。省略是 scoped CSS（text-overflow），vitest 的 dom 测试不应用样式（试过，computed 全是空串），要真实布局只能走 Lab e2e，成本不低；悬停完整名字的 title 已有断言。
+   - bots/view.md 输出 9 入口停止时没有提醒：核对报告有误，已有覆盖：PL/agent/web/owner-providers.test.ts「提醒转给提供者…停了之后读不到」。变异：gatedProvider.reminders 不看 published -> 红。未新增。
+   - permissions 验收 22 写创建凭据：PL/bots/backend/scheme.test.ts「.created.json 是 protected-path…」加一次真实写入，detail 含 protected-path（、创建凭据，文件内容原样。变异：explainBots 对 protected-path 只在读时给原因 -> 红。
+   - permissions 输出 30 资源管理器不显示原因：此前无覆盖。PL/explorer/web/components/FilesExplorerActions.dom.test.ts「结果区」把失败项 detail 改成带原因的“plain：permission-denied（只有 bot lyra 自己的主对话能写）”，断言仍写“失败：没有权限”且不含“bot lyra”。变异：reasonText 对已知码也拼上 detail -> 红。
+   - ui 验收 51/52 多块先收：packages/neuro-book/e2e/lab-agent-ui.e2e.ts「宿主提醒放不下（…）」在没有断线、告警占位的三个场景里，真实布局量两块文字被截掉的宽度（scrollWidth-clientWidth），断言第二块比第一块多截 8px 以上（实测 narrow：1/31、2/140 级别，phone：1/31，wide-first：1/82）。只跑了该文件的这组用例（5 条）通过。变异：第二块 flex-shrink 100 改 1 -> 该组 4 条红（含旧断言，没单独分离出新断言那一条）。
+   - 验收 52 减弱动效：不在本次要求内，未补；仍建议 Spec 把“没有过渡类”改成“没有过渡效果”。
+
+## 验证
+- bun test：bots memory、scheme，canon agent-tools、agent-books-session 共 72 pass；vitest：tool-cards.canon.dom、FilesExplorerActions.dom 27 pass；nb-agent-ui conversation-turns 73 pass、AgentWizard.dom 21 pass。
+- tsc-native（neuro-book）、vue-tsc web、vue-tsc browser-test（NODE_OPTIONS 6144）、nb-agent-ui 的 tsc 与 vue-tsc 均退出 0。
+- bun run governance:check 退出 0，failures 与本次相关的 warnings 均为空。
+- e2e：只跑 lab-agent-ui.e2e.ts -g "宿主提醒放不下（" 5 条通过（Lab 经开发会话，无需重建）。
+
+## 实现与 Spec 对不上之处
+- 未发现新的对不上。核对报告里“orchestration 的 book:true 没断言”“bots view 入口停止没断言”两条实际已有覆盖（见上）。
+- 同一渲染器的几次调用合起来问一句（phrase 写出后这些调用都不再算“另有 N 次操作”）是现行行为；Spec 输出 71 的“滤光的调用仍算进另有 N 次”只在 phrase 返回 null 时成立，写 Spec 时可注明。
+
+## 未解决
+- contributions 输出 28 审批卡翻译失败（agent/web/plugin.ts approvalCard）：去重集合与 try/catch 是 activate 闭包里的内联代码，无法在不起整个插件的情况下测。我准备把它抽成 tool-cards.ts 里的一个小函数（行为不变，plugin.ts 只剩调用）再写测试，但这是改生产代码，超出“只补测试”，被权限拦下后没做。需要你决定：同意抽取（我或下一段来做，约 20 行加一条测试），或把该句标成已知未测后晋升。
+- 输出 32 名字过长省略号（CSS）与 canon 验收 7 的变异检查，见上，均为弱项。
+
+## 还留着的进程
+无（Playwright 的开发会话由用例自己停止，ps 无残留）。

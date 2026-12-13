@@ -1,0 +1,162 @@
+# w00043 t36 Spec 晋升核对（worktree HEAD 315ca712c，只读）
+范围：提交 7bd801f89、c2dc800d8、30dd08a20 里改到的 planned 条目。路径省略 packages/neuro-book/src/ 前缀（NB=该前缀）。
+
+## 1. agent/contributions.md 输出 28 追加：approval/title/phrase 回调（planned）
+结论：通过（有一处只有实现没有断言，见末）
+- title(call)：返回 undefined 用静态 title；没给也用静态。代码 NB/plugins/agent/web/tool-cards.ts:150（labelOf: ask(...) ?? title ?? ""）、:66-80（ask）。测试 web/tool-cards.dom.test.ts「实现给了 title」：label(view({args:{fail:true}})) toBe "静态标题"、denied toBe "状态 denied"、details 透传 toEqual。
+- phrase(calls)：只收成功调用由渲染器侧过滤；undefined 不写（null）。代码 tool-cards.ts:151；测试 expect(entry.phrase([])).toBeNull()、"共 2 次"。「滤掉后仍算进另有 N 次」「写了就不再算进另有 N 次」「几个工具写同一句只写一次」属 nb-agent-ui 侧，见后面条目。
+- approval 抛错/形状不对→按显示名画 + tool-card-failed 只写一次：tool-cards.ts:160-177（approval）、:58-63（failedCallback 去重）。测试 tool-cards.dom.test.ts「返回的卡缺标题或一句话、或不是文字…写一次」：4 种坏法×2 轮，expect(reports).toHaveLength(4) 且都含 approval()，fine 的不写——断言能区分（变成每次写会 8 条）。
+- title/phrase 抛错或返回非文字→静态标题/不写 + 诊断同回调只写一次，撤回后清掉、修好重发再坏会再写：tool-cards.ts:71-79、:191。测试「title、phrase 抛错或返回的不是文字」：3 轮后 reports 长度 2；revoke 后 again 再坏 reports 长度 3。通过。
+- load 可不给（card/line），node 必给：tool-cards.ts:137、:181-183；测试「card、line 的实现可以不给 load」；shared/tool-card-point.ts load?()。node 无 load 报 tool-card-invalid 的负向有无测试：未见（grep "is a node card" 无测试命中）——属 28 的既有句子，非 t36 新增，不计。
+- 对不上：「审批卡文字翻译失败（文字引用坏了）时同样按显示名画，同一个工具只写一次诊断」——实现在 web/plugin.ts approvalCard（approvalTranslateFailed 集合，try/catch text.t）；没有任何测试覆盖这条（grep approvalTranslateFailed / could not be translated 在测试里无命中；session-host.test.ts:1276 的 approvalCard 是注入的替身，不经 plugin.ts 这段）。类别：没有测试（仅这一句）。
+
+## 2. agent/contributions.md 输出 29（book 标记，planned）+ 验收 6
+结论：通过
+- 声明可选 book?: true：agent/shared/points.ts（Type.Optional(Type.Literal(true))）。
+- 只有带标记的工具受影响：agent/backend/tools.ts:184-185（descriptor.declaration.book===true && bookRequired(session)）。测试 agent/backend/tools-book.test.ts「没有所属作品…」：acme.book.plain 的 version 仍 "1" 且 required undefined（toBeUndefined，能区分）。
+- 标记不进日志，日志里只有 id 与版本：#declaration（tools.ts:261-285）不拷贝 book；nb-harness/src/kernel/run/tools.test.ts 新用例：expect(dataOf(missing.events,"toolsAnnounced")).toEqual([{tools:[{id:"lab.write",version:"1+book"}]}])，且 forkLog 不含 "\"required\""（先确认含“再问”防空过）。
+- 验收 6：绑书会话声明不变（tools-book.test.ts「有所属作品：…一字不差」toEqual 原声明）；不绑书 required 含 project、版本 +book（"2+book" toMatchObject）；approval 取标题摘要（tool-cards.dom.test.ts「按工具 id 与参数问…」toEqual {title,summary}）；approval 抛错/title 非文字→诊断只写一次（见 1）；title/phrase 抛错回静态/不写（见 1）。
+- 补充：真实 canon 四个工具与 eval 六个方法、plot 六个方法都带 book:true：canon/backend/agent-tools.ts:45,58,80,113；agent-object.ts:193；agent-orchestration.ts:293；plot/backend/agent-plot.ts:364。测试 canon/agent-books.test.ts（四个贡献 book toBe true）、plot/backend/agent-plot.test.ts（6 个 toEqual Array(6).fill(true)）。
+
+## 3. agent/permissions.md 输出 29 + 验收 21（没有所属书时 project 必填）
+结论：通过
+- 带 book 标记的工具在无所属书会话里声明 project 必填、版本 +book：agent/backend/tools.ts:184-185；shared/book-ref.ts bookRequired/requireBook（版本加 BOOK_VERSION_SUFFIX）。测试 shared/book-ref.test.ts（required 并入 ["names","project"]、版本 "2+book"、已必填原样返回 toBe）。
+- 缺 project 的调用在批准之前以 invalid-arguments 拒绝、用户不被问：canon/agent-books-session.test.ts「没有所属作品的会话漏写 project 不先审批（验收 21）」第一例：四个工具（write/read/tree/lookup）都 toMatchObject {status:"error",code:"invalid-arguments"}，且 expect(await asks(session)).toBe(0)（日志里 interactionRequested 数为 0，能区分“先审批后拒”）；补 project 后 asks 为 1、写入落在别的书、本书 agentRevisions 为空。
+- eval 嵌套调用：同文件第二例：eval 内 canon.edit 漏写 project，结果文字含 "ToolCallError/invalid-arguments"，asked 只有 nbook.agent.eval（嵌套写入不单独问），两本书的修订都为空。
+- 有所属书的会话声明一字不差：第三例 toolVersions 为 "4"，toolsChangedNotices 为空；agent/backend/tools-book.test.ts toEqual 原声明。
+- 同一会话里声明不前后不一致、回放与分叉：nb-harness/src/kernel/run/tools.test.ts 新用例（reopen、fork 后不写 tools-changed；旧版本会话升级只写一次 tools-changed，toEqual ["tools-changed"]）。通过。
+- 仅有的不严之处（不影响晋升）：canon 验收 7 的“文字不列已登记的作品”测试只断言不含项目 id（agent-books-session.test.ts:243），没有断言不含短名；见 canon 条目。
+
+## 4. agent/permissions.md 已知限制两条（planned）
+结论：通过（描述现状的限制，无新行为）
+- “以后都允许”记整个工具：approvalRemembered scope "tool"（nb-harness/src/kernel/run/interaction.ts:176）；“第一次失败的文字是通用的参数错误，不带已登记的书”：agent-books-session.test.ts:241-243（text 含 project、不含项目 id）。“升级后多一条工具变了提示”：nb-harness tools.test.ts 旧版本会话升级 toEqual ["tools-changed"]。限制条目没有也不需要专门的断言。
+
+## 5. agent/permissions.md 输出 30 与验收 22（文件被拒带原因；bot 的原因）
+结论：通过；两处措辞/覆盖偏差（不挡晋升，建议改句或补一条）
+- 方案可给 explain(caller,mount,operation,path,code)：files/shared/schemes.ts 新增 explain?；files/backend/mounted.ts:73-85 coded()；用在四个拒绝出口 :517、:545、:645、:658。explain 抛错码不变：coded 内 try/catch；测试 files/schemes.test.ts 新用例：四出口（单个写、批量删、改名到新位置、经链接）detail 逐字等于原“地址：码”（无 explain、空串、undefined、抛错四种），对照组给 "只读" 时四出口都带 `（只读）`——断言能区分。我在 worktree 跑过 bun test bots/backend/scheme.test.ts files/schemes.test.ts：26 pass 0 fail。
+- bots 的原因：bots/backend/scheme.ts explainBots。测试 bots/backend/scheme.test.ts「拒绝写出原因」：覆盖头像/批量删头像/改名/经链接写头像都 `permission-denied（${shape}）`；别的会话写 memory/a.md 得 `（只有 bot lyra 自己的主对话能写…）`；别的会话写头像带 shape 且 not.toContain("主对话")；根下新建得 shape；挂载点本身 `（挂载点本身不能改动）`；.created.json 读得 protected-path（…创建凭据）。
+- 不一致 1（措辞）：Spec 30 写“字面授权的拒绝与结构性拒绝走同一个出口”；实现里 #structural（mounted.ts:669-680）自带固定原因（“挂载点本身，不能删除”之类），不经 explain（mounted.ts:75 注释自述）。实际“同一个出口”指的是字面授权的四个出口。建议把 Spec 句子改成“字面授权被拒的各个出口都带原因；挂载点声明的目录等结构性保护自带原因”。类别：与字面不一致（措辞）。
+- 没有测试 1：“资源管理器不显示这段原因”——files/web 没有任何断言覆盖（grep 无命中）。类别：没有测试（仅这一句）。
+- 没有测试 2：验收 22“读写创建凭据”——测试只读了 .created.json（protected-path），没写它。类别：没有测试（边角）。
+
+## 6. bots/memory.md 输出 11（人设与记忆的提醒）+ 验收 8 + 诊断/失败表两行 + 第 30、135 行追加句
+结论：大部分通过；一项没有测试（诊断与失败保持）
+（路径省略前缀 NB/plugins/bots/）
+- 人设已变：磁盘渲染内容与会话快照指纹不同；只看人设不看记忆：backend/health.ts:78-101（fingerprintOf(render(collected).persona) !== expected）。测试 backend/memory.test.ts「什么都没变」：改 INDEX.md 正文与加 note.md 后 toEqual HEALTHY（否定断言，能失败），改 persona.md 后 {personaChanged:true}，改回去又 HEALTHY。
+- 人设读不了（目录、非 UTF-8）不报已变只报读不了：health.ts:93-95 的 personaUnreadable；测试 memory.test.ts「人设正文不是合法的 UTF-8…」expected 在手仍 toEqual {personaChanged:false, memory:["unreadable"]}；「记忆的问题各自成立」人设成目录同。
+- 人设为空或缺不算问题、回落岗位默认：测试 `"  \n"` 与删文件均为 personaChanged:true（相对快照算变了，不是问题提醒）。
+- 记忆问题三类与顺序 unreadable/frontmatter/incomplete、常驻放不全含超上限、标签上限、扫描被截断：health.ts:72 ORDER、:82-92；测试 memory.test.ts「记忆的问题各自成立…」逐类 toEqual，最后同时有三种 toEqual ["unreadable","frontmatter","incomplete"]。
+- 文字：只有一种写具体、几种合成“记忆有问题”，记忆提醒无动作：web/reminders.ts；locales/zh-CN.json；测试 web/reminders.test.ts（三种具体文字、多种 toBe "记忆有问题"、记忆提醒 "action" in 为 false）。
+- 检查读到的问题不另写诊断：测试 bots.test.ts「输出 11、验收 8…检查不写诊断」前后 bots.memory-frontmatter-invalid 条数不变。
+- 单飞与 0.2 秒合并：health.ts:189-223；测试 memory.test.ts「触发之后等合并窗口再读」（HEALTH_DEBOUNCE_MS-1 时 checks 为 0、一阵 5 次触发只查 1 次、别的帧 quiet 不触发）与「单飞」（在途时 checks 仍为 1、放行后恰为 2、maxInflight 为 1）。
+- 刷新触发 /reload、/clear、压缩、一轮结束、文件变动（头像等不算）：health.ts:155-161、:126-130；测试同上与 bots.test.ts「压缩与 /clear 之后刷新」、memory.test.ts「哪些变动算」。
+- 重启补登记、进程停着时改也提醒、重启后再改也提醒：backend/memory.ts mount adopt；测试 bots.test.ts「重启进程后打开已有主对话」（停机时改的人设报 personaChanged）、memory.test.ts「取快照时登记、会话摘下时清掉；重启后装上…」、e2e/bots-health.e2e.ts「验收 8：重启进程后…」。
+- 运行中动作禁用：e2e bots-health.e2e.ts:148 aria-disabled "true"、点后 reloadedLines 数不变。
+- 没有测试：「检查自己失败（读盘出了意外的错误）写诊断 bots.health-check-failed、检查失败时提醒保持上一次的状态」与「监视 bot 目录失败写 bots.health-watch-failed」：实现 health.ts:163、167、211；整个 bots 目录里 health-check-failed、health-watch-failed 只出现在 health.ts，没有任何测试，也没有触发它们的用例（含失败时保持旧状态）。同在 memory.md 的诊断列表与“失败表”两行（planned）因此无断言。类别：没有测试。
+- 没有测试（小）：「回退与分叉的会话，人设指纹跟最近一次取快照」没有专门用例（行为来自 adopt 读 ctx.state.snapshot）。
+
+## 7. bots/bots.md 输出 7 版本 7（list 项必有 health）
+结论：通过
+- 合同 version 7、list 项 health 必有：shared/contracts.ts（BotHealthSchema、version: 7）；backend/bots.ts list 带 health。测试 bots.test.ts「合同是版本 7，按版本 5 调用得 version-changed」（toBe(7)、旧版本得 version-changed；Spec 说版本 6，测试用 5，等价于任何旧版本）；bots.test.ts:新增 list toEqual 含 health 字段（未读到全文，由「输出 11、验收 8」里 list 的 health toEqual NOTHING/{personaChanged:true,memory:[]} 间接断言）。
+- 状态变了推 botsChanged：HealthTracker.changed → service.changed()（backend/plugin.ts）；测试 memory.test.ts「状态变了才通知，没变不通知」（changes() 为 1、不重复、消失时为 2），bots.test.ts「view 输出 9」store 靠推送得到 2 条提醒。通过。
+- 主对话没被持有时没有问题：health.ts:146-148 item() 回 HEALTHY；测试 memory.test.ts「放掉持有…状态回到没有问题并通知」。
+
+## 8. bots/view.md 输出 9 + 验收 8（宿主提醒）
+结论：通过
+- reminders(ownerId) 读服务端状态，人设已变带“重新载入”动作、记忆无动作：web/plugin.ts reminders → botReminders(item.health)；测试 bots.test.ts「view 输出 9」toEqual 两块（id、文字、动作），reload 后只剩 memory-problem（join 比较，能区分）；unknown owner 得 []。
+- 状态变了即变，不用刷新页面：该用例靠 store 推送（waitUntil + 推进时钟，没有手动 refresh）。
+- “入口停止时没有提醒”：reminders 由 store.items 驱动；未见专门断言——属 view 输出 9 的末句，影响很小，列为没有测试（小）。
+- 验收 8 页面上点“应用”后消失：e2e/bots-health.e2e.ts:76-110（应用后 persona 提醒 toHaveCount(0)）。
+
+## 9. agent/conversation.md 输出 73（审批卡按工具 id 选标题与一句话）+ 三条子项 + 63 末句
+结论：通过；两处弱断言/缺断言（见末）
+（NB=packages/neuro-book/src/plugins，UI=packages/nb-agent-ui/src）
+- 宿主给待批准事项带完整工具 id：NB/agent/web/session-host.ts（approvalCard(request.tool…) 与 toolId）；测试 NB/agent/session-host.test.ts：toMatchObject {tool:"write", toolId:"nbook.agent.write"}、{toolId:"nbook.agent.shell"}。
+- 向导标题、收起的小条、停靠区摘要、读屏播报、“本会话都批准”的键都按工具 id：UI/wizard.ts approvalDrawing/approvalLabel/rememberKey（`${toolId ?? tool}`）、AgentApprovalWizard.vue、AgentConversationView.vue。测试 UI/wizard.test.ts（approvalDrawing 对 acme.tools.shell/nbook.canon.write 得 "other"；choose 让 canon 与内置 write 的 allow-session 互不带过，toEqual 精确到 {a,c} 与 {b,d}）、AgentWizard.dom.test.ts（标题 "修改设定" / 内置 "修改文件" / 同名 canon 无标题时 "调用工具 write"；插件 shell 不画 data-approval-command）、AgentDock.dom.test.ts（收起小条 "要你批准 修改设定"，无标题写 "write"）、AgentConversationView.dom.test.ts dock 用例（读屏 role=status 含“要你批准 修改设定”，allow-session 只带 a1、a3）。e2e NB/../e2e/agent-approval-canon.e2e.ts:113 同批互不带过。
+- 实现给了 approval 时取标题与摘要，摘要在内容区第一行，原始参数折进“详情”：AgentApprovalWizard.vue:86、:103（CollapsibleRow）；测试 AgentWizard.dom.test.ts：摘要文字、dl 初始不存在、点详情后 dl 含 edits；e2e 同。
+- 写设定的摘要规则：NB/canon/web/approval.ts；locales。测试 canon/web/approval.test.ts 逐句：单个新建“新建 人物“老陈””、加 project 前缀“在《雾港》里…”、“新建 2 个、修改 1 个”、三类都有“3 项修改”、读不懂当“修改”、revert 与 withDependents（含 "true" 字符串不扩大）、revert 与 edits 同给按还原写、换行折成空格、>40 字符截断加省略号按码点（𠮷×41）。均有精确 toBe，能失败。
+- 抛错、非文字、undefined 照旧按显示名：见条目 1。
+- “同一批里设定写入与内置 write 互不带过”：wizard.test.ts 与 e2e 同。
+- 没有测试（小）：输出 63 末句“有摘要时摘要在第一行、为什么问那一行紧随其后”——AgentApprovalWizard.vue 模板里 summary(:86) 在 reason(:87) 之前，但 AgentWizard.dom.test.ts 现有“为什么问是内容区第一行”用例只测无摘要的卡；没有用例同时给 summary 与 reason 并断言先后。类别：没有测试（只有这一句）。
+- 没有测试（小）：“显示名叫 shell、edit 的插件工具不被画成命令或改文件”的 edit 分支只断言了标题，没有断言不画 diff 预览；shell 分支断言了不画命令框。可接受。
+
+## 10. agent/conversation.md 输出 71（工具卡片的 labelOf 与 phrase；设定行标题与折叠行）+ 验收 22 的折叠部分
+结论：通过；两处没有断言（见末）
+- labelOf 取代静态名、抛错退回静态名：UI/registry.ts rendererLabel、guarded；UI/registry.test.ts「phrase 与 labelOf 抛错时…」toBeNull / toBe("炸")，「rendererLabel」两种分支。读 labelOf 的地方都经 rendererLabel：AgentToolStepRow.vue、AgentChainBlock.vue、AgentRawView.vue、AgentTurnBlock.vue（diff 里各改一行）。
+- 设定标题各状态的文字：NB/canon/web/card-titles.ts + locales。测试 card-titles.test.ts：写入 7 个状态逐一 toEqual ["正在改设定","正在改设定","改了设定","没改设定","改设定没成功"×3]（unknown 也是“没成功”）；还原另一套 4 个说法；unchanged→“设定没有改动”，denied+unchanged 仍“没改设定”；查询四态。
+- 折叠行：写入写“改了设定”（全是还原写“还原了设定”），没有写入的不写；查询写“查了设定”一条链只写一次、整轮摘要只写一次：card-titles.ts writePhrase/readPhrase；UI/conversation-turns.ts chainPhrases；测试 card-titles.test.ts、UI/conversation-turns.test.ts（只有 w1 success 被收到 received.at(-1) toEqual ["w1:success"]，others 为 1，failed 为 1；不同渲染器同一句只写一次、先后按首次出现）、NB/agent/web/tool-cards.canon.dom.test.ts「同一轮里查目录、查条目、读设定…phrases 只一条 readDone、others 为 0」，e2e agent-approval-canon.e2e.ts:97-110（整轮摘要、折叠行、步骤行标题都含“改了设定”）。
+- 给了 phrase 的调用不再算进“另有 N 次操作”（读改了文件的只算进文件数）：chainPhrases 的 phrased 过滤 effects。测试 conversation-turns.test.ts others:1（只剩 bash）。“读改了文件的调用只算进文件数”没有专门用例（见末）。
+- 被拒、出错、运行中不给 phrase 不算“改了设定”：conversation-turns.test.ts 第三例 denied 单独 toMatchObject {phrases:[],others:0}。
+- 没有测试 1：“滤光了返回 undefined，那些调用仍算进另有 N 次操作”——NB/agent/web/tool-cards.canon.dom.test.ts「什么都没改的写入…」只断言 phrases 为空，没有断言 others 仍为 1；conversation-turns 用例里 phrase 总是写出。把 writePhrase 滤光后误计 phrased 也不会失败。类别：没有测试。
+- 没有测试 2：“整轮里各条思维链的同一类调用合起来问一次”——metrics.phrases 的用例都只有一条链；跨链合并没有断言（实现 conversation-turns.ts 在整轮 tools 上调用 chainPhrases）。类别：没有测试。
+- 没有测试 3（后端联动）：canon/agent-tools.md 输出 11 的“没有写入的成功结果 details.unchanged 为真且带 project”——后端 canon/backend/agent-tools.ts:318 返回 details:{unchanged:true}，agent-core.ts marked 追加 project；agent-tools.test.ts:279-280 只断言了文字，没有断言 details。前端用例都用手写的 {unchanged:true}。后端若丢掉 unchanged，“设定没有改动”在真实数据下就不出现，现有测试都不会失败。类别：没有测试（建议在 agent-tools.test.ts:280 补 expect(unchanged.details).toMatchObject({unchanged:true, project: expect.any(String)})）。
+
+## 11. agent/conversation.md 输出 74（属主给宿主提醒）、输出 65 追加句、输出 15 追加句 + 验收 23
+结论：通过；一处只有按键没有断言文字（小）
+- SessionOwnerProvider.reminders(ownerId)、{id,text,action?}、没发布/无属主时没有：NB/agent/shared/contracts.ts（OwnerReminder、reminders?）；NB/agent/web/owner-providers.ts（门控转给提供者，未发布得 []）；web/plugin.ts reminders。测试 owner-providers.test.ts：lyra 得 [reminder]、other 得 []、published=false 后 toEqual [] 且 asked 不再增加（能区分）；无 reminders 的提供者得 []。session-host.test.ts「bot 的会话上显示提醒，普通会话上没有；去掉之后 ctx 里也没有」。
+- reminders 抛错→当作没有、conversation-reminders-failed 同一属主同一个错只记一次、恢复后再出错再记：web/session-host.ts remindersFor。测试 session-host.test.ts「提供者抛错…」reported 长度为 1（三次 fill 重算后）、恢复后 2 且文字不同。
+- 点动作走 /reload 等价、不经输入框、不改草稿、成功不清草稿：contextCommand(name, fromInput=false)。测试「点动作走重新载入」：draft "写到一半的话" 不变、notice undefined、runs toEqual ["reload"]、reloaded 线只 1 条（toHaveLength(1)）。
+- 忙碌按会话与提醒记；点下去起忙碌、再点不重复；到提醒消失为止；另一会话同 id 不忙；切回仍忙：测试「忙碌按会话记」（vega 的 busy toBeUndefined、两边 runs 各一次、切回 lyra busy true）。
+- 受理后 15 秒仍在：放开忙碌并说明“重新读取没有生效…”：REMINDER_BUSY_LIMIT_MS=15_000，测试「受理了而提醒一直不消失」14_000 时仍 busy、再 +1_001 放开且 notice key conversation.reload.noEffect。文字 locales zh-CN.json:373 与 Spec 逐字一致。
+- 不受理（被拒、结果未知）马上放开；结果未知说明让人再点、同一指令 id、只多一条线；read-only 同输出 20、输入框不放回 /reload：测试「点动作结果未知」seen[1] toBe seen[0]、notice key unknownAction、draft 不动、只读后 busy undefined 且 seen[2] not.toBe seen[1]。文字 "unknownAction" 与 Spec 逐字一致（locales:372）；测试只比 key，不比文字，影响小。
+- 运行中动作禁用（不是忙碌）、被拒给 running 说明、不放回输入框：测试「运行中：提醒照常显示…」disabled 为 true、notice key conversation.reload.running、draft 不动、reloaded 线 0 条。
+- 输出 15（状态栏提醒块加宿主提醒）与输出 65 追加：见条目 12 的 UI 实现与上面各例。
+- 验收 23：“两个 bot 的主对话都改过人设，甲里点应用忙碌…切到乙…切回甲仍在忙；重新读取后消失；15 秒；结果未知；运行中禁用；提供者抛错”——以上用例逐句对上；真实 bot 路径由 e2e/bots-health.e2e.ts（点应用后消失、运行中 aria-disabled）补强。
+
+## 12. ui/agent-conversation-view.md：reminders、reminder.act、宿主提醒（状态栏）、验收 51 52 53、渲染器 labelOf/phrase、整轮收起与思维链的 phrase 句
+结论：大部分通过；两处没有测试（减弱动效、多块先收）
+- ctx.reminders 字段与 reminder.act 事件：UI/types.ts HostReminderView、AgentViewAction 加 reminder.act；AgentConversationView.vue:634 把 actReminder 转成 action；真实链路由 e2e bots-health.e2e.ts 点应用验证。AgentConversationView 组件层没有单独的“点提醒发出 reminder.act”断言，只有 AgentStatusBar.dom.test.ts 断言 emitted("actReminder") toEqual [["persona"]]（包装一层转发，覆盖由 e2e 补）。
+- 51：data-status-reminder 在提醒块里、带动作为按钮 data-status-reminder-action、无动作不是按钮（dom test「两块都在…」find button 不存在；点无动作块 emitted undefined）；disabled/busy→aria-disabled、busy 加 aria-busy，点击不发出且不排队（dom test「禁用与忙碌」：恢复后 emitted 仍 undefined，再点才 [["persona"]]）；消失播“已处理”（dom test）；数组一直为空没有元素（dom test「一直为空」）；按钮有焦点时消失发 focusComposer、焦点不在则不发（dom test 两种情形）；与断线、费用告警并列（dom test「与断线、费用告警并列」）。
+- 51 窄宽：右边数据项先收进“…”、宿主提醒拿剩下宽度、断线告警按自然宽度留出：UI/status-line.ts hostReminderRoom + AgentStatusBar.vue:234-244；单测 status-line.test.ts（188、128、floor 120、64、0 等精确值）与 AgentStatusBar.dom.test.ts（假布局下 collapsed toEqual ["usage","cost"]、maxWidth "188px"、断线时 "138px"、宽屏 ""）；真实布局 e2e lab-agent-ui.e2e.ts（phone/narrow 五个场景：expectWhole 量右缘与命中测试、textOverflow 为 ellipsis 且确有被截文字、动作词整段可见）。通过。
+- 52：同次更新既消失又新增读“已处理，<新文字>”（dom test toBe "已处理，记忆有 2 处问题"）；连着两次同句中间先清空（MutationObserver 记录，含空串、两次“已处理”）；换会话不播（dom test 两处 toBe ""）；断线占满整行宿主提醒看不见不播（dom test「断线等提醒已占满整行…」fixed 300 得 ""，60 得文字，能区分）；第一块从无到有淡入（dom test：enter-active 类出现、之后消失）。
+- 53：左边第一项很宽→提醒至少 120px 且动作词可见，第一项连同右边收进“…”，断线不被压：status-line.test.ts（keep:150/400 得 120）、dom test「左边第一项很宽」collapsed toEqual ["context","usage","cost"]、e2e「放不下：数据项先收…」model/context toBeHidden 且宽度 >=120。
+- 渲染器 labelOf、phrase 与整轮收起、思维链摘要句：见条目 10；UI/process-summary.test.ts（“并在文件数后面；另有在有话在前时才说”三种组合、describeTurn 接在读改文件数后）。
+- 没有测试 1（不一致的苗头）：52 末句与 51 写“减弱动效偏好下没有过渡 / prefers-reduced-motion 下没有过渡类”。实现只在 CSS 里 `@media (prefers-reduced-motion: reduce){ .acv-reminder-*-active{transition:none} }`（AgentStatusBar.vue:496-501），过渡类（enter-active 等）仍会出现；Spec 验收写的是“没有过渡类”，字面与实现不同；且没有任何用例（dom 与 e2e 都没提 reduced-motion）。类别：没有测试；另建议把验收 51/52 改成“没有过渡效果（transition 为 none）”。
+- 没有测试 2：51 “多块放不下时后面的块先收”——e2e 只断言带动作的第一块文字宽度 >16（lab-agent-ui.e2e.ts，narrow-reminder-both-en），没有断言第二块（memory）先被收/截得更短。类别：没有测试（弱）。
+
+## 13. agent/conversation.md 输出 33 追加、浮层行（subagents 管理）追加、验收 24（动作名按完整工具 id）
+结论：通过
+- 子代理当前一步与等你批准的事项都带完整工具 id：NB/agent/web/subagent-card.ts（Step.toolId、WaitingFor.toolId）、subagents-panel.ts（step.toolId）。测试 NB/agent/subagent-card.test.ts：stepOf({tool:"nbook.canon.write"}) toEqual {tool:"write", toolId:"nbook.canon.write"}、waiting(...) toEqual {kind:"approval", tool:"write", toolId:"nbook.canon.write"}；subagents-panel.test.ts toMatchObject step.toolId、waitingFor.toolId。
+- 动作名按完整工具 id 认、插件工具与内置显示名相同时各写各的、没有卡或没有工具 id 退回显示名：web/subagent-store.ts toolActionOf(registry, tool, toolId)（resolveTool(tool, toolId)）、SubagentCard.vue、SubagentsEntry.vue。测试 SubagentCard.dom.test.ts 新例：内置 write 得“等你批准：写入”，canon 得“等你批准：修改设定”，运行中一步得“修改设定”，没有设定卡的注册表里同一个 canon 工具退回“等你批准：写入”（toBe，三者互相区分）；SubagentsEntry.dom.test.ts 同样三行（rowOf a/c/r 的 data-subagent-detail）。
+- 验收 24 的“没有工具 id 的旧数据按显示名”：只有退回路径（注册表没有设定卡）被断言，没有直接构造“工具 id 缺失”的用例（toolActionOf 的 toolId 为 undefined 分支在 toolActionOf 里就是原来的路径，既有用例覆盖）。可接受。
+
+## 14. canon/agent-tools.md：输出 11（结果带 project、unchanged）、输出 27 追加（project 说明与必填）、no-project 句、输出 31、输出 32（写设定的结果行）、验收 7、验收 16
+结论：通过；两处没有测试（unchanged 的后端 details、31 声明文字）
+- 11：成功的对话 canon_write（写入与还原）details.project 为项目 id，eval 的 canon.edit/revert 不加，失败不带：canon/backend/agent-core.ts marked(withProject)（agent-tools.ts:322 只对 canon_write 传 true）。测试 agent-tools.test.ts:531-536：typeof created.details.project 为 string、reverted 的与 created 的相等、读取 top.details 不含 project（not.toHaveProperty，能失败）。eval 不加：agent-object.test.ts 用 Value.Check 按声明的 returns 校验 details（存在 additionalProperties 约束时多一个字段会失败）——属间接保证，未单独断言。
+- 没有测试：11 的“没有写入的成功结果 details.unchanged 为真、同样带 project”——backend/agent-tools.ts:318 返回 {unchanged:true}，经 agent-core marked 带 project；agent-tools.test.ts:279-280 只断言文字。见条目 10 的“没有测试 3”。
+- 27 追加：“project 的说明写明…会话没有所属作品时必须写”：shared/book-ref.ts:30 BOOK_DESCRIPTION、BOOK_PARAMETER、BookParameter；agent-object-docs.ts 文字更新。没有断言说明文字的测试（声明文字属文案，列为没有测试，小）。“没写 project、会话没有所属作品 → no-project 只留给声明之外的入口”：agent-tools.test.ts:541-544 的 scene(null).run(lookup) 得 {status:"error", code:"no-project"}（scene 的 run 绕过声明校验，能区分）；经声明的入口得 invalid-arguments：agent-books-session.test.ts「漏写 project…」与「四个设定工具…」（我在 worktree 跑了该文件：16 pass 0 fail）。
+- 31：全部带 project 的工具与方法声明必填：canon 四个工具（agent-tools.ts:45,58,80,113）、eval 六个方法（agent-object.ts:193）、plot 六个方法（agent-plot.ts:364、agent-orchestration.ts:293）都带 book:true。测试 canon/agent-books.test.ts（四个贡献 book toBe true）、plot/backend/agent-plot.test.ts（6 个 toEqual Array(6).fill(true)）；有所属作品的会话里声明不变：agent-books-session.test.ts 第三例（版本 "4"、无 tools-changed）。agent-orchestration 的 book:true 没有对应断言（canon 的 orchestration 工具，不在 agent-books.test.ts 的四个里）——类别：没有测试（小；31 括号里点名的是 canon 四个工具、eval 的 canon 对象六个方法、plot 同参数方法）。
+- 32：结果行逐句见条目 10 与下：展开先是与审批卡同样写法的摘要（CanonWriteLine.vue 用 canonWriteApproval；dom test「展开的一行…」text toBe "新建 1 个、修改 1 个"）；成功且新建的列出名字与种类，id 取自 details.ids 对不上不列（written-entries.test.ts toEqual 两例，含 ids:{} 得 created:[]）；窗口绑定的作品就是 details.project 那本才是按钮、读屏名“打开条目 星瑕”、title 悬停完整名字、点击发 open-entry（tool-cards.canon.dom.test.ts 第一例 aria-label、title、opened toEqual ["entry:e1"]）；别的书、没绑书、旧记录没有 project 只显示文字（第二例三种情形 data-canon-write-entry-plain、无 -open）；成功、没有新建、有修订 id 且同一本书给“看这次修改”按钮并发 open-receipt（第三例 opened toEqual ["receipt:r3"]，别的书没有该按钮）；被拒、出错只有摘要（第四例）。窗口里不能执行命令时只显示文字：实现 tool-cards.ts commands===null → boundProject null，测试用 bound=null 间接覆盖，没有单独构造“无命令服务”。名字过长时按钮里省略（CSS 类 canon-write-line__open-name）没有断言。“没有改动的调用只有摘要”：没有专门用例（unchanged 的调用 revision 为 null、created 空，行为上成立但无断言）。类别均为没有测试（小）。
+- 验收 7：agent-books-session.test.ts「带 project 读写别的书…」：lookup 漏写得 invalid-arguments，text 含 "project"、不含两本书的项目 id；写短名用 canon_write、用项目 id 写法读 canon_read 同条目，firstLine toStartWith "作品：other｜位置："；agentRevisions 写入者 toEqual [{title:"建星瑕", session: session.id}]、另一本为 []。不一致（弱断言）：Spec 写“不列已登记的作品”，用例只断言不含项目 id（243 行），没断言不含短名“other”；若实现把已登记短名列进文字，用例不会失败。类别：没有测试（弱）。
+- 验收 16：逐句对上：不绑作品漏写 project 在批准之前被拒（四个工具与 eval 的 canon.edit，asks 为 0）；写上 project 后进入审批（asked 长度 1，写入者为该会话）；绑作品声明与版本不变；details.project；窗口绑定书可点/换书不可点（dom test）；折叠行“改了设定”、被拒不计入（conversation-turns.test.ts 第三例）；没有写入的标题“设定没有改动”（card-titles.test.ts，手写 details）。
+
+# 汇总（worktree HEAD 315ca712c；只读核对，未跑 e2e；跑过的单测：bots/backend/scheme.test.ts + files/schemes.test.ts 26 pass，canon/agent-books-session.test.ts 16 pass）
+
+## 全部句子都有实现与断言、可晋升的编号
+- agent/contributions.md 输出 29（book 标记）、验收 6（除下面“翻译失败”一句外）
+- agent/permissions.md 输出 29、验收 21、已知限制两条（描述现状）
+- bots/bots.md 输出 7 的版本 7 行
+- bots/view.md 输出 9、验收 8
+- agent/conversation.md 输出 33 追加与浮层行追加、输出 65 追加、输出 74、输出 15 追加、验收 23、验收 24
+- ui/agent-conversation-view.md 的 reminders 字段、reminder.act 事件、状态栏宿主提醒的布局与读屏、验收 52 的后四句（读屏、淡入）、验收 53、渲染器 labelOf/phrase、思维链与整轮收起的 phrase 句
+- canon/agent-tools.md 输出 31、输出 32、验收 7（主体）、验收 16（主体）
+
+## 有问题的编号与类别
+没有测试（实现已在，只是缺断言）：
+1. agent/contributions.md 输出 28 追加：“审批卡文字翻译失败（文字引用坏了）按显示名画、同一工具只写一次诊断”——实现在 agent/web/plugin.ts approvalCard，无任何用例。
+2. bots/memory.md 输出 11 与诊断/失败表两行：bots.health-check-failed（检查自己失败，且提醒保持上一次状态）、bots.health-watch-failed——health.ts 有实现，bots 目录里没有测试触发它们。另：“回退与分叉的会话人设指纹跟最近一次取快照”无专门用例（小）。
+3. agent/conversation.md 输出 71：（a）phrase 滤光后“那些调用仍算进另有 N 次操作”没有断言 others；（b）“整轮里各条思维链的同一类调用合起来问一次”没有跨链用例。
+4. canon/agent-tools.md 输出 11：“没有写入的成功结果 details.unchanged 为真且带 project”——后端只有文字断言，前端用例都是手写 details（建议在 canon/agent-tools.test.ts:280 补 details 断言）。
+5. ui/agent-conversation-view.md 验收 51、52：减弱动效下无过渡——无任何用例；且 Spec 写“没有过渡类”，实现是 CSS 里 transition:none、过渡类仍在（字面不一致，建议改 Spec 为“没有过渡效果”）。验收 51 “多块放不下时后面的块先收”只有弱断言（第一块文字宽 >16）。
+6. agent/permissions.md 输出 30：“资源管理器不显示这段原因”无用例；验收 22 的“写创建凭据”只测了读。
+7. agent/conversation.md 输出 63 末句：有摘要时摘要在前、为什么问紧随其后——模板顺序对，但无同时给 summary 与 reason 的用例（小）。
+8. canon/agent-tools.md 输出 27 追加：project 说明文字无断言（小）；验收 7 “不列已登记的作品”只断言不含项目 id、没断言不含短名（弱）；输出 31 里 canon 编排工具（agent-orchestration.ts:293 的 book:true）无断言（小）；输出 32 的“没有改动的调用只有摘要”“名字过长省略”无用例（小）。bots/view.md 输出 9 末句“入口停止时没有提醒”无断言（小）。
+
+与字面不一致：
+- agent/permissions.md 输出 30：“字面授权的拒绝与结构性拒绝走同一个出口”——实现里 #structural 的拒绝自带原因、不经方案的 explain（mounted.ts:75 注释自述），“同一个出口”实指字面授权的四个出口。建议改 Spec 句子。
+- ui/agent-conversation-view.md 验收 51/52 “没有过渡类”：见上第 5 点。
+
+没实现：未发现。
+
+## 建议
+- 晋升可按“通过”清单先做；有问题的 1、2、4 是实现已在、只缺断言，补三条小用例即可（翻译失败一句、两条 bots 诊断含保持旧状态、unchanged 的 details）；3、5、6、7、8 是弱项或措辞，可改句或标注已知限制后晋升。

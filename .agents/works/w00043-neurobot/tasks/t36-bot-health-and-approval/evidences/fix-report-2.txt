@@ -1,0 +1,64 @@
+w00043 t36 第二段实现审查处理：修正报告
+分支 w00043-t36/health-approval，起点 9bd34fe78，新增 6 个提交，工作区干净。未 push，未改主工作区的代码，未改 .agents/works 与 docs/specs。
+
+提交
+398af9bf4 fix(nb-agent-ui) F1 F9
+b74169a77 test(bots) F8
+f6661a7e3 fix(canon) F1 F2 F3 F4 F7（含 neuro-book CHANGELOG）
+80a0ff866 fix(agent) F5
+d00f856aa fix(agent) F6
+4be4e3059 fix(bots) B1 B5 B7 B8（含 nb-harness 的 test-session 小扩展与其 CHANGELOG）
+
+各条
+F1  nb-agent-ui chainPhrases 按序列化后的文字去重，phrased 仍按调用计数（不进“其余操作”）。conversation-turns.test.ts 新增用例；tool-cards.canon.dom.test.ts 用真实登记的四张 canon 卡 + 真注册表 + buildTurns 验 tree/lookup/read 同链只出一次“查了设定”、others 为 0。
+F3/B3  card-titles.ts：details.unchanged 为真的成功写入，行标题“设定没有改动 / Canon unchanged”，writePhrase 滤掉它们（滤光返回 undefined）。新增 locale 键 toolCard.writeUnchanged。card-titles.test.ts 与真实登记用例覆盖。
+F2/B2  approval.ts 先判 revert（与后端同序）；withDependents 为真写“还原一次修订，并连带还原依赖它的后续修订”（新键 approval.revertWithDependents）；只有 === true 才算。参数声明未改、未加拒绝规则。行标题与 phrase 本来就按 args.revert 判还原，同批用例覆盖。
+F4  approval.ts word()：折叠换行、控制字符与连续空白，上限 40 个码点（按码点，不拆代理对）加省略号，书名、名字、种类同处理；详情里仍是原始参数。
+F5  agent/web/tool-cards.ts：title、phrase、approval 抛错或返回形状不对（approval 的 title、summary 都要是 Text）时写 tool-card-failed，按“贡献 id + 回调名”去重，撤回贡献后清掉；仍回退缺省画法。plugin.ts 的 approvalCard 把 text.t 包进 try/catch，按 toolId 去重报一次。tool-card-point.ts 注释同步。
+F6  子代理卡片、任务中心条目：Step 与 WaitingFor 带 toolId；toolActionKey 注入函数多收 toolId，toolActionOf 调 registry.resolveTool(tool, toolId)；ConversationHost、两个 Lab 夹具、SubagentCard.vue、SubagentsEntry.vue 都传。无 toolId 时仍按显示名。SubagentCard.md、SubagentsEntry.md 更新。新增测试用的 agent/testing/canon-write-registry.ts（带真实 canon 写入卡的注册表）。用例：撞名的 nbook.canon.write 与 nbook.agent.write 在卡片与任务中心各写各的；没有设定卡的注册表退回按显示名。
+F7  CanonWriteLine.vue：条目名与“看这次修改”改用 nb-ui Button（variant accent、size xs，没有链接式变体，用最接近的强调色文字按钮）；条目按钮 aria-label“打开条目 {name}”（新键 toolCard.openEntry），title 为完整名字，名字过长在按钮内省略；命令 id 用 OPEN_ENTRY_COMMAND（shared/contracts）与 OPEN_RECEIPT_COMMAND（./commands）常量；窗口无命令服务时 boundProject 为 null，名字不可点。同名 .md 补“状态”小节。命令执行失败：命令层没有失败提示，按派发说明不自行加，只在代码注释里写明。
+F8  bots-health.e2e.ts 第一例：先在输入框里输入“写到一半的草稿”，点“应用”后断言草稿仍在，再清空确认。
+F9（分支部分）  nb-agent-ui CHANGELOG：必填 phrases 移入“不兼容的改动”；AgentChainBlock.md、AgentToolStepRow.md 按去重与 rendererLabel 更新；registry.ts 的 phrase 注释补充。neuro-book CHANGELOG 在“设定工具在对话里的结果行”与“状态栏提醒”两条里补了新行为（未改动、折叠、读屏名、还原优先、人设读不了不提示已变）。
+B1  memory.test.ts 单飞用例改为：检查里记并发数，断言同一时刻最多一个、触发仍合并成一次随后的重查。
+B5  新增真实内核用例：会话装上登记指纹、摘下 forget、重启后装上按日志快照 adopt（磁盘上后来改的人设不算）；“bot 目录不在”用例补修好之后提醒消失。为此给 nb-harness 的 createTestSession 加了可选 resources 选项（见偏离）。
+B7  health.ts：persona 解码失败（报告 data.address 指向 persona.md）只报 unreadable，不报 personaChanged；人设为空或缺仍回落岗位默认；reminders.unreadable 文案改“记忆或人设读不了 / Memory or persona unreadable”，reminders.test.ts 同步；用例覆盖坏字节人设与改回后恢复。
+B8  memory.ts render 与 health.ts fingerprintOf 的注释写明渲染格式改动会让已有会话的指纹对不上；新增固定格式用例：现行格式的固定字符串，指纹与独立算出的 sha256 相等。
+
+验证
+- 类型：neuro-book 三段（tsc、vue-tsc web、vue-tsc browser-test，NODE_OPTIONS=--max-old-space-size=6144）全部 exit 0；nb-agent-ui、nb-harness typecheck exit 0。
+- bun test src/plugins/canon src/plugins/bots src/plugins/agent（neuro-book）：1616 pass、13 skip、0 fail。
+- vitest run 同三个目录：62 文件 611 测试全过；nb-agent-ui：bun test 398 pass，vitest 315 pass。
+- bun run governance:check：failures 与 warnings 均为空。
+- e2e（prox，先 build 与 build:e2e，负载约 3）：agent-approval-canon、bots-health、canon-write、agent-subagents 共 4 个文件 26 个用例全过。
+- 截图（--cw light）：390 宽英文 narrow-english 场景与 success-same-book 场景在 /tmp/w00043-t36/shots/；另由 nbdev 落进 Task 的 shots/20261213T142538Z（git 忽略）。我看过 narrow-english：摘要里的长书名与名字在 40 码点处截断加省略号，条目按钮名一行内完整显示，无溢出；lab-shot 报告溢出 0、光晕与外扩环被裁 0，只有一条与本次改动无关的 AgentToolStepRow“验证入口”警告（使 nbdev shot 以 1 退出，图已生成）。
+
+变异检查（提交后逐条改、跑对应测试、用 git checkout 恢复，工作区确认干净）
+全部被测试打死：
+- F1 去掉去重：conversation-turns 用例与真实登记的链用例都失败
+- F3 写入不滤 unchanged：card-titles 用例失败
+- F2 revert 改到 edits 之后：approval 用例失败
+- F4 不折空白、不截断（各一次）：approval 用例失败
+- F5 诊断不去重、approval 形状不核对：tool-cards.dom 用例失败
+- F6 toolActionOf 不传 toolId：SubagentCard、SubagentsEntry 的撞名用例失败
+- B1 去掉 running 守卫：单飞用例失败
+- B5 forget 改空、adopt 去掉（各一次）：登记与清理用例失败
+- B7 去掉 !personaUnreadable：坏字节人设用例失败
+- F7 去掉按钮 aria-label：条目按钮用例失败
+- F8 在 AgentConversationView 的 act-reminder 里先发 composer.fill 空文本（模拟“应用”清掉草稿）：bots-health 第一例失败
+未做变异的：B8 固定格式用例（比对固定字符串，改格式必然不等，未单独变异）。
+
+偏离与说明
+1. nb-harness 的 test-session.ts 加了可选 resources 选项（SessionEnv["resources"]，缺省行为不变），并在 nb-harness CHANGELOG 的 [Unreleased] 新增一行：B5 要经真实内核测 mount、forget，需要解析 bot:// 资源，派发范围外但必要。
+2. F7 没有链接式变体，用了 accent 的 xs Button。命令失败提示未加（命令层无提示）。
+3. 新增的 testing/canon-write-registry.ts 位于 agent/testing/，只给两个 dom 测试用。
+4. 子代理测试里把 subagent-card.test.ts、subagents-panel.test.ts 中 step、waitingFor 的 toEqual 加上 toolId（行为字段新增）。
+5. F10 未改（按处理意见）；已知原有失败 agent-conversation.e2e.ts 约 927 行的附件用例本次没跑（不在 4 个文件内）。
+
+需要在 master 上改的 Spec（我没改）
+- conversation.md 输出 63 与 73 统一：有 approval 摘要时摘要在第一行，“为什么问”随后（F9）；并补：折叠行同文字只写一次、unchanged 写入不计“改了设定”（F1、F3）。
+- contributions.md 输出 28：approval/title/phrase 返回形状不对时写 tool-card-failed、同贡献同回调只写一次（F5）；审批卡文字折叠空白并截断到 40 码点、revert 优先于 edits 与 withDependents 的写法（F2、F4）。
+- conversation.md 输出 33、43：子代理卡片与任务中心的动作名按完整工具 id 认，没有 id 时按显示名（F6）。
+- memory.md：失败表加 bots.health-check-failed、bots.health-watch-failed，输出 11 删“检查不写诊断”（B4）；人设读不了（含非法 UTF-8）报“读不了”不报“已变”，人设为空或缺不算问题，unreadable 文案“记忆或人设读不了”（B7）。bots.md：合同版本 7、list() 项的 health 字段（B6）。
+
+后台进程
+本段起过的 dev 服务（nbdev dev start run=dev-20261213T142529Z-59ecafa5）已用 nbdev dev stop 停掉；bun test、vitest、e2e 都已结束。机器上剩下的 omp 与 zsh 进程不是我起的。
