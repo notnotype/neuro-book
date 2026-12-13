@@ -128,8 +128,16 @@ async function transfer(): Promise<void> {
 <style scoped>
 .market-pubs__filters {
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
     margin-bottom: var(--space-3);
+}
+
+/* 窄屏上搜索框独占一行，状态选择与提交按钮在下一行，不把页面撑宽。 */
+@media (max-width: 720px) {
+    .market-pubs__filters > :first-child {
+        flex: 1 1 100%;
+    }
 }
 
 .market-pubs__list {
