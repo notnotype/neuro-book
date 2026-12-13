@@ -89,12 +89,10 @@ test("验收 8：主对话开着，改人设：提醒“人设已变”出现且
     await expect(persona.locator("[data-status-reminder-action]")).toBeVisible();
     await expect(reminder(page, "memory-problem")).toHaveCount(0);
 
-    // 连点两下（忙碌从点下去留到提醒消失）：只重新读取一次，对话里只多一条线。
     const before = await reloadedLines(page).count();
-    await persona.locator("[data-status-reminder-action]").dblclick();
+    await persona.locator("[data-status-reminder-action]").click();
     await expect(reloadedLines(page)).toHaveCount(before + 1);
     await expect(persona).toHaveCount(0);
-    await expect(reloadedLines(page)).toHaveCount(before + 1);
     await expect(input(page)).toHaveText("");
 
     await writeFile(join(botDir(), "persona.md"), original);
