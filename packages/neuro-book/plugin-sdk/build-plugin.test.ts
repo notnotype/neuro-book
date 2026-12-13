@@ -547,6 +547,16 @@ describe("bot 预设（bots.presets）", () => {
         expect(shipped).toEqual({ok: true, files: ["a/avatar.png", "a/persona.md", "package.json", "seed/deep/more.md", "seed/notes.md"]});
     });
 
+    it("输出 27：人设与头像放在插件包根目录（不带子目录）、记忆种子在子目录：构建成功，产物文件清单与产物目录里都有这两个文件，字节不变", async () => {
+        const root = await authorProject("presetrootfiles", {"persona.md": "根目录人设", "avatar.png": "根目录图", "seed/notes.md": "种子"});
+        await writeFile(join(root, "plugin.ts"), PRESETS_PLUGIN("presetrootfiles", [["acme.presetrootfiles.bad", {...BASE_DECLARATION, persona: "persona.md", avatar: "avatar.png"}]]));
+        const result = await build(root);
+        expect(result.files.filter((file) => !file.startsWith("package"))).toEqual(["avatar.png", "persona.md", "seed/notes.md"]);
+        expect(await readFile(join(root, "dist/persona.md"), "utf8")).toBe("根目录人设");
+        expect(await readFile(join(root, "dist/avatar.png"), "utf8")).toBe("根目录图");
+        expect(await collectCopyRange(join(root, "dist"), null, {})).toEqual({ok: true, files: ["avatar.png", "package.json", "persona.md", "seed/notes.md"]});
+    });
+
     it("输出 29：开发构建（nbooke dev 用的 dev 选项）同样带上文件", async () => {
         const outside = join(tmp, "preset-outside.md");
         const root = await presetProject("presetdev", GOOD, outside);

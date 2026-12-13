@@ -32,7 +32,7 @@
  */
 
 import {existsSync} from "node:fs";
-import {mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile} from "node:fs/promises";
+import {lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile} from "node:fs/promises";
 import {builtinModules, createRequire} from "node:module";
 import {stripVTControlCharacters} from "node:util";
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
@@ -789,9 +789,11 @@ export async function buildPlugin(profile: PlatformProfile, options: BuildPlugin
                 files.push(name);
             }
         }
+        // 贡献带的顶层项可以是目录（Skill 的目录），也可以是直接放在包根目录的文件（bot 预设的人设与头像）：按实际类型判，不按扩展名。
         for (const name of extras) {
             await rename(join(extraDir, name), join(outDir, name));
-            files.push(...await filesUnder(join(outDir, name), outDir));
+            if ((await lstat(join(outDir, name))).isDirectory()) files.push(...await filesUnder(join(outDir, name), outDir));
+            else files.push(name);
         }
         if (style !== null) {
             await writeFile(join(outDir, "style.css"), style);
