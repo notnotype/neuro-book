@@ -4,6 +4,7 @@ import {afterEach, describe, expect, it} from "bun:test";
 import {
     CreateOAuthClientResponse,
     FirstPartySessionCheckResponse,
+    FirstPartyUserStatusResponse,
     IDENTITY_API_PREFIX,
     IDENTITY_AUTH_PREFIX,
     IDENTITY_PATHS,
@@ -548,5 +549,137 @@ describe("撤销矩阵、隔离与生命周期（输出 18、验收 23）", () =
         } finally {
             copyDb.close();
         }
+    });
+});
+
+function userStatusHttp(target: TestIdentity, authHeader: string | null, body: unknown): Promise<Response> {
+    return target.fetch(IDENTITY_PATHS.oauthFirstPartyUserStatus, {
+        method: "POST",
+        headers: {...(authHeader === null ? {} : {authorization: authHeader}), "content-type": "application/json"},
+        body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+}
+
+describe("user-status：一方客户端按用户 id 查本客户端用户的封禁位（输出 19、验收 24）", () => {
+    it("只回本客户端经换码登录过的用户；凭证清理之后仍能问到封禁；解封回 false；回答按 id 升序、对每个请求的 id 回一项", async () => {
+        identity = await createTestIdentity("identity-fp-user-status");
+        const root = await adminCookie(identity);
+        const market = await createClient(identity, root, {firstPartySessionIntrospect: true});
+        const other = await createClient(identity, root, {firstPartySessionIntrospect: true});
+        const marketClient: TestClient = {clientId: market.client.clientId, clientSecret: market.clientSecret!};
+        const otherClient: TestClient = {clientId: other.client.clientId, clientSecret: other.clientSecret!};
+        const alice = await addOAuthUser(identity, "alice", CONSENTED);
+        const bob = await addOAuthUser(identity, "bob", CONSENTED);
+        const carol = await addOAuthUser(identity, "carol", CONSENTED);
+        const {grant_id: aliceGrant} = await exchangeGrant(identity, (await identity.issue(alice)).cookie, marketClient);
+        await exchangeGrant(identity, (await identity.issue(bob)).cookie, marketClient);
+        await exchangeGrant(identity, (await identity.issue(carol)).cookie, otherClient);
+
+        const ask = async (client: TestClient, ids: number[]) => {
+            const response = await userStatusHttp(identity!, basicAuth(client), {userIds: ids});
+            expect(response.status).toBe(200);
+            expect(response.headers.get("cache-control")).toBe("no-store");
+            const json = await response.json();
+            expect(Value.Check(FirstPartyUserStatusResponse, json)).toBe(true);
+            return (json as FirstPartyUserStatusResponse).users;
+        };
+
+        // 范围：alice、bob 是 market 的用户；carol 只在 other；9999 不存在。后两种不可区分。
+        expect(await ask(marketClient, [carol, 9999, bob, alice])).toEqual(
+            [alice, bob, carol, 9999].sort((a, b) => a - b).map((id) => ({id, known: id === alice || id === bob, banned: false})),
+        );
+        expect(await ask(otherClient, [alice, carol])).toEqual([
+            {id: alice, known: false, banned: false},
+            {id: carol, known: true, banned: false},
+        ]);
+
+        // 封禁位：封了 alice，她在 market 里回 banned: true，其他客户端依旧看不到她。
+        expect((await api(identity, root, "POST", `${IDENTITY_PATHS.adminUsers}/${alice}/ban`)).status).toBe(200);
+        expect(await ask(marketClient, [alice, bob])).toEqual([
+            {id: alice, known: true, banned: true},
+            {id: bob, known: true, banned: false},
+        ]);
+        expect(await ask(otherClient, [alice])).toEqual([{id: alice, known: false, banned: false}]);
+
+        // 核心场景：凭证过期、过宽限期并清掉之后，旧凭证问不出了（revoked），但用户集还在，封禁位照样问得到。
+        identity.clock.advance(FIRST_PARTY_GRANT_TTL_MS + 2 * 86_400_000);
+        await identity.assembly.sessions.purge();
+        expect(await identity.conn.read((tx) => tx.query<{n: number}, []>(`SELECT COUNT(*) AS n FROM identity_first_party_grant`).get()!.n)).toBe(0);
+        expect(await (await sessionCheckHttp(identity, basicAuth(marketClient), {grantId: aliceGrant})).json()).toEqual({active: false, reason: "revoked"});
+        expect(await ask(marketClient, [alice])).toEqual([{id: alice, known: true, banned: true}]);
+
+        // 解封回 false。
+        expect((await api(identity, root, "POST", `${IDENTITY_PATHS.adminUsers}/${alice}/unban`)).status).toBe(200);
+        expect(await ask(marketClient, [alice])).toEqual([{id: alice, known: true, banned: false}]);
+    });
+
+    it("关闭再开启能力、客户端换密钥都不清用户集；banned 为 NULL 当作没封", async () => {
+        identity = await createTestIdentity("identity-fp-user-status-subject");
+        const root = await adminCookie(identity);
+        const created = await createClient(identity, root, {firstPartySessionIntrospect: true});
+        const client: TestClient = {clientId: created.client.clientId, clientSecret: created.clientSecret!};
+        const alice = await addOAuthUser(identity, "alice", CONSENTED);
+        await exchangeGrant(identity, (await identity.issue(alice)).cookie, client);
+        const patch = (enabled: boolean) => api(identity!, root, "PATCH", `${IDENTITY_PATHS.adminOAuthClients}/${client.clientId}`, {firstPartySessionIntrospect: enabled});
+        expect((await patch(false)).status).toBe(200);
+        expect((await userStatusHttp(identity, basicAuth(client), {userIds: [alice]})).status).toBe(403);
+        expect((await patch(true)).status).toBe(200);
+        await identity.conn.write((tx) => tx.query(`UPDATE "user" SET "banned" = NULL WHERE "id" = ?`).run(alice));
+        const response = await userStatusHttp(identity, basicAuth(client), {userIds: [alice]});
+        expect(await response.json()).toEqual({users: [{id: alice, known: true, banned: false}]});
+        const rotated = await api(identity, root, "POST", `${IDENTITY_PATHS.adminOAuthClients}/${client.clientId}/rotate-secret`);
+        const newSecret = ((await rotated.json()) as {clientSecret: string}).clientSecret;
+        expect((await userStatusHttp(identity, basicAuth(client), {userIds: [alice]})).status).toBe(401);
+        expect(await (await userStatusHttp(identity, basicAuth({clientId: client.clientId, clientSecret: newSecret}), {userIds: [alice]})).json()).toEqual({
+            users: [{id: alice, known: true, banned: false}],
+        });
+    });
+
+    it("鉴权与校验：缺凭据与密钥错 401、公开客户端与没有能力的机密客户端 403、体不合规是校验错误；函数桥与 HTTP 同一处理链；无 Origin 豁免", async () => {
+        identity = await createTestIdentity("identity-fp-user-status-auth");
+        const root = await adminCookie(identity);
+        const created = await createClient(identity, root, {firstPartySessionIntrospect: true});
+        const plain = await createClient(identity, root, {firstPartySessionIntrospect: false});
+        const pub = await createClient(identity, root, {type: "public", redirectUris: ["http://127.0.0.1:8123/cb"], skipConsent: false});
+        const client = {clientId: created.client.clientId, clientSecret: created.clientSecret!};
+
+        const missing = await userStatusHttp(identity, null, {userIds: [1]});
+        expect(missing.status).toBe(401);
+        expect(missing.headers.get("www-authenticate")).toContain("Basic");
+        expect((await userStatusHttp(identity, basicAuth({...client, clientSecret: "wrong"}), {userIds: [1]})).status).toBe(401);
+        expect((await userStatusHttp(identity, basicAuth({clientId: plain.client.clientId, clientSecret: plain.clientSecret!}), {userIds: [1]})).status).toBe(403);
+        expect((await userStatusHttp(identity, `Basic ${Buffer.from(`${pub.client.clientId}:`).toString("base64")}`, {userIds: [1]})).status).toBe(403);
+        for (const body of [{}, {userIds: []}, {userIds: [1, 1]}, {userIds: [1], grantId: "g"}, {userIds: Array.from({length: 101}, (_, i) => i + 1)}, "not json"]) {
+            const response = await userStatusHttp(identity, basicAuth(client), body);
+            expect(response.status).toBe(400);
+        }
+        const viaBridge = await identity.assembly.firstPartyIdentity(
+            new Request(`${TEST_SITE_URL}${IDENTITY_API_PREFIX}${IDENTITY_PATHS.oauthFirstPartyUserStatus}`, {
+                method: "POST",
+                headers: {authorization: basicAuth(client), "content-type": "application/json"},
+                body: JSON.stringify({userIds: [1]}),
+            }),
+        );
+        expect(viaBridge.status).toBe(200);
+        expect(await viaBridge.json()).toEqual({users: [{id: 1, known: false, banned: false}]});
+    });
+});
+
+describe("迁移 0006 回填：已有凭证行里的用户进用户集", () => {
+    it("回填只含 grant 里出现过的 (客户端, 用户) 对", async () => {
+        identity = await createTestIdentity("identity-fp-subject-backfill");
+        const root = await adminCookie(identity);
+        const created = await createClient(identity, root, {firstPartySessionIntrospect: true});
+        const client: TestClient = {clientId: created.client.clientId, clientSecret: created.clientSecret!};
+        const alice = await addOAuthUser(identity, "alice", CONSENTED);
+        await exchangeGrant(identity, (await identity.issue(alice)).cookie, client);
+        await exchangeGrant(identity, (await identity.issue(alice)).cookie, client);
+        const migration = identityMigrations.find((entry) => entry.id === "0006_first_party_subject")!;
+        await identity.conn.write((tx) => {
+            tx.query(`DELETE FROM identity_first_party_subject`).run();
+            tx.query(migration.sql.slice(migration.sql.indexOf("INSERT OR IGNORE"))).run();
+        });
+        const rows = await identity.conn.read((tx) => tx.query<{client_id: string; user_id: number}, []>(`SELECT client_id, user_id FROM identity_first_party_subject`).all());
+        expect(rows).toEqual([{client_id: client.clientId, user_id: alice}]);
     });
 });

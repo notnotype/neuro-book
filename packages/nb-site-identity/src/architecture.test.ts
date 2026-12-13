@@ -134,3 +134,27 @@ describe("撤令牌、删授权码、撤一方凭证与写撤权水位只在 oau
         expect(oauthRowWrites('// UPDATE "oauthAccessToken"\n/* DELETE FROM "verification" */')).toBe(0);
     });
 });
+
+describe("一方客户端的用户集只增不删，只在换码签发 grant 的地方写入", () => {
+    function subjectWrites(source: string): {inserts: number; others: number} {
+        const code = withoutComments(source);
+        const table = quotedTable("identity_first_party_subject");
+        return {
+            inserts: [...code.matchAll(new RegExp(`\\bINSERT\\s+(?:OR\\s+\\w+\\s+)?INTO\\s+${table}`, "giu"))].length,
+            others: [...code.matchAll(new RegExp(`\\b(?:UPDATE|DELETE\\s+FROM)\\s+${table}`, "giu"))].length,
+        };
+    }
+
+    it("产品代码里没有改或删，插入只在 oauth/first-party.ts", () => {
+        const writers = productSources().map((file) => ({file, ...subjectWrites(readFileSync(join(SRC, file), "utf8"))}));
+        expect(writers.filter((writer) => writer.others > 0)).toEqual([]);
+        expect(writers.filter((writer) => writer.inserts > 0).map((writer) => writer.file)).toEqual(["oauth/first-party.ts"]);
+    });
+
+    it("反例：插入、改、删都被找到，读与注释里的提及不会", () => {
+        expect(subjectWrites("INSERT OR IGNORE INTO identity_first_party_subject (client_id) VALUES (?)")).toEqual({inserts: 1, others: 0});
+        expect(subjectWrites("DELETE FROM identity_first_party_subject WHERE 1")).toEqual({inserts: 0, others: 1});
+        expect(subjectWrites("update identity_first_party_subject set client_id = ?")).toEqual({inserts: 0, others: 1});
+        expect(subjectWrites("SELECT 1 FROM identity_first_party_subject // DELETE FROM identity_first_party_subject")).toEqual({inserts: 0, others: 0});
+    });
+});

@@ -27,6 +27,7 @@ export const IDENTITY_PATHS = {
     oauthAuthorization: "/oauth/authorization",
     oauthFirstPartySessionCheck: "/oauth/first-party/session-check",
     oauthFirstPartySessionRevoke: "/oauth/first-party/session-revoke",
+    oauthFirstPartyUserStatus: "/oauth/first-party/user-status",
     adminUsers: "/admin/users",
     adminRegistrationCodes: "/admin/registration-codes",
     adminInviteCodes: "/admin/invite-codes",
