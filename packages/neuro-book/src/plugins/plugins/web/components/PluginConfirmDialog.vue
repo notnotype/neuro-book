@@ -457,7 +457,7 @@ const blockedLine = (item: BlockedPlugin): string => text(BLOCKED_KEYS[item.reas
 .confirm-layer__sub {
     margin: 0 0 0 calc(14px + var(--space-2));
     font-size: var(--text-xs);
-    font-weight: var(--weight-regular);
+    font-weight: var(--weight-normal);
     line-height: var(--leading-ui);
     color: var(--text-secondary);
 }
