@@ -414,6 +414,56 @@ describe("buildTurns 整轮收起", () => {
         expect(turn.outcomeStart).toBe(2);
     });
 
+    it("继续之后：同一组里旧错误块被后面的回复取代，收进过程区，状态与告警不再是出错", () => {
+        const failed = [user("u1", "写"), assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}), {kind: "error", id: "e1", timestamp: tick(), message: "模型服务繁忙（503）。", retryable: true} as const];
+        // 出错停在这里：错误块是这一组最后一个非系统块，仍是结果、状态是出错。
+        const stopped = buildTurns(input(failed))[0]!;
+        expect(stopped.status).toBe("error");
+        expect(shape(stopped)).toEqual(["chain(tool)", "error"]);
+        expect(stopped.outcomeStart).toBe(1);
+
+        // 继续中：新回复在流式，旧错误块在过程区，状态随运行。
+        const streaming = assistant("a2", {status: "streaming", text: "接着写"});
+        const resuming = buildTurns(input([...failed, streaming], running))[0]!;
+        expect(resuming.status).toBe("running");
+        expect(shape(resuming)).toEqual(["chain(tool)", "error", "reply"]);
+        expect(resuming.outcomeStart).toBe(2);
+
+        // 继续成功：旧错误块落在过程区，结果位只有新回复。
+        const done = buildTurns(input([...failed, assistant("a2", {text: "写完了"})]))[0]!;
+        expect(done.status).toBe("done");
+        expect(shape(done)).toEqual(["chain(tool)", "error", "reply"]);
+        expect(done.outcomeStart).toBe(2);
+        expect(done.foldable).toBe(true);
+
+        // 继续后又失败：新的错误块在回复之后，才是结果。
+        const again = buildTurns(input([...failed, assistant("a2", {text: "写了一半", status: "error", error: "连接中断。"})]))[0]!;
+        expect(again.status).toBe("error");
+        expect(again.blocks.at(-1)).toMatchObject({kind: "error", message: "连接中断。"});
+    });
+
+    it("折叠摘要的告警只数失败的工具调用，不数错误块：出错停在这里与继续成功都一样", () => {
+        const error = {kind: "error", id: "e1", timestamp: tick(), message: "模型服务繁忙（503）。", retryable: true} as const;
+        const clean = [user("u1", "写"), assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}), error];
+        const withFailedTool = [user("u1", "写"), assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"}, "error")]}), error];
+        const resumed = (messages: MessageView[]) => [...messages, assistant("a2", {text: "写完了"})];
+        // 错误块自己不让告警出现：只有失败的工具调用才数。
+        expect(buildTurns(input(clean))[0]!.metrics.failed).toBe(0);
+        expect(buildTurns(input(resumed(clean)))[0]!.metrics.failed).toBe(0);
+        expect(buildTurns(input(withFailedTool))[0]!.metrics.failed).toBe(1);
+        // 继续成功后，更早失败的工具调用仍在告警里；旧错误块收进过程区也不多算。
+        expect(buildTurns(input(resumed(withFailedTool)))[0]!.metrics.failed).toBe(1);
+    });
+
+    it("继续后又出同样的错：结果位只留最后一个错误块，较早的收进过程区", () => {
+        const error = (id: string) => ({kind: "error", id, timestamp: tick(), message: "模型服务繁忙（503）。", retryable: true} as const);
+        const turn = buildTurns(input([user("u1", "写"), assistant("a1", {toolCalls: [tool("r1", "read", {path: "a.md"})]}), error("e1"), error("e2"), error("e3")]))[0]!;
+        expect(shape(turn)).toEqual(["chain(tool)", "error", "error", "error"]);
+        expect(turn.status).toBe("error");
+        expect(turn.outcomeStart).toBe(3);
+        expect(turn.blocks[turn.outcomeStart]).toMatchObject({kind: "error", id: "e3"});
+    });
+
     it("最终回复之后的系统提醒跟着结果显示，不把最终回复收进过程", () => {
         const turn = buildTurns(input([
             user("u1", "a"),

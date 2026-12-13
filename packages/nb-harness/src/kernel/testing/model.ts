@@ -21,6 +21,8 @@ export type Reply =
           readonly fail?: ModelErrorKind;
           /** 失败的细节：可不可重发、服务商要求的等待时间、已经产生的半截文字、错误文字。 */
           readonly retryable?: boolean;
+          /** 失败的码（`ModelError.code`），例如 `first-event-timeout`；内核按它判断首事件超时的重发上限。 */
+          readonly code?: string;
           readonly retryAfterMs?: number;
           readonly partial?: string;
           readonly message?: string;
@@ -72,7 +74,7 @@ export function createTestModel(info: ModelInfo = TEST_MODEL_INFO, options: {rea
         if (reply === undefined) return {content: [], toolCalls: [], stopReason: "error", usage: USAGE, model: TEST_MODEL_INFO.id, error: {kind: "local", code: "script-exhausted", message: `the test model has no scripted reply for request ${calls}`}};
         const shape = typeof reply === "string" ? {text: reply} : reply;
         const usage = {...USAGE, ...shape.usage};
-        if (shape.fail !== undefined) return {content: shape.partial === undefined ? [] : [{kind: "text", text: shape.partial}], toolCalls: [], stopReason: "error", usage, model: TEST_MODEL_INFO.id, error: {kind: shape.fail, message: shape.message ?? `scripted ${shape.fail} failure`, ...(shape.retryable === undefined ? {} : {retryable: shape.retryable}), ...(shape.retryAfterMs === undefined ? {} : {retryAfterMs: shape.retryAfterMs})}};
+        if (shape.fail !== undefined) return {content: shape.partial === undefined ? [] : [{kind: "text", text: shape.partial}], toolCalls: [], stopReason: "error", usage, model: TEST_MODEL_INFO.id, error: {kind: shape.fail, message: shape.message ?? `scripted ${shape.fail} failure`, ...(shape.code === undefined ? {} : {code: shape.code}), ...(shape.retryable === undefined ? {} : {retryable: shape.retryable}), ...(shape.retryAfterMs === undefined ? {} : {retryAfterMs: shape.retryAfterMs})}};
         const content: ContentBlock[] = [
             ...(shape.thinking === undefined ? [] : [{kind: "thinking" as const, text: shape.thinking, signature: `sig-${calls}`}]),
             ...(shape.text === undefined ? [] : [{kind: "text" as const, text: shape.text}]),

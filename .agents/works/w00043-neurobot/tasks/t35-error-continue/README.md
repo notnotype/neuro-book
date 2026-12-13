@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t35-error-continue
-status: planned
-updated: 2026-12-12
+status: done
+updated: 2026-12-13
 ---
 
 # bot 出错后接着聊：出错结束给“继续”、按原因写文案、重发进度进气泡、缩短等待
@@ -28,7 +28,11 @@ updated: 2026-12-12
 6. 上游（开发者 2026-12-12“这两点都同意”，[调研](evidences/pi-ai-issue-research.txt)）：给 can1357/oh-my-pi 提小 PR，让 Anthropic 提供方循环也认 `maxHttpAttempts`（不传时仍是 10 次）。主会话在仓库外准备改动、回归测试与正文草稿；开发者审过、亲自跑通复现、用自己的话改正文后用自己的账号提交（上游 CONTRIBUTING 要求）。不阻塞本 Task。
 7. 实施进展（分支 `w00043-t35/error-continue`）：切片 1–4 已提交，到 `58c3a27fc`。内核审查 K1、K3–K5 已改；输入框提示文字被裁成半行的库问题已在 nb-markdown 修好（单行、放不下时省略号）；`modelRetries` 缺省值改为 5；出错后继续有 e2e，普通会话与 bot 各一条（503 带 `retry-after: 3`，话只发一次）。受影响测试的 7 条失败逐条归类，都是负载超时或原有失败。
 8. 不给“继续”的码表：上一段让 nb-agent-ui 的核心在运行时依赖 nb-harness，推翻了“核心不依赖任何包”的边界。主会话改回该边界的现有做法：nb-agent-ui 自己写一份，nb-harness 只作开发依赖，用契约测试核对两份相等（[monorepo-boundaries](../../../../../docs/modules/monorepo-boundaries.md) 原有写法）。
+9. 前端审查 1–9 全改，每条补了用例，新断言做了变异检查。码表改回现有做法：nb-agent-ui 自己写一份，用契约测试核对它与内核的 `noContinueCodes` 相等，nb-harness 退回开发依赖。
+10. 晋升前逐句核对（Sonnet，[核对记录](evidences/promotion-check.txt)）：51 句，43 句通过，没有一句要改代码。按核对改 Spec：补不继续码的例外；`run.retry.cause` 改为可选；已知限制 K2、K6 写进 runtime.md；run-guards 的缺省值写成 5。前端审查带来的三处 Spec 也改了：错误块不让折叠摘要标红；溢出转去压缩时重发段结束；重发行的播报区常驻。补了“出错、没有留着的话、写字回车只发 send”一例，做了变异检查。CHANGELOG 已写：neuro-book 与 nb-agent-ui；nb-harness、nb-markdown 在前几段写过。
+11. 受影响测试（并入 master 之后）：失败都与本 Task 无关。两条是负载偶发，单独重跑 111 条全过；两条是 SDK 组件清单的原有失败；一条是 CSS 变量检查，master 上同样失败（w00065 t05 的 `PluginConfirmDialog.vue` 用了没声明的 `--weight-regular`）。
+12. 2026-12-13 合入 master（`50337de97`），Spec 晋升 implemented：conversation.md、ui/agent-conversation-view.md、run-guards.md、bots/view.md。runtime.md 整份仍是 planned，它的条目已按实现改准。合入后补了指向新代码的证据链接。实施各段的交回与变异记录在 [impl-reports](evidences/impl-reports.txt)、[mutations](evidences/mutations.txt)。
 
 ## 下一步
 
-进行中：码表改回、前端审查处理 1–9（[处理表](evidences/impl-review-frontend-disposition.txt)）。之后：在恢复的 bun.lock 上跑受影响测试；切片 5（Spec 晋升、已知限制 K2、K6、错误块不让摘要标红的 Spec 改动、CHANGELOG）；合入 master。
+无，已完成。上游 pi-ai 的小 PR 在 `oh-my-pi-pr` 的 `fix/anthropic-max-http-attempts` 分支，由开发者审阅后自己提（决定 6）。

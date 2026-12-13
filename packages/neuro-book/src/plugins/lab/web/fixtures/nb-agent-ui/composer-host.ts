@@ -100,7 +100,7 @@ export function useLabComposerHost(options: HostOptions) {
         const held = accepted.queued.filter((item) => item.held !== undefined);
         const others = held.filter((item) => item.author !== undefined);
         const texts = [...held.filter((item) => item.author === undefined).map((item) => item.text), ...(text === null ? [] : [text])];
-        const next: Partial<AgentConversationContext> = {composer: {...accepted, resume: false, queued: accepted.queued.filter((item) => item.held === undefined)}};
+        const next: Partial<AgentConversationContext> = {composer: {...accepted, resume: null, queued: accepted.queued.filter((item) => item.held === undefined)}};
         const added: MessageView[] = others.map((item, index) => ({
             kind: "user", id: `lab-user-${current.messages.length}-${index}`, timestamp: current.now,
             intent: "normal", author: item.author!, blocks: [{kind: "text", text: item.text}], contentOmitted: false,
@@ -112,7 +112,7 @@ export function useLabComposerHost(options: HostOptions) {
             });
         }
         if (added.length > 0) next.messages = [...current.messages, ...added];
-        if (held.length > 0 || current.composer.resume === true) {
+        if (held.length > 0 || current.composer.resume !== null) {
             next.run = {status: "running", phase: "正在思考"};
         }
         options.write(next);

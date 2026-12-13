@@ -215,10 +215,10 @@ describe("输出 114：没有进行中的一轮时", () => {
         expect(session.requests[0]!.outline().at(-1)).toBe("user: event:hostNotice | event:input");
     });
 
-    test("用户的继续：只有不带唤起的提醒时同样开一次运行、开一轮没有输入的", async () => {
+    test("用户的继续：叶子上没有可接着跑的运行、只有不带唤起的提醒时同样开一次运行、开一轮没有输入的", async () => {
         await using session = await createTestSession();
-        session.model.script({fail: "provider"}, "看到了");
-        await session.say("会出错的问");
+        session.model.script("答", "看到了");
+        await session.say("问");
         await notice(session, "不急的提醒");
         const resumed = await session.raw.resume({commandId: id()});
         if (!resumed.ok || resumed.value.runId === null) throw new Error(`resume did not start a run: ${JSON.stringify(resumed)}`);
@@ -228,10 +228,31 @@ describe("输出 114：没有进行中的一轮时", () => {
         expect(session.requests.at(-1)!.outline().at(-1)).toBe("user: event:hostNotice");
     });
 
-    test("用户的继续：只有待发的提醒时开一次运行、开一轮没有输入的，并开门", async () => {
+    test("用户的继续：叶子上有出错收口的运行时接着跑它，不带唤起的提醒在这一轮的第一个边界跟着带上（输出 114）", async () => {
         await using session = await createTestSession();
-        session.model.script({fail: "provider"}, "继续了");
+        session.model.script({fail: "provider"}, "看到了");
         await session.say("会出错的问");
+        await notice(session, "不急的提醒");
+        const resumed = await session.raw.resume({commandId: id()});
+        if (!resumed.ok || resumed.value.runId === null) throw new Error(`resume did not start a run: ${JSON.stringify(resumed)}`);
+        expect((await session.raw.waitRun(resumed.value.runId)).text).toBe("看到了");
+        const turns = (await allEvents(session)).filter((event) => event.type === "turnStarted").map((event) => (event.data as {inputId: string | null}).inputId);
+        expect(turns.map((inputId) => inputId === null)).toEqual([false, true]);
+        expect(session.requests.at(-1)!.outline().slice(-2)).toEqual(["user: event:input", "user: event:hostNotice"]);
+        expect((await session.raw.snapshot()).notices).toEqual([]);
+    });
+
+    test("用户的继续：叶子上没有可接着跑的运行（被停止的）、只有待发的提醒时开一次运行、开一轮没有输入的，并开门", async () => {
+        const block = blockingTool();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]}, "继续了");
+        const sent = await session.raw.send({commandId: id(), input: {text: "开始"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send did not start a run");
+        await block.started;
+        const stopped = session.raw.abort({commandId: id()});
+        block.release();
+        expect((await stopped).ok).toBe(true);
+        await session.raw.waitRun(sent.value.runId);
         expect((await session.raw.snapshot()).wakeGate.open).toBe(false);
         await notice(session, "等你继续的提醒", {wake: true});
         expect(await runsStarted(session)).toHaveLength(1);
@@ -306,7 +327,8 @@ describe("输出 117：门", () => {
         expect((await session.raw.snapshot()).wakeGate).toEqual({open: true, cause: "user"});
 
         // 再关一次门（出错），宿主空闲时排的话留着；用户放行它开起运行时开门。
-        session.model.script({fail: "provider"}, "放行的处理了");
+        // 用户的 release 在出错叶子上先接着跑出错那一轮，放行出来的话随后另开一轮（输出 107），所以多排一条回复。
+        session.model.script({fail: "provider"}, "接着答", "放行的处理了");
         await session.say("又出错的问");
         expect((await session.raw.snapshot()).wakeGate.open).toBe(false);
         const held = await session.raw.as(HOST).enqueue({commandId: id(), input: {text: "宿主排的"}, mode: "followup"});
@@ -315,6 +337,8 @@ describe("输出 117：门", () => {
         if (!released.ok || released.value.runId === null) throw new Error(`release did not start a run: ${JSON.stringify(released)}`);
         await session.raw.waitRun(released.value.runId);
         expect((await session.raw.snapshot()).wakeGate).toEqual({open: true, cause: "user"});
+        const turns = (await allEvents(session)).filter((event) => event.type === "turnStarted").map((event) => (event.data as {inputId: string | null}).inputId);
+        expect(turns.slice(-2)).toEqual([null, held.value.inputId]);
 
         // 宿主开的运行不开门；门开着时宿主停下它照样关。
         session.model.script({fail: "provider"}, "宿主的处理了");

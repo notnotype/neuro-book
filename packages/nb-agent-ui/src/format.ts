@@ -118,3 +118,8 @@ export function dayDividerLabel(timestamp: number, today: number, locale: AgentL
     const sameYear = new Date(timestamp).getFullYear() === new Date(today * DAY_MS).getUTCFullYear();
     return {kind: "date", text: new Intl.DateTimeFormat(locale, sameYear ? {month: "short", day: "numeric"} : {year: "numeric", month: "short", day: "numeric"}).format(timestamp)};
 }
+
+/** 重发还要等几秒：向上取整、不小于 0。状态栏与气泡里的重发行共用，两处读同一个 `ctx.now`，数字才一致。 */
+export function retrySeconds(resumeAt: number, now: number): number {
+    return Math.max(0, Math.ceil((resumeAt - now) / 1000));
+}

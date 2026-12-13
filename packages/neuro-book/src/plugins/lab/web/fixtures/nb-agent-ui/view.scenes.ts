@@ -73,6 +73,50 @@ function hostScene(id: string, label: string, patch: Omit<Partial<AgentConversat
 
 const WAITING: Partial<AgentConversationContext> = {run: {status: "waiting", phase: ""}};
 
+/**
+ * 出错、重发与继续（t35）：一轮对话停在模型请求失败上，或继续之后又在跑。消息直接写成适配器给出的样子，错误块的文字是
+ * 适配器按原因给的目录引用；英文场景用 390 宽（`vp=390x…`）看占位文字与重发行的折行。
+ */
+const FAILURE_NOW = 4_000_000;
+const failureAsk = (locale: "zh-CN" | "en-US"): MessageView => ({kind: "user", id: "fa-u", timestamp: FAILURE_NOW - 60_000, intent: "normal", blocks: [{kind: "text", text: locale === "zh-CN" ? "把第六章的开头写得更有悬念。" : "Make the opening of chapter six more suspenseful."}], contentOmitted: false});
+const failureRead: ToolCallView = {id: "fa-t1", name: "read", status: "success", args: {path: "project://正文/第六章.md"}};
+const failureStep = (locale: "zh-CN" | "en-US"): MessageView => ({kind: "assistant", id: "fa-a1", timestamp: FAILURE_NOW - 50_000, status: "done", text: "", thinking: locale === "zh-CN" ? "先读第六章。" : "Read chapter six first.", model: "deepseek-chat", toolCalls: [failureRead], contentOmitted: false});
+const failureError = (locale: "zh-CN" | "en-US"): MessageView => ({kind: "error", id: "fa-e1", timestamp: FAILURE_NOW - 40_000, message: agentRef("harness.causeLine.overloaded", {status: 503}), retryable: true});
+const failureTurn = (locale: "zh-CN" | "en-US"): MessageView[] => [failureAsk(locale), failureStep(locale), failureError(locale)];
+const retryNow = (cause: {kind: string; status?: number; code?: string} | null, resumeAt: number | null): Pick<AgentConversationContext, "run" | "now"> => ({
+    now: FAILURE_NOW,
+    run: {status: "running", phase: "", retry: {attempt: 2, max: 5, resumeAt, cause}},
+});
+function failureScene(id: string, label: string, locale: "zh-CN" | "en-US", patch: Parameters<typeof hostScene>[2]): Scene {
+    const scene = hostScene(id, label, {now: FAILURE_NOW, ...patch});
+    return {...scene, input: {...scene.input, props: {...scene.input.props, locale}}};
+}
+const retryScenes = (locale: "zh-CN" | "en-US"): Scene[] => {
+    const suffix = locale === "zh-CN" ? "" : "-en";
+    const tag = locale === "zh-CN" ? "" : "（英文）";
+    const messages = [failureAsk(locale), failureStep(locale)];
+    const cause = {kind: "network", status: 503};
+    return [
+        failureScene(`host-retry-waiting${suffix}`, `等重发：原因、几秒后、第几次${tag}`, locale, {messages, ...retryNow(cause, FAILURE_NOW + 3_000)}),
+        failureScene(`host-retry-sending${suffix}`, `重发的请求在途：正在重发，同一行不卸载${tag}`, locale, {messages, ...retryNow(cause, null)}),
+        failureScene(`host-retry-no-cause${suffix}`, `压缩或审批的请求在重发（没有原因）：气泡里不画，只有状态栏${tag}`, locale, {messages, ...retryNow(null, FAILURE_NOW + 3_000)}),
+    ];
+};
+const resumeScenes = (locale: "zh-CN" | "en-US"): Scene[] => {
+    const suffix = locale === "zh-CN" ? "" : "-en";
+    const tag = locale === "zh-CN" ? "" : "（英文）";
+    const messages = failureTurn(locale);
+    return [
+        failureScene(`host-resume-error${suffix}`, `出错：占位文字与继续按钮${tag}`, locale, {messages, composer: {resume: "error"}}),
+        failureScene(`host-resume-error-fix${suffix}`, `出错，要先处理：占位写“处理后”${tag}`, locale, {messages, composer: {resume: "error-fix"}}),
+        failureScene(`host-resume-error-wait${suffix}`, `出错，要稍等：占位写“稍等片刻”${tag}`, locale, {messages, composer: {resume: "error-wait"}}),
+        failureScene(`host-resume-error-held${suffix}`, `出错且有留着的话：三档共用合起来的一句${tag}`, locale, {
+            messages,
+            composer: {resume: "error", queued: [{id: "fh1", text: locale === "zh-CN" ? "顺便把钟声也写进去。" : "Work the bell in too.", delivery: "followup", held: {reason: locale === "zh-CN" ? "上一轮出错" : "The last turn failed"}}]},
+        }),
+    ];
+};
+
 /** Lab 不连服务端，bot 的头像用一张内联的图代替（产品里是 `nbook.bots` 的头像地址）。 */
 const BOT_AVATAR = `data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'><circle cx='10' cy='10' r='10' fill='#c9a7e8'/><circle cx='7' cy='9' r='1.5' fill='#5b3a7a'/><circle cx='13' cy='9' r='1.5' fill='#5b3a7a'/></svg>")}`;
 
@@ -235,12 +279,29 @@ export const agentConversationViewScenes: Scene[] = [
         {kind: "assistant", id: "ca2", timestamp: 904, status: "done", text: "第三章已经改好了。", thinking: "", model: "m", toolCalls: [], contentOmitted: false},
     ]}),
     hostScene("host-running", "运行中：阶段与用时", {messages: runningConversationMessages, run: {status: "running", phase: "生成中", startedAt: runningConversationNow - 12_000}, now: runningConversationNow}),
-    hostScene("host-retry", "等重发", {messages: runningConversationMessages, run: {status: "running", phase: "请求中", retry: {attempt: 2, max: 5, resumeAt: runningConversationNow + 8_000}}, now: runningConversationNow}),
+    hostScene("host-retry", "等重发（长对话末尾）", {messages: runningConversationMessages, run: {status: "running", phase: "请求中", retry: {attempt: 2, max: 5, resumeAt: runningConversationNow + 8_000, cause: {kind: "network", status: 503}}}, now: runningConversationNow}),
     hostScene("host-stopping", "正在停止，超过 10 秒", {messages: runningConversationMessages, run: {status: "stopping", phase: "", startedAt: runningConversationNow - 60_000}, stopRequestedAt: runningConversationNow - 12_000, now: runningConversationNow}),
     hostScene("host-cost", "费用超过告警线；全部放行只在工具栏标红", {usage: {...USAGE, cost: 1.02, costState: "warned"}, composer: {approval: {...APPROVAL_MODES, value: "yolo"}}}),
     hostScene("host-context-high", "上下文 91%", {usage: {...USAGE, contextTokens: 116_480}}),
     hostScene("host-offline", "断线", {connection: {status: "disconnected", actionRequired: false}}),
-    hostScene("host-resume", "中断的会话：占位文字与继续按钮", {composer: {resume: true}}),
+    hostScene("host-resume", "中断的会话：占位文字与继续按钮", {composer: {resume: "interrupted"}}),
+    ...resumeScenes("zh-CN"),
+    ...resumeScenes("en-US"),
+    ...retryScenes("zh-CN"),
+    ...retryScenes("en-US"),
+    // 继续之后：旧错误块收进过程区。新回复还没有消息时（请求在途）只有重发行；第一个流式增量一到重发行就消失（转录器的规则），两者不并存。
+    // 继续成功之后：旧错误块收进过程区，摘要行下面只有新回复；摘要不标红。
+    failureScene("error-continue-done", "继续成功之后：旧错误块在折叠的过程里，结果位只有新回复", "zh-CN", {
+        messages: [...failureTurn("zh-CN"), {kind: "assistant", id: "fa-a2", timestamp: FAILURE_NOW - 20_000, status: "done", text: "第六章的开头改成：门外的钟声敲了十三下。", thinking: "", model: "deepseek-chat", toolCalls: [], contentOmitted: false}],
+    }),
+    failureScene("error-continue-retrying", "继续之后请求又失败、等着重发：新回复还没有消息，旧错误块仍在结果位，下面是重发行", "zh-CN", {
+        messages: failureTurn("zh-CN"),
+        ...retryNow({kind: "network", status: 503}, FAILURE_NOW + 3_000),
+    }),
+    failureScene("error-continue-streaming", "继续之后新回复在流式：旧错误块在过程里，没有重发行", "zh-CN", {
+        messages: [...failureTurn("zh-CN"), {kind: "assistant", id: "fa-a2", timestamp: FAILURE_NOW - 2_000, status: "streaming", text: "第六章的开头改成：", thinking: "", model: "deepseek-chat", toolCalls: [], contentOmitted: false}],
+        run: {status: "running", phase: "生成中", startedAt: FAILURE_NOW - 8_000},
+    }),
     hostScene("approval-edit", "审批：改一个文件，一句话的改动", {...WAITING, pendingInputs: [editApproval("one")]}),
     hostScene("approval-long", "审批：长 diff，向导内部滚动", {...WAITING, pendingInputs: [editApproval("long", CHAPTER, LONG_BEFORE, LONG_AFTER)]}),
     hostScene("approval-batch", "审批：一条回复三个调用，一步一个", {...WAITING, pendingInputs: [editApproval("a"), shellApproval, editApproval("c", "project://正文/第四章.md")]}),

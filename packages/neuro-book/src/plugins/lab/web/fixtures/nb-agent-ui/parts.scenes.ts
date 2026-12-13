@@ -9,10 +9,10 @@ import {
     toolCallSamples,
     turnSamples,
 } from "./data";
-import type {ToolCallView, UserMessageView} from "@notnotype/nb-agent-ui";
+import type {AgentConversationContext, ToolCallView, UserMessageView} from "@notnotype/nb-agent-ui";
 import {createAgentViewRegistry} from "@notnotype/nb-agent-ui";
 import {builtinRolesContribution, builtinToolsContribution} from "@notnotype/nb-agent-ui/vue";
-import type {AgentChainSummary, AgentCommandDetail, AgentConversationTurn, AgentStreamDivider, AgentFileChanges, AgentFileContentDetail, AgentInsertedEntry, AgentMarkdown, AgentMessageActions, AgentRawView, AgentTaskList, AgentTaskListNode, AgentToolDetail, AgentToolStepRow, AgentTurnBlock, AgentUserContent} from "@notnotype/nb-agent-ui/lab";
+import type {AgentRetryNotice, AgentChainSummary, AgentCommandDetail, AgentConversationTurn, AgentStreamDivider, AgentFileChanges, AgentFileContentDetail, AgentInsertedEntry, AgentMarkdown, AgentMessageActions, AgentRawView, AgentTaskList, AgentTaskListNode, AgentToolDetail, AgentToolStepRow, AgentTurnBlock, AgentUserContent} from "@notnotype/nb-agent-ui/lab";
 import {buildTurns, type ConversationTurn, type TurnBlock} from "@notnotype/nb-agent-ui/lab";
 import type {LabFixtureDefinition} from "../define";
 import {labDomainToolsContribution} from "./domain-tools";
@@ -168,6 +168,18 @@ export const agentToolStepRowScenes: LabFixtureDefinition<typeof AgentToolStepRo
     {id: "bash", label: "bash", input: {props: {step: stepOf("bash", toolCallSamples.bash), ctx: detailCtx}, model: {expanded: false}}},
     {id: "error", label: "出错", input: {props: {step: stepOf("error", toolCallSamples.error), ctx: detailCtx}, model: {expanded: false}}},
     {id: "narrow-en", label: "390px 宽、英文界面", input: {props: {...({labWidth: 390, labLocale: "en-US"} as object), step: stepOf("narrow", toolCallSamples.edit), ctx: detailCtx}, model: {expanded: false}}},
+];
+
+const RETRY_NOW = 4_000_000;
+const retryCtx = (retry: NonNullable<AgentConversationContext["run"]["retry"]>) => conversationContext({
+    now: RETRY_NOW, run: {status: "running", phase: "", retry},
+});
+
+/** 等重发的一行：气泡里的画法，倒计时随 `ctx.now`；整轮里的位置见 AgentConversationView 的 host-retry 系列场景。 */
+export const agentRetryNoticeScenes: LabFixtureDefinition<typeof AgentRetryNotice>["scenes"] = [
+    {id: "waiting", label: "等重发：原因、几秒后、第几次", input: {props: {ctx: retryCtx({attempt: 2, max: 5, resumeAt: RETRY_NOW + 8_000, cause: {kind: "network", status: 503}})}}},
+    {id: "sending", label: "重发的请求在途：正在重发", input: {props: {ctx: retryCtx({attempt: 2, max: 5, resumeAt: null, cause: {kind: "network", status: 503}})}}},
+    {id: "no-cause", label: "压缩或审批的请求在重发（没有原因）：不画", input: {props: {ctx: retryCtx({attempt: 1, max: 5, resumeAt: null, cause: null})}}},
 ];
 
 export const agentFileContentDetailScenes: LabFixtureDefinition<typeof AgentFileContentDetail>["scenes"] = [

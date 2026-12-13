@@ -8,6 +8,7 @@ import {computed, onBeforeUnmount, ref, shallowReactive} from "vue";
 import {ContextMenu, Spinner, Tooltip} from "@notnotype/nb-ui/components";
 import type {ContextMenuItem} from "@notnotype/nb-ui/components";
 
+import {retrySeconds} from "../../format";
 import {formatDuration} from "../../process-summary";
 import {visibleEntries} from "../../registry";
 import type {AgentViewRegistry} from "../../registry";
@@ -58,8 +59,9 @@ const phase = computed<{text: string; tone: "normal" | "warn" | "wait"; spin: bo
     }
     if (run.status !== "running") return null;
     if (run.retry !== undefined && run.retry !== null) {
-        const seconds = Math.max(0, Math.ceil((run.retry.resumeAt - props.ctx.now) / 1000));
-        return {text: t("status.retry", {attempt: run.retry.attempt, max: run.retry.max, seconds}), tone: "warn", spin: true};
+        // 请求在途时没有等待时刻（`resumeAt` 为 null）：写“正在重发”，与气泡里的重发行同一个数据。
+        if (run.retry.resumeAt === null) return {text: t("status.retrySending", {attempt: run.retry.attempt, max: run.retry.max}), tone: "warn", spin: true};
+        return {text: t("status.retry", {attempt: run.retry.attempt, max: run.retry.max, seconds: retrySeconds(run.retry.resumeAt, props.ctx.now)}), tone: "warn", spin: true};
     }
     return {text: `${run.phase}${time}`, tone: "normal", spin: true};
 });

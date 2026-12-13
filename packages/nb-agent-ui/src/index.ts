@@ -13,7 +13,7 @@ export type {
     DividersView, InteractionView, JsonValue, LocalizedText, MessageAnnotationView, MessageView, PanelsView, PendingApprovalView, PendingInputCommon, PendingInputView, PendingQuestionsView,
     PendingModeSwitchView,
     CompactionView, PendingQuestionView, PluginAgentViewAction,
-    RunStatus, RunView, SessionView, SubmitDelivery, SystemMessageSource, SystemMessageView, ToolCallStatus, ToolCallView,
+    Cause, ResumeState, RunStatus, RunView, SessionView, SubmitDelivery, SystemMessageSource, SystemMessageView, ToolCallStatus, ToolCallView,
     ToolResultView, TriggerMenu, TriggerMenuContext, TriggerMenuItem, UsageSummaryView, UsageView, UserMessageView,
     WorkflowView, WorkspaceChangeGroupView, WorkspaceChangesView, AgentWelcomeView,
 } from "./types";
@@ -33,7 +33,9 @@ export type {CodeLine} from "./tool-detail-lines";
 // 文字值的类型在 nb-ui 的纯数据层；视图合同的文字字段都是 `Text`，转出来给宿主写类型时用。
 export type {LocaleMap, Text, TextRef} from "@notnotype/nb-ui/text";
 export {agentRef, formatText} from "./text";
-export {formatListTime, markdownPreviewLine} from "./format";
+export {formatListTime, markdownPreviewLine, retrySeconds} from "./format";
+export {causeLine, causeName, causePhrase} from "./cause";
+export {errorResumeState, FIX_CODES, NO_CONTINUE_CODES} from "./continue-codes";
 export type {AgentTextKey} from "./text";
 export {acceptSubmission, applyComposerAction, nextMode} from "./composer-actions";
 export {createAgentContext} from "./context";

@@ -43,6 +43,7 @@ export {default as AgentTaskList} from "./tools/AgentTaskList.vue";
 export {default as AgentTaskListNode} from "./tools/AgentTaskListNode.vue";
 export {default as AgentToolDetail} from "./tools/AgentToolDetail.vue";
 export {default as AgentToolStepRow} from "./stream/AgentToolStepRow.vue";
+export {default as AgentRetryNotice} from "./stream/AgentRetryNotice.vue";
 export {default as AgentRequestList} from "./requests/AgentRequestList.vue";
 export {default as AgentRequestDetail} from "./requests/AgentRequestDetail.vue";
 export {default as AgentRequestJson} from "./requests/AgentRequestJson.vue";

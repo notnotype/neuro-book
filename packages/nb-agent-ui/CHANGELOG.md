@@ -10,9 +10,12 @@
 - `StatusItemEntry`（注册表 `statusItems` 的一项）多了必填的 `side`（`"left"`、`"right"`）与 `title`，另有可选的 `description`、`defaultVisible`、`source`。已登记状态栏项的宿主要补这两个字段，否则类型检查报错；`defaultVisible` 缺省为关，用户在设置或状态栏右键菜单里勾上才显示，不再一登记就显示。
 - `createAgentViewRegistry` 现在拒绝目标是面板的顶栏动作（`headerActions` 里 `target.kind` 为 `"panel"`），抛 `TypeError`：视图还没有按面板 id 打开面板的实现，以前登记了也只是点了没反应。改成发出 `action` 的目标。
 - 几个联合类型多了成员：`SystemMessageSource` 加了 `"reloaded"`、`"context_cleared"`，`AgentViewAction` 加了 `composer.fill`、`thinking.reset`、`statusLine.toggle`、`statusLine.openSettings` 与 `composer.stop` 的 `clearQueue`，`image.preview` 的图片请求（`ViewAction`）加了带 `url` 的一种。对这些类型做穷尽检查（`switch` 末尾断言 `never`）的宿主代码要补分支。
+- `ComposerView.resume`（宿主给 `ctx.composer.resume`）由可选布尔改为必填的 `ResumeState | null`（`"interrupted"`、`"error"`、`"error-fix"`、`"error-wait"`）：宿主要写显式的 `null`，原来给 `true` 的改给 `"interrupted"`。
+- `RunView.retry` 的 `resumeAt` 可以为 null（请求在途），多了可选的 `cause`；它从第一次重发起一直留到这一轮有结果，不再只在等待期间有。用 `resumeAt` 算倒计时的宿主要处理 null。
 
 ### 新增
 
+- 出错后继续：转录器的 `continuable()` 对以 `error` 收口、最后一轮没有正常结束的运行给出继续态（按原因分三档），重发中的助手气泡末尾画一行重发提示。包根导出 `Cause`、`ResumeState`、`retrySeconds`、`causeLine`、`causeName`、`causePhrase`，以及继续码表 `errorResumeState`、`FIX_CODES`、`NO_CONTINUE_CODES`（与 nb-harness 的 `noContinueCodes` 一致，由契约测试核对）。
 - 模型请求查看器：`./vue` 导出 `AgentRequestTrace`。受控视图，看每次模型请求发了什么、回来什么、用时与用量、为什么失败，带筛选、排序、消息页收起相同前缀、与另一次请求比较和全文查找；列表、详情与全文由宿主给，操作经 `action`（`request.select`、`request.load-content` 等，类型 `RequestTraceAction`）交回。包根导出记录的形状（`RequestTraceRow`、`RequestTraceDetail` 等）与 `matchesQuery`，助手消息多了 `request`（第几次请求），宿主据此从对话打开查看器。
 - “消息”视图：`./vue` 导出 `AgentMessages`、`AgentMessagesList`、`AgentMessagesSegment` 与类型 `MessagesSegmentPlacement`。聊天区加借给工作台侧轨的视图段（收着是头像列，展开是 bot、新对话与最近会话的完整列表，联系人可置顶）；数据形状 `MessagesContact`、`MessagesContactSection`、`MessagesRecentSession`。
 - 状态栏按设置显示：`./vue` 导出 `AgentStatusBar`（设置页预览用同一个组件），`AgentConversationView` 新增 `statusBar`、`statusLine` 属性。内置上下文、用量、费用、模型与推理档四项，加上宿主登记的项，每项可放左或右、调次序、显隐；右边放不下时从前往后收进“…”悬停；有 `statusLine` 时右键出勾选菜单并发 `statusLine.toggle`、`statusLine.openSettings`。包根导出 `resolveStatusLine`、`statusLineCatalog`、`toggleStatusItem`、`moveStatusItem`、`BUILTIN_STATUS_ITEMS` 等纯函数供设置页用。
@@ -36,6 +39,8 @@
 - 状态栏不再标 Agent 模式与审批模式（看输入框工具栏上的控件）；缺省布局是左边上下文、右边用量与费用，窄时放不下的项收进“…”。提醒类（运行阶段、等批准、费用告警、断线）总显示。
 - 对话头去掉面包屑与两条横线：子会话只有返回上一级，没选会话写“新对话”；消息流离开顶部后顶端渐隐。
 - 文字选择：消息流里的消息、工具输出与提示可选可复制，宿主在根上默认不可选时也成立；按钮、折叠标题、欢迎页与空态不可选。
+- 错误块的文字按原因写并带状态码（“模型服务繁忙（503）。”“模型服务的网关出错（502）。”“和模型服务的连接断了。”等），不再统一写“网络连接出错，请稍后重试”；错误块只写原因，下一步写在输入框占位里。费用上限的错误不再写“调高上限后可继续”，首事件超时的错误改为指向设置里的时限。压缩失败的提示文字没有变。
+- 没有注入提示词编辑器时的后备输入框（`PlainPromptEditor`）：空态占位单行不折行，放不下时在框边缘切掉（Chromium 不给原生文本框的占位画省略号）。
 
 ### 修复
 

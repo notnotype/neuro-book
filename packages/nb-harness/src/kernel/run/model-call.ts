@@ -15,7 +15,7 @@ import {requestEffort, type RequestEffort} from "../api/reasoning.js";
 import {isSealed, seal} from "../state/freeze.js";
 import type {HistoryState} from "../state/history.js";
 import {chainLayers, failureDrafts, runChain, type ChainFailure} from "./chain.js";
-import {NO_RETRY, retryDelay} from "./retry.js";
+import {NO_RETRY, nextTimeouts, retryDelay, retryProgress} from "./retry.js";
 import {ctrl} from "./writes.js";
 
 export interface ModelCallHost {
@@ -187,17 +187,21 @@ export function modelCaller(host: ModelCallHost & {resolve(purpose: RequestPurpo
         if (!resolution.ok) return {content: [], toolCalls: [], stopReason: "error", usage: {input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: null, complete: true}, model: draft.model ?? "unknown", error: {kind: "local", code: resolution.code, message: `no model for ${options.purpose} requests (${resolution.code})`}};
         const request: ModelRequest = {...draft, ...draftReasoning(draft, usePinned ? pinned.effort : requestEffort(options.sessionModel === true ? host.core.session.kernel.core.effort : null, resolution)), purpose: options.purpose, model: draft.model ?? resolution.info.id};
         // 每次重新进链：费用这类检查要看发请求这一刻的累计（docs/specs/harness/runtime.md 输出 67）。
+        // 连续首事件超时的次数按每次调用各记（输出 62）：压缩方法连发两个请求时，第一个请求的超时不算进第二个。
+        let timeouts = 0;
         for (let retries = 0; ; retries += 1) {
             const {response, request: number, failures} = await callModel(host, resolution, request, signal);
             const policy = host.retry?.() ?? NO_RETRY;
-            const delayMs = signal.aborted ? null : retryDelay(response, retries, policy);
+            const delayMs = signal.aborted ? null : retryDelay(response, retries, policy, timeouts);
             const intercepted = failureDrafts(host.core, "intercept.model", failures);
             if (delayMs === null) {
                 await host.write([...intercepted, settlement(number, options.purpose, response)]);
                 return response;
             }
-            await host.write([...intercepted, settlement(number, options.purpose, response, {attempt: retries + 1, max: policy.maxRetries, delayMs})]);
-            host.retrying?.({attempt: retries + 1, max: policy.maxRetries, resumeAt: host.core.clock.now() + delayMs});
+            timeouts = nextTimeouts(response, timeouts);
+            const progress = retryProgress(response, retries + 1, timeouts, policy);
+            await host.write([...intercepted, settlement(number, options.purpose, response, {...progress, delayMs})]);
+            host.retrying?.({...progress, resumeAt: host.core.clock.now() + delayMs});
             const waited = await host.core.clock.wait(delayMs, signal).then(() => true, () => false);
             host.retrying?.(null);
             // 等待时被中止：这次失败已经写过了，不再写第二条。
