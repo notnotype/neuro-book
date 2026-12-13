@@ -4,7 +4,7 @@
 
 import {Type, type Static, type TSchema} from "typebox";
 
-import {AUDIT_ACTIONS, MARKET_LIMITS, NAME_ALERT_RULES} from "./constants";
+import {AUDIT_ACTIONS, CHECK_FAILURE_CODES, DELISTED_BY_KINDS, MARKET_LIMITS, NAME_ALERT_RULES, PUBLISHER_STATES, VERSION_STATES} from "./constants";
 import {PluginSource, PluginVersion, Reason, SourcePending} from "./plugins";
 import {IsoDateTime, LiteralUnion, NonNegativeInt, Nullable, PositiveInt, StrictObject} from "./schema";
 
@@ -99,7 +99,7 @@ export const AuditItem = StrictObject({
     id: PositiveInt,
     actor: Actor,
     action: LiteralUnion(AUDIT_ACTIONS),
-    /** 插件 id、`插件 id@版本`、`插件 id 版本范围`（封禁与撤销封禁）或发布者名。 */
+    /** 插件 id、`插件 id@版本`、`插件 id 版本范围`（封禁与撤销封禁）、发布者名，或以空格分隔的插件 id（替换精选，表清空时写 `-`）。 */
     object: Type.String(),
     reason: Nullable(Type.String()),
     at: IsoDateTime,
@@ -112,3 +112,90 @@ function pageResponse<Item extends TSchema>(item: Item) {
 
 export const AuditListResponse = pageResponse(AuditItem);
 export type AuditListResponse = Static<typeof AuditListResponse>;
+
+/** 精选里的一项（输出 28）：`visible` 为假就是“已失效”（插件已下架、没有可装版本或不存在）。 */
+export const FeaturedAdminItem = StrictObject({
+    pluginId: Type.String(),
+    note: Nullable(Type.String()),
+    createdAt: IsoDateTime,
+    createdBy: Account,
+    visible: Type.Boolean(),
+    displayName: Nullable(Type.String()),
+});
+export type FeaturedAdminItem = Static<typeof FeaturedAdminItem>;
+
+/** `GET /admin/featured`；`revision` 从没存过时为 0，`PUT` 带着它做乐观并发。 */
+export const FeaturedAdminResponse = StrictObject({revision: NonNegativeInt, items: Type.Array(FeaturedAdminItem)});
+export type FeaturedAdminResponse = Static<typeof FeaturedAdminResponse>;
+
+/**
+ * `PUT /admin/featured`：整张表替换。插件 id 不能重复、编辑语至多 40 个码位且不含换行与控制字符，这两条 `uniqueItems`
+ * 与 `maxLength` 查不了（前者比整个对象、后者按 UTF-16 单元计），由模块检查。
+ */
+export const ReplaceFeaturedRequest = StrictObject({
+    revision: NonNegativeInt,
+    items: Type.Array(StrictObject({pluginId: Type.String({minLength: 1, maxLength: MARKET_LIMITS.pluginIdMax}), note: Type.Optional(Type.String({maxLength: MARKET_LIMITS.featuredNoteMax * 2}))}), {maxItems: MARKET_LIMITS.featuredMax}),
+});
+export type ReplaceFeaturedRequest = Static<typeof ReplaceFeaturedRequest>;
+
+/** 管理区三个列表（输出 34 到 37）的查询串：翻页写法同审计列表，`anchor` 的值是 `t<毫秒>`。 */
+export const AdminListQuery = StrictObject({
+    page: Type.Optional(Type.String({pattern: "^[1-9][0-9]{0,8}$"})),
+    pageSize: Type.Optional(Type.String({pattern: "^(?:[1-9][0-9]?|100)$"})),
+    anchor: Type.Optional(Type.String({pattern: "^[a-z]{1,2}(?:0|[1-9][0-9]{0,14})$"})),
+});
+export type AdminListQuery = Static<typeof AdminListQuery>;
+
+export const AdminPublisherListQuery = StrictObject({
+    ...AdminListQuery.properties,
+    q: Type.Optional(Type.String({maxLength: 256})),
+    state: Type.Optional(LiteralUnion(PUBLISHER_STATES)),
+});
+export type AdminPublisherListQuery = Static<typeof AdminPublisherListQuery>;
+
+export const AdminPublisherItem = StrictObject({
+    name: Type.String(),
+    state: LiteralUnion(PUBLISHER_STATES),
+    frozenReason: Nullable(Type.String()),
+    owner: Account,
+    createdAt: IsoDateTime,
+    /** 名下登记的插件数与其中公开可见的数。 */
+    plugins: NonNegativeInt,
+    visiblePlugins: NonNegativeInt,
+});
+export type AdminPublisherItem = Static<typeof AdminPublisherItem>;
+
+/** `counts` 是当前 `q` 下两种状态各有多少。 */
+export const AdminPublisherListResponse = StrictObject({
+    ...pageResponse(AdminPublisherItem).properties,
+    counts: StrictObject({active: NonNegativeInt, frozen: NonNegativeInt}),
+});
+export type AdminPublisherListResponse = Static<typeof AdminPublisherListResponse>;
+
+/** 下架时刻、下架者与理由在这一条实现之前下架的插件上是 null。 */
+export const DelistedPluginItem = StrictObject({
+    pluginId: Type.String(),
+    publisher: Type.String(),
+    repository: Type.String(),
+    delistedAt: Nullable(IsoDateTime),
+    delistedBy: Nullable(StrictObject({kind: LiteralUnion(DELISTED_BY_KINDS), userId: Nullable(PositiveInt)})),
+    reason: Nullable(Type.String()),
+    includedVersions: NonNegativeInt,
+});
+export type DelistedPluginItem = Static<typeof DelistedPluginItem>;
+export const DelistedPluginListResponse = pageResponse(DelistedPluginItem);
+export type DelistedPluginListResponse = Static<typeof DelistedPluginListResponse>;
+
+export const HostedProblemItem = StrictObject({
+    pluginId: Type.String(),
+    version: Type.String(),
+    /** 检查不通过的原因码。 */
+    problem: LiteralUnion(CHECK_FAILURE_CODES),
+    recordedAt: Nullable(IsoDateTime),
+    sha256: Type.String(),
+    includedAt: Nullable(IsoDateTime),
+    state: LiteralUnion(VERSION_STATES),
+});
+export type HostedProblemItem = Static<typeof HostedProblemItem>;
+export const HostedProblemListResponse = pageResponse(HostedProblemItem);
+export type HostedProblemListResponse = Static<typeof HostedProblemListResponse>;

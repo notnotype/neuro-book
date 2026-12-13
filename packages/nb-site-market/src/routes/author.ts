@@ -6,7 +6,7 @@ import {AuthorRemovalRequest, ChangeRepositoryRequest, CreatePublisherRequest, R
 import {MarketFailure, readJsonBody, readOptionalJsonBody} from "../errors";
 import {changeRepository, checkNow, recheckVersion} from "../manual-check";
 import {delistPlugin, withdrawVersion} from "../moderation";
-import {pluginDetail, pluginSummary, readPlugin, type PluginRow} from "../plugin-views";
+import {countsFor, pluginDetail, pluginSummary, readPlugin, versionCountsOf, type PluginRow} from "../plugin-views";
 import {claimPublisher, publishersOf, publisherView, readPublisher} from "../publishers";
 import {deleteUnverifiedPlugin, registerPlugin, requireOwnPlugin} from "../registration";
 import type {RouteContext} from "./context";
@@ -20,17 +20,18 @@ export function mountAuthorRoutes(api: Hono, context: RouteContext): void {
     };
 
     const manual = (userId: number) => ({db, checker: context.checker, userId, now: clock.now()});
-    const detail = (plugin: PluginRow) => pluginDetail(db, plugin, context.checker.isChecking(plugin.id));
+    const detail = (plugin: PluginRow) => pluginDetail(db, plugin, context.checker.isChecking(plugin.id), clock.now());
 
     api.get("/me", async (c) => {
         const user = await bff.requireUser(c);
         const plugins = db
             .query<PluginRow, [number]>(`SELECT p.* FROM plugins p JOIN publishers q ON q.name = p.publisher WHERE q.owner_user_id = ? ORDER BY p.id`)
             .all(user.userId);
+        const counts = versionCountsOf(db, {ownerUserId: user.userId});
         const body: MarketMeResponse = {
             user: {id: user.userId, username: user.username, displayName: user.displayName, role: user.role},
             publishers: publishersOf(db, user.userId).map(publisherView),
-            plugins: plugins.map((plugin) => pluginSummary(plugin, context.checker.isChecking(plugin.id))),
+            plugins: plugins.map((plugin) => pluginSummary(plugin, context.checker.isChecking(plugin.id), countsFor(counts, plugin.id), clock.now())),
         };
         c.header("Cache-Control", "private, no-store");
         return c.json(body);

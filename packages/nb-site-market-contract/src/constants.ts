@@ -19,6 +19,8 @@ const part = encodeURIComponent;
 const plugin = (id: string): string => `/plugins/${part(id)}`;
 const adminPlugin = (id: string): string => `/admin/plugins/${part(id)}`;
 const publisher = (name: string): string => `/admin/publishers/${part(name)}`;
+const catalogPlugin = (id: string): string => `/catalog/plugins/${part(id)}`;
+const catalogPublisher = (name: string): string => `/catalog/publishers/${part(name)}`;
 
 /** 各操作相对 `MARKET_API_PREFIX` 的路径；方法与请求体见各请求 schema 的说明。 */
 export const MARKET_PATHS = {
@@ -49,6 +51,17 @@ export const MARKET_PATHS = {
     adminUnfreezePublisher: (name: string): string => `${publisher(name)}/unfreeze`,
     adminNameAlerts: "/admin/name-alerts",
     adminAudit: "/admin/audit",
+    /** 公开目录（`site.market` 输出 22 到 27，不需要登录，只有 `GET`）。 */
+    catalogFeatured: "/catalog/featured",
+    catalogCategories: "/catalog/categories",
+    catalogPlugins: "/catalog/plugins",
+    catalogPlugin,
+    catalogPublisher,
+    /** `GET` 读精选，`PUT` 整表替换（输出 28）。 */
+    adminFeatured: "/admin/featured",
+    adminPublishers: "/admin/publishers",
+    adminDelistedPlugins: "/admin/delisted-plugins",
+    adminHostedProblems: "/admin/hosted-problems",
 } as const;
 
 export const MARKET_LIMITS = {
@@ -70,7 +83,50 @@ export const MARKET_LIMITS = {
     repositoryMax: 140,
     versionMax: 64,
     approveVersionsMax: 100,
+    /** 公开目录（输出 23、29）与管理区列表（输出 37）。 */
+    catalogPageSizeMax: 48,
+    catalogPageSizeDefault: 24,
+    adminPageSizeDefault: 20,
+    /** 搜索词与标签筛选的上限，按 Unicode 码位计。 */
+    searchMax: 64,
+    featuredMax: 4,
+    /** 编辑语，按 Unicode 码位计。 */
+    featuredNoteMax: 40,
+    /** 公开目录接口合计每个来源地址每分钟的请求数。 */
+    catalogPerMinute: 120,
+    /** 公开详情给出的版本数上限（semver 最高的几个）。 */
+    catalogDetailVersionsMax: 200,
 } as const;
+
+/**
+ * 分类表（`site.market` 的分类表）：id 与中英文名、一句说明，顺序就是公开目录分类计数的顺序。
+ * `nb-plugin-format` 的 `PLUGIN_CATEGORY_IDS` 随 SDK 发布，两份的 id 由 `nb-site-market` 的测试核对一致；改表是 Spec 的修订。
+ */
+export const MARKET_CATEGORIES = [
+    {id: "writing", nameZh: "写作", nameEn: "Writing", summary: "起草、续写、改写与润色正文"},
+    {id: "review", nameZh: "审读", nameEn: "Review", summary: "校对、审稿，查前后矛盾与文风"},
+    {id: "worldbuilding", nameZh: "设定", nameEn: "Worldbuilding", summary: "人物、地点、势力与世界观资料"},
+    {id: "plotting", nameZh: "情节", nameEn: "Plotting", summary: "大纲、章节结构与故事时间线"},
+    {id: "research", nameZh: "资料", nameEn: "Research", summary: "查资料、摘录、引用与知识库"},
+    {id: "translation", nameZh: "翻译", nameEn: "Translation", summary: "正文翻译与多语言版本"},
+    {id: "agents", nameZh: "智能体", nameEn: "Agents", summary: "Agent 的工具、Skill、Profile 与 bot 预设"},
+    {id: "models", nameZh: "模型", nameEn: "Models", summary: "接入模型服务与模型提供方"},
+    {id: "media", nameZh: "多媒体", nameEn: "Media", summary: "插图、封面、语音与音乐的生成和管理"},
+    {id: "import-export", nameZh: "导入导出", nameEn: "Import & Export", summary: "各种文件格式的导入导出，发布到别的平台"},
+    {id: "appearance", nameZh: "外观", nameEn: "Appearance", summary: "主题、字体与界面布局"},
+    {id: "productivity", nameZh: "效率", nameEn: "Productivity", summary: "写作目标、统计、计划与专注"},
+    {id: "integrations", nameZh: "集成", nameEn: "Integrations", summary: "连接外部服务与工具：同步、网盘、版本库"},
+    {id: "other", nameZh: "其他", nameEn: "Other", summary: "放不进上面各类的"},
+] as const;
+export type MarketCategoryId = (typeof MARKET_CATEGORIES)[number]["id"];
+
+/** 公开列表的排序（输出 23）。 */
+export const CATALOG_SORTS = ["relevance", "updated", "first-included", "name"] as const;
+export type CatalogSort = (typeof CATALOG_SORTS)[number];
+
+/** 下架者（输出 35）；`system` 预留，市场自己目前不下架插件。 */
+export const DELISTED_BY_KINDS = ["author", "admin", "cli", "system"] as const;
+export type DelistedByKind = (typeof DELISTED_BY_KINDS)[number];
 
 /** 市场不让任何账号占的发布者名；模块另并上清单平台自己保留的名字。 */
 export const MARKET_RESERVED_PUBLISHERS = ["nbook", "runtime", "neurobook", "official", "my", "example", "local"] as const;
@@ -141,5 +197,6 @@ export const AUDIT_ACTIONS = [
     "unfreeze_publisher",
     "clear_hosted_problem",
     "import_bans",
+    "replace_featured",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

@@ -87,6 +87,10 @@ export const PluginSummary = StrictObject({
     /** 读仓库本身就失败（没有这个仓库、发布列表读不懂、跳到名单外主机）。 */
     checkError: Nullable(CheckFailure),
     sourcePending: Nullable(SourcePending),
+    /** 各状态的版本数（输出 33）；键取 `VERSION_STATES` 的原值，0 也给。 */
+    versionCounts: StrictObject({check_failed: NonNegativeInt, pending: NonNegativeInt, included: NonNegativeInt, refused: NonNegativeInt, withdrawn: NonNegativeInt}),
+    /** 下次能手动检查（“立即检查”与“重新检查”共用一个冷却）的时刻；现在就能检查时为 null。 */
+    nextManualCheckAt: Nullable(IsoDateTime),
 });
 export type PluginSummary = Static<typeof PluginSummary>;
 
