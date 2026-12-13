@@ -266,6 +266,8 @@ describe("没有所属作品的会话漏写 project 不先审批（permissions.m
             expect(await call(session, tool, args), tool).toMatchObject({status: "error", code: "invalid-arguments"});
         }
         expect(await asks(session)).toBe(0);
+        // 真实内核告诉模型的是带 +book 的版本：没有所属作品的会话与有所属作品的会话工具集不同，版本号是它们的区别。
+        expect((await toolVersions(session)).get("nbook.canon.write")).toBe("4+book");
         // 补上 project 之后才走到审批：模型据拒绝的文字补参数重试，用户只被问这一次。
         const asked = await runAnsweringTool(session, "canon_write", person("补上", {project: other.name}));
         expect(asked).toEqual([expect.objectContaining({tool: "nbook.canon.write"})]);
@@ -298,8 +300,23 @@ describe("没有所属作品的会话漏写 project 不先审批（permissions.m
         const asked = await runAnsweringTool(session, "canon_write", person("本书的"));
         expect(asked).toHaveLength(1);
         expect(await agentRevisions(await authorOf(book.name))).toEqual([{title: "建本书的", session: session.id}]);
+        // 真实内核记下的工具集：有所属作品的会话告诉模型的是原声明的版本（没有 +book），整段会话里没有 tools-changed 提醒。
+        const announced = await toolVersions(session);
+        expect(announced.get("nbook.canon.write")).toBe("4");
+        expect(await toolsChangedNotices(session)).toEqual([]);
     }, 90_000);
 });
+
+/** 会话日志里最后一次告诉模型的工具集（`toolsAnnounced`）：工具 id 到声明版本。 */
+async function toolVersions(session: SessionApi): Promise<Map<string, string>> {
+    const events = (await session.path()).filter((event) => event.type === "toolsAnnounced");
+    const last = events.at(-1)?.data as {tools: ReadonlyArray<{id: string; version: string}>} | undefined;
+    return new Map((last?.tools ?? []).map((tool) => [tool.id, tool.version]));
+}
+/** 会话日志里的 `tools-changed` 提醒。 */
+async function toolsChangedNotices(session: SessionApi): Promise<unknown[]> {
+    return (await session.path()).filter((event) => event.type === "notice" && (event.data as {code?: string}).code === "tools-changed");
+}
 
 /** 模型调一次 `tool`，每个审批请求都批准；交回这次问过的请求。 */
 async function runAnsweringTool(session: SessionApi, tool: string, args: Readonly<Record<string, unknown>>): Promise<Asked[]> {

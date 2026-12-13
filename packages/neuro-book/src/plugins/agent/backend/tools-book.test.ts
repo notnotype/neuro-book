@@ -50,6 +50,9 @@ describe("book 工具的声明按会话算（permissions.md 输出 29）", () =>
 
     test("有所属作品：声明与没有 book 标记时一字不差（版本、参数都不变）；注册表里的原声明不被改写", () => {
         const bound = declared("p1");
+        // 与注册表里的原声明逐字相等（不是子集匹配）：多挂一个字段、改了 properties 都会挂。声明里的函数每次新建，比数据部分。
+        const data = (declaration: unknown): unknown => JSON.parse(JSON.stringify(declaration));
+        for (const id of ["acme.book.read", "acme.book.tree", "acme.book.plain"]) expect(data(bound[id]), id).toEqual(data(tools.all().get(id)));
         expect(bound["acme.book.read"]).toMatchObject({version: "2", parameters: {required: ["names"]}});
         expect(bound["acme.book.tree"]).toMatchObject({version: "3"});
         expect((bound["acme.book.tree"]!.parameters as {required?: unknown}).required).toBeUndefined();
