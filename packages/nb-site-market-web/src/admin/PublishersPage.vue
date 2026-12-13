@@ -21,13 +21,14 @@ useDocumentTitle(() => t("admin.publishers.title"));
 
 const term = ref("");
 const appliedQ = ref("");
-const state = ref<"" | "active" | "frozen">("");
-const list = useAdminList((query, signal) => ctx.api.adminPublishers({...query, ...(appliedQ.value === "" ? {} : {q: appliedQ.value}), ...(state.value === "" ? {} : {state: state.value})}, signal));
+/** 选择框不接受空串当选项值，“全部”用 `all`；发请求时才换成不带 `state`。 */
+const state = ref<"all" | "active" | "frozen">("all");
+const list = useAdminList((query, signal) => ctx.api.adminPublishers({...query, ...(appliedQ.value === "" ? {} : {q: appliedQ.value}), ...(state.value === "all" ? {} : {state: state.value})}, signal));
 onMounted(() => list.reload());
 const data = computed(() => list.block.data.value);
 const counts = computed(() => data.value?.counts ?? {active: 0, frozen: 0});
 const stateOptions = computed(() => [
-    {value: "", label: t("admin.publishers.stateAll")},
+    {value: "all", label: t("admin.publishers.stateAll")},
     {value: "active", label: t("admin.publishers.stateActive", {count: counts.value.active})},
     {value: "frozen", label: t("admin.publishers.stateFrozen", {count: counts.value.frozen})},
 ]);
