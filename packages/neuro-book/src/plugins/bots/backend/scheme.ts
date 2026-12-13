@@ -59,7 +59,8 @@ export function authorizeBots(caller: SchemeCaller, mount: string, operation: Sc
 export function explainBots(caller: SchemeCaller, mount: string, operation: SchemeOperation, path: string, code: Exclude<AuthorizeResult, true>): string | undefined {
     if (code === "protected-path") return "这是 bot 的创建凭据，不对任何调用方开放读写";
     if (code !== "permission-denied" || !writesTo(operation)) return undefined;
-    if (caller.agent !== null && caller.agent.session !== mainSessionId(mount)) return `只有 bot ${mount} 自己的主对话能写它的目录，当前会话只能读`;
+    // 别的会话写能写的两项：原因是调用方的身份，换成这个 bot 的主对话就能写；写到头像等不能写的位置换谁都不行，走下面的说明（主对话也不能写头像）。
+    if (caller.agent !== null && caller.agent.session !== mainSessionId(mount) && writable(path)) return `只有 bot ${mount} 自己的主对话能写它的目录，当前会话只能读`;
     // 主对话、用户与服务端插件都只写两项：头像经设置页“Bot”的头像入口改，不经这个方案。
     return path === "" ? "挂载点本身不能改动" : "bot 的目录里只能写 persona.md 与 memory/ 下的文件，头像在设置页“Bot”里改";
 }
