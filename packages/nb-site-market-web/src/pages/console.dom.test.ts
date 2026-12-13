@@ -197,4 +197,19 @@ describe("已登录之后的会话变化", () => {
         expect(mounted.left).toEqual([]);
         expect(q<HTMLInputElement>("[data-register-id] input, input[data-register-id]")!.value).toBe("acme.demo2");
     });
+
+    it("门开着时读接口回 401、会话变匿名：页面留着，不整页跳走（写操作自己提示过期）", async () => {
+        let expired = false;
+        const mounted = await mount("/console/plugins/acme/demo", {
+            me: () => (expired ? json({error: "unauthenticated", message: "x"}, 401) : signedIn()),
+            api: () => {
+                expired = true;
+                return json({error: "unauthenticated", message: "x"}, 401);
+            },
+        });
+        await vi.waitFor(() => expect(mounted.requests.filter((request) => request.endsWith("/me")).length).toBeGreaterThan(1));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(mounted.left).toEqual([]);
+        expect(q("[data-market-account]")!.getAttribute("data-gate")).toBe("open");
+    });
 });
