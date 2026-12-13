@@ -9,7 +9,7 @@
  *   （缺文件或超限构建就失败，错误里写明是哪个字段）：作者不用在 build 脚本里自己 `cp`。装上之后宿主用同一套规则再核对一次。
  * - 同一个插件可以声明多个预设，各自一个 `botPreset(...)`。
  *
- * 读完这个文件读 `shared/contracts.ts`（名字）与 `backend/plugin.ts`（岗位、工具、命令），最后读 `scenarios/11-bot-preset.test.ts`。
+ * 读完这个文件读 `shared/contracts.ts`（名字）与 `backend/plugin.ts`（岗位、工具、命令），最后读 `scenarios/11-bot-preset.test.ts`（在 NeuroBook 仓库的 `plugin-sdk/examples/scenarios/` 里，SDK 包不带）。
  * `botPreset` 只在服务端用，所以 `tsconfig.web.json` 把本插件排除在浏览器那份类型检查之外（同 `skill-pack`）。
  */
 

@@ -342,6 +342,8 @@ bot 是 NeuroBook 里有自己的名字、头像、人设与记忆的对话对�
 
 **眼下没有的。** 周期任务（让 bot 到点做事）、用代码替用户新建 bot、bot 主动发话，插件都还做不到，也没有对应的接口；`agentKey`、`botsContract` 不是公开接口，不要从应用内部去取。
 
+**从模板起步。** proofreader 只有服务端入口，`nbooke create` 的模板却带一个浏览器入口（`web/`）。只换 `plugin.ts` 与 `shared/contracts.ts` 而留着模板的 `web/`，构建会报“插件描述的 locations 没有写 browser，可是这些位置有入口”。从模板起步照 proofreader 改时：删掉模板的 `web/`（`web/plugin.ts`、`web/HelloView.vue`）；`plugin.ts`、`shared/contracts.ts` 换成 proofreader 的，`definePlugin` 的 `id` 改成你自己的“发布者.名字”，`locations` 只写 `["server"]`；`locales/zh-CN.json` 换成只留 `manifest` 的那份（模板的 `settingsSections`、`settings`、`views`、`commands`、`hello` 键都是浏览器入口与设置项用的），删掉 `locales/en-US.json`（或同样清空模板的键）；再把 proofreader 的 `backend/`、`preset/` 拷过来。
+
 **最小清单。** 一个 bot 预设至少要三样：插件描述里的预设声明、岗位 Profile、人设文件。
 
 - 预设声明写在 `plugin.ts`，用 `/bots` 的 `botPreset(id, 声明)`（见 `proofreader/plugin.ts`）：``plugin.descriptor([botPreset(`${plugin.id}.xiaohe`, {name: "小禾", avatar: "preset/avatar.png", persona: "preset/persona.md", profile: PROFILE_KEY})])``。预设 id 要以插件 id 加 `.` 开头；`name` 是新建 bot 时的缺省名字（1 至 40 个字符，不含控制字符，首尾没有空白）；`avatar` 是 png、jpg 或 webp，至多 1 MiB；`persona` 是一个 `.md` 文件，至多 256 KiB；`profile` 是岗位 Profile 的 key；可选的 `memorySeed` 是一个目录，至多 200 个普通文件、合计 4 MiB。路径都相对插件目录，用 `/` 分段。预设只有声明，不用激活事件，也不经入口。
@@ -358,7 +360,7 @@ bot 是 NeuroBook 里有自己的名字、头像、人设与记忆的对话对�
 - 返回 `{reject: {code, text}}`：拒绝执行，`text` 是给用户看的一句原因；
 - 抛异常：界面显示“/名字 出错了”。
 
-别的返回值（例如 `{value: "好"}`、`{value: {kind: "notice", text: 42}}`）界面读不懂：用户看到“/名字 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件”，不引导重试。服务端同时在 `<状态根>/logs/server-current.jsonl` 写一条诊断 `agent.slash-effect-invalid`，带命令名与返回值的摘要，作者去那里按这个事件名搜。要在自己的测试里核对返回值，用 `/agent` 的 `isSlashEffect(value)`。
+别的返回值（例如 `{value: "好"}`、`{value: {kind: "notice", text: 42}}`）界面读不懂：用户看到“/名字 的结果没有显示：插件交回的内容有问题，可以检查或更新这个插件”，不引导重试。服务端同时在 `<状态根>/logs/server-current.jsonl` 写一条 warn 级的诊断 `agent.slash-effect-invalid`，作者去那里按这个事件名搜（这条诊断由 `nbook.agent` 记，整行没有你的插件 id）。`data` 里有 `command`（命令名，不带 `/`）、`session`（会话 id，bot 的主对话是 `bot-<bot id>`）、`value`（返回值的 JSON 文本摘要，过长时截断）与 `written`：`none` 是这次命令没有写入，`now` 是写入已经生效，`later` 是要等本次运行结束才生效。要在自己的测试里核对返回值，用 `/agent` 的 `isSlashEffect(value)`。
 
 **调测。**
 
@@ -380,7 +382,7 @@ bot 是 NeuroBook 里有自己的名字、头像、人设与记忆的对话对�
   ```
 
 - 进程内的测试替身（起一个真实的 `nbook.agent` 与 `nbook.bots` 再跑 bot）SDK 还没有，示例场景 `scenarios/11-bot-preset.test.ts` 在仓库里，依赖应用内部路径，第三方用不了；Profile、工具与命令的接线装进 NeuroBook 之后验证：`bun run dev` 起开发实例，在“Bot”页新建 bot、聊一句、敲命令。
-- 出问题先看服务端日志 `<状态根>/logs/server-current.jsonl`（按插件 id 与事件名搜）：预设装上后不可用写 `bots.preset-invalid`，带插件、预设 id 与原因；命令返回值读不懂写 `agent.slash-effect-invalid`。
+- 出问题先看服务端日志 `<状态根>/logs/server-current.jsonl`，按事件名搜：预设装上后不可用写 `bots.preset-invalid`，带插件、预设 id 与原因（可以按插件 id 搜）；命令返回值读不懂写 `agent.slash-effect-invalid`，由 `nbook.agent` 记、没有你的插件 id，字段见上一节“命令的返回值”（`data.command`、`data.session`、`data.value`、`data.written`）。
 
 ### 给 Agent 的代码一个全局对象
 
