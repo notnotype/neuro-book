@@ -15,7 +15,7 @@
  *    这类构造函数最省事；乱写的值服务端会写诊断 `agent.slash-effect-invalid`、用户看到“结果没有显示”并被指向检查或更新插件（docs/specs/agent/conversation.md 输出 69）。
  * 5. **声明与实现分开写**：`agentProfile`、`agentTool`、`agentExtension` 交回声明与激活事件，实现在 `activate` 里按贡献点分组交出。
  *
- * 对应的场景：`scenarios/11-bot-preset.test.ts`。
+ * 对应的场景：`scenarios/11-bot-preset.test.ts`（在 NeuroBook 仓库的 `plugin-sdk/examples/scenarios/` 里，SDK 包不带）。
  */
 
 import {

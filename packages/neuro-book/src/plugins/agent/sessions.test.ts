@@ -627,6 +627,8 @@ describe("斜杠命令（conversation.md 输出 68，harness/runtime.md 输出 1
             number: {kind: "notice", text: 42},
             wrapped: {msg: "x"},
             emptySubmit: {kind: "submit", text: ""},
+            blankSubmit: {kind: "submit", text: "  "},
+            blankSession: {kind: "open-session", sessionId: "  "},
             emptyNotice: {kind: "notice", text: ""},
             emptyMap: {kind: "notice", text: {}},
             emptySession: {kind: "open-session", sessionId: ""},
@@ -662,7 +664,7 @@ describe("斜杠命令（conversation.md 输出 68，harness/runtime.md 输出 1
             const w = await world([fx]);
             const {client} = await w.window("a");
             const sessionId = ok(await client.create({profile: MAIN_PROFILE})).sessionId;
-            const bad = ["explode", "number", "wrapped", "emptySubmit", "emptyNotice", "emptyMap", "emptySession"];
+            const bad = ["explode", "number", "wrapped", "emptySubmit", "blankSubmit", "emptyNotice", "emptyMap", "emptySession", "blankSession"];
             for (const [index, which] of bad.entries()) {
                 const result = await client.runSlashCommand({sessionId, commandId: cid(), name: "fx", argsText: which});
                 expect([which, invalidRecords(w).length, result]).toEqual([which, index + 1, {ok: false, code: "slash-command-invalid-output"}]);

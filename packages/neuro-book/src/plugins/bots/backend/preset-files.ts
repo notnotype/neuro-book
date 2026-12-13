@@ -68,7 +68,7 @@ export async function checkPresetFiles(locate: PresetLocator, plugin: string, de
 
 async function sizedFile(locate: PresetLocator, plugin: string, field: PresetField, path: string, max: number): Promise<string | {readonly ok: false; readonly field: PresetField; readonly reason: string}> {
     const found = await locate(plugin, path, "file");
-    if (found === null) return {ok: false, field, reason: `${path} 不是插件包里的普通文件`};
+    if (found === null) return {ok: false, field, reason: `${path} 不存在，或不是插件包里的普通文件`};
     const {size} = await lstat(found);
     return size > max ? {ok: false, field, reason: `${path} 有 ${String(size)} 字节，超过 ${String(max)}`} : found;
 }
