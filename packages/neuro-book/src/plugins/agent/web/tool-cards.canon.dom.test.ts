@@ -133,9 +133,13 @@ describe("折叠行与整轮摘要里的设定（真实登记的四张卡经真�
         const noop = call("c1", "write", {title: "改", edits: [{op: "set", entry: "甲", field: "a", value: 1}]}, {unchanged: true, project: "p1"});
         const alone = turnOf([noop]);
         expect(alone.chain.summary.phrases).toEqual([]);
+        // 这句被滤光，那次调用仍算进“另有 N 次操作”，折叠行才不会写成什么都没做。
+        expect(alone.chain.summary.others).toBe(1);
         expect(alone.turn.metrics.phrases).toEqual([]);
         const mixed = turnOf([noop, call("c2", "write", {title: "建", edits: [{op: "create", name: "乙", kind: "人物"}]}, {revision: "r1", project: "p1"})]);
         expect(mixed.chain.summary.phrases).toHaveLength(1);
+        // 同一个渲染器的几次调用合起来问一句，写出来了就都算这一句说到的。
+        expect(mixed.chain.summary.others).toBe(0);
     });
 });
 
@@ -194,6 +198,16 @@ describe("写设定的结果行里的条目（输出 71 新增 8）", () => {
         const other = mountLine(fieldOnly, "p-other");
         await settled(other);
         expect(other.find("[data-canon-write-receipt]").exists()).toBe(false);
+    }, 30_000);
+
+    it("成功但没有改动的调用（details.unchanged）：同一本书里也只有那句话，没有条目也没有回执入口", async () => {
+        const unchanged = {...created, result: {text: "", truncated: false, details: {unchanged: true, project: "p-book"}}} satisfies ToolCallView;
+        const wrapper = mountLine(unchanged, "p-book");
+        await settled(wrapper);
+        expect(wrapper.get("[data-canon-write-summary]").text()).not.toBe("");
+        expect(wrapper.find("[data-canon-write-entries]").exists()).toBe(false);
+        expect(wrapper.find("[data-canon-write-receipt]").exists()).toBe(false);
+        expect(wrapper.find("[data-canon-write-entry-open]").exists()).toBe(false);
     }, 30_000);
 
     it("没成功的调用（被拒、出错）只有那句话，没有条目与回执", async () => {

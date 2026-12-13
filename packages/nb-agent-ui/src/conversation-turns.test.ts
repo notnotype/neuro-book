@@ -360,6 +360,40 @@ describe("buildTurns 探查工具分组", () => {
         expect(turns[0]!.metrics.phrases).toEqual(["查了设定", "改了设定"]);
     });
 
+    it("phrase 把成功的调用全滤光（返回 null）：不写这一句，这些调用仍算进“其余操作”", () => {
+        const filtered = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [{id: "atlas_write", toolNames: ["atlas_write"], category: "other", icon: "i-lucide-map", label: "改地图", summary: () => "", presentation: "line", phrase: () => null}],
+        }]);
+        const turns = buildTurns(input([
+            user("u1", "改"),
+            assistant("a1", {toolCalls: [tool("w1", "atlas_write", {}), tool("w2", "atlas_write", {}), tool("b1", "bash", {command: "wc"})]}),
+            assistant("a2", {text: "好了。"}),
+        ], {registry: filtered}));
+
+        expect(chains(turns[0]!)[0]!.summary).toMatchObject({phrases: [], others: 3});
+        expect(turns[0]!.metrics.phrases).toEqual([]);
+    });
+
+    it("整轮摘要里各条思维链的同一类调用合起来问一次；折叠行只看自己这条链", () => {
+        const counted = createAgentViewRegistry([builtinToolsContribution, {
+            source: "plugin:atlas",
+            tools: [{id: "atlas_write", toolNames: ["atlas_write"], category: "other", icon: "i-lucide-map", label: "改地图", summary: () => "", presentation: "line", phrase: (calls) => `改了 ${String(calls.length)} 处`}],
+        }]);
+        // 中间的交互控件（task_create）把思维链切成两条。
+        const turns = buildTurns(input([
+            user("u1", "改"),
+            assistant("a1", {toolCalls: [tool("w1", "atlas_write", {})]}),
+            assistant("a2", {toolCalls: [tool("t1", "task_create", {title: "清单"})]}),
+            assistant("a3", {toolCalls: [tool("w2", "atlas_write", {}), tool("w3", "atlas_write", {})]}),
+            assistant("a4", {text: "好了。"}),
+        ], {registry: counted}));
+
+        expect(shape(turns[0]!)).toEqual(["chain(tool)", "node", "chain(tool,tool)", "reply"]);
+        expect(chains(turns[0]!).map((chain) => chain.summary.phrases)).toEqual([["改了 1 处"], ["改了 2 处"]]);
+        expect(turns[0]!.metrics.phrases).toEqual(["改了 3 处"]);
+    });
+
     it("只有被拒的调用时折叠行没有 phrase，也不算“其余操作”", () => {
         const withPhrase = createAgentViewRegistry([builtinToolsContribution, {
             source: "plugin:atlas",

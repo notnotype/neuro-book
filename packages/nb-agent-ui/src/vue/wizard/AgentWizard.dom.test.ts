@@ -118,6 +118,16 @@ describe("审批向导", () => {
         plain.unmount();
     });
 
+    it("同时有摘要与为什么问：摘要是内容区第一行，为什么问紧随其后，再往下才是预览（输出 63）", () => {
+        const both: PendingApprovalView = {...approval("a", "write"), toolId: "nbook.canon.write", title: "修改设定", summary: "在《雾港》里新建 人物“老陈”", reason: "审批模式是“每次询问”", args: {project: "p1", edits: [{op: "create"}]}, preview: {state: "ready", files: []}};
+        const view = wizard([both]);
+        const summary = view.get("[data-approval-summary]");
+        const reason = view.get("[data-approval-reason]");
+        expect(summary.element.parentElement!.firstElementChild).toBe(summary.element);
+        expect(summary.element.nextElementSibling).toBe(reason.element);
+        view.unmount();
+    });
+
     it("一批里点“以后都允许”：记住范围相同、always 为 false 的不跟着选；焦点在“以后都允许”上按下翻到那一项时焦点仍在向导里（验收 45）", async () => {
         const view = wizard([approval("a"), {...approval("b"), always: false}]);
         const always = view.get("[data-approval-decision='allow-always']");

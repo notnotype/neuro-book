@@ -1030,6 +1030,11 @@ test.describe("状态栏的可选项（docs/specs/agent/conversation.md 输出 4
             expect(texts.every((entry) => entry.ellipsis)).toBe(true);
             // 没有断线、告警占位时，第一块（带动作）比后面的块后收：它的文字至少还能看见一部分（有它们占位时只剩动作词与省略号也算）。
             if (flags.length === 0) expect((await page.locator("[data-status-reminder='persona'] [data-status-reminder-text]").boundingBox())!.width).toBeGreaterThan(16);
+            // 后面的块先收（验收 51）：放不下时第二块（记忆）被截掉的比第一块多出一截；按比例各截一点会让两块差不多。
+            if (flags.length === 0) {
+                const [first, second] = await page.locator("[data-status-reminder-text]").evaluateAll((nodes) => nodes.map((node) => ({cut: node.scrollWidth - node.clientWidth})));
+                expect(second!.cut).toBeGreaterThan(first!.cut + 8);
+            }
         });
     }
 

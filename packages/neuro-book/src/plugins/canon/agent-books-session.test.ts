@@ -241,6 +241,9 @@ describe("没有所属作品的会话（验收 7）", () => {
         expect(refused).toMatchObject({status: "error", code: "invalid-arguments"});
         expect(refused.text).toContain("project");
         for (const id of [book.id, other.id]) expect(refused.text).not.toContain(id);
+        // 不列已登记的作品：短名与书名也不在里面（模型不该从这句话里读到有哪些书可选）。
+        for (const name of [book.name, other.name]) expect(refused.text).not.toMatch(new RegExp(`(?<![\\w.])${name}(?![\\w.])`, "u"));
+        for (const title of ["雾港", "长夜"]) expect(refused.text).not.toContain(title);
         expect(await call(session, "canon_write", person("漏写"))).toMatchObject({status: "error", code: "invalid-arguments"});
 
         const written = await call(session, "canon_write", person("星瑕", {project: other.name}));

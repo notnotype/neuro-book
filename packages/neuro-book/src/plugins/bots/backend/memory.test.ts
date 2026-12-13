@@ -516,11 +516,12 @@ describe("人设与记忆的状态（输出 11）", () => {
          * 数 `bots://lyra` 这个目录被读了几次（每次检查读它一次），并记同一时刻在读的最多几次。`hold` 为真时第一次检查停在这次读上，
          * 直到 `release()`：用来在检查在途时制造又一次触发。
          */
-        function counting(files: WorkspaceFiles, hold = false): {readonly files: WorkspaceFiles; checks(): number; maxInflight(): number; release(): void} {
+        function counting(files: WorkspaceFiles, hold = false): {readonly files: WorkspaceFiles; checks(): number; maxInflight(): number; release(): void; failWith(error: Error | null): void} {
             let checks = 0;
             let inflight = 0;
             let max = 0;
             let release = (): void => undefined;
+            let failure: Error | null = null;
             const gate = hold ? new Promise<void>((resolve) => {
                 release = resolve;
             }) : null;
@@ -534,6 +535,8 @@ describe("人设与记忆的状态（输出 11）", () => {
                         max = Math.max(max, inflight);
                         try {
                             if (checks === 1 && gate !== null) await gate;
+                            // 文件服务读盘时出了意外的错（不是“读不了”的返回码，而是抛出）。
+                            if (failure !== null) throw failure;
                             return await target.readPath(address, options);
                         } finally {
                             inflight -= 1;
@@ -543,6 +546,9 @@ describe("人设与记忆的状态（输出 11）", () => {
                 checks: () => checks,
                 maxInflight: () => max,
                 release: () => release(),
+                failWith: (error) => {
+                    failure = error;
+                },
             };
         }
 
@@ -650,6 +656,47 @@ describe("人设与记忆的状态（输出 11）", () => {
                 t.clock.advance(HEALTH_DEBOUNCE_MS);
                 return t.tracker.item("lyra").memory.includes("frontmatter");
             });
+            t.tracker.stop();
+        });
+
+        test("检查自己失败（读盘抛出意外的错）：写 bots.health-check-failed、提醒保持上一次的状态且不通知；读盘恢复后的下一次检查照常更新", async () => {
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"});
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.tracker.track("lyra");
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("第一次检查", () => t.spy.checks() === 1);
+            await writeFile(join(t.s.container, "lyra", "persona.md"), "我是新的星璃。\n");
+            t.agent.emit(statusFrame("idle"));
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("人设已变", () => t.tracker.item("lyra").personaChanged);
+            const changes = t.changes();
+            expect(t.reports).toEqual([]);
+
+            t.spy.failWith(new Error("磁盘出错了"));
+            t.agent.emit(statusFrame("idle"));
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("检查失败写了诊断", () => t.reports.length === 1);
+            expect(t.reports).toEqual(["health-check-failed"]);
+            // 保持上一次：不是退回“没有问题”，也没有状态变化的通知。
+            expect(t.tracker.item("lyra")).toEqual({personaChanged: true, memory: []});
+            expect(t.changes()).toBe(changes);
+
+            // 读盘好了：这一次的结果照常取代旧的（取了新快照，人设已变消失）。
+            t.spy.failWith(null);
+            t.fingerprints.record("bot-lyra", render(await t.s.run("lyra")).persona);
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("恢复后更新", () => !t.tracker.item("lyra").personaChanged);
+            expect(t.reports).toEqual(["health-check-failed"]);
+            t.tracker.stop();
+        });
+
+        test("监视 bot 目录失败（目录不在）：写 bots.health-watch-failed，仍靠别的触发刷新，检查照常读出“读不了”", async () => {
+            const t = await tracked({"lyra/persona.md": "我是星璃。\n"});
+            await rm(join(t.s.container, "lyra"), {recursive: true, force: true});
+            t.tracker.track("lyra");
+            expect(t.reports).toEqual(["health-watch-failed"]);
+            t.clock.advance(HEALTH_DEBOUNCE_MS);
+            await waitUntil("检查读出读不了", () => t.tracker.item("lyra").memory.includes("unreadable"));
             t.tracker.stop();
         });
 

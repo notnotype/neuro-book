@@ -278,6 +278,8 @@ describe("canon 的 Agent 工具（canon/agent-tools.md）", () => {
         const again = await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]});
         const unchanged = await run(AGENT_TOOL_IDS.write, {title: "原样交回", version: versionIn(again), edits: [{op: "set", entry: xia, field: "text[b1]", value: '她的性格 <V of="character.性格">"冷静"</V>。'}]});
         expect([unchanged.status, unchanged.text]).toEqual([undefined, "作品：book｜主文字没有改动：去掉读到的值以后与现在相同，没有写入。"]);
+        // 界面靠 details.unchanged 画“设定没有改动”（canon/agent-tools 输出 11），并用 project 判断是不是窗口绑定的那本书。
+        expect(unchanged.details).toMatchObject({unchanged: true, project: expect.any(String)});
         expect(versionIn(await run(AGENT_TOOL_IDS.read, {entry: xia, show: ["text"]}))).toBe(versionIn(again));
         await close();
     }, 60_000);

@@ -307,6 +307,11 @@ describe("拒绝写出原因（permissions.md 输出 30，验收 22）", () => {
         const denied = await s.server.read("bots://lyra/.created.json", asSession("bot-lyra"));
         expect(denied.ok ? "成功了" : denied.detail).toContain("protected-path（");
         expect(denied.ok ? "" : denied.detail).toContain("创建凭据");
+        // 写同样被拒、同样带这句原因（验收 22 的“读写创建凭据”），凭据文件原样不动。
+        const written = await s.server.write("bots://lyra/.created.json", "{\"x\":1}", {expect: "any", ...asSession("bot-lyra")});
+        expect(detailOf(written)).toContain("protected-path（");
+        expect(detailOf(written)).toContain("创建凭据");
+        expect(await readFile(join(s.container, "lyra", ".created.json"), "utf8")).toBe("{}");
         expect(await writeCode(s.server, "bots://lyra/persona.md", "bot-lyra")).toBe("ok");
     });
 });
