@@ -140,3 +140,37 @@ describe("精选板", () => {
         expect(q("[data-block='featured']")!.getAttribute("data-revision")).toBe("6");
     });
 });
+
+describe("管理区各分区", () => {
+    const empty = (url: URL): Response => {
+        const page = {items: [], total: 0, page: 1, pageSize: 20, anchor: "t0"};
+        if (url.pathname.endsWith("/admin/queue")) return json({versions: [], sources: []});
+        if (url.pathname.endsWith("/admin/featured")) return json({revision: 0, items: []});
+        if (url.pathname.endsWith("/admin/bans") || url.pathname.endsWith("/admin/name-alerts")) return json({items: []});
+        if (url.pathname.endsWith("/admin/publishers")) return json({...page, counts: {active: 0, frozen: 0}});
+        return json(page);
+    };
+
+    it.each([
+        ["/admin", "queue"],
+        ["/admin/plugins", "plugins"],
+        ["/admin/featured", "featured"],
+        ["/admin/bans", "bans"],
+        ["/admin/publishers", "publishers"],
+        ["/admin/delisted", "delisted"],
+        ["/admin/problems", "problems"],
+        ["/admin/name-alerts", "name-alerts"],
+        ["/admin/audit", "audit"],
+    ])("%s 能打开，导航高亮 %s，渲染中没有报错", async (path, section) => {
+        const errors: unknown[][] = [];
+        const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void errors.push(args));
+        try {
+            await mount(path, {user: ADMIN, api: empty});
+            await vi.waitFor(() => expect(q(`[data-admin-section='${section}']`)).not.toBeNull());
+            await vi.waitFor(() => expect(q("[data-state='loading']")).toBeNull());
+            expect(errors).toEqual([]);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+});
