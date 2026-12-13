@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 
 import type {PendingApprovalView} from "./types";
-import {allChosen, answered, choose, EMPTY_DOCK, EMPTY_WIZARD, isDocked, nextUnchosen, questionResolution, readDockState, readWizardState} from "./wizard";
+import {allChosen, answered, approvalDrawing, approvalLabel, choose, EMPTY_DOCK, EMPTY_WIZARD, isDocked, nextUnchosen, questionResolution, readDockState, readWizardState} from "./wizard";
 
 const approval = (id: string, tool: string): PendingApprovalView => ({kind: "approval", id, toolCallId: `c-${id}`, tool, args: {}, preview: {state: "loading"}});
 const items = [approval("a", "edit"), approval("b", "shell"), approval("c", "edit")];
@@ -43,6 +43,32 @@ describe("审批向导", () => {
         const batch = [approval("a", "edit"), ruled, approval("c", "edit")];
         expect(choose(EMPTY_WIZARD, batch, "a", "allow-always").approvals).toEqual({a: {decision: "allow-always"}, c: {decision: "allow-always"}});
         expect(choose(EMPTY_WIZARD, batch, "a", "allow-session").approvals).toEqual({a: {decision: "allow-session"}, b: {decision: "allow-session"}, c: {decision: "allow-session"}});
+    });
+
+    test("按工具 id 选画法：插件里显示名叫 shell、edit、write 的工具不被画成命令或改文件；没有工具 id 的宿主按显示名", () => {
+        const plugin = (tool: string, id: string): PendingApprovalView => ({...approval("p", tool), toolId: id});
+        expect(approvalDrawing(plugin("shell", "nbook.agent.shell"))).toBe("shell");
+        expect(approvalDrawing(plugin("write", "nbook.agent.write"))).toBe("edit");
+        expect(approvalDrawing(plugin("edit", "nbook.agent.edit-replace"))).toBe("edit");
+        expect(approvalDrawing(plugin("shell", "acme.tools.shell"))).toBe("other");
+        expect(approvalDrawing(plugin("edit", "acme.tools.edit"))).toBe("other");
+        expect(approvalDrawing(plugin("write", "nbook.canon.write"))).toBe("other");
+        expect(approvalDrawing(approval("p", "shell"))).toBe("shell");
+        expect(approvalDrawing(approval("p", "write"))).toBe("edit");
+        expect(approvalDrawing(approval("p", "grep"))).toBe("other");
+    });
+
+    test("卡上写的名字：宿主给了标题写标题，否则写显示名", () => {
+        expect(approvalLabel({tool: "write"})).toBe("write");
+        expect(approvalLabel({tool: "write", title: "修改设定"})).toBe("修改设定");
+    });
+
+    test("本会话都批准按工具 id 认同一个工具：显示名都是 write 的 canon 写入与内置 write 互不带过去", () => {
+        const canon = (id: string): PendingApprovalView => ({...approval(id, "write"), toolId: "nbook.canon.write"});
+        const builtin = (id: string): PendingApprovalView => ({...approval(id, "write"), toolId: "nbook.agent.write"});
+        const batch = [canon("a"), builtin("b"), canon("c"), builtin("d")];
+        expect(choose(EMPTY_WIZARD, batch, "a", "allow-session").approvals).toEqual({a: {decision: "allow-session"}, c: {decision: "allow-session"}});
+        expect(choose(EMPTY_WIZARD, batch, "b", "allow-always").approvals).toEqual({b: {decision: "allow-always"}, d: {decision: "allow-always"}});
     });
 
     test("下一个没选的：往后找，转一圈；都选了是 null", () => {

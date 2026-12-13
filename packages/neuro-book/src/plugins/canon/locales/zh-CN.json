@@ -1091,5 +1091,16 @@
         "knowEmpty": "还没有记下知情",
         "knowAdd": "添加知情",
         "removedHint": "该模块曾被移除，首次添加会自动恢复"
+    },
+    "approval": {
+        "title": "修改设定",
+        "revert": "还原一次修订",
+        "createOne": "新建 {{kind}}“{{name}}”",
+        "create": "新建 {{n}} 个",
+        "change": "修改 {{n}} 个",
+        "delete": "删除 {{n}} 个",
+        "join": "、",
+        "many": "{{n}} 项修改",
+        "inBook": "在《{{book}}》里{{what}}"
     }
 }

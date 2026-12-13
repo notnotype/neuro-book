@@ -423,6 +423,7 @@ export default {
             edit: "修改文件",
             shell: "允许运行这条命令？",
             tool: "调用工具 {{tool}}",
+            details: "详情",
             timeout: "最多 {{seconds}} 秒",
             previewLoading: "正在生成预览…",
             previewFailed: "预览不可用",

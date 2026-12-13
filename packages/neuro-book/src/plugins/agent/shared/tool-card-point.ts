@@ -9,6 +9,8 @@ import {Value} from "typebox/value";
 
 import type {ContributionDescriptor, ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 
+import type {Text} from "@notnotype/nb-ui/text";
+
 import {TextSchema} from "nbook/shared/text";
 
 export const TOOL_CARDS_POINT = "agent.toolCards";
@@ -28,6 +30,20 @@ export type AgentToolCardDeclaration = Static<typeof ToolCardDeclarationSchema>;
 export interface AgentToolCardImplementation {
     /** 交组件或带 `default` 的模块（`() => import("./Card.vue")` 直接写）。 */
     load(): Promise<unknown>;
+    /**
+     * 等批准时审批卡上写什么（docs/specs/agent/contributions.md 输出 28）：同步、不读任何服务，只由调用的参数算出。不给，或返回 `undefined`、抛错
+     * （当作没有；不写诊断，同一次调用每次渲染都会问一遍），审批卡照旧按工具的显示名画。
+     */
+    approval?(args: unknown, ctx: ToolApprovalContext): ToolApprovalCard | undefined;
+}
+/** 算审批卡文字时给实现的：把带参数的文字引用翻译成当前语言的字符串（拼“新建 2 个、修改 1 个”这类要先翻译各块）。 */
+export interface ToolApprovalContext {
+    readonly text: (text: Text) => string;
+}
+/** 审批卡的标题与一句话（说清这一次要做什么）；原始参数留在卡的“详情”里。 */
+export interface ToolApprovalCard {
+    readonly title: Text;
+    readonly summary: Text;
 }
 
 export function validateToolCardContribution(descriptor: ContributionDescriptor): string | null {

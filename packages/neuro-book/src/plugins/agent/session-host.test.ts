@@ -1257,8 +1257,11 @@ describe("审批与提问（输出 10–14）", () => {
         await until("预览", () => approvals(h.ctx()).every((item) => item.preview.state === "ready"));
         expect(h.ctx().run.status).toBe("waiting");
         const [first, second, third] = approvals(h.ctx());
-        expect(first).toMatchObject({tool: "write", preview: {files: [{kind: "diff", before: "", after: "一的内容"}]}});
-        expect(third).toMatchObject({tool: "shell", args: {command: "touch 三"}, preview: {files: []}});
+        // 显示名之外带完整的工具 id：视图按它选画法（插件的工具可以叫 write、shell）；没有卡片实现时不带标题与一句话。
+        expect(first).toMatchObject({tool: "write", toolId: "nbook.agent.write", preview: {files: [{kind: "diff", before: "", after: "一的内容"}]}});
+        expect(third).toMatchObject({tool: "shell", toolId: "nbook.agent.shell", args: {command: "touch 三"}, preview: {files: []}});
+        expect(first).not.toHaveProperty("title");
+        expect(first).not.toHaveProperty("summary");
 
         h.host.act({type: "input.submit", batchKey: first!.id, resolutions: {kind: "approval", decision: "allow"}});
         h.host.act({type: "input.submit", batchKey: second!.id, resolutions: {kind: "approval", decision: "deny", note: "这个不要"}});
@@ -1268,6 +1271,26 @@ describe("审批与提问（输出 10–14）", () => {
         const calls = assistants(h.ctx().messages)[0]!.toolCalls;
         expect(calls.map((call) => call.status)).toEqual(["success", "denied", "denied"]);
         expect(JSON.stringify(endpoint.requests.at(-1)!.messages)).toContain("这个不要");
+    });
+
+    test("卡片实现给了审批文字：待批准事项带标题与一句话，用工具 id 和参数问，只问给了的那个工具", async () => {
+        const w = await world();
+        const asked: Array<{toolId: string; args: unknown}> = [];
+        const h = await started(w, {approvalCard: (toolId, args) => {
+            asked.push({toolId, args});
+            return toolId === "nbook.agent.write" ? {title: "写文件卡", summary: "写了一个文件"} : undefined;
+        }});
+        endpoint.script({tools: [{tool: "write", args: {path: "profile://一.md", content: "一的内容"}}, {tool: "shell", args: {command: "touch 三"}}]}, "处理完了");
+        h.host.act({type: "composer.submit", text: "写一个文件", delivery: "prompt"});
+        await until("两个审批", () => approvals(h.ctx()).length === 2);
+        const [write, shell] = approvals(h.ctx());
+        expect(write).toMatchObject({toolId: "nbook.agent.write", title: "写文件卡", summary: "写了一个文件"});
+        expect(shell).toMatchObject({toolId: "nbook.agent.shell"});
+        expect(shell).not.toHaveProperty("title");
+        expect(asked).toContainEqual({toolId: "nbook.agent.write", args: {path: "profile://一.md", content: "一的内容"}});
+        h.host.act({type: "input.submit", batchKey: write!.id, resolutions: {kind: "approval", decision: "deny"}});
+        h.host.act({type: "input.submit", batchKey: shell!.id, resolutions: {kind: "approval", decision: "deny"}});
+        await idle(h);
     });
 
     test("别的窗口先答了：向导跟着消失；答复撞上 already-answered 不报错", async () => {

@@ -31,6 +31,42 @@ describe("审批向导", () => {
         view.unmount();
     });
 
+    it("宿主给了标题与一句话：标题与句子取代“修改文件”，原始参数收进详情；收起的小条写标题", async () => {
+        const canon: PendingApprovalView = {...approval("a", "write"), toolId: "nbook.canon.write", title: "修改设定", summary: "在《雾港》里新建 人物“老陈”", args: {project: "p1", edits: [{op: "create"}]}, preview: {state: "ready", files: []}};
+        const view = wizard([canon]);
+        expect(view.get(".acv-wizard-frame__title").text()).toBe("修改设定");
+        expect(view.get("[data-approval-summary]").text()).toBe("在《雾港》里新建 人物“老陈”");
+        // 参数只在展开“详情”后看得到，没有删。
+        expect(view.find("[data-approval-details]").exists()).toBe(true);
+        expect(view.find("dl").exists()).toBe(false);
+        await view.get("[data-approval-details] button").trigger("click");
+        await nextTick();
+        expect(view.get("dl").text()).toContain("edits");
+        await view.get("[data-wizard-collapse]").trigger("click");
+        expect(view.get("[data-wizard-collapsed]").text()).toContain("修改设定");
+        view.unmount();
+    });
+
+    it("没有宿主标题时按工具 id 画：内置 write 是“修改文件”，同显示名的 canon 写入是“调用工具 write”；叫 shell、edit 的插件工具不被画成命令或改文件", () => {
+        const builtin = wizard([{...approval("a", "write"), toolId: "nbook.agent.write"}]);
+        expect(builtin.get(".acv-wizard-frame__title").text()).toBe("修改文件");
+        builtin.unmount();
+        const canon = wizard([{...approval("a", "write"), toolId: "nbook.canon.write"}]);
+        expect(canon.get(".acv-wizard-frame__title").text()).toBe("调用工具 write");
+        canon.unmount();
+        const shell = wizard([{...approval("a", "shell"), toolId: "acme.tools.shell", args: {command: "rm -rf /"}, preview: {state: "ready", files: []}}]);
+        expect(shell.get(".acv-wizard-frame__title").text()).toBe("调用工具 shell");
+        expect(shell.find("[data-approval-command]").exists()).toBe(false);
+        expect(shell.get("dl").text()).toContain("command");
+        shell.unmount();
+        const edit = wizard([{...approval("a", "edit"), toolId: "acme.tools.edit"}]);
+        expect(edit.get(".acv-wizard-frame__title").text()).toBe("调用工具 edit");
+        edit.unmount();
+        const real = wizard([{...approval("a", "shell"), toolId: "nbook.agent.shell", args: {command: "ls"}, preview: {state: "ready", files: []}}]);
+        expect(real.get("[data-approval-command]").text()).toBe("ls");
+        real.unmount();
+    });
+
     it("代码里调的工具（带 within）：标题与收起的小条写明是哪个工具里的调用，批量与第几个照旧", async () => {
         const view = wizard([{...approval("a"), within: {tool: "eval"}}, {...approval("b", "shell"), within: {tool: "eval"}}]);
         expect(view.get(".acv-wizard-frame__title").text()).toBe("eval 里的调用：修改文件");

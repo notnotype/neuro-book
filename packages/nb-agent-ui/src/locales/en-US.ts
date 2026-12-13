@@ -431,6 +431,7 @@ export default {
             edit: "Edit file",
             shell: "Allow this command?",
             tool: "Call tool {{tool}}",
+            details: "Details",
             timeout: "Up to {{seconds}} s",
             previewLoading: "Generating preview…",
             previewFailed: "Preview unavailable",

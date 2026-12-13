@@ -345,13 +345,23 @@ export type PendingInputCommon = {
     within?: {tool: string};
 };
 
-/** 一个等批准的工具调用。`tool` 是显示给用户的工具名，也按它选怎么画（`edit`、`write` 看预览，`shell` 看命令，别的看参数）。 */
+/**
+ * 一个等批准的工具调用。`tool` 是显示给用户的工具名；怎么画按 `toolId`（完整工具 id）选：内置的 `nbook.agent.edit`、`nbook.agent.write`、
+ * `nbook.agent.edit-replace` 看预览，`nbook.agent.shell` 看命令，别的看参数。显示名取工具 id 的末一段，插件的工具可以与内置的撞名
+ * （`nbook.canon.write` 显示 `write`），所以不给 `toolId` 的宿主才退回按显示名判断（`approvalDrawing`）。
+ */
 export type PendingApprovalView = PendingInputCommon & {
     kind: "approval";
     /** 事项 id；提交时放在 `input.submit` 的 `batchKey` 里。 */
     id: string;
     toolCallId: string;
     tool: string;
+    /** 完整的工具 id。 */
+    toolId?: string;
+    /** 宿主给的卡片标题（例如“修改设定”）：写了就取代按工具选的标题，收起的小条、停靠区摘要与读屏播报也写它而不是显示名。 */
+    title?: string;
+    /** 宿主给的一句话，说清这一次要做什么（例如“在《雾港》里新建 人物“老陈””）：写了，原始参数收进“详情”，不删。 */
+    summary?: string;
     args: JsonValue;
     /** 宿主写好的“为什么问”，向导内容区的第一行；视图不解释它（docs/specs/agent/conversation.md 输出 63）。 */
     reason?: string;

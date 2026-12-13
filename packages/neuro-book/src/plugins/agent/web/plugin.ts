@@ -533,6 +533,10 @@ export const agentBrowserPlugin: PluginDefinition = {
                     now: () => clock.now(),
                     schedule: (run, delay) => clock.schedule(run, delay),
                     text,
+                    approvalCard: (toolId, args) => {
+                        const card = toolCards.approval(toolId, args, (value) => text.t(value));
+                        return card === undefined ? undefined : {title: text.t(card.title), summary: text.t(card.summary)};
+                    },
                     newId: () => crypto.randomUUID(),
                     recent: {
                         read: async () => {

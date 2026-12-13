@@ -167,3 +167,56 @@ describe("卡片组件", () => {
         expect([loads, reports]).toEqual([1, ["tool-card-failed"]]);
     });
 });
+
+describe("审批卡文字（approval）", () => {
+    const withApproval = (approval: unknown, patch: Record<string, unknown> = {}) => handle({implementation: () => ({load: async () => ({default: Card}), approval}), ...patch});
+    const text = (value: unknown) => String(value);
+
+    it("按工具 id 与参数问生效的贡献；实现没给 approval、工具对不上、抛错、返回的不是卡时都是 undefined", () => {
+        const cards = createToolCards(() => undefined);
+        const receiver = cards.receiver();
+        const asked: unknown[] = [];
+        receiver.published?.(withApproval((args: unknown) => {
+            asked.push(args);
+            return {title: "标题", summary: "一句话"};
+        }, {id: "nbook.feedback.with", declaration: {tool: "nbook.feedback.with", presentation: "line"}}) as never, undefined as never);
+        receiver.published?.(handle({id: "nbook.feedback.without", declaration: {tool: "nbook.feedback.without", presentation: "line"}}) as never, undefined as never);
+        receiver.published?.(withApproval(() => {
+            throw new Error("坏了");
+        }, {id: "nbook.feedback.throws", declaration: {tool: "nbook.feedback.throws", presentation: "line"}}) as never, undefined as never);
+        receiver.published?.(withApproval(() => "不是卡", {id: "nbook.feedback.odd", declaration: {tool: "nbook.feedback.odd", presentation: "line"}}) as never, undefined as never);
+        expect(cards.approval("nbook.feedback.with", {a: 1}, text)).toEqual({title: "标题", summary: "一句话"});
+        expect(asked).toEqual([{a: 1}]);
+        expect(cards.approval("nbook.feedback.without", {}, text)).toBeUndefined();
+        expect(cards.approval("nbook.feedback.throws", {}, text)).toBeUndefined();
+        expect(cards.approval("nbook.feedback.odd", {}, text)).toBeUndefined();
+        expect(cards.approval("nbook.feedback.nothing", {}, text)).toBeUndefined();
+    });
+
+    it("不生效的贡献（非内置插件、别人的工具、同一工具两条）不给审批文字，撤回对手后恢复", () => {
+        const cards = createToolCards(() => undefined);
+        const receiver = cards.receiver();
+        const card = () => ({title: "标题", summary: "一句话"});
+        const first = withApproval(card, {id: "nbook.feedback.a", declaration: {tool: "nbook.feedback.t", presentation: "line"}});
+        const second = withApproval(card, {id: "nbook.feedback.b", declaration: {tool: "nbook.feedback.t", presentation: "line"}});
+        receiver.published?.(withApproval(card, {id: "third.card", plugin: "third", declaration: {tool: "third.t", presentation: "line"}}) as never, undefined as never);
+        receiver.published?.(first as never, undefined as never);
+        expect(cards.approval("third.t", {}, text)).toBeUndefined();
+        expect(cards.approval("nbook.feedback.t", {}, text)).toEqual({title: "标题", summary: "一句话"});
+        receiver.published?.(second as never, undefined as never);
+        expect(cards.approval("nbook.feedback.t", {}, text)).toBeUndefined();
+        receiver.revoke?.(second as never, undefined as never, "activation-stopped");
+        expect(cards.approval("nbook.feedback.t", {}, text)).toEqual({title: "标题", summary: "一句话"});
+    });
+
+    it("实现收到把文字引用翻成字符串的函数", () => {
+        const cards = createToolCards(() => undefined);
+        cards.receiver().published?.(withApproval((_args: unknown, ctx: {text: (value: unknown) => string}) => ({title: ctx.text("标题"), summary: ctx.text("一句话")})) as never, undefined as never);
+        const seen: unknown[] = [];
+        expect(cards.approval("nbook.feedback.feedback_draft", {}, (value) => {
+            seen.push(value);
+            return `译:${String(value)}`;
+        })).toEqual({title: "译:标题", summary: "译:一句话"});
+        expect(seen).toEqual(["标题", "一句话"]);
+    });
+});

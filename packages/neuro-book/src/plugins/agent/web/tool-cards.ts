@@ -14,15 +14,21 @@
 import {defineAsyncComponent, defineComponent, h, markRaw, shallowRef} from "vue";
 import type {Component, ShallowRef} from "vue";
 import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
+import type {Text} from "@notnotype/nb-ui/text";
 import type {ToolCallView, ToolComponentProps, ToolRendererEntry} from "@notnotype/nb-agent-ui";
 
-import type {AgentToolCardDeclaration, AgentToolCardImplementation} from "../shared/tool-card-point";
+import type {AgentToolCardDeclaration, AgentToolCardImplementation, ToolApprovalCard} from "../shared/tool-card-point";
 
 type Handle = ContributionHandle<AgentToolCardDeclaration, AgentToolCardImplementation>;
 
 export interface ToolCards {
     /** 注册表的工具登记项（按工具 id 认）。 */
     readonly entries: ShallowRef<readonly ToolRendererEntry[]>;
+    /**
+     * 这个工具（完整的工具 id）等批准时审批卡上写什么：有生效的贡献、实现给了 `approval`、算出了结果才有，别的都是 `undefined`。
+     * 实现抛错或返回的不是 `{title, summary}` 也是 `undefined`：卡片照旧按显示名画，不让一个插件的错挡住审批。
+     */
+    approval(toolId: string, args: unknown, text: (text: Text) => string): ToolApprovalCard | undefined;
     receiver(): ContributionReceiver<AgentToolCardDeclaration, AgentToolCardImplementation>;
 }
 
@@ -113,6 +119,18 @@ export function createToolCards(report: (code: "tool-card-invalid" | "tool-card-
 
     return {
         entries,
+        approval: (toolId, args, text) => {
+            // 登记变了要重算：调用方在 computed 里问，靠读这个 ref 跟着贡献的发布与撤回更新。
+            void entries.value;
+            const handle = [...handles.values()].find((candidate) => candidate.declaration.tool === toolId && invalid(candidate) === null);
+            if (handle === undefined) return undefined;
+            try {
+                const card = (handle.implementation() as Partial<AgentToolCardImplementation>).approval?.(args, {text});
+                return card !== undefined && card !== null && typeof card === "object" && "title" in card && "summary" in card ? card : undefined;
+            } catch {
+                return undefined;
+            }
+        },
         receiver: () => ({
             published: (handle) => {
                 const implementation = handle.implementation() as Partial<AgentToolCardImplementation>;

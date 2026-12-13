@@ -1091,5 +1091,16 @@
         "knowEmpty": "No knowing records yet",
         "knowAdd": "Add knowing record",
         "removedHint": "This module was removed earlier and will be restored on first add"
+    },
+    "approval": {
+        "title": "Edit canon",
+        "revert": "Revert one revision",
+        "createOne": "Create {{kind}} “{{name}}”",
+        "create": "Create {{n}}",
+        "change": "Change {{n}}",
+        "delete": "Delete {{n}}",
+        "join": ", ",
+        "many": "{{n}} changes",
+        "inBook": "In “{{book}}”: {{what}}"
     }
 }

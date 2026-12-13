@@ -71,6 +71,7 @@ import {createCanonReads} from "./reads-service";
 import {createRevertRequests} from "./revert";
 import {createRevisionsView, revisionsViewState} from "./revisions-view";
 import {createWindowLine} from "./window-line";
+import {canonToolCardsEntry} from "./tool-cards";
 import type {WindowLine} from "./window-line";
 import {createCanonWorld} from "./world";
 import type {CanonWorld} from "./world";
@@ -445,5 +446,5 @@ export const canonBrowserPlugin: PluginDefinition = {
                 },
             };
         },
-    })],
+    }), canonToolCardsEntry],
 };

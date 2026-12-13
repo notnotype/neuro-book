@@ -250,6 +250,8 @@ export interface SessionHostDeps {
     readonly now: () => number;
     readonly schedule: (run: () => void, delayMs: number) => () => void;
     readonly text: TextResolver;
+    /** 等批准的工具调用的卡片标题与一句话：工具的 `agent.toolCards` 实现给了 `approval` 才有（contributions.md 输出 28）；没有时审批卡按显示名画。 */
+    readonly approvalCard?: (toolId: string, args: unknown) => {readonly title: string; readonly summary: string} | undefined;
     readonly newId: () => string;
     /** 这个位置最近用过的会话（`nbook.storage` 的本地记录）。 */
     readonly recent: {read(): Promise<string | null>; write(id: string | null): void};
@@ -2397,7 +2399,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const withinTool = pendingWithin(item);
         const common = {...(extra.source === undefined ? {} : {source: extra.source}), ...(extra.async === true ? {async: true as const} : {}), ...(withinTool === undefined ? {} : {within: {tool: displayToolName(withinTool)}})};
         if (item.kind === "approval") {
-            return {...common, kind: "approval", id: item.id, toolCallId: item.callId, tool: displayToolName(request.tool ?? ""), args: (request.args ?? {}) as never, ...approvalAsk(request, (ref) => deps.text.t(ref), gateModeName), ...(request.remember === undefined ? {} : {remember: request.remember === false ? false : {label: request.remember.label}}), preview: previews.get(item.id) ?? {state: "loading"}};
+            const card = deps.approvalCard?.(request.tool ?? "", request.args ?? {});
+            return {...common, kind: "approval", id: item.id, toolCallId: item.callId, tool: displayToolName(request.tool ?? ""), ...(request.tool === undefined || request.tool === "" ? {} : {toolId: request.tool}), ...(card === undefined ? {} : {title: card.title, summary: card.summary}), args: (request.args ?? {}) as never, ...approvalAsk(request, (ref) => deps.text.t(ref), gateModeName), ...(request.remember === undefined ? {} : {remember: request.remember === false ? false : {label: request.remember.label}}), preview: previews.get(item.id) ?? {state: "loading"}};
         }
         const data = request.data;
         if (data !== undefined && "kind" in data && data.kind === MODE_SWITCH_KIND) {
