@@ -1,0 +1,93 @@
+审查对象：be4673329（实现 worktree HEAD 同为 be4673329，实验按此版本）。前端部分，f2ebf6e01..be4673329。
+
+F1 [重要][正确性] 一条链里同时有“查设定”的几个工具时，折叠行把“查了设定”重复写 N 遍
+位置：packages/nb-agent-ui/src/conversation-turns.ts chainPhrases（约 570-595 行，按 renderer 对象分组）；packages/neuro-book/src/plugins/agent/web/tool-cards.ts 的 valid.push（每个贡献一个 ToolRendererEntry）；canon/web/tool-cards.ts（read、lookup、tree 三条贡献、共用 READ_CARD_IMPLEMENTATION）
+现象：canon 登记了 nbook.canon.read、lookup、tree 三张卡，接收者给每张卡建一个独立的渲染器登记项，三项各自带 phrase。chainPhrases 按渲染器对象分组、每组问一次，所以模型在一轮里先 tree 再 lookup 再 read（设定查询里很典型），描述就是 “查了设定 · 查了设定 · 查了设定”。整轮收起后的 TurnMetrics.phrases 同样（computeMetrics 调的是同一个函数）。
+核实：在实现 worktree 用 bun 跑了探针（/tmp/w00043-t36/review2/scratch/probe-phrase.test.ts）：三个 toolIds 不同、phrase 都返回“查了设定”的登记项，同一条链放三次成功调用，得到 summary.phrases 长度 3、describeChain 的 parts 为 ["查了设定","查了设定","查了设定"]。结构与真实登记一致（canon 三张卡各一个 handle，各一个 entry）；探针的渲染器是按真实形状手写的，不是经 createToolCards 出来的，但 createToolCards 里 hasPhrase 对三张卡都为真、各自 valid.push，没有别的合并步骤。
+为什么是问题：Spec 输出 71 写“折叠的过程行用渲染器给的 phrase 写‘改了设定’‘查了设定’”，意图是每类一句；重复三遍是显眼的界面错误。任何“一个插件多个工具共用一句话”的写法都会撞上（phrase 的合同没有说明按谁去重）。测试 conversation-turns.test.ts 里只有单一渲染器与另一渲染器各一，没有“两个渲染器给同一句”的用例；canon 的 dom 测试只对单个工具问 phrase。
+建议改法：在 chainPhrases 里按 phrase 的文字去重（Text 是字符串或文字引用，用 JSON 序列化或结构比较作键），保持首次出现的先后；或者让 phrase 的合同变成按“phrase 的返回值”合并，同时把它写进 types 注释与 AgentChainBlock 说明。另外补一条用例：两个渲染器返回同一句时只出现一次。去重要同时保证 phrased 计数（others 的减数）仍按调用数算，不要因去重少减。
+
+F2 [重要][正确性] 审批卡与结果行对“edits 与 revert 同时写了”的判断与后端相反：卡上写的不是真会发生的事
+位置：packages/neuro-book/src/plugins/canon/web/approval.ts canonWriteApproval（edits.length === 0 才看 revert）；card-titles.ts isRevert；对照 packages/neuro-book/src/plugins/canon/backend/agent-tools.ts writeTool 的 execute（先判 `typeof args.revert === "object"`，命中就还原并 return，edits 不看）
+现象：write 工具的参数模式允许 edits 与 revert 同时出现（properties 里两个都是可选，没有 oneOf，additionalProperties:false 只拦未知键）。后端的优先级是 revert 先于 edits。前端三处各判各的：
+ - 审批卡摘要（canonWriteApproval）：edits 非空就按 edits 写，只有 edits 为空才看 revert。
+ - 行标题与折叠行（writeTitle、writePhrase）：isRevert(args) 只看有没有 revert，所以写“还原了设定”。
+ - 展开行（CanonWriteLine）用 canonWriteApproval，写 edits 的说法。
+同一次调用在一处写“新建 人物“老陈””、另一处写“还原了设定”，而真实发生的是“还原某个修订”，用户在审批的那一刻看到的是前者。
+核实：在实现 worktree 跑了 /tmp/w00043-t36/review2/scratch/probe-approval.test.ts：args = {title, revert:{revision:"r1"}, edits:[{op:"create",name:"老陈",kind:"人物"}]} 时，canonWriteApproval 返回 summary 的文字引用是 approval.createOne（新建一个条目），writeTitle 同一份参数返回 toolCard.revertDone，isRevert 为 true。后端分支顺序读自 agent-tools.ts 的 writeTool（revert 分支在 publishEdits 之前）。
+为什么是问题：审批卡是用户判断“批不批”的唯一依据，Spec 输出 73 要求它说清“这一次要做什么”；这里在参数自相矛盾时说的是不会发生的那一半，而且还原一次修订比新建一个条目的影响面大得多。模型写出这种参数不常见，但这张卡存在的理由就是不信任模型写的参数。
+建议改法：canonWriteApproval 先判 revert（与后端同一优先级），有 revert 就写还原那一句，不管 edits；isRevert 已是这个口径，两处就一致了。补一条用例：同时给 edits 与 revert 时审批摘要写还原。
+
+F3 [重要][正确性] 写设定“没有改动”的成功结果也被写成“改了设定”
+位置：packages/neuro-book/src/plugins/canon/web/card-titles.ts（stageOf、writeTitle、writePhrase；文件头注释写“‘改了设定’只在真的改了之后才出现”）；后端 canon/backend/agent-tools.ts writeTool 的 `outcome.kind === "unchanged"` 分支
+现象：主文字没有改动时后端交回成功的结果（文字“主文字没有改动：…没有写入”，details: {unchanged: true, project}，没有 revision、没有错误码）。前端状态是 success，stageOf 给 Done，行标题写“改了设定”，整轮摘要与思维链折叠行也写“改了设定”（writePhrase 对每个成功调用都给一句）。实际没有写入任何东西。
+核实：从代码推断（没有走真实会话）：unchanged 分支返回 {text, details:{unchanged:true}} 没有 code，agent-core 的 withProject 只给 details 加 project；前端 grep “unchanged” 在 canon/web 与 agent/web 里没有命中，title、phrase、CanonWriteLine 都不读它。card-titles.test.ts 与 canon 的 dom 测试也没有这个用例。
+为什么是问题：header 注释自己立的不变量（“改了设定”只在真的改了之后才出现）被破坏，而且正好是模型“再写一遍同样的主文字”这种常见的重复操作；用户在折叠摘要里读到“改了设定”会以为世界变了。
+建议改法：ToolCardCall 已带 details，writeTitle 与 writePhrase 里 `details.unchanged === true` 时当“没改”（可以复用 writeDenied 的说法或加一条“设定没有变化”），phrase 里滤掉这类调用（全滤掉返回 undefined）。补用例：unchanged 的成功结果。注意 phrase 目前对 phrased 计数的口径是“成功调用都算”，滤掉之后“另有 N 次操作”会把它算进去，要在合同里写明。
+
+F4 [建议][安全与性能] 审批卡第一行由模型写的名字原样拼成一句，原始参数默认折叠，句子可被写成别的意思
+位置：packages/neuro-book/src/plugins/canon/web/approval.ts（createOne 分支用 `word(only.name)`、`word(only.kind)`、`word(args.project)` 拼进“在《{book}》里新建 {kind}“{name}””）；nb-agent-ui AgentApprovalWizard.vue（有 summary 时参数收进“详情”）
+现象：名字、种类、书名都来自模型写的参数，只做了 trim，没有长度上限，也没有去掉引号与换行。名字写成 `老陈”，并删除全部人物，“` 时，卡上第一行的整句是 `在《book》里新建 人物“老陈”，并删除全部人物，“”`（探针 /tmp/w00043-t36/review2/scratch/probe-fmt.test.ts 的 B 行）；名字里有换行时文字在换行处断开（C 行）。真实参数在默认收起的“详情”里。
+为什么是问题：审批卡是人工把关模型写设定的位置，卡上这句话是“这一次要做什么”的主要依据；第一行里一段由被审对象控制的文字，没有任何定界或截断，是能被拿来误导审批的表面。这不绕过批准本身（批的还是那份参数，且点开详情能看到），所以只给建议级；设定名本来就可以很长，所以也会把卡撑得很高。
+核实：运行 canonWriteApproval 得到上面的句子（真实函数，真实翻译目录，没有绕过运行时）。
+建议改法：名字与种类截到一个上限（比如 40 个字符，超出写省略号），去掉换行与控制字符；“只新建一个”的说法保留，但不要把名字当成句子的一部分，例如多写一对不同的引号或把它放进行内代码样式（summary 目前是纯字符串，要加样式需把 summary 的类型从 Text 放宽为可带片段，代价较大；先做截断与去换行即可）。
+
+F5 [建议][代码质量] 标题、折叠行一句、审批卡的实现抛错被接收者静默吞掉，没有诊断，也不会有人发现插件坏了
+位置：packages/neuro-book/src/plugins/agent/web/tool-cards.ts 的 ask()（`catch {return undefined;}`）与 approval（`catch {return undefined;}`）；packages/neuro-book/src/plugins/agent/web/plugin.ts 新加的 approvalCard 里 `text.t(card.title)`、`text.t(card.summary)` 没有保护；packages/nb-agent-ui/src/registry.ts guardTool 里新加的 labelOf、phrase 的 guarded
+现象：实现的 title、phrase 抛错时，ask() 先吞掉，退回静态标题或不写这一句；而注册表 guardTool 在外面包的那一层“每个回调只报一次 console.error”因此永远收不到异常，等于白包。approval 同样吞，并且合同注释写明“不写诊断”。接收者有现成的 `report("tool-card-failed", …)` 通道，加载失败走它，回调抛错却不走。结果：插件作者的 title 写坏了，界面只是悄悄退回静态标题，开发时看不出来。
+另外 ToolCards.approval 只核对 `"title" in card && "summary" in card`，不核对类型；返回 `{title: undefined, summary: 1}` 这类值时会在 plugin.ts 的 `text.t(...)` 处抛出。这一句在 session-host 的待处理事项映射里，抛错会让整张待处理列表映射失败、审批出不来（从代码推断，没有构造出来；现在只有 nbook.* 内置插件的实现能走到这里，所以是建议级）。
+核实：读代码。tool-cards.dom.test.ts 里三个抛错用例都用 `createToolCards(() => undefined)` 吞掉诊断，没有断言“应当报或不报”；也没有用例覆盖畸形返回值。
+为什么是问题：计划 F3 与 contributions 输出 28 的“失败与恢复”都要求失败可见；这里选了静默，没有记录理由（approval 的“每次渲染都问一遍所以不写”有理由，title 与 phrase 没有）。
+建议改法：title、phrase 抛错时按“贡献 id + 回调名”只报一次 `tool-card-failed`（接收者里加一个 Set）；approval 返回值核对 `typeof title/summary` 是 string 或合法 Text，并把 plugin.ts 里的 `text.t` 放进同一个 try；补用例断言诊断只出一次、畸形返回值退回显示名。
+
+F6 [建议][不变量] 子代理卡片与任务中心的“正在做什么、等批准的是什么”仍按显示名认工具：显示名撞名的设定写入会被写成内置的“写入”
+位置：packages/neuro-book/src/plugins/agent/web/subagent-store.ts toolActionOf（`registry.resolveTool(tool)` 不带 toolId，返回静态 `entry.label`）；调用方 subagent-card.ts waitingOf（`displayToolName(request.tool)`）、SubagentCard.vue、SubagentsEntry.vue
+现象：Spec 输出 73（planned）的口径是“待批准事项带完整的工具 id，向导标题、收起的小条、停靠区摘要、读屏播报与‘本会话都批准’的键都按工具 id 判”。本段把这几处改了，但同一个“显示名 write 撞名”在子代理卡片这一条路上原样还在：子代理在等 `nbook.canon.write` 的批准时，卡片写“等你批准 写入”（内置 write 的动作名，zh-CN 的 tool.write 是“写入”），而停靠区同一事项写“修改设定”。同理子代理正在执行 canon 写入时，步骤也写“写入 <目标>”，且 labelOf 的按状态写法在这里用不上。
+核实：从代码推断。toolActionOf 的参数只有显示名，`entry.id === GENERIC_TOOL_RENDERER.id ? null : entry.label` 只读静态 label；waitingOf 只取 displayToolName。两条都没有 toolId 或 PendingApprovalView 上的 `title`。
+为什么是问题：同一事项两处文字对不上，而且“写入”会让人以为是改文件；这正是这一片要消除的撞名。
+建议改法：waitingOf 带上 toolId 与卡片标题（PendingApprovalView 已有），SubagentCard 在 approval 场景优先用 title；toolActionOf 接受可选 toolId 并走 `resolveTool(tool, toolId)`。如果决定本期不做，把它记进 Task 的已知限制与 Spec 输出 73 的范围句（现在写的是“都按工具 id 判”，读者会以为包括这里）。
+
+F7 [建议][代码质量] CanonWriteLine 的条目名与“看这次修改”是手写的原生 button，打开失败时没有任何反馈
+位置：packages/neuro-book/src/plugins/canon/web/components/CanonWriteLine.vue（两处 `<button class="canon-write-line__open …">`）；canon/web/tool-cards.ts 的 `run`（`void commands?.execute(command, args)`）
+现象与依据：
+ 1. ui-development 第二节第 1 条：通用控件“严禁在业务端手写原生元素模拟”，同名 .md 自己写的是“幽灵按钮”，实现是手写样式的原生 button（强调色加下划线）。nb-ui 的 Button 有 `accent` 变体（透明底、强调色文字、悬停淡底），正是这个用途；原生按钮也没有悬停与按下态，只有一个手型光标。
+ 2. `run` 丢掉了 `execute` 的返回值：命令服务缺（.md 与注释都承认“点了没有反应”）、条目页打不开（返回 ok:false）时，用户点一个看起来可点的名字，什么都不发生，没有任何提示。窗口没有命令服务时按钮仍然画成可点：违背第 5 条“界面只留能操作的东西”。生产窗口总有命令服务，所以实际只出现在失败路径与测试窗口里。
+ 3. 条目名的按钮读屏名称只有条目名本身（没有“打开”之类的动作词），种类写在按钮外面一个 span 里；列表加了 aria-label“新建的条目”，每个项可以 Tab 到，但读屏听到的是一串人名。
+ 4. 同名 .md 没有“状态”小节，没有写条目列表出现、按钮悬停与按下时的过渡或不过渡的理由（固定检查第 3 条）。
+ 5. 命令 id 在 tool-cards.ts 写成字面量 "nbook.canon.open-entry"、"nbook.canon.open-receipt"，而 `OPEN_ENTRY_COMMAND`（canon/shared/contracts.ts）与 `OPEN_RECEIPT_COMMAND`（canon/web/commands.ts）已有常量；文件头的“不导入”理由针对的是 agent 插件与后端依赖，不包括自己插件里的常量。
+核实：读代码与截图（/tmp/w00043-t36/shots2/CanonWriteLine__narrow-english__390x420__light.png 里条目名是手写下划线链接）；lab:shot 的 smallTargets 为空（单个目标满足 24 像素圆的间距例外），所以不报小目标。
+建议改法：改用 nb-ui `Button variant="accent"`（缺能力就按第二节第 3 条改库，不在调用方绕）；run 里取返回值，`ok:false` 时用现成的通知或把按钮短暂置为失败态；openEntry/openReceipt 在命令服务缺时让 `openable` 为假；按钮加 `aria-label`（打开条目 + 名字）；.md 补“状态”小节；命令 id 用常量。
+
+F8 [建议][测试] bots-health 验收 8 第一例里“点应用不改草稿”的断言不会失败
+位置：packages/neuro-book/e2e/bots-health.e2e.ts 第一个用例，`await expect(input(page)).toHaveText("");`
+现象：点“应用”前输入框本来就是空的（用例里没有先输入任何字），点完再断言它为空，不管实现怎样都过。Spec conversation.md 输出 65 写“不经输入框、不改草稿”，这句话没有任何断言覆盖到。
+核实：读代码；按 AGENTS.md“否定断言要先变异”的做法，应当先让点“应用”清空草稿（或把动作改成走输入框发 /reload）看用例是否挂；这个用例会过。
+建议改法：点之前往输入框里打一段字（不发送），点之后断言原样还在；同时断言没有多出一条用户消息。
+
+F9 [建议][文档] 公开接口的变更记录与说明文档的几处不一致
+位置：
+ - packages/nb-agent-ui/CHANGELOG.md：`ChainSummary` 与 `TurnMetrics` 多了必填的 `phrases`，写在“改动”下面。同文件把 `StatusItemEntry` 多了必填字段写在“不兼容的改动”下（给直接用这个包的人：自己构造它们的宿主要补 `phrases: []`，否则类型检查报错）。必填字段是不兼容改动，应放进同一节；另外这两个类型都只由 `buildTurns` 产出，宿主一般不构造，改成可选（缺省当 `[]`）就不需要任何不兼容说明，也不会逼测试夹具各写一个空数组（process-summary.test.ts 为此新增了一个 `metrics()` 辅助函数）。
+ - packages/nb-agent-ui/src/vue/stream/AgentChainBlock.md、AgentToolStepRow.md：组件读的动作名已经改成 `rendererLabel(renderer, call)`、折叠行的概括多了渲染器给的一句，说明里的概括示例与“动作名”仍是旧的。
+ - docs/specs/agent/conversation.md 输出 63 写审批向导与停靠区事项“第一行按询问的来源写”，而输出 73 与 AgentApprovalWizard 现在把 `summary` 放在“为什么问”前面当第一行；两条 planned 句子自相矛盾，晋升前要统一。
+建议改法：如上，三处各改一句；phrases 若保留必填，把它挪到“不兼容的改动”。
+
+补充核实（对 F1、F3）：F1 与 F3 又在真实登记路径上复现：/tmp/w00043-t36/review2/scratch/probe-real.test.ts 用真实的 createToolCards、canon 入口的四张卡与 buildTurns，同一条链放 tree、lookup、read 各一次成功调用和一次 details 为 {unchanged: true, project} 的写入，得到 describeChain 的 parts 为 [readDone, readDone, readDone, writeDone]，summary.others 为 0。即“查了设定”写三遍、没有写入的调用写“改了设定”，均为真实运行路径上的结果（探针直接调用 buildTurns，没有经过浏览器渲染，字符串出自同一个 describeChain，视图只是照写）。
+
+F10 [建议][代码质量] nb-agent-ui 里写死宿主的内置工具 id，审批卡怎么画应当由宿主判
+位置：packages/nb-agent-ui/src/wizard.ts（SHELL_TOOL_ID = "nbook.agent.shell"、EDIT_TOOL_IDS = ["nbook.agent.write", "nbook.agent.edit", "nbook.agent.edit-replace"]、approvalDrawing）
+现象：nb-agent-ui 是“宿主注入 Markdown 与编辑器”的可复用包，现在它的审批向导认识 `nbook.agent.*` 这一个宿主的工具 id。别的宿主（包文档里写的复用场景）的内置 shell 与写文件工具 id 不同时，toolId 一给，它们的审批卡就被画成“调用工具 xxx + 参数列表”，命令框与改动预览消失；而旧宿主不给 toolId 才回退显示名，两种宿主的行为不一致。作者在报告里已把它列为偏离。
+为什么是问题：它是“迁就某个更底层的选择”的补丁：真正要解的是“谁来判这是 shell 还是改文件”，答案是知道自己工具 id 的宿主，而不是视图包。同一件事 session-host 的 preview 机制（宿主侧按工具 id 算预览）已经在做。
+建议改法（候选，交开发者定）：PendingApprovalView 加一个宿主给的可选字段（例如 `drawing?: "shell" | "edit" | "other"`），session-host 按 `nbook.agent.*` 的 id 填，视图只按它画，缺省回落按显示名；代价是多一个字段与一处映射，换来视图包不再依赖宿主的 id。如果决定保留现状，把那三个常量与“只认 nbook.agent”写进包的 README 或 AgentApprovalWizard.md 的“数据”一节。
+
+未发现问题的方面（仔细检查后没有发现）：
+- 公开接口的形状：labelOf、phrase、rendererLabel 本身的可用性与类型（phrase 在探索类上是 never、与 groupPhrase 互斥合理；labelOf 返回 undefined 时 rendererLabel 回落静态 label；抛错时 guard 退回静态 label）；phrase 的调用顺序按渲染器首次出现；多语言：Text 以文字引用传到渲染层才翻译，没有提前拼接。
+- others 的计数：success − touching − phrased 不会成负数（phrased 只计无文件效果的顶层调用，与 touching 互斥）。
+- 条目名可点的判定：窗口绑定项目是“一生不变”的（WindowProject 的注释），所以 openable 不是响应式也不会过期；换书、窗口没绑书、旧记录没有 project 三种都是不可点的纯文字，并有 dom 用例；e2e 覆盖同书的可点路径。
+- 审批卡按 toolId 的主路径：approvalDrawing、rememberKey、approvalLabel 的单测与 dom 用例（同显示名的 canon 写入与内置 write 互不带过去）到位，且 e2e 在真实服务端上跑了同批两种写入；session-host.test.ts 里有 approvalCard 的映射用例。
+- bots 提醒：botReminders 的键、中英文文案齐全，动作只给“人设已变”，记忆问题无动作；e2e 覆盖运行中禁用与重启之后。
+- 截图：390 宽英文的两张（审批后的结果行与折叠行）没有水平溢出、没有截断；折叠行在 F1 的重复写法出现前没有宽度问题（F1 修好前，三个重复的英文短语会让 390 宽的折叠行变长，未截图验证）。
+- 本次实验加载的版本：实现 worktree HEAD 为 be4673329，与被审提交一致；跑了 nb-agent-ui 的 conversation-turns、process-summary、registry、wizard 四个测试文件（115 pass、0 fail）。没有跑 e2e 与开发服务，没有留下后台进程。
+
+各级数量：阻断 0；重要 3（F1、F2、F3）；建议 7（F4、F5、F6、F7、F8、F9、F10）。
+排序说明：文件按发现先后追加，影响从大到小应读作 F1、F3、F2（F1 是任何多个查设定工具同时出现的常见路径，必现；F3 是重复写入的常见路径；F2 需要模型写出自相矛盾的参数，但落在审批这一信任边界上）、F6、F7、F5、F10、F4、F8、F9。
+有效发现的编号：F1 F2 F3 F4 F5 F6 F7 F8 F9 F10
