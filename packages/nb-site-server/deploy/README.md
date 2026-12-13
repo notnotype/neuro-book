@@ -170,6 +170,8 @@ docker compose up -d && docker compose ps
    最后一条打印的公钥（`ed25519:…`）要写进应用的内置信任名单。私钥丢了就换不回来：离线另存一份，它不进数据目录的备份。
 4. 签证书、放 `nginx/nb-site-market.conf`、在 `stream-map.conf` 的映射里加 `MARKET_HOST 127.0.0.1:31450`，`nginx -t && systemctl reload nginx`。
 5. 在 `/srv/nb-site/.env` 追加 `env.example` 里市场那几项，`docker compose up -d`。检查 `curl -s http://127.0.0.1:3100/health/ready`：`details.market.lastSignedAt` 有值、`lastPublishError` 是 null。
+6. 冒烟网页（镜像里的 `NB_SITE_MARKET_WEB_DIR=/app/market-web` 已设好，不用另配）：`curl -s https://<MARKET_HOST>/` 是 HTML；`curl -s -o /dev/null -w '%{http_code}\n' https://<MARKET_HOST>/plugins/acme/demo` 是 200（深链回 index.html）；`curl -s https://<MARKET_HOST>/api/market/v1/catalog/featured` 是 JSON。公开目录按来源地址限流（每分钟 120 次），来源地址取自 `NB_SITE_TRUSTED_PROXIES` 认的反向代理的 `X-Forwarded-For`：这一项没写对时所有访客共用一个桶，目录很快回 429。再从两个不同的外网地址各请求一次目录，确认互不影响。
+7. 回滚到不含市场网页的旧镜像时，市场主机上的网页变成 404，接口、索引与签名不受影响；插件客户端照常工作。
 
 ### 应急封禁
 

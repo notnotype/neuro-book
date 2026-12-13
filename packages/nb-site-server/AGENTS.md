@@ -14,13 +14,14 @@
 | `nb-site-identity`、`nb-site-telemetry`、`nb-site-feedback` | 三个模块：各自的库、迁移与 Hono 子应用 | 自己的合同包；统计与反馈另许 `nb-site-rate-limit` |
 | `nb-site-novels` | 小说站模块：自己的库、迁移、Hono 子应用与 `/novels/...` 的 SEO 页 | 自己的合同包、账号合同包、`nb-site-rate-limit`、`nb-site-bff`、`nb-markdown-core` |
 | `nb-site-market` | 插件市场模块：自己的库、迁移、Hono 子应用、收录检查的子进程与签名索引的发布 | 自己的合同包、`nb-site-rate-limit`、`nb-site-bff`、`nb-plugin-format` |
-| `nb-site-server` | 进程入口 | 五个模块包、五个合同包、`nb-flock`；开发依赖另许 `nb-site-web`、`nb-site-novels-web`（只给镜像构建找前端包的位置，`src/` 不导入）与 `nb-plugin-format`（镜像冒烟核对市场的签名） |
+| `nb-site-server` | 进程入口 | 五个模块包、五个合同包、`nb-flock`；开发依赖另许 `nb-site-web`、`nb-site-novels-web`、`nb-site-market-web`（只给镜像构建找前端包的位置，`src/` 不导入）与 `nb-plugin-format`（镜像冒烟核对市场的签名） |
 | `nb-site-contract-tests` | 黑盒合同测试，起真实进程、只经 HTTP | 运行时只许五个合同包；开发依赖另许 `nb-site-server`（只找启动命令） |
 | `nb-site-web` | 账号站前端 | 不许模块包与 `nb-site-server`；可用 `nb-site-shell` |
 | `nb-site-novels-web` | 小说站前端 | 运行时工作区依赖只有 `nb-ui`、`nb-reader`、`nb-markdown`、`nb-markdown-core`、`nb-site-shell` 与 `nb-site-novels-contract`（只取 `./constants`） |
-| `nb-site-shell` | 两个前端共用的外壳零件：品牌、切页过渡、顶栏与分节版式、外观菜单项；文字全由调用方传入 | 只许 `nb-ui`（`vue`、`vue-router` 为对等依赖） |
+| `nb-site-market-web` | 插件市场网页 | 运行时工作区依赖只有 `nb-ui`、`nb-layout`（只取 `./vue`、`./style.css`、`./text`）、`nb-site-shell` 与 `nb-site-market-contract`（只取 `./constants`） |
+| `nb-site-shell` | 三个前端共用的外壳零件：品牌、切页过渡、顶栏与分节版式、外观菜单项；文字全由调用方传入 | 只许 `nb-ui`（`vue`、`vue-router` 为对等依赖） |
 
-各包的 devDependencies 都另许测试支持包。第三方通用包不限。合同测试包与两个前端包以外的各行（含外壳包）由本包的 `src/architecture.test.ts` 检查，这三个包与外壳包的导入由它们自己的 `boundary.test.ts` 检查；工作区里别的包要先加进检查里的白名单。官方站以外的使用者：应用包 `neuro-book` 的遥测插件运行时依赖统计合同包（字段、清单版本与写入口路径；窗口一侧只从 `./constants` 子路径取），只在测试里以开发依赖用统计模块包的公开入口 `createTelemetryModule` 起真实写入口（w00053 t07）；改统计合同包时连同应用的遥测测试一起跑。反馈同理：应用的反馈插件（`nbook.feedback`）运行时依赖反馈合同包（窗口一侧只取 `./constants`），测试里以开发依赖用 `createFeedbackModule` 起真实收件端（w00053 t04）。模块包不导入本包：模块导出自己的迁移清单、读配置与建实例的函数，本包用适配器把它们包成进程入口认识的模块。拆成两个进程时只在本包加入口文件，模块包不动。
+各包的 devDependencies 都另许测试支持包。第三方通用包不限。合同测试包与三个前端包以外的各行（含外壳包）由本包的 `src/architecture.test.ts` 检查，这四个包与外壳包的导入由它们自己的 `boundary.test.ts` 检查；工作区里别的包要先加进检查里的白名单。官方站以外的使用者：应用包 `neuro-book` 的遥测插件运行时依赖统计合同包（字段、清单版本与写入口路径；窗口一侧只从 `./constants` 子路径取），只在测试里以开发依赖用统计模块包的公开入口 `createTelemetryModule` 起真实写入口（w00053 t07）；改统计合同包时连同应用的遥测测试一起跑。反馈同理：应用的反馈插件（`nbook.feedback`）运行时依赖反馈合同包（窗口一侧只取 `./constants`），测试里以开发依赖用 `createFeedbackModule` 起真实收件端（w00053 t04）。模块包不导入本包：模块导出自己的迁移清单、读配置与建实例的函数，本包用适配器把它们包成进程入口认识的模块。拆成两个进程时只在本包加入口文件，模块包不动。
 
 ## 迁移
 
@@ -67,7 +68,7 @@
 
 `bun run build:image` 在构建机上把 `src/main.ts` 打成单个 `dist/image/server.js`（迁移的 SQL 已内联），再跑前端包的构建、用 `--outDir` 直接写进 `dist/image/web/`（不碰前端包自己的 `dist/`，与前端的 e2e 同时跑也不互相覆盖），连同 `image/Dockerfile` 以 `dist/image/` 为构建上下文打成 `nb-site:local`（`--tag` 改名，`--no-docker` 只出产物）；镜像里不装依赖。`bun run smoke:image` 对这个镜像起真容器核对下面几条，CI 的 `site-image` 作业每次都跑它，并对着产物再跑一遍合同测试。不推送镜像；按摘要固定基础镜像、推送与 Compose 在部署的 Task（t13）做。
 
-- **环境变量的缺省**：镜像设了 `NB_SITE_HOST=0.0.0.0`（容器里只有监听 0.0.0.0 端口映射才通）、`NB_SITE_PORT=8080`、`NB_SITE_DATA_DIR=/data`、`NB_SITE_WEB_DIR=/app/web`、`NB_SITE_NOVELS_WEB_DIR=/app/novels-web`（镜像里的前端产物，属主 root、对 `bun` 用户只读）；部署时只需给 `NB_SITE_URL`、`NB_SITE_TELEMETRY_URL`、`NB_SITE_SESSION_SECRET`、`NB_SITE_IDENTITY_TERMS_VERSION`，启用小说站时再补 `NB_SITE_NOVELS_URL`、`NB_SITE_NOVELS_OIDC_CLIENT_ID`、`NB_SITE_NOVELS_OIDC_CLIENT_SECRET`、`NB_SITE_NOVELS_SESSION_SECRET`，启用插件市场时再补 `NB_SITE_MARKET_URL`、`NB_SITE_MARKET_OIDC_CLIENT_ID`、`NB_SITE_MARKET_OIDC_CLIENT_SECRET`与只读挂载进容器的 `NB_SITE_MARKET_SIGNING_KEY_FILE`（步骤见 [`deploy/README.md`](deploy/README.md) 的“启用官方插件市场”）。对外只开放给本机还是反向代理，由端口映射与 Compose 决定。
+- **环境变量的缺省**：镜像设了 `NB_SITE_HOST=0.0.0.0`（容器里只有监听 0.0.0.0 端口映射才通）、`NB_SITE_PORT=8080`、`NB_SITE_DATA_DIR=/data`、`NB_SITE_WEB_DIR=/app/web`、`NB_SITE_NOVELS_WEB_DIR=/app/novels-web`、`NB_SITE_MARKET_WEB_DIR=/app/market-web`（镜像里的前端产物，属主 root、对 `bun` 用户只读）；部署时只需给 `NB_SITE_URL`、`NB_SITE_TELEMETRY_URL`、`NB_SITE_SESSION_SECRET`、`NB_SITE_IDENTITY_TERMS_VERSION`，启用小说站时再补 `NB_SITE_NOVELS_URL`、`NB_SITE_NOVELS_OIDC_CLIENT_ID`、`NB_SITE_NOVELS_OIDC_CLIENT_SECRET`、`NB_SITE_NOVELS_SESSION_SECRET`，启用插件市场时再补 `NB_SITE_MARKET_URL`、`NB_SITE_MARKET_OIDC_CLIENT_ID`、`NB_SITE_MARKET_OIDC_CLIENT_SECRET`与只读挂载进容器的 `NB_SITE_MARKET_SIGNING_KEY_FILE`（步骤见 [`deploy/README.md`](deploy/README.md) 的“启用官方插件市场”）。对外只开放给本机还是反向代理，由端口映射与 Compose 决定。
 - **数据卷的属主**：进程以镜像里的 `bun` 用户（uid 1000、gid 1000）运行，`/data` 属于它。挂新的命名卷时 Docker 按这个属主初始化卷，直接能写；挂宿主目录时要让目录对 uid 1000 可写，或用 `--user <uid>:<gid>` 以目录属主的身份跑。数据目录不可写时启动以 `config_invalid`（`not_writable`）退出。
 - **停止宽限**：按上面的公式，缺省时限 10 秒时容器的停止宽限至少 23 秒（`docker stop -t 23`、Compose 的 `stop_grace_period: 23s`）。bun 是容器的 1 号进程，自己处理 `SIGTERM`，不需要 `--init`；`smoke:image` 核对 `docker stop` 之后退出码 0、日志里有 `site.stopped`。
 - **网页**：`smoke:image` 核对 `/` 回镜像里的 `index.html` 并带内容安全策略。产物在镜像里属于 root，`bun` 用户要读得到：构建机的 umask 把产物写成只有属主可读时，`index.html` 读不了，进程以 `config_invalid`（`NB_SITE_WEB_DIR` 的 `no_index`）拒绝启动；只有别的文件或目录读不了时进程照常起，这些地址回 404，日志里有 `web.file_unreadable`（带错误码）。

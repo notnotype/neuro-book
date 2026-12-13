@@ -28,6 +28,8 @@ const WEB_PACKAGE_ROOT = dirname(fileURLToPath(import.meta.resolve("@notnotype/n
 const WEB_OUT_DIR = join(OUT_DIR, "web");
 const NOVELS_WEB_PACKAGE_ROOT = dirname(fileURLToPath(import.meta.resolve("@notnotype/nb-site-novels-web/package.json")));
 const NOVELS_WEB_OUT_DIR = join(OUT_DIR, "novels-web");
+const MARKET_WEB_PACKAGE_ROOT = dirname(fileURLToPath(import.meta.resolve("@notnotype/nb-site-market-web/package.json")));
+const MARKET_WEB_OUT_DIR = join(OUT_DIR, "market-web");
 const {values} = parseArgs({
     args: process.argv.slice(2),
     options: {
@@ -92,6 +94,24 @@ if (webManifest !== novelsManifest) {
     process.exit(1);
 }
 console.log(`built nb-site-novels-web into ${NOVELS_WEB_OUT_DIR}`);
+
+// 构建市场网页（nb-site-market-web），同样复制账号站的 legal-manifest.json 并核对一致。
+const marketWebBuild = Bun.spawn([process.execPath, "run", "build", "--outDir", MARKET_WEB_OUT_DIR], {cwd: MARKET_WEB_PACKAGE_ROOT, stdio: ["ignore", "inherit", "inherit"]});
+const marketWebExitCode = await marketWebBuild.exited;
+if (marketWebExitCode !== 0) {
+    console.error(`nb-site-market-web build exited with ${String(marketWebExitCode)}`);
+    process.exit(1);
+}
+if (!(await stat(join(MARKET_WEB_OUT_DIR, "index.html")).then((info) => info.isFile(), () => false))) {
+    console.error("nb-site-market-web build did not produce index.html");
+    process.exit(1);
+}
+await copyFile(join(WEB_OUT_DIR, "legal-manifest.json"), join(MARKET_WEB_OUT_DIR, "legal-manifest.json"));
+if (webManifest !== (await Bun.file(join(MARKET_WEB_OUT_DIR, "legal-manifest.json")).text())) {
+    console.error("legal-manifest.json mismatch between web and market-web");
+    process.exit(1);
+}
+console.log(`built nb-site-market-web into ${MARKET_WEB_OUT_DIR}`);
 if (!values["no-docker"]) {
     const docker = Bun.spawn(["docker", "build", "--tag", values.tag, OUT_DIR], {stdio: ["ignore", "inherit", "inherit"]});
     const exitCode = await docker.exited;

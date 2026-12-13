@@ -1,0 +1,45 @@
+{
+    "name": "@notnotype/nb-site-market-web",
+    "version": "0.1.0",
+    "private": true,
+    "description": "官方插件市场网页（market.neurobook.net）：公开目录、作者控制台与管理区；Vue 3、Vite、Tailwind 与 nb-ui，仅经 nb-site-market-contract/constants 认识后端接口",
+    "license": "AGPL-3.0-only",
+    "type": "module",
+    "exports": {
+        "./package.json": "./package.json"
+    },
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+        "test": "bun test && vitest run",
+        "test:dom": "vitest run",
+        "test:e2e": "vite build && playwright test -c e2e/playwright.config.ts",
+        "typecheck": "vue-tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo && tsc-native --noEmit -p tsconfig.tests.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tests.tsbuildinfo && tsc-native --noEmit -p e2e/tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/e2e-tsconfig.tsbuildinfo"
+    },
+    "dependencies": {
+        "@notnotype/nb-layout": "workspace:*",
+        "@notnotype/nb-site-market-contract": "workspace:*",
+        "@notnotype/nb-site-shell": "workspace:*",
+        "@notnotype/nb-ui": "workspace:*",
+        "vue": "^3.5.24",
+        "vue-router": "^5.1.0"
+    },
+    "devDependencies": {
+        "@notnotype/neuro-book-test-support": "workspace:*",
+        "@playwright/test": "^1.62.1",
+        "@tailwindcss/vite": "^4.3.3",
+        "@types/bun": "^1.3.14",
+        "@types/node": "^26.1.0",
+        "@vitejs/plugin-vue": "^6.0.7",
+        "@vue/test-utils": "^2.4.11",
+        "happy-dom": "^20.10.6",
+        "postcss": "^8.5.18",
+        "tailwindcss": "^4.3.3",
+        "typebox": "^1.3.6",
+        "typescript": "^6.0.3",
+        "vite": "^8.1.4",
+        "vitest": "^4.1.2",
+        "vue-tsc": "^3.3.7"
+    }
+}

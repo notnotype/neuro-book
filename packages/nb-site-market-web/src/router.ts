@@ -1,0 +1,29 @@
+import {createRouter, START_LOCATION, type Router, type RouterHistory} from "vue-router";
+
+import type {PageSwap} from "./page-swap";
+
+/**
+ * 页面一律按需加载：访客入口有体积上限（`tests/build.test.ts`）。路由名同时是过渡的页面键（`layouts/SiteLayout.vue`），
+ * 同名之间只改参数或查询串，不过渡。插件 id 含点，详情页用 `:publisher/:name` 两段（服务端对末段带扩展名的缺失路径回 404，一段写法会被它拦下）。
+ */
+export function createMarketRouter(history: RouterHistory, pageSwap: PageSwap): Router {
+    return createRouter({
+        history,
+        routes: [
+            {
+                path: "/",
+                component: () => import("./layouts/SiteLayout.vue"),
+                children: [
+                    {path: "", name: "home", component: () => import("./pages/HomePage.vue")},
+                    {path: ":pathMatch(.*)*", name: "not-found", component: () => import("./pages/NotFoundPage.vue")},
+                ],
+            },
+        ],
+        scrollBehavior(to, from, savedPosition) {
+            pageSwap.cancel();
+            const target = savedPosition ?? {top: 0};
+            // 同一个页面里只换参数或查询串：不等过渡。
+            return from === START_LOCATION || to.name === from.name ? target : pageSwap.afterLeave(target);
+        },
+    });
+}

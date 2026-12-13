@@ -1,0 +1,69 @@
+{
+    "brand": {
+        "name": "NeuroBook 插件市场",
+        "suffix": "插件市场",
+        "home": "首页",
+        "browse": "全部插件",
+        "categories": "分类",
+        "console": "我的插件",
+        "admin": "管理",
+        "login": "登录",
+        "logout": "退出登录",
+        "accountCenter": "账号中心",
+        "terms": "服务条款",
+        "privacy": "隐私政策",
+        "appearance": "外观",
+        "appearanceSystem": "跟随系统",
+        "appearanceLight": "浅色",
+        "appearanceDark": "深色"
+    },
+    "header": {
+        "nav": "主导航",
+        "search": "搜索插件",
+        "searchPlaceholder": "搜索插件"
+    },
+    "common": {
+        "loading": "正在加载…",
+        "retry": "重试",
+        "cancel": "取消",
+        "confirm": "确认",
+        "close": "关闭",
+        "back": "返回",
+        "unknownError": "请求未能完成，请稍后重试。",
+        "networkError": "网络连接异常，请检查网络后重试。",
+        "serverError": "服务端响应异常（HTTP {{status}}）。",
+        "rateLimited": "操作过于频繁，请等待 {{seconds}} 秒后重试。"
+    },
+    "session": {
+        "consentDesc": "你的账号还没有同意最新的服务条款，同意之后才能使用控制台。",
+        "consentAction": "前往账号中心确认",
+        "bannedDesc": "这个账号已被限制，无法使用控制台。公开的插件目录仍可浏览。",
+        "unavailableNotice": "暂时无法确认登录状态。公开的插件目录不受影响。"
+    },
+    "home": {
+        "title": "NeuroBook 插件市场"
+    },
+    "notFound": {
+        "title": "没有找到这个页面",
+        "desc": "地址可能写错了，或者插件已经下架。",
+        "action": "回到首页"
+    },
+    "errors": {
+        "unauthenticated": "请先登录。",
+        "forbidden": "没有权限做这件事。",
+        "consent_required": "请先到账号中心同意最新的服务条款。",
+        "account_banned": "这个账号已被限制。",
+        "not_found": "没有找到。",
+        "bad_request": "提交的内容不符合要求。",
+        "publisher_taken": "这个发布者名已被占用。",
+        "publisher_limit": "每个账号最多只能有 {{limit}} 个发布者。",
+        "plugin_limit": "每个账号最多只能登记 {{limit}} 个插件。",
+        "already_registered": "这个插件已经登记过了。",
+        "review_stale": "页面上的内容已经过期，请刷新后重试。",
+        "ban_limit": "封禁名单已满。",
+        "not_recheckable": "这个版本现在不能重新检查。",
+        "publisher_frozen": "这个发布者已被冻结。",
+        "rate_limited": "操作过于频繁，请稍后重试。",
+        "unavailable": "服务暂时不可用，请稍后重试。"
+    }
+}
