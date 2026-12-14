@@ -1301,7 +1301,7 @@ async function expand(summary: ReturnType<Page["locator"]>): Promise<void> {
     await expect(summary).toHaveAttribute("aria-expanded", "true");
 }
 
-test("eval（eval.md 验收 2；agent-conversation-view“有子调用的调用”）：代码里调的写工具要批准，向导写明是 eval 里的调用；批准一次、拒绝一次，卡片运行中写已调用几次，结束后写读改了几个文件，改了的与被拒的两次露在卡片下；点开看得到输出", async ({page}) => {
+test("eval（eval.md 验收 2；agent-conversation-view“有子调用的调用”）：代码里调的写工具要批准，向导写明是 eval 里的调用；批准一次、拒绝一次，卡片运行中写已做几次操作，结束后写读改了几个文件，改了的与被拒的两次露在卡片下；点开看得到输出", async ({page}) => {
     await openConversation(page);
     await newAgentSession(page);
     const code = [
@@ -1323,7 +1323,7 @@ test("eval（eval.md 验收 2；agent-conversation-view“有子调用的调用�
 
     await expand(page.locator("[data-chain-summary]").last());
     const card = page.locator(".nb-collapsible-card").filter({hasText: "运行代码"});
-    await expect(card).toContainText("已调用 2 次 · 编辑 project://正文/第三章.md");
+    await expect(card).toContainText("已做 2 次操作 · 编辑 project://正文/第三章.md");
     await wizard.locator("[data-approval-decision='allow']").click();
     // diff 逐字高亮：“雨越下越大”改成“雨停了”，标成新增的只有“停了”。
     await expect(wizard.locator("ins").first()).toContainText("停了");
@@ -1337,7 +1337,7 @@ test("eval（eval.md 验收 2；agent-conversation-view“有子调用的调用�
     // 一轮结束后整轮收起：点开整轮与思维链再看卡片。
     await expand(page.locator("[data-turn-summary]").last());
     await expand(page.locator("[data-chain-summary]").last());
-    await expect(card).toContainText("调用了 3 次工具 · 读了 1 个文件，改了 1 个");
+    await expect(card).toContainText("3 次操作 · 读了 1 个文件，改了 1 个");
     const rows = page.locator("[data-card-child]");
     await expect(rows).toHaveCount(2);
     await expect(rows.nth(1)).toContainText("已被你拒绝");

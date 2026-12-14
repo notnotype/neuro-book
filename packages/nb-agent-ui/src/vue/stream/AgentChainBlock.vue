@@ -64,7 +64,7 @@ function childStep(parent: ToolStep, child: ToolCallView): ToolStep {
 
 /**
  * 卡片的副标题（docs/specs/ui/agent-conversation-view.md“有子调用的调用”与下一条）：工具的摘要；运行中、已经开始执行的接上已用时
- * （从开始执行算起，含等审批的时间）；有子调用时接上计数，运行中写已调用几次与正在调的那一个（最近受理、还没有结果的）。
+ * （从开始执行算起，含等审批的时间）；有子调用时接上计数，运行中写已做几次操作与正在调的那一个（最近受理、还没有结果的）。
  * 已用时放在副标题里而不是头部右侧：跑完时它消失，头部右侧的状态图标与箭头不挪位置。
  */
 function cardSubtitle(step: ToolStep): string {

@@ -124,6 +124,35 @@ describe("AgentConversationView", () => {
         view.unmount();
     });
 
+    it("整轮摘要的计数词（验收 60）：工具调用写“N 次操作”、模型回复写“N 次模型调用”，英文单复数分开；用户一侧的角色名写“我”", () => {
+        const call = (id: string) => ({id, name: "read", status: "success" as const, args: {path: `${id}.md`}});
+        const turn = (calls: number, replies: number): AgentConversationContext => {
+            const ctx = context();
+            const assistants = Array.from({length: replies}, (_, index) => ({
+                kind: "assistant" as const, id: `a${index}`, timestamp: 2 + index, status: "done" as const, text: index === replies - 1 ? "好了" : "", thinking: "", model: "m", contentOmitted: false,
+                toolCalls: index === 0 ? Array.from({length: calls}, (_unused, at) => call(`r${at}`)) : [],
+            }));
+            ctx.messages = [ctx.messages[0]!, ...assistants];
+            return ctx;
+        };
+        const zh = mountView("zh-CN", {}, {ctx: turn(3, 2)});
+        const zhSummary = zh.get("[data-turn-summary]").text();
+        expect(zhSummary).toContain("3 次操作");
+        expect(zhSummary).toContain("2 次模型调用");
+        expect(zhSummary).not.toContain("次请求");
+        expect(zh.get('[data-role="user"] .acv-role').text()).toBe("我");
+        zh.unmount();
+        const one = mountView("en-US", {}, {ctx: turn(1, 1)});
+        expect(one.get("[data-turn-summary]").text()).toContain("1 action");
+        expect(one.get("[data-turn-summary]").text()).toContain("1 model call");
+        expect(one.get("[data-turn-summary]").text()).not.toMatch(/model calls/);
+        one.unmount();
+        const many = mountView("en-US", {}, {ctx: turn(4, 3)});
+        expect(many.get("[data-turn-summary]").text()).toContain("4 actions");
+        expect(many.get("[data-turn-summary]").text()).toContain("3 model calls");
+        many.unmount();
+    });
+
     it("消息流带 data-nb-agent=\"skip\"，输入框不在它里面（边界与兼容）", () => {
         const view = mountView("zh-CN");
         expect(view.get("[data-agent-stream]").attributes("data-nb-agent")).toBe("skip");
@@ -599,7 +628,7 @@ describe("有子调用的卡片（Spec“有子调用的调用”，验收场景
 
     it("收起的卡片副标题写计数；改了文件与被拒的子调用紧跟着露出，只读的不露；展开后列出全部，收起的那几行不再重复", async () => {
         const view = mountView("zh-CN", {}, {ctx: withEval({status: "error", children}, true), plain: true, processDisclosure: "live", registry: codeRegistry});
-        expect(card(view).text()).toContain("批量改 · 调用了 3 次工具 · 读了 1 个文件，改了 1 个");
+        expect(card(view).text()).toContain("批量改 · 3 次操作 · 读了 1 个文件，改了 1 个");
         expect(view.findAll("[data-card-child]").map((row) => row.text())).toEqual([expect.stringContaining("第一章.md"), expect.stringContaining("第二章.md")]);
         await card(view).get("button").trigger("click");
         expect(view.findAll("[data-card-children] .nb-collapsible-row").length).toBe(3);
@@ -607,13 +636,13 @@ describe("有子调用的卡片（Spec“有子调用的调用”，验收场景
         view.unmount();
     });
 
-    it("运行中：副标题写已用时、已调用几次与正在调的那一个（几个同时在跑时是最近受理的）；结束后不写用时", () => {
+    it("运行中：副标题写已用时、已做几次操作与正在调的那一个（几个同时在跑时是最近受理的）；结束后不写用时", () => {
         const twoRunning = [children[0], {id: "n4", name: "read", status: "running", args: {path: "第十一章.md"}}, {id: "n5", name: "read", status: "running", args: {path: "第十二章.md"}}];
         const running = mountView("zh-CN", {}, {ctx: withEval({status: "running", startedAt: 3_000, children: twoRunning}, true), plain: true, processDisclosure: "live", registry: codeRegistry});
-        expect(card(running).text()).toContain("批量改 · 1:02 · 已调用 3 次 · 读取 第十二章.md");
+        expect(card(running).text()).toContain("批量改 · 1:02 · 已做 3 次操作 · 读取 第十二章.md");
         running.unmount();
         const done = mountView("zh-CN", {}, {ctx: withEval({status: "success", startedAt: 3_000, children}, true), plain: true, processDisclosure: "live", registry: codeRegistry});
-        expect(card(done).text()).toContain("批量改 · 调用了 3 次工具");
+        expect(card(done).text()).toContain("批量改 · 3 次操作");
         expect(card(done).text()).not.toContain("1:02");
         done.unmount();
     });
