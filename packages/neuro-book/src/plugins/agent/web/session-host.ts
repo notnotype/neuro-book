@@ -327,6 +327,13 @@ export interface SessionOwners {
      * 只有编辑区页面的宿主给：有归属的会话不在这里开，交给它（打开到消息视图），等它打开完或失败。页面没有联系人列表，也不记“看到”。
      */
     elsewhere?(id: string): Promise<void>;
+    /**
+     * 已知是子会话（别的会话的后代，或会话头带调用方）：开它时祖先链还要一次读取，读到之前判不出树根有没有归属，资源管理器的“开着的”
+     * 先不列它（`SessionHost.ownedTree` 的 `"pending"`）。不知道的按不是，照旧先列。可选：不给等于都不知道。
+     */
+    child?(id: string): boolean;
+    /** 一个会话的后代读到了：记下它们是子会话。可选，同 `child`。 */
+    noteChildren?(ids: readonly string[]): void;
 }
 
 export interface UploadedAttachment {
@@ -369,9 +376,11 @@ export interface SessionHost {
     /**
      * 当前会话所在的树有没有归属（conversation.md 输出 72）：自己有归属，或祖先链的根有归属为 true；两处都读到了且没有归属为 false；
      * 没有会话为 false；归属或祖先还没读到、读失败时为 undefined。同步读，不发请求；每次载入重算，不记成终值。
+     * 例外是 `"pending"`：已知是子会话（`SessionOwners.child`）、正在载入、祖先还没读到：树根有没有归属还不知道，资源管理器先不列它，
+     * 读到之后再定，免得有归属的树先列出来又收起（载入失败后读不到祖先时回到 undefined，照旧先留着）。
      * 资源管理器的“开着的”据此不列有归属的会话树。
      */
-    readonly ownedTree: ComputedRef<boolean | undefined>;
+    readonly ownedTree: ComputedRef<boolean | "pending" | undefined>;
     /** 子代理与后台命令卡片的数据与动作（见 `subagent-store.ts`）。 */
     readonly subagents: SubagentStore;
     /** 回到这个位置最近用过的会话；不在了就显示未选择。 */
@@ -1155,6 +1164,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const tree = new Map(target.tree.map((item) => [item.id, same(previous.tree.get(item.id), item)]));
         const jobs = new Map(target.jobs.map((item) => [item.id, same(previous.jobs.get(item.id), item)]));
         subagentData.value = {sessionId: target.id, tree, jobs};
+        deps.owners?.noteChildren?.(target.tree.map((item) => item.id));
         const active = activeCallsOf(target.tree, target.jobs);
         const callsChanged = active.join(" ") !== activeCalls.join(" ");
         if (callsChanged) activeCalls = active;
@@ -2704,13 +2714,14 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return current === null ? null : current.owner;
     });
 
-    const ownedTree = computed((): boolean | undefined => {
+    const ownedTree = computed((): boolean | "pending" | undefined => {
         void revision.value;
         if (current === null) return false;
         if (current.owner !== null && current.owner !== undefined) return true;
         // 归属只在树根上：祖先链最后一个就是根，读到它有归属，不必等自己的会话头。
         if (current.ancestors.at(-1)?.owner !== undefined) return true;
-        return current.owner === null && current.ancestorsRead ? false : undefined;
+        if (current.owner === null && current.ancestorsRead) return false;
+        return current.loading && current.failed === null && deps.owners?.child?.(current.id) === true ? "pending" : undefined;
     });
 
     // 联系人的“看到”晚到（开会话时联系人还没读到、未读还没数完）：读到的那一刻同步拍下基线，不等下一次重算 ctx（见 `unreadMark`）。

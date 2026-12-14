@@ -487,6 +487,8 @@ export const agentBrowserPlugin: PluginDefinition = {
             const UNOPENABLE: ReadonlySet<string> = new Set(["session-not-found", "log-corrupt", "needs-migration"]);
             /** 会话的归属表：插件级一份，几个宿主与 `focus-session` 共用。会话头里的归属建会话时定下、不会变，读到就记住。 */
             const ownerTable = new Map<string, SessionOwner | null>();
+            /** 已知是子会话的会话 id：开会话时祖先链读到之前判不出归属，资源管理器先不列它（`SessionOwners.child`）。只增不减，会话不会换爹。 */
+            const childIds = new Set<string>();
             const sessionOwners: SessionOwners = {
                 known: (id) => ownerTable.get(id),
                 ownerOf: async (id) => {
@@ -496,8 +498,11 @@ export const agentBrowserPlugin: PluginDefinition = {
                     if (!read.ok) return read.code === "session-not-found" ? "missing" : "unreadable";
                     const owner = read.value.owner ?? null;
                     ownerTable.set(id, owner);
+                    if (read.value.caller !== undefined) childIds.add(id);
                     return owner;
                 },
+                child: (id) => childIds.has(id),
+                noteChildren: (ids) => ids.forEach((id) => childIds.add(id)),
                 identity: (owner) => {
                     const contact = providerOf(owner.plugin)?.contacts.value.find((candidate) => candidate.id === owner.id);
                     return contact === undefined ? null : {name: contact.name, ...(contact.avatar === undefined ? {} : {avatar: contact.avatar})};

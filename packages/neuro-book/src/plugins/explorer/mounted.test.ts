@@ -388,7 +388,9 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         const reveal = (id: string): void => {
             if (!items.value.some((item) => item.id === id)) items.value = [...items.value, {id, title: id, updatedAt: 0, hasTemps: false, open: false, current: false}];
         };
-        const sessions = {list: {items: computed(() => items.value), query: shallowRef(""), reveal} as unknown as SessionList, scope: () => "open" as const, showLog: () => showLog.value, focus: (id: string) => void focused.push(id)};
+        // 来源说归属还没判出来的会话（`ExplorerConversationSource.open` 的 `pending`）：行不在 `items` 里，`pending` 为真。
+        const pendingIds = shallowRef<ReadonlySet<string>>(new Set());
+        const sessions = {list: {items: computed(() => items.value), pending: (id: string) => pendingIds.value.has(id), query: shallowRef(""), reveal} as unknown as SessionList, scope: () => "open" as const, showLog: () => showLog.value, focus: (id: string) => void focused.push(id)};
         const at = await worlds.world({"a.md": "正文"}, expanded, ["project://a.md"], {}, {sessions, ...follow, serverPlugins: [
             mountedSchemePlugin("nbook.test-board", "board", board, {
                 root: () => ({description: "测试用的会话", entries: [{name: "s1"}]}),
@@ -404,7 +406,7 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         // 不按行数等：记录里展开着会话时，它的内容列出来后行就多于两个了。
         await until(at, "会话行出现", () => ["board://s2", "board://s1"].every((id) => at.controller.rowsOf("sessions").some((candidate) => candidate.id === id)));
         const ids = () => at.controller.rowsOf("sessions").map((candidate) => candidate.id);
-        return {at, controller: at.controller, ids, showLog, focused, board, items};
+        return {at, controller: at.controller, ids, showLog, focused, board, items, pendingIds};
     }
 
     it("顶层是会话行、不经虚拟根；根列出里没有的会话照样能展开，虚拟根列出之后也不收起", async () => {
@@ -447,6 +449,27 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
 
         // 换回列表里有的会话：照常跟随。
         current.value = {session: "s1", profile: null};
+        await until(at, "跟随 s1", () => controller.model.expanded.value.has("board://s1") && controller.scrollRequest.value?.id === "board://s1");
+    });
+
+    // agent/conversation.md 输出 72：已知是子会话、祖先还没读到时来源先不列它（`pending`），判出是普通会话的子会话后才列；跟随要等到那时。
+    it("当前对话的归属还没判出来（来源说 pending）：行没有也不放下跟随，判出是普通会话、行出现后展开它并滚过去", async () => {
+        const current = shallowRef<{session: string | null; profile: string | null}>({session: "s2", profile: null});
+        const {at, controller, items, pendingIds} = await sessionsWorld(["project://"], {current: () => current.value, follow: () => true});
+        await until(at, "跟随展开并滚到 s2 行", () => controller.model.expanded.value.has("board://s2") && controller.scrollRequest.value?.id === "board://s2");
+        const seq = controller.scrollRequest.value!.seq;
+
+        const s1 = items.value.find((item) => item.id === "s1")!;
+        items.value = items.value.filter((item) => item.id !== "s1");
+        pendingIds.value = new Set(["s1"]);
+        current.value = {session: "s1", profile: null};
+        await Promise.resolve();
+        expect(controller.model.expanded.value.has("board://s1")).toBe(false);
+        expect(controller.scrollRequest.value?.seq).toBe(seq);
+
+        // 判出来了、是普通会话：行出现，补做跟随。
+        pendingIds.value = new Set();
+        items.value = [...items.value, {...s1, current: true}];
         await until(at, "跟随 s1", () => controller.model.expanded.value.has("board://s1") && controller.scrollRequest.value?.id === "board://s1");
     });
 

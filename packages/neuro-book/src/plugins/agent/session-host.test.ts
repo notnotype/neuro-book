@@ -3368,8 +3368,11 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         windows += 1;
         const {client} = await w.window(`owners-${String(windows)}`);
         const table = new Map<string, SessionOwner | null>();
+        const children = new Set<string>();
         return {
             known: (id) => table.get(id),
+            child: (id) => children.has(id),
+            noteChildren: (ids) => ids.forEach((id) => children.add(id)),
             ownerOf: async (id) => {
                 if (failing.has(id)) return "unreadable";
                 const known = table.get(id);
@@ -3378,6 +3381,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
                 if (!read.ok) return read.code === "session-not-found" ? "missing" : "unreadable";
                 const owner = read.value.owner ?? null;
                 table.set(id, owner);
+                if (read.value.caller !== undefined) children.add(id);
                 return owner;
             },
             identity: (owner) => identities[owner.id] ?? null,
@@ -3485,6 +3489,25 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         await h.host.open(plainChild);
         await until("普通子会话读到没有归属", () => h.host.owner.value === null && h.ctx().session?.id === plainChild || undefined);
         await until("普通子会话为假", () => h.host.ownedTree.value === false || undefined);
+
+        // 已知是子会话（它的父会话载入时读到了后代）：祖先链还在路上时是 "pending"，资源管理器先不列；读到后按树根定。
+        let release!: () => void;
+        let gate: Promise<void> | null = null;
+        const gated = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}}), remote: Object.create(client, {ancestors: {value: async (input: Parameters<typeof client.ancestors>[0]) => {
+            await gate;
+            return client.ancestors(input);
+        }}})});
+        for (const [parent, child, expected] of [[ownedId, ownedChild, true], [plainId, plainChild, false]] as const) {
+            await gated.host.open(parent);
+            await until("读到后代", () => gated.host.subagents.data.value.tree.has(child) || undefined);
+            gate = new Promise<void>((resolve) => (release = resolve));
+            const opening = gated.host.open(child);
+            await until("子会话载入中、祖先还没读到", () => gated.host.ownedTree.value === "pending" || undefined);
+            release();
+            await opening;
+            await until("读到祖先后按树根定", () => gated.host.ownedTree.value === expected || undefined);
+            gate = null;
+        }
 
         // 会话头读不到：归属没读到，祖先链是另一次读取。这个会话是树根没有祖先，所以仍然只能是 undefined。
         const unreadable = await harness(w, {owners: await ownersFor(w, {}, new Set([ownedId]))});

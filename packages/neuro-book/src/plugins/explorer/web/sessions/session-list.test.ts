@@ -20,7 +20,7 @@ const tick = async (): Promise<void> => {
 const sessions = (count: number): ConversationSummary[] => Array.from({length: count}, (_, index) => ({id: `s${String(index + 1)}`, title: `会话 ${String(index + 1)}`, updatedAt: 1_000_000 - index, hasTemps: false}));
 
 function fakeSource(all: ConversationSummary[]) {
-    const open = shallowRef<ReadonlyArray<{readonly sessionId: string; readonly current: boolean}>>([]);
+    const open = shallowRef<ReturnType<ExplorerConversationSource["open"]>>([]);
     const requests: {readonly input: ConversationPageInput; answer(ok?: boolean): Promise<void>}[] = [];
     const listeners = new Set<() => void>();
     const store = {all};
@@ -277,5 +277,20 @@ describe("开着的", () => {
         await tick();
         await at.last().answer();
         expect(at.list.items.value.filter((item) => item.open).map((item) => [item.id, item.current])).toEqual([["s2", false], ["s7", true]]);
+    });
+
+    // agent/conversation.md 输出 72：来源说归属还没判出来的会话（`pending`）先不列、也不去取它的摘要，判完才出现；`pending(id)` 供跟随等它。
+    it("来源标了 pending 的会话先不列，也不按 id 取摘要；判完不再带 pending 时列出来", async () => {
+        const at = setup(10, "open");
+        at.fake.open.value = [{sessionId: "s7", current: true}, {sessionId: "s2", current: false, pending: true}];
+        await tick();
+        expect(at.ids()).toEqual(["s7"]);
+        expect(at.list.pending("s2")).toBe(true);
+        expect(at.list.pending("s7")).toBe(false);
+        expect(at.fake.requests.at(-1)!.input.ids).toEqual(["s7"]);
+        at.fake.open.value = [{sessionId: "s7", current: true}, {sessionId: "s2", current: false}];
+        await tick();
+        expect(at.ids()).toEqual(["s7", "s2"]);
+        expect(at.list.pending("s2")).toBe(false);
     });
 });
