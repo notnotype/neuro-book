@@ -680,18 +680,16 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         target.slashCommands = snapshot.slashCommands;
     }
 
-    /** 重取快照与路径；快照没读到或会话已换时返回 false（转录器没动）。 */
-    async function refresh(target: Current): Promise<boolean> {
+    async function refresh(target: Current): Promise<void> {
         const epoch = modelEpoch;
         const snapshot = await remote.snapshot({sessionId: target.id});
-        if (!snapshot.ok || current !== target) return false;
+        if (!snapshot.ok || current !== target) return;
         applySnapshot(target, snapshot.value);
         if (epoch !== modelEpoch) void refreshModel(target);
         await loadPath(target, snapshot.value.leaf);
         showUpTo(target, snapshot.value.head);
         void loadBranchPoints(target);
         bump();
-        return true;
     }
 
     /**
@@ -699,8 +697,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
      * 本窗口点的清空都已了结（要还的话在那批 `inputRemoved` 里，丢了就丢了，列表以重取为准），清掉标记，免得它把之后别的窗口发起的清空当成本窗口的。
      */
     async function refreshAfterResync(target: Current): Promise<void> {
-        // 没读到快照时转录器还是旧的，不能凭它判空闲：清空可能正在服务端走着。
-        if (await refresh(target) && current === target && target.transcript.run().status === "idle") target.clearing.clear();
+        await refresh(target);
+        if (current === target && target.transcript.run().status === "idle") target.clearing.clear();
     }
 
     /**
