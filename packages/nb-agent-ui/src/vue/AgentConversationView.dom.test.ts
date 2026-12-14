@@ -1515,4 +1515,20 @@ describe("插进来的消息（t49 切片 3）", () => {
         }
         view.unmount();
     });
+
+    // ui/agent-conversation-view 验收 56 的显示接线：宿主放进 ctx 的 runSpans 要一路交到轮末用时的计算。
+    it("轮末用时只算各次运行在跑的时间：两次运行之间的空档不计；宿主不给区间时才是首尾之差", () => {
+        // 第一次运行 0:01 到 1:01，空档 4 分钟，第二次运行 5:01 前一分钟到 5:01：在跑 2:00，首尾相差 5:00。
+        const messages = [user("u1", 1_000), assistant("a1", 61_000, "先写一段"), assistant("a2", 301_000, "接着写完")];
+        const spans = [{from: 1_000, to: 61_000}, {from: 241_000, to: 301_000}];
+        const usageText = (ctx: AgentConversationContext) => {
+            const view = mountView("zh-CN", {}, {ctx});
+            const text = view.get(".acv-usage").text();
+            view.unmount();
+            return text;
+        };
+        expect(usageText({...withMessages(...messages), runSpans: spans})).toContain("2:00");
+        expect(usageText({...withMessages(...messages), runSpans: spans})).not.toContain("5:00");
+        expect(usageText(withMessages(...messages))).toContain("5:00");
+    });
 });
