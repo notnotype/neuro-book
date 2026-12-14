@@ -1,0 +1,60 @@
+w00043 t39 第一段（S0 + S3）实施报告
+分支 w00043-t39/ux-odds（worktree .worktree/w00043-t39），未 push，.agents/works 与 docs/specs 未改。
+
+提交
+- c86860735 fix(nb-harness): 先保留后清空的两次停止，清空按各次受理累加（S0）
+- 2d0ee5d01 feat(agent): 停止并清空时把用户自己被清掉的话放回输入框（S3）
+- d4a8efbc1 test(agent): 清空进行中取消的话不还（S3 补一条用例）
+
+S0 改动（packages/nb-harness）
+- settle.ts：StopRecord 去掉 keep，加 clears: StopClear[]（{by, scope}）；收口批按缓冲区次序，一条话被某项 clear 的范围覆盖且该项发出者 canRemove 时写 inputRemoved{by: 那一项发出者}；kept（heldBy 第一次发出者）与 rest 的规则不变。
+- control.ts：recordStop 入参改 {by, keep, scope}；首次建记录、后到的只往 clears 记（keep 为真不记）；by/scope/stoppedBy/heldBy 仍按先受理的。commands.ts 的调用不用改。
+- buffer.test.ts：新 describe“两次停止同一次运行：清空按各次受理累加”六条（真实内核 createTestSession）：先保留后缺省；先缺省后保留；两次之间排的被清、第二次之后排的不被清并照输出 104 跑；宿主先停、用户后到；用户先保留、宿主后到（宿主开的运行）；宿主保留、用户后到缺省。改前 5 条失败（先缺省后保留本来就过，作回归守卫）。
+- CHANGELOG（nb-harness）[Unreleased]“改动”一条。
+
+S3 改动（packages/neuro-book）
+- web/session-host.ts：Current.clearing（{accepted}|null）；composer.stop 带 clearQueue 时置标记，abort 交回 aborted:true 才 accepted，否则或失败清掉；processFrame 在 applyEvent 之前用 clearedUserWords 从转录器队列取 inputRemoved{reason:"aborted"} 的那条（没有 by、文字非空）；appendToDraft 与“取出来改”共用（单个换行）；settleClearing 在 afterChange 与 abort 返回处查“accepted 且 idle”后清标记。
+- Lab 夹具 composer-host.ts：composer.stop{clearQueue} 把无 author 的话依次接进 draft（版本加一）。
+- e2e：agent-conversation.e2e.ts 验收 8 末加 toContainText("要清掉的")；lab-agent-ui.e2e.ts 停止的第二个选项加编辑器含两条文字、列表空。
+- session-host.test.ts：新 describe“停止并清空把用户自己的话还回输入框”10 条（真实服务端、真实 abort 与收口帧）。
+- CHANGELOG（neuro-book）[Unreleased]“改动”一条。nb-agent-ui 的 CHANGELOG 没动：这两片没有改 nb-agent-ui 的公开接口或可见行为（Lab 夹具在 neuro-book 里）。
+
+Spec 条目由哪个用例覆盖
+- harness/runtime.md 输出 30（累加清空、heldBy/stoppedBy 仍按先受理、后到 abort 也 aborted:true 与 commandAccepted）、验收 27 各句：buffer.test.ts 新 describe 六条（对应关系：先保留后缺省=第 1 条，含 stoppedBy 与各一条受理；两次之间=第 3 条；先缺省后保留=第 2 条；宿主先停用户后到=第 4 条；用户先保留宿主后到=第 5 条）。输出 30 里“后到的 abort 范围里它无权取消、先受理范围又不含的就绪话按收口原因留着、不带 heldBy”这一句：实现按 rest 规则落到，本段没有单独断言它（见下“偏离与待办”）。验收 13 末句沿用原有用例未改动。
+- agent/conversation.md 输出 49 与验收 25：session-host.test.ts 新 describe：
+  · 补充说明+稍后发送各一条，清空后依次回到输入框、列表与缓冲区空：第 1 条
+  · 草稿已有字时接在后面（同“取出来改”换行规则）：第 2 条
+  · 先停止后停止并清空同样清空并还、暂停列表无：第 3 条
+  · 别的发出者（宿主）的话直接清掉不还、用户自己的照还：第 4 条
+  · 不带清空的停止不动草稿：第 5 条；清空进行中取消的话（reason 为取消）不还：第 6 条
+  · 别的窗口发起的清空不还：第 7 条
+  · abort 没停下运行不还、标记不留：第 8 条；abort 失败同：第 9 条
+  · 一次清空了结后标记收掉：第 10 条
+  · 输出 49 的已知限制三条（收口前切会话不还、结果未知不还、附件不回）：未单独断言，都是“没做”的行为；结果未知与失败同走 !(ok&&aborted) 分支，由第 9 条覆盖。
+  · e2e：agent-conversation.e2e.ts 验收 8（点菜单后输入框含“要清掉的”）、lab-agent-ui.e2e.ts 停止的第二个选项（含 Lab 夹具）。
+
+变异结果（详见 /tmp/w00043-t39/mutations-1.txt）
+S0 四个变异（后到不记 clears、权限用第一次发出者、by 用第一次发出者、保留也记）各让对应 buffer 用例变红；S3 M5 到 M11 各让对应用例变红（别的窗口、by、reason、失败不清标记、了结不收标记、内核撤掉 S0、分隔符改动）；Lab 夹具变异后 lab e2e 变红。agent-conversation.e2e.ts 验收 8 新增的正向断言没做变异（要整份重建 web，宿主层已由 session-host 变异覆盖）。
+
+验证（均在 worktree，退出码 0 / 0 fail）
+- nb-harness：bun run typecheck 通过；bun test 全量 1324 pass 0 fail（受影响的 buffer.test.ts、control.test.ts 73 pass）。
+- neuro-book：tsc-native、vue-tsc web、vue-tsc browser-test 三段分开跑，均无输出（NODE_OPTIONS=--max-old-space-size=6144）；bun test src/plugins/agent src/plugins/lab 988 pass 0 fail（含 session-host.test.ts 192 条，新 describe 连跑 12 遍无失败）；vitest run src/plugins/agent src/plugins/lab 182 pass。
+- bun run governance:check：failures 为空、warnings 为空。
+- bun run test:affected：nb-agent-ui、nb-harness、nb-markdown、nb-models、nb-site-*、nb-story 都 0 fail；neuro-book:test:bun 报 2 条失败（src/sdk/sdk.test.ts“SDK 的导出面”组件子路径与类型对 nb-ui 入口），随后该命令以 143 退出，没再跑完整份 neuro-book bun test。我在主工作区（master）同一文件上跑同样 2 条失败，判为原有失败、与本次无关；143 的原因没查明（可能与我中途停掉一个等待循环的后台任务有关，未证实）。neuro-book 里受改动影响的目录我另跑了 src/plugins/agent、src/plugins/lab 的 bun test 与 vitest（见上），没有跑整个 neuro-book 的 bun test。
+- e2e（prox bunx playwright，先 prox bun run build 与 build:e2e，开跑前负载约 2.5）：agent-conversation.e2e.ts -g "验收 8" 1 passed；lab-agent-ui.e2e.ts -g "停止的第二个选项" 1 passed（附件用例约 927 行的原有失败未碰到）。
+
+偏离与原因
+- 计划伪代码写 `result.ok && result.value.aborted`；实际 remote.abort 的返回是 {ok, value:{value:{aborted}, seq, replayed}}，实现按 `stopped.value.value.aborted`，类型检查通过、有用例覆盖。
+- 计划说“清空表按发出者与受理那一刻的缓冲区条目”；实现里 inputRemoved 逐条按缓冲区次序写，by 取第一项覆盖它且能取消它的 clear 的发出者。两项都能取消同一条时 by 是先受理的那一项。
+- 取消进行中的话的用例（第 6 条）直接在内核上 remove：窗口里 queued.remove 与停止并清空的 abort RPC 在同一连接上，abort 要等收口才返回，remove 会排在它后面（实测 act 路径 15 秒超时），不是产品缺陷，用例里写了注释。
+- 提案 docs/proposals/agent-input-buffer-states.md 决策记录末尾追加一条（计划 S0“还要做的”）：没做，属于 docs，按指示不改 docs/specs，也未动 proposals，留给主会话在 master 上追加。
+- 计划 S3 里“endClearingWhenIdle”实现为 settleClearing（accepted 且 idle 时清），未另设 endClearingWhenIdle 名字。
+
+要改的 Spec / 记录（供主会话处理）
+- agent/conversation.md 与 runtime.md 现有 planned 句子与实现一致，没发现需要改的地方。
+- 输出 30 那一句“后到的 abort 范围里它无权取消、先受理范围又不含的就绪话按收口原因留着、不带 heldBy”：实现走的是 rest 分支（逻辑存在），但没有测试断言；若要晋升前核对，需补一条用例或晋升时删去这句。
+- 提案 agent-input-buffer-states.md 决策记录追加一条（见上）。
+- S2 之后 e2e 里的菜单名“停止并清空排队（N 条）”要跟着改（本段没动叫法）。
+
+还留着的进程
+没有留着我起的进程（build、e2e、test:affected 均已结束；ps 里的 nbdev、omp 进程属于别的会话）。
