@@ -108,6 +108,7 @@ export const SAMPLE_TEMPLATES: Template[] = [
     template("blank-openai", "blank-openai", "custom", {blank: true, logo: null, modelCount: 0}),
     template("blank-anthropic", "blank-anthropic", "custom", {blank: true, logo: null, modelCount: 0}),
     template("blank-gemini", "blank-gemini", "custom", {blank: true, logo: null, modelCount: 0}),
+    template("blank-local", "blank-local", "custom", {blank: true, logo: null, modelCount: 0, access: "keyless"}),
 ];
 
 export const SAMPLE_CANDIDATES = [

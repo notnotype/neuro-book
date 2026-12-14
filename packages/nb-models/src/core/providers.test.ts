@@ -84,7 +84,7 @@ const added = async (call: Awaited<ReturnType<typeof start>>["call"], input: Sta
 };
 
 describe("模板表（输出 19）", () => {
-    it("目录里的服务商与三个空白模板：能添加的带路由与模型数，登录类、地址带占位的、非 HTTP 传输的写明原因；地区只给登记过的", () => {
+    it("目录里的服务商与四个空白模板：能添加的带路由与模型数，登录类、地址带占位的、非 HTTP 传输的写明原因；地区只给登记过的", () => {
         const templates = new Map(listTemplates().map((template) => [template.id, template]));
         expect(templates.get("openrouter")).toMatchObject({addable: true, reason: null, group: "gateway", logo: "openrouter", routes: [{api: "openai-responses", baseUrl: "https://openrouter.ai/api/v1"}]});
         expect(templates.get("openrouter")!.modelCount).toBeGreaterThan(500);
@@ -95,7 +95,9 @@ describe("模板表（输出 19）", () => {
         expect(templates.get("amazon-bedrock")!.addable).toBe(false);
         // 混合协议的模板各协议各一条路由。
         expect(templates.get("opencode-zen")!.routes.map((route) => route.api).sort()).toEqual(["anthropic-messages", "google-generative-ai", "openai-completions", "openai-responses"]);
-        for (const id of ["blank-openai", "blank-anthropic", "blank-gemini"]) expect(templates.get(id)).toMatchObject({blank: true, addable: true, group: "custom", logo: null, modelCount: 0});
+        for (const id of ["blank-openai", "blank-anthropic", "blank-gemini", "blank-local"]) expect(templates.get(id)).toMatchObject({blank: true, addable: true, group: "custom", logo: null, modelCount: 0});
+        // 只有本机服务不要密钥：添加出来认证方式是 none。
+        expect(["blank-openai", "blank-anthropic", "blank-gemini", "blank-local"].map((id) => templates.get(id)!.access)).toEqual(["key", "key", "key", "keyless"]);
         // 没有对话模型也没登记要列出的服务商（检索、语音）不在表里。
         expect(templates.has("web")).toBe(false);
     });

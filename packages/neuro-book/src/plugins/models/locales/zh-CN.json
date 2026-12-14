@@ -54,7 +54,7 @@
     },
     "empty": {
         "title": "还没有服务商",
-        "description": "添加一家服务商并填上密钥，写作助手才能调用模型。中转站与本机的 Ollama、LM Studio、vLLM 选“自定义”里的“OpenAI 兼容”。"
+        "description": "添加一家服务商并填上密钥，写作助手才能调用模型。中转站选“自定义”里的“OpenAI 兼容”，本机的 Ollama、LM Studio、vLLM 选“本机服务”。"
     },
     "remove": {
         "button": "删除服务商",
@@ -352,7 +352,7 @@
         "blank": {
             "openai": {
                 "name": "OpenAI 兼容",
-                "hint": "中转站、本机的 vLLM 与 Ollama 等，填地址"
+                "hint": "中转站等，填地址"
             },
             "anthropic": {
                 "name": "Anthropic 兼容",
@@ -361,6 +361,11 @@
             "gemini": {
                 "name": "Gemini 兼容",
                 "hint": "Gemini 格式的中转站，填地址"
+            },
+            "local": {
+                "name": "本机服务",
+                "hint": "Ollama、LM Studio、vLLM",
+                "ports": "常见端口：Ollama 11434 · LM Studio 1234 · vLLM 8000"
             }
         },
         "region": {
