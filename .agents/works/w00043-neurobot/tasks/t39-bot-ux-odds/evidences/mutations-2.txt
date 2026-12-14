@@ -1,0 +1,50 @@
+w00043 t39 第二段变异检查（先提交，改生产代码，看测试变红，恢复用 git show HEAD:<文件> > <文件>）
+
+S1（提交 01daf669a）
+M1 AgentConversationTurn.vue statusLabel 的 stopped 分支改回 t("turn.stopped")：AgentConversationView.dom.test.ts“被停止的一轮：已停止只在末尾写一处……”红（角色行又画了标签）。
+M1b 同文件 error 分支改成返回空串：同一条用例红（出错的角色行标签不见了）。
+M1c e2e 验收 8 里新加的 getByText("已停止") 计数断言：见 S1 e2e 一节（后补）。
+
+S2（提交 170ded48c）
+M2a zh-CN stopClearing 改回“排队” => (fail) nb-agent-ui 的目录 > 待发消息的叫法 > 占位、发送键、列表标签、停止菜单、暂停头行都用同一套叫法 [2.49ms]
+(fail) nb-agent-ui 的目录 > 待发消息的叫法 > 两种语言的用户可见目录里不再出现旧叫法“排队”“排着”“留着的话”与 queue（键名除外） [0.88ms]
+ 2 fail
+M2b zh-CN 暂停头行去掉“待发消息” => (fail) nb-agent-ui 的目录 > 待发消息的叫法 > 暂停头行：中文写“待发消息”，英文按单复数分写；带数量时中文不会取到英文的复数形 [0.40ms]
+ 1 fail
+M2c en-US 去掉 held_one（英文头行单数） => (fail) nb-agent-ui 的目录 > 旧表之外的键：中英两份的键相同，中文带数量的只写 _other、英文写 _one 与 _other，两种语言的占位符相同，没有写成旧的单花括号 [2.42ms]
+(fail) nb-agent-ui 的目录 > 待发消息的叫法 > 暂停头行：中文写“待发消息”，英文按单复数分写；带数量时中文不会取到英文的复数形 [0.37ms]
+ 2 fail
+M2d en-US 占位改回 queue => (fail) nb-agent-ui 的目录 > 英文：旧表里每个键的文字与迁移前逐字相同，旧表分单复数的写成 _one 与 _other，其余不分 [1.46ms]
+(fail) nb-agent-ui 的目录 > 待发消息的叫法 > 两种语言的用户可见目录里不再出现旧叫法“排队”“排着”“留着的话”与 queue（键名除外） [1.26ms]
+ 2 fail
+M2e zh-CN 列表标签改回“排队” => (fail) nb-agent-ui 的目录 > 中文：旧表里每个键的文字与迁移前逐字相同（占位符换成 {{name}}），带数量的写成 _other [1.92ms]
+(fail) nb-agent-ui 的目录 > 待发消息的叫法 > 两种语言的用户可见目录里不再出现旧叫法“排队”“排着”“留着的话”与 queue（键名除外） [1.04ms]
+ 2 fail
+M2 plugin zh-CN.json "title": "按先后逐条发送" 改回旧叫法 => (fail) 待发消息的叫法（设置项、暂停原因、会话状态） > 继续方式的标题、说明与三个选项、暂停原因“空闲时发的”、会话状态“暂停的待发消息”都用新叫法 [0.20ms]
+(fail) 待发消息的叫法（设置项、暂停原因、会话状态） > 两份目录的用户可见文字里不再出现旧叫法“排队”“排着”“留着的话”与 queue（键名除外） [0.81ms]
+(fail) 恢复方式 nbook.agent/resumeMode（输出 47） > 放在“运行可靠性”分区，三项写作“合并一起发”“保留原补充说明与稍后发送”“按先后逐条发送” [0.38ms]
+M2 plugin en-US.json "idle": "Sent while idle" 改回旧叫法 => (fail) 待发消息的叫法（设置项、暂停原因、会话状态） > 继续方式的标题、说明与三个选项、暂停原因“空闲时发的”、会话状态“暂停的待发消息”都用新叫法 [0.19ms]
+(fail) 待发消息的叫法（设置项、暂停原因、会话状态） > 两份目录的用户可见文字里不再出现旧叫法“排队”“排着”“留着的话”与 queue（键名除外） [1.49ms]
+M2f AgentConversationComposer.vue 占位判断改成总是 placeholderHeld => AgentConversationComposer.dom.test.ts 多条红，含新增的“暂停的待发消息发完之后……回到普通占位”（P4 的复核：该用例通过，未复现“继续后占位仍旧”）。
+
+## S4（提交 ea5b3ac64 之后做，每次变异后用 git show HEAD:<文件> 恢复）
+M4a conversation-turns.ts 去掉 `- idle`（不扣空档）：2 条失败（buildTurns 合成用例“续跑：用时扣掉…”、真内核用例“出错后隔了很久才点继续”）。
+M4b kernel-transcript.ts 去掉 `data.inputId === null`（新一轮也挂空档）：1 条失败（“出错之后用户打了新话…不挂空档”）。
+M4c runEnded 的 interrupted 结束时刻改成 runEnded 自己的时间 `at`：1 条失败（kill -9 用例，空档应 700000 却只剩收口批之后的）。
+M4d interrupted 结束时刻改成 runLastAt（含收口批的事件）：同一条 kill -9 用例失败。
+M4e 从空档候选里去掉 aborted：2 条失败（“停止后继续”、优雅关闭用例）。
+M4f 从空档候选里去掉 error：2 条失败（“出错后继续…带空档”、真内核“出错后隔了很久才点继续”）。
+
+## S5（提交 29dd5b9e5 之后做）
+M5a session-host.ts 去掉“祖先链的根有归属就为真”：ownedTree 用例失败（子会话按树根算为真、会话头读不到时按祖先算为真）。
+M5b ownedTree 里“归属为没有且祖先读到”改成“归属为没有”（不区分祖先读没读到）：第一次存活（没有用例让祖先读失败）；补了“归属读到没有、祖先读失败 => undefined”的用例（注入失败的 ancestors）后重做，失败。
+M5c ownedTree 在没读全时直接返回 false：ownedTree 用例失败。
+M5d withoutOwnedTrees 把 `!== true` 改成 `=== false`（没读到的也去掉）：conversation-focus 用例失败。
+M5e withoutOwnedTrees 什么也不去掉：同一用例失败。
+M5f followRow 在行找不到时只对“全部”清 followPending（等于没改）：explorer 跟随用例失败（行晚到时补做了展开）。
+M5g followRow 找不到行一律清（不看会话方案的根到没到）：同一用例失败（启动时根没到就把目标清掉，初始跟随落空）。
+M5h plugin.ts 里给资源管理器的 open 换回未过滤的 openSessions：见 e2e 一节（bots-chat 新用例）。
+M5h plugin.ts 给资源管理器的 open 换回未过滤的 openSessions：bots-chat 新用例失败（“开着的”空态不出现）。恢复后重建，用例通过。
+
+## S1 的 e2e 断言（补做）
+M1e AgentConversationTurn.vue 的 statusLabel 把 stopped 改回 `t("turn.stopped")`（角色行也写“已停止”）：agent-conversation.e2e.ts 验收 8 失败（getByText("已停止") 期望 1 处、实际 2 处）。恢复后重建，该例通过（全量 e2e 里已通过）。
