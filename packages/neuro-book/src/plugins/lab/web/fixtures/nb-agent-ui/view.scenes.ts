@@ -110,7 +110,7 @@ const resumeScenes = (locale: "zh-CN" | "en-US"): Scene[] => {
         failureScene(`host-resume-error${suffix}`, `出错：占位文字与继续按钮${tag}`, locale, {messages, composer: {resume: "error"}}),
         failureScene(`host-resume-error-fix${suffix}`, `出错，要先处理：占位写“处理后”${tag}`, locale, {messages, composer: {resume: "error-fix"}}),
         failureScene(`host-resume-error-wait${suffix}`, `出错，要稍等：占位写“稍等片刻”${tag}`, locale, {messages, composer: {resume: "error-wait"}}),
-        failureScene(`host-resume-error-held${suffix}`, `出错且有留着的话：三档共用合起来的一句${tag}`, locale, {
+        failureScene(`host-resume-error-held${suffix}`, `出错且有暂停的待发消息：三档共用合起来的一句${tag}`, locale, {
             messages,
             composer: {resume: "error", queued: [{id: "fh1", text: locale === "zh-CN" ? "顺便把钟声也写进去。" : "Work the bell in too.", delivery: "followup", held: {reason: locale === "zh-CN" ? "上一轮出错" : "The last turn failed"}}]},
         }),
@@ -214,12 +214,12 @@ type Queued = AgentConversationContext["composer"]["queued"];
 const HELD_ZH: Queued = [
     {id: "h1", text: "保留雨夜那段对话，别删。", delivery: "steer", held: {reason: "上一轮出错"}},
     {id: "h2", text: "改完第三章顺便检查第五章的错别字。", delivery: "followup", held: {reason: "你停止了这一轮"}},
-    {id: "h3", text: "每天早上整理昨天的修改记录。", delivery: "followup", author: {label: "日程", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "空闲时发的"}},
+    {id: "h3", text: "每天早上整理昨天的修改记录。", delivery: "followup", author: {label: "日程", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "空闲时加的"}},
 ];
 const HELD_EN: Queued = [
     {id: "h1", text: "Keep the dialogue in the rainy-night scene.", delivery: "steer", held: {reason: "The run couldn't start: the model role isn't bound to a model"}},
     {id: "h2", text: "After chapter three, check chapter five for typos.", delivery: "followup", held: {reason: "You stopped this turn"}},
-    {id: "h3", text: "Every morning, tidy up yesterday's edit log.", delivery: "followup", author: {label: "Morning digest schedule", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "Sent while idle"}},
+    {id: "h3", text: "Every morning, tidy up yesterday's edit log.", delivery: "followup", author: {label: "Morning digest schedule", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "Added while idle"}},
 ];
 /** 合并留着的话发出的一条：宿主的两条话先跑（ui/agent-conversation-view.md 的 `ahead`）。 */
 const AHEAD_MESSAGE: MessageView = {kind: "user", id: "ahead-u", timestamp: conversationContext().now - 2_000, intent: "normal", delivery: "pending", ahead: 2, blocks: [{kind: "text", text: "保留雨夜那段对话，别删。\n\n再补一句：钟声要写十二下。"}], contentOmitted: false};
@@ -494,13 +494,13 @@ export const agentConversationViewScenes: Scene[] = [
     },
     {
         id: "held",
-        label: "停止后留着的话（点继续或写字回车：自己的合成一条，日程的单独一条在前）",
+        label: "停止后暂停的待发消息（点继续或写字回车：自己的合成一条，日程的单独一条在前）",
         input: {props: {ctx: conversationContext({composer: {...conversationContext().composer, queued: HELD_ZH}}), teleportTarget: false, locale: "zh-CN"}, model: {viewMode: "turns"}},
     },
     {
         // 排队区头行与标签宽度固定：英文原因长，按 390 宽看原因先截断、Continue 完整（ui-development 的第 5 条）。
         id: "held-english",
-        label: "留着的话（英文）",
+        label: "暂停的待发消息（英文）",
         input: {props: {ctx: conversationContext({composer: {...conversationContext().composer, queued: HELD_EN}}), teleportTarget: false, locale: "en-US"}, model: {viewMode: "turns"}},
     },
     {

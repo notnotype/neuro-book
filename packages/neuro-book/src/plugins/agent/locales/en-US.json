@@ -467,7 +467,7 @@
             "stoppedByHost": "{{name}} stopped it",
             "notice": "Sent when you continue",
             "interrupted": "The last run was interrupted",
-            "idle": "Sent while idle",
+            "idle": "Added while idle",
             "notStarted": "The run couldn't start: {{reason}}",
             "unknown": "The last turn didn't end normally",
             "codes": {

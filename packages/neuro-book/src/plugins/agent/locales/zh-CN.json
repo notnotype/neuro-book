@@ -467,7 +467,7 @@
             "stoppedByHost": "{{name}}停止了",
             "notice": "你继续时一起送出",
             "interrupted": "上次运行被中断",
-            "idle": "空闲时发的",
+            "idle": "空闲时加的",
             "notStarted": "运行没开起来：{{reason}}",
             "unknown": "上一轮没有正常结束",
             "codes": {

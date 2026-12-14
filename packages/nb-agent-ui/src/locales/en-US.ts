@@ -120,7 +120,7 @@ export default {
     },
     step: {
         thinking: "Thinking",
-        steer: "Follow-up note",
+        steer: "Note",
         steerBy: "Note from {{author}}",
     },
     tool: {

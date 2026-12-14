@@ -75,7 +75,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "messageAction.previousBranch": {"zh-CN": "上一个分支", "en-US": "Previous branch"},
     "messageAction.nextBranch": {"zh-CN": "下一个分支", "en-US": "Next branch"},
     "step.thinking": {"zh-CN": "思考", "en-US": "Thinking"},
-    "step.steer": {"zh-CN": "补充说明", "en-US": "Follow-up note"},
+    "step.steer": {"zh-CN": "补充说明", "en-US": "Note"},
     "step.steerBy": {"zh-CN": "{author}补充", "en-US": "Note from {author}"},
     "dock.label": {"zh-CN": "{count} 个不阻塞的待处理事项", "en-US": "Non-blocking items waiting: {count}"},
     "dock.pending": {"zh-CN": "{count} 个待处理", "en-US": "{count} waiting"},
@@ -504,9 +504,9 @@ describe("nb-agent-ui 的目录", () => {
             expect(say("composer.queued.held", "en-US", {count: 3})).toBe("3 pending messages paused");
         });
 
-        it("两种语言的用户可见目录里不再出现旧叫法“排队”“排着”“留着的话”与 queue（键名除外）", () => {
+        it("两种语言的用户可见目录里不再出现旧叫法“排队”“排着”“留着的话”“插话”“排的”与 queue（键名除外）", () => {
             for (const locale of ["zh-CN", "en-US"]) {
-                const stale = Object.entries(flattenCatalog(NB_AGENT_UI_CATALOGS[locale]!)).filter(([, text]) => /排队|排着|留着的话|queue/iu.test(text));
+                const stale = Object.entries(flattenCatalog(NB_AGENT_UI_CATALOGS[locale]!)).filter(([, text]) => /排队|排着|留着的话|插话|排的|queue/iu.test(text));
                 expect({locale, stale}).toEqual({locale, stale: []});
             }
         });

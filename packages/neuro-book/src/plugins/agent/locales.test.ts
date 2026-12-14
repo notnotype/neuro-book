@@ -40,16 +40,30 @@ describe("待发消息的叫法（设置项、暂停原因、会话状态）", (
         expect(enUS.settings.resumeMode.description).toBe("How pending messages paused after a stop or an error are sent when you press Continue or Enter");
         expect(enUS.settings.resumeMode.choices.keep.title).toBe("Keep notes and send-later messages as they were");
         expect(enUS.settings.resumeMode.choices.followups.title).toBe("Send one by one, in order");
-        expect(zhCN.conversation.held.idle).toBe("空闲时发的");
-        expect(enUS.conversation.held.idle).toBe("Sent while idle");
+        expect(zhCN.conversation.held.idle).toBe("空闲时加的");
+        expect(enUS.conversation.held.idle).toBe("Added while idle");
         expect(zhCN.tasks.held).toBe("有暂停的待发消息等你放行");
         expect(enUS.tasks.held).toBe("Paused pending messages waiting for you to release");
     });
 
-    it("两份目录的用户可见文字里不再出现旧叫法“排队”“排着”“留着的话”与 queue（键名除外）", () => {
+    it("两份目录的用户可见文字里不再出现旧叫法“排队”“排着”“留着的话”“插话”“排的”与 queue（键名除外）", () => {
         for (const [locale, catalog] of [["zh-CN", zhCN], ["en-US", enUS]] as const) {
-            const stale = Object.entries(flattenCatalog(catalog as never)).filter(([, text]) => /排队|排着|留着的话|queue/iu.test(text));
+            const stale = Object.entries(flattenCatalog(catalog as never)).filter(([, text]) => /排队|排着|留着的话|插话|排的|queue/iu.test(text));
             expect({locale, stale}).toEqual({locale, stale: []});
         }
+    });
+
+    it("Lab 场景里写的英文暂停原因都是真实目录里的文字（场景按近似文字量截图，证据就不算数了）", async () => {
+        const dir = new URL("../lab/web/fixtures/nb-agent-ui/", import.meta.url);
+        // 带 {{name}} 的文字按模板匹配（“未能开始”的原因文字是模板填上另一条目录文字）。
+        const templates = Object.values(flattenCatalog(enUS as never)).map((text) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&").replace(/\\\{\\\{[^}]*\\\}\\\}/gu, ".+")}$`, "u"));
+        const found: string[] = [];
+        for (const file of ["composer.scenes.ts", "view.scenes.ts"]) {
+            const source = await Bun.file(new URL(file, dir)).text();
+            for (const match of source.matchAll(/reason: (?:locale === "zh-CN" \? "[^"]*" : )?"([A-Za-z][^"]*)"/gu)) found.push(match[1]!);
+        }
+        // 至少扫到了几条：正则失效时不会因为什么都没扫到而通过。
+        expect(found.length).toBeGreaterThanOrEqual(5);
+        expect(found.filter((text) => !templates.some((template) => template.test(text)))).toEqual([]);
     });
 });
