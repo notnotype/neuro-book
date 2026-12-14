@@ -87,7 +87,7 @@ describe("SubagentsEntry", () => {
         expect(rows().map((row) => row.dataset.subagentRow)).toEqual(["a", "b", "b1"]);
         expect(document.body.querySelector("[data-subagents-summary]")?.textContent).toBe("3 个 · 2 个在跑 · 1 个等你处理");
         expect(text(rowOf("a"), "[data-subagent-detail]")).toBe("等你批准：写入");
-        expect(text(rowOf("b"), "[data-subagent-detail]")).toBe("7 次 · 2:14 · 读取 第三章.md");
+        expect(text(rowOf("b"), "[data-subagent-detail]")).toBe("7 次操作 · 2:14 · 读取 第三章.md");
         // 截掉动态字段的只写状态；Profile 查不到写“子代理”。
         expect(rowOf("b1").querySelector("[data-subagent-detail]")).toBeNull();
         expect(text(rowOf("b1"), ".sa-row__name")).toBe("子代理");
