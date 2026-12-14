@@ -46,4 +46,4 @@ updated: 2026-12-12
 
 ## 下一步
 
-按上面的决定修订 plan.md（S5 角色行只写岗位名，去掉 bot 档隐藏用量与模型标签），写 Spec（planned）、开分支实施。
+2026-12-14：计划草稿 5（按决定 5–9 修订）与 planned Spec 已写（ui/agent-conversation-view 验收 57–61，agent/conversation 输出 75、76 与验收 28，bots/bots 输出 30–32 与验收 15，models/service 输出 28、29 与验收 9，models/settings-pages 输出 22 与验收 6；[报告](evidences/plan5-report.txt)）。下一步开分支按 S1、S3–S10 实施，S2 已完成。
