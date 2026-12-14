@@ -185,6 +185,14 @@ describe("AgentConversationView", () => {
             expect(roles(english)).toEqual({assistant: "Assistant", user: "You"});
             english.unmount();
         });
+
+        it("Profile 目录晚到：先写“助手”，显示名到了换成显示名，不露出原始 key", async () => {
+            const view = mountView("zh-CN", {}, {ctx: turnCtx({profileName: ""})});
+            expect(roles(view).assistant).toBe("助手");
+            await view.setProps({ctx: turnCtx({profileName: "星璃"})});
+            expect(roles(view).assistant).toBe("星璃");
+            view.unmount();
+        });
     });
 
     it("消息流带 data-nb-agent=\"skip\"，输入框不在它里面（边界与兼容）", () => {
@@ -1268,6 +1276,47 @@ describe("第一屏（Spec“消息”的空状态）", () => {
                 }
             });
         }
+
+        it("bot 档点不了时说明不再邀请“点一条试试”；会话档的说明照旧", async () => {
+            const botBase = {...empty(), session: {...context().session!, identity: {name: "星璃"}}, interaction: {...context().interaction, canCreate: false}};
+            const bot = mountWelcome(WELCOME, {...botBase, availability: unavailable});
+            expect(bot.wrapper.get(".acv-welcome__subtitle").text()).toBe("和星璃说点什么");
+            bot.wrapper.unmount();
+            const plain = mountWelcome(WELCOME, {...empty(), session: context().session, availability: unavailable});
+            expect(plain.wrapper.get(".acv-welcome__subtitle").text()).toBe("从最近对话继续写，或试试下面的指令");
+            plain.wrapper.unmount();
+        });
+
+        it("load-error：起手式不可点，但不换按钮、不留“点击填入”，重试只在输入框上方有一份；没有原因文字时悬停写指令全文", async () => {
+            const loadError = {status: "load-error" as const, message: "打不开这个会话", actions: [{id: "retry", label: "重试"}]};
+            const {wrapper, actions} = mountWelcome(WELCOME, {...empty(), session: context().session, availability: loadError});
+            const starter = wrapper.findAll("[data-welcome-starter]")[0]!;
+            expect(starter.attributes("aria-disabled")).toBe("true");
+            expect(wrapper.find("[data-welcome-action]").exists()).toBe(false);
+            expect(wrapper.find(".acv-welcome__hint").exists()).toBe(false);
+            expect(wrapper.findAll("[data-availability-action='retry']")).toHaveLength(1);
+            await starter.trigger("click");
+            expect(actions.some((item) => item.type === "composer.fill")).toBe(false);
+            wrapper.unmount();
+
+            const silent = mountWelcome(WELCOME, {...empty(), session: context().session, availability: {status: "archived", message: "", actions: [{id: "restore", label: "恢复"}]}});
+            (silent.wrapper.findAll("[data-welcome-starter]")[0]!.element as HTMLElement).focus();
+            await flushPromises();
+            expect(document.querySelector("[role='tooltip']")?.textContent).toBe("帮我润色一段环境描写");
+            silent.wrapper.unmount();
+        });
+
+        it("unselected 与 empty（没有会话可发言的宿主，例如 Lab 样张）：第一屏与改动前相同，起手式照常可点", async () => {
+            for (const status of ["unselected", "empty"] as const) {
+                const {wrapper, actions} = mountWelcome(WELCOME, {...empty(), availability: {status, message: "", actions: []}});
+                const starter = wrapper.findAll("[data-welcome-starter]")[0]!;
+                expect(starter.attributes("aria-disabled")).toBeUndefined();
+                expect(wrapper.find(".acv-welcome__hint").exists()).toBe(true);
+                await starter.trigger("click");
+                expect(actions).toContainEqual({type: "composer.fill", text: "帮我润色一段环境描写"});
+                wrapper.unmount();
+            }
+        });
 
         it("ready 时起手式可点、没有恢复动作", async () => {
             const {wrapper, actions} = mountWelcome(WELCOME);
