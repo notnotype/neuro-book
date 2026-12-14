@@ -3364,7 +3364,7 @@ describe("打开消息里的文件（resources.md 输出 1：单数地址按会�
 
 describe("有归属的会话（conversation.md 输出 53：档位按归属）", () => {
     /** 像插件那样的归属表：读会话头、记住；`identities` 是归属插件给的身份，`failing` 里的会话读不到会话头。 */
-    async function ownersFor(w: AgentWorld, identities: Readonly<Record<string, {name: string; avatar?: string}>> = {}, failing: ReadonlySet<string> = new Set(), seen: {readonly value: number | null} = {value: null}): Promise<SessionOwners> {
+    async function ownersFor(w: AgentWorld, identities: Readonly<Record<string, {name: string; avatar?: string}>> = {}, failing: ReadonlySet<string> = new Set(), seen: {readonly value: number | null} = {value: null}, headerMarksChild = true): Promise<SessionOwners> {
         windows += 1;
         const {client} = await w.window(`owners-${String(windows)}`);
         const table = new Map<string, SessionOwner | null>();
@@ -3381,7 +3381,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
                 if (!read.ok) return read.code === "session-not-found" ? "missing" : "unreadable";
                 const owner = read.value.owner ?? null;
                 table.set(id, owner);
-                if (read.value.caller !== undefined) children.add(id);
+                if (headerMarksChild && read.value.caller !== undefined) children.add(id);
                 return owner;
             },
             identity: (owner) => identities[owner.id] ?? null,
@@ -3493,7 +3493,8 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         // 已知是子会话（它的父会话载入时读到了后代）：祖先链还在路上时是 "pending"，资源管理器先不列；读到后按树根定。
         let release!: () => void;
         let gate: Promise<void> | null = null;
-        const gated = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}}), remote: Object.create(client, {ancestors: {value: async (input: Parameters<typeof client.ancestors>[0]) => {
+        // 不让会话头标子会话：判断只能来自父会话载入时读到的后代（`noteChildren`），否则会话头一读完就知道了，看不出后代那条路。
+        const gated = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}}, new Set(), {value: null}, false), remote: Object.create(client, {ancestors: {value: async (input: Parameters<typeof client.ancestors>[0]) => {
             await gate;
             return client.ancestors(input);
         }}})});
