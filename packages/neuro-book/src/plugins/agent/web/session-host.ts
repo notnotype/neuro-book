@@ -2555,7 +2555,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 // 第一屏读 identity，不读 title：联系人读不到时 title 回落成会话自己的标题（agent/conversation 输出 75）。
                 ...(identity === null ? {} : {identity: {name: identity.name, ...(identity.avatar === undefined ? {} : {avatar: identity.avatar})}}),
                 summary: meta.description ?? "",
-                profileName: profile?.name ?? meta.profile ?? "",
+                // 目录读到了才给显示名；没读到（晚到、读失败、岗位已删）给空串，视图的角色行回落“助手”，不露出原始 key。
+                profileName: profile?.name ?? "",
                 profileIcon: profile?.icon ?? "i-lucide-bot",
                 archived: meta.archived,
                 summaryState: "idle",

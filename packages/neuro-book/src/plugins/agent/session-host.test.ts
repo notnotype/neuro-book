@@ -33,6 +33,7 @@ import {EVENT_INLINE_BYTES} from "./backend/frames";
 import {noticeSummary} from "./shared/remote";
 import type {RemoteFrame} from "./shared/remote";
 import {MAIN_PROFILE} from "./shared/contracts";
+import type {ProfileEntry} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {Rule} from "./shared/permissions";
 import {agentExtension, agentProfile} from "./shared/points";
@@ -210,6 +211,17 @@ describe("打开会话（输出 5）", () => {
         await again.host.restore();
         await until("重开", () => again.ctx().messages.length === 2);
         expect(again.host.sessionId.value).toBe(h.host.sessionId.value);
+    });
+
+    test("会话的 Profile 显示名：目录没读到时为空串（不露出原始 key），读到后换成显示名", async () => {
+        const w = await world();
+        const catalog = shallowRef<readonly ProfileEntry[]>([]);
+        const h = await harness(w, {profiles: () => catalog.value});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("会话打开", () => h.ctx().session !== null && h.ctx().availability.status !== "loading");
+        expect(h.ctx().session?.profileName).toBe("");
+        catalog.value = [{key: PROFILE, name: "测试", description: "", source: "test", status: "ok", icon: "i-lucide-feather"}];
+        await until("目录到了", () => h.ctx().session?.profileName === "测试");
     });
 
     test("打开过程中：视图显示加载中；快照之后、路径之前的状态变化不丢", async () => {

@@ -199,6 +199,7 @@ export type SessionView = {
     id: string;
     title: string;
     summary: string;
+    /** 会话的 Profile 显示名（“写作助手”“星璃”）；宿主没读到时给空串，角色行回落“助手”，不要给原始 key。 */
     profileName: string;
     /** 图标 class，例如 `i-lucide-feather`。 */
     profileIcon: string;
