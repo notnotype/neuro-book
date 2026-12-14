@@ -452,7 +452,7 @@ type Current = {
      * `inputRemoved{reason: "aborted"}` 才可能是本窗口点击清掉的，用户自己的话才还回输入框。可以同时有几条（连点）。
      * 一条在三种时候收掉：`abort` 没停下运行或调用失败（清空不会发生）；处理到它的 `commandAccepted` 帧（内核把它写在收口批里、
      * 所有 `inputRemoved` 之后，不看运行是否回到空闲：收口批可能紧接着开下一次运行）。换会话会换掉 `Current`，标记随之消失；
-     * 重连不换 `Current`（`onResync` 只刷新），标记留着，所以重连期间丢了的帧会让它留到换会话为止。
+     * 重连不换 `Current`（`onResync` 只刷新）：刷新时会话已空闲就整张清掉（`refreshAfterResync`），兜住重连期间丢了的受理帧。
      */
     clearing: Set<string>;
 };
@@ -680,16 +680,27 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         target.slashCommands = snapshot.slashCommands;
     }
 
-    async function refresh(target: Current): Promise<void> {
+    /** 重取快照与路径；快照没读到或会话已换时返回 false（转录器没动）。 */
+    async function refresh(target: Current): Promise<boolean> {
         const epoch = modelEpoch;
         const snapshot = await remote.snapshot({sessionId: target.id});
-        if (!snapshot.ok || current !== target) return;
+        if (!snapshot.ok || current !== target) return false;
         applySnapshot(target, snapshot.value);
         if (epoch !== modelEpoch) void refreshModel(target);
         await loadPath(target, snapshot.value.leaf);
         showUpTo(target, snapshot.value.head);
         void loadBranchPoints(target);
         bump();
+        return true;
+    }
+
+    /**
+     * 重连之后的兜底：断线期间丢了“停止并清空”的 `commandAccepted` 帧，标记不会再被它收掉（`Current.clearing`）。重取读到会话空闲时，
+     * 本窗口点的清空都已了结（要还的话在那批 `inputRemoved` 里，丢了就丢了，列表以重取为准），清掉标记，免得它把之后别的窗口发起的清空当成本窗口的。
+     */
+    async function refreshAfterResync(target: Current): Promise<void> {
+        // 没读到快照时转录器还是旧的，不能凭它判空闲：清空可能正在服务端走着。
+        if (await refresh(target) && current === target && target.transcript.run().status === "idle") target.clearing.clear();
     }
 
     /**
@@ -1321,7 +1332,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             else early.push(frame);
         }, {
             // 重连期间丢的帧不补增量：按现在的快照与路径重建，正在生成的那条从下一个增量接着显示。
-            onResync: () => queueWork(target, () => refresh(target)),
+            onResync: () => queueWork(target, () => refreshAfterResync(target)),
             onEnd: (reason) => {
                 if (current !== target) return;
                 // 服务端换了进程走应用的重新加载页，这里不用再说一遍。

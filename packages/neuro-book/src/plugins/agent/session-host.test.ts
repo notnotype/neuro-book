@@ -4776,6 +4776,7 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
                 return () => gate.resolve();
             },
             failSnapshot: (n: number, code: string) => void failures.set(n, code),
+            snapshotCount: () => snapshots,
             reached: (n: number) => reached.has(n),
             answered: (n: number) => answered.has(n),
             holdWrites() {
@@ -5084,6 +5085,64 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         expect(await window.reconnect()).toMatchObject({ok: true});
         await until("重取后跟上", () => c.state.value.value === "yolo");
     });
+
+    test("重连兜底（conversation.md 输出 49）：断线期间丢了清空的受理帧，重取读到空闲就清掉“停止并清空”的标记；之后别的窗口发起的清空不还话。运行中重连不清", async () => {
+        const w = await world();
+        const {client} = await w.window("ac-clearing-resync");
+        const s = steered(client);
+        // 订阅合同里的 onResync 回调，直接触发：真断线会让还没回包的 abort 失败，那条路的标记本来就收掉了，测不到兜底。
+        const resync = (): void => s.followed().at(-1)!.options!.onResync!();
+        const h = await harness(w, {remote: s.client});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        const id = h.host.sessionId.value!;
+        const words = [{text: "补充一句", delivery: "steer"}, {text: "稍后再发", delivery: "followup"}] as const;
+        const startRun = async (): Promise<ReturnType<typeof endpoint.hold>> => {
+            const hold = endpoint.hold();
+            endpoint.script("回复");
+            h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+            await hold.arrived;
+            await until("运行中", () => h.ctx().run.status === "running");
+            for (const item of words) h.host.act({type: "composer.submit", text: item.text, delivery: item.delivery});
+            await until("都排上", () => h.ctx().composer.queued.length === words.length);
+            return hold;
+        };
+
+        // 点了清空、运行挂在模型请求上时重连：服务端还在跑，重取读到的不是空闲，标记留着，收口后话照常还回输入框。
+        const first = await startRun();
+        h.host.act({type: "composer.stop", clearQueue: true});
+        // 同一条连接上按先后处理：这次快照回来时 `abort` 已在服务端受理。
+        await client.snapshot({sessionId: id});
+        const before = s.snapshotCount();
+        resync();
+        await until("重取读完（运行还在）", () => s.answered(before + 1) || undefined);
+        expect(h.ctx().run.status).not.toBe("idle");
+        first.release();
+        await idle(h);
+        await until("话回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+
+        h.host.act({type: "composer.draftChanged", text: ""});
+        // 再点一次清空，但收口批的帧全丢了，直到重连：标记没被受理帧收掉，重取读到空闲后清掉。
+        const second = await startRun();
+        s.holdFrames();
+        h.host.act({type: "composer.stop", clearQueue: true});
+        second.release();
+        await until("服务端已收口", async () => (await w.service.session(id).snapshot()).status.state === "idle");
+        s.dropFrames();
+        const again = s.snapshotCount();
+        resync();
+        await until("重取读完（已空闲）", () => s.answered(again + 1) || undefined);
+        await idle(h);
+
+        // 标记已清：别的窗口发起的清空（直接在内核上）不再被当成本窗口点的，草稿不动。
+        h.host.act({type: "composer.draftChanged", text: ""});
+        const third = await startRun();
+        const stopping = w.service.session(id).abort({commandId: crypto.randomUUID()});
+        third.release();
+        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
 
     test("重取晚到的旧快照不盖帧带来的新值", async () => {
         const w = await world();
