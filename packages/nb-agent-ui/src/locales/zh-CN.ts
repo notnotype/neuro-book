@@ -405,7 +405,7 @@ export default {
         waitingApproval: "等你批准",
         waitingAnswer: "等你回答",
         announce: {
-            approval: "有 {{count}} 个调用等你批准",
+            approval: "有 {{count}} 个操作等你批准",
             question: "Agent 有问题需要你回答",
             modeSwitch: "Agent 申请切换模式",
         },

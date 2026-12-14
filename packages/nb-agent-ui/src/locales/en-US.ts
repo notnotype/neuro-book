@@ -413,7 +413,7 @@ export default {
         waitingApproval: "Waiting for your approval",
         waitingAnswer: "Waiting for your answer",
         announce: {
-            approval: "{{count}} calls are waiting for your approval",
+            approval: "{{count}} actions are waiting for your approval",
             question: "The agent has a question for you",
             modeSwitch: "The agent is asking to switch modes",
         },

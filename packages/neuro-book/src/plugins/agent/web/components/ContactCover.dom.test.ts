@@ -14,6 +14,7 @@ import ContactCover from "./ContactCover.vue";
 import type {ContactCoverState} from "./ContactCover.vue";
 
 const english = {provide: provideText(testTextPort("en-US", {[AGENT_TEXT_NAMESPACE]: agentCatalogs}))};
+const chinese = {provide: provideText(testTextPort("zh-CN", {[AGENT_TEXT_NAMESPACE]: agentCatalogs}))};
 
 const mounted: Array<{unmount(): void}> = [];
 afterEach(() => {
@@ -21,8 +22,8 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-function show(cover: ContactCoverState, closable = true) {
-    const wrapper = mount(ContactCover, {props: {cover, closable}, global: english, attachTo: document.body});
+function show(cover: ContactCoverState, closable = true, global = english) {
+    const wrapper = mount(ContactCover, {props: {cover, closable}, global, attachTo: document.body});
     mounted.push(wrapper);
     return wrapper;
 }
@@ -42,6 +43,11 @@ describe("盖层的英文界面", () => {
     it("没有模型：正文写出是哪个 bot 要用模型才能回话", () => {
         const wrapper = show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "no-model"}});
         expect(wrapper.get(".contact-cover__body").text()).toBe("Lyra needs a model to reply. Add a provider, then come back here.");
+    });
+
+    it("没有模型（中文）：名字是中文时与后面的字之间没有空格", () => {
+        const wrapper = show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "星璃", step: "no-model"}}, true, chinese);
+        expect(wrapper.get(".contact-cover__body").text()).toBe("星璃要用模型才能回话。添加服务商之后回到这里就能聊。");
     });
 
     it("正在打开、打不开：文字走英文目录", () => {

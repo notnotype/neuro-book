@@ -266,7 +266,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "wizard.submit": {"zh-CN": "提交", "en-US": "Submit"},
     "wizard.waitingApproval": {"zh-CN": "等你批准", "en-US": "Waiting for your approval"},
     "wizard.waitingAnswer": {"zh-CN": "等你回答", "en-US": "Waiting for your answer"},
-    "wizard.announce.approval": {"zh-CN": "有 {count} 个调用等你批准", "en-US": "{count} calls are waiting for your approval"},
+    "wizard.announce.approval": {"zh-CN": "有 {count} 个操作等你批准", "en-US": "{count} actions are waiting for your approval"},
     "wizard.announce.question": {"zh-CN": "Agent 有问题需要你回答", "en-US": "The agent has a question for you"},
     "wizard.announce.modeSwitch": {"zh-CN": "Agent 申请切换模式", "en-US": "The agent is asking to switch modes"},
     "wizard.approval.edit": {"zh-CN": "修改文件", "en-US": "Edit file"},
