@@ -443,7 +443,11 @@ function bare(message: UserMessageView): boolean {
 }
 
 /* Profile 名是用户可改的，可能很长：角色名先让位（单行省略、悬停给全名），不挤掉右端的模型标签与操作条。 */
+/* 头部不够宽时先收缩模型标签，名字几乎不让位；标签收到 48px 之后还不够，名字才省略。不够的宽度按各自的 flex-shrink 乘基准宽度
+   分摊，两个都取 1 会让只有几个字的名字也被一起省略。所以标签取 100、名字取 1，而不是名字取 0.01：标签冻结在最小宽度之后，
+   名字是唯一还能收缩的项，它的 flex-shrink 之和小于 1 时 Chrome 只分给它这个比例的不足（实测长名字撑破头部）。 */
 .acv-role {
+    flex-shrink: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -473,7 +477,7 @@ function bare(message: UserMessageView): boolean {
 
 /* 模型名可能很长，窄屏时先让它截断，但至少露出开头几个字。 */
 .acv-badge--model {
-    flex-shrink: 1;
+    flex-shrink: 100;
     min-width: 48px;
     max-width: 120px;
     overflow: hidden;

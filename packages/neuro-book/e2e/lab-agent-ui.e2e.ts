@@ -457,6 +457,24 @@ test.describe("对话视图的消息流", () => {
         expect(measured).toEqual({ellipsized: true, headOverflows: false, modelInside: true, actionsInside: true});
     });
 
+    test("角色行：头部很紧时模型标签先收缩，短岗位名“星璃”完整显示、不被省略", async ({page}) => {
+        // 390 宽与更窄的头部各量一次：名字的内容宽度不超过它的盒宽（没被省略），模型标签才是被收缩的那个，头部不溢出。
+        for (const viewport of ["390x844", "220x700"] as const) {
+            await openScene(page, "AgentConversationView", "role-row-short-name-long-model", viewport);
+            const head = stage(page).locator('[data-role="assistant"] .acv-message__head');
+            const measured = await head.evaluate((element) => {
+                const role = element.querySelector(".acv-role") as HTMLElement;
+                const model = element.querySelector(".acv-badge--model") as HTMLElement;
+                return {
+                    roleShown: role.scrollWidth <= role.clientWidth,
+                    modelShrunk: model.scrollWidth > model.clientWidth,
+                    headOverflows: element.scrollWidth > element.clientWidth,
+                };
+            });
+            expect(measured, viewport).toEqual({roleShown: true, modelShrunk: true, headOverflows: false});
+        }
+    });
+
     test("bot 档第一屏（验收 57、58）：头像、名字与起手式，没有最近对话；岗位不可用时起手式不可点；头像读不出来退回徽章", async ({page}) => {
         await openScene(page, "AgentConversationView", "bot-welcome", "390x844");
         const welcome = stage(page).locator("[data-agent-welcome]");
