@@ -6,11 +6,12 @@
 
 | 文件 | 改什么 |
 |---|---|
-| `docs/specs/agent/conversation.md` | 输出 6、47、48、50：叫法按待确认 1 的结果（补充说明、稍后发送、待发消息）；输出 49：清空成功（`abort` 返回 `aborted: true`）后，点下去那一刻缓冲区里用户自己的话（就绪与暂停，按缓冲区顺序）接进输入框草稿，别的发出者的话直接清掉；已知限制两条（点击与登记停止之间的毫秒窗口、附件不随文字回来）；输出 72：“开着的对话”不含有归属的会话树，与 `agent/sessions.md` 输出 25 同一规则；验收新增 25（停止并清空后话回到输入框）、26（继续后的用时不含空档）、27（开着的不含主对话）；验收 8 末句补“话回到输入框” |
-| `docs/specs/ui/agent-conversation-view.md` | 分轮视图错误与被停止一条（约 264、322 行）：被停止只在末尾写一次，角色行不写标签；角色行一条（约 255 行）的“状态”注明被停止不在其中；“输入框与待处理区”的排队区、头行、占位、停止的第二个选项（约 347–352 行）与 `interaction.stopClearing` 的说明（约 118 行）改叫法；轮末汇总（约 45、278 行）写明用时口径：这一轮各次运行自己跑的时间之和，运行之间的空档（出错、停止、中断之后到继续之间）不计，仍按消息开始时间近似；验收 39 改菜单名，新增验收 54（被停止只写一次）、55（叫法、占位、头行）、56（用时扣除空档） |
+| `docs/specs/agent/conversation.md` | 输出 6（58 行）、47（132）、48（133）、50（135，含表格 137、144 行）、51（148）、子会话行（127）与验收 5（314）、8（317）：叫法按开发者 2026-12-14 的决定（补充说明不变，“排队”改“稍后发送”，“插话”写“补充说明”，合起来叫“待发消息”，列表叫“待发消息列表”；设置三项名同 design.md 的 S2 表）；输出 49：清空成功（`abort` 返回 `aborted: true`）后，点下去那一刻缓冲区里用户自己的话（就绪与暂停，按缓冲区顺序）接进输入框草稿，别的发出者的话直接清掉；已知限制两条（点击与登记停止之间的毫秒窗口、附件不随文字回来）；输出 72：“开着的对话”不含有归属的会话树，与 `agent/sessions.md` 输出 25 同一规则；验收新增 25（停止并清空后话回到输入框）、26（继续后的用时不含空档）、27（开着的不含主对话）；验收 8 末句补“话回到输入框” |
+| `docs/specs/ui/agent-conversation-view.md` | 分轮视图错误与被停止一条（约 264、322 行）：被停止只在末尾写一次，角色行不写标签；角色行一条（约 255 行）的“状态”注明被停止不在其中；“输入框与待处理区”的待发消息列表、头行、占位、停止的第二个选项（349–352、355、356、357 行）与 `interaction.stopClearing`、`composer` 字段的说明（118、129 行）、发送的叫法（327、376、450 行）、验收 11（515）、23（527）、38（543）、39（544）、40（545）改叫法；轮末汇总（约 45、278 行）写明用时口径：这一轮各次运行自己跑的时间之和，运行之间的空档（出错、停止、中断之后到继续之间）不计，仍按消息开始时间近似；验收 39 改菜单名，新增验收 54（被停止只写一次）、55（叫法、占位、头行）、56（用时扣除空档） |
 | `docs/specs/workbench/files-explorer.md` | 会话视图“范围”一条（约 213 行）：“开着的”不含有归属的会话树；验收 41 附近新增验收 44 |
 | `docs/specs/agent/sessions.md` | 输出 25 末尾加一句：同一规则也用于资源管理器“开着的” |
-| 组件文档 | `AgentConversationTurn.md:16、20`、`AgentQueuedMessages.md`（头行、标签、别名保留）、`AgentConversationComposer.md`（占位、停止的第二个选项） |
+| `docs/specs/bots/schedule.md` | 输出 20（164 行）“排队区与消息流里”改“待发消息列表与消息流里” |
+| 组件文档 | `AgentConversationTurn.md:16、20`（S1）；叫法一栏（S2）的位置清单见 [design.md](design.md) 的 S2 一节：`AgentQueuedMessages.md`（头行、标签、别名保留并加“待发消息”）、`AgentConversationComposer.md`（占位、停止的第二个选项、投递方式）、`AgentConversationView.md`、`vue/README.md`、`AgentNoticeCard.md` |
 | `CHANGELOG.md`（[Unreleased]） | neuro-book：停止并清空把待发消息放回输入框、会话视图不列主对话、续跑用时；nb-agent-ui：被停止只写一次、待发消息的叫法、用时口径 |
 
 不改：`harness/runtime.md`、`harness/session.md`（内核合同不动）；`bots/*`（bot 档只是用同一套视图）。
@@ -22,17 +23,17 @@
 - **ui 56**：Given 一轮里依次有第一次运行（出错或被停止）、一段空档、接着跑的第二次运行，When 显示用时，Then 用时是两次运行各自的时间之和，不含空档；Given 空档之后用户打的是新话（新的一轮），Then 新一轮的用时不扣。
 - **conversation 25**：Given 运行中排了补充说明与稍后发送各一条，When 在停止菜单选“停止并清空待发消息”，Then 运行停止、列表清空，两条的文字依次回到输入框草稿；Given 输入框里已有字，Then 接在后面；Given 菜单项选中时 `abort` 失败，Then 草稿不动。
 - **conversation 26**：Given 出错或被停止或进程重启之后用户点继续，Then 继续那一次运行的回复的用时不含点继续之前的等待。
-- **conversation 27 与 explorer 44**：Given bot 的主对话在右栏画着，When 看会话视图“开着的”，Then 没有它，也没有它派的子会话；“新对话”照常；普通会话画着时仍在；切到“全部”结果不变。
+- **conversation 27 与 explorer 44**：Given bot 的主对话在右栏画着，When 看会话视图“开着的”，Then 没有它，也没有它派的子会话；“新对话”照常；普通会话画着时仍在；切到“全部”结果不变；Given 当前对话就是主对话，Then 会话视图没有“当前”那一行、跟随当前对话不滚动也不报错，当前对话的状态（`focusedSession`）与消息视图不受影响。
 
 ## 3. 验收映射
 
 | 编号 | 测试 | 要点 |
 |---|---|---|
 | ui 54 | `AgentConversationTurn` 的 dom 测试（新增用例）；`agent-conversation.e2e.ts` 的停止那条加计数断言 | 被停止的一轮 `getByText("已停止")` 恰一个；出错的一轮不变 |
-| ui 55 | `AgentConversationComposer.dom.test.ts`、`AgentQueuedMessages.dom.test.ts` 改字面量并加占位、头行用例；`locales.test.ts` 加“两种语言都不再出现旧叫法”断言；`lab-agent-ui.e2e.ts` 英文场景 390 宽头行仍露出“继续”；`agent-conversation.e2e.ts` 验收 8 改菜单名 | |
+| ui 55 | `AgentConversationComposer.dom.test.ts`、`AgentQueuedMessages.dom.test.ts`、`AgentConversationView.dom.test.ts` 改字面量（行号见 design.md S2）并加占位、头行用例；`locales.test.ts` 钉住新词（含现在没钉的几个键）并加“两种语言的用户可见目录都不再出现旧叫法”断言；`agent/shared/settings.test.ts` 三项名；`lab-agent-ui.e2e.ts` 英文场景 390 宽头行仍露出“继续”；`agent-conversation.e2e.ts` 验收 8 改菜单名 | |
 | ui 56、conversation 26 | `kernel-transcript.test.ts`（真实内核、可注入时钟，三条路径：出错后继续、停止后继续、重启后继续；跟帧与按路径重建一致）；`conversation-turns.test.ts`（合成消息：带 `idleBeforeMs` 的扣除、扣到不小于 0、新话不扣） | 重启那条要真实地关会话再开 |
 | conversation 25、输出 49 | `session-host.test.ts` 新增（真实内核，`world()`）：运行中一条补充说明加一条稍后发送，`composer.stop{clearQueue:true}` 后草稿等于两条文字；已有草稿时接在后面；提醒类条目不还；不带 `clearQueue` 的停止不动草稿；清空失败（`abort` 被拒）不动草稿；用户已切会话时写进那个会话的存着的草稿。`agent-conversation.e2e.ts` 验收 8 末段：点菜单后输入框里是“要清掉的”，焦点在输入框 | |
-| conversation 27、explorer 44 | 新增 `explorer-conversations.test.ts` 测 `withoutOwned`（有归属、归属的子会话、未知先显示、读到后收起、读不到头当没有）；`bots-chat.e2e.ts` 加一条：主对话开着时会话视图“开着的”里没有它、普通会话仍在；`files-explorer-sessions.e2e.ts` 回归 | 要用真实的归属表读取，不用只返回固定值的替身 |
+| conversation 27、explorer 44 | 新增 `explorer-conversations.test.ts` 测 `withoutOwned`（有归属、归属的子会话、未知先显示、读到后收起、读不到头当没有、当前对话是主对话时来源仍给出其余项且不抛错）；`bots-chat.e2e.ts` 加一条：主对话开着时会话视图“开着的”里没有它、普通会话仍在；`files-explorer-sessions.e2e.ts` 回归 | 要用真实的归属表读取，不用只返回固定值的替身 |
 
 ## 4. 变异检查
 

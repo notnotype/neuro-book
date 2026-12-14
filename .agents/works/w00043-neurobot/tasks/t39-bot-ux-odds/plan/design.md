@@ -9,7 +9,7 @@
 | 改动 | 性质 | 需要稿？ |
 |---|---|---|
 | S1 去掉被停止时的角色行标签 | 删一处重复文字，末尾那一行是现有的 | 否 |
-| S2 叫法、占位、头行文字 | 只换文字；叫法本身是待确认 1，不是版式问题 | 否（词由开发者定，不用图） |
+| S2 叫法、占位、头行文字 | 只换文字；词已由开发者 2026-12-14 定，不是版式问题 | 否（不用图） |
 | S3 清空后文字回到输入框 | 输入框内容变化，没有新控件 | 否 |
 | S4 用时口径 | 数字变小，没有界面变化 | 否 |
 | S5 列表少一行 | 少一行；行离开用资源管理器已有的列表过渡 | 否 |
@@ -32,34 +32,69 @@
 
 ## S2 叫法统一
 
-现状（nb-agent-ui 的 `locales/zh-CN.ts`，英文在 `en-US.ts`）：
+开发者 2026-12-14 定（plan.md Context 的名词表）：补充说明不变；Ctrl/⌘+回车发的改叫“稍后发送”；两种合起来叫“待发消息”。英文：补充说明 Add note（发送键）与 Note（列表标签）不变；稍后发送 Send later；待发消息 pending messages。只改文案，不加解释文字。
 
-- 补充说明：`step.steer`（`:120`）、`composer.sendRunning`（`:198`）、`composer.queued.steer`（`:263`）、占位 `placeholderRunning`、`placeholderRunningSteer`（`:175-176`）。
-- 排队：`composer.sendQueued`（`:199`）、`composer.queued.followup`（`:264`）、`placeholderRunning`、`placeholderRunningQueue`（`:177`）。
-- 总称：`composer.queued.label`“排队中的消息”（`:262`，读屏名）、`composer.stopClearing`“停止并清空排队（{{count}} 条）”（`:187`）、`composer.placeholderHeld`“按回车继续排队的话，或输入新消息一起发”（`:180`）、`placeholderResumeHeld`、`placeholderResumeHeldError`（`:181`、`:185`）里的“排队的话已暂停”、`composer.queued.held`“已暂停 {{count}} 条”（`:275`）。
-- neuro-book：`agent/locales/zh-CN.json:113-122` 的“继续时怎么发留着的话”与两个选项“保留原插话与排队”“按排队顺序”；英文同目录。
+### 文案键（改什么、从什么到什么）
 
-设计（按待确认 1 的推荐 A；选别的方案只换下表右列）：
+nb-agent-ui 的 `src/locales/zh-CN.ts` 与 `en-US.ts`（行号是 master 当日的，中文行/英文行）：
 
-| 键 | 现在 | 改成 |
-|---|---|---|
-| `composer.sendQueued`、`composer.queued.followup` | 排队 | 稍后发送 |
-| `composer.placeholderRunning` | 回车补充说明，Ctrl+回车排队 | 回车补充说明，Ctrl+回车稍后发送 |
-| `composer.placeholderRunningQueue` | 回车排队，运行结束后发送 | 回车稍后发送，运行结束后发出 |
-| `composer.stopClearing` | 停止并清空排队（N 条） | 停止并清空待发消息（N 条） |
-| `composer.queued.label` | 排队中的消息 | 待发消息 |
-| `composer.queued.held` | 已暂停 N 条 | 已暂停 N 条待发消息 |
-| `composer.placeholderHeld` | 按回车继续排队的话，或输入新消息一起发 | 按回车发出暂停的待发消息，或输入新消息一起发 |
-| `placeholderResumeHeld`、`placeholderResumeHeldError` | …排队的话已暂停… | …待发消息已暂停… |
-| 设置 `resumeMode` 的两个选项与描述 | 保留原插话与排队；按排队顺序；排队区里留着的话 | 保留原补充说明与稍后发送；按先后逐条发送；待发消息里留着的话 |
+| 键 | 行 | 中文：现在 → 改成 | 英文：现在 → 改成 |
+|---|---|---|---|
+| `composer.placeholderRunning` | 175 / 184 | 回车补充说明，Ctrl+回车排队 → 回车补充说明，Ctrl+回车稍后发送 | Enter to add a note, Ctrl+Enter to queue → Enter to add a note, Ctrl+Enter to send later |
+| `composer.placeholderRunningQueue` | 177 / 186 | 回车排队，运行结束后发送 → 回车稍后发送，运行结束后发出 | Enter to queue until the run ends → Enter to send later, after the run ends |
+| `composer.placeholderHeld` | 180 / 189 | 按回车继续排队的话，或输入新消息一起发 → 按回车发出暂停的待发消息，或输入新消息一起发 | Enter sends the paused messages; or add one → Enter sends the pending messages; or add one |
+| `composer.placeholderResumeHeld` | 181 / 190 | 上次运行已中断，排队的话已暂停。按回车继续 → 上次运行已中断，待发消息已暂停。按回车继续 | Interrupted, messages paused. Enter to continue → Interrupted, pending messages paused. Enter to continue |
+| `composer.placeholderResumeHeldError` | 185 / 194 | 上一轮出错了，排队的话已暂停。按回车继续 → 上一轮出错了，待发消息已暂停。按回车继续 | The last turn failed and your queued messages are paused. Press Enter to continue → The last turn failed and your pending messages are paused. Press Enter to continue |
+| `composer.stopClearing` | 187 / 196 | 停止并清空排队（{{count}} 条） → 停止并清空待发消息（{{count}} 条） | Stop and clear the queue ({{count}}) → Stop and clear pending messages ({{count}}) |
+| `composer.sendQueued`（只许稍后发送时的发送键标题） | 199 / 208 | 排队 → 稍后发送 | Queue → Send later |
+| `composer.queued.label`（列表的读屏名） | 262 / 270 | 排队中的消息 → 待发消息 | Queued messages → Pending messages |
+| `composer.queued.followup`（行标签） | 264 / 272 | 排队 → 稍后发送 | Queued → Send later |
+| `composer.queued.held`（头行） | 267 / 275 | 已暂停 {{count}} 条 → 已暂停 {{count}} 条待发消息 | `{{count}} paused` → 拆成 `held_one`：`{{count}} pending message paused`、`held_other`：`{{count}} pending messages paused`（英文带数量的键写 `_one`、`_other`，见 `en-US.ts` 首行注释） |
 
-不改：`delivery: "steer" | "followup"` 与 `composer.stop{clearQueue}` 等 action 与字段名、`data-queued="steer|followup"` 属性、`aliases`（`AgentQueuedMessages.md` 的别名保留“排队消息”“排队区”供检索）。
+不改的键：`step.steer`（120 / 123）、`composer.placeholderRunningSteer`、`composer.sendRunning`（补充说明 / Add note）、`composer.queued.steer`（补充说明 / Note）、`composer.queued.heldItem`（已暂停：{{text}}）、`composer.sendAfterRun`（运行结束后发送）。
 
-英文同步：Add note、Send later、pending messages（现有 `stopClearing: "Stop and clear the queue ({{count}})"`、`held: "{{count}} paused"` 一并改）。头行与占位在 390 宽要放得下：头行原因先截断、“继续”保留，是现有规则；改完头行文字更长，S2 要在 Lab 的英文场景与 390 宽截图里核对头行没有被挤掉“继续”（`ui-development` 第三节第 7 条）。
+neuro-book agent 插件的 `src/plugins/agent/locales/zh-CN.json` 与 `en-US.json`（两个文件行号相同）：
 
-P4 的复核：探针（[evidences/stop-probe.txt](../evidences/stop-probe.txt)）里停止后待发消息都是暂停，`continuable()` 为 null，所以占位走 `placeholderHeld`，这一句的词是问题所在；继续之后待发消息为空，占位回到普通。报告里“继续完成之后占位仍旧”没复现。S2 写一条组件测试：有暂停的话时占位是上面那句，暂停清空后（宿主给空的 `queued`、`resume` 为 null）回到“输入消息，回车发送”。测试过了就不追；真的复现再回头查，不预先猜原因。
+| 键 | 行 | 中文：现在 → 改成 | 英文：现在 → 改成 |
+|---|---|---|---|
+| `resumeMode.title` | 112 | 继续时怎么发留着的话 → 继续时怎么发暂停的待发消息 | Sending held messages when you continue → Sending paused messages when you continue |
+| `resumeMode.description` | 113 | 停下或出错后排队区里留着的话，点继续或回车时怎么发 → 停下或出错后暂停的待发消息，点继续或回车时怎么发 | How messages paused in the queue after a stop or an error are sent when you press Continue or Enter → How pending messages paused after a stop or an error are sent when you press Continue or Enter |
+| `resumeMode.choices.keep.title` | 119 | 保留原插话与排队 → 保留原补充说明与稍后发送 | Keep steers and queued messages as they were → Keep notes and send-later messages as they were |
+| `resumeMode.choices.followups.title` | 122 | 按排队顺序 → 按先后逐条发送 | Send in queue order → Send one by one, in order |
+| `tasks` 分组里会话状态文字的 `held` 一档（与 `replying`、`approval`、`question` 并列） | 960 | 有留着的话等你放行 → 有暂停的待发消息等你放行 | Held messages waiting for you to release → Paused pending messages waiting for you to release |
+| 留着的原因 `held.idle` | 470 | 空闲时排的 → 空闲时发的 | Queued while idle → Sent while idle |
 
-按字面量搜全仓再改：`排队`、`补充说明`、`停止并清空`、`已暂停`、`排队的话`，范围是 `packages/nb-agent-ui`、`packages/neuro-book/src/plugins/agent`、`packages/neuro-book/src/plugins/lab`、`packages/neuro-book/e2e`、`docs/specs`。已知有字面量的测试：`AgentConversationComposer.dom.test.ts:652-695`、`AgentQueuedMessages.dom.test.ts`、`session-host.test.ts`、`agent-conversation.e2e.ts:542-575`、`lab-agent-ui.e2e.ts:612-627`。
+`resumeMode.choices.merge.title`（合并一起发）不改。`agent/shared/settings.ts` 里的设置键与取值（`"merge" | "keep" | "followups"`）不改。
+
+### 要一起改的字面量（文件:行，master 当日）
+
+Spec（先改 Spec 再实施，清单与每句改法见 [spec-and-tests.md](spec-and-tests.md) 第 1 节）：`agent/conversation.md` 58、127、132、133、134、135、137、144、148、314、317；`ui/agent-conversation-view.md` 118、129、327、349、350、351、352、355、356、357、363、376、450、515、527、543、544、545；`bots/schedule.md` 164。
+
+组件同名 `.md` 与说明（界面叙述改叫法，别名保留旧词供检索）：`AgentQueuedMessages.md` 3（别名保留“排队消息”“排队区”，另加“待发消息”）、8、12、14、15、50；`AgentConversationComposer.md` 8、14、16、31、32、34、82、83、85、93（先逐行读再改：“允许排队时”这类讲投递方式的写“允许稍后发送时”，字段名 `canQueue`、`followup` 不改）；`AgentConversationView.md` 155；`vue/README.md` 13；`AgentNoticeCard.md` 14。
+
+nb-agent-ui 测试：
+
+- `locales.test.ts`：125、127、131、183、185 改成新词；另把没钉的 `composer.placeholderHeld`、`placeholderResumeHeld`、`placeholderResumeHeldError`、`composer.stopClearing`、`composer.queued.held`（英文的 `_one`、`_other` 两条）钉上；再加一条“两种语言的用户可见目录里不含‘排队’与 queue（键名除外）”的断言。
+- `AgentConversationComposer.dom.test.ts`：553、562、584、627 的占位字面量，652、659 的停止菜单名“停止并清空排队（N 条）”。
+- `AgentQueuedMessages.dom.test.ts`：45 的用例名、48 的标签期望（`["补充说明", "排队", "日程"]` 改成 `["补充说明", "稍后发送", "日程"]`）、55、57、97 的“已暂停 N 条”改成“已暂停 N 条待发消息”。
+- `AgentConversationView.dom.test.ts`：668、674（只许排队时发送键标题写“排队”改“稍后发送”）。
+
+neuro-book：
+
+- `agent/shared/settings.test.ts`：23、28 的三项名（`["合并一起发", "保留原补充说明与稍后发送", "按先后逐条发送"]`）。
+- `agent/session-host.test.ts`：298、361、370、392、432、462 里的描述与等待提示用了旧词，不影响断言，S2 顺手改，S3 在 432 附近加新用例。
+- e2e：`agent-conversation.e2e.ts` 506 的用例名、524 与 554 的“已暂停 N 条”（改成“已暂停 N 条待发消息”）、525 的占位正则（`上次运行已中断，排队的话已暂停` 改成 `上次运行已中断，待发消息已暂停`）、542 的用例名、574 的菜单名（`停止并清空待发消息（1 条）`）；`lab-agent-ui.e2e.ts` 305、597、612 的用例名，620 与 627 的菜单名（`停止并清空待发消息（2 条）`），642 的 `3 paused`（改成 `3 pending messages paused`）。
+- Lab 场景标签（只开发者看）：`composer.scenes.ts` 44、55、217，`view.scenes.ts` 401 里的“排队”改“待发消息”或“稍后发送”（按上下文：说两种合起来用“待发消息”，只说第二种用“稍后发送”）；Lab 固件注释里的“排队”不动。
+
+不改：`composer-actions.ts` 与各处代码注释里的“排队”“排队区”“留着的话”（理由见 plan.md 的名词表后一段）；`nb-agent-ui/README.md` 132 的 `canQueue`；已接受提案里的旧叫法。
+
+### 头行与占位放得下
+
+头行文字变长（多了“待发消息”），S2 要在 Lab 的英文场景（`view.scenes.ts` 503 的“留着的话（英文）”）与 390 宽截图里核对原因先截断、“继续”仍完整露出（`ui-development` 第三节第 7 条；现有规则是原因先截断、“继续”保留）。占位的新句子比旧句子长约三个字，单行占位放不下时省略号，沿用现有的“占位文字比宽度长：单行，不折行”场景（`index.ts` 257）看一眼。
+
+### P4 的复核
+
+探针（[evidences/stop-probe.txt](../evidences/stop-probe.txt)）里停止后待发消息都是暂停，`continuable()` 为 null，所以占位走 `placeholderHeld`，这一句的词是问题所在；继续之后待发消息为空，占位回到普通。报告里“继续完成之后占位仍旧”没复现。S2 写一条组件测试：有暂停的话时占位是上面那句，暂停清空后（宿主给空的 `queued`、`resume` 为 null）回到“输入消息，回车发送”。测试过了就不追；真的复现再回头查，不预先猜原因。
 
 ## S3 停止并清空把话还回来
 

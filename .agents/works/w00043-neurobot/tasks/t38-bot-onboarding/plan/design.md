@@ -23,28 +23,23 @@
 6. `AgentConversationHead.vue`：`ContactCover` 盖住期间头部显示 partner 替身（头像加名字），封面撤掉后过渡到正常标题。过渡用现有淡入时长，减弱动效时直接切换。
 7. 星璃联系人卡：`MessagesHost.vue` 的未选联系人通用首屏里加一张卡，点击等价于点联系人列表里的星璃。不进 bot 档。
 
+头像稿：S2 的评审板里同时出“助手”的中性简笔头像（开发者 2026-12-14 定名“助手”并配简笔头像），定稿后交 S4 入库。
+
 数据流：owner provider → `identity` → ctx.partner → Head 与 Welcome；没有第二份存储。
 
-## S3 桌面猫入口（P1）
-
-- `DeskCompanion.vue`：悬停时把 `NeuroBookMood` 切到 `idea`（已有心情），并出一句气泡；离开后回原心情。气泡文案进 locales，不解释内部处理，只说“聊聊？”这类邀请。
-- 问候气泡：`contact.sessionId === null` 且本机未关闭过。“关闭过”存在用户级设置里（沿用 `DeskCompanion` 已使用的持久化方式，待实现时核对具体键位）；点开对话或点关都算关闭。
-- `ShelfDesk.vue` 的 `companion` 槽不改；气泡画在 DeskCompanion 内部，不占布局流。
-- 不改小猫形象：它是 t03 第 22 条批准的 星璃 小猫形态，与头像不一致是设计。
-
-## S4 模型接入（P4）
+## S3 模型接入（P4）
 
 1. 模板：`nb-models/src/core/templates.ts` 加“本地服务”模板（OpenAI 兼容协议，`baseUrl` 预填 `http://localhost:11434/v1`，无密钥）。`settings-spec.ts:41` 与 `shapes.ts:19` 的空白模板规则不动：本地服务是一个具名模板，不是空白模板，所以不受“空白模板要密钥”约束（待实现时核对 `addProvider` 在 `core.ts` 约 863 行对无密钥模板的校验）。
 2. 搜索：`AddProviderDialog.vue:71` 的 `matches()` 增加提示语与分组名；用现有的 `Template` 字段，不加新字段。
 3. 窗口字段：`nb-harness/src/models/listing.ts` 约 242-269 行为 vLLM 与 LM Studio 读各自返回里的上下文窗口字段；读不到仍留空，不猜。字段名要拿真实服务的返回核对，核对不到的源记为已知限制，不写进去。
-4. 添加后启用：添加成功后把列出的模型默认启用；由 `core.ts` 的 `addProvider` 返回值带回已启用列表，UI 不再逼用户进编辑对话框。
-5. 角色绑定：见待确认 Q1。推荐做法是服务端在四槽全空时绑 main，并在结果里返回“绑了哪个槽”，反馈条据此显示。
-6. 反馈条：添加成功后在供应商页顶部滑入一条结果（已启用几个模型、是否绑了 main），数秒后淡出或手动关；减弱动效时直接出现。需要静态稿。
+4. 添加后启用：添加成功后把列出的模型默认启用，用户不必再进编辑对话框；在 `core.ts` 的 `addProvider` 内完成，返回值与 UI 不新增字段，也不加反馈条（供应商页本来就显示各模型的启用状态）。
+5. 不绑角色：添加后四个角色保持原样，不由添加流程写入（开发者 2026-12-14 定）。
+6. 先搜仓库里断言“添加后模型未启用”的单测与 e2e，一起改成新行为。
 
-## S5 通用预设（P6）
+## S4 通用预设（P6）
 
-- 新建 `bots/backend/profile.ts` 旁的 `general` Profile，id `nbook.bots.general`，隐藏（不进 Profile 选择器）；提示词不含“写作助手”与写作段。因为模型不能自己知道 bot 的名字，persona 模板带名字占位，由预设声明里的名字填。
-- `bots/plugin.ts:27` 的 descriptor 里在 lyra 之后加一条预设：`{name: "助手", avatar: "general/avatar.webp", profile: "nbook.bots.general", persona: "general/persona.md"}`（名字与头像待 Q3）。
+- 新建 `bots/backend/profile.ts` 旁的 `general` Profile，id `nbook.bots.general`，隐藏（不进 Profile 选择器）；不改写作助手的提示词与 `COMPANION`；提示词不含“写作助手”与写作段。因为模型不能自己知道 bot 的名字，persona 模板带名字占位，由预设声明里的名字填。
+- `bots/plugin.ts:27` 的 descriptor 里在 lyra 之后加一条预设：`{name: "助手", avatar: "general/avatar.webp", profile: "nbook.bots.general", persona: "general/persona.md"}`；头像是中性简笔头像，取 S2 评审板上开发者选定的那张。
 - 内置资源放进 `bots/backend/builtin/`，`scripts/pack-app.ts` 已复制整个 builtin 目录（280-281 行，已核实），不用改脚本，但打包产物里要核对含新文件。
 - 记忆引导块 `memory_guide` 对通用预设同样生效（它挂在 `nbook.bots.memory` 扩展上，不绑岗位）。
 - `NewBotDialog.vue` 的预设卡列表读 `bots.presets` 贡献，新增预设自动出现；不加新 UI。
@@ -52,4 +47,4 @@
 
 ## 界面静态稿范围
 
-只出三张：bot 首屏加头部替身（含联系人卡）、桌面猫悬停与问候气泡、模型添加结果反馈条。其余沿用现有组件，不出稿。静态稿从现有组件截图起步，不另起样式；评审板按 design-review 发布，答复读 values、note 与 comments。
+只出一张评审板：bot 首屏加头部替身（含联系人卡），并在同一板里出“助手”的简笔头像候选。桌面猫与模型添加反馈条都不出稿（前者移出本 Task，后者不做）；其余沿用现有组件。静态稿从现有组件截图起步，不另起样式；评审板按 design-review 发布，答复读 values、note 与 comments。
