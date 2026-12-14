@@ -18,6 +18,7 @@ import {newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {sessionsEmpty, sessionsView, setSessionScope, shownSessions} from "./support/sessions-view";
+import {expandSection} from "./support/explorer";
 
 let tmp = "";
 let server: ProductServer;
