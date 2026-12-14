@@ -155,6 +155,27 @@ describe("本机服务：窗口与添加不绑角色（service.md 输出 28、29
         expect(roles()).toEqual(before);
     });
 
+    it("验收 9 的原句：三个不带类型的模型、一个带 max_model_len，添加“本机服务”（不设密钥）后三个都加入，带窗口的启用、另两个不启用，各角色的绑定不变（全空仍全空）；改回默认认证并设密钥后列表请求带 Authorization", async () => {
+        const local = endpoint(models({id: "qwen3:8b", max_model_len: 32_768}, {id: "llama3.2:3b"}, {id: "gemma3:4b"}));
+        const {core, call, rows, provider, settled} = await start();
+        const roles = () => core.service.snapshot().roles.map((role) => [role.id, role.model]);
+        const before = roles();
+        expect(before.every(([, model]) => model === null)).toBe(true);
+        const result = await call("addProvider", {template: "blank-local", name: "本机服务", baseUrl: local.baseUrl});
+        if (!result.ok) throw new Error(`addProvider: ${result.code}`);
+        const id = result.value.id;
+        await settled(id);
+        expect(provider(id)).toMatchObject({key: {kind: "keyless"}});
+        expect(local.seen[0]).toEqual({path: "/v1/models", authorization: null, team: null});
+        expect((await rows(id)).map((row) => [row.id, row.enabled]).sort()).toEqual([["gemma3:4b", false], ["llama3.2:3b", false], ["qwen3:8b", true]]);
+        expect(roles()).toEqual(before);
+
+        expect(await call("updateProvider", {id, patch: {auth: "default"}})).toMatchObject({ok: true});
+        expect(await call("setKey", {provider: id, value: "sk-local-0003"})).toMatchObject({ok: true});
+        await settled(id);
+        expect(local.seen.at(-1)).toEqual({path: "/v1/models", authorization: "Bearer sk-local-0003", team: null});
+    });
+
     it("已绑定的角色添加服务商后不变", async () => {
         const local = endpoint(models({id: "served-a", max_model_len: 32_768}));
         const provider: StoredProvider = {id: "home", uid: "uid-home", template: "blank-openai", name: "Home", baseUrl: local.baseUrl, auth: "none", followSource: false, excluded: [], models: [{id: "m", enabled: true, contextWindow: 8000, origin: "manual"}]} as StoredProvider;
