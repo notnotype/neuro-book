@@ -76,25 +76,33 @@ async function send(page: Page, text: string): Promise<void> {
     await page.keyboard.press("Enter");
 }
 
-// 要排在说过话的用例之前：星璃的主对话还没有消息时才有第一屏（conversation.md 输出 75、验收 28）。
-test("bot 的第一屏：还没说过话的星璃是头像、名字与她自己的起手式，没有最近对话；发一句话后第一屏消失，助手一侧的角色行写岗位名", async ({page}) => {
-    await openBot(page);
+// 自己建一个没说过话的 bot（默认预设“星璃”）：不依赖别的用例有没有让星璃说过话，失败重试也还是一个没说过话的 bot。
+// conversation.md 输出 75、验收 28；helper 的定义在文件后半，用例运行时都已就绪。
+test("bot 的第一屏：还没说过话的 bot 是头像、名字与她自己的起手式，没有最近对话；点起手式只填进输入框；发一句话后第一屏消失，助手一侧的角色行写岗位名", async ({browser}) => {
+    const context = await newWindowContext(browser);
+    const settingsPage = await context.newPage();
+    await openWorkbench(settingsPage);
+    await openBotSettings(settingsPage);
+    const botId = await createBot(settingsPage);
+    const page = await context.newPage();
+    await openWorkbench(page);
+    await stripContact(page, keyOf(botId)).click();
+    await expect(input(page)).toBeVisible();
     const welcome = chat(page).locator("[data-agent-welcome]");
     await expect(welcome.locator("h2")).toHaveText("星璃");
     const avatar = welcome.locator("[data-welcome-avatar]");
     await expect(avatar).toBeVisible();
     await expect.poll(() => avatar.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await expect(welcome.locator("[data-welcome-recent], [data-welcome-session], [data-welcome-all]")).toHaveCount(0);
-    // 起手式（岗位声明里有时）点了只填进输入框、不发出。
+    // 星璃的岗位声明了三条起手式（Profile 目录晚到时先是空的）：等到三条再点，点了只填进输入框、不发出。
     const starters = welcome.locator("[data-welcome-starter]");
-    if (await starters.count() > 0) {
-        const text = (await starters.first().locator(".acv-welcome__starter-text").textContent())!;
-        await starters.first().click();
-        await expect(input(page)).toContainText(text);
-        await expect(chat(page).locator("[data-role='user']")).toHaveCount(0);
-        await input(page).press("ControlOrMeta+a");
-        await page.keyboard.press("Backspace");
-    }
+    await expect(starters).toHaveCount(3);
+    const text = (await starters.first().locator(".acv-welcome__starter-text").textContent())!;
+    await starters.first().click();
+    await expect(input(page)).toContainText(text);
+    await expect(chat(page).locator("[data-role='user']")).toHaveCount(0);
+    await input(page).press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
 
     await script("你好呀。");
     await send(page, "你好");
@@ -102,6 +110,9 @@ test("bot 的第一屏：还没说过话的星璃是头像、名字与她自己�
     await expect(welcome).toHaveCount(0);
     await expect(chat(page).locator("[data-role='assistant'] .acv-role").first()).toHaveText("星璃");
     await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveText("我");
+
+    await removeBot(settingsPage, botId);
+    await context.close();
 });
 
 test("验收 1：消息视图的头像列点星璃，顶栏是星璃与头像；说一句得到回复；等审批时停靠区里有审批、输入框可用，这时再发一句，审批以拒绝结算、她接着处理这句", async ({page}) => {
