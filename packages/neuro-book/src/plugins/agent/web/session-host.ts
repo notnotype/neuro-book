@@ -2552,6 +2552,8 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 id: target.id,
                 title: target.loading ? deps.text.t(agentText("conversation.loading")) : identity?.name ?? meta.title ?? "",
                 ...(identity?.avatar === undefined ? {} : {avatar: identity.avatar}),
+                // 第一屏读 identity，不读 title：联系人读不到时 title 回落成会话自己的标题（agent/conversation 输出 75）。
+                ...(identity === null ? {} : {identity: {name: identity.name, ...(identity.avatar === undefined ? {} : {avatar: identity.avatar})}}),
                 summary: meta.description ?? "",
                 profileName: profile?.name ?? meta.profile ?? "",
                 profileIcon: profile?.icon ?? "i-lucide-bot",

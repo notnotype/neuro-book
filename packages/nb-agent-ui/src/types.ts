@@ -212,6 +212,12 @@ export type SessionView = {
     path?: Array<{id: string; title: string | null; icon?: string}>;
     /** 头像图片的地址（例如 bot 的主对话）；给了时顶栏画它，不画 Profile 图标。 */
     avatar?: string;
+    /**
+     * 有归属的会话（bot 的主对话）的身份：宿主按归属方的联系人给名字与头像，读不到时不给。只有没有消息时的第一屏用它
+     * （[ui.agent-conversation-view](../../../docs/specs/ui/agent-conversation-view.md) 的“消息”）；不读 `title`，因为联系人读不到时
+     * `title` 会回落成会话自己的标题。
+     */
+    identity?: {name: string; avatar?: string};
 };
 
 export type AvailabilityStatus = "ready" | "loading" | "empty" | "unselected" | "archived" | "profile-unavailable" | "load-error";

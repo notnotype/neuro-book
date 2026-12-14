@@ -34,6 +34,7 @@
 - 消息流根上标 `data-nb-agent="skip"`，Agent 的页面快照不列消息内容。
 - 工具渲染项（`ToolRendererEntry`）多了可选的 `labelOf(call)`（按这次调用给卡片标题，不给就用固定的 `label`）与 `phrase(calls)`（折叠的过程行里这一类调用的一句话，只用于非探索类，返回 null 就不写）；包根导出 `rendererLabel(renderer, call)`。`ChainSummary` 与 `TurnMetrics` 多了 `phrases`（整轮收起后的摘要行也写这一句；必填，见“不兼容的改动”）。几个渲染器给出同一句话时只写一次，这些调用仍算作有一句话，不进“其余操作”。
 - 宿主提醒：`ctx.reminders`（`HostReminderView[]`，每项 `{id, text, action?: {label, disabled?, busy?}}`）画在状态栏的提醒块里，与断线、费用告警并列；有 `action` 的块是按钮，点击发 `reminder.act {id}`。放不下时文字用省略号截断、动作词与断线等原有提醒完整保留，左边第一项很宽时它先收起；读屏区在同一会话里提醒增减时播报，换会话不播。
+- `SessionView.identity`（可选，`{name, avatar?}`）：有归属的会话（bot 的主对话）由宿主按归属方的联系人给名字与头像，读不到时不给。只有没有消息时的第一屏会用它；顶栏仍读 `title` 与 `avatar`。
 - 审批向导的卡片按 `PendingApprovalView.toolId` 认工具，`title` 与 `summary` 由宿主给：显示名撞名的工具（例如写设定与内置的写文件都叫 `write`）不再互相带着选，缺 `toolId` 时仍按显示名回退。
 
 ### 改动
