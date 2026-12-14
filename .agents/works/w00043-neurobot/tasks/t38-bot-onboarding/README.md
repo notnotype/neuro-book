@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t38-bot-onboarding
-status: planned
-updated: 2026-12-12
+status: done
+updated: 2026-12-14
 ---
 
 # 新用户上手：看板娘入口、右栏里的星璃、自定义模型接入、对话气泡去技术词、通用预设
@@ -47,4 +47,17 @@ updated: 2026-12-12
 
 ## 下一步
 
-2026-12-14：计划草稿 5（按决定 5–9 修订）与 planned Spec 已写（ui/agent-conversation-view 验收 57–61，agent/conversation 输出 75、76 与验收 28，bots/bots 输出 30–32 与验收 15，models/service 输出 28、29 与验收 9，models/settings-pages 输出 22 与验收 6；[报告](evidences/plan5-report.txt)）。下一步开分支按 S1、S3–S10 实施，S2 已完成。
+（以下为实施历程）2026-12-14：计划草稿 5（按决定 5–9 修订）与 planned Spec 已写（ui/agent-conversation-view 验收 57–61，agent/conversation 输出 75、76 与验收 28，bots/bots 输出 30–32 与验收 15，models/service 输出 28、29 与验收 9，models/settings-pages 输出 22 与验收 6；[报告](evidences/plan5-report.txt)）。分支 `w00043-t38/onboarding`，两位 coder 分两路并行实施，S2 已在计划阶段完成。
+
+A 路 S1、S3–S5（[报告](evidences/impl-a-report.txt)）：计数用词、头像失败回退共用与 `SessionView.identity`、bot 档第一屏与 `welcomeOf`、角色行写岗位名与无模型封面写 bot 名。B 路 S6–S9（[报告](evidences/impl-b-report.txt)，分支 `onboarding-b` 并回后删除）：本机服务模板、vLLM 窗口与行内补窗口、通用助手岗位与起手式、“助手”预设与 BRAND。两路合并到 `6e46f848c`。
+
+第一轮实现审查前后端各一位 Sonnet（前端 10 条、后端 7 条，[前端](evidences/impl-review-1-frontend.txt)、[后端](evidences/impl-review-1-backend.txt)、[处理](evidences/impl-review-1-disposition.txt)），修正到 `17bd62d98`（[报告](evidences/fix-1-report.txt)）。第二轮快速审查有效 5 条（[报告](evidences/impl-review-2.txt)、[处理](evidences/impl-review-2-disposition.txt)），Spec 两句在 master 贴了实现（`ae7b6e3bc`、`e67596712`）。晋升核对（[报告](evidences/promotion-check.txt)）没有未实现的条目，验收 28 缺 e2e、两处 Spec 字面要贴实现。第二轮修正与补测到 `4af634892`（[报告](evidences/fix-2-report.txt)）：补窗口保存后等这一行不再缺窗口再聚焦开关、起手式标题行定高、模型标签先收缩、起手式不进请求的整请求比较、验收 28 两条 e2e。两轮审查到此为止，没有开第三轮。
+
+2026-12-14 完成：合入 master（`a375db74e`），Spec 晋升（`1b190f299`，验收 6 的“三个模型”与验收 28 的空格贴了实现），[收口验证](evidences/closeout-verify.txt)。
+
+留给后续：
+- 看板娘入口（悬停提示与首次问候气泡）按决定 2 并到新手用户引导一起做，那个 Task 还没有建。
+- 星璃头像在亮色底上 30 像素时边缘看不清（搭稿时发现）。
+- 晋升核对里接受、没补测试的小缺口（核对报告 B 到 G）：例如 bots 输出 20 的“缺省预设不可用时列表里没有它”、ui 验收 60 的同类调用分组“N 次操作”没有挂载断言。
+- Spec 没写、实现里有的：岗位名在英文界面不翻译、补窗口保存后焦点回到这一行的开关、审批播报与子代理工具计数也改成“N 次操作”。
+- 补窗口的保存没改动、这一行仍缺窗口时，待聚焦记录留到换服务商或再开编辑窗口才清（无害，注释写了）。

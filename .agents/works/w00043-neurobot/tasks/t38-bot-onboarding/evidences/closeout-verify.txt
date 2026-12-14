@@ -1,0 +1,19 @@
+w00043 t38 收口验证（主会话，2026-12-14）
+分支 w00043-t38/onboarding，第二轮修正到 4af634892，并入 master 为 bb1869578（只有 packages/neuro-book/CHANGELOG.md 冲突，两边条目都留），合入 master 为 a375db74e。
+
+单元与类型（分支 bb1869578）
+- neuro-book typecheck：第一次 vue-tsc 内存不够以 134 退出；加 NODE_OPTIONS=--max-old-space-size=6144 重跑 exit 0、0 个错误
+- nb-agent-ui typecheck exit 0；bun test + vitest：419 过 0 败，337 过
+- neuro-book bun test src/plugins/agent src/plugins/bots src/plugins/models：1346 过 0 败
+- neuro-book vitest src/plugins/agent bots models lab：35 文件 311 过
+- test:affected 未跑：分支改动大，选中整个 neuro-book 与 nb-site 一串（coder 跑过一半，已跑的 0 败），改按上面与本次改动相交的插件跑
+
+e2e（负载 2 到 10）
+- neuro-book：bots-chat、models、lab-agent-ui、agent-conversation、agent-profiles、bot-settings 六个文件，167 过、2 败
+  - agent-conversation.e2e.ts:931 附件用例：已知原有失败（e2e-known-preexisting-failures，原在约 899 行）
+  - lab-agent-ui.e2e.ts:1010 状态栏的可选项：Lab 场景 15 秒没就绪；单独重跑 1 过（22.1s），负载下的冷启动
+- nb-story qa.e2e.ts：14 过
+- lab-scenes.e2e.ts 由第二轮修正的 coder 跑过：AddToolsDialog/failed 一条原有失败（w00026 t33、t57 记录），它在循环的第一个失败处中止，排在后面的场景没被扫到；新场景 role-row-short-name-long-model 由 lab-agent-ui 的量宽用例覆盖
+
+governance:check exit 0（本次改动范围内没有失败与警告）
+docs:check（晋升后）exit 0；新增的“w00043 t38 晋升”自由行按“证据只留固定几行”删掉，剩下的证据节警告是 t37 等早先的行
