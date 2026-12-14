@@ -16,6 +16,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 import type {Static} from "typebox";
 
+import {DEFAULT_ROLES} from "../config/shapes";
 import type {StoredProvider} from "../config/shapes";
 import type {ModelsSettingsContract} from "../contract/settings-spec";
 import type {ModelsSnapshot, SnapshotProvider} from "../contract/shapes";
@@ -137,6 +138,35 @@ describe("本机服务模板（service.md 输出 19、验收 9）", () => {
         expect(await call("setKey", {provider: id, value: "sk-local-0002"})).toMatchObject({ok: true});
         await settled(id);
         expect(local.seen.at(-1)).toEqual({path: "/v1/models", authorization: "Bearer sk-local-0002", team: null});
+    });
+});
+
+describe("本机服务：窗口与添加不绑角色（service.md 输出 28、29、验收 9）", () => {
+    it("vLLM 带 max_model_len 的模型读到窗口并自动启用，不带的不启用；添加前后各角色的绑定不变，全空仍全空", async () => {
+        const local = endpoint(models({id: "served-a", max_model_len: 32_768}, {id: "served-b"}));
+        const {core, call, rows, settled} = await start();
+        const roles = () => core.service.snapshot().roles.map((role) => [role.id, role.model]);
+        const before = roles();
+        expect(before.every(([, model]) => model === null)).toBe(true);
+        const result = await call("addProvider", {template: "blank-local", name: "vLLM", baseUrl: local.baseUrl});
+        if (!result.ok) throw new Error(`addProvider: ${result.code}`);
+        await settled(result.value.id);
+        expect((await rows(result.value.id)).map((row) => [row.id, row.contextWindow, row.status, row.enabled]).sort()).toEqual([["served-a", 32_768, "ok", true], ["served-b", null, "incomplete", false]]);
+        expect(roles()).toEqual(before);
+    });
+
+    it("已绑定的角色添加服务商后不变", async () => {
+        const local = endpoint(models({id: "served-a", max_model_len: 32_768}));
+        const provider: StoredProvider = {id: "home", uid: "uid-home", template: "blank-openai", name: "Home", baseUrl: local.baseUrl, auth: "none", followSource: false, excluded: [], models: [{id: "m", enabled: true, contextWindow: 8000, origin: "manual"}]} as StoredProvider;
+        const config = memoryModelsConfig({autoUpdate: true, providers: [provider], roles: {items: DEFAULT_ROLES.items.map((role) => ({...role, model: role.id === "main" ? "home/m" : null}))}});
+        const {core, call, settled} = await start({config});
+        const roles = () => core.service.snapshot().roles.map((role) => [role.id, role.model]);
+        const before = roles();
+        expect(before.find(([id]) => id === "main")![1]).toBe("home/m");
+        const result = await call("addProvider", {template: "blank-local", name: "vLLM", baseUrl: local.baseUrl});
+        if (!result.ok) throw new Error(`addProvider: ${result.code}`);
+        await settled(result.value.id);
+        expect(roles()).toEqual(before);
     });
 });
 

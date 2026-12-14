@@ -159,6 +159,9 @@ function save(): void {
     });
 }
 
+/** 窗口不明的模型（行里的“缺上下文窗口”点进来）：打开就把焦点放在窗口字段，补完能直接保存。 */
+const WINDOW_FIELD = "[data-field='contextWindow'] input, input[data-field='contextWindow']";
+const windowMissing = computed(() => props.model !== null && props.model.contextWindow === null);
 const COMPACT_MODES = computed(() => (["follow", "reserve", "percent", "tokens"] as const).map((value) => ({value, label: text(`edit.compactMode.${value}`)})));
 const PRICE_LABELS = ["edit.priceInput", "edit.priceOutput", "edit.priceCacheRead", "edit.priceCacheWrite"] as const;
 const title = computed(() => (props.model === null ? text("edit.addTitle") : text("edit.title", {name: props.model.name})));
@@ -177,6 +180,7 @@ const title = computed(() => (props.model === null ? text("edit.addTitle") : tex
         :dirty="dirty"
         :busy="busy"
         :status="error"
+        :initial-focus="windowMissing ? WINDOW_FIELD : undefined"
         data-model-edit-dialog
         @update:open="(value: boolean) => emit('update:open', value)"
         @confirm="save"

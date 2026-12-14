@@ -179,6 +179,7 @@
         "edit": "Edit {{name}}",
         "editTip": "Edit model",
         "incomplete": "No context window",
+        "incompleteOf": "No context window: {{name}}",
         "incompleteTip": "Fill in the context window to enable it",
         "missing": "No longer offered by the provider",
         "unlisted": "Not in provider list",

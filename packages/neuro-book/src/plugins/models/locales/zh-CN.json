@@ -177,6 +177,7 @@
         "edit": "编辑 {{name}}",
         "editTip": "编辑模型",
         "incomplete": "缺上下文窗口",
+        "incompleteOf": "缺上下文窗口：{{name}}",
         "incompleteTip": "要补上下文窗口才能启用",
         "missing": "服务商已不再提供",
         "unlisted": "列表里没有",
