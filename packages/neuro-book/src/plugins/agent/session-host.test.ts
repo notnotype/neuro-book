@@ -3509,6 +3509,15 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
             await until("读到祖先后按树根定", () => gated.host.ownedTree.value === expected || undefined);
             gate = null;
         }
+        // 不知道是子会话的（树根、或父会话还没载入过）祖先没读到时仍是 undefined：先列，不先藏。
+        gate = new Promise<void>((resolve) => (release = resolve));
+        const rootOpening = gated.host.open(plainId);
+        await until("树根载入中", () => gated.ctx().availability.status === "loading" || undefined);
+        expect(gated.host.ownedTree.value).toBeUndefined();
+        release();
+        await rootOpening;
+        await until("树根读到后为假", () => gated.host.ownedTree.value === false || undefined);
+        gate = null;
 
         // 会话头读不到：归属没读到，祖先链是另一次读取。这个会话是树根没有祖先，所以仍然只能是 undefined。
         const unreadable = await harness(w, {owners: await ownersFor(w, {}, new Set([ownedId]))});
