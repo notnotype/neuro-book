@@ -115,6 +115,70 @@ test("bot 的第一屏：还没说过话的 bot 是头像、名字与她自己�
     await context.close();
 });
 
+// 验收 28 的助手一侧：从预设“助手”新建的 bot，岗位是通用助手，第一屏是它自己的三条起手式（不是星璃与写作助手的），角色行写岗位名。
+test("助手 bot 的第一屏：头像、名字“助手”与通用助手自己的三条起手式，没有最近对话；发一句话后第一屏消失，助手一侧的角色行写“通用助手”", async ({browser}) => {
+    const context = await newWindowContext(browser);
+    const settingsPage = await context.newPage();
+    await openWorkbench(settingsPage);
+    await openBotSettings(settingsPage);
+    const botId = await createBot(settingsPage, "助手");
+    const page = await context.newPage();
+    await openWorkbench(page);
+    await stripContact(page, keyOf(botId)).click();
+    await expect(input(page)).toBeVisible();
+    const welcome = chat(page).locator("[data-agent-welcome]");
+    await expect(welcome.locator("h2")).toHaveText("助手");
+    const avatar = welcome.locator("[data-welcome-avatar]");
+    await expect(avatar).toBeVisible();
+    await expect.poll(() => avatar.evaluate((node) => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(welcome.locator("[data-welcome-recent], [data-welcome-session], [data-welcome-all]")).toHaveCount(0);
+    // Profile 目录晚到时起手式先是空的：等到三条，文字是通用助手岗位声明的，不是星璃或写作助手的。
+    await expect(welcome.locator("[data-welcome-starter] .acv-welcome__starter-text")).toHaveText([
+        "帮我把脑子里零散的想法理成条理清楚的几点。",
+        "我想了解一个我不熟悉的领域，先帮我列一份入门路线。",
+        "帮我起草一封语气得体的邮件，我告诉你要说什么。",
+    ]);
+
+    await script("好的，请说。");
+    await send(page, "你好");
+    await expect(chat(page).getByText("好的，请说。")).toBeVisible();
+    await expect(welcome).toHaveCount(0);
+    await expect(chat(page).locator("[data-role='assistant'] .acv-role").first()).toHaveText("通用助手");
+    await expect(chat(page).locator("[data-role='user'] .acv-role").first()).toHaveText("我");
+
+    await removeBot(settingsPage, botId);
+    await context.close();
+});
+
+// 验收 28 的没有模型：状态根里没有任何模型设置，点星璃，聊天区盖着写“星璃要用模型才能回话”的封面。自己起一个服务端，不依赖别的用例。
+test("没有配模型的状态根点星璃：封面正文写“星璃要用模型才能回话”，有添加服务商的按钮，没有输入框可发话", async ({browser}) => {
+    const bare = await createTestTmpRoot("neuro-book-e2e", "bots-chat-no-model");
+    const projectDir = join(bare, "Book");
+    const id = randomUUID();
+    await mkdir(join(projectDir, ".nbook"), {recursive: true});
+    await writeFile(join(projectDir, ".nbook/project.json"), JSON.stringify({schema: 1, id}));
+    await writeFile(join(projectDir, "第一章.md"), "开头。\n");
+    const stateRoot = join(bare, "state");
+    await mkdir(join(stateRoot, "user"), {recursive: true});
+    await writeFile(join(stateRoot, "projects.json"), JSON.stringify({schema: 1, projects: [{id, name: "book", path: projectDir}]}));
+    const bareServer = await startProductServer(stateRoot);
+    try {
+        const context = await newWindowContext(browser);
+        const page = await context.newPage();
+        await page.goto(new URL("/?project=book", bareServer.url).href);
+        await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
+        await contact(page).click();
+        const cover = chat(page).locator("[data-messages-cover]");
+        await expect(cover.locator(".contact-cover__body")).toHaveText("星璃要用模型才能回话。添加服务商之后回到这里就能聊。");
+        await expect(cover.locator("[data-messages-add-provider]")).toBeVisible();
+        await expect.poll(() => coveredByCover(page)).toBe(true);
+        await context.close();
+    } finally {
+        expect(await bareServer.stop()).toBe(0);
+        await rm(bare, {recursive: true, force: true});
+    }
+});
+
 test("验收 1：消息视图的头像列点星璃，顶栏是星璃与头像；说一句得到回复；等审批时停靠区里有审批、输入框可用，这时再发一句，审批以拒绝结算、她接着处理这句", async ({page}) => {
     await openBot(page);
     // 产品的默认布局：右栏是消息视图；左侧栏的“项目”容器里没有以前的会话面板（它并进了消息视图，conversation.md 输出 2）。
@@ -546,12 +610,13 @@ async function openBotSettings(page: Page): Promise<void> {
     await expect(settingsBotPage(page)).toHaveAttribute("data-state", "ready");
 }
 
-/** 设置的“Bot”页里点“新建 bot”、不改名字（默认就是预设名“星璃”）直接新建；等左列多出一个，返回左列末尾那个的 bot id。 */
-async function createBot(page: Page): Promise<string> {
+/** 设置的“Bot”页里点“新建 bot”、选预设（缺省“星璃”）、不改名字（默认就是预设名）直接新建；等左列多出一个，返回左列末尾那个的 bot id。 */
+async function createBot(page: Page, preset?: "助手"): Promise<string> {
     const items = settingsBotPage(page).locator("[data-bot-rail-item]");
     const before = await items.count();
     await settingsBotPage(page).locator("[data-bot-create='rail']").click();
     const dialog = page.locator("[data-new-bot-dialog]");
+    if (preset !== undefined) await dialog.locator("[data-new-bot-presets]").getByRole("radio", {name: preset}).click();
     await dialog.locator("[data-new-bot-confirm]").click();
     await expect(dialog).toHaveCount(0);
     await expect(items).toHaveCount(before + 1);
