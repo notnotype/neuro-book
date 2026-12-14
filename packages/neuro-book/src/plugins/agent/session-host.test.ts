@@ -5093,21 +5093,22 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         // 订阅合同里的 onResync 回调，直接触发：真断线会让还没回包的 abort 失败，那条路的标记本来就收掉了，测不到兜底。
         const resync = (): void => s.followed().at(-1)!.options!.onResync!();
         const h = await harness(w, {remote: s.client});
-        expect(await h.host.create(PROFILE)).not.toBeNull();
+        expect(await h.host.create(GATED_PROFILE)).not.toBeNull();
         const id = h.host.sessionId.value!;
         const words = [{text: "补充一句", delivery: "steer"}, {text: "稍后再发", delivery: "followup"}] as const;
-        const startRun = async (): Promise<ReturnType<typeof endpoint.hold>> => {
-            const hold = endpoint.hold();
-            endpoint.script("回复");
+        // 运行停在不听取消信号的工具里：清空要等放行才收口，重连时服务端一定还在“停止进行中”。
+        const startRun = async (): Promise<NonNullable<typeof toolGate>> => {
+            const hold = newToolGate();
+            // 只写一条脚本：工具放行后运行是被停掉的，不会有第二次请求；多写的一条会留给下一次运行。
+            endpoint.script({tools: [{tool: "gate"}]});
             h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
-            await hold.arrived;
-            await until("运行中", () => h.ctx().run.status === "running");
+            await hold.reached;
             for (const item of words) h.host.act({type: "composer.submit", text: item.text, delivery: item.delivery});
             await until("都排上", () => h.ctx().composer.queued.length === words.length);
             return hold;
         };
 
-        // 点了清空、运行挂在模型请求上时重连：服务端还在跑，重取读到的不是空闲，标记留着，收口后话照常还回输入框。
+        // 点了清空、运行停在工具里时重连：服务端还在停止中，重取读到的不是空闲，标记留着，收口后话照常还回输入框。
         const first = await startRun();
         h.host.act({type: "composer.stop", clearQueue: true});
         // 同一条连接上按先后处理：这次快照回来时 `abort` 已在服务端受理。
