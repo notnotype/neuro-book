@@ -123,6 +123,11 @@ describe("AddProviderDialog 的第一步", () => {
         expect(query("[data-add-ports]").textContent).toContain("Ollama 11434");
         expect(query("[data-add-ports]").textContent).toContain("LM Studio 1234");
         expect(query("[data-add-ports]").textContent).toContain("vLLM 8000");
+        // 端口小字不并进输入框的名称：在 label 外，用 aria-describedby 挂回输入框。
+        const url = query<HTMLInputElement>("[data-field='baseUrl'] input, input[data-field='baseUrl']");
+        expect(url.closest("label")!.textContent).not.toContain("Ollama");
+        expect(query("[data-add-ports]").closest("label")).toBeNull();
+        expect(url.getAttribute("aria-describedby")).toBe(query("[data-add-ports]").id);
         expect([...document.body.querySelectorAll(".add-provider__form [data-field]")].map((field) => field.getAttribute("data-field"))).toEqual(["name", "baseUrl"]);
         // 预填算“没动过”：直接关窗不问；点“添加”就发。
         buttonNamed("添加").click();

@@ -3,7 +3,7 @@ import {BLANK_API} from "@notnotype/nb-models/config";
 import type {BlankTemplate, ProviderApi} from "@notnotype/nb-models/config";
 import type {Template} from "@notnotype/nb-models/contract";
 import {Badge, Button, FloatingWindow, Input, RadioGroup, Select} from "@notnotype/nb-ui/components";
-import {computed, nextTick, reactive, ref, watch} from "vue";
+import {computed, nextTick, reactive, ref, useId, watch} from "vue";
 
 import {composing} from "../composing";
 import {useModelsText} from "../text";
@@ -36,6 +36,8 @@ const emit = defineEmits<{
 }>();
 
 const text = useModelsText();
+/** 端口小字的 id：挂在“接口地址”输入框的 `aria-describedby` 上。 */
+const portsId = useId();
 const addedSet = computed(() => new Set(props.added));
 const query = ref("");
 /** 第二步的对象：空白模板或有地区的模板；null 是第一步。 */
@@ -215,12 +217,15 @@ watch(step, async (value) => {
                     <span>{{ text("add.customName") }}</span>
                     <Input v-model="form.name" size="sm" :invalid="touched && form.name.trim() === ''" data-field="name" @keydown.enter="createOnEnter" />
                 </label>
-                <label class="add-provider__field">
-                    <span>{{ text("add.customUrl") }}</span>
-                    <Input v-model="form.baseUrl" size="sm" placeholder="https://example.com/v1" :invalid="(touched && form.baseUrl.trim() === '') || (touched && urlProblem !== '')" data-field="baseUrl" @keydown.enter="createOnEnter" />
+                <!-- 说明与错误放在 label 外：放在里面它们会并进输入框的可访问名称；端口小字用 aria-describedby 挂回输入框。 -->
+                <div class="add-provider__field">
+                    <label class="add-provider__field">
+                        <span>{{ text("add.customUrl") }}</span>
+                        <Input v-model="form.baseUrl" size="sm" placeholder="https://example.com/v1" :aria-describedby="step.id === 'blank-local' ? portsId : undefined" :invalid="(touched && form.baseUrl.trim() === '') || (touched && urlProblem !== '')" data-field="baseUrl" @keydown.enter="createOnEnter" />
+                    </label>
                     <small v-if="touched && urlProblem !== ''" class="add-provider__error" role="alert">{{ urlProblem }}</small>
-                    <small v-if="step.id === 'blank-local'" class="add-provider__muted" data-add-ports>{{ text("add.blank.local.ports") }}</small>
-                </label>
+                    <small v-if="step.id === 'blank-local'" :id="portsId" class="add-provider__muted" data-add-ports>{{ text("add.blank.local.ports") }}</small>
+                </div>
                 <div class="add-provider__field">
                     <span>{{ text("connection.api.label") }}</span>
                     <Select v-model="form.api" :options="API_OPTIONS" size="sm" :aria-label="text('connection.api.label')" />
