@@ -279,7 +279,7 @@ function botWelcomeScenes(): Scene[] {
 
 /**
  * 角色行（ui/agent-conversation-view.md 验收 59）：助手一侧写会话的 Profile 名，两档一样；名字不全大写、字距不拉开。
- * 中文岗位名与首字母大写的英文岗位名各一，bot 档的 bot 名字（小星）与岗位名（星璃）不同。
+ * 会话档与 bot 档各一，bot 档的 bot 名字（小星）与岗位名（星璃）不同；英文界面与很长的岗位名各一。
  */
 function roleRowScene(id: string, label: string, options: {profileName: string; locale: "zh-CN" | "en-US"; bot: boolean}): Scene {
     const {profileName, locale, bot} = options;
@@ -309,7 +309,9 @@ function roleRowScenes(): Scene[] {
     return [
         roleRowScene("role-row", "角色行：会话档写岗位名“写作助手”", {profileName: "写作助手", locale: "zh-CN", bot: false}),
         roleRowScene("role-row-bot", "角色行：bot 档写岗位名“星璃”，不写 bot 的名字“小星”", {profileName: "星璃", locale: "zh-CN", bot: true}),
-        roleRowScene("role-row-en", "角色行（英文）：岗位名首字母大写，不被全大写", {profileName: "Writing Assistant", locale: "en-US", bot: false}),
+        // 岗位名是中文常量、不随界面语言（bots 输出 31），英文界面里就是中英混排：用真实的名字，不用英文名掩盖。
+        roleRowScene("role-row-en", "角色行（英文界面）：岗位名“通用助手”不翻译，用户一侧仍是 You", {profileName: "通用助手", locale: "en-US", bot: false}),
+        roleRowScene("role-row-long", "角色行：很长的岗位名单行省略，模型标签与右端操作条不被挤掉", {profileName: "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）", locale: "zh-CN", bot: false}),
     ];
 }
 

@@ -431,8 +431,30 @@ test.describe("对话视图的消息流", () => {
         await expect(stage(page).locator('[data-role="user"] .acv-role')).toHaveText("我");
         await openScene(page, "AgentConversationView", "role-row-en", "390x844");
         const english = stage(page).locator('[data-role="assistant"] .acv-role');
-        await expect(english).toHaveText("Writing Assistant");
+        // 岗位名不随界面语言（bots 输出 31）：英文界面里助手一侧是中文岗位名，用户一侧是 You。
+        await expect(english).toHaveText("通用助手");
+        await expect(stage(page).locator('[data-role="user"] .acv-role')).toHaveText("You");
         expect(await english.evaluate((element) => getComputedStyle(element).textTransform)).toBe("none");
+    });
+
+    test("角色行：很长的岗位名单行省略并给全名提示，模型标签与右端操作条仍在头部之内", async ({page}) => {
+        await openScene(page, "AgentConversationView", "role-row-long", "390x844");
+        const head = stage(page).locator('[data-role="assistant"] .acv-message__head');
+        const role = head.locator(".acv-role");
+        await expect(role).toHaveAttribute("title", "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）");
+        const measured = await head.evaluate((element) => {
+            const roleEl = element.querySelector(".acv-role") as HTMLElement;
+            const model = element.querySelector(".acv-badge--model") as HTMLElement;
+            const actions = element.querySelector(".acv-message__actions") as HTMLElement;
+            const box = element.getBoundingClientRect();
+            return {
+                ellipsized: roleEl.scrollWidth > roleEl.clientWidth,
+                headOverflows: element.scrollWidth > element.clientWidth,
+                modelInside: model.getBoundingClientRect().right <= box.right + 0.5,
+                actionsInside: actions.getBoundingClientRect().right <= box.right + 0.5,
+            };
+        });
+        expect(measured).toEqual({ellipsized: true, headOverflows: false, modelInside: true, actionsInside: true});
     });
 
     test("bot 档第一屏（验收 57、58）：头像、名字与起手式，没有最近对话；岗位不可用时起手式不可点；头像读不出来退回徽章", async ({page}) => {

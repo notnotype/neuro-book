@@ -278,7 +278,7 @@ function bare(message: UserMessageView): boolean {
         <div v-if="hasAssistantSide" class="acv-message" data-role="assistant" :data-status="turn.status">
             <header class="acv-message__head">
                 <span class="acv-avatar" :data-tone="assistantRole.tone" aria-hidden="true"><span :class="assistantIcon" /></span>
-                <span class="acv-role">{{ assistantName }}</span>
+                <span class="acv-role" :title="assistantName">{{ assistantName }}</span>
                 <span v-if="lastAssistant?.model" class="acv-badge acv-badge--model" :title="lastAssistant.model">{{ lastAssistant.model }}</span>
                 <time v-if="lastAssistant" class="acv-meta acv-meta--reply-time">{{ formatClock(lastAssistant.timestamp, locale) }}</time>
                 <Spinner v-if="turn.status === 'running'" size="sm" :label="statusLabel" />
@@ -442,8 +442,12 @@ function bare(message: UserMessageView): boolean {
     height: 10px;
 }
 
+/* Profile 名是用户可改的，可能很长：角色名先让位（单行省略、悬停给全名），不挤掉右端的模型标签与操作条。 */
 .acv-role {
-    flex-shrink: 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-main);
     font-size: calc(var(--text-2xs) - 1px);
     font-weight: var(--weight-medium, 500);
