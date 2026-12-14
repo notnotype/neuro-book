@@ -19,7 +19,7 @@ Copyright © 2026 notnotype。保留所有权利，下文明确允许的除外�
 | `packages/neuro-book/src/web/public/`、`packages/neuro-book/desktop/assets/` | 网页与桌面版的应用图标 |
 | `packages/neuro-book/src/plugins/stickers/builtin/` | 内置表情（星璃两套） |
 | `packages/neuro-book/src/plugins/bots/builtin/lyra/` | 星璃的头像与人设 |
-| `packages/neuro-book/src/plugins/bots/builtin/general/` | “助手”预设的头像（圆角对话气泡里三个点，NeuroBook 自绘）与“相处方式”人设模板；与标志一并按本文件处理，不属于看板娘 |
+| `packages/neuro-book/src/plugins/bots/builtin/general/` | “助手”预设的头像（圆角对话气泡里三个点，NeuroBook 自绘）与“相处方式”人设模板 |
 | `packages/nb-site-web/src/assets/` 里的 NeuroBook 标志与图标 | 官方站用的标志（同目录的 Google、GitHub 标志归各自的所有者） |
 
 这些素材被复制到仓库别处的副本（例如 Lab 草稿里的头像与表情）同样适用本文件。
