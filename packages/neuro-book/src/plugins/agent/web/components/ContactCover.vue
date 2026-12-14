@@ -64,7 +64,7 @@ const contentKey = computed(() => {
                 <template v-else-if="props.cover.pending.step === 'no-model'">
                     <span class="i-lucide-plug-zap contact-cover__icon" aria-hidden="true" />
                     <p class="contact-cover__title">{{ t("conversation.messages.noModel.title") }}</p>
-                    <p class="contact-cover__body">{{ t("conversation.messages.noModel.body") }}</p>
+                    <p class="contact-cover__body">{{ t("conversation.messages.noModel.body", {name: props.cover.pending.name}) }}</p>
                     <Button size="sm" variant="primary" data-messages-add-provider @click="emit('add-provider')">{{ t("conversation.messages.noModel.action") }}</Button>
                 </template>
                 <template v-else-if="props.cover.pending.step === 'opening'">

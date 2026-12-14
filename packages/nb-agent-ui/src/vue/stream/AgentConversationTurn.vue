@@ -134,6 +134,11 @@ const userRole = computed((): RoleEntry => {
 const assistantRole = computed(() => role("assistant"));
 /** 会话 Profile 的图标比角色的默认图标更具体。 */
 const assistantIcon = computed(() => props.ctx.session?.profileIcon || assistantRole.value.icon);
+/**
+ * 助手一侧写会话 Profile 的显示名（“写作助手”“星璃”），缺才写角色表里的名字。两种用法档一样：bot 档写的是岗位名，不是 bot 自己的名字
+ * （叫“小星”的 bot 仍写“星璃”），所以不读 `session.identity`（ui/agent-conversation-view.md 验收 59）。
+ */
+const assistantName = computed(() => props.ctx.session?.profileName || text(assistantRole.value.label));
 
 /** 这一轮最后一条助手消息，角色行的模型与时间取自它。 */
 const lastAssistant = computed(() => props.messages.findLast((message): message is AssistantMessageView => message.kind === "assistant") ?? null);
@@ -273,7 +278,7 @@ function bare(message: UserMessageView): boolean {
         <div v-if="hasAssistantSide" class="acv-message" data-role="assistant" :data-status="turn.status">
             <header class="acv-message__head">
                 <span class="acv-avatar" :data-tone="assistantRole.tone" aria-hidden="true"><span :class="assistantIcon" /></span>
-                <span class="acv-role">{{ text(assistantRole.label) }}</span>
+                <span class="acv-role">{{ assistantName }}</span>
                 <span v-if="lastAssistant?.model" class="acv-badge acv-badge--model" :title="lastAssistant.model">{{ lastAssistant.model }}</span>
                 <time v-if="lastAssistant" class="acv-meta acv-meta--reply-time">{{ formatClock(lastAssistant.timestamp, locale) }}</time>
                 <Spinner v-if="turn.status === 'running'" size="sm" :label="statusLabel" />
@@ -442,8 +447,6 @@ function bare(message: UserMessageView): boolean {
     color: var(--text-main);
     font-size: calc(var(--text-2xs) - 1px);
     font-weight: var(--weight-medium, 500);
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
 }
 
 .acv-meta {

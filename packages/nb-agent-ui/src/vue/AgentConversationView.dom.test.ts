@@ -153,6 +153,40 @@ describe("AgentConversationView", () => {
         many.unmount();
     });
 
+    describe("角色行（验收 59）", () => {
+        const turnCtx = (session: Partial<NonNullable<AgentConversationContext["session"]>>, interaction: Partial<AgentConversationContext["interaction"]> = {}): AgentConversationContext => {
+            const ctx = context();
+            ctx.session = {...ctx.session!, ...session};
+            ctx.interaction = {...ctx.interaction, ...interaction};
+            ctx.messages = [ctx.messages[0]!, {kind: "assistant", id: "a1", timestamp: 2, status: "done", text: "好的", thinking: "", model: "deepseek-chat", usage: {input: 10, output: 5, cacheRead: 0, cacheWrite: 0, cost: null}, toolCalls: [], contentOmitted: false}];
+            return ctx;
+        };
+        const roles = (view: ReturnType<typeof mountView>) => ({assistant: view.get('[data-role="assistant"] .acv-role').text(), user: view.get('[data-role="user"] .acv-role').text()});
+
+        it("会话档与 bot 档的助手一侧都写会话的 Profile 名，不写 bot 的名字、不画 bot 的头像；用户一侧写“我”", () => {
+            const plain = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃"})});
+            expect(roles(plain)).toEqual({assistant: "星璃", user: "我"});
+            plain.unmount();
+            const bot = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false})});
+            expect(roles(bot)).toEqual({assistant: "星璃", user: "我"});
+            expect(bot.get('[data-role="assistant"]').text()).not.toContain("小星");
+            expect(bot.find('[data-role="assistant"] img').exists()).toBe(false);
+            // 模型标签与轮末用量行照旧（评审板 Q1、Q2 定为不改）。
+            expect(bot.find('[data-role="assistant"] .acv-badge--model').text()).toBe("deepseek-chat");
+            expect(bot.find(".acv-usage").exists()).toBe(true);
+            bot.unmount();
+        });
+
+        it("Profile 名为空写“助手”；英文界面里写英文的缺省名", () => {
+            const empty = mountView("zh-CN", {}, {ctx: turnCtx({profileName: ""})});
+            expect(roles(empty).assistant).toBe("助手");
+            empty.unmount();
+            const english = mountView("en-US", {}, {ctx: turnCtx({profileName: ""})});
+            expect(roles(english)).toEqual({assistant: "Assistant", user: "You"});
+            english.unmount();
+        });
+    });
+
     it("消息流带 data-nb-agent=\"skip\"，输入框不在它里面（边界与兼容）", () => {
         const view = mountView("zh-CN");
         expect(view.get("[data-agent-stream]").attributes("data-nb-agent")).toBe("skip");

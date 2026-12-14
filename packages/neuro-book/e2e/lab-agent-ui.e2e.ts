@@ -417,6 +417,39 @@ test.describe("对话视图的消息流", () => {
         await expect(reply.locator("strong")).toHaveText("林默");
     });
 
+    test("角色行（ui/agent-conversation-view.md 验收 59）：助手一侧写岗位名，两档一样；名字不全大写、字距不拉开", async ({page}) => {
+        await openScene(page, "AgentConversationView", "role-row", "390x844");
+        const role = stage(page).locator('[data-role="assistant"] .acv-role');
+        await expect(role).toHaveText("写作助手");
+        const style = await role.evaluate((element) => {
+            const computed = getComputedStyle(element);
+            return {transform: computed.textTransform, spacing: computed.letterSpacing};
+        });
+        expect(style).toEqual({transform: "none", spacing: "normal"});
+        await openScene(page, "AgentConversationView", "role-row-bot", "390x844");
+        await expect(stage(page).locator('[data-role="assistant"] .acv-role')).toHaveText("星璃");
+        await expect(stage(page).locator('[data-role="user"] .acv-role')).toHaveText("我");
+        await openScene(page, "AgentConversationView", "role-row-en", "390x844");
+        const english = stage(page).locator('[data-role="assistant"] .acv-role');
+        await expect(english).toHaveText("Writing Assistant");
+        expect(await english.evaluate((element) => getComputedStyle(element).textTransform)).toBe("none");
+    });
+
+    test("bot 档第一屏（验收 57、58）：头像、名字与起手式，没有最近对话；岗位不可用时起手式不可点；头像读不出来退回徽章", async ({page}) => {
+        await openScene(page, "AgentConversationView", "bot-welcome", "390x844");
+        const welcome = stage(page).locator("[data-agent-welcome]");
+        await expect(welcome.locator("h2")).toHaveText("星璃");
+        await expect(welcome.locator("[data-welcome-avatar]")).toBeVisible();
+        await expect(welcome.locator("[data-welcome-starter]")).toHaveCount(3);
+        await expect(welcome.locator("[data-welcome-recent]")).toHaveCount(0);
+        await openScene(page, "AgentConversationView", "bot-welcome-unavailable", "390x844");
+        await expect(stage(page).locator("[data-welcome-starter]").first()).toHaveAttribute("aria-disabled", "true");
+        await expect(stage(page).locator("[data-welcome-action='add-provider']")).toBeVisible();
+        await openScene(page, "AgentConversationView", "bot-welcome-broken-avatar", "390x844");
+        await expect(stage(page).locator(".acv-welcome__badge")).toBeVisible();
+        await expect(stage(page).locator("[data-welcome-avatar]")).toHaveCount(0);
+    });
+
     test("思考与提醒是淡色小字：注入的 Markdown 显示也用所在位置的颜色与字号", async ({page}) => {
         await openScene(page, "AgentConversationView", "long-conversation", "1400x900");
         // 思考收在整轮、思维链与思考行三层折叠里：逐层点开，直到消息流里没有收起的项。

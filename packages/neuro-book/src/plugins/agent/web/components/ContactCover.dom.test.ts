@@ -39,6 +39,11 @@ describe("盖层的英文界面", () => {
         expect(wrapper.get("[data-messages-cover-close]").attributes("aria-label")).toBe("Close");
     });
 
+    it("没有模型：正文写出是哪个 bot 要用模型才能回话", () => {
+        const wrapper = show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "no-model"}});
+        expect(wrapper.get(".contact-cover__body").text()).toBe("Lyra needs a model to reply. Add a provider, then come back here.");
+    });
+
     it("正在打开、打不开：文字走英文目录", () => {
         expect(show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "opening"}}).get("[data-messages-opening]").text()).toBe("Opening the conversation…");
         const failed = show({kind: "pending", pending: {key: "nbook.bots/lyra", name: "Lyra", step: "failed", code: "session-busy"}});

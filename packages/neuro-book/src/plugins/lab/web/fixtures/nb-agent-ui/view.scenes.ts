@@ -277,6 +277,42 @@ function botWelcomeScenes(): Scene[] {
     ];
 }
 
+/**
+ * 角色行（ui/agent-conversation-view.md 验收 59）：助手一侧写会话的 Profile 名，两档一样；名字不全大写、字距不拉开。
+ * 中文岗位名与首字母大写的英文岗位名各一，bot 档的 bot 名字（小星）与岗位名（星璃）不同。
+ */
+function roleRowScene(id: string, label: string, options: {profileName: string; locale: "zh-CN" | "en-US"; bot: boolean}): Scene {
+    const {profileName, locale, bot} = options;
+    const ask = locale === "zh-CN" ? "把第三章的开头改得更克制一点。" : "Make the opening of chapter three more restrained.";
+    const answer = locale === "zh-CN" ? "好，我先读一遍再改。" : "Sure, I'll read it first and then edit.";
+    return {
+        id,
+        label,
+        input: {
+            props: {
+                ctx: conversationContext({
+                    session: {...conversationContext().session!, profileName, ...(bot ? {title: "小星", avatar: BOT_AVATAR, identity: {name: "小星", avatar: BOT_AVATAR}} : {})},
+                    messages: [
+                        {kind: "user", id: "rr-u", timestamp: Date.UTC(2026, 10, 16, 9, 0), intent: "normal", blocks: [{kind: "text", text: ask}], contentOmitted: false},
+                        {kind: "assistant", id: "rr-a", timestamp: Date.UTC(2026, 10, 16, 9, 1), status: "done", text: answer, thinking: "", model: "deepseek-chat", toolCalls: [], contentOmitted: false},
+                    ],
+                    branches: {},
+                    ...(bot ? {interaction: {...conversationContext().interaction, canMutateHistory: false, canArchive: false, canRestore: false, canOpenTree: false, commands: ["compact"], placement: "dock" as const, canCreate: false}} : {}),
+                }),
+                teleportTarget: false, locale,
+            },
+            model: {viewMode: "turns"},
+        },
+    };
+}
+function roleRowScenes(): Scene[] {
+    return [
+        roleRowScene("role-row", "角色行：会话档写岗位名“写作助手”", {profileName: "写作助手", locale: "zh-CN", bot: false}),
+        roleRowScene("role-row-bot", "角色行：bot 档写岗位名“星璃”，不写 bot 的名字“小星”", {profileName: "星璃", locale: "zh-CN", bot: true}),
+        roleRowScene("role-row-en", "角色行（英文）：岗位名首字母大写，不被全大写", {profileName: "Writing Assistant", locale: "en-US", bot: false}),
+    ];
+}
+
 /** 第一屏的最近对话：一条没有标题，时间跨今天、昨天与更早。 */
 export const WELCOME_RECENT = [
     {id: "w1", title: "第三章节奏调整", at: Date.UTC(2026, 10, 16, 9, 50)},
@@ -605,6 +641,7 @@ export const agentConversationViewScenes: Scene[] = [
         },
     },
     ...botWelcomeScenes(),
+    ...roleRowScenes(),
     {
         id: "model-notice-role",
         label: "模型用不了：角色没绑定，提示卡写出角色，按钮去绑定",
