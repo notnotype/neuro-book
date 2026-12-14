@@ -313,7 +313,7 @@ Markdown 扩展在本规范中只预留，不要求实现。
     - 最近对话：至多 3 张卡片，每张写标题（为空写“未命名会话”）与时间（写法同会话列表），点了发出 `session.select`；标题行右边“查看全部（N）”打开会话列表（有 `sessions` 插槽时才有）。`recent` 为空时这一块不画。
     - 试试这些：至多 3 条，每条图标（强调色）加指令，单行截断、悬停显示全文；标题行右边写“点击填入输入框”。点了发出 `composer.fill {text}` 并聚焦输入框。`starters` 为空时这一块不画。
     - （planned）会话带 `session.identity` 时：欢迎块的标题写 `identity.name`、图标位画 `identity.avatar` 的图片（读不出来时退回星标徽章）；不画最近对话与“查看全部”，即使 `recent` 非空，说明也不写“从最近对话继续”，而是写“和{名字}说点什么，或点一条试试”（`starters` 为空时“和{名字}说点什么”）；整块顶对齐，不竖直居中，起手式晚到时头像与名字不动，只是下面多出一块（验收 57）。
-    - （planned）`availability` 为 `profile-unavailable`、`archived` 或 `load-error` 时起手式不可点，悬停写 `availability.title`（没有则 `message`，都为空时不挂提示）；前两种时这一块标题行右边的“点击填入输入框”换成 `availability.actions` 的按钮，点了发出 `availability.act`，`load-error` 时不换（重试只在输入框上方的提示里一份）；输入框上方的提示照常；两种用法档都一样（验收 58）。
+    - （planned）`availability` 为 `profile-unavailable`、`archived` 或 `load-error` 时起手式不可点，悬停写 `availability.title`（没有则 `message`）；前两种时这一块标题行右边的“点击填入输入框”换成 `availability.actions` 的按钮，点了发出 `availability.act`，`load-error` 时不换（重试只在输入框上方的提示里一份）；输入框上方的提示照常；两种用法档都一样（验收 58）。
 
 ### 消息
 
