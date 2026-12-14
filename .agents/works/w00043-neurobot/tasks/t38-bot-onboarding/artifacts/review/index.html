@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：bot 对话里的角色行、用量与“助手”头像</title>
+<style>
+:root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --accent: #0b63c5; --rec: #0a5aa8; --mark: #b42318; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.65 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 32px 24px 64px; }
+h1 { margin: 0 0 24px; font-size: 26px; line-height: 1.3; }
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.4; }
+section { margin: 0 0 40px; padding: 20px 20px 16px; border: 1px solid var(--line); border-radius: 12px; }
+.rec { margin: 0 0 16px; color: var(--rec); }
+.def { margin: 0 0 16px; }
+.cands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.cands--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) { .cands, .cands--2 { grid-template-columns: minmax(0, 1fr); } }
+.cand { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.cand h3, .en h3 { margin: 0; font-size: 16px; }
+.cand img, .en img, .shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 6px; }
+.lab { font-size: 14px; color: var(--accent); }
+.en { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; }
+.cand img.avatar-big { width: 96px; height: 96px; border: 0; border-radius: 50%; }
+.summary { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 13px; color: var(--muted); }
+ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+<h1>第 1 轮：bot 对话里的角色行、用量与“助手”头像</h1>
+
+<section data-nbdev-question="bot-usage-line" data-nbdev-type="single" data-nbdev-recommend="bot-only">
+  <h2>bot 的对话里隐藏每轮回复末尾的用量行（用时、tokens、费用那一行）吗？</h2>
+  <p class="rec"><strong>推荐 A 只在 bot 的对话里隐藏：在 bot 里是聊天，不是调模型；写作助手的用户还要逐轮看用量，而 bot 底部的状态栏（虚线框）照旧显示上下文、用量与费用。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="bot-only" data-nbdev-label="A 只在 bot 的对话里隐藏">
+      <h3>A 只在 bot 的对话里隐藏</h3>
+      <img src="r1/q1-bot-hide.webp" width="358" height="718" alt="星璃的对话：两轮回复末尾都没有用量行，底部状态栏写 9%、48.6k、31.2k、1.9k、58%、$0.01">
+      <img src="r1/writing-now.webp" width="358" height="380" alt="写作助手的对话：轮末仍有用时、tokens、上下行、缓存与费用">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q1-bot-hide&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="all" data-nbdev-label="B 所有对话都隐藏">
+      <h3>B 所有对话都隐藏</h3>
+      <img src="r1/q1-bot-hide.webp" width="358" height="718" alt="星璃的对话：没有用量行，状态栏照旧">
+      <img src="r1/q1-writing-hide.webp" width="358" height="380" alt="写作助手的对话：轮末只剩改动文件，没有用量行">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q1-writing-hide&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="keep" data-nbdev-label="C 不改">
+      <h3>C 不改</h3>
+      <img src="r1/q1-bot-now.webp" width="358" height="718" alt="星璃的对话：每轮回复下面一行用时、tokens、上下行、缓存与费用">
+      <img src="r1/writing-now.webp" width="358" height="380" alt="写作助手的对话：轮末有用量行">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q1-bot-now&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+  </div>
+  <div class="en">
+    <h3>A 的英文版（390 宽）</h3>
+    <img src="r1/q1-bot-hide-en.webp" width="388" height="718" alt="Xingli 的英文对话，没有用量行，状态栏照旧">
+    <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q1-bot-hide-en&amp;vp=390x720">在 Lab 打开</a>
+  </div>
+</section>
+
+<section data-nbdev-question="bot-model-badge" data-nbdev-type="single" data-nbdev-recommend="bot-only">
+  <h2>bot 的对话里隐藏回复上方的模型名小标签吗？</h2>
+  <p class="rec"><strong>推荐 A 只在 bot 的对话里隐藏：和 bot 聊天时不用知道是哪个模型在回；要换模型，输入框里的模型选择器（虚线框）还在。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="bot-only" data-nbdev-label="A 只在 bot 的对话里隐藏">
+      <h3>A 只在 bot 的对话里隐藏</h3>
+      <img src="r1/q2-bot-hide.webp" width="358" height="718" alt="星璃的对话：角色行只有头像图标与“星璃”，没有模型标签；输入框里写 DeepSeek Flash">
+      <img src="r1/writing-now.webp" width="358" height="380" alt="写作助手的对话：角色行仍有 deepseek/deepseek-flash 标签">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q2-bot-hide&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="all" data-nbdev-label="B 所有对话都隐藏">
+      <h3>B 所有对话都隐藏</h3>
+      <img src="r1/q2-bot-hide.webp" width="358" height="718" alt="星璃的对话：没有模型标签">
+      <img src="r1/q2-writing-hide.webp" width="358" height="380" alt="写作助手的对话：角色行没有模型标签">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q2-writing-hide&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="keep" data-nbdev-label="C 不改">
+      <h3>C 不改</h3>
+      <img src="r1/q2-bot-now.webp" width="358" height="718" alt="星璃的对话：角色行有 deepseek/deepseek-flash 标签">
+      <img src="r1/writing-now.webp" width="358" height="380" alt="写作助手的对话：角色行有模型标签">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q1-bot-now&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+  </div>
+  <div class="en">
+    <h3>A 的英文版（390 宽）</h3>
+    <img src="r1/q2-bot-hide-en.webp" width="388" height="718" alt="Xingli 的英文对话，没有模型标签，输入框里写 DeepSeek Flash">
+    <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q2-bot-hide-en&amp;vp=390x720">在 Lab 打开</a>
+  </div>
+</section>
+
+<section data-nbdev-question="bot-role-row" data-nbdev-type="single" data-nbdev-recommend="name-avatar">
+  <h2>bot 的回复上方那一行（写谁说的）写什么？</h2>
+  <p class="rec"><strong>推荐 A bot 名字加 bot 头像：和顶上的名字、头像一致，用户改了名、换了头像，回复里也跟着变。</strong></p>
+  <p class="def">这一行叫角色行：每条消息气泡上面写这句话是谁说的那一行（虚线框），有头像、名字，宽的时候还有时间。例子是把星璃改名叫“小星”的 bot。</p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="name-avatar" data-nbdev-label="A bot 名字加 bot 头像">
+      <h3>A bot 名字加 bot 头像</h3>
+      <img src="r1/q3-name-avatar.webp" width="358" height="718" alt="顶上是星璃的头像与“小星”；回复上方是同一张头像与“小星”">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q3-name-avatar&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="name-only" data-nbdev-label="B 只写 bot 名字">
+      <h3>B 只写 bot 名字</h3>
+      <img src="r1/q3-name-only.webp" width="358" height="718" alt="回复上方是星形图标与“小星”">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q3-name-only&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="profile" data-nbdev-label="C 不改，写岗位名">
+      <h3>C 不改，写岗位名</h3>
+      <img src="r1/q3-profile.webp" width="358" height="718" alt="顶上写“小星”，回复上方仍是星形图标与“星璃”">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q3-profile&amp;vp=360x720">在 Lab 打开</a>
+    </div>
+  </div>
+  <div class="en">
+    <h3>A 的英文版（390 宽）</h3>
+    <img src="r1/q3-name-avatar-en.webp" width="388" height="718" alt="Xiaoxing 的英文对话，回复上方是头像与 XIAOXING">
+    <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38BotTurnsDraft&amp;s=r1-q3-name-avatar-en&amp;vp=390x720">在 Lab 打开</a>
+  </div>
+</section>
+
+<section data-nbdev-question="helper-avatar" data-nbdev-type="single" data-nbdev-recommend="bubble">
+  <h2>新预设“助手”的头像用哪个？</h2>
+  <p class="rec"><strong>推荐 a 对话气泡：最中性，一眼是“能聊的”，也不和星璃的星形、插画撞。</strong></p>
+  <div class="cands">
+    <div class="cand" data-nbdev-option="bubble" data-nbdev-label="a 圆角对话气泡里三个点">
+      <h3>a 圆角对话气泡里三个点</h3>
+      <img class="avatar-big" src="r1/helper-a.webp" width="96" height="96" alt="青绿底上一个米白的圆角对话气泡，里面三个点">
+      <img src="r1/q4-a-light.webp" width="241" height="156" alt="亮色底：30 像素与 20 像素的星璃与助手并排">
+      <img src="r1/q4-a-dark.webp" width="241" height="156" alt="暗色底：30 像素与 20 像素的星璃与助手并排">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38AvatarDraft&amp;s=r1-avatar-a&amp;vp=300x200">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="robot" data-nbdev-label="b 圆形简笔机器人脸">
+      <h3>b 圆形简笔机器人脸</h3>
+      <img class="avatar-big" src="r1/helper-b.webp" width="96" height="96" alt="青绿底上一个米白的方圆机器人脸，带天线">
+      <img src="r1/q4-b-light.webp" width="241" height="156" alt="亮色底：30 像素与 20 像素的星璃与助手并排">
+      <img src="r1/q4-b-dark.webp" width="241" height="156" alt="暗色底：30 像素与 20 像素的星璃与助手并排">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38AvatarDraft&amp;s=r1-avatar-b&amp;vp=300x200">在 Lab 打开</a>
+    </div>
+    <div class="cand" data-nbdev-option="compass" data-nbdev-label="c 罗盘">
+      <h3>c 罗盘</h3>
+      <img class="avatar-big" src="r1/helper-c.webp" width="96" height="96" alt="青绿底上一个米白的圆环与斜指针">
+      <img src="r1/q4-c-light.webp" width="241" height="156" alt="亮色底：30 像素与 20 像素的星璃与助手并排">
+      <img src="r1/q4-c-dark.webp" width="241" height="156" alt="暗色底：30 像素与 20 像素的星璃与助手并排">
+      <a class="lab" data-nbdev-skip href="http://127.0.0.1:4417/lab?c=T38AvatarDraft&amp;s=r1-avatar-c&amp;vp=300x200">在 Lab 打开</a>
+    </div>
+  </div>
+</section>
+
+<section data-nbdev-question="turn-requests" data-nbdev-type="single" data-nbdev-recommend="rename">
+  <h2>整轮收起后的摘要里，“N 次请求”改成“模型回了 N 次”保留，还是去掉这一项？</h2>
+  <p class="rec"><strong>推荐保留并改名：去掉会让写作助手的用户少一项信息。</strong></p>
+  <img class="shot" src="r1/q5-now.webp" width="358" height="170" alt="现状：写作助手一轮收起后的摘要“过程 · 2 次操作 · 3 次请求 · 读了 1 个文件，改了 …”">
+  <div class="cands cands--2" style="margin-top: 16px;">
+    <div class="cand" data-nbdev-option="rename" data-nbdev-label="保留，改名“模型回了 N 次”">
+      <h3>保留，改名“模型回了 N 次”</h3>
+      <p class="summary">过程 · 2 次操作 · 模型回了 3 次 · 读了 1 个文件，改了 1 个</p>
+    </div>
+    <div class="cand" data-nbdev-option="remove" data-nbdev-label="去掉这一项">
+      <h3>去掉这一项</h3>
+      <p class="summary">过程 · 2 次操作 · 读了 1 个文件，改了 1 个</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>已定</h2>
+  <ol class="decided">
+    <li>用户一侧的角色行写“我”（计划 S1），图里已照此画</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

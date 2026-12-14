@@ -1,0 +1,179 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00043-neurobot",
+    "taskId": "t38-bot-onboarding",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：bot 对话里的角色行、用量与“助手”头像",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "da14c5c5fd9affc7a5ec723b518ad87cb229c1182336e8431eeedfa81249c680",
+    "files": [
+        "index.html",
+        "r1/helper-a.webp",
+        "r1/helper-b.webp",
+        "r1/helper-c.webp",
+        "r1/q1-bot-hide-en.webp",
+        "r1/q1-bot-hide.webp",
+        "r1/q1-bot-now.webp",
+        "r1/q1-writing-hide.webp",
+        "r1/q2-bot-hide-en.webp",
+        "r1/q2-bot-hide.webp",
+        "r1/q2-bot-now.webp",
+        "r1/q2-writing-hide.webp",
+        "r1/q3-name-avatar-en.webp",
+        "r1/q3-name-avatar.webp",
+        "r1/q3-name-only.webp",
+        "r1/q3-profile.webp",
+        "r1/q4-a-dark.webp",
+        "r1/q4-a-light.webp",
+        "r1/q4-b-dark.webp",
+        "r1/q4-b-light.webp",
+        "r1/q4-c-dark.webp",
+        "r1/q4-c-light.webp",
+        "r1/q5-now.webp",
+        "r1/writing-now.webp"
+    ],
+    "questions": [
+        {
+            "id": "bot-usage-line",
+            "type": "single",
+            "label": "bot 的对话里隐藏每轮回复末尾的用量行（用时、tokens、费用那一行）吗？",
+            "options": [
+                {
+                    "value": "bot-only",
+                    "label": "A 只在 bot 的对话里隐藏"
+                },
+                {
+                    "value": "all",
+                    "label": "B 所有对话都隐藏"
+                },
+                {
+                    "value": "keep",
+                    "label": "C 不改"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bot-only"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "bot-model-badge",
+            "type": "single",
+            "label": "bot 的对话里隐藏回复上方的模型名小标签吗？",
+            "options": [
+                {
+                    "value": "bot-only",
+                    "label": "A 只在 bot 的对话里隐藏"
+                },
+                {
+                    "value": "all",
+                    "label": "B 所有对话都隐藏"
+                },
+                {
+                    "value": "keep",
+                    "label": "C 不改"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bot-only"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "bot-role-row",
+            "type": "single",
+            "label": "bot 的回复上方那一行（写谁说的）写什么？",
+            "options": [
+                {
+                    "value": "name-avatar",
+                    "label": "A bot 名字加 bot 头像"
+                },
+                {
+                    "value": "name-only",
+                    "label": "B 只写 bot 名字"
+                },
+                {
+                    "value": "profile",
+                    "label": "C 不改，写岗位名"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "name-avatar"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "helper-avatar",
+            "type": "single",
+            "label": "新预设“助手”的头像用哪个？",
+            "options": [
+                {
+                    "value": "bubble",
+                    "label": "a 圆角对话气泡里三个点"
+                },
+                {
+                    "value": "robot",
+                    "label": "b 圆形简笔机器人脸"
+                },
+                {
+                    "value": "compass",
+                    "label": "c 罗盘"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "bubble"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "turn-requests",
+            "type": "single",
+            "label": "整轮收起后的摘要里，“N 次请求”改成“模型回了 N 次”保留，还是去掉这一项？",
+            "options": [
+                {
+                    "value": "rename",
+                    "label": "保留，改名“模型回了 N 次”"
+                },
+                {
+                    "value": "remove",
+                    "label": "去掉这一项"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "rename"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-14T08:03:07.280Z"
+}
