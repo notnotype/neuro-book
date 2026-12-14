@@ -31,7 +31,7 @@ describe("斜杠命令说明（conversation.slash.*）的目录", () => {
 
 // ui/agent-conversation-view 验收 55：待发消息的叫法（补充说明、稍后发送、待发消息）在插件目录里也统一。
 describe("待发消息的叫法（设置项、暂停原因、会话状态）", () => {
-    it("继续方式的标题、说明与三个选项、暂停原因“空闲时发的”、会话状态“暂停的待发消息”都用新叫法", () => {
+    it("继续方式的标题、说明与三个选项、暂停原因“空闲时加的”、会话状态“暂停的待发消息”都用新叫法", () => {
         expect(zhCN.settings.resumeMode.title).toBe("继续时怎么发暂停的待发消息");
         expect(zhCN.settings.resumeMode.description).toBe("停下或出错后暂停的待发消息，点继续或回车时怎么发");
         expect(zhCN.settings.resumeMode.choices.keep.title).toBe("保留原补充说明与稍后发送");
