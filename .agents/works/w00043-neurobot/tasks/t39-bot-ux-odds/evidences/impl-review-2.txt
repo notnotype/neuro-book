@@ -1,0 +1,82 @@
+实现审查 2（w00043 t39 第二段，审查范围 d4a8efbc1..8090fcdc8）。加载版本：实现 worktree .worktree/w00043-t39 的 HEAD 8090fcdc8，工作树有未提交的修改（buffer.test.ts、session-host.test.ts、web/session-host.ts，应为第一段审查的修正）；下面的实验都在这个版本上跑，本段涉及的 nb-agent-ui 文件没有未提交修改。实验文件在 /tmp/w00043-t39/review2/scratch/。
+
+========== 发现 1 ==========
+严重程度：重要
+类别：S4 用时 / 边界
+位置：packages/nb-agent-ui/src/conversation-turns.ts:767-770（computeMetrics 的 idle 求和）；packages/nb-agent-ui/src/kernel-transcript.ts:448-457（pushMessage 把空档挂在“下一条非系统消息”上）
+现象：续跑时如果第一条非系统消息前面有一条“插进来的”系统消息（hostNotice 等 source=custom），空档挂在它后面的助手消息上，而这条助手消息恰好是被插入消息切出来的“续接组”的组首，也就是这一组的起点 `start`。computeMetrics 先把 `start` 取成组首的时间戳（空档已经在它之前），再把组首自带的 idleBeforeMs 从 `end - start` 里扣一次，等于重复扣，续接组的用时被压成 0 或明显偏小。
+为什么是问题：S4 的合同是“只算各次运行自己跑的时间”，扣的应是落在 [start, end] 之内的空档。Spec 验收 56 的口径与设计 S4 第 3 条都写“从 end-start 里扣各条消息的空档”，没想到起点自己带空档的情形。bot 场景里这条路径常见：提醒（日程、后台任务回执）在出错或被停止后到达，用户点继续，提醒随新运行一起取走（held.notice“你继续时一起送出”），轮次分组正是 [用户…出错] [提醒] [续接的助手…]。续接组的“用时”会显示 0:00，与实际运行的几十秒到几分钟不符。
+如何核实：
+1) 合成消息（/tmp/w00043-t39/review2/scratch/dur.ts，bun run）：[user t=1s, assistant 11s, error 12s, system custom 612s, assistant 615s 带 idleBeforeMs=600000, assistant 625s]，分组为 "u,a1,e" | "n" | "a2,a3"，第三组 durationMs = 0（应为 10000）。
+2) 真内核（scratch/notice.test.ts，bun test，起点是 w00043-t39 的 node_modules 软链）：模型先失败，clock 推 600s，用 as(HOST).notice 发提醒，再 start 继续。转录器消息是 [user, error, system(custom), assistant(idleBeforeMs=601000)]，分组 [user,error] [system] [assistant]；assistant 这一组 durationMs=0。把脚本里的模型脚本改成带工具的多步回复，同样按 end-start-601000 取 0。
+建议改法：computeMetrics 里只扣“不是 start 那条消息”的 idleBeforeMs（先找到 start 对应的消息，求和时跳过它；该消息之前的空档不在这一组的区间里）。补一条 conversation-turns.test.ts 用例：续接组组首带 idleBeforeMs 时用时等于 end-start；真内核用例用“出错 + 提醒 + 继续”。变异：去掉跳过组首的判断，该用例要失败。注意现有“扣到不小于 0”的用例是这个 bug 的遮盖：max(0, …) 让错误结果看上去合理。
+
+========== 发现 2 ==========
+严重程度：建议（边角，已复现）
+类别：S4 用时 / 边界
+位置：packages/nb-agent-ui/src/kernel-transcript.ts:848-851（runEnded 末尾 `pendingIdleMs = null; idleCandidate = null;`）
+现象：接着跑的那次运行在开出任何可带走空档的消息之前就被停止（继续后立刻再点停止、模型还没出第一个字），已确认的空档 `pendingIdleMs` 被整个丢掉，也没有并进下一次运行的空档。下一次继续算的空档只是“这次被停止的运行结束 -> 再继续”，前一段空档永远不会被扣。
+为什么是问题：设计里写“运行收口时清掉没带走的”，原意是避免空档串到别的运行上，但这里丢掉的是真实的、落在 [start,end] 里的空档，轮用时偏大，违反 Spec 验收 56“两次运行各自的时间之和，不含空档”。这个流程不稀罕：被停止之后点继续、发现不对又马上停。
+如何核实（scratch/multi.test.ts 第二条，真内核）：脚本 {text:"半截",hold:true}，send、abort；clock 推 300s；脚本 {hold:true}，start、马上 abort（无输出）；clock 推 100s；脚本 "ok"，start。转录器消息是 user(0)、assistant(0)、assistant(400s, idleBeforeMs=100s)，轮用时 300s，而三次运行各自跑的时间几乎为 0（应约 0）。第一段 300s 空档丢了。
+建议改法：运行收口时没带走的 pendingIdleMs 不清掉，改成累加到下一次确认的空档里（`pendingIdleMs = (pendingIdleMs ?? 0) + 新空档`），同时 lastChatEndedAt 照常更新；compact 运行与 contextCleared/新话再清。补一条真内核用例（上面的脚本），变异：恢复成清零，该用例要失败。
+
+========== 发现 3 ==========
+严重程度：重要
+类别：S4 用时 / 运行中的显示
+位置：packages/nb-agent-ui/src/kernel-transcript.ts:448-457（pushMessage 只在“落盘的消息”上带空档）与 1048-1055 一带的 liveMessage（流式中的助手消息不带）；conversation-turns.ts:764-770（运行中 end=now 时靠消息上的 idleBeforeMs 扣）
+现象：续跑的那次运行里，第一条消息落盘（assistant 事件写入）之前，空档只躺在 `pendingIdleMs` 里，没有任何消息带着它。这段时间里：模型还没出第一个字时轮里没有新消息，流式中的 `live-N` 助手消息（时间戳 0、不带 idleBeforeMs）也不带，运行中的用时按 `now - start` 计，整个空档都在里面。第一条回复落盘后才一下子减下来。
+为什么是问题：设计第 3 点与 Spec“用时”一句都说运行中同样扣；合成消息的单测给的消息自带 idleBeforeMs，不是真实流程的样子，所以测不到。用户在出错或停止之后点“继续”，轮用时在整个第一次模型回复期间（长回复、长思考可达几十秒到几分钟）显示成“空档 + 已跑”，比如 10 分钟后继续显示 10:05，回复完成后突然掉成 0:05。
+如何核实（scratch/multi.test.ts 第四条，真内核）：模型先失败，clock 推 600s，脚本 {text:"正在写的半截",hold:true}，start，等 200ms 后读 transcript.messages()，是 [user, error, assistant(id live-…, status streaming, idleBeforeMs 无)]；用 buildTurns 取 now = 失败时刻 + 605s，轮的 durationMs = 605000，应约 5000。
+建议改法：让运行中的轮也知道待挂空档：最小改法是 liveMessage 带上 `pendingIdleMs`（落盘时同一个值由 pushMessage 带走，两处是同一个数），再覆盖“还没有流式消息”的窗口，例如在 `RunView`/转录器状态里暴露待挂空档、computeMetrics 在运行中且组内没有人带时用它。补一条真内核用例：续跑后、第一条回复落盘前，buildTurns（run 在跑，now 给定）的用时不含空档；变异：liveMessage 不带，该用例失败。
+
+========== 发现 4 ==========
+严重程度：建议（边角，已复现）
+类别：S4 用时 / 未覆盖的续跑路径
+位置：packages/nb-agent-ui/src/kernel-transcript.ts:798-805（只在 runStarted 一支算空档候选）；对应内核 nb-harness/src/kernel/run/commands.ts:171、311-314（暂停的运行接着跑写 runResumed，不写 runStarted 与 turnStarted）
+现象：回退（rewind）到一次运行的中途会留下“暂停的运行”，用户随后 start 接着跑的是同一个 runId，写的是会话级 `runResumed`，没有新的 runStarted。转录器的空档候选只挂在 runStarted 上，这条路径不产生 idleBeforeMs，回退到继续之间的时间整个算进这一轮的用时。
+为什么是问题：Spec 验收 56 的口径是“运行之间的空档（出错、停止、中断之后到继续之间）不计”，没有列暂停的运行；严格说不算违反合同。但设计写“三条续跑路径”时没有排除它，报告也没说明这条没做，读者会以为所有“接着跑”都扣了。回退本身是低频功能，所以只记建议。
+如何核实（scratch/multi.test.ts 第三条，真内核）：两轮对话，第二轮里有一步工具调用，rewind 到 after-step 目标，clock 推 600s，start。第二轮消息是 user(0)、assistant(0)、assistant(0)、assistant(600s)，轮用时 600s，idleBeforeMs 全无。
+建议改法：二选一：(a) 在 Spec 验收 56 与设计里写明“回退后接着跑暂停的运行不扣空档”记为已知限制；(b) 路径事件里没有它（runResumed 是会话级、重建拿不到），要做只能由内核在这次接着跑写一个路径事件再取点，不值得。推荐 (a)。
+
+========== 发现 5 ==========
+严重程度：建议（从代码推断，未跑页面）
+类别：S5 / 显示闪动
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:2702-2709（ownedTree）、packages/neuro-book/src/plugins/agent/web/plugin.ts:462-467（explorerOpenSessions）、packages/neuro-book/src/plugins/explorer/web/controller.ts:883-894（followRow）
+现象：有归属的会话树的“后代”（bot 派的子会话）打开时，会话头的归属已在归属表里（owner 为 null，已读到），祖先要等 `remote.ancestors` 与快照一起回来才读到，这之间 ownedTree 是 undefined，被 `withoutOwnedTrees` 当“先留着”。于是子会话先作为一行进“开着的”，followRow 此时找得到行，立即展开它并发 scrollRequest、清掉 followPending；祖先读到后 bump，ownedTree 变 true，这一行消失，展开与滚动白做一次。bot 的主对话本身（归属表已知，打开时 owner 就有值）与普通会话（读到后仍是 false）没有这个问题，只有子会话有。
+为什么是问题：设计里说“几乎不会先显示再收起”，这个说法对主对话成立，对子会话不成立；点子代理卡片打开子会话是 bot 场景里的常规操作。后果是列表里闪一行、滚动位置被带走一下，不是数据错误。
+如何核实：读代码即可：session-host.ts 1256 创建 Current 时 `ancestors: [], ancestorsRead: false`，ownedTree 在 owner===null 且 ancestorsRead 为假时得 undefined；同文件 1320-1340 祖先与快照并行取，读到后才 `ancestorsRead = true` 并在 applySnapshot 里 bump。没有跑页面，闪动的时长按一次 RPC 估计。
+建议改法：成本低的办法是跟随（followRow）在 ownedTree 为 undefined 时不当作“有行可跟”，等它定下来再展开；或者让归属表在 `focus-session`/打开子会话时顺带记“是不是树的后代”（`ownedTree` 异步函数已经在 plugin.ts 509 行算过一次）。也可以接受为已知限制，在 Spec 写一句。
+
+========== 发现 6 ==========
+严重程度：建议
+类别：S2 叫法 / 防遗漏断言范围
+位置：packages/nb-agent-ui/src/locales.test.ts:507-512、packages/neuro-book/src/plugins/agent/locales.test.ts:49-53（正则 /排队|排着|留着的话|queue/iu）；packages/neuro-book/src/plugins/lab/web/fixtures/nb-agent-ui/composer.scenes.ts:45、46、51、223、224、227、index.ts:257、view.scenes.ts:497、503；packages/nb-agent-ui/src/vue/composer/AgentQueuedMessages.md:14、16、31
+现象：(1) 防遗漏断言的词表没有“插话”“排的”“留着的话”以外的写法，例如有人在 zh-CN 里加“Ctrl+回车插话”“别人排的”，断言不会红；计划的 S2 说明里“插话”也是要换成“补充说明”的旧叫法。断言只扫两个 locale 目录的值，不扫组件文档、Lab 场景与 e2e。(2) 残留：Lab 场景的标签与样例里还有“留着的话”“排队的话会一起放出去”（index.ts 257 的占位样例文字，会真的显示在 Lab 里），而“留着的话”正是断言里列为旧叫法的词；其中 composer.scenes.ts 227 行是这一段新加的场景标签（8090fcdc8），仍写“留着的话”。组件文档 AgentQueuedMessages.md 里“别的会话或插件排的”“不是自己排的”同理。
+为什么是问题：这些是开发者向的文字，不影响用户界面，所以只是建议；但断言名写“不再出现旧叫法”，范围小于它的名字，将来加文案时漏了不会被抓到。
+如何核实：grep -rnE '留着的话|排队的话|插话|别人排的' 上述文件；在 scratch 里把 zh-CN 某个值改成含“插话”，locales.test.ts 的断言不会失败（正则里没有）。
+建议改法：词表补“插话”“排的”（locale 目录里这两个词本来就不该有），新场景标签与样例文字顺手改成“待发消息”；组件 .md 的“排的”改“发的”。不必扩大到 e2e 与代码注释。
+
+========== 发现 7 ==========
+严重程度：建议
+类别：S2 叫法 / 英文一致性
+位置：packages/nb-agent-ui/src/locales/en-US.ts:123（step.steer 为 "Follow-up note"）、packages/neuro-book/src/plugins/agent/locales/en-US.json 的 conversation.held.idle（"Sent while idle"，约 470 行）
+现象：(1) 英文里补充说明这一种现在有三个叫法：消息流里的条目标签 "Follow-up note"、列表标签 "Note"、发送键 "Add note"，而另一种“稍后发送”叫 "Send later"，内核里 `followup` 投递方式恰好对应后者。"Follow-up note" 的 follow-up 读起来像“稍后发送”那一种，与新叫法互相撞。中文的 step.steer 是“补充说明”，没有这个问题。(2) held.idle 从“Queued while idle / 空闲时排的”改成 “Sent while idle / 空闲时发的”：它是暂停头行的原因（“已暂停 1 条待发消息 · 空闲时发的”），这条话其实没发出去，被留着；“发的/Sent” 读成已经发出。
+为什么是问题：计划 S2 明写 step.steer 不改（补充说明不变），所以 (1) 是计划的遗漏而不是实现的偏差；(2) 是 held.idle 换词时没带上“没发出”的含义。都不影响功能。
+建议改法：(1) step.steer 的英文改成 "Note" 或 "Added note"（与发送键 "Add note" 同族），中文不动；(2) held.idle 中文改“空闲时发出的话”仍有歧义，可改“空闲时写的 / 空闲时加的”，英文 “Added while idle”。两处都是一行文案，跟计划相比属于微调，主会话决定即可。
+
+========== 更正与补充（读报告时以这里为准） ==========
+- 发现 2 的位置实际是 kernel-transcript.ts:848-850（runEnded 末尾两行清零）；发现 3 的 liveMessage 在 1040 行，pushMessage 在 448-458。
+- 发现 6 第 (1) 句的意思：断言的词表只有“排队、排着、留着的话、queue”，没有“插话”“排的”；计划把“插话”也列为要换成“补充说明”的旧叫法。
+- 发现 6 补充：本段新加的 Lab 场景 held-narrow-en（composer.scenes.ts 约 226-234，提交 8090fcdc8）里英文原因写的是 "Sent when idle""You stopped the turn"，与真实目录的 "Sent while idle""You stopped this turn" 不一样；截图证据（原因先截断、Continue 完整）因此是用近似文字量的，不是真实文案，长度相近所以结论大概率不变，但场景应该直接用真实目录的文字。
+- 实验环境：scratch 下的测试用 node_modules 软链指向 .worktree/w00043-t39/node_modules，导入的是该 worktree HEAD 8090fcdc8 的 nb-agent-ui 源码；该 worktree 的未提交修改只涉及 nb-harness buffer.test.ts、session-host.test.ts、agent/web/session-host.ts，不影响发现 1-4 用到的路径。已在该版本跑 kernel-transcript.test.ts、conversation-turns.test.ts、locales.test.ts：180 通过。没有起任何后台进程。
+
+========== 未发现问题的方面 ==========
+- S1：stopped 只在末尾写一次；error、interrupted 的角色行标签没变；读屏上只有末尾那一处（角色行不再有标签，Spinner 的 label 只在 running 用）；整轮收起时 `.acv-stopped` 在 acv-blocks 里、过程之外，仍露出；turnAlert、摘要里没有第二处“已停止”。
+- S2：用户可见的 locale（nb-agent-ui 两份、agent 插件 JSON 两份）、组件模板、e2e、Lab 场景的按钮与断言字面量里没有残留“排队、排着、queue、Queued”；_one/_other：中文只 `held_other`，英文 `held_one`+`held_other`，count=1 与 3 两边都有用例，LEGACY 表同步；`stopClearing` 保持不拆是对的。
+- S4：出错、被停止、kill -9、优雅关闭（aborted）后继续、出错-出错-成功连续继续、出错后打新话（不挂）、压缩运行不参与，真内核结果与预期一致（出错 x2 后成功：用时 0，空档分别挂在第二条 error 与最后的 assistant 上，合计 900s）；跟帧与重建一致的断言存在。崩溃取点规则（严格早于收口批的最后一个路径事件）在无 partial 的恢复批下没有合成消息，被中断那一轮自己的用时不含崩溃到重开的段。
+- S5：followRow “根已到才清”的条件与 projectSessionRows 的“有 focus 的根才出行”同一判据，不会一直挂着（根不出现时挂着但无害）；开着的行表在 open 范围按 id 同一刻出现（title 先 null），所以“行晚到”的担心不成立；当前对话是主对话时 followRow 清掉目标、不展开不滚动，noteMotion 对不存在的行无副作用；归属只在树根上有合同依据（subagents.ts AncestorItem.owner 注释，sessions.md 输出 23），ownedTree 只看 ancestors.at(-1) 与服务端 ownedTrees 的递归在此合同下等价；applySnapshot 里有 bump，祖先读到后会重算。
+- 测试：S2、S5 的变异记录与测试一一对得上；S4 的变异记录没有覆盖“组首带空档”“运行中”“被停止的运行不带走空档”，对应发现 1、2、3 都是这三处。
+
+========== 数量与编号 ==========
+阻断 0；重要 2（发现 1、发现 3）；建议 5（发现 2、4、5、6、7）。已复现：1、2、3、4；从代码推断：5；检索加断言推演：6、7。
+有效发现编号：1、2、3、4、5、6、7
