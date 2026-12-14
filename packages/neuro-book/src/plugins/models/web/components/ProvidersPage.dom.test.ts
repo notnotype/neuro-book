@@ -397,6 +397,24 @@ describe("列表里没有的已配置模型（决定 30）", () => {
     });
 });
 
+describe("缺上下文窗口的行就地补", () => {
+    it("点“缺上下文窗口”打开编辑窗口，补上窗口保存后这一行变成可用、按钮被摘掉，焦点落到这一行的启用开关，不掉到 body", async () => {
+        await render();
+        await waitUntil("选中 DeepSeek", () => selected() === "deepseek", {timeoutMs: 10_000});
+        query<HTMLElement>("[data-provider-rail-item='volcengine']").click();
+        await waitUntil("选中火山方舟", () => selected() === "volcengine", {timeoutMs: 10_000});
+        await waitUntil("缺窗口的行", () => document.querySelector("[data-model-row='doubao-embedding'] [data-model-fill-window]") !== null, {timeoutMs: 10_000});
+        query<HTMLButtonElement>("[data-model-row='doubao-embedding'] [data-model-fill-window]").click();
+        await waitUntil("编辑窗口打开", () => document.querySelector("[data-model-edit-dialog]") !== null);
+        await waitUntil("焦点在窗口字段", () => document.activeElement?.closest("[data-field='contextWindow']") != null);
+        await type(query<HTMLInputElement>("[data-model-edit-dialog] [data-field='contextWindow'] input, [data-model-edit-dialog] input[data-field='contextWindow']"), "32000");
+        [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === "保存")!.click();
+        await waitUntil("窗口关了", () => document.querySelector("[data-model-edit-dialog]") === null);
+        await waitUntil("按钮摘掉", () => document.querySelector("[data-model-row='doubao-embedding'] [data-model-fill-window]") === null);
+        await waitUntil("焦点在这一行的开关", () => document.activeElement === document.querySelector("[data-model-row='doubao-embedding'] [role='switch']"));
+    });
+});
+
 describe("模型编辑窗口（一个窗口、同一时刻编辑一个模型）", () => {
     const editButton = (name: string): HTMLButtonElement => query<HTMLButtonElement>(`button[aria-label='编辑 ${name}']`);
     const editWindows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>("[data-model-edit-dialog]")];

@@ -369,6 +369,18 @@ async function saveModel(model: ModelConfig): Promise<void> {
         return;
     }
     editTarget.value = null;
+    await refocusRow(model.id);
+}
+
+/**
+ * 补窗口保存后这一行不再“缺上下文窗口”，打开窗口的那个按钮随即被摘掉，窗口关闭时焦点没有地方可还、落到 body：
+ * 窗口随 `editTarget` 换 key 重建，不发 `closed`，所以等窗口卸载完、焦点释放之后再看；焦点还在页面别处的不动，只在 body 上时放到这一行的开关。
+ */
+async function refocusRow(id: string): Promise<void> {
+    await nextTick();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    if (document.activeElement !== null && document.activeElement !== document.body) return;
+    page.value?.querySelector<HTMLElement>(`[data-model-row="${CSS.escape(id)}"] [role="switch"]`)?.focus();
 }
 
 // ---- 管理模型 ----
