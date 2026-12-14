@@ -36,7 +36,7 @@ import type {RemoteFrame} from "./shared/remote";
 import {MAIN_PROFILE} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {Rule} from "./shared/permissions";
-import {agentExtension, agentProfile} from "./shared/points";
+import {agentExtension, agentProfile, agentTool} from "./shared/points";
 import {validOwnerRoots} from "./shared/owner-roots";
 import {AGENT_TEXT_NAMESPACE} from "./shared/text";
 import {boxPlugin} from "./testing/box-plugin";
@@ -73,6 +73,9 @@ beforeAll(async () => {
 afterEach(async () => {
     for (const control of controls.splice(0)) control.dispose();
     for (const host of hosts.splice(0)) host.dispose();
+    // 没放行的闸门放掉：工具挂着时场地关不干净。
+    toolGate?.release();
+    toolGate = null;
     endpoint.reset();
     for (const world of worlds.splice(0)) await world.close();
 });
@@ -84,17 +87,33 @@ afterAll(async () => {
 const PROFILE = "test.sh.main";
 /** 第三方插件的 Profile：声明里按 id 引用模式扩展，工具里没有 `switch_mode`（Agent 不能主动切，用户能切）。 */
 const MODAL_PROFILE = "test.sh.modal";
+/** 带“等闸门”工具的 Profile：运行停在工具执行中，停止要等闸门放行才收口（“停止进行中”的窗口由此造出）。 */
+const GATED_PROFILE = "test.sh.gated";
+const GATE_TOOL = "test.sh.gate";
+/** 当前用例的闸门：工具开始执行时 `reached` 完成，`release` 放行；工具不听取消信号，所以停止收口要等放行。没有造闸门时工具直接返回。 */
+let toolGate: {readonly reached: Promise<void>; readonly release: () => void; readonly enter: () => Promise<void>} | null = null;
+function newToolGate(): NonNullable<typeof toolGate> {
+    let arrived!: () => void;
+    let release!: () => void;
+    const reached = new Promise<void>((resolve) => { arrived = resolve; });
+    const opened = new Promise<void>((resolve) => { release = resolve; });
+    toolGate = {reached, release, enter: async () => { arrived(); await opened; }};
+    return toolGate;
+}
 const TOOLS = ["read", "write", "edit", "shell", "ask-form"].map((name) => `nbook.agent.${name}`);
 
 function testPlugin(): PluginDefinition {
     const profile = agentProfile(PROFILE, {name: "测试", description: "测试用", icon: "i-lucide-feather", tools: {required: TOOLS, optional: []}});
+    const gated = agentProfile(GATED_PROFILE, {name: "闸门", description: "测试用", tools: {required: [...TOOLS, GATE_TOOL], optional: []}});
+    const gate = agentTool(GATE_TOOL, {description: "停在闸门上，放行后才返回", parameters: {type: "object", properties: {}}, version: "1", effect: "read", providerName: "gate"});
     const modal = agentProfile(MODAL_PROFILE, {name: "有模式", description: "测试用", tools: {required: TOOLS, optional: []}, referencedExtensions: [AGENT_MODES_EXTENSION]});
     return {id: "test.sh", entries: [defineEntry({
         id: "server",
         location: "server",
-        activationEvents: ["onStartup", profile.activationEvent, modal.activationEvent],
-        contributions: [profile.contribution, modal.contribution],
-        activate: () => ({contributions: {"agent.profiles": {
+        activationEvents: ["onStartup", profile.activationEvent, modal.activationEvent, gated.activationEvent, gate.activationEvent],
+        contributions: [profile.contribution, modal.contribution, gated.contribution, gate.contribution],
+        activate: () => ({contributions: {"agent.tools": {[GATE_TOOL]: {create: () => ({execute: async () => { await toolGate?.enter(); return "放行了"; }})}}, "agent.profiles": {
+            [GATED_PROFILE]: defineProfile({id: GATED_PROFILE, version: "1", name: GATED_PROFILE, description: "测试用", system: "测试。", tools: {required: [...TOOLS, GATE_TOOL]}}),
             [PROFILE]: defineProfile({id: PROFILE, version: "1", name: PROFILE, description: "测试用", system: "测试。", tools: {required: TOOLS}}),
             [MODAL_PROFILE]: defineProfile({id: MODAL_PROFILE, version: "1", name: MODAL_PROFILE, description: "测试用", system: "测试。", tools: {required: TOOLS}}),
         }}}),
@@ -1078,14 +1097,30 @@ describe("停止并清空把用户自己的话还回输入框（conversation.md 
         await until("接在后面", () => h.ctx().composer.draft.text === "正在写的\n补充一句\n稍后再发");
     }, 30_000);
 
-    test("验收 25：先点停止（保留）、停止进行中再点停止并清空，同样清空并回到输入框，暂停列表里没有它们", async () => {
+    /** 开一轮带闸门工具的运行，停在工具执行中；再按 `delivery` 排好话。交回闸门。 */
+    async function stuckInTool(h: Harness, queued: readonly {readonly text: string; readonly delivery: "steer" | "followup"}[]): Promise<NonNullable<typeof toolGate>> {
+        expect(await h.host.create(GATED_PROFILE)).not.toBeNull();
+        const gate = newToolGate();
+        endpoint.script({tools: [{tool: "gate"}]}, "不该有的回复");
+        h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+        await gate.reached;
+        for (const item of queued) h.host.act({type: "composer.submit", text: item.text, delivery: item.delivery});
+        await until("都排上", () => h.ctx().composer.queued.length === queued.length);
+        return gate;
+    }
+
+    test("验收 25：先点停止（保留）、运行真停在“停止进行中”（工具没返回）时再点停止并清空，同样清空并回到输入框，暂停列表里没有它们", async () => {
         const w = await world();
-        const h = await started(w);
-        const hold = await runningWith(h, WORDS);
-        // 模型请求挂着，运行在放行之前不会收口：两次停止都在停止进行中受理。
+        const h = await harness(w);
+        const gate = await stuckInTool(h, WORDS);
         h.host.act({type: "composer.stop"});
+        // 工具不听取消信号：运行停在“停止进行中”，直到放行才收口。
+        await until("停止进行中", () => h.ctx().run.status === "stopping");
         h.host.act({type: "composer.stop", clearQueue: true});
-        hold.release();
+        // 窗口同一条连接上，这次 `abort` 之后发出的请求按先后处理：它回来时 `abort` 已在服务端受理，再放行闸门；清空要等收口，话此刻还在。
+        await h.client.snapshot({sessionId: h.host.sessionId.value!});
+        expect(h.ctx().composer.queued).toHaveLength(2);
+        gate.release();
         await idle(h);
         await until("文字回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
         expect(h.ctx().composer.queued).toEqual([]);
@@ -1216,6 +1251,76 @@ describe("停止并清空把用户自己的话还回输入框（conversation.md 
         await idle(h);
         await until("列表清空", () => h.ctx().composer.queued.length === 0);
         expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    type AbortCall = (input: Parameters<SessionsClient["abort"]>[0], forward: () => ReturnType<SessionsClient["abort"]>) => ReturnType<SessionsClient["abort"]>;
+    /** 窗口的 `abort` 经 `steer`：每次调用拿到序号 `n`（从 0 起）与“照常发给服务端”的函数，可以延后或替换这次结果。 */
+    async function steeredAborts(w: AgentWorld): Promise<{h: Harness; steer: {abort: AbortCall | null}}> {
+        const base = await harness(w);
+        const steer: {abort: AbortCall | null} = {abort: null};
+        const watched = new Proxy(base.client, {get(target, key, receiver) {
+            if (key !== "abort") return Reflect.get(target, key, receiver);
+            return (input: Parameters<SessionsClient["abort"]>[0]) => steer.abort === null ? target.abort(input) : steer.abort(input, () => target.abort(input));
+        }}) as SessionsClient;
+        return {h: await harness(w, {remote: watched}), steer};
+    }
+
+    test("验收 25：收口批紧接着开下一次运行、abort 的结果在新运行开始之后才到：清空照常还话、标记在受理帧上收掉，新运行里别的窗口发起的清空不还", async () => {
+        const w = await world();
+        const {h, steer} = await steeredAborts(w);
+        const gate = await stuckInTool(h, WORDS);
+        // 结果晚于收口批里的状态帧（idle、running）到达：帧走订阅、结果走响应，没有先后合同。
+        let deliver!: () => void;
+        const late = new Promise<void>((resolve) => { deliver = resolve; });
+        steer.abort = async (_input, forward) => {
+            const result = await forward();
+            await late;
+            return result;
+        };
+        h.host.act({type: "composer.stop", clearQueue: true});
+        await until("停止进行中", () => h.ctx().run.status === "stopping");
+        // 停止进行中又发了新话：它不在清空的范围里，收口批把它放行并开下一次运行；第二次的模型请求挂住，让这次运行一直在跑。
+        const second = endpoint.hold();
+        endpoint.script("第二次的回复");
+        h.host.act({type: "composer.submit", text: "新的话", delivery: "followup"});
+        await until("新话排上", () => h.ctx().composer.queued.some((item) => item.text === "新的话"));
+        gate.release();
+        await second.arrived;
+        await until("第二次运行开始", () => h.ctx().run.status === "running");
+        await until("话回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        deliver();
+        // 新运行里别的窗口排一条话再清空：本窗口没点过，草稿不动。
+        const other = w.service.session(h.host.sessionId.value!);
+        expect((await other.enqueue({commandId: crypto.randomUUID(), input: {text: "别的窗口的话"}, mode: "followup"})).ok).toBe(true);
+        const stopping = other.abort({commandId: crypto.randomUUID()});
+        second.release();
+        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("补充一句\n稍后再发");
+    }, 30_000);
+
+    test("验收 25：连点两次停止并清空、后一次没停下：只收掉自己的标记，前一次的清空照常还话", async () => {
+        const w = await world();
+        const {h, steer} = await steeredAborts(w);
+        const gate = await stuckInTool(h, WORDS);
+        // 第二次得 `aborted: false`（服务端已开始组收口批、没停下任何运行）：这个窗口在服务端造不出，用替换的结果代替，不发给服务端。
+        let calls = 0;
+        const notStopped = new Promise<void>((resolve) => {
+            steer.abort = (_input, forward) => {
+                calls += 1;
+                if (calls === 1) return forward();
+                resolve();
+                return Promise.resolve({ok: true, value: {value: {aborted: false}}} as Awaited<ReturnType<SessionsClient["abort"]>>);
+            };
+        });
+        h.host.act({type: "composer.stop", clearQueue: true});
+        h.host.act({type: "composer.stop", clearQueue: true});
+        await notStopped;
+        gate.release();
+        await idle(h);
+        await until("文字回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        expect(h.ctx().composer.queued).toEqual([]);
     }, 30_000);
 });
 

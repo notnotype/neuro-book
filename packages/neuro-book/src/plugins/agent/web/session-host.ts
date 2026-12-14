@@ -439,11 +439,13 @@ type Current = {
     /** 快照里的斜杠命令（harness/runtime.md 输出 140）；快照还没到为 null。打开、重取快照与 `profileChanged` 之后更新。 */
     slashCommands: readonly SlashCommandInfo[] | null;
     /**
-     * 本窗口在这个会话上点了“停止并清空”、清空还没了结（agent/conversation.md 输出 49）：只在这段时间里，收到的
-     * `inputRemoved{reason: "aborted"}` 才是这次点击清掉的，用户自己的话才还回输入框。`accepted` 是 `abort` 已交回 `aborted: true`。
-     * 点击没停下运行、调用失败时清为 null；`accepted` 之后运行回到空闲时清为 null。换会话、重连会换掉 `Current`，标记随之消失。
+     * 本窗口在这个会话上点了“停止并清空”、清空还没了结的那些 `abort` 的指令 id（agent/conversation.md 输出 49）：非空期间收到的
+     * `inputRemoved{reason: "aborted"}` 才可能是本窗口点击清掉的，用户自己的话才还回输入框。可以同时有几条（连点）。
+     * 一条在三种时候收掉：`abort` 没停下运行或调用失败（清空不会发生）；处理到它的 `commandAccepted` 帧（内核把它写在收口批里、
+     * 所有 `inputRemoved` 之后，不看运行是否回到空闲：收口批可能紧接着开下一次运行）。换会话会换掉 `Current`，标记随之消失；
+     * 重连不换 `Current`（`onResync` 只刷新），标记留着，所以重连期间丢了的帧会让它留到换会话为止。
      */
-    clearing: {accepted: boolean} | null;
+    clearing: Set<string>;
 };
 
 /** 子代理卡片与后台命令卡片读的数据：按会话一份，宿主经 `provide` 交给卡片，不进 ctx（推送只替换变了的项）。 */
@@ -704,7 +706,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
      * “停止并清空”时清空发生在收口批里，只有帧知道哪些话真被清掉。别的发出者的话（转录器里带 `by`）、别的原因的移除不还。
      */
     function clearedUserWords(target: Current, event: unknown): string | null {
-        if (target.clearing === null) return null;
+        if (target.clearing.size === 0) return null;
         const {type, data} = event as {type?: unknown; data?: {id?: unknown; reason?: unknown}};
         if (type !== "inputRemoved" || data?.reason !== "aborted" || typeof data.id !== "string") return null;
         const queued = target.transcript.queue().find((item) => item.id === data.id);
@@ -713,11 +715,14 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
 
     /**
-     * 清空了结：`abort` 已受理、运行也回到空闲。收口批里的 `inputRemoved` 都在空闲的状态帧之前到，所以标记活到所有要还的话处理完；
-     * 帧与 `abort` 结果谁先到不定（帧走订阅、结果走响应），两处都查，后到的那个来清。
+     * 清空了结：处理到本窗口某次“停止并清空”的 `commandAccepted` 帧。内核把它写在收口批里、该批所有 `inputRemoved` 之后，
+     * 所以标记活到要还的话都处理完；它只由指令 id 认，与帧和 `abort` 结果谁先到无关（帧走订阅、结果走响应，没有先后合同），
+     * 也不依赖运行回到空闲（收口批可能紧接着开下一次运行）。
      */
-    function settleClearing(target: Current): void {
-        if (target.clearing?.accepted === true && target.transcript.run().status === "idle") target.clearing = null;
+    function settleCleared(target: Current, event: unknown): void {
+        if (target.clearing.size === 0) return;
+        const {type, data} = event as {type?: unknown; data?: {commandId?: unknown}};
+        if (type === "commandAccepted" && typeof data?.commandId === "string") target.clearing.delete(data.commandId);
     }
 
     /** 处理一帧。只有要拼大事件、要重取路径时才真的异步；这之前的先后由 `take` 排好。 */
@@ -731,6 +736,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             const cleared = event === null ? null : clearedUserWords(target, event);
             if (event !== null && target.transcript.applyEvent(event) === "leaf-changed") await refresh(target);
             if (cleared !== null) appendToDraft(cleared);
+            if (event !== null) settleCleared(target, event);
             if (event !== null && changesResolvedModel(event)) void refreshModel(target);
             if (event !== null) showUpTo(target, (event as {seq: number}).seq);
         }
@@ -759,7 +765,6 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     /** 等用户的事项变了：给新的审批取预览；运行状态变了：开关计时。 */
     function afterChange(target: Current): void {
         if (current !== target || disposed) return;
-        settleClearing(target);
         // 一次运行写了新的路径：可能多出分叉（重试、编辑重发），结束时取一次。
         const status = target.transcript.run().status;
         if (status === "idle" && lastRunStatus !== "idle") void loadBranchPoints(target);
@@ -1253,7 +1258,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: null};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set()};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -2318,14 +2323,13 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 {
                     // 待发消息留着（开发者 2026-11-05 定）；“停止并清空”不留，用户自己的话由 `processFrame` 在内核真的清掉时还回输入框（输出 49）。
                     const clearing = action.type === "composer.stop" && action.clearQueue === true;
-                    if (clearing) target.clearing = {accepted: false};
-                    const stopped = await remote.abort({sessionId: target.id, commandId: commandId(), ...(clearing ? {} : {keepQueue: true})});
-                    if (!clearing || target.clearing === null) return;
-                    // 没停下运行（空闲、已在收口）或调用失败：清空不会发生，不再等帧；结果未知（连接断开）时也不还。
-                    if (stopped.ok && stopped.value.value.aborted) {
-                        target.clearing.accepted = true;
-                        settleClearing(target);
-                    } else target.clearing = null;
+                    // 标记按这次点击的指令 id 记：连点两次各收各的，后一次没停下不会收掉前一次的。
+                    const id = commandId();
+                    if (clearing) target.clearing.add(id);
+                    const stopped = await remote.abort({sessionId: target.id, commandId: id, ...(clearing ? {} : {keepQueue: true})});
+                    // 受理了的由 `commandAccepted` 帧收；没停下运行（空闲、已在收口）或调用失败：清空不会发生，不再等帧；
+                    // 结果未知（连接断开）时也不还。
+                    if (clearing && !(stopped.ok && stopped.value.value.aborted)) target.clearing.delete(id);
                 }
                 return;
             case "run.continue":

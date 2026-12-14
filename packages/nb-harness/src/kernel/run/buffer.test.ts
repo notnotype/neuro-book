@@ -427,6 +427,36 @@ describe("两次停止同一次运行：清空按各次受理累加（harness.ru
         expect((await session.events()).find((event) => event.type === "runEnded")!.data).toMatchObject({stoppedBy: {kind: "user"}});
     });
 
+    test("输出 30：后到的宿主停止无权取消、先受理范围又不含的话（两次之间用户排的），按收口原因留着、不带 heldBy；先受理范围里的仍是 heldBy 用户", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const hostRun = await session.raw.as(host).send({commandId: nextId(), input: {text: "日程"}});
+        if (!hostRun.ok || hostRun.value.runId === null) throw new Error("host send failed");
+        await block.started;
+        await session.raw.enqueue({commandId: nextId(), input: {text: "先排的"}, mode: "followup"});
+        const first = session.raw.abort({commandId: nextId(), keepQueue: true});
+        await session.raw.enqueue({commandId: nextId(), input: {text: "两次之间排的"}, mode: "followup"});
+        const second = session.raw.as(host).abort({commandId: nextId()});
+        block.release();
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await second).toMatchObject({ok: true, value: {aborted: true}});
+        await session.raw.waitRun(hostRun.value.runId);
+        const events = (await session.raw.log({afterSeq: 0})).events;
+        const texts = new Map(events.filter((event) => event.type === "inputQueued").map((event) => [(event.data as {id: string}).id, (event.data as {input: {text: string}}).input.text]));
+        // 宿主那次不能取消用户的话：没有任何 inputRemoved；留着的话按各自的范围记：先受理范围里的带 heldBy，其余只记收口原因。
+        expect(events.filter((event) => event.type === "inputRemoved")).toEqual([]);
+        const heldAtEnd = events.filter((event) => event.type === "inputHeld").map((event) => {
+            const data = event.data as {ids: string[]; cause: {end?: string}; heldBy?: unknown};
+            return {texts: data.ids.map((id) => texts.get(id)), end: data.cause.end, heldBy: data.heldBy ?? null};
+        });
+        expect(heldAtEnd).toEqual([
+            {texts: ["先排的"], end: "aborted", heldBy: {kind: "user"}},
+            {texts: ["两次之间排的"], end: "aborted", heldBy: null},
+        ]);
+        expect((await session.events()).find((event) => event.type === "runEnded")!.data).toMatchObject({stoppedBy: {kind: "user"}});
+    });
+
     test("验收 27：宿主停自己开的运行（保留），用户后到缺省停止：用户能取消的全清", async () => {
         const block = blocking();
         await using session = await createTestSession({tools: [block.tool]});
