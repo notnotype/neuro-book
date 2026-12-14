@@ -13,13 +13,26 @@ import {canRemove, releasable} from "./permissions.js";
 import {ctrl} from "./writes.js";
 import {firstWake, gateDraft, gateOpen, wakeRunDrafts} from "./wake.js";
 
-/** 一次停止的受理（输出 30）：同步记下，收口批按它处理。 */
+/** 一次不保留缓冲区的停止：它受理那一刻缓冲区里的条目，能由它的发出者取消的在收口批里清掉。 */
+export interface StopClear {
+    readonly by: Issuer;
+    readonly scope: readonly string[];
+}
+
+/**
+ * 一次运行的停止受理（输出 30）：同步记下，收口批按它处理。
+ *
+ * `by` 与 `scope` 是第一次受理的：`runEnded.stoppedBy`、留着的话的 `heldBy` 与留成暂停的范围都按它。清空则按各次受理累加：
+ * 每个不带 `keepQueue` 的 `abort`（第一次或后到的）在 `clears` 里记一项，各用自己的发出者与受理那一刻的范围，因为两个发出者
+ * 能取消的话不同（`canRemove`），并成一项会让宿主的停止替用户清空、或让用户的停止替宿主留着。带 `keepQueue` 的不记，所以清空永远
+ * 优先，后到的保留撤销不了已有的清空。
+ */
 export interface StopRecord {
     readonly runId: string;
     readonly by: Issuer;
-    readonly keep: boolean;
-    /** 受理那一刻缓冲区里的条目（就绪与留着）。 */
+    /** 第一次受理那一刻缓冲区里的条目（就绪与留着）。 */
     readonly scope: readonly string[];
+    readonly clears: StopClear[];
     /** 收口前受理的每个 `abort`：都在收口批里写自己的受理记录，交回同样的 `{aborted: true}`。 */
     readonly commands: {readonly commandId: string; readonly argsHash: string}[];
 }
@@ -126,9 +139,11 @@ export function settleBatch(core: SessionCore, input: SettleInput): SettleBatch 
         const inScope = new Set(stop.scope);
         // 停止受理那一刻已在缓冲区里的都在范围里，推迟送进来的话也一样（输出 30）：被清空的，它的推迟放行随之落空。
         const items = buffer.filter((item) => inScope.has(item.id));
-        const removed = stop.keep ? [] : items.filter((item) => canRemove(item, stop.by));
-        for (const item of removed) {
-            drafts.push({type: "inputRemoved", kind: "ctrl", scope: "session", data: {id: item.id, reason: "aborted", ...byField(stop.by)} as JsonValue});
+        // 清空按各次受理累加：一条话被某次清空的范围覆盖、且那次的发出者能取消它时清掉，`by` 是那次的发出者；按缓冲区次序写。
+        for (const item of buffer) {
+            const clear = stop.clears.find((entry) => entry.scope.includes(item.id) && canRemove(item, entry.by));
+            if (clear === undefined) continue;
+            drafts.push({type: "inputRemoved", kind: "ctrl", scope: "session", data: {id: item.id, reason: "aborted", ...byField(clear.by)} as JsonValue});
             handled.add(item.id);
         }
         const kept = items.filter((item) => item.state === "ready" && !handled.has(item.id)).map((item) => item.id);

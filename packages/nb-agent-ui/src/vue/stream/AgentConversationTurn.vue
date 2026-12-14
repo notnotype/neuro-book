@@ -53,12 +53,14 @@ const latestSpoken = computed(() => props.latestSpoken ?? props.latest);
 const run = computed(() => props.ctx.run);
 const history = computed(() => props.ctx.history);
 const now = computed(() => (latestSpoken.value && props.ctx.run.status !== "idle" ? props.ctx.now : 0));
+const runSpans = computed(() => props.ctx.runSpans);
 
 const turn = computed(() => buildTurn(props.messages, {
     registry: props.registry,
     run: run.value,
     history: history.value,
     now: now.value,
+    runSpans: runSpans.value,
 }, {isLatest: props.latest, isLatestSpoken: latestSpoken.value, isFirst: props.first}));
 
 /** 运行中逐步展开：只对运行中与等待回答的这一轮生效，结束后回到默认折叠。 */
@@ -143,7 +145,8 @@ const statusLabel = computed(() => {
         case "running": return props.ctx.run.phase || t("turn.running");
         case "waiting": return t("turn.waiting");
         case "error": return t("turn.error");
-        case "stopped": return t("turn.stopped");
+        // 被停止的一轮在末尾那一行写“已停止”（它停在停下的位置、整轮收起时也露出），角色行不重复。
+        case "stopped":
         case "done": return "";
     }
 });

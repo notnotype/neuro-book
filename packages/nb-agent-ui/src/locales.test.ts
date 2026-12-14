@@ -75,7 +75,7 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "messageAction.previousBranch": {"zh-CN": "上一个分支", "en-US": "Previous branch"},
     "messageAction.nextBranch": {"zh-CN": "下一个分支", "en-US": "Next branch"},
     "step.thinking": {"zh-CN": "思考", "en-US": "Thinking"},
-    "step.steer": {"zh-CN": "补充说明", "en-US": "Follow-up note"},
+    "step.steer": {"zh-CN": "补充说明", "en-US": "Note"},
     "step.steerBy": {"zh-CN": "{author}补充", "en-US": "Note from {author}"},
     "dock.label": {"zh-CN": "{count} 个不阻塞的待处理事项", "en-US": "Non-blocking items waiting: {count}"},
     "dock.pending": {"zh-CN": "{count} 个待处理", "en-US": "{count} waiting"},
@@ -122,13 +122,13 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "raw.hideJson": {"zh-CN": "收起 JSON", "en-US": "Hide JSON"},
     "composer.label": {"zh-CN": "消息输入框", "en-US": "Message input"},
     "composer.placeholder": {"zh-CN": "输入消息，回车发送", "en-US": "Type a message, Enter to send"},
-    "composer.placeholderRunning": {"zh-CN": "回车补充说明，Ctrl+回车排队", "en-US": "Enter to add a note, Ctrl+Enter to queue"},
+    "composer.placeholderRunning": {"zh-CN": "回车补充说明，Ctrl+回车稍后发送", "en-US": "Enter to add a note, Ctrl+Enter to send later"},
     "composer.placeholderRunningSteer": {"zh-CN": "回车补充说明", "en-US": "Enter to add a note"},
-    "composer.placeholderRunningQueue": {"zh-CN": "回车排队，运行结束后发送", "en-US": "Enter to queue until the run ends"},
+    "composer.placeholderRunningQueue": {"zh-CN": "回车稍后发送，运行结束后发出", "en-US": "Enter to send later, after the run ends"},
     "composer.placeholderRunningNone": {"zh-CN": "运行结束后才能发送消息", "en-US": "You can send messages once the run ends"},
     "composer.send": {"zh-CN": "发送", "en-US": "Send"},
     "composer.sendRunning": {"zh-CN": "补充说明", "en-US": "Add note"},
-    "composer.sendQueued": {"zh-CN": "排队", "en-US": "Queue"},
+    "composer.sendQueued": {"zh-CN": "稍后发送", "en-US": "Send later"},
     "composer.sendAfterRun": {"zh-CN": "运行结束后发送", "en-US": "Send after the run ends"},
     "composer.blockedUploading": {"zh-CN": "附件还在上传，上传完再发送", "en-US": "Attachments are still uploading"},
     "composer.blockedFailed": {"zh-CN": "有附件上传失败，重试或移除后再发送", "en-US": "An attachment failed to upload; retry or remove it first"},
@@ -180,9 +180,9 @@ const LEGACY: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US
     "composer.reject.imageSession": {"zh-CN": "当前会话不能添加图片，已忽略 {count} 张", "en-US": "This session cannot take images; ignored {count}"},
     "composer.reject.file": {"zh-CN": "当前会话不能添加文件，已忽略 {count} 个", "en-US": "This session cannot take files; ignored {count}"},
     "composer.reject.dismiss": {"zh-CN": "关闭提示", "en-US": "Dismiss"},
-    "composer.queued.label": {"zh-CN": "排队中的消息", "en-US": "Queued messages"},
+    "composer.queued.label": {"zh-CN": "待发消息", "en-US": "Pending messages"},
     "composer.queued.steer": {"zh-CN": "补充说明", "en-US": "Note"},
-    "composer.queued.followup": {"zh-CN": "排队", "en-US": "Queued"},
+    "composer.queued.followup": {"zh-CN": "稍后发送", "en-US": "Send later"},
     "composer.queued.more": {"zh-CN": "还有 {count} 条", "en-US": "{count} more"},
     "composer.commandMenu.title": {"zh-CN": "命令", "en-US": "Commands"},
     "composer.commandMenu.empty": {"zh-CN": "没有匹配的命令", "en-US": "No matching command"},
@@ -477,6 +477,39 @@ describe("nb-agent-ui 的目录", () => {
         expect(NB_AGENT_UI_NAMESPACE).toBe("nb-agent-ui");
         expect(NB_AGENT_UI_SOURCE_LOCALE).toBe("zh-CN");
         expect(agentRef("process.actions", {count: 2})).toEqual(textRef("process.actions", {count: 2}, "nb-agent-ui"));
+    });
+
+    // ui/agent-conversation-view 验收 55：补充说明、稍后发送、待发消息三个叫法（开发者 2026-12-14 定）。
+    describe("待发消息的叫法", () => {
+        const translator = createMinimalTranslator({catalogs: {[NB_AGENT_UI_NAMESPACE]: NB_AGENT_UI_CATALOGS}, strict: true});
+        const say = (key: Parameters<typeof agentRef>[0], locale: string, params: Record<string, string | number> = {}) => translator.translate(agentRef(key, params as never), locale);
+
+        it("占位、发送键、列表标签、停止菜单、暂停头行都用同一套叫法", () => {
+            expect(say("composer.placeholderHeld", "zh-CN")).toBe("按回车发出暂停的待发消息，或输入新消息一起发");
+            expect(say("composer.placeholderHeld", "en-US")).toBe("Enter sends the pending messages; or add one");
+            expect(say("composer.placeholderResumeHeld", "zh-CN")).toBe("上次运行已中断，待发消息已暂停。按回车继续");
+            expect(say("composer.placeholderResumeHeld", "en-US")).toBe("Interrupted, pending messages paused. Enter to continue");
+            expect(say("composer.placeholderResumeHeldError", "zh-CN")).toBe("上一轮出错了，待发消息已暂停。按回车继续");
+            expect(say("composer.placeholderResumeHeldError", "en-US")).toBe("The last turn failed and your pending messages are paused. Press Enter to continue");
+            expect(say("composer.stopClearing", "zh-CN", {count: 2})).toBe("停止并清空待发消息（2 条）");
+            expect(say("composer.stopClearing", "en-US", {count: 2})).toBe("Stop and clear pending messages (2)");
+            expect(say("composer.queued.steer", "zh-CN")).toBe("补充说明");
+            expect(say("composer.queued.steer", "en-US")).toBe("Note");
+        });
+
+        it("暂停头行：中文写“待发消息”，英文按单复数分写；带数量时中文不会取到英文的复数形", () => {
+            expect(say("composer.queued.held", "zh-CN", {count: 1})).toBe("已暂停 1 条待发消息");
+            expect(say("composer.queued.held", "zh-CN", {count: 3})).toBe("已暂停 3 条待发消息");
+            expect(say("composer.queued.held", "en-US", {count: 1})).toBe("1 pending message paused");
+            expect(say("composer.queued.held", "en-US", {count: 3})).toBe("3 pending messages paused");
+        });
+
+        it("两种语言的用户可见目录里不再出现旧叫法“排队”“排着”“留着的话”“插话”“排的”与 queue（键名除外）", () => {
+            for (const locale of ["zh-CN", "en-US"]) {
+                const stale = Object.entries(flattenCatalog(NB_AGENT_UI_CATALOGS[locale]!)).filter(([, text]) => /排队|排着|留着的话|插话|排的|queue/iu.test(text));
+                expect({locale, stale}).toEqual({locale, stale: []});
+            }
+        });
     });
 
     describe("经最小实现翻译", () => {

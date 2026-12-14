@@ -75,7 +75,7 @@ export const promptEditorScenes: Array<Scene<typeof PromptEditor>> = [
     {id: "paste-inline", label: "粘贴块（原位）", input: {props: {...BASE, draft: draft(`下面这段计时代码有问题：\n<paste id="1">\n${PASTE_SAMPLE}\n</paste>\n帮我看看分钟进位。`)}}},
     {id: "paste-start", label: "粘贴块（放到开头）", input: {props: {...BASE, pastePolicy: {blockPlacement: "start"}, draft: draft(`<paste id="1">\n${PASTE_SAMPLE}\n</paste>\n看 [paste #1] 里分钟进位的写法。`)}}},
     {id: "paste-end", label: "以粘贴块结尾", input: {props: {...BASE, draft: draft(`这段为什么会跳秒？\n<paste id="1">\n${PASTE_SAMPLE}\n</paste>`)}}},
-    {id: "long-placeholder", label: "占位文字比宽度长：单行、省略号，不折行", input: {props: {...BASE, fill: false, placeholder: "上一轮出错了。处理后按回车继续，或输入内容后按回车发送，排队的话会一起放出去", draft: draft("")}}},
+    {id: "long-placeholder", label: "占位文字比宽度长：单行、省略号，不折行", input: {props: {...BASE, fill: false, placeholder: "上一轮出错了。处理后按回车继续，或输入内容后按回车发送，待发消息会一起放出去", draft: draft("")}}},
     {id: "no-files", label: "不收附件", input: {props: {...BASE, acceptImages: false, acceptFiles: false, draft: draft("")}}},
     {id: "expanded-bare", label: "展开、无外框", input: {props: {...BASE, fill: false, bare: true, enterSubmits: false, minHeight: 220, maxHeight: 420, draft: draft(LONG_TEXT)}}},
     {id: "menu-below", label: "菜单在下方", input: {props: {...BASE, menuPlacement: "below", draft: draft("")}}},

@@ -109,17 +109,17 @@
             "description": "模型请求失败后最多再发几次；0 表示不重试"
         },
         "resumeMode": {
-            "title": "继续时怎么发留着的话",
-            "description": "停下或出错后排队区里留着的话，点继续或回车时怎么发",
+            "title": "继续时怎么发暂停的待发消息",
+            "description": "停下或出错后暂停的待发消息，点继续或回车时怎么发",
             "choices": {
                 "merge": {
                     "title": "合并一起发"
                 },
                 "keep": {
-                    "title": "保留原插话与排队"
+                    "title": "保留原补充说明与稍后发送"
                 },
                 "followups": {
-                    "title": "按排队顺序"
+                    "title": "按先后逐条发送"
                 }
             }
         },
@@ -467,7 +467,7 @@
             "stoppedByHost": "{{name}}停止了",
             "notice": "你继续时一起送出",
             "interrupted": "上次运行被中断",
-            "idle": "空闲时排的",
+            "idle": "空闲时加的",
             "notStarted": "运行没开起来：{{reason}}",
             "unknown": "上一轮没有正常结束",
             "codes": {
@@ -957,7 +957,7 @@
         "compacting": "正在压缩",
         "approval": "等你批准",
         "question": "等你回答",
-        "held": "有留着的话等你放行",
+        "held": "有暂停的待发消息等你放行",
         "asking": "在问：{{question}}",
         "stop": {
             "ended": "已经结束",

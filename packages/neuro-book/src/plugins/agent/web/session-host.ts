@@ -327,6 +327,13 @@ export interface SessionOwners {
      * 只有编辑区页面的宿主给：有归属的会话不在这里开，交给它（打开到消息视图），等它打开完或失败。页面没有联系人列表，也不记“看到”。
      */
     elsewhere?(id: string): Promise<void>;
+    /**
+     * 已知是子会话（别的会话的后代，或会话头带调用方）：开它时祖先链还要一次读取，读到之前判不出树根有没有归属，资源管理器的“开着的”
+     * 先不列它（`SessionHost.ownedTree` 的 `"pending"`）。不知道的按不是，照旧先列。可选：不给等于都不知道。
+     */
+    child?(id: string): boolean;
+    /** 一个会话的后代读到了：记下它们是子会话。可选，同 `child`。 */
+    noteChildren?(ids: readonly string[]): void;
 }
 
 export interface UploadedAttachment {
@@ -366,6 +373,14 @@ export interface SessionHost {
     readonly opened: ShallowRef<number>;
     /** 当前会话的归属：没有会话、没有归属为 null；还没读到为 undefined。消息视图据此切标签、交“看到”。 */
     readonly owner: ComputedRef<SessionOwner | null | undefined>;
+    /**
+     * 当前会话所在的树有没有归属（conversation.md 输出 72）：自己有归属，或祖先链的根有归属为 true；两处都读到了且没有归属为 false；
+     * 没有会话为 false；归属或祖先还没读到、读失败时为 undefined。同步读，不发请求；每次载入重算，不记成终值。
+     * 例外是 `"pending"`：已知是子会话（`SessionOwners.child`）、正在载入、祖先还没读到：树根有没有归属还不知道，资源管理器先不列它，
+     * 读到之后再定，免得有归属的树先列出来又收起（载入失败后读不到祖先时回到 undefined，照旧先留着）。
+     * 资源管理器的“开着的”据此不列有归属的会话树。
+     */
+    readonly ownedTree: ComputedRef<boolean | "pending" | undefined>;
     /** 子代理与后台命令卡片的数据与动作（见 `subagent-store.ts`）。 */
     readonly subagents: SubagentStore;
     /** 回到这个位置最近用过的会话；不在了就显示未选择。 */
@@ -424,12 +439,22 @@ type Current = {
     jobs: readonly JobItem[];
     /** 祖先，从父会话起：顶栏路径与父 Agent 发来的话的作者。 */
     ancestors: readonly AncestorItem[];
+    /** `ancestors` 是读到的（空数组也算读到：这是树根）；读失败时为假，`ownedTree` 据此区分“没有祖先”与“没读到”。 */
+    ancestorsRead: boolean;
     /** 会话头的归属；还没读到为 undefined（这时按最严的档：加载中也画不出可操作的东西）。 */
     owner: SessionOwner | null | undefined;
     /** 读不到会话头（不是“不在了”）：档位留在最严的一档；恢复时不清“最近的会话”的记录。与 `failed` 分开记，不和快照的失败码互相覆盖。 */
     headerUnreadable: boolean;
     /** 快照里的斜杠命令（harness/runtime.md 输出 140）；快照还没到为 null。打开、重取快照与 `profileChanged` 之后更新。 */
     slashCommands: readonly SlashCommandInfo[] | null;
+    /**
+     * 本窗口在这个会话上点了“停止并清空”、清空还没了结的那些 `abort` 的指令 id（agent/conversation.md 输出 49）：非空期间收到的
+     * `inputRemoved{reason: "aborted"}` 才可能是本窗口点击清掉的，用户自己的话才还回输入框。可以同时有几条（连点）。
+     * 一条在三种时候收掉：`abort` 没停下运行或调用失败（清空不会发生）；处理到它的 `commandAccepted` 帧（内核把它写在收口批里、
+     * 所有 `inputRemoved` 之后，不看运行是否回到空闲：收口批可能紧接着开下一次运行）。换会话会换掉 `Current`，标记随之消失；
+     * 重连不换 `Current`（`onResync` 只刷新）：刷新时会话已空闲就整张清掉（`refreshAfterResync`），兜住重连期间丢了的受理帧。
+     */
+    clearing: Set<string>;
 };
 
 /** 子代理卡片与后台命令卡片读的数据：按会话一份，宿主经 `provide` 交给卡片，不进 ctx（推送只替换变了的项）。 */
@@ -604,6 +629,14 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         noteDraft(text);
     };
 
+    /**
+     * 把一段话接在输入框已有的字后面（输入框不空时换一行，不丢已有的字）：“取出来改”与“停止并清空”还话共用，多条按调用顺序各占一行。
+     */
+    const appendToDraft = (text: string): void => {
+        setDraft(draftText === "" ? text : `${draftText}\n${text}`);
+        bump();
+    };
+
     async function readChunks(fetch: (index: number) => Promise<{ok: true; value: {text: string; last: boolean}} | {ok: false; code: string}>): Promise<string | null> {
         let text = "";
         for (let index = 0; ; index += 1) {
@@ -660,6 +693,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     }
 
     /**
+     * 重连之后的兜底：断线期间丢了“停止并清空”的 `commandAccepted` 帧，标记不会再被它收掉（`Current.clearing`）。重取读到会话空闲时，
+     * 本窗口点的清空都已了结（要还的话在那批 `inputRemoved` 里，丢了就丢了，列表以重取为准），清掉标记，免得它把之后别的窗口发起的清空当成本窗口的。
+     */
+    async function refreshAfterResync(target: Current): Promise<void> {
+        await refresh(target);
+        if (current === target && target.transcript.run().status === "idle") target.clearing.clear();
+    }
+
+    /**
      * 解析到的模型只在快照里，日志与帧都不带：模型库变了（绑定角色、设密钥）或会话的模型设置变了，就重读一次，只取这一个字段
      * （不走 `refresh`：它重建路径，会清掉正在生成的那条）。`modelEpoch` 记变化的次数：只有最新一次的结果算数，
      * 打开或重连的整份快照若取得比变化早，读完再补一次。
@@ -676,6 +718,31 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         bump();
     }
 
+    /**
+     * 这一帧是本窗口点的“停止并清空”清掉的、用户自己的话：交回要还回输入框的文字，否则 null（agent/conversation.md 输出 49）。
+     * 以内核写的 `inputRemoved{reason: "aborted"}` 为准，不按点击那一刻的缓冲区快照：点击到内核登记之间缓冲区可能已变，先“停止”后
+     * “停止并清空”时清空发生在收口批里，只有帧知道哪些话真被清掉。别的发出者的话（转录器里带 `by`）、别的原因的移除不还。
+     */
+    function clearedUserWords(target: Current, event: unknown): string | null {
+        if (target.clearing.size === 0) return null;
+        const {type, data} = event as {type?: unknown; data?: {id?: unknown; reason?: unknown}};
+        if (type !== "inputRemoved" || data?.reason !== "aborted" || typeof data.id !== "string") return null;
+        const queued = target.transcript.queue().find((item) => item.id === data.id);
+        if (queued === undefined || queued.by !== undefined || queued.text.trim() === "") return null;
+        return queued.text;
+    }
+
+    /**
+     * 清空了结：处理到本窗口某次“停止并清空”的 `commandAccepted` 帧。内核把它写在收口批里、该批所有 `inputRemoved` 之后，
+     * 所以标记活到要还的话都处理完；它只由指令 id 认，与帧和 `abort` 结果谁先到无关（帧走订阅、结果走响应，没有先后合同），
+     * 也不依赖运行回到空闲（收口批可能紧接着开下一次运行）。
+     */
+    function settleCleared(target: Current, event: unknown): void {
+        if (target.clearing.size === 0) return;
+        const {type, data} = event as {type?: unknown; data?: {commandId?: unknown}};
+        if (type === "commandAccepted" && typeof data?.commandId === "string") target.clearing.delete(data.commandId);
+    }
+
     /** 处理一帧。只有要拼大事件、要重取路径时才真的异步；这之前的先后由 `take` 排好。 */
     async function processFrame(target: Current, frame: RemoteFrame): Promise<void> {
         if (frame.type !== "log") {
@@ -683,7 +750,11 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         } else {
             const event = frame.item.kind === "event" ? frame.item.event : await eventOf(target.id, frame.item);
             if (current !== target) return;
+            // 还话要在应用这一帧之前取：应用之后它已不在转录器的队列里。
+            const cleared = event === null ? null : clearedUserWords(target, event);
             if (event !== null && target.transcript.applyEvent(event) === "leaf-changed") await refresh(target);
+            if (cleared !== null) appendToDraft(cleared);
+            if (event !== null) settleCleared(target, event);
             if (event !== null && changesResolvedModel(event)) void refreshModel(target);
             if (event !== null) showUpTo(target, (event as {seq: number}).seq);
         }
@@ -1102,6 +1173,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         const tree = new Map(target.tree.map((item) => [item.id, same(previous.tree.get(item.id), item)]));
         const jobs = new Map(target.jobs.map((item) => [item.id, same(previous.jobs.get(item.id), item)]));
         subagentData.value = {sessionId: target.id, tree, jobs};
+        deps.owners?.noteChildren?.(target.tree.map((item) => item.id));
         const active = activeCallsOf(target.tree, target.jobs);
         const callsChanged = active.join(" ") !== activeCalls.join(" ");
         if (callsChanged) activeCalls = active;
@@ -1205,7 +1277,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: new Set()};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -1258,7 +1330,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             else early.push(frame);
         }, {
             // 重连期间丢的帧不补增量：按现在的快照与路径重建，正在生成的那条从下一个增量接着显示。
-            onResync: () => queueWork(target, () => refresh(target)),
+            onResync: () => queueWork(target, () => refreshAfterResync(target)),
             onEnd: (reason) => {
                 if (current !== target) return;
                 // 服务端换了进程走应用的重新加载页，这里不用再说一遍。
@@ -1286,8 +1358,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             target.release();
             return;
         }
-        if (ancestors.ok) target.ancestors = ancestors.value;
-        else deps.report("conversation-ancestors-failed", `ancestors of session ${id}: ${ancestors.code}`);
+        if (ancestors.ok) {
+            target.ancestors = ancestors.value;
+            target.ancestorsRead = true;
+        } else deps.report("conversation-ancestors-failed", `ancestors of session ${id}: ${ancestors.code}`);
         if (!snapshot.ok) {
             target.failed = {code: snapshot.code};
             bump();
@@ -2265,8 +2339,17 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 if (target === null) return;
                 stopRequestedAt = deps.now();
                 bump();
-                // 排队的消息留着（开发者 2026-11-05 定）；“停止并清空排队”不留（conversation.md 输出 49）。
-                await remote.abort({sessionId: target.id, commandId: commandId(), ...(action.type === "composer.stop" && action.clearQueue === true ? {} : {keepQueue: true})});
+                {
+                    // 待发消息留着（开发者 2026-11-05 定）；“停止并清空”不留，用户自己的话由 `processFrame` 在内核真的清掉时还回输入框（输出 49）。
+                    const clearing = action.type === "composer.stop" && action.clearQueue === true;
+                    // 标记按这次点击的指令 id 记：连点两次各收各的，后一次没停下不会收掉前一次的。
+                    const id = commandId();
+                    if (clearing) target.clearing.add(id);
+                    const stopped = await remote.abort({sessionId: target.id, commandId: id, ...(clearing ? {} : {keepQueue: true})});
+                    // 受理了的由 `commandAccepted` 帧收；没停下运行（空闲、已在收口）或调用失败：清空不会发生，不再等帧；
+                    // 结果未知（连接断开）时也不还。
+                    if (clearing && !(stopped.ok && stopped.value.value.aborted)) target.clearing.delete(id);
+                }
                 return;
             case "run.continue":
                 if (target === null) return;
@@ -2296,8 +2379,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 if (queued === undefined || target === null) return;
                 const removed = await remote.remove({sessionId: target.id, commandId: commandId(), inputId: queued.id});
                 if (!removed.ok) return;
-                setDraft(draftText === "" ? queued.text : `${draftText}\n${queued.text}`);
-                bump();
+                appendToDraft(queued.text);
                 return;
             }
             case "message.resend": {
@@ -2571,6 +2653,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 ...(run.kind === null ? {} : {kind: run.kind}),
             },
             messages: target?.transcript.messages() ?? [],
+            ...(target === null || target === undefined ? {} : {runSpans: target.transcript.runSpans()}),
             branches: target === null || target === undefined ? {} : branchesOf(target).views,
             editing,
             panels: {
@@ -2640,6 +2723,16 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return current === null ? null : current.owner;
     });
 
+    const ownedTree = computed((): boolean | "pending" | undefined => {
+        void revision.value;
+        if (current === null) return false;
+        if (current.owner !== null && current.owner !== undefined) return true;
+        // 归属只在树根上：祖先链最后一个就是根，读到它有归属，不必等自己的会话头。
+        if (current.ancestors.at(-1)?.owner !== undefined) return true;
+        if (current.owner === null && current.ancestorsRead) return false;
+        return current.loading && current.failed === null && deps.owners?.child?.(current.id) === true ? "pending" : undefined;
+    });
+
     // 联系人的“看到”晚到（开会话时联系人还没读到、未读还没数完）：读到的那一刻同步拍下基线，不等下一次重算 ctx（见 `unreadMark`）。
     const stopWatchingSeen = watch(() => {
         const value = owner.value;
@@ -2666,6 +2759,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         shownSeq,
         opened,
         owner,
+        ownedTree,
         subagents,
         restore,
         open,

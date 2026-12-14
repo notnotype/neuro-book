@@ -20,7 +20,7 @@ import {causeLine} from "./cause";
 import {errorResumeState} from "./continue-codes";
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
-import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
+import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
 
 export type KernelTranscriptProblem = {readonly source: string; readonly reason: string};
 
@@ -155,6 +155,11 @@ export type KernelTranscript = {
     countedSeq(messageId: string): number | null;
     /** 当前路径上所有 path 事件的 id，按路径顺序。 */
     pathIds(): readonly string[];
+    /**
+     * 各次运行在跑的时间区间，按时间先后；还在跑的最后一段 `to` 为 null。轮用时是它们与这一轮的 [起点, 终点] 的交集之和，
+     * 出错、被停止、被打断之后到继续之间不在任何区间里（ui/agent-conversation-view.md 验收 56）。区间没变时引用不变。
+     */
+    runSpans(): readonly RunSpanView[];
     usage(): KernelUsage;
     queue(): readonly KernelQueued[];
     /** 待发的提醒，按发出的先后（runtime.md 输出 112）。 */
@@ -452,6 +457,31 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     let pending: KernelPending[] = [];
     /** 叶子上最后一次对话运行（只压缩的运行不算）；`/clear` 清空。 */
     let lastChat: LastChat | null = null;
+    /**
+     * 这次运行里路径事件的时间：最近一个（`runLastAt`），与比它更早的最近一个不同时间（`runPrevAt`）。只记路径事件：崩溃重开时补写的
+     * 收口批（未配对的工具结果、`turnEnded`、`runEnded`）与同一刻写的 session 级 `profileChanged` 共用重开那一刻的时间戳，
+     * 路径重建又读不到 session 级事件，两路取点要一致就只看路径。
+     */
+    let runLastAt: number | null = null;
+    let runPrevAt: number | null = null;
+    let runStartAt: number | null = null;
+    /**
+     * 各次运行“在跑”的区间，轮用时按它算（`RunSpanView`）。一次对话运行一段，从 `runStarted` 起：出错、被停止的到 `runEnded` 自己的时间；
+     * 被打断的到收口批之前的最后一个路径事件（崩溃与优雅关闭在日志里分不出来，同一条规则：那之后到关闭的一段不计入，偏小不偏大）。
+     * 回退后接着跑暂停的运行（`runResumed`）把它从暂停处断成两段。
+     * 只压缩的运行不记：压缩分隔线不切轮，“出错、手动压缩、继续”仍是同一轮，压缩那几十秒不是这一轮在跑；记了就会被求交集时算进用时。
+     * 已收口的在 `spans`，还没收口的从 `spanFrom` 起、`to` 为 null。
+     */
+    let spans: RunSpanView[] = [];
+    let spanFrom: number | null = null;
+    /** `runSpans()` 上一次交回的数组。 */
+    let spansView: readonly RunSpanView[] = [];
+    /**
+     * 会话级事件 `runResumed`（接着跑暂停的运行）的时间，按运行记；路径上看不到它，所以不随重建清掉：重建之后读到这次运行的路径事件时，
+     * 还能在同一处断开。已知限制（docs/specs/ui/agent-conversation-view.md 验收 56）：接着跑之后才打开的窗口读不到 `runResumed`，暂停那段算进用时；
+     * 暂停期间扩展往路径上写了事件时，它把“最近一个路径事件”推到暂停里面，暂停前的一段也算进用时。
+     */
+    const resumes: {readonly runId: string; readonly at: number}[] = [];
     /** 正在跑的运行（含只压缩的）：`turnStarted`、`turnEnded` 只改它自己那次对话运行的 `lastTurnCompleted`。 */
     let openRun: {readonly runId: unknown} | null = null;
     /**
@@ -610,9 +640,27 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
      * 记路径与锚点：扩展写的事件也是树上的节点，所以在分发之前。回复按 `request` 对上产生它的那次模型请求：拦截层可以不调 `next`
      * 直接交回回复，这时没有 `modelStarted`，不能算到上一次请求头上，否则重试会退到前一步、把前一步的工具再执行一遍。
      */
-    function notePath(parsed: {record: JsonRecord; type: string; data: JsonRecord; id: string}): void {
+    function notePath(parsed: {record: JsonRecord; type: string; data: JsonRecord; id: string; at: number}): void {
         if (parsed.record.scope !== "path") return;
         pathIds.push(parsed.id);
+        if (parsed.type === "runStarted") {
+            runStartAt = runLastAt = parsed.at;
+            runPrevAt = null;
+        } else {
+            // 回退后接着跑暂停的运行：这条事件与上一个路径事件之间隔着 `runResumed`，暂停的那段不是在跑，从暂停处断开、从接着跑那一刻重新起。
+            // 同一次运行有几条 `runResumed`（回退过几次）时取最晚的：路径上读不到的那些分支的暂停不在这条路径的区间里。
+            if (spanFrom !== null && runLastAt !== null && openRun !== null) {
+                const resumedAt = resumes.reduce((latest, item) => (item.runId === openRun!.runId && item.at > runLastAt! && item.at <= parsed.at && item.at > latest ? item.at : latest), -1);
+                if (resumedAt >= 0) {
+                    spans.push({from: spanFrom, to: runLastAt});
+                    spanFrom = resumedAt;
+                }
+            }
+            if (runLastAt === null || parsed.at > runLastAt) {
+                runPrevAt = runLastAt;
+                runLastAt = parsed.at;
+            }
+        }
         const modelParentOf = (data: JsonRecord): string | null => {
             const request = numberField(data, "request");
             return request !== null && request === anchorRequest ? anchorModelParent : null;
@@ -765,6 +813,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 if (lastChat !== null && openRun !== null && lastChat.runId === openRun.runId) lastChat = {...lastChat, lastTurnCompleted: data.reason === "completed"};
                 return;
             case "runStarted":
+                spanFrom = data.kind === "compact" ? null : at;
                 startedAt = at;
                 runKind = data.kind === "compact" ? "compact" : null;
                 openRun = {runId: data.runId};
@@ -786,6 +835,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 if (lastChat !== null && lastChat.runId === data.runId) {
                     const ended = isRecord(data.error) ? data.error : null;
                     lastChat = {...lastChat, end: reason, error: ended === null ? null : {kind: stringField(ended, "kind"), code: stringField(ended, "code")}};
+                }
+                if (spanFrom !== null) {
+                    // 被打断的收口批整批是重开（或关闭）那一刻的时间，取时间戳严格早于它的最后一个路径事件；没有更早的取这一段的起点。
+                    spans.push({from: spanFrom, to: Math.max(spanFrom, reason === "interrupted" ? runPrevAt ?? runStartAt ?? at : at)});
+                    spanFrom = null;
                 }
                 runKind = null;
                 if (compactRun) {
@@ -872,8 +926,13 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     }
 
     /** 会话级事件；是的话交回 true。 */
-    function reduceSession(type: string, data: JsonRecord): boolean {
+    function reduceSession(type: string, data: JsonRecord, at: number): boolean {
         switch (type) {
+            case "runResumed": {
+                const runId = stringField(data, "runId");
+                if (runId !== null) resumes.push({runId, at});
+                return true;
+            }
             case "titleChanged":
                 meta = {...meta, title: stringField(data, "title")};
                 return true;
@@ -1056,6 +1115,9 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         logged = [];
         pending = [];
         lastChat = null;
+        runLastAt = runPrevAt = runStartAt = null;
+        spans = [];
+        spanFrom = null;
         openRun = null;
         lastFailure = null;
         retrySegment = null;
@@ -1164,7 +1226,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 reduceExtension(parsed);
                 return null;
             }
-            if (reduceSession(parsed.type, parsed.data)) return null;
+            if (reduceSession(parsed.type, parsed.data, parsed.at)) return null;
             reducePath(parsed.type, parsed.data, parsed.id, parsed.at, parsed.seq);
             return null;
         },
@@ -1224,6 +1286,12 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         attachmentsOf: (messageId) => inputAttachments.get(messageId) ?? [],
         countedSeq: (messageId) => counted.get(messageId) ?? null,
         pathIds: () => pathIds,
+        runSpans: () => {
+            const next = spanFrom === null ? spans : [...spans, {from: spanFrom, to: null}];
+            // 宿主每次读都要拿到同一个引用，除非区间真的变了：消息流每个增量帧都重取，引用一变各轮的用时都要重算。
+            if (spansView.length !== next.length || spansView.some((item, index) => item.from !== next[index]!.from || item.to !== next[index]!.to)) spansView = [...next];
+            return spansView;
+        },
         usage: () => ({...usage, context, lastCacheHitRate}),
         // 有乐观消息代表的那条不在排队区重复显示（合并发出的那一条）。
         queue: () => (optimistic.length === 0 ? queue : queue.filter((item) => item.commandId === undefined || !optimistic.some((pending) => pending.commandId === item.commandId))),

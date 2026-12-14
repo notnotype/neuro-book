@@ -44,6 +44,8 @@ export interface SessionList {
     /** 有没有来源：没有时视图只有空态、没有“新对话”。 */
     readonly available: ComputedRef<boolean>;
     readonly items: ComputedRef<readonly SessionItem[]>;
+    /** 这个会话来源说它归属还没判出来、先不列（`ExplorerConversationSource.open` 的 `pending`）：行还没有，但之后可能出现。响应式。 */
+    pending(sessionId: string): boolean;
     /** 以下几项只对“全部”有意义。 */
     readonly status: Readonly<ShallowRef<SessionListStatus>>;
     /** 在取或没取成的是哪一段：还没有任何结果时是首批或搜索，否则是下一批。 */
@@ -219,7 +221,8 @@ export function createSessionList(options: SessionListOptions): SessionList {
 
     // ---- 开着的 ----
 
-    const opened = computed(() => source.value?.open() ?? []);
+    const openEntries = computed(() => source.value?.open() ?? []);
+    const opened = computed(() => openEntries.value.filter((entry) => entry.pending !== true));
     const openKey = computed(() => opened.value.map((item) => item.sessionId).join("\n"));
     let openSeq = 0;
     const refreshOpen = async (): Promise<void> => {
@@ -303,6 +306,7 @@ export function createSessionList(options: SessionListOptions): SessionList {
             const listed = extra === null || ids.includes(extra) ? ids : options.scope() === "open" ? [...ids, extra] : [extra, ...ids];
             return listed.map((id) => item(id, open.has(id), open.get(id) === true));
         }),
+        pending: (sessionId) => openEntries.value.some((entry) => entry.sessionId === sessionId && entry.pending === true),
         status,
         context: computed(() => (loaded.value.length > 0 ? "more" : applied.value === "" ? "initial" : "search")),
         total,

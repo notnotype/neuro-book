@@ -23,6 +23,7 @@ import type {
     AssistantMessageView,
     HistoryView,
     MessageView,
+    RunSpanView,
     RunView,
     SystemMessageView,
     ToolCallView,
@@ -111,7 +112,10 @@ export type TurnBlock =
     | {kind: "error"; id: string; message: Text};
 
 export type TurnMetrics = {
-    /** 开头不完整的轮次不知道起点，为 null。 */
+    /**
+     * 这一轮各次运行自己跑的时间之和，近似按消息开始时间算；出错、被停止、被进程重启打断之后到继续之间的空档不计（`TurnEnvironment.runSpans`）。
+     * 开头不完整的轮次不知道起点，为 null。
+     */
     durationMs: number | null;
     /** 本轮工具调用次数。 */
     steps: number;
@@ -229,6 +233,8 @@ export type TurnEnvironment = {
     run: RunView;
     history: HistoryView;
     now: number;
+    /** 各次运行在跑的区间（`AgentConversationContext.runSpans`）；不给时整轮都算在跑。 */
+    runSpans?: readonly RunSpanView[];
 };
 
 export type BuildTurnsInput = TurnEnvironment & {messages: readonly MessageView[]};
@@ -353,7 +359,7 @@ export function buildTurn(group: readonly MessageView[], environment: TurnEnviro
         outcomeMessage: answer === null ? null : answerMessage(answer, body),
         outcomeCallId,
         status,
-        metrics: computeMetrics(group, tools, outcomeCalls, status, truncatedStart, context.now, context.registry),
+        metrics: computeMetrics(group, tools, outcomeCalls, status, truncatedStart, context.now, context.runSpans, context.registry),
         changedFiles: collectChangedFiles(tools, context.registry),
         outcomeStart,
         foldable: finished && outcomeStart > 0,
@@ -381,7 +387,7 @@ function buildInserted(message: SystemMessageView, context: TurnContext): Conver
         outcomeMessage: null,
         outcomeCallId: null,
         status,
-        metrics: computeMetrics([message], [], new Set(), status, false, context.now, context.registry),
+        metrics: computeMetrics([message], [], new Set(), status, false, context.now, context.runSpans, context.registry),
         changedFiles: [],
         outcomeStart: 0,
         foldable: false,
@@ -726,6 +732,7 @@ function computeMetrics(
     status: TurnStatus,
     truncatedStart: boolean,
     now: number,
+    runSpans: readonly RunSpanView[] | undefined,
     registry: AgentViewRegistry,
 ): TurnMetrics {
     const read = new Set<string>();
@@ -762,7 +769,7 @@ function computeMetrics(
     // 按 0 算会得到几千万分钟。一条都没有时不显示用时。
     const start = group.find((message) => message.timestamp > 0)?.timestamp;
     return {
-        durationMs: truncatedStart || start === undefined ? null : Math.max(0, end - start),
+        durationMs: truncatedStart || start === undefined ? null : runningTime(runSpans, start, end),
         steps: tools.filter((tool) => !outcomeCalls.has(tool.call.id)).length,
         requests: group.filter((message) => message.kind === "assistant").length,
         failed: tools.filter(isFailed).length,
@@ -773,6 +780,15 @@ function computeMetrics(
         cost,
         usage,
     };
+}
+
+/**
+ * 这一轮 [start, end] 里各次运行在跑的时间之和：出错、被停止、被进程重启打断之后到继续之间不在任何一次运行里，不计。
+ * 没有区间的数据（宿主不给）时整段都算。`to` 为 null 的是还在跑的那一次，没有上界：非运行中的轮用 `end` 封顶，运行中的 `end` 就是 `now`。
+ */
+function runningTime(spans: readonly RunSpanView[] | undefined, start: number, end: number): number {
+    if (spans === undefined) return Math.max(0, end - start);
+    return spans.reduce((sum, span) => sum + Math.max(0, Math.min(span.to ?? Infinity, end) - Math.max(span.from, start)), 0);
 }
 
 /**

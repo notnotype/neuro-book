@@ -46,6 +46,7 @@
 - `read` 列目录按名字排序；`SessionTable` 的 `activity()` 返回里多了 `held`；只打开看一眼不再把旧会话顶到最前（补写的 `profileChanged{code-updated}` 不算会话活动）。
 - 用户身份的 `resume`、`release` 在空闲会话里也接着跑以 `error` 收口的运行（原来只接中断的）：宿主多发一次失败的请求，留着的话在这一轮完成后另开一轮；会话与宿主身份仍不接，出错码在 `noContinueCodes`（`tool-call-loop`、`thinking-loop`、`tools-missing`、`request-invalid`，从 `@notnotype/nb-harness/kernel/contracts` 取，或从只含码表、不拖内核实现的 `@notnotype/nb-harness/kernel/codes` 取）里的用户也不接，用留着的话开新运行。接着跑后运行的开启者变成用户（与中断时一致）。
 - 首事件超时连续至多重发 1 次：连续第二次超时直接以 `first-event-timeout` 出错收口，不再按 `maxRetries` 重发；`modelFailed.retry` 写“连续超时次数 / 1”。别的失败的重发次数与退避不变。
+- 同一次运行被先后停止两次时，清空按各次受理累加：先带 `keepQueue` 停止、停止进行中再不带 `keepQueue` 停止，后一次也把话清掉（原来按先受理的，一条都不清，却交回 `aborted: true`）；后到的 `keepQueue` 不撤销已有的清空。`runEnded.stoppedBy` 与留着的话的 `heldBy` 仍按先受理的，后到的 `abort` 仍交回 `{aborted: true}`。
 
 ### 修复
 

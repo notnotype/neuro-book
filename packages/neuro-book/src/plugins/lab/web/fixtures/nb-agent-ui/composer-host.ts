@@ -163,8 +163,17 @@ export function useLabComposerHost(options: HostOptions) {
                 submit(action.text, action.delivery);
                 return true;
             case "composer.stop": {
-                const queued = action.clearQueue === true ? [] : composer().queued.map((item) => ({...item, held: item.held ?? {reason: "你停止了这一轮"}}));
-                options.write({run: {status: "idle", phase: ""}, composer: {...composer(), queued}});
+                const current = composer();
+                if (action.clearQueue !== true) {
+                    options.write({run: {status: "idle", phase: ""}, composer: {...current, queued: current.queued.map((item) => ({...item, held: item.held ?? {reason: "你停止了这一轮"}}))}});
+                    return true;
+                }
+                // 与真实宿主一致（agent/conversation.md 输出 49）：清空时用户自己的话（没有作者）依次接进输入框，已有的字在前、换行隔开；
+                // 夹具没有内核，直接按列表算。
+                const draftText = current.queued
+                    .filter((item) => item.author === undefined && item.text.trim() !== "")
+                    .reduce((text, item) => (text === "" ? item.text : `${text}\n${item.text}`), current.draft.text);
+                options.write({run: {status: "idle", phase: ""}, composer: {...current, queued: [], draft: {text: draftText, version: current.draft.version + 1}}});
                 return true;
             }
             case "run.continue":

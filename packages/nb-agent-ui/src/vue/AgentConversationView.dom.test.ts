@@ -665,13 +665,13 @@ describe("运行中的投递开关（验收 23）", () => {
         }
     });
 
-    it("登记的命令照常可发，标题写“发送”；只许排队时标题写“排队”", () => {
+    it("登记的命令照常可发，标题写“发送”；只许稍后发送时标题写“稍后发送”", () => {
         const command = mountView("zh-CN", {}, {ctx: composing("running", "/compact", {canSteer: false, canQueue: false}), plain: true});
         expect(send(command).attributes("disabled")).toBeUndefined();
         expect(send(command).attributes("title")).toBe("发送");
         command.unmount();
         const queue = mountView("zh-CN", {}, {ctx: composing("running", "加快节奏", {canSteer: false, canQueue: true}), plain: true});
-        expect(send(queue).attributes("title")).toBe("排队");
+        expect(send(queue).attributes("title")).toBe("稍后发送");
         queue.unmount();
     });
 });
@@ -1478,5 +1478,57 @@ describe("插进来的消息（t49 切片 3）", () => {
         expect(summaryOf(withMessages(user("u1", 1), process, stopped))).toBe("true");
         expect(summaryOf(withMessages(user("u1", 1), process, stopped, custom({timestamp: 4})))).toBe("true");
         expect(summaryOf(withMessages(user("u1", 1), process, stopped, custom({timestamp: 4}), user("u2", 5), assistant("a3", 6, "好")))).toBe("false");
+    });
+
+    // ui/agent-conversation-view 验收 54：被停止的一轮“已停止”只在末尾写一次。
+    it("被停止的一轮：“已停止”只在末尾写一处，角色行没有同样的标签；出错的一轮角色行仍写“出错”", () => {
+        const stopped = {...assistant("a2", 3, "写到一半"), status: "stopped" as const};
+        const view = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), stopped)});
+        expect(view.text().split("已停止")).toHaveLength(2);
+        expect(view.get(".acv-stopped").text()).toBe("已停止");
+        expect(view.find(".acv-badge--state").exists()).toBe(false);
+        view.unmount();
+
+        const failed = {...assistant("a2", 3, "写到一半"), status: "error" as const};
+        const errored = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), failed)});
+        expect(errored.get(".acv-badge--state").text()).toBe("出错");
+        errored.unmount();
+    });
+
+    // ui/agent-conversation-view 验收 54 末句：整轮收起时末尾那一处“已停止”仍露出。
+    it("被停止的一轮有过程、后面又来了新一轮而整轮收起：末尾仍只有一处“已停止”，且不在收起的内容里", () => {
+        const process = {...assistant("a1", 2, ""), toolCalls: [{id: "t1", name: "read", status: "success" as const, args: {path: "a.md"}}]};
+        const stopped = {...assistant("a2", 3, "写到一半"), status: "stopped" as const};
+        const view = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), process, stopped, user("u2", 5), assistant("a3", 6, "好"))});
+        const first = view.findAll(".acv-turn")[0]!;
+        // 前提：这一轮确实是收起的，过程那一步没有画出来。
+        expect(first.get("[data-turn-summary]").attributes("aria-expanded")).toBe("false");
+        expect(first.find("[data-tool-call-id='t1']").exists()).toBe(false);
+        expect(view.text().split("已停止")).toHaveLength(2);
+        const mark = first.get(".acv-stopped");
+        expect(mark.text()).toBe("已停止");
+        // 没有布局引擎，可见性看它自己和祖先有没有被藏起来：hidden、aria-hidden、display:none 都不应出现。
+        for (let node: Element | null = mark.element; node !== null && node !== first.element.parentElement; node = node.parentElement) {
+            expect(node.hasAttribute("hidden")).toBe(false);
+            expect(node.getAttribute("aria-hidden")).toBeNull();
+            expect((node as HTMLElement).style.display).not.toBe("none");
+        }
+        view.unmount();
+    });
+
+    // ui/agent-conversation-view 验收 56 的显示接线：宿主放进 ctx 的 runSpans 要一路交到轮末用时的计算。
+    it("轮末用时只算各次运行在跑的时间：两次运行之间的空档不计；宿主不给区间时才是首尾之差", () => {
+        // 第一次运行 0:01 到 1:01，空档 4 分钟，第二次运行 5:01 前一分钟到 5:01：在跑 2:00，首尾相差 5:00。
+        const messages = [user("u1", 1_000), assistant("a1", 61_000, "先写一段"), assistant("a2", 301_000, "接着写完")];
+        const spans = [{from: 1_000, to: 61_000}, {from: 241_000, to: 301_000}];
+        const usageText = (ctx: AgentConversationContext) => {
+            const view = mountView("zh-CN", {}, {ctx});
+            const text = view.get(".acv-usage").text();
+            view.unmount();
+            return text;
+        };
+        expect(usageText({...withMessages(...messages), runSpans: spans})).toContain("2:00");
+        expect(usageText({...withMessages(...messages), runSpans: spans})).not.toContain("5:00");
+        expect(usageText(withMessages(...messages))).toContain("5:00");
     });
 });

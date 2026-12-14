@@ -116,11 +116,16 @@ export class RunControl {
      * 停止的受理（输出 30）：在调用方的同步步骤里记下，交回等收口批写下的 Promise（得到受理记录的 seq；没写下时得 null，
      * 调用方不能说已中止，runtime.md 输出 33）。没有当前运行或已开始组收口批时交回 null：这次 `abort` 没停下任何运行。
      */
-    recordStop(stop: Omit<StopRecord, "runId" | "commands">, command: {commandId: string; argsHash: string}): Promise<number | null> | null {
+    recordStop(stop: {by: Issuer; keep: boolean; scope: readonly string[]}, command: {commandId: string; argsHash: string}): Promise<number | null> | null {
         const active = this.#active;
         if (active === null || this.#settling === active.runId) return null;
-        if (this.#stop === null) this.#stop = {...stop, runId: active.runId, commands: [command]};
-        else this.#stop.commands.push(command);
+        const clear = stop.keep ? [] : [{by: stop.by, scope: stop.scope}];
+        // 后到的停止不改 `by` 与 `scope`，只往清空表记自己的一项（见 `StopRecord`）。
+        if (this.#stop === null) this.#stop = {by: stop.by, scope: stop.scope, runId: active.runId, clears: clear, commands: [command]};
+        else {
+            this.#stop.clears.push(...clear);
+            this.#stop.commands.push(command);
+        }
         return new Promise((resolve) => this.#stopWaiters.push({commandId: command.commandId, resolve}));
     }
 

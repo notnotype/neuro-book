@@ -21,7 +21,7 @@ describe("留着的原因", () => {
         expect(heldReason({cause: {end: "aborted"}, heldBy: {kind: "user"}}, t)).toBe("你停止了这一轮");
         expect(heldReason({cause: {end: "aborted"}, heldBy: {kind: "session", id: "p"}}, t)).toBe("派它的 Agent 停止了");
         expect(heldReason({cause: {end: "aborted"}, heldBy: {kind: "host", source: {plugin: "x", label: "日程"}}}, t)).toBe("日程停止了");
-        expect(heldReason({cause: {queued: "idle"}}, t)).toBe("空闲时排的");
+        expect(heldReason({cause: {queued: "idle"}}, t)).toBe("空闲时加的");
         expect(heldReason({cause: {end: "something-new"}}, t)).toBe("上一轮没有正常结束");
         expect(heldReason({}, t)).toBe("上一轮没有正常结束");
     });

@@ -306,6 +306,176 @@ describe("停止（harness.runtime 输出 30）", () => {
     });
 });
 
+describe("两次停止同一次运行：清空按各次受理累加（harness.runtime 输出 30、验收 27）", () => {
+    /** 日志里被取消的话：[文字, 原因, 取消者]，按写入先后。 */
+    const removedOf = async (session: Awaited<ReturnType<typeof createTestSession>>) => {
+        const events = (await session.raw.log({afterSeq: 0})).events;
+        const texts = new Map(events.filter((event) => event.type === "inputQueued").map((event) => [(event.data as {id: string}).id, (event.data as {input: {text: string}}).input.text]));
+        return events
+            .filter((event) => event.type === "inputRemoved")
+            .map((event) => {
+                const data = event.data as {id: string; reason: string; by?: unknown};
+                return [texts.get(data.id), data.reason, data.by ?? null];
+            });
+    };
+    const acceptedAborts = async (session: Awaited<ReturnType<typeof createTestSession>>) =>
+        (await session.raw.log({afterSeq: 0})).events.filter((event) => event.type === "commandAccepted" && (event.data as {name: string}).name === "abort").length;
+
+    /** 开一次在工具里停住的运行并排好两条话；返回的 `stop` 把两次停止按给定的先后发出。 */
+    async function runWithTwo(session: Awaited<ReturnType<typeof createTestSession>>, block: ReturnType<typeof blocking>) {
+        const sent = await session.raw.send({commandId: nextId(), input: {text: "任务"}});
+        if (!sent.ok || sent.value.runId === null) throw new Error("send failed");
+        await block.started;
+        await session.raw.enqueue({commandId: nextId(), input: {text: "插话A"}, mode: "steer"});
+        await session.raw.enqueue({commandId: nextId(), input: {text: "排队B"}, mode: "followup"});
+        return sent.value.runId;
+    }
+
+    test("验收 27：用户先停止保留、停止进行中再停止（缺省）：两条话都被清掉，两次都得 aborted: true、各一条受理记录，stoppedBy 是用户", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]}, "不该有的回复");
+        const runId = await runWithTwo(session, block);
+        const first = session.raw.abort({commandId: nextId(), keepQueue: true});
+        const second = session.raw.abort({commandId: nextId()});
+        block.release();
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await second).toMatchObject({ok: true, value: {aborted: true}});
+        await session.raw.waitRun(runId);
+        expect(await removedOf(session)).toEqual([["插话A", "aborted", null], ["排队B", "aborted", null]]);
+        expect(await bufferOf(session)).toEqual([]);
+        expect(await acceptedAborts(session)).toBe(2);
+        expect((await session.events()).find((event) => event.type === "runEnded")!.data).toMatchObject({reason: "aborted", stoppedBy: {kind: "user"}});
+    });
+
+    test("验收 27：先缺省后保留仍是清空，后到的保留不撤销", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]}, "不该有的回复");
+        const runId = await runWithTwo(session, block);
+        const first = session.raw.abort({commandId: nextId()});
+        const second = session.raw.abort({commandId: nextId(), keepQueue: true});
+        block.release();
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await second).toMatchObject({ok: true, value: {aborted: true}});
+        await session.raw.waitRun(runId);
+        expect(await removedOf(session)).toEqual([["插话A", "aborted", null], ["排队B", "aborted", null]]);
+        expect(await bufferOf(session)).toEqual([]);
+    });
+
+    test("验收 27：两次受理之间又排的话也被清掉；第二次之后才排的不在范围里，不被它清", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]}, "答之后排的");
+        const runId = await runWithTwo(session, block);
+        const first = session.raw.abort({commandId: nextId(), keepQueue: true});
+        const between = await session.raw.enqueue({commandId: nextId(), input: {text: "两次之间"}, mode: "followup"});
+        const second = session.raw.abort({commandId: nextId()});
+        const after = await session.raw.enqueue({commandId: nextId(), input: {text: "第二次之后"}, mode: "followup"});
+        block.release();
+        await first;
+        await second;
+        await session.raw.waitRun(runId);
+        expect(between.ok && after.ok).toBe(true);
+        const removed = (await removedOf(session)).map((entry) => entry[0]);
+        expect(removed).toEqual(["插话A", "排队B", "两次之间"]);
+        // 第二次之后才排的话不在任何一次的范围里：按输出 104 由下一次运行跑，没有被取消。
+        const fate = await session.raw.inputFate({inputId: after.ok ? after.value.inputId : ""});
+        if (fate === null || !("taken" in fate) || fate.taken === null) throw new Error(`the late input did not run: ${JSON.stringify(fate)}`);
+        await session.raw.waitRun(fate.taken);
+        expect(await inputsOf(session)).toEqual(["任务", "第二次之后"]);
+    });
+
+    test("验收 27：宿主先停自己开的运行、用户后到缺省停止：用户能取消的全清，含宿主第一次留成暂停的用户的话", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const hostRun = await session.raw.as(host).send({commandId: nextId(), input: {text: "日程"}});
+        if (!hostRun.ok || hostRun.value.runId === null) throw new Error("host send failed");
+        await block.started;
+        await session.raw.enqueue({commandId: nextId(), input: {text: "用户排的"}, mode: "followup"});
+        await session.raw.as(host).enqueue({commandId: nextId(), input: {text: "宿主排的"}, mode: "followup"});
+        const first = session.raw.as(host).abort({commandId: nextId()});
+        const second = session.raw.abort({commandId: nextId()});
+        block.release();
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await second).toMatchObject({ok: true, value: {aborted: true}});
+        await session.raw.waitRun(hostRun.value.runId);
+        // 各条记谁取消的：宿主先受理，它能取消的（自己排的）记宿主；用户的话只有用户那一次能取消。
+        expect(await removedOf(session)).toEqual([["用户排的", "aborted", null], ["宿主排的", "aborted", host]]);
+        expect(await bufferOf(session)).toEqual([]);
+        expect((await session.events()).find((event) => event.type === "runEnded")!.data).toMatchObject({stoppedBy: host});
+    });
+
+    test("验收 27：用户先停止保留宿主开的运行、宿主后到缺省停止：只清宿主自己排的，用户的话仍是 heldBy 用户", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const hostRun = await session.raw.as(host).send({commandId: nextId(), input: {text: "日程"}});
+        if (!hostRun.ok || hostRun.value.runId === null) throw new Error("host send failed");
+        await block.started;
+        await session.raw.enqueue({commandId: nextId(), input: {text: "用户排的"}, mode: "followup"});
+        await session.raw.as(host).enqueue({commandId: nextId(), input: {text: "宿主排的"}, mode: "followup"});
+        const first = session.raw.abort({commandId: nextId(), keepQueue: true});
+        const second = session.raw.as(host).abort({commandId: nextId()});
+        block.release();
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await second).toMatchObject({ok: true, value: {aborted: true}});
+        await session.raw.waitRun(hostRun.value.runId);
+        expect(await removedOf(session)).toEqual([["宿主排的", "aborted", host]]);
+        expect((await session.raw.snapshot()).buffer.map((item) => [item.input.text, item.state, item.heldBy])).toEqual([["用户排的", "held", {kind: "user"}]]);
+        expect((await session.events()).find((event) => event.type === "runEnded")!.data).toMatchObject({stoppedBy: {kind: "user"}});
+    });
+
+    test("输出 30：后到的宿主停止无权取消、先受理范围又不含的话（两次之间用户排的），按收口原因留着、不带 heldBy；先受理范围里的仍是 heldBy 用户", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const hostRun = await session.raw.as(host).send({commandId: nextId(), input: {text: "日程"}});
+        if (!hostRun.ok || hostRun.value.runId === null) throw new Error("host send failed");
+        await block.started;
+        await session.raw.enqueue({commandId: nextId(), input: {text: "先排的"}, mode: "followup"});
+        const first = session.raw.abort({commandId: nextId(), keepQueue: true});
+        await session.raw.enqueue({commandId: nextId(), input: {text: "两次之间排的"}, mode: "followup"});
+        const second = session.raw.as(host).abort({commandId: nextId()});
+        block.release();
+        expect(await first).toMatchObject({ok: true, value: {aborted: true}});
+        expect(await second).toMatchObject({ok: true, value: {aborted: true}});
+        await session.raw.waitRun(hostRun.value.runId);
+        const events = (await session.raw.log({afterSeq: 0})).events;
+        const texts = new Map(events.filter((event) => event.type === "inputQueued").map((event) => [(event.data as {id: string}).id, (event.data as {input: {text: string}}).input.text]));
+        // 宿主那次不能取消用户的话：没有任何 inputRemoved；留着的话按各自的范围记：先受理范围里的带 heldBy，其余只记收口原因。
+        expect(events.filter((event) => event.type === "inputRemoved")).toEqual([]);
+        const heldAtEnd = events.filter((event) => event.type === "inputHeld").map((event) => {
+            const data = event.data as {ids: string[]; cause: {end?: string}; heldBy?: unknown};
+            return {texts: data.ids.map((id) => texts.get(id)), end: data.cause.end, heldBy: data.heldBy ?? null};
+        });
+        expect(heldAtEnd).toEqual([
+            {texts: ["先排的"], end: "aborted", heldBy: {kind: "user"}},
+            {texts: ["两次之间排的"], end: "aborted", heldBy: null},
+        ]);
+        expect((await session.events()).find((event) => event.type === "runEnded")!.data).toMatchObject({stoppedBy: {kind: "user"}});
+    });
+
+    test("验收 27：宿主停自己开的运行（保留），用户后到缺省停止：用户能取消的全清", async () => {
+        const block = blocking();
+        await using session = await createTestSession({tools: [block.tool]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const hostRun = await session.raw.as(host).send({commandId: nextId(), input: {text: "日程"}});
+        if (!hostRun.ok || hostRun.value.runId === null) throw new Error("host send failed");
+        await block.started;
+        await session.raw.enqueue({commandId: nextId(), input: {text: "用户排的"}, mode: "followup"});
+        const first = session.raw.as(host).abort({commandId: nextId(), keepQueue: true});
+        const second = session.raw.abort({commandId: nextId()});
+        block.release();
+        await first;
+        await second;
+        await session.raw.waitRun(hostRun.value.runId);
+        expect(await removedOf(session)).toEqual([["用户排的", "aborted", null]]);
+        expect(await bufferOf(session)).toEqual([]);
+    });
+});
+
 describe("接着跑与放行（harness.runtime 输出 4、105–108）", () => {
     test("输出 4：出错后 start 接着跑那一轮、不取留着的；result-missing 后 nothing-to-continue", async () => {
         const block = blocking();
