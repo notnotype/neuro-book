@@ -450,6 +450,15 @@ describe("Skill 一节（skills.md 的白名单）", () => {
         ]);
     });
 
+    test("bots.md 输出 30：内置的通用助手（声明形状：不设 hidden、有 agents 与 skills）有审批行与 Skill 一节，与设了 hidden 的对照", () => {
+        const general = entry({key: "nbook.bots.general", name: "通用助手", source: "nbook.bots", icon: "i-lucide-messages-square", agents: {allowed: ["nbook.agent.adhoc"], recommended: ["nbook.agent.adhoc"]}, skills: {allowed: "all"}});
+        expect(view({entry: general}).approval).not.toBeNull();
+        expect(skillsOf({entry: general})).not.toBeNull();
+        const background = {...general, hidden: true as const};
+        expect(view({entry: background}).approval).toBeNull();
+        expect(skillsOf({entry: background})).toBeNull();
+    });
+
     test("Skill 目录还没取到、Profile 从未成功过、后台的 Profile 没有这一节", () => {
         expect(skillsOf({skills: null})).toBeNull();
         expect(skillsOf({entry: entry({tools: undefined})})).toBeNull();

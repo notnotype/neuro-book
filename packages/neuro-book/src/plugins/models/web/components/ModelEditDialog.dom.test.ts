@@ -1,6 +1,6 @@
 /**
  * ModelEditDialog（同名 .md）的压缩触发点（docs/specs/models/service.md 输出 17）：模型自己的配置盖过全局设置；
- * 不改就不写，改了写新的形状；百分比不能超过 100。
+ * 不改就不写，改了写新的形状；百分比不能超过 100。缺上下文窗口的模型打开时焦点在窗口字段（settings-pages.md 输出 22）。
  */
 
 import type {ModelRow} from "@notnotype/nb-models/contract";
@@ -175,5 +175,20 @@ describe("没保存的改动", () => {
         await flushPromises();
         expect(discardConfirm()).toBeNull();
         expect(wrapper.emitted("update:open")).toEqual([[false]]);
+    });
+});
+
+const onWindowField = (): boolean => document.activeElement?.matches("input[data-field='contextWindow']") === true || document.activeElement?.closest("[data-field='contextWindow']") != null;
+
+describe("初始焦点", () => {
+    it("缺上下文窗口的模型：打开时焦点在“上下文窗口”字段", async () => {
+        await open(model({contextWindow: null, status: "incomplete", usable: false, enabled: false}));
+        await waitUntil("焦点在上下文窗口", onWindowField, {timeoutMs: 5_000});
+    });
+
+    it("有窗口的模型：焦点进了窗口，但不在“上下文窗口”字段", async () => {
+        await open(model());
+        await waitUntil("焦点进了窗口", () => document.activeElement !== document.body, {timeoutMs: 5_000});
+        expect(onWindowField()).toBe(false);
     });
 });

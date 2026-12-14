@@ -55,7 +55,7 @@
     },
     "empty": {
         "title": "No providers yet",
-        "description": "Add a provider and its key so the writing assistant can call models. For a relay or a local Ollama, LM Studio or vLLM, choose “OpenAI compatible” under Custom."
+        "description": "Add a provider and its key so the writing assistant can call models. For a relay, choose “OpenAI compatible” under Custom; for a local Ollama, LM Studio or vLLM, choose “Local server”."
     },
     "remove": {
         "button": "Delete provider",
@@ -179,6 +179,7 @@
         "edit": "Edit {{name}}",
         "editTip": "Edit model",
         "incomplete": "No context window",
+        "incompleteOf": "No context window: {{name}}",
         "incompleteTip": "Fill in the context window to enable it",
         "missing": "No longer offered by the provider",
         "unlisted": "Not in provider list",
@@ -354,7 +355,7 @@
         "blank": {
             "openai": {
                 "name": "OpenAI compatible",
-                "hint": "Relays, local vLLM or Ollama and the like; enter the address"
+                "hint": "Relays and the like; enter the address"
             },
             "anthropic": {
                 "name": "Anthropic compatible",
@@ -363,6 +364,11 @@
             "gemini": {
                 "name": "Gemini compatible",
                 "hint": "Relays that speak the Gemini format; enter the address"
+            },
+            "local": {
+                "name": "Local server",
+                "hint": "Ollama, LM Studio, vLLM",
+                "ports": "Usual ports: Ollama 11434 · LM Studio 1234 · vLLM 8000"
             }
         },
         "region": {

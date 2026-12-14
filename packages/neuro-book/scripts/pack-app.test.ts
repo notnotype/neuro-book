@@ -59,7 +59,7 @@ describe("应用包", () => {
         expect(stickers).toEqual(expect.arrayContaining(["package/stickers/lyra/stickers.json", "package/stickers/lyra/kaixin.webp", "package/stickers/lyra-chibi/stickers.json"]));
         // 缺省 bot 的预设文件（docs/specs/bots/bots.md 输出 2、验收 1 的安装包形态）。
         const bots = entries.filter((name) => name.startsWith("package/bots/"));
-        expect(bots.sort()).toEqual(["package/bots/lyra/avatar.webp", "package/bots/lyra/persona.md"]);
+        expect(bots.sort()).toEqual(["package/bots/general/avatar.webp", "package/bots/general/persona.md", "package/bots/lyra/avatar.webp", "package/bots/lyra/persona.md"]);
         expect(entries.filter((name) => !chunks.includes(name) && !docs.includes(name) && !stickers.includes(name) && !bots.includes(name))).toEqual(["LICENSE", "README.md", "THIRD-PARTY-NOTICES.md", "package.json", "server/eval-kernel.js", "server/main.js", "server/nbook.js", "server/project.js", "web/assets/codicon-abc123.ttf", "web/index.html"].map((name) => `package/${name}`).sort());
 
         const manifest = JSON.parse(await readFile(join(out, "package.json"), "utf8")) as Record<string, unknown>;

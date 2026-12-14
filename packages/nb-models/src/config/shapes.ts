@@ -15,11 +15,11 @@ export const PROVIDER_ID = "^[a-z0-9][a-z0-9._-]*$";
 const ENV_NAME = "^[A-Za-z_][A-Za-z0-9_]*$";
 const ROLE_ID = "^[a-z0-9][a-z0-9-]*$";
 
-/** 空白模板：没有目录，协议与地址都由用户给。 */
-export const BLANK_TEMPLATES = ["blank-openai", "blank-anthropic", "blank-gemini"] as const;
+/** 空白模板：没有目录，协议与地址都由用户给。`blank-local` 是本机的 OpenAI 兼容服务（Ollama、LM Studio、vLLM），不要密钥。 */
+export const BLANK_TEMPLATES = ["blank-openai", "blank-anthropic", "blank-gemini", "blank-local"] as const;
 export type BlankTemplate = (typeof BLANK_TEMPLATES)[number];
 /** 空白模板建出来时的协议。 */
-export const BLANK_API: Readonly<Record<BlankTemplate, ProviderApi>> = {"blank-openai": "openai-completions", "blank-anthropic": "anthropic-messages", "blank-gemini": "google-generative-ai"};
+export const BLANK_API: Readonly<Record<BlankTemplate, ProviderApi>> = {"blank-openai": "openai-completions", "blank-anthropic": "anthropic-messages", "blank-gemini": "google-generative-ai", "blank-local": "openai-completions"};
 export const isBlankTemplate = (template: string): template is BlankTemplate => (BLANK_TEMPLATES as readonly string[]).includes(template);
 
 /** 角色图标键：小写字母、数字与连字符。 */

@@ -13,6 +13,7 @@ import type {AvatarWriteResult, BotSettingsModel, CreateResult, PresetOption, Pr
 import type {EnsureResult, ListState} from "nbook/plugins/bots/web/store";
 
 const PRESET = new URL("../../builtin/lyra/avatar.webp", import.meta.url).href;
+const GENERAL_AVATAR = new URL("../../builtin/general/avatar.webp", import.meta.url).href;
 const CUSTOM = new URL("../../../stickers/builtin/lyra/bixin.webp", import.meta.url).href;
 
 export const SAMPLE_BOTS: readonly BotItem[] = [
@@ -22,7 +23,9 @@ export const SAMPLE_BOTS: readonly BotItem[] = [
 
 /** 内置的一个预设；多个预设的样子在 `NewBotDialog` 的场景里摆。 */
 export const SAMPLE_PRESETS: readonly PresetOption[] = [{id: "nbook.bots.lyra", name: "星璃", plugin: "nbook.bots"}];
-export const samplePresetAvatar = (presetId: string): string | null => (presetId === "nbook.bots.lyra" ? PRESET : null);
+/** 应用自带的两个预设，次序同 `presets()`：星璃在前、助手其次（bots.md 输出 20）。 */
+export const BUILTIN_PRESETS: readonly PresetOption[] = [...SAMPLE_PRESETS, {id: "nbook.bots.general", name: "助手", plugin: "nbook.bots"}];
+export const samplePresetAvatar = (presetId: string): string | null => (presetId === "nbook.bots.lyra" ? PRESET : presetId === "nbook.bots.general" ? GENERAL_AVATAR : null);
 
 /** 样本 bot 的头像：版本是样本里写死的 `custom`、`preset`，换成本地的两张图；版本为 null 时画首字。 */
 export const sampleAvatar = (bot: BotItem): string | null => {

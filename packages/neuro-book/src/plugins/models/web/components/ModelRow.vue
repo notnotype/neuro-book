@@ -88,7 +88,8 @@ async function retry(): Promise<void> {
             <CapabilityIcons :vision="model.vision" :reasoning="model.reasoning" :efforts="model.efforts" />
             <span v-if="missing" class="model-row__warn">{{ text("models.missing") }}</span>
             <span v-else-if="unsupported" class="model-row__warn" data-model-unsupported>{{ text("models.unsupported") }}</span>
-            <span v-else-if="incomplete" class="model-row__warn">{{ text("models.incomplete") }}</span>
+            <!-- 缺窗口的行里就地补：点了打开编辑对话框、焦点在“上下文窗口”（settings-pages.md 输出 22）。 -->
+            <button v-else-if="incomplete" type="button" class="model-row__warn model-row__warn--action nb-ui-focus-ring" :aria-label="text('models.incompleteOf', {name: model.name})" :disabled="disabled" data-model-fill-window @click="emit('edit')">{{ text("models.incomplete") }}</button>
             <template v-else>
                 <span class="model-row__fact">{{ model.contextWindow === null ? "" : tokensText(model.contextWindow) }}</span>
                 <span class="model-row__fact model-row__fact--price">{{ priceText(text, model.price) }}</span>
@@ -209,6 +210,22 @@ async function retry(): Promise<void> {
     flex-shrink: 0;
     font-size: var(--text-xs);
     color: var(--status-warning);
+}
+
+/* 按钮形态的警示：去掉按钮的底与边，悬停加下划线表示能点。 */
+.model-row__warn--action {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+.model-row__warn--action:hover:not(:disabled) {
+    text-decoration: underline;
+}
+
+.model-row__warn--action:disabled {
+    cursor: not-allowed;
 }
 
 .model-row__status {
