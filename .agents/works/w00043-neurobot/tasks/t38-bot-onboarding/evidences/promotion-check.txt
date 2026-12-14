@@ -1,0 +1,238 @@
+# w00043 t38 Spec 晋升前逐条核对（只读；实现 HEAD 17bd62d98，分支 w00043-t38/onboarding）
+约定：实现路径相对 packages/，测试名取 it/test 名。分类：OK / 没实现 / 与字面不一致 / 没有测试。
+
+== ui/agent-conversation-view.md ==
+
+[UI-1] 验收 57 + 第一屏正文（116 行 identity 字段、310 行“canCreate 为假的 bot 档…planned：会话带 identity 时也显示”、315 行、374 行用法档表“第一屏”）
+实现：nb-agent-ui/src/types.ts:216-221（SessionView.identity）；vue/AgentConversationView.vue:277-284（showWelcome = (canCreate || identity!==undefined) && 无消息 && 非 loading && welcome!==null）；vue/stream/AgentWelcome.vue（identity 时标题=identity.name、头像 img、recent 恒空数组、副标题 welcome.withIdentity/plainIdentity、整块 .acv-welcome--identity 顶对齐、起手式 Transition 淡入）；宿主 neuro-book/src/plugins/agent/web/session-host.ts:2555（有联系人才给 identity，读不到不给，不读 title）；web/welcome-of.ts。
+测试：nb-agent-ui/src/vue/AgentConversationView.dom.test.ts“bot 档（会话带 identity，验收 57）”四条（画头像名字与起手式/无最近对话/说明句/点起手式发 composer.fill；无起手式说明与头像退回徽章；起手式晚到头像 DOM 节点不变；会话档不受影响）与“canCreate 为 false 且会话不带身份：…不画第一屏、写还没有消息”；session-host.test.ts（identity 有/无/联系人读不到三种）；e2e/lab-agent-ui.e2e.ts“bot 档第一屏（验收 57、58）”；e2e/bots-chat.e2e.ts“bot 的第一屏…”。已跑 vitest：AgentConversationView.dom、broken-avatar.dom、AgentMessages.dom 全过（133 条），locales.test 过。
+逐句：Given 句各项都对上（标题、头像、三条起手式、无最近对话与“查看全部”、说明“和星璃说点什么，或点一条试试”、starters 为空写“和星璃说点什么”、头像失败退徽章、起手式晚到位置不变、不带 identity 且 canCreate 为假写“还没有消息”、canCreate 为真与改前相同）。
+结论：OK，无差异。
+
+[UI-2] 验收 58 + 316 行（起手式不可点与恢复按钮）
+实现：AgentConversationView.vue:285-299（welcomeBlocked：profile-unavailable/archived 取 availability.title ?? message 且带 actions；load-error 带原因、actions 空；其余状态为 null）；AgentWelcome.vue（aria-disabled、Tooltip、标题行右端 hint 与恢复按钮同位互换、pick() 在 lock 时不 emit）；@act 转成 {type:"availability.act", action}。
+测试：AgentConversationView.dom.test.ts“岗位不可用或已归档（验收 58）”六条（含 bot/会话两档、起手式点不了不发 composer.fill、按钮点了发 availability.act、输入框上方 data-availability-action 仍只有一份、load-error 不换按钮、unselected/empty 不受影响、ready 可点）；lab e2e 同上条。
+与字面不一致（轻微）：Spec 316 行写“悬停写 availability.title（没有则 message，都为空时不挂提示）”；实现里都为空时悬停写起手式全文（AgentWelcome.vue hoverOf：`lock.reason || text`），测试“没有原因文字时悬停写指令全文”专门锁了这一点。判断：Spec 该贴实现，改成“都为空时悬停写指令全文（与可点时相同）”；不是缺陷。验收 58 本身没写这一点，不用动。
+另：验收 58“availability 为 ready 时起手式可点”对上；loading 时不画第一屏（showWelcome 排除）对上。
+
+[UI-3] 验收 59 + 255 行（角色行写 Profile 名）
+实现：vue/stream/AgentConversationTurn.vue:134-141（assistantName = session.profileName || 角色表“助手”）、:281（.acv-role 绑 title）、CSS .acv-role 去掉 uppercase 与 letter-spacing 并加单行省略；locales zh-CN role.user“我”/assistant“助手”（en-US 仍 You/Assistant）；session-host.ts:2559 profileName 目录没读到给空串。
+测试：AgentConversationView.dom.test.ts“角色行（验收 59）”三条（两档都写星璃、用户写“我”、不含“小星”、无 img、模型标签与 .acv-usage 仍在；空名写“助手”/英文 Assistant+You；目录晚到先“助手”后显示名）；session-host.test.ts“会话的 Profile 显示名：目录没读到时为空串”；e2e lab-agent-ui“角色行（验收 59）…”（量 computed 的 text-transform 与 letter-spacing）与“很长的岗位名单行省略”；bots-chat.e2e 发话后角色行“星璃”“我”。
+Spec 与实现一致。注：Spec 没写英文界面岗位名不翻译，e2e 有锁（“通用助手”在英文界面仍中文），可顺手在 255 行加半句，不必须。
+结论：OK。
+
+[UI-4] 验收 60 + 258 行整轮摘要、281 行卡片副标题、538 行验收 31（退回“3 次操作”）、toolGroup
+实现：locales zh-CN/en-US：process.requests→“N 次模型调用”/“N model call(s)”；children.called→“N 次操作”、calling→“已做 N 次操作”；toolGroup.generic→“N 次操作”；（附带改了 wizard.announce.approval“有 N 个操作等你批准”与 agent 插件 subagents.tools“{{count}} 次操作”，Spec 没写，见汇总）。
+测试：dom“整轮摘要的计数词（验收 60）”（zh 3 次操作、2 次模型调用、无“次请求”、用户角色“我”；en 单复数 1 action/1 model call，4 actions/3 model calls）；卡片两条（“批量改 · 3 次操作 · …”“批量改 · 1:02 · 已做 3 次操作 · …”）；locales.test.ts 键表；e2e agent-conversation 的 eval 用例改成“已做 2 次操作”“3 次操作”；SubagentsEntry.dom.test 跟改。
+没有测试（小）：验收 60 里“同类调用的分组写 N 次操作”（toolGroup.generic）与“explore 合并摘要抛错退回 3 次操作”只有 locales.test.ts 键值层面，没有挂载断言；grep 在 AgentConversationView/ToolGroup 的 dom 测试里没有搜到 `generic` 分组文字断言（在 nb-agent-ui 范围内没搜到）。建议补一条或在晋升说明里记“键值由 locales.test 锁”。另“不再出现调用了 N 次工具、已调用 N 次”：旧串已从目录删除，locales.test 的键表能证明。
+Spec 文字：258 行“例如…6 次请求”要转正；“请求次数（planned：叫模型调用次数）”要转正；状态栏与请求查看器的“请求”未动，对上。
+结论：OK，仅 toolGroup 分组与 explore 退回两处缺挂载断言（可接受）。
+
+[UI-5] 验收 61 + 247 行（头像读不出来退回）
+实现：vue/broken-avatar.ts（useBrokenAvatar/useBrokenAvatars：只记那一次失败、地址换了清掉、出错事件的地址必须等于此刻地址才记）；顶栏 head/AgentConversationHead.vue、联系人列表 messages/AgentMessagesList.vue、第一屏 AgentWelcome.vue 三处共用（顶栏与列表原本各有一份，这次抽成共用）。
+测试：vue/broken-avatar.dom.test.ts（出错退回/换址重取/换回原址重取；晚到的出错事件不记；多头像各记各的）；AgentConversationView.dom.test.ts“会话给了头像：顶栏画头像…”（原有，仍过）；AgentMessages.dom.test.ts“收着的 bot 头像…”“bot 行的头像…”（原有）；第一屏徽章退回在 57 的测试里。
+Spec 与实现一致。247 行与 61 里“星标徽章”“首字”“图标”三种回退各处对上。
+结论：OK。注：这是行为不变的重构+第一屏新增，顶栏与列表的断言原先就有。
+[UI-4 更正] “explore 合并摘要抛错退回 N 次操作”有测试：nb-agent-ui/src/registry.test.ts:137“摘要、组合短语、文件影响抛错时退回通用结果”断言 groupPhrase 退回 toolGroup.generic 的引用，文字由 locales.test.ts 的键表锁“{count} 次操作”。未被挂载断言的只剩“没有专用说法的同类调用分组在界面里写 N 次操作”（conversation-turns.ts:677 的 generic 路径），属键值+引用两层间接覆盖，不算缺口。
+
+[UI-6] ui Spec 的“证据”节（593 行批准依据）与要加的链接
+批准依据行（593）：去掉开头“（planned）”，其余原样；“决定 1 至 9”可保留。
+“实现入口”行（现有一长行）追加：[`vue/broken-avatar.ts`](../../../packages/nb-agent-ui/src/vue/broken-avatar.ts)（头像读不出来时的回退，顶栏、联系人列表与第一屏共用）；第一屏“AgentWelcome.vue”已在行内，加注“带 identity 与 availability 的第一屏”；[`web/welcome-of.ts`](../../../packages/neuro-book/src/plugins/agent/web/welcome-of.ts)（宿主给第一屏的数据）；宿主的 identity 来自已在行内的 session-host.ts。
+“合同测试”行追加：[`vue/broken-avatar.dom.test.ts`](../../../packages/nb-agent-ui/src/vue/broken-avatar.dom.test.ts)（验收 61）、[`web/welcome-of.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/welcome-of.test.ts)（起手式取自己的岗位）；`AgentConversationView.dom.test.ts` 已在行内，说明里补“验收 57–60”；e2e 里 [`lab-agent-ui.e2e.ts`](../../../packages/neuro-book/e2e/lab-agent-ui.e2e.ts)（已在行内，补验收 57–59）、[`bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)（真实 bot 的第一屏与角色行）。
+
+== agent/conversation.md ==
+
+[CV-1] 输出 41（“有归属的会话（bot 档）也画第一屏，内容见输出 75”）与输出 52（“没有新建与最近对话；第一屏在会话带归属插件给的身份时画”）、输出 75
+实现：与 UI-1 同：nb-agent-ui AgentConversationView.vue:277-284 的 showWelcome；宿主 neuro-book/src/plugins/agent/web/session-host.ts:2555 交 identity；web/welcome-of.ts（owned 时只取 sessionProfile 的 starters，recent 恒 []；sessionProfile 为 null 或目录里没有时 starters 为空，不退回 profileKey 的写作助手）；web/plugin.ts:676-687（owned = host.owner 非 null/undefined）。
+逐句核 75：
+ 1) 宿主把身份交给视图、第一屏显示身份与起手式、无最近对话与“查看全部”——对上（session-host.test.ts 里 identity 断言；dom 57 测试）。
+ 2) 起手式只取这个会话自己的 Profile——对上（welcome-of.test.ts“开场指令取会话自己的 Profile，不取 profileKey 的缺省；没有最近对话”）。
+ 3) Profile 元数据或目录没读到时没有起手式、不退回写作助手、到了补上——对上（welcome-of.test.ts“会话头的快照还没到、或目录里找不到它的 Profile 时没有指令，也不退回写作助手的”“目录晚到后补上指令”；dom“起手式在第一屏出现之后才到”）。
+ 4) 身份读不到不画第一屏——对上（session-host.test.ts 联系人读不到时 identity 为 undefined；dom“canCreate 为 false 且会话不带身份…还没有消息”）。
+ 5) 不可用或已归档时起手式不可点、标题行换恢复动作——对上（UI-2）。
+ 6) 会话档与输出 41 相同——对上。
+测试：welcome-of.test.ts 五条；session-host.test.ts（星璃 identity、无归属、联系人读不到）；e2e/bots-chat.e2e.ts“bot 的第一屏…”；lab 场景 bot-welcome*。
+结论：OK。41、52 的改字是文字转正，没有额外断言。
+
+[CV-2] 输出 53 子条（没有模型的封面写出是哪个 bot）+ 输出 76
+实现：agent/web/components/ContactCover.vue:67 用 t("conversation.messages.noModel.body", {name: pending.name})；locales zh “{{name}}要用模型才能回话。添加服务商之后回到这里就能聊。”、en “{{name}} needs a model to reply. Add a provider, then come back here.”；name 来自 web/contact-opener.ts:196（联系人名）；MessagesHost.vue:235 与 DeskCompanion.vue:180 都用同一个 ContactCover（“书房的看板娘面板用同一个封面”对上）。
+测试：ContactCover.dom.test.ts“没有模型：正文写出是哪个 bot 要用模型才能回话”（Lyra）与“没有模型（中文）：名字是中文时与后面的字之间没有空格”。DeskCompanion 面板侧没有单独断言，靠共用组件。
+结论：OK。
+
+[CV-3] 验收 28（Spec 339 行）
+实现测试：e2e/bots-chat.e2e.ts 新用例“bot 的第一屏：还没说过话的 bot 是头像、名字与她自己的起手式，没有最近对话；点起手式只填进输入框；发一句话后第一屏消失，助手一侧的角色行写岗位名”。逐句：
+ - 星璃：头像(naturalWidth>0)、名字、三条起手式、无最近对话、点第一条文字进输入框且没有 user 消息、发话后第一屏消失、角色行“星璃”“我”——有 e2e。
+ - “点‘助手’，是它自己的三条起手式、不是写作助手的”；“助手的角色行写通用助手”——e2e 没有。单测间接覆盖：bots.test.ts“bots 输出 31”（岗位声明）、welcome-of.test.ts:40（general 的起手式取自己的）、lab e2e 角色行（role-row-en 用“通用助手”）。没有真实浏览器里点“助手”bot 的用例。 → 没有测试（e2e 部分）。
+ - “没配模型的状态根点星璃，封面写‘星璃 要用模型才能回话’”——e2e 没有（grep e2e 目录没搜到 noModel/data-messages-add-provider/“先添加一个模型”）；只有 ContactCover.dom.test。 → 没有 e2e。
+ - “冷启动右栏里目录晚到时，头像与名字不动，起手式随后出现”——e2e 用例里“等到三条再点”隐含目录晚到，但没有断言头像不动；dom 测试“起手式在第一屏出现之后才到”锁了 DOM 节点不变。
+ 与字面不一致：Spec 写“星璃 要用模型才能回话”（名字后有空格），实际中文是“星璃要用模型才能回话”（无空格，且 ContactCover.dom.test 专门锁了无空格）。判断：Spec 该改，不是缺陷。
+ 另：Spec 写的状态根“里有星璃与新建的‘助手’两个 bot”，e2e 只建了星璃那一个（createBot 用缺省预设）。
+建议：晋升时把验收 28 的 e2e 部分改写成“星璃一条由 e2e 覆盖；助手一侧与没有模型的封面由 vitest/bun 单测覆盖”，或让主会话补两条 e2e（助手 bot 第一屏+角色行；无模型状态根的封面）。按“没有测试”归类，需要主会话定。
+
+[CV-4] conversation.md 证据节
+批准依据行（369 行）：去掉“（planned）”。
+实现入口行追加：[`web/welcome-of.ts`](../../../packages/neuro-book/src/plugins/agent/web/welcome-of.ts)（第一屏数据：两档的来源）、[`web/components/ContactCover.vue`](../../../packages/neuro-book/src/plugins/agent/web/components/ContactCover.vue)（没有模型的封面写 bot 名）；session-host.ts 已有则补“identity 与 profileName”。
+合同测试行追加：[`web/welcome-of.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/welcome-of.test.ts)（输出 75）、[`web/components/ContactCover.dom.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/components/ContactCover.dom.test.ts)（输出 76）、[`session-host.test.ts`](../../../packages/neuro-book/src/plugins/agent/session-host.test.ts)（identity、profileName）、[`e2e/bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)（验收 28 的星璃部分）；UI 侧见 ui/agent-conversation-view.md 验收 57–59。
+去标记（见脚本）：41 行“（planned）有归属的会话…”转正；52 行把“没有新建与第一屏（planned：改为没有新建与最近对话；第一屏…见输出 75）”整段改成“没有新建与最近对话；第一屏在会话带归属插件给的身份时画，见输出 75”；53 行子条“（（planned）正文写出…见输出 76）”改“（正文写出…见输出 76）”；75、76、验收 28 行首“（planned）”删。别的 Task 的 planned（37、39、40、44、49、51、53 其余、54–56、62、验收 16 等）不动。
+
+== bots/bots.md ==
+（已跑 bun test：bots.test.ts + pack-app.test.ts 93 过；profile-view.test.ts 38 过）
+
+[BO-1] 输出 2（预设“助手”）+ 74 行内 planned 句
+实现：bots/plugin.ts:25-30（presetsPoint 声明 GENERAL_PRESET：name“助手”、avatar general/avatar.webp、profile nbook.bots.general、persona general/persona.md；没有记忆种子字段）；builtin/general/persona.md（“# 相处方式”+三条：语气、做事、称呼，无名字无注释）；builtin/general/avatar.webp（已看图：青绿底、圆角对话气泡里三个点，对上“草稿 a”）；shared/contracts.ts:17-23。
+测试：bots.test.ts“bots 输出 2、32、验收 15：从预设‘助手’新建 bot…”（头像与人设与内置文件一致、记录的岗位 nbook.bots.general、人设正则 ^# 相处方式\n\n(- …\n){3}$、无 <!--、无“助手”）；“输出 20：presets 列出可用的内置预设”；scripts/pack-app.test.ts（package/bots/general/*）。
+结论：OK。
+
+[BO-2] 输出 3 的 planned 句（另交出岗位 Profile nbook.bots.general，布局同上）+ 输出 30
+实现：bots/backend/general-profile.ts（GENERAL 声明与 generalProfile()：tools=MAIN_PROFILE_TOOLS、referencedExtensions=[AGENT_MODES_EXTENSION, RULES_EXTENSION]、agents allowed/recommended=[adhoc]、skills all、无 stickers、不设 hidden；提示词 role/work/addresses/shell/eval/ask/delegate 各节，称呼“用户”，无写作词，无 Master；prompt 布局 System{System,persona,稳定槽}+User{memory,opening}+History+Turn+volatile 槽，与星璃一致）；backend/plugin.ts:80-84、163（activationEvents、contributions、PROFILES_POINT 交出）。
+逐句：显示名“通用助手”、有描述与图标、工具与 Agent 模式同星璃（测试对比 companion 的 tools 与 referencedExtensions）、子代理两项均 adhoc、Skill all、无表情包白名单、引用规则文件扩展——对上；“不含章节、设定、大纲”——测试的 WRITING_WORDS 含“写作助手/Master/章节/设定/大纲/小说/书的文件”；“有人设槽与记忆槽、记忆引导照常出现”——测试断言 persona 在系统块、memory 槽含 <memory_guide>；“不会出现 slot-unplaced”——对上；“星璃与写作助手的提示词不因此改变”——星璃 VERSION 未改、profile.ts 只加 starters（不进提示词）、测试断言星璃系统块仍含 <writing> 与 Master；没有逐字快照比对，写作助手未动（diff 无涉）。可接受。
+“Profile 设置页里在可选的一组、有审批行与 Skill 一节”：profile-view.test.ts“bots.md 输出 30…不设 hidden…有审批行与 Skill 一节，与设了 hidden 的对照”（用手写的同形状声明，不是真实 GENERAL；真实声明不设 hidden 由 bots.test“声明”用例断言）；e2e/agent-profiles.e2e.ts 两条（可选一组里通用助手出现一次、新建会话选择框里在列）。验收 15“书里新建 Profile 为 nbook.bots.general 的普通会话，有审批行”没有端到端用例，是“hidden 缺省→审批行”两段单测拼起来的间接覆盖（建议接受或在 Spec 写“由两段合同测试共同保证”）。
+测试：bots.test.ts“通用助手岗位”一组（输出 30 声明、31、30 与验收 15 的岗位部分系统块）。
+结论：OK；验收 15 的“书里普通会话有审批行”仅间接覆盖。
+
+[BO-3] 输出 20 的 planned 句（presets() 的次序）
+实现：bots/backend/bots.ts:185-192（rank：缺省预设且插件为 nbook.bots → 0；本插件其余 → 1；第三方 → 2；组内按 list() 的原次序即插件 id、预设 id；稳定排序用 index 兜）。commit 21bede8a7 补了“缺省预设判断同时核对插件是 nbook.bots”，防第三方抢同 id。
+测试：bots.test.ts“输出 20：presets 列出可用的内置预设（星璃在前、助手其次）…”断言 [lyra, general, example.botpack.drifter]（第三方插件 id 字母序在前也排最后）。
+没有测试（小）：“缺省预设不可用时列表里没有它，其余顺序不变”——没有专门用例（不可用的预设本来不在 list()，逻辑上自然成立）。第三方抢缺省预设 id 的 B-5 修正也没有单独用例（grep bots.test 没搜到对应断言）。建议接受；若要严谨，补一条“第三方交同 id 的预设不排第一”。
+结论：OK，两处边角无专门测试。
+
+[BO-4] 输出 26 的新建窗口两句（182 行）
+实现：web/components/NewBotDialog.vue:36-37 dirty 对 options[0]（“列表里第一个预设”，缺省预设排第一所以就是它）、:144 options.length>1 出 RadioGroup（data-new-bot-presets）；缺省选第一个并预填名字（:78-81）。这一段代码没有改（本分支无 NewBotDialog.vue 的 diff），行为本来就是“列表第一个”，Spec 只是措辞对齐。
+测试：e2e/bot-settings.e2e.ts（bot-settings 新增断言：两个单选项次序星璃、助手，缺省选中星璃，点助手名字预填“助手”，切回预填“星璃”）；bot-settings-page.dom.test.ts“多个预设：每个一个单选项…换预设时没改过的名字跟着换”。
+没有测试：“名字没改、但选了非第一个预设时关窗先问放弃”这一半——bot-settings-page.dom.test.ts 与 bot-settings.e2e.ts 里没有搜到“放弃”相关的断言（只搜到设置页 Esc 放弃编辑的用例）。行为是既有实现，Spec 只改措辞，建议接受并在汇报里记一笔；若要补，加一条 dom：选第二个预设后点关闭，出现放弃确认。
+结论：OK（行为），关窗确认对第二个预设无测试。
+
+[BO-5] 输出 31（起手式）
+实现：profile.ts:44-50（星璃三条）、general-profile.ts:47-54（助手三条），均仅中文；nb-agent-ui AgentWelcome.vue LIMIT=3 只显示前 3 条；点了走 composer.fill（不发送）。
+测试：bots.test.ts“bots 输出 31：星璃与通用助手各声明三条起手式…不进系统块”（逐条文字、系统块里不含起手式文字）；dom 57 的点起手式填进输入框；e2e bots-chat 星璃点第一条只填不发。
+没有测试：助手 bot 在真实浏览器里点起手式（属验收 28 的缺口）。“给星璃加起手式不改变它的提示词”：只测起手式文字不在系统块，没有对 VERSION 或系统块做前后比对（VERSION 未动）；可接受。
+结论：OK。
+
+[BO-6] 输出 32（助手的人设模板、名字不唯一）
+实现：builtin/general/persona.md；建 bot 时把预设 persona 拷成 bot 目录的 persona.md（既有逻辑）。
+测试：同 BO-1 的“从预设助手新建 bot”：与内置一致、无名字无注释、同名再建一个 id 为 general-2 不冲突；名字框每次预填“助手”由 e2e bot-settings 的预填断言（打开→预填；切换→预填）间接覆盖，没有“同预设建第二个时再次预填助手”的断言，行为与预填第一个相同。“用户改名后模型不知道新名字”是已知限制，无需测试。
+结论：OK。
+
+[BO-7] 验收 15（305 行）逐句
+ - bot 目录有头像与“相处方式”人设、profile=general：对上（bots.test）。
+ - 主对话第一次请求系统块不含“写作助手”“Master”，人设槽内容与记忆引导：对上（preview.request）。
+ - presets() 依次是星璃、助手、第三方：对上。
+ - 再建同名“助手”成功：对上。
+ - 书里新建 general 普通会话，有审批行：间接（见 BO-2）。
+ - 安装包 package/bots/general/ 下有头像与人设：scripts/pack-app.test.ts 改了清单断言（本次在 bun test 里与 bots.test 一起通过）。
+ - 真实浏览器：新建窗口出现单选组，缺省星璃并预填，切到助手预填助手：e2e/bot-settings.e2e.ts 对上。
+结论：除“审批行”间接覆盖外 OK。
+
+[BO-8] bots.md 证据节与去标记
+批准依据（326 行）去掉开头“（planned）”。
+实现入口行追加：[`backend/general-profile.ts`](../../../packages/neuro-book/src/plugins/bots/backend/general-profile.ts)（通用助手岗位）、[`builtin/general/persona.md`](../../../packages/neuro-book/src/plugins/bots/builtin/general/persona.md)（助手的人设模板）、[`plugin.ts`](../../../packages/neuro-book/src/plugins/bots/plugin.ts)（内置预设的声明）；`backend/bots.ts` 与 `shared/contracts.ts` 已在行内，补“presets() 的次序”。
+合同测试行追加：`bots.test.ts` 的“通用助手岗位”一组（输出 30、31、验收 15）与 presets 次序用例；[`profile-view.test.ts`](../../../packages/neuro-book/src/plugins/agent/web/profile-view.test.ts)（输出 30 的审批行与 Skill 一节）；[`scripts/pack-app.test.ts`](../../../packages/neuro-book/scripts/pack-app.test.ts)（安装包里的 general）；e2e [`agent-profiles.e2e.ts`](../../../packages/neuro-book/e2e/agent-profiles.e2e.ts)（可选一组与新建选择框里的通用助手）、`bot-settings.e2e.ts`（新建窗口单选组，验收 15）。
+去标记涉及行：74（“（planned）另自带通用预设”）、75（只去“（planned）`nbook.bots` 另交出岗位 Profile”，同行“（planned）另有日程的四个工具”不动）、146（改写，见脚本）、182（改写）、199–201、305、326。其余 planned（91、102、104、262 等）不动。
+
+== models/service.md ==
+（已跑：nb-models sources.test + providers.test 51 过；nb-harness listing.test 19 过）
+
+[SV-1] 术语（30 行）+ 输出 19 的两处 planned（三个→四个空白模板；“本机服务” blank-local 句）
+实现：nb-models/src/config/shapes.ts:18-23（BLANK_TEMPLATES 加 blank-local、BLANK_API 为 openai-completions）；nb-models/src/core/templates.ts:66-67（blank-local 的 access 为 keyless，别的空白模板为 key）；nb-models/src/core/core.ts:877（既有：template.access === "keyless" ? "none" : "default"，所以建出来 auth 为 none；本分支没改这行）；名称与地址必给走既有的空白模板规则（isBlankTemplate）。
+逐句：“四个，加‘本机服务’ blank-local”——对上；“协议 OpenAI 兼容、不要密钥”——对上；“密钥来源是不要，建出来的 auth 为 none”——对上（测试断言 key.kind 为 keyless，auth none 是 keyless 的来源；sources.test 里 updateProvider patch auth:"default" 后再 setKey 才带 Authorization，反证建出来是 none）；“名称与地址照空白模板的规则由调用方给”——对上；“服务端开了密钥时拉列表为 auth 失败，改认证方式为默认再设密钥；不因此自动要密钥（已知限制）”——前半“拉列表为 auth 失败”没有断言（本机假端点没有做 401），后半“改回默认再设密钥后请求带 Authorization”有断言。 → 没有测试（小）：401 时来源状态为 auth 失败，但这是既有的来源错误分类，非本 Task 新增，建议接受。
+测试：providers.test.ts“目录里的服务商与四个空白模板…”（四个、只有 blank-local 的 access 是 keyless）；sources.test.ts“本机服务模板（输出 19、验收 9）”。
+结论：OK。
+
+[SV-2] 输出 25 末句的 planned（vLLM 的 max_model_len 也算）+ 输出 28
+实现：nb-harness/src/models/listing.ts:258-265（contextWindow = positive(context_length) ?? positive(context_window) ?? positive(max_model_len)；positive 只收正整数）。
+逐句 28：“带正整数的 max_model_len 读作窗口来源值”对上；“不带或不是正整数留空，不猜”对上（测试 served-b 缺、served-c 为 0、served-d 为字符串“8192”都留空）；“原有的 context_length、context_window 读法不变”对上（served-e 同时带时取 context_length）；“LM Studio 与 Ollama 的 /v1/models 不带窗口：添加后每个模型都缺窗口、不启用，要逐个补（已知限制）”对上（sources.test 的 incomplete/false；e2e models 验收 6）。
+“生产栈的路由会省掉这个字段”是原因说明，不需测试。
+测试：nb-harness/tests/listing.test.ts“vLLM 的 max_model_len 读作窗口；缺失、非正整数时留空…”；sources.test.ts“vLLM 带 max_model_len 的模型读到窗口并自动启用，不带的不启用”。
+结论：OK。注：窗口来源值“自动启用”这一步是既有逻辑，这里的测试顺带锁了。
+
+[SV-3] 输出 29（添加服务商不绑角色）
+实现：没有新代码——addProvider 本来就不碰角色（本分支的 core.ts 没有改动）；t38 只加了断言把这条合同锁住。
+测试：sources.test.ts“已绑定的角色添加服务商后不变”（main 绑 home/m，添加后快照相同）与“本机服务：窗口与添加不绑角色”两条（全空仍全空）；e2e/models.e2e.ts 验收 6 末段（角色页每个角色仍未绑定）。
+结论：OK。
+
+[SV-4] 验收 9（246 行）
+测试：sources.test.ts“验收 9 的原句：三个不带类型的模型、一个带 max_model_len，添加‘本机服务’（不设密钥）后三个都加入，带窗口的启用、另两个不启用，各角色的绑定不变（全空仍全空）；改回默认认证并设密钥后列表请求带 Authorization”。逐句：不设密钥拉列表且请求不带认证头（local.seen[0].authorization 为 null）、三个模型加入、带窗口的 qwen3:8b 启用另两个 false、角色不变、改认证方式为默认并 setKey 后最后一次请求带 Bearer——全部对上。
+注：另一条用例用到 nomic-embed-text 说明 id 含 embed 的不自动加入（输出 25 既有规则）。验收 9 的三个模型 id 不含这些词，与 Spec 无冲突。
+结论：OK。
+
+[SV-5] service.md 证据节与去标记
+批准依据（270 行）去掉开头“（planned）”。
+实现入口行追加：nb-models [`config/shapes.ts`](../../../packages/nb-models/src/config/shapes.ts)（BLANK_TEMPLATES 与 blank-local）；`core/templates.ts` 已在行内，说明里补“blank-local 不要密钥”；`nb-harness/src/models/` 已在行内，补 [`listing.ts`](../../../packages/nb-harness/src/models/listing.ts)（`max_model_len`）。
+合同测试行追加：`providers.test.ts` 已在行内，说明补“四个空白模板”；nb-models `sources.test.ts` 与 nb-harness `listing.test.ts` 已在“模型来源（输出 25）”里，说明补“输出 19 的本机服务、输出 28、29、验收 9”。
+nb-models 包没有 CHANGELOG，不需要条目（包的变更在 neuro-book 与 nb-harness 的 CHANGELOG 里已写）。
+去标记：30 行“planned：再加第四个 blank-local…，见输出 19”→ 并入正文；157 行“三个空白模板（planned：四个，加‘本机服务’ blank-local）”→“四个空白模板（含‘本机服务’ blank-local）”；157 行“（planned）‘本机服务’…”整句转正；165 行“（planned：vLLM 的 max_model_len 也算，见输出 28）”→“（vLLM 的 max_model_len 也算，见输出 28）”（Spec 本句“当来源值（……）”里的括注文字照写）；188、189、246 行首“（planned）”删。
+
+== models/settings-pages.md ==
+（已跑 vitest：AddProviderDialog、ModelRow、ModelEditDialog、ProvidersPage 四个 dom 测试 39 过）
+
+[SP-1] 输出 2（开箱引导句）
+实现：plugins/models/locales/zh-CN.json:57“中转站选‘自定义’里的‘OpenAI 兼容’，本机的 Ollama、LM Studio、vLLM 选‘本机服务’。”（en-US 同义）；ProvidersPage.vue:583 的 EmptyState。
+Spec 写法：“中转站用空白模板；planned：本机服务用‘本机服务’模板，原写‘中转站与本机端点用空白模板’”，实现一致。
+没有测试：引导正文没有断言（grep 在 src 与 e2e 里没搜到 empty.description 文案的断言；只有 Lab 场景 providers-empty 摆出它）。纯文案，建议接受。
+结论：OK（文案无断言）。
+
+[SP-2] 输出 3：搜索范围、本机服务第二步预填与端口小字
+实现：web/components/AddProviderDialog.vue:74-79（matches 的 haystack 加 hintOf 与分组名）、:126-127（本机服务名称预填 nameOf、地址预填 LOCAL_URL=http://localhost:11434/v1）、:220-228（端口小字 data-add-ports，在 label 外、aria-describedby 挂回输入框；第二步没有密钥行——这个对话框第二步本来就只有名称、地址、接口格式）；locales add.blank.local.{name,hint,ports}（“常见端口：Ollama 11434 · LM Studio 1234 · vLLM 8000”）。
+逐句：搜“Ollama”“自定义”命中“本机服务”——对上（dom 搜“lm studio”只命中 blank-local，搜“自定义”命中 blank-openai 与 blank-local；注意搜“自定义”也命中 OpenAI 兼容，Spec 说“命中‘本机服务’”不排他，没问题。anthropic、gemini 兼容的分组也是自定义，但测试 fixture 里没有放它们，不影响）；e2e 验收 6 用“Ollama”命中 blank-local 行；“不要密钥的标‘不要密钥’”——dom 断言本机服务有、OpenAI 兼容没有，e2e 同；第二步名称、地址预填、小字写三个缺省端口——dom 逐项断言，e2e 断言名称、地址与“LM Studio 1234”；“空白模板有四个”（Spec 本句写“OpenAI 兼容、Anthropic 兼容、Gemini 兼容；planned：另有‘本机服务’”）——对上；添加时发出模板 id 与预填值（dom 断言 add 的参数）；“第二步填过的字段改过时关窗先问放弃”不涉及预填：dom 注“预填算没动过”，断言了“直接关窗不问”的注释但断言体里只验证了点“添加”发出，没有一条显式“预填后直接关窗不弹确认”的断言（注释写了，断言没有）。→ 没有测试（小）：预填后关窗不弹放弃确认（formAtStep 在 choose 里在预填后才取，代码上成立）。
+测试：AddProviderDialog.dom.test.ts 三条（搜索、本机服务第二步、别的空白模板空预填无端口小字）；models.e2e.ts 验收 6。
+结论：OK，仅“预填后关窗不弹确认”无断言。
+
+[SP-3] 输出 22（补窗口的入口）
+实现：web/components/ModelRow.vue:88-93（incomplete 时画 Button size xs、accent、aria-label“缺上下文窗口：模型名”、data-model-fill-window，点了 emit edit；只读时 disabled）；ModelEditDialog.vue:162-184（窗口为 null 时 initial-focus 指向窗口字段）；ProvidersPage.vue:372-384（保存后窗口随 editTarget 换 key 卸载，按钮已摘掉，焦点回到这一行的开关）。
+逐句：按钮、点了打开该模型的编辑对话框、焦点在“上下文窗口”字段、填好保存后开关可用、可访问名称带模型名——对上；“键盘与读屏同其它按钮”——原生 button，对上（只读停用另测）。
+测试：ModelRow.dom.test.ts 两条（按钮与可访问名称、点了发 edit、开关仍停用；只读停用、有窗口的行没有）；ModelEditDialog.dom.test.ts“初始焦点”两条；ProvidersPage.dom.test.ts“缺上下文窗口的行就地补”（点→窗口开→焦点在字段→填 32000 保存→按钮摘掉→焦点在开关）；models.e2e.ts 验收 6（点“缺上下文窗口：story-model-a”、焦点在字段、填 8192、保存、开关可用）。
+说明：Spec 没写“保存后焦点回到这一行的开关”，实现与测试有，属 Spec 未提的增强，可在输出 22 补半句。
+结论：OK。
+
+[SP-4] 验收 6（108 行）
+测试：e2e/models.e2e.ts“验收 6：搜‘Ollama’找到本机服务；第二步预填名称与地址、有端口小字；添加后模型缺窗口、点‘缺上下文窗口’直接补，补完开关可用；角色绑定不变”；dom 补缺的几句（不要密钥行、三个端口）。
+与字面不一致：Spec 写“/v1/models 回三个模型、都不带窗口……列表里三个模型都缺上下文窗口、开关停用”；e2e 的假端点回 story-model-a、story-model-b、story-embedding（models.e2e.ts:41），第三个 id 含 embed，按输出 25 不自动加入，所以列表里只有两个模型缺窗口（e2e 断言 model-row 计数为 2、story-embedding 在“可加的模型”里）。判断：Spec 该贴实现——改成“回三个模型（其中一个像向量模型）……列表里两个对话模型缺上下文窗口、开关停用，向量模型不自动加入”；不是代码缺陷（这个假端点与同文件别的用例共用，不能改 id）。
+另：Spec“端口小字三个端口”e2e 只断 LM Studio 1234，Ollama 与 vLLM 由 dom 测试断言；“没有密钥行”由 dom 断言；“添加后角色页绑定无变化”e2e 断言每个角色未绑定（起点就是全空）。
+结论：1 处 Spec 该改字。
+
+[SP-5] settings-pages.md 证据节与去标记
+批准依据（127 行）去掉开头“（planned）”。
+实现入口行：`web/components/` 已涵盖，补一句“（本机服务的第二步与端口小字在 `AddProviderDialog`，缺窗口的按钮在 `ModelRow`，打开即聚焦窗口字段在 `ModelEditDialog`）”。
+合同测试行追加：dom 测试列表加 `ModelRow`（新文件 [`ModelRow.dom.test.ts`](../../../packages/neuro-book/src/plugins/models/web/components/ModelRow.dom.test.ts)）；e2e [`models.e2e.ts`](../../../packages/neuro-book/e2e/models.e2e.ts)（验收 6）；Lab 的 sample 加了 blank-local（`web/lab/sample.ts`，非合同测试，不必列）。
+去标记：38 行“（……中转站用空白模板；planned：本机服务用…，原写…）”→“中转站用空白模板，本机服务用‘本机服务’模板”；39 行三处（搜索、空白模板列表、第二步预填）转正；76、108 行首“（planned）”删；127 行首“（planned）”删。
+
+== CHANGELOG ==
+[CL-1] packages/neuro-book/CHANGELOG.md：[Unreleased] 新增三条（通用助手/第一屏起手式、本机服务模板与“缺上下文窗口”按钮、bot 第一屏与角色行与计数词与无模型封面）——已有，覆盖 t38 的用户可见点。
+[CL-2] packages/nb-agent-ui/CHANGELOG.md：[Unreleased] 改一条、加四条（identity、availability 第一屏、角色行、计数用词）——已有。小问题：改过的那条写成“头上不画新建、不画新建与最近对话”，“新建”重复，应为“头上不画新建、不画最近对话”（原写“不画新建、不画第一屏”）。
+[CL-3] packages/nb-harness/CHANGELOG.md：[Unreleased] 一条（listModels 读 max_model_len）——已有。
+[CL-4] packages/nb-models：没有 CHANGELOG，无需。（nb-models 的 BLANK_TEMPLATES 多了 blank-local，属包的公开导出变化：config 入口导出的 BLANK_TEMPLATES；若 nb-models 发布，需要补；该包目录里只有 README.md、AGENTS.md，没有搜到发布说明文件。）
+
+== 更正与补充 ==
+[UI-2 更正] 主会话在我核对途中提交了 e67596712，把 ui Spec 316 行改成“悬停写 availability.title（没有则 message）”，不再写“都为空时不挂提示”。现在 Spec 与实现一致（都为空时悬停写指令全文属实现细节，测试有锁），UI-2 的“与字面不一致”撤销，脚本的 --fixes 里相应一条已删。
+[CL-4 更正] nb-models 的 package.json 是 private: true（版本 0.1.0），不发布，没有 CHANGELOG 属正常，BLANK_TEMPLATES 的导出变化不需要条目。
+
+== 去标记脚本 ==
+路径：/tmp/w00043-t38/promote/promote-t38.py
+用法：python3 -I /tmp/w00043-t38/promote/promote-t38.py [--root <仓库根>] [--apply] [--fixes] [--evidence]
+ - 默认 --root 是主工作区；默认只演练，加 --apply 才写。
+ - 48 条精确规则（5 个 Spec），每条断言“恰好出现 1 次”；先对全部文件做完匹配检查再统一写入，任何一条不符整体退出（exit 1）、一个文件都不写；再跑一次同一脚本会因旧文本不在而拒绝（幂等保护）。
+ - 去掉 planned 的数量按规则算出并核对；剩余含 planned 的行号会打印（别的 Task 的：ui 124、362、451、554、586、588；conversation 35 行；bots 75、79、91、102、104、262、322；service 与 settings-pages 全部清零）。另检查“链到 t38 目录的行”不再带 planned。
+ - --fixes：额外 3 条“Spec 贴实现”的改字：conversation 验收 28“星璃 要用模型才能回话”去空格；settings-pages 验收 6 里假端点回的三个模型其中一个像向量模型、列表里只有两个对话模型缺窗口。默认不做，需要主会话定。
+ - --evidence：额外在各 Spec 的批准依据行末尾加“逐句核对见 promotion-check.txt”（链接指向 t38 的 evidences/promotion-check.txt，该文件要先放过去）并紧接着插入一行“实现在…；测试在…；e2e：…”，格式同 t35 的写法。默认不做。
+ - 验证：已在 /tmp/w00043-t38/promote/copy（带 --fixes --evidence）与 copy2（不带）上演练与 --apply，复读改动的片段通顺；别的 Task 的 planned 一个没动。对主工作区的演练也通过（未写）。
+ - 对照：/tmp/w00043-t38/promote/diff-view.txt 是 copy 相对主工作区的改后行。
+ - 注意：主会话若在跑脚本前又改了这 5 个 Spec 里被规则覆盖的句子，脚本会因次数不符而拒绝并指出是哪条规则。
+
+== 汇总 ==
+核对范围：ui 验收 57–61 与正文 7 处标记；conversation 输出 41、52、53 子条、75、76 与验收 28；bots 输出 2、3、20、26、30–32 与验收 15；service 术语、输出 19、25、28、29 与验收 9；settings-pages 输出 2、3、22 与验收 6。本机补跑的测试全部通过（nb-agent-ui 133 条 vitest + locales 7 条；neuro-book 的 agent 5 条、bots 与 pack-app 93 条、profile-view 38 条、session-host 与 welcome-of 189 条、models 的四个 dom 39 条；nb-models 51 条；nb-harness listing 19 条）。e2e 没跑（按要求）。
+没实现：0 条。
+与字面不一致（都判断 Spec 该贴实现，不是代码缺陷）：
+ 1) conversation 验收 28：Spec“星璃 要用模型才能回话”，实现中文无空格（已有 dom 测试锁）。
+ 2) settings-pages 验收 6：Spec“三个模型都缺上下文窗口”，e2e 假端点第三个是 story-embedding，按输出 25 不自动加入，列表里只有两个。
+ （ui 验收 58 悬停文字一条已被 e67596712 解决。）
+没有测试（需主会话判断是否接受或补）：
+ A) conversation 验收 28 的 e2e 只覆盖星璃一半：没有“助手”bot 的第一屏与角色行“通用助手”的真实浏览器用例，没有“没配模型状态根点星璃封面写 bot 名”的 e2e（只有 ContactCover.dom.test 两条），没有“头像与名字不动”的 e2e 断言（dom 有）。单测与 Lab 间接覆盖。建议：补两条 e2e，或把验收 28 改成“星璃由 e2e、其余由单测覆盖”的写法。
+ B) bots 验收 15 的“书里新建 Profile 为 nbook.bots.general 的普通会话有审批行”：没有端到端用例，由 bots.test 的“声明不设 hidden”与 profile-view.test 的“不设 hidden→有审批行”两段拼起来，后者用手写的同形状声明。可接受。
+ C) bots 输出 26：“没选第一个预设时关窗先问放弃”无断言（行为是既有实现，Spec 只改措辞）。
+ D) bots 输出 20：“缺省预设不可用时列表里没有它”与第三方抢缺省预设 id（修正 B-5）无专门用例。
+ E) settings-pages 输出 2 开箱引导句文案无断言；输出 3 本机服务预填后关窗不弹放弃确认无显式断言。
+ F) service 输出 19 “服务端开密钥时拉列表为 auth 失败”无本机服务专属断言（既有来源错误分类）。
+ G) ui 验收 60 同类调用分组“N 次操作”在界面上无挂载断言（registry.test 锁了退回 toolGroup.generic 的引用，locales.test 锁了文字）。
+Spec 里没写、实现里多出的行为（可在晋升时补半句，非必须）：ui 255 行岗位名在英文界面不翻译；输出 22 保存后焦点回到这一行的开关；wizard.announce.approval 改“有 N 个操作等你批准”、agent 插件 subagents.tools 改“N 次操作”（不在 Spec 里）。
+CHANGELOG：neuro-book、nb-agent-ui、nb-harness 的 [Unreleased] 都有 t38 的条目；nb-models 不发布无需。一处笔误：nb-agent-ui/CHANGELOG.md 第 30 行写成“头上不画新建、不画新建与最近对话”，应为“不画新建、不画最近对话”（在实现分支上改，一行）。
+最严重的几条：1) 验收 28 的 e2e 缺口（A）；2) 验收 6 的“三个模型”与实现不符（需改 Spec 字）；3) 验收 28 的“星璃 要用…”空格（改 Spec 字）。其余是小缺口。

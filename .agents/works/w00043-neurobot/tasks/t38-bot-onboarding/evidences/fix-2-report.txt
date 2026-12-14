@@ -1,0 +1,68 @@
+w00043 t38 第二轮审查修正与晋升前补测 报告
+worktree：/home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t38（分支 w00043-t38/onboarding，起点 17bd62d98，终点 4af634892）
+
+== 提交（每项一个）==
+666655046 R2-1 fix(models)：补窗口保存后焦点回启用开关
+38b52a1fd R2-3 fix(nb-agent-ui)：起手式标题行最小高度
+91ca21c0e R2-5 fix(nb-agent-ui)：角色行头部很紧时模型标签先收缩
+f6ccd8817 R2-4 test(bots)：起手式不改提示词，比较完整首个请求
+cc8664537 验收 28 补 e2e（助手 bot、没有模型的封面）
+4af634892 CHANGELOG 笔误
+
+== R2-1 ==
+改了：ProvidersPage.vue。saveModel 成功后不再 nextTick + rAF，而是记下 pendingFocus（服务商、模型、保存时这家的 modelsRevision）并关窗；computed focusRowState 看“这一行不再缺窗口”（行存在且 status 不是 incomplete 为 ready；重读完成、版本已换、仍缺窗口为 gone；其余 waiting）；watch(focusRowState, flush:"post") 在 ready 时（DOM 已按新行画完：按钮摘掉、开关可用）若焦点在 body 就放到这一行的开关。换服务商与再开编辑窗口时清掉 pendingFocus。ProvidersPage.md 对应一句同步。
+用例（ProvidersPage.dom.test.ts）：render 加可选 wrap 参数；新用例把保存之后的 providerModels 卡在一个由用例放行的 Promise 上（不用定时器），断言窗口已关、重读已发出、按钮还在、焦点不在开关；放行后按钮摘掉、焦点落在开关。原用例（无延迟）保留。
+验证：ProvidersPage.dom.test.ts 18 过。
+变异：把保存逻辑改回“nextTick + rAF 后看 body 就聚焦”的旧版本 → 新用例失败，旧用例仍过（正是审查说的只在重读够快时成立）；已恢复。
+已知边角（注释里写了）：保存没让版本变化（空保存）而这一行仍缺窗口时 pendingFocus 一直留着，直到换服务商或再开编辑窗口才清；期间若别的路径让这一行变可用且焦点正好在 body，会把焦点放过去，无害。
+
+== R2-3 ==
+改了：AgentWelcome.vue 起手式分组的标题行加 acv-welcome__group-head--starters，min-height: var(--control-h-sm)；AgentWelcome.md 补一句。只加在起手式那一行，最近对话的标题行不变。
+测量（e2e 用例 lab-agent-ui.e2e.ts“起手式标题行……不随互换位移”，在开发命令起的真实页面、390x844 画布上量）：
+ 改前（min-height:0 的变异）：提示场景 标题行高 18、第一条起手式距标题行顶 24；恢复按钮场景 28、34；互换时列表跳 10px。
+ 改后：两个场景都是标题行高 28、第一条起手式距标题行顶 34，互换前后位置一致。
+ 量的是“起手式距标题行顶”而不是绝对 top：两个场景的头像与说明句不同，绝对 top 本来就不同；标题行以上不变化，所以相对距离一致即列表不位移。
+变异：去掉 min-height → 新用例失败（上面 18/28 对 24/34）；已恢复。
+
+== R2-5 ==
+现象复现：Lab 新场景 role-row-short-name-long-model（星璃 + claude-sonnet-4-5-20250929-extended-thinking 的模型名）。390 宽头部有 364px，两项都放得下，不会截；头部只有 194px（画布 220 宽）时旧样式下名字盒宽 10px、内容 20px，“星璃”被省略。
+改了：AgentConversationTurn.vue：.acv-badge--model 的 flex-shrink 由 1 改 100，.acv-role 显式 flex-shrink:1（原来也是缺省 1）。不够的宽度按“flex-shrink 乘基准宽度”分摊，标签几乎吃光不足、收到 48px 的下限后名字才省略。
+中途一版（名字 flex-shrink:0.01、标签 1）长名字会撑破头部：标签冻结后名字是唯一能收缩的项，flex-shrink 之和小于 1 时 Chrome 只分给它这个比例的不足（role-row-long 的 e2e 失败，headOverflows true）。所以改成标签取 100、名字取 1；注释写了这个原因。
+未做：没给名字加 min-width 保底（保底会让几个字的名字盒子被撑宽、占掉空位）；名字“几乎不让位”由权重 1:100 实现。头部再窄到标签已 48px 仍不够时，名字照常省略（长名仍省略）。
+用例：lab-agent-ui.e2e.ts“角色行：头部很紧时模型标签先收缩，短岗位名‘星璃’完整显示、不被省略”，390x844 与 220x700 两个画布各量：名字没被省略、模型标签被收缩、头部不溢出。role-row-long 原用例仍过。
+变异：把标签 flex-shrink 改回 1 → 新用例失败（220 宽名字被省略）；已恢复。
+截图（390 宽、亮色）：/tmp/w00043-t38/fix2-shots/AgentConversationView__role-row-short-name-long-model__390x844__light.png（“星璃”完整、模型标签省略）、...__role-row-long__390x844__light.png（长名省略、模型标签仍在、操作条在头部内）。看过。
+
+== R2-4 ==
+改了：bots.test.ts。新增 withoutStarters（open 的 backend 参数：把两个岗位声明里的 starters 去掉，实现与别的声明原样）。“bots 输出 31”用例：带声明的世界与去掉起手式声明的世界，星璃主对话与通用助手会话各发一句“你好”，比较发给模型的完整第一个请求（JSON.stringify 的 system 与 messages），要求逐字相等；且起手式文字不出现在请求的任何地方；另断言去声明的世界里 profiles() 的 starters 为 undefined（保证比的确实是两份不同声明）。用例名里“不进系统块”改“不进提示词”。
+验证：bun test bots.test.ts -t “bots 输出 31” 过。
+变异：A 把一条起手式写进系统块（role 节后加 Tag）→ 失败；B 把另一条起手式写进开场 user 消息（User 的 children）→ 失败（旧用例只看系统块，抓不到 B）；已恢复。
+说明：逐字相等的比较只抓“随声明变”的泄漏；写死在提示词里的非逐字概述两个世界一样，抓不到，由“起手式文字不出现”和人工审提示词兜；改提示词文字仍要升 VERSION（这里不锁数字）。
+
+== 验收 28 补 e2e（bots-chat.e2e.ts）==
+createBot 加可选预设参数（点新建对话框里的预设单选）。
+a. “助手 bot 的第一屏……”：从预设“助手”新建，点它：第一屏 h2“助手”、头像加载成功、没有最近对话、三条起手式文字恰为通用助手声明的三条（toHaveText 数组，不是星璃的、不是写作助手的）；发一句话后第一屏消失，助手一侧角色行“通用助手”、用户一侧“我”；用例末尾删掉这个 bot。星璃一轮原有用例已断言角色行“星璃”与“我”，未改。
+b. “没有配模型的状态根点星璃……”：自己在临时目录起一个只有 projects.json 的状态根与服务端（没有 settings.json，不依赖别的用例），点星璃，封面 .contact-cover__body 恰为“星璃要用模型才能回话。添加服务商之后回到这里就能聊。”（无空格），有 data-messages-add-provider 按钮，输入框被封面盖住点不到（coveredByCover）；finally 里停服务、删目录。
+变异（重新构建后跑）：通用助手第一条起手式改字 → a 失败；noModel 文案改成“{{name}} 要用…”（加空格）→ b 失败；通用助手 NAME 改“助手岗位” → a 失败（角色行期望“通用助手”收到“助手岗位”）。均已用 git checkout 恢复并重建产物。
+与 Spec 的不一致（晋升核对已报）：验收 28 写“星璃 要用模型才能回话”带空格，实现与 dom 测试都是无空格，建议 Spec 贴实现；Spec 写状态根里有星璃与新建的“助手”两个 bot，这里是助手 bot 在有模型的用例里建（有模型），没有模型的用例里只有缺省的星璃。
+
+== CHANGELOG ==
+packages/nb-agent-ui/CHANGELOG.md 第 30 行改为“头上不画新建、不画最近对话”。R2 各项是对未发布条目的微调，没有新增条目（neuro-book 的 [Unreleased] 已有“缺上下文窗口”与焦点的一条，仍然成立）。
+
+== 验证命令与结果 ==
+- neuro-book typecheck（三段：tsc、vue-tsc web、browser-test，NODE_OPTIONS=--max-old-space-size=6144）：exit 0。
+- nb-agent-ui typecheck：无输出错误（exit 0）。
+- neuro-book vitest：src/plugins/models、src/plugins/agent/web、src/plugins/lab，34 文件 246 条全过。
+- neuro-book bun test ./src/plugins/bots：19 文件 328 条全过。
+- nb-agent-ui test：26 文件 333 条全过。
+- test:affected 因分支相对 master 的改动很大选中 10 项（含整个 neuro-book 与 nb-site 一串），跑到一半我停掉了（没按“不跑全量”的要求）；已完成的 nb-agent-ui、nb-harness、nb-markdown、nb-models、nb-site-contract-tests、nb-site-novels-web 各块 0 fail，nb-site-server 之后没跑；neuro-book 改由上面三条按范围跑。
+- e2e（先 bun run build，后变异恢复后又重建一次）：bots-chat、models、lab-agent-ui、lab-scenes 四个文件，115 过、1 失败：lab-scenes.e2e.ts:41 在 AddToolsDialog/failed 场景等不到就绪（15s 超时），w00026 t33、t57 记录里写过“master 上原有”的同一条，与本次改动无关；但它在第一个失败处就中止了循环，所以它没有扫到排在 AddToolsDialog 之后的场景（包括我新加的 role-row-short-name-long-model）。新场景在 lab-agent-ui 里挂载并通过了量宽用例，未单独跑 lab-scenes 的全场景门禁。负载：跑前 1 分钟负载约 0.5 到 2。
+- governance:check 未跑。
+
+== 与计划或 Spec 不一致处、留给后续 ==
+- ui Spec / AgentWelcome.md：标题行等高是新增实现细节，AgentWelcome.md 已写一句，Spec 不用改。
+- conversation.md 验收 28：“星璃 要用模型才能回话”建议去空格（已在晋升核对里列过）。
+- 空保存时 pendingFocus 残留（R2-1 边角，见上）。
+
+== 进程 ==
+自己起的 nbdev dev start（w00043-t38 的开发服务）已 nbdev dev stop；后台 test:affected、e2e 均已结束或 TaskStop。留着的：w00043-t38-drafts 开发服务（11:08 起，按说明不动）。
