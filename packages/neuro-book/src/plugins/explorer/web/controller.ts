@@ -879,7 +879,7 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
      * 找不到行就放下，不留挂着的目标：“开着的”的行与当前对话同一刻来自同一个来源，当前对话不在清单里就是被来源去掉了（有归属的会话树，
      * agent/conversation.md 输出 72），不会稍后才出现；“全部”按页加载，同样不等行出现。两个例外：会话方案的根还没到时行画不出来，
      * 留着等根出现再做（`watch(rows)` 会再来）；来源说当前对话归属还没判出来（`pending`）时，行是它判完才会出现的，同样留着，
-     * 判出有归属就没有行、下次行表变化时放下。
+     * 判完那一刻（`pending` 变回假）再做一次：有行就跟随，判出有归属就没有行，当场放下，不等行表变化。
      */
     const followRow = (session: string): void => {
         const row = sessionRows!.value.find((candidate) => candidate.kind === "entry" && candidate.session !== undefined && candidate.name === session);
@@ -949,6 +949,11 @@ export function createExplorerController(options: ExplorerControllerOptions): Ex
             advance();
             scroll();
         }),
+        // 当前对话的归属判完：判成有归属时行不会出现、行表也不变，`watch(rows)` 不会再来，要在这一刻放下，免得挂着的目标之后被别的行表变化带去跟随。
+        watch(() => {
+            const session = current.value.session;
+            return session !== null && conversations?.list.pending(session) === true;
+        }, () => follow()),
         watch(rows, () => {
             if (conversations !== undefined) follow();
             advance();

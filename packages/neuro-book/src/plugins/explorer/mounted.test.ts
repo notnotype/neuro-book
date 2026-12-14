@@ -467,10 +467,35 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         expect(controller.model.expanded.value.has("board://s1")).toBe(false);
         expect(controller.scrollRequest.value?.seq).toBe(seq);
 
-        // 判出来了、是普通会话：行出现，补做跟随。
-        pendingIds.value = new Set();
+        // 判出来了、是普通会话：行出现，补做跟随。产品里行与 `pending` 出自同一个来源、同一刻变；这里的替身分两步改，先放行再撤 `pending`，
+        // 免得测试用的同步监听在行出现之前就看到“判完了”。
         items.value = [...items.value, {...s1, current: true}];
+        pendingIds.value = new Set();
         await until(at, "跟随 s1", () => controller.model.expanded.value.has("board://s1") && controller.scrollRequest.value?.id === "board://s1");
+    });
+
+    it("当前对话的归属判出来是有归属的会话树：行不会出现，当场放下跟随，之后行表变化也不补做", async () => {
+        const current = shallowRef<{session: string | null; profile: string | null}>({session: "s2", profile: null});
+        const {at, controller, items, pendingIds, ids} = await sessionsWorld(["project://"], {current: () => current.value, follow: () => true});
+        await until(at, "跟随展开并滚到 s2 行", () => controller.model.expanded.value.has("board://s2") && controller.scrollRequest.value?.id === "board://s2");
+        const seq = controller.scrollRequest.value!.seq;
+
+        const s1 = items.value.find((item) => item.id === "s1")!;
+        items.value = items.value.filter((item) => item.id !== "s1");
+        pendingIds.value = new Set(["s1"]);
+        current.value = {session: "s1", profile: null};
+        await Promise.resolve();
+
+        // 判出有归属：来源把它去掉，行表不变。
+        pendingIds.value = new Set();
+        await Promise.resolve();
+
+        // 之后行表因别的原因变了、这个会话的行也出现：跟随已经放下，不展开、不滚。
+        items.value = [...items.value, {...s1, current: true}];
+        await until(at, "行出现", () => ids().includes("board://s1"));
+        await Promise.resolve();
+        expect(controller.model.expanded.value.has("board://s1")).toBe(false);
+        expect(controller.scrollRequest.value?.seq).toBe(seq);
     });
 
     it("会话行代表它的 home：在它上面新建落进去，收着时先展开；日志开关打开后末尾是调淡只读的日志；双击打开对话", async () => {
