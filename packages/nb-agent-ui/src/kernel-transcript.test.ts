@@ -1648,15 +1648,47 @@ describe("续跑的运行间空档（runSpans 与轮用时）", () => {
         const length = (await session.raw.path()).length;
         await waitUntil("回退后的路径读回来了", () => transcript.pathIds().length === length);
         await clock.advance(600_000);
-        session.model.script("重答二");
+        // 接着跑的那次自己有两步、每步 WORK_MS：每个路径事件都在断开点之后，重复断开会让区间叠起来。
+        session.model.script(working, working, "重答二");
         await resume(session);
         stop();
-        expect(durations(transcript, clock.now())).toEqual([0, WORK_MS]);
+        // 回退前这次运行跑了一步，接着跑又两步。
+        const WHOLE = 3 * WORK_MS;
+        expect(durations(transcript, clock.now())).toEqual([0, WHOLE]);
         transcript.applyPath(await session.raw.path());
-        expect(durations(transcript, clock.now())).toEqual([0, WORK_MS]);
+        expect(durations(transcript, clock.now())).toEqual([0, WHOLE]);
         // 已知限制（ui/agent-conversation-view.md 验收 56）：`runResumed` 是会话级事件，路径上没有；没亲眼见过它的转录器分不出暂停。
+        // 限制修掉之后这一行应改成 WHOLE。
         const fresh = await rebuilt(session.raw);
-        expect(durations(fresh, clock.now())).toEqual([0, WORK_MS + 600_000]);
+        expect(durations(fresh, clock.now())).toEqual([0, WHOLE + 600_000]);
+    });
+
+    test("runResumed 按运行对：别的运行的 runResumed 不把这次运行断开，这次运行自己的才断", () => {
+        // 真内核里运行一个接一个，别的运行的 runResumed 不会落进这次运行两个路径事件之间；这里手写事件把它放进去，钉住按 runId 对的合同。
+        const path = [
+            {id: "p1", seq: 1, at: 0, parent: null, scope: "path", kind: "ctrl", type: "runStarted", data: {runId: "a"}},
+            {id: "p2", seq: 2, at: 100, parent: "p1", scope: "path", kind: "ctrl", type: "turnStarted", data: {turnId: "t"}},
+            {id: "p3", seq: 3, at: 400, parent: "p2", scope: "path", kind: "ctrl", type: "turnEnded", data: {turnId: "t", reason: "completed"}},
+            {id: "p4", seq: 4, at: 400, parent: "p3", scope: "path", kind: "ctrl", type: "runEnded", data: {runId: "a", reason: "completed"}},
+        ];
+        const resumed = (runId: string, at: number) => ({id: `r-${runId}-${String(at)}`, seq: 10 + at, at, scope: "session", kind: "ctrl", type: "runResumed", data: {runId}});
+
+        const foreign = createKernelTranscript();
+        foreign.applyEvent(resumed("b", 300));
+        foreign.applyPath(path);
+        expect(foreign.runSpans()).toEqual([{from: 0, to: 400}]);
+
+        const own = createKernelTranscript();
+        own.applyEvent(resumed("a", 300));
+        own.applyPath(path);
+        expect(own.runSpans()).toEqual([{from: 0, to: 100}, {from: 300, to: 400}]);
+
+        // 两个运行的 runResumed 都在这个空档里，本运行自己的比别的运行的早：按运行对，不取最晚的那一条。
+        const both = createKernelTranscript();
+        both.applyEvent(resumed("a", 200));
+        both.applyEvent(resumed("b", 300));
+        both.applyPath(path);
+        expect(both.runSpans()).toEqual([{from: 0, to: 100}, {from: 200, to: 400}]);
     });
 
     /** nb-harness 的崩溃夹具（子进程停在工具执行中，父进程 `kill -9`）；与 `control.test.ts` 的“崩溃与恢复”同一个夹具。 */
