@@ -1,0 +1,76 @@
+# w00043 t38 前端实现审查（审查固定在 6e46f848c；只读）
+已跑：nb-agent-ui 的 broken-avatar.dom 与 AgentConversationView.dom（92 条过）、neuro-book 的 ModelRow/ModelEditDialog/AddProviderDialog/ContactCover dom（26 条过）。未跑 e2e 与开发服务。
+
+F1 重要 测试遗漏（验收 60“旧词清干净”）
+位置：packages/nb-story/e2e/qa.e2e.ts:99（本分支没改它）
+现象：断言 `page.getByText("过程 · 1 次操作 · 2 次请求")`。整轮摘要的计数词本分支改成“N 次模型调用”（nb-agent-ui/src/locales/zh-CN.ts:76 `requests_other`），nb-story 的问答视图用同一个 nb-agent-ui 摘要，所以这条 e2e 会找不到文字而失败。
+为什么是问题：实施报告与验收 60 都只清了 neuro-book 与 nb-agent-ui 自己的断言；nb-story 在 diff 范围之外，没人搜它。我用 grep 全仓（排除 legacy）找 “[0-9] 次请求”“已调用”“调用了 N”，除请求查看器、统计页与无关注释外，命中仅此一处。
+如何核实：`grep -n "次请求" packages/nb-story/e2e/qa.e2e.ts`；该文件第 98 行注释“模型回了 2 次”与 99 行断言对应同一轮摘要。未跑 nb-story e2e（规则不让跑 e2e），从代码推断。
+建议：改成“过程 · 1 次操作 · 2 次模型调用”，并把它列进 t38 的 e2e 运行清单。
+
+F2 重要 边界（Profile 名回落）
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:2556（`profileName: profile?.name ?? meta.profile ?? ""`，基线已有）；新用法 nb-agent-ui/src/vue/stream/AgentConversationTurn.vue:141
+现象：角色行读 `profileName || 角色表名字`。但宿主给的 `profileName` 在 Profile 目录没读到（`profiles` 初值是空数组，plugin.ts:264，`loadProfiles` 异步）或目录里没有这个 key（岗位被删、目录读失败只 report 不重试，plugin.ts:285-287）时是原始 key，例如“nbook.agent.main”“nbook.bots.companion”，不是空串，所以 `||` 回落到“助手”这条路走不到。
+为什么是问题：验收 59 只写“Profile 名为空时写助手”，没说“未读到”。这条基线回落以前只给头部的次要用途，现在每一轮的角色行都画它：重开一个已有消息的会话时，快照先于目录到就会闪出 key；目录读失败或会话用的岗位不存在时一直显示 key。起手式一侧（welcome-of）已经专门处理“目录晚到”，角色行没有对应处理，两处不一致。
+如何核实：读 session-host.ts:2503 与 2556；`profiles` 初值与 `loadProfiles` 见 plugin.ts:264、284-288。从代码推断，未在真实页面复现时序（闪的概率取决于两个远程调用谁先到）。
+建议：宿主在目录没命中时给空串（或不给 `profileName`），让视图回落“助手”；或视图在目录没读到之前不画岗位名。顺手在 AgentConversationView.dom.test 加“profileName 为原始 key 但目录没命中”的反例。
+
+F3 建议 越出 Spec 的范围（welcomeBlocked 条件过宽）
+位置：packages/nb-agent-ui/src/vue/AgentConversationView.vue（`welcomeBlocked`）、stream/AgentWelcome.vue
+现象：`welcomeBlocked` 对所有 `status !== "ready"` 都给值：除验收 58 写的 profile-unavailable、archived，还包括 load-error、unselected、empty（loading 时不画第一屏，不受影响）。
+后果：(a) load-error 时会话档与 bot 档的第一屏起手式都变灰、标题行右边出现“重试”，输入框上方的提示条里同一个“重试”还有一份，屏上两个同名按钮；验收 58“其按钮仍只有一份”的 dom 测试只覆盖前两种状态。(b) `unselected`/`empty` 且 `message` 为空时 Tooltip 的 `text` 是空串（`lock.reason ?? starter.text` 里 `reason` 是 ""，`??` 不回落），悬停得到一个空提示。Lab 里就有 `status: "unselected", message: ""` 的场景（view.scenes.ts:622）。(c) 验收 57“canCreate 为真（会话档）时第一屏与改动前相同”在这些状态下被改了。
+如何核实：AgentConversationView.vue 搜 `welcomeBlocked`；AgentWelcome.vue 第 `Tooltip :text="lock?.reason ?? starter.text"` 一行。
+建议：只在 profile-unavailable、archived 时给 `blocked`（或把 load-error 也写进 Spec 并去重按钮）；`reason` 为空串时回落成起手式全文。
+
+F4 建议 文案与重复按钮（blocked 的第一屏）
+位置：AgentWelcome.vue（subtitle 与 `.acv-welcome__actions`）
+现象：blocked 时起手式不可点，但说明仍写“和星璃说点什么，或点一条试试”（会话档写“试试下面的指令”）；而标题行右边只把“点击填入输入框”换成了恢复按钮。profile-unavailable 时输入框上方的提示卡有同一个动作，屏上两个同名按钮（验收 58 的写法允许，dom 测试数的是提示卡那一份）。
+为什么是问题：说明在邀请用户点一条已经点不了的东西；两个“去添加服务商”同屏，e2e 与读屏里按名字找按钮会不唯一（Playwright 严格模式）。
+建议：blocked 时说明用不带“点一条试试”的那句（`plainIdentity` 或会话档 `welcome.plain`）；两个按钮保留哪个交开发者定，保留两个就在 Spec 里写明并给 e2e 用 `data-welcome-action` 定位。
+
+F5 建议 边界（长 Profile 名无截断）
+位置：stream/AgentConversationTurn.vue 的 `.acv-role`（flex-shrink: 0，无 min-width/overflow/ellipsis）
+现象：去掉全大写与字距后，名字改成用户可改的 Profile 名；`.acv-message__head` 是不换行 flex，`.acv-role` 不收缩，模型标签（min-width 48）先缩到底，之后头部右端的操作区（margin-left:auto、flex-shrink:0）被挤出可视宽度。Lab 的 role-row 场景只用了“写作助手”“星璃”“Writing Assistant”，没有长名字场景；bot-welcome-long-name 只覆盖第一屏标题。
+如何核实：读 AgentConversationTurn.vue:412-450 的样式。未在 Lab 渲染（从样式推断）。
+建议：`.acv-role` 加 `min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1`（并给 title 写全名），加一个 20 字名字 390 宽的 Lab 场景。
+
+F6 建议 英文界面（岗位名不翻译）
+位置：Profile 名是中文常量：agent/backend/builtin/profiles/main.ts:13 `NAME = "写作助手"`、bots/backend/general-profile.ts:25 “通用助手”、星璃同；bots/backend/general-profile.ts 注释写“岗位文字不翻译”。
+现象：英文界面里助手一侧的角色行从 “Assistant”（原来被大写）变成“写作助手”，同一行的用户一侧是 “You”，中英混排。Lab 的 role-row-en 场景自己塞了 profileName "Writing Assistant"，e2e 因此看不出真实情况。
+为什么是问题：验收 59 与 Task 决定 7 要的是岗位名，英文界面的后果没有写。改前英文用户看到的是 Assistant。
+建议：或接受并在 Spec 59 写“Profile 名不随界面语言”；或在 Lab 场景里用真实的中文名并注明；开发者定。
+
+F7 建议 测试可靠性
+位置：packages/neuro-book/e2e/bots-chat.e2e.ts 新增用例（第 79-105 行附近）
+现象：(a) `if (await starters.count() > 0)` 是不等待的取数；两个岗位都声明了起手式（bots/backend/profile.ts:45、general-profile.ts:40），起手式要等 Profile 目录到，目录晚到时 count 为 0，整段“点起手式只填不发”被静默跳过，用例仍绿。验收 57 的“起手式”在真实运行时下没有被断言。(b) 用例依赖“排在说过话的用例之前”，注释里写了；失败重试（retries）时第二次运行主对话已有消息，会因为第一屏不存在而以不相关的原因失败。
+建议：改成 `await expect(starters).toHaveCount(3)`（两个岗位都是 3 条）；顺序依赖改用单独的 bot 或在文件头 `test.describe.configure({mode: "serial", retries: 0})`。
+
+F8 建议 动效（SKILL 第三节 6 条、固定检查 3）
+位置：AgentWelcome.vue 样式；AgentWelcome.md“状态”
+现象：新增的状态变化都是瞬时替换：起手式 blocked 与可用之间（opacity 0.55 与 cursor 直接跳，`transition` 只写了 background-color）、标题行右边“点击填入输入框”与恢复按钮互换、头像读不出来时 img 换成徽章、起手式晚到时整块凭空出现。.md“状态”只说“加载中、第一屏、消息流之间保持直接替换”，没有覆盖这几处，也没有写不过渡的理由。用户添加模型之后（最常见的转换）起手式是从灰色直接跳成可点。
+建议：`.acv-welcome__starter` 的 transition 加 opacity；恢复按钮与提示换成同位置的淡入淡出（沿用 nb-ui 的 switch 过渡）；.md 补一条。起手式晚到用淡入即可。（这些没在 Lab 里实际点过，从代码推断。）
+
+F9 建议 ModelRow“缺上下文窗口”按钮
+位置：models/web/components/ModelRow.vue:92 与样式 `.model-row__warn--action`
+现象：(a) 可点的提示只有悬停下划线，平时与原来的静态警示文字完全一样（同色同字号），触屏与键盘用户看不出它是按钮，只有聚焦时有焦点环。(b) 按钮 `padding: 0`，字号 text-xs，高度约一行字高（约 16px），小于固定检查 8 的 24×24，而且右邻就是检测、编辑两个 IconButton，24px 圆的间距例外也不一定成立。(c) 保存之后该行状态变成可用，这个按钮被 `v-else-if` 摘掉；FloatingWindow 关闭后把焦点还给“打开前的元素”（FloatingWindow.md 焦点一节），那个元素这时已不在 DOM，焦点落到 body（从代码推断，未实测键盘流程）。
+建议：按钮加最小高度与内边距到 24px，常态加虚线下划线或箭头；保存后把焦点交给同一行的开关或编辑按钮（行知道自己的 id，可在 `edit` 对话框关闭时处理）。
+
+F10 建议 小项
+(a) AddProviderDialog.vue:222 端口小字 `<small data-add-ports>` 在包住“接口地址”输入框的 `<label>` 里，会并进输入框的可访问名称（“接口地址 常见端口：Ollama 11434 …”）。应放到 label 外并用 aria-describedby 关联。
+(b) plugin.ts（agent/web）里 `owned` 旁的注释写“归属没读到（undefined）时这个会话按 bot 档最严的一档”，代码 `owner !== null && owner !== undefined` 对 undefined 给 false，与注释相反；之所以无害是因为这时 availability 为 loading、视图不画第一屏。改注释或改代码。
+(c) agent/locales 里子代理卡片计数 en-US “{{count}} calls”（`subagent.tools`）、zh “{{count}} 次”，以及 nb-agent-ui en-US 416 行 “{{count}} calls are waiting for your approval”，仍用“calls”，与本次统一的“action(s)”不同；验收 60 的枚举没列它们，只作为措辞一致性的观察。
+(d) ContactCover 的 zh 正文“{{name}} 要用模型才能回话”：名字是中文时“星璃 要”中间有个多余空格；英文无此问题。
+
+F3 补充（已核实）：Lab 场景 `no-session`（view.scenes.ts:600-612，status "unselected"，有最近对话与 3 条起手式）与 `welcome-first`（:614-626，unselected、message 为空）现在起手式是灰的、aria-disabled，后者悬停提示为空串；这两个场景的 label 写的是“第一屏有最近对话与开场指令”，是会话档“改动前相同”的样张，却被新条件改了外观。真实宿主（session-host.ts:2541-2549）从不交 unselected/empty，所以只影响 Lab 与别的宿主；但这说明条件比 Spec 写的宽。
+
+## 未发现问题的方面（仔细检查后）
+- useBrokenAvatars / useBrokenAvatar：地址换回、晚到的 error（`src !== current().get(key)` 不记）、多个 key 各记各的、没有地址，行为与三处原内联写法一致；已跑 broken-avatar.dom 与 View.dom 全过。唯一与旧写法等价的边界：同一拍内 A→B→A 不触发清除（旧的 Head 写法同样）。
+- bot 档第一屏：owner 未读到时 availability 为 loading，第一屏不画；会话切换时 `current` 同步换成 loading 的新会话；Profile 目录晚到时起手式为空数组、不回落写作助手（welcome-of）；`.acv-welcome--identity` 顶对齐，头像与名字位置不随起手式出现而动。
+- 复数：en-US 的 requests_one/other = “model call/calls”，children、toolGroup 都有 _one/_other；请求查看器、统计页、状态栏里的“请求”没被改（diff 只动 turn.requests 与 children、toolGroup.generic）。
+- `.acv-role` 只在 AgentConversationTurn 里用（AgentRoleModelPicker 的是 `acv-role-picker` 另一组类），去掉大写与字距没有波及别处。
+- ModelRow 按钮是原生 button，键盘可达，`aria-label` 以可见文字开头（符合标签含于名称），`disabled` 跟只读一致；ModelEditDialog 用 `:key` 随模型重挂，`initial-focus` 只在 contextWindow 为 null 时给，手动添加与有窗口的模型走缺省焦点（dom 测试覆盖两边）。
+- AddProviderDialog：本机服务预填在 `formAtStep` 记录之前，不算脏；搜索按提示语与分组名的 `matches` 与 Spec 一致。
+- 解释内部处理的文字：新增文案（说明、端口小字、本机服务提示）都是操作信息，没发现解释系统怎么处理的话。
+
+## 汇总
+有效发现 F1–F10（F3 带补充）：重要 2（F1、F2），建议 8（F3–F10），阻断 0。

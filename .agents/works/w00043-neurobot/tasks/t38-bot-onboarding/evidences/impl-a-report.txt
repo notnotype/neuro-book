@@ -1,0 +1,47 @@
+w00043 t38 A 路实施报告（S1、S3、S4、S5）
+worktree: /home/notnotype/CodeRepository/neuro-book/.worktree/w00043-t38  分支 w00043-t38/onboarding
+
+提交
+- S1 0689e765c 计数用词“N 次操作”“N 次模型调用”/“N model calls”，角色名“我”“助手”
+- S3 6000c0eda useBrokenAvatar 共用、SessionView.identity、宿主填充；72fa09d39 补强“晚到出错事件不记”的用例
+- S4 64832f514 bot 档第一屏（放宽条件、身份与起手式、岗位不可用态）、welcomeOf 抽出
+- S5 9c44c2082 角色行助手一侧写 Profile 显示名（两档）、.acv-role 去全大写与加宽字距、无模型封面写 bot 名
+- e2e e9849a20c bots-chat.e2e.ts 新增“bot 的第一屏…”用例
+
+改动文件（要点）
+- nb-agent-ui: locales(zh-CN/en-US/locales.test)、types.ts(SessionView.identity)、vue/broken-avatar.ts(+dom.test)、
+  head/AgentConversationHead.vue、messages/AgentMessagesList.vue、stream/AgentWelcome.vue(+md)、
+  AgentConversationView.vue(+md、dom.test)、stream/AgentConversationTurn.vue(+md)、CHANGELOG.md
+- neuro-book: plugins/agent/web/session-host.ts(+test)、welcome-of.ts(+test，新)、plugin.ts、
+  locales/zh-CN.json 与 en-US.json(conversation.messages.noModel.body 带 {{name}})、components/ContactCover.vue(+dom.test)、
+  plugins/lab/web/fixtures/nb-agent-ui/view.scenes.ts(botWelcomeScenes 6 个、roleRowScenes 3 个)、
+  e2e/lab-agent-ui.e2e.ts、e2e/agent-conversation.e2e.ts(措辞)、e2e/bots-chat.e2e.ts、CHANGELOG.md
+- 没有动 plugins/bots/ 下的岗位声明、提示词与 builtin 资源；没有改 bots 插件宿主代码。
+  宿主侧只改了 agent 插件的 session-host.ts（填 identity）与 plugin.ts（welcomeOf）。
+
+验证
+- nb-agent-ui dom/单测、neuro-book 的 welcome-of、session-host、ContactCover 测试：通过；typecheck 两段（nb-agent-ui）与三段（neuro-book，vue-tsc 加大内存）：通过；
+  build 与 build:e2e：exit 0。
+- e2e（生产构建）：
+  - bots-chat.e2e.ts 整个文件：12 过 3 挂（60 秒超时，负载 20 以上）：第一屏新用例:80、输出 66 的 /clear 用例:220、view.md 验收 7:651；
+    单独重跑三条全部通过（负载 14 到 18）：判为负载超时。
+  - agent-conversation.e2e.ts:386（第一屏）、:1304（eval，“已做 2 次操作”“3 次操作”）通过；:868（输入框）第一次因输入丢一个字挂（“看 第三章.md”），
+    单独重跑通过，同类负载偶发。
+  - lab-agent-ui.e2e.ts 新用例（角色行、bot 档第一屏）：S4/S5 提交时跑过并通过（首次在负载 24 超时，负载降到 12 以下重跑通过）。
+- 变异检查（提交后改、用 git show HEAD:<文件> > <文件> 恢复）：useBrokenAvatars 总是记录出错（挂 stale-error 用例）；
+  工具提示原因断言改为检 [role='tooltip'] 以免被通知卡里同样的文字空过；其余变异均被对应用例拦住。
+- 开发服务点一遍：nbdev dev start --checkout 该 worktree，Lab 场景截图（浅色 --cw light，390x700 与 900x640）：
+  /tmp/w00043-t38/shots/AgentConversationView__{bot-welcome,bot-welcome-no-starters,bot-welcome-unavailable,bot-welcome-broken-avatar,bot-welcome-long-name,bot-welcome-en,role-row,role-row-bot,role-row-en}__{390x700,900x640}__light.png
+  逐张溢出 0、越界 0；“问题 1 条”都是同一条 AgentToolStepRow 验证入口的原有警告，与本次无关。看过 bot-welcome、unavailable、broken-avatar、role-row-bot：头像加名字加起手式顶部对齐，无最近对话；
+  不可用态起手式变灰、标题行右边是“添加服务商”；头像读不出退回星标徽章；助手角色行写“星璃”、不再全大写。
+  已 nbdev dev stop；本次起的进程没有残留（ps 里看到的 w00043-t38-drafts、t38-b 属于别的会话）。
+
+与计划不一致处
+1. 视图里“被阻止”的判据用 availability.status !== "ready"，与输入框只读同一条件；所以 Lab 专用状态 unselected/empty 也会让起手式不可点，
+   生产里不出现这两个状态。planned Spec 写的是“岗位不可用或已归档”，范围略窄；建议 Spec 写成“与输入框只读同条件”，或我改成只认 profile-unavailable 与归档，请定。
+2. useBrokenAvatars 对“换回曾失败地址”按重新加载处理（不沿用旧失败）：与计划“换地址清掉失败”一致，补了用例。
+3. 星璃与通用助手的起手式未写（归另一路）；bots-chat 新用例对起手式写成“有则点一条检查填入输入框”，另一路合入后起手式会被点到。
+
+未解决
+- 合并时与另一路 S6–S9 可能在 bots-chat.e2e.ts、view.scenes.ts、两份 CHANGELOG 上有相邻改动冲突，需要人工核对。
+- e2e 大文件在高负载下的 60 秒超时（见上）不是产品问题，但收口大范围跑前仍应等负载低于 14。

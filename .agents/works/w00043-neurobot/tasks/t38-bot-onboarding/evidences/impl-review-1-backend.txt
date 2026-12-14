@@ -1,0 +1,66 @@
+w00043 t38 后端实现审查（审查 worktree 固定 6e46f848c；测试在实现 worktree 同一提交上跑）
+已跑：bots.test.ts 的通用助手/输出 20/输出 2、32 共 16 条；src/plugins/bots、explorer、插件 SDK 场景 11 共 360 条；pack-app.test.ts 8 条；nb-models sources+providers 50 条；nb-harness listing 19 条；governance:check 无失败无新警告。全部通过。
+另外在 scratch 里用真实 listModels 对本机假端点试 max_model_len（见 B-4）。
+
+========================================================================
+B-1 [建议] 测试类别：“给星璃加起手式不改提示词”靠写死的 VERSION "4" 验证，是变更探测器，没测到提示词本身
+位置：packages/neuro-book/src/plugins/bots/bots.test.ts:2853、2870
+现象：该用例的结尾只断言 profileChanged 清单里星璃的 version 等于字符串 "4"。实现者的变异记录也是“VERSION 4 改 5，用例失败”。
+为什么是问题：Spec bots 输出 31 的合同是“给星璃加起手式不改变它的提示词”，可观察的行为是系统块文字不变；version 只是手升的版本标记，且由 profile.ts:112 的注释规定“改了星璃自己的文字就升一”。以后任何一次正当的星璃措辞修改按规矩把 VERSION 升到 5，这条用例会因为与起手式无关的原因失败，维护者要么改数字要么误以为起手式改了提示词。反过来，如果有人在起手式提交里顺手改了系统块文字却忘了升 VERSION，这条用例照样通过（没有任何断言比较系统块）。
+如何核实：读 bots.test.ts:2869-2870；把 profile.ts 的 VERSION 改 5 后该用例失败（实现者已做，报告 S8 变异）；把 META_FORMAT 随便改一个字、VERSION 不动，该用例仍过（从代码推断，未跑）。
+建议改法：改成行为断言：同一个 Profile 去掉 starters 与带 starters 各渲染一次系统块，文字相等；或者只断言“系统块里不出现起手式的任何一句”（starters 的 text 不在 request.system 里）。VERSION 的约束留给注释。
+
+B-2 [建议] 测试类别：Spec service 验收 9 的“三个不带类型的模型、其中一个带 max_model_len，三个都加入”没有按原句测，拆成两条且换了数据
+位置：packages/nb-models/src/core/sources.test.ts:123-143、144-160
+现象：第一条用三个模型 qwen3:8b、llama3.2:3b、nomic-embed-text，断言前两个 incomplete 不启用、nomic-embed-text 只在“可加的（available）”里，也就是没有加入；第二条用两个模型（一个带窗口）断言带窗口的启用。验收 9 写的是“三个模型都加入，带窗口的启用、另两个不启用”。
+为什么是问题：两条加起来覆盖了机制，但验收句里的组合（同一个端点三个模型、一个带窗口、其余两个加入但不启用）没有一条完整对上；而 nomic-embed-text 这个名字会被名称判成向量模型不加入，与验收句“三个都加入”相反，说明验收句本身没有指定模型名，Spec 与测试各取了一种解读。若 Ollama 用户最常见的名字（nomic-embed-text、mxbai-embed-large）被排出“已加入”，这是已有的决定 27 的行为，不是本次引入，但验收 9 的原句读者会按“三个都进列表”去核对。
+如何核实：读两个 describe；用假端点回 [{id:"a",max_model_len:32768},{id:"b"},{id:"c"}] 一次，断言三个都在列表、只有 a 启用——从代码推断会通过（第二条用例的机制相同）。
+建议改法：补一条与验收 9 同一个夹具的用例（三个非向量名、一个带窗口），或把验收 9 的夹具名写进 Spec，免得核对时对不上；e2e 的 models 验收 6 若已用这组夹具，在 Spec 证据里指向它。
+
+B-3 [建议] 测试类别：“书里新建通用助手岗位的会话有审批行”只用手写的 entry 测，没有用真实声明
+位置：packages/neuro-book/src/plugins/agent/web/profile-view.test.ts:453
+现象：用例手工拼了一个 entry（key、name、icon、agents、skills，不设 hidden），断言 view().approval 与 skillsOf 非空，再拼 hidden:true 对照。真正的声明（general-profile.ts 的 GENERAL）与 service.profiles() 的输出没有进这条用例；bots.test.ts 的声明用例只断言 general?.hidden ?? false 为 false。
+为什么是问题：Spec bots 验收 15 要的是真实内核里书里新建的 Profile 为 nbook.bots.general 的普通会话“有审批行”。当前链条是两段各自的替身：声明是否带 hidden（bots.test.ts）+ 手拼的 entry 在 view 里的行为（profile-view.test.ts）。如果 profiles() 对 bot 岗位改写了 entry 里的某个字段（例如以后给 bot 岗位补 `scope`），两段测试都不会失败。风险低，因为 view() 只看 hidden、tools 等字段，且 hidden 缺省已被断言。
+如何核实：读 profile-view.test.ts:453-460 与 bots.test.ts:2876-2886。
+建议改法：可接受现状（收益小）；若要补，让 profile-view 用例的 entry 来自 bots 测试里真实 profiles() 的输出（跨插件测试放哪里要看依赖方向），或在 bots.test.ts 里直接断言 general 的声明字段与星璃一致（hidden、agents、skills、tools、referencedExtensions 已逐项断言，只差把“审批行”归给 hidden 缺省的解释写进注释）。这一条不要求改。
+
+B-4 [建议] 边界：max_model_len 与 context_length、context_window 同一个 positive()，没有上限；极大值会直接成为自动启用的窗口
+位置：packages/nb-harness/src/models/listing.ts:201（positive）、:263
+现象：真实 listModels 对本机假端点实测（scratch/ml.ts）：max_model_len 为 1e21 → contextWindow 1e+21，9007199254740993 → 9007199254740992（精度丢失的整数也过）；8192.0 → 8192；-5、null → 留空；context_length:0 且 max_model_len:4096 → 4096；字符串 "8192"、0 由单元测试覆盖留空。优先级 context_length > context_window > max_model_len 正确，与 Spec 输出 28“原有读法不变”一致；不写猜测值，vLLM 生产栈缺字段时留空（用例 served-b）。
+为什么是问题：服务端报一个荒唐的值（配置错误、网关把无限写成大整数）时，这一行被当作有窗口，自动启用；压缩阈值按它算，永远不压缩，直到服务商报上下文超长。这是 base 上 positive() 对 context_length 就有的行为，新增的 max_model_len 只是多了一个入口，所以不算本次回归。
+如何核实：bun /tmp/w00043-t38/review/scratch/ml.ts（用实现 worktree 的 listing.ts）。
+建议改法：不改也可（窄场景，记为已知限制）；若改，在 positive() 里加一个合理上限（例如 2^31），超过按缺失处理并写进 Spec 输出 28 的说明。
+
+B-5 [建议] 边界：presets() 的 rank 只比 id 就判缺省预设，没有同时核对插件
+位置：packages/neuro-book/src/plugins/bots/backend/bots.ts:187
+现象：rank 对 preset.id === DEFAULT_PRESET 返回 0，不看 preset.plugin。第三方插件若声明同一个预设 id（构建期才要求贡献 id 以插件 id 加点开头，运行时安装包路径未核）会排到第一。PresetTable 里同一个 id 只有一份（#available 以 id 为键，后到的覆盖先到的），所以实际上是“谁的声明后到谁占位”，排序不是新问题的来源。
+为什么是问题：次序合同写的是“缺省预设 nbook.bots.lyra”，实现与 plugin.ts:125 的 start 判断（要求 handle.plugin === BOTS_PLUGIN 且 id 相同）不一致。极低概率。
+如何核实：读 bots.ts:187 与 plugin.ts:125。
+建议改法：rank 写成 preset.plugin === BOTS_PLUGIN && preset.id === DEFAULT_PRESET；不改也可。
+
+B-6 [建议] 文档与授权：BRAND.md 把助手的头像与人设模板列入“不随 AGPL 授权”的表，归属是实现者推断
+位置：BRAND.md:22（packages/neuro-book/src/plugins/bots/builtin/general/）
+现象：该行写“NeuroBook 自绘”“与标志一并按本文件处理，不属于看板娘”。这一行放在“哪些不在 AGPL 内”的表里，BRAND.md 的“分叉发布时”规则要求发布修改版之前删掉或替换上表里的标志、图标、表情与看板娘素材。实现报告第 7 条自己写明“授权归属是推断，需要确认”。头像是 helper-a.webp 原样，来源在评审板草稿 a；设计 design.md:191 要求“写来源与许可”，现在写的是“NeuroBook 自绘”，没写谁画的、什么工具。
+为什么是问题：1）persona.md 是三条通用的相处方式文字，放进不随 AGPL 的表使分叉者多一项必须替换的文件，却没有品牌价值；2）“自绘”若实际由图像模型或设计顾问生成，写法对版权归属不准确；3）和 BRAND.md 的分类（名称与标志、看板娘）对不上，这一行既不属于其中任何一类。
+如何核实：读 BRAND.md 前 25 行与 design.md:191；询问开发者头像来源。
+建议改法：交开发者确认：头像按标志处理或归 AGPL；人设模板归 AGPL（从表里拿掉）；来源一栏写实。
+
+B-7 [建议] 报告与实现不符的小处（不影响代码）
+位置：/tmp/w00043-t38/impl-b-report.txt 的“界面点验”
+现象：报告写“本机服务在‘其他’组”，实际 blank-local 的 group 是 "custom"（templates.ts:67；AddProviderDialog.dom.test.ts:111 的搜索“自定义”命中它），排在三个空白模板之后，与已有三个一致。报告还写第二步“只有名字与地址两项”，代码里 step.blank 分支仍有“接口格式”选择（AddProviderDialog.vue:224-227），这与 Spec settings-pages 输出 3 的“名称、接口地址与接口格式”一致，报告措辞不准。
+为什么是问题：只是汇报措辞，主会话转述时别照抄；行为与 Spec 一致。
+建议改法：无需改代码。
+
+========================================================================
+逐项核对结论（无发现的方面）
+- max_model_len：非正整数、字符串、null、负数留空；与 context_length / context_window 并存时前两者优先；不写猜测值（served-b 缺字段留空、incomplete 不启用）；极大值见 B-4。
+- blank-local：BLANK_TEMPLATES、BLANK_API、isBlankTemplate、core.ts 里 11 处 isBlankTemplate/BLANK_API 引用自动覆盖；access keyless → addProvider 的 auth "none"；不带 Authorization（用例断言 authorization:null）；改回默认认证并设密钥后带 Bearer；同一模板可多次添加（uniqueName/providerIdFor）；分组 custom、排在三个空白模板之后；第二步预填名字与 http://localhost:11434/v1，localhost 对回环总是直连（egress.md 输出 2），Bun 对 IPv4-only 监听的 localhost 连得上（scratch/lh.ts 实测）。目录里没有同名的 ollama、vllm 模板（listTemplates 实测只有 commandcode、zenmux、google-vertex 是 keyless），不重复。
+- addProvider 不绑角色：core.ts 里没有绑角色的路径；两条新用例（全空仍全空、已绑 main 不变）真跑真实核心。
+- 通用助手岗位：系统块不含“写作助手、Master、章节、设定、大纲、小说、书的文件”，两种 ROLE 与 addresses 在；人设槽与记忆槽摆在与星璃相同的位置，预览里 slot-unplaced 为空，记忆引导在 memory 槽里；未标 hidden；agents/skills/tools/referencedExtensions 与星璃一致、无表情包白名单；三处登记（activationEvents、contributions、PROFILES_POINT 贡献）齐全。
+- 星璃 VERSION 未变是对的：starters 走声明（profiles.ts:98 把声明里的 starters 交出），不进 system 与 prompt；VERSION 只管提示词文字与模板（profile.ts:104-112 注释）。测试写法见 B-1。
+- presets()：缺省第一、其余内置次之、第三方最后，同组内沿用 list() 的插件 id、预设 id 次序；缺省不可用时 rank 把助手排第一、第三方在后；NewBotDialog 取 options[0] 作缺省选中、dirty 也比 options[0]，与排序一致。
+- 打包：pack-app.ts 整目录复制 builtin/，未改脚本；pack-app.test.ts 断言四个文件，真跑通过；头像 256x256 VP8 webp，路由对 general 的 id 给 200、image/webp、内容等于内置文件；persona 由 copyFile 原样复制，用例逐字比对；persona.md 非空（emptyBody 为假）。
+- 测试：bots.test.ts 新用例走真实内核与 nbook.agent（botWith/open），不是替身；presets 次序、同名再建、头像、人设、记忆引导都在真实运行时里断言。
+- CHANGELOG（neuro-book、nb-harness）与 BRAND 的其余内容、governance:check：通过。
+
+有效发现：B-1 到 B-7，共 7 条，其中阻断 0、重要 0、建议 7（B-7 只是汇报措辞，不要求改代码）。
