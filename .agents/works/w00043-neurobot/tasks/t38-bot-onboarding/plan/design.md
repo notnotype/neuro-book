@@ -1,12 +1,12 @@
 # t38 设计细节
 
-回到 [plan.md](../plan.md)。路径均在 `packages/` 下，`neuro-book/src/plugins` 简写为 `plugins/`；行号都是 2026-12-14 在 master 上读代码核实的，实施时按名字找。草稿 4 按[第二轮处理](../evidences/design-review-r2-disposition.txt)改自草稿 3：头部替身整个撤掉，其余见 plan.md 末节。
+回到 [plan.md](../plan.md)。路径均在 `packages/` 下，`neuro-book/src/plugins` 简写为 `plugins/`；行号都是 2026-12-14 在 master 上读代码核实的，实施时按名字找。草稿 4 按[第二轮处理](../evidences/design-review-r2-disposition.txt)改自草稿 3：头部替身整个撤掉；草稿 5 按第 1 轮评审板的决定改自草稿 4：S5 不再有 bot 档显隐与 bot 名加头像，摘要项改叫“N 次模型调用”，其余见 plan.md 末节。
 
 ## S1 措辞与计数词
 
 键名不变，只换显示的词。规则：每个词只指一样东西；词要准确描述被数的东西；界面里“轮”已是一次问答（“停止这一轮”`zh-CN.ts:448`、“上一轮出错了”、“最近 N 轮的原文”、分轮视图），不再拿它数别的；“请求”留给模型请求查看器（`zh-CN.ts:640` 起，数的就是模型请求），不再用在整轮摘要里。
 
-计数口径读自 `nb-agent-ui/src/conversation-turns.ts`、`process-summary.ts`：整轮摘要的“操作”是 `metrics.steps`（本轮工具调用次数，不含收尾工具的调用，`:766`），“请求”是 `metrics.requests`（本轮助手消息条数，即模型回了几次，provider 丢弃后重试的不算，`:767`）；思维链摘要的“另有”是 `summary.others`（成功、没读没改文件、渲染器也没给短语的工具调用，`:560`）；有子调用的卡片数的是子调用条数（`describeChildren`，`process-summary.ts:56`）；一组没有专用说法的同类调用数的是组内调用数（`conversation-turns.ts:677`，`registry.ts:377`）。这四处数的都是工具调用，统一叫“操作”（zh-CN 里“操作”只用在这些计数上，`zh-CN.ts:73、75`；另有一处“更多操作”是菜单按钮的名字，不是计数）。
+计数口径读自 `nb-agent-ui/src/conversation-turns.ts`、`process-summary.ts`：整轮摘要的“操作”是 `metrics.steps`（本轮工具调用次数，不含收尾工具的调用，`:766`），“请求”是 `metrics.requests`（本轮助手消息条数，即模型调用了几次，provider 丢弃后重试的不算，`:767`）；思维链摘要的“另有”是 `summary.others`（成功、没读没改文件、渲染器也没给短语的工具调用，`:560`）；有子调用的卡片数的是子调用条数（`describeChildren`，`process-summary.ts:56`）；一组没有专用说法的同类调用数的是组内调用数（`conversation-turns.ts:677`，`registry.ts:377`）。这四处数的都是工具调用，统一叫“操作”（zh-CN 里“操作”只用在这些计数上，`zh-CN.ts:73、75`；另有一处“更多操作”是菜单按钮的名字，不是计数）。
 
 | 键 | 数的是什么 | 中文现在 | 中文改为 | 英文现在 | 英文改为 |
 |---|---|---|---|---|---|
@@ -15,11 +15,11 @@
 | `process.children.called` | 有子调用的卡片（eval 等）里子调用的条数，结束后 | 调用了 N 次工具 | N 次操作 | N tool call(s) | N action(s) |
 | `process.children.calling` | 同上，运行中已发起的条数 | 已调用 N 次 | 已做 N 次操作 | N call(s) so far | N action(s) so far |
 | `toolGroup.generic` | 一组没有专用说法的同类调用的条数 | 调用了 N 次 | N 次操作 | N call(s) | N action(s) |
-| `process.requests` | 本轮模型回了几次（助手消息条数） | N 次请求 | 模型回了 N 次 | N request(s) | model replied N time(s) |
+| `process.requests` | 本轮模型调用了几次（助手消息条数） | N 次请求 | N 次模型调用 | N request(s) | N model call(s) |
 | `role.user` | 不是计数：开这一轮的话是谁说的 | You | 我 | You | 不变 |
-| `role.assistant` | 不是计数：助手一侧的缺省名，没有会话 Profile 名与 bot 名时才用（见 S5） | Assistant | 助手 | Assistant | 不变 |
+| `role.assistant` | 不是计数：助手一侧的缺省名，没有会话 Profile 名时才用（见 S5） | Assistant | 助手 | Assistant | 不变 |
 
-整轮摘要例：“过程 · 14 次操作 · 模型回了 6 次 · 读了 7 个文件，改了 2 个”。`process.requests` 的另一个候选是整轮摘要不再列这一项（它与操作数高度相关，对作者没有决策价值）；这里保留，因为删它会让写作助手的用户少一项信息，要删另提。英文单复数：`requests_one` “model replied {{count}} time”、`requests_other` “model replied {{count}} times”。
+整轮摘要例：“过程 · 14 次操作 · 6 次模型调用 · 读了 7 个文件，改了 2 个”。“模型调用”与“操作”同一句式，一个数模型回复条数、一个数工具调用，各指一样东西；开发者在评审板 Q5 要求“文案专业一点”，不用口语的“回了 N 次”。`process.requests` 的另一个候选是整轮摘要不再列这一项（它与操作数高度相关，对作者没有决策价值）；这里保留，因为删它会让写作助手的用户少一项信息，要删另提。英文单复数：`requests_one` “{{count}} model call”、`requests_other` “{{count}} model calls”（键名不变，中文只有 `requests_other`）。
 
 不改：状态栏、上下文面板、请求查看器里的 tokens（`zh-CN.ts:468、539、593、740` 等）是开发者向的，不在这一片。
 
@@ -33,13 +33,13 @@
 
 ## S2 评审板
 
-见 plan.md“评审板”。静态稿从现有组件截图起步；设计顾问用 Opus 子代理（Gemini 没额度）；一份给设计顾问的图不超过 4 张。
+已完成，决定见 plan.md“评审板（S2，已完成）”与 Task 记录的决定 5 至 9。
 
 ## S3 共用件：头像回退与 SessionView.identity
 
 ### useBrokenAvatar（nb-agent-ui）
 
-现状有两份内联写法：`vue/head/AgentConversationHead.vue:56-73`（单个头像，比较写死 `session.value?.avatar`）与 `vue/messages/AgentMessagesList.vue:110-121`（按联系人 key 记）。草稿 3 写“共用 `useBrokenAvatar`”，仓库里没有这个名字。这里新建 `nb-agent-ui/src/vue/broken-avatar.ts`，把两份换成它，角色行与第一屏用它：
+现状有两份内联写法：`vue/head/AgentConversationHead.vue:56-73`（单个头像，比较写死 `session.value?.avatar`）与 `vue/messages/AgentMessagesList.vue:110-121`（按联系人 key 记）。草稿 3 写“共用 `useBrokenAvatar`”，仓库里没有这个名字。这里新建 `nb-agent-ui/src/vue/broken-avatar.ts`，把两份换成它，第一屏用它（角色行不画头像图片，不用）：
 
 ```ts
 /** 头像读不出来（404、坏图）时退回图标；失败只算那一次加载：地址换了就清，之后换回同一个地址照样重新取（头像地址按内容定，恢复预设头像时会回到原来那个）。 */
@@ -54,11 +54,11 @@ export function useBrokenAvatar(source: () => string | null | undefined): {src: 
 
 `useBrokenAvatar` 是 `useBrokenAvatars` 加一个固定 key；失败的判断按传入的地址，不写死 `session.avatar`。注释照搬 Head 现有的两段。联系人列表那份的 getter 约定（交回拼好的字符串、只在地址真变时才跑，`AgentMessagesList.vue:121` 起）保留在 composable 里。不属于 nb-agent-ui 的两处头像（nb-ui 的 `Avatar` 等）不碰。
 
-测试：`broken-avatar.test.ts`（挂载一个 `<img>`，触发 error，换地址再换回，断言重新取）；Head、联系人列表、角色行、第一屏各一条“头像 404 后退回图标/徽章”的 dom 用例。
+测试：`broken-avatar.test.ts`（挂载一个 `<img>`，触发 error，换地址再换回，断言重新取）；Head、联系人列表、第一屏各一条“头像 404 后退回图标/徽章”的 dom 用例。
 
 ### SessionView.identity
 
-`SessionView`（`nb-agent-ui/src/types.ts:200` 起）加可选 `identity?: {name: string; avatar?: string}`：有归属的会话（bot 的主对话）由宿主按归属插件的联系人给，读不到时不给。`plugins/agent/web/session-host.ts:2553-2554` 已有同一份 `identity`（`:2506` 取得），原来只拿它去填 `title` 与 `avatar`；现在同时填 `identity`，`title`、`avatar` 保持不动（头仍读它们，改读 identity 记后续）。`title` 在联系人读不到时回落成会话自己的标题（自动取的首句），所以角色行与第一屏不读 `title`，只读 `identity`；没有 identity 时按会话档画（S5）。
+`SessionView`（`nb-agent-ui/src/types.ts:200` 起）加可选 `identity?: {name: string; avatar?: string}`：有归属的会话（bot 的主对话）由宿主按归属插件的联系人给，读不到时不给。`plugins/agent/web/session-host.ts:2553-2554` 已有同一份 `identity`（`:2506` 取得），原来只拿它去填 `title` 与 `avatar`；现在同时填 `identity`，`title`、`avatar` 保持不动（头仍读它们，改读 identity 记后续）。`title` 在联系人读不到时回落成会话自己的标题（自动取的首句），所以第一屏不读 `title`，只读 `identity`；没有 identity 时不画第一屏（S4）。角色行不读 `identity`，写会话的 Profile 显示名（S5，评审板 Q3），所以 `identity` 只有第一屏一个读者。
 
 ## S4 bot 档第一屏
 
@@ -75,28 +75,18 @@ export function useBrokenAvatar(source: () => string | null | undefined): {src: 
 9. 起手式：星璃的声明（`bots/backend/profile.ts:35-44` 的 `COMPANION`）加 `starters`，文字见本文末节；它不影响提示词，VERSION 保持 "4"（`profile.ts` 注释写明只有影响提示词的改动才升版本）。助手的 starters 在 S8。
 10. 已核实的边界：浮窗与书房面板里头在内容里，被封面盖住，封面期间头部照现状（不做替身，见 plan.md“不做与风险”）。`identity` 为 null 的窗口（联系人列表没读完、读失败）里 bot 档不画第一屏，落到“还没有消息”，与头部回落同一窗口，已知。
 
-## S5 角色行、显隐与没有模型的文案
+## S5 角色行与没有模型的文案
 
-`vue/stream/AgentConversationTurn.vue`：助手图标 `:136`（`assistantIcon`，先例：会话 Profile 的图标优先于角色默认图标），角色行 `:273-290`（`acv-message__head`），模型标签 `:277`，轮末 footer 与用量行 `:351-362`。
+`vue/stream/AgentConversationTurn.vue`：助手图标 `:136`（`assistantIcon`，先例：会话 Profile 的图标优先于角色默认图标），角色行 `:273-290`（`acv-message__head`）。模型标签（`:277`）与轮末 footer、用量行（`:351-362`）不改：评审板 Q1、Q2 开发者定为不改，bot 档照旧画。
 
 ### 角色行
 
-助手一侧的名字与头像：
+助手一侧两档一样，不看 `placement`，不读 `ctx.session.identity`：
 
-- 有 `ctx.session.identity` 且 `ctx.interaction.placement === "dock"`：名字写 `identity.name`，头像是 `identity.avatar` 的 `<img>`（`useBrokenAvatar`，失败退回图标）。
-- 否则：名字写 `ctx.session.profileName`（例如“写作助手”“星璃”“通用助手”），为空才写角色表里的 `role.assistant`（“助手”）。这与图标取 `profileIcon` 同一个先例，让会话档的角色行不再是泛称“助手”，“助手”只剩预设名与缺省两种用法。
+- 名字写 `ctx.session.profileName`（例如“写作助手”“星璃”“通用助手”），为空才写角色表里的 `role.assistant`（“助手”）。这与图标取 `profileIcon` 同一个先例，让角色行不再是泛称“助手”，“助手”只剩预设名与缺省两种用法。bot 档里写的是岗位名（星璃的 bot 写“星璃”），不是 bot 自己的名字；叫“小星”的 bot 仍写“星璃”，这是开发者在评审板 Q3 定的。
+- 不画 bot 头像：角色行头像仍是现有的 Profile 图标，尺寸不动。
 - 用户一侧写 `role.user`（“我”）。
-
-不画 `identity` 时的 bot 档（联系人没读到）按会话档画，不拿 `title` 顶替。
-
-### 显隐（评审板 Q1、Q2 定后实施）
-
-两件独立的事，各自的条件都是 `placement === "dock"`：
-
-- 模型标签（`acv-badge--model`，`:277`）：Q2。
-- 轮末用量行（`.acv-usage`，`:351-362`，用时、tokens、上下行、缓存、费用）：Q1。`footer` 的 `v-if` 要改成“有改动文件，或用量行画出来”，否则隐藏用量后会画出空 footer；改动文件标签保留。
-
-bot 档的状态栏仍显示上下文、用量与费用（`status-line.ts:42-44` 的缺省项；模型项缺省不显示，`:45`），这一片不动它；评审板放一张带状态栏的完整截图并标注。
+- `.acv-role`（`AgentConversationTurn.vue:440-447`）的 `text-transform: uppercase` 与 `letter-spacing: 0.24em` 是给 ASSISTANT、YOU 设计的，岗位名是中文（字间被拉开）或首字母大写的英文（被全大写），这两条去掉；字号与字重不动。窄屏回复时间让位给模型标签的现状不变（评审板 Q2 不改，不再处理）。
 
 ### 没有模型的文案
 
@@ -195,7 +185,7 @@ export const GENERAL = agentProfile(GENERAL_PROFILE, {
 ## S9 通用助手预设
 
 1. `plugins/bots/plugin.ts:27` 现有一项；在它后面加一项 `{capability: presetsPoint.id, id: GENERAL_PRESET, declaration: {name: "助手", avatar: "general/avatar.webp", profile: "nbook.bots.general", persona: "general/persona.md"}}`。`GENERAL_PRESET = "nbook.bots.general"` 加在 `shared/contracts.ts:18` 旁，与 `DEFAULT_PRESET`（`nbook.bots.lyra`）同风格；与岗位 id 同串但属不同命名空间。
-2. 内置资源：`plugins/bots/builtin/general/{avatar.webp,persona.md}`（是 `bots/builtin/`，不是 `bots/backend/builtin/`）。`scripts/pack-app.ts:280-281` 复制整个目录，脚本不改。头像 256x256 webp，缩到 20 至 30 像素的圆里仍可辨，要有实底（不透明，亮暗两种底上都看得见），取评审板上开发者定的那张。persona 原样复制，不做占位替换（`create.ts:66`）；`emptyBody`（`memory.ts:158-161`）只去首尾空白，有标题的模板算有内容。
+2. 内置资源：`plugins/bots/builtin/general/{avatar.webp,persona.md}`（是 `bots/builtin/`，不是 `bots/backend/builtin/`）。`scripts/pack-app.ts:280-281` 复制整个目录，脚本不改。头像 256x256 webp，缩到 20 至 30 像素的圆里仍可辨，要有实底（不透明，亮暗两种底上都看得见）。开发者在评审板 Q4 定了草稿 a“圆角对话气泡里三个点”（青绿底、米白气泡、三个青绿圆点），资源已从草稿 worktree 复制进 Task 记录：[`plan/assets/helper-a.webp`](assets/helper-a.webp)（256x256、实底，复制成 `general/avatar.webp`）与矢量源 [`plan/assets/helper-a.svg`](assets/helper-a.svg)（留作以后改稿的来源，不进产物）。persona 原样复制，不做占位替换（`create.ts:66`）；`emptyBody`（`memory.ts:158-161`）只去首尾空白，有标题的模板算有内容。
 3. 排序放在服务端：`bots/backend/bots.ts:185-187` 的 `presets()` 现为 `presets.list().map(…)`（`list()` 按插件 id、预设 id 排，`backend/presets.ts`，Spec 输出 20）。改为：缺省预设（`DEFAULT_PRESET`）排第一，其余内置（插件 id 是 `nbook.bots`）次之，第三方预设最后，各组内仍按插件 id、再按预设 id。内置的两个不被第三方隔开；缺省预设不可用时（`builtin-missing`、文件核对失败）列表里没有它，其余顺序不变。`NewBotDialog.vue`（`:84-90` 取 `options[0]` 为缺省，`:36` 的 `dirty` 比 `options[0]`）不动，Lab 与以后的别的入口自动一致；两个预设时单选组首次出现，是本意。Spec 输出 20 与 `bots.md:182` 随改：关窗确认的条件写成“没选列表里第一个预设（缺省预设可用时就是它）”，与代码一致。
 4. 助手岗位 starters 与人设模板见末节。
 5. 既有物要改：`bots/bots.test.ts:853`（`presets()` 的 toEqual 改为 `[星璃, 助手]`，这也正是想要的顺序断言）、`bots/bots.test.ts:922` 一带的第三方预设装置加一条完整顺序断言（星璃、助手、第三方）、`bot-settings-page.dom.test.ts`（约 `:1083`）、`bots/web/lab/fixtures.ts:64`（已有 multiple 场景，补“内置两个预设”，带真实头像）；`packages/neuro-book/scripts/pack-app.test.ts:62`（现写死 `["package/bots/lyra/avatar.webp", "package/bots/lyra/persona.md"]`，改为四个文件，这就是安装布局里 `general` 找得到的核对，`:63` 的过滤同步）；`packages/neuro-book/e2e/bot-settings.e2e.ts:553-578`（新建对话框的默认选项与名字框预填“星璃”，单选组首次出现）；`packages/neuro-book/e2e/agent-profiles.e2e.ts:147-165`（可选组 `shown.slice(0, 2)`、后台组）与 `:167-187`（选择框第一项是写作助手、`/星璃/` 只有一个，新增“通用助手”不能让它们失败；点名在 e2e 清单里）；仓库根的 `BRAND.md:21` 加一行 `plugins/bots/builtin/general/`（助手的头像与人设，写来源与许可）。`server.test.ts` 不改（没有新插件）。
@@ -233,8 +223,8 @@ export const GENERAL = agentProfile(GENERAL_PROFILE, {
 - Address: no special form of address unless I ask; no pleasantries.
 ```
 
-不含名字：用户改名后模型不知道新名字，与星璃相同，是已知限制，记后续。新建两个同预设的 bot 时名字框都预填“助手”：名字规则只限 1 至 40 个码点与控制字符（`bots/shared/preset.ts:25`），不要求唯一，所以允许重名；重名的 bot 在联系人列表里靠头像与岗位区分，已知，评审板放这个状态。
+不含名字：用户改名后模型不知道新名字，与星璃相同，是已知限制，记后续。新建两个同预设的 bot 时名字框都预填“助手”：名字规则只限 1 至 40 个码点与控制字符（`bots/shared/preset.ts:25`），不要求唯一，所以允许重名；重名的 bot 在联系人列表里靠头像与岗位区分，已知（评审板上放过这个状态）。
 
-## 评审板里的定义与推荐
+## 评审板里的定义与决定
 
-见 plan.md“评审板”。名词定义统一放在那里。
+见 plan.md“评审板（S2，已完成）”。
