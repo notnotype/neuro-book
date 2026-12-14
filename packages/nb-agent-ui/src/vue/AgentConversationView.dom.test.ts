@@ -1494,4 +1494,25 @@ describe("插进来的消息（t49 切片 3）", () => {
         expect(errored.get(".acv-badge--state").text()).toBe("出错");
         errored.unmount();
     });
+
+    // ui/agent-conversation-view 验收 54 末句：整轮收起时末尾那一处“已停止”仍露出。
+    it("被停止的一轮有过程、后面又来了新一轮而整轮收起：末尾仍只有一处“已停止”，且不在收起的内容里", () => {
+        const process = {...assistant("a1", 2, ""), toolCalls: [{id: "t1", name: "read", status: "success" as const, args: {path: "a.md"}}]};
+        const stopped = {...assistant("a2", 3, "写到一半"), status: "stopped" as const};
+        const view = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), process, stopped, user("u2", 5), assistant("a3", 6, "好"))});
+        const first = view.findAll(".acv-turn")[0]!;
+        // 前提：这一轮确实是收起的，过程那一步没有画出来。
+        expect(first.get("[data-turn-summary]").attributes("aria-expanded")).toBe("false");
+        expect(first.find("[data-tool-call-id='t1']").exists()).toBe(false);
+        expect(view.text().split("已停止")).toHaveLength(2);
+        const mark = first.get(".acv-stopped");
+        expect(mark.text()).toBe("已停止");
+        // 没有布局引擎，可见性看它自己和祖先有没有被藏起来：hidden、aria-hidden、display:none 都不应出现。
+        for (let node: Element | null = mark.element; node !== null && node !== first.element.parentElement; node = node.parentElement) {
+            expect(node.hasAttribute("hidden")).toBe(false);
+            expect(node.getAttribute("aria-hidden")).toBeNull();
+            expect((node as HTMLElement).style.display).not.toBe("none");
+        }
+        view.unmount();
+    });
 });
