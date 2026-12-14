@@ -372,7 +372,7 @@ owners:
 24. 出错后接着跑：模型端连续回 503 直到重发用完，运行以 `error{kind: "network"}` 收口、会话空闲；用户 `start`，下一次请求里那句话只出现一次，回复正常写下；同样的出错收口后用户 `resume`（没有留着的话）也接着跑；会话身份的 `resume` 得 `nothing-to-resume`；宿主身份的 `release` 仍用留着的话开新运行；被停止的叶子上用户 `resume` 不接着跑。工具调用成功之后的下一次请求出错：`start` 之后不再执行那次工具，请求从工具结果接着发。
 25. 出错叶子上用户放行留着的话：`resume{mode}` 与 `release` 先接着跑出错那一轮，留着的话随后另开一轮；以不继续的码（`tool-call-loop`、`thinking-loop`、`tools-missing`、`request-invalid`）收口的叶子除外，不先接着跑，留着的话开新运行；压缩进行中收到的 `resume` 推迟到收口，不接着跑出错那一轮。
 26. 首事件超时：模型端两次都不开口，第二次超时后以 `error`、码 `first-event-timeout` 收口，共两次请求，`retry` 为 1 和 1；第一次超时、第二次 503、第三次超时，或超时、空回复、超时，或超时、溢出压缩重发、超时，都照常重发（不连续）；`ctx.model` 两次调用的计数互不累计。
-27. （planned）先保留后清空：运行中缓冲区里有一条就绪的话，用户 `abort{keepQueue: true}`，停止进行中（工具还在跑）用户再 `abort`（缺省），收口后话被清掉（`inputRemoved{reason: "aborted"}`，无 `by`）、缓冲区为空，两个 `abort` 都得 `{aborted: true}`、各有一条 `commandAccepted`，`runEnded.stoppedBy` 是用户；两次受理之间又排的一条话也被清掉，第二次受理之后才排的不在范围里，按输出 104 留着；先缺省后保留仍是清空；宿主先停自己开的运行（只清自己排的）、用户后到缺省停止，用户能取消的话全清；用户先保留、宿主后到缺省停止，只清宿主自己排的，用户的话仍是 `heldBy` 用户。
+27. （planned）先保留后清空：运行中缓冲区里有一条就绪的话，用户 `abort{keepQueue: true}`，停止进行中（工具还在跑）用户再 `abort`（缺省），收口后话被清掉（`inputRemoved{reason: "aborted"}`，无 `by`）、缓冲区为空，两个 `abort` 都得 `{aborted: true}`、各有一条 `commandAccepted`，`runEnded.stoppedBy` 是用户；两次受理之间又排的一条话也被清掉，第二次受理之后才排的不在范围里，不被清掉，按输出 104 由下一次运行取走；先缺省后保留仍是清空；宿主先停自己开的运行（只清自己排的）、用户后到缺省停止，用户能取消的话全清；用户先保留、宿主后到缺省停止，只清宿主自己排的，用户的话仍是 `heldBy` 用户。
 
 Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（`bun run test:llm`）：一轮对话、重开、再一轮；带工具调用；流式中途中止；回退后重发。
 

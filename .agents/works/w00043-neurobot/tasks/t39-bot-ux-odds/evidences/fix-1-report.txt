@@ -1,0 +1,50 @@
+# w00043 t39 第一段审查处理（fix-1）报告
+
+提交：59926288a（分支 w00043-t39/ux-odds，在 8090fcdc8 之上）。改了三个文件：
+- packages/neuro-book/src/plugins/agent/web/session-host.ts
+- packages/neuro-book/src/plugins/agent/session-host.test.ts
+- packages/nb-harness/src/kernel/run/buffer.test.ts
+
+## 每条怎么改
+
+F1、F2（session-host.ts）
+- Current.clearing 由 `{accepted}|null` 改成 `Set<string>`：存本窗口每次“停止并清空”的 abort 指令 id（可同时有几条）。
+- 点击时 `commandId()` 取一个 id，清空类点击先 add，再发 abort；abort 结果不是 ok 且 aborted 为真（失败、没停下运行）时只 delete 自己的 id；结果未知同样 delete。
+- 收标记：新函数 settleCleared 在 processFrame 里（还话之后）看到 `commandAccepted` 且 data.commandId 在表里就 delete。内核把它写在收口批里所有 inputRemoved 之后，所以要还的话都先处理完；不再看运行是否回到空闲，也不再依赖 abort 结果与帧的先后。删掉了 settleClearing 与 afterChange 里的调用。
+- clearedUserWords 改为按 `clearing.size === 0` 判断。
+
+F5（同一文件）Current.clearing 的注释改正：换会话换掉 Current；重连只走 onResync 刷新，Current 不换，标记留着；重连期间丢了的帧会让标记留到换会话为止。
+
+F3（buffer.test.ts）新增用例“输出 30：后到的宿主停止无权取消、先受理范围又不含的话……”：宿主开运行，用户排“先排的”、用户 abort{keepQueue}、用户再排“两次之间排的”、宿主 abort 缺省。断言：没有任何 inputRemoved；inputHeld 恰两条：先排的 heldBy 用户、两次之间排的无 heldBy（收口原因 aborted）；两次都 aborted:true；runEnded.stoppedBy 是用户。
+
+F4（session-host.test.ts）
+- 测试插件加了闸门工具（工具 id test.sh.gate、模型侧名 gate、effect read）与 Profile test.sh.gated：工具等当前用例的 toolGate 放行才返回，不听取消信号，所以运行真停在“停止进行中”。afterEach 放掉没放行的闸门。
+- 原用例“先点停止（保留）、停止进行中再点停止并清空”改用它：先等工具开始执行，点停止，等转录器状态是 stopping，再点停止并清空；用窗口同一连接的 snapshot 往返确认第二次 abort 已在服务端受理，再断言话还在（清空要等收口），之后放行、断言文字回到输入框、缓冲区空。去掉不成立的注释。
+- 新增两条宿主用例（F1、F2 的回归）：
+  1. “收口批紧接着开下一次运行、abort 的结果在新运行开始之后才到”：停止进行中用户又发一句，收口批放行它开第二次运行（模型请求挂住）；窗口的 abort 结果用代理延后到第二次运行已在 running、两条话已还回之后才交回；之后别的窗口（直接在内核上）排一条再清空，断言草稿不动。
+  2. “连点两次停止并清空、后一次没停下”：第二次点击的 abort 结果替换成 `{aborted:false}`（真内核里造不出“已开始组收口批”的窗口，所以这一次用替换的结果，不发给服务端；第一次是真的），断言第一次的清空照常还话。
+
+## 验证（都在 worktree，退出码 0 或全绿）
+- nb-harness：typecheck exit 0；bun test 全包 1326 pass、6 skip、0 fail。
+- packages/neuro-book：tsc-native exit 0（heavy.ts 包装下 PATH 里没有 tsc-native，用主仓库 node_modules/.bin 补 PATH 跑）；vue-tsc 两段没跑（没改 .vue）；session-host.test.ts 196 pass、0 fail。
+- 新用例各重复 15 次：宿主“停止并清空把用户自己的话还回输入框”组 0/15 失败；内核“两次停止同一次运行”组 0/15 失败（本机空载，负载 2 到 3）。
+- bun run governance:check：exit 0，failures 与本次范围内 warnings 为空。
+- e2e：prox bunx playwright test -c e2e/playwright.config.ts e2e/agent-conversation.e2e.ts -g "验收 8"（先 bun run build 与 build:e2e，都 exit 0）：1 passed。这是停止菜单“停止并清空待发消息”那条；Lab 夹具不经 session-host，没跑 lab-agent-ui。
+
+## 变异（/tmp/w00043-t39/mutations-3.txt，先提交、恢复用 git show HEAD:<文件> > <文件>）
+- M1 settle.ts 的 rest 也带 heldBy：buffer.test.ts 1 红（F3 新用例），其余 42 过。
+- M2a settleCleared 不再按 commandAccepted 收：宿主 2 红（“一次清空还完之后标记收掉”与 F1 新用例）。
+- M3 点击没停下时 clear() 整表而不是 delete 自己的 id：宿主 1 红（F2 新用例，15 秒超时）。
+- M0 把 session-host.ts 整份换回改前 8090fcdc8 的实现：F1、F2 两条新用例红（实证改前有这两个缺陷，用例抓得到）。
+- M4 闸门工具不等放行：F4 用例与另两条新用例都红（等不到“停止进行中”）。
+都已恢复，工作树干净。
+
+## 偏离与说明
+- F2 用例用替换结果造“后一次没停下”（见上）；F1 用例用代理延后 abort 结果（产品里帧与结果的先后本来就没有合同，这里把它固定成最坏的一边）。
+- F4 里用“同一连接 snapshot 往返”确认第二次 abort 已受理，依赖请求按先后处理；15 次重复未抖，没有更直接的服务端可观察量（受理记录要等收口批才写进日志）。
+- 没做重连丢帧的标记自愈：重连（onResync）期间若丢了 commandAccepted 帧，标记会留到换会话，期间别的窗口发起的清空可能被误还。改前有“运行回到空闲就收”的兜底，现在没有。要不要补一个 onResync 后快照为 idle 就清表的兜底，请主会话定（我认为窄，记为已知限制即可）；Spec 输出 49 的已知限制若要写，这条可并进“断线重连期间的清空不还”那一句。
+- 没发现要改 Spec 的地方，除上一条可选的补句。
+- plan/design.md S3 里“`clearing: boolean`、重连换掉 Current、abort 返回处与 afterChange 各查一次”的描述已与实现不符（现为按指令 id 的集合、受理帧收），我没改 .agents/works，主会话看是否同步。
+
+## 还留着的进程
+没有。build、e2e 都是前台跑完的，没有起开发服务。

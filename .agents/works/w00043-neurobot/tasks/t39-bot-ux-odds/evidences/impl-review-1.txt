@@ -1,0 +1,60 @@
+# w00043 t39 第一段实现审查（快速审查）
+审查对象 b6f483a34..d4a8efbc1；实验实际加载的版本是实现 worktree 的 HEAD 01daf669a（比 d4a8efbc1 多一个 S1 提交，S0/S3 相关文件与 d4a8efbc1 完全相同）。
+实验文件在 /tmp/w00043-t39/review1/scratch/（probe1.test.ts 内核探针、s3/probe*.test.ts 宿主探针，都是复制或引用实现树的文件，没改仓库）。
+
+## F1 建议 生命周期 clearing 的收尾只认“看到 idle”，收口批立刻开下一次运行时可能漏收
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts settleClearing（约 712-716）与 abort 返回处（约 2308-2318）；内核 packages/nb-harness/src/kernel/run/control.ts #finish（约 262-267）
+现象：收口批里 `deferredRun`（用户在停止进行中发的新话、唤起）会开下一次运行。#finish 先推 idle 状态帧、同步 clearRunState（释放 abort 的结果）、再 launch 下一次运行推 running 帧。窗口只在“accepted 为真且转录器状态是 idle”时清标记。若 abort 的 RPC 结果晚于 idle、running 两帧到达（帧走订阅、结果走响应，没有合同保证先后，设计里自己写了这一点），到 abort 返回处查时状态已是 running，afterChange 之后又没有 idle，标记一直活到下一次运行结束。
+为什么是问题：标记活着期间，别的窗口发起的清空、或下一次运行里的任何 `inputRemoved{aborted}` 都会被当成本窗口点的，用户自己的话被误还进输入框（验收 25“别的窗口发起的清空，本窗口的草稿不动”被破坏）。影响面窄（需要停止进行中又发了新话、且别的窗口随后清空），误还的是用户自己的话。
+如何核实：只从代码推断，未复现——宿主测试场地里模型请求挂着时 abort 立即收口（见 F4），造不出“停止进行中”的窗口；要复现需要阻塞的工具。
+建议改法：标记以 runId 为界（abort 返回时记下这次停止的 runId，只认 `runEnded` 属于它之前的 `inputRemoved`），或收到 `runEnded`（该 runId）之后的下一帧就收；至少把“idle 之后立刻 running”的情形写进已知限制。
+
+## F2 建议 生命周期 连点两次“停止并清空”会互相覆盖标记，后一次 aborted:false 会把前一次的还话清掉
+位置：session-host.ts 约 2308-2318（`target.clearing = {accepted: false}` 与其后读 `target.clearing`）
+现象：第二次点击把 `target.clearing` 换成新对象；第一次的续体读到的是新对象并把它 `accepted` 设为真；第二次的结果若是 `aborted: false`（内核已开始组收口批、recordStop 返回 null）就 `target.clearing = null`。此时第一次清空的 `inputRemoved` 帧可能还没到，话不还。
+为什么是问题：续体应该只处理自己创建的那个标记，现在按“当前字段”读，两次调用交叠时互相影响。触发要在状态帧 aborting 到达前连点两次（菜单“停止进行中不可用”只在帧到达后置灰，设计里自己承认的窗口），概率低。
+如何核实：从代码推断，未复现。
+建议改法：续体用点击时创建的对象的引用（`const mine = {accepted:false}; target.clearing = mine; ... if (target.clearing === mine)`），或点击时发现已有 `clearing` 就不再重置、也不在 aborted:false 时清掉别人的标记。
+
+## F3 建议 测试缺口 Spec 输出 30 新增的那句“后到范围里无权取消、先受理范围不含的就绪话，按收口原因留着、不带 heldBy”没有用例
+位置：packages/nb-harness/src/kernel/run/buffer.test.ts 新增的 describe（约 309-447 行）；实现 settle.ts 约 150-152（`rest`）
+现象：六条用例里，用户先保留、宿主后清空那一条的用户话在第一次范围里（heldBy 用户）；没有“第一次受理之后、第二次受理之前，用户又排一条，第二次是宿主、清不了它”的组合。
+核实：我自己写了探针 scratch/probe1.test.ts（宿主开运行，用户排 A，用户 abort keepQueue，用户再排 X，宿主 abort 缺省）：日志里 A 是 `inputHeld{cause:{end:"aborted"}, heldBy:{kind:"user"}}`，X 是单独一条 `inputHeld{cause:{end:"aborted"}}` 没有 heldBy，两次 abort 都得 aborted:true、各一条 commandAccepted，stoppedBy 是用户。实现符合 Spec，只是没有用例，这一句改坏（例如把 rest 也带上 heldBy 或把 X 并进 kept）没有测试会失败。
+附注：探针里随后 X 的推迟放行把 A 也放行并开了新运行（`releaseDrafts` 放行该用户全部留着的话），这是改前就有的行为（单次 abort 的探针 probe1b 同样），与本次改动无关，不算问题。
+建议：补一条用例，断言 X 的 inputHeld 无 heldBy、A 的 heldBy 是用户；变异：把 rest 的 held 带上 `stop.by`，应失败。
+
+## F4 建议 测试可信度 宿主用例“先停止后清空”的注释与事实不符，且用例靠两次 RPC 抢在收口之前
+位置：packages/neuro-book/src/plugins/agent/session-host.test.ts 新增用例“先点停止（保留）、停止进行中再点停止并清空”（约 1080-1091 行），注释“模型请求挂着，运行在放行之前不会收口：两次停止都在停止进行中受理”
+现象：实测（scratch/s3/probe.test.ts 的 Q2）点一次“停止”后不放行 hold，1.5 秒后运行状态已是 idle、两条话已留成暂停：abort 会取消挂着的模型请求，运行并不等放行。所以“停止进行中”这个窗口在宿主层是靠第二次 abort 的 RPC 赶在第一次收口批写下之前到达来凑的（本机空载 20 次重复都过，scratch/s3/probe3.test.ts）。
+为什么是问题：1）注释说了一个不成立的前提，后来的人会据此信任这个用例覆盖了“工具还在跑”的真实时序；2）负载高时第二次 abort 可能晚到，得 aborted:false，用例假失败（不会假通过，因为都留着时话是暂停而不是清空）；3）宿主层没有一条真正停在“停止进行中”（工具阻塞、窗口先看到 aborting 帧再点清空）的用例，S3 的核心时序（inputRemoved 帧在收口批里晚于点击若干秒到达）只由内核层用例（blocking 工具）覆盖。
+建议改法：宿主用例改用会阻塞的工具（如 nb-harness 测试里的 `blocking`）造出真正的停止进行中，再点清空；至少改掉注释。负载下重复跑 15 次以上确认不抖（我没有在高负载下跑，auto mode 拦了加压命令）。
+
+## F5 建议 文档/注释失实 `Current.clearing` 注释写“重连会换掉 Current”，实际重连不换
+位置：session-host.ts 约 433-437（类型注释）；onResync 约 1295-1300；设计 plan/design.md S3 的“重连、换会话会换掉 Current，标记随之消失”
+现象：订阅的 `onResync` 走 `queueWork(target, () => refresh(target))`，Current 对象不变，`clearing` 标记留着。后果其实比注释说的更好（重连后仍在收口中时后续的 `inputRemoved` 帧照还；refresh 末尾的 afterChange 会按快照状态收标记），但有一条没写进已知限制：重连期间丢的帧不补，清空发生在断线期间时 `abort` 结果可能是 accepted、话已被清、没有 `inputRemoved` 帧，话丢了（与“结果未知”那条不同，这里结果已知）。
+如何核实：读代码（onResync 与 refresh）；没有构造断线用例。
+建议改法：注释改成“切会话会换掉 Current；重连不换，标记随 refresh 后的状态收”；Spec 输出 49 已知限制补“重连期间发生的清空，丢帧时不还”。
+
+## F6 建议 Spec 与用例不一致 runtime.md 验收 27 末句“第二次受理之后才排的不在范围里，按输出 104 留着”，用例断言的是它被下一次运行取走
+位置：docs/specs/harness/runtime.md 验收 27（主工作区）；buffer.test.ts 新增第三条用例末尾（fate.taken、inputsOf 等于 ["任务","第二次之后"]）
+现象：用例里“第二次之后”那条话是停止进行中到达的 `enqueue`，按输出 104 推迟到收口：先 inputHeld 再放行、开下一次运行把它取走（日志里 runStarted 之后 inputConsumed）。Spec 写的是“留着”，用例断言的是“被取走并跑了”。两者不同：谁都没错，但验收句子与用例对不上，晋升时按句子核断言会判不通过或误判。
+建议改法：Spec 改成“按输出 104 处理（停止进行中到达的由推迟的指令放行并开下一次运行）”，或用例改用不触发推迟放行的排法并断言留着。
+
+## F7 建议 体验（未验证） 收口前用户在输入框继续打字，还话以整份替换（version+1）的方式写入编辑器
+位置：session-host.ts appendToDraft（约 617-620）经 processFrame（约 722-726）在帧到达时调用；nb-agent-ui AgentConversationComposer.vue 约 175 对 `draft.version` 的监听
+现象：点“停止并清空”后焦点回到编辑器（e2e 断言过），而 `inputRemoved` 帧要等工具收口（可能几秒到更久）才到；这期间用户常会继续写下一句。帧到达时 appendToDraft 读最新的 `draftText`（含用户刚打的字）拼上还回的话，再以 version+1 整份替换编辑器内容。文字不丢，但内容被替换时光标位置、IME 组词中的输入、撤销栈是否保留取决于编辑器对 version 变化的处理，我没有在真实编辑器里验证。“取出来改”是用户点击触发的，不存在这个时机问题，这条是还话路径新带来的。
+如何核实：没做。可以在 Lab 或开发服务里：点清空后立刻在输入框打字，同时用工具阻塞的会话让收口晚几秒，看光标与组词。
+建议改法：确认光标保持在原处后再决定；若会跳，考虑只在草稿未被用户改过（版本未变、文字等于点击时的）时整份替换，否则……（这是体验取舍，交开发者）。
+
+## 未发现问题的方面
+- S0 clears 累加：逐项核对了 settle.ts 的收口批。`inputRemoved.by` 用匹配到的第一项清空的发出者（按受理先后），canRemove 按该项发出者判；`runEnded.stoppedBy`、留着的话的 `heldBy`、kept 的范围仍按第一次的 `by`、`scope`；`rest` 不带 heldBy。先清空后保留、先保留后清空、两次之间新排的话、第二次之后排的话、宿主与用户互为先后，探针与用例都对得上，没发现 `by` 或能不能取消判错的组合。
+- 单写者与同步性：recordStop 在 settleIn 置 `#settling` 之前同步修改 `clears`，置之后返回 null，不会在组批过程中被改；日志重放不受影响（clears 只在内存、只在组收口批那一刻用，收口批的事件都进日志，重开后 buffer 由日志归约，与在线一致；收口前崩溃的情形走恢复的 `runEnded{interrupted}`，与改前一致）。
+- 回归：recordStop 只有 abortCommand 一处调用，`StopRecord.keep` 没有别的读者；buffer.test.ts 全部 42 条在实现树通过，nb-harness 类型检查通过（exit 0）。
+- S3 appendToDraft 与“取出来改”：原先 `setDraft(draftText === "" ? text : \`${draftText}\n${text}\`); bump()` 逐字相同，行为没变；别的三处（约 1479、1555、1593 行）仍各自内联同一写法，未纳入共用，不影响行为。
+- S3 帧处理：`clearedUserWords` 在 applyEvent 之前取队列，多条 `inputRemoved` 各一帧、由 take 串行，顺序即缓冲区顺序；重复投递的帧第二次找不到条目不会重复还；只还 `queued.by === undefined`，转录器的 queuedOf 把 `by.kind==="user"` 也丢掉了 `by`，宿主与别的会话的话带 by 不还，可靠。结果未知、失败、没停下运行时 `clearing` 置空，换会话、会话被删随 Current 一起没了；abort 的传输失败走 `{ok:false}` 而不是抛错，不会留下 accepted:false 的残留。
+- Lab 夹具：与真实宿主一致（作者为空、文字非空才还、换行拼接、version+1）。
+- 变异记录抽查：读了 mutations-1.txt 与用例断言（by、清空与否、heldBy），M1–M4 的失败用例与变异点对得上，我没有重跑这些变异；M5–M11 宿主层变异覆盖标记的各条结束路径；agent-conversation.e2e 验收 8 新增断言未做变异，作者已自述。
+
+## 数量
+阻断 0、重要 0、建议 7。
+有效发现：F1 F2 F3 F4 F5 F6 F7

@@ -1,0 +1,72 @@
+w00043 t39 第二段实施报告（S1、S2、S4、S5）
+worktree：.worktree/w00043-t39，分支 w00043-t39/ux-odds，起点 d4a8efbc1（第一段 S0、S3 已在其上）
+
+一、提交
+- 01daf669a  fix(agent-ui): 被停止的一轮“已停止”只写一次（S1）
+- 170ded48c  feat(agent): 待发消息的叫法统一为补充说明、稍后发送、待发消息（S2）
+- ea5b3ac64  feat(agent-ui): 续跑的轮用时只算各次运行自己跑的时间（S4；含 nb-harness control.test.ts 的前提用例）
+- 29dd5b9e5  feat(agent): 会话视图的“开着的”不列有归属的会话树（S5）
+- dea3d6be0  test(agent): 会话视图“开着的”不列主对话的 e2e 不等树（S5 的 e2e 修正）
+- 8090fcdc8  test(lab): 待发消息暂停时 390 宽英文界面的场景（新增 Lab 场景 AgentQueuedMessages/held-narrow-en，供截图）
+每片测试先写、先红后绿；每片一个提交（S5 另有一个 e2e 修正和一个 Lab 场景提交）。CHANGELOG（nb-agent-ui 与 neuro-book 的 [Unreleased]）随片写入。
+
+二、Spec 条目对应的用例
+S1（已停止只一处）
+- nb-agent-ui/src/vue/AgentConversationView.dom.test.ts：被停止的一轮整页只有一处“已停止”（.acv-stopped），角色行没有 .acv-badge--state；出错的一轮仍有“出错”状态牌
+- e2e/agent-conversation.e2e.ts 验收 8：getByText("已停止", {exact:true}) 数量为 1
+S2（叫法统一）
+- nb-agent-ui/src/locales.test.ts：zh-CN、en-US 目录对齐，LEGACY 表同步；用户可见目录里没有旧叫法（排队等）的断言，范围含 nb-agent-ui 目录与 neuro-book agent 插件的 locales JSON
+- neuro-book/src/plugins/agent/locales.test.ts：插件 JSON 同样的断言
+- AgentConversationComposer.dom.test.ts（含 P4 占位文字用例）、AgentQueuedMessages.dom.test.ts、AgentConversationView.dom.test.ts、shared/settings.test.ts、session-host.test.ts、task-rows.test.ts、web/held-reason.test.ts；e2e agent-conversation 与 lab-agent-ui 的字面量，含第一段“停止并清空待发消息（N 条）”菜单名
+S4（续跑用时）
+- nb-agent-ui/src/kernel-transcript.test.ts 的“续跑的运行间空档（idleBeforeMs）”（真内核，跟着帧的与按路径重建的一致）：出错后继续带空档、出错那次里的消息不带；停止后继续（从停止收口起算）；新一轮（inputId 非空）不挂；kill -9 之后重开再继续（空档从崩溃前最后一个事件起算，不从重开补写的收口批起算）；优雅关闭（closeSession）后重开再继续
+- nb-agent-ui/src/conversation-turns.test.ts：合成用例（扣空档、不小于 0、运行中同样扣）加真内核用例（出错后隔 600000 毫秒点继续，轮用时 0）
+- nb-harness/src/kernel/run/control.test.ts：崩溃恢复批的时间戳等于重开时刻、更早的事件等于崩溃时刻（S4 设计的前提）
+S5（开着的不列有归属的会话树）
+- agent/session-host.test.ts：ownedTree 用例（真服务端、真派发工具建的子会话）：主对话为真；子会话按树根为真；普通会话与其子会话读全后为假；会话头读不到为 undefined；子会话会话头读不到但祖先读到树根归属为真；归属读到“没有”但祖先读失败为 undefined
+- agent/conversation-focus.test.ts：withoutOwnedTrees（只去确知有归属的，undefined 先留，当前标记与次序不变）
+- explorer/mounted.test.ts：跟随当前对话（在清单里就展开并滚；不在清单里不展开不滚、行之后出现也不补；换回清单里有的照常跟随）
+- e2e/bots-chat.e2e.ts：星璃主对话在右栏开着时“开着的”是空态；编辑区再开普通会话后只列这一个，星璃仍在右栏
+
+三、变异检查（完整记录：/tmp/w00043-t39/mutations-2.txt）
+- S1：单测 M1、M1b；e2e 补做 M1e（statusLabel 把 stopped 改回写“已停止”），验收 8 失败，恢复后通过
+- S2：M2a 到 M2f 与插件变异，均有用例失败
+- S4：M4a 不扣空档（2 条失败）；M4b 新一轮也挂空档（1 条）；M4c interrupted 取 runEnded 自己的时间（kill -9 用例失败）；M4d 取最近路径事件（同一条失败）；M4e 去掉 aborted（2 条）；M4f 去掉 error（2 条）
+- S5：M5a 去掉按祖先算为真（失败）；M5b 不区分祖先读没读到，第一次存活，补“归属读到没有、祖先读失败”的用例后重做，失败；M5c、M5d、M5e、M5f、M5g 均失败；M5h plugin.ts 给资源管理器的 open 换回未过滤清单，bots-chat 新用例失败（重建后验证）
+- 每次变异后均用 git show HEAD:<文件> 恢复，git status 干净
+
+四、验证（均在 worktree，最终提交 8090fcdc8 之前后各自通过）
+- nb-agent-ui：typecheck 通过；bun test 411 通过；vitest 318 通过
+- nb-harness：control.test.ts、buffer.test.ts 74 通过
+- neuro-book：typecheck 三段分开（tsc-native、vue-tsc web、vue-tsc browser-test，后两段加 NODE_OPTIONS=--max-old-space-size=6144）均退出 0；bun test ./src/plugins/agent、./src/plugins/explorer、./src/plugins/lab 通过
+- bun run test:affected：除下面一条原有失败外全部通过（nb-agent-ui、nb-harness、nb-markdown、nb-models、nb-site-*、nb-story、neuro-book 的 bun 与 vitest 199 文件 1848 例）
+  原有失败：packages/neuro-book/src/sdk/sdk.test.ts 两例（SDK 组件子路径缺 `Link`，nb-ui 入口多了它）。git diff d4a8efbc1 对 packages/nb-ui 与 packages/neuro-book/src/sdk 为空，不是本段改动带来的，起点上就有
+- bun run governance:check：failures 与 warnings 都为空（另有存量警告 264 条不在本次范围）
+- e2e：先 build、build:e2e，再跑 agent-conversation、lab-agent-ui、bots-chat、files-explorer-sessions 四个文件：153 例，151 通过，2 失败
+  1) agent-conversation.e2e.ts 附件用例（原有失败，断言在 session 路径取不到，与改动无关，已知）
+  2) bots-chat 新用例：expandSection 要等 getByRole("tree")，而“开着的”没有行时是空态没有树；改成等视图的 data-session-scope 后单独重跑通过（dea3d6be0）
+  S1 的“已停止”计数断言、S2 改的字面量用例都在这一轮里通过
+
+五、截图
+- 英文、390 宽、light：/tmp/w00043-t39/held-narrow-en-390.png（Lab 的 AgentQueuedMessages 场景 held-narrow-en；原始在 .local/agent/shots/20261214T093650Z/）
+- 看过：标题“3 pending messages paused”整句保留，原因“You stopped the t…”先被截断，“Continue”按钮完整可见；三行的标签是“Note”“Send later”“Schedule”；report.json 里溢出、被裁焦点环、小目标都是空
+- lab:shot 退出码 1 是 report 里一条与本段无关的警告（AgentToolStepRow 的“验证入口”）
+
+六、与计划不一致或计划漏掉的地方
+1. 优雅关闭不是计划里写的那样：closeSession 时在跑的运行以 reason "aborted" 收口，收口时刻就是关闭那一刻，不是 interrupted，也不在 transcript.continuable() 的“可继续”里；工具等待的那段算运行自己的时间，空档只算关闭之后。所以计划里“优雅关闭会多算”的已知限制不成立，S4 对它按 aborted 处理，用例按这个断言。
+2. S5 的 followRow：计划写“在‘开着的’里找不到行就清掉 followPending”。照字面写会在启动时出错：会话方案的根还没到时行画不出来，立即清掉就丢了初始跟随（mounted.test 的新用例当场失败，M5g 复现）。实际写法：“全部”仍一律清；“开着的”只在会话方案的根已到（sessionRoots 里有带 focus 的）时才清。注释里写了原因。
+3. S2 计划漏掉的位置：web/held-reason.test.ts（“空闲时排的”改“空闲时发的”）、task-rows.test.ts、Lab 夹具里的原因文字。
+4. S5 新增的 ownedTree 在 SessionHost 里用 Current.ancestorsRead 区分“祖先为空（树根）”和“祖先没读到”，这是计划里“读失败为 undefined”需要的，没有别的办法同步分出这两种。
+5. P4（“占位继续之后仍旧”）没有复现：新增的 composer 占位文字用例（shallowRef ctx 先给出错再给继续）通过，报告为“未复现”。
+6. S4 在 SystemMessageView 上加了 `idleBeforeMs?: never`，只为让 MessageView 联合各成员都能读这个字段；其它三种消息类型带可选的 idleBeforeMs。
+7. 额外的 Lab 场景提交（8090fcdc8）：截图需要英文 390 宽的待发消息暂停场景，原来没有。
+
+七、Spec 要改的（我没动 docs/specs 与 .agents/works）
+1. agent/conversation.md 输出 72 与 workbench/files-explorer.md 的“跟随当前对话”：按实现补一句“会话方案的根还没到时不放下跟随”（上面第 2 点）；这一点在 Spec 里是行为细节，需要主会话决定写不写。
+2. ui/agent-conversation-view.md 验收 56（续跑用时）与 agent/conversation.md 验收 26 里如果写了“优雅关闭会多算”的限制，要删，改成“关闭时在跑的运行按 aborted 收口，空档从收口起算”。
+3. 运行时输出 30 的那一句我没有断言（计划里没排用例），实现上与它不冲突。
+4. proposals/agent-input-buffer-states.md 的决策记录追加由主会话做。
+5. 晋升核对按句子：S5 的 ownedTree（同步、三态、每次载入重算、不记终值）是新的实现合同，晋升时要有 session-host.test.ts 与 mounted.test.ts 的对应用例。
+
+八、遗留进程
+无。起过的 nbdev dev start 两次均已 nbdev dev stop；e2e、构建、affected 都已退出。ps 里仍能看到的 zsh 与 omp 进程属于别的会话，不是我起的。

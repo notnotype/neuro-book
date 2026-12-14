@@ -1,0 +1,122 @@
+# t38 计划草稿 3 后端第二轮设计审查（S5 本机服务、S6 窗口、S7 助手预设与岗位）
+审查对象：/tmp/w00043-design/t38-r2/snapshot/；对照主工作区 master（91ac954a0）。
+先核对处理意见 B1-B7：B1（空白类模板、auth 经 keyless 推导）、B2（vLLM 读 max_model_len）、B3（删“添加后默认启用”）、B7（三处登记、槽摆放）在草稿 3 里落实且行号属实（core.ts:226、361-375、877、535，members.ts:94，core.ts:678-683，listing.ts:258-270，plugin.ts:79/83/162 逐一对过）；B4、B5、B6 落实得不完整，见下面各条。
+
+---
+## 1. 助手岗位复用的提示词常量带着“Master”与写作例子，与计划自己的“不含写作”“称呼你”冲突
+- 严重程度：重要
+- 类别：与已定设计一致 / 合同
+- 位置：plan/design.md S7 第 3 条（“需要共用的常量……从 profile.ts 导出，文字一字不改”）；对照 packages/neuro-book/src/plugins/bots/backend/profile.ts:74-100
+- 现象：计划要从 profile.ts 导出 `ADDRESSES`、`SHELL_NOTE`、`EVAL_NOTE`、`ASK_NOTE`、`DELEGATE_NOTE`、`WORK` 给助手原样使用。这些常量的正文是星璃专用的：
+  - `WORK:74-76`：“先弄清 Master 要什么再动手”“改 Master 的文件”。
+  - `ADDRESSES:86-87`：“Master 点了就在编辑器里打开”。
+  - `ASK_NOTE:93`：“要 Master 拍板……（走向、视角、取舍）”。
+  - `DELEGATE_NOTE:95-99`：“不用和 Master 来回商量……（查一批设定、核对几章前后一致、按大纲起草一段）”“要告诉 Master”。
+  - `EVAL_NOTE:91`：“读一批章节做统计”；`SHELL_NOTE:89`：“不落在书里”。
+- 为什么是问题：
+  1. 助手的 ROLE 草案写“用户”，人设模板写“称呼我‘你’”，同一个系统块里又出现“Master”，模型会把自己叫的称呼搞混；Spec 草稿条目 H 写“助手的提示词不自称写作助手，不含写作段”，这里却整段带进章节、设定、大纲的例子。
+  2. profile.ts:84-85 的注释写明这几段的做法是“照写作助手的原话抄一份，只改称呼，两份各抄一遍”，仓库已有的约定就是各抄各的、只改称呼；“导出共用、一字不改”与它相反，也使得以后改星璃的措辞会连带改助手（计划说“伴侣 VERSION 不受影响”只在这一轮成立）。
+  3. 测试行 H 只断言“system 块不含‘写作助手’”，查不出 Master 与写作例子，这个缺陷会过验收。
+- 如何核实：`sed -n 74,100p packages/neuro-book/src/plugins/bots/backend/profile.ts`；`grep -n "Master" ` 同文件。
+- 建议改法：助手岗位自己写一份（沿用 profile.ts 的“各抄一遍”约定）：称呼改“用户”，例子换成通用的（“读一批文件做统计”“要用户拍板”），`SHELL_NOTE` 去掉“不落在书里”；不从 profile.ts 导出。测试 H 加断言：system 块不含“Master”“章节”“大纲”；星璃的 system 与改前逐字一致（计划已有这一条，保留）。
+
+---
+## 2. 助手的声明只写了“工具与引用扩展同伴侣”，漏了 agents、skills、description，“有 Skill 一节”的验收落在错的层
+- 严重程度：重要
+- 类别：遗漏 / 验收映射
+- 位置：plan.md“关键设计”第 8 条、plan/design.md S7 第 2 条；plan/tests.md 行 H；对照 bots/backend/profile.ts:35-44、agent/shared/points.ts:93-143、agent/web/profile-view.ts:405-415、bots.test.ts:752-758
+- 现象：计划对助手声明只列了名字、不设 hidden、`MAIN_PROFILE_TOOLS`、`AGENT_MODES_EXTENSION`、`RULES_EXTENSION`、starters。星璃的声明还有 `description`（schema 必填）、`icon`、`agents: {allowed: [ADHOC_PROFILE], recommended: [ADHOC_PROFILE]}`、`skills: {allowed: "all"}`、`stickers: {allowed: ["builtin.lyra"]}`，并且 bots.test.ts:756-758 专门锁了这三项。
+- 为什么是问题：
+  1. 计划要助手提示词带 `delegate` 段（design.md S7 第 3 条“shell、eval、ask、delegate 各段”）。points.ts 写明 `agents` “不写就是空白名单”；profile.ts:31-33 的注释写了星璃为什么要声明：“工具清单里有派发工具，白名单空着时它在缺省配置下用不了”。照计划写出来的助手，提示词教它派子代理、而缺省配置下派不了。
+  2. `skills` 不写同样是空白名单。plan.md 与 Spec 草稿写“有 Skill 与审批行，与星璃一致”：Skill 一节在 profile-view.ts:406-415 只看 `hidden` 与目录，不设 hidden 时这一节会画，但默认一条都没勾，与星璃（`all`）不一致，用户在助手这边用不了 `$` 带 Skill。
+  3. 测试行 H 把“不设 hidden 且有审批行与 Skill 一节”放在 `bots.test.ts`。这个文件测的是服务端 `profiles()` 返回的声明；审批行（profile-view.ts:667 `entry.hidden === true ? null`）与 Skill 一节是 agent 插件的前端视图函数，bots.test.ts 看不到。验收映射写不出能失败的用例。
+- 如何核实：`grep -n "agents:\|skills:\|stickers:" bots/backend/profile.ts`；读 profile-view.ts:405-415、660-670。
+- 建议改法：设计里把助手声明列全：`description`（与星璃区分，选择器里“助手”“写作助手”“星璃”并列，描述是唯一的区分文字）、`icon`、`agents`、`skills: {allowed: "all"}`；`stickers` 不写并说明理由（表情包是星璃专属）。测试 H 拆成两层：bots.test.ts 照 :752-758 断言 `hidden`、`agents`、`skills`、`starters`；“审批行、Skill 一节出现”改到 agent 插件的 profile-view 测试，用助手的声明形状构造一个 entry。
+
+---
+## 3. 要随实现改的既有测试与文档漏了三处：pack-app.test.ts、agent-profiles.e2e.ts、BRAND.md
+- 严重程度：重要
+- 类别：验收映射 / 遗漏
+- 位置：plan/design.md S7 第 6 条（“scripts/pack-app.ts 复制整个目录，不改脚本”）与第 9 条（既有物清单）；plan/tests.md“e2e 清单”“其他验证”
+- 现象：
+  1. `packages/neuro-book/scripts/pack-app.test.ts:62` 写死 `expect(bots.sort()).toEqual(["package/bots/lyra/avatar.webp", "package/bots/lyra/persona.md"])`，:63 还用 `bots` 过滤剩余文件。加了 `builtin/general/` 之后这条必然失败。计划说脚本不改，没提这个测试。计划写的“安装布局下核对 locateBuiltinBots 找得到 general”也没有落到这条已有的、真正跑打包的用例上；改它就是这个核对。
+  2. 助手不设 hidden，所以它进 Profile 页“可选”一组和新建会话的选择框。`e2e/agent-profiles.e2e.ts:147-165`（可选组 `shown.slice(0, 2)` 与后台组 `hidden.sort()`）、`:167-187`（选择框 `options.nth(0)` 是写作助手、`/星璃/` 只有一个）读的正是这两处。slice(0,2) 与 nth(0) 大概率不受影响，但这是计划自己引入的新可见项，应当在 e2e 清单里点名，而不是等宽范围失败时才发现；计划的 e2e 清单（bots-chat、models、agent-conversation、冷启动）里没有 agent-profiles.e2e.ts，也没有 `bot-settings.e2e.ts:553-578`（新建对话框默认选项与名字框预填“星璃”，单选组首次出现）。
+  3. `BRAND.md:21` 登记品牌素材目录“bots/builtin/lyra/ 星璃的头像与人设”，并规定素材的副本同样适用该文件。新增 `builtin/general/avatar.webp` 是新素材（由设计顾问出稿的头像），需要在这里加一行并写明来源与许可。
+  4. 另一个顺手项：`nb-harness` 不是 private 包且有面向使用方的 `CHANGELOG.md`（头部写“写给直接用这个包的人”）。K 条改的是 `openAiRow` 的读法，直接用 `@notnotype/nb-harness/models` 列模型的人会看到 vLLM 行多出窗口，计划的 CHANGELOG 只列了根目录与 nb-agent-ui。
+- 如何核实：`sed -n 58,64p scripts/pack-app.test.ts`；`sed -n 147,190p e2e/agent-profiles.e2e.ts`；`sed -n 15,25p BRAND.md`。
+- 建议改法：S7 的既有物清单加 pack-app.test.ts:62（改成四个文件并把它当作安装布局核对）、BRAND.md:21；e2e 清单加 agent-profiles.e2e.ts 与 bot-settings.e2e.ts 的上述两条（只跑这两个用例，不扩大范围；总数仍不超过 8 个文件，需要时写 NB_E2E_WIDE）；S6 的 CHANGELOG 行加上 nb-harness。
+
+---
+## 4. 助手的人设模板末尾那行 HTML 注释会原样进到模型的提示词里
+- 严重程度：建议
+- 类别：别扭与反常
+- 位置：plan/design.md“起手式与人设空模板”两份模板的最后一行（`<!-- 改这里就能改变助手的相处方式，保存后下一次压缩、/reload 或 /clear 起生效 -->`）
+- 现象：memory.ts:440-441 的 `render` 把人设文件正文原样放进 `<persona>` 标签，没有剥注释；这行是写给用户看的使用说明，会随每个请求发给模型。
+- 为什么是问题：1. 这是写给人看的说明，却每轮占模型上下文；星璃的 persona.md 里没有这类注释；2. “下一次压缩、/reload 或 /clear 才生效”已经由 memory.ts 的 `GUIDE`（约 :428-433）写给模型，bots.md 也写了，重复；3. `emptyBody`（memory.ts:158-161）只去首尾空白，所以注释与标题都算正文：用户把三条删光后文件仍“不空”，人设槽仍出一个只有标题与注释的 `<persona>`，与 J 条“空模板”想要的行为不同。
+- 如何核实：读 memory.ts:439-446、158-161。
+- 建议改法：去掉注释行，模板只留标题与三条。
+
+---
+## 5. Spec 草稿的条目编号与范围有误：输出 26 是协议检测，“三个空白模板”还有几处没列
+- 严重程度：建议
+- 类别：遗漏
+- 位置：plan/spec-draft.md“docs/specs/models/service.md”与“settings-pages.md”两节
+- 现象：
+  1. 草稿写“输出 25、26：本机服务添加后 auth 为 none；模型类型不明时按空白模板规则自动加入；不默填上下文窗口”。service.md 输出 26 是“协议检测”（`detectApi`），与这三句无关。“auth 为 none”属于输出 19（已有“免认证的模板 `auth: "none"`”，只需把“三个空白模板”改数）；“类型不明自动加入、不默填窗口”是输出 25“分类与自动加入”一项里已有的话，本机服务自然适用，不必另写。K（读 `max_model_len`）应并进该项末句“列表里带的窗口……（Gemini、OpenRouter 与个别兼容服务给）”，不另立条目。
+  2. “三个空白模板”在 service.md 还出现在 :30（模板定义，逐个列了三个 id）、:157（输出 19）、:236（验收 1 的“空白模板的服务商”）。settings-pages.md 除输出 3 外，:38（开箱：“中转站与本机端点用空白模板”）与 :102（验收）也要随之改。草稿只写了输出 3。
+- 如何核实：`grep -n "空白模板" docs/specs/models/service.md docs/specs/models/settings-pages.md`；`grep -n "^2[4-7]\. " docs/specs/models/service.md`。
+- 建议改法：把条目对到真实编号，K 并入输出 25；列出 service.md :30、:157、:236 与 settings-pages :38、:102。
+
+---
+## 6. 对话框第二步“密钥行徽章”的描述不属实；预填 11434 只对三个服务里的一个成立，而 S6 的窗口读取对这一个没有帮助
+- 严重程度：建议
+- 类别：依赖的机制真的存在 / 别扭与反常
+- 位置：plan/design.md S5 第 3、4 条与 S6 第 1 条；对照 AddProviderDialog.vue:120-129、:201、:209-225
+- 现象：
+  1. design.md S5.3 写“密钥行因 keyless 显示现有的‘不要密钥’徽章”。第二步表单（:209-225）只有名称、地址、协议三个字段，没有密钥行；“不要密钥”徽章（`add.keyless`，:201）在第一步列表的行末，靠 `template.access === 'keyless'` 出现。改 `access` 就够出徽章，但计划描述的画面不存在，评审板与 Lab 场景不要照这句画。
+  2. 第二步的名称框清空（:122 `name: ""`），空白模板要求名称非空（对话框 create() 里 `form.name.trim() === ""` 就不提交；服务端 core.ts:868 要求带名称）。“本机服务”作为模板名没有传到名称框，用户得自己起名；同时 `choose()` 对本模板预填了地址，“预填一半”。可预填模板的显示名（`uniqueName` 已处理重名）。
+  3. 模板的提示语写“Ollama、LM Studio、vLLM 等”，预填的只是 Ollama 的端口（11434）。LM Studio 默认 1234、vLLM 默认 8000，选这两个的用户看到的是一个看起来填好了的地址，点“添加”后连不上，失败只在模型列表那边显示拉取失败。预填值与模板名字、提示语不一致。
+  4. 最常见的路径（Ollama，且正是预填的这个）在 S6 里得不到任何好处：Ollama 的 `/v1/models` 没有窗口，添加后每个模型都是 `incomplete`，开关灰着，要逐个点“缺上下文窗口”去填。S6 读 `max_model_len` 只救 vLLM（8000 端口，不是预填的）。research 4c 的痛点（开关灰着、缺上下文窗口）在预填的这个服务上仍在，只是多了一个更近的入口。
+- 如何核实：读 AddProviderDialog.vue :120-129、:200-225、create() 的校验；core.ts:868。
+- 建议改法：(a) 把 S5.3 的“密钥行”句改成“第一步列表里的‘不要密钥’徽章”；(b) 预填名称为模板的显示名；(c) 地址不预填具体值，把三个服务的端口写进输入框的 placeholder 或提示语（“Ollama 11434、LM Studio 1234、vLLM 8000”），或者提示语只写 Ollama 并把模板叫“Ollama 与本机服务”——总之名字、提示语、预填三者一致；(d) 在“不做与风险”里明写：Ollama 添加后模型都缺窗口，要逐个补，已知限制，并说明是否接受。要缓解，可以让“补窗口”的编辑对话框在多个模型缺窗口时提供“套用到这家全部缺窗口的模型”（再做一个切片），或后续读 Ollama 的 `/api/show`。
+
+---
+## 7. 预设顺序只在对话框里重排：第三方预设的位置、缺省预设不可用时的退路、“没选第一个预设”的关窗规则都没定
+- 严重程度：建议
+- 类别：接口与合同 / 别扭与反常
+- 位置：plan/design.md S7 第 7 条；plan/spec-draft.md bots.md 输出 20 与 182 行；对照 bots/backend/presets.ts（`list()` 按插件 id、预设 id 排）、web/components/NewBotDialog.vue:30、:36、:76-85（`options[0]` 与 `list[0]`）、bots.md:182（新建窗口一行）
+- 现象：
+  1. `list()` 的顺序不变，所以 `presets()` 返回 `[助手(nbook.bots.general), 星璃(nbook.bots.lyra)]`（`general` < `lyra`），对话框再把 `DEFAULT_PRESET` 提到最前。验收映射写了“不管声明顺序如何都排第一”，但计划只说了“星璃排第一”，其余的怎么排没写：第三方预设（插件 id 如 `example.…` < `nbook.bots`）按 `list()` 排在助手之前，结果是 星璃、第三方…、助手。内置的两个被第三方隔开。
+  2. 缺省预设不可用（`builtin-missing`、文件核对失败时 `presets()` 里没有它）时对话框怎么选没写；现状是取 `list[0]`，改成“DEFAULT_PRESET 排第一”后必须保留这条退路，否则 `options[0]` 为 undefined 时的分支会改变。
+  3. bots.md:182 的“名字改过或没选第一个预设时关窗，先问是否放弃”里的“第一个预设”现在要改成“缺省预设”；spec-draft 只写了“有两个预设时出单选组……缺省仍是星璃”，没有这句，实现与 Spec 会在关窗确认上对不上。
+  4. 反常之处：排序规则在 Spec 输出 20 里是服务端的契约，缺省选项的规则却写在前端；这是“调用方要为它写补丁”的形状。更直的做法是由 `presets()` 把缺省预设放在首位（Spec 输出 20：“缺省预设在前，其余按插件 id、再按预设 id”），对话框维持“取第一个、`dirty` 比 `options[0]`”，不引入 `DEFAULT_PRESET` 常量，Lab 与别的调用方（以后的第二个入口）自动一致。代价是 `bots.test.ts:853` 的 toEqual 要写成 `[星璃, 助手]`，反而是想要的断言。
+- 如何核实：`sed -n 28,38p` 与 `sed -n 76,86p` 同 NewBotDialog.vue；读 presets.ts 的 `list()`；`sed -n 182p docs/specs/bots/bots.md`。
+- 建议改法：在 `PresetTable.list()`（或 `bots.presets()`）里把 `nbook.bots` 的缺省预设排首位，Spec 输出 20 同步；对话框不动；验收加一个带第三方预设的用例（bots.test.ts:922 已有第三方预设的装置）断言完整顺序；Spec 182 行把“第一个预设”按实际改写。
+
+---
+## 8. “本机服务”模板固定 auth 为 none，带密钥的本机服务（vLLM `--api-key`、有认证的网关）的路径没写
+- 严重程度：建议
+- 类别：遗漏
+- 位置：plan/design.md S5 第 2 条、plan/spec-draft.md 输出 19/25（“本机服务添加后 auth 为 none”）；对照 core.ts:877、:407-413 `keyStatusOf`、core.ts:313-316 `deploymentOf`
+- 现象：`auth: "none"` 时 `deploymentOf` 里 `key = null`，列表请求不带 `Authorization`；服务开了密钥时拉取失败为 `auth`（401/403），模型列表的来源行写拉取失败的原因（未实测界面文字）。用户要到“连接”里把认证方式改回“默认”再设密钥（ProviderDetail.vue:277-280、:417 的 `auth` 选择器已有），计划没有写这条路，也没有测它。
+- 为什么是问题：不是缺陷，是路径没被验收；本机服务带密钥的人不少（vLLM 常配 `--api-key`），第一次添加就失败，说明文字里没有指到出路。边角问题，按“窄场景记已知限制”处理即可。
+- 如何核实：读 core.ts:407-413、:313-326；`providers.test.ts` 里已有改 `auth` 的用例可作参照。
+- 建议改法：Spec 输出 19 加一句“本机服务建出来不要密钥；服务有密钥时在连接里把认证方式改成默认后设密钥”；测试加一条“add 之后 setAuth 默认、设密钥、列表请求带 Authorization”的用例（或在“不做与风险”里记已知限制）。
+
+---
+## 未发现问题的方面（已读代码核对）
+- B1 的落实：`blank-local` 作为第四个空白模板，`effectiveBaseUrl` 对空白模板返回 null（core.ts:226）所以地址必须由对话框给，计划已写；`addProvider` 的 `auth: template.access === "keyless" ? "none" : "default"`（core.ts:877）对新模板生效；`sourcesFor` 的 `auto = kind === "chat" || (blank && !NON_CHAT_ID.test(id))`（core.ts:373）对 `kind: "unknown"` 的本机服务模型成立，`embed` 等名字被挡。`BlankTemplate` 的 `Record` 类型会强制 `BLANK_API` 与 AddProviderDialog 的 `BLANK_KEY` 补第四项，计划已列。已有用户配置里的 `blank-openai`（含用户自建的 Ollama）不受影响，没有需要迁移的数据；`normalize.ts:38` 的旧版迁移只产出 `blank-openai`、`blank-anthropic`。
+- 本机地址走直连：egress.md 输出 2 写明本机与私网总是直连，系统代理不会拦住 localhost。
+- B2/B3：`openAiRow` 只读 `context_length ?? context_window`（listing.ts:262），加 `max_model_len` 不改已有读法。该字段名只有 vLLM（与基于它的 SGLang 一类）用，且含义就是服务端配置的总长度，对别的 OpenAI 兼容服务没有同名异义的已知情形；读不到仍为空，`enabledOf`（members.ts:94）使缺窗口的行不启用，与计划一致。已缓存的旧列表没有窗口，下一次拉取后才有（不写迁移，按现状）。
+- 岗位声明位置：starters 写在 `agentProfile` 声明里（points.ts:128-135 有该字段，agent/backend/profiles.ts:98 交出），与 contributions.md 输出 21“文字与 name 一样不翻译、只显示前 3 条”一致；`VERSION` 在实现里；只有影响提示词的改动才升版本，starters 不属于，星璃保持 "4" 成立。三处登记行号（plugin.ts:79、83、162）属实。
+- 不设 hidden 后的设置页：审批行与 Skill 一节会画（profile-view.ts:667、409），这是本意；问题只在声明没写 skills/agents（见发现 2），以及 e2e 清单（见发现 3）。
+- 人设空模板不含名字、不做占位替换（create.ts 直接 `copyFile`），与 B6 一致。
+
+## 各级数量
+- 阻断：0
+- 重要：3（发现 1、2、3）
+- 建议：5（发现 4、5、6、7、8）
+
+最严重的三条：1（助手提示词复用带“Master”与写作例子的常量，与计划的“不含写作段”“称呼你”冲突）；2（助手声明漏了 agents、skills、description，提示词教它派子代理而缺省派不了，且“Skill 一节”的验收放错了层）；3（pack-app.test.ts:62 写死 lyra 两个文件、agent-profiles.e2e.ts 与 bot-settings.e2e.ts 未列入、BRAND.md 素材登记漏了）。
+
+有效发现编号：1, 2, 3, 4, 5, 6, 7, 8

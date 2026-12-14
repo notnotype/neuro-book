@@ -27,3 +27,11 @@ updated: 2026-12-12
 ## 下一步
 
 主会话接受计划草稿 3（2026-12-14），不再交第二轮设计审查，实现审查时一并核对（S0 与 S3 用快速审查）。先在主工作区改 Spec（标 planned），再开分支 `w00043-t39/ux-odds` 从 S0 做起。
+
+2026-12-14：Spec 已写进 master 并标 planned（`b6f483a34`，含 runtime.md 输出 30 的改写与提案决策记录的追加一行）。分支 `w00043-t39/ux-odds` 已开，第一段 S0 与 S3 交一位 coder 实施，交回后快速审查；第二段 S1、S2、S4、S5 随后。
+
+第一段到 `d4a8efbc1`（[报告](evidences/impl-1-report.txt)，[变异](evidences/mutations-1.txt)）：S0 内核两次停止的清空按各次受理累加（`c86860735`），S3 停止并清空后把用户自己被清的话放回输入框（`2d0ee5d01`、`d4a8efbc1`）。与计划不同：`abort` 的结果多包一层，按实际形状判。Spec 输出 30 里“后到者无权取消、先受理范围又不含的话按收口原因留着”一句还没有用例，晋升前补。快速审查（一位 Sonnet，固定在 `d4a8efbc1`）与第二段 S1、S2、S4、S5 同时进行。
+
+快速审查 7 条建议（[报告](evidences/impl-review-1.txt)，[处理](evidences/impl-review-1-disposition.txt)），Spec 两句已在 master 改。第二段到 `8090fcdc8`（[报告](evidences/impl-2-report.txt)，[变异](evidences/mutations-2.txt)）：S1 `01daf669a`、S2 `170ded48c`、S4 `ea5b3ac64`、S5 `29dd5b9e5`、`dea3d6be0`。与计划不同：优雅关闭时在跑的运行按 aborted 收口，计划里“优雅关闭多算用时”的限制不成立；资源管理器的跟随只在会话方案的根到了之后、找不到行时才放下（否则丢掉启动时的跟随）；S2 另改了计划漏列的两个测试与 Lab 夹具。第一段审查的修正与第二段实现审查同时进行。
+
+第一段审查的修正到 `59926288a`（[报告](evidences/fix-1-report.txt)，[变异](evidences/mutations-3.txt)）：清空标记按每次 abort 的指令 id 记，在它的 commandAccepted 帧收掉；补了输出 30 那句的内核用例与真正停在“停止进行中”的宿主用例。plan/design.md 里 S3 的 `clearing: boolean` 等细节与实现不同，以代码为准。第二段实现审查 7 条（[报告](evidences/impl-review-2.txt)，[处理](evidences/impl-review-2-disposition.txt)）：续跑用时的四条漏网都出在“空档挂在消息上”，改成按各次运行的在跑区间求交。
