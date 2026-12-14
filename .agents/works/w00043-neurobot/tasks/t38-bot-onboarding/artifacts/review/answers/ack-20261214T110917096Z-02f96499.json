@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00043-neurobot",
+    "taskId": "t38-bot-onboarding",
+    "artifactId": "review",
+    "ackId": "20261214T110917096Z-02f96499",
+    "answers": [
+        "20261214T105810770Z-41e983d3"
+    ],
+    "through": "20261214T105810770Z-41e983d3",
+    "included": [
+        ".agents/works/w00043-neurobot/tasks/t38-bot-onboarding/README.md"
+    ],
+    "ackedAt": "2026-12-14T11:09:17.096Z"
+}
