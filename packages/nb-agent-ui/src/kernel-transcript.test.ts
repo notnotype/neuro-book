@@ -1657,7 +1657,7 @@ describe("续跑的运行间空档（runSpans 与轮用时）", () => {
         expect(durations(transcript, clock.now())).toEqual([0, WHOLE]);
         transcript.applyPath(await session.raw.path());
         expect(durations(transcript, clock.now())).toEqual([0, WHOLE]);
-        // 已知限制（ui/agent-conversation-view.md 验收 56）：`runResumed` 是会话级事件，路径上没有；没亲眼见过它的转录器分不出暂停。
+        // 已知限制（ui/agent-conversation-view.md 验收 56）：接着跑之后才打开的窗口读不到 `runResumed`（会话级事件，路径上没有），分不出暂停。
         // 限制修掉之后这一行应改成 WHOLE。
         const fresh = await rebuilt(session.raw);
         expect(durations(fresh, clock.now())).toEqual([0, WHOLE + 600_000]);

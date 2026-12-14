@@ -478,7 +478,8 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     let spansView: readonly RunSpanView[] = [];
     /**
      * 会话级事件 `runResumed`（接着跑暂停的运行）的时间，按运行记；路径上看不到它，所以不随重建清掉：重建之后读到这次运行的路径事件时，
-     * 还能在同一处断开。`runResumed` 之前已经重开的会话读不到它，暂停的那段会算进用时（docs/specs/ui/agent-conversation-view.md 验收 56 的已知限制）。
+     * 还能在同一处断开。已知限制（docs/specs/ui/agent-conversation-view.md 验收 56）：接着跑之后才打开的窗口读不到 `runResumed`，暂停那段算进用时；
+     * 暂停期间扩展往路径上写了事件时，它把“最近一个路径事件”推到暂停里面，暂停前的一段也算进用时。
      */
     const resumes: {readonly runId: string; readonly at: number}[] = [];
     /** 正在跑的运行（含只压缩的）：`turnStarted`、`turnEnded` 只改它自己那次对话运行的 `lastTurnCompleted`。 */
