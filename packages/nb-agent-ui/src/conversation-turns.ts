@@ -111,7 +111,10 @@ export type TurnBlock =
     | {kind: "error"; id: string; message: Text};
 
 export type TurnMetrics = {
-    /** 开头不完整的轮次不知道起点，为 null。 */
+    /**
+     * 这一轮各次运行自己跑的时间之和，近似按消息开始时间算；出错、被停止、被进程重启打断之后到继续之间的空档不计（`idleBeforeMs`）。
+     * 开头不完整的轮次不知道起点，为 null。
+     */
     durationMs: number | null;
     /** 本轮工具调用次数。 */
     steps: number;
@@ -761,8 +764,10 @@ function computeMetrics(
     // 起点取第一条有真实时间的消息：流式中的助手消息时间戳是 0（落盘后才有），被插进来的消息拆开的后一组的组首就是它，
     // 按 0 算会得到几千万分钟。一条都没有时不显示用时。
     const start = group.find((message) => message.timestamp > 0)?.timestamp;
+    // 出错、被停止或进程重启之后接着跑：转录器把两次运行之间的空档挂在接着跑的第一条消息上，用时只算各次运行自己跑的时间。
+    const idle = group.reduce((sum, message) => sum + (message.idleBeforeMs ?? 0), 0);
     return {
-        durationMs: truncatedStart || start === undefined ? null : Math.max(0, end - start),
+        durationMs: truncatedStart || start === undefined ? null : Math.max(0, end - start - idle),
         steps: tools.filter((tool) => !outcomeCalls.has(tool.call.id)).length,
         requests: group.filter((message) => message.kind === "assistant").length,
         failed: tools.filter(isFailed).length,

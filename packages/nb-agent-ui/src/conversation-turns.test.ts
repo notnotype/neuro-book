@@ -731,6 +731,33 @@ describe("buildTurns 汇总", () => {
         expect(turns[0]!.metrics).toMatchObject({durationMs: 42_000, tokens: null, cost: null, usage: null});
     });
 
+    // ui/agent-conversation-view 验收 56：用时是各次运行自己跑的时间，运行之间的空档不计。
+    it("续跑：用时扣掉各条消息带的运行间空档；扣到不小于 0；运行中同样扣", () => {
+        const first = user("u1", "写");
+        const a1 = assistant("a1", {timestamp: first.timestamp + 5_000, status: "error"});
+        // 第二次运行在 10 分钟后才开始，第一条回复比第一次运行的结束晚了 600 秒。
+        const a2 = assistant("a2", {timestamp: a1.timestamp + 600_000 + 3_000, idleBeforeMs: 600_000});
+        const turns = buildTurns(input([first, a1, a2]));
+        expect(turns).toHaveLength(1);
+        expect(turns[0]!.metrics.durationMs).toBe(a2.timestamp - first.timestamp - 600_000);
+        expect(turns[0]!.metrics.durationMs).toBe(8_000);
+
+        // 带的空档比整段还长（时钟对不上）时不出负数。
+        const over = buildTurns(input([first, assistant("a3", {timestamp: first.timestamp + 1_000, idleBeforeMs: 60_000})]));
+        expect(over[0]!.metrics.durationMs).toBe(0);
+
+        const live = assistant("a4", {timestamp: a2.timestamp + 1_000, status: "streaming", idleBeforeMs: 5_000});
+        const now = a2.timestamp + 11_000;
+        const running = buildTurns(input([first, a1, a2, live], {run: {status: "running" as const, phase: ""}, now}));
+        expect(running[0]!.metrics.durationMs).toBe(now - first.timestamp - 600_000 - 5_000);
+    });
+
+    it("没有带空档的消息：用时照旧是最后一条减第一条", () => {
+        const first = user("u1", "写");
+        const reply = assistant("a1", {timestamp: first.timestamp + 12_000});
+        expect(buildTurns(input([first, reply]))[0]!.metrics.durationMs).toBe(12_000);
+    });
+
     it("有一条消息单价未知，整轮费用就是未知；免费模型的 0 照常相加", () => {
         const unknown = buildTurns(input([
             user("u1", "a"),
@@ -761,6 +788,29 @@ describe("buildTurns 汇总", () => {
             {toolCallId: "p1", change: {path: "ch1.md", added: 2, removed: 1}},
             {toolCallId: "p1", change: {path: "ch2.md", added: 1, removed: 0}},
         ]);
+    });
+});
+
+describe("续跑的轮用时（真内核，agent/conversation.md 验收 26）", () => {
+    it("出错后隔了很久才点继续：继续那一轮的用时只算两次运行各自跑的时间，不含等着的那段", async () => {
+        await using session = await createTestSession();
+        session.model.script({fail: "network", message: "503"});
+        const failed = await session.raw.send({commandId: "c-1", input: {text: "问"}});
+        if (!failed.ok || failed.value.runId === null) throw new Error("send");
+        await session.raw.waitRun(failed.value.runId);
+        await session.clock.advance(600_000);
+        session.model.script("接着答");
+        const resumed = await session.raw.start({commandId: "c-2"});
+        if (!resumed.ok) throw new Error(resumed.code);
+        await session.raw.waitRun(resumed.value.runId);
+        await session.clock.advance(2_000);
+        const transcript = createKernelTranscript({toolName: (name) => name});
+        transcript.applySnapshot(await session.raw.snapshot());
+        transcript.applyPath(await session.raw.path());
+        const turns = buildTurns(input([...transcript.messages()], {now: session.clock.now()}));
+        // 继续是同一轮里新开的运行；没扣空档时这里是 600000 毫秒。
+        expect(turns).toHaveLength(1);
+        expect(turns[0]!.metrics.durationMs).toBe(0);
     });
 });
 

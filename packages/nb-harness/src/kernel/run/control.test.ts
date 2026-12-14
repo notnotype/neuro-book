@@ -13,6 +13,7 @@ import {defineExtension, ext} from "../extension/define.js";
 import {defineProfile} from "../extension/profile.js";
 import {createJsonlStore} from "../log/jsonl-store.js";
 import {nodeFiles} from "../log/files.js";
+import {createTestClock} from "../testing/clock.js";
 import {createTestModel} from "../testing/model.js";
 import {createTestSession, type TestSession, type TestTool} from "../testing/test-session.js";
 
@@ -604,6 +605,23 @@ describe("崩溃与恢复", () => {
         const resumed = await session.raw.start({commandId: id()});
         if (!resumed.ok) throw new Error(resumed.code);
         expect((await session.raw.waitRun(resumed.value.runId)).text).toBe("接着来");
+    });
+
+    // 前提：nb-agent-ui 的转录器算续跑的运行间空档时，取“时间戳严格早于 `runEnded` 的最后一个路径事件”当被打断那次运行的结束时刻
+    // （agent/conversation.md 验收 26）。这条依赖恢复批整批用重开那一刻的时间戳；内核改了这个行为时这里先红。
+    test("恢复批的事件时间戳都是重开那一刻，崩溃前的事件更早（转录器算运行间空档的前提）", async () => {
+        const crashed = await crash("in-tool", "recovery-timestamps");
+        const clock = createTestClock();
+        const crashedAt = clock.now();
+        await clock.advance(600_000);
+        await using session = await createTestSession({...crashed, clock});
+        const events = (await session.raw.path()).map((event) => ({type: event.type as string, at: event.at}));
+        const ended = events.findIndex((event) => event.type === "runEnded");
+        expect(ended).toBeGreaterThan(0);
+        const recovery = events.slice(events.findLastIndex((event) => event.type === "toolStarted") + 1);
+        expect(recovery.map((event) => event.type)).toEqual(["toolResult", "toolResult", "turnEnded", "runEnded"]);
+        expect(recovery.map((event) => event.at - crashedAt)).toEqual([600_000, 600_000, 600_000, 600_000]);
+        expect(events.slice(0, events.findLastIndex((event) => event.type === "toolStarted") + 1).every((event) => event.at === crashedAt)).toBe(true);
     });
 
     test("场景 5：受理批写下、循环开始前被杀，重开后运行 interrupted，重发同一个 commandId 得第一次的值", async () => {

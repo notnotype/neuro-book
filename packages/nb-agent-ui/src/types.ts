@@ -93,6 +93,11 @@ export type UserMessageView = {
     author?: {label: Text; icon: string};
     /** 乐观消息前面还有几条别的发出者的话先跑（合并留着的话发出的那一条）；视图写“前面还有 N 条”。 */
     ahead?: number;
+    /**
+     * 这条消息是接着跑的那次运行（出错、被停止、被进程重启打断之后继续）开出的第一条：它与上一次运行结束之间隔了多久（毫秒）。
+     * 轮用时把它扣掉，空档不是运行自己跑的时间（ui/agent-conversation-view.md 验收 56）。只有转录器给，宿主不必填。
+     */
+    idleBeforeMs?: number;
 };
 
 /**
@@ -133,6 +138,11 @@ export type AssistantMessageView = {
      * 打节拍时给同一个对象，否则这一轮每次都重新整理。
      */
     annotations?: readonly MessageAnnotationView[];
+    /**
+     * 这条消息是接着跑的那次运行（出错、被停止、被进程重启打断之后继续）开出的第一条：它与上一次运行结束之间隔了多久（毫秒）。
+     * 轮用时把它扣掉，空档不是运行自己跑的时间（ui/agent-conversation-view.md 验收 56）。只有转录器给，宿主不必填。
+     */
+    idleBeforeMs?: number;
 };
 
 /** `reloaded`、`context_cleared`：重取开场、清空上下文的线（ui/agent-conversation-view.md 的“消息”），没有正文。 */
@@ -172,6 +182,8 @@ export type SystemMessageView = {
     modelVisible?: boolean;
     /** `source` 是 `compaction` 时的详情；没有时分隔线只有摘要。 */
     compaction?: CompactionView;
+    /** 系统消息不带运行间空档；只为让 `MessageView` 的各成员都能读 `idleBeforeMs`。 */
+    idleBeforeMs?: never;
 };
 
 export type ErrorMessageView = {
@@ -181,6 +193,11 @@ export type ErrorMessageView = {
     /** 用户可读的错误说明；适配器给的是本包目录的引用，宿主也可以给自己的文字。 */
     message: Text;
     retryable: boolean;
+    /**
+     * 这条消息是接着跑的那次运行（出错、被停止、被进程重启打断之后继续）开出的第一条：它与上一次运行结束之间隔了多久（毫秒）。
+     * 轮用时把它扣掉，空档不是运行自己跑的时间（ui/agent-conversation-view.md 验收 56）。只有转录器给，宿主不必填。
+     */
+    idleBeforeMs?: number;
 };
 
 export type MessageView = UserMessageView | AssistantMessageView | SystemMessageView | ErrorMessageView;

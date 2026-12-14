@@ -5,12 +5,14 @@
 
 import {afterAll, beforeAll, describe, expect, test} from "bun:test";
 import {rm} from "node:fs/promises";
+import {dirname, join} from "node:path";
+import {fileURLToPath} from "node:url";
 
 import {closeSession, conv, defineExtension, defineProfile, ext} from "@notnotype/nb-harness/kernel";
 import type {AnyProfile, ApproveHook, CompactionMethodImpl, Frame, SessionApi, ToolContext} from "@notnotype/nb-harness/kernel/contracts";
 import {noContinueCodes} from "@notnotype/nb-harness/kernel/codes";
 import {loopGuard} from "@notnotype/nb-harness/kit/guards";
-import {createTestSession} from "@notnotype/nb-harness/kernel/testing";
+import {blockingTool, createTestClock, createTestSession} from "@notnotype/nb-harness/kernel/testing";
 import type {TestSession, TestTool} from "@notnotype/nb-harness/kernel/testing";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
@@ -835,12 +837,12 @@ describe("回复出自哪次请求", () => {
 
 describe("缓冲区的发出者与乐观消息（harness/runtime.md 输出 103、110）", () => {
     test("宿主放行出来先跑的话还排着时，乐观消息标前面还有几条；宿主的话按 authorOf 画", async () => {
-        let started!: () => void;
-        const running = new Promise<void>((resolve) => (started = resolve));
+        let toolStarted!: () => void;
+        const running = new Promise<void>((resolve) => (toolStarted = resolve));
         let open!: () => void;
         const released = new Promise<void>((resolve) => (open = resolve));
         await using session = await createTestSession({tools: [{id: "lab.block", execute: async () => {
-            started();
+            toolStarted();
             await released;
             return "好了";
         }}]});
@@ -1440,5 +1442,144 @@ describe("对照：界面给继续 ⇔ 内核 start 能接着跑（t35）", () =
         if (!started.ok) throw new Error(started.code);
         expect((await session.raw.waitRun(started.value.runId)).error).toMatchObject({code: "tool-call-loop"});
         expect(session.model.requests).toHaveLength(requests);
+    });
+});
+
+// docs/specs/agent/conversation.md 验收 26、ui/agent-conversation-view.md 验收 56：接着跑的那次运行开出的第一条消息带着两次运行之间的空档
+// （`idleBeforeMs`），轮用时据此扣除。三条路径都用真内核；跟着帧的与按路径重建的结果一样（`expectConsistent`）。
+describe("续跑的运行间空档（idleBeforeMs）", () => {
+    let root = "";
+    beforeAll(async () => {
+        root = await createTestTmpRoot("nb-agent-ui", "idle-gap");
+    });
+    afterAll(async () => {
+        if (root !== "") await rm(root, {recursive: true, force: true});
+    });
+
+    /** 一条消息一个空档；没有带的写 0。 */
+    const idles = (transcript: KernelTranscript) => transcript.messages().map((message) => [message.kind, message.idleBeforeMs ?? 0] as const);
+    const carried = (transcript: KernelTranscript) => transcript.messages().filter((message) => message.idleBeforeMs !== undefined);
+
+    test("出错后继续：第一条回复带出错与继续之间的空档，出错的那次运行里的消息不带", async () => {
+        await using session = await createTestSession();
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script({fail: "network", message: "503"});
+        await session.raw.waitRun(await send(session, "问"));
+        await session.clock.advance(600_000);
+        session.model.script("接着答");
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok) throw new Error(started.code);
+        await session.raw.waitRun(started.value.runId);
+        stop();
+        expect(carried(transcript).map((message) => [message.kind, message.idleBeforeMs])).toEqual([["assistant", 600_000]]);
+        expect(idles(transcript).filter(([, idle]) => idle !== 0)).toHaveLength(1);
+        await expectConsistent(session, transcript);
+    });
+
+    test("停止后继续：空档从停止收口起算", async () => {
+        const block = blockingTool();
+        await using session = await createTestSession({tools: [block.tool]});
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script({tools: [{tool: "lab.block"}]});
+        const runId = await send(session, "写");
+        await block.started;
+        const aborting = session.raw.abort({commandId: id()});
+        block.release();
+        await aborting;
+        await session.raw.waitRun(runId);
+        await session.clock.advance(300_000);
+        session.model.script("接着答");
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok) throw new Error(started.code);
+        await session.raw.waitRun(started.value.runId);
+        stop();
+        expect(carried(transcript).map((message) => [message.kind, message.idleBeforeMs])).toEqual([["assistant", 300_000]]);
+        await expectConsistent(session, transcript);
+    });
+
+    test("出错之后用户打了新话（新的一轮）：不挂空档，用时不会多扣；正常结束后的新话也不挂", async () => {
+        await using session = await createTestSession();
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script({fail: "network", message: "503"});
+        await session.raw.waitRun(await send(session, "问"));
+        await session.clock.advance(600_000);
+        session.model.script("新话的回复");
+        await session.raw.waitRun(await send(session, "换个问题"));
+        await session.clock.advance(60_000);
+        session.model.script("第三句的回复");
+        await session.raw.waitRun(await send(session, "再问"));
+        stop();
+        expect(carried(transcript)).toEqual([]);
+        await expectConsistent(session, transcript);
+    });
+
+    /** nb-harness 的崩溃夹具（子进程停在工具执行中，父进程 `kill -9`）；与 `control.test.ts` 的“崩溃与恢复”同一个夹具。 */
+    const fixture = join(dirname(fileURLToPath(import.meta.resolve("@notnotype/nb-harness/package.json"))), "tests/kernel/fixtures/crash-session.ts");
+    async function crash(dirName: string): Promise<{store: {root: string}; open: string}> {
+        const dir = join(root, dirName);
+        const child = Bun.spawn(["bun", fixture, dir, "in-tool"], {stdout: "pipe", stderr: "inherit"});
+        try {
+            const reader = child.stdout.getReader();
+            let text = "";
+            while (!text.includes("\n")) {
+                const {value, done} = await reader.read();
+                if (done) throw new Error(`the child exited before announcing: ${text}`);
+                text += new TextDecoder().decode(value);
+            }
+            const [what, sessionId] = text.trim().split(" ");
+            expect(what).toBe("started");
+            return {store: {root: dir}, open: sessionId!};
+        } finally {
+            child.kill(9);
+            await child.exited;
+        }
+    }
+
+    test("进程被 kill -9 之后重开再继续：空档从崩溃前最后一个事件起算，不从重开补写的收口批起算", async () => {
+        // 子进程的时钟没走，崩溃前所有事件的时间都是起点；父进程先推进再重开，补写的整批事件都是重开那一刻。
+        const clock = createTestClock();
+        const crashedAt = clock.now();
+        const crashed = await crash("kill-9");
+        await clock.advance(600_000);
+        await using session = await createTestSession({...crashed, clock, tools: [{id: "lab.block", execute: () => "x"}, {id: "lab.never", execute: () => "y"}]});
+        const {transcript, stop} = await follow(session.raw);
+        expect(transcript.continuable()).toBe("interrupted");
+        await clock.advance(100_000);
+        session.model.script("接着答");
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok) throw new Error(started.code);
+        await session.raw.waitRun(started.value.runId);
+        stop();
+        const [first, ...rest] = carried(transcript);
+        expect(rest).toEqual([]);
+        // 取到重开时刻的话是 100_000；取崩溃前最后一个事件是 700_000。
+        expect({kind: first?.kind, idle: first?.idleBeforeMs}).toEqual({kind: "assistant", idle: 700_000});
+        expect(first!.timestamp - crashedAt).toBe(700_000);
+        await expectConsistent(session, transcript);
+    });
+
+    test("优雅关闭（closeSession）后重开再继续：关闭时在跑的运行以 aborted 收口（不是 interrupted），收口时间就是关闭那一刻，工具等待的那段算运行自己的时间，空档只算关闭之后", async () => {
+        // 关闭会话时要中止正在执行的工具：这个工具听中止信号，不像 blockingTool 那样等放行。
+        let toolStarted!: () => void;
+        const running = new Promise<void>((resolve) => (toolStarted = resolve));
+        const waiting: TestTool = {id: "lab.block", execute: (_args, context) => new Promise<string>((_resolve, reject) => {
+            toolStarted();
+            context.signal.addEventListener("abort", () => reject(new Error("aborted")), {once: true});
+        })};
+        await using session = await createTestSession({tools: [waiting]});
+        session.model.script({tools: [{tool: "lab.block"}]});
+        void send(session, "写");
+        await running;
+        await session.clock.advance(120_000);
+        await session.reopen();
+        const {transcript, stop} = await follow(session.raw);
+        await session.clock.advance(10_000);
+        session.model.script("接着答");
+        const started = await session.raw.start({commandId: id()});
+        if (!started.ok) throw new Error(started.code);
+        await session.raw.waitRun(started.value.runId);
+        stop();
+        expect(carried(transcript).map((message) => [message.kind, message.idleBeforeMs])).toEqual([["assistant", 10_000]]);
+        await expectConsistent(session, transcript);
     });
 });
