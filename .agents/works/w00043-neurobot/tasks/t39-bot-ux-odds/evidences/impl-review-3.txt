@@ -1,0 +1,96 @@
+实现审查 3（w00043 t39 第三段，范围 59926288a..d3ef3df26，HEAD 9299a4d20；合并只带进 Spec 与 Task 记录文档，与这 11 个提交没有语义冲突，且 packages 内已无 idleBeforeMs、pendingIdleMs、lastChatEndedAt 残留）。实验在 /tmp/w00043-t39/review3/scratch/，变异在 scratch/mut（nb-agent-ui 的拷贝），实现 worktree 没有改动，主会话的 test:affected 没有被打扰。
+
+========== 发现 1 ==========
+严重程度：重要
+类别：用时 / 边界（口径不一致，且“等价变异”的结论不成立）
+位置：packages/nb-agent-ui/src/kernel-transcript.ts:834-839（runEnded 对每种运行都记区间，commit e554156bf 删了只压缩的特例）；/tmp/w00043-t39/mutations-4.txt 的 M10
+现象：手动压缩夹在“出错 -> 继续”之间时，压缩运行自己的时间被算进这一轮的用时；同一次压缩放在“已完成的回复”之后则不算。
+为什么是问题：分轮只在普通用户消息与 custom 插入消息处切组，压缩分隔线（source=compaction）不切组，所以“出错、压缩、继续”仍是同一组，[起点, 终点] 把压缩区间包进去了。M10 说“压缩运行的区间落在两轮之间、不与已有轮次相交”，这对完成后压缩成立，对出错后压缩不成立；变异无用例红是因为没有这个用例，不是等价。出错后压缩再继续是常见处理（上下文超限类错误），压缩一次的摘要请求可达几十秒。
+如何核实（scratch/e2.test.ts、e6.test.ts，真内核，工具与压缩方法各推时钟 30 秒）：
+- 第二轮：用户 0s、工具 30s 后出错；空闲到 630s；手动压缩 630-660s；空闲到 960s；继续再跑工具 960-990s。区间 [[0,30],[630,660],[960,990]]，轮用时 90s；若压缩不算，应是 60s（旧版按空档扣是 60s）。
+- 对照：完成的一轮后手动压缩 30-60s，轮用时 30s，压缩不算。
+- 把 mut 拷贝里压缩运行的区间不记（compactRun 时只清 spanFrom），nb-agent-ui 的 kernel-transcript.test.ts 与 conversation-turns.test.ts 共 176 条全过：没有用例钉住任何一种口径。
+建议改法：先定口径。若“压缩不算运行时间”（与完成后压缩一致、与旧版一致），runEnded 里 compactRun 时只清 spanFrom 不 push，并补一条出错-压缩-继续的真内核用例（数字 60s）；若算，就在 Spec 验收 56 写明，并改掉 M10 的结论。
+
+========== 发现 2 ==========
+严重程度：重要
+类别：测试（存活的变异）
+位置：packages/nb-agent-ui/src/kernel-transcript.test.ts 的“回退到运行中途后接着跑”（约 1606 行起）；被测代码 kernel-transcript.ts:650-657（notePath 里按 runResumed 断开）
+现象：以下两个变异在 scratch/mut 里应用后，kernel-transcript.test.ts 与 conversation-turns.test.ts 的 176 条仍全过：
+- MA：去掉 `item.runId === openRun!.runId`（别的运行的 runResumed 也会在这次运行里断开）。
+- MH：去掉 `item.at > runLastAt`（已经用过的 runResumed 之后每个路径事件都会再断一次）。
+为什么是问题：MH 在真实数字上差很多。scratch/e5.test.ts：两轮对话，回退到工具之后（暂停前这次运行跑了 5s），空闲 600s，接着跑时再走两步各 5s 的工具再答。原代码轮用时 [0, 15]（5 + 10）；MH 变异下是 [0, 75]，区间表里堆着 14 段互相重叠的区间。现有用例接着跑的那次运行没有任何耗时（脚本是纯文字回复，接着跑之后所有事件同一时刻），重复断开只多出零长区间，数值看不出来。这正是第二轮发现 4 的修正路径，又靠没有数值的用例过关。
+如何核实：cd scratch/mut/packages/nb-agent-ui，sed 去掉上述条件，bun test src/kernel-transcript.test.ts src/conversation-turns.test.ts，结果 176 pass；SRC=<mut 的 src> bun test scratch/e5.test.ts 得 [0,75]。已恢复 mut 拷贝（未动实现 worktree）。
+建议改法：把该用例接着跑的脚本换成带 working 工具的多步（working, working, "重答二"），期望 [0, 3*WORK_MS]；MA 需要同一会话里两次不同运行都回退过的用例（或把 runId 过滤改成 resumes 按运行存的 Map，从结构上去掉这个变异）。
+
+========== 发现 3 ==========
+严重程度：建议
+类别：性能 / 重算范围
+位置：packages/nb-agent-ui/src/conversation-turns.ts:785-792（runningTime 对全部区间求和）；packages/nb-agent-ui/src/vue/stream/AgentConversationTurn.vue:56-64（每个轮组件的 turn 计算依赖整份 runSpans）；消息列表没有虚拟化（nb-agent-ui/src/vue 下只有 AgentSessionTree 提到 virtual）
+现象：每个轮的用时要遍历全部 S 个区间，复杂度 轮数 N × S；而且 runSpans 数组每次运行开始与收口都换引用（开着的那段变成收口的），所有已挂载的轮组件都重新 buildTurn，而不只是最新一轮。改前非最新轮的 now 是 0、消息没变，不会重算。
+为什么是问题：长期运行的 bot 会话（定时唤醒，每天多次）N 与 S 都会到上千。
+如何核实（scratch/bench.test.ts，纯 buildTurns，不含 Vue 与 DOM）：3000 轮、每轮一次运行，buildTurns 723ms，不给 runSpans 是 186ms，区间求和单项占约 540ms。也就是 3000 次运行的会话里，每次运行开始与结束都有一次几百毫秒的主线程重算（页面上的实际耗时没有量，只量了函数）。300 轮量级可忽略。
+建议改法：区间按时间升序，轮组件里只取与本组 [起点, 终点] 相交的几段（二分或线性过滤）并做浅比较，没变就沿用原数组，这样老的轮不随新运行重算；或者把用时从 buildTurn 里拆成单独的 computed。不急，量级大时再做。
+
+========== 发现 4 ==========
+严重程度：建议
+类别：边界（暂停期间写下的路径事件延长“在跑”的区间）
+位置：packages/nb-agent-ui/src/kernel-transcript.ts:644-662（notePath 对所有路径事件更新 runLastAt）；内核说明 nb-harness/src/kernel/dispatch/core.ts:60、119（暂停期间内核与扩展也可能写路径事件：extensionFailed、reactionLimit、扩展对 leafChanged 的反应、setState）
+现象：回退到运行中途后，暂停的这一段不在跑；但暂停期间如果写了一条路径事件（tree.test.ts:217 就是这种用例：扩展对 leafChanged 记一笔），它把 runLastAt 推到暂停里面，接着跑那一刻断开时，区间 to 取的是这条事件的时间，暂停的前半段被算进用时。
+如何核实（scratch/e4.test.ts：真内核事件，回退 5s 之后插入一条时间在 300s 的路径事件，再 start；该事件是我手工插的，没有用真扩展，所以只算“按内核文档推出来”）：用时 [0, 5s] 变成 [0, 300s]；区间 [[0,5],[605,605]] 变成 [[0,300],[605,605]]。
+为什么只记建议：产品里的内置扩展没有一个对 leafChanged 起反应（packages 里除 nb-harness 内核与转录器外没有 leafChanged 的服务端用法），第三方扩展才会触发。
+建议改法：断开点取 `leafChanged` 的时间而不是路径事件：leafChanged 是会话级事件，转录器在 applyEvent 收到时可以记，与 runResumed 一样不进路径；或者记为已知限制写进 Spec 验收 56 的说明。
+
+========== 发现 5 ==========
+严重程度：建议
+类别：重连兜底 / 竞态（从代码推断，未跑页面）
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:700-702（refreshAfterResync 只在读到空闲时清标记）、726-733（clearedUserWords 只看 clearing.size > 0 与队列里这条话没有 by）
+现象：本窗口 A 点“停止并清空”后受理帧丢了，断线期间另一个窗口 B 给同一个会话开了新运行 R2；A 重连重取读到的是运行中，标记不清；R2 之后被 B 点“停止并清空”，B 的话在 A 的转录器里也是没有 `by` 的用户话，`inputRemoved{aborted}` 帧到 A，clearedUserWords 把 B 的话接进 A 的草稿。这正是 fix-1 要防的误还话，只是窗口少了“空闲”这个前提。
+为什么是问题：新增的兜底把“重取读到空闲”当成“A 点的清空已了结”的代理；其实“已了结”的真判据是 A 点的那次 abort 要停的那次运行已经结束，而不是现在有没有运行。
+如何核实：需要两个窗口加断线，未做；逻辑在上面两个函数。运行中重连保留标记的用例（session-host.test.ts 新用例第一段）覆盖的是同一次运行仍在“停止进行中”的情形，覆盖不到换了运行的情形。
+建议改法：标记存点击时的运行起点（run.startedAt 或 abort 结果的 runId），重连重取后“空闲，或运行起点变了”就清。几行，不需要新机制。边角场景，也可以只在 Spec 49 的已知限制里再补半句。
+
+========== 发现 6 ==========
+严重程度：建议
+类别：资源管理器“开着的”/ 已判过的会话反复 pending
+位置：packages/neuro-book/src/plugins/agent/web/session-host.ts:2726-2733（ownedTree）；plugin.ts:496-505（childIds 只记“是不是子会话”，不记判出来的结果）
+现象：每次 open(id) 都新建一份 Current，ancestors 为空、ancestorsRead 为 false；已知是子会话（childIds 有它）的会话，不管之前是不是已经判过“没有归属”，载入期间都是 "pending"，资源管理器先不列，载入完成才出现。plugin 级的 ownerTable 里这个会话的归属明明已是 null，但“树根有没有归属”只能靠祖先链，没有缓存。
+如何核实：读代码即可：owner 取 `owners.known(id)`（null），ancestorsRead 初值 false，走到最后一行返回 "pending"。新用例（session-host.test.ts 约 3500 行）用的是新建的归属表，没有覆盖“同一个插件里第二次打开”。
+为什么是问题：不会永远 pending（loading 在 snapshot、路径读完后一定落下，失败路径都置了 failed，我逐条看了 1290-1385 行），所以不是卡死；影响是普通会话的子会话每次重新打开（切回、重新挂载、换位置）行都晚出现一个载入时长，且“跟随”要等它。对要避免的“有归属的树先列出来又收起”这个目标，已经判出结果的会话不需要再藏。
+建议改法：plugin 级再记一份“这个会话的树根有没有归属”的判定（祖先读到时写入；归属建会话时定下不会变，同 ownerTable 的理由），ownedTree 在 pending 之前先查它。几行；或者接受现状、在 Spec 72 写明“已知是子会话的会话重新打开时先不列到载入完成”。
+
+========== 发现 7 ==========
+严重程度：建议
+类别：跟随 / 悬挂目标
+位置：packages/neuro-book/src/plugins/explorer/web/controller.ts:884-892（followRow 在 pending 时 return，不清 followPending）
+现象：pending 判出“有归属”时，该会话从 open() 里整条消失，但它本来就不在 opened 里，行表没有变化，watch(rows) 不会触发 follow；followPending 一直挂着，直到下一次 busy、roots 或 rows 变化才被 followRow 放下。注释写“下次行表变化时放下”，是承认的。
+为什么是问题：挂着期间没有可见后果（当前对话换了会被覆盖）；风险是挂着的会话 id 之后若出现在行表里（“全部”按页加载到它）会被当作跟随目标展开并滚过去，用户没有要求。有归属的会话树在“全部”里是否列出我没有查，所以只记建议。
+如何核实：新用例 mounted.test.ts 约 455 行只覆盖 pending 判成普通会话那一支，没有“判成有归属、之后行表变化”这一支。
+建议改法：followRow 里 pending 变回非 pending 时（watch list.pending(current) 或把 pending 放进 rows 的依赖）统一再跑一次 follow，让它在判完那一刻放下；补一个“判成有归属后 followPending 被放下”的用例（看 scrollRequest 不动、此后行表变化也不滚）。
+
+========== 发现 8 ==========
+严重程度：建议
+类别：文案残留 / Spec 与实现不一致
+位置：
+- packages/neuro-book/src/plugins/lab/web/fixtures/prompt-scene/scenes.ts:78（Lab 场景占位文字“……按回车发送，排队的话会一起放出去”）
+- docs/specs/agent/conversation.md 输出 48（主工作区 master，仍写 planned“空闲时发的”）；实现与新测试用的是“空闲时加的”“Added while idle”
+- docs/specs/ui/agent-conversation-view.md 验收 56（仍写“扣后不小于 0”，且没有两条已知限制）；第 278 行的已知限制只有“被中断的运行在最后一个事件之后不计”
+现象：
+1) 同一句占位文字在 nb-agent-ui 的 Lab 目录（fixtures/nb-agent-ui/index.ts:257）已改成“待发消息会一起放出去”，prompt-scene 里的同一句漏了。防遗漏测试只扫目录 JSON 与 composer.scenes.ts、view.scenes.ts 的 reason，扫不到它。其余残留（插话、排的、排队）我全仓搜了一遍：剩下的都在代码注释、测试名与测试数据、nb-harness 的 CHANGELOG 与服务端给模型看的工具描述（backend/subagents/tools.ts、jobs/tools.ts 的“插话”“排到下一轮”）里；工具描述是给模型的，不算用户可见，但与新叫法不一致，要不要统一由开发者定，这里不改。
+2) 转录器注释（kernel-transcript.ts:480）与测试注释（kernel-transcript.test.ts 约 1624）都写“已知限制（验收 56）”：回退后接着跑、重开的会话读不到 runResumed、暂停那段算进用时。Spec 里没有这一条（grep 暂停的运行、runResumed 在两份 Spec 里都是 0 处），注释指向了一个不存在的条目。测试还把这个结果当期望值钉住（[0, WORK_MS + 600_000]），以后真修了它会先让用例红。
+3) held.idle 的新词与 Spec 48 的 planned 词不同，晋升时要一起改。
+建议改法：prompt-scene 那句改成与 nb-agent-ui 一致；把 1) 的词表测试扩到整个 lab/web/fixtures 目录（按“排队的话”这类短语扫字符串字面量）；Spec 56 改成“按各次运行在跑的区间求交集”，补上两条已知限制（暂停那段、重开读不到 runResumed），并去掉“扣后不小于 0”；Spec 48 改词；测试里钉限制的断言加一句“限制被修掉时这里应改成 WORK_MS”或干脆不断言。
+
+========== 汇总 ==========
+有效发现：8 条（阻断 0、重要 2、建议 6）。重要：发现 1（压缩运行夹在出错与继续之间被算进用时，“等价变异”的结论不成立）、发现 2（两个变异存活，其中一个让轮用时 15s 变 75s，现有用例没有数值可比）。建议：发现 3（N×S 求和与全部轮重算，3000 轮量级几百毫秒）、4（暂停期间的路径事件延长区间）、5（重连兜底在别的窗口开了新运行时误留标记）、6（已判过的子会话每次打开都 pending）、7（跟随目标在判成有归属后悬挂）、8（文案与 Spec 残留）。
+
+未发现问题的方面：
+- 第二轮的四个反例（中间插系统提醒、续跑后第一条回复落盘前、继续后马上又停、回退后接着跑）在新做法下数字都对，各有真内核用例，并有变异检查；我另外验证了回退接着跑在“带工具的接着跑”下为 [0,15]（5 + 10），与期望一致。
+- 区间重叠：时钟回拨时各次运行的区间可以互相重叠，但求交集之和按“每次运行自己的时长”算，结果不变，不是问题；运行重建（applyPath）后区间与路径一致，resumes 跨重建保留，直播中与重取后的结果一致（e1.test.ts 的 resumed live 与重建，数字相同）；只在“全新打开”读不到 runResumed，这是已承认的限制（见发现 8）。
+- 收口批里只有 runEnded、只有 runStarted 就被打断的运行：to 取运行起点，区间零长，偏小不偏大，符合设计。
+- 空闲很久后继续：now 偏旧时每段取 max(0, ...)，不会出负数；比旧版（now - 起点 - 空档）更稳。
+- pending 不会永远停住：loading 在 snapshot 与路径都读完后落下，订阅失败、快照失败、路径失败、会话头读不到都先置 failed，祖先读失败走回 undefined；祖先被删或会话不属于任何树时 ancestorsRead 为真、归属为 null，返回 false。
+- 重连兜底：运行中重连不清；读到空闲才清；快照失败时转录器状态不是空闲所以不清；Spec 49 已把“重连期间帧丢了不还话”列为已知限制，所以清掉标记后话不还输入框是文档内的行为。
+- 文案：目录 JSON（zh-CN、en-US 两个目录）与 nb-agent-ui 的两个目录里没有“插话”“排的”“排队”“排着”“留着的话”“Follow-up”残留；Lab 的 composer.scenes.ts、view.scenes.ts 的英文原因与真实目录一致。
+
+留着的进程：没有（我没有起任何后台命令、开发服务或 e2e）；实现 worktree 的 status 开始与结束时都是干净的；变异只在 /tmp/w00043-t39/review3/scratch/mut 的拷贝里做，已恢复。
