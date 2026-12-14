@@ -59,7 +59,7 @@ import {withLegacyCompanion} from "./backend/testing/legacy-companion";
 import type {BotRecord, BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
 import type zhCN from "./locales/zh-CN.json";
-import {BOTS_PLUGIN, botsContract, COMPANION_PROFILE, DEFAULT_PRESET, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, presetAvatarUrl} from "./shared/contracts";
+import {BOTS_PLUGIN, botsContract, COMPANION_PROFILE, DEFAULT_PRESET, GENERAL_PROFILE, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, presetAvatarUrl} from "./shared/contracts";
 import type {BotItem} from "./shared/contracts";
 import {orderContacts} from "nbook/plugins/agent/web/contact-order";
 import {gatedProvider} from "nbook/plugins/agent/web/owner-providers";
@@ -2820,6 +2820,73 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
                 expect(system).toContain("docs://agent/addresses.md");
                 expect(system).toContain("session://");
             }
+        });
+    });
+
+    describe("通用助手岗位（bots.md 输出 30、31、验收 15 的岗位部分）", () => {
+        const systemOf = async (session: SessionApi): Promise<string> => (await session.preview()).request.system.map((block) => (block as {text?: string}).text ?? "").join("");
+        /** 写作与星璃的词：通用助手的系统块里一个都不能有。 */
+        const WRITING_WORDS = ["写作助手", "Master", "章节", "设定", "大纲", "小说", "书的文件"];
+
+        test("bots 输出 30：声明：显示名“通用助手”、有描述与图标、不设 hidden；子代理与 Skill 白名单同星璃；没有表情包白名单；工具与星璃相同", async () => {
+            const {w} = await botWith({});
+            const profiles = w.service.profiles();
+            const general = profiles.find((profile) => profile.key === GENERAL_PROFILE);
+            const companion = profiles.find((profile) => profile.key === COMPANION_PROFILE);
+            expect(general).toMatchObject({status: "ok", name: "通用助手", icon: "i-lucide-messages-square"});
+            expect(general?.description).toBeTruthy();
+            expect(general?.hidden ?? false).toBe(false);
+            expect(general?.agents).toEqual({allowed: ["nbook.agent.adhoc"], recommended: ["nbook.agent.adhoc"]});
+            expect(general?.skills).toEqual({allowed: "all"});
+            expect(general?.stickers).toBeUndefined();
+            expect(general?.tools).toEqual(companion?.tools);
+            expect(general?.referencedExtensions).toEqual(companion?.referencedExtensions);
+        });
+
+        test("bots 输出 31：星璃与通用助手各声明三条起手式（只有中文）；给星璃加起手式没有换提示词，岗位 VERSION 仍是 4", async () => {
+            const {w} = await botWith({});
+            const profiles = w.service.profiles();
+            const starters = (key: string) => profiles.find((profile) => profile.key === key)?.starters;
+            expect(starters(COMPANION_PROFILE)).toEqual([
+                {icon: "i-lucide-message-circle", text: "今天过得怎么样？随便聊聊吧。"},
+                {icon: "i-lucide-book-open", text: "我在写一本新书，先听我讲讲它是什么样的，再问我几个问题。"},
+                {icon: "i-lucide-bookmark", text: "以后聊天时请记住：我写东西更喜欢克制、不啰嗦的文风。"},
+            ]);
+            expect(starters(GENERAL_PROFILE)).toEqual([
+                {icon: "i-lucide-list-checks", text: "帮我把脑子里零散的想法理成条理清楚的几点。"},
+                {icon: "i-lucide-compass", text: "我想了解一个我不熟悉的领域，先帮我列一份入门路线。"},
+                {icon: "i-lucide-mail", text: "帮我起草一封语气得体的邮件，我告诉你要说什么。"},
+            ]);
+            const created = await w.service.create({profile: COMPANION_PROFILE});
+            if (!created.ok) throw new Error(created.code);
+            const manifest = ((await created.value.log({afterSeq: 0, limit: 5000})).events.find((event) => event.type === "profileChanged")?.data as {manifest: Array<{id: string; version: string}>}).manifest;
+            expect(manifest.find((item) => item.id === COMPANION_PROFILE)?.version).toBe("4");
+        });
+
+        test("bots 输出 30、验收 15（岗位部分）：系统块不自称写作助手、没有写作的词；没有主项目与有主项目各一种 ROLE；规矩节（addresses）在；星璃的系统块没有受影响；没有 slot-unplaced", async () => {
+            const {w} = await botWith({});
+            const free = await w.service.create({profile: GENERAL_PROFILE});
+            const book = await w.service.create({profile: GENERAL_PROFILE, project: "book-1"});
+            if (!free.ok || !book.ok) throw new Error("create failed");
+            const loose = await systemOf(free.value);
+            const project = await systemOf(book.value);
+            for (const system of [loose, project]) {
+                for (const word of WRITING_WORDS) expect(system, word).not.toContain(word);
+                for (const tag of ["role", "work", "addresses"]) expect(system).toContain(`<${tag}>`);
+                expect(system).toContain("docs://agent/addresses.md");
+                expect(system).toContain("用户");
+            }
+            expect(loose).toContain("没有 project://");
+            expect(loose).not.toContain("项目的文件在 project://");
+            expect(project).toContain("项目的文件在 project://");
+            expect(project).not.toContain("没有 project://");
+            expect((await free.value.preview()).diagnostics.filter((item) => item.code === "slot-unplaced")).toEqual([]);
+            // 星璃的提示词照旧：写作段与称呼都还在。
+            const lyra = await w.service.create({profile: COMPANION_PROFILE, project: "book-1"});
+            if (!lyra.ok) throw new Error(lyra.code);
+            const lyraSystem = await systemOf(lyra.value);
+            expect(lyraSystem).toContain("<writing>");
+            expect(lyraSystem).toContain("Master");
         });
     });
 

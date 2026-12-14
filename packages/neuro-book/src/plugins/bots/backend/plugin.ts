@@ -36,6 +36,7 @@ import {PresetTable} from "./presets";
 import type {PresetLocator} from "./presets";
 import {BOTS_SCHEME, botsScheme} from "./scheme";
 import {AvatarWrites, createAvatarRoutes} from "./avatar";
+import {GENERAL, generalProfile} from "./general-profile";
 import {COMPANION, companionProfile} from "./profile";
 import {BotStore} from "./store";
 import {UnreadTracker} from "./unread";
@@ -76,11 +77,11 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
         entries: [defineEntry({
             id: "server",
             location: "server",
-            activationEvents: ["onStartup", COMPANION.activationEvent, MEMORY.activationEvent],
+            activationEvents: ["onStartup", COMPANION.activationEvent, GENERAL.activationEvent, MEMORY.activationEvent],
             dependencies: [{key: diagnosticsKey}, {key: stateRootKey}, {key: clockKey}, {key: storageKey}, {key: agentKey}, {key: workspaceFilesKey}, {key: pluginPackagesKey, required: false}],
             remoteProvides: [botsContract],
             receives: [PRESETS_POINT],
-            contributions: [COMPANION.contribution, {capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, {capability: SCHEMES_POINT, id: BOTS_SCHEME, declaration: {}}, MEMORY.contribution, MEMORY_LIMIT.contribution],
+            contributions: [COMPANION.contribution, GENERAL.contribution, {capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, {capability: SCHEMES_POINT, id: BOTS_SCHEME, declaration: {}}, MEMORY.contribution, MEMORY_LIMIT.contribution],
             activate: async (context) => {
                 const diagnostics = context.services.require(diagnosticsKey);
                 const record = (level: "info" | "warn", code: string, message: string, data?: Readonly<Record<string, unknown>>): void => {
@@ -159,7 +160,7 @@ export function createBotsBackendPlugin(locateBuiltin: () => string | null = loc
                 });
                 return {
                     contributions: {
-                        [PROFILES_POINT]: {[COMPANION.contribution.id]: companionProfile({persona: lyraPersona})},
+                        [PROFILES_POINT]: {[COMPANION.contribution.id]: companionProfile({persona: lyraPersona}), [GENERAL.contribution.id]: generalProfile()},
                         [EXTENSIONS_POINT]: {[MEMORY_EXTENSION]: memoryExtension({files, report, fingerprints}), [MEMORY_LIMIT_EXTENSION]: memoryLimitExtension({files, report})},
                         [HTTP_ROUTES_POINT]: {[descriptor.id]: createAvatarRoutes({
                             root,
