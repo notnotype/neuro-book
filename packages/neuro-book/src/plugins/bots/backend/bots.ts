@@ -183,8 +183,8 @@ export class BotService {
 
     /** 此刻可用的预设（bots.md 输出 20）：现取，不等后台任务。 */
     presets(): PresetItem[] {
-        // 缺省预设第一，其余内置预设（本插件交出的）次之，第三方最后；各组内保持 `list()` 的次序（插件 id、预设 id）。
-        const rank = (preset: {readonly id: string; readonly plugin: string}): number => (preset.id === DEFAULT_PRESET ? 0 : preset.plugin === BOTS_PLUGIN ? 1 : 2);
+        // 缺省预设（本插件的 DEFAULT_PRESET，与 plugin.ts 的 start 判断一致）第一，其余内置预设（本插件交出的）次之，第三方最后；各组内保持 `list()` 的次序（插件 id、预设 id）。
+        const rank = (preset: {readonly id: string; readonly plugin: string}): number => (preset.plugin === BOTS_PLUGIN && preset.id === DEFAULT_PRESET ? 0 : preset.plugin === BOTS_PLUGIN ? 1 : 2);
         return this.options.presets.list()
             .map((preset, index) => ({preset, index}))
             .sort((a, b) => rank(a.preset) - rank(b.preset) || a.index - b.index)
