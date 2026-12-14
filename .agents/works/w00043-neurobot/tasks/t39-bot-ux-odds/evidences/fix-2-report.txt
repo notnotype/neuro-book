@@ -1,0 +1,58 @@
+# w00043 t39 第二段审查修正（fix-2）
+
+coder（Sonnet）按 impl-review-2-disposition.txt 修正，提交 59926288a..d3ef3df26。coder 在写交回报告前因连接错误退出，本记录由主会话按提交与变异记录整理。
+
+## 提交
+- 41d5fa9ff fix(agent-ui): 续跑的轮用时按各次运行在跑的区间求交集，替换挂在消息上的空档
+- e554156bf refactor(agent-ui): 运行区间不再给只压缩的运行开特例
+- fa6038f67 fix(agent): 已知是子会话、祖先还没读到时资源管理器先不列，读到后再定
+- 768f3eed8 test(agent): ownedTree 的 pending 用例不让会话头标子会话，确保后代清单这条路被覆盖
+- b9841723e test(agent): ownedTree 不知道是子会话时祖先没读到仍是 undefined
+- 21fa3d573 fix(agent): 补充说明英文改 Note、空闲时加的不读成已发出，防遗漏词表补“插话”“排的”，Lab 场景改用真实文案
+- e15ff1179 fix(agent): 重连重取读到空闲时清掉“停止并清空”的标记，兜住丢了的受理帧
+- d7d289c85 test(agent): 重连兜底用例改用停在工具里的运行，不依赖模型请求被取消的时序
+- 7f46af191 refactor(agent): 重连兜底不再依赖 refresh 的返回值
+- 9efe3bf38 test(agent): 暂停原因用例名跟上新词
+- d3ef3df26 test(e2e): bots-chat 补上 expandSection 的导入（浏览器测试类型检查报错）
+
+## 变异记录（原样）
+
+
+## 发现 1-4 结构改动（提交 41d5fa9ff，nb-agent-ui，kernel-transcript.test.ts 98 条 + conversation-turns.test.ts）
+- M1 被打断的运行取 runEnded 自己的时间（不取收口批之前的最后路径事件）：kill -9 用例红（1 红）
+- M2 runResumed 不在暂停处断开（resumedAt 分支永不成立）：回退后接着跑的用例红（1 红）
+- M3 runSpans 不含还在跑的一段：“运行中：第一条回复落盘之前”用例红（1 红）
+- M4 runSpans 每次交回新数组（去掉没变就沿用）：同一用例的引用断言红（1 红）
+- M5 求交时区间起点不取组起点（Math.max(span.from, start) 改 span.from）：conversation-turns 的“被插进来的消息切出的续接组”红（1 红）
+- M6 还在跑的区间 to 为 null 时取 0 不取无上界：运行中用时三条红（conversation-turns 两条加真内核一条）
+- M7 被停止的运行不记区间：停止后继续、开出消息前被停止、优雅关闭三条红
+- M8 出错、被停止的运行也取最后一个路径事件（不取 runEnded 自己的时间）：7 条红
+- M9 runResumed 的记录随重建清掉：回退用例红（同一个转录器重读路径结果变了）
+- M10 只压缩的运行不记区间（原有的特例）：无用例红，等价变异（压缩运行的区间落在两轮之间，不与已有轮次相交）；已删掉这个特例，不再有这条分支
+
+== 发现 5（子会话先不列）变异，提交 fa6038f67 / 768f3eed8 / 之后
+S5-1 ownedTree 不返回 "pending"（改 undefined）            -> session-host ownedTree 用例失败（杀死）
+S5-2 withoutOwnedTrees 不带 pending 标记                    -> conversation-focus 清单用例失败（杀死）
+S5-3 session-list 不过滤 pending                           -> session-list “标了 pending 的先不列”失败（杀死）
+S5-4 explorer controller followRow 不等 pending            -> mounted.test 跟随用例失败（杀死）
+S5-5 载入失败后仍报 pending（去掉 failed===null）          -> ownedTree 用例失败（杀死）
+S5-6 publishSubtree 不调 noteChildren                      -> 初次存活：用例里会话头一读完也标子会话，看不出后代清单这条路；
+     处理：用例的归属表加参数 headerMarksChild=false，pending 段只靠后代清单；重跑 -> 失败（杀死）
+S5-7 child 判断改恒真（所有载入中的会话都 pending）        -> 初次存活：没有“不知道是子会话”的载入中断言；
+     处理：加树根载入中 ownedTree 为 undefined 的断言；重跑 -> 失败（杀死）
+
+== 发现 6、7（词表与文案）变异，提交 21fa3d573
+W1 agent zh 目录 held.idle 改成含“插话”          -> 词表断言与新叫法断言都失败（杀死）
+W2 agent zh 目录 held.idle 改成含“排的”          -> 同上（杀死）
+W3 composer.scenes 英文原因回 "Sent when idle"    -> “Lab 场景英文原因是真实文字”失败（杀死）
+W4 view.scenes 英文原因回 "You stopped the turn" -> 同上（杀死）
+W5 nb-agent-ui en-US step.steer 回 "Follow-up note" -> 目录逐字对照用例失败（杀死）
+W6 nb-agent-ui zh-CN 目录含“插话”                 -> 词表断言失败（杀死）
+
+== 重连兜底（onResync 重取后空闲清“停止并清空”标记），用例改用停在工具里的运行后 15 遍 0 失败
+R1 不清标记                                      -> 失败（杀死）
+R2 清标记前不看空闲                              -> 失败（杀死：运行中重连时标记被清，收口后话没还回输入框，等待超时）
+R3 onResync 仍走原 refresh                       -> 失败（杀死）
+R4 refresh 返回值（快照失败时不判空闲）          -> 存活；等价：标记只在运行中点击时存在，快照失败时转录器是旧的、同样不会是空闲；
+     防御分支没有可达的失败场景，删掉返回值，保留简单写法
+（首版用例用挂在模型请求上的运行，约三分之一概率服务端取消请求后过早空闲、断言抖动，改用工具闸门后 15/15 通过。）
