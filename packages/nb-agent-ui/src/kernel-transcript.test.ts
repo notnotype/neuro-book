@@ -1502,6 +1502,39 @@ describe("续跑的运行间空档（runSpans 与轮用时）", () => {
         await expectConsistent(session, transcript);
     });
 
+    test("出错、手动压缩、继续：压缩不是这一轮在跑，用时只算两次对话运行各自的时间", async () => {
+        // 压缩分隔线不切轮，三段仍是同一组；压缩的摘要请求可以很久，不能被求交集时算进这一轮。
+        const clock = createTestClock();
+        const SLOW_MS = 30_000;
+        const slow: TestTool = {id: "lab.slow", execute: async () => {
+            await clock.advance(SLOW_MS);
+            return "做完";
+        }};
+        const slowSummary: CompactionMethodImpl = async (job) => {
+            await clock.advance(SLOW_MS);
+            return {method: job.method, firstKeptEntryId: null, replacement: "摘要", omitted: [], tokensBefore: job.tokens, tokensAfter: 1, details: {require: []}};
+        };
+        const profile = defineProfile({id: "lab.contrast", version: "1", name: "压缩", description: "压缩测试", system: "系统", compaction: {onThreshold: ["summarize"], onOverflow: ["summarize"]}}) as AnyProfile;
+        await using session = await createTestSession({clock, tools: [slow], profile, compaction: {methods: {summarize: slowSummary}}});
+        const {transcript, stop} = await follow(session.raw);
+        const slowStep = {tools: [{tool: "lab.slow"}]};
+        session.model.script(slowStep, {fail: "network", message: "503"});
+        await session.raw.waitRun(await send(session, "问"));
+        await clock.advance(600_000);
+        const compacted = await session.raw.compact({commandId: id()});
+        if (!compacted.ok) throw new Error(compacted.code);
+        if (compacted.value.runId !== undefined) await session.raw.waitRun(compacted.value.runId);
+        await clock.advance(300_000);
+        session.model.script(slowStep, "接着答");
+        await resume(session);
+        stop();
+        expect(splitIntoTurnGroups(transcript.messages() as MessageView[])).toHaveLength(1);
+        // 三次运行：对话、压缩、对话；压缩那次不记区间。
+        expect(transcript.runSpans()).toHaveLength(2);
+        expect(durations(transcript, clock.now())).toEqual([2 * SLOW_MS]);
+        await expectConsistent(session, transcript);
+    });
+
     test("停止后继续：两次运行各自跑的时间之和", async () => {
         const clock = createTestClock();
         await using session = await createTestSession({clock, tools: [worker(clock)]});
