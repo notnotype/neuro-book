@@ -22,6 +22,8 @@ export default {
         viewAll: "View all ({{total}})",
         starters: "Try these",
         startersHint: "Click to fill in",
+        withIdentity: "Say something to {{name}}, or try one of these",
+        plainIdentity: "Say something to {{name}}",
     },
     stream: {
         empty: "No messages yet",

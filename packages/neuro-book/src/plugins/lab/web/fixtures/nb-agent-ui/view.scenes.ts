@@ -230,6 +230,53 @@ const SUMMARIZED = {method: "nbook.agent.summary", tokensBefore: 92_400, tokensA
 const SUMMARY_TEXT = "## 用户的要求\n- 先写第三章，视角用第三人称限知。\n\n## 进度\n第一、二章已完成，第三章写到雨夜进药铺。\n\n## 下一步\n接着写“柜台后面没有人”这一段。";
 const compactionBase = (): AgentConversationContext["messages"] => longConversationMessages.slice(0, 4);
 
+/** bot 的起手式（星璃声明里的三条；产品里由岗位声明给）。 */
+const BOT_STARTERS = [
+    {icon: "i-lucide-message-circle", text: "今天过得怎么样？随便聊聊吧。"},
+    {icon: "i-lucide-book-open", text: "我在写一本新书，先听我讲讲它是什么样的，再问我几个问题。"},
+    {icon: "i-lucide-bookmark", text: "以后聊天时请记住：我写东西更喜欢克制、不啰嗦的文风。"},
+];
+const BOT_STARTERS_EN = [
+    {icon: "i-lucide-message-circle", text: "How was your day? Let's just chat."},
+    {icon: "i-lucide-book-open", text: "I'm writing a new book. Let me tell you about it first, then ask me a few questions."},
+    {icon: "i-lucide-bookmark", text: "From now on, remember that I prefer a restrained, concise style."},
+];
+
+/**
+ * bot 档的第一屏（agent/conversation 输出 75，ui/agent-conversation-view 验收 57、58）：会话带 `identity`，没有消息，不画最近对话。
+ * 六态：有起手式、没有起手式、起手式晚到（先无后有靠 Lab 切换场景看）、岗位不可用、头像读不出来、长名字；英文态一个。
+ */
+function botWelcomeScene(id: string, label: string, options: {name?: string; avatar?: string; starters?: typeof BOT_STARTERS; locale?: "zh-CN" | "en-US"; availability?: AgentConversationContext["availability"]}): Scene {
+    const {name = "星璃", avatar = BOT_AVATAR, starters = BOT_STARTERS, locale = "zh-CN", availability} = options;
+    return {
+        id,
+        label,
+        input: {
+            props: {
+                ctx: conversationContext({
+                    session: {...conversationContext().session!, title: name, profileName: "星璃", avatar, identity: {name, avatar}},
+                    messages: [],
+                    interaction: {...conversationContext().interaction, canMutateHistory: false, canArchive: false, canRestore: false, canOpenTree: false, commands: ["compact", "plan", "mode"], placement: "dock", canCreate: false},
+                    ...(availability === undefined ? {} : {availability}),
+                }),
+                welcome: {title: "NeuroBook", recent: WELCOME_RECENT, total: 12, starters},
+                teleportTarget: false, locale,
+            },
+            model: {viewMode: "turns"},
+        },
+    };
+}
+function botWelcomeScenes(): Scene[] {
+    return [
+        botWelcomeScene("bot-welcome", "bot 档第一屏：头像、名字与三条起手式，没有最近对话", {}),
+        botWelcomeScene("bot-welcome-no-starters", "bot 档第一屏：岗位没有起手式（或目录还没到），只写名字与一句话", {starters: []}),
+        botWelcomeScene("bot-welcome-unavailable", "bot 档第一屏：岗位不可用，起手式不可点，标题行右边是恢复动作", {availability: {status: "profile-unavailable", title: "还没有可用的模型", message: "先添加一个服务商，再回来对话。", icon: "i-lucide-plug-zap", actions: [{id: "add-provider", label: "添加服务商"}]}}),
+        botWelcomeScene("bot-welcome-broken-avatar", "bot 档第一屏：头像读不出来，退回星标徽章", {avatar: "/lab/missing-avatar.webp"}),
+        botWelcomeScene("bot-welcome-long-name", "bot 档第一屏：很长的名字", {name: "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）"}),
+        botWelcomeScene("bot-welcome-en", "bot 档第一屏（英文）", {name: "Xingli", starters: BOT_STARTERS_EN, locale: "en-US"}),
+    ];
+}
+
 /** 第一屏的最近对话：一条没有标题，时间跨今天、昨天与更早。 */
 export const WELCOME_RECENT = [
     {id: "w1", title: "第三章节奏调整", at: Date.UTC(2026, 10, 16, 9, 50)},
@@ -557,6 +604,7 @@ export const agentConversationViewScenes: Scene[] = [
             model: {viewMode: "turns"},
         },
     },
+    ...botWelcomeScenes(),
     {
         id: "model-notice-role",
         label: "模型用不了：角色没绑定，提示卡写出角色，按钮去绑定",

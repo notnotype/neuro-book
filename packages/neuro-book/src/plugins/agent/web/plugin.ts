@@ -91,6 +91,7 @@ import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
 import type {RoleOption, SessionHost, SessionHostDeps, SessionOwners, UploadedAttachment} from "./session-host";
 import {createRecentSessions, createSessionList} from "./session-list";
+import {welcomeOf} from "./welcome-of";
 import {createRunResults, createSeenErrors} from "./subagents-panel";
 import {RequestsPage, useRequests} from "./requests-page";
 import {requestEntriesContribution} from "./request-entries";
@@ -672,13 +673,18 @@ export const agentBrowserPlugin: PluginDefinition = {
             const recentSessions = createRecentSessions({remote, project});
             /** 第一屏只显示 3 张卡片；最近对话里不列当前会话。 */
             const WELCOME_RECENT = 3;
-            /** 第一屏的数据：指令取这个位置当前会话的 Profile，没选会话时取新会话会用的那个（`profileKey()` 已按此交回）。 */
-            const welcomeOf = (host: SessionHost): AgentWelcomeView => {
-                const current = host.sessionId.value;
-                const others = recentSessions.sessions.value.filter((session) => session.id !== current);
-                const profile = profiles.value.find((entry) => entry.key === host.profileKey());
-                return {title: text.t(agentText("conversation.welcomeTitle")), recent: others.slice(0, WELCOME_RECENT), total: others.length, starters: profile?.starters ?? []};
-            };
+            /** 第一屏的数据（两档的来源见 `welcome-of.ts`）。 */
+            const welcomeData = (host: SessionHost): AgentWelcomeView => welcomeOf({
+                title: text.t(agentText("conversation.welcomeTitle")),
+                // 归属没读到（undefined）时这个会话按 bot 档最严的一档，视图在加载中、不画第一屏。
+                owned: host.owner.value !== null && host.owner.value !== undefined,
+                sessionId: host.sessionId.value,
+                profileKey: host.profileKey(),
+                sessionProfile: host.sessionProfile(),
+                profiles: profiles.value,
+                recent: recentSessions.sessions.value,
+                recentLimit: WELCOME_RECENT,
+            });
             /** 没选会话时头上的图标：新会话会用的 Profile。 */
             const draftProfileOf = (host: SessionHost): {name: string; icon: string} | null => {
                 const profile = profiles.value.find((entry) => entry.key === host.profileKey());
@@ -821,7 +827,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                 host,
                 list,
                 recent: recentSessions,
-                welcome: welcomeOf(host),
+                welcome: welcomeData(host),
                 draftProfile: draftProfileOf(host),
                 registry,
                 renderers,

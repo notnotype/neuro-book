@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** 对话还没有消息时的第一屏（同名 .md）：欢迎、最近对话、试试这些。 */
 import {computed} from "vue";
-import {Tooltip} from "@notnotype/nb-ui/components";
+import {Button, Tooltip} from "@notnotype/nb-ui/components";
 
 import {formatListTime} from "../../format";
-import type {AgentWelcomeView} from "../../types";
+import type {AgentWelcomeView, SessionView} from "../../types";
+import {useBrokenAvatar} from "../broken-avatar";
 import {useAgentText} from "../host";
 
 defineOptions({name: "AgentWelcome"});
@@ -13,28 +14,47 @@ const props = defineProps<{
     welcome: AgentWelcomeView;
     now: number;
     canOpenSessions: boolean;
+    /** 有归属的会话（bot 档）的身份：给了就画头像与名字、不画最近对话（点一张会把这条 bot 的聊天换走）。 */
+    identity?: SessionView["identity"];
+    /** 会话不能发言（岗位不可用、已归档等）：起手式不可点，悬停写 `reason`，标题行右边换成恢复动作。 */
+    blocked?: {reason: string; actions: ReadonlyArray<{id: string; label: string}>} | null;
 }>();
 
 const emit = defineEmits<{
     (e: "select", sessionId: string): void;
     (e: "open-sessions"): void;
     (e: "starter", text: string): void;
+    /** 点了恢复动作（`blocked.actions` 的 id）。 */
+    (e: "act", id: string): void;
 }>();
 
 const {t, locale} = useAgentText();
 
 /** 两块都只显示前 3 条：多给的不显示（Profile 声明的指令不设条数上限）。 */
 const LIMIT = 3;
-const recent = computed(() => props.welcome.recent.slice(0, LIMIT));
+// 最近对话只在这里过滤一次，副标题、列表与“查看全部”都读它：不会出现列表没画、说明却写“从最近对话继续”。
+const recent = computed(() => (props.identity === undefined ? props.welcome.recent.slice(0, LIMIT) : []));
 const starters = computed(() => props.welcome.starters.slice(0, LIMIT));
-const subtitle = computed(() => t(recent.value.length > 0 ? "welcome.withRecent" : starters.value.length > 0 ? "welcome.withStarters" : "welcome.plain"));
+const subtitle = computed(() => {
+    const name = props.identity?.name;
+    if (name !== undefined) return t(starters.value.length > 0 ? "welcome.withIdentity" : "welcome.plainIdentity", {name});
+    return t(recent.value.length > 0 ? "welcome.withRecent" : starters.value.length > 0 ? "welcome.withStarters" : "welcome.plain");
+});
+/** 头像读不出来时退回星标徽章。 */
+const {src: avatar, onError: onAvatarError} = useBrokenAvatar(() => props.identity?.avatar ?? null);
+
+const lock = computed(() => props.blocked ?? null);
+function pick(text: string): void {
+    if (lock.value === null) emit("starter", text);
+}
 </script>
 
 <template>
-    <section class="acv-welcome" data-agent-welcome>
+    <section class="acv-welcome" :class="{'acv-welcome--identity': props.identity !== undefined}" data-agent-welcome>
         <div class="acv-welcome__hero">
-            <span class="acv-welcome__badge" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
-            <h2 class="acv-welcome__title">{{ props.welcome.title ?? t("welcome.title") }}</h2>
+            <img v-if="avatar !== null" :src="avatar" alt="" class="acv-welcome__avatar" draggable="false" data-welcome-avatar @error="onAvatarError">
+            <span v-else class="acv-welcome__badge" aria-hidden="true"><span class="i-lucide-sparkles" /></span>
+            <h2 class="acv-welcome__title">{{ props.identity?.name ?? props.welcome.title ?? t("welcome.title") }}</h2>
             <p class="acv-welcome__subtitle">{{ subtitle }}</p>
         </div>
 
@@ -61,12 +81,15 @@ const subtitle = computed(() => t(recent.value.length > 0 ? "welcome.withRecent"
         <section v-if="starters.length > 0" class="acv-welcome__group" :aria-label="t('welcome.starters')" data-welcome-starters>
             <div class="acv-welcome__group-head">
                 <span class="acv-welcome__group-title"><span class="i-lucide-sparkles acv-welcome__group-icon" aria-hidden="true" />{{ t("welcome.starters") }}</span>
-                <span class="acv-welcome__hint">{{ t("welcome.startersHint") }}</span>
+                <span v-if="lock === null" class="acv-welcome__hint">{{ t("welcome.startersHint") }}</span>
+                <span v-else-if="lock.actions.length > 0" class="acv-welcome__actions">
+                    <Button v-for="item in lock.actions" :key="item.id" size="sm" variant="subtle" :data-welcome-action="item.id" @click="emit('act', item.id)">{{ item.label }}</Button>
+                </span>
             </div>
             <ul class="acv-welcome__list">
                 <li v-for="(starter, index) in starters" :key="index">
-                    <Tooltip :text="starter.text" side="top">
-                        <button type="button" class="acv-welcome__starter nb-ui-focus-ring" data-welcome-starter @click="emit('starter', starter.text)">
+                    <Tooltip :text="lock?.reason ?? starter.text" side="top">
+                        <button type="button" class="acv-welcome__starter nb-ui-focus-ring" :class="{'acv-welcome__starter--blocked': lock !== null}" :aria-disabled="lock !== null ? 'true' : undefined" data-welcome-starter @click="pick(starter.text)">
                             <span :class="[starter.icon ?? 'i-lucide-sparkles', 'acv-welcome__starter-icon']" aria-hidden="true" />
                             <span class="acv-welcome__starter-text">{{ starter.text }}</span>
                         </button>
@@ -94,6 +117,19 @@ const subtitle = computed(() => t(recent.value.length > 0 ? "welcome.withRecent"
     flex-direction: column;
     align-items: center;
     text-align: center;
+}
+
+/* bot 档：顶对齐，起手式晚到时只是在下面多出一块，头像与名字不动。 */
+.acv-welcome--identity {
+    margin: 24px auto auto;
+}
+
+.acv-welcome__avatar {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 10px;
+    border-radius: var(--radius-panel);
+    object-fit: cover;
 }
 
 .acv-welcome__badge {
@@ -253,6 +289,20 @@ const subtitle = computed(() => t(recent.value.length > 0 ? "welcome.withRecent"
     background: var(--bg-hover);
 }
 
+.acv-welcome__actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px;
+}
+
+/* 不可点：看得出是停着的，悬停说原因；不改变布局。 */
+.acv-welcome__starter--blocked,
+.acv-welcome__starter--blocked:hover {
+    background: transparent;
+    cursor: not-allowed;
+    opacity: 0.55;
+}
+
 .acv-welcome__starter-icon {
     flex-shrink: 0;
     width: 16px;
@@ -272,5 +322,9 @@ const subtitle = computed(() => t(recent.value.length > 0 ? "welcome.withRecent"
 
 .acv-welcome__starter:hover .acv-welcome__starter-text {
     color: var(--accent-text);
+}
+
+.acv-welcome__starter--blocked:hover .acv-welcome__starter-text {
+    color: var(--text-main);
 }
 </style>

@@ -274,7 +274,16 @@ function fillComposer(text: string): void {
 /** 档位按会话给（`ctx.interaction`）：停靠还是向导、能不能新建。 */
 const placement = computed(() => props.ctx.interaction.placement ?? "wizard");
 const canCreate = computed(() => props.ctx.interaction.canCreate !== false);
-const showWelcome = computed(() => canCreate.value && props.ctx.messages.length === 0 && props.ctx.availability.status !== "loading" && props.welcome !== null);
+/**
+ * 第一屏：没有消息、不在加载、有欢迎数据，并且是会话档（`canCreate`）或会话带身份（bot 档，`session.identity`）。身份读不到时 bot 档
+ * 落到“还没有消息”（agent/conversation 输出 75）。
+ */
+const showWelcome = computed(() => (canCreate.value || props.ctx.session?.identity !== undefined) && props.ctx.messages.length === 0 && props.ctx.availability.status !== "loading" && props.welcome !== null);
+/** 会话不能发言时第一屏的状态：与输入框只读、悬停原因同一个条件（`AgentConversationComposer`）。 */
+const welcomeBlocked = computed(() => {
+    const availability = props.ctx.availability;
+    return availability.status === "ready" ? null : {reason: availability.title ?? availability.message, actions: availability.actions};
+});
 
 /** 消息流滚到顶了没有：离开顶部才给顶端加渐隐。只在变化时写，滚动时不反复触发渲染。 */
 const streamAtTop = ref(true);
@@ -525,9 +534,12 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                         :welcome="props.welcome!"
                         :now="props.ctx.now"
                         :can-open-sessions="slots.sessions !== undefined"
+                        :identity="props.ctx.session?.identity"
+                        :blocked="welcomeBlocked"
                         @select="selectSession"
                         @open-sessions="setSessionsOpen(true)"
                         @starter="fillComposer"
+                        @act="emit('action', {type: 'availability.act', action: $event})"
                     />
                     <p v-else-if="props.ctx.messages.length === 0" class="acv-stream__empty">
                         {{ t("stream.empty") }}

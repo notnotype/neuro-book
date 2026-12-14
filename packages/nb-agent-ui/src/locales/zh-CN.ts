@@ -28,6 +28,8 @@ export default {
         viewAll: "查看全部（{{total}}）",
         starters: "试试这些",
         startersHint: "点击填入输入框",
+        withIdentity: "和{{name}}说点什么，或点一条试试",
+        plainIdentity: "和{{name}}说点什么",
     },
     stream: {
         empty: "还没有消息",
