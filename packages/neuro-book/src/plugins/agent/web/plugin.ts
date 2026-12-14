@@ -85,7 +85,7 @@ import {gatedProvider} from "./owner-providers";
 import type {OwnerProvider} from "./owner-providers";
 import {createContactOpener} from "./contact-opener";
 import type {ContactOpener} from "./contact-opener";
-import {createConversationFocus, openConversations} from "./conversation-focus";
+import {createConversationFocus, openConversations, withoutOwnedTrees} from "./conversation-focus";
 import {explorerConversations} from "./explorer-conversations";
 import {createSessionHost} from "./session-host";
 import {modelGroups, modelOptions, roleOptions} from "./model-options";
@@ -455,10 +455,15 @@ export const agentBrowserPlugin: PluginDefinition = {
                 const position = conversationFocus.current.value;
                 return position === null ? null : (hosts.get(position) ?? null);
             });
-            /** 开着的对话：公开状态 `focusedSession` 与资源管理器的会话视图都读它，两处不会对不上。 */
+            /** 画着的位置里开着的对话：公开状态 `focusedSession` 读它，当前对话是有归属的主对话时也在里面。 */
             const openSessions = computed(() => {
                 void hostsChanged.value;
                 return openConversations(conversationFocus.positions.value, conversationFocus.current.value, (position) => hosts.get(position)?.sessionId.value ?? null);
+            });
+            /** 资源管理器的会话视图读这一份：同上，去掉有归属的会话树（conversation.md 输出 72）。与 `focusedSession` 是两份，主对话不进列表不影响当前对话。 */
+            const explorerOpenSessions = computed(() => {
+                void hostsChanged.value;
+                return withoutOwnedTrees(openSessions.value, (sessionId) => [...hosts.values()].find((host) => host.sessionId.value === sessionId)?.ownedTree.value);
             });
             /**
              * 归属插件（conversation.md 输出 53）：每个插件至多一条贡献，第二条不接、记诊断。发布与撤回换整个列表：消息视图的 bot 一页、
@@ -1163,7 +1168,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                     [EXPLORER_CONVERSATION_SOURCE_POINT]: {[CONVERSATIONS_CONTRIBUTION]: explorerConversations({
                         remote,
                         project,
-                        open: () => openSessions.value,
+                        open: () => explorerOpenSessions.value,
                         focus: (sessionId) => runForExplorer(FOCUS_SESSION_COMMAND, {sessionId}),
                         create: () => runForExplorer(NEW_SESSION_COMMAND, {}),
                         report,

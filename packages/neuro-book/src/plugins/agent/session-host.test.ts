@@ -6,6 +6,7 @@ import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -3337,6 +3338,70 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         unknown.h.host.act({type: "reference.open", target: "box://a.md"});
         await until("打开", () => unknown.opened.length === 1 || undefined);
         expect(unknown.opened).toEqual(["box://a.md"]);
+    });
+
+    test("ownedTree（conversation.md 输出 72：有归属的会话树不进资源管理器的“开着的”）：自己有归属、祖先链的根有归属为真；读到了都没有为假；归属读不到、祖先里也没有归属时为 undefined，不当成终值", async () => {
+        const w = await world({"nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}, [MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const plain = await w.service.create({profile: MAIN_PROFILE});
+        if (!plain.ok) throw new Error(plain.code);
+        const plainId = plain.value.id;
+        const created = await w.service.create({profile: MAIN_PROFILE, owner: {id: "lyra"}});
+        if (!created.ok) throw new Error(created.code);
+        const ownedId = created.value.id;
+        const {client} = await w.window("owned-tree");
+        // 子会话由真实的派发工具建出：树根有归属的，与树根没有归属的各一个。
+        const spawnChild = async (parent: SessionApi, prompt: string): Promise<string> => {
+            endpoint.scriptFor(prompt, "好的");
+            endpoint.script({tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt, initial: {role: "设定核对员"}, async: true}}, "派出去了");
+            const sent = await parent.send({commandId: crypto.randomUUID(), input: {text: "派一个"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+            await parent.waitRun(sent.value.runId);
+            const tree = await client.tree({sessionId: parent.id});
+            if (!tree.ok || tree.value.length !== 1) throw new Error(JSON.stringify(tree));
+            return tree.value[0]!.id;
+        };
+        const ownedChild = await spawnChild(created.value, "核对一下甲");
+        const plainChild = await spawnChild(plain.value, "核对一下乙");
+        const owners = await ownersFor(w, {lyra: {name: "星璃"}});
+        const h = await harness(w, {owners});
+        expect(h.host.ownedTree.value).toBe(false);
+
+        await h.host.open(ownedId);
+        await until("主对话为真", () => h.host.ownedTree.value === true || undefined);
+
+        // 子会话自己没有归属，树根有：为真。
+        await h.host.open(ownedChild);
+        await until("读到子会话没有归属", () => h.host.owner.value === null || undefined);
+        await until("子会话按树根算为真", () => h.host.ownedTree.value === true || undefined);
+
+        await h.host.open(plainId);
+        await until("普通会话读到没有归属", () => h.host.owner.value === null || undefined);
+        await until("普通会话为假", () => h.host.ownedTree.value === false || undefined);
+        await h.host.open(plainChild);
+        await until("普通子会话读到没有归属", () => h.host.owner.value === null && h.ctx().session?.id === plainChild || undefined);
+        await until("普通子会话为假", () => h.host.ownedTree.value === false || undefined);
+
+        // 会话头读不到：归属没读到，祖先链是另一次读取。这个会话是树根没有祖先，所以仍然只能是 undefined。
+        const unreadable = await harness(w, {owners: await ownersFor(w, {}, new Set([ownedId]))});
+        await unreadable.host.open(ownedId);
+        await until("打开失败", () => unreadable.ctx().availability.status !== "loading" || undefined);
+        expect(unreadable.host.owner.value).toBeUndefined();
+        expect(unreadable.host.ownedTree.value).toBeUndefined();
+
+        // 归属读到了是没有，但祖先链读失败：不知道树根有没有归属，不能报“没有”（子会话的树根可能有归属）。
+        const reported: string[] = [];
+        const noAncestors = await harness(w, {owners: await ownersFor(w), remote: Object.create(client, {ancestors: {value: async () => ({ok: false, code: "unavailable"})}}), report: (code) => void reported.push(code)});
+        await noAncestors.host.open(plainChild);
+        await until("读到没有归属", () => noAncestors.host.owner.value === null || undefined);
+        await until("会话载入完", () => noAncestors.ctx().availability.status === "ready" || undefined);
+        expect(reported).toContain("conversation-ancestors-failed");
+        expect(noAncestors.host.ownedTree.value).toBeUndefined();
+
+        // 子会话的会话头读不到，祖先链仍然读得到树根的归属：为真，不必等自己的归属。
+        const blind = await harness(w, {owners: await ownersFor(w, {}, new Set([ownedChild]))});
+        await blind.host.open(ownedChild);
+        await until("按祖先算为真", () => blind.host.ownedTree.value === true || undefined);
+        expect(blind.host.owner.value).toBeUndefined();
     });
 
     test("同一个宿主在 bot 主对话与普通会话之间切换：档位、命令白名单、新建跟着变；顶栏写归属插件给的身份；有归属的也写最近的会话，恢复照常打开", async () => {

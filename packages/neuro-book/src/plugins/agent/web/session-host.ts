@@ -366,6 +366,12 @@ export interface SessionHost {
     readonly opened: ShallowRef<number>;
     /** 当前会话的归属：没有会话、没有归属为 null；还没读到为 undefined。消息视图据此切标签、交“看到”。 */
     readonly owner: ComputedRef<SessionOwner | null | undefined>;
+    /**
+     * 当前会话所在的树有没有归属（conversation.md 输出 72）：自己有归属，或祖先链的根有归属为 true；两处都读到了且没有归属为 false；
+     * 没有会话为 false；归属或祖先还没读到、读失败时为 undefined。同步读，不发请求；每次载入重算，不记成终值。
+     * 资源管理器的“开着的”据此不列有归属的会话树。
+     */
+    readonly ownedTree: ComputedRef<boolean | undefined>;
     /** 子代理与后台命令卡片的数据与动作（见 `subagent-store.ts`）。 */
     readonly subagents: SubagentStore;
     /** 回到这个位置最近用过的会话；不在了就显示未选择。 */
@@ -424,6 +430,8 @@ type Current = {
     jobs: readonly JobItem[];
     /** 祖先，从父会话起：顶栏路径与父 Agent 发来的话的作者。 */
     ancestors: readonly AncestorItem[];
+    /** `ancestors` 是读到的（空数组也算读到：这是树根）；读失败时为假，`ownedTree` 据此区分“没有祖先”与“没读到”。 */
+    ancestorsRead: boolean;
     /** 会话头的归属；还没读到为 undefined（这时按最严的档：加载中也画不出可操作的东西）。 */
     owner: SessionOwner | null | undefined;
     /** 读不到会话头（不是“不在了”）：档位留在最严的一档；恢复时不清“最近的会话”的记录。与 `failed` 分开记，不和快照的失败码互相覆盖。 */
@@ -1245,7 +1253,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: null};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], ancestorsRead: false, owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: null};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -1326,8 +1334,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
             target.release();
             return;
         }
-        if (ancestors.ok) target.ancestors = ancestors.value;
-        else deps.report("conversation-ancestors-failed", `ancestors of session ${id}: ${ancestors.code}`);
+        if (ancestors.ok) {
+            target.ancestors = ancestors.value;
+            target.ancestorsRead = true;
+        } else deps.report("conversation-ancestors-failed", `ancestors of session ${id}: ${ancestors.code}`);
         if (!snapshot.ok) {
             target.failed = {code: snapshot.code};
             bump();
@@ -2689,6 +2699,15 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         return current === null ? null : current.owner;
     });
 
+    const ownedTree = computed((): boolean | undefined => {
+        void revision.value;
+        if (current === null) return false;
+        if (current.owner !== null && current.owner !== undefined) return true;
+        // 归属只在树根上：祖先链最后一个就是根，读到它有归属，不必等自己的会话头。
+        if (current.ancestors.at(-1)?.owner !== undefined) return true;
+        return current.owner === null && current.ancestorsRead ? false : undefined;
+    });
+
     // 联系人的“看到”晚到（开会话时联系人还没读到、未读还没数完）：读到的那一刻同步拍下基线，不等下一次重算 ctx（见 `unreadMark`）。
     const stopWatchingSeen = watch(() => {
         const value = owner.value;
@@ -2715,6 +2734,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         shownSeq,
         opened,
         owner,
+        ownedTree,
         subagents,
         restore,
         open,

@@ -366,7 +366,7 @@ describe("分视图（files-explorer.md 的“四个视图”）", () => {
 
 describe("会话视图（files-explorer.md 的“会话视图”）", () => {
     /** 会话根只列得出 `s1`：`s2` 像根列出上限之外的会话。 */
-    async function sessionsWorld(expanded: ReadonlyArray<string> = ["project://"]) {
+    async function sessionsWorld(expanded: ReadonlyArray<string> = ["project://"], follow: Pick<WorldOptions, "current" | "follow"> = {}) {
         cases += 1;
         const base = join(tmp, `sessions-${String(cases)}`);
         const board = join(base, "board");
@@ -389,7 +389,7 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
             if (!items.value.some((item) => item.id === id)) items.value = [...items.value, {id, title: id, updatedAt: 0, hasTemps: false, open: false, current: false}];
         };
         const sessions = {list: {items: computed(() => items.value), query: shallowRef(""), reveal} as unknown as SessionList, scope: () => "open" as const, showLog: () => showLog.value, focus: (id: string) => void focused.push(id)};
-        const at = await worlds.world({"a.md": "正文"}, expanded, ["project://a.md"], {}, {sessions, serverPlugins: [
+        const at = await worlds.world({"a.md": "正文"}, expanded, ["project://a.md"], {}, {sessions, ...follow, serverPlugins: [
             mountedSchemePlugin("nbook.test-board", "board", board, {
                 root: () => ({description: "测试用的会话", entries: [{name: "s1"}]}),
                 mount: () => ({create: false, ensure: ["home"], watch: "home"}),
@@ -423,6 +423,31 @@ describe("会话视图（files-explorer.md 的“会话视图”）", () => {
         expect(ids()).toContain("board://s2/home/plan.md");
         controller.click("scratch://s2", {toggle: false, range: false}, "row", "sessions");
         await until(at, "临时文件列出", () => ids().includes("scratch://s2/tmp.txt"));
+    });
+
+    // files-explorer.md 验收 44、agent/conversation.md 验收 27：“开着的”不含有归属的会话树，当前对话是这样的会话时不展开、不滚动。
+    it("跟随当前对话：它在“开着的”里就展开它的会话行并滚过去；当前对话不在“开着的”里（有归属的会话树被去掉）时不展开、不滚，也不留着挂着的跟随，行之后出现也不补", async () => {
+        const current = shallowRef<{session: string | null; profile: string | null}>({session: "s2", profile: null});
+        const {at, controller, ids, items} = await sessionsWorld(["project://"], {current: () => current.value, follow: () => true});
+        await until(at, "跟随展开并滚到 s2 行", () => controller.model.expanded.value.has("board://s2") && controller.scrollRequest.value?.id === "board://s2");
+        const seq = controller.scrollRequest.value!.seq;
+
+        // 当前对话换成列表里没有的会话：行找不到，什么也不做。
+        current.value = {session: "bot", profile: null};
+        await Promise.resolve();
+        expect(controller.model.expanded.value.has("board://bot")).toBe(false);
+        expect(controller.scrollRequest.value?.seq).toBe(seq);
+
+        // 它之后出现在列表里（例如换成“全部”以外别的原因）：不补做，挂着的跟随在找不到行时已经清掉。
+        items.value = [...items.value, {id: "bot", title: "星璃", updatedAt: 3, hasTemps: false, open: true, current: true}];
+        await until(at, "行出现", () => ids().includes("board://bot"));
+        await Promise.resolve();
+        expect(controller.model.expanded.value.has("board://bot")).toBe(false);
+        expect(controller.scrollRequest.value?.seq).toBe(seq);
+
+        // 换回列表里有的会话：照常跟随。
+        current.value = {session: "s1", profile: null};
+        await until(at, "跟随 s1", () => controller.model.expanded.value.has("board://s1") && controller.scrollRequest.value?.id === "board://s1");
     });
 
     it("会话行代表它的 home：在它上面新建落进去，收着时先展开；日志开关打开后末尾是调淡只读的日志；双击打开对话", async () => {

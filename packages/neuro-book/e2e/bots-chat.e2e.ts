@@ -18,6 +18,7 @@ import {newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {expandSection} from "./support/explorer";
+import {sessionsEmpty, setSessionScope, shownSessions} from "./support/sessions-view";
 
 let tmp = "";
 let server: ProductServer;
@@ -121,6 +122,30 @@ test("验收 2：她等你批准时切到别的会话，状态栏活动条目点
     await expect(chat(page).locator("[data-agent-dock]")).toBeVisible();
     await chat(page).locator("[data-approval-decision='deny']").click();
     await expect(chat(page).getByText("好了。")).toBeVisible();
+});
+
+test("conversation.md 输出 72：星璃的主对话在右栏开着、是当前对话时，会话视图的“开着的”里没有它；编辑区再开一个普通会话，列表里只有这一个，星璃仍在右栏开着", async ({page}) => {
+    await openBot(page);
+    await expandSection(page, "sessions");
+    await setSessionScope(page, "open");
+    await expect(sessionsEmpty(page, "open")).toBeVisible();
+    expect(await shownSessions(page)).toEqual([]);
+
+    await page.keyboard.press("Control+Shift+P");
+    await page.keyboard.type("在编辑区打开对话");
+    await page.keyboard.press("Enter");
+    const inEditor = page.locator("[data-editor-page=\"nbook.agent.conversation\"]").getByRole("textbox", {name: "消息输入框"});
+    await expect(inEditor).toBeVisible();
+    await inEditor.click();
+    await newAgentSession(page);
+    await script("普通会话的回复");
+    await inEditor.click();
+    await page.keyboard.type("普通会话");
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("普通会话的回复")).toBeVisible();
+    // 两个对话开着，列表里只有普通会话这一个；右栏的主对话照常在。
+    await expect.poll(async () => (await shownSessions(page)).length).toBe(1);
+    await expect(handle(page).locator("[data-header-title]")).toHaveText("星璃");
 });
 
 test("验收 3：窗口没有焦点时到的回复记为未读：头像列写计数，状态栏写新消息；窗口拿回焦点后两处都清零", async ({page}) => {

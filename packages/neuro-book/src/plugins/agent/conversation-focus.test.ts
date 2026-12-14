@@ -5,7 +5,7 @@
 
 import {describe, expect, it} from "bun:test";
 
-import {createConversationFocus, openConversations} from "./web/conversation-focus";
+import {createConversationFocus, openConversations, withoutOwnedTrees} from "./web/conversation-focus";
 
 type Position = "view" | "page" | "desk";
 
@@ -107,5 +107,19 @@ describe("换手与清单", () => {
         sessions.page = null;
         expect(openConversations<Position>(["desk", "page", "view"], "page", at)).toEqual([{sessionId: "a", current: false}]);
         expect(openConversations<Position>([], null, at)).toEqual([]);
+    });
+
+    // docs/specs/agent/conversation.md 输出 72：资源管理器的“开着的”不列有归属的会话树；当前对话本身不受影响（`focusedSession` 读未过滤的清单）。
+    it("资源管理器的清单去掉有归属的会话树：只去掉确知有归属的，没读到的先留着；其余的次序与当前标记不变", () => {
+        const open = openConversations<Position>(["desk", "page", "view"], "page", (position) => ({view: "bot", page: "plain", desk: "unknown"})[position]);
+        expect(open).toEqual([{sessionId: "plain", current: true}, {sessionId: "unknown", current: false}, {sessionId: "bot", current: false}]);
+        const owned = new Map<string, boolean | undefined>([["bot", true], ["plain", false], ["unknown", undefined]]);
+        expect(withoutOwnedTrees(open, (sessionId) => owned.get(sessionId))).toEqual([{sessionId: "plain", current: true}, {sessionId: "unknown", current: false}]);
+        // 当前对话是有归属的：清单里没有它，也没有别的被改成当前的。
+        const botFocused = openConversations<Position>(["view", "page"], "view", (position) => ({view: "bot", page: "plain", desk: null})[position]);
+        expect(withoutOwnedTrees(botFocused, (sessionId) => owned.get(sessionId))).toEqual([{sessionId: "plain", current: false}]);
+        // 之后读到了：同一份清单再过滤一次就变了（宿主的结果每次载入重算，不记终值）。
+        owned.set("unknown", true);
+        expect(withoutOwnedTrees(open, (sessionId) => owned.get(sessionId)).map((item) => item.sessionId)).toEqual(["plain"]);
     });
 });

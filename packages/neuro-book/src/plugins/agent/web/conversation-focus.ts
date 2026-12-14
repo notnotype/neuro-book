@@ -88,3 +88,11 @@ export function openConversations<P extends string>(positions: readonly P[], cur
     const rest = [...ids].filter((id) => id !== focused);
     return [...(focused === null || !ids.has(focused) ? [] : [{sessionId: focused, current: true}]), ...rest.map((sessionId) => ({sessionId, current: false}))];
 }
+
+/**
+ * 给资源管理器的“开着的”：去掉确知有归属的会话树（conversation.md 输出 72）。`owned` 读宿主的 `ownedTree`：`undefined`（还没读到、读失败）
+ * 当没有归属、先留着，这一刻的结果不记成终值，读到了再算会变。只过滤清单，不改当前对话是谁，`focusedSession` 读的是过滤前的。
+ */
+export function withoutOwnedTrees(conversations: readonly OpenConversation[], owned: (sessionId: string) => boolean | undefined): readonly OpenConversation[] {
+    return conversations.filter((conversation) => owned(conversation.sessionId) !== true);
+}
