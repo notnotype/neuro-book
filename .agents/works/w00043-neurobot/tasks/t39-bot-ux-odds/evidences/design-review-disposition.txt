@@ -1,0 +1,13 @@
+# t39 计划草稿 2 设计审查的处理（主会话 2026-12-14）
+
+10 条（design-review.txt），都成立或作记录；草稿 3 按下面改，不再交第二轮设计审查，实现审查时一并核对。
+
+- F1 重要：“停止并清空”的还话以转录器观察到的 inputRemoved{reason:"aborted"} 为准，只还用户自己的（没有 by 的），不按点击时客户端的快照（同时消掉 F2、F3 的窗口）。另：recordStop 在已有停止记录时不更新 keep/scope，先“停止”后“停止并清空”时一条都不清。计划里改内核：后来的停止不保留时升级成清空（清空优先），补真实内核用例；内核时序改动，实现审查用快速审查。
+- F2、F3 建议：随 F1 的改法消掉，计划里删掉“两个毫秒窗口”的风险，改写依据。
+- F4 建议：还话拼进输入框的分隔与 queued.edit 统一（同一个函数）；abort 结果未知时不还（话仍在缓冲区里，用户看得到），写进计划。
+- F5 重要：续跑用时的取点改成“时间戳严格早于收口批”的最后一个事件，覆盖崩溃恢复路径（补写的 runEnded{interrupted} 与同批事件共用重开那一刻的时间戳）；补一条真实内核的崩溃恢复用例（不经 closeSession 的优雅关闭，直接丢弃会话对象再从日志重开），造不出时写明理由。
+- F6 重要：中文的 queued.held 同步改成 held_other，满足 locales.test.ts 的对齐检查与 zh-CN.ts 文件头的约定。
+- F7 建议：叫法清单补上审查列出的几处（ui/agent-conversation-view 328、584 行，conversation 108、149 行，bots/schedule 225 行，agent/skills 24 行）；防遗漏的断言也覆盖 neuro-book 插件的 locale JSON。
+- F8 重要：files-explorer.md 218 行“跟随当前对话”补“当前对话不在‘开着的’里时不展开、不滚动”；followRow 找不到行时清掉 followPending；补用例。
+- F9 建议：“开着的”过滤用宿主已有的 SessionHost.owner 与载入时的 ancestors，同步判断，不另建异步缓存表；判不出归属的当作没有归属显示（不缓存成终值）。
+- F10：记录，不改。

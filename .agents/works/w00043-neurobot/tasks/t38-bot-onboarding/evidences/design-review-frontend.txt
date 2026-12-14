@@ -1,0 +1,93 @@
+t38 计划草稿 2 前端设计审查（S1、S2、S4 界面部分）
+审查对象：/tmp/w00043-design/t38-bot-onboarding/snapshot/。代码引用均在主工作区 master 核对过。
+
+========== 发现 1 ==========
+严重程度：阻断
+类别：被破坏的既有约定（欢迎屏条件）
+位置：plan/design.md S2 第 3、4 条；plan.md 关键设计第 2 条；docs/specs/ui/agent-conversation-view.md 第 372 行；packages/nb-agent-ui/src/vue/AgentConversationView.vue:277；packages/neuro-book/src/plugins/agent/web/plugin.ts:676-681
+现象：计划把 showWelcome 改成“无消息且有 welcome”，并说“会话档行为不变、bot 档新出现”。但 Spec 第 372 行（用法档表）写明 bot 档“canCreate 为假：给了 welcome 也不画，没说过话就是空的聊天（第一屏的‘最近对话’会把聊天换成别的会话）”。nb-agent-ui/CHANGELOG.md:30 也把“canCreate 为 false 时不画第一屏”写成对外合同。现在的 welcomeOf（plugin.ts:676-681）对每个 host 都返回 recent：它取 recentSessions 里除当前会话外的前 3 条（session-list.ts 只滤 archived 与子会话，不滤 bot 主对话），点一张发 session.select（AgentWelcome.vue 的 emit("select")）。所以放开条件后，bot 的首屏会列出别的 bot 的主对话和普通会话，点了就把星璃的 dock 聊天区换成别的会话，正好是 Spec 当初禁止的那件事。计划第 4 条只说“welcomeOf 对 owned 会话返回带 partner 的欢迎视图”，没写 recent 置空，也没写“查看全部”入口（canOpenSessions 取决于 sessions 插槽，MessagesHost 的 ConversationHost 没传，但书房面板与别的宿主可能传）。
+为什么是问题：照字面实现，bot 首屏出现“最近对话”卡片，既违反既有 Spec，又让 P3 想要的“知道说什么”被一串别的会话冲淡；还要把 Spec 第 372 行、AgentWelcome.md、CHANGELOG 的既有承诺一起改，计划没列。
+如何核实：grep -n showWelcome packages/nb-agent-ui/src/vue/AgentConversationView.vue；读 plugin.ts:676；读 Spec 第 367-372 行；既有测试 AgentConversationView.dom.test.ts:1116 断言“canCreate 为 false：给了 welcome 也不画第一屏”，条件放开后它必然失败，tests.md 的 D 行与“防回归”清单都没提要改它。
+建议改法：不要复用 canCreate 的开关语义。二选一：（a）AgentWelcomeView 加字段（例如 partner），视图规则改成“canCreate 为假时，只在 welcome 带 partner 时画第一屏，且不画最近对话与‘查看全部’”，并在 Spec 第 372 行、AgentWelcome.md、CHANGELOG 同步；（b）宿主对 owned 会话给 recent: []、total: 0，视图仍放开条件，AgentWelcome 在 recent 空时本来就不画那一块。无论哪种，把 dom 测试 1116 行改写成新合同（含“bot 档首屏不出现 data-welcome-session”的否定断言，并先变异）。
+
+========== 发现 2 ==========
+严重程度：阻断
+类别：依赖的机制不成立（头部替身）
+位置：plan/design.md S2 第 1、2、6 条；plan.md P2 行；plan/tests.md B 行；packages/neuro-book/src/plugins/agent/web/MessagesHost.vue:231-236；contact-opener.ts:45-48；components/ContactCover.vue；packages/nb-agent-ui/src/vue/head/AgentConversationHead.vue:53-74
+现象：计划让 AgentConversationHead（nb-agent-ui 内）“在 ContactCover 盖住期间显示 partner 替身，封面撤掉后过渡到正常标题”，数据取自 session-host 的 ctx.partner。但（1）ContactCover 在 neuro-book 的 agent 插件里，是 ConversationHost 的兄弟元素（MessagesHost.vue:231-236），nb-agent-ui 的 Head 不知道它存在，也不该知道；（2）盖层存在的时刻，session-host 的 ctx 要么没有会话（pick-bot：sessionId 为 null，Head 画 header.newConversation 加草稿 Profile 图标；research user.txt 条目 3 正是这个现象，“顶栏仍是‘新对话’笔图标”），要么还是上一个会话（pending：点了联系人但主对话还在打开，messages-model.ts:119 的 pickBot 只在 pending 为 null 时成立），所以 session-host 里根本没有“正在打开的那个 bot”的 identity，ctx.partner 在这几个时刻为空或指向上一个 bot；（3）正在打开的联系人只有 name（contact-opener.ts 的 PendingContact 只带 key、name、step），没有头像，MessagesContact 才有 avatar。
+为什么是问题：替身要解决的恰恰是“盖层期间”的头，而 ctx.partner 的数据流（owner provider → identity → session-host → ctx）覆盖不到这段时间；B 条目“封面存在时头部有替身”按计划写的 nb-agent-ui dom 测试也写不出来（封面不在这个包里）。照字面做会得到：会话打开后头部本来就有名字和头像（见发现 3），盖层期间仍然是旧的“新对话”。
+如何核实：读 MessagesHost.vue:228-237 与 messages-model.ts:105-130、contact-opener.ts:45-60；在 messages-model.test.ts 里看 pending 期间 host.sessionId 的取值。
+建议改法：替身由 MessagesHost 持有：它同时有 pending 联系人（再补 avatar）和 cover 状态，把“盖层期间的头”作为自己的数据交给 ConversationHost（例如传一个覆盖 ctx.session 的 title、avatar 的 prop，或让 ContactCover 自己画头部区）；nb-agent-ui 只需要一个“头部以这个人的名字与头像显示”的通用输入，不出现“封面”概念。tests.md 的 B 改在 agent 插件的 MessagesHost dom 测试里写，并在 DeskCompanion（ContactCover 盖住整块、含头，带 closable）另写一例。
+
+========== 发现 3 ==========
+严重程度：重要
+类别：接口与合同（ctx.partner 与既有字段重复）
+位置：plan.md P2 行；plan/design.md S2 第 1、2、4、5 条；packages/nb-agent-ui/src/types.ts:196-215、643-652；session-host.ts:321、2506、2553-2554
+现象：（1）P2 写“类型里没有‘这是谁’的字段，头部只能显示会话标题”，与代码相反：SessionView.avatar 已存在（types.ts:214，“例如 bot 的主对话；给了时顶栏画它”），session-host.ts:2553-2554 对 owned 会话把 title 设为 identity.name、avatar 设为 identity.avatar；Spec 第 371 行也写“bot 档顶栏：bot 的名字与头像（session.title、session.avatar）”。所以会话打开后头部已经是“星璃 + 头像”，ctx.partner 的名字、头像与 session.title、session.avatar 逐字段重复，两份来源同一个 identity，一旦一个字段变了另一个不跟就会不一致。（2）partner.blurb（简介）没有来源：identity(owner) 的返回类型只有 {name, avatar?}（session-host.ts:321），预设声明里也没有简介字段，design 里“由 identity(owner) 填 partner”填不出 blurb；blurb 之后谁用也没写（Welcome 区？联系人卡？）。（3）欢迎视图的数据放在 ctx.partner 还是 AgentWelcomeView，两处都写了：S2 第 4 条“welcomeOf 返回带 partner 的欢迎视图”，第 5 条“AgentWelcome 增加 partner”，但 AgentWelcome 的 props 只有 welcome、now、canOpenSessions，拿不到 ctx。
+为什么是问题：公开接口加一个与既有字段重叠、又有一个无来源字段的新字段；后续切片（Welcome、Head、联系人卡）各自去读它，会出现三种读法。
+如何核实：grep -n "avatar" packages/nb-agent-ui/src/types.ts；读 session-host.ts:2506、2553-2554；读 Spec 第 367-372 行。
+建议改法：不加 ctx.partner。头部用现有 session.title、session.avatar；欢迎屏的“这是谁”放进 AgentWelcomeView（可选的 identity：{name, avatar?}），由 welcomeOf 对 owned 会话从同一个 identity 填，AgentWelcome 的 props 不变。blurb 没有来源就删掉，真要简介先在预设声明里加字段并写进 bots.md。重写 P2 的“现状”一栏：现状的缺口只有盖层期间的头（见发现 2）与气泡里的称呼（见发现 7）。
+
+========== 发现 4 ==========
+严重程度：重要
+类别：遗漏（Profile 没有起手式）
+位置：plan/design.md S2 第 4 条；plan.md 关键设计第 2 条；plan/spec-draft.md 条目 D；packages/neuro-book/src/plugins/bots/backend/profile.ts:35-45；plugin.ts:676-681
+现象：计划说“起手式取 Profile 的 starters（contracts.ts:113 已有字段，已核实）”。字段确实存在（agent/shared/contracts.ts:113），但星璃的 COMPANION（profile.ts:35-45）没有 starters，S4 新建的 nbook.bots.general 也没有列起手式；bots 目录里 grep starters 零命中。welcomeOf 里 profileKey() 在元数据没到时还退回 MAIN_PROFILE（session-host.ts:2189-2192），那是写作助手的写作类起手式（builtin-profiles.test.ts:170 断言它有 3 条）。
+为什么是问题：按计划实现后 bot 首屏只有头像和名字，没有任何起手式：P3“右栏首屏空白，不知道说什么”没有解决；而 Spec 条目 D 写“起手式来源为 Profile 的 starters”，验收也测不出空白（tests.md 的 D 行只断言“起手式来自 Profile”，没给起手式内容）。若某一刻 profileKey() 退回主创，bot 首屏还会冒出“写一段雨夜”这类写作起手式。
+如何核实：grep -rn starters packages/neuro-book/src/plugins/bots；读 session-host.ts:2189。
+建议改法：计划里补一项：为 COMPANION 与通用 Profile 各写 3 条起手式（文案用语是星璃口吻、助手口吻，要进评审板让开发者看），VERSION 随改（COMPANION 的 VERSION 现为 "4"，改 Profile 内容要升，与 S4“VERSION 不动”冲突，需要写清楚）；owned 会话的 welcomeOf 不能退回主创，owner 已知时直接按 bot 的 Profile 取。
+
+========== 发现 5 ==========
+严重程度：重要
+类别：依赖的机制（星璃联系人卡的位置与分层）
+位置：plan/design.md S2 第 7 条；plan/spec-draft.md 条目 F；plan.md P3 行；docs/specs/agent/conversation.md 第 51 行；MessagesHost.vue、messages-model.ts:105-119
+现象：计划写“MessagesHost.vue 的未选联系人通用首屏里加一张卡，点击等价于点联系人列表里的星璃”。实际上：（1）MessagesHost 不画第一屏，第一屏是 nb-agent-ui 的 AgentWelcome（经 ConversationHost），它没有插槽也没有“联系人卡”的数据；（2）没打开会话且停在 bot 页时（pickBot）整块聊天区被 ContactCover 盖住，Spec 第 51 行明写“第一屏在盖层下面，看不到也点不到”，所以“未选联系人时”的卡片在盖层模式下根本不可见；停在会话页时才看到 AgentWelcome（research user.txt 条目 2 描述的就是这一屏，“试试这些”）。（3）agent 插件是联系人的通用宿主（各归属插件各给联系人），bots 依赖 agent，反过来在 agent 的 MessagesHost 里写死“星璃”会倒挂依赖；“点等价于点列表里的星璃”没说星璃是谁：用户可能删了默认 bot，或有多个 bot，名字可以改。
+为什么是问题：位置不明确，落地时会二选一改 nb-agent-ui 公共组件（加星璃专属概念）或在 agent 插件里写死，两者都违反包边界；联系人不存在时的行为没有定义。
+如何核实：读 MessagesHost.vue 模板（231-236 行）与 agent/conversation.md 第 51 行；grep 示例：grep -rn "星璃" packages/neuro-book/src/plugins/agent/web | head。
+建议改法：把需求落成通用说法“没选联系人时，在两处引导去找默认联系人”：（a）pick-bot 的盖层里列出联系人头像与名字（它就在盖层里，不用动 AgentWelcome）；（b）AgentWelcome 的卡片只做一个泛化的 AgentWelcomeView.contacts（宿主给，来自 messages-model 的 sections 里的前几个 bot），点击发 select-contact。联系人不存在则整块不画。把条目 F 的黑盒写成“联系人卡来自联系人列表的第一个 bot，列表为空不画”，并补“默认 bot 被删/只有一个 bot/多个 bot”的验收。
+
+========== 发现 6 ==========
+严重程度：重要
+类别：合同矛盾与范围（S1 去技术词）
+位置：plan/design.md S1；plan.md P5 行；plan/spec-draft.md 条目 C；packages/nb-agent-ui/src/locales/zh-CN.ts:57-79；process-summary.ts:61-116；vue/stream/AgentConversationTurn.vue:153、277、351-362
+现象：（1）计划点名的词与代码对不上：P5 行说输出“工具调用”“Turn”“token”，实际界面上看到的是：role.user "You"、role.assistant "Assistant"（连 zh-CN 里也是英文）、metrics.tokens "{{value}} tokens"、process.actions "N 次操作"、process.requests "N 次请求"、process.others "另有 N 次操作"、process.children.called "调用了 N 次工具"。“Turn”只出现在注释与别名里，“工具调用”只出现在 616 行的停止原因里（模型反复发起相同的工具调用）。plan 没按 research user.txt 条目 6 的原话（YOU/ASSISTANT、provider/m、token 一排、“2 次请求”）列词表。（2）design 写“只改措辞、键名不变”，Spec 条目 C 写“默认不出现技术词（工具名、轮次、token 数）、详情展开里仍可见”：这是显隐，不是措辞。轮末汇总那一排（时间、tokens、↓输入、↑输出、缓存、费用，AgentConversationTurn.vue:351-362、process-summary.ts 的 describeUsage）是一排数字加图标，换一句措辞去不掉“token”；“详情展开”也不存在于这一排：现有的详情只是 hover 的 title。design 里“待实现时核对展开是否覆盖 metrics”说明作者自己没核。（3）全局还是 bot 档没定：写作助手的会话里作者是否也要隐藏 token、模型名；默认隐藏会改变所有会话的外观，开发者没决定过；若只在 bot 档隐藏，要一个 ctx 开关（或按 interaction.placement==="dock" 判），这又是接口改动，计划没提。（4）受影响的文字锁定处：locales.test.ts 逐键写死了中英文期望（52-54 行等），process-summary.test.ts、AgentConversationTurn.md 的示例（“过程 · 14 次操作 · 读了 7 个文件”）、Spec 同名示例都要同步；status 栏与上下文面板里的 “tokens”“请求”（zh-CN.ts:468、539、545、593、700-708 等）属于面向开发者的详情，计划没说不动它们，实现者会难以划界。
+为什么是问题：S1 被标成“纯文案、不需要稿”，但真正要改的是一排用量与模型标签的显隐加角色标签的来源，范围和风险都比文案大；验收 C 照字面写“摘要文字不含工具调用/Turn/token”的测试，会断言一些本来就不存在的词而空过（否定断言空过）。
+如何核实：grep -n "role:\|metrics:\|process:" packages/nb-agent-ui/src/locales/zh-CN.ts；读 AgentConversationTurn.vue:277、351-362；读 locales.test.ts:52-54。
+建议改法：先写词表（旧文字 → 新文字 → 出现位置 → 全局还是 bot 档），分三类：纯措辞（次请求、次操作、调用了几次工具）、显隐（用量一排、模型标签）、来源（角色名）。显隐要先定范围，建议只对 bot 档（dock）默认收起并保持 hover 可见，不动写作会话；C 的验收改成对真实渲染的 DOM 文本断言（用旧文案变异后应失败），而不是对 process-summary 输出断言。
+
+========== 发现 7 ==========
+严重程度：重要
+类别：需求有、计划没有
+位置：research user.txt 条目 6、条目 3（条目 7 的“+3”“2 次请求”也属同一批）；plan.md 范围归属段
+现象：条目 6 的期望是“我 / 星璃 + 她的头像”：现状是气泡里 assistant 角色行用 registry 的静态“roles” 标签 Assistant 与蓝色闪光图标（AgentConversationTurn.vue:136 的 assistantIcon 取 session.profileIcon 或角色图标，不取 session.avatar；:277 另有 model 小标签 provider/m）。计划 S1 只说去技术词，S2 的头像只用在头部与欢迎屏，没有一处让气泡的角色行显示 bot 的名字与头像。条目 3 还要求“文案用‘星璃要用模型才能回话’”（ContactCover 的 noModel 文案写“bot 要用模型才能回话”，没出现星璃，见 ContactCover.vue 与 conversation.messages.noModel）与“点了头像顶栏就该是星璃”（即发现 2）。plan.md 的范围归属段列了“第 11、14 归 t39……”，没有条目 6、3 的归属，也没写移出。
+为什么是问题：用户最先看到、研究里评“重要”的一条（称呼与头像）在计划里没有落点；“助手”预设引入后更需要：一个助手 bot 的气泡标签若仍是 Assistant，名字就白起了。
+如何核实：读 AgentConversationTurn.vue:121-137、270-280；grep -n "noModel" packages/neuro-book/src/plugins/agent/locales/*。
+建议改法：在 S1 或 S2 里加一项：owned 会话（或 ctx 带身份时）气泡角色行用身份的名字与头像、用户一侧写“我”；模型小标签在 bot 档不画；noModel 文案改成带名字的写法（名字取 PendingContact.name，文案键加 {name} 参数）。这些是新的版面，要进评审板，不是纯文案。若决定不做，在计划里写明移出并交开发者确认。
+
+========== 发现 8 ==========
+严重程度：建议
+类别：别扭与反常、范围外的受影响面
+位置：plan.md 关键设计第 2 条、风险第 1 条；plan/tests.md e2e 清单；DeskCompanion.vue:169-180；plugin.ts:824
+现象：欢迎屏条件放开后受影响的不止右栏：书房的看板娘面板（DeskCompanion 用同一个 conversationProps，欢迎屏也会出现）、浮出的消息窗（research 条目 8 实测约 460x340，聊天区只剩两三行）、390 宽。AgentWelcome 本身高度约 200px（40px 徽标、标题、说明、起手式 3 行），在这些小窗里会把消息区挤成滚动，而计划的评审板只出一张。计划还写“欢迎屏淡入、头部替身过渡”，但 ui-development 第 6 条与设计语言要求“首次挂载不播入场”，欢迎屏是挂载即出现的，淡入与这条冲突，需要说明是哪种触发（例如 owner 从加载中切到就绪时才播）。
+为什么是问题：评审板只在大尺寸看起来对，窄窗和浮窗上会出问题，且只有开发者看板子时才会发现。
+如何核实：读 DeskCompanion.vue 与 MessagesHost 的聊天区高度；Lab 里 460x340 与 390 宽场景。
+建议改法：评审板至少含三个尺寸（右栏、浮窗 460x340、390 英文），并包含 loading、无模型（availability 为 profile-unavailable）与有起手式三个状态；首屏的淡入限定在“加载中 → 就绪”这一次，不写“挂载即淡入”。
+
+========== 发现 9 ==========
+严重程度：建议
+类别：事实核对（文件路径）
+位置：plan/design.md S4 第三条（“内置资源放进 bots/backend/builtin/”）
+现象：内置预设资源的真实目录是 packages/neuro-book/src/plugins/bots/builtin/（lyra/avatar.webp、lyra/persona.md；backend/builtin-root.ts 的 SOURCE_BOTS_DIRECTORY = src/plugins/bots/builtin）。计划写成 bots/backend/builtin/，该目录不存在；头像是 256x256 的 webp，约 14 KB。plugin.ts 描述里的 avatar 路径是相对 builtin 的 "lyra/avatar.webp"，所以“助手”应为 "general/avatar.webp"，只是目录位置写错。
+为什么是问题：实现者照字面把文件放到 backend/builtin/，服务端找不到、打包也不会复制（pack-app 的 280-281 行按 bots/builtin 复制），安装版没有通用预设。
+如何核实：ls packages/neuro-book/src/plugins/bots；读 backend/builtin-root.ts:15。
+建议改法：改成 bots/builtin/general/{avatar.webp,persona.md}；头像要求写进评审板说明：256x256、webp、圆形裁切在 20 到 30px 下还认得出（头部 20px 左右、侧轨 30px 左右）。
+
+========== 未发现问题的方面 ==========
+- 计划引用的行号已抽查属实：session-host.ts:2554 与 :2565、AgentConversationView.vue:277、plugin.ts:676、plugin.ts 里默认预设声明、pack-app.ts:280。
+- 开发者四条决定在前端范围内被覆盖：不自动绑角色（后端）、桌面猫不做（S2 未碰 DeskCompanion 入口）、预设名“助手”配简笔头像随评审板出稿、通用岗位新建隐藏 Profile 不改写作助手。没有悄悄改变已定项。
+- createAgentContext 对可选新字段是透传的（context.ts 的 ...rest），只要决定加字段，加法本身不会被过滤。
+- site-desk-host.ts 也传 canCreate:false，但不传 welcome，条件放开后它仍不画第一屏（welcome 缺省 null）。
+
+========== 数量 ==========
+阻断 2（发现 1、2）；重要 5（发现 3、4、5、6、7）；建议 2（发现 8、9）。
+有效发现编号：1、2、3、4、5、6、7、8、9

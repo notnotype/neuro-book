@@ -1,0 +1,84 @@
+# t39 设计审查报告（对象：计划草稿 2 固定副本）
+
+## F1 [重要] | 依赖机制 | S3 | 第二次停止并入第一次、不清空，还话会造成重复
+位置：plan/design.md S3“设计”；内核 packages/nb-harness/src/kernel/run/control.ts:119-123（recordStop）、run/settle.ts:122-131。
+现象：recordStop 在已有停止记录时只把新指令挂进 `#stop.commands`，不更新 `keep` 与 `scope`。所以“先发了保留队列的停止（Esc/停止键/另一个窗口/向导的 input.cancelRun），运行还在 stopping，再发不带 keepQueue 的停止”时，第二次 abort 返回 `{ok:true, value:{aborted:true}}`，但收口批用的是第一次的 keep=true：待发消息被留成 held，一条都没清。计划的判据 `result.ok && aborted` 此时为真，会把文字放回输入框，而同一批话还在暂停列表里：重复，用户再回车会发两遍。
+如何核实：真实内核探针 /tmp/w00043-design/scratch/t39/double.test.ts（a1 keepQueue:true，50ms 后 a2 不带；两次都返回 aborted:true，收口后队列为 [["插话A","held"]]）。
+UI 侧的拦截不完整：停止菜单在 run.status 为 stopping 时置灰（AgentConversationComposer.vue:248、781），但那依赖状态帧已到；多窗口、状态帧到达前的点击、键盘 Esc 之后立刻点菜单都能走到。
+建议：不要用 `aborted` 当“已清空”的证据，改用事件：转录器在 `inputRemoved{reason:"aborted"}` 时（kernel-transcript.ts:918，删除前还有文字）把被移除的条目交给宿主（例如 `onRemoved(item, reason)` 回调，或转录器记一个 `lastRemoved` 表），宿主只还“确实被 aborted 移除、且 by 为空”的条目。这样同时消除计划的两个毫秒窗口（见 F2）、第二次停止的重复、以及“别的窗口发起的清空”。代价是转录器多一个出口，且要在 abort 返回之后再等一轮帧（见 F3 的时序）；若不想改转录器，至少在还话前核对 abort 前拍下的条目 id 已不在转录器队列里，仍在的不还。
+
+## F2 [建议] | 遗漏/时序 | S3 | “毫秒级窗口”不是毫秒，且“多一段文字或少还一段文字”里的后者就是 P1 要修的丢话
+位置：plan.md 第 9 节风险第一条；design.md S3“取舍与已知限制”。
+现象：计划在点击那一刻读 `target.transcript.queue()` 快照，再 `await remote.abort(...)`。`remote` 是浏览器到服务端的 RPC，转录器里的队列是服务端日志帧的镜像，两者都有网络延迟（本机几毫秒，远程访问或负载高时几十到几百毫秒）。(b) 窗口：服务端已排进缓冲区、帧还没到浏览器的话，在内核登记停止时落入 scope 被清掉，快照里没有它，不还：用户的话丢失，正是 P1 的现象。(a) 窗口：快照里有、但在登记停止前已被取走的话，既在对话里又回到输入框。计划写“用户看到重复时删掉即可”可接受，写“只多一段或少一段”低估了 (b)：丢话没有任何提示。
+如何核实：读代码；run/commands.ts:443 的 scope 取的是服务端 buffer 全体，不是客户端快照。
+建议：同 F1，以转录器观察到的 `inputRemoved{reason:"aborted"}` 为准还话，窗口为零；备选是 abort 的返回值带被清条目 id（计划否决了，因要升远程合同），转录器出口不动合同，更便宜。
+
+## F3 [建议] | 依赖机制 | S3 | “帧先于指令结果到达”只在进程内 raw API 上验证过
+位置：design.md S3 时序第 3 点、plan.md 第 3 节 S3；evidences/stop-probe.txt 探针 2。
+现象：探针用 `session.raw.subscribe` 与 `session.raw.abort`，同进程同一事件循环。产品里帧走订阅通道，abort 结果走 RPC 响应，两条通道的相对顺序没有被任何 Spec 保证（我没有在 runtime.md / agent 远程合同里找到这样的条款，仅限我读到的范围）。计划实际上不依赖该顺序决定还哪些话（快照在 abort 前拍），所以不影响正确性；影响的是体验：如果结果先到，话先回到输入框，列表里那两行稍后才消失，同一句话短暂出现两处。
+建议：计划里把“帧先于结果”从“证明”降为“进程内观察”，不要写成不变量；若采纳 F1 的以事件为准，则不需要这个顺序假设。
+
+## F4 [建议] | 别扭 | S3 | 与“取出来改”(queued.edit) 不是同一条路径，拼接规则在同一功能里有两种
+位置：design.md S3 `restoreToDraft`；session-host.ts:2293-2302（queued.edit）。
+现象：queued.edit 先 `remote.remove` 成功再 `setDraft(draftText==="" ? text : draftText+"\n"+text)`，文字来自已确认被删的那一条。S3 先拍快照、事后凭 aborted 还话，保证弱得多（F1、F2）。拼接上，已有草稿后接换行，而多条之间用空一行，两种分隔并存；plan.md 第 3 节写“接进输入框草稿”，design 写“空一行连成一段”，spec 草稿“依次回到输入框草稿”，三处没有统一。另外还有一个不被覆盖的失败路径：abort 结果未知（连接断开，UNKNOWN_OUTCOME）时，清空可能已经在服务端发生，计划“abort 失败不动草稿”会在这时丢话，而 queued.edit/settleSend 对未知结果是有专门处理的。
+建议：统一用单个换行（与 queued.edit 同），或在 Spec 验收里写死分隔符；未知结果时以重连后的转录器为准（又回到 F1 的事件方案：重连后快照里队列为空且之前有话，视为被清，只能从本地快照还，需要明确这条）。
+
+## F5 [重要] | 依赖机制/验收 | S4 | 重启补写的收口批整批同一时间戳，“最后一个事件的时间”仍是重开那一刻；计划的重启测试走的又是优雅关闭，覆盖不到
+位置：plan.md S4；design.md S4“设计”第 1 条与“实施第一步”；plan/spec-and-tests.md 第 3 节 ui 56 行“重启那条要真实地关会话再开”。
+现象：
+1. 崩溃（无收口事件）后重开会话，`recoveryDrafts`（nb-harness/src/kernel/run/recover.ts:73-87）一次写出整批：未配对工具结果（nestedToolResult、unansweredCalls）、`modelFailed{kind:"interrupted"}`、`turnEnded{interrupted}`、`runEnded{interrupted}`。`#stage` 对一批只取一次时间 `const at = this.clock.now()`（dispatch/core.ts:488），整批同一个 `at`。所以计划“reason 是 interrupted 时改取这次运行里最后一个事件的时间”，在崩溃恢复这条路上取到的就是收口批里的事件，时间还是重开那一刻，空档（停机期间）照样没扣掉，等于 P6 在重启情形没修。转录器侧同理：kernel-transcript.ts:755 把 `modelFailed{interrupted}` 做成状态 interrupted 的助手消息，时间也是重开那一刻。
+2. 测试替身对不上：`closeSession` 是优雅关闭（model/process.ts:3 写明按 `{reason:"interrupted"}` 收口再退出），`runEnded{interrupted}` 在关闭那一刻写下，时间戳本来就对；`createTestSession().reopen()`（testing/test-session.ts:205）就是 closeSession 加 openSession。按计划写的“重启”用例会过，却没走 recover.ts 的补写路径，崩溃的情形没有被测到，变异“把中断收口的取点改回重开时刻”也不会让它失败。
+如何核实：读 recover.ts、core.ts:488、test-session.ts:205；这两条是代码事实，没有跑崩溃探针（测试夹具没有现成的“不收口地丢掉进程”，我没有造）。
+建议：取点规则写成“这次运行里时间戳严格小于收口批时间戳的最后一个事件”（收口批整批同 `at`，用 `runEnded{interrupted}` 的 `at` 作分界，取更早的最大 `at`）；崩溃用例用 jsonl 存储（TestSessionOptions.store）在运行中途复制日志文件、时钟推进后用复制出来的存储新开会话来造，或者给 wrapStore 做一个“停止落盘”的包装；两种（优雅关闭、崩溃恢复）各写一条。
+
+## F6 [重要] | 接口与合同 | S2 | `composer.queued.held` 只把英文拆成 `_one/_other`，中文不跟着改，locales.test.ts 的对齐检查会失败
+位置：plan/design.md S2 文案键表最后一行（`held` → `held_one`/`held_other`，只写了英文）；nb-agent-ui/src/locales.test.ts:442-457。
+现象：`composer.queued.held` 不在 LEGACY 表里（LEGACY 只有 label、steer、followup、more、edit、remove 等），所以走“旧表之外的键”那条（locales.test.ts:442）：以中文是否有 `_other` 后缀决定 `plural`，`plural` 为假时要求英文只有无后缀的一种形式。计划把英文拆成 `held_one`/`held_other`、中文保持 `held`（无后缀），则 `plural=false` 而英文形式是 `["_one","_other"]`，断言 `expect({key,en:[...]}).toEqual({key,en:[""]})` 失败。同一条的第一、二个检查（逐字对旧表）不涉及该键。
+如何核实：读 locales.test.ts:442-457 与 en-US.ts 首行注释（“带数量的键写 _one 与 _other”）；zh-CN.ts 里其它带数量的键怎么写可对照 `grep -n "_other" zh-CN.ts`。未实际跑，是读测试逻辑得出的。
+建议：设计表里同步把中文键改为 `held_other: "已暂停 {{count}} 条待发消息"`（与别的带数量中文键一致），并在表里写明；这是实施者照字面做会第一次跑测试才发现的返工。顺带：`composer.stopClearing` 同样带 `{{count}}`，英文“Stop and clear pending messages (1)”的括号写法不分单复数，可以不拆，计划没拆是对的，设计里提一句免得实施者顺手拆。
+
+## F7 [建议] | 遗漏 | S2 | 叫法改动清单漏了几处用户可见的“排队/排着”
+位置：plan/design.md S2“要一起改的字面量”与 spec-and-tests.md 第 1 节。我用全文搜“排队”对照（docs/specs 内、仅限已读到的行），清单没有列到的有：
+- docs/specs/ui/agent-conversation-view.md:328（“运行中允许排队时为 followup”，展开输入框的发送说明；与 327、376 同类，清单列了 327 与 376，漏 328）、:584（验收索引里的“排队区”）。
+- docs/specs/agent/conversation.md:108（“在排队消息与可用性提示的上面”，写的是列表）、:149（“（planned）Ctrl/⌘+回车排队”，写的是输出里的投递方式，清单有 148 无 149）。
+- docs/specs/bots/schedule.md:225（“用户‘停止，排队的留着’后：不放行”，这是引号里复述旧停止菜单的措辞，清单只有 164）。
+- docs/specs/agent/skills.md:24（“排队中的话在‘看上下文’的预览里看不到 Skill 正文”，用户读得到）。
+- 验收 5（conversation.md:314）用的是“排着的话”，不含“排队”二字，grep“排队”扫不到；清单有 314 但“防遗漏断言”按“排队”扫的话也扫不到“排着”“留着的话”。
+不算漏、但值得确认：docs/specs/agent/subagents.md:85 “回答已排队”说的是子代理应答排进运行，不是待发消息，不改。
+另：计划的防遗漏办法“用户可见目录里不再出现排队”只覆盖 nb-agent-ui 的目录；neuro-book agent 插件的 locales/zh-CN.json 与 en-US.json 不在 nb-agent-ui 的测试里，那边三处“排队”（113、119、122）和英文 queue/Queued 靠人工清单。建议在 neuro-book 的插件文案测试（若有）或 governance 里补一条对两个 JSON 的同样断言，或在 settings.test.ts（它已断言这三项标题）里把 description 也钉上。
+如何核实：`grep -rn "排队" docs/specs`，逐行看上下文。
+
+F6 补充（用户可见的后果，比测试失败更重）：nb-agent-ui/src/locales/zh-CN.ts:1-7 的文件头写明，带数量的中文键必须写成 `<键>_other`，“中文这里只写不带后缀的键会取到英文的 `_other`”（nb-ui 的复数解析带 `count` 时先沿回退链找各语言的复数形，最后才找无后缀键）。按计划只把英文拆成 `held_one/held_other`、中文保留无后缀的 `held`，中文用户的暂停头行会显示英文“3 pending messages paused”。所以这不只是测试对齐问题，是上线后中文界面串英文；中文那一条必须同步改成 `held_other`。
+
+## F8 [重要] | 与已定设计一致/合同 | S5 | “跟随当前对话”的 Spec 句子与新行为冲突，计划只说“不抛错”，没改那一句
+位置：plan.md S5 与第 9 节风险最后一条；design.md S5“当前对话是主对话时”；docs/specs/workbench/files-explorer.md:218（跟随当前对话）、agent/conversation.md:206（当前对话，“资源管理器据此标出与跟随”）。
+现象：files-explorer.md:218 写的是“当前对话换了会话：‘开着的’里展开它并滚进视野”。S5 之后，当前对话是主对话时“开着的”里没有它的行，这句话不再成立；计划的 Spec 清单只改“范围”一条与新增验收 44，没提 218 与 agent/conversation.md:206。
+代码行为（我读 explorer/web/controller.ts:851-880、925-950 确认）：`followRow` 在 `scope==="open"` 且找不到行时直接 return，不清 `followPending`（只有 `"all"` 清）；之后每次 `rows` 变化都会再进 `follow()` 空转一次，直到当前对话换成别的才被覆盖。不抛错，但“挂着等行出现”的语义在这里变成永远挂着；同时“未知先显示”的那几十毫秒里行会出现，followRow 就会 `model.expand` 并发 `scrollRequest`，然后行消失：列表会先滚一下又空。
+如何核实：读上述代码；未跑 e2e。
+建议：(1) Spec 218 加一句“当前对话有归属时不在‘开着的’里，不跟随”，并把验收 44 的“跟随不滚动也不报错”写成可测断言（`scrollRequest` 不发、`followPending` 清掉）；(2) `followRow` 在 `scope==="open"` 下行不存在时，也要区分“还没到”与“被过滤掉”：最简单的是在 S5 之后让控制器知道当前会话是被过滤的（或根本不对有归属的当前会话挂 followPending）；(3) 采纳 F9 的“同步知道归属”，就不会出现先显示再收起的滚动。
+
+## F9 [建议] | 依赖机制/别扭 | S5 | 归属信息宿主里已经同步有，计划另建一张异步表、并选了“未知先显示”，会让 P7 报告的那一闪保留下来
+位置：design.md S5“设计”；plugin.ts:459-511、1166；session-host.ts:368（`SessionHost.owner`）、:1208（`owner: owners.known(id)`）、:1280-1290（载入时已取 `ancestors`）。
+现象与依据：
+1. 开着的会话必然在某个宿主里载入过：`SessionHost.owner` 是 `ComputedRef<SessionOwner|null|undefined>`（undefined=还没读到），`Current.ancestors` 在载入时就取了（remote.ancestors）。计划却另建 `shallowReactive Map<id, boolean>`，对每个开着的非归属会话再发一次 `ownedTree(id)`（含一次 ancestors RPC），与宿主已有的重复；普通会话每次打开都多一轮请求。
+2. 计划选“未知先显示、读到再收起”。P7 的症状就是主对话在“开着的”里先显示“未命名对话”再变成第一句话；先显示再收起，等于在每次载入/新建 bot 对话时让那一行闪一下（行进出有过渡），并且 `refreshOpen` 还会为这一瞬的 id 白发一次 `page({ids})`（session-list.ts:226-233）。计划写“普通会话不被拖慢”是对的，但代价是主对话那一闪，两者可以都避免：宿主 `owner` 为 undefined 时才是“未知”，读到 null 或有值后立即定。
+3. 缓存口径：`ownedTree` 把 `missing`、`unreadable`、祖先读取失败都当作“没有归属”（plugin.ts:504-511）。计划把结果当终值写进表、“不需要失效”，一次瞬时读失败（服务端重启期间）会让主对话永久显示在“开着的”里直到页面重载。
+4. 子会话：开着的会话是归属树里的子会话时，`SessionHost.owner` 为 null（头里没有归属），归属在祖先链根上，所以子会话的判断确实要看 `ancestors`（回答“是否能从开着的会话数据里判断”：根会话能，直接读 owner；子会话要 ancestors，宿主载入时已有，但目前没有对外暴露，`SessionHost` 的公开形状里只有 `owner`）。
+建议：在 `SessionHost` 上暴露“归属树”判断（例如 `ownedTree: ComputedRef<boolean|undefined>`，由 `owner` 与 `ancestors` 算出，载入完成前 undefined），`openConversations` 之外的过滤读各宿主的这一项；unknown 时对“开着的”先隐藏（普通会话的头读取只是同一次载入的几毫秒，不会被察觉，且 e2e 的“普通会话画着时仍在”只需等载入）；失败不当终值。若坚持计划的做法，至少把 3 的缓存口径与 2 的闪烁在验收里写明接受。
+另：plugin.ts:455 的注释“开着的对话：公开状态 `focusedSession` 与资源管理器的会话视图都读它，两处不会对不上”在 S5 之后不再成立，改注释，并让 conversation.md 输出 72 的那句同步（计划已列输出 72，但没点出这条不变量被有意打破）。
+
+F5 补充：daily.txt 发现 5 第 2 条的现象（续跑回复耗时 0:18、“从被中断的那次起算”）正是服务端被杀后重开的崩溃恢复路径，即 F5 里取点出错的那一条；若 S4 只按计划的取点实现，复现步骤上的数字不会变。验收要用崩溃恢复路径（而不是优雅关闭）复现 daily 的这一条。
+
+## F10 [建议] | 验收映射 | S4 | 与 P4 的复核无关的两点核对结果（记录，不要求改）
+- 整轮摘要与每次运行用时：转录器在 runStarted 设 `startedAt`、runEnded 清空（kernel-transcript.ts:767-778），状态栏的运行计时（AgentStatusBar.vue:47）本来就是单次运行口径；S4 之后“轮用时 = 各次运行自己跑的时间之和”与它一致，没有新的不一致，Spec 56 只需写明“状态栏计时是单次运行、轮用时是各次之和”。
+- P4“继续后占位仍旧”未复现：我另用真实内核跑了默认 merge 模式的继续（`send{replaces}`，/tmp/w00043-design/scratch/t39/merge.test.ts）：停止保留两条后合并继续，运行结束后队列为 []、continuable 为 null、run idle。计划的探针只用了 `resume` 一种路径，现在两种路径都证实了计划的结论。
+
+## 未发现问题的方面
+- S1：statusLabel 的 `stopped` 分支返回空串后，角色行标签的其它状态不受影响：`running`（阶段文字）、`waiting`、`error` 各自分支独立；TurnStatus 只有 running/waiting/done/error/stopped 五种，`interrupted` 的助手消息在 resolveStatus 里归入 `error`，所以“中断”那一轮的标签仍是“出错”，未被动到。末尾那一行（AgentConversationTurn.vue:342-344）在 `acv-blocks` 里、不在 `expanded` 分支下，整轮收起时也露出，计划这句话属实。`.acv-badge--state` 的样式只给 error、waiting 写了 data-status 规则（:476、:482），stopped 没有专属样式，去掉不留死 CSS。`turn.stopped` 键仍被末尾那一行用，不会变成孤键；e2e 里 `getByText("已停止")` 只有 1235-1237 一处（压缩那条要 0 个），不受影响。
+- S2：计划列的 e2e 与 locale 行号（agent-conversation.e2e.ts 506、524、525、542、554、574；lab-agent-ui.e2e.ts 305、597、612、620、627、642；两份 locale 的 zh-CN.ts 175-199、262-267 等）与 master 对得上；Spec 末尾编号（conversation 24、ui 53、files-explorer 43）属实；zh-CN.json 的 113、119、122 是仅有的三处“排队”。
+- S3：用户自己的话以 `by===undefined` 判断可靠（queuedOf 在 by.kind==="user" 时不带 by，kernel-transcript.ts:392-412）；bot 主对话（有归属的会话）走 `send` 而不是 `enqueue`，我用真实内核验证：运行中 `send{mode:"steer"}` 返回 placement "taken"，转录器在 commandAccepted 时撤掉乐观消息（kernel-transcript.ts:939-945），话进入 `queue()`，所以快照里读得到，bot 主对话与普通会话同路径（/tmp/w00043-design/scratch/t39/owned.test.ts）。停止菜单在 stopping 时置灰，通常的同窗口二次点击被拦（F1 说的是拦不住的路径）。
+- S5：当前对话是主对话时，会话视图不报错（followRow 找不到行只 return）；“新对话”按钮与 `focusedSession` 不经过被过滤的来源。
+
+## 汇总
+阻断 0；重要 4（F1、F5、F6、F8）；建议 6（F2、F3、F4、F7、F9、F10，其中 F10 是记录性质、不要求改）。
+有效发现的编号：F1 F2 F3 F4 F5 F6 F7 F8 F9 F10

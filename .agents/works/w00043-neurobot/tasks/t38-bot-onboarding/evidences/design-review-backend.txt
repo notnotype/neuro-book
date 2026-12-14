@@ -1,0 +1,115 @@
+# t38 后端设计审查（S3 模型接入、S4 通用预设）
+
+## 发现 1
+严重程度：阻断
+类别：依赖的机制与计划描述不符（“待实现时核对”其实现在就能定）
+位置：plan/design.md S3 第 1 条；plan.md P4 接入缺口第 1 条、关键设计第 4 条
+现象：计划写“在 templates.ts 加‘本地服务’具名模板……不是空白模板，所以不受‘空白模板要密钥’约束（待实现时核对 addProvider 对无密钥模板的校验）”。读代码后三处前提都不成立：
+1. 模板表不是可手工追加的表。`packages/nb-models/src/core/templates.ts:49-69`：`listTemplates()` 只由 `listCatalog()`（OMP 打包目录）逐行映射，再接 `BLANK_TEMPLATES`。实测 `listTemplates().length === 75`，id 里没有 ollama、lm-studio、vllm（只有 keyless 的 commandcode、zenmux）。手工塞一条非空白模板，它的 `routes`、`chatModels`、`access` 都得自己编，而 `core.ts:221-226` 的 `effectiveBaseUrl` 对非空白模板用 `templateRoutes(provider.template)`（目录函数）查地址、`defaultApi` 取 `templateOf(id).routes[0]`。
+2. “不要密钥”的校验路径已经存在，没有要核对的：`core.ts:877` `auth: template.access === "keyless" ? "none" : "default"`；`addProvider`（`core.ts:863-886`）不检查密钥，创建任何模板都不要密钥（密钥是之后用 setKey 设）。计划写的“`BLANK_TEMPLATES` 三个空白模板要密钥才能建”不属实：空白模板建出来 `auth: "default"`，之后没密钥所以“不可用”（`deploymentOf` 的 `ready` 为假，`core.ts:317`，不发列表请求）；用户要进供应商详情把“认证”改成“不要认证”（`ProviderDetail.vue:277-280` 已有该选项）。真正的缺口是 `addProvider` 的 input 没有 `auth`（`settings-spec.ts:41-47`），空白模板的 `access` 恒为 "key"（`templates.ts:69`）。
+3. 更关键：非空白模板的自动加入规则让它收不到模型。`core.ts:361-375`（sourcesFor）：`auto = kind === "chat" || (blank && !NON_CHAT_ID.test(id))`；Spec `docs/specs/models/service.md` 输出 25“类型不明的模型：空白模板里自动加入……目录模板里的不自动加入，只出现在可加的模型里”。本机服务 `/v1/models` 只给 id，`kind` 恒为 "unknown"（`listing.ts` 的 `openAiRow`），所以一个“非空白”的本地服务模板添加后模型列表是空的，全部躺在“可加的模型”里，且 `isBlankTemplate` 为假时 `listingFlavor`、目录对照也走目录分支（`core.ts:314-316`）。这直接让计划的 S3 第 4 条（添加后默认启用）落空。
+为什么是问题：计划把方案写成“加一个具名模板条目，复用 addProvider”，工作量与风险被低估；照字面实现会得到“能建、没模型、地址跟随一个不存在的目录路由”的服务商。
+如何核实：`bun run /tmp/w00043-design/scratch/tpl.ts`（实测 75、无本地服务）；读 `core.ts:219-228,361-375`、`templates.ts:49-69`。
+建议改法：在计划阶段就定走哪条，三选一并写进 design.md 与 Spec G：
+ (a) 把本地服务做成第四个空白类模板（进 `BLANK_TEMPLATES`/`BLANK_API`，`access: "keyless"`，对话框走第二步表单预填名字与地址）：空白规则（自动加入类型不明、必须给地址、可编辑地址）全部沿用，`auth: "none"` 由现有 `core.ts:877` 给出；代价是 `isBlankTemplate`、`BLANK_KEY`（`AddProviderDialog.vue:~63`）、`sample.ts`、两个 locales、providers.test 的枚举要同步，Spec 输出 19“三个空白模板”改成四个。推荐这条。
+ (b) 不加模板，只在对话框里给“本机服务”一个预填 blank-openai 的快捷入口，`addProvider` input 加可选 `auth`（一次原子写入，避免“先建后改认证”的两步窗口）。
+ (c) 非空白具名模板：要改 `sourcesFor` 的自动加入规则与 `templateRoutes`，影响面最大，不推荐。
+同时删掉“待实现时核对”，把 Spec 条目 G 里“无密钥即可添加”改写为准确的行为：现状任何模板添加都不要密钥，变化只是 `auth` 初值为 none。
+
+## 发现 2
+严重程度：重要
+类别：依赖的机制与计划描述不符（字段名可以现在查实）；合同
+位置：plan.md P4 接入缺口第 3 条；plan/design.md S3 第 3 条；spec-draft.md 条目 I；tests.md 行 G、I
+现象：计划说“`listing.ts` 约 242-269 行：vLLM、LM Studio 的上下文窗口字段没读”，并让实现者“拿真实服务的返回核对字段名”。已核实的事实：
+1. `packages/nb-harness/src/models/listing.ts:258-270`：`openAiRow` 现在读 `context_length ?? context_window`（`:262`），OpenRouter 读 `context_length`（`:269`）；242-269 行其实是 Gemini 分支加这两个行函数，没有“vLLM、LM Studio 专用分支”可以补。
+2. vLLM：`GET /v1/models` 每行有 `max_model_len`（整数，可空；vLLM `ModelCard.max_model_len`，含提示加输出）。现有代码读不到它：网上核实见 vLLM 文档 https://docs.vllm.ai/en/latest/api/vllm/entrypoints/openai/models/serving/ 与 https://github.com/InternLM/lmdeploy/issues/5063（称 vLLM 在卡片上多给 `max_model_len`）。注意 vLLM production-stack 的静态服务发现下路由给的 `/v1/models` 没有这个字段（https://github.com/vllm-project/production-stack/pull/1137），所以“读不到则留空”这条要保留。
+3. LM Studio：OpenAI 兼容的 `GET /v1/models` 没有窗口字段；窗口在另一个端点 `GET /api/v0/models`（官方文档 https://lmstudio.ai/docs/developer/rest/endpoints，字段 `max_context_length`，实测报告里还有未写进文档的 `loaded_context_length`，未加载的模型为 null）；LM Studio 0.4+ 的 `GET /api/v1/models` 有 `max_context_length` 与 `loaded_instances[].config.context_length`。也就是说 LM Studio 不是“列表里多读一个字段”，是要多发第二个请求到另一个路径。
+4. 这个差别影响设计：Spec 输出 25 写死“发 `GET <地址>/models`……不跟随重定向、直连、每页发出前核对认证”，部署身份（`deploymentOf`，`core.ts:313-322`）与缓存键都按这一个请求算。第二个端点要从 `baseUrl` 去掉 `/v1` 推原生路径（用户的地址可能是反代前缀、带路径的网关），要同样走路由（代理/直连）、认证、超时、缓存与“失败沿用上一份”的规则；这是对来源合同的增项，不是字段名补丁。
+5. `max_context_length` 是模型架构上限，不是 LM Studio 当前加载的上下文（上游也有人为此提 issue：https://github.com/can1357/oh-my-pi/issues/6082）。直接当 `contextWindow` 写入，压缩阈值会按一个服务根本跑不到的窗口算，本地服务会在阈值之前先溢出。这与规则“不默填猜测值”冲突：它是真实字段，但语义是上限。
+6. Ollama 的 `/v1/models` 只有 id/object/created/owned_by，没有窗口；计划里本地服务模板的 baseUrl 预填的恰是 Ollama 的端口 11434，所以按计划做完，最典型的本地服务（Ollama）添加后模型仍是“待补字段”。
+为什么是问题：S3 第 3 条的验收（条目 I、tests 行 G/I）写的是“vLLM 与 LM Studio 返回里有上下文窗口时读入”，实现者拿不到可照做的字段名；LM Studio 要做的事比计划描述大一个量级；窗口语义可能让压缩阈值失真。
+如何核实：`grep -n "max_model_len\|max_context_length" packages/nb-harness/src` 为空；读 listing.ts:258-270；上面的链接。我没有真实的 vLLM / LM Studio 实例，字段名来自上游文档与 issue，不是实测。
+建议改法：
+ - vLLM：在 `openAiRow` 加 `positive(item.max_model_len)`，一行改动，测试里造 `{id, max_model_len: 8192}`；计划把字段名写死。
+ - LM Studio：计划阶段就记为已知限制（与开发者决定 1 的“读上下文窗口”并不冲突：vLLM 做、LM Studio 与 Ollama 记限制，用户在模型编辑里补窗口），或者单列一个后续 Task 决定“原生端点附加请求”的合同。不要在 S3 里悄悄扩来源合同。
+ - Spec 条目 I 改写成“vLLM 返回里的 `max_model_len` 读作上下文窗口；其他兼容服务沿用 `context_length`、`context_window`；没有则为空”。
+
+## 发现 3
+严重程度：阻断
+类别：计划的前提不属实；与已有合同冲突；对开发者决定的依据有误
+位置：plan.md P4 接入缺口第 4 条、关键设计第 5 条、风险第 3 条；plan/design.md S3 第 4、6 条；spec-draft.md 条目 H；tests.md 行 H
+现象：计划说“添加供应商后，模型默认没启用，要进编辑对话框再启用”，并要在 `core.ts` 的 `addProvider` 内把列出的模型默认启用。读代码与 Spec，这条前提只有一小部分成立，方案本身也做不成：
+1. 已经是默认启用。Spec `docs/specs/models/service.md` 第 80 行：“没有条目的来源模型按来源值、启用，缺上下文窗口的不启用”；实现 `packages/nb-models/src/core/members.ts:94`：`enabledOf = row.entry?.enabled ?? windowOf(row) !== null`。目录模板添加后全部对话模型就是启用的，现成用例 `providers.test.ts` “目录模板：添加即带全部对话模型……`rows.every(row => row.enabled …)`”断言的就是这个；我跑了这条，通过（bun test，1 pass）。所以计划的风险 3“添加流程用例的预期原先是未启用”在目录模板上不存在这样的用例；我也没搜到断言“添加后模型未启用”的单测或 e2e（`grep` 在 nb-models、models 插件、`e2e/models.e2e.ts` 里没有）。
+2. 唯一“没启用”的是缺上下文窗口的模型，而这类启用被合同禁止：`core.ts:678-683` 的 `incomplete()` 对 `enabled: true` 且有效窗口不明的模型返回 `model-incomplete`；Spec 同一条与输出表“启用的模型有效上下文窗口不明 → model-incomplete”。研究条目 user.txt 条目 4c 的真实痛点正是这个：开关灰着、旁边“缺上下文窗口”、要进编辑填数字。计划把痛点误诊成“默认没启用”。要“默认启用”本机模型，只能是先有窗口（读到或用户填），不是改启用规则。
+3. 机制上 `addProvider` 内做不到：`core.ts:863-886` 创建的服务商 `models: []`、`followSource: true`，列表是之后 `sources.refresh(created, "implicit")`（`:884`）异步拉的，而且空白模板在设好认证（密钥或 `auth: none`）之前根本不发请求（`deploymentOf` 的 `request: ready ? … : null`）。addProvider 返回时没有“列出的模型”可启用。要启用只能写在列表拉到之后的路径里，那就是改发现 25 的成员规则。
+4. 即便强行写条目，也有副作用：对来源模型写 `{enabled: true}` 条目会让 `followSource` 的“跟随”语义变（`core.ts:675` 只把“与默认一致的条目”当作等价；`:715` 只在 enabled 等于默认值时丢条目），之后来源新增或窗口变化时这些模型不再按来源值走。
+对已有用户与角色回退的影响（已核）：没有角色回退，角色未绑定就是 `role-unbound`（Spec 第 121 行“不回落到别的模型”），所以“启用”与“绑角色”真的无关，不会越过开发者决定 1“不自动绑角色”；`chooseModel`（`choice.ts`）也只看角色、会话选择、Profile 缺省，不取“第一个启用的”。对已添加过的旧服务商：没有迁移也没有行为变化。唯一会碰到的是 `detectApi/check` 的“用哪个模型：调用方给的，其次第一个启用的”（Spec 第 174 行），启用集合变大会改变它选哪个模型。
+是否越过开发者决定：没有越过（开发者 README 决定 1 明写“添加后启用……照计划做”）。但开发者是基于“默认没启用”这个误诊点头的，计划草稿 2 没有告诉他真实机制；这一条应当回报开发者，而不是照实现。
+如何核实：读 `members.ts:90-94`、`core.ts:678-683,863-886`；`bun test src/core/providers.test.ts -t "目录模板：添加即带全部对话模型"`。
+建议改法：把 S3 第 4 条整条改写。要么删掉并把痛点（窗口缺失）归到发现 2 的窗口读取与“已知限制”，要么改成真实需求：例如 UI 层在“缺上下文窗口”的行上给一步到位的入口（点开关直接弹窗口输入）或批量填一个窗口；Spec 条目 H 与 tests 行 H 一起删掉“默认启用”，保留“添加不改动任何角色绑定”（这条是真的，且已有现状保证，可以作为回归断言，注意它要先变异：现状下没人写角色，用例天然空过）。风险 3 与 tests 的“随 H 一起改”同步删除。
+
+## 发现 4
+严重程度：重要
+类别：依赖的机制与计划描述不符（`hidden` 的语义）；与已有决定的关系
+位置：plan.md 关键设计第 6 条、README 决定 4、plan/design.md S4 第 1 条
+现象：计划把“隐藏 Profile”理解成“不进新建会话的选择器”，没有写 `hidden: true` 在仓库里还带着哪些语义。已核实：
+1. `hidden` 在仓库里的含义是“后台 Profile”：现有用例只有 `nbook.agent.session-title`（`builtin-profiles.md:38`）与 adhoc 一类没有用户输入的岗位。Spec `agent/profile-settings.md:41` 把 hidden 的放在设置页最后一组“后台”；第 50 行“`hidden` 的 Profile 没有[审批模式]这一行”；实现里 `profile-view.ts:409,440` 对 hidden 不给 Skill 一节与（工具为空时的）工具一节，注释写“后台的 Profile 没有用户的输入，`$` 到不了它”；`:667` `approval: entry.hidden === true ? null : …`。
+2. 通用 bot 是和用户长期对话的岗位，不是后台岗位。bots.md 第 79 行写明星璃岗位“不标 `hidden`……Profile 设置页里它排在可选的那一组、不在‘后台’一组”，profile.ts 头注释写“不再 `hidden`（开发者 2026-12-03 定）”。“Bot”页“岗位”一行跳到 Profile 设置页（bots.md 输出 17、profile-settings 输出 30），通用 bot 会落在“后台”组、没有 Skill 与审批行；用户想给助手限定 Skill 时没有入口。
+3. 选择器之外 hidden 还有别的副作用：`session-list.ts:136` 会话面板的 Profile 筛选里也没有它，`profile-options.ts:10` 的新建会话候选也没有它（这是想要的），但前一条不是。
+为什么是问题：开发者决定 4 里的“隐藏”是主会话按推荐替他定的（README 写“Q4，主会话按推荐定”），当时没有给他看这些后果；而且这与 2026-12-03“星璃不再 hidden”的方向相反。Spec 条目 E 写“不出现在 Profile 选择器里”，却没写它同时落进“后台”组、少两行设置。
+如何核实：`docs/specs/agent/profile-settings.md` 第 41、50、82 行；`packages/neuro-book/src/plugins/agent/web/profile-view.ts:409,440,663-667`；`bots.md:79`。
+建议改法：把“隐藏”拆成两件事回报开发者定：(a) 只要“新建会话的选择器里不出现”：现有机制只有 `hidden`，若接受后果（后台组、无审批与 Skill 行）就照做，并在 Spec E 写明这些后果；(b) 不用 hidden，让助手像星璃一样与别的 Profile 同列（书里会话也能选通用助手，代价是选择器多一项）。我倾向 (b)：它与星璃同类，少一条反常，且不用改 profile-settings 的任何行为。两个选择都不需要新机制，但必须由开发者在看到后果后定，计划里的“不在 Profile 选择器里露出”不能当作已决定。
+
+## 发现 5
+严重程度：重要
+类别：遗漏（顺序、既有测试、对话框形态）
+位置：plan/design.md S4 第 2、4 条；plan.md S4 行“新建对话框里多一张预设卡”；tests.md 行 E
+现象：
+1. 计划没有写新预设的 id（只写了 `{name, avatar, profile, persona}`），却写“在 lyra 之后加一条”。预设列表不按声明顺序，而按 id：bots.md 输出 20“按插件 id、再按预设 id 排”，`presets.ts` 的 `list()` 用字符串比较排。预设 id 通常取 `nbook.bots.<名>`：`nbook.bots.general` < `nbook.bots.lyra`，通用助手会排在星璃前面。
+2. `NewBotDialog.vue` 打开时缺省选第一项（`:84-90` 的 watch，“打开时缺省选第一个”，`dirty` 也以第一项为基准）。结果：新建 bot 时缺省选中、名字框预填“助手”，星璃退到第二张。不是开发者要的（决定 3 只说“新建 bot 加通用预设”）。
+3. `NewBotDialog.vue:144` 的预设单选组是 `v-if="options.length > 1"`：现在内置只有一个预设，所以所有用户当前都看不到预设选择；加了第二个之后这个单选组对所有人出现，是一次版面变化。plan.md S4 行写“沿用现有卡片、不需要界面稿”、design.md 写“不加新 UI”，与此不符（它是第一次真的显示这个控件，英文、窄屏、头像预览联动都没人看过）。
+4. 现有用例会失败：`bots.test.ts:853` `expect(ok(await client.presets({}))).toEqual([{id: DEFAULT_PRESET, name: "星璃", plugin: "nbook.bots"}])`；还有 `bot-settings-page.dom.test.ts:1083` 一带按预设列表断言的用例与 Lab 夹具；tests.md 没有列它们要随之改。
+为什么是问题：顺序由 id 决定、与计划写的“之后”无关；这是内核合同（bots.md 输出 20）而不是实现细节。
+如何核实：`bots/backend/presets.ts` 的 `list()`；`NewBotDialog.vue:30-35,84-90,144`；`bots.test.ts:853`。
+建议改法：(1) 计划里写死预设 id 与排序结果：要星璃在前就要 id 排在 `nbook.bots.lyra` 之后（例如 `nbook.bots.z...` 这类名字很别扭），更干净的是把缺省选择改成“选 `DEFAULT_PRESET`（星璃）而不是列表第一项”，同时在 Spec 输出 20 写明；(2) S4 的界面项改成“预设单选组首次出现，需看一眼英文与窄屏”（它依赖 S2 的头像稿，所以也要把截图列进验收）；(3) tests.md 加上 `bots.test.ts:853`、`bot-settings-page.dom.test.ts:1083` 与 Lab 夹具要改。
+
+## 发现 6
+严重程度：重要
+类别：依赖的机制不存在（名字占位）；接口与合同
+位置：plan.md 关键设计第 6 条末句；plan/design.md S4 第 1 条“persona 模板带名字占位，由预设声明里的名字填”
+现象：创建 bot 时人设文件是原样复制：`bots/backend/create.ts:66` `copyFile(preset.persona, join(staging, "persona.md"))`，没有任何替换步骤；预设声明里 `persona` 是“插件包里的一个 Markdown 文件”（`shared/preset.ts` 与 bots.md 第 51 行），是公开的第三方合同（插件 SDK `/bots` 子路径是兼容承诺，bots.md 第 282 行）。所以“名字占位由预设名填”是一个没有写进计划的新机制：
+1. 要在 `createBot` 读、替换、写：对所有预设（含第三方）生效，会改变第三方人设里恰好含占位串的文字；要限定只对内置预设则要新增一个声明字段（改公开合同，要在宿主特性里登记 `bots.presets/<字段>`）。
+2. 用户在新建对话框里可以改名字（`createBot(…, name = preset.declaration.name)`，`NewBotDialog` 的名字框），预设声明的名字不等于最终的 bot 名。按“预设声明里的名字”填，用户起名“小满”的 bot 人设里仍写“你叫助手”。研究 user.txt 条目（约第 99 行）正是这个缺陷在星璃上的表现（换名只改显示名，她心里仍是星璃）；计划的做法把同一缺陷再做一遍。
+3. 改名（`rename`）之后人设同样不会更新。
+4. 人设为空时槽没有内容（`memory.ts:340` 的 `emptyBody` 跳过），Profile 就没有任何位置知道 bot 叫什么——模型要被叫对名字，只能靠人设文本，或靠 Profile 读到 bot 名字；而计划没查 Profile 的 view 里有没有 bot 名字可读。
+另外“人设空模板的内容”计划没有写：是一份空文件（模型不知名字）、还是带占位的几句？没有给出可验收的内容。
+如何核实：读 `create.ts:50-80`、`shared/preset.ts`、`memory.ts:158-161,336-342`。
+建议改法：二选一，写进计划再审。(a) 不做占位：通用预设的人设只写一段与名字无关的、可由用户改的“怎么和我相处”的空模板（例如只有标题与说明注释），Profile 自己的系统文字说“你是用户的助手，名字以人设或对话为准”；名字问题记为已知限制（与星璃现状一致，不新增机制）。(b) 做真的名字：在会话头或槽里把 bot 的当前名字交给 Profile（读 Profile view 里的归属信息，改名即时生效），不碰 `persona.md`。(b) 更对，但要先读 `session.owner` 一类字段并改 Spec；如果开发者不要这个范围就走 (a)。不管哪条，都要在计划里把“人设空模板”的正文写出来。
+
+## 发现 7
+严重程度：建议
+类别：遗漏（改动清单）
+位置：plan/design.md S4；plan.md 验证；tests.md 行 E、“其他验证”
+现象：S4 的改动清单只列了 `profile.ts` 旁新文件、`plugin.ts:27` 与 builtin 目录。照字面实现会漏：
+1. 后端入口 `bots/backend/plugin.ts:79,83,162`：Profile 要同时登记三处——`activationEvents` 里加它的激活事件、`contributions` 里加 `GENERAL.contribution`、返回的 `[PROFILES_POINT]` 里加实现。只改描述符与 builtin 目录，预设建出来的 bot 会是 `unknown-profile`/`profile-unavailable`（bots.md 的不可用码）。
+2. Profile 要有 `dependsOn: [memoryExports]`（如果要读槽状态）与自己的 `prompt` 布局，或明确用缺省布局：bots.md 第 23 行说绑写作助手这类岗位时“人设与记忆经缺省布局一起进系统块，没有星璃那样的摆法”。计划第 6 条“提示词不含‘写作助手’、也没有写作段”只说了删什么，没说人设与记忆槽摆在哪、`slot-unplaced` 怎么避免。“memory_guide 对通用预设同样生效（它挂在扩展上，不绑岗位）”未写核实依据；实际是 `memory.ts:429-445` 的 `GUIDE` 属于 `memory` 槽的内容，是否出现取决于 Profile 有没有摆这个槽。
+3. Spec 改动只列条目 E，漏了：bots.md 输出 2“自带缺省预设 `nbook.bots.lyra`”要改成两个内置预设；输出 3 登记新 Profile；输出 20 的排序与缺省选择（发现 5）；“Bot”页与 Profile 设置页的 hidden 结果（发现 4）。
+4. `pack-app.ts:278-281` 复制整个 builtin 目录已核实（✓）。`desktop-payload` 的非 ASCII 路径检查对 `general/avatar.webp` 无影响。打包验收计划里只写“核对产物里有 general 的 persona 与头像”，可以用现成的 `locateBuiltinBots` 在安装布局下读（测试里已有模拟安装布局的参数）而不是手工核对。
+建议改法：design.md S4 改成逐文件清单（`backend/profile.ts`、`backend/plugin.ts` 三处、`plugin.ts`、`builtin/<id>/{avatar.webp,persona.md}`、两个测试文件、Spec 四处），并写明 Profile 的布局策略。
+
+## 发现 8（不写迁移代码，核对结果）
+严重程度：无（仔细检查后没有发现隐含迁移）
+说明：S3 与 S4 都没有对旧数据的迁移：星璃 `VERSION` 不动；新 Profile 是新 key；已添加的服务商不重写（发现 3 的“默认启用”若按计划做才会碰旧数据，但那一条本身不成立）；`persona.md` 对已建 bot 不动。需要留意的只有两处：发现 3 里若强行对来源模型写 `{enabled: true}` 条目，会让旧服务商在重新读时形状不同；发现 6 的“占位替换”若做成对所有预设生效，会变相改第三方人设的内容。
+
+（对发现 3 第 4 点的限定：写 `{enabled: true}` 条目对 followSource 语义的影响是从 `core.ts:675,715` 的“与默认一致的条目等价、会被丢掉”推出来的，未跑实验；主论据是第 1、2、3 点，已用代码与现成用例核实。）
+
+## 未发现问题的方面
+- 对已有用户与角色回退：添加服务商不碰角色（未绑定即 `role-unbound`，无回落），`chooseModel` 不取“第一个启用的”，“不自动绑角色”不会被任何设计悄悄破坏；唯一间接面是 detectApi/check 在调用方没指定模型时取“第一个启用的”。
+- 打包：`scripts/pack-app.ts:278-281` 确实复制整个 builtin 目录，不用改脚本（计划所写属实）。
+- `starters`：agent 的 Profile 声明里确有该字段（`agent/shared/contracts.ts` 的 `readonly starters?`），属实。
+- 不写迁移：见发现 8。
+
+## 数量
+阻断 2（发现 1、3），重要 4（发现 2、4、5、6），建议 1（发现 7），无问题说明 1（发现 8，不计）。
+
+有效发现编号：1、2、3、4、5、6、7

@@ -1,0 +1,23 @@
+# t38 计划草稿 2 设计审查的处理（主会话 2026-12-14）
+
+前端 9 条（design-review-frontend.txt），后端 7 条（design-review-backend.txt）。都成立，草稿 3 按下面改；首屏一块要重新设计。
+
+## 前端
+- 1 阻断：bot 档的第一屏不画“最近对话”（Spec ui/agent-conversation-view 那一句的理由仍成立：点一张会把 bot 的聊天换走）。bot 档的第一屏只有身份（头像、名字）与起手式。改 Spec 那一句、nb-agent-ui CHANGELOG 与 AgentConversationView.dom.test.ts 约 1116 行的既有用例，写进计划。
+- 2 阻断：联系人封面期间头部的替身由 agent 插件的 MessagesHost 持有（封面与 ConversationHost 是兄弟），不经对话视图的 ctx。pick-bot、pending 两种时刻的数据从封面自己的数据取；PendingContact 缺头像就补上来源。tests.md 的对应行改到 agent 插件。
+- 3 重要：不加 ctx.partner。头部已有 SessionView 的 title 与 avatar（session-host 已按 identity 填）。重新核实 P2“右栏里的星璃和普通会话看不出区别”到底缺什么，只补缺的；身份信息需要进第一屏时放进 AgentWelcomeView 的数据。没有来源的 blurb 不做。
+- 4 重要：星璃与“助手”两个岗位 Profile 都补 starters（计划里写出起手式的文字，中英文）；welcomeOf 在 Profile 元数据未到时不退回写作助手的起手式。
+- 5 重要：在 agent 插件里写死“星璃联系人卡”不做（依赖倒挂、默认 bot 被删或有多个时没定义）。研究里“新用户找不到星璃”的问题看第一屏与消息视图的 bot 一页能否覆盖；覆盖不了的记后续，并入新手用户引导。
+- 6 重要：S1 按代码里真实显示的词重写清单（role 的 You/Assistant、tokens、N 次请求、N 次操作、调用了 N 次工具等）。只换措辞的直接做；要改显隐（例如轮末用量默认不出现）的列为待确认，写清是全局还是只在 bot 档。locales.test.ts 同步。
+- 7 重要：research 条目 6（角色行写“我 / 星璃”加头像、模型标签）与条目 3（星璃要先配模型才能回话）在计划里要么有落点，要么写明移出与理由。条目 3 若与模型接入相关，看 S3 能否覆盖。
+- 8 建议：评审板覆盖浮窗 460x340、书房面板、390 英文、正在打开与没有模型两种状态；欢迎屏的动效与“首次挂载不播入场”的既有规则对齐（以既有规则为准）。
+- 9 建议：内置资源目录是 bots/builtin/，不是 bots/backend/builtin/。
+
+## 后端
+- B1 阻断：本地服务模板做成空白类模板（模型类型不明时也能自动加入），或给 addProvider 加 auth 并在对话框预填；计划二选一并写清理由。按 core.ts:361-375 与 :877 的现状写。
+- B3 阻断：删掉“添加后默认启用模型”：前提不成立（来源模型本来按来源值启用，members.ts:94；只有缺上下文窗口的不启用）。用户真痛点（research 4c：开关灰着、缺上下文窗口）改由读出窗口解决（见 B2），读不出窗口的模型行要让用户看得出为什么不能开、能就地填窗口；是否已有填窗口的入口先查代码。
+- B2 重要：vLLM 读 /v1/models 行里的 max_model_len（读不到留空）；LM Studio、Ollama 的 /v1/models 没有窗口，不另发请求，记已知限制。预填的端口与模板对应要对（11434 是 Ollama）。
+- B4 重要：“助手”的岗位 Profile 不设 hidden，与星璃一致（hidden 是后台岗位：没有审批行、没有 Skill 一节；开发者 2026-12-03 已把星璃改成不 hidden）。主会话定，改回 hidden 的代价只是改一个字段。
+- B5 重要：新建对话框缺省仍选星璃（预设顺序按声明或保证星璃在前，计划写清怎么做）；加第二个预设后预设单选组首次出现，这是本意，写进 Spec 与评审板；bots.test.ts 约 853 行的“预设只有星璃”同步改。
+- B6 重要：不做“人设里的名字占位由预设名填”。“助手”的人设空模板正文写进计划（不含名字）。
+- B7 建议：S4 清单补 bots/backend/plugin.ts 的三处登记、Profile 的布局与槽摆放、bots.md 输出 2、3、20。
