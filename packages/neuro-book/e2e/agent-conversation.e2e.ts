@@ -554,6 +554,8 @@ test("验收 8：运行中排两条、点停止，两条显示已暂停；写一
     await expect(queuedHead(page)).toContainText("已暂停 2 条");
     await expect(queuedHead(page)).toContainText("你停止了这一轮");
     await expect(page.locator("li[data-queued][data-held='true']")).toHaveCount(2);
+    // 被停止的一轮只在末尾写一处“已停止”，角色行不重复（ui/agent-conversation-view 验收 54）。
+    await expect(page.getByText("已停止", {exact: true})).toHaveCount(1);
 
     await script("三句一起处理了");
     await send(page, "新的一句");

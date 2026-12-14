@@ -143,7 +143,8 @@ const statusLabel = computed(() => {
         case "running": return props.ctx.run.phase || t("turn.running");
         case "waiting": return t("turn.waiting");
         case "error": return t("turn.error");
-        case "stopped": return t("turn.stopped");
+        // 被停止的一轮在末尾那一行写“已停止”（它停在停下的位置、整轮收起时也露出），角色行不重复。
+        case "stopped":
         case "done": return "";
     }
 });

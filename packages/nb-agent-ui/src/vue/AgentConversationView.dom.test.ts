@@ -1479,4 +1479,19 @@ describe("插进来的消息（t49 切片 3）", () => {
         expect(summaryOf(withMessages(user("u1", 1), process, stopped, custom({timestamp: 4})))).toBe("true");
         expect(summaryOf(withMessages(user("u1", 1), process, stopped, custom({timestamp: 4}), user("u2", 5), assistant("a3", 6, "好")))).toBe("false");
     });
+
+    // ui/agent-conversation-view 验收 54：被停止的一轮“已停止”只在末尾写一次。
+    it("被停止的一轮：“已停止”只在末尾写一处，角色行没有同样的标签；出错的一轮角色行仍写“出错”", () => {
+        const stopped = {...assistant("a2", 3, "写到一半"), status: "stopped" as const};
+        const view = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), stopped)});
+        expect(view.text().split("已停止")).toHaveLength(2);
+        expect(view.get(".acv-stopped").text()).toBe("已停止");
+        expect(view.find(".acv-badge--state").exists()).toBe(false);
+        view.unmount();
+
+        const failed = {...assistant("a2", 3, "写到一半"), status: "error" as const};
+        const errored = mountView("zh-CN", {}, {ctx: withMessages(user("u1", 1), failed)});
+        expect(errored.get(".acv-badge--state").text()).toBe("出错");
+        errored.unmount();
+    });
 });
