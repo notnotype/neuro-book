@@ -466,9 +466,9 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     let runPrevAt: number | null = null;
     let runStartAt: number | null = null;
     /**
-     * 各次运行“在跑”的区间，轮用时按它算（`RunSpanView`）。一次对话运行一段：从 `runStarted` 起，到收口批之前的最后一个路径事件
-     * （被打断的运行；崩溃与优雅关闭在日志里分不出来，同一条规则：那之后到关闭的一段不计入，偏小不偏大），出错、被停止的取
-     * `runEnded` 自己的时间；回退后接着跑暂停的运行（`runResumed`）把它从暂停处断成两段。只压缩的运行不记。
+     * 各次运行“在跑”的区间，轮用时按它算（`RunSpanView`）。一次运行一段，从 `runStarted` 起：出错、被停止的到 `runEnded` 自己的时间；
+     * 被打断的到收口批之前的最后一个路径事件（崩溃与优雅关闭在日志里分不出来，同一条规则：那之后到关闭的一段不计入，偏小不偏大）。
+     * 回退后接着跑暂停的运行（`runResumed`）把它从暂停处断成两段。
      * 已收口的在 `spans`，还没收口的从 `spanFrom` 起、`to` 为 null。
      */
     let spans: RunSpanView[] = [];
@@ -811,7 +811,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 if (lastChat !== null && openRun !== null && lastChat.runId === openRun.runId) lastChat = {...lastChat, lastTurnCompleted: data.reason === "completed"};
                 return;
             case "runStarted":
-                spanFrom = data.kind === "compact" ? null : at;
+                spanFrom = at;
                 startedAt = at;
                 runKind = data.kind === "compact" ? "compact" : null;
                 openRun = {runId: data.runId};
