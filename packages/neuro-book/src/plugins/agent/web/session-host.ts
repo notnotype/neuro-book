@@ -430,6 +430,12 @@ type Current = {
     headerUnreadable: boolean;
     /** 快照里的斜杠命令（harness/runtime.md 输出 140）；快照还没到为 null。打开、重取快照与 `profileChanged` 之后更新。 */
     slashCommands: readonly SlashCommandInfo[] | null;
+    /**
+     * 本窗口在这个会话上点了“停止并清空”、清空还没了结（agent/conversation.md 输出 49）：只在这段时间里，收到的
+     * `inputRemoved{reason: "aborted"}` 才是这次点击清掉的，用户自己的话才还回输入框。`accepted` 是 `abort` 已交回 `aborted: true`。
+     * 点击没停下运行、调用失败时清为 null；`accepted` 之后运行回到空闲时清为 null。换会话、重连会换掉 `Current`，标记随之消失。
+     */
+    clearing: {accepted: boolean} | null;
 };
 
 /** 子代理卡片与后台命令卡片读的数据：按会话一份，宿主经 `provide` 交给卡片，不进 ctx（推送只替换变了的项）。 */
@@ -604,6 +610,14 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         noteDraft(text);
     };
 
+    /**
+     * 把一段话接在输入框已有的字后面（输入框不空时换一行，不丢已有的字）：“取出来改”与“停止并清空”还话共用，多条按调用顺序各占一行。
+     */
+    const appendToDraft = (text: string): void => {
+        setDraft(draftText === "" ? text : `${draftText}\n${text}`);
+        bump();
+    };
+
     async function readChunks(fetch: (index: number) => Promise<{ok: true; value: {text: string; last: boolean}} | {ok: false; code: string}>): Promise<string | null> {
         let text = "";
         for (let index = 0; ; index += 1) {
@@ -676,6 +690,28 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         bump();
     }
 
+    /**
+     * 这一帧是本窗口点的“停止并清空”清掉的、用户自己的话：交回要还回输入框的文字，否则 null（agent/conversation.md 输出 49）。
+     * 以内核写的 `inputRemoved{reason: "aborted"}` 为准，不按点击那一刻的缓冲区快照：点击到内核登记之间缓冲区可能已变，先“停止”后
+     * “停止并清空”时清空发生在收口批里，只有帧知道哪些话真被清掉。别的发出者的话（转录器里带 `by`）、别的原因的移除不还。
+     */
+    function clearedUserWords(target: Current, event: unknown): string | null {
+        if (target.clearing === null) return null;
+        const {type, data} = event as {type?: unknown; data?: {id?: unknown; reason?: unknown}};
+        if (type !== "inputRemoved" || data?.reason !== "aborted" || typeof data.id !== "string") return null;
+        const queued = target.transcript.queue().find((item) => item.id === data.id);
+        if (queued === undefined || queued.by !== undefined || queued.text.trim() === "") return null;
+        return queued.text;
+    }
+
+    /**
+     * 清空了结：`abort` 已受理、运行也回到空闲。收口批里的 `inputRemoved` 都在空闲的状态帧之前到，所以标记活到所有要还的话处理完；
+     * 帧与 `abort` 结果谁先到不定（帧走订阅、结果走响应），两处都查，后到的那个来清。
+     */
+    function settleClearing(target: Current): void {
+        if (target.clearing?.accepted === true && target.transcript.run().status === "idle") target.clearing = null;
+    }
+
     /** 处理一帧。只有要拼大事件、要重取路径时才真的异步；这之前的先后由 `take` 排好。 */
     async function processFrame(target: Current, frame: RemoteFrame): Promise<void> {
         if (frame.type !== "log") {
@@ -683,7 +719,10 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         } else {
             const event = frame.item.kind === "event" ? frame.item.event : await eventOf(target.id, frame.item);
             if (current !== target) return;
+            // 还话要在应用这一帧之前取：应用之后它已不在转录器的队列里。
+            const cleared = event === null ? null : clearedUserWords(target, event);
             if (event !== null && target.transcript.applyEvent(event) === "leaf-changed") await refresh(target);
+            if (cleared !== null) appendToDraft(cleared);
             if (event !== null && changesResolvedModel(event)) void refreshModel(target);
             if (event !== null) showUpTo(target, (event as {seq: number}).seq);
         }
@@ -712,6 +751,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
     /** 等用户的事项变了：给新的审批取预览；运行状态变了：开关计时。 */
     function afterChange(target: Current): void {
         if (current !== target || disposed) return;
+        settleClearing(target);
         // 一次运行写了新的路径：可能多出分叉（重试、编辑重发），结束时取一次。
         const status = target.transcript.run().status;
         if (status === "idle" && lastRunStatus !== "idle") void loadBranchPoints(target);
@@ -1205,7 +1245,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
         }
         // 作者按祖先算：祖先与路径一起取，路径上的话应用之前就到了（`authorOf` 读的是 `target.ancestors`）。
         const owners = deps.owners;
-        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null};
+        const target: Current = {id, transcript: createKernelTranscript({toolName: displayToolName, authorOf: (by) => authorOf(target, by), pinned: () => target.owner !== null && target.owner !== undefined, approvalTextOf: (approval) => approvalSource(approval, (ref) => deps.text.t(ref))}), release: null, chain: Promise.resolve(), failed: null, loading: true, branchPoints: [], tree: [], jobs: [], ancestors: [], owner: owners === undefined ? null : owners.known(id), headerUnreadable: false, slashCommands: null, clearing: null};
         current = target;
         // 换了会话之后不再沿用结果未知的插件命令的指令 id（conversation.md 输出 69），切回来也不沿用。
         pendingPlugin = null;
@@ -2265,8 +2305,18 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 if (target === null) return;
                 stopRequestedAt = deps.now();
                 bump();
-                // 排队的消息留着（开发者 2026-11-05 定）；“停止并清空排队”不留（conversation.md 输出 49）。
-                await remote.abort({sessionId: target.id, commandId: commandId(), ...(action.type === "composer.stop" && action.clearQueue === true ? {} : {keepQueue: true})});
+                {
+                    // 待发消息留着（开发者 2026-11-05 定）；“停止并清空”不留，用户自己的话由 `processFrame` 在内核真的清掉时还回输入框（输出 49）。
+                    const clearing = action.type === "composer.stop" && action.clearQueue === true;
+                    if (clearing) target.clearing = {accepted: false};
+                    const stopped = await remote.abort({sessionId: target.id, commandId: commandId(), ...(clearing ? {} : {keepQueue: true})});
+                    if (!clearing || target.clearing === null) return;
+                    // 没停下运行（空闲、已在收口）或调用失败：清空不会发生，不再等帧；结果未知（连接断开）时也不还。
+                    if (stopped.ok && stopped.value.value.aborted) {
+                        target.clearing.accepted = true;
+                        settleClearing(target);
+                    } else target.clearing = null;
+                }
                 return;
             case "run.continue":
                 if (target === null) return;
@@ -2296,8 +2346,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 if (queued === undefined || target === null) return;
                 const removed = await remote.remove({sessionId: target.id, commandId: commandId(), inputId: queued.id});
                 if (!removed.ok) return;
-                setDraft(draftText === "" ? queued.text : `${draftText}\n${queued.text}`);
-                bump();
+                appendToDraft(queued.text);
                 return;
             }
             case "message.resend": {

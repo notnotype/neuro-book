@@ -1040,6 +1040,171 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
     });
 });
 
+describe("停止并清空把用户自己的话还回输入框（conversation.md 输出 49、验收 25）", () => {
+    /** 开一轮挂在模型请求上，再按 `delivery` 各排一条话：运行中、话都在待发消息里。 */
+    async function runningWith(h: Harness, queued: readonly {readonly text: string; readonly delivery: "steer" | "followup"}[]): Promise<ReturnType<typeof endpoint.hold>> {
+        const hold = endpoint.hold();
+        endpoint.script("第一条回复");
+        h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+        await hold.arrived;
+        await until("运行中", () => h.ctx().run.status === "running");
+        for (const item of queued) h.host.act({type: "composer.submit", text: item.text, delivery: item.delivery});
+        await until("都排上", () => h.ctx().composer.queued.length === queued.length);
+        return hold;
+    }
+    const WORDS = [{text: "补充一句", delivery: "steer"}, {text: "稍后再发", delivery: "followup"}] as const;
+
+    test("输出 49、验收 25：补充说明与稍后发送各一条，停止并清空后两条文字依次回到输入框（单个换行），列表与缓冲区都空", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        h.host.act({type: "composer.stop", clearQueue: true});
+        hold.release();
+        await idle(h);
+        await until("文字回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        expect(h.ctx().composer.queued).toEqual([]);
+        expect((await w.service.session(h.host.sessionId.value!).snapshot()).buffer).toEqual([]);
+    }, 30_000);
+
+    test("验收 25：输入框里已有字时接在后面，与“取出来改”用同一个换行规则", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        h.host.act({type: "composer.draftChanged", text: "正在写的"});
+        h.host.act({type: "composer.stop", clearQueue: true});
+        hold.release();
+        await idle(h);
+        await until("接在后面", () => h.ctx().composer.draft.text === "正在写的\n补充一句\n稍后再发");
+    }, 30_000);
+
+    test("验收 25：先点停止（保留）、停止进行中再点停止并清空，同样清空并回到输入框，暂停列表里没有它们", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        // 模型请求挂着，运行在放行之前不会收口：两次停止都在停止进行中受理。
+        h.host.act({type: "composer.stop"});
+        h.host.act({type: "composer.stop", clearQueue: true});
+        hold.release();
+        await idle(h);
+        await until("文字回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        expect(h.ctx().composer.queued).toEqual([]);
+        expect((await w.service.session(h.host.sessionId.value!).snapshot()).buffer).toEqual([]);
+    }, 30_000);
+
+    test("验收 25：别的发出者的话（宿主排的）直接清掉、不回输入框；用户自己的照还", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hosted = w.service.session(h.host.sessionId.value!, {asUser: false, source: {label: "日程"}});
+        const hold = await runningWith(h, [{text: "我的话", delivery: "followup"}]);
+        expect((await hosted.enqueue({commandId: crypto.randomUUID(), input: {text: "日程的话"}, mode: "followup"})).ok).toBe(true);
+        await until("宿主的排上", () => h.ctx().composer.queued.length === 2);
+        h.host.act({type: "composer.stop", clearQueue: true});
+        hold.release();
+        await idle(h);
+        await until("清空", () => h.ctx().composer.queued.length === 0);
+        await until("用户自己的话回来", () => h.ctx().composer.draft.text === "我的话");
+        expect((await w.service.session(h.host.sessionId.value!).snapshot()).buffer).toEqual([]);
+    }, 30_000);
+
+    test("验收 25：不带清空的停止不动输入框，话留着；列表里取消一条（reason 不是 aborted）也不还", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        h.host.act({type: "queued.remove", id: h.ctx().composer.queued[1]!.id});
+        await until("取消了一条", () => h.ctx().composer.queued.length === 1);
+        h.host.act({type: "composer.stop"});
+        hold.release();
+        await idle(h);
+        await until("留着", () => h.ctx().composer.queued.length === 1 && h.ctx().composer.queued[0]!.held !== undefined);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    test("验收 25：别的窗口发起的清空，本窗口的草稿不动", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        // 直接在内核上以用户身份清空，本窗口没有点过“停止并清空”。
+        const stopping = w.service.session(h.host.sessionId.value!).abort({commandId: crypto.randomUUID()});
+        hold.release();
+        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    /** 窗口的 `abort` 经这里：记下每次的结果（等得到“这次点击已处理完”），`fail` 为真时不发给服务端、直接得失败。 */
+    async function watchingAborts(w: AgentWorld): Promise<{h: Harness; aborts: Promise<unknown>[]; fail: {value: boolean}}> {
+        const base = await harness(w);
+        const aborts: Promise<unknown>[] = [];
+        const fail = {value: false};
+        const watched = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "abort") {
+                return (input: Parameters<SessionsClient["abort"]>[0]) => {
+                    const result = fail.value ? Promise.resolve({ok: false, code: "log-broken"}) : target.abort(input);
+                    aborts.push(result);
+                    return result;
+                };
+            }
+            return Reflect.get(target, key, receiver);
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: watched});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        return {h, aborts, fail};
+    }
+
+    test("验收 25：没停下任何运行（空闲时点）草稿不动，标记不留到之后：之后别的窗口发起的清空仍不还", async () => {
+        const w = await world();
+        const {h, aborts} = await watchingAborts(w);
+        // 空闲：`abort` 没停下运行，清空不会发生。
+        h.host.act({type: "composer.stop", clearQueue: true});
+        expect(await aborts[0]).toMatchObject({ok: true, value: {value: {aborted: false}}});
+        expect(h.ctx().composer.draft.text).toBe("");
+        const hold = await runningWith(h, WORDS);
+        const stopping = w.service.session(h.host.sessionId.value!).abort({commandId: crypto.randomUUID()});
+        hold.release();
+        await stopping;
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    test("验收 25：清空受理失败时草稿不动，标记不留到之后", async () => {
+        const w = await world();
+        const {h, aborts, fail} = await watchingAborts(w);
+        const hold = await runningWith(h, WORDS);
+        fail.value = true;
+        h.host.act({type: "composer.stop", clearQueue: true});
+        expect(await aborts[0]).toMatchObject({ok: false});
+        expect(h.ctx().composer.draft.text).toBe("");
+        expect(h.ctx().composer.queued).toHaveLength(2);
+        // 标记已清：之后别的窗口发起的清空不会被当成这个窗口的。
+        const stopping = w.service.session(h.host.sessionId.value!).abort({commandId: crypto.randomUUID()});
+        hold.release();
+        await stopping;
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    test("验收 25：一次清空还完之后标记收掉：同一个窗口之后的另一次运行里别的窗口发起的清空不还", async () => {
+        const w = await world();
+        const h = await started(w);
+        const first = await runningWith(h, WORDS);
+        h.host.act({type: "composer.stop", clearQueue: true});
+        first.release();
+        await idle(h);
+        await until("第一次还话", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        h.host.act({type: "composer.draftChanged", text: ""});
+        const second = await runningWith(h, [{text: "第二轮的话", delivery: "followup"}]);
+        const stopping = w.service.session(h.host.sessionId.value!).abort({commandId: crypto.randomUUID()});
+        second.release();
+        await stopping;
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+});
+
 describe("提醒（conversation.md 输出 51）", () => {
     /** 文案带上参数：断言标签里的来源名。 */
     const withParams = {text: {t: (value: unknown) => (typeof value === "string" ? value : [(value as {key: string}).key, ...Object.values((value as {params?: Record<string, unknown>}).params ?? {})].join(" · ")), variants: () => []} as never};

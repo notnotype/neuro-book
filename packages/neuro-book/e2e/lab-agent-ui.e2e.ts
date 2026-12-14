@@ -621,6 +621,10 @@ test.describe("输入框", () => {
         await page.keyboard.press("Enter");
         await expect.poll(() => lastAction(page)).toEqual({type: "composer.stop", clearQueue: true});
         await expect(editor(page)).toBeFocused();
+        // 清空时用户自己的话回到输入框（agent/conversation.md 输出 49）：两条依次在里面，列表空了。
+        await expect(editor(page)).toContainText("保留雨夜那段对话，别删。");
+        await expect(editor(page)).toContainText("第二段有个“的地得”。");
+        await expect(stage(page).locator("li[data-queued]")).toHaveCount(0);
         // Lab 的宿主停下就收口运行，停止键随之消失：重开场景。点菜单外面的按钮关上时不抢焦点，焦点在被点的按钮上。
         await openScene(page, "AgentConversationComposer", "stop-menu");
         await stage(page).locator("[data-composer-action='stop-more']").click();

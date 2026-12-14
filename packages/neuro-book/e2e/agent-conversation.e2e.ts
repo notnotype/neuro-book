@@ -576,6 +576,8 @@ test("验收 8：运行中排两条、点停止，两条显示已暂停；写一
     await control("/hold/release");
     await expect(page.locator("[data-composer-action='stop']")).toHaveCount(0);
     await expect(page.locator("li[data-queued]")).toHaveCount(0);
+    // 清掉的话回到输入框（agent/conversation.md 输出 49、验收 25）：话在内核收口时才被清，输入框随那一帧得到文字。
+    await expect(input(page)).toContainText("要清掉的");
 });
 
 /**
