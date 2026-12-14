@@ -9,7 +9,7 @@ import type BotSettingsPage from "nbook/plugins/bots/web/components/BotSettingsP
 import type NewBotDialog from "nbook/plugins/bots/web/components/NewBotDialog.vue";
 
 import {withBotsPageText} from "./bots-text";
-import {SAMPLE_BOTS, SAMPLE_PRESETS, sampleAvatar, samplePresetAvatar} from "./samples";
+import {BUILTIN_PRESETS, SAMPLE_BOTS, SAMPLE_PRESETS, sampleAvatar, samplePresetAvatar} from "./samples";
 
 /**
  * 场景登记（`nbook.bots` 的“Bot”页，docs/specs/bots/bots.md 输出 14–18、26）。组件清单由 component-index 扫文档得到，这里只补每个组件摆哪几个场景。
@@ -61,6 +61,7 @@ export const fixtures: LabFixture[] = [
         component: "NewBotDialog",
         scenes: [
             {id: "single", label: "一个预设：头像与名字成对", input: {model: {open: true}, props: {presets: {state: "ready", presets: SAMPLE_PRESETS}}}},
+            {id: "builtin-two", label: "应用自带的两个预设：星璃与助手，头像是各自的真实头像", input: {model: {open: true}, props: {presets: {state: "ready", presets: BUILTIN_PRESETS}}}},
             {id: "multiple", label: "多个预设：单选，同名的写来源插件", input: {model: {open: true}, props: {presets: {state: "ready", presets: MANY_PRESETS}}}},
             {id: "loading", label: "正在读取预设", input: {model: {open: true}, props: {presets: {state: "loading"}}}},
             {id: "failed", label: "读不到预设：原因与重试", input: {model: {open: true}, props: {presets: {state: "failed", code: "timeout"}}}},

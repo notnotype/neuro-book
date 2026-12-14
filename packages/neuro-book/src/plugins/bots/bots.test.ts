@@ -59,7 +59,7 @@ import {withLegacyCompanion} from "./backend/testing/legacy-companion";
 import type {BotRecord, BotStore} from "./backend/store";
 import {descriptor} from "./plugin";
 import type zhCN from "./locales/zh-CN.json";
-import {BOTS_PLUGIN, botsContract, COMPANION_PROFILE, DEFAULT_PRESET, GENERAL_PROFILE, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, presetAvatarUrl} from "./shared/contracts";
+import {BOTS_PLUGIN, botsContract, COMPANION_PROFILE, DEFAULT_PRESET, GENERAL_PRESET, GENERAL_PROFILE, MEMORY_EXTENSION, MEMORY_LIMIT_EXTENSION, presetAvatarUrl} from "./shared/contracts";
 import type {BotItem} from "./shared/contracts";
 import {orderContacts} from "nbook/plugins/agent/web/contact-order";
 import {gatedProvider} from "nbook/plugins/agent/web/owner-providers";
@@ -846,11 +846,11 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         return listed.value.entries.map((entry) => entry.name);
     };
 
-    test("输出 20：presets 列出可用的缺省预设；预设头像路由按开头的字节给图，带安全头、no-cache 与 ETag，同一个 ETag 回 304，跨站 403，不是可用预设 404", async () => {
+    test("输出 20：presets 列出可用的内置预设（星璃在前、助手其次）；预设头像路由按开头的字节给图，带安全头、no-cache 与 ETag，同一个 ETag 回 304，跨站 403，不是可用预设 404", async () => {
         const http = httpRoutes();
         const {client} = await open(fresh(), undefined, {plugins: [http.plugin]});
         await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
-        expect(ok(await client.presets({}))).toEqual([{id: DEFAULT_PRESET, name: "星璃", plugin: "nbook.bots"}]);
+        expect(ok(await client.presets({}))).toEqual([{id: DEFAULT_PRESET, name: "星璃", plugin: "nbook.bots"}, {id: GENERAL_PRESET, name: "助手", plugin: "nbook.bots"}]);
         // 浏览器拼的地址（去掉宿主加在插件路由前面的 `/api/<插件 id>`）到得了这条路由。
         const image = await http.request(presetAvatarUrl(DEFAULT_PRESET).slice(`/api/${BOTS_PLUGIN}`.length));
         expect(image.status).toBe(200);
@@ -862,6 +862,11 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         const etag = image.headers.get("etag")!;
         expect((await http.request(`/preset-avatar/${DEFAULT_PRESET}`, {headers: {"if-none-match": etag}})).status).toBe(304);
         expect((await http.request(`/preset-avatar/${DEFAULT_PRESET}`, {headers: {"sec-fetch-site": "cross-site"}})).status).toBe(403);
+        // 助手的头像同样按开头的字节给图，内容就是内置文件。
+        const general = await http.request(presetAvatarUrl(GENERAL_PRESET).slice(`/api/${BOTS_PLUGIN}`.length));
+        expect(general.status).toBe(200);
+        expect(general.headers.get("content-type")).toBe("image/webp");
+        expect(new Uint8Array(await general.arrayBuffer())).toEqual(new Uint8Array(await readFile(join(BUILTIN!, "general", "avatar.webp"))));
         expect((await http.request("/preset-avatar/nbook.bots.nope")).status).toBe(404);
     });
 
@@ -920,6 +925,8 @@ describe("新建与删除 bot（bots.md 输出 20–23、25、验收 5）", () =
         const {client} = await open(fresh(), () => BUILTIN, {plugins: [third], capabilities: [{id: "host.plugin-packages", key: pluginPackagesKey, create: () => packages}]});
         await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
         await waitUntil("第三方的预设可用", async () => ok(await client.presets({})).some((preset) => preset.id === "example.botpack.drifter"));
+        // 次序（输出 20）：缺省预设第一，其余内置次之，第三方最后（第三方的插件 id 按字母排在 nbook.bots 前面，次序不是它的）。
+        expect(ok(await client.presets({})).map((preset) => preset.id)).toEqual([DEFAULT_PRESET, GENERAL_PRESET, "example.botpack.drifter"]);
         expect(await client.create({preset: "example.botpack.drifter", name: "无岗"})).toEqual({ok: true, value: {botId: "drifter"}});
         expect(ok(await client.list({})).map((item) => [item.id, item.profile])).toEqual([["lyra", COMPANION_PROFILE], ["drifter", "example.missing"]]);
         const unavailable = {code: "unknown-profile", profile: "example.missing"} as const;
@@ -2887,6 +2894,36 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             const lyraSystem = await systemOf(lyra.value);
             expect(lyraSystem).toContain("<writing>");
             expect(lyraSystem).toContain("Master");
+        });
+
+        test("bots 输出 2、32、验收 15：从预设“助手”新建 bot：目录里有头像与“相处方式”人设（与内置文件一致，没有名字与注释）、记录的岗位是 nbook.bots.general；同名再建一个不冲突；主对话的系统块没有写作的词、人设与记忆引导都在", async () => {
+            const {w, client, bots} = await open(fresh());
+            await waitUntil("建出 lyra", async () => ok(await client.list({})).length === 1);
+            const first = ok(await client.create({preset: GENERAL_PRESET, name: "助手"})).botId;
+            const second = ok(await client.create({preset: GENERAL_PRESET, name: "助手"})).botId;
+            expect([first, second]).toEqual(["general", "general-2"]);
+            const items = ok(await client.list({}));
+            expect(items.map((item) => [item.id, item.name, item.profile])).toEqual([["lyra", "星璃", COMPANION_PROFILE], ["general", "助手", GENERAL_PROFILE], ["general-2", "助手", GENERAL_PROFILE]]);
+            expect(items[1]?.avatar.custom).toBe(false);
+
+            const persona = await readFile(join(BUILTIN!, "general", "persona.md"), "utf8");
+            expect(await readFile(join(bots, first, "persona.md"), "utf8")).toBe(persona);
+            expect(new Uint8Array(await readFile(join(bots, first, "avatar.webp")))).toEqual(new Uint8Array(await readFile(join(BUILTIN!, "general", "avatar.webp"))));
+            // 模板只有标题与三条：不含名字、不含 HTML 注释（注释会随每个请求发给模型，输出 32）。
+            expect(persona).toMatch(/^# 相处方式\n\n(- [^\n]+\n){3}$/u);
+            expect(persona).not.toContain("<!--");
+            expect(persona).not.toContain("助手");
+
+            const sessionId = ok(await client.ensureMain({botId: first})).sessionId;
+            const main = w.service.session(sessionId);
+            const preview = await main.preview();
+            const system = preview.request.system.map((block) => (block as {text?: string}).text ?? "").join("");
+            for (const word of ["写作助手", "Master"]) expect(system, word).not.toContain(word);
+            // 人设槽与记忆槽都摆进了请求：人设在系统块里，记忆槽（含记忆引导）在历史之前的 user 消息里。
+            expect(slotText(preview.request, "persona")).toContain("# 相处方式");
+            expect(system).toContain("<persona source=\"bot://persona.md\">");
+            expect(slotText(preview.request, "memory")).toContain("<memory_guide>");
+            expect(preview.diagnostics.filter((item) => item.code === "slot-unplaced")).toEqual([]);
         });
     });
 

@@ -158,13 +158,16 @@ test("验收：星璃在可选一组，“后台”一组只有临时帮手与�
     }
     expect(shown.slice(0, 2)).toEqual(["nbook.agent.main", "nbook.bots.companion"]);
     expect(hidden.sort()).toEqual(["nbook.agent.adhoc", "nbook.agent.session-title"]);
+    // 通用助手（bots.md 输出 30）与星璃同在可选一组、各出现一次。
+    expect(shown.filter((key) => key === "nbook.bots.general")).toHaveLength(1);
+    await expect(rail.locator("[data-profile-rail-item='nbook.bots.general']")).toContainText("通用助手");
     await expect(rail.locator("[data-profile-rail-item='nbook.bots.companion']")).toContainText("星璃");
     // 左栏上的名字：后台的两项是临时帮手与会话标题。
     await expect(rail.locator("[data-profile-rail-item='nbook.agent.adhoc']")).toContainText("临时帮手");
     await expect(rail.locator("[data-profile-rail-item='nbook.agent.session-title']")).toContainText("会话标题");
 });
 
-test("验收：新建会话先弹选择框（conversation.md 输出 1）：写作助手排第一、星璃在列、后台的不列，直接回车选到写作助手", async ({page}) => {
+test("验收：新建会话先弹选择框（conversation.md 输出 1）：写作助手排第一、星璃与通用助手在列、后台的不列，直接回车选到写作助手", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 900});
     await openConversationAt(page, server.url);
     const entries: [string, () => Promise<void>][] = [
@@ -185,6 +188,7 @@ test("验收：新建会话先弹选择框（conversation.md 输出 1）：写�
         const options = page.getByRole("option");
         await expect(options.nth(0), entry).toContainText("写作助手");
         await expect(page.getByRole("option", {name: /星璃/u}), entry).toHaveCount(1);
+        await expect(page.getByRole("option", {name: /通用助手/u}), entry).toHaveCount(1);
         await expect(page.getByRole("option", {name: /临时帮手|会话标题/u}), entry).toHaveCount(0);
         await page.keyboard.press("Enter");
         await expect(page.locator("[data-agent-welcome]"), entry).toBeVisible();
