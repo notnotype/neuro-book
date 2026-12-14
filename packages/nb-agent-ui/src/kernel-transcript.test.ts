@@ -13,10 +13,14 @@ import type {AnyProfile, ApproveHook, CompactionMethodImpl, Frame, SessionApi, T
 import {noContinueCodes} from "@notnotype/nb-harness/kernel/codes";
 import {loopGuard} from "@notnotype/nb-harness/kit/guards";
 import {blockingTool, createTestClock, createTestSession} from "@notnotype/nb-harness/kernel/testing";
-import type {TestSession, TestTool} from "@notnotype/nb-harness/kernel/testing";
+import type {TestClock, TestSession, TestTool} from "@notnotype/nb-harness/kernel/testing";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
+import {builtinToolRenderers} from "./builtin-tools";
+import {buildTurns, splitIntoTurnGroups} from "./conversation-turns";
+import {createAgentViewRegistry} from "./registry";
 import {CAUSE_NAMES, causeName} from "./cause";
 import {NO_CONTINUE_CODES} from "./continue-codes";
 import {createKernelTranscript, NOTICE_SUMMARY_CHARS} from "./kernel-transcript";
@@ -71,6 +75,7 @@ async function expectConsistent(session: TestSession, followed: KernelTranscript
     expect(followed.pending()).toEqual(fresh.pending());
     expect(followed.queue()).toEqual(fresh.queue());
     expect(followed.continuable()).toBe(fresh.continuable());
+    expect(followed.runSpans()).toEqual(fresh.runSpans());
     expect(followed.problems()).toEqual([]);
     expect(fresh.problems()).toEqual([]);
 }
@@ -1445,9 +1450,9 @@ describe("对照：界面给继续 ⇔ 内核 start 能接着跑（t35）", () =
     });
 });
 
-// docs/specs/agent/conversation.md 验收 26、ui/agent-conversation-view.md 验收 56：接着跑的那次运行开出的第一条消息带着两次运行之间的空档
-// （`idleBeforeMs`），轮用时据此扣除。三条路径都用真内核；跟着帧的与按路径重建的结果一样（`expectConsistent`）。
-describe("续跑的运行间空档（idleBeforeMs）", () => {
+// docs/specs/agent/conversation.md 验收 26、ui/agent-conversation-view.md 验收 56：轮用时只算各次运行“在跑”的区间（`runSpans()`）与这一轮的
+// 交集，出错、被停止、被打断之后到继续之间的空档不在任何区间里。路径都用真内核；跟着帧的与按路径重建的结果一样（`expectConsistent`）。
+describe("续跑的运行间空档（runSpans 与轮用时）", () => {
     let root = "";
     beforeAll(async () => {
         root = await createTestTmpRoot("nb-agent-ui", "idle-gap");
@@ -1456,61 +1461,169 @@ describe("续跑的运行间空档（idleBeforeMs）", () => {
         if (root !== "") await rm(root, {recursive: true, force: true});
     });
 
-    /** 一条消息一个空档；没有带的写 0。 */
-    const idles = (transcript: KernelTranscript) => transcript.messages().map((message) => [message.kind, message.idleBeforeMs ?? 0] as const);
-    const carried = (transcript: KernelTranscript) => transcript.messages().filter((message) => message.idleBeforeMs !== undefined);
+    const registry = createAgentViewRegistry([{source: "builtin:tools", tools: builtinToolRenderers}]);
+    /** 工具跑的时间：测试时钟不自己走，运行自己跑的时间都由它推出来，断言才有非 0 的值可比。 */
+    const WORK_MS = 5_000;
+    const worker = (clock: TestClock): TestTool => ({id: "lab.work", execute: async () => {
+        await clock.advance(WORK_MS);
+        return "做完";
+    }});
+    const working = {tools: [{tool: "lab.work"}]};
+    const HOST = {kind: "host" as const, source: {plugin: "lab.jobs", label: "后台任务"}};
 
-    test("出错后继续：第一条回复带出错与继续之间的空档，出错的那次运行里的消息不带", async () => {
-        await using session = await createTestSession();
-        const {transcript, stop} = await follow(session.raw);
-        session.model.script({fail: "network", message: "503"});
-        await session.raw.waitRun(await send(session, "问"));
-        await session.clock.advance(600_000);
-        session.model.script("接着答");
+    /** 宿主的接法：消息与区间都取自转录器，每一组各一轮；`running` 时按运行中算（now 取测试时钟）。 */
+    const durations = (transcript: KernelTranscript, now: number, running = false): (number | null)[] => buildTurns({
+        messages: transcript.messages(),
+        runSpans: transcript.runSpans(),
+        registry,
+        run: {status: running ? "running" : "idle", phase: ""},
+        history: {hasMore: false, loading: false, error: null},
+        now,
+    }).map((turn) => turn.metrics.durationMs);
+
+    async function resume(session: TestSession): Promise<void> {
         const started = await session.raw.start({commandId: id()});
         if (!started.ok) throw new Error(started.code);
         await session.raw.waitRun(started.value.runId);
-        stop();
-        expect(carried(transcript).map((message) => [message.kind, message.idleBeforeMs])).toEqual([["assistant", 600_000]]);
-        expect(idles(transcript).filter(([, idle]) => idle !== 0)).toHaveLength(1);
-        await expectConsistent(session, transcript);
-    });
+    }
 
-    test("停止后继续：空档从停止收口起算", async () => {
-        const block = blockingTool();
-        await using session = await createTestSession({tools: [block.tool]});
-        const {transcript, stop} = await follow(session.raw);
-        session.model.script({tools: [{tool: "lab.block"}]});
-        const runId = await send(session, "写");
-        await block.started;
-        const aborting = session.raw.abort({commandId: id()});
-        block.release();
-        await aborting;
-        await session.raw.waitRun(runId);
-        await session.clock.advance(300_000);
-        session.model.script("接着答");
-        const started = await session.raw.start({commandId: id()});
-        if (!started.ok) throw new Error(started.code);
-        await session.raw.waitRun(started.value.runId);
-        stop();
-        expect(carried(transcript).map((message) => [message.kind, message.idleBeforeMs])).toEqual([["assistant", 300_000]]);
-        await expectConsistent(session, transcript);
-    });
-
-    test("出错之后用户打了新话（新的一轮）：不挂空档，用时不会多扣；正常结束后的新话也不挂", async () => {
-        await using session = await createTestSession();
+    test("出错后继续：用时是接着跑的那次自己的时间，不含出错到继续之间的空档", async () => {
+        const clock = createTestClock();
+        await using session = await createTestSession({clock, tools: [worker(clock)]});
         const {transcript, stop} = await follow(session.raw);
         session.model.script({fail: "network", message: "503"});
         await session.raw.waitRun(await send(session, "问"));
-        await session.clock.advance(600_000);
-        session.model.script("新话的回复");
+        await clock.advance(600_000);
+        session.model.script(working, "接着答");
+        await resume(session);
+        stop();
+        expect(durations(transcript, clock.now())).toEqual([WORK_MS]);
+        expect(transcript.runSpans()).toHaveLength(2);
+        await expectConsistent(session, transcript);
+    });
+
+    test("停止后继续：两次运行各自跑的时间之和", async () => {
+        const clock = createTestClock();
+        await using session = await createTestSession({clock, tools: [worker(clock)]});
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script({text: "半截", hold: true});
+        const first = await send(session, "写");
+        await waitUntil("第一次运行出了半截回复", () => transcript.messages().some((message) => message.kind === "assistant" && message.status === "streaming"));
+        await clock.advance(2_000);
+        await session.raw.abort({commandId: id()});
+        await session.raw.waitRun(first);
+        await clock.advance(300_000);
+        session.model.script(working, "接着答");
+        await resume(session);
+        stop();
+        expect(durations(transcript, clock.now())).toEqual([2_000 + WORK_MS]);
+        await expectConsistent(session, transcript);
+    });
+
+    test("出错之后用户打了新话（新的一轮）：两轮各按自己的运行算", async () => {
+        const clock = createTestClock();
+        await using session = await createTestSession({clock, tools: [worker(clock)]});
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script({fail: "network", message: "503"});
+        await session.raw.waitRun(await send(session, "问"));
+        await clock.advance(600_000);
+        session.model.script(working, "新话的回复");
         await session.raw.waitRun(await send(session, "换个问题"));
-        await session.clock.advance(60_000);
-        session.model.script("第三句的回复");
-        await session.raw.waitRun(await send(session, "再问"));
         stop();
-        expect(carried(transcript)).toEqual([]);
+        expect(durations(transcript, clock.now())).toEqual([0, WORK_MS]);
         await expectConsistent(session, transcript);
+    });
+
+    test("出错、提醒到达、再继续：提醒把一轮切成两组，接着跑的那一组的用时不被压成 0", async () => {
+        const clock = createTestClock();
+        await using session = await createTestSession({clock, tools: [worker(clock)]});
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script({fail: "network", message: "503"});
+        await session.raw.waitRun(await send(session, "问"));
+        await clock.advance(600_000);
+        const sent = await session.raw.as(HOST).notice({commandId: id(), text: "提醒一下"});
+        expect(sent.ok).toBe(true);
+        await clock.advance(1_000);
+        session.model.script(working, "接着答");
+        await resume(session);
+        stop();
+        expect(splitIntoTurnGroups(transcript.messages() as MessageView[]).map((group) => group.map((message) => message.kind))).toEqual([["user", "error"], ["system"], ["assistant", "assistant"]]);
+        expect(durations(transcript, clock.now())).toEqual([0, 0, WORK_MS]);
+        await expectConsistent(session, transcript);
+    });
+
+    test("接着跑的那次运行在开出任何消息之前又被停止：更早的空档也不计", async () => {
+        const clock = createTestClock();
+        await using session = await createTestSession({clock, tools: [worker(clock)]});
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script({text: "半截", hold: true});
+        const first = await send(session, "问");
+        await waitUntil("第一次运行出了半截回复", () => transcript.messages().some((message) => message.kind === "assistant" && message.status === "streaming"));
+        await clock.advance(2_000);
+        await session.raw.abort({commandId: id()});
+        await session.raw.waitRun(first);
+        await clock.advance(300_000);
+        session.model.script({hold: true});
+        const second = await session.raw.start({commandId: id()});
+        if (!second.ok) throw new Error(second.code);
+        // 模型已经收到请求、还没出任何字：停在这里，转录器里这次运行没有开出任何消息。
+        await waitUntil("第二次运行的请求发出去了", () => session.model.requests.length === 2);
+        await session.raw.abort({commandId: id()});
+        await session.raw.waitRun(second.value.runId);
+        await clock.advance(100_000);
+        session.model.script(working, "好了");
+        await resume(session);
+        stop();
+        expect(durations(transcript, clock.now())).toEqual([2_000 + WORK_MS]);
+        await expectConsistent(session, transcript);
+    });
+
+    test("运行中：接着跑的那次自己的第一条回复落盘之前（还没有消息、或只有正在生成的那条），用时也不含空档", async () => {
+        for (const reply of [{hold: true}, {text: "正在写的半截", hold: true}]) {
+            const clock = createTestClock();
+            await using session = await createTestSession({clock});
+            const {transcript, stop} = await follow(session.raw);
+            session.model.script({fail: "network", message: "503"});
+            await session.raw.waitRun(await send(session, "问"));
+            await clock.advance(600_000);
+            session.model.script(reply);
+            const started = await session.raw.start({commandId: id()});
+            if (!started.ok) throw new Error(started.code);
+            await waitUntil("接着跑的运行在跑", () => transcript.run().status === "running");
+            if ("text" in reply) await waitUntil("出了半截回复", () => transcript.messages().at(-1)?.kind === "assistant");
+            await clock.advance(WORK_MS);
+            const spans = transcript.runSpans();
+            expect(durations(transcript, clock.now(), true)).toEqual([WORK_MS]);
+            // 区间没变时引用不变：消息流每个增量帧都重取。
+            transcript.applyFrame({type: "tool", callId: "none", status: "success"});
+            expect(transcript.runSpans()).toBe(spans);
+            await session.raw.abort({commandId: id()});
+            await session.raw.waitRun(started.value.runId);
+            stop();
+        }
+    });
+
+    test("回退到运行中途后接着跑：暂停的那段不计；重建（同一个转录器重读路径）结果不变，全新打开的读不到 runResumed、暂停算在内", async () => {
+        const clock = createTestClock();
+        await using session = await createTestSession({clock, tools: [worker(clock)]});
+        const {transcript, stop} = await follow(session.raw);
+        session.model.script("答一", working, "答二");
+        await session.say("第一问");
+        await session.say("第二问");
+        const step = (await session.raw.rewindTargets()).filter((target) => target.kind === "after-step").at(-1)!;
+        expect((await session.raw.rewind({commandId: id(), to: step.id})).ok).toBe(true);
+        const length = (await session.raw.path()).length;
+        await waitUntil("回退后的路径读回来了", () => transcript.pathIds().length === length);
+        await clock.advance(600_000);
+        session.model.script("重答二");
+        await resume(session);
+        stop();
+        expect(durations(transcript, clock.now())).toEqual([0, WORK_MS]);
+        transcript.applyPath(await session.raw.path());
+        expect(durations(transcript, clock.now())).toEqual([0, WORK_MS]);
+        // 已知限制（ui/agent-conversation-view.md 验收 56）：`runResumed` 是会话级事件，路径上没有；没亲眼见过它的转录器分不出暂停。
+        const fresh = await rebuilt(session.raw);
+        expect(durations(fresh, clock.now())).toEqual([0, WORK_MS + 600_000]);
     });
 
     /** nb-harness 的崩溃夹具（子进程停在工具执行中，父进程 `kill -9`）；与 `control.test.ts` 的“崩溃与恢复”同一个夹具。 */
@@ -1550,11 +1663,9 @@ describe("续跑的运行间空档（idleBeforeMs）", () => {
         if (!started.ok) throw new Error(started.code);
         await session.raw.waitRun(started.value.runId);
         stop();
-        const [first, ...rest] = carried(transcript);
-        expect(rest).toEqual([]);
-        // 取到重开时刻的话是 100_000；取崩溃前最后一个事件是 700_000。
-        expect({kind: first?.kind, idle: first?.idleBeforeMs}).toEqual({kind: "assistant", idle: 700_000});
-        expect(first!.timestamp - crashedAt).toBe(700_000);
+        // 子进程的时钟没走：崩溃前的运行从起点到起点。补写的收口批是重开那一刻，取它的话第一段会是 600_000。
+        expect(transcript.runSpans()).toEqual([{from: crashedAt, to: crashedAt}, {from: crashedAt + 700_000, to: crashedAt + 700_000}]);
+        expect(durations(transcript, clock.now())).toEqual([0]);
         await expectConsistent(session, transcript);
     });
 
@@ -1579,7 +1690,8 @@ describe("续跑的运行间空档（idleBeforeMs）", () => {
         if (!started.ok) throw new Error(started.code);
         await session.raw.waitRun(started.value.runId);
         stop();
-        expect(carried(transcript).map((message) => [message.kind, message.idleBeforeMs])).toEqual([["assistant", 10_000]]);
+        // 关闭那一刻是第一次运行的结束：工具等的那 120 秒算它自己的时间，关闭之后的 10 秒是空档。
+        expect(durations(transcript, session.clock.now())).toEqual([120_000]);
         await expectConsistent(session, transcript);
     });
 });

@@ -2634,6 +2634,7 @@ export function createSessionHost(deps: SessionHostDeps): SessionHost {
                 ...(run.kind === null ? {} : {kind: run.kind}),
             },
             messages: target?.transcript.messages() ?? [],
+            ...(target === null || target === undefined ? {} : {runSpans: target.transcript.runSpans()}),
             branches: target === null || target === undefined ? {} : branchesOf(target).views,
             editing,
             panels: {

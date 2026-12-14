@@ -732,30 +732,47 @@ describe("buildTurns 汇总", () => {
     });
 
     // ui/agent-conversation-view 验收 56：用时是各次运行自己跑的时间，运行之间的空档不计。
-    it("续跑：用时扣掉各条消息带的运行间空档；扣到不小于 0；运行中同样扣", () => {
+    it("续跑：用时是各次运行在跑的区间与这一轮 [起点, 终点] 的交集之和；运行中的那次到 now", () => {
         const first = user("u1", "写");
         const a1 = assistant("a1", {timestamp: first.timestamp + 5_000, status: "error"});
         // 第二次运行在 10 分钟后才开始，第一条回复比第一次运行的结束晚了 600 秒。
-        const a2 = assistant("a2", {timestamp: a1.timestamp + 600_000 + 3_000, idleBeforeMs: 600_000});
-        const turns = buildTurns(input([first, a1, a2]));
+        const a2 = assistant("a2", {timestamp: a1.timestamp + 600_000 + 3_000});
+        const spans = [{from: first.timestamp, to: a1.timestamp}, {from: a1.timestamp + 600_000, to: a2.timestamp}];
+        const turns = buildTurns(input([first, a1, a2], {runSpans: spans}));
         expect(turns).toHaveLength(1);
-        expect(turns[0]!.metrics.durationMs).toBe(a2.timestamp - first.timestamp - 600_000);
-        expect(turns[0]!.metrics.durationMs).toBe(8_000);
+        expect(turns[0]!.metrics.durationMs).toBe(5_000 + 3_000);
 
-        // 带的空档比整段还长（时钟对不上）时不出负数。
-        const over = buildTurns(input([first, assistant("a3", {timestamp: first.timestamp + 1_000, idleBeforeMs: 60_000})]));
-        expect(over[0]!.metrics.durationMs).toBe(0);
-
-        const live = assistant("a4", {timestamp: a2.timestamp + 1_000, status: "streaming", idleBeforeMs: 5_000});
+        const live = assistant("a4", {timestamp: a2.timestamp + 1_000, status: "streaming"});
         const now = a2.timestamp + 11_000;
-        const running = buildTurns(input([first, a1, a2, live], {run: {status: "running" as const, phase: ""}, now}));
-        expect(running[0]!.metrics.durationMs).toBe(now - first.timestamp - 600_000 - 5_000);
+        const running = buildTurns(input([first, a1, a2, live], {run: {status: "running" as const, phase: ""}, now, runSpans: [spans[0]!, {from: spans[1]!.from, to: null}]}));
+        expect(running[0]!.metrics.durationMs).toBe(5_000 + 3_000 + 11_000);
     });
 
-    it("没有带空档的消息：用时照旧是最后一条减第一条", () => {
+    it("被插进来的消息切出的续接组：组首在接着跑的区间里，用时不被空档压成 0", () => {
+        const first = user("u1", "写");
+        const a1 = assistant("a1", {timestamp: first.timestamp + 5_000, status: "error"});
+        const notice = {kind: "system", id: "n", timestamp: a1.timestamp + 600_000, source: "custom", label: "n", text: "t", modelVisible: true} as const;
+        const a2 = assistant("a2", {timestamp: notice.timestamp + 3_000});
+        const a3 = assistant("a3", {timestamp: a2.timestamp + 10_000});
+        const spans = [{from: first.timestamp, to: a1.timestamp}, {from: notice.timestamp + 1_000, to: a3.timestamp}];
+        expect(buildTurns(input([first, a1, notice, a2, a3], {runSpans: spans})).map((turn) => turn.metrics.durationMs)).toEqual([5_000, 0, 10_000]);
+    });
+
+    it("起点是流式中的消息（时间戳 0）时取第一条有真实时间的；一条都没有时不显示用时", () => {
+        const first = user("u1", "写");
+        const live = assistant("live-1", {timestamp: 0, status: "streaming"});
+        const turns = buildTurns(input([first, live], {run: {status: "running" as const, phase: ""}, now: first.timestamp + 4_000, runSpans: [{from: first.timestamp, to: null}]}));
+        expect(turns[0]!.metrics.durationMs).toBe(4_000);
+        const onlyLive = buildTurns(input([live], {run: {status: "running" as const, phase: ""}, now: 4_000, runSpans: [{from: 1, to: null}]}));
+        expect(onlyLive[0]!.metrics.durationMs).toBeNull();
+    });
+
+    it("宿主不给区间：用时照旧是最后一条减第一条", () => {
         const first = user("u1", "写");
         const reply = assistant("a1", {timestamp: first.timestamp + 12_000});
         expect(buildTurns(input([first, reply]))[0]!.metrics.durationMs).toBe(12_000);
+        // 给了区间但没有一段覆盖这一轮（例如会话还没有运行）时是 0，不退回整段。
+        expect(buildTurns(input([first, reply], {runSpans: []}))[0]!.metrics.durationMs).toBe(0);
     });
 
     it("有一条消息单价未知，整轮费用就是未知；免费模型的 0 照常相加", () => {
@@ -807,7 +824,7 @@ describe("续跑的轮用时（真内核，agent/conversation.md 验收 26）", 
         const transcript = createKernelTranscript({toolName: (name) => name});
         transcript.applySnapshot(await session.raw.snapshot());
         transcript.applyPath(await session.raw.path());
-        const turns = buildTurns(input([...transcript.messages()], {now: session.clock.now()}));
+        const turns = buildTurns(input([...transcript.messages()], {now: session.clock.now(), runSpans: transcript.runSpans()}));
         // 继续是同一轮里新开的运行；没扣空档时这里是 600000 毫秒。
         expect(turns).toHaveLength(1);
         expect(turns[0]!.metrics.durationMs).toBe(0);

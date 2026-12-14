@@ -20,7 +20,7 @@ import {causeLine} from "./cause";
 import {errorResumeState} from "./continue-codes";
 import {agentRef} from "./text";
 import type {AgentTextKey} from "./text";
-import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
+import type {AssistantMessageView, Cause, CompactionView, ContentBlockView, JsonValue, MessageView, ResumeState, RunSpanView, RunStatus, ToolCallStatus, ToolCallView, UsageView, UserMessageView} from "./types";
 
 export type KernelTranscriptProblem = {readonly source: string; readonly reason: string};
 
@@ -155,6 +155,11 @@ export type KernelTranscript = {
     countedSeq(messageId: string): number | null;
     /** 当前路径上所有 path 事件的 id，按路径顺序。 */
     pathIds(): readonly string[];
+    /**
+     * 各次运行在跑的时间区间，按时间先后；还在跑的最后一段 `to` 为 null。轮用时是它们与这一轮的 [起点, 终点] 的交集之和，
+     * 出错、被停止、被打断之后到继续之间不在任何区间里（ui/agent-conversation-view.md 验收 56）。区间没变时引用不变。
+     */
+    runSpans(): readonly RunSpanView[];
     usage(): KernelUsage;
     queue(): readonly KernelQueued[];
     /** 待发的提醒，按发出的先后（runtime.md 输出 112）。 */
@@ -447,17 +452,6 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     const problems: KernelTranscriptProblem[] = [];
     const problem = (source: string, reason: string): void => void problems.push({source, reason});
 
-    /**
-     * 消息进已落盘的列表的唯一出口：接着跑的那次运行开出的第一条非系统消息带走等着的空档。系统条目不带：它们可能被分到别的组或分隔线里，
-     * 扣不到这一轮的用时上。
-     */
-    const pushMessage = (message: MessageView): void => {
-        if (pendingIdleMs !== null && message.kind !== "system") {
-            logged.push({...message, idleBeforeMs: pendingIdleMs});
-            pendingIdleMs = null;
-        } else logged.push(message);
-    };
-
     // 路径上的状态
     let logged: MessageView[] = [];
     let pending: KernelPending[] = [];
@@ -471,12 +465,21 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     let runLastAt: number | null = null;
     let runPrevAt: number | null = null;
     let runStartAt: number | null = null;
-    /** `lastChat` 那次运行的“结束时刻”，算空档用：出错、被停止取 `runEnded` 的时间；被打断取 `runPrevAt`（见 `runEnded` 一支的说明）。 */
-    let lastChatEndedAt: number | null = null;
-    /** 新开的对话运行与上一次没正常结束的运行之间的空档，等紧随其后的 `turnStarted` 确认是接着跑（不带话）才算数。 */
-    let idleCandidate: number | null = null;
-    /** 已确认、等下一条消息带走的空档（`idleBeforeMs`）。 */
-    let pendingIdleMs: number | null = null;
+    /**
+     * 各次运行“在跑”的区间，轮用时按它算（`RunSpanView`）。一次对话运行一段：从 `runStarted` 起，到收口批之前的最后一个路径事件
+     * （被打断的运行；崩溃与优雅关闭在日志里分不出来，同一条规则：那之后到关闭的一段不计入，偏小不偏大），出错、被停止的取
+     * `runEnded` 自己的时间；回退后接着跑暂停的运行（`runResumed`）把它从暂停处断成两段。只压缩的运行不记。
+     * 已收口的在 `spans`，还没收口的从 `spanFrom` 起、`to` 为 null。
+     */
+    let spans: RunSpanView[] = [];
+    let spanFrom: number | null = null;
+    /** `runSpans()` 上一次交回的数组。 */
+    let spansView: readonly RunSpanView[] = [];
+    /**
+     * 会话级事件 `runResumed`（接着跑暂停的运行）的时间，按运行记；路径上看不到它，所以不随重建清掉：重建之后读到这次运行的路径事件时，
+     * 还能在同一处断开。`runResumed` 之前已经重开的会话读不到它，暂停的那段会算进用时（docs/specs/ui/agent-conversation-view.md 验收 56 的已知限制）。
+     */
+    const resumes: {readonly runId: string; readonly at: number}[] = [];
     /** 正在跑的运行（含只压缩的）：`turnStarted`、`turnEnded` 只改它自己那次对话运行的 `lastTurnCompleted`。 */
     let openRun: {readonly runId: unknown} | null = null;
     /**
@@ -641,9 +644,20 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         if (parsed.type === "runStarted") {
             runStartAt = runLastAt = parsed.at;
             runPrevAt = null;
-        } else if (runLastAt === null || parsed.at > runLastAt) {
-            runPrevAt = runLastAt;
-            runLastAt = parsed.at;
+        } else {
+            // 回退后接着跑暂停的运行：这条事件与上一个路径事件之间隔着 `runResumed`，暂停的那段不是在跑，从暂停处断开、从接着跑那一刻重新起。
+            // 同一次运行有几条 `runResumed`（回退过几次）时取最晚的：路径上读不到的那些分支的暂停不在这条路径的区间里。
+            if (spanFrom !== null && runLastAt !== null && openRun !== null) {
+                const resumedAt = resumes.reduce((latest, item) => (item.runId === openRun!.runId && item.at > runLastAt! && item.at <= parsed.at && item.at > latest ? item.at : latest), -1);
+                if (resumedAt >= 0) {
+                    spans.push({from: spanFrom, to: runLastAt});
+                    spanFrom = resumedAt;
+                }
+            }
+            if (runLastAt === null || parsed.at > runLastAt) {
+                runPrevAt = runLastAt;
+                runLastAt = parsed.at;
+            }
         }
         const modelParentOf = (data: JsonRecord): string | null => {
             const request = numberField(data, "request");
@@ -688,7 +702,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const attachments = Array.isArray(data.attachments) ? data.attachments.flatMap((item): ContentBlockView[] => (isRecord(item) && typeof item.uri === "string" && typeof item.from !== "number" ? [{kind: "attachment", locator: item.uri, name: item.uri.slice(item.uri.lastIndexOf("/") + 1), mimeType: item.kind === "image" ? "image/*" : "", bytes: 0}] : [])) : [];
                 const by = otherIssuerOf(data.by);
                 const author = by === null ? undefined : options.authorOf?.(by);
-                pushMessage({kind: "user", id, timestamp: at, intent: type === "steer" ? "steer" : "normal", blocks: [...(text === "" ? [] : [{kind: "text" as const, text}]), ...attachments], contentOmitted: false, ...(author === undefined ? {} : {author})});
+                logged.push({kind: "user", id, timestamp: at, intent: type === "steer" ? "steer" : "normal", blocks: [...(text === "" ? [] : [{kind: "text" as const, text}]), ...attachments], contentOmitted: false, ...(author === undefined ? {} : {author})});
                 return;
             }
             case "assistant": {
@@ -699,7 +713,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 settleRequest(numberField(data, "request"));
                 lastFailure = null;
                 retrySegment = null;
-                pushMessage(assistantFrom(data, id, at, "done", data.content, data.toolCalls));
+                logged.push(assistantFrom(data, id, at, "done", data.content, data.toolCalls));
                 if (data.toolCalls.length === 0 && seq !== null) counted.set(id, seq);
                 contextOf(data);
                 return;
@@ -785,14 +799,11 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 if (data.retry !== undefined || !Array.isArray(data.partial) || data.partial.length === 0) return;
                 const kind = stringField(data, "kind");
                 const status: AssistantMessageView["status"] = kind === "aborted" ? "stopped" : kind === "interrupted" ? "interrupted" : "error";
-                pushMessage(assistantFrom(data, id, at, status, data.partial, []));
+                logged.push(assistantFrom(data, id, at, status, data.partial, []));
                 contextOf(data);
                 return;
             }
             case "turnStarted":
-                // 不带话的一轮是接着跑（`start`）；带话的是新的一轮，起点已经是新话的时间，不挂空档，否则会多扣。
-                if (idleCandidate !== null && data.inputId === null) pendingIdleMs = idleCandidate;
-                idleCandidate = null;
                 turnStarts.push(id);
                 if (lastChat !== null && openRun !== null && lastChat.runId === openRun.runId && lastChat.lastTurnCompleted) lastChat = {...lastChat, lastTurnCompleted: false};
                 return;
@@ -800,9 +811,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 if (lastChat !== null && openRun !== null && lastChat.runId === openRun.runId) lastChat = {...lastChat, lastTurnCompleted: data.reason === "completed"};
                 return;
             case "runStarted":
-                // 上一次对话运行没正常结束（出错、被停止、被打断）时，这次接着跑；两次运行之间不是运行自己跑的时间。只压缩的运行不参与。
-                idleCandidate = data.kind !== "compact" && lastChat !== null && lastChatEndedAt !== null && (lastChat.end === "error" || lastChat.end === "aborted" || lastChat.end === "interrupted") ? Math.max(0, at - lastChatEndedAt) : null;
-                pendingIdleMs = null;
+                spanFrom = data.kind === "compact" ? null : at;
                 startedAt = at;
                 runKind = data.kind === "compact" ? "compact" : null;
                 openRun = {runId: data.runId};
@@ -824,35 +833,34 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 if (lastChat !== null && lastChat.runId === data.runId) {
                     const ended = isRecord(data.error) ? data.error : null;
                     lastChat = {...lastChat, end: reason, error: ended === null ? null : {kind: stringField(ended, "kind"), code: stringField(ended, "code")}};
-                    // 被打断的收口批整批是重开（或关闭）那一刻的时间，取时间戳严格早于它的最后一个路径事件；没有更早的取运行开始。
-                    // 优雅关闭与崩溃在日志里分不出来，同一条规则：关闭前最后一个事件之后到关闭的那段不计入用时（偏小，不偏大）。
-                    lastChatEndedAt = reason === "interrupted" ? runPrevAt ?? runStartAt ?? at : at;
+                }
+                if (spanFrom !== null) {
+                    // 被打断的收口批整批是重开（或关闭）那一刻的时间，取时间戳严格早于它的最后一个路径事件；没有更早的取这一段的起点。
+                    spans.push({from: spanFrom, to: Math.max(spanFrom, reason === "interrupted" ? runPrevAt ?? runStartAt ?? at : at)});
+                    spanFrom = null;
                 }
                 runKind = null;
                 if (compactRun) {
                     // 只压缩的运行没有这一轮：上一轮的回复不是它的，不改；停止与失败各给一行自己的说明。失败也写成系统条目，
                     // 不是错误块：错误块会接在上一轮后面，让上一轮的状态变成出错。
-                    if (reason === "aborted") pushMessage({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.compactionStopped"), text: ""});
-                    else if (reason === "error") pushMessage({kind: "system", id, timestamp: at, source: "reminder", label: errorText(isRecord(data.error) ? data.error : {}, pinned()), text: ""});
+                    if (reason === "aborted") logged.push({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.compactionStopped"), text: ""});
+                    else if (reason === "error") logged.push({kind: "system", id, timestamp: at, source: "reminder", label: errorText(isRecord(data.error) ? data.error : {}, pinned()), text: ""});
                 } else if (reason === "aborted") {
                     const last = logged.at(-1);
                     if (last?.kind === "assistant") logged[logged.length - 1] = {...last, status: "stopped"};
                     // 模型还没开口就被停了：补一条空的回复，分轮层才会在这一轮末尾写“已停止”。
-                    else pushMessage({kind: "assistant", id, timestamp: at, status: "stopped", text: "", thinking: "", model: "", toolCalls: [], contentOmitted: false});
+                    else logged.push({kind: "assistant", id, timestamp: at, status: "stopped", text: "", thinking: "", model: "", toolCalls: [], contentOmitted: false});
                 } else if (reason === "error") {
                     const error = isRecord(data.error) ? data.error : {};
                     // 状态码只借这次运行自己最后一条对话请求的失败，类别对不上（运行不是死在模型请求上）时不借。
                     const status = failure !== null && failure.kind === (stringField(error, "kind") ?? "local") ? failure.status : undefined;
-                    pushMessage({kind: "error", id, timestamp: at, message: errorText(error, pinned(), status), retryable: RETRYABLE_KINDS.has(stringField(error, "kind") ?? "")});
+                    logged.push({kind: "error", id, timestamp: at, message: errorText(error, pinned(), status), retryable: RETRYABLE_KINDS.has(stringField(error, "kind") ?? "")});
                 }
-                // 这次运行没开出带得走空档的消息就收口了（接着跑又立刻失败）：空档不留给下一次运行。
-                pendingIdleMs = null;
-                idleCandidate = null;
                 return;
             }
             case "compaction": {
                 const view = compactionView(data, turnStarts);
-                pushMessage({kind: "system", id, timestamp: at, source: "compaction", label: agentRef("harness.compaction"), text: stringField(data, "replacement") ?? "", ...(view === null ? {} : {compaction: view})});
+                logged.push({kind: "system", id, timestamp: at, source: "compaction", label: agentRef("harness.compaction"), text: stringField(data, "replacement") ?? "", ...(view === null ? {} : {compaction: view})});
                 // 压缩后到下一次回复之前：压缩后的估算加放回的量（都是估算，不含系统提示与工具，悬停写明）。
                 const after = numberField(data, "tokensAfter");
                 if (after !== null) context = after + (view?.restored.reduce((sum, item) => sum + item.tokens, 0) ?? 0);
@@ -860,20 +868,19 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
             }
             case "reloaded":
                 // 固定会话（bot 档）的开场还有人设与记忆，线按档写（ui/agent-conversation-view.md 的“消息”）；同压缩失败的说法，在合成那一刻读。
-                pushMessage({kind: "system", id, timestamp: at, source: "reloaded", label: agentRef(pinned() ? "harness.reloadedPinned" : "harness.reloaded"), text: ""});
+                logged.push({kind: "system", id, timestamp: at, source: "reloaded", label: agentRef(pinned() ? "harness.reloadedPinned" : "harness.reloaded"), text: ""});
                 return;
             case "contextCleared":
-                pushMessage({kind: "system", id, timestamp: at, source: "context_cleared", label: agentRef("harness.contextCleared"), text: ""});
+                logged.push({kind: "system", id, timestamp: at, source: "context_cleared", label: agentRef("harness.contextCleared"), text: ""});
                 // 清空之后模型只看到开场与新的话，上一次回复的读数不再是现在的上下文；下一次回复再算（harness/runtime.md 输出 132）。
                 context = null;
                 lastCacheHitRate = null;
                 // 内核清空时丢掉了停在当中的运行（输出 132），再“继续”只会被拒；界面跟着不给“继续”。
                 lastChat = null;
-                lastChatEndedAt = null;
                 return;
             case "continued":
                 // `text` 是写给模型的，界面用自己的文案。
-                pushMessage({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.continued"), text: ""});
+                logged.push({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.continued"), text: ""});
                 return;
             case "hostNotice": {
                 // 取走的提醒是插进来的消息（agent/conversation.md 输出 51、70）：标签写来源，模型看得到（正文就是发给它的那段）。
@@ -882,12 +889,12 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 const author = by === null ? undefined : options.authorOf?.(by)?.label;
                 // 宿主没给 `authorOf`（或给的是文案引用）时按发出者自己的名字。
                 const name = typeof author === "string" ? author : by === null ? "" : by.kind === "host" ? by.source.label : by.id;
-                pushMessage({kind: "system", id, timestamp: at, source: "custom", label: agentRef("kernel.hostNotice", {name}), text: stringField(data, "text") ?? "", modelVisible: true});
+                logged.push({kind: "system", id, timestamp: at, source: "custom", label: agentRef("kernel.hostNotice", {name}), text: stringField(data, "text") ?? "", modelVisible: true});
                 return;
             }
             case "notice":
                 // `tools-changed`、`restored` 只和模型有关。
-                if (data.code === "result-requested") pushMessage({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.resultRequested"), text: ""});
+                if (data.code === "result-requested") logged.push({kind: "system", id, timestamp: at, source: "reminder", label: agentRef("kernel.resultRequested"), text: ""});
                 return;
             case "interactionRequested": {
                 const interaction = stringField(data, "id");
@@ -917,8 +924,13 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
     }
 
     /** 会话级事件；是的话交回 true。 */
-    function reduceSession(type: string, data: JsonRecord): boolean {
+    function reduceSession(type: string, data: JsonRecord, at: number): boolean {
         switch (type) {
+            case "runResumed": {
+                const runId = stringField(data, "runId");
+                if (runId !== null) resumes.push({runId, at});
+                return true;
+            }
             case "titleChanged":
                 meta = {...meta, title: stringField(data, "title")};
                 return true;
@@ -1034,7 +1046,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         }
         // `display.text` 缺省时取 `data.text`（与 data.text 相同的不重复存）；两处都不是字符串时正文为空，界面上这一行不可点开。
         const text = typeof display.text === "string" ? display.text : stringField(parsed.data, "text") ?? "";
-        pushMessage({kind: "system", id: parsed.id, timestamp: parsed.at, source: "custom", label: display.label, text, modelVisible: display.modelVisible});
+        logged.push({kind: "system", id: parsed.id, timestamp: parsed.at, source: "custom", label: display.label, text, modelVisible: display.modelVisible});
     }
 
     function liveMessage(current: Live): AssistantMessageView {
@@ -1101,9 +1113,9 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         logged = [];
         pending = [];
         lastChat = null;
-        lastChatEndedAt = null;
         runLastAt = runPrevAt = runStartAt = null;
-        idleCandidate = pendingIdleMs = null;
+        spans = [];
+        spanFrom = null;
         openRun = null;
         lastFailure = null;
         retrySegment = null;
@@ -1212,7 +1224,7 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
                 reduceExtension(parsed);
                 return null;
             }
-            if (reduceSession(parsed.type, parsed.data)) return null;
+            if (reduceSession(parsed.type, parsed.data, parsed.at)) return null;
             reducePath(parsed.type, parsed.data, parsed.id, parsed.at, parsed.seq);
             return null;
         },
@@ -1272,6 +1284,12 @@ export function createKernelTranscript(options: KernelTranscriptOptions = {}): K
         attachmentsOf: (messageId) => inputAttachments.get(messageId) ?? [],
         countedSeq: (messageId) => counted.get(messageId) ?? null,
         pathIds: () => pathIds,
+        runSpans: () => {
+            const next = spanFrom === null ? spans : [...spans, {from: spanFrom, to: null}];
+            // 宿主每次读都要拿到同一个引用，除非区间真的变了：消息流每个增量帧都重取，引用一变各轮的用时都要重算。
+            if (spansView.length !== next.length || spansView.some((item, index) => item.from !== next[index]!.from || item.to !== next[index]!.to)) spansView = [...next];
+            return spansView;
+        },
         usage: () => ({...usage, context, lastCacheHitRate}),
         // 有乐观消息代表的那条不在排队区重复显示（合并发出的那一条）。
         queue: () => (optimistic.length === 0 ? queue : queue.filter((item) => item.commandId === undefined || !optimistic.some((pending) => pending.commandId === item.commandId))),
