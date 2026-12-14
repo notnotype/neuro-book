@@ -302,7 +302,7 @@ test.describe("对话视图的消息流", () => {
         await expect(stage(page).locator(".acv-steps")).toHaveCount(0);
     });
 
-    test("运行中不能补充说明与排队：回车与 Ctrl+回车都不发送，发送键禁用；登记的命令照常执行（验收 23）", async ({page}) => {
+    test("运行中不能补充说明与稍后发送：回车与 Ctrl+回车都不发送，发送键禁用；登记的命令照常执行（验收 23）", async ({page}) => {
         await openScene(page, "AgentConversationView", "running-no-steer");
         const editor = stage(page).locator(".ProseMirror");
         await editor.click();
@@ -594,7 +594,7 @@ test.describe("输入框", () => {
         await expect(page.locator("[data-composer-action='mode'].is-accent")).toHaveCount(1);
     });
 
-    test("运行中：正文为空时是停止；回车是 steer、Ctrl+回车是 followup，两条依次进排队消息（验收 11）", async ({page}) => {
+    test("运行中：正文为空时是停止；回车是 steer、Ctrl+回车是 followup，两条依次进待发消息列表（验收 11）", async ({page}) => {
         await openScene(page, "AgentConversationComposer", "running");
         await expect(page.locator("[data-composer-action='stop']")).toHaveCount(1);
         await editor(page).click();
@@ -609,7 +609,7 @@ test.describe("输入框", () => {
         await expect.poll(async () => (await lastAction(page))?.type).toBe("composer.stop");
     });
 
-    test("停止的第二个选项（验收 39）：Tab 从停止键到下拉箭头，回车打开、回车选“停止并清空排队”，发出 clearQueue、焦点回编辑器；点停止键本身不带", async ({page}) => {
+    test("停止的第二个选项（验收 39）：Tab 从停止键到下拉箭头，回车打开、回车选“停止并清空待发消息”，发出 clearQueue、焦点回编辑器；点停止键本身不带", async ({page}) => {
         await openScene(page, "AgentConversationComposer", "stop-menu");
         const more = stage(page).locator("[data-composer-action='stop-more']");
         await stage(page).locator("[data-composer-action='stop']").focus();
@@ -617,7 +617,7 @@ test.describe("输入框", () => {
         await expect(more).toBeFocused();
         await page.keyboard.press("Enter");
         await expect(more).toHaveAttribute("aria-expanded", "true");
-        await expect(page.getByRole("menuitem", {name: "停止并清空排队（2 条）"})).toBeVisible();
+        await expect(page.getByRole("menuitem", {name: "停止并清空待发消息（2 条）"})).toBeVisible();
         await page.keyboard.press("Enter");
         await expect.poll(() => lastAction(page)).toEqual({type: "composer.stop", clearQueue: true});
         await expect(editor(page)).toBeFocused();
@@ -628,7 +628,7 @@ test.describe("输入框", () => {
         // Lab 的宿主停下就收口运行，停止键随之消失：重开场景。点菜单外面的按钮关上时不抢焦点，焦点在被点的按钮上。
         await openScene(page, "AgentConversationComposer", "stop-menu");
         await stage(page).locator("[data-composer-action='stop-more']").click();
-        await expect(page.getByRole("menuitem", {name: "停止并清空排队（2 条）"})).toBeVisible();
+        await expect(page.getByRole("menuitem", {name: "停止并清空待发消息（2 条）"})).toBeVisible();
         // 点的是输入框之外的按钮（夹具的“下次上传失败”）。
         const outside = page.locator("[data-lab-action='fail-upload']");
         await outside.click();
@@ -640,10 +640,10 @@ test.describe("输入框", () => {
         await expect.poll(() => lastAction(page)).toEqual({type: "composer.stop"});
     });
 
-    test("留着的话（验收 38）：390 宽英文场景里原因先截断、Continue 完整；点 Continue 发 run.continue", async ({page}) => {
+    test("暂停的待发消息（验收 38）：390 宽英文场景里原因先截断、Continue 完整；点 Continue 发 run.continue", async ({page}) => {
         await openScene(page, "AgentConversationView", "held-english");
         const head = stage(page).locator("[data-queued-head]");
-        await expect(head).toContainText("3 paused");
+        await expect(head).toContainText("3 pending messages paused");
         const reason = await head.locator(".acv-queued__head-reason").evaluate((element) => ({scroll: element.scrollWidth, client: element.clientWidth}));
         expect(reason.scroll).toBeGreaterThan(reason.client);
         const box = await head.boundingBox();

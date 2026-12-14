@@ -22,11 +22,11 @@ const QUEUED: ComposerView["queued"] = [
     {id: "q2", text: "改完第三章顺便检查第五章的错别字。\n第二段有个“的地得”。", delivery: "followup"},
 ];
 
-/** 留着的话：停止后留下的两条，加一条宿主（日程）排的、空闲时排的（docs/specs/agent/conversation.md 输出 48 的原因文案）。 */
+/** 留着的话：停止后留下的两条，加一条宿主（日程）排的、空闲时发的（docs/specs/agent/conversation.md 输出 48 的原因文案）。 */
 const HELD: ComposerView["queued"] = [
     {id: "h1", text: "保留雨夜那段对话，别删。", delivery: "steer", held: {reason: "你停止了这一轮"}},
     {id: "h2", text: "改完第三章顺便检查第五章的错别字。", delivery: "followup", held: {reason: "你停止了这一轮"}},
-    {id: "h3", text: "每天早上整理昨天的修改记录。", delivery: "followup", author: {label: "日程", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "空闲时排的"}},
+    {id: "h3", text: "每天早上整理昨天的修改记录。", delivery: "followup", author: {label: "日程", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "空闲时发的"}},
 ];
 
 /** 宿主给的插件命令：说明是按语言给的两份。 */
@@ -41,7 +41,7 @@ export const agentConversationComposerScenes: Scene[] = [
     {id: "idle", label: "空闲", input: {props: {ctx: composerCtx()}}},
     {id: "draft", label: "带草稿", input: {props: {ctx: composerCtx({draft: {text: DRAFT, version: 1}})}}},
     {id: "running", label: "运行中（停止按钮）", input: {props: {ctx: composerCtx({}, {run: {status: "running", phase: "正在思考"}})}}},
-    {id: "queued", label: "运行中，有排队消息", input: {props: {ctx: composerCtx({queued: QUEUED, draft: {text: "再补一句：钟声要写十二下。", version: 1}}, {run: {status: "running", phase: "正在思考"}})}}},
+    {id: "queued", label: "运行中，有待发消息", input: {props: {ctx: composerCtx({queued: QUEUED, draft: {text: "再补一句：钟声要写十二下。", version: 1}}, {run: {status: "running", phase: "正在思考"}})}}},
     {id: "held", label: "空闲，有留着的话（发送键是继续）", input: {props: {ctx: composerCtx({queued: HELD})}}},
     {id: "held-resume", label: "中断且有留着的话", input: {props: {ctx: composerCtx({queued: HELD.slice(0, 2), resume: "interrupted"})}}},
     {id: "resume-interrupted", label: "中断（占位与发送键是继续）", input: {props: {ctx: composerCtx({resume: "interrupted"})}}},
@@ -52,7 +52,7 @@ export const agentConversationComposerScenes: Scene[] = [
     {id: "resume-error-typed", label: "出错，写了字：发送键是发送", input: {props: {ctx: composerCtx({resume: "error", draft: {text: "换个写法，别用倒叙。", version: 1}})}}},
     {
         id: "stop-menu",
-        label: "运行中，停止旁有“停止并清空排队”",
+        label: "运行中，停止旁有“停止并清空待发消息”",
         input: {props: {ctx: composerCtx({queued: QUEUED}, {run: {status: "running", phase: "正在思考"}, interaction: {...conversationContext().interaction, canStop: true, stopClearing: {count: 2}}})}},
     },
     {
@@ -214,7 +214,7 @@ export const agentModelPickerScenes: PickerScene[] = [
 type QueuedScene = LabFixtureDefinition<typeof AgentQueuedMessages>["scenes"][number];
 
 export const agentQueuedMessagesScenes: QueuedScene[] = [
-    {id: "two", label: "补充说明与排队", input: {props: {queued: QUEUED}}},
+    {id: "two", label: "补充说明与稍后发送", input: {props: {queued: QUEUED}}},
     {
         id: "many",
         label: "超过 3 条",

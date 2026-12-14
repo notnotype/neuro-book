@@ -665,13 +665,13 @@ describe("运行中的投递开关（验收 23）", () => {
         }
     });
 
-    it("登记的命令照常可发，标题写“发送”；只许排队时标题写“排队”", () => {
+    it("登记的命令照常可发，标题写“发送”；只许稍后发送时标题写“稍后发送”", () => {
         const command = mountView("zh-CN", {}, {ctx: composing("running", "/compact", {canSteer: false, canQueue: false}), plain: true});
         expect(send(command).attributes("disabled")).toBeUndefined();
         expect(send(command).attributes("title")).toBe("发送");
         command.unmount();
         const queue = mountView("zh-CN", {}, {ctx: composing("running", "加快节奏", {canSteer: false, canQueue: true}), plain: true});
-        expect(send(queue).attributes("title")).toBe("排队");
+        expect(send(queue).attributes("title")).toBe("稍后发送");
         queue.unmount();
     });
 });

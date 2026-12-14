@@ -543,14 +543,14 @@ describe("AgentConversationComposer 带弹层的按钮（ui/agent-conversation-v
     });
 });
 
-describe("AgentConversationComposer 留着的话与停止的两个选项", () => {
+describe("AgentConversationComposer 暂停的待发消息与停止的两个选项", () => {
     const heldItem = {id: "h1", text: "留着的", delivery: "followup" as const, held: {reason: "你停止了运行"}};
     const actionsOf = (view: ReturnType<typeof mountComposer>) => (view.findComponent(AgentConversationComposer).emitted("action") ?? []).map((args) => args[0]);
     const placeholderOf = (view: ReturnType<typeof mountComposer>) => view.get("textarea").attributes("placeholder");
 
     it("空闲有留着的：占位与发送键是继续，空着发送与头行的继续都发 run.continue；中断与留着同时成立时占位合成一句", async () => {
         const view = mountComposer({ctx: ctx({composer: {queued: [heldItem]}})});
-        expect(placeholderOf(view)).toBe("按回车继续排队的话，或输入新消息一起发");
+        expect(placeholderOf(view)).toBe("按回车发出暂停的待发消息，或输入新消息一起发");
         const primary = view.get(".acv-composer__primary");
         expect(primary.attributes("data-composer-action")).toBe("resume");
         await primary.trigger("click");
@@ -559,8 +559,24 @@ describe("AgentConversationComposer 留着的话与停止的两个选项", () =>
         view.unmount();
 
         const both = mountComposer({ctx: ctx({composer: {queued: [heldItem], resume: "interrupted"}})});
-        expect(placeholderOf(both)).toBe("上次运行已中断，排队的话已暂停。按回车继续");
+        expect(placeholderOf(both)).toBe("上次运行已中断，待发消息已暂停。按回车继续");
         both.unmount();
+    });
+
+    it("暂停的待发消息发完之后（宿主给空的 queued、resume 为 null），占位回到普通占位，不留着上一句", async () => {
+        const current = shallowRef(ctx({composer: {queued: [heldItem]}}));
+        const Host = defineComponent({
+            setup() {
+                provideAgentView({locale: () => "zh-CN", renderers: () => ({})});
+                return () => h(AgentConversationComposer, {ctx: current.value, services: {}, registry});
+            },
+        });
+        const view = mount(Host, {attachTo: document.body});
+        expect(placeholderOf(view as unknown as ReturnType<typeof mountComposer>)).toBe("按回车发出暂停的待发消息，或输入新消息一起发");
+        current.value = ctx({composer: {queued: [], resume: null}});
+        await nextTick();
+        expect(placeholderOf(view as unknown as ReturnType<typeof mountComposer>)).toBe("输入消息，回车发送");
+        view.unmount();
     });
 
     it("出错三档：占位按处理方式分档、发送键是继续、data-resume 带档名；与留着的话同时时三档共用一句", async () => {
@@ -581,7 +597,7 @@ describe("AgentConversationComposer 留着的话与停止的两个选项", () =>
             view.unmount();
 
             const held = mountComposer({ctx: ctx({composer: {resume, queued: [heldItem]}})});
-            expect(placeholderOf(held)).toBe("上一轮出错了，排队的话已暂停。按回车继续");
+            expect(placeholderOf(held)).toBe("上一轮出错了，待发消息已暂停。按回车继续");
             held.unmount();
         }
     });
@@ -624,7 +640,7 @@ describe("AgentConversationComposer 留着的话与停止的两个选项", () =>
         const running = mountComposer({ctx: ctx({run: {status: "running"}, interaction: {canStop: true, canSteer: true, canQueue: true}, composer: {queued: [heldItem]}})});
         expect(running.get(".acv-composer__primary").attributes("data-composer-action")).toBe("stop");
         expect(running.get("[data-queued-continue]").attributes("aria-disabled")).toBe("false");
-        expect(placeholderOf(running)).toBe("回车补充说明，Ctrl+回车排队");
+        expect(placeholderOf(running)).toBe("回车补充说明，Ctrl+回车稍后发送");
         running.unmount();
 
         const cannotSend = mountComposer({ctx: ctx({interaction: {canSend: false}, composer: {queued: [heldItem]}})});
@@ -649,14 +665,14 @@ describe("AgentConversationComposer 留着的话与停止的两个选项", () =>
     }
     const menuItems = () => [...document.body.querySelectorAll("[role=menuitem]")] as HTMLElement[];
 
-    it("stopClearing 不为空时停止旁有下拉箭头，选“停止并清空排队”发出 clearQueue；点停止本身不带；停止中箭头 aria-disabled、不开菜单；有字时不出现", async () => {
+    it("stopClearing 不为空时停止旁有下拉箭头，选“停止并清空待发消息”发出 clearQueue；点停止本身不带；停止中箭头 aria-disabled、不开菜单；有字时不出现", async () => {
         const base = {run: {status: "running" as const}, interaction: {canStop: true, canQueue: true, stopClearing: {count: 3}}};
         const view = mountComposer({ctx: ctx(base)});
         const more = view.get("[data-composer-action='stop-more']");
         expect(more.attributes("aria-haspopup")).toBe("menu");
         expect(more.attributes("aria-label")).toBe("更多停止方式");
         await openStopMenu(view);
-        expect(menuItems().map((item) => item.textContent?.trim())).toEqual(["停止并清空排队（3 条）"]);
+        expect(menuItems().map((item) => item.textContent?.trim())).toEqual(["停止并清空待发消息（3 条）"]);
         menuItems()[0]!.click();
         await flushPromises();
         await view.get(".acv-composer__primary").trigger("click");

@@ -295,7 +295,7 @@ describe("打开会话（输出 5）", () => {
     }, 40_000);
 });
 
-describe("发送、排队与停止（输出 6）", () => {
+describe("发送、稍后发送与停止（输出 6）", () => {
     test("明确被拒：撤掉，文字放回输入框，说明原因", async () => {
         const w = await world();
         const base = await harness(w);
@@ -358,7 +358,7 @@ describe("发送、排队与停止（输出 6）", () => {
         expect(h.ctx().messages.filter((message) => message.kind === "user").map((message) => (message as {delivery?: string}).delivery)).toEqual([undefined, undefined]);
     });
 
-    test("运行中回车插话、Ctrl 回车排队；排队的能删、能取出来改；停止时排队的留着", async () => {
+    test("运行中回车插话、Ctrl 回车稍后发送；待发消息能删、能取出来改；停止时待发消息暂停", async () => {
         const w = await world();
         const h = await started(w);
         const hold = endpoint.hold();
@@ -367,7 +367,7 @@ describe("发送、排队与停止（输出 6）", () => {
         await hold.arrived;
         await until("运行中", () => h.ctx().run.status === "running");
         h.host.act({type: "composer.submit", text: "排一条", delivery: "followup"});
-        await until("进了排队", () => h.ctx().composer.queued.length === 1);
+        await until("进了待发消息列表", () => h.ctx().composer.queued.length === 1);
         expect(h.ctx().composer.queued[0]).toMatchObject({text: "排一条", delivery: "followup"});
         // 输入框里有没发的字：取出来接在后面，不丢。
         h.host.act({type: "composer.draftChanged", text: "正在写的"});
@@ -389,12 +389,12 @@ describe("发送、排队与停止（输出 6）", () => {
         const view = w.service.session(h.host.sessionId.value!);
         await until("停止受理了", async () => (await view.log({afterSeq: 0})).events.some((event) => event.type === "commandAccepted" && (event.data as {name: string}).name === "abort"));
         expect((await view.snapshot()).buffer.map((item) => item.input.text)).toEqual(["改过的"]);
-        await until("排队的还在", () => h.ctx().composer.queued.length === 1);
+        await until("待发消息还在", () => h.ctx().composer.queued.length === 1);
         expect(h.ctx().stopRequestedAt).toBeUndefined();
     });
 });
 
-describe("留着的话与继续（conversation.md 输出 47–50）", () => {
+describe("暂停的待发消息与继续（conversation.md 输出 47–50）", () => {
     const textOf = (message: MessageView): string => (message as {blocks: {text?: string}[]}).blocks.map((block) => block.text ?? "").join("");
     const userTexts = (h: Harness): string[] => h.ctx().messages.filter((message) => message.kind === "user").map(textOf);
 
@@ -429,7 +429,7 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         expect(userTexts(h).at(-1)).toBe("排一条");
     });
 
-    test("输出 49：停止并清空排队，缓冲区不留", async () => {
+    test("输出 49：停止并清空待发消息，缓冲区不留", async () => {
         const w = await world();
         const h = await started(w);
         const hold = endpoint.hold();
@@ -459,7 +459,7 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         expect(h.ctx().messages.some((message) => (message as {delivery?: string}).delivery !== undefined)).toBe(false);
     });
 
-    test("输出 47、50：保留原插话与排队时空着继续放行，各自一条按排队顺序跑；恢复方式在点继续时现读", async () => {
+    test("输出 47、50：保留原补充说明与稍后发送时空着继续放行，各自一条按先后顺序跑；恢复方式在点继续时现读", async () => {
         const w = await world();
         let mode: "merge" | "keep" = "keep";
         const h = await started(w, {resumeMode: () => mode});

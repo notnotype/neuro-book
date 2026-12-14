@@ -214,12 +214,12 @@ type Queued = AgentConversationContext["composer"]["queued"];
 const HELD_ZH: Queued = [
     {id: "h1", text: "保留雨夜那段对话，别删。", delivery: "steer", held: {reason: "上一轮出错"}},
     {id: "h2", text: "改完第三章顺便检查第五章的错别字。", delivery: "followup", held: {reason: "你停止了这一轮"}},
-    {id: "h3", text: "每天早上整理昨天的修改记录。", delivery: "followup", author: {label: "日程", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "空闲时排的"}},
+    {id: "h3", text: "每天早上整理昨天的修改记录。", delivery: "followup", author: {label: "日程", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "空闲时发的"}},
 ];
 const HELD_EN: Queued = [
     {id: "h1", text: "Keep the dialogue in the rainy-night scene.", delivery: "steer", held: {reason: "The run couldn't start: the model role isn't bound to a model"}},
     {id: "h2", text: "After chapter three, check chapter five for typos.", delivery: "followup", held: {reason: "You stopped this turn"}},
-    {id: "h3", text: "Every morning, tidy up yesterday's edit log.", delivery: "followup", author: {label: "Morning digest schedule", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "Queued while idle"}},
+    {id: "h3", text: "Every morning, tidy up yesterday's edit log.", delivery: "followup", author: {label: "Morning digest schedule", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "Sent while idle"}},
 ];
 /** 合并留着的话发出的一条：宿主的两条话先跑（ui/agent-conversation-view.md 的 `ahead`）。 */
 const AHEAD_MESSAGE: MessageView = {kind: "user", id: "ahead-u", timestamp: conversationContext().now - 2_000, intent: "normal", delivery: "pending", ahead: 2, blocks: [{kind: "text", text: "保留雨夜那段对话，别删。\n\n再补一句：钟声要写十二下。"}], contentOmitted: false};
@@ -398,7 +398,7 @@ export const agentConversationViewScenes: Scene[] = [
     },
     {
         id: "running-no-steer",
-        label: "运行中不能补充说明与排队",
+        label: "运行中不能补充说明与稍后发送",
         input: {
             props: {
                 ctx: conversationContext({

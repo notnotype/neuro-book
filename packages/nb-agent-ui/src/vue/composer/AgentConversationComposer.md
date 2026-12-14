@@ -5,15 +5,15 @@
 
 # AgentConversationComposer
 
-对话视图底部的输入框：编辑器加一行工具栏。编辑器由宿主注入（形状见核心的 `ports.ts`，neuro-book 注入 `nbook.markdown` 的 `PromptEditor`，合同见 [`ui/prompt-editor.md`](../../../../../docs/specs/ui/prompt-editor.md)），引用、技能、命令、附件、粘贴块都按“文字写法”写进文字；没有注入时是包内的普通文本框 `PlainPromptEditor`，这时不显示“添加附件”、没有 `/` 命令菜单。本组件负责把编辑器的按键与事件翻译成对话视图的 action（发送、steer、followup、停止、命令、附件），并放上模式、模型与思考档位等运行设置。它不持有任何会话数据，草稿、附件状态、排队消息全部来自 `ctx`，用户意图全部以 `action` 交给宿主。
+对话视图底部的输入框：编辑器加一行工具栏。编辑器由宿主注入（形状见核心的 `ports.ts`，neuro-book 注入 `nbook.markdown` 的 `PromptEditor`，合同见 [`ui/prompt-editor.md`](../../../../../docs/specs/ui/prompt-editor.md)），引用、技能、命令、附件、粘贴块都按“文字写法”写进文字；没有注入时是包内的普通文本框 `PlainPromptEditor`，这时不显示“添加附件”、没有 `/` 命令菜单。本组件负责把编辑器的按键与事件翻译成对话视图的 action（发送、steer、followup、停止、命令、附件），并放上模式、模型与思考档位等运行设置。它不持有任何会话数据，草稿、附件状态、待发消息全部来自 `ctx`，用户意图全部以 `action` 交给宿主。
 
 行为合同见 [ui.agent-conversation-view](../../../../../docs/specs/ui/agent-conversation-view.md) 的“输入框与待处理区”。
 
 ## 布局
 
-自上而下：排队中的消息、可用性的说明、拒收提示、输入框外框。
+自上而下：待发消息、可用性的说明、拒收提示、输入框外框。
 
-- **排队区**：`ctx.composer.queued` 不为空时由 [`AgentQueuedMessages`](AgentQueuedMessages.md) 显示在外框上方。它的“取出来改”“删除”“继续”依次发出 `queued.edit`、`queued.remove`、`run.continue`，点“继续”后焦点回编辑器；“继续”在停止中、宿主正在继续（`interaction.continuing`）、`availability` 不是 `ready` 或不允许发送时不可用，悬停写原因。
+- **待发消息列表**：`ctx.composer.queued` 不为空时由 [`AgentQueuedMessages`](AgentQueuedMessages.md) 显示在外框上方。它的“取出来改”“删除”“继续”依次发出 `queued.edit`、`queued.remove`、`run.continue`，点“继续”后焦点回编辑器；“继续”在停止中、宿主正在继续（`interaction.continuing`）、`availability` 不是 `ready` 或不允许发送时不可用，悬停写原因。
 - **可用性的说明**：`availability` 为 `profile-unavailable`（模型用不了）时是提示卡 [`AgentNoticeCard`](AgentNoticeCard.md)，写明卡在哪里、按钮直达设置；别的状态有 `message` 时是一行淡色说明加恢复动作的按钮（`ready` 时的模型能力提示也是这一行）。点按钮发 `availability.act`。
 - **拒收提示**：添加的附件被拒收时，外框上方一行淡色说明，右端可关闭；发送或宿主换了草稿时也会消失。
 - **外框**：圆角、描边、输入底色，焦点在框内时描边换成焦点色；只读时用只读底色。框里是编辑器（不带自己的外框，附件条在正文上方）和工具栏。
@@ -28,10 +28,10 @@
 
 | 操作 | 空闲 | 运行中 |
 |---|---|---|
-| 回车（展开时换行） | `composer.submit`，`delivery: "prompt"` | 允许补充说明时 `delivery: "steer"`，否则允许排队时 `"followup"`，否则不发 |
-| Ctrl/⌘+回车 | `delivery: "prompt"` | 允许排队时 `delivery: "followup"`；否则展开时按回车的规则发（展开时回车是换行），不展开时不发 |
+| 回车（展开时换行） | `composer.submit`，`delivery: "prompt"` | 允许补充说明时 `delivery: "steer"`，否则允许稍后发送时 `"followup"`，否则不发 |
+| Ctrl/⌘+回车 | `delivery: "prompt"` | 允许稍后发送时 `delivery: "followup"`；否则展开时按回车的规则发（展开时回车是换行），不展开时不发 |
 | 发送按钮 | 同回车；可以继续（见“状态”）且正文为空时是继续按钮，发出 `run.continue` | 正文为空且允许停止时是停止按钮，发出 `composer.stop`；否则同运行中的回车 |
-| 停止旁的下拉箭头 | 无 | 停止按钮出现且 `interaction.stopClearing` 不为空时接在它右边；菜单里只有“停止并清空排队（N 条）”，选中发出 `composer.stop {clearQueue: true}`，焦点回编辑器 |
+| 停止旁的下拉箭头 | 无 | 停止按钮出现且 `interaction.stopClearing` 不为空时接在它右边；菜单里只有“停止并清空待发消息（N 条）”，选中发出 `composer.stop {clearQueue: true}`，焦点回编辑器 |
 | Shift+Tab | 切到下一种模式，发出 `mode.set` | 同左 |
 
 - 正文去掉首尾空白后为空时不发送。有附件还在上传或上传失败时也不发送，发送按钮不可用并在悬停提示里说明：没上传完的附件还不在文字里，这时发出去附件就丢了。正文以 `/名称` 开头、名称是登记的输入框命令或宿主给的插件命令（`interaction.slashCommands`，列在登记的命令之后，与登记的命令同名的不列）时，发出 `command.run {name, argsText}`（`argsText` 是名称之后的文字，去掉首尾空白），不发 `composer.submit`。
@@ -79,10 +79,10 @@ type AgentConversationComposerExpose = {
 
 ## 状态
 
-- **正在继续**（`interaction.continuing`）：宿主执行一次继续的几步之间，发送键与排队区的“继续”不可用，编辑器照常可写、不失焦。
-- **可以继续**：空闲，且 `composer.resume` 不为 null（`"interrupted"` 上次运行被中断，`"error"`、`"error-fix"`、`"error-wait"` 上一轮出错，后两种是要先处理、要稍等的出错；缺字段按 null）或排队区里有留着的条目。这时正文为空的回车与发送按钮都发出 `run.continue`，写了字照常发送（宿主据此一起放行）。运行中有留着的条目时按运行中的规则，只有排队区头行的“继续”。
-- **占位文字**按顺序取第一个：`availability` 不是 `ready` 且有说明时写原因（有 `title` 写 `title`，否则写 `message`）；可以继续时按中断、出错的三档（普通、“处理后”、“稍等片刻”）与留着各写一句，留着的话与出错同时时三档出错共用合起来的一句；运行中按下一条；其余是“输入消息，回车发送”。
-- **运行中**（含等待回答与停止中）：投递按 `interaction.canSteer`、`canQueue`：回车在允许补充说明时为 steer，否则在允许排队时为 followup；Ctrl/⌘+回车只在允许排队时为 followup。两者都不允许时能写不能发，发送键禁用、标题“运行结束后发送”；登记的 `/` 命令照常执行，这时标题是“发送”。占位文字按允许的组合四选一。正文为空时发送按钮变为停止。
+- **正在继续**（`interaction.continuing`）：宿主执行一次继续的几步之间，发送键与待发消息列表的“继续”不可用，编辑器照常可写、不失焦。
+- **可以继续**：空闲，且 `composer.resume` 不为 null（`"interrupted"` 上次运行被中断，`"error"`、`"error-fix"`、`"error-wait"` 上一轮出错，后两种是要先处理、要稍等的出错；缺字段按 null）或待发消息列表里有暂停的条目。这时正文为空的回车与发送按钮都发出 `run.continue`，写了字照常发送（宿主据此一起放行）。运行中有暂停的条目时按运行中的规则，只有待发消息列表头行的“继续”。
+- **占位文字**按顺序取第一个：`availability` 不是 `ready` 且有说明时写原因（有 `title` 写 `title`，否则写 `message`）；可以继续时按中断、出错的三档（普通、“处理后”、“稍等片刻”）与暂停的待发消息各写一句，暂停的话与出错同时时三档出错共用合起来的一句；运行中按下一条；其余是“输入消息，回车发送”。
+- **运行中**（含等待回答与停止中）：投递按 `interaction.canSteer`、`canQueue`：回车在允许补充说明时为 steer，否则在允许稍后发送时为 followup；Ctrl/⌘+回车只在允许稍后发送时为 followup。两者都不允许时能写不能发，发送键禁用、标题“运行结束后发送”；登记的 `/` 命令照常执行，这时标题是“发送”。占位文字按允许的组合四选一。正文为空时发送按钮变为停止。
 - **只读**（`availability` 不是 `ready`，或不允许发送）：编辑器只读，添加附件、发送不可用；运行中允许停止时停止按钮仍可用。原因写在外框上方（见布局）与占位文字里。
 - **展开**：见布局。
 - 没有自己的加载中与出错状态：附件的上传状态由编辑器显示。
@@ -90,7 +90,7 @@ type AgentConversationComposerExpose = {
 ## 不支持
 
 - 上传、登记附件、执行命令、保存草稿与输入历史：都由宿主根据 action 完成。
-- 编辑或删除排队中的消息：没有对应的 action。
+- 编辑或删除待发消息：没有对应的 action。
 
 ## 隐藏通道理由
 
