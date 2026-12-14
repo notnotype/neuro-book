@@ -1,0 +1,41 @@
+w00043 t39 第三轮实现审查修正（分支 w00043-t39/ux-odds，起点 9299a4d20）
+
+提交（从旧到新）
+1. 9d9302b09 fix(agent-ui): 只做压缩的运行不记在跑区间，出错、手动压缩、继续不把压缩算进轮用时
+   kernel-transcript.ts：runStarted 恢复 spanFrom = compact ? null : at，注释写清反例；补真内核用例（工具 30s 出错、压缩 30s、继续再跑 30s，轮用时 60s，runSpans 两段）。
+2. 541fa1d12 test(agent-ui): 回退后接着跑的用例带耗时，补 runResumed 按运行对的用例
+   接着跑的脚本改成 working, working, "重答二"，期望 [0, 3*WORK_MS]、全新打开 [0, 3*WORK_MS+600000]；新增手写事件的 runId 过滤用例（见备注）。
+3. 1a83cb08a fix(explorer): 当前对话的归属判完时放下跟随，不等下次行表变化
+   controller.ts 加 watch(当前对话是否 pending) 回调 follow()；mounted.test.ts 补“判成有归属后放下、行表变化也不补”，旧的 pending 用例替身改成先加行再清 pending（原因见 mutations-5 备注）。
+4. 0adf1d765 docs(agent-ui): 运行区间注释的已知限制与验收 56 的写法对上
+   kernel-transcript.ts 的 resumes 注释写明两条已知限制（接着跑之后才打开的窗口、暂停期间扩展写路径事件），测试注释同改。
+5. 913bf6ea4 fix(lab): prompt-scene 的占位文字改用待发消息的新叫法（scenes.ts:78）
+6. b78a7b04d test(agent): 空闲时加的暂停原因用例跟上实现与 Spec（held-reason.test.ts:24）
+
+第 6 项搜索：packages/ 下（排除 legacy、node_modules、CHANGELOG）搜“空闲时发的|排队区|插话|排队的话|排的话|空闲时排的|停止并清空排队|留着的话|排队”。
+断言或场景里的用户可见旧叫法只有 scenes.ts:78 与 held-reason.test.ts:24，已改。其余命中：
+- 代码注释、测试名（nb-agent-ui 与 neuro-book/agent 的注释里大量“排队区”“留着的话”；AgentQueuedMessages.dom.test.ts:45、:85 的测试名）：不是断言，没动。
+- nb-harness 内核测试的“插话”“排队”、session-host.test.ts 与 subagents.test.ts 里的“你排的话被用户暂停”（给模型看的工具文案）：内核或模型文案叫法，派发说明未要求，没动。
+- lab/web/inspect.dom.test.ts 的“清空排队 (0)”：测检查器的假按钮文字，与产品无关。
+- 两份 locales.test.ts 的防遗漏词表本身（正则里列旧词）：正是防它们。
+- 其余“排队”都是并发限流、写入排队等无关用法。
+
+验证（均在 worktree 内，负载 12–17）
+- cd packages/nb-agent-ui && bun run typecheck：exit=0（/tmp/w00043-t39/tc-agent-ui-5.log）
+- cd packages/neuro-book && bun run typecheck（tsc-native、vue-tsc web、vue-tsc browser-test）：exit=0（/tmp/w00043-t39/tc-nb-5.log）
+- cd packages/nb-agent-ui && bun test（全包，含 kernel-transcript、conversation-turns）：exit=0，419 pass 0 fail
+- cd packages/neuro-book && bun test src/plugins/explorer src/plugins/agent/web src/plugins/agent/locales.test.ts src/plugins/lab：exit=0，339 pass 0 fail
+- cd packages/neuro-book && bun test src/plugins/agent/session-host.test.ts：exit=0，197 pass 0 fail
+- 没跑 vitest（dom）与 e2e；改动没碰 Vue 组件。
+
+变异（详见 /tmp/w00043-t39/mutations-5.txt，均先提交后改、已恢复）
+- M11 去掉 compact 特例：1 fail（新用例），杀死
+- MA 去掉 runId 过滤：1 fail（手写事件用例），杀死
+- MH 去掉 item.at > runLastAt：2 fail（带耗时的接着跑用例、手写事件用例），杀死
+- M12 explorer 的 pending 判完 watch 回调置空：1 fail（新用例），杀死
+
+备注 / 未解决
+- MA 在真内核下不可达：运行串行，本运行自己的 runResumed 总是 (runLastAt, 下一个路径事件] 窗口里最晚的一条，reduce 取最晚，别的运行的 runResumed 不可能比它更晚而又在窗口内。所以 runId 过滤用例用手写的路径与会话事件钉合同，测试注释已说明。若想从结构上去掉这个变异，可把 resumes 改成按 runId 存的 Map（审查原话的备选），本次没做。
+- mounted.test.ts 用的 @vue/reactivity 里 watch 同步执行（浏览器里 Vue 排队）；产品里行与 pending 出自同一来源同一刻变，所以旧的 pending 用例替身顺序改成先加行再清 pending，不改产品逻辑。
+
+留着的进程：没有（后台的 typecheck 已结束，Monitor 已到期或不再需要）。

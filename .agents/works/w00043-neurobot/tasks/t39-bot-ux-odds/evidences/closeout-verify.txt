@@ -1,0 +1,12 @@
+# w00043 t39 收口验证（主会话，2026-12-14）
+
+分支 w00043-t39/ux-odds 并 master 后（9299a4d20）：
+- test:affected 退出码 1，9 条失败逐条归类：
+  - 本 Task：held-reason.test.ts:24 仍期望旧词“空闲时发的”，在 fix-3 的 b78a7b04d 改掉。
+  - 原有：sdk.test.ts 组件导出面两条（已知）；ProvidersPage.dom 协议检测一条（master 上同样失败）。
+  - 负载偶发（当时一分钟负载 20 以上）：resources.test 根推 changed 计数（单独重跑 3/3 过）；mount.dom 命令面板（分支上连跑两遍都过，master 也过）；两条 5000ms 超时（没保存的一轮、写入接口验收 13，单独重跑都过）。
+  - 未补跑：“运行中停服务（SIGINT）”一条按名字筛选没选中、没找到所在文件，没有单独重跑结论。
+- 第三轮修正后（b78a7b04d）：nb-agent-ui typecheck 与全包 bun test 419 过；neuro-book typecheck 三段过，explorer、agent/web、locales、lab 339 过，session-host 197 过（fix-3-report.txt）。
+- e2e（4 个文件：agent-conversation、lab-agent-ui、bots-chat、files-explorer-sessions）：152 过、1 挂；挂的是 agent-conversation.e2e.ts:931 附件那条，原有失败（之前记在 927 行）。
+- 补测试（fix-4）：验收 54 收起状态、验收 56 显示接线，nb-agent-ui typecheck 与 AgentConversationView.dom 82 过，两例变异都被杀死。宿主把 runSpans 放进 ctx 的那一跳（session-host）仍没有单测，接受。
+- governance:check 无失败、无新警告；docs:check 退出码 0。
