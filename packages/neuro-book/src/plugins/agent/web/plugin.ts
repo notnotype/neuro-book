@@ -676,7 +676,7 @@ export const agentBrowserPlugin: PluginDefinition = {
             /** 第一屏的数据（两档的来源见 `welcome-of.ts`）。 */
             const welcomeData = (host: SessionHost): AgentWelcomeView => welcomeOf({
                 title: text.t(agentText("conversation.welcomeTitle")),
-                // 归属没读到（undefined）时这个会话按 bot 档最严的一档，视图在加载中、不画第一屏。
+                // 归属没读到（undefined）时这里按会话档取数（owned 为假）；这时 availability 是 loading，第一屏不画，用不上这份数据。
                 owned: host.owner.value !== null && host.owner.value !== undefined,
                 sessionId: host.sessionId.value,
                 profileKey: host.profileKey(),
