@@ -1,0 +1,149 @@
+t38 计划草稿 3 前端设计审查（第二轮）
+审查对象：/tmp/w00043-design/t38-r2/snapshot/。范围：S1、S2、S3、S4 头部与角色行与用量行、S6 的“缺上下文窗口”按钮、S7 对话框界面部分。代码引用均在主工作区 master 核对（只读）。
+说明：第一轮 9 条前端意见在末尾“处理意见核对”里逐条列了落实情况；下面的发现是第二轮新增的，没有重复第一轮。
+
+========== 发现 1 ==========
+严重程度：重要
+类别：时序与共享状态（头部替身只换了一半）
+位置：plan/design.md S4“头部替身”第 1、3 条；packages/nb-agent-ui/src/vue/head/AgentConversationHead.vue:86-148；packages/neuro-book/src/plugins/agent/web/MessagesHost.vue:231-236
+现象：计划的 headAs 只替换标题、头像（或图标），并隐藏“返回”与“新建”。但头的右列（`pinned` 头部动作、“⋯”溢出菜单、`#head-trailing` 里的 SubagentsEntry）仍按 `ctx.session`（前一个会话）画。右栏停靠时头的三列是 Teleport 送进工作台面板头的（`headTargets`），而 MessagesHost 的 `:inert="cover !== null"` 只包住 ConversationHost 的就地 DOM，送出去的右列不在 inert 里（Teleport 按 DOM 祖先判 inert）。所以“正在打开星璃”期间，头上写“星璃”，点右列的“⋯”→“上下文”（`overflowItems` 的 context，`canInspectContext` 对前一个会话为真）打开的是上一个会话的上下文，视图模式开关也照常可点；SubagentsEntry 列的是上一个会话的子代理。另外 `summary`（头标题的悬停提示，来自 `session.summary`）仍是前一个会话的简介。
+为什么是问题：计划把头部替身当成“头显示谁”的问题，但头同时是动作栏。标题说 A、按钮对 B，是比“头写错名字”更糟的错位。pick-bot 时刻（session 为 null）风险小一些，但 `toggle-view-mode` 与 trailing 仍在。
+如何核实：读 AgentConversationHead.vue:132-148 的 `Teleport :to="props.targets?.end"`；读 MessagesHost.vue:231 的 inert 范围；在 dev 服务右栏里点 bot B，趁“正在打开”（可用假端点拖慢 open）点“⋯”。从代码推断，未跑页面。
+建议改法：headAs 有值时，Head 一并隐藏 pinned、溢出菜单、trailing 槽与 `summary`（只留 closable 的“关闭”）；在 `headAs` 的类型注释里写明“有值时头只是标题，不带任何会话动作”。tests.md 的 B 行加一条断言：headAs 有值时 `[data-header-more]` 与 trailing 都不在 DOM。
+
+========== 发现 2 ==========
+严重程度：重要
+类别：别扭与反常（同一个词两个意思）与遗漏
+位置：plan.md 关键设计 8、S1；plan/design.md S1 词表、S7 第 2 条；packages/neuro-book/src/plugins/agent/web/profile-options.ts:9-12（pickableProfiles）；packages/neuro-book/src/plugins/bots/backend/profile.ts:35-44（伴侣的声明）
+现象：“助手”现在指三样东西：（a）S1 把会话档助手侧的角色标签 `role.assistant` 改成“助手”；（b）S7 的 bot 预设叫“助手”；（c）S7 的岗位 `nbook.bots.general` 的显示名也是“助手”，而且“不设 hidden”。`pickableProfiles` 只滤 `hidden` 与状态，所以“助手”岗位会出现在会话档的“新对话选 Profile”快速选择里，与“写作助手”“星璃”并列（现在已经是两项，会变三项），在子代理 Profile 列表与 Profile 设置页里同样出现。“写作助手”与“助手”并列、再加每条 AI 回复的标签也写“助手”，用户分不出“助手”是岗位、预设还是回复者的泛称。计划还没写 `GENERAL` 声明的 `description`（schema 里必填，points.ts:98，选 Profile 快速选择的副标题就是它）与 `icon`（伴侣有 `i-lucide-sparkles`，写作助手有 `i-lucide-feather`；不写就是通用机器人图标）。这也放大了研究 user.txt 条目 10（“新对话里有个叫星璃的 Profile，和 bot 星璃是两回事”），计划把条目 10 记为后续，但本 Task 自己再添一个同类。
+为什么是问题：决定 3 只定了预设叫“助手”；角色标签用“助手”与岗位显示名“助手”都是计划自己的选择，可以改。
+建议改法：（1）岗位显示名与预设名分开：岗位叫“通用助手”（带 description 与 icon，例如 `i-lucide-bot` 或 `i-lucide-compass`），预设仍叫“助手”，选 Profile 里就不会出现两个“助手”风格的名字紧挨“写作助手”；（2）会话档助手侧的角色标签不用泛词，改用会话自己的 `session.profileName`（ctx 里已有：“写作助手”“星璃”），缺省才退回“助手”，这样“助手”只剩预设与缺省两种意思；（3）把 description 草稿写进 design.md S7 第 2 条（例如“不带写作设定的通用对话：整理想法、查资料、起草文字。”）。（4）若开发者坚持 S1 用“助手”，至少评审板放一张“新对话选 Profile”的图，让开发者看到三项并列的样子。
+
+========== 发现 3 ==========
+严重程度：重要
+类别：合同与语义（措辞与被计数的东西不符）
+位置：plan/design.md S1 词表；packages/nb-agent-ui/src/conversation-turns.ts:766-767；packages/nb-agent-ui/src/process-summary.ts:61-72；locales/zh-CN.ts:448、599、683（已有的“轮”）
+现象：计数口径：`metrics.requests = group.filter(message.kind === "assistant").length`，即这一轮里助手消息的条数（每次模型回复一条，含只带工具调用的、也含最后给用户看的那条回复）；`metrics.steps = tools.filter(不是 outcome 调用).length`。整轮摘要现在是“过程 · N 次操作 · N 次请求 · 读了…”，S1 把后者改成“想了 N 轮”，前者不改：“过程 · 5 次操作 · 想了 3 轮”。问题有三：（1）“想了”不准：计数里没有区分有没有思考内容，不支持思考的模型也写“想了”；最后一条是直接给用户的回复，也算一轮“想”。（2）“轮”在这个界面里已经是“一次问答”的意思：“停止这一轮”（zh-CN.ts:448）、“上一轮出错了”（:182 起）、“最近 N 轮的原文”（:599）、“第 N 轮”（:683）、分轮视图。同一个摘要行所在的整轮就叫“一轮”，里头再写“想了 3 轮”，读起来像“这轮里又有 3 轮”。（3）同一类事在一个摘要里两个词：整轮摘要和思维链仍写“N 次操作”“另有 N 次操作”，有子调用的卡片却写“做了 N 步”“已做 N 步”；它们数的都是工具调用。English 同样：“N actions”与“N steps”并存。
+为什么是问题：P5 的目的是去技术词，换成的新词若再引入歧义，用户仍读不懂这一行，只是换了种读不懂。
+如何核实：读 conversation-turns.ts:766-767 与 process-summary.ts:61-72；grep 。
+建议改法：（1）计数的是模型回复次数，写“回复了 N 次”也不贴切；更稳的是整轮摘要不再单列这一项（它与“N 次操作”高度相关，对作者没有决策价值），只保留操作数与读改文件数；确要保留时用“N 次”不带“轮”，如“来回 N 次”。（2）“做了 N 步”与“N 次操作”统一成一个词（建议都用“N 步”，`process.actions`、`process.others` 一起改：“N 步”“另有 N 步”），英文统一成 “N step(s)”，并同步 locales.test.ts。（3）design.md 的词表加一列“数的是什么”，写进 Spec 新条目 D，避免以后把别的东西套进去。
+
+========== 发现 4 ==========
+严重程度：重要
+类别：接口与合同（nb-agent-ui 公开合同的缝）
+位置：plan/design.md S3 第 3、4 条；packages/nb-agent-ui/src/vue/stream/AgentWelcome.vue:31（subtitle 计算）
+现象：S3 给 AgentWelcome 加 `show-recent`（bot 档为 false），但说明行 `subtitle` 仍按未过滤的 `recent.value.length > 0` 选“从最近对话继续写，或试试下面的指令”（welcome.withRecent）。计划“第 4 条”只写“副标题沿用有无起手式的两句”，指的是 `welcome.recent` 为空的情形（welcomeOf 会置空），没管 `show-recent=false` 而 `recent` 非空的情形。tests.md 的 A 行恰好要求“带 identity 且 recent 非空”：此时列表不画、副标题却写“从最近对话继续写”，文字指向一块不存在的内容。
+为什么是问题：nb-agent-ui 是对外发布的包，`recent` 与 `show-recent` 的组合由别的宿主传，合同要自洽；同一概念（“要不要画最近对话”）在 AgentWelcome 里被判了两次，结果不一致。
+建议改法：AgentWelcome 内部先算 `recent = showRecent ? welcome.recent.slice(0, LIMIT) : []`，subtitle、列表、“查看全部”都读这一个值；A 行加一条断言：带 identity 且 recent 非空时副标题是 withStarters 或 plain，不是 withRecent。另外考虑去掉 `show-recent` 这个新属性，改让规则只在一处：`identity` 存在就不画最近对话（Spec 里也只写一处），减少一个开关。
+
+========== 发现 5 ==========
+严重程度：重要
+类别：遗漏（第一屏在“岗位不可用”时的行为；决定 1 之后的主路径）
+位置：plan.md“关键设计 1”“评审板”；plan/design.md S3；packages/nb-agent-ui/src/vue/composer/AgentConversationComposer.vue:49、534；packages/neuro-book/src/plugins/agent/web/session-host.ts:2215-2219、2548
+现象：决定 1 明确“添加模型服务后不自动绑角色”。于是新用户加完服务商回到星璃，最可能的状态是 `availability.status === "profile-unavailable"`（“‘主力’角色还没绑定模型 / 去绑定”，研究 user.txt 条目 4d）。此时输入框 `readonly`（Composer.vue:49，整个输入框与按钮 disabled），而放宽后的第一屏照常画起手式；点一条起手式走 `composer.fill` → `setDraft(text)` 并 `focusComposer`（AgentConversationView.vue:269-272），宿主不看 availability，草稿写进去了、输入框却是只读的，用户看到字被填进去又发不出，横幅在输入框上方说“去绑定”。计划的评审板写了“没有模型（岗位不可用提示加第一屏）”，但没有规定这个状态下起手式怎么办，也没有用例。会话档现在同理，但会话档的新用户不会走到这里；bot 档就是 onboarding 的终点。
+为什么是问题：第一屏的任务是告诉新用户说什么；在最可能第一次看到它的状态里，它给了一个点了没用的承诺。
+如何核实：读 Composer.vue:49、562-577；session-host.ts:2215。未跑页面，从代码推断（填入草稿后输入框是否显示取决于只读态的渲染，需在 dev 服务验证）。
+建议改法：二选一并写进 Spec 与 tests.md：（a）`availability.status` 不是 `ready` 时起手式禁用并在悬停写原因（沿用 `availability.title`），评审板放这一态；（b）不禁用，但点了不填、直接聚焦横幅上的动作按钮。推荐 a，改动只在 AgentWelcome 加一个 `disabled` 属性与对应样式。
+
+========== 发现 6 ==========
+严重程度：重要
+类别：被破坏的既有约定（动效规则）与计划自相矛盾
+位置：plan/design.md S3 第 5 条；plan.md“切片”末段；packages/nb-ui/docs/design-language.md:719（首次显示不播入场）、:623-640（内容切换配方）；packages/nb-agent-ui/src/vue/AgentConversationView.vue:518-540
+现象：S3 第 5 条同时写“加载到第一屏的切换套 `Transition name="nb-ui-switch" mode="out-in"`”与“首次挂载不播入场……不新增入场”。两句互相冲突：`nb-ui-switch` 是带约 6px 横向位移的内容切换，只要加载中→第一屏的变化是挂载之后发生的就会播。规则 4 的原文：“页面首次挂载、恢复上次布局……已经在那里的东西直接出现在终态；入场过渡只给这一次操作新带出来的东西”，判据“挂载后立刻读 document.getAnimations()，组件根下没有位移动画”。冷启动恢复最近会话时视图先挂载（显示“正在加载会话”），数据到了才变第一屏，Vue 的 `Transition` 无 `appear` 也会播这一次切换，违反规则。另外结构上：加载中、第一屏、“还没有消息”与整个消息流是同一容器里的 `v-if/v-else-if/v-else` 链，消息流分支有多个根（线、轮次、向导），不能整体放进一个 Transition；`.acv-stream__content--welcome` 类随 `showWelcome` 立刻切换，`out-in` 的退场段里旧内容（加载中的转圈）会带着“竖直居中、margin:auto”的新布局类，在退场的 `--motion-fast` 里跳一下。
+为什么是问题：规则 4 有机检判据；计划把“要不要动效”写了两个相反的结论，实施者会选一个，另一个由审查才发现。
+建议改法：二选一写死：（a）不加切换，保持现状（加载中与第一屏直接替换），评审板里只说明“沿用既有切换”；（b）要加，则限定为“同一视图生命周期内已经显示过加载中、之后才出现第一屏”的情形（如首次挂载后的那一次变化不播），把 Transition 只包前三支（加载中、第一屏、还没有消息，各自带稳定 key），`--welcome` 类跟着 key 切换放进 Transition 的钩子里，并在 tests 加 `document.getAnimations()` 判据。推荐 a：第一屏现在也没有入场动画（计划自己写了），加载到第一屏的替换在 200ms 内完成，收益小。
+
+========== 发现 7 ==========
+严重程度：重要
+类别：依赖的机制不存在 / 同一件事写多份
+位置：plan/design.md S3 第 4 条、S4“bot 档角色行”（“与 Head 共用 `useBrokenAvatar`”）；packages/nb-agent-ui/src/vue/head/AgentConversationHead.vue:56-73；packages/nb-agent-ui/src/vue/messages/AgentMessagesList.vue:115-121
+现象：（1）计划说角色行的头像失败回退“与 Head 共用 `useBrokenAvatar`”。全仓库 grep 没有这个名字；Head 里是内联的 `brokenAvatar` 加 `onAvatarError`，联系人列表（AgentMessagesList.vue:115）另有一份。照字面实现，角色行是第三份，AgentWelcome（S3 第 4 条也要“加载失败退回星标徽章”）是第四份。（2）Head 的失败判断写死比较 `session.value?.avatar`（Head.vue:72）：加了 `headAs.avatar` 之后，头像来自 headAs 的那一刻（pending），`src === session.avatar` 不成立，加载失败不会被记下，用户看到破图。计划的 `headAs` 类型写了 `avatar?`，没写它的失败处理，tests.md B 行也只测“pending 带头像”。
+为什么是问题：AGENTS.md 与全局规则的“同一件事各写一份”的信号；头像地址由用户上传，损坏不是极端情况（研究条目 16c 的上传流程；bots 的头像是文件）。
+建议改法：在 nb-agent-ui 抽一个 `useBrokenAvatar(source: () => string | null)`（返回有效地址与 `onError`，内部按“失败只算那一次加载、地址换了就清”的现有规则，注释照搬 Head 的），Head、角色行、AgentWelcome 都用它，Head 传入的是“headAs 的头像 ?? session 的头像”；联系人列表那份可留，但合同里记一句。测试：每处各一个“头像 404 后退回图标/徽章”的 dom 用例。
+
+========== 发现 8 ==========
+严重程度：重要
+类别：失败路径（头部替身读到内部 id）
+位置：plan/design.md S4“头部替身”第 3、4 条；packages/neuro-book/src/plugins/agent/web/contact-opener.ts:313
+现象：计划写“`pending` 非空时 `{title: pending.name, avatar: pending.avatar}`”，并说 `:313` 的 missing 分支“只有 `name: owner.id`，不带”头像。`missing` 是 pending 的一种（“按会话 id 进的主对话，它的联系人已不在”，例如 bot 已删除）。这时 headAs 的标题就是 `owner.id`，bot 的内部 id（`lyra`、或一串生成的 id），头上写给作者看；研究 user.txt 条目 16f 恰好是同一情景（删除 bot 后右栏的头仍写旧标题），修完变成写内部 id。ContactCover 对 `missing` 单独画“找不到这个 bot”，不用 name。
+建议改法：`headAs` 对 `step === "missing"` 返回与 pick-bot 相同的替身（“全部 bot”加机器人图标）；tests.md B 行加一例。顺手核对：`unavailable`、`failed`、`no-model` 三种 pending 都带真实名字，头写 bot 名是对的。
+
+========== 发现 9 ==========
+严重程度：重要
+类别：需求与决策的可读性（Q1、Q2 开发者只看评审板能不能定）
+位置：plan.md“待确认”；plan/design.md 末节“待确认项的定义”；packages/nb-agent-ui/src/vue/stream/AgentConversationTurn.vue:274-282、351-362；packages/nb-agent-ui/src/status-line.ts:42-45
+现象：（1）Q1 把两件独立的事捆成一题：角色行的“模型标签”（`acv-badge--model`，:277）与轮末的“每轮用量行”（`.acv-usage`，:351-362）。开发者可能想隐藏模型标签、留着用量，或反过来，三个候选（只在 bot 档隐藏 / 全局隐藏 / 不改）答不出来。“全局隐藏”也含糊：是两样都全局隐藏，还是只某一样？理由里的“全局隐藏会让写作助手的用户失去逐轮用量”只说了用量，没说模型标签。（2）“角色行”在 Q2 与定义节里没有定义（定义节只定义了模型标签、每轮用量行、bot 档）；开发者看到“角色行写 bot 名字加头像”要靠评审板才知道指消息头部那一行。（3）推荐理由“用量仍可从状态栏的用量项查看”没说清 bot 档状态栏现在就有什么：缺省显示 `context`（上下文占用）、`usage`、`cost`（status-line.ts:42-44），所以隐藏每轮用量行后，bot 档底部仍有“tokens”“费用”“上下文”这类词；研究条目 6 的“技术词”并没解完。开发者在评审板上应当看到这一点，才能决定要不要连状态栏一起收（那是更大的改动，可以显式列为候选或后续）。（4）Q2 选“不改”时，bot 档角色行写 S1 的“助手”，与“助手”预设同名（见发现 2），计划没说这个组合是否可接受。
+建议改法：把 Q1 拆成 Q1a 模型标签、Q1b 每轮用量行，各自三个候选（bot 档隐藏 / 全局隐藏 / 不改），推荐照旧；定义节补“角色行：每条消息头上那一行（头像、角色名、时间）”；评审板的对照图里加一张带状态栏的完整截图并标注“状态栏的这些项本任务不动”；Q2 的候选里写明“不改时角色行是‘助手’”。tests.md 的 C 行相应按 Q1a、Q1b 拆成两组断言。
+
+========== 发现 10 ==========
+严重程度：建议
+类别：验收映射与评审板覆盖
+位置：plan.md“评审板（S2）”；plan/tests.md“Lab 场景”
+现象：评审板清单与 Lab 场景对照，漏了几个会影响开发者取舍或会让实现返工的状态：（1）没有起手式的 bot 第一屏（Lab 清单有“无起手式”，评审板清单没有）。元数据未到、或用户自建的岗位没有 starters 时，第一屏只有头像、名字和一句 plain 说明，位置与间距要看。（2）头像加载失败的第一屏与角色行（发现 7）。（3）`failed`、`unavailable`、`missing` 三种封面上方的头（发现 8；清单只有“正在打开”与“选联系人”）。（4）`profile-unavailable` 下的第一屏（发现 5）。（5）长名字：bot 名由用户起，角色行的“头像+名字+时间+状态标记”在 360 宽、浮窗 460 宽下的截断（名字可到几十个字符）；头标题同理。（6）暗色：助手头像三个候选要在亮暗两种底上都看，简笔头像若是透明底或黑线条，暗色下可能消失；截图守则说给开发者看用亮色，但头像候选需要额外一张暗色对照。（7）新建对话框已列“中英文”，但没列“默认名”：预设名“助手”作为默认名字，用户建第二个同预设的 bot 时两个 bot 都叫“助手”，列表与角色行里分不开（新建对话框现在默认名取预设名，见研究条目 15），评审板要放这个状态。
+建议改法：评审板清单补上述 7 项；tests.md 的 Lab 清单同步，尤其第 3 项，因为 e2e 的 `bots-chat.e2e.ts:69` 一带断言头标题就是在这些阶段。
+
+（补充发现 10 的第 7 项：`NewBotDialog.vue` 的 `prefill` 把预设名填成默认名，是代码里确认的；重名是否被后端拒绝我没核实，按“可能允许”写，计划需自己确认。）
+
+========== 发现 11 ==========
+严重程度：建议
+类别：隐含的耦合（角色行把“会话标题”当成 bot 名字）
+位置：plan/design.md S4“bot 档角色行”（“助手侧写 `session.title` 加 `session.avatar`”）；packages/neuro-book/src/plugins/agent/web/session-host.ts:2553-2554
+现象：`SessionView.title` 在 owned 会话里只有 identity 存在时才是 bot 名：`identity?.name ?? meta.title ?? ""`，加载中还是“正在加载会话”。`identity` 取自归属插件的联系人列表（plugin.ts:496-499），联系人列表未读完、读失败、或联系人刚被删（`detach` 之前的同步窗口）时为 null，title 回落成会话自己的标题（自动取的首句，如“你好，我是第一次用…”）。头顶上出现这种回落，用户一眼看得出不对；写进每条助手消息的角色行就是成片的错名字。Spec 输出 52 里头的回落写成 planned，角色行没有对应的规则。
+建议改法：不让角色行靠 `title` 猜。session-host 已在 2553 行手里有 `identity`，给 `SessionView` 加一个可选的 `identity?: {name; avatar?}`（只在有归属且读到时有），Head 的标题、角色行、第一屏（S3 的 `AgentWelcomeView.identity`）都读它；没有时角色行退回通用角色标签与图标。这与计划“不加 ctx.partner”不冲突（那条是不另开一套 partner 数据，这里是把已有数据的出处写明）。
+
+========== 发现 12 ==========
+严重程度：建议
+类别：遗漏（S1 清单不全）
+位置：plan/design.md S1 词表与“同步改”；packages/nb-agent-ui/src/locales/zh-CN.ts:143；nb-agent-ui/src/vue/AgentConversationView.dom.test.ts:613；nb-agent-ui/src/vue/stream/AgentChainBlock.md:13
+现象：（1）词表漏了 `toolGroup.generic_other`（“调用了 {{count}} 次”，zh-CN.ts:143；locales.test.ts:102），它是同一类句子（没有专用短语的工具成组时写次数），仍带“调用”；（2）“同步改”写了 dom 测试 :602、:616，漏了 :613（“已调用 3 次”，断言 `process.children.calling`）；（3）AgentChainBlock.md:13 引用了“调用了 30 次工具”的示例，计划只写了 AgentConversationTurn.md 与 Spec。e2e 里 `lab-agent-ui.e2e.ts:414` 断言“2 次操作”，若按发现 3 统一成“步”会要改它。
+建议改法：词表加 `toolGroup.generic`；同步清单补 :613、AgentChainBlock.md:13、lab-agent-ui.e2e.ts:414（视发现 3 的取舍）；改完 grep 一遍“调用了”“已调用”“次请求”“次操作”收口。
+
+========== 发现 13 ==========
+严重程度：建议
+类别：时序（头部替身没覆盖的窗口，从代码推断，未验证）
+位置：plan/design.md S4“头部替身”；packages/neuro-book/src/plugins/agent/web/contact-opener.ts:296-315（`openSession`）；packages/neuro-book/src/plugins/agent/web/messages-model.ts（`tab` 初值与 `pickBot`）
+现象：计划问“pick-bot、pending 两种时刻”，实际在这两者之间还有一个没有 headAs 的窗口：启动恢复最近会话（`openSession`）与按会话 id 进主对话时，先 `await listed()`（等联系人列表读完）与 `ownerOf`（读会话头），这期间 `pending` 为 null、`host.sessionId` 为 null，`tab` 初值因 `host.owner.value` 未知取 "sessions"，所以 `pickBot` 也为假：头写“新对话”，聊天区是会话档的第一屏（“最近对话”加写作助手的起手式），等 pending 出来才换成封面。联系人多、网慢时这段可见。本计划没有让它变坏，但草稿 3 把 P2（“头部不是 bot”）列为本 Task 要解决的缺口，且第一屏放宽后这一段画的是“写作助手”的第一屏，正好是新用户首次启动恢复到星璃时最先看到的东西。
+建议改法：先核实（dev 服务 + 假端点拖慢联系人读取）；若属实，`headAs` 在“`openSession` 在等”期间也给出替身（opener 暴露一个 `restoring` 标志，值为 `openSession` 进行中且还没有 pending），或把封面扩成“正在恢复”。不属实则在计划里写一句“已核实不存在”。
+
+========== 发现 14 ==========
+严重程度：建议
+类别：时序（切 bot 时头与聊天区不同步的短时间）
+位置：plan/design.md S4；packages/neuro-book/src/plugins/agent/web/components/ContactCover.vue:133-146
+现象：回答重点 3 里“切 bot 时旧会话的头部会不会闪”：不会闪回旧标题。pending 在 `ask` 里同步置位，头立刻换成新 bot，直到 `host.open` 完成后 pending 才清；清掉时头改读 `ctx.session`（`identity.name` 与 `avatar` 同源于联系人，值相同）。但有一个反向的小错位：点 bot B 的那一帧，头已经换成 B，而封面是 `contact-cover-fade` 的淡入（`--motion-base`），聊天区的 A 的内容还在半透明地露着；右栏的头是送到面板头的，没有淡入。持续约一个 motion-base。
+建议改法：可接受，不必为它加机制；若评审板上走查觉得扎眼，让 headAs 的切换用 `nb-ui-switch` 的交叠配方，不是现在的直接替换。写进 design.md 一句“已核实不闪回旧头，头先于封面换”。
+
+========== 发现 15 ==========
+严重程度：建议
+类别：细节
+位置：plan/design.md S3 第 4 条、S3 第 6 条；packages/nb-agent-ui/src/locales/zh-CN.ts:22-31
+现象：（1）起手式取自 Profile 目录（`profiles.value`，`remote.profiles`，在 `ensureStarted` 才读，plugin.ts:283、372），不是会话快照。“元数据未到时给空数组”因此指的是目录未到：会话已读完（`availability` 不再 loading）而目录还没回来时，第一屏先画“头像+名字+plain 说明”，目录到了再冒出“试试这些”一块，因为 `.acv-welcome` 竖直居中（margin:auto），出现那一块时整屏上移。计划的“元数据未到（返回 null）”写的是 `host.sessionProfile()` 为 null，那一支与实际的主要来源不是一个。（2）bot 档第一屏的两句说明仍是现有的“在下面输入，或试试下面的指令”（withStarters）；“指令”是 `welcome.starters` 的旧叫法，对作者是生词，与本 Task 去技术词的目的不一致，但文案键不在 S1 词表里。
+建议改法：（1）welcomeOf 里目录未到（`profiles.value` 里找不到）与 `sessionProfile()` 为 null 一样处理，并在第一屏给 `starters` 一个固定高度占位，或延迟到目录到了再画第一屏（`welcome` 返回 null 直到有目录；会话档同样受益）；评审板放“起手式晚到”的前后两张。（2）identity 有值时副标题改成不含“指令”的一句，例如“和{名字}说点什么，或点一条试试”，加键 `welcome.withIdentity`，同时给英文。
+
+========== 发现 16 ==========
+严重程度：建议
+类别：计划里写的文件:行不准
+位置：plan/design.md S4“头部替身”第 4 条
+现象：写“`PendingContact`（`:59`）与 `FoundContact`（`:47`、`:110`）”，实际 `PendingContact` 在 contact-opener.ts:45、`FoundContact` 在 :55，:110 是 `find` 里构造它的那一行（:47 与 :59 都不对）；“构造点 :166、:196、:199、:210”与 :313 的 missing 分支核对属实。`session-host.ts:2565`、`:2553-2554`、`:2189`、`:380`、`plugin.ts:496`、`:676-681` 也核对属实。偏差只是两处声明行号，实施时按名字找即可。
+
+（发现 15 第 1 项为从代码推断，未在页面验证目录晚到的时序。）
+
+========== 处理意见核对（第一轮前端 1 至 9 条在草稿 3 里是否落实）==========
+1 落实：bot 档第一屏不画最近对话，Spec 372 行、nb-agent-ui/CHANGELOG.md:30、AgentConversationView.dom.test.ts:1116 的既有用例都列了，行号核对属实。残留缝见发现 4（副标题）。
+2 落实到一半：头部替身归消息宿主、pick-bot 与 pending 的数据来源写了、tests.md 的 B 行已改到 agent 插件、PendingContact 补头像。残留见发现 1（右列动作）、7（头像失败）、8（missing 的 name）、13（pending 之前的窗口）。
+3 落实：撤了 ctx.partner，identity 进 AgentWelcomeView，没有来源的简介不做；P2 缺口按代码重写，我核对 session-host.ts:2553-2554 属实。
+4 落实：两个岗位都带 starters，中文原文已写；welcomeOf 元数据未到不退回写作助手。残留见发现 15（目录晚到的跳动）。
+5 落实：联系人卡撤掉，“新用户找不到星璃”的条目 1、2 在范围归属里写明移出（与决定 2 一致）。
+6 落实到一半：S1 按真实词表重写，显隐改动列为 Q1、Q2。残留见发现 2、3、12（词与口径与遗漏项）、9（Q1 的捆绑）。
+7 落实：条目 6 在 S1 与 S4（角色行）、条目 3 在 S4（没有模型文案、头部）有落点。
+8 部分落实：评审板补了 460x340、书房、390 英文、正在打开与没有模型；动效规则写了但自相矛盾（发现 6）；覆盖缺口见发现 10。
+9 落实：资源目录写成 bots/builtin/。
+
+========== 未发现问题的方面 ==========
+- 浮窗与书房面板里封面盖住头部、不需要 headAs：核对属实。浮窗是自绘头，`slots` 为 null，头在内容里，被 `.contact-cover`（inset:0）盖住；书房面板的 DeskCompanion 用同一个 ContactCover，头也在内容里。右栏才是头送进面板头、不被盖的那一处。
+- 第一屏条件放宽不影响会话档、子会话（owner 为空，`canCreate` 为真）与编辑区页面：它们的 `identity` 为空、`canCreate` 为真，走原来的分支。Spec 输出 52 也写了编辑区页面不开有归属的会话，核对属实。目前只有 bots 插件登记归属插件，档位按 `owner` 判断，bot 档的措辞与实际一致。
+- `showWelcome` 放宽后，`availability === "loading"` 与“归属未读到时按最严一档”仍先于第一屏；归属没读到时不会误画第一屏。
+- 没有模型文案加 `{{name}}`：ContactCover 对 `no-model` 取的是 `pending.name`，书房面板的 DeskCompanion 同样；改动小，没有发现问题。
+- 隐藏模型标签与用量行的条件：`placement === "dock"` 在 Turn 里可取（`ctx.interaction`），文件改动标签（`.acv-turn-end` 里的 AgentFileChanges）要保留，计划写的是只不画用量行，没有写错；注意 `footer` 的 `v-if` 条件含 `changedFiles.length > 0 || usage.parts.length > 0`，隐藏用量后条件要同步改，否则会画一个空 footer（实现时的细节，没单独列）。
+
+统计：阻断 0，重要 9（发现 1 至 9），建议 7（发现 10 至 16）。
+有效发现编号：1、2、3、4、5、6、7、8、9、10、11、12、13、14、15、16
