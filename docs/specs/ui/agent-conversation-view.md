@@ -313,7 +313,7 @@ Markdown 扩展在本规范中只预留，不要求实现。
     - 最近对话：至多 3 张卡片，每张写标题（为空写“未命名会话”）与时间（写法同会话列表），点了发出 `session.select`；标题行右边“查看全部（N）”打开会话列表（有 `sessions` 插槽时才有）。`recent` 为空时这一块不画。
     - 试试这些：至多 3 条，每条图标（强调色）加指令，单行截断、悬停显示全文；标题行右边写“点击填入输入框”。点了发出 `composer.fill {text}` 并聚焦输入框。`starters` 为空时这一块不画。
     - （planned）会话带 `session.identity` 时：欢迎块的标题写 `identity.name`、图标位画 `identity.avatar` 的图片（读不出来时退回星标徽章）；不画最近对话与“查看全部”，即使 `recent` 非空，说明也不写“从最近对话继续”，而是写“和{名字}说点什么，或点一条试试”（`starters` 为空时“和{名字}说点什么”）；整块顶对齐，不竖直居中，起手式晚到时头像与名字不动，只是下面多出一块（验收 57）。
-    - （planned）`availability` 不是 `ready`（`loading` 除外，那时不画第一屏）时起手式不可点，悬停写 `availability.title`（没有则 `message`），这一块标题行右边的“点击填入输入框”换成 `availability.actions` 的按钮，点了发出 `availability.act`；输入框上方的提示照常；两种用法档都一样（验收 58）。
+    - （planned）`availability` 为 `profile-unavailable`、`archived` 或 `load-error` 时起手式不可点，悬停写 `availability.title`（没有则 `message`，都为空时不挂提示）；前两种时这一块标题行右边的“点击填入输入框”换成 `availability.actions` 的按钮，点了发出 `availability.act`，`load-error` 时不换（重试只在输入框上方的提示里一份）；输入框上方的提示照常；两种用法档都一样（验收 58）。
 
 ### 消息
 
@@ -562,7 +562,7 @@ type AgentSessionListItem = {
 55. 叫法、占位与头行：Given 运行中、允许补充说明与稍后发送，Then 占位、发送键标题、列表标签、停止菜单、暂停头行都用同一套叫法（补充说明、稍后发送、待发消息），不再出现“排队”“排着的话”；Given 空闲、有暂停的待发消息、没有中断标记，Then 占位是“按回车发出暂停的待发消息，或输入新消息一起发”；Given 暂停清空后，Then 占位回到普通占位；英文版各写一份，头行单数写 `1 pending message paused`，390 宽的英文场景里头行原因先截断、“继续”完整。
 56. 用时只算在跑的时间：Given 一轮里依次有第一次运行（出错、被停止或被进程重启打断）、一段空档（其间可以有只做压缩的运行）、接着跑的第二次运行，When 显示轮末用时，Then 用时是两次运行各自在跑的时间之和，不含空档与压缩；Given 空档之后用户打的是新话（新的一轮），Then 新一轮的用时从它自己的运行算起。已知限制：接着跑之后才打开的窗口读不到接着跑的那一刻，暂停那段算进用时；暂停期间扩展往路径上写了事件时，暂停前的一段算进用时。
 57. （planned）Given 会话带 `identity`（名字“星璃”、有头像）、没有消息、`welcome.recent` 非空且有三条起手式，`canCreate` 为假，When 显示，Then 第一屏标题是“星璃”、画头像与三条起手式，没有最近对话与“查看全部”，说明是“和星璃说点什么，或点一条试试”；`starters` 为空时说明是“和星璃说点什么”；头像读不出来时退回星标徽章；起手式在第一屏出现之后才到时，头像与名字的位置不变。Given 不带 `identity` 且 `canCreate` 为假，Then 不画第一屏、写“还没有消息”；`canCreate` 为真（会话档）时第一屏与改动前相同。
-58. （planned）Given 没有消息、`availability` 为 `profile-unavailable` 或 `archived`，When 显示第一屏（bot 档带 `identity`，或会话档），Then 起手式不可点、悬停写 `availability.title`，点了不发出 `composer.fill`；标题行右边是 `availability.actions` 的按钮，点了发出 `availability.act`，输入框上方的提示卡照常、其按钮仍只有一份；`availability` 为 `ready` 时起手式可点。
+58. （planned）Given 没有消息、`availability` 为 `profile-unavailable` 或 `archived`，When 显示第一屏（bot 档带 `identity`，或会话档），Then 起手式不可点、悬停写 `availability.title`，点了不发出 `composer.fill`；标题行右边是 `availability.actions` 的按钮，点了发出 `availability.act`，输入框上方的提示卡照常、其按钮仍只有一份；`availability` 为 `ready` 时起手式可点。 Given `availability` 为 `load-error`，Then 起手式同样不可点，标题行右边不出按钮，“重试”只在输入框上方的提示里一份。
 59. （planned）Given 一轮对话、会话的 Profile 名是“星璃”，When 以会话档与 bot 档（`placement: "dock"`，带 `identity`、名字是“小星”）分别显示，Then 两种用法档的助手角色行都写“星璃”、用户一侧写“我”，都不写“小星”、不画 bot 的头像；Profile 名为空时写“助手”；角色名不被全大写、字距不拉开；bot 档的模型标签与轮末用量行照旧。
 60. （planned）Given 一轮结束的对话含 14 次工具调用、模型 6 次回复，一张带 30 个子调用的卡片，一组没有专用说法的同类调用，When 显示，Then 整轮摘要里有“14 次操作”与“6 次模型调用”（英文 “6 model calls”，一次时 “1 model call”）；卡片副标题写“30 次操作”、运行中写“已做 N 次操作”；同类调用的分组写“N 次操作”；这几处不再出现“次请求”“调用了 N 次工具”“已调用 N 次”；状态栏与请求查看器里的“请求”不变。
 61. （planned）Given 会话的 `avatar`、`identity.avatar` 或消息视图联系人列表里联系人的头像地址读不出来（404 或坏图），When 显示，Then 各处退回图标、首字或星标徽章，不留破图；地址换成另一个后重新取，换回出错的那个地址也重新取；出错事件晚于地址换掉才到时不记。
