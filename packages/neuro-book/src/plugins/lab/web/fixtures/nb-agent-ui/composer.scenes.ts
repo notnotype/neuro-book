@@ -222,4 +222,13 @@ export const agentQueuedMessagesScenes: QueuedScene[] = [
     },
     {id: "held", label: "留着的话（原因不止一种）", input: {props: {queued: [...HELD, ...QUEUED]}}},
     {id: "held-disabled", label: "留着的话，继续不可用", input: {props: {queued: HELD.slice(0, 2), continueDisabled: "正在停止"}}},
+    {
+        id: "held-narrow-en",
+        label: "留着的话：390px 宽、英文界面，原因先截断、“Continue”留全",
+        input: {props: {...({labWidth: 390, labLocale: "en-US"} as object), queued: [
+            {id: "h1", text: "Keep the rainy-night dialogue, do not delete it.", delivery: "steer", held: {reason: "You stopped the turn"}},
+            {id: "h2", text: "After chapter 3, also proofread chapter 5.", delivery: "followup", held: {reason: "You stopped the turn"}},
+            {id: "h3", text: "Every morning, summarise yesterday's edits.", delivery: "followup", author: {label: "Schedule", icon: "i-lucide-calendar-clock"}, editable: false, held: {reason: "Sent when idle"}},
+        ]}},
+    },
 ];
