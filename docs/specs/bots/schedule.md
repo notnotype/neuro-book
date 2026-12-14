@@ -161,7 +161,7 @@ type Author = {kind: "user"} | {kind: "session"; id: string} | {kind: "plugin"; 
     - 其余字段：名字、提示词、目标（缺省是打开抽屉的对话；可以换成别的 bot 或会话，选择器列全部 bot 与未归档的会话，带搜索）、“她在忙的时候”（缺省“等这一轮做完”，即 `followup`；另一项“插进这一轮”即 `steer`）、时区（缺省是浏览器的时区）。
     - 校验不过时只把出错的框标红，原因写在页脚左边，保存不可用。编辑时页脚左边有“删除”，删除先确认。
     - 保存撞上 `conflict` 时不覆盖：表单上方写“这条日程刚被改过”，给“看最新的”（载入当前的，丢掉这次的改动）与“仍用我的”（以当前的 `revision` 再存）。
-20. **内置插件显示名。** 显示名表登记 `nbook.schedule`（“日程”）。界面上日程发出的话照宿主消息的显示：排队区与消息流里是带来源标签的一条，标签是条目名（宿主取 `source.label`，[`agent/conversation.md`](../agent/conversation.md) 输出 48、[`ui/agent-conversation-view.md`](../ui/agent-conversation-view.md) 的“输入框与待处理区”）。
+20. **内置插件显示名。** 显示名表登记 `nbook.schedule`（“日程”）。界面上日程发出的话照宿主消息的显示：待发消息列表与消息流里是带来源标签的一条（planned：原叫“排队区”），标签是条目名（宿主取 `source.label`，[`agent/conversation.md`](../agent/conversation.md) 输出 48、[`ui/agent-conversation-view.md`](../ui/agent-conversation-view.md) 的“输入框与待处理区”）。
 21. **诊断。** 发送失败、放行失败、存储读写失败、目标解析失败各写一条诊断（`schedule.send-failed`、`schedule.release-failed`、`schedule.storage-failed`、`schedule.target-failed`），带条目 id、计划时刻与码；同一条目同一个码 10 分钟内只写一次。
 
 ## 状态与转换
@@ -222,7 +222,7 @@ type Author = {kind: "user"} | {kind: "session"; id: string} | {kind: "plugin"; 
 2. 在写下快照之后、`send` 之前结束进程，重启：补发一次；在 `send` 受理之后、记下结果之前结束进程，重启：补发得到 `replayed`，日志里只有一条 `commandAccepted`。
 3. 主对话里的 Agent 用 `schedule_add` 建一条：目标是 `lyra`、没确认，界面标“待你确认”；Agent 改它的提示词后用户确认、Agent 再改提示词：确认作废；Agent 删用户建的条目得 `not-allowed`；用户与 Agent 带同一个 `revision` 先后改同一条，后到的得 `conflict`。
 4. 每 15 分钟一条，目标在等一个审批：下一次到点记“目标忙，已跳过”；审批 30 分钟到期（内核的 `expired`）后这一轮收口，再下一次照常发。
-5. 目标的运行以 `tool-call-loop` 收口、空闲：到点不发，状态“等你处理”；用户发一句话后下一次照常发。宿主消息开的运行以别的码出错收口、话留着：日程放行它，第 4 次出错记“发送失败”。用户“停止，排队的留着”后：不放行，状态“等你继续”。
+5. 目标的运行以 `tool-call-loop` 收口、空闲：到点不发，状态“等你处理”；用户发一句话后下一次照常发。宿主消息开的运行以别的码出错收口、话留着：日程放行它，第 4 次出错记“发送失败”。用户在停止菜单选保留待发消息的“停止”后（planned：原写“停止，排队的留着”）：不放行，状态“等你继续”。
 6. 服务端停 3 小时（拨时钟）后启动：每小时一次的条目合成一次补发，正文前写错过 3 次；一次性条目错过 2 小时，发一条说明错过的；错过 8 天的不发、记“错过”。
 7. 夏令时：`Europe/London`、`30 1 * * *` 在 2027-03-28 的计划时刻是 UTC 01:00，2027-10-31 只有 UTC 00:30 一次；`*/30 1 * * *` 在 2027-10-31 到三次。
 8. 目标会话归档后到点：条目暂停、状态“目标已归档”，不发；撤销归档后不自动恢复。
