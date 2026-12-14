@@ -35,7 +35,7 @@ describe("头像读不出来时退回（验收 61）", () => {
         view.unmount();
     });
 
-    it("出错事件晚于地址换掉才到：事件里的地址不是此刻的地址，不记", () => {
+    it("出错事件晚于地址换掉才到：事件里的地址不是此刻的地址，不记", async () => {
         const address = ref<string | null>("/b.webp");
         let avatar!: ReturnType<typeof useBrokenAvatar>;
         const view = mount(defineComponent({setup() { avatar = useBrokenAvatar(() => address.value); return () => h("i"); }}));
@@ -49,6 +49,12 @@ describe("头像读不出来时退回（验收 61）", () => {
         };
         avatar.onError(errorOf("/a.webp"));
         expect(avatar.src.value).toBe("/b.webp");
+        // 旧地址的失败没被记下：之后换回 a，照样重新取。
+        address.value = "/a.webp";
+        await nextTick();
+        expect(avatar.src.value).toBe("/a.webp");
+        address.value = "/b.webp";
+        await nextTick();
         avatar.onError(errorOf("/b.webp"));
         expect(avatar.src.value).toBeNull();
         view.unmount();
