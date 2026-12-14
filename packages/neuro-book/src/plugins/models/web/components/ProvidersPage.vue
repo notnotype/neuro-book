@@ -354,6 +354,7 @@ async function openEdit(provider: string, model: string | null): Promise<void> {
         if (!(await (editWindow.value?.confirmDiscard() ?? Promise.resolve(true)))) return;
     }
     editError.value = "";
+    pendingFocus.value = null;
     editTarget.value = {provider, model};
     void props.store.loadRows(provider);
 }
@@ -368,20 +369,43 @@ async function saveModel(model: ModelConfig): Promise<void> {
         editError.value = failureReason(text, result.failure);
         return;
     }
+    // 补窗口的保存让这一行不再缺窗口，要等行数据真的重读回来才成立：先记下要还焦点的行，由下面的 watch 等到再放。
+    pendingFocus.value = {provider: provider.id, model: model.id, revision: provider.modelsRevision};
     editTarget.value = null;
-    await refocusRow(model.id);
 }
 
 /**
- * 补窗口保存后这一行不再“缺上下文窗口”，打开窗口的那个按钮随即被摘掉，窗口关闭时焦点没有地方可还、落到 body：
- * 窗口随 `editTarget` 换 key 重建，不发 `closed`，所以等窗口卸载完、焦点释放之后再看；焦点还在页面别处的不动，只在 body 上时放到这一行的开关。
+ * 保存后要把焦点还给的那一行。窗口随 `editTarget` 换 key 重建，不发 `closed`，打开窗口的“缺上下文窗口”按钮又会在这一行重读回来之后
+ * 被摘掉，焦点两头都落到 body；所以不在保存返回时放，等行数据落定（`focusRowState`）再放到这一行的启用开关，那时开关才可用。
+ * `revision` 是保存时这家的版本：版本没变说明重读还没开始，不能把重读前的旧行当成“还缺窗口”。
  */
-async function refocusRow(id: string): Promise<void> {
-    await nextTick();
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const pendingFocus = ref<{readonly provider: string; readonly model: string; readonly revision: string} | null>(null);
+const focusRowState = computed<"none" | "waiting" | "ready" | "gone">(() => {
+    const target = pendingFocus.value;
+    if (target === null) return "none";
+    const provider = providers.value.find((item) => item.id === target.provider);
+    if (provider === undefined) return "gone";
+    const state = props.store.rowsOf(target.provider);
+    const row = state.rows.find((item) => item.id === target.model);
+    if (row === undefined) return state.loading || state.revision === null ? "waiting" : "gone";
+    if (row.status !== "incomplete") return "ready";
+    // 重读完了、这一行仍缺窗口（保存的没补上）：开关本就不可用，不再等。
+    return !state.loading && provider.modelsRevision !== target.revision && state.revision === provider.modelsRevision ? "gone" : "waiting";
+});
+// 等的是“行已不缺窗口”这个状态，不是某个时刻：`flush: "post"` 保证 DOM 已按新行画完（按钮摘掉、开关可用），再看焦点。
+watch(focusRowState, (state) => {
+    const target = pendingFocus.value;
+    if (state === "none" || state === "waiting" || target === null) return;
+    pendingFocus.value = null;
+    if (state === "gone") return;
+    // 焦点还在页面别处的不动，只在落到 body 上时放到这一行的开关。
     if (document.activeElement !== null && document.activeElement !== document.body) return;
-    page.value?.querySelector<HTMLElement>(`[data-model-row="${CSS.escape(id)}"] [role="switch"]`)?.focus();
-}
+    page.value?.querySelector<HTMLElement>(`[data-model-row="${CSS.escape(target.model)}"] [role="switch"]`)?.focus();
+}, {flush: "post"});
+// 换了对象（再开别的编辑窗口、选了别家）就不再替上一次的保存还焦点。
+watch(selected, () => {
+    pendingFocus.value = null;
+});
 
 // ---- 管理模型 ----
 const managing = ref(false);
