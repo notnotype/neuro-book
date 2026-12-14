@@ -34,7 +34,7 @@ import {agentWorld} from "nbook/plugins/agent/testing/world";
 import type {AgentWorld} from "nbook/plugins/agent/testing/world";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
 import {agentProfile, agentTool} from "nbook/plugins/agent/shared/points";
-import {agentKey, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
+import {agentKey, MAIN_PROFILE, PROFILES_POINT} from "nbook/plugins/agent/shared/contracts";
 import type {AgentProfileImplementation, AgentService} from "nbook/plugins/agent/shared/contracts";
 import {ROOT_BATCH_MS} from "nbook/plugins/files/backend/mounted";
 import {schemesFilesContract} from "nbook/plugins/files/shared/contracts";
@@ -118,6 +118,24 @@ async function open(path: string, locate: () => string | null = () => BUILTIN, e
     const w = await agentWorld(path, {plugins: [storageBackendPlugin, definitionAt("server", descriptor, extra.backend?.(backend) ?? backend), ...(extra.plugins ?? [])], userSettings: {...localModelSettings(endpoint.baseUrl), ...(extra.settings ?? {})}, ...(extra.capabilities === undefined ? {} : {capabilities: extra.capabilities})});
     worlds.push(w);
     return {w, client: await clientIn(w), bots: join(w.stateRoot, "bots")};
+}
+
+/**
+ * 把 `createBotsBackendPlugin(...)` 交回的插件里两个岗位 Profile 声明的 `starters` 去掉（`open` 的 `backend` 参数）；实现与别的声明原样。
+ * 给“起手式不进提示词”的用例造“同一个岗位、少了起手式声明”的世界，与带声明的世界比发给模型的请求。
+ */
+function withoutStarters(plugin: PluginDefinition): PluginDefinition {
+    return {
+        ...plugin,
+        entries: plugin.entries.map((entry) => ({
+            ...entry,
+            contributions: (entry.contributions ?? []).map((contribution) => {
+                if (contribution.capability !== PROFILES_POINT || (contribution.id !== COMPANION_PROFILE && contribution.id !== GENERAL_PROFILE)) return contribution;
+                const {starters: _removed, ...rest} = contribution.declaration as Record<string, unknown>;
+                return {...contribution, declaration: rest};
+            }),
+        })),
+    };
 }
 
 /** 在世界 `w` 里再开一个窗口，交回它的 `nbook.bots/bots` 客户端。 */
@@ -2850,8 +2868,8 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             expect(general?.referencedExtensions).toEqual(companion?.referencedExtensions);
         });
 
-        test("bots 输出 31：星璃与通用助手各声明三条起手式（只有中文）；起手式是声明里的数据，不进系统块", async () => {
-            const {w} = await botWith({});
+        test("bots 输出 31：星璃与通用助手各声明三条起手式（只有中文）；起手式是声明里的数据，不进提示词", async () => {
+            const {w, main} = await botWith({});
             const profiles = w.service.profiles();
             const starters = (key: string) => profiles.find((profile) => profile.key === key)?.starters;
             expect(starters(COMPANION_PROFILE)).toEqual([
@@ -2864,13 +2882,26 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
                 {icon: "i-lucide-compass", text: "我想了解一个我不熟悉的领域，先帮我列一份入门路线。"},
                 {icon: "i-lucide-mail", text: "帮我起草一封语气得体的邮件，我告诉你要说什么。"},
             ]);
-            // 起手式只给第一屏，不是提示词的一部分：两个岗位的系统块里一句都不出现（改提示词文字要升岗位 VERSION，这里不锁数字）。
+            // 起手式只给第一屏，不是提示词的一部分：同一个岗位在“声明有起手式”与“声明去掉起手式”两种声明下，发给模型的第一个请求
+            // （系统块与全部消息）逐字相等，起手式的文字也不出现在请求里的任何地方（改提示词文字要升岗位 VERSION，这里不锁数字）。
+            const plain = await botWith({}, fresh(), {backend: withoutStarters});
+            expect(plain.w.service.profiles().find((profile) => profile.key === COMPANION_PROFILE)?.starters).toBeUndefined();
+            expect(plain.w.service.profiles().find((profile) => profile.key === GENERAL_PROFILE)?.starters).toBeUndefined();
+            const firstRequest = async (world: AgentWorld, main: SessionApi, profile: string): Promise<string> => {
+                let session = main;
+                if (profile !== COMPANION_PROFILE) {
+                    const created = await world.service.create({profile});
+                    if (!created.ok) throw new Error(created.code);
+                    session = created.value;
+                }
+                const request = await say(session, "你好");
+                return JSON.stringify({system: request.system, messages: request.messages});
+            };
             for (const profile of [COMPANION_PROFILE, GENERAL_PROFILE]) {
-                const created = await w.service.create({profile});
-                if (!created.ok) throw new Error(created.code);
-                const system = await systemOf(created.value);
-                expect(system).toContain("<role>");
-                for (const starter of starters(profile) ?? []) expect(system, starter.text).not.toContain(starter.text);
+                const declared = await firstRequest(w, main, profile);
+                const stripped = await firstRequest(plain.w, plain.main, profile);
+                expect(declared, profile).toBe(stripped);
+                for (const starter of starters(profile) ?? []) expect(declared, starter.text).not.toContain(starter.text);
             }
         });
 
