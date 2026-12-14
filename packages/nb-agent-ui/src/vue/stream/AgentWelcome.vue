@@ -93,7 +93,7 @@ function pick(text: string): void {
         <!-- 起手式随 Profile 目录晚到：整块淡入，上面的头像与名字不动。 -->
         <Transition name="acv-welcome-fade">
             <section v-if="starters.length > 0" class="acv-welcome__group" :aria-label="t('welcome.starters')" data-welcome-starters>
-                <div class="acv-welcome__group-head">
+                <div class="acv-welcome__group-head acv-welcome__group-head--starters">
                     <span class="acv-welcome__group-title"><span class="i-lucide-sparkles acv-welcome__group-icon" aria-hidden="true" />{{ t("welcome.starters") }}</span>
                     <!-- 提示与恢复按钮占同一个位置：淡出再淡入，不同时可见。 -->
                     <Transition name="acv-welcome-fade" mode="out-in">
@@ -193,6 +193,11 @@ function pick(text: string): void {
     justify-content: space-between;
     gap: 8px;
     padding-inline: 4px;
+}
+
+/* 提示（小字）与恢复按钮（sm 高）互换时标题行不变高，下面的起手式列表不跟着跳；淡入淡出只管透明度，掩盖不了位移。 */
+.acv-welcome__group-head--starters {
+    min-height: var(--control-h-sm);
 }
 
 .acv-welcome__group-title {

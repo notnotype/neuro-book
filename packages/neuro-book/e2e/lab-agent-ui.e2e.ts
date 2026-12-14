@@ -472,6 +472,22 @@ test.describe("对话视图的消息流", () => {
         await expect(stage(page).locator("[data-welcome-avatar]")).toHaveCount(0);
     });
 
+    test("bot 档第一屏：起手式标题行在“点击填入输入框”提示与恢复按钮之间等高，下面的起手式列表不随互换位移", async ({page}) => {
+        // 标题行高度取最高的一项：提示是小字，恢复按钮是 sm 高。两个场景标题行的高度与它到第一条起手式的距离必须相同。
+        const measure = async (scene: string) => {
+            await openScene(page, "AgentConversationView", scene, "390x844");
+            return stage(page).locator("[data-agent-welcome]").evaluate((welcome) => {
+                const head = welcome.querySelector(".acv-welcome__group-head--starters") as HTMLElement;
+                const first = welcome.querySelector("[data-welcome-starter]") as HTMLElement;
+                return {headHeight: head.getBoundingClientRect().height, firstStarterBelowHead: first.getBoundingClientRect().top - head.getBoundingClientRect().top};
+            });
+        };
+        const hint = await measure("bot-welcome");
+        const actions = await measure("bot-welcome-unavailable");
+        test.info().annotations.push({type: "starters-head", description: JSON.stringify({hint, actions})});
+        expect(actions).toEqual(hint);
+    });
+
     test("思考与提醒是淡色小字：注入的 Markdown 显示也用所在位置的颜色与字号", async ({page}) => {
         await openScene(page, "AgentConversationView", "long-conversation", "1400x900");
         // 思考收在整轮、思维链与思考行三层折叠里：逐层点开，直到消息流里没有收起的项。
