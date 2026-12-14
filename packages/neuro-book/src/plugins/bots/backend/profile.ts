@@ -41,6 +41,12 @@ export const COMPANION = agentProfile(COMPANION_PROFILE, {
     agents: {allowed: [ADHOC_PROFILE], recommended: [ADHOC_PROFILE]},
     skills: {allowed: "all"},
     stickers: {allowed: ["builtin.lyra"]},
+    // bot 第一屏的“试试这些”（bots.md 输出 31）：只有中文，岗位文字不翻译。起手式不进提示词，所以不升 `VERSION`。
+    starters: [
+        {icon: "i-lucide-message-circle", text: "今天过得怎么样？随便聊聊吧。"},
+        {icon: "i-lucide-book-open", text: "我在写一本新书，先听我讲讲它是什么样的，再问我几个问题。"},
+        {icon: "i-lucide-bookmark", text: "以后聊天时请记住：我写东西更喜欢克制、不啰嗦的文风。"},
+    ],
 });
 
 // 元指令：开发者的 Lyra 用户 Profile 的双人格写法，按提示词规范“语言”第三条保留英文并分节。四节各一个标签，记忆一节只在记忆槽有内容时

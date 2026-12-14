@@ -3,7 +3,7 @@ import {OWNER_ROOTS_POINT} from "nbook/plugins/agent/shared/contracts";
 import type {AgentOwnerRootDeclaration} from "nbook/plugins/agent/shared/contracts";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
-import {DEFAULT_PRESET, presetsPoint} from "./shared/contracts";
+import {DEFAULT_PRESET, GENERAL_PRESET, GENERAL_PROFILE, presetsPoint} from "./shared/contracts";
 
 /**
  * 主对话里的单数地址 `bot://` → 方案 `bots`，整个 bot 目录是自有根、人设除外（docs/specs/bots/memory.md 输出 3、4）：写记忆不问，改人设照审批
@@ -16,7 +16,7 @@ const BOT_ROOT: AgentOwnerRootDeclaration = {name: "bot", scheme: "bots", own: {
  * 左侧栏的 bot 视图，经远程服务 `nbook.bots/bots` 调服务端。主对话里的人设与常驻记忆由服务端入口的两个自动扩展交给官方槽位
  * `persona`、`memory`（memory.md 输出 5、8）。
  *
- * 缺省预设是顶层声明：路径相对内置资源的根（`backend/builtin-root.ts`）。
+ * 内置预设（星璃与助手）是顶层声明：路径相对内置资源的根（`backend/builtin-root.ts`）。
  */
 export const descriptor: PluginDescriptor = {
     id: "nbook.bots",
@@ -25,6 +25,8 @@ export const descriptor: PluginDescriptor = {
     contributionPoints: [presetsPoint],
     contributions: [
         {capability: presetsPoint.id, id: DEFAULT_PRESET, declaration: {name: "星璃", avatar: "lyra/avatar.webp", profile: "nbook.bots.companion", persona: "lyra/persona.md"}},
+        // 通用预设“助手”（bots.md 输出 2、32）：岗位不带写作设定，人设是只有标题与三条的“相处方式”空模板。
+        {capability: presetsPoint.id, id: GENERAL_PRESET, declaration: {name: "助手", avatar: "general/avatar.webp", profile: GENERAL_PROFILE, persona: "general/persona.md"}},
         {capability: OWNER_ROOTS_POINT, id: "nbook.bots.bot", declaration: BOT_ROOT},
     ],
 };

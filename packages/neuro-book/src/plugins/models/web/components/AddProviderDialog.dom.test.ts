@@ -43,6 +43,7 @@ const TEMPLATES = [
     {id: "ollama", name: "Ollama", group: "other", logo: "ollama", blank: false, addable: true, reason: null, modelCount: 3, regions: [], routes: [], access: "keyless"},
     {id: "anthropic", name: "Anthropic", group: "international", logo: "anthropic", blank: false, addable: false, reason: "login", modelCount: 19, regions: [], routes: [], access: "login"},
     {id: "blank-openai", name: "blank-openai", group: "custom", logo: null, blank: true, addable: true, reason: null, modelCount: 0, regions: [], routes: [], access: "key"},
+    {id: "blank-local", name: "blank-local", group: "custom", logo: null, blank: true, addable: true, reason: null, modelCount: 0, regions: [], routes: [], access: "keyless"},
 ] as unknown as readonly Template[];
 
 /** 打开窗口。窗口经 Teleport 挂到 body 上，所以查 document.body。 */
@@ -95,6 +96,50 @@ describe("AddProviderDialog 的第一步", () => {
         buttonNamed("添加").click();
         await flushPromises();
         expect(wrapper.emitted("add")).toEqual([[{template: "moonshot", region: "cn"}]]);
+    });
+
+    it("搜索也按提示语与分组名匹配：搜“LM Studio”“自定义”都命中本机服务，原有的名称命中不变", async () => {
+        await openDialog();
+        const search = query<HTMLInputElement>("[data-add-provider-search] input, input[data-add-provider-search]");
+        const found = async (value: string): Promise<(string | null)[]> => {
+            search.value = value;
+            search.dispatchEvent(new Event("input", {bubbles: true}));
+            await flushPromises();
+            return [...document.body.querySelectorAll("[data-add-provider]")].map((row) => row.getAttribute("data-add-provider"));
+        };
+        expect(await found("lm studio")).toEqual(["blank-local"]);
+        expect(await found("自定义")).toEqual(["blank-openai", "blank-local"]);
+        expect(await found("deepseek")).toEqual(["deepseek"]);
+    });
+
+    it("本机服务：第一步行末有“不要密钥”；第二步名称预填模板名、地址预填 Ollama 的端口、地址下有三个端口的小字、没有密钥行，添加发出模板 id", async () => {
+        const wrapper = await openDialog();
+        expect(query("[data-add-provider='blank-local']").textContent).toContain("不要密钥");
+        expect(query("[data-add-provider='blank-openai']").textContent).not.toContain("不要密钥");
+        query<HTMLButtonElement>("[data-add-provider='blank-local']").click();
+        await flushPromises();
+        expect(query<HTMLInputElement>("[data-field='name'] input, input[data-field='name']").value).toBe("本机服务");
+        expect(query<HTMLInputElement>("[data-field='baseUrl'] input, input[data-field='baseUrl']").value).toBe("http://localhost:11434/v1");
+        expect(query("[data-add-ports]").textContent).toContain("Ollama 11434");
+        expect(query("[data-add-ports]").textContent).toContain("LM Studio 1234");
+        expect(query("[data-add-ports]").textContent).toContain("vLLM 8000");
+        // 端口小字不并进输入框的名称：在 label 外，用 aria-describedby 挂回输入框。
+        const url = query<HTMLInputElement>("[data-field='baseUrl'] input, input[data-field='baseUrl']");
+        expect(url.closest("label")!.textContent).not.toContain("Ollama");
+        expect(query("[data-add-ports]").closest("label")).toBeNull();
+        expect(url.getAttribute("aria-describedby")).toBe(query("[data-add-ports]").id);
+        expect([...document.body.querySelectorAll(".add-provider__form [data-field]")].map((field) => field.getAttribute("data-field"))).toEqual(["name", "baseUrl"]);
+        // 预填算“没动过”：直接关窗不问；点“添加”就发。
+        buttonNamed("添加").click();
+        await flushPromises();
+        expect(wrapper.emitted("add")).toEqual([[{template: "blank-local", name: "本机服务", baseUrl: "http://localhost:11434/v1", api: "openai-completions"}]]);
+    });
+
+    it("别的空白模板进第二步时名称与地址是空的，也没有端口小字", async () => {
+        await openCustomForm();
+        expect(query<HTMLInputElement>("[data-field='name'] input, input[data-field='name']").value).toBe("");
+        expect(query<HTMLInputElement>("[data-field='baseUrl'] input, input[data-field='baseUrl']").value).toBe("");
+        expect(document.body.querySelector("[data-add-ports]")).toBeNull();
     });
 
     it("空白模板进第二步：名称与地址必填、地址要合格才发 add；返回之后焦点回到被点的模板", async () => {

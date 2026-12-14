@@ -136,6 +136,11 @@ const userRole = computed((): RoleEntry => {
 const assistantRole = computed(() => role("assistant"));
 /** 会话 Profile 的图标比角色的默认图标更具体。 */
 const assistantIcon = computed(() => props.ctx.session?.profileIcon || assistantRole.value.icon);
+/**
+ * 助手一侧写会话 Profile 的显示名（“写作助手”“星璃”），缺才写角色表里的名字。两种用法档一样：bot 档写的是岗位名，不是 bot 自己的名字
+ * （叫“小星”的 bot 仍写“星璃”），所以不读 `session.identity`（ui/agent-conversation-view.md 验收 59）。
+ */
+const assistantName = computed(() => props.ctx.session?.profileName || text(assistantRole.value.label));
 
 /** 这一轮最后一条助手消息，角色行的模型与时间取自它。 */
 const lastAssistant = computed(() => props.messages.findLast((message): message is AssistantMessageView => message.kind === "assistant") ?? null);
@@ -276,7 +281,7 @@ function bare(message: UserMessageView): boolean {
         <div v-if="hasAssistantSide" class="acv-message" data-role="assistant" :data-status="turn.status">
             <header class="acv-message__head">
                 <span class="acv-avatar" :data-tone="assistantRole.tone" aria-hidden="true"><span :class="assistantIcon" /></span>
-                <span class="acv-role">{{ text(assistantRole.label) }}</span>
+                <span class="acv-role" :title="assistantName">{{ assistantName }}</span>
                 <span v-if="lastAssistant?.model" class="acv-badge acv-badge--model" :title="lastAssistant.model">{{ lastAssistant.model }}</span>
                 <time v-if="lastAssistant" class="acv-meta acv-meta--reply-time">{{ formatClock(lastAssistant.timestamp, locale) }}</time>
                 <Spinner v-if="turn.status === 'running'" size="sm" :label="statusLabel" />
@@ -440,13 +445,19 @@ function bare(message: UserMessageView): boolean {
     height: 10px;
 }
 
+/* Profile 名是用户可改的，可能很长：角色名先让位（单行省略、悬停给全名），不挤掉右端的模型标签与操作条。 */
+/* 头部不够宽时先收缩模型标签，名字几乎不让位；标签收到 48px 之后还不够，名字才省略。不够的宽度按各自的 flex-shrink 乘基准宽度
+   分摊，两个都取 1 会让只有几个字的名字也被一起省略。所以标签取 100、名字取 1，而不是名字取 0.01：标签冻结在最小宽度之后，
+   名字是唯一还能收缩的项，它的 flex-shrink 之和小于 1 时 Chrome 只分给它这个比例的不足（实测长名字撑破头部）。 */
 .acv-role {
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-main);
     font-size: calc(var(--text-2xs) - 1px);
     font-weight: var(--weight-medium, 500);
-    letter-spacing: 0.24em;
-    text-transform: uppercase;
 }
 
 .acv-meta {
@@ -469,7 +480,7 @@ function bare(message: UserMessageView): boolean {
 
 /* 模型名可能很长，窄屏时先让它截断，但至少露出开头几个字。 */
 .acv-badge--model {
-    flex-shrink: 1;
+    flex-shrink: 100;
     min-width: 48px;
     max-width: 120px;
     overflow: hidden;

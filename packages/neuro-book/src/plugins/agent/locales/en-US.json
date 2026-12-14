@@ -407,7 +407,7 @@
             "jobs": "List jobs",
             "open": "Open sub-session",
             "background": "Background",
-            "tools": "{{count}} calls",
+            "tools": "{{count}} actions",
             "preparing": "Preparing…",
             "dispatchFailed": "Not started: {{code}}",
             "waiting": "Needs you",
@@ -498,7 +498,7 @@
         "messages": {
             "noModel": {
                 "title": "Add a model provider first",
-                "body": "Bots need a model to reply. Add a provider, then come back here to chat.",
+                "body": "{{name}} needs a model to reply. Add a provider, then come back here.",
                 "action": "Add provider"
             },
             "opening": "Opening the conversation…",

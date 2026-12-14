@@ -88,7 +88,8 @@ async function retry(): Promise<void> {
             <CapabilityIcons :vision="model.vision" :reasoning="model.reasoning" :efforts="model.efforts" />
             <span v-if="missing" class="model-row__warn">{{ text("models.missing") }}</span>
             <span v-else-if="unsupported" class="model-row__warn" data-model-unsupported>{{ text("models.unsupported") }}</span>
-            <span v-else-if="incomplete" class="model-row__warn">{{ text("models.incomplete") }}</span>
+            <!-- 缺窗口的行里就地补：点了打开编辑对话框、焦点在“上下文窗口”（settings-pages.md 输出 22）。24px 高的强调色文字按钮，带图标，看得出能点。 -->
+            <Button v-else-if="incomplete" size="xs" variant="accent" icon-class="i-lucide-triangle-alert" class="model-row__fill" :aria-label="text('models.incompleteOf', {name: model.name})" :disabled="disabled" data-model-fill-window @click="emit('edit')">{{ text("models.incomplete") }}</Button>
             <template v-else>
                 <span class="model-row__fact">{{ model.contextWindow === null ? "" : tokensText(model.contextWindow) }}</span>
                 <span class="model-row__fact model-row__fact--price">{{ priceText(text, model.price) }}</span>
@@ -209,6 +210,10 @@ async function retry(): Promise<void> {
     flex-shrink: 0;
     font-size: var(--text-xs);
     color: var(--status-warning);
+}
+
+.model-row__fill {
+    flex-shrink: 0;
 }
 
 .model-row__status {

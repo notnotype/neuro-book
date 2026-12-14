@@ -1,7 +1,7 @@
 /**
  * 模型服务的设置页（docs/specs/models/settings-pages.md 的“验收与 Smoke”）：生产构建的服务端、真实浏览器、本机的 OpenAI 兼容
  * 假端点。验收 1 走完一家空白模板服务商的一生；验收 2 两个窗口同开；验收 3 窄窗口、本作品标签与写失败；验收 4 模板服务商的
- * 多份、改名、复制、图标与模型清单；验收 5 检测协议与检测全部。
+ * 多份、改名、复制、图标与模型清单；验收 5 检测协议与检测全部；验收 6 本机服务模板与补窗口的入口。
  */
 
 import {randomUUID} from "node:crypto";
@@ -474,4 +474,45 @@ test("验收 4：同一模板添加两份、改名、复制一份、上传图标
     await expect(page.locator(".providers-page__picker")).toBeVisible();
     const overflow = await page.evaluate(() => [document.documentElement, document.querySelector("[data-models-providers-page]")].map((element) => (element === null ? -1 : element.scrollWidth - element.clientWidth)));
     expect(overflow).toEqual([0, 0]);
+});
+
+test("验收 6：搜“Ollama”找到本机服务；第二步预填名称与地址、有端口小字；添加后模型缺窗口、点“缺上下文窗口”直接补，补完开关可用；角色绑定不变", async ({page}) => {
+    await openProviders(page);
+    await page.locator("[data-provider-add]:visible").click();
+    const add = page.locator("[data-add-provider-dialog]");
+    await add.locator("input[data-add-provider-search], [data-add-provider-search] input").first().fill("Ollama");
+    const row = add.locator("[data-add-provider='blank-local']");
+    await expect(row).toContainText("不要密钥");
+    await row.click();
+    await expect(add.locator("input[data-field='name'], [data-field='name'] input").first()).toHaveValue("本机服务");
+    await expect(add.locator("input[data-field='baseUrl'], [data-field='baseUrl'] input").first()).toHaveValue("http://localhost:11434/v1");
+    await expect(add.locator("[data-add-ports]")).toContainText("LM Studio 1234");
+    await add.locator("input[data-field='baseUrl'], [data-field='baseUrl'] input").first().fill(base);
+    await add.getByRole("button", {name: "添加"}).click();
+    await expect(add).toHaveCount(0);
+    await expect(page.locator("[data-provider-name]")).toHaveText("本机服务");
+
+    // 不设密钥就拉到列表：两个对话模型缺窗口、开关停用；像向量模型的不自动加入。
+    await expect(detail(page).locator("[data-source-status]")).toContainText("更新于");
+    await expect(page.locator("[data-model-row]")).toHaveCount(2);
+    await expect(model(page, "story-model-a").getByRole("switch")).toBeDisabled();
+    await expect(model(page, "story-model-b").getByRole("switch")).toBeDisabled();
+
+    // 行内入口：点“缺上下文窗口”，编辑对话框打开、焦点在“上下文窗口”；填 8192 保存，开关可用。
+    await model(page, "story-model-a").getByRole("button", {name: "缺上下文窗口：story-model-a"}).click();
+    const edit = page.locator("[data-model-edit-dialog]");
+    const windowField = edit.locator("input[data-field='contextWindow'], [data-field='contextWindow'] input").first();
+    await expect(windowField).toBeFocused();
+    await windowField.fill("8192");
+    await edit.getByRole("button", {name: "保存"}).click();
+    await expect(edit).toHaveCount(0);
+    await expect(model(page, "story-model-a").getByRole("switch")).toBeEnabled();
+    await expect(model(page, "story-model-b").getByRole("switch")).toBeDisabled();
+
+    // 添加不绑角色：每个角色仍是未绑定。
+    await page.locator("[data-settings-nav='nbook.models.roles']").click();
+    const rows = page.locator("[data-role-row]");
+    await expect(rows.first()).toBeVisible();
+    expect(await rows.count()).toBeGreaterThan(0);
+    await expect(page.locator("[data-role-row] [data-role-unbound]")).toHaveCount(await rows.count());
 });

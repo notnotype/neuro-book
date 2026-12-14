@@ -14,8 +14,12 @@ export const BOTS_PLUGIN = "nbook.bots";
  * 都按这个 key 存，换 key 要迁移用户状态，所以不换。
  */
 export const COMPANION_PROFILE = "nbook.bots.companion";
+/** 通用助手岗位（bots.md 输出 30）：预设“助手”建出的 bot 用它；没有写作的底色，称呼用户为“用户”。 */
+export const GENERAL_PROFILE = "nbook.bots.general";
 /** 缺省预设与缺省 bot（bots.md 输出 2、4）：首次启动建的 bot 的 id 固定是它；之后新建的 id 由服务端分配（输出 22）。 */
 export const DEFAULT_PRESET = "nbook.bots.lyra";
+/** 内置的通用预设（bots.md 输出 2）：与岗位 `GENERAL_PROFILE` 同一个串，但一个是预设 id、一个是 Profile key，属不同的命名空间。 */
+export const GENERAL_PRESET = "nbook.bots.general";
 export const DEFAULT_BOT = "lyra";
 
 /**

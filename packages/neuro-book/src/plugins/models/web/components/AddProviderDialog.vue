@@ -3,7 +3,7 @@ import {BLANK_API} from "@notnotype/nb-models/config";
 import type {BlankTemplate, ProviderApi} from "@notnotype/nb-models/config";
 import type {Template} from "@notnotype/nb-models/contract";
 import {Badge, Button, FloatingWindow, Input, RadioGroup, Select} from "@notnotype/nb-ui/components";
-import {computed, nextTick, reactive, ref, watch} from "vue";
+import {computed, nextTick, reactive, ref, useId, watch} from "vue";
 
 import {composing} from "../composing";
 import {useModelsText} from "../text";
@@ -36,6 +36,8 @@ const emit = defineEmits<{
 }>();
 
 const text = useModelsText();
+/** 端口小字的 id：挂在“接口地址”输入框的 `aria-describedby` 上。 */
+const portsId = useId();
 const addedSet = computed(() => new Set(props.added));
 const query = ref("");
 /** 第二步的对象：空白模板或有地区的模板；null 是第一步。 */
@@ -58,7 +60,9 @@ watch(() => props.open, (open) => {
 });
 
 const GROUPS = ["international", "china", "gateway", "other", "custom"] as const;
-const BLANK_KEY: Record<BlankTemplate, "openai" | "anthropic" | "gemini"> = {"blank-openai": "openai", "blank-anthropic": "anthropic", "blank-gemini": "gemini"};
+const BLANK_KEY: Record<BlankTemplate, "openai" | "anthropic" | "gemini" | "local"> = {"blank-openai": "openai", "blank-anthropic": "anthropic", "blank-gemini": "gemini", "blank-local": "local"};
+/** 本机服务第二步预填的地址：三个常见服务里 Ollama 最常见；别的两个的端口写在地址下面的小字里。不是模板字段，模板没有地址。 */
+const LOCAL_URL = "http://localhost:11434/v1";
 
 /** 模板的显示名：空白模板按界面语言，别的用目录里的名字。 */
 function nameOf(template: Template): string {
@@ -67,10 +71,10 @@ function nameOf(template: Template): string {
 const hintOf = (template: Template): string => (template.blank ? text(`add.blank.${BLANK_KEY[template.id as BlankTemplate]}.hint`) : "");
 const regionName = (id: string): string => (id === "global" || id === "cn" ? text(`add.region.${id}`) : id);
 
-/** 搜索按名称、id、地区名匹配。 */
+/** 搜索按名称、id、地区名、提示语与分组名匹配：搜“Ollama”“自定义”都找得到本机服务。 */
 function matches(template: Template, needle: string): boolean {
     if (needle === "") return true;
-    const haystack = [nameOf(template), template.id, ...template.regions.map((region) => regionName(region.id))];
+    const haystack = [nameOf(template), template.id, hintOf(template), text(`add.group.${template.group}`), ...template.regions.map((region) => regionName(region.id))];
     return haystack.some((item) => item.toLowerCase().includes(needle));
 }
 
@@ -119,7 +123,8 @@ function choose(template: Template): void {
         return;
     }
     opener = template.id;
-    Object.assign(form, {name: "", baseUrl: "", api: template.blank ? BLANK_API[template.id as BlankTemplate] : "openai-completions", region: template.regions[0]?.id ?? ""});
+    const local = template.id === "blank-local";
+    Object.assign(form, {name: local ? nameOf(template) : "", baseUrl: local ? LOCAL_URL : "", api: template.blank ? BLANK_API[template.id as BlankTemplate] : "openai-completions", region: template.regions[0]?.id ?? ""});
     touched.value = false;
     formAtStep.value = JSON.stringify(form);
     step.value = template;
@@ -212,11 +217,15 @@ watch(step, async (value) => {
                     <span>{{ text("add.customName") }}</span>
                     <Input v-model="form.name" size="sm" :invalid="touched && form.name.trim() === ''" data-field="name" @keydown.enter="createOnEnter" />
                 </label>
-                <label class="add-provider__field">
-                    <span>{{ text("add.customUrl") }}</span>
-                    <Input v-model="form.baseUrl" size="sm" placeholder="https://example.com/v1" :invalid="(touched && form.baseUrl.trim() === '') || (touched && urlProblem !== '')" data-field="baseUrl" @keydown.enter="createOnEnter" />
+                <!-- 说明与错误放在 label 外：放在里面它们会并进输入框的可访问名称；端口小字用 aria-describedby 挂回输入框。 -->
+                <div class="add-provider__field">
+                    <label class="add-provider__field">
+                        <span>{{ text("add.customUrl") }}</span>
+                        <Input v-model="form.baseUrl" size="sm" placeholder="https://example.com/v1" :aria-describedby="step.id === 'blank-local' ? portsId : undefined" :invalid="(touched && form.baseUrl.trim() === '') || (touched && urlProblem !== '')" data-field="baseUrl" @keydown.enter="createOnEnter" />
+                    </label>
                     <small v-if="touched && urlProblem !== ''" class="add-provider__error" role="alert">{{ urlProblem }}</small>
-                </label>
+                    <small v-if="step.id === 'blank-local'" :id="portsId" class="add-provider__muted" data-add-ports>{{ text("add.blank.local.ports") }}</small>
+                </div>
                 <div class="add-provider__field">
                     <span>{{ text("connection.api.label") }}</span>
                     <Select v-model="form.api" :options="API_OPTIONS" size="sm" :aria-label="text('connection.api.label')" />

@@ -230,6 +230,93 @@ const SUMMARIZED = {method: "nbook.agent.summary", tokensBefore: 92_400, tokensA
 const SUMMARY_TEXT = "## 用户的要求\n- 先写第三章，视角用第三人称限知。\n\n## 进度\n第一、二章已完成，第三章写到雨夜进药铺。\n\n## 下一步\n接着写“柜台后面没有人”这一段。";
 const compactionBase = (): AgentConversationContext["messages"] => longConversationMessages.slice(0, 4);
 
+/** bot 的起手式（星璃声明里的三条；产品里由岗位声明给）。 */
+const BOT_STARTERS = [
+    {icon: "i-lucide-message-circle", text: "今天过得怎么样？随便聊聊吧。"},
+    {icon: "i-lucide-book-open", text: "我在写一本新书，先听我讲讲它是什么样的，再问我几个问题。"},
+    {icon: "i-lucide-bookmark", text: "以后聊天时请记住：我写东西更喜欢克制、不啰嗦的文风。"},
+];
+const BOT_STARTERS_EN = [
+    {icon: "i-lucide-message-circle", text: "How was your day? Let's just chat."},
+    {icon: "i-lucide-book-open", text: "I'm writing a new book. Let me tell you about it first, then ask me a few questions."},
+    {icon: "i-lucide-bookmark", text: "From now on, remember that I prefer a restrained, concise style."},
+];
+
+/**
+ * bot 档的第一屏（agent/conversation 输出 75，ui/agent-conversation-view 验收 57、58）：会话带 `identity`，没有消息，不画最近对话。
+ * 六态：有起手式、没有起手式、起手式晚到（先无后有靠 Lab 切换场景看）、岗位不可用、头像读不出来、长名字；英文态一个。
+ */
+function botWelcomeScene(id: string, label: string, options: {name?: string; avatar?: string; starters?: typeof BOT_STARTERS; locale?: "zh-CN" | "en-US"; availability?: AgentConversationContext["availability"]}): Scene {
+    const {name = "星璃", avatar = BOT_AVATAR, starters = BOT_STARTERS, locale = "zh-CN", availability} = options;
+    return {
+        id,
+        label,
+        input: {
+            props: {
+                ctx: conversationContext({
+                    session: {...conversationContext().session!, title: name, profileName: "星璃", avatar, identity: {name, avatar}},
+                    messages: [],
+                    interaction: {...conversationContext().interaction, canMutateHistory: false, canArchive: false, canRestore: false, canOpenTree: false, commands: ["compact", "plan", "mode"], placement: "dock", canCreate: false},
+                    ...(availability === undefined ? {} : {availability}),
+                }),
+                welcome: {title: "NeuroBook", recent: WELCOME_RECENT, total: 12, starters},
+                teleportTarget: false, locale,
+            },
+            model: {viewMode: "turns"},
+        },
+    };
+}
+function botWelcomeScenes(): Scene[] {
+    return [
+        botWelcomeScene("bot-welcome", "bot 档第一屏：头像、名字与三条起手式，没有最近对话", {}),
+        botWelcomeScene("bot-welcome-no-starters", "bot 档第一屏：岗位没有起手式（或目录还没到），只写名字与一句话", {starters: []}),
+        botWelcomeScene("bot-welcome-unavailable", "bot 档第一屏：岗位不可用，起手式不可点，标题行右边是恢复动作", {availability: {status: "profile-unavailable", title: "还没有可用的模型", message: "先添加一个服务商，再回来对话。", icon: "i-lucide-plug-zap", actions: [{id: "add-provider", label: "添加服务商"}]}}),
+        botWelcomeScene("bot-welcome-broken-avatar", "bot 档第一屏：头像读不出来，退回星标徽章", {avatar: "/lab/missing-avatar.webp"}),
+        botWelcomeScene("bot-welcome-long-name", "bot 档第一屏：很长的名字", {name: "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）"}),
+        botWelcomeScene("bot-welcome-en", "bot 档第一屏（英文）", {name: "Xingli", starters: BOT_STARTERS_EN, locale: "en-US"}),
+    ];
+}
+
+/**
+ * 角色行（ui/agent-conversation-view.md 验收 59）：助手一侧写会话的 Profile 名，两档一样；名字不全大写、字距不拉开。
+ * 会话档与 bot 档各一，bot 档的 bot 名字（小星）与岗位名（星璃）不同；英文界面与很长的岗位名各一。
+ */
+function roleRowScene(id: string, label: string, options: {profileName: string; locale: "zh-CN" | "en-US"; bot: boolean; model?: string}): Scene {
+    const {profileName, locale, bot, model = "deepseek-chat"} = options;
+    const ask = locale === "zh-CN" ? "把第三章的开头改得更克制一点。" : "Make the opening of chapter three more restrained.";
+    const answer = locale === "zh-CN" ? "好，我先读一遍再改。" : "Sure, I'll read it first and then edit.";
+    return {
+        id,
+        label,
+        input: {
+            props: {
+                ctx: conversationContext({
+                    session: {...conversationContext().session!, profileName, ...(bot ? {title: "小星", avatar: BOT_AVATAR, identity: {name: "小星", avatar: BOT_AVATAR}} : {})},
+                    messages: [
+                        {kind: "user", id: "rr-u", timestamp: Date.UTC(2026, 10, 16, 9, 0), intent: "normal", blocks: [{kind: "text", text: ask}], contentOmitted: false},
+                        {kind: "assistant", id: "rr-a", timestamp: Date.UTC(2026, 10, 16, 9, 1), status: "done", text: answer, thinking: "", model, toolCalls: [], contentOmitted: false},
+                    ],
+                    branches: {},
+                    ...(bot ? {interaction: {...conversationContext().interaction, canMutateHistory: false, canArchive: false, canRestore: false, canOpenTree: false, commands: ["compact"], placement: "dock" as const, canCreate: false}} : {}),
+                }),
+                teleportTarget: false, locale,
+            },
+            model: {viewMode: "turns"},
+        },
+    };
+}
+function roleRowScenes(): Scene[] {
+    return [
+        roleRowScene("role-row", "角色行：会话档写岗位名“写作助手”", {profileName: "写作助手", locale: "zh-CN", bot: false}),
+        roleRowScene("role-row-bot", "角色行：bot 档写岗位名“星璃”，不写 bot 的名字“小星”", {profileName: "星璃", locale: "zh-CN", bot: true}),
+        // 岗位名是中文常量、不随界面语言（bots 输出 31），英文界面里就是中英混排：用真实的名字，不用英文名掩盖。
+        roleRowScene("role-row-en", "角色行（英文界面）：岗位名“通用助手”不翻译，用户一侧仍是 You", {profileName: "通用助手", locale: "en-US", bot: false}),
+        // 头部不够宽时模型标签先让位，短名不被截（窄屏或加了分支切换、时间之后头部很紧）。
+        roleRowScene("role-row-short-name-long-model", "角色行：短岗位名“星璃”加很长的模型名，窄头部里模型标签先收缩、名字完整", {profileName: "星璃", locale: "zh-CN", bot: true, model: "claude-sonnet-4-5-20250929-extended-thinking"}),
+        roleRowScene("role-row-long", "角色行：很长的岗位名单行省略，模型标签与右端操作条不被挤掉", {profileName: "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）", locale: "zh-CN", bot: false}),
+    ];
+}
+
 /** 第一屏的最近对话：一条没有标题，时间跨今天、昨天与更早。 */
 export const WELCOME_RECENT = [
     {id: "w1", title: "第三章节奏调整", at: Date.UTC(2026, 10, 16, 9, 50)},
@@ -557,6 +644,8 @@ export const agentConversationViewScenes: Scene[] = [
             model: {viewMode: "turns"},
         },
     },
+    ...botWelcomeScenes(),
+    ...roleRowScenes(),
     {
         id: "model-notice-role",
         label: "模型用不了：角色没绑定，提示卡写出角色，按钮去绑定",

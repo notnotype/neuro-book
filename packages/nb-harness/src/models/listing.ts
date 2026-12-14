@@ -258,8 +258,9 @@ function parsePage(flavor: ListingFlavor, body: unknown): {rows: ListedModel[]; 
 function openAiRow(item: unknown): ListedModel {
     if (!isRecord(item)) throw new BadResponse("a model in the list is not an object");
     const name = text(item.name);
-    // 个别兼容服务（Together、OpenRouter 的镜像）在 `/models` 里带窗口；OpenAI 自己不带。
-    const contextWindow = positive(item.context_length) ?? positive(item.context_window);
+    // 个别兼容服务（Together、OpenRouter 的镜像）在 `/models` 里带窗口；OpenAI 自己不带。vLLM 带的是 `max_model_len`（它实际能装的
+    // 长度）；生产栈的路由会省掉这个字段，读不到就留空，不猜。LM Studio、Ollama 的 `/v1/models` 不带窗口，也不另发请求去问。
+    const contextWindow = positive(item.context_length) ?? positive(item.context_window) ?? positive(item.max_model_len);
     return {id: modelId(item.id), kind: "unknown", ...(name === undefined ? {} : {name}), ...(contextWindow === undefined ? {} : {contextWindow})};
 }
 

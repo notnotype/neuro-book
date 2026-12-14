@@ -27,13 +27,15 @@
 - 输入框：排队区画留着的话与“继续”（`queued` 项可带 `author`、`editable`、`removable`、`held`，`interaction.continuing` 标宿主正在继续）、“停止并清空排队”（`interaction.stopClearing`）、乐观消息“前面还有 N 条”（`ahead`）、插件的斜杠命令（`interaction.slashCommands`）、模型用不了时的提示卡（`availability` 为 `profile-unavailable` 时可带 `title`、`icon`，卡里写明卡在哪、按钮直达设置）。
 - 模型选择器重做：`ComposerView` 多了 `groups`（服务商分组）与 `effort`（思考档的完整状态，`ComposerEffortView`），动作 `thinking.reset` 回到“跟随”默认档；角色与模型可带图标（`ComposerIcon`）。宿主经 `AgentViewRenderers.icons`（`AgentIconPort`）解析服务商与角色图标，没有注入时画首字母块。
 - 表情支持：`AgentViewRenderers.promptBareness`（只有表情的用户消息不画气泡）；点回复与用户消息里的表情打开大图（`StickerPreviewRequest`，`PromptTextViewPortProps.onStickerActivate`）；提示词菜单项可带 `imageUrl`、`appendSpace`，菜单可设 `hideWhenEmpty`；输入框工具栏登记项的 `placement` 多了 `after-add`，并可给 `popover`（在按钮旁开弹层，收 `ToolbarPopoverProps`）。`PromptEditorPortExpose.focus` 多收 `"keep"`。
-- 固定会话（bot 的主对话）的用法档：`ctx.interaction.placement` 为 `dock` 时阻塞的待处理事项也进停靠区、输入框不隐藏；`canCreate` 为 `false` 时头上不画新建、不画第一屏。头像由 `SessionView.avatar` 给，头上画它而不画 Profile 图标。
+- 固定会话（bot 的主对话）的用法档：`ctx.interaction.placement` 为 `dock` 时阻塞的待处理事项也进停靠区、输入框不隐藏；`canCreate` 为 `false` 时头上不画新建、不画最近对话；会话带 `SessionView.identity` 时仍画第一屏（头像、名字与起手式，没有最近对话）。头像由 `SessionView.avatar` 给，头上画它而不画 Profile 图标。
 - 嵌套调用与工具卡片：`ToolCallView` 多了 `children`（工具在代码里调的子调用，卡片下画子行、副标题计数）、`startedAt`（运行中的卡片显示用时）、`toolId`、`argsPreview`、`approvedBy`（详情末行写放行来源）。注册表的工具卡片可按 `toolIds` 精确认工具 id（先于工具名），`resolveTool(toolName, toolId?)` 多收可选的工具 id，包根导出 `GENERIC_TOOL_RENDERER`。
 - 审批向导：第一行写宿主给的“为什么问”，嵌套调用的向导标题写明外层工具（`within`），规则询问没有“以后都允许”（`always: false`）；工具详情末行写放行来源。
 - 内核适配器：`createKernelTranscript` 的选项类型是 `KernelTranscriptOptions`，新增 `pinned`、`approvalTextOf`；新导出 `NOTICE_SUMMARY_CHARS` 与 `KernelNotice`、`KernelApproval` 等类型；`createHarnessTranscript` 产出的 `ToolCallView` 带 `toolId`；新导出 `modelErrorText`，宿主在消息流之外写模型出错原因时用。
 - 消息流根上标 `data-nb-agent="skip"`，Agent 的页面快照不列消息内容。
 - 工具渲染项（`ToolRendererEntry`）多了可选的 `labelOf(call)`（按这次调用给卡片标题，不给就用固定的 `label`）与 `phrase(calls)`（折叠的过程行里这一类调用的一句话，只用于非探索类，返回 null 就不写）；包根导出 `rendererLabel(renderer, call)`。`ChainSummary` 与 `TurnMetrics` 多了 `phrases`（整轮收起后的摘要行也写这一句；必填，见“不兼容的改动”）。几个渲染器给出同一句话时只写一次，这些调用仍算作有一句话，不进“其余操作”。
 - 宿主提醒：`ctx.reminders`（`HostReminderView[]`，每项 `{id, text, action?: {label, disabled?, busy?}}`）画在状态栏的提醒块里，与断线、费用告警并列；有 `action` 的块是按钮，点击发 `reminder.act {id}`。放不下时文字用省略号截断、动作词与断线等原有提醒完整保留，左边第一项很宽时它先收起；读屏区在同一会话里提醒增减时播报，换会话不播。
+- `SessionView.identity`（可选，`{name, avatar?}`）：有归属的会话（bot 的主对话）由宿主按归属方的联系人给名字与头像，读不到时不给。只有没有消息时的第一屏会用它；顶栏仍读 `title` 与 `avatar`。
+- 第一屏在会话不能发言（`availability` 不是 `ready`，例如岗位不可用、已归档）时起手式不可点、悬停写原因，标题行右边是 `availability.actions` 的按钮，点了发 `availability.act`（会话档同样生效）。
 - 审批向导的卡片按 `PendingApprovalView.toolId` 认工具，`title` 与 `summary` 由宿主给：显示名撞名的工具（例如写设定与内置的写文件都叫 `write`）不再互相带着选，缺 `toolId` 时仍按显示名回退。
 
 ### 改动
@@ -48,6 +50,8 @@
 - 轮用时（`TurnMetrics.durationMs`）只算各次运行自己跑的时间：转录器给出各次运行在跑的区间（`KernelTranscript.runSpans()`），宿主放进上下文的可选字段 `ctx.runSpans`，一轮的用时是这些区间与这一轮起点到终点的交集之和，出错、被停止或进程被杀之后到点继续之间的空档不计；不给 `runSpans` 的宿主照旧整轮都算。被打断的运行在它最后一个事件之后到关闭之间的时间也不计入，所以崩溃重启后的用时偏小、不偏大。旧会话刷新后显示的用时可能变小。
 - 被停止的一轮只写一次“已停止”：角色行不再画状态标签，保留内容末尾那一行；出错、等待回答的标签不变。
 - 没有注入提示词编辑器时的后备输入框（`PlainPromptEditor`）：空态占位单行不折行，放不下时在框边缘切掉（Chromium 不给原生文本框的占位画省略号）。
+- 角色行：Agent 一侧写会话的 Profile 显示名（`SessionView.profileName`，例如“写作助手”“星璃”），为空才写角色表里的“助手”，用户一侧写“我”；两种用法档相同。角色名不再全大写、不再加宽字距。原来写角色表里的泛称 Assistant 的宿主，界面上会看到岗位名。
+- 计数用词统一：整轮摘要与带子调用的卡片里数工具调用的都写“N 次操作”（卡片运行中写“已做 N 次操作”，同类调用的分组同），英文 “N action(s)”；整轮摘要里数模型回复的一项由“N 次请求”改为“N 次模型调用”（英文 “N model call(s)”），状态栏与请求查看器里的“请求”不变。默认角色名改为“我”与“助手”（中文界面原来写 You、Assistant）。自己覆盖了这些文案键的宿主不受影响。
 
 ### 修复
 

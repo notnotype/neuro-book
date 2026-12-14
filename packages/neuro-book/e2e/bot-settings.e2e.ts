@@ -574,6 +574,18 @@ test("bots.md 验收 6：“新建 bot”的名字框预填预设名，改成“
     await botPage(page).locator("[data-bot-create='rail']").click();
     await expect(createDialog).toBeVisible();
     await expect(createDialog.locator("[data-new-bot-name]")).toHaveValue("星璃");
+    // 应用自带两个预设：单选组里星璃在前并选中，助手其次（bots.md 输出 2、20、26）；名字没改过时换预设会换名字预填。
+    const presets = createDialog.locator("[data-new-bot-presets]");
+    // 单选项的字写在外面的标签上，按可访问名称核对次序。
+    await expect(presets.getByRole("radio")).toHaveCount(2);
+    await expect(presets.getByRole("radio").nth(0)).toHaveAccessibleName("星璃");
+    await expect(presets.getByRole("radio").nth(1)).toHaveAccessibleName("助手");
+    await expect(presets.getByRole("radio", {name: "星璃"})).toHaveAttribute("aria-checked", "true");
+    await presets.getByRole("radio", {name: "助手"}).click();
+    await expect(presets.getByRole("radio", {name: "助手"})).toHaveAttribute("aria-checked", "true");
+    await expect(createDialog.locator("[data-new-bot-name]")).toHaveValue("助手");
+    await presets.getByRole("radio", {name: "星璃"}).click();
+    await expect(createDialog.locator("[data-new-bot-name]")).toHaveValue("星璃");
     await createDialog.locator("[data-new-bot-name]").fill("小星");
     await createDialog.locator("[data-new-bot-confirm]").click();
     await expect(createDialog).toHaveCount(0);

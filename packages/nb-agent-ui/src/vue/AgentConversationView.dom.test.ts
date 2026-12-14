@@ -124,6 +124,77 @@ describe("AgentConversationView", () => {
         view.unmount();
     });
 
+    it("整轮摘要的计数词（验收 60）：工具调用写“N 次操作”、模型回复写“N 次模型调用”，英文单复数分开；用户一侧的角色名写“我”", () => {
+        const call = (id: string) => ({id, name: "read", status: "success" as const, args: {path: `${id}.md`}});
+        const turn = (calls: number, replies: number): AgentConversationContext => {
+            const ctx = context();
+            const assistants = Array.from({length: replies}, (_, index) => ({
+                kind: "assistant" as const, id: `a${index}`, timestamp: 2 + index, status: "done" as const, text: index === replies - 1 ? "好了" : "", thinking: "", model: "m", contentOmitted: false,
+                toolCalls: index === 0 ? Array.from({length: calls}, (_unused, at) => call(`r${at}`)) : [],
+            }));
+            ctx.messages = [ctx.messages[0]!, ...assistants];
+            return ctx;
+        };
+        const zh = mountView("zh-CN", {}, {ctx: turn(3, 2)});
+        const zhSummary = zh.get("[data-turn-summary]").text();
+        expect(zhSummary).toContain("3 次操作");
+        expect(zhSummary).toContain("2 次模型调用");
+        expect(zhSummary).not.toContain("次请求");
+        expect(zh.get('[data-role="user"] .acv-role').text()).toBe("我");
+        zh.unmount();
+        const one = mountView("en-US", {}, {ctx: turn(1, 1)});
+        expect(one.get("[data-turn-summary]").text()).toContain("1 action");
+        expect(one.get("[data-turn-summary]").text()).toContain("1 model call");
+        expect(one.get("[data-turn-summary]").text()).not.toMatch(/model calls/);
+        one.unmount();
+        const many = mountView("en-US", {}, {ctx: turn(4, 3)});
+        expect(many.get("[data-turn-summary]").text()).toContain("4 actions");
+        expect(many.get("[data-turn-summary]").text()).toContain("3 model calls");
+        many.unmount();
+    });
+
+    describe("角色行（验收 59）", () => {
+        const turnCtx = (session: Partial<NonNullable<AgentConversationContext["session"]>>, interaction: Partial<AgentConversationContext["interaction"]> = {}): AgentConversationContext => {
+            const ctx = context();
+            ctx.session = {...ctx.session!, ...session};
+            ctx.interaction = {...ctx.interaction, ...interaction};
+            ctx.messages = [ctx.messages[0]!, {kind: "assistant", id: "a1", timestamp: 2, status: "done", text: "好的", thinking: "", model: "deepseek-chat", usage: {input: 10, output: 5, cacheRead: 0, cacheWrite: 0, cost: null}, toolCalls: [], contentOmitted: false}];
+            return ctx;
+        };
+        const roles = (view: ReturnType<typeof mountView>) => ({assistant: view.get('[data-role="assistant"] .acv-role').text(), user: view.get('[data-role="user"] .acv-role').text()});
+
+        it("会话档与 bot 档的助手一侧都写会话的 Profile 名，不写 bot 的名字、不画 bot 的头像；用户一侧写“我”", () => {
+            const plain = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃"})});
+            expect(roles(plain)).toEqual({assistant: "星璃", user: "我"});
+            plain.unmount();
+            const bot = mountView("zh-CN", {}, {ctx: turnCtx({profileName: "星璃", identity: {name: "小星", avatar: "/api/nbook.bots/avatar/xiaoxing"}, avatar: "/api/nbook.bots/avatar/xiaoxing"}, {placement: "dock", canCreate: false})});
+            expect(roles(bot)).toEqual({assistant: "星璃", user: "我"});
+            expect(bot.get('[data-role="assistant"]').text()).not.toContain("小星");
+            expect(bot.find('[data-role="assistant"] img').exists()).toBe(false);
+            // 模型标签与轮末用量行照旧（评审板 Q1、Q2 定为不改）。
+            expect(bot.find('[data-role="assistant"] .acv-badge--model').text()).toBe("deepseek-chat");
+            expect(bot.find(".acv-usage").exists()).toBe(true);
+            bot.unmount();
+        });
+
+        it("Profile 名为空写“助手”；英文界面里写英文的缺省名", () => {
+            const empty = mountView("zh-CN", {}, {ctx: turnCtx({profileName: ""})});
+            expect(roles(empty).assistant).toBe("助手");
+            empty.unmount();
+            const english = mountView("en-US", {}, {ctx: turnCtx({profileName: ""})});
+            expect(roles(english)).toEqual({assistant: "Assistant", user: "You"});
+            english.unmount();
+        });
+
+        it("Profile 目录晚到：先写“助手”，显示名到了换成显示名，不露出原始 key", async () => {
+            const view = mountView("zh-CN", {}, {ctx: turnCtx({profileName: ""})});
+            expect(roles(view).assistant).toBe("助手");
+            await view.setProps({ctx: turnCtx({profileName: "星璃"})});
+            expect(roles(view).assistant).toBe("星璃");
+            view.unmount();
+        });
+    });
+
     it("消息流带 data-nb-agent=\"skip\"，输入框不在它里面（边界与兼容）", () => {
         const view = mountView("zh-CN");
         expect(view.get("[data-agent-stream]").attributes("data-nb-agent")).toBe("skip");
@@ -599,7 +670,7 @@ describe("有子调用的卡片（Spec“有子调用的调用”，验收场景
 
     it("收起的卡片副标题写计数；改了文件与被拒的子调用紧跟着露出，只读的不露；展开后列出全部，收起的那几行不再重复", async () => {
         const view = mountView("zh-CN", {}, {ctx: withEval({status: "error", children}, true), plain: true, processDisclosure: "live", registry: codeRegistry});
-        expect(card(view).text()).toContain("批量改 · 调用了 3 次工具 · 读了 1 个文件，改了 1 个");
+        expect(card(view).text()).toContain("批量改 · 3 次操作 · 读了 1 个文件，改了 1 个");
         expect(view.findAll("[data-card-child]").map((row) => row.text())).toEqual([expect.stringContaining("第一章.md"), expect.stringContaining("第二章.md")]);
         await card(view).get("button").trigger("click");
         expect(view.findAll("[data-card-children] .nb-collapsible-row").length).toBe(3);
@@ -607,13 +678,13 @@ describe("有子调用的卡片（Spec“有子调用的调用”，验收场景
         view.unmount();
     });
 
-    it("运行中：副标题写已用时、已调用几次与正在调的那一个（几个同时在跑时是最近受理的）；结束后不写用时", () => {
+    it("运行中：副标题写已用时、已做几次操作与正在调的那一个（几个同时在跑时是最近受理的）；结束后不写用时", () => {
         const twoRunning = [children[0], {id: "n4", name: "read", status: "running", args: {path: "第十一章.md"}}, {id: "n5", name: "read", status: "running", args: {path: "第十二章.md"}}];
         const running = mountView("zh-CN", {}, {ctx: withEval({status: "running", startedAt: 3_000, children: twoRunning}, true), plain: true, processDisclosure: "live", registry: codeRegistry});
-        expect(card(running).text()).toContain("批量改 · 1:02 · 已调用 3 次 · 读取 第十二章.md");
+        expect(card(running).text()).toContain("批量改 · 1:02 · 已做 3 次操作 · 读取 第十二章.md");
         running.unmount();
         const done = mountView("zh-CN", {}, {ctx: withEval({status: "success", startedAt: 3_000, children}, true), plain: true, processDisclosure: "live", registry: codeRegistry});
-        expect(card(done).text()).toContain("批量改 · 调用了 3 次工具");
+        expect(card(done).text()).toContain("批量改 · 3 次操作");
         expect(card(done).text()).not.toContain("1:02");
         done.unmount();
     });
@@ -1113,15 +1184,149 @@ describe("第一屏（Spec“消息”的空状态）", () => {
         return {wrapper, actions};
     }
 
-    it("canCreate 为 false（bot 的主对话）：给了 welcome 也不画第一屏，头上不画新建；为 true 时照画", () => {
+    it("canCreate 为 false 且会话不带身份：给了 welcome 也不画第一屏，头上不画新建；为 true 时照画", () => {
         const bot = mountWelcome(WELCOME, {...empty(), session: context().session, interaction: {...context().interaction, canCreate: false}}, {newSession: true});
         expect(bot.wrapper.find("[data-agent-welcome]").exists()).toBe(false);
+        expect(bot.wrapper.get(".acv-stream__empty").text()).toBe("还没有消息");
         expect(bot.wrapper.find("[data-header-new]").exists()).toBe(false);
         bot.wrapper.unmount();
         const plain = mountWelcome(WELCOME, {...empty(), session: context().session}, {newSession: true});
         expect(plain.wrapper.find("[data-agent-welcome]").exists()).toBe(true);
         expect(plain.wrapper.find("[data-header-new]").exists()).toBe(true);
         plain.wrapper.unmount();
+    });
+
+    describe("bot 档（会话带 identity，验收 57）", () => {
+        const LYRA = {name: "星璃", avatar: "/api/nbook.bots/avatar/lyra?v=p"};
+        const botCtx = (patch: Partial<AgentConversationContext> = {}): AgentConversationContext => ({
+            ...empty(), session: {...context().session!, identity: LYRA}, interaction: {...context().interaction, canCreate: false, placement: "dock"}, ...patch,
+        });
+
+        it("画头像、名字与起手式，不画最近对话与“查看全部”；说明写“和星璃说点什么，或点一条试试”；点起手式填进输入框", async () => {
+            const {wrapper, actions} = mountWelcome(WELCOME, botCtx(), {newSession: true});
+            expect(wrapper.get("[data-agent-welcome] h2").text()).toBe("星璃");
+            expect(wrapper.get<HTMLImageElement>("[data-welcome-avatar]").attributes("src")).toBe(LYRA.avatar);
+            expect(wrapper.get("[data-agent-welcome]").text()).toContain("和星璃说点什么，或点一条试试");
+            expect(wrapper.get("[data-agent-welcome]").text()).not.toContain("从最近对话继续");
+            expect(["[data-welcome-recent]", "[data-welcome-session]", "[data-welcome-all]"].map((selector) => wrapper.find(selector).exists())).toEqual([false, false, false]);
+            expect(wrapper.findAll("[data-welcome-starter]")).toHaveLength(3);
+            await wrapper.findAll("[data-welcome-starter]")[0]!.trigger("click");
+            await flushPromises();
+            expect(actions).toContainEqual({type: "composer.fill", text: "帮我润色一段环境描写"});
+            wrapper.unmount();
+        });
+
+        it("没有起手式时说明写“和星璃说点什么”、不画起手式一块；头像读不出来时退回星标徽章", async () => {
+            const {wrapper} = mountWelcome({...WELCOME, starters: []}, botCtx());
+            expect(wrapper.get("[data-agent-welcome]").text()).toContain("和星璃说点什么");
+            expect(wrapper.get("[data-agent-welcome]").text()).not.toContain("点一条试试");
+            expect(wrapper.find("[data-welcome-starters]").exists()).toBe(false);
+            await wrapper.get("[data-welcome-avatar]").trigger("error");
+            expect(wrapper.find("[data-welcome-avatar]").exists()).toBe(false);
+            expect(wrapper.find(".acv-welcome__badge").exists()).toBe(true);
+            wrapper.unmount();
+        });
+
+        it("起手式在第一屏出现之后才到：头像与名字原样留着，起手式补在下面", async () => {
+            const welcome = shallowRef<AgentWelcomeView>({...WELCOME, starters: []});
+            const view = mount(defineComponent({setup: () => () => h(AgentConversationView, {ctx: botCtx(), registry, locale: "zh-CN", services: {resolveAttachmentUrl: () => null, resolveTriggerMenu: () => ({items: []})}, welcome: welcome.value})}), {attachTo: document.body});
+            const avatar = view.get("[data-welcome-avatar]").element;
+            expect(view.find("[data-welcome-starter]").exists()).toBe(false);
+            welcome.value = WELCOME;
+            await view.vm.$forceUpdate();
+            await flushPromises();
+            expect(view.findAll("[data-welcome-starter]")).toHaveLength(3);
+            expect(view.get("[data-welcome-avatar]").element).toBe(avatar);
+            expect(view.get("[data-agent-welcome] h2").text()).toBe("星璃");
+            view.unmount();
+        });
+
+        it("会话档的第一屏不受 identity 的写法影响：canCreate 为真、没有 identity 时与改动前相同", () => {
+            const {wrapper} = mountWelcome(WELCOME);
+            expect(wrapper.find("[data-welcome-avatar]").exists()).toBe(false);
+            expect(wrapper.get("[data-agent-welcome]").text()).toContain("从最近对话继续写，或试试下面的指令");
+            expect(wrapper.find("[data-welcome-all]").exists()).toBe(true);
+            wrapper.unmount();
+        });
+    });
+
+    describe("岗位不可用或已归档（验收 58）", () => {
+        const unavailable = {status: "profile-unavailable" as const, title: "还没有可用的模型", message: "星璃要用模型才能回话", icon: "i-lucide-triangle-alert", actions: [{id: "bind", label: "去绑定"}]};
+        const archived = {status: "archived" as const, message: "这个会话已归档", actions: [{id: "restore", label: "恢复"}]};
+
+        for (const [name, availability, action] of [["profile-unavailable", unavailable, "bind"], ["archived", archived, "restore"]] as const) {
+            it(`${name}：起手式不可点、点了不填输入框；标题行右边是恢复动作，点了发 availability.act；输入框上方的按钮仍只有一份`, async () => {
+                for (const mode of ["bot", "session"] as const) {
+                    const base = mode === "bot" ? {...empty(), session: {...context().session!, identity: {name: "星璃"}}, interaction: {...context().interaction, canCreate: false}} : {...empty(), session: context().session};
+                    const {wrapper, actions} = mountWelcome(WELCOME, {...base, availability});
+                    const starter = wrapper.findAll("[data-welcome-starter]")[0]!;
+                    expect(starter.attributes("aria-disabled")).toBe("true");
+                    // 聚焦时提示即时显示：写 availability 的标题，没有标题时写说明。
+                    (starter.element as HTMLElement).focus();
+                    await flushPromises();
+                    expect(document.querySelector("[role='tooltip']")?.textContent).toBe(availability.status === "profile-unavailable" ? availability.title : availability.message);
+                    await starter.trigger("click");
+                    await flushPromises();
+                    expect(actions.some((item) => item.type === "composer.fill")).toBe(false);
+                    expect(wrapper.find(".acv-welcome__hint").exists()).toBe(false);
+                    await wrapper.get(`[data-welcome-action='${action}']`).trigger("click");
+                    expect(actions).toContainEqual({type: "availability.act", action});
+                    expect(wrapper.findAll(`[data-availability-action='${action}']`)).toHaveLength(1);
+                    wrapper.unmount();
+                }
+            });
+        }
+
+        it("bot 档点不了时说明不再邀请“点一条试试”；会话档的说明照旧", async () => {
+            const botBase = {...empty(), session: {...context().session!, identity: {name: "星璃"}}, interaction: {...context().interaction, canCreate: false}};
+            const bot = mountWelcome(WELCOME, {...botBase, availability: unavailable});
+            expect(bot.wrapper.get(".acv-welcome__subtitle").text()).toBe("和星璃说点什么");
+            bot.wrapper.unmount();
+            const plain = mountWelcome(WELCOME, {...empty(), session: context().session, availability: unavailable});
+            expect(plain.wrapper.get(".acv-welcome__subtitle").text()).toBe("从最近对话继续写，或试试下面的指令");
+            plain.wrapper.unmount();
+        });
+
+        it("load-error：起手式不可点，但不换按钮、不留“点击填入”，重试只在输入框上方有一份；没有原因文字时悬停写指令全文", async () => {
+            const loadError = {status: "load-error" as const, message: "打不开这个会话", actions: [{id: "retry", label: "重试"}]};
+            const {wrapper, actions} = mountWelcome(WELCOME, {...empty(), session: context().session, availability: loadError});
+            const starter = wrapper.findAll("[data-welcome-starter]")[0]!;
+            expect(starter.attributes("aria-disabled")).toBe("true");
+            expect(wrapper.find("[data-welcome-action]").exists()).toBe(false);
+            expect(wrapper.find(".acv-welcome__hint").exists()).toBe(false);
+            expect(wrapper.findAll("[data-availability-action='retry']")).toHaveLength(1);
+            await starter.trigger("click");
+            expect(actions.some((item) => item.type === "composer.fill")).toBe(false);
+            wrapper.unmount();
+
+            const silent = mountWelcome(WELCOME, {...empty(), session: context().session, availability: {status: "archived", message: "", actions: [{id: "restore", label: "恢复"}]}});
+            (silent.wrapper.findAll("[data-welcome-starter]")[0]!.element as HTMLElement).focus();
+            await flushPromises();
+            expect(document.querySelector("[role='tooltip']")?.textContent).toBe("帮我润色一段环境描写");
+            silent.wrapper.unmount();
+        });
+
+        it("unselected 与 empty（没有会话可发言的宿主，例如 Lab 样张）：第一屏与改动前相同，起手式照常可点", async () => {
+            for (const status of ["unselected", "empty"] as const) {
+                const {wrapper, actions} = mountWelcome(WELCOME, {...empty(), availability: {status, message: "", actions: []}});
+                const starter = wrapper.findAll("[data-welcome-starter]")[0]!;
+                expect(starter.attributes("aria-disabled")).toBeUndefined();
+                expect(wrapper.find(".acv-welcome__hint").exists()).toBe(true);
+                await starter.trigger("click");
+                expect(actions).toContainEqual({type: "composer.fill", text: "帮我润色一段环境描写"});
+                wrapper.unmount();
+            }
+        });
+
+        it("ready 时起手式可点、没有恢复动作", async () => {
+            const {wrapper, actions} = mountWelcome(WELCOME);
+            const starter = wrapper.findAll("[data-welcome-starter]")[0]!;
+            expect(starter.attributes("aria-disabled")).toBeUndefined();
+            expect(wrapper.find("[data-welcome-action]").exists()).toBe(false);
+            await starter.trigger("click");
+            expect(actions).toContainEqual({type: "composer.fill", text: "帮我润色一段环境描写"});
+            wrapper.unmount();
+        });
     });
 
     it("三块各只显示前 3 条；标题由宿主给，空标题写未命名会话；没有最近对话与指令时两块都不画；没给 welcome 时写还没有消息", async () => {

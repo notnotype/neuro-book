@@ -14,6 +14,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {MODELS_TEXT_NAMESPACE} from "../../shared/text";
 import {checkKey, createModelsStore} from "../models-store";
+import type {ModelsRemote} from "../models-store";
 import {modelsCatalogs} from "../text";
 import ProvidersPage from "./ProvidersPage.vue";
 
@@ -26,9 +27,9 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
-async function render(options: Parameters<typeof createFakeModelsRemote>[1] = {}) {
+async function render(options: Parameters<typeof createFakeModelsRemote>[1] = {}, wrap: (remote: ModelsRemote) => ModelsRemote = (remote) => remote) {
     const fake = createFakeModelsRemote(SAMPLE_SNAPSHOT, options);
-    const store = createModelsStore(fake.remote);
+    const store = createModelsStore(wrap(fake.remote));
     stores.push(store);
     const wrapper = mount(ProvidersPage, {global, props: {store, writable: true, reportWriteFailure: () => undefined}, attachTo: document.body});
     mounted.push(wrapper);
@@ -394,6 +395,61 @@ describe("列表里没有的已配置模型（决定 30）", () => {
         await waitUntil("行出来", () => document.querySelector("[data-model-row='deepseek-v4-flash']") !== null);
         expect(query("[data-model-row='deepseek-v4-flash'] [data-model-unlisted]").textContent?.trim()).toBe("列表里没有");
         expect(document.querySelectorAll("[data-model-unlisted]")).toHaveLength(1);
+    });
+});
+
+describe("缺上下文窗口的行就地补", () => {
+    /** 选火山方舟、点它缺窗口那一行的按钮、在窗口里填上 32000 并点保存；`beforeSave` 在点保存之前跑。 */
+    async function fillWindowAndSave(beforeSave: () => void = () => undefined): Promise<void> {
+        await waitUntil("选中 DeepSeek", () => selected() === "deepseek", {timeoutMs: 10_000});
+        query<HTMLElement>("[data-provider-rail-item='volcengine']").click();
+        await waitUntil("选中火山方舟", () => selected() === "volcengine", {timeoutMs: 10_000});
+        await waitUntil("缺窗口的行", () => document.querySelector("[data-model-row='doubao-embedding'] [data-model-fill-window]") !== null, {timeoutMs: 10_000});
+        query<HTMLButtonElement>("[data-model-row='doubao-embedding'] [data-model-fill-window]").click();
+        await waitUntil("编辑窗口打开", () => document.querySelector("[data-model-edit-dialog]") !== null);
+        await waitUntil("焦点在窗口字段", () => document.activeElement?.closest("[data-field='contextWindow']") != null);
+        await type(query<HTMLInputElement>("[data-model-edit-dialog] [data-field='contextWindow'] input, [data-model-edit-dialog] input[data-field='contextWindow']"), "32000");
+        beforeSave();
+        [...document.body.querySelectorAll<HTMLButtonElement>("button")].find((item) => item.textContent?.trim() === "保存")!.click();
+    }
+    const rowSwitch = (): Element | null => document.querySelector("[data-model-row='doubao-embedding'] [role='switch']");
+
+    it("点“缺上下文窗口”打开编辑窗口，补上窗口保存后这一行变成可用、按钮被摘掉，焦点落到这一行的启用开关，不掉到 body", async () => {
+        await render();
+        await fillWindowAndSave();
+        await waitUntil("窗口关了", () => document.querySelector("[data-model-edit-dialog]") === null);
+        await waitUntil("按钮摘掉", () => document.querySelector("[data-model-row='doubao-embedding'] [data-model-fill-window]") === null);
+        await waitUntil("焦点在这一行的开关", () => document.activeElement === rowSwitch());
+    });
+
+    it("保存之后行数据的重读回得晚：窗口已关、按钮还在时焦点不乱放，行数据一到按钮摘掉、焦点落到这一行的开关", async () => {
+        // 保存之前的读照常放行；保存之后的 providerModels 卡在这个 Promise 上，由用例放行（不靠定时器去推迟）。
+        let held: Promise<void> | null = null;
+        let release!: () => void;
+        let heldCalls = 0;
+        await render({}, (remote) => ({
+            ...remote,
+            providerModels: async (input) => {
+                if (held !== null) {
+                    heldCalls += 1;
+                    await held;
+                }
+                return remote.providerModels(input);
+            },
+        }));
+        await fillWindowAndSave(() => {
+            held = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+        });
+        await waitUntil("窗口关了", () => document.querySelector("[data-model-edit-dialog]") === null);
+        await waitUntil("保存之后的重读已发出、卡着", () => heldCalls > 0);
+        // 重读还没回来：这一行仍缺窗口，开关不可用，焦点不在开关上。
+        expect(document.querySelector("[data-model-row='doubao-embedding'] [data-model-fill-window]")).not.toBeNull();
+        expect(document.activeElement).not.toBe(rowSwitch());
+        release();
+        await waitUntil("按钮摘掉", () => document.querySelector("[data-model-row='doubao-embedding'] [data-model-fill-window]") === null);
+        await waitUntil("焦点在这一行的开关", () => document.activeElement === rowSwitch());
     });
 });
 

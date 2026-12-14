@@ -274,7 +274,28 @@ function fillComposer(text: string): void {
 /** 档位按会话给（`ctx.interaction`）：停靠还是向导、能不能新建。 */
 const placement = computed(() => props.ctx.interaction.placement ?? "wizard");
 const canCreate = computed(() => props.ctx.interaction.canCreate !== false);
-const showWelcome = computed(() => canCreate.value && props.ctx.messages.length === 0 && props.ctx.availability.status !== "loading" && props.welcome !== null);
+/**
+ * 第一屏：没有消息、不在加载、有欢迎数据，并且是会话档（`canCreate`）或会话带身份（bot 档，`session.identity`）。身份读不到时 bot 档
+ * 落到“还没有消息”（agent/conversation 输出 75）。
+ */
+const showWelcome = computed(() => (canCreate.value || props.ctx.session?.identity !== undefined) && props.ctx.messages.length === 0 && props.ctx.availability.status !== "loading" && props.welcome !== null);
+/**
+ * 会话不能发言时第一屏的状态（输出 58）：只在宿主真会交的三种状态下给。`profile-unavailable` 与 `archived` 起手式不可点、标题行换成
+ * 恢复按钮；`load-error` 起手式不可点，但不换按钮（输入框上方的提示条已有“重试”，不出第二个同名按钮）。`unselected`、`empty`
+ * 是没有会话可发言的宿主（例如 Lab 的样张）用的：第一屏与改动前相同，起手式照常可点。
+ */
+const welcomeBlocked = computed(() => {
+    const availability = props.ctx.availability;
+    switch (availability.status) {
+        case "profile-unavailable":
+        case "archived":
+            return {reason: availability.title ?? availability.message, actions: availability.actions};
+        case "load-error":
+            return {reason: availability.message, actions: []};
+        default:
+            return null;
+    }
+});
 
 /** 消息流滚到顶了没有：离开顶部才给顶端加渐隐。只在变化时写，滚动时不反复触发渲染。 */
 const streamAtTop = ref(true);
@@ -525,9 +546,12 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                         :welcome="props.welcome!"
                         :now="props.ctx.now"
                         :can-open-sessions="slots.sessions !== undefined"
+                        :identity="props.ctx.session?.identity"
+                        :blocked="welcomeBlocked"
                         @select="selectSession"
                         @open-sessions="setSessionsOpen(true)"
                         @starter="fillComposer"
+                        @act="emit('action', {type: 'availability.act', action: $event})"
                     />
                     <p v-else-if="props.ctx.messages.length === 0" class="acv-stream__empty">
                         {{ t("stream.empty") }}

@@ -70,6 +70,28 @@ describe("各协议的地址、认证与分类", () => {
         }
     });
 
+    test("vLLM 的 `max_model_len` 读作窗口；缺失、非正整数时留空，不猜；原有的 `context_length` 读法不变", async () => {
+        const server = serve(() => json({object: "list", data: [
+            {id: "served-a", max_model_len: 131_072},
+            {id: "served-b"},
+            {id: "served-c", max_model_len: 0},
+            {id: "served-d", max_model_len: "8192"},
+            {id: "served-e", context_length: 4096, max_model_len: 131_072},
+        ]}));
+        try {
+            const result = await list("openai", `${server.base}/v1`, listingHeaders("openai", null, {}, true));
+            expect(result).toEqual({ok: true, rows: [
+                {id: "served-a", kind: "unknown", contextWindow: 131_072},
+                {id: "served-b", kind: "unknown"},
+                {id: "served-c", kind: "unknown"},
+                {id: "served-d", kind: "unknown"},
+                {id: "served-e", kind: "unknown", contextWindow: 4096},
+            ]});
+        } finally {
+            server.stop();
+        }
+    });
+
     test("OpenRouter：按输出模态分对话与其它，窗口、上限与看图取自列表；没有密钥时不带认证头", async () => {
         const server = serve(() => json({data: [
             {id: "vendor/chat", name: "Chat", context_length: 200_000, top_provider: {max_completion_tokens: 8192}, architecture: {input_modalities: ["text", "image"], output_modalities: ["text"]}},

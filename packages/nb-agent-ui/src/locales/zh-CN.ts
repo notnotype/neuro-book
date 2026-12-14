@@ -28,6 +28,8 @@ export default {
         viewAll: "查看全部（{{total}}）",
         starters: "试试这些",
         startersHint: "点击填入输入框",
+        withIdentity: "和{{name}}说点什么，或点一条试试",
+        plainIdentity: "和{{name}}说点什么",
     },
     stream: {
         empty: "还没有消息",
@@ -55,8 +57,8 @@ export default {
         failed: "出错",
     },
     role: {
-        user: "You",
-        assistant: "Assistant",
+        user: "我",
+        assistant: "助手",
     },
     turn: {
         running: "运行中",
@@ -71,7 +73,7 @@ export default {
         fallback: "过程",
         thinking: "思考",
         actions_other: "{{count}} 次操作",
-        requests_other: "{{count}} 次请求",
+        requests_other: "{{count}} 次模型调用",
         others_other: "另有 {{count}} 次操作",
         failed: "{{count}} 次失败",
         files: {
@@ -80,8 +82,8 @@ export default {
             readChanged_other: "读了 {{read}} 个文件，改了 {{changed}} 个",
         },
         children: {
-            called_other: "调用了 {{count}} 次工具",
-            calling_other: "已调用 {{count}} 次",
+            called_other: "{{count}} 次操作",
+            calling_other: "已做 {{count}} 次操作",
         },
     },
     usage: {
@@ -140,7 +142,7 @@ export default {
         agentCollaboration: "协作 Agent",
     },
     toolGroup: {
-        generic_other: "调用了 {{count}} 次",
+        generic_other: "{{count}} 次操作",
         read_other: "读了 {{count}} 个文件",
         search_other: "搜索了 {{count}} 次",
         fetch_other: "看了 {{count}} 个网页",
@@ -403,7 +405,7 @@ export default {
         waitingApproval: "等你批准",
         waitingAnswer: "等你回答",
         announce: {
-            approval: "有 {{count}} 个调用等你批准",
+            approval: "有 {{count}} 个操作等你批准",
             question: "Agent 有问题需要你回答",
             modeSwitch: "Agent 申请切换模式",
         },

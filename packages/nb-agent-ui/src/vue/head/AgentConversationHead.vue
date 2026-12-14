@@ -6,11 +6,12 @@
  * 不重建组件，所以开着的菜单与宿主放进右列的浮层都还在；整行的 `header` 用 `v-show` 藏，不能用 `v-if`，否则里面的 `Teleport`
  * 跟着卸载，状态就丢了。
  */
-import {computed, shallowRef, watch} from "vue";
+import {computed, shallowRef} from "vue";
 import {DropdownMenu, IconButton, Popover} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 
 import type {AgentConversationContext} from "../../types";
+import {useBrokenAvatar} from "../broken-avatar";
 import {useAgentText} from "../host";
 
 /** 根是头加会话列表的浮层两个节点：attrs 落在头上。 */
@@ -54,23 +55,8 @@ const session = computed(() => props.ctx.session);
 /** 直接的父会话：`path` 从根排到父会话，不含本会话。 */
 const parent = computed(() => session.value?.path?.at(-1) ?? null);
 const icon = computed(() => session.value?.profileIcon ?? props.draftProfile?.icon ?? null);
-/**
- * 头像读不出来（404、坏图）时换回 Profile 图标，不留一个破图。失败只算那一次加载：地址换了就清掉，之后换回同一个地址（头像地址按内容定，
- * 恢复预设头像时会回到原来那个）照样重新取。
- */
-const brokenAvatar = shallowRef<string | null>(null);
-const avatar = computed(() => {
-    const src = session.value?.avatar ?? null;
-    return src === brokenAvatar.value ? null : src;
-});
-watch(() => session.value?.avatar ?? null, () => {
-    brokenAvatar.value = null;
-});
-/** 记出错的那个 `<img>` 的地址：出错晚于地址换掉才到时，它不是此刻的头像，不记。 */
-function onAvatarError(event: Event): void {
-    const src = (event.target as HTMLImageElement).getAttribute("src");
-    if (src !== null && src === (session.value?.avatar ?? null)) brokenAvatar.value = src;
-}
+/** 头像读不出来时换回 Profile 图标（规则在 `useBrokenAvatar`）。 */
+const {src: avatar, onError: onAvatarError} = useBrokenAvatar(() => session.value?.avatar ?? null);
 const title = computed(() => (session.value === null ? t("header.newConversation") : session.value.title || t("header.untitled")));
 const summary = computed(() => session.value?.summary || undefined);
 

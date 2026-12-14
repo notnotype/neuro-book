@@ -417,6 +417,95 @@ test.describe("对话视图的消息流", () => {
         await expect(reply.locator("strong")).toHaveText("林默");
     });
 
+    test("角色行（ui/agent-conversation-view.md 验收 59）：助手一侧写岗位名，两档一样；名字不全大写、字距不拉开", async ({page}) => {
+        await openScene(page, "AgentConversationView", "role-row", "390x844");
+        const role = stage(page).locator('[data-role="assistant"] .acv-role');
+        await expect(role).toHaveText("写作助手");
+        const style = await role.evaluate((element) => {
+            const computed = getComputedStyle(element);
+            return {transform: computed.textTransform, spacing: computed.letterSpacing};
+        });
+        expect(style).toEqual({transform: "none", spacing: "normal"});
+        await openScene(page, "AgentConversationView", "role-row-bot", "390x844");
+        await expect(stage(page).locator('[data-role="assistant"] .acv-role')).toHaveText("星璃");
+        await expect(stage(page).locator('[data-role="user"] .acv-role')).toHaveText("我");
+        await openScene(page, "AgentConversationView", "role-row-en", "390x844");
+        const english = stage(page).locator('[data-role="assistant"] .acv-role');
+        // 岗位名不随界面语言（bots 输出 31）：英文界面里助手一侧是中文岗位名，用户一侧是 You。
+        await expect(english).toHaveText("通用助手");
+        await expect(stage(page).locator('[data-role="user"] .acv-role')).toHaveText("You");
+        expect(await english.evaluate((element) => getComputedStyle(element).textTransform)).toBe("none");
+    });
+
+    test("角色行：很长的岗位名单行省略并给全名提示，模型标签与右端操作条仍在头部之内", async ({page}) => {
+        await openScene(page, "AgentConversationView", "role-row-long", "390x844");
+        const head = stage(page).locator('[data-role="assistant"] .acv-message__head');
+        const role = head.locator(".acv-role");
+        await expect(role).toHaveAttribute("title", "给长篇小说《雨夜钟楼》专用的责任编辑星璃（第三版）");
+        const measured = await head.evaluate((element) => {
+            const roleEl = element.querySelector(".acv-role") as HTMLElement;
+            const model = element.querySelector(".acv-badge--model") as HTMLElement;
+            const actions = element.querySelector(".acv-message__actions") as HTMLElement;
+            const box = element.getBoundingClientRect();
+            return {
+                ellipsized: roleEl.scrollWidth > roleEl.clientWidth,
+                headOverflows: element.scrollWidth > element.clientWidth,
+                modelInside: model.getBoundingClientRect().right <= box.right + 0.5,
+                actionsInside: actions.getBoundingClientRect().right <= box.right + 0.5,
+            };
+        });
+        expect(measured).toEqual({ellipsized: true, headOverflows: false, modelInside: true, actionsInside: true});
+    });
+
+    test("角色行：头部很紧时模型标签先收缩，短岗位名“星璃”完整显示、不被省略", async ({page}) => {
+        // 390 宽与更窄的头部各量一次：名字的内容宽度不超过它的盒宽（没被省略），模型标签才是被收缩的那个，头部不溢出。
+        for (const viewport of ["390x844", "220x700"] as const) {
+            await openScene(page, "AgentConversationView", "role-row-short-name-long-model", viewport);
+            const head = stage(page).locator('[data-role="assistant"] .acv-message__head');
+            const measured = await head.evaluate((element) => {
+                const role = element.querySelector(".acv-role") as HTMLElement;
+                const model = element.querySelector(".acv-badge--model") as HTMLElement;
+                return {
+                    roleShown: role.scrollWidth <= role.clientWidth,
+                    modelShrunk: model.scrollWidth > model.clientWidth,
+                    headOverflows: element.scrollWidth > element.clientWidth,
+                };
+            });
+            expect(measured, viewport).toEqual({roleShown: true, modelShrunk: true, headOverflows: false});
+        }
+    });
+
+    test("bot 档第一屏（验收 57、58）：头像、名字与起手式，没有最近对话；岗位不可用时起手式不可点；头像读不出来退回徽章", async ({page}) => {
+        await openScene(page, "AgentConversationView", "bot-welcome", "390x844");
+        const welcome = stage(page).locator("[data-agent-welcome]");
+        await expect(welcome.locator("h2")).toHaveText("星璃");
+        await expect(welcome.locator("[data-welcome-avatar]")).toBeVisible();
+        await expect(welcome.locator("[data-welcome-starter]")).toHaveCount(3);
+        await expect(welcome.locator("[data-welcome-recent]")).toHaveCount(0);
+        await openScene(page, "AgentConversationView", "bot-welcome-unavailable", "390x844");
+        await expect(stage(page).locator("[data-welcome-starter]").first()).toHaveAttribute("aria-disabled", "true");
+        await expect(stage(page).locator("[data-welcome-action='add-provider']")).toBeVisible();
+        await openScene(page, "AgentConversationView", "bot-welcome-broken-avatar", "390x844");
+        await expect(stage(page).locator(".acv-welcome__badge")).toBeVisible();
+        await expect(stage(page).locator("[data-welcome-avatar]")).toHaveCount(0);
+    });
+
+    test("bot 档第一屏：起手式标题行在“点击填入输入框”提示与恢复按钮之间等高，下面的起手式列表不随互换位移", async ({page}) => {
+        // 标题行高度取最高的一项：提示是小字，恢复按钮是 sm 高。两个场景标题行的高度与它到第一条起手式的距离必须相同。
+        const measure = async (scene: string) => {
+            await openScene(page, "AgentConversationView", scene, "390x844");
+            return stage(page).locator("[data-agent-welcome]").evaluate((welcome) => {
+                const head = welcome.querySelector(".acv-welcome__group-head--starters") as HTMLElement;
+                const first = welcome.querySelector("[data-welcome-starter]") as HTMLElement;
+                return {headHeight: head.getBoundingClientRect().height, firstStarterBelowHead: first.getBoundingClientRect().top - head.getBoundingClientRect().top};
+            });
+        };
+        const hint = await measure("bot-welcome");
+        const actions = await measure("bot-welcome-unavailable");
+        test.info().annotations.push({type: "starters-head", description: JSON.stringify({hint, actions})});
+        expect(actions).toEqual(hint);
+    });
+
     test("思考与提醒是淡色小字：注入的 Markdown 显示也用所在位置的颜色与字号", async ({page}) => {
         await openScene(page, "AgentConversationView", "long-conversation", "1400x900");
         // 思考收在整轮、思维链与思考行三层折叠里：逐层点开，直到消息流里没有收起的项。

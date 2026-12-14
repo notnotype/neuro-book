@@ -38,6 +38,7 @@
 
 ### 改动
 
+- `listModels` 读 OpenAI 兼容列表时多认 vLLM 的 `max_model_len` 作上下文窗口（`context_length`、`context_window` 优先，读法不变）；列表里不带或不是正整数时仍留空。
 - 空闲时用户的 `enqueue` 等同 `send`（开运行，交回运行 id）；`enqueue` 与 `send` 的失败码表扩充（例如 `not-allowed`、`input-stale`），`fork` 的失败码多 `session-busy`、`log-corrupt`、`needs-migration`。
 - 建会话先算索引再动文件，会话头与第一批事件一次写下，日志文件一出现就是完整的；日志写坏之后全部扩展失效、不再派发与重新装配，等待运行的都按 `log-broken` 结算，快照里报 `revoked`/`broken`；换 Profile 或关闭会话与正在进行的装上不再互相穿插。
 - 运行收口时写出收件箱里排着的外部事实，不再留到下次运行或关会话时丢失；运行被接着跑后再回退、清空之后中途的运行、中止与别的指令同键等几处恢复与并发的边角按日志重新核对。

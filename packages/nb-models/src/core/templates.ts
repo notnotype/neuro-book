@@ -63,7 +63,8 @@ export function listTemplates(): readonly Template[] {
                     access: provider.access === "login" ? "login" : provider.access === "keyless" ? "keyless" : "key",
                 };
             }),
-        ...BLANK_TEMPLATES.map((id): Template => ({id, name: id, group: "custom", logo: null, blank: true, addable: true, reason: null, modelCount: 0, regions: [], routes: [], access: "key"})),
+        // 本机服务不要密钥（access: keyless），addProvider 据此建出 auth: none；别的空白模板都要密钥。
+        ...BLANK_TEMPLATES.map((id): Template => ({id, name: id, group: "custom", logo: null, blank: true, addable: true, reason: null, modelCount: 0, regions: [], routes: [], access: id === "blank-local" ? "keyless" : "key"})),
     ];
     return table;
 }

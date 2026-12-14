@@ -34,6 +34,7 @@ import {EVENT_INLINE_BYTES} from "./backend/frames";
 import {noticeSummary} from "./shared/remote";
 import type {RemoteFrame} from "./shared/remote";
 import {MAIN_PROFILE} from "./shared/contracts";
+import type {ProfileEntry} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {Rule} from "./shared/permissions";
 import {agentExtension, agentProfile, agentTool} from "./shared/points";
@@ -230,6 +231,17 @@ describe("打开会话（输出 5）", () => {
         await again.host.restore();
         await until("重开", () => again.ctx().messages.length === 2);
         expect(again.host.sessionId.value).toBe(h.host.sessionId.value);
+    });
+
+    test("会话的 Profile 显示名：目录没读到时为空串（不露出原始 key），读到后换成显示名", async () => {
+        const w = await world();
+        const catalog = shallowRef<readonly ProfileEntry[]>([]);
+        const h = await harness(w, {profiles: () => catalog.value});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        await until("会话打开", () => h.ctx().session !== null && h.ctx().availability.status !== "loading");
+        expect(h.ctx().session?.profileName).toBe("");
+        catalog.value = [{key: PROFILE, name: "测试", description: "", source: "test", status: "ok", icon: "i-lucide-feather"}];
+        await until("目录到了", () => h.ctx().session?.profileName === "测试");
     });
 
     test("打开过程中：视图显示加载中；快照之后、路径之前的状态变化不丢", async () => {
@@ -3553,7 +3565,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         // 这个 Profile 没有 Agent 模式：快照里没有 `/plan`、`/mode`（modes.md 输出 12）。
         await until("清单取自快照", () => !(h.ctx().interaction.commands ?? []).includes("plan") || undefined);
         expect(h.ctx().interaction).toMatchObject({canMutateHistory: false, canOpenTree: false, canArchive: false, canCreate: false, commands: ["compact", "reload", "clear"]});
-        expect(h.ctx().session).toMatchObject({title: "星璃", avatar: "/api/nbook.bots/avatar/lyra"});
+        expect(h.ctx().session).toMatchObject({title: "星璃", avatar: "/api/nbook.bots/avatar/lyra", identity: {name: "星璃", avatar: "/api/nbook.bots/avatar/lyra"}});
         expect(h.host.owner.value).toMatchObject({id: "lyra"});
         expect(h.recent.value).toBe(ownedId);
 
@@ -3561,6 +3573,12 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         await until("会话档", () => h.ctx().session?.id === plainId && h.ctx().availability.status === "ready");
         expect(h.ctx().interaction).toMatchObject({placement: "wizard", canCreate: true, canArchive: true});
         expect(h.host.owner.value).toBeNull();
+        // 没有归属的会话不带身份；有归属但联系人读不到时也不带（第一屏据此不画，title 会回落成会话自己的标题）。
+        expect(h.ctx().session?.identity).toBeUndefined();
+        const nameless = await harness(w, {owners: await ownersFor(w, {})});
+        await nameless.host.open(ownedId);
+        await until("读不到身份的 bot 档", () => nameless.ctx().session?.id === ownedId && nameless.ctx().interaction.placement === "dock");
+        expect(nameless.ctx().session?.identity).toBeUndefined();
 
         const fresh = await harness(w, {owners});
         fresh.recent.value = ownedId;
