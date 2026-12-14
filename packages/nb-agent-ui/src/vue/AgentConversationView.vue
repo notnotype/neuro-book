@@ -279,10 +279,22 @@ const canCreate = computed(() => props.ctx.interaction.canCreate !== false);
  * 落到“还没有消息”（agent/conversation 输出 75）。
  */
 const showWelcome = computed(() => (canCreate.value || props.ctx.session?.identity !== undefined) && props.ctx.messages.length === 0 && props.ctx.availability.status !== "loading" && props.welcome !== null);
-/** 会话不能发言时第一屏的状态：与输入框只读、悬停原因同一个条件（`AgentConversationComposer`）。 */
+/**
+ * 会话不能发言时第一屏的状态（输出 58）：只在宿主真会交的三种状态下给。`profile-unavailable` 与 `archived` 起手式不可点、标题行换成
+ * 恢复按钮；`load-error` 起手式不可点，但不换按钮（输入框上方的提示条已有“重试”，不出第二个同名按钮）。`unselected`、`empty`
+ * 是没有会话可发言的宿主（例如 Lab 的样张）用的：第一屏与改动前相同，起手式照常可点。
+ */
 const welcomeBlocked = computed(() => {
     const availability = props.ctx.availability;
-    return availability.status === "ready" ? null : {reason: availability.title ?? availability.message, actions: availability.actions};
+    switch (availability.status) {
+        case "profile-unavailable":
+        case "archived":
+            return {reason: availability.title ?? availability.message, actions: availability.actions};
+        case "load-error":
+            return {reason: availability.message, actions: []};
+        default:
+            return null;
+    }
 });
 
 /** 消息流滚到顶了没有：离开顶部才给顶端加渐隐。只在变化时写，滚动时不反复触发渲染。 */
