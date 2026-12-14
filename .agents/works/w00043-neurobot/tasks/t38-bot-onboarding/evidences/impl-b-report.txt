@@ -1,0 +1,53 @@
+w00043 t38 B 路实施报告（worktree .worktree/w00043-t38-b，分支 w00043-t38/onboarding-b）
+
+提交
+- S6 4de3e5e59 本机服务模板 blank-local、搜索按提示语与分组名、端口小字
+- S7 710eab84d vLLM max_model_len 读作窗口、行内“缺上下文窗口”按钮打开编辑并聚焦、添加不绑角色的断言
+- S8 95d17615b 通用助手岗位 nbook.bots.general；星璃与通用助手各三条起手式
+- S9 68ed5d9d4 助手预设、内置资源、presets() 排序、打包与既有测试、BRAND、CHANGELOG
+
+改动要点
+S6：nb-models 的 BLANK_TEMPLATES 加 blank-local（api openai-completions，access keyless，auth none）；AddProviderDialog 搜索也按提示语与分组名，选 blank-local 预填名字与 http://localhost:11434/v1、写端口小字、只有名字与地址两项；locales、Lab 样本、.md 同步。
+S7：nb-harness listing.openAiRow 读 context_length > context_window > max_model_len（正整数）；ModelRow 的“缺上下文窗口”改成按钮（aria-label 含模型名与可见文字），点了发 edit；ModelEditDialog 缺窗口时 initial-focus 落在窗口字段；nb-harness CHANGELOG 一条；新增 ModelRow.dom.test.ts；sources.test.ts 加“添加不绑角色”两条；e2e/models.e2e.ts 新增“验收 6”。
+S8：backend/general-profile.ts（声明、两种 ROLE、work/addresses/shell/eval/ask/delegate 节，不含写作的词，布局同星璃）；contracts 加 GENERAL_PROFILE、GENERAL_PRESET；plugin.ts 三处登记；profile.ts 给星璃加三条起手式，VERSION 仍是 4、system 块未动；bots.test.ts 新增“通用助手岗位”三条；agent/web/profile-view.test.ts 加一条（非 hidden 有审批行与 Skill 一节）。
+S9：plugin.ts 顶层加预设 nbook.bots.general（名字“助手”）；builtin/general/avatar.webp（取 helper-a.webp，256x256）与 persona.md（相处方式空模板，无名字、无注释）；BotService.presets() 排序：缺省预设、其余内置、第三方；Lab 样本加 BUILTIN_PRESETS 与 NewBotDialog 场景 builtin-two；pack-app.test.ts、bots.test.ts（输出 20 的次序与助手头像、第三方次序、验收 15 的真内核用例）、e2e bot-settings 与 agent-profiles 更新；BRAND.md 加一行；packages/neuro-book/CHANGELOG.md 加两条。
+新建窗口：NewBotDialog 本来就在多个预设时画单选组（RadioGroup、data-new-bot-presets）、首项选中、换预设且名字没改过时换预填，所以组件未改，只补了 e2e 与 Lab 场景。
+
+验证（均在 packages/neuro-book，退出码）
+- bun test src/plugins/bots scripts/pack-app.test.ts src/plugins/plugins/shared/builtin-names.test.ts：338 pass，exit 0（S9 提交前）
+- bun test nb-models、nb-harness 相关：S6、S7 时通过（exit 0）
+- vitest：src/plugins/bots/web 65 pass；S7 的 ModelRow、ModelEditDialog 12 pass；AddProviderDialog 的 dom 测试通过
+- 类型检查：tsc-native tsconfig.json exit 0；vue-tsc tsconfig.web.json exit 0；vue-tsc tsconfig.browser-test.json exit 0（vue-tsc 带 --max-old-space-size=6144）；nb-models 两次 tsc exit 0
+- e2e（bun run build、build:e2e 均 exit 0 后）：bot-settings、agent-profiles、bots-chat、models 四个文件，36 pass，1 fail（bot-settings 验收 6：我写的单选项断言用 toHaveText，单选项的字写在外层标签上，读到空串）。改成 toHaveAccessibleName 后单独重跑该用例 1 pass，exit 0。其余 35 条（含 models 验收 6 的 7 条、agent-profiles 两条）一次通过。负载在 10 到 20 之间，无超时失败。
+- 未跑：governance:check（没有跑）；bun run test:affected 在 packages/neuro-book 没有这个脚本，改按文件跑。
+
+变异记录（先提交，改后用 git 恢复）
+- S6：access 强制为 key（核心 2 条失败）；去掉名字预填（dom 失败）；matches() 退回只搜名字（dom 失败）
+- S7：去掉 max_model_len 读取（listing 失败）；去掉 initial-focus（聚焦用例失败）；去掉按钮 click（ModelRow 失败）；让 addProvider 经 editRoles 绑 main（两条新 sources 用例失败）
+- S8：ROLE 里写“写作助手”（写作词用例失败）；去掉声明的 agents（声明用例失败）；星璃 VERSION 4 改 5（起手式用例失败）；去掉 persona 槽的位置（S8 的用例不覆盖，S9 的验收 15 用例覆盖：系统块要有人设）
+- S9：去掉 presets() 排序（输出 20、21 两条失败）；persona.md 末尾加 HTML 注释（验收 15 失败）；预设岗位改成 companion（验收 15 失败）
+
+界面点验（开发服务 nbdev dev start --checkout，Lab，亮色；已 nbdev dev stop）
+- 新建窗口两个预设：.local/agent/shots/20261214T122508Z/NewBotDialog__builtin-two__700x520__light.png（单选组星璃选中、助手其次，名字框预填并全选）
+- “缺上下文窗口”行内按钮：.local/agent/shots/20261214T122529Z/ModelRow__incomplete__700x160__light.png
+- 添加服务商第一步：.local/agent/shots/20261214T122539Z/AddProviderDialog__templates__900x700__light.png。本机服务在“其他”组，该图的窗口高度只露出组标题，没有截到那一项，也没有截到第二步（对话框传送出舞台，--click 的选择器按舞台内找不到）；第二步的预填、端口小字与无密钥由 dom 测试与 e2e（models 验收 6）覆盖。
+- lab:shot 即使截成功也以 1 退出（原因是一条与本次无关的告警 AgentToolStepRow 的验证入口），要加 --no-fail。
+
+与计划或 Spec 不一致处
+1. e2e 的 models“验收 6”（添加本机服务到补窗口）是我写的，tests.md 把它分给收口 S10；留着，S10 可直接用。
+2. ModelEditDialog 只在模型缺窗口时聚焦窗口字段（其余情形保持原默认焦点），这是计划里没写的小决定。
+3. “缺上下文窗口”的悬停提示文字未改，只加了 aria-label“缺上下文窗口：{名字}”（英文 “No context window: {name}”，为满足 label-in-name）。
+4. blank-local 的提示语与空结果描述（引导去“本机服务”）改了 zh-CN 与 en-US。
+5. Ollama 默认地址是对话框里的常量，不是模板字段（按计划）。
+6. 添加服务商不绑角色：现有 addProvider 本来就不绑，S7 只补了断言，没有改行为，所以 CHANGELOG 没写这一条。
+7. 助手头像用 helper-a.webp 原样；BRAND.md 里我按“与标志一并处理、不属于看板娘”写了一行，授权归属（AGPL 还是品牌保留）是推断，需要主会话或开发者确认。
+8. 第三方预设的次序：第三方插件 id 按字母本来排在 nbook.bots 前面，现在改为最后，与 Spec 输出 20 的 planned 句子一致。
+9. Spec 与实现对不上处：没有发现。
+
+留给后续
+- 助手预设建出的 bot 改名后模型不知道新名字（已知限制，同星璃）。
+- bot 第一屏显示起手式属于另一路 coder 的 S1、S3 至 S5，这里只在岗位声明里交出起手式（bots 输出 31 的声明部分）。
+- e2e 的 bots 第一屏、星璃起手式的显示未验证（不在我的切片内）。
+
+留着的进程
+- 无。开发服务已停；e2e 与构建命令都已结束。

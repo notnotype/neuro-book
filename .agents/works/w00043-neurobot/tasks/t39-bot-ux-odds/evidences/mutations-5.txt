@@ -1,0 +1,18 @@
+w00043 t39 fix-3 变异记录（均在提交后改、用 git show HEAD:<文件> > <文件> 恢复；恢复后 git status 干净）
+
+M11  kernel-transcript.ts runStarted：spanFrom 去掉 compact 特例（压缩运行也记区间）
+     命令：bun test src/kernel-transcript.test.ts src/conversation-turns.test.ts（packages/nb-agent-ui）
+     结果：1 fail（出错、手动压缩、继续），176 pass。杀死。mutations-4 的 M10“等价变异”结论作废。
+MA   去掉 notePath 里 item.runId === openRun!.runId
+     结果：1 fail（runResumed 按运行对），177 pass。杀死。
+MH   去掉 item.at > runLastAt!
+     结果：2 fail（回退到运行中途后接着跑——接着跑带两步各 5s 的工具；runResumed 按运行对），176 pass。杀死。
+M12  explorer controller.ts：当前对话归属判完的 watch 回调改成空函数
+     命令：bun test src/plugins/explorer/mounted.test.ts（packages/neuro-book）
+     结果：1 fail（判出有归属的会话树：当场放下跟随），20 pass。杀死。
+
+备注：
+- 真内核里别的运行的 runResumed 不会落进本运行两个路径事件之间（运行串行，本运行自己的 runResumed 总是窗口里最晚的），
+  所以 MA 在真内核用例里不可达；runId 过滤的用例用手写事件放进去，测试注释里写明。
+- 浏览器里 Vue watch 是排队执行，mounted.test.ts 用的 @vue/reactivity 是同步执行：旧的 pending 用例里替身先清 pending 再加行，
+  同步监听会在行出现前看到“判完了”，所以那条用例改成先加行再清 pending（产品里行与 pending 同一来源、同一刻变）。

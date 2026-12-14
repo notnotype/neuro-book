@@ -1,0 +1,112 @@
+w00043 t39 Spec 晋升前逐条核对（只读；实现 worktree HEAD b78a7b04d；Spec 取主工作区 master 2633ac906）
+范围：master 上 b6f483a34、976114da5、2633ac906 三次提交里 t39 的 planned 句子；t38 的（planned）不核对。注意：没有任何 Spec 的“批准依据”链接到 t39 目录（grep 为空），晋升时要新加。
+记号：[通过]=实现与断言都对上；[字面]=与 Spec 字面不一致；[无测]=没有测试；[建议改 Spec]=改 Spec 贴实现。
+已验证：bun test src/kernel/run/buffer.test.ts（nb-harness）43 通过 0 失败。其余只读代码与用例，没有另跑。
+
+== 1. harness/runtime.md 输出 30：两个发出者先后停（planned 新句 + 要删的旧句）[通过]
+Spec：清空按各次受理累加；runEnded.stoppedBy 与留着的话的 heldBy 按先受理的；后到的不带 keepQueue 的 abort 把它受理那一刻它能取消的话也清掉（inputRemoved.by 是它）；先受理是清空时后到的 keepQueue 不改变；后到 abort 无权取消、先受理范围又不含的就绪话，按收口原因留着、不带 heldBy；后到的 commandAccepted 同写进收口批、交回 {aborted: true}。
+实现：nb-harness/src/kernel/run/control.ts:119-130（recordStop 只在第一次记 by/scope，每个不带 keep 的受理往 clears 记一项，commands 全收）；settle.ts:23-37（StopRecord.clears）、settle.ts:139-152（按缓冲区次序、找覆盖该条且 canRemove 的那一项清掉，by 取那一项；kept 按第一次的 stop.by 记 heldBy；rest 只带收口原因）、154-156（每个受理都写 commandAccepted）。
+测试：buffer.test.ts:309 起“两次停止同一次运行”一组共 7 例：334（先保留后缺省全清、两个 aborted:true、2 条受理、stoppedBy 用户）、351（先缺省后保留仍清空）、366（两次之间的清、第二次之后的不清且由下次运行取走）、389（宿主先缺省、用户后缺省）、410（用户先保留、宿主后缺省，用户的话仍 heldBy 用户）、430（后到宿主无权取消：无 inputRemoved、范围外的话 heldBy 缺省）、460。逐句对上，含“无权取消、先范围不含，不带 heldBy”。
+要去掉的标记：见 promote-t39.py（runtime.md 三处标记 + 一整句旧文）。旧句（planned：删除…）整段去掉，新句首的“（planned）”去掉。
+
+== 2. harness/runtime.md 状态与转换（约 286 行）的“（planned）同一次运行的几次受理各记一份范围与停的人，收口时清空按各份累加（输出 30）。”[通过，措辞有一点偏差，不必改]
+实现：control.ts:119-130（stop.clears.push、commands.push）与 settle.ts 注释。“各记一份范围”：实际是第一次的 scope 记一份、后到的 scope 只放进各自的 clears 项（keep 的后到受理不记）；清空按各份累加成立。
+测试：同第 1 条（buffer.test.ts:366、430）。不需要改 Spec；若要贴实现，可把“各记一份范围与停的人”改为“每个不保留的受理记一份范围与停的人”（小改，可选）。
+
+== 3. harness/runtime.md 验收 27（先保留后清空）[通过]
+Spec 的五段：(a) 先保留后清空→话清掉、无 by、缓冲区空、两个 aborted:true、各一条 commandAccepted、stoppedBy 用户；(b) 两次之间排的也清、第二次之后排的不清、按输出 104 由下一次运行取走；(c) 先缺省后保留仍清空；(d) 宿主先停自己开的运行、用户后到缺省，用户能取消的全清；(e) 用户先保留、宿主后到缺省，只清宿主自己排的，用户的话仍 heldBy 用户。
+测试：buffer.test.ts:334=(a)、366=(b)（含 inputFate 取走后 inputsOf 为 ["任务","第二次之后"]）、351=(c)、389=(d)、410=(e)。逐段对上。
+附：验收 13 末句“用户随后 abort{keepQueue} 同一次运行不改变它”保持原文，不是 t39 新句；代码上 keep 的后到受理不改 clears/by/scope，成立。
+去标记：“27. （planned）先保留后清空：”→“27. 先保留后清空：”。
+
+== 4. agent/conversation.md 输出 49：停止并清空时话回到输入框（planned 句 + 菜单名 + 三条已知限制外加一条）[通过；一处措辞建议改 Spec]
+Spec 句子与对照：
+(a) 菜单名“停止并清空待发消息（N 条）”：nb-agent-ui/src/locales/zh-CN.ts:187（en-US.ts:196）；测试 AgentConversationComposer.dom.test.ts（menuItems 断言）、locales.test.ts“待发消息的叫法”、e2e agent-conversation.e2e.ts 验收 8 与 lab-agent-ui.e2e.ts 验收 39 按菜单名点。[通过]
+(b) 内核真的清掉用户自己的话（收到 inputRemoved{reason:"aborted"}、被清的话没有发出者）才还：web/session-host.ts:726-738（clearedUserWords：只认 clearing 非空、type=inputRemoved、reason=aborted、转录器队列里该条 by===undefined 且文字非空）。测试 session-host.test.ts:1077、1130（宿主排的直接清掉不还）。[通过]
+(c) 草稿不空时换行接在后面、与“取出来改”同一规则、多条按缓冲区次序各占一行：session-host.ts:635（appendToDraft，“取出来改”也走它）、processFrame 里按帧次序还（帧按缓冲区次序写）。测试 1077（两条各占一行）、1089（已有字接在后面）。[通过]
+(d) 先点停止、停止进行中再点清空也一样：内核按输出 30 累加；测试 session-host.test.ts:“先点停止（保留）、运行真停在停止进行中（工具没返回）时再点停止并清空”用真实工具阻塞。[通过，但见 [字面] 说明]
+(e) 别的窗口发起的清空、abort 没停下或失败时不动草稿：session-host.ts:2339-2352（标记按指令 id 记，abort 未受理就删）、settleCleared（在 commandAccepted 帧上收）。测试：“别的窗口发起的清空，本窗口的草稿不动”“没停下任何运行（空闲时点）”“清空受理失败时”“一次清空还完之后标记收掉”“连点两次”“收口批紧接着开下一次运行”。[通过]
+(f) 已知限制四条：切走会话不还（Current 换掉标记随之消失）、结果未知不还（!(ok&&aborted) 就删标记）、断线重连期间丢帧不还（refreshAfterResync，测试 session-host.test.ts:5089 重连兜底）、断线期间别处新开运行后可能误还（属限制，无测试也无需测）、附件不随文字回来（appendToDraft 只收文字）。
+[字面]/[建议改 Spec]：Spec 写“先点‘停止’、停止进行中再点‘停止并清空’也一样”，但同一份 Spec（输出 49 前半句、ui 验收 39）规定“停止进行中这一项不可用”，实现也是（AgentConversationComposer.vue:781 stopping 时箭头 aria-disabled）。所以界面上点不到，只有状态帧到达前的点击或别的窗口才走这条；测试用 host.act 直接发。建议把这句改成“先点‘停止’、状态帧到达前再点‘停止并清空’（或别的窗口已先停止）也一样”。
+去标记：见脚本（“（planned；改为…）”那段连同旧菜单名一起替换成新菜单名；“（planned）点这一项的窗口”去前缀）。
+
+== 5. agent/conversation.md 验收 25（停止并清空时话回到输入框）+ 验收 8 末句 [通过，验收 25 有两处字面偏差，建议改 Spec]
+逐句：
+- 运行中补充说明与稍后发送各一条→菜单选“停止并清空待发消息”→运行停止、列表清空、两条依次回到草稿（各占一行）：session-host.test.ts:1077；Lab 夹具 composer-host.ts 同规则，lab-agent-ui.e2e.ts 验收 39 断言编辑器含两条文字且 li[data-queued] 为 0；agent-conversation.e2e.ts 验收 8 末段断言输入框含“要清掉的”。[通过]
+- 输入框已有字时接在后面：1089。[通过]
+- 先停止再清空同样清空并回到输入框、暂停列表里没有：见第 4 条 (d)。[通过，菜单点不到的问题见第 4 条]
+- 别的窗口发起的清空草稿不动、abort 没停下运行或失败时草稿不动：[通过]（用例见第 4 条 (e)）。
+- “提醒类等有发出者的话直接清掉、不回输入框”：[字面] 宿主排的话（有发出者）确实直接清掉不还（session-host.test.ts:1130，用 host 身份 enqueue）；但提醒（notice）不是缓冲区条目，停止并清空根本不清它：session-host.test.ts“提醒（conversation.md 输出 51）”一例断言 stopClearing 的 count 不算提醒、notices 留在 snapshot.notices，settle.ts 的清空只遍历 buffer。所以“提醒类……直接清掉”与实现相反。建议改成“宿主、会话排的话（有发出者）直接清掉、不回输入框；提醒不在清空范围里”。
+- 验收 8 的 planned 部分“菜单名改为…，它们的文字回到输入框”：agent-conversation.e2e.ts 验收 8（菜单名 + 输入框 toContainText("要清掉的") + 焦点在输入框）[通过]。
+去标记：脚本里有（“25. （planned）…”前缀与验收 8 整句改写）。验收 25 末句的修改要先改 Spec 文字（见上），脚本不含它。
+
+== 6. agent/conversation.md 验收 26（继续后的用时，含 kill -9）[通过；显示接线没有单独的测试]
+Spec：出错、被停止或进程重启（kill -9）后点继续，继续那次运行的回复的用时不含点继续之前的等待；进程重启从崩溃前最后一个事件起算，不从重开时刻起算。
+实现：nb-agent-ui/src/kernel-transcript.ts:816（runStarted 记 spanFrom，只压缩的不记）、:841（runEnded 收一段；interrupted 取 runPrevAt，即时间戳严格早于收口批的最后一个路径事件）、:655（runResumed 断开）、:1289（runSpans 对外，区间没变引用不变）；conversation-turns.ts:772、:789（runningTime 求交集）；session-host.ts:2656 把 runSpans 放进 ctx；AgentConversationTurn.vue:56-63 交给 buildTurn。
+测试：kernel-transcript.test.ts:1455 起“续跑的运行间空档”（出错后继续、出错/手动压缩/继续、停止后继续、新话新一轮、提醒切组、接着跑又被停止、运行中第一条回复前、回退后接着跑与重建一致、runResumed 按运行对、“进程被 kill -9 之后重开再继续”用真实子进程 child.kill(9)、优雅关闭）；另有“续跑的轮用时（真内核）”一例；nb-harness control.test.ts:612“恢复批的事件时间戳都是重开那一刻”钉住前提；conversation-turns.test.ts 四例（交集之和、续接组、时间戳 0 的流式起点、不给区间）。kill -9 用夹具而不是优雅关闭代替，符合计划。
+[无测]（轻）：session-host 把 runSpans 放进 ctx、Turn 组件传给 buildTurn 这两跳没有测试（grep runSpans 的测试只在 kernel-transcript.test.ts 与 conversation-turns.test.ts）。从代码推断：删掉这两处接线，没有测试会失败（未实际变异验证），界面上用时会退回含空档。建议在 AgentConversationView.dom.test.ts 加一例：ctx 带 runSpans 时轮末用时不含空档（计划的“变异”步骤没覆盖这两跳）。是否因此阻塞晋升由你定：验收 26 的内容（转录器算区间）已全覆盖。
+去标记：“26. （planned）继续后的用时”→去前缀。
+
+== 7. “开着的”不含有归属的会话树：conversation.md 输出 59 末句、输出 72、验收 27；files-explorer.md 范围一条、跟随一条、验收 44；sessions.md 输出 25 末句 [通过；三处弱覆盖]
+实现：agent/web/plugin.ts:464（explorerOpenSessions = withoutOwnedTrees(openSessions…)，与 focusedSession 分开，focusedSession 在 :1158 仍读未过滤的 openSessions）、:491-505（childIds、sessionOwners.child/noteChildren）、:1176（来源 open 给过滤后的）；web/conversation-focus.ts:97（withoutOwnedTrees，pending 带标）；web/session-host.ts:2726（ownedTree：自己有归属、祖先链根有归属为真；读到都没有为假；pending/undefined）；explorer/web/sessions/session-list.ts（pending 的先不列、不按 id 取摘要）；explorer/web/controller.ts:884-890、:951-955（找不到行就放下跟随，不展开不滚动，不留挂着的目标；判完当场放下，不因行表变化空转）。“全部”本来就不列有归属的（sessions.md 输出 25 既有），没改。
+测试：agent/conversation-focus.test.ts:112（过滤、当前标记不变、读到后重算、pending）；session-host.test.ts:3452（ownedTree，真实 SessionHost 的三态）；explorer/mounted.test.ts:431/456/477（当前对话不在清单则不展开不滚、行之后出现也不补；pending 等判完；判出有归属当场放下）；session-list.test.ts:283（pending 不列）；e2e bots-chat.e2e.ts:127（星璃主对话在右栏、是当前对话时“开着的”为空态、编辑区再开普通会话后只列这一个、星璃仍在右栏）。
+[无测]（轻）：(1)“‘新对话’照常”在 bot 场景下没断言（files-explorer-sessions.e2e.ts:127、440 在普通场景断言了新对话，bots-chat 只断言空态可见）；(2)“切到‘全部’结果不变”在 bot 场景下没断言；(3) focusedSession 仍含有归属的当前对话（输出 72 末句、验收 27 末句）没有直接断言，只有 conversation-focus.test.ts:112 的注释与 e2e 里星璃头仍在右栏的间接证据。三者实现上都成立（plugin.ts:464、:1158；“全部”未改动），是否补测由你定。
+sessions.md 输出 25 的新句只是指向输出 72 的同一规则：实现与测试同上，[通过]。
+去标记：conversation.md 59 的“（planned）”、72 的旧句（planned：删除…）整段与新句前缀、27 的前缀；files-explorer.md 213 的“（planned）”、218 的“（（planned）…）”内层前缀、44 的前缀；sessions.md 25 的“（planned）”。全在脚本里。
+
+== 8. ui/agent-conversation-view.md 验收 54 与相关句：被停止只写一次 [通过；末句“整轮收起时仍露出”没有测试]
+相关 planned 句：角色行一条（约 255 行）“状态只有运行中、等待与出错，被停止不在其中”；分轮视图错误与被停止一条（约 264 行）“只在末尾写这一次，角色行不再写同样的标签”；流式一条（约 324 行）“只在末尾写一次，角色行不写”；验收 54。
+实现：nb-agent-ui/src/vue/stream/AgentConversationTurn.vue:145-150（statusLabel：stopped 与 done 都返回空串，不进角色行）、:345-347（末尾 p.acv-stopped 写 turn.stopped，在 .acv-blocks 里、不在 expanded 条件下）。出错仍是角色行 error + 错误块（未改）。
+测试：AgentConversationView.dom.test.ts:1484（“已停止”整页恰一处、.acv-stopped 文字、无 .acv-badge--state；出错的一轮 .acv-badge--state 写“出错”）；agent-conversation.e2e.ts 验收 8（page.getByText("已停止", {exact:true}) 恰 1 个）。
+[无测]：验收 54 末句“整轮收起时末尾那一处仍露出”：dom 用例的这一轮没有过程块（不可折叠），e2e 里是最新一轮（默认展开）；grep acv-stopped 只有 1484 一处用例。结构上 .acv-stopped 在 expanded 条件之外，推断成立；建议在 1484 那一例旁加“有过程的被停止的一轮、后面还有新一轮（折叠）时 .acv-stopped 仍在”一例，或把验收 54 末句改成现有测试能证明的范围。
+去标记：255 的“；planned：”、264 与 324 的括号内“planned：”、验收 54 的“（planned）”。脚本里有。
+
+== 9. 叫法统一（补充说明、稍后发送、待发消息）：ui 验收 55、验收 11/23/38/39 的括号标记、ui 输入框与待处理区各句、conversation.md 输出 6、37、41 子项、47、48、50（含表）、51、52、验收 5；skills.md 24；schedule.md 164、225 [通过；一处小缺口]
+共 36 处括号标记（planned：原叫“排队…”、planned；原为…、原写…），正文已经是新叫法，晋升只删标记。
+实现（用户可见文字）：nb-agent-ui/src/locales/zh-CN.ts:180（占位“按回车发出暂停的待发消息，或输入新消息一起发”）、:187（停止并清空待发消息（N 条））、:199（发送键“稍后发送”）、:267（头行 held_other“已暂停 N 条待发消息”）、列表标签“待发消息”“稍后发送”；en-US.ts:189、:196、:208、:275-276（held_one“1 pending message paused”、held_other“N pending messages paused”）、step.steer 改 Note；neuro-book/src/plugins/agent/locales/zh-CN.json（resumeMode 三项“合并一起发”“保留原补充说明与稍后发送”“按先后逐条发送”、conversation.held.idle“空闲时加的”、tasks.held“有暂停的待发消息等你放行”）及 en-US.json。
+测试：locales.test.ts（nb-agent-ui）“待发消息的叫法”三例（占位三句、停止菜单、steer、头行单复数、“排队|排着|留着的话|插话|排的|queue”两种语言目录扫描为空）；neuro-book agent/locales.test.ts 三例（设置项、暂停原因、会话状态、同一扫描、Lab 英文原因必须是真实目录里的文字）；shared/settings.test.ts（三项名）；web/held-reason.test.ts（空闲时加的）；AgentConversationComposer.dom.test.ts（占位三句、“暂停的待发消息发完之后占位回到普通占位”、停止菜单名）；AgentQueuedMessages.dom.test.ts（标签补充说明/稍后发送、头行“已暂停 N 条待发消息”及播报区）；lab-agent-ui.e2e.ts（验收 38：390 宽英文场景，头行 3 pending messages paused、原因先截断、Continue 完整，场景 held-narrow-en 在 composer.scenes.ts；验收 39 菜单名）；agent-conversation.e2e.ts 验收 5、8。
+验收 55 逐句：占位/发送键标题/列表标签/停止菜单/头行同一套叫法 [通过]；不再出现旧叫法 [通过，两份目录扫描]；空闲有暂停待发消息无中断标记的占位 [通过，Composer.dom 用例]；暂停清空后占位回普通 [通过，新增用例]；英文头行单数 [通过，locales.test]；390 宽英文头行原因先截断、继续完整 [通过，e2e]。
+小缺口：Spec 里“发送键标题”（空闲有暂停待发消息时发送键是继续，标题同占位的动作）本身没有新增断言，沿用既有“发送按钮是继续”用例，叫法变化由 locales 键值断言覆盖，不阻塞。
+注意：代码注释里还有旧词（AgentQueuedMessages.vue:26、AgentConversationComposer.vue:229/233/275/315、AgentMessages 等写“排队区”“排队消息”），不是用户可见文字，可选清理。
+[建议改 Spec]：agent/sessions.md 约 100 行引了界面文字“有留着的话等你放行”，实现已改为“有暂停的待发消息等你放行”（neuro-book 插件 locales tasks.held；task-rows.test.ts 已跟着改）。这句 t39 没改，晋升时顺手改成新词。另 agent/skills.md 80、81、174、184 行的“插话”指内核的 steer，不在 t39 改动清单里，不动。
+注意（不属于 t39）：conversation.md 输出 52 里“（planned）Ctrl/⌘+回车稍后发送”前面那个（planned）是 t15 遗留的，t39 只改了词，不要连带去掉。
+去标记：脚本里“通用改名标记”一条正则统一删，已在 /tmp 副本上跑过：删后 conversation.md、ui、skills、schedule 里没有残留“原叫/原为/原写/改为”标记，t38 的“原写“给了 `welcome`…””与“改为没有新建与最近对话…”不受影响。
+
+== 10. ui/agent-conversation-view.md 验收 56 与轮末汇总用时口径（约 45、278 行）[通过；已知限制三条与代码一致]
+Spec 句子（现行字面，2633ac906 改过）：用时是各次运行自己在跑的时间之和，不含空档与压缩；空档之后用户打的新话（新一轮）用时从它自己的运行算起；已知限制：接着跑之后才打开的窗口读不到接着跑的那一刻、暂停那段算进用时；暂停期间扩展往路径上写了事件时，暂停前的一段算进用时。轮末汇总：等你批准与回答的时间照计（运行没停）；仍按消息开始时间近似；状态栏的运行计时是单次运行；被中断的运行在最后一个事件之后的那段不计入用时（优雅关闭与崩溃分不出来，宁小勿大）。
+实现：同第 6 条（kernel-transcript.ts runSpans；conversation-turns.ts:772 起点取第一条时间戳>0 的消息、:789 runningTime 求交集、扣后用 Math.max 不小于 0；只压缩的运行不记区间 kernel-transcript.ts:816）。状态栏用时：AgentStatusBar.vue:46 读 ctx.run.startedAt，只是单次运行，Spec 句成立。限制一：kernel-transcript.ts 里 resumes 只来自会话级 runResumed，重建不清，新开窗口读不到它（注释写明）。限制二：路径事件把 runLastAt 推进暂停里（同处注释）。限制三：interrupted 取 runPrevAt（kernel-transcript.ts:841）。
+测试：kernel-transcript.test.ts:1455 一组，其中“出错、手动压缩、继续：压缩不是这一轮在跑”覆盖“不含压缩”；“出错之后用户打了新话（新的一轮）：两轮各按自己的运行算”覆盖新话；“回退到运行中途后接着跑……全新打开的读不到 runResumed、暂停算在内”直接钉住限制一；kill -9 与优雅关闭两例钉住限制三；conversation-turns.test.ts 的“宿主不给区间：照旧最后一条减第一条；给了空区间是 0”钉住“扣后不小于 0”与回退行为。“等你批准与回答的时间照计”：区间是 runStarted 到 runEnded，等审批时运行没收口，所以自然计入；没有专门用例（弱，不阻塞）。
+去标记：45 行“；planned：用时的口径见下文”去 planned、278 行“（planned）用时是…”去前缀、验收 56 的“（planned）”。脚本里有。
+
+== 11. 证据节要加的链接（相对 Spec 文件，路径深度都与同文件现有写法一致：../../../packages、../../../.agents）
+各 Spec 现在没有 t39 的“批准依据”行，要新加；t39 README 的“决定”写在 .agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/README.md 第 20 行起。逐句核对结果建议存为该 Task 的 evidences/promotion-check.txt（本文件复制过去即可），链接按 t35、t36 的写法。
+
+(1) docs/specs/harness/runtime.md 证据节末尾新增一行：
+- 批准依据：停止的清空按各次受理累加（输出 30、验收 27、状态与转换里的受理一条；实现在 [`kernel/run/control.ts`](../../../packages/nb-harness/src/kernel/run/control.ts)、[`kernel/run/settle.ts`](../../../packages/nb-harness/src/kernel/run/settle.ts)，测试在 [`kernel/run/buffer.test.ts`](../../../packages/nb-harness/src/kernel/run/buffer.test.ts)“两次停止同一次运行”一组、[`kernel/run/control.test.ts`](../../../packages/nb-harness/src/kernel/run/control.test.ts)“崩溃与恢复”里恢复批时间戳一例）依据开发者 2026-12-14 在 [w00043 t39](../../../.agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/README.md) 的决定（先保留后清空按清空处理），逐句核对见 [`promotion-check.txt`](../../../.agents/works/w00043-neurobot/tasks/t39-bot-ux-odds/evidences/promotion-check.txt)。
+(2) docs/specs/agent/conversation.md：
+- 新增批准依据行：输出 6、37、41、47–52、59、72 的叫法与“开着的”不含有归属的会话树、输出 49 的“话回到输入框”、验收 5、8、25–27 依据开发者 2026-12-14 在 w00043 t39 的决定（链接同上），逐句核对见同上。
+- 既有“实现入口”那一行末尾追加：；t39：输出 49 的还话在 [`web/session-host.ts`](../../../packages/neuro-book/src/plugins/agent/web/session-host.ts)（`clearedUserWords`、`settleCleared`、`appendToDraft`、`refreshAfterResync`）；输出 59、72 的“开着的”：[`web/conversation-focus.ts`](../../../packages/neuro-book/src/plugins/agent/web/conversation-focus.ts)（`withoutOwnedTrees`）、`web/plugin.ts`（`explorerOpenSessions`、`sessionOwners.child`）、`session-host.ts`（`ownedTree`）；验收 26 的运行区间：nb-agent-ui 的 [`kernel-transcript.ts`](../../../packages/nb-agent-ui/src/kernel-transcript.ts)（`runSpans`）、[`conversation-turns.ts`](../../../packages/nb-agent-ui/src/conversation-turns.ts)（`runningTime`）。
+- 既有“合同测试”那一行末尾追加：；t39：`session-host.test.ts`（“停止并清空把用户自己的话还回输入框”一组、`ownedTree`、重连兜底，验收 25）、[`conversation-focus.test.ts`](../../../packages/neuro-book/src/plugins/agent/conversation-focus.test.ts)（`withoutOwnedTrees`）、[`kernel-transcript.test.ts`](../../../packages/nb-agent-ui/src/kernel-transcript.test.ts)“续跑的运行间空档”（含 `kill -9` 与优雅关闭，验收 26）、`agent-conversation.e2e.ts`（验收 8 的清空还话）、`bots-chat.e2e.ts`（输出 72）、`lab-agent-ui.e2e.ts`（停止的第二个选项还话）、[`locales.test.ts`](../../../packages/neuro-book/src/plugins/agent/locales.test.ts)（叫法）。
+(3) docs/specs/ui/agent-conversation-view.md：
+- 新增批准依据行：被停止只写一次（验收 54）、叫法统一（验收 55）、用时口径（验收 56、轮末汇总一条）依据开发者 2026-12-14 在 w00043 t39 的决定，逐句核对见同上。
+- “实现入口”末尾追加：；t39：[`vue/stream/AgentConversationTurn.vue`](../../../packages/nb-agent-ui/src/vue/stream/AgentConversationTurn.vue)（`statusLabel`、末尾“已停止”）、`kernel-transcript.ts` 的 `runSpans`、`conversation-turns.ts` 的 `runningTime`、`types.ts` 的 `RunSpanView`、`locales/zh-CN.ts`、`locales/en-US.ts`。
+- “合同测试”末尾追加：；t39：`vue/AgentConversationView.dom.test.ts`（验收 54）、[`locales.test.ts`](../../../packages/nb-agent-ui/src/locales.test.ts)（验收 55 的叫法与头行单复数）、`kernel-transcript.test.ts` 与 [`conversation-turns.test.ts`](../../../packages/nb-agent-ui/src/conversation-turns.test.ts)（验收 56），`lab-agent-ui.e2e.ts`（验收 38 的 390 宽英文头行、验收 39 菜单名）。
+(4) docs/specs/workbench/files-explorer.md：
+- 新增批准依据行：会话视图“范围”“跟随当前对话”两条与验收 44 依据开发者 2026-12-14 在 w00043 t39 的决定（有归属的会话树不进“开着的”，链接同上）。
+- “实现入口”追加：；t39：[`plugins/explorer/web/sessions/session-list.ts`](../../../packages/neuro-book/src/plugins/explorer/web/sessions/session-list.ts)（`pending`）、`plugins/explorer/web/controller.ts`（`followRow`）、来源在 [`plugins/agent/web/conversation-focus.ts`](../../../packages/neuro-book/src/plugins/agent/web/conversation-focus.ts)。
+- “合同测试”追加：；t39：[`explorer/mounted.test.ts`](../../../packages/neuro-book/src/plugins/explorer/mounted.test.ts)（跟随三例）、[`explorer/web/sessions/session-list.test.ts`](../../../packages/neuro-book/src/plugins/explorer/web/sessions/session-list.test.ts)（pending）、[`bots-chat.e2e.ts`](../../../packages/neuro-book/e2e/bots-chat.e2e.ts)（验收 44）。
+(5) docs/specs/agent/sessions.md：输出 25 末句只是指向，不必另加；可在既有“批准依据”行末补一句“输出 25 末句（资源管理器的‘开着的’同一规则）见 w00043 t39”。skills.md、schedule.md：只改叫法，不必加证据。
+
+== 12. 其他要跟着改的
+- docs/proposals/agent-input-buffer-states.md 第 213 行（决策记录末尾那条 t39 追加）以“状态：待实施”结尾，晋升时改成“已实施”（不是 Spec，但属于 t39 的收尾）。
+- harness/runtime.md 文件头 status 仍是 planned：文件里还有 t10、t36 的 planned 句子，不能整份改，别动。
+- 各 Spec 的 planned 去标记脚本：/tmp/w00043-t39/promote/promote-t39.py（默认演练；加 --apply 才写）。用法：python3 -I /tmp/w00043-t39/promote/promote-t39.py /home/notnotype/CodeRepository/neuro-book [--apply]。每条精确规则断言“恰好出现 N 次”，不符就退出；合计 64 处（runtime 4、conversation 12+11、ui 8+22、files-explorer 3、sessions 1、skills 1、schedule 2）。已在 /tmp/w00043-t39/promote/copy 的副本上 --apply 验过：无残留旧叫法标记，t38 的标记不受影响，所改各行读起来通顺。
+- 脚本不含这几处 Spec 文字修改（要先决定再改，改完再跑脚本）：第 4 条的“先点停止、停止进行中再点”改为“状态帧到达前再点（或别的窗口已先停止）”；第 5 条验收 25 同一句和“提醒类……直接清掉”；sessions.md 约 100 行的“有留着的话等你放行”。若这些句子要改，注意它们与脚本的“精确规则”可能撞：第 4 条的整句里含“（planned）点这一项的窗口，在内核真的清掉”，脚本替换的是这一小段，不影响后面改写。
+- CHANGELOG：worktree 里已有 nb-agent-ui、neuro-book、nb-harness 三个 CHANGELOG 的改动（合入前由主会话核对，不在本次范围）。
+
+== 汇总
+核对了 10 组 t39 的（planned）条目（输出 30 及状态一条、验收 27、conversation 输出 49 与验收 25/26/27、files-explorer 范围/跟随/验收 44、sessions 输出 25、ui 验收 54/55/56 与轮末汇总、叫法统一的 36 处括号标记），没有“没实现”的。
+- 可直接晋升（实现与断言都对上，不用改代码、测试或 Spec 字面）：第 1、2、3、9、10 组（runtime 输出 30、状态一条、验收 27；叫法统一；验收 56 与用时口径）。
+- 先改 Spec 字面再晋升（[字面]，实现是对的）：(a) conversation 输出 49 与验收 25 的“先点停止、停止进行中再点停止并清空”——实现里停止进行中菜单项不可用，只有状态帧到达前的点击或别的窗口才走这条；(b) 验收 25 末句“提醒类等有发出者的话直接清掉”——停止并清空不清提醒，只清缓冲区里宿主、会话排的话；(c) sessions.md 约 100 行引了旧界面文字“有留着的话等你放行”。
+- 建议补测试再晋升（[无测]，都是轻的）：(a) ui 验收 54 末句“整轮收起时末尾那一处仍露出”（现有用例的一轮不可折叠；推荐补一例，或把该句删掉）；(b) conversation 验收 26/ui 验收 56 的显示接线（session-host 的 ctx.runSpans、AgentConversationTurn 传给 buildTurn）没有用例，建议在 AgentConversationView.dom.test.ts 加一例（ctx 带 runSpans 时轮末用时不含空档）；(c) “开着的”在 bot 场景下的“新对话照常”“切到全部不变”“focusedSession 仍含主对话”没有直接断言（实现上成立，可选）。
+- 不阻塞的小事：旧词留在代码注释里（AgentQueuedMessages.vue、AgentConversationComposer.vue 等）；证据节要新加 t39 的批准依据行（第 11 条给了写好的链接）。

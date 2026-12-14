@@ -109,17 +109,17 @@
             "description": "How many times a failed model request is sent again; 0 turns retries off"
         },
         "resumeMode": {
-            "title": "Sending held messages when you continue",
-            "description": "How messages paused in the queue after a stop or an error are sent when you press Continue or Enter",
+            "title": "Sending paused messages when you continue",
+            "description": "How pending messages paused after a stop or an error are sent when you press Continue or Enter",
             "choices": {
                 "merge": {
                     "title": "Merge into one message"
                 },
                 "keep": {
-                    "title": "Keep steers and queued messages as they were"
+                    "title": "Keep notes and send-later messages as they were"
                 },
                 "followups": {
-                    "title": "Send in queue order"
+                    "title": "Send one by one, in order"
                 }
             }
         },
@@ -467,7 +467,7 @@
             "stoppedByHost": "{{name}} stopped it",
             "notice": "Sent when you continue",
             "interrupted": "The last run was interrupted",
-            "idle": "Queued while idle",
+            "idle": "Added while idle",
             "notStarted": "The run couldn't start: {{reason}}",
             "unknown": "The last turn didn't end normally",
             "codes": {
@@ -957,7 +957,7 @@
         "compacting": "Compacting",
         "approval": "Waiting for your approval",
         "question": "Waiting for your answer",
-        "held": "Held messages waiting for you to release",
+        "held": "Paused pending messages waiting for you to release",
         "asking": "Asking: {{question}}",
         "stop": {
             "ended": "Already ended",

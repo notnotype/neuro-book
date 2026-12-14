@@ -1,0 +1,48 @@
+# t38 第二轮实现审查（审查对象 6e46f848c..17bd62d98；快速审查，前后端）
+
+## R2-1 重要｜前端｜F9 保存后焦点回到启用开关：行数据晚于一帧重读时落到 body
+位置：packages/neuro-book/src/plugins/models/web/components/ProvidersPage.vue refocusRow（约 372–384 行）；ModelRow.vue 第 78 行开关 :disabled="disabled || (incomplete && !model.enabled)"。
+现象：saveModel 在 upsertModel 返回后 editTarget=null，再 await nextTick + 一次 requestAnimationFrame，若 activeElement 是 body 就 focus 这一行的开关。但这一行“不再缺窗口”要等快照里 modelsRevision 变了、ProvidersPage 第 76 行的 watch 触发 loadRows（又一次 providerModels 往返）之后才成立。往返超过一帧时：窗口已关、按钮还在（或焦点落 body），一帧后开关仍是 disabled，focus() 静默失败；随后行数据到达、“缺上下文窗口”按钮被摘掉，焦点落 body。这正是 F9 要修的问题，只在重读够快时成立。
+为什么是问题：只在“同进程假远端、同步重读”下成立；真实应用走 WebSocket/HTTP RPC，且 Web 版远端更慢。
+如何核实（已做）：在实现 worktree 临时加了一个探针 dom 测试（用 ProvidersPage.dom.test.ts 同一套假远端，只给保存之后的 providerModels 加延迟），延迟 0ms：焦点在开关；延迟 30ms：document.activeElement 是 BODY；延迟 80ms：BODY。探针文件已删除（git status 干净），结果在 /tmp/w00043-t38/review/scratch/probe.txt。现有用例没有延迟，所以抓不到。
+建议改法：不靠定时。让 ModelRow（或 ProvidersPage）监听“这一行 incomplete 由真变假”：在按钮卸载前判断 document.activeElement 是否是它（或是 body），摘掉后 nextTick 再 focus 开关；或在 saveModel 里记下待聚焦的 id，用 watch(这一行的 incomplete) 触发。再给 dom 测试加一条“保存后重读延迟 30ms”的用例（变异：把 refocusRow 改回一帧版本应失败）。
+
+## R2-2 建议｜前端｜F3 悬停为空时的行为与 Spec、处理意见相反，且用例把相反行为钉住
+位置：AgentWelcome.vue hoverOf（约 52–54 行）；AgentConversationView.dom.test.ts 新增“load-error：…没有原因文字时悬停写指令全文”；Spec docs/specs/ui/agent-conversation-view.md 第 316 行。
+现象：Spec 正文写“悬停写 availability.title（没有则 message，都为空时不挂提示）”，处理意见 F3 同样写“悬停文字为空时不挂提示”。实现是 reason 为空就回落成指令全文（Tooltip 仍挂着），用例断言 tooltip 文字等于指令原文。AgentWelcome.md 也写成“为空时写指令全文，不挂空提示”，与 Spec 句子不一致；fix-1-report 的“与 Spec 不一致处”一节没列这一条。
+影响：产品里三种状态的 message 恒非空（load-error 与 archived 都有文字），所以不会被用户碰到，只是文档与用例互相矛盾。
+建议：二选一并同步。要么按 Spec 改成不挂提示（Tooltip 加 disabled，或 reason 为空时不包 Tooltip）并改用例；要么把 Spec 正文改成“都为空时写指令全文”（与已有的“悬停显示全文”一致，我倾向这个）并由主会话订正 Spec。
+
+## R2-3 建议｜前端｜F8 淡入淡出只管 opacity，提示与恢复按钮互换时行高仍会跳
+位置：AgentWelcome.vue 标题行 .acv-welcome__group-head（无 min-height）；Button size="sm" 高 var(--control-h-sm)=28px（packages/nb-ui/src/tokens.css:135）；“点击填入输入框”是 --text-2xs 小字。
+现象：标题行高度由最高的一项决定：标题（14px 图标加 xs 字，约 18px）对 28px 的按钮。ready（提示）与 profile-unavailable/archived（按钮）互换时，标题行高度 18 对 28px 变化，下面整个起手式列表瞬间跳约 10px；淡入淡出只管 opacity，掩盖不了这次位移。AgentWelcome.md 写“都只淡入淡出……不位移”，对布局位移不成立。例如用户在岗位不可用卡片里添加服务商后第一屏恢复可用，列表会上跳。
+核实状况：从代码与令牌推断，未在浏览器里量（本轮不跑开发服务）；fix-1-report 也写明未逐帧验证 F8。
+建议：给 .acv-welcome__group-head 设 min-height: var(--control-h-sm)（两种状态等高），再在 Lab 的 bot-welcome 与 bot-welcome-unavailable 两个场景之间量一次列表顶端的 y 相同。
+
+## R2-4 建议｜后端测试｜B-1 只查系统块，没覆盖“提示词”其余部分，且只拦逐字泄漏
+位置：packages/neuro-book/src/plugins/bots/bots.test.ts 约 2851–2874 行（“bots 输出 31…起手式是声明里的数据，不进系统块”）。
+现象：Spec 输出 31 的原句是“给星璃加起手式不改变它的提示词”。星璃模板把槽 persona 与 memory、开场槽放在系统块之后的 user 消息里（bots.md 输出 3），而用例的 systemOf 只读 preview().request.system。把起手式或“你有三条起手式”写进 user 消息的开场槽，或系统块里写非逐字的概述，这条用例都不会失败。同时 VERSION 断言去掉了，“改提示词要升版本”这条防线没有替代。
+核实：读 systemOf 定义（bots.test.ts:2588）与 request 结构（同文件 101、2093 行用了 request.messages）；未做变异运行（改 bots 源码会碰到主会话正在跑的 e2e 产物）。
+建议：把 request.system 与 request.messages 的全文一起比：同一个岗位在“声明有起手式”与“声明去掉起手式”两种声明下（测试里构造两份 Profile 声明）预览请求逐字相等；或至少对 system 加 messages 全部断言不含起手式文字。
+
+## R2-5 建议｜前端｜F5 角色名与模型标签按比例同时收缩，短 Profile 名也可能被截
+位置：AgentConversationTurn.vue .acv-role（min-width:0，去掉了 flex-shrink:0）与 .acv-badge--model（flex-shrink:1，min-width:48px，max-width:120px）。
+现象：头部是 flex 行，两者都可收缩，收缩量按各自基准宽度的比例分配。头部不够宽时（窄屏、有分支切换、转圈、时间同时在），模型标签最多让到 48px 之前，角色名也同时被省略，哪怕名字只有四五个字；改动前角色名不让位、标签先吃掉全部不足。e2e 只覆盖“超长名字”场景，没有覆盖“普通名字加模型标签在窄头部”。
+核实：从 CSS 推断，未量；fix-1-report 说在 390 宽截了 bot 档，正常。
+建议：给 .acv-role 一个下限（例如 min-width: min(100%, 6em) 或 flex-shrink 小于标签），让标签先让位到 48px，名字再省略；Lab 加“短名加长模型名”的窄屏场景。
+
+## 已核对、没问题的修正
+- F1：qa.e2e.ts 新措辞与 nb-agent-ui en-US/zh-CN 的 count 写法一致；locales 里残留的“次请求”只在状态栏与请求查看器（验收 60 明写不变）。
+- F2：profileName 的使用方全仓搜过（--include 搜 .ts/.vue，排除旧包）：nb-agent-ui 里只有 AgentConversationTurn.vue:141 读它，且有“|| 角色表的助手”回落；其余都是写入方（QaPage、Lab 数据、site-desk-host、StatusLinePage 已是空串）。session-host.ts:2492 的另一处 profileName 是模型提示卡片用的，仍回落 key（不属于角色行，卡片正文里需要点名岗位，合理）。顶栏、会话列表、Profile 选择不读这个字段，所以不会变空白。新用例 session-host.test.ts “Profile 显示名”我跑了，通过；目录用 shallowRef，读到后文字更新。
+- F3 的状态集合：welcomeBlocked 只在 profile-unavailable、archived、load-error 给；恢复按钮只在前两种（actions 为空时右边不画）；unselected、empty、ready、loading 都是 null（loading 时 showWelcome 为假）；Spec 第 316 行与验收 58 逐句对过，除 R2-2 外一致。dom 用例（22 条第一屏与角色）我跑了，通过。
+- F8 其余：Transition 都没有 appear；hint、actions 两者 out-in 且同位置不并存；v-if/v-else-if 都不渲染时是注释节点，Vue 对 Comment 不走 out-in 等待，没有占位残留；模板根上没有会破坏过渡的注释（design-language 踩坑 74）；减弱动效下保留 opacity 过渡与 nb-ui design-language 第 553 行“位移换淡入淡出，不是全部取消”一致，--motion-fast 不被清零。dom 测试里 Transition 是替身，所以过渡本身没有自动化覆盖（作者已在报告里说明）。
+- F9 外观：改用 nb-ui Button（size xs，高 24px 定值；variant accent、icon-class），不再手写 .model-row__warn--action；data-model-fill-window 与 aria-label 仍在；旧的 settings-pages 输出 22 的用例照常。
+- F10a：端口小字移出 label、aria-describedby 指向 useId；嵌套 .add-provider__field 两层 flex 列，间距与改动前相同；非 blank-local 时不挂 describedby。F10c/d：en-US/zh-CN 的 tools、announce.approval 与 locales.test.ts LEGACY 表同步，SubagentsEntry 用例已跟；ContactCover zh 正文去空格有中文用例。
+- F7：bots-chat.e2e.ts 的 helper（stripContact、keyOf 是 const，定义在后面，用例体运行时已就绪）；新建 bot 默认名取缺省预设（NewBotDialog 的 name.value = preset.name），B-5 之后缺省预设仍排第一，h2 为“星璃”成立。用例中途失败时 removeBot 与 context.close 不执行，与同文件其它自建 bot 的用例写法一致，不算新增问题。
+- B-2：sources.test.ts 新用例逐句对 service 验收 9（三个模型都加入、带窗口启用、另两个不启用、绑定不变且前置断言全空、首次请求无 Authorization、改回默认认证并设密钥后带 Bearer）。26 条通过。变异推演：keyless 仍带认证头、自动启用不看窗口、添加时绑角色，各会让对应断言失败。验收 9 写“四个角色”而实现有 5 个，用例用 before/after 相等，已由作者在报告里提出，Spec 待主会话订正。
+- B-5：bots.ts rank 现在同时核对 plugin 与 id；与 plugin.ts 一致；没有新用例（作者说明理由），风险低。
+- B-6：BRAND.md 只删了有疑问的后半句，表格其它行不变。
+- 本轮在实现 worktree 里仅临时放过一个探针测试文件（已删），没有改任何受版本管理的文件；没有起后台进程。
+
+有效发现：R2-1 至 R2-5；重要 1、建议 4、阻断 0。
+未发现问题的方面：F1、F2（全仓使用方）、F3 状态集合与 Spec 对照、F5 的长名省略与 title、F6、F7、F10a–d、B-2、B-5、B-6、AgentWelcome 的过渡不留占位与根注释。

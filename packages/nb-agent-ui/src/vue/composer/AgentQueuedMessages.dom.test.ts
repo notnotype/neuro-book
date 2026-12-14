@@ -42,19 +42,19 @@ describe("AgentQueuedMessages", () => {
         expect(rows[1]!.find("[data-queued-remove]").exists()).toBe(true);
     });
 
-    it("标签：自己的插话写“补充说明”、排队写“排队”，别人排的写它的名字与图标", () => {
+    it("标签：自己的插话写“补充说明”、稍后发送写“稍后发送”，别人排的写它的名字与图标", () => {
         const {view} = mountQueued({queued: [{id: "s", text: "插的", delivery: "steer"}, ready("f"), {id: "o", text: "别人排的", delivery: "followup", author: {label: "日程", icon: "i-lucide-clock"}, editable: false}]});
         const rows = view.findAll("li[data-queued]");
-        expect(rows.map((row) => row.get(".acv-queued__tag-label").text())).toEqual(["补充说明", "排队", "日程"]);
+        expect(rows.map((row) => row.get(".acv-queued__tag-label").text())).toEqual(["补充说明", "稍后发送", "日程"]);
         expect(rows[2]!.find(".i-lucide-clock").exists()).toBe(true);
     });
 
     it("留着的条目：头行写条数与第一条的原因（不止一种加“等”），留着的行不受 3 条限制；继续发出 continue", async () => {
         const {view} = mountQueued({queued: [held("h1", "运行出错"), ready("r1"), ready("r2"), ready("r3"), ready("r4"), held("h2", "你停止了运行")]});
         const head = view.get("[data-queued-head]");
-        expect(head.text()).toContain("已暂停 2 条");
+        expect(head.text()).toContain("已暂停 2 条待发消息");
         expect(head.get(".acv-queued__head-reason").text()).toBe("运行出错等");
-        expect(view.get("[role='status']").text()).toContain("已暂停 2 条");
+        expect(view.get("[role='status']").text()).toContain("已暂停 2 条待发消息");
         // 留着的两条都在，就绪的只显示 3 条，第 4 条收起。
         const shown = view.findAll("li[data-queued]").map((row) => row.attributes("data-held"));
         expect(shown).toEqual(["true", "false", "false", "false", "true"]);
@@ -94,7 +94,7 @@ describe("AgentQueuedMessages", () => {
         const region = host.get("[role='status']").element;
         await host.setProps({queued: [held("h1", "运行出错")]});
         expect(host.get("[role='status']").element).toBe(region);
-        expect(region.textContent).toContain("已暂停 1 条");
+        expect(region.textContent).toContain("已暂停 1 条待发消息");
     });
 
     it("展开之后就绪的行降到 3 条以内时收起，不留一行“收起”", async () => {

@@ -1,0 +1,19 @@
+w00043 t39 fix-4：晋升前补两条测试（只改测试，产品代码未动）
+worktree：.worktree/w00043-t39，分支 w00043-t39/ux-odds
+改动文件：packages/nb-agent-ui/src/vue/AgentConversationView.dom.test.ts（在“插进来的消息（t49 切片 3）”组末尾加两例）
+
+提交
+- 6c08106ca test(agent-ui): 验收 54 补整轮收起时末尾“已停止”仍露出的用例
+- eaaede1a4 test(agent-ui): 验收 56 补 runSpans 经 ctx 到轮末用时的显示接线用例
+
+用例 1（验收 54 末句）：被停止的一轮有过程（read 一步）、后面又有新一轮 -> 第一轮 aria-expanded=false、过程那一步没画出；整页“已停止”恰一处、.acv-stopped 文字为“已停止”，它与祖先（到轮外框为止）没有 hidden、aria-hidden、display:none。
+  变异：把 AgentConversationTurn.vue 345 行改成 v-if="turn.status === 'stopped' && expanded"，新用例失败（“已停止”出现 0 次，长度 2 期望得 1）。已恢复。
+用例 2（验收 56 接线）：消息 u1@1000、a1@61000、a2@301000，ctx.runSpans=[{1000,61000},{241000,301000}]；轮末 .acv-usage 含“2:00”不含“5:00”；同样消息不给 runSpans 时是“5:00”（对照）。
+  变异：删掉 AgentConversationTurn.vue 里 buildTurn 的 runSpans: runSpans.value 一行，新用例失败（expected '5:00' to contain '2:00'）。已用 git show HEAD:<文件> 恢复，git status 干净。
+  说明：session-host 把 runSpans 放进 ctx 那一跳仍没有用例（本次范围只到视图接线，那一跳在 neuro-book 包）。
+
+验证
+- packages/nb-agent-ui：bun run typecheck -> exit 0
+- packages/nb-agent-ui：bun x vitest run src/vue/AgentConversationView.dom.test.ts -> exit 0，82 例全过
+- 日志：/tmp/w00043-t39/fix-4-typecheck.log、/tmp/w00043-t39/fix-4-vitest.log
+产品代码与 Spec 没发现对不上；没起后台进程。

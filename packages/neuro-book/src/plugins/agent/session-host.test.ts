@@ -6,6 +6,7 @@ import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
 import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import type {SessionApi} from "@notnotype/nb-harness/kernel/contracts";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
@@ -36,7 +37,7 @@ import {MAIN_PROFILE} from "./shared/contracts";
 import type {ProfileEntry} from "./shared/contracts";
 import {AGENT_MODES_EXTENSION} from "./shared/permissions";
 import type {Rule} from "./shared/permissions";
-import {agentExtension, agentProfile} from "./shared/points";
+import {agentExtension, agentProfile, agentTool} from "./shared/points";
 import {validOwnerRoots} from "./shared/owner-roots";
 import {AGENT_TEXT_NAMESPACE} from "./shared/text";
 import {boxPlugin} from "./testing/box-plugin";
@@ -73,6 +74,9 @@ beforeAll(async () => {
 afterEach(async () => {
     for (const control of controls.splice(0)) control.dispose();
     for (const host of hosts.splice(0)) host.dispose();
+    // 没放行的闸门放掉：工具挂着时场地关不干净。
+    toolGate?.release();
+    toolGate = null;
     endpoint.reset();
     for (const world of worlds.splice(0)) await world.close();
 });
@@ -84,17 +88,33 @@ afterAll(async () => {
 const PROFILE = "test.sh.main";
 /** 第三方插件的 Profile：声明里按 id 引用模式扩展，工具里没有 `switch_mode`（Agent 不能主动切，用户能切）。 */
 const MODAL_PROFILE = "test.sh.modal";
+/** 带“等闸门”工具的 Profile：运行停在工具执行中，停止要等闸门放行才收口（“停止进行中”的窗口由此造出）。 */
+const GATED_PROFILE = "test.sh.gated";
+const GATE_TOOL = "test.sh.gate";
+/** 当前用例的闸门：工具开始执行时 `reached` 完成，`release` 放行；工具不听取消信号，所以停止收口要等放行。没有造闸门时工具直接返回。 */
+let toolGate: {readonly reached: Promise<void>; readonly release: () => void; readonly enter: () => Promise<void>} | null = null;
+function newToolGate(): NonNullable<typeof toolGate> {
+    let arrived!: () => void;
+    let release!: () => void;
+    const reached = new Promise<void>((resolve) => { arrived = resolve; });
+    const opened = new Promise<void>((resolve) => { release = resolve; });
+    toolGate = {reached, release, enter: async () => { arrived(); await opened; }};
+    return toolGate;
+}
 const TOOLS = ["read", "write", "edit", "shell", "ask-form"].map((name) => `nbook.agent.${name}`);
 
 function testPlugin(): PluginDefinition {
     const profile = agentProfile(PROFILE, {name: "测试", description: "测试用", icon: "i-lucide-feather", tools: {required: TOOLS, optional: []}});
+    const gated = agentProfile(GATED_PROFILE, {name: "闸门", description: "测试用", tools: {required: [...TOOLS, GATE_TOOL], optional: []}});
+    const gate = agentTool(GATE_TOOL, {description: "停在闸门上，放行后才返回", parameters: {type: "object", properties: {}}, version: "1", effect: "read", providerName: "gate"});
     const modal = agentProfile(MODAL_PROFILE, {name: "有模式", description: "测试用", tools: {required: TOOLS, optional: []}, referencedExtensions: [AGENT_MODES_EXTENSION]});
     return {id: "test.sh", entries: [defineEntry({
         id: "server",
         location: "server",
-        activationEvents: ["onStartup", profile.activationEvent, modal.activationEvent],
-        contributions: [profile.contribution, modal.contribution],
-        activate: () => ({contributions: {"agent.profiles": {
+        activationEvents: ["onStartup", profile.activationEvent, modal.activationEvent, gated.activationEvent, gate.activationEvent],
+        contributions: [profile.contribution, modal.contribution, gated.contribution, gate.contribution],
+        activate: () => ({contributions: {"agent.tools": {[GATE_TOOL]: {create: () => ({execute: async () => { await toolGate?.enter(); return "放行了"; }})}}, "agent.profiles": {
+            [GATED_PROFILE]: defineProfile({id: GATED_PROFILE, version: "1", name: GATED_PROFILE, description: "测试用", system: "测试。", tools: {required: [...TOOLS, GATE_TOOL]}}),
             [PROFILE]: defineProfile({id: PROFILE, version: "1", name: PROFILE, description: "测试用", system: "测试。", tools: {required: TOOLS}}),
             [MODAL_PROFILE]: defineProfile({id: MODAL_PROFILE, version: "1", name: MODAL_PROFILE, description: "测试用", system: "测试。", tools: {required: TOOLS}}),
         }}}),
@@ -307,7 +327,7 @@ describe("打开会话（输出 5）", () => {
     }, 40_000);
 });
 
-describe("发送、排队与停止（输出 6）", () => {
+describe("发送、稍后发送与停止（输出 6）", () => {
     test("明确被拒：撤掉，文字放回输入框，说明原因", async () => {
         const w = await world();
         const base = await harness(w);
@@ -370,7 +390,7 @@ describe("发送、排队与停止（输出 6）", () => {
         expect(h.ctx().messages.filter((message) => message.kind === "user").map((message) => (message as {delivery?: string}).delivery)).toEqual([undefined, undefined]);
     });
 
-    test("运行中回车插话、Ctrl 回车排队；排队的能删、能取出来改；停止时排队的留着", async () => {
+    test("运行中回车插话、Ctrl 回车稍后发送；待发消息能删、能取出来改；停止时待发消息暂停", async () => {
         const w = await world();
         const h = await started(w);
         const hold = endpoint.hold();
@@ -379,7 +399,7 @@ describe("发送、排队与停止（输出 6）", () => {
         await hold.arrived;
         await until("运行中", () => h.ctx().run.status === "running");
         h.host.act({type: "composer.submit", text: "排一条", delivery: "followup"});
-        await until("进了排队", () => h.ctx().composer.queued.length === 1);
+        await until("进了待发消息列表", () => h.ctx().composer.queued.length === 1);
         expect(h.ctx().composer.queued[0]).toMatchObject({text: "排一条", delivery: "followup"});
         // 输入框里有没发的字：取出来接在后面，不丢。
         h.host.act({type: "composer.draftChanged", text: "正在写的"});
@@ -401,12 +421,12 @@ describe("发送、排队与停止（输出 6）", () => {
         const view = w.service.session(h.host.sessionId.value!);
         await until("停止受理了", async () => (await view.log({afterSeq: 0})).events.some((event) => event.type === "commandAccepted" && (event.data as {name: string}).name === "abort"));
         expect((await view.snapshot()).buffer.map((item) => item.input.text)).toEqual(["改过的"]);
-        await until("排队的还在", () => h.ctx().composer.queued.length === 1);
+        await until("待发消息还在", () => h.ctx().composer.queued.length === 1);
         expect(h.ctx().stopRequestedAt).toBeUndefined();
     });
 });
 
-describe("留着的话与继续（conversation.md 输出 47–50）", () => {
+describe("暂停的待发消息与继续（conversation.md 输出 47–50）", () => {
     const textOf = (message: MessageView): string => (message as {blocks: {text?: string}[]}).blocks.map((block) => block.text ?? "").join("");
     const userTexts = (h: Harness): string[] => h.ctx().messages.filter((message) => message.kind === "user").map(textOf);
 
@@ -441,7 +461,7 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         expect(userTexts(h).at(-1)).toBe("排一条");
     });
 
-    test("输出 49：停止并清空排队，缓冲区不留", async () => {
+    test("输出 49：停止并清空待发消息，缓冲区不留", async () => {
         const w = await world();
         const h = await started(w);
         const hold = endpoint.hold();
@@ -471,7 +491,7 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         expect(h.ctx().messages.some((message) => (message as {delivery?: string}).delivery !== undefined)).toBe(false);
     });
 
-    test("输出 47、50：保留原插话与排队时空着继续放行，各自一条按排队顺序跑；恢复方式在点继续时现读", async () => {
+    test("输出 47、50：保留原补充说明与稍后发送时空着继续放行，各自一条按先后顺序跑；恢复方式在点继续时现读", async () => {
         const w = await world();
         let mode: "merge" | "keep" = "keep";
         const h = await started(w, {resumeMode: () => mode});
@@ -1050,6 +1070,270 @@ describe("留着的话与继续（conversation.md 输出 47–50）", () => {
         expect(userTexts(h).at(-1)).toBe("排一\n\n排二");
         expect((await w.service.session(h.host.sessionId.value!).path()).filter((event) => event.type === "runStarted").at(-1)!.data).toMatchObject({runId: sent.value.runId});
     });
+});
+
+describe("停止并清空把用户自己的话还回输入框（conversation.md 输出 49、验收 25）", () => {
+    /** 开一轮挂在模型请求上，再按 `delivery` 各排一条话：运行中、话都在待发消息里。 */
+    async function runningWith(h: Harness, queued: readonly {readonly text: string; readonly delivery: "steer" | "followup"}[]): Promise<ReturnType<typeof endpoint.hold>> {
+        const hold = endpoint.hold();
+        endpoint.script("第一条回复");
+        h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+        await hold.arrived;
+        await until("运行中", () => h.ctx().run.status === "running");
+        for (const item of queued) h.host.act({type: "composer.submit", text: item.text, delivery: item.delivery});
+        await until("都排上", () => h.ctx().composer.queued.length === queued.length);
+        return hold;
+    }
+    const WORDS = [{text: "补充一句", delivery: "steer"}, {text: "稍后再发", delivery: "followup"}] as const;
+
+    test("输出 49、验收 25：补充说明与稍后发送各一条，停止并清空后两条文字依次回到输入框（单个换行），列表与缓冲区都空", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        h.host.act({type: "composer.stop", clearQueue: true});
+        hold.release();
+        await idle(h);
+        await until("文字回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        expect(h.ctx().composer.queued).toEqual([]);
+        expect((await w.service.session(h.host.sessionId.value!).snapshot()).buffer).toEqual([]);
+    }, 30_000);
+
+    test("验收 25：输入框里已有字时接在后面，与“取出来改”用同一个换行规则", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        h.host.act({type: "composer.draftChanged", text: "正在写的"});
+        h.host.act({type: "composer.stop", clearQueue: true});
+        hold.release();
+        await idle(h);
+        await until("接在后面", () => h.ctx().composer.draft.text === "正在写的\n补充一句\n稍后再发");
+    }, 30_000);
+
+    /** 开一轮带闸门工具的运行，停在工具执行中；再按 `delivery` 排好话。交回闸门。 */
+    async function stuckInTool(h: Harness, queued: readonly {readonly text: string; readonly delivery: "steer" | "followup"}[]): Promise<NonNullable<typeof toolGate>> {
+        expect(await h.host.create(GATED_PROFILE)).not.toBeNull();
+        const gate = newToolGate();
+        endpoint.script({tools: [{tool: "gate"}]}, "不该有的回复");
+        h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+        await gate.reached;
+        for (const item of queued) h.host.act({type: "composer.submit", text: item.text, delivery: item.delivery});
+        await until("都排上", () => h.ctx().composer.queued.length === queued.length);
+        return gate;
+    }
+
+    test("验收 25：先点停止（保留）、运行真停在“停止进行中”（工具没返回）时再点停止并清空，同样清空并回到输入框，暂停列表里没有它们", async () => {
+        const w = await world();
+        const h = await harness(w);
+        const gate = await stuckInTool(h, WORDS);
+        h.host.act({type: "composer.stop"});
+        // 工具不听取消信号：运行停在“停止进行中”，直到放行才收口。
+        await until("停止进行中", () => h.ctx().run.status === "stopping");
+        h.host.act({type: "composer.stop", clearQueue: true});
+        // 窗口同一条连接上，这次 `abort` 之后发出的请求按先后处理：它回来时 `abort` 已在服务端受理，再放行闸门；清空要等收口，话此刻还在。
+        await h.client.snapshot({sessionId: h.host.sessionId.value!});
+        expect(h.ctx().composer.queued).toHaveLength(2);
+        gate.release();
+        await idle(h);
+        await until("文字回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        expect(h.ctx().composer.queued).toEqual([]);
+        expect((await w.service.session(h.host.sessionId.value!).snapshot()).buffer).toEqual([]);
+    }, 30_000);
+
+    test("验收 25：别的发出者的话（宿主排的）直接清掉、不回输入框；用户自己的照还", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hosted = w.service.session(h.host.sessionId.value!, {asUser: false, source: {label: "日程"}});
+        const hold = await runningWith(h, [{text: "我的话", delivery: "followup"}]);
+        expect((await hosted.enqueue({commandId: crypto.randomUUID(), input: {text: "日程的话"}, mode: "followup"})).ok).toBe(true);
+        await until("宿主的排上", () => h.ctx().composer.queued.length === 2);
+        h.host.act({type: "composer.stop", clearQueue: true});
+        hold.release();
+        await idle(h);
+        await until("清空", () => h.ctx().composer.queued.length === 0);
+        await until("用户自己的话回来", () => h.ctx().composer.draft.text === "我的话");
+        expect((await w.service.session(h.host.sessionId.value!).snapshot()).buffer).toEqual([]);
+    }, 30_000);
+
+    test("验收 25：不带清空的停止不动输入框，话留着", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        h.host.act({type: "composer.stop"});
+        hold.release();
+        await idle(h);
+        await until("留着", () => h.ctx().composer.queued.length === 2 && h.ctx().composer.queued.every((item) => item.held !== undefined));
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    test("验收 25：清空进行中在列表里取消的一条（原因是取消，不是停止）不还，其余照还", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        h.host.act({type: "composer.stop", clearQueue: true});
+        // 运行还挂在模型请求上：清空要等收口才发生，这时用户在列表里取消了第二条。
+        // 直接在内核上取消：窗口的 `abort` 调用要等收口才返回，同一条连接上的 `remove` 会排在它后面。
+        expect(await w.service.session(h.host.sessionId.value!).remove({commandId: crypto.randomUUID(), inputId: h.ctx().composer.queued[1]!.id})).toMatchObject({ok: true});
+        await until("取消了一条", () => h.ctx().composer.queued.length === 1);
+        hold.release();
+        await idle(h);
+        await until("其余的还回来", () => h.ctx().composer.draft.text === "补充一句");
+        expect(h.ctx().composer.queued).toEqual([]);
+    }, 30_000);
+
+    test("验收 25：别的窗口发起的清空，本窗口的草稿不动", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        // 直接在内核上以用户身份清空，本窗口没有点过“停止并清空”。
+        const stopping = w.service.session(h.host.sessionId.value!).abort({commandId: crypto.randomUUID()});
+        hold.release();
+        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    /** 窗口的 `abort` 经这里：记下每次的结果（等得到“这次点击已处理完”），`fail` 为真时不发给服务端、直接得失败。 */
+    async function watchingAborts(w: AgentWorld): Promise<{h: Harness; aborts: Promise<unknown>[]; fail: {value: boolean}}> {
+        const base = await harness(w);
+        const aborts: Promise<unknown>[] = [];
+        const fail = {value: false};
+        const watched = new Proxy(base.client, {get(target, key, receiver) {
+            if (key === "abort") {
+                return (input: Parameters<SessionsClient["abort"]>[0]) => {
+                    const result = fail.value ? Promise.resolve({ok: false, code: "log-broken"}) : target.abort(input);
+                    aborts.push(result);
+                    return result;
+                };
+            }
+            return Reflect.get(target, key, receiver);
+        }}) as SessionsClient;
+        const h = await harness(w, {remote: watched});
+        expect(await h.host.create(PROFILE)).not.toBeNull();
+        return {h, aborts, fail};
+    }
+
+    test("验收 25：没停下任何运行（空闲时点）草稿不动，标记不留到之后：之后别的窗口发起的清空仍不还", async () => {
+        const w = await world();
+        const {h, aborts} = await watchingAborts(w);
+        // 空闲：`abort` 没停下运行，清空不会发生。
+        h.host.act({type: "composer.stop", clearQueue: true});
+        expect(await aborts[0]).toMatchObject({ok: true, value: {value: {aborted: false}}});
+        expect(h.ctx().composer.draft.text).toBe("");
+        const hold = await runningWith(h, WORDS);
+        const stopping = w.service.session(h.host.sessionId.value!).abort({commandId: crypto.randomUUID()});
+        hold.release();
+        await stopping;
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    test("验收 25：清空受理失败时草稿不动，标记不留到之后", async () => {
+        const w = await world();
+        const {h, aborts, fail} = await watchingAborts(w);
+        const hold = await runningWith(h, WORDS);
+        fail.value = true;
+        h.host.act({type: "composer.stop", clearQueue: true});
+        expect(await aborts[0]).toMatchObject({ok: false});
+        expect(h.ctx().composer.draft.text).toBe("");
+        expect(h.ctx().composer.queued).toHaveLength(2);
+        // 标记已清：之后别的窗口发起的清空不会被当成这个窗口的。
+        const stopping = w.service.session(h.host.sessionId.value!).abort({commandId: crypto.randomUUID()});
+        hold.release();
+        await stopping;
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    test("验收 25：一次清空还完之后标记收掉：同一个窗口之后的另一次运行里别的窗口发起的清空不还", async () => {
+        const w = await world();
+        const h = await started(w);
+        const first = await runningWith(h, WORDS);
+        h.host.act({type: "composer.stop", clearQueue: true});
+        first.release();
+        await idle(h);
+        await until("第一次还话", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        h.host.act({type: "composer.draftChanged", text: ""});
+        const second = await runningWith(h, [{text: "第二轮的话", delivery: "followup"}]);
+        const stopping = w.service.session(h.host.sessionId.value!).abort({commandId: crypto.randomUUID()});
+        second.release();
+        await stopping;
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    type AbortCall = (input: Parameters<SessionsClient["abort"]>[0], forward: () => ReturnType<SessionsClient["abort"]>) => ReturnType<SessionsClient["abort"]>;
+    /** 窗口的 `abort` 经 `steer`：每次调用拿到序号 `n`（从 0 起）与“照常发给服务端”的函数，可以延后或替换这次结果。 */
+    async function steeredAborts(w: AgentWorld): Promise<{h: Harness; steer: {abort: AbortCall | null}}> {
+        const base = await harness(w);
+        const steer: {abort: AbortCall | null} = {abort: null};
+        const watched = new Proxy(base.client, {get(target, key, receiver) {
+            if (key !== "abort") return Reflect.get(target, key, receiver);
+            return (input: Parameters<SessionsClient["abort"]>[0]) => steer.abort === null ? target.abort(input) : steer.abort(input, () => target.abort(input));
+        }}) as SessionsClient;
+        return {h: await harness(w, {remote: watched}), steer};
+    }
+
+    test("验收 25：收口批紧接着开下一次运行、abort 的结果在新运行开始之后才到：清空照常还话、标记在受理帧上收掉，新运行里别的窗口发起的清空不还", async () => {
+        const w = await world();
+        const {h, steer} = await steeredAborts(w);
+        const gate = await stuckInTool(h, WORDS);
+        // 结果晚于收口批里的状态帧（idle、running）到达：帧走订阅、结果走响应，没有先后合同。
+        let deliver!: () => void;
+        const late = new Promise<void>((resolve) => { deliver = resolve; });
+        steer.abort = async (_input, forward) => {
+            const result = await forward();
+            await late;
+            return result;
+        };
+        h.host.act({type: "composer.stop", clearQueue: true});
+        await until("停止进行中", () => h.ctx().run.status === "stopping");
+        // 停止进行中又发了新话：它不在清空的范围里，收口批把它放行并开下一次运行；第二次的模型请求挂住，让这次运行一直在跑。
+        const second = endpoint.hold();
+        endpoint.script("第二次的回复");
+        h.host.act({type: "composer.submit", text: "新的话", delivery: "followup"});
+        await until("新话排上", () => h.ctx().composer.queued.some((item) => item.text === "新的话"));
+        gate.release();
+        await second.arrived;
+        await until("第二次运行开始", () => h.ctx().run.status === "running");
+        await until("话回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        deliver();
+        // 新运行里别的窗口排一条话再清空：本窗口没点过，草稿不动。
+        const other = w.service.session(h.host.sessionId.value!);
+        expect((await other.enqueue({commandId: crypto.randomUUID(), input: {text: "别的窗口的话"}, mode: "followup"})).ok).toBe(true);
+        const stopping = other.abort({commandId: crypto.randomUUID()});
+        second.release();
+        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("补充一句\n稍后再发");
+    }, 30_000);
+
+    test("验收 25：连点两次停止并清空、后一次没停下：只收掉自己的标记，前一次的清空照常还话", async () => {
+        const w = await world();
+        const {h, steer} = await steeredAborts(w);
+        const gate = await stuckInTool(h, WORDS);
+        // 第二次得 `aborted: false`（服务端已开始组收口批、没停下任何运行）：这个窗口在服务端造不出，用替换的结果代替，不发给服务端。
+        let calls = 0;
+        const notStopped = new Promise<void>((resolve) => {
+            steer.abort = (_input, forward) => {
+                calls += 1;
+                if (calls === 1) return forward();
+                resolve();
+                return Promise.resolve({ok: true, value: {value: {aborted: false}}} as Awaited<ReturnType<SessionsClient["abort"]>>);
+            };
+        });
+        h.host.act({type: "composer.stop", clearQueue: true});
+        h.host.act({type: "composer.stop", clearQueue: true});
+        await notStopped;
+        gate.release();
+        await idle(h);
+        await until("文字回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+        expect(h.ctx().composer.queued).toEqual([]);
+    }, 30_000);
 });
 
 describe("提醒（conversation.md 输出 51）", () => {
@@ -3092,12 +3376,15 @@ describe("打开消息里的文件（resources.md 输出 1：单数地址按会�
 
 describe("有归属的会话（conversation.md 输出 53：档位按归属）", () => {
     /** 像插件那样的归属表：读会话头、记住；`identities` 是归属插件给的身份，`failing` 里的会话读不到会话头。 */
-    async function ownersFor(w: AgentWorld, identities: Readonly<Record<string, {name: string; avatar?: string}>> = {}, failing: ReadonlySet<string> = new Set(), seen: {readonly value: number | null} = {value: null}): Promise<SessionOwners> {
+    async function ownersFor(w: AgentWorld, identities: Readonly<Record<string, {name: string; avatar?: string}>> = {}, failing: ReadonlySet<string> = new Set(), seen: {readonly value: number | null} = {value: null}, headerMarksChild = true): Promise<SessionOwners> {
         windows += 1;
         const {client} = await w.window(`owners-${String(windows)}`);
         const table = new Map<string, SessionOwner | null>();
+        const children = new Set<string>();
         return {
             known: (id) => table.get(id),
+            child: (id) => children.has(id),
+            noteChildren: (ids) => ids.forEach((id) => children.add(id)),
             ownerOf: async (id) => {
                 if (failing.has(id)) return "unreadable";
                 const known = table.get(id);
@@ -3106,6 +3393,7 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
                 if (!read.ok) return read.code === "session-not-found" ? "missing" : "unreadable";
                 const owner = read.value.owner ?? null;
                 table.set(id, owner);
+                if (headerMarksChild && read.value.caller !== undefined) children.add(id);
                 return owner;
             },
             identity: (owner) => identities[owner.id] ?? null,
@@ -3171,6 +3459,99 @@ describe("有归属的会话（conversation.md 输出 53：档位按归属）", 
         unknown.h.host.act({type: "reference.open", target: "box://a.md"});
         await until("打开", () => unknown.opened.length === 1 || undefined);
         expect(unknown.opened).toEqual(["box://a.md"]);
+    });
+
+    test("ownedTree（conversation.md 输出 72：有归属的会话树不进资源管理器的“开着的”）：自己有归属、祖先链的根有归属为真；读到了都没有为假；归属读不到、祖先里也没有归属时为 undefined，不当成终值", async () => {
+        const w = await world({"nbook.agent/profileSettings": {[PROFILE]: {approvalMode: "ask"}, [MAIN_PROFILE]: {approvalMode: "yolo"}}});
+        const plain = await w.service.create({profile: MAIN_PROFILE});
+        if (!plain.ok) throw new Error(plain.code);
+        const plainId = plain.value.id;
+        const created = await w.service.create({profile: MAIN_PROFILE, owner: {id: "lyra"}});
+        if (!created.ok) throw new Error(created.code);
+        const ownedId = created.value.id;
+        const {client} = await w.window("owned-tree");
+        // 子会话由真实的派发工具建出：树根有归属的，与树根没有归属的各一个。
+        const spawnChild = async (parent: SessionApi, prompt: string): Promise<string> => {
+            endpoint.scriptFor(prompt, "好的");
+            endpoint.script({tool: "agent_spawn", args: {profile: "nbook.agent.adhoc", prompt, initial: {role: "设定核对员"}, async: true}}, "派出去了");
+            const sent = await parent.send({commandId: crypto.randomUUID(), input: {text: "派一个"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+            await parent.waitRun(sent.value.runId);
+            const tree = await client.tree({sessionId: parent.id});
+            if (!tree.ok || tree.value.length !== 1) throw new Error(JSON.stringify(tree));
+            return tree.value[0]!.id;
+        };
+        const ownedChild = await spawnChild(created.value, "核对一下甲");
+        const plainChild = await spawnChild(plain.value, "核对一下乙");
+        const owners = await ownersFor(w, {lyra: {name: "星璃"}});
+        const h = await harness(w, {owners});
+        expect(h.host.ownedTree.value).toBe(false);
+
+        await h.host.open(ownedId);
+        await until("主对话为真", () => h.host.ownedTree.value === true || undefined);
+
+        // 子会话自己没有归属，树根有：为真。
+        await h.host.open(ownedChild);
+        await until("读到子会话没有归属", () => h.host.owner.value === null || undefined);
+        await until("子会话按树根算为真", () => h.host.ownedTree.value === true || undefined);
+
+        await h.host.open(plainId);
+        await until("普通会话读到没有归属", () => h.host.owner.value === null || undefined);
+        await until("普通会话为假", () => h.host.ownedTree.value === false || undefined);
+        await h.host.open(plainChild);
+        await until("普通子会话读到没有归属", () => h.host.owner.value === null && h.ctx().session?.id === plainChild || undefined);
+        await until("普通子会话为假", () => h.host.ownedTree.value === false || undefined);
+
+        // 已知是子会话（它的父会话载入时读到了后代）：祖先链还在路上时是 "pending"，资源管理器先不列；读到后按树根定。
+        let release!: () => void;
+        let gate: Promise<void> | null = null;
+        // 不让会话头标子会话：判断只能来自父会话载入时读到的后代（`noteChildren`），否则会话头一读完就知道了，看不出后代那条路。
+        const gated = await harness(w, {owners: await ownersFor(w, {lyra: {name: "星璃"}}, new Set(), {value: null}, false), remote: Object.create(client, {ancestors: {value: async (input: Parameters<typeof client.ancestors>[0]) => {
+            await gate;
+            return client.ancestors(input);
+        }}})});
+        for (const [parent, child, expected] of [[ownedId, ownedChild, true], [plainId, plainChild, false]] as const) {
+            await gated.host.open(parent);
+            await until("读到后代", () => gated.host.subagents.data.value.tree.has(child) || undefined);
+            gate = new Promise<void>((resolve) => (release = resolve));
+            const opening = gated.host.open(child);
+            await until("子会话载入中、祖先还没读到", () => gated.host.ownedTree.value === "pending" || undefined);
+            release();
+            await opening;
+            await until("读到祖先后按树根定", () => gated.host.ownedTree.value === expected || undefined);
+            gate = null;
+        }
+        // 不知道是子会话的（树根、或父会话还没载入过）祖先没读到时仍是 undefined：先列，不先藏。
+        gate = new Promise<void>((resolve) => (release = resolve));
+        const rootOpening = gated.host.open(plainId);
+        await until("树根载入中", () => gated.ctx().availability.status === "loading" || undefined);
+        expect(gated.host.ownedTree.value).toBeUndefined();
+        release();
+        await rootOpening;
+        await until("树根读到后为假", () => gated.host.ownedTree.value === false || undefined);
+        gate = null;
+
+        // 会话头读不到：归属没读到，祖先链是另一次读取。这个会话是树根没有祖先，所以仍然只能是 undefined。
+        const unreadable = await harness(w, {owners: await ownersFor(w, {}, new Set([ownedId]))});
+        await unreadable.host.open(ownedId);
+        await until("打开失败", () => unreadable.ctx().availability.status !== "loading" || undefined);
+        expect(unreadable.host.owner.value).toBeUndefined();
+        expect(unreadable.host.ownedTree.value).toBeUndefined();
+
+        // 归属读到了是没有，但祖先链读失败：不知道树根有没有归属，不能报“没有”（子会话的树根可能有归属）。
+        const reported: string[] = [];
+        const noAncestors = await harness(w, {owners: await ownersFor(w), remote: Object.create(client, {ancestors: {value: async () => ({ok: false, code: "unavailable"})}}), report: (code) => void reported.push(code)});
+        await noAncestors.host.open(plainChild);
+        await until("读到没有归属", () => noAncestors.host.owner.value === null || undefined);
+        await until("会话载入完", () => noAncestors.ctx().availability.status === "ready" || undefined);
+        expect(reported).toContain("conversation-ancestors-failed");
+        expect(noAncestors.host.ownedTree.value).toBeUndefined();
+
+        // 子会话的会话头读不到，祖先链仍然读得到树根的归属：为真，不必等自己的归属。
+        const blind = await harness(w, {owners: await ownersFor(w, {}, new Set([ownedChild]))});
+        await blind.host.open(ownedChild);
+        await until("按祖先算为真", () => blind.host.ownedTree.value === true || undefined);
+        expect(blind.host.owner.value).toBeUndefined();
     });
 
     test("同一个宿主在 bot 主对话与普通会话之间切换：档位、命令白名单、新建跟着变；顶栏写归属插件给的身份；有归属的也写最近的会话，恢复照常打开", async () => {
@@ -4413,6 +4794,7 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
                 return () => gate.resolve();
             },
             failSnapshot: (n: number, code: string) => void failures.set(n, code),
+            snapshotCount: () => snapshots,
             reached: (n: number) => reached.has(n),
             answered: (n: number) => answered.has(n),
             holdWrites() {
@@ -4721,6 +5103,65 @@ describe("别处嵌的审批模式控件（conversation.md 输出 67）", () => 
         expect(await window.reconnect()).toMatchObject({ok: true});
         await until("重取后跟上", () => c.state.value.value === "yolo");
     });
+
+    test("重连兜底（conversation.md 输出 49）：断线期间丢了清空的受理帧，重取读到空闲就清掉“停止并清空”的标记；之后别的窗口发起的清空不还话。运行中重连不清", async () => {
+        const w = await world();
+        const {client} = await w.window("ac-clearing-resync");
+        const s = steered(client);
+        // 订阅合同里的 onResync 回调，直接触发：真断线会让还没回包的 abort 失败，那条路的标记本来就收掉了，测不到兜底。
+        const resync = (): void => s.followed().at(-1)!.options!.onResync!();
+        const h = await harness(w, {remote: s.client});
+        expect(await h.host.create(GATED_PROFILE)).not.toBeNull();
+        const id = h.host.sessionId.value!;
+        const words = [{text: "补充一句", delivery: "steer"}, {text: "稍后再发", delivery: "followup"}] as const;
+        // 运行停在不听取消信号的工具里：清空要等放行才收口，重连时服务端一定还在“停止进行中”。
+        const startRun = async (): Promise<NonNullable<typeof toolGate>> => {
+            const hold = newToolGate();
+            // 只写一条脚本：工具放行后运行是被停掉的，不会有第二次请求；多写的一条会留给下一次运行。
+            endpoint.script({tools: [{tool: "gate"}]});
+            h.host.act({type: "composer.submit", text: "开始", delivery: "prompt"});
+            await hold.reached;
+            for (const item of words) h.host.act({type: "composer.submit", text: item.text, delivery: item.delivery});
+            await until("都排上", () => h.ctx().composer.queued.length === words.length);
+            return hold;
+        };
+
+        // 点了清空、运行停在工具里时重连：服务端还在停止中，重取读到的不是空闲，标记留着，收口后话照常还回输入框。
+        const first = await startRun();
+        h.host.act({type: "composer.stop", clearQueue: true});
+        // 同一条连接上按先后处理：这次快照回来时 `abort` 已在服务端受理。
+        await client.snapshot({sessionId: id});
+        const before = s.snapshotCount();
+        resync();
+        await until("重取读完（运行还在）", () => s.answered(before + 1) || undefined);
+        expect(h.ctx().run.status).not.toBe("idle");
+        first.release();
+        await idle(h);
+        await until("话回到输入框", () => h.ctx().composer.draft.text === "补充一句\n稍后再发");
+
+        h.host.act({type: "composer.draftChanged", text: ""});
+        // 再点一次清空，但收口批的帧全丢了，直到重连：标记没被受理帧收掉，重取读到空闲后清掉。
+        const second = await startRun();
+        s.holdFrames();
+        h.host.act({type: "composer.stop", clearQueue: true});
+        second.release();
+        await until("服务端已收口", async () => (await w.service.session(id).snapshot()).status.state === "idle");
+        s.dropFrames();
+        const again = s.snapshotCount();
+        resync();
+        await until("重取读完（已空闲）", () => s.answered(again + 1) || undefined);
+        await idle(h);
+
+        // 标记已清：别的窗口发起的清空（直接在内核上）不再被当成本窗口点的，草稿不动。
+        h.host.act({type: "composer.draftChanged", text: ""});
+        const third = await startRun();
+        const stopping = w.service.session(id).abort({commandId: crypto.randomUUID()});
+        third.release();
+        expect(await stopping).toMatchObject({ok: true, value: {aborted: true}});
+        await idle(h);
+        await until("列表清空", () => h.ctx().composer.queued.length === 0);
+        expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
 
     test("重取晚到的旧快照不盖帧带来的新值", async () => {
         const w = await world();

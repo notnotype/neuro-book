@@ -37,8 +37,11 @@ export type ConversationPageResult =
     | {readonly ok: false; readonly code: string};
 
 export interface ExplorerConversationSource {
-    /** 开着的对话，当前的排第一。响应式：在 `computed` 里读会随它变。 */
-    open(): ReadonlyArray<{readonly sessionId: string; readonly current: boolean}>;
+    /**
+     * 开着的对话，当前的排第一。响应式：在 `computed` 里读会随它变。`pending` 为真的是归属还没判出来的（已知是子会话、祖先还没读到）：
+     * 先不列，读到之后它要么从这里去掉（有归属的会话树），要么不再带 `pending`（普通会话的子会话）；当前对话是它时，跟随等它定下来。
+     */
+    open(): ReadonlyArray<{readonly sessionId: string; readonly current: boolean; readonly pending?: true}>;
     /** 一批会话，或按 `ids` 取摘要；`nextCursor` 为 null 是到底了。不抛错，失败交回码。 */
     page(input: ConversationPageInput): Promise<ConversationPageResult>;
     /** 会话列表里看得到的内容变了就调 `listener`；交回退订。 */

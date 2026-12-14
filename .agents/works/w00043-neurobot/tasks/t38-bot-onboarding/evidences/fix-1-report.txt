@@ -1,0 +1,53 @@
+w00043 t38 第一轮实现审查修正 报告（coder，2026-12-14）
+worktree .worktree/w00043-t38，分支 w00043-t38/onboarding，起点 6e46f848c，终点 17bd62d98（共 17 个提交）
+
+== 提交（每项） ==
+F1   26b84f19f  nb-story qa.e2e.ts 轮摘要改“过程 · 1 次操作 · 2 次模型调用”；全仓搜“次请求/调用了/已调用”在 e2e 与测试里无其它残留
+F3+F4+F8 0d56a5e32  AgentConversationView.welcomeBlocked、AgentWelcome.vue/.md（起手式不可点范围、说明文字、淡入淡出）
+F2/F3/F4 用例 d5b808038  AgentConversationView.dom.test.ts 四条新用例（目录晚到的角色行、bot 档说明、load-error、unselected/empty 仍可点）
+F2   c4251346b  session-host.ts：profileName 目录没读到时为空串（不再回落成 key）；session-host.test.ts 新用例；types.ts 注释
+F5+F6 d734aa433  .acv-role 可收缩、单行省略、:title 全名；Lab 新场景 role-row-long，role-row-en 改用“通用助手”；lab-agent-ui.e2e.ts 新用例
+F7   db3f5130c  bots-chat.e2e.ts 第一屏用例自建 bot、等三条起手式再点第一条、不依赖前面用例
+F9   4a825fd44  ModelRow 的“缺上下文窗口”换成 nb-ui Button xs accent（24px、带图标），ProvidersPage 保存后焦点回这一行的启用开关；dom 测试
+F9 文档 085e4e388  CHANGELOG [Unreleased] 对应条目补充
+F10a f35a9bedf  AddProviderDialog：端口小字移出 label，aria-describedby 挂回；dom 测试
+F10b 03f2ec8f9  agent/web/plugin.ts owned 注释与代码对上
+F10c+F10d b86bd31ca  en-US 子代理卡片计数与审批提示（agent 与 nb-agent-ui 两处 locale，locales.test.ts 的 LEGACY 表同步）改“操作”；ContactCover 中文正文名字后多余空格去掉，补用例
+F10c 补 17bd62d98  SubagentsEntry.dom.test.ts 的计数断言跟着“次操作”（test:affected 抓到）
+B-1  d5b851787  bots.test.ts：两个岗位都断言系统块含 <role>、不含任何起手式文字，不再比 VERSION
+B-2  e2f707253  nb-models sources.test.ts：“验收 9 的原句”一条用例（qwen3:8b 带 max_model_len 32768、llama3.2:3b、gemma3:4b；无密钥空白本机加入；只启用 qwen；角色绑定不变；改 auth 后 Authorization Bearer）
+B-5  21bede8a7  bots.ts rank 同时核对 preset.plugin === BOTS_PLUGIN 与 id；未补专门用例（构造别的插件同 id 预设成本高于收益）
+B-6  75d39dd93  BRAND.md 只留“助手”预设头像（圆角对话气泡里三个点，NeuroBook 自绘）与“相处方式”人设模板；归属仍待开发者确认
+
+== F3 核实结论（availability 在产品里的实际取值） ==
+- 真实宿主（agent 插件 session-host）只发 loading、load-error、archived、profile-unavailable、ready 五种；unselected 与 empty 只来自 Lab 与别的宿主。
+- 没选会话：产品里没有会话档第一屏（无会话时不画对话视图的第一屏）；Lab 的 no-session/welcome-first 是 unselected 或 empty，改后仍可点，与改动前一致。
+- 新会话：创建期间是 loading（不画第一屏起手式），建好后是 ready；没有任何服务商时是 profile-unavailable，起手式变灰、标题行换成“添加服务商”恢复按钮，与 Spec 验收 58 一致。有服务商时 ready，可点。
+- 回归点：改动前 load-error 时起手式也可点；改后 load-error 不可点、不出恢复按钮（只留一个重试按钮），悬停无理由时回落到起手式原文。恢复按钮只在 profile-unavailable、archived 出（处理意见 F3 的要求）。
+- 结论：产品里会话档在 ready 之外变灰的只有 profile-unavailable、archived、load-error；其中前两者是 Spec 要求，load-error 是处理意见要求的收窄（输入框同样只读）。
+
+== 验证 ==
+- 类型检查：nb-agent-ui、nb-models、nb-story、neuro-book 均通过（日志 /tmp/w00043-t38/fix1-tc-*.txt）。
+- bun run test:affected（/tmp/w00043-t38/fix1-affected.txt）：本次改动相关全过。无关失败：sdk.test.ts “SDK 的导出面”2 条（Link 缺失）在 master 上同样失败，原有；nb-site 的 library 与 SurveyResults dom 测试高负载下偶发超时，单独重跑通过。
+- 单测：nb-agent-ui dom（vitest）、session-host.test.ts、bots.test.ts、nb-models sources.test.ts、ProvidersPage.dom.test.ts、AddProviderDialog.dom.test.ts、ContactCover.dom.test.ts 新增与既有用例通过。
+- e2e（跑前负载均低于 14）：bots-chat.e2e.ts + models.e2e.ts + lab-agent-ui.e2e.ts 111 通过（/tmp/w00043-t38/fix1-e2e.txt）；nb-story qa.e2e.ts 14 通过（fix1-e2e-story.txt）。
+
+== 变异检查 ==
+- F5：删掉 .acv-role 的 min-width:0、overflow、text-overflow、white-space 四行，重建后只跑“角色行：很长的岗位名…”：失败于 expect(measured).toEqual({ellipsized:true, headOverflows:false, ...})（/tmp/w00043-t38/fix1-e2e-mut.txt）；已 git checkout 恢复，工作区干净。
+- 其它关键断言（load-error 不可点、unselected/empty 仍可点、角色行目录晚到、profileName 空串、aria-describedby、焦点回行）在上一阶段随用例编写时先写失败再实现；B-1 的“不含起手式文字”断言同理。
+
+== 开发服务走查（亮色，截图在主工作区 .local/agent/shots/） ==
+- 20261214T140742Z（390x800）与 20261214T140811Z（1100x800）：AgentConversationView 的 bot-welcome、bot-welcome-unavailable、bot-welcome-no-starters、role-row-bot、role-row-long。确认：可点时说明为“和星璃说点什么，或点一条试试”；不可点时“和星璃说点什么”，标题行右侧是“添加服务商”；长名字单行省略、模型标签与右端操作条完整。
+- 20261214T140910Z（1100 宽，ProvidersPage 选火山方舟）：“缺上下文窗口”是蓝色强调色带图标的按钮，高 24px。
+- 390 宽用自写 playwright 探针（/tmp/w00043-t38/probe/）：providers-narrow 选火山方舟，按钮 24px 高、不溢出（模型 id 被截断为 doubao-er，属原有行为）；点开后弹出“编辑模型”窗口，焦点在“上下文窗口”输入框。
+- 真实开发服务上补窗口值 32000 并保存：按钮消失，document.activeElement 是该行（doubao-embedding）的 role=switch 按钮。
+- F8 的淡入淡出在开发服务上没有逐帧录制，只由 dom 测试（切换前后的元素）与代码审阅覆盖；未验证实际帧效果。
+
+== 与计划、Spec、处理意见不一致处 ==
+1. models/service.md 验收 9 写“四个角色”，实现有 5 个内置角色；B-2 用例改断言“角色绑定全部不变”（全为 null）而不是数 4 个。Spec 需主会话订正。
+2. F8 处理意见写“减弱动效时退回”：按 nb-ui design-language，只改 opacity 的淡入淡出在减弱动效下保留，故没有退回。如开发者要求退回，需改 AgentWelcome.vue 的 acv-welcome-fade。
+3. Spec 验收 58“标题行右边是 availability.actions 的按钮”不适用 load-error（该状态只画重试，已有）；起手式不可点范围由 Spec 正文“与输入框只读同一条件”落成 profile-unavailable、archived、load-error 三种。建议 Spec 写明。
+4. B-5 无新用例；B-6 归属待开发者确认。
+
+== 残留进程 ==
+我起的开发服务已 nbdev dev stop；e2e 与等待循环均已结束。ps 里还有 11:08 起的 nbdev（dev-panel cli）与 w00043-t38-drafts 里的进程，不是我起的（主会话的面板与草稿 worktree）。

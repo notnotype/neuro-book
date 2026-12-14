@@ -10,7 +10,7 @@
 | `parts/` | 各区域共用的零件：回复正文 `AgentMarkdown`、带本包文字的代码块 `AgentCodeBlock`、渲染出错的兜底。卡片、步骤行与原图预览对话框在 nb-ui（`CollapsibleCard`、`CollapsibleRow`、`ImagePreviewDialog`） |
 | `stream/` | 消息流：轮次、轮次块与其中的思维链块、工具与文字两种步骤行、用户消息、投递提示、消息操作、轮末改动文件、原始视图 |
 | `tools/` | 工具详情：通用详情（没有专用组件时画登记项给的 diff）、命令、文件内容、任务清单 |
-| `composer/` | 输入框：工具栏、模型与思考档位的下拉、排队消息、注入编辑器的句柄 `use-editor-handle.ts` |
+| `composer/` | 输入框：工具栏、模型与思考档位的下拉、待发消息列表、注入编辑器的句柄 `use-editor-handle.ts` |
 | `fallback/` | 宿主没有注入渲染组件时的缺省实现：纯文字 Markdown、纯文字消息、普通文本框 |
 
 后续切片按区域加目录，例如顶栏和状态栏、待处理区、面板与弹窗各成一组。

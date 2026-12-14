@@ -20,11 +20,11 @@ describe("恢复方式 nbook.agent/resumeMode（输出 47）", () => {
         expect(Value.Check(declaration.schema, "other")).toBe(false);
     });
 
-    test("放在“运行可靠性”分区，三项写作“合并一起发”“保留原插话与排队”“按排队顺序”", () => {
+    test("放在“运行可靠性”分区，三项写作“合并一起发”“保留原补充说明与稍后发送”“按先后逐条发送”", () => {
         expect(declaration.section).toBe(RUN_GUARDS_SECTION);
         expect(zhCN.settingsSections.reliability.title).toBe("运行可靠性");
         const completed = completeSettingDeclaration({plugin: "nbook.agent", id: key, declaration}) as {choices: {value: string; title: {key: string}}[]};
         const titles = completed.choices.map((choice) => choice.title.key.replace(/^nbook\.agent:/, "").split(".").reduce<unknown>((node, part) => (node as Record<string, unknown>)[part], zhCN));
-        expect(titles).toEqual(["合并一起发", "保留原插话与排队", "按排队顺序"]);
+        expect(titles).toEqual(["合并一起发", "保留原补充说明与稍后发送", "按先后逐条发送"]);
     });
 });

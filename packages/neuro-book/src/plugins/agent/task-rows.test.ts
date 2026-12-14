@@ -268,7 +268,7 @@ describe("会话的行（sessions.md 输出 30）", () => {
         expect(group.waiting).toBe(true);
     });
 
-    test("根会话在跑时一行组头，按运行定址；从清单停下后变成“有留着的话等你放行”、不可停，旧行的键得 row-gone；在跑的工作不报留着的话", async () => {
+    test("根会话在跑时一行组头，按运行定址；从清单停下后变成“有暂停的待发消息等你放行”、不可停，旧行的键得 row-gone；在跑的工作不报留着的话", async () => {
         const {w, parent, tasks} = await open();
         const request = endpoint.hold();
         const sent = await parent.send({commandId: cid(), input: {text: "写一段"}});
@@ -345,7 +345,7 @@ describe("会话的行（sessions.md 输出 30）", () => {
         expect(group.head).toBeNull();
         expect(group.rows[0]).toMatchObject({kind: "nbook.agent.subsession", kindLabel: agentText("tasks.kind.subsession"), state: "running", foreground: true, stoppable: true, open: {command: FOCUS, args: {sessionId: child}}});
         expect(group.rows[0]!.key).toContain(`session:${child}:${sent.value.runId}`);
-        // 停下之前排一句：停下后它成了留着的话，子会话这一行随之变成“有留着的话等你放行”、不可停。
+        // 停下之前排一句：停下后它成了暂停的待发消息，子会话这一行随之变成“有暂停的待发消息等你放行”、不可停。
         expect((await w.service.session(child).enqueue({commandId: cid(), input: {text: "顺便查邮戳"}, mode: "followup"})).ok).toBe(true);
         expect(ok(await tasks.stop({key: keyOf(group.rows[0]!)}))).toEqual({outcome: "accepted"});
         request.release();

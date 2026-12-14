@@ -503,7 +503,7 @@ async function queue(page: Page, text: string): Promise<void> {
 
 const queuedHead = (page: Page) => page.locator("[data-queued-head]");
 
-test("验收 5：服务端在运行中重启：重新加载后回到这个会话，显示中断的样子，排着的话显示已暂停；回车先接着跑中断的那一轮，再发出排着的话", async ({page}) => {
+test("验收 5：服务端在运行中重启：重新加载后回到这个会话，显示中断的样子，待发消息显示已暂停；回车先接着跑中断的那一轮，再发出待发消息", async ({page}) => {
     await openConversation(page);
     await newAgentSession(page);
     await control("/hold");
@@ -521,8 +521,8 @@ test("验收 5：服务端在运行中重启：重新加载后回到这个会话
     await expect(page.getByText("写一章", {exact: true})).toBeVisible();
     const resume = page.locator("[data-composer-action='resume']");
     await expect(resume).toBeVisible();
-    await expect(queuedHead(page)).toContainText("已暂停 1 条");
-    await expect(input(page).locator("[data-placeholder]").first()).toHaveAttribute("data-placeholder", /上次运行已中断，排队的话已暂停/u);
+    await expect(queuedHead(page)).toContainText("已暂停 1 条待发消息");
+    await expect(input(page).locator("[data-placeholder]").first()).toHaveAttribute("data-placeholder", /上次运行已中断，待发消息已暂停/u);
     // 接着跑的那次挂住：放行排着的话（第二步）时运行还在跑，排着的话进这次运行。
     await control("/hold");
     await script("接着写完了", "这一段也加好了");
@@ -539,7 +539,7 @@ test("验收 5：服务端在运行中重启：重新加载后回到这个会话
     await expect(resume).toHaveCount(0);
 });
 
-test("验收 8：运行中排两条、点停止，两条显示已暂停；写一句回车，合成的一条先跑；停止键旁的箭头“停止并清空排队”清掉排着的话", async ({page}) => {
+test("验收 8：运行中排两条、点停止，两条显示已暂停；写一句回车，合成的一条先跑；停止键旁的箭头“停止并清空待发消息”清掉待发消息", async ({page}) => {
     await openConversation(page);
     await newAgentSession(page);
     await control("/hold");
@@ -551,9 +551,11 @@ test("验收 8：运行中排两条、点停止，两条显示已暂停；写一
     await expect(page.locator("li[data-queued]")).toHaveCount(2);
     await page.locator("[data-composer-action='stop']").click();
     await control("/hold/release");
-    await expect(queuedHead(page)).toContainText("已暂停 2 条");
+    await expect(queuedHead(page)).toContainText("已暂停 2 条待发消息");
     await expect(queuedHead(page)).toContainText("你停止了这一轮");
     await expect(page.locator("li[data-queued][data-held='true']")).toHaveCount(2);
+    // 被停止的一轮只在末尾写一处“已停止”，角色行不重复（ui/agent-conversation-view 验收 54）。
+    await expect(page.getByText("已停止", {exact: true})).toHaveCount(1);
 
     await script("三句一起处理了");
     await send(page, "新的一句");
@@ -571,11 +573,13 @@ test("验收 8：运行中排两条、点停止，两条显示已暂停；写一
     await queue(page, "要清掉的");
     await expect(page.locator("li[data-queued]")).toHaveCount(1);
     await page.locator("[data-composer-action='stop-more']").click();
-    await page.getByRole("menuitem", {name: "停止并清空排队（1 条）"}).click();
+    await page.getByRole("menuitem", {name: "停止并清空待发消息（1 条）"}).click();
     await expect(input(page)).toBeFocused();
     await control("/hold/release");
     await expect(page.locator("[data-composer-action='stop']")).toHaveCount(0);
     await expect(page.locator("li[data-queued]")).toHaveCount(0);
+    // 清掉的话回到输入框（agent/conversation.md 输出 49、验收 25）：话在内核收口时才被清，输入框随那一帧得到文字。
+    await expect(input(page)).toContainText("要清掉的");
 });
 
 /**
