@@ -1,0 +1,25 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00043-neurobot",
+    "taskId": "t38-bot-onboarding",
+    "artifactId": "review",
+    "answerId": "20261214T105810770Z-41e983d3",
+    "artifactVersion": 1,
+    "contentHash": "da14c5c5fd9affc7a5ec723b518ad87cb229c1182336e8431eeedfa81249c680",
+    "submittedAt": "2026-12-14T10:58:09.020Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "bot-usage-line": "keep",
+        "bot-model-badge": "keep",
+        "bot-role-row": "profile",
+        "helper-avatar": "bubble",
+        "turn-requests": "rename"
+    },
+    "comments": {
+        "turn-requests": "文案专业一点\n"
+    },
+    "note": null
+}
