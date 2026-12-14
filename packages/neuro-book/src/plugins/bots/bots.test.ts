@@ -2850,7 +2850,7 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
             expect(general?.referencedExtensions).toEqual(companion?.referencedExtensions);
         });
 
-        test("bots 输出 31：星璃与通用助手各声明三条起手式（只有中文）；给星璃加起手式没有换提示词，岗位 VERSION 仍是 4", async () => {
+        test("bots 输出 31：星璃与通用助手各声明三条起手式（只有中文）；起手式是声明里的数据，不进系统块", async () => {
             const {w} = await botWith({});
             const profiles = w.service.profiles();
             const starters = (key: string) => profiles.find((profile) => profile.key === key)?.starters;
@@ -2864,10 +2864,14 @@ describe("人设与常驻记忆（docs/specs/bots/memory.md 输出 5–9、验�
                 {icon: "i-lucide-compass", text: "我想了解一个我不熟悉的领域，先帮我列一份入门路线。"},
                 {icon: "i-lucide-mail", text: "帮我起草一封语气得体的邮件，我告诉你要说什么。"},
             ]);
-            const created = await w.service.create({profile: COMPANION_PROFILE});
-            if (!created.ok) throw new Error(created.code);
-            const manifest = ((await created.value.log({afterSeq: 0, limit: 5000})).events.find((event) => event.type === "profileChanged")?.data as {manifest: Array<{id: string; version: string}>}).manifest;
-            expect(manifest.find((item) => item.id === COMPANION_PROFILE)?.version).toBe("4");
+            // 起手式只给第一屏，不是提示词的一部分：两个岗位的系统块里一句都不出现（改提示词文字要升岗位 VERSION，这里不锁数字）。
+            for (const profile of [COMPANION_PROFILE, GENERAL_PROFILE]) {
+                const created = await w.service.create({profile});
+                if (!created.ok) throw new Error(created.code);
+                const system = await systemOf(created.value);
+                expect(system).toContain("<role>");
+                for (const starter of starters(profile) ?? []) expect(system, starter.text).not.toContain(starter.text);
+            }
         });
 
         test("bots 输出 30、验收 15（岗位部分）：系统块不自称写作助手、没有写作的词；没有主项目与有主项目各一种 ROLE；规矩节（addresses）在；星璃的系统块没有受影响；没有 slot-unplaced", async () => {
