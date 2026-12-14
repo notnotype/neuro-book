@@ -1,0 +1,130 @@
+t39 草稿 3 的探针：真实内核（createTestSession）。2026-12-14，从 packages/nb-agent-ui 目录用 bun test 运行 /tmp/t39-d3 下的文件（跑完已删，脚本附在末尾）。
+
+== 探针 3：停止并清空时，收口批里的帧顺序与 abort 结果（对应设计审查 F1、F3、F4）==
+订阅里依次收到（abort 之前先排了一条补充说明与一条稍后发送，工具还在跑）：
+  status:aborting
+  log:toolResult
+  log:turnEnded/aborted
+  log:runEnded/aborted
+  log:inputRemoved/aborted（两条，data 里没有 by：用户停的，byField 对用户不写）
+  log:inputRemoved/aborted
+  log:commandAccepted
+  log:wakeGate
+  status:idle
+  RESULT {"ok":true,"value":{"aborted":true},"seq":23}
+结论：
+- 被清的话以 `inputRemoved{reason:"aborted"}` 一条一条到达，按缓冲区顺序，都在同一批的 `commandAccepted` 之前、状态帧 `idle` 之前；`inputRemoved` 的 data 对用户没有 `by`。
+- “帧先于 abort 结果”只是进程内观察（同一个事件循环）：产品里帧走订阅、结果走 RPC 响应，两者的先后没有合同保证（F3），所以计划不依赖它；还话只看帧里的 `inputRemoved`，结果只用来判“这次点击有没有停下运行”。
+
+== 探针 4：先 keepQueue 停、再不带 keepQueue 停（对应 F1）。沿用审查者的 /tmp/w00043-design/scratch/t39/double.test.ts，在当前 master 上重跑 ==
+a1 {"ok":true,"value":{"aborted":true},"seq":20}  a2 {"ok":true,"value":{"aborted":true},"seq":21}
+queue after: [["插话A","held"]]
+结论：与审查报告一致。第二次停止（要清空）也得 aborted:true，但收口批用的是第一次的 keep=true，一条都没清；这是内核合同（runtime.md 输出 30“以先受理的为准”）如实执行的结果，不是实现偏差，所以修法是改内核合同（K1 片），不是在界面上绕。
+
+== 探针 5：崩溃恢复补写的收口批的时间戳（对应 F5）==
+做法：用 nb-harness 现成的崩溃夹具 tests/kernel/fixtures/crash-session.ts（in-tool：子进程停在工具执行中，父进程 kill -9），父进程用自己的 TestClock、先推进 600000 毫秒再 `createTestSession({store, open, clock})` 重开。子进程里的时钟没动，所有崩溃前的事件 at 都是 +0。
+重开后路径上的事件（at 以起点为 0）：
+  1 sessionCreated +0
+  5 runStarted +0
+  7 turnStarted +0
+  8 input +0
+  12 toolsAnnounced +0
+  13 modelStarted +0
+  14 assistant +0
+  15 toolStarted +0
+  17 toolResult +600000
+  18 toolResult +600000
+  19 turnEnded +600000
+  20 runEnded +600000 {"reason":"interrupted"}
+session 级事件：16 profileChanged +600000（重开时的重新装配，不在路径上）、21 wakeGate +600000、22 inputHeld +600000。
+结论：
+- 恢复批（未配对的 toolResult、turnEnded、runEnded、wakeGate、inputHeld）整批都是重开那一刻；崩溃前最后一个路径事件是 +0。S4 里“中断收口取运行内时间戳严格早于 `runEnded` 的最后一个路径事件”在这条路径上取到 +0，对。
+- 重开时还会写一条 session 级 `profileChanged`（也是重开那一刻）：取点只看路径事件，不看 session 级事件，否则取到重开时刻。跟帧与按路径重建两路要一致，也要求只看路径事件（路径重建拿不到 session 级事件）。
+- 夹具崩溃不需要新造：control.test.ts 的“崩溃与恢复”已有 `crash()` 辅助，S4 的崩溃用例照那个写。审查报告说“造不出”是没读到这个夹具。
+
+== 探针 6：优雅关闭（closeSession）后重开的收口批时间戳（对应 F5 第 2 点）==
+工具执行中推进 120000 毫秒再 `session.reopen()`：
+  toolStarted +0、toolResult +120000、turnEnded +120000、runEnded +120000
+结论：优雅关闭的 `runEnded` 是关闭那一刻，工具等待的 120 秒本来是运行自己的时间。S4 按“严格早于收口批”的统一规则取点时，优雅关闭路径会把这 120 秒也当空档扣掉（用时偏小）；两条路径在日志里分不出来（reason 都是 interrupted），取统一规则，写进已知限制：被中断的运行在最后一个事件之后的那段时间不计入用时。
+
+---- 脚本 order.test.ts ----
+import {test} from "bun:test";
+import {createTestSession} from "/home/notnotype/CodeRepository/neuro-book/packages/nb-harness/src/kernel/testing/index.ts";
+
+let n = 0;
+const id = () => `o-${++n}`;
+
+test("stop-and-clear: order of frames in the settle batch and the abort result", async () => {
+    let started!: () => void;
+    const running = new Promise<void>((r) => (started = r));
+    let open!: () => void;
+    const released = new Promise<void>((r) => (open = r));
+    await using session = await createTestSession({tools: [{id: "lab.block", execute: async () => { started(); await released; return "好了"; }}]});
+    const order: string[] = [];
+    session.raw.subscribe((frame: any) => {
+        if (frame.type === "log") order.push(`log:${frame.event.type}${frame.event.data?.reason ? "/" + frame.event.data.reason : ""}${frame.event.type === "inputRemoved" ? "/by=" + JSON.stringify(frame.event.data.by) : ""}`);
+        else if (frame.type === "status") order.push(`status:${frame.status.state}`);
+    });
+    session.model.script({tools: [{tool: "lab.block"}]}, "收尾");
+    const sent = await session.raw.send({commandId: id(), input: {text: "第一句"}});
+    if (!sent.ok || sent.value.runId === null) throw new Error("send");
+    await running;
+    await session.raw.enqueue({commandId: id(), input: {text: "插话A"}, mode: "steer"});
+    await session.raw.enqueue({commandId: id(), input: {text: "排队B"}, mode: "followup"});
+    order.length = 0;
+    const aborting = session.raw.abort({commandId: id()});
+    open();
+    const res = await aborting;
+    order.push(`RESULT ${JSON.stringify(res)}`);
+    await session.raw.waitRun(sent.value.runId);
+    await new Promise((r) => setTimeout(r, 100));
+    console.log(order.join("\n"));
+});
+
+---- 脚本 crash.test.ts ----
+import {test} from "bun:test";
+import {mkdtempSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {createTestSession} from "/home/notnotype/CodeRepository/neuro-book/packages/nb-harness/src/kernel/testing/index.ts";
+import {createTestClock} from "/home/notnotype/CodeRepository/neuro-book/packages/nb-harness/src/kernel/testing/clock.ts";
+
+const fixture = "/home/notnotype/CodeRepository/neuro-book/packages/nb-harness/tests/kernel/fixtures/crash-session.ts";
+
+async function crash(mode: string) {
+    const dir = mkdtempSync(join(tmpdir(), "t39-crash-"));
+    const child = Bun.spawn(["bun", fixture, dir, mode], {stdout: "pipe", stderr: "inherit"});
+    try {
+        const reader = child.stdout.getReader();
+        let text = "";
+        while (!text.includes("\n")) { const {value, done} = await reader.read(); if (done) throw new Error("child exited"); text += new TextDecoder().decode(value); }
+        const [, sessionId] = text.trim().split(" ");
+        return {store: {root: dir}, open: sessionId!, dir};
+    } finally { child.kill(9); await child.exited; }
+}
+
+test("crash recovery: timestamps of the recovery batch", async () => {
+    const crashed = await crash("in-tool");
+    const clock = createTestClock();
+    await clock.advance(600_000);
+    await using session = await createTestSession({store: crashed.store, open: crashed.open, clock, tools: [{id: "lab.block", execute: () => "x"}, {id: "lab.never", execute: () => "y"}]});
+    const events = await session.raw.path();
+    const base = Date.UTC(2026, 0, 1);
+    console.log(events.map((e: any) => `${e.seq} ${e.type} +${e.at - base}${e.type === "runEnded" ? " " + JSON.stringify(e.data) : ""}`).join("\n"));
+    const log = (await session.raw.log({afterSeq: 0, limit: 2000})).events;
+    console.log("session-scope:", log.filter((e: any) => e.scope === "session").map((e: any) => `${e.seq} ${e.type} +${e.at - base}`).join("; "));
+});
+
+test("graceful reopen: timestamps of the closing batch", async () => {
+    const clock = createTestClock();
+    let started!: () => void; const running = new Promise<void>((r) => (started = r));
+    await using session = await createTestSession({clock, tools: [{id: "lab.block", execute: (_a: any, ctx: any) => { started(); return new Promise<string>((_r, rej) => ctx.signal.addEventListener("abort", () => rej(new Error("aborted")), {once: true})); }}]});
+    session.model.script({tools: [{tool: "lab.block"}]}, "接着");
+    void session.raw.send({commandId: "s1", input: {text: "问"}});
+    await running;
+    await clock.advance(120_000);
+    await session.reopen();
+    const base = Date.UTC(2026, 0, 1);
+    const events = await session.raw.path();
+    console.log("GRACEFUL\n" + events.map((e: any) => `${e.seq} ${e.type} +${e.at - base}`).join("\n"));
+});

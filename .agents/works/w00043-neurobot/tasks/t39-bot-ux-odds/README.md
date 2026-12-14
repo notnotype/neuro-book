@@ -22,6 +22,8 @@ updated: 2026-12-12
 1. 叫法：补充说明不变；Ctrl+回车发的、等这一轮结束才发的改叫“稍后发送”；两种合起来叫“待发消息”（例如“已暂停 2 条待发消息”）。只改文案。
 2. 资源管理器会话视图的“开着的”不列 bot 的主对话与它派的子会话，与“全部”一致（主会话按推荐定：主对话有自己的入口，只在来源上过滤，可逆）。
 
+2026-12-14：计划草稿 2 已按上面的决定写成，前后端各一位 Sonnet 做了设计审查（十条，[evidences/design-review.txt](evidences/design-review.txt)），主会话的处理意见见 [evidences/design-review-disposition.txt](evidences/design-review-disposition.txt)。计划草稿 3 按处理意见改完：新增内核一片 S0（先停止后停止并清空时按清空处理，改 `harness/runtime.md` 输出 30），S3 改成按 `inputRemoved` 帧还话，S4 的取点与崩溃用例、S5 的归属判断与跟随都按审查改；新的真实内核探针见 [evidences/draft3-probes.txt](evidences/draft3-probes.txt)。待确认：无。
+
 ## 下一步
 
-按上面的决定改成计划草稿 2，然后前后端各一位 Sonnet 做设计审查。
+主会话接受计划草稿 3（2026-12-14），不再交第二轮设计审查，实现审查时一并核对（S0 与 S3 用快速审查）。先在主工作区改 Spec（标 planned），再开分支 `w00043-t39/ux-odds` 从 S0 做起。
