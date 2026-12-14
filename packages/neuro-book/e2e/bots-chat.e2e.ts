@@ -17,8 +17,7 @@ import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 import {newAgentSession} from "./agent-chat";
 import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
-import {expandSection} from "./support/explorer";
-import {sessionsEmpty, setSessionScope, shownSessions} from "./support/sessions-view";
+import {sessionsEmpty, sessionsView, setSessionScope, shownSessions} from "./support/sessions-view";
 
 let tmp = "";
 let server: ProductServer;
@@ -126,7 +125,8 @@ test("验收 2：她等你批准时切到别的会话，状态栏活动条目点
 
 test("conversation.md 输出 72：星璃的主对话在右栏开着、是当前对话时，会话视图的“开着的”里没有它；编辑区再开一个普通会话，列表里只有这一个，星璃仍在右栏开着", async ({page}) => {
     await openBot(page);
-    await expandSection(page, "sessions");
+    // 没有行时视图里是空态、没有树，所以不等树，等视图带上范围标记。
+    await expect(sessionsView(page)).toHaveAttribute("data-session-scope", /^(open|all)$/u);
     await setSessionScope(page, "open");
     await expect(sessionsEmpty(page, "open")).toBeVisible();
     expect(await shownSessions(page)).toEqual([]);
