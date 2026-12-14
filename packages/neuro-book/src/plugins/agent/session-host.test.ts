@@ -1106,17 +1106,30 @@ describe("停止并清空把用户自己的话还回输入框（conversation.md 
         expect((await w.service.session(h.host.sessionId.value!).snapshot()).buffer).toEqual([]);
     }, 30_000);
 
-    test("验收 25：不带清空的停止不动输入框，话留着；列表里取消一条（reason 不是 aborted）也不还", async () => {
+    test("验收 25：不带清空的停止不动输入框，话留着", async () => {
         const w = await world();
         const h = await started(w);
         const hold = await runningWith(h, WORDS);
-        h.host.act({type: "queued.remove", id: h.ctx().composer.queued[1]!.id});
-        await until("取消了一条", () => h.ctx().composer.queued.length === 1);
         h.host.act({type: "composer.stop"});
         hold.release();
         await idle(h);
-        await until("留着", () => h.ctx().composer.queued.length === 1 && h.ctx().composer.queued[0]!.held !== undefined);
+        await until("留着", () => h.ctx().composer.queued.length === 2 && h.ctx().composer.queued.every((item) => item.held !== undefined));
         expect(h.ctx().composer.draft.text).toBe("");
+    }, 30_000);
+
+    test("验收 25：清空进行中在列表里取消的一条（原因是取消，不是停止）不还，其余照还", async () => {
+        const w = await world();
+        const h = await started(w);
+        const hold = await runningWith(h, WORDS);
+        h.host.act({type: "composer.stop", clearQueue: true});
+        // 运行还挂在模型请求上：清空要等收口才发生，这时用户在列表里取消了第二条。
+        // 直接在内核上取消：窗口的 `abort` 调用要等收口才返回，同一条连接上的 `remove` 会排在它后面。
+        expect(await w.service.session(h.host.sessionId.value!).remove({commandId: crypto.randomUUID(), inputId: h.ctx().composer.queued[1]!.id})).toMatchObject({ok: true});
+        await until("取消了一条", () => h.ctx().composer.queued.length === 1);
+        hold.release();
+        await idle(h);
+        await until("其余的还回来", () => h.ctx().composer.draft.text === "补充一句");
+        expect(h.ctx().composer.queued).toEqual([]);
     }, 30_000);
 
     test("验收 25：别的窗口发起的清空，本窗口的草稿不动", async () => {
