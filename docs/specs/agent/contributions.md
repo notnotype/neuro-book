@@ -95,6 +95,7 @@ owners:
 实现还可以带三个同步的纯函数：`approval(args, ctx) => {title, summary} | undefined`，给这个工具的审批卡标题与一句话摘要（[conversation.md](conversation.md) 输出 73；`ctx.text` 把带参数的文字翻译成当前语言，拼“新建 2 个、修改 1 个”要用）；`title(call)`，按这次调用的状态与结果给 `card`、`line` 那一行的标题，没给或返回 `undefined` 时用声明的静态 `title`；`phrase(calls)`，给折叠的过程行写一句话（[conversation.md](conversation.md) 输出 71）：收到这条链里这个工具成功的调用，被拒、出错与运行中的不给，返回 `undefined` 表示不写，想把某几次（例如没有写入的）排除在外就在收到的 `calls` 里滤掉、滤光了返回 `undefined`，写了就不再把这些调用算进“另有 N 次操作”；几个工具各登记一个贡献、写同一句时，折叠行只写一次。`card`、`line` 的 `load` 可以不给，不给时展开后画对话视图的缺省详情（原始参数与结果）；`node` 一定要给。
 `approval`、`title`、`phrase` 抛错，或返回的形状不对（`approval` 的 `title`、`summary` 不是文字，`title`、`phrase` 返回的不是文字），都当作没给：审批卡按显示名、静态标题、不写那一句，并写诊断 `tool-card-failed`。同一个贡献的同一个回调只写一次（它们每次渲染都被问，不刷屏），贡献撤回后清掉，修好重新发布再坏会再写；审批卡文字翻译失败（文字引用坏了）时同样按显示名画，同一个工具只写一次诊断。
 29. **工具声明的 `book` 标记。** `agent.tools` 的声明加可选 `book?: true`：这个工具有 `project` 参数，会话没有所属书时必须写（[`agent/permissions.md`](permissions.md) 输出 29）。只有带标记的工具受影响；标记不进日志，日志里的工具记录仍只有 id 与版本。
+30. （planned）**工具声明的 `external` 标记与声明义务。** `agent.tools` 的声明加可选 `external?: true`：声明这个工具能被外部 Agent 经命令行调用（[`agent.external`](external.md)）。只有带标记、且声明里没有 `invokes`、`foreground`、`finish`，也没有 `codeCallable: false` 的工具才开放；不满足时外部调用得 `not-external-tool`。带标记而效果不总是 `read` 的工具，声明承诺：用同一个调用标识重新执行不会重复写入（写入按请求 id 去重）；这是提供方的义务，贡献层不检查。标记不进日志，不影响应用内 Agent 看到的声明。
 
 ## 状态与转换
 
@@ -130,6 +131,7 @@ owners:
 | `tool-unavailable` | 工具的提供方没激活、受阻或已撤回 | 模型照常拿到失败的工具结果；恢复插件后再试 |
 | `tool-abandoned` | 诊断：撤回时调用 5 秒没结束 | 无；提供方的实现没释放 |
 | `module-not-shared` | 用户 Profile 导入了宿主模块表之外的包 | 改用共享的包或相对导入 |
+| `not-external-tool`（planned） | 外部调用的工具没有 `external` 标记，或声明里有不允许的字段（输出 30） | 见 [`agent.external`](external.md) |
 | `profile-invalid-export` | 用户 Profile 的默认导出不是 `defineProfile` 的结果 | 改源文件 |
 | `unknown-profile`、`dependency-missing`、`profile-invalid` | 见 [`harness/runtime.md`](../harness/runtime.md) | 恢复提供方或改 Profile |
 
@@ -146,6 +148,7 @@ owners:
 4. 一个测试插件交出 Profile，声明里引用 `nbook.agent.modes`、工具里没有 `switch_mode`：目录带这个引用，对话里有模式控件，用户切到计划模式成功；草稿里先选计划再新建，建好就是计划模式。另一个只列了 `switch_mode`、不引用的：没有模式控件（开发者 2026-11-25 报告的“发送失败(unknown-extension)”不再出现）。
 5. （planned）一个测试插件贡献两个 `agent.headActions`（`always` 与 `owned`）：普通会话的聊天头只有第一个，bot 主对话两个都有，都在子代理入口前面；第三个贡献进“更多”菜单。
 6. 一个测试插件贡献带 `book` 的工具：绑书的会话里声明没变；不绑书的会话里 `project` 在必填列表里、版本带 `+book`。一个登记了 `approval` 的工具，审批卡的标题与摘要取它；`approval` 抛错、或返回的 `title` 不是文字时审批卡照旧按显示名画，诊断 `tool-card-failed` 只写一次；`title`、`phrase` 抛错时标题回到静态的、折叠行不写那一句。
+7. （planned）一个测试插件贡献带 `external: true` 的只读工具：外部调用能调到；同一个工具的声明里加 `invokes` 后外部调用得 `not-external-tool`，应用内 Agent 的声明与调用不变。带 `external: true` 的写工具用同一个调用标识连调两次只写一次。
 
 Smoke：`packages/neuro-book/src/plugins/agent/` 的插件测试。
 

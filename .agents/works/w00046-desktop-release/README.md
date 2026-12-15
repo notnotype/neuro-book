@@ -81,3 +81,7 @@ updated: 2026-11-15
 | [t27](tasks/t27-update-via-network-egress/README.md) | 桌面版更新走网络页的代理设置并显示下载进度（2026-12-02 开发者提出）。Electrobun 运行时更新器不认代理、不发进度，应用侧中转被原生程序的地址核对挡住；搁置，等上游 #636 |
 | [t28](tasks/t28-electrobun-2-0-8/README.md) | 升级 Electrobun 2.0.8 与 Hutch 0.31。搁置，等上游 #636 后与 t27 一起做 |
 | [t12](tasks/t12-release-stages-and-changelog/README.md) | 发布阶段（canary → preview → stable）、CHANGELOG 与由它生成的中文 Release 说明、发版脚本 `release:prepare`、发布手册、安装包改名。已完成，合入 master；推送后演练待开发者授权 |
+
+## 协调
+
+- 2026-12-15 协调：[w00035](../w00035-nbook-cli/README.md) t02 在 `runtime.desktop-shell`（输出 25、34 第 3 步补句，新增输出 41“在终端里使用 nbook”）与 `runtime.desktop-update`（输出 8、12）加了 planned 条目：桌面版把 `nbook` 放上 PATH（Windows）、命令行占用时推迟更新并通知。实现在 w00035 的 S7。
