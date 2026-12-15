@@ -60,6 +60,8 @@ const ctl = {
     open: () => undefined as void,
     /** `PAIR` 的调用按标签各停一道门：`finish(tag)` 放行那一个。 */
     pairGates: new Map<string, () => void>(),
+    /** `PAIR` 的实现建了几次：同一会话的包装共用时只建一次。 */
+    created: 0,
     /** 工具在执行时看到的取消信号（`SIGNAL_TOOL`）。 */
     signals: [] as AbortSignal[],
 };
@@ -71,6 +73,7 @@ beforeEach(() => {
     ctl.gate = null;
     ctl.open = () => undefined;
     ctl.pairGates = new Map();
+    ctl.created = 0;
     ctl.signals = [];
 });
 function closeGate(): void {
@@ -119,12 +122,15 @@ const implementations: Record<string, () => {execute: (args: Record<string, unkn
     [BOOM]: () => ({execute: () => Promise.reject(new Error("boom"))}),
     [NOPE]: () => ({execute: async () => ({text: "没有这个东西", status: "error", code: "nothing-here"})}),
     [BIG]: () => ({execute: async () => ({text: "字".repeat(RESULT_LIMIT_BYTES), details: {marker: "details-only-in-artifact"}})}),
-    [PAIR]: () => ({execute: async (args) => {
-        const tag = String(args["tag"]);
-        ctl.executed.push(tag);
-        await new Promise<void>((resolve) => void ctl.pairGates.set(tag, resolve));
-        return `done:${tag}`;
-    }, dispose: () => void (ctl.disposed += 1)}),
+    [PAIR]: () => {
+        ctl.created += 1;
+        return {execute: async (args) => {
+            const tag = String(args["tag"]);
+            ctl.executed.push(tag);
+            await new Promise<void>((resolve) => void ctl.pairGates.set(tag, resolve));
+            return `done:${tag}`;
+        }, dispose: () => void (ctl.disposed += 1)};
+    },
     [WATCH]: () => ({execute: async (_args, context) => {
         ctl.signals.push(context.signal);
         ctl.executed.push("watch");
@@ -544,7 +550,7 @@ describe("包装的持有", () => {
         expect(ctl.disposed).toBe(1);
     });
 
-    test("同一会话里两个重叠的调用：先结束的不提前释放后一个还在用的包装，两个都结束后才释放", async () => {
+    test("同一会话里重叠的调用共用包装：先结束的不提前释放它，后来的调用接着用，全部结束后才释放一次", async () => {
         const w = await world();
         const {external, session} = await opened(w);
         const first = external.call({session, callId: callId(), tool: PAIR, args: {tag: "p1"}});
@@ -552,13 +558,17 @@ describe("包装的持有", () => {
         await waitUntil("两个调用都在跑", () => ctl.pairGates.size === 2);
         ctl.pairGates.get("p1")!();
         expect(ok(await first).text).toBe("done:p1");
-        // 释放是异步的：先把链路上排着的事情走完，再看包装没被动过。
-        ok(await external.tools({session}));
-        await Promise.resolve();
+        // p2 还在跑：这时来的调用与它共用同一个包装，不新建工具实现。
+        const third = external.call({session, callId: callId(), tool: PAIR, args: {tag: "p3"}});
+        await waitUntil("第三个调用在跑", () => ctl.pairGates.has("p3"));
+        expect(ctl.created).toBe(1);
         expect(ctl.disposed).toBe(0);
         ctl.pairGates.get("p2")!();
+        ctl.pairGates.get("p3")!();
         expect(ok(await second).text).toBe("done:p2");
-        await waitUntil("两个都结束后包装释放", () => ctl.disposed === 1);
+        expect(ok(await third).text).toBe("done:p3");
+        await waitUntil("都结束后包装释放", () => ctl.disposed === 1);
+        expect(ctl.created).toBe(1);
     });
 });
 
