@@ -1,0 +1,83 @@
+# w00035 t01 计划草稿 4 设计审查第 3 轮（只读，Sonnet）
+
+### 1. 并发 `open` 的输家会得到 `session-busy`，不是 `session-exists`；计划写“不加锁、由 session-exists 定胜负”不成立
+严重程度：重要
+位置：plan/external.md 的“`open`”条（约 :47）；plan.md :57；验收映射 S2“同一键并发 20 次 open 得到同一个 id”
+现象：计划让输家得 `session-exists` 后读会话头复用，且明说不需要进程内的锁（同 bot 主对话的 ensureMain）。
+为什么是问题：内核新建的顺序是 `makeDirectory`（赢家成功）、再取目录锁、最后改名写入日志（packages/nb-harness/src/kernel/log/jsonl-store.ts:250-289）。输家在赢家 mkdir 之后、日志改名之前到达时：`makeDirectory` 返回 false，`existingLog` 读不到日志得 `absent`，`refuse` 放行，接着 `takeLock` 失败，交回 `session-busy`（:258-266，`busy()` :122）。只有日志已写下后到的才得 `session-exists`（:262-263）。bot 主对话能这样写，是因为它的 ensure 被 `#enqueue` 按 bot 串行，且 `#hold` 里专门处理 `session-busy`（bots/backend/main.ts:217-219、:276 一带）；外部会话照抄了结论，没照抄串行。20 路并发的验收用例会直接暴露它。
+如何核实：在真实 JSONL 存储上并发 20 次 `create({id})`，数返回码。
+建议改法：二选一并写进 Spec 的“并发 open”：(a) 进程内按会话 id 单飞（同一 id 的 open 共用一个 Promise），不靠内核判胜负；(b) 把 `session-busy` 当成“别人正在建”，短退避后改读会话头，设次数上限。验收用例按码断言。
+
+### 2. `call`、`tools`、`context`、`resolve` 都只收一个 `session` 字符串，合同与步骤里没有逐次校验它，`ToolSessionContext` 的 `project`、`owner` 也没写来源
+严重程度：重要
+位置：plan/external.md 合同块（`call({session, callId, tool, args})` 等）与“外部调用”第 1 至 11 步；“给了 `session`”一条只挂在 `open` 下
+现象：归属判定（`owner.plugin === nbook.agent` 且 id 以 `external-` 开头）只在 `open` 里做。第 3 步直接“取包装”，第 9 步用 `ToolSessionContext {sessionId, profile, project, owner}` 建包装，但 `project`、`owner` 从哪读没有写。
+为什么是问题：合同是对所有本机进程开放的（server-host 已列的已知限制），`call` 收到任意字符串也会执行。`session` 会被原样拼进多处：canon 与剧情的请求 id `agent:<会话>:<invocation>`、写入来源 `{kind:"agent", session}`、`sessionArtifacts.save` 的 `sessions://<会话>/home/artifacts/…`（agent/backend/resources.ts:91-99）、`services.resources` 的 `as.agent.session`。对不存在或不是外部会话的 id（例如某个内部会话的 id），修订会记在那个会话名下，产物会写进一个不存在的会话目录；这与“本机进程可信”的已知限制是两回事：已知限制说的是能调用，不是能冒用别的会话的身份。同时，包装缓存的 Map 以会话 id 为键，`project` 只能来自会话头；服务端重启后客户端手里的旧 `session` 也要重新读头才能建上下文。
+如何核实：对 `call` 传一个已有内部会话的 id 与一个随意的 id，看是否执行、产物目录与修订来源落在哪。
+建议改法：在“外部调用”加一步 0：`header(session)`（不打开、不取锁），校验 id 字符集、会话存在、`owner` 归属，并取 `project` 与 `owner` 填 `ToolSessionContext`；按持有计数缓存头，持有归零时丢掉。四个方法共用这一个函数，失败码用 `not-external-session`。验收加“`call` 传内部会话 id 得 `not-external-session`”。
+
+### 3. 外部 Profile 没有声明 `defaultTools: false`；计划新增的 `defaultForAll` 作品管理只读工具会自己进到这个“没有工具”的 Profile
+严重程度：重要
+位置：plan/external.md“归属带来的行为”末句（“外部 Profile 没有工具”）；plan/projects.md 六个工具表（`list`、`info`、`check` 写 `defaultForAll`）；plan.md 第 3 节
+现象：计划只说“外部 Profile 没有工具，提示词说明……模型只能回答文字”，没写靠什么做到。
+为什么是问题：会话的工具集是 Profile 要的加所有 `defaultForAll`，除非 Profile 声明 `defaultTools: false`（agent/shared/profile-tools.ts:49；先例 builtin/profiles/session-title.ts:23、adhoc.ts 注释“report_issue 是 defaultForAll，但……声明了 defaultTools: false”）。外部会话按 H3 在浏览器里以 bot 档打开、“能发话”，用户发一句话就起一次模型运行，这时它会拿到 `report_issue` 与本计划新加的 `project_list/info/check`，而且是 owner 会话，按 `unattended` 去掉前台工具后在无人值守下运行。这会让计划里“外部会话没有对话、不跑内核循环”的前提不成立（见第 4 条的锁问题），也让验收“没有写工具的 Profile 看不到 create”漏掉这个 Profile。
+如何核实：按计划建 Profile 声明，在测试里 `forSession(requirements, …)` 看外部 Profile 的工具列表。
+建议改法：外部 Profile 声明 `defaultTools: false` 且 `tools` 为空；加一条验收“外部 Profile 的会话工具集为空（含 defaultForAll）”。若仍要允许在浏览器里对话，写明它就是无工具对话，并把“发话”这条能力在 Spec 里明说。
+
+### 4. “照内核的读写锁、导出 NestedLock”的依据与内核实际不符：锁是每个嵌套父调用一把，顶层运行循环不用它；导出位置与依赖也没交代
+严重程度：重要
+位置：plan.md :58、技术选型“参数校验、读写等级、结果归一、并发”行；plan/external.md 第 8 步；plan4-facts H7
+现象：计划说内核有“读写锁”、外部路径导出同一个类、每个外部会话建一把，与内核循环行为一致。
+为什么是问题：核对 packages/nb-harness/src/kernel/run/tools.ts：`NestedLock` 只被 `NestedScope` 持有（:372-375），`NestedScope` 在每个声明了 `invokes` 的父调用开始时新建（:729），用在嵌套调用的 `scope.lock.acquire`（:660）；顶层一条回复里的工具调用是按段切分执行（runtime.md 输出 17），不经这把锁，也没有会话级的锁。所以不存在“外部路径与内核循环共用同一把锁实例”这回事：两条路径互不知道对方；外部会话上若同时有模型运行（见第 3 条）会并发执行同一会话的写工具，`exclusive` 的语义只在外部路径内部成立。另外：(a) `NestedLock.acquire` 取消时 reject 的是 `RunStoppedError`（run/writes.ts:26），不在导出名单里（计划写“四个导出”），外部路径无法识别这个错误，只能自己看 `signal.aborted`；(b) `./kernel/helpers` 的文件头定位是“只用公开接口写成的 helper”（helpers/index.ts:1），放内核私有的校验与锁与这个定位不符，要么新开一个出口，要么在 Spec 里说明；(c) runtime.md 输出 98 只定义嵌套调用的顺序，外部调用的并发合同要在 agent.external 里自己写全，不能引它。
+如何核实：grep `NestedLock` 的所有构造点与 `acquire` 调用点；在真实内核里让一个外部调用与一次模型运行的同名 exclusive 写工具同时进行，看是否交叠。
+建议改法：保留“每个外部会话一把锁”，但把理由写成“外部路径内部串行”，不再声称与内核同一实例；第 3 条做了以后外部会话不跑循环，这条就是完整的。导出清单加 `RunStoppedError`（或让 `acquire` 对中止交回统一的哨兵），出口另选并说明。
+
+### 5. 命令行取 `nbook-cli-use.lock` 共享锁时 `tryLock` 返回 null（壳正在做独占探测）没有规定
+严重程度：建议
+位置：plan/desktop-path.md“命令行取两把锁”；plan.md 第 7 节
+现象：计划只规定“后一把（安装锁）取不到则放掉前一把、以 `desktop-updating` 退出”和“`tryLock` 抛错照常运行”。前一把返回 null（被互斥的持有者拿着，H15）未写。
+为什么是问题：壳在取安装独占失败后，会对 `nbook-cli-use.lock` 取一次独占再马上放掉（同文件“壳认出原因并通知”）。这几毫秒里命令行取共享锁会得 null。按字面它既不是抛错也不是安装锁失败：实现者要么当成抛错照常运行，要么当成 `desktop-updating` 退出；后者让用户一次无来由的失败，前者让壳误判成“别的壳在用”。窗口很窄，但是计划自己引入的新互斥，且只发生在壳启动、已有人占着安装锁的那一刻。
+如何核实：单测里让一个子进程持独占，另一进程取共享，看 `tryLock` 结果与命令行行为。
+建议改法：写明：前一把得 null 时短等一次（例如 100 毫秒）重试一次，仍 null 则按“没登记在用”照常运行并带 `install-lock-failed`；壳那边探测独占也取到即放。测试表加一行。
+
+### 6. `--timeout` 的取消与“得到 `unknown-outcome` 就重连重发”规则相互冲突
+严重程度：建议
+位置：plan/external.md“调用号与重发”条（约 :96）
+现象：同一条里先说“链路断开、`unknown-outcome`、`timeout` 时命令行重连一次、用同一调用号重发”，后说“`--timeout` 到点取消调用，按 `unknown-outcome` 报并给出调用号”。
+为什么是问题：`--timeout` 触发的取消对写方法按合同就是 `unknown-outcome`（plugin-channel 输出 4、5），落在第一条重发规则里。实现者按字面会在用户设的超时之后再自动重发一次，总等待翻倍；对读工具与写工具，第一次的执行未必停下（工具可以不理会取消），第二次在锁上排队或重做。S3 的验收“`--timeout`”也没说清到底重不重发。
+如何核实：看 S3 实现者对这两句的读法；或在 CLI 单测里用一个永不返回的假工具与 `--timeout 1` 观察重发次数。
+建议改法：明写“`--timeout` 到点取消后不重发，直接报 `unknown-outcome`；自动重发只用于链路意外中断与通道的 `timeout`”，并在验收里加一例。
+
+### 7. 开发者已确认的决定 2 里的“调用记在外部会话目录”被拿掉，没有列进“待开发者知悉”；决定 4 撤出的“已列为待开发者知悉”也与该节实际内容不符
+严重程度：建议
+位置：README.md 决定 2；plan.md Context（“决定 4 撤出本 Work……已列为待开发者知悉”）与末尾“待开发者知悉”（只有 PATH 缺省值一项）
+现象：开发者 2026-12-15 定的决定 2 写“外部调用……不写内核日志，调用记在外部会话目录”。草稿 4 整个删掉调用记录，只剩诊断。Context 说决定 4 撤出已列入待开发者知悉，该节实际只有“终端里使用 nbook 缺省值”一条。
+为什么是问题：这是对已确认决定的实质改动，按项目惯例要让开发者知道（理由充分、可能被接受，但需要可见）。现在开发者读到“待开发者知悉”只会看到一项，Context 里的措辞会让人以为另两项也在。
+如何核实：对照 README 决定 2 与 plan.md 末两节。
+建议改法：在“待开发者知悉”补两条：(2) 决定 2 的调用记录改为只有诊断 `external-call`，理由用现有的；(4) 令牌撤出及理由；或在 Context 里去掉“已列为”的说法。
+
+### 8. 计划正文有多处“同初稿 1”“同草稿 3”指向已被覆盖的版本，初稿 1 第 1 节的表在任何现存文件里都找不到
+严重程度：建议
+位置：plan.md :51（“同初稿 1 第 1 节的表”）、:71（第 4 节“同草稿 3”）、:79（第 6 节）、:42、:44
+现象：plan.md 每一稿原地覆盖；第 1 节的“体验由什么构成”表只在 git 提交 af8c04e56 的旧文件里，当前 plan.md 与分文件都没有。第 4、6 节的内容分别能在 projects.md、service.md 找到，第 1 节的表找不到。
+为什么是问题：计划交给实施子代理时，只给“正文加那一片的分文件”（plan.md 自己的说法），子代理看不到被引用的版本；表里列的是外部 Agent 能拿到什么的验收依据，丢了会让 S2、S3 漏做 `context`、`path`、`docs` 与内外对应的核对。
+如何核实：`git show af8c04e56:.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md` 对照。
+建议改法：把那张表抄回 plan.md 第 1 节，第 4、6 节各写两三句自足的话，去掉“同草稿 N”。
+
+### 9. `nbook session` 要“打印在 NeuroBook 里打开它的地址”，仓库里没有按会话 id 打开的地址，同时计划又把“对话视图里的展示”划为不做
+严重程度：建议
+位置：plan/external.md“归属带来的行为”（`nbook session` 一句）；plan.md 第 2 节、“不做与风险”
+现象：浏览器启动参数只有 `?project=`（web/boot.ts:112），`nbook://` 协议只用于插件安装类链接（desktop-shell 输出 37、38），没有按会话 id 打开的 URL 或链接。我读到的 `focus-session` 是工作台命令，不是外部可寻址的地址。
+为什么是问题：计划给这个输出设了验收，实现者无处可接，只能新造路由，而新造路由要走前端审查与桌面协议的 Spec；这又与“不做外部会话在对话视图里的展示（留给 ADE）”矛盾（浏览器里打开的样子本来就是 H3 里“从 Spec 推断、未验证”的）。
+如何核实：grep 会话 id 的路由与 `focus-session` 的外部入口。
+建议改法：删掉“打开它的地址”，`nbook session` 只打印会话 id 与项目，浏览器打开的样子归 ADE；或明确新增一个地址并列进前端与桌面协议的切片。
+
+## 核实后没有问题的点（供对照）
+- 浏览器与归属：`owner.plugin` 是 `nbook.agent`，没有归属插件登记它，`contact-opener.vanished` 对未登记插件返回 false（agent/web/contact-opener.ts:115-119），会走 `host.open`；不会盖“找不到这个 bot”。外部会话 `owner.id` 与 bot id 不撞：所有比对都带 plugin（`contactKey`、`ownerRootAddress` 按 `owner.plugin`）。owned-session 的拒绝范围只是 rewind、switchBranch、archive、changeProfile（table.ts:55-60）。
+- invocation 与请求 id：会话 id 只要 `^[A-Za-z0-9._-]{1,128}$`（log/validate.ts:12），`external-<16 位十六进制>` 合规；canon 的 `requestId` 只有 `minLength: 1`（nb-canon/src/core/schema.ts:399、451），`agent:external-xxxxxxxxxxxxxxxx:external-xxxxxxxxxxxxxxxx:<≤64>` 最长约 122 字符，没有上限；没有代码按冒号切分请求 id。剧情的 `resolveRequestId` 与 canon 的 `writerOf` 都是 `agent:<会话>:<invocation>`；去重在基线版本检查之前（world.ts:484-489），重发安全的结论成立。
+- 被删机制的残留：在 plan.md 与分文件里搜“代次、generation、fresh、call-id-conflict、HOST_WRITTEN、调用记录、结果缓存”，剩下的出现都是“已删除”的说明，没有遗留的失败码、文件或测试；唯一的旧指针是 external.md:39 把 `fresh` 的理由指向“外部会话末条”（实际在“不做 fresh”条），无害。
+- 桌面锁：壳自己的服务端走 `server/main.js`（desktop/owned-server.ts），不经命令行的取锁，不会自己挡住自己的更新；两把锁的先后与壳的二次探测在逻辑上成立（共享对独占互斥，LockFileEx 语义一致）。
+
+## 汇总
+阻断 0；重要 4（第 1、2、3、4 条）；建议 5（第 5 至 9 条）。
+有效发现的编号：1, 2, 3, 4, 5, 6, 7, 8, 9

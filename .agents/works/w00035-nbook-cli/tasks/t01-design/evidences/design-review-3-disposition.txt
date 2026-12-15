@@ -1,0 +1,13 @@
+w00035 t01 计划草稿 4 设计审查第 3 轮（最后一轮，Sonnet 快速审查，9 条：重要 4、建议 5）的处理，主会话 2026-12-15
+
+判断：4 条重要都是局部、改法明确的缺口（并发建会话的失败码、每次调用的归属校验、Profile 的工具集、锁的前提），不是前两轮那种同一处反复出新路径的结构问题。按轮数规则不开第 4 轮，改成草稿 5 后交开发者决定是否开工，实现审查按切片照常做。
+
+1 并发 open 的输家得 session-busy 而不是 session-exists：成立（jsonl-store 的目录锁；bot 主对话靠按 bot 串行与 #hold 处理 session-busy）。open 在进程内按会话 id 单飞，再对 session-busy 退避后改读会话头。
+2 call、tools、context、resolve 只收 session 字符串、归属只在 open 校验：成立。每次调用读会话头（可进程内缓存）校验 owner 是 nbook.agent 的外部会话，不是则 not-external-session；ToolSessionContext 的 project、owner 一律取自会话头。
+3 外部 Profile 没声明 defaultTools: false：成立。声明 defaultTools: false、工具集为空；浏览器里在外部会话发话，模型只能回文字，记已知限制。
+4 NestedLock 只属于嵌套调用、内核顶层没有会话级锁：成立（tools.ts:372）。不导出 NestedLock 与内核私有函数；外部路径在 nbook.agent 里自己按外部会话维护一把读写锁（只有外部调用会在外部会话上执行工具，见第 3 条）；取消用 nbook.agent 自己的错误类型。从“./kernel/helpers 导出”的清单里删掉不再需要的项。
+5 取共享锁得 null 未规定：成立。按“壳正在换上”处理，以 desktop-updating 退出。
+6 --timeout 取消与 unknown-outcome 自动重发冲突：成立。超时取消的写调用一律 unknown-outcome，不自动重发，Skill 写先读回。
+7 决定 2 的“调用记在外部会话目录”被删未单列：成立。“待开发者知悉”加这一条与决定 4 撤出的准确说法。
+8 plan.md 里“同初稿 1”“同草稿 3”指向被覆盖的版本：成立。把要引用的内容（第 1 节的体验表等）写回本稿，不留指向旧稿的话。
+9 nbook session 要打印打开会话的地址而仓库没有：成立。改为只打印会话 id 与标题，打开地址等 ADE 再做。
