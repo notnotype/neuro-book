@@ -22,3 +22,19 @@ S4（547759661）：
 - project create 的 --parent 只实现目录路径，Spec 写“引用或目录”。
 - project create 重发得 exists 靠目录已存在，不靠调用号去重。
 - ProjectCreateInput 加可选 color。
+S5（378e6f7f3、cd1947a3c）：
+- 已知缺口：用户“拒绝改某本书”的规则只在调用写了 project 参数时才有判定对象；会话绑了作品又不写 project 的 project_fix 挡不住（bookSubjects 的既有行为，内部会话同样）。记进 runtime.projects 与 agent.permissions 的已知限制。
+- 检查不取租约，直接读磁盘。
+- 离线结果文字比在线多一行“其它插件的检查跳过”，问题逐项相同。
+- 空目录也算“未列入”，fix 会把它加进清单。
+- 命令行参数写成 docs 时按短名引用，子目录要写 ./docs（同 project info）。
+收口审查：
+- --call-id 格式不对在命令行先校验，以 usage 退出 2（Spec 写 invalid-call-id 退出 1，贴实现）；服务端的 invalid-call-id 仍保留给不经命令行的调用方。
+- project create --parent 只收目录，不像路径的值以 usage 拒绝。
+- 文件夹清单检查不含活页夹（folder-kinds 写“内容文件夹与活页夹”，贴实现；活页夹由剧情插件经贡献点登记自己的检查）。
+- project check 在实例不应答时也退到离线。
+- --session 与 --project 同时给且作品不同以 usage 拒绝。
+收口修正（35857f81e、3cb0e648d、8a8812b01、cf1bf5ca6）：
+- 清单检查里点开头的名字与别的名字同判（与资源管理器一致）；点开头的未列入项照报、但不可修（project_fix 不成批加入），要列入由用户在资源管理器里加。
+- project check --fix 修完仍有 error 级问题时命令行以 check-failed 退出 1（project_fix 工具本身仍返回 ok）。
+- service install 在 Linger 关着时提示 loginctl enable-linger。

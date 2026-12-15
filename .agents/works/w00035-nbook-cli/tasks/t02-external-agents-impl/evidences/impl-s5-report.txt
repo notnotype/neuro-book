@@ -1,0 +1,44 @@
+# S5 作品检查：实现报告（worktree .worktree/w00035-t01-s5，分支 w00035-t01/s5）
+
+## 提交
+- 378e6f7f3 refactor(cli): 第 0 步，project.ts 改走 tool.ts 的 invokeTool 与 printToolOutcome
+- cd1947a3c feat(projects): S5 本体
+
+## 第 0 步删了什么、并了什么
+- src/cli/project.ts 删掉自己的 callTool 重复实现、clientOf、contractFailure；现在 callTool 只是 invokeTool + printToolOutcome 的薄包装。
+- external.ts 并入：只导出了 looksLikePath。contractFailure 里的每个失败码在 external.ts 的 businessFailure 里都已有，不需要补映射。
+- 验证 bun test src/cli 通过后单独提交。
+
+## S5 改动文件（packages/neuro-book/src/）
+新增：plugins/projects/shared/check.ts；plugins/projects/backend/check/{disk,identity,run,registry}.ts；plugins/files/backend/check/manifests.ts(+ .test.ts)；cli/project-check.ts
+修改：plugins/projects/shared/contracts.ts、backend/plugin.ts、backend/agent-tools.ts；plugins/files/backend/plugin.ts、folder-kinds.ts（清单条目名错误带 names 标记）；plugins/agent/shared/contracts.ts（MAIN_PROFILE_TOOLS.optional 加 nbook.projects.fix）；server/projects/identity.ts（导出 identityFromText）；cli/run.ts、cli/tool.ts（printToolOutcome 加 extra 参数，给 issues 用）
+测试：plugins/projects/agent-tools.test.ts（+8 条）、plugins/files/backend/check/manifests.test.ts（5 条）、cli/cli.test.ts（+3 条，runText 加可选 cwd）
+
+## 形状
+- 贡献点 projects.checks：声明 {title, description?}，idPrefix "plugin"，implementation required；实现 CheckImplementation {run(ctx) -> CheckIssue[]; fix?(ctx, issues) -> {fixed, left}}。ctx：root、project（登记项或 null）、只读 files（read/list/stat，磁盘直读，不跟随符号链接）；fix 的 ctx 另有 write（services.resources.call 的按会话绑定接口）与 address(path)。
+- CheckIssue {code, path(作品内相对路径，作品本身为空串), severity error|warning|info, message, fixable}。
+- 工具结果：details {issues, checks:[{id,title,status done|skipped|failed,count?,reason?}]}；有 error 级问题或有检查没跑成 -> status error、码 check-failed（details 仍在）。project_fix 返回 ok，details {fixed, left, issues(=left)}。
+- 内置检查码：identity-missing/invalid/mismatch/metadata、not-registered(info)；manifest-invalid、manifest-item-name、manifest-unlisted(warning,可修)、manifest-missing(warning,可修)、scan-truncated(info)。
+- 命令行：project check [<引用或目录>] [--fix] [--call-id]；缺省参数 = 当前目录；结果对象带 issues。
+
+## 验证（均在 worktree，负载 5 到 13）
+- bun test src/plugins/projects src/plugins/files src/architecture.test.ts src/builtin-manifest.test.ts src/contribution-prefixes.test.ts src/convention-keys.test.ts src/manifest.test.ts src/plugin-platform-profile.test.ts src/server/projects --timeout 60000：610 pass，exit 0
+- bun test src/server/server.test.ts src/plugins/agent/{builtin-profiles,builtin-tools-project,permissions}.test.ts --timeout 60000：120 pass，exit 0
+- bun test src/cli：148 pass，exit 0
+- tsc-native --noEmit、vue-tsc -p tsconfig.web.json、vue-tsc -p tsconfig.browser-test.json：均 exit 0（加 NODE_OPTIONS=--max-old-space-size=6144）
+- bun scripts/ci/agent-governance.ts：failures [] warnings []，exit 0
+- 变异：用户规则拒绝 fix 的用例一开始写了 path 规则，结果是 fix 照常成功（用例先红），改成按 project 对象的规则才被拒，证明断言不空过。
+
+## 与计划不一致或需判断之处
+1. 计划写“规则拒绝这本书时 fix 被拒”；规则只在调用写了 project 参数时才有判定对象（bookSubjects 没写 project 就交空）。所以绑定作品的会话里不写 project 的 fix，用户的“拒绝改某本书”规则挡不住。这是 bookSubjects 的既有行为，没改，建议记已知缺口。
+2. 离线结果文字比在线多一行“其它插件贡献的检查：跳过（…）”；内置问题（issues）逐项相同，文字不逐字相同。Spec 只要求问题一致。
+3. 外部调用不经规则链，故 nbook project check --fix 不受用户规则挡（计划已记已知缺口）。
+4. 检查不取租约、直接读磁盘（计划写“在线取租约”）：检查只读且在线离线要同一实现；检查中途磁盘变化只会让结果过时，不会错写。fix 的写入仍经文件服务。
+5. 只查内容文件夹（*.content）；活页夹（*.binder）归剧情插件，将来经同一贡献点加入。
+6. 未写入来源的直接断言：没找到简单的读法观察 History 里这次写入的 agent 来源；写入走 services.resources.call(ctx)，由会话审批与规则用例间接覆盖。
+7. 空目录也算“未列入”（目录是清单条目），fix 会把它加入清单。
+8. 命令行参数写成不含 / 与 ./ 的字（如 docs）当作短名引用，不当相对目录（与 project info 一致）；子目录要写 ./docs。
+9. 没验证 Windows 路径行为。
+
+## 进程
+没有留下后台进程。

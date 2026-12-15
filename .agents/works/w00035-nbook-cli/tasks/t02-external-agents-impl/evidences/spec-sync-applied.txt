@@ -1,0 +1,52 @@
+# w00035 t02 Spec 同步对照（只改合同字面，planned 标记保留）
+路径缩写：EXT=agent/external.md  CLI=runtime/cli.md  PRJ=runtime/projects.md  PERM=agent/permissions.md  CON=agent/contributions.md  CAN=canon/agent-tools.md  FK=workspace/folder-kinds.md
+
+## spec-sync.txt
+S8 service install 已有单元：无 --yes 且文件都在 -> confirmation-required 退出 2；文件已不在或内容相同直接换 -> CLI 输出 25、失败表 confirmation-required 行
+S8 service-failed -> CLI 输出 25、失败表新行
+S8 status 措辞（可能是桌面版，或手动运行的 nbook start） -> CLI 输出 25
+S8 单元目录 XDG_CONFIG_HOME/~/.config -> CLI 输出 25
+S2 call-cancelled、address-denied（及 invalid-address/no-project/not-found）-> EXT 失败表 13、14，输出 7、15；CLI 失败表新行
+S2 effect 函数抛错用声明等级 -> EXT 输出 6；CON 输出 5（harness/runtime 输出 141 是内核兜底，保留不改）
+S2 并发 open 只有发起者 created: true -> EXT 输出 1
+S2 open 的作品认 id/短名/路径 -> EXT 输出 1（指向 PRJ 输出 25）
+S6 integrate skill-target-invalid/skill-install-failed -> CLI 输出 24、失败表新行
+S6 leftover 是 {path, code} -> CLI 输出 24
+S6 不认识的 Agent 名 usage 退出 2 -> CLI 输出 24
+S6 request-id-reused 补救（先读回、换新调用号）-> CLI 输出 24；EXT 输出 11 补“换了内容得 request-id-reused”
+S3 context 打印规则文件路径与内容、两份指引正文 -> CLI 输出 22；EXT 输出 14
+S3 tool describe 只认 list 名与完整 id -> CLI 输出 21
+S3 只读命令断链不自动重发 -> CLI 输出 18 表末行（Spec 改成贴实现，不是补实现）
+S3 耗时 696ms 超 500ms 线 -> 不落 Spec：Spec 没有耗时合同，是 Task 计划里的收口项（低负载复测后再议常驻连接）
+S4 project create --parent 只收目录 -> CLI 命令表与输出 23；PRJ 输出 24 表 parent 说明
+S4 create 重发得 exists 靠目录已存在 -> CLI 输出 23；PRJ 输出 26、验收 20
+S4 ProjectCreateInput 加可选 color -> PRJ 输出 14（工具表原本已有 color）
+S5 已知缺口（拒绝某本书规则只在写了 project 时有判定对象）-> PRJ 输出 24 判定对象与“边界与兼容”已知限制；PERM 边界与兼容末尾
+S5 检查不取租约 -> PRJ 输出 27
+S5 离线多一行“其它插件的检查跳过” -> CLI 输出 23；PRJ 输出 29
+S5 空目录算未列入、fix 加进清单 -> FK 清单检查项；PRJ 已知限制
+S5 参数写成 docs 按短名、子目录写 ./docs -> CLI 输出 20、23
+收口审查 --call-id 格式先校验 usage 退出 2 -> CLI 输出 21、输出 18 表后段；失败表 external 行去掉 invalid-call-id
+收口审查 --parent 不像路径以 usage 拒绝 -> CLI 输出 23
+收口审查 文件夹清单检查不含活页夹 -> FK 清单检查项；PRJ 输出 27
+收口审查 project check 实例不应答也退到离线 -> CLI 输出 23、边界与兼容警告码（instance-unavailable）；PRJ 输出 29 原因“应用没有应答”
+收口审查 --session 与 --project 作品不同 usage 拒绝 -> CLI 输出 20
+收口修正 点开头名字同判、未列入照报但不可修 -> FK 清单检查项；PRJ 已知限制
+收口修正 --fix 修完仍有 error -> check-failed 退出 1 -> CLI 输出 23、失败表 check-failed 行
+收口修正 service install Linger 提示 -> CLI 输出 25
+
+## promotion-check.txt 汇总
+没实现：cli O19 status 无 project 字段 -> CLI 输出 19（删 project，加 stateRoot；status 不建会话）
+不一致 O5 校验顺序 -> EXT 输出 5、验收 5、失败表第 5 行
+不一致 O8/A9/canon A17 来源只有 {kind, session} -> EXT 输出 8、副作用与数据、验收 9；CAN 验收 17
+不一致 O16 诊断只记非 read -> EXT 输出 16
+不一致 O14 规则正文 32 KiB 截断 -> EXT 输出 14
+不一致 失败 4/9 回话只提示运行 list -> EXT 失败表第 4、9 行
+未列失败码 missing-key/session-incomplete/agent-stopping -> EXT 输出 1、失败表 10-12；CLI 输出 18 与失败表（映射）
+未列失败码 call-cancelled、session-incomplete、path 的 4 个码 -> EXT 失败表 13、14；CLI 失败表新行
+另：open 可带已有会话 id（只核对归属）-> EXT 输出 1，CLI 输出 20（原写“不再 open”不准确，顺手改）
+
+## 没落进 Spec 的
+- S3 耗时数字：见上。
+- promotion-check 的“没有测试”各项、需 Windows 真机项：属测试缺口，不是合同字面，不在本步范围。
+- O15“resolve 失败分支经外部合同无测试”：Spec 已补码，缺的是测试。

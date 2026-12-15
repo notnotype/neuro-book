@@ -1,0 +1,97 @@
+# w00035 t02 收口审查：命令行一侧（S1、S3、S4、S5、S6、S8 与合并）
+审查者：reviewer，HEAD 9a9937a0a。每条均已在真实代码上核实。
+
+### A. 内置检查“文件夹清单”把磁盘上存在的点开头条目当成缺失，`--fix` 会把它从清单里移除
+严重程度：重要（会改坏用户数据）。类别：行为不一致、数据。
+位置：packages/neuro-book/src/plugins/files/backend/check/manifests.ts:67-88（compareLevel：`if (entry.name.startsWith(".")) continue;` 之后用 `byName` 判缺失）；修复走 operations.ts:215 的 `drop`（无条件移除条目）。
+现象：清单 `<item name=".draft.md"/>`，磁盘上 `.draft.md` 存在。我在 /tmp/w00035-t01/review-closeout/t1.ts 里对真实 `manifestsCheck.run` + `diskFiles` 跑过，得到 `manifest-missing`、path `a.content/.draft.md`、message“清单列了这一项，磁盘上没有它”、fixable: true。
+为什么是问题：检查为了“隐藏文件不该逼用户列入清单”而把点开头的名字从磁盘侧整体丢掉，但清单侧没丢：已经列入的点开头条目被误报为“磁盘上没有它”，而且是 fixable。`project_fix` / `nbook project check --fix` 随后对它调 `drop`，把一条有效条目（连带它的 title、icon、子项）从 content.xml 里删掉。文字也在撒谎。资源管理器的 `listAt`（files-service.ts:155-190）并不隐藏点开头的文件，把它们当普通条目与未列入项，所以检查与资源管理器的判据也不一致，而 Spec（folder-kinds.md 清单检查项）要求“规则与资源管理器相同”。
+如何核实：见上，t1.ts 输出；另可在作品里放这样一份清单后跑 `nbook project check --fix`，清单里该条消失。
+建议改法：清单侧有、磁盘侧存在但被“点开头”规则滤掉的条目不算缺失（缺失判断用未过滤的目录列表）；或者干脆不过滤点开头（与资源管理器一致），只对“未列入”这一侧决定是否提示。补一条“清单列了点开头文件且文件在”的用例（并先变异确认会失败）。
+
+### B. `checkReport` 在“有检查没跑成、但没有问题”时摘要是空的：“作品 X 的检查：。”
+严重程度：建议。类别：错误路径、文案。
+位置：packages/neuro-book/src/plugins/projects/shared/check.ts（checkReport 的 `summary`）。
+现象：`summary = issues.length === 0 && failedChecks.length === 0 ? "没有发现问题" : SEVERITY_ORDER.filter(count>0).map(...).join("、")`。只有一项检查抛错（failedChecks=1）而没有问题时，过滤结果为空，摘要是空串。我实跑 `checkReport("X", [{status:"failed",reason:"boom",...}])`，首行是“作品 X 的检查：。”。
+为什么是问题：这条路径正是“某个插件的检查抛错”，状态是 error / `check-failed`，Agent 与用户只看到第一行一个空句子，得往下翻到“检查项”才知道原因；在线（project_check 工具）与离线共用这一份文字，两边都如此。
+建议改法：failedChecks>0 时摘要补“N 项检查没跑成”（并与问题计数用同一个“、”连接）；补用例：仅一项抛错时首行含“没跑成”。
+
+### C. `--project` / `NBOOK_PROJECT` 写 `~/…` 被拼成“当前目录/~/…”，与 project 子命令不一致
+严重程度：重要（绑定了错的作品或报 project-not-found）。类别：重复实现不一致。
+位置：packages/neuro-book/src/cli/external.ts chooseProject（`looksLikePath(explicit) ? resolve(context.cwd, explicit) : explicit`）；对照 project.ts `absolute`、project-check.ts `reference`（都特判 `~`、`~/`、`~\\` 原样交服务端展开）。
+现象：`looksLikePath` 把以 `~` 开头的值认作目录，但 chooseProject 直接 `resolve(cwd, "~/books/x")`，得到 `<cwd>/~/books/x`（实测 resolve("/cwd","~/b") = "/cwd/~/b"）。服务端的 findProject/pathReference 本来会展开 `~`。shell 不展开 `~` 的常见场景：引号里的值、Windows、环境变量 `NBOOK_PROJECT=~/books/x`（Claude Code 的 settings 里的 env 就是这种，不经 shell）。
+为什么是问题：同一个“作品的写法”在三处各写了一份换算（external.ts、project.ts 的 absolute+reference、project-check.ts 的 reference），其中 external.ts 这一份漏了 `~`；结果是 `nbook project info ~/x` 能找到，`nbook tool list --project ~/x` 得 project-not-found（或被 discovered 以外的路径当没作品）。这正是几位作者并行写、接缝处不一致。
+如何核实：`NBOOK_PROJECT='~/<已登记作品目录>' nbook tool list` 对比 `nbook project info '~/<同目录>'`。
+建议改法：把“引用或目录 → 交给服务端的写法”抽成 external.ts 里一个函数（project.ts、project-check.ts 都用它），`~` 原样交出；补用例：`--project ~/…` 与 `NBOOK_PROJECT=~/…` 都交出原样 `~` 开头的字符串。
+
+### D. 随包 Skill 的参考文档写 `project create --parent <引用或目录>`，实现只认目录，传短名会在当前目录下悄悄建出一个同名目录并把书建进去
+严重程度：重要（随包交付物教错了 Agent，且后果是在用户磁盘上建多余目录）。类别：Spec 与实现出入，已知但交付物没改。
+位置：packages/neuro-book/agent-skill/neuro-book/references/cli.md（命令表 `project create <书名> [--parent <引用或目录>] …`）；packages/neuro-book/src/cli/project.ts projectCreate（`absolute(context.cwd, options.parent)`）；工具侧 plugins/projects/backend/agent-tools.ts 的 create（描述“不存在会建出来”）。
+现象：spec-sync.txt 已记“--parent 只实现目录路径，Spec 写‘引用或目录’”，待晋升时同步 Spec。但随包 Skill 的参考文档照 Spec 抄了“引用或目录”，这份文档会装进用户的 Claude Code/Codex。外部 Agent 照文档写 `--parent mybooks`（短名）时，命令行把它当相对目录换成 `<cwd>/mybooks`，服务端的 `ensureParentDirectory` 会把它建出来，书落在这里并登记，没有任何提示。
+为什么是问题：已知出入的记录只管 Spec，不管已经打进包的文档；这条的失败是静默的写盘，不是报错。
+如何核实：读 references/cli.md 第 23 行附近与 project.ts 的 projectCreate；`nbook project create 测试 --parent <某已登记短名>` 会在当前目录下建 `<短名>/测试`。
+建议改法：Skill 参考文档与 run.ts 的选项描述改为“目录”（与实现一致），并让 Spec 晋升时同步；或者实现“引用”（用 findProject 把短名换成作品目录）。前者成本低。
+
+### E. 离线 `project check` 的结果对象里 `callId` 与 `session` 是空串
+严重程度：建议。类别：输出合同。
+位置：packages/neuro-book/src/cli/project-check.ts checkHere（`callId: "", session: ""`），经 tool.ts printToolOutcome 原样写进 `--json`。
+现象：在线时 `--json` 的 `callId`、`session` 是真值，离线（没有实例，或目录未登记退到本进程检查）同样的字段是 `""`。Spec 输出 21 把 `callId`、`session`、`project` 列为结果字段，Skill 又教 Agent“结果里的 callId 是这次调用的号”、重试带 `--call-id`。
+为什么是问题：脚本拿 `callId` 做重试会拿到空串（`--call-id ""` 被当作没给还是用法错误取决于实现），也无法用“字段在不在”区分在线与离线。
+建议改法：离线时 `callId`、`session` 写 `null` 或不写（`printToolOutcome` 的 fields 按有无组装），并加 `source: "local"`；补用例断言离线 JSON 没有空串字段。
+
+### F. `nbook service install` 没提 linger：服务随最后一个登录会话结束而停，开机也不会自己起
+严重程度：建议（偏重要，取决于目标场景）。类别：未写出的假设。
+位置：packages/neuro-book/src/cli/service.ts installService（ENVIRONMENT_NOTE 只提环境变量）；Spec cli.md 输出 25 与计划 plan/service 里没有 linger 一词（grep -i linger 在 .agents/works/w00035-nbook-cli、docs/specs/runtime/cli.md、src/cli 都没有命中）。
+现象：用户级 systemd 单元的 `WantedBy=default.target` 只在用户的 systemd 管理器运行时才有效；没有 `loginctl enable-linger` 时，管理器在用户最后一个会话退出时随之停掉，单元一并被停；开机后也要等用户登录才起。Spec 把这个功能叫“在后台常驻”，典型用法是 SSH 上去 `service install` 然后退出。
+为什么是问题：`install` 成功、`status` 报 active，用户一登出服务就没了，且 `status` 里没有任何线索（单元状态读的是当下）。真实的 `systemctl --user` 手动核对（S8 报告）是在已开 Linger 的机器上做的，覆盖不到这条。
+如何核实：在 Linger=no 的用户上 install，SSH 登出再登入，`systemctl --user status neuro-book` 为 inactive（systemd.unit / logind 文档行为；未在本机另开用户实测）。
+建议改法：install 的结果与 `status` 里查 `loginctl show-user $USER -p Linger`，为 no 时提示 `loginctl enable-linger`；结果里加 `linger: boolean`。
+
+### G. 给了 `--session`/`NBOOK_SESSION` 后 `--project` 被静默忽略
+严重程度：建议。类别：边界。
+位置：packages/neuro-book/src/cli/external.ts openExternalSession（`const choice = given === undefined ? await chooseProject(...) : {reference: null, ...}`）。
+现象：环境里导出了 `NBOOK_SESSION`（Agent 宿主可能这样做以复用会话）时，`nbook tool call canon_write … --project B` 的 `--project` 完全不参与：工具写进会话原来绑定的作品 A，命令行没有任何警告，结果里的 `project` 字段是 A。cli.md 输出 20 确实写“给了 --session 时直接用它”，但没写与显式 `--project` 冲突时怎么办。
+为什么是问题：写入落在用户没指明的书里，且事后只有细看 `project` 字段才发现。
+建议改法：两者都给且会话绑定的作品与 `--project` 解析出的不同，则 usage 失败（或至少 `output.warn("project-ignored", …)`）；补用例。
+
+### H. `nbook project check --fix` 修完仍有 error 级问题时以 0 退出、`ok: true`
+严重程度：建议（偏重要：Agent 与脚本靠退出码判断“是否干净”）。类别：错误路径、合同含糊。
+位置：packages/neuro-book/src/plugins/projects/backend/agent-tools.ts fixTool（只返回 `{text, details}`，从不 `failed(...)`）；src/cli/cli.test.ts:1073-1082（`--fix` 后 `exit: 0, ok: true`，而其下一次 `check` 是 `exit: 1 check-failed`，测试名却写“仍以 1 退出”）。
+现象：manifest-invalid 这类不可修的 error 在 `--fix` 之后原样留在 `details.issues`（`left`），命令仍是 exit 0、`ok: true`。同一目录紧接着 `nbook project check` 却是 exit 1。Spec cli.md 输出 23 只规定“check 有 error 级问题时以 1 退出、码 check-failed”，对 `--fix` 的退出码没写；Skill 教 Agent“有可自动修的，再加 --fix”，Agent 看到 0 容易当作已干净。
+为什么是问题：`nbook project check --fix && 后续步骤` 在仍有错误时继续；而且 `--fix` 与 `check` 对“是否还有 error”给出相反的退出码，测试名与断言也彼此矛盾。
+建议改法：二选一并写进 Spec：`--fix` 在 `left` 里还有 error 级时同样 `check-failed`/1（`issues` 取 left），或明确“修复的退出码只看修复本身是否出错”，并在 Skill 里写“修完再跑一遍 check 看退出码”。修正测试名。
+
+### I. `--call-id` 格式不对得 `usage`（退出 2），Spec 写的是 `invalid-call-id`（退出 1）；出入没登记进 spec-sync
+严重程度：建议。类别：Spec 与实现出入。
+位置：packages/neuro-book/src/cli/tool.ts invokeTool（`CALL_ID_PATTERN.test` 失败抛 `usage`/2）与 external.ts businessFailure（`invalid-call-id` 也换成 `usage`/2）；external.test.ts:272、cli.test.ts:968 断言 `usage` 与退出 2。
+现象：cli.md 输出 21 明说“`not-external-tool`、`not-external-session`、`external-disabled`、`invalid-call-id` 同样以 1 退出；退出码 2 与 `usage` 只用于命令行本身的用法错误”，失败表也把 `invalid-call-id` 列为外部调用合同的码。实现把它改成 `usage`/2。我个人认为实现更合理（调用号是命令行参数），但 spec-sync.txt 没有这一条，晋升时会把 Spec 与测试的出入带进去。
+建议改法：在 spec-sync.txt 追加“--call-id 格式不对是 usage（2），不是 invalid-call-id”，晋升时改 Spec 输出 21 与失败表。
+
+### J. `project check` 只在 `no-instance` 时退到离线；实例在启动中、停止中或不应答时直接失败（启动中最多等 60 秒）
+严重程度：建议。类别：错误路径、边界。
+位置：packages/neuro-book/src/cli/project-check.ts projectCheck（`error.code === "no-instance"` 才 `offline(...)`）；instance.ts readyInstance（`starting` 等到 60 秒，`stopping` 立即 `instance-busy`）、probeInstance（`instance-unresponsive`）。
+现象：`check` 的卖点是“不要求实例”，读的只是登记表与磁盘。但实例正在启动（桌面版刚开、服务刚重启）时它先静等最多 60 秒再失败 `instance-busy`；实例正在停止或卡住时直接 `instance-busy`/`instance-unresponsive`，都不降级。Spec 只写“没有实例时直接读登记表”，没覆盖这几种状态。
+为什么是问题：Agent 在用户重启 NeuroBook 的几十秒里跑 `nbook project check`，得到失败而不是内置检查的结果；在线路径的 60 秒等待对一个只读的离线可做的检查是浪费。
+建议改法：`check`（不含 `--fix`）对 `instance-busy`、`instance-unresponsive` 同样走离线，并加一条 `warn("instance-unavailable", …)`；启动中时不等（给 `connectInstance` 传 `waitMs: 0`）。或在 Spec 里写明这是限制。
+
+### K. 交付细节的几处小问题（合并为一条）
+严重程度：建议。类别：重复/死代码、跨平台。
+1) packages/neuro-book/src/cli/external.ts 末尾导出的 `absolutePath(value, cwd)` 没有任何调用方（grep 全包只有定义）；它的注释说“给 project info 一类别名用”，但 project.ts 自己又写了 `absolute`，project-check.ts 又内联了一份 `reference`。三份“目录写成绝对路径”的换算里，用上的两份对 `~` 处理一致，外部会话那份（C）与死代码这份都不处理 `~`。合并成一个函数并删掉死的一份。
+2) packages/neuro-book/src/cli/tool.ts describeTool 的调用示例固定是 `echo '<JSON>' | nbook tool call … --args-file -`。PowerShell 下可用，cmd 下 `echo '…'` 会把单引号一起送进标准输入，JSON 解析失败（用法错误）。Skill 里已经给了 PowerShell 写法，但 `tool describe` 打印的示例是 Agent 最常照抄的那一行；至少在 `process.platform === "win32"` 时换成 PowerShell 写法，或在示例旁注明 Shell 要求。
+3) 同一函数在 JSON 里含 `'` 的 enum/const 示例值时，单引号包裹会被打断（示例值来自 schema，不是用户输入，概率低）。
+
+补充（A、E 的端到端核实）：对 /tmp/w00035-t01/review-closeout/exp1/p 里放一份列了 `.draft.md` 且文件在的清单，`bun src/cli/run.ts project check <目录>` 输出“a.content/.draft.md：清单列了这一项，磁盘上没有它（manifest-missing，可修）”；`--json` 的结果里 `"callId":"","session":""`。worktree 的 git status 干净。
+
+## 未发现问题的方面
+- 连接层失败码到命令行码的换算（instance.ts failureOfRoute）与 cli.md 输出 18 的表逐行一致；连接握手超时、链路关闭只处理一次，没有看到泄漏的计时器路径（命令以 process.exit 结束）。
+- 重发逻辑（tool.ts invokeTool）：调用号校验早于连接，`--timeout` 取消后不重发，重连失败交出调用号；与 Spec 输出 21 一致。`--timeout` 在连接阶段就到点时报 unknown-outcome 而实际没发出（保守，没有害处），不单列。
+- Skill 安装（skill-install.ts）：先写临时目录再改名、提交点之后删旧目录失败只留 leftover，与 nb-story 那份只有错误码拼写不同；共用场景表覆盖了拒绝、force、符号链接、读不了、写不进去。pack-app 把 agent-skill 打进包并在测试里从解包后的位置装一次。
+- service.ts：单元文件的转义、状态根哈希单元名、daemon-reload/reset-failed 顺序、stale 判断、卸载先停后删，没有发现错误；除 F 外不另有问题。
+- install-use.ts 的两把共享锁顺序与放锁路径、`tryLock` 抛错只警告不拒绝，与 cli.md 输出 26 一致。
+- 外部会话一侧没有越过 S2 已审范围去重审。
+- 合并（S2、S4、S5、S6、S7、master）没有看到冲突解错的痕迹：S3、S4 的两份外部调用已并成 tool.ts 的 invokeTool。
+
+## 数量
+阻断 0，重要 3（A、C、D），建议 8（B、E、F、G、H、I、J、K）；共 11 条。
+
+有效发现编号：A、B、C、D、E、F、G、H、I、J、K

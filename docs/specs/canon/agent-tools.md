@@ -241,7 +241,7 @@ owners:
 14. **eval 的 `canon` 对象带 `project`。**不绑作品的会话里 `canon.query`、`canon.edit` 带 `project` 读写那本书；写没登记的名字抛 `ToolCallError`，`details.code` 是 `unknown-project`。
 15. **版本串不绑作品**（已知限制）。两本书构造成相同的世界版本号与读取输入摘要（两个版本串相等）时，拿甲书的版本串写乙书通过。
 16. 不绑作品的会话：不写 `project` 调 `canon_write`、`canon_lookup` 与 eval 里的 `canon.edit`，都在批准之前得 `invalid-arguments`，没有审批卡；写上 `project` 后进入审批；绑作品的会话里这些声明与版本和现在一致。写入成功后 `details.project` 在；窗口绑定的是被写的那本书时新建的条目名可点，换成别的书时不可点；折叠行写“改了设定”，被拒的调用不计入；读到的值与现在相同、没有写入的调用标题写“设定没有改动”，折叠行不写“改了设定”。
-17. 外部会话（命令行）调 `canon_write` 写一条设定、再 `canon_read` 读回：不写 `project` 得 `invalid-arguments`（同没有所属书的内部会话），写上后成功且修订来源是外部会话与调用号；同一调用号重发不新增修订；对外部调用，`canon_lookup`、`canon_tree`、`canon_read` 都能调到，未开放的工具得 `not-external-tool`。
+17. 外部会话（命令行）调 `canon_write` 写一条设定、再 `canon_read` 读回：不写 `project` 得 `invalid-arguments`（同没有所属书的内部会话），写上后成功且修订来源是外部会话（调用号只在写入的请求 id 里）；同一调用号重发不新增修订；对外部调用，`canon_lookup`、`canon_tree`、`canon_read` 都能调到，未开放的工具得 `not-external-tool`。
 
 Smoke：在应用里让写作助手“给星瑕加别名小瑕、把性格改成沉默”，看条目页与改动记录（真实模型的验收留到人物闭环）。
 
