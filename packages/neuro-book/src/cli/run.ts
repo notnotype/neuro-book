@@ -99,6 +99,34 @@ function program(): Command {
             const {status} = await import("./status");
             await status({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)});
         });
+    const service = nbook.command("service").description("把 nbook start 注册成用户级系统服务，让它在后台常驻（目前只有 Linux 的 systemd）");
+    const serviceContext = async (command: Command) => {
+        const globals = command.optsWithGlobals<GlobalOptions>();
+        const {defaultServiceContext} = await import("./service");
+        return defaultServiceContext(stateRootOf(globals), createOutput(globals.json === true));
+    };
+    service
+        .command("install")
+        .description("写用户的 systemd 单元并启用、启动；单元文件内容不同又不是指向已不存在的文件时要 --yes 才覆盖")
+        .option("--yes", "覆盖内容不同的已有单元")
+        .action(async (options: {yes?: boolean}, command: Command) => {
+            const {installService} = await import("./service");
+            await installService(await serviceContext(command), {yes: options.yes === true});
+        });
+    service
+        .command("uninstall")
+        .description("停止并取消启用单元，删除单元文件")
+        .action(async (_options: unknown, command: Command) => {
+            const {uninstallService} = await import("./service");
+            await uninstallService(await serviceContext(command));
+        });
+    service
+        .command("status")
+        .description("报告单元状态与实例的 hello 应答，并核对单元指向的 Bun 与 nbook 文件还在")
+        .action(async (_options: unknown, command: Command) => {
+            const {serviceStatus} = await import("./service");
+            await serviceStatus(await serviceContext(command));
+        });
     const plugin = nbook.command("plugin").description("管理第三方插件：只写登记表，重启服务后生效");
     const pluginContext = (command: Command): PluginContext => {
         const globals = command.optsWithGlobals<GlobalOptions>();

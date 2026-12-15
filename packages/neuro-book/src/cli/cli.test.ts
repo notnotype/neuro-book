@@ -893,6 +893,19 @@ describe("nbook status（真实进程）", () => {
     }, 30_000);
 });
 
+describe("nbook service（真实进程，cli.md 输出 25）", () => {
+    it("没有安装时 status 以 0 退出、报 installed:false 与状态根上没有实例；单元目录在测试的 XDG_CONFIG_HOME 下，不碰真实单元", async () => {
+        const root = nextRoot();
+        const checked = await json(["service", "status", "--state-root", root], {XDG_CONFIG_HOME: join(tmp, "xdg-config")});
+        expect(checked).toMatchObject({exit: 0, result: {ok: true, installed: false, running: false, stateRoot: root}});
+        expect((checked.result.unit as {path: string}).path.startsWith(join(tmp, "xdg-config", "systemd", "user"))).toBe(true);
+    }, 30_000);
+
+    it("子命令缺失时是用法错误", async () => {
+        expect(await json(["service", "nothing"])).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+    }, 30_000);
+});
+
 describe("nbook skill init（真实进程）", () => {
     it("skills.md 输出 22：先打出计划；非交互又没给 --yes 时以 2 退出、码 confirmation-required；加 --yes 装好、写下标记；只写名字也认；没有这个 Skill 得 skill-not-found", async () => {
         const root = nextRoot();
