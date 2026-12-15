@@ -3,6 +3,10 @@
         "desktopShortcut": {
             "title": "Shortcut on the desktop",
             "description": "When off, the NeuroBook shortcut on the desktop is removed, including the one an update puts back; the Start menu entry stays. Only for the installed app with the default data folder."
+        },
+        "terminalCommand": {
+            "title": "Use nbook in the terminal",
+            "description": "When on, you can run nbook from a command line and from tools such as Claude Code and Codex; terminals that are already open need to be reopened; turn it off before uninstalling. Only for the Windows installed app with the default data folder."
         }
     },
     "commands": {
@@ -45,6 +49,10 @@
             "desktopShortcut": {
                 "title": "Desktop shortcut",
                 "detail": "Put a NeuroBook icon on the desktop"
+            },
+            "terminalCommand": {
+                "title": "nbook in the terminal",
+                "detail": "Type nbook in a terminal to use it"
             },
             "openAtLogin": {
                 "title": "Open at sign-in",

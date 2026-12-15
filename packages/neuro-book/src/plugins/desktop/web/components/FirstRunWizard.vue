@@ -10,7 +10,7 @@ import type {FirstRunChange, FirstRunStepKey} from "../first-run";
 import {useDesktopText} from "../text";
 
 type Appearance = "light" | "dark" | "system";
-type DesktopOption = "desktopShortcut" | "openAtLogin" | "tray";
+type DesktopOption = "desktopShortcut" | "terminalCommand" | "openAtLogin" | "tray";
 
 const props = withDefaults(defineProps<{
     open: boolean;
@@ -56,7 +56,7 @@ const last = computed(() => props.step >= props.steps.length);
 const progress = computed(() => text("firstRun.progress", {step: props.step, total: props.steps.length, name: text(`firstRun.steps.${current.value}`)}));
 
 const APPEARANCES: ReadonlyArray<Appearance> = ["light", "dark", "system"];
-const OPTION_ICONS: Readonly<Record<DesktopOption, string>> = {desktopShortcut: "i-lucide-monitor", openAtLogin: "i-lucide-log-in", tray: "i-lucide-panel-bottom"};
+const OPTION_ICONS: Readonly<Record<DesktopOption, string>> = {desktopShortcut: "i-lucide-monitor", terminalCommand: "i-lucide-terminal", openAtLogin: "i-lucide-log-in", tray: "i-lucide-panel-bottom"};
 
 /** 明暗卡片用所选主题的缩略图；所选主题没有缩略图时用第一个有缩略图的。 */
 const schemeThumbnails = computed(() => props.themes.find((item) => item.id === props.theme)?.thumbnails ?? props.themes.find((item) => item.thumbnails !== null)?.thumbnails ?? null);

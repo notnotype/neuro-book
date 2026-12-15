@@ -41,7 +41,7 @@ test.afterEach(async () => {
     if (tmp !== "") await rm(tmp, {recursive: true, force: true});
 });
 
-const INSTALLED = (root: string) => ({installed: true, defaultStateRoot: true, stateRoot: root});
+const INSTALLED = (root: string) => ({installed: true, defaultStateRoot: true, terminalCommand: true, stateRoot: root});
 const wizard = (page: Page) => page.locator("[data-first-run-wizard]");
 const primary = (page: Page) => page.locator("[data-first-run-primary]");
 const readSettings = async (): Promise<Record<string, unknown>> => JSON.parse(await readFile(join(stateRoot, "settings.json"), "utf8").catch(() => "{}")) as Record<string, unknown>;
@@ -73,15 +73,21 @@ test("第一次打开桌面版：走完四步，外观与桌面三项写进用�
     expect(loaded.every(Boolean)).toBe(true);
     await primary(page).click();
 
-    // 第三步：三行都在（安装版、缺省状态根）；关掉桌面快捷方式，写进用户层并交给壳。
+    // 第三步：四行都在（安装版、缺省状态根、壳说终端里的 nbook 可以放）；终端那一行初值是开，这时还没有写进用户层；关掉桌面快捷方式，写进用户层并交给壳。
     await expect(wizard(page)).toHaveAttribute("data-step", "3");
-    await expect(page.locator("[data-desktop-option]")).toHaveCount(3);
+    await expect(page.locator("[data-desktop-option]")).toHaveCount(4);
+    await expect(page.locator("[data-desktop-option='terminalCommand'] [role='switch']")).toHaveAttribute("aria-checked", "true");
+    expect(await readSettings()).not.toHaveProperty(["nbook.desktop/terminalCommand"]);
     await page.locator("[data-desktop-option='desktopShortcut'] [role='switch']").click();
     await expect.poll(readSettings).toMatchObject({"nbook.desktop/desktopShortcut": false});
     await expect.poll(async () => (await shellSent(page)).filter((message) => message.type === "desktop-settings").at(-1)?.values).toMatchObject({desktopShortcut: false});
     await page.locator("[data-desktop-option='tray'] [role='switch']").click();
     await expect.poll(readSettings).toMatchObject({"nbook.desktop/closeLastWindow": "tray"});
+    expect(await readSettings()).not.toHaveProperty(["nbook.desktop/terminalCommand"]);
+    // 按“下一步”离开这一步时才写终端那一行，写下才前进，并交给壳。
     await primary(page).click();
+    await expect.poll(readSettings).toMatchObject({"nbook.desktop/terminalCommand": true});
+    await expect.poll(async () => (await shellSent(page)).filter((message) => message.type === "desktop-settings").at(-1)?.values).toMatchObject({terminalCommand: true});
 
     // 最后一步（准备好了）：状态根来自壳交来的安装事实，作品目录还没建；“打开”状态根交给壳。遥测关着时向导缺省仍是四步。
     await expect(wizard(page)).toHaveAttribute("data-step", "4");
@@ -118,12 +124,13 @@ test("第一次打开桌面版：走完四步，外观与桌面三项写进用�
 });
 
 test("便携版或设了状态根环境变量：第三步只有关窗去向", async ({page}) => {
-    await openDesktop(page, {installed: false, defaultStateRoot: false, stateRoot});
+    await openDesktop(page, {installed: false, defaultStateRoot: false, terminalCommand: false, stateRoot});
     await expect(wizard(page)).toBeVisible();
     await primary(page).click();
     await primary(page).click();
     await expect(page.locator("[data-desktop-option]")).toHaveCount(1);
     await expect(page.locator("[data-desktop-option='tray']")).toBeVisible();
+    await expect(page.locator("[data-desktop-option='terminalCommand']")).toHaveCount(0);
 });
 
 test("Esc 跳过也写记录；已改的值不撤销", async ({page}) => {
@@ -135,6 +142,8 @@ test("Esc 跳过也写记录；已改的值不撤销", async ({page}) => {
     await expect(wizard(page)).toHaveCount(0);
     await expect.poll(() => firstRunRecorded(stateRoot)).toBe(true);
     expect(await readSettings()).toMatchObject({"nbook.workbench/appearance": "dark"});
+    // 没走过“桌面”这一步：终端那一行不写，保持缺省关。
+    expect(await readSettings()).not.toHaveProperty(["nbook.desktop/terminalCommand"]);
 });
 
 test("设置写不进去时开关回到原值，状态行说明原因", async ({page}) => {

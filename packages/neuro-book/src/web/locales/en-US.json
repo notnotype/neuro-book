@@ -96,6 +96,12 @@
         "cancel": "Cancel",
         "confirm": "Close anyway"
     },
+    "terminalCommand": {
+        "failed": {
+            "title": "Could not put nbook on PATH",
+            "message": "{{reason}}. Add {{directory}} to PATH yourself, or use the nbook installed with npm instead."
+        }
+    },
     "update": {
         "available": {
             "title": "NeuroBook {{version}} is available",
@@ -118,7 +124,9 @@
         "downloaded": {
             "title": "NeuroBook {{version}} is downloaded",
             "message": "It installs the next time you open NeuroBook.",
-            "trayMessage": "It installs after you quit NeuroBook from the system tray and open it again."
+            "trayMessage": "It installs after you quit NeuroBook from the system tray and open it again.",
+            "terminalMessage": "The nbook command in a terminal is running. It installs the next time you open NeuroBook after closing it.",
+            "terminalTrayMessage": "The nbook command in a terminal is running. After closing it, quit NeuroBook from the system tray and open it again to install."
         },
         "updated": {
             "title": "Updated to NeuroBook {{version}}",

@@ -100,6 +100,7 @@ export function createZoomController(options: ZoomControllerOptions): ZoomContro
         closeLastWindow: settings.get(desktopSettings.closeLastWindow),
         windowBackdrop: settings.get(desktopSettings.windowBackdrop),
         desktopShortcut: settings.get(desktopSettings.desktopShortcut),
+        terminalCommand: settings.get(desktopSettings.terminalCommand),
     });
     const write = async (): Promise<void> => {
         cancel = null;
