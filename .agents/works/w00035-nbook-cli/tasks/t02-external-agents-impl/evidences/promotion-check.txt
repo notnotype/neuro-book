@@ -1,0 +1,126 @@
+# w00035 t02 晋升前逐条核对（worktree w00035-t01 @ cf1bf5ca6）
+路径缩写：A=packages/neuro-book/src/plugins/agent，X=A/backend/external，ET=A/external.test.ts，CE=plugins/canon/agent-external.test.ts
+
+## agent/external.md（1/2）
+O1 open 键/合并/退避：对上。X/sessions.ts:83,181-235；ET“二十个并发的 open”“同一个客户端…两次”；X/sessions.test.ts“一直忙：退避 5 次”。另有 missing-key、session-incomplete、agent-stopping 三码 Spec 未列（新发现，Spec 贴实现）
+O2 归属/owned-session：对上。X/sessions.ts:107-114；ET“会话归属”四条、“外部会话不出现在会话列表里…owned-session”
+O3 外部 Profile：对上（无缺省工具见 builtin-profiles 节）。ET“会话头标着外部 Profile 与归属”
+O4 tools 字段：对上。X/remote.ts:59-77；ET“只列声明了 external…varies”、“提供方撤回…之后不再开放”
+O5 校验顺序：不一致（新发现）。X/call.ts:105-151 实际顺序是开关→调用号→会话 id 形状→工具名→排队取锁→会话头归属→参数；调用号先于会话归属，且 invalid-arguments 在取锁之后判，占并发位，与“不占并发位”不符。invalid-arguments 以 status:error 的结果交回，不是合同失败（与失败表“原样透传”相容）。测试：ET“调用号不合规”“参数不符合声明”，没有测顺序与占位
+O6 求等级抛错：已登记出入（S2：用声明等级不是 exec）。ET“读写等级按参数求…抛错用声明里的等级”
+O7 并发：对上。X/lock.ts；X/lock.test.ts 六条；ET“会话锁”四条、“到达顺序”
+O8 执行上下文/来源：不一致（新发现）。X/call.ts:162-171 read 恒 undefined 对上；但来源 by 只有 {kind:"agent", session}（canon/backend/agent-tools.ts:304、agent-object.ts:482），没有 entry:<调用号>，调用号只在 requestId 里。应用内 Agent 也是这个形状，建议 Spec 贴实现
+
+## agent/external.md（2/2）
+O9 结果形状/tool-threw：对上。X/call.ts:161-186；ET“工具自己报失败…tool-threw”“details 无法序列化（BigInt）”
+O10 大结果：对上。X/call.ts:189-196；ET“结果超过上限…”（64 KiB、truncated、无 details、resolve 读到全文）
+O11 写入去重：对上。canon/backend/agent-tools.ts:305、agent-object.ts:482；CE“同一个调用号重发不重复写入”“换了内容重发”“两个外部会话用同一个调用号”
+O12 声明义务：由工具 Spec 保证，本层无代码，属实
+O13 取消/超时：对上。ET“执行中被取消：…unknown-outcome（原因 cancelled）…锁在它结束前不放”；排队取消见 O7
+O14 context：不一致（部分已登记 S3）。X/remote.ts:83-98：guide 交的是两份指引正文（WORK/WRITING），不是“地址”（S3 已登记正文）；规则正文按 32 KiB 截断（:32），Spec 没写（新发现，贴实现）。测试 ET“context 读规则文件按字符边界截到 32 KiB”
+O15 resolve：对上；失败分支（invalid-address/no-project/not-found/address-denied，X/remote.ts:99-105）经外部合同没有测试（底层 resources.test.ts 有）
+O16 诊断：不一致（新发现）。X/call.ts:155-157 只在效果非 read 时记 agent.external-call；Spec 写“每次 call”。测试 ET“只有写调用记 external-call 诊断”断言的是实现。建议 Spec 贴实现
+O17 关闭即时性：对上。ET“调用执行中把设置关掉”
+失败 1 external-disabled：对上 ET“设置里关掉外部调用”
+失败 2 not-external-session：对上（ET 会话归属节）
+失败 3 invalid-call-id：对上（服务端）；命令行先以 usage 拒（已登记 收口审查）
+失败 4 not-external-tool：不一致（小）。合同失败不带详情（shared/external.ts:106），命令行回话只说“运行 nbook tool list”（cli/tool.ts:54），没“列出可用的开放工具名”；external-unsupported 诊断只在“标了 external 但不合判据”时写。ET“没有标记的工具和不存在的工具”
+失败 5 invalid-arguments：对上（ET“参数不符合声明”）
+失败 6 session-busy：对上（X/sessions.test.ts）
+失败 7 owned-session：对上
+失败 9 project-not-found：对上 CE“找不到的作品”；“回话列出已登记的作品”命令行只提示运行 nbook project list（cli/project-check.ts:76），不列出（小不一致）
+未登记的合同码：call-cancelled（S2 已登记改名）、agent-stopping（未登记，命令行映射成 agent-unavailable，cli/external.ts:156）
+A1 对上（ET 开法、服务端重启）；A2 对上（测的是 20 个并发）；A3 对上；A4 对上（NESTED 不列出、不能调）；A5 对上；A6 对上；A7 对上（BIG 工具）；A8 对上（第二次回话 details.revision 同第一次）；A9 不一致同 O8（只断言 session，没有调用号）；A10 对上；A11 对上
+
+## runtime/cli.md（输出 18–26、失败表、验收 12–18）
+C=packages/neuro-book/src/cli
+O18 连接/版本/映射表：对上。C/instance.ts:80-231（connectInstance、failureOfRoute 148-167）、C/external.ts；测试 C/instance.test.ts“连接实例：真实服务端”五条、“计划表里的每一行”，C/external.test.ts“状态根上没有实例：tool list、session、context、path、docs”
+O19 status：部分没实现（新发现）。C/status.ts:14,20 结果没有 `project` 字段（Spec 写“project 是按输出 20 解出的作品”）；另多 stateRoot。其余对上：C/cli.test.ts“nbook status（真实进程）”四条
+O20 作品/会话/客户端：对上。C/external.ts:58-68,121-143,196-213；C/external.test.ts“作品的取法”“--session 与 NBOOK_SESSION”“客户端名”“给了会话又给 --project”（后者已登记 收口审查）
+O21 tool：基本对上。C/tool.ts；测试“tool list…describe”“经 --args-file - 调 canon_write…”“参数问题”“断链与重发”两条、“--timeout 不重发”。出入：describe 只认 list 名与完整 id（已登记 S3）；--call-id 格式错以 usage 退 2（已登记 收口）；对象方法写法 `canon.<方法>` 实现了（plugins/agent/backend/tools.ts:66-70）但没有测试
+O22 session/context/path/docs：对上（context 打指引正文，已登记 S3）。C/external.test.ts“nbook session”“context”“path”“docs”
+O23 project：对上，出入均已登记（--parent 只收目录、exists 靠目录、check 不应答退离线、离线多一行、--fix 剩 error 以 check-failed 退 1）。C/project.ts、C/project-check.ts；C/cli.test.ts“nbook project（真实进程）”“nbook project check”五条
+O24 integrate：对上（skill-target-invalid、skill-install-failed、leftover 对象、不认识的 Agent 得 usage 已登记 S6）。C/integrate.ts、C/skill-install.ts；C/skill-install.test.ts 场景表与“输出 24”三条、C/cli.test.ts“nbook integrate（真实进程）”
+O25 service：对上（confirmation-required、service-failed、status 措辞、XDG、linger 已登记 S8/收口）。C/service.ts；C/service.test.ts 全部、C/cli.test.ts“nbook service（真实进程）”
+O26 桌面终端 nbook：对上（Windows 壳侧需真机）。C/run.ts:397-403、C/install-use.ts；C/install-use.test.ts 十条（含真实进程 desktop-updating、install-lock-failed 警告、npm 装不受影响）
+失败表新增行：均有实现与测试；Spec 未列而实现会给的码：call-cancelled、session-incomplete、path 的 invalid-address/no-project/not-found/address-denied（C/external.ts:154-175，未登记，建议 Spec 补）；service-failed、skill-target-invalid、skill-install-failed 已登记
+A12 对上（agent-unavailable 用探针合同代替停用 nbook.agent，C/instance.test.ts:121）
+A13 部分没有测试：对象方法写法未测（只测完整 id 与服务商名）
+A14 对上；A15 对上；A16 对上；A17 对上（macOS/Windows 的 unsupported-platform 按平台参数测，C/service.test.ts:321）；A18 对上（壳侧取不到锁见 desktop-update 节）
+
+## runtime/projects.md（输出 1 子条、24–29、失败、验收 20–24）
+P=packages/neuro-book/src/plugins/projects，PT=P/agent-tools.test.ts
+O1 子条 projects:// 交给文件工具：对上（原有能力）。plugins/agent/builtin-tools-project.test.ts“read、glob、grep、edit、write 对另一部作品…”“失败文字：没登记的短名是 not-found”
+O24 六个工具/Profile/互斥/审批对象：对上。P/backend/agent-tools.ts:32-130、bookSubjects；PT“主创拿到四个工具”“工具集：主创有 check 与 fix”“主创在 ask 下调 create/add/fix”
+O25 project 参数解析：对上。nbook/server/projects/find.ts（findProject）、agent-tools.ts:225；PT“list、info、create、add…子目录都找到同一本”“目录不在登记表里或写成相对路径”“external open 认目录…符号链接”“check：…没有所属作品又不写 project 是 invalid-arguments”
+O26 列、查、建、登记、exists 文字：对上（create 靠目录去重、--parent 只收目录、color 均已登记 S4）。agent-tools.ts:97,273-280；PT“写工具的幂等与失败”四条
+O27 检查合同：部分没有测试（新发现）。issues 形状、按严重度、check-failed 对上（PT“check：清单不合法…”“只有警告时状态是 ok”）；内置“身份与登记”检查 P/backend/check/identity.ts:16-34 的 identity-missing、identity-invalid、identity-mismatch、identity-metadata 四个码没有任何测试，只有 not-registered 在 cli 测试里出现
+O28 projects.checks 贡献点：对上。P/backend/check/run.ts；PT“插件贡献的检查（输出 28）”两条
+O29 修复与离线：对上；已登记出入 S5（拒绝规则只在写了 project 时生效、检查不取租约、离线多一行、空目录算未列入）。agent-tools.ts:250-268；PT“fix（外部会话）”“用户规则拒绝写这本书”；cli.test“nbook project check”。“写入的来源是调用它的会话”有实现（agent-tools.ts:261 经 tools.resources.call）但没有测试断言来源
+失败 bullet：project-not-found、check-failed、exists、--fix 的 no-instance 均对上（PT 与 cli.test 同上）
+A20 对上；A21 对上；A22 对上（插件检查离线 skipped 断言的是汇总项 plugin-checks，不是具体测试插件，可接受）；A23 部分没有测试：来源未断言，其余对上；A24 对上（原有测试）
+
+## agent/contributions.md（输出 30、失败行、验收 7）
+O30 external 标记/开放判据/不进日志：对上。A/shared/points.ts:82-86（字段）、A/shared/external.ts:34-41（externalProblem）、A/backend/tools.ts:325-340（交内核的声明里没有 external，故不进日志）；测试 ET“工具目录”三条。“不进日志、不影响应用内声明”没有专门断言（小，可不补）
+失败行 not-external-tool：对上（ET“没有标记的工具和不存在的工具”“标了 external 却不满足判据”）
+A7：基本对上。只读工具外部能调（ET ECHO）、加 invokes 得 not-external-tool（ET NESTED）；“应用内 Agent 的声明与调用不变”没有断言；写工具同调用标识只写一次由 CE“同一个调用号重发不重复写入”（canon_write）覆盖，不是测试插件的写工具
+
+## agent/builtin-profiles.md（外部 Profile 行、输出 22、验收 5）
+Profile 行：对上。A/backend/builtin/profiles/external.ts:15（tools 空、hidden、defaultTools:false）
+O22：对上（代码）。读三个 defaultForAll（P/backend/agent-tools.ts:44,56 等）、写三个只在 MAIN optional（A/shared/contracts.ts:65）；PT“主创拿到四个工具”“工具集：主创有 check 与 fix”
+A5：部分没有测试（新发现）。主创 optional 与只读 Profile 看不到写工具有测（PT 344、505）；“nbook.agent.external 会话的生效工具集为空”没有断言（ET“会话头标着外部 Profile”只查头与 Profile 状态 ok）；“defaultTools:false 的 Profile 没有读的三个”没有测试
+
+## agent/sessions.md（不承诺第 1 条、输出 23 末句）
+不承诺：对上。A/shared/remote.ts:445 sessions 合同 callers 只有 browser，A/shared/external.ts:128 外部合同 callers tui；没有用 tui 调 sessions 合同得 denied 的测试（C/instance.test.ts“实例拒绝这个客户端”用的是插件注册表合同，可接受）
+O23 末句：对上。A/backend/agent.ts:392（有 owner 即 owned-session）、X/sessions.ts:220；ET“外部会话不出现在会话列表里；…owned-session”
+
+## workspace/folder-kinds.md（清单检查项、验收 10）
+F=packages/neuro-book/src/plugins/files/backend/check
+清单检查项：对上；出入已登记（不含活页夹、空目录算未列入、点开头未列入照报不可成批修）。四种问题 F/manifests.ts:70,75,86,92（manifest-invalid / manifest-item-name error 不可修；manifest-unlisted / manifest-missing warning 可修）；修复经 write.include/drop（F/manifests.ts:118-123）。测试 F/manifests.test.ts 六条
+A10：部分没有测试。三种问题与修复后列入/移除有测（PT“fix（外部会话）”、cli.test project check）；“注释与其余条目顺序保留”在修复路径上没有断言（依赖资源管理器既有的清单编辑）；“磁盘上的文件不动”有断言（readdir）
+
+## canon/agent-tools.md（输出 33、验收 17）
+O33：实现对上、测试不全（新发现）。canon_lookup/tree/read/write external（canon/backend/agent-tools.ts:51,66,90,126）、canon 对象方法（agent-object.ts:199、agent-orchestration.ts:299）、剧情方法（plot/backend/agent-plot.ts:370）均标 external；请求 id agent:<会话>:<invocation> 对上。CE 只断言四个 canon_* 在目录里，canon 对象方法与剧情的 foreshadowing/secrets/goals/write* 经外部调用没有测试；“其余工具暂不开放”没有测试
+A17：部分。不写 project 得 invalid-arguments、写上成功（CE“没有作品的外部会话”）；重发不新增修订（CE）；lookup/tree/read 能调到——目录里有、只调过 read；“未开放的工具得 not-external-tool”在 canon 侧没有测试（只在 ET 用测试工具测）；“修订来源是外部会话与调用号”同 external O8 的不一致（来源只有会话）
+
+## harness/runtime.md（输出 141）
+O141：对上。nb-harness/src/kernel/tool-call.ts 重导出 run/tool-call.ts:12-33（抛错按 exec :22-24、非结果抛 TypeError :33），内核 run/tools.ts 同用；测试 nb-harness/src/kernel/tool-call.test.ts 七条（含“函数抛错时按最严的 exec 算”）。注意 nbook.agent 的 AgentTools 在外层先吞掉求值异常用声明等级（plugins/agent/backend/tools.ts:315-323），所以外部与应用内实际都不会走到 exec 分支（S2 已登记）
+
+## runtime/desktop-shell.md（输出 25、34 第 3 步、41、失败表、验收 25）
+D=packages/neuro-book/src/desktop
+O25 设置项 terminalCommand：对上。src/plugins/desktop/shared/contracts.ts、D/desktop-settings.ts；D/desktop-settings.test.ts 缓存读写四条、e2e/desktop-settings.e2e.ts:112-117（总是列出、缺省关、说明首句）
+O34 第 3 步终端行：对上。src/plugins/desktop/web/components/FirstRunWizard.vue、web/first-run.ts；FirstRunWizard.dom.test.ts:148-151、e2e/desktop-first-run.e2e.ts:76-90（初值开、按“下一步”才写）、:127-146（不满足条件不出现、跳过不写）
+O41 生效条件/打开/关掉/串行/失败反馈：对上，注册表、广播与 Git Bash 需 Windows 真机。D/terminal-command.ts、D/terminal-command-files.ts、desktop/src/bun/terminal-command.ts；D/terminal-command.test.ts“做不做、做哪一个”三条、“Path 的编辑规则”七条、“启动脚本的内容”五条、“脚本文件”四条、“PowerShell 脚本的结构”三条、“串行同步”九条；停止中封住 D/shell.test.ts:219
+失败表行（Path 写不进/脚本写不出）：对上。D/terminal-command.test.ts“读不出 Path、超长、脚本一个也写不出：失败通知”“脚本换不掉…只记诊断”
+A25：需 Windows 真机（纯函数与脚本内容有测试，见上）
+
+## runtime/desktop-update.md（术语句、输出 8 首条、12、失败表、验收 8–9）
+术语句与 O8 首条：对上。D/update-install.ts:10,182-193（cli-use 锁探测）；D/update-install.test.ts:109“终端里的 nbook 在用…不换，已下载的保留”、:126“只持 cli-use 共享锁…照常换”
+O12：对上。通知：D/update.test.ts:254“推迟安装是因为终端里的 nbook…显示一次后清掉”；nbook 侧 cli/install-use.ts、run.ts:397-403；cli/install-use.test.ts 十条
+失败表行：对上（同上）
+A8：需 Windows 真机（锁与通知逻辑有上述测试）
+A9：对上；测试用的是 `nbook status` 不是 `--version`，但登记在命令解析之前（cli/run.ts:397-405），可接受
+
+## runtime/server-host.md（已知限制新增句）
+对上：外部合同 callers 只有 tui、无认证（plugins/agent/shared/external.ts:128）；陈述性限制，不需测试
+
+## 汇总
+没实现（1）：
+- cli O19 status 结果没有 `project` 字段（cli/status.ts）。建议：Spec 贴实现（删 project?）或补实现，二选一；status 不 open 会话，删掉更简单
+与字面不一致、未登记（7）：
+- external O5 校验顺序：调用号先于会话归属；invalid-arguments 在取锁后判，占并发位 → Spec 贴实现
+- external O8 / A9 / canon A17：修订来源只有 {kind, session}，没有 entry:<调用号>（调用号只在 requestId）→ Spec 贴实现（应用内同形）
+- external O16：external-call 诊断只记非 read 调用 → Spec 贴实现
+- external O14：规则正文截 32 KiB → Spec 补一句
+- external 失败 4/9：回话不列开放工具名或已登记作品，只提示运行 list → Spec 改成“提示运行 nbook tool list / project list”
+- external O1/失败表：合同另有 missing-key、session-incomplete、agent-stopping；cli 另有 call-cancelled、session-incomplete、path 的 invalid-address/no-project/not-found/address-denied → Spec 补码
+没有测试（8）：
+- projects O27 身份与登记检查的 identity-missing/invalid/mismatch/metadata 四码 → 补测试（最该补）
+- canon O33 canon 对象方法与剧情方法的外部调用、未开放工具 not-external-tool → 补一条目录断言加一次调用
+- builtin-profiles A5 外部会话生效工具集为空、defaultTools:false 的 Profile 没有读三件 → 补测试
+- cli A13 / O21 对象方法写法 `canon.<方法>` → 补测试
+- projects O29/A23 project_fix 写入来源 → 补断言
+- folder-kinds A10 修复后注释与顺序保留 → 补断言或引用资源管理器既有测试
+- external O15 resolve 失败分支经外部合同 → 可选
+- contributions A7“应用内声明不变”、O30 标记不进日志 → 可选
+需 Windows 真机：desktop-shell A25、desktop-update A8（纯函数与锁逻辑均有测试）
