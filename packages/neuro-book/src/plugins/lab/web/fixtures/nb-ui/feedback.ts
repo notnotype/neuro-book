@@ -186,11 +186,21 @@ export const feedbackFixtures: LabFixture[] = [
     defineSubjectFixture<typeof Popover>({
         component: "Popover",
         // `tooltip` 场景把提示直接夹在触发器与按钮之间（nb-ui Tooltip 同名 .md 的“放在别的触发器里”）。
-        slotPresets: {trigger: (scene) => (scene === "tooltip" ? h(NbTooltip, {text: "今天还差 1760 字"}, trigger("字数目标")) : trigger("字数目标")()), default: paragraph("今天的目标：3000 字。已写 1240 字。")},
+        slotPresets: {
+            trigger: (scene) => (scene === "tooltip" ? h(NbTooltip, {text: "今天还差 1760 字"}, trigger("字数目标")) : trigger("字数目标")()),
+            default: paragraph("今天的目标：3000 字。已写 1240 字。"),
+            "header-extra": () => "2 拍",
+            "footer-leading": () => h(NbButton, {variant: "ghost", size: "sm"}, () => "不再提示"),
+            footer: () => [h(NbButton, {variant: "secondary", size: "sm"}, () => "取消"), h(NbButton, {variant: "primary", size: "sm"}, () => "合成")],
+        },
         scenes: [
             {id: "default", label: "点击打开", input: {props: {side: "bottom", align: "start", arrow: true, modal: false}, model: {open: false}, slots: {trigger: true, default: true}}},
             {id: "open", label: "已打开（上方）", input: {props: {side: "top", align: "center", arrow: false}, model: {open: true}, slots: {trigger: true, default: true}}},
             {id: "tooltip", label: "触发按钮带悬停提示", input: {props: {side: "bottom", align: "start", arrow: false}, model: {open: false}, slots: {trigger: true, default: true}}},
+            {id: "structured", label: "头、身、脚：标题与概况、脚左次要入口、脚右按钮", input: {props: {side: "bottom", align: "start", title: "合成一场", arrow: false}, model: {open: true}, slots: {trigger: true, default: true, "header-extra": true, "footer-leading": true, footer: true}}},
+            {id: "structured-footer-only", label: "只有脚：没有标题与概况", input: {props: {side: "bottom", align: "start", arrow: false}, model: {open: true}, slots: {trigger: true, default: true, footer: true}}},
+            {id: "arrow-bottom", label: "小尖验证：下方", input: {props: {side: "bottom", align: "center", arrow: true}, model: {open: true}, slots: {trigger: true, default: true}}},
+            {id: "arrow-right", label: "小尖验证：右侧", input: {props: {side: "right", align: "center", arrow: true}, model: {open: true}, slots: {trigger: true, default: true}}},
         ],
         subject: nbUiSubject("Popover"),
     }),

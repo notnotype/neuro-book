@@ -132,3 +132,64 @@ describe("Popover 锚在外部元素上", () => {
         expect(document.activeElement).not.toBe(anchor());
     });
 });
+
+describe("Popover 头、身、脚", () => {
+    function mountOpen(props: Record<string, unknown>, slots: Record<string, () => unknown>) {
+        const wrapper = mount(Popover, {props: {open: true, ...props}, slots, attachTo: document.body});
+        mounted.push(wrapper);
+        return wrapper;
+    }
+
+    it("四者都没给时仍是 p-3 的纯盒子，没有头身脚", async () => {
+        mountOpen({}, {default: () => h("input", {"data-inside": ""})});
+        await settle();
+        const surface = document.querySelector<HTMLElement>(".nb-ui-popover-surface")!;
+        expect(surface.classList).toContain("p-3");
+        expect(surface.querySelector("[data-popover-head], [data-popover-body], [data-popover-foot]")).toBeNull();
+    });
+
+    it("给了标题与脚：面板自己不留内边距，三段各有各的，脚左是次要入口、右是按钮", async () => {
+        mountOpen({title: "合成一场"}, {
+            "header-extra": () => "2 拍",
+            default: () => h("input", {"data-inside": ""}),
+            "footer-leading": () => h("button", {"data-leading": ""}, "不再提示"),
+            footer: () => h("button", {"data-action": ""}, "合成"),
+        });
+        await settle();
+        const surface = document.querySelector<HTMLElement>(".nb-ui-popover-surface")!;
+        expect(surface.classList).not.toContain("p-3");
+        expect(surface.querySelector("[data-popover-head]")?.textContent).toContain("合成一场");
+        expect(surface.querySelector("[data-popover-head]")?.textContent).toContain("2 拍");
+        expect(surface.querySelector("[data-popover-body] [data-inside]")).not.toBeNull();
+        expect(surface.querySelector("[data-popover-foot] [data-leading]")).not.toBeNull();
+        expect(surface.querySelector("[data-popover-foot] [data-action]")).not.toBeNull();
+    });
+
+    it("只给 footer 没给标题时没有头", async () => {
+        mountOpen({}, {default: () => "正文", footer: () => h("button", "好")});
+        await settle();
+        expect(document.querySelector("[data-popover-head]")).toBeNull();
+        expect(document.querySelector("[data-popover-foot]")).not.toBeNull();
+    });
+
+    it("没给 label 时标题给面板命名", async () => {
+        mountOpen({title: "合成一场"}, {default: () => "正文"});
+        await settle();
+        expect(document.querySelector("[role='dialog']")?.getAttribute("aria-label")).toBe("合成一场");
+    });
+
+    it("label 与标题同给时 label 优先", async () => {
+        mountOpen({title: "合成一场", label: "合成"}, {default: () => "正文"});
+        await settle();
+        expect(document.querySelector("[role='dialog']")?.getAttribute("aria-label")).toBe("合成");
+    });
+
+    it("头右侧放按钮时，初始焦点仍落在身里的字段", async () => {
+        mountOpen({title: "合成一场"}, {
+            "header-extra": () => h("button", {"data-extra": ""}, "全部"),
+            default: () => h("input", {"data-inside": ""}),
+        });
+        await settle();
+        await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-inside]")));
+    });
+});

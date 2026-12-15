@@ -8,10 +8,17 @@
 
 ## 布局
 
-触发器留在原位置，面板通过 Portal 渲染在组件树之外，默认从触发器下方、水平居中展开，间距 6px。内容区域有面板材质、圆角和 12px 内边距，最大宽度为视口宽度减 32px；可以选择显示箭头。`contentClass` 可补充面板 class。
+触发器留在原位置，面板通过 Portal 渲染在组件树之外，默认从触发器下方、水平居中展开，间距 6px。内容区域有面板材质、圆角和 12px 内边距，最大宽度为视口宽度减 32px；可以选择显示箭头（`arrow`）：有小尖时面板底换成实心 `--bg-panel`（不再是 72% 的玻璃），小尖是同色的旋转方块、只在外侧两条边上描边，并盖住面板自己的描边线，两者连成一块、没有接缝；上游的箭头是半透明的三角，叠在玻璃外框上会露一道缝，所以不用它。小尖在下方与右侧的画面在亮暗两个主题里看过，上方与左侧用同一套旋转，没有单独看过。`contentClass` 可补充面板 class。
+
+### 头、身、脚
+
+给了 `title` 属性，或 `header-extra`、`footer`、`footer-leading` 插槽之一，面板就分成三段（结构模式）：头（`title` 在左、`header-extra` 在右，右侧是概况一类的次要文字）、身（默认插槽）、脚（`footer-leading` 在左，放次要入口；`footer` 在右，放按钮，间距 6px）。头与脚通栏，左右留白与身的左右内边距同取 16px（面板上的本地变量 `--nb-popover-pad-inline`），脚的上沿一条 `--divider` 分隔线。四者都没给时仍是现在的 12px 内边距纯盒子，类名与结构不变。
+
+结构模式下面板自己没有内边距，内边距归身：调用方 `contentClass` 里写的内边距类（`p-4` 之类）在这个模式下不再起作用，要调身的内边距就在默认插槽里自己套一层。
 
 ## 交互
 
+- 结构模式下打开时初始焦点优先落在身里第一个可聚焦元素；`header-extra` 里放了按钮也不例外，身里没有可聚焦元素时才按上游的顺序。
 - 点击触发器切换展开状态；受控模式下状态由父组件更新 `open`，非受控模式由 `defaultOpen` 初始化。打开状态变化时发出 `update:open`。
 - `modal` 默认为 `false`；其模态细节和触发器行为由 Reka Popover 原语提供。
 - 面板关闭后焦点回到锚点（没给锚点时回到触发器）：Escape 关的、调用方把 `open` 改成 `false` 关的（例如浮层里提交之后）都回；点外面关的不回，焦点留在用户点的地方。等一个宏任务、焦点还丢着（在 body 上或随面板一起没了）才回，调用方关掉浮层后又把焦点交给别处的不抢。
@@ -56,8 +63,10 @@ interface PopoverProps {
     reference?: PopoverReference | null;
     /** 避让时以哪块元素为界；缺省 null（视口）。只在 `avoidCollisions` 时起作用。 */
     collisionBoundary?: Element | readonly Element[] | null;
-    /** 面板的可读名字：面板的角色是对话框，名字写在它自己身上读屏才读得到（写在里面的元素上读不到）；默认不给。 */
+    /** 面板的可读名字：面板的角色是对话框，名字写在它自己身上读屏才读得到（写在里面的元素上读不到）；默认不给。没给 `label` 而给了 `title` 时，面板的 `aria-label` 取标题文字，两者都给时 `label` 优先；名字走 `aria-label`，和 `label` 一样，不由上游指向触发器的 `aria-labelledby` 决定（后者在有触发器时压过 `aria-label`，是上游的写法）。 */
     label?: string;
+    /** 头左侧的标题，单行截断；给了它进入结构模式（见“头、身、脚”）；默认不给。 */
+    title?: string;
 }
 
 interface PopoverReference {
@@ -74,8 +83,14 @@ interface PopoverEmits {
 interface PopoverSlots {
     /** 触发器内容；作为 Reka PopoverTrigger 的 as-child 子树。给了 `anchor` 时不渲染。 */
     trigger?: () => unknown;
-    /** 面板内容。 */
+    /** 面板内容；结构模式下是身。 */
     default?: () => unknown;
+    /** 头右侧的概况，次要文字；给了它进入结构模式。 */
+    "header-extra"?: () => unknown;
+    /** 脚左侧的次要入口；给了它进入结构模式。 */
+    "footer-leading"?: () => unknown;
+    /** 脚右侧的按钮，靠右排；给了它进入结构模式。 */
+    footer?: () => unknown;
 }
 ```
 
