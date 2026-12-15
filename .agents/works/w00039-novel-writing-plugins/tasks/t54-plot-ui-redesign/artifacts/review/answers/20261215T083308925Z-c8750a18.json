@@ -1,0 +1,37 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00039-novel-writing-plugins",
+    "taskId": "t54-plot-ui-redesign",
+    "artifactId": "review",
+    "answerId": "20261215T083308925Z-c8750a18",
+    "artifactVersion": 26,
+    "contentHash": "cfa1355ef63a89f6e614c3990db9af63bb4a02026fd3083c1688b981510829fa",
+    "submittedAt": "2026-12-15T08:33:07.012Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r25-pop": "free",
+        "r25-panel": "free",
+        "r25-time": "free",
+        "r25-inline": "free-hint",
+        "r25-theme": "trial",
+        "r25-lib": [
+            "popover-parts",
+            "suggest-rows",
+            "select-inline",
+            "kbd",
+            "btn-disabled",
+            "tag-radius",
+            "panel-header",
+            "status-text",
+            "tag-color"
+        ]
+    },
+    "comments": {
+        "r25-panel": "二者结合一下",
+        "r25-theme": "可以先记录，搁置\n"
+    },
+    "note": null
+}
