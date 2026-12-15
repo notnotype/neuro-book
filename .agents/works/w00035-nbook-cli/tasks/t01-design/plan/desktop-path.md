@@ -1,6 +1,6 @@
 # 分文件：桌面版把 nbook 放上 PATH（主计划第 7 节，切片 S7）
 
-决定 3。照桌面快捷方式（`runtime.desktop-shell` 输出 33）与开机自启（输出 27）的写法。第一版只做 Windows（Linux 没有桌面版，F10；macOS 按主会话推荐先不做）。事实编号同主计划。草稿 4 按审查第 2 轮第 7、9、10、12 条改了：命令行另开一把锁让壳认出“终端里的 nbook 在用”并通知、取锁抛错照常运行、PowerShell 的输出编码、脚本的换行、失败的可见反馈。
+决定 3。照桌面快捷方式（`runtime.desktop-shell` 输出 33）与开机自启（输出 27）的写法。第一版只做 Windows（Linux 没有桌面版，F10；macOS 按主会话推荐先不做）。事实编号同主计划。按审查第 2 轮第 7、9、10、12 条与第 3 轮第 5 条定：命令行另开一把锁让壳认出“终端里的 nbook 在用”并通知、取锁抛错照常运行、取锁得 null 按壳正在换上处理、PowerShell 的输出编码、脚本的换行、失败的可见反馈。
 
 ## 设置与向导
 
@@ -56,11 +56,11 @@
 - **命令行取两把锁**：新 `src/cli/install-use.ts`，`main.ts` 解析命令之前调用（`--version`、`--help` 也调，简单起见）。
   - 判据：`process.execPath` 的上一级是 `bin`、再上一级是 `app`，并且 `<通道根>\nbook-install.lock` 已经存在（通道根 = `bin` 的上上级）；不满足就什么都不做（npm 装的 `nbook` 用的是用户自己的 Bun）。
   - 先在 `<通道根>\nbook-cli-use.lock` 上取共享锁（文件不在由 `tryLock` 建，H15），再在 `nbook-install.lock` 上取共享锁（G2、G3），都持到进程退出。前一把只用来让壳认出“是终端里的 nbook”，后一把挡住换上。
-  - 后一把取不到（壳正持独占在发起换上）：放掉前一把，以 1 退出、码 `desktop-updating`，说明“NeuroBook 正在更新，稍后再试”。不等：多跑一秒都在占着要被替换的文件。这个窗口是壳取到独占到它退出的几秒（含写状态与交给更新器），Skill 写明“稍后重试”。
+  - **任何一把的 `tryLock` 得 null**（第 3 轮第 5 条；null 只表示被互斥的持有者拿着，H15）：都按“壳正在换上”处理，放掉已取到的那一把，以 1 退出、码 `desktop-updating`，说明“NeuroBook 正在更新，稍后再试”。后一把（安装锁）得 null 是壳正持独占在发起换上；前一把（`nbook-cli-use.lock`）得 null 是壳取安装独占失败后正在探测它的独占（几毫秒），也归到这里，免得实现者把它当成抛错照常运行（让壳误判成别的壳在用）或各自处理。不等、不重试：多跑一秒都在占着要被替换的文件；窗口是壳取到独占到它退出的几秒（含写状态与交给更新器）加探测那几毫秒，Skill 写明“稍后重试”。壳那边探测到独占就放。
   - `tryLock` 抛错（锁文件打不开、权限、杀毒软件占着，H15）：照常运行，标准错误写一行警告，`--json` 的 `warnings` 加 `{code: "install-lock-failed"}`；不报 `desktop-updating`，也不因此拒绝运行。代价是这次运行没有登记在用，壳可能照常发起换上（同 G1 的旧情形）。
 - **壳认出原因并通知**（`src/desktop/update-install.ts` 的 `applyAtStartup`）：取 `nbook-install.lock` 的独占失败时，接着试一次 `nbook-cli-use.lock` 的独占（取到马上放掉）。取不到就是终端里的 `nbook` 在用：这次不换、照常启动旧版本、保留更新（同输出 8 第一条），并在第一个产品窗口经更新提示通道（H12）发一条通知，与输出 6 的说法对齐：“<版本> 已下载。终端里的 nbook 正在运行，关掉它以后再打开 NeuroBook 时安装”；每次这样推迟的启动发一次。取到了就是别的壳在用，照旧不通知。两次取锁之间 `nbook` 正好退出或刚起的，原因归错一次，无害。
 - **效果**：短命令只持锁一两秒，几乎碰不上；长驻的 `nbook start`、stdio 桥开着时更新推迟到它们关掉之后的下一次启动，但用户每次启动都看得到原因（推迟不再无声）。壳退出后到换上之间新起的 `nbook` 与“换上进行中又打开旧程序”同一种情形（desktop-update.md:52），短命令很快退出，换上照常完成。
-- **否决的做法**：脚本把 `bun.exe` 复制到 `bin\` 下按版本命名的副本再运行：约 100 MB，且 `nbook.js` 与它旁边的 chunk 同样在 `app\` 里，要连 `server\` 一起复制；让壳在发起换上前列出占用 `app\` 的进程：要枚举进程与打开的文件，且只是提示、挡不住。只用一把共享锁（草稿 3）：壳认不出持有者，推迟没有出口（审查第 2 轮第 7 条）。
+- **否决的做法**：脚本把 `bun.exe` 复制到 `bin\` 下按版本命名的副本再运行：约 100 MB，且 `nbook.js` 与它旁边的 chunk 同样在 `app\` 里，要连 `server\` 一起复制；让壳在发起换上前列出占用 `app\` 的进程：要枚举进程与打开的文件，且只是提示、挡不住。只用安装锁一把共享锁：壳认不出持有者，推迟没有出口（审查第 2 轮第 7 条）。
 
 ## 关掉时
 
@@ -71,7 +71,7 @@
 - 卸载清不掉（同开机自启，Electrobun 的卸载程序没有钩子），之后运行 `nbook` 报找不到 `bun.exe`；设置说明提示卸载前先关掉。
 - 与 npm、bun 全局装的 `nbook` 谁先谁后看 PATH 顺序：系统 `Path` 在用户 `Path` 前面，本目录在用户 `Path` 末尾。
 - 已开的终端要重开。
-- 终端里开着长驻的 `nbook`（`start`、以后的 MCP 桥）时，桌面更新推迟到它关掉之后的下一次启动，每次推迟都通知；壳正在发起换上的那几秒里，`nbook` 以 `desktop-updating` 退出；锁文件打不开时 `nbook` 照常运行、不登记在用。
+- 终端里开着长驻的 `nbook`（`start`、以后的 MCP 桥）时，桌面更新推迟到它关掉之后的下一次启动，每次推迟都通知；壳正在发起换上的那几秒、以及壳探测 `nbook-cli-use.lock` 的几毫秒里，`nbook` 以 `desktop-updating` 退出；锁文件打不开时 `nbook` 照常运行、不登记在用。
 - 比较与写之间几毫秒的空档里别的程序改 `Path`，那次改动会被覆盖。
 - 判断“已有本目录”只处理大小写、引号、末尾 `\` 与 `%变量%`；`/` 与 `\`、`..` 段、8.3 短名写法不同的同一目录会再追加一项，无害。
 - 超时杀掉 PowerShell 时可能已写未广播，记成失败，下次启动纠正。
@@ -87,6 +87,6 @@
 
 - 核心单测：`terminalCommandPlan` 的判据表（正式与测试标识、安装版、便携、dev、设了状态根、macOS）；串行与停止中不做新的；`editUserPath`：空串、末尾带 `;`、已有等价项（大小写、末尾 `\`、带引号、写成 `%LOCALAPPDATA%\NeuroBook\bin`）、删除只去本目录、其它段逐字不变、超长不写；`launcherScripts`：频道目录取自通道根（stable 与别的频道各一例）、通道根不在 `%LOCALAPPDATA%` 下交回 null、文字只含 ASCII、`.cmd` 是 CRLF 而 sh 是 LF、`%*` 与 `"$@"`、cmd-shim 那一行；读到的输出带 U+FEFF 与中文段落时照常解析。
 - 读、比较后写的重试：端口用替身交回一次 `changed`，断言重读重算后写入；替身只替 PowerShell 这一层（真实的拼接规则跑的是上线的那份）。PowerShell 脚本里的比较与写只在 Windows 真机验（验收写明）。
-- 命令行取锁：`install-use.test.ts` 在临时目录里造 `<根>/app/bin/` 与锁文件，用真实子进程以那个路径为 `execPath` 的条件跑（或把判据函数与取锁分开测）：锁文件在时子进程持共享锁、另一进程取独占失败；另一进程先持独占时命令行以 `desktop-updating` 退出、`nbook-cli-use.lock` 已放掉；`nbook-install.lock` 不在时两把都不取、不建；锁路径打不开（目录换成文件）时照常运行、带 `install-lock-failed` 警告。壳一侧：`applyAtStartup` 的单测（真实 nb-flock、临时通道根）里子进程持两把共享锁时结果是“推迟、原因是终端里的 nbook”，只持安装锁时原因是别的壳、不通知。
+- 命令行取锁：`install-use.test.ts` 在临时目录里造 `<根>/app/bin/` 与锁文件，用真实子进程以那个路径为 `execPath` 的条件跑（或把判据函数与取锁分开测）：锁文件在时子进程持共享锁、另一进程取独占失败；另一进程先持安装锁的独占时命令行以 `desktop-updating` 退出、`nbook-cli-use.lock` 已放掉；另一进程持 `nbook-cli-use.lock` 的独占（模拟壳在探测）时命令行同样以 `desktop-updating` 退出、不留任何一把锁；`nbook-install.lock` 不在时两把都不取、不建；锁路径打不开（目录换成文件）时照常运行、带 `install-lock-failed` 警告。壳一侧：`applyAtStartup` 的单测（真实 nb-flock、临时通道根）里子进程持两把共享锁时结果是“推迟、原因是终端里的 nbook”，只持安装锁时原因是别的壳、不通知。
 - 向导：`FirstRunWizard.dom.test.ts` 加第四行的显示条件与初值；`desktop-first-run` e2e 加一行的可见性。
 - 真机：交开发者在 pc-notype 的安装版上按 Spec 验收走一遍：开关切换后两个文件与 `Path` 末尾那一段出现、消失，类型仍是 `REG_EXPAND_SZ`、原有的 `%…%` 引用原样；新开 cmd、PowerShell、Git Bash 里 `nbook --version` 与桌面版同版本；`nbook start` 里按 Ctrl-C 不出现“终止批处理”的问句；中文用户名；测试标识的包不写；已下载更新、终端里开着 `nbook start` 时重启桌面版不换上并看到通知，关掉后再重启换上；PATH 写失败时看到通知。安装布局（`app\bin\bun.exe` 与 `app\Resources\app\neurobook\server\nbook.js`，F7 有推断成分）在真机上核对。

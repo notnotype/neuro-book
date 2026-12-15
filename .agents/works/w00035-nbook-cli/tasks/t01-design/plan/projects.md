@@ -20,7 +20,7 @@
 | `nbook.projects.add`（`project_add`） | write | `{path}` 绝对路径 | 主创的 `optional` | 写的 `path` 对象（磁盘路径原样比对，G17） |
 | `nbook.projects.fix`（`project_fix`） | write | `{project?}` | 主创的 `optional` | `{kind: "project"}` |
 
-- **为什么写工具不 `defaultForAll`**：`defaultForAll` 会把工具放进每个 Profile 的会话（F6），含用户自建的 Profile、子代理与 bot；`add` 把任意目录登记成书，等于把它交给 Agent 的文件工具。所以只读的给所有 Profile，写入的三个只加进 `MAIN_PROFILE_TOOLS.optional`（G17）。`external: true` 六个都写。
+- **为什么写工具不 `defaultForAll`**：`defaultForAll` 会把工具放进每个 Profile 的会话（F6），含用户自建的 Profile、子代理与 bot；`add` 把任意目录登记成书，等于把它交给 Agent 的文件工具。所以只读的给所有 Profile，写入的三个只加进 `MAIN_PROFILE_TOOLS.optional`（G17）。`external: true` 六个都写。外部会话的 Profile 声明了 `defaultTools: false`（分文件 external），拿不到这三个 `defaultForAll` 的只读工具，外部只经 `call` 用它们。
 - **并发**：三个写工具不写 `concurrency`，按 `exclusive`（H6）；外部会话上由会话锁排队（分文件 external 第 8 步）。
 - **重发**：`add` 按真实路径幂等，`create` 重发得 `exists`，`fix` 修完再跑只剩修不了的项（H8）；`exists` 的结果文字写“目录已存在，可能是上一次同样的调用已经建好，先 `project list` 核对”。这三个满足 `external` 的声明义务（分文件 external）。
 - **判定对象**：`project` 参数照 canon 的 `bookSubjects` 交 `{kind: "project", value}`（G17），内部会话里用户写的“拒绝改某本书”规则挡得住 `fix`；`add` 的 `path` 交写的 `path` 对象。外部调用不经规则链（决定 9），这两条对 `nbook project fix`、`add` 不起作用，记已知缺口（审查第 2 轮第 8 条）。
