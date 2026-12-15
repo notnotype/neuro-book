@@ -1,0 +1,34 @@
+### 1. PowerShell 失败时通知里的“原因”是整条命令行，真正的 stderr 被截掉
+- 严重程度：重要
+- 位置：packages/neuro-book/desktop/src/bun/terminal-command.ts:60-67（runPowerShell 的 reason）；packages/neuro-book/src/desktop/shell.ts 的 noticeTerminalCommandFailed（`reason.slice(0, 900)`）
+- 现象：execFile 失败时 `error.message` 是 `Command failed: <可执行文件> <全部参数>\n<stderr>`。参数里有整段 `-EncodedCommand`（读脚本约 3.5 KB、写脚本约 4.5 KB 的 base64）。端口把 `error.message` 放在前面，`stderr=…` 接在后面；壳再把整条 reason 截到前 900 个字符交给页面。
+- 为什么是问题：用户在“没能把 nbook 放上 PATH：<原因>”里看到的是 `Command failed: C:\Windows\System32\...\powershell.exe -NoProfile ... -EncodedCommand JABF...`，真正的错误（注册表打不开、Add-Type 失败、被杀毒拦截）全在被截掉的部分；诊断日志里每次失败也多出几 KB 噪声。输出 41 的“失败的反馈”要的就是可据以行动的原因。
+- 如何核实：本机用 Bun 1.4.4 复现了 Node 同样的行为（/tmp/w00035-t01/review-s7b/ef.ts）：参数里放 3000 个 A，stderr 为 `ZZERR`，`${message} stderr=${stderr}` 的前 900 字符不含 ZZERR。端口的单测用替身，没覆盖真实 execFile 的错误文字。
+- 建议改法：reason 不用 `error.message`：超时写 `killed after 20 seconds`，否则写 `exit code ${error.code}` 加 stderr 前 500 字符；`desktop-shortcut.ts:79` 同样写法（只进日志，可顺手改）。
+
+### 2. 写入后、广播前被杀（20 秒超时或关壳的 5 秒截止）：已写未广播，且下次启动不会补广播
+- 严重程度：重要
+- 位置：packages/neuro-book/desktop/src/bun/terminal-command.ts WRITE_SCRIPT（SetValue 在 Add-Type 之前）；src/desktop/terminal-command.ts editPath 的 `case "present"`；文件头与 plan 写的“下次启动读到已有这一段后纠正”
+- 现象：WRITE_SCRIPT 先 `SetValue`，再 `Add-Type`（现场用 csc 编译 P/Invoke，冷启动加杀毒软件扫描时常要数秒到十几秒），最后广播。20 秒超时、或壳停止时 `close(5000)` 触发 abort，都会在“已写、未广播”处杀掉进程；用户得到“失败”通知。下次启动 `readPath` 发现已有这一段，`editUserPath` 返回 `present`，直接结束：不写也不广播。
+- 为什么是问题：声称的“纠正”并不存在。Explorer 只在收到 WM_SETTINGCHANGE 时刷新环境块，没有广播时从开始菜单、资源管理器新开的终端看不到 nbook，直到注销或重启 Explorer；而用户已被告知失败又开着开关，没有任何重试入口。壳启动时第一次收到“开”触发的动作恰在启动高峰，编译最慢，超时更可能。关壳的 5 秒截止同理（首次向导里写完立刻关壳）。
+- 如何核实：读 editPath：`present`/`absent` 分支只返回结果名，不调用端口。超时路径需 Windows 真机（手动给 Add-Type 前加 `Start-Sleep 25`，观察注册表已写、新终端找不到 nbook）。
+- 建议改法：把 `Add-Type` 挪到 `SetValue` 之前（编译失败时什么也没写，失败是干净的）；再让 `present` 路径也发一次广播（幂等，便宜）或在失败后记“需要广播”的标志下次启动补。同时把 Spec 的“下次启动纠正”改成与实际一致。
+
+### 3. 读写脚本里的错误经 -EncodedCommand 的 stderr 是 CLIXML，且 Add-Type 失败发生在已写之后
+- 严重程度：建议（需 Windows 真机）
+- 位置：packages/neuro-book/desktop/src/bun/terminal-command.ts 的 READ_SCRIPT、WRITE_SCRIPT（`$ErrorActionPreference = 'Stop'` 加裸 throw）
+- 现象：用 `-EncodedCommand` 起的 powershell.exe，终止性错误与进度流在 stderr 重定向时序列化成 `#< CLIXML <Objs ...>` 的 XML（已知行为，Ansible 等常见），不是可读的 `Exception.Message`。`desktop-shortcut.ts` 同写法，那边只进日志。这里 stderr 前 500 字符会进用户可见通知（修了第 1 条以后更是原因的主体）。
+- 为什么是问题：用户看到的是一段 XML 而不是“Add-Type 被杀毒软件拦截”之类的话；受限语言模式（AppLocker、WDAC）下 `Add-Type` 与对 `Microsoft.Win32.Registry` 的静态调用直接被拒，报的也是这种格式。
+- 如何核实：需 Windows 真机：在 WRITE_SCRIPT 里 `throw 'x'`，看 stderr 原文；预期以 `#< CLIXML` 开头。
+- 建议改法：脚本两条各包一层 `try { … } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }`（直接写 Console.Error 不经 CLIXML），并设 `$ProgressPreference = 'SilentlyContinue'`；端口按行读第一行当原因。
+
+### 4. 通道根与 LOCALAPPDATA 写法不同（8.3 短名、符号链接）时脚本写不出，且每次启动都弹粘性失败通知
+- 严重程度：建议（需 Windows 真机，未验证触发条件）
+- 位置：packages/neuro-book/src/desktop/terminal-command.ts `launcherScripts`（`win32.relative(localAppData, channelRoot)`）；desktop/src/bun/index.ts 里 `localAppData = process.env.LOCALAPPDATA`
+- 现象：两个路径只按大小写不敏感比较。`LOCALAPPDATA` 是短名（旧配置的老账户、中文或带空格用户名偶见 `ZHANGS~1`）或经过重定向，而 Electrobun 给的通道根是长名时，`relative` 返回以 `..` 起头的路径，函数交回 null；端口 `write()` 报 `usable:false`，`perform` 走 `fail` 发通知，设置项又是开着的，所以每次启动都弹一条 sticky 的“没能把 nbook 放上 PATH”，用户没有别的出口，只能关设置。向导那一行（`installFacts.terminalCommand`）此时仍显示、初值开。
+- 为什么是问题：唯一的出路是关掉开关，而这条通知的文字没提；对这类用户功能永远不可用却每次提示。
+- 如何核实：构造 `launcherScripts({channelRoot: "C:\\Users\\张三\\AppData\\Local\\io.github.notnotype.neurobook\\stable", localAppData: "C:\\Users\\ZHANGS~1\\AppData\\Local"})`，得 null。真机上是否出现这种不一致未验证。
+- 建议改法：在端口里对两个路径各取一次 `fs.realpathSync.native` 再算 relative；仍不成立时通知文字加“也可以在设置里关掉这一项”，或第二次起只记日志。
+
+汇总：阻断 0，重要 2（1、2），建议 2（3、4）。
+有效发现编号：1, 2, 3, 4

@@ -195,6 +195,7 @@ owners:
     - 已知限制：它的值是模型写的字符串，而审批模型的输入里会话所属作品用全局地址表示；写了本书自己的短名时审批模型认不出是同一本，只会偏向转人工，不会因此放过。
 31. **没有所属作品时 `project` 必填。** 会话没有所属作品时，输出 27 里带 `project` 的全部工具与方法（`canon_lookup`、`canon_tree`、`canon_read`、`canon_write` 与 eval 的 `canon` 对象的六个方法；plot 里带同样参数的工具与方法同样）声明里 `project` 必填、版本带 `+book`（[`agent.permissions`](../agent/permissions.md) 输出 29）：缺它的调用在批准之前得 `invalid-arguments`，用户不被问；有所属作品的会话里声明不变。
 32. **写设定的结果行。** 写入成功后，对话里这次调用画成一行；展开后先是一句与审批卡同样写法的摘要（[`agent/conversation.md`](../agent/conversation.md) 输出 73），成功且新建了条目的再列出每个新条目的名字与种类（名字与种类取自参数，不向 canon 查；条目 id 取自 `details.ids`，对不上的不列）。窗口绑定的作品就是 `details.project` 那本、窗口里能执行命令时，名字是按钮，读屏名“打开条目 <名字>”，点了打开条目页（命令 `nbook.canon.open-entry`），名字过长时在按钮里省略、悬停写完整名字；窗口绑定的是别的书、没绑书、窗口里不能执行命令，或旧记录里没有 `details.project` 时只显示文字。成功、没有新建条目、有修订 id 且是同一本书时给“看这次修改”按钮，打开修订回执页（命令 `nbook.canon.open-receipt`）。被拒、出错、运行中与没有改动的调用只有摘要，没有条目与回执入口。已知限制：命令执行失败（条目页打不开）时没有提示。行标题与折叠行的写法见 [`agent/conversation.md`](../agent/conversation.md) 输出 71。
+33. **对外部 Agent 开放。** 下列工具与方法声明 `external: true`（[`agent.contributions`](../agent/contributions.md) 输出 30、[`agent.external`](../agent/external.md)），外部 Agent 能经命令行调用：`canon_lookup`、`canon_tree`、`canon_read`、`canon_write`，以及 `canon` 对象的方法（含剧情插件追加的 `foreshadowing`、`secrets`、`goals`、`writeGoal`、`writeForeshadow`、`writeSecret`，输出 23f）。其余工具暂不开放。写类工具与方法承诺声明义务：同一个调用标识重发不重复写，写入按请求 id `agent:<会话 id>:<调用标识>` 提交，重发得到写入层的幂等回话（不新增修订）。外部会话绑了作品时，不写 `project` 落到那本作品；没有作品时（作用域是工作目录）带 `project` 的工具与方法要求写 `project`（输出 31），缺了在执行前被参数校验拒绝（`invalid-arguments`）；审批对象（输出 30）不适用于外部调用，外部调用不经用户的审批规则。
 
 ## 状态与转换
 
@@ -240,6 +241,7 @@ owners:
 14. **eval 的 `canon` 对象带 `project`。**不绑作品的会话里 `canon.query`、`canon.edit` 带 `project` 读写那本书；写没登记的名字抛 `ToolCallError`，`details.code` 是 `unknown-project`。
 15. **版本串不绑作品**（已知限制）。两本书构造成相同的世界版本号与读取输入摘要（两个版本串相等）时，拿甲书的版本串写乙书通过。
 16. 不绑作品的会话：不写 `project` 调 `canon_write`、`canon_lookup` 与 eval 里的 `canon.edit`，都在批准之前得 `invalid-arguments`，没有审批卡；写上 `project` 后进入审批；绑作品的会话里这些声明与版本和现在一致。写入成功后 `details.project` 在；窗口绑定的是被写的那本书时新建的条目名可点，换成别的书时不可点；折叠行写“改了设定”，被拒的调用不计入；读到的值与现在相同、没有写入的调用标题写“设定没有改动”，折叠行不写“改了设定”。
+17. 外部会话（命令行）调 `canon_write` 写一条设定、再 `canon_read` 读回：不写 `project` 得 `invalid-arguments`（同没有所属书的内部会话），写上后成功且修订来源是外部会话与调用号；同一调用号重发不新增修订；对外部调用，`canon_lookup`、`canon_tree`、`canon_read` 都能调到，未开放的工具得 `not-external-tool`。
 
 Smoke：在应用里让写作助手“给星瑕加别名小瑕、把性格改成沉默”，看条目页与改动记录（真实模型的验收留到人物闭环）。
 

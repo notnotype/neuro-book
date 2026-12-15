@@ -36,6 +36,7 @@ Profile 声明（[`contributions.md`](contributions.md) 的 `agent.profiles`）�
 |---|---|---|---|---|
 | `nbook.agent.main` | 写作助手 | `read`、`write`、`grep`、`glob` | `edit-replace`、`shell`、`ask-form` | `icon` |
 | `nbook.agent.session-title` | 会话标题 | 无 | 无 | `role: "tiny"`、`hidden: true`、`defaultTools: false` |
+| `nbook.agent.external`（planned） | 外部调用 | 无 | 无 | `hidden: true`、`defaultTools: false` |
 
 会话标题 Profile 的结果 schema：`{title: string（1 到 40 个字符）, description: string（1 到 120 个字符）}`，必须交回。
 
@@ -70,6 +71,7 @@ Profile 声明（[`contributions.md`](contributions.md) 的 `agent.profiles`）�
 19. 回复里的文件写成链接：主创的提示词（资源地址一节）要求回复里提到文件时写成 `[名字](地址)`，地址同工具里用的，作者点了在编辑器里打开（单数地址按消息所属的会话改写，[`conversation.md`](conversation.md) 输出 58）。临时帮手要求写工具结果里的完整地址（`sessions://<会话 id>/home/…`）：单数地址只在它自己的会话里成立，派它的 Agent 原样转给作者时仍指同一个文件。两个 Profile 随之升版本。这条靠模型照做，显示上不兜底：模型写成行内代码或裸地址时点不了（开发者 2026-11-29 定）。
 20. 规则文件扩展按需交出：`nbook.agent.rules` 除了内嵌在主创里的那一份，也作为按需扩展（`install: "on-request"`，[`contributions.md`](contributions.md) 输出 26）交出，别的 Profile 在 `referencedExtensions` 里按这个 id 引用，它的会话就按输出 4、5 读规则文件（没有打开书时只有用户的）。主创不变：它的会话仍装内嵌的那一份，引用按需那一份的会话里也只有一份，同一个会话里不会两份并存、不得 `duplicate-extension-id`；主创的装配清单与 Profile 哈希因此不变，已有的主创会话打开时不多写 `profileChanged`。
 21. 主创的 `optional` 里有 `nbook.feedback` 的 `feedback_draft`（[`feedback.messages`](../feedback/messages.md)）；bot 的星璃岗位用同一份工具表（[`bots/bots.md`](../bots/bots.md) 输出 3），随之有它；临时帮手没有。`report_issue` 是 `defaultForAll`，主创与星璃岗位因此都有；临时帮手声明了 `defaultTools: false`，在它的 `optional` 里显式列出 `report_issue`（[`feedback.issue-reports`](../feedback/issue-reports.md)）。
+22. （planned）**外部会话的 Profile 与作品管理工具。** 外部 Agent 经命令行调用工具时用的会话（[`agent.external`](external.md)）使用隐藏的 `nbook.agent.external`：没有必选与可选工具，也不取缺省工具，所以这个会话本身没有任何工具，外部调用能调到的只是各工具声明里开放的那部分。作品管理的三个读工具 `project_list`、`project_info`、`project_check` 是 `defaultForAll`（[`runtime.projects`](../runtime/projects.md) 输出 24），各 Profile 缺省都有，但 `defaultTools: false` 的 Profile 没有；三个写工具 `project_create`、`project_add`、`project_fix` 只出现在主创的 `optional` 里，不是缺省工具，也不在其它 Profile 里；它们的审批与是否生效照 [`agent.permissions`](permissions.md) 与主创的工具绑定。
 
 ## 状态与转换
 
@@ -111,7 +113,8 @@ Profile 声明（[`contributions.md`](contributions.md) 的 `agent.profiles`）�
 2. 用户在生成进行中改名：用户的名字保留，说明照写。
 3. tiny 没绑模型：第一轮后是兜底标题；绑上后下一轮结束换成生成的标题。
 4. 重启后打开旧会话（没有 `description`）：列表正常，下一轮结束后补上。
-5. Smoke：真实模型跑主创改一个文件，并生成标题和说明（`builtin-profiles.llm.test.ts`）。
+5. （planned）主创的工具绑定里可选工具有 `project_create`、`project_add`、`project_fix`，缺省生效的只有读的三个；`nbook.agent.external` 会话的生效工具集为空；没有写工具的 Profile（例如临时帮手）看不到 `project_create`。
+6. Smoke：真实模型跑主创改一个文件，并生成标题和说明（`builtin-profiles.llm.test.ts`）。
 
 ## 实现合同
 

@@ -1,0 +1,20 @@
+
+# Spec 落点对照（Spec 子代理 2026-12-15 写入）
+
+| 计划小节 | Spec 条目 |
+|---|---|
+| plan.md Spec 与文档改动：runtime.cli 子命令表 | runtime/cli.md 子命令表（新增 6 行）、输出 18 到 26（连接与映射 18、status 19、作品会话客户端指定 20、tool 21、session/context/path/docs 22、project 别名与离线 check 23、integrate 24、service 25、桌面版终端 nbook 与更新锁 26）；失败表 9 行；验收 12 到 18 |
+| external：失败码清单 | cli.md 失败表新增行（`not-external-*`、`external-disabled`、`invalid-call-id`、`session-busy`、`unknown-outcome`、`agent-unavailable`、`instance-error`、`denied`、`instance-version-differs`、`check-failed`、`desktop-updating`、`unsupported-platform`、`skill-exists`）；agent/external.md 失败表 1 到 9；警告码在 cli.md 边界与兼容 |
+| external：合同 nbook.agent/external、外部会话、读写锁、结果上限、声明义务、设置、诊断 | 新 agent/external.md：输出 1 到 17，验收 1 到 11 |
+| agent.sessions :18 与输出 23 | agent/sessions.md 不承诺第 1 条、输出 23 末句（planned） |
+| agent.contributions 输出 30 | agent/contributions.md 输出 30，失败表 1 行，验收 7 |
+| agent.builtin-profiles 外部 Profile 与主创 optional | agent/builtin-profiles.md Profile 表新增行、输出 22，验收 5 |
+| runtime.projects 工具、project 参数、check 合同、projects.checks、离线 | runtime/projects.md 输出 24 到 29，失败 bullet 1 条，验收 20 到 24；输出 1 补 planned 子条 |
+| workspace.folder-kinds 清单检查项 | workspace/folder-kinds.md 输出 bullet「清单检查项」，验收 10 |
+| canon.agent-tools / 剧情工具开放 | canon/agent-tools.md 输出 33，验收 17（整份 planned，不加句级标记） |
+| harness.runtime ./kernel/tool-call | harness/runtime.md 输出 141 |
+| runtime.server-host :191 | runtime/server-host.md 边界与兼容已知限制末尾一句 |
+| desktop-path：设置、向导、Path、脚本、失败、已知限制 | runtime/desktop-shell.md 输出 25 补设置项、输出 34 第 3 步补一行、输出 41、失败表 1 行、验收 25 |
+| desktop-path：命令行两把锁与壳通知 | runtime/desktop-update.md 术语、输出 8 首条、输出 12、失败表、验收 8 到 9；cli.md 输出 26 |
+| service | cli.md 输出 25、验收 17 |
+| 随包 Skill（integrate） | cli.md 输出 24、验收 16 |

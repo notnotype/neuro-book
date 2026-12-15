@@ -1,0 +1,24 @@
+S8（05a112191）待同步进 runtime.cli：
+- service install 遇到已有单元内容不同且指向的文件都在时，没有 --yes 以 2 退出、码 confirmation-required；指向的文件已不在或内容相同时直接换。
+- 新失败码 service-failed（systemctl 调用失败，或没有 systemctl 与用户总线，退出 1）。
+- status 分不出桌面壳与手动 nbook start（hello 的 kind 相同）：单元没起来且状态根上有实例时写“可能是桌面版，或手动运行的 nbook start”。
+- 单元目录取 $XDG_CONFIG_HOME（绝对路径）或 ~/.config。
+S2：
+- 合同错误码 cancelled→call-cancelled、denied→address-denied（runtime 保留码）。
+- effect 函数抛错时用声明里的等级（AgentTools 原有兜底），不是 exec。
+- 并发 open 合进正在开的那次，只有发起者 created: true。
+- open 的作品只认 id 或短名，路径等 S4。
+S6（576ee4524）待同步进 runtime.cli：
+- integrate 另有 skill-target-invalid（退出 2）与 skill-install-failed（退出 1）。
+- --json 的 leftover 是 {path, code} 对象。
+- 不认识的 Agent 名得 usage、退出 2。
+- 输出 24：request-id-reused 指同一请求 id 带了不同内容，补救是先读回、要做不同修改换新调用号（不是“同一 --call-id 重试”）。
+S3（3b388848b）：
+- context 实际还打印规则文件路径、内容与两份指引正文。
+- tool describe 只认 list 里的名字与完整 id。
+- 只读命令断链时不自动重发（计划写读方法断线直接重做：晋升前定是补还是改 Spec）。
+- 耗时：nbook tool call 冷启动到退出 10 次中位 696 ms、最大 1393 ms（负载 19 到 21），超过计划的 500 毫秒线；收口时低负载复测后再议常驻连接。
+S4（547759661）：
+- project create 的 --parent 只实现目录路径，Spec 写“引用或目录”。
+- project create 重发得 exists 靠目录已存在，不靠调用号去重。
+- ProjectCreateInput 加可选 color。

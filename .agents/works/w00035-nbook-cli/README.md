@@ -56,4 +56,5 @@ updated: 2026-12-15
 
 | Task | 内容 | 状态 |
 |---|---|---|
-| [t01](tasks/t01-design/README.md) | 设计：子命令清单、与运行中实例的关系、服务形态、检查的扩展 | 未开工 |
+| [t01](tasks/t01-design/README.md) | 设计：外部 Agent 经命令行、Skill 操作 NeuroBook 的计划（三轮设计审查后定稿） | 完成 |
+| [t02](tasks/t02-external-agents-impl/README.md) | 实施：按 t01 的计划做 S1–S8 | 进行中 |

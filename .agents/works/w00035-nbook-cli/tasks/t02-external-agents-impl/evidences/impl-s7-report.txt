@@ -1,0 +1,52 @@
+== w00035 t01 S7 实现报告（worktree .worktree/w00035-t01-s7，分支 w00035-t01/s7）==
+
+提交（三个）
+  6a957a455 feat(cli): 桌面版的 nbook 登记在用并避让更新
+  7c6a36703 feat(desktop): 桌面版把 nbook 放上 PATH，终端占着时推迟安装
+  d14071092 feat(desktop): 向导与设置里的终端 nbook 开关，失败与推迟通知
+
+改动文件（packages/neuro-book 下）
+  CLI 与锁：src/shared/install-locks.ts(新)、src/cli/install-use.ts(新)+test、src/cli/output.ts、src/cli/run.ts、
+    src/desktop/testing/install-holder.ts、src/desktop/update-install.ts(+test：探 cli-use 锁、onDeferredByTerminal)
+  壳与 PATH：src/desktop/terminal-command.ts(新，editUserPath/判定/脚本内容/串行同步)+test、terminal-command-files.ts(新)、
+    desktop/src/bun/terminal-command.ts(新，Windows 端口，PowerShell)、desktop/src/bun/index.ts(接线)、
+    src/desktop/{shell,update,windows,desktop-settings}.ts(+test)、src/shared/desktop-bridge.ts(+test)、tsconfig.json(纳入新端口文件做类型检查)
+  界面：src/plugins/desktop/{shared/contracts.ts,locales/*,web/first-run.ts,web/zoom.ts,web/components/FirstRunWizard.{vue,md,dom.test.ts},web/lab/fixtures.ts,first-run.test.ts}、
+    src/web/host/desktop-updates.{ts,test.ts}、src/web/locales/*、e2e/desktop-first-run.e2e.ts、e2e/desktop-settings.e2e.ts
+
+验证（均在 worktree 的 packages/neuro-book，负载 10 到 22）
+  bun test src/desktop                       exit 0，250 pass（含新增 terminal-command 28、update-install 2、update 1、shell 1）
+  bun test src/cli src/shared/desktop-bridge.test.ts src/plugins/desktop src/web   318 pass 1 fail：window-catalogs 一条 5 秒超时，负载 15 到 23，单独重跑 3 pass（负载偶发）
+  vitest run FirstRunWizard.dom.test.ts      exit 0，13 pass
+  tsc-native（后端）exit 0；vue-tsc web exit 0；vue-tsc browser-test exit 0
+  bun run governance:check（仓库根）          exit 0（首次因 fixed-wait 报一条，已改成 waitUntil）
+  bun run build:server && build:web && build:e2e  exit 0；
+  playwright e2e/desktop-first-run.e2e.ts e2e/desktop-settings.e2e.ts   14 passed，exit 0
+  变异检查（提交后）：install 锁得 null 仍放行 -> install-use 两条失败；Path 追加改成前插 -> terminal-command 四条失败；均已 git checkout 恢复
+
+Windows 真机核对清单（pc-notype；本机 Linux 没有跑过 PowerShell 与注册表，下列都未验）
+  1 装正式安装包（标识 io.github.notnotype.neurobook，缺省状态根），首次向导“桌面”一步有“在终端里输入 nbook 就能用”，初值开；点下一步后
+    %LOCALAPPDATA%\<缺省状态根>\bin 下出现 nbook.cmd 与 nbook；注册表 HKCU\Environment 的 Path 末尾多一段 bin 目录，值类型不变
+    （reg query HKCU\Environment /v Path，原来是 REG_EXPAND_SZ 的仍是，原有 %变量% 没被展开）。
+  2 新开 cmd、PowerShell、Git Bash：nbook --version 与桌面版版本一致；已开着的终端不要求刷新，但新开的要有（核对 WM_SETTINGCHANGE 广播，不重登录）。
+  3 cmd 里 nbook start，按 Ctrl-C：不出现“终止批处理操作吗(Y/N)”。
+  4 中文用户名的机器：nbook.cmd 是纯 ASCII，路径写成 %LOCALAPPDATA% 相对形式，nbook 能运行。
+  5 Git Bash：nbook 脚本里的 $LOCALAPPDATA 与正斜杠路径能被 exec；若不行看是否要改成 cygpath。
+  6 测试标识（.t11test 等）的包：设置开了也不写 Path、不写脚本，也不删正式包的（日志有 desktop.terminal-command.skipped）。
+  7 设置关掉：Path 末段与两个脚本都去掉，别的段原样；再打开能放回。
+  8 更新推迟：终端开着 nbook start，壳下载完新版再重启壳：不安装、弹“终端里的 nbook 正在运行，关掉它以后再打开 NeuroBook 时安装。”（每次推迟的启动一条）；
+    关掉终端再打开 NeuroBook 能换上。终端 nbook 在更新中途启动：输出 desktop-updating、退出码 1。
+  9 Path 写失败（例如把 Path 值改成只读权限或超长）：工作台出一条警告通知“没能把 nbook 放上 PATH”，含原因与 bin 目录。
+  10 安装布局假设：<通道根>\app\bin\bun.exe 与 <通道根>\app\Resources\app\neurobook\server\nbook.js；CLI 的桌面判据依赖前者与 <通道根>\nbook-install.lock 存在。
+  11 PowerShell 脚本本身（READ_SCRIPT/WRITE_SCRIPT，-EncodedCommand，参数走环境变量）：ConvertTo-Json 输出、空环境变量处理、
+     Add-Type 的 here-string 与 SendMessageTimeout 5 秒超时在真机上都要跑一遍；超时只记 written-broadcast-timeout 不算失败。
+
+与说明不一致或不确定的地方
+  a 设置项没有“按条件隐藏”的机制：Spec 说设置项与向导那一行只在生效条件成立时出现。我把设置项总是声明（描述里写条件），只有向导那一行按壳交来的
+    InstallFacts.terminalCommand 决定显不显示；macOS 与非安装版的设置页仍会看到这一项（值无效果，壳日志说明）。
+  b 计划写“与别的开关同一时机写入”，Spec 写“离开桌面这一步按下一步时写”；照 Spec，只这一行延后，别的开关仍点了就写。
+  c 脚本写不出：Spec 同时有“通知失败”与“只记诊断”两处；实现为目录里没有可用的两个脚本时才通知，已有可用脚本时只记诊断。去掉 Path 失败只记诊断不通知。
+  d 启动时值为关：只有目录里还有残留脚本才起 PowerShell 清理，不是每次启动都起。
+  e 新增接口：InstallFacts.terminalCommand（壳算好的“这行可以显示”）、WindowPort.sendNotice 与 ShellNotice 通道、UpdateHint.terminal、ShellMessage terminal-command-failed。
+  f desktop/src/bun/index.ts 没有被任何 tsc 配置覆盖（electrobun 类型不在本机），接线只做了人读核对；端口文件 terminal-command.ts 已加入 tsconfig。
+  g 向导“桌面”一步按下一步变成异步（要等配置写完才前进），已有用例里连按下一步的写法改成了 walkTo 辅助函数逐步等待。

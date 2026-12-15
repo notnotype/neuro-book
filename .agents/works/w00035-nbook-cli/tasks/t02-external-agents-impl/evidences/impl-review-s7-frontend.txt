@@ -1,0 +1,55 @@
+### 1. 终端那一行：返回上一步或写失败后重试，显示的值与写进去的值相反
+严重程度：重要
+位置：packages/neuro-book/src/plugins/desktop/web/first-run.ts:204-207（terminalCommitted）、:270-278（显示值）、:340（commitDesktopStep 里的取值）
+现象：显示值是“pending ?? (terminalCommitted ? 配置值 : true)”，而 commitDesktopStep 写入的值是“pending ?? true”。两边的回退不一致。已用 bun test 探针（/tmp/w00035-t01/review-s7f/pkg，复制了当前提交的 src）复现：
+- 在第 3 步把这一行关掉，按“下一步”：写入 false，进入第 4 步。点“上一步”回到第 3 步：这一行显示关（terminalCommitted 后显示配置值）。不碰它再按“下一步”：settings.writes 变成 [false, true]，最终设置值是 true。用户看着“关”，结果被改成“开”，PATH 被改。
+- 写失败路径同理：失败后 pending 被丢弃、terminalCommitted 置真，这一行显示成关（测试 first-run.test.ts 还把“显示配置里的值 false”断言成期望），状态行说“没改成”；用户重按“下一步”重试，写入的是 true。看着关、写成开。
+为什么是问题：这个开关的后果是改用户的全局 PATH（卸载清不掉），显示与写入相反是最坏的一类不一致。作者新加的单测只覆盖了“点开关后直接下一步”和“失败后显示 false”，没有覆盖“返回再前进”和“失败后重试”。
+建议改法：让“显示值”和“要写的值”共用一个函数 terminalValue()：pending ?? (terminalCommitted ? settings.get(...) : true)，commitDesktopStep 用它取值。另外失败时不要把显示翻成配置值：写失败就保留 pending（用户点的值仍显示，重试写同一个值）；只有成功后才清 pending 并置 terminalCommitted。补两条用例：关掉、下一步、上一步、再下一步，最终设置仍为 false；失败后重试写入值等于显示值。
+
+### 2. 命令面板重开向导时，终端那一行总是显示“开”，不看现有设置；一路点下一步会把用户关掉的 PATH 重新打开
+严重程度：重要
+位置：packages/neuro-book/src/plugins/desktop/web/first-run.ts:224-233（open 里 delete pending、terminalCommitted=false）、:270-278、:386-390（show）
+现象：命令“打开桌面版欢迎向导”（desktop-shell 输出 34 的“再次打开”，随时可用，不看记录）经 show() 调 open()。open() 把 terminalCommitted 复位为 false，于是这一行显示“初值开”，而不是设置里的当前值。另外三行（桌面快捷方式、登录时打开、托盘）显示的都是当前设置值。用户在设置里把“在终端里使用 nbook”关了（或老用户一直是缺省关），再打开向导一路点“下一步”，离开第 3 步时 commitDesktopStep 写入 true，终端命令被悄悄重新打开，PATH 被改。
+为什么是问题：“初值开”的理由是“新装并走完向导的人才改 PATH”（contracts.ts 注释自己写的）。重开向导不是首次启动，这个理由不成立；Spec 对“再次打开”的初值没写，作者没有单独决定。这是改用户全局环境的写入，和向导里别的开关“显示的就是当前值”相悖。
+建议改法：只有首次出现（shouldOpen 触发，记录为 missing）才用初值开；show() 打开时 terminalCommitted 视为 true（显示配置值）。给 open() 加一个参数或在 show() 里置 terminalCommitted = true。补一条用例：设置为 false 时 show()，这一行显示关，连按下一步后 writes 里写入的是 false（或不写）。
+同时要在 Spec 输出 34“再次打开”里补一句初值规则。
+
+### 3. 非安装版、便携版、macOS 的设置页仍有一个不起作用的“在终端里使用 nbook”开关，与 Spec 验收 25 不符，无任何状态提示
+严重程度：重要（Spec 偏离）；误导程度中等
+位置：packages/neuro-book/src/plugins/desktop/shared/contracts.ts:101-111；locales 的 settings.terminalCommand.description
+现象：设置项总是出现在桌面窗口分区里；只有说明末尾一句“只对 Windows 的安装版、用缺省的数据目录时生效”。便携版、测试标识、开发构建、macOS 桌面版上用户可以把它打开，没有任何结果、没有任何提示（壳只写日志）；向导那一行却按 InstallFacts.terminalCommand 隐藏，两处不一致。Spec 验收 25 与计划 desktop-path.md 的“生效条件”一条都明确写“设置项与向导那一行不出现”，实现只做了向导那一半。
+判断作者取舍：理由属实（SettingDeclaration 只有 host: "desktop" 的分区级条件，没有单项的显示条件，已在 shared/settings.ts、plugins/settings/shared/sections.ts 核对）。但 desktopShortcut、windowBackdrop 也这样处理，不是新问题；说明末句是目前唯一的告知。取舍可以接受，前提是同步改 Spec，而不是沉默偏离。
+最小改法，按代价排序：
+(a) 不改库：把 Spec 输出 25、41 与验收 25 改成“设置项在桌面窗口里总是列出，生效条件写在说明里”，并记已知限制；说明里把条件放到句首（“只对 Windows 安装版生效。开着时……”），让不生效的用户读到第一句就停。代价最小，推荐。
+(b) 不改库：settings 的 `choices` 动态来源不适用；用 `ui` 提示无禁用位。没有现成的禁用态。
+(c) 改库：给 SettingDeclaration 加按条件显示的能力（例如页面注册一个 visible 谓词，设置窗口按它过滤）。要改 settings 合同、窗口渲染、Spec 与 e2e，影响所有插件，代价大，为一项设置不值得；若以后第二项也要，再做。
+另：设置窗口没有 e2e 看到这一行（desktop-settings.e2e.ts 只改了交给壳的值对象），建议在“桌面里有桌面窗口分区”的用例里加一句行的可见与缺省关。
+
+### 4. “没能把 nbook 放上 PATH”通知：要手抄的目录不能复制，原因是壳给的英文技术串，且可能溢出
+严重程度：重要
+位置：packages/neuro-book/src/web/host/desktop-updates.ts:170-177（flush 里的 notify）；web/locales/*.json 的 terminalCommand.failed.message；原因来源 src/desktop/terminal-command.ts:148、213、220、224、233
+现象：
+(1) 通知让用户“把 {{directory}} 手动加进 PATH”，目录是带反斜杠的长路径（C:\Users\…\AppData\Local\NeuroBook\bin）。Notification 根是 select-none（Notification.md：“通知里的文字不供选择，要复制原文去详情对话框”），notify 调用没传 detail，所以用户只能照着屏幕抄一遍路径。ui-development-spec 4.7 要求路径这类内容可选；通知已有 detail 字段（plugins/workbench/shared/contracts.ts:173，通知中心详情对话框）就是为这个设的。
+(2) {{reason}} 是壳交来的原文，不是文案键：形如 `cannot read Path: unexpected output "…"`、`the new Path would be 33000 characters, over the limit of 32767`、`Path kept changing while it was being edited (3 attempts)`。中文界面里会出现“cannot write Path: …。可以把…”，一句话里英文技术串加中文句号；英文界面里这串以小写开头、可能含 PowerShell 的原文输出，句末再加 “. Add …” 时遇到原文自带句号会出现“..”。用户能做什么（加目录或改用 npm 版）在原因后面，被长原因挤到第二、三行。
+(3) 通知正文没有 overflow-wrap，长路径在窄宽度（390）下不换行，min-w-0 的文本列里会撑出卡片或被裁。没实测，从 Notification.vue 看没有断词规则。
+为什么是问题：这条通知唯一的补救动作是用户去改 PATH，目录必须能复制；原因是给人看的，不该是内部报错原文。
+建议改法：message 只放“没能把 nbook 放上 PATH。可以改用 npm 装的 nbook，或在设置里关掉这一项”这类用户能做的事（Spec 失败表的两条补救保留，“手动加进 PATH”的目录移到 detail）；notify 传 detail: `${directory}\n${reason}`，用户点“详情”复制。reason 保持原文放在 detail 里就不必翻译。若坚持把目录留在正文：在 locale 里把目录放最后一句，并在测试里加窄宽度断言。同步改 Spec 失败表“记诊断、发一条工作台通知”那一行的文字描述。
+
+### 5. “终端里的 nbook 在运行”推迟通知：英文里 “it” 指代不清；该通知是要用户动手的事，却是成功色且几秒后消失
+严重程度：建议
+位置：packages/neuro-book/src/web/locales/en-US.json 的 update.downloaded.terminalMessage、terminalTrayMessage；desktop-updates.ts:106-110（tone success、sticky false）
+现象：英文 “The nbook command in a terminal is running. It installs the next time you open NeuroBook after closing it.” 末尾 “closing it” 可读成关 NeuroBook，也可读成关 nbook；托盘版 “After closing it, quit NeuroBook from the system tray…” 同样。中文用“它”前面刚说“终端里的 nbook”，歧义小得多，但英文没有。通知沿用 downloaded 的 tone: success、sticky: false：绿色对勾加几秒自动消失，而这条的内容是“更新没装上，要你关掉终端里的 nbook 才会装”。用户漏看就一直停在旧版本，每次启动都被同样推迟。
+建议改法：英文改为 “The nbook command in a terminal is still running. Close it, then reopen NeuroBook to install.”；托盘版 “…Close it, then quit NeuroBook from the system tray and open it again to install.”。terminal 为真时把 sticky 设为 true（或 tone 改 info），与 download-failed 一致；Spec 输出 12 只规定文字，不限定常驻，可自定。测试里补一条断言 tone/sticky。
+
+### 6. 按“下一步”后立刻按 Esc：向导显示为跳过，写入仍然发生
+严重程度：建议
+位置：packages/neuro-book/src/plugins/desktop/web/first-run.ts:334-362（commitDesktopStep）与 :411-417（close）；FirstRunWizard.vue:73-75（Esc 当作跳过，busy 时不拦）
+现象：commitDesktopStep 已发出 settings.update 后，Esc 经 onRequestClose 发 skip，close() 把 open 置 false、记录已看过；写入照常完成，terminalCommand 被写成 true 并交给壳改 PATH，而用户的感受是“我跳过了”。次要差别：按钮在 busy 时被禁用，Esc 却没被禁用。
+为什么是问题：边角，窗口只有一次 settings.update 的往返（毫秒级），用户几乎碰不到；但它与“跳过向导的不写”的承诺在字面上不同。
+建议改法：不改也可以，记为已知限制；若要改，busy 时 onRequestClose 忽略 Esc（telemetry 那一步同理，一并受益）。不建议为此加撤销写入的逻辑。
+
+---
+合计：阻断 0，重要 4（1、2、3、4），建议 2（5、6）。
+未发现问题的项（已核对）：连按“下一步”被 committing 与 loading 按钮挡住；中英文 locales 键两边一致（脚本逐键比对）；“桌面”一步中途关窗（未点下一步）不写；FirstRunWizard 的 dom 测试 13 条通过；e2e 用 expect.poll、无固定等待，toHaveProperty 用数组路径写法正确；写失败时 telemetry 的 settleAfterCommit 衔接无误。
+有效发现编号：1 2 3 4 5 6

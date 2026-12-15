@@ -267,6 +267,7 @@ owners:
 138. **重发。** 会话打开期间，同一个 `commandId` 有过确定结果的（成功、`slash-command-rejected`、`slash-command-threw`、`slash-command-invalid-output`、`unknown-slash-command`），重发交回同一个结果（`replayed: true`），至少记最近 128 条；会话关闭后不再记。`running`、超时、`leaf-changed`、`extension-revoked`、`session-closed` 不记，重发会重新执行。重新执行时，同一个方法、同样参数的会话指令照 [`session.md`](session.md) 输出 17 交回第一次的结果；没写幂等键的 `emit` 同一序号不再写，即使内容不同。处理函数自己的外部副作用可能重复（已知限制）。
 139. **收件箱随收口写出。** 运行收口（任何 `runEnded`，含只压缩的运行）时，还没写出的外部事实与命令的写入并进收口批，排在 `runEnded` 之后、收口批开的下一次运行之前，不留到下一次运行；写出前判所属扩展是否已失效，命令的写入另判叶子（输出 137）。关闭会话时先中止运行，运行照常收口。写出时句柄已坏的不写，写诊断 `late-result-dropped`。
 140. **快照里的命令。** 快照带 `slashCommands: {name, extension, plugin, description?, argsHint?}[]`：此刻命令表里的命令，已按 `sessions` 过滤、去重，顺序同输出 135；宿主命令的 `extension` 为 null、没有文字。
+141. **工具执行的三个纯函数公开。** 入口 `@notnotype/nb-harness/kernel/tool-call` 公开内核执行工具时用的三件事，让不经运行循环的调用方（外部调用，[`agent.external`](../agent/external.md)）与应用内 Agent 的判定一致，行为引用既有输出、不另写一份：`toolArgumentProblems(声明, 参数)` 按声明的 schema 校验，合格得空、不合格得列出前几处位置与原因的文字（输出 18 的 `invalid-arguments`）；`toolEffect(声明, 参数)` 求这次调用的等级，按参数求值的函数抛错时按 `exec`（输出 18）；`normalizeToolResult(返回值, 说明)` 把工具的返回值整理成工具结果：字符串当作只有文字的结果，有文字字段的对象原样（冻结），其它抛 `TypeError`（输出 18 对执行中抛出的结果的归类）。内核自己的执行也用这三个函数，行为不变。
 
 ## 状态与转换
 

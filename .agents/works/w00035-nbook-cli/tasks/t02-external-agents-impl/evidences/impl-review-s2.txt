@@ -1,0 +1,109 @@
+# w00035 t02 S2 实现审查（55daf2a19..41cf6f6ee）
+
+### 1. 无作品会话缺 project：实现与测试得 invalid-arguments，Spec 要求 project-required
+- 严重程度：重要；类别：违反合同
+- 位置：backend/external/call.ts:#run（declarationFor 后的 toolArgumentProblems）；canon/agent-external.test.ts:249-258
+- 现象：无作品的外部会话调带 `book: true` 的工具且不写 project，得 `{status:"error", code:"invalid-arguments"}`（测试明文断言它）。
+- 为什么是问题：docs/specs/canon/agent-tools.md 输出 33、验收 17 与 agent/external.md 失败码 8 都写“缺省得 `project-required`”，命令行的 Skill 与补救文字会按这个码分支。这条偏差不在作者自报清单里，测试把偏差固化了。成因：`declarationFor` 复用 `requireBook`，把 project 变成 schema 必填，校验在工具之前就拦下。
+- 如何核实：读 canon/agent-external.test.ts:253-254；`grep -rn project-required packages/neuro-book/src/plugins` 看生产代码里没有对应的产出（只在 Spec 里）。
+- 建议改法：二选一并写进 Spec：(a) 外部路径对“会话无作品且声明 book”的调用，在 schema 校验前自己判 project 缺失，返回 `project-required` 与回话；(b) 改 Spec 与 CLI 文档为 `invalid-arguments`，并让命令行按参数名识别。当前两边不一致。
+
+### 2. 工具抛错的码是 tool-failed，Spec 与内核都是 tool-threw
+- 严重程度：重要；类别：违反合同（Spec 与计划互相矛盾，实现选了计划）
+- 位置：backend/external/call.ts:#execute（catch 分支 `code = "tool-failed"`）；external.test.ts:292-299
+- 现象：工具抛错或返回不是工具结果时，外部调用交回 `code: "tool-failed"`。
+- 为什么是问题：docs/specs/agent/external.md 输出 9 与验收 10 写明 `tool-threw`；harness/runtime.md 输出 18（第 75 行）里应用内 Agent 同一情形也是 `tool-threw`。外部 Agent 看到的码与应用内不同，且作者自报的偏差清单没列这条。计划 external.md 第 10 步写的是 `tool-failed`，说明是计划与 Spec 没对齐，而不是有意决定。
+- 如何核实：`grep -n "tool-threw\|tool-failed" docs/specs/agent/external.md docs/specs/harness/runtime.md .agents/works/w00035-nbook-cli/tasks/t01-design/plan/external.md`；测试 external.test.ts:296 断言 tool-failed。
+- 建议改法：统一成一个码。优先随内核用 `tool-threw`（改实现与测试一行）；若坚持 tool-failed 则改 Spec 验收 10 与输出 9。
+
+### 3. 变异检查：三处关键行为改掉后全部测试仍通过
+- 严重程度：重要；类别：测试
+- 位置：backend/external/sessions.ts（lease 的 `if (held.holds > 0) return;`、externalHeader 的 `owner.id !== session`）；shared/external.ts `RESULT_HEAD_BYTES`；external.test.ts:320-330
+- 现象：我在 worktree 里同时做了三处变异，跑 `bun test src/plugins/agent/external.test.ts src/plugins/agent/backend/external`，仍是 33 pass 0 fail；已用 git checkout 复原，`git status` 干净。
+  (a) 删掉持有计数判断（任何一个持有者释放就丢掉缓存并 dispose 全部包装，同会话还在跑的其它调用共用的包装被提前释放）：没有用例失败。包装释放那条测试只有串行调用，没有“两个重叠的调用，先结束的不能释放后结束的”。
+  (b) 删掉 `owner.id !== session`：没有用例失败。归属测试里 forgedOwner 的 owner.plugin 是测试消费者的插件 id（门面按调用方盖章），只被 plugin 检查拦下，id 比较从未被单独触发；因为门面盖章，别的插件造不出 plugin 为 nbook.agent 的 owner，所以这条是纵深防御，严重性偏低。
+  (c) `RESULT_HEAD_BYTES` 从 64 KiB 改成 400 KiB：没有用例失败。大结果测试只断言 `text` 小于 512 KiB（RESULT_LIMIT_BYTES），而 Spec 验收 7 要求 text 不超过 64 KiB 且 details 缺省；`details` 被丢弃也没断言。
+- 为什么是问题：这三条分别是计划里“持有归 0 即 dispose”“每次校验归属（含 owner.id）”“text 截到 64 KiB”的承诺，测试对它们没有保护。
+- 如何核实：按上面三处各改一行后重跑，结果同上。
+- 建议改法：(a) 加用例：两个 shared 调用重叠，先结束的完成后后一个仍正常、`ctl.disposed` 在两个都结束前为 0、之后为 1（工具 dispose 计数）；(b) 加用例：造一个 owner 为 `{plugin:"nbook.agent", id:<别的 id>}` 的 `external-` 会话（用 service.create 的 owner 参数，若 facade 不让，直接用 nbook.agent 的 service）；(c) 断言 `Buffer.byteLength(text) <= 64*1024`、`details` 为 undefined，并用 1 MiB 级文字。
+
+### 4. Spec 验收与计划里列出的若干条目没有测试，且有测试名与内容不符
+- 严重程度：重要；类别：测试
+- 位置：external.test.ts:199（“换一个世界（重启）后旧句柄仍然有效”）、全文件
+- 现象：
+  1. external.test.ts:199 的标题写“换一个世界（重启）后旧句柄仍然有效”，用例体里没有重启，只在同一个世界里用句柄 open 一次、再用一个不存在的 id。验收 1（“应用重启后仍相同”）、计划第三轮第 2 条（“服务端重启后旧 session 先走校验，不依赖进程内状态”）因此没被测到。
+  2. 验收 11（调用执行中把设置关掉，它正常完成，之后新的 call 失败）无用例；现有只测“一开始就关”。
+  3. 验收 3 的后半（外部会话不出现在会话列表；回退、切分支得 owned-session）无用例，现有只测 archive 与 changeProfile。
+  4. 计划第 136 行列的“--session 给 fork 出来的会话得 not-external-session”“只有会话头的旧会话补成完整”“提供方撤回后包装释放”无用例。（fork 会话 id 是 `fork-…` 且 owner 不继承，实现上会被拒，但没有测试保护。）
+  5. 验收 6 的取消用例只 `await queued`，没有断言它的结果是什么（call-cancelled 还是链路失败），“不执行”靠 `executed` 间接证明。
+- 为什么是问题：这些是 planned Spec 的验收，晋升时按句子核对会过不了。
+- 如何核实：`grep -n "test(" external.test.ts` 对照 Spec 验收 1、3、11 与计划第 136 行。
+- 建议改法：补上述用例；1 用 agentWorld 的重开能力（若没有，用同一 root 关闭再开，看 testing/world.ts 是否支持），测不了就把标题改对并在 Task 记录里登记缺口。
+
+### 5. 服务停止时 call、tools、context、resolve 抛原始错误，open 却映射成 agent-stopping
+- 严重程度：建议；类别：状态不一致、失败处理
+- 位置：backend/external/sessions.ts:lease（`header = await held.header` 抛错后原样抛出）、:open 的 #guard；shared/external.ts 的 errors 表
+- 现象：`open` 用 `#guard` 把 `unavailable` 映射成 `agent-stopping`；其余四个方法经 `lease()` 读会话头，服务停止时 `service.header` 抛错，`lease` 注释写明“原样抛给调用方”，远程层把它变成 provider-error，合同里这四个方法没有 `agent-stopping`。
+- 为什么是问题：同一个停止时刻，命令行对 `open` 能给明确的“应用正在停止”，对 `call` 却是 instance-error（“请用户看一下诊断”）。更糟的是 `call` 在写调用发出前就失败，调用方没有理由写 unknown-outcome，但补救文字会让它去看诊断而不是重试。
+- 如何核实：代码阅读；在 agent-stopping 之后（停止窗口里）发 call。未实测，从代码推断。
+- 建议改法：合同给 `tools`、`call`、`context`、`resolve` 也加 `agent-stopping`，`lease` 复用 `#guard`；或在 Spec 里写明这四个方法停止时是 instance-error。
+
+### 6. 相对路径的 cwd 被服务端按自己的工作目录解析，不同客户端会撞同一个会话
+- 严重程度：建议；类别：边界
+- 位置：backend/external/sessions.ts:normalizedCwd（`realpath` 失败后 `resolvePath(cwd)`）；shared/external.ts open 的 `cwd`（只有 minLength，没有“绝对”约束）
+- 现象：Spec 术语写“绝对工作目录”，合同与实现不校验。传相对路径（例如 `.` 或 `book`）时，realpath 按服务端进程的工作目录解析，成功就得到服务端目录的真实路径，两个不同客户端的 `.` 得到同一个会话；失败则 `resolvePath` 同样按服务端目录。
+- 为什么是问题：会话 id 是键的哈希，键错了就把无关的外部调用归到同一个会话，来源记录里的会话也就不再区分目录。
+- 如何核实：`open({client:{name:"c"}, cwd:".", project:null, session:null})` 两个不同客户端进程各发一次，得到同一个会话 id（与它们各自的 cwd 无关）。未实测，从代码推断。
+- 建议改法：服务端对非绝对路径（`path.isAbsolute`，Windows 也认盘符）直接失败（新增码或沿用 missing-key），或在合同里用 pattern 约束；同时补一条测试。
+
+### 7. 会话锁不是“按到达先后”：排队前有异步前奏，且预先取消的调用会泄漏一把空锁
+- 严重程度：建议；类别：竞态、资源
+- 位置：backend/external/call.ts:#run（`await tools.current()` 在 `#lock().acquire()` 之前）、:#run 的 `release === null` 分支、:#lock/#forget
+- 现象：
+  (a) Spec 输出 7 写“排队严格先到先得”。实际入队顺序由 `lease()`（等会话头）、`find`、`await tools.current(tool.id)`（首次激活提供方可能很慢）之后到达 `acquire` 的先后决定。先到的写调用若所属插件还没激活，会被后到、已激活插件的调用抢在前面。测试用“tools 往返”来证明到达先后，只覆盖已激活的同一个工具。
+  (b) `acquire` 对已触发的 signal 直接抛，`#run` 在 `release === null` 时 return，不走 `#forget`；此时 `#lock()` 刚建的 SessionLock 若没有别的持有者，就永远留在 `#locks`。每个外部会话一把，量级很小，但“空闲后从表里摘掉”的注释不成立。
+- 为什么是问题：(a) 同一个客户端并发发写后读时，读可能先于写执行（两个命令行进程各自等结果时影响不大，多客户端并发时有）；(b) 注释与行为不符。
+- 如何核实：(b) 用已 abort 的 signal 调 `ExternalCalls.call` 一次后读 `#locks.size`（私有，需临时导出或用调试器）；(a) 冷启动后并发发两个调用，先发慢提供方的写调用、再发已激活的读调用，看执行顺序。均未实测，从代码推断。
+- 建议改法：(b) 取消分支也调 `#forget(lease.session)`；(a) 要么在 `find` 之后、任何 await 之前先入队（先取锁再激活），要么把 Spec 改成“按通过前置检查的先后”。
+
+### 8. 工具结果没有任何 JSON 校验，`JSON.stringify` 抛错会把已执行的写调用变成链路错误
+- 严重程度：建议；类别：异常输入
+- 位置：backend/external/call.ts:#limit（`JSON.stringify(output)` 在 `#execute` 的 try 之外）
+- 现象：`normalizeToolResult` 只检查 `text` 是字符串。`details` 里放循环引用、BigInt 或函数的工具，在内核路径上结果要写进会话日志（具体怎么处理非 JSON 值我没有核实），在外部路径上没有任何校验： `JSON.stringify` 抛 TypeError，冒出 `#execute`、`#run`（锁在 finally 里释放，没问题），最后成为 provider-error。
+- 为什么是问题：写工具已经执行，调用方得到 instance-error 却不知道写没写；Spec 输出 9 承诺“不让调用失败成链路错误”。虽然第一批工具不会这样，但这是 `external: true` 对第三方插件开放的接口。
+- 如何核实：测试里让一个 external 工具返回 `{text:"x", details: 1n}` 并调用，看是否得到 status error；从代码推断。
+- 建议改法：把 `#limit` 的序列化与 `normalizeToolResult` 都放进 `#execute` 的 try，失败按工具失败返回；或复用内核的 `jsonProblem` 校验 `details`。
+
+### 9. `context` 读规则文件：整份读入再按字节截断，会把末尾的汉字截成半个
+- 严重程度：建议；类别：边界
+- 位置：backend/external/remote.ts:context（`new TextDecoder().decode(read.value.bytes.subarray(0, RULES_LIMIT_BYTES))`）
+- 现象：`resources.read` 先把整个文件读进内存，再取前 32 KiB 解码；32 KiB 恰好落在多字节字符中间时，末尾变成 U+FFFD。同包的 `headOf`（call.ts）已经按字符边界退回，这里没用。另外 `guide` 返回的是 main Profile 的 WORK 与 WRITING 提示词原文，其中有“中间产物放 session://”“作者要的是文件里的结果”这类面向应用内 Agent 的话，Spec 输出 14 写的是“作品和写作的指引地址”。
+- 为什么是问题：外部 Agent 把末尾的乱码当规则正文；指引文字对外部 Agent 部分不适用（它没有 session:// 工具可写）。
+- 如何核实：写一个 AGENTS.md，使第 32768 字节落在汉字中间，调 `context`，看 `text` 末尾。
+- 建议改法：把 `headOf` 抽到共用位置并复用；读取改用带上限的读法（如果 resources 支持）；`guide` 要么改成地址，要么提供一份外部用的短文字，并在 Spec 里对齐。
+
+### 10. 与 Spec 不一致、且不在作者自报清单里的几处小偏差
+- 严重程度：建议；类别：违反合同
+- 位置：backend/external/call.ts:call、#run、#execute
+- 现象：
+  1. 校验顺序：Spec 输出 5 是 externalCalls、会话归属、调用号、工具、参数；实现是 externalCalls、调用号、会话归属（计划是这个顺序）。对“非外部会话且调用号不合规”的输入，两者的码不同。
+  2. 诊断：Spec 输出 16 与验收是“每次 call 写 external-call”；实现只对 `effect !== "read"` 且走到执行完的调用写，事件名是 `agent.external-call`（计划写“放行写调用时记一条”）。读调用、被拒的调用、取消的调用都没有诊断。测试名也写“只有写调用记诊断”，固化了偏差。
+  3. 取消：Spec 输出 13 写“已在执行的调用不被打断”；实现把远程的 `signal` 原样交给工具（计划第 9 步），例如设定工具把它传给世界的远程调用，客户端断开时在途的写可能在工具侧被放弃，世界侧却已提交，结果就是 Spec 说的“不知道是否生效”。这与 Spec 一致，但与“不被打断”的字面不符。
+  4. effect 函数抛错：Spec 输出 6 与 runtime.md 输出 18 写“按 exec”；实际 `AgentTools.#declaration` 内部已捕获，改用声明里的等级，`toolEffect` 的 exec 兜底永远用不上。作者已自报；但 Spec 里“与应用内 Agent 一致”这句现在是错的（应用内也是用声明的等级），应连同 runtime.md 一起改。
+- 为什么是问题：晋升前逐句核对会发现不一致；排障时读调用与被拒调用没有痕迹。
+- 如何核实：读 Spec 输出 5、6、13、16 与上面的位置。
+- 建议改法：以计划为准的，在晋升前把 Spec 改成实现的行为（顺序、诊断范围与事件名、signal 语义、exec 兜底），或反过来改实现；不要只改一边。
+
+## 未发现问题的方面
+- 归属校验：call、tools、context、resolve 与 open(session) 都经 `lease`/`externalHeader`，每次读会话头并核对前缀、字符集、owner.plugin 与 owner.id；fork 会话 id 是 `fork-…` 且不继承 owner，内部会话 id 与伪造 id 都过不了；会话头缓存只在持有期内，大小写不敏感文件系统上的变体也会因 id 不等被拒。`project`、`owner` 只取自会话头。
+- 调用号与 invocation：正则在锁与执行之前判；`<会话>:<调用号>` 经 canon 与 plot 的请求 id 合成，canon 的测试覆盖同号重发、换内容重发与不同会话同号；我核对了 canon、plot 里所有声明了 `external: true` 的写工具（edit、revert、writeChanges、writeDecisions、writeGoal、writeForeshadow、writeSecret、canon_write）都用 `agent:<会话>:<invocation>` 作请求 id。
+- 会话读写锁（lock.ts）：逻辑与排队公平、取消出队后重放行、异常释放（`finally`）、释放幂等都对，lock.test.ts 覆盖到。仅有的瑕疵见第 7 条。
+- 单飞 open 与 session-busy 退避：单飞的清理在 finally 里，失败后不留脏项；退避用手动时钟推进，不是固定 sleep；合并者得 created:false，只有发起者 true。手写会话服务的退避测试有书面理由（内核单进程复现不出）。
+- 合成的 ToolContext：signal、invocation、read 恒空都与计划一致；开放判据四项（invokes、foreground、finish、codeCallable:false）与测试一致；`headOf` 按字符边界截断正确。
+- nb-harness 的搬出：三个函数逐字搬走，内核循环改为导入，行为未变；`kernel/tool-call` 导出项正确。
+- 作者自报的偏差：cancelled→call-cancelled、denied→address-denied、远程取消排队中写调用表现为 unknown-outcome、并发 open 合并、call 前先激活提供方、open 只认 id 或短名，我认为合理。
+
+## 数量
+阻断 0；重要 4（第 1、2、3、4 条）；建议 6（第 5 到 10 条）。
+
+有效发现编号：1、2、3、4、5、6、7、8、9、10

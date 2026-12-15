@@ -1,0 +1,126 @@
+---
+schema: nbook.spec/v1
+kind: behavior
+status: planned
+capability: agent.external
+owners:
+  - nbook.agent
+---
+
+# 外部 Agent 调用工具
+
+## 目标与非目标
+
+让不在 NeuroBook 里的 Agent（Claude Code、Codex 等）在终端里用 `nbook` 命令调用 NeuroBook 的工具：读写作品与设定、管理作品。应用在运行时，外部调用与应用内 Agent 走同一套工具、同一条写入通道与同一种来源记录，但不过 NeuroBook 的审批（已知缺口，见下文“不承诺”）；外部 Agent 看到的是工具的结果，不是应用内的对话。
+
+明确不承诺：
+
+- 不是应用内 Agent 的另一个入口：外部会话没有对话、没有 Profile 提示词、不运行模型，也不出现在会话列表里。
+- 不提供应用外的第三方进程直接调用任意工具：只有声明开放的工具可调，调用方式只有本 Spec 的远程合同。
+- 不在服务端保存调用结果与调用记录；结果丢了（链路断开）靠重发同一调用号与读回确认补救，不靠服务端查询。
+- 不做外部调用的审批弹窗：写入类工具的约束是“可重发不重复写”的声明义务，不是逐次询问。
+- 不做认证：本地进程均可调用，保护随认证插件的现状（见 [`runtime.server-host`](../runtime/server-host.md) 的已知限制）。
+- 不改工具本身的合同；各工具的行为以它们各自的 Spec 为准（例如 [`canon.agent-tools`](../canon/agent-tools.md)、[`runtime.projects`](../runtime/projects.md)）。
+- 命令行的各子命令与退出码见 [`runtime.cli`](../runtime/cli.md)；本 Spec 只写远程合同与外部会话的行为。
+
+## 术语与参与者
+
+- **外部 Agent**：在终端里调用 `nbook` 的 Agent 进程或人。
+- **客户端名**：调用方自报的名字（命令行 `--client` 或环境变量 `NBOOK_CLIENT`），只用于区分外部会话，不是身份认证；认不出的客户端都记作 `shell`，共用一个会话。
+- **外部会话**：`nbook.agent` 为一对 (客户端名, 作用域) 建立的会话，id 形如 `external-` 加 16 位十六进制，相同的 (客户端名, 作用域种类, 作品 id 或工作目录真实路径) 总得到同一个 id。它只承载工具调用的来源与产物，没有对话。
+- **作用域**：外部会话绑定一本作品（`project`），或没有作品时绑定调用方的工作目录（`cwd`，写作品的工具此时要求显式给出 `project` 参数）。
+- **开放工具**：工具声明里标了 `external: true` 的工具，且声明里没有 `invokes`、`foreground`、`finish`，也没有 `codeCallable: false`。只有开放工具能被外部调用。
+- **调用号**（`callId`）：外部 Agent 给一次调用起的编号，满足 `^[A-Za-z0-9_-]{8,64}$`。同一个调用号重发等于重新执行同一次调用。
+- **调用标识**（`invocation`）：`<外部会话 id>:<调用号>`；写入层按它去重。
+- **外部调用合同**：远程合同 `nbook.agent/external`（版本 1，提供方 `server`，调用方 `tui`）：方法 `open`、`tools`、`call`、`context`、`resolve`。命令行经实例认领的 `hello` 找到实例，再以 `tui` 身份经 RPC 调用。
+- **并发等级**：开放工具对一次调用声明的 `shared`（可与同类并行）或 `exclusive`（独占）；没声明的按 `exclusive`。
+
+## 输入与前置条件
+
+- 应用在运行，且认领它的状态根上有 `nbook.agent` 提供外部调用合同（否则见失败码 `agent-unavailable`）。
+- 设置 `nbook.agent/externalCalls`（用户层，布尔，缺省开）：关闭时 `call` 一律失败 `external-disabled`；`open`、`tools`、`context`、`resolve` 不受影响。该设置显示在“权限”分组里，与其它 Agent 权限开关一起。
+- `open` 的输入：客户端名、作用域（作品引用或绝对工作目录）。
+- `call` 的输入：外部会话 id、工具 id 或提供方名、参数对象、调用号，可选取消。参数对象的形状由工具的参数 schema 决定。
+
+## 输出与可观察行为
+
+1. **建立与找回外部会话（`open`）。** 输入客户端（名字与可选版本）、工作目录、作品引用（可空）；返回外部会话 id、作品信息（作品 id、名字与路径，或无作品）与 `created`（只在这一次真的新建了会话时为真）。作品不空时键是（客户端名、作品 id），在作品里进子目录仍是同一个会话；作品为空时键是（客户端名、工作目录的真实路径）。同一 (客户端名, 作用域) 重复 `open` 得到同一个会话，不新建第二个。同时到达的几个 `open` 合并成一次建立。建立遇到 `session-busy`（同一会话正被别处写入）时按 50、100、200、400、800 毫秒退避重试，仍失败则原样返回该失败码。
+2. **外部会话的归属。** 外部会话的 `owner` 是 `nbook.agent` 自己（`{plugin: "nbook.agent", id: <会话 id>}`）；任何方法收到的会话若不是外部会话，失败 `not-external-session`。外部会话不出现在会话列表里；对它做归档、改 Profile、回退、切分支都失败 `owned-session`（见 [`agent.sessions`](sessions.md)）。
+3. **外部会话的 Profile。** 外部会话使用隐藏的内置 Profile，没有任何缺省工具：它只提供来源与归属，不让外部 Agent 获得任何本来没有开放的工具（见 [`agent.builtin-profiles`](builtin-profiles.md)）。
+4. **工具清单（`tools`）。** 只列开放工具，每项含工具 id、提供方名（命令行用的短名）、所属插件、说明、参数 schema、返回说明（可有）、效果等级（声明为固定值时给该值，按参数求值时给 `varies`）、分组（可有）与是否按作品使用的标记。所属插件未启用的工具不列出。
+5. **调用（`call`）的校验顺序。** 依次检查：设置 `externalCalls` 是否开（`external-disabled`）、会话归属（`not-external-session`）、调用号格式（`invalid-call-id`）、工具是否开放（`not-external-tool`，诊断里写明原因 `external-unsupported`）、参数是否符合 schema（`invalid-arguments`，回话含前几处问题的位置与原因）。任何一项失败都不执行工具，不占并发位。
+6. **效果等级按本次参数求出。** 按参数求等级的函数抛错时按 `exec`（最严）算，与应用内 Agent 一致（见 [`harness.runtime`](../harness/runtime.md) 的工具执行输出）。
+7. **并发。** 同一外部会话内，`shared` 的调用并行，`exclusive` 的调用独占：独占调用等在它之前已开始的调用全部结束，它之后到达的调用等它结束。排队严格先到先得，不插队；排队中的调用被取消时直接离队、不执行。没声明并发等级的调用按 `exclusive`。不同外部会话互不影响。
+8. **执行上下文。** 外部调用没有对话：工具里的“向用户提问”“调用别的工具”“在子上下文里运行”都不可用（开放工具的判据已排除依赖它们的声明），读取会话内状态的 `read` 总得到空。工具看到的来源是 `{kind: "agent", session: <外部会话 id>, entry: <调用号>}`，与应用内 Agent 的来源形状一致，写入的修订里按它归因。
+9. **结果。** 返回 `{status, code?, text, details?, effect, truncated?, artifact?}`：`status` 是 `ok` 或 `error`，失败时 `code` 是工具给的错误码，`text` 是工具回话；`effect` 是这一次按参数算出的等级。工具抛出的异常按工具失败返回，`code` 为 `tool-threw`，不让调用失败成链路错误。
+10. **大结果。** 编码后超过 512 KiB 的结果存为会话的产物（地址 `sessions://<会话>/home/artifacts/…`），回话里的 `text` 截成 64 KiB 并带 `truncated: true` 与 `artifact` 地址，`details` 丢弃；小结果原样返回。
+11. **写入的去重。** 工具的写入按请求 id `agent:<外部会话 id>:<调用标识>` 提交；同一调用号重发时写入层认出请求 id，不重复写（返回原结果或 `request-id-reused`，由写入通道的幂等合同决定）。服务端不另存调用结果。
+12. **声明义务。** 标了 `external: true` 且效果不总是 `read` 的工具，声明承诺：用同一个调用标识重新执行不会重复写入。这一条由工具的 Spec 与测试保证，不由外部调用层检查。
+13. **取消与超时。** 调用方断开或取消时，排队中的调用离队；已在执行的调用不被打断，结果丢弃，调用方不知道是否生效，要读回确认（见 [`runtime.cli`](../runtime/cli.md) 的 `unknown-outcome`）。
+14. **上下文（`context`）。** 返回外部会话绑定的作品、作品的规则文件（每项含地址、本机路径、是否存在，存在时含正文）与作品和写作的指引地址；不含对话内容。
+15. **地址解析（`resolve`）。** 把一个资源地址（如 `projects://<短名>/…`、`sessions://…`）解析成本机文件路径，不能解析时失败并说明原因；只读，不受设置 `externalCalls` 影响。
+16. **诊断。** 每次 `call` 写一条诊断 `external-call`：会话、工具、调用号、状态与错误码；不写参数与结果。
+17. **设置关闭的即时性。** 设置关闭后新到的 `call` 立即失败；已经在执行或排队的调用不受影响，继续完成。
+
+## 状态与转换
+
+| 当前 | 事件 | 结果 |
+|---|---|---|
+| 无外部会话 | `open` | 建立，返回 id |
+| 有外部会话 | `open`（同作用域） | 返回同一个 id |
+| 排队 | 前面的调用结束、并发规则允许 | 开始执行 |
+| 排队 | 调用方取消 | 离队 |
+| 执行 | 工具返回或抛错 | 结果返回，释放并发位 |
+| 外部调用开 | 设置改为关 | 新 `call` 失败 `external-disabled`，在途不受影响 |
+
+## 副作用与数据
+
+- 外部会话以普通会话的形态落盘在会话库里（没有对话条目，只有归属与产物），应用重启后同一 (客户端名, 作用域) 找回同一个会话。
+- 工具的写入照常经各自的写入通道，修订里的来源是外部会话与调用号。
+- 大结果的产物放在会话的产物目录里，随会话保留；不另设清理。
+- 服务端不记录调用的参数与结果，只有 `external-call` 诊断。
+
+## 失败与恢复
+
+下表是本合同给出的失败码；工具自己的失败码（如 `canon_write` 的各种写入失败、`invalid-arguments`）原样透传。
+
+| # | 码 | 触发 | 回话与恢复 |
+|---|---|---|---|
+| 1 | `external-disabled` | 设置 `externalCalls` 关 | 说明在哪里打开；不执行 |
+| 2 | `not-external-session` | 会话不是外部会话，或不存在 | 先 `open`；不执行 |
+| 3 | `invalid-call-id` | 调用号不符合格式 | 说明格式；不执行 |
+| 4 | `not-external-tool` | 工具不存在、未开放，或声明里有不允许的字段 | 回话列出可用的开放工具名；诊断带 `external-unsupported` |
+| 5 | `invalid-arguments` | 参数不符合 schema | 回话含前几处问题的位置与原因；不执行 |
+| 6 | `session-busy` | 建立会话时同一会话正被写入且重试用尽 | 稍后重试 |
+| 7 | `owned-session` | 对外部会话做归档等会话管理操作 | 外部会话由 `nbook.agent` 管理 |
+| 8 | （并入第 5 条） | 无作品的作用域下带书的工具缺 `project`：声明里 `project` 必填，按第 5 条的 `invalid-arguments` 拒绝，同没有所属书的内部会话（[`agent.permissions`](permissions.md) 输出 29） | 按回话补上 `project` 重试 |
+| 9 | `project-not-found` | `project` 找不到 | 回话列出已登记的作品 |
+
+调用方断开、超时或应用重启发生在 `call` 之后时，调用方不知道是否生效：用同一调用号重发是安全的（写入按请求 id 去重），或先读回确认。命令行把这类情形统一报 `unknown-outcome`（见 [`runtime.cli`](../runtime/cli.md)）。
+
+## 边界与兼容
+
+- **owner**：`nbook.agent`。远程合同的传输、认领与重连属于 [`runtime.server-host`](../runtime/server-host.md)；工具声明字段 `external` 属于 [`agent.contributions`](contributions.md)；命令行属于 [`runtime.cli`](../runtime/cli.md)。
+- **合同版本**：远程合同 `nbook.agent/external` 为版本 1；调用方与实例版本不同时是否继续，由命令行按 [`runtime.cli`](../runtime/cli.md) 的版本差异规则处理。
+- **首批开放工具**：设定工具 `canon_lookup`、`canon_tree`、`canon_read`、`canon_write` 与剧情的方法，以及作品管理的 `project_list`、`project_info`、`project_check`、`project_create`、`project_add`、`project_fix`（见各自 Spec）。其它工具默认不开放。
+- **已知限制**：本地的任何进程都能调用外部合同，保护随认证插件的现状；`read` 总得到空，依赖会话内状态的工具不能开放；大结果的产物没有单独的清理；服务端不保存结果，丢结果靠重发或读回。
+
+## 验收与 Smoke
+
+1. **建立与找回。** 同一客户端名、同一作品两次 `open` 得到同一个会话 id（`external-` 加 16 位十六进制），应用重启后仍相同；换客户端名或换作品得到不同的 id。
+2. **并发 `open`。** 同时发 5 个相同的 `open`，只建立一个会话，5 个调用都拿到同一个 id。
+3. **不出现在列表。** 外部会话不出现在会话列表里；对它归档、改 Profile、回退、切分支都得到 `owned-session`。
+4. **只列开放工具。** `tools` 的结果只含开放工具；某个工具的声明里加 `invokes` 后它从清单里消失，调用它得到 `not-external-tool`。
+5. **校验顺序与不执行。** 关闭设置后 `call` 得到 `external-disabled` 且没有写入；打开后坏调用号得到 `invalid-call-id`；参数缺必填项得到 `invalid-arguments`，工具没有被执行。
+6. **读写锁。** 两个 `shared` 调用并行执行；一个 `exclusive` 调用等先到的调用结束，后到的调用等它结束；排队中的调用被取消后不执行，也不挡后面的调用。
+7. **大结果。** 一个返回约 1 MiB 文字的开放工具：结果带 `truncated: true` 与 `artifact` 地址，`text` 不超过 64 KiB，`details` 缺省；地址能读到完整内容。
+8. **重发不重复写。** 同一调用号两次调用 `canon_write`，作品里只多一条修订；第二次的回话是写入层的幂等回话。
+9. **来源。** 外部调用写下的修订，来源是外部会话与调用号。
+10. **工具抛错。** 工具抛出异常时返回 `status: error`、`code: tool-threw`，调用本身不失败。
+11. **设置关闭的即时性。** 一次长调用执行中把设置关掉：它正常完成；之后新的 `call` 失败。
+
+Smoke：真实应用在运行时，用 `nbook tool call` 写一条设定、再 `nbook tool call` 读回，核对修订来源。
+
+## 证据
+
+- 批准依据：[w00035 t01 计划（草稿 5，2026-12 定稿）](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md)与同目录开发者决定。

@@ -1,0 +1,40 @@
+== w00035 t01 S3 实现报告（coder） ==
+提交：3b388848b（分支 w00035-t01/s3），未 push。
+
+改动文件（packages/neuro-book 下）：
+- src/cli/external.ts（新）外部会话共用层：客户端名、作品取法、open、业务码换命令行失败
+- src/cli/tool.ts（新）tool list/describe/call、调用号与重发、--timeout
+- src/cli/session.ts（新）session、context、path
+- src/cli/docs.ts（新）docs
+- src/cli/run.ts 只在 plugin 命令前加一块命令注册与一行 import（与 S4 同文件，合并时留意）
+- src/cli/external.test.ts（新）16 条端到端用例，放新文件避免与 S4 争 cli.test.ts 末尾
+- src/server/testing/test-plugins.ts 加测试插件 test.external-tools（永不返回的外部写工具 hang，只在测试世界注册）
+- agent-skill/neuro-book/SKILL.md、references/cli.md 文字对齐实现（见下）
+
+验证（已读命令自己的退出码）：
+- bun test src/cli src/plugins/agent/external.test.ts：exit 0，179 pass 0 fail（负载 20 到 29，用例较慢）
+- tsc-native（backend 段，含测试）：exit 0；vue-tsc web 与 browser-test 两段未跑（本片只改 src/cli、src/server/testing 与 Skill 文字，不在其范围）
+- bun run governance:check：exit 0，无 failures、无新增 warnings
+- 变异检查（已先提交）：retryable 恒 false -> 两条断链重发用例都失败；去掉“到点后不重发”那行 -> 用例仍过，原因是 abort 后 send 带已取消的信号根本发不出，行为等价，不算漏测。已还原。
+
+用例覆盖：
+无实例（5 个命令均 no-instance）；session 新建/找回/按会话分、--project 与 NBOOK_PROJECT 与当前目录向上找、没登记的发现退回按工作目录、--session/NBOOK_SESSION 与 not-external-session、客户端名（--client、NBOOK_CLIENT、CLAUDECODE、CODEX_THREAD_ID、shell）；tool list/--group/describe；canon_write 经 --args-file - 写入、canon_read 读回、完整 id/服务商名/位置参数/文件参数/文本模式；{key: 吞引号提示（退出 2）、非对象/非 JSON/两处都给/短调用号/--timeout 0 的用法错误、invalid-arguments；同调用号两次只写一次；真实 WebSocket 丢结果代理扣下 call 的结果帧后断链：重发一次成功且只多一条修订，两次都丢则 unknown-outcome 带调用号且代理看到 2 次 call；--timeout 到点 unknown-outcome 带调用号，测试插件日志只有一行（没有重发）；context、path（project://、projects://<短名>/）、docs（目录、文件、not-found、非 docs:// 用法错误）。无 mock RPC，无固定等待。
+
+耗时（nbook tool call canon_read，冷启动到退出，--json，服务端已就绪的构建产物）：
+- 10 次：中位数 696 ms，最大 1393 ms，最小 610 ms；首次 3755 ms（含作品子进程首次激活，不计入）
+- 状态：整机负载 19 到 21（别的会话在跑），所以绝对值偏保守；调用的是工具返回 not-found 的读（entry 不存在），仍是完整的 connect+open+call 往返
+- 测量脚本在 /tmp/w00035-t01/measure.test.ts（不入库）
+
+Skill 核对结果（已改 Skill，非实现）：
+1. SKILL.md 与 cli.md 说 nbook context 打印“规则文件与写作指引的地址”，实现还打印规则文件的本机路径与内容、工作指引与写作指引正文：改了措辞。
+2. Skill 失败码表有 project-required：全仓库没有任何非测试代码发这个码。没绑定作品时 canon 工具得到 invalid-arguments：表与 cli.md 末尾列表已改，保留 project-not-found。
+3. cli.md 的“工具名可写完整 id/服务商名/对象方法”只适用 tool call；tool describe 只认 tool list 里的名字与完整 id（tools 返回里没有别名）：cli.md 已加一句。其余选项名（--project/--session/--client/--args-file/--call-id/--timeout/--group）与实现一致。
+
+需主会话留意或拍板：
+- 作品短名由目录名转小写（Book -> book），Skill/Spec 示例里别写成目录名原样。
+- 路径写法的 --project（目录）已在客户端转成绝对路径，但服务端 open 要等 S4 才认路径；本片没有端到端用例覆盖“目录写法”，依赖 S4（当前只覆盖从当前目录向上找，那条在客户端读 project.json 的 id，不依赖 S4）。
+- Codex 客户端环境变量（CODEX_THREAD_ID、CODEX_SANDBOX_NETWORK_DISABLED）取自其二进制，没有在真实 Codex 会话里验证；用例只验证了变量到名字的映射。
+- 只读命令（list/describe/session/context/path/docs）断链时不自动重发，只有 tool call 重发。
+- 失败的 --json 输出没有 warnings 字段（output.ts 既有行为）。
+- 重发时重连等待上限 15 秒（RECONNECT_WAIT_MS），超出报 unknown-outcome 并带 reconnect 原因码。
+- 没有留下后台进程。
