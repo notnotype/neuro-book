@@ -38,7 +38,7 @@ export type {
     QuickPickCloseReason, QuickPickItem, QuickPickProps, RadioGroupSize, RadioOption,
     ScrollAreaOrientation, ScrollAreaType, SearchSelectOption, SearchSelectSize, SegmentedControlOption,
     SegmentedControlSize, SegmentedControlValue, SelectDirection, SelectOption,
-    SelectSize, Side, SkeletonShape, SliderSize, SpinnerSize, 
+    SelectSize, SelectVariant, Side, SkeletonShape, SliderSize, SpinnerSize,
     SuggestionMenuAnchor, SuggestionMenuGroup, SuggestionMenuItem, SuggestionMenuStatus, SuggestionSide, SwitchSize,
     TableColumn, TableDensity, TabsItem, TabsSize, TagInputSize, TagInputVariant, ToggleGroupOption,
     ToggleGroupSize, ToggleGroupVariant, Tone, TreeSurface, TreeToggleOn,

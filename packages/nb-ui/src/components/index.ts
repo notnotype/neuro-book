@@ -116,7 +116,7 @@ export type {InputType} from "./form/Input.vue";
 export type {NumberInputSize} from "./form/NumberInput.vue";
 export type {TagInputSize, TagInputVariant} from "./form/TagInput.vue";
 export type {SearchSelectOption, SearchSelectSize} from "./form/SearchSelect.vue";
-export type {SelectDirection, SelectOption, SelectSize} from "./popup/Select.vue";
+export type {SelectDirection, SelectOption, SelectSize, SelectVariant} from "./popup/Select.vue";
 export type {RadioGroupSize, RadioOption} from "./form/RadioGroup.vue";
 export type {SliderSize} from "./form/Slider.vue";
 

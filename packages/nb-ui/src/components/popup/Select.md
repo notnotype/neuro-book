@@ -12,12 +12,15 @@
 
 `size="md"`（缺省）使用标准控件高度与字号，`size="sm"` 使用紧凑高度。`size="touch"` 是触控档：触发器高 44px、字号取 16px 与 `--text-lg` 中大的那个，展开的列表里每一行也是 44px、同样的字号。浮层与触发器相距 7px，留出触发器聚焦光圈的位置，默认按触发器宽度设置最小/固定宽度；长列表在内部视口滚动：项超过 8 个时视口截在第 9 项的中间、露出半项提示还能滚（按真实盒子量，分隔线与换行项照实计入），不超过 8 个时取自然高度；外框按可用空间夹紧，空间不够时视口跟着收矮；打开时停在选中项上。可滚动时显示可拖动的悬浮胶囊滑块。
 
+`variant="inline"` 是嵌进别的字段外框里的小选择（“之后 ▾ 某一拍”）：没有外框与底，高 24px，圆角取 `--radius-inline` 与控件圆角减 2px 中大的那个，字号继承所在字段，宽度随内容；悬停铺 `--text-main` 8% 的底，打开时 12%，聚焦环同其它行内控件；箭头 12px。`size`（含 `touch`）在这个外观下不起作用；`invalid` 只写 `aria-invalid`，出错的外观由外层字段负责；`readonly` 只去掉箭头。浮层宽度至少 10rem，不夹成触发器那几十像素。
+
 `390×844` 下触发器仍是一行，label/description 在选项内截断；浮层通过 Popper 碰撞避让收进视口，不锁定页面背景指针事件，也不锁定 body 滚动。
 
 ## 交互
 
 - 点击或使用上游 Select 键盘操作打开、漫游和关闭选项浮层。
 - 选择可用项时发出 `update:modelValue`，payload 是选项的 `value` 字符串；未知或非字符串的上游值回退为空字符串。
+- 选项的 `value` 可以是空字符串（“不限”“未退役”）：`modelValue` 为 `""` 时触发器显示这一项的名称，永远没有占位，`required` 也永远满足（“没选”与“选了不限”在值上分不开）；选它发出 `""`。没有空值选项时 `""` 仍表示没选、显示占位。上游的 `SelectItem` 拒绝空串（空串在它那里是“清除选择”），组件内部把空串换成保留值 `__nb-ui:empty__` 再交给它，选项值不得等于这个保留值（等于时控制台警告）。
 - `dropdownDirection="up"` 固定从触发器上方打开，`"down"` 固定从下方打开，`"auto"`（默认）允许上游根据碰撞翻转；固定方向不允许侧向翻转。
 - `disabled` 禁用触发器；选项自身的 `disabled` 禁止选择并降低不透明度。
 - `hideCheckmark` 不画勾，不改变选择行为：选项都没有图标时不留左侧一列，有图标时选中项照常显示自己的图标；选中项在浮层里因此没有标记，只适合触发器本身已经显示当前值的场合。
@@ -29,11 +32,12 @@
 ```ts
 export type SelectSize = "sm" | "md" | "touch";
 export type SelectDirection = "auto" | "up" | "down";
+export type SelectVariant = "field" | "inline";
 
 export type SelectOption = {
     /** 主标签；必填。 */
     label: string;
-    /** 发给 update:modelValue 的值；必填且应在 options 中唯一。 */
+    /** 发给 update:modelValue 的值；必填且应在 options 中唯一；可以是 ""（见“交互”），不得等于保留值 "__nb-ui:empty__"。 */
     value: string;
     /** 选项说明，显示在同一行右侧；默认 undefined。 */
     description?: string;
@@ -52,7 +56,7 @@ type SelectProps = {
     options: SelectOption[];
     /** 触发器 id；空时优先使用 Field 上下文 id，默认 ""。 */
     id?: string;
-    /** 原生 name；空时不设置 name，默认 ""。 */
+    /** 原生 name；空时不设置 name，默认 ""。有值为 "" 的选项时由组件自己提交真实的值（隐藏输入框）。 */
     name?: string;
     /** 没有匹配选项时的占位文字；默认 ""。 */
     placeholder?: string;
@@ -72,6 +76,8 @@ type SelectProps = {
     readonly?: boolean;
     /** 是否隐藏选中勾选标记；默认 false。 */
     hideCheckmark?: boolean;
+    /** 外观；默认 "field"。"inline" 见“布局”。 */
+    variant?: SelectVariant;
 };
 
 type SelectEmits = {

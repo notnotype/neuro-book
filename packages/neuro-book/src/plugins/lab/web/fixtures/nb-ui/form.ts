@@ -179,6 +179,8 @@ export const formFixtures: LabFixture[] = [
             {id: "invalid", label: "出错", input: {props: {options: SELECT_OPTIONS, invalid: true, placeholder: "选择语言"}, model: {modelValue: ""}}},
             {id: "long", label: "长列表（14 项，截半收起）", input: {props: {options: EXPORT_FORMATS, placeholder: "导出格式", dropdownDirection: "down"}, model: {modelValue: "docx"}}},
             {id: "rich", label: "富选项：状态点与说明", input: {props: {options: STATUS_OPTIONS, placeholder: "章节状态"}, model: {modelValue: "review"}}},
+            {id: "empty-option", label: "值为空的选项：“不限”显示它自己的名称", input: {props: {options: [{label: "不限", value: ""}, {label: "第 1 章 · 旧魔偶停摆", value: "ch-1"}, {label: "第 2 章 · 白车", value: "ch-2"}], placeholder: "起始章"}, model: {modelValue: ""}}},
+            {id: "inline", label: "行内外观：没有外框，嵌进别的字段里", input: {props: {options: SELECT_OPTIONS, variant: "inline"}, model: {modelValue: "zh-CN"}}},
         ],
         subject: nbUiSubject("Select"),
     }),
