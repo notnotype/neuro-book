@@ -181,7 +181,8 @@ function metadataOf(record: Readonly<Record<string, unknown>>): {readonly metada
     return {metadata: {title: read("title"), description: read("description"), color: read("color"), cover: read("cover")}, problems};
 }
 
-export function identityFromText(text: string): ProjectIdentity {
+/** 解析身份文件的文字；文件不在由调用方判断，所以这里只有 `found` 与 `invalid`。 */
+export function identityFromText(text: string): Exclude<ProjectIdentity, {readonly status: "missing"}> {
     const parsed = parseIdentity(text);
     if (!parsed.ok) return {status: "invalid", detail: parsed.detail};
     return {status: "found", id: parsed.id, ...metadataOf(parsed.record)};

@@ -26,7 +26,6 @@ export const identityCheck: CheckImplementation = {
         if (text === null) return [issue("identity-invalid", "error", "身份文件读不出来（不是普通文件、不是 UTF-8 文本或太大）")];
         const identity = identityFromText(text);
         if (identity.status === "invalid") return [issue("identity-invalid", "error", identity.detail)];
-        if (identity.status === "missing") return [issue("identity-missing", "error", "身份文件是空的")];
         const found: CheckIssue[] = identity.problems.map((problem) => issue("identity-metadata", "warning", `作品信息的 ${problem.field} 不合规，按没写处理：${problem.detail}`));
         if (project === null) found.push({code: "not-registered", path: "", severity: "info", message: "目录没有登记为作品；要让 NeuroBook 管它用 nbook project add 登记", fixable: false});
         else if (identity.id !== project.id) found.push(issue("identity-mismatch", "error", `身份文件的 id（${identity.id}）与登记表里这本作品的 id（${project.id}）不一致`));
