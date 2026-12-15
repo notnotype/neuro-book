@@ -40,10 +40,15 @@ export function externalProblem(declaration: Pick<AgentToolDeclaration, "externa
     return null;
 }
 
+/** 绝对路径的写法：POSIX 的根、Windows 的盘符（`C:\`、`C:/`）或 UNC（`\\主机`）。 */
+const ABSOLUTE_PATH = /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u;
+
 const NoDetail = Type.Undefined();
 const Project = Type.Union([Type.Null(), Type.Object({id: Type.String({minLength: 1}), name: Type.String({minLength: 1}), path: Type.String({minLength: 1})}, {additionalProperties: false})]);
 const SessionField = {session: Type.String({minLength: 1, maxLength: 128})};
 const NotExternal = {"not-external-session": NoDetail} as const;
+/** 服务正在停止（`open` 起就有；其余四个方法读会话头时同样可能撞上）。 */
+const Stopping = {...NotExternal, "agent-stopping": NoDetail} as const;
 
 const Effect = Type.Union([Type.Literal("read"), Type.Literal("write"), Type.Literal("exec")]);
 
@@ -55,7 +60,9 @@ const methods = {
     open: {
         input: Type.Object({
             client: Type.Object({name: Type.String({minLength: 1, maxLength: 64}), version: Type.Optional(Type.String({minLength: 1, maxLength: 64}))}, {additionalProperties: false}),
-            cwd: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]),
+            // 必须是绝对路径（POSIX 的 `/`、Windows 的盘符或 UNC）：服务端按自己的工作目录解析相对路径时，不同客户端的 `.` 会得到同一个会话。
+            // 写在合同里让链路层按 `invalid-input` 拒收。
+            cwd: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096, pattern: ABSOLUTE_PATH.source})]),
             project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]),
             session: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 128})]),
         }, {additionalProperties: false}),
@@ -78,7 +85,7 @@ const methods = {
             book: Type.Boolean(),
         }, {additionalProperties: false}))}, {additionalProperties: false}),
         effect: "read",
-        errors: NotExternal,
+        errors: Stopping,
     },
     /**
      * 执行一个工具。工具自己的失败在结果里（`status: "error"` 与工具的码）；合同层的失败只有会话、开关、调用号与工具名。
@@ -96,7 +103,7 @@ const methods = {
             artifact: Type.Optional(Type.String()),
         }, {additionalProperties: false}),
         effect: "write",
-        errors: {...NotExternal, "external-disabled": NoDetail, "invalid-call-id": NoDetail, "not-external-tool": NoDetail, "call-cancelled": NoDetail},
+        errors: {...Stopping, "external-disabled": NoDetail, "invalid-call-id": NoDetail, "not-external-tool": NoDetail, "call-cancelled": NoDetail},
     },
     /** 这个会话所在作品的规则文件与工作指引。 */
     context: {
@@ -107,14 +114,14 @@ const methods = {
             guide: Type.Object({work: Type.String(), writing: Type.String()}, {additionalProperties: false}),
         }, {additionalProperties: false}),
         effect: "read",
-        errors: NotExternal,
+        errors: Stopping,
     },
     /** 地址（`project://…`、`user://…` 等）在服务端机器上的绝对路径。 */
     resolve: {
         input: Type.Object({...SessionField, address: Type.String({minLength: 1, maxLength: 4096})}, {additionalProperties: false}),
         output: Type.Object({path: Type.String()}, {additionalProperties: false}),
         effect: "read",
-        errors: {...NotExternal, "invalid-address": NoDetail, "no-project": NoDetail, "not-found": NoDetail, "address-denied": NoDetail},
+        errors: {...Stopping, "invalid-address": NoDetail, "no-project": NoDetail, "not-found": NoDetail, "address-denied": NoDetail},
     },
 } as const;
 

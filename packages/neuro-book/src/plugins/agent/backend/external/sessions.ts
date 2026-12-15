@@ -71,6 +71,11 @@ export interface ExternalSessionsOptions {
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
 
+/** 会话 id 的形状：合规字符集且以 `external-` 开头。只看字符串，不读会话头。 */
+export function isExternalSessionId(session: string): boolean {
+    return SESSION_ID_PATTERN.test(session) && session.startsWith(EXTERNAL_SESSION_PREFIX);
+}
+
 const stopping = (error: unknown): boolean => typeof error === "object" && error !== null && (error as {code?: unknown}).code === "unavailable";
 
 /** 键 → 会话 id：JSON 数组编码，`a|b`+`c` 与 `a`+`b|c` 不会撞。 */
@@ -99,7 +104,7 @@ export class ExternalSessions {
 
     /** 不打开、不取锁地读会话头并核对归属：id 合规、以 `external-` 开头、会话存在、`owner` 是 `{nbook.agent, 同一个 id}`。 */
     async externalHeader(session: string): Promise<HeaderResult> {
-        if (!SESSION_ID_PATTERN.test(session) || !session.startsWith(EXTERNAL_SESSION_PREFIX)) return {ok: false, code: "not-external-session"};
+        if (!isExternalSessionId(session)) return {ok: false, code: "not-external-session"};
         const read = await this.options.service.header(session);
         if (!read.ok) return {ok: false, code: "not-external-session"};
         const owner = read.value.owner;
@@ -109,10 +114,10 @@ export class ExternalSessions {
 
     /**
      * 持有一个外部会话：第一个持有者读会话头并建缓存项，持有计数归零时丢掉会话头并立即释放这个会话的全部包装（提供方撤回时
-     * 包装自己走撤回与 5 秒宽限）。服务停止时读会话头抛错，原样抛给调用方。
+     * 包装自己走撤回与 5 秒宽限）。服务停止时读会话头抛错，与 `open` 一样映射成 `agent-stopping`，别的错原样抛出。
      */
-    async lease(session: string): Promise<{readonly ok: true; readonly lease: SessionLease} | {readonly ok: false; readonly code: "not-external-session"}> {
-        if (!SESSION_ID_PATTERN.test(session) || !session.startsWith(EXTERNAL_SESSION_PREFIX)) return {ok: false, code: "not-external-session"};
+    async lease(session: string): Promise<{readonly ok: true; readonly lease: SessionLease} | {readonly ok: false; readonly code: "not-external-session" | "agent-stopping"}> {
+        if (!isExternalSessionId(session)) return {ok: false, code: "not-external-session"};
         let entry = this.#entries.get(session);
         if (entry === undefined) {
             entry = {holds: 0, header: this.externalHeader(session), wrappers: new Map()};
@@ -139,6 +144,7 @@ export class ExternalSessions {
             header = await held.header;
         } catch (error) {
             release();
+            if (stopping(error)) return {ok: false, code: "agent-stopping"};
             throw error;
         }
         if (!header.ok) {

@@ -14,6 +14,7 @@ import type {WorkspaceFiles} from "nbook/plugins/files/shared/contracts";
 
 import type {ExternalCalls} from "./call";
 import type {ExternalSessions, ProjectInfo, SessionLease} from "./sessions";
+import {headBytes} from "./text";
 
 export interface ExternalRemoteOptions {
     readonly sessions: ExternalSessions;
@@ -31,10 +32,10 @@ export interface ExternalRemoteOptions {
 const RULES_LIMIT_BYTES = 32 * 1024;
 const RULE_ADDRESSES = ["user://AGENTS.md", "project://AGENTS.md"] as const;
 
-/** 持有会话、跑完 `run`、释放；不属于外部会话时交给 `deny`。 */
-async function withSession<T, F>(sessions: ExternalSessions, session: string, run: (lease: SessionLease) => Promise<T>, deny: () => F): Promise<T | F> {
+/** 持有会话、跑完 `run`、释放；不属于外部会话或服务正在停止时交给 `deny`（带码）。 */
+async function withSession<T, F>(sessions: ExternalSessions, session: string, run: (lease: SessionLease) => Promise<T>, deny: (code: "not-external-session" | "agent-stopping") => F): Promise<T | F> {
     const held = await sessions.lease(session);
-    if (!held.ok) return deny();
+    if (!held.ok) return deny(held.code);
     try {
         return await run(held.lease);
     } finally {
@@ -73,7 +74,7 @@ export function externalRemote(options: ExternalRemoteOptions): RemoteImplementa
                     });
                 }
                 return context.ok({items});
-            }, () => context.fail("not-external-session")),
+            }, (code) => context.fail(code)),
             call: async (input, context) => {
                 const outcome = await calls.call(input, context.signal);
                 if (!outcome.ok) return context.fail(outcome.code);
@@ -90,18 +91,18 @@ export function externalRemote(options: ExternalRemoteOptions): RemoteImplementa
                         continue;
                     }
                     const read = await resources.read(address, {signal: context.signal});
-                    const text = read.ok ? new TextDecoder().decode(read.value.bytes.subarray(0, RULES_LIMIT_BYTES)) : undefined;
+                    const text = read.ok ? new TextDecoder().decode(headBytes(read.value.bytes, RULES_LIMIT_BYTES)) : undefined;
                     rules.push({address, path: located.value.path, exists: true, ...(text === undefined ? {} : {text})});
                 }
                 return context.ok({project: await projectOf(sessions, lease), rules, guide: {work: WORK, writing: WRITING}});
-            }, () => context.fail("not-external-session")),
+            }, (code) => context.fail(code)),
             resolve: (input, context) => withSession(sessions, input.session, async (lease) => {
                 const resources = sessionResources(options.files, lease.context, null, options.ownerRoots, options.projectNames);
                 const located = await resources.readPath(input.address, {signal: context.signal});
                 if (located.ok) return context.ok({path: located.value.path});
                 if (located.code === "invalid-address" || located.code === "no-project") return context.fail(located.code);
                 return located.code === "not-found" ? context.fail("not-found") : context.fail("address-denied");
-            }, () => context.fail("not-external-session")),
+            }, (code) => context.fail(code)),
         },
     };
 }
