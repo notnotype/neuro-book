@@ -30,4 +30,4 @@ updated: 2026-12-15
 
 ## 下一步
 
-按上面的决定改成计划草稿 2，再交快速审查（外部会话碰会话与工具执行，令牌碰安全边界）。
+计划草稿 2（Opus，[plan.md](plan.md) 与 [plan/](plan/) 四份，新核实的事实见 [evidences/plan2-facts.txt](evidences/plan2-facts.txt)）已按决定 1–6 改写，交快速审查（一位 Sonnet；外部会话碰会话与工具执行，令牌碰安全边界）。草稿 2 新列的两项待确认在问开发者：macOS 的 PATH；人在终端用 `nbook project` 也落在外部会话上。

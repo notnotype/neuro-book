@@ -21,7 +21,7 @@ updated: 2026-12-15
 3. `check` 可扩展：`nbook.projects` 查身份文件与登记，文件夹类型查清单（XML 不合法、条目名、未列入项、缺失条目），剧情插件这类插件经贡献点登记自己的检查（例如活页夹章节与清单是否一致）；每条问题带码、路径、严重程度、能否自动修复；`--fix` 只做确定安全的修复，缺省只报告。
 4. 项目模板（旧应用的 `--template`）先不做，等剧情插件定了默认布局再加。
 5. 旧应用 `workspace node …` 那组（内容节点的新建、解析、按类型的 frontmatter schema）不搬：新应用的内容规范是文件夹类型，经文件服务的操作自动同步清单，外部增删造成的不同步由 `check --fix` 兜底。
-6. 让 Agent 知道这个命令：内置 Profile 的提示词里一两句话提到它并指向 `docs://` 下的说明；外部 Agent 另给一份 Skill（同 nb-story 的 `nbstory`）。第一版 Skill 只能由用户 `$` 触发（w00032 t15），不能只靠 Skill。
+6. 让 Agent 知道这个命令：~~内置 Profile 的提示词里一两句话提到它并指向 `docs://` 下的说明~~（前半随 [t01 决定 1](tasks/t01-design/README.md) 作废：内部 Agent 直接调工具，用法在工具说明里）；外部 Agent 另给一份 Skill（同 nb-story 的 `nbstory`）。第一版 Skill 只能由用户 `$` 触发（w00032 t15），不能只靠 Skill。
 
 旧应用参照：`packages/neuro-book-legacy/server/workspace-files/workspace-command.ts`（`workspace project create/ensure/validate`、`workspace node new/state/parse/validate/schema`，输出 `nbook.workspace-cli/v1`）与 `assets/reference/agent/workspace-tool-use.md`。
 
