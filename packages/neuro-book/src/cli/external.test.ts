@@ -21,6 +21,7 @@ import {createProjectRegistry} from "nbook/server/projects/registry";
 import {PRODUCT_VERSION} from "nbook/shared/product";
 
 import {buildCli} from "./testing/build-cli";
+import {callExample} from "./tool";
 
 const FIXTURE = join(import.meta.dir, "..", "server", "testing", "fixture-entry.ts");
 const BINDER = `<binder><chapter id="1"/><chapter id="2"/></binder>`;
@@ -186,6 +187,34 @@ describe("nbook session（cli.md 输出 20、22）", () => {
         expect(await onServer(main, ["session"], {project: "没有这本"})).toMatchObject({exit: 1, result: {ok: false, code: "project-not-found"}});
     }, 60_000);
 
+    it("--project 与 NBOOK_PROJECT 写 ~ 开头的目录：原样交给服务端展开，不被拼成“当前目录/~/…”", async () => {
+        const cwd = join(tmp, "tilde-cwd");
+        await mkdir(cwd, {recursive: true});
+        const flag = await nbookRun(["session", "--json", "--state-root", main.stateRoot, "--client", "tilde", "--project", "~/nowhere-tilde"], {cwd});
+        expect(flag).toMatchObject({exit: 1, result: {ok: false, code: "project-not-found", project: "~/nowhere-tilde"}});
+        const env = await nbookRun(["session", "--json", "--state-root", main.stateRoot, "--client", "tilde"], {cwd, env: {NBOOK_PROJECT: "~/nowhere-tilde"}});
+        expect(env).toMatchObject({exit: 1, result: {ok: false, code: "project-not-found", project: "~/nowhere-tilde"}});
+        // 相对目录仍按命令行的工作目录换成绝对路径。
+        expect((await nbookRun(["session", "--json", "--state-root", main.stateRoot, "--client", "tilde", "--project", "./nowhere"], {cwd})).result).toMatchObject({project: join(cwd, "nowhere")});
+    }, 60_000);
+
+    it("给了会话又给 --project：指向同一本作品（短名、id、作品目录、里面的子目录）照常，指向别的作品或没有作品的会话得 usage、退出 2", async () => {
+        const made = (await onServer(main, ["session"], {client: "client-g"})).result.session as string;
+        const base = ["session", "--json", "--state-root", main.stateRoot, "--session", made];
+        for (const same of [book.name, book.id, book.path, join(book.path, "manuscripts.binder")]) {
+            expect(await nbookRun([...base, "--project", same]), same).toMatchObject({exit: 0, result: {ok: true, session: made}});
+        }
+        expect(await nbookRun([...base, "--project", "别的作品"])).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+        expect(await nbookRun(base, {env: {NBOOK_PROJECT: join(tmp, "Elsewhere")}})).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+        // 会话没有绑定作品时，指明作品同样是冲突。
+        const stranger = join(tmp, "Unbound");
+        await mkdir(stranger, {recursive: true});
+        const unbound = (await onServer(main, ["session"], {client: "client-g", project: null, cwd: stranger})).result.session as string;
+        expect(await nbookRun(["session", "--json", "--state-root", main.stateRoot, "--session", unbound, "--project", book.name])).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+        // 不给 --project 时只认会话。
+        expect(await nbookRun(base)).toMatchObject({exit: 0, result: {session: made}});
+    }, 90_000);
+
     it("--session 与 NBOOK_SESSION 沿用已有的外部会话；不是外部会话得 not-external-session", async () => {
         const made = (await onServer(main, ["session"], {client: "client-d"})).result.session as string;
         const byFlag = await nbookRun(["session", "--json", "--state-root", main.stateRoot, "--session", made]);
@@ -233,6 +262,11 @@ describe("nbook tool（cli.md 输出 21，验收 13）", () => {
         expect(described.result.example).toBe(`echo '{"entry":"…"}' | nbook tool call canon_read --args-file -`);
         expect(await onServer(main, ["tool", "describe", "没有这个工具"])).toMatchObject({exit: 1, result: {ok: false, code: "not-external-tool"}});
     }, 60_000);
+
+    it("调用示例按系统写：POSIX 用 echo 并转义单引号，Windows 用 PowerShell 管道字符串", () => {
+        expect(callExample("t", {a: "it's"}, "linux")).toBe(`echo '{"a":"it'\\''s"}' | nbook tool call t --args-file -`);
+        expect(callExample("t", {a: "it's"}, "win32")).toBe(`'{"a":"it''s"}' | nbook tool call t --args-file -`);
+    });
 
     it("经 --args-file - 调 canon_write 写一条设定，再用 canon_read 读回；完整 id、服务商名两种写法调到同一个工具", async () => {
         const written = await onServer(main, ["tool", "call", "canon_write", "--args-file", "-"], {stdin: JSON.stringify(person("星瑕"))});

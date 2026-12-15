@@ -8,7 +8,7 @@
  */
 
 import {readFile} from "node:fs/promises";
-import {dirname, isAbsolute, join, resolve} from "node:path";
+import {dirname, isAbsolute, join, relative, resolve} from "node:path";
 
 import type {RemoteUse} from "@notnotype/nb-runtime/remote";
 
@@ -73,6 +73,20 @@ export function looksLikePath(value: string): boolean {
 }
 
 /**
+ * 目录参数交给服务端的写法：`~` 开头的原样交出（服务端按同一个用户的主目录展开；shell 不展开 `~` 的场景有引号、Windows 与
+ * `NBOOK_PROJECT` 这类不经 shell 的环境变量），其余按命令行的工作目录换成绝对路径（服务端的工作目录不是命令行的）。
+ * 所有命令行参数里的目录都经这一个函数。
+ */
+export function directoryArgument(cwd: string, path: string): string {
+    return path === "~" || path.startsWith("~/") || path.startsWith("~\\") ? path : resolve(cwd, path);
+}
+
+/** 作品的写法：引用（id、短名）原样交出，目录经 `directoryArgument`。 */
+export function projectArgument(cwd: string, value: string): string {
+    return looksLikePath(value) ? directoryArgument(cwd, value) : value;
+}
+
+/**
  * 从 `directory` 向上找最近的 `.nbook/project.json`，交回它写的作品 id；没有、读不了或不是对象时为 null。最近的一个读不懂就
  * 停在这里：不能越过它去绑定外层的另一本书。
  */
@@ -103,12 +117,26 @@ interface ProjectChoice {
     readonly discovered: boolean;
 }
 
+/** `--project` 或 `NBOOK_PROJECT` 的原值；都没给为 undefined。 */
+function projectOption(flags: ExternalFlags, context: ExternalContext): string | undefined {
+    return flags.project ?? (context.env.NBOOK_PROJECT?.trim() || undefined);
+}
+
+/** 命令行写的作品是不是会话绑定的那一本：id、短名相等，或目录就是作品目录或在它里面（与 `findProject` 一致）。符号链接不跟随，是已知限制。 */
+function sameProject(given: string, bound: ProjectSummary | null, cwd: string): boolean {
+    if (bound === null) return false;
+    if (!looksLikePath(given)) return given === bound.id || given === bound.name;
+    const directory = directoryArgument(cwd, given);
+    if (directory.startsWith("~")) return true; // 主目录的展开在服务端，这里没法比，不拦
+    const inside = relative(bound.path, directory);
+    return inside === "" || (!inside.startsWith("..") && !isAbsolute(inside));
+}
+
 async function chooseProject(flags: ExternalFlags, context: ExternalContext): Promise<ProjectChoice> {
-    const explicit = flags.project ?? (context.env.NBOOK_PROJECT?.trim() || undefined);
+    const explicit = projectOption(flags, context);
     if (explicit !== undefined) {
         if (explicit.trim() === "") throw new CliFailure("usage", "--project 不能为空", 2);
-        // 目录写成绝对路径再交给服务端：服务端的工作目录不是命令行的。引用（id、短名）原样交出。
-        return {reference: looksLikePath(explicit) ? resolve(context.cwd, explicit) : explicit, discovered: false};
+        return {reference: projectArgument(context.cwd, explicit), discovered: false};
     }
     const id = await discoverProjectId(context.cwd);
     return {reference: id, discovered: id !== null};
@@ -152,7 +180,7 @@ function businessFailure(code: string, context: {readonly reference?: string | n
 
 /** 取远程调用的成功值：连接层失败按 `routed` 抛，业务失败按 `businessFailure` 抛。 */
 export function unwrap<Value>(
-    result: {readonly ok: true; readonly value: Value} | {readonly ok: false; readonly code: string; readonly cause?: never; readonly detail?: unknown},
+    result: {readonly ok: true; readonly value: Value} | {readonly ok: false; readonly code: string; readonly cause?: string; readonly detail?: unknown},
     contract: string,
     context: {readonly reference?: string | null} = {},
 ): Value {
@@ -171,6 +199,8 @@ export async function openExternalSession(context: ExternalContext, flags: Exter
     if (given !== undefined && given.trim() === "") throw new CliFailure("usage", "--session 不能为空", 2);
     // 先定作品再连实例：用法错误不必等连接。
     const choice = given === undefined ? await chooseProject(flags, context) : {reference: null, discovered: false};
+    // 给了会话就不再按作品取：服务端对会话只核对归属，`--project` 若指向别的作品要明说，不能静默写进会话原来绑的那本。
+    const named = given === undefined ? undefined : projectOption(flags, context);
     const connection = await connectInstance(context);
     try {
         const external = connection.use(agentExternalContract);
@@ -179,14 +209,10 @@ export async function openExternalSession(context: ExternalContext, flags: Exter
         // 当前目录里发现的作品没登记：与没有作品一样按工作目录建会话，不当失败。
         if (!opened.ok && opened.code === "project-not-found" && choice.discovered) opened = await open(null);
         const value = unwrap(opened, agentExternalContract.id, {reference: choice.reference});
+        if (named !== undefined && !sameProject(named, value.project, context.cwd)) throw new CliFailure("usage", `--project（或 NBOOK_PROJECT）${named} 与会话 ${value.session} 绑定的作品${value.project === null ? "（没有绑定作品）" : ` ${value.project.name}`} 不是同一本；去掉其中一个，或换一个会话`, 2);
         return {connection, external, session: value.session, project: value.project, created: value.created};
     } catch (error) {
         connection.close();
         throw error;
     }
-}
-
-/** 客户端按绝对路径写法判断参数是不是目录：给 `project info` 一类别名用。 */
-export function absolutePath(value: string, cwd: string): string {
-    return isAbsolute(value) ? value : resolve(cwd, value);
 }

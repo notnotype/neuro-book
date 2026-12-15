@@ -6,10 +6,9 @@
  * 连实例、开外部会话、重发与输出都与 `nbook tool call` 同一份代码（`tool.ts` 的 `invokeTool` 与 `printToolOutcome`）。
  */
 
-import {resolve} from "node:path";
-
+import {CliFailure} from "./output";
 import {invokeTool, printToolOutcome} from "./tool";
-import {looksLikePath} from "./external";
+import {directoryArgument, looksLikePath, projectArgument} from "./external";
 import type {ExternalContext} from "./external";
 
 export type ProjectContext = ExternalContext;
@@ -30,16 +29,6 @@ async function callTool(context: ProjectContext, request: ToolCall): Promise<voi
     printToolOutcome(context, outcome);
 }
 
-/** `~` 开头的路径交给服务端按它的主目录展开（同一个用户）；其它相对路径按命令行的工作目录换成绝对路径。 */
-function absolute(cwd: string, path: string): string {
-    return path === "~" || path.startsWith("~/") || path.startsWith("~\\") ? path : resolve(cwd, path);
-}
-
-/** 作品的写法：引用原样交出，目录换成绝对路径。 */
-function reference(cwd: string, value: string): string {
-    return looksLikePath(value) ? absolute(cwd, value) : value;
-}
-
 export interface CallIdOption {
     readonly callId?: string;
 }
@@ -47,7 +36,7 @@ export interface CallIdOption {
 export const projectList = (context: ProjectContext, options: CallIdOption): Promise<void> => callTool(context, {tool: "project_list", args: {}, ...(options.callId === undefined ? {} : {callId: options.callId})});
 
 export const projectInfo = (context: ProjectContext, target: string, options: CallIdOption): Promise<void> =>
-    callTool(context, {tool: "project_info", args: {project: reference(context.cwd, target)}, ...(options.callId === undefined ? {} : {callId: options.callId})});
+    callTool(context, {tool: "project_info", args: {project: projectArgument(context.cwd, target)}, ...(options.callId === undefined ? {} : {callId: options.callId})});
 
 export interface CreateOptions extends CallIdOption {
     readonly parent?: string;
@@ -55,13 +44,18 @@ export interface CreateOptions extends CallIdOption {
     readonly color?: string;
 }
 
-/** `--parent` 是放新作品目录的父目录（相对路径按当前目录换成绝对路径）。 */
-export const projectCreate = (context: ProjectContext, name: string, options: CreateOptions): Promise<void> =>
-    callTool(context, {
+/**
+ * `--parent` 是放新作品目录的父目录（相对路径按当前目录换成绝对路径），只收目录：短名这样不像路径的值会被服务端当相对目录，
+ * 在当前目录下悄悄建出同名目录，所以在这里按用法错误拒绝。
+ */
+export async function projectCreate(context: ProjectContext, name: string, options: CreateOptions): Promise<void> {
+    if (options.parent !== undefined && !looksLikePath(options.parent)) throw new CliFailure("usage", `--parent 只收目录，不收作品短名；要建在当前目录下的 ${options.parent} 里写 ./${options.parent}`, 2);
+    return callTool(context, {
         tool: "project_create",
-        args: {name, ...(options.parent === undefined ? {} : {parent: absolute(context.cwd, options.parent)}), ...(options.description === undefined ? {} : {description: options.description}), ...(options.color === undefined ? {} : {color: options.color})},
+        args: {name, ...(options.parent === undefined ? {} : {parent: directoryArgument(context.cwd, options.parent)}), ...(options.description === undefined ? {} : {description: options.description}), ...(options.color === undefined ? {} : {color: options.color})},
         ...(options.callId === undefined ? {} : {callId: options.callId}),
     });
+}
 
 export const projectAdd = (context: ProjectContext, directory: string, options: CallIdOption): Promise<void> =>
-    callTool(context, {tool: "project_add", args: {path: absolute(context.cwd, directory)}, ...(options.callId === undefined ? {} : {callId: options.callId})});
+    callTool(context, {tool: "project_add", args: {path: directoryArgument(context.cwd, directory)}, ...(options.callId === undefined ? {} : {callId: options.callId})});

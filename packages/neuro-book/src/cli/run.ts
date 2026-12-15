@@ -128,7 +128,7 @@ function program(): Command {
         .command("create")
         .description("新建一本作品：在父目录下按书名建目录、写身份文件并登记；目录已存在得 exists")
         .argument("<书名>", "书名（目录名由它生成）")
-        .option("--parent <目录>", "放新作品目录的父目录（缺省是用户设置的作品目录）")
+        .option("--parent <目录>", "放新作品目录的父目录，只收目录（建在当前目录下写 ./名字；缺省是用户设置的作品目录）")
         .option("--description <文字>", "简介")
         .option("--color <颜色>", "主题色，#rrggbb（小写）")
         .option("--call-id <号>", callIdText)

@@ -7,7 +7,7 @@
 这些命令共用三个选项：
 
 - `--project <引用或目录>`：指明作品。不写时依次取环境变量 `NBOOK_PROJECT`、当前目录向上找到的 `.nbook/project.json`（作品要已登记）；都没有就不绑定作品。
-- `--session <外部会话 id>`（或环境变量 `NBOOK_SESSION`）：沿用已有的外部会话；不写时命令自己建立或找回。
+- `--session <外部会话 id>`（或环境变量 `NBOOK_SESSION`）：沿用已有的外部会话；不写时命令自己建立或找回。同时给了 `--project` 且它不是会话绑定的那本作品时以 2 退出（`usage`），不会写进别的作品。
 - `--client <名>`（或环境变量 `NBOOK_CLIENT`）：你是哪个客户端，用来区分外部会话。
 
 | 命令 | 作用 |
@@ -20,7 +20,7 @@
 | `nbook tool call <工具> [<JSON>] [--args-file <文件或 ->] [--call-id <号>] [--timeout <秒>]` | 调用工具；参数优先用 `--args-file -` |
 | `nbook project list` | 已登记的作品 |
 | `nbook project info <引用或目录>` | 一本作品的信息 |
-| `nbook project create <书名> [--parent <引用或目录>] [--description <文字>] [--color <颜色>]` | 建作品 |
+| `nbook project create <书名> [--parent <目录>] [--description <文字>] [--color <颜色>]` | 建作品 |
 | `nbook project add <目录>` | 把已有目录登记为作品 |
 | `nbook path <地址>` | 把 `projects://…`、`sessions://…` 等资源地址换成本机文件路径 |
 | `nbook docs [<地址>]` | 读 `docs://` 下的产品文档；不写地址时列目录 |
@@ -38,7 +38,7 @@
 
 | 命令 | 作用 |
 |---|---|
-| `nbook project check [<引用或目录>] [--fix]` | 检查作品的目录结构与内容文件；没有运行的 NeuroBook 时只跑内置检查项。有 `error` 级问题时以 1 退出、码 `check-failed`。`--fix` 要 NeuroBook 在运行且作品已登记 |
+| `nbook project check [<引用或目录>] [--fix]` | 检查作品的目录结构与内容文件；没有运行的 NeuroBook（或它不应答）时只跑内置检查项，结果里没有 `callId`、`session`。有 `error` 级问题时以 1 退出、码 `check-failed`。`--fix` 要 NeuroBook 在运行且作品已登记，修完仍剩 `error` 级问题时同样以 1 退出 |
 | `nbook integrate <claude\|codex> [--dir <目录>] [--force]` | 把这份 Skill 装进 `~/.claude/skills/neuro-book` 或 `~/.agents/skills/neuro-book`（`--dir` 装到 `<目录>/neuro-book`） |
 
 ## 常见失败码

@@ -53,7 +53,7 @@ export async function describeTool(context: ExternalContext, flags: ExternalFlag
         const item = items.find((each) => each.name === name || each.id === name);
         if (item === undefined) throw new CliFailure("not-external-tool", `没有叫 ${name} 的开放工具；运行 nbook tool list 看能调用的工具（说明里写的是列表里的名字或完整 id）`, 1, {tool: name});
         const example = exampleArguments(item.parameters);
-        const call = `echo '${JSON.stringify(example)}' | nbook tool call ${item.name} --args-file -`;
+        const call = callExample(item.name, example, process.platform);
         const text = [
             `${item.name}（${item.id}，${effectText(item.effect)}，${item.plugin}${item.book ? "，要作品" : ""}）`,
             "",
@@ -70,6 +70,17 @@ export async function describeTool(context: ExternalContext, flags: ExternalFlag
     } finally {
         held.connection.close();
     }
+}
+
+/**
+ * `tool describe` 打印的调用示例：Agent 最常照抄的一行，所以要在当前系统的 shell 里能直接跑。POSIX shell 用 `echo '…'`，内容里的
+ * 单引号写成 `'\''`；Windows 上的 PowerShell 把字符串送进管道（`echo '…'` 在 cmd 里会把单引号一起送进标准输入），单引号写成 `''`。
+ */
+export function callExample(tool: string, example: Readonly<Record<string, unknown>>, platform: NodeJS.Platform): string {
+    const json = JSON.stringify(example);
+    const tail = `| nbook tool call ${tool} --args-file -`;
+    if (platform === "win32") return `'${json.replaceAll("'", "''")}' ${tail}`;
+    return `echo '${json.replaceAll("'", "'\\''")}' ${tail}`;
 }
 
 function effectText(effect: ToolItem["effect"]): string {
@@ -148,8 +159,9 @@ function retryable(failure: {readonly code: string; readonly cause?: string}): b
 
 export interface ToolOutcome {
     readonly tool: string;
-    readonly callId: string;
-    readonly session: string;
+    /** 经外部会话调用的才有调用号与会话；`project check` 在本进程里离线检查时没有，结果里不带这两个字段，不写空串。 */
+    readonly callId?: string;
+    readonly session?: string;
     readonly project: ExternalSession["project"];
     readonly value: CallValue;
 }
@@ -211,7 +223,7 @@ export async function callTool(context: ExternalContext, flags: ExternalFlags, o
 export function printToolOutcome(context: ExternalContext, outcome: ToolOutcome, extra: Readonly<Record<string, unknown>> = {}): void {
     const {value, tool, callId, session, project} = outcome;
     const {output} = context;
-    const fields = {tool, status: value.status, ...(value.code === undefined ? {} : {code: value.code}), text: value.text, ...(value.details === undefined ? {} : {details: value.details}), effect: value.effect, ...(value.truncated === undefined ? {} : {truncated: value.truncated}), ...(value.artifact === undefined ? {} : {artifact: value.artifact}), callId, session, project, ...extra};
+    const fields = {tool, status: value.status, ...(value.code === undefined ? {} : {code: value.code}), text: value.text, ...(value.details === undefined ? {} : {details: value.details}), effect: value.effect, ...(value.truncated === undefined ? {} : {truncated: value.truncated}), ...(value.artifact === undefined ? {} : {artifact: value.artifact}), ...(callId === undefined ? {} : {callId}), ...(session === undefined ? {} : {session}), project, ...extra};
     if (value.truncated === true) output.hint(`结果太长，只给了开头${value.artifact === undefined ? "" : `；全文在 ${value.artifact}（nbook path ${value.artifact} 换成本机路径）`}`);
     if (value.status === "error") {
         output.hint(`工具 ${tool} 失败，码 ${value.code ?? "tool-failed"}`);

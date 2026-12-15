@@ -51,9 +51,9 @@ echo '{"key":"value"}' | nbook tool call canon_read --args-file -
 
 ## 作品与文件
 
-- 作品管理用 `nbook project`：`list`、`info`、`create <书名>`、`add <目录>`。
+- 作品管理用 `nbook project`：`list`、`info`、`create <书名> [--parent <目录>]`（`--parent` 只收目录，建在当前目录下写 `./名字`，不收作品短名）、`add <目录>`。
 - **正文用你自己的文件工具直接改。** 作品的地址（`projects://<短名>/…`、`sessions://…`）用 `nbook path <地址>` 换成本机路径；`nbook docs [<地址>]` 读产品文档。
-- 在内容文件夹或活页夹里增删、改名文件之后，跑 `nbook project check`；报出的问题里有可自动修的，再加 `--fix`。它不要求 NeuroBook 在运行。
+- 在内容文件夹或活页夹里增删、改名文件之后，跑 `nbook project check`；报出的问题里有可自动修的，再加 `--fix`（修完仍有 `error` 级问题时退出码是 1，要人看）。检查不要求 NeuroBook 在运行。
 
 ## 注意
 

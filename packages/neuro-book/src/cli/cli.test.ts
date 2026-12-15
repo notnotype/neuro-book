@@ -926,7 +926,11 @@ describe("nbook project（真实进程，cli.md 输出 23）", () => {
             expect(empty).toMatchObject({exit: 0, result: {ok: true, tool: "project_list", status: "ok", effect: "read"}});
             expect(detailsOf(empty.result)).toEqual({projects: []});
 
-            const created = await projectJson(root, ["create", "雾港", "--parent", "shelf", "--description", "港口的故事", "--color", "#336699"], work);
+            // --parent 只收目录：像短名的值被拒绝，不会在当前目录下悄悄建出同名目录。
+            expect(await projectJson(root, ["create", "雾港", "--parent", "shelf"], work)).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+            expect(await readdir(work)).toEqual(["existing"]);
+
+            const created = await projectJson(root, ["create", "雾港", "--parent", "./shelf", "--description", "港口的故事", "--color", "#336699"], work);
             expect(created).toMatchObject({exit: 0, result: {ok: true, tool: "project_create", status: "ok", effect: "write"}});
             const made = detailsOf(created.result) as {id: string; name: string; path: string};
             expect(made.path).toBe(join(await realpath(work), "shelf", (await readdir(join(work, "shelf")))[0]!));
@@ -1033,6 +1037,10 @@ describe("nbook project check（真实进程，cli.md 输出 23，projects.md �
         expect(offline).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_check"}});
         expect(issuesOf(offline.result)).toEqual(issuesOf(online));
         expect(pluginChecks(offline.result)).toMatchObject({status: "skipped", reason: "应用没有运行"});
+        // 离线没有外部会话：结果里不带调用号与会话（在线的有），不写空串。
+        expect(online).toHaveProperty("callId");
+        expect(offline.result).not.toHaveProperty("callId");
+        expect(offline.result).not.toHaveProperty("session");
         const whole = await projectJson(root, ["check"], join(book, "chapters.content", "sub"));
         expect(issuesOf(whole.result)).toEqual(issuesOf(online));
 
@@ -1049,6 +1057,49 @@ describe("nbook project check（真实进程，cli.md 输出 23，projects.md �
         expect(text.stderr).toContain("chapters.content/b.md");
     }, 180_000);
 
+    it("--fix 修完没有剩下 error 级问题（只有警告被修掉）：以 0 退出", async () => {
+        const {root, stop} = await instance();
+        const work = join(tmp, `check-fix-clean-${String(sequence)}`);
+        const book = join(work, "book");
+        await mkdir(join(book, "chapters.content"), {recursive: true});
+        await writeFile(join(book, "chapters.content", "content.xml"), '<content><item name="a.md"/><item name="gone.md"/></content>');
+        await writeFile(join(book, "chapters.content", "a.md"), "甲\n");
+        await writeFile(join(book, "chapters.content", ".draft.md"), "草稿\n");
+        try {
+            expect((await projectJson(root, ["add", book], work)).exit).toBe(0);
+            const fixed = await projectJson(root, ["check", "--fix"], book);
+            expect(fixed).toMatchObject({exit: 0, result: {ok: true, tool: "project_fix"}});
+            // 点开头的文件与别的文件同判：没列入的 .draft.md 被加进清单，缺失的 gone.md 被移出。
+            const manifest = await readFile(join(book, "chapters.content", "content.xml"), "utf8");
+            expect(manifest).toContain('name=".draft.md"');
+            expect(manifest).not.toContain("gone.md");
+            expect(await projectJson(root, ["check"], book)).toMatchObject({exit: 0, result: {ok: true, tool: "project_check"}});
+        } finally {
+            await stop();
+        }
+    }, 180_000);
+
+    it("实例不应答：check 退到离线检查并警告、结果里写明插件检查没跑；--fix 照旧失败", async () => {
+        const root = nextRoot();
+        const work = join(tmp, `check-unresponsive-${String(sequence)}`);
+        const directory = join(work, "book");
+        await seed(directory);
+        const claimed = await claimNeuroBook({stateRoot: root, kind: "product", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            // 就绪并公布了 RPC 地址，但那个地址连不上：与被暂停或卡住的实例同样表现为 instance-unresponsive。
+            claimed.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: "ws://127.0.0.1:1/", extra: {plugins: {safeMode: false, items: []}}});
+            const checked = await projectJson(root, ["check", directory], work);
+            expect(checked).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_check"}});
+            expect(codesOf(checked.result)).toContain("manifest-unlisted chapters.content/b.md");
+            expect(pluginChecks(checked.result)).toMatchObject({status: "skipped", reason: "应用没有应答"});
+            expect(checked.stderr).toContain("实例没有应答");
+            expect(await projectJson(root, ["check", "--fix", directory], work)).toMatchObject({exit: 1, result: {ok: false, code: "instance-unresponsive"}});
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 60_000);
+
     it("状态根还不存在：离线检查一个目录照常，不建状态根", async () => {
         const root = nextRoot();
         const work = join(tmp, `check-fresh-${String(sequence)}`);
@@ -1057,7 +1108,7 @@ describe("nbook project check（真实进程，cli.md 输出 23，projects.md �
         expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
     }, 60_000);
 
-    it("--fix：修掉未列入与缺失，不可修的清单错误照报仍以 1 退出；再跑没有新问题；对未登记目录得 project-not-found、什么都没改", async () => {
+    it("--fix：修掉未列入与缺失，不可修的清单错误照报、修完仍以 1 退出；再跑没有新问题；对未登记目录得 project-not-found、什么都没改", async () => {
         const {root, stop} = await instance();
         const work = join(tmp, `check-fix-${String(sequence)}`);
         const book = join(work, "book");
@@ -1071,7 +1122,8 @@ describe("nbook project check（真实进程，cli.md 输出 23，projects.md �
             expect(await readFile(join(stranger, "chapters.content", "content.xml"), "utf8")).toBe(strangerManifest);
 
             const fixed = await projectJson(root, ["check", "--fix"], book);
-            expect(fixed).toMatchObject({exit: 0, result: {ok: true, tool: "project_fix"}});
+            // 修完剩下不可修的 error 级问题：与 check 同样以 1 退出，修好的那些已经写进清单。
+            expect(fixed).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_fix"}});
             expect(codesOf(fixed.result)).toEqual(["manifest-invalid bad.content/content.xml"]);
             const manifest = await readFile(join(book, "chapters.content", "content.xml"), "utf8");
             expect(manifest).toContain('name="b.md"');
