@@ -1,0 +1,19 @@
+w00035 t01 计划草稿 2 设计审查第 1 轮（Sonnet 快速审查，17 条：重要 9、建议 8）的处理，主会话 2026-12-15
+
+1 S9 令牌挡不住带伪造 Origin 的本机进程：成立。按“审批规则保持最低限度”取改法 2：S9 撤出本 Work，本机进程都能调 RPC 仍是 server-host 已列的已知限制，真正的防护归到 server-host 的“鉴权是可选的内置插件”那条线；改动开发者决定 4，汇报时交开发者知悉。
+2 WM_SETTINGCHANGE 在壳主线程经 FFI 同步广播会撞 win32.ts:15 写明的跨线程死锁：成立（已核对 win32.ts 注释）。广播并进写 Path 的同一个 PowerShell 命令。
+3 被单测的 editUserPath 不是上线的 PowerShell：成立。拼新 Path 的逻辑只留一份并让上线路径用它（TS 算好值交给 PowerShell 只做读写），测试测上线的那份。
+4 按键复用并发首次到达建出两个会话：成立。会话 id 取键的哈希（CreateSessionOptions.id，同 startTask）。
+5 外部会话是普通可交互会话、“不写内核日志”不成立：成立。建成 background: true；计划改写为“不写工具调用，只有会话头、第一批与 profileChanged 这类内核自己写的”；列表、发话、fork 的行为写清。
+6 作品管理写工具 defaultForAll：成立。只读的 list、info、check 给所有 Profile；create、add、fix 只绑主创这类内置写作 Profile，补 subjects。
+7 check/fix 接未登记目录的 path 说不通：成立。在线只认已登记的作品，fix 经 services.resources.call(ctx) 按会话写；path 只在离线路径用。
+8 远程合同没分读写、没有客户端幂等号：成立。合同写明各方法读写分类，call 带客户端 callId 用作写入幂等键的一部分，exclusive 照内核语义。
+9 S9 放最后的暴露面与 S1 返工：随 1 撤出 S9，不再适用。
+10 calls.jsonl 无追加、无上限：成立。一次调用一个小文件或 appendFile 加上限，external 加进 HOST_WRITTEN 并补保护；由计划定一种。
+11 启动脚本直接用安装目录的 bun.exe，终端里跑着的 nbook 占住文件让桌面更新换不上：成立。计划给出改法（例如更新前把 nbook 进程算作在用、或脚本经不被替换的位置启动），写清取舍。
+12 PATH 小问题：成立。(a) 升级上来的老用户缺省关、新装经向导缺省开；(b) 只对正式标识写、测试标识不写不删；(c) 照 npm cmd-shim 的退出写法；(d) 频道目录按运行取值、加单测。
+13 systemd 单元拿不到用户 shell 的环境变量：成立。加 StartLimit，service status 检查 ExecStart 指向的文件；环境变量写进已知限制并在 install 输出里提示，不做白名单搬运。
+14 键粒度与内核行为没复刻：成立。(a) cwd 在已登记作品内时键取作品 id 加客户端；(b) effect 抛错按 exec、结果归一、按通道上限截断并落 artifacts；(c) read 是恒返回 undefined 的函数；(d) 写明 tools.ts 要新增的公共入口。
+15 没有用户侧总开关：部分成立。加 nbook.agent 设置“允许外部 Agent 调用”（缺省开，关了 open/call 得 external-disabled），tool list 带所属插件；第三方工具的 external 缺省不生效这一条不做，记已知限制（同审批缺口）。
+16 Skill 发现与抽包：(a) 成立，Skill 的 description 写足触发词，验收加一条 Codex 新会话能找到；作品 AGENTS.md 写指引不做（改用户的书）。(b) 成立，计划用数字比较新小包与复制加一致性测试，选定一种并写进技术选型，不另交开发者。
+17 包装缓存寿命与 Spec 冲突：成立。缓存按会话的 hold 计数，hold 全释放即 dispose；四处 Spec 冲突（sessions.md 只有浏览器、cli.md version-mismatch 与用法错误码、projects 的 register 语义）列进 Spec 改动。

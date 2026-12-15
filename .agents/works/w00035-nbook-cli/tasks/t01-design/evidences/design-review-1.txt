@@ -1,0 +1,144 @@
+# w00035 t01 计划草稿 2 设计审查 r1（只读，Sonnet）
+
+### 1. S9 令牌挡不住它声称要挡的人：带 Origin 的升级完全不查令牌
+严重程度：重要。类别：安全边界、违反合同。位置：plan/service-token.md:15（升级规则）、:12（背景）。
+现象：规则是“带 Origin 的照旧按允许来源集合判；不带的必须带令牌”。
+为什么是问题：packages/nb-host/src/server/rpc-listener.ts:70-71 只做 `request.headers.get("origin")` 再 `allowOrigin(origin)`；start.ts:252-259 的允许集合就是服务端自己的回环来源（`loopbackOrigins(url)`，hello 应答里的 `url` 就能推出）。Origin 是请求头，任何本机进程（含别的用户的）都能写成 `Origin: http://127.0.0.1:4217` 绕过令牌。令牌只拦“不带 Origin 的正派客户端”，威胁模型里的“同机别的用户的进程”照样能调 `nbook.agent/external` 的 call（改设定、登记目录）。同一端口族的 HTTP 路由（上传、文件）也不受令牌保护。
+如何核实：读 rpc-listener.ts:60-80 与 start.ts:250-262；用 bun 写 `new WebSocket(rpcUrl, {headers: {Origin: url}})` 即可连上（本报告未跑，从代码推断）。
+建议改法：二选一：①令牌对所有升级生效（浏览器经引导接口 /api 取令牌，页面本就由同源服务发出，同源页面拿得到、别的用户进程拿不到需要读状态根的文件——但引导接口本身在 HTTP 端口上也得受保护，否则等于白给）；②承认该令牌只防“误连”，Spec 与计划里删掉“同机别的用户”的措辞，把真正的防护归到 server-host 已列的“鉴权是可选的内置插件”（请求守卫）那条线，不在 S9 另起一套。先选定威胁模型再切片。
+
+### 2. WM_SETTINGCHANGE 从壳主线程用 FFI 广播，撞上 win32.ts 自己写明的死锁路径，“至多等 5 秒”也不成立
+严重程度：重要。类别：并发与跨线程。位置：plan/desktop-path.md:14（“广播用 win32.ts 里已有的 user32.dll FFI 加一个 SendMessageTimeoutW”）、:34、:13（“至多等 5 秒”）。
+现象：计划在 Bun 主线程里同步调 `SendMessageTimeoutW(HWND_BROADCAST, …, SMTO_ABORTIFHUNG, 5000)`。
+为什么是问题：packages/neuro-book/desktop/src/bun/win32.ts 开头第“线程”一段明说：窗口归 Electrobun 的原生 UI 线程，跨线程的 SendMessage 会同步等那个线程，而那个线程可能在等 Bun 主线程（Electrobun 的同步调度），所以该文件一律用 PostMessageW/SWP_ASYNCWINDOWPOS。HWND_BROADCAST 会向壳自己的窗口也同步发送，正是这条死锁路径；5000 是“每个顶层窗口”的超时，不是总时限，FFI 是同步调用，期间壳的事件循环（窗口、更新、停止序列）全部停住，所以“在做的那一次至多等 5 秒”的承诺没有依据。
+如何核实：读 win32.ts 开头注释；Windows 上无法在本机验证，交 pc-notype。
+建议改法：广播放进同一个 PowerShell 进程（Add-Type 声明 SendMessageTimeout 的 P/Invoke，与写注册表同一条命令里做），壳主线程完全不碰；或用 `Start-Process` 的独立短命进程。这样也让“重查与改在同一条命令里”（F9）一并覆盖广播。
+
+### 3. `editUserPath` 写成 TS 纯函数并单测，真正改 Path 的却是 PowerShell 脚本：被测的不是发出去的
+严重程度：重要。类别：验收映射、重复实现。位置：plan/desktop-path.md:13（“editUserPath(raw, dir, op) 是纯函数”）、:14（“重查与改在同一条命令里”）、:32、:61（单测清单）。
+现象：同一份“等价判定（展开变量、去引号、去末尾 \、不分大小写）与追加到末尾、删除只去等价段”要求，计划放在 TS 的 editUserPath 里测；而读-改-写要在一条固定 PowerShell 命令里原子完成（F9 的先例：判定的主体在脚本里，TS 核心只决定 ensure-present/absent）。
+为什么是问题：二选一都有毛病：若 TS 先读 Path 再算再让 PS 写，读与写隔了两次进程，期间别的程序（安装器、Python、nvm）改 Path 会被覆盖，F9 为快捷方式特意避免的就是这个空档；若逻辑在 PS 里，TS 的单测测的是一份不上线的拷贝，“其它段逐字不变”“类型仍是 REG_EXPAND_SZ”这些关键验收只能靠开发者在 pc-notype 上手验。
+如何核实：对照 desktop-shortcut.ts 的 SCRIPT（Test-Ours 等判定在脚本里）。
+建议改法：把等价判定与编辑写在 PowerShell 脚本里，TS 只管计划与串行；单测改成在 Linux CI 上用 pwsh（若 CI 有）或把脚本拆成可参数化的纯字符串函数，对注册表这一层注入替身；验收清单里明写“脚本逻辑只有真机验”。或者把 Path 编辑也做成 Bun FFI 的 RegSetValueExW（同进程读改写，仍有空档，要写进已知限制）。
+
+### 4. 外部会话“按键复用”在并发首次到达时会建出两个；计划有文件锁、没有进程内串行，也没用上现成的确定 id
+严重程度：重要。类别：并发、幂等。位置：plan/external.md:25（open：登记表 sessions.json“加锁替换”，没有或已归档就经 agentKey.create 建）。
+现象：Claude Code、Codex 常并行发起多条 shell 命令；两个 `nbook tool call` 同时首次到达同一（客户端、cwd、作品）。
+为什么是问题：流程是“读 sessions.json → 未命中 → agentKey.create（异步，内核要写临时文件再改名）→ 写回 sessions.json”。文件锁只保护最后一步的写，不保护读与 create 之间的空档：两个 open 都读到未命中，各建一个会话，后写的覆盖先写的，先建的那个成了孤儿（列表里多一个空会话，calls.jsonl 分在两处）。计划没写进程内互斥，也没写 create 失败（`session-busy`、`log-broken`、`unavailable`）时登记表怎么办、会话目录被用户删了登记表里留着旧 id 时怎么办。
+现成机制：CreateSessionOptions 有 `id`（nb-harness/src/kernel/api/host.ts:575-585），startTask 就是用 `task-<taskId>` 这种确定 id 建会话，且 sessions.md 输出 11、32 规定同 id 同参数重建幂等、参数不同得 task-conflict。
+建议改法：会话 id 取 `external-<sha256(客户端|真实 cwd|项目 id|代)前 16 位>`，open 直接 create（已存在就 hold 它），不再需要 sessions.json 去“找”；sessions.json 只留给“归档后换代”的计数。`fresh` 就是代 +1。再加进程内按键的 Promise 串行。这样 S2 的验收可以写成“同一键并发 20 次 open 得到同一个 id”。
+
+### 5. 外部会话是普通可交互会话：会出现在列表里、能被发话/换 Profile/归档/fork，计划只当“多一个空会话”处理，且“不写内核日志”并不成立
+严重程度：重要。类别：状态一致性、被破坏的既有约定。位置：plan/external.md:25、:30（不变量“不写内核日志”）；plan.md 待确认 2 的“代价”。
+现象：外部会话经 agentKey.create 建成，列表缺省会列出（sessions.md 输出 1），点开是一个正常对话页。
+为什么是问题：
+(a) 用户或别的功能在这个会话里发话会真的发起一次模型运行：Profile `nbook.agent.external` 工具表为空、提示词只“给一个名字”，计划没写 send/start/changeProfile/fork/rewind 怎么办。changeProfile 之后 `--session` 的“须是外部 Profile 的会话”判据与 sessions.json 的键对不上；fork 出来的会话 Profile 仍是外部，却不在登记表里，`--session <fork 的 id>` 会被当成外部会话接受，calls.jsonl 不随 fork 复制（输出 15 只复制日志）。
+(b) “不写内核日志”：建会话本身写会话头和第一批（harness/session.md 输出 29）；之后每次 hold 打开，若外部 Profile 的内容随版本变了，打开时会补写 `profileChanged{code-updated}`（session.md 输出 19）。索引的“最后活动”永远停在创建时刻，因为调用记录在 calls.jsonl 里不算活动，会话列表按活动排序时这个会话沉到最底，用户在 UI 里找不到“刚才 Agent 在改什么”。
+(c) 待确认 2 的结论“hidden 只让选 Profile 的界面不列”是对的，但计划没看已有的两个出口：①`CreateSessionOptions.background: true`（host.ts:582）写进会话头，列表缺省不列（sessions.md 输出 12），`unattended` 也自然去掉 foreground 工具、工具“不要等用户回答”，正好是外部调用的语义；②会话归属 `owner`（输出 23、25、26）同时隐藏列表项并让 rewind/switchBranch/archive/changeProfile 得 `owned-session`，但它要 `agent.sessionOwners` 的浏览器入口提供者（conversation.md 输出 53），成本较大。
+建议改法：外部会话用 `background: true` 建；Spec 里写清“在 UI 里打开它时发话被拒（用 Profile 的 `payload`/运行前拦截，或空提示词时 send 得固定失败码）”；把“不写内核日志”改成“不写对话事件”；待确认 2 的候选 A 配 `background` 后代价基本消失，我的判断：选 A。
+
+### 6. 作品管理的六个工具都写 `defaultForAll`：写工具与“登记任意绝对路径”自动进每个 Profile，扩大了所有 Agent 的可达范围
+严重程度：重要。类别：被破坏的既有约定、安全边界。位置：plan/projects.md:24（“都写 defaultForAll: true、external: true”）、:19（`add {path}` 绝对路径）。
+现象：contributions.md 输出 4：会话工具集 = Profile 的 required+optional+所有 defaultForAll；只有 `defaultTools: false` 的 Profile 例外（现在只有临时帮手、会话标题）。于是 `nbook.projects.create/add/fix` 进入主创、子代理、用户自建 Profile、bot 一类所有会话（bot 只去掉 foreground 工具）。
+为什么是问题：
+(a) `add {path}` 会在任意目录写 `.nbook/project.json` 并登记（runtime.projects 输出 1），登记后该目录就是 `projects://` 下可读写的书：一个只被授权碰 `project://` 的 Agent 或被提示注入的 bot 可以先 add `~/.ssh` 再用文件工具读。`effect: "write"` 在 allow-writes 模式下直接放行（sessions.md 输出 4）。计划把它当成“写入走内部审批，比经 shell 更安全”，但与 shell 比不是关键，关键是 add 的实际后果是“权限范围扩张”，只有 write 这一档标记表达不出。
+(b) 一次给所有已有会话增删 6 个工具，工具集 `version` 变化，既有对话的提示缓存失效、eval 文档（docs://eval）与每个 Profile 页的工具清单跟着变；计划没评估，也没说主创以外的 Profile 为什么需要建书。
+(c) 声明没有 `subjects`：permissions.md 输出 9 的按路径、按书的规则看不到 `info/check/fix` 的 `project`、`add/check/fix` 的 `path`，用户写的“拒绝改某本书”“拒绝某目录”规则被绕过（对照 canon 的 `subjects: bookSubjects`，agent-object.ts:317-318）。
+建议改法：`external: true` 与 `defaultForAll` 解耦：读的 `list/info/check` 可 defaultForAll，`create/add/fix` 只进主创的 `optional`（builtin-profiles），`add` 的 `path` 声明成 `{kind:"path", access:"write", address}` 主题，并在 Spec 里写明 add 要求目录在用户设置的作品目录之下或需审批询问。同时补 subjects。
+
+### 7. `check`/`fix` 接 `path` 检查“没登记的目录”：在线路径没有对应的文件接口，`fix` 的写入也绕过项目实例的单写者；“一份实现”的在线/离线边界没划准
+严重程度：重要。类别：违反合同、遗漏。位置：plan.md:77（“check、fix 另接 path，可检查没登记的目录”）、plan/projects.md:36（ctx 给“作品根与只读文件接口”，fix 经文件服务写）、:38-41（离线路径）。
+现象：在线时 check/fix 的 ctx 来自 `projects.checks` 汇总，文件接口是文件服务（resources.md:22：地址是 `方案://路径`，不含服务端绝对路径；写入经 `projects.call(path, …client.commit…)` 交给该书的项目实例，workspace-files.ts 的 stagingTarget 里 projects 分支先 `projects.hold`）。
+为什么是问题：
+(a) 没登记的目录既没有项目 id、没有项目实例，也没有任何方案地址：文件服务给不出读写接口，`fix {path}` 要么拒绝（那工具说明里的“可修未登记目录”是假的），要么在服务端进程里用 node fs 直接写，绕过操作锁（folder-kinds.md“操作锁”：整根一把跨进程锁）与变更事件，同一目录若同时被另一实例打开就是双写者。计划两处都没写这一支。
+(b) 来源：plan/projects.md:36 说“ctx 里能不能给出会话来源没有核对，给不出就记 system”，这与决定 5“外部写入的来源沿用 {kind:agent, session}”相矛盾，而答案其实现成：`AgentToolImplementation.create(context, services)` 收到的 `services.resources.call(ctx)` 就是按会话绑定的写入接口（agent/backend/resources.ts:62-70，会盖 `{agent:{session, entry: callId}}`），工具实现把它放进 check 的 ctx 即可；注意 files 的 `begin` 只认 `nbook.agent` 盖章（workspace-files.ts:108-110），所以别的插件自己拿不到，必须经这条传递。另外 `entry` 取的是 callId，外部调用的 callId 是随机 UUID，对话视图/历史按 entry 找调用卡片会找不到（从代码推断，S2 应测一次）。
+(c) 离线：命令行进程内“直接导入两个内置检查函数”，文件接口换成 node fs，“登记表读不读得了”还没定；与在线的差别不止“汇总哪些检查”，还有“有没有租约”“读到的是不是同一时刻的磁盘”。测试断言“两边问题列表相同”只在静止目录上有意义。
+建议改法：`path` 只给 `check`，且在线时也用与离线同一个 node fs 只读实现（检查本来只读，不必经文件服务）；`fix` 只接已登记的 `project`，写经 `services.resources.call(ctx)`；工具说明与 Spec 写明这条不对称。
+
+### 8. 远程合同 `nbook.agent/external` 没写方法的读写分类，也没有客户端给的幂等号：断线后“先读回再重试”是唯一办法，且 `call` 一律不自动重试
+严重程度：重要。类别：接口与合同、失败路径。位置：plan/external.md:11-19（合同草案）、:26（call 的 callId 与 invocation“同一个随机 UUID”）、:50（unknown-outcome 的说明）。
+现象：合同草案只有方法签名。plugin-channel.md 输出 4（失败表，行 90-94）：写方法发出后断线或超时一律 `unknown-outcome`、不自动重试；读方法给 `unavailable/target-gone/timeout`、可重试。`call` 既执行读工具又执行写工具，只能声明成写方法，于是连 `canon_read` 断线也得 unknown-outcome；`open` 会建会话也是写。
+为什么是问题：
+(a) 写工具的幂等键是 `agent:<会话>:<invocation>`（canon/backend/agent-tools.ts:297、agent-object.ts:480、plot agent-plot.ts:222），内核对同 requestId 的重发做幂等（plot 的写入还收参数 requestId，作者可传）。外部调用的 invocation 由服务端随机生成，外部 Agent 断线后重发是另一个 requestId，不会被去重：canon_write 若带的是旧版本戳还会被 stale-read 挡住，但 projects.create、plot 的 writeGoal（不带读取戳时）会重复写。计划只靠“说明里写先读回确认”。
+(b) 并行：Claude Code 常并行多条 shell 命令；计划没说同一外部会话上的并行 call 是否保持声明的 `concurrency: "exclusive"`（内核在一批工具里串行 exclusive，外部调用绕过了内核，tools.ts 的包装不做这件事）。canon 有单写者队列兜底，但 projects.fix 与 projects.create 的并发没有写。
+(c) 超时：remote 的 call 没有缺省超时（nb-runtime 只有激活期上限），CLI 被外部 Agent 以 SIGKILL 杀掉时服务端才靠链路断开取消；`--timeout` 未设计。
+建议改法：合同加 `callId?: string`（客户端生成的 UUID），服务端用它当 `invocation` 并在外部会话上缓存最近 N 个已结算结果，同 callId 重发得到同一结果（仿 startTask 的 taskId）；`open`/`call` 标写方法，`tools`/`context`/`resolve` 标读方法，写进合同；说明对同会话同名 exclusive 工具串行；CLI 加 `--timeout`。
+
+### 9. S9 排在最后：对“前面各片期间暴露面更大吗”的核对结果，以及它让 S1 的连接代码返工
+严重程度：建议。类别：切片顺序。位置：plan.md 切片表 S9；plan/service-token.md:16-17；plan/external.md:5（instance.ts）。
+核对：暴露面几乎没有因 S2 变大。canon 世界（canon/shared/contracts.ts:353 callers 含 tui）、files（files/shared/contracts.ts:275、:362 含 tui）、projects（版本 5，browser+tui，含 register/create）这几份合同今天就允许不带 Origin 的本机进程直接调，也就是说无令牌时能做的事（读写设定、读写作品文件、登记目录）已经比 `nbook.agent/external` 的开放工具集更大。新增的只有 `nbook.agent/external` 本身与 check/fix 两个新写入点。所以“最后一片，不挡前面”在安全上成立，决定 4 的排序不需要改。
+但有两处会返工：
+(a) S1 的 `instance.ts` 是第一个生产里的非浏览器 RPC 客户端，令牌读取、`rpc-unauthorized`、“旧实例没有令牌文件就不带”都要回头改它；S9 的验收“cli.test.ts 真实进程下照常”还要再跑一遍。建议在 S1 就留出 `Authorization` 头的注入点与错误码映射（空实现）。
+(b) 要改成带令牌的非浏览器连接方，计划只列了 server.test.ts。实际 `new WebSocket(` 在非 web 代码里至少还有：packages/neuro-book/e2e/rpc.e2e.ts、e2e/editor-types.e2e.ts、scripts/smoke-server.ts（release:smoke 用）、scripts/state-fixtures/make.ts、packages/nb-host/src/testing/rpc-client.ts、dev-panel 的 panel-data.ts；漏改任何一个，S9 合入时 release:smoke 或 e2e 先红。S9 开工清单应以 grep 结果为准。
+(c) 令牌文件在服务端每次启动重写：CLI 读文件与实例重启交错时会拿到旧令牌得 401，计划写“重启 NeuroBook 再试”，应先重读一次再报。
+建议：S9 保持最后，但 S1 同步留接口；并先解决发现 1 的威胁模型。
+
+### 10. 调用记录 calls.jsonl：文件服务没有追加操作，并发追加与无限增长都没设计
+严重程度：建议。类别：遗漏。位置：plan/external.md:27。
+现象：计划说“追加调用记录”到 `sessions://<会话>/home/external/calls.jsonl`，并让 `external/` 成为宿主写的子目录。
+为什么是问题：files 合同（plugins/files/shared/contracts.ts）里没有 append，只有整文件 stage+commit（基线比对）；agent/backend/host-written.ts:9 的 HOST_WRITTEN 是 `["attachments","artifacts","jobs"]`，artifacts 的做法是“每次新建一个带 UUID 的文件”。外部 Agent 并行发三条命令时，三个“读全文再替换”会互相覆盖；改成 node fs appendFile 则绕过文件服务的 `as` 来源与变更事件（这里也许正好合适，但要写明）。无上限增长：每行最多约 4 KiB 的 args，长期开着的作品目录会话没有轮转。关闭 `fork`/删除会话时它跟着会话目录走，但 Windows 上 `external` 与 8.3 短名的保护要像 attachments 那样（host-written.ts 的注释）一并加。
+建议改法：按“一次调用一个小文件”（`external/calls/<时刻>-<uuid>.json`）或用 appendFile 并在 Spec 写明绕过文件服务的理由；加条数/字节上限与轮转；HOST_WRITTEN 加 `external` 并补它的保护测试。
+
+### 11. 启动脚本直接用安装目录里的 bun.exe：终端里跑着的 nbook 会占住程序文件，让桌面更新换不上
+严重程度：重要。类别：兼容、资源占用、被破坏的既有约定。位置：plan/desktop-path.md:24-26（脚本指向 `…\app\bin\bun.exe`）、:44（已知限制只写了“更新换上的那几秒里调用会失败”）。
+现象：`nbook.cmd` 以 `<通道根>\app\bin\bun.exe` 运行 `server\nbook.js`。
+为什么是问题：desktop-update.md 行 32、77、91、109：“在用”只数壳（连同它的服务端）；换上程序在壳退出后替换整个程序目录，“正在运行的程序文件换不掉：换上程序会等一阵（约 5 分钟），一直开着就失败、还原，通知‘更新没有完成’”。外部 Agent 或用户在终端里跑的 `nbook start`（前台，长期）、以及决定 8 之后的 `nbook mcp` stdio 桥（Claude Code 整个会话里常驻）都占着同一个 bun.exe，壳却认为没人在用而发起换上，换上等满 5 分钟后失败、还原，用户看到的是“更新没有完成”而不知道原因是自己终端里开着 nbook。这是反方向的问题：计划只想到了“更新时 nbook 调用失败”，没想到“nbook 在跑时更新失败”。
+如何核实：Windows 上 `nbook start` 开着时触发桌面更新（交开发者手测）；对照 desktop-update 输出 4（安装被占用）的现有行为。
+建议改法：二选一并写进 Spec：①脚本把 bun.exe 复制到状态根 `bin\` 下一个按版本命名的副本再运行（要 ~100 MB 磁盘，随版本清旧）；②桌面版的壳在发起换上前列出占用 `app\` 的进程（nbook 的进程可经认领套接字/锁认出）并在“正在运行的工作”里提示用户先关；至少把这条写进已知限制和 Windows 验收。待确认项里应让开发者知道这个代价。
+
+### 12. PATH 一片的几处小问题：升级用户被静默改环境变量、测试标识共用缺省状态根、`.cmd` 的 Ctrl-C 提示
+严重程度：建议。类别：兼容、边界。位置：plan/desktop-path.md:47（升级用户缺省开）、:19-26（脚本在状态根 bin\）、:22（`nbook.cmd`）。
+(a) 升级上来的老用户从没见过向导，升级后第一次启动就被改用户环境变量 Path，而卸载清不掉（计划自己的已知限制）。桌面快捷方式“缺省开”可以，但 PATH 是持久的全局环境变更、没有卸载回收，性质重得多。建议只在向导（新装）里缺省开，升级用户缺省关，设置里提示可开。
+(b) 缺省状态根 `%LOCALAPPDATA%\NeuroBook` 是所有安装共享的（desktop-shell.md:66）。开发者在 pc-notype 上常装测试标识（`NBOOK_DESKTOP_IDENTIFIER`，memory：正式标识验收后装回发布版）：它同样满足“安装版且缺省状态根”，于是测试包和正式包轮流把 `bin\nbook.cmd` 改指自己，“内容不同才写”每次启动都会改回，关掉其中一个的开关还会删掉另一个依赖的脚本与 Path 项。建议脚本文件名或目录带标识（`nbook.cmd` 只给正式标识，测试标识不写不删），与 registersUrlScheme 只在正式标识下做同理（index.ts:826 的 `registersUrlScheme`）。
+(c) 经 `.cmd` 运行长期前台命令（`nbook start`）时，Ctrl-C 会先问“终止批处理操作吗(Y/N)？”，且 `nbook start` 的“按 Ctrl-C 停止”提示在 .cmd 下行为变了（cli.md 输出 5）。npm 的 cmd-shim 用 `endLocal & goto #_undefined_# 2>NUL || …` 一类写法避开；计划引用 npm 的先例（F17）却没取这一段。建议脚本照 cmd-shim 的退出写法。
+(d) 脚本里硬编码 `\io.github.notnotype.neurobook\stable\`（:24），而同文说“频道目录名取自本次运行”：写成固定串与按运行取值两种说法并存，应只留后者并加一条单测。
+
+### 13. `service install` 的 systemd 用户单元拿不到用户 shell 里的环境变量：模型密钥、代理、PATH 都会丢
+严重程度：建议（S8，Linux）。类别：遗漏、跨进程环境。位置：plan/service-token.md:6。
+现象：单元只写 `ExecStart=<bun> <nbook.js> start --no-open --state-root <根>`、`Restart=on-failure`。
+为什么是问题：systemd 用户服务不继承登录 shell 的导出变量。models/service.md 输出 1 与行 39：服务商密钥可取自环境变量（`apiKeyEnv`、`env:` 引用），取的是“服务端进程启动时 process.env 的快照”；用户在 ~/.zshrc 里 export 的 OPENAI_API_KEY、HTTPS_PROXY、`NBOOK_*`、自己装的 `git`/`node` 所在的 PATH 在服务里全没有。结果是“前台 nbook start 能用、装成服务后模型报 no-credentials”。`<bun>`、`<nbook.js>` 写绝对路径，但 nvm/bun 全局目录升级后路径变化（`~/.bun/install/global/node_modules/…` 稳定，npm/nvm 的带版本号）单元会指向旧位置，`Restart=on-failure` 变成无限重启（要 `StartLimitBurst`）。
+建议改法：`install` 时把一组白名单变量（模型服务文档里列出的密钥变量、代理变量、PATH）写进单元的 `Environment=` 或 `EnvironmentFile=`（权限 0600）并在输出里说明；加 `StartLimitIntervalSec/Burst`；`service status` 检测 ExecStart 指向的文件是否还在。S8 本身可以推迟，别让它影响前面各片。
+
+### 14. 外部会话的键粒度与外部调用的几处没覆盖的内核行为
+严重程度：建议。类别：边界、遗漏。位置：plan/external.md:25、:26、:50。
+(a) 键里有 cwd 真实路径：外部 Agent 在作品里 `cd lorebook.content/` 再调一次，就是另一个会话；Claude Code 的 shell 每条命令的 cwd 也可能因 `cd` 不同。cwd 在已登记作品内时，键应取“作品 id + 客户端”，cwd 只在不属于任何作品时才进键；Windows 上 cwd 还要统一大小写与 8.3 短名（realpath 不一定归一）。`NBOOK_CLIENT` 认不出时记 `shell`，所有“认不出的”客户端共享一个会话，来源混在一起，这点要在 Spec 写明。
+(b) 内核执行工具时的结果归一与限额，外部路径没复刻：nb-harness/src/kernel/run/tools.ts:171-195 里 `effectOf` 在 effect 函数抛错时按最严的 `exec` 算、`normalizeResult` 把返回的字符串收成 `{text}` 并冻结。计划的 `call` 结果带 `effect` 字段，若直接读声明里按参数算的 effect，抛错时与内核不同；外部结果经 RPC 回来受 1 MiB 单条上限（plugin-channel.md 输出 2 的“单条消息上限”），工具自己没有字数上限的结果（第三方插件工具）会让链路断开或得到不可读的错误（从规范推断“超过即断开”对出站是否同样适用，未验证）。`call` 应在服务端按上限截断并给 `truncated` 与 `artifact` 地址（artifacts 现成：`services.artifacts.save`）。
+(c) 合成 `ToolContext` 的字段：`read` 在类型里是函数（tool.ts:106-136，`read<C>(contract): …|undefined`），“恒为 undefined”应写成“恒返回 undefined 的函数”，直接传 undefined 字段会让任何第三方插件工具调用 `ctx.read(...)` 抛 TypeError（计划里 `external-unsupported` 只在声明层判，判不出这个）。
+(d) `AgentTools.#declaration` 是私有方法、`forSession` 是整会话装配：外部路径要取“单个工具的声明”，必须新增公共入口；计划写的“同会话装配的 #declaration”不是现有 API，S2 需要明说改 tools.ts 的哪一处。
+
+### 15. `external: true` 由插件作者单方面写，没有用户侧总开关与清单；任何插件都能把自己的写工具直接交给本机任何进程
+严重程度：建议。类别：安全边界、上游选择。位置：plan.md:20（开放的工具）、plan/external.md:28（开放的判据只在服务端）。
+现象：判据是“声明有 external: true 且没有 invokes/foreground/finish/codeCallable:false”。第三方插件（plugin-sources 输出 11 里已把“新增 Agent 工具”列为安装时要用户注意的）可以给自己的 write 工具标 external。
+为什么是问题：审批第一版不做是已定的缺口，但缺口只说“外部写入不过审批”，没说“用户连有哪些工具对外开放都看不到、关不掉”：`nbook tool list` 才看得到；设置里没有“允许外部 Agent 调用”的总开关，也没有按工具的清单；在 S9 令牌（见发现 1）不可靠的情况下，所有本机进程都能调用。这与 docs/proposals/workbench-commands.md 方案 6（对外 agent 暴露“默认关闭，显式开放”，用户侧三级 never/confirm/auto）已有的方向不一致：这里是作者开放而不是用户开放。
+建议改法：不做审批，但加一个 nbook.agent 的设置“允许外部 Agent 调用”（缺省开，关了 open/call 得 `external-disabled`），并让 `tools` 返回每个工具所属插件，Skill 与 `tool list` 里带 plugin 字段；第三方工具的 `external` 缺省不生效，要用户在设置里勾选（与 plugin-sources 的提醒同一口径）。MCP 阶段再接审批时这套开关可直接复用。
+
+### 16. Skill 的发现与新小包 `nb-skill-install` 的落地：外部 Agent 怎么“知道”nbook 没有兜底，抽包的另一半没写
+严重程度：建议。类别：遗漏、上游选择。位置：plan/external.md:57-60（Skill 与分发）、plan.md 技术选型“Skill 安装”行。
+(a) 发现：Work README 决定 6 写“不能只靠 Skill”，原因在 t15 对 NeuroBook 自己 Skill 的限制（模型不能自己启用）；对 Claude Code 的 Skill，description 会让模型自行触发，所以这条限制不直接适用，计划没区分。但事实 31（计划自己引的）说 Codex CLI 0.176.0 起初始清单只给名字与位置、不给描述，隐式触发弱得多；计划又不写 `allowed-tools`。结果是 Codex 里的外部 Agent 在作品目录里启动后，除非用户 `$neuro-book`，不知道有 nbook。计划里已有的现成通道没用上：事实 32 说 Claude Code、Codex 都会读作品目录里的 AGENTS.md。建议 `nbook integrate` 之外加一个可选的“在作品根的 AGENTS.md 末尾写一段带标记的两行指引”（可重复执行、可移除，与桌面快捷方式同样的幂等规则），或至少在 Skill description 里把触发词写足并在验收里加一条“Codex 里新会话问‘改一下设定’能找到 Skill”的手测。
+(b) 抽包：nb-story 的 `installSkill`（packages/nb-story/src/cli/skill.ts:59，162 行）同时被 nb-story 自己的 CLI 与 server/ingest-service.ts:29、:205 用；计划“新增 1 包 1 导出，否决复制一份”，却没写 nb-story 改成依赖新包，不改就是两份。nb-story 是发布到 npm 的包（package.json `bin`、`files`），改依赖意味着新包也要发布或被打进去，计划没评估发布流程与 packages/AGENTS.md 的新包登记（monorepo-boundaries）。162 行的代码为此新增一个发布单元，成本与“复制一份加一条一致性测试”比不一定划算；这是上游选择，应列成候选交开发者。
+
+### 17. 工具包装缓存的寿命没有挂钩子；Spec 里还有几处与既有条文直接冲突没列入改动清单
+严重程度：建议。类别：资源释放、文档一致。位置：plan/external.md:26（“缓存在外部会话记录上，会话关闭时 dispose”）、plan.md 的“Spec 与文档改动”。
+(a) “外部会话记录”是 sessions.json 里的一行（磁盘数据）还是进程内的对象没说；“会话关闭”指内核 30 秒空闲关闭（sessions.md 输出 6），而 `AgentTools.create` 造的包装登记在 `AgentTools.#wrappers`（tools.ts:`create`、`forget`）里，内核并不知道这些包装。内核关闭会话时不会调外部路径建的包装的 dispose，除非 nbook.agent 自己在句柄表关闭处加钩子；`call` 内 `hold` 的释放→30 秒后会话关闭→要有人 dispose。否则每个（会话×工具）的包装与它的 `Built`、`ToolJobScope` 留到进程结束，提供方撤回时还要等它们 5 秒宽限（tools.ts REVOKE 路径对每个登记过的包装逐个等）。建议：缓存按“会话 id→Map<工具,包装>”放进进程内，LRU 加 hold 计数，hold 全部释放后立即 dispose（外部调用无状态，不必留到空闲关闭）。
+(b) Spec 冲突：①sessions.md“不承诺：只有浏览器能经远程服务调用”与新合同 `nbook.agent/external` 的 `callers: ["tui"]` 直接矛盾，要改；②cli.md 输出 8 的 `version-mismatch` 已定义为“先停掉运行中的服务”（start/restart），新计划同一个码的补救是“装同版本的 nbook”，要么换码名要么分写；③cli.md 输出 2“2 用法错误”被计划挪给 `invalid-arguments`，Spec 里需明确（文本里“参数不合法”列在 2 下，勉强相容，但 `invalid-arguments` 是服务端工具校验结果，不是命令行用法）；④runtime.projects 输出 1 的 `register` 与新工具 `add` 的语义要写“登记即把目录交给 Agent”，见发现 6。
+
+## 未发现问题的方面（已核对）
+- 第一批工具对内核运行态的依赖：canon 的 canon_lookup/tree/read/write 与对象方法、plot 的方法只用 `ctx.signal` 与 `ctx.invocation`（grep canon/backend/agent-*.ts、plot/backend/agent-plot.ts 没有 ctx.read/ask/invoke/initial/within/leafMoves/callId）；取书与租约在 shared/book-ref.ts 的 `withBook`，只依赖 `ProjectsService` 与会话的 `project`，不依赖内核；`services`（resources/artifacts/jobs）由 agent.ts:237 的工厂按 ToolSessionContext 构造，不经内核。所以方案 A 在“第一批工具”这一范围内能成立（写入来源与 callId 见发现 7、8）。
+- 工具声明可由 nbook.projects 贡献、跨插件规则：architecture.test.ts 的跨插件规则不扫 `.test.ts`、canon 已经示范从 `@notnotype/nb-plugin-sdk/agent` 取 agentTool/TOOLS_POINT，projects 加 agent.tools 贡献不违反规则。
+- 连接：RPC 路径 `createSocketLink` 在 shared/ 下无 DOM/Bun 依赖（socket.ts 头注释），claim 套接字只做 hello 与同步请求的判断与事实 35 一致；认领协议一行请求、3 秒上限与“调用走 RPC”的取舍成立。
+- 令牌排序对暴露面的影响（见发现 9）：合同已允许 tui，S2 不使暴露面实质变大。
+- PATH：`HKCU\Environment` 以 DoNotExpandEnvironmentNames 读取、保留类型、末尾追加、只删等价段、不用 setx/SetEnvironmentVariable 的做法本身成立；脚本只含 ASCII 并用 %LOCALAPPDATA% 避开中文用户名是对的（未在 Windows 上实测）。
+- 切片的自跑验证：S2 的“真实服务端内核与真实 canon 工具”有先例（plugins/canon/agent-books-session.test.ts 起真实项目子进程加真实 nbook.agent），可行。
+
+## 数量
+阻断 0；重要 9（1、2、3、4、5、6、7、8、11）；建议 8（9、10、12、13、14、15、16、17）。共 17 条。
+
+## 对计划末尾待确认项的判断
+1. macOS 不做、第一版只做 Windows：同意（A）。补一点：设置项在 macOS 上隐藏时，Spec 要写“Linux/macOS 用 npm 装的 nbook”；另见发现 11、12 对 Windows 一片本身的保留意见。
+2. 终端里敲 `nbook project` 落在外部会话上：同意 A（一份实现），但要配套两件事才算“代价可接受”：外部会话建成 `background: true`（发现 5）使列表不再被污染；键里“不在任何作品目录里”时 cwd 不进键，只用（客户端、无作品），否则每个敲过命令的目录一个会话（发现 14a）。
+
+## 有效发现编号
+1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17
+
+## 按影响的阅读顺序
+8 > 4 > 5 > 6 > 7 > 11 > 1 > 2 > 3 > 15 > 14 > 10 > 17 > 12 > 16 > 9 > 13
