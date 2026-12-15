@@ -12,8 +12,9 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {launcherFiles, LAUNCHER_CMD, LAUNCHER_SH} from "./terminal-command-files";
+import {BROADCAST_SCRIPT, powershellFailureReason, READ_SCRIPT, WRITE_SCRIPT} from "./terminal-command-scripts";
 import {createTerminalCommandSync, editUserPath, expandEnvironment, launcherScripts, parsePathRead, PATH_ATTEMPTS, PATH_LIMIT, terminalCommandPlan} from "./terminal-command";
-import type {PathKind, PathRead, PathWrite, ScriptsResult, TerminalAction, TerminalCommandFacts, TerminalCommandPort} from "./terminal-command";
+import type {PathBroadcast, PathKind, PathRead, PathWrite, ScriptsResult, TerminalAction, TerminalCommandFacts, TerminalCommandPort} from "./terminal-command";
 
 const BIN = "C:\\Users\\lin\\AppData\\Local\\NeuroBook\\bin";
 const ENV = {LOCALAPPDATA: "C:\\Users\\lin\\AppData\\Local", USERPROFILE: "C:\\Users\\lin"};
@@ -131,6 +132,15 @@ describe("启动脚本的内容", () => {
         expect(beta.cmd).not.toContain("\\stable\\");
     });
 
+    it("LOCALAPPDATA 是 8.3 短名（或重定向）、通道根是长名：两边各取真实路径再比，写得出脚本；不取就写不出", () => {
+        const short = "C:\\Users\\ZHANGS~1\\AppData\\Local";
+        const longRoot = "C:\\Users\\zhangsan\\AppData\\Local\\io.github.notnotype.neurobook\\stable";
+        expect(launcherScripts({channelRoot: longRoot, localAppData: short})).toBeNull();
+        const resolve = (path: string): string => path.replace("ZHANGS~1", "zhangsan");
+        const scripts = launcherScripts({channelRoot: longRoot, localAppData: short, resolve});
+        expect(scripts?.cmd).toContain("%LOCALAPPDATA%\\io.github.notnotype.neurobook\\stable\\app\\bin\\bun.exe");
+    });
+
     it("通道根不在 LOCALAPPDATA 下、或相对部分带特殊字符：不写脚本", () => {
         expect(launcherScripts({channelRoot: "D:\\Apps\\NeuroBook", localAppData: ENV.LOCALAPPDATA})).toBeNull();
         expect(launcherScripts({channelRoot: ENV.LOCALAPPDATA, localAppData: ENV.LOCALAPPDATA})).toBeNull();
@@ -193,10 +203,60 @@ describe("脚本文件", () => {
     });
 });
 
+describe("PowerShell 脚本的结构", () => {
+    it("三条都包在 try 里，出错写一行纯文本到 stderr 再 exit 1；关掉进度流（-EncodedCommand 的 stderr 否则是 CLIXML）", () => {
+        for (const script of [READ_SCRIPT, WRITE_SCRIPT, BROADCAST_SCRIPT]) {
+            expect(script).toContain("$ProgressPreference = 'SilentlyContinue'");
+            expect(script).toContain("catch {\n    [Console]::Error.WriteLine($_.Exception.Message)\n    exit 1\n}");
+            // 终止性错误在第一个 try 之前不会出现：`$ErrorActionPreference = 'Stop'` 之后的第一件事就是 try。
+            expect(script.slice(script.indexOf("$ErrorActionPreference"))).toMatch(/\[Console\]::OutputEncoding[^\n]*\ntry \{/u);
+        }
+    });
+
+    it("写：先编译广播用的类型（失败时什么也没写），再 SetValue，最后才广播；广播脚本也先编译", () => {
+        const compile = WRITE_SCRIPT.indexOf("Add-Type");
+        const set = WRITE_SCRIPT.indexOf("SetValue");
+        const send = WRITE_SCRIPT.indexOf("SendMessageTimeout(");
+        const sendCall = WRITE_SCRIPT.indexOf("[NBook.Broadcast]::SendMessageTimeout");
+        expect(compile).toBeGreaterThan(-1);
+        expect(compile).toBeLessThan(set);
+        expect(set).toBeLessThan(sendCall);
+        expect(send).toBeLessThan(set);
+        expect(BROADCAST_SCRIPT.indexOf("Add-Type")).toBeLessThan(BROADCAST_SCRIPT.indexOf("[NBook.Broadcast]::SendMessageTimeout"));
+        expect(BROADCAST_SCRIPT).not.toContain("SetValue");
+    });
+
+    it("写：重读比较不同就不写（changed）；值类型只认两种；读不改注册表", () => {
+        expect(WRITE_SCRIPT.indexOf("'changed'")).toBeLessThan(WRITE_SCRIPT.indexOf("SetValue"));
+        expect(WRITE_SCRIPT).toContain("unexpected value type");
+        expect(READ_SCRIPT).not.toContain("SetValue");
+        expect(READ_SCRIPT).toContain("DoNotExpandEnvironmentNames");
+        expect(WRITE_SCRIPT).toContain("DoNotExpandEnvironmentNames");
+    });
+});
+
+describe("起 PowerShell 失败的原因", () => {
+    const base = {aborted: false, killed: false, timeoutSeconds: 20, code: 1, stderr: ""};
+
+    it("超时、被 abort 各有固定说法；有 stderr 时只取第一行、不带命令行", () => {
+        expect(powershellFailureReason({...base, killed: true})).toBe("killed after 20 seconds");
+        expect(powershellFailureReason({...base, aborted: true, killed: true})).toBe("aborted");
+        expect(powershellFailureReason({...base, stderr: "Add-Type failed: blocked by antivirus\r\nat line 3\r\n"})).toBe("exit code 1: Add-Type failed: blocked by antivirus");
+        expect(powershellFailureReason({...base, stderr: ""})).toBe("exit code 1");
+        expect(powershellFailureReason({...base, code: "ENOENT"})).toBe("ENOENT");
+        expect(powershellFailureReason({...base, stderr: "x".repeat(2000)}).length).toBeLessThan(600);
+    });
+
+    it("脚本没来得及捕获时 stderr 是 CLIXML：取 Error 文字并还原转义", () => {
+        const clixml = '#< CLIXML\r\n<Objs Version="1.1.0.1" xmlns="http://schemas.microsoft.com/powershell/2004/04"><S S="Error">Cannot create type: it is blocked _x000D__x000A_</S><S S="Error">second &lt;line&gt;</S></Objs>';
+        expect(powershellFailureReason({...base, stderr: clixml})).toBe("exit code 1: Cannot create type: it is blocked");
+    });
+});
+
 /** 一个把 Path 存在内存里的端口：`beforeWrite` 钩子可以在读与写之间改它，造出 `changed`。 */
 function memoryPort(initial: {raw: string; kind: PathKind}) {
     const state = {raw: initial.raw, kind: initial.kind, scripts: false, writes: 0, reads: 0, broadcasts: 0, order: [] as string[]};
-    const hooks: {beforeWrite: Array<() => void>; scripts: ScriptsResult; read: PathRead | null; gate: Promise<void> | null} = {beforeWrite: [], scripts: {ok: true}, read: null, gate: null};
+    const hooks: {beforeWrite: Array<() => void>; scripts: ScriptsResult; read: PathRead | null; gate: Promise<void> | null; broadcast: PathBroadcast} = {beforeWrite: [], scripts: {ok: true}, read: null, gate: null, broadcast: {ok: true, outcome: "written"}};
     const port: TerminalCommandPort = {
         async writeScripts() {
             state.order.push("scripts-write");
@@ -224,6 +284,11 @@ function memoryPort(initial: {raw: string; kind: PathKind}) {
             state.order.push("path-write");
             return {ok: true, outcome: "written"};
         },
+        async broadcast() {
+            state.broadcasts += 1;
+            state.order.push("broadcast");
+            return hooks.broadcast;
+        },
     };
     return {state, hooks, port};
 }
@@ -232,7 +297,9 @@ function run(port: TerminalCommandPort) {
     const lines: string[] = [];
     const failures: string[] = [];
     const sync = createTerminalCommandSync(port, {directory: BIN, expand, report: (line) => void lines.push(line), onFailure: (reason) => void failures.push(reason)});
-    const settled = (count: number): Promise<void> => waitUntil(`诊断行到 ${String(count)} 条`, () => lines.length >= count);
+    const settled = async (count: number): Promise<void> => {
+        await waitUntil(`诊断行到 ${String(count)} 条`, () => lines.length >= count);
+    };
     return {sync, lines, failures, settled};
 }
 
@@ -250,6 +317,47 @@ describe("串行同步", () => {
         expect(memory.state.writes).toBe(1);
         expect(r.lines.at(-1)).toContain("present");
         await r.sync.close(1_000);
+    });
+
+    it("Path 里已经有这一段：不写，但广播一次（补上次写完被杀、没来得及广播的）；去掉时没有这一段不广播", async () => {
+        const memory = memoryPort({raw: `C:\\Tools;${BIN}`, kind: "String"});
+        const r = run(memory.port);
+        r.sync.request("ensure-present");
+        await r.settled(1);
+        expect(memory.state.writes).toBe(0);
+        expect(memory.state.order).toEqual(["scripts-write", "broadcast"]);
+        expect(r.lines.at(-1)).toBe("desktop.terminal-command.present action=ensure-present");
+        r.sync.request("ensure-absent");
+        await r.settled(2);
+        await r.sync.close(1_000);
+        expect(memory.state.raw).toBe("C:\\Tools");
+        expect(memory.state.broadcasts).toBe(2);
+        const absent = memoryPort({raw: "C:\\Tools", kind: "String"});
+        const a = run(absent.port);
+        a.sync.request("ensure-absent");
+        await a.settled(1);
+        await a.sync.close(1_000);
+        expect(absent.state.broadcasts).toBe(0);
+    });
+
+    it("已有这一段时广播超时或失败：只记诊断，不当失败通知（Path 本身是对的）", async () => {
+        const timeout = memoryPort({raw: BIN, kind: "String"});
+        timeout.hooks.broadcast = {ok: true, outcome: "written-broadcast-timeout"};
+        const a = run(timeout.port);
+        a.sync.request("ensure-present");
+        await a.settled(1);
+        await a.sync.close(1_000);
+        expect(a.lines.at(-1)).toContain("present-broadcast-timeout");
+        expect(a.failures).toEqual([]);
+
+        const failed = memoryPort({raw: BIN, kind: "String"});
+        failed.hooks.broadcast = {ok: false, reason: "exit code 1: blocked"};
+        const b = run(failed.port);
+        b.sync.request("ensure-present");
+        await b.settled(2);
+        await b.sync.close(1_000);
+        expect(b.lines.join("\n")).toContain("broadcast-failed exit code 1: blocked");
+        expect(b.failures).toEqual([]);
     });
 
     it("去掉：先改 Path 再删脚本；没有就不写", async () => {

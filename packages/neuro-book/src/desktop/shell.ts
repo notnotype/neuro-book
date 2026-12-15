@@ -731,8 +731,9 @@ export class DesktopShell {
 
     /** 把 `nbook` 放上 PATH 没成功：在第一个就绪的产品窗口发一条工作台通知（输出 41“失败的反馈”）；调用方保证每次运行至多一次。 */
     noticeTerminalCommandFailed(reason: string, directory: string): void {
-        // 页面一侧的消息合同限 1000 个字符，超出的整条会被丢掉；PowerShell 的 stderr 可能很长，这里截断。
-        this.#coordinator.deliverNotice({kind: "terminal-command-failed", reason: reason.slice(0, 900), directory: directory.slice(0, 900)});
+        // 页面一侧的消息合同限 1000 个字符，超出的整条会被丢掉，这里截断。原因保留尾部：长原因的实质多在后面（前面是“cannot write Path:”这类
+        // 固定前缀）；目录保留开头。
+        this.#coordinator.deliverNotice({kind: "terminal-command-failed", reason: reason.slice(-900), directory: directory.slice(0, 900)});
     }
 
     #exit(code: number): void {

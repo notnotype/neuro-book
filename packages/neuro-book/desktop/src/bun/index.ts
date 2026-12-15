@@ -63,7 +63,7 @@ import {envTurnsOff, TELEMETRY_ENV} from "../../../src/shared/telemetry-env";
 import {preloadScript} from "./preload";
 import {createWindowsShortcutPort, shortcutFileName} from "./desktop-shortcut";
 import {changeLoginItem, readLoginItem} from "./login-item";
-import {createWindowsTerminalCommandPort} from "./terminal-command";
+import {createWindowsTerminalCommandPort, realPathOr} from "./terminal-command";
 import {registerUrlScheme} from "./url-scheme";
 import {adoptCustomFrame, applyBackdrop, processCommandLine, setBackdropDark, setMinimumSize, setWindowIcon} from "./win32";
 
@@ -817,7 +817,7 @@ async function main(): Promise<void> {
     const terminalChannelRoot = updates?.channelRoot ?? null;
     if (terminalSupported && root.ok && terminalChannelRoot !== null && localAppData !== undefined && localAppData !== "") {
         const directory = join(root.stateRoot, "bin");
-        const port = createWindowsTerminalCommandPort({directory, scripts: launcherScripts({channelRoot: terminalChannelRoot, localAppData})});
+        const port = createWindowsTerminalCommandPort({directory, scripts: launcherScripts({channelRoot: terminalChannelRoot, localAppData, resolve: realPathOr})});
         terminalSync = {
             ...createTerminalCommandSync(port, {
                 directory,

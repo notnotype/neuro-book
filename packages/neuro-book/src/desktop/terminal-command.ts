@@ -74,13 +74,15 @@ const CHANNEL_SEGMENT = /^[A-Za-z0-9._-]+$/u;
 /**
  * 两个启动脚本的内容。路径都写成 `%LOCALAPPDATA%` 之下的相对写法：`nbook.cmd` 由 cmd 按控制台代码页读，中文用户名的字面路径会读坏
  * （推断，Windows 真机验）。频道目录只从这次运行的通道根算，不写固定串。通道根不在 `localAppData` 下、或相对部分不是 ASCII 的
- * 简单名字时交回 null（调用方不写，记诊断）。
+ * 简单名字时交回 null（调用方不写，记诊断）。`resolve` 在比较前把两个路径各取一次真实路径：`LOCALAPPDATA` 可能是 8.3 短名或经过重定向，
+ * 通道根是长名，不取的话相对部分以 `..` 起头，永远写不出。
  *
  * `nbook.cmd` 的退出照 npm cmd-shim：`endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & ...` 这一行让 Ctrl-C 时 cmd 不问
  * “终止批处理操作吗”，`nbook start` 的“按 Ctrl-C 停止”照常；`endLocal` 之后 `%_prog%` 仍能展开，是因为整行在执行前已经展开。
  */
-export function launcherScripts(options: {readonly channelRoot: string; readonly localAppData: string}): LauncherScripts | null {
-    const relative = win32.relative(options.localAppData, options.channelRoot);
+export function launcherScripts(options: {readonly channelRoot: string; readonly localAppData: string; readonly resolve?: (path: string) => string}): LauncherScripts | null {
+    const resolve = options.resolve ?? ((path: string) => path);
+    const relative = win32.relative(resolve(options.localAppData), resolve(options.channelRoot));
     if (relative === "" || win32.isAbsolute(relative)) return null;
     const segments = relative.split("\\");
     if (segments.some((segment) => segment === ".." || !CHANNEL_SEGMENT.test(segment))) return null;
@@ -156,6 +158,9 @@ export function parsePathRead(stdout: string): PathRead {
 /** 端口写 `Path` 的结果：`changed` 是读到的原文在重读比较时已被别的程序改过，没有写。 */
 export type PathWrite = {readonly ok: true; readonly outcome: "written" | "written-broadcast-timeout" | "changed"} | {readonly ok: false; readonly reason: string};
 
+/** 端口只广播的结果。 */
+export type PathBroadcast = {readonly ok: true; readonly outcome: "written" | "written-broadcast-timeout"} | {readonly ok: false; readonly reason: string};
+
 /** 写启动脚本的结果；`usable` 为真：目录里已经有可用的脚本（内容可能是旧的），失败只记诊断。 */
 export type ScriptsResult = {readonly ok: true} | {readonly ok: false; readonly reason: string; readonly usable: boolean};
 
@@ -168,6 +173,8 @@ export interface TerminalCommandPort {
     readPath(signal: AbortSignal): Promise<PathRead>;
     /** 重读与 `expected` 比较，相同才写 `value`（保持 `kind`）并广播环境变量已变；不同交回 `changed`。 */
     writePath(change: {readonly expected: string; readonly value: string; readonly kind: PathKind}, signal: AbortSignal): Promise<PathWrite>;
+    /** 只广播环境变量已变（幂等）：`Path` 里已经有这一段时补一次，补上上次写完被杀、没来得及广播的。 */
+    broadcast(signal: AbortSignal): Promise<PathBroadcast>;
 }
 
 export interface TerminalCommandSyncOptions {
@@ -213,9 +220,18 @@ export function createTerminalCommandSync(port: TerminalCommandPort, options: Te
             if (!read.ok) return {reason: `cannot read Path: ${read.reason}`};
             const edit = editUserPath(read.raw, options.directory, operation, options.expand);
             switch (edit.kind) {
-                case "present":
                 case "absent":
                     return {outcome: edit.kind};
+                case "present": {
+                    // 已经有这一段不等于别的程序已经看到：上一次可能写完就被杀（超时、关壳的截止），没来得及广播。补一次，便宜且幂等；
+                    // 广播失败只记诊断，`Path` 本身是对的，没有用户能做的事。
+                    const broadcast = await port.broadcast(stop.signal);
+                    if (!broadcast.ok) {
+                        options.report(`desktop.terminal-command.broadcast-failed ${broadcast.reason}`);
+                        return {outcome: "present-broadcast-failed"};
+                    }
+                    return {outcome: broadcast.outcome === "written" ? "present" : "present-broadcast-timeout"};
+                }
                 case "too-long":
                     return {reason: `the new Path would be ${String(edit.length)} characters, over the limit of ${String(PATH_LIMIT)}`};
                 case "added":
