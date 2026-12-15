@@ -115,9 +115,11 @@ export function checkReport(subject: string, results: ReadonlyArray<CheckResult>
     const issues = sortedIssues(results.flatMap((result) => result.status === "done" ? result.issues : []));
     const failedChecks = results.filter((result) => result.status === "failed");
     const count = (severity: CheckSeverity): number => issues.filter((issue) => issue.severity === severity).length;
-    const summary = issues.length === 0 && failedChecks.length === 0
-        ? "没有发现问题"
-        : SEVERITY_ORDER.filter((severity) => count(severity) > 0).map((severity) => `${String(count(severity))} 项${SEVERITY_TEXT[severity]}`).join("、");
+    const parts = [
+        ...SEVERITY_ORDER.filter((severity) => count(severity) > 0).map((severity) => `${String(count(severity))} 项${SEVERITY_TEXT[severity]}`),
+        ...(failedChecks.length > 0 ? [`${String(failedChecks.length)} 项检查没跑成`] : []),
+    ];
+    const summary = parts.length === 0 ? "没有发现问题" : parts.join("、");
     const lines = [`作品 ${subject} 的检查：${summary}。`];
     for (const severity of SEVERITY_ORDER) {
         const group = issues.filter((issue) => issue.severity === severity);

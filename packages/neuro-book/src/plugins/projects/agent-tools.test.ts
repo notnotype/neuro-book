@@ -486,6 +486,22 @@ describe("作品检查与修复（输出 27 到 29）", () => {
         expect(await session.call("project_fix", {project: stranger})).toMatchObject({status: "error", code: "project-not-found"});
     }, 120_000);
 
+    test("fix：清单列了且磁盘上存在的点开头文件不报缺失、修复不动它（与资源管理器的判据一致）", async () => {
+        const {book, external} = await world();
+        const tree = join(book.path, "chapters.content");
+        await mkdir(tree, {recursive: true});
+        await writeFile(join(tree, "content.xml"), '<content><item name=".draft.md" title="草稿"/><item name="gone.md"/></content>');
+        await writeFile(join(tree, ".draft.md"), "草稿\n");
+        const session = await external();
+        expect(codesOf(await session.call("project_check", {project: book.name}))).toEqual(["manifest-missing chapters.content/gone.md"]);
+        const fixed = await session.call("project_fix", {project: book.name});
+        expect((fixed.details as {fixed: Issue[]}).fixed.map((issue) => issue.path)).toEqual(["chapters.content/gone.md"]);
+        const text = await readFile(join(tree, "content.xml"), "utf8");
+        expect(text).toContain('name=".draft.md"');
+        expect(text).toContain('title="草稿"');
+        expect(text).not.toContain("gone.md");
+    }, 120_000);
+
     test("工具集：主创有 check 与 fix，只读 Profile 有 check 没有 fix", async () => {
         const {book, open} = await world();
         const main = await open(MAIN_PROFILE, "yolo", book.id);

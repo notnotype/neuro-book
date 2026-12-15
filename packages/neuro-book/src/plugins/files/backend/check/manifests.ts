@@ -7,7 +7,8 @@
  * 活页夹（`*.binder`）的清单归剧情插件，这里不进它里面；内容文件夹里嵌套的内容文件夹有自己的清单（`placeOf` 取最近的内容
  * 祖先），所以外层的检查到它为止，它自己作为一棵树另查。
  *
- * 磁盘上与清单对照的名字：名字以 `.` 开头的不算（隐藏文件不该逼用户列入清单）；内容根上的 `content.xml` 与节点自己的
+ * 磁盘上与清单对照的名字：名字以 `.` 开头的也算，与资源管理器一致（它不隐藏点开头的文件，把没列入的当“未列入项”）；两侧
+ * 同一个判据，否则清单列了点开头的文件会被报成缺失，`fix` 还会把这条有效条目移除。内容根上的 `content.xml` 与节点自己的
  * `index.md` 不进清单（`listable`）。未列入的目录不往里查：它的子项在清单里没有这一层，加入这个目录之后再查一遍才有意义。
  */
 
@@ -57,7 +58,6 @@ async function compareLevel(context: CheckContext, tree: string, level: Readonly
     if (disk === null) return;
     const byName = new Map<string, CheckEntryKind>();
     for (const entry of disk) {
-        if (entry.name.startsWith(".")) continue;
         if (level.length === 0 ? entry.name === MANIFEST_NAME : entry.name === BODY_NAME) continue;
         byName.set(entry.name, entry.kind);
     }

@@ -44,16 +44,27 @@ const run = async (root: string): Promise<string[]> => (await manifestsCheck.run
 const manifest = (...items: string[]): string => `<content>${items.join("")}</content>`;
 
 describe("文件夹清单检查", () => {
-    test("清单与磁盘一致、没有内容文件夹的作品：没有问题；隐藏项、content.xml 与 index.md 不要求列入", async () => {
+    test("清单与磁盘一致、没有内容文件夹的作品：没有问题；content.xml 与 index.md 不要求列入", async () => {
         expect(await run(await book({"notes/a.md": "x"}))).toEqual([]);
         const root = await book({
             "chapters.content/content.xml": manifest('<item name="a.md"/>', '<item name="part"><item name="b.md"/></item>'),
             "chapters.content/a.md": "甲",
-            "chapters.content/.hidden": "藏",
             "chapters.content/part/index.md": "卷首",
             "chapters.content/part/b.md": "乙",
         });
         expect(await run(root)).toEqual([]);
+    });
+
+    test("点开头的名字与别的名字同判：清单列了且在的不报缺失，没列入的与资源管理器一样报未列入", async () => {
+        const root = await book({
+            "chapters.content/content.xml": manifest('<item name=".draft.md"/>', '<item name=".gone.md"/>'),
+            "chapters.content/.draft.md": "草稿",
+            "chapters.content/.extra": "未列入",
+        });
+        expect((await run(root)).sort()).toEqual([
+            "warning manifest-missing chapters.content/.gone.md fixable",
+            "warning manifest-unlisted chapters.content/.extra fixable",
+        ]);
     });
 
     test("未列入与缺失：给出作品内的相对路径、警告级、可修；嵌套一层的缺失也查到", async () => {
