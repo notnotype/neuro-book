@@ -1,0 +1,20 @@
+bun test v1.4.4 (38afee6c8)
+
+src/cli/zz-measure.test.ts:
+first {"ms":2091.1166520000006,"exit":1,"out":"{\"ok\":false,\"code\":\"not-found\",\"message\":\"没有叫“x”的条目。\",\"text\":\"没有叫“x”的条目。\",\"tool\""} load 8.31 12.64 18.89 6/2693 2590091
+0 351 1
+1 328 1
+2 308 1
+3 338 1
+4 426 1
+5 492 1
+6 684 1
+7 334 1
+8 323 1
+9 323 1
+median 336 max 684 min 308 load 8.12 12.53 18.82 3/2686 2590855
+
+ 1 pass
+ 0 fail
+Ran 1 test across 1 file. [12.61s]
+exit=0

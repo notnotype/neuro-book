@@ -2,7 +2,7 @@
 schema: nbook.work/v1
 workId: w00035-nbook-cli
 issueId: null
-status: active
+status: done
 updated: 2026-12-15
 ---
 
@@ -39,6 +39,7 @@ updated: 2026-12-15
 
 ### 后续方向（开发者 2026-12-15 提出，未建 Work）
 
+- MCP 提供者：新插件把同一套 `external` 工具经 MCP 交给外部 Agent（开发者 2026-12-15 定的第二步），另建 Work。
 - ADE 方向：NeuroBook 以无头模式调用外部 Agent，外部 Agent 作为一个视图嵌入 NeuroBook。开发者的理由：这样用的是用户自己在本机运行的 Codex、Gemini 等官方客户端，不违反它们订阅的服务条款。开工时另建 Work。
 
 ## 已知缺口
@@ -46,6 +47,8 @@ updated: 2026-12-15
 - 外部 Agent 的写入没有审批（决定 9）：不弹 NeuroBook 的审批卡，也不按用户在 NeuroBook 里设的审批规则判；只受外部 Agent 自己的审批约束。
 
 ## 要讨论的问题
+
+（2026-12-15 已由 [t01 的计划](tasks/t01-design/plan.md) 与决定 1–6 回答，留作历程。）
 
 - 服务形态：`nbook start`（前台，终端拥有服务的寿命）、`nbook serve` 与注册成系统服务的子命令各是什么、哪个负责注册系统服务；与桌面外壳的关系。
 - 子命令连运行中实例的协议（认领套接字上的请求形状）、没有实例时的行为。
@@ -57,4 +60,4 @@ updated: 2026-12-15
 | Task | 内容 | 状态 |
 |---|---|---|
 | [t01](tasks/t01-design/README.md) | 设计：外部 Agent 经命令行、Skill 操作 NeuroBook 的计划（三轮设计审查后定稿） | 完成 |
-| [t02](tasks/t02-external-agents-impl/README.md) | 实施：按 t01 的计划做 S1–S8 | 进行中 |
+| [t02](tasks/t02-external-agents-impl/README.md) | 实施：按 t01 的计划做 S1–S8 | 完成 |

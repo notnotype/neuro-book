@@ -1,0 +1,31 @@
+w00035 t02 Spec 晋升（只改 docs/specs/，未提交、未 git add）
+
+docs:check：bun run docs:check 退出码 0（failures 为空；harness/runtime.md 等原有的句级 planned 警告不是本次引入）。
+git diff --stat -- docs/specs：12 个文件，117 行增、97 行减。无后台进程。
+
+改了哪些文件、各去掉哪几处 planned
+- agent/external.md：status 改 implemented；加“实现合同”节（公开入口、owner 与依赖方向、四条有测试锁定的不变量）；证据补批准依据以外的三行：实现入口、合同测试、Smoke。
+- README.md：注册表里 agent.external 那一行从“待实现规范”表移到“已实现规范”表（agent/sessions.md 之后）。
+- runtime/cli.md：不承诺两条（service、status 与 project）、桌面版条、命令表 6 行（status、project、tool、session 等、integrate、service）、输出 2（planned，输出 21）、输出 18 到 26 的标题、失败表（no-instance 的连接类命令说明、外部合同码两行、unknown-outcome、agent-unavailable 等、instance-version-differs、check-failed、desktop-updating、unsupported-platform、skill-exists、skill-target-invalid 等、service-failed、工具的失败码）、边界与兼容警告码一句、验收 12 到 18。证据：加 w00035 批准依据行；实现入口、合同测试各追加路径。
+- runtime/projects.md：输出 1 子条（projects:// 交给文件工具）、输出 24 到 29、失败 bullet“作品管理工具与检查的失败”、已知限制 bullet、验收 20 到 24。证据：批准依据行；实现入口、合同测试、Smoke 追加路径。
+- workspace/folder-kinds.md：“清单检查项（planned）”、验收 10。证据：实现入口、合同测试追加 manifests.ts 与 manifests.test.ts并加批准依据行。
+- agent/contributions.md：输出 30、失败表 not-external-tool、验收 7。证据：批准依据行、实现入口、合同测试。
+- agent/builtin-profiles.md：Profile 表 nbook.agent.external 行、输出 22、验收 5。证据同上。
+- agent/sessions.md：不承诺第 1 条末的（planned，见…）、输出 23 末句的（planned）。证据同上。
+- harness/runtime.md：输出 141 本来没有 planned 标记；整份仍是 planned，不动 status。证据加一行批准依据，括号里写了实现与测试路径（该文件证据本来就是这种写法）。
+- runtime/desktop-shell.md：输出 25 里“在终端里使用 nbook（输出 41，planned）”、输出 34 第 3 步“（planned）输出 41 的生效条件成立时”、输出 41 标题、失败表“终端里的 nbook Path 写不进”行、验收 25 标题。证据：批准依据行、实现入口、合同测试；Smoke 行末注明“Windows 真机手动场景待跑”。
+- runtime/desktop-update.md：术语“安装的使用与换上”里一句、输出 8 首条里（planned：占用者是终端里的 nbook…）、输出 12、失败表“换上时安装被占用（含终端里的 nbook）”行、验收 8（Windows 上手动）、验收 9。证据：批准依据行、实现入口、合同测试；Smoke 行末注明验收 8 的 Windows 真机手动场景待跑，验收 9 的命令行一侧由 install-use.test.ts 覆盖。
+- runtime/server-host.md：边界与兼容已知限制里“（planned）外部调用合同…”那一句。未加证据（只是陈述性限制）。
+
+没动的、疑似但不属于本 Work 的 planned
+- runtime/cli.md：输出 15 的“实例正在启动时等它就绪（至多 60 秒）（planned）”与“restart-timeout（planned）”、失败表 restart-timeout 行、输出 16 的 `--key` 市场（planned）：git log -S 查到是 76c1dd77b（w00038 t05）及更早的，不是 w00035。
+- runtime/desktop-shell.md：输出 19、34 标题、112 行里的“输出 34，planned”、输出 25 的“桌面快捷方式（输出 33，planned）”、输出 33 与 34 标题、验收 19、21（首次启动向导、桌面快捷方式、状态迁移）：别的 Work。
+- agent/contributions.md：agent.headActions、extensible、eval 对象冲突、icon 等；agent/builtin-profiles.md 输出 60 的标题会话两句；agent/sessions.md 的输出 20、31、`changeSettings` 与来源字段等：别的 Work（w00043 的 bot 等）。
+- harness/runtime.md 其余全部句级 planned（期限、宿主来源、到期等）：别的 Work。
+- canon/agent-tools.md：整份仍是 planned，status 不改。输出 33 与验收 17 本身没有本 Work 加的句级 planned，所以没动；文件里的 canon_tags、changes/writeChanges、cursor-stale 等 planned 都不是本 Work 的。
+
+需要你知道的取舍
+- server-host.md 没加证据（陈述性限制）；其余几份都加了一行批准依据，指向 w00035 Work README 决定 7 到 9、t01 决定 1 到 6、t01 计划。
+- agent/external.md 的“实现合同”只列四条不变量：验收 5 的校验顺序在 promotion-check 里记为没有顺序测试，所以没把它写成有测试锁定的不变量。
+- Windows 真机场景（desktop-shell 验收 25、desktop-update 验收 8）已去掉 planned，但没写成已验证，在对应 Spec 证据的 Smoke 行注明待跑。
+- promotion-check 里记的“没有测试”缺口（projects 输出 27 的四个 identity 码、canon 输出 33 的对象方法与剧情方法、builtin-profiles 验收 5 的外部会话工具集为空、cli 验收 13 的 canon.<方法> 写法等）按任务说明未再核对，planned 照去；这些仍是测试缺口。

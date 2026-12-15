@@ -1,0 +1,25 @@
+== w00035 t02 收口验证（2026-12-15）==
+
+合入 master：19becef0a（Work 分支 w00035-t01/external-agents 在 fd43a491a，已并入当时的 master 136f7d05e，master 那段只有文档）。
+
+1. 整包验证（在 9a9937a0a，即收口修正前的合并点；负载约 6）
+   - neuro-book 应用：2621 pass，2 fail 为已知偶发（architecture.test 负载下超时、files 插件子进程断线用例；交替各跑 15 遍，分支 2/15、master 5/15 失败，不是本 Work 带来的）
+   - 架构测试 15 pass；nb-harness 705 pass；nb-story 114 pass
+   - typecheck 0；governance:check 0
+
+2. 收口修正之后的增量验证（9a9937a0a..fd43a491a 改到的代码：src/cli、plugins/projects、plugins/files/backend/check、server/projects 与补的测试；负载 12 到 15）
+   bun test src/cli src/plugins/projects src/plugins/files/backend/check src/plugins/agent/external.test.ts src/plugins/canon/agent-external.test.ts src/server/projects
+   -> 409 pass，0 fail，29 个文件（334 秒）
+   后端 tsc（tsc-native --noEmit）exit 0（identityFromText 收窄返回类型之后）
+   补测试分支：typecheck exit 0、governance:check exit 0（coder 报告），每条新断言都做过变异检查
+
+3. e2e（S7 修正后，负载 10）：desktop-first-run.e2e.ts、desktop-settings.e2e.ts，14 passed（fix-s7-report.txt）
+
+4. 调用耗时（latency-low-load.txt）：nbook tool call 冷启动一次（起 bun、找实例、连 RPC、调工具、退出）
+   负载约 8：中位 336 ms，最小 308，最大 684（10 次）；首次 2091 ms 含实例冷启动
+   负载 19 到 21 时中位 696 ms（S3 报告）。计划线 500 ms 在正常负载下满足，不做常驻连接。
+
+未验证的边界（交开发者）
+- Windows 真机：桌面版“在终端里使用 nbook”的 13 项手动清单（fix-s7-report.txt）
+- nbook service 在 npm 安装的包上（本机只在源码树上走过真实 systemctl --user）
+- Claude Code、Codex 真实发现并使用随包 Skill（nbook integrate claude|codex）
