@@ -17,7 +17,7 @@
 Nginx、cron 里的 `SITE_HOST`、`TELEMETRY_HOST`、`NOVELS_HOST` 换成真实主机名：
 
 ```sh
-sed -e 's/TELEMETRY_HOST/telemetry.nbook.example.com/g' -e 's/SITE_HOST/nbook.example.com/g' -e 's/NOVELS_HOST/novels.nbook.example.com/g' nginx/nb-site.conf > /etc/nginx/conf.d/nb-site.conf
+sed -e 's/TELEMETRY_HOST/telemetry.nbook.example.com/g' -e 's/SITE_HOST/nbook.example.com/g' -e 's/NOVELS_HOST/novels.nbook.example.com/g' -e 's/MARKET_HOST/market.nbook.example.com/g' nginx/nb-site.conf > /etc/nginx/conf.d/nb-site.conf
 sed -e 's/NOVELS_HOST/novels.nbook.example.com/g' nginx/nb-site-novels.conf > /etc/nginx/conf.d/nb-site-novels.conf
 ```
 
@@ -169,7 +169,7 @@ docker compose up -d && docker compose ps
    ```
 
    最后一条打印的公钥（`ed25519:…`）要写进应用的内置信任名单。私钥丢了就换不回来：离线另存一份，它不进数据目录的备份。
-4. 签证书、放 `nginx/nb-site-market.conf`、在 `stream-map.conf` 的映射里加 `MARKET_HOST 127.0.0.1:31450`，`nginx -t && systemctl reload nginx`。
+4. 先让 80 端口的 ACME 块认市场主机（`nb-site.conf` 里第一个 `server_name` 已含 `MARKET_HOST`；主机上已有的旧文件要手工加上，`nginx -t && systemctl reload nginx`），再用 acme.sh 签证书并安装（做法见上文“证书”）；然后放 `nginx/nb-site-market.conf`，在 `stream-map.conf` 的映射里加 `MARKET_HOST 127.0.0.1:31450`，`nginx -t && systemctl reload nginx`。
 5. 在 `/srv/nb-site/.env` 追加 `env.example` 里市场那几项，`docker compose up -d`。检查 `curl -s http://127.0.0.1:3100/health/ready`：`details.market.lastSignedAt` 有值、`lastPublishError` 是 null。
 6. 冒烟网页（镜像里的 `NB_SITE_MARKET_WEB_DIR=/app/market-web` 已设好，不用另配）：`curl -s https://<MARKET_HOST>/` 是 HTML；`curl -s -o /dev/null -w '%{http_code}\n' https://<MARKET_HOST>/plugins/acme/demo` 是 200（深链回 index.html）；`curl -s https://<MARKET_HOST>/api/market/v1/catalog/featured` 是 JSON。公开目录按来源地址限流（每分钟 120 次），来源地址取自 `NB_SITE_TRUSTED_PROXIES` 认的反向代理的 `X-Forwarded-For`：这一项没写对时所有访客共用一个桶，目录很快回 429。再从两个不同的外网地址各请求一次目录，确认互不影响。
 7. 回滚到不含市场网页的旧镜像时，市场主机上的网页变成 404，接口、索引与签名不受影响；插件客户端照常工作。
