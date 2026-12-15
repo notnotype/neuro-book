@@ -1,7 +1,8 @@
 /**
  * 外部 Agent 经 `nbook.agent/external` 调设定工具（w00035 t01 plan/external.md）：真实项目子进程与世界服务，真实的 `nbook.agent` 与
  * `nbook.canon`，命令行位置（`tui`）的客户端经进程内链路连服务端。工具层的落点与失败文字见 `agent-books.test.ts` 与
- * `agent-books-session.test.ts`；这里只测经过外部会话才有的部分：会话绑作品、写入者是外部会话、同一调用号重发不重复写入。
+ * `agent-books-session.test.ts`；这里只测经过外部会话才有的部分：会话绑作品、写入者是外部会话、同一调用号重发不重复写入、
+ * canon 对象方法与剧情方法的对外开放（docs/specs/canon/agent-tools.md 输出 33）。
  *
  * 装配照 `agent-books-session.test.ts`，场地里有两部作品（短名 `book` 与 `other`）。
  */
@@ -31,6 +32,8 @@ import {modelsBackendPlugin} from "nbook/plugins/models/backend/plugin";
 import {descriptor as modelsDescriptor} from "nbook/plugins/models/plugin";
 import {networkBackendPlugin} from "nbook/plugins/network/backend/plugin";
 import {descriptor as networkDescriptor} from "nbook/plugins/network/plugin";
+import {plotServerPlugin} from "nbook/plugins/plot/backend/server";
+import {descriptor as plotDescriptor} from "nbook/plugins/plot/plugin";
 import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {descriptor as settingsDescriptor} from "nbook/plugins/settings/plugin";
 import {createProjectRegistry} from "nbook/server/projects/registry";
@@ -101,6 +104,7 @@ async function world() {
             definitionAt("server", modelsDescriptor, modelsBackendPlugin),
             definitionAt("server", agentDescriptor, agentBackendPlugin),
             definitionAt("server", canonDescriptor, canonServerPlugin),
+            definitionAt("server", plotDescriptor, plotServerPlugin),
             take,
         ],
         capabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env: {NBOOK_MODELS_CATALOG_URL: ""}})}],
@@ -256,5 +260,77 @@ describe("经外部会话调设定工具", () => {
         expect(given.status).toBe("ok");
         expect(await agentRevisions(await authorOf(other.name))).toEqual([{title: "建丙", session}]);
         expect(await agentRevisions(await authorOf(book.name))).toEqual([]);
+    }, 90_000);
+});
+
+describe("canon 与剧情的对象方法对外开放（canon/agent-tools 输出 33）", () => {
+    test("目录里有 canon 对象的方法与剧情追加的方法，用 `canon.<方法>` 的名字列出；读写等级按声明；没有开放的内置工具不在目录里", async () => {
+        const {book, tui} = await world();
+        const external = await tui();
+        const {session} = ok(await external.open({client: {name: "claude-code"}, cwd: null, project: book.name, session: null}));
+        const {items} = ok(await external.tools({session}));
+        const effects = new Map(items.map((item) => [item.name, item.effect]));
+        for (const method of ["query", "get", "schema", "history", "chapters", "changes", "decisions", "foreshadowing", "secrets", "goals"]) expect(effects.get(`canon.${method}`), method).toBe("read");
+        for (const method of ["edit", "revert", "writeChanges", "writeDecisions", "writeGoal", "writeForeshadow", "writeSecret"]) expect(effects.get(`canon.${method}`), method).toBe("write");
+        // 四个 canon_* 工具也在；内置的文件、命令工具没有声明 external，不列出。
+        expect(effects.has("canon_write")).toBe(true);
+        for (const internal of ["read", "write", "edit", "grep", "glob", "shell", "eval", "ask"]) expect(effects.has(internal), internal).toBe(false);
+    }, 90_000);
+
+    test("经 `canon.<方法>` 调对象方法：edit 写入、query 与 history 读回，写入者是这个外部会话；同一调用号重发 edit 不新增修订", async () => {
+        const {book, authorOf, tui} = await world();
+        const external = await tui();
+        const {session} = ok(await external.open({client: {name: "claude-code"}, cwd: null, project: book.name, session: null}));
+        const id = callId();
+        const args = {title: "建星瑕", edits: [{op: "create", name: "星瑕", kind: "人物"}]};
+        const first = ok(await external.call({session, callId: id, tool: "canon.edit", args}));
+        expect(first).toMatchObject({status: "ok", effect: "write"});
+        const again = ok(await external.call({session, callId: id, tool: "canon.edit", args}));
+        expect(again.status).toBe("ok");
+        const queried = ok(await external.call({session, callId: callId(), tool: "canon.query", args: {kind: "人物"}}));
+        expect(queried).toMatchObject({status: "ok", effect: "read"});
+        expect(JSON.stringify(queried.details)).toContain("星瑕");
+        const history = ok(await external.call({session, callId: callId(), tool: "canon.history", args: {}}));
+        expect(history.status).toBe("ok");
+        expect(await agentRevisions(await authorOf(book.name))).toEqual([{title: "建星瑕", session}]);
+    }, 90_000);
+
+    test("剧情方法：writeGoal、writeForeshadow 写入后 goals、foreshadowing 读回，写入者是外部会话；没有作品时要求写 project", async () => {
+        const {book, other, authorOf, tui} = await world();
+        const external = await tui();
+        const {session} = ok(await external.open({client: {name: "claude-code"}, cwd: null, project: book.name, session: null}));
+        const built = ok(await external.call({session, callId: callId(), tool: "canon.edit", args: {title: "建人物与物件", edits: [
+            {op: "create", key: "hero", name: "星瑕", kind: "人物"},
+            {op: "create", key: "ring", name: "银戒", kind: "物件"},
+        ]}}));
+        expect(built.status).toBe("ok");
+        const {ids, version} = built.details as {ids: Record<string, string>; version: string};
+        const goal = ok(await external.call({session, callId: callId(), tool: "canon.writeGoal", args: {title: "建目标", version, ops: [{op: "create", key: "g1", holder: ids.hero, name: "找到旧友", 轻重: "major", 层次: "want"}]}}));
+        expect(goal).toMatchObject({status: "ok", effect: "write"});
+        const goals = ok(await external.call({session, callId: callId(), tool: "canon.goals", args: {holder: ids.hero}}));
+        expect(goals).toMatchObject({status: "ok", effect: "read"});
+        expect(JSON.stringify(goals.details)).toContain("找到旧友");
+        const foreshadow = ok(await external.call({session, callId: callId(), tool: "canon.writeForeshadow", args: {title: "建伏笔", version: (goal.details as {version: string}).version, ops: [{op: "create", key: "f1", name: "银戒来源", 物件: [ids.ring]}]}}));
+        expect(foreshadow).toMatchObject({status: "ok", effect: "write"});
+        const foreshadowing = ok(await external.call({session, callId: callId(), tool: "canon.foreshadowing", args: {}}));
+        expect(foreshadowing.status).toBe("ok");
+        expect(JSON.stringify(foreshadowing.details)).toContain("银戒来源");
+        const revisions = await agentRevisions(await authorOf(book.name));
+        expect(revisions).toEqual(expect.arrayContaining([{title: "建目标", session}, {title: "建伏笔", session}]));
+        expect(revisions.every((revision) => revision.session === session)).toBe(true);
+
+        // 没有作品的会话：剧情方法同样要求写 project，写了落在那本书。
+        const bare = ok(await external.open({client: {name: "codex"}, cwd: join(root, "anywhere"), project: null, session: null})).session;
+        expect(ok(await external.call({session: bare, callId: callId(), tool: "canon.goals", args: {}}))).toMatchObject({status: "error", code: "invalid-arguments"});
+        expect(ok(await external.call({session: bare, callId: callId(), tool: "canon.goals", args: {project: other.name}})).status).toBe("ok");
+    }, 90_000);
+
+    test("没有开放的工具得 not-external-tool：内置的文件、命令工具，用完整 id 或服务商名都一样", async () => {
+        const {book, tui} = await world();
+        const external = await tui();
+        const {session} = ok(await external.open({client: {name: "claude-code"}, cwd: null, project: book.name, session: null}));
+        for (const tool of ["read", "nbook.agent.read", "shell", "nbook.agent.shell", "canon.nonexistent"]) {
+            expect(await external.call({session, callId: callId(), tool, args: {}}), tool).toMatchObject({ok: false, code: "not-external-tool"});
+        }
     }, 90_000);
 });

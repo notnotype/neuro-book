@@ -315,6 +315,24 @@ describe("nbook tool（cli.md 输出 21，验收 13）", () => {
         expect(await onServer(main, ["tool", "call", "canon_read", JSON.stringify({entry: "星瑕"})], {project: null, cwd: tmp})).toMatchObject({exit: 1, result: {ok: false, code: "invalid-arguments"}});
     }, 90_000);
 
+    it("对象方法写法 canon.<方法>：list 里按这个名字列出，describe 与 call 认它；canon.edit 写、canon.query 读回，与 canon_read 读到同一条（验收 13）", async () => {
+        const listed = (await onServer(main, ["tool", "list"])).result.tools as Array<{name: string; id: string; effect: string}>;
+        expect(listed.find((tool) => tool.name === "canon.edit")).toMatchObject({id: "nbook.canon.edit", effect: "write"});
+        expect(listed.find((tool) => tool.name === "canon.query")).toMatchObject({id: "nbook.canon.query", effect: "read"});
+        expect(await onServer(main, ["tool", "describe", "canon.edit"])).toMatchObject({exit: 0, result: {ok: true, tool: {name: "canon.edit", id: "nbook.canon.edit"}}});
+
+        const written = await onServer(main, ["tool", "call", "canon.edit", "--args-file", "-"], {stdin: JSON.stringify(person("丁"))});
+        expect(written).toMatchObject({exit: 0, result: {ok: true, tool: "canon.edit", status: "ok", effect: "write", project: {id: book.id}}});
+        const queried = await onServer(main, ["tool", "call", "canon.query", JSON.stringify({name: "丁"})]);
+        expect(queried).toMatchObject({exit: 0, result: {ok: true, tool: "canon.query", status: "ok", effect: "read"}});
+        expect(JSON.stringify(queried.result.details)).toContain("丁");
+        // 完整 id 也是同一个方法。
+        const byId = await onServer(main, ["tool", "call", "nbook.canon.query", JSON.stringify({name: "丁"})]);
+        expect(byId).toMatchObject({exit: 0, result: {status: "ok", effect: "read"}});
+        const history = await onServer(main, ["tool", "call", "canon_read", "--args-file", "-"], {stdin: JSON.stringify({entry: "丁", show: ["history"]})});
+        expect((history.result.text as string).match(/建丁/gu)).toHaveLength(1);
+    }, 90_000);
+
     it("同一个调用号发两次不重复写入；换了内容重发得第一次的结果", async () => {
         const callId = "same-call-0001";
         const first = await onServer(main, ["tool", "call", "canon_write", "--args-file", "-", "--call-id", callId], {stdin: JSON.stringify(person("甲"))});
