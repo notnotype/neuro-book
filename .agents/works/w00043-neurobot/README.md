@@ -88,6 +88,7 @@ updated: 2026-11-18
 | 2026-12-03 | 开发者问 Profile 设置里为什么有常驻助手与写作助手、常驻助手为什么在“后台”，定“留两个：一个星璃的，一个默认的”、星璃的写法（真典＋星璃）在书里的普通会话也能用：建 [t31](tasks/t31-lyra-profile/README.md)；又指出 `projects://<短名>/` 常是一串 hash：建 [t32](tasks/t32-project-address-names/README.md) |
 | 2026-12-07 | t27 的 omp 审查数出换 key 迁移的代价（27 条里约 11 条、阻断 5 条中 4 条只因原地改写数据才有），开发者改定星璃岗位沿用旧 key `nbook.bots.companion`，取消 t27 的第二条迁移，t31 不再依赖 t27 |
 | 2026-12-12 | 三位 Sonnet 子代理从用户与插件作者的角度体验 bot（[报告](research/2026-12-12-bot-experience/)，假模型端点）。开发者“同意，就这么走”：(1) 重试用完出错结束后给“继续”（走中断后继续的现有通路，同一句话只发一次），不在 bot 档放开“重试”；(2) 新建 bot 加一个通用预设（默认岗位、人设空模板），不再只能复制星璃；(3) 按主题建 t35 到 t39，顺序 t35 → t36 → t37 → t38、t39，t10 日程排在它们之后 |
+| 2026-12-15 | 开发者：“t10 可以先不做。先做这个”——t35 到 t39 做完后，下一步转去 [w00035](../w00035-nbook-cli/README.md)（外部 Agent 经命令行、Skill 与 MCP 操作 NeuroBook），[t10](tasks/t10-schedule/README.md) 继续推后 |
 
 autonomous-delivery 推进中照推荐做了、待开发者追认的决定记在 [待确认清单](pending-confirmations.md)。
 
