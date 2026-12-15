@@ -51,6 +51,15 @@ const SUGGESTION_STATUS: SuggestionMenuGroup[] = [
         {id: "voice-check", label: "voice-check", iconClass: "i-lucide-sparkles", hint: "逐段检查叙述视角有没有串"},
     ]},
 ];
+/** 时间栏的候选行：第二行说明，当前行行尾画回车键帽。 */
+const SUGGESTION_TIME: SuggestionMenuGroup[] = [
+    {id: "relative", label: "相对某一拍", items: [
+        {id: "after", label: "之后", description: "第 3 章 · 星瑾回到家", activeHint: "↵"},
+        {id: "before", label: "之前", description: "第 2 章 · 旧魔偶停摆", activeHint: "↵"},
+        {id: "same-day", label: "同一天", description: "与前一拍同日", activeHint: "↵"},
+        {id: "none", label: "没有可参照的拍", description: "这一场还没有别的拍", disabled: true},
+    ]},
+];
 const SUGGESTION_LONG: SuggestionMenuGroup[] = [{id: "chapters", items: Array.from({length: 30}, (_, index) => ({id: `ch-${String(index + 1)}`, label: `第 ${String(index + 1)} 章`, iconClass: "i-lucide-file-text", hint: `正文/第${String(index + 1)}章.md`}))}];
 const SUGGESTION_BASE = {label: "引用候选", loadingText: "正在查找…", emptyText: "没有匹配的文件"};
 
@@ -285,6 +294,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "empty", label: "没有结果", input: {props: {...SUGGESTION_BASE, groups: [], activeId: null}}},
             {id: "long", label: "长列表", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_LONG, activeId: "ch-1"}}},
             {id: "status", label: "行尾的状态图标", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_STATUS, activeId: "style-guide"}}},
+            {id: "time-rows", label: "第二行说明与当前行的回车键帽", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_TIME, activeId: "after"}}},
         ],
         load: async () => (await import("./SuggestionMenuFixture.vue")).default,
     }),

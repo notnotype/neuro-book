@@ -11,6 +11,10 @@ export type SuggestionMenuItem = Readonly<{
     imageUrl?: string;
     /** 右侧的次要文字：快捷键、路径或一句说明；放不下时先截它 */
     hint?: string;
+    /** 名称下面的第二行说明（次要色）；选项用 `aria-describedby` 指向它 */
+    description?: string;
+    /** 只在当前（高亮）行的行尾画成键帽的提示，如 `↵`；有一项带它，每行都留出这一列。键帽读屏不读 */
+    activeHint?: string;
     disabled?: boolean;
     /** 当前值：行尾画勾（可搜索的下拉用它标出已选项）。 */
     checked?: boolean;
