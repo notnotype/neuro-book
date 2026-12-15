@@ -34,3 +34,7 @@ S5（378e6f7f3、cd1947a3c）：
 - 文件夹清单检查不含活页夹（folder-kinds 写“内容文件夹与活页夹”，贴实现；活页夹由剧情插件经贡献点登记自己的检查）。
 - project check 在实例不应答时也退到离线。
 - --session 与 --project 同时给且作品不同以 usage 拒绝。
+收口修正（35857f81e、3cb0e648d、8a8812b01、cf1bf5ca6）：
+- 清单检查里点开头的名字与别的名字同判（与资源管理器一致）；点开头的未列入项照报、但不可修（project_fix 不成批加入），要列入由用户在资源管理器里加。
+- project check --fix 修完仍有 error 级问题时命令行以 check-failed 退出 1（project_fix 工具本身仍返回 ok）。
+- service install 在 Linger 关着时提示 loginctl enable-linger。

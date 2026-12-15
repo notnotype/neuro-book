@@ -1,0 +1,36 @@
+w00035 t02 收口修复报告（worktree .worktree/w00035-t01-fix，分支 w00035-t01/closeout-fix）
+
+提交（基于 9a9937a0a）
+- 35857f81e  A、B
+- 3cb0e648d  F
+- 8a8812b01  C、D、E、G、H、J、K（含随包 Skill）
+只按路径暂存，没有 push，没有署名行。
+
+逐条
+A manifests.ts compareLevel 不再丢点开头的名字，两侧同一判据（与资源管理器一致，没有固定排除名：.nbook 只在作品根，内容文件夹里的 .nbook 是普通目录）。
+  副作用：磁盘上没列入的点开头文件现在报 manifest-unlisted（与资源管理器的“未列入项”一致）；原测试里“.hidden 不要求列入”的断言按处理意见改掉。
+  用例：manifests.test.ts（清单列了且在的 .draft.md 不报缺失，缺失的 .gone.md 与没列入的 .extra 照报）；projects/agent-tools.test.ts 真实内核里 project_fix 不动 .draft.md（title 属性仍在），只移除 gone.md；cli.test.ts 里 --fix 把没列入的 .draft.md 加进清单。
+  变异检查：把磁盘一侧加回 `if (entry.name.startsWith(".")) continue;`，manifests.test.ts 新用例变红（1 fail），复原后 6 pass。
+B checkReport 摘要：failedChecks>0 时补“N 项检查没跑成”，与问题计数用“、”连接。新增 projects/shared/check.test.ts（三种情形）。
+C external.ts 新增 directoryArgument（~ 原样、其余按 cwd 换绝对）与 projectArgument（引用原样、目录走前者）；chooseProject、project.ts、project-check.ts 三处都用它；删掉没人调用的 absolutePath 与另两份重复函数。用例：external.test.ts 里 --project ~/x 与 NBOOK_PROJECT=~/x 交给服务端的是原样 ~/…（project-not-found 的 project 字段），./x 仍按 cwd 换算。
+D project create --parent 不像路径的值（不以 . 或 ~ 开头、不含分隔符）以 usage/2 拒绝并提示写 ./名字，不建目录；references/cli.md、SKILL.md、run.ts 选项描述改成只写目录。cli.test.ts 补用例（拒绝后工作目录里没有同名目录），原用例的 --parent shelf 改 ./shelf。
+E ToolOutcome.callId、session 改可选，离线 project check 不带这两个字段（没加 source）；cli.test.ts 断言在线有 callId、离线没有 callId 与 session。
+F ServiceContext 增加 linger()（缺省 loginctl show-user <用户> --property=Linger --value，只认 yes/no，其余当查不到）；install 结果在 linger=false 时文字与 JSON 都带 loginctl enable-linger 提示（lingerNote），有明确值时带 linger 布尔；不替用户开。service.test.ts 三种情形（false、true、null）。
+G openExternalSession：给了会话又给 --project/NBOOK_PROJECT 时，开完会话后比较：id、短名相等，或目录就是（或在）会话绑定作品的目录里，否则（含会话没绑作品）usage/2。限制：~ 开头的目录无法在客户端比较、不拦；符号链接不跟随。用例：external.test.ts。
+H 命令行层处理：project check --fix 的结果里 issues（剩下的）含 error 级时，换成 check-failed、退出 1（project_fix 工具本身仍返回 ok，没动工具合同）。cli.test.ts 的 --fix 用例改成 exit 1，并补“只剩警告被修掉则 0”的用例；测试名已改正。
+I 无需代码改动（Spec 贴实现由主会话同步）。
+J project check 对 instance-unresponsive 同样走离线，输出警告 instance-unavailable，插件检查标 skipped、原因“应用没有应答”；--fix、启动中、停止中不降级。用例：cli.test.ts 用测试进程认领状态根、公布连不上的 RPC 地址造出“不应答”。
+K 1）死代码已随 C 删除；2、3）tool describe 的示例抽成 callExample(tool, example, platform)：POSIX 用 echo 并把单引号转成 '\''，win32 用 PowerShell 管道字符串（单引号双写）；external.test.ts 单测两种。
+
+附带修改（不在处理意见里）
+- external.ts unwrap 的参数类型 `cause?: never` 改成 `cause?: string`：HEAD 上 `bun run typecheck` 在 external.ts(211) 与 tool.ts(38、52、208) 报 TS2345（nb-runtime 的 RemoteFailure 现在带 cause "activation-cycle"，合并 master 后与 never 不兼容）。我没有在未改动的 HEAD 上单独跑 typecheck 验证它是原有的，判断依据是这几行都不在我改动里、报错内容是 cause 类型不兼容。
+
+验证
+- packages/neuro-book: bun test src/cli src/plugins/projects src/plugins/files → exit 0，594 pass 0 fail（最终的 external.ts 类型改动在这之后做的，只改类型，没有重跑）。
+- NODE_OPTIONS=--max-old-space-size=6144 bun run typecheck（三段）→ exit 0。
+- 仓库根 bun run governance:check → exit 0，failures 空、warnings 空。
+- 跑前负载 5 到 16。
+
+没做或需要主会话同步
+- Spec 同步（--parent 只收目录、--call-id 格式错是 usage/2、离线结果无 callId/session、--fix 退出码、不应答降级、linger 提示、--session 与 --project 冲突、点开头条目与活页夹排除）按处理意见由主会话做。
+- 没有起过后台服务；测试自己起的实例都已由用例收掉。
