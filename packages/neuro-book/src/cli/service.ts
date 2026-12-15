@@ -10,7 +10,7 @@
 
 import {createHash} from "node:crypto";
 import {mkdir, readFile, realpath, rename, rm, stat, writeFile} from "node:fs/promises";
-import {homedir} from "node:os";
+import {homedir, userInfo} from "node:os";
 import {dirname, isAbsolute, join, resolve} from "node:path";
 
 import type {InstanceInfo} from "nbook/server/instance";
@@ -25,6 +25,9 @@ const DEFAULT_UNIT = "neuro-book";
 
 /** 提示写进 `install` 的结果（输出 25）：用户服务拿不到登录 shell 里 export 的变量。 */
 const ENVIRONMENT_NOTE = "服务拿不到你在 shell 配置里设的环境变量；要用的写进 ~/.config/environment.d/neuro-book.conf，或运行 systemctl --user import-environment <变量名> 后 systemctl --user restart <单元名>";
+
+/** 提示写进 `install` 的结果：没开 linger 时用户的 systemd 管理器随最后一个登录会话结束而停，服务跟着停，开机后也要等用户登录才起。命令只提示不代开：它改的是整个用户的系统设置。 */
+const LINGER_NOTE = "用户没有开 linger：最后一个登录会话退出时服务会跟着停，开机后也要等你登录才会起；要让它常驻，运行 loginctl enable-linger";
 
 export interface SystemctlResult {
     readonly exitCode: number;
@@ -60,6 +63,21 @@ export interface ServiceContext {
     readonly systemctl: Systemctl;
     /** 问状态根上有没有实例（认领套接字的 `hello`）；测试替换它。 */
     readonly probe: (stateRoot: string) => Promise<InstanceInfo | null>;
+    /** 用户是否开了 linger（`loginctl show-user` 的 `Linger`）；查不到（没有 loginctl、命令失败）为 null，测试替换它。 */
+    readonly linger: () => Promise<boolean | null>;
+}
+
+/** 缺省的 linger 查询：只认 `yes` 与 `no`，别的输出与失败都当查不到。 */
+async function queryLinger(): Promise<boolean | null> {
+    try {
+        const child = Bun.spawn(["loginctl", "show-user", userInfo().username, "--property=Linger", "--value"], {stdin: "ignore", stdout: "pipe", stderr: "ignore"});
+        const [stdout, exitCode] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+        if (exitCode !== 0) return null;
+        const value = stdout.trim();
+        return value === "yes" ? true : value === "no" ? false : null;
+    } catch {
+        return null;
+    }
 }
 
 /** 按当前进程与环境装配 `ServiceContext`：`entryPath` 是正在运行的 `nbook.js`（符号链接解到真实文件）。 */
@@ -77,6 +95,7 @@ export async function defaultServiceContext(stateRoot: string, output: Output): 
         entryPath: script === undefined ? "" : await realpath(script).catch(() => resolve(script)),
         systemctl: runSystemctl,
         probe: probeInstance,
+        linger: queryLinger,
     };
 }
 
@@ -237,8 +256,10 @@ export async function installService(context: ServiceContext, options: {readonly
     await context.systemctl(["reset-failed", unit.name]);
     await mustSucceed(context, "启用并启动单元", ["enable", "--now", unit.name]);
 
+    const linger = await context.linger();
     const note = ENVIRONMENT_NOTE.replace("<单元名>", unit.name.replace(/\.service$/u, ""));
-    output.result(`已安装并启动用户服务 ${unit.name}（状态根 ${stateRoot}）\n单元文件：${unit.path}\n用 nbook service status 查看；日志：journalctl --user -u ${unit.name}\n${note}`, {installed: true, unit: unit.name, path: unit.path, stateRoot, note});
+    const notes = linger === false ? [note, LINGER_NOTE] : [note];
+    output.result(`已安装并启动用户服务 ${unit.name}（状态根 ${stateRoot}）\n单元文件：${unit.path}\n用 nbook service status 查看；日志：journalctl --user -u ${unit.name}\n${notes.join("\n")}`, {installed: true, unit: unit.name, path: unit.path, stateRoot, note, ...(linger === null ? {} : {linger}), ...(linger === false ? {lingerNote: LINGER_NOTE} : {})});
 }
 
 export async function uninstallService(context: ServiceContext): Promise<void> {

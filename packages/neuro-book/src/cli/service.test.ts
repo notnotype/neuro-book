@@ -80,6 +80,8 @@ interface Harness {
     /** 让指定子命令失败。 */
     failing: Set<string>;
     instance: InstanceInfo | null;
+    /** `loginctl` 报的 linger：true、false，或 null（查不到）。 */
+    linger: boolean | null;
 }
 
 async function harness(overrides: {platform?: NodeJS.Platform; stateRoot?: string} = {}): Promise<Harness> {
@@ -94,7 +96,7 @@ async function harness(overrides: {platform?: NodeJS.Platform; stateRoot?: strin
     const calls: string[][] = [];
     let out = "";
     let err = "";
-    const state = {show: {ActiveState: "active", SubState: "running", Result: "success", UnitFileState: "enabled"} as Record<string, string>, failing: new Set<string>(), instance: null as InstanceInfo | null};
+    const state = {show: {ActiveState: "active", SubState: "running", Result: "success", UnitFileState: "enabled"} as Record<string, string>, failing: new Set<string>(), instance: null as InstanceInfo | null, linger: true as boolean | null};
     const systemctl: Systemctl = (args) => {
         calls.push([...args]);
         if (state.failing.has(args[0] ?? "")) return Promise.resolve({exitCode: 1, stdout: "", stderr: `Failed to ${args[0] ?? ""}: boom`});
@@ -111,6 +113,7 @@ async function harness(overrides: {platform?: NodeJS.Platform; stateRoot?: strin
         entryPath: entry,
         systemctl,
         probe: () => Promise.resolve(state.instance),
+        linger: () => Promise.resolve(state.linger),
     };
     const name = unitName(context.stateRoot, DEFAULT_ROOT);
     return {
@@ -134,6 +137,12 @@ async function harness(overrides: {platform?: NodeJS.Platform; stateRoot?: strin
         },
         set instance(value) {
             state.instance = value;
+        },
+        get linger() {
+            return state.linger;
+        },
+        set linger(value) {
+            state.linger = value;
         },
     };
 }
@@ -163,6 +172,28 @@ describe("nbook service install（输出 25）", () => {
         expect(String(h.out().note)).toContain("systemctl --user import-environment");
         // 写入用改名完成：目录里不留临时文件。
         expect(await readdir(join(h.unitPath, ".."))).toEqual(["neuro-book.service"]);
+    });
+
+    it("用户没开 linger：结果里提示 loginctl enable-linger 并带 linger:false；开了或查不到不提示", async () => {
+        const off = await harness();
+        off.linger = false;
+        await installService(off.context, {yes: false});
+        expect(off.out()).toMatchObject({linger: false});
+        expect(String(off.out().lingerNote)).toContain("loginctl enable-linger");
+        // 文字输出里也有这句，并且不替用户开：没有调用 systemctl 以外的东西可记录，这里看 systemctl 只有安装的三步。
+        expect(off.calls).toEqual([["daemon-reload"], ["reset-failed", "neuro-book.service"], ["enable", "--now", "neuro-book.service"]]);
+
+        const on = await harness();
+        on.linger = true;
+        await installService(on.context, {yes: false});
+        expect(on.out()).toMatchObject({linger: true});
+        expect(on.out().lingerNote).toBeUndefined();
+
+        const unknown = await harness();
+        unknown.linger = null;
+        await installService(unknown.context, {yes: false});
+        expect(unknown.out().linger).toBeUndefined();
+        expect(unknown.out().lingerNote).toBeUndefined();
     });
 
     it("重复安装同样的单元不要 --yes", async () => {
