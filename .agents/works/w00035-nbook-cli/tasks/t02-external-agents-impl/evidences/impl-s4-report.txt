@@ -1,0 +1,39 @@
+# S4 实现报告（worktree .worktree/w00035-t01-s4，分支 w00035-t01/s4，提交 547759661）
+
+## 改动文件（均在 packages/neuro-book/src 下）
+- 新增 server/projects/find.ts：`findProject(records, reference, {home?})`、`pathReference`。服务端函数，id 与短名先比（同 registry.resolve），否则按绝对路径（`~` 展开）取 realpath（不存在则字面路径），与登记路径比“相等或在其下”，套着登记时取最长。找不到返回 null，调用方换成自己的 project-not-found。不要求可读写、不在状态根外（这是“找”不是“登记”）。
+- 新增 plugins/projects/backend/agent-tools.ts：四个工具声明（agentTool，写法同 canon）与实现。list/info `defaultForAll`、`effect:read`、`concurrency:shared`；create/add `effect:write`；四个都 `external:true`，info 有 `subjects` project，add 有 `subjects` path(write)。没有用 `book` 标记。
+- 改 plugins/projects/backend/plugin.ts：contributions 加 TOOLS_POINT 声明，activate 返回 `[TOOLS_POINT]: projectsAgentTools({projects, library, home})`。
+- 改 plugins/agent/shared/contracts.ts：`MAIN_PROFILE_TOOLS.optional` 追加 `nbook.projects.create`、`nbook.projects.add`（list/info 是 defaultForAll，不进清单）。
+- 改 plugins/agent/backend/external/sessions.ts：`open` 的 project 解析改用 `findProject`（projects.list + findProject），所以 open 认目录、子目录、符号链接。plugins/agent/shared/external.ts 只改 open 的注释。
+- 改 shared/projects.ts、server/projects/identity.ts：`ProjectCreateInput` 加可选 `color`，新建时与身份文件一起原子写入（不用 create 后再 updateMetadata，免得半成品），校验同 `checkMetadataPatch`。
+- 新增 cli/project.ts：`callTool(context, {tool,args,callId?})` 是通用的“连实例、开外部会话、调工具、关连接”，S3 可直接复用（`ProjectContext = InstanceContext + {cwd, env}`，客户端名取 NBOOK_CLIENT 缺省 shell，业务失败经 contractFailure 换成命令行码）；`projectList/Info/Create/Add` 是别名。相对路径在命令行侧换成绝对路径（`~` 交服务端展开）。info 的参数写法像路径（以 . ~ 开头或带分隔符）才换绝对，否则当引用原样交出。
+- 改 cli/run.ts：只加 `project` 命令组（list / info <引用或目录> / create <书名> [--parent --description --color] / add <目录>，都带 --call-id），插在 `service` 组之前。
+- 测试：server/projects/find.test.ts（7 例）、plugins/projects/agent-tools.test.ts（10 例，真实项目子进程+真实 nbook.agent/projects/登记表，假端点模型，tui 客户端）、cli/cli.test.ts 新增 describe “nbook project（真实进程）”（3 例，插在 service 组之前以减少与 S3 的末尾冲突）。
+
+## 工具形状（模型侧 providerName）
+- project_list {} -> details {projects: [{id,name(短名),title(书名,缺省目录原名),description,color,path,state,running}]}
+- project_info {project} -> details 同上一项（身份文件读不出时多一个 problem，不拒绝）；project 不是引用也不是登记目录 -> project-not-found {reference}
+- project_create {name, parent?, description?, color?} -> details {id,name,path}；失败码 invalid-metadata{field,detail} / invalid-parent{reason,detail} / exists{path} / write-failed / register-failed / registry-invalid
+- project_add {path} -> details {id,name,path(真实路径)}；已登记返回同一条（宿主按真实路径幂等）；失败 register-failed {reason,detail}
+- findProject 形状见上；`parent`、`path` 必须是绝对路径或 ~ 开头，否则 create 得 invalid-parent、add 得 register-failed(invalid-path)。
+
+## 验证
+- bun test src/server/projects/find.test.ts：7 pass
+- bun test src/plugins/projects/agent-tools.test.ts：10 pass（负载 20 左右）
+- bun test src/cli/cli.test.ts -t "nbook project"：3 pass
+- bun test src/plugins/projects/projects.test.ts src/plugins/agent/backend/external src/plugins/agent/builtin-profiles.test.ts src/server/projects：132 pass，0 fail（含 external 的 call/lock/sessions 测试，projects.test.ts 在没有 agent 插件时贡献 TOOLS_POINT 无碍）
+- bun test src/architecture.test.ts src/server/server.test.ts --timeout 60000：41 pass
+- bun run governance:check（worktree 根）：failures 0，warnings 0
+- 变异检查（提交后）：findProject 的 within 改成只比相等 -> find.test 5 失败；MAIN_PROFILE_TOOLS 去掉 create/add -> 三条工具集/审批用例失败；均已 git checkout 还原。
+- bun run typecheck（packages/neuro-book，NODE_OPTIONS=--max-old-space-size=6144，tsc-native、vue-tsc-web、vue-tsc-browser-test 三段）：exit 0。第一次因负载 20+ 超过 900 秒的 timeout 被截停（exit 124，不是类型错误），第二次放宽到 2400 秒通过。
+
+## 与计划/Spec 对不上或没把握的地方
+1. `--parent` 在 cli.md 写“<引用或目录>”，我只实现成目录路径（相对路径按命令行工作目录换成绝对）。作品引用做父目录没有意义（新作品不放进另一本作品里），建议 Spec 改成“目录”。
+2. 工具声明没写 `errors`（失败码表）：agentTool 没强制，码都在 agent-tools.ts 的实现里，文字里写了怎么办。要不要登记进声明由主会话定。
+3. create 的“重发得 exists”靠目录已存在这条规则，不靠调用号去重：同一个书名第二次建（不管调用号是否相同）都得 exists；书名带的目录名相同即冲突。测试覆盖同号重发，没单独测“异号同名”。
+4. `ProjectCreateInput` 新增 `color`：这是对共享合同的小扩展，别处实现 `ProjectsService` 的替身没有受影响（可选字段）。
+5. findProject 在 Windows 上大小写、8.3 短名未验证（find.ts 头部写了）；本机只测了 Linux 符号链接。
+6. S5（check/fix）计划与 Spec 在 `project` 参数缺失时的码（project-required 还是 invalid-arguments）与 `book` 标记的说法不一致，S5 开工前要先对一下；S4 的四个工具不用 book 标记（需要在不绑书的会话里用）。
+7. S3 复用提示：`src/cli/project.ts` 的 `callTool`/`ProjectContext` 可直接用，run.ts 里 `projectContext(command)` 是局部函数（取 state-root、output、cwd、env），S3 如要同样的上下文可自己再抄一份或抽出来，合并时 run.ts 的 `project` 组与 S3 的新命令组在同一处附近，注意冲突；cli.test.ts 我把新 describe 插在 `nbook service` 组之前。
+8. 没有开 Spec 或 .agents 的改动；没有 push。
