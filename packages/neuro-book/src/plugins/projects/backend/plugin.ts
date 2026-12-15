@@ -1,7 +1,7 @@
 /**
  * `nbook.projects` 服务端入口：把宿主能力 `projectsKey` 包成远程服务 `nbook.projects/projects`（版本 5）：列出、登记、
  * 书架、新建、修改作品信息、移出书架、作品目录与列目录、记下上次的作品（docs/specs/runtime/projects.md 输出第 10、13 到 15、17 到 20 条）；
- * 封面与启动时打开经 `http.routes` 的路由（第 21 条与“启动时打开”）。
+ * 封面与启动时打开经 `http.routes` 的路由（第 21 条与“启动时打开”）；作品管理的 Agent 工具经 `agent.tools`（第 24 条，`agent-tools.ts`）。
  * 不管生命周期：打开项目经客户端握手的绑定，不经这里；书架也不为显示统计打开项目（见 `shelf.ts`）。
  * 作品目录是本插件的设置，宿主不读插件配置，所以新建时 `parent` 省略由这里读设置（或算缺省）再交给宿主。
  */
@@ -13,6 +13,7 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry} from "@notnotype/nb-runtime/plugins";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
+import {TOOLS_POINT} from "@notnotype/nb-plugin-sdk/agent";
 
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {storageKey} from "nbook/plugins/storage/shared/contracts";
@@ -21,6 +22,7 @@ import {projectsKey} from "nbook/shared/projects";
 import {revealFolder} from "nbook/backend/open-folder";
 
 import {descriptor} from "../plugin";
+import {PROJECTS_AGENT_TOOL_CONTRIBUTIONS, projectsAgentTools} from "./agent-tools";
 import {librarySetting, projectStatsRemoteContract, projectsRemoteContract} from "../shared/contracts";
 import {browseDirectory} from "./browse";
 import {createCoverRoutes} from "./cover-routes";
@@ -44,7 +46,7 @@ export const projectsBackendPlugin: PluginDefinition = {
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: projectsKey}, {key: settingsKey}, {key: storageKey}, {key: clockKey}, {key: userDirectoriesKey}],
         remoteProvides: [projectsRemoteContract],
-        contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
+        contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, ...PROJECTS_AGENT_TOOL_CONTRIBUTIONS],
         activate: (context) => {
             const projects = context.services.require(projectsKey);
             const settings = context.services.require(settingsKey);
@@ -137,7 +139,9 @@ export const projectsBackendPlugin: PluginDefinition = {
             }));
             // 一个插件在 `http.routes` 只交一个应用：封面与启动时打开挂在同一个 `/api/nbook.projects/` 下。
             const routes = createCoverRoutes({projects, record}).route("/", createResumeRoutes(lastOpened));
-            return {remote: [remote], contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: routes}}};
+            // 作品管理的四个 Agent 工具（`agent-tools.ts`）：与远程服务共用宿主的项目管理，新建时 `parent` 省略同样用作品目录。
+            const tools = projectsAgentTools({projects, library: () => library().path, home: directories.home});
+            return {remote: [remote], contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: routes}, [TOOLS_POINT]: tools}};
         },
     })],
 };

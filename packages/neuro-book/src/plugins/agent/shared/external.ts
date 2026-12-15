@@ -54,7 +54,7 @@ const Effect = Type.Union([Type.Literal("read"), Type.Literal("write"), Type.Lit
 
 const methods = {
     /**
-     * 按（客户端名、作品 id 或工作目录）取外部会话，没有就建。`project` 是作品的引用（id 或短名），不为空时键用作品 id；为空时
+     * 按（客户端名、作品 id 或工作目录）取外部会话，没有就建。`project` 是作品的引用（id、短名）或目录的绝对路径（作品里的子目录算这本作品，见 `findProject`），不为空时键用作品 id；为空时
      * 键用 `cwd`。`session` 不为空时只核对归属并交回它（客户端手里已有句柄）。
      */
     open: {
