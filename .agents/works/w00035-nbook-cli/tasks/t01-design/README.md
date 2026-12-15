@@ -33,3 +33,5 @@ updated: 2026-12-15
 计划草稿 2（Opus，[plan.md](plan.md) 与 [plan/](plan/) 四份，新核实的事实见 [evidences/plan2-facts.txt](evidences/plan2-facts.txt)）已按决定 1–6 改写，交快速审查（一位 Sonnet；外部会话碰会话与工具执行，令牌碰安全边界）。草稿 2 新列的两项待确认在问开发者：macOS 的 PATH；人在终端用 `nbook project` 也落在外部会话上。
 
 设计审查第 1 轮（Sonnet，17 条：重要 9、建议 8，[报告](evidences/design-review-1.txt)、[处理](evidences/design-review-1-disposition.txt)）都成立或部分成立。其中第 1 条：本机令牌挡不住伪造 `Origin` 的本机进程，主会话按处理意见把令牌一片撤出本 Work（改动决定 4，待开发者知悉）。计划草稿 3（Opus，[plan.md](plan.md) 与 [plan/](plan/) 四份，新事实见 [evidences/plan3-facts.txt](evidences/plan3-facts.txt)）已按处理意见改写，先按主会话推荐写进两项未答的待确认（macOS 不做 PATH；终端里的 `nbook` 也落在后台的外部会话上）；交第 2 轮快速审查。
+
+设计审查第 2 轮（Sonnet，12 条加 1 条补充：重要 7、建议 5，[报告](evidences/design-review-2.txt)、[处理](evidences/design-review-2-disposition.txt)）：前 5 条都落在第 1 轮补上的“代次”与“调用号去重”上，按结构问题处理，拿掉这两套机制（外部会话改用 `owner`，去重交给写入层或明确为结果未知），改计划草稿 4。

@@ -1,0 +1,126 @@
+# w00035 t01 计划草稿 3 设计审查第 2 轮（只读）
+
+### 1. 代次的判据“已归档、换过 Profile”读会话头得不到
+- 严重程度：重要；类别：依赖的机制不存在（维度 2）
+- 位置：plan/external.md「外部会话」的 id 条（“只读会话头核对 Profile、项目与 background … 或会话已归档，代次加 1”）；plan3-facts.txt G9
+- 现象：计划让 `open` 撞到 `session-exists` 后读会话头，判“被换过 Profile”和“已归档”。
+- 为什么是问题：`SessionHeader`（packages/nb-harness/src/kernel/api/events.ts:364）只有 format、id、createdAt、profile、project、origin、caller、questions、background、owner、result，没有 `archived`。归档是日志事件 `archived`，折进 `index.json`（kernel/log/index-file.ts:64）。`header.profile` 是建会话时的 Profile；`changeProfile` 写日志事件，不改会话头；`advanceIndex` 也没有更新 `profile` 字段。所以读会话头的 `table.header()`（agent.ts startTask 的写法）既看不出归档，也看不出事后换过 Profile。要看出这两件事得打开会话（读快照）或读索引（`page({ids})` 按 id 取摘要，sessions.md 输出 34，含归档的；摘要里的 profile 也是建时的）。
+- 如何核实：读 events.ts:364-385、index-file.ts:20-70，对照 agent.ts:395-430 `startTask` 里只比三项（profile、project、background）。
+- 建议改法：
+  1) 删“换过 Profile → 换代”这一支：外部调用不看会话当前的 Profile（`ToolSessionContext.profile` 写死 `nbook.agent.external`），换了也无害；`--session` 的“须是外部 Profile”改比会话头的 `profile`，并写明是建时的 Profile。
+  2) 归档用 `page({ids:[id]})` 的 `archived` 判，不打开会话；或干脆不因归档换代（归档的后台会话在 `open` 时先 `archive:false` 再复用），省掉代次整套机制，`fresh` 另给不依赖代次的做法。
+  3) 验收映射补“归档后 open 得新 id/复用”两例。
+
+### 2. 代次递增不是比较后交换：并发 `open`、`fresh` 重发会各加一次，留下孤儿会话
+- 严重程度：重要；类别：并发（维度 4）
+- 位置：plan/external.md「外部会话」的 id 条与「代次」条（“进程内按 id 串行 open”“`fresh` 就是代次加 1”）；验收映射“同一键并发 20 次 open 得到同一个 id”
+- 现象：串行的键是 id，而 id 里含代次。A、B 同时读到代次 0，都算出 id_0，在 id_0 上排队；A 发现不合用，写代次 1、建 id_1；B 轮到后同样发现 id_0 不合用，“代次加 1”若是读改写就写成 2、建 id_2。A 得 id_1，B 得 id_2：同一个键两个会话，id_1 成孤儿。`fresh: true` 同理：`open` 是写方法，链路断开得 `unknown-outcome`（plugin-channel.md 输出 4），命令行重试一次就再加一代。
+- 为什么是问题：验收只测“首次并发 20 次”，不覆盖换代路径；“同一键并发得同一个 id”的承诺在换代时失效。另外计划没写：`generations.json` 解析失败或丢了（记录没有即 0）会回到 id_0，需要连着加几代才追到现存的会话，是一步还是循环没写；“加锁替换”是什么锁没写（服务端只有一个进程，要的是进程内互斥，不是文件锁）。
+- 如何核实：写两个并发 `open` 的探针，先让 id_0 不合用，数 `agent/sessions/` 下新增会话数。
+- 建议改法：按“键的哈希”（不含代次）串行整个 open，临界区里读代次、判、加、建；`fresh` 带上客户端看到的代次（`fresh: {from: g}`），服务端当前代次已大于 g 就不再加；加代次循环到建成或撞到合用的会话为止（设上限，如 8），文件损坏当 0 并记诊断。
+- 另：`client` 与键用 `|` 拼接再哈希，`--client` 是自由文本，`a|b`+`c` 与 `a`+`b|c` 同哈希；改成 JSON 数组或带长度前缀。
+
+### 3. “同一调用号重发得到同一个结果”与 `unknown-outcome` 互相打结：进行中的记录没人结算
+- 严重程度：重要；类别：合同/失败路径（维度 3、4）
+- 位置：plan/external.md「外部调用」第 2 步、第 8 步、「命令行」调用号与重发条；Skill 正文要点（“断线拿到 unknown-outcome 时用同一个 --call-id 重发”）
+- 现象：第 2 步：记录是“进行中”而在途表里没有（服务端在执行中退出过）→ `unknown-outcome`，不重做。命令行的提示却写“用 `--call-id <它>` 重发会得到同一个结果，不会再执行一次”，Skill 也让 Agent 这样做。
+- 为什么是问题：没有任何路径把“进行中”的记录改成已结算，重发永远得 `unknown-outcome`，Agent 只会循环；用户唯一出路是换新调用号，那就真的可能重复执行（非 canon、剧情的工具没有写入幂等键，如 `project_create`、`project_add`、`fix`）。读工具（`effect: read`）也被同样拒绝，其实重做无副作用。`--timeout` 到点取消后同理：被取消的结果记成最终记录，之后同号重发永远拿到“已取消”，不会重新执行。
+- 如何核实：读 external.md 第 2、8、11 步，找“进行中 → 其它状态”的转移，只有“结算”一条，且只发生在本进程执行完时。
+- 建议改法：(a) 读工具（固定 `read` 的声明，或按参数算出 `read`）不写记录、重发即重做；(b) 写工具的 `unknown-outcome` 附一个明确的人工出口：`nbook tool call --call-id <号> --assume-not-executed`（或 `nbook tool resolve <号>`），由 Agent 先读状态确认后清掉记录；(c) 提示语与 Skill 把“重发”只限于“链路断开但服务端没重启”的情形（在途表里还有），其余按 (b)；(d) 取消的调用记成 `cancelled`、允许同号重发时重做（参数相同）。
+
+### 4. 重发拿到的结果比第一次短；调用记录的寿命按条数，读调用会把写调用的去重记录挤掉，产物不回收
+- 严重程度：重要；类别：合同、资源释放（维度 3、4）
+- 位置：plan/external.md「外部调用」第 10 步（512 KiB 上限）与「调用记录」条（64 KiB、1000 条、删最早 100 个）；plan.md 关键设计第 2 节
+- 现象：(a) 一次调用结果在 64 KiB 到 512 KiB 之间时，第一次交回的 `text` 是全文；记录里只存 64 KiB 加产物地址，重发交回“记录里的这份”，比第一次短。计划写了“Spec 写明”，但重发恰是链路断开后最需要完整结果的时刻，“同一结果”的头条承诺就不成立。(b) 记录上限是 1000 条，淘汰按 `at`，不分读写。一个循环 `canon_read` 的外部 Agent 几分钟就写满 1000 条，把写调用的去重记录全挤掉，去重寿命成了“最近 1000 次调用”，而不是时间。(c) 每次调用（含只读）经文件服务写两次（建“进行中”、整文件替换），每次都产生文件事件推给订阅了 `sessions://` 的界面，再加每次 `hold`/`dispose` 全部包装；第 3 步已列“量耗时”，但没把记录也列进去。(d) 结算时超 64 KiB 的全文存成产物，淘汰记录文件不删产物，`artifacts/` 没有上限，同一个大结果在第 10 步和记录里可能各存一份。
+- 如何核实：算：每次 `canon_read` 约 100 KiB 的结果，1000 条记录对应约 100 MB 产物，且删除记录后产物仍在。
+- 建议改法：记录里保存与第一次交回的相同的内容（≤512 KiB 直接存，超了存产物、记录与返回一致）；只读调用不写记录；写调用的记录单独计数（如 200 条）加时间（如 7 天）双限，淘汰时同时删它引用的产物（产物按 `callId` 命名，不用 uuid）；或第一次交回就把截断阈值取成与记录相同，让两次结果完全一致。
+
+### 5. `callId` 在服务端没有格式校验：进路径、进 invocation，`argsHash` 也不含工具名
+- 严重程度：重要；类别：边界/异常输入（维度 4）
+- 位置：plan/external.md「外部调用」第 2、9 步与「调用记录」条；命令行 `--call-id <UUID>`
+- 现象：`callId` 来自用户可传的 `--call-id`，服务端把它拼成 `sessions://<会话>/home/external/calls/<callId>.json`，也当 `ToolContext.invocation` 与 canon 的幂等键 `agent:<会话>:<invocation>`（canon/backend/agent-tools.ts:297）。计划只写“UUID”，没有说服务端校验。
+- 为什么是问题：(1) 含 `/`、`..`、`:`（NTFS 数据流）、结尾的点与空格、8.3 形态的 id 都能进文件名，host-written 的名字判断（`isHostWritten`）是给 Agent 写入用的，宿主这边的写不过它；(2) Windows 与 macOS 大小写不敏感，`ABC` 与 `abc` 是同一文件，但内存里的在途表按字符串区分，两条互相覆盖；(3) 内核规定 `invocation` 全局唯一（harness/runtime.md 输出 87，tool.ts:110），而这里换成客户端值：同一 `callId` 用在两个会话时 `invocation` 相同，凡是只用 `invocation` 做键的地方（不含会话的）会撞，计划没有列过一遍；(4) 参数相同的判断只用 `argsHash`，同一调用号换成另一个工具、参数恰好相同（如两个都是 `{}`）时会交回前一个工具的结果，应得 `call-id-conflict`。
+- 如何核实：grep `invocation` 的使用点（tools.ts:356 的 `live` 按包装隔离，resources.ts:63 带会话前缀，canon 带会话前缀；jobs 按 invocation 关联但开放工具不起任务）；其余未列全。
+- 建议改法：服务端强校验 `^[0-9a-f]{8}-…$` 小写 UUID（不符得 `invalid-call-id`，命令行用法错误由客户端先判）；`argsHash` 对 `{tool, args}` 算；`invocation` 取 `ext:<会话>:<callId>` 之类带前缀的串，避免与内核生成的混淆。
+
+### 6. `exclusive` 的“进程内队列串行”与内核语义不同
+- 严重程度：建议；类别：与既有约定不一致（维度 1）
+- 位置：plan/external.md 第 8 步（“exclusive … 经一条进程内队列串行，shared 的并行”）；plan3-facts G24；harness/runtime.md 输出 17
+- 现象：内核的 `exclusive` 是对同一批里 `shared` 的排他：它等在途 shared 结束、独占执行，排在它后面的 shared 不插队（invoke.test.ts 输出 98 的用例）。计划只写“exclusive 之间串行”，没有说与 `shared` 的关系。
+- 为什么是问题：一个声明 `exclusive` 的工具（要求执行时没有别的工具在改同一份状态）会与同会话里的 `shared` 调用并行跑。外部会话由同一作品里的多个客户端共用，并发比内核一批里的并发更常见。
+- 建议改法：外部会话上实现成读写锁：`shared` 持读、`exclusive` 持写，先到先排，排队的 exclusive 被取消时出队；验收映射“exclusive 串行”补一例 exclusive 与 shared 交叠。
+
+### 7. 桌面更新与 `nbook` 共享锁：机制成立，但推迟没有出口、文案与 Spec 矛盾、取不到锁的异常没写
+- 严重程度：重要；类别：跨进程、用户可见行为（维度 2、4）
+- 位置：plan.md 第 7 节与待确认 1；plan/desktop-path.md「终端里的 nbook 与桌面更新」
+- 核实结果（成立的部分）：壳的“在用”就是通道根 `nbook-install.lock` 上的 nb-flock 共享锁（update-install.ts:5-13、`acquireInstallUse`、`tryLock(…, {shared: true})`）；nb-flock 的 Windows 实现是 `CreateFileW`（允许别人读写删）加 `LockFileEx`，不带 `LOCKFILE_EXCLUSIVE_LOCK` 即共享，共享之间不排斥、与独占互斥，锁跟句柄走，进程怎么结束都释放（nb-flock/src/index.ts）；句柄不可继承，子进程不会带着锁活下来。所以“壳崩溃留下锁”不是问题。`nbook start` 的父进程与 `--serve-child` 子进程都经 main.ts，各持一把共享锁，父进程被杀、子进程读到标准输入结束后退出，也没有无锁的残留进程。
+- 现象/问题：
+  1) 推迟无限期且无提示：Claude Code 开着 `nbook mcp` 一整天，壳每次启动都取不到独占，只写日志。用户在 Spec 输出 6 看到的通知是“已下载，下次打开 NeuroBook 时安装”，这句成了假话，且没有任何一处会再提示。待确认 1 的 B 方案（要“能被认出的标记”）其实不用另写标记：让 `nbook` 在另一个文件 `nbook-cli-use.lock` 上取共享锁，壳取独占失败后再对它试一次独占，就能区分“别的壳在用”与“终端里的 nbook 在用”，用一条通知说明原因，成本约 20 行。
+  2) `tryLock` 在锁文件打不开（权限、杀毒软件占用）时抛错，计划只写了 `null` 的分支。`nbook` 此时应当继续运行并写标准错误警告，不能因为登记不成而不能用，也不能误报 `desktop-updating`。
+  3) 壳持独占的窗口是“从取到独占到进程被结束”，包括 `state.write` 与 `apply()` 的几秒到几十秒；Claude Code 在这几秒调 `nbook` 得到 `desktop-updating`，Skill 正文要写明“稍后重试”，并且 `--version`、`--help` 也受影响（计划已写“简单起见”）。
+  4) 判据要求“锁文件已存在”才取锁：壳第一次运行前不存在，之后永远存在，没问题；但判据依赖 `app\bin\bun.exe` 与 `app\Resources\app\neurobook\server\nbook.js` 的布局（F7 标“推断”），验收清单未列。
+- 对待确认 1 的判断：推荐 A 加上述第 1 点的小改动（单独的锁文件加一条通知），不要纯 A。
+
+### 8. 作品检查：“已登记”由命令行自己判，范围与离线的短名解析没定，验收里的“规则拒绝 fix”对外部调用不成立
+- 严重程度：重要（第 1、2 点），建议（第 3 点）；类别：边界、与已定设计一致（维度 1、4）
+- 位置：plan/projects.md「别名」与「检查」两节；plan.md 第 3、5 节；验收映射 S4、S5
+- 现象/问题：
+  1) 在线时 `project check <目录>`：命令行要先判这个目录“已登记”（走工具）还是“未登记”（进程内检查、插件检查 `skipped`）。判法没写：用 `list` 调一次服务端，还是读登记表？目录写法与登记路径可以差大小写（Windows）、符号链接、8.3 短名、尾部分隔符，命令行与服务端比较规则不同时，已登记的作品被判成未登记，结果静默变少（插件检查 `skipped`）且无提示。应让服务端判：`project_info`/`project_check` 的 `project` 参数接受路径，服务端按登记表解析；服务端说“未登记”才走进程内。
+  2) “已登记作品里的目录”（子目录）传 `project` 走工具时，范围是整本书还是这个子目录没有写；`--fix` 同样。离线的进程内检查则只查这个目录。同一参数在线、离线查的范围不同。
+  3) 离线时 `nbook project check <短名或 id>`：命令行要靠登记表把短名解析成路径，计划把“登记表能否在服务端不在时只读打开”留给实施时核对（projects.md「检查」末段）。这是 README 决定 2 里 `check` “可以离线”的核心路径，应在设计里定下来（读登记表与服务端写它之间是否原子替换，runtime.cli 输出 10 已有先例）。
+  4) projects.md 说“用户写的‘拒绝改某本书’规则因此挡得住 fix”，S5 验收也写“用户规则拒绝这本书时 fix 被拒”。外部调用经 `admitExternal` 恒放行，不走内核的规则链（README 决定 9：不按用户在 NeuroBook 里设的审批规则判），所以这条只对内部会话成立，`nbook project fix`（外部的主路径）不受规则约束。验收要拆成“内部会话被拒”“外部调用不判，记已知缺口”。
+- 如何核实：读 projects.md「别名」「检查」，对照 external.md 第 7 步。
+- 对“主创 optional 之后 bot 能不能新建作品”：不是问题，见“未发现问题的方面”。
+
+### 9. Windows：JSON 参数的引号是外部 Agent 的头号失败，计划只给了 `--args-file`，没有写进 Skill 与错误提示
+- 严重程度：建议；类别：别扭与反常（维度 7）
+- 位置：plan/external.md「命令行」`tool call <工具> [<JSON>]`；Skill 正文要点；plan/desktop-path.md（只做 Windows 的 PATH）
+- 现象：Claude Code 的 PowerShell 工具（Windows PowerShell 5.1）把原生命令参数里的内层双引号吞掉：`nbook tool call canon_write '{"a":1}'` 到 Bun 里变成 `{a:1}`；cmd 里要写 `"{\"a\":1}"`；Git Bash 经 `exec … "$@"` 反而正常。计划把 PATH 只做 Windows，这正是第一版唯一的平台。
+- 为什么是问题：失败信息是“参数不是合法 JSON，退出码 2”，Agent 会反复改引号。
+- 建议改法：Skill 把 `--args-file -`（标准输入）或写文件作为 Windows 上的缺省写法并给两行例子；`usage` 错误在 JSON 解析失败且内容形如 `{key:` 时提示“PowerShell 吞了引号，改用 `--args-file -`”；`tool describe` 的示例直接输出 `--args-file` 形式。另：`nbook.cmd` 的换行写成 CRLF（cmd-shim 同），`nbook` 的 sh 脚本写 LF，计划的单测只查“只含 ASCII”，补一条换行断言；壳启动时核对“内容不同才写”，若此时某个 `nbook.cmd` 正在运行（cmd 按行读批处理），改名换上会因占用失败或让运行中的批处理读到错位，写失败只记诊断，下次启动再试。
+
+### 10. 写 `Path` 的失败没有可见反馈；PowerShell 输出编码与 BOM 没写
+- 严重程度：建议；类别：失败路径（维度 4）
+- 位置：plan/desktop-path.md「写当前用户的 Path」第 1、3、4 步与“结果”
+- 现象/问题：
+  1) 读到的原文经 stdout 以 JSON 交回：用户 Path 里常有中文用户名目录。同目录的 `desktop-shortcut.ts:18` 已设 `[Console]::OutputEncoding = [Text.UTF8Encoding]::new()`，这一条脚本也要有，并用中文段落做一例单测；`UTF8Encoding::new()` 默认带 BOM，JSON.parse 前要去掉 U+FEFF（快捷方式端口只比较固定字样，没暴露这个问题）。漏掉时的后果是读到的原文与重读的不等，永远 `changed`，3 次后放弃，开关开着却从没写成。
+  2) 3 次仍 `changed`、写失败、广播超时都“只记诊断”：设置页开着开关、终端里却没有 `nbook`，用户没有任何线索。设置项应带一个状态（已写入/需重开终端/写失败：原因），或失败时发一条工作台通知。
+  3) 20 秒超时杀 PowerShell 可能发生在“已 SetValue、未广播”之间，结果记成失败，实际已写；下次启动 `present` 才纠正，说明里写一句即可。
+  4) 比较“等价”只处理大小写、引号、末尾 `\`；`/` 与 `\`、`..` 段、8.3 短名不处理，已有同一目录的另一种写法时会追加重复项，无害，写进已知限制。
+
+### 11. Spec 改动清单不完整；外部会话没有回收
+- 严重程度：建议；类别：遗漏、验收映射（维度 4、6）
+- 位置：plan.md「Spec 与文档改动」「验收映射」
+- 缺项：
+  1) runtime.cli 失败码清单漏了 `unknown-outcome`（客户端自己产生，Skill 依赖它）、`project-required`、`project-not-found`（工具码，在 projects 的 `errors` 里，但命令行表也要列）、`invalid-call-id`（若采纳第 5 条）；`no-instance` 的现有条目写“`restart` 时”，要放宽到所有要实例的命令；`instance-unresponsive` 的补救是“结束那个进程后再启动”，对外部 Agent 要换成“重试或请用户看一下 NeuroBook”。
+  2) 连接层的失败映射没写：安全模式（`--safe-mode` 时插件不加载）、`nbook.agent` 被禁用或激活失败时 `nbook.agent/external` 得 `not-provided`、`unavailable`、`denied`、`timeout`、`provider-error`，命令行各自用什么码、什么提示。
+  3) resources.md 的权限表第 59 行写“`home/attachments/`、`home/artifacts/` 除外”，已漏掉 `jobs/`，晋升时顺手补；`HOST_WRITTEN` 的测试清单要覆盖 `External`、`EXTERNA~1`、`external:x` 三种变体（计划只写“大小写、短名变体”）。
+  4) 新设置项 `nbook.agent/externalCalls` 要登记到设置页的 Spec 与文案键；计划只写进 agent.external。
+  5) 验收映射没有：换代的各路径（归档、并发、`fresh`）、`call-id-conflict`、`call-id` 格式校验、记录淘汰与产物回收、`--args-file -`、`--timeout`、`desktop-updating` 以外的取锁异常、命令行区分已登记/未登记的判法。
+- 回收：外部会话按（客户端、工作目录）建，不在作品里时每个临时目录一个后台会话，没有清理，也不出现在默认列表里，用户不知道它们在。至少在 `nbook session` 或设置页给一个“清理外部会话”的入口，或空闲超过 N 天且无记录的自动归档（归档用的是 `archive`，后台会话允许）。
+
+### 12. 与开发者已定决定 3 的差别没有单列
+- 严重程度：建议；类别：与已定设计一致（维度 1）
+- 位置：plan.md 第 7 节“缺省关”；Task README 决定 3（“缺省开”）
+- 现象：决定 3 写“缺省开”。计划因处理 12(a) 改成设置项缺省关、向导初值开，跳过向导的用户是关。Context 只把“决定 4 撤出”标为待开发者知悉，缺省值的变化没有。
+- 建议：Context 加一条：“决定 3 的缺省开，改为：新装经向导为开，升级与跳过向导为关，理由见处理 12(a)”，让开发者一并知悉。
+
+### 1 补充. 更省的改法：外部会话用 `owner`
+- 严重程度：建议（改法）；位置：同第 1 条
+- bots 的主对话用 `owner: {plugin, id}` 建会话（bots/main-conversation.md 输出 3、sessions.md 输出 25、26）：有归属的会话 `archive`、`changeProfile`、`rewind` 得 `owned-session`，`list` 与“开着的对话”都不列，fork 不继承。外部会话若以 `owner: {plugin: "nbook.agent", id: "external"}` 建，则“被换过 Profile、已归档”两种情形根本不会出现，第 1、2 条的代次机制整套可以不要（`fresh` 另作处理，如追加随机后缀的新键），也不用靠 `background: true` 去藏会话。代价：用户无法在界面里归档或删它们（用一个“清理外部会话”的入口替代，见第 11 条）；核实 `agentKey.create` 对 `nbook.agent` 自己带 `owner` 是否放行（sessions.md 输出 25 写“插件建会话时给 caller 是会话的得 not-allowed”，owner 的限制要读输出 23–25）。
+
+### 未发现问题的方面
+- 共享锁的机制：壳已用的 nb-flock 共享锁在 Windows 上确是 `LockFileEx` 共享模式，`nbook` 取共享锁、壳取独占互斥成立；句柄不可继承，壳崩溃与 `nbook start` 的父子进程都不会留下残余的锁（见第 7 条）。
+- 第 5 点“只进主创 optional 后 bot 主对话能否新建作品”：能。`nbook.bots` 的 `companion` 与 `general` 两个岗位 Profile 的工具都是 `MAIN_PROFILE_TOOLS`（bots/backend/profile.ts:14、general-profile.ts:35,87），`optional` 里的工具缺省装上（contributions.md 输出 4），`create` 不要求会话有作品。用户自建、没写工具表的 Profile 看不到，与计划一致；README 决定 1 的用途例子成立。新增三个工具会让所有已有的主创、bot 会话的工具集在下一次请求起变，缓存前缀失效一次，可接受，但值得在 CHANGELOG 里提一句。
+- `AgentTools.create`、`forSession` 的结构、`argumentProblems`/`effectOf`/`normalizeResult` 经 `./kernel/helpers` 导出、`CreateSessionOptions.id`/`background`、`HOST_WRITTEN` 的单一名单、`MAIN_PROFILE_TOOLS` 的位置，都与 plan3-facts 所述相符。
+- 启动脚本的 cmd-shim 写法：`endLocal` 之后变量仍可展开（整行已先展开）与 npm cmd-shim 一致，没有发现问题。
+- 与桌面快捷方式的 PowerShell 端口写法（`-EncodedCommand`、环境变量传参、固定脚本）一致。
+
+### 对计划末尾待确认项的判断
+1. 终端里的 `nbook` 开着时桌面更新推迟：A 可行，但要补第 7 条的两点（单独的锁文件让壳能说明原因、取锁抛错时继续运行）；纯 A 会让 MCP 桥常驻的用户永远收不到更新，且与 Spec 输出 6 的通知文案矛盾。
+2. （Context 里的）macOS 不做 PATH：同意；顺带在决定 3 的差别里写明（第 12 条）。
+3. （Context 里的）终端里 `nbook project …` 也落在后台外部会话上：同意，但要给回收入口（第 11 条）；若采纳第 1 条补充的 `owner` 方案，`nbook session` 打印的地址在界面里打开仍应可读。
+
+### 统计
+- 条数：12 条加 1 条补充改法。重要 7（第 1、2、3、4、5、7、8），建议 5（第 6、9、10、11、12）。阻断 0。
+- 有效发现编号：1、1补充、2、3、4、5、6、7、8、9、10、11、12
