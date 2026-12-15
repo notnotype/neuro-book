@@ -91,6 +91,14 @@ function program(): Command {
             const {restart} = await import("./restart");
             await restart({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)}, {yes: options.yes === true});
         });
+    nbook
+        .command("status")
+        .description("报告状态根上有没有运行中的实例（不要求实例在运行）：地址、版本、种类与状态")
+        .action(async (_options: unknown, command: Command) => {
+            const globals = command.optsWithGlobals<GlobalOptions>();
+            const {status} = await import("./status");
+            await status({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)});
+        });
     const plugin = nbook.command("plugin").description("管理第三方插件：只写登记表，重启服务后生效");
     const pluginContext = (command: Command): PluginContext => {
         const globals = command.optsWithGlobals<GlobalOptions>();

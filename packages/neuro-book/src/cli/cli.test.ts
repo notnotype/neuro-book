@@ -838,6 +838,61 @@ describe("nbook restart（真实进程，cli.md 输出 15，场景 11）", () =>
     }, 90_000);
 });
 
+describe("nbook status（真实进程）", () => {
+    it("没有实例：running 为 false、以 0 退出，不建状态根；文本模式说明怎么启动", async () => {
+        const root = nextRoot();
+        expect(await json(["status", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, running: false, stateRoot: root}});
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+        const text = await runText(["status", "--state-root", root]);
+        expect(text.exit).toBe(0);
+        expect(text.stdout).toContain("nbook start");
+    }, 30_000);
+
+    it("实例在运行：报告 pid、版本、种类、状态与两个地址，不写警告", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        const reported = await json(["status", "--state-root", root]);
+        expect(reported).toMatchObject({exit: 0, result: {ok: true, running: true, instance: {pid: started.pid, version: PRODUCT_VERSION, kind: "product", status: "ready", url: started.url}}});
+        expect(typeof (reported.result.instance as {rpcUrl: unknown}).rpcUrl).toBe("string");
+        expect(reported.result).not.toHaveProperty("warnings");
+        expect(reported.stderr).toBe("");
+        const text = await runText(["status", "--state-root", root]);
+        expect(text).toMatchObject({exit: 0});
+        expect(text.stdout).toContain(started.url as string);
+        server.signal("SIGINT");
+        expect(await server.exit).toBe(0);
+    }, 60_000);
+
+    it("版本与实例不同：仍以 0 退出，标准错误警告，结果对象带 warnings", async () => {
+        const root = nextRoot();
+        const claimed = await claimNeuroBook({stateRoot: root, kind: "product", version: "9.9.9", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            claimed.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            const reported = await json(["status", "--state-root", root]);
+            expect(reported).toMatchObject({exit: 0, result: {ok: true, running: true, instance: {version: "9.9.9"}, warnings: [{code: "version-differs", running: "9.9.9", installed: PRODUCT_VERSION}]}});
+            expect(reported.stderr).toContain("9.9.9");
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 30_000);
+
+    it("正在停止、开发服务的实例照常报告它们的状态与种类（不当作失败）", async () => {
+        const root = nextRoot();
+        const claimed = await claimNeuroBook({stateRoot: root, kind: "development", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            claimed.claim.publish({url: null, rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            expect(await json(["status", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, running: true, instance: {kind: "development", status: "ready", url: null}}});
+            claimed.claim.stopping();
+            expect(await json(["status", "--state-root", root])).toMatchObject({exit: 0, result: {running: true, instance: {status: "stopping"}}});
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 30_000);
+});
+
 describe("nbook skill init（真实进程）", () => {
     it("skills.md 输出 22：先打出计划；非交互又没给 --yes 时以 2 退出、码 confirmation-required；加 --yes 装好、写下标记；只写名字也认；没有这个 Skill 得 skill-not-found", async () => {
         const root = nextRoot();
