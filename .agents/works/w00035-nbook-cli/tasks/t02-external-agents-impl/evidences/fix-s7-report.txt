@@ -1,0 +1,64 @@
+== w00035 t01 S7 实现审查处理报告（worktree .worktree/w00035-t01-s7，分支 w00035-t01/s7）==
+提交（两个，在 d14071092 之上）
+  0b6a59f6f fix(desktop): 向导终端开关的显示与写入同值，失败通知详情可复制，推迟通知常驻（前端审查）
+  39407b50a fix(desktop): PowerShell 失败原因只取 stderr，写 Path 前先编译广播，已有时补广播（后端审查）
+
+逐条
+前端 1 显示与写入不一致：first-run.ts 新增 terminalValue()（pending ?? (terminalCommitted ? 配置值 : true)），view 的显示与 commitDesktopStep 的写入都用它。
+   写失败不再丢 pending、不再置 terminalCommitted：用户点的值仍显示，重试写同一个值；只有写成功才清 pending 并置 terminalCommitted。
+   first-run.test.ts：原“写失败显示配置里的值 false”那条（把错误行为当期望）改成“点了关、失败后仍显示关、重试写关”；新增“没点时失败仍显示初值开、重试写开”“关、下一步、上一步、再下一步：writes 为 [false,false]，设置为 false”。
+前端 2 重开向导：open(firstLaunch)，只有记录缺失触发的首次出现 terminalCommitted=false（初值开）；show()（命令重开）terminalCommitted=true，显示并写回当前设置值。
+   新增用例：设置为 false 时 show()，显示关，一路下一步后设置仍为 false、writes 里没有 true。
+前端 3 总是列出：不改库。设置项说明第一句改成“只在 Windows 的安装版、用缺省的数据目录时生效。”（en-US 同：“Only takes effect in the Windows installed app with the default data folder.”）。
+   e2e/desktop-settings.e2e.ts 的“桌面里有桌面窗口分区”用例里加：点开该分区，data-settings-row="nbook.desktop/terminalCommand" 可见、开关缺省关、说明含“只在 Windows 的安装版”。
+前端 4 失败通知：正文只写“可以把详情里的目录手动加进 PATH，改用 npm 装的 nbook，或在设置里关掉“在终端里使用 nbook”。”（英文对应）；desktop-updates.ts 传 detail = 目录 + 换行 + 原因（不翻译、可复制）。
+   desktop-updates.test.ts 改断言：正文键无参数，detail 为“目录\n原因”。
+前端 5 推迟通知：terminal 为真时 tone warning、sticky true（沿用 downloaded 的标题）；没被占着的 downloaded 仍是 success、非常驻（测试里两种都断言）。
+   英文改为 “The nbook command in a terminal is still running, so the update is not installed. Close that terminal, then reopen NeuroBook.” 托盘版 “…Close that terminal, then quit NeuroBook from the system tray and open it again.”；中文同步为“还在运行，更新没有安装。关掉它，再重新打开 NeuroBook 即可安装。”及托盘版。
+前端 6 不改：commitDesktopStep 的注释写明“按下一步就是确认这一步，之后立刻按 Esc 写入仍会完成，是预期”。
+后端 1 原因含整条命令行：三条脚本移到新文件 src/desktop/terminal-command-scripts.ts；端口的 runPowerShell 不再用 error.message，原因由 powershellFailureReason 算：
+   中止为 aborted，超时为 “killed after 20 seconds”，否则 “exit code N: <stderr 第一行，至多 500 字符>”。shell.ts 的 noticeTerminalCommandFailed 对原因改为保留尾部 slice(-900)，目录保留开头。
+   （desktop-shortcut.ts 同写法只进日志，没动。）
+后端 2 写入后广播前被杀：WRITE_SCRIPT 里 Add-Type 挪到 SetValue 之前（编译失败时什么也没写）；Path 已有本目录（present）时核心 editPath 调端口新增的 broadcast()（新脚本 BROADCAST_SCRIPT，幂等），
+   广播超时记 present-broadcast-timeout、失败记 broadcast-failed，两者都不发失败通知（Path 本身是对的）。remove 时没有这一段不广播。
+   新增单测：脚本结构（Add-Type 早于 SetValue 早于广播；changed 早于 SetValue；广播脚本不含 SetValue）；present 分支不写但广播一次；广播超时与失败只记诊断。
+后端 3 CLIXML：三条脚本整段包 try/catch，catch 里 [Console]::Error.WriteLine($_.Exception.Message) 后 exit 1；$ProgressPreference='SilentlyContinue'；powershellFailureReason 对仍是 CLIXML 的 stderr 取 <S S="Error"> 文字并还原 _x000D_ 与实体。需真机验证（清单 12）。
+后端 4 短名与重定向：launcherScripts 增加可选 resolve，比较前对 LOCALAPPDATA 与通道根各调一次；端口文件新增 realPathOr（fs.realpathSync.native，取不到原样返回），desktop/src/bun/index.ts 传入。
+   单测：短名与长名下不传 resolve 得 null，传 resolve 得脚本。通知文字已提到可在设置里关掉；“仍算不出时只通知一次”按每次运行一次（原有的 failureNotified），没有跨启动的记忆（那要持久化状态，边角，记为已知限制）。
+
+变异检查（提交后，已用 git checkout 复原）
+  1 把 commitDesktopStep 的写入取值改回 pending ?? true（显示与写入分开）：first-run.test.ts 2 条失败（“来回切步”“重开向导”相关两条中的“关、下一步、上一步、再下一步”与“从命令重开”）。结果 27 pass 2 fail，复原后 29 pass。
+  2 把 show() 的 open(false) 改成 open(true)：“从命令重开”1 条失败（28 pass 1 fail），复原。
+
+验证（worktree packages/neuro-book，负载 9 到 26）
+  bun test src/desktop src/plugins/desktop src/web/host src/shared/desktop-bridge.test.ts：首次 exit 1（421 pass 11 fail，全部是 src/web/host 的 close-query、window-catalogs、window.test 的 5 秒超时，负载 20 以上）；
+     三个文件单独重跑 exit 0（55 pass）。我改动的 terminal-command.test.ts 36 pass、first-run.test.ts 29 pass、desktop-updates.test.ts 14 pass。
+  vitest run src/plugins/desktop src/web/host：exit 0（6 文件 58 pass，含 FirstRunWizard.dom.test.ts）。
+  tsc-native --noEmit exit 0（首次发现 terminal-command.test.ts 的 settled 返回 Promise<true> 不匹配 Promise<void>，已改成 async 包一层）；vue-tsc web exit 0；vue-tsc browser-test exit 0（均带 NODE_OPTIONS=--max-old-space-size=6144）。
+  bun run governance:check exit 0（failures 与 warnings 为空）。
+  e2e（先 build:server、build:web、build:e2e 全部 exit 0；负载 10）：playwright test -c e2e/playwright.config.ts e2e/desktop-first-run.e2e.ts e2e/desktop-settings.e2e.ts exit 0，14 passed（含新加的设置窗口行断言）。
+  英文 390 宽：通知与设置说明都是自动折行的正文，不再含长路径；没有为它们另开 Lab 截图（未实测，从组件结构判断），向导本身这次没改版式。
+  后台进程：没有留下（构建与 e2e 均已结束）。
+
+== Windows 真机核对清单（更新后全文；本机 Linux 没有跑过 PowerShell 与注册表，下列都未验；5、6 条之外的 12、13 为本次新增，9、11 已按新行为改写）==
+  1 装正式安装包（标识 io.github.notnotype.neurobook，缺省状态根），首次向导“桌面”一步有“在终端里输入 nbook 就能用”，初值开；点下一步后
+    %LOCALAPPDATA%\<缺省状态根>\bin 下出现 nbook.cmd 与 nbook；注册表 HKCU\Environment 的 Path 末尾多一段 bin 目录，值类型不变
+    （reg query HKCU\Environment /v Path，原来是 REG_EXPAND_SZ 的仍是，原有 %变量% 没被展开）。
+  2 新开 cmd、PowerShell、Git Bash：nbook --version 与桌面版版本一致；已开着的终端不要求刷新，但新开的要有（核对 WM_SETTINGCHANGE 广播，不重登录）。
+  3 cmd 里 nbook start，按 Ctrl-C：不出现“终止批处理操作吗(Y/N)”。
+  4 中文用户名的机器：nbook.cmd 是纯 ASCII，路径写成 %LOCALAPPDATA% 相对形式，nbook 能运行。
+  5 Git Bash：nbook 脚本里的 $LOCALAPPDATA 与正斜杠路径能被 exec；若不行看是否要改成 cygpath。
+  6 测试标识（.t11test 等）的包：设置开了也不写 Path、不写脚本，也不删正式包的（日志有 desktop.terminal-command.skipped）。
+  7 设置关掉：Path 末段与两个脚本都去掉，别的段原样；再打开能放回。
+  8 更新推迟：终端开着 nbook start，壳下载完新版再重启壳：不安装、弹常驻的提醒色通知“终端里的 nbook 还在运行，更新没有安装。关掉它，再重新打开 NeuroBook 即可安装。”（每次推迟的启动一条，关掉前不自动消失）；
+    关掉终端再打开 NeuroBook 能换上。终端 nbook 在更新中途启动：输出 desktop-updating、退出码 1。
+  9 Path 写失败（例如把 Path 值改成只读权限或超长）：工作台出一条警告通知“没能把 nbook 放上 PATH”，正文是可做的事；点“详情”能选中复制 bin 目录（第一行）与原因（第二行，英文原文，不含 -EncodedCommand 命令行）。
+  10 安装布局假设：<通道根>\app\bin\bun.exe 与 <通道根>\app\Resources\app\neurobook\server\nbook.js；CLI 的桌面判据依赖前者与 <通道根>\nbook-install.lock 存在。
+  11 PowerShell 脚本本身（terminal-command-scripts.ts 的 READ_SCRIPT/WRITE_SCRIPT/BROADCAST_SCRIPT，-EncodedCommand，参数走环境变量）：ConvertTo-Json 输出、空环境变量处理、
+     Add-Type 的 here-string（现在在 try 块里、且先于 SetValue）与 SendMessageTimeout 5 秒超时在真机上都要跑一遍；超时只记 written-broadcast-timeout 不算失败；
+     Path 已含本目录时启动会多起一个 BROADCAST 脚本的 PowerShell（日志 desktop.terminal-command.present），新开的终端立即能找到 nbook。
+  12 【新增】CLIXML：在 WRITE_SCRIPT 的 try 里临时加 throw 'x'（或让 Add-Type 在受限语言模式下失败），确认 stderr 是纯文本一行 x 而不是 #< CLIXML 开头的 XML；
+     通知详情第二行显示 “exit code 1: x”，不含 base64 命令行。再试一种脚本捕获不到的失败（例如把 -EncodedCommand 的内容故意改成语法错误），确认 CLIXML 兜底也能给出可读的一行。
+  13 【新增】8.3 短名与重定向：把用户名为中文或长度超过 8 的账户的 LOCALAPPDATA 环境变量设成短名形式（例如 C:\Users\ZHANGS~1\AppData\Local）后启动壳（或让 LOCALAPPDATA 指向一个目录联接）：
+     设置开着时脚本照常写出、Path 照常加上，不再每次启动弹“没能把 nbook 放上 PATH”；脚本里的路径仍是 %LOCALAPPDATA%\<通道>\app\… 的相对写法并能运行。
+     另试仍算不出的情形（通道根确实不在 LOCALAPPDATA 下）：每次启动一条通知，正文提到可在设置里关掉这一项。
