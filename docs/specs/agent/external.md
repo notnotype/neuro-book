@@ -1,7 +1,7 @@
 ---
 schema: nbook.spec/v1
 kind: behavior
-status: planned
+status: implemented
 capability: agent.external
 owners:
   - nbook.agent
@@ -126,6 +126,19 @@ owners:
 
 Smoke：真实应用在运行时，用 `nbook tool call` 写一条设定、再 `nbook tool call` 读回，核对修订来源。
 
+## 实现合同
+
+- **公开入口**：`nbook/plugins/agent/shared/external`（远程合同 `agentExternalContract`、调用号与会话 id 的格式、结果上限常量、开放判据 `externalProblem`）；命令行经实例认领的 `hello` 以 `tui` 调用方调用，没有别的入口。
+- **owner 与依赖方向**：`nbook.agent` 持有外部会话与 `nbook.agent/external` 的提供方（`backend/external/`：`sessions.ts` 建立与找回会话、`lock.ts` 会话读写锁、`call.ts` 校验与执行、`remote.ts` 合同五个方法的装配）；执行复用同一个工具包装（`AgentTools`）与 nb-harness 的 `kernel/tool-call`，不另写一套。工具声明字段 `external` 由贡献点定义（`agent.contributions`），各开放工具的行为归各自的插件；命令行（`src/cli/external.ts`、`tool.ts`）只依赖合同，不依赖 `nbook.agent` 的内部。
+- **关键不变量**：
+  - 一个外部会话上的工具执行只受 `SessionLock` 约束：`shared` 并行、`exclusive` 独占、先到先得不插队，排队中的取消当场离队（输出 7，`backend/external/lock.test.ts`、`external.test.ts`“会话锁”“到达顺序”）。
+  - 服务端不存结果、不按调用号去重：重发的去重只靠写入层按请求 id `agent:<会话>:<invocation>` 认出（输出 11，`canon/agent-external.test.ts`“同一个调用号重发不重复写入”）。
+  - 同一 (客户端名, 作用域) 总得到同一个会话 id，并发 `open` 只有一个建立（输出 1，`backend/external/sessions.test.ts`、`external.test.ts`“二十个并发的 open”）。
+  - 编码后超过 512 KiB 的结果转成产物，`text` 只留 64 KiB 的头（输出 10，`external.test.ts`“结果超过上限”）。
+
 ## 证据
 
 - 批准依据：[w00035 t01 计划（草稿 5，2026-12 定稿）](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md)与同目录开发者决定。
+- 实现入口：[`call.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external/call.ts)、[`lock.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external/lock.ts)、[`remote.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external/remote.ts)、[`sessions.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external/sessions.ts)、[`external.ts`](../../../packages/neuro-book/src/plugins/agent/shared/external.ts)、[`external.ts`](../../../packages/neuro-book/src/cli/external.ts)、[`tool.ts`](../../../packages/neuro-book/src/cli/tool.ts)
+- 合同测试：[`external.test.ts`](../../../packages/neuro-book/src/plugins/agent/external.test.ts)、[`call.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external/call.test.ts)、[`lock.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external/lock.test.ts)、[`sessions.test.ts`](../../../packages/neuro-book/src/plugins/agent/backend/external/sessions.test.ts)、[`external.test.ts`](../../../packages/neuro-book/src/cli/external.test.ts)、[`agent-external.test.ts`](../../../packages/neuro-book/src/plugins/canon/agent-external.test.ts)
+- Smoke：[`external.test.ts`](../../../packages/neuro-book/src/cli/external.test.ts)（`bun test src/cli/external.test.ts`，真实实例上 `nbook tool call` 写一条设定再读回）、[`agent-external.test.ts`](../../../packages/neuro-book/src/plugins/canon/agent-external.test.ts)

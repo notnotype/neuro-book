@@ -15,8 +15,8 @@ owners:
 
 不承诺：
 
-- 不在后台运行：`nbook start` 在前台运行，终端拥有服务的寿命；要后台常驻只能注册成用户级系统服务（`nbook service …`，输出 25，仅 Linux）（planned）。
-- 没有停止与配置的子命令；查询状态（`status`）与作品管理（`project …`）（planned）见输出 19、23。
+- 不在后台运行：`nbook start` 在前台运行，终端拥有服务的寿命；要后台常驻只能注册成用户级系统服务（`nbook service …`，输出 25，仅 Linux）。
+- 没有停止与配置的子命令；查询状态（`status`）与作品管理（`project …`）见输出 19、23。
 - 插件子命令不连运行中的服务端：只写登记表，变化在服务端下一次启动生效；不支持从 npm 包名或 npm tarball 安装；插件包、GitHub、git 与市场来源见输出 16，市场命令与搜索见输出 17。
 - 不替用户选状态根之外的目录（作品目录见 [`runtime.projects`](projects.md)）。
 - 已知限制：Windows 与 macOS 上未实测（状态根缺省由单元测试覆盖）；Windows 没有 SIGTERM 与 SIGHUP，`nbook start` 只能在它自己的控制台里按 Ctrl-C 有序停止，关掉控制台窗口不保证有序停止；Bun 低于最低版本时入口拦下，但 `npm` 与 `bun add` 安装时都不拦。
@@ -40,7 +40,7 @@ owners:
 | Windows | `%LOCALAPPDATA%\NeuroBook`；没有 `LOCALAPPDATA` 时 `~\AppData\Local\NeuroBook` |
 
   相对路径按当前目录解析。`start` 在状态根不存在时建出来；只读的命令（`plugin list`）不建。
-- **桌面版**：桌面版安装后，可以经设置“在终端里使用 nbook”得到这个命令（输出 26，planned）。
+- **桌面版**：桌面版安装后，可以经设置“在终端里使用 nbook”得到这个命令（输出 26）。
 - **子命令**：
 
 | 命令 | 选项 | 作用 |
@@ -54,12 +54,12 @@ owners:
 | `plugin enable <id>`、`plugin disable <id>` | 无 | 启用、禁用 |
 | `plugin uninstall <id>` | 无 | 卸载，保留插件的私有数据 |
 | `restart` | `--yes` | 重启状态根上运行的服务端 |
-| `status`（planned） | 无 | 报告状态根上的实例，不要求实例（输出 19） |
-| `project list`、`project info <引用或目录>`、`project create <书名>`、`project add <目录>`、`project check [<引用或目录>]`（planned） | `create` 有 `--parent <目录> --description --color`；`check` 有 `--fix` | 作品管理（输出 23） |
-| `tool list`、`tool describe <工具>`、`tool call <工具> [<JSON>]`（planned） | `list` 有 `--group`；`call` 有 `--args-file <文件或 ->`、`--call-id`、`--timeout` | 调用开放的工具（输出 21） |
-| `session`、`context`、`path <地址>`、`docs [<地址>]`（planned） | 连接类命令共用 `--project`、`--session`、`--client`（输出 20） | 外部会话与资源地址（输出 22） |
-| `integrate <claude\|codex>`（planned） | `--dir <目录>`、`--force` | 把随包 Skill 装进外部 Agent 的 Skill 目录（输出 24） |
-| `service install\|uninstall\|status`（planned） | `install` 有 `--yes` | 注册、取消、查看用户级系统服务（输出 25） |
+| `status` | 无 | 报告状态根上的实例，不要求实例（输出 19） |
+| `project list`、`project info <引用或目录>`、`project create <书名>`、`project add <目录>`、`project check [<引用或目录>]` | `create` 有 `--parent <目录> --description --color`；`check` 有 `--fix` | 作品管理（输出 23） |
+| `tool list`、`tool describe <工具>`、`tool call <工具> [<JSON>]` | `list` 有 `--group`；`call` 有 `--args-file <文件或 ->`、`--call-id`、`--timeout` | 调用开放的工具（输出 21） |
+| `session`、`context`、`path <地址>`、`docs [<地址>]` | 连接类命令共用 `--project`、`--session`、`--client`（输出 20） | 外部会话与资源地址（输出 22） |
+| `integrate <claude\|codex>` | `--dir <目录>`、`--force` | 把随包 Skill 装进外部 Agent 的 Skill 目录（输出 24） |
+| `service install\|uninstall\|status` | `install` 有 `--yes` | 注册、取消、查看用户级系统服务（输出 25） |
 
 - 端口是 0 到 65535 的整数，0 表示由系统分配。只给 `--port` 时 RPC 端口取它加 1（`--port 0` 时也是 0）；都不给时沿用服务端的缺省与成对顺延。`--safe-mode` 等于以环境变量 `NEURO_BOOK_SAFE_MODE=1` 启动（[`runtime.plugin-install`](plugin-install.md) 的安全模式）。
 - 应用包另带服务端的托管入口 `server/main.js`，给桌面壳这类托管宿主用，合同见 [`runtime.server-host`](server-host.md) 的“托管宿主”；`nbook` 不经它。桌面版与 `nbook` 共用这里的状态根缺省（[`runtime.desktop-shell`](desktop-shell.md)），桌面壳起的服务端对 `nbook start` 来说是同种类的已有实例。
@@ -68,7 +68,7 @@ owners:
 ## 输出与可观察行为
 
 1. **输出约定。** 命令的结果写标准输出，提示与诊断写标准错误。`--json` 时标准输出只有一个结果对象：成功 `{ok: true, ...}`，失败 `{ok: false, code, message, ...}`；提示照常写标准错误。文本模式的失败写一行 `nbook：<说明>` 到标准错误。
-2. **退出码。** 0 成功；1 失败；2 用法错误（不认识的命令或选项、缺参数、参数不合法、Bun 版本过低、需要确认而没有 `--yes`）。连接类命令里工具给出的失败（含工具的参数校验失败）以 1 退出、带工具的码，2 与 `usage` 只用于命令行本身的用法（planned，输出 21）。`start` 运行服务端时以服务端的退出码结束（0、1、75、76，见 [`runtime.server-host`](server-host.md)）。启动序列之前的状态迁移没有完成时以 78 结束，状态根已被更新的版本整理过时以 79 结束（[`runtime/state-migrations.md`](state-migrations.md)），不是 1。
+2. **退出码。** 0 成功；1 失败；2 用法错误（不认识的命令或选项、缺参数、参数不合法、Bun 版本过低、需要确认而没有 `--yes`）。连接类命令里工具给出的失败（含工具的参数校验失败）以 1 退出、带工具的码，2 与 `usage` 只用于命令行本身的用法（输出 21）。`start` 运行服务端时以服务端的退出码结束（0、1、75、76，见 [`runtime.server-host`](server-host.md)）。启动序列之前的状态迁移没有完成时以 78 结束，状态根已被更新的版本整理过时以 79 结束（[`runtime/state-migrations.md`](state-migrations.md)），不是 1。
 3. **用法错误。** 拼错的子命令报“不认识的命令 <它>”与可用的命令或最接近的那个；不认识的选项、缺少的参数、多余的参数同样说明并以 2 退出，带码 `usage`；命令组（`plugin`）不跟子命令时写出它的帮助并以 2 退出。`--help` 与 `help [命令]` 正常结束（0），子命令的帮助也列出全局选项。帮助与错误说明是中文。
 4. **版本。** `--version` 打印产品版本、Bun 版本与缺省状态根，以 0 退出。
 5. **start：没有实例。** 认领状态根，在本进程里运行服务端（不打印服务端的 `Listening on` 两行，项目子进程转发来的输出写标准错误，标准输出只留给结果）。运行实例可用（health 返回 200）之后：文本模式打印“NeuroBook 已启动：<地址>”与状态根；`--json` 时写结果对象 `{ok: true, url, rpcUrl, pid, version, stateRoot, started: true}`；标准错误提示“按 Ctrl-C 停止”。然后打开浏览器（见第 9 条）。Ctrl-C（SIGINT）、关闭终端（SIGHUP）与 SIGTERM 都走服务端的有序停止。 停止结算之后在标准错误写“NeuroBook 已停止。”（退出码不是 0 时带上退出码与日志目录）；启动失败时不写这句。
@@ -98,7 +98,7 @@ owners:
     - `plugin market enable official`、`plugin market disable official`：结果 `{ok, key, enabled}`；`key` 不是 `official` 以 2 退出、码 `usage`。
     - `plugin search <词> [--limit <n>]`：只读本地缓存，不联网；`--limit` 不是 1 到 200 的整数以 2 退出、码 `usage`。结果 `{ok, total, items}`，`items` 是前 `n` 项（每项的字段见 plugin-marketplace 输出 14），`total` 是截断前的命中数，比 `items` 的项数大时标准错误提示。
 
-18. **连接类命令与连接实例（planned）。** `status`、`project`（除离线的 `check`）、`tool`、`session`、`context`、`path`、`docs` 要经运行中的实例：先读认领套接字的 `hello` 应答找到它，再以 `tui` 调用方经 RPC 调用 `nbook.agent/external` 与相关工具（合同见 [`agent.external`](../agent/external.md)）。状态根上没有实例时以 1 退出、码 `no-instance`，提示先 `nbook start`（`status` 例外，见输出 19）；`restart` 的 `no-instance` 不变。实例在运行但 `nbook.agent` 没有提供外部调用合同（例如插件被禁用）时，码 `agent-unavailable`。命令行与实例的版本不同时不拒绝：标准错误写一行警告，`--json` 的 `warnings` 里加 `version-differs`，命令照常执行；只有调用本身返回 `version-changed` 或 `wire-version`（两边的合同版本对不上）才以 1 退出、码 `instance-version-differs`。`version-mismatch` 只留给 `start` 与 `restart`。连接层的结果换成命令行的码：
+18. **连接类命令与连接实例。** `status`、`project`（除离线的 `check`）、`tool`、`session`、`context`、`path`、`docs` 要经运行中的实例：先读认领套接字的 `hello` 应答找到它，再以 `tui` 调用方经 RPC 调用 `nbook.agent/external` 与相关工具（合同见 [`agent.external`](../agent/external.md)）。状态根上没有实例时以 1 退出、码 `no-instance`，提示先 `nbook start`（`status` 例外，见输出 19）；`restart` 的 `no-instance` 不变。实例在运行但 `nbook.agent` 没有提供外部调用合同（例如插件被禁用）时，码 `agent-unavailable`。命令行与实例的版本不同时不拒绝：标准错误写一行警告，`--json` 的 `warnings` 里加 `version-differs`，命令照常执行；只有调用本身返回 `version-changed` 或 `wire-version`（两边的合同版本对不上）才以 1 退出、码 `instance-version-differs`。`version-mismatch` 只留给 `start` 与 `restart`。连接层的结果换成命令行的码：
 
    | 远程结果 | 命令行码 |
    |---|---|
@@ -109,18 +109,18 @@ owners:
    | 链路意外断开、`timeout`、`unknown-outcome` | `unknown-outcome`（`tool call` 与作品管理命令先按输出 21 重发一次；`tool list`、`tool describe`、`status`、`session`、`context`、`path`、`docs` 这些只读命令不自动重发，直接以这个码退出，重跑即可） |
 
    `instance-unresponsive` 对连接类命令的补救是“重试，或请用户看一下 NeuroBook”。外部调用合同自己的失败码换成命令行的码：`agent-stopping`（实例的 Agent 服务正在停止）换成 `agent-unavailable`，`missing-key` 换成 `usage`（退出 2），`invalid-call-id` 在命令行先校验、以 `usage` 退出 2（服务端的 `invalid-call-id` 留给不经命令行的调用方）；其余同名，含义见 [`agent.external`](../agent/external.md) 的失败表。
-19. **status（planned）。** 不要求实例。`--json` 结果对象 `{ok: true, running, stateRoot, instance?: {pid, version, kind, status, url, rpcUrl}}`：有实例时 `running` 为真并给出实例信息，没有时 `running: false` 且以 0 退出；它只问认领套接字，不建立外部会话，所以没有作品字段。文本模式写实例的地址与版本，或“没有运行的实例”。它不启动、不停止实例。
-20. **作品、会话与客户端的指定（planned）。** 连接类命令共用：`--project <引用或目录>`、`--session <外部会话 id>`（或环境变量 `NBOOK_SESSION`）、`--client <名>`（或 `NBOOK_CLIENT`；都没有时按已知客户端的环境变量认 Claude Code 与 Codex，认不出记作 `shell`）。作品的取法依次是：`--project`、环境变量 `NBOOK_PROJECT`、从当前目录向上找 `.nbook/project.json` 且该作品已登记；都没有则不绑定作品。给了 `--session` 时直接用它，不再按作品或工作目录取会话，只让实例核对它是外部会话；它不是外部会话（包括从外部会话分出去的会话）时码 `not-external-session`。同时给了 `--project`（或 `NBOOK_PROJECT`）而它与会话绑定的作品不是同一本时，以 2 退出、码 `usage`，不静默写进会话原来绑的那本。目录参数（`--project` 与各命令的目录）相对路径按命令行的当前目录换成绝对路径再交给实例；写作品引用时，不像路径的值（不含 `/`、`\`，不以 `.`、`~` 开头）一律当短名或 id，作品里的子目录要写成 `./docs` 这样。
-21. **tool（planned）。**
+19. **status。** 不要求实例。`--json` 结果对象 `{ok: true, running, stateRoot, instance?: {pid, version, kind, status, url, rpcUrl}}`：有实例时 `running` 为真并给出实例信息，没有时 `running: false` 且以 0 退出；它只问认领套接字，不建立外部会话，所以没有作品字段。文本模式写实例的地址与版本，或“没有运行的实例”。它不启动、不停止实例。
+20. **作品、会话与客户端的指定。** 连接类命令共用：`--project <引用或目录>`、`--session <外部会话 id>`（或环境变量 `NBOOK_SESSION`）、`--client <名>`（或 `NBOOK_CLIENT`；都没有时按已知客户端的环境变量认 Claude Code 与 Codex，认不出记作 `shell`）。作品的取法依次是：`--project`、环境变量 `NBOOK_PROJECT`、从当前目录向上找 `.nbook/project.json` 且该作品已登记；都没有则不绑定作品。给了 `--session` 时直接用它，不再按作品或工作目录取会话，只让实例核对它是外部会话；它不是外部会话（包括从外部会话分出去的会话）时码 `not-external-session`。同时给了 `--project`（或 `NBOOK_PROJECT`）而它与会话绑定的作品不是同一本时，以 2 退出、码 `usage`，不静默写进会话原来绑的那本。目录参数（`--project` 与各命令的目录）相对路径按命令行的当前目录换成绝对路径再交给实例；写作品引用时，不像路径的值（不含 `/`、`\`，不以 `.`、`~` 开头）一律当短名或 id，作品里的子目录要写成 `./docs` 这样。
+21. **tool。**
     - `tool list [--group <组>]`：列出开放工具，每项带名字、读写等级与所属插件；`tool describe <工具>`：给出说明、参数 schema 与一个用 `--args-file -` 写成的调用示例。`tool call` 的工具名认完整 id、提供方名（如 `canon_read`）或对象方法 `canon.<方法>`；`tool describe` 只认 `tool list` 里显示的名字与完整 id。
     - `tool call <工具> [<JSON>] [--args-file <文件或 ->] [--call-id <号>] [--timeout <秒>]`：参数来自位置参数 JSON、`--args-file <文件>` 或 `--args-file -`（读标准输入）。JSON 解析失败以 2 退出、码 `usage`；内容形如 `{key:`（引号被终端吞掉）时提示改用 `--args-file -`。没给 `--call-id` 时命令行自己生成一个调用号；给的值不符合格式（字母、数字、下划线与连字符，长度 8 到 64）时在命令行先校验，以 2 退出、码 `usage`。
     - 重发：只在链路于结果之前意外断开，或通道自己返回 `timeout`、`unknown-outcome` 时，重连一次并用同一个调用号重发一次（写入靠调用号去重，读取重做）；仍拿不到结果则以 1 退出、码 `unknown-outcome`，说明里写出调用号，提示先读回确认、要再试带同一个 `--call-id`。`--timeout` 到点由命令行取消调用，不重发，以 1 退出、码 `unknown-outcome` 并给出调用号；不给 `--timeout` 不设上限。
     - 结果：文本模式标准输出是工具回话的文字；`--json` 为 `{ok, tool, status, code?, text, details?, effect, truncated?, artifact?, callId, session, project, warnings?}`。工具失败以 1 退出、带工具给的码（含 `invalid-arguments`、`project-not-found`、`exists`）；`not-external-tool`、`not-external-session`、`external-disabled` 同样以 1 退出；退出码 2 与 `usage` 只用于命令行本身的用法错误。
-22. **session、context、path、docs（planned）。** `session`：`open` 外部会话并打印会话 id、作品与是否新建（`--json` 为 `{ok, session, project, created}`），不打开任何界面。`context`：打印外部会话的作品、作品的规则文件（地址、本机路径与正文）与作品和写作两份指引的正文（见 [`agent.external`](../agent/external.md) 输出 14）。`path <地址>`：把 `projects://`、`sessions://` 等资源地址解析成本机文件路径，不能解析时以 1 退出、码取自 [`agent.external`](../agent/external.md) 输出 15 的 `invalid-address`、`no-project`、`not-found`、`address-denied`，并说明原因。`docs [<地址>]`：读 `docs://` 下的文档，不给地址时列出文档目录。
-23. **project（planned）。** `project list`、`project info <引用或目录>`、`project create <书名> [--parent <目录> --description <文字> --color <颜色>]`、`project add <目录>`、`project check [<引用或目录>] [--fix]` 是作品管理工具（[`runtime.projects`](projects.md) 输出 24 到 29）的命令行别名，结果对象与退出码同输出 21，`check` 另有 `issues` 字段（取自工具结果的 `details`）。`--parent` 是放新作品目录的父目录，只收目录（相对路径按当前目录换成绝对路径），不像路径的值（如作品短名）以 2 退出、码 `usage`，要建在当前目录下的 `docs` 里写 `./docs`；`create` 重发得 `exists` 靠的是目录已存在，不靠调用号去重。`check` 不要求实例：有实例时经实例检查（含插件加进来的检查项），工具得 `project-not-found` 而参数是存在的目录时，改为在命令行进程里检查这个目录；没有实例或实例连得上却不应答时（后者在 `warnings` 里加 `instance-unavailable`，原因记“应用没有应答”）直接读登记表与磁盘，按同样的规则找到整本作品、找不到而参数是目录时检查这个目录，只跑内置检查项，插件的检查项标 `skipped`（原因“应用没有运行”“应用没有应答”或“目录没有登记”），结果文字比在线多一行“其它插件的检查跳过”，问题逐项相同。`--fix` 要实例且目录已登记：没有实例 `no-instance`，目录没有登记 `project-not-found`。`check` 有 `error` 级问题时以 1 退出、码 `check-failed`，结果里带全部问题；`--fix` 修完仍有 `error` 级问题时同样以 `check-failed` 退出（`project_fix` 工具本身仍返回 `ok`，命令行按修完之后的问题判）。
-24. **integrate（planned）。** `integrate claude` 把随包的 Skill 装到 `$HOME/.claude/skills/neuro-book`，`integrate codex` 装到 `$HOME/.agents/skills/neuro-book`，`--dir <目录>` 装到 `<目录>/neuro-book`（相对路径按当前目录解析）；不要求实例。写法与 `nbstory skill install` 一致（[`story.cli-skill`](../story/cli-skill.md) 输出 16、17）：成功的 `state` 是 `installed`、`unchanged` 或 `replaced`（带 `--force`），不装半份，替换后删不掉旧目录时另有 `leftover`（`--json` 里是 `{path, code}`，文本模式提示手动删除）；目标已存在、内容不同又没给 `--force` 时以 2 退出、码 `skill-exists`；目标是符号链接或文件而不是目录时以 2 退出、码 `skill-target-invalid`，不跟随、不覆盖；`HOME` 为空或不是绝对路径又没给 `--dir`、写入失败与随包的 Skill 找不到时以 1 退出、码 `skill-install-failed`，不装进当前目录。不认识的 Agent 名以 2 退出、码 `usage`。Skill 只有 `name` 与 `description` 两个头字段，`description` 写明在 NeuroBook、nbook、小说、作品、设定、剧情、章节、写作工作区或 `.nbook/` 出现时用它。正文教外部 Agent：先 `nbook status` 与 `nbook context`；参数一律用 `--args-file -` 从标准输入传；得到 `unknown-outcome`、`exists` 时先读回再决定，重试带同一个 `--call-id`；得到 `request-id-reused`（同一个调用号带了和第一次不同的内容）时先读回确认第一次写进了什么，要做不同的修改就换新的调用号、不带 `--call-id`；得到 `desktop-updating` 时稍后重试；改动内容文件夹或活页夹里的文件后跑 `nbook project check`。工具清单不抄进 Skill（只举 `canon_read` 一例），以 `nbook tool list` 为准。
-25. **service（planned）。** 把 `nbook start --no-open` 注册为用户级系统服务，让服务端在后台常驻。目前只有 Linux 实现：`service install [--yes]` 写用户的 systemd 单元（放在 `$XDG_CONFIG_HOME/systemd/user/`，`XDG_CONFIG_HOME` 没设或不是绝对路径时 `~/.config/systemd/user/`，与 systemd 查找用户单元的位置一致）并启用，`uninstall` 反之，`status` 报单元状态与 `hello` 应答；已有同名单元、内容与这次要写的不同、它指向的文件都还在时，没有 `--yes` 以 2 退出、码 `confirmation-required`（可能是用户改过的，或装自另一份 `nbook`）；它指向的文件已不在或内容相同时直接替换。systemctl 调用失败，或没有 `systemctl` 与用户总线时以 1 退出、码 `service-failed`。用户没有开 linger 时 `install` 提示服务随最后一个登录会话退出而停、要常驻运行 `loginctl enable-linger`（只提示，不代开）。单元在 5 分钟内启动失败超过 5 次就停止重试，失败后 5 秒再拉起，输出进系统日志。单元指向的可执行文件不在了（Bun 或 `nbook` 换了位置）时，`status` 的结果里 `unit.stale` 为真并提示重新 `install`。`install` 的输出提示：服务拿不到登录 shell 里设置的环境变量，要用的写进 `~/.config/environment.d/neuro-book.conf` 或用 `systemctl --user import-environment`。其它平台以 2 退出、码 `unsupported-platform`。同一状态根上已有实例（桌面版，或手动运行的 `nbook start`）时，服务里的 `nbook start` 只报告已有实例并以 0 退出，单元显示没有在运行；`hello` 分不出实例是桌面壳还是 `nbook` 起的，所以 `status` 写“可能是桌面版，或手动运行的 `nbook start`”。
-26. **桌面版终端里的 nbook 与桌面更新（planned）。** 桌面版的“在终端里使用 nbook”（[`runtime.desktop-shell`](desktop-shell.md) 输出 41）装的 `nbook` 与应用包里的是同一个命令，由这份桌面安装自带的 Bun 运行。只有这种运行（由桌面安装里的 Bun 起、且桌面版在用的更新占用标记存在）在做任何事之前（包括 `--version`、`--help`）登记“在用这份安装”，让桌面更新认出它并等它关掉（见 [`runtime.desktop-update`](desktop-update.md) 输出 12）；npm 或 bun 全局装的 `nbook` 不登记、不受影响。桌面壳正在换上（或正在判断占用者）时，命令不等、不重试，以 1 退出、码 `desktop-updating`，说明“NeuroBook 正在更新，稍后再试”，且不留占用标记。登记用的标记打不开（权限、杀毒软件占着）时照常运行，标准错误写一行警告，`--json` 的 `warnings` 里加 `{code: "install-lock-failed"}`；这次运行不算在用，桌面壳可能照常换上。登记持到进程退出：短命令只占一两秒，长驻的 `nbook start` 开着时桌面更新推迟到它关掉之后。
+22. **session、context、path、docs。** `session`：`open` 外部会话并打印会话 id、作品与是否新建（`--json` 为 `{ok, session, project, created}`），不打开任何界面。`context`：打印外部会话的作品、作品的规则文件（地址、本机路径与正文）与作品和写作两份指引的正文（见 [`agent.external`](../agent/external.md) 输出 14）。`path <地址>`：把 `projects://`、`sessions://` 等资源地址解析成本机文件路径，不能解析时以 1 退出、码取自 [`agent.external`](../agent/external.md) 输出 15 的 `invalid-address`、`no-project`、`not-found`、`address-denied`，并说明原因。`docs [<地址>]`：读 `docs://` 下的文档，不给地址时列出文档目录。
+23. **project。** `project list`、`project info <引用或目录>`、`project create <书名> [--parent <目录> --description <文字> --color <颜色>]`、`project add <目录>`、`project check [<引用或目录>] [--fix]` 是作品管理工具（[`runtime.projects`](projects.md) 输出 24 到 29）的命令行别名，结果对象与退出码同输出 21，`check` 另有 `issues` 字段（取自工具结果的 `details`）。`--parent` 是放新作品目录的父目录，只收目录（相对路径按当前目录换成绝对路径），不像路径的值（如作品短名）以 2 退出、码 `usage`，要建在当前目录下的 `docs` 里写 `./docs`；`create` 重发得 `exists` 靠的是目录已存在，不靠调用号去重。`check` 不要求实例：有实例时经实例检查（含插件加进来的检查项），工具得 `project-not-found` 而参数是存在的目录时，改为在命令行进程里检查这个目录；没有实例或实例连得上却不应答时（后者在 `warnings` 里加 `instance-unavailable`，原因记“应用没有应答”）直接读登记表与磁盘，按同样的规则找到整本作品、找不到而参数是目录时检查这个目录，只跑内置检查项，插件的检查项标 `skipped`（原因“应用没有运行”“应用没有应答”或“目录没有登记”），结果文字比在线多一行“其它插件的检查跳过”，问题逐项相同。`--fix` 要实例且目录已登记：没有实例 `no-instance`，目录没有登记 `project-not-found`。`check` 有 `error` 级问题时以 1 退出、码 `check-failed`，结果里带全部问题；`--fix` 修完仍有 `error` 级问题时同样以 `check-failed` 退出（`project_fix` 工具本身仍返回 `ok`，命令行按修完之后的问题判）。
+24. **integrate。** `integrate claude` 把随包的 Skill 装到 `$HOME/.claude/skills/neuro-book`，`integrate codex` 装到 `$HOME/.agents/skills/neuro-book`，`--dir <目录>` 装到 `<目录>/neuro-book`（相对路径按当前目录解析）；不要求实例。写法与 `nbstory skill install` 一致（[`story.cli-skill`](../story/cli-skill.md) 输出 16、17）：成功的 `state` 是 `installed`、`unchanged` 或 `replaced`（带 `--force`），不装半份，替换后删不掉旧目录时另有 `leftover`（`--json` 里是 `{path, code}`，文本模式提示手动删除）；目标已存在、内容不同又没给 `--force` 时以 2 退出、码 `skill-exists`；目标是符号链接或文件而不是目录时以 2 退出、码 `skill-target-invalid`，不跟随、不覆盖；`HOME` 为空或不是绝对路径又没给 `--dir`、写入失败与随包的 Skill 找不到时以 1 退出、码 `skill-install-failed`，不装进当前目录。不认识的 Agent 名以 2 退出、码 `usage`。Skill 只有 `name` 与 `description` 两个头字段，`description` 写明在 NeuroBook、nbook、小说、作品、设定、剧情、章节、写作工作区或 `.nbook/` 出现时用它。正文教外部 Agent：先 `nbook status` 与 `nbook context`；参数一律用 `--args-file -` 从标准输入传；得到 `unknown-outcome`、`exists` 时先读回再决定，重试带同一个 `--call-id`；得到 `request-id-reused`（同一个调用号带了和第一次不同的内容）时先读回确认第一次写进了什么，要做不同的修改就换新的调用号、不带 `--call-id`；得到 `desktop-updating` 时稍后重试；改动内容文件夹或活页夹里的文件后跑 `nbook project check`。工具清单不抄进 Skill（只举 `canon_read` 一例），以 `nbook tool list` 为准。
+25. **service。** 把 `nbook start --no-open` 注册为用户级系统服务，让服务端在后台常驻。目前只有 Linux 实现：`service install [--yes]` 写用户的 systemd 单元（放在 `$XDG_CONFIG_HOME/systemd/user/`，`XDG_CONFIG_HOME` 没设或不是绝对路径时 `~/.config/systemd/user/`，与 systemd 查找用户单元的位置一致）并启用，`uninstall` 反之，`status` 报单元状态与 `hello` 应答；已有同名单元、内容与这次要写的不同、它指向的文件都还在时，没有 `--yes` 以 2 退出、码 `confirmation-required`（可能是用户改过的，或装自另一份 `nbook`）；它指向的文件已不在或内容相同时直接替换。systemctl 调用失败，或没有 `systemctl` 与用户总线时以 1 退出、码 `service-failed`。用户没有开 linger 时 `install` 提示服务随最后一个登录会话退出而停、要常驻运行 `loginctl enable-linger`（只提示，不代开）。单元在 5 分钟内启动失败超过 5 次就停止重试，失败后 5 秒再拉起，输出进系统日志。单元指向的可执行文件不在了（Bun 或 `nbook` 换了位置）时，`status` 的结果里 `unit.stale` 为真并提示重新 `install`。`install` 的输出提示：服务拿不到登录 shell 里设置的环境变量，要用的写进 `~/.config/environment.d/neuro-book.conf` 或用 `systemctl --user import-environment`。其它平台以 2 退出、码 `unsupported-platform`。同一状态根上已有实例（桌面版，或手动运行的 `nbook start`）时，服务里的 `nbook start` 只报告已有实例并以 0 退出，单元显示没有在运行；`hello` 分不出实例是桌面壳还是 `nbook` 起的，所以 `status` 写“可能是桌面版，或手动运行的 `nbook start`”。
+26. **桌面版终端里的 nbook 与桌面更新。** 桌面版的“在终端里使用 nbook”（[`runtime.desktop-shell`](desktop-shell.md) 输出 41）装的 `nbook` 与应用包里的是同一个命令，由这份桌面安装自带的 Bun 运行。只有这种运行（由桌面安装里的 Bun 起、且桌面版在用的更新占用标记存在）在做任何事之前（包括 `--version`、`--help`）登记“在用这份安装”，让桌面更新认出它并等它关掉（见 [`runtime.desktop-update`](desktop-update.md) 输出 12）；npm 或 bun 全局装的 `nbook` 不登记、不受影响。桌面壳正在换上（或正在判断占用者）时，命令不等、不重试，以 1 退出、码 `desktop-updating`，说明“NeuroBook 正在更新，稍后再试”，且不留占用标记。登记用的标记打不开（权限、杀毒软件占着）时照常运行，标准错误写一行警告，`--json` 的 `warnings` 里加 `{code: "install-lock-failed"}`；这次运行不算在用，桌面壳可能照常换上。登记持到进程退出：短命令只占一两秒，长驻的 `nbook start` 开着时桌面更新推迟到它关掉之后。
 
 ## 状态与转换
 
@@ -161,27 +161,27 @@ owners:
 | `startup-failed` | 自己运行的服务端启动失败；含状态迁移没有完成、状态根已被更新版本整理过（`causes` 里 `source` 为 `state-migration`，退出 78 或 79） | 按 `causes` 修（Web 产物、端口、插件；迁移的失败看日志目录里的 `state-migrations.log`，被更新版本整理过的要装回更高的版本），看状态根的日志 |
 | `state-not-migrated` | 登记表还是旧格式，迁移在服务端启动时进行；例外见输出 16 | 先运行一次 `nbook start` |
 | `confirmation-required` | 降级、有插件会受阻或有输出 16 列的要提醒的事，没有 `--yes`（以 2 退出）；只写 id 而要装第三方市场的插件没有 `--yes`；`plugin market add` 没有 `--yes`；`restart` 时有在跑的工作；`service install` 遇到内容不同、指向的文件都在的已有单元没有 `--yes`（输出 25） | 确认后加 `--yes` |
-| `no-instance` | `restart` 与所有要实例的连接类命令（`status` 与离线的 `project check` 除外）时状态根上没有运行的实例（连接类命令为 planned） | 先 `nbook start` |
+| `no-instance` | `restart` 与所有要实例的连接类命令（`status` 与离线的 `project check` 除外）时状态根上没有运行的实例 | 先 `nbook start` |
 | `restart-unavailable` | 实例不接受重启：不是由能重新拉起它的进程托管、或以安全模式运行 | 手动停掉再启动 |
 | `restart-timeout` | `restart` 请求通过后 60 秒内没有出现新的就绪实例（planned） | 看日志目录；用 `nbook start` 起 |
-| `not-external-tool`、`not-external-session`、`external-disabled`、`session-busy`、`session-incomplete`、`call-cancelled`（planned） | 外部调用合同的失败，含义见 [`agent.external`](../agent/external.md) 的失败表（`invalid-call-id` 与 `missing-key` 在命令行换成 `usage`，`agent-stopping` 换成 `agent-unavailable`，见输出 18） | 同那里的恢复栏 |
-| `invalid-address`、`no-project`、`not-found`、`address-denied`（planned） | `path` 的地址解析失败（以 1 退出），含义见 [`agent.external`](../agent/external.md) 输出 15 | 按说明改地址或加 `--project` |
-| `unknown-outcome`（planned） | 调用发出后没有拿到结果：链路断开重发一次仍失败、通道 `timeout`、`--timeout` 到点；结果对象带调用号 | 先读回确认，要再试带同一个 `--call-id` |
-| `agent-unavailable`、`instance-error`、`denied`（planned） | 实例上没有提供外部调用合同；实例端的内部错误；实例拒绝这次调用 | 看实例的日志，或请用户检查 NeuroBook |
-| `instance-version-differs`（planned） | 调用返回 `version-changed` 或 `wire-version`：命令行与实例的合同版本对不上 | 升级命令行或重启实例到同一版本 |
-| `check-failed`（planned） | `project check` 报出 `error` 级问题；`--fix` 修完仍有 `error` 级问题 | 按问题逐条改，可修的加 `--fix` |
-| `desktop-updating`（planned） | 桌面版正在安装更新 | 稍后重试 |
-| `unsupported-platform`（planned） | `service` 在非 Linux 平台 | 在前台用 `nbook start` |
-| `skill-exists`（planned） | `integrate` 的目标已存在、内容不同又没给 `--force`（以 2 退出） | 确认后加 `--force` |
-| `skill-target-invalid`、`skill-install-failed`（planned） | `integrate` 的目标是符号链接或文件（以 2 退出）；写入失败、找不到用户级目录或随包的 Skill（以 1 退出） | 换目录或用 `--dir`，检查权限与安装 |
-| `service-failed`（planned） | `service` 的 `systemctl --user` 调用失败，或没有 `systemctl` 与用户总线（以 1 退出） | 按说明里的 systemctl 输出处理 |
-| 工具的失败码（planned） | 连接类命令里原样透传（`invalid-arguments`、`project-not-found`、`exists` 等） | 见各工具的 Spec |
+| `not-external-tool`、`not-external-session`、`external-disabled`、`session-busy`、`session-incomplete`、`call-cancelled` | 外部调用合同的失败，含义见 [`agent.external`](../agent/external.md) 的失败表（`invalid-call-id` 与 `missing-key` 在命令行换成 `usage`，`agent-stopping` 换成 `agent-unavailable`，见输出 18） | 同那里的恢复栏 |
+| `invalid-address`、`no-project`、`not-found`、`address-denied` | `path` 的地址解析失败（以 1 退出），含义见 [`agent.external`](../agent/external.md) 输出 15 | 按说明改地址或加 `--project` |
+| `unknown-outcome` | 调用发出后没有拿到结果：链路断开重发一次仍失败、通道 `timeout`、`--timeout` 到点；结果对象带调用号 | 先读回确认，要再试带同一个 `--call-id` |
+| `agent-unavailable`、`instance-error`、`denied` | 实例上没有提供外部调用合同；实例端的内部错误；实例拒绝这次调用 | 看实例的日志，或请用户检查 NeuroBook |
+| `instance-version-differs` | 调用返回 `version-changed` 或 `wire-version`：命令行与实例的合同版本对不上 | 升级命令行或重启实例到同一版本 |
+| `check-failed` | `project check` 报出 `error` 级问题；`--fix` 修完仍有 `error` 级问题 | 按问题逐条改，可修的加 `--fix` |
+| `desktop-updating` | 桌面版正在安装更新 | 稍后重试 |
+| `unsupported-platform` | `service` 在非 Linux 平台 | 在前台用 `nbook start` |
+| `skill-exists` | `integrate` 的目标已存在、内容不同又没给 `--force`（以 2 退出） | 确认后加 `--force` |
+| `skill-target-invalid`、`skill-install-failed` | `integrate` 的目标是符号链接或文件（以 2 退出）；写入失败、找不到用户级目录或随包的 Skill（以 1 退出） | 换目录或用 `--dir`，检查权限与安装 |
+| `service-failed` | `service` 的 `systemctl --user` 调用失败，或没有 `systemctl` 与用户总线（以 1 退出） | 按说明里的 systemctl 输出处理 |
+| 工具的失败码 | 连接类命令里原样透传（`invalid-arguments`、`project-not-found`、`exists` 等） | 见各工具的 Spec |
 | 插件管理的失败码 | 见 [`runtime.plugin-install`](plugin-install.md) | 同插件页 |
 | 来源与市场的失败码 | 见 [`runtime.plugin-sources`](plugin-sources.md) 与 [`runtime.plugin-marketplace`](plugin-marketplace.md)，原样交出 | 同插件页 |
 
 ## 边界与兼容
 
-- 公开接口是命令、选项、退出码、失败码与结果对象的字段；字段只加不改。文本模式的措辞不是接口。警告码（`warnings` 里）也属于接口：`version-differs`、`install-lock-failed`、`instance-unavailable`（`project check` 在实例不应答时退到离线）（planned）。
+- 公开接口是命令、选项、退出码、失败码与结果对象的字段；字段只加不改。文本模式的措辞不是接口。警告码（`warnings` 里）也属于接口：`version-differs`、`install-lock-failed`、`instance-unavailable`（`project check` 在实例不应答时退到离线）。
 - 认领套接字上的 `hello` 应答是 [`runtime.server-host`](server-host.md) 的接口，`nbook` 只读它。
 - 信任边界：插件以完全信任运行（[`runtime.plugin-install`](plugin-install.md)），`plugin install` 打印这一点；执行命令就算用户确认。
 
@@ -199,13 +199,13 @@ owners:
 10. **立即重启。** `nbook start --json --port 0` 起服务端，经插件管理请求重启：服务端子进程换了一个、两个端口不变、标准输出仍只有第一轮的一个结果对象；带 `--safe-mode` 时重启前后都是安全模式（插件管理给 `restart-unavailable`，不重启）。只对父进程发 SIGINT、SIGTERM、SIGHUP，各以 0 结束、不留子进程；重启的停止还在排空时发 SIGINT，以 0 结束、不再拉起；`SIGKILL` 父进程后子进程有序停止、放下认领；重启时占住原端口，父进程以 1 结束。
 11. **命令行重启。** `nbook start --json --port 0` 起服务端；`nbook restart --json` 得到新的 pid、`previousPid` 是原来的，两个端口不变；有一个在跑的工作时不带 `--yes` 以 2 退出并列出它，带 `--yes` 照样重启；没有实例时 `no-instance`；以 `--safe-mode` 起时 `restart-unavailable`、实例照常。
 
-12. **连接与版本（planned）。** 状态根上没有实例时 `nbook tool list`、`session`、`context` 以 1 退出、码 `no-instance`，`status --json` 得 `running: false` 且以 0 退出；有实例时 `status --json` 的 `instance` 与 `hello` 应答一致。停用 `nbook.agent` 的实例上连接类命令得 `agent-unavailable`。命令行与实例版本不同时命令照常执行并带 `version-differs` 警告；调用返回 `version-changed` 时以 1 退出、码 `instance-version-differs`；`start` 遇到版本不同的实例仍是 `version-mismatch`。
-13. **tool call 端到端（planned）。** 真实实例上用 `--args-file -` 调 `canon_write` 写一条设定、调 `canon_read` 读回；参数形如 `{key:` 时以 2 退出并提示 `--args-file -`；参数不符合 schema 时以 1 退出、码 `invalid-arguments`；工具名写完整 id、提供方名与对象方法三种都能调到同一个工具。
-14. **重发与超时（planned）。** 调用发出后让链路断开：命令行用同一个调用号重发一次，作品里只多一条修订；重发仍无结果时以 1 退出、码 `unknown-outcome` 并写出调用号；`--timeout` 到点以 `unknown-outcome` 退出，实例只收到一次调用。
-15. **project 命令（planned）。** `project create`、`add`、`list`、`info` 经别名各调一次，结果与外部调用的工具一致；同一调用号重发 `create` 得 `exists`；`project check` 在有实例与没有实例时的内置问题一致，插件检查项离线为 `skipped`；有 `error` 时以 1 退出、码 `check-failed`；`--fix` 对未登记目录得 `project-not-found`，没有实例时得 `no-instance`。
-16. **integrate（planned）。** 缺省目标不存在时装好（`installed`），再装一次得 `unchanged`；改动其中一个文件后不带 `--force` 以 2 退出、码 `skill-exists`，带 `--force` 得 `replaced`；`--dir` 装到 `<目录>/neuro-book`。`SKILL.md` 的头字段只有 `name` 与 `description`。
-17. **service（planned）。** Linux 上 `service install` 写出的单元启用后，`service status` 报它在运行；删掉单元里指向的可执行文件后 `status` 的 `unit.stale` 为真；`uninstall` 后单元不在。macOS 与 Windows 上得 `unsupported-platform`。
-18. **桌面更新的锁（planned）。** 桌面壳持有安装锁时，连接类命令与 `start` 以 1 退出、码 `desktop-updating` 且不留锁；锁打不开时命令照常运行并带 `install-lock-failed` 警告；`start` 运行期间桌面壳取不到安装锁，更新被推迟（见 [`runtime.desktop-update`](desktop-update.md) 验收 8）。
+12. **连接与版本。** 状态根上没有实例时 `nbook tool list`、`session`、`context` 以 1 退出、码 `no-instance`，`status --json` 得 `running: false` 且以 0 退出；有实例时 `status --json` 的 `instance` 与 `hello` 应答一致。停用 `nbook.agent` 的实例上连接类命令得 `agent-unavailable`。命令行与实例版本不同时命令照常执行并带 `version-differs` 警告；调用返回 `version-changed` 时以 1 退出、码 `instance-version-differs`；`start` 遇到版本不同的实例仍是 `version-mismatch`。
+13. **tool call 端到端。** 真实实例上用 `--args-file -` 调 `canon_write` 写一条设定、调 `canon_read` 读回；参数形如 `{key:` 时以 2 退出并提示 `--args-file -`；参数不符合 schema 时以 1 退出、码 `invalid-arguments`；工具名写完整 id、提供方名与对象方法三种都能调到同一个工具。
+14. **重发与超时。** 调用发出后让链路断开：命令行用同一个调用号重发一次，作品里只多一条修订；重发仍无结果时以 1 退出、码 `unknown-outcome` 并写出调用号；`--timeout` 到点以 `unknown-outcome` 退出，实例只收到一次调用。
+15. **project 命令。** `project create`、`add`、`list`、`info` 经别名各调一次，结果与外部调用的工具一致；同一调用号重发 `create` 得 `exists`；`project check` 在有实例与没有实例时的内置问题一致，插件检查项离线为 `skipped`；有 `error` 时以 1 退出、码 `check-failed`；`--fix` 对未登记目录得 `project-not-found`，没有实例时得 `no-instance`。
+16. **integrate。** 缺省目标不存在时装好（`installed`），再装一次得 `unchanged`；改动其中一个文件后不带 `--force` 以 2 退出、码 `skill-exists`，带 `--force` 得 `replaced`；`--dir` 装到 `<目录>/neuro-book`。`SKILL.md` 的头字段只有 `name` 与 `description`。
+17. **service。** Linux 上 `service install` 写出的单元启用后，`service status` 报它在运行；删掉单元里指向的可执行文件后 `status` 的 `unit.stale` 为真；`uninstall` 后单元不在。macOS 与 Windows 上得 `unsupported-platform`。
+18. **桌面更新的锁。** 桌面壳持有安装锁时，连接类命令与 `start` 以 1 退出、码 `desktop-updating` 且不留锁；锁打不开时命令照常运行并带 `install-lock-failed` 警告；`start` 运行期间桌面壳取不到安装锁，更新被推迟（见 [`runtime.desktop-update`](desktop-update.md) 验收 8）。
 
 Smoke：`bun test src/cli` 把命令行与项目宿主构建到临时目录，用真实进程运行场景 1 到 7（场景 7 用临时目录里只有清单的插件，以重启后的实例应答核对登记）；`e2e/app-package.e2e.ts` 用 `scripts/pack-app.ts` 打出的 tarball `bun add -g` 装上 `nbook`，在本机 Chrome 上跑场景 1 的启动与打开作品、场景 7 的安装与重启生效。`bun run release:smoke`（仓库根）用发布前打好的 tarball，在仓库外的临时 `BUN_INSTALL` 下装上应用，跑场景 1 的启动与打开书架、场景 8 的托管入口（装好的包与组装出的桌面载荷各一次），再用 `bunx -p` 装 SDK 生成插件，跑场景 7 的安装与重启生效；发布后 `--from registry` 对 registry 上的版本再跑一遍。
 
@@ -223,6 +223,7 @@ Smoke：`bun test src/cli` 把命令行与项目宿主构建到临时目录，�
 ## 证据
 
 - 批准依据：开发者 2026-10-24、2026-10-25 与 2026-10-27 的决定，见 [t15 第二期计划](../../../.agents/works/w00027-plugin-platform/tasks/t15-author-api-round2/plan-phase2.md) 的 Context（D1 到 D4）；[ADR 0033](../../adr/0033-app-delivered-as-built-npm-package.md)。；`start` 的父进程监管与立即重启（输出 14、场景 10）依据 [ADR 0068](../../adr/0068-plugin-distribution-sources-and-marketplaces.md) 决策 6 与开发者 2026-12-08 确认的 [w00038 t02 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t02-restart-now/plan.md)。`restart` 依据开发者 2026-12-08 的决定（[w00038 t05 计划](../../../.agents/works/w00038-plugin-distribution/tasks/t05-author-docs-and-examples/plan.md) 第 0 节第 5 条），实现审查见同一 Task 的 `evidences/impl-review-s3-r1.txt`。
-- 实现入口：[`main.ts`](../../../packages/neuro-book/src/cli/main.ts)、[`start.ts`](../../../packages/neuro-book/src/cli/start.ts)、[`plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`state-root.ts`](../../../packages/neuro-book/src/cli/state-root.ts)、[`supervise.ts`](../../../packages/neuro-book/src/cli/supervise.ts)、[`existing-instance.ts`](../../../packages/neuro-book/src/cli/existing-instance.ts)、插件来源的出口与镜像表 [`egress.ts`](../../../packages/neuro-book/src/cli/egress.ts)
-- 合同测试：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`state-root.test.ts`](../../../packages/neuro-book/src/cli/state-root.test.ts)、[`pack-app.test.ts`](../../../packages/neuro-book/scripts/pack-app.test.ts)、[`supervise.test.ts`](../../../packages/neuro-book/src/cli/supervise.test.ts)
+- 批准依据：连接类命令、`tool`、`session`、`context`、`path`、`docs`、作品管理别名、`integrate`、`service`、桌面版终端里的 `nbook` 与更新锁（输出 18 到 26、验收 12 到 18）依据开发者 2026-12-15 的决定（[w00035 Work 决定 7 到 9](../../../.agents/works/w00035-nbook-cli/README.md)、[t01 决定 1 到 6](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/README.md)）与已接受的 [t01 计划](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md)。
+- 实现入口：[`main.ts`](../../../packages/neuro-book/src/cli/main.ts)、[`start.ts`](../../../packages/neuro-book/src/cli/start.ts)、[`plugin.ts`](../../../packages/neuro-book/src/cli/plugin.ts)、[`state-root.ts`](../../../packages/neuro-book/src/cli/state-root.ts)、[`supervise.ts`](../../../packages/neuro-book/src/cli/supervise.ts)、[`existing-instance.ts`](../../../packages/neuro-book/src/cli/existing-instance.ts)、插件来源的出口与镜像表 [`egress.ts`](../../../packages/neuro-book/src/cli/egress.ts)；外部 Agent 调用的连接类命令（输出 18 到 26）：[`instance.ts`](../../../packages/neuro-book/src/cli/instance.ts)、[`status.ts`](../../../packages/neuro-book/src/cli/status.ts)、[`tool.ts`](../../../packages/neuro-book/src/cli/tool.ts)、[`session.ts`](../../../packages/neuro-book/src/cli/session.ts)、[`docs.ts`](../../../packages/neuro-book/src/cli/docs.ts)、[`project.ts`](../../../packages/neuro-book/src/cli/project.ts)、[`project-check.ts`](../../../packages/neuro-book/src/cli/project-check.ts)、[`integrate.ts`](../../../packages/neuro-book/src/cli/integrate.ts)、[`skill-install.ts`](../../../packages/neuro-book/src/cli/skill-install.ts)、[`service.ts`](../../../packages/neuro-book/src/cli/service.ts)、[`install-use.ts`](../../../packages/neuro-book/src/cli/install-use.ts)、[`external.ts`](../../../packages/neuro-book/src/cli/external.ts)
+- 合同测试：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)、[`state-root.test.ts`](../../../packages/neuro-book/src/cli/state-root.test.ts)、[`pack-app.test.ts`](../../../packages/neuro-book/scripts/pack-app.test.ts)、[`supervise.test.ts`](../../../packages/neuro-book/src/cli/supervise.test.ts)、[`external.test.ts`](../../../packages/neuro-book/src/cli/external.test.ts)、[`instance.test.ts`](../../../packages/neuro-book/src/cli/instance.test.ts)、[`service.test.ts`](../../../packages/neuro-book/src/cli/service.test.ts)、[`skill-install.test.ts`](../../../packages/neuro-book/src/cli/skill-install.test.ts)、[`install-use.test.ts`](../../../packages/neuro-book/src/cli/install-use.test.ts)
 - Smoke：[`cli.test.ts`](../../../packages/neuro-book/src/cli/cli.test.ts)（`bun test src/cli`）、[`app-package.e2e.ts`](../../../packages/neuro-book/e2e/app-package.e2e.ts)（`bun run test:e2e`）、[`pack-smoke.ts`](../../../scripts/release/pack-smoke.ts)（`bun run release:smoke`）

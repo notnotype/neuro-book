@@ -75,7 +75,7 @@ owners:
 - **操作锁：** 只锁清单文件的读改写不能保证清单与文件的先后一致（两个窗口交错改名 `a→b`、`b→c` 会两次都成功而清单只剩 `b`）。所以经文件服务、源或目标在内容树里的操作，以及移动、改名、转换目录的操作，取所在方案根的一把跨进程操作锁，覆盖“在锁内重新解析源与目标、读源条目、提交文件、更新清单、发出事件”。整根一把：搬动目录会连带其中的内容根（包括内容根本身被改名），按内容根分锁要先找出子树里的全部内容根才锁得全。复制只在读源条目与最后改目标清单时持锁，复制过程本身不持锁；删除只在源在内容树里时取锁。等锁超时为 `busy`。普通文件夹里的文件操作不取锁。
 - **外部改动不同步清单：** bash、文件管理器等外部增删由未列入与缺失规则兜底，不丢失、不报错。
 - **转换：** 给普通文件夹加上 `.content` 后缀即转为内容文件夹：没有 `content.xml` 时排他新建，条目按当前子项的真实名字与普通文件夹的排序生成（不含清单本身）；已有时原样保留，不论合法与否（来回转换保留用户的清单，不合法的照常在列出时报告）。去掉后缀即退回普通文件夹，清单文件作为普通文件保留，由用户决定是否删除。加或去后缀是排他改名，父目录在内容树里时父清单里的条目名随之改。
-- **清单检查项（planned）：** 作品的检查（[`runtime.projects`](../runtime/projects.md) 输出 27、28）里，文件夹清单是一类内置检查，对作品里的每个内容文件夹给出四种问题：清单不合法（`error`，不可修）、条目名不合法（`error`，不可修）、目录里有文件而清单没列入（`warning`，可修：加入清单）、清单列了而文件不存在（`warning`，可修：移除条目）。活页夹不在这一类里：它的清单由剧情插件经 `projects.checks` 贡献点登记自己的检查。点开头的名字与别的名字同判（与资源管理器一致，不隐藏）：点开头的未列入项照报，但不可修（`project_fix` 不成批加入，要列入由用户在资源管理器里加）；空目录也算未列入，修复会把它加进清单。检查按磁盘读，不改清单；可修的两种由 `project_fix` 经文件服务的清单编辑（上一条的“清单编辑”）完成，规则与资源管理器里“加入未列入项”“移除缺失条目”相同。
+- **清单检查项：** 作品的检查（[`runtime.projects`](../runtime/projects.md) 输出 27、28）里，文件夹清单是一类内置检查，对作品里的每个内容文件夹给出四种问题：清单不合法（`error`，不可修）、条目名不合法（`error`，不可修）、目录里有文件而清单没列入（`warning`，可修：加入清单）、清单列了而文件不存在（`warning`，可修：移除条目）。活页夹不在这一类里：它的清单由剧情插件经 `projects.checks` 贡献点登记自己的检查。点开头的名字与别的名字同判（与资源管理器一致，不隐藏）：点开头的未列入项照报，但不可修（`project_fix` 不成批加入，要列入由用户在资源管理器里加）；空目录也算未列入，修复会把它加进清单。检查按磁盘读，不改清单；可修的两种由 `project_fix` 经文件服务的清单编辑（上一条的“清单编辑”）完成，规则与资源管理器里“加入未列入项”“移除缺失条目”相同。
 - **渲染贡献点：** 插件可以为某个后缀注册资源管理器渲染者；没有渲染者认领的后缀（例如剧情插件未启用时的 `.binder`）按普通文件夹显示，并提示需要对应插件。
 
 ## 状态与转换
@@ -121,7 +121,7 @@ owners:
 7. 内容文件夹中缺少 `index.md` 的节点可以“创建内容”，排他创建空白 `index.md`。
 8. 把未列入项加入清单、移除缺失条目，磁盘不变；把带展示名子树的目录移到另一个内容文件夹，展示名随之过去；两个窗口交错改名同一内容树里的项，结束后清单与磁盘一致。
 9. 清单只读或不合法时经文件服务新建子项：文件已建，清单原字节不变，结果指明这份清单未更新；来回转换一个文件夹，原有清单字节不变。
-10. （planned）在内容文件夹里造出一个非法清单、一个未列入的文件、一个缺失的条目：检查各报一项，前者不可修、后两者可修；修复后清单列入新文件、移除缺失条目，注释与其余条目顺序保留，磁盘上的文件不动。
+10. 在内容文件夹里造出一个非法清单、一个未列入的文件、一个缺失的条目：检查各报一项，前者不可修、后两者可修；修复后清单列入新文件、移除缺失条目，注释与其余条目顺序保留，磁盘上的文件不动。
 
 ## 实现合同
 
@@ -136,6 +136,7 @@ owners:
 ## 证据
 
 - 批准依据：[项目文件底座与 Files 竖切](../../proposals/project-file-foundation.md)（`accepted`，2026-10-02）的“分项决定”与方案第 2 节；2026-10-09 [w00017 待确认清单](../../../.agents/works/w00017-application-runtime-architecture/pending-confirmations.md) 的 t68 条目（名字排序与正文入口）与 t69 条目（清单编辑、操作锁与转换时保留已有清单）；2026-10-14 [t86 的决定](../../../.agents/works/w00017-application-runtime-architecture/tasks/t86-explorer-polish/README.md#决定)与[实施计划](../../../.agents/works/w00017-application-runtime-architecture/tasks/t86-explorer-polish/plan.md)（名字排序中文数字、叶子标记、移动到指定位置）。
-- 实现入口：[`plugins/files/backend/folder-kinds.ts`](../../../packages/neuro-book/src/plugins/files/backend/folder-kinds.ts)、[`plugins/files/backend/manifests.ts`](../../../packages/neuro-book/src/plugins/files/backend/manifests.ts)、[`plugins/files/backend/manifest-edit.ts`](../../../packages/neuro-book/src/plugins/files/backend/manifest-edit.ts)、[`plugins/files/shared/names.ts`](../../../packages/neuro-book/src/plugins/files/shared/names.ts)
-- 合同测试：[`files/files.test.ts`](../../../packages/neuro-book/src/plugins/files/files.test.ts)、[`files/operations.test.ts`](../../../packages/neuro-book/src/plugins/files/operations.test.ts)、[`files/batch.test.ts`](../../../packages/neuro-book/src/plugins/files/batch.test.ts)、[`files/shared/names.test.ts`](../../../packages/neuro-book/src/plugins/files/shared/names.test.ts)
+- 批准依据：清单检查项与验收 10依据开发者 2026-12-15 的决定（[w00035 Work 决定 7 到 9](../../../.agents/works/w00035-nbook-cli/README.md)、[t01 决定 1 到 6](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/README.md)）与已接受的 [t01 计划](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md)。
+- 实现入口：[`plugins/files/backend/folder-kinds.ts`](../../../packages/neuro-book/src/plugins/files/backend/folder-kinds.ts)、[`plugins/files/backend/manifests.ts`](../../../packages/neuro-book/src/plugins/files/backend/manifests.ts)、[`plugins/files/backend/manifest-edit.ts`](../../../packages/neuro-book/src/plugins/files/backend/manifest-edit.ts)、[`plugins/files/shared/names.ts`](../../../packages/neuro-book/src/plugins/files/shared/names.ts)、清单检查项（作品检查的内置一类）[`plugins/files/backend/check/manifests.ts`](../../../packages/neuro-book/src/plugins/files/backend/check/manifests.ts)
+- 合同测试：[`files/files.test.ts`](../../../packages/neuro-book/src/plugins/files/files.test.ts)、[`files/operations.test.ts`](../../../packages/neuro-book/src/plugins/files/operations.test.ts)、[`files/batch.test.ts`](../../../packages/neuro-book/src/plugins/files/batch.test.ts)、[`files/shared/names.test.ts`](../../../packages/neuro-book/src/plugins/files/shared/names.test.ts)、[`files/check/manifests.test.ts`](../../../packages/neuro-book/src/plugins/files/backend/check/manifests.test.ts)（清单检查项）
 - Smoke：不适用——本能力没有独立的 e2e 入口，经 [`workbench.files-explorer`](../workbench/files-explorer.md) 的 [`e2e/files-explorer.e2e.ts`](../../../packages/neuro-book/e2e/files-explorer.e2e.ts) 间接覆盖（内容文件夹展示与拖动排序场景）

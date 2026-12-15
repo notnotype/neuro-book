@@ -29,7 +29,7 @@ owners:
 - **远端版本**：更新清单里写的产品版本。版本按语义化版本比较，只比较稳定版本号。
 - **已下载的更新**：下载、校验完、等着换上的更新包，放在安装目录之外由更新器管理的位置；至多一份。
 - **换上**：用已下载的更新替换安装目录里的程序文件，然后启动新版本。
-- **安装的使用与换上**：运行这份安装里程序的壳（连同它的服务端）在整个运行期间都算在用这份安装；（planned）终端里由这份安装自带的 Bun 运行的 `nbook` 进程（桌面版的“在终端里使用 nbook”，[`runtime.desktop-shell`](desktop-shell.md) 输出 41）在它运行期间同样算在用，npm 或 bun 全局装的 `nbook` 用的是用户自己的 Bun，不算。壳只在没有别的壳在用时才发起换上。真正替换程序文件的是更新器的换上程序：它在发起换上的壳退出之后替换整个程序目录、启动新版本，失败时把程序目录还原、重新启动旧版本。从壳退出到新版本起来的这段时间里，如果又有人打开了旧程序，正在运行的程序文件换不掉：换上程序会等一阵（实测约 5 分钟，在 Electrobun 2.0.6 上；2.0.8 的等待常量没变，尚未重测），这期间旧程序关掉就照常换上、启动新版本，一直开着这次换上就失败并还原（输出 8），不会留下新旧混杂的程序文件。
+- **安装的使用与换上**：运行这份安装里程序的壳（连同它的服务端）在整个运行期间都算在用这份安装；终端里由这份安装自带的 Bun 运行的 `nbook` 进程（桌面版的“在终端里使用 nbook”，[`runtime.desktop-shell`](desktop-shell.md) 输出 41）在它运行期间同样算在用，npm 或 bun 全局装的 `nbook` 用的是用户自己的 Bun，不算。壳只在没有别的壳在用时才发起换上。真正替换程序文件的是更新器的换上程序：它在发起换上的壳退出之后替换整个程序目录、启动新版本，失败时把程序目录还原、重新启动旧版本。从壳退出到新版本起来的这段时间里，如果又有人打开了旧程序，正在运行的程序文件换不掉：换上程序会等一阵（实测约 5 分钟，在 Electrobun 2.0.6 上；2.0.8 的等待常量没变，尚未重测），这期间旧程序关掉就照常换上、启动新版本，一直开着这次换上就失败并还原（输出 8），不会留下新旧混杂的程序文件。
 
 ## 输入与前置条件
 
@@ -46,7 +46,7 @@ owners:
 6. **下载完成。** 下载并校验完以后，进度通知改为“<远端版本> 已下载，下次打开 NeuroBook 时安装”，没有动作。设置为留在系统托盘时（[`runtime.desktop-shell`](desktop-shell.md) 输出 28），关窗不会退出，“下次打开”改写成“从系统托盘退出 NeuroBook，再打开时安装”；有更新可下载的提示里同一句也这样换。之后的检查只在远端版本高于已下载的版本时才提示。
 7. **已下载的更新至多一份。** 已下载的更新保留到换上为止。之后发现更高的版本、用户选“下载”时，旧的那份从此不再换上（更新器开始准备新的时把它删掉；准备开始之前就失败的，旧的文件可能还在，但不会再被换上）；新的下载失败时这次运行没有可换上的更新，下一次检查再来。远端版本不高于已下载的版本时不替换。
 8. **下次启动时换上。** 壳启动后、取桌面锁之前，发现有已下载的更新、版本高于本地、这次启动不是只提示的启动（输出 10）：
-   - 先取得这份安装的独占（术语“安装的使用与换上”）：有别的壳在用这份安装（包括另一个状态根上的壳）时取不到，这次不换，照常启动旧版本，已下载的更新保留，下一次启动再试（planned：占用者是终端里的 `nbook` 时另有通知，见输出 12）；取到之后再核对一次已下载的更新（别的壳可能刚换过）；
+   - 先取得这份安装的独占（术语“安装的使用与换上”）：有别的壳在用这份安装（包括另一个状态根上的壳）时取不到，这次不换，照常启动旧版本，已下载的更新保留，下一次启动再试（占用者是终端里的 `nbook` 时另有通知，见输出 12）；取到之后再核对一次已下载的更新（别的壳可能刚换过）；
    - 取到了：启动页显示“正在更新到 <版本>”，交给更新器换上，旧进程退出，由更新器启动新版本接着完成这次启动；这期间壳的退出不被拦下（[`runtime.desktop-shell`](desktop-shell.md) 的“状态与转换”）。旧进程随即退出，这一页可能来不及显示；从旧进程退出到新版本出现窗口的几秒里没有窗口；
    - 别的壳正在发起换上时启动的壳（包括设了 `NBOOK_STATE_ROOT` 的）等它发起完，至多 30 秒；等不到时启动页说明“另一个 NeuroBook 正在更新”，给“重试”“退出”，不在换上的同时启动旧程序；
    - 换上进行中又打开 NeuroBook：旧程序照常启动，换上程序等它关掉（术语“安装的使用与换上”）：关掉了就照常换上、启动新版本；一直开着，这次换上失败并还原（下一条），更新器重新启动的旧程序按 [`runtime.desktop-shell`](desktop-shell.md) 输出 1 转交给已在运行的壳，多出一个窗口；
@@ -56,7 +56,7 @@ owners:
 10. **只提示的启动。** 便携版、设了 `NBOOK_STATE_ROOT` 的启动照常检查（输出 1、2），有更新时通知“NeuroBook <版本> 可以下载”，动作是“打开下载页”（在系统默认浏览器打开最新 Release 的页面），关掉就是“以后”；不下载、不换上。设了 `NBOOK_STATE_ROOT` 时通知另说明“不设这个环境变量打开 NeuroBook 时可以自动更新”。便携版的检查不经 Electrobun 的更新器，由壳直接读更新清单里的版本，规则同输出 1、2，检查失败只写日志；下载与换上不提供。
 
 11. **结果的身份。** 壳写下“已更新”“更新没有完成”这两种结果时给它一个跨启动不变的身份，存进状态文件，转给页面的提示带上它；同一条结果因为没显示成而在下一次启动重交时身份不变，同一版本的另一次失败是另一个身份。旧版本写下、没有身份的结果按种类、版本与安装包的哈希算出同一个身份。页面收到不带身份的结果提示时照常显示，不转给订阅者（[`telemetry.client`](../telemetry/client.md) 输出 12 据此去重）。
-12. （planned）**终端里的 `nbook` 占用安装。** 终端里由这份安装的 Bun 运行的 `nbook`（见术语“安装的使用与换上”）在运行期间让壳认出它在用，且挡住换上。
+12. **终端里的 `nbook` 占用安装。** 终端里由这份安装的 Bun 运行的 `nbook`（见术语“安装的使用与换上”）在运行期间让壳认出它在用，且挡住换上。
     - 壳在输出 8 取这份安装的独占失败时，再试一次判断占用者是不是终端里的 `nbook`：是它的，这次不换、照常启动旧版本、保留已下载的更新（同输出 8 的第一条），并在第一个产品窗口发一条通知“<版本> 已下载。终端里的 nbook 正在运行，关掉它以后再打开 NeuroBook 时安装”；每次这样推迟的启动发一次。占用者是别的壳时照旧，不发这条通知。判断本身极短，期间的 `nbook` 看到的是安装正在被换上。
     - `nbook` 在壳正取安装独占或正判断占用者的这几秒里启动，以 1 退出、码 `desktop-updating`，说明“NeuroBook 正在更新，稍后再试”，不留任何占用的标记（[`runtime.cli`](cli.md) 输出 26）；其余时候 `nbook` 在整个运行期间让壳认出它在用。占用的标记打不开（权限、杀毒软件占着）时 `nbook` 照常运行并警告 `install-lock-failed`，这次运行不算在用，壳可能照常换上。
     - 效果：短命令只占一两秒，几乎碰不上；长驻的 `nbook start` 开着时更新推迟到它关掉之后的下一次启动，用户每次启动都看到原因。壳退出后到换上之间新起的 `nbook`，与“换上进行中又打开旧程序”同一种情形（输出 8 的第四条），短命令很快退出，换上照常完成。
@@ -93,7 +93,7 @@ owners:
 |---|---|---|
 | 检查失败 | 只写日志 | 下一次按时检查 |
 | 下载或校验失败 | 通知说明，给“重试”，或改提示更高的版本 | 重试；下一次启动再查 |
-| 换上时安装被占用（含终端里的 `nbook`，planned） | 不换，旧版本照常启动；占用者是终端里的 `nbook` 时另发通知（输出 12） | 关掉终端里的 `nbook`，下一次启动再试 |
+| 换上时安装被占用（含终端里的 `nbook`） | 不换，旧版本照常启动；占用者是终端里的 `nbook` 时另发通知（输出 12） | 关掉终端里的 `nbook`，下一次启动再试 |
 | 启动时别的壳正在发起换上 | 等至多 30 秒，之后启动页说明“另一个 NeuroBook 正在更新” | 重试或退出 |
 | 换上进行中再打开 | 旧程序启动；换上程序等它关掉再换，一直开着就失败并还原，通知“更新没有完成” | 重新检查、再选下载，下一次启动再换 |
 | 换上失败 | 旧版本启动，通知“更新没有完成” | 重新检查、重新下载 |
@@ -116,8 +116,8 @@ owners:
 6. **设了状态根。** 已下载 B，设了 `NBOOK_STATE_ROOT`（绝对路径）打开：不换，旧版本用这个状态根启动；更新源放 C 时只提示“可以下载”，不下载。
 7. **“以后”。** 提示 B 后用户点关闭：刷新页面、换到另一个窗口都不再弹出 B 的提示；通知中心里点“下载”照样开始下载。
 
-8. **终端里的 `nbook` 挡住换上（planned，Windows 上手动）。** 已下载 B，终端里开着桌面版装的 `nbook start`，再打开 NeuroBook：不换，旧版本启动，第一个窗口里通知“B 已下载。终端里的 nbook 正在运行，关掉它以后再打开 NeuroBook 时安装”；关掉终端里的 `nbook` 后再打开：换上。同样条件下另一个状态根上的壳在用安装时不发这条通知。
-9. **换上时的 `nbook`（planned）。** 壳持有这份安装的独占（或正在判断占用者）时，运行 `nbook --version`：以 1 退出、码 `desktop-updating`，之后没有任何标记残留，壳放掉独占后 `nbook` 照常运行；占用标记的文件打不开时 `nbook` 照常运行、带 `install-lock-failed` 警告；npm 装的 `nbook` 不受影响。
+8. **终端里的 `nbook` 挡住换上（Windows 上手动）。** 已下载 B，终端里开着桌面版装的 `nbook start`，再打开 NeuroBook：不换，旧版本启动，第一个窗口里通知“B 已下载。终端里的 nbook 正在运行，关掉它以后再打开 NeuroBook 时安装”；关掉终端里的 `nbook` 后再打开：换上。同样条件下另一个状态根上的壳在用安装时不发这条通知。
+9. **换上时的 `nbook`。** 壳持有这份安装的独占（或正在判断占用者）时，运行 `nbook --version`：以 1 退出、码 `desktop-updating`，之后没有任何标记残留，壳放掉独占后 `nbook` 照常运行；占用标记的文件打不开时 `nbook` 照常运行、带 `install-lock-failed` 警告；npm 装的 `nbook` 不受影响。
 
 Smoke：发布流水线的 Windows 作业用本次构建的包与同一链路构建的、版本号更高的测试包跑场景 1、2；有了上一个正式的桌面版本以后，另用它到本次版本跑一遍场景 1。
 
@@ -135,6 +135,7 @@ Smoke：发布流水线的 Windows 作业用本次构建的包与同一链路构
 ## 证据
 
 - 批准依据：[桌面发行提案](../../proposals/desktop-distribution.md) 4.6（2026-11-13 `accepted`）；[ADR 0051](../../adr/0051-desktop-shell-electrobun-tag-release.md) 决定 6。开发者 2026-11-14 看过 Windows 验收第 1 轮后同意晋升为 `implemented`。换上期间的保证改为由更新器的换上程序与操作系统的文件占用承担（不再要求壳独占到新版本接手），开发者 2026-11-14 在 [w00046 t10](../../../.agents/works/w00046-desktop-release/tasks/t10-auto-update/README.md) 选定（设计审查发现 Electrobun 2.0.6 在发起换上的进程退出之后才替换文件，壳管不到那段）。
-- 实现入口：核心 [`desktop/update.ts`](../../../packages/neuro-book/src/desktop/update.ts)、[`update-install.ts`](../../../packages/neuro-book/src/desktop/update-install.ts)；Electrobun 适配层 [`desktop/src/bun/index.ts`](../../../packages/neuro-book/desktop/src/bun/index.ts)；页面一侧 [`web/host/desktop-updates.ts`](../../../packages/neuro-book/src/web/host/desktop-updates.ts)。
-- 合同测试：[`update.test.ts`](../../../packages/neuro-book/src/desktop/update.test.ts)、[`update-install.test.ts`](../../../packages/neuro-book/src/desktop/update-install.test.ts)、[`desktop-updates.test.ts`](../../../packages/neuro-book/src/web/host/desktop-updates.test.ts)、[`desktop-update.e2e.ts`](../../../packages/neuro-book/e2e/desktop-update.e2e.ts)
-- Smoke：入口 [`.github/workflows/release.yml`](../../../.github/workflows/release.yml)：`desktop` 作业的 [`smoke-update.ts`](../../../packages/neuro-book/desktop/scripts/smoke-update.ts) 跑场景 1、2，发布之后的 `upgrade-from-previous` 作业跑“上一个正式版本到本次”（第一次发布没有上一版，跳过）。第一次运行：v0.13.0 的 [Release 运行 43715099679](https://github.com/notnotype/neuro-book/actions/runs/43715099679) 场景 1、2 在 GitHub 的 Windows runner 上通过、发布完成门禁通过，`upgrade-from-previous` 跳过（[`release-v0.13.0.txt`](../../../.agents/works/w00046-desktop-release/tasks/t11-release-pipeline/evidences/release-v0.13.0.txt)）。场景 1、2 在 Windows 开发机上用测试包跑通（[`windows-smoke-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t11-release-pipeline/evidences/windows-smoke-r1.txt)）。更新器与换上程序的行为另有 Windows 实测第 1 轮 [`windows-update-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t10-auto-update/evidences/windows-update-r1.txt)。
+- 批准依据：输出 12、终端里的 `nbook` 占用安装与验收 8、9依据开发者 2026-12-15 的决定（[w00035 Work 决定 7 到 9](../../../.agents/works/w00035-nbook-cli/README.md)、[t01 决定 1 到 6](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/README.md)）与已接受的 [t01 计划](../../../.agents/works/w00035-nbook-cli/tasks/t01-design/plan.md)。
+- 实现入口：核心 [`desktop/update.ts`](../../../packages/neuro-book/src/desktop/update.ts)、[`update-install.ts`](../../../packages/neuro-book/src/desktop/update-install.ts)；Electrobun 适配层 [`desktop/src/bun/index.ts`](../../../packages/neuro-book/desktop/src/bun/index.ts)；页面一侧 [`web/host/desktop-updates.ts`](../../../packages/neuro-book/src/web/host/desktop-updates.ts)。；终端里的 `nbook` 占用安装（输出 12）：[`src/cli/install-use.ts`](../../../packages/neuro-book/src/cli/install-use.ts)、[`src/shared/install-locks.ts`](../../../packages/neuro-book/src/shared/install-locks.ts)、[`src/desktop/update-install.ts`](../../../packages/neuro-book/src/desktop/update-install.ts)
+- 合同测试：[`update.test.ts`](../../../packages/neuro-book/src/desktop/update.test.ts)、[`update-install.test.ts`](../../../packages/neuro-book/src/desktop/update-install.test.ts)、[`desktop-updates.test.ts`](../../../packages/neuro-book/src/web/host/desktop-updates.test.ts)、[`desktop-update.e2e.ts`](../../../packages/neuro-book/e2e/desktop-update.e2e.ts)；终端里的 `nbook` 占用安装：[`src/cli/install-use.test.ts`](../../../packages/neuro-book/src/cli/install-use.test.ts)、[`src/desktop/terminal-command.test.ts`](../../../packages/neuro-book/src/desktop/terminal-command.test.ts)
+- Smoke：入口 [`.github/workflows/release.yml`](../../../.github/workflows/release.yml)：`desktop` 作业的 [`smoke-update.ts`](../../../packages/neuro-book/desktop/scripts/smoke-update.ts) 跑场景 1、2，发布之后的 `upgrade-from-previous` 作业跑“上一个正式版本到本次”（第一次发布没有上一版，跳过）。第一次运行：v0.13.0 的 [Release 运行 43715099679](https://github.com/notnotype/neuro-book/actions/runs/43715099679) 场景 1、2 在 GitHub 的 Windows runner 上通过、发布完成门禁通过，`upgrade-from-previous` 跳过（[`release-v0.13.0.txt`](../../../.agents/works/w00046-desktop-release/tasks/t11-release-pipeline/evidences/release-v0.13.0.txt)）。场景 1、2 在 Windows 开发机上用测试包跑通（[`windows-smoke-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t11-release-pipeline/evidences/windows-smoke-r1.txt)）。更新器与换上程序的行为另有 Windows 实测第 1 轮 [`windows-update-r1.txt`](../../../.agents/works/w00046-desktop-release/tasks/t10-auto-update/evidences/windows-update-r1.txt)。；终端里的 `nbook` 挡住换上（验收 8）：Windows 真机手动场景待跑；验收 9 的命令行一侧由 `install-use.test.ts` 的真实进程用例覆盖
