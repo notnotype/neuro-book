@@ -99,7 +99,7 @@
     "terminalCommand": {
         "failed": {
             "title": "没能把 nbook 放上 PATH",
-            "message": "{{reason}}。可以把 {{directory}} 手动加进 PATH，或改用 npm 装的 nbook。"
+            "message": "可以把详情里的目录手动加进 PATH，改用 npm 装的 nbook，或在设置里关掉“在终端里使用 nbook”。"
         }
     },
     "update": {
@@ -125,8 +125,8 @@
             "title": "NeuroBook {{version}} 已下载",
             "message": "下次打开 NeuroBook 时安装。",
             "trayMessage": "从系统托盘退出 NeuroBook，再打开时安装。",
-            "terminalMessage": "终端里的 nbook 正在运行，关掉它以后再打开 NeuroBook 时安装。",
-            "terminalTrayMessage": "终端里的 nbook 正在运行，关掉它以后，从系统托盘退出 NeuroBook 再打开时安装。"
+            "terminalMessage": "终端里的 nbook 还在运行，更新没有安装。关掉它，再重新打开 NeuroBook 即可安装。",
+            "terminalTrayMessage": "终端里的 nbook 还在运行，更新没有安装。关掉它，再从系统托盘退出 NeuroBook 并重新打开即可安装。"
         },
         "updated": {
             "title": "已更新到 NeuroBook {{version}}",

@@ -203,7 +203,10 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         /** 这一页里关过向导：之后记录写不成也不再自己打开（下次打开桌面版时再出现）。 */
         dismissed: false,
         pending: {} as Partial<Record<FirstRunChange["key"], string | boolean>>,
-        /** “在终端里使用 nbook”那一行已经走过“下一步”的写入：此后显示配置里的值，而不是初值开。 */
+        /**
+         * “在终端里使用 nbook”那一行显示配置里的值，而不是初值开：写入成功过，或这次打开不是首次启动（命令重开）。写失败不算：
+         * 失败后用户点的值还留在 `pending` 里，显示与重试写入的都是它（`terminalValue`）。
+         */
         terminalCommitted: false,
         message: null as FirstRunMessage | null,
         facts: desktop.facts() as InstallFacts | null,
@@ -221,16 +224,22 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         if (!desktop.available || state.dismissed || !field.ready || field.base?.status !== "missing") return false;
         return settings.inspect(desktopSettings.zoom).user.status === "ok";
     });
-    const open = (): void => {
+    /**
+     * `firstLaunch`：由记录缺失触发的首次出现。只有这时终端那一行的初值是开（新装并走完向导的人才改 PATH）；命令重开不是首次启动，
+     * 这一行与别的三行一样显示当前设置值，按“下一步”写回的也是它，不会悄悄把用户关掉的 PATH 重新打开。
+     */
+    const open = (firstLaunch: boolean): void => {
         state.open = true;
         state.opened = true;
         state.step = 1;
         state.passedTelemetry = false;
-        // 上一次打开时点过又没离开那一步的选择不带到这一次：行的初值总是开。
+        // 上一次打开时点过又没离开那一步的选择不带到这一次。
         delete state.pending.terminalCommand;
-        state.terminalCommitted = false;
+        state.terminalCommitted = !firstLaunch;
         telemetry?.step?.reset();
     };
+    /** 终端那一行显示的值，也是离开“桌面”这一步时写入的值：两处共用，显示的就是会写的。 */
+    const terminalValue = (): boolean => (state.pending.terminalCommand as boolean | undefined) ?? (state.terminalCommitted ? settings.get(desktopSettings.terminalCommand) : true);
     /**
      * 关掉向导时告诉遥测：这一次打开里经过了“发送哪些数据”就是告知过了。那一步的写入还没结算时（按了“下一步”又按 Esc、跳过，或另一个
      * 窗口写了记录）结果还不知道，等结算（`commitTelemetry`）再报：写下了是告知过，没写下是关掉、没告知。
@@ -244,7 +253,7 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
     };
     const stopOpen = watch(shouldOpen, (should) => {
         if (!should || state.open) return;
-        open();
+        open(true);
     }, {immediate: true});
     // 另一个窗口写了记录：这一页开着的向导随之关掉；坏记录、别的版本写的当作看过，记一条诊断。这一页还没打开过向导时，记录已有
     // （含坏记录）就是向导不会打开。
@@ -274,8 +283,8 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         locale: (state.pending.locale as string | undefined) ?? String(settings.get(localeSetting)),
         options: {
             desktopShortcut: (state.pending.desktopShortcut as boolean | undefined) ?? settings.get(desktopSettings.desktopShortcut),
-            // 这一行的初值是开，不是配置里的缺省（关）：离开“桌面”这一步时才写（`commitDesktopStep`），跳过向导的不写。
-            terminalCommand: (state.pending.terminalCommand as boolean | undefined) ?? (state.terminalCommitted ? settings.get(desktopSettings.terminalCommand) : true),
+            // 首次启动时这一行的初值是开，不是配置里的缺省（关）：离开“桌面”这一步时才写（`commitDesktopStep`），跳过向导的不写。
+            terminalCommand: terminalValue(),
             openAtLogin: (state.pending.openAtLogin as boolean | undefined) ?? settings.get(desktopSettings.openAtLogin),
             tray: (state.pending.tray as boolean | undefined) ?? settings.get(desktopSettings.closeLastWindow) === "tray",
         },
@@ -333,18 +342,19 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
     };
     /**
      * “桌面”那一步按“下一步”，并且“在终端里使用 nbook”这一行出现着：把这一行显示的值写进用户层，写下才前进（输出 34 第 3 步）。别的开关点了就写，
-     * 这一行不同：它的初值是开，只有走过这一步的人才该被改 PATH，跳过向导的保持缺省关。写失败时丢掉显示的值（回到配置里的值），留在这一步。
+     * 这一行不同：它的初值是开，只有走过这一步的人才该被改 PATH，跳过向导的保持缺省关。写失败时留在这一步，显示的值不变（用户点的
+     * 仍是点的），重试写同一个值。按“下一步”就是确认这一步：写入发出后即使立刻按 Esc，写入仍会完成，这是预期，不撤销。
      */
     const commitDesktopStep = async (): Promise<void> => {
         state.committing = true;
         state.message = null;
-        const value = (state.pending.terminalCommand as boolean | undefined) ?? true;
+        const value = terminalValue();
         let advanced = false;
         try {
             const result = await settings.update(desktopSettings.terminalCommand, value, {layer: "user"});
-            delete state.pending.terminalCommand;
-            state.terminalCommitted = true;
             if (result.ok) {
+                delete state.pending.terminalCommand;
+                state.terminalCommitted = true;
                 advanced = state.open && keyOf(state.step) === "desktop";
             } else if (state.open && keyOf(state.step) === "desktop") {
                 state.message = result.code === "unknown-outcome"
@@ -386,7 +396,7 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         view,
         show() {
             if (state.open) return;
-            open();
+            open(false);
             state.message = null;
         },
         next() {

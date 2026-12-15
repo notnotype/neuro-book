@@ -6,7 +6,7 @@
         },
         "terminalCommand": {
             "title": "Use nbook in the terminal",
-            "description": "When on, you can run nbook from a command line and from tools such as Claude Code and Codex; terminals that are already open need to be reopened; turn it off before uninstalling. Only for the Windows installed app with the default data folder."
+            "description": "Only takes effect in the Windows installed app with the default data folder. When on, you can run nbook from a command line and from tools such as Claude Code and Codex; terminals that are already open need to be reopened; turn it off before uninstalling."
         }
     },
     "commands": {

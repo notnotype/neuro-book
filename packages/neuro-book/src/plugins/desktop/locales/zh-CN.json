@@ -6,7 +6,7 @@
         },
         "terminalCommand": {
             "title": "在终端里使用 nbook",
-            "description": "开着时可以在命令行与 Claude Code、Codex 这类工具里运行 nbook；已打开的终端要重开才生效；卸载前先关掉。只对 Windows 的安装版、用缺省的数据目录时生效。"
+            "description": "只在 Windows 的安装版、用缺省的数据目录时生效。开着时可以在命令行与 Claude Code、Codex 这类工具里运行 nbook；已打开的终端要重开才生效；卸载前先关掉。"
         }
     },
     "commands": {

@@ -106,8 +106,10 @@ function presentation(hint: UpdateHint, tray: boolean): {readonly input: Omit<No
         case "download-failed":
             return {input: {tone: "warning", sticky: true, title: hostText("update.downloadFailed.title"), message: hostText("update.downloadFailed.message", version)}, action: {label: "update.action.retry", choice: "retry"}, closeChoice: "later"};
         case "downloaded":
-            // `terminal`：壳启动时发现终端里的 nbook 占着安装锁，没装上，推迟到下次启动（desktop-update 输出 6、12）。
-            return {input: {tone: "success", sticky: false, title: hostText("update.downloaded.title", version), message: hostText(downloadedMessageKey(hint.terminal === true, tray))}, action: null, closeChoice: null};
+            // `terminal`：壳启动时发现终端里的 nbook 占着安装锁，没装上，推迟到下次启动（desktop-update 输出 6、12）。这是要用户动手
+            // （关掉终端）才会继续的事，不是完成的报告：提醒色，常驻到用户关掉，漏看一眼不会一直停在旧版本。
+            if (hint.terminal === true) return {input: {tone: "warning", sticky: true, title: hostText("update.downloaded.title", version), message: hostText(downloadedMessageKey(true, tray))}, action: null, closeChoice: null};
+            return {input: {tone: "success", sticky: false, title: hostText("update.downloaded.title", version), message: hostText(downloadedMessageKey(false, tray))}, action: null, closeChoice: null};
         case "updated":
             return {input: {tone: "success", sticky: false, title: hostText("update.updated.title", version), message: hostText("update.updated.message")}, action: null, closeChoice: null};
         case "update-failed":
@@ -172,7 +174,9 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
                 tone: "warning",
                 sticky: true,
                 title: hostText("terminalCommand.failed.title"),
-                message: hostText("terminalCommand.failed.message", {reason: failure.reason, directory: failure.directory}),
+                message: hostText("terminalCommand.failed.message"),
+                // 目录要能复制去改 PATH，通知正文不供选择，所以放详情；原因是壳给的英文诊断原文，不翻译，也只放详情。
+                detail: `${failure.directory}\n${failure.reason}`,
             });
         }
     };

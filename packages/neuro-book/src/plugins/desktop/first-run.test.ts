@@ -313,15 +313,63 @@ describe("值的写入", () => {
         expect(h.settings.writes).toEqual([]);
     });
 
-    it("终端里的 nbook 这一行：写失败留在这一步，状态行说没改成，显示的是配置里的值", async () => {
+    it("终端里的 nbook 这一行：写失败留在这一步，状态行说没改成，显示的仍是用户点的值；重试写的就是显示的值", async () => {
         const h = await harness();
         await walkTo(h, 3);
+        h.firstRun.change({key: "terminalCommand", value: false});
         h.settings.failNext({ok: false, code: "write-failed", detail: "EACCES"} as SettingWriteResult);
         h.firstRun.next();
         await waitUntil("失败结算", () => h.firstRun.view.value.message?.kind === "not-saved");
         expect(h.firstRun.view.value.message).toEqual({kind: "not-saved", item: "terminalCommand", cause: "write-failed"});
         expect(h.firstRun.view.value.step).toBe(3);
         expect(h.firstRun.view.value.options.terminalCommand).toBe(false);
+        h.settings.failNext({ok: true} as SettingWriteResult);
+        h.firstRun.next();
+        await waitUntil("重试写了", () => h.settings.writes.length === 2);
+        expect(h.settings.writes).toEqual([["nbook.desktop/terminalCommand", false], ["nbook.desktop/terminalCommand", false]]);
+        await waitUntil("进入下一步", () => h.firstRun.view.value.step === 4);
+        expect(h.settings.values["nbook.desktop/terminalCommand"]).toBe(false);
+    });
+
+    it("终端里的 nbook 这一行：没点它时写失败，显示的仍是初值开，重试写开", async () => {
+        const h = await harness();
+        await walkTo(h, 3);
+        h.settings.failNext({ok: false, code: "write-failed", detail: "EACCES"} as SettingWriteResult);
+        h.firstRun.next();
+        await waitUntil("失败结算", () => h.firstRun.view.value.message?.kind === "not-saved");
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(true);
+        h.settings.failNext({ok: true} as SettingWriteResult);
+        h.firstRun.next();
+        await waitUntil("进入下一步", () => h.firstRun.view.value.step === 4);
+        expect(h.settings.writes.map(([, value]) => value)).toEqual([true, true]);
+    });
+
+    it("终端里的 nbook 这一行：关掉、下一步、上一步、再下一步：显示与最终设置始终是关", async () => {
+        const h = await harness();
+        await walkTo(h, 3);
+        h.firstRun.change({key: "terminalCommand", value: false});
+        h.firstRun.next();
+        await waitUntil("进入第四步", () => h.firstRun.view.value.step === 4);
+        h.firstRun.back();
+        expect(h.firstRun.view.value.step).toBe(3);
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(false);
+        h.firstRun.next();
+        await waitUntil("再进入第四步", () => h.firstRun.view.value.step === 4);
+        expect(h.settings.writes.map(([, value]) => value)).toEqual([false, false]);
+        expect(h.settings.values["nbook.desktop/terminalCommand"]).toBe(false);
+    });
+
+    it("终端里的 nbook 这一行：从命令重开向导时显示设置里的当前值，一路下一步不会把关掉的重新打开", async () => {
+        const h = await harness();
+        await waitUntil("打开", () => h.firstRun.view.value.open);
+        h.firstRun.close();
+        h.settings.values["nbook.desktop/terminalCommand"] = false;
+        h.firstRun.show();
+        expect(h.firstRun.view.value.open).toBe(true);
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(false);
+        await walkTo(h, 4);
+        expect(h.settings.values["nbook.desktop/terminalCommand"]).toBe(false);
+        expect(h.settings.writes.every(([, value]) => value === false)).toBe(true);
     });
 
     it("语言经切换命令写", async () => {

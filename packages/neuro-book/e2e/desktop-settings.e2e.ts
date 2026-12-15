@@ -109,6 +109,12 @@ test("桌面里：有“桌面窗口”分区；启动时交出有效值；Ctrl+
     await openWorkbench(page);
     await expect.poll(() => zooms(page)).toEqual([1]);
     expect(await sectionIds(page)).toContain("nbook.desktop.window");
+    // “在终端里使用 nbook”总是列出（设置声明没有单项隐藏，输出 41）：缺省关，说明第一句写明只在 Windows 的安装版生效，不生效的用户读到第一句就停。
+    await page.locator('[data-settings-nav="nbook.desktop.window"]').click();
+    const terminalRow = page.locator('[data-settings-row="nbook.desktop/terminalCommand"]');
+    await expect(terminalRow).toBeVisible();
+    await expect(terminalRow.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+    await expect(terminalRow).toContainText(/^[\s\S]*只在 Windows 的安装版/u);
     await page.keyboard.press("Escape");
 
     await page.keyboard.press("Control+=");

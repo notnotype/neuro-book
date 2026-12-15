@@ -99,7 +99,7 @@
     "terminalCommand": {
         "failed": {
             "title": "Could not put nbook on PATH",
-            "message": "{{reason}}. Add {{directory}} to PATH yourself, or use the nbook installed with npm instead."
+            "message": "Add the folder in Details to PATH yourself, use the nbook installed with npm instead, or turn off “Use nbook in the terminal” in Settings."
         }
     },
     "update": {
@@ -125,8 +125,8 @@
             "title": "NeuroBook {{version}} is downloaded",
             "message": "It installs the next time you open NeuroBook.",
             "trayMessage": "It installs after you quit NeuroBook from the system tray and open it again.",
-            "terminalMessage": "The nbook command in a terminal is running. It installs the next time you open NeuroBook after closing it.",
-            "terminalTrayMessage": "The nbook command in a terminal is running. After closing it, quit NeuroBook from the system tray and open it again to install."
+            "terminalMessage": "The nbook command in a terminal is still running, so the update is not installed. Close that terminal, then reopen NeuroBook.",
+            "terminalTrayMessage": "The nbook command in a terminal is still running, so the update is not installed. Close that terminal, then quit NeuroBook from the system tray and open it again."
         },
         "updated": {
             "title": "Updated to NeuroBook {{version}}",

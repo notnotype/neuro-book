@@ -143,6 +143,10 @@ describe("页面一侧的更新提示", () => {
         h.hint(2, {kind: "downloaded", version: "0.90.2", terminal: true}, true);
         expect(h.shown.map(({input}) => key(input.message))).toEqual(["update.downloaded.terminalMessage", "update.downloaded.terminalTrayMessage"]);
         expect(h.shown[0]?.input.title).toMatchObject({key: "update.downloaded.title", params: {version: "0.90.2"}});
+        // 要用户关掉终端才会继续：提醒色、常驻；没被占着的已下载仍是成功色、自动消失。
+        expect(h.shown.map(({input}) => [input.tone, input.sticky])).toEqual([["warning", true], ["warning", true]]);
+        h.hint(3, {kind: "downloaded", version: "0.90.2"});
+        expect([h.shown[2]?.input.tone, h.shown[2]?.input.sticky]).toEqual(["success", false]);
     });
 
     it("终端里的 nbook 放不上 PATH：壳交来原因与目录，就绪后发一条常驻警告，不回消息；就绪之前先存着", () => {
@@ -153,7 +157,9 @@ describe("页面一侧的更新提示", () => {
         h.updates.pagesMounted();
         expect(h.shown).toHaveLength(1);
         expect(h.shown[0]?.input).toMatchObject({tone: "warning", sticky: true});
-        expect(h.shown[0]?.input.message).toMatchObject({key: "terminalCommand.failed.message", params: {reason: "没有权限写注册表", directory: "C:\\Users\\lin\\AppData\\Local\\NeuroBook\\bin"}});
+        // 目录与原因进可复制的详情（目录在前），正文只写用户能做的事。
+        expect(key(h.shown[0]?.input.message)).toBe("terminalCommand.failed.message");
+        expect(h.shown[0]?.input.detail).toBe("C:\\Users\\lin\\AppData\\Local\\NeuroBook\\bin\n没有权限写注册表");
         expect(h.sent.filter((message) => (message as {type: string}).type !== "page-ready")).toEqual([]);
     });
 
