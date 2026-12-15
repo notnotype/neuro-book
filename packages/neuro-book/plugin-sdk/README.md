@@ -501,9 +501,9 @@ GitLab、Gitee 这些服务的 Release 不读：NeuroBook 调用用户机器上�
 
 ### 上架市场
 
-市场是一份 JSON 索引（通常叫 `nbook-marketplace.json`，放在一个 Git 仓库里），列出插件、每个版本的下载地址与 sha256，以及封禁列表。用户用 `nbook plugin market add <地址>`，或在插件页的“市场”里添加；GitHub 上的市场仓库可以写 `<用户>/<仓库>`，读的是默认分支根上的 `nbook-marketplace.json`。之后 `nbook plugin install <id>` 与插件页的搜索都从市场里找。官方市场预先配好，眼下尚未开放。
+市场是一份 JSON 索引（通常叫 `nbook-marketplace.json`，放在一个 Git 仓库里），列出插件、每个版本的下载地址与 sha256，以及封禁列表。用户用 `nbook plugin market add <地址>`，或在插件页的“市场”里添加；GitHub 上的市场仓库可以写 `<用户>/<仓库>`，读的是默认分支根上的 `nbook-marketplace.json`。之后 `nbook plugin install <id>` 与插件页的搜索都从市场里找。官方市场预先配好，市场网站是 `https://market.neurobook.net`。
 
-**上架到官方市场**（尚未开放）：开放后在市场网站用 NeuroBook 官方站账号登录，占一个发布者名（插件 id 的前一段），登记插件的 GitHub 仓库与插件 id。不用上传文件：市场读的就是“发到 GitHub”里的那些 Release，定时来看，也可以点“立即检查”。插件第一次收录要管理员批准，之后的版本检查通过就自动收录。
+**上架到官方市场**：在市场网站用 NeuroBook 官方站账号登录，占一个发布者名（插件 id 的前一段），登记插件的 GitHub 仓库与插件 id。不用上传文件：市场读的就是“发到 GitHub”里的那些 Release，定时来看，也可以点“立即检查”。插件第一次收录要管理员批准，之后的版本检查通过就自动收录。
 
 - 市场只收稳定版，按版本号判断：版本带 `-` 的不收；只在 GitHub 上勾了“预发布”、版本号不带 `-` 的照样收。
 - 推了标签、Release 与附件还没建好时不算失败，市场在 24 小时内会再来读。
