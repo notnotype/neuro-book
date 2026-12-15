@@ -18,7 +18,7 @@ export {
     AlertDialog, AnchoredPopover, Badge, Banner, Breadcrumb, Button, Checkbox,
     CheckboxGroup, Chip, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow, ColorSwatches,
     ContextMenu, CopyButton, CornerBadge, DataTable, DateInput, DescriptionList, DetailDialog, DiffView, Drawer, FloatingWindow, DropdownMenu,
-    EmptyState, Field, IconButton, ImagePreviewDialog, InfoTip, Input, Kbd, ListGroup, ListRow,
+    EmptyState, Field, IconButton, ImagePreviewDialog, InfoTip, Input, Kbd, Link, ListGroup, ListRow,
     Menubar, ModalDialog, Notification, NotificationStack, NumberInput, OverlayScrollbar,
     Pagination, Popover, Progress, QuickPick, RadioGroup, ScrollArea, SearchSelect,
     SegmentedControl, Select, Separator, SidePanel, Skeleton, Slider, Spinner,
@@ -27,14 +27,14 @@ export {
 } from "@notnotype/nb-ui/components";
 
 export type {
-    Align, AlertDialogTone, BadgeSize, BadgeTone, BadgeVariant, BannerTone,
+    Align, AlertDialogSize, AlertDialogTone, BadgeSize, BadgeTone, BadgeVariant, BannerTone,
     BreadcrumbItemData, ButtonSize, ButtonVariant, CheckboxOption, ChipSize, ChipTone, CodeBlockLine, DescriptionItem,
     CollapsibleCardStatus, CollapsibleRowStatus, ColorSwatchesColor, ColorSwatchesSize, ControlSize, ContextMenuCloseReason, ContextMenuItem, CopyButtonState,
     DateInputSize, DateInputVariant,
-    DialogSize, DrawerDirection, FloatingWindowCloseReason, DropdownMenuItemData,
+    DialogSize, DrawerCloseSize, DrawerDirection, FloatingWindowCloseReason, DropdownMenuItemData,
     DropdownMenuItemType, FocusRingStyle, GenericTreeNode, IconButtonSize, IconButtonVariant,
-    InputType, KbdFamily, KbdSize, MenubarItemData, MenubarMenuData, ModalDialogCloseReason,
-    NotificationPosition, NotificationTone, NumberInputSize, Orientation, OverlayCloseReason, PopoverReference, ProgressSize, ProgressTone,
+    InputType, KbdFamily, KbdSize, LinkTone, LinkUnderline, MenubarItemData, MenubarMenuData, ModalDialogCloseReason,
+    NotificationPosition, NotificationTone, NumberInputSize, Orientation, OverlayCloseReason, PopoverCollisionBoundary, PopoverReference, ProgressSize, ProgressTone,
     QuickPickCloseReason, QuickPickItem, QuickPickProps, RadioGroupSize, RadioOption,
     ScrollAreaOrientation, ScrollAreaType, SearchSelectOption, SearchSelectSize, SegmentedControlOption,
     SegmentedControlSize, SegmentedControlValue, SelectDirection, SelectOption,
