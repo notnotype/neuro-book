@@ -67,7 +67,10 @@ jobs:
           fi
       - run: bun run governance:check ${{ steps.scope.outputs.args }}
       - run: bun run docs:check ${{ steps.scope.outputs.args }}
+      # 应用包的 vue-tsc 在默认约 4GB 的堆里装不下（2026-12-15 演练里 134 退出），给类型检查放宽到 6GB。
       - run: bun run test:affected ${{ steps.scope.outputs.args }} --typecheck
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
 
   app-package:
     name: 应用包、SDK 与 nb-layout 的产物能打出来，nb-layout 的公开面与 API 报告一致
