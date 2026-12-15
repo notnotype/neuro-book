@@ -52,6 +52,8 @@ export const MAIN_PROFILE = "nbook.agent.main";
 export const SESSION_TITLE_PROFILE = "nbook.agent.session-title";
 /** 临时帮手：别的 Agent 派出来做一件事的子代理（builtin-profiles.md 输出 14）。 */
 export const ADHOC_PROFILE = "nbook.agent.adhoc";
+/** 外部会话的 Profile：外部 Agent 经命令行调 NeuroBook 工具时用的会话，没有模型循环也没有工具（backend/external/sessions.ts）。 */
+export const EXTERNAL_PROFILE = "nbook.agent.external";
 
 /**
  * 主创的工具要求（builtin-profiles.md 输出 1、15）。别的插件的岗位 Profile 要与主创同一套工具时照它声明（bots.md 输出 3）：声明在入口
@@ -60,7 +62,7 @@ export const ADHOC_PROFILE = "nbook.agent.adhoc";
  */
 export const MAIN_PROFILE_TOOLS: NonNullable<AgentProfileDeclaration["tools"]> = {
     required: ["nbook.agent.read", "nbook.agent.write", "nbook.agent.grep", "nbook.agent.glob", "nbook.agent.switch-mode"],
-    optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.ask-form", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs", "nbook.feedback.feedback_draft"],
+    optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.ask-form", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs", "nbook.feedback.feedback_draft", "nbook.projects.create", "nbook.projects.add", "nbook.projects.fix"],
 };
 
 /**

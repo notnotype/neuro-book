@@ -71,6 +71,16 @@ function fakeSettings() {
     }};
 }
 
+/** 一步一步按“下一步”走到第 `target` 步。“桌面”这一步的“下一步”要等配置写完才前进，所以每按一次等步数变了再按。 */
+async function walkTo(h: Pick<Harness, "firstRun">, target: number): Promise<void> {
+    await waitUntil("打开", () => h.firstRun.view.value.open);
+    while (h.firstRun.view.value.step < target) {
+        const before = h.firstRun.view.value.step;
+        h.firstRun.next();
+        await waitUntil(`离开第 ${before} 步`, () => h.firstRun.view.value.step > before);
+    }
+}
+
 function fakeDesktop(facts: InstallFacts | null) {
     const listeners = new Set<(facts: InstallFacts) => void>();
     let current = facts;
@@ -138,7 +148,7 @@ async function harness(options: {readonly before?: (server: StorageService) => P
     if (options.before !== undefined) await options.before(serverStorage!);
     const settings = fakeSettings();
     settings.layer.value = options.layer ?? "ok";
-    const desktop = fakeDesktop(options.facts === undefined ? {installed: true, defaultStateRoot: true, stateRoot: "/state"} : options.facts);
+    const desktop = fakeDesktop(options.facts === undefined ? {installed: true, defaultStateRoot: true, terminalCommand: true, stateRoot: "/state"} : options.facts);
     const commands: Harness["commands"] = [];
     const reports: string[] = [];
     let firstRun: FirstRun | null = null;
@@ -280,6 +290,88 @@ describe("值的写入", () => {
         expect(h.firstRun.view.value.message).toEqual({kind: "not-saved", item: "desktopShortcut", cause: "write-failed"});
     });
 
+    it("终端里的 nbook 这一行：初值开，只在按下一步离开桌面这一步时写；不点下一步就不写", async () => {
+        const h = await harness();
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(true);
+        await walkTo(h, 3);
+        h.firstRun.change({key: "terminalCommand", value: false});
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(false);
+        expect(h.settings.writes).toEqual([]);
+        h.firstRun.change({key: "terminalCommand", value: true});
+        h.firstRun.next();
+        await waitUntil("写了", () => h.settings.writes.length === 1);
+        expect(h.settings.writes[0]).toEqual(["nbook.desktop/terminalCommand", true]);
+        await waitUntil("进入下一步", () => h.firstRun.view.value.step === 4);
+        expect(h.settings.values["nbook.desktop/terminalCommand"]).toBe(true);
+    });
+
+    it("终端里的 nbook 这一行：跳过向导（没走过桌面这一步）不写，设置保持缺省关", async () => {
+        const h = await harness();
+        await waitUntil("打开", () => h.firstRun.view.value.open);
+        h.firstRun.close();
+        for (let i = 0; i < 20; i += 1) await Promise.resolve();
+        expect(h.settings.writes).toEqual([]);
+    });
+
+    it("终端里的 nbook 这一行：写失败留在这一步，状态行说没改成，显示的仍是用户点的值；重试写的就是显示的值", async () => {
+        const h = await harness();
+        await walkTo(h, 3);
+        h.firstRun.change({key: "terminalCommand", value: false});
+        h.settings.failNext({ok: false, code: "write-failed", detail: "EACCES"} as SettingWriteResult);
+        h.firstRun.next();
+        await waitUntil("失败结算", () => h.firstRun.view.value.message?.kind === "not-saved");
+        expect(h.firstRun.view.value.message).toEqual({kind: "not-saved", item: "terminalCommand", cause: "write-failed"});
+        expect(h.firstRun.view.value.step).toBe(3);
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(false);
+        h.settings.failNext({ok: true} as SettingWriteResult);
+        h.firstRun.next();
+        await waitUntil("重试写了", () => h.settings.writes.length === 2);
+        expect(h.settings.writes).toEqual([["nbook.desktop/terminalCommand", false], ["nbook.desktop/terminalCommand", false]]);
+        await waitUntil("进入下一步", () => h.firstRun.view.value.step === 4);
+        expect(h.settings.values["nbook.desktop/terminalCommand"]).toBe(false);
+    });
+
+    it("终端里的 nbook 这一行：没点它时写失败，显示的仍是初值开，重试写开", async () => {
+        const h = await harness();
+        await walkTo(h, 3);
+        h.settings.failNext({ok: false, code: "write-failed", detail: "EACCES"} as SettingWriteResult);
+        h.firstRun.next();
+        await waitUntil("失败结算", () => h.firstRun.view.value.message?.kind === "not-saved");
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(true);
+        h.settings.failNext({ok: true} as SettingWriteResult);
+        h.firstRun.next();
+        await waitUntil("进入下一步", () => h.firstRun.view.value.step === 4);
+        expect(h.settings.writes.map(([, value]) => value)).toEqual([true, true]);
+    });
+
+    it("终端里的 nbook 这一行：关掉、下一步、上一步、再下一步：显示与最终设置始终是关", async () => {
+        const h = await harness();
+        await walkTo(h, 3);
+        h.firstRun.change({key: "terminalCommand", value: false});
+        h.firstRun.next();
+        await waitUntil("进入第四步", () => h.firstRun.view.value.step === 4);
+        h.firstRun.back();
+        expect(h.firstRun.view.value.step).toBe(3);
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(false);
+        h.firstRun.next();
+        await waitUntil("再进入第四步", () => h.firstRun.view.value.step === 4);
+        expect(h.settings.writes.map(([, value]) => value)).toEqual([false, false]);
+        expect(h.settings.values["nbook.desktop/terminalCommand"]).toBe(false);
+    });
+
+    it("终端里的 nbook 这一行：从命令重开向导时显示设置里的当前值，一路下一步不会把关掉的重新打开", async () => {
+        const h = await harness();
+        await waitUntil("打开", () => h.firstRun.view.value.open);
+        h.firstRun.close();
+        h.settings.values["nbook.desktop/terminalCommand"] = false;
+        h.firstRun.show();
+        expect(h.firstRun.view.value.open).toBe(true);
+        expect(h.firstRun.view.value.options.terminalCommand).toBe(false);
+        await walkTo(h, 4);
+        expect(h.settings.values["nbook.desktop/terminalCommand"]).toBe(false);
+        expect(h.settings.writes.every(([, value]) => value === false)).toBe(true);
+    });
+
     it("语言经切换命令写", async () => {
         const h = await harness();
         h.firstRun.change({key: "locale", value: "en-US"});
@@ -306,16 +398,21 @@ describe("安装事实与位置", () => {
     it("安装版、缺省状态根才给前两行；安装事实晚到时跟着变；状态根的路径来自它", async () => {
         const h = await harness({facts: null});
         expect(h.firstRun.view.value.shownOptions).toEqual(["tray"]);
-        h.desktop.deliver({installed: true, defaultStateRoot: true, stateRoot: "C:\\state"});
-        expect(h.firstRun.view.value.shownOptions).toEqual(["desktopShortcut", "openAtLogin", "tray"]);
+        h.desktop.deliver({installed: true, defaultStateRoot: true, terminalCommand: true, stateRoot: "C:\\state"});
+        expect(h.firstRun.view.value.shownOptions).toEqual(["desktopShortcut", "terminalCommand", "openAtLogin", "tray"]);
         expect(h.firstRun.view.value.places.stateRoot).toBe("C:\\state");
-        h.desktop.deliver({installed: true, defaultStateRoot: false, stateRoot: "C:\\other"});
+        h.desktop.deliver({installed: true, defaultStateRoot: false, terminalCommand: true, stateRoot: "C:\\other"});
         expect(h.firstRun.view.value.shownOptions).toEqual(["tray"]);
+    });
+
+    it("终端里的 nbook 这一行：壳说不能放（非 Windows、测试标识）就不显示，其余三行照旧", async () => {
+        const h = await harness({facts: {installed: true, defaultStateRoot: true, terminalCommand: false, stateRoot: "/state"}});
+        expect(h.firstRun.view.value.shownOptions).toEqual(["desktopShortcut", "openAtLogin", "tray"]);
     });
 
     it("到第四步才取作品目录；打开状态根交给壳；作品目录不存在是中性提示，别的结果进状态行", async () => {
         const missing = await harness({reveal: "missing"});
-        for (let i = 0; i < 3; i += 1) missing.firstRun.next();
+        await walkTo(missing, 4);
         await waitUntil("取到作品目录", () => missing.firstRun.view.value.places.library !== null);
         missing.firstRun.openPlace("state-root");
         expect(missing.desktop.opened()).toBe(1);
@@ -348,7 +445,7 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         const t = fakeTelemetry();
         const h = await harness({telemetry: t.telemetry});
         await waitUntil("打开", () => h.firstRun.view.value.open);
-        for (let i = 0; i < 3; i += 1) h.firstRun.next();
+        await walkTo(h, 4);
         expect(h.firstRun.view.value.step).toBe(4);
         expect(t.commits).toHaveLength(0);
         expect(h.firstRun.view.value.busy).toBe(false);
@@ -372,7 +469,8 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         const t = fakeTelemetry();
         const h = await harness({telemetry: t.telemetry});
         await waitUntil("打开", () => h.firstRun.view.value.open);
-        for (let i = 0; i < 4; i += 1) h.firstRun.next();
+        await walkTo(h, 4);
+        h.firstRun.next();
         t.commits[0]!({ok: false, cause: "write-failed"});
         await waitUntil("失败结算", () => h.firstRun.view.value.message !== null);
         expect(h.firstRun.view.value.step).toBe(4);
@@ -394,7 +492,7 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         await waitUntil("打开", () => h.firstRun.view.value.open);
         const resetsAtOpen = t.resets();
         expect(resetsAtOpen).toBe(1);
-        for (let i = 0; i < 3; i += 1) h.firstRun.next();
+        await walkTo(h, 4);
         h.firstRun.close();
         expect(t.commits).toHaveLength(0);
         expect(t.outcomes).toEqual(["wizard-closed-without-notice"]);
@@ -420,7 +518,8 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         const t = fakeTelemetry();
         const h = await harness({telemetry: t.telemetry});
         await waitUntil("打开", () => h.firstRun.view.value.open);
-        for (let i = 0; i < 4; i += 1) h.firstRun.next();
+        await walkTo(h, 4);
+        h.firstRun.next();
         expect(t.commits).toHaveLength(1);
         h.firstRun.close();
         expect(h.firstRun.view.value.open).toBe(false);
@@ -436,7 +535,8 @@ describe("发送哪些数据（遥测交出那一步时）", () => {
         const t = fakeTelemetry();
         const h = await harness({telemetry: t.telemetry});
         await waitUntil("打开", () => h.firstRun.view.value.open);
-        for (let i = 0; i < 4; i += 1) h.firstRun.next();
+        await walkTo(h, 4);
+        h.firstRun.next();
         expect(t.commits).toHaveLength(1);
         const opened = await h.server().open(FIRST_RUN_RECORD);
         if (!opened.ok) throw new Error(opened.code);

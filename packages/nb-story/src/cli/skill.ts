@@ -5,6 +5,10 @@
  * 不装半份：先把内容写进目标旁边的临时目录，写完再改名到目标位置；替换时先把旧目录改名让开，新目录就位后才删旧的。
  * 临时目录与目标在同一个父目录下，改名不跨文件系统。新目录就位是提交点：之前任何一步失败，目标保持原样；之后删旧
  * 目录失败（例如里面有不可写的子目录），替换照样算成功，留下的旧目录路径交给调用方（输出 17）。
+ *
+ * 安装函数（`skillTarget`、`installSkill` 与它们用的几个小函数）在应用里还有一份：`packages/neuro-book/src/cli/skill-install.ts`
+ * （`nbook integrate`），应用不依赖本包。改一处另一处跟着改；两份的行为由 `packages/neuro-book-test-support/src/skill-install-cases.ts`
+ * 的共用场景表守住，两边的测试各跑一遍。
  */
 
 import {randomUUID} from "node:crypto";

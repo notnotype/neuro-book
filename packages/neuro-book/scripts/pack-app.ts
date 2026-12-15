@@ -35,6 +35,7 @@ import {basename, dirname, join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
 
+import {AGENT_SKILL_DIRECTORY} from "../src/cli/integrate";
 import {PACKED_BUILTIN_DIRECTORY, SOURCE_BUILTIN_DIRECTORY} from "../src/plugins/stickers/backend/builtin-root";
 import {PACKED_BOTS_DIRECTORY, SOURCE_BOTS_DIRECTORY} from "../src/plugins/bots/backend/builtin-root";
 import {RELEASE_BUILD_DEFINE} from "../src/plugins/telemetry/backend/build";
@@ -279,6 +280,8 @@ export async function packApp(options: PackOptions): Promise<PackedApp> {
     await cp(join(packageRoot, ...SOURCE_BUILTIN_DIRECTORY), join(outDir, PACKED_BUILTIN_DIRECTORY), {recursive: true});
     // 缺省 bot 的预设文件：服务端按 `<包>/bots/` 找（plugins/bots/backend/builtin-root.ts）。
     await cp(join(packageRoot, ...SOURCE_BOTS_DIRECTORY), join(outDir, PACKED_BOTS_DIRECTORY), {recursive: true});
+    // 给外部 Agent 装的 Skill（`nbook integrate`）：命令行按 `<包>/agent-skill/neuro-book/` 找（src/cli/integrate.ts），源码里也在同一个相对位置。
+    await cp(join(packageRoot, ...AGENT_SKILL_DIRECTORY), join(outDir, ...AGENT_SKILL_DIRECTORY), {recursive: true});
     await writeFile(join(outDir, "THIRD-PARTY-NOTICES.md"), await thirdPartyNotices(serverPackages, options.webRoot));
     await cp(join(repoRoot, "LICENSE"), join(outDir, "LICENSE"));
     const readme = (await readFile(join(packageRoot, "scripts/app-package/README.md"), "utf8")).replaceAll("{{bun}}", BUN_ENGINE).replaceAll("{{commit}}", buildCommit());
@@ -290,7 +293,7 @@ export async function packApp(options: PackOptions): Promise<PackedApp> {
         description,
         type: "module",
         bin: {nbook: "./server/nbook.js"},
-        files: ["server/", "web/", "docs/", `${PACKED_BUILTIN_DIRECTORY}/`, `${PACKED_BOTS_DIRECTORY}/`, "LICENSE", "README.md", "THIRD-PARTY-NOTICES.md"],
+        files: ["server/", "web/", "docs/", "agent-skill/", `${PACKED_BUILTIN_DIRECTORY}/`, `${PACKED_BOTS_DIRECTORY}/`, "LICENSE", "README.md", "THIRD-PARTY-NOTICES.md"],
         engines: {bun: BUN_ENGINE},
         license: "AGPL-3.0-only",
         repository: REPOSITORY,

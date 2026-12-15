@@ -25,7 +25,8 @@ export interface ManifestItem {
     readonly children: ReadonlyArray<ManifestItem>;
 }
 
-export type ParsedManifest = {readonly ok: true; readonly items: ReadonlyArray<ManifestItem>} | {readonly ok: false; readonly detail: string};
+/** `names`：失败出在条目名（不是单个目录项名、同层重名）；检查据此把“条目名不合法”与“清单不合法”分开报。 */
+export type ParsedManifest = {readonly ok: true; readonly items: ReadonlyArray<ManifestItem>} | {readonly ok: false; readonly detail: string; readonly names?: true};
 
 const parser = new XMLParser({
     preserveOrder: true,
@@ -56,12 +57,16 @@ export function parseManifest(text: string): ParsedManifest {
     try {
         return {ok: true, items: itemsOf(roots[0] as OrderedNode, "content")};
     } catch (error) {
-        if (error instanceof ManifestError) return {ok: false, detail: error.message};
+        if (error instanceof ManifestError) return {ok: false, detail: error.message, ...(error.names ? {names: true as const} : {})};
         throw error;
     }
 }
 
-class ManifestError extends Error {}
+class ManifestError extends Error {
+    constructor(message: string, readonly names = false) {
+        super(message);
+    }
+}
 
 function itemsOf(node: OrderedNode, where: string): ManifestItem[] {
     if (Object.hasOwn(node, ":@") && where === "content") throw new ManifestError("<content> 不接受属性");
@@ -78,9 +83,9 @@ function itemsOf(node: OrderedNode, where: string): ManifestItem[] {
         if (unknown.length > 0) throw new ManifestError(`<item> 不接受属性 ${unknown.join("、")}`);
         const name = attributes.name;
         if (name === undefined || name === "" || name.includes("/") || name.includes("\\") || name === "." || name === "..") {
-            throw new ManifestError(`${where} 里的 <item> 的 name 必须是单个目录项名：${JSON.stringify(name ?? null)}`);
+            throw new ManifestError(`${where} 里的 <item> 的 name 必须是单个目录项名：${JSON.stringify(name ?? null)}`, true);
         }
-        if (names.has(name)) throw new ManifestError(`${where} 里有重名的 <item name="${name}">`);
+        if (names.has(name)) throw new ManifestError(`${where} 里有重名的 <item name="${name}">`, true);
         names.add(name);
         items.push({name, ...(attributes.title === undefined ? {} : {title: attributes.title}), ...(attributes.icon === undefined ? {} : {icon: attributes.icon}), children: itemsOf(child, `${where}/${name}`)});
     }

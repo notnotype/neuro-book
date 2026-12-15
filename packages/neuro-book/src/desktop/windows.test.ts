@@ -8,7 +8,7 @@ import {describe, expect, it} from "bun:test";
 import type {CloseLastWindow, UpdateHint} from "../shared/desktop-bridge";
 import type {DeadlineClock} from "./deadline";
 import {ACK_MS, WindowCoordinator} from "./windows";
-import type {CloseReason, OpenTarget, WindowId, WindowPort} from "./windows";
+import type {CloseReason, OpenTarget, ShellNotice, WindowId, WindowPort} from "./windows";
 
 type Call =
     | ["open", WindowId, OpenTarget]
@@ -21,7 +21,8 @@ type Call =
     | ["sendHint", WindowId, number, UpdateHint]
     | ["endHint", WindowId, number]
     | ["focus", WindowId]
-    | ["sendLink", WindowId, string];
+    | ["sendLink", WindowId, string]
+    | ["sendNotice", WindowId, ShellNotice];
 
 function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWindow; trayShown?: boolean} = {}) {
     let now = 0;
@@ -58,6 +59,7 @@ function harness(options: {owned?: boolean; ready?: boolean; mode?: CloseLastWin
         endHint: (id, hintId) => void calls.push(["endHint", id, hintId]),
         focus: (id) => void calls.push(["focus", id]),
         sendLink: (id, link) => void calls.push(["sendLink", id, link]),
+        sendNotice: (id, notice) => void calls.push(["sendNotice", id, notice]),
     };
     const events: string[] = [];
     /** 设置与托盘图标的此刻状态：用例里直接改，协调器判断原因时现读。 */
@@ -848,6 +850,49 @@ describe("外部链接送到窗口（desktop-shell.md 输出 40）", () => {
         expect(h.events).toEqual(["quit"]);
         expect(h.reports).toEqual([`desktop.link.dropped reason=stopping length=${String(LINK.length)}`]);
         expect(h.coordinator.deliverLink(OTHER)).toEqual({ok: false, code: "stopping"});
+        expect(sent(h.calls)).toEqual([]);
+    });
+});
+
+describe("壳的一次性通知送到窗口（desktop-shell.md 输出 41“失败的反馈”）", () => {
+    const NOTICE: ShellNotice = {kind: "terminal-command-failed", reason: "cannot read Path", directory: "C:\\Users\\x\\AppData\\Local\\NeuroBook\\bin"};
+    const sent = (calls: Call[]) => calls.filter((call): call is ["sendNotice", WindowId, ShellNotice] => call[0] === "sendNotice");
+
+    it("有就绪窗口时交给最近聚焦的那个，不置前、不开窗", () => {
+        const {coordinator, calls} = harness();
+        const a = coordinator.openWindow();
+        const b = coordinator.openWindow();
+        coordinator.pageReady(a);
+        coordinator.pageReady(b);
+        coordinator.focused(a);
+        coordinator.deliverNotice(NOTICE);
+        expect(sent(calls)).toEqual([["sendNotice", a, NOTICE]]);
+        expect(calls.filter((call) => call[0] === "focus")).toEqual([]);
+    });
+
+    it("没有就绪窗口时挂起，第一个报就绪的窗口收到，且只收一次", () => {
+        const {coordinator, calls} = harness();
+        const a = coordinator.openWindow();
+        const b = coordinator.openWindow();
+        coordinator.deliverNotice(NOTICE);
+        expect(sent(calls)).toEqual([]);
+        coordinator.pageReady(b);
+        expect(sent(calls)).toEqual([["sendNotice", b, NOTICE]]);
+        coordinator.pageReady(a);
+        coordinator.pageReady(b);
+        expect(sent(calls)).toHaveLength(1);
+    });
+
+    it("停止中不收、已挂起的随停止丢掉", () => {
+        const h = harness();
+        const a = h.coordinator.openWindow();
+        h.coordinator.deliverNotice(NOTICE);
+        h.coordinator.closeRequested(a);
+        h.coordinator.pageAnswered(a, h.lastAsk(a)?.[2] ?? 0, "allow");
+        expect(h.events).toEqual(["quit"]);
+        h.coordinator.deliverNotice(NOTICE);
+        const b = h.coordinator.openWindow();
+        h.coordinator.pageReady(b);
         expect(sent(h.calls)).toEqual([]);
     });
 });

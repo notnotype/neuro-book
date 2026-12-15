@@ -72,6 +72,7 @@ function harness(options: {notifications?: boolean; failSend?: boolean; noShell?
             for (const listener of listeners) listener(next);
         },
         hint: (id: number, hint: UpdateHint, tray?: boolean) => target.dispatchEvent(new CustomEvent(DESKTOP_EVENT, {detail: {type: "update-hint", id, hint, ...(tray === undefined ? {} : {tray})}})),
+        failure: (reason: string, directory: string) => target.dispatchEvent(new CustomEvent(DESKTOP_EVENT, {detail: {type: "terminal-command-failed", reason, directory}})),
         end: (id: number) => target.dispatchEvent(new CustomEvent(DESKTOP_EVENT, {detail: {type: "update-hint-end", id}})),
         pageHide: () => pageListeners.pagehide.forEach((listener) => listener()),
         pageShow: () => pageListeners.pageshow.forEach((listener) => listener()),
@@ -132,6 +133,34 @@ describe("页面一侧的更新提示", () => {
         h.hint(4, {kind: "downloaded", version: "0.90.3"}, false);
         h.hint(5, {kind: "downloaded", version: "0.90.4"});
         expect(h.shown.map(({input}) => key(input.message))).toEqual(["update.available.trayMessage", "update.downloaded.trayMessage", "update.downloadFailed.message", "update.downloaded.message", "update.downloaded.message"]);
+    });
+
+    it("壳说推迟安装是因为终端里的 nbook 在运行（terminal）：已下载的正文换成关掉它以后再打开时安装；托盘版另有一句", () => {
+        const h = harness();
+        h.setState(READY("i1"));
+        h.updates.pagesMounted();
+        h.hint(1, {kind: "downloaded", version: "0.90.2", terminal: true});
+        h.hint(2, {kind: "downloaded", version: "0.90.2", terminal: true}, true);
+        expect(h.shown.map(({input}) => key(input.message))).toEqual(["update.downloaded.terminalMessage", "update.downloaded.terminalTrayMessage"]);
+        expect(h.shown[0]?.input.title).toMatchObject({key: "update.downloaded.title", params: {version: "0.90.2"}});
+        // 要用户关掉终端才会继续：提醒色、常驻；没被占着的已下载仍是成功色、自动消失。
+        expect(h.shown.map(({input}) => [input.tone, input.sticky])).toEqual([["warning", true], ["warning", true]]);
+        h.hint(3, {kind: "downloaded", version: "0.90.2"});
+        expect([h.shown[2]?.input.tone, h.shown[2]?.input.sticky]).toEqual(["success", false]);
+    });
+
+    it("终端里的 nbook 放不上 PATH：壳交来原因与目录，就绪后发一条常驻警告，不回消息；就绪之前先存着", () => {
+        const h = harness();
+        h.failure("没有权限写注册表", "C:\\Users\\lin\\AppData\\Local\\NeuroBook\\bin");
+        expect(h.shown).toHaveLength(0);
+        h.setState(READY("i1"));
+        h.updates.pagesMounted();
+        expect(h.shown).toHaveLength(1);
+        expect(h.shown[0]?.input).toMatchObject({tone: "warning", sticky: true});
+        // 目录与原因进可复制的详情（目录在前），正文只写用户能做的事。
+        expect(key(h.shown[0]?.input.message)).toBe("terminalCommand.failed.message");
+        expect(h.shown[0]?.input.detail).toBe("C:\\Users\\lin\\AppData\\Local\\NeuroBook\\bin\n没有权限写注册表");
+        expect(h.sent.filter((message) => (message as {type: string}).type !== "page-ready")).toEqual([]);
     });
 
     it("page-ready 在页面挂好之后、每个运行实例一次；在线与离线的变化不再报；离开就绪与 pagehide 报 page-gone", () => {

@@ -3,6 +3,10 @@
         "desktopShortcut": {
             "title": "在桌面放快捷方式",
             "description": "关掉时删掉桌面上的 NeuroBook 快捷方式，更新后重新出现的也会删掉；开始菜单里的不受影响。只对安装版、用缺省的数据目录时生效。"
+        },
+        "terminalCommand": {
+            "title": "在终端里使用 nbook",
+            "description": "只在 Windows 的安装版、用缺省的数据目录时生效。开着时可以在命令行与 Claude Code、Codex 这类工具里运行 nbook；已打开的终端要重开才生效；卸载前先关掉。"
         }
     },
     "commands": {
@@ -45,6 +49,10 @@
             "desktopShortcut": {
                 "title": "桌面快捷方式",
                 "detail": "在桌面放一个 NeuroBook 图标"
+            },
+            "terminalCommand": {
+                "title": "在终端里使用 nbook",
+                "detail": "在终端里输入 nbook 就能用"
             },
             "openAtLogin": {
                 "title": "登录时打开",

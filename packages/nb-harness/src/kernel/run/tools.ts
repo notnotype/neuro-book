@@ -12,9 +12,8 @@
  */
 
 import {createHash} from "node:crypto";
-import {Value} from "typebox/value";
 import {jsonProblem as logValueProblem, providerNameProblem, providerToolName, TOOL_NAME_LIMIT, toolIdProblem} from "../api/index.js";
-import type {ApprovalCtx, ApproveHook, InvokeOptions, JsonValue, KernelEvents, EventData, ModelCaller, NestedOutcome, ReplyEvent, Resources, ToolCall, ToolContext, ToolDeclaration, ToolEffect, ToolImplementation, ToolInfo, ToolImage, ToolResult, ToolSessionContext, ToolStatus, SessionEnv, ToolApproval} from "../api/index.js";
+import type {ApprovalCtx, ApproveHook, InvokeOptions, JsonValue, KernelEvents, EventData, ModelCaller, NestedOutcome, ReplyEvent, Resources, ToolCall, ToolContext, ToolDeclaration, ToolImplementation, ToolInfo, ToolImage, ToolResult, ToolSessionContext, ToolStatus, SessionEnv, ToolApproval} from "../api/index.js";
 import type {EventDraft, SessionCore} from "../dispatch/core.js";
 import {HANDLER_TIMEOUT_MS} from "../dispatch/reactions.js";
 import {canonicalJson} from "../log/json.js";
@@ -22,6 +21,7 @@ import {hostReader, interceptCtx, type ViewEnvironment} from "../extension/ctx.j
 import {deepFreeze} from "../state/freeze.js";
 import {chainLayers, failureDrafts, runChain, type ChainFailure} from "./chain.js";
 import type {Interactions} from "./interaction.js";
+import {argumentProblems, effectOf, normalizeResult} from "./tool-call.js";
 import {ctrl, interrupting, RunStoppedError} from "./writes.js";
 
 /** 中止之后等进行中的工具完成的时间（runtime.md 输出 25）。 */
@@ -167,30 +167,6 @@ const imagesKey = (images: readonly ToolImage[] | undefined): string => (images 
 /** 没有图片时就是文字的哈希，与没有图片那时写下的日志一致（docs/specs/harness/runtime.md 输出 59）。 */
 const rawHashOf = (result: ToolResult): string => sha256((result.images ?? []).length === 0 ? result.text : `${result.text}\0${imagesKey(result.images)}`);
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-function argumentProblems(schema: ToolDeclaration["parameters"], args: unknown): string | null {
-    if (Value.Check(schema as never, args)) return null;
-    const errors = [...Value.Errors(schema as never, args)].slice(0, 5) as {instancePath: string; message: string}[];
-    return errors.map((error) => `${error.instancePath === "" ? "/" : error.instancePath} ${error.message}`).join("; ");
-}
-
-function effectOf(declaration: ToolDeclaration, args: Readonly<Record<string, unknown>>): ToolEffect {
-    if (typeof declaration.effect !== "function") return declaration.effect;
-    try {
-        return declaration.effect(args);
-    } catch {
-        // 按参数求等级的函数出错时按最严的算（runtime.md 输出 18），不放过一个可能会写的调用。
-        return "exec";
-    }
-}
-
-/** 交给拦截层的调用与结果是冻结的：原地修改抛错、按这一层出错处理，`raw` 与署名因此不会漏记。 */
-function normalizeResult(value: unknown, who: string): ToolResult {
-    if (typeof value === "string") return Object.freeze({text: value});
-    const result = value as Partial<ToolResult> | null;
-    if (typeof result === "object" && result !== null && typeof result.text === "string") return deepFreeze(result as ToolResult);
-    throw new TypeError(`${who} did not return a tool result`);
-}
 
 /** 工具的 `ctx.ask`：同步的等回答，异步的写下问题就返回 `{kind: "unavailable", code: "async"}`（回答以后作为输入到来）。 */
 /** 嵌套调用的提问带上来源；`onWaiting` 在等用户的前后各调一次（输出 90、94）。 */

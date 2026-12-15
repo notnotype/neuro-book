@@ -21,6 +21,7 @@
         "./kernel/contracts": "./src/kernel/contracts.ts",
         "./kernel/codes": "./src/kernel/api/codes.ts",
         "./kernel/helpers": "./src/kernel/helpers/index.ts",
+        "./kernel/tool-call": "./src/kernel/tool-call.ts",
         "./kernel/testing": "./src/kernel/testing/index.ts",
         "./kit/approval": "./src/kit/approval/index.ts",
         "./kit/sessions": "./src/kit/sessions/index.ts",

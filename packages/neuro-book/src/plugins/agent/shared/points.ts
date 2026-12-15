@@ -78,6 +78,12 @@ const ToolDeclarationSchema = Type.Object({
     book: Type.Optional(Type.Literal(true)),
     /** 只给有人在窗口前的会话：不进后台会话与 bot 归属的会话的工具集（contributions.md 输出 4）。 */
     foreground: Type.Optional(Type.Literal(true)),
+    /**
+     * 开放给外部 Agent 经命令行调用（`nbook tool call`，nbook.agent/external）。开放判据只在服务端：声明了它，且没有 `invokes`、
+     * `foreground`、`finish`、`codeCallable: false`（外部会话没有模型运行，这些工具靠的东西它都没有）。写了它就承诺：可能写入的
+     * 工具（`effect` 不恒为 `read`）在同一 `invocation` 下再执行一次不重复写入，外部调用靠它重发。
+     */
+    external: Type.Optional(Type.Literal(true)),
     /** 失败时交给代码的 `details` 的形状，按失败码（JSON Schema，eval.md 输出 8）：只有这里列出的码才把 `details` 交给代码。 */
     errors: Type.Optional(Type.Record(Type.String({minLength: 1}), Type.Record(Type.String(), Type.Unknown()))),
 }, {additionalProperties: false});

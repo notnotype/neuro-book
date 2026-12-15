@@ -62,6 +62,11 @@ export interface UpdateControllerOptions {
     readonly onHint: (current: CurrentHint | null, endPrevious: boolean) => void;
     /** 在系统浏览器打开最新 Release 的页面（只提示的“打开下载页”）。 */
     readonly openDownloadPage: () => void;
+    /**
+     * 这次启动本来要换上这个版本，但终端里的 `nbook` 在用这份安装（`applyAtStartup` 认出的，desktop-update 输出 12）：进入运行中后
+     * 发一条“已下载，终端里的 nbook 正在运行，关掉它以后再打开时安装”的通知，每次这样推迟的启动一次。没有同时待显示的升级结果时才用。
+     */
+    readonly deferredByTerminal?: string;
     /** 诊断出口：失败时第二个参数是 Error；记录事实的 `desktop.update.checked` 是 `key=value` 的文字（见 shell.ts 的 `ShellOptions.report`）。 */
     readonly report: (event: string, error: unknown) => void;
 }
@@ -75,7 +80,7 @@ interface Prompt {
 }
 
 type Notice =
-    | {readonly id: number; readonly kind: "downloaded"; readonly version: string; readonly persisted: false}
+    | {readonly id: number; readonly kind: "downloaded"; readonly version: string; readonly persisted: false; readonly terminal?: true}
     /** 来自状态文件的 `pendingNotice`：显示之后从文件里清掉。`outcomeId` 随提示交给页面（`shared/desktop-bridge.ts` 的 `UpdateHintSchema`）。 */
     | {readonly id: number; readonly kind: PendingNotice["kind"]; readonly version: string; readonly outcomeId: string; readonly persisted: true};
 
@@ -125,7 +130,9 @@ export class UpdateController {
         if (this.#phase !== "idle") return;
         this.#phase = "running";
         const pending = this.#state?.pendingNotice ?? null;
+        const terminal = this.#options.deferredByTerminal;
         if (pending !== null) this.#notice = this.#persistedNotice(pending);
+        else if (terminal !== undefined) this.#notice = {id: this.#newId(), kind: "downloaded", version: terminal, persisted: false, terminal: true};
         this.#emit(false);
         if (this.#state?.attempt != null) this.#scheduleRecheck();
         else this.#checkAndSchedule();
@@ -337,7 +344,7 @@ export class UpdateController {
         const prompt = this.#prompt;
         const current: CurrentHint | null =
             notice !== null
-                ? {id: notice.id, hint: {kind: notice.kind, version: notice.version, ...(notice.persisted ? {outcomeId: notice.outcomeId} : {})}}
+                ? {id: notice.id, hint: {kind: notice.kind, version: notice.version, ...(notice.persisted ? {outcomeId: notice.outcomeId} : notice.terminal === true ? {terminal: true} : {})}}
                 : prompt !== null
                   ? {id: prompt.id, hint: {kind: prompt.kind, version: prompt.target.version, ...(prompt.kind === "notify-only" && this.#options.mode.kind === "notify-only" && this.#options.mode.envRoot ? {envRoot: true} : {})}}
                   : null;

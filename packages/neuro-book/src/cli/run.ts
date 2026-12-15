@@ -11,7 +11,9 @@ import {Command, CommanderError, Option} from "commander";
 
 import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
-import {CliFailure, createOutput} from "./output";
+import type {ExternalFlags} from "./external";
+import {registerInstallUse} from "./install-use";
+import {CliFailure, createOutput, recordStartupWarning} from "./output";
 import {addMarket, installPlugin, listMarkets, listPlugins, refreshMarkets, removeMarket, searchPlugins, setOfficialMarketEnabled, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
 import type {PluginContext} from "./plugin";
 import {initSkill} from "./skill";
@@ -90,6 +92,174 @@ function program(): Command {
             const globals = command.optsWithGlobals<GlobalOptions>();
             const {restart} = await import("./restart");
             await restart({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)}, {yes: options.yes === true});
+        });
+    nbook
+        .command("status")
+        .description("报告状态根上有没有运行中的实例（不要求实例在运行）：地址、版本、种类与状态")
+        .action(async (_options: unknown, command: Command) => {
+            const globals = command.optsWithGlobals<GlobalOptions>();
+            const {status} = await import("./status");
+            await status({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)});
+        });
+    const project = nbook.command("project").description("作品管理（除 check 外要求实例在运行）：列出、查看、新建、登记、检查作品；与 NeuroBook 里的 Agent 用同一批工具");
+    const projectContext = async (command: Command) => {
+        const globals = command.optsWithGlobals<GlobalOptions>();
+        return {stateRoot: stateRootOf(globals), output: createOutput(globals.json === true), cwd: process.cwd(), env: process.env};
+    };
+    const callIdText = "调用号（8 到 64 个字母、数字、下划线或连字符）；重发同一次调用时带上同一个，写入不会重复";
+    project
+        .command("list")
+        .description("列出已登记的作品：短名、书名、目录、是否在运行")
+        .option("--call-id <号>", callIdText)
+        .action(async (options: {callId?: string}, command: Command) => {
+            const {projectList} = await import("./project");
+            await projectList(await projectContext(command), options);
+        });
+    project
+        .command("info")
+        .description("查一本作品的身份与作品信息（不会打开它）")
+        .argument("<引用或目录>", "作品的短名或 id，或作品目录（含里面的子目录）")
+        .option("--call-id <号>", callIdText)
+        .action(async (target: string, options: {callId?: string}, command: Command) => {
+            const {projectInfo} = await import("./project");
+            await projectInfo(await projectContext(command), target, options);
+        });
+    project
+        .command("create")
+        .description("新建一本作品：在父目录下按书名建目录、写身份文件并登记；目录已存在得 exists")
+        .argument("<书名>", "书名（目录名由它生成）")
+        .option("--parent <目录>", "放新作品目录的父目录，只收目录（建在当前目录下写 ./名字；缺省是用户设置的作品目录）")
+        .option("--description <文字>", "简介")
+        .option("--color <颜色>", "主题色，#rrggbb（小写）")
+        .option("--call-id <号>", callIdText)
+        .action(async (name: string, options: {parent?: string; description?: string; color?: string; callId?: string}, command: Command) => {
+            const {projectCreate} = await import("./project");
+            await projectCreate(await projectContext(command), name, options);
+        });
+    project
+        .command("add")
+        .description("把已有目录登记成作品；同一目录再登记得到同一本")
+        .argument("<目录>", "作品目录")
+        .option("--call-id <号>", callIdText)
+        .action(async (directory: string, options: {callId?: string}, command: Command) => {
+            const {projectAdd} = await import("./project");
+            await projectAdd(await projectContext(command), directory, options);
+        });
+    project
+        .command("check")
+        .description("检查一本作品：身份与登记、文件夹清单（以及插件加进来的检查项）；不要求实例在运行，没有实例时只跑内置检查项")
+        .argument("[引用或目录]", "作品的短名或 id，或作品目录（含里面的子目录）；缺省是当前目录")
+        .option("--fix", "修掉标了“可修”的问题（要实例在运行，且目录已登记为作品）")
+        .option("--call-id <号>", callIdText)
+        .action(async (target: string | undefined, options: {fix?: boolean; callId?: string}, command: Command) => {
+            const {projectCheck} = await import("./project-check");
+            await projectCheck(await projectContext(command), target, options);
+        });
+    const service = nbook.command("service").description("把 nbook start 注册成用户级系统服务，让它在后台常驻（目前只有 Linux 的 systemd）");
+    const serviceContext = async (command: Command) => {
+        const globals = command.optsWithGlobals<GlobalOptions>();
+        const {defaultServiceContext} = await import("./service");
+        return defaultServiceContext(stateRootOf(globals), createOutput(globals.json === true));
+    };
+    service
+        .command("install")
+        .description("写用户的 systemd 单元并启用、启动；单元文件内容不同又不是指向已不存在的文件时要 --yes 才覆盖")
+        .option("--yes", "覆盖内容不同的已有单元")
+        .action(async (options: {yes?: boolean}, command: Command) => {
+            const {installService} = await import("./service");
+            await installService(await serviceContext(command), {yes: options.yes === true});
+        });
+    service
+        .command("uninstall")
+        .description("停止并取消启用单元，删除单元文件")
+        .action(async (_options: unknown, command: Command) => {
+            const {uninstallService} = await import("./service");
+            await uninstallService(await serviceContext(command));
+        });
+    service
+        .command("status")
+        .description("报告单元状态与实例的 hello 应答，并核对单元指向的 Bun 与 nbook 文件还在")
+        .action(async (_options: unknown, command: Command) => {
+            const {serviceStatus} = await import("./service");
+            await serviceStatus(await serviceContext(command));
+        });
+    nbook
+        .command("integrate")
+        .description("把随应用的 Skill 装进外部 Agent 的 Skill 目录，让 Claude Code、Codex 知道怎样用 nbook 读写作品；不要求应用在运行")
+        .argument("<agent>", "要装给哪个 Agent：claude（~/.claude/skills）或 codex（~/.agents/skills）")
+        .option("--dir <目录>", "装到 <目录>/neuro-book，不按 Agent 的约定位置（相对路径按当前目录解析）")
+        .option("--force", "目标已存在且内容不同时换成随包的内容（目录里多出的文件会被删掉）")
+        .action(async (agent: string, options: {dir?: string; force?: boolean}, command: Command) => {
+            const globals = command.optsWithGlobals<GlobalOptions>();
+            const {integrate} = await import("./integrate");
+            await integrate({output: createOutput(globals.json === true)}, {agent, dir: options.dir, force: options.force === true});
+        });
+    // 连接类命令（外部 Agent 经外部会话用工具，cli.md 输出 18 到 22）：共用的三个选项，模块都按需加载。
+    const connected = (command: Command): Command =>
+        command
+            .option("--project <引用或目录>", "指明作品（缺省取 NBOOK_PROJECT，再取当前目录向上找到的已登记作品）")
+            .option("--session <外部会话 id>", "沿用已有的外部会话（缺省取 NBOOK_SESSION，没有就自己建立或找回）")
+            .option("--client <名>", "你是哪个客户端，用来区分外部会话（缺省取 NBOOK_CLIENT，再按环境认 Claude Code、Codex，认不出记 shell）");
+    const externalContext = async (command: Command) => {
+        const globals = command.optsWithGlobals<GlobalOptions>();
+        return {stateRoot: stateRootOf(globals), output: createOutput(globals.json === true), env: process.env, cwd: process.cwd()};
+    };
+    const tool = nbook.command("tool").description("列出、说明与调用开放给外部 Agent 的工具：要运行中的 NeuroBook");
+    connected(tool.command("list"))
+        .description("列出能调用的工具，带读写等级与所属插件")
+        .option("--group <组>", "只列这个组的工具")
+        .action(async (options: ExternalFlags & {group?: string}, command: Command) => {
+            const {listTools} = await import("./tool");
+            await listTools(await externalContext(command), options, {group: options.group});
+        });
+    connected(tool.command("describe"))
+        .description("工具的说明、参数 schema 与调用示例")
+        .argument("<工具>", "列表里的名字或完整 id")
+        .action(async (name: string, options: ExternalFlags, command: Command) => {
+            const {describeTool} = await import("./tool");
+            await describeTool(await externalContext(command), options, name);
+        });
+    connected(tool.command("call"))
+        .description("调用工具；参数优先用 --args-file - 从标准输入传（Windows 的终端会吞掉命令行里 JSON 的引号）")
+        .argument("<工具>", "完整 id、交给服务商的名字（如 canon_read）或对象方法（如 canon.edit）")
+        .argument("[JSON]", "参数，一个 JSON 对象")
+        .option("--args-file <文件>", "从文件读参数；写 - 从标准输入读")
+        .option("--call-id <号>", "调用号（字母、数字、下划线、连字符，8 到 64 位）；不给就自己生成。结果不确定时用同一个号重试，不会重复写入")
+        .option("--timeout <秒>", "到点取消调用并以 unknown-outcome 退出，不重发；不给不设上限", (value: string) => {
+            const seconds = Number(value);
+            if (!(seconds > 0) || !Number.isFinite(seconds)) throw new CliFailure("usage", `--timeout 必须是大于 0 的秒数，收到 ${value}`, 2);
+            return seconds;
+        })
+        .action(async (name: string, json: string | undefined, options: ExternalFlags & {argsFile?: string; callId?: string; timeout?: number}, command: Command) => {
+            const {callTool} = await import("./tool");
+            await callTool(await externalContext(command), options, {tool: name, json, argsFile: options.argsFile, callId: options.callId, timeout: options.timeout});
+        });
+    connected(nbook.command("session"))
+        .description("建立或找回外部会话，打印会话 id、作品与是否新建；要运行中的 NeuroBook")
+        .action(async (options: ExternalFlags, command: Command) => {
+            const {showSession} = await import("./session");
+            await showSession(await externalContext(command), options);
+        });
+    connected(nbook.command("context"))
+        .description("打印作品、作品的规则文件与写作指引；开工先读")
+        .action(async (options: ExternalFlags, command: Command) => {
+            const {showContext} = await import("./session");
+            await showContext(await externalContext(command), options);
+        });
+    connected(nbook.command("path"))
+        .description("把 project://、user://、sessions:// 等资源地址换成本机文件路径")
+        .argument("<地址>", "资源地址")
+        .action(async (address: string, options: ExternalFlags, command: Command) => {
+            const {showPath} = await import("./session");
+            await showPath(await externalContext(command), options, address);
+        });
+    nbook
+        .command("docs")
+        .description("读 docs:// 下的产品文档；不给地址时列目录；要运行中的 NeuroBook")
+        .argument("[地址]", "docs:// 下的地址")
+        .action(async (address: string | undefined, _options: unknown, command: Command) => {
+            const {showDocs} = await import("./docs");
+            await showDocs(await externalContext(command), address);
         });
     const plugin = nbook.command("plugin").description("管理第三方插件：只写登记表，重启服务后生效");
     const pluginContext = (command: Command): PluginContext => {
@@ -224,6 +394,13 @@ async function main(argv: readonly string[]): Promise<number> {
         output.failure(new CliFailure("bun-too-old", `NeuroBook 需要 Bun ${BUN_ENGINE}，当前是 ${Bun.version}；运行 bun upgrade 后再试`, 2));
         return 2;
     }
+    // 在做任何事之前（包括 --version、--help）：桌面版终端里的 nbook 登记在用这份安装（cli.md 输出 26）。
+    const use = await registerInstallUse(process.execPath);
+    if (use.kind === "updating") {
+        output.failure(new CliFailure("desktop-updating", "NeuroBook 正在更新，稍后再试"));
+        return 1;
+    }
+    if (use.kind === "lock-failed") recordStartupWarning("install-lock-failed", `没能登记这次运行在用桌面版的安装（${use.error.message}）；桌面版此刻更新时可能不会等它`);
     try {
         await program().parseAsync(argv, {from: "user"});
         return 0;

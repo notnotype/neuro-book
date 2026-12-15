@@ -43,7 +43,8 @@ export const UpdateOutcomeIdSchema = Type.String({minLength: 1, maxLength: 128})
 
 /**
  * 更新提示（docs/specs/runtime/desktop-update.md 输出 3 到 10）：壳至多持有一条，按种类决定页面怎么显示、收什么选择。
- * `envRoot` 只在 `notify-only` 上：这次启动设了 `NBOOK_STATE_ROOT`，正文另说明不设时可以自动更新。`outcomeId` 只在 `updated`、
+ * `envRoot` 只在 `notify-only` 上：这次启动设了 `NBOOK_STATE_ROOT`，正文另说明不设时可以自动更新。`terminal` 只在 `downloaded` 上：
+ * 这次启动没换上，因为终端里的 `nbook` 在用这份安装（desktop-update 输出 12），正文换成“关掉它以后再打开时安装”。`outcomeId` 只在 `updated`、
  * `update-failed` 上：这条结果的身份（`UpdateOutcomeIdSchema`），与提示自己的编号无关；遥测按它认出同一条结果的重交。
  */
 export const UpdateHintSchema = Type.Object({
@@ -59,6 +60,7 @@ export const UpdateHintSchema = Type.Object({
     version: Type.String({minLength: 1}),
     envRoot: Type.Optional(Type.Boolean()),
     outcomeId: Type.Optional(UpdateOutcomeIdSchema),
+    terminal: Type.Optional(Type.Boolean()),
 });
 export type UpdateHint = Static<typeof UpdateHintSchema>;
 export type UpdateHintKind = UpdateHint["kind"];
@@ -106,6 +108,8 @@ export const DesktopSettingValuesSchema = Type.Object({
     windowBackdrop: WindowBackdropSchema,
     /** 在桌面放快捷方式（desktop-shell 输出 33）。 */
     desktopShortcut: Type.Boolean(),
+    /** 在终端里使用 nbook（desktop-shell 输出 41）：缺省关；只在 Windows 的正式安装版、缺省状态根里生效。 */
+    terminalCommand: Type.Boolean(),
 }, {additionalProperties: false});
 export type DesktopSettingValues = Static<typeof DesktopSettingValuesSchema>;
 
@@ -117,6 +121,8 @@ export const InstallFactsSchema = Type.Object({
     installed: Type.Boolean(),
     defaultStateRoot: Type.Boolean(),
     stateRoot: Type.String({minLength: 1}),
+    /** “在终端里使用 nbook”的生效条件成立（输出 41：Windows、正式标识、安装版、缺省状态根）：向导的那一行据此出现。 */
+    terminalCommand: Type.Boolean(),
 }, {additionalProperties: false});
 export type InstallFacts = Static<typeof InstallFactsSchema>;
 
@@ -138,6 +144,11 @@ const ShellMessageSchema = Type.Union([
     Type.Object({type: Type.Literal("window-state"), maximized: Type.Boolean()}),
     /** 这次运行的安装事实；壳在这个窗口每次 `page-ready` 时发。 */
     Type.Object({type: Type.Literal("install-facts"), facts: InstallFactsSchema}),
+    /**
+     * 把 `nbook` 放上 PATH 没成功（desktop-shell 输出 41“失败的反馈”）：壳每次运行至多发一条，页面发成一条工作台通知。`reason` 是
+     * 给人看的原因（英文诊断原文），`directory` 是可以手动加进 PATH 的目录。
+     */
+    Type.Object({type: Type.Literal("terminal-command-failed"), reason: Type.String({maxLength: 1000}), directory: Type.String({maxLength: 1000})}),
     /** 一条外部链接（`nbook://…`，`APP_LINK_SCHEME`）：壳已粗检；页面一侧收下前仍过 `isAppLinkCandidate`，认哪些链接由插件管理严格解析。 */
     Type.Object({type: Type.Literal("link"), link: Type.String({maxLength: APP_LINK_MAX})}),
 ]);

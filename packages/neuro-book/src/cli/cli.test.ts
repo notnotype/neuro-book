@@ -131,8 +131,8 @@ function run(args: readonly string[], env: Record<string, string | undefined> = 
 }
 
 /** 文本模式的命令（`run` 只认 `--json` 的标准输出）：等它结束，交回退出码与两路输出。 */
-async function runText(args: readonly string[]): Promise<{readonly exit: number; readonly stdout: string; readonly stderr: string}> {
-    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(), stdout: "pipe", stderr: "pipe"});
+async function runText(args: readonly string[], options: {readonly cwd?: string} = {}): Promise<{readonly exit: number; readonly stdout: string; readonly stderr: string}> {
+    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(), cwd: options.cwd, stdout: "pipe", stderr: "pipe"});
     spawned.add(child);
     const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     return {exit, stdout, stderr};
@@ -838,6 +838,319 @@ describe("nbook restart（真实进程，cli.md 输出 15，场景 11）", () =>
     }, 90_000);
 });
 
+describe("nbook status（真实进程）", () => {
+    it("没有实例：running 为 false、以 0 退出，不建状态根；文本模式说明怎么启动", async () => {
+        const root = nextRoot();
+        expect(await json(["status", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, running: false, stateRoot: root}});
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+        const text = await runText(["status", "--state-root", root]);
+        expect(text.exit).toBe(0);
+        expect(text.stdout).toContain("nbook start");
+    }, 30_000);
+
+    it("实例在运行：报告 pid、版本、种类、状态与两个地址，不写警告", async () => {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        const started = await server.result;
+        const reported = await json(["status", "--state-root", root]);
+        expect(reported).toMatchObject({exit: 0, result: {ok: true, running: true, instance: {pid: started.pid, version: PRODUCT_VERSION, kind: "product", status: "ready", url: started.url}}});
+        expect(typeof (reported.result.instance as {rpcUrl: unknown}).rpcUrl).toBe("string");
+        expect(reported.result).not.toHaveProperty("warnings");
+        expect(reported.stderr).toBe("");
+        const text = await runText(["status", "--state-root", root]);
+        expect(text).toMatchObject({exit: 0});
+        expect(text.stdout).toContain(started.url as string);
+        server.signal("SIGINT");
+        expect(await server.exit).toBe(0);
+    }, 60_000);
+
+    it("版本与实例不同：仍以 0 退出，标准错误警告，结果对象带 warnings", async () => {
+        const root = nextRoot();
+        const claimed = await claimNeuroBook({stateRoot: root, kind: "product", version: "9.9.9", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            claimed.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            const reported = await json(["status", "--state-root", root]);
+            expect(reported).toMatchObject({exit: 0, result: {ok: true, running: true, instance: {version: "9.9.9"}, warnings: [{code: "version-differs", running: "9.9.9", installed: PRODUCT_VERSION}]}});
+            expect(reported.stderr).toContain("9.9.9");
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 30_000);
+
+    it("正在停止、开发服务的实例照常报告它们的状态与种类（不当作失败）", async () => {
+        const root = nextRoot();
+        const claimed = await claimNeuroBook({stateRoot: root, kind: "development", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            claimed.claim.publish({url: null, rpcUrl: "ws://127.0.0.1:2/", extra: {plugins: {safeMode: false, items: []}}});
+            expect(await json(["status", "--state-root", root])).toMatchObject({exit: 0, result: {ok: true, running: true, instance: {kind: "development", status: "ready", url: null}}});
+            claimed.claim.stopping();
+            expect(await json(["status", "--state-root", root])).toMatchObject({exit: 0, result: {running: true, instance: {status: "stopping"}}});
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 30_000);
+});
+
+describe("nbook project（真实进程，cli.md 输出 23）", () => {
+    /** 起一个真实的服务端，交回状态根与停止它的办法；`cwd` 是命令行的工作目录（相对路径按它解析）。 */
+    async function instance() {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        await server.result;
+        return {
+            root,
+            async stop() {
+                server.signal("SIGINT");
+                expect(await server.exit).toBe(0);
+            },
+        };
+    }
+
+    const projectJson = (root: string, args: readonly string[], cwd?: string) => json(["project", ...args, "--state-root", root], {}, cwd === undefined ? {} : {cwd});
+    const detailsOf = (result: Record<string, unknown>) => result.details as Record<string, unknown>;
+
+    it("没有实例：码 no-instance、以 1 退出，不建状态根", async () => {
+        const root = nextRoot();
+        expect(await projectJson(root, ["list"])).toMatchObject({exit: 1, result: {ok: false, code: "no-instance"}});
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+    }, 30_000);
+
+    it("四个别名各调一次：create 在工作目录下建作品、add 登记已有目录、list 列出、info 按短名与子目录查；结果对象带工具与会话", async () => {
+        const {root, stop} = await instance();
+        const work = join(tmp, `project-cwd-${String(sequence)}`);
+        await mkdir(join(work, "existing"), {recursive: true});
+        try {
+            const empty = await projectJson(root, ["list"], work);
+            expect(empty).toMatchObject({exit: 0, result: {ok: true, tool: "project_list", status: "ok", effect: "read"}});
+            expect(detailsOf(empty.result)).toEqual({projects: []});
+
+            // --parent 只收目录：像短名的值被拒绝，不会在当前目录下悄悄建出同名目录。
+            expect(await projectJson(root, ["create", "雾港", "--parent", "shelf"], work)).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+            expect(await readdir(work)).toEqual(["existing"]);
+
+            const created = await projectJson(root, ["create", "雾港", "--parent", "./shelf", "--description", "港口的故事", "--color", "#336699"], work);
+            expect(created).toMatchObject({exit: 0, result: {ok: true, tool: "project_create", status: "ok", effect: "write"}});
+            const made = detailsOf(created.result) as {id: string; name: string; path: string};
+            expect(made.path).toBe(join(await realpath(work), "shelf", (await readdir(join(work, "shelf")))[0]!));
+
+            const added = await projectJson(root, ["add", "existing"], work);
+            expect(added).toMatchObject({exit: 0, result: {ok: true, tool: "project_add", effect: "write"}});
+            expect(detailsOf(added.result)).toMatchObject({path: join(await realpath(work), "existing")});
+
+            const listed = detailsOf((await projectJson(root, ["list"], work)).result) as {projects: Array<{id: string}>};
+            expect(listed.projects.map((project) => project.id).sort()).toEqual([made.id, (detailsOf(added.result) as {id: string}).id].sort());
+
+            await mkdir(join(made.path, "chapters"), {recursive: true});
+            for (const [reference, cwd] of [[made.name, work], [made.path, work], [join("shelf", (await readdir(join(work, "shelf")))[0]!, "chapters"), work], [".", made.path]] as const) {
+                const info = await projectJson(root, ["info", reference], cwd);
+                expect(info, reference).toMatchObject({exit: 0, result: {ok: true, tool: "project_info", status: "ok", details: {id: made.id, title: "雾港", description: "港口的故事", color: "#336699", path: made.path}}});
+            }
+            const text = await runText(["project", "info", made.name, "--state-root", root]);
+            expect(text.exit).toBe(0);
+            expect(text.stdout).toContain(made.path);
+        } finally {
+            await stop();
+        }
+    }, 120_000);
+
+    it("--call-id 重发 create：第二次以 1 退出、码 exists，目录与登记都只有一份；没登记的目录 info 得 project-not-found", async () => {
+        const {root, stop} = await instance();
+        const work = join(tmp, `project-resend-${String(sequence)}`);
+        await mkdir(work, {recursive: true});
+        try {
+            const args = ["create", "重发", "--parent", ".", "--call-id", "resend-call-0001"];
+            const first = await projectJson(root, args, work);
+            expect(first).toMatchObject({exit: 0, result: {ok: true, callId: "resend-call-0001"}});
+            const second = await projectJson(root, args, work);
+            expect(second).toMatchObject({exit: 1, result: {ok: false, code: "exists", tool: "project_create", callId: "resend-call-0001"}});
+            expect(detailsOf(second.result)).toEqual({path: (detailsOf(first.result) as {path: string}).path});
+            expect(((detailsOf((await projectJson(root, ["list"], work)).result)) as {projects: unknown[]}).projects).toHaveLength(1);
+            expect(await projectJson(root, ["info", "."], work)).toMatchObject({exit: 1, result: {ok: false, code: "project-not-found"}});
+            expect(await projectJson(root, ["add", "nowhere"], work)).toMatchObject({exit: 1, result: {ok: false, code: "register-failed"}});
+            expect(await projectJson(root, ["list", "--call-id", "x"], work)).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+        } finally {
+            await stop();
+        }
+    }, 120_000);
+});
+
+describe("nbook project check（真实进程，cli.md 输出 23，projects.md 输出 27 到 29）", () => {
+    async function instance() {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        await server.result;
+        return {
+            root,
+            async stop() {
+                server.signal("SIGINT");
+                expect(await server.exit).toBe(0);
+            },
+        };
+    }
+
+    const projectJson = (root: string, args: readonly string[], cwd?: string) => json(["project", ...args, "--state-root", root], {}, cwd === undefined ? {} : {cwd});
+    interface Issue {
+        readonly code: string;
+        readonly path: string;
+    }
+    const issuesOf = (result: Record<string, unknown>): Issue[] => result.issues as Issue[];
+    const codesOf = (result: Record<string, unknown>): string[] => issuesOf(result).map((issue) => `${issue.code} ${issue.path}`);
+    const pluginChecks = (result: Record<string, unknown>) => ((result.details as {checks: Array<{id: string; status: string; reason?: string}>}).checks).find((entry) => entry.id === "plugin-checks");
+
+    /** 一本有清单问题的书：b.md 与空目录 sub 没列入、gone.md 缺失（可修），`bad.content` 的清单读不懂（不可修）。 */
+    async function seed(directory: string): Promise<void> {
+        await mkdir(join(directory, "chapters.content", "sub"), {recursive: true});
+        await mkdir(join(directory, "bad.content"), {recursive: true});
+        await writeFile(join(directory, "chapters.content", "content.xml"), '<content><item name="a.md"/><item name="gone.md"/></content>');
+        await writeFile(join(directory, "chapters.content", "a.md"), "甲\n");
+        await writeFile(join(directory, "chapters.content", "b.md"), "乙\n");
+        await writeFile(join(directory, "bad.content", "content.xml"), "<content><oops/></content>");
+    }
+
+    it("没有实例：登记过的作品与里面的子目录都查整本，没登记的目录查目录本身；插件检查标 skipped；--fix 得 no-instance", async () => {
+        const {root, stop} = await instance();
+        const work = join(tmp, `check-offline-${String(sequence)}`);
+        const book = join(work, "book");
+        const stranger = join(work, "stranger");
+        await seed(book);
+        await seed(stranger);
+        await mkdir(join(book, "docs"), {recursive: true});
+        let online: Record<string, unknown>;
+        try {
+            const added = await projectJson(root, ["add", book], work);
+            expect(added.exit).toBe(0);
+            const checked = await projectJson(root, ["check", "./docs"], book);
+            expect(checked).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_check"}});
+            online = checked.result;
+            const strangerOnline = await projectJson(root, ["check", stranger], work);
+            expect(strangerOnline).toMatchObject({exit: 1, result: {ok: false, code: "check-failed"}});
+            expect(pluginChecks(strangerOnline.result)).toMatchObject({status: "skipped", reason: "目录没有登记"});
+            expect(codesOf(strangerOnline.result)).toContain("not-registered ");
+        } finally {
+            await stop();
+        }
+        expect(codesOf(online)).toEqual(["manifest-invalid bad.content/content.xml", "manifest-unlisted chapters.content/b.md", "manifest-missing chapters.content/gone.md", "manifest-unlisted chapters.content/sub"]);
+
+        const offline = await projectJson(root, ["check", "./docs"], book);
+        expect(offline).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_check"}});
+        expect(issuesOf(offline.result)).toEqual(issuesOf(online));
+        expect(pluginChecks(offline.result)).toMatchObject({status: "skipped", reason: "应用没有运行"});
+        // 离线没有外部会话：结果里不带调用号与会话（在线的有），不写空串。
+        expect(online).toHaveProperty("callId");
+        expect(offline.result).not.toHaveProperty("callId");
+        expect(offline.result).not.toHaveProperty("session");
+        const whole = await projectJson(root, ["check"], join(book, "chapters.content", "sub"));
+        expect(issuesOf(whole.result)).toEqual(issuesOf(online));
+
+        const unregistered = await projectJson(root, ["check", stranger], work);
+        expect(unregistered).toMatchObject({exit: 1, result: {ok: false, code: "check-failed"}});
+        expect(codesOf(unregistered.result)).toEqual(["manifest-invalid bad.content/content.xml", "manifest-unlisted chapters.content/b.md", "manifest-missing chapters.content/gone.md", "manifest-unlisted chapters.content/sub", "not-registered "]);
+        expect(pluginChecks(unregistered.result)).toMatchObject({status: "skipped", reason: "应用没有运行"});
+
+        expect(await projectJson(root, ["check", "--fix", "./docs"], book)).toMatchObject({exit: 1, result: {ok: false, code: "no-instance"}});
+        expect(await projectJson(root, ["check", join(work, "nowhere")], work)).toMatchObject({exit: 1, result: {ok: false, code: "project-not-found"}});
+        const text = await runText(["project", "check", "--state-root", root], {cwd: book});
+        expect(text.exit).toBe(1);
+        // 有 error 级问题时命令失败，问题文字走标准错误。
+        expect(text.stderr).toContain("chapters.content/b.md");
+    }, 180_000);
+
+    it("--fix 修完没有剩下 error 级问题（只有警告被修掉）：以 0 退出", async () => {
+        const {root, stop} = await instance();
+        const work = join(tmp, `check-fix-clean-${String(sequence)}`);
+        const book = join(work, "book");
+        await mkdir(join(book, "chapters.content"), {recursive: true});
+        await writeFile(join(book, "chapters.content", "content.xml"), '<content><item name="a.md"/><item name="gone.md"/></content>');
+        await writeFile(join(book, "chapters.content", "a.md"), "甲\n");
+        await writeFile(join(book, "chapters.content", ".draft.md"), "草稿\n");
+        try {
+            expect((await projectJson(root, ["add", book], work)).exit).toBe(0);
+            const fixed = await projectJson(root, ["check", "--fix"], book);
+            expect(fixed).toMatchObject({exit: 0, result: {ok: true, tool: "project_fix"}});
+            // 点开头的未列入项照报、但不成批加入清单（manifests.ts）；缺失的 gone.md 被移出。
+            const manifest = await readFile(join(book, "chapters.content", "content.xml"), "utf8");
+            expect(manifest).not.toContain('name=".draft.md"');
+            expect(manifest).not.toContain("gone.md");
+            expect(await projectJson(root, ["check"], book)).toMatchObject({exit: 0, result: {ok: true, tool: "project_check"}});
+        } finally {
+            await stop();
+        }
+    }, 180_000);
+
+    it("实例不应答：check 退到离线检查并警告、结果里写明插件检查没跑；--fix 照旧失败", async () => {
+        const root = nextRoot();
+        const work = join(tmp, `check-unresponsive-${String(sequence)}`);
+        const directory = join(work, "book");
+        await seed(directory);
+        const claimed = await claimNeuroBook({stateRoot: root, kind: "product", report: () => undefined});
+        if (!claimed.ok) throw new Error(claimed.reason);
+        try {
+            // 就绪并公布了 RPC 地址，但那个地址连不上：与被暂停或卡住的实例同样表现为 instance-unresponsive。
+            claimed.claim.publish({url: "http://127.0.0.1:1/", rpcUrl: "ws://127.0.0.1:1/", extra: {plugins: {safeMode: false, items: []}}});
+            const checked = await projectJson(root, ["check", directory], work);
+            expect(checked).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_check"}});
+            expect(codesOf(checked.result)).toContain("manifest-unlisted chapters.content/b.md");
+            expect(pluginChecks(checked.result)).toMatchObject({status: "skipped", reason: "应用没有应答"});
+            expect(checked.stderr).toContain("实例没有应答");
+            expect(await projectJson(root, ["check", "--fix", directory], work)).toMatchObject({exit: 1, result: {ok: false, code: "instance-unresponsive"}});
+        } finally {
+            await claimed.claim.release();
+        }
+    }, 60_000);
+
+    it("状态根还不存在：离线检查一个目录照常，不建状态根", async () => {
+        const root = nextRoot();
+        const work = join(tmp, `check-fresh-${String(sequence)}`);
+        await mkdir(join(work, "plain"), {recursive: true});
+        expect(await projectJson(root, ["check", "./plain"], work)).toMatchObject({exit: 0, result: {ok: true, tool: "project_check", status: "ok"}});
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+    }, 60_000);
+
+    it("--fix：修掉未列入与缺失，不可修的清单错误照报、修完仍以 1 退出；再跑没有新问题；对未登记目录得 project-not-found、什么都没改", async () => {
+        const {root, stop} = await instance();
+        const work = join(tmp, `check-fix-${String(sequence)}`);
+        const book = join(work, "book");
+        const stranger = join(work, "stranger");
+        await seed(book);
+        await seed(stranger);
+        try {
+            expect((await projectJson(root, ["add", book], work)).exit).toBe(0);
+            const strangerManifest = await readFile(join(stranger, "chapters.content", "content.xml"), "utf8");
+            expect(await projectJson(root, ["check", "--fix", stranger], work)).toMatchObject({exit: 1, result: {ok: false, code: "project-not-found"}});
+            expect(await readFile(join(stranger, "chapters.content", "content.xml"), "utf8")).toBe(strangerManifest);
+
+            const fixed = await projectJson(root, ["check", "--fix"], book);
+            // 修完剩下不可修的 error 级问题：与 check 同样以 1 退出，修好的那些已经写进清单。
+            expect(fixed).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_fix"}});
+            expect(codesOf(fixed.result)).toEqual(["manifest-invalid bad.content/content.xml"]);
+            const manifest = await readFile(join(book, "chapters.content", "content.xml"), "utf8");
+            expect(manifest).toContain('name="b.md"');
+            expect(manifest).not.toContain("gone.md");
+
+            const after = await projectJson(root, ["check"], book);
+            expect(after).toMatchObject({exit: 1, result: {code: "check-failed"}});
+            expect(codesOf(after.result)).toEqual(["manifest-invalid bad.content/content.xml"]);
+        } finally {
+            await stop();
+        }
+    }, 180_000);
+});
+
+describe("nbook service（真实进程，cli.md 输出 25）", () => {
+    it("没有安装时 status 以 0 退出、报 installed:false 与状态根上没有实例；单元目录在测试的 XDG_CONFIG_HOME 下，不碰真实单元", async () => {
+        const root = nextRoot();
+        const checked = await json(["service", "status", "--state-root", root], {XDG_CONFIG_HOME: join(tmp, "xdg-config")});
+        expect(checked).toMatchObject({exit: 0, result: {ok: true, installed: false, running: false, stateRoot: root}});
+        expect((checked.result.unit as {path: string}).path.startsWith(join(tmp, "xdg-config", "systemd", "user"))).toBe(true);
+    }, 30_000);
+
+    it("子命令缺失时是用法错误", async () => {
+        expect(await json(["service", "nothing"])).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+    }, 30_000);
+});
+
 describe("nbook skill init（真实进程）", () => {
     it("skills.md 输出 22：先打出计划；非交互又没给 --yes 时以 2 退出、码 confirmation-required；加 --yes 装好、写下标记；只写名字也认；没有这个 Skill 得 skill-not-found", async () => {
         const root = nextRoot();
@@ -857,6 +1170,83 @@ describe("nbook skill init（真实进程）", () => {
         expect(JSON.parse(await readFile(join(directory, "node_modules", ".nbook-skill-deps.json"), "utf8"))).toMatchObject({schema: 1, runtime: "bun"});
         expect(await json(["skill", "init", "nothing", "--yes", "--state-root", root])).toMatchObject({exit: 1, result: {ok: false, code: "skill-not-found"}});
     }, 60_000);
+});
+
+describe("nbook integrate（真实进程，cli.md 输出 24、验收 16）", () => {
+    /** 随应用包的 Skill 目录（源码里的那一份，构建出的命令行从旁边复制过的同一个位置读它）。 */
+    const packaged = join(import.meta.dir, "..", "..", "agent-skill", "neuro-book");
+
+    async function sameAsPackaged(directory: string): Promise<boolean> {
+        const files = (await readdir(directory, {recursive: true})).sort();
+        if (JSON.stringify(files) !== JSON.stringify((await readdir(packaged, {recursive: true})).sort())) return false;
+        for (const file of files) {
+            if ((await stat(join(directory, file))).isDirectory()) continue;
+            if (!(await readFile(join(directory, file))).equals(await readFile(join(packaged, file)))) return false;
+        }
+        return true;
+    }
+
+    it("不要实例：缺省装进 $HOME 下 Claude Code 的目录，再装一次 unchanged；codex 装进 ~/.agents/skills；状态根不被碰", async () => {
+        const home = nextRoot();
+        const root = nextRoot();
+
+        const first = await json(["integrate", "claude", "--state-root", root], {HOME: home});
+        const again = await json(["integrate", "claude", "--state-root", root], {HOME: home});
+        const codex = await json(["integrate", "codex", "--state-root", root], {HOME: home});
+
+        expect(first).toMatchObject({exit: 0, result: {ok: true, path: join(home, ".claude", "skills", "neuro-book"), state: "installed"}});
+        expect(again).toMatchObject({exit: 0, result: {ok: true, state: "unchanged"}});
+        expect(codex).toMatchObject({exit: 0, result: {ok: true, path: join(home, ".agents", "skills", "neuro-book"), state: "installed"}});
+        expect(await sameAsPackaged(join(home, ".claude", "skills", "neuro-book"))).toBe(true);
+        expect(await sameAsPackaged(join(home, ".agents", "skills", "neuro-book"))).toBe(true);
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+    }, 60_000);
+
+    it("文本模式写出装到哪里；目标内容被改过：不带 --force 以 2 退出、码 skill-exists 且不动它，带 --force 得 replaced 并删掉多出的文件", async () => {
+        const dir = nextRoot();
+        const text = await runText(["integrate", "codex", "--dir", dir]);
+        expect(text.exit).toBe(0);
+        expect(text.stdout).toContain(join(dir, "neuro-book"));
+        await writeFile(join(dir, "neuro-book", "SKILL.md"), "我自己改过\n");
+        await writeFile(join(dir, "neuro-book", "notes.md"), "多出来的\n");
+
+        const refused = await json(["integrate", "claude", "--dir", dir]);
+        const forced = await json(["integrate", "claude", "--dir", dir, "--force"]);
+
+        expect(refused).toMatchObject({exit: 2, result: {ok: false, code: "skill-exists"}});
+        expect(forced).toMatchObject({exit: 0, result: {ok: true, state: "replaced"}});
+        expect(await sameAsPackaged(join(dir, "neuro-book"))).toBe(true);
+        expect((await readdir(dir)).sort()).toEqual(["neuro-book"]);
+    }, 60_000);
+
+    it("--dir 的相对路径按当前目录解析", async () => {
+        const cwd = nextRoot();
+        await mkdir(cwd, {recursive: true});
+
+        const result = await json(["integrate", "claude", "--dir", "skills"], {}, {cwd});
+
+        expect(result).toMatchObject({exit: 0, result: {ok: true, path: join(await realpath(cwd), "skills", "neuro-book"), state: "installed"}});
+        expect(await sameAsPackaged(join(cwd, "skills", "neuro-book"))).toBe(true);
+    }, 30_000);
+
+    it("HOME 为空或是相对路径又没给 --dir：以 1 退出、码 skill-install-failed，提示 --dir，不装进当前目录", async () => {
+        const cwd = nextRoot();
+        await mkdir(cwd, {recursive: true});
+
+        for (const home of ["", "relative-home"]) {
+            const result = await json(["integrate", "claude"], {HOME: home}, {cwd});
+            expect(result).toMatchObject({exit: 1, result: {ok: false, code: "skill-install-failed", message: expect.stringContaining("--dir")}});
+        }
+        // Bun 自己会在给它的 HOME 下建 .bun 缓存，所以只看有没有装出 Skill 目录。
+        expect((await readdir(cwd, {recursive: true})).filter((path) => path.includes("neuro-book"))).toEqual([]);
+    }, 30_000);
+
+    it("不认识的 Agent 是用法错误：以 2 退出、码 usage，什么都不装", async () => {
+        const dir = nextRoot();
+
+        expect(await json(["integrate", "cursor", "--dir", dir])).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+        expect(await stat(dir).then(() => "exists", () => "missing")).toBe("missing");
+    }, 30_000);
 });
 
 describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17）；outdated、update、pin", () => {

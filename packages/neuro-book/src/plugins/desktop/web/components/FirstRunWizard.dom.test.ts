@@ -39,8 +39,8 @@ const BASE: Props = {
     dark: false,
     locales: [{value: "zh-CN", label: "简体中文"}, {value: "en-US", label: "English"}],
     locale: "zh-CN",
-    options: {desktopShortcut: true, openAtLogin: false, tray: false},
-    shownOptions: ["desktopShortcut", "openAtLogin", "tray"],
+    options: {desktopShortcut: true, terminalCommand: true, openAtLogin: false, tray: false},
+    shownOptions: ["desktopShortcut", "terminalCommand", "openAtLogin", "tray"],
     places: {stateRoot: "C:\\Users\\lin\\AppData\\Local\\NeuroBook", library: "C:\\Users\\lin\\Documents\\NeuroBook"},
     libraryMissing: false,
     error: null,
@@ -145,10 +145,13 @@ describe("FirstRunWizard", () => {
     it("第三步：开关发 change；便携版只有关窗去向", async () => {
         const wrapper = open({step: 3});
         await flushPromises();
-        expect(all("[data-desktop-option]").map((row) => row.dataset.desktopOption)).toEqual(["desktopShortcut", "openAtLogin", "tray"]);
+        expect(all("[data-desktop-option]").map((row) => row.dataset.desktopOption)).toEqual(["desktopShortcut", "terminalCommand", "openAtLogin", "tray"]);
+        query("[data-desktop-option='terminalCommand'] [role='switch']").click();
+        await flushPromises();
+        expect(wrapper.emitted("change")).toEqual([[{key: "terminalCommand", value: false}]]);
         query("[data-desktop-option='openAtLogin'] [role='switch']").click();
         await flushPromises();
-        expect(wrapper.emitted("change")).toEqual([[{key: "openAtLogin", value: true}]]);
+        expect(wrapper.emitted("change")?.[1]).toEqual([{key: "openAtLogin", value: true}]);
         await wrapper.setProps({shownOptions: ["tray"]});
         expect(all("[data-desktop-option]").map((row) => row.dataset.desktopOption)).toEqual(["tray"]);
     });

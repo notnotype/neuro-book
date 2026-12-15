@@ -56,6 +56,7 @@ interface FakeShellOptions {
     readonly trayFails?: boolean;
     readonly runningWork?: (serverUrl: string) => Promise<WorkCheck>;
     readonly shortcuts?: {close(deadlineMs: number): Promise<void>};
+    readonly terminalCommand?: {close(deadlineMs: number): Promise<void>};
     readonly initialLink?: string | null;
 }
 
@@ -101,6 +102,7 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
         endHint: () => undefined,
         focus: (id) => void focused.push(id),
         sendLink: (id, link) => void links.push([id, link]),
+        sendNotice: () => undefined,
     };
     shell = new DesktopShell({
         root: {ok: true, stateRoot, portable: options.source === "portable", source: options.source ?? "env"},
@@ -134,6 +136,7 @@ function fakeShell(stateRoot: string, options: FakeShellOptions = {}) {
         closeLastWindow: options.closeLastWindow,
         runningWork: options.runningWork,
         ...(options.shortcuts === undefined ? {} : {shortcuts: options.shortcuts}),
+        ...(options.terminalCommand === undefined ? {} : {terminalCommand: options.terminalCommand}),
         initialLink: options.initialLink,
     });
     /** 用户关一个窗口，页面接下并同意。 */
@@ -211,6 +214,27 @@ describe("桌面壳的流程", () => {
         const again = await acquireDesktopLock({stateRoot: root, report: () => undefined, onOpenWindow: () => ({ok: true})});
         expect(again.ok).toBe(true);
         if (again.ok) await again.claim.release();
+    }, 90_000);
+
+    it("输出 41：终端里的 nbook 的同步与快捷方式一样，进入停止中就封住，它还在收尾时桌面锁不放", async () => {
+        const root = nextRoot();
+        const closes: number[] = [];
+        let finish!: () => void;
+        const finished = new Promise<void>((resolve) => {
+            finish = resolve;
+        });
+        const a = fakeShell(root, {terminalCommand: {close: (deadlineMs) => {
+            closes.push(deadlineMs);
+            return finished;
+        }}});
+        void a.shell.run();
+        await waitUntil("窗口加载了页面", () => a.loaded.length === 1, {timeoutMs: 60_000, intervalMs: 50});
+        a.closeAndAllow(1);
+        await waitUntil("服务端停完", () => a.facts.some((fact) => fact.startsWith("desktop.server.stopped")), {timeoutMs: 60_000, intervalMs: 50});
+        expect(closes).toEqual([5_000]);
+        expect(a.exitCode()).toBeNull();
+        finish();
+        await waitUntil("壳退出", () => a.exitCode() !== null, {timeoutMs: 60_000, intervalMs: 50});
     }, 90_000);
 
     it("同版本的壳在运行时再启动：后来者转交开窗、以 0 退出，不开自己的服务端；先来的多出一个窗口", async () => {

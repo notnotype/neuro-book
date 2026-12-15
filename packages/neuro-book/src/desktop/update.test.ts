@@ -28,7 +28,7 @@ interface Pending<T> {
     resolve(value: T): void;
 }
 
-function harness(options: {mode?: "auto" | "notify-only"; envRoot?: boolean; initial?: UpdateState; local?: UpdateTarget; results?: UpdaterPort["results"]; onHint?: (current: CurrentHint | null, endPrevious: boolean) => void} = {}) {
+function harness(options: {mode?: "auto" | "notify-only"; envRoot?: boolean; initial?: UpdateState; local?: UpdateTarget; results?: UpdaterPort["results"]; deferredByTerminal?: string; onHint?: (current: CurrentHint | null, endPrevious: boolean) => void} = {}) {
     let now = 1_000_000;
     const timers = new Set<{due: number; callback: () => void}>();
     const clock: DeadlineClock = {
@@ -73,6 +73,7 @@ function harness(options: {mode?: "auto" | "notify-only"; envRoot?: boolean; ini
         mode,
         updater,
         clock,
+        ...(options.deferredByTerminal === undefined ? {} : {deferredByTerminal: options.deferredByTerminal}),
         onHint: (current, endPrevious) => {
             hints.push([current, endPrevious]);
             options.onHint?.(current, endPrevious);
@@ -248,6 +249,16 @@ describe("更新控制器", () => {
         await h.advance(CHECK_INTERVAL_MS);
         await h.answerCheck(h.remote(B));
         expect(h.hints).toHaveLength(4);
+    });
+
+    it("启动时推迟安装是因为终端里的 nbook 在运行：显示“已下载”并标 terminal，显示一次后清掉，之后的检查照常", async () => {
+        const h = harness({initial: {...EMPTY_UPDATE_STATE, downloaded: B}, deferredByTerminal: B.version});
+        h.controller.start();
+        await h.settle();
+        expect(h.hints[0]?.[0]?.hint).toEqual({kind: "downloaded", version: B.version, terminal: true});
+        h.controller.shown(h.controller.current?.id ?? -1);
+        expect(h.hints.at(-1)).toEqual([null, false]);
+        expect(h.state().downloaded).toEqual(B);
     });
 
     it("下载前重新检查发现目标变了：更高的改提示新版本，降级了不下载", async () => {
@@ -543,6 +554,7 @@ describe("更新控制器", () => {
                 endHint: (id, hintId) => void calls.push(`end ${String(id)} ${String(hintId)}`),
                 focus: () => undefined,
                 sendLink: () => undefined,
+                sendNotice: () => undefined,
             },
             clock: {now: () => 0, schedule: () => () => undefined},
             onQuit: () => undefined,

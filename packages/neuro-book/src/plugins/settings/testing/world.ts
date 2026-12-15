@@ -47,6 +47,7 @@ export interface SettingsWorld {
     diagnostics(instanceId: string): DiagnosticsStore;
     project(generation: number, plugins: ReadonlyArray<PluginDefinition>): Promise<Application>;
     /**
+     * `kind: "tui"`：命令行那样的客户端（不绑定作品，没有窗口能力，不装 `nbook.settings` 的浏览器入口），测试页的入口放在 `tui` 位置；缺省是浏览器窗口。
      * `connected: false`：链路建好后、实例激活前就断开（首次订阅失败）。`quickPick`：给窗口一个选择服务，并装上带
      * “切换界面语言”入口的完整 `nbook.settings`（产品里选择服务由工作台提供）。`text`：给窗口一个翻译引擎（产品里是宿主在每个窗口建的），命令失败原因等要经它解析目录文字；不给时窗口没有引擎，
      * `TextRef` 显示键名。`wrapLink`：包住窗口这一端的链路（每次
@@ -55,7 +56,7 @@ export interface SettingsWorld {
      * `book`（id `P`）；别的短名绑到 id 为 `project-<短名>` 的另一部作品。`desktop`：给窗口一份桌面壳的宿主能力（`windowDesktopKey`，
      * 产品里由窗口宿主按桥给出）；不给时窗口里没有这项能力。
      */
-    window(id: string, plugins: ReadonlyArray<PluginDefinition>, options?: {readonly bound?: boolean; readonly project?: string; readonly connected?: boolean; readonly quickPick?: QuickPick; readonly text?: WindowText; readonly wrapLink?: (link: RemoteLink) => RemoteLink; readonly settingsEntries?: ReadonlyArray<PluginEntryDefinition>; readonly desktop?: WindowDesktop}): Promise<WorldWindow>;
+    window(id: string, plugins: ReadonlyArray<PluginDefinition>, options?: {readonly bound?: boolean; readonly project?: string; readonly connected?: boolean; readonly quickPick?: QuickPick; readonly text?: WindowText; readonly wrapLink?: (link: RemoteLink) => RemoteLink; readonly kind?: "browser" | "tui"; readonly settingsEntries?: ReadonlyArray<PluginEntryDefinition>; readonly desktop?: WindowDesktop}): Promise<WorldWindow>;
     close(): Promise<ReadonlyArray<StopResult>>;
 }
 
@@ -162,8 +163,9 @@ export async function settingsWorld(root: string, hubPlugins: ReadonlyArray<Plug
             return started(app);
         },
         window: async (id, plugins, windowOptions = {}) => {
-            const bound = windowOptions.bound ?? true;
-            const node = createRemoteNode({instance: {id, kind: "browser", role: "client", project: null, client: `client-${id}`}, bind: bound ? {project: windowOptions.project ?? "book"} : null, clock});
+            const kind = windowOptions.kind ?? "browser";
+            const bound = kind === "tui" ? false : (windowOptions.bound ?? true);
+            const node = createRemoteNode({instance: {id, kind, role: "client", project: null, client: `client-${id}`}, bind: bound ? {project: windowOptions.project ?? "book"} : null, clock});
             const wrap = windowOptions.wrapLink ?? ((link: RemoteLink) => link);
             let pair = createLinkPair();
             router.accept(pair.right);
@@ -174,6 +176,17 @@ export async function settingsWorld(root: string, hubPlugins: ReadonlyArray<Plug
             if (windowOptions.connected === false) {
                 pair.left.close();
                 link.set("offline");
+            }
+            if (kind === "tui") {
+                const tuiApp = await started(createApplication(
+                    {identity: {location: "tui", instanceId: id, client: `client-${id}`}, stopSignal: new AbortController().signal, emergency: () => undefined},
+                    {capabilities: [{id: "clock", key: clockKey, create: () => clock}], plugins: [diagnosticsFor("tui", id), ...plugins], gates: [], remote: node},
+                ));
+                return {app: tuiApp, disconnect: () => pair.left.close(), reconnect: async () => {
+                    pair = createLinkPair();
+                    router.accept(pair.right);
+                    return node.connect(wrap(pair.left));
+                }};
             }
             const project = node.binding === null ? null : {id: node.binding.id, name: node.binding.name, generation: node.binding.generation};
             // 设置窗口的入口要工作台的通知与 Storage，这里的窗口没有它们；要它的测试经 `settingsEntries` 显式加上。

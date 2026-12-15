@@ -12,6 +12,8 @@
  * - `update-hint-end`：撤掉这条通知，连通知中心的记录一起删（被新阶段取代后，留着旧的“下载”只会让人点到旧版本）；之后同一个
  *   id 再交来时重新发（提示转走后又转回这个窗口）。
  * - 发出通知后回 `update-hint-shown`。
+ * - `terminal-command-failed`：壳没能把终端里的 `nbook` 放上 PATH（desktop-shell 输出 41），发一条警告通知，不回消息、不按 id 去重（壳每次运行至多交一条）。
+ *   与更新提示一样，就绪之前先存着。
  * - “已更新”“更新没有完成”另交给升级结果的转发（`createUpdateOutcomes`），插件经 `windowDesktopKey.onUpdateOutcome` 订阅
  *   （docs/specs/telemetry/client.md 输出 12）。收到就转，不等就绪与通知服务：遥测记的是“壳交来了这条结果”，与通知显示没显示无关。
  */
@@ -104,12 +106,20 @@ function presentation(hint: UpdateHint, tray: boolean): {readonly input: Omit<No
         case "download-failed":
             return {input: {tone: "warning", sticky: true, title: hostText("update.downloadFailed.title"), message: hostText("update.downloadFailed.message", version)}, action: {label: "update.action.retry", choice: "retry"}, closeChoice: "later"};
         case "downloaded":
-            return {input: {tone: "success", sticky: false, title: hostText("update.downloaded.title", version), message: hostText(tray ? "update.downloaded.trayMessage" : "update.downloaded.message")}, action: null, closeChoice: null};
+            // `terminal`：壳启动时发现终端里的 nbook 占着安装锁，没装上，推迟到下次启动（desktop-update 输出 6、12）。这是要用户动手
+            // （关掉终端）才会继续的事，不是完成的报告：提醒色，常驻到用户关掉，漏看一眼不会一直停在旧版本。
+            if (hint.terminal === true) return {input: {tone: "warning", sticky: true, title: hostText("update.downloaded.title", version), message: hostText(downloadedMessageKey(true, tray))}, action: null, closeChoice: null};
+            return {input: {tone: "success", sticky: false, title: hostText("update.downloaded.title", version), message: hostText(downloadedMessageKey(false, tray))}, action: null, closeChoice: null};
         case "updated":
             return {input: {tone: "success", sticky: false, title: hostText("update.updated.title", version), message: hostText("update.updated.message")}, action: null, closeChoice: null};
         case "update-failed":
             return {input: {tone: "warning", sticky: false, title: hostText("update.updateFailed.title"), message: hostText("update.updateFailed.message", version)}, action: null, closeChoice: null};
     }
+}
+
+function downloadedMessageKey(terminal: boolean, tray: boolean): string {
+    if (terminal) return tray ? "update.downloaded.terminalTrayMessage" : "update.downloaded.terminalMessage";
+    return tray ? "update.downloaded.trayMessage" : "update.downloaded.message";
 }
 
 export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpdates {
@@ -118,6 +128,8 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
     let reportedReady: string | null = null;
     /** 还没发出的提示（还没就绪，或工作台没交出通知服务）。 */
     const pending = new Map<number, {readonly hint: UpdateHint; readonly tray: boolean}>();
+    /** 还没发出的“没能把 nbook 放上 PATH”。 */
+    const pendingFailures: Array<{readonly reason: string; readonly directory: string}> = [];
     /** 这一页已经发过的提示；句柄在被撤掉时用。 */
     const shown = new Map<number, NotificationHandle>();
 
@@ -147,15 +159,25 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
     const ready = (): boolean => mounted && options.window.state.status === "ready";
 
     const flush = (): void => {
-        if (!ready() || pending.size === 0) return;
+        if (!ready() || (pending.size === 0 && pendingFailures.length === 0)) return;
         const notifications = options.window.notifications();
         if (notifications === null) {
-            options.report({level: "warn", event: "browser-host.update.no-notifications", message: "工作台没有交出通知服务，更新提示显示不了", data: {pending: pending.size}});
+            options.report({level: "warn", event: "browser-host.update.no-notifications", message: "工作台没有交出通知服务，更新提示显示不了", data: {pending: pending.size + pendingFailures.length}});
             return;
         }
         for (const [id, {hint, tray}] of [...pending]) {
             pending.delete(id);
             show(id, hint, tray, notifications);
+        }
+        for (const failure of pendingFailures.splice(0)) {
+            notifications.notify({
+                tone: "warning",
+                sticky: true,
+                title: hostText("terminalCommand.failed.title"),
+                message: hostText("terminalCommand.failed.message"),
+                // 目录要能复制去改 PATH，通知正文不供选择，所以放详情；原因是壳给的英文诊断原文，不翻译，也只放详情。
+                detail: `${failure.directory}\n${failure.reason}`,
+            });
         }
     };
 
@@ -179,6 +201,11 @@ export function createDesktopUpdates(options: DesktopUpdatesOptions): DesktopUpd
             }
             if (shown.has(message.id)) return;
             pending.set(message.id, {hint: message.hint, tray: message.tray === true});
+            flush();
+            return;
+        }
+        if (message.type === "terminal-command-failed") {
+            pendingFailures.push({reason: message.reason, directory: message.directory});
             flush();
             return;
         }

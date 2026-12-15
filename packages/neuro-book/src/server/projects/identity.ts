@@ -181,7 +181,8 @@ function metadataOf(record: Readonly<Record<string, unknown>>): {readonly metada
     return {metadata: {title: read("title"), description: read("description"), color: read("color"), cover: read("cover")}, problems};
 }
 
-function identityFromText(text: string): ProjectIdentity {
+/** 解析身份文件的文字；文件不在由调用方判断，所以这里只有 `found` 与 `invalid`。 */
+export function identityFromText(text: string): Exclude<ProjectIdentity, {readonly status: "missing"}> {
     const parsed = parseIdentity(text);
     if (!parsed.ok) return {status: "invalid", detail: parsed.detail};
     return {status: "found", id: parsed.id, ...metadataOf(parsed.record)};
@@ -329,11 +330,11 @@ export type ProjectDirectoryCreated =
  * 再新建同一书名时按 `exists` 报出，可以登记接回。
  */
 export async function createProjectDirectory(
-    input: {readonly title: string; readonly description?: string; readonly parent: string},
+    input: {readonly title: string; readonly description?: string; readonly color?: string; readonly parent: string},
     options: ProjectPathOptions,
     signal?: AbortSignal,
 ): Promise<ProjectDirectoryCreated> {
-    const invalid = checkMetadataPatch({title: input.title, ...(input.description === undefined ? {} : {description: input.description})});
+    const invalid = checkMetadataPatch({title: input.title, ...(input.description === undefined ? {} : {description: input.description}), ...(input.color === undefined ? {} : {color: input.color})});
     if (invalid !== null) return invalid;
     const parent = await ensureParentDirectory(input.parent, options, signal);
     signal?.throwIfAborted();
@@ -347,7 +348,7 @@ export async function createProjectDirectory(
     }
     signal?.throwIfAborted();
     const id = randomUUID();
-    const record = {schema: 1, id, title: normalized("title", input.title), ...(input.description === undefined ? {} : {description: input.description})};
+    const record = {schema: 1, id, title: normalized("title", input.title), ...(input.description === undefined ? {} : {description: input.description}), ...(input.color === undefined ? {} : {color: input.color})};
     const control = join(path, dirname(PROJECT_IDENTITY_FILE));
     const file = join(path, PROJECT_IDENTITY_FILE);
     let controlCreated = false;
