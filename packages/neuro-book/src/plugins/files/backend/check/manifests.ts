@@ -63,7 +63,11 @@ async function compareLevel(context: CheckContext, tree: string, level: Readonly
     }
     const listed = new Set(items.map((item) => item.name));
     for (const [name, kind] of [...byName].sort((a, b) => compareEntries({name: a[0], kind: a[1]}, {name: b[0], kind: b[1]}))) {
-        if (!listed.has(name)) found.push({code: unlisted, path: join(directory, name), severity: "warning", message: `${kind === "directory" ? "目录" : "文件"}在磁盘上，清单没有列入`, fixable: true});
+        if (listed.has(name)) continue;
+        // 点开头的未列入项照报（与资源管理器同判），但不交给 project_fix 成批加入：多半是系统或工具留下的（.DS_Store、编辑器的
+        // 临时文件），要列入的由用户在资源管理器里逐个加。
+        const hidden = name.startsWith(".");
+        found.push({code: unlisted, path: join(directory, name), severity: "warning", message: `${kind === "directory" ? "目录" : "文件"}在磁盘上，清单没有列入${hidden ? "（点开头的不自动加入，要列入请在资源管理器里加）" : ""}`, fixable: !hidden});
     }
     for (const item of items) {
         const kind = byName.get(item.name);

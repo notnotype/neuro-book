@@ -1069,9 +1069,9 @@ describe("nbook project check（真实进程，cli.md 输出 23，projects.md �
             expect((await projectJson(root, ["add", book], work)).exit).toBe(0);
             const fixed = await projectJson(root, ["check", "--fix"], book);
             expect(fixed).toMatchObject({exit: 0, result: {ok: true, tool: "project_fix"}});
-            // 点开头的文件与别的文件同判：没列入的 .draft.md 被加进清单，缺失的 gone.md 被移出。
+            // 点开头的未列入项照报、但不成批加入清单（manifests.ts）；缺失的 gone.md 被移出。
             const manifest = await readFile(join(book, "chapters.content", "content.xml"), "utf8");
-            expect(manifest).toContain('name=".draft.md"');
+            expect(manifest).not.toContain('name=".draft.md"');
             expect(manifest).not.toContain("gone.md");
             expect(await projectJson(root, ["check"], book)).toMatchObject({exit: 0, result: {ok: true, tool: "project_check"}});
         } finally {

@@ -55,7 +55,7 @@ describe("文件夹清单检查", () => {
         expect(await run(root)).toEqual([]);
     });
 
-    test("点开头的名字与别的名字同判：清单列了且在的不报缺失，没列入的与资源管理器一样报未列入", async () => {
+    test("点开头的名字与别的名字同判：清单列了且在的不报缺失，没列入的与资源管理器一样报未列入、但不交给成批修复", async () => {
         const root = await book({
             "chapters.content/content.xml": manifest('<item name=".draft.md"/>', '<item name=".gone.md"/>'),
             "chapters.content/.draft.md": "草稿",
@@ -63,7 +63,7 @@ describe("文件夹清单检查", () => {
         });
         expect((await run(root)).sort()).toEqual([
             "warning manifest-missing chapters.content/.gone.md fixable",
-            "warning manifest-unlisted chapters.content/.extra fixable",
+            "warning manifest-unlisted chapters.content/.extra",
         ]);
     });
 
