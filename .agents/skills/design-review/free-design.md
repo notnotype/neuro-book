@@ -36,7 +36,7 @@ await browser.close();
 启动（后台；说明另存一份到本地 `designer/brief-r<轮次>.md`）：
 
 ```bash
-cd $D && AGY_CLI_AUTO_COMPACT_OVERRIDE=200K agy -p --model gemini-4-hydrogen-xhigh --print-timeout 120m --output-format json \
+cd $D && AGY_CLI_AUTO_COMPACT_OVERRIDE=200K agy -p --model gemini-4-neon-xhigh --print-timeout 120m --output-format json \
   "读 $D/brief-r<轮次>.md 并按这份说明做。" < /dev/null > $D/r<轮次>.json 2>&1; echo "agy exit=$?" >> $D/r<轮次>.json
 ```
 
