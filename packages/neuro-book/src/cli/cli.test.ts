@@ -131,8 +131,8 @@ function run(args: readonly string[], env: Record<string, string | undefined> = 
 }
 
 /** 文本模式的命令（`run` 只认 `--json` 的标准输出）：等它结束，交回退出码与两路输出。 */
-async function runText(args: readonly string[]): Promise<{readonly exit: number; readonly stdout: string; readonly stderr: string}> {
-    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(), stdout: "pipe", stderr: "pipe"});
+async function runText(args: readonly string[], options: {readonly cwd?: string} = {}): Promise<{readonly exit: number; readonly stdout: string; readonly stderr: string}> {
+    const child = Bun.spawn(["bun", nbook, ...args], {env: cleanEnv(), cwd: options.cwd, stdout: "pipe", stderr: "pipe"});
     spawned.add(child);
     const [stdout, stderr, exit] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     return {exit, stdout, stderr};
@@ -970,6 +970,120 @@ describe("nbook project（真实进程，cli.md 输出 23）", () => {
             await stop();
         }
     }, 120_000);
+});
+
+describe("nbook project check（真实进程，cli.md 输出 23，projects.md 输出 27 到 29）", () => {
+    async function instance() {
+        const root = nextRoot();
+        const server = run(["start", "--state-root", root, "--port", "0", "--no-open", "--json"]);
+        await server.result;
+        return {
+            root,
+            async stop() {
+                server.signal("SIGINT");
+                expect(await server.exit).toBe(0);
+            },
+        };
+    }
+
+    const projectJson = (root: string, args: readonly string[], cwd?: string) => json(["project", ...args, "--state-root", root], {}, cwd === undefined ? {} : {cwd});
+    interface Issue {
+        readonly code: string;
+        readonly path: string;
+    }
+    const issuesOf = (result: Record<string, unknown>): Issue[] => result.issues as Issue[];
+    const codesOf = (result: Record<string, unknown>): string[] => issuesOf(result).map((issue) => `${issue.code} ${issue.path}`);
+    const pluginChecks = (result: Record<string, unknown>) => ((result.details as {checks: Array<{id: string; status: string; reason?: string}>}).checks).find((entry) => entry.id === "plugin-checks");
+
+    /** 一本有清单问题的书：b.md 与空目录 sub 没列入、gone.md 缺失（可修），`bad.content` 的清单读不懂（不可修）。 */
+    async function seed(directory: string): Promise<void> {
+        await mkdir(join(directory, "chapters.content", "sub"), {recursive: true});
+        await mkdir(join(directory, "bad.content"), {recursive: true});
+        await writeFile(join(directory, "chapters.content", "content.xml"), '<content><item name="a.md"/><item name="gone.md"/></content>');
+        await writeFile(join(directory, "chapters.content", "a.md"), "甲\n");
+        await writeFile(join(directory, "chapters.content", "b.md"), "乙\n");
+        await writeFile(join(directory, "bad.content", "content.xml"), "<content><oops/></content>");
+    }
+
+    it("没有实例：登记过的作品与里面的子目录都查整本，没登记的目录查目录本身；插件检查标 skipped；--fix 得 no-instance", async () => {
+        const {root, stop} = await instance();
+        const work = join(tmp, `check-offline-${String(sequence)}`);
+        const book = join(work, "book");
+        const stranger = join(work, "stranger");
+        await seed(book);
+        await seed(stranger);
+        await mkdir(join(book, "docs"), {recursive: true});
+        let online: Record<string, unknown>;
+        try {
+            const added = await projectJson(root, ["add", book], work);
+            expect(added.exit).toBe(0);
+            const checked = await projectJson(root, ["check", "./docs"], book);
+            expect(checked).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_check"}});
+            online = checked.result;
+            const strangerOnline = await projectJson(root, ["check", stranger], work);
+            expect(strangerOnline).toMatchObject({exit: 1, result: {ok: false, code: "check-failed"}});
+            expect(pluginChecks(strangerOnline.result)).toMatchObject({status: "skipped", reason: "目录没有登记"});
+            expect(codesOf(strangerOnline.result)).toContain("not-registered ");
+        } finally {
+            await stop();
+        }
+        expect(codesOf(online)).toEqual(["manifest-invalid bad.content/content.xml", "manifest-unlisted chapters.content/b.md", "manifest-missing chapters.content/gone.md", "manifest-unlisted chapters.content/sub"]);
+
+        const offline = await projectJson(root, ["check", "./docs"], book);
+        expect(offline).toMatchObject({exit: 1, result: {ok: false, code: "check-failed", tool: "project_check"}});
+        expect(issuesOf(offline.result)).toEqual(issuesOf(online));
+        expect(pluginChecks(offline.result)).toMatchObject({status: "skipped", reason: "应用没有运行"});
+        const whole = await projectJson(root, ["check"], join(book, "chapters.content", "sub"));
+        expect(issuesOf(whole.result)).toEqual(issuesOf(online));
+
+        const unregistered = await projectJson(root, ["check", stranger], work);
+        expect(unregistered).toMatchObject({exit: 1, result: {ok: false, code: "check-failed"}});
+        expect(codesOf(unregistered.result)).toEqual(["manifest-invalid bad.content/content.xml", "manifest-unlisted chapters.content/b.md", "manifest-missing chapters.content/gone.md", "manifest-unlisted chapters.content/sub", "not-registered "]);
+        expect(pluginChecks(unregistered.result)).toMatchObject({status: "skipped", reason: "应用没有运行"});
+
+        expect(await projectJson(root, ["check", "--fix", "./docs"], book)).toMatchObject({exit: 1, result: {ok: false, code: "no-instance"}});
+        expect(await projectJson(root, ["check", join(work, "nowhere")], work)).toMatchObject({exit: 1, result: {ok: false, code: "project-not-found"}});
+        const text = await runText(["project", "check", "--state-root", root], {cwd: book});
+        expect(text.exit).toBe(1);
+        // 有 error 级问题时命令失败，问题文字走标准错误。
+        expect(text.stderr).toContain("chapters.content/b.md");
+    }, 180_000);
+
+    it("状态根还不存在：离线检查一个目录照常，不建状态根", async () => {
+        const root = nextRoot();
+        const work = join(tmp, `check-fresh-${String(sequence)}`);
+        await mkdir(join(work, "plain"), {recursive: true});
+        expect(await projectJson(root, ["check", "./plain"], work)).toMatchObject({exit: 0, result: {ok: true, tool: "project_check", status: "ok"}});
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+    }, 60_000);
+
+    it("--fix：修掉未列入与缺失，不可修的清单错误照报仍以 1 退出；再跑没有新问题；对未登记目录得 project-not-found、什么都没改", async () => {
+        const {root, stop} = await instance();
+        const work = join(tmp, `check-fix-${String(sequence)}`);
+        const book = join(work, "book");
+        const stranger = join(work, "stranger");
+        await seed(book);
+        await seed(stranger);
+        try {
+            expect((await projectJson(root, ["add", book], work)).exit).toBe(0);
+            const strangerManifest = await readFile(join(stranger, "chapters.content", "content.xml"), "utf8");
+            expect(await projectJson(root, ["check", "--fix", stranger], work)).toMatchObject({exit: 1, result: {ok: false, code: "project-not-found"}});
+            expect(await readFile(join(stranger, "chapters.content", "content.xml"), "utf8")).toBe(strangerManifest);
+
+            const fixed = await projectJson(root, ["check", "--fix"], book);
+            expect(fixed).toMatchObject({exit: 0, result: {ok: true, tool: "project_fix"}});
+            expect(codesOf(fixed.result)).toEqual(["manifest-invalid bad.content/content.xml"]);
+            const manifest = await readFile(join(book, "chapters.content", "content.xml"), "utf8");
+            expect(manifest).toContain('name="b.md"');
+            expect(manifest).not.toContain("gone.md");
+
+            const after = await projectJson(root, ["check"], book);
+            expect(after).toMatchObject({exit: 1, result: {code: "check-failed"}});
+            expect(codesOf(after.result)).toEqual(["manifest-invalid bad.content/content.xml"]);
+        } finally {
+            await stop();
+        }
+    }, 180_000);
 });
 
 describe("nbook service（真实进程，cli.md 输出 25）", () => {

@@ -1,9 +1,12 @@
 /**
- * 作品管理给 Agent 的工具（docs/specs/runtime/projects.md 输出 24 到 26）：`project_list`、`project_info`、`project_create`、`project_add`。
- * 都开放给外部调用（`external: true`），内部会话与外部 Agent 经命令行 `nbook project …` 用的是同一份实现。
+ * 作品管理给 Agent 的工具（docs/specs/runtime/projects.md 输出 24 到 29）：`project_list`、`project_info`、`project_check`、`project_create`、
+ * `project_add`、`project_fix`。都开放给外部调用（`external: true`），内部会话与外部 Agent 经命令行 `nbook project …` 用的是同一份实现。
  *
- * 读的两个是 `defaultForAll`；写的两个不是：`project_add` 把任意目录登记成作品，登记即把它交给 Agent 的文件工具（输出 1），所以只放进主创的
+ * 读的三个是 `defaultForAll`；写的三个不是：`project_add` 把任意目录登记成作品，登记即把它交给 Agent 的文件工具（输出 1），所以只放进主创的
  * `optional`（`MAIN_PROFILE_TOOLS`），别的 Profile（含用户自建的、子代理与 bot）拿不到。外部会话的 Profile 没有工具集，外部只经 `call` 用它们。
+ *
+ * `project_check` 与 `project_fix` 的 `project` 可省略（用会话所属的作品），所以带 `book` 标记：会话没有所属作品时内核把它声明成必填，
+ * 缺它在执行前被拒（`invalid-arguments`）。检查的判定与修复在 `check/`，这里只管找作品、汇总全部已发布的检查并交结果。
  *
  * 规则不在这里：登记、新建、目录校验与短名都是宿主的 `projectsKey`（与远程服务 `nbook.projects/projects` 同一套），这里只管参数、
  * 找作品（`findProject`）与交给模型和命令行的文字。写工具不写 `concurrency`（互斥执行）；重发安全由规则本身给：`add` 按真实路径幂等，
@@ -16,11 +19,17 @@ import {agentTool} from "@notnotype/nb-plugin-sdk/agent";
 import type {AgentToolImplementation} from "@notnotype/nb-plugin-sdk/agent";
 import type {JsonValue, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
 
+import {checkReport, fixReport} from "nbook/plugins/projects/shared/check";
+import type {CheckContext, FixContext} from "nbook/plugins/projects/shared/check";
+import {diskFiles} from "./check/disk";
+import type {CheckRegistry} from "./check/registry";
+import {fixChecks, runChecks} from "./check/run";
+import {bookSubjects} from "nbook/shared/book-ref";
 import {findProject, pathReference} from "nbook/server/projects/find";
 import {projectFolderName} from "nbook/shared/projects";
-import type {ProjectCreateResult, ProjectRegisterResult, ProjectState, ProjectsService} from "nbook/shared/projects";
+import type {ProjectCreateResult, ProjectRecord, ProjectRegisterResult, ProjectState, ProjectsService} from "nbook/shared/projects";
 
-export const PROJECT_TOOL_IDS = {list: "nbook.projects.list", info: "nbook.projects.info", create: "nbook.projects.create", add: "nbook.projects.add"} as const;
+export const PROJECT_TOOL_IDS = {list: "nbook.projects.list", info: "nbook.projects.info", check: "nbook.projects.check", create: "nbook.projects.create", add: "nbook.projects.add", fix: "nbook.projects.fix"} as const;
 
 const PROJECT_DESCRIPTION = "哪本作品：短名或项目 id（project_list 列出的），或作品目录的绝对路径（作品里的子目录也行，指的是整本书）。";
 
@@ -46,6 +55,39 @@ const info = agentTool(PROJECT_TOOL_IDS.info, {
     group: "作品",
     defaultForAll: true,
     external: true,
+});
+
+const OPTIONAL_PROJECT = {type: "string", minLength: 1, description: `${PROJECT_DESCRIPTION}不写是这个会话所属的作品；会话没有所属作品时必须写。`} as const;
+
+const check = agentTool(PROJECT_TOOL_IDS.check, {
+    providerName: "project_check",
+    description: [
+        "检查一本作品：身份文件与登记表对不对得上，内容文件夹的清单（content.xml）合不合法、与磁盘上的文件一不一致，以及别的插件加进来的检查。只读，不改任何东西。",
+        "结果按严重度列出问题，每项带路径、说明与“可修”标记；有错误级的问题时状态是 error、码 check-failed（问题列表仍在结果里）。可修的用 project_fix。改动内容文件夹或活页夹里的文件之后跑一遍。",
+    ].join("\n"),
+    parameters: {type: "object", properties: {project: OPTIONAL_PROJECT}, additionalProperties: false},
+    version: "1",
+    effect: "read",
+    concurrency: "shared",
+    group: "作品",
+    defaultForAll: true,
+    external: true,
+    book: true,
+    errors: {"check-failed": {type: "object", properties: {issues: {type: "array"}, checks: {type: "array"}}}},
+});
+
+const fix = agentTool(PROJECT_TOOL_IDS.fix, {
+    providerName: "project_fix",
+    description: [
+        "修复 project_check 查出的、标了“可修”的问题：把磁盘上有而清单没列的文件加入清单，把清单里列了而磁盘上没有的条目移出清单。不动磁盘上的文件，别的问题照报。",
+        "只能修已登记的作品。修完再跑一遍只剩修不了的项；同一次调用重发是安全的。",
+    ].join("\n"),
+    parameters: {type: "object", properties: {project: OPTIONAL_PROJECT}, additionalProperties: false},
+    version: "1",
+    effect: "write",
+    group: "作品",
+    external: true,
+    book: true,
 });
 
 const create = agentTool(PROJECT_TOOL_IDS.create, {
@@ -83,6 +125,8 @@ const add = agentTool(PROJECT_TOOL_IDS.add, {
 
 export interface ProjectsAgentServices {
     readonly projects: ProjectsService;
+    /** 贡献点 `projects.checks` 上已发布的检查（`check/registry.ts`）。 */
+    readonly checks: CheckRegistry;
     /** 作品目录（新建时 `parent` 省略用它）：设置里的，或缺省的。 */
     readonly library: () => string;
     /** `~` 展开用的主目录。 */
@@ -174,6 +218,55 @@ function infoTool(services: ProjectsAgentServices): AgentToolImplementation {
     };
 }
 
+/**
+ * `check`、`fix` 的目标作品：`project` 或会话所属的作品（会话头里的项目 id），都按 `findProject` 找，所以作品里的子目录也行。
+ * 两个都没有只在绕过参数校验时才到这里（`book` 标记让内核在批准之前拒掉），仍给 `invalid-arguments`。
+ */
+async function targetOf(services: ProjectsAgentServices, session: {readonly project?: string | undefined}, args: Readonly<Record<string, unknown>>): Promise<{readonly ok: true; readonly project: ProjectRecord} | {readonly ok: false; readonly result: ToolResult}> {
+    const reference = typeof args["project"] === "string" ? args["project"] : session.project;
+    if (reference === undefined) return {ok: false, result: failed("invalid-arguments", "这个会话没有所属的作品，project 参数必填：作品的短名、id 或作品目录的绝对路径。")};
+    const all = await registered(services.projects);
+    if (!all.ok) return {ok: false, result: all.result};
+    const found = await findProject(all.value, reference, {home: services.home});
+    return found === null ? {ok: false, result: notFound(reference)} : {ok: true, project: found};
+}
+
+const checkContextOf = (project: ProjectRecord): CheckContext => ({root: project.path, project: {id: project.id, name: project.name}, files: diskFiles(project.path)});
+
+function checkTool(services: ProjectsAgentServices): AgentToolImplementation {
+    return {
+        subjects: bookSubjects,
+        create: (session) => ({
+            execute: async (args): Promise<ToolResult> => {
+                const target = await targetOf(services, session, args);
+                if (!target.ok) return target.result;
+                const report = checkReport(target.project.name, await runChecks(services.checks.entries(), checkContextOf(target.project)));
+                return report.failed ? failed("check-failed", report.text, report.details as JsonValue as {readonly [key: string]: JsonValue}) : {text: report.text, details: report.details as JsonValue as {readonly [key: string]: JsonValue}};
+            },
+        }),
+    };
+}
+
+function fixTool(services: ProjectsAgentServices): AgentToolImplementation {
+    return {
+        subjects: bookSubjects,
+        create: (session, tools) => ({
+            execute: async (args, ctx): Promise<ToolResult> => {
+                const target = await targetOf(services, session, args);
+                if (!target.ok) return target.result;
+                const entries = services.checks.entries();
+                const context = checkContextOf(target.project);
+                const results = await runChecks(entries, context);
+                // 写入经会话绑定的资源接口：来源是调用它的会话，一次修复成一个操作分组（History 里一条）。
+                const write = tools.resources.call({callId: ctx.callId, signal: ctx.signal}, {title: `修复作品“${target.project.name}”的检查问题`});
+                const fixContext: FixContext = {...context, write, address: (path) => `projects://${target.project.id}/${path}`};
+                const report = fixReport(target.project.name, await fixChecks(entries, results, fixContext));
+                return {text: report.text, details: report.details as JsonValue as {readonly [key: string]: JsonValue}};
+            },
+        }),
+    };
+}
+
 /** `parent`、`path` 要写绝对路径：相对路径要按调用方的工作目录解析，服务端的工作目录对它没有意义。 */
 const absoluteOrNull = (path: string, home: string): string | null => pathReference(path, {home}) === null ? null : path;
 
@@ -228,18 +321,20 @@ function addTool(services: ProjectsAgentServices): AgentToolImplementation {
     };
 }
 
-/** 四个工具的声明（贡献点上的），入口的 `contributions` 与测试用。 */
-export const PROJECTS_AGENT_TOOL_CONTRIBUTIONS = [list.contribution, info.contribution, create.contribution, add.contribution] as const;
+/** 六个工具的声明（贡献点上的），入口的 `contributions` 与测试用。 */
+export const PROJECTS_AGENT_TOOL_CONTRIBUTIONS = [list.contribution, info.contribution, check.contribution, create.contribution, add.contribution, fix.contribution] as const;
 
-/** 四个工具的激活事件：入口随启动激活，写在这里是给只装了它的测试场地用。 */
-export const PROJECTS_AGENT_TOOL_EVENTS = [list.activationEvent, info.activationEvent, create.activationEvent, add.activationEvent] as const;
+/** 六个工具的激活事件：入口随启动激活，写在这里是给只装了它的测试场地用。 */
+export const PROJECTS_AGENT_TOOL_EVENTS = [list.activationEvent, info.activationEvent, check.activationEvent, create.activationEvent, add.activationEvent, fix.activationEvent] as const;
 
-/** 四个工具的实现，按工具 id。 */
+/** 六个工具的实现，按工具 id。 */
 export function projectsAgentTools(services: ProjectsAgentServices): Readonly<Record<string, AgentToolImplementation>> {
     return {
         [PROJECT_TOOL_IDS.list]: listTool(services),
         [PROJECT_TOOL_IDS.info]: infoTool(services),
+        [PROJECT_TOOL_IDS.check]: checkTool(services),
         [PROJECT_TOOL_IDS.create]: createTool(services),
         [PROJECT_TOOL_IDS.add]: addTool(services),
+        [PROJECT_TOOL_IDS.fix]: fixTool(services),
     };
 }

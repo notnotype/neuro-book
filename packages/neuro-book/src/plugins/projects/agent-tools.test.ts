@@ -8,7 +8,7 @@
  */
 
 import {afterAll, afterEach, beforeAll, describe, expect, test} from "bun:test";
-import {mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
+import {mkdir, readdir, readFile, rm, stat, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
@@ -49,6 +49,8 @@ import type {ProjectHarness} from "nbook/server/testing/projects";
 import {startupEnvKey} from "nbook/shared/host";
 
 import {projectsBackendPlugin} from "./backend/plugin";
+import {PROJECT_CHECKS_POINT} from "./shared/contracts";
+import type {CheckImplementation} from "./shared/contracts";
 import {descriptor} from "./plugin";
 
 let root = "";
@@ -95,7 +97,7 @@ function ok<T>(result: {readonly ok: boolean; readonly value?: T; readonly code?
 }
 
 /** 真实项目子进程上的 `nbook.agent` 与 `nbook.projects`；`book` 是场地自带的作品，`library` 是设置里的作品目录。 */
-async function world() {
+async function world(options: {readonly rules?: ReadonlyArray<unknown>; readonly plugins?: ReadonlyArray<PluginDefinition>} = {}) {
     let agent: AgentService | null = null;
     const take: PluginDefinition = {id: "test.projects-tools", entries: [defineEntry({
         id: "server",
@@ -126,6 +128,7 @@ async function world() {
             definitionAt("server", descriptor, projectsBackendPlugin),
             readerProfile(),
             take,
+            ...(options.plugins ?? []),
         ],
         capabilities: [{id: "host.startup-env", key: startupEnvKey, create: () => ({env: {NBOOK_MODELS_CATALOG_URL: ""}})}],
         prepare: async ({root: caseRoot, stateRoot}) => {
@@ -137,6 +140,7 @@ async function world() {
                 "nbook.agent/modelRetries": 0,
                 "nbook.network/catalogAutoUpdate": false,
                 "nbook.projects/library": place.library,
+                ...(options.rules === undefined ? {} : {"nbook.agent/permissionRules": options.rules}),
             }));
         },
     });
@@ -177,8 +181,9 @@ async function world() {
             call: async (tool: string, args: Readonly<Record<string, unknown>>, id: string = callId()) => ok(await client.call({session, callId: id, tool, args: {...args}})),
         };
     };
-    const open = async (profile: string, approval: "ask" | "allow-writes" | "auto" | "yolo" = "yolo"): Promise<SessionApi> => {
-        const created = await (agent as AgentService).create({profile}, {asUser: true});
+    /** 内部会话；给了 `project` 就是绑定那本作品的会话（工具的 `project` 参数可以不写）。 */
+    const open = async (profile: string, approval: "ask" | "allow-writes" | "auto" | "yolo" = "yolo", project?: string): Promise<SessionApi> => {
+        const created = await (agent as AgentService).create({profile, ...(project === undefined ? {} : {project})}, {asUser: true});
         if (!created.ok) throw new Error(created.code);
         const changed = await created.value.changeSettings({commandId: cid(), patch: {core: {approvalMode: approval}}});
         if (!changed.ok) throw new Error(changed.code);
@@ -390,5 +395,190 @@ describe("内部会话的工具集与审批", () => {
         expect(asked).toEqual([expect.objectContaining({tool: "nbook.projects.add", args: {path: dir}})]);
         const probe = await external();
         expect(((await probe.call("project_list", {})).details as {projects: unknown[]}).projects).toHaveLength(1);
+    }, 120_000);
+});
+
+/** 作品里造出清单的问题：`chapters.content` 里 b.md 没列入、gone.md 列了而不存在（都可修）；`broken` 另加一份读不懂的清单（不可修）。 */
+async function seedManifests(book: string, kind: "fixable" | "broken"): Promise<{readonly manifest: string}> {
+    const tree = join(book, "chapters.content");
+    await mkdir(tree, {recursive: true});
+    await writeFile(join(tree, "content.xml"), '<content><item name="a.md"/><item name="gone.md"/></content>');
+    await writeFile(join(tree, "a.md"), "甲\n");
+    await writeFile(join(tree, "b.md"), "乙\n");
+    if (kind === "broken") {
+        await mkdir(join(book, "bad.content"), {recursive: true});
+        await writeFile(join(book, "bad.content", "content.xml"), "<content><oops/></content>");
+    }
+    return {manifest: join(tree, "content.xml")};
+}
+
+interface Issue {
+    readonly code: string;
+    readonly path: string;
+    readonly severity: string;
+    readonly fixable: boolean;
+}
+const issuesOf = (outcome: {readonly details?: unknown}): Issue[] => (outcome.details as {issues: Issue[]}).issues;
+const codesOf = (outcome: {readonly details?: unknown}): string[] => issuesOf(outcome).map((issue) => `${issue.code} ${issue.path}`);
+
+describe("作品检查与修复（输出 27 到 29）", () => {
+    test("check：清单不合法、未列入、缺失三种问题按严重度排好；作品里的子目录、短名、id 查的都是整本；没登记的目录是 project-not-found；没有所属作品又不写 project 是 invalid-arguments", async () => {
+        const {book, caseRoot, external} = await world();
+        await seedManifests(book.path, "broken");
+        const session = await external();
+        const whole = await session.call("project_check", {project: book.path});
+        expect(whole).toMatchObject({status: "error", code: "check-failed", effect: "read"});
+        expect(codesOf(whole)).toEqual([
+            "manifest-invalid bad.content/content.xml",
+            "manifest-unlisted chapters.content/b.md",
+            "manifest-missing chapters.content/gone.md",
+        ]);
+        expect(issuesOf(whole).map((issue) => [issue.severity, issue.fixable])).toEqual([["error", false], ["warning", true], ["warning", true]]);
+        expect(whole.text).toContain("chapters.content/b.md");
+        expect((whole.details as {checks: Array<{id: string; status: string}>}).checks.map((entry) => `${entry.id} ${entry.status}`).sort()).toEqual(["nbook.files.manifests done", "nbook.projects.identity done"]);
+        for (const reference of [book.name, book.id, join(book.path, "chapters.content"), `${book.path}/`]) {
+            const again = await session.call("project_check", {project: reference});
+            expect(codesOf(again), reference).toEqual(codesOf(whole));
+        }
+        const stranger = join(caseRoot, "Stranger");
+        await mkdir(stranger, {recursive: true});
+        expect(await session.call("project_check", {project: stranger})).toMatchObject({status: "error", code: "project-not-found"});
+        expect(await session.call("project_check", {})).toMatchObject({status: "error", code: "invalid-arguments"});
+        expect(await session.call("project_fix", {})).toMatchObject({status: "error", code: "invalid-arguments"});
+    }, 120_000);
+
+    test("check：只有警告时状态是 ok；清单修好以后没有问题", async () => {
+        const {book, external} = await world();
+        await seedManifests(book.path, "fixable");
+        const session = await external();
+        const warned = await session.call("project_check", {project: book.name});
+        expect(warned.status).toBe("ok");
+        expect(codesOf(warned)).toEqual(["manifest-unlisted chapters.content/b.md", "manifest-missing chapters.content/gone.md"]);
+        await writeFile(join(book.path, "chapters.content", "content.xml"), '<content><item name="a.md"/><item name="b.md"/></content>');
+        const clean = await session.call("project_check", {project: book.name});
+        expect(clean).toMatchObject({status: "ok", details: {issues: []}});
+    }, 120_000);
+
+    test("fix（外部会话）：修掉未列入与缺失，不可修的清单错误照报；再修一遍没有新写入；未登记的目录是 project-not-found、什么都没写", async () => {
+        const {book, caseRoot, external} = await world();
+        const {manifest} = await seedManifests(book.path, "broken");
+        const session = await external();
+        const fixed = await session.call("project_fix", {project: book.name});
+        expect(fixed).toMatchObject({status: "ok", effect: "write"});
+        expect((fixed.details as {fixed: Issue[]}).fixed.map((issue) => issue.code).sort()).toEqual(["manifest-missing", "manifest-unlisted"]);
+        expect((fixed.details as {issues: Issue[]}).issues.map((issue) => issue.code)).toEqual(["manifest-invalid"]);
+        const text = await readFile(manifest, "utf8");
+        expect(text).toContain('name="b.md"');
+        expect(text).not.toContain("gone.md");
+        expect(await readdir(join(book.path, "chapters.content"))).toEqual(expect.arrayContaining(["a.md", "b.md"]));
+        expect(codesOf(await session.call("project_check", {project: book.name}))).toEqual(["manifest-invalid bad.content/content.xml"]);
+
+        const before = await stat(manifest);
+        const again = await session.call("project_fix", {project: book.name});
+        // 这一遍什么都没修：可修的已经没有了，剩下的只有读不懂的清单。
+        expect(again).toMatchObject({status: "ok", details: {fixed: []}});
+        expect((again.details as {left: Issue[]}).left.map((issue) => issue.code)).toEqual(["manifest-invalid"]);
+        // 没有新写入：清单文件的修改时间没动（内容相同的重写也会动它）。
+        expect((await stat(manifest)).mtimeMs).toBe(before.mtimeMs);
+
+        const stranger = join(caseRoot, "Stranger");
+        await mkdir(stranger, {recursive: true});
+        expect(await session.call("project_fix", {project: stranger})).toMatchObject({status: "error", code: "project-not-found"});
+    }, 120_000);
+
+    test("工具集：主创有 check 与 fix，只读 Profile 有 check 没有 fix", async () => {
+        const {book, open} = await world();
+        const main = await open(MAIN_PROFILE, "yolo", book.id);
+        const reader = await open(READER, "yolo", book.id);
+        endpoint.script("好", "好");
+        for (const session of [main, reader]) {
+            const sent = await session.send({commandId: cid(), input: {text: "做"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+            await session.waitRun(sent.value.runId);
+        }
+        const [mainTools, readerTools] = endpoint.requests.map((request) => request.tools);
+        expect(mainTools).toEqual(expect.arrayContaining(["project_check", "project_fix"]));
+        expect(readerTools).toContain("project_check");
+        expect(readerTools).not.toContain("project_fix");
+    }, 120_000);
+
+    test("主创在 ask 下调 fix：问一次用户，拒绝则清单不变，批准才修；check 不问，缺省 project 取会话所属的作品", async () => {
+        const {book, open} = await world();
+        const {manifest} = await seedManifests(book.path, "fixable");
+        const original = await readFile(manifest, "utf8");
+        const session = await open(MAIN_PROFILE, "ask", book.id);
+
+        endpoint.script({tool: "project_check", args: {}}, "好");
+        expect(await runAnswering(session, () => "allow")).toEqual([]);
+        const checked = (await outcomes(session)).at(-1)!;
+        expect(checked).toMatchObject({status: "ok"});
+        expect(codesOf(checked)).toEqual(["manifest-unlisted chapters.content/b.md", "manifest-missing chapters.content/gone.md"]);
+
+        endpoint.script({tool: "project_fix", args: {}}, "好");
+        const denied = await runAnswering(session, () => "deny");
+        expect(denied.map((asked) => asked.tool)).toEqual(["nbook.projects.fix"]);
+        expect(await readFile(manifest, "utf8")).toBe(original);
+
+        endpoint.script({tool: "project_fix", args: {}}, "好");
+        const allowed = await runAnswering(session, () => "allow");
+        expect(allowed.map((asked) => asked.tool)).toEqual(["nbook.projects.fix"]);
+        expect((await outcomes(session)).at(-1)).toMatchObject({status: "ok"});
+        expect(await readFile(manifest, "utf8")).toContain('name="b.md"');
+    }, 120_000);
+
+    test("用户规则拒绝写这本书：内部会话（yolo 也一样）的 fix 被拒、清单不变；check 照常", async () => {
+        // `fix` 把 `project` 参数交给规则当作“哪本书”（项目对象）：拒绝改某本书的规则在写了 `project` 的调用上起作用。
+        const rules = [{tool: "nbook.projects.fix", when: {type: "subject", kind: "project", glob: "*"}, action: "deny"}];
+        const {book, open} = await world({rules});
+        const {manifest} = await seedManifests(book.path, "fixable");
+        const original = await readFile(manifest, "utf8");
+        const session = await open(MAIN_PROFILE, "yolo", book.id);
+
+        endpoint.script({tool: "project_fix", args: {project: book.name}}, "好");
+        await runAnswering(session, () => "allow");
+        const refused = (await outcomes(session)).at(-1)!;
+        expect(refused).toMatchObject({status: "denied", code: "rule-denied"});
+        expect(await readFile(manifest, "utf8")).toBe(original);
+
+        endpoint.script({tool: "project_check", args: {project: book.name}}, "好");
+        await runAnswering(session, () => "allow");
+        expect((await outcomes(session)).at(-1)).toMatchObject({status: "ok"});
+    }, 120_000);
+});
+
+/** 别的插件经 `projects.checks` 加进来的一项检查（在线时参与，命令行离线时没有）。 */
+function checkPlugin(id: string, implementation: CheckImplementation): PluginDefinition {
+    return {id: "test.check-plugin", entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: ["onStartup"],
+        contributions: [{capability: PROJECT_CHECKS_POINT, id, declaration: {title: "测试检查"}}],
+        activate: () => ({contributions: {[PROJECT_CHECKS_POINT]: {[id]: implementation}}}),
+    })]};
+}
+
+describe("插件贡献的检查（输出 28）", () => {
+    test("贡献的检查与内置两项一起跑，问题进同一份结果；它抛错只让它自己没跑成，别的照常，状态是 check-failed", async () => {
+        const sample = checkPlugin("test.check-plugin.sample", {run: async ({files}) => (await files.stat("notes")) === null ? [] : [{code: "sample-notes", path: "notes", severity: "warning", message: "notes 不该有", fixable: false}]});
+        const {book, external} = await world({plugins: [sample]});
+        await mkdir(join(book.path, "notes"), {recursive: true});
+        const session = await external();
+        const found = await session.call("project_check", {project: book.name});
+        expect(found.status).toBe("ok");
+        expect(codesOf(found)).toEqual(["sample-notes notes"]);
+        expect((found.details as {checks: Array<{id: string}>}).checks.map((entry) => entry.id)).toEqual(["nbook.files.manifests", "nbook.projects.identity", "test.check-plugin.sample"]);
+        expect(found.text).toContain("测试检查：已查，1 项");
+    }, 120_000);
+
+    test("贡献的检查抛错：这一项没跑成（不等于没问题），其余照常", async () => {
+        const broken = checkPlugin("test.check-plugin.broken", {run: async () => { throw new Error("坏了"); }});
+        const {book, external} = await world({plugins: [broken]});
+        await seedManifests(book.path, "fixable");
+        const session = await external();
+        const result = await session.call("project_check", {project: book.name});
+        expect(result).toMatchObject({status: "error", code: "check-failed"});
+        expect(codesOf(result)).toEqual(["manifest-unlisted chapters.content/b.md", "manifest-missing chapters.content/gone.md"]);
+        expect((result.details as {checks: Array<{id: string; status: string; reason?: string}>}).checks.find((entry) => entry.id === "test.check-plugin.broken")).toMatchObject({status: "failed", reason: "坏了"});
+        expect(result.text).toContain("没跑成（坏了）");
     }, 120_000);
 });

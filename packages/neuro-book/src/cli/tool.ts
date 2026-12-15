@@ -207,11 +207,11 @@ export async function callTool(context: ExternalContext, flags: ExternalFlags, o
     printToolOutcome(context, {tool, callId, session, project, value});
 }
 
-/** 工具结果的输出：成功写文字（`--json` 为结果对象），工具自己的失败带工具的码以 1 退出。 */
-export function printToolOutcome(context: ExternalContext, outcome: ToolOutcome): void {
+/** 工具结果的输出：成功写文字（`--json` 为结果对象），工具自己的失败带工具的码以 1 退出。`extra` 是命令另加进结果对象的字段（`project check` 的 `issues`）。 */
+export function printToolOutcome(context: ExternalContext, outcome: ToolOutcome, extra: Readonly<Record<string, unknown>> = {}): void {
     const {value, tool, callId, session, project} = outcome;
     const {output} = context;
-    const fields = {tool, status: value.status, ...(value.code === undefined ? {} : {code: value.code}), text: value.text, ...(value.details === undefined ? {} : {details: value.details}), effect: value.effect, ...(value.truncated === undefined ? {} : {truncated: value.truncated}), ...(value.artifact === undefined ? {} : {artifact: value.artifact}), callId, session, project};
+    const fields = {tool, status: value.status, ...(value.code === undefined ? {} : {code: value.code}), text: value.text, ...(value.details === undefined ? {} : {details: value.details}), effect: value.effect, ...(value.truncated === undefined ? {} : {truncated: value.truncated}), ...(value.artifact === undefined ? {} : {artifact: value.artifact}), callId, session, project, ...extra};
     if (value.truncated === true) output.hint(`结果太长，只给了开头${value.artifact === undefined ? "" : `；全文在 ${value.artifact}（nbook path ${value.artifact} 换成本机路径）`}`);
     if (value.status === "error") {
         output.hint(`工具 ${tool} 失败，码 ${value.code ?? "tool-failed"}`);
