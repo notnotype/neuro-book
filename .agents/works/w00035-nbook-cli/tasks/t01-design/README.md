@@ -35,3 +35,5 @@ updated: 2026-12-15
 设计审查第 1 轮（Sonnet，17 条：重要 9、建议 8，[报告](evidences/design-review-1.txt)、[处理](evidences/design-review-1-disposition.txt)）都成立或部分成立。其中第 1 条：本机令牌挡不住伪造 `Origin` 的本机进程，主会话按处理意见把令牌一片撤出本 Work（改动决定 4，待开发者知悉）。计划草稿 3（Opus，[plan.md](plan.md) 与 [plan/](plan/) 四份，新事实见 [evidences/plan3-facts.txt](evidences/plan3-facts.txt)）已按处理意见改写，先按主会话推荐写进两项未答的待确认（macOS 不做 PATH；终端里的 `nbook` 也落在后台的外部会话上）；交第 2 轮快速审查。
 
 设计审查第 2 轮（Sonnet，12 条加 1 条补充：重要 7、建议 5，[报告](evidences/design-review-2.txt)、[处理](evidences/design-review-2-disposition.txt)）：前 5 条都落在第 1 轮补上的“代次”与“调用号去重”上，按结构问题处理，拿掉这两套机制（外部会话改用 `owner`，去重交给写入层或明确为结果未知），改计划草稿 4。
+
+计划草稿 4（Opus，新事实见 [evidences/plan4-facts.txt](evidences/plan4-facts.txt)）：外部会话用 `owner`，删掉代次、结果缓存与调用记录；核实第一批写工具在写入层按 `agent:<会话>:<invocation>` 只发布一次，调用号只作 invocation；`exclusive` 照内核的读写锁；命令行另用 `nbook-cli-use.lock`；写 Path 失败改为工作台通知（设置页没有按设置项显示运行状态的现成做法，主会话接受）。交第 3 轮（最后一轮）快速审查。
