@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t01-design
-status: planned
-updated: 2026-10-30
+status: active
+updated: 2026-12-15
 ---
 
 # 设计：子命令清单、与运行中实例的关系、服务形态、检查的扩展
