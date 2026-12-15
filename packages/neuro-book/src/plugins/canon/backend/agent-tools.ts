@@ -47,6 +47,8 @@ const lookup = agentTool(AGENT_TOOL_IDS.lookup, {
     concurrency: "shared",
     group: "设定",
     defaultForAll: true,
+    // 开放给外部 Agent 经命令行调用；写工具靠写入层的请求 id 去重，同一调用号重发不重复写入（nbook.agent/external）。
+    external: true,
 });
 
 const tree = agentTool(AGENT_TOOL_IDS.tree, {
@@ -60,6 +62,8 @@ const tree = agentTool(AGENT_TOOL_IDS.tree, {
     concurrency: "shared",
     group: "设定",
     defaultForAll: true,
+    // 开放给外部 Agent 经命令行调用；写工具靠写入层的请求 id 去重，同一调用号重发不重复写入（nbook.agent/external）。
+    external: true,
 });
 
 const read = agentTool(AGENT_TOOL_IDS.read, {
@@ -82,6 +86,8 @@ const read = agentTool(AGENT_TOOL_IDS.read, {
     concurrency: "shared",
     group: "设定",
     defaultForAll: true,
+    // 开放给外部 Agent 经命令行调用；写工具靠写入层的请求 id 去重，同一调用号重发不重复写入（nbook.agent/external）。
+    external: true,
 });
 
 const write = agentTool(AGENT_TOOL_IDS.write, {
@@ -116,6 +122,8 @@ const write = agentTool(AGENT_TOOL_IDS.write, {
     strict: false,
     group: "设定",
     defaultForAll: true,
+    // 开放给外部 Agent 经命令行调用；写工具靠写入层的请求 id 去重，同一调用号重发不重复写入（nbook.agent/external）。
+    external: true,
 });
 
 /* ---------- 工具 ---------- */

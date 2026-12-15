@@ -195,6 +195,8 @@ const objectTool = (id: string, method: string, description: string, effect: "re
     concurrency: effect === "read" ? "shared" : "exclusive",
     group: "设定",
     defaultForAll: true,
+    // 开放给外部 Agent 经命令行调用；写工具靠写入层的请求 id 去重，同一调用号重发不重复写入（nbook.agent/external）。
+    external: true,
 });
 
 /** `canon.edit` 的改法说明：同 `canon_write` 的清单，去掉只在剧情里有的 `add`、`note`，读法换成对象的。 */
