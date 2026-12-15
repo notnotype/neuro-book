@@ -549,23 +549,6 @@ test("官方市场行（验收 3 的界面部分）：官方行没有移除，�
     await expect(page.locator('[role="menu"]')).toHaveCount(0);
     await stop(page, server);
 });
-    // 官方站的真实地址也经镜像表指到假市场：它真被请求了，这里就看得到。
-    world.market.put("/nbook-marketplace.json", marketIndex("trap", []));
-    const {server} = await openFresh(page, world);
-    await openMarketPage(page);
-    await openMarketSources(page);
-    const row = marketRow(page, "official");
-    await expect(row).toBeVisible();
-    await expect(row).toHaveAttribute("data-plugin-market-state", "unavailable");
-    await openMarketMore(page, "official");
-    await expect(page.locator("[data-plugin-market-toggle]")).toBeVisible();
-    await expect(page.locator("[data-plugin-market-remove]")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(page.locator('[role="menu"]')).toHaveCount(0);
-    // 页面已经列出了市场源，服务端的启动与第一次读取都完成了；官方站的地址一次也没被请求。
-    expect(world.market.requests).toEqual([]);
-    await stop(page, server);
-});
 
 test("市场源的添加与移除（验收 1 的界面部分）：对话框一打开就有第三方警告；取不到的地址原位报错、框不关、什么都不写；第二个市场添加成功后出现新行、可以搜到它的插件；移除要确认", async ({page}) => {
     const second = "acme.second-demo";
