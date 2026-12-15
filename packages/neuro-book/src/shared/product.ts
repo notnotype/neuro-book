@@ -14,8 +14,9 @@ export const PRODUCT_VERSION = "0.19.2";
  * 重新构建（docs/specs/runtime/plugin-api.md 的“兼容”）。插件 API 有不兼容的改动时，发版前把它改成那一版（发布手册的“发版”）。
  *
  * 0.12.1：0.12.0 到 0.12.1 之间 nb-ui 有改名（nb-ui 的 migration-0.4），0.12.1 之后只有新增。
+ * 0.20.0：nb-ui 0.5 的弹窗改名与改用法（Dialog 改 ModalDialog、AlertDialog 与 Drawer 的参数变化，见 nb-ui 的 migration-0.5）。
  */
-export const PLUGIN_API_SINCE = "0.12.1";
+export const PLUGIN_API_SINCE = "0.20.0";
 
 /** 发布阶段：canary（早期验证版）→ preview（预览版，也叫测试版）→ stable（稳定版），规则见 ADR 0053。 */
 export type ProductStage = "canary" | "preview" | "stable";
