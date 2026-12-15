@@ -15,8 +15,19 @@ updated: 2026-12-15
 
 ## 当前状态
 
-2026-10-30 经 nbdev 新建，尚未开工。
+2026-10-30 经 nbdev 新建。
+
+2026-12-15：设计初稿 1（Opus 写，[plan.md](plan.md)，核实过的事实见 [evidences/plan1-facts.txt](evidences/plan1-facts.txt)）与一份只拿到目标的独立设计（Sonnet，[evidences/independent-design.txt](evidences/independent-design.txt)）。两份一致的部分：命令行、Skill 与以后的 MCP 共用同一份 `agent.tools` 工具，命令行用 `nbook tool list/describe/call` 交出，不逐个功能写子命令；用认领套接字找实例、经 RPC 以非浏览器客户端调用；外部会话；作品依次取 `--project`、`NBOOK_PROJECT`、当前目录。
+
+决定（开发者 2026-12-15，答“其他都同意”，第 3 项另问后按主会话推荐定）：
+
+1. 作品管理也登记成 Agent 工具（`nbook.projects.*`），`nbook project …` 只是它的别名，内外共用一份实现；内部 Agent 直接调工具、不经 shell。改写 Work README 决定 1 的后半。
+2. 外部调用的执行方式选 A：`nbook.agent` 在外部会话的上下文里直接执行工具包装，不写内核日志，调用记在外部会话目录；内核记录调用、对话视图出工具卡片（B）等 ADE 时一起设计。
+3. 桌面版把 `nbook` 放上 PATH 在本 Work 做，单独一片：照桌面快捷方式（`runtime.desktop-shell` 输出 33）的写法，首次启动向导与设置里加“在终端里使用 nbook”，缺省开；开着时壳把用随包 Bun 跑应用包 `server/nbook.js` 的启动脚本写到状态根下的固定目录，并确保它在用户 PATH 里（Windows 写当前用户环境变量；macOS、Linux 用 `~/.local/bin`）；只对安装版生效，判据同桌面快捷方式。已知限制：卸载清不掉这一项；与 npm 全局装的 `nbook` 谁先谁后看 PATH 顺序。
+4. 本机认证做：非浏览器客户端连 RPC 要带状态根里只给本用户读的令牌，排在最后一片，不挡前面。
+5. 其余按推荐：工具声明写 `external: true` 才对外开放，第一批是设定与剧情的工具与对象方法；外部会话按（客户端、工作目录、作品）自动复用，`NBOOK_SESSION` 可覆盖；外部写入的来源沿用 `{kind: "agent", session}`；不加 `nbook serve`，加 `nbook service`（先 Linux）与 `nbook status`；命令名 `nbook integrate`、`nbook tool`。
+6. Work README 决定 2 的“经认领套接字连上运行中的实例”改为：认领套接字只用来找实例（`hello` 拿 RPC 地址、状态与版本），调用走 RPC（套接字的处理器只能同步应答、客户端缺省只等 3 秒）。
 
 ## 下一步
 
-先与开发者讨论服务形态（`nbook start`、`nbook serve`、注册系统服务）。
+按上面的决定改成计划草稿 2，再交快速审查（外部会话碰会话与工具执行，令牌碰安全边界）。

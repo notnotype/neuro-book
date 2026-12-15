@@ -1,0 +1,92 @@
+# w00035 t01 独立设计（只读审查，Sonnet）
+
+## 0. 现状事实（已读）
+- 现有 nbook 命令行合同 docs/specs/runtime/cli.md：子命令只有 start、restart、plugin 一组；全局 --json/--state-root；结果对象 {ok,...}/{ok:false,code,message}，退出码 0/1/2；plugin 子命令离线写登记表，restart 经“认领套接字”请求运行中的实例（cli.md 输出 15）；入口 packages/neuro-book/src/cli/main.ts，commander。cli.md 开头明说“没有停止、查询状态、作品管理、配置的子命令”。
+- w00035 README（.agents/works/w00035-nbook-cli/README.md）已定：nbook project 第一批（list/info/create/add/check）、写操作要求应用在运行、经认领套接字连实例（决定 2）；外部 Agent 路线 7-9；“要讨论的问题”里点了：逐个功能写子命令 还是 把 agent.tools 整体交出。
+- 旧稿决定 1（w00032 t16，2026-10-30）：“应用内的 Agent 也在 shell 里调用 nbook，不另做工具”。注意：与 12-15 的“让外部 Agent 接近内部 Agent 体验”方向相反（内部 Agent 用的是 agent.tools 工具，不是 shell）。这是下面质疑的起点。
+
+## 1. 连运行中实例的现成通道（已读）
+- 认领套接字（<状态根>/server.sock）只回答 hello 与 restart 两种请求（packages/neuro-book/src/server/instance.ts:43-82；docs/specs/runtime/server-host.md“实例认领”）。hello 应答里已有 url、rpcUrl、version、kind、status、plugins。→ README 决定 2 写的“经认领套接字连实例做 project 写操作”若按字面做，要在套接字上加业务请求，会把一个只做“找实例”的小协议撑成第二套 RPC。推断：不要这样做。
+- 业务通道已经存在：内核 RPC 端口上的 WebSocket，远程服务合同（docs/specs/runtime/plugin-channel.md）。实例种类含 server/project/browser/tui；RPC 端口对不带 Origin 的本机非浏览器客户端放行（plugin-channel.md:117，且“未加载鉴权时 RPC 与 HTTP 同等信任本机进程”，:23）；hello 应答已给 rpcUrl。server-host.md 还写了“固定缺省端口让 TUI 与脚本不经引导接口也能连上”。
+- HTTP 路由（nbook.http）要会话鉴权，插件路由是“每插件一个 Hono 应用”（api-docs.md 的计划稿），并非 schema 化，不适合当外部接口。
+- 小结：命令行→运行实例的最小增量=让 nbook 作为一个 client 种类的节点连 rpcUrl，调用已有或新增的远程服务合同。命令行、Skill、MCP 若都以“远程服务合同/agent.tools”为唯一真相，就不会写三份。
+
+## 2. 内部 Agent 的工具体系（已读）
+- 工具由插件经 agent.tools 贡献：agentTool(id, {description, parameters(JSON Schema), effect: read|write, book: true, ...})，例如 packages/neuro-book/src/plugins/canon/backend/agent-tools.ts:30-60（nbook.canon.lookup/tree/read/write）。docs/specs/agent/contributions.md:97 输出 29：带 book 标记的工具，在“没有所属书的会话”里 project 参数必填；会话所属书创建后不变（permissions.md:179）。→ “没有所属书”的会话模型已经是现成的“外部调用不绑书、每次写 project”的语义。
+- 工具实现需要“会话上下文”（写入者记成 {kind:"agent", session}，agent-tools.ts 头注释；请求 id 由会话 id 与 invocation 合成）。资源地址 project:// 要主项目，session:// 要会话（docs/specs/agent/resources.md 输入表）。
+- 远程服务 nbook.agent/sessions 只许 browser 调用（docs/specs/agent/sessions.md:36、不承诺第 1 条），已有 toolCatalog() 读方法（工具目录）。没有“不经模型直接调一个工具”的入口（推断，需用 grep 复核，见下）。
+- 写入来源 kind 只有 user/system/agent/external（docs/specs/workspace/resources.md:105-113）；外部 Agent 若直接改文件，监视器记 {kind:"external"}，History 分不出是谁。
+- 先例：nbstory（packages/nb-story，docs/specs/story/cli-skill.md）已经做了“命令行与 [queries] 方法清单一一对应、再配 Skill、skill install --agent claude|codex 装进 ~/.claude/skills 或 ~/.agents/skills”，并明说“以后插件给内 Agent 的工具用同一份方法清单”（cli-skill.md:10）。nbook 的 Skill 格式即 Agent Skills 标准（docs/specs/agent/skills.md:36），同一份 SKILL.md 内外都能用。
+
+## 3. 逐视角质疑
+【反对与精简】
+Q1 外部 Agent 自带读写文件、grep、shell，作品目录是普通文件夹：nbook 不该再做一套 read/write/grep（做了反而更差，也与 docs/specs/agent/resources.md 的 shell 绕过文件服务同理）。真正必须经服务才正确的只有：登记表 projects.json、世界日志 .nbook/world/log（docs/specs/canon/project.md:29，事件溯源 + 修订语义）、plot、History 记账、设置、窗口/命令。→ 命令行只管这些，不做 nbook fs。
+Q2 “逐个功能写子命令”会让每个插件功能写三遍（内部工具、命令、MCP）。已有的内部工具声明（id、中文说明、JSON Schema 参数、effect、book 标记，canon/backend/agent-tools.ts:39-100）和 eval 的结构化 returns（contributions.md 输出 24）就是现成的“方法清单”，nbstory 已按“方法清单一一对应命令行，以后给内 Agent 工具用同一份”做过（story/cli-skill.md:10）。→ 以工具目录为单一真相，不逐功能写命令。
+Q3 为什么不一步到位只做 MCP？MCP 对 Codex、Claude Code 是原生工具路径，不用教怎么拼命令行、没有 shell 引号问题；CLI 的优势是零配置、人也能用、任何能跑 shell 的 Agent 通用。开发者已定先 CLI；我的意见：顺序可保留，但第一步里就把“工具目录 + 调用入口”做成与传输无关的服务，CLI 只是前端之一，MCP 到时不重做。
+Q4 风险提示（推断）：桌面版用户不装 Bun，应用包 desktop 目录与 desktop-shell.md 里没搜到把 nbook 放进 PATH 的描述（范围：desktop-shell.md、desktop-update.md、packages/neuro-book/desktop，搜 PATH、nbook.cmd 无果）。若桌面用户是主体，CLI+Skill 到不了他们，MCP（URL 直连）才是主路。这是开发者定顺序时值得知道的事实。
+Q5 旧决定要质疑：w00035 README 决定 1（2026-10-30）“应用内 Agent 也在 shell 里调 nbook，不另做工具”已被事实超越：内部 Agent 现有 agent.tools 与 eval，让它走 shell 会绕过审批与会话日志，是退步。建议只保留“nbook project 给外部用”，并把 project 的管理操作也登记成工具（见方案），内部 Agent 用工具、外部用命令，一份实现。
+Q6 决定 2 写“写操作经认领套接字”：套接字只回 hello/restart，1 MB 与 3 秒握手限制（server-host.md 实例认领）；往上加业务请求等于造第二套 RPC。业务通道已存在：RPC 端口 WebSocket（plugin-channel.md 输出 112-117，对不带 Origin 的本机客户端放行；hello 应答已给 rpcUrl），且 nbook.projects/projects 合同的 callers 已含 tui（projects/shared/contracts.ts:196-200）。→ 该决定应改为“找实例用套接字，调用走 RPC”。
+
+【成本】
+开发（推断，未估人天，只排大小与风险）：
+- 小：命令行里的“远程客户端”。复用 nb-host/web 的 createRemoteSession、openRpcSocket（packages/nb-host/src/web/index.ts，三个文件里 grep 不到 window/document/localStorage，Bun 自带全局 WebSocket），握手 hello{kind: tui, role: client, bind:{project}}（plugin-channel.md 输出 3）。找实例沿用 restart.ts 的 readyInstance/queryNeuroBook（src/cli/restart.ts）。种类先用现成的 tui（files/settings/projects/canon/plot 合同都已允许），不新增种类。
+- 小到中：nbook project 的 list/create/add/info 直接映射 nbook.projects/projects 的 list/register/create/readMetadata；check 要新做（离线读目录 + 贡献点），这是 project 里最大的一块。
+- 中到大，且是最大风险：“不经模型调工具”。内核里工具只在会话的运行中执行（ToolContext 带 sessionId、invocation，审批与日志同模型调，eval.md:162 “宿主不另走执行路径”）。没有搜到宿主直接执行工具的入口（范围：docs/specs/agent、docs/specs/harness/runtime.md 的 invoke/审批条目、nb-harness/src/kernel/api/tool.ts；推断需 grep 全库复核）。ToolContext 本身很瘦（signal、callId、invocation、sessionId、initial、read、可选 ask/invoke；tool.ts:106-136），所以“合成会话上下文，直接调工具工厂的 create(...).execute(...)”看起来可行，但工具工厂还要 services.resources（按会话绑定）、有的读扩展导出。必须先按“内核时序先跑探针”的做法，用真实 canon 与 plot 工具各探一遍再定。
+运行：每次命令一条 WebSocket 连接 + 一次项目绑定（打开项目拿租约，首次会起项目子进程，启动上限 30 秒，宽限期 5 分钟，server-host.md 启动参数）；之后同一作品的调用复用已起的子进程。Agent 连续调很多次时每次重新握手（毫秒级，推断未测），后续可加 --stdin 多调用共用一条连接，第一版不做。
+
+【使用者体验】
+外部 Agent：发现要靠自描述而不是长 Skill。`nbook tool list/describe` 直接给出与内部 Agent 同一份中文说明与参数 schema（说明里已含套路，如 canon_lookup“写入前先用它把名字换成 id”，agent-tools.ts:39-50）；输出默认打印工具给模型看的文字，--json 才给 {ok, text, details}。参数用 --args-file 或标准输入，避免 shell 引号地狱。错误带码与下一步（no-instance、version-mismatch、project-required、project-unavailable、tool-not-external）。
+用户：不想为外部 Agent 手配；`nbook skill install --agent claude|codex` 一条命令装好（照 nbstory：~/.claude/skills/<名>、~/.agents/skills/<名>，cli-skill.md 输出 16）。外部 Agent 改了设定，应用里用户看得到（world 的 changed 事件已有）。没有实例时给出 `nbook start --no-open` 提示，不自动起（自动起要管理寿命，与桌面壳抢认领，见 desktop-shell.md 认领规则；以后再议“nbook serve”无界面服务形态）。
+【迁移与兼容】
+- 现有命令行合同写明“字段只加不改”（cli.md 边界与兼容）：新增子命令组与全局 --project 不破坏；`nbook` 不给子命令仍是 start，新命令名不要与 start 的选项冲突。
+- 版本：现有 restart 对版本不同一律 version-mismatch（restart.ts readyInstance）。外部 Agent 用的 nbook 常是 bun add -g 装的旧版，桌面版又会自动更新，卡在这里会很烦。建议新命令只警告版本差，真正的拦截交给远程合同的版本核对（plugin-channel.md 输入：合同版本整数精确匹配，得 version-changed；wire 不同得 wire-version），报错信息两边版本都写明。
+- 数据：不加持久数据（除下面的调用记录）。w00035 的决定 2 “经认领套接字”要改成“用套接字找实例、用 RPC 调用”；决定 1 的后半（内部 Agent 经 shell 用 nbook）建议撤销。旧应用的 workspace node 那组已定不搬（决定 5）。
+- 两份 Skill：nbstory（读小说记忆图，独立发布）与 nbook（操作作品与设定）分开，不合并；二者用同样的 install 习惯。
+
+【可观测与排障】
+- 每次远程调用内核已记诊断：合同 id、方法、调用方插件、目标种类、耗时、结果码，不记输入输出（plugin-channel.md 输出 9）。外部调用天然进诊断，但调用方是“tui 客户端”，看不出是 Codex 还是 Claude Code。→ 让命令行带客户端名（--as / 环境变量 NBOOK_CLIENT，缺省 cli），进 hello 的客户端身份与诊断。
+- 写入来源：来源只有 user/system/agent/external 四类（workspace/resources.md:105-113；nb-history/src/types.ts:13 的 actor 同样没有“外部 Agent”）。外部 Agent 经工具写设定时，若不处理，History 里会混成写作者或“无法归因”。第一版建议：合成会话 id（形如 external-<客户端名>）并按 {kind:"agent", session} 记，History 与 canon 不改；界面遇到查不到的会话要退化为显示 id（推断，需核对来源显示的代码）。更干净的是新增 actor 种类 external-agent，改动面是 nb-history、files 合同的 SourceSchema（files/shared/contracts.ts:196-203）与来源显示，列为第二步。
+- 外部 Agent 直接改文件的写入仍是 {kind:"external"}（监视器发现），这是现状，不属于本设计。
+- 排障入口：新增 `nbook status`（现在没有查询状态的子命令，cli.md 目标与非目标）：打印实例（pid、地址、版本、种类、状态）、由 cwd 推断的作品、可调用的工具数、最近几次外部调用的结果码（读诊断存储）。--json 同。
+- 安全边界（既有，需写进 Spec）：RPC 与 HTTP 在未加载鉴权时信任本机所有进程（plugin-channel.md 目标与非目标）；认领套接字是 0600，RPC 端口不是。命令行让这条边界更有价值（外部 Agent 能改设定）。第一版照旧，记入已知缺口；以后可由认领套接字发短期令牌、RPC 对不带 Origin 的客户端要求它（与审批一起做）。
+【长期维护与技术债】
+三处各写一份的主要来源：(a) 每个功能一条命令 + 一个 MCP 工具 + Skill 里的用法段；(b) Skill 复述内部 Profile 的提示词；(c) project 管理一份在命令、一份在工具。对策：1) 唯一真相是工具声明，命令行与 MCP 都从目录生成；2) Skill 只写“怎么发现和调用”的几十行，具体工具说明运行时取（nbook tool describe、nbook docs），随实例版本走，不进 Skill；3) project 管理也登记成工具（nbook.projects.*），nbook project 只是对应工具的类型化别名，内部 Agent 也能用，免掉“内部 Agent 经 shell”那条路；4) 设置一条机检：工具带 external 标记就必须有 returns 或文字输出约定，且 Skill 里不出现具体工具 id（grep 即可）。
+
+## 4. 推荐方案：一个服务、三个前端
+核心：命令行、Skill、MCP 共用同一个“外部工具服务”，不各写一份功能。
+A. 连实例（对 w00035 要讨论的第二条）
+ 1) 找实例：状态根（--state-root、NBOOK_STATE_ROOT、缺省）→ queryNeuroBook(stateRoot) 的 hello（已给 url、rpcUrl、version、status）；2) 开 WebSocket 到 rpcUrl，不带 Origin，hello 带 kind tui、role client、bind 为 null（不绑作品：客户端到项目实例只能走绑定的那一代，而服务端到项目实例经 {project: id} 本来就允许，plugin-channel.md 输出 2 的表；所以由服务端的工具宿主按引用找作品，命令行不为作品起租约）；3) 用 context.remote.use(合同) 调用。认领套接字不加业务请求。没有实例：no-instance，提示 nbook start --no-open 或打开桌面版，不自动起；只读且离线可做的（check、skill install、status 的离线部分）照常。
+B. 工具服务：nbook.agent 新增远程服务 nbook.agent/external（provider server，callers tui；方法 tools、describe、call）。工具声明新增可选标记 external（opt-in，先例：codeCallable、book，contributions.md:90、97）：只开放“无会话状态、与外部 Agent 自带能力不重复”的工具，如 nbook.canon.*、plot、将新增的 nbook.projects.*；read/write/edit/grep/glob/shell/eval/ask/子代理/page-agent/收尾工具不开放。第三方插件的工具带标记即自动出现，不用改命令行。call 在服务端合成会话上下文执行工具：sessionId 为 external-<客户端名>，来源按 {kind:"agent", session} 记；带 book 标记的工具按“没有所属书的会话”处理（project 必填，permissions.md:179），工具版本后缀 +book 同内部。写请求断线时结果是 unknown-outcome（plugin-channel.md 输出 4），命令行必须告诉 Agent “先读回确认再重试”。服务入口预留 approve(call) 钩子，第一版恒放行并记诊断，审批做时接这里。
+C. 作品指定：优先级 --project > NBOOK_PROJECT > 从当前目录向上找 .nbook/project.json 得 id（projects.md 第 51 行；外部 Agent 多半就在作品目录里启动）> 无。无作品时带 book 标记的工具返回 project-required 并列出已登记作品。由命令行把推断出的作品填进 project 参数，等价于内部“有所属书的会话”；MCP 无 cwd，由客户端显式传 project（或用 MCP 的 roots，推断，需实测客户端是否提供）。每次调用无状态，不持有会话，不提供“登录作品”之类的状态命令。
+D. 命令行形状（新增部分，现有 start/restart/plugin 不动）
+  nbook status                         实例、版本、由 cwd 推断的作品、开放的工具数、最近外部调用
+  nbook project list|info|create|add|check [--fix]   w00035 已定那批；对应 nbook.projects 工具与 nbook.projects/projects 合同；check 经贡献点扩展，只读目录可离线
+  nbook tool list [--group] / describe <id> / call <id> [--project] [--args <json>|--args-file|-]
+  nbook docs [地址]                    读 docs://builtin 下随实例版本的说明（替代把说明塞进 Skill）
+  nbook skill install --agent claude|codex [--dir]   把随包的 nbook Skill 装到外部 Agent（照 nbstory）。注意现有 `nbook skill init` 是装 NeuroBook 用户 Skill 的依赖，两者不同，帮助里写明
+  全局：--as <客户端名>、--project、--json；退出码沿用 0/1/2，失败码沿用 {ok:false,code,message}
+  不做：nbook fs、逐功能子命令（nbook canon …）；Skill 实测 Agent 常拼错参数时，再按 JSON Schema 生成别名。
+E. Skill：一页内。何时用（设定、剧情、作品登记；普通稿件文件直接用自己的工具改，改完 nbook project check）；开工第一步 nbook status；怎么选作品；nbook tool list/describe/call 三步；退出码与几个失败码怎么办；写之前先 describe、写后读回。不抄 Profile 提示词。随应用包发布，skill install 时写入版本号，nbook status 发现 Skill 版本落后时提醒。
+
+## 5. MCP 插件如何复用第一步，以及 ADE 的接口预留
+- MCP 插件（新 Work）= nbook.agent/external 的又一个前端：在服务端，经与 agentKey 同类的进程内服务键调同一个 tools/describe/call，不再走 WebSocket。tools/list 由目录生成：名字从工具 id 换算（w00036 决定 4 的命名规则反用），inputSchema 即声明里的 JSON Schema，annotations 的 readOnlyHint 取自 effect；book 工具的 project 为必填参数。不再有第二份工具定义。
+- 传输：Streamable HTTP 走 nbook.http 的插件路由（挂 /api/<插件 id>/，api-docs.md 里写的现有模型）；本机无登录，必须自己核对 Origin/Host 防 DNS 重绑定（MCP 规范 https://modelcontextprotocol.io/specification 的 Streamable HTTP 安全提示；本次未重新抓取，标推断）。桌面用户到得了（只要 URL 与可复制的配置片段），不依赖 PATH 上有 nbook。
+- stdio 前端几乎免费：`nbook mcp` 用第一步的远程客户端把 stdio 的 MCP 请求转到 nbook.agent/external，不装插件也能用，适合 Codex/Claude Code 的 stdio 配置。是否需要由开发者定；若不要，MCP 插件只做 HTTP + 设置页（开关、配置片段、已连接客户端）。
+- 审批缺口的唯一收口点就是 call 里预留的 approve 钩子；因为远程调用不挂等待用户的长交互（plugin-channel.md 目标与非目标），审批要做成“返回 approval-pending + 之后查询/继续”，或 MCP 侧用长请求，到时再定。第一版恒放行，记为已知缺口，与 w00035 决定 9 一致。
+- ADE（NeuroBook 无头调用外部 Agent、嵌入视图）：那时 NeuroBook 自己起外部 Agent，并把它指向本机 MCP 端点。所以 call 的上下文参数一开始就写成 {client, project?, sessionHint?}，MCP 端点支持“带作用域的地址”（例如路径里带一次性作用域，绑定作品与会话）。这样嵌入的外部 Agent 的写入可记到真实的视图会话，且因为是 NeuroBook 自己起的，可以要求审批，与第一版的缺口互不影响。命令行与 Skill 在 ADE 里用不上，工具目录与 call 用得上。
+
+## 6. 备选与我没选的理由
+B1 只写逐功能手写子命令（w00035 原来的形状）：project 这批小、快、风险低，但每个插件功能要再写命令，MCP 再写一遍。不选作为总方案；只用于 project 管理面里“离线 check”这类没有工具对应物的部分。
+B2 不做命令行，直接做 MCP：体验最好且免 Skill，但开发者已定顺序；若桌面用户是主体，应由开发者重新评估（见 Q4）。
+B3 离线直接读写作品目录（nbstory 式，不要实例）：世界日志设计上容忍别的进程追加（canon/project.md 输出 17），技术上可行；但各插件后端是为实例里的服务图写的（agent-core 依赖 projectsKey 等），命令行里重装一遍等于复制宿主；只有 check 值得离线。
+B4 外部调用也开真实的无模型会话：日志、审批、界面可见性都最接近内部 Agent，是“最接近内部体验”的终点；但要内核支持无模型的工具执行，改动大。放到有审批、有 ADE 视图的阶段再做；现在的合成会话 id 与 approve 钩子是向它过渡的接口。
+B5 nbook eval（把 CodeAct 的 eval 交给外部 Agent，一次调很多方法省 token）：好，但 eval 也在会话里（eval.md:162），排在 B4 之后。
+B6 界面层（page-agent 截图、点击、高亮）：w00032 t16 决定经浏览器窗口做，需要“选哪个窗口”，不进第一步。
+
+## 7. 分阶段与要先做的探针
+S1（低风险，可单独发布）：远程客户端 + nbook status + nbook project list/info/create/add + check（贡献点）+ 最小 Skill 与 nbook skill install。验收：真实进程连运行实例，project create 后书架页出现，无实例得 no-instance。
+S2（高风险，先探针）：探针只回答一件事——不经运行，合成 ToolContext 与 services.resources 执行 canon 的 lookup、write 与一个 plot 工具，写入是否与内部调用等价（日志、changed 事件、版本号）。过了再做 nbook.agent/external、external 标记、nbook tool 与 Skill 正文。
+S3：写入来源（是否加 external-agent actor）、nbook status 的最近调用、版本软检查。
+S4：MCP 插件（新 Work）。S5：审批；ADE。
+需要开发者拍板的几件事：①撤销决定 1 后半（内部 Agent 经 shell 用 nbook）；②外部调用的来源第一版用合成会话还是新 actor；③是否做 nbook mcp 的 stdio 前端；④桌面用户是否纳入第一步（影响 MCP 排序）；⑤版本不同时对只读命令放宽为警告。
+未核实：桌面安装是否有 nbook 在 PATH；工具工厂在合成上下文下是否都能跑；MCP 客户端是否提供 roots；单次 WebSocket 握手耗时。

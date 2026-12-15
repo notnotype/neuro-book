@@ -1,0 +1,49 @@
+# w00035 t01 调研事实（2026-12-15）
+1. docs/specs/runtime/cli.md:16-19 不承诺：不在后台运行，后台（系统服务 `nbook service …`）另行设计；没有停止、状态、作品管理、配置子命令。
+2. docs/specs/runtime/cli.md:47-58 现有子命令：start、plugin list/install/outdated/update/pin/unpin/market/search/enable/disable/uninstall、restart。
+3. docs/specs/runtime/cli.md 输出 1-3：--json 时标准输出只有一个结果对象 {ok,...}/{ok:false,code,message}；退出码 0/1/2；用法错误码 usage。
+4. docs/specs/runtime/cli.md 输出 15：restart 经认领套接字发 {"type":"restart"} 请求，没有实例时码 no-instance —— 命令行已有“经认领套接字向运行中实例发请求”的先例。
+5. docs/specs/runtime/cli.md 实现合同：入口 packages/neuro-book/src/cli/main.ts，用 commander；打包成应用包 server/nbook.js。
+6. docs/specs/runtime/server-host.md:36,49-53 认领套接字：<状态根>/server.sock（过长改 $XDG_RUNTIME_DIR/nbook-<哈希>.sock，Windows 命名管道），只给本用户读写；协议一行 {"type":"hello"} 回一行 JSON 后关闭，应答 {schema:1,pid,version,kind,status,url,rpcUrl,plugins}；请求与应答各限 1 MB，3 秒内不发完断开。
+7. docs/specs/runtime/server-host.md:123 认领套接字上已有第二种请求 {"type":"restart"}；“认领套接字只有同一用户连得上，所以不另做来源检查”。server-host.md:188 “以后的停止、查询等请求加在同一个协议上”。
+8. docs/specs/runtime/server-host.md:41 NBOOK_RPC_PORT 缺省 4218，“固定缺省让 TUI 与脚本不经引导接口也能连上”；hello 应答也给出 rpcUrl。
+9. docs/specs/runtime/plugin-channel.md:117 RPC WebSocket 升级不带 Origin 头的放行（只有本机非浏览器客户端能这样）；server-host.md:191 已知限制“鉴权上线前，不带 Origin 的本机进程都能连 RPC 端口”。即本机命令行可以不经新协议直接当 RPC 客户端。
+10. docs/specs/runtime/plugin-channel.md:29-34 实例种类含 tui（客户端拓扑角色 client）；路由按成员描述覆盖调用方的运行位置与客户端身份（:84）。多个远程合同已把 tui 列为允许的调用方：packages/neuro-book/src/plugins/projects/shared/contracts.ts:200、files/shared/contracts.ts:275、canon/shared/contracts.ts:353、plot/shared/instructions.ts:51。
+11. docs/specs/runtime/projects.md:79,83-89 窗口握手带绑定请求取得项目租约；{project} 访问：持有这一代租约放行，服务端插件在 running 时无租约也放行，其余 denied。
+12. packages/neuro-book/src/cli/skill.ts:1-3 `nbook skill init` 已实现，不要求应用运行（docs/specs/agent/skills.md 输出 22）。
+13. packages/nb-harness/src/kernel/api/host.ts:432-440 ToolSessionContext = {sessionId, profile, project?, background?, owner?}；工具实现由 SessionEnv.tools.create(id, context) 每会话每工具建一次（host.ts:504-505）。
+14. packages/nb-harness/src/kernel/api/tool.ts:106-136 ToolContext 含 signal、callId、invocation（toolStarted 的身份）、sessionId、initial、read(扩展导出，取回复所在叶子的状态)、ask?、invoke?、leafMoves —— 工具执行依赖内核运行中的“回复与叶子”。
+15. packages/nb-harness/src/kernel/api/host.ts:28-95 内核命令表 CommandMap（send、enqueue、resume、…、setGeneratedMeta）里没有“宿主直接执行一个工具”的命令；工具只在 runTools(host, reply, …)（packages/nb-harness/src/kernel/run/tools.ts:383）里由模型回复驱动执行。即：外部调用 agent.tools 目前没有现成执行路径（推断需要新的执行入口）。
+16. packages/neuro-book/src/plugins/canon/backend/agent-tools.ts:1-6,45,58,80,113 canon 四个工具带 book: true；写入者由工具填 {kind:"agent", session}；agent-core.ts:53-69 withWorld 经 book-ref 取书与租约，再经远程合同 nbook.canon/world 的 {project} 目标调世界。
+17. packages/nb-canon/src/core/schema.ts:30-35 canon 的写入者 ActorSchema 只有 author、agent{session}、task{name}、system 四种。
+18. packages/neuro-book/src/shared/book-ref.ts:31-55 BOOK_PARAMETER 说明“不写是这个会话所属的书；会话没有所属的书时必须写”；requireBook 给不绑书的会话把 project 设为必填、版本加 +book。
+19. 带 book: true 的工具：canon/backend/agent-tools.ts（4 个）、canon/backend/agent-object.ts:193、canon/backend/agent-orchestration.ts:293、plot/backend/agent-plot.ts:364。
+20. docs/specs/agent/sessions.md:18 “只有浏览器能经远程服务调用；项目实例要用时另加按项目绑定的校验”。
+21. docs/specs/workspace/resources.md:29,105-113 写入来源只有四类：窗口（浏览器、TUI）里的插件 {kind:"user",plugin}；服务端与项目实例里的插件 {kind:"system",plugin}；nbook.agent 代表会话 {kind:"agent",session,entry?}；文件监视发现的 {kind:"external"}（bash 等绕过文件服务的写入“能按会话工作目录确定会话时记为该会话”）。即：命令行若以 tui 客户端身份经远程服务写，会被记成写作者本人。
+22. docs/specs/workspace/resources.md:42 “请求携带资源地址与操作，不携带来源……调用方不能自称为其它来源；业务输入里出现来源字段按输入不合法拒绝”。
+23. docs/specs/agent/resources.md:28,39-42 单数地址 project://、session://、profile://、tmp:// 只在 Agent 会话里有意义，分别改写成 projects://<主项目 id>/、sessions://<会话 id>/home/、temps://<会话 id>/；docs:// 有 builtin、agent 两个条目（:62），eval 对象文档在 docs://eval/<对象名>.md（:87）。
+24. docs/specs/agent/builtin-profiles.md:42,48-51 主创的提示词分节（身份与工作范围、工作方式、写作约束、资源地址）；规则文件 user://AGENTS.md 与 project://AGENTS.md 存在时进开场。
+25. docs/specs/agent/builtin-profiles.md:65（输出 18）主创缺省有 eval，“Agent 改设定以 eval 的对象 canon 为主”。docs/specs/agent/eval.md:14-18 eval 每会话一个常驻 JS 内核，代码里调的工具照常审批、记日志；不是沙箱，与 shell 同档。
+26. 工具清单（agent.tools，非测试）：内置 read/write/edit/grep/glob/shell/switch_mode/ask（agent/backend/builtin/index.ts:28-39）、eval（agent/backend/eval/tool.ts:64）、jobs 的 wait/kill/jobs、子代理 agent_spawn/send/answer（codeCallable:false）、canon_lookup/tree/read/write、canon 全局对象方法（agent-object.ts、agent-orchestration.ts、plot/backend/agent-plot.ts，global.object=canon）、web_search/web_fetch、feedback_draft/report_issue、page-agent 的 ui.snapshot/find/screenshot/highlight。
+27. packages/nb-story/src/cli/skill.ts:17-21,46-51 nbstory skill install：随包 skill/ 目录（SKILL.md + references/）装到 $HOME/.claude/skills/nbstory（缺省）或 --agent codex 的 $HOME/.agents/skills/nbstory，--dir 自定；先写临时目录再改名，内容相同为 unchanged，不同要 --force。合同 docs/specs/story/cli-skill.md 输出 16、17。
+28. packages/nb-story/skill/SKILL.md:1-4 frontmatter 只有 name 与 description；正文写怎么跑、--json 形状，全部命令放 references/commands.md。
+29. packages/nb-story/src/contract/contract.ts:1-6 同一份查询合同三种用法：命令行进程内调用、独立服务的 POST /api/rpc/<方法名>、以后的 defineRemoteService —— “一套方法表、多种传输”的先例。
+30. Claude Code Skill 位置与格式（https://code.claude.com/docs/en/skills ，2026-12-15 读）：个人 ~/.claude/skills/<名>/SKILL.md，项目 .claude/skills/<名>/SKILL.md，插件 <plugin>/skills/<名>/SKILL.md；frontmatter name、description、disable-model-invocation（true 时只能用户 /名 触发）、user-invocable、allowed-tools（如 Bash(nbook *) 免审批）等。
+31. Codex Skill（https://learn.chatgpt.com/docs/build-skills ，由 developers.openai.com/codex/skills 308 跳转）：$CWD/.agents/skills、上级目录直到仓库根、$HOME/.agents/skills、/etc/codex/skills；必填 name、description；可选 agents/openai.yaml 的 policy.allow_implicit_invocation（缺省 true）；显式用 $ 提及；Codex CLI 0.176.0 起初始清单只给名字与位置不给描述。
+32. Claude Code 读 AGENTS.md（https://code.claude.com/docs/en/memory.md “AGENTS.md”一节）：工作目录及以上没有 CLAUDE.md 时读 AGENTS.md（v2.1.277 起）；有 CLAUDE.md 时只读 CLAUDE.md，除非它 @AGENTS.md 导入。Codex 原生读 AGENTS.md。推断：外部 Agent 在作品目录里启动，作品的 project://AGENTS.md 自然进它的上下文。
+33. MCP 传输（https://modelcontextprotocol.io/specification/2025-11-25/basic/transports）：stdio（客户端把服务端作为子进程起，按行 JSON-RPC，stdout 只能写 MCP 消息，日志走 stderr，“Clients SHOULD support stdio whenever possible”）与 Streamable HTTP（单一端点 POST/GET，必须校验 Origin、本地只绑 localhost、SHOULD 鉴权，可选 MCP-Session-Id）。
+34. MCP tools（https://modelcontextprotocol.io/specification/latest/server/tools ，当前版本 2026-07-28）：Tool = name（1-128 字符，字母数字 _ - .）、title、description、inputSchema（JSON Schema，缺省 2020-12）、outputSchema、annotations；结果 content[]（text/image/resource_link/resource）+ structuredContent + isError；tools/list “MUST NOT vary per-connection”；“MCP has no protocol-level session”，有状态时用显式句柄参数；SHOULD 有人在环可拒绝调用。
+35. packages/nb-host/src/server/claim.ts:12-15,110-121 认领套接字的附加请求（ClaimOptions.requests）是“同步交回应答、副作用同步做完”的处理器，由认领者在认领时传入；sendRequest 缺省 3 秒等应答（claim.ts:126,160-176）。即认领套接字只适合快速的控制请求，不适合长时间的工具调用；插件也没有登记认领请求的入口（推断，按 ClaimOptions 由宿主在认领时一次给出）。
+36. docs/specs/runtime/plugin-channel.md:42,118,122 客户端身份 client 由客户端在 hello 里自报（浏览器存在本地存储），路由按成员描述盖章；packages/neuro-book/src/server/server.test.ts:410-420 已有用 kind:"tui"、role:"client" 的非浏览器客户端连 RPC 的测试 —— 协议层支持命令行当 tui 客户端（生产里还没有 tui 客户端实现）。
+37. packages/neuro-book/src/plugins/agent/backend/tools.ts:196-202,311-345 AgentTools.create(id, ToolSessionContext) 交回与内核无关的 ToolWrapper，execute(args, ToolContext) 只用 signal、invocation（登记任务用）；工具的会话声明按 book 标记与 bookRequired(session) 套 requireBook（tools.ts:184-186），foreground 工具在无人值守会话里去掉。推断：不经内核也能在“外部会话”的上下文里执行工具，代价是自己合成 ToolContext（read 为 undefined、没有 ask 与 invoke）。
+38. packages/nb-harness/src/kernel/run/tools.ts:171,427-428 参数校验 argumentProblems 是内核 tools.ts 的私有函数（未导出）；内核在审批之前按声明的 parameters 校验，失败为 invalid-arguments。
+39. docs/specs/runtime/desktop-shell.md:27,85-89,315 桌面壳与 nbook start 共用状态根与服务端，壳连上别人起的实例时不接管；desktop-shell.md:14 桌面壳“不碰命令行就能用”，在该 Spec 里没搜到把 nbook 放上 PATH 的条目。
+40. docs/proposals/workbench-commands.md:264-293 方案 6：对外 agent 暴露“默认关闭，显式开放”（expose.agent 缺省 never，三级 never/confirm/auto），语义标注 readOnly/destructive/idempotent，审计记 source，确认流预留。
+41. .agents/works/w00032-agent-integration/tasks/t13-history/README.md:41,60 nb-history 已有 user、agent（sessionId）、system、external 四种来源；shell 执行期间的改动归给会话、标推断（提案 file-access-and-history）。w00048（nb-history 接入）仍未开工（.agents/works/w00048-history-integration/README.md）。
+42. packages/neuro-book/src/plugins/agent/backend/builtin/profiles/main.ts:38-58 主创提示词由常量 ROLE、WORK、WRITING、ADDRESSES 组成（各几行），地址说明指向 docs://agent/addresses.md（packages/neuro-book/src/plugins/agent/docs/addresses.md）。推断：命令行的“上下文”输出可以直接复用 WORK、WRITING 两个常量，不另写一份。
+43. docs/specs/runtime/projects.md:51 项目身份文件 .nbook/project.json（{schema:1,id}）——按当前目录向上找它即可认出所在作品。
+44. docs/specs/workspace/folder-kinds.md:24,70,76 清单不合法、未列入项、缺失条目的定义；“外部改动不同步清单”由未列入与缺失规则兜底。packages/neuro-book-legacy/server/workspace-files/workspace-command.ts:208-217,353 旧 validate 输出 issues，P1/P2 级时非 0 退出。
+45. docs/specs/runtime/projects.md:88-89 与 packages/neuro-book/src/plugins/projects/shared/contracts.ts:200 远程服务 nbook.projects/projects 的调用方是 browser、tui（版本 5：list、register、shelf、create、update、unregister）——作品管理子命令可以直接以 tui 客户端调它。
+46. packages/nb-host/src/web/rpc-socket.ts:6-9 浏览器的 RPC 链路建在 nb-host/src/shared/socket.ts 的 createSocketLink 上（shared 目录，推断 Bun 里可复用，实施时核对）。
+47. grep 结果：canon/backend/agent-*.ts、plot/backend/agent-plot.ts、feedback/backend/tools.ts 里没有 ctx.read、ctx.ask、ctx.invoke 的用法；canon 对象方法的 execute 只用 sessionId 与 invocation（canon/backend/agent-object.ts:317）。即第一批开放给外部的设定、剧情工具不依赖内核运行时才有的上下文。plot 的写方法 writeGoal、writeForeshadow、writeSecret 为 effect write（plot/backend/agent-plot.ts:7）。
+48. packages/neuro-book/package.json 不依赖 @notnotype/nb-story（grep 无结果）：复用 nbstory 的 Skill 安装代码要么复制、要么抽小包、要么让应用依赖 nb-story。
