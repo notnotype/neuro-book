@@ -28,7 +28,7 @@ import {createApplication} from "nbook/application";
 import {definitionAt} from "nbook/manifest";
 import {agentBackendPlugin} from "nbook/plugins/agent/backend/plugin";
 import {descriptor as agentDescriptor} from "nbook/plugins/agent/plugin";
-import {agentKey, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
+import {agentKey, EXTERNAL_PROFILE, MAIN_PROFILE} from "nbook/plugins/agent/shared/contracts";
 import type {AgentService} from "nbook/plugins/agent/shared/contracts";
 import {agentExternalContract} from "nbook/plugins/agent/shared/external";
 import {agentProfile} from "nbook/plugins/agent/shared/points";
@@ -43,10 +43,14 @@ import {descriptor as networkDescriptor} from "nbook/plugins/network/plugin";
 import {settingsBackendPlugin} from "nbook/plugins/settings/backend/plugin";
 import {descriptor as settingsDescriptor} from "nbook/plugins/settings/plugin";
 import {storageBackendPlugin} from "nbook/plugins/storage/backend/plugin";
+import {projectFilesContract} from "nbook/plugins/files/shared/contracts";
+import type {ChangesMessage} from "nbook/plugins/files/shared/contracts";
 import {PROJECT_IDENTITY_FILE} from "nbook/server/projects/identity";
 import {killSpawnedProjects, projectHarness} from "nbook/server/testing/projects";
 import type {ProjectHarness} from "nbook/server/testing/projects";
 import {startupEnvKey} from "nbook/shared/host";
+import {projectsKey} from "nbook/shared/projects";
+import type {ProjectsService} from "nbook/shared/projects";
 
 import {projectsBackendPlugin} from "./backend/plugin";
 import {PROJECT_CHECKS_POINT} from "./shared/contracts";
@@ -77,19 +81,28 @@ afterAll(async () => {
 });
 
 const cid = () => crypto.randomUUID();
+
+/** 假端点的请求记录跨用例累积（`reset` 只清脚本）：用例先记下条数，之后只看自己发出的请求。 */
+const requestsSince = (seen: number): ReadonlyArray<readonly string[]> => endpoint.requests.slice(seen).map((request) => request.tools);
 let counter = 0;
 let callNumber = 0;
 const callId = () => `call-${String((callNumber += 1)).padStart(6, "0")}`;
 
 /** 只带读的 Profile：没有声明任何工具，只拿到 `defaultForAll` 的工具。 */
 const READER = "test.projects.reader";
+/** 同样没有声明工具，但 `defaultTools: false`：不取缺省工具（builtin-profiles 输出 22）。 */
+const BARE = "test.bare.profile";
 
-function readerProfile(): PluginDefinition {
-    const declared = agentProfile(READER, {name: "只读", description: "测试用", tools: {required: [], optional: []}});
-    return {id: "test.projects", entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup", declared.activationEvent], contributions: [declared.contribution], activate: () => ({contributions: {
-        "agent.profiles": {[READER]: defineProfile({id: READER, version: "1", name: "只读", description: "测试用", system: "你只读。"})},
+/** 只声明一个没有必选与可选工具的 Profile 的测试插件；`defaultTools: false` 不取缺省工具。 */
+function profilePlugin(pluginId: string, key: string, name: string, system: string, defaultTools?: false): PluginDefinition {
+    const declared = agentProfile(key, {name, description: "测试用", tools: {required: [], optional: []}, ...(defaultTools === undefined ? {} : {defaultTools})});
+    return {id: pluginId, entries: [defineEntry({id: "server", location: "server", activationEvents: ["onStartup", declared.activationEvent], contributions: [declared.contribution], activate: () => ({contributions: {
+        "agent.profiles": {[key]: defineProfile({id: key, version: "1", name, description: "测试用", system})},
     }})})]};
 }
+
+const readerProfile = (): PluginDefinition => profilePlugin("test.projects", READER, "只读", "你只读。");
+const bareProfile = (): PluginDefinition => profilePlugin("test.bare", BARE, "不取缺省", "你什么工具都没有。", false);
 
 function ok<T>(result: {readonly ok: boolean; readonly value?: T; readonly code?: string}): T {
     if (!result.ok) throw new Error(`remote call failed: ${JSON.stringify(result)}`);
@@ -99,13 +112,17 @@ function ok<T>(result: {readonly ok: boolean; readonly value?: T; readonly code?
 /** 真实项目子进程上的 `nbook.agent` 与 `nbook.projects`；`book` 是场地自带的作品，`library` 是设置里的作品目录。 */
 async function world(options: {readonly rules?: ReadonlyArray<unknown>; readonly plugins?: ReadonlyArray<PluginDefinition>} = {}) {
     let agent: AgentService | null = null;
+    let projects: ProjectsService | null = null;
+    let remote: ActivationContext["remote"] | null = null;
     const take: PluginDefinition = {id: "test.projects-tools", entries: [defineEntry({
         id: "server",
         location: "server",
         activationEvents: ["onStartup"],
-        dependencies: [{key: agentKey}],
+        dependencies: [{key: agentKey}, {key: projectsKey}],
         activate: (context) => {
             agent = context.services.require(agentKey);
+            projects = context.services.require(projectsKey);
+            remote = context.remote;
             return {};
         },
     })]};
@@ -127,6 +144,7 @@ async function world(options: {readonly rules?: ReadonlyArray<unknown>; readonly
             definitionAt("server", agentDescriptor, agentBackendPlugin),
             definitionAt("server", descriptor, projectsBackendPlugin),
             readerProfile(),
+            bareProfile(),
             take,
             ...(options.plugins ?? []),
         ],
@@ -189,8 +207,27 @@ async function world(options: {readonly rules?: ReadonlyArray<unknown>; readonly
         if (!changed.ok) throw new Error(changed.code);
         return created.value;
     };
-    return {h, book: {id: h.project.id, name: h.project.name, path: h.project.path}, caseRoot: place.caseRoot, library: place.library, external, open};
+    /**
+     * 订阅这本作品的文件变更事件（持有一份租约，作品在跑）：交回收到的批次里每个变更的路径与写入来源。工具调用的写入经服务端文件服务
+     * 带着会话来源转给项目实例，来源在事件上看得到（workspace.resources 的“写入来源”）。
+     */
+    const watchChanges = async (): Promise<{readonly sources: (path: string) => ReadonlyArray<ChangeSourceOf>; readonly release: () => void}> => {
+        const acquired = await (projects as ProjectsService | null)!.acquire(h.project.id);
+        if (acquired.status !== "acquired") throw new Error(`没取到作品租约：${acquired.status}`);
+        const messages: ChangesMessage[] = [];
+        const subscribed = await (remote as ActivationContext["remote"] | null)!.use(projectFilesContract).at({project: h.project.id}).events.changes.subscribe({}, (message) => messages.push(message));
+        expect(subscribed.ok).toBe(true);
+        await waitUntil("文件变更订阅就绪", () => messages.some((message) => message.kind === "ready"));
+        closers.push(acquired.lease.release);
+        return {
+            sources: (path) => messages.flatMap((message) => (message.kind === "batch" ? message.events.filter((event) => event.path === path).map((event) => event.source) : [])),
+            release: acquired.lease.release,
+        };
+    };
+    return {h, book: {id: h.project.id, name: h.project.name, path: h.project.path}, caseRoot: place.caseRoot, library: place.library, external, open, watchChanges};
 }
+
+type ChangeSourceOf = Extract<ChangesMessage, {readonly kind: "batch"}>["events"][number]["source"];
 
 interface Outcome {
     readonly tool: string;
@@ -346,16 +383,37 @@ describe("内部会话的工具集与审批", () => {
         const main = await open(MAIN_PROFILE);
         const reader = await open(READER);
         endpoint.script("好", "好");
+        const seen = endpoint.requests.length;
         for (const session of [main, reader]) {
             const sent = await session.send({commandId: cid(), input: {text: "做"}});
             if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
             await session.waitRun(sent.value.runId);
         }
-        const [mainTools, readerTools] = endpoint.requests.map((request) => request.tools);
+        const [mainTools, readerTools] = requestsSince(seen);
         expect(mainTools).toEqual(expect.arrayContaining(["project_list", "project_info", "project_create", "project_add"]));
         expect(readerTools).toEqual(expect.arrayContaining(["project_list", "project_info"]));
         expect(readerTools).not.toContain("project_create");
         expect(readerTools).not.toContain("project_add");
+    }, 120_000);
+
+    test("缺省工具只给没声明 defaultTools:false 的 Profile；外部会话的 Profile 没有任何工具（builtin-profiles 验收 5）", async () => {
+        const {open} = await world();
+        const external = await open(EXTERNAL_PROFILE);
+        const bare = await open(BARE);
+        const reader = await open(READER);
+        endpoint.script("好", "好", "好");
+        const seen = endpoint.requests.length;
+        for (const session of [external, bare, reader]) {
+            const sent = await session.send({commandId: cid(), input: {text: "做"}});
+            if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
+            await session.waitRun(sent.value.runId);
+        }
+        const [externalTools, bareTools, readerTools] = requestsSince(seen);
+        expect(externalTools).toEqual([]);
+        expect(bareTools).toEqual([]);
+        // 对照：不写 defaultTools 的 Profile 拿得到三个读工具，写工具不在缺省里。
+        expect(readerTools).toEqual(expect.arrayContaining(["project_list", "project_info", "project_check"]));
+        for (const write of ["project_create", "project_add", "project_fix"]) expect(readerTools, write).not.toContain(write);
     }, 120_000);
 
     test("主创在 ask 下调 create：问一次用户，批准后新建，拒绝则什么都没建；list 与 info 不问", async () => {
@@ -459,6 +517,59 @@ describe("作品检查与修复（输出 27 到 29）", () => {
         expect(clean).toMatchObject({status: "ok", details: {issues: []}});
     }, 120_000);
 
+    test("check 的“身份与登记”（输出 27）：身份文件缺失、读不懂、id 与登记表不一致各得 error，作品信息不合规是 warning 且状态仍是 ok；都不可修", async () => {
+        const {book, external} = await world();
+        const identityFile = join(book.path, PROJECT_IDENTITY_FILE);
+        const original = await readFile(identityFile, "utf8");
+        const session = await external();
+        const check = async () => {
+            const result = await session.call("project_check", {project: book.name});
+            return {result, found: issuesOf(result).filter((issue) => issue.code.startsWith("identity-"))};
+        };
+        expect((await check()).found).toEqual([]);
+
+        // 作品信息的字段不合规：按没写处理，只是警告。
+        const record = JSON.parse(original) as Record<string, unknown>;
+        await writeFile(identityFile, JSON.stringify({...record, color: "red", description: "x".repeat(5000)}));
+        const warned = await check();
+        expect(warned.result.status).toBe("ok");
+        expect(warned.found.map((issue) => [issue.code, issue.severity, issue.fixable])).toEqual([
+            ["identity-metadata", "warning", false],
+            ["identity-metadata", "warning", false],
+        ]);
+
+        // 身份文件的 id 与登记表里这本不是同一个。
+        await writeFile(identityFile, JSON.stringify({...record, id: crypto.randomUUID()}));
+        const mismatched = await check();
+        expect(mismatched.result).toMatchObject({status: "error", code: "check-failed"});
+        expect(mismatched.found.map((issue) => [issue.code, issue.severity, issue.fixable])).toEqual([["identity-mismatch", "error", false]]);
+        expect(mismatched.result.text).toContain(book.id);
+
+        // 读不懂：不是 JSON。
+        await writeFile(identityFile, "{不是 json");
+        expect((await check()).found.map((issue) => [issue.code, issue.severity, issue.fixable])).toEqual([["identity-invalid", "error", false]]);
+        // 读不出来：身份路径上是目录而不是文件。
+        await rm(identityFile);
+        await mkdir(identityFile);
+        expect((await check()).found.map((issue) => [issue.code, issue.severity])).toEqual([["identity-invalid", "error"]]);
+        await rm(identityFile, {recursive: true});
+
+        // 已登记的作品没有身份文件。
+        const missing = await check();
+        expect(missing.result).toMatchObject({status: "error", code: "check-failed"});
+        expect(missing.found.map((issue) => [issue.code, issue.severity, issue.fixable])).toEqual([["identity-missing", "error", false]]);
+
+        // 不可修：fix 不碰身份文件，问题仍在。
+        const fixed = await session.call("project_fix", {project: book.name});
+        expect((fixed.details as {fixed: Issue[]}).fixed).toEqual([]);
+        expect(await exists(identityFile)).toBe(false);
+        expect((await check()).found.map((issue) => issue.code)).toEqual(["identity-missing"]);
+
+        // 写回原样：问题消失。
+        await writeFile(identityFile, original);
+        expect((await check()).found).toEqual([]);
+    }, 120_000);
+
     test("fix（外部会话）：修掉未列入与缺失，不可修的清单错误照报；再修一遍没有新写入；未登记的目录是 project-not-found、什么都没写", async () => {
         const {book, caseRoot, external} = await world();
         const {manifest} = await seedManifests(book.path, "broken");
@@ -486,6 +597,59 @@ describe("作品检查与修复（输出 27 到 29）", () => {
         expect(await session.call("project_fix", {project: stranger})).toMatchObject({status: "error", code: "project-not-found"});
     }, 120_000);
 
+    test("fix 的写入来源是调用它的会话（输出 29、验收 23）：外部会话与内部会话各修一次，清单文件的变更事件都带着那个会话的 id", async () => {
+        const {book, external, open, watchChanges} = await world();
+        await seedManifests(book.path, "fixable");
+        const watched = await watchChanges();
+        const manifest = "chapters.content/content.xml";
+
+        const outside = await external();
+        expect((await outside.call("project_fix", {project: book.name})).status).toBe("ok");
+        await waitUntil("外部会话的修复事件", () => watched.sources(manifest).length > 0);
+        expect(watched.sources(manifest).every((source) => source.kind === "agent" && source.session === outside.session)).toBe(true);
+
+        // 内部会话：先把清单弄坏一次再修，事件里的来源换成这个内部会话。
+        await writeFile(join(book.path, "chapters.content", "content.xml"), '<content><item name="a.md"/><item name="gone.md"/></content>');
+        const before = watched.sources(manifest).length;
+        const inside = await open(MAIN_PROFILE, "yolo", book.id);
+        endpoint.script({tool: "project_fix", args: {}}, "好");
+        await runAnswering(inside, () => "allow");
+        expect((await outcomes(inside)).at(-1)).toMatchObject({status: "ok"});
+        await waitUntil("内部会话的修复事件", () => watched.sources(manifest).some((source) => source.kind === "agent" && source.session === inside.id));
+        expect(watched.sources(manifest).slice(before).filter((source) => source.kind === "agent").every((source) => source.kind === "agent" && source.session === inside.id)).toBe(true);
+    }, 120_000);
+
+    test("fix 修复清单时保留手写的注释与其余条目的顺序与属性，只加入未列入的、移除缺失的（folder-kinds 验收 10）", async () => {
+        const {book, external} = await world();
+        const tree = join(book.path, "chapters.content");
+        await mkdir(tree, {recursive: true});
+        const manifest = join(tree, "content.xml");
+        await writeFile(manifest, [
+            "<content>",
+            "  <!-- 手写的说明：别删 -->",
+            '  <item name="z.md" title="末"/>',
+            '  <item name="gone.md"/>',
+            '  <item name="a.md" title="首"/>',
+            "</content>",
+            "",
+        ].join("\n"));
+        for (const name of ["z.md", "a.md", "b.md"]) await writeFile(join(tree, name), `${name}\n`);
+        const session = await external();
+        const fixed = await session.call("project_fix", {project: book.name});
+        expect((fixed.details as {fixed: Issue[]}).fixed.map((issue) => issue.code).sort()).toEqual(["manifest-missing", "manifest-unlisted"]);
+        const text = await readFile(manifest, "utf8");
+        expect(text).toContain("<!-- 手写的说明：别删 -->");
+        expect(text).not.toContain("gone.md");
+        // 原有条目的相对顺序与属性不变，新加入的 b.md 在后面。
+        const order = ["z.md", "a.md", "b.md"].map((name) => text.indexOf(`name="${name}"`));
+        expect(order.every((index) => index >= 0)).toBe(true);
+        expect(order).toEqual([...order].sort((left, right) => left - right));
+        expect(text).toContain('title="末"');
+        expect(text).toContain('title="首"');
+        // 磁盘上的文件一个没动。
+        expect((await readdir(tree)).sort()).toEqual(["a.md", "b.md", "content.xml", "z.md"]);
+    }, 120_000);
+
     test("fix：清单列了且磁盘上存在的点开头文件不报缺失、修复不动它（与资源管理器的判据一致）", async () => {
         const {book, external} = await world();
         const tree = join(book.path, "chapters.content");
@@ -507,12 +671,13 @@ describe("作品检查与修复（输出 27 到 29）", () => {
         const main = await open(MAIN_PROFILE, "yolo", book.id);
         const reader = await open(READER, "yolo", book.id);
         endpoint.script("好", "好");
+        const seen = endpoint.requests.length;
         for (const session of [main, reader]) {
             const sent = await session.send({commandId: cid(), input: {text: "做"}});
             if (!sent.ok || sent.value.runId === null) throw new Error(JSON.stringify(sent));
             await session.waitRun(sent.value.runId);
         }
-        const [mainTools, readerTools] = endpoint.requests.map((request) => request.tools);
+        const [mainTools, readerTools] = requestsSince(seen);
         expect(mainTools).toEqual(expect.arrayContaining(["project_check", "project_fix"]));
         expect(readerTools).toContain("project_check");
         expect(readerTools).not.toContain("project_fix");

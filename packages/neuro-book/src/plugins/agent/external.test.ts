@@ -236,6 +236,19 @@ describe("外部会话的开法", () => {
         expect(w.service.profiles().find((entry) => entry.key === EXTERNAL_PROFILE)).toMatchObject({status: "ok"});
     });
 
+    test("resolve 的失败：写错的地址、没有作品的 project://、不存在的文件、没有本机路径的虚拟根各得对应的码，成功时给服务端上的绝对路径（agent.external 失败表）", async () => {
+        const w = await world();
+        const {external, session} = await opened(w);
+        const refused = (code: string) => ({ok: false, code});
+        expect(await external.resolve({session, address: "不是地址"})).toMatchObject(refused("invalid-address"));
+        // 会话没有作品（open 时 project 为 null）：project:// 没有对应的作品。
+        expect(await external.resolve({session, address: "project://a.md"})).toMatchObject(refused("no-project"));
+        expect(await external.resolve({session, address: "user://没有这个文件.md"})).toMatchObject(refused("not-found"));
+        // 没有对应本机路径的虚拟根：不给路径。
+        expect(await external.resolve({session, address: "sessions://"})).toMatchObject(refused("address-denied"));
+        expect(ok(await external.resolve({session, address: `sessions://${session}/home`})).path).toEndWith(`${session}/home`);
+    });
+
     test("二十个并发的 open 同一个目录：同一个会话，只有一个 created", async () => {
         const w = await world();
         const {external} = await w.tui("tui-concurrent");
