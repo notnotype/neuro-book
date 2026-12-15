@@ -1,0 +1,14 @@
+w00035 t02 收口实现审查（命令行一侧 S1、S3、S4、S5、S6、S8 与合并，Sonnet，11 条：重要 3、建议 8）的处理，主会话 2026-12-15
+
+A 清单检查只在磁盘一侧丢点开头的名字，已列入的 .draft.md 被报 manifest-missing 且 --fix 会从 content.xml 删掉：成立，要改。两侧用同一个判据，与资源管理器一致（资源管理器不隐藏点开头文件）；只排除确实不进清单的固定名字（例如 .nbook）。补用例：清单里列着且磁盘上存在的点开头文件不报问题、--fix 不动它。
+B 只有检查没跑成、没有问题时首行写成“作品 X 的检查：。”：成立，改文字并补用例。
+C 三份“目录换绝对路径”写法不一致，external.ts 把 ~ 拼成 <cwd>/~/x，另有一份没人调用的 absolutePath：成立。只留一个函数（~ 原样交服务端展开、其余按 cwd 换绝对路径），三处都用它，删掉死代码；补 --project ~/x 与 NBOOK_PROJECT=~/x 的用例。
+D 随包 Skill 写 --parent <引用或目录>，实现只认目录，传短名会在当前目录下悄悄建出同名目录：成立。--parent 只收目录：不像路径的值（不以 . 或 ~ 开头、不含分隔符）以 usage 拒绝并提示写 ./<名字>；Skill 的 references/cli.md 改成只写目录；Spec 由主会话同步。
+E 离线 project check --json 的 callId、session 是空串：成立，离线时不带这两个字段。
+F service install 没提 linger：成立。install 时查 loginctl 的 Linger，关着就在结果里提示 loginctl enable-linger（不替用户开）；查不到不提示。
+G 给了 --session 或 NBOOK_SESSION 后 --project 被静默忽略：成立。两者都给且作品不同时以 usage 拒绝。
+H project check --fix 修完仍有 error 级问题时以 0 退出：成立。修完按剩下的问题定退出码（仍有 error 级以 1 退出），改正测试名与断言。
+I --call-id 格式不对得 usage（退出 2）而 Spec 写 invalid-call-id（退出 1）：命令行自己先校验、按用法错误报是合理的，Spec 贴实现，由主会话同步。
+J project check 只在 no-instance 时退到离线：成立。实例不应答（instance-unresponsive）时也退到离线并在结果里说明；启动中、停止中照旧等或失败。
+K 几处小问题（死代码、tool describe 的示例在 cmd 下不可用等）：成立，照报告逐处改。
+另：S5 把活页夹排除在文件夹清单检查之外，而 folder-kinds 写“内容文件夹与活页夹”：记进 spec-sync，由主会话按实现改 Spec（活页夹的章节与清单一致性按 README 决定 3 由剧情插件经贡献点自己登记）。
