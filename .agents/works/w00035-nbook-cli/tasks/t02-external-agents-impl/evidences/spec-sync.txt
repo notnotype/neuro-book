@@ -22,3 +22,9 @@ S4（547759661）：
 - project create 的 --parent 只实现目录路径，Spec 写“引用或目录”。
 - project create 重发得 exists 靠目录已存在，不靠调用号去重。
 - ProjectCreateInput 加可选 color。
+S5（378e6f7f3、cd1947a3c）：
+- 已知缺口：用户“拒绝改某本书”的规则只在调用写了 project 参数时才有判定对象；会话绑了作品又不写 project 的 project_fix 挡不住（bookSubjects 的既有行为，内部会话同样）。记进 runtime.projects 与 agent.permissions 的已知限制。
+- 检查不取租约，直接读磁盘。
+- 离线结果文字比在线多一行“其它插件的检查跳过”，问题逐项相同。
+- 空目录也算“未列入”，fix 会把它加进清单。
+- 命令行参数写成 docs 时按短名引用，子目录要写 ./docs（同 project info）。
