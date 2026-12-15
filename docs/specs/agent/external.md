@@ -93,7 +93,7 @@ owners:
 | 5 | `invalid-arguments` | 参数不符合 schema | 回话含前几处问题的位置与原因；不执行 |
 | 6 | `session-busy` | 建立会话时同一会话正被写入且重试用尽 | 稍后重试 |
 | 7 | `owned-session` | 对外部会话做归档等会话管理操作 | 外部会话由 `nbook.agent` 管理 |
-| 8 | `project-required` | 无作品的作用域下写作品的工具缺 `project` | 回话说明要传 `project` |
+| 8 | （并入第 5 条） | 无作品的作用域下带书的工具缺 `project`：声明里 `project` 必填，按第 5 条的 `invalid-arguments` 拒绝，同没有所属书的内部会话（[`agent.permissions`](permissions.md) 输出 29） | 按回话补上 `project` 重试 |
 | 9 | `project-not-found` | `project` 找不到 | 回话列出已登记的作品 |
 
 调用方断开、超时或应用重启发生在 `call` 之后时，调用方不知道是否生效：用同一调用号重发是安全的（写入按请求 id 去重），或先读回确认。命令行把这类情形统一报 `unknown-outcome`（见 [`runtime.cli`](../runtime/cli.md)）。

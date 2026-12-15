@@ -146,7 +146,7 @@ owners:
     | `project_fix` | 写 | `project?` | 只在主创的可选工具里 |
 
     写工具不是缺省工具，因为 `project_add` 把任意目录登记成作品，等于交给 Agent 的文件工具（见输出 1：登记即把目录交给 Agent 经 `projects://<短名>/…` 读写）。三个写工具照常经审批；外部调用不经审批规则（见 [`agent.external`](../agent/external.md)）。三个写工具互斥执行（不并发），审批的判定对象：`project_info`、`project_check`、`project_fix` 是这本作品，`project_add` 是写入的目录路径，`project_create` 没有既有对象。
-25. （planned）**`project` 参数的解析。** 工具的 `project` 参数接项目引用（id 或短名）或绝对路径。引用先按登记表比；是路径时取它的真实路径，与登记的路径比，相等或在登记路径之下都算那一本，所以作品里的子目录就是这本作品，`project_info`、`project_check`、`project_fix` 的范围总是整本书。找不到得 `project-not-found`。没给 `project` 时用会话所属的作品；会话没有作品时得 `project-required`。这两个码也是外部调用与命令行的码。
+25. （planned）**`project` 参数的解析。** 工具的 `project` 参数接项目引用（id 或短名）或绝对路径。引用先按登记表比；是路径时取它的真实路径，与登记的路径比，相等或在登记路径之下都算那一本，所以作品里的子目录就是这本作品，`project_info`、`project_check`、`project_fix` 的范围总是整本书。找不到得 `project-not-found`。没给 `project` 时用会话所属的作品；会话没有作品时 `project` 是必填参数，缺它在执行前被参数校验拒绝（`invalid-arguments`，同 [`agent.permissions`](../agent/permissions.md) 输出 29）。`project-not-found` 也是外部调用与命令行的码。
 26. （planned）**列、查、建、登记。** `project_list` 列出已登记的作品（id、短名、名字、路径、是否运行）；`project_info` 返回一本作品的身份、描述、主题色、路径与短名，不打开它。`project_create` 与 `project_add` 与远程服务的 `create`、`register` 是同一套规则（输出 1、14），失败码相同（`register-failed`、`invalid-parent`、`exists` 等）。重发安全：`project_add` 按真实路径幂等，同一目录再登记返回同一项；`project_create` 在目录已被上一次同样的调用建好时得 `exists`，回话写明“目录已存在，可能是上一次同样的调用已经建好，先 `project_list` 核对”；`project_fix` 修完再跑只剩修不了的项。
 27. （planned）**检查的合同。** `project_check` 检查整本作品，只读，不经文件服务，直接读磁盘。结果的 `details.issues` 是问题列表，每项 `{code, path, severity, message, fixable}`：`severity` 是 `error`、`warning` 或 `info`，`path` 是作品内的相对路径（作品本身的问题用空串），`fixable` 表示 `project_fix` 能不能修。结果文字按严重度分组列出；有任何 `error` 级问题时工具状态为 `error`、码 `check-failed`（`details` 仍给出全部问题）；只有警告与提示时状态为 `ok`。内置两类检查：一是身份与登记（作品的身份文件是否合法、与登记表是否对得上）；二是文件夹清单（见 [`workspace.folder-kinds`](../workspace/folder-kinds.md)：清单不合法、条目名不合法、目录里有文件但清单没列入、清单列了但文件不存在）。
 28. （planned）**检查的贡献点 `projects.checks`。** 别的插件（例如剧情的活页夹）可以向这个贡献点登记自己的检查，声明名字与说明，实现里有“检查”与可选的“修复”。检查看到作品的根目录与只读的文件访问（读、列目录、取状态），没有写入能力；修复另得到一个按会话绑定的文件写入接口，写入的来源是调用它的会话。`project_check` 在作品已登记且应用在运行时汇总全部贡献；贡献的检查抛错时只那一项标为失败，其余照常。
@@ -194,7 +194,7 @@ owners:
 - **作品信息修改失败**：按第 13 条的失败码；替换是原子的，身份文件不会被改坏。
 - **新建失败**：按第 14 条分阶段的结果；结果未知时界面重新取书架，路径已在书架上就算成功。
 - **移出被拒**：`project-running`，关掉全部窗口、等宽限期结束后再试。
-- **作品管理工具与检查的失败（planned）**：`project-not-found`（`project` 参数找不到作品，输出 25）、`project-required`（会话没有作品又没给 `project`）、`check-failed`（检查有 `error` 级问题，输出 27；问题列表在 `details`）、`exists`（`project_create` 重发，输出 26）；建与登记的码同输出 1、14。`project_fix` 对未登记的作品得 `project-not-found`，应用没有运行时命令行得 `no-instance`。
+- **作品管理工具与检查的失败（planned）**：`project-not-found`（`project` 参数找不到作品，输出 25）、`check-failed`（检查有 `error` 级问题，输出 27；问题列表在 `details`）、`exists`（`project_create` 重发，输出 26）；建与登记的码同输出 1、14。`project_fix` 对未登记的作品得 `project-not-found`，应用没有运行时命令行得 `no-instance`。
 - **统计记录坏了**：写入方以条件 `reset` 覆盖，原件进原件区；记录读不出的作品按 `none` 显示，别的作品不受影响。
 
 ## 边界与兼容
@@ -228,7 +228,7 @@ owners:
 19. **启动时打开。**打开作品 A、再打开 B，关掉窗口：经 `resume` 路由进 B（短名改过也对）；把 B 移出书架后经路由进书架；设置改成书架后有记录也进书架；记录损坏或登记表坏了都进书架并记诊断；新状态根上（没有记录）进书架。
 
 20. （planned）**作品管理工具。** 主创会话调 `project_create` 出现审批询问；用户自建的、没有写工具的 Profile 会话里有 `project_list` 而没有 `project_create`；外部调用调 `project_create` 不询问，同一调用号再发得 `exists`、只有一本；`project_add` 同一目录两次得同一项。
-21. （planned）**`project` 参数。** 引用（id、短名）、登记路径、作品里的子目录、符号链接与末尾分隔符都找到同一本作品；未登记的路径得 `project-not-found`；会话没有作品又不给 `project` 得 `project-required`。
+21. （planned）**`project` 参数。** 引用（id、短名）、登记路径、作品里的子目录、符号链接与末尾分隔符都找到同一本作品；未登记的路径得 `project-not-found`；会话没有作品又不给 `project` 得 `invalid-arguments`。
 22. （planned）**检查。** 真实作品目录里造出清单不合法、有文件未列入、清单列了的文件缺失三种问题：`project_check` 逐条列出，带 `error` 时状态为 `error`、码 `check-failed`；应用没运行时命令行的离线检查给出同样的内置问题；参数是作品子目录时在线与离线都查整本；测试插件贡献的检查离线时是 `skipped`。
 23. （planned）**修复。** `project_fix` 修掉“未列入”与“缺失”两种可修的，剩下的照报；写入的来源是调用它的会话；再跑一次没有新写入；内部会话里用户规则拒绝这本书时 `project_fix` 被拒；对未登记的作品得 `project-not-found`；应用没运行时命令行的 `--fix` 得 `no-instance`。
 24. （planned）**登记交出文件访问。** 登记一个目录后，Agent 的文件工具能经 `projects://<短名>/…` 读写它；未登记的目录没有这个地址。
