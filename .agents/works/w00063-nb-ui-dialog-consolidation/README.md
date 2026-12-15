@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00063-nb-ui-dialog-consolidation
 issueId: null
 status: active
-updated: 2026-12-09
+updated: 2026-12-15
 ---
 
 # nb-ui 弹窗组件收敛
@@ -18,7 +18,7 @@ nb-ui 的弹窗类组件偏多且有重复：AlertDialog 另起一套外框、�
 
 - 2026-12-11 t43 已做：`Link`、触控档、Drawer、`collisionBoundary`、`Select` 宽度、触发器里放 Tooltip、编辑器扩展开关、链接协议白名单、选区锚点（见 [t43](tasks/t43-site-driven-library-gaps/README.md)）。
 - 仍没做：账号站的行内链接没换 `Link`（入口体积只剩约 60 字节余量）；`onlyColor` 不收 token（放宽颜色白名单要改方言合同）。
-- 2026-12-15 新建 t45：w00039 t54 第 25 轮表单自由设计对出、开发者选中的九处库改动（见 [t45](tasks/t45-form-free-design-library-gaps/README.md)），还没开工。
+- 2026-12-15 新建 t45：w00039 t54 第 25 轮表单自由设计对出、开发者选中的九处库改动，加第十一段交回后报的两项（`Select` 空值、`Popover` 里嵌菜单的 Esc），共十一项（见 [t45](tasks/t45-form-free-design-library-gaps/README.md)），已写计划、开工中。
 
 ## 待确认
 
