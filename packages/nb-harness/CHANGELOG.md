@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 新入口 `@notnotype/nb-harness/kernel/tool-call`：`toolArgumentProblems`（按工具声明校验参数）、`toolEffect`（算一次调用的读写等级）、`normalizeToolResult`（把工具返回值归一成工具结果）。与内核执行工具时用的是同一份实现，宿主在模型循环之外执行工具时用它们保持与内核一致。
+
 ## [0.2.0] - 2026-12-15
 
 ### 不兼容的改动
