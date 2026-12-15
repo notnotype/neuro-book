@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第 25 轮：表单先自由设计，再落到组件</title>
+<title>第 26 轮：章节编排的选中样式</title>
 <style>
 :root { --text: #1d1b17; --muted: #5c574e; --line: #d9d3c7; --surface: #fbfaf6; --rec: #0a5aa8; --group: #f3f0e8; }
 * { box-sizing: border-box; }
@@ -37,125 +37,52 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
 .schem { display: block; width: 100%; height: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
 .schem text { font-size: 12px; fill: var(--text); }
 .schem .lane { font-size: 11px; fill: var(--muted); }
+.lab { margin: 0; font-size: 14px; color: var(--muted); }
+.lab a { color: var(--rec); margin-right: 12px; }
 </style>
 </head>
 <body>
 <main>
-<h1>第 25 轮：表单先自由设计，再落到组件</h1>
+<h1>第 26 轮：章节编排的选中样式</h1>
 
-<section data-nbdev-question="r25-pop" data-nbdev-type="single" data-nbdev-label="浮在画布上的小表单怎么画">
-  <h2>浮在画布上的小表单（合成一场、时间打架）照自由设计版画吗？</h2>
-  <p class="rec"><strong>推荐自由设计版。</strong>头上写标题和一行概况，不把三拍再列一遍；字段用常规大小；按钮在脚上右对齐、带按键；贴着对象往不挡它的方向开，带小尖指回去。</p>
+<section data-nbdev-question="r26-sel" data-nbdev-type="single" data-nbdev-label="选中样式用哪套" data-nbdev-recommend="a">
+  <h2>选中一行、整张卡、一章，用哪一套？</h2>
+  <p class="rec"><strong>推荐 A。</strong>整卡选中和因果网的卡片一个样子，两个标签页挨着用时不用重新认；三级靠线的粗细和框住的范围分开，都是一个蓝，在一列三四张卡里一眼找得到又不抢字。</p>
   <div class="opts stack">
-    <div class="opt" data-nbdev-option="free">
-      <h3>自由设计版</h3>
-      <img class="shot" src="r25/pop-free.webp" alt="合成一场的浮层在虚线框上方，带小尖指向框；头上写合成一场与 3 拍、第 66 天、林鸢；场名、地点两个字段；脚上取消 Esc 与禁用的合成">
-      <img class="shot" src="r25/fix-free.webp" alt="时间对不上的浮层开在两张卡右边：写成了同时，纸折的小魔偶第 52 天、封街通知第 50 天；三个修正一行一个，第一个带回车键帽；脚上在检查里看与 1/2">
+    <div class="opt" data-nbdev-option="a">
+      <h3>A：和因果网一样的实框</h3>
+      <p>行是卡里缩进一圈的细蓝框，让开左边的标签色条；整卡是 2 像素蓝框、卡头微微染蓝；整章是整列蓝框、章头染蓝。</p>
+      <img class="shot" src="r26/sel-a.webp" alt="三列：行选中时“当年是我把你送进去的”一行有一圈细蓝框，左边色条露在框外；整卡选中时葛川来访整张卡 2 像素蓝框；整章选中时第 16 章整列蓝框、章头浅蓝">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-a-row">选中一行</a><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-a-card">选中整卡</a><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-a-chapter">选中一章</a></p>
     </div>
-    <div class="opt" data-nbdev-option="now">
-      <h3>现版</h3>
-      <img class="shot" src="r25/pop-now.webp" alt="合成一场的浮层开在虚线框左边，列出三拍的一句话，下面一个输入框，取消与浅蓝的合成">
-      <img class="shot" src="r25/fix-now.webp" alt="时间打架的浮层在卡片下面，三个按钮挤成两行，右下角在检查里看">
+    <div class="opt" data-nbdev-option="b">
+      <h3>B：色块与柔光</h3>
+      <p>行没有硬框，是一块浅蓝底；整卡是淡蓝边加一圈柔光、往上浮一点；整章是整列微微染蓝加柔光。</p>
+      <img class="shot" src="r26/sel-b.webp" alt="三列：行选中是一块浅蓝底；整卡选中边线淡、外面一圈柔光；整章选中整列淡蓝底">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-b-row">选中一行</a><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-b-card">选中整卡</a><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-b-chapter">选中一章</a></p>
     </div>
-  </div>
-</section>
-
-<section data-nbdev-question="r25-panel" data-nbdev-type="single" data-nbdev-label="编辑一拍的面板怎么分区">
-  <h2>编辑一拍的面板照自由设计版分区吗？</h2>
-  <p class="rec"><strong>推荐自由设计版。</strong>一句话就是窗头；确定度、开端、讲过没有放进一条浅底横带；前因后果是浅底小卡，“为什么”在卡里直接改；时间一栏的标题右边写算出来的结果；其余字段一律左边标签、右边值，竖着对齐。</p>
-  <div class="opts">
-    <div class="opt" data-nbdev-option="free">
-      <h3>自由设计版（整个面板）</h3>
-      <img class="shot" src="r25/panel-free.webp" alt="停靠在右边的面板：窗头一句话深夜敲门；横带三栏确定度、开端、讲过没有；描述；前因、后果两张浅底小卡；时间分区标题右边写第 43 天深夜；场与人、标签与设定、讲述">
-    </div>
-    <div class="opt" data-nbdev-option="now">
-      <h3>现版</h3>
-      <img class="shot" src="r25/panel-now.webp" alt="现版编辑窗口：一句话输入框套蓝框，下面先后、时间、场、参与者、地点、标签、设定变化、前因、后果逐行排">
+    <div class="opt" data-nbdev-option="c">
+      <h3>C：行用蓝、卡和章用墨色</h3>
+      <p>行是浅蓝底加细蓝边、字变蓝；整卡是 2 像素深墨框加投影；整章是墨线列框、章头下沿一道蓝线。</p>
+      <img class="shot" src="r26/sel-c.webp" alt="三列：行选中一行蓝字浅蓝底；整卡选中葛川来访深灰粗框；整章选中第 16 章深灰列框、章头下面一道蓝线">
+      <p class="lab" data-nbdev-skip><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-c-row">选中一行</a><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-c-card">选中整卡</a><a href="http://127.0.0.1:4317/lab?c=StoryBeatArrange&amp;vp=1600x940&amp;s=r24m-sel-c-chapter">选中一章</a></p>
     </div>
   </div>
-</section>
-
-<section data-nbdev-question="r25-time" data-nbdev-type="single" data-nbdev-label="时间栏的候选怎么画">
-  <h2>时间栏打字时的候选照自由设计版画吗？</h2>
-  <p class="rec"><strong>推荐自由设计版。</strong>候选浮在输入框下面，不把下面的字段往下推；读出来的结构拆成小块（之后、「严鹤登场」、3 天）再写结果，当前那一条带回车键帽；读不出来、和前因对不上写在候选的第二行。</p>
-  <div class="opts">
-    <div class="opt" data-nbdev-option="free">
-      <h3>自由设计版（四种写法里的前两种）</h3>
-      <img class="shot" src="r25/time-free.webp" alt="两个面板片段：在严鹤登场之后三天，候选是之后、严鹤登场、3 天、第 45 天，下面对着开始或结束；两年，候选是持续 2 年与之后 2 年参照上一拍；候选浮在字段上，下面的场与人没被推开">
-    </div>
-    <div class="opt" data-nbdev-option="now">
-      <h3>现版</h3>
-      <img class="shot" src="r25/time-now.webp" alt="现版时间栏：输入框下面展开一块，写之后、严鹤登场、3 天、回车，对着那一拍的开始或结束，加上以后第 45 天；整块在流里，把下面的场往下推">
-    </div>
-  </div>
-</section>
-
-<section data-nbdev-question="r25-inline" data-nbdev-type="single" data-nbdev-label="就地写的一格怎么画">
-  <h2>接上因果后写“为什么”、画布上建一拍，照自由设计版画吗？</h2>
-  <p class="rec"><strong>推荐自由设计版，但不要卡下面那行按键提示。</strong>“为什么”那一格压在新线的正中，新线和两头那两行用强调色；新建的一拍就是一张正在打字的卡，连着来源的是一条虚线。按键已经写在图例里，卡下面再写一行就是说明文字。</p>
-  <div class="opts stack">
-    <div class="opt" data-nbdev-option="free-nohint">
-      <h3>自由设计版，不要按键提示行</h3>
-      <img class="shot" src="r25/why-free.webp" alt="新线中段压着一格输入，写着问话的日子定在了，右端一个回车键帽；两头揉成团的命令单与深夜敲门两行铺浅强调色">
-      <img class="shot" src="r25/new-free.webp" alt="深夜敲门右边一张正在打字的卡：第二天一早，她；一条强调色虚线连过去；卡下面一行按键提示：回车存、Tab 存下再建一拍、Esc 不建">
-    </div>
-    <div class="opt" data-nbdev-option="free-hint">
-      <h3>自由设计版，带按键提示行</h3>
-      <p>同左，新建的卡下面留着那行“↵ 存　Tab 存下，再建一拍　Esc 不建”。</p>
-    </div>
-    <div class="opt" data-nbdev-option="now">
-      <h3>现版</h3>
-      <img class="shot" src="r25/why-now.webp" alt="现版：为什么那一格是一个小输入框，偏在线的上方靠近后果，写着地图上圈的正是那栋楼">
-      <img class="shot" src="r25/new-now.webp" alt="现版：新卡写着开学第一天，他在走廊，卡里一行小字写父母强行给他安排学校上学的后果">
-    </div>
-  </div>
-</section>
-
-<section data-nbdev-question="r25-theme" data-nbdev-type="single" data-nbdev-label="纸色画布与配色要不要另开主题 Task">
-  <h2>自由设计版的纸色画布、实心白浮层与墨水蓝，要不要另开主题 Task 比一比？</h2>
-  <p class="rec"><strong>推荐先不动主题。</strong>这几样是主题变量，一改全应用都变（对照数过，影响 20 到 582 个文件）；它的灰字对比度约 2:1 到 3.3:1，达不到 nbook 定的 4.5:1。表单好看的大头在分区和零件，不在配色。故事文字用宋体不算这一条：nbook 已经有展示字体，草稿没套上，直接改。</p>
-  <div class="opts">
-    <div class="opt" data-nbdev-option="keep"><h3>不动主题</h3><p>表单照自由设计的分区与零件改，颜色、底色、浮层的玻璃质感照 nbook。</p></div>
-    <div class="opt" data-nbdev-option="trial"><h3>另开主题 Task</h3><p>挑几个页面，把纸色画布、实心白浮层、墨水蓝与灰阶在 nbook 上并排比过再定。</p></div>
-  </div>
-</section>
-
-<section data-nbdev-question="r25-lib" data-nbdev-type="multi" data-nbdev-label="组件库要改哪几样" data-nbdev-recommend="popover-parts,suggest-rows,select-inline,kbd,btn-disabled,tag-radius,tag-color,panel-header,status-text">
-  <h2>组件库要改哪几样？</h2>
-  <p class="rec"><strong>推荐除最后一项都改。</strong>这些是照自由设计逐项对 nb-ui 找出来、现版画不出来的；选中的在 nb-ui 的 Work 下逐个开 Task，改完并进草稿再照新样子改表单。</p>
-  <table>
-    <tr><th>改什么</th><th>为什么</th><th>影响</th></tr>
-    <tr data-nbdev-option="popover-parts" data-nbdev-label="Popover 加头、身、脚"><td><code>Popover</code> 加头、身、脚：标题与概况、脚左的次要入口、右对齐的按钮；小尖先出验证稿</td><td>小浮层现在只有一个固定内边距的盒子，头脚都得手写</td><td>43 个文件，只加不改</td></tr>
-    <tr data-nbdev-option="suggest-rows" data-nbdev-label="SuggestionMenu 的行加结构"><td><code>SuggestionMenu</code> 的行加第二行、当前行的键帽、行内插槽</td><td>时间栏的候选画不出来，现版只好写成在流里展开的一块</td><td>9 个文件，只加不改</td></tr>
-    <tr data-nbdev-option="select-inline" data-nbdev-label="Select 加行内外观"><td><code>Select</code> 加没有外框的行内外观</td><td>“之后 ▾「培养舱里的陈屿」”要把小选择嵌进一格字段里</td><td>77 个文件，只加不改</td></tr>
-    <tr data-nbdev-option="kbd" data-nbdev-label="Kbd 跟随按钮颜色"><td><code>Kbd</code> 跟着所在按钮的颜色；<code>Button</code> 带按键位</td><td>键帽放进主按钮是一块亮白</td><td>4 个文件</td></tr>
-    <tr data-nbdev-option="btn-disabled" data-nbdev-label="禁用的主按钮改中性灰"><td>禁用的主按钮改成中性灰底</td><td>现在所有按钮禁用都是 40% 透明，主按钮成了浅蓝，看着还能点</td><td>约 125 个文件外观会变，亮暗两个主题都要走一遍</td></tr>
-    <tr data-nbdev-option="tag-radius" data-nbdev-label="标签类小块统一圆角"><td>标签类小块统一圆角（新变量，nbook 取 5 像素）</td><td><code>TagInput</code> 2、<code>Chip</code> 3、<code>Badge</code> 4 到 6 像素，互不相干，22 高的小块读成直角</td><td>6 个文件，圆角差几像素</td></tr>
-    <tr data-nbdev-option="tag-color" data-nbdev-label="Badge、Chip 能给分类色"><td><code>Badge</code>、<code>Chip</code> 能给分类色，<code>Chip</code> 加全圆；<code>TagInput</code> 的项带颜色</td><td>现版标签全是同色灰块，分类色只能覆盖没写进合同的变量</td><td>只加不改</td></tr>
-    <tr data-nbdev-option="panel-header" data-nbdev-label="对象窗口的抬头单独导出"><td>对象窗口的抬头单独导出</td><td>停靠在侧边的面板画不出和浮动窗口一样的窗头</td><td>只加不改</td></tr>
-    <tr data-nbdev-option="status-text" data-nbdev-label="新增行内警示"><td>新增行内警示（图标加状态色字）</td><td>“比前因早”这类一行内的警示没有零件，<code>Banner</code> 又要退役</td><td>新组件</td></tr>
-    <tr data-nbdev-option="seg-neutral" data-nbdev-label="SegmentedControl 选中项加中性档"><td><code>SegmentedControl</code> 选中项加中性档</td><td>浮起的白片（raised）选中字是强调色；先用 raised 原样看效果，不够再改</td><td>只加不改</td></tr>
-  </table>
 </section>
 
 <section>
   <h2>直接改（不用答）</h2>
   <table>
     <tr><th>现版的问题</th><th>怎么改</th></tr>
-    <tr><td>小表单全用小号控件，字段 28 高、12 像素</td><td>换回常规档：32 高、14 像素</td></tr>
-    <tr><td>合成一场把框里的三拍又列一遍，白占约 70 像素高</td><td>头上一行概况：3 拍 · 第 66 天 · 林鸢</td></tr>
-    <tr><td>浮层开在虚线框左边，盖住上一拍</td><td>往不挡对象的方向开</td></tr>
-    <tr><td>故事文字（一句话、场名、章名、描述、原话）和界面文字同一种字</td><td>用 nbook 已有的展示字体（宋体）</td></tr>
-    <tr><td>两栏字段是手写网格、手调上边距对齐</td><td>用 <code>Field</code> 的标签在左，标签列 64 像素</td></tr>
-    <tr><td>时间说法的原话用了斜体</td><td>中文不用斜体，用记号块区分</td></tr>
-    <tr><td>打开编辑面板时一句话自动套一圈蓝框</td><td>打开不抢焦点，点了才变输入框</td></tr>
-    <tr><td>分段控件的选中项是满蓝</td><td>用浮起的白片（raised）</td></tr>
-    <tr><td>自由设计在卷名下面写了红字“写个卷名”</td><td>不采纳：规范不让在字段下面插红字；卷名空着时“建这一卷”禁用就够</td></tr>
-    <tr><td><code>Badge</code> 的高度不是整数像素</td><td>不改：差不到 0.1 像素</td></tr>
+    <tr><td>章号条在画布顶上</td><td>照因果网的全书轨贴底边，同样高、同样的视野框；纵排贴右边；窄屏收成一条细轨，悬停或 <code>F6</code> 到它时展开</td></tr>
+    <tr><td>底部因果浮条和章号条抢底边</td><td>浮条放在章号条上面一条</td></tr>
+    <tr><td>“当前”那一章一直套着蓝框，和选中撞色</td><td>当前章只加深边线，点章头才是选中的样子</td></tr>
+    <tr><td>上一段用了主题里没有的几个样式变量，部分过渡和圆角没生效</td><td>换回主题里的变量</td></tr>
   </table>
-  <div class="fig" style="margin-top:16px">
-    <h3>章与卷的表单第十段正在做，定了以后照这里选的做法改；自由设计版是这样（在第 17 章后面新建一章，后面的章号顺延）</h3>
-    <img class="shot" src="r25/chapters-free.webp" alt="章节编排：第一卷雾港、第二卷回声的卷头，五列章；第 18 章是新建的一列，章名输入框写着章名可空，后面的第 19 章章号用强调色标出">
+  <div class="grid3">
+    <div class="fig"><h3>40 章，章号条在底边，浮条在它上面</h3><img class="shot" src="r26/ruler-bottom.webp" alt="章节编排横排，第 14 到 18 章，底部浮条写前因第 10 章、选中第 16 章深夜敲门、后果第 16 章；最底下一条章号条，第一卷 1 到 12、第二卷 13 到 26、第三卷 27 到 40，蓝色视野框框住 14 到 18"></div>
+    <div class="fig"><h3>霜钟录 200 章，按卷画比例尺</h3><img class="shot" src="r26/ruler-long.webp" alt="底部章号条按卷宽画八卷，每卷写起止章，第五卷里有窄的视野框和第 120 到 123 章的字"></div>
+    <div class="fig narrowfig"><h3>590 宽纵排，右边一条细轨</h3><img class="shot" src="r26/ruler-narrow.webp" alt="590 宽纵排的第 16 章，右边贴着一条细轨，中间一小块是视野"></div>
   </div>
 </section>
 
@@ -184,6 +111,9 @@ ol.decided { margin: 0; padding-left: 1.4em; color: var(--muted); }
     <li>不要“段”：主线不切段，也不限同一时间只有一条主线；焦点模式改成“因果”视图，一次画一卷的全部场景、卡片默认展开，卷外前因与后果连到两头的标记；按段视图改成“剧情线”视图，勾一条是单线、两条以上是多道，范围是所勾的线从头到尾；同一条线上相邻的两场只表示先后，前因另接，可以一键确认；当前场景只描边，变暗只在悬停时（12-10）</li>
     <li>同一批场景排两种图：因果图一次一卷、按前因排；剧情线图一次一条线，只画前因、不画轨迹，和别的线之间的前因收成卡片边上的标记；多道画法不要；横轴按因果；不要可折叠的段；剧情线下面可以按顺序排几条子线（上一层仍叫剧情线）（12-10）</li>
     <li>因果图的横轴改成安放：作者排的故事先后，缺省跟讲述走，同一格算同时；时间只显示在卡片与标尺上并用来校对；因只能早于果，排反了标出来不挪卡；世界线视图不动；时间以后接 nb-time（12-11）</li>
+    <li>表单（大到编辑一拍的面板、小到浮层里的一格）先不受组件库限制自由设计，选定后再落到组件；第 25 轮四处照自由设计版，组件库九项改动另开 w00063 t45（12-15）</li>
+    <li>章节编排以第 5 到 16 轮定稿的旧版为主，吸收第十段的讲述卡、补叙与另讲于、写没写、拖动预演、还没讲的拍、章与卷、两个标签联动；选中时别的卡不压暗、不点亮（12-15）</li>
+    <li>章号条照因果网的全书轨放在底边（12-15）</li>
   </ol>
 </section>
 </main>
