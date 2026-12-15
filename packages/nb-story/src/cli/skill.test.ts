@@ -6,10 +6,12 @@ import {afterEach, describe, expect, test} from "bun:test";
 import {chmod, lstat, mkdir, readdir, readFile, rm, symlink, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
+import {skillInstallCases} from "@notnotype/neuro-book-test-support/skill-install-cases";
+import type {SkillInstallSubject} from "@notnotype/neuro-book-test-support/skill-install-cases";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {CLI, runCli} from "../../testing/processes";
-import {SKILL_SOURCE} from "./skill";
+import {installSkill, SKILL_SOURCE, SkillInstallError, skillTarget} from "./skill";
 
 const roots: string[] = [];
 
@@ -41,6 +43,26 @@ async function sameAsPackage(dir: string): Promise<boolean> {
     }
     return true;
 }
+
+/** 与 `nbook integrate` 共用的场景表（两份安装函数是复制关系，行为由这张表守住）。 */
+const subject: SkillInstallSubject = {
+    skillName: "nbstory",
+    source: SKILL_SOURCE,
+    installSkill,
+    skillTarget,
+    failureOf: (error) => {
+        if (!(error instanceof SkillInstallError)) return undefined;
+        return {skill_exists: "exists", skill_target_invalid: "target-invalid", skill_install_failed: "failed"}[error.code] as "exists" | "target-invalid" | "failed";
+    },
+};
+
+describe("skill install 的安装函数（与 nbook integrate 共用的场景表）", () => {
+    for (const scenario of skillInstallCases) {
+        test(scenario.name, async () => {
+            await scenario.run(subject, await tempRoot());
+        });
+    }
+});
 
 describe("skill install", () => {
     test("装进 --dir：第一次装好，再装一次什么都不写", async () => {

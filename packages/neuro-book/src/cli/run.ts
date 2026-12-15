@@ -99,6 +99,17 @@ function program(): Command {
             const {status} = await import("./status");
             await status({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)});
         });
+    nbook
+        .command("integrate")
+        .description("把随应用的 Skill 装进外部 Agent 的 Skill 目录，让 Claude Code、Codex 知道怎样用 nbook 读写作品；不要求应用在运行")
+        .argument("<agent>", "要装给哪个 Agent：claude（~/.claude/skills）或 codex（~/.agents/skills）")
+        .option("--dir <目录>", "装到 <目录>/neuro-book，不按 Agent 的约定位置（相对路径按当前目录解析）")
+        .option("--force", "目标已存在且内容不同时换成随包的内容（目录里多出的文件会被删掉）")
+        .action(async (agent: string, options: {dir?: string; force?: boolean}, command: Command) => {
+            const globals = command.optsWithGlobals<GlobalOptions>();
+            const {integrate} = await import("./integrate");
+            await integrate({output: createOutput(globals.json === true)}, {agent, dir: options.dir, force: options.force === true});
+        });
     const plugin = nbook.command("plugin").description("管理第三方插件：只写登记表，重启服务后生效");
     const pluginContext = (command: Command): PluginContext => {
         const globals = command.optsWithGlobals<GlobalOptions>();
