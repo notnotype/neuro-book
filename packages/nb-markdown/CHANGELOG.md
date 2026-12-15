@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
 ### 不兼容的改动
 
 - 要求 `@notnotype/nb-ui` `^0.5.0`，并新增依赖 `@notnotype/nb-markdown-core`（不带编辑器的原样判据、方言词法与写作字数下沉到那个包）。nb-ui 0.5 把弹窗改了名（`Dialog` 改 `ModalDialog` 等，见 nb-ui 的 `docs/migration-0.5.md`）；本包的组件没有用弹窗，对外的组件名、属性与事件没有因此改动。

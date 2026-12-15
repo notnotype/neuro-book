@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
 ### 不兼容的改动
 
 - 弹窗按“开着时还要不要用页面”分成两种：挡页面的 `ModalDialog` 与不挡页面的 `FloatingWindow`。`Dialog` 改名 `ModalDialog`，`DialogCloseReason` 改名 `ModalDialogCloseReason`，没有保留旧名；表单与工作面板缺省改用 `FloatingWindow`，只关于一处的小改动改用 `Popover`。逐项对照表、换哪种框的判断见[从 nb-ui 0.4 升级到 0.5](docs/migration-0.5.md)。

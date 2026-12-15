@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-15
+
 ### 不兼容的改动
 
 - 会话布局 `SessionLayout` 去掉 `scratch`、`localWrites`，改为三项必填：`own: {roots, except}`（会话的自有目录，只写这里的调用在任何模式与审批模式下都不问）、`autoWrites`（`auto` 审批模式下免问的写入根）、`confirmWrites`（写入总要问的根）。`SessionFiles.classify` 与 `localFiles` 的 `classify` 选项一并删除：原来分类为拒绝的写，由宿主自己的文件服务拒绝（`permission-denied`）；原来的草稿根写进 `own.roots`，原 `localWrites` 写进 `autoWrites`，分类为询问的根写进 `confirmWrites`。

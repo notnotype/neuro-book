@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15
+
 ### 新增
 
 - `./diagnostics`：`DiagnosticsService` 多了 `observe(observer, {replay?})`，登记本机观察者，返回幂等的撤销函数。每条被接受的记录同步交给观察者一份只含统计字段的 `DiagnosticObservation`（`sequence`、`time`、`level`、`event`、`origin`、可选的 `code`，不含消息、数据与错误对象，已冻结）；`replay: true` 时先把内存里还在的记录按同一形状补交一遍，补交与实时可能交到同一条，按 `sequence` 去重。观察者抛错、返回的 Promise reject 都只计数，不写诊断；记录途中又产生的记录不再交付；实例停止中或已关闭时不交付。新增类型 `DiagnosticObservation`、`DiagnosticObserver`、`DiagnosticObserveOptions`。

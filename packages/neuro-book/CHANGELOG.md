@@ -4,6 +4,8 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-15
+
 ### 数据与升级
 
 - 升级后第一次启动会先整理一次状态目录里的旧数据，这一步完成前窗口不会打开；整理的每一步记在状态目录下的 `state-migrations.json`，日志在 `logs/state-migrations.log`。这一版整理一件事：bot 的数据从 `user/bots/` 搬到状态目录下的 `bots/`（bot 记录、主对话日志、记忆与头像一并搬，内容不变）。

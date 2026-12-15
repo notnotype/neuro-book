@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
 ### 新增
 
 - 首次发布。NeuroBook Markdown 方言的纯 TypeScript 底座，从 `@notnotype/nb-markdown` 里不依赖编辑器的部分下沉而来，供编辑器包、世界引擎、桌面应用与官方小说站共用同一份判据、写作字数算法与词法规则。

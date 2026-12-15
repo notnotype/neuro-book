@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-15
+
 ### 不兼容的改动
 
 - 要求 `@notnotype/nb-ui` `^0.5.0`，并新增依赖 `@notnotype/nb-layout`（消息视图的分栏用它）。nb-ui 0.5 把弹窗改了名、分成挡页面的 `ModalDialog` 与不挡页面的 `FloatingWindow`（升级见 nb-ui 的 `docs/migration-0.5.md`）；本包对外的组件名、属性与事件没有因此改名，但 `AgentModelCatalog`、上下文详情与分支树改画成 `FloatingWindow`，开着时页面仍可操作，点窗口外面不再关闭，见“改动”。
