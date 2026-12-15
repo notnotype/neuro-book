@@ -104,6 +104,8 @@ export interface ShellOptions {
      * 放桌面锁之前等它结束：下一个壳取到锁时，旧壳不会还有一次删、建在做。
      */
     readonly shortcuts?: {close(deadlineMs: number): Promise<void>};
+    /** “在终端里使用 nbook”的同步（输出 41，`terminal-command.ts`）：给的条件同 `shortcuts`，另要求正式标识；收尾的规则相同。 */
+    readonly terminalCommand?: {close(deadlineMs: number): Promise<void>};
     /**
      * 启动时系统交来的外部链接（Windows 的启动参数，`linkFromArgv`），没有为 null。取到桌面锁就交给协调器；锁在别的壳手里就
      * 经 `open-link` 转交，转交前一直留着，包括等对方关闭、等对方停止的几轮（输出 3）。
@@ -111,7 +113,7 @@ export interface ShellOptions {
     readonly initialLink?: string | null;
 }
 
-/** 停止时桌面快捷方式在做的那一次至多等多久（输出 33）。 */
+/** 停止时桌面快捷方式与“终端里的 nbook”在做的那一次至多各等多久（输出 33、41）。 */
 const SHORTCUT_DEADLINE_MS = 5_000;
 
 /** 托盘退出的进行状态：取工作中，或“有工作在跑”对话框开着。对象本身当作这一次的标识，作废时换掉。 */
@@ -146,6 +148,8 @@ export class DesktopShell {
     /** 启动作废（启动中关掉了最后一个窗口，输出 23）或已开始退出。 */
     #finishing = false;
     #shortcutsClosed: Promise<void> | null = null;
+    /** 这次启动本来要换上、但终端里的 `nbook` 在用安装：控制器进入运行中后通知（desktop-update 输出 12）。值是版本。 */
+    #deferredByTerminal: string | undefined;
     /** 取到桌面锁之后为真：从此退出请求一律交给协调器询问（`acceptsQuit`）。 */
     #locked = false;
     /** 在用这份安装的登记（共享锁）；放桌面锁之后才放。 */
@@ -471,6 +475,9 @@ export class DesktopShell {
                 // 启动中关掉了启动页（输出 23）：这次启动已作废，还没交给更新器的就不再交。
                 cancelled: () => this.#finishing,
                 onApplying: (version) => this.#options.ports.startupView({kind: "updating", version}),
+                onDeferredByTerminal: (version) => {
+                    this.#deferredByTerminal = version;
+                },
                 report: this.#options.report,
             });
             this.#updateStartupStep = applying;
@@ -516,6 +523,7 @@ export class DesktopShell {
             clock: this.#options.clock,
             onHint: (current, endPrevious) => this.#coordinator.setUpdateHint(current, endPrevious),
             openDownloadPage: updates.openDownloadPage,
+            ...(this.#deferredByTerminal === undefined ? {} : {deferredByTerminal: this.#deferredByTerminal}),
             report: this.#options.report,
         });
     }
@@ -715,10 +723,16 @@ export class DesktopShell {
         this.#exit(code);
     }
 
-    /** 封住快捷方式的同步、等在做的那一次（有截止）；几条停止的路共用一次。 */
+    /** 封住快捷方式与“终端里的 nbook”的同步、等在做的那一次（有截止）；几条停止的路共用一次。 */
     #closeShortcuts(): Promise<void> {
-        this.#shortcutsClosed ??= this.#options.shortcuts?.close(SHORTCUT_DEADLINE_MS) ?? Promise.resolve();
+        this.#shortcutsClosed ??= Promise.all([this.#options.shortcuts?.close(SHORTCUT_DEADLINE_MS), this.#options.terminalCommand?.close(SHORTCUT_DEADLINE_MS)]).then(() => undefined);
         return this.#shortcutsClosed;
+    }
+
+    /** 把 `nbook` 放上 PATH 没成功：在第一个就绪的产品窗口发一条工作台通知（输出 41“失败的反馈”）；调用方保证每次运行至多一次。 */
+    noticeTerminalCommandFailed(reason: string, directory: string): void {
+        // 页面一侧的消息合同限 1000 个字符，超出的整条会被丢掉；PowerShell 的 stderr 可能很长，这里截断。
+        this.#coordinator.deliverNotice({kind: "terminal-command-failed", reason: reason.slice(0, 900), directory: directory.slice(0, 900)});
     }
 
     #exit(code: number): void {
