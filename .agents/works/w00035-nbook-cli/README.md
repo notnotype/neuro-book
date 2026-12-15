@@ -3,7 +3,7 @@ schema: nbook.work/v1
 workId: w00035-nbook-cli
 issueId: null
 status: active
-updated: 2026-10-30
+updated: 2026-12-15
 ---
 
 # nbook 命令行：作品管理、服务形态与给 Agent 用的子命令
@@ -31,11 +31,26 @@ updated: 2026-10-30
 - `nbook plugin` 里把单个 Skill 自动包成只含它的插件，供上架市场：[w00038](../w00038-plugin-distribution/README.md) 决定 10（w00032 t25，2026-10-30）。
 - 现有命令行合同：[`runtime.cli`](../../../docs/specs/runtime/cli.md)（`nbook start` 前台运行、插件子命令离线写登记表）。
 
+### 外部 Agent 操作 NeuroBook（开发者 2026-12-15 在 w00043 会话里定）
+
+7. 目标：外部 Agent（Codex、Claude Code 等）能操作 NeuroBook，使用体验尽可能接近 NeuroBook 内部的 Agent。这是本 Work 的主线，作品管理那批子命令是其中一部分。
+8. 路线分两步：先把 `nbook` 命令行做完整，并配一份 Skill 给外部 Agent 用；之后另做一个新插件，提供 MCP 服务端，外部 Agent 经 MCP 连上运行中的 NeuroBook。后者与 [w00036](../w00036-mcp/README.md)（NeuroBook 作为 MCP 客户端去连别的服务）方向相反，不并进那个 Work，开工时另建 Work。
+9. 审批先不做：外部 Agent 经命令行或 MCP 发起的写入，第一版不过 NeuroBook 的审批，记为已知缺口（见下文“已知缺口”）。
+
+### 后续方向（开发者 2026-12-15 提出，未建 Work）
+
+- ADE 方向：NeuroBook 以无头模式调用外部 Agent，外部 Agent 作为一个视图嵌入 NeuroBook。开发者的理由：这样用的是用户自己在本机运行的 Codex、Gemini 等官方客户端，不违反它们订阅的服务条款。开工时另建 Work。
+
+## 已知缺口
+
+- 外部 Agent 的写入没有审批（决定 9）：不弹 NeuroBook 的审批卡，也不按用户在 NeuroBook 里设的审批规则判；只受外部 Agent 自己的审批约束。
+
 ## 要讨论的问题
 
 - 服务形态：`nbook start`（前台，终端拥有服务的寿命）、`nbook serve` 与注册成系统服务的子命令各是什么、哪个负责注册系统服务；与桌面外壳的关系。
 - 子命令连运行中实例的协议（认领套接字上的请求形状）、没有实例时的行为。
 - 命令行与 `nbook.projects` 远程服务的对应，`check` 的贡献点形状。
+- “接近内部 Agent 的体验”具体指什么：命令行是逐个功能写子命令，还是把内部 Agent 的工具清单（`agent.tools`）整体经命令行交出，让命令行、Skill 与以后的 MCP 共用同一套工具；外部调用的作品怎样指定（同没有所属书的会话，每次写 `project`，或启动时绑一本书）；外部调用的写入在历史里记成什么来源。
 
 ## Task
 
