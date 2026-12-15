@@ -219,6 +219,17 @@ export const agentSettings = defineSettings("nbook.agent", {
         group: "subagents",
         order: 40,
     },
+    // 总开关：关掉后外部 Agent 经命令行的工具调用一律得 `external-disabled`（nbook.agent/external 的 `call`）。
+    externalCalls: {
+        schema: Type.Boolean(),
+        default: true,
+        title: agentText("settings.externalCalls.title"),
+        description: agentText("settings.externalCalls.description"),
+        layers: ["user"],
+        section: RUN_GUARDS_SECTION,
+        group: "guards",
+        order: 40,
+    },
     // 模型请求记录：缺省开着并存原始请求体、留 14 天、不记请求头（t30 决定 8 到 10）。
     requestTrace: {
         schema: Type.Boolean(),

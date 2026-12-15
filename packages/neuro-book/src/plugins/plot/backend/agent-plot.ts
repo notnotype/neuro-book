@@ -366,6 +366,8 @@ const plotObjectTool = (
     concurrency: effect === "read" ? "shared" : "exclusive",
     group: "剧情",
     defaultForAll,
+    // 开放给外部 Agent 经命令行调用；写工具靠写入层的请求 id 去重，同一调用号重发不重复写入（nbook.agent/external）。
+    external: true,
 });
 
 const ForeshadowingArgs = Type.Object({
