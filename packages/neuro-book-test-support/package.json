@@ -14,7 +14,8 @@
         "./style-tokens": "./src/style-tokens.ts",
         "./bun-sqlite": "./src/bun-sqlite.ts",
         "./module-exports": "./src/module-exports.ts",
-        "./oauth-upstream": "./src/oauth-upstream.ts"
+        "./oauth-upstream": "./src/oauth-upstream.ts",
+        "./skill-install-cases": "./src/skill-install-cases.ts"
     },
     "scripts": {
         "typecheck": "tsc-native --noEmit -p tsconfig.json --incremental --tsBuildInfoFile node_modules/.cache/tsbuildinfo/tsconfig.tsbuildinfo",

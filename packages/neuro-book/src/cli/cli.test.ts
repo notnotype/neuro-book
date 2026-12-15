@@ -927,6 +927,83 @@ describe("nbook skill init（真实进程）", () => {
     }, 60_000);
 });
 
+describe("nbook integrate（真实进程，cli.md 输出 24、验收 16）", () => {
+    /** 随应用包的 Skill 目录（源码里的那一份，构建出的命令行从旁边复制过的同一个位置读它）。 */
+    const packaged = join(import.meta.dir, "..", "..", "agent-skill", "neuro-book");
+
+    async function sameAsPackaged(directory: string): Promise<boolean> {
+        const files = (await readdir(directory, {recursive: true})).sort();
+        if (JSON.stringify(files) !== JSON.stringify((await readdir(packaged, {recursive: true})).sort())) return false;
+        for (const file of files) {
+            if ((await stat(join(directory, file))).isDirectory()) continue;
+            if (!(await readFile(join(directory, file))).equals(await readFile(join(packaged, file)))) return false;
+        }
+        return true;
+    }
+
+    it("不要实例：缺省装进 $HOME 下 Claude Code 的目录，再装一次 unchanged；codex 装进 ~/.agents/skills；状态根不被碰", async () => {
+        const home = nextRoot();
+        const root = nextRoot();
+
+        const first = await json(["integrate", "claude", "--state-root", root], {HOME: home});
+        const again = await json(["integrate", "claude", "--state-root", root], {HOME: home});
+        const codex = await json(["integrate", "codex", "--state-root", root], {HOME: home});
+
+        expect(first).toMatchObject({exit: 0, result: {ok: true, path: join(home, ".claude", "skills", "neuro-book"), state: "installed"}});
+        expect(again).toMatchObject({exit: 0, result: {ok: true, state: "unchanged"}});
+        expect(codex).toMatchObject({exit: 0, result: {ok: true, path: join(home, ".agents", "skills", "neuro-book"), state: "installed"}});
+        expect(await sameAsPackaged(join(home, ".claude", "skills", "neuro-book"))).toBe(true);
+        expect(await sameAsPackaged(join(home, ".agents", "skills", "neuro-book"))).toBe(true);
+        expect(await stat(root).then(() => "exists", () => "missing")).toBe("missing");
+    }, 60_000);
+
+    it("文本模式写出装到哪里；目标内容被改过：不带 --force 以 2 退出、码 skill-exists 且不动它，带 --force 得 replaced 并删掉多出的文件", async () => {
+        const dir = nextRoot();
+        const text = await runText(["integrate", "codex", "--dir", dir]);
+        expect(text.exit).toBe(0);
+        expect(text.stdout).toContain(join(dir, "neuro-book"));
+        await writeFile(join(dir, "neuro-book", "SKILL.md"), "我自己改过\n");
+        await writeFile(join(dir, "neuro-book", "notes.md"), "多出来的\n");
+
+        const refused = await json(["integrate", "claude", "--dir", dir]);
+        const forced = await json(["integrate", "claude", "--dir", dir, "--force"]);
+
+        expect(refused).toMatchObject({exit: 2, result: {ok: false, code: "skill-exists"}});
+        expect(forced).toMatchObject({exit: 0, result: {ok: true, state: "replaced"}});
+        expect(await sameAsPackaged(join(dir, "neuro-book"))).toBe(true);
+        expect((await readdir(dir)).sort()).toEqual(["neuro-book"]);
+    }, 60_000);
+
+    it("--dir 的相对路径按当前目录解析", async () => {
+        const cwd = nextRoot();
+        await mkdir(cwd, {recursive: true});
+
+        const result = await json(["integrate", "claude", "--dir", "skills"], {}, {cwd});
+
+        expect(result).toMatchObject({exit: 0, result: {ok: true, path: join(await realpath(cwd), "skills", "neuro-book"), state: "installed"}});
+        expect(await sameAsPackaged(join(cwd, "skills", "neuro-book"))).toBe(true);
+    }, 30_000);
+
+    it("HOME 为空或是相对路径又没给 --dir：以 1 退出、码 skill-install-failed，提示 --dir，不装进当前目录", async () => {
+        const cwd = nextRoot();
+        await mkdir(cwd, {recursive: true});
+
+        for (const home of ["", "relative-home"]) {
+            const result = await json(["integrate", "claude"], {HOME: home}, {cwd});
+            expect(result).toMatchObject({exit: 1, result: {ok: false, code: "skill-install-failed", message: expect.stringContaining("--dir")}});
+        }
+        // Bun 自己会在给它的 HOME 下建 .bun 缓存，所以只看有没有装出 Skill 目录。
+        expect((await readdir(cwd, {recursive: true})).filter((path) => path.includes("neuro-book"))).toEqual([]);
+    }, 30_000);
+
+    it("不认识的 Agent 是用法错误：以 2 退出、码 usage，什么都不装", async () => {
+        const dir = nextRoot();
+
+        expect(await json(["integrate", "cursor", "--dir", dir])).toMatchObject({exit: 2, result: {ok: false, code: "usage"}});
+        expect(await stat(dir).then(() => "exists", () => "missing")).toBe("missing");
+    }, 30_000);
+});
+
 describe("nbook plugin install 经假 GitHub（plugin-sources 输出 14 到 17）；outdated、update、pin", () => {
     const [newest] = FAKE_ATOM_TAGS as unknown as [string];
     const servers: FakeGithub[] = [];

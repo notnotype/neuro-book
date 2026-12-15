@@ -12,6 +12,7 @@ import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
 
 import {BUN_ENGINE, PRODUCT_VERSION} from "../src/shared/product";
 
+import {locateAgentSkill} from "../src/cli/integrate";
 import {locateDocsRoot} from "../src/plugins/agent/backend/docs-root";
 import {locateBuiltinStickers} from "../src/plugins/stickers/backend/builtin-root";
 import {locateBuiltinBots} from "../src/plugins/bots/backend/builtin-root";
@@ -60,7 +61,10 @@ describe("应用包", () => {
         // 缺省 bot 的预设文件（docs/specs/bots/bots.md 输出 2、验收 1 的安装包形态）。
         const bots = entries.filter((name) => name.startsWith("package/bots/"));
         expect(bots.sort()).toEqual(["package/bots/general/avatar.webp", "package/bots/general/persona.md", "package/bots/lyra/avatar.webp", "package/bots/lyra/persona.md"]);
-        expect(entries.filter((name) => !chunks.includes(name) && !docs.includes(name) && !stickers.includes(name) && !bots.includes(name))).toEqual(["LICENSE", "README.md", "THIRD-PARTY-NOTICES.md", "package.json", "server/eval-kernel.js", "server/main.js", "server/nbook.js", "server/project.js", "web/assets/codicon-abc123.ttf", "web/index.html"].map((name) => `package/${name}`).sort());
+        // 给外部 Agent 装的 Skill（`nbook integrate`，docs/specs/runtime/cli.md 输出 24）。
+        const skill = entries.filter((name) => name.startsWith("package/agent-skill/"));
+        expect(skill).toEqual(["package/agent-skill/neuro-book/SKILL.md", "package/agent-skill/neuro-book/references/cli.md"]);
+        expect(entries.filter((name) => !chunks.includes(name) && !docs.includes(name) && !stickers.includes(name) && !bots.includes(name) && !skill.includes(name))).toEqual(["LICENSE", "README.md", "THIRD-PARTY-NOTICES.md", "package.json", "server/eval-kernel.js", "server/main.js", "server/nbook.js", "server/project.js", "web/assets/codicon-abc123.ttf", "web/index.html"].map((name) => `package/${name}`).sort());
 
         const manifest = JSON.parse(await readFile(join(out, "package.json"), "utf8")) as Record<string, unknown>;
         expect(manifest).toMatchObject({name: APP_NAME, version: PRODUCT_VERSION, bin: {nbook: "./server/nbook.js"}, engines: {bun: BUN_ENGINE}, license: "AGPL-3.0-only", publishConfig: {access: "public"}});
@@ -96,6 +100,13 @@ describe("应用包", () => {
         expect(botsRoot).toBe(join(unpacked, "package", "bots"));
         expect(await readFile(join(botsRoot as string, "lyra", "persona.md"), "utf8")).toContain("星璃");
         expect((await stat(join(botsRoot as string, "lyra", "avatar.webp"))).size).toBeGreaterThan(0);
+
+        // 装好的包里 `nbook integrate` 找得到随包的 Skill，并装得出与包里一致的内容（起点是 `server/`，与命令行实际所在位置相同）。
+        const skillRoot = locateAgentSkill(join(unpacked, "package", "server"));
+        expect(skillRoot).toBe(join(unpacked, "package", "agent-skill", "neuro-book"));
+        const integrated = Bun.spawnSync(["bun", join(unpacked, "package", "server", "nbook.js"), "integrate", "claude", "--dir", join(tmp, "integrated"), "--json"]);
+        expect(JSON.parse(integrated.stdout.toString())).toEqual({ok: true, path: join(tmp, "integrated", "neuro-book"), state: "installed"});
+        expect(await readFile(join(tmp, "integrated", "neuro-book", "SKILL.md"), "utf8")).toBe(await readFile(join(skillRoot as string, "SKILL.md"), "utf8"));
 
         // 再打一次：上次生成的目录清掉重建。
         expect((await packApp({webRoot: web, outDir: out})).tarball).toBe(tarball);

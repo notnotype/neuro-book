@@ -3,10 +3,11 @@
  * `plugin-sdk/dev.test.ts`（`nbooke dev` 经 PATH 上的 `nbook` 工作）共用这一步。只由测试使用。
  */
 
-import {mkdir, symlink, writeFile} from "node:fs/promises";
+import {cp, mkdir, symlink, writeFile} from "node:fs/promises";
 import {join, resolve} from "node:path";
 
 import {SERVER_EXTERNALS} from "../../../scripts/pack-app";
+import {AGENT_SKILL_DIRECTORY} from "../integrate";
 
 const PACKAGE_ROOT = resolve(import.meta.dir, "..", "..", "..");
 
@@ -28,6 +29,9 @@ export async function buildCli(root: string): Promise<BuiltCli> {
     }
     // OMP 不打进 bundle，装包时由 npm 装（scripts/pack-app.ts 的 SERVER_EXTERNALS）：把本仓库的 node_modules 链到应用旁边，相当于装过。
     await symlink(resolve(PACKAGE_ROOT, "../../node_modules"), join(root, "app", "node_modules"), "dir");
+    // 随包的资源按“往上第一个有 package.json 的目录”找（backend/package-root.ts）：给 app/ 一个，再放上 `nbook integrate` 要装的 Skill。
+    await writeFile(join(root, "app", "package.json"), JSON.stringify({name: "nbook-test-app", type: "module"}));
+    await cp(join(PACKAGE_ROOT, ...AGENT_SKILL_DIRECTORY), join(root, "app", ...AGENT_SKILL_DIRECTORY), {recursive: true});
     const web = join(root, "app", "web");
     await mkdir(web, {recursive: true});
     await writeFile(join(web, "index.html"), "<!doctype html><title>nbook test</title>");
