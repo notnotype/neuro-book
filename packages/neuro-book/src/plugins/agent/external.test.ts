@@ -171,13 +171,12 @@ describe("外部会话的开法", () => {
         expect(ids.size).toBe(3);
     });
 
-    test("会话头标着外部 Profile 与归属，Profile 没有工具", async () => {
+    test("会话头标着外部 Profile 与归属，Profile 在目录里可用", async () => {
         const w = await world();
         const {session} = await opened(w);
         const header = await w.service.header(session);
         expect(header).toMatchObject({ok: true, value: {profile: EXTERNAL_PROFILE, owner: {plugin: "nbook.agent", id: session}}});
-        const profile = w.service.profiles().find((entry) => entry.id === EXTERNAL_PROFILE);
-        expect(profile?.tools ?? []).toEqual([]);
+        expect(w.service.profiles().find((entry) => entry.key === EXTERNAL_PROFILE)).toMatchObject({status: "ok"});
     });
 
     test("二十个并发的 open 同一个目录：同一个会话，只有一个 created", async () => {
