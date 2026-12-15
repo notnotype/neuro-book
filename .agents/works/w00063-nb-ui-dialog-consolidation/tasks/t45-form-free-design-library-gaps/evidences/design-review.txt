@@ -1,0 +1,158 @@
+w00063 t45 设计审查（只读，前端 Sonnet）
+范围：plan.md 与 README 十一项；逐条核实后追加，最后给汇总。位置行号以 master 当前文件为准。
+
+[F1] 重要 | 机制/调用方 | controls/Button.vue:114-117（plan 第 5 项“loading 外的 disabled 才变灰”）
+现象：计划把“进行中”定义为 loading，只有 `disabled && !loading` 才变中性灰。但仓库里的主按钮大量用 `disabled` 表达进行中，不带 loading。
+  - DialogSurface.vue:253：默认页脚确认按钮 `variant="primary" :disabled="props.busy || props.confirmDisabled === true"`，即所有走默认页脚的对话框/窗口，一提交（busy）确认键就由主色变灰。
+  - 另有 WorkbenchViewFrame.vue:85/90/94、AddProviderDialog.vue:241、FeedbackWindow.vue:376（`session.submitting`）、SettingsSaveBar.vue:46、SettingsPage.vue:402（文字都换成“保存中…”）、GraphImport.vue:78（“导入中…”）、AdminModerationPage.vue:251（danger）、ImportConflictDialog.vue:62 等。粗数 `<Button … :disabled="…busy|saving|submitting|pending|running…">` 在 packages（排除 legacy 与 node_modules）共 114 处，其中 variant primary/danger 的 grep 命中 20 行（截断到 head -20，实际更多）。
+为什么是问题：计划自己的理由（“加载中是进行中，变灰会让人以为被禁用”）对这些调用方不成立：点“保存”后按钮变灰并写“保存中…”，与“前提不满足的禁用”无法区分；而 DialogSurface 里取消键同时禁用（40% 透明）、确认键反而是更亮的中性灰。待确认清单那条“加载中的主按钮仍是淡化的主色”只覆盖 `loading` 属性，没覆盖这批。
+如何核实：`grep -rnE "<Button[^>]*:disabled=\"[^\"]*(busy|saving|submitting|pending|running)" packages --include=*.vue --exclude-dir=node_modules --exclude-dir=neuro-book-legacy`（114 行）。
+建议改法：二选一并写进 plan：(a) DialogSurface 把 busy 改成 `:loading`（确认键）+ 其余调用方迁移——范围大；(b) 第 5 项不按“是否 loading”区分，而是把“禁用主按钮的外观”做成不抢眼的统一画法（见 F2），使 busy 时变化可接受。至少 plan 要列出“用 disabled 表达进行中”的调用方清单并把 DialogSurface 的确认键改成 loading（该文件在 nb-ui 内，一处改动）。
+
+[F2] 重要 | 设计/外观 | controls/Button.vue、Button.md:71；plan 第 5 项与待确认清单第二条
+现象：中性底（`--text-main` 8%）+ 字 `--text-muted` + 不降透明度。按 nbook 配色实算（对 --bg-panel 叠 8% --text-main）：
+  - 禁用主按钮的字对底对比度：暗 4.51:1、亮 5.13:1。
+  - 对照：现在禁用的次按钮（40% 透明）字对底只有 2.93（暗）/2.32（亮）；启用的次按钮是 8% 底 + --text-main 字，9.57 / 14.15；`subtle` 启用是 5% 底 + --text-secondary。
+为什么是问题：禁用的主按钮会比禁用的次按钮更清晰、几乎和启用的次按钮（同样 8% 灰底）一个样，只差字色从 main 换成 muted。典型页脚 [取消 次按钮 启用][保存 主按钮 禁用] 变成两块几乎一样的灰块；“不像能点”这个目的没达到，只是“不再像蓝色”。同时与全库其它禁用件（IconButton、Switch、ToggleGroup、Tree、Menubar 全是 `disabled:opacity-40`）不一致，Button.md:71 与 test 里 `disabled:hover:bg-transparent` 一类约定还写着“降低透明度”。
+如何核实：用上面的色值算（node 一次 20 行脚本即可）；在 Lab 把 [取消][保存(禁用)] 并排截亮暗图。
+建议改法：让禁用的主/危险按钮落到“禁用的次按钮”那个外观（secondary 的类 + 现有的 opacity-40），这样只有一种禁用外观，对比度不会反超启用的次按钮；或保留中性底但同时降透明度。plan 里补一句判断依据和这个对比实验。
+
+[F3] 重要 | 实现遗漏 | controls/Button.vue:96-106、117
+现象：plan 只说“不用 40% 透明、改中性底、字 muted、无阴影”，没提这几条会让它落空：
+  1. primary（落在 variantClass 的最后一个 return）与 danger 的 `hover:bg-[…86%…]`、`hover:shadow-[…]` 没有 `disabled:` 守卫。原生禁用按钮在 Chrome 里仍匹配 :hover，`hover:bg` 特异度 (0,2,0) 高于基础底色类，悬停时中性灰会被盖回深蓝/深红。现在被 `opacity-40` 遮住，没人发现。要加 `disabled:hover:bg-…`（或整个按分支重写，不要拼两个 bg 类）。
+  2. 静态类串里 `disabled:opacity-40` 与 `aria-disabled:opacity-40` 是全变体共用的；plan 的“用 `props.disabled && !props.loading` 算一个类”只在加类，必须同时把这两个 opacity 从静态串里去掉再按条件加回（loading 的主按钮仍要 40%），否则中性底又被叠一层透明。
+  3. 文字色 `text-[var(--text-inverse)]` 同在 variantClass 里，要整支分流，不能追加覆盖类（Tailwind 按生成顺序而非类名顺序，追加的 text-muted 不一定赢）。
+  4. 链接形态（`as` 非 button）没有原生 disabled，`aria-disabled` 路径靠 `props.disabled` 算，同一个分流要在两路都生效；`disabled && loading` 同时为真的组合（SceneImageSlot.vue:69、OAuthConsentPage.vue:277 就这样写）按 plan 走“loading 优先”，需要在单测里写死。
+如何核实：读 Button.vue 117 行与 variantClass；Chrome 里 `button:disabled:hover` 匹配。
+建议改法：把 variantClass 拆成 `enabledClass` 与 `inactiveClass(variant)`，disabled 的 primary/danger 返回一整串（含 `hover:bg` 同值），其余走原路；单测按“类名不含 `hover:bg-[…accent…]`”断言不够，用 Lab/e2e 量悬停后的 computed background。
+
+[F4] 重要 | 抽取回归 | feedback/DialogSurface.vue:143-160、319-337；plan 第 8 项“自带缺省留白 padding-inline: var(--nb-dialog-pad-inline, calc(--panel-p + --space-4))”
+现象：plan 让 ObjectHeader 始终自带左右留白。但现在对象抬头的 `padding-inline` 只在 `flush` 时才有（`.nb-dialog__header--object.is-flush > *`，332 行）；不 flush 时（`kind` 非空、`flush` 缺省 false，FloatingWindow.vue:95 缺省就是 false，且 DialogSurface.vue:131 的 `nb-dialog--object` 类只在 flush 时才加）抬头的左右边靠面板自己的 padding，计划抽出后的组件在这种情况下会再叠一层 `--panel-p + --space-4`（约 32px）。另外 `--nb-dialog-pad-inline` 在 DialogSurface 里只有 `.nb-dialog--object` 与宿主写它时才有值，非 flush 时没有，回退值就会生效。
+为什么是问题：非 flush 的对象窗口抬头整体内缩 32px，改前改后“逐像素对照”若只用 flush 场景（Lab 的 FloatingWindowFixture 与 FloatingWindow.test.ts:80 的 `mountObjectWindow` 都是 flush:true）会漏掉。窄框（`nb-dialog--object-narrow`，取 `--panel-p`）的回退值也只有宽的一档，放进 Splitter 面板时没法选窄档。
+如何核实：读 DialogSurface.vue:131、327-337；FloatingWindow.test.ts:80 全部对象窗口用例都 flush:true，没有一条覆盖 kind + 非 flush。
+建议改法：ObjectHeader 加 `inset?: boolean`（或 `flush`）属性：给了才写 padding-inline 与上下的 `padding-block: var(--space-4)`；DialogSurface 传 `props.flush === true`；窄档由宿主写 `--nb-dialog-pad-inline`。并补一条“kind + 非 flush”的用例与截图。
+
+[F5] 重要 | 接口遗漏 | 同上（plan 第 8 项的属性清单：kind、draggable、closable、closeLabel、header-extra/heading/subheading、close）
+现象：现在 `<header>` 根元素身兼多职，plan 的接口没有一一接住：
+  1. `DialogTitle class="sr-only"`（读屏标题，DialogSurface.vue:148）是 reka 的 DialogTitle，要求在 DialogRoot 里（FloatingWindow.test.ts:105-110 还断言 `aria-labelledby` 指向它）。ObjectHeader 不能带它，否则在 Splitter 面板里（没有 DialogRoot）会因缺注入失败；要明写“DialogTitle 留在 DialogSurface”，且 DialogSurface 的 `title`/`titleText` 不再进抬头。
+  2. 关闭按钮 `:disabled="props.busy"`（153 行）：ObjectHeader 的属性里没有“关闭禁用”，busy 时关闭键会照样可点。要加 `closeDisabled`。
+  3. 拖动：窗口拖动靠 `useFloatingWindow.ts:152` 的 `target.closest("[data-dialog-drag]")`，标记在 `<header>` 根上（`:data-dialog-drag="props.window ? '' : undefined"`），不是 `cursor-move`。plan 把 `draggable` 说成“拖动条显示 move 光标”，抽出后若 `draggable` 只管光标，窗口拖动就丢了；要写明它同时在根上写 `data-dialog-drag`。另外 `draggable` 与 HTML 全局属性同名，在 Vue 里容易被当成原生 `draggable`（也会进 `HTMLAttributes`），建议改叫 `dragHandle`。
+  4. 根上的 `headerClass`、`boxShadow`（滚动后的分隔线，依赖 DialogSurface 自己的 `scrolledFromTop` 状态）、`is-flush`、`data-dialog-object-header` 都得经 class/style/属性透传；ObjectHeader 单根即可，但 plan 要写明。
+  5. 转发插槽：DialogSurface 里 `v-if="$slots.heading"` 决定是否渲染 heading 行；抽出后 DialogSurface 若写 `<template #heading><slot name="heading"/></template>` 转发，ObjectHeader 里 `$slots.heading` 恒为真，会多画一个空的 heading 与 subheading 行（`margin-top: var(--space-1)`，高度差几个像素）。要用 `<template v-if="$slots.heading" #heading>` 形式转发，或让 ObjectHeader 的插槽判断改成看渲染结果。FloatingWindow.test.ts:116 只测“不给 kind”，没测“给 kind 不给 heading”。
+  6. scoped 样式：`.nb-dialog__header--object.is-flush > *` 这类子选择器要跨到 ObjectHeader 内部；样式整体搬进 ObjectHeader 的 scoped 块，DialogSurface 里只留 `--nb-dialog-pad-inline` 的赋值。
+如何核实：读 DialogSurface.vue:143-160、useFloatingWindow.ts:142-160；FloatingWindow.test.ts:94-117。
+建议改法：在 plan 第 8 项把 ObjectHeader 的接口重写成包含 `closeDisabled`、`dragHandle`（写 `data-dialog-drag`）、`inset`（F4），并写明 DialogTitle 不进来、转发插槽的 v-if 写法；验收映射里加“kind 给 + heading 不给”“busy 时抬头关闭键禁用”两条。
+
+[F6] 重要 | 合同 | popup/Select.vue:213-240（`name`）；reka-ui 2.10.3 Select/SelectRoot.js 的 BubbleSelect；plan 第 10 项
+现象：reka 在 `isFormControl && name` 时渲染一个隐藏的原生 `<select>`，选项取自所有 SelectItem 的 `value`（SelectRoot.js 里 `renderList(Array.from(optionsSet.value) …)`）。封装层把 `""` 映射成哨兵再交给 reka，则表单提交（FormData）的值是哨兵串，不是 `""`。plan 只写“选回来时映回 `""`”（change 事件那一侧），没有处理 `name` 路径；`.md` 里 `name` 的合同是“原生 name”（Select.md:55），无调用方传 `name`（grep 无命中）但属于已写合同。BubbleSelect 的 `handleInput`（自动填充）也会拿到哨兵值再 `onValueChange`，需映射回来。
+`required`：隐藏 select 的值是哨兵，原生必填校验“有值”，所以带 `""` 选项的 required Select 永远通过。这是合理的，但 plan 与 `.md` 没写。
+如何核实：读 node_modules/reka-ui/dist/Select/SelectRoot.js 130-175、BubbleSelect.js；在 happy-dom/真实浏览器 `new FormData(form).get(name)`。
+建议改法：映射在封装层统一做：传给 SelectRoot 的 `name` 去掉（`:name="undefined"`），封装层自己在 `isFormControl`（或有 `name`）时渲染一个 `<input type="hidden" :name :value="props.modelValue">`；或者明确 `.md` 写“带空值选项时 `name` 提交的是保留串”，二选一并在用例里断言 FormData 的值。
+
+[F7] 建议 | 范围/事实 | plan 第 10 项“没有调用方在用”与“t54 第十一段只好在业务里用 `__none__` 绕”
+现象：查实：给 nb-ui `Select` 的选项里确实没有 `value: ""` 的调用方（我在 `<Select` 文件中找 `value: ""`、`value=""` 无命中；`RolesPage.vue:60`、nb-story `RecordsTable.vue:22` 等 `value: ""` 的调用方用的是 SearchSelect、SegmentedControl，不是 Select）。但绕法不止 t54：`const NONE = "__none__"` 已在 plot 插件的 9 个文件（DecisionPopover、KnowingCellPopover、ForeshadowPopover、SecretsPage、DecisionsPage、LedgerPage、BeatEditorPopover、LocalCausalPane 等）与 `nb-site-novels-web/ImportDialog.vue:64,91` 里出现，`RolesPage.vue:78` 用 `__follow__`。
+为什么是问题：(1) 库的哨兵若取 `__none__` 会与这些业务值撞名，plan 只说“取不会被业务值用到的串”，没点名；(2) 库做了空串支持而这十几处不迁，等于把“为什么这里还写 `__none__`”留给后来的人，应在 Task 里记一条 followup 或顺手迁（每处约两行）。
+如何核实：`grep -rn '"__none__"' packages --include=*.vue --include=*.ts --exclude-dir=node_modules --exclude-dir=neuro-book-legacy --exclude-dir=dist`。
+建议改法：哨兵取带库名前缀且不可能是用户输入的串（如 `__nb-ui:empty__`），在 `.md` 写“保留，选项值不得等于它”并让封装层遇到时 console.error；Task 记录里登一条“业务里的 `__none__` 可迁”的 followup。
+
+[F8] 重要 | 接口缺口 | popup/Select.vue:145-150、plan 第 3 项 `variant="inline"`
+现象：浮层宽度写死 `width/minWidth: var(--reka-select-trigger-width)`（popoverStyle，145-148 行）。inline 触发器是嵌在字段里的一小格（“之后 ▾”，几十像素宽），下拉列表也被夹成这么窄，选项名截断、description（MenuRow）与勾选列放不下。
+另：`inline` 要去掉的东西不止外框：现在触发器的聚焦环、悬停边、打开态都来自 `.nb-ui-control`（styles.css:100-117，`data-state="open"` 也在里面），出错态 `nb-ui-control-invalid` 也挂在它上面；plan 写“聚焦环保留”“铺 8% 悬停”但没说用什么类、`invalid`/`readonly`/`disabled`/`size="touch"`（44px 高与 16px 字号）在 inline 下怎样。`readonly` 还有虚线边、下沉底色。
+如何核实：读 Select.vue:125-130、145-148；styles.css:100-180。
+建议改法：plan 里补：inline 的浮层 `min-width: max(var(--reka-select-trigger-width), 10rem)`（或给 `popoverWidth` 属性）；inline 不挂 `nb-ui-control`，改用 `nb-ui-focus-ring` 并自写打开态底色；`invalid` 在 inline 下只写 `aria-invalid`（外观由外层字段负责），`size` 与 `touch` 在 inline 下忽略并在 `.md` 写明，`readonly` 只去掉箭头；加这几条用例。
+
+[F9] 重要 | 接口/合同 | feedback/Popover.vue:141（静态类 `p-3`）、`contentClass`、styles.css:278-283；plan 第 1 项
+现象：
+  1. 根上的 `p-3` 是静态类，43 个调用方里有传 `contentClass` 改内边距的（实搜：`p-0` 1、`p-3` 1、`p-4` 2、`!p-1` 2）。plan 说“给了头身脚任一个时内容区改成三段、身内边距读本地变量”，没说根上的 `p-3` 与调用方的 `contentClass` 内边距怎么办：根不去掉 `p-3`，头脚的通栏分隔线就缩进 12px；根去掉了，调用方 `contentClass="p-4"` 又会让头脚被推入。要写明：用头脚时根内边距恒为 0、内边距归身，调用方的 `contentClass` 内边距在该模式下不生效（或改用本地变量 `--nb-popover-body-pad` 对外开口）。
+  2. styles.css:278-283 的几何约束：浮层内角由 `--nb-popover-pad` 推出（`.nb-ui-menu-item` 圆角取它），“浮层要改内边距必须同时改这个变量”。头身脚把边距拆成三块后，身里的 `.nb-ui-menu-item` 圆角会和实际留白对不上；plan 的“本地变量”没提这条。
+  3. 可访问名：Popover 的内容是 reka 的 role=dialog，名字只来自 `label`（`aria-label`，141 行 `:aria-label="props.label"`）。新增 `title` 之后，不给 `label` 时应由 `title` 命名（`aria-labelledby` 指向标题元素），plan 没写；否则有了可见标题的浮层读屏仍是无名字对话框。`title` 与 `label` 同时给时的优先关系也要定。
+  4. 焦点顺序：reka 打开时把焦点放进内容里第一个可聚焦元素。`header-extra` 若放按钮，初始焦点会落在头的右侧而不是身里的表单字段。plan 写了“键盘与焦点用例进 e2e”，但没定顺序规则（建议：身优先，用 `onOpenAutoFocus` 或把头脚的 tabindex 排在身后——DOM 顺序头在前，通常要显式处理）。
+如何核实：`grep -rn contentClass packages --include=*.vue`；读 Popover.vue:130-146、styles.css:258-283；reka PopoverContentImpl 的 FocusScope（打开时聚焦第一个可 tab 元素）。
+建议改法：在 plan 第 1 项补上述四点的规则与用例；`title` 用 `useId` 生成标题 id 并写 `aria-labelledby`（`label` 优先）。
+
+[F10] 重要 | 合同 | popup/SuggestionMenu.vue:112-113、183-218、popup/suggestion-menu.ts；plan 第 2 项
+现象：
+  1. 行尾已有四块东西：`hint`（`right` 槽）、`status` 列（有一项带就每行留位，`ml-2 w-4`）、`checked` 勾，plan 又加 `activeHint` 键帽。四者的先后、与 `hint`“放不下时先截它”的收缩规则、`activeHint` 与 `status`/`checked` 同时出现时的位置，plan 都没定，只说“同 status 列的做法”。需要一张行尾布局表（宽度、对齐、谁先被截）。
+  2. “不抢焦点”目前靠 `onSurfaceMousedown`（112-113 行附近）实现：只要点在 `FOCUSABLE` 元素上就放行，不限在 `header` 里。`item-label` 作用域插槽里放按钮、输入框就会让宿主输入处失焦，`row @click` 同时还会触发 select。plan 只写“会抢焦点的行内控件不进行里，合同不变”，但没有任何代码或测试执行这句话。建议把放行范围收窄到 `[data-suggestion-menu-header]` 内，并加一条“行内插槽里的按钮按下不移走焦点”的 e2e/dom 用例（先变异）。
+  3. 读屏：选项 `role="option"` 的名字取自内容。加 `description`、`activeHint`（键帽里的 `↵`）、`item-label` 自定义内容后，名字变成“名称 说明 ↵ 状态”的一长串；MenuRow 的 `descriptionId` 只在 Select 里用来画元素，SuggestionMenu 要给选项写 `aria-describedby`（描述 id 要从 `row.domId` 派生，禁用项 `domId` 是 undefined，得另想）。`activeHint` 应 `aria-hidden`。plan 没提。
+  4. `item-label` 的 `active` 参数在每次 `activeId` 变化（上下键连按、指针移动）时重算所有行的插槽；时间栏候选行含“记号块、引用、结果”较重，高频路径要写明只依赖 `active` 的行才重绘（ui-development-spec 高频操作一节）。
+如何核实：读 SuggestionMenu.vue:112-113（FOCUSABLE）、MenuRow.vue、SuggestionMenu.md:30-34。
+建议改法：plan 第 2 项补行尾布局表、收窄放行范围、`aria-describedby`/`aria-hidden` 规则与对应用例。
+
+[F11] 重要 | 第 11 项做法 | popup/DropdownMenu.vue:98-113、:132-168；node_modules/reka-ui/dist/DismissableLayer/DismissableLayer.js:72-110、Menu/MenuContent.js:121
+现象：plan 把“Esc 关不掉”的可能改法列成“DropdownMenu 关闭后把焦点还给触发器、或 Popover 的 Esc 判断”，方向偏了。读源码可得更具体的候选：
+  - reka 的 Esc 不看焦点在哪，由每个 DismissableLayer 在 document 上监听，只有“最高一层”（`index === layers.size - 1`，DismissableLayer.js:73-75）才处理。
+  - DismissableLayer 的 `present` 缺省 true，MenuContentImpl/PopoverContentImpl 都没传，所以 DropdownMenu 内容在 `Presence` 的离场动画期间（`.nb-ui-popover-motion` 离场，`animation: nb-popover-out var(--motion-fast)`，styles.css:580）仍留在 `layers` 里，且是最高层。
+  - 选完一项→菜单开始离场（约一个 `--motion-fast`）→这段时间里按 Esc，被“正在离场的菜单层”接走（它的 dismiss 对已关闭的菜单是空操作），Popover 那层不是最高层、直接 return：整个事件被吞。动画结束后层才移出，所以表现为“有时关不掉”，且与按键时机相关，Lab 里慢手点不出来。
+  - 附带：减弱动效/`prefers-reduced-motion` 下 `--motion-fast` 仍保留（design-language 说时长令牌只归零带位移的），所以这条不会因此消失。
+  这是推断，没运行；但它给出了确定的复现手法，plan 的“用真实指针与键盘复现”若手速不够会得出“未复现”的错误结论。
+为什么是问题：plan 写“复现不了就记未复现、不改代码”，按人工点击很可能漏掉一个 100 毫秒级的时间窗；结论会错。
+如何核实：Lab 里用脚本在 `click` 选项后立即（同一帧、或 0/50/100/200 ms 延迟）`keyboard.press("Escape")`，各 15 遍统计 Popover 是否关闭；同时读 `document.querySelectorAll` 看是否还有 `[data-state=closed]` 的菜单节点。
+建议改法：plan 第 11 项把复现手法改成“选中后分别延迟 0/50/100/200ms 按 Esc、各重复若干次”；若确认，修在 DropdownMenu：关闭时（`update:open=false`）立刻让该层退出 Esc 栈（给 DropdownMenuContent 传 `:force-mount` 配合自己的离场，或在 `@escape-key-down` 里判断菜单已关就放行不吞：reka 的 `escapeKeyDown` 事件可 `preventDefault`，但它仍是“最高层”，更稳的是离场期间 `layers` 里去掉它，需要上游或 `Presence` 之外自行控制）；改之前先查 reka 上游是否有同类 issue（AGENTS 规则：第三方库行为先查上游）。
+
+[F12] 重要 | 对比度/合同 | display/Badge.vue:31-112、display/Chip.vue:62-80；plan 第 7 项“任意 CSS 颜色、字色 65% 加 35% 正文色、实心取原色”
+现象：Badge 的 65% 混色配方是为六个状态色调出来的（Badge.vue:3-14 注释：65% 状态色往正文色混“在亮色里变深、暗色里变亮，两态都到 4.5:1 以上”）。放开到任意分类色后不成立。按 nbook 配色（亮：panel #fffcf5、正文 #1f1c17；暗：panel #2d2925、正文 #efe9df；底取 12% 色叠 panel）实算：
+  - 柔光/镂空字对底：亮色主题下 黄 #f5c542 3.0、青柠 #a3e635 2.9、薄荷 #7bd88f 3.2、粉 #ff8fb1 3.7、青 #22d3ee 3.3、橙 #ff9f0a 3.6，均低于 4.5；蓝/红/紫/灰 5.0–5.4 才够。暗色主题下全部 ≥5。
+  - 实心：反色字（`--text-inverse`）对原色，亮色主题下 黄 1.6、青柠 1.5、薄荷 1.7、粉 2.1、青 1.8、橙 2.0，蓝 3.6、红 3.3；暗色主题下 蓝 4.6、红 4.9 刚过。而 `Badge` 的缺省 `variant` 就是 `solid`，`<Badge color="…">` 不写 variant 就会得到白字压黄底。
+  - 浅色分类色（t54 自由设计里分类色多为这一类，要看 r24-free 的色板确认）在亮色主题是最常见的组合。
+为什么是问题：plan 只在 InlineNotice 一项写了“保证 4.5:1”，第 7 项把可读性交给调用方，但“分类色必须选对”这种约束只能在 Lab 手挑时发现，换主题（四个主题加分类色）就破。
+如何核实：用 node 按 WCAG 公式算（我已算，脚本在会话里，未入库）；Lab 里放黄、薄荷两个色看。
+建议改法：二选一并写进 `.md`：(a) `color` 只在 `soft`/`outline` 档生效，字色混正文色的比例随色相明度调（或用 `color-mix(in oklch, …)` 压亮度到上限），实心档保持只认 `tone`；(b) 保留实心，但字色不用 `--text-inverse`，按底色亮度在 `--text-main`/`--text-inverse` 中择一（需要实现或 `contrast-color()` 的可用性核查——只有支持时才用，先查，别凭印象）。无论哪个都在 `.md` 写“对比度只对已登记的分类色保证”并给 Lab 一排色板做亮暗对照，加一条单测（解析十来个代表色、断言混色后对比度 ≥4.5）。
+
+[F13] 建议 | 边界 | display/Chip.vue:50-96、form/TagInput.vue:213-254；plan 第 7 项
+现象：
+  1. `Chip` 的悬停底来自 `--nb-chip-bg-hover`（Chip.vue:73 `button.nb-chip:hover`），plan 只写“加 `--nb-chip-*` 同配方”：`color` 档要同时给 `--nb-chip-bg-hover`（12%→20%，同 accent 档）与 `--nb-chip-fg`、`-bg`、`-border`，否则悬停会回落到 neutral 的 14% 灰。
+  2. 颜色字符串非法（拼写错、空串、`"red;position:fixed"` 这类）：写到内联样式的自定义属性里，浏览器不报错；`color-mix(in srgb, <非法> 65%, …)` 在使用处无效，`color`/`background-color` 回落成继承与透明，描边变 currentColor。表现是“无底、字色继承、边框跟字”，不会崩，但 plan 没说。分号等注入由 Vue 的 `style` 绑定走 `setProperty`，不会越出声明，不是安全问题。建议 `.md` 写“颜色非法时按无 `color` 处理”：空串/undefined 不写变量；合法性不在运行时校验（用 `CSS.supports('color', value)` 在 dom 测试环境不可用），写成已知限制即可。
+  3. `TagInput.itemColors?: Record<string,string>`：项是用户可输入的自由文本，用 `itemColors[item]` 取值时，输入 `constructor`、`toString`、`__proto__` 会取到 Object.prototype 上的函数/对象，被当成颜色字符串写进样式。用 `Object.hasOwn(itemColors, item)`（或 Map）取值，并加一条用例。不对象化（项仍是字符串）这个选择合理：`modelValue: string[]` 不动、调用方只在要上色时给映射。
+  4. `TagInput` 的项与 `Chip` 都有 `hover/focus` 的“选中项”样式（TagInput.vue:253 `data-[state=active]:shadow-[…]`），上色后焦点环仍用 `--text-main`/accent 系，不随分类色；plan 无需改但要在 Lab 看一遍。
+如何核实：读上述两个文件的样式段。
+建议改法：补 `--nb-chip-bg-hover`、`Object.hasOwn`、`.md` 写非法颜色的表现。
+
+[F14] 重要 | 令牌 | src/tokens.css:53、themes/*/vars.css、docs/ui-development-spec.md:74；plan 第 6 项
+现象：
+  1. “nbook 取 5 像素”但没写缺省值：`--radius-inline` 的先例是“缺省 3，各主题不覆盖”。四个主题的 `--radius-control` 各不同：editorial 4、nbook 6、aurora 8、macOS 10（`themes/*/vars.css`）。固定 5px 缺省放进 editorial（控件 4px）时标签比按钮还圆，在 macOS（10px）里又偏方。要么缺省写成跟 `--radius-control` 走的式子（例如 `max(var(--radius-inline), calc(var(--radius-control) - 1px))`，nbook 得 5），要么列出四个主题各取多少。“登记”清单还漏了两处：`packages/nb-ui/docs/ui-development-spec.md:74`（圆角消费规则，列了每个令牌的消费者）（`packages/nb-ui/playground` 的 css 只是消费圆角令牌、不枚举，不需要改——更正我先前的判断）；`token-consumption.test.ts` 与圆角无关，不必改。`nbRadiusTokens` 加了之后 `lab-tokens.ts:39` 与 `theme-loader.ts:64` 会自动认，但 `tokens.test.ts` 里要补一条“带缺省值”的断言（现有的是 `--radius-inline: 3px`）。
+  2. TagInput 的项圆角现在是 `max(2px, calc(var(--radius-control) - 4px))`（TagInput.vue:253），这是有意的同心圆角：外框圆角 6px，减去 3px 内边距与 1px 描边得 2px。改成固定的 5px 后，项的圆角（5）比外框的同心值（2）大，项靠外框拐角时露出的缝形状会变；Chip 单独用没有这个问题。要在 Lab 里把 TagInput 带 5px 项的四角放大看，必要时让 TagInput 的外框内边距或项圆角取 `min(var(--radius-tag), …)`。
+如何核实：`grep -n radius packages/nb-ui/themes/*/vars.css`；读 TagInput.vue:211-253。
+建议改法：plan 第 6 项写明缺省值与四个主题的取值，补上述两个文档/演示登记点，并对 TagInput 项的同心关系给结论。
+
+[F15] 建议 | 接口/无障碍 | display/Kbd.vue、controls/Button.vue；plan 第 4 项
+现象：
+  1. `Button` 的 `kbd` 把键名画在按钮末尾，按钮的可访问名取自内容，于是读成“保存 ⌘S”。快捷键应走 `aria-keyshortcuts`，`Kbd` 本身 `aria-hidden`；plan 没提。
+  2. `Kbd` 的 `tone?: "default" | "inherit"`：库里 `tone` 一直是语义色调（Badge/Chip/Select 的 `Tone`），`inherit` 不是语义色调，同名不同义；建议叫 `inherit?: boolean` 或 `variant`。
+  3. `Button` 的尺寸里 `xs` 是 24px 高、`touch` 是 44px：`Kbd size="sm"` 是 16px 高，touch 档键帽无意义（手指没有快捷键），plan 写“按钮末尾画一枚 sm”没区分尺寸；`Button` 的 `loading` 与 `kbd` 同在时，加载图标在左、键帽在右，宽度不变要在 `Button.md` 保持“带图标的按钮进入加载时宽度不变”那条（Button.md:25）。
+  4. 禁用主按钮（第 5 项）里键帽“跟着按钮字色”：14% 的 currentColor 底在 text-muted 上很弱，需在 Lab 看。
+建议改法：补 `aria-keyshortcuts` 与 `aria-hidden`、重命名属性、写尺寸规则。
+
+[F16] 重要 | 契约 | feedback/Banner.md:7（计划退役的理由）；plan 第 9 项 InlineNotice
+现象：Banner 退役的理由是“作为文档流内满宽块随状态条件插拔（`v-if`）会推动下方内容，违反 ui-development-spec 第 3 节第 4 条”，要求改用“预留高度的固定状态槽”。plan 的 InlineNotice 写“单行截断，不推动布局由调用方预留位置”，等于把 Banner 的毛病原样留给调用方：组件本身仍是 `v-if` 出现的一行；调用方忘了预留，“比前因早”的警示一出现就把下面的字段往下推，这正是 t54 草稿里“在流里展开、把下面的字段往下推”的症状。
+另：
+  - `danger` 用 `role="alert"`（照搬 Banner）：表单一边输入一边出现的行内警示是随输入重复触发的，assertive 会打断输入；行内字段级提示通常用 `role="status"` 或不加角色、由 `aria-describedby` 关联到字段。plan 没给 `id` 透传的约定。
+  - 单行截断会把警示文字截掉，需要悬停或 `title` 能看全，或明确“不得超过一行”（写进 `.md`）。
+如何核实：读 Banner.md:7、ui-development-spec 第 3 节第 4 条；对照 DialogSurface 的 `nb-dialog__status`（预留一行的状态槽做法）。
+建议改法：InlineNotice 自带“占位”模式：`visible` 属性控制显隐、高度恒定（透明度过渡，`visibility` 切换），不给 `visible` 时才是 `v-if` 用法；`role` 取 `status`，要 `alert` 的由调用方显式传；透传 `id` 以便字段 `aria-describedby`。
+
+[F17] 重要 | 计划/登记 | plan 切片表、“新组件登记”
+现象：
+  1. 切片顺序：`sdk.test.ts:62-63` 要求 nb-ui 入口里所有 `.vue` 导出都列在 `packages/neuro-book/src/sdk/components.ts`，`:66-70` 又要求公共类型两边逐个对上（`NOT_FOR_PLUGINS` 为空）。plan 把“sdk 清单”只放在 S7（InlineNotice），但 S6（ObjectHeader）也新增导出，S6 提交后 sdk 测试就红；S1、S2、S5 新增的公共类型（`SelectVariant`、`ChipShape`、`InlineNoticeTone`、`ObjectHeaderProps` 等，只要从入口 `export type`）同样要同片更新 `components.ts`。每片一个提交、每片自跑验证，所以要把 sdk 测试放进每个有新导出的片，并把 ObjectHeader 的登记挪到 S6。
+  2. 登记点漏列：`packages/nb-ui/README.md`（逐个列组件，grep `CornerBadge` 命中 136 行）；Lab 登记要改的是 `packages/neuro-book/src/plugins/lab/web/fixtures/nb-ui/feedback.ts`（`defineSubjectFixture<typeof …>` 的类型导入行 6、与 Banner 同处 245-257 行的形式）与 `display.ts`/`controls.ts`；新组件 `.md` 的 frontmatter 能力标签要写，`docs:check` 对受管组件缺 `.md` 会阻断。S7 写了“sdk 清单”但没写 README 与 CHANGELOG 对应条目的归属。
+  3. 文档改动清单里“ui-development-spec.md 与 design-language.md 里说禁用态‘一律 40% 透明’的地方”：我在这两份文档里没有搜到这样的话（grep 禁用、disabled、40% 只有 ui-development-spec.md:79、92、106、246 与 design-language.md:57 等无关处）；实际写着“降低透明度”的是 `Button.md:71`。plan 应改成列 `Button.md:24-26、71` 与 `IconButton.md` 里的禁用描述，而不是不存在的两份文档里的句子。
+  4. 第 5 项“约 125 个调用方只抽样看 Lab 场景”：Lab 抽样看不到 F1 里的 busy 主按钮。需要的是一张“用 disabled 表达进行中”的清单，不是抽样。
+如何核实：`sed -n 55,75p packages/neuro-book/src/sdk/sdk.test.ts`；`grep -rn "40%\|透明" packages/nb-ui/docs/ui-development-spec.md packages/nb-ui/docs/design-language.md | grep 禁用`。
+建议改法：重排 sdk 登记到各片，补 README 与 Lab fixture 文件名，改正文档改动清单。
+
+[F18] 建议 | 第 3 项 | popup/Select.vue:131-146 与同名 .md 的 `size`
+现象：已含在 F8；另一点：`inline` 在 `Field` 里时 `useFieldContext` 的 `id`/`aria-describedby`/`required` 仍生效，但视觉的出错外观由外层字段负责，两者可能重复表达；plan 没有规定谁写 `aria-invalid`。
+建议改法：写进 `.md`：inline 变体照写 `aria-invalid`，不画出错外观。
+
+待确认清单末尾五行（2026-12-15）逐条判断
+1. 第 10 项 Select 空值映射哨兵：可以接受，但要补三件事才算完整：`name`/FormData 的提交值（F6）、哨兵撞名与业务里现有 `__none__`（F7）、“没选”与“选了不限”在 `modelValue` 上不可区分的后果（带 `""` 选项就永远没有占位、`required` 永远满足）写进 `.md`。回退成本“约一小时”基本属实，但加了 `name` 路径后偏低。
+2. 第 5 项禁用态中性底：不认可现写法。`disabled` 在仓库里大量表示进行中（F1，114 处），中性灰对比度反而高于禁用的次按钮、与启用的次按钮几乎同色（F2），且 hover 与透明度叠加漏洞（F3）。回退成本写“一个类名的事”也偏低：要回退的是 variantClass 的分流与 Button.md。建议先按 F2 的改法（禁用主按钮落到次按钮禁用外观）再追认。
+3. 第 6 项 --radius-tag：缺省值与另外三个主题未交代（F14），未定前不宜追认；回退成本“半小时”可信。
+4. 第 1 项小尖先验证：可以接受，plan 里的验证顺序合理；补一条：小尖要在 `side` 四个方向与 `align` 三档下各看一次，接缝只在某些侧出现也算失败。
+5. 第 11 项复现再改：可以接受“复现不了不改”，但复现手法要改成带延时扫描（F11），否则“未复现”这个结论本身不可靠。
+
+----
+有效发现编号（按影响）：重要 F1 F2 F3 F4 F5 F6 F8 F9 F10 F11 F12 F14 F16 F17；建议 F7 F13 F15 F18。
+未发现问题的方面：第 4 项 Kbd 本身的颜色实现（currentColor 混色在 happy-dom/Chrome 都可用）；第 7 项 TagInput 用 `itemColors` 映射而非对象项这个选择（合理，见 F13 第 3 点）；第 8 项 `--panel-p` 在 `src/tokens.css:144` 全局有定义，Splitter 面板里回退值能算出来；`token-consumption.test.ts` 不涉及圆角，不需要改；`Select` 的 `data-value`/`:key` 不受映射影响（映射只发生在交给 reka 的 `value`，`data-value` 仍取业务值，需实现时保持）。
+数量：重要 14、建议 4（共 18 条）；阻断 0。
+[更正] F14 第 1 点：playground 的 css 不需登记，已在原文就地改正。

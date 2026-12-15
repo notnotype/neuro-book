@@ -33,9 +33,9 @@ w00039 t54 的因果网图与章节编排原型里，表单是照现有组件直
 
 ## 当前状态
 
-2026-12-15 新建；同日按 `autonomous-delivery` 写好 [`plan.md`](plan.md)（计划不等开发者确认，要定的点记在 [待确认清单](../../pending-confirmations.md)），开 worktree `.worktree/w00063-t45-form-library-gaps`（分支 `feat/w00063-t45-form-library-gaps`）。下一步计划审查，再按切片实施。
+2026-12-15 新建；同日按 `autonomous-delivery` 写好 [`plan.md`](plan.md)（计划不等开发者确认，要定的点记在 [待确认清单](../../pending-confirmations.md)），开 worktree `.worktree/w00063-t45-form-library-gaps`（分支 `feat/w00063-t45-form-library-gaps`）。计划设计审查（Sonnet，18 条：重要 14、建议 4，证据 [`evidences/design-review.txt`](evidences/design-review.txt)）已处理并改进计划：第 5 项禁用态改成落到次按钮的禁用外观（仓库有 114 处用 `disabled` 表示进行中），第 8 项 `ObjectHeader` 补全接口，第 10 项补 `name` 路径与哨兵前缀，第 11 项复现改成延时扫描，第 6 项给出各主题缺省，新增 `Badge` 缺省 `soft`、`InlineNotice` 的 `visible`、sdk 登记按片。下一步按切片 S1 起实施。
 
 ## 下一步
 
-1. 计划审查（前端，Sonnet）处理后，按 `plan.md` 的切片 S1 到 S11 在 worktree 实施，每项一个提交；前端实现审查派 Sonnet。第 1 项的小尖先在 Lab 出验证稿；第 5、6、8 项改前后在 Lab 截亮暗对照。
+1. 按 `plan.md` 的切片 S1 到 S11 在 worktree 实施，每项一个提交；前端实现审查派 Sonnet。第 1 项的小尖先在 Lab 出验证稿；第 5、6、8 项改前后在 Lab 截亮暗对照。
 2. 合入 master 后告诉 w00039 t54：草稿分支并 master，第十一段照选定的样子改表单。
