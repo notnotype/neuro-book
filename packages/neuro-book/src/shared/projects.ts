@@ -82,6 +82,8 @@ export type ProjectUpdateResult =
 export interface ProjectCreateInput {
     readonly title: string;
     readonly description?: string;
+    /** 主题色 `#rrggbb`（小写）；和书名、简介一起在新建时写进身份文件，不合规按 `invalid-metadata` 拒绝。 */
+    readonly color?: string;
     readonly parent: string;
 }
 

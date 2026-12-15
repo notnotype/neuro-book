@@ -99,6 +99,50 @@ function program(): Command {
             const {status} = await import("./status");
             await status({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)});
         });
+    const project = nbook.command("project").description("作品管理（要求实例在运行）：列出、查看、新建、登记作品；与 NeuroBook 里的 Agent 用同一批工具");
+    const projectContext = async (command: Command) => {
+        const globals = command.optsWithGlobals<GlobalOptions>();
+        return {stateRoot: stateRootOf(globals), output: createOutput(globals.json === true), cwd: process.cwd(), env: process.env};
+    };
+    const callIdText = "调用号（8 到 64 个字母、数字、下划线或连字符）；重发同一次调用时带上同一个，写入不会重复";
+    project
+        .command("list")
+        .description("列出已登记的作品：短名、书名、目录、是否在运行")
+        .option("--call-id <号>", callIdText)
+        .action(async (options: {callId?: string}, command: Command) => {
+            const {projectList} = await import("./project");
+            await projectList(await projectContext(command), options);
+        });
+    project
+        .command("info")
+        .description("查一本作品的身份与作品信息（不会打开它）")
+        .argument("<引用或目录>", "作品的短名或 id，或作品目录（含里面的子目录）")
+        .option("--call-id <号>", callIdText)
+        .action(async (target: string, options: {callId?: string}, command: Command) => {
+            const {projectInfo} = await import("./project");
+            await projectInfo(await projectContext(command), target, options);
+        });
+    project
+        .command("create")
+        .description("新建一本作品：在父目录下按书名建目录、写身份文件并登记；目录已存在得 exists")
+        .argument("<书名>", "书名（目录名由它生成）")
+        .option("--parent <目录>", "放新作品目录的父目录（缺省是用户设置的作品目录）")
+        .option("--description <文字>", "简介")
+        .option("--color <颜色>", "主题色，#rrggbb（小写）")
+        .option("--call-id <号>", callIdText)
+        .action(async (name: string, options: {parent?: string; description?: string; color?: string; callId?: string}, command: Command) => {
+            const {projectCreate} = await import("./project");
+            await projectCreate(await projectContext(command), name, options);
+        });
+    project
+        .command("add")
+        .description("把已有目录登记成作品；同一目录再登记得到同一本")
+        .argument("<目录>", "作品目录")
+        .option("--call-id <号>", callIdText)
+        .action(async (directory: string, options: {callId?: string}, command: Command) => {
+            const {projectAdd} = await import("./project");
+            await projectAdd(await projectContext(command), directory, options);
+        });
     const service = nbook.command("service").description("把 nbook start 注册成用户级系统服务，让它在后台常驻（目前只有 Linux 的 systemd）");
     const serviceContext = async (command: Command) => {
         const globals = command.optsWithGlobals<GlobalOptions>();

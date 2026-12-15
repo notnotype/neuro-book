@@ -16,6 +16,7 @@ import {resolve as resolvePath} from "node:path";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {SessionHeader, ToolImplementation, ToolSessionContext} from "@notnotype/nb-harness/kernel/contracts";
 
+import {findProject} from "nbook/server/projects/find";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {descriptor} from "../../plugin";
@@ -164,12 +165,17 @@ export class ExternalSessions {
         return {ok: true, lease: {session, header: header.header, context, wrapper, release}};
     }
 
-    /** 作品的 id 或短名 → 登记的作品；没有项目服务或查不到为 null。 */
+    /**
+     * 作品的 id、短名或目录路径（含作品里的子目录）→ 登记的作品；没有项目服务、登记表读不出或查不到为 null。找法是 `findProject`，
+     * 与作品管理工具的 `project` 参数同一个（runtime.projects 输出 25）。
+     */
     async project(reference: string): Promise<ProjectInfo | null> {
         const projects = this.options.projects;
         if (projects === null) return null;
-        const found = await projects.resolve(reference);
-        return found.ok && found.value !== null ? {id: found.value.id, name: found.value.name, path: found.value.path} : null;
+        const listed = await projects.list();
+        if (!listed.ok) return null;
+        const found = await findProject(listed.value, reference);
+        return found === null ? null : {id: found.id, name: found.name, path: found.path};
     }
 
     async open(input: OpenInput): Promise<OpenResult> {
