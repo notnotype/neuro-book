@@ -320,7 +320,7 @@
     },
     "packages/nb-layout": {
       "name": "@notnotype/nb-layout",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "dependencies": {
         "tabbable": "^6.5.0",
       },
@@ -389,7 +389,7 @@
     },
     "packages/nb-markdown-core": {
       "name": "@notnotype/nb-markdown-core",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "entities": "8.0.0",
         "marked": "17.0.6",
@@ -460,7 +460,7 @@
     },
     "packages/nb-profile": {
       "name": "@notnotype/nb-profile",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "typebox": "^1.3.6",
       },
@@ -511,7 +511,7 @@
     },
     "packages/nb-session": {
       "name": "@notnotype/nb-session",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "devDependencies": {
         "@notnotype/neuro-book-test-support": "workspace:*",
         "@types/bun": "^1.3.14",

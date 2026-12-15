@@ -1,6 +1,6 @@
 {
     "name": "@notnotype/nb-markdown-core",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "NeuroBook Markdown 方言的纯 TS 底座：原样判据与属性编解码、侧翼与颜色校验、内置方言声明与写作字数统计，以及不带编辑器的 marked 词法（含内置方言词法模块）",
     "license": "AGPL-3.0-only",
     "repository": {
