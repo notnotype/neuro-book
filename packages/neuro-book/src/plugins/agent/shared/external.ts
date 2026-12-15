@@ -1,0 +1,121 @@
+/**
+ * 远程合同 `nbook.agent/external`：外部 Agent（Claude Code、Codex 这类，经 `nbook` 命令行）调用 NeuroBook 的工具。版本 1，服务端
+ * 提供，调用方是 `tui` 位置的命令行（以后 MCP 插件加 `server`）。设计见 w00035 t01 的 plan/external.md。
+ *
+ * 外部会话没有模型运行，也没有工具集：`call` 只执行声明了 `external: true` 且满足开放判据的工具（`externalProblem`），每次都从会话头
+ * 校验会话归属（`not-external-session`），客户端传来的 `session` 只是个句柄，不被信任。`call` 的 `callId` 由客户端生成，重发同一个
+ * `callId` 靠写入层去重（请求 id 是 `agent:<外部会话>:<外部会话>:<callId>`），服务端不存调用结果。
+ */
+
+import {Type} from "typebox";
+
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+
+import type {AgentToolDeclaration} from "./points";
+
+/** 外部会话 id 的前缀；会话头的 `owner.id` 与会话 id 相同。 */
+export const EXTERNAL_SESSION_PREFIX = "external-";
+
+/** 会话 id 的字符集与长度（内核的规则）；外部会话 id 另须以 `external-` 开头。 */
+export const SESSION_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/u;
+
+/** 客户端生成的调用号：同一次调用的重发用同一个。 */
+export const CALL_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/u;
+
+/** 结果编码后超过这么多字节就把全文存成产物（链路单条上限 1 MiB 之内留足余量）。 */
+export const RESULT_LIMIT_BYTES = 512 * 1024;
+/** 存成产物时交回的 `text` 保留的前缀字节数。 */
+export const RESULT_HEAD_BYTES = 64 * 1024;
+
+/**
+ * 开放判据（只在服务端判）：声明了 `external: true` 之外，不能有 `invokes`、`foreground`、`finish`、`codeCallable: false`：外部会话没有模型运行，
+ * 这些工具靠的嵌套调用、窗口、收尾与结果归约它都没有。满足交回 null，否则交回第一条不满足的原因（诊断 `external-unsupported` 用）。
+ */
+export function externalProblem(declaration: Pick<AgentToolDeclaration, "external" | "invokes" | "foreground" | "finish" | "codeCallable">): string | null {
+    if (declaration.external !== true) return "the tool is not marked external";
+    if (declaration.invokes === true) return "the tool declares invokes";
+    if (declaration.foreground === true) return "the tool declares foreground";
+    if (declaration.finish === true) return "the tool declares finish";
+    if (declaration.codeCallable === false) return "the tool declares codeCallable: false";
+    return null;
+}
+
+const NoDetail = Type.Undefined();
+const Project = Type.Union([Type.Null(), Type.Object({id: Type.String({minLength: 1}), name: Type.String({minLength: 1}), path: Type.String({minLength: 1})}, {additionalProperties: false})]);
+const SessionField = {session: Type.String({minLength: 1, maxLength: 128})};
+const NotExternal = {"not-external-session": NoDetail} as const;
+
+const Effect = Type.Union([Type.Literal("read"), Type.Literal("write"), Type.Literal("exec")]);
+
+const methods = {
+    /**
+     * 按（客户端名、作品 id 或工作目录）取外部会话，没有就建。`project` 是作品的引用（id 或短名），不为空时键用作品 id；为空时
+     * 键用 `cwd`。`session` 不为空时只核对归属并交回它（客户端手里已有句柄）。
+     */
+    open: {
+        input: Type.Object({
+            client: Type.Object({name: Type.String({minLength: 1, maxLength: 64}), version: Type.Optional(Type.String({minLength: 1, maxLength: 64}))}, {additionalProperties: false}),
+            cwd: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]),
+            project: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 4096})]),
+            session: Type.Union([Type.Null(), Type.String({minLength: 1, maxLength: 128})]),
+        }, {additionalProperties: false}),
+        output: Type.Object({session: Type.String({minLength: 1}), project: Project, created: Type.Boolean()}, {additionalProperties: false}),
+        effect: "write",
+        errors: {...NotExternal, "project-not-found": NoDetail, "missing-key": NoDetail, "session-busy": NoDetail, "session-incomplete": NoDetail, "agent-stopping": NoDetail},
+    },
+    /** 可调的工具。`effect` 是声明的固定值，或实现按参数求值时的 `varies`。 */
+    tools: {
+        input: Type.Object(SessionField, {additionalProperties: false}),
+        output: Type.Object({items: Type.Array(Type.Object({
+            id: Type.String({minLength: 1}),
+            name: Type.String({minLength: 1}),
+            plugin: Type.String({minLength: 1}),
+            description: Type.String(),
+            parameters: Type.Record(Type.String(), Type.Unknown()),
+            returns: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+            effect: Type.Union([Effect, Type.Literal("varies")]),
+            group: Type.Optional(Type.String()),
+            book: Type.Boolean(),
+        }, {additionalProperties: false}))}, {additionalProperties: false}),
+        effect: "read",
+        errors: NotExternal,
+    },
+    /**
+     * 执行一个工具。工具自己的失败在结果里（`status: "error"` 与工具的码）；合同层的失败只有会话、开关、调用号与工具名。
+     * `effect` 是这次按参数算出的等级。结果超限时全文在 `artifact` 指的产物里，`text` 是前缀。
+     */
+    call: {
+        input: Type.Object({...SessionField, callId: Type.String({minLength: 1, maxLength: 200}), tool: Type.String({minLength: 1, maxLength: 200}), args: Type.Record(Type.String(), Type.Unknown())}, {additionalProperties: false}),
+        output: Type.Object({
+            status: Type.Union([Type.Literal("ok"), Type.Literal("error")]),
+            code: Type.Optional(Type.String()),
+            text: Type.String(),
+            details: Type.Optional(Type.Unknown()),
+            effect: Effect,
+            truncated: Type.Optional(Type.Literal(true)),
+            artifact: Type.Optional(Type.String()),
+        }, {additionalProperties: false}),
+        effect: "write",
+        errors: {...NotExternal, "external-disabled": NoDetail, "invalid-call-id": NoDetail, "not-external-tool": NoDetail, "call-cancelled": NoDetail},
+    },
+    /** 这个会话所在作品的规则文件与工作指引。 */
+    context: {
+        input: Type.Object(SessionField, {additionalProperties: false}),
+        output: Type.Object({
+            project: Project,
+            rules: Type.Array(Type.Object({address: Type.String(), path: Type.Union([Type.Null(), Type.String()]), exists: Type.Boolean(), text: Type.Optional(Type.String())}, {additionalProperties: false})),
+            guide: Type.Object({work: Type.String(), writing: Type.String()}, {additionalProperties: false}),
+        }, {additionalProperties: false}),
+        effect: "read",
+        errors: NotExternal,
+    },
+    /** 地址（`project://…`、`user://…` 等）在服务端机器上的绝对路径。 */
+    resolve: {
+        input: Type.Object({...SessionField, address: Type.String({minLength: 1, maxLength: 4096})}, {additionalProperties: false}),
+        output: Type.Object({path: Type.String()}, {additionalProperties: false}),
+        effect: "read",
+        errors: {...NotExternal, "invalid-address": NoDetail, "no-project": NoDetail, "not-found": NoDetail, "address-denied": NoDetail},
+    },
+} as const;
+
+export const agentExternalContract = defineRemoteService({id: "nbook.agent/external", version: 1, provider: "server", callers: ["tui"], methods, events: {}});

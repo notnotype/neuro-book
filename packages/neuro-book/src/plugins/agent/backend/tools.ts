@@ -51,6 +51,24 @@ export interface AgentToolsOptions {
     readonly catalogChanged: () => void;
 }
 
+/** 一个声明了 `external` 的工具；`names` 是外部调用认的名字，见 `toolNames`。 */
+export interface ExternalTool {
+    readonly id: string;
+    readonly plugin: string;
+    readonly declaration: AgentToolDeclaration;
+    readonly names: readonly string[];
+}
+
+/**
+ * 外部调用认的名字：完整 id、交给服务商的名字（`canon_read`），全局对象的方法再认 `对象.方法`（`canon.edit`）。
+ * 第一个是列出时用的名字：对象方法用 `对象.方法`，其余用交给服务商的名字（`tools` 的 `name`）。
+ */
+function toolNames(id: string, declaration: AgentToolDeclaration): readonly string[] {
+    const provider = providerToolName({id, ...(declaration.providerName === undefined ? {} : {providerName: declaration.providerName})});
+    const global = declaration.global === undefined ? [] : [`${declaration.global.object}.${declaration.global.method}`];
+    return [...new Set([...global, provider, id])];
+}
+
 const unavailable = (id: string): ToolResult => ({text: `Tool ${id} is not available right now; its plugin is not running.`, status: "error", code: "tool-unavailable"});
 
 export class AgentTools {
@@ -181,8 +199,7 @@ export class AgentTools {
         const defaultForAll: string[] = [];
         const foreground = new Set<string>();
         for (const {descriptor} of entries) {
-            const declaration = this.#declaration(descriptor.id, descriptor.plugin, descriptor.declaration);
-            all.set(descriptor.id, descriptor.declaration.book === true && bookRequired(session) ? requireBook(declaration) : declaration);
+            all.set(descriptor.id, this.#declarationIn(descriptor, session));
             if (descriptor.declaration.defaultForAll === true) defaultForAll.push(descriptor.id);
             if (unattended && descriptor.declaration.foreground === true) foreground.add(descriptor.id);
         }
@@ -190,6 +207,35 @@ export class AgentTools {
             const declaration = all.get(id);
             return declaration === undefined || foreground.has(id) ? [] : [declaration];
         });
+    }
+
+    /**
+     * 一个会话里单个工具的声明（与 `forSession` 同一个算法：`book` 工具在没有所属作品的会话里 `project` 必填）。工具不存在、
+     * 对象无效或方法名冲突时交回 undefined。不看 Profile 的工具集：外部调用不经 Profile（nbook.agent/external）。
+     */
+    declarationFor(id: string, session: BookSession): ToolDeclaration | undefined {
+        const found = this.#resolved().entries.find(({descriptor}) => descriptor.id === id);
+        return found === undefined ? undefined : this.#declarationIn(found.descriptor, session);
+    }
+
+    /**
+     * 声明了 `external` 的工具（不判开放判据：判据见 `externalProblem`，调用方据此区分“没标记”与“标了但不满足”）。顺序同声明的列出顺序。
+     */
+    externalTools(): readonly ExternalTool[] {
+        return this.#resolved().entries.flatMap(({descriptor}) => descriptor.declaration.external === true
+            ? [{id: descriptor.id, plugin: descriptor.plugin, declaration: descriptor.declaration, names: toolNames(descriptor.id, descriptor.declaration)}]
+            : []);
+    }
+
+    /** 提供方已激活时，实现是否给了按参数求等级的函数（外部目录据此把等级写成 `varies`）；没激活或取不到交回 false。 */
+    hasEffectFunction(id: string): boolean {
+        const handle = this.#published.get(id);
+        if (handle === undefined) return false;
+        try {
+            return handle.implementation().effect !== undefined;
+        } catch {
+            return false;
+        }
     }
 
     /** 内核的 `tools.create`：交回包装，真正的实现到第一次执行时才建。 */
@@ -256,6 +302,11 @@ export class AgentTools {
         let set = this.#orphans.get(handle);
         if (set === undefined) this.#orphans.set(handle, (set = new Set()));
         for (const listener of listeners) set.add(listener);
+    }
+
+    #declarationIn(descriptor: ContributionDescriptor<AgentToolDeclaration>, session: BookSession): ToolDeclaration {
+        const declaration = this.#declaration(descriptor.id, descriptor.plugin, descriptor.declaration);
+        return descriptor.declaration.book === true && bookRequired(session) ? requireBook(declaration) : declaration;
     }
 
     #declaration(id: string, plugin: string, declaration: AgentToolDeclaration): ToolDeclaration {
