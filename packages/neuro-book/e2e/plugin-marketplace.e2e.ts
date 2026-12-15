@@ -5,7 +5,7 @@
  * - 浏览与安装（验收 4）：左栏“市场”、搜索、结果、安装按钮、确认框，立即重启后插件出现，来源是市场。
  * - 更新（验收 5）：索引加新版本后“检查更新”标出可更新，更新后重启是新版本。
  * - 封禁（验收 6）：索引加封禁项后在市场页刷新，出现通知、详情与左栏的标记，立即重启后不加载；撤销封禁后重启恢复。
- * - 市场源（验收 1、3）：官方上线前写“尚未开放”，添加第三方市场的警告、失败与成功，移除要确认。
+ * - 市场源（验收 1、3）：官方行有停用、没有移除，添加第三方市场的警告、失败与成功，移除要确认。
  *
  * 界面照 t03 计划第 8 节“两栏版插件页的 data-* 与可观察状态”与 t04 计划第 9 节“两栏版插件页里市场的 data-* 与可观察状态”，只用
  * 约定里的属性定位。每个用例有自己的状态根、假市场、插件与服务端进程，互不依赖。
@@ -76,17 +76,17 @@ interface World {
     readonly root: string;
     readonly market: FakeMarket;
     readonly env: NodeJS.ProcessEnv;
-    /** 官方索引的地址（经环境变量接入）；上线前的用例没有它。 */
-    readonly officialUrl: string | null;
+    /** 官方索引的地址（经环境变量接入）。 */
+    readonly officialUrl: string;
     /** 放在这个场地里的文件（服务端入口的“已加载”记号）。 */
     readonly scratch: string;
 }
 
 /**
- * 新场地：登记作品、写镜像表。`official` 为假时不设官方市场的环境变量（官方站“尚未开放”）。
+ * 新场地：登记作品、写镜像表。官方站已上线（档案的 live 为 true）：不接假官方市场的话，被测进程会去连真实地址，所以总是接着。
  * 被测进程带假市场的放行开关；遥测关闭，不取在线模型目录。
  */
-async function newWorld(options: {readonly official?: boolean} = {}): Promise<World> {
+async function newWorld(): Promise<World> {
     sequence += 1;
     const root = join(tmp, `state-${String(sequence)}`);
     await mkdir(root, {recursive: true});
@@ -94,12 +94,12 @@ async function newWorld(options: {readonly official?: boolean} = {}): Promise<Wo
     const market = await startFakeMarket();
     markets.add(market);
     await writeMarketSettings(root, market);
-    const officialUrl = options.official === false ? null : `${market.origin}/official.json`;
+    const officialUrl = `${market.origin}/official.json`;
     const env: NodeJS.ProcessEnv = {
         ...process.env,
         HOME: tmp,
         [PLUGIN_SOURCES_TEST_ENV]: "1",
-        ...(options.official === false ? {} : market.officialEnv()),
+        ...market.officialEnv(),
         NBOOK_TELEMETRY: "off",
         NBOOK_WEB_ROOT: "dist/web",
         NBOOK_MODELS_CATALOG_URL: "",
@@ -534,8 +534,21 @@ test("官方索引的签名对不上（验收 11 的界面部分）：刷新后�
     await stop(page, server);
 });
 
-test("官方市场上线前（验收 3 的界面部分）：没有环境变量时官方行写尚未开放，不发请求；官方行没有移除，有停用", async ({page}) => {
-    const world = await newWorld({official: false});
+test("官方市场行（验收 3 的界面部分）：官方行没有移除，有停用", async ({page}) => {
+    const world = await newWorld();
+    putOfficial(world, []);
+    const {server} = await openFresh(page, world);
+    await openMarketPage(page);
+    await openMarketSources(page);
+    const row = marketRow(page, "official");
+    await expect(row).toBeVisible();
+    await openMarketMore(page, "official");
+    await expect(page.locator("[data-plugin-market-toggle]")).toBeVisible();
+    await expect(page.locator("[data-plugin-market-remove]")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+    await stop(page, server);
+});
     // 官方站的真实地址也经镜像表指到假市场：它真被请求了，这里就看得到。
     world.market.put("/nbook-marketplace.json", marketIndex("trap", []));
     const {server} = await openFresh(page, world);
