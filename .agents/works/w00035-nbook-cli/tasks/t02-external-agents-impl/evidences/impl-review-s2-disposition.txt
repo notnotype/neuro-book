@@ -1,0 +1,12 @@
+w00035 t02 切片 S2（55daf2a19..41cf6f6ee）实现审查（Sonnet 快速审查，10 条：重要 4、建议 6）的处理，主会话 2026-12-15
+
+1 缺 project 得 invalid-arguments 而 Spec 写 project-required：成立，改 Spec 贴实现（与内部没有所属书的会话一致，permissions.md 输出 29）。已在 master 改（2d78d6726）：external.md 失败表第 8 条并入第 5 条，canon/agent-tools.md 输出 33 与验收 17、runtime/projects.md 输出 25 与验收 21、runtime/cli.md 两处。代码不改，测试照现在的码。
+2 工具抛错码 tool-failed 与 Spec 与内核码表的 tool-threw 不一致：成立，改代码用 tool-threw（nb-harness kernel/api/codes.ts:93）。
+3 三处变异活下来：成立，补用例：两个重叠调用先结束的不提前 dispose 后一个；owner.id 不符得 not-external-session；大结果断言头部 64 KiB 与 details 缺省、存成产物。
+4 缺测试：成立，补：真的重启服务端后旧会话 id 照常可用（改正标题与用例体不符的那条）；验收 11 执行中关设置；验收 3 后半（不出现在列表、回退与切分支得 owned-session）；fork 出来的会话得 not-external-session；取消用例断言结果码。只有会话头的旧会话补完整、提供方撤回后包装释放：能用真实内核写就补，写不出记进报告。
+5 服务停止时四个方法抛原始错误：成立，与 open 同样映射成 agent-stopping。
+6 cwd 不校验绝对路径：成立，非绝对路径以 invalid-input 拒绝。
+7 锁的入队顺序受异步前奏影响、预先取消不 forget：成立，按到达先入队（异步前奏放进锁之后或先占位），预先取消的路径释放。
+8 #limit 里 JSON.stringify 在 try 外：成立，details 不能序列化时按工具失败交回，不变成链路错误。
+9 context 截断按字节切坏汉字：成立，按字符边界截；guide 返回内部提示词原文是计划定的（nbook context 打印主创的 WORK、WRITING），不改。
+10 几处未登记的 Spec 偏差：成立，由主会话在晋升时同步 Spec（记在 spec-sync），代码不改；其中“signal 传给工具与不打断的字面不符”由 coder 在报告里写清实际行为。
