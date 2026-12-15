@@ -13,7 +13,7 @@
 | 命令 | 作用 |
 |---|---|
 | `nbook status` | NeuroBook 有没有在运行，版本与地址；没有运行也以 0 退出（`running: false`） |
-| `nbook context` | 打印作品、作品的规则文件与写作指引的地址；开工先读 |
+| `nbook context` | 打印作品目录、规则文件（地址、本机路径与内容）与工作、写作指引；开工先读 |
 | `nbook session` | 建立或找回外部会话，打印会话 id、作品与是否新建 |
 | `nbook tool list [--group <组>]` | 能调用的工具，带读写等级与所属插件 |
 | `nbook tool describe <工具>` | 工具的说明、参数 schema 与用 `--args-file -` 写的调用示例 |
@@ -25,7 +25,7 @@
 | `nbook path <地址>` | 把 `projects://…`、`sessions://…` 等资源地址换成本机文件路径 |
 | `nbook docs [<地址>]` | 读 `docs://` 下的产品文档；不写地址时列目录 |
 
-工具名可以写完整 id、提供方给的名字（例如 `canon_read`）或对象方法（`canon.<方法>`）。
+`tool call` 的工具名可以写完整 id、提供方给的名字（例如 `canon_read`）或对象方法（`canon.<方法>`）；`tool describe` 只认 `tool list` 里的名字与完整 id。
 
 ### tool call 的结果与重发
 
@@ -43,4 +43,4 @@
 
 ## 常见失败码
 
-`no-instance`、`agent-unavailable`、`instance-error`、`denied`、`instance-version-differs`、`unknown-outcome`、`desktop-updating`、`check-failed`、`skill-exists`（`integrate` 的目标已存在且内容不同，确认后加 `--force`）。工具自己的码（`invalid-arguments`、`project-required`、`project-not-found`、`exists`、`request-id-reused` 等）原样交出。
+`no-instance`、`agent-unavailable`、`instance-error`、`denied`、`instance-version-differs`、`unknown-outcome`、`desktop-updating`、`check-failed`、`skill-exists`（`integrate` 的目标已存在且内容不同，确认后加 `--force`）。工具自己的码（`invalid-arguments`、`project-not-found`、`exists`、`request-id-reused` 等）原样交出。

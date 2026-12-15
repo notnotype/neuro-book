@@ -19,6 +19,8 @@
  *   把笔记写成一条给模型看的对话事件（`conv` 的 `noted`，缺省标题与显示）与一条只给用户看的 `ext` 事件（`aside`，声明了标题“旁注”
  *   与两行正文），再交回 `submit` 效果，请 Agent 按笔记接着写；没写笔记时拒绝并给一句话。两条事件在对话里的显示见
  *   docs/specs/agent/conversation.md 输出 70。
+ * - `test.external-tools`：一个开放给外部调用的假写工具 `test.external-tools.hang`（`nbook tool call` 的 `--timeout` 用例）：执行时往
+ *   `NBOOK_TEST_CALL_LOG` 指的文件追加一行，然后一直不返回，直到收到取消信号。文件里的行数就是服务端真正执行了几次。
  * - `test.tasks-probe`：后台任务的发起方（docs/specs/workbench/background-tasks.md 的 e2e）。依赖 `nbook.tasks/tasks`，挂控制路由：
  *   `POST /start`（正文 `{title, message?, progress?, cancellable?, retry?}`，交回 `{id}`；`retry: true` 时重试另开一件同名任务）、
  *   `POST /<id>/report|succeed|fail|cancelled`（正文分别是句柄方法的参数）、`GET /<id>/signal`（`{aborted, reason}`）、
@@ -27,9 +29,11 @@
  *   `stop` 的行 id）。
  */
 
+import {appendFile} from "node:fs/promises";
+
 import {Hono} from "hono";
 import {conv, defineExtension, ext} from "@notnotype/nb-harness/kernel";
-import {agentExtension} from "nbook/plugins/agent/shared/points";
+import {agentExtension, agentTool} from "nbook/plugins/agent/shared/points";
 import {HTTP_ROUTES_POINT} from "@notnotype/nb-host/http/contracts";
 import type {HttpRouteEnv} from "@notnotype/nb-host/http/contracts";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -45,7 +49,7 @@ import {projectProbeContract, remoteProbeContract, remoteProbeDescriptor} from "
 import {tasksKey} from "nbook/plugins/tasks/shared/contracts";
 import type {ProvidedRow, StopOutcome, TaskHandle} from "nbook/plugins/tasks/shared/contracts";
 
-export const TEST_PLUGIN_IDS = ["test.slow", "test.fail-activate", "test.fail-close", "test.throw-later", "test.remote-probe", "test.tasks-probe", "test.slash-command"] as const;
+export const TEST_PLUGIN_IDS = ["test.slow", "test.fail-activate", "test.fail-close", "test.throw-later", "test.remote-probe", "test.tasks-probe", "test.slash-command", "test.external-tools"] as const;
 export type TestPluginId = typeof TEST_PLUGIN_IDS[number];
 
 /** 先发 `started\n`，`until` 完成后发 `last` 并结束正文。 */
@@ -306,6 +310,36 @@ function createTasksProbePlugin(): PluginDefinition {
     };
 }
 
+/** 永不返回的外部写工具（见文件头 `test.external-tools`）。 */
+function createExternalToolsPlugin(): PluginDefinition {
+    const id = "test.external-tools.hang";
+    const hang = agentTool(id, {
+        description: "写，独占，执行后一直不返回（测试用）",
+        parameters: {type: "object", additionalProperties: false, properties: {}},
+        version: "1",
+        effect: "write",
+        concurrency: "exclusive",
+        external: true,
+    });
+    return {id: "test.external-tools", entries: [defineEntry({
+        id: "server",
+        location: "server",
+        activationEvents: [hang.activationEvent],
+        contributions: [hang.contribution],
+        activate: () => ({contributions: {"agent.tools": {[id]: {create: () => ({
+            execute: async (_args: Record<string, unknown>, context: {readonly signal: AbortSignal}) => {
+                const log = process.env.NBOOK_TEST_CALL_LOG;
+                if (log !== undefined) await appendFile(log, "hang\n");
+                await new Promise<void>((resolve) => {
+                    if (context.signal.aborted) resolve();
+                    else context.signal.addEventListener("abort", () => resolve(), {once: true});
+                });
+                return "cancelled";
+            },
+        })}}}}),
+    })]};
+}
+
 /** 带一条斜杠命令的 Agent 扩展（见文件头 `test.slash-command`）。 */
 function createSlashCommandPlugin(): PluginDefinition {
     const contribution = agentExtension("test.slash-command.notes");
@@ -338,6 +372,8 @@ export function createTestPlugin(id: TestPluginId, hold?: Promise<void>): Plugin
     switch (id) {
         case "test.slash-command":
             return createSlashCommandPlugin();
+        case "test.external-tools":
+            return createExternalToolsPlugin();
         case "test.tasks-probe":
             return createTasksProbePlugin();
         case "test.remote-probe":

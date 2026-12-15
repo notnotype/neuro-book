@@ -12,7 +12,7 @@ NeuroBook 是本地的长篇写作工作区。它在运行时，`nbook` 命令�
 ## 开工前
 
 1. `nbook status`：NeuroBook 有没有在运行。没有运行时，需要实例的命令会以码 `no-instance` 失败；请用户打开桌面版，或在另一个终端运行 `nbook start`，不要替用户启动或停止它。
-2. `nbook context`：打印这个作品的规则文件与写作指引的地址，先读它们再动手；它们是 NeuroBook 自己的 Agent 遵守的同一份约定。
+2. `nbook context`：打印这个作品的目录、规则文件（地址、本机路径与内容）以及工作指引与写作指引，先读完再动手；它们是 NeuroBook 自己的 Agent 遵守的同一份约定。
 3. 确定作品：在作品目录里工作（目录里有 `.nbook/`）时命令自动认出它；在别处，每条命令写 `--project <引用或目录>`。`nbook project list` 列出已登记的作品。
 
 ## 调用工具
@@ -42,8 +42,8 @@ echo '{"key":"value"}' | nbook tool call canon_read --args-file -
 | `request-id-reused` | 同一个调用号带了和第一次不同的参数 | 先读回确认第一次写进了什么；要做不同的修改就换新的调用号（不带 `--call-id`） |
 | `desktop-updating` | 桌面版正在安装更新 | 稍后重试 |
 | `no-instance` | 没有运行的 NeuroBook | 请用户启动它（见开工前） |
-| `invalid-arguments` | 参数不符合工具的 schema | 回话里有出错的位置；对照 `tool describe` 改 |
-| `project-required`、`project-not-found` | 没有指明作品，或找不到 | 加 `--project`，或先 `nbook project list` |
+| `invalid-arguments` | 参数不符合工具的 schema；需要作品的工具在没有绑定作品时也是这个码 | 回话里有出错的位置；对照 `tool describe` 改，没绑定作品就加 `--project` |
+| `project-not-found` | 指明的作品找不到 | 先 `nbook project list` 看已登记的作品 |
 | `external-disabled` | 用户在 NeuroBook 设置里关了外部调用 | 请用户在设置的权限分组里打开，不要绕开 |
 | `usage`（退出码 2） | 命令行本身写错了 | 按提示改 |
 

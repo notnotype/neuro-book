@@ -11,6 +11,7 @@ import {Command, CommanderError, Option} from "commander";
 
 import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
+import type {ExternalFlags} from "./external";
 import {CliFailure, createOutput} from "./output";
 import {addMarket, installPlugin, listMarkets, listPlugins, refreshMarkets, removeMarket, searchPlugins, setOfficialMarketEnabled, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
 import type {PluginContext} from "./plugin";
@@ -137,6 +138,73 @@ function program(): Command {
             const globals = command.optsWithGlobals<GlobalOptions>();
             const {integrate} = await import("./integrate");
             await integrate({output: createOutput(globals.json === true)}, {agent, dir: options.dir, force: options.force === true});
+        });
+    // 连接类命令（外部 Agent 经外部会话用工具，cli.md 输出 18 到 22）：共用的三个选项，模块都按需加载。
+    const connected = (command: Command): Command =>
+        command
+            .option("--project <引用或目录>", "指明作品（缺省取 NBOOK_PROJECT，再取当前目录向上找到的已登记作品）")
+            .option("--session <外部会话 id>", "沿用已有的外部会话（缺省取 NBOOK_SESSION，没有就自己建立或找回）")
+            .option("--client <名>", "你是哪个客户端，用来区分外部会话（缺省取 NBOOK_CLIENT，再按环境认 Claude Code、Codex，认不出记 shell）");
+    const externalContext = async (command: Command) => {
+        const globals = command.optsWithGlobals<GlobalOptions>();
+        return {stateRoot: stateRootOf(globals), output: createOutput(globals.json === true), env: process.env, cwd: process.cwd()};
+    };
+    const tool = nbook.command("tool").description("列出、说明与调用开放给外部 Agent 的工具：要运行中的 NeuroBook");
+    connected(tool.command("list"))
+        .description("列出能调用的工具，带读写等级与所属插件")
+        .option("--group <组>", "只列这个组的工具")
+        .action(async (options: ExternalFlags & {group?: string}, command: Command) => {
+            const {listTools} = await import("./tool");
+            await listTools(await externalContext(command), options, {group: options.group});
+        });
+    connected(tool.command("describe"))
+        .description("工具的说明、参数 schema 与调用示例")
+        .argument("<工具>", "列表里的名字或完整 id")
+        .action(async (name: string, options: ExternalFlags, command: Command) => {
+            const {describeTool} = await import("./tool");
+            await describeTool(await externalContext(command), options, name);
+        });
+    connected(tool.command("call"))
+        .description("调用工具；参数优先用 --args-file - 从标准输入传（Windows 的终端会吞掉命令行里 JSON 的引号）")
+        .argument("<工具>", "完整 id、交给服务商的名字（如 canon_read）或对象方法（如 canon.edit）")
+        .argument("[JSON]", "参数，一个 JSON 对象")
+        .option("--args-file <文件>", "从文件读参数；写 - 从标准输入读")
+        .option("--call-id <号>", "调用号（字母、数字、下划线、连字符，8 到 64 位）；不给就自己生成。结果不确定时用同一个号重试，不会重复写入")
+        .option("--timeout <秒>", "到点取消调用并以 unknown-outcome 退出，不重发；不给不设上限", (value: string) => {
+            const seconds = Number(value);
+            if (!(seconds > 0) || !Number.isFinite(seconds)) throw new CliFailure("usage", `--timeout 必须是大于 0 的秒数，收到 ${value}`, 2);
+            return seconds;
+        })
+        .action(async (name: string, json: string | undefined, options: ExternalFlags & {argsFile?: string; callId?: string; timeout?: number}, command: Command) => {
+            const {callTool} = await import("./tool");
+            await callTool(await externalContext(command), options, {tool: name, json, argsFile: options.argsFile, callId: options.callId, timeout: options.timeout});
+        });
+    connected(nbook.command("session"))
+        .description("建立或找回外部会话，打印会话 id、作品与是否新建；要运行中的 NeuroBook")
+        .action(async (options: ExternalFlags, command: Command) => {
+            const {showSession} = await import("./session");
+            await showSession(await externalContext(command), options);
+        });
+    connected(nbook.command("context"))
+        .description("打印作品、作品的规则文件与写作指引；开工先读")
+        .action(async (options: ExternalFlags, command: Command) => {
+            const {showContext} = await import("./session");
+            await showContext(await externalContext(command), options);
+        });
+    connected(nbook.command("path"))
+        .description("把 project://、user://、sessions:// 等资源地址换成本机文件路径")
+        .argument("<地址>", "资源地址")
+        .action(async (address: string, options: ExternalFlags, command: Command) => {
+            const {showPath} = await import("./session");
+            await showPath(await externalContext(command), options, address);
+        });
+    nbook
+        .command("docs")
+        .description("读 docs:// 下的产品文档；不给地址时列目录；要运行中的 NeuroBook")
+        .argument("[地址]", "docs:// 下的地址")
+        .action(async (address: string | undefined, _options: unknown, command: Command) => {
+            const {showDocs} = await import("./docs");
+            await showDocs(await externalContext(command), address);
         });
     const plugin = nbook.command("plugin").description("管理第三方插件：只写登记表，重启服务后生效");
     const pluginContext = (command: Command): PluginContext => {
