@@ -62,7 +62,7 @@ export const EXTERNAL_PROFILE = "nbook.agent.external";
  */
 export const MAIN_PROFILE_TOOLS: NonNullable<AgentProfileDeclaration["tools"]> = {
     required: ["nbook.agent.read", "nbook.agent.write", "nbook.agent.grep", "nbook.agent.glob", "nbook.agent.switch-mode"],
-    optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.ask-form", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs", "nbook.feedback.feedback_draft", "nbook.projects.create", "nbook.projects.add"],
+    optional: ["nbook.agent.edit-replace", "nbook.agent.shell", "nbook.agent.eval", "nbook.agent.ask-form", "nbook.agent.spawn", "nbook.agent.send", "nbook.agent.answer", "nbook.agent.wait", "nbook.agent.kill", "nbook.agent.jobs", "nbook.feedback.feedback_draft", "nbook.projects.create", "nbook.projects.add", "nbook.projects.fix"],
 };
 
 /**

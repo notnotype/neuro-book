@@ -181,7 +181,7 @@ function metadataOf(record: Readonly<Record<string, unknown>>): {readonly metada
     return {metadata: {title: read("title"), description: read("description"), color: read("color"), cover: read("cover")}, problems};
 }
 
-function identityFromText(text: string): ProjectIdentity {
+export function identityFromText(text: string): ProjectIdentity {
     const parsed = parseIdentity(text);
     if (!parsed.ok) return {status: "invalid", detail: parsed.detail};
     return {status: "found", id: parsed.id, ...metadataOf(parsed.record)};

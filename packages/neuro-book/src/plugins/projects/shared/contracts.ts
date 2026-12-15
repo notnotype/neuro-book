@@ -20,6 +20,12 @@ import {projectsText} from "./text";
 /** 书架案头的贡献位（别的插件往看板娘那一格上叠入口），声明在 `./desk`。 */
 export {PROJECTS_DESK_POINT} from "./desk";
 
+/**
+ * 作品检查的贡献点与实现形状（`./check`，runtime.projects 输出 28）：别的插件跨插件只能引用这个文件，所以从这里再交出。
+ */
+export {checksPoint, PROJECT_CHECKS_POINT} from "./check";
+export type {CheckContext, CheckDeclaration, CheckImplementation, CheckIssue, FixContext, FixOutcome} from "./check";
+
 export const OPEN_PROJECT_COMMAND = "nbook.project.open";
 /** 回到书架：本窗口整页导航到 `/`（docs/specs/workbench/commands.md 的“命令目录（项目）”）。 */
 export const BACK_TO_SHELF_COMMAND = "nbook.project.back-to-shelf";

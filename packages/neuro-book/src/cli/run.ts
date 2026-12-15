@@ -101,7 +101,7 @@ function program(): Command {
             const {status} = await import("./status");
             await status({stateRoot: stateRootOf(globals), output: createOutput(globals.json === true)});
         });
-    const project = nbook.command("project").description("作品管理（要求实例在运行）：列出、查看、新建、登记作品；与 NeuroBook 里的 Agent 用同一批工具");
+    const project = nbook.command("project").description("作品管理（除 check 外要求实例在运行）：列出、查看、新建、登记、检查作品；与 NeuroBook 里的 Agent 用同一批工具");
     const projectContext = async (command: Command) => {
         const globals = command.optsWithGlobals<GlobalOptions>();
         return {stateRoot: stateRootOf(globals), output: createOutput(globals.json === true), cwd: process.cwd(), env: process.env};
@@ -144,6 +144,16 @@ function program(): Command {
         .action(async (directory: string, options: {callId?: string}, command: Command) => {
             const {projectAdd} = await import("./project");
             await projectAdd(await projectContext(command), directory, options);
+        });
+    project
+        .command("check")
+        .description("检查一本作品：身份与登记、文件夹清单（以及插件加进来的检查项）；不要求实例在运行，没有实例时只跑内置检查项")
+        .argument("[引用或目录]", "作品的短名或 id，或作品目录（含里面的子目录）；缺省是当前目录")
+        .option("--fix", "修掉标了“可修”的问题（要实例在运行，且目录已登记为作品）")
+        .option("--call-id <号>", callIdText)
+        .action(async (target: string | undefined, options: {fix?: boolean; callId?: string}, command: Command) => {
+            const {projectCheck} = await import("./project-check");
+            await projectCheck(await projectContext(command), target, options);
         });
     const service = nbook.command("service").description("把 nbook start 注册成用户级系统服务，让它在后台常驻（目前只有 Linux 的 systemd）");
     const serviceContext = async (command: Command) => {

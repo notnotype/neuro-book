@@ -68,7 +68,7 @@ export function clientNameOf(flag: string | undefined, env: Readonly<Record<stri
 }
 
 /** 看起来是目录而不是作品引用（id、短名）：以 `.`、`~` 开头或带路径分隔符。 */
-function looksLikePath(value: string): boolean {
+export function looksLikePath(value: string): boolean {
     return value.startsWith(".") || value.startsWith("~") || /[\\/]/u.test(value);
 }
 

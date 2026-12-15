@@ -19,6 +19,7 @@ import type {ConsumerIdentity} from "@notnotype/nb-runtime/services";
 
 import {clockKey, stateRootKey} from "nbook/shared/host";
 import {currentProjectKey, projectsKey} from "nbook/shared/projects";
+import {PROJECT_CHECKS_POINT} from "nbook/plugins/projects/shared/contracts";
 
 import {descriptor} from "../plugin";
 import {filesPreviewContract, projectFilesContract, schemesFilesContract, userFilesContract} from "../shared/contracts";
@@ -47,6 +48,7 @@ import {openRoot} from "./rooted";
 import {createStagingCommitter, ensureStagingDirectory, sweepStaging} from "./staging";
 import type {StagingCommit} from "./staging";
 import type {RootedRoot, RootOptions} from "./rooted";
+import {MANIFESTS_CHECK_DECLARATION, MANIFESTS_CHECK_ID, manifestsCheck} from "./check/manifests";
 
 /** 写入来源按调用方身份：窗口里的插件是写作者，服务端与项目实例里的插件是系统（resources.md 的“写入来源”）。 */
 export function sourceOf(consumer: ConsumerIdentity): ChangeSource {
@@ -198,7 +200,8 @@ const serverEntry = defineEntry({
     activationEvents: ["onStartup"],
     // 项目登记只有服务端宿主提供；只装了文件服务的实例（测试场地）里没有它，项目的字节地址随之不可用。
     dependencies: [{key: diagnosticsKey}, {key: clockKey}, {key: stateRootKey}, {key: projectsKey, required: false}],
-    contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}],
+    // 文件夹清单的检查交给作品检查的贡献点（`nbook.projects` 拥有它；没有它的实例里这一条是待定的声明，不影响别的）。
+    contributions: [{capability: HTTP_ROUTES_POINT, id: descriptor.id, declaration: {}}, {capability: PROJECT_CHECKS_POINT, id: MANIFESTS_CHECK_ID, declaration: MANIFESTS_CHECK_DECLARATION}],
     provides: [workspaceFilesKey],
     remoteProvides: [userFilesContract, filesPreviewContract, schemesFilesContract],
     receives: [SCHEMES_POINT, LEDGER_POINT],
@@ -254,7 +257,7 @@ const serverEntry = defineEntry({
                 provideWorkspaceFiles(workspaceDeps),
             ],
             remote: [provideRemote(userFilesContract, (consumer) => implementation(backend, consumer)), preview, provideRemote(schemesFilesContract, (consumer) => schemesRemote(schemes, consumer))],
-            contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: routes}},
+            contributions: {[HTTP_ROUTES_POINT]: {[descriptor.id]: routes}, [PROJECT_CHECKS_POINT]: {[MANIFESTS_CHECK_ID]: manifestsCheck}},
             receivers: {[SCHEMES_POINT]: schemes.receiver, [LEDGER_POINT]: backend.ledger.receiver},
         };
     },
