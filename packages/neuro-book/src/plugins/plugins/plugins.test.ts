@@ -371,7 +371,8 @@ describe("nbook.plugins/registry 的 stage（plugin-sources 输出 3 到 13）",
     });
 
     /** 镜像表只写在用户层设置文件里，把 github.com 指到假服务。 */
-    const withMirror = (): WorldOptions => ({userSettings: {"nbook.plugins/mirrors": github.mirrors}});
+    /** 官方站已上线（档案的 live 为 true）：不接它会去连真实地址，所以指到假站上一个没有索引的路径，等于官方市场取不到。 */
+    const withMirror = (): WorldOptions => ({userSettings: {"nbook.plugins/mirrors": github.mirrors}, env: {[NEUROBOOK_PROFILE.officialMarket.urlEnv]: `${github.origin}/no-official-market.json`}});
     const put = (tag: string, version: string, overrides: Partial<PackageInfo> = {}): void => {
         const made = release(version, overrides);
         github.releases.set(tag, made);
@@ -431,11 +432,12 @@ describe("nbook.plugins/registry 的 stage（plugin-sources 输出 3 到 13）",
     });
 
     it("失败按码到达窗口：认不出的写法与带凭据的地址 source-invalid、没有市场可找 source-not-found；没有兼容版本 no-compatible-version；sha256 不符不留暂存", async () => {
-        const {base, registry} = await world(undefined, withMirror());
+        const {base, registry, markets} = await world(undefined, withMirror());
         for (const source of ["???", "https://user:token@github.com/vuejs/core"]) {
             expect(await registry.stage({source})).toMatchObject({ok: false, code: "source-invalid", detail: {detail: expect.any(String)}});
         }
-        // 只写 id 是市场写法；官方市场没开放、也没有添加第三方市场时没有地方可找。
+        // 只写 id 是市场写法；官方市场停用、也没有添加第三方市场时没有地方可找。
+        expect(await markets.setOfficialEnabled({enabled: false})).toEqual({ok: true, value: {}});
         expect(await registry.stage({source: "example.stage-demo"})).toMatchObject({ok: false, code: "source-not-found", detail: {detail: expect.stringContaining("没有可用的插件市场")}});
 
         put(newest, "2.0.0", {engines: {neurobook: "^99.0.0"}});
@@ -840,9 +842,8 @@ describe("nbook.plugins/markets（plugin-marketplace 输出 2 到 5、14，边�
     });
 
     const mirrors = () => ["off.example", "alpha.example", "pkg.example"].map((host) => ({from: `https://${host}/`, to: `${market.origin}/`}));
-    /** `official` 为假时不接官方市场（官方站尚未开放）。 */
-    const setup = (options: {readonly official?: boolean; readonly serverPlugins?: ReadonlyArray<PluginDefinition>} = {}) => world(undefined, {
-        ...(options.official === false ? {} : {env: market.officialEnv(NEUROBOOK_PROFILE, OFFICIAL_URL)}),
+    const setup = (options: {readonly serverPlugins?: ReadonlyArray<PluginDefinition>} = {}) => world(undefined, {
+        env: market.officialEnv(NEUROBOOK_PROFILE, OFFICIAL_URL),
         userSettings: {"nbook.plugins/autoCheck": false, "nbook.plugins/mirrors": mirrors()},
         ...(options.serverPlugins === undefined ? {} : {serverPlugins: options.serverPlugins}),
     });
@@ -859,17 +860,15 @@ describe("nbook.plugins/markets（plugin-marketplace 输出 2 到 5、14，边�
         expect(pluginMarketsContract.version).toBe(2);
     });
 
-    it("list：官方站未开放时写尚未开放且不发请求；警告文字是目录里的文字引用", async () => {
-        const {markets} = await setup({official: false});
-        const listed = await markets.list({});
-        expect(listed).toMatchObject({ok: true, value: {
-            markets: [{key: "official", official: true, enabled: true, state: "unavailable", fetchedAt: null, pluginCount: null, problems: 0, error: null}],
+    it("list：官方市场刷新前没有缓存、刷新后写状态与插件数；警告文字是目录里的文字引用", async () => {
+        putOfficial([{id: ID}]);
+        const {markets} = await setup();
+        expect(await markets.list({})).toMatchObject({ok: true, value: {
+            markets: [{key: "official", official: true, enabled: true, state: "failed", fetchedAt: null, pluginCount: null}],
             warning: {kind: "text", ns: "nbook.plugins", key: "market.warning"},
         }});
-        expect(await markets.refresh({key: "official"})).toMatchObject({ok: true, value: {results: [{key: "official", ok: true, kind: "unavailable"}]}});
-        // 不给 key 只刷新启用且已开放的市场：这里一个也没有。
-        expect(await markets.refresh({})).toEqual({ok: true, value: {results: []}});
-        expect(market.requests).toEqual([]);
+        expect(await markets.refresh({key: "official"})).toMatchObject({ok: true, value: {results: [{key: "official", ok: true, kind: "updated", pluginCount: 1}]}});
+        expect(await markets.list({})).toMatchObject({ok: true, value: {markets: [{key: "official", state: "fresh", pluginCount: 1}]}});
     });
 
     it("add：取到并校验后才写；list 给状态、时刻、插件数与问题数；重复、写法不对、取不到各给码，什么都不写", async () => {
@@ -898,7 +897,7 @@ describe("nbook.plugins/markets（plugin-marketplace 输出 2 到 5、14，边�
         putAlpha();
         const key = generateSigningKey();
         market.sign(new URL(ALPHA_URL).pathname, {format: NEUROBOOK_PROFILE.marketSignature, privateKeyPem: key.privateKeyPem});
-        const {markets} = await setup({official: false});
+        const {markets} = await setup();
         expect(await markets.add({source: ALPHA_URL, publicKey: generateSigningKey().publicKey.text})).toMatchObject({ok: false, code: "index-signature-invalid"});
         expect(await markets.add({source: ALPHA_URL, publicKey: "ed25519:abc"})).toMatchObject({ok: false, code: "public-key-invalid"});
         expect((await markets.list({}) as {value: {markets: unknown[]}}).value.markets).toHaveLength(1);

@@ -116,9 +116,9 @@ export const NEUROBOOK_PROFILE: PlatformProfile = {
     registrySchema: "nbook.plugins/v2",
     marketSourcesSchema: "nbook.plugin-markets/v2",
     marketSourcesLegacySchema: "nbook.plugin-markets/v1",
-    // 官方站上线随版本发布把 live 改成 true（docs/specs/runtime/plugin-marketplace.md 输出 4）；上线前不发请求，不靠“取不到就当没开放”的试探。
-    // 官方公钥表：每把带代号。钥在官方站的服务器上生成，公钥随把 `live` 改成 true 的那个版本一起填进来。
-    officialMarket: {key: "official", url: "https://market.neurobook.net/nbook-marketplace.json", live: false, urlEnv: "NBOOK_OFFICIAL_MARKET_URL", keys: [], keysEnv: "NBOOK_OFFICIAL_MARKET_KEYS"},
+    // 官方站已上线（2026-12-15，docs/specs/runtime/plugin-marketplace.md 输出 4）：`live` 为 true 时客户端才向官方站发请求，不靠“取不到就当没开放”的试探。
+    // 官方公钥表：每把带代号。第 1 代钥在官方站的服务器上生成，换钥时追加下一代，不改旧的。
+    officialMarket: {key: "official", url: "https://market.neurobook.net/nbook-marketplace.json", live: true, urlEnv: "NBOOK_OFFICIAL_MARKET_URL", keys: [{generation: 1, publicKey: "ed25519:/UeeDMmz7CqRrk0RIwxCO7hEh0HPvIiBaEhbu6lUAlg="}], keysEnv: "NBOOK_OFFICIAL_MARKET_KEYS"},
     safeModeEnv: "NEURO_BOOK_SAFE_MODE",
     authorField: "nbook",
     registryGlobal: "__NBOOK_PLUGIN_REGISTRY__",
