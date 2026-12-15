@@ -11,7 +11,8 @@ import {Command, CommanderError, Option} from "commander";
 
 import {BUN_ENGINE, PRODUCT_VERSION} from "nbook/shared/product";
 
-import {CliFailure, createOutput} from "./output";
+import {registerInstallUse} from "./install-use";
+import {CliFailure, createOutput, recordStartupWarning} from "./output";
 import {addMarket, installPlugin, listMarkets, listPlugins, refreshMarkets, removeMarket, searchPlugins, setOfficialMarketEnabled, outdatedPlugins, setPluginEnabled, setPluginPinned, uninstallPlugin, updatePlugins} from "./plugin";
 import type {PluginContext} from "./plugin";
 import {initSkill} from "./skill";
@@ -271,6 +272,13 @@ async function main(argv: readonly string[]): Promise<number> {
         output.failure(new CliFailure("bun-too-old", `NeuroBook 需要 Bun ${BUN_ENGINE}，当前是 ${Bun.version}；运行 bun upgrade 后再试`, 2));
         return 2;
     }
+    // 在做任何事之前（包括 --version、--help）：桌面版终端里的 nbook 登记在用这份安装（cli.md 输出 26）。
+    const use = await registerInstallUse(process.execPath);
+    if (use.kind === "updating") {
+        output.failure(new CliFailure("desktop-updating", "NeuroBook 正在更新，稍后再试"));
+        return 1;
+    }
+    if (use.kind === "lock-failed") recordStartupWarning("install-lock-failed", `没能登记这次运行在用桌面版的安装（${use.error.message}）；桌面版此刻更新时可能不会等它`);
     try {
         await program().parseAsync(argv, {from: "user"});
         return 0;
