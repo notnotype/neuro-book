@@ -17,6 +17,17 @@ export class CliFailure extends Error {
     }
 }
 
+/**
+ * 命令开始之前就产生的警告（例如 `install-lock-failed`，`install-use.ts`）：命令各自建自己的 `Output`，没法逐个传进去，所以建的时候
+ * 从这里取一份起头，`--json` 的结果对象照样带 `warnings`。标准错误只在记录的这一刻写一次。
+ */
+const startupWarnings: Array<Record<string, unknown>> = [];
+
+export function recordStartupWarning(code: string, text: string, fields: Readonly<Record<string, unknown>> = {}, err: (text: string) => void = (line) => void process.stderr.write(line)): void {
+    startupWarnings.push({code, ...fields});
+    err(`警告：${text}\n`);
+}
+
 export interface Output {
     readonly json: boolean;
     /** 命令的结果：文本模式写 `text`，`--json` 时写 `{ok: true, ...value}`。 */
@@ -32,7 +43,7 @@ export interface Output {
 }
 
 export function createOutput(json: boolean, write: {readonly out: (text: string) => void; readonly err: (text: string) => void} = {out: (text) => void process.stdout.write(text), err: (text) => void process.stderr.write(text)}): Output {
-    const warnings: Array<Record<string, unknown>> = [];
+    const warnings: Array<Record<string, unknown>> = [...startupWarnings];
     return {
         json,
         result: (text, value) => write.out(json ? `${JSON.stringify({ok: true, ...value, ...(warnings.length === 0 ? {} : {warnings})})}\n` : `${text}\n`),

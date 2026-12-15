@@ -55,6 +55,15 @@ export interface WindowPort {
     focus(id: WindowId): void;
     /** 把外部链接交给这个窗口的页面（`{type: "link"}` 事件）；链接已过粗检。 */
     sendLink(id: WindowId, link: string): void;
+    /** 把壳的一条一次性通知交给这个窗口的页面（`{type: "terminal-command-failed"}` 事件）。 */
+    sendNotice(id: WindowId, notice: ShellNotice): void;
+}
+
+/** 壳自己要告诉用户的一条一次性通知（不属于更新提示）：目前只有“没能把 nbook 放上 PATH”（desktop-shell 输出 41）。 */
+export interface ShellNotice {
+    readonly kind: "terminal-command-failed";
+    readonly reason: string;
+    readonly directory: string;
 }
 
 export interface WindowCoordinatorOptions {
@@ -140,6 +149,8 @@ export class WindowCoordinator {
      * 新来的替换旧的。
      */
     #pendingLink: string | null = null;
+    /** 挂起的壳通知：交给第一个就绪的页面窗口；只留最新的一条（壳每次运行至多发一条）。 */
+    #pendingNotice: ShellNotice | null = null;
 
     constructor(options: WindowCoordinatorOptions) {
         this.#options = options;
@@ -192,6 +203,20 @@ export class WindowCoordinator {
         this.#hold(link);
         if (![...this.#windows.values()].some((state) => !state.closing)) this.openWindow();
         return {ok: true};
+    }
+
+    /**
+     * 壳的一条一次性通知（输出 41 的“失败的反馈”）：有就绪的页面窗口就交给最近焦点的那个，否则挂起，等任一窗口报就绪。不开窗、不置前：
+     * 这是后台操作的结果，没有窗口时用户下一次打开再看到也行，窗口都没了就随壳停止丢掉。
+     */
+    deliverNotice(notice: ShellNotice): void {
+        if (this.#stopping) return;
+        const ready = this.#bestReadyWindow();
+        if (ready === null) {
+            this.#pendingNotice = notice;
+            return;
+        }
+        this.#options.port.sendNotice(ready, notice);
     }
 
     /** 页面以网页方式请求的新窗口（输出 12），来源已由适配层核对是服务端的精确来源。 */
@@ -376,6 +401,11 @@ export class WindowCoordinator {
         if (state === undefined || state.kind !== "page" || state.closing) return;
         state.ready = true;
         this.#flushLink(id);
+        if (this.#pendingNotice !== null) {
+            const notice = this.#pendingNotice;
+            this.#pendingNotice = null;
+            this.#options.port.sendNotice(id, notice);
+        }
         if (this.#hint === null) return;
         if (this.#hintHolder === id || this.#hintHolder === null) this.#deliverHint();
     }
@@ -438,6 +468,7 @@ export class WindowCoordinator {
     #quit(): void {
         if (this.#stopping) return;
         this.#stopping = true;
+        this.#pendingNotice = null;
         this.#dropLink("stopping");
         this.#options.onQuit();
     }

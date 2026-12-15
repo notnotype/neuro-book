@@ -73,8 +73,14 @@ export const FIRST_RUN_STEPS = ["welcome", "appearance", "desktop", "telemetry",
 export type FirstRunStepKey = (typeof FIRST_RUN_STEPS)[number];
 const DEFAULT_STEPS: ReadonlyArray<FirstRunStepKey> = FIRST_RUN_STEPS.filter((key) => key !== "telemetry");
 
-type DesktopOption = "desktopShortcut" | "openAtLogin" | "tray";
+type DesktopOption = "desktopShortcut" | "terminalCommand" | "openAtLogin" | "tray";
 type Appearance = "light" | "dark" | "system";
+
+/** 第三步出现哪几行，按这个顺序（输出 34）。 */
+function shownOptionsOf(facts: InstallFacts | null): ReadonlyArray<DesktopOption> {
+    if (facts?.installed !== true || !facts.defaultStateRoot) return ["tray"];
+    return facts.terminalCommand ? ["desktopShortcut", "terminalCommand", "openAtLogin", "tray"] : ["desktopShortcut", "openAtLogin", "tray"];
+}
 
 /** 向导里改了一项（组件 `FirstRunWizard` 的 `change` 事件）。 */
 export type FirstRunChange =
@@ -98,6 +104,7 @@ const ITEM_NAME = {
     appearance: "firstRun.appearance.scheme",
     locale: "firstRun.appearance.locale",
     desktopShortcut: "firstRun.desktop.desktopShortcut.title",
+    terminalCommand: "firstRun.desktop.terminalCommand.title",
     openAtLogin: "firstRun.desktop.openAtLogin.title",
     tray: "firstRun.desktop.tray.title",
 } as const;
@@ -196,6 +203,11 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         /** 这一页里关过向导：之后记录写不成也不再自己打开（下次打开桌面版时再出现）。 */
         dismissed: false,
         pending: {} as Partial<Record<FirstRunChange["key"], string | boolean>>,
+        /**
+         * “在终端里使用 nbook”那一行显示配置里的值，而不是初值开：写入成功过，或这次打开不是首次启动（命令重开）。写失败不算：
+         * 失败后用户点的值还留在 `pending` 里，显示与重试写入的都是它（`terminalValue`）。
+         */
+        terminalCommitted: false,
         message: null as FirstRunMessage | null,
         facts: desktop.facts() as InstallFacts | null,
         library: null as string | null,
@@ -212,13 +224,22 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         if (!desktop.available || state.dismissed || !field.ready || field.base?.status !== "missing") return false;
         return settings.inspect(desktopSettings.zoom).user.status === "ok";
     });
-    const open = (): void => {
+    /**
+     * `firstLaunch`：由记录缺失触发的首次出现。只有这时终端那一行的初值是开（新装并走完向导的人才改 PATH）；命令重开不是首次启动，
+     * 这一行与别的三行一样显示当前设置值，按“下一步”写回的也是它，不会悄悄把用户关掉的 PATH 重新打开。
+     */
+    const open = (firstLaunch: boolean): void => {
         state.open = true;
         state.opened = true;
         state.step = 1;
         state.passedTelemetry = false;
+        // 上一次打开时点过又没离开那一步的选择不带到这一次。
+        delete state.pending.terminalCommand;
+        state.terminalCommitted = !firstLaunch;
         telemetry?.step?.reset();
     };
+    /** 终端那一行显示的值，也是离开“桌面”这一步时写入的值：两处共用，显示的就是会写的。 */
+    const terminalValue = (): boolean => (state.pending.terminalCommand as boolean | undefined) ?? (state.terminalCommitted ? settings.get(desktopSettings.terminalCommand) : true);
     /**
      * 关掉向导时告诉遥测：这一次打开里经过了“发送哪些数据”就是告知过了。那一步的写入还没结算时（按了“下一步”又按 Esc、跳过，或另一个
      * 窗口写了记录）结果还不知道，等结算（`commitTelemetry`）再报：写下了是告知过，没写下是关掉、没告知。
@@ -232,7 +253,7 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
     };
     const stopOpen = watch(shouldOpen, (should) => {
         if (!should || state.open) return;
-        open();
+        open(true);
     }, {immediate: true});
     // 另一个窗口写了记录：这一页开着的向导随之关掉；坏记录、别的版本写的当作看过，记一条诊断。这一页还没打开过向导时，记录已有
     // （含坏记录）就是向导不会打开。
@@ -262,11 +283,14 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         locale: (state.pending.locale as string | undefined) ?? String(settings.get(localeSetting)),
         options: {
             desktopShortcut: (state.pending.desktopShortcut as boolean | undefined) ?? settings.get(desktopSettings.desktopShortcut),
+            // 首次启动时这一行的初值是开，不是配置里的缺省（关）：离开“桌面”这一步时才写（`commitDesktopStep`），跳过向导的不写。
+            terminalCommand: terminalValue(),
             openAtLogin: (state.pending.openAtLogin as boolean | undefined) ?? settings.get(desktopSettings.openAtLogin),
             tray: (state.pending.tray as boolean | undefined) ?? settings.get(desktopSettings.closeLastWindow) === "tray",
         },
-        // 桌面快捷方式与开机自启只对安装版、缺省状态根生效（输出 27、33）；安装事实还没到时只给关窗去向。
-        shownOptions: state.facts?.installed === true && state.facts.defaultStateRoot ? ["desktopShortcut", "openAtLogin", "tray"] as const : ["tray"] as const,
+        // 桌面快捷方式与开机自启只对安装版、缺省状态根生效（输出 27、33）；“在终端里使用 nbook”另要 Windows 与正式标识，壳算好交来
+        // （`facts.terminalCommand`，输出 41）。安装事实还没到时只给关窗去向。
+        shownOptions: shownOptionsOf(state.facts),
         places: {stateRoot: state.facts?.stateRoot ?? null, library: state.library},
         libraryMissing: state.libraryMissing,
         message: state.message,
@@ -274,7 +298,7 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
     }));
 
     /** 写一项：在途值先显示；写完（不论成败）丢掉在途值，配置服务的值就是结果。 */
-    const write = async (change: FirstRunChange): Promise<void> => {
+    const write = async (change: Exclude<FirstRunChange, {key: "terminalCommand"}>): Promise<void> => {
         state.pending[change.key] = change.value;
         state.message = null;
         let message: FirstRunMessage | null = null;
@@ -316,6 +340,37 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         state.message = null;
         if (keyOf(state.step) === "ready") void loadLibrary();
     };
+    /**
+     * “桌面”那一步按“下一步”，并且“在终端里使用 nbook”这一行出现着：把这一行显示的值写进用户层，写下才前进（输出 34 第 3 步）。别的开关点了就写，
+     * 这一行不同：它的初值是开，只有走过这一步的人才该被改 PATH，跳过向导的保持缺省关。写失败时留在这一步，显示的值不变（用户点的
+     * 仍是点的），重试写同一个值。按“下一步”就是确认这一步：写入发出后即使立刻按 Esc，写入仍会完成，这是预期，不撤销。
+     */
+    const commitDesktopStep = async (): Promise<void> => {
+        state.committing = true;
+        state.message = null;
+        const value = terminalValue();
+        let advanced = false;
+        try {
+            const result = await settings.update(desktopSettings.terminalCommand, value, {layer: "user"});
+            if (result.ok) {
+                delete state.pending.terminalCommand;
+                state.terminalCommitted = true;
+                advanced = state.open && keyOf(state.step) === "desktop";
+            } else if (state.open && keyOf(state.step) === "desktop") {
+                state.message = result.code === "unknown-outcome"
+                    ? {kind: "unknown-outcome", item: "terminalCommand"}
+                    : {kind: "not-saved", item: "terminalCommand", cause: result.code === "unavailable" || result.code === "write-failed" ? result.code : null};
+                options.report("desktop.first-run.write-failed", `Writing terminalCommand failed: ${result.code}`, {detail: result.detail});
+            }
+        } finally {
+            state.committing = false;
+            if (state.settleAfterCommit) {
+                state.settleAfterCommit = false;
+                settleClosed();
+            }
+        }
+        if (advanced) advance();
+    };
     /** “发送哪些数据”那一步按“下一步”：写下才前进。结算时向导已关（别的窗口写了记录）或已不在这一步时，只记下告知过。 */
     const commitTelemetry = async (step: TelemetryWizardStep): Promise<void> => {
         state.committing = true;
@@ -341,7 +396,7 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
         view,
         show() {
             if (state.open) return;
-            open();
+            open(false);
             state.message = null;
         },
         next() {
@@ -349,6 +404,10 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
             const step = telemetry?.step ?? null;
             if (keyOf(state.step) === "telemetry" && step !== null) {
                 void commitTelemetry(step);
+                return;
+            }
+            if (keyOf(state.step) === "desktop" && shownOptionsOf(state.facts).includes("terminalCommand")) {
+                void commitDesktopStep();
                 return;
             }
             advance();
@@ -372,6 +431,12 @@ export function createFirstRun(options: FirstRunOptions): FirstRun {
             });
         },
         change(change) {
+            if (change.key === "terminalCommand") {
+                // 只记下显示的值，离开这一步时才写（`commitDesktopStep`）。
+                state.pending.terminalCommand = change.value;
+                state.message = null;
+                return;
+            }
             void write(change);
         },
         openPlace(place) {

@@ -70,20 +70,29 @@ describe("桌面桥", () => {
         expect(parseShellMessage({type: "update-hint", id: 1, hint, tray: "yes"})).toBeNull();
     });
 
-    it("桌面设置的值：五项齐全才收下；缺一项、多一项、关窗去向或窗口背景不认识的值都丢弃", () => {
-        const values = {zoom: 1.25, openAtLogin: false, closeLastWindow: "tray", windowBackdrop: "mica", desktopShortcut: true} as const;
+    it("桌面设置的值：六项齐全才收下；缺一项、多一项、关窗去向或窗口背景不认识的值都丢弃", () => {
+        const values = {zoom: 1.25, openAtLogin: false, closeLastWindow: "tray", windowBackdrop: "mica", desktopShortcut: true, terminalCommand: false} as const;
         expect(parsePageMessage({type: "desktop-settings", values})).toEqual({type: "desktop-settings", values});
-        for (const bad of [{zoom: 1.25, openAtLogin: false}, {zoom: 1.25, openAtLogin: false, closeLastWindow: "tray", windowBackdrop: "mica"}, {...values, desktopShortcut: "yes"}, {...values, closeLastWindow: "hide"}, {...values, windowBackdrop: "glass"}, {...values, extra: 1}]) {
+        for (const bad of [{zoom: 1.25, openAtLogin: false}, {zoom: 1.25, openAtLogin: false, closeLastWindow: "tray", windowBackdrop: "mica"}, {...values, desktopShortcut: "yes"}, {...values, terminalCommand: "yes"}, {zoom: 1.25, openAtLogin: false, closeLastWindow: "tray", windowBackdrop: "mica", desktopShortcut: true}, {...values, closeLastWindow: "hide"}, {...values, windowBackdrop: "glass"}, {...values, extra: 1}]) {
             expect(parsePageMessage({type: "desktop-settings", values: bad})).toBeNull();
         }
     });
 
-    it("安装事实：三项齐全、状态根非空才收下", () => {
-        const facts = {installed: true, defaultStateRoot: false, stateRoot: "C:\\Users\\lin\\AppData\\Local\\NeuroBook"};
+    it("安装事实：四项齐全、状态根非空才收下", () => {
+        const facts = {installed: true, defaultStateRoot: false, stateRoot: "C:\\Users\\lin\\AppData\\Local\\NeuroBook", terminalCommand: false};
         expect(parseShellMessage({type: "install-facts", facts})).toEqual({type: "install-facts", facts});
-        for (const bad of [{installed: true, defaultStateRoot: false}, {...facts, stateRoot: ""}, {...facts, installed: "yes"}, {...facts, extra: 1}]) {
+        for (const bad of [{installed: true, defaultStateRoot: false, stateRoot: facts.stateRoot}, {...facts, stateRoot: ""}, {...facts, installed: "yes"}, {...facts, terminalCommand: 1}, {...facts, extra: 1}]) {
             expect(parseShellMessage({type: "install-facts", facts: bad})).toBeNull();
         }
+    });
+
+    it("终端里的 nbook：已下载提示可带 terminal；放上 PATH 失败的通知要原因与目录，缺一项或类型不对整条丢弃", () => {
+        const hint = {kind: "downloaded", version: "0.90.2", terminal: true} as const;
+        expect(parseShellMessage({type: "update-hint", id: 1, hint})).toEqual({type: "update-hint", id: 1, hint});
+        expect(parseShellMessage({type: "update-hint", id: 1, hint: {...hint, terminal: "yes"}})).toBeNull();
+        const failed = {type: "terminal-command-failed", reason: "cannot read Path", directory: "C:\\Users\\lin\\AppData\\Local\\NeuroBook\\bin"} as const;
+        expect(parseShellMessage(failed)).toEqual(failed);
+        for (const bad of [{type: failed.type, reason: failed.reason}, {...failed, directory: 1}, {...failed, reason: "x".repeat(1001)}]) expect(parseShellMessage(bad)).toBeNull();
     });
 
     it("打开状态根：只有类型，不带路径；带了别的字段整条丢弃", () => {

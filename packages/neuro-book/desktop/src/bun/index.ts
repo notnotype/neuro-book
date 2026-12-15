@@ -39,13 +39,15 @@ import type {ShellPorts, ShellUpdates, StartupView} from "../../../src/desktop/s
 import {createDesktopSettingsCacheWriter, DEFAULT_DESKTOP_SETTINGS, loginItemPlan, readDesktopSettingsCache, sameDesktopSettings} from "../../../src/desktop/desktop-settings";
 import {createShortcutSync, desktopShortcutAction} from "../../../src/desktop/desktop-shortcut";
 import type {ShortcutSync} from "../../../src/desktop/desktop-shortcut";
-import {isInstalledRun} from "../../../src/desktop/install-facts";
+import {isInstalledRun, OFFICIAL_DESKTOP_IDENTIFIER} from "../../../src/desktop/install-facts";
 import {linkFromArgv} from "../../../src/desktop/links";
 import {EMPTY_LOCAL_INFO, parseLocalInfo} from "../../../src/desktop/local-info";
 import type {LocalInfo} from "../../../src/desktop/local-info";
 import {createManifestOnlyUpdater, MANIFEST_LIMIT_BYTES, parseBaseUrl, updateManifestUrl} from "../../../src/desktop/portable-update";
 import {resolveDesktopStateRoot} from "../../../src/desktop/state-root";
 import type {TrayView} from "../../../src/desktop/tray";
+import {createTerminalCommandSync, expandEnvironment, launcherScripts, terminalCommandPlan, terminalCommandUnsupported} from "../../../src/desktop/terminal-command";
+import type {TerminalCommandFacts, TerminalCommandSync} from "../../../src/desktop/terminal-command";
 import {registersUrlScheme} from "../../../src/desktop/url-scheme";
 import {scanApplyResults} from "../../../src/desktop/update-install";
 import type {UpdaterPort} from "../../../src/desktop/update-install";
@@ -61,6 +63,7 @@ import {envTurnsOff, TELEMETRY_ENV} from "../../../src/shared/telemetry-env";
 import {preloadScript} from "./preload";
 import {createWindowsShortcutPort, shortcutFileName} from "./desktop-shortcut";
 import {changeLoginItem, readLoginItem} from "./login-item";
+import {createWindowsTerminalCommandPort, realPathOr} from "./terminal-command";
 import {registerUrlScheme} from "./url-scheme";
 import {adoptCustomFrame, applyBackdrop, processCommandLine, setBackdropDark, setMinimumSize, setWindowIcon} from "./win32";
 
@@ -469,6 +472,10 @@ async function main(): Promise<void> {
     /** 桌面快捷方式（输出 33）：只在安装版、缺省状态根的运行里建；`shortcutPrevious` 是本进程里上一次收到的页面值。 */
     let shortcutSync: ShortcutSync | null = null;
     let shortcutPrevious: boolean | null = null;
+    /** 终端里的 nbook（输出 41）：生效条件成立时才建；`terminalPrevious` 是本进程里上一次收到的页面值。 */
+    let terminalSync: (TerminalCommandSync & {launcherPresent(): boolean}) | null = null;
+    let terminalFacts: TerminalCommandFacts | null = null;
+    let terminalPrevious: boolean | null = null;
     const syncLoginItem = (openAtLogin: boolean): void => {
         if (loginIdentity === null || !root.ok) return;
         const existing = readLoginItem(loginIdentity.name);
@@ -503,6 +510,16 @@ async function main(): Promise<void> {
             if (action !== null) shortcutSync.request(action);
         }
         shortcutPrevious = values.desktopShortcut;
+        if (terminalFacts !== null && (first || values.terminalCommand !== terminalPrevious)) {
+            // 条件成立但没建出同步（拿不到 LOCALAPPDATA 或通道根）时，按“不处理”记原因，与别的不满足条件一样。
+            const plan = terminalCommandPlan({value: values.terminalCommand, previous: terminalPrevious, facts: terminalFacts, launcherPresent: terminalSync?.launcherPresent() ?? false});
+            if (plan.skipped !== null) log(`desktop.terminal-command.skipped ${plan.skipped}`);
+            if (plan.action !== null) {
+                if (terminalSync === null) log("desktop.terminal-command.skipped no LOCALAPPDATA or channel root");
+                else terminalSync.request(plan.action);
+            }
+        }
+        terminalPrevious = values.terminalCommand;
         if (same) return;
         if (values.closeLastWindow !== desktopValues.closeLastWindow) shell.setCloseLastWindow(values.closeLastWindow);
         desktopValues = values;
@@ -664,6 +681,10 @@ async function main(): Promise<void> {
             }, () => shell.windows.dialogChose(id, "wait"));
         },
         closeNotResponding: (id) => closeDialog(`not-responding:${String(id)}`),
+        sendNotice(id, notice) {
+            const managed = windows.get(id);
+            if (managed !== undefined) dispatch(managed.win, {type: "terminal-command-failed", reason: notice.reason, directory: notice.directory});
+        },
         sendHint(id, hintId, hint) {
             const managed = windows.get(id);
             // 托盘图标显示着，关掉最后一个窗口就会留在后台：页面把“下次打开时安装”换成从托盘退出（desktop-update 输出 6）。
@@ -786,9 +807,26 @@ async function main(): Promise<void> {
     const localInfo = local.info;
     const installed = isInstalledRun({channel: localInfo.channel, portable: root.ok && root.portable, channelRoot: updates?.channelRoot ?? null, execPath: process.execPath, platform: process.platform});
     loginIdentity = localInfo.identifier === "" ? null : {name: localInfo.identifier, managed: installed};
-    if (root.ok) installFacts = {installed, defaultStateRoot: root.source === "default", stateRoot: root.stateRoot};
+    terminalFacts = {platform: process.platform, installed, defaultStateRoot: root.ok && root.source === "default", official: localInfo.identifier === OFFICIAL_DESKTOP_IDENTIFIER};
+    const terminalSupported = terminalCommandUnsupported(terminalFacts) === null;
+    if (root.ok) installFacts = {installed, defaultStateRoot: root.source === "default", terminalCommand: terminalSupported, stateRoot: root.stateRoot};
     if (process.platform === "win32" && installed && root.ok && root.source === "default") {
         shortcutSync = createShortcutSync(createWindowsShortcutPort(shortcutFileName(localInfo.name, localInfo.channel), process.execPath), log);
+    }
+    const localAppData = process.env.LOCALAPPDATA;
+    const terminalChannelRoot = updates?.channelRoot ?? null;
+    if (terminalSupported && root.ok && terminalChannelRoot !== null && localAppData !== undefined && localAppData !== "") {
+        const directory = join(root.stateRoot, "bin");
+        const port = createWindowsTerminalCommandPort({directory, scripts: launcherScripts({channelRoot: terminalChannelRoot, localAppData, resolve: realPathOr})});
+        terminalSync = {
+            ...createTerminalCommandSync(port, {
+                directory,
+                expand: (text) => expandEnvironment(text, process.env),
+                report: log,
+                onFailure: (reason) => shell.noticeTerminalCommandFailed(reason, directory),
+            }),
+            launcherPresent: port.launcherPresent,
+        };
     }
     log(`install-facts ${JSON.stringify(installFacts)}`);
     log(`update setup=${updates === undefined ? "none" : `channelRoot=${String(updates.channelRoot)} local=${updates.updater.local.version}/${updates.updater.local.hash}`}`);
@@ -802,6 +840,7 @@ async function main(): Promise<void> {
         updates,
         closeLastWindow: desktopValues.closeLastWindow,
         ...(shortcutSync === null ? {} : {shortcuts: shortcutSync}),
+        ...(terminalSync === null ? {} : {terminalCommand: terminalSync}),
         initialLink: launchLink(),
     });
     // macOS：壳建好之前到的 `open-url` 交给它，之后的直接交。

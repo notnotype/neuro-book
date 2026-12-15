@@ -50,6 +50,7 @@
         "desktop/src/bun/desktop-shortcut.ts",
         "desktop/src/bun/login-item.ts",
         "desktop/src/bun/preload.ts",
+        "desktop/src/bun/terminal-command.ts",
         "desktop/src/bun/win32.ts",
         "vite.config.ts",
         "vite.e2e.config.ts",

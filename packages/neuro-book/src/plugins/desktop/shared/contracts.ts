@@ -98,6 +98,17 @@ export const {settings: desktopSettings, contributions: desktopSettingContributi
         section: DESKTOP_WINDOW_SECTION,
         order: 25,
     },
+    // 壳按页面交来的值把 `nbook` 放上当前用户的 PATH 或撤下（desktop-shell 输出 41）。缺省关：`Path` 是持久的全局环境、卸载清不掉，
+    // 升级上来的老用户没见过首次启动向导，不该被静默改掉；新装经向导的用户在向导里是开（初值开、离开“桌面”那一步时写入）。
+    // 设置窗口的分区是声明式的，没有按平台与安装事实隐藏单项的做法，所以这一项在桌面窗口里总是列出，生效条件写在说明里。
+    terminalCommand: {
+        schema: Type.Boolean(),
+        default: false,
+        description: desktopText("settings.terminalCommand.description"),
+        layers: ["user"],
+        section: DESKTOP_WINDOW_SECTION,
+        order: 26,
+    },
 });
 
 export const desktopSectionContribution = {capability: SETTINGS_SECTIONS_POINT, id: DESKTOP_WINDOW_SECTION, declaration: DESKTOP_WINDOW_SECTION_DECLARATION};

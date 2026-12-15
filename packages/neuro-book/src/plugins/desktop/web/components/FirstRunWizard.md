@@ -30,6 +30,7 @@ nb-ui `ModalDialog`（`size="md"`，宽 640、高 540，不显示标题区，可
 - 回车：焦点在按钮上时照常按下那个按钮；在卡片、开关、分段控件上不前进。
 - 主题与明暗卡片各是一组 `role="radiogroup"`，卡片是 `role="radio"`、`aria-checked`；方向键（左右上下）在组内移动并选中，Home、End 到头尾；Tab 只停在选中的那张（都没选中时停在第一张）。选中发 `change`。
 - 语言分段控件、开关改了发 `change`。“打开”发 `open-place`。
+- “桌面”这一步的 `terminalCommand` 行与别的开关不同：`change` 只是宿主记下显示的值，写入在按“下一步”离开这一步时才发生（初值开，输出 34 第 3 步）；宿主写的期间给 `busy`，同“发送哪些数据”那一步。
 - 换步：内容用 nb-ui 的 `.nb-ui-switch`（`out-in`，淡入加 6px 横移，方向固定）；看板娘的 `transform` 取 `--motion-move` 与 `--ease-layout`。系统要求减少动态效果时没有位移与缩放的过渡。
 
 ## 数据
@@ -37,7 +38,7 @@ nb-ui `ModalDialog`（`size="md"`，宽 640、高 540，不显示标题区，可
 ```ts
 type FirstRunStepKey = "welcome" | "appearance" | "desktop" | "telemetry" | "ready";
 type Appearance = "light" | "dark" | "system";
-type DesktopOption = "desktopShortcut" | "openAtLogin" | "tray";
+type DesktopOption = "desktopShortcut" | "terminalCommand" | "openAtLogin" | "tray";
 
 type FirstRunChange =
     | {key: "theme"; value: string}

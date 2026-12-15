@@ -7,6 +7,8 @@
  * - `nbook-install.lock`：在用这份安装的壳各持一把共享锁，到进程退出为止；发起换上要拿独占，有人在用就拿不到。锁文件建好就
  *   不删（nb-flock 锁的是文件，删了再建是另一把锁）。
  * - `nbook-update-state.json`：已下载的、发起过还没对账的、失败与被取代的、等着显示的通知。
+ * - `nbook-cli-use.lock`（`shared/install-locks.ts`）：只有终端里由这份安装的 Bun 运行的 `nbook` 持共享锁（`cli/install-use.ts`）。壳取安装
+ *   独占失败之后对它试一次独占（`applyAtStartup`）：取不到说明占用者是终端里的 `nbook`，这次不换并通知，取到了是别的壳在用，照旧不通知。
  *
  * 状态文件只有一个写者（读改写之间没有锁）：只有 `auto` 模式的壳读写它，且只在两段时间里写——持有安装独占时
  * （`applyAtStartup`），持有缺省状态根的桌面锁时（`reconcileAtStartup` 与更新控制器，到控制器 `close()` 为止）。持桌面锁的壳
@@ -24,10 +26,11 @@ import type {Static} from "typebox";
 import {Value} from "typebox/value";
 
 import {UpdateOutcomeIdSchema} from "../shared/desktop-bridge";
+import {CLI_USE_LOCK_FILE, INSTALL_LOCK_FILE} from "../shared/install-locks";
 import {at} from "./deadline";
 import type {DeadlineClock} from "./deadline";
 
-export const INSTALL_LOCK_FILE = "nbook-install.lock";
+export {INSTALL_LOCK_FILE};
 export const UPDATE_STATE_FILE = "nbook-update-state.json";
 
 /** 更新器认的一份包：换上与对账一律比哈希，版本只用于显示与只升不降（同版本可能有不同的包）。 */
@@ -167,7 +170,29 @@ export interface ApplyAtStartupOptions {
     readonly cancelled: () => boolean;
     /** 拿到独占、确定要换时调用：启动页显示“正在更新到 <版本>”。 */
     readonly onApplying: (version: string) => void;
+    /**
+     * 有可换的更新、但这份安装被占着，占用者是终端里的 `nbook`（不是别的壳）：这次不换，调用方在进入运行中后通知（desktop-update 输出 12）。
+     * 参数是本来要换上的版本。
+     */
+    readonly onDeferredByTerminal?: (version: string) => void;
     readonly report: (event: string, error: unknown) => void;
+}
+
+/**
+ * 取 `nbook-cli-use.lock` 的独占试一次、取到马上放掉：取不到就是终端里的 `nbook` 在持共享锁（只有它持这把锁）。取锁抛错（打不开等）
+ * 按“不是终端里的 nbook”处理并记日志：宁可少通知一次，也不把别的壳的占用说成终端里的。两次取锁之间 `nbook` 正好退出或刚起的，原因
+ * 归错一次，无害（计划“壳认出原因并通知”）。
+ */
+function terminalCommandInUse(channelRoot: string, report: (event: string, error: unknown) => void): boolean {
+    try {
+        const probe = tryLock(join(channelRoot, CLI_USE_LOCK_FILE));
+        if (probe === null) return true;
+        probe.release();
+        return false;
+    } catch (error) {
+        report("desktop.update.cli-use-probe-failed", error);
+        return false;
+    }
 }
 
 /**
@@ -188,7 +213,10 @@ export async function applyAtStartup(options: ApplyAtStartupOptions): Promise<"e
         return "continue";
     }
     if (exclusive === null) {
-        options.report("desktop.update.apply-skipped-in-use", new Error("another shell is using this installation"));
+        const usable = usableDownload(before, local, options.newer);
+        const byTerminal = usable !== null && terminalCommandInUse(options.channelRoot, options.report);
+        options.report("desktop.update.apply-skipped-in-use", new Error(byTerminal ? "a terminal nbook is using this installation" : "another shell is using this installation"));
+        if (usable !== null && byTerminal) options.onDeferredByTerminal?.(usable.version);
         return "continue";
     }
     // 拿到独占之后重读：别的壳可能在我们读和拿锁之间刚换过（输出 8 的“再核对一次”）。

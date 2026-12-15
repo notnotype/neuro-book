@@ -49,8 +49,8 @@ async function nextChannelRoot(): Promise<string> {
 }
 
 /** 另一个进程拿安装锁；交回它拿没拿到，拿到的一直持有到测试结束或 `release()`。 */
-async function holder(channelRoot: string, mode: "shared" | "exclusive"): Promise<{held: boolean; release(): Promise<void>}> {
-    const child = Bun.spawn([process.execPath, HOLDER, channelRoot, mode], {stdin: "pipe", stdout: "pipe", stderr: "inherit"});
+async function holder(channelRoot: string, mode: "shared" | "exclusive", which: "install" | "cli-use" = "install"): Promise<{held: boolean; release(): Promise<void>}> {
+    const child = Bun.spawn([process.execPath, HOLDER, channelRoot, mode, which], {stdin: "pipe", stdout: "pipe", stderr: "inherit"});
     children.add(child);
     const reader = child.stdout.getReader();
     const {value} = await reader.read();
@@ -104,6 +104,33 @@ describe("启动时换上", () => {
         expect(outcome).toBe("continue");
         expect(applied).toBe(false);
         expect(await readState(root)).toEqual({...EMPTY_UPDATE_STATE, downloaded: B});
+    });
+
+    it("终端里的 nbook 在用（另一个进程持两把共享锁）：不换，已下载的保留，交回是终端占着的那个版本；只有别的壳在用时不交", async () => {
+        const root = await nextChannelRoot();
+        await writeState(root, {...EMPTY_UPDATE_STATE, downloaded: B});
+        const options = {channelRoot: root, updater: updater(A), state: fileUpdateState(root, () => undefined), newer: isNewer, cancelled: () => false, now: () => 0, onApplying: () => undefined};
+        const deferred: string[] = [];
+        const events: string[] = [];
+        const shellHolder = await holder(root, "shared");
+        expect(await applyAtStartup({...options, report: report(events), onDeferredByTerminal: (version) => void deferred.push(version)})).toBe("continue");
+        expect(deferred).toEqual([]);
+        await shellHolder.release();
+        expect((await holder(root, "shared")).held).toBe(true);
+        expect((await holder(root, "shared", "cli-use")).held).toBe(true);
+        expect(await applyAtStartup({...options, report: report(events), onDeferredByTerminal: (version) => void deferred.push(version)})).toBe("continue");
+        expect(deferred).toEqual([B.version]);
+        expect(await readState(root)).toEqual({...EMPTY_UPDATE_STATE, downloaded: B});
+    });
+
+    it("只有终端里的 nbook 持 cli-use 共享锁、没有占安装锁：照常换（测试里的更新器替身不会真换，只看拿到独占后走到了 apply）", async () => {
+        const root = await nextChannelRoot();
+        await writeState(root, {...EMPTY_UPDATE_STATE, downloaded: B});
+        expect((await holder(root, "shared", "cli-use")).held).toBe(true);
+        let applied = false;
+        const outcome = await applyAtStartup({channelRoot: root, updater: updater(A, () => ((applied = true), Promise.resolve("exiting"))), state: fileUpdateState(root, () => undefined), newer: isNewer, cancelled: () => false, now: () => 0, onApplying: () => undefined, report: () => undefined});
+        expect(outcome).toBe("exiting");
+        expect(applied).toBe(true);
     });
 
     it("拿到独占之后重读状态：别的壳刚换过（已下载的没了）就不换，放下独占", async () => {
