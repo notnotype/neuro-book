@@ -60,7 +60,7 @@ describe("Chip", () => {
         const sm = mount(Chip, {props: {removable: true}, slots: {default: "x"}});
         expect(sm.classes()).toContain("h-[var(--control-h-sm)]");
         expect(sm.classes()).toContain("nb-ui-chip--neutral");
-        expect(sm.classes()).toContain("rounded-[var(--radius-inline)]");
+        expect(sm.classes()).toContain("rounded-[var(--radius-tag)]");
         sm.unmount();
     });
 });
@@ -76,9 +76,9 @@ describe("Chip 的分类色与形状", () => {
     it("没给 color 时不写内联样式；shape=pill 换成全圆", () => {
         const plain = mount(Chip, {slots: {default: "官方"}});
         expect(plain.attributes("style")).toBeUndefined();
-        expect(plain.classes()).toContain("rounded-[var(--radius-inline)]");
+        expect(plain.classes()).toContain("rounded-[var(--radius-tag)]");
         const pill = mount(Chip, {props: {shape: "pill"}, slots: {default: "官方"}});
         expect(pill.classes()).toContain("rounded-full");
-        expect(pill.classes()).not.toContain("rounded-[var(--radius-inline)]");
+        expect(pill.classes()).not.toContain("rounded-[var(--radius-tag)]");
     });
 });

@@ -290,6 +290,7 @@ Ant Design / Arco / TDesign 三家的排版规范页也都取不到正文。别�
 | `--radius-control` | 输入类控件的圆角 | 同上 |
 | `--radius-button-sm`、`--radius-button-md`、`--radius-button-lg` | `Button`、`IconButton` 按尺寸的圆角（缺省 6、8、10，nbook 三档都是 6；aurora、editorial、macos 不设，沿用缺省，不是各自 `--radius-control` 的函数） | 同上 |
 | `--radius-inline` | 比控件更小的一档：行内文字链接的焦点环收角、命中词标亮、行内小标记（缺省 3，各主题不覆盖） | 同上 |
+| `--radius-tag` | 成块的标签（`Chip`、`TagInput` 的项）：控件圆角减 1px，不低于 `--radius-inline`（nbook 5、editorial 3、aurora 7、macos 9） | 同上 |
 | `--radius-panel` | 面板与默认浮层的外圈圆角 | 同上 |
 | `--radius-menu` | 弹出列表的外圈圆角，独立语义档，不随 `--radius-panel` | 同上 |
 | `--radius-dialog`、`--radius-dialog-compact`、`--radius-window` | 对话框、小确认框、浮动窗口的外圈圆角 | 同上 |

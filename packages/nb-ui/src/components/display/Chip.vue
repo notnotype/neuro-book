@@ -58,7 +58,7 @@ const closeClass = computed(() => (props.size === "xs" ? "h-3 w-3" : "h-3.5 w-3.
         class="nb-ui-chip box-border inline-flex max-w-full shrink-0 items-center gap-[var(--space-2)] whitespace-nowrap border-[length:var(--border-w)] [font-weight:var(--weight-medium)] select-none transition-[background-color,color,border-color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)]"
         :class="[
             `nb-ui-chip--${props.tone}`,
-            props.shape === 'pill' ? 'rounded-full' : 'rounded-[var(--radius-inline)]',
+            props.shape === 'pill' ? 'rounded-full' : 'rounded-[var(--radius-tag)]',
             sizeClass,
             props.removable ? 'nb-ui-focus-ring cursor-pointer motion-safe:active:scale-[0.97]' : '',
         ]"

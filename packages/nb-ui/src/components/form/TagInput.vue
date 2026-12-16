@@ -261,7 +261,7 @@ const splitAttrs = computed(() => {
             v-for="item in items"
             :key="item"
             :value="item"
-            class="inline-flex max-w-full items-center gap-[2px] rounded-[max(2px,calc(var(--radius-control)-4px))] bg-[var(--nb-tag-bg,color-mix(in_srgb,var(--text-main)_8%,transparent))] text-[var(--nb-tag-fg,inherit)] outline-none data-[state=active]:shadow-[0_0_0_1px_var(--accent-main)]"
+            class="inline-flex max-w-full items-center gap-[2px] rounded-[var(--radius-tag)] bg-[var(--nb-tag-bg,color-mix(in_srgb,var(--text-main)_8%,transparent))] text-[var(--nb-tag-fg,inherit)] outline-none data-[state=active]:shadow-[0_0_0_1px_var(--accent-main)]"
             :class="chipClass"
             :style="itemStyle(item)"
         >
