@@ -12,7 +12,7 @@ owners:
 
 ## 目标与非目标
 
-条目上的数据按 Component 分块：一个带数据的 Component 类型在条目的状态里占一个命名空间，用字段声明说清每个字段是什么、怎么变、怎么约束。本能力定义类型怎样登记、字段怎样声明、条目上的实例怎样加上、去掉、启用，以及类型对不上时数据怎样保留；另定义引用（字段、列表的键、标注里指向条目的值）怎样声明与统一处理，以及标注种类怎样登记。内置类型与第三方类型走同一个贡献点（[ADR 0027](../../adr/0027-builtin-and-third-party-plugins-are-equal.md)）。
+条目上的数据按 Component 分块：一个带数据的 Component 类型在条目的状态里占一个命名空间，用字段声明说清每个字段是什么、怎么变、怎么约束。本能力定义类型怎样登记、字段怎样声明、条目上的实例怎样加上、去掉、启用，以及类型对不上时数据怎样保留；另定义引用（字段、列表的键、标注里指向条目的值）怎样声明与统一处理，以及标注种类怎样登记（planned：另有插件记录种类的登记，输出 26、27）。内置类型与第三方类型走同一个贡献点（[ADR 0027](../../adr/0027-builtin-and-third-party-plugins-are-equal.md)）。
 
 不承诺：
 
@@ -100,7 +100,17 @@ owners:
 | `label` | 是 | 给作者看的名字（“揭示”“伏笔节点”） |
 | `attachTo` | 是 | 能挂在哪类对象上：`telling`、`change`（剧情变更）、`decision` 的非空子集 |
 | `schema` | 是 | 载荷的 JSON Schema（不含 `kind`、`version` 两个键） |
-| `refs` | 否 | 载荷里是引用的路径与它指向什么，`[{path, kind?, targets?}]`：`kind` 是 `entry`（缺省）、`change`、`line`、`decision`；`targets` 只用于 `entry`，是允许的条目种类；路径用 `.键` 逐级写，`[]` 表示数组的每个元素（`nodes[].foreshadow`、`lines[]`） |
+| `refs` | 否 | 载荷里是引用的路径与它指向什么，`[{path, kind?, targets?}]`：`kind` 是 `entry`（缺省）、`change`、`line`、`decision`（planned：另有 `record`，带可选的 `recordKinds`：允许的记录种类 id 的列表）；`targets` 只用于 `entry`，是允许的条目种类；路径用 `.键` 逐级写，`[]` 表示数组的每个元素（`nodes[].foreshadow`、`lines[]`） |
+
+**插件记录种类的登记**（planned；贡献点 `canon.records`，声明在插件清单里，插件不激活也能读；记录本身见 [`canon.model`](model.md) 输出 47）：
+
+| 项 | 必填 | 规则 |
+|---|---|---|
+| `id` | 是 | `<插件 id>.<名>`；存下来的记录的 `kind` 就是它（例如剧情插件的一场戏、视角、标签） |
+| `version` | 是 | 正整数；载荷的形状或意思变了就加一 |
+| `label` | 是 | 给作者看的名字 |
+| `schema` | 是 | 载荷 `data` 的 JSON Schema，关键字的限制同标注种类 |
+| `refs` | 否 | 载荷里是引用的路径，写法同标注种类的 `refs` |
 
 ## 输出与可观察行为
 
@@ -120,23 +130,24 @@ owners:
 14. **精确档的数。** 精确档的数是有限的十进制数，绝对值小于一千亿（10¹¹），最多 4 位小数（这样的数在 JSON 里读写不失真）；加减按十进制精确计算，不出现二进制浮点的误差（0.1 加 0.2 等于 0.3）。写入的数或算出的结果超出这个范围，写入拒收（`number-out-of-range`），计算时这条变更套不上。
 15. **作品内路径。** 图片的路径是相对作品根目录的路径：不带协议、不以 `/` 开头、没有 `..` 段、不在 `.nbook/` 下。不合规则的写入拒收（`invalid-asset-path`）。文件不存在时照样存，渲染显示“图片找不到”的占位。
 16. **重新声明同一个 id。** 实例上重新声明一个删除过的字段 id 时，留着的值必须合乎新声明，否则拒收（`field-redeclare-mismatch`）；显示名、单位、约束可以不同。
-17. **标注种类。** `canon.marks` 的每条声明在载入时校验：`id` 的写法，前缀必须是声明它的插件的 id；`attachTo` 非空；`schema` 只用这些关键字：`type`、`properties`、`required`、`additionalProperties`（只能是 `false`）、`items`、`enum`、`const`、`minimum`、`maximum`、`minLength`、`maxLength`、`anyOf`，另有注释类的 `description`、`title`、`$id`、`default`、`examples` 照收、不起作用，出现别的关键字整条不登记；`refs` 的每条路径只经过 `properties` 与 `items`（不经过 `anyOf`），指到 `type: string` 的位置，同一路径只出现一次。路径指到的属性可以是可选的：载荷里没有它就没有引用。不过的整条不登记，写诊断 `mark-declaration-invalid`，指出哪一项。`refs` 的 `kind` 只能是 `entry`、`change`、`line`、`decision` 之一，`targets` 只能与 `entry` 同用。重复按两步判：先按前缀筛，前缀不是声明者的那条不登记、写诊断，不参与重复判定；剩下的里同一个 `id` 出现不止一次的，全部不登记（同一诊断）。同一时刻一个 `id` 只有一个登记的版本。种类可用的条件与 Component 类型相同（插件登记且启用）；不可用、或存下的版本与登记的不同时，已存的标注按 [`canon.model`](model.md) 输出 28 只读。
-18. **引用。** 引用位置按指向的对象分五类，下表是完整的清单：
+17. **标注种类。** `canon.marks` 的每条声明在载入时校验：`id` 的写法，前缀必须是声明它的插件的 id；`attachTo` 非空；`schema` 只用这些关键字：`type`、`properties`、`required`、`additionalProperties`（只能是 `false`）、`items`、`enum`、`const`、`minimum`、`maximum`、`minLength`、`maxLength`、`anyOf`，另有注释类的 `description`、`title`、`$id`、`default`、`examples` 照收、不起作用，出现别的关键字整条不登记；`refs` 的每条路径只经过 `properties` 与 `items`（不经过 `anyOf`），指到 `type: string` 的位置，同一路径只出现一次。路径指到的属性可以是可选的：载荷里没有它就没有引用。不过的整条不登记，写诊断 `mark-declaration-invalid`，指出哪一项。`refs` 的 `kind` 只能是 `entry`、`change`、`line`、`decision` 之一（planned：另有 `record`，`recordKinds` 只能与它同用），`targets` 只能与 `entry` 同用。重复按两步判：先按前缀筛，前缀不是声明者的那条不登记、写诊断，不参与重复判定；剩下的里同一个 `id` 出现不止一次的，全部不登记（同一诊断）。同一时刻一个 `id` 只有一个登记的版本。种类可用的条件与 Component 类型相同（插件登记且启用）；不可用、或存下的版本与登记的不同时，已存的标注按 [`canon.model`](model.md) 输出 28 只读。
+18. **引用。** 引用位置按指向的对象分五类，下表是完整的清单（planned：六类，另有插件记录，输出 27；表里各行按下面的 planned 注改）：
 
     | 指向 | 位置 |
     |---|---|
-    | 条目 | `ref` 种类的字段与元素子字段；以引用为键的列表的元素 id（输出 19）；标注种类声明的 `refs` 里 `kind` 为 `entry` 的路径；地址里的条目（补丁的 `at`、核对点的 `at`、写入请求 `reads` 里的地址）；剧情变更的 `involves`、`lines`、`cast[].who`、`cast[].as`，分叉的 `fork.who`、`fork.carry[].entry`，时间说法的 `when[].who`（`age`、`birth`）；决策 `about` 里的 `entry` 与 `address.entry`；条目的 `parent`、`sameAs` |
-    | 剧情变更 | 标注种类 `refs` 里 `kind` 为 `change` 的路径；`links[].plan`、`links[].by`；`causedBy[]`（planned）；分叉的 `fork.cut`、`fork.trigger`、`fork.endAt`；时间说法的 `when[].of`；决策 `about` 里的 `change`；核对点的 `anchor.change` |
-    | 世界线 | 安放与读取位置的 `line`、分叉的 `fork.parent`、标注种类 `refs` 里 `kind` 为 `line` 的路径；分叉的 `fork.line` 是新线的 id |
-    | 决策 | 决策 `about` 里的 `decision`、`supersededBy`、标注种类 `refs` 里 `kind` 为 `decision` 的路径 |
+    | 条目 | `ref` 种类的字段与元素子字段；以引用为键的列表的元素 id（输出 19）；标注种类声明的 `refs` 里 `kind` 为 `entry` 的路径；地址里的条目（补丁的 `at`、核对点的 `at`、写入请求 `reads` 里的地址）；剧情变更的 `involves`、`lines`（planned：删除）、`cast[].who`、`cast[].as`，分叉的 `fork.who`、`fork.carry[].entry`，时间说法的 `when[].who`（`age`、`birth`）；决策 `about` 里的 `entry` 与 `address.entry`；条目的 `parent`、`sameAs`；（planned）插件记录种类 `refs` 里 `kind` 为 `entry` 的路径 |
+    | 剧情变更 | 标注种类 `refs` 里 `kind` 为 `change` 的路径；`links[].plan`、`links[].by`（planned：删除）；`causedBy[]`（planned：`causedBy[].change`）；分叉的 `fork.cut`、`fork.trigger`、`fork.endAt`；时间说法的 `when[].of`；决策 `about` 里的 `change`；核对点的 `anchor.change`；（planned）核对点 `place` 与条目 `appears` 的 `change`、决策 `groups[].changes[]`、插件记录种类 `refs` 里 `kind` 为 `change` 的路径 |
+    | 世界线 | 安放与读取位置的 `line`、分叉的 `fork.parent`、标注种类 `refs` 里 `kind` 为 `line` 的路径；分叉的 `fork.line` 是新线的 id（planned：“安放的 `line`”改为剧情变更的 `line` 与先后上的点的 `line`；另有插件记录种类 `refs` 里 `kind` 为 `line` 的路径） |
+    | 决策 | 决策 `about` 里的 `decision`、`supersededBy`、标注种类 `refs` 里 `kind` 为 `decision` 的路径；（planned）插件记录种类 `refs` 里 `kind` 为 `decision` 的路径 |
+| 插件记录（planned） | 标注种类与插件记录种类 `refs` 里 `kind` 为 `record` 的路径；记录的 `mergedInto`（输出 27） |
     | 核对点 | 依据里的 `check`（由核对点推出的差额） |
 
     稳定键（[`canon.model`](model.md) 输入）里的对象引用不是引用位置。对所有引用位置，内核统一做：
-    - 写入时，新写或改过的引用指向的对象存在（条目还要没删除、种类在 `targets` 里；世界线还要至少在按计划模式下存在，计划线也算；已写的记录安放在计划线上时只报 `line-planned`，[`canon.worldlines`](worldlines.md) 输出 1）；不过拒收，详情给出路径与原因（`ref-invalid`：`entry-missing`、`entry-deleted`、`ref-type-mismatch`、`change-missing`、`line-not-found`、`decision-missing`、`check-missing`）；地址里的条目只做临时 id 的替换，存在与否由补丁能不能套上判断（[`canon.revisions`](revisions.md) 输出 3）；这几处由各自的规则查、报各自的码：依据里的 `check`（`basis-mismatch`）、决策 `about`（`invalid-about`，[`canon.model`](model.md) 输出 33）、`supersededBy`（`invalid-transition`）、条目的 `parent` 与 `sameAs`（`invalid-tree`）；各 Spec 另有的规则（例如切口要在父线视图里、计划线上只收计划）照常另查；
+    - 写入时，新写或改过的引用指向的对象存在（条目还要没删除、种类在 `targets` 里；世界线还要至少在按计划模式下存在，计划线也算；已写的记录安放在计划线上时只报 `line-planned`，[`canon.worldlines`](worldlines.md) 输出 1；planned：世界线要存在，计划线与 `line-planned` 去掉）；不过拒收，详情给出路径与原因（`ref-invalid`：`entry-missing`、`entry-deleted`、`ref-type-mismatch`、`change-missing`、`line-not-found`、`decision-missing`、`check-missing`）；地址里的条目只做临时 id 的替换，存在与否由补丁能不能套上判断（[`canon.revisions`](revisions.md) 输出 3）；这几处由各自的规则查、报各自的码：依据里的 `check`（`basis-mismatch`）、决策 `about`（`invalid-about`，[`canon.model`](model.md) 输出 33）、`supersededBy`（`invalid-transition`）、条目的 `parent` 与 `sameAs`（`invalid-tree`）；各 Spec 另有的规则（例如切口要在父线视图里、计划线上只收计划；planned：去掉“计划线上只收计划”，另有先后上的点要指向有先后的变更、决策的几组拍要是设想，[`canon.revisions`](revisions.md) 输出 3）照常另查；
     - 写入请求里的临时 id（`tmp:` 开头）在引用位置上换成程序生成的 id，新线的 `fork.line` 也一样（[`canon.revisions`](revisions.md) 输入）；主文字里活的标签指向的条目（`V` 的 `entry`、`Ref` 的 `id`、式子里的 `ref('…')`，[`canon.rendering`](rendering.md)）不是引用位置、写入时不查存在与否，里面的临时 id 也照样换，只换这次新写的块与补丁（与输出 1 的规范化同一个判定：与旧世界里同 id 的块、同一条变更里内容相同的补丁不同的才算），原样留着的旧块里存着的临时 id 不因这次新建了同名的临时 id 被改绑；不在这些位置上的 `tmp:` 文字原样存下；
     - 指向的条目后来删除时，存下来的引用照常给出，读取与渲染标“已删除的条目”并带它原来的名字。保存引用的那个条目照常可写：改这个引用字段、改以被删条目为键的那一行的子字段、去掉那一行，补丁照常套上（新写的引用仍不能指向已删除的条目）；对被删除的条目自己的补丁套不上（[`canon.model`](model.md) 输出 14）；
     - 改动记录按条目筛选时，新写或改过指向这个条目的引用的修订也算（[`canon.revisions`](revisions.md) 输出 14）；
-    - 还原的依赖：新写了指向被还原的修订所建对象（条目、剧情变更、决策、世界线）的引用的修订，依赖它（[`canon.revisions`](revisions.md) 输出 12）。
+    - 还原的依赖：新写了指向被还原的修订所建对象（条目、剧情变更、决策、世界线；planned：另有插件记录）的引用的修订，依赖它（[`canon.revisions`](revisions.md) 输出 12）。
 19. **以引用为键的列表。** `keyedBy` 为 `ref` 的列表，增元素时给的元素 id 是一个条目 id（或同一请求里的临时 id），校验同输出 18；同一条目在列表里最多一行，增一个已有的 id 套不上（[`canon.model`](model.md) 输出 6）。元素的 `label` 不存，读取时取被引用条目在这个位置上的名字；条目已删除时显示“已删除的条目”。地址照常写 `[元素 id]`（`know.知情[k12].程度`）。
 20. **列表元素的语义档。** 列表元素的子字段可以声明 `precision: semantic`（只用于 `number`、`text`）：起点、事件、归纳与归纳缓存都按元素子字段的地址记，规则同字段的语义档（[`canon.model`](model.md) 输出 9）；去掉元素后它的事件不再参与归纳。有元素的子字段还没归纳时，字段读取结果标“未归纳”，另列出是哪几个元素（按元素的 id），没归纳的只是那几行。
 21. **读登记的类型。** [`canon.project`](project.md) 的 `components` 返回此刻登记的、可用的带数据的类型（有命名空间；撞名被拒的与只做查询的登记不在其中）：类型 id、显示名、命名空间、版本、是否允许实例字段，以及每个字段的声明原样（“输入与前置条件”里字段声明的各项）；另带类型的 `kinds`、`presets`；带读取戳（[`canon.project`](project.md) 输出 19）（planned）。登记变了（插件启用或停用）时世界版本不动，调用方收到 `inputChanged`（同一 Spec 输出 34）后重读得到新的（planned）。`entry` 另带 `declarations`：条目每个命名空间的数据与此刻登记的类型对得上时，是类型登记的加上条目上实例声明的（形状同上），面板这类只有实例字段的类型，字段的种类与单位从这里拿；带视图令牌时不给（planned）。
@@ -153,6 +164,9 @@ owners:
 24. **建议值、适用的种类、预设字段。**三样都只是提示，内核只转交，不据此校验值、不拒收写入。`suggestions` 只能写在 `text` 字段上；`presets` 只能写在允许 `instanceFields` 的类型上，每个预设单独与固定字段放在一起按字段声明的规则校验（id 与显示名都不与固定字段、别的预设相同，`max` 指向固定的精确档数值字段，或同一类型里另一个精确档数的预设、不能是自己，被别的预设当作上限的预设自己不再指向字段：指向预设的那一项加到条目上时照实例字段的规则要求上限已经生效，调用方把这一对一起加）；固定字段、预设与列表元素的子字段里不能写“已去掉”的标记。不合规则的整条不登记（输出 1）。预设是新增字段时用的模板：加上以后是这个实例自己的声明，类型之后改、撤预设不影响已有的。三样都随 `components`（输出 21）返回；它们变了不引起整本重算，调用方照常收到登记变了的通知（输出 21）。
 
 25. **默认版式。**带数据的类型可以声明默认版式 `layout`：模块分页怎么画这个模块（[`canon.model`](model.md) 的版式，[`canon.author-ui`](author-ui.md) 输出 12）。加模块（含新建条目时一起加的）时把类型此刻的默认版式复制进这个实例，之后归条目自己，类型再改默认不影响它；去掉以后再加回来，留着原来的版式。类型没写默认版式时实例不存版式。默认版式里有没登记的标签照样能加模块，读时那一块是“需要插件”。canon 插件的宿主给没写默认版式、或默认版式超过 50 000 个码元的类型补 `<Fields module="<命名空间>" />`（[`canon.tags`](tags.md) 输出 9）。默认版式不随 `components`（输出 21）返回（全文加起来会超过一次读取的预算），只经单个模块的版式读取（[`canon.rendering`](rendering.md)）给；声明了默认版式的类型，默认版式的摘要进世界读取的输入摘要（[`canon.model`](model.md) 输出 36）。
+
+26. **插件记录种类的登记。**（planned）贡献点 `canon.records` 的每条声明在载入时校验，规则同标注种类（输出 17）：`id` 的前缀是声明者的插件 id，`schema` 只用输出 17 列的关键字，`refs` 的路径只经过 `properties` 与 `items`、指到 `type: string` 的位置、同一路径只出现一次，`kind` 只能是 `entry`、`change`、`line`、`decision`、`record` 之一，`targets` 只与 `entry` 同用、`recordKinds` 只与 `record` 同用。不过的整条不登记，写诊断 `record-declaration-invalid`；重复的 `id` 按输出 17 的两步判。种类可用的条件同 Component 类型（插件登记且启用）；不可用、或存下的版本与登记的不同时，已存的记录按 [`canon.model`](model.md) 输出 47 只读。登记的种类 id 与版本进读取输入的摘要（同一 Spec 输出 36）。
+27. **插件记录与引用。**（planned）插件记录是第五种被引用的对象：引用位置是标注种类与记录种类的 `refs` 里 `kind` 为 `record` 的路径，与记录的 `mergedInto`。写入时新写或改过的这类引用指向存在、没删除的记录，种类在 `recordKinds` 里（没写 `recordKinds` 时任何种类都行）；不过拒收（`ref-invalid`：`record-missing`、`record-deleted`、`record-kind-mismatch`）。临时 id 的替换、删除后的读取（“已删除的记录”，合并的按 `mergedInto` 解析，[`canon.model`](model.md) 输出 47）、改动记录的筛选与还原的依赖照输出 18 对条目的做法。插件停用时，已存的标注与记录里的引用仍按修订里存下的 `refs` 算依赖，不按当前的登记重算。
 
 ## 状态与转换
 
@@ -191,12 +205,13 @@ owners:
 | `label-taken` | 新增、改名或恢复的字段，显示名与一个生效的字段相同 | 换一个名字；恢复时先给其中一个改名 |
 | `field-referenced` | 声明的 `max` 指向的不是生效的精确档数值字段，或要去掉的字段还被别的声明的 `max` 指着 | 先改或去掉指着它的那个字段 |
 | `mark-declaration-invalid` | 标注种类的声明不合规则（诊断，不是调用失败） | 插件作者改声明 |
-| `ref-invalid` | 引用指向的条目不存在、已删除或种类不对，详情给出路径与原因 | 改引用，或先建那个条目 |
+| `ref-invalid` | 引用指向的条目不存在、已删除或种类不对，详情给出路径与原因（planned：另有 `record-missing`、`record-deleted`、`record-kind-mismatch`） | 改引用，或先建那个条目 |
+| `record-declaration-invalid`（planned） | 插件记录种类的声明不合规则（诊断，不是调用失败） | 插件作者改声明 |
 
 ## 边界与兼容
 
-- 公开接口：贡献点 `canon.components` 与 `canon.marks` 的声明形状（输入与前置条件里的各张表）、字段 id 规则、各种类的值形状与引用值的写法（存进世界日志，属于持久化格式）。
-- 标注种类与 Component 类型一样没有升级函数：载荷的形状变了只能升版本，旧版本的标注只读。
+- 公开接口：贡献点 `canon.components` 与 `canon.marks` 的声明形状（输入与前置条件里的各张表；planned：另有 `canon.records`）、字段 id 规则、各种类的值形状与引用值的写法（存进世界日志，属于持久化格式）。
+- 标注种类与 Component 类型一样没有升级函数：载荷的形状变了只能升版本，旧版本的标注只读。插件记录种类同样（planned）。
 - 字段 id 一经登记不变；类型改字段种类、拆字段要升级函数，第一版不支持，只能新增字段。
 - 第三方类型与内置类型同一套规则，没有内部登记表。
 
@@ -208,6 +223,7 @@ owners:
 4. **数。** 存款初值 0.1，记一笔 +0.2，读到 0.3；记一笔 +0.00001 被拒收（`number-out-of-range`）。
 5. **引用与以引用为键的列表。** 一个类型的“知情”是以引用为键的列表，`targets` 为“知识点”，元素有语义档的子字段“他以为的”。一次写入新建知识点“哥哥能回溯”（临时 id `tmp:k`），同一请求给星瑾的知情加一行 `[tmp:k]`：发布后行的 id 是生成的知识点 id。给知情加一行指向一个人物：拒收（`ref-invalid`，`ref-type-mismatch`）。删除这个知识点：星瑾的那一行照常存在，显示“已删除的条目”；还原新建它的修订得到 `has-dependents`，列出加这一行的修订。按条目筛改动记录时，加这一行的修订出现在这个知识点下面。
 6. **标注种类的版本。** 插件登记标注种类“揭示”（版本 1，`refs` 是 `point`，`targets` 为“知识点”）。给一处讲述加一条载荷缺字段的揭示：拒收。停用插件：已存的揭示照常读到、带 `mark-kind-unknown`，给它再加一条揭示被拒收，改这处讲述的原句照常可以；插件以版本 2 回来：已存的揭示带 `mark-version-unsupported`、只读。
+7. **插件记录种类**（planned）。剧情插件登记记录种类“视角”（版本 1，`refs` 里 `link` 指向人物条目）与标注种类“讲述的视角”（`refs` 里 `perspective` 的 `kind` 是 `record`、`recordKinds` 是视角）。一次写入新建视角（`tmp:p`）并给一条讲述加指向它的标注：通过，引用换成生成的 id。标注指向一条标签记录：拒收（`ref-invalid`，`record-kind-mismatch`）。声明里 `recordKinds` 写在 `kind: entry` 的路径上：整条不登记，诊断 `mark-declaration-invalid`。
 
 Smoke：不适用——本能力没有独立的运行入口，由 [`canon.project`](project.md) 的 Smoke 一并覆盖。
 
@@ -224,7 +240,7 @@ Smoke：不适用——本能力没有独立的运行入口，由 [`canon.projec
 
 ## 证据
 
-- 批准依据：[作者视角的世界引擎内核（第一版）](../../proposals/world-engine-kernel.md)第四部分第 6 节；[ADR 0037](../../adr/0037-world-engine-story-change-log.md)；w00039 Work README 决定表 2026-11-02（精确与语义两档、第一版不做 schema 升级函数与“截到上限”）；剧情侧：作者视角的世界引擎：剧情侧（第一版）（`docs/proposals/world-engine-plot-side.md`）第四部分第 2、4、10 节；ADR 0041（`docs/adr/0041-world-engine-kernel-mechanisms-plot-plugin-semantics.md`）。开发者 2026-11-06 批准晋升为 `implemented`。
+- 批准依据：[作者视角的世界引擎内核（第一版）](../../proposals/world-engine-kernel.md)第四部分第 6 节；[ADR 0037](../../adr/0037-world-engine-story-change-log.md)；w00039 Work README 决定表 2026-11-02（精确与语义两档、第一版不做 schema 升级函数与“截到上限”）；剧情侧：作者视角的世界引擎：剧情侧（第一版）（`docs/proposals/world-engine-plot-side.md`）第四部分第 2、4、10 节；ADR 0041（`docs/adr/0041-world-engine-kernel-mechanisms-plot-plugin-semantics.md`）。开发者 2026-11-06 批准晋升为 `implemented`。planned 条目的依据：[作者视角的世界引擎：剧情侧第二版](../../proposals/world-engine-plot-beats.md)（2026-12-16 接受）第七部分第 1 项。
 - 实现入口：[`registry.ts`](../../../packages/nb-canon/src/components/registry.ts)、[`values.ts`](../../../packages/nb-canon/src/components/values.ts)、[`marks.ts`](../../../packages/nb-canon/src/components/marks.ts)、[`apply.ts`](../../../packages/nb-canon/src/model/apply.ts)、[`components.ts`](../../../packages/neuro-book/src/plugins/canon/shared/components.ts)
 - 合同测试：[`components.test.ts`](../../../packages/nb-canon/tests/components.test.ts)（真实的 `buildRegistry` 与 `World`）、[`references.test.ts`](../../../packages/nb-canon/tests/references.test.ts)、[`marks.test.ts`](../../../packages/nb-canon/tests/marks.test.ts)、[`model.test.ts`](../../../packages/nb-canon/tests/model.test.ts)、[`revisions.test.ts`](../../../packages/nb-canon/tests/revisions.test.ts)、[`core.test.ts`](../../../packages/nb-canon/tests/core.test.ts)
 - Smoke：不适用——没有独立的运行入口，验收场景由上面的合同测试覆盖。
