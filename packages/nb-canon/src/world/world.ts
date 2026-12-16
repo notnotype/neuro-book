@@ -114,6 +114,14 @@ export interface ChapterLine {
     readonly line: string;
 }
 
+/**
+ * 发布的内部选项。`readingTellings`：这次请求是就地改、记一笔、一次改几处合成的（`entry-edits.ts`），可以新写读取位置的讲述
+ * （model.md 术语表“读取位置的讲述”）；别的写入带 `edge` 的新讲述都拒收（`invalid-telling`）。只在进程内由内核的编辑入口传，不经远程。
+ */
+export interface PublishOptions {
+    readonly readingTellings?: boolean;
+}
+
 export interface Problem {
     readonly code: string;
     readonly ref?: ObjectRef;
@@ -345,8 +353,8 @@ export class World {
     }
 
     /** 预览：做发布的全部计算，不发布（输出 5）。 */
-    preview(request: WriteRequest, time: string): WriteResult {
-        const result = this.publish(request, time);
+    preview(request: WriteRequest, time: string, options: PublishOptions = {}): WriteResult {
+        const result = this.publish(request, time, undefined, options);
         // 改了线的结构时另给波及面（worldlines 输出 10）。
         const blast = result.ok ? blastRadius(this, result.world, result.revision.ops) : null;
         return blast === null || !result.ok ? result : {...result, blast};
@@ -354,8 +362,8 @@ export class World {
 
     /** 发布一个写入请求；成功时返回新的世界与修订（本世界不变）。 */
     /** `requestDigest`：这次写入由别的请求合成（回写）时存那个请求的摘要，同一个请求 id 重试按它比。 */
-    publish(input: WriteRequest, time: string, requestDigest?: string): WriteResult {
-        return this.#publish(input, time, false, {}, requestDigest);
+    publish(input: WriteRequest, time: string, requestDigest?: string, options: PublishOptions = {}): WriteResult {
+        return this.#publish(input, time, false, {}, requestDigest, options.readingTellings === true);
     }
 
     /**
@@ -502,7 +510,7 @@ export class World {
     }
 
     /** `digestOverride`：还原时存还原请求本身的摘要（见 `revert`），不存补偿请求的。 */
-    #publish(input: WriteRequest, time: string, compensation: boolean, extra: Pick<Revision, "reverts" | "authorizations"> = {}, digestOverride?: string): WriteResult {
+    #publish(input: WriteRequest, time: string, compensation: boolean, extra: Pick<Revision, "reverts" | "authorizations"> = {}, digestOverride?: string, readingTellings = false): WriteResult {
         const shape = schemaProblems(WriteRequestSchema, input);
         if (shape !== null) return invalid(shape.map((problem) => ({code: "type-mismatch", path: problem.path, message: problem.message})));
         // 修订存的请求摘要与授权的 `binds.request` 同一种算法（不含基于的版本与授权本身）：存下的授权事后能核对绑的就是这次。
@@ -567,7 +575,7 @@ export class World {
         let toldShifts: ReadonlyMap<string, readonly Telling[]> = new Map();
         if (!compensation) {
             // 讲述的写入先于先后（输出 30）：并入细纲、排章里第几；顺延别的变更的讲述记在 `toldShifts`。
-            const told = writeTellings(this.data, this.options.order, new TellingLocator(this.options.chapterText, () => this.options.order), request);
+            const told = writeTellings(this.data, this.options.order, new TellingLocator(this.options.chapterText, () => this.options.order), request, readingTellings);
             if ("problems" in told) return invalid(told.problems);
             request = told.request;
             toldShifts = told.shifts;
@@ -1405,6 +1413,7 @@ function tellingsOf(kind: ObjectKind, value: unknown): Telling[] {
  */
 function tellingProblem(telling: Telling, chapterText: (chapter: string) => string | undefined): Omit<Problem, "ref" | "path"> | null {
     const invalid = (message: string) => ({code: "invalid-telling", message});
+    if (telling.edge !== undefined && ((telling.source !== "ui" && telling.source !== "note") || telling.chapter === undefined || telling.order === undefined)) return invalid("a telling with an edge needs source ui or note, a chapter and an order");
     if (telling.nth !== undefined && telling.source !== "chapter") return invalid("nth is only for chapter tellings");
     if (telling.source === "outline" && (telling.chapter === undefined || telling.anchor === undefined)) return invalid("an outline telling needs a chapter and an anchor");
     if ((telling.source === "message" || telling.source === "ui") && telling.anchor === undefined) return invalid(`a ${telling.source} telling needs an anchor`);

@@ -8,6 +8,7 @@ import {buildRegistry, ChapterOrder, type Entry, type WriteRequest} from "../src
 import {KeyIndex} from "../src/order/key-index";
 import {keysBetween} from "../src/order/keys";
 import {placeInGap, type Placed, type PlaceOptions} from "../src/order/rekey";
+import {recordDelta} from "../src/world/edits";
 import {World, type WriteResult} from "../src/world/world";
 import {chapter as chapterOf, keyAt, PANEL, PERSON, written} from "./fixtures/world";
 
@@ -315,6 +316,39 @@ describe("局部重键（经 World 发布；canon.revisions 输出 26）", () =>
             });
         }
     }, 900_000);
+
+    test("同一章末尾连记（记一笔的入口，落点经 placeInGap）：2000 笔，键不超过 24，每一笔排在上一笔之后、第 3 章的拍之前，读本章末尾得到累加值", () => {
+        // 每一笔是一次完整的发布，随世界变大越来越慢，所以连记 2000 笔而不是 2 万笔；键的增长与重键的取段同上面按批写的 2 万次，走的是同一个 placeInGap。
+        const records = 2000;
+        const xia: Entry = {id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0, init: {name: "星瑕", aliases: [], summary: "", text: [], data: {panel: {type: PANEL.id, version: 1, enabled: true, fields: {存款: 0, 魔力上限: null, 魔力: null, 物品: []}}}}};
+        const {world: crowdedWorld, ids} = crowded();
+        // 第 3 章先有 100 拍：本章末尾右边不是全书的尽头，连记才会把空隙挤满、真的重键。
+        const tail = Array.from({length: 100}, (_, index) => `tmp:tail${String(index)}`);
+        const tailed = publishPuts(crowdedWorld, [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, ...tail.map((name) => ({ref: {kind: "change" as const, id: name}, after: written(name, chapterOf("ch3", 1), [], {at: {edge: "end"} as never})}))]);
+        let world = tailed.world;
+        const tailIds = tail.map((name) => tailed.ids[name]!);
+        const entry = tailed.ids["tmp:xia"]!;
+        const position = {kind: "chapter" as const, chapter: "ch2", edge: "end" as const};
+        const created: string[] = [];
+        const stats: Stats = {longest: 0, rekeyEvents: []};
+        for (let round = 0; round < records; round += 1) {
+            const read = world.line().engine.entry(entry, position, "actual");
+            if (read === null || typeof read === "string") throw new Error(String(read));
+            const result = recordDelta(world, {requestId: `rk-record-${String(round)}`, by: {kind: "author"}, position, at: {entry, path: "panel.存款"}, delta: 1, reason: "记一笔", read: {value: read.namespaces.panel!.fields.存款!.value, version: world.version}}, "t");
+            if (!result.ok) throw new Error(JSON.stringify(result.failure).slice(0, 400));
+            const rekeyed = result.revision.impact.rekeyed ?? [];
+            if (rekeyed.length > 0) stats.rekeyEvents.push(rekeyed.length);
+            created.push(result.revision.ops.flatMap((op) => (op.kind === "create" ? [op.ref.id] : []))[0]!);
+            world = result.world;
+            stats.longest = Math.max(stats.longest, longestWorldKey(world));
+        }
+        expect(orderOf(world)).toEqual([...ids, ...created, ...tailIds]);
+        const final = world.line().engine.entry(entry, position, "actual");
+        expect(final !== null && typeof final !== "string" && final.namespaces.panel!.fields.存款!.value).toBe(records);
+        // 空隙被挤满过：确有重键发生，键没有超过上限。
+        expect(stats.rekeyEvents.length).toBeGreaterThan(0);
+        summarize("同一章末尾连记", stats);
+    }, 600_000);
 
     test("两个空隙交替：各 1 万次", () => {
         const {world, ids} = crowded();

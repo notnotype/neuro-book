@@ -29,7 +29,7 @@ export {KeyIndex} from "./order/key-index";
 export {mainOrder, type MainOrder, type TellingClass} from "./order/main-order";
 export {isLost, pointLine, resolvePoint, type PointLost} from "./order/points";
 export {timeGroups, type TimeGroups} from "./order/groups";
-export {landingKey, keyIndexOf} from "./world/landing";
+export {landingAt, keyIndexOf} from "./world/landing";
 export {canonicalJson, sameJson, stableStringify} from "./core/stable-json";
 export {buildRegistry, effectiveFields, fieldsProblem, generateFieldId, type ComponentDeclaration, type ComponentRegistry, type ComponentType, type RegistryDiagnostic} from "./components/registry";
 export {buildMarkRegistry, EMPTY_MARK_REGISTRY, type MarkDeclaration, type MarkRefKind, type MarkRegistry, type MarkRegistryDiagnostic, type MarkTarget, type MarkType} from "./components/marks";

@@ -46,7 +46,7 @@ function ok<T extends {ok: boolean}>(result: T): Extract<T, {ok: true}> {
     return result as Extract<T, {ok: true}>;
 }
 
-/** 星瑕：面板稍后才生效，魔力 3110/12000；星瑾一句话。版本 2。 */
+/** 星瑕：面板第 3 章起生效，魔力 3110/12000；星瑾一句话。版本 2。 */
 function world(blocks: string[] = [BLOCK], tags?: TagRegistry): World {
     const xia: Entry = {
         id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0,
@@ -199,10 +199,17 @@ describe("canon.rendering 场景 1：两种渲染与读不到的值（输出 6�
 
     test("第 1 章面板还没启用：作者看到未知与原因，没有生效的支；Agent 读到 null 加 unavailable，条件是 null", () => {
         const values = authorValues(world(), at("ch1"));
-        expect(values.map((value) => [value.tag, "unavailable" in value ? value.unavailable : undefined])).toEqual([["V", "面板稍后才生效"], ["V", "面板稍后才生效"], ["If", "面板稍后才生效"]]);
+        expect(values.map((value) => [value.tag, "unavailable" in value ? value.unavailable : undefined])).toEqual([["V", "面板第 3 章起生效"], ["V", "面板第 3 章起生效"], ["If", "面板第 3 章起生效"]]);
         expect(values[0]).toMatchObject({raw: null, display: "未知", unknown: true});
         expect(values[2]).toMatchObject({result: null, taken: null});
-        expect(agentBlocks(world(), at("ch1"))).toEqual(['魔力 <V of="panel.魔力" unavailable="面板稍后才生效">null</V>/<V of="panel.魔力上限" unavailable="面板稍后才生效">null</V>，<If test="panel.魔力 >= 1000" value="null">能变身<Else />变不了身</If>']);
+        expect(agentBlocks(world(), at("ch1"))).toEqual(['魔力 <V of="panel.魔力" unavailable="面板第 3 章起生效">null</V>/<V of="panel.魔力上限" unavailable="面板第 3 章起生效">null</V>，<If test="panel.魔力 >= 1000" value="null">能变身<Else />变不了身</If>']);
+    });
+
+    test("启用的变更没有讲述：没有哪一章的末尾在它之后，写“稍后才生效”，不写章号", () => {
+        const base = world();
+        const change = structuredClone(base.data.changes.get("tmp:c") ?? [...base.data.changes.values()][0]!);
+        const untold = ok(base.publish({requestId: id(), by: author, what: "edit", title: "不讲了", baseVersion: base.version, puts: [{ref: {kind: "change", id: change.id}, after: {...change, told: []}}]} as WriteRequest, "t") as WriteResult).world;
+        expect(authorValues(untold, at("ch1")).map((value) => "unavailable" in value ? value.unavailable : undefined)).toEqual(["面板稍后才生效", "面板稍后才生效", "面板稍后才生效"]);
     });
 
     test("条目引用补上这个位置的名字；源文里作者写的括注与源文逐字相同", () => {
@@ -406,7 +413,7 @@ describe("canon.rendering 输出 16：按给的源文字渲染", () => {
     });
 
     test("读的是给的位置上的数据：第 1 章面板还没启用，值是未知", () => {
-        expect(sourceBlock(world(), '魔力 <V of="panel.魔力" />', "ch1").blocks[0]).toMatchObject({values: [{tag: "V", unknown: true, unavailable: "面板稍后才生效"}]});
+        expect(sourceBlock(world(), '魔力 <V of="panel.魔力" />', "ch1").blocks[0]).toMatchObject({values: [{tag: "V", unknown: true, unavailable: "面板第 3 章起生效"}]});
     });
 
     test("过不了写入检查的源文字：照出错的块给纯文本与行、列（按给的源文字算）", () => {

@@ -139,6 +139,8 @@ interface Candidate {
     readonly chapter: number;
     readonly key: string;
     readonly value: readonly [string, string];
+    /** 读取位置的讲述：`start` 或 `end`；候选讲述没有。 */
+    readonly edge?: "start" | "end";
 }
 
 function compareValue(a: readonly [string, string], b: readonly [string, string]): number {
@@ -167,11 +169,13 @@ function oracle(changes: readonly StoryChange[], chapterCount: number) {
     const valueOf = (change: StoryChange): readonly [string, string] => (parent.has(change.id) ? smallest.get(find(change.id))! : [change.at!, change.id]);
 
     const list: Candidate[] = [];
-    for (const change of live) for (const telling of change.told) list.push({telling: telling.id, change: change.id, chapter: Number(telling.chapter!.slice(2)) - 1, key: change.at!, value: valueOf(change)});
+    for (const change of live) for (const telling of change.told) list.push({telling: telling.id, change: change.id, chapter: Number(telling.chapter!.slice(2)) - 1, key: change.at!, value: valueOf(change), ...(telling.edge === undefined ? {} : {edge: telling.edge})});
     // 讲述顺序：章序、章里第几、讲述 id（这里的 id 都带同样前缀，按数值部分比）。
     const order = new Map(changes.flatMap((change) => change.told.map((telling) => [telling.id, telling.order ?? 0] as const)));
     list.sort((a, b) => a.chapter - b.chapter || order.get(a.telling)! - order.get(b.telling)! || Number(a.telling.slice(1)) - Number(b.telling.slice(1)));
 
+    // 最长的不降串只在候选讲述里选；读取位置的讲述不参与（按下面的“并入”逐条看）。
+    const candidates = list.map((_, index) => index).filter((index) => list[index]!.edge === undefined);
     // 全部子序列里最长的不降串；几串一样长时从结尾往前逐条比，较小的优先，相同时较晚的优先。
     let best: number[] = [];
     const better = (a: number[], b: number[]): boolean => {
@@ -185,18 +189,28 @@ function oracle(changes: readonly StoryChange[], chapterCount: number) {
         }
         return false;
     };
-    for (let mask = 0; mask < 2 ** list.length; mask += 1) {
-        const picked = list.map((_, index) => index).filter((index) => (mask >> index) & 1);
+    for (let mask = 0; mask < 2 ** candidates.length; mask += 1) {
+        const picked = candidates.filter((_, index) => (mask >> index) & 1);
         if (picked.some((index, at) => at > 0 && compareValue(list[picked[at - 1]!]!.value, list[index]!.value) > 0)) continue;
         if (better(picked, best)) best = picked;
     }
     const main = new Set(best);
-    const classes = new Map<string, "main" | "flashback" | "foreshadow">();
+    const classes = new Map<string, "main" | "flashback" | "foreshadow" | "merged" | "unmerged">();
+    // 按讲述顺序逐条看：`last` 是前面最近的主序候选讲述（补叙、预叙用），`lastAny` 还含先并入的读取位置讲述（并入用）。
     let last: Candidate | undefined;
+    let lastAny: Candidate | undefined;
+    const merged = new Set<number>();
     for (const [index, candidate] of list.entries()) {
-        if (main.has(index)) {
+        if (candidate.edge !== undefined) {
+            if (lastAny === undefined || compareValue(lastAny.value, candidate.value) <= 0) {
+                merged.add(index);
+                classes.set(candidate.telling, "merged");
+                lastAny = candidate;
+            } else classes.set(candidate.telling, "unmerged");
+        } else if (main.has(index)) {
             classes.set(candidate.telling, "main");
             last = candidate;
+            lastAny = candidate;
         } else classes.set(candidate.telling, last !== undefined && compareValue(candidate.value, last.value) < 0 ? "flashback" : "foreshadow");
     }
 
@@ -206,43 +220,51 @@ function oracle(changes: readonly StoryChange[], chapterCount: number) {
     const starts: Rank[] = [];
     let latest: readonly [string, string] | undefined;
     for (let chapterIndex = 0; chapterIndex < chapterCount; chapterIndex += 1) {
-        const here = [...main].map((index) => list[index]!).filter((candidate) => candidate.chapter === chapterIndex);
+        // 末尾看主序与并入的读取位置讲述；开头第一项只看主序上的候选讲述，第三项只看并入的 `start` 讲述。
+        const here = [...main, ...merged].map((index) => list[index]!).filter((candidate) => candidate.chapter === chapterIndex);
         let first: readonly [string, string] | undefined;
+        let latestStart: readonly [string, string] | undefined;
         for (const candidate of here) {
-            if (first === undefined || compareValue(own(candidate), first) < 0) first = own(candidate);
+            if (candidate.edge === undefined && (first === undefined || compareValue(own(candidate), first) < 0)) first = own(candidate);
+            if (candidate.edge === "start" && (latestStart === undefined || compareValue(own(candidate), latestStart) > 0)) latestStart = own(candidate);
             if (latest === undefined || compareValue(own(candidate), latest) > 0) latest = own(candidate);
         }
         const end: Rank = latest === undefined ? INITIAL_RANK : [latest[0], latest[1], 1, ""];
         const previous = ends[chapterIndex - 1] ?? INITIAL_RANK;
         const firstRank: Rank | undefined = first === undefined ? undefined : [first[0], first[1], -1, ""];
+        const startedRank: Rank | undefined = latestStart === undefined ? undefined : [latestStart[0], latestStart[1], 1, ""];
         const rankValue = (rank: Rank): readonly [string, string] => [rank[0], rank[1]];
-        // 开头：本章主序讲述最早那条之前与上一章末尾里较晚的一点（“之前”早于同一拍的“之后”）。
+        // 开头：三点里最晚的一点（“之前”早于同一拍的“之后”）。
         const later = (a: Rank, b: Rank): Rank => {
             const compared = compareValue(rankValue(a), rankValue(b)) || a[2] - b[2];
             return compared >= 0 ? a : b;
         };
-        starts.push(firstRank === undefined ? previous : later(firstRank, previous));
+        const candidatesOfStart = [firstRank, previous, startedRank].filter((rank): rank is Rank => rank !== undefined);
+        starts.push(candidatesOfStart.reduce(later));
         ends.push(end);
     }
-    return {main: [...main].sort((a, b) => a - b).map((index) => list[index]!.telling), classes, ends, starts};
+    return {main: [...main, ...merged].sort((a, b) => a - b).map((index) => list[index]!.telling), classes, ends, starts};
 }
 
 describe("canon.model 输出 43、44：对暴力枚举的核对", () => {
     const CHAPTERS = 3;
     const chapterOrder = new ChapterOrder(Array.from({length: CHAPTERS}, (_, index) => `ch${String(index + 1)}`));
 
-    /** 至多 8 个讲述：变更 0 到 4 条，键从四个里随机取（会重复），每条变更被讲 1 到 3 次；随机同时关系与状态。 */
+    /** 至多 8 个候选讲述加 3 个读取位置的讲述：变更 0 到 4 条，键从四个里随机取（会重复），每条变更被讲 1 到 3 次；随机同时关系与状态。 */
     const scene = fc
         .record({
             keys: fc.array(fc.integer({min: 0, max: 3}), {minLength: 1, maxLength: 5}),
             tellings: fc.array(fc.record({change: fc.nat(4), chapter: fc.integer({min: 0, max: CHAPTERS - 1}), order: fc.integer({min: 1, max: 3})}), {minLength: 1, maxLength: 8}),
+            // 读取位置的讲述：编辑入口写下的 `edge: start | end`，不参与最长一串，按并入的规则逐条看。
+            readings: fc.array(fc.record({change: fc.nat(4), chapter: fc.integer({min: 0, max: CHAPTERS - 1}), order: fc.integer({min: 1, max: 3}), edge: fc.constantFrom("start" as const, "end" as const)}), {maxLength: 3}),
             simultaneous: fc.array(fc.tuple(fc.nat(4), fc.nat(4)), {maxLength: 3}),
             states: fc.array(fc.constantFrom("active", "active", "active", "undone", "idea"), {minLength: 5, maxLength: 5}),
         })
-        .map(({keys, tellings, simultaneous, states}) => {
+        .map(({keys, tellings, readings, simultaneous, states}) => {
             const ids = keys.map((_, index) => `c${String(index + 1)}`);
             const told = new Map<string, Telling[]>(ids.map((id) => [id, []]));
             for (const [index, item] of tellings.entries()) told.get(ids[item.change % ids.length]!)!.push({id: `t${String(index + 1)}`, source: "outline", chapter: `ch${String(item.chapter + 1)}`, order: item.order, anchor: "测试"});
+            for (const [index, item] of readings.entries()) told.get(ids[item.change % ids.length]!)!.push({id: `t${String(tellings.length + index + 1)}`, source: "ui", chapter: `ch${String(item.chapter + 1)}`, order: item.order, edge: item.edge, anchor: "请求"});
             return keys.map((key, index): StoryChange => {
                 const edges = simultaneous.filter(([from, of]) => from % ids.length === index && of % ids.length !== index);
                 const when = edges.map(([, of]) => ({kind: "after" as const, of: ids[of % ids.length]!, gap: {min: 0, max: 0, unit: "day" as const}, basis: {kind: "author" as const}}));

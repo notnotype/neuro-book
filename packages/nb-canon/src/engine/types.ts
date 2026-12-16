@@ -5,6 +5,7 @@
 
 import type {ComponentRegistry} from "../components/registry";
 import type {ChapterOrder, Rank} from "../core/position";
+import type {TellingClass} from "../order/main-order";
 import type {Address, Block, Check, Entry, ObjectRef, Decision, Point, ReadPosition, StoryChange, Suggestion} from "../core/schema";
 
 /** 引擎认的位置：读取位置（按讲述主序换算），或已经换算好的先后上的点（`resolve` 的结果，`core/position.ts` 的 `Rank`）。 */
@@ -169,6 +170,8 @@ export type TouchedBy = {readonly kind: "patch"; readonly change: string} | {rea
 export interface Engine {
     /** 读取位置换算成先后上的点（model.md 输出 44）；失败时给原因。 */
     resolve(position: At): Rank | PositionFailure;
+    /** 这条线视图里一条讲述的分类（model.md 输出 43）：候选讲述是主序、补叙或预叙，读取位置的讲述是并入或没并入，别的为 undefined。 */
+    classify(tellingId: string): TellingClass | undefined;
     entry(id: string, position: At, mode: Mode): EntryView | null | PositionFailure;
     origins(address: Address, position: At, mode: Mode): readonly OriginStep[] | PositionFailure;
     /** `origins` 的一页（口径与先后相同）：常出场的数值字段有几千步，界面一次只看一页，不必为一页算出整条。 */

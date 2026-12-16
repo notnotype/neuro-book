@@ -6,7 +6,10 @@
  * 随讲述、变更与章序的改动重算：调用方按世界版本与章序缓存，失效后整份重建，不做增量。
  *
  * 最长不降串用耐心排序加上界二分，O(n log n)：值不降、同值不会并列在同一个位置，所以“每个长度留末元素最小的那条、前驱取当时
- * 比它短一格的末元素”正好等于 Spec 的“从结尾往前逐条比”。第 4 片再加读取位置的讲述并入（`edge`）；本片它们不是候选。
+ * 比它短一格的末元素”正好等于 Spec 的“从结尾往前逐条比”。
+ *
+ * 读取位置的讲述（`edge`）不当候选，不影响最长一串，也不判补叙预叙；它们按讲述顺序逐条看，前面最近的一条主序讲述（含先并入的）所讲的
+ * 先后不晚于它所讲的先后时并入主序。并入的讲述让“第 N 章末尾”换算到它之后，也让“第 N 章开头”（`edge` 为 `start` 的那些）换算到它之后。
  */
 
 import {compareIds} from "../core/ids";
@@ -14,38 +17,57 @@ import {INITIAL_RANK, compareRanks, changeRank, type ChapterOrder, type Rank} fr
 import type {ReadPosition, StoryChange, Telling} from "../core/schema";
 import {compareOrdinals, type Ordinal, type TimeGroups} from "./groups";
 
-export type TellingClass = "main" | "flashback" | "foreshadow";
+/** 候选讲述是主序、补叙或预叙；读取位置的讲述是并入或没并入。 */
+export type TellingClass = "main" | "flashback" | "foreshadow" | "merged" | "unmerged";
 
 export interface MainOrder {
     /** 读取位置换算成先后上的点；章不在章序里是 `chapter-not-found`，某一拍之前、之后所指的那一拍没有先后或不在视图里是 `position-invalid`。 */
     resolve(position: ReadPosition): Rank | "chapter-not-found" | "position-invalid";
-    /** 讲述的分类；不是候选（所讲的变更不在视图里、没有先后、设想、章不在章序里、来源不是正文与细纲）时为 undefined。 */
+    /**
+     * 讲述的分类。候选讲述（所讲的变更在视图里、有先后、定了、生效，章在章序里，来源是正文与细纲）是主序、补叙或预叙；读取位置的讲述是并入或没并入
+     * （不合并入条件的也算没并入）；别的讲述为 undefined。
+     */
     classify(tellingId: string): TellingClass | undefined;
-    /** 主序上的讲述 id，按讲述顺序。 */
+    /** 主序上的讲述 id（含并入的读取位置讲述），按讲述顺序。 */
     readonly main: readonly string[];
 }
 
-interface Candidate {
+interface Item {
     readonly telling: Telling;
     readonly change: StoryChange;
     readonly chapterIndex: number;
     readonly value: Ordinal;
+    /** 读取位置的讲述。 */
+    readonly reading: boolean;
 }
 
-/** 候选讲述（输出 43）：正文与细纲讲述，章在章序里，所讲的变更有先后、定了、生效。读取位置的讲述不当候选。 */
-function candidates(changes: ReadonlyMap<string, StoryChange>, chapters: ChapterOrder, groups: TimeGroups): Candidate[] {
-    const found: Candidate[] = [];
+/** 讲述顺序：章序、再按章里第几、再按讲述 id 的数值部分。 */
+function byTellingOrder(a: Item, b: Item): number {
+    return a.chapterIndex - b.chapterIndex || (a.telling.order ?? 0) - (b.telling.order ?? 0) || compareIds(a.telling.id, b.telling.id);
+}
+
+/**
+ * 候选讲述（输出 43）：正文与细纲讲述，章在章序里，所讲的变更有先后、定了、生效；读取位置的讲述条件相同，但不当候选，另放。
+ * 不满足条件的读取位置讲述记在 `rejected`（分类为没并入）。
+ */
+function items(changes: ReadonlyMap<string, StoryChange>, chapters: ChapterOrder, groups: TimeGroups): {readonly sorted: Item[]; readonly rejected: string[]} {
+    const found: Item[] = [];
+    const rejected: string[] = [];
     for (const change of changes.values()) {
-        if (change.at === undefined || change.certainty === "idea" || change.status !== "active") continue;
-        const value = groups.ordinal(change.id)!;
+        const usable = change.at !== undefined && change.certainty !== "idea" && change.status === "active";
+        const value = usable ? groups.ordinal(change.id)! : undefined;
         for (const telling of change.told) {
-            if ((telling.source !== "chapter" && telling.source !== "outline") || telling.edge !== undefined || telling.chapter === undefined) continue;
-            const chapterIndex = chapters.index(telling.chapter);
-            if (chapterIndex === undefined) continue;
-            found.push({telling, change, chapterIndex, value});
+            const reading = telling.edge !== undefined;
+            if (!reading && telling.source !== "chapter" && telling.source !== "outline") continue;
+            const chapterIndex = telling.chapter === undefined ? undefined : chapters.index(telling.chapter);
+            if (value === undefined || chapterIndex === undefined) {
+                if (reading) rejected.push(telling.id);
+                continue;
+            }
+            found.push({telling, change, chapterIndex, value, reading});
         }
     }
-    return found.sort((a, b) => a.chapterIndex - b.chapterIndex || (a.telling.order ?? 0) - (b.telling.order ?? 0) || compareIds(a.telling.id, b.telling.id));
+    return {sorted: found.sort(byTellingOrder), rejected};
 }
 
 /** 最长不降子序列的下标（按 `values` 的比较）；几串一样长时取从结尾往前较小、同值时较晚的。 */
@@ -70,50 +92,78 @@ export function longestNonDecreasing<T>(items: readonly T[], compare: (a: T, b: 
 }
 
 export function mainOrder(changes: ReadonlyMap<string, StoryChange>, chapters: ChapterOrder, groups: TimeGroups): MainOrder {
-    const list = candidates(changes, chapters, groups);
-    const picked = longestNonDecreasing(list, (a, b) => compareOrdinals(a.value, b.value));
-    const onMain = new Set(picked);
+    const {sorted, rejected} = items(changes, chapters, groups);
+    const candidates = sorted.filter((item) => !item.reading);
+    const onMain = new Set(longestNonDecreasing(candidates, (a, b) => compareOrdinals(a.value, b.value)).map((index) => candidates[index]!));
     const classes = new Map<string, TellingClass>();
-    // 非主序的讲述按讲述顺序里它前面最近的一条主序讲述判：先后更早是补叙，否则是预叙；前面没有主序讲述的是预叙。
-    let lastMain: Candidate | undefined;
-    for (const [index, candidate] of list.entries()) {
-        if (onMain.has(index)) {
-            classes.set(candidate.telling.id, "main");
-            lastMain = candidate;
-        } else classes.set(candidate.telling.id, lastMain !== undefined && compareOrdinals(candidate.value, lastMain.value) < 0 ? "flashback" : "foreshadow");
+    for (const id of rejected) classes.set(id, "unmerged");
+
+    // 按讲述顺序逐条看。候选：非主序的按前面最近的一条主序候选判，先后更早是补叙，否则是预叙，前面没有的是预叙。读取位置的讲述：
+    // 前面最近的一条主序讲述（含先并入的）所讲的先后不晚于它的就并入；并入的不算“前面最近的主序候选”，不影响补叙预叙的判断。
+    const main: Item[] = [];
+    let lastCandidate: Ordinal | undefined;
+    let lastAny: Ordinal | undefined;
+    for (const item of sorted) {
+        if (item.reading) {
+            const merge = lastAny === undefined || compareOrdinals(lastAny, item.value) <= 0;
+            classes.set(item.telling.id, merge ? "merged" : "unmerged");
+            if (merge) {
+                main.push(item);
+                lastAny = item.value;
+            }
+        } else if (onMain.has(item)) {
+            classes.set(item.telling.id, "main");
+            main.push(item);
+            lastCandidate = item.value;
+            lastAny = item.value;
+        } else classes.set(item.telling.id, lastCandidate !== undefined && compareOrdinals(item.value, lastCandidate) < 0 ? "flashback" : "foreshadow");
     }
 
-    // 各章末尾：章序不晚于这一章的主序讲述所讲的变更自己的键里最大的那条之后；各章开头：这一章主序讲述所讲的变更自己的键里最小的那条之前，
-    // 与上一章末尾取晚的。输出 44 说的是“那条变更的先后”，所以不用组里最小的键。
+    // 各章末尾：章序不晚于这一章的主序讲述所讲的变更自己的键里最大的那条之后；各章开头：这一章主序上的正文与细纲讲述所讲的变更自己的键里
+    // 最小的那条之前，与上一章末尾、这一章并入的 `edge` 为 `start` 的讲述所讲的变更里键最大的那条之后，三者取最晚的。输出 44 说的是
+    // “那条变更的先后”，所以用变更自己的键，不用同时组里最小的键。
     const ends: Rank[] = [];
-    const firsts: Array<Rank | undefined> = [];
-    let latest: Rank | undefined;
-    const byChapter = new Map<number, Candidate[]>();
-    for (const index of picked) {
-        const candidate = list[index]!;
-        const bucket = byChapter.get(candidate.chapterIndex);
-        if (bucket === undefined) byChapter.set(candidate.chapterIndex, [candidate]);
-        else bucket.push(candidate);
+    const firsts: Array<Rank | undefined> = new Array(chapters.ids.length).fill(undefined);
+    const readStarts: Array<Rank | undefined> = new Array(chapters.ids.length).fill(undefined);
+    const perChapter = new Map<number, Item[]>();
+    for (const item of main) {
+        const bucket = perChapter.get(item.chapterIndex);
+        if (bucket === undefined) perChapter.set(item.chapterIndex, [item]);
+        else bucket.push(item);
     }
+    let latest: Rank | undefined;
     for (let chapter = 0; chapter < chapters.ids.length; chapter += 1) {
-        let first: Rank | undefined;
-        for (const candidate of byChapter.get(chapter) ?? []) {
-            const own = changeRank(candidate.change.id, candidate.change.at!);
-            if (first === undefined || compareRanks(own, first) < 0) first = own;
+        for (const item of perChapter.get(chapter) ?? []) {
+            const own = changeRank(item.change.id, item.change.at!);
             if (latest === undefined || compareRanks(own, latest) > 0) latest = own;
+            if (!item.reading) {
+                const first = firsts[chapter];
+                if (first === undefined || compareRanks(own, first) < 0) firsts[chapter] = own;
+            } else if (item.telling.edge === "start") {
+                const last = readStarts[chapter];
+                if (last === undefined || compareRanks(own, last) > 0) readStarts[chapter] = own;
+            }
         }
-        firsts.push(first === undefined ? undefined : [first[0], first[1], -1, ""]);
         ends.push(latest === undefined ? INITIAL_RANK : [latest[0], latest[1], 1, ""]);
     }
     const endOf = (chapter: number): Rank => ends[chapter]!;
     const startOf = (chapter: number): Rank => {
-        const previousEnd = chapter === 0 ? INITIAL_RANK : endOf(chapter - 1);
+        let start = chapter === 0 ? INITIAL_RANK : endOf(chapter - 1);
         const first = firsts[chapter];
-        return first !== undefined && compareRanks(first, previousEnd) > 0 ? first : previousEnd;
+        if (first !== undefined) {
+            const before: Rank = [first[0], first[1], -1, ""];
+            if (compareRanks(before, start) > 0) start = before;
+        }
+        const read = readStarts[chapter];
+        if (read !== undefined) {
+            const after: Rank = [read[0], read[1], 1, ""];
+            if (compareRanks(after, start) > 0) start = after;
+        }
+        return start;
     };
 
     return {
-        main: picked.map((index) => list[index]!.telling.id),
+        main: main.map((item) => item.telling.id),
         classify: (id) => classes.get(id),
         resolve(position) {
             switch (position.kind) {

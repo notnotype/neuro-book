@@ -969,8 +969,10 @@ export class WorldService {
                 const found = chapters("tellings", filter.from, filter.to, filter.until?.chapter);
                 if (found === "view-denied") return found;
                 if (filter.until !== undefined && !tellingPositionWithin(order(), found, filter.until)) return this.#deny(found, "tellings", filter.until);
+                // 令牌只读它那条线：筛选里写了别的线拒，没写补上令牌的线。
+                if (filter.line !== undefined && filter.line !== found.line) return this.#deny(found, "tellings", filter);
                 const stamp = this.#stampOf(world);
-                const page = this.#page(stamp, listTellings(world, this.#locator, filter).filter((item) => tellingWithin(order(), found, item) && tellingInLine(world, found.line, item)), cursor, limit, {method: "tellings", view: token, ...filter});
+                const page = this.#page(stamp, listTellings(world, this.#locator, {...filter, line: found.line}).filter((item) => tellingWithin(order(), found, item) && tellingInLine(world, found.line, item)), cursor, limit, {method: "tellings", view: token, ...filter});
                 if (page === "cursor-stale") return page;
                 return {...stamp, items: page.items, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
@@ -1189,7 +1191,9 @@ export class WorldService {
     /** 讲述（方法表 `tellings`，model.md 输出 24 到 27；筛选与先后见 reads.ts）。 */
     tellings(filter: TellingFilter = {}, cursor?: string, limit = 50) {
         const stamp = this.#stamp();
-        const page = this.#page(stamp, listTellings(this.#world, this.#locator, filter), cursor, limit, {method: "tellings", ...filter});
+        // 给了线时只列这条线视图里的，类别（主序、补叙、预叙）也按它算；没给时列全部，类别按主线（reads.ts）。
+        const listed = listTellings(this.#world, this.#locator, filter);
+        const page = this.#page(stamp, filter.line === undefined ? listed : listed.filter((item) => tellingInLine(this.#world, filter.line!, item)), cursor, limit, {method: "tellings", ...filter});
         if (page === "cursor-stale") return page;
         return {...stamp, items: page.items, ...(page.next === undefined ? {} : {cursor: page.next})};
     }

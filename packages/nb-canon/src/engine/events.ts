@@ -7,7 +7,7 @@ import {changeRank, type Rank} from "../core/position";
 import type {Check, Point, ReadPosition, StoryChange, Telling} from "../core/schema";
 import {isCarry} from "../model/apply";
 import {timeGroups} from "../order/groups";
-import {mainOrder, type MainOrder} from "../order/main-order";
+import {mainOrder, type MainOrder, type TellingClass} from "../order/main-order";
 import {isLost, resolvePoint, type PointLost} from "../order/points";
 import type {RankedPending} from "./pending";
 import type {At, EngineInputs, Mode, PositionFailure, WorldData} from "./types";
@@ -58,11 +58,12 @@ const isRank = (position: At): position is Rank => Array.isArray(position);
  * 读取位置换算成读取用的点。讲述主序随讲述、变更与章序的改动重算：引擎实例对应一个世界版本与一份章序，不再变，所以第一次换算章的位置
  * 时建一次主序、之后复用（输出 43 的“失效后整份重建”）。调用方不改返回的数组。
  */
-export function createResolver(inputs: Pick<EngineInputs, "world" | "order">): {resolve: (position: At) => Rank | PositionFailure; mainOrder: () => MainOrder} {
+export function createResolver(inputs: Pick<EngineInputs, "world" | "order">): {resolve: (position: At) => Rank | PositionFailure; mainOrder: () => MainOrder; classify: (tellingId: string) => TellingClass | undefined} {
     let main: MainOrder | undefined;
     const ensure = (): MainOrder => (main ??= mainOrder(inputs.world.changes, inputs.order, timeGroups(inputs.world.changes)));
     return {
         mainOrder: ensure,
+        classify: (tellingId) => ensure().classify(tellingId),
         resolve(position) {
             if (isRank(position)) return asRead(position);
             const rank = position.kind === "initial" ? ensure().resolve(position) : ensure().resolve(position as ReadPosition);

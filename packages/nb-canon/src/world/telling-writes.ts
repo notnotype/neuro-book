@@ -4,6 +4,10 @@
  *
  * 排进一章会让同章后面的讲述的 `order` 各加一，那些讲述可能属于别的变更：它们在 `shifts` 里返回，由调用方走 `#derive` 改，
  * 这次请求自己写的变更直接改在返回的请求里。
+ *
+ * 读取位置的讲述（`edge`，revisions.md 输出 8、30）只由就地改、记一笔、一次改几处写下（`readingTellings`）：新写的排“本章最后”
+ * （末尾位置）或“本章已有的 `edge` 为 `start` 的讲述之后、别的之前”（开头位置）；别的请求新写、或改已有这类讲述的 `edge`、来源、章、
+ * `anchor`，都拒收（`invalid-telling`）。
  */
 
 import {MAX_TELLING_ORDER} from "../core/limits";
@@ -41,7 +45,7 @@ function mergeMarks(old: readonly Mark[] | undefined, fresh: readonly Mark[] | u
     return [...(old ?? []).filter((mark) => !kinds.has(mark.kind)), ...(fresh ?? [])];
 }
 
-export function writeTellings(data: WorldData, order: ChapterOrder, locator: TellingLocator, request: WriteRequest): TellingWrites | {readonly problems: Problem[]} {
+export function writeTellings(data: WorldData, order: ChapterOrder, locator: TellingLocator, request: WriteRequest, readingTellings = false): TellingWrites | {readonly problems: Problem[]} {
     const problems: Problem[] = [];
     // 请求里写变更的 put 的副本：就地改，不动调用方的对象。
     const puts = request.puts.map((put) => (put.ref.kind === "change" && isRecord(put.after) && Array.isArray(put.after.told) ? {...put, after: structuredClone(put.after)} : put));
@@ -58,7 +62,14 @@ export function writeTellings(data: WorldData, order: ChapterOrder, locator: Tel
             if (!isRecord(telling)) continue;
             if (typeof telling.order === "number" && telling.order > MAX_TELLING_ORDER) fail("invalid-telling", index, `order ${String(telling.order)} is above ${String(MAX_TELLING_ORDER)}`, "order-out-of-range");
             const old = telling.id === undefined ? undefined : before.get(telling.id);
-            if (old === undefined) continue;
+            if (old === undefined) {
+                if (telling.edge !== undefined && !readingTellings) fail("invalid-telling", index, "a telling with an edge is only written by the in-place edits of the reading position", "reading-telling-forbidden");
+                continue;
+            }
+            if (old.edge !== telling.edge || (old.edge !== undefined && (old.source !== telling.source || old.chapter !== telling.chapter || old.anchor !== telling.anchor))) {
+                fail("invalid-telling", index, "the edge, source, chapter and anchor of a reading-position telling cannot be changed", "reading-telling-changed");
+                continue;
+            }
             if (old.source !== telling.source) {
                 if (!(old.source === "outline" && telling.source === "chapter" && old.chapter === telling.chapter)) fail("invalid-telling", index, `a telling's source can only change from outline to chapter in the same chapter (was ${old.source}, now ${telling.source})`, "source-change");
             } else if (telling.source === "chapter" && old.chapter !== telling.chapter) fail("invalid-telling", index, "a chapter telling cannot move to another chapter", "written-telling-moved");
@@ -83,13 +94,13 @@ export function writeTellings(data: WorldData, order: ChapterOrder, locator: Tel
             index -= 1;
         }
         for (const [index, telling] of told.entries()) {
-            if (isRecord(telling) && telling.id === undefined && telling.order === undefined && typeof telling.chapter === "string" && telling.edge === undefined) wanted.push({change: put.ref.id, telling, path: `told[${String(index)}]`});
+            if (isRecord(telling) && telling.id === undefined && telling.order === undefined && typeof telling.chapter === "string" && (telling.edge === undefined || readingTellings)) wanted.push({change: put.ref.id, telling, path: `told[${String(index)}]`});
         }
     }
     if (problems.length > 0) return {problems};
     if (wanted.length === 0) return {request: {...request, puts}, shifts: new Map()};
 
-    // 每章的现有讲述（章里第几按主序排的那一批，读取位置讲述不算），请求里写的变更用请求里的那一份。
+    // 每章的现有讲述（含读取位置的讲述：它们与正文、细纲同在一条章里第几的序列上），请求里写的变更用请求里的那一份。
     const written = new Map<string, readonly Draft[]>();
     for (const put of puts) if (put.ref.kind === "change" && isRecord(put.after) && Array.isArray(put.after.told)) written.set(put.ref.id, put.after.told as Draft[]);
     const pending = new Set<Draft>(wanted.map((item) => item.telling));
@@ -101,7 +112,7 @@ export function writeTellings(data: WorldData, order: ChapterOrder, locator: Tel
         found = [];
         const add = (change: string, telling: Draft) => {
             // 还没排的新讲述不是成员：它们按各自的次序一个个排进来。
-            if (telling.chapter !== chapter || telling.edge !== undefined || pending.has(telling)) return;
+            if (telling.chapter !== chapter || pending.has(telling)) return;
             const located = telling.source === "chapter" ? locator.locate(telling as Telling) : undefined;
             found!.push({change, telling, order: telling.order ?? 0, occurrence: located?.kind === "found" ? located.occurrence : null});
         };
@@ -112,7 +123,7 @@ export function writeTellings(data: WorldData, order: ChapterOrder, locator: Tel
                 continue;
             }
             // 不在请求里的变更：先取副本，要改 `order` 时改副本。
-            if (!change.told.some((telling) => telling.chapter === chapter && telling.edge === undefined)) continue;
+            if (!change.told.some((telling) => telling.chapter === chapter)) continue;
             let copy = copies.get(id);
             if (copy === undefined) {
                 copy = structuredClone([...change.told]);
@@ -132,14 +143,18 @@ export function writeTellings(data: WorldData, order: ChapterOrder, locator: Tel
         const list = membersOf(chapter);
         const located = item.telling.source === "chapter" ? locator.locate(item.telling as Telling) : undefined;
         let next: number;
-        if (located?.kind === "found") {
+        // 本章已有的 `edge` 为 `start` 的读取位置讲述总排在别的讲述前面（revisions.md 输出 30）。
+        const afterStarts = list.reduce((max, member) => (member.telling.edge === "start" ? Math.max(max, member.order) : max), 0) + 1;
+        if (item.telling.edge === "end") next = list.reduce((max, member) => Math.max(max, member.order), 0) + 1;
+        else if (item.telling.edge === "start") next = afterStarts;
+        else if (located?.kind === "found") {
             // 发生点在它之前的最后一条能定位的正文讲述之后；没有这样的讲述时排在这一章最前。
             let previous: Member | undefined;
             for (const member of list) {
                 if (member.occurrence === null || compareOccurrences(order, member.occurrence, located.occurrence) > 0) continue;
                 if (previous === undefined || member.order >= previous.order) previous = member;
             }
-            next = previous === undefined ? 1 : previous.order + 1;
+            next = previous === undefined ? afterStarts : previous.order + 1;
         } else {
             next = list.reduce((max, member) => Math.max(max, member.order), 0) + 1;
         }

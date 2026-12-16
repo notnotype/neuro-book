@@ -75,6 +75,22 @@ describe("canon.model 验收场景 8：在场", () => {
     });
 });
 
+describe("canon.model 输出 29：在场按先后上的两点取", () => {
+    test("没有讲述的变更按它的先后算进这一段：落在第 2 章两拍之间的算，落在第 2 章开头之前、末尾之后的不算", async () => {
+        const service = await open();
+        const {jin} = await people(service);
+        const present = [{who: jin, role: "present" as const}];
+        // 第 2 章讲两拍（先后键 30 与 60）：第 2 章开头在 30 之前，末尾在 60 之后。
+        for (const key of [30, 60]) await write(service, putChange(written("tmp:t", at("ch2", key), [], {text: `第 2 章的拍 ${String(key)}`})));
+        const untold = (key: number, text: string) => ({...written("tmp:u", at("ch2", key), [], {text, cast: present}), told: []});
+        const inside = idsOf(await write(service, putChange(untold(45, "两拍之间"))))["tmp:u"]!;
+        await write(service, putChange(untold(10, "第 2 章开头之前")));
+        await write(service, putChange(untold(70, "第 2 章末尾之后")));
+        const read = service.presence(jin, {from: "ch2", to: "ch2"});
+        expect(typeof read !== "string" && read.items.map((item) => item.change.id)).toEqual([inside]);
+    });
+});
+
 describe("canon.model 输出 29：参与者的校验与在场的取法", () => {
     test("who 与 label 二者之一、as 只跟 who 且是它的马甲、给了 as 的 who 不能是马甲；条目要存在、已出场", async () => {
         const service = await open();

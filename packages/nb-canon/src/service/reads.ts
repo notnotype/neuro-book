@@ -21,11 +21,12 @@ import type {ChangeOutcome, EntryView, EventKey, Mode, OriginsPage, OriginStep, 
 import {renderEntryForAgent, renderEntryPlain, type PlainOptions} from "../render/entry";
 import {aboutMatches} from "../world/decisions";
 import {discardedBy} from "../world/certainty";
-import {compareOccurrences, readBy, TellingLocator, type Located, type TellingPosition} from "../world/tellings";
+import {compareOccurrences, readBy, TellingLocator, type Located, type Occurrence, type TellingPosition} from "../world/tellings";
 import type {World} from "../world/world";
 import {changeLine, compareOrder, effectiveLine, lineTable, MAIN_LINE} from "../lines/table";
 import type {LineView} from "../lines/set";
 import {isLost, resolvePoint, type PointLost} from "../order/points";
+import type {TellingClass} from "../order/main-order";
 
 export interface ChangeFilter {
     readonly chapter?: string;
@@ -61,6 +62,8 @@ export interface TellingFilter {
     readonly effective?: boolean;
     readonly until?: TellingPosition;
     readonly mark?: string;
+    /** 候选讲述的“主序、补叙、预叙”按哪条线的视图算；缺省主线（model.md 输出 43）。 */
+    readonly line?: string;
 }
 
 export interface PresenceFilter {
@@ -76,9 +79,12 @@ export interface DecisionFilter {
     readonly about?: ObjectRef | {readonly kind: "chapter"; readonly id: string};
 }
 
-/** 一条讲述的提示（model.md 输出 24、26、28、34）：失联、原句出现几次而没给 `nth`、带的标注只读（`mark` 是它在 `marks` 里的下标）。 */
+/**
+ * 一条讲述的提示（model.md 输出 24、26、28、34）：失联、原句出现几次而没给 `nth`、带的标注只读（`mark` 是它在 `marks` 里的下标）；
+ * 细纲讲述所在的章不在章序里（`telling-chapter-missing`）；同一章里章里第几与正文先后相反的后一条（`telling-order-mismatch`）。
+ */
 export interface TellingHint {
-    readonly code: "telling-lost" | "duplicate-quote" | "mark-kind-unknown" | "mark-version-unsupported";
+    readonly code: "telling-lost" | "duplicate-quote" | "mark-kind-unknown" | "mark-version-unsupported" | "telling-chapter-missing" | "telling-order-mismatch";
     readonly detail: string;
     readonly mark?: number;
 }
@@ -89,6 +95,13 @@ export interface TellingItem {
     /** 讲述在对象里的位置：`told`，或条目的 `retold["地址"]`。 */
     readonly path: string;
     readonly located: Located;
+    /**
+     * 这条讲述在这条线视图里的类别（model.md 输出 43）：候选讲述是主序、补叙或预叙，读取位置的讲述是并入主序还是没并入；
+     * 其余的讲述（核对点、条目重述、来源不是正文与细纲的）没有这一项。章里第几就是 `telling.order`。
+     */
+    readonly class?: TellingClass;
+    /** 细纲讲述所在的章已不在宿主给的章序里（输出 26）；不参与主序的换算。 */
+    readonly chapterMissing?: true;
     readonly hints?: readonly TellingHint[];
 }
 
@@ -227,7 +240,7 @@ export function createReadView(world: World, locator: TellingLocator, stamp: Rea
         changes: (filter = {}) => listChanges(world, {inView: line, worldline: line, ...filter}),
         allChanges: () => [...world.data.changes.values()],
         allChecks: () => [...world.data.checks.values()],
-        tellings: (filter = {}) => deepFreeze(listTellings(world, locator, filter).filter((item) => tellingInLine(world, line, item))),
+        tellings: (filter = {}) => deepFreeze(listTellings(world, locator, {line, ...filter}).filter((item) => tellingInLine(world, line, item))),
         presence: (person, filter = {}) => listPresence(world, person, filter, undefined, line),
         decisions: (filter = {}) => listDecisions(world, filter),
         chapterEntries: (chapter, mode = "actual") => deepFreeze(lineView().engine.chapterEntries(chapter, mode)),
@@ -510,6 +523,8 @@ export function listTellings(world: World, locator: TellingLocator, filter: Tell
         if (index === undefined) return false;
         return (filter.from === undefined || index >= (order.index(filter.from) ?? Infinity)) && (filter.to === undefined || index <= (order.index(filter.to) ?? -Infinity));
     };
+    const classify = world.line(filter.line ?? MAIN_LINE)?.engine.classify;
+    const mismatched = orderMismatches(world, locator);
     const items: TellingItem[] = [];
     const collect = (owner: ObjectRef, path: string, tellings: readonly Telling[], matches: boolean) => {
         if (filter.entry !== undefined && !matches) return;
@@ -519,8 +534,12 @@ export function listTellings(world: World, locator: TellingLocator, filter: Tell
             const located = locator.locate(telling);
             if (filter.effective !== undefined && filter.effective !== (located.kind === "found")) continue;
             if (filter.until !== undefined && (located.kind !== "found" || !readBy(order, located.occurrence, filter.until))) continue;
+            const chapterMissing = owner.kind === "change" && telling.source === "outline" && telling.edge === undefined && telling.chapter !== undefined && order.index(telling.chapter) === undefined;
             const hints = tellingHints(marks, telling, located);
-            items.push({telling, owner, path, located, ...(hints.length === 0 ? {} : {hints})});
+            if (chapterMissing) hints.push({code: "telling-chapter-missing", detail: telling.chapter!});
+            if (mismatched.has(telling.id)) hints.push({code: "telling-order-mismatch", detail: telling.chapter!});
+            const tellingClass = owner.kind === "change" ? classify?.(telling.id) : undefined;
+            items.push({telling, owner, path, located, ...(tellingClass === undefined ? {} : {class: tellingClass}), ...(chapterMissing ? {chapterMissing: true as const} : {}), ...(hints.length === 0 ? {} : {hints})});
         }
     };
     for (const change of world.data.changes.values()) collect({kind: "change", id: change.id}, "told", change.told, filter.entry === undefined || concerns(change, filter.entry));
@@ -535,6 +554,35 @@ export function listTellings(world: World, locator: TellingLocator, filter: Tell
     return items;
 }
 
+/**
+ * 同一章里能定位的正文讲述，章里第几（`order`，再按讲述 id）的先后与发生点的先后相反时，给后一条（model.md 输出 26）：
+ * 后一条的发生点在它前面某条的发生点之前。不看筛选与线，只看写下的讲述；不自动改章里第几。
+ */
+function orderMismatches(world: World, locator: TellingLocator): ReadonlySet<string> {
+    const byChapter = new Map<string, {telling: Telling; occurrence: Occurrence}[]>();
+    for (const change of world.data.changes.values()) {
+        for (const telling of change.told) {
+            if (telling.source !== "chapter" || telling.order === undefined || telling.chapter === undefined) continue;
+            const located = locator.locate(telling);
+            if (located.kind !== "found") continue;
+            const list = byChapter.get(telling.chapter) ?? [];
+            list.push({telling, occurrence: located.occurrence});
+            byChapter.set(telling.chapter, list);
+        }
+    }
+    const order = world.options.order;
+    const mismatched = new Set<string>();
+    for (const list of byChapter.values()) {
+        list.sort((a, b) => a.telling.order! - b.telling.order! || compareIds(a.telling.id, b.telling.id));
+        let latest: Occurrence | undefined;
+        for (const {telling, occurrence} of list) {
+            if (latest !== undefined && compareOccurrences(order, occurrence, latest) < 0) mismatched.add(telling.id);
+            else latest = occurrence;
+        }
+    }
+    return mismatched;
+}
+
 function tellingHints(marks: MarkRegistry, telling: Telling, located: Located): TellingHint[] {
     const hints: TellingHint[] = [];
     if (located.kind === "lost") hints.push({code: "telling-lost", detail: located.reason});
@@ -547,30 +595,30 @@ function tellingHints(marks: MarkRegistry, telling: Telling, located: Located): 
 }
 
 /**
- * 某人在场的剧情变更（model.md 输出 29）：`from`、`to` 是章的范围（含两头；不写 `from` 时从头），按变更讲述所在的章算，
- * 没有讲述的变更不在任何章里。实际模式取已记账、生效、套上的变更；按计划模式再加上定了而没记账的。参与者里 `who` 或 `as` 是他、
+ * 某人在场的剧情变更（model.md 输出 29）：`from`、`to` 是章的范围（含两头；不写 `from` 时从头，不写 `to` 时到尾），换成先后上的两点：
+ * 前一点是 `from` 的开头、后一点是 `to` 的末尾，变更先后在 [前一点, 后一点) 里的算在这一段里（前一点不含、后一点含，输出 44 的取法），
+ * 没有先后的不算。实际模式取已记账、生效、套上的变更；按计划模式再加上定了而没记账的。参与者里 `who` 或 `as` 是他、
  * `role` 为 `present` 的算在场；没记参与者的变更不算，只计数（`uncast`）。
  */
 export function listPresence(world: World, person: string, filter: PresenceFilter, until?: ReadPosition, line: string = filter.line ?? MAIN_LINE): {readonly changes: StoryChange[]; readonly uncast: number} | PositionFailure | "line-not-found" {
     const order = world.options.order;
-    const from = filter.from === undefined ? undefined : order.index(filter.from);
-    const to = filter.to === undefined ? undefined : order.index(filter.to);
-    if ((filter.from !== undefined && from === undefined) || (filter.to !== undefined && to === undefined)) return "chapter-not-found";
+    if ((filter.from !== undefined && order.index(filter.from) === undefined) || (filter.to !== undefined && order.index(filter.to) === undefined)) return "chapter-not-found";
     // `until`（带视图令牌时是上限）：只算先后在它之前的；没给时不设上限。
     const lineView = world.line(line);
     if (lineView === undefined) return "line-not-found";
     const {records, engine} = lineView;
     const bound = until === undefined ? null : engine.resolve(until);
     if (typeof bound === "string") return bound;
-    const chapterIndexes = (change: StoryChange): number[] => change.told.flatMap((telling) => {
-        const index = telling.chapter === undefined ? undefined : order.index(telling.chapter);
-        return index === undefined ? [] : [index];
-    });
+    const lower = filter.from === undefined ? null : engine.resolve({kind: "chapter", chapter: filter.from, edge: "start"});
+    if (typeof lower === "string") return lower;
+    const upper = filter.to === undefined ? null : engine.resolve({kind: "chapter", chapter: filter.to, edge: "end"});
+    if (typeof upper === "string") return upper;
     const inRange = (change: StoryChange) => {
         if (change.at === undefined) return false;
-        if (bound !== null && compareRanks(changeRank(change.id, change.at), bound) >= 0) return false;
-        if (from === undefined && to === undefined) return true;
-        return chapterIndexes(change).some((index) => (from === undefined || index >= from) && (to === undefined || index <= to));
+        const rank = changeRank(change.id, change.at);
+        if (bound !== null && compareRanks(rank, bound) >= 0) return false;
+        if (lower !== null && compareRanks(rank, lower) < 0) return false;
+        return upper === null || compareRanks(rank, upper) < 0;
     };
     const counted: StoryChange[] = [];
     for (const change of records.changes.values()) {

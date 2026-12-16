@@ -56,7 +56,7 @@ export function originsPageOf(steps: readonly OriginStep[], offset: number, limi
 export function createReferenceEngine(inputs: EngineInputs): Engine {
     const {world, registry} = inputs;
     const context = {registry, entry: (id: string) => world.entries.get(id)};
-    const {resolve} = createResolver(inputs);
+    const {resolve, classify} = createResolver(inputs);
     /** 同一个先后上的点里，先比位置，再比核对点的 id。 */
     const comparePoints = (a: {rank: Rank; tie: string}, b: {rank: Rank; tie: string}) => compareRanks(a.rank, b.rank) || compareIds(a.tie, b.tie);
     const compareEvents = (a: {rank: Rank}, b: {rank: Rank}) => compareRanks(a.rank, b.rank);
@@ -271,6 +271,7 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
 
     return {
         resolve,
+        classify,
 
         slotAfter(id, at) {
             const rank = rankOfChange(id);

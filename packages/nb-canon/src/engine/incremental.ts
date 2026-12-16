@@ -127,7 +127,7 @@ type CheckResult = {readonly check: Check; readonly point: Point; readonly compu
 
 function engineFrom(inputs: EngineInputs, actual: Snapshot, recomputed: number, inherited?: InheritedChecks): IncrementalEngine {
     const {world, registry} = inputs;
-    const {resolve} = createResolver(inputs);
+    const {resolve, classify} = createResolver(inputs);
     /** 按计划模式的覆盖层：实际模式的事件加没记账的成员；没有没记账的成员时就是实际模式的快照。 */
     let plannedSnapshot: Snapshot | undefined;
     const checkCache = new Map<string, CheckResult | null>();
@@ -459,6 +459,7 @@ function engineFrom(inputs: EngineInputs, actual: Snapshot, recomputed: number, 
         inputs,
         recomputed,
         resolve,
+        classify,
 
         update(next, changed) {
             const structural = changed.structural === true || next.registry.digest !== registry.digest;

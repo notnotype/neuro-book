@@ -109,8 +109,7 @@ describe("canon.revisions 输出 25：主文字的块", () => {
         }
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("剧情变化加块：after 写 null 放在最前，不写放在这个位置上最后一块之后；同一处的几项按写的先后排", async () => {
+    test("剧情变化加块：after 写 null 放在最前，不写放在这个位置上最后一块之后；同一处的几项按写的先后排", async () => {
         const scene = await open("story-order", ["A", "B"]);
         try {
             ok(await scene.edit("story", end("ch2"), [
@@ -129,8 +128,7 @@ describe("canon.revisions 输出 25：主文字的块", () => {
         }
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("不写 after 的与写了的混在一批里：两种意图排出来的顺序相同", async () => {
+    test("不写 after 的与写了的混在一批里：两种意图排出来的顺序相同", async () => {
         for (const intent of ["creative", "story"] as const) {
             const scene = await open(`mixed-${intent}`, ["A", "B"]);
             try {
@@ -158,8 +156,7 @@ describe("canon.revisions 输出 25：主文字的块", () => {
         }
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("改设定删初值的块：有剧情加出来的块挂在它后面时拒收，世界与日志不动；那条变更撤销以后可以删", async () => {
+    test("改设定删初值的块：有剧情加出来的块挂在它后面时拒收，世界与日志不动；那条变更撤销以后可以删", async () => {
         const scene = await open("remove-anchor", ["A", "B"]);
         try {
             const added = ok(await scene.edit("story", end("ch2"), [{op: "addBlock", entry: scene.entry, source: "X", after: "b1"}]));
@@ -204,8 +201,7 @@ describe("canon.revisions 输出 25：主文字的块", () => {
         }
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("还原加了一块的那次改设定：后面有剧情加出来的块挂在它后面时报有依赖，不让那一块连带消失", async () => {
+    test("还原加了一块的那次改设定：后面有剧情加出来的块挂在它后面时报有依赖，不让那一块连带消失", async () => {
         const scene = await open("revert-anchor", ["A"]);
         try {
             const added = ok(await scene.edit("creative", end("ch3"), [{op: "addBlock", entry: scene.entry, source: "B"}]));
@@ -242,8 +238,7 @@ describe("canon.revisions 输出 25：主文字的块", () => {
         }
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("块的原文没过校验：细项带是第几项（加进初值、写回旧变更的补丁、新记的剧情变化），整批不发布", async () => {
+    test("块的原文没过校验：细项带是第几项（加进初值、写回旧变更的补丁、新记的剧情变化），整批不发布", async () => {
         const scene = await open("locate", ["A", "B"]);
         try {
             ok(await scene.edit("story", end("ch2"), [{op: "addBlock", entry: scene.entry, source: "X", after: "b1"}]));
@@ -276,8 +271,7 @@ describe("canon.project 的 textBlocks：主文字的块能怎么改", () => {
         return {...scene, replaced, addedX, addedY};
     }
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("每块给出：改字写到哪、碰过它的变更、放在它后面该写的锚点、在初值里是第几块", async () => {
+    test("每块给出：改字写到哪、碰过它的变更、放在它后面该写的锚点、在初值里是第几块", async () => {
         const scene = await layered("facts");
         try {
             expect(scene.blocks(end("ch3"))).toEqual([
@@ -302,8 +296,7 @@ describe("canon.project 的 textBlocks：主文字的块能怎么改", () => {
         }
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("write 就是改设定的 set 实际写回的地方", async () => {
+    test("write 就是改设定的 set 实际写回的地方", async () => {
         const scene = await layered("write");
         try {
             for (const position of [end("ch3"), start("ch1")]) {
@@ -317,8 +310,7 @@ describe("canon.project 的 textBlocks：主文字的块能怎么改", () => {
         }
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("anchor 写进 addBlock：读回新块紧跟在那一块后面；剧情加出来的块前面放不进去，写它前面那块的锚点会排到它们后面", async () => {
+    test("anchor 写进 addBlock：读回新块紧跟在那一块后面；剧情加出来的块前面放不进去，写它前面那块的锚点会排到它们后面", async () => {
         const scene = await layered("anchor");
         try {
             const blocks = scene.blocks(end("ch3"));
@@ -336,8 +328,7 @@ describe("canon.project 的 textBlocks：主文字的块能怎么改", () => {
         }
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("主文字是空的时候剧情加出来的块：锚点是最前（null），改设定加在最前的块排在它后面", async () => {
+    test("主文字是空的时候剧情加出来的块：锚点是最前（null），改设定加在最前的块排在它后面", async () => {
         const scene = await open("head", []);
         try {
             ok(await scene.edit("story", end("ch2"), [{op: "addBlock", entry: scene.entry, source: "X"}]));
@@ -377,8 +368,7 @@ describe("canon.project 的 textBlocks：主文字的块能怎么改", () => {
         });
     }
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、25）；写下的块在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("剧情加出来的块不在初值里：fixed 列出加它的变更，改设定删它被拒", async () => {
+    test("剧情加出来的块不在初值里：fixed 列出加它的变更，改设定删它被拒", async () => {
         const scene = await layered("story-added");
         try {
             for (const block of scene.blocks(end("ch3"))) {

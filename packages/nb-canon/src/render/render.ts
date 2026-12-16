@@ -12,7 +12,7 @@ import {parsePath} from "../core/address";
 import {displayText} from "../core/display";
 
 export {displayText};
-import type {ChapterOrder} from "../core/position";
+import {changeRank, compareRanks, type ChapterOrder, type Rank} from "../core/position";
 import type {ReadPosition} from "../core/schema";
 import type {Engine, EntryView, IncompleteMark, Mode, PositionFailure} from "../engine/types";
 import {agentJson, BUILTIN_TAGS, decorateEntryText, escapeDecoration, evaluate as evaluateExpression, integerValue, parseAddress, type Decoration, type EntryTag, type FieldReference, type ParsedExpression, type RegisteredMismatch, type RegisteredTag, type TagRegistry} from "../grammar/index";
@@ -73,7 +73,11 @@ export function resolverFor(engine: Engine, registry: ComponentRegistry, order: 
         const nsView = view.namespaces[namespace];
         if (nsView === undefined) {
             const upcoming = view.upcoming.find((candidate) => candidate.namespace === namespace);
-            if (upcoming !== undefined) return {value: null, unavailable: `${registry.byNamespace(namespace)?.label ?? namespace}稍后才生效`};
+            if (upcoming !== undefined) {
+                const label = registry.byNamespace(namespace)?.label ?? namespace;
+                const chapter = firstChapterAfter(engine, order, changeRank(upcoming.from.change, upcoming.from.key));
+                return {value: null, unavailable: chapter === undefined ? `${label}稍后才生效` : `${label}第 ${String(chapter)} 章起生效`};
+            }
             return {value: null, unavailable: "未启用"};
         }
         // 类型不在：字段是什么都不知道，只能占位（components.md 输出 12）。版本对不上时值照常给（输出 11）。
@@ -88,6 +92,24 @@ export function resolverFor(engine: Engine, registry: ComponentRegistry, order: 
         if (item === undefined) return {value: null, unavailable: "没有这一项", ...base};
         return {value: structuredClone(element[2] === undefined ? item : (item[element[2]] ?? null)), ...base};
     };
+}
+
+/**
+ * 第一个章末尾已在这个先后之后的章是第几章（从 1 起；components.md 输出 6 的“第 N 章起生效”）。主序下章末尾随章序不降，
+ * 所以对章序二分；没有这样的章（启用的变更没有讲述、落在最后一章末尾之后）时没有答案，调用方写“稍后才生效”。
+ */
+function firstChapterAfter(engine: Engine, order: ChapterOrder, rank: Rank): number | undefined {
+    const covers = (index: number): boolean => {
+        const end = engine.resolve({kind: "chapter", chapter: order.ids[index]!, edge: "end"});
+        return typeof end !== "string" && compareRanks(rank, end) < 0;
+    };
+    let [low, high] = [0, order.ids.length];
+    while (low < high) {
+        const middle = (low + high) >> 1;
+        if (covers(middle)) high = middle;
+        else low = middle + 1;
+    }
+    return low === order.ids.length ? undefined : low + 1;
 }
 
 export interface RenderContext {

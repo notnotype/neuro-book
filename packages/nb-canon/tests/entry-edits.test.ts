@@ -144,8 +144,7 @@ describe("canon.revisions 输出 25：一次改几处", () => {
         expect(problemCode(task)).toBe("number-without-basis");
     });
 
-    // 暂时跳过：剧情意图的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8），此前写下的值在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("剧情变化：这一批的字段操作合成一条变更，落在读取位置；章首写下的值在它之后读得回", () => {
+    test("剧情变化：这一批的字段操作合成一条变更，落在读取位置；章首写下的值在它之后读得回", () => {
         const base = world();
         const done = ok(editEntries(base, batch([
             {op: "set", at: {entry: "e1", path: "character.状态"}, value: "受伤"},
@@ -165,8 +164,7 @@ describe("canon.revisions 输出 25：一次改几处", () => {
         expect(read(done.world, "panel.存款", end("ch45"))).toBe(40000);
     });
 
-    // 暂时跳过：剧情意图的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8），此前写下的值在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("改设定的列表元素：只有完全来自初值、没被变更碰过的才按初值改或去掉", () => {
+    test("改设定的列表元素：只有完全来自初值、没被变更碰过的才按初值改或去掉", () => {
         const base = world();
         // i1 只在初值里（第 44 章加的是 i2）：改它的数量写回初值。
         const own = ok(editEntries(base, batch([{op: "set", at: {entry: "e1", path: "panel.物品[i1].数量"}, value: 2}]), "t"));
@@ -183,8 +181,7 @@ describe("canon.revisions 输出 25：一次改几处", () => {
         expect((read(gone.world, "panel.物品") as Array<{id: string}>).map((item) => item.id)).toEqual(["i2"]);
     });
 
-    // 暂时跳过：剧情意图的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8），此前写下的值在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("同一个 id 被变更去掉又加回、整个列表被赋值过：都算碰过", () => {
+    test("同一个 id 被变更去掉又加回、整个列表被赋值过：都算碰过", () => {
         const base = world();
         const touched = ok(editEntries(base, batch([{op: "listRemove", at: {entry: "e1", path: "panel.物品[i1]"}}, {op: "listAdd", at: {entry: "e1", path: "panel.物品"}, element: {id: "i9", label: "铃", 数量: 1}}], {intent: "story", position: end("ch45")}), "t")).world;
         const readded = ok(editEntries(touched, batch([{op: "listAdd", at: {entry: "e1", path: "panel.物品"}, element: {id: "i1", label: "魔杖", 数量: 4}}], {intent: "story", baseVersion: 3}), "t")).world;

@@ -63,8 +63,7 @@ describe("canon.revisions 输出 8、9、10 与场景 2：就地改", () => {
         expect(result.world.line().engine.entry("e1", end("ch44"), "actual")).toMatchObject({namespaces: {character: {fields: {外观: {value: "银白"}}}}});
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、22 到 25）；此前写下的值与它的记录在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("几笔累出来的数不直接改，给出来历；勾剧情变化后在这个位置记一条差额", () => {
+    test("几笔累出来的数不直接改，给出来历；勾剧情变化后在这个位置记一条差额", () => {
         const base = world();
         const edit = {requestId: id(), by: author, position: end("ch50"), at: {entry: "e1", path: "panel.存款"}, value: 41000, read: {value: 41800, version: 2}} as const;
         const refused = editInPlace(base, edit, "t");
@@ -86,8 +85,7 @@ describe("canon.revisions 输出 8、9、10 与场景 2：就地改", () => {
         expect(initial.ok === false && initial.failure.code).toBe("intent-not-allowed");
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、22 到 25）；此前写下的值与它的记录在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("列表一项没写的子字段与 null 一样是未知：读到的值交 null 不算过期，交别的值照旧 value-conflict", () => {
+    test("列表一项没写的子字段与 null 一样是未知：读到的值交 null 不算过期，交别的值照旧 value-conflict", () => {
         const bag = ok(world().publish({requestId: id(), by: author, what: "edit", title: "收到信", baseVersion: 2, puts: [{ref: {kind: "change", id: "tmp:get"}, after: {id: "tmp:get", booked: true, text: "收到信", ...placed("ch45", 30), involves: ["e1"], patches: [{op: "listAdd", at: {entry: "e1", path: "panel.物品"}, value: {id: "信", label: "信"}}], status: "active", by: author}}]} as WriteRequest, "t") as WriteResult);
         const at = {entry: "e1", path: "panel.物品[信].数量"};
         // 这一项是剧情变更加的，只能按剧情里变了改（element-from-change）。
@@ -97,8 +95,7 @@ describe("canon.revisions 输出 8、9、10 与场景 2：就地改", () => {
         expect(edited.world.line().engine.entry("e1", end("ch50"), "actual")).toMatchObject({namespaces: {panel: {fields: {物品: {value: [{id: "信", 数量: 2}]}}}}});
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、22 到 25）；此前写下的值与它的记录在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("记一笔是剧情变化的一次加减", () => {
+    test("记一笔是剧情变化的一次加减", () => {
         const result = ok(recordDelta(world(), {requestId: id(), by: author, position: end("ch50"), at: {entry: "e1", path: "panel.存款"}, delta: -300, reason: "买药", read: {value: 41800, version: 2}}, "t"));
         expect(result.world.line().engine.entry("e1", end("ch50"), "actual")).toMatchObject({namespaces: {panel: {fields: {存款: {value: 41500}}}}});
     });
@@ -130,8 +127,7 @@ describe("canon.revisions 输出 8：就地改的路由表与失败码（值不�
     }
     const deposit = {entry: "e1", path: "panel.存款"} as const;
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、22 到 25）；此前写下的值与它的记录在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("值不完整：创作修改拒收（incomplete-field）；剧情变化只接受赋值，记成这个位置上的一条赋值", () => {
+    test("值不完整：创作修改拒收（incomplete-field）；剧情变化只接受赋值，记成这个位置上的一条赋值", () => {
         const base = broken();
         const view = base.line().engine.entry("e1", end("ch50"), "actual");
         expect(view !== null && typeof view !== "string" && view.namespaces.panel!.fields.存款).toMatchObject({value: 3300, incomplete: {reason: "constraint-violated"}});
@@ -166,8 +162,7 @@ describe("canon.revisions 输出 8：就地改的路由表与失败码（值不�
         expect(failureOf(world().withOptions({...options(), registry: buildRegistry([PERSON])}))).toEqual(refused);
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、22 到 25）；此前写下的值与它的记录在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("语义档：没有事件时创作修改改起点（初值）；有事件时拒收（accumulated-value）；剧情变化记一条赋值成为新的起点", () => {
+    test("语义档：没有事件时创作修改改起点（初值）；有事件时拒收（accumulated-value）；剧情变化记一条赋值成为新的起点", () => {
         const withAttitude = () => {
             const base = world();
             const next = structuredClone(base.data.entries.get("e1")!);
@@ -200,8 +195,7 @@ describe("canon.revisions 输出 8：就地改的路由表与失败码（值不�
         expect(withAttitude.version).toBe(3);
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、22 到 25）；此前写下的值与它的记录在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("结果另列后面改过同一地址的记录：赋值与加减都列，更早的、别的地址的不列", () => {
+    test("结果另列后面改过同一地址的记录：赋值与加减都列，更早的、别的地址的不列", () => {
         const base = world();
         // 第 50 章再染一次发色、再加一笔存款；第 44 章那笔存款在读取位置之前。
         const later = ok(base.publish({requestId: id(), by: author, what: "bookkeeping", title: "后面的记录", baseVersion: 2, puts: [
@@ -226,8 +220,11 @@ describe("canon.revisions 输出 8：就地改的路由表与失败码（值不�
 describe("canon.revisions 输出 22、23、24 与场景 8：预览、语义档的记一笔、请求 id 重发", () => {
     const deposit = {entry: "e1", path: "panel.存款"} as const;
     const attitude = {entry: "e1", path: "character.态度"} as const;
-    /** 修订里与写入结果无关的字段（请求 id、时间）不比：Spec 只要求操作与带来的变化逐字相同。 */
-    const outcome = (result: {revision: {ops: unknown; impact: unknown}; laterRecords: readonly string[]}) => ({ops: result.revision.ops, impact: result.revision.impact, laterRecords: result.laterRecords});
+    /**
+     * 修订里与写入结果无关的字段（请求 id、时间）不比：Spec 只要求操作与带来的变化逐字相同。读取位置的讲述的 `anchor` 就是写入的请求 id
+     * （revisions.md 输出 8），所以操作里的 `anchor` 也不比。
+     */
+    const outcome = (result: {revision: {ops: unknown; impact: unknown}; laterRecords: readonly string[]}) => ({ops: JSON.parse(JSON.stringify(result.revision.ops), (key, value) => (key === "anchor" ? undefined : value)) as unknown, impact: result.revision.impact, laterRecords: result.laterRecords});
 
     test("只在初值设过的值：预览的路由是改初值，操作只有条目这一个字段；随后同样的输入写入，操作与带来的变化与预览相同", () => {
         const base = world();
@@ -269,8 +266,7 @@ describe("canon.revisions 输出 22、23、24 与场景 8：预览、语义档�
         expect(outcome(ok(recordDelta(base, delta, "t")))).toEqual(outcome(previewed));
     });
 
-    // 暂时跳过：剧情变化的编辑新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 8、22 到 25）；此前写下的值与它的记录在同一读取位置读不回；第 4 片落地后去掉 skip
-    test.skip("请求 id 用过也不影响预览：预览的结果与没用过时一样", () => {
+    test("请求 id 用过也不影响预览：预览的结果与没用过时一样", () => {
         const base = world();
         const used = id();
         const after = ok(recordDelta(base, {requestId: used, by: author, position: end("ch50"), at: deposit, delta: -300, reason: "买药", read: {value: 41800, version: 2}}, "t")).world;
@@ -302,9 +298,8 @@ describe("canon.revisions 输出 22、23、24 与场景 8：预览、语义档�
         expect(stale.ok === false && stale.failure).toEqual({code: "value-conflict", current: "冷淡"});
     });
 
-    // 暂时跳过：记一笔新记的变更 src 里 told 为空（entry-edits.ts storyChange），读取位置的讲述属第 4 片（s4-read-tellings.md、revisions.md 输出 23）；
     // 此前写下的事件在同一读取位置读不到；第 4 片落地后去掉 skip
-    test.skip("语义档的记一笔：字段多了一条事件，读到的是起点加事件，更早的位置不变", () => {
+    test("语义档的记一笔：字段多了一条事件，读到的是起点加事件，更早的位置不变", () => {
         const base = world();
         const next = structuredClone(base.data.entries.get("e1")!);
         next.init.data.character!.fields.态度 = "冷淡";
