@@ -566,9 +566,16 @@ function openMenu(next: ChipMenu): void {
     query.value = "";
     menuProblem.value = null;
     if (next.what === "ref") entries.search("");
-    // 列表传送到 body：挂上以后把焦点交给搜索框，接着打的字落进搜索框而不是正文。
-    void nextTick(() => requestAnimationFrame(() => menuSearch.value?.querySelector("input")?.focus()));
+    void nextTick(focusMenuSearch);
 }
+/** 接着打的字落进搜索框而不是正文。列表传送到 body：再等一帧让它定好位。 */
+function focusMenuSearch(): void {
+    requestAnimationFrame(() => menuSearch.value?.querySelector("input")?.focus());
+}
+// 列表第一次打开时内容晚于打开那一拍才挂上（nb-ui 的 SuggestionMenu.md），挂上时再聚焦。
+watch(menuSearch, (element) => {
+    if (element !== null) focusMenuSearch();
+}, {flush: "post"});
 
 /**
  * 关上列表，焦点回编辑器。`literal` 时把打开它的那个字补回正文（作者不想插值，就是要打这个字），`after` 是关上它的那个字（空格），

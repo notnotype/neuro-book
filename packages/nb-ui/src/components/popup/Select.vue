@@ -171,6 +171,8 @@ function showsCheck(option: SelectOption): boolean {
 }
 
 function handleUpdate(value: unknown): void {
+    // 只读时开合被 `handleOpen` 拒掉了，但上游在关着的触发器上按字母键会直接选中下一项（与原生 select 一样），不经过开合。
+    if (props.readonly) return;
     emit("update:modelValue", typeof value === "string" && value !== EMPTY_VALUE ? value : "");
 }
 

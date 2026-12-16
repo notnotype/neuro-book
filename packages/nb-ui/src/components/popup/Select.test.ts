@@ -1,4 +1,4 @@
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {nextTick} from "vue";
 import {afterEach, describe, expect, it} from "vitest";
 
@@ -74,6 +74,16 @@ describe("Select 值为空字符串的选项", () => {
         const wrapper = mount(Select, {props: {modelValue: "ch-1", name: "from", options: WITH_EMPTY.slice(1)}, attachTo: document.body});
         expect(wrapper.find("input[type='hidden']").exists()).toBe(false);
         wrapper.unmount();
+    });
+});
+
+describe("Select 只读", () => {
+    it("关着的触发器上按字母键不改值", async () => {
+        const wrapper = mount(Select, {props: {modelValue: "zh", readonly: true, options: [{value: "zh", label: "简体中文"}, {value: "en", label: "English"}]}, attachTo: document.body});
+        await flushPromises();
+        await wrapper.get('[role="combobox"]').trigger("keydown", {key: "E"});
+        await flushPromises();
+        expect(wrapper.emitted("update:modelValue")).toBeUndefined();
     });
 });
 

@@ -31,10 +31,8 @@ const acceptable = computed(() => {
     const text = value.value.trim();
     return props.locked !== true && (text === "" || props.accepts === undefined || props.accepts(text));
 });
-watch(() => [props.open, props.session] as const, async ([open]) => {
-    if (!open) return;
-    value.value = props.initial ?? "";
-    await nextTick();
+/** 焦点放进卡片：内容还没挂上时什么也不做。 */
+function focusCard(): void {
     const input = box.value?.querySelector<HTMLInputElement>("input:not(:disabled)");
     if (input !== null && input !== undefined) {
         input.focus({preventScroll: true});
@@ -43,6 +41,16 @@ watch(() => [props.open, props.session] as const, async ([open]) => {
     }
     // 输入框不能用（只剩“移除”）：焦点也要进卡片，否则它既收不起来、也收不到 Esc。
     box.value?.querySelector<HTMLElement>("button:not(:disabled)")?.focus({preventScroll: true});
+}
+watch(() => [props.open, props.session] as const, async ([open]) => {
+    if (!open) return;
+    value.value = props.initial ?? "";
+    await nextTick();
+    focusCard();
+}, {flush: "post"});
+// 浮层第一次打开时内容晚于这一拍才挂上（nb-ui 的 AnchoredPopover.md），挂上时再聚焦。
+watch(box, () => {
+    if (props.open) focusCard();
 }, {flush: "post"});
 
 /** 焦点离开就收起，否则回车会作用到别处的选区。焦点去哪里由用户定，不抢回。 */

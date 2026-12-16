@@ -135,7 +135,8 @@ function onClick(item: SuggestionMenuItem): void {
     if (item.disabled !== true) emit("select", item.id);
 }
 
-watch(() => props.activeId, async () => {
+// 视口也是来源：第一次打开时列表晚于打开那一拍才挂上，带着 `activeId` 打开时要等它出现再滚。
+watch([() => props.activeId, () => scroll.viewport.value], async () => {
     await nextTick();
     const row = rendered.value.flatMap((group) => group.rows).find((entry) => isActive(entry.item));
     if (row?.domId !== undefined) scroll.reveal(document.getElementById(row.domId));

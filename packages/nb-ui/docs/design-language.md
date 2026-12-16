@@ -1303,6 +1303,11 @@ Sketch Cloud 上那份官方分享件带 Inspect，能逐层读出 CSS——这�
 根因：画布的 `pointerdown` 只 `setPointerCapture`、没有 `preventDefault`，画布上的字（标尺、引用节点、线上的说明）又可选；指针捕获不阻止文本选择，第一次拖动顺带选中了一段字。之后在选区附近按下拖动，浏览器转去拖那段选中的文字（原生拖放），先发 `pointercancel` 收回指针，平移在第一步就断了。慢慢拖也一样，只是快拖更容易扫过可选的字。
 判据：拖动平移、框选这类自己处理指针的画布，决定要接管这次按下时 `ev.preventDefault()`，画布容器 `user-select: none`；`preventDefault` 以后浏览器不再把焦点交给被点的元素，快捷键靠焦点的要手动 `focus({preventScroll: true})`；`pointercancel` 与 `lostpointercapture` 都当作拖动结束。验收：探针快拖一次后读 `getSelection().toString()` 应为空，再连拖几次，每次的位移都等于指针走的距离，监听不到 `dragstart`。
 
+**96. 打开浮层后“等一拍就聚焦”，页面上第一次打开时焦点进不去**
+现象：升级 reka-ui 到 2.12 后，注音卡片第一次打开时输入框没有焦点，第二次起正常（w00063 t45）。
+根因：2.12 把 Popover、Tooltip、HoverCard 的内容改成异步组件（上游为减小首屏脚本），页面上第一次打开要等分块加载完才挂载。`await nextTick()`（再加一帧 `requestAnimationFrame`）之后模板 ref 还是空的，聚焦落空、不报错。
+判据：打开浮层后要聚焦、滚动或量里面的元素，盯着这个元素的模板 ref 出现（`watch`，`flush: "post"`），`open` 变化那一路保留给“内容还挂着时重开”。验证时让被测的浮层是这一页第一个打开的：先开过任何一个同类浮层，分块已经在，问题看不到。
+
 ### C. 探针 / 验收方法
 
 **16. 量「模糊真的渲染了吗」，浮层自己的内容会把结论稀释成 0**

@@ -99,7 +99,7 @@ type MenubarSlots = {};
 
 ## 上游边界
 
-Reka UI 负责 Menubar 角色、开合生命周期、Portal 与焦点管理，以及一级菜单里的键盘：组标题之间左右键切换；一级菜单的条目是 Reka 的菜单项，上下键、Home、End、首字母跳转、跳过禁用项、Enter 与空格选择、Escape 关闭并把焦点还给最初打开菜单的组标题（用左右键换过组也一样）都由它负责（真实 Chrome 验收见新应用的 `e2e/lab-nb-ui.e2e.ts`）。级联面板是本组件手工维护的，不在 Reka 的菜单内容里，键盘与 `DropdownMenu` 的级联面板相同：ArrowRight、Enter、空格在父项上展开下一级并聚焦它的第一项；上下键、Home、End 在本级可用项之间移动；ArrowLeft 收起本级、焦点回到展开它的那一项。Reka 的一级菜单把冒泡上来的 ArrowRight 当成切到下一组，不看 `defaultPrevented`；所以第一级的父项展开子菜单时，本组件阻止这次 ArrowRight 继续冒泡。指针离开项时焦点停在面板上（高亮清掉），上下键从首末项接着走。未由本组件明确约束的上游行为及升级变化不属于稳定合同。
+Reka UI 负责 Menubar 角色、开合生命周期、Portal 与焦点管理，以及一级菜单里的键盘：组标题之间左右键切换；一级菜单的条目是 Reka 的菜单项，上下键、Home、End、首字母跳转、跳过禁用项、Enter 与空格选择、Escape 关闭并把焦点还给当前打开的那个菜单的组标题（用左右键换过组时是换到的那一组）都由它负责（真实 Chrome 验收见新应用的 `e2e/lab-nb-ui.e2e.ts`）。级联面板是本组件手工维护的，不在 Reka 的菜单内容里，键盘与 `DropdownMenu` 的级联面板相同：ArrowRight、Enter、空格在父项上展开下一级并聚焦它的第一项；上下键、Home、End 在本级可用项之间移动；ArrowLeft 收起本级、焦点回到展开它的那一项。Reka 的一级菜单把冒泡上来的 ArrowRight 当成切到下一组，不看 `defaultPrevented`；所以第一级的父项展开子菜单时，本组件阻止这次 ArrowRight 继续冒泡。指针离开项时焦点停在面板上（高亮清掉），上下键从首末项接着走。未由本组件明确约束的上游行为及升级变化不属于稳定合同。
 
 ## 隐藏通道理由
 
