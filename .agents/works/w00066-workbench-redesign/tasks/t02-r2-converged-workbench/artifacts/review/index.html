@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 2 轮：主工作台收敛交互原型（直接上手试玩）</title>
+<style>
+:root {
+  --bg: #f8f7f3;
+  --surface: #ffffff;
+  --text: #1c1a17;
+  --muted: #5e594f;
+  --line: #ded8cb;
+  --accent: #0b63c5;
+  --accent-soft: #edf4fc;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.5 system-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+}
+main {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 18px 18px 56px;
+}
+.top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+h1 { margin: 0; font-size: 20px; font-weight: 700; }
+.verdict {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 4px 12px;
+  border-radius: 999px;
+}
+.stage-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 20px;
+  box-shadow: 0 4px 18px rgba(28, 26, 23, 0.05);
+}
+.stage-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  background: #f3f0e8;
+  border-bottom: 1px solid var(--line);
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tab-btn .sub {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tab-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.tab-btn.active .sub { color: rgba(255,255,255,0.85); }
+.tab-btn:focus-visible, .tool-btn:focus-visible, .open-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tool-btn {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tool-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: #aac9ec;
+}
+.open-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 7px;
+  background: #1c1a17;
+  color: #fff;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+}
+.stage-wrap {
+  display: flex;
+  justify-content: center;
+  background: #e9e5dc;
+  padding: 0;
+  min-height: 740px;
+}
+.stage-wrap.mobile { padding: 14px; }
+iframe#live-stage {
+  display: block;
+  width: 100%;
+  height: 740px;
+  border: 0;
+  background: #fff;
+  transition: width 180ms ease;
+}
+.stage-wrap.mobile iframe#live-stage {
+  width: 390px;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(0,0,0,0.18);
+}
+
+section {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px 14px;
+  margin-bottom: 16px;
+}
+h2 { margin: 0 0 6px; font-size: 17px; font-weight: 700; }
+.rec { margin: 0 0 12px; color: var(--accent); font-size: 13.5px; font-weight: 600; }
+.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 820px) { .grid-3 { grid-template-columns: minmax(0, 1fr); } }
+.opt {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.opt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.opt h3 { margin: 0; font-size: 14.5px; font-weight: 700; }
+.opt p { margin: 0; font-size: 13px; color: var(--muted); }
+.mini-link {
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mini-link:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top-bar">
+    <h1>第 2 轮：主工作台收敛原型（原地直接点着试）</h1>
+    <span class="verdict">推荐结论：R2-A（三景强引导 + 写作自由分屏），视觉细节向 R2-C 看齐</span>
+  </div>
+
+  <div class="stage-card">
+    <div class="stage-toolbar">
+      <div class="tabs" role="tablist" aria-label="切换方案原型">
+        <button type="button" class="tab-btn active" data-key="r2a" data-src="r2/r2a-unified-three-scenes.html">
+          R2-A 推荐 <span class="sub">顶导三景 + 自由分屏</span>
+        </button>
+        <button type="button" class="tab-btn" data-key="r2b" data-src="r2/r2b-dual-mode-ide.html">
+          R2-B 双模 <span class="sub">三景 ↔ 一键切 IDE</span>
+        </button>
+        <button type="button" class="tab-btn" data-key="r2c" data-src="r2/r2c-studio-craft.html">
+          R2-C 标杆 <span class="sub">书房写稿 × 收件箱</span>
+        </button>
+      </div>
+      <div class="tools">
+        <button type="button" class="tool-btn active" data-vp="desktop">桌面宽度</button>
+        <button type="button" class="tool-btn" data-vp="mobile">390 窄屏</button>
+        <a id="open-full" class="open-btn" href="r2/r2a-unified-three-scenes.html" target="_blank">全屏打开 ↗</a>
+      </div>
+    </div>
+    <div class="stage-wrap" id="stage-wrap">
+      <iframe id="live-stage" title="交互式主工作台原型" sandbox="allow-scripts allow-forms allow-popups"></iframe>
+    </div>
+  </div>
+
+  <section data-nbdev-question="r2-winner" data-nbdev-type="single" data-nbdev-required data-nbdev-recommend="r2a">
+    <h2>选哪套定为主工作台基线？</h2>
+    <p class="rec">推荐 R2-A：一步摆脱 IDE 壳但保留拖拽分屏；Bot 记忆/日程已就地聚合，可直接按 R2-C 质感精修。</p>
+    <div class="grid-3">
+      <div class="opt" data-nbdev-option="r2a" data-nbdev-label="R2-A 顶导三景 + 自由分屏内核">
+        <div class="opt-head">
+          <h3>R2-A 顶导三景 + 自由分屏</h3>
+          <a class="mini-link" href="r2/r2a-unified-three-scenes.html" target="_blank" data-nbdev-skip>单开 ↗</a>
+        </div>
+        <p data-nbdev-skip>去左活动栏与底栏；写作一键拖拽分屏 + 轻伴写；Agent 右栏聚合记忆/定时。</p>
+      </div>
+      <div class="opt" data-nbdev-option="r2b" data-nbdev-label="R2-B 顶导三景 ↔ 一键切 IDE 双模">
+        <div class="opt-head">
+          <h3>R2-B 三景 ↔ 一键切 IDE</h3>
+          <a class="mini-link" href="r2/r2b-dual-mode-ide.html" target="_blank" data-nbdev-skip>单开 ↗</a>
+        </div>
+        <p data-nbdev-skip>日常清爽三景，顶栏一键切回完整活动栏/多标签/底栏，全状态无损共享。</p>
+      </div>
+      <div class="opt" data-nbdev-option="r2c" data-nbdev-label="R2-C 书房极简 × Linear 收件箱">
+        <div class="opt-head">
+          <h3>R2-C 自由设计视觉标杆</h3>
+          <a class="mini-link" href="r2/r2c-studio-craft.html" target="_blank" data-nbdev-skip>单开 ↗</a>
+        </div>
+        <p data-nbdev-skip>最纯净宣纸写稿 + 选段黑胶囊派发 + Linear 收件箱分诊台。</p>
+      </div>
+    </div>
+  </section>
+
+  <section data-nbdev-question="r2-tweaks" data-nbdev-type="text">
+    <h2>定稿前还要改哪几处？</h2>
+    <p class="rec">选填：直接点名（例如“R2-A 换上 R2-C 的选段派发条”、“IDE 模式不用留”）。</p>
+  </section>
+</main>
+
+<script>
+const iframe = document.getElementById("live-stage");
+const wrap = document.getElementById("stage-wrap");
+const openFull = document.getElementById("open-full");
+const cache = new Map();
+
+async function loadProto(url) {
+  openFull.href = url;
+  if (cache.has(url)) {
+    iframe.srcdoc = cache.get(url);
+    return;
+  }
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const html = await res.text();
+    cache.set(url, html);
+    iframe.srcdoc = html;
+  } catch (err) {
+    iframe.srcdoc = `<body style="font:15px system-ui;padding:32px;color:#333">内嵌加载失败（${String(err)}），请点右上角「全屏打开 ↗」查看。</body>`;
+  }
+}
+
+document.querySelectorAll(".tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    loadProto(btn.dataset.src);
+  });
+});
+
+document.querySelectorAll(".tool-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tool-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    wrap.classList.toggle("mobile", btn.dataset.vp === "mobile");
+  });
+});
+
+loadProto("r2/r2a-unified-three-scenes.html");
+</script>
+</body>
+</html>

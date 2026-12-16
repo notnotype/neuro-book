@@ -1,0 +1,64 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t02-r2-converged-workbench",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 2 轮：主工作台收敛交互原型（直接上手试玩）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "c22aa23009c880699450029138f6f2afd63ee1be506bbd2fba1ae15c7c6b87ac",
+    "files": [
+        "index.html",
+        "r2/r2a-unified-three-scenes.html",
+        "r2/r2b-dual-mode-ide.html",
+        "r2/r2c-studio-craft.html"
+    ],
+    "questions": [
+        {
+            "id": "r2-winner",
+            "type": "single",
+            "label": "选哪套定为主工作台基线？",
+            "options": [
+                {
+                    "value": "r2a",
+                    "label": "R2-A 顶导三景 + 自由分屏内核"
+                },
+                {
+                    "value": "r2b",
+                    "label": "R2-B 顶导三景 ↔ 一键切 IDE 双模"
+                },
+                {
+                    "value": "r2c",
+                    "label": "R2-C 书房极简 × Linear 收件箱"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "r2a"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r2-tweaks",
+            "type": "text",
+            "label": "定稿前还要改哪几处？",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T09:38:20.481Z"
+}
