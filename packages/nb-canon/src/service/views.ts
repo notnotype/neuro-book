@@ -103,12 +103,17 @@ export function boundRank(resolve: ResolvePosition, grant: ViewGrant): Rank | nu
     return typeof rank === "string" ? null : rank;
 }
 
-/** 读取位置不晚于上限（读取位置是“读到这里为止”，相等就是同一处）。 */
-export function positionWithin(resolve: ResolvePosition, grant: ViewGrant, position: ReadPosition): boolean {
+/**
+ * 读取位置不晚于上限（读取位置是“读到这里为止”，相等就是同一处）。先后上比一次；上限与读取位置都是章位置时另要求章序与边
+ * 也不晚：空书或这几章还没有主序讲述时，不同章的开头与末尾换算到同一个先后点，只比先后会把“第 3 章末尾”放进截到“第 2 章开头”
+ * 的视图（project 输出 24、场景 8）。
+ */
+export function positionWithin(resolve: ResolvePosition, order: ChapterOrder, grant: ViewGrant, position: ReadPosition): boolean {
     const bound = boundRank(resolve, grant);
     const rank = resolve(position);
     if (bound === null || typeof rank === "string") return false;
-    return !rankBefore(bound, rank);
+    if (rankBefore(bound, rank)) return false;
+    return position.kind !== "chapter" || grant.until.kind !== "chapter" || tellingPositionWithin(order, grant, position);
 }
 
 /** 变更的先后在上限之前（没有先后的不在任何视图里）。 */

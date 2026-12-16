@@ -876,7 +876,7 @@ export class WorldService {
         const within = (method: string, position: ReadPosition | undefined): {grant: ViewGrant; position: ReadPosition} | "view-denied" => {
             const found = grant(method, position);
             if (found === "view-denied") return found;
-            if (position !== undefined && !positionWithin(resolveOn(found), found, position)) return this.#deny(found, method, position);
+            if (position !== undefined && !positionWithin(resolveOn(found), order(), found, position)) return this.#deny(found, method, position);
             // 令牌只读它那条线（project 输出 24）：位置写了别的线拒，没写补上令牌的线。
             if (position?.line !== undefined && position.line !== found.line) return this.#deny(found, method, position);
             return {grant: found, position: {...(position ?? found.until), line: found.line}};
@@ -909,7 +909,7 @@ export class WorldService {
                 // 按计划模式计入的计划按这次读到的位置算：给了更早的 `to` 就是那一章的末尾，否则是上限（上限是章首时，这一章里
                 // 已写的兑现还没发生）。上限只截、不替换调用方给的更早的范围。
                 const toEnd = filter.to === undefined ? undefined : ({kind: "chapter", chapter: filter.to, edge: "end"} as const);
-                const upTo = toEnd !== undefined && positionWithin(resolveOn(found), found, toEnd) ? toEnd : found.until;
+                const upTo = toEnd !== undefined && positionWithin(resolveOn(found), order(), found, toEnd) ? toEnd : found.until;
                 // 令牌只读它那条线：筛选里写了别的线拒，没写补上令牌的线。
                 if (filter.line !== undefined && filter.line !== found.line) return this.#deny(found, "presence", filter);
                 const listed = listPresence(world, person, {...filter, ...(filter.to === undefined && found.until.kind === "chapter" ? {to: found.until.chapter} : {})}, upTo, found.line);

@@ -111,6 +111,28 @@ describe("canon.project 输出 24：带令牌的读取", () => {
         expect(early !== "view-denied" && typeof early !== "string" && early.items.map((item) => item.change.id)).toContain(plan);
     });
 
+    test("空书（还没有主序讲述）：上限第 2 章开头读第 3 章末尾得 view-denied；上限第 2 章末尾读第 2 章开头放行", async () => {
+        const service = await openTestService(root, {texts: TEXTS, chapters: CHAPTERS, registry: buildRegistry([PANEL, PERSON])});
+        services.push(service);
+        const ids = await write(service, [{ref: {kind: "entry", id: "tmp:xia"}, after: person("tmp:xia", "星瑕")}]);
+        const xia = ids["tmp:xia"]!;
+        const open = (chapter: string, edge: "start" | "end") => {
+            const opened = service.openView({viewer: null, line: "main", until: {kind: "chapter", chapter, edge}, purpose: "writer"});
+            if (typeof opened === "string" || !("token" in opened)) throw new Error(JSON.stringify(opened));
+            return service.viewed(opened.token);
+        };
+        const start = open("ch10", "start");
+        expect(start.entry(xia, {kind: "chapter", chapter: "ch11", edge: "end"})).toBe("view-denied");
+        expect(start.entry(xia, {kind: "chapter", chapter: "ch11", edge: "start"})).toBe("view-denied");
+        expect(start.entry(xia, {kind: "chapter", chapter: "ch10", edge: "end"})).toBe("view-denied");
+        expect(start.entry(xia, {kind: "chapter", chapter: "ch9", edge: "end"})).not.toBe("view-denied");
+        expect(start.entry(xia, {kind: "chapter", chapter: "ch10", edge: "start"})).not.toBe("view-denied");
+        const end = open("ch10", "end");
+        expect(end.entry(xia, {kind: "chapter", chapter: "ch10", edge: "start"})).not.toBe("view-denied");
+        expect(end.entry(xia, {kind: "chapter", chapter: "ch10", edge: "end"})).not.toBe("view-denied");
+        expect(end.entry(xia, {kind: "chapter", chapter: "ch11", edge: "start"})).toBe("view-denied");
+    });
+
     test("上限不在章序里、别的线：打不开", async () => {
         const {service} = await setup();
         expect(service.openView({viewer: null, line: "main", until: {kind: "chapter", chapter: "ch99", edge: "end"}, purpose: "writer"})).toBe("chapter-not-found");
