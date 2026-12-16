@@ -32,3 +32,8 @@ bun scripts/perf/canon-scale.ts && bun scripts/perf/canon-scale.ts --fork   # �
 # 类型检查分三段，存文件，报错只许落在 plan.md 的豁免清单里
 cd ../.. && bun run governance:check && bun run docs:check
 ```
+
+## 前几片留下的
+
+- 第 1 片：`ChangeFilter` 缺 Spec 输出 37 的筛选项（certainty、booked、ordered、told、discarded）；`impact.moved` 形状 `{change, from?, to}`、`impact.unplaced` 形状 `{change, reason}` 写进 Spec。
+- 第 3 片：`changes` 读取项的 `written`、`discarded: {decision, group}`（受限视图不带）、`causes[]`（每条前因带 ordinary、cross-line、unreachable）写进 Spec 与远程合同 3。

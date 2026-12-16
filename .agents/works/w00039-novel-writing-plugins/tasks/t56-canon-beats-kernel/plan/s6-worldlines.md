@@ -31,3 +31,4 @@ cd ../neuro-book && bun scripts/perf/canon-scale.ts && bun scripts/perf/canon-sc
 ## 第 2 片留下的
 
 - 子线上第一次讲到时排先后（下界含子线切口，revisions 输出 27）第 2 片没写测试，本片在 `tests/first-told.test.ts` 补一条。
+- 第 3 片留下的：“待定决策的拍不在同一条线上”拒收已实现、没有测试（要造第二条线），本片在 `tests/decisions.test.ts` 补。
