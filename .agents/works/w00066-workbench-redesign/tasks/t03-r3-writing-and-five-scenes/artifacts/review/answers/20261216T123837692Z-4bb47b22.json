@@ -1,0 +1,23 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t03-r3-writing-and-five-scenes",
+    "artifactId": "review",
+    "answerId": "20261216T123837692Z-4bb47b22",
+    "artifactVersion": 1,
+    "contentHash": "196b3c6275638cec388718d770f497b94595182c46de2b139a42c49026085851",
+    "submittedAt": "2026-12-16T12:38:36.750Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "r3-writing-companion": "r3b-float",
+        "r3-topbar-scenes": "five-plus-ext",
+        "r3-next-step": "tweak-writing"
+    },
+    "comments": {
+        "r3-writing-companion": "nb-layout 支持浮动"
+    },
+    "note": "我感觉这个写作场景侧边栏，只放一个 Agent 视图可能有点不够。\n比如说用户想打开某一个设定，点击中间正文某处高亮的设定，那么右边这个侧栏是不是也要承担展示设定的功能？\n这个写作场景，右边放一个 Agent 可能不对，因为写作场景主要是提供给用户手搓正文的。所以说，我们要针对纯手搓的场景，对这个写作场景进行优化\n我这里给出两个比较常见的使用场景，第一个是专业作者使用这个写作场景他主要是纯手搓的。Agent 负责帮他梳理剧情，把设定、剧情线什么的整理好，或者帮他审稿。另一种使用场景就是用 Agent 来当写手，用户（也就是作者）负责世界观的建立和剧情的设计，这主要是要围绕着 Agent 来进行设计\n---\n上面我们预制了5个场景。我们这是两维的，一个是场景，另一个是 ide，我希望这个场景是 ID 模式的一个子集。ID 模式就是全功能解放，它可能并不是那么好用，但是它什么功能都有。用户自己其实应该也可以通过插件或者其他方式来新建一个场景"
+}
