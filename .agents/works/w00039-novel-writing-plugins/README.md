@@ -146,6 +146,7 @@ updated: 2026-11-29
 | 3 | [t58](tasks/t58-plot-beats-plugin/README.md) | 剧情插件第二版：一场戏、视角、标签、检查与 Agent 工具 | t56 |
 | 3 | [t59](tasks/t59-causal-net-ui/README.md) | 因果网图界面（含画布选型） | t58 |
 | 3 | [t60](tasks/t60-chapter-arrange-ui/README.md) | 章节编排界面与编辑一拍、编辑视角窗口 | t58 |
+| 3 | [t61](tasks/t61-canon-format-converter/README.md) | 旧格式世界的转换命令：格式 2 转第二版（独立命令，不进插件代码；t58 之后、下一次发版之前） | t58 |
 | — | [t38](tasks/t38-kernel-shared-parser/README.md) | 内核改用与章节相同的解析器（11-23 从 t28 拆出；11-26 开发者定换成标签写法，连同富文本编辑器转到 [w00055](../w00055-entry-rich-text/README.md)） | t39 |
 | 5 | [t12](tasks/t12-project-templates/README.md) | 作品的来路：三条起步路、模板、旧项目迁移 | t27、t10 |
 | 5 | [t22](tasks/t22-incremental-extraction/README.md) | 改稿后重新记账 | t27 |

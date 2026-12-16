@@ -1,0 +1,27 @@
+# 第 5 片：插件记录
+
+依据 model 输出 1、47，状态与转换；revisions 输出 12、20、32；components 输出 18、26、27，场景 7；project 方法表 `object`、`records`，model 输出 36 的 `registry.records`。
+
+## 内核
+
+- `src/components/records.ts`：`buildRecordRegistry`，声明校验复用 `components/declarations.ts` 的前缀与重复两步判定、`components/marks.ts` 的 schema 白名单与 `refs` 路径检查（`kind` 多一个 `record`，`recordKinds` 只与它同用；标注种类的 `refs` 也认 `record`）。诊断 `record-declaration-invalid`。
+- `RecordSchema` 与 `ObjectKind` 的 `record`、`TABLE`、`OBJECT_SCHEMAS`、id 前缀（`core/ids.ts`）、`WorldData.records`。
+- 写入（`src/world/records.ts`）：种类已登记可用（`record-kind-unknown`）、版本相等（`record-version-unsupported`）、载荷过 schema 且规范 JSON ≤ 64 KiB（`record-invalid`）、引用（`ref-invalid` 的 `record-missing`、`record-deleted`、`record-kind-mismatch`）、`mergedInto` 只和墓碑同用且同种类、存在、没删除、不是自己；`kind` 不能改；`after: null` 拒收 `not-deletable`。
+- 引用：`world/references.ts` 加第六类，临时 id 替换、`refs` 存下、依赖（引用了被还原修订新建的记录；改过同一条记录按同一地址）。
+- 读取：`object` 认 `record`；`records(kind, includeDeleted, cursor, limit)` 按 id 数值排、带读取戳；种类不在或版本不对的记录照给并带 `record-kind-unknown`、`record-version-unsupported`（也进提示）；`mergedInto` 的解析（环或超过 100 步按已删除）给引用读取用。
+- 读取输入摘要的 `registry.records`；登记变了发 `inputChanged`（沿用 `marks` 的通道，不加新种类时就用 `components`，以 project 输出 34 为准）。
+
+## 应用
+
+`backend/points.ts` 加贡献点 `canon.records`（照 `canon.marks`），`world-host.ts` 把登记交给世界服务；`shared/contracts.ts` 加 `records` 方法（只加方法；合同版本在第 8 片一起升）。
+
+## 测试
+
+新 `tests/records.test.ts`（model 场景 15 全段，含停用插件后 `record-kind-unknown`、改它被拒、还原新建得 `has-dependents`）；`tests/components.test.ts` 加 components 场景 7；`tests/references.test.ts` 加记录引用的临时 id 与依赖；应用 `backend/world-host.test.ts` 加贡献点登记。
+
+## 验证
+
+```bash
+cd packages/nb-canon && bun test && bun run typecheck
+cd ../neuro-book && bun test src/plugins/canon/backend
+```
