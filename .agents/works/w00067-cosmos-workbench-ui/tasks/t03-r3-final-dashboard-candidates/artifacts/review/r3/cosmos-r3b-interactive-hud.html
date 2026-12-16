@@ -1,0 +1,4486 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cosmos · 现代可交互式情报仪表盘 (R3-B)</title>
+  <style>
+    /* =========================================================================
+       NeuroBook nbook 纸墨仪表盘 Token 体系 (Light / Dark)
+       不变量：--bg-panel 亮于 --bg-main；--bg-input 不暗于 --bg-panel；
+              强调蓝与警告琥珀严格分离；阴影带暖灰基色。
+       ========================================================================= */
+    :root,
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg-main: #ece8df;
+      --bg-panel: #fffcf5;
+      --bg-sidebar: #f4f0e8;
+      --bg-subtle: #f5f1e8;
+      --bg-well: #f7f4ec;
+      --bg-input: #fffcf5;
+      --bg-hover: #e7e2d8;
+      --bg-glass: rgba(244, 240, 232, 0.84);
+      --bg-glass-panel: rgba(255, 252, 245, 0.94);
+
+      --text-main: #1f1c17;
+      --text-secondary: #57534b;
+      --text-muted: #6f695e;
+      --text-inverse: #fffcf5;
+
+      --border-color: #ddd7cc;
+      --border-subtle: #e7e1d6;
+      --border-strong: #c5bdb0;
+
+      --accent-main: #076ce1;
+      --accent-hover: #0559bd;
+      --accent-bg: rgba(7, 108, 225, 0.10);
+      --accent-border: rgba(7, 108, 225, 0.28);
+      --accent-text: #0b58ba;
+
+      --status-success: #1d7a36;
+      --status-success-bg: rgba(29, 122, 54, 0.10);
+      --status-success-border: rgba(29, 122, 54, 0.26);
+
+      --status-warning: #9c5b0b;
+      --status-warning-bg: rgba(156, 91, 11, 0.11);
+      --status-warning-border: rgba(156, 91, 11, 0.28);
+
+      --status-danger: #c0342a;
+      --status-danger-bg: rgba(192, 52, 42, 0.10);
+      --status-danger-border: rgba(192, 52, 42, 0.28);
+
+      --status-info: #0c6e90;
+      --status-info-bg: rgba(12, 110, 144, 0.10);
+      --status-info-border: rgba(12, 110, 144, 0.26);
+
+      --chart-grid: rgba(87, 83, 75, 0.14);
+      --chart-axis: #7a7367;
+      --chart-blue: #076ce1;
+      --chart-blue-soft: rgba(7, 108, 225, 0.16);
+      --chart-emerald: #1f8a4c;
+      --chart-emerald-soft: rgba(31, 138, 76, 0.16);
+      --chart-amber: #c9720e;
+      --chart-amber-soft: rgba(201, 114, 14, 0.16);
+      --chart-red: #c93b31;
+      --chart-red-soft: rgba(201, 59, 49, 0.16);
+      --chart-cyan: #0d7ea2;
+      --chart-purple: #6b4fd6;
+
+      --shadow-card: 0 1px 2px rgba(59, 52, 43, 0.06), 0 6px 20px rgba(59, 52, 43, 0.05);
+      --shadow-float: 0 4px 12px rgba(59, 52, 43, 0.10), 0 18px 40px rgba(59, 52, 43, 0.14);
+      --overlay-bg: rgba(31, 28, 23, 0.24);
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-main: #1c1916;
+      --bg-panel: #27231f;
+      --bg-sidebar: #221f1b;
+      --bg-subtle: #2c2823;
+      --bg-well: #211e1a;
+      --bg-input: #322d27;
+      --bg-hover: #36312b;
+      --bg-glass: rgba(34, 31, 27, 0.86);
+      --bg-glass-panel: rgba(39, 35, 31, 0.96);
+
+      --text-main: #efe9df;
+      --text-secondary: #c5beb2;
+      --text-muted: #9f988c;
+      --text-inverse: #1c1916;
+
+      --border-color: #3a352f;
+      --border-subtle: #312c27;
+      --border-strong: #4e473f;
+
+      --accent-main: #0a84ff;
+      --accent-hover: #3399ff;
+      --accent-bg: rgba(10, 132, 255, 0.16);
+      --accent-border: rgba(10, 132, 255, 0.36);
+      --accent-text: #66b2ff;
+
+      --status-success: #30d158;
+      --status-success-bg: rgba(48, 209, 88, 0.14);
+      --status-success-border: rgba(48, 209, 88, 0.32);
+
+      --status-warning: #ff9f0a;
+      --status-warning-bg: rgba(255, 159, 10, 0.15);
+      --status-warning-border: rgba(255, 159, 10, 0.34);
+
+      --status-danger: #ff6961;
+      --status-danger-bg: rgba(255, 105, 97, 0.15);
+      --status-danger-border: rgba(255, 105, 97, 0.34);
+
+      --status-info: #64d2ff;
+      --status-info-bg: rgba(100, 210, 255, 0.14);
+      --status-info-border: rgba(100, 210, 255, 0.30);
+
+      --chart-grid: rgba(239, 233, 223, 0.10);
+      --chart-axis: #a8a093;
+      --chart-blue: #3898ff;
+      --chart-blue-soft: rgba(56, 152, 255, 0.22);
+      --chart-emerald: #34d36a;
+      --chart-emerald-soft: rgba(52, 211, 106, 0.20);
+      --chart-amber: #ffaa2b;
+      --chart-amber-soft: rgba(255, 170, 43, 0.22);
+      --chart-red: #ff6b63;
+      --chart-red-soft: rgba(255, 107, 99, 0.22);
+      --chart-cyan: #5ad2f4;
+      --chart-purple: #a58bff;
+
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.28);
+      --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.48), 0 24px 56px rgba(0, 0, 0, 0.56);
+      --overlay-bg: rgba(0, 0, 0, 0.42);
+    }
+
+    :root {
+      --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+      --font-display: "Georgia", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "STSong", "SimSun", serif;
+      --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+      --sidebar-w: 56px;
+      --topbar-h: 56px;
+      --radius-card: 14px;
+      --radius-inner: 10px;
+      --radius-control: 7px;
+      --radius-pill: 999px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: none;
+      padding: 0;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    textarea:focus-visible {
+      outline: 2px solid var(--accent-main);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================================
+       App Shell & Default-Collapsed Left Sidebar
+       ========================================================================= */
+    .app-shell {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+      position: relative;
+    }
+
+    .app-shell.sidebar-open {
+      --sidebar-w: 228px;
+    }
+
+    .sidebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: var(--sidebar-w);
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      z-index: 40;
+      transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .app-shell.sidebar-open .sidebar {
+      box-shadow: 4px 0 24px rgba(31, 28, 23, 0.08);
+    }
+
+    .sidebar-head {
+      height: var(--topbar-h);
+      display: flex;
+      align-items: center;
+      padding: 0 11px;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .sidebar-toggle-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-control);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition: background 140ms ease, color 140ms ease;
+      flex-shrink: 0;
+    }
+
+    .sidebar-toggle-btn:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .sidebar-brand-label {
+      display: flex;
+      flex-direction: column;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 160ms ease;
+      pointer-events: none;
+    }
+
+    .app-shell.sidebar-open .sidebar-brand-label {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sidebar-brand-label strong {
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    .sidebar-brand-label span {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .sidebar-nav {
+      padding: 10px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+    }
+
+    .nav-item {
+      height: 38px;
+      border-radius: var(--radius-control);
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 0 10px;
+      color: var(--text-secondary);
+      transition: background 140ms ease, color 140ms ease;
+      position: relative;
+      white-space: nowrap;
+      text-align: left;
+      width: 100%;
+    }
+
+    .nav-item:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .nav-item.active {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      font-weight: 500;
+    }
+
+    .nav-item svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .nav-label {
+      font-size: 13px;
+      opacity: 0;
+      transition: opacity 150ms ease;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .app-shell.sidebar-open .nav-label {
+      opacity: 1;
+    }
+
+    .nav-badge {
+      margin-left: auto;
+      font-size: 11px;
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+      font-family: var(--font-mono);
+      font-weight: 600;
+      opacity: 0;
+      transition: opacity 150ms ease;
+    }
+
+    .app-shell.sidebar-open .nav-badge {
+      opacity: 1;
+    }
+
+    .nav-dot-mini {
+      position: absolute;
+      top: 7px;
+      left: 24px;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--status-danger);
+      border: 1.5px solid var(--bg-sidebar);
+      transition: opacity 150ms ease;
+    }
+
+    .app-shell.sidebar-open .nav-dot-mini {
+      opacity: 0;
+    }
+
+    .sidebar-section-box {
+      margin: 12px 2px 6px;
+      padding: 10px 10px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease;
+    }
+
+    .app-shell.sidebar-open .sidebar-section-box {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .sidebar-section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .sidebar-channel-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 4px 0;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .status-dot.ok { background: var(--status-success); }
+    .status-dot.warn { background: var(--status-warning); }
+    .status-dot.danger { background: var(--status-danger); }
+    .status-dot.blue { background: var(--accent-main); }
+
+    .sidebar-foot {
+      padding: 8px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    /* =========================================================================
+       Main Column & Minimalist Top Bar
+       ========================================================================= */
+    .main-column {
+      flex: 1;
+      min-width: 0;
+      margin-left: var(--sidebar-w);
+      display: flex;
+      flex-direction: column;
+      transition: margin-left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @media (max-width: 1220px) {
+      .main-column {
+        margin-left: 56px;
+      }
+      .app-shell.sidebar-open .sidebar {
+        box-shadow: var(--shadow-float);
+      }
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      height: var(--topbar-h);
+      z-index: 30;
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px) saturate(160%);
+      -webkit-backdrop-filter: blur(12px) saturate(160%);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 20px;
+    }
+
+    .brand-mark {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .brand-logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 1px 2px rgba(59, 52, 43, 0.08);
+    }
+
+    .brand-name {
+      font-family: var(--font-display);
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-main);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    /* FTS5 Search Bar */
+    .search-wrap {
+      position: relative;
+      flex: 0 1 250px;
+      min-width: 170px;
+    }
+
+    .search-input {
+      width: 100%;
+      height: 32px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-control);
+      padding: 0 48px 0 30px;
+      font-size: 12.5px;
+      color: var(--text-main);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-input:focus {
+      border-color: var(--accent-main);
+      box-shadow: 0 0 0 3px var(--accent-bg);
+      outline: none;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+
+    .search-kbd {
+      position: absolute;
+      right: 7px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      padding: 1px 5px;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+
+    .search-clear {
+      position: absolute;
+      right: 7px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-hover);
+      color: var(--text-secondary);
+      font-size: 11px;
+    }
+
+    .search-wrap.has-value .search-kbd { display: none; }
+    .search-wrap.has-value .search-clear { display: inline-flex; }
+
+    /* Topic Filter Pills */
+    .filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      flex-shrink: 0;
+    }
+
+    .filter-pill {
+      height: 26px;
+      padding: 0 11px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .filter-pill:hover {
+      color: var(--text-main);
+    }
+
+    .filter-pill.active {
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(59, 52, 43, 0.10);
+    }
+
+    .topbar-spacer {
+      flex: 1;
+      min-width: 4px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .btn-pill {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: var(--radius-control);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .btn-pill:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    .btn-pill.active-accent {
+      background: var(--accent-main);
+      border-color: var(--accent-main);
+      color: #ffffff;
+    }
+
+    .btn-pill.active-accent:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-pill.bot-btn {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+      font-weight: 600;
+    }
+
+    .btn-pill.bot-btn:hover {
+      background: var(--accent-main);
+      border-color: var(--accent-main);
+      color: #ffffff;
+    }
+
+    .btn-icon {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    /* =========================================================================
+       Dashboard Workspace & 12-Column Grid
+       ========================================================================= */
+    .workspace {
+      padding: 18px 22px 44px;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .search-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 14px;
+      border-radius: var(--radius-inner);
+      background: var(--accent-bg);
+      border: 1px solid var(--accent-border);
+      font-size: 12.5px;
+      color: var(--accent-text);
+    }
+
+    .search-banner.visible {
+      display: flex;
+    }
+
+    /* Row 1: 12-Col Command Area (8 + 4) */
+    .command-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .col-span-8 {
+      grid-column: span 8;
+      min-width: 0;
+    }
+
+    .col-span-4 {
+      grid-column: span 4;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Base Paper Card */
+    .paper-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      transition: border-color 160ms ease, box-shadow 160ms ease;
+    }
+
+    .paper-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .paper-card.hotspot-focus {
+      box-shadow: 0 0 0 2px var(--accent-main), var(--shadow-float);
+    }
+
+    /* =========================================================================
+       Hero Card: Blackwell Interactive Visual Intelligence Card (8 Cols)
+       ========================================================================= */
+    .hero-card {
+      padding: 18px 20px 16px;
+      gap: 14px;
+      justify-content: space-between;
+    }
+
+    .card-top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .badge-group {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      height: 22px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      font-size: 11.5px;
+      font-weight: 500;
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    .tag-pill.accent {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      border-color: var(--accent-border);
+    }
+
+    .tag-pill.amber {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      border-color: var(--status-warning-border);
+    }
+
+    .tag-pill.emerald {
+      background: var(--status-success-bg);
+      color: var(--status-success);
+      border-color: var(--status-success-border);
+    }
+
+    .tag-pill.info {
+      background: var(--status-info-bg);
+      color: var(--status-info);
+      border-color: var(--status-info-border);
+    }
+
+    .tag-pill.danger {
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+      border-color: var(--status-danger-border);
+    }
+
+    .segmented {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-control);
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .seg-btn {
+      height: 24px;
+      padding: 0 10px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-main);
+    }
+
+    .seg-btn.active {
+      background: var(--bg-panel);
+      color: var(--accent-text);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(59, 52, 43, 0.12);
+    }
+
+    .hero-heading {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .hero-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.32;
+      color: var(--text-main);
+    }
+
+    .hero-summary {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+      max-width: 78ch;
+    }
+
+    .hero-viz-canvas {
+      background: var(--bg-well);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-inner);
+      padding: 12px 14px 10px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .hero-viz-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .viz-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-swatch {
+      width: 10px;
+      height: 3px;
+      border-radius: 2px;
+    }
+
+    .viz-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .hero-svg-wrap {
+      width: 100%;
+      display: block;
+    }
+
+    .hero-svg-wrap svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .hero-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .kpi-cell {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      border-radius: 9px;
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.25;
+    }
+
+    .kpi-value.warn { color: var(--status-warning); }
+    .kpi-value.danger { color: var(--status-danger); }
+    .kpi-value.accent { color: var(--accent-text); }
+    .kpi-value.ok { color: var(--status-success); }
+
+    .kpi-delta {
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .hero-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+
+    .evidence-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .evidence-chip {
+      height: 27px;
+      padding: 0 9px;
+      border-radius: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .evidence-chip:hover {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+    }
+
+    .evidence-idx {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--accent-text);
+    }
+
+    .hero-cta-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .btn-ghost-sm {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .btn-ghost-sm:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+      border-color: var(--border-strong);
+    }
+
+    .btn-primary-sm {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #ffffff;
+      background: var(--accent-main);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 140ms ease;
+    }
+
+    .btn-primary-sm:hover {
+      background: var(--accent-hover);
+    }
+
+    /* =========================================================================
+       Watchdog Health Radar Card (Right 4 Cols, Top)
+       ========================================================================= */
+    .watchdog-card {
+      padding: 15px 16px 14px;
+      gap: 11px;
+    }
+
+    .watchdog-body {
+      display: grid;
+      grid-template-columns: 104px minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
+    }
+
+    .radar-ring-wrap {
+      width: 104px;
+      height: 104px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .radar-ring-wrap svg {
+      width: 104px;
+      height: 104px;
+      display: block;
+    }
+
+    .radar-center-label {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .radar-center-val {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.1;
+      color: var(--text-main);
+    }
+
+    .radar-center-sub {
+      font-size: 10px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    @keyframes pulseRing {
+      0%, 100% { opacity: 0.9; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(1.16); }
+    }
+
+    .pulse-dot-ring {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 2.1s ease-in-out infinite;
+    }
+
+    .group-lights {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .group-light-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 9px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      text-align: left;
+      transition: background 140ms ease, border-color 140ms ease;
+      width: 100%;
+    }
+
+    .group-light-btn:hover {
+      background: var(--bg-hover);
+      border-color: var(--border-strong);
+    }
+
+    .group-light-btn.alerting {
+      background: var(--status-danger-bg);
+      border-color: var(--status-danger-border);
+    }
+
+    .group-light-btn.alerting:hover {
+      border-color: var(--status-danger);
+    }
+
+    .group-light-btn.selected {
+      box-shadow: 0 0 0 2px var(--accent-main);
+    }
+
+    .group-light-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .group-light-name {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .group-light-state {
+      font-size: 11px;
+      font-weight: 600;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .group-light-state.danger { color: var(--status-danger); }
+    .group-light-state.ok { color: var(--status-success); }
+
+    /* In-place structured handling drawer inside Watchdog Card */
+    .watchdog-panel {
+      display: none;
+      flex-direction: column;
+      gap: 9px;
+      padding: 11px 12px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-well);
+      border: 1px solid var(--border-color);
+      margin-top: 2px;
+    }
+
+    .watchdog-panel.open {
+      display: flex;
+    }
+
+    .wd-summary-line {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-main);
+      line-height: 1.45;
+    }
+
+    .wd-receipt {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--status-info);
+      background: var(--status-info-bg);
+      border: 1px solid var(--status-info-border);
+      padding: 6px 8px;
+      border-radius: 6px;
+    }
+
+    .wd-receipt svg {
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .wd-draft-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 7px;
+      padding: 8px 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .wd-draft-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .wd-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .btn-success-sm {
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #ffffff;
+      background: var(--status-success);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: filter 140ms ease;
+    }
+
+    .btn-success-sm:hover {
+      filter: brightness(1.08);
+    }
+
+    /* =========================================================================
+       Vocab Micro-App Interactive Flashcard Card (Right 4 Cols, Bottom)
+       ========================================================================= */
+    .vocab-card {
+      padding: 15px 16px 14px;
+      gap: 10px;
+      flex: 1;
+      justify-content: space-between;
+    }
+
+    .progress-track {
+      height: 4px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-hover);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: var(--radius-pill);
+      background: var(--accent-main);
+      transition: width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .flashcard-stage {
+      background: var(--bg-well);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-inner);
+      padding: 14px 14px 12px;
+      min-height: 126px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      position: relative;
+      transition: border-color 150ms ease, background 150ms ease;
+      text-align: left;
+      width: 100%;
+    }
+
+    .flashcard-stage:hover {
+      border-color: var(--accent-border);
+    }
+
+    .flashcard-stage.flipped {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+    }
+
+    .flashcard-word-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .flashcard-word {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 700;
+      color: var(--text-main);
+      letter-spacing: -0.01em;
+    }
+
+    .flashcard-phonetic {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .flashcard-meaning {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--accent-text);
+      margin-top: 4px;
+    }
+
+    .flashcard-example {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.48;
+      margin-top: 6px;
+    }
+
+    .flashcard-flip-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .vocab-actions {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .vocab-btn {
+      height: 31px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      border: 1px solid transparent;
+      transition: transform 100ms ease, filter 140ms ease;
+    }
+
+    .vocab-btn:active { transform: scale(0.98); }
+
+    .vocab-btn.know {
+      background: var(--status-success-bg);
+      color: var(--status-success);
+      border-color: var(--status-success-border);
+    }
+
+    .vocab-btn.vague {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      border-color: var(--status-warning-border);
+    }
+
+    .vocab-btn.forget {
+      background: var(--status-danger-bg);
+      color: var(--status-danger);
+      border-color: var(--status-danger-border);
+    }
+
+    /* =========================================================================
+       Row 2: Agent Illustrated Intelligence Feed (3-Col Adaptive Grid)
+       ========================================================================= */
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 2px 2px 0;
+    }
+
+    .section-title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .section-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .section-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .feed-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .feed-card {
+      padding: 15px 16px 13px;
+      gap: 11px;
+      justify-content: space-between;
+    }
+
+    .feed-card.newly-added {
+      animation: cardPopIn 320ms cubic-bezier(0.22, 1, 0.36, 1);
+      border-color: var(--accent-border);
+    }
+
+    @keyframes cardPopIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .feed-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .redraw-btn {
+      height: 23px;
+      padding: 0 8px;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+    }
+
+    .redraw-btn:hover {
+      background: var(--accent-bg);
+      border-color: var(--accent-border);
+      color: var(--accent-text);
+    }
+
+    .feed-svg-well {
+      background: var(--bg-well);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-inner);
+      padding: 8px 10px 6px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .feed-svg-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .feed-svg-well svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .feed-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--text-main);
+    }
+
+    .feed-summary {
+      margin: 0;
+      font-size: 12.8px;
+      color: var(--text-secondary);
+      line-height: 1.52;
+    }
+
+    .feed-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding-top: 9px;
+      border-top: 1px solid var(--border-subtle);
+      flex-wrap: wrap;
+    }
+
+    .pref-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .pref-btn {
+      height: 25px;
+      padding: 0 8px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-subtle);
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      transition: all 140ms ease;
+    }
+
+    .pref-btn:hover {
+      color: var(--text-main);
+      border-color: var(--border-strong);
+    }
+
+    .pref-btn.active-more {
+      background: var(--status-success-bg);
+      color: var(--status-success);
+      border-color: var(--status-success-border);
+      font-weight: 600;
+    }
+
+    .pref-btn.active-less {
+      background: var(--status-warning-bg);
+      color: var(--status-warning);
+      border-color: var(--status-warning-border);
+      font-weight: 600;
+    }
+
+    .feed-card.dimmed {
+      opacity: 0.62;
+    }
+
+    .card-action-links {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .link-btn {
+      height: 25px;
+      padding: 0 8px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--accent-text);
+      background: var(--accent-bg);
+      border: 1px solid transparent;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 140ms ease, color 140ms ease;
+    }
+
+    .link-btn:hover {
+      background: var(--accent-main);
+      color: #ffffff;
+    }
+
+    .link-btn.subtle {
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+      border-color: var(--border-subtle);
+    }
+
+    .link-btn.subtle:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    /* Card 5: Dynamic Agent Card Expansion Slot */
+    .add-slot-card {
+      padding: 18px 18px 16px;
+      border-style: dashed;
+      border-width: 1.5px;
+      border-color: var(--border-strong);
+      background: var(--bg-subtle);
+      box-shadow: none;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .add-slot-card:hover {
+      border-color: var(--accent-main);
+      background: var(--bg-panel);
+    }
+
+    .add-slot-head {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .add-slot-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      border: 1px solid var(--accent-border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .add-slot-title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--text-main);
+      line-height: 1.35;
+    }
+
+    .add-slot-desc {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.45;
+    }
+
+    .preset-chips {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .preset-chip {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      text-align: left;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text-main);
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+
+    .preset-chip:hover {
+      border-color: var(--accent-main);
+      background: var(--accent-bg);
+    }
+
+    .preset-chip span.sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .add-slot-form {
+      display: flex;
+      gap: 6px;
+    }
+
+    .add-slot-input {
+      flex: 1;
+      min-width: 0;
+      height: 33px;
+      padding: 0 10px;
+      border-radius: var(--radius-control);
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      font-size: 12.5px;
+    }
+
+    .add-slot-input:focus {
+      border-color: var(--accent-main);
+      outline: none;
+    }
+
+    /* =========================================================================
+       Slide-Over Drawers (Research Bot + Memory, Split Reader, Channels Config)
+       ========================================================================= */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: var(--overlay-bg);
+      z-index: 60;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+
+    .drawer-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      bottom: 12px;
+      width: min(490px, calc(100vw - 24px));
+      background: var(--bg-glass-panel);
+      backdrop-filter: blur(16px) saturate(160%);
+      -webkit-backdrop-filter: blur(16px) saturate(160%);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      box-shadow: var(--shadow-float);
+      z-index: 70;
+      display: flex;
+      flex-direction: column;
+      transform: translateX(calc(100% + 24px));
+      transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+
+    .drawer.wide {
+      width: min(600px, calc(100vw - 24px));
+    }
+
+    .drawer.open {
+      transform: translateX(0);
+    }
+
+    .drawer-header {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .drawer-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .drawer-close {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      background: var(--bg-subtle);
+    }
+
+    .drawer-close:hover {
+      background: var(--bg-hover);
+      color: var(--text-main);
+    }
+
+    .drawer-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 8px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+      flex-shrink: 0;
+    }
+
+    .drawer-tab {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+    }
+
+    .drawer-tab.active {
+      background: var(--bg-panel);
+      color: var(--text-main);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(59, 52, 43, 0.08);
+    }
+
+    .drawer-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .drawer-foot {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+      flex-shrink: 0;
+    }
+
+    /* Bot chat styles */
+    .chat-context-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--accent-bg);
+      border: 1px solid var(--accent-border);
+      font-size: 12px;
+      color: var(--accent-text);
+    }
+
+    .chat-messages {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .chat-msg {
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .chat-msg.bot {
+      background: var(--bg-well);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+    }
+
+    .chat-msg.user {
+      background: var(--accent-main);
+      color: #ffffff;
+      align-self: flex-end;
+      max-width: 86%;
+    }
+
+    .chat-quick-prompts {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .quick-prompt-chip {
+      font-size: 11.5px;
+      padding: 4px 9px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      color: var(--text-secondary);
+    }
+
+    .quick-prompt-chip:hover {
+      border-color: var(--accent-main);
+      color: var(--accent-text);
+    }
+
+    .chat-input-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .chat-input {
+      flex: 1;
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 8px;
+      background: var(--bg-input);
+      border: 1px solid var(--border-color);
+      font-size: 13px;
+    }
+
+    /* Memory file viewer */
+    .memory-code {
+      background: var(--bg-well);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-inner);
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      color: var(--text-main);
+    }
+
+    /* Evidence & Source quotes */
+    .source-quote-card {
+      padding: 11px 13px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-well);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .source-quote-card.highlighted {
+      border-color: var(--accent-main);
+      background: var(--accent-bg);
+    }
+
+    .source-quote-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .source-quote-author {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .source-quote-body {
+      font-size: 13px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    /* Channel Probe Panels */
+    .secret-banner {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      padding: 10px 12px;
+      border-radius: var(--radius-inner);
+      background: var(--status-success-bg);
+      border: 1px solid var(--status-success-border);
+      color: var(--status-success);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .channel-panel {
+      padding: 13px 14px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-well);
+      border: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .channel-panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .channel-panel-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .probe-log {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      padding: 8px 10px;
+      border-radius: 7px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    /* =========================================================================
+       Two-Stage Onboarding Modal (两段式极速开箱)
+       ========================================================================= */
+    .modal-wrap {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: var(--overlay-bg);
+      backdrop-filter: blur(6px);
+    }
+
+    .modal-wrap.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: min(640px, 100%);
+      background: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      box-shadow: var(--shadow-float);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-head {
+      padding: 18px 22px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .modal-steps {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-subtle);
+      color: var(--text-muted);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .step-pill.active {
+      background: var(--accent-bg);
+      color: var(--accent-text);
+      border-color: var(--accent-border);
+      font-weight: 600;
+    }
+
+    .step-pill.done {
+      background: var(--status-success-bg);
+      color: var(--status-success);
+      border-color: var(--status-success-border);
+    }
+
+    .modal-body {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .ob-topic-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .ob-option {
+      padding: 11px 13px;
+      border-radius: var(--radius-inner);
+      background: var(--bg-well);
+      border: 1.5px solid var(--border-color);
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: all 140ms ease;
+    }
+
+    .ob-option.selected {
+      background: var(--accent-bg);
+      border-color: var(--accent-main);
+    }
+
+    .ob-option strong {
+      font-size: 13px;
+      color: var(--text-main);
+    }
+
+    .ob-option span {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .modal-foot {
+      padding: 14px 22px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    /* =========================================================================
+       Design Annotations Overlay (5 Non-Overlapping Hotspot Callouts)
+       ========================================================================= */
+    .annotations-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      pointer-events: none;
+      display: none;
+    }
+
+    .annotations-layer.active {
+      display: block;
+    }
+
+    .annotations-svg {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+    }
+
+    .anno-pin {
+      position: fixed;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--accent-main);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 0 4px rgba(7, 108, 225, 0.24), 0 3px 10px rgba(0, 0, 0, 0.25);
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .anno-bubble {
+      position: fixed;
+      width: 244px;
+      background: var(--bg-panel);
+      border: 1.5px solid var(--accent-main);
+      border-radius: 11px;
+      padding: 9px 11px;
+      box-shadow: var(--shadow-float);
+      pointer-events: auto;
+      z-index: 56;
+    }
+
+    .anno-bubble-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+
+    .anno-num {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--accent-main);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .anno-bubble-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .anno-bubble-desc {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    /* Toast: single-slot compact pill at bottom-right so it never blocks center cards/modals */
+    .toast-stack {
+      position: fixed;
+      bottom: 18px;
+      right: 22px;
+      z-index: 95;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .toast-item {
+      background: var(--text-main);
+      color: var(--text-inverse);
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: var(--shadow-float);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      animation: toastIn 180ms ease;
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================================
+       Responsive Rules (1180px Narrow Desktop & Smaller)
+       ========================================================================= */
+    @media (max-width: 1240px) {
+      .topbar {
+        padding: 0 14px;
+        gap: 8px;
+      }
+      .brand-sub {
+        display: none;
+      }
+      .search-wrap {
+        flex: 0 1 190px;
+        min-width: 145px;
+      }
+      .workspace {
+        padding: 14px 16px 36px;
+        gap: 14px;
+      }
+      .command-grid {
+        grid-template-columns: minmax(0, 1.56fr) minmax(0, 1fr);
+        gap: 13px;
+      }
+      .col-span-8,
+      .col-span-4 {
+        grid-column: auto;
+      }
+      .hero-card {
+        padding: 15px 16px 14px;
+      }
+      .hero-title {
+        font-size: 19px;
+      }
+      .hero-kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .feed-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 13px;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .command-grid {
+        grid-template-columns: 1fr;
+      }
+      .col-span-8, .col-span-4 {
+        grid-column: span 1;
+      }
+      .feed-grid {
+        grid-template-columns: 1fr;
+      }
+      .filter-pills {
+        display: none;
+      }
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- =====================================================================
+         Left Slim Rail (Default Collapsed 56px, Expands to 228px)
+         ===================================================================== -->
+    <aside class="sidebar" id="sidebar" aria-label="主导航侧栏">
+      <div class="sidebar-head">
+        <button class="sidebar-toggle-btn" id="sidebarToggleBtn" title="展开/收起侧栏" aria-label="展开或收起侧栏" aria-expanded="false">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="16" rx="3"></rect>
+            <line x1="9" y1="4" x2="9" y2="20"></line>
+          </svg>
+        </button>
+        <div class="sidebar-brand-label">
+          <strong>Cosmos 工作台</strong>
+          <span>本地情报 · 纸墨 HUD</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-nav="home" title="仪表盘首页">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
+            <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
+            <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
+            <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+          </svg>
+          <span class="nav-label">仪表盘首页</span>
+        </button>
+
+        <button class="nav-item" id="navChannelsBtn" title="渠道与通知配置">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+          </svg>
+          <span class="nav-label">渠道与通知</span>
+          <span class="nav-badge" id="sidebarAlertBadge">1</span>
+          <span class="nav-dot-mini" id="sidebarAlertDot"></span>
+        </button>
+
+        <button class="nav-item" id="navOnboardingBtn" title="两段式极速开箱">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L2 7l10 5 10-5-10-5z"></path>
+            <path d="M2 17l10 5 10-5"></path>
+            <path d="M2 12l10 5 10-5"></path>
+          </svg>
+          <span class="nav-label">两段式开箱</span>
+        </button>
+
+        <button class="nav-item" id="navMemoryBtn" title="记忆库 memory/">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          </svg>
+          <span class="nav-label">记忆库 memory/</span>
+        </button>
+
+        <div class="sidebar-section-box">
+          <div class="sidebar-section-title">实时通道健康</div>
+          <div class="sidebar-channel-row">
+            <span>LLBot 群监听</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;"><span class="status-dot ok"></span>4 群</span>
+          </div>
+          <div class="sidebar-channel-row">
+            <span>RSS 工程源</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;"><span class="status-dot ok"></span>12 源</span>
+          </div>
+          <div class="sidebar-channel-row">
+            <span>SMTP 加密通知</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;"><span class="status-dot blue"></span>就绪</span>
+          </div>
+        </div>
+
+        <div class="sidebar-section-box">
+          <div class="sidebar-section-title">PROFILE.md 偏好</div>
+          <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.55;">
+            AI 算力链 · Rust/SQLite 性能 · 优先图表对比 · 屏蔽闲聊气泡
+          </div>
+        </div>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button class="nav-item" id="sidebarThemeBtn" title="切换昼/夜纸墨主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+          </svg>
+          <span class="nav-label" id="sidebarThemeLabel">切换夜墨模式</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- =====================================================================
+         Main Column
+         ===================================================================== -->
+    <div class="main-column">
+      <!-- Minimalist Top Bar -->
+      <header class="topbar">
+        <div class="brand-mark">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="8.5" stroke="var(--accent-main)" stroke-width="1.8" stroke-dasharray="3.2 2.4"></circle>
+              <circle cx="12" cy="12" r="3.4" fill="var(--accent-main)"></circle>
+              <circle cx="18.2" cy="7.2" r="1.9" fill="var(--status-warning)"></circle>
+            </svg>
+          </div>
+          <span class="brand-name">Cosmos</span>
+          <span class="brand-sub" id="topbarLiveMeta">今日精编 5 主题 · 0 闲聊噪音</span>
+        </div>
+
+        <div class="search-wrap" id="searchWrap">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7"></circle>
+            <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="text" class="search-input" id="ftsSearchInput" placeholder="FTS5 快搜：Blackwell / WAL / 502..." aria-label="FTS5 全局快搜" />
+          <span class="search-kbd">⌘K</span>
+          <button class="search-clear" id="searchClearBtn" title="清空搜索" aria-label="清空搜索">×</button>
+        </div>
+
+        <div class="filter-pills" role="tablist" aria-label="话题筛选">
+          <button class="filter-pill active" data-topic="all" role="tab" aria-selected="true">全部</button>
+          <button class="filter-pill" data-topic="ai" role="tab" aria-selected="false">AI 算力</button>
+          <button class="filter-pill" data-topic="arch" role="tab" aria-selected="false">工程架构</button>
+          <button class="filter-pill" data-topic="micro" role="tab" aria-selected="false">每日微应用</button>
+        </div>
+
+        <div class="topbar-spacer"></div>
+
+        <div class="topbar-actions">
+          <button class="btn-pill" id="annotationsToggleBtn" aria-pressed="false">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <line x1="12" y1="8" x2="12" y2="12"></line>
+              <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>
+            <span>设计标注 (5)</span>
+          </button>
+
+          <button class="btn-pill" id="onboardingTopBtn">
+            <span>两段开箱</span>
+          </button>
+
+          <button class="btn-pill btn-icon" id="themeToggleBtn" title="切换昼/夜模式" aria-label="切换昼夜模式">
+            <svg id="themeIconSun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+
+          <button class="btn-pill bot-btn" id="openBotDrawerBtn">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>研究 Bot</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace -->
+      <main class="workspace">
+        <div class="search-banner" id="searchBanner">
+          <span id="searchBannerText"></span>
+          <button class="btn-ghost-sm" id="searchBannerReset">恢复全部视图</button>
+        </div>
+
+        <!-- ===================================================================
+             Row 1: Core Decision Command Area (8 Cols + 4 Cols)
+             =================================================================== -->
+        <section class="command-grid" aria-label="核心决策指挥区">
+          <!-- Left 8 Cols: Blackwell Interactive Visual Intelligence Card -->
+          <article class="paper-card hero-card col-span-8" id="blackwellCard" data-topic="ai" data-search="blackwell gb200 nvl72 液冷 快接头 供应链 semianalysis ai 算力">
+            <div class="card-top-bar">
+              <div class="badge-group">
+                <span class="tag-pill accent">AI 算力 · 跨源共振</span>
+                <span class="tag-pill amber">供应链异动</span>
+                <span class="tag-pill">Agent 图解 · 实时聚合</span>
+              </div>
+              <div class="segmented" role="group" aria-label="Blackwell 时间窗口切换" id="bwWindowSeg">
+                <button class="seg-btn active" data-window="24h">24h</button>
+                <button class="seg-btn" data-window="7d">7d</button>
+                <button class="seg-btn" data-window="30d">30d</button>
+              </div>
+            </div>
+
+            <div class="hero-heading">
+              <h1 class="hero-title">Blackwell GB200 NVL72 液冷快接头良率波动与交付顺延信号</h1>
+              <p class="hero-summary" id="bwSummaryText">
+                近 24 小时内，硬件供应链群与 SemiAnalysis 研报同时指向 NVL72 机柜盲插快接头（UQD）微渗测试返工，备选阀件认证已启动，预计影响 Q4 首批整机交付节奏约 3.5 周。
+              </p>
+            </div>
+
+            <!-- Interactive SVG Visualization Canvas -->
+            <div class="hero-viz-canvas">
+              <div class="hero-viz-header">
+                <div class="viz-legend">
+                  <span class="legend-item"><span class="legend-swatch" style="background:var(--chart-blue)"></span>跨源异动热度指数</span>
+                  <span class="legend-item"><span class="legend-swatch" style="background:var(--chart-amber)"></span>交期偏移风险（周）</span>
+                  <span class="legend-item"><span class="legend-swatch" style="background:var(--chart-emerald)"></span>备选阀件验证进度</span>
+                </div>
+                <span class="viz-hint" id="bwVizHint">点击时间窗切换 24h / 7d / 30d · 右侧为实时传导链路</span>
+              </div>
+              <div class="hero-svg-wrap" id="bwSvgContainer"></div>
+            </div>
+
+            <!-- 4 KPI Cells -->
+            <div class="hero-kpi-strip" id="bwKpiStrip"></div>
+
+            <!-- Footer: 3 Host Evidence Provenance Chips + Full-Read Drawer -->
+            <div class="hero-footer">
+              <div class="evidence-row">
+                <button class="evidence-chip" data-evidence="bw-e1">
+                  <span class="evidence-idx">[1]</span>
+                  <span>硬件供应链群 (987****21) · 4 条讨论</span>
+                </button>
+                <button class="evidence-chip" data-evidence="bw-e2">
+                  <span class="evidence-idx">[2]</span>
+                  <span>SemiAnalysis · GB200 液冷简报</span>
+                </button>
+                <button class="evidence-chip" data-evidence="bw-e3">
+                  <span class="evidence-idx">[3]</span>
+                  <span>算力基建周报 · 备选阀件测试</span>
+                </button>
+              </div>
+              <div class="hero-cta-row">
+                <button class="btn-ghost-sm" id="bwAskBotBtn">追问 Bot</button>
+                <button class="btn-primary-sm" id="bwReadFullBtn">展开全幅精读</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right 4 Cols: Watchdog Health Radar + Daily Vocab Flashcard -->
+          <div class="col-span-4">
+            <!-- Top: Watchdog Health Radar Card -->
+            <article class="paper-card watchdog-card" id="watchdogCard" data-topic="all" data-search="watchdog 值守 脉搏 客户核心运维群 504 邮件 qq 告警 sla">
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <div class="card-top-bar" style="flex-wrap:nowrap;">
+                  <strong style="font-size:14px;white-space:nowrap;">Watchdog 值守脉搏</strong>
+                  <button class="btn-ghost-sm" id="wdOpenChannelBtn" style="height:24px;padding:0 8px;font-size:11px;">通道配置</button>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="tag-pill danger" id="wdStatusBadge">3 群静默正常 · 1 群触发响应</span>
+                </div>
+              </div>
+
+              <div class="watchdog-body">
+                <div class="radar-ring-wrap" id="wdRadarWrap" aria-label="SLA 响应脉搏环"></div>
+                <div class="group-lights" id="wdGroupLights">
+                  <button class="group-light-btn alerting" data-group="ops" id="wdAlertGroupBtn">
+                    <span class="group-light-left">
+                      <span class="status-dot danger" id="wdOpsDot"></span>
+                      <span class="group-light-name">客户核心运维群</span>
+                    </span>
+                    <span class="group-light-state danger" id="wdOpsState">触发 · 点此处理</span>
+                  </button>
+                  <button class="group-light-btn" data-group="vip">
+                    <span class="group-light-left">
+                      <span class="status-dot ok"></span>
+                      <span class="group-light-name">企业交付 VIP 群</span>
+                    </span>
+                    <span class="group-light-state ok">静默正常</span>
+                  </button>
+                  <button class="group-light-btn" data-group="gateway">
+                    <span class="group-light-left">
+                      <span class="status-dot ok"></span>
+                      <span class="group-light-name">SaaS 网关值守群</span>
+                    </span>
+                    <span class="group-light-state ok">静默正常</span>
+                  </button>
+                  <button class="group-light-btn" data-group="advisor">
+                    <span class="group-light-left">
+                      <span class="status-dot ok"></span>
+                      <span class="group-light-name">架构顾问支持群</span>
+                    </span>
+                    <span class="group-light-state ok">静默正常</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Structured In-Place Handling Panel (hidden until clicked!) -->
+              <div class="watchdog-panel" id="wdHandlingPanel" aria-live="polite">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                  <span class="tag-pill danger" id="wdPanelTag">P1 响应 · 客户核心运维群 (987****21)</span>
+                  <button class="btn-ghost-sm" id="wdClosePanelBtn" style="height:22px;padding:0 7px;font-size:11px;">收起</button>
+                </div>
+                <div class="wd-summary-line" id="wdPanelSummary">
+                  华东节点 Webhook 回调偶发 504（波及 3 家客户，边缘流量已自动切至备节点）。
+                </div>
+                <div class="wd-receipt" id="wdPanelReceipt">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                  <span>已回执：邮件 ops-client@demo.local 已送达 · QQ 群 987****21 已自动接单 (14:22)</span>
+                </div>
+                <div class="wd-draft-box" id="wdDraftContainer">
+                  <div class="wd-draft-label">
+                    <span>Agent 拟好回复草稿</span>
+                    <span class="mono" style="font-size:10.5px;">已脱敏 · 可直接发送</span>
+                  </div>
+                  <div id="wdDraftText">各位好，14:19 华东 Webhook 节点出现瞬时 504 抖动，已于 14:21 自动切流至备用集群，当前成功率恢复 99.98%。我们正在核查上游网关 keepalive 参数，15:00 前同步完整复盘报告。</div>
+                </div>
+                <div class="wd-actions" id="wdActionRow">
+                  <button class="btn-ghost-sm" id="wdCopyDraftBtn">一键复制草稿</button>
+                  <button class="btn-success-sm" id="wdResolveBtn">标已处理 · 归绿</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Bottom: Daily Vocab Interactive Flashcard Micro-App -->
+            <article class="paper-card vocab-card" id="vocabCard" data-topic="micro" data-search="背单词 微应用 vocab memory 英语 翻卡 idempotent resilient ephemeral">
+              <div class="card-top-bar">
+                <div style="display:flex;align-items:center;gap:7px;">
+                  <strong style="font-size:14px;">今日背单词 · 15 词</strong>
+                  <span class="tag-pill info">每日微应用</span>
+                </div>
+                <span class="mono" style="font-size:12px;font-weight:600;color:var(--accent-text);" id="vocabProgressText">4 / 15</span>
+              </div>
+
+              <div class="progress-track">
+                <div class="progress-fill" id="vocabProgressBar" style="width: 26.7%;"></div>
+              </div>
+
+              <button class="flashcard-stage" id="flashcardStage" aria-label="点击翻面查看单词释义">
+                <div>
+                  <div class="flashcard-word-row">
+                    <span class="flashcard-word" id="vocabWord">Idempotent</span>
+                    <span class="flashcard-phonetic" id="vocabPhonetic">/ˌaɪ.dɛmˈpoʊ.tənt/</span>
+                  </div>
+                  <div class="flashcard-meaning hidden" id="vocabMeaning">adj. 幂等的（多次执行与单次结果一致）</div>
+                  <div class="flashcard-example" id="vocabExample">
+                    Webhook retry handlers must remain idempotent during gateway failover.
+                  </div>
+                </div>
+                <div class="flashcard-flip-hint">
+                  <span id="vocabFlipPrompt">点击卡片翻面查看释义与助记</span>
+                  <span class="mono" style="font-size:10.5px;">→ memory/vocab.md</span>
+                </div>
+              </button>
+
+              <div class="vocab-actions">
+                <button class="vocab-btn know" data-rate="认识">认识</button>
+                <button class="vocab-btn vague" data-rate="模糊">模糊</button>
+                <button class="vocab-btn forget" data-rate="忘记">忘记</button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+             Row 2: Agent Illustrated Intelligence Feed (3-Col Adaptive Grid)
+             =================================================================== -->
+        <section aria-label="Agent 图文精编信息流">
+          <div class="section-head" style="margin-bottom: 12px;">
+            <div class="section-title-group">
+              <h2 class="section-title">Agent 图文精编信息流</h2>
+              <span class="section-desc">按 memory/PROFILE.md 定制生成双视角 SVG 图解 · 原始 QQ 群聊已主题化提炼并收纳至溯源抽屉</span>
+            </div>
+            <span class="tag-pill" id="feedCountTag">共 4 篇精编 · 1 个扩展插槽</span>
+          </div>
+
+          <div class="feed-grid" id="feedGrid">
+            <!-- Cards rendered by JS, followed by Card 5 Expansion Slot -->
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       Design Annotations Layer (5 Non-Overlapping Hotspot Callouts)
+       ========================================================================= -->
+  <div class="annotations-layer" id="annotationsLayer" aria-hidden="true">
+    <svg class="annotations-svg" id="annotationsSvg"></svg>
+    <div id="annotationsContainer"></div>
+  </div>
+
+  <!-- =========================================================================
+       Slide-Over Backdrop & Drawers
+       ========================================================================= -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+  <!-- 1. Research Bot & memory/ Drawer -->
+  <aside class="drawer" id="botDrawer" aria-label="研究 Bot 与记忆抽屉">
+    <div class="drawer-header">
+      <h2 class="drawer-title">
+        <span class="status-dot blue"></span>
+        <span>研究 Bot &amp; memory/</span>
+      </h2>
+      <button class="drawer-close" data-close-drawer aria-label="关闭抽屉">×</button>
+    </div>
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-bot-tab="chat">研究 Bot 对话</button>
+      <button class="drawer-tab" data-bot-tab="profile">memory/PROFILE.md</button>
+      <button class="drawer-tab" data-bot-tab="vocab">memory/vocab.md</button>
+    </div>
+
+    <div class="drawer-body" id="botTabChat">
+      <div class="chat-context-bar">
+        <span id="botContextLabel">当前挂载上下文：今日全部 5 条精编情报 + Watchdog 状态</span>
+        <button class="btn-ghost-sm" id="botResetContextBtn" style="height:22px;padding:0 7px;font-size:11px;">重置</button>
+      </div>
+      <div class="chat-messages" id="botMessages">
+        <div class="chat-msg bot">
+          已加载今日 Blackwell 液冷异动、SQLite 3.48 WAL、Rust 内存池讨论与 K8s 502 复盘。你需要交叉核验哪条信源，或者把新偏好写入 <span class="mono">memory/PROFILE.md</span>？
+        </div>
+      </div>
+    </div>
+
+    <div class="drawer-body hidden" id="botTabProfile">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:12px;color:var(--text-muted);">点击卡片「多看 / 少看」或完成开箱会实时写回此文件</span>
+        <span class="tag-pill emerald" id="profileSyncTag">已同步</span>
+      </div>
+      <div class="memory-code" id="profileMdContent"></div>
+    </div>
+
+    <div class="drawer-body hidden" id="botTabVocab">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <span style="font-size:12px;color:var(--text-muted);">在首页微应用打卡「认识 / 模糊 / 忘记」实时记录</span>
+        <span class="tag-pill info" id="vocabSyncTag">实时追踪</span>
+      </div>
+      <div class="memory-code" id="vocabMdContent"></div>
+    </div>
+
+    <div class="drawer-foot" id="botChatFoot">
+      <div class="chat-quick-prompts">
+        <button class="quick-prompt-chip" data-prompt="总结今天最值得立即跟进的 3 件事">总结今日 Top 3</button>
+        <button class="quick-prompt-chip" data-prompt="对比 Blackwell 供应链群与 SemiAnalysis 的分歧点">核验 Blackwell 分歧</button>
+        <button class="quick-prompt-chip" data-prompt="帮我把 K8s 排障文章加入长期高优偏好">写入长期偏好</button>
+      </div>
+      <form class="chat-input-row" id="botChatForm">
+        <input type="text" class="chat-input" id="botChatInput" placeholder="输入追问，或让 Bot 调整你的仪表盘..." />
+        <button type="submit" class="btn-primary-sm" style="height:36px;padding:0 14px;">发送</button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- 2. Split-View Reader & Source Provenance Drawer -->
+  <aside class="drawer wide" id="readerDrawer" aria-label="分屏精读与原群溯源抽屉">
+    <div class="drawer-header">
+      <h2 class="drawer-title" id="readerDrawerTitle">分屏精读</h2>
+      <button class="drawer-close" data-close-drawer aria-label="关闭精读抽屉">×</button>
+    </div>
+    <div class="drawer-tabs" id="readerTabs">
+      <button class="drawer-tab active" data-reader-tab="article">精编全文与图解</button>
+      <button class="drawer-tab" data-reader-tab="source" id="readerSourceTabBtn">原群 / 信源溯源</button>
+    </div>
+    <div class="drawer-body" id="readerBody"></div>
+    <div class="drawer-foot" style="display:flex;align-items:center;justify-content:space-between;">
+      <span style="font-size:12px;color:var(--text-muted);" id="readerFootMeta">已按本地脱敏策略隐藏真实账号与群号</span>
+      <button class="btn-primary-sm" id="readerAskBotBtn">携带本文追问 Bot</button>
+    </div>
+  </aside>
+
+  <!-- 3. Channels & Notification Configuration Drawer -->
+  <aside class="drawer wide" id="channelsDrawer" aria-label="渠道与通知配置抽屉">
+    <div class="drawer-header">
+      <h2 class="drawer-title">渠道与通知配置</h2>
+      <button class="drawer-close" data-close-drawer aria-label="关闭渠道抽屉">×</button>
+    </div>
+    <div class="drawer-body">
+      <div class="secret-banner">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:2px;">
+          <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <div>
+          <strong>SecretStore 本地加密已启用</strong>：LLBot Token、SMTP 授权码与推送凭据均经系统钥匙串 / AES-256-GCM 隔离加密存储，不写入任何明文配置或日志。
+        </div>
+      </div>
+
+      <div class="channel-panel">
+        <div class="channel-panel-head">
+          <div>
+            <div class="channel-panel-title">1. LLBot 群消息接入 (只读提炼 + 值守触发)</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">本地端点 <span class="mono">http://127.0.0.1:3000</span> · 已脱敏绑定 4 群（含 <span class="mono">987****21</span>、<span class="mono">814****62</span>）</div>
+          </div>
+          <button class="btn-primary-sm" id="runLlbotProbeBtn">运行 LLBot Probe</button>
+        </div>
+        <div class="probe-log" id="llbotProbeLog">状态：等待探测（点击右侧按钮校验心跳、群列表权限与事件流延迟）</div>
+      </div>
+
+      <div class="channel-panel">
+        <div class="channel-panel-head">
+          <div>
+            <div class="channel-panel-title">2. RSS 工程博客与研报源 (Agent 自动配图)</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">已配置 12 个高信噪比技术源（SemiAnalysis、SQLite Dev、CloudNative Blog 等）</div>
+          </div>
+          <button class="btn-primary-sm" id="runRssProbeBtn">运行 RSS Dry-Run</button>
+        </div>
+        <div class="probe-log" id="rssProbeLog">状态：上次定时拉取 12 分钟前 · 命中 4 篇无图工程博文并完成双视角 SVG 绘制</div>
+      </div>
+
+      <div class="channel-panel">
+        <div class="channel-panel-head">
+          <div>
+            <div class="channel-panel-title">3. Watchdog 双通道紧急推送 (邮件 SMTP + QQ 回执)</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">目标：<span class="mono">ops-client@demo.local</span> + 值守群 <span class="mono">987****21</span></div>
+          </div>
+          <button class="btn-success-sm" id="runPushTestBtn">发送测试推送</button>
+        </div>
+        <div class="probe-log" id="pushTestLog">策略：P1 异常 15 秒内触发双通道推送，并在首页值守脉搏环亮红灯，不堆砌群聊长文</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- =========================================================================
+       Two-Stage Rapid Onboarding Modal (两段式极速开箱)
+       ========================================================================= -->
+  <div class="modal-wrap" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="obTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="obTitle" style="margin:0;font-family:var(--font-display);font-size:19px;">Cosmos 两段式极速开箱</h2>
+          <div class="modal-steps">
+            <span class="step-pill active" id="obStep1Pill">第 1 段 · 关注主题与配图风格</span>
+            <span class="step-pill" id="obStep2Pill">第 2 段 · 值守渠道与 SecretStore</span>
+          </div>
+        </div>
+        <button class="drawer-close" id="closeOnboardingBtn" aria-label="关闭开箱弹窗">×</button>
+      </div>
+
+      <!-- Stage 1 -->
+      <div class="modal-body" id="obStage1">
+        <div style="font-size:13px;color:var(--text-secondary);">
+          选择你每天最想在首页看到的情报主题，Agent 会自动屏蔽闲聊气泡，并为无图长文生成可切换视角的 SVG 图解：
+        </div>
+        <div class="ob-topic-grid" id="obTopicGrid">
+          <button class="ob-option selected" data-ob-topic="AI 算力供应链与芯片动态">
+            <strong>AI 算力供应链与芯片动态</strong>
+            <span>交叉聚合研报 + 硬件群信号，输出趋势与传导链图</span>
+          </button>
+          <button class="ob-option selected" data-ob-topic="数据库、Rust 与底层性能工程">
+            <strong>数据库、Rust 与底层性能工程</strong>
+            <span>自动绘制吞吐对比与内存布局 SVG 图</span>
+          </button>
+          <button class="ob-option selected" data-ob-topic="云原生与线上故障排障复盘">
+            <strong>云原生与线上故障排障复盘</strong>
+            <span>提炼故障拓扑与 Keepalive 时序定位图</span>
+          </button>
+          <button class="ob-option selected" data-ob-topic="每日微应用：技术词汇 15 词打卡">
+            <strong>每日微应用：技术词汇 15 词打卡</strong>
+            <span>结合当日阅读语境原地翻卡，写回 memory/vocab.md</span>
+          </button>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:9px;background:var(--bg-subtle);border:1px solid var(--border-subtle);font-size:12.5px;">
+          <span>Agent 配图偏好（写入 <span class="mono">memory/PROFILE.md</span>）</span>
+          <strong style="color:var(--accent-text);">数据对比图 + 架构链路双视角</strong>
+        </div>
+      </div>
+
+      <!-- Stage 2 -->
+      <div class="modal-body hidden" id="obStage2">
+        <div class="secret-banner">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;margin-top:2px;">
+            <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <div>本地凭据由 <strong>SecretStore</strong> 加密接管；开箱仅需确认脱敏群号与收件地址，无需粘贴明文密钥。</div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div style="padding:11px 13px;border-radius:10px;background:var(--bg-well);border:1px solid var(--border-color);">
+            <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:4px;">Watchdog 客户值守群（已掩码）</div>
+            <div class="mono" style="font-size:13px;font-weight:600;">987****21 · 4 群聚合脉搏环</div>
+          </div>
+          <div style="padding:11px 13px;border-radius:10px;background:var(--bg-well);border:1px solid var(--border-color);">
+            <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:4px;">紧急邮件回执通道</div>
+            <div class="mono" style="font-size:13px;font-weight:600;">ops-client@demo.local</div>
+          </div>
+        </div>
+        <div style="padding:11px 13px;border-radius:10px;background:var(--bg-subtle);border:1px solid var(--border-subtle);font-size:12.5px;color:var(--text-secondary);line-height:1.55;">
+          <strong style="color:var(--text-main);">防打扰承诺</strong>：普通群聊绝不弹窗、绝不在首页堆砌原始消息流；仅 P1 运维关键词触发值守红灯并附带拟好回复草稿。
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <span style="font-size:12px;color:var(--text-muted);" id="obFootHint">步骤 1 / 2 · 预计耗时 30 秒</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-ghost-sm hidden" id="obPrevBtn" style="height:32px;padding:0 12px;">上一步</button>
+          <button class="btn-primary-sm" id="obNextBtn" style="height:32px;padding:0 15px;">下一步：确认值守渠道</button>
+          <button class="btn-success-sm hidden" id="obFinishBtn" style="height:32px;padding:0 15px;">完成开箱并同步偏好</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      /* =====================================================================
+         1. Data & State
+         ===================================================================== */
+      const state = {
+        theme: 'light',
+        sidebarOpen: false,
+        activeTopic: 'all',
+        searchQuery: '',
+        bwWindow: '24h',
+        wdResolved: false,
+        wdSelectedGroup: null,
+        annotationsOn: false,
+        vocabIndex: 0,
+        vocabDoneCount: 4,
+        vocabFlipped: false,
+        obStage: 1,
+        selectedObTopics: new Set([
+          'AI 算力供应链与芯片动态',
+          '数据库、Rust 与底层性能工程',
+          '云原生与线上故障排障复盘',
+          '每日微应用：技术词汇 15 词打卡'
+        ]),
+        cardViewMode: {}, // cardId -> 0 or 1
+        cardPref: {},     // cardId -> 'more' | 'less' | null
+        profileLines: [
+          '# memory/PROFILE.md · 用户情报与可视化偏好',
+          'updated_at: 2026-12-16T14:25:00+08:00',
+          '',
+          '## 关注焦点',
+          '- AI 算力供应链与液冷机柜交付信号（高优）',
+          '- SQLite / Rust / K8s 底层架构与排障复盘（高优）',
+          '- 每日微应用：结合当日技术读物的 15 词英语卡片',
+          '',
+          '## 信息呈现与降噪',
+          '- 工程长文默认由 Agent 绘制双视角定制 SVG 图解',
+          '- QQ 群讨论先做主题提炼，原始聊天收纳至溯源抽屉',
+          '- Watchdog 采用脉搏环 + 结构化草稿，禁止长文本报警墙'
+        ],
+        vocabLog: [
+          '# memory/vocab.md · 今日打卡记录 (2026-12-16)',
+          '- 09:12 | Contention | 认识 | 锁竞争（WAL 写入语境）',
+          '- 09:14 | Ephemeral  | 模糊 | 瞬时的（K8s Pod 生命周期）',
+          '- 10:03 | Bottleneck | 认识 | 瓶颈（液冷快接头良率）',
+          '- 11:28 | Telemetry  | 认识 | 遥测指标（Watchdog SLA）'
+        ]
+      };
+
+      const bwData = {
+        '24h': {
+          summary: '近 24 小时内，硬件供应链群与 SemiAnalysis 研报同时指向 NVL72 机柜盲插快接头（UQD）微渗测试返工，备选阀件认证已启动，预计影响 Q4 首批整机交付节奏约 3.5 周。',
+          xLabels: ['00:00', '04:00', '08:00', '12:00', '16:00', '20:00', '现在'],
+          heat: [28, 34, 49, 76, 89, 94, 91],
+          delay: [1.2, 1.4, 2.0, 2.8, 3.3, 3.6, 3.5],
+          backup: [35, 38, 42, 48, 55, 62, 68],
+          peakNote: '14:10 SemiAnalysis 与供应链群双源共振',
+          chainStatus: { uqd: '良率 84% · 返工', rack: '压力复测 +9d', ship: '顺延 ~3.5 周', backup: '备件验证 68%' },
+          kpis: [
+            { label: '24h 跨源热度涨幅', value: '+218%', delta: '3 个独立信源同步抬升', cls: 'accent' },
+            { label: '预估交付窗口偏移', value: '+3.5 周', delta: '首批 NVL72 整机受影响', cls: 'warn' },
+            { label: '快接头一次直通率', value: '84.2%', delta: '目标基线 >= 96.5%', cls: 'danger' },
+            { label: '备选供应商验证度', value: '68%', delta: '预计 72h 内完成压测', cls: 'ok' }
+          ]
+        },
+        '7d': {
+          summary: '过去 7 天内，液冷机柜讨论由「机柜功耗密度」迅速转向「快接头微渗与 CDU 阀件备选」，过去 48 小时声量斜率达到本月峰值，云厂商已开始调整二季度机房排期。',
+          xLabels: ['12/10', '12/11', '12/12', '12/13', '12/14', '12/15', '今日'],
+          heat: [22, 26, 35, 44, 61, 82, 91],
+          delay: [0.5, 0.8, 1.1, 1.6, 2.2, 3.1, 3.5],
+          backup: [18, 24, 30, 39, 47, 58, 68],
+          peakNote: '12/15 台湾供应链群首次披露返工批次',
+          chainStatus: { uqd: '7d 良率均值 87%', rack: '机柜排队积压', ship: '顺延 2.5~3.5 周', backup: '二供提速 +50%' },
+          kpis: [
+            { label: '7d 累计跨源提及', value: '47 篇/条', delta: '较上周环比 +142%', cls: 'accent' },
+            { label: '7d 交期偏移中位', value: '+2.4 周', delta: '区间 1.5 ~ 3.5 周', cls: 'warn' },
+            { label: 'CDU 阀件缺口风险', value: '中高', delta: '1 家主供产线微调', cls: 'danger' },
+            { label: '二供替代进度', value: '+50%', delta: '7 天内从 18% 提至 68%', cls: 'ok' }
+          ]
+        },
+        '30d': {
+          summary: '拉长至 30 天维度可见：Blackwell 液冷产能爬坡经历「铜缆背板 → CDU 压测 → UQD 快接头」三轮瓶颈迁移，当前处于最后一轮关键部件验证收口期。',
+          xLabels: ['W1', 'W2 初', 'W2 末', 'W3 初', 'W3 末', 'W4 初', '当前'],
+          heat: [31, 45, 38, 42, 54, 73, 91],
+          delay: [1.0, 1.5, 1.2, 1.4, 2.0, 2.9, 3.5],
+          backup: [10, 15, 22, 28, 38, 52, 68],
+          peakNote: '30d 瓶颈由铜缆迁移至液冷快接头',
+          chainStatus: { uqd: '本月核心卡点', rack: '爬坡良率波动', ship: 'Q4 交付节奏后移', backup: '双源格局将成型' },
+          kpis: [
+            { label: '30d 瓶颈轮次', value: '第 3 轮', delta: '背板 → CDU → UQD', cls: 'accent' },
+            { label: '月度交期波动幅度', value: '±3.5 周', delta: '仍在季度指引边界内', cls: 'warn' },
+            { label: '行业共识置信度', value: '88%', delta: '研报与一线群高度一致', cls: 'ok' },
+            { label: '长尾替代完成预计', value: '1月下旬', delta: '双供应商并行量产', cls: 'ok' }
+          ]
+        }
+      };
+
+      const bwEvidence = {
+        'bw-e1': {
+          title: '硬件供应链群 (987****21) · 4 条高信噪比讨论',
+          sourceType: 'QQ 群脱敏溯源',
+          quotes: [
+            { author: '@陈工·散热', time: '今日 13:42', text: '桃园那边两条 NVL72 整机线这周都在复测 UQD 快接头，高压保压 4 小时偶发微渗，返工率抬到十几个点。' },
+            { author: '@Jason-IDC', time: '今日 13:49', text: '我们北美机房刚收到 ODM 通知，首批液冷柜签收窗口从月底往后挪了三周左右，先拿风冷 B200 顶一部分测试槽位。' },
+            { author: '@林供应', time: '今日 14:01', text: '二供的备选阀件已经在做 72 小时热循环验证，如果周末过关，下月中旬就能把缺口补平。' },
+            { author: '@陈工·散热', time: '今日 14:08', text: '关键不是芯片良率，芯片封装这次很稳，纯是机柜级液冷快接件公差一致性没跟上大批量拉货。' }
+          ]
+        },
+        'bw-e2': {
+          title: 'SemiAnalysis · GB200 NVL72 Liquid Cooling Readiness Note',
+          sourceType: '独立研报摘录',
+          quotes: [
+            { author: 'SemiAnalysis Research', time: '今日 11:30', text: 'Our supply-chain checks indicate GB200 NVL72 rack-level integration faces a 3-to-4 week schedule buffer due to quick-disconnect (UQD) manifold tolerances rather than CoWoS silicon yields.' },
+            { author: 'Agent 中文核心摘译', time: '自动生成', text: '供应链交叉核查显示：GB200 NVL72 整机集成出现 3–4 周排期缓冲，根因在于液冷分流器快接头公差而非 CoWoS 硅片良率；备选供应商认证进度已超过三分之二。' }
+          ]
+        },
+        'bw-e3': {
+          title: '算力基础设施周报 · 备选阀件验证追踪',
+          sourceType: 'RSS 订阅简报',
+          quotes: [
+            { author: '算力基建周报 #148', time: '昨日 21:15', text: '多家头部 ODM 正在导入双源 UQD 阀件认证，并把整机氦检与水压保压流程前置到分流器子组件阶段，预计可将整机返工时长压缩 60%。' }
+          ]
+        }
+      };
+
+      const vocabWords = [
+        { word: 'Idempotent', phonetic: '/ˌaɪ.dɛmˈpoʊ.tənt/', meaning: 'adj. 幂等的（多次执行与单次结果一致）', example: 'Webhook retry handlers must remain idempotent during gateway failover.' },
+        { word: 'Contention', phonetic: '/kənˈtɛn.ʃən/', meaning: 'n. 资源争用；锁竞争（并发写入瓶颈）', example: 'SQLite 3.48 lowers write-lock contention across concurrent FTS5 readers.' },
+        { word: 'Resilient', phonetic: '/rɪˈzɪl.jənt/', meaning: 'adj. 有弹性的；故障后快速自愈的', example: 'A resilient ingress layer drains keepalive sockets before pod shutdown.' },
+        { word: 'Manifold', phonetic: '/ˈmæn.ɪ.foʊld/', meaning: 'n. 分流器；歧管（液冷机柜配液组件）', example: 'Liquid cooling manifolds require strict tolerance checks under thermal cycles.' },
+        { word: 'Throughput', phonetic: '/ˈθruː.pʊt/', meaning: 'n. 吞吐量（单位时间处理的请求/事务数）', example: 'Arena allocation improves matching-engine throughput and trims tail latency.' },
+        { word: 'Distillation', phonetic: '/ˌdɪs.tɪˈleɪ.ʃən/', meaning: 'n. 提炼；蒸馏（保留高价值事实并压缩噪音）', example: 'Context distillation cuts prompt token cost by 62% without losing facts.' }
+      ];
+
+      const feedCards = [
+        {
+          id: 'sqlite-wal',
+          topic: 'arch',
+          sourceLabel: '工程博客 · SQLite Dev',
+          sourceKind: 'blog',
+          title: 'SQLite 3.48 WAL 与 FTS5 并发吞吐提升',
+          summary: '新版本优化了 WAL 共享内存帧索引定位，并在 FTS5 全文检索并发读场景下显著减少锁等待，本地桌面知识库多并发查询 P95 延迟下降 41%。',
+          viewTitles: ['视图 1/2 · 并发读写吞吐对比', '视图 2/2 · WAL + FTS5 架构链路'],
+          fullArticle: [
+            '在本地优先应用（如 Cosmos 与 NeuroBook 工作区）中，后台采集写入与前台 FTS5 秒级全文检索常常并发发生。SQLite 3.48 针对 WAL（Write-Ahead Logging）模式下的共享内存哈希查找路径做了精简。',
+            '实测 8 并发读线程 + 1 持续写入线程下，FTS5 前缀检索与 BM25 排序吞吐从 14.2k QPS 提升至 23.6k QPS，且异步 Checkpoint 对前台查询造成的毛刺缩短近半。',
+            '落地建议：将 busy_timeout 维持在 3000ms，配合 journal_mode=WAL 与 synchronous=NORMAL，可在本地 SSD 上兼顾崩溃一致性与零感响应。'
+          ],
+          sourceQuotes: [
+            { author: 'SQLite 3.48 Release Engineering Note', time: '昨日 19:20', text: 'Reduced WAL-index frame lookup overhead during heavy concurrent FTS5 read bursts; checkpoint starvation mitigated under mixed local-first workloads.' }
+          ],
+          renderSvg: (viewIdx) => {
+            if (viewIdx === 0) {
+              return `
+                <svg viewBox="0 0 380 156" role="img" aria-label="SQLite WAL 并发读写吞吐对比图">
+                  <line x1="36" y1="22" x2="366" y2="22" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="36" y1="58" x2="366" y2="58" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="36" y1="94" x2="366" y2="94" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="36" y1="128" x2="366" y2="128" stroke="var(--border-strong)"/>
+                  <text x="30" y="26" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">25k</text>
+                  <text x="30" y="62" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">15k</text>
+                  <text x="30" y="98" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">5k</text>
+
+                  <!-- Group 1: Rollback -->
+                  <rect x="64" y="102" width="38" height="26" rx="5" fill="var(--border-strong)" opacity="0.65"/>
+                  <text x="83" y="96" text-anchor="middle" font-size="10" font-weight="600" fill="var(--text-muted)" class="mono">4.8k</text>
+                  <text x="83" y="144" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">Rollback</text>
+
+                  <!-- Group 2: WAL 3.47 -->
+                  <rect x="164" y="62" width="38" height="66" rx="5" fill="var(--chart-cyan)" opacity="0.82"/>
+                  <text x="183" y="55" text-anchor="middle" font-size="10" font-weight="600" fill="var(--chart-cyan)" class="mono">14.2k</text>
+                  <text x="183" y="144" text-anchor="middle" font-size="10.5" fill="var(--text-secondary)">WAL 3.47</text>
+
+                  <!-- Group 3: WAL 3.48 + FTS5 -->
+                  <rect x="266" y="27" width="44" height="101" rx="5" fill="var(--chart-blue)"/>
+                  <rect x="266" y="27" width="44" height="14" rx="5" fill="var(--chart-emerald)" opacity="0.9"/>
+                  <text x="288" y="20" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--chart-blue)" class="mono">23.6k QPS</text>
+                  <text x="288" y="144" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-main)">WAL 3.48</text>
+
+                  <!-- Uplift Callout -->
+                  <path d="M206 58 Q232 34 260 36" fill="none" stroke="var(--chart-emerald)" stroke-width="1.8" stroke-dasharray="3 2"/>
+                  <rect x="190" y="18" width="52" height="17" rx="8.5" fill="var(--status-success-bg)" stroke="var(--status-success-border)"/>
+                  <text x="216" y="29.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--status-success)" class="mono">+66%</text>
+                </svg>
+              `;
+            }
+            return `
+              <svg viewBox="0 0 380 156" role="img" aria-label="WAL 与 FTS5 架构链路图">
+                <defs>
+                  <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1L10 5L0 9z" fill="var(--chart-blue)"/>
+                  </marker>
+                  <marker id="arrGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M0 1L10 5L0 9z" fill="var(--chart-emerald)"/>
+                  </marker>
+                </defs>
+                <!-- Writer -->
+                <rect x="14" y="24" width="76" height="40" rx="8" fill="var(--bg-panel)" stroke="var(--chart-amber)" stroke-width="1.5"/>
+                <text x="52" y="41" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-main)">采集写入</text>
+                <text x="52" y="55" text-anchor="middle" font-size="9" fill="var(--chart-amber)" class="mono">Append Frame</text>
+
+                <!-- WAL -->
+                <rect x="122" y="20" width="96" height="48" rx="8" fill="var(--chart-blue-soft)" stroke="var(--chart-blue)" stroke-width="1.5"/>
+                <text x="170" y="39" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-main)">WAL 共享索引</text>
+                <text x="170" y="55" text-anchor="middle" font-size="9" fill="var(--accent-text)" class="mono">3.48 快速定位</text>
+
+                <!-- Parallel Readers -->
+                <rect x="256" y="14" width="110" height="32" rx="7" fill="var(--status-success-bg)" stroke="var(--chart-emerald)" stroke-width="1.4"/>
+                <text x="311" y="34" text-anchor="middle" font-size="10" font-weight="600" fill="var(--status-success)">FTS5 并发读 ×8</text>
+
+                <rect x="256" y="56" width="110" height="32" rx="7" fill="var(--bg-panel)" stroke="var(--border-strong)"/>
+                <text x="311" y="76" text-anchor="middle" font-size="10" fill="var(--text-secondary)">BM25 实时排序</text>
+
+                <!-- Checkpoint -->
+                <rect x="122" y="102" width="144" height="36" rx="8" fill="var(--bg-panel)" stroke="var(--border-strong)" stroke-dasharray="4 2"/>
+                <text x="194" y="118" text-anchor="middle" font-size="10" font-weight="600" fill="var(--text-main)">异步 Checkpoint 刷盘</text>
+                <text x="194" y="131" text-anchor="middle" font-size="9" fill="var(--text-muted)">无阻塞主库合并</text>
+
+                <!-- Connectors -->
+                <line x1="90" y1="44" x2="118" y2="44" stroke="var(--chart-blue)" stroke-width="1.8" marker-end="url(#arrBlue)"/>
+                <path d="M218 36 L252 30" fill="none" stroke="var(--chart-emerald)" stroke-width="1.8" marker-end="url(#arrGreen)"/>
+                <path d="M218 52 L252 70" fill="none" stroke="var(--chart-blue)" stroke-width="1.6" marker-end="url(#arrBlue)"/>
+                <line x1="170" y1="68" x2="170" y2="98" stroke="var(--chart-blue)" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#arrBlue)"/>
+              </svg>
+            `;
+          }
+        },
+        {
+          id: 'rust-pool',
+          topic: 'arch',
+          sourceLabel: '提炼自 架构交流群 7 条讨论',
+          sourceKind: 'qq',
+          qqCount: 7,
+          title: 'Rust 撮合引擎内存池方案争议',
+          summary: '群内围绕高频撮合订单簿内存管理展开 7 轮辩论：Typed Arena 批量释放简洁但存在峰值碎片，RingBuffer Zero-Copy 将 P99.9 尾延迟压至 6.4µs 但生命周期约束更严格。',
+          viewTitles: ['视图 1/2 · Arena vs Zero-Copy 延迟对比', '视图 2/2 · 订单簿内存布局对照'],
+          fullArticle: [
+            '核心结论（由 Agent 从架构交流群 814****62 的 7 条技术讨论中提炼，已过滤寒暄与重复引用）：',
+            '1. Typed Arena 派认为订单簿对象生命周期高度对齐撮合窗口，使用 bumpalo / slab 分配可消除 90% 的 malloc 开销，代码可维护性高；',
+            '2. Zero-Copy 派贴出压测数据指出：在 40 万 TPS 突发撤单下，Arena 块复用会产生偶发 18µs 尾延迟毛刺，而定长 RingBuffer + 索引句柄可将 P99.9 稳定在 6.4µs。',
+            '最终共识：热路径订单节点用定长 Slab 索引句柄（零指针悬空），冷路径快照与风控日志交由 Arena 批处理。'
+          ],
+          sourceQuotes: [
+            { author: '@林工 (814****62)', time: '今日 10:12', text: '我们把撮合订单簿迁到 Rust 后，发现默认 jemalloc 在每秒 30w 撤单时 P99.9 还是会抖到 25µs，大家更推荐 bumpalo Arena 还是定长 Slab？' },
+            { author: '@k-rust', time: '今日 10:15', text: 'Arena 不适合长短命混合的限价单！挂单可能挂两小时，撤单 10ms 就没了，整块 Arena 没法回收会涨内存。' },
+            { author: '@周架构', time: '今日 10:18', text: '同意，真要稳尾延迟必须 RingBuffer + Zero-Copy 切片，订单之间用 u32 slot index 互指，别玩裸指针。' },
+            { author: '@林工', time: '今日 10:22', text: 'u32 索引确实省去不少 borrow checker 折磨，但跨线程风控快照怎么无锁读？' },
+            { author: '@k-rust', time: '今日 10:26', text: '双缓冲 + 序列号，或者只把成交事件流推到 SPSC 队列，快照线程自己重建一份只读视图，完全不碰热路径。' },
+            { author: '@Mika-HFT', time: '今日 10:31', text: '实测数据参考：我们上周压测 Typed Arena P99.9 是 18.2µs，换成固定槽位 Zero-Copy 降到 6.4µs，CPU L1 cache miss 降了 38%。' },
+            { author: '@周架构', time: '今日 10:35', text: '总结一句：热路径定长槽位索引，冷路径批处理用 Arena，两头不打架。' }
+          ],
+          renderSvg: (viewIdx) => {
+            if (viewIdx === 0) {
+              return `
+                <svg viewBox="0 0 380 156" role="img" aria-label="Arena vs Zero-Copy 尾延迟对比图">
+                  <line x1="40" y1="24" x2="366" y2="24" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="40" y1="62" x2="366" y2="62" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="40" y1="100" x2="366" y2="100" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="40" y1="128" x2="366" y2="128" stroke="var(--border-strong)"/>
+                  <text x="34" y="28" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">20µs</text>
+                  <text x="34" y="66" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">12µs</text>
+                  <text x="34" y="104" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">4µs</text>
+
+                  <!-- Arena curve (amber) -->
+                  <path d="M52 114 C105 110, 155 104, 210 88 C260 72, 310 46, 352 30" fill="none" stroke="var(--chart-amber)" stroke-width="2.4" stroke-linecap="round"/>
+                  <circle cx="352" cy="30" r="4" fill="var(--chart-amber)"/>
+                  <rect x="274" y="12" width="76" height="18" rx="6" fill="var(--status-warning-bg)" stroke="var(--status-warning-border)"/>
+                  <text x="312" y="24" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--status-warning)" class="mono">Arena 18.2µs</text>
+
+                  <!-- Zero-Copy curve (emerald) -->
+                  <path d="M52 119 C110 118, 170 116, 230 112 C280 108, 320 100, 352 93" fill="none" stroke="var(--chart-emerald)" stroke-width="2.6" stroke-linecap="round"/>
+                  <circle cx="352" cy="93" r="4" fill="var(--chart-emerald)"/>
+                  <rect x="250" y="72" width="98" height="18" rx="6" fill="var(--status-success-bg)" stroke="var(--status-success-border)"/>
+                  <text x="299" y="84" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--status-success)" class="mono">Zero-Copy 6.4µs</text>
+
+                  <text x="64" y="144" text-anchor="middle" font-size="10" fill="var(--chart-axis)" class="mono">P50</text>
+                  <text x="160" y="144" text-anchor="middle" font-size="10" fill="var(--chart-axis)" class="mono">P90</text>
+                  <text x="256" y="144" text-anchor="middle" font-size="10" fill="var(--chart-axis)" class="mono">P99</text>
+                  <text x="350" y="144" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text-main)" class="mono">P99.9</text>
+                </svg>
+              `;
+            }
+            return `
+              <svg viewBox="0 0 380 156" role="img" aria-label="Rust 订单簿内存布局对比图">
+                <!-- Row 1: Arena -->
+                <text x="16" y="24" font-size="10.5" font-weight="700" fill="var(--status-warning)">Typed Arena（整块分配 · 存在长短命碎片）</text>
+                <rect x="16" y="32" width="348" height="32" rx="6" fill="var(--bg-panel)" stroke="var(--border-strong)"/>
+                <rect x="22" y="37" width="56" height="22" rx="4" fill="var(--chart-amber-soft)" stroke="var(--chart-amber)"/>
+                <text x="50" y="51" text-anchor="middle" font-size="9" fill="var(--status-warning)" class="mono">挂单 #1</text>
+                <rect x="84" y="37" width="48" height="22" rx="4" fill="var(--bg-subtle)" stroke="var(--border-strong)" stroke-dasharray="3 2"/>
+                <text x="108" y="51" text-anchor="middle" font-size="9" fill="var(--text-muted)">已撤空洞</text>
+                <rect x="138" y="37" width="62" height="22" rx="4" fill="var(--chart-amber-soft)" stroke="var(--chart-amber)"/>
+                <text x="169" y="51" text-anchor="middle" font-size="9" fill="var(--status-warning)" class="mono">挂单 #9</text>
+                <rect x="206" y="37" width="60" height="22" rx="4" fill="var(--bg-subtle)" stroke="var(--border-strong)" stroke-dasharray="3 2"/>
+                <text x="236" y="51" text-anchor="middle" font-size="9" fill="var(--text-muted)">待整块释放</text>
+
+                <!-- Row 2: Zero-Copy Slab -->
+                <text x="16" y="92" font-size="10.5" font-weight="700" fill="var(--status-success)">定长 Slab + u32 索引（热路径零拷贝 · 缓存友好）</text>
+                <rect x="16" y="100" width="348" height="36" rx="6" fill="var(--bg-panel)" stroke="var(--chart-emerald)" stroke-width="1.4"/>
+                <rect x="24" y="106" width="58" height="24" rx="4" fill="var(--chart-emerald-soft)" stroke="var(--chart-emerald)"/>
+                <text x="53" y="121" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--status-success)" class="mono">idx:0</text>
+                <rect x="88" y="106" width="58" height="24" rx="4" fill="var(--chart-emerald-soft)" stroke="var(--chart-emerald)"/>
+                <text x="117" y="121" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--status-success)" class="mono">idx:1</text>
+                <rect x="152" y="106" width="58" height="24" rx="4" fill="var(--chart-blue-soft)" stroke="var(--chart-blue)"/>
+                <text x="181" y="121" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--accent-text)" class="mono">复用槽</text>
+                <rect x="216" y="106" width="58" height="24" rx="4" fill="var(--chart-emerald-soft)" stroke="var(--chart-emerald)"/>
+                <text x="245" y="121" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--status-success)" class="mono">idx:3</text>
+                <text x="320" y="122" text-anchor="middle" font-size="9.5" fill="var(--text-secondary)" class="mono">L1 -38% miss</text>
+              </svg>
+            `;
+          }
+        },
+        {
+          id: 'k8s-502',
+          topic: 'arch',
+          sourceLabel: '工程博客 · CloudNative SRE',
+          sourceKind: 'blog',
+          title: 'K8s Ingress 502 超时熔断排障复盘',
+          summary: '当 NGINX Ingress 的 upstream keepalive（65s）大于业务 Pod 的 HTTP server idle timeout（60s）时，高并发复用连接撞上 FIN 包直接返回 502，调小上游超时即可根治。',
+          viewTitles: ['视图 1/2 · 502 故障定位拓扑', '视图 2/2 · Keepalive 时序竞态'],
+          fullArticle: [
+            '线上高峰期每分钟出现 4–8 次莫名其妙的 HTTP 502 Bad Gateway，且业务 Pod 日志中完全没有收到对应请求记录。',
+            '抓包还原链路后确认：ALB 超时 60s → NGINX Ingress upstream_keepalive_timeout 默认 65s → Go/Node 业务 Pod 默认 60s。第 60.001 秒 Pod 主动发 FIN 关闭空闲连接的同时，Ingress 刚好把新请求塞进这条连接，触发 RST 报错 502。',
+            '修复法则：超时链必须严格「外大于内，但代理复用窗口小于上游保活」——将 Ingress upstream keepalive 设为 55s，Pod 设为 65s，问题归零。'
+          ],
+          sourceQuotes: [
+            { author: 'CloudNative SRE Postmortem #92', time: '今日 08:40', text: 'Classic keepalive race: keep Ingress upstream keepalive strictly shorter than backend server idle timeout (e.g., 55s < 65s) to eliminate phantom 502 spikes.' }
+          ],
+          renderSvg: (viewIdx) => {
+            if (viewIdx === 0) {
+              return `
+                <svg viewBox="0 0 380 156" role="img" aria-label="K8s Ingress 502 故障定位拓扑图">
+                  <!-- Nodes -->
+                  <rect x="12" y="48" width="66" height="44" rx="8" fill="var(--bg-panel)" stroke="var(--border-strong)"/>
+                  <text x="45" y="67" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-main)">Client</text>
+                  <text x="45" y="81" text-anchor="middle" font-size="9" fill="var(--text-muted)" class="mono">HTTPS</text>
+
+                  <rect x="104" y="48" width="84" height="44" rx="8" fill="var(--chart-blue-soft)" stroke="var(--chart-blue)" stroke-width="1.5"/>
+                  <text x="146" y="66" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-main)">NGINX Ingress</text>
+                  <text x="146" y="81" text-anchor="middle" font-size="9" fill="var(--accent-text)" class="mono">keepalive 65s</text>
+
+                  <!-- Red Hotspot -->
+                  <circle cx="228" cy="70" r="15" fill="var(--chart-red-soft)" stroke="var(--chart-red)" stroke-width="1.8" stroke-dasharray="3 2"/>
+                  <text x="228" y="73.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--status-danger)" class="mono">502</text>
+
+                  <rect x="268" y="48" width="98" height="44" rx="8" fill="var(--bg-panel)" stroke="var(--chart-amber)" stroke-width="1.5"/>
+                  <text x="317" y="66" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-main)">Upstream Pod</text>
+                  <text x="317" y="81" text-anchor="middle" font-size="9" fill="var(--status-warning)" class="mono">idle close 60s</text>
+
+                  <!-- Lines -->
+                  <line x1="78" y1="70" x2="104" y2="70" stroke="var(--border-strong)" stroke-width="1.8"/>
+                  <line x1="188" y1="70" x2="213" y2="70" stroke="var(--chart-red)" stroke-width="2"/>
+                  <line x1="243" y1="70" x2="268" y2="70" stroke="var(--chart-red)" stroke-width="2"/>
+
+                  <!-- Diagnosis Pill -->
+                  <rect x="52" y="114" width="276" height="24" rx="12" fill="var(--status-danger-bg)" stroke="var(--status-danger-border)"/>
+                  <text x="190" y="129.5" text-anchor="middle" font-size="10" font-weight="600" fill="var(--status-danger)">竞态根因：65s 复用连接撞上 60s FIN → 调为 55s &lt; 65s</text>
+                </svg>
+              `;
+            }
+            return `
+              <svg viewBox="0 0 380 156" role="img" aria-label="Keepalive 时序竞态图">
+                <text x="84" y="20" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--accent-text)">Ingress (65s)</text>
+                <text x="292" y="20" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--status-warning)">Pod (60s)</text>
+                <line x1="84" y1="28" x2="84" y2="142" stroke="var(--border-strong)" stroke-dasharray="4 3"/>
+                <line x1="292" y1="28" x2="292" y2="142" stroke="var(--border-strong)" stroke-dasharray="4 3"/>
+
+                <text x="26" y="54" font-size="9.5" fill="var(--chart-axis)" class="mono">t=59.9s</text>
+                <line x1="84" y1="50" x2="288" y2="50" stroke="var(--chart-emerald)" stroke-width="1.8"/>
+                <text x="188" y="45" text-anchor="middle" font-size="9.5" fill="var(--status-success)">空闲连接仍保留在连接池</text>
+
+                <text x="26" y="88" font-size="9.5" font-weight="700" fill="var(--status-danger)" class="mono">t=60.0s</text>
+                <line x1="84" y1="78" x2="206" y2="96" stroke="var(--chart-blue)" stroke-width="2"/>
+                <line x1="292" y1="78" x2="170" y2="96" stroke="var(--chart-red)" stroke-width="2"/>
+                <circle cx="188" cy="89" r="6" fill="var(--chart-red)"/>
+                <text x="188" y="114" text-anchor="middle" font-size="10" font-weight="700" fill="var(--status-danger)">新请求与 TCP FIN 对撞 → RST 502</text>
+
+                <rect x="96" y="124" width="188" height="20" rx="6" fill="var(--status-success-bg)" stroke="var(--status-success-border)"/>
+                <text x="190" y="137.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--status-success)">修复后：Ingress 55s 主动安全回收</text>
+              </svg>
+            `;
+          }
+        },
+        {
+          id: 'agent-compress',
+          topic: 'ai',
+          sourceLabel: '跨源主题 · AI 工程实测',
+          sourceKind: 'cross',
+          title: 'AI Agent 上下文压缩策略实测',
+          summary: '对比滑动窗口、摘要树与语义锚点三种长对话压缩机制：语义锚点在压缩掉 64% Token 后仍保持 93.4% 关键事实召回，尤其适合多轮代码与工具调用会话。',
+          viewTitles: ['视图 1/2 · 压缩比与召回率曲线', '视图 2/2 · 分层上下文压缩管道'],
+          fullArticle: [
+            '长程 Agent 任务超过 30 轮工具调用后，原始 JSON 输出会迅速占满 80% 上下文窗口，引发注意力稀释与推理成本飙升。',
+            '评测集（120 场多步工具调试任务）表明：纯滑动窗口在压缩 50% 后事实召回骤降至 61%；而「工具结果即时裁剪 + 语义锚点写入 memory/」可在 64% 压缩率下保留 93.4% 关键决定。',
+            '关键实践：区分「可再生过程日志」与「不可再生决策约束」，后者单独落盘而不参与模糊摘要。'
+          ],
+          sourceQuotes: [
+            { author: 'AI Systems Eval Note · 跨 3 篇实测汇总', time: '今日 11:05', text: 'Semantic Anchor compaction preserves 93.4% factual recall at 36% remaining token budget, outperforming naive sliding windows by +32 pts.' }
+          ],
+          renderSvg: (viewIdx) => {
+            if (viewIdx === 0) {
+              return `
+                <svg viewBox="0 0 380 156" role="img" aria-label="Token 压缩比与召回率折线图">
+                  <line x1="42" y1="22" x2="364" y2="22" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="42" y1="62" x2="364" y2="62" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="42" y1="102" x2="364" y2="102" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="42" y1="128" x2="364" y2="128" stroke="var(--border-strong)"/>
+                  <text x="36" y="26" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">100%</text>
+                  <text x="36" y="66" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">75%</text>
+                  <text x="36" y="106" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">50%</text>
+
+                  <!-- Semantic Anchor (blue) -->
+                  <path d="M56 26 L132 29 L212 34 L286 42 L352 52" fill="none" stroke="var(--chart-blue)" stroke-width="2.5" stroke-linecap="round"/>
+                  <circle cx="286" cy="42" r="4" fill="var(--chart-blue)"/>
+                  <rect x="214" y="12" width="136" height="18" rx="6" fill="var(--accent-bg)" stroke="var(--accent-border)"/>
+                  <text x="282" y="24" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--accent-text)" class="mono">语义锚点 93.4% @64%</text>
+
+                  <!-- Summary Tree (cyan) -->
+                  <path d="M56 27 L132 38 L212 52 L286 68 L352 84" fill="none" stroke="var(--chart-cyan)" stroke-width="2" stroke-dasharray="4 2"/>
+                  <text x="352" y="70" text-anchor="end" font-size="9" font-weight="600" fill="var(--chart-cyan)">摘要树</text>
+                  <!-- Sliding Window (red) -->
+                  <path d="M56 28 L132 54 L212 86 L286 108 L352 120" fill="none" stroke="var(--chart-red)" stroke-width="1.9" opacity="0.85"/>
+                  <text x="220" y="116" text-anchor="middle" font-size="9" font-weight="600" fill="var(--status-danger)">滑动窗口</text>
+
+                  <text x="56" y="144" text-anchor="middle" font-size="9.5" fill="var(--chart-axis)" class="mono">0%</text>
+                  <text x="132" y="144" text-anchor="middle" font-size="9.5" fill="var(--chart-axis)" class="mono">25%</text>
+                  <text x="212" y="144" text-anchor="middle" font-size="9.5" fill="var(--chart-axis)" class="mono">50%</text>
+                  <text x="286" y="144" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--text-main)" class="mono">64%</text>
+                  <text x="352" y="144" text-anchor="middle" font-size="9.5" fill="var(--chart-axis)" class="mono">80%</text>
+                </svg>
+              `;
+            }
+            return `
+              <svg viewBox="0 0 380 156" role="img" aria-label="分层上下文压缩管道图">
+                <rect x="14" y="42" width="74" height="58" rx="8" fill="var(--bg-panel)" stroke="var(--border-strong)"/>
+                <text x="51" y="66" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text-main)">原始工具流</text>
+                <text x="51" y="82" text-anchor="middle" font-size="9" fill="var(--text-muted)" class="mono">100% Tokens</text>
+
+                <rect x="114" y="22" width="102" height="38" rx="8" fill="var(--status-warning-bg)" stroke="var(--chart-amber)"/>
+                <text x="165" y="39" text-anchor="middle" font-size="10" font-weight="600" fill="var(--status-warning)">过程日志裁剪</text>
+                <text x="165" y="52" text-anchor="middle" font-size="8.8" fill="var(--text-muted)">剔除冗余栈帧 -52%</text>
+
+                <rect x="114" y="82" width="102" height="38" rx="8" fill="var(--accent-bg)" stroke="var(--chart-blue)"/>
+                <text x="165" y="99" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent-text)">语义锚点提取</text>
+                <text x="165" y="112" text-anchor="middle" font-size="8.8" fill="var(--text-muted)">保留决策与数值约束</text>
+
+                <rect x="246" y="42" width="118" height="58" rx="8" fill="var(--status-success-bg)" stroke="var(--chart-emerald)" stroke-width="1.5"/>
+                <text x="305" y="65" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--status-success)">精简上下文 + memory/</text>
+                <text x="305" y="82" text-anchor="middle" font-size="9.5" fill="var(--text-main)" class="mono">36% 成本 · 93% 召回</text>
+
+                <path d="M88 60 L114 42" stroke="var(--chart-amber)" stroke-width="1.6"/>
+                <path d="M88 82 L114 100" stroke="var(--chart-blue)" stroke-width="1.8"/>
+                <path d="M216 42 L246 60" stroke="var(--chart-emerald)" stroke-width="1.6"/>
+                <path d="M216 100 L246 82" stroke="var(--chart-emerald)" stroke-width="1.8"/>
+              </svg>
+            `;
+          }
+        }
+      ];
+
+      /* =====================================================================
+         2. Helpers & Toast
+         ===================================================================== */
+      const $ = (sel, root = document) => root.querySelector(sel);
+      const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const stack = $('#toastStack');
+        if (toastTimer) clearTimeout(toastTimer);
+        stack.innerHTML = '';
+        const el = document.createElement('div');
+        el.className = 'toast-item';
+        el.textContent = msg;
+        stack.appendChild(el);
+        toastTimer = setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 180ms ease';
+          setTimeout(() => { if (el.parentNode) el.remove(); }, 180);
+        }, 1800);
+      }
+
+      function renderMemoryViews() {
+        $('#profileMdContent').textContent = state.profileLines.join('\n');
+        $('#vocabMdContent').textContent = state.vocabLog.join('\n');
+      }
+
+      /* =====================================================================
+         3. Render Blackwell Interactive Visualization (24h / 7d / 30d)
+         ===================================================================== */
+      function renderBlackwell() {
+        const d = bwData[state.bwWindow];
+        $('#bwSummaryText').textContent = d.summary;
+
+        // Build Trend Chart (left 0..450) + Supply-Chain Conduit Diagram (right 468..700) in one crisp 710x192 SVG
+        const W = 710, H = 192;
+        const chartL = 38, chartR = 438, chartT = 22, chartB = 156;
+        const stepX = (chartR - chartL) / (d.xLabels.length - 1);
+
+        const toYHeat = (v) => chartB - (v / 100) * (chartB - chartT);
+        const toYDelay = (v) => chartB - (v / 4.2) * (chartB - chartT);
+
+        const heatPts = d.heat.map((v, i) => [chartL + i * stepX, toYHeat(v)]);
+        const delayPts = d.delay.map((v, i) => [chartL + i * stepX, toYDelay(v)]);
+        const backupPts = d.backup.map((v, i) => [chartL + i * stepX, toYHeat(v)]);
+
+        const toSmoothPath = (pts) => {
+          return pts.map((p, i) => {
+            if (i === 0) return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+            const prev = pts[i - 1];
+            const cx = ((prev[0] + p[0]) / 2).toFixed(1);
+            return `C${cx} ${prev[1].toFixed(1)}, ${cx} ${p[1].toFixed(1)}, ${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+          }).join(' ');
+        };
+
+        const heatLine = toSmoothPath(heatPts);
+        const heatArea = `${heatLine} L${chartR} ${chartB} L${chartL} ${chartB} Z`;
+        const delayLine = toSmoothPath(delayPts);
+        const backupLine = toSmoothPath(backupPts);
+
+        const lastHeat = heatPts[heatPts.length - 1];
+        const lastDelay = delayPts[delayPts.length - 1];
+
+        const svg = `
+          <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Blackwell 液冷异动趋势与供应链链路图 (${state.bwWindow})">
+            <defs>
+              <linearGradient id="bwHeatGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--chart-blue)" stop-opacity="0.26"/>
+                <stop offset="100%" stop-color="var(--chart-blue)" stop-opacity="0.01"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Grid lines -->
+            <line x1="${chartL}" y1="${chartT}" x2="${chartR}" y2="${chartT}" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+            <line x1="${chartL}" y1="67" x2="${chartR}" y2="67" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+            <line x1="${chartL}" y1="112" x2="${chartR}" y2="112" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+            <line x1="${chartL}" y1="${chartB}" x2="${chartR}" y2="${chartB}" stroke="var(--border-strong)"/>
+
+            <text x="${chartL - 7}" y="${chartT + 4}" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">100</text>
+            <text x="${chartL - 7}" y="71" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">66</text>
+            <text x="${chartL - 7}" y="116" text-anchor="end" font-size="9.5" fill="var(--chart-axis)" class="mono">33</text>
+
+            <!-- Series -->
+            <path d="${heatArea}" fill="url(#bwHeatGrad)"/>
+            <path d="${backupLine}" fill="none" stroke="var(--chart-emerald)" stroke-width="1.8" stroke-dasharray="4 3"/>
+            <path d="${delayLine}" fill="none" stroke="var(--chart-amber)" stroke-width="2.2" stroke-linecap="round"/>
+            <path d="${heatLine}" fill="none" stroke="var(--chart-blue)" stroke-width="2.6" stroke-linecap="round"/>
+
+            <!-- Data Nodes -->
+            ${heatPts.map((p, i) => `
+              <circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === heatPts.length - 1 ? 4.5 : 3}" fill="var(--bg-panel)" stroke="var(--chart-blue)" stroke-width="2"/>
+            `).join('')}
+            <circle cx="${lastDelay[0].toFixed(1)}" cy="${lastDelay[1].toFixed(1)}" r="3.8" fill="var(--chart-amber)"/>
+
+            <!-- Peak Callout Badge -->
+            <rect x="176" y="4" width="234" height="20" rx="10" fill="var(--bg-panel)" stroke="var(--accent-border)"/>
+            <circle cx="188" cy="14" r="3.2" fill="var(--chart-blue)"/>
+            <text x="197" y="17.5" font-size="10" font-weight="600" fill="var(--text-main)">${d.peakNote}</text>
+
+            <!-- X Labels -->
+            ${d.xLabels.map((lbl, i) => `
+              <text x="${(chartL + i * stepX).toFixed(1)}" y="174" text-anchor="middle" font-size="10" fill="${i === d.xLabels.length - 1 ? 'var(--text-main)' : 'var(--chart-axis)'}" font-weight="${i === d.xLabels.length - 1 ? '700' : '400'}" class="mono">${lbl}</text>
+            `).join('')}
+
+            <!-- Vertical Divider between Chart & Chain -->
+            <line x1="458" y1="14" x2="458" y2="178" stroke="var(--border-subtle)" stroke-dasharray="3 3"/>
+
+            <!-- Right Zone: Supply Chain Conduit Topology -->
+            <text x="476" y="20" font-size="10.5" font-weight="700" fill="var(--text-secondary)">液冷供应链传导链路 (${state.bwWindow})</text>
+
+            <!-- Node 1: UQD -->
+            <rect x="476" y="30" width="218" height="34" rx="8" fill="var(--status-danger-bg)" stroke="var(--status-danger-border)"/>
+            <circle cx="490" cy="47" r="4" fill="var(--status-danger)"/>
+            <text x="501" y="45" font-size="10.5" font-weight="700" fill="var(--text-main)">UQD 液冷快接头阀件</text>
+            <text x="501" y="58" font-size="9.5" fill="var(--status-danger)" class="mono">${d.chainStatus.uqd}</text>
+
+            <line x1="585" y1="64" x2="585" y2="76" stroke="var(--border-strong)" stroke-width="1.5"/>
+
+            <!-- Node 2: Rack Pressure Test -->
+            <rect x="476" y="76" width="218" height="34" rx="8" fill="var(--status-warning-bg)" stroke="var(--status-warning-border)"/>
+            <circle cx="490" cy="93" r="4" fill="var(--status-warning)"/>
+            <text x="501" y="91" font-size="10.5" font-weight="700" fill="var(--text-main)">NVL72 整机保压测试</text>
+            <text x="501" y="104" font-size="9.5" fill="var(--status-warning)" class="mono">${d.chainStatus.rack} · ${d.chainStatus.ship}</text>
+
+            <line x1="585" y1="110" x2="585" y2="122" stroke="var(--border-strong)" stroke-width="1.5"/>
+
+            <!-- Node 3: Backup Vendor -->
+            <rect x="476" y="122" width="218" height="34" rx="8" fill="var(--status-success-bg)" stroke="var(--status-success-border)"/>
+            <circle cx="490" cy="139" r="4" fill="var(--status-success)"/>
+            <text x="501" y="137" font-size="10.5" font-weight="700" fill="var(--text-main)">二供备选阀件认证</text>
+            <text x="501" y="150" font-size="9.5" fill="var(--status-success)" class="mono">${d.chainStatus.backup}</text>
+
+            <text x="476" y="176" font-size="9.5" fill="var(--text-muted)">硅片 CoWoS 正常 · 卡点仅位于机柜液冷端</text>
+          </svg>
+        `;
+        $('#bwSvgContainer').innerHTML = svg;
+
+        // Render KPI Strip
+        $('#bwKpiStrip').innerHTML = d.kpis.map(k => `
+          <div class="kpi-cell">
+            <span class="kpi-label">${k.label}</span>
+            <span class="kpi-value ${k.cls}">${k.value}</span>
+            <span class="kpi-delta">${k.delta}</span>
+          </div>
+        `).join('');
+      }
+
+      /* =====================================================================
+         4. Render Watchdog Health Radar Ring & Handling Panel
+         ===================================================================== */
+      function renderWatchdogRadar() {
+        const resolved = state.wdResolved;
+        const r = 40;
+        const c = 2 * Math.PI * r;
+        const okArc = resolved ? c : c * 0.75;
+        const alertArc = resolved ? 0 : c * 0.23;
+
+        $('#wdRadarWrap').innerHTML = `
+          <svg viewBox="0 0 104 104" aria-hidden="true">
+            <circle cx="52" cy="52" r="47" fill="none" stroke="var(--border-subtle)" stroke-width="1" stroke-dasharray="2 4"/>
+            <circle cx="52" cy="52" r="${r}" fill="none" stroke="var(--bg-hover)" stroke-width="8"/>
+            <circle cx="52" cy="52" r="${r}" fill="none" stroke="var(--status-success)" stroke-width="8"
+              stroke-dasharray="${okArc.toFixed(1)} ${c.toFixed(1)}" stroke-linecap="round" transform="rotate(-90 52 52)"/>
+            ${!resolved ? `
+              <circle cx="52" cy="52" r="${r}" fill="none" stroke="var(--status-danger)" stroke-width="8"
+                stroke-dasharray="${alertArc.toFixed(1)} ${c.toFixed(1)}" stroke-dashoffset="${(-okArc - 3).toFixed(1)}" stroke-linecap="round" transform="rotate(-90 52 52)"/>
+              <circle cx="52" cy="12" r="4.5" fill="var(--status-danger)" class="pulse-dot-ring"/>
+            ` : `
+              <circle cx="52" cy="12" r="3.5" fill="var(--status-success)"/>
+            `}
+          </svg>
+          <div class="radar-center-label">
+            <span class="radar-center-val" style="color:${resolved ? 'var(--status-success)' : 'var(--status-danger)'}">${resolved ? '4/4' : '99.4%'}</span>
+            <span class="radar-center-sub">${resolved ? '全绿静默' : '1 群响应'}</span>
+          </div>
+        `;
+
+        const badge = $('#wdStatusBadge');
+        const opsBtn = $('#wdAlertGroupBtn');
+        const opsDot = $('#wdOpsDot');
+        const opsState = $('#wdOpsState');
+        const sideBadge = $('#sidebarAlertBadge');
+        const sideDot = $('#sidebarAlertDot');
+
+        if (resolved) {
+          badge.className = 'tag-pill emerald';
+          badge.textContent = '4 群全部正常 · 静默值守';
+          opsBtn.classList.remove('alerting');
+          opsDot.className = 'status-dot ok';
+          opsState.className = 'group-light-state ok';
+          opsState.textContent = '已处理 · 正常';
+          sideBadge.classList.add('hidden');
+          sideDot.classList.add('hidden');
+        } else {
+          badge.className = 'tag-pill danger';
+          badge.textContent = '3 群静默正常 · 1 群触发响应';
+          opsBtn.classList.add('alerting');
+          opsDot.className = 'status-dot danger';
+          opsState.className = 'group-light-state danger';
+          opsState.textContent = '触发 · 点此处理';
+          sideBadge.classList.remove('hidden');
+          sideDot.classList.remove('hidden');
+        }
+      }
+
+      function openWatchdogGroup(groupKey) {
+        const panel = $('#wdHandlingPanel');
+        $$('.group-light-btn').forEach(b => b.classList.toggle('selected', b.dataset.group === groupKey));
+
+        if (state.wdSelectedGroup === groupKey && panel.classList.contains('open')) {
+          panel.classList.remove('open');
+          state.wdSelectedGroup = null;
+          $$('.group-light-btn').forEach(b => b.classList.remove('selected'));
+          return;
+        }
+        state.wdSelectedGroup = groupKey;
+        panel.classList.add('open');
+
+        if (groupKey === 'ops' && !state.wdResolved) {
+          $('#wdPanelTag').className = 'tag-pill danger';
+          $('#wdPanelTag').textContent = 'P1 响应 · 客户核心运维群 (987****21)';
+          $('#wdPanelSummary').textContent = '华东节点 Webhook 回调偶发 504（波及 3 家客户，边缘流量已自动切至备节点）。';
+          $('#wdPanelReceipt').classList.remove('hidden');
+          $('#wdDraftContainer').classList.remove('hidden');
+          $('#wdActionRow').innerHTML = `
+            <button class="btn-ghost-sm" id="wdCopyDraftBtn">一键复制草稿</button>
+            <button class="btn-success-sm" id="wdResolveBtn">标已处理 · 归绿</button>
+          `;
+          bindWatchdogPanelActions();
+        } else if (groupKey === 'ops' && state.wdResolved) {
+          $('#wdPanelTag').className = 'tag-pill emerald';
+          $('#wdPanelTag').textContent = '已结单 · 客户核心运维群 (987****21)';
+          $('#wdPanelSummary').textContent = '华东 Webhook 504 异常已标记处理完成，脉搏环已恢复全绿，复盘提醒已加入今日待办。';
+          $('#wdPanelReceipt').classList.add('hidden');
+          $('#wdDraftContainer').classList.add('hidden');
+          $('#wdActionRow').innerHTML = `
+            <button class="btn-ghost-sm" id="wdReopenDemoBtn">重置演示告警</button>
+          `;
+          $('#wdReopenDemoBtn').addEventListener('click', () => {
+            state.wdResolved = false;
+            renderWatchdogRadar();
+            state.wdSelectedGroup = null;
+            openWatchdogGroup('ops');
+            showToast('已重置 Watchdog 触发演示态');
+          });
+        } else {
+          const names = {
+            vip: '企业交付 VIP 群 (612****08)',
+            gateway: 'SaaS 网关值守群 (445****73)',
+            advisor: '架构顾问支持群 (309****55)'
+          };
+          $('#wdPanelTag').className = 'tag-pill emerald';
+          $('#wdPanelTag').textContent = `静默正常 · ${names[groupKey]}`;
+          $('#wdPanelSummary').textContent = '过去 24 小时无告警关键词触发，最近一次 LLBot 心跳巡检于 2 分钟前完成，SLA 100%。';
+          $('#wdPanelReceipt').classList.add('hidden');
+          $('#wdDraftContainer').classList.add('hidden');
+          $('#wdActionRow').innerHTML = `<span style="font-size:11.5px;color:var(--text-muted);">无需人工介入 · 保持静默值守</span>`;
+        }
+      }
+
+      function bindWatchdogPanelActions() {
+        const copyBtn = $('#wdCopyDraftBtn');
+        const resolveBtn = $('#wdResolveBtn');
+        if (copyBtn) {
+          copyBtn.addEventListener('click', () => {
+            const text = $('#wdDraftText').textContent.trim();
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(text).catch(() => {});
+            }
+            copyBtn.textContent = '已复制草稿 ✓';
+            showToast('回复草稿已复制到剪贴板');
+          });
+        }
+        if (resolveBtn) {
+          resolveBtn.addEventListener('click', () => {
+            state.wdResolved = true;
+            renderWatchdogRadar();
+            state.wdSelectedGroup = null;
+            openWatchdogGroup('ops');
+            showToast('已标记处理完成 · Watchdog 脉搏环已变全绿');
+          });
+        }
+      }
+
+      /* =====================================================================
+         5. Daily Vocab Micro-App Flashcard
+         ===================================================================== */
+      function renderVocabCard() {
+        const item = vocabWords[state.vocabIndex % vocabWords.length];
+        $('#vocabWord').textContent = item.word;
+        $('#vocabPhonetic').textContent = item.phonetic;
+        $('#vocabMeaning').textContent = item.meaning;
+        $('#vocabExample').textContent = item.example;
+        $('#vocabProgressText').textContent = `${Math.min(state.vocabDoneCount, 15)} / 15`;
+        $('#vocabProgressBar').style.width = `${Math.min((state.vocabDoneCount / 15) * 100, 100).toFixed(1)}%`;
+
+        const stage = $('#flashcardStage');
+        const meaning = $('#vocabMeaning');
+        if (state.vocabFlipped) {
+          stage.classList.add('flipped');
+          meaning.classList.remove('hidden');
+          $('#vocabFlipPrompt').textContent = '已翻面 · 请选择下方掌握度打卡';
+        } else {
+          stage.classList.remove('flipped');
+          meaning.classList.add('hidden');
+          $('#vocabFlipPrompt').textContent = '点击卡片翻面查看释义与助记';
+        }
+      }
+
+      /* =====================================================================
+         6. Render Feed Grid (Cards 1-4 + Dynamic Cards + Card 5 Expansion Slot)
+         ===================================================================== */
+      function renderFeedGrid() {
+        const grid = $('#feedGrid');
+        const q = state.searchQuery.trim().toLowerCase();
+
+        const visibleCards = feedCards.filter(card => {
+          const topicMatch = state.activeTopic === 'all' || card.topic === state.activeTopic;
+          const searchStr = `${card.title} ${card.summary} ${card.sourceLabel}`.toLowerCase();
+          const queryMatch = !q || searchStr.includes(q);
+          return topicMatch && queryMatch;
+        });
+
+        let html = visibleCards.map(card => {
+          const vIdx = state.cardViewMode[card.id] || 0;
+          const pref = state.cardPref[card.id] || null;
+          const isQq = card.sourceKind === 'qq';
+          const sourcePillCls = isQq ? 'tag-pill info' : (card.sourceKind === 'cross' ? 'tag-pill accent' : 'tag-pill');
+
+          return `
+            <article class="paper-card feed-card ${pref === 'less' ? 'dimmed' : ''} ${card.isNew ? 'newly-added' : ''}" data-card-id="${card.id}" id="card-${card.id}">
+              <div style="display:flex;flex-direction:column;gap:10px;">
+                <div class="feed-meta">
+                  <div class="badge-group">
+                    <span class="${sourcePillCls}">${card.sourceLabel}</span>
+                    <span class="tag-pill">Agent 图解</span>
+                  </div>
+                  <button class="redraw-btn" data-redraw="${card.id}" title="切换另一种 Agent 定制 SVG 视角">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                      <polyline points="23 4 23 10 17 10"></polyline>
+                      <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path>
+                    </svg>
+                    <span>换视角重绘</span>
+                  </button>
+                </div>
+
+                <div class="feed-svg-well">
+                  <div class="feed-svg-caption">
+                    <span>${card.viewTitles[vIdx]}</span>
+                    <span class="mono">SVG · 定制</span>
+                  </div>
+                  ${card.renderSvg(vIdx)}
+                </div>
+
+                <div>
+                  <h3 class="feed-title">${card.title}</h3>
+                  <p class="feed-summary" style="margin-top:5px;">${card.summary}</p>
+                </div>
+              </div>
+
+              <div class="feed-footer">
+                <div class="pref-group">
+                  <button class="pref-btn ${pref === 'more' ? 'active-more' : ''}" data-pref-more="${card.id}">多看</button>
+                  <button class="pref-btn ${pref === 'less' ? 'active-less' : ''}" data-pref-less="${card.id}">少看</button>
+                </div>
+                <div class="card-action-links">
+                  ${isQq ? `<button class="link-btn subtle" data-open-source="${card.id}">原群溯源 (${card.qqCount})</button>` : ''}
+                  <button class="link-btn subtle" data-ask-card="${card.id}">追问 Bot</button>
+                  <button class="link-btn" data-read-card="${card.id}">精读</button>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        // Card 5: Dynamic Agent Expansion Slot
+        html += `
+          <article class="paper-card add-slot-card" id="addSlotCard">
+            <div class="add-slot-head">
+              <div class="add-slot-icon" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <line x1="12" y1="5" x2="12" y2="19"></line>
+                  <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+              </div>
+              <div>
+                <h3 class="add-slot-title">+ 让 Agent 给仪表盘加一块新交互卡片</h3>
+                <p class="add-slot-desc">点击下方预设，或输入一句话主题，立即生成带双视角 SVG 图解的活卡片插入网格。</p>
+              </div>
+            </div>
+
+            <div class="preset-chips">
+              <button class="preset-chip" data-add-preset="infer-cost">
+                <span>NVIDIA 推理芯片每百万 Token 成本雷达</span>
+                <span class="sub">AI 算力</span>
+              </button>
+              <button class="preset-chip" data-add-preset="pg-vacuum">
+                <span>PostgreSQL 17 并发 Vacuum 内存占用追踪</span>
+                <span class="sub">工程架构</span>
+              </button>
+              <button class="preset-chip" data-add-preset="podcast-3m">
+                <span>每日技术播客 3 分钟要点与金句卡</span>
+                <span class="sub">每日微应用</span>
+              </button>
+            </div>
+
+            <form class="add-slot-form" id="customCardForm">
+              <input type="text" class="add-slot-input" id="customCardInput" placeholder="输入想盯的主题，例如：B200 功耗曲线..." aria-label="自定义新卡片主题" />
+              <button type="submit" class="btn-primary-sm" style="height:33px;padding:0 12px;">生成卡片</button>
+            </form>
+          </article>
+        `;
+
+        grid.innerHTML = html;
+        $('#feedCountTag').textContent = `共 ${visibleCards.length} 篇精编 · 1 个扩展插槽`;
+        $('#topbarLiveMeta').textContent = `今日精编 ${feedCards.length + 1} 主题 · 0 闲聊噪音`;
+
+        // Also filter top row cards cleanly when topic/search active
+        const bwCard = $('#blackwellCard');
+        const vocabCard = $('#vocabCard');
+        const bwSearch = bwCard.dataset.search.toLowerCase();
+        const vocabSearch = vocabCard.dataset.search.toLowerCase();
+
+        const showBw = (state.activeTopic === 'all' || state.activeTopic === 'ai') && (!q || bwSearch.includes(q));
+        const showVocab = (state.activeTopic === 'all' || state.activeTopic === 'micro') && (!q || vocabSearch.includes(q));
+
+        bwCard.classList.toggle('hidden', !showBw);
+        vocabCard.classList.toggle('hidden', !showVocab);
+
+        // If searching or filtering, show banner
+        const banner = $('#searchBanner');
+        if (q || state.activeTopic !== 'all') {
+          const topicNames = { all: '全部', ai: 'AI 算力', arch: '工程架构', micro: '每日微应用' };
+          const totalMatches = visibleCards.length + (showBw ? 1 : 0) + (showVocab ? 1 : 0);
+          $('#searchBannerText').textContent = `FTS5 筛选生效：话题「${topicNames[state.activeTopic]}」${q ? ` · 关键词「${state.searchQuery}」` : ''} · 命中 ${totalMatches} 张仪表盘卡片`;
+          banner.classList.add('visible');
+        } else {
+          banner.classList.remove('visible');
+        }
+
+        bindFeedInteractions();
+        if (state.annotationsOn) {
+          requestAnimationFrame(renderAnnotations);
+        }
+      }
+
+      function createCustomCard(presetKey, customText) {
+        const presets = {
+          'infer-cost': {
+            topic: 'ai',
+            sourceLabel: 'Agent 即时生成 · AI 算力',
+            title: 'NVIDIA 推理芯片每百万 Token 成本雷达',
+            summary: '综合 H200 / B200 FP4 吞吐与机房电价测算：长上下文 Prefill 阶段 B200 单位成本较 H100 下降 58%，适合重度 Agent 工作流。'
+          },
+          'pg-vacuum': {
+            topic: 'arch',
+            sourceLabel: 'Agent 即时生成 · 数据库架构',
+            title: 'PostgreSQL 17 并发 Vacuum 内存占用追踪',
+            summary: '新 Radix Tree TidStore 结构消除了 1GB maintenance_work_mem 上限，大表清理扫描次数直降 70%，缓冲池抖动显著收敛。'
+          },
+          'podcast-3m': {
+            topic: 'micro',
+            sourceLabel: 'Agent 即时生成 · 每日微应用',
+            title: '每日技术播客 3 分钟要点与金句卡',
+            summary: '已自动抽取 Latent Space 最新一期关于「本地优先 Agent 记忆架构」的 3 条核心洞见，附带时间戳跳转与 2 句技术表达。'
+          }
+        };
+
+        const p = presets[presetKey] || {
+          topic: 'ai',
+          sourceLabel: 'Agent 即时生成 · 自定义雷达',
+          title: customText,
+          summary: `已根据你的即时指令「${customText}」完成本地 FTS5 与 RSS 跨源聚合，生成双视角指标可视化，后续更新将按偏好自动推送。`
+        };
+
+        const id = 'custom-' + Date.now();
+        feedCards.push({
+          id,
+          topic: p.topic,
+          sourceLabel: p.sourceLabel,
+          sourceKind: 'cross',
+          isNew: true,
+          title: p.title,
+          summary: p.summary,
+          viewTitles: ['视图 1/2 · 实时趋势指标', '视图 2/2 · 架构因子拆解'],
+          fullArticle: [
+            p.summary,
+            '该卡片由 Cosmos 仪表盘扩展插槽动态生成，已自动绑定至你的 memory/PROFILE.md 长期关注列表，支持切换双视角 SVG 图表或交给研究 Bot 深度追问。'
+          ],
+          sourceQuotes: [
+            { author: 'Cosmos Agent 实时编排', time: '刚刚', text: `依据指令「${p.title}」完成信源检索与 SVG 视图渲染。` }
+          ],
+          renderSvg: (viewIdx) => {
+            if (viewIdx === 0) {
+              return `
+                <svg viewBox="0 0 380 156" role="img" aria-label="${p.title} 趋势图">
+                  <line x1="36" y1="26" x2="364" y2="26" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="36" y1="74" x2="364" y2="74" stroke="var(--chart-grid)" stroke-dasharray="3 3"/>
+                  <line x1="36" y1="126" x2="364" y2="126" stroke="var(--border-strong)"/>
+                  <path d="M44 108 C100 94, 152 80, 210 62 C266 44, 314 34, 354 28 L354 126 L44 126 Z" fill="var(--chart-blue-soft)"/>
+                  <path d="M44 108 C100 94, 152 80, 210 62 C266 44, 314 34, 354 28" fill="none" stroke="var(--chart-blue)" stroke-width="2.5" stroke-linecap="round"/>
+                  <circle cx="354" cy="28" r="4.5" fill="var(--chart-emerald)"/>
+                  <rect x="218" y="10" width="124" height="20" rx="10" fill="var(--status-success-bg)" stroke="var(--status-success-border)"/>
+                  <text x="280" y="23" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--status-success)" class="mono">已接入实时监测</text>
+                  <text x="48" y="144" font-size="9.5" fill="var(--chart-axis)" class="mono">T-6</text>
+                  <text x="198" y="144" text-anchor="middle" font-size="9.5" fill="var(--chart-axis)" class="mono">T-3</text>
+                  <text x="352" y="144" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--text-main)" class="mono">Now</text>
+                </svg>
+              `;
+            }
+            return `
+              <svg viewBox="0 0 380 156" role="img" aria-label="${p.title} 因子拆解图">
+                <rect x="22" y="26" width="100" height="44" rx="8" fill="var(--accent-bg)" stroke="var(--chart-blue)"/>
+                <text x="72" y="46" text-anchor="middle" font-size="10" font-weight="700" fill="var(--accent-text)">信号采集</text>
+                <text x="72" y="60" text-anchor="middle" font-size="9" fill="var(--text-muted)">RSS + 本地库</text>
+                <rect x="148" y="26" width="100" height="44" rx="8" fill="var(--status-success-bg)" stroke="var(--chart-emerald)"/>
+                <text x="198" y="46" text-anchor="middle" font-size="10" font-weight="700" fill="var(--status-success)">指标归一化</text>
+                <text x="198" y="60" text-anchor="middle" font-size="9" fill="var(--text-muted)">去噪与对比</text>
+                <rect x="274" y="26" width="88" height="44" rx="8" fill="var(--bg-panel)" stroke="var(--border-strong)"/>
+                <text x="318" y="46" text-anchor="middle" font-size="10" font-weight="700" fill="var(--text-main)">首页呈现</text>
+                <text x="318" y="60" text-anchor="middle" font-size="9" fill="var(--text-muted)">双视角 SVG</text>
+                <line x1="122" y1="48" x2="148" y2="48" stroke="var(--border-strong)" stroke-width="1.6"/>
+                <line x1="248" y1="48" x2="274" y2="48" stroke="var(--border-strong)" stroke-width="1.6"/>
+                <rect x="22" y="96" width="340" height="32" rx="8" fill="var(--bg-panel)" stroke="var(--border-subtle)"/>
+                <text x="192" y="116" text-anchor="middle" font-size="10" fill="var(--text-secondary)">已写入 memory/PROFILE.md · 每日 08:30 自动刷新本卡数据</text>
+              </svg>
+            `;
+          }
+        });
+
+        state.profileLines.push(`- [新增订阅卡] ${p.title} (${new Date().toTimeString().slice(0, 5)})`);
+        renderMemoryViews();
+        state.activeTopic = 'all';
+        $$('.filter-pill').forEach(b => b.classList.toggle('active', b.dataset.topic === 'all'));
+        renderFeedGrid();
+        showToast(`已生成并插入新交互卡片：${p.title}`);
+      }
+
+      function bindFeedInteractions() {
+        // Redraw perspective switch
+        $$('[data-redraw]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.redraw;
+            state.cardViewMode[id] = state.cardViewMode[id] === 1 ? 0 : 1;
+            const card = feedCards.find(c => c.id === id);
+            renderFeedGrid();
+            showToast(`已切换图解视角：${card.viewTitles[state.cardViewMode[id]]}`);
+          });
+        });
+
+        // More / Less preference
+        $$('[data-pref-more]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.prefMore;
+            const card = feedCards.find(c => c.id === id);
+            state.cardPref[id] = state.cardPref[id] === 'more' ? null : 'more';
+            if (state.cardPref[id] === 'more') {
+              state.profileLines.push(`- [多看 +1] ${card.title}`);
+              renderMemoryViews();
+              showToast('已提高此类主题权重并写回 memory/PROFILE.md');
+            }
+            renderFeedGrid();
+          });
+        });
+
+        $$('[data-pref-less]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.prefLess;
+            const card = feedCards.find(c => c.id === id);
+            state.cardPref[id] = state.cardPref[id] === 'less' ? null : 'less';
+            if (state.cardPref[id] === 'less') {
+              state.profileLines.push(`- [少看 -1] ${card.title}`);
+              renderMemoryViews();
+              showToast('已降低此类主题曝光并写回 memory/PROFILE.md');
+            }
+            renderFeedGrid();
+          });
+        });
+
+        // Open Reader / Original QQ Source
+        $$('[data-read-card]').forEach(btn => {
+          btn.addEventListener('click', () => openCardReader(btn.dataset.readCard, 'article'));
+        });
+        $$('[data-open-source]').forEach(btn => {
+          btn.addEventListener('click', () => openCardReader(btn.dataset.openSource, 'source'));
+        });
+
+        // Ask Bot with Card Context
+        $$('[data-ask-card]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const card = feedCards.find(c => c.id === btn.dataset.askCard);
+            openDrawer('botDrawer');
+            switchBotTab('chat');
+            $('#botContextLabel').textContent = `当前挂载上下文：《${card.title}》`;
+            appendBotMessage('bot', `已切入《${card.title}》精读上下文。你可以直接问我它的技术取舍、原始信源依据，或者让我基于它生成一张对比卡。`);
+          });
+        });
+
+        // Dynamic Card Presets & Form
+        $$('[data-add-preset]').forEach(btn => {
+          btn.addEventListener('click', () => createCustomCard(btn.dataset.addPreset, ''));
+        });
+        const form = $('#customCardForm');
+        if (form) {
+          form.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const val = $('#customCardInput').value.trim();
+            if (!val) {
+              showToast('请输入一个主题或点击上方预设');
+              return;
+            }
+            createCustomCard(null, val);
+          });
+        }
+      }
+
+      /* =====================================================================
+         7. Drawers Management (Bot/Memory, Split Reader, Channels)
+         ===================================================================== */
+      function closeAllDrawers() {
+        $$('.drawer').forEach(d => d.classList.remove('open'));
+        $('#drawerBackdrop').classList.remove('open');
+      }
+
+      function openDrawer(drawerId) {
+        $$('.drawer').forEach(d => d.classList.toggle('open', d.id === drawerId));
+        $('#drawerBackdrop').classList.add('open');
+      }
+
+      function switchBotTab(tab) {
+        $$('[data-bot-tab]').forEach(b => b.classList.toggle('active', b.dataset.botTab === tab));
+        $('#botTabChat').classList.toggle('hidden', tab !== 'chat');
+        $('#botTabProfile').classList.toggle('hidden', tab !== 'profile');
+        $('#botTabVocab').classList.toggle('hidden', tab !== 'vocab');
+        $('#botChatFoot').classList.toggle('hidden', tab !== 'chat');
+      }
+
+      function appendBotMessage(role, text) {
+        const box = $('#botMessages');
+        const el = document.createElement('div');
+        el.className = `chat-msg ${role}`;
+        el.textContent = text;
+        box.appendChild(el);
+        $('#botTabChat').scrollTop = $('#botTabChat').scrollHeight;
+      }
+
+      let currentReaderCard = null;
+      function openCardReader(cardId, defaultTab = 'article') {
+        const card = feedCards.find(c => c.id === cardId);
+        if (!card) return;
+        currentReaderCard = { type: 'feed', card };
+        $('#readerDrawerTitle').textContent = card.title;
+        $('#readerSourceTabBtn').textContent = card.sourceKind === 'qq' ? `原群溯源 (${card.qqCount} 条脱敏原话)` : '原始信源摘录';
+        renderReaderBody(defaultTab);
+        openDrawer('readerDrawer');
+      }
+
+      function openBlackwellReader(focusEvidenceId = null) {
+        currentReaderCard = { type: 'blackwell', focusEvidenceId };
+        $('#readerDrawerTitle').textContent = 'Blackwell GB200 液冷异动 · 全幅精读与三路溯源';
+        $('#readerSourceTabBtn').textContent = '三路 Evidence 溯源';
+        renderReaderBody(focusEvidenceId ? 'source' : 'article');
+        openDrawer('readerDrawer');
+      }
+
+      function renderReaderBody(tab) {
+        $$('[data-reader-tab]').forEach(b => b.classList.toggle('active', b.dataset.readerTab === tab));
+        const body = $('#readerBody');
+        if (!currentReaderCard) return;
+
+        if (currentReaderCard.type === 'blackwell') {
+          if (tab === 'article') {
+            const d = bwData[state.bwWindow];
+            body.innerHTML = `
+              <div class="badge-group">
+                <span class="tag-pill accent">AI 算力 · 跨源共振</span>
+                <span class="tag-pill amber">时间窗：${state.bwWindow}</span>
+              </div>
+              <p style="margin:0;font-size:13.5px;line-height:1.68;color:var(--text-main);">${d.summary}</p>
+              <div class="source-quote-card">
+                <div class="source-quote-head"><span class="source-quote-author">核心判断</span><span class="mono">置信度 88%</span></div>
+                <div class="source-quote-body">芯片封装（CoWoS）本身交付稳定，本轮延迟纯粹集中在机柜级液冷快接头（UQD）高密压测公差。二供备选阀件验证已达 68%，建议密切关注本周末 72h 热循环结果。</div>
+              </div>
+              <div class="source-quote-card">
+                <div class="source-quote-head"><span class="source-quote-author">行动建议</span><span>已同步研究 Bot</span></div>
+                <div class="source-quote-body">若你的算力采购或推理集群排期落在 Q4 末，建议向 ODM 确认备选阀件批次编号，预留 2–3 周过渡缓冲。</div>
+              </div>
+            `;
+          } else {
+            body.innerHTML = Object.entries(bwEvidence).map(([eid, ev]) => `
+              <div class="source-quote-card ${currentReaderCard.focusEvidenceId === eid ? 'highlighted' : ''}">
+                <div class="source-quote-head">
+                  <span class="source-quote-author">${ev.title}</span>
+                  <span class="tag-pill">${ev.sourceType}</span>
+                </div>
+                ${ev.quotes.map(q => `
+                  <div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border-subtle);">
+                    <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:2px;"><strong style="color:var(--text-main);">${q.author}</strong> · ${q.time}</div>
+                    <div class="source-quote-body">${q.text}</div>
+                  </div>
+                `).join('')}
+              </div>
+            `).join('');
+          }
+          return;
+        }
+
+        const card = currentReaderCard.card;
+        const vIdx = state.cardViewMode[card.id] || 0;
+        if (tab === 'article') {
+          body.innerHTML = `
+            <div class="badge-group">
+              <span class="tag-pill info">${card.sourceLabel}</span>
+              <span class="tag-pill">Agent 图解 · ${card.viewTitles[vIdx]}</span>
+            </div>
+            <div class="feed-svg-well">${card.renderSvg(vIdx)}</div>
+            ${card.fullArticle.map(p => `<p style="margin:0;font-size:13.5px;line-height:1.7;color:var(--text-main);">${p}</p>`).join('')}
+          `;
+        } else {
+          body.innerHTML = `
+            <div style="font-size:12px;color:var(--text-muted);">以下为 Agent 提炼所依据的脱敏原始记录，已默认收纳在此抽屉中，不污染首页仪表盘：</div>
+            ${card.sourceQuotes.map(q => `
+              <div class="source-quote-card">
+                <div class="source-quote-head">
+                  <span class="source-quote-author">${q.author}</span>
+                  <span class="mono">${q.time}</span>
+                </div>
+                <div class="source-quote-body">${q.text}</div>
+              </div>
+            `).join('')}
+          `;
+        }
+      }
+
+      /* =====================================================================
+         8. Design Annotations (5 Non-Overlapping Hotspot Callouts)
+         ===================================================================== */
+      function renderAnnotations() {
+        const layer = $('#annotationsLayer');
+        const svg = $('#annotationsSvg');
+        const container = $('#annotationsContainer');
+
+        $$('.hotspot-focus').forEach(el => el.classList.remove('hotspot-focus'));
+        if (!state.annotationsOn) {
+          layer.classList.remove('active');
+          svg.innerHTML = '';
+          container.innerHTML = '';
+          return;
+        }
+
+        layer.classList.add('active');
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+
+        const targets = [
+          {
+            num: 1,
+            el: $('#sidebar'),
+            pinPos: (r) => ({ x: Math.min(r.right, 56), y: 215 }),
+            bubblePos: (r, bwCardRect) => ({ x: 74, y: Math.min(vh - 115, (bwCardRect ? bwCardRect.bottom - 145 : 460)) }),
+            title: '极窄侧栏 · 默认收起',
+            desc: '初始收起为 56px 极窄轨，把宽屏留给首页仪表盘；一键展开直达渠道与记忆库。'
+          },
+          {
+            num: 2,
+            el: $('#blackwellCard'),
+            pinPos: (r) => ({ x: r.left + r.width * 0.48, y: Math.max(82, r.top + 205) }),
+            bubblePos: (r) => ({ x: Math.max(336, r.left + r.width * 0.34), y: Math.min(vh - 115, r.bottom - 118) }),
+            title: 'Blackwell 交互式带图大卡',
+            desc: '继承 R2-B 带图美感并升级为 24h/7d/30d 活趋势 + 供应链链路图，底部三路 Evidence 溯源。'
+          },
+          {
+            num: 3,
+            el: $('#watchdogCard'),
+            pinPos: (r) => ({ x: r.left + 64, y: Math.max(82, r.top + 108) }),
+            bubblePos: (r) => ({ x: Math.max(78, r.left - 266), y: Math.max(66, r.top + 8) }),
+            title: 'Watchdog 值守脉搏仪表卡',
+            desc: '4 群健康灯 + SLA 脉搏环消灭报警长文；点红灯原地展开结构化草稿，一键结单归绿。'
+          },
+          {
+            num: 4,
+            el: $('#card-rust-pool') || $('.feed-card'),
+            pinPos: (r) => ({ x: r.left + r.width * 0.5, y: Math.min(vh - 34, r.top + 48) }),
+            bubblePos: (r) => ({ x: Math.max(78, Math.min(r.left + 44, vw - 266)), y: Math.min(vh - 108, Math.max(400, r.top + 82)) }),
+            title: '零原始群聊 + 双视角 Agent 图解',
+            desc: 'QQ 群先主题提炼再配图，原话收进溯源抽屉；每张卡均可点「换视角重绘」切 SVG。'
+          },
+          {
+            num: 5,
+            el: $('#vocabCard'),
+            pinPos: (r) => ({ x: r.left + r.width * 0.82, y: Math.min(vh - 60, r.top + 28) }),
+            bubblePos: (r) => ({ x: Math.max(78, vw - 264), y: Math.min(vh - 108, r.bottom - 16) }),
+            title: '原地微应用 + 可生长插槽',
+            desc: '背单词原地翻卡实时写回 memory/vocab.md；下方扩展插槽一句话动态生成新卡片。'
+          }
+        ];
+
+        const bwCardRect = $('#blackwellCard') ? $('#blackwellCard').getBoundingClientRect() : null;
+
+        // Resolve vertical collisions among bubbles cleanly
+        const placed = [];
+        let svgHtml = '';
+        let domHtml = '';
+
+        targets.forEach(t => {
+          if (!t.el || t.el.classList.contains('hidden')) return;
+          const r = t.el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) return;
+
+          const pin = t.pinPos(r);
+          let bp = t.bubblePos(r, bwCardRect);
+          const bw = 244, bh = 96;
+
+          // Keep strictly inside viewport
+          bp.x = Math.max(70, Math.min(bp.x, vw - bw - 14));
+          bp.y = Math.max(66, Math.min(bp.y, vh - bh - 14));
+
+          // Avoid overlapping any previously placed bubble
+          for (let tries = 0; tries < 6; tries++) {
+            const clash = placed.find(p =>
+              bp.x < p.x + bw + 10 && bp.x + bw + 10 > p.x &&
+              bp.y < p.y + bh + 10 && bp.y + bh + 10 > p.y
+            );
+            if (!clash) break;
+            bp.y = Math.min(vh - bh - 14, clash.y + bh + 12);
+            if (bp.y + bh > vh - 12) {
+              bp.y = Math.max(66, clash.y - bh - 12);
+            }
+          }
+
+          placed.push({ x: bp.x, y: bp.y });
+
+          // Leader line from pin to nearest bubble edge
+          const targetX = bp.x + (pin.x > bp.x + bw ? bw : (pin.x < bp.x ? 0 : bw / 2));
+          const targetY = bp.y + (pin.y > bp.y + bh ? bh : (pin.y < bp.y ? 0 : bh / 2));
+
+          svgHtml += `
+            <line x1="${pin.x}" y1="${pin.y}" x2="${targetX}" y2="${targetY}" stroke="var(--accent-main)" stroke-width="1.8" stroke-dasharray="4 3"/>
+          `;
+          domHtml += `
+            <div class="anno-pin" style="left:${pin.x}px;top:${pin.y}px;">${t.num}</div>
+            <div class="anno-bubble" style="left:${bp.x}px;top:${bp.y}px;">
+              <div class="anno-bubble-head">
+                <span class="anno-num">${t.num}</span>
+                <span class="anno-bubble-title">${t.title}</span>
+              </div>
+              <p class="anno-bubble-desc">${t.desc}</p>
+            </div>
+          `;
+        });
+
+        svg.innerHTML = svgHtml;
+        container.innerHTML = domHtml;
+      }
+
+      /* =====================================================================
+         9. Wire Global Events
+         ===================================================================== */
+      // Sidebar toggle (default collapsed)
+      function toggleSidebar(force) {
+        state.sidebarOpen = typeof force === 'boolean' ? force : !state.sidebarOpen;
+        $('#appShell').classList.toggle('sidebar-open', state.sidebarOpen);
+        $('#sidebarToggleBtn').setAttribute('aria-expanded', String(state.sidebarOpen));
+        if (state.annotationsOn) setTimeout(renderAnnotations, 240);
+      }
+      $('#sidebarToggleBtn').addEventListener('click', () => toggleSidebar());
+
+      // Theme toggle
+      function toggleTheme() {
+        state.theme = state.theme === 'light' ? 'dark' : 'light';
+        document.documentElement.setAttribute('data-theme', state.theme);
+        $('#sidebarThemeLabel').textContent = state.theme === 'light' ? '切换夜墨模式' : '切换昼纸模式';
+        $('#themeIconSun').innerHTML = state.theme === 'light'
+          ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>'
+          : '<circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>';
+        showToast(state.theme === 'dark' ? '已切换至夜墨模式 (#1c1916)' : '已切换至昼纸模式 (#ece8df)');
+      }
+      $('#themeToggleBtn').addEventListener('click', toggleTheme);
+      $('#sidebarThemeBtn').addEventListener('click', toggleTheme);
+
+      // Topic Filters
+      $$('.filter-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTopic = btn.dataset.topic;
+          $$('.filter-pill').forEach(b => {
+            const active = b === btn;
+            b.classList.toggle('active', active);
+            b.setAttribute('aria-selected', String(active));
+          });
+          renderFeedGrid();
+        });
+      });
+
+      // FTS5 Search
+      const searchInput = $('#ftsSearchInput');
+      searchInput.addEventListener('input', () => {
+        state.searchQuery = searchInput.value;
+        $('#searchWrap').classList.toggle('has-value', state.searchQuery.length > 0);
+        renderFeedGrid();
+      });
+      $('#searchClearBtn').addEventListener('click', () => {
+        searchInput.value = '';
+        state.searchQuery = '';
+        $('#searchWrap').classList.remove('has-value');
+        renderFeedGrid();
+      });
+      $('#searchBannerReset').addEventListener('click', () => {
+        searchInput.value = '';
+        state.searchQuery = '';
+        state.activeTopic = 'all';
+        $('#searchWrap').classList.remove('has-value');
+        $$('.filter-pill').forEach(b => b.classList.toggle('active', b.dataset.topic === 'all'));
+        renderFeedGrid();
+      });
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          searchInput.focus();
+        }
+        if (e.key === 'Escape') {
+          closeAllDrawers();
+          $('#onboardingModal').classList.remove('open');
+        }
+      });
+
+      // Blackwell Time Window & Evidence & Full-Read
+      $$('#bwWindowSeg .seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.bwWindow = btn.dataset.window;
+          $$('#bwWindowSeg .seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+          renderBlackwell();
+        });
+      });
+      $$('[data-evidence]').forEach(btn => {
+        btn.addEventListener('click', () => openBlackwellReader(btn.dataset.evidence));
+      });
+      $('#bwReadFullBtn').addEventListener('click', () => openBlackwellReader(null));
+      $('#bwAskBotBtn').addEventListener('click', () => {
+        openDrawer('botDrawer');
+        switchBotTab('chat');
+        $('#botContextLabel').textContent = `当前挂载上下文：Blackwell 液冷异动 (${state.bwWindow})`;
+        appendBotMessage('bot', `已挂载 Blackwell GB200 (${state.bwWindow}) 全部 3 路 Evidence。你需要重点看快接头返工率，还是备选阀件时间表？`);
+      });
+
+      // Watchdog Group Clicks & Close Panel
+      $$('.group-light-btn').forEach(btn => {
+        btn.addEventListener('click', () => openWatchdogGroup(btn.dataset.group));
+      });
+      $('#wdClosePanelBtn').addEventListener('click', () => {
+        $('#wdHandlingPanel').classList.remove('open');
+        state.wdSelectedGroup = null;
+        $$('.group-light-btn').forEach(b => b.classList.remove('selected'));
+      });
+      $('#wdOpenChannelBtn').addEventListener('click', () => openDrawer('channelsDrawer'));
+
+      // Vocab Flashcard Interactions
+      $('#flashcardStage').addEventListener('click', () => {
+        state.vocabFlipped = !state.vocabFlipped;
+        renderVocabCard();
+      });
+      $$('.vocab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const rating = btn.dataset.rate;
+          const item = vocabWords[state.vocabIndex % vocabWords.length];
+          const now = new Date().toTimeString().slice(0, 5);
+          state.vocabLog.push(`- ${now} | ${item.word.padEnd(10, ' ')} | ${rating} | ${item.meaning.slice(0, 16)}`);
+          state.vocabDoneCount = Math.min(15, state.vocabDoneCount + 1);
+          state.vocabIndex = (state.vocabIndex + 1) % vocabWords.length;
+          state.vocabFlipped = false;
+          renderVocabCard();
+          renderMemoryViews();
+          showToast(`「${item.word}」已记为「${rating}」，写回 memory/vocab.md`);
+        });
+      });
+
+      // Design Annotations Toggle
+      $('#annotationsToggleBtn').addEventListener('click', () => {
+        state.annotationsOn = !state.annotationsOn;
+        const btn = $('#annotationsToggleBtn');
+        btn.classList.toggle('active-accent', state.annotationsOn);
+        btn.setAttribute('aria-pressed', String(state.annotationsOn));
+        renderAnnotations();
+      });
+      window.addEventListener('resize', () => {
+        if (state.annotationsOn) renderAnnotations();
+      });
+      window.addEventListener('scroll', () => {
+        if (state.annotationsOn) renderAnnotations();
+      }, { passive: true });
+
+      // Drawers Triggers
+      $('#openBotDrawerBtn').addEventListener('click', () => {
+        openDrawer('botDrawer');
+        switchBotTab('chat');
+      });
+      $('#navMemoryBtn').addEventListener('click', () => {
+        openDrawer('botDrawer');
+        switchBotTab('profile');
+      });
+      $('#navChannelsBtn').addEventListener('click', () => openDrawer('channelsDrawer'));
+      $('#drawerBackdrop').addEventListener('click', closeAllDrawers);
+      $$('[data-close-drawer]').forEach(btn => btn.addEventListener('click', closeAllDrawers));
+
+      $$('[data-bot-tab]').forEach(btn => {
+        btn.addEventListener('click', () => switchBotTab(btn.dataset.botTab));
+      });
+      $$('[data-reader-tab]').forEach(btn => {
+        btn.addEventListener('click', () => renderReaderBody(btn.dataset.readerTab));
+      });
+      $('#readerAskBotBtn').addEventListener('click', () => {
+        const title = $('#readerDrawerTitle').textContent;
+        openDrawer('botDrawer');
+        switchBotTab('chat');
+        $('#botContextLabel').textContent = `当前挂载上下文：${title}`;
+        appendBotMessage('bot', `已携带《${title}》进入研究对话，请直接输入你的追问。`);
+      });
+
+      // Bot Chat Interactions
+      function handleBotPrompt(promptText) {
+        appendBotMessage('user', promptText);
+        let reply = '已结合今日 5 组本地精编情报交叉检索：Blackwell 液冷快接头二供验证进度 68%，SQLite 3.48 WAL 并发读写 +66%，Rust 撮合群达成「热路径定长槽位」共识，K8s 502 根因确认并可立即预防。';
+        if (promptText.includes('偏好') || promptText.includes('PROFILE')) {
+          state.profileLines.push(`- [Bot 写入] 长期高优追踪：${promptText.slice(0, 26)}`);
+          renderMemoryViews();
+          reply = '已将这条高优偏好写入 memory/PROFILE.md，明天晨间精编会优先前置相关工程复盘并自动绘制故障拓扑图。';
+        } else if (promptText.includes('分歧')) {
+          reply = '核验结果：SemiAnalysis 与硬件供应链群 (987****21) 在「UQD 快接头返工、非芯片良率问题」上高度一致；唯一分歧是恢复周期——群内一线 ODM 更乐观（预计 72h 压测后两周补平），研报给出了更保守的 3–4 周交付缓冲。';
+        } else if (promptText.includes('Top 3') || promptText.includes('3 件事')) {
+          reply = '今日建议立即跟进 Top 3：\n1. 点击首页 Watchdog 脉搏红灯，发送已拟好的华东 504 客户安抚草稿并结单；\n2. 核对自家 Ingress upstream keepalive 是否小于业务 Pod 空闲超时（建议 55s < 65s）；\n3. 持续关注 Blackwell 二供阀件周末压测结论。';
+        }
+        setTimeout(() => appendBotMessage('bot', reply), 180);
+      }
+
+      $$('.quick-prompt-chip').forEach(btn => {
+        btn.addEventListener('click', () => handleBotPrompt(btn.dataset.prompt));
+      });
+      $('#botChatForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const input = $('#botChatInput');
+        const val = input.value.trim();
+        if (!val) return;
+        input.value = '';
+        handleBotPrompt(val);
+      });
+      $('#botResetContextBtn').addEventListener('click', () => {
+        $('#botContextLabel').textContent = '当前挂载上下文：今日全部 5 条精编情报 + Watchdog 状态';
+        showToast('已重置研究 Bot 上下文');
+      });
+
+      // Channels Probe Buttons
+      $('#runLlbotProbeBtn').addEventListener('click', () => {
+        const log = $('#llbotProbeLog');
+        log.textContent = '正在探测 http://127.0.0.1:3000 ...';
+        setTimeout(() => {
+          log.innerHTML = `<span style="color:var(--status-success);font-weight:600;">[OK 18ms]</span> LLBot v4.2 心跳正常 · 已校验 4 群只读监听（987****21, 814****62, 612****08, 445****73）· 事件流延迟 42ms`;
+          showToast('LLBot Probe 通过');
+        }, 220);
+      });
+      $('#runRssProbeBtn').addEventListener('click', () => {
+        const log = $('#rssProbeLog');
+        log.textContent = '正在执行 RSS Dry-Run 抓取与配图校验 ...';
+        setTimeout(() => {
+          log.innerHTML = `<span style="color:var(--status-success);font-weight:600;">[OK 340ms]</span> 12/12 源 Dry-Run 解析成功 · 命中 4 篇无图博文 · 全部生成双视角内联 SVG · 0 解析错误`;
+          showToast('RSS Dry-Run 通过');
+        }, 240);
+      });
+      $('#runPushTestBtn').addEventListener('click', () => {
+        const log = $('#pushTestLog');
+        log.textContent = '正在经 SecretStore 签发测试通知 ...';
+        setTimeout(() => {
+          log.innerHTML = `<span style="color:var(--status-success);font-weight:600;">[已双路送达]</span> SMTP TLS 250 OK → ops-client@demo.local · QQ 值守回执已达 987****21（耗时 1.1s）`;
+          showToast('测试通知已通过邮件与 QQ 双路送达');
+        }, 260);
+      });
+
+      // Two-Stage Onboarding Modal
+      function updateOnboardingStage(stage) {
+        state.obStage = stage;
+        $('#obStage1').classList.toggle('hidden', stage !== 1);
+        $('#obStage2').classList.toggle('hidden', stage !== 2);
+        $('#obPrevBtn').classList.toggle('hidden', stage !== 2);
+        $('#obNextBtn').classList.toggle('hidden', stage !== 1);
+        $('#obFinishBtn').classList.toggle('hidden', stage !== 2);
+        $('#obStep1Pill').className = stage === 1 ? 'step-pill active' : 'step-pill done';
+        $('#obStep2Pill').className = stage === 2 ? 'step-pill active' : 'step-pill';
+        $('#obFootHint').textContent = stage === 1 ? '步骤 1 / 2 · 预计耗时 30 秒' : '步骤 2 / 2 · 凭据全程本地 SecretStore 加密';
+      }
+
+      function openOnboarding() {
+        updateOnboardingStage(1);
+        $('#onboardingModal').classList.add('open');
+      }
+
+      $('#onboardingTopBtn').addEventListener('click', openOnboarding);
+      $('#navOnboardingBtn').addEventListener('click', openOnboarding);
+      $('#closeOnboardingBtn').addEventListener('click', () => $('#onboardingModal').classList.remove('open'));
+      $('#onboardingModal').addEventListener('click', (e) => {
+        if (e.target === $('#onboardingModal')) $('#onboardingModal').classList.remove('open');
+      });
+      $$('.ob-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+          const t = opt.dataset.obTopic;
+          if (state.selectedObTopics.has(t)) {
+            state.selectedObTopics.delete(t);
+            opt.classList.remove('selected');
+          } else {
+            state.selectedObTopics.add(t);
+            opt.classList.add('selected');
+          }
+        });
+      });
+      $('#obNextBtn').addEventListener('click', () => updateOnboardingStage(2));
+      $('#obPrevBtn').addEventListener('click', () => updateOnboardingStage(1));
+      $('#obFinishBtn').addEventListener('click', () => {
+        state.profileLines.push(`- [两段开箱已确认] 已选 ${state.selectedObTopics.size} 项核心主题 · 双通道值守开启`);
+        renderMemoryViews();
+        $('#onboardingModal').classList.remove('open');
+        showToast('两段开箱完成 · 偏好与值守策略已同步');
+      });
+
+      /* =====================================================================
+         10. Initial Render
+         ===================================================================== */
+      renderBlackwell();
+      renderWatchdogRadar();
+      renderVocabCard();
+      renderFeedGrid();
+      renderMemoryViews();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,4806 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cosmos · 现代报纸阅读节奏 × 交互式仪表盘（R3-C 融合定稿候选）</title>
+<style>
+  /* ==========================================================================
+     Cosmos R3-C · nbook 纸墨明暗不变量 + 暖纸精装编辑部 × 现代仪表盘
+     核心不变量：
+     1. --bg-panel 严格亮于 --bg-main（昼夜皆然：纸浮于桌）
+     2. --bg-input 不暗于 --bg-panel（输入框抬起，绝不挖成黑洞）
+     3. 深林墨绿负责编辑部秩序与稳态，现代蓝负责交互焦点，琥珀只作克制值守提示
+     ========================================================================== */
+  :root {
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", "Noto Sans", system-ui, sans-serif;
+    --font-display: Georgia, "FZXiaoBiaoSong-B05", "FZShuSong-Z01", "Noto Serif CJK SC", "Source Han Serif SC", "Songti SC", "SimSun", serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+
+    /* 昼 · 暖灰桌面 + 象牙白暖纸 */
+    --bg-main: #ece8df;
+    --bg-panel: #fffcf5;
+    --bg-sidebar: #f4f0e8;
+    --bg-subtle: #f5f1e8;
+    --bg-input: #fffcf5;
+    --bg-hover: #e7e2d8;
+    --bg-active: #e2dcd0;
+
+    --text-main: #1f1c17;
+    --text-secondary: #534e46;
+    --text-muted: #6f695e;
+    --text-inverse: #fffcf5;
+
+    --border-color: #ddd6c9;
+    --border-strong: #c4bcae;
+    --divider: rgba(31, 28, 23, 0.09);
+    --page-rule: rgba(31, 28, 23, 0.16);
+
+    /* 编辑部温润深林墨绿 + 现代蓝克制点缀 */
+    --editorial-green: #1d5c42;
+    --editorial-green-bg: rgba(29, 92, 66, 0.09);
+    --editorial-green-border: rgba(29, 92, 66, 0.25);
+
+    --accent-main: #076ce1;
+    --accent-bg: rgba(7, 108, 225, 0.09);
+    --accent-border: rgba(7, 108, 225, 0.28);
+    --accent-text: #0b5ac4;
+
+    --status-success: #237332;
+    --status-success-bg: rgba(35, 115, 50, 0.10);
+    --status-success-border: rgba(35, 115, 50, 0.25);
+
+    --status-warning: #9a5b13;
+    --status-warning-bg: rgba(154, 91, 19, 0.10);
+    --status-warning-border: rgba(154, 91, 19, 0.28);
+
+    --status-danger: #bd372d;
+    --status-danger-bg: rgba(189, 55, 45, 0.09);
+    --status-danger-border: rgba(189, 55, 45, 0.26);
+
+    --status-info: #0c6e90;
+    --status-info-bg: rgba(12, 110, 144, 0.10);
+
+    --shadow-card: 0 1px 2px rgba(59, 52, 43, 0.07), 0 6px 20px -8px rgba(59, 52, 43, 0.09);
+    --shadow-popover: 0 0 0 1px rgba(59, 52, 43, 0.10), 0 10px 30px -6px rgba(59, 52, 43, 0.18);
+    --shadow-modal: 0 0 0 1px rgba(59, 52, 43, 0.12), 0 28px 72px rgba(59, 52, 43, 0.26);
+    --scrim: rgba(31, 28, 23, 0.28);
+
+    /* SVG 图表语义色 */
+    --svg-canvas: #faf6ed;
+    --svg-node: #fffcf5;
+    --svg-grid: #e3dccf;
+    --svg-ink: #24201a;
+    --svg-sub: #645e54;
+    --svg-line-a: #1d5c42;
+    --svg-line-b: #076ce1;
+    --svg-warn: #b86c14;
+    --svg-danger: #c0342a;
+
+    --rail-w: 54px;
+    --rail-expanded-w: 228px;
+    --topbar-h: 56px;
+    --radius-card: 12px;
+    --radius-sm: 7px;
+    --radius-pill: 999px;
+  }
+
+  :root[data-theme="dark"] {
+    /* 夜 · 暖黑桌面 + 暖纸面板（严格维持纸比桌亮、输入框不暗于面板） */
+    --bg-main: #201d1a;
+    --bg-panel: #2d2925;
+    --bg-sidebar: #272420;
+    --bg-subtle: #332e29;
+    --bg-input: #383129;
+    --bg-hover: #3a3530;
+    --bg-active: #443e38;
+
+    --text-main: #efe9df;
+    --text-secondary: #c7bfb2;
+    --text-muted: #a69f92;
+    --text-inverse: #201d1a;
+
+    --border-color: #3f3a34;
+    --border-strong: #534c44;
+    --divider: rgba(239, 233, 223, 0.09);
+    --page-rule: rgba(239, 233, 223, 0.16);
+
+    --editorial-green: #4cc38a;
+    --editorial-green-bg: rgba(76, 195, 138, 0.13);
+    --editorial-green-border: rgba(76, 195, 138, 0.30);
+
+    --accent-main: #0a84ff;
+    --accent-bg: rgba(10, 132, 255, 0.15);
+    --accent-border: rgba(10, 132, 255, 0.36);
+    --accent-text: #66b5ff;
+
+    --status-success: #34d369;
+    --status-success-bg: rgba(52, 211, 105, 0.13);
+    --status-success-border: rgba(52, 211, 105, 0.30);
+
+    --status-warning: #f5a524;
+    --status-warning-bg: rgba(245, 165, 36, 0.13);
+    --status-warning-border: rgba(245, 165, 36, 0.32);
+
+    --status-danger: #f98375;
+    --status-danger-bg: rgba(249, 131, 117, 0.13);
+    --status-danger-border: rgba(249, 131, 117, 0.30);
+
+    --status-info: #64d2ff;
+    --status-info-bg: rgba(100, 210, 255, 0.13);
+
+    --shadow-card: 0 0 0 1px rgba(239, 233, 223, 0.06), 0 8px 24px -8px rgba(0, 0, 0, 0.45);
+    --shadow-popover: 0 0 0 1px rgba(239, 233, 223, 0.10), 0 14px 36px rgba(0, 0, 0, 0.56);
+    --shadow-modal: 0 0 0 1px rgba(239, 233, 223, 0.13), 0 32px 84px rgba(0, 0, 0, 0.72);
+    --scrim: rgba(0, 0, 0, 0.45);
+
+    --svg-canvas: #25211d;
+    --svg-node: #312c27;
+    --svg-grid: #3e3832;
+    --svg-ink: #efe9df;
+    --svg-sub: #b7afa2;
+    --svg-line-a: #4cc38a;
+    --svg-line-b: #5eb0ff;
+    --svg-warn: #f5a524;
+    --svg-danger: #f98375;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  button, input, textarea {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+  }
+
+  button:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent-main);
+    outline-offset: 2px;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .serif {
+    font-family: var(--font-display);
+  }
+
+  /* ==========================================================================
+     App Shell：默认收起极窄侧栏 + 主区
+     ========================================================================== */
+  .app-shell {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+    position: relative;
+  }
+
+  /* 左侧导航栏（默认 54px 收起，点击展开 228px） */
+  .rail {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--rail-w);
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 10px 8px 14px;
+    z-index: 40;
+    transition: width 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease;
+    overflow: hidden;
+  }
+
+  .app-shell.sidebar-open .rail {
+    width: var(--rail-expanded-w);
+    box-shadow: var(--shadow-popover);
+  }
+
+  .rail-top, .rail-bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rail-brand {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 7px;
+    margin-bottom: 6px;
+    border-radius: var(--radius-sm);
+    white-space: nowrap;
+  }
+
+  .rail-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background: var(--editorial-green);
+    color: var(--text-inverse);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+    letter-spacing: -0.02em;
+  }
+
+  .rail-brand-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease;
+  }
+
+  .app-shell.sidebar-open .rail-brand-text {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .rail-brand-name {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 15px;
+    color: var(--text-main);
+  }
+
+  .rail-brand-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .rail-group-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    padding: 10px 10px 4px;
+    white-space: nowrap;
+    opacity: 0;
+    height: 0;
+    overflow: hidden;
+    transition: opacity 120ms ease, height 140ms ease;
+  }
+
+  .app-shell.sidebar-open .rail-group-label {
+    opacity: 1;
+    height: 28px;
+  }
+
+  .rail-item {
+    height: 36px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 0 10px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition: background 120ms ease, color 120ms ease;
+    position: relative;
+  }
+
+  .rail-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+  }
+
+  .rail-item.is-active {
+    background: var(--editorial-green-bg);
+    color: var(--editorial-green);
+    font-weight: 600;
+  }
+
+  .rail-item svg {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+  }
+
+  .rail-label {
+    font-size: 13.5px;
+    opacity: 0;
+    transition: opacity 130ms ease;
+  }
+
+  .app-shell.sidebar-open .rail-label {
+    opacity: 1;
+  }
+
+  .rail-badge {
+    margin-left: auto;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    opacity: 0;
+    transition: opacity 130ms ease;
+  }
+
+  .app-shell.sidebar-open .rail-badge {
+    opacity: 1;
+  }
+
+  .rail-dot {
+    position: absolute;
+    top: 8px;
+    left: 24px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--status-warning);
+  }
+
+  .app-shell.sidebar-open .rail-dot {
+    display: none;
+  }
+
+  .rail-divider {
+    height: 1px;
+    background: var(--divider);
+    margin: 6px 6px;
+  }
+
+  /* 窄屏侧栏展开遮罩 */
+  .sidebar-scrim {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: var(--scrim);
+    z-index: 35;
+  }
+
+  @media (max-width: 1119px) {
+    .app-shell.sidebar-open .sidebar-scrim {
+      display: block;
+    }
+  }
+
+  /* 主工作画布 */
+  .main-frame {
+    flex: 1;
+    min-width: 0;
+    margin-left: var(--rail-w);
+    display: flex;
+    flex-direction: column;
+    transition: margin-left 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  @media (min-width: 1120px) {
+    .app-shell.sidebar-open .main-frame {
+      margin-left: var(--rail-expanded-w);
+    }
+  }
+
+  /* ==========================================================================
+     极简顶栏（报头气质 + FTS5 快搜 + 关键功能按钮）
+     ========================================================================== */
+  .topbar {
+    position: sticky;
+    top: 0;
+    height: var(--topbar-h);
+    background: color-mix(in srgb, var(--bg-sidebar) 88%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 0 22px;
+    z-index: 30;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    border: 1px solid transparent;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+  }
+
+  .icon-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+    border-color: var(--border-color);
+  }
+
+  .masthead {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: nowrap;
+  }
+
+  .masthead-title {
+    font-family: var(--font-display);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    color: var(--text-main);
+  }
+
+  .masthead-edition {
+    font-size: 12px;
+    color: var(--text-muted);
+    padding-left: 10px;
+    border-left: 1px solid var(--border-strong);
+  }
+
+  /* 中段 FTS5 全局快搜 */
+  .search-wrap {
+    flex: 1;
+    max-width: 410px;
+    min-width: 180px;
+    position: relative;
+  }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 34px;
+    padding: 0 11px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    transition: border-color 120ms ease, box-shadow 120ms ease;
+  }
+
+  .search-box:focus-within {
+    border-color: var(--accent-main);
+    box-shadow: 0 0 0 3px var(--accent-bg);
+  }
+
+  .search-box svg {
+    width: 15px;
+    height: 15px;
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  .search-input {
+    flex: 1;
+    min-width: 0;
+    border: none;
+    background: transparent;
+    outline: none;
+    font-size: 13px;
+    color: var(--text-main);
+  }
+
+  .search-input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .search-kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 1px 5px;
+    flex-shrink: 0;
+  }
+
+  .search-dropdown {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: var(--shadow-popover);
+    padding: 6px;
+    z-index: 60;
+    max-height: 340px;
+    overflow-y: auto;
+  }
+
+  .search-dropdown.is-open {
+    display: block;
+  }
+
+  .search-hit {
+    width: 100%;
+    text-align: left;
+    padding: 8px 10px;
+    border-radius: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .search-hit:hover {
+    background: var(--bg-hover);
+  }
+
+  .search-hit-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .search-hit-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+
+  .search-hit-kind {
+    font-size: 11px;
+    color: var(--editorial-green);
+    background: var(--editorial-green-bg);
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    flex-shrink: 0;
+  }
+
+  .search-hit-desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* 顶栏右侧动作区 */
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .top-btn {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-main);
+    font-size: 12.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .top-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  .top-btn svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+
+  .top-btn.is-active {
+    background: var(--editorial-green);
+    border-color: var(--editorial-green);
+    color: var(--text-inverse);
+  }
+
+  .top-btn-primary {
+    background: var(--accent-main);
+    border-color: var(--accent-main);
+    color: #ffffff;
+  }
+
+  .top-btn-primary:hover {
+    background: var(--accent-text);
+    border-color: var(--accent-text);
+    color: #ffffff;
+  }
+
+  /* ==========================================================================
+     内容画布（三段黄金节奏）
+     ========================================================================== */
+  .canvas {
+    width: 100%;
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 20px 24px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+  }
+
+  /* 报刊风格段落分栏头 */
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+
+  .section-title {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-main);
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .section-rule {
+    flex: 1;
+    height: 1px;
+    background: var(--page-rule);
+    min-width: 24px;
+  }
+
+  .section-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* 统一暖纸卡片 */
+  .paper-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    min-width: 0;
+  }
+
+  /* ==========================================================================
+     第一段：头条大画布 (68%) × 今日脉搏 (32%)
+     ========================================================================== */
+  .hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 68fr) minmax(0, 32fr);
+    gap: 18px;
+    align-items: stretch;
+  }
+
+  /* 左 68%：头条交互简报大卡 */
+  .hero-card {
+    padding: 22px 24px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .hero-kicker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--editorial-green);
+    font-weight: 600;
+  }
+
+  .hero-kicker-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--editorial-green);
+  }
+
+  .hero-time {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .hero-headline {
+    font-family: var(--font-display);
+    font-size: 25px;
+    line-height: 1.28;
+    font-weight: 700;
+    margin: 0;
+    color: var(--text-main);
+    letter-spacing: -0.01em;
+  }
+
+  .hero-deck {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.62;
+    color: var(--text-secondary);
+  }
+
+  /* 交互大画幅 SVG 面板 */
+  .hero-visual-box {
+    background: var(--svg-canvas);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 12px 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .hero-visual-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .hero-visual-caption {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-main);
+  }
+
+  .hero-node-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .node-pill {
+    font-size: 11.5px;
+    padding: 2px 9px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    transition: all 120ms ease;
+  }
+
+  .node-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--text-main);
+  }
+
+  .node-pill.is-active {
+    background: var(--editorial-green);
+    border-color: var(--editorial-green);
+    color: var(--text-inverse);
+  }
+
+  .hero-svg-wrap {
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .hero-svg-wrap svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .hero-svg-note {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed var(--border-color);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .hero-svg-note strong {
+    color: var(--text-main);
+  }
+
+  /* 头条三维 Tab */
+  .hero-tabs-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border-bottom: 1px solid var(--divider);
+    padding-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tab-group {
+    display: inline-flex;
+    gap: 4px;
+    background: var(--bg-subtle);
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+  }
+
+  .tab-btn {
+    padding: 4px 12px;
+    border-radius: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    transition: all 120ms ease;
+  }
+
+  .tab-btn:hover {
+    color: var(--text-main);
+  }
+
+  .tab-btn.is-active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .hero-tab-body {
+    font-size: 13.5px;
+    line-height: 1.62;
+    color: var(--text-secondary);
+    min-height: 76px;
+  }
+
+  .fact-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .fact-item {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 9px 11px;
+  }
+
+  .fact-label {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-bottom: 3px;
+  }
+
+  .fact-val {
+    font-size: 13px;
+    color: var(--text-main);
+    font-weight: 600;
+    line-height: 1.45;
+  }
+
+  .debate-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .debate-col {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+
+  .debate-head {
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .debate-head.is-bull { color: var(--editorial-green); }
+  .debate-head.is-bear { color: var(--status-warning); }
+
+  /* 头条底栏：3 宿主溯源 + 全幅精读 */
+  .hero-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--divider);
+    flex-wrap: wrap;
+    margin-top: auto;
+  }
+
+  .evidence-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .evidence-prefix {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-right: 2px;
+  }
+
+  .evidence-btn {
+    font-size: 12px;
+    padding: 4px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 120ms ease;
+  }
+
+  .evidence-btn:hover {
+    border-color: var(--accent-main);
+    color: var(--accent-text);
+    background: var(--accent-bg);
+  }
+
+  .link-btn {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent-text);
+    padding: 5px 10px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: background 120ms ease;
+  }
+
+  .link-btn:hover {
+    background: var(--accent-bg);
+  }
+
+  /* 右 32%：今日脉搏整合轻卡 */
+  .pulse-card {
+    padding: 18px 18px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .pulse-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .pulse-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .pulse-stamp {
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  /* 头条右翼静默 Watchdog 值守条 + 原地折叠处理卡 */
+  .watchdog-box {
+    border: 1px solid var(--border-color);
+    border-left: 3px solid var(--status-warning);
+    border-radius: 9px;
+    background: var(--bg-subtle);
+    transition: border-color 180ms ease, background 180ms ease;
+    overflow: hidden;
+  }
+
+  .watchdog-box.is-resolved {
+    border-left-color: var(--editorial-green);
+  }
+
+  .watchdog-strip {
+    width: 100%;
+    text-align: left;
+    padding: 10px 12px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    transition: background 120ms ease;
+  }
+
+  .watchdog-strip:hover {
+    background: var(--bg-hover);
+  }
+
+  .watchdog-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .wd-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-top: 6px;
+    flex-shrink: 0;
+    background: var(--status-warning);
+  }
+
+  .watchdog-box.is-resolved .wd-dot {
+    background: var(--editorial-green);
+  }
+
+  .wd-main {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-main);
+    line-height: 1.4;
+  }
+
+  .wd-sub {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  .wd-action-tag {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-pill);
+    padding: 2px 8px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .watchdog-panel {
+    display: none;
+    padding: 0 12px 12px;
+    border-top: 1px dashed var(--border-color);
+    background: var(--bg-panel);
+  }
+
+  .watchdog-box.is-open .watchdog-panel {
+    display: block;
+  }
+
+  .wd-meta-line {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    padding: 9px 0 6px;
+  }
+
+  .wd-summary {
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--text-main);
+    background: var(--bg-subtle);
+    border-radius: 7px;
+    padding: 8px 10px;
+    margin-bottom: 9px;
+    border: 1px solid var(--border-color);
+  }
+
+  .wd-draft-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--editorial-green);
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .wd-draft {
+    width: 100%;
+    min-height: 82px;
+    resize: vertical;
+    border-radius: 7px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    padding: 8px 10px;
+    font-size: 12.5px;
+    line-height: 1.52;
+    color: var(--text-main);
+  }
+
+  .wd-btn-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 9px;
+  }
+
+  .btn-sm {
+    min-height: 30px;
+    padding: 4px 11px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--border-color);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: all 120ms ease;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 0 4px;
+    color: var(--text-main);
+  }
+
+  .btn-sm:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  .btn-sm-green {
+    background: var(--editorial-green);
+    border-color: var(--editorial-green);
+    color: var(--text-inverse);
+  }
+
+  .btn-sm-green:hover {
+    filter: brightness(1.06);
+    background: var(--editorial-green);
+    border-color: var(--editorial-green);
+  }
+
+  .btn-sm-blue {
+    background: var(--accent-main);
+    border-color: var(--accent-main);
+    color: #fff;
+  }
+
+  .btn-sm-blue:hover {
+    background: var(--accent-text);
+    border-color: var(--accent-text);
+  }
+
+  /* 今日脉搏中段：微型指标环 */
+  .pulse-rings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ring-tile {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    padding: 12px 11px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .ring-svg {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+  }
+
+  .ring-info {
+    min-width: 0;
+  }
+
+  .ring-num {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text-main);
+    line-height: 1.2;
+  }
+
+  .ring-label {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* 今日脉搏底段：队列概览 + 专注状态 + 快捷晨会按钮 */
+  .pulse-digest-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+  }
+
+  .pulse-digest-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+  }
+
+  .pulse-digest-row strong {
+    color: var(--text-main);
+    font-weight: 600;
+  }
+
+  .pulse-focus-box {
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--divider);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .focus-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .focus-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--editorial-green);
+    font-weight: 600;
+  }
+
+  .focus-pill::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--editorial-green);
+  }
+
+  .standup-cta {
+    width: 100%;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-bg);
+    color: var(--accent-text);
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: all 140ms ease;
+  }
+
+  .standup-cta:hover {
+    background: var(--accent-main);
+    border-color: var(--accent-main);
+    color: #fff;
+  }
+
+  /* ==========================================================================
+     第二段：每日互动微应用展架（横向可扩展 3 列）
+     ========================================================================== */
+  .shelf-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    align-items: stretch;
+  }
+
+  .micro-card {
+    padding: 16px 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .micro-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .micro-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .micro-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    margin: 0;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .sandbox-tag {
+    font-size: 10.5px;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    color: var(--text-muted);
+    flex-shrink: 0;
+  }
+
+  /* 卡 1：背单词安全 HTML 翻卡模块 */
+  .vocab-progress-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  .progress-track {
+    width: 100%;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--bg-hover);
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--editorial-green);
+    border-radius: 99px;
+    transition: width 200ms ease;
+  }
+
+  .flashcard {
+    background: var(--svg-canvas);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    padding: 14px 14px 12px;
+    min-height: 138px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: border-color 140ms ease, background 140ms ease;
+    text-align: left;
+    width: 100%;
+  }
+
+  .flashcard:hover {
+    border-color: var(--editorial-green-border);
+  }
+
+  .flashcard.is-flipped {
+    background: var(--bg-subtle);
+    border-color: var(--editorial-green-border);
+  }
+
+  .fc-word-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .fc-word {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--text-main);
+  }
+
+  .fc-ipa {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .fc-meaning {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--editorial-green);
+    margin-bottom: 4px;
+  }
+
+  .fc-sentence {
+    font-size: 12.5px;
+    line-height: 1.52;
+    color: var(--text-secondary);
+    margin: 6px 0 0;
+  }
+
+  .fc-hint {
+    font-size: 11px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+
+  .vocab-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 7px;
+    margin-top: auto;
+  }
+
+  .vocab-btn {
+    height: 31px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid var(--border-color);
+    background: var(--bg-subtle);
+    color: var(--text-main);
+    transition: all 120ms ease;
+  }
+
+  .vocab-btn:hover { background: var(--bg-hover); }
+  .vocab-btn.know {
+    background: var(--editorial-green-bg);
+    border-color: var(--editorial-green-border);
+    color: var(--editorial-green);
+  }
+  .vocab-btn.know:hover {
+    background: var(--editorial-green);
+    color: var(--text-inverse);
+  }
+  .vocab-btn.vague {
+    color: var(--status-warning);
+  }
+  .vocab-btn.forget {
+    color: var(--status-danger);
+  }
+
+  /* 卡 2：每日行业指标快检 */
+  .indicator-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+  }
+
+  .ind-row {
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    overflow: hidden;
+  }
+
+  .ind-main {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .ind-check {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--editorial-green);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .ind-toggle {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .ind-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ind-delta {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  .ind-delta.up {
+    background: var(--status-warning-bg);
+    color: var(--status-warning);
+  }
+
+  .ind-delta.good {
+    background: var(--editorial-green-bg);
+    color: var(--editorial-green);
+  }
+
+  .ind-delta.cool {
+    background: var(--accent-bg);
+    color: var(--accent-text);
+  }
+
+  .ind-note {
+    display: none;
+    padding: 0 10px 9px 33px;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+  }
+
+  .ind-row.is-open .ind-note {
+    display: block;
+  }
+
+  .micro-foot {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 6px;
+    border-top: 1px solid var(--divider);
+  }
+
+  /* 卡 3：一句话新增每日微应用 */
+  .add-micro-card {
+    border-style: dashed;
+    border-color: var(--border-strong);
+    background: color-mix(in srgb, var(--bg-panel) 72%, var(--bg-subtle));
+  }
+
+  .preset-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .preset-chip {
+    font-size: 12px;
+    padding: 5px 9px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    transition: all 120ms ease;
+  }
+
+  .preset-chip:hover {
+    border-color: var(--editorial-green);
+    color: var(--editorial-green);
+    background: var(--editorial-green-bg);
+  }
+
+  .add-micro-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: auto;
+  }
+
+  .add-micro-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 7px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    font-size: 12.5px;
+    color: var(--text-main);
+  }
+
+  /* 动态插入的微应用内部样式 */
+  .pomo-display {
+    font-family: var(--font-mono);
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--editorial-green);
+    text-align: center;
+    padding: 12px 0;
+    background: var(--svg-canvas);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+  }
+
+  .custom-check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    padding: 6px 8px;
+    border-radius: 6px;
+    background: var(--bg-subtle);
+  }
+
+  /* ==========================================================================
+     第三段：Agent 视觉重排 · 工程博客与群聊主题精选（2 列大留白精装流）
+     ========================================================================== */
+  .filter-pills {
+    display: inline-flex;
+    gap: 6px;
+  }
+
+  .filter-pill {
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-color);
+    background: var(--bg-panel);
+    color: var(--text-secondary);
+    transition: all 120ms ease;
+  }
+
+  .filter-pill:hover {
+    border-color: var(--border-strong);
+    color: var(--text-main);
+  }
+
+  .filter-pill.is-active {
+    background: var(--text-main);
+    border-color: var(--text-main);
+    color: var(--text-inverse);
+  }
+
+  .editorial-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .article-card {
+    padding: 20px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+
+  .article-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .article-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .source-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    color: var(--text-secondary);
+  }
+
+  .source-pill.is-group {
+    background: var(--editorial-green-bg);
+    border-color: var(--editorial-green-border);
+    color: var(--editorial-green);
+  }
+
+  /* Agent 图解 / 30 秒要点 视图切换器 */
+  .view-switch {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 7px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    gap: 2px;
+  }
+
+  .view-btn {
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 3px 9px;
+    border-radius: 5px;
+    color: var(--text-secondary);
+    transition: all 120ms ease;
+  }
+
+  .view-btn.is-active {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  .article-title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    line-height: 1.34;
+    font-weight: 700;
+    margin: 0;
+    color: var(--text-main);
+  }
+
+  .article-stage {
+    background: var(--svg-canvas);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 12px;
+    min-height: 236px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .article-stage svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .stage-caption {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px dashed var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .summary-view {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    padding: 4px 4px;
+  }
+
+  .article-card.mode-summary .diagram-view {
+    display: none;
+  }
+
+  .article-card.mode-summary .summary-view {
+    display: flex;
+  }
+
+  .summary-points {
+    margin: 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 13.5px;
+    line-height: 1.56;
+    color: var(--text-main);
+  }
+
+  .summary-takeaway {
+    font-size: 12.5px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    background: var(--editorial-green-bg);
+    border: 1px solid var(--editorial-green-border);
+    color: var(--editorial-green);
+    font-weight: 500;
+  }
+
+  .article-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--divider);
+    margin-top: auto;
+    flex-wrap: wrap;
+  }
+
+  .pref-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .pref-btn {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    transition: all 120ms ease;
+  }
+
+  .pref-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--text-main);
+  }
+
+  .pref-btn.is-liked {
+    background: var(--editorial-green-bg);
+    border-color: var(--editorial-green-border);
+    color: var(--editorial-green);
+    font-weight: 600;
+  }
+
+  .pref-btn.is-muted {
+    background: var(--status-warning-bg);
+    border-color: var(--status-warning-border);
+    color: var(--status-warning);
+    font-weight: 600;
+  }
+
+  .article-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .trace-btn {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--editorial-green-border);
+    background: var(--editorial-green-bg);
+    color: var(--editorial-green);
+    transition: all 120ms ease;
+  }
+
+  .trace-btn:hover {
+    background: var(--editorial-green);
+    color: var(--text-inverse);
+  }
+
+  /* ==========================================================================
+     右侧滑出抽屉（研究 Bot & memory/ | 渠道与通知配置）
+     ========================================================================== */
+  .drawer-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: var(--scrim);
+    z-index: 70;
+  }
+
+  .drawer-backdrop.is-open {
+    display: block;
+  }
+
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(460px, 94vw);
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border-color);
+    box-shadow: var(--shadow-modal);
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .drawer.is-open {
+    transform: translateX(0);
+  }
+
+  .drawer-head {
+    padding: 16px 20px 14px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .drawer-title {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .drawer-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--divider);
+    background: var(--bg-subtle);
+  }
+
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .chat-msg {
+    padding: 11px 13px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.58;
+  }
+
+  .chat-msg.bot {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    color: var(--text-main);
+  }
+
+  .chat-msg.user {
+    background: var(--accent-bg);
+    border: 1px solid var(--accent-border);
+    color: var(--text-main);
+    align-self: flex-end;
+    max-width: 88%;
+  }
+
+  .chat-quick-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 20px 10px;
+  }
+
+  .chat-foot {
+    padding: 12px 20px 16px;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    gap: 8px;
+  }
+
+  .chat-input {
+    flex: 1;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-input);
+    padding: 0 11px;
+    font-size: 13px;
+  }
+
+  .memory-block {
+    background: var(--svg-canvas);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    padding: 12px 14px;
+  }
+
+  .memory-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--editorial-green);
+  }
+
+  .memory-pre {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* 渠道配置抽屉组件 */
+  .secret-banner {
+    background: var(--editorial-green-bg);
+    border: 1px solid var(--editorial-green-border);
+    border-radius: 9px;
+    padding: 10px 12px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--editorial-green);
+  }
+
+  .config-card {
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 13px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .config-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .config-card-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--text-main);
+  }
+
+  .probe-output {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.5;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 7px;
+    padding: 8px 10px;
+    color: var(--text-secondary);
+  }
+
+  /* ==========================================================================
+     通用模态框（两段式开箱 / 精读 / 原群溯源 / 证据溯源）
+     ========================================================================== */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: var(--scrim);
+    z-index: 90;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .modal-overlay.is-open {
+    display: flex;
+  }
+
+  .modal-card {
+    width: min(680px, 95vw);
+    max-height: 86vh;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: var(--shadow-modal);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .modal-head {
+    padding: 16px 22px 14px;
+    border-bottom: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .modal-title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  .modal-body {
+    padding: 18px 22px 22px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .modal-foot {
+    padding: 13px 22px;
+    border-top: 1px solid var(--border-color);
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  /* 两段式开箱步骤条 */
+  .step-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .step-pill {
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-subtle);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .step-pill.is-active {
+    border-color: var(--editorial-green);
+    background: var(--editorial-green-bg);
+  }
+
+  .step-num {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-strong);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .step-pill.is-active .step-num {
+    background: var(--editorial-green);
+    border-color: var(--editorial-green);
+    color: var(--text-inverse);
+  }
+
+  .chip-select-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .select-chip {
+    padding: 6px 12px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-color);
+    background: var(--bg-subtle);
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    transition: all 120ms ease;
+  }
+
+  .select-chip.is-selected {
+    background: var(--editorial-green-bg);
+    border-color: var(--editorial-green);
+    color: var(--editorial-green);
+    font-weight: 600;
+  }
+
+  /* 原群讨论溯源条目（仅收纳在弹层，首页零聊天碎片） */
+  .raw-msg-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .raw-msg-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-color);
+  }
+
+  .raw-msg-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .raw-msg-speaker {
+    font-weight: 600;
+    color: var(--text-main);
+  }
+
+  .raw-msg-text {
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+  }
+
+  /* ==========================================================================
+     评审设计标注层（5 枚无遮挡热点气泡：文档流锚定 + 专属呼吸带，零正文遮挡）
+     ========================================================================== */
+  body.annotations-on .canvas {
+    padding-top: 102px;
+  }
+
+  body.annotations-on #sec-microapps,
+  body.annotations-on #sec-editorial {
+    padding-top: 84px;
+  }
+
+  .anno-layer {
+    display: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 0;
+    overflow: visible;
+    pointer-events: none;
+    z-index: 65;
+  }
+
+  body.annotations-on .anno-layer {
+    display: block;
+  }
+
+  .anno-banner {
+    position: fixed;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--text-main);
+    color: var(--text-inverse);
+    padding: 7px 14px;
+    border-radius: var(--radius-pill);
+    font-size: 12px;
+    font-weight: 500;
+    box-shadow: var(--shadow-popover);
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 68;
+  }
+
+  .anno-banner button {
+    color: var(--text-inverse);
+    text-decoration: underline;
+    font-size: 12px;
+  }
+
+  .anno-card {
+    position: absolute;
+    width: 276px;
+    background: var(--bg-panel);
+    border: 1.5px solid var(--editorial-green);
+    border-radius: 10px;
+    padding: 8px 11px;
+    box-shadow: var(--shadow-popover);
+    pointer-events: auto;
+    display: flex;
+    gap: 9px;
+    align-items: flex-start;
+  }
+
+  .anno-card::after {
+    content: "";
+    position: absolute;
+    width: 9px;
+    height: 9px;
+    background: var(--bg-panel);
+    border-right: 1.5px solid var(--editorial-green);
+    border-bottom: 1.5px solid var(--editorial-green);
+  }
+
+  .anno-card.ptr-left::after {
+    left: -6px;
+    top: 16px;
+    transform: rotate(135deg);
+  }
+
+  .anno-card.ptr-down::after {
+    left: 26px;
+    bottom: -6px;
+    transform: rotate(45deg);
+  }
+
+  .anno-num {
+    width: 21px;
+    height: 21px;
+    border-radius: 50%;
+    background: var(--editorial-green);
+    color: var(--text-inverse);
+    font-size: 11.5px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .anno-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    line-height: 1.3;
+    margin-bottom: 2px;
+  }
+
+  .anno-desc {
+    font-size: 11.5px;
+    line-height: 1.42;
+    color: var(--text-secondary);
+  }
+
+  body.annotations-on [data-anno-zone] {
+    outline: 2px dashed var(--editorial-green-border);
+    outline-offset: 3px;
+  }
+
+  /* 轻提示 Toast */
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 22px;
+    background: var(--text-main);
+    color: var(--text-inverse);
+    padding: 9px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    box-shadow: var(--shadow-popover);
+    z-index: 110;
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity 160ms ease, transform 160ms ease;
+  }
+
+  .toast.is-visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* ==========================================================================
+     响应式适配（确保 1180x800 与更窄视口均零溢出、高可读）
+     ========================================================================== */
+  @media (max-width: 1220px) {
+    .canvas {
+      padding: 18px 18px 42px;
+      gap: 22px;
+    }
+    .hero-grid {
+      grid-template-columns: minmax(0, 64fr) minmax(0, 36fr);
+      gap: 15px;
+    }
+    .hero-headline {
+      font-size: 22px;
+    }
+    .fact-list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .topbar {
+      padding: 0 16px;
+      gap: 10px;
+    }
+    .masthead-edition {
+      display: none;
+    }
+    .anno-card {
+      width: 224px;
+    }
+  }
+
+  @media (max-width: 980px) {
+    .hero-grid,
+    .shelf-grid,
+    .editorial-grid {
+      grid-template-columns: 1fr;
+    }
+    .fact-list {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell" id="appShell">
+  <!-- 窄屏侧栏遮罩 -->
+  <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+  <!-- 左侧极窄导航栏（默认收起，点击一键展开） -->
+  <aside class="rail" id="railNav" data-anno-zone="1" aria-label="主导航">
+    <div class="rail-top">
+      <div class="rail-brand">
+        <span class="rail-mark">C</span>
+        <div class="rail-brand-text">
+          <span class="rail-brand-name">Cosmos</span>
+          <span class="rail-brand-sub">个人晨报与情报桌</span>
+        </div>
+      </div>
+
+      <div class="rail-group-label">工作台视图</div>
+
+      <button class="rail-item is-active" data-nav="overview" title="今日总览">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="2.5" y="3" width="6.5" height="6.5" rx="1.5" />
+          <rect x="11" y="3" width="6.5" height="4" rx="1.5" />
+          <rect x="11" y="9" width="6.5" height="8" rx="1.5" />
+          <rect x="2.5" y="11.5" width="6.5" height="5.5" rx="1.5" />
+        </svg>
+        <span class="rail-label">今日总览</span>
+        <span class="rail-badge">晨报</span>
+      </button>
+
+      <button class="rail-item" data-nav="microapps" title="每日微应用展架">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h9A1.5 1.5 0 0 1 16 5.5v9a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 14.5v-9Z" />
+          <path d="M7.5 8.5h5M7.5 11.8h3.2" stroke-linecap="round" />
+        </svg>
+        <span class="rail-label">每日微应用</span>
+        <span class="rail-badge" id="railMicroCount">2</span>
+      </button>
+
+      <button class="rail-item" data-nav="editorial" title="工程博客与群聊精选">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M3.5 4.5h13v11a1.5 1.5 0 0 1-1.5 1.5h-10a1.5 1.5 0 0 1-1.5-1.5v-11Z" />
+          <path d="M6.5 8h7M6.5 11h7M6.5 14h4" stroke-linecap="round" />
+        </svg>
+        <span class="rail-label">精编图文流</span>
+        <span class="rail-badge">4 篇</span>
+      </button>
+
+      <div class="rail-divider"></div>
+      <div class="rail-group-label">通道与引导</div>
+
+      <button class="rail-item" id="railChannelsBtn" title="渠道与通知配置">
+        <span class="rail-dot" id="railWatchdogDot"></span>
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M10 3.2a4.8 4.8 0 0 1 4.8 4.8v2.6l1.2 1.8a.7.7 0 0 1-.58 1.1H4.58a.7.7 0 0 1-.58-1.1l1.2-1.8V8A4.8 4.8 0 0 1 10 3.2Z" />
+          <path d="M8.3 15.8a1.9 1.9 0 0 0 3.4 0" stroke-linecap="round" />
+        </svg>
+        <span class="rail-label">渠道与通知</span>
+        <span class="rail-badge">4 群</span>
+      </button>
+
+      <button class="rail-item" id="railOnboardingBtn" title="两段式极速开箱">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M10 2.8 16.5 6.2v7.6L10 17.2 3.5 13.8V6.2L10 2.8Z" />
+          <path d="M10 10v7.2M16.5 6.2 10 10 3.5 6.2" />
+        </svg>
+        <span class="rail-label">两段式开箱</span>
+        <span class="rail-badge">引导</span>
+      </button>
+
+      <button class="rail-item" id="railMemoryBtn" title="本地 memory/ 文件">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path d="M4.5 3.5h7.8l3.2 3.2v9.8a1 1 0 0 1-1 1h-10a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z" />
+          <path d="M12 3.5V7h3.5M7 10.5h6M7 13.5h4.2" stroke-linecap="round" />
+        </svg>
+        <span class="rail-label">memory/ 记忆</span>
+        <span class="rail-badge">2 份</span>
+      </button>
+    </div>
+
+    <div class="rail-bottom">
+      <button class="rail-item" id="railCollapseBtn" title="展开/收起侧栏">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="3" y="3.5" width="14" height="13" rx="2" />
+          <path d="M7.5 3.5v13" />
+        </svg>
+        <span class="rail-label">收起侧栏</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- 主内容区 -->
+  <div class="main-frame">
+    <!-- 极简顶栏 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="sidebarToggleBtn" title="展开/收起左侧侧栏" aria-label="展开或收起左侧侧栏">
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M3.5 5.5h13M3.5 10h13M3.5 14.5h13" stroke-linecap="round" />
+          </svg>
+        </button>
+        <div class="masthead">
+          <span class="masthead-title">Cosmos</span>
+          <span class="masthead-edition">2026年12月16日 · 星期三 · 晨报第 042 期</span>
+        </div>
+      </div>
+
+      <!-- 中段 FTS5 全局快搜 -->
+      <div class="search-wrap">
+        <div class="search-box">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="9" cy="9" r="5.5" />
+            <path d="m13.3 13.3 3.2 3.2" stroke-linecap="round" />
+          </svg>
+          <input class="search-input" id="ftsInput" type="search" placeholder="FTS5 快搜：液冷、SQLite、Rust 内存池、502、背单词…" autocomplete="off" />
+          <span class="search-kbd">⌘K</span>
+        </div>
+        <div class="search-dropdown" id="searchDropdown" role="listbox"></div>
+      </div>
+
+      <!-- 右侧控制栏 -->
+      <div class="topbar-right">
+        <button class="top-btn" id="annoToggleBtn" type="button">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="10" cy="10" r="7" />
+            <path d="M10 9v4.2M10 6.4h.01" stroke-linecap="round" />
+          </svg>
+          <span>设计标注 (5)</span>
+        </button>
+
+        <button class="top-btn" id="openOnboardingBtn" type="button">
+          <span>两段开箱</span>
+        </button>
+
+        <button class="top-btn" id="themeToggleBtn" type="button" title="切换昼/夜模式">
+          <svg id="themeIconSun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="10" cy="10" r="3.6" />
+            <path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4" stroke-linecap="round" />
+          </svg>
+          <span id="themeToggleLabel">夜读</span>
+        </button>
+
+        <button class="top-btn top-btn-primary" id="openBotBtn" type="button">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M4.5 5.5A2 2 0 0 1 6.5 3.5h7a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H9l-3.2 2.7a.5.5 0 0 1-.8-.4v-2.3H6.5a2 2 0 0 1-2-2v-6Z" />
+          </svg>
+          <span>研究 Bot</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 三段黄金节奏主内容画布 -->
+    <main class="canvas">
+      <!-- ================================================================
+           第一段：头条大画布 (68%) × 今日脉搏 (32%)
+           ================================================================ -->
+      <section id="sec-overview">
+        <div class="hero-grid">
+          <!-- 左 68%：头条交互简报大卡 -->
+          <article class="paper-card hero-card" id="heroCard" data-anno-zone="3">
+            <div class="hero-kicker-row">
+              <span class="hero-kicker">
+                <span class="hero-kicker-dot"></span>
+                今日头条精编 · 硬科技供应链
+              </span>
+              <span class="hero-time mono">08:30 交叉印证 3 源 · 置信度 94%</span>
+            </div>
+
+            <h1 class="hero-headline">Blackwell 液冷快接头交期再度拉长，上游阀门良率爬坡成 Q4 机柜交付核心拐点</h1>
+            <p class="hero-deck">
+              过去 48 小时财报纪要、上游组件报价单与采购通道交叉信号显示，GB200/GB300 NVL72 整机柜交付节奏正从「GPU 产能瓶颈」切换为「液冷快接头（UQD）与歧管测试产能瓶颈」，头部二供认证窗口已提前至明年 1 月中旬。
+            </p>
+
+            <!-- 大画幅交互式内联 SVG 走势与传导链路图 -->
+            <div class="hero-visual-box">
+              <div class="hero-visual-head">
+                <span class="hero-visual-caption">Agent 交互简图 · 交期与良率走势 × 三阶供应链传导</span>
+                <div class="hero-node-pills" role="tablist" aria-label="选择关键节点">
+                  <button class="node-pill" data-node="q2" type="button">Q2 冷板认证</button>
+                  <button class="node-pill is-active" data-node="q3" type="button">Q3 快接头缺口</button>
+                  <button class="node-pill" data-node="q4" type="button">Q4 交付拐点</button>
+                </div>
+              </div>
+
+              <div class="hero-svg-wrap">
+                <svg id="heroSvg" viewBox="0 0 740 248" role="img" aria-label="Blackwell 液冷供应链交期走势与三阶传导链路图">
+                  <!-- 左画布：交期与良率双曲线 -->
+                  <rect x="6" y="6" width="406" height="236" rx="8" fill="var(--svg-node)" stroke="var(--border-color)" stroke-width="1" />
+                  <text x="22" y="28" fill="var(--svg-ink)" font-size="12" font-weight="700">UQD 快接头交期（周）与冷板良率（%）</text>
+                  <text x="22" y="44" fill="var(--svg-sub)" font-size="10.5">绿线：冷板良率稳步抬升 · 琥珀线：快接头交期 Q3 异常跃升</text>
+
+                  <!-- 网格线 -->
+                  <line x1="48" y1="74" x2="390" y2="74" stroke="var(--svg-grid)" stroke-dasharray="3 3" />
+                  <line x1="48" y1="116" x2="390" y2="116" stroke="var(--svg-grid)" stroke-dasharray="3 3" />
+                  <line x1="48" y1="158" x2="390" y2="158" stroke="var(--svg-grid)" stroke-dasharray="3 3" />
+                  <line x1="48" y1="200" x2="390" y2="200" stroke="var(--border-color)" />
+
+                  <!-- Y 轴刻度 -->
+                  <text x="20" y="78" fill="var(--svg-sub)" font-size="10">16w</text>
+                  <text x="20" y="120" fill="var(--svg-sub)" font-size="10">11w</text>
+                  <text x="24" y="162" fill="var(--svg-sub)" font-size="10">6w</text>
+                  <text x="24" y="203" fill="var(--svg-sub)" font-size="10">2w</text>
+
+                  <!-- 良率阴影区 + 曲线 -->
+                  <path d="M 64 170 C 120 160, 155 144, 190 134 C 235 120, 275 108, 314 98 L 372 88 L 372 200 L 64 200 Z"
+                        fill="var(--editorial-green-bg)" />
+                  <path d="M 64 170 C 120 160, 155 144, 190 134 C 235 120, 275 108, 314 98 L 372 88"
+                        fill="none" stroke="var(--svg-line-a)" stroke-width="2.4" stroke-linecap="round" />
+
+                  <!-- 交期异常跳变曲线 -->
+                  <path d="M 64 162 C 110 158, 150 148, 190 138 C 232 124, 265 86, 294 84 C 326 83, 348 112, 372 124"
+                        fill="none" stroke="var(--svg-warn)" stroke-width="2.6" stroke-linecap="round" />
+
+                  <!-- 选中高亮竖线（由 JS 同步移动） -->
+                  <line id="heroGuideLine" x1="294" y1="74" x2="294" y2="200" stroke="var(--svg-warn)" stroke-width="1.2" stroke-dasharray="4 3" />
+
+                  <!-- 三个可点击节点 -->
+                  <g class="svg-node-trigger" data-node="q2" style="cursor:pointer;">
+                    <circle cx="190" cy="138" r="11" fill="transparent" />
+                    <circle id="dot-q2" cx="190" cy="138" r="5" fill="var(--svg-node)" stroke="var(--svg-line-b)" stroke-width="2.2" />
+                    <text x="190" y="218" text-anchor="middle" fill="var(--svg-sub)" font-size="10.5">26 Q2</text>
+                  </g>
+                  <g class="svg-node-trigger" data-node="q3" style="cursor:pointer;">
+                    <circle cx="294" cy="84" r="13" fill="transparent" />
+                    <circle id="ring-q3" cx="294" cy="84" r="9.5" fill="var(--status-warning-bg)" stroke="var(--svg-warn)" stroke-width="1.2" />
+                    <circle id="dot-q3" cx="294" cy="84" r="5.2" fill="var(--svg-warn)" stroke="var(--svg-node)" stroke-width="1.8" />
+                    <text x="294" y="218" text-anchor="middle" fill="var(--svg-ink)" font-size="10.5" font-weight="700">26 Q3</text>
+                  </g>
+                  <g class="svg-node-trigger" data-node="q4" style="cursor:pointer;">
+                    <circle cx="372" cy="124" r="11" fill="transparent" />
+                    <circle id="dot-q4" cx="372" cy="124" r="5" fill="var(--svg-node)" stroke="var(--svg-warn)" stroke-width="2.2" />
+                    <text x="372" y="218" text-anchor="middle" fill="var(--svg-sub)" font-size="10.5">26 Q4E</text>
+                  </g>
+                  <text x="64" y="218" text-anchor="middle" fill="var(--svg-sub)" font-size="10.5">26 Q1</text>
+
+                  <!-- 图内浮标说明（与峰值点留足 14px 间距） -->
+                  <rect id="heroTagBg" x="212" y="49" width="144" height="21" rx="5" fill="var(--svg-node)" stroke="var(--svg-warn)" stroke-width="1" />
+                  <text id="heroTagText" x="284" y="63" text-anchor="middle" fill="var(--svg-warn)" font-size="10.5" font-weight="700">交期峰值 14.5 周 (+8.5w)</text>
+
+                  <!-- 右画布：三阶传导链路拓扑 -->
+                  <rect x="424" y="6" width="310" height="236" rx="8" fill="var(--svg-node)" stroke="var(--border-color)" stroke-width="1" />
+                  <text x="440" y="28" fill="var(--svg-ink)" font-size="12" font-weight="700">三阶供应链传导链路</text>
+                  <text x="440" y="44" fill="var(--svg-sub)" font-size="10.5">点击左侧节点可对照各阶段影响热区</text>
+
+                  <!-- 节点 1：上游核心件 -->
+                  <rect id="chain-1" x="440" y="58" width="278" height="46" rx="7" fill="var(--status-warning-bg)" stroke="var(--svg-warn)" stroke-width="1.3" />
+                  <text x="453" y="77" fill="var(--svg-ink)" font-size="11.5" font-weight="700">1. 上游快接头 / 密封阀（UQD）</text>
+                  <text x="453" y="94" fill="var(--svg-sub)" font-size="10.5">密封件良率波动 · 交期拉长至 14.5 周</text>
+                  <rect x="652" y="68" width="54" height="20" rx="10" fill="var(--svg-node)" stroke="var(--svg-warn)" stroke-width="1" />
+                  <text x="679" y="82" text-anchor="middle" fill="var(--svg-warn)" font-size="10" font-weight="700">瓶颈端</text>
+
+                  <!-- 箭头 1 -> 2 -->
+                  <line x1="579" y1="104" x2="579" y2="122" stroke="var(--svg-sub)" stroke-width="1.4" />
+                  <polygon points="574,119 584,119 579,125" fill="var(--svg-sub)" />
+
+                  <!-- 节点 2：中游机柜集成 -->
+                  <rect id="chain-2" x="440" y="126" width="278" height="44" rx="7" fill="var(--accent-bg)" stroke="var(--svg-line-b)" stroke-width="1.1" />
+                  <text x="453" y="145" fill="var(--svg-ink)" font-size="11.5" font-weight="700">2. 中游 NVL72 Manifold 歧管总成</text>
+                  <text x="453" y="161" fill="var(--svg-sub)" font-size="10.5">气密性复测耗时增加 · 整柜排期顺延 3 周</text>
+
+                  <!-- 箭头 2 -> 3 -->
+                  <line x1="579" y1="170" x2="579" y2="186" stroke="var(--svg-sub)" stroke-width="1.4" />
+                  <polygon points="574,183 584,183 579,189" fill="var(--svg-sub)" />
+
+                  <!-- 节点 3：下游云厂机房 -->
+                  <rect id="chain-3" x="440" y="190" width="278" height="40" rx="7" fill="var(--editorial-green-bg)" stroke="var(--svg-line-a)" stroke-width="1.1" />
+                  <text x="453" y="208" fill="var(--svg-ink)" font-size="11.5" font-weight="700">3. 下游云厂液冷机房与二供放量</text>
+                  <text x="453" y="222" fill="var(--svg-sub)" font-size="10.5">2027 Q1 备选阀门过测 · 毛利弹性向上游转移</text>
+                </svg>
+              </div>
+
+              <div class="hero-svg-note">
+                <span id="heroNodeSummary"><strong>Q3 快接头缺口：</strong>北美主力阀门厂 EPDM 密封圈返工导致单月出货缺口约 18%，推动整机柜测试位排队 21 天。</span>
+                <span class="mono" style="flex-shrink:0; color:var(--editorial-green);">可点击节点切换</span>
+              </div>
+            </div>
+
+            <!-- 交互 Tab：核心事实 / 影响拆解 / 多空分歧 -->
+            <div class="hero-tabs-bar">
+              <div class="tab-group" role="tablist" aria-label="头条解读维度">
+                <button class="tab-btn is-active" data-hero-tab="facts" type="button">核心事实</button>
+                <button class="tab-btn" data-hero-tab="impact" type="button">影响拆解</button>
+                <button class="tab-btn" data-hero-tab="debate" type="button">多空分歧</button>
+              </div>
+              <span style="font-size:12px; color:var(--text-muted);">Agent 已剔除重复转述 19 条</span>
+            </div>
+
+            <div class="hero-tab-body" id="heroTabBody">
+              <!-- 默认渲染核心事实 -->
+              <ul class="fact-list">
+                <li class="fact-item">
+                  <div class="fact-label">交期异动幅度</div>
+                  <div class="fact-val">UQD 现货交期由 6 周拉长至 14.5 周，现货溢价 22%</div>
+                </li>
+                <li class="fact-item">
+                  <div class="fact-label">二供替代窗口</div>
+                  <div class="fact-val">两家亚洲精密流体厂已入围小批量压测，预计 1 月中旬定标</div>
+                </li>
+                <li class="fact-item">
+                  <div class="fact-label">整柜节奏影响</div>
+                  <div class="fact-val">单季出货量未下修，但 12 月末交付将有 15% 顺延至 Q1 初</div>
+                </li>
+              </ul>
+            </div>
+
+            <!-- 底栏：3 个宿主 Evidence 溯源按钮 + 展开全幅精读 -->
+            <div class="hero-footer">
+              <div class="evidence-row">
+                <span class="evidence-prefix">信源溯源</span>
+                <button class="evidence-btn" data-evidence="ev-call" type="button">财报电话会纪要</button>
+                <button class="evidence-btn" data-evidence="ev-quote" type="button">上游组件报价单</button>
+                <button class="evidence-btn" data-evidence="ev-group" type="button">大厂采购群 642****08</button>
+              </div>
+              <button class="link-btn" id="openHeroReaderBtn" type="button">
+                <span>展开全幅精读</span>
+                <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M7.5 4.5 13 10l-5.5 5.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+          </article>
+
+          <!-- 右 32%：「今日脉搏」整合轻卡 -->
+          <aside class="paper-card pulse-card" id="pulseCard">
+            <div class="pulse-title-row">
+              <h2 class="pulse-title">今日脉搏</h2>
+              <span class="pulse-stamp mono">08:45 同步</span>
+            </div>
+
+            <!-- 头条右翼静默 Watchdog 值守条 + 原地折叠处理卡 -->
+            <div class="watchdog-box" id="watchdogBox" data-anno-zone="2">
+              <button class="watchdog-strip" id="watchdogToggleBtn" type="button" aria-expanded="false">
+                <div class="watchdog-left">
+                  <span class="wd-dot" id="wdDot"></span>
+                  <div>
+                    <div class="wd-main" id="wdMainText">客户运维群 · 1 条待响应（邮件已发）</div>
+                    <div class="wd-sub" id="wdSubText">其余 3 群静默 · 最近巡检 08:42</div>
+                  </div>
+                </div>
+                <span class="wd-action-tag" id="wdTagText">展开处理</span>
+              </button>
+
+              <!-- 原地平滑折叠处理区 -->
+              <div class="watchdog-panel" id="watchdogPanel">
+                <div class="wd-meta-line">
+                  <span class="mono">群 987****21 · ops-client@demo.local</span>
+                  <span>08:27 触发</span>
+                </div>
+                <div class="wd-summary">
+                  <strong>1 句提炼：</strong>生产网关 08:27 偶发连接池耗尽（504），客户运维询问是否立即滚动重启，或先扩容 <span class="mono">max_conns</span>。
+                </div>
+                <div class="wd-draft-label">
+                  <span>Agent 拟定回复草稿</span>
+                  <span style="font-weight:400; color:var(--text-muted);">基于上次排障记录</span>
+                </div>
+                <textarea class="wd-draft" id="wdDraftInput">收到，建议先不急着全量滚动重启（会打断长连接）。请先将网关 upstream max_conns 从 512 临调至 1024，并核对后端 Pod keepalive_timeout 是否高于 Ingress 65s；我 10 分钟后复核 504 监控曲线。</textarea>
+                <div class="wd-btn-row">
+                  <button class="btn-sm" id="wdCopyBtn" type="button" style="flex:1;">复制草稿</button>
+                  <button class="btn-sm btn-sm-green" id="wdResolveBtn" type="button" style="flex:1;">标记已处理</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 中段：微型指标环（今日采集 / 推荐命中） -->
+            <div class="pulse-rings">
+              <div class="ring-tile">
+                <svg class="ring-svg" viewBox="0 0 48 48" aria-hidden="true">
+                  <circle cx="24" cy="24" r="19" fill="none" stroke="var(--svg-grid)" stroke-width="4.5" />
+                  <circle cx="24" cy="24" r="19" fill="none" stroke="var(--editorial-green)" stroke-width="4.5"
+                          stroke-dasharray="109.8 119.4" stroke-linecap="round" transform="rotate(-90 24 24)" />
+                  <text x="24" y="27.5" text-anchor="middle" fill="var(--svg-ink)" font-size="11" font-weight="700">92%</text>
+                </svg>
+                <div class="ring-info">
+                  <div class="ring-num mono">148 → 12</div>
+                  <div class="ring-label">今日采集降噪</div>
+                </div>
+              </div>
+
+              <div class="ring-tile">
+                <svg class="ring-svg" viewBox="0 0 48 48" aria-hidden="true">
+                  <circle cx="24" cy="24" r="19" fill="none" stroke="var(--svg-grid)" stroke-width="4.5" />
+                  <circle cx="24" cy="24" r="19" fill="none" stroke="var(--accent-main)" stroke-width="4.5"
+                          stroke-dasharray="105.1 119.4" stroke-linecap="round" transform="rotate(-90 24 24)" />
+                  <text x="24" y="27.5" text-anchor="middle" fill="var(--svg-ink)" font-size="11" font-weight="700">88%</text>
+                </svg>
+                <div class="ring-info">
+                  <div class="ring-num mono" id="hitRateVal">88%</div>
+                  <div class="ring-label">推荐画像命中</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 精编构成速览 -->
+            <div class="pulse-digest-list">
+              <div class="pulse-digest-row">
+                <span>工程博客定制图解</span>
+                <strong class="mono">3 篇已排版</strong>
+              </div>
+              <div class="pulse-digest-row">
+                <span>群聊主题精编（零碎片）</span>
+                <strong class="mono">7 条 → 1 篇</strong>
+              </div>
+              <div class="pulse-digest-row">
+                <span>今日词汇复习进度</span>
+                <strong class="mono" id="pulseVocabCount">4 / 15 词</strong>
+              </div>
+            </div>
+
+            <!-- 通道与记忆快捷态 -->
+            <div class="pulse-digest-list">
+              <div class="pulse-digest-row">
+                <span>订阅通道健康</span>
+                <strong class="mono" style="color:var(--editorial-green);">28 RSS · 4 群</strong>
+              </div>
+              <div class="pulse-digest-row">
+                <span>本地记忆文件</span>
+                <button class="link-btn" id="pulseOpenMemoryBtn" type="button" style="padding:1px 6px; font-size:12px;">查看 memory/</button>
+              </div>
+            </div>
+
+            <!-- 底段：专注状态 + 晨会按钮 -->
+            <div class="pulse-focus-box">
+              <div class="focus-status">
+                <span class="focus-pill">深度专注中</span>
+                <span>非紧急消息已静默</span>
+              </div>
+              <button class="standup-cta" id="standupBotBtn" type="button">
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M10 3v14M3 10h14" stroke-linecap="round" />
+                </svg>
+                <span>让 Bot 梳理今日晨会要点</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           第二段：「每日互动微应用展架」（横向可扩展 3 卡）
+           ================================================================ -->
+      <section id="sec-microapps" data-anno-zone="4">
+        <div class="section-head">
+          <h2 class="section-title">每日互动微应用展架</h2>
+          <div class="section-rule"></div>
+          <div class="section-meta">
+            <span>本地安全 HTML 沙箱 · 自动写回 <span class="mono">memory/</span></span>
+          </div>
+        </div>
+
+        <div class="shelf-grid" id="microappShelf">
+          <!-- 卡 1：今日背单词 · 15 词 安全 HTML 翻卡模块 -->
+          <article class="paper-card micro-card" id="vocabCard">
+            <div class="micro-head">
+              <div class="micro-title-wrap">
+                <h3 class="micro-title">今日背单词 · 15 词</h3>
+                <span class="sandbox-tag">HTML 翻卡</span>
+              </div>
+              <span class="mono" style="font-size:11.5px; color:var(--editorial-green);" id="vocabSyncTag">vocab.md 已同步</span>
+            </div>
+
+            <div>
+              <div class="vocab-progress-row">
+                <span id="vocabProgressLabel">已完成 4 / 15 词</span>
+                <span class="mono" id="vocabStreakLabel">掌握率 75%</span>
+              </div>
+              <div class="progress-track" style="margin-top:5px;">
+                <div class="progress-fill" id="vocabProgressBar" style="width: 26.6%;"></div>
+              </div>
+            </div>
+
+            <button class="flashcard" id="flashcardBtn" type="button" aria-label="点击翻面查看单词释义">
+              <div id="fcFront">
+                <div class="fc-word-row">
+                  <span class="fc-word" id="fcWord">backpressure</span>
+                  <span class="fc-ipa mono" id="fcIpa">/ˈbækˌpreʃ.ər/</span>
+                </div>
+                <p class="fc-sentence" id="fcExample">
+                  “Proper backpressure keeps the ingestion queue bounded when downstream storage stalls.”
+                </p>
+                <div class="fc-hint">
+                  <span>工程高频 · 分布式系统</span>
+                  <span style="color:var(--accent-text); font-weight:600;">点击翻面看释义</span>
+                </div>
+              </div>
+
+              <div id="fcBack" style="display:none;">
+                <div class="fc-meaning" id="fcMeaning">n. 背压；反压（流控反馈机制）</div>
+                <p class="fc-sentence" id="fcTranslation">
+                  例句：当下游存储阻塞时，合理的背压机制能让写入队列保持在可控边界内。
+                </p>
+                <div class="fc-hint">
+                  <span id="fcCollocation">搭配：apply backpressure / backpressure signal</span>
+                  <span style="color:var(--editorial-green);">点击翻回正面</span>
+                </div>
+              </div>
+            </button>
+
+            <div class="vocab-actions">
+              <button class="vocab-btn forget" data-vocab-grade="forget" type="button">忘记</button>
+              <button class="vocab-btn vague" data-vocab-grade="vague" type="button">模糊</button>
+              <button class="vocab-btn know" data-vocab-grade="know" type="button">认识</button>
+            </div>
+          </article>
+
+          <!-- 卡 2：每日行业指标快检 安全 HTML 互动微卡 -->
+          <article class="paper-card micro-card" id="indicatorCard">
+            <div class="micro-head">
+              <div class="micro-title-wrap">
+                <h3 class="micro-title">每日行业指标快检</h3>
+                <span class="sandbox-tag">盯盘微卡</span>
+              </div>
+              <span class="mono" style="font-size:11.5px; color:var(--text-muted);" id="indCountLabel">关注 3 / 4</span>
+            </div>
+
+            <div class="indicator-list" id="indicatorList">
+              <div class="ind-row is-open" data-ind-id="uqd">
+                <div class="ind-main">
+                  <input class="ind-check" type="checkbox" checked aria-label="关注 UQD 快接头交期" />
+                  <button class="ind-toggle" type="button">
+                    <span class="ind-name">GB200 UQD 液冷快接头交期</span>
+                    <span class="ind-delta up mono">14.5w ↑</span>
+                  </button>
+                </div>
+                <div class="ind-note">速评：较上月拉长 3.2 周，二供测试通过前整柜交付仍受阀门制约。</div>
+              </div>
+
+              <div class="ind-row" data-ind-id="hbm">
+                <div class="ind-main">
+                  <input class="ind-check" type="checkbox" checked aria-label="关注 HBM3e 合约价" />
+                  <button class="ind-toggle" type="button">
+                    <span class="ind-name">HBM3e 12Hi 季度合约价</span>
+                    <span class="ind-delta up mono">+6.4%</span>
+                  </button>
+                </div>
+                <div class="ind-note">速评：高堆叠良率爬坡偏慢，Q1 报价上修幅度略高于买方预期。</div>
+              </div>
+
+              <div class="ind-row" data-ind-id="infer">
+                <div class="ind-main">
+                  <input class="ind-check" type="checkbox" checked aria-label="关注开源推理成本" />
+                  <button class="ind-toggle" type="button">
+                    <span class="ind-name">70B 模型百万 Token 推理成本</span>
+                    <span class="ind-delta good mono">-18% ↓</span>
+                  </button>
+                </div>
+                <div class="ind-note">速评：FP8 量化 + 投机解码落地，批量摘要与图解生成成本再下台阶。</div>
+              </div>
+
+              <div class="ind-row" data-ind-id="sqlite">
+                <div class="ind-main">
+                  <input class="ind-check" type="checkbox" aria-label="关注本地优先存储趋势" />
+                  <button class="ind-toggle" type="button">
+                    <span class="ind-name">SQLite WAL 本地检索基准</span>
+                    <span class="ind-delta cool mono">0.4ms P99</span>
+                  </button>
+                </div>
+                <div class="ind-note">速评：3.48 优化两阶段查询计划，桌面端百万文档全文检出几乎无感。</div>
+              </div>
+            </div>
+
+            <div class="micro-foot">
+              <span>点击条目展开速评 · 勾选写回偏好</span>
+              <span class="mono" style="color:var(--editorial-green);">实时</span>
+            </div>
+          </article>
+
+          <!-- 卡 3：+ 一句话新增每日微应用 -->
+          <article class="paper-card micro-card add-micro-card" id="addMicroCard">
+            <div class="micro-head">
+              <div class="micro-title-wrap">
+                <h3 class="micro-title">+ 一句话新增每日微应用</h3>
+              </div>
+              <span class="sandbox-tag">即时生成</span>
+            </div>
+
+            <p style="margin:0; font-size:12.5px; line-height:1.55; color:var(--text-secondary);">
+              说一句你想在每天晨报顺手完成的小互动，Agent 生成离线安全 HTML 微卡并挂到本展架。
+            </p>
+
+            <div class="preset-chips">
+              <button class="preset-chip" data-preset="pomodoro" type="button">+ 番茄专注 25m 计时器</button>
+              <button class="preset-chip" data-preset="arxiv" type="button">+ 今日论文 3 问自测</button>
+              <button class="preset-chip" data-preset="gpu" type="button">+ 算力租赁比价快卡</button>
+            </div>
+
+            <form class="add-micro-form" id="addMicroForm">
+              <input class="add-micro-input" id="addMicroInput" type="text" placeholder="例如：每日 3 条代码评审自查清单…" />
+              <button class="btn-sm btn-sm-green" type="submit" style="height:34px;">生成并插入展架</button>
+            </form>
+          </article>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           第三段：「Agent 视觉重排 · 工程博客与群聊主题精选」（大留白 2 列精装图文流）
+           ================================================================ -->
+      <section id="sec-editorial" data-anno-zone="5">
+        <div class="section-head">
+          <h2 class="section-title">Agent 视觉重排 · 工程博客与群聊主题精选</h2>
+          <div class="section-rule"></div>
+          <div class="filter-pills" role="tablist" aria-label="筛选精编类型">
+            <button class="filter-pill is-active" data-filter="all" type="button">全部 (4)</button>
+            <button class="filter-pill" data-filter="blog" type="button">工程博客 (3)</button>
+            <button class="filter-pill" data-filter="group" type="button">群聊主题精编 (1)</button>
+          </div>
+        </div>
+
+        <div class="editorial-grid" id="editorialGrid">
+          <!-- 精编 1：SQLite 3.48 WAL + FTS5 架构图 -->
+          <article class="paper-card article-card" data-category="blog" data-article-id="sqlite348">
+            <div class="article-top">
+              <div class="article-source">
+                <span class="source-pill">工程博客 · 数据库</span>
+                <span>SQLite Release Notes · 6 分钟</span>
+              </div>
+              <div class="view-switch" role="tablist" aria-label="切换图解或要点">
+                <button class="view-btn is-active" data-view="diagram" type="button">Agent 图解</button>
+                <button class="view-btn" data-view="summary" type="button">30 秒要点</button>
+              </div>
+            </div>
+
+            <h3 class="article-title">SQLite 3.48 的 WAL 并发写入与 FTS5 索引段合并：本地工作区如何做到 0.4ms 检索</h3>
+
+            <div class="article-stage">
+              <div class="diagram-view">
+                <svg viewBox="0 0 540 198" role="img" aria-label="SQLite 3.48 WAL 与 FTS5 本地检索架构图">
+                  <!-- 左侧写事务 -->
+                  <rect x="10" y="24" width="112" height="58" rx="8" fill="var(--svg-node)" stroke="var(--svg-line-b)" stroke-width="1.4" />
+                  <text x="66" y="47" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">写事务批次</text>
+                  <text x="66" y="65" text-anchor="middle" fill="var(--svg-sub)" font-size="10">单写者顺序追加</text>
+
+                  <!-- 左下并发读 -->
+                  <rect x="10" y="112" width="112" height="58" rx="8" fill="var(--svg-node)" stroke="var(--svg-line-a)" stroke-width="1.4" />
+                  <text x="66" y="135" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">多读协程</text>
+                  <text x="66" y="153" text-anchor="middle" fill="var(--svg-line-a)" font-size="10" font-weight="600">快照读 · 零阻塞</text>
+
+                  <!-- 中间 WAL 日志 -->
+                  <rect x="166" y="18" width="154" height="72" rx="8" fill="var(--accent-bg)" stroke="var(--svg-line-b)" stroke-width="1.4" />
+                  <text x="243" y="40" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">WAL 追加帧 (.db-wal)</text>
+                  <rect x="180" y="50" width="28" height="24" rx="4" fill="var(--svg-node)" stroke="var(--svg-line-b)" />
+                  <text x="194" y="66" text-anchor="middle" fill="var(--svg-ink)" font-size="9.5">F1</text>
+                  <rect x="214" y="50" width="28" height="24" rx="4" fill="var(--svg-node)" stroke="var(--svg-line-b)" />
+                  <text x="228" y="66" text-anchor="middle" fill="var(--svg-ink)" font-size="9.5">F2</text>
+                  <rect x="248" y="50" width="28" height="24" rx="4" fill="var(--svg-node)" stroke="var(--svg-line-b)" />
+                  <text x="262" y="66" text-anchor="middle" fill="var(--svg-ink)" font-size="9.5">F3</text>
+                  <rect x="282" y="50" width="28" height="24" rx="4" fill="var(--editorial-green-bg)" stroke="var(--svg-line-a)" />
+                  <text x="296" y="66" text-anchor="middle" fill="var(--svg-line-a)" font-size="9.5" font-weight="700">最新</text>
+
+                  <!-- 中下 SHM 索引 -->
+                  <rect x="166" y="114" width="154" height="54" rx="8" fill="var(--editorial-green-bg)" stroke="var(--svg-line-a)" stroke-width="1.3" />
+                  <text x="243" y="137" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">WAL-Index (.db-shm)</text>
+                  <text x="243" y="154" text-anchor="middle" fill="var(--svg-sub)" font-size="10">mmap 哈希表 · O(1) 页定位</text>
+
+                  <!-- 右侧主库 + FTS5 -->
+                  <rect x="366" y="18" width="164" height="152" rx="9" fill="var(--svg-node)" stroke="var(--border-strong)" stroke-width="1.4" />
+                  <text x="448" y="40" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">主库页 + FTS5 倒排表</text>
+                  <rect x="382" y="52" width="132" height="44" rx="6" fill="var(--bg-subtle)" stroke="var(--border-color)" />
+                  <text x="448" y="71" text-anchor="middle" fill="var(--svg-ink)" font-size="10.5" font-weight="600">主 B-Tree 数据页</text>
+                  <text x="448" y="86" text-anchor="middle" fill="var(--svg-sub)" font-size="9.5">异步 PASSIVE Checkpoint</text>
+
+                  <rect x="382" y="106" width="132" height="50" rx="6" fill="var(--editorial-green-bg)" stroke="var(--svg-line-a)" />
+                  <text x="448" y="125" text-anchor="middle" fill="var(--svg-line-a)" font-size="10.5" font-weight="700">FTS5 trigram + BM25</text>
+                  <text x="448" y="142" text-anchor="middle" fill="var(--svg-ink)" font-size="10">P99 检出 0.4ms</text>
+
+                  <!-- 连接箭头 -->
+                  <line x1="122" y1="53" x2="162" y2="53" stroke="var(--svg-line-b)" stroke-width="1.6" />
+                  <polygon points="159,49 166,53 159,57" fill="var(--svg-line-b)" />
+
+                  <line x1="122" y1="141" x2="162" y2="141" stroke="var(--svg-line-a)" stroke-width="1.6" />
+                  <polygon points="159,137 166,141 159,145" fill="var(--svg-line-a)" />
+
+                  <line x1="320" y1="53" x2="362" y2="70" stroke="var(--svg-sub)" stroke-width="1.4" stroke-dasharray="4 3" />
+                  <polygon points="357,72 365,71 360,65" fill="var(--svg-sub)" />
+
+                  <line x1="320" y1="141" x2="362" y2="132" stroke="var(--svg-line-a)" stroke-width="1.6" />
+                  <polygon points="358,128 366,131 359,136" fill="var(--svg-line-a)" />
+
+                  <!-- 底部注脚 -->
+                  <text x="270" y="190" text-anchor="middle" fill="var(--svg-sub)" font-size="10">Agent 按「本地优先架构」偏好重绘 · 省略事务锁细节，突出读写无锁路径</text>
+                </svg>
+                <div class="stage-caption">
+                  <span>按你偏好突出「读写无锁与 FTS5 合并」，跳过 C 源码细节</span>
+                  <span class="mono">SQLite 3.48</span>
+                </div>
+              </div>
+
+              <div class="summary-view">
+                <ol class="summary-points">
+                  <li><strong>两阶段查询计划器改进：</strong>3.48 对多列索引上的 <code>LEFT JOIN</code> 下推更激进，复杂过滤减少约 35% 临时 B-Tree 扫描。</li>
+                  <li><strong>WAL 读写彻底分离：</strong>写事务仅顺序追加 <code>.db-wal</code>，多协程读经 <code>.db-shm</code> 哈希页表直达最新已提交帧，检索零锁竞争。</li>
+                  <li><strong>FTS5 周期合并建议：</strong>对频繁增量写入的本地晨报库，每积累 500 篇执行一次 <code>automerge=4</code> 可稳定把 P99 压在 0.4ms。</li>
+                </ol>
+                <div class="summary-takeaway">落地动作：Cosmos 本地 FTS5 索引可直接采用 <code>WAL + synchronous=NORMAL + automerge=4</code>。</div>
+              </div>
+            </div>
+
+            <div class="article-foot">
+              <div class="pref-group">
+                <button class="pref-btn" data-pref="more" data-topic="SQLite 与本地优先引擎" type="button">多看</button>
+                <button class="pref-btn" data-pref="less" data-topic="SQLite 与本地优先引擎" type="button">少看</button>
+              </div>
+              <div class="article-actions">
+                <button class="link-btn" data-read-article="sqlite348" type="button">展开精读</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- 精编 2：Rust 撮合内存池（精编自 架构交流群 7 条讨论，零聊天碎片！） -->
+          <article class="paper-card article-card" data-category="group" data-article-id="rustpool">
+            <div class="article-top">
+              <div class="article-source">
+                <span class="source-pill is-group">群聊主题精编 · 架构交流群 7 条讨论</span>
+                <span class="mono">987****21</span>
+              </div>
+              <div class="view-switch" role="tablist" aria-label="切换图解或要点">
+                <button class="view-btn is-active" data-view="diagram" type="button">Agent 图解</button>
+                <button class="view-btn" data-view="summary" type="button">30 秒要点</button>
+              </div>
+            </div>
+
+            <h3 class="article-title">Rust 撮合引擎订单簿内存池选型：Slab Arena 如何在 64B 缓存行对齐下压低 P99 至 1.8μs</h3>
+
+            <div class="article-stage">
+              <div class="diagram-view">
+                <svg viewBox="0 0 540 198" role="img" aria-label="Rust 撮合引擎内存池三种方案对比图">
+                  <!-- 左：P99 延迟对比柱状图 -->
+                  <rect x="10" y="14" width="246" height="162" rx="8" fill="var(--svg-node)" stroke="var(--border-color)" />
+                  <text x="24" y="34" fill="var(--svg-ink)" font-size="11.5" font-weight="700">撤单/插单 P99 尾延迟对比</text>
+                  <text x="24" y="49" fill="var(--svg-sub)" font-size="9.5">群内压测口径：100 万活跃挂单 · 单核绑定</text>
+
+                  <!-- 条 1: jemalloc（右对齐数值于标签行，彻底消除柱条碰撞） -->
+                  <text x="24" y="75" fill="var(--svg-sub)" font-size="10.5">默认 jemalloc</text>
+                  <text x="240" y="75" text-anchor="end" fill="var(--svg-warn)" font-size="10.5" font-weight="700">9.4μs</text>
+                  <rect x="24" y="82" width="216" height="12" rx="4" fill="var(--svg-grid)" />
+                  <rect x="24" y="82" width="204" height="12" rx="4" fill="var(--svg-warn)" />
+
+                  <!-- 条 2: RingBuffer -->
+                  <text x="24" y="114" fill="var(--svg-sub)" font-size="10.5">定长 RingBuffer</text>
+                  <text x="240" y="114" text-anchor="end" fill="var(--svg-line-b)" font-size="10.5" font-weight="700">3.9μs</text>
+                  <rect x="24" y="121" width="216" height="12" rx="4" fill="var(--svg-grid)" />
+                  <rect x="24" y="121" width="90" height="12" rx="4" fill="var(--svg-line-b)" />
+
+                  <!-- 条 3: Slab Arena (推荐) -->
+                  <text x="24" y="153" fill="var(--svg-line-a)" font-size="10.5" font-weight="700">Slab Arena (u32 索引)</text>
+                  <text x="240" y="153" text-anchor="end" fill="var(--svg-line-a)" font-size="10.5" font-weight="700">1.8μs · 胜出</text>
+                  <rect x="24" y="160" width="216" height="12" rx="4" fill="var(--svg-grid)" />
+                  <rect x="24" y="160" width="42" height="12" rx="4" fill="var(--svg-line-a)" />
+
+                  <!-- 右：64B 缓存行对齐布局示意 -->
+                  <rect x="270" y="14" width="260" height="162" rx="8" fill="var(--svg-node)" stroke="var(--border-color)" />
+                  <text x="284" y="34" fill="var(--svg-ink)" font-size="11.5" font-weight="700">群共识方案：连续 Slab 槽位布局</text>
+                  <text x="284" y="49" fill="var(--svg-sub)" font-size="9.5">#[repr(C, align(64))] · 用 u32 替代指针</text>
+
+                  <!-- 槽位示意图 -->
+                  <rect x="284" y="62" width="232" height="34" rx="6" fill="var(--editorial-green-bg)" stroke="var(--svg-line-a)" stroke-width="1.2" />
+                  <text x="294" y="83" fill="var(--svg-line-a)" font-size="10" font-weight="700">Slot #0 (64B)</text>
+                  <text x="380" y="83" fill="var(--svg-ink)" font-size="10">price | qty | next:u32</text>
+
+                  <rect x="284" y="102" width="232" height="34" rx="6" fill="var(--bg-subtle)" stroke="var(--border-color)" />
+                  <text x="294" y="123" fill="var(--svg-sub)" font-size="10">Slot #1 (64B)</text>
+                  <text x="380" y="123" fill="var(--svg-sub)" font-size="10">FreeList 空闲回收槽</text>
+
+                  <rect x="284" y="142" width="232" height="24" rx="5" fill="var(--accent-bg)" stroke="var(--svg-line-b)" stroke-width="1" />
+                  <text x="400" y="158" text-anchor="middle" fill="var(--svg-line-b)" font-size="10" font-weight="600">预分配热页 + 零堆碎片 + L1 命中率 +29%</text>
+
+                  <text x="270" y="191" text-anchor="middle" fill="var(--svg-sub)" font-size="10">已从「架构交流群」7 条零散讨论去噪提炼 · 原始对话见溯源弹层</text>
+                </svg>
+                <div class="stage-caption">
+                  <span>结论共识：热路径禁 Box 分配，改用 Slab + <code>u32</code> 下标</span>
+                  <span class="mono">提炼 7 条讨论</span>
+                </div>
+              </div>
+
+              <div class="summary-view">
+                <ol class="summary-points">
+                  <li><strong>痛点共识：</strong>高撤单率场景下，常规 <code>Box&lt;Order&gt;</code> + jemalloc 会引发跨页碎片与 L2 抖动，P99 飙升至 9.4μs。</li>
+                  <li><strong>最终选型：</strong>采用预分配 <code>Slab Arena</code> + 内嵌侵入式 FreeList，用 <code>u32</code> 下标替代 8 字节指针，单订单严控 64B 对齐单缓存行。</li>
+                  <li><strong>边界提醒：</strong>需配合启动时 <code>mlockall</code> 锁定热页，并给跨线程日志导出保留独立 SPSC RingBuffer，避免伪共享。</li>
+                </ol>
+                <div class="summary-takeaway">群聊结论已归档，无需翻阅聊天记录；可点击下方按钮回溯原始 7 条发言。</div>
+              </div>
+            </div>
+
+            <div class="article-foot">
+              <div class="pref-group">
+                <button class="pref-btn" data-pref="more" data-topic="Rust 高性能系统与内存管理" type="button">多看</button>
+                <button class="pref-btn" data-pref="less" data-topic="Rust 高性能系统与内存管理" type="button">少看</button>
+              </div>
+              <div class="article-actions">
+                <button class="trace-btn" id="openRawGroupBtn" type="button">查看原群 7 条讨论溯源</button>
+                <button class="link-btn" data-read-article="rustpool" type="button">精读</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- 精编 3：K8s 502 排障链路图 -->
+          <article class="paper-card article-card" data-category="blog" data-article-id="k8s502">
+            <div class="article-top">
+              <div class="article-source">
+                <span class="source-pill">工程博客 · 云原生</span>
+                <span>Kubernetes Ops Blog · 5 分钟</span>
+              </div>
+              <div class="view-switch" role="tablist" aria-label="切换图解或要点">
+                <button class="view-btn is-active" data-view="diagram" type="button">Agent 图解</button>
+                <button class="view-btn" data-view="summary" type="button">30 秒要点</button>
+              </div>
+            </div>
+
+            <h3 class="article-title">K8s 滚动发布与高峰期偶发 502 排障图谱：Keepalive 竞态窗口与优雅下线时序</h3>
+
+            <div class="article-stage">
+              <div class="diagram-view">
+                <svg viewBox="0 0 540 198" role="img" aria-label="Kubernetes 502 Bad Gateway 排障链路图">
+                  <!-- 四节点横排 -->
+                  <rect x="10" y="34" width="84" height="58" rx="8" fill="var(--svg-node)" stroke="var(--border-strong)" stroke-width="1.3" />
+                  <text x="52" y="59" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">Client</text>
+                  <text x="52" y="76" text-anchor="middle" fill="var(--svg-sub)" font-size="9.5">复用长连接</text>
+
+                  <rect x="128" y="34" width="124" height="58" rx="8" fill="var(--accent-bg)" stroke="var(--svg-line-b)" stroke-width="1.4" />
+                  <text x="190" y="57" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">Ingress Nginx</text>
+                  <text x="190" y="75" text-anchor="middle" fill="var(--svg-line-b)" font-size="10" font-weight="600">keepalive = 65s</text>
+
+                  <rect x="286" y="34" width="94" height="58" rx="8" fill="var(--svg-node)" stroke="var(--border-strong)" stroke-width="1.3" />
+                  <text x="333" y="57" text-anchor="middle" fill="var(--svg-ink)" font-size="11" font-weight="700">kube-proxy</text>
+                  <text x="333" y="75" text-anchor="middle" fill="var(--svg-sub)" font-size="9.5">Endpoint 摘除</text>
+
+                  <rect x="414" y="34" width="116" height="58" rx="8" fill="var(--status-danger-bg)" stroke="var(--svg-danger)" stroke-width="1.4" />
+                  <text x="472" y="57" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">App Pod</text>
+                  <text x="472" y="75" text-anchor="middle" fill="var(--svg-danger)" font-size="10" font-weight="700">keepalive = 60s!</text>
+
+                  <!-- 连接箭头 -->
+                  <line x1="94" y1="63" x2="124" y2="63" stroke="var(--svg-sub)" stroke-width="1.5" />
+                  <polygon points="121,59 128,63 121,67" fill="var(--svg-sub)" />
+
+                  <line x1="252" y1="63" x2="282" y2="63" stroke="var(--svg-sub)" stroke-width="1.5" />
+                  <polygon points="279,59 286,63 279,67" fill="var(--svg-sub)" />
+
+                  <line x1="380" y1="63" x2="410" y2="63" stroke="var(--svg-danger)" stroke-width="1.6" stroke-dasharray="4 3" />
+                  <polygon points="407,59 414,63 407,67" fill="var(--svg-danger)" />
+
+                  <!-- 竞态危险窗口说明条 -->
+                  <rect x="128" y="108" width="402" height="32" rx="7" fill="var(--status-warning-bg)" stroke="var(--svg-warn)" stroke-width="1.1" />
+                  <text x="329" y="128" text-anchor="middle" fill="var(--svg-warn)" font-size="10.5" font-weight="700">t = 60s 竞态窗口：Pod 率先发 FIN，Ingress 复用半关闭连接 → 502</text>
+
+                  <!-- 三步修复条 -->
+                  <rect x="10" y="150" width="520" height="30" rx="6" fill="var(--editorial-green-bg)" stroke="var(--svg-line-a)" stroke-width="1" />
+                  <text x="270" y="169" text-anchor="middle" fill="var(--svg-line-a)" font-size="10.5" font-weight="600">修复三件套：① Pod keepalive(75s) &gt; Ingress(65s)  ② preStop sleep 10s  ③ 同步监控 FIN_WAIT</text>
+                </svg>
+                <div class="stage-caption">
+                  <span>已关联今日 Watchdog 客户运维群网关 504/502 排障上下文</span>
+                  <span class="mono">SRE 实战</span>
+                </div>
+              </div>
+
+              <div class="summary-view">
+                <ol class="summary-points">
+                  <li><strong>根因一（空闲超时倒挂）：</strong>后端应用默认 60s 空闲关闭，短于 Ingress 65s 连接池保活，导致第 60–65 秒复用触发 <code>ECONNRESET</code> 502。</li>
+                  <li><strong>根因二（下线竞态）：</strong>Pod 收到 <code>SIGTERM</code> 立即停服，而 kube-proxy 规则全集群同步通常有 2–5 秒延迟。</li>
+                  <li><strong>三步根治：</strong>后端 keepalive 设为 <code>75s</code>、配置 <code>preStop: sleep 10</code> 给足规则摘除缓冲、校验优雅停机时长大于 <code>preStop + 慢请求耗时</code>。</li>
+                </ol>
+                <div class="summary-takeaway">提示：今天 Watchdog 客户运维群的网关异常也可优先排查该超时倒挂问题。</div>
+              </div>
+            </div>
+
+            <div class="article-foot">
+              <div class="pref-group">
+                <button class="pref-btn" data-pref="more" data-topic="Kubernetes 排障与云原生网络" type="button">多看</button>
+                <button class="pref-btn" data-pref="less" data-topic="Kubernetes 排障与云原生网络" type="button">少看</button>
+              </div>
+              <div class="article-actions">
+                <button class="link-btn" data-read-article="k8s502" type="button">展开精读</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- 精编 4：AI Agent 上下文压缩策略图 -->
+          <article class="paper-card article-card" data-category="blog" data-article-id="agentcomp">
+            <div class="article-top">
+              <div class="article-source">
+                <span class="source-pill">工程博客 · AI Agent</span>
+                <span>Anthropic Engineering · 7 分钟</span>
+              </div>
+              <div class="view-switch" role="tablist" aria-label="切换图解或要点">
+                <button class="view-btn is-active" data-view="diagram" type="button">Agent 图解</button>
+                <button class="view-btn" data-view="summary" type="button">30 秒要点</button>
+              </div>
+            </div>
+
+            <h3 class="article-title">长会话 AI Agent 上下文压缩分层：如何砍掉 85% Token 而不丢失关键架构决策</h3>
+
+            <div class="article-stage">
+              <div class="diagram-view">
+                <svg viewBox="0 0 540 198" role="img" aria-label="AI Agent 上下文压缩分层策略图">
+                  <!-- 左：原始 128k 膨胀上下文 -->
+                  <rect x="10" y="20" width="142" height="148" rx="8" fill="var(--svg-node)" stroke="var(--border-strong)" />
+                  <text x="81" y="40" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">原始长会话</text>
+                  <text x="81" y="55" text-anchor="middle" fill="var(--svg-warn)" font-size="10.5" font-weight="700">128,400 tokens</text>
+                  <rect x="22" y="66" width="118" height="22" rx="4" fill="var(--svg-grid)" />
+                  <text x="81" y="81" text-anchor="middle" fill="var(--svg-sub)" font-size="9.5">冗余工具输出 (62%)</text>
+                  <rect x="22" y="94" width="118" height="22" rx="4" fill="var(--accent-bg)" />
+                  <text x="81" y="109" text-anchor="middle" fill="var(--svg-line-b)" font-size="9.5">历史决策与约束</text>
+                  <rect x="22" y="122" width="118" height="34" rx="4" fill="var(--editorial-green-bg)" />
+                  <text x="81" y="143" text-anchor="middle" fill="var(--svg-line-a)" font-size="9.5">最近 12 轮活跃对话</text>
+
+                  <!-- 中：漏斗压缩箭头 -->
+                  <polygon points="164,66 206,82 206,116 164,132" fill="var(--editorial-green-bg)" stroke="var(--svg-line-a)" stroke-width="1.2" />
+                  <text x="184" y="97" text-anchor="middle" fill="var(--svg-line-a)" font-size="9.5" font-weight="700">分层</text>
+                  <text x="184" y="110" text-anchor="middle" fill="var(--svg-line-a)" font-size="9.5" font-weight="700">压缩</text>
+
+                  <!-- 右：三层精简上下文 -->
+                  <rect x="218" y="20" width="194" height="148" rx="8" fill="var(--svg-node)" stroke="var(--svg-line-a)" stroke-width="1.4" />
+                  <text x="315" y="40" text-anchor="middle" fill="var(--svg-ink)" font-size="11.5" font-weight="700">工作记忆 19.4k (-84.8%)</text>
+
+                  <rect x="230" y="50" width="170" height="30" rx="5" fill="var(--accent-bg)" stroke="var(--svg-line-b)" />
+                  <text x="315" y="69" text-anchor="middle" fill="var(--svg-ink)" font-size="10" font-weight="600">L1 固定锚点 + 决策账本 (2.1k)</text>
+
+                  <rect x="230" y="88" width="170" height="32" rx="5" fill="var(--status-warning-bg)" stroke="var(--svg-warn)" />
+                  <text x="315" y="108" text-anchor="middle" fill="var(--svg-ink)" font-size="10" font-weight="600">L2 工具结果只留结构化摘要 (4.8k)</text>
+
+                  <rect x="230" y="128" width="170" height="30" rx="5" fill="var(--editorial-green-bg)" stroke="var(--svg-line-a)" />
+                  <text x="315" y="147" text-anchor="middle" fill="var(--svg-line-a)" font-size="10" font-weight="700">L3 近期 12 轮原样热窗 (12.5k)</text>
+
+                  <!-- 最右：外部 memory/*.md -->
+                  <rect x="430" y="46" width="100" height="96" rx="8" fill="var(--bg-subtle)" stroke="var(--border-strong)" stroke-dasharray="4 3" />
+                  <text x="480" y="72" text-anchor="middle" fill="var(--svg-ink)" font-size="11" font-weight="700">memory/</text>
+                  <text x="480" y="92" text-anchor="middle" fill="var(--svg-sub)" font-size="9.5">PROFILE.md</text>
+                  <text x="480" y="108" text-anchor="middle" fill="var(--svg-sub)" font-size="9.5">vocab.md</text>
+                  <text x="480" y="128" text-anchor="middle" fill="var(--svg-line-a)" font-size="9.5" font-weight="600">按需召回</text>
+
+                  <line x1="412" y1="94" x2="428" y2="94" stroke="var(--svg-line-a)" stroke-width="1.5" />
+                  <polygon points="425,90 431,94 425,98" fill="var(--svg-line-a)" />
+
+                  <text x="270" y="190" text-anchor="middle" fill="var(--svg-sub)" font-size="10">核心原则：先清历史工具输出，再结构化摘要，最后把长期偏好落盘到 Markdown</text>
+                </svg>
+                <div class="stage-caption">
+                  <span>决策保真度 96.2% · 推理首字延迟降低 58%</span>
+                  <span class="mono">Agent 架构</span>
+                </div>
+              </div>
+
+              <div class="summary-view">
+                <ol class="summary-points">
+                  <li><strong>优先裁剪工具回执：</strong>长会话里 60%+ 的 Token 来自已过期的文件读取与日志输出，替换为 1 句结论即可释放大部分窗口。</li>
+                  <li><strong>保留「决策账本」：</strong>所有不可逆取舍、用户纠正与约束单独抽成 L1 不可压缩锚点，防止压缩后 Agent 反复踩坑。</li>
+                  <li><strong>外置可读记忆文件：</strong>把长期偏好写入人类可审查的 <code>memory/*.md</code>，按任务按需读取，而非永久塞进系统提示词。</li>
+                </ol>
+                <div class="summary-takeaway">与 Cosmos 本地 <code>memory/PROFILE.md</code> 架构完全同源，点击右上角研究 Bot 可实时查看。</div>
+              </div>
+            </div>
+
+            <div class="article-foot">
+              <div class="pref-group">
+                <button class="pref-btn" data-pref="more" data-topic="AI Agent 上下文工程" type="button">多看</button>
+                <button class="pref-btn" data-pref="less" data-topic="AI Agent 上下文工程" type="button">少看</button>
+              </div>
+              <div class="article-actions">
+                <button class="link-btn" data-read-article="agentcomp" type="button">展开精读</button>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     常驻研究 Bot & memory/ 滑出抽屉
+     ========================================================================== -->
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+<aside class="drawer" id="botDrawer" aria-label="研究 Bot 与记忆文件">
+  <div class="drawer-head">
+    <div>
+      <h2 class="drawer-title">研究 Bot &amp; memory/</h2>
+      <div style="font-size:11.5px; color:var(--text-muted);">已挂载今日晨报 12 篇 + 2 份本地 Markdown 记忆</div>
+    </div>
+    <button class="icon-btn" data-close-drawer type="button" aria-label="关闭抽屉">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M5 5l10 10M15 5 5 15" stroke-linecap="round" />
+      </svg>
+    </button>
+  </div>
+
+  <div class="drawer-tabs">
+    <button class="tab-btn is-active" data-bot-tab="chat" type="button">研究对话</button>
+    <button class="tab-btn" data-bot-tab="memory" type="button">memory/ 实时文件</button>
+  </div>
+
+  <!-- Tab 1: 研究对话 -->
+  <div class="drawer-body" id="botChatView">
+    <div class="chat-msg bot">
+      早安！我已结合今天的 <strong>Blackwell 液冷头条</strong>、<strong>4 篇精编图文</strong>以及你的 <span class="mono">memory/PROFILE.md</span> 准备好上下文。你可以让我梳理晨会要点、对比信源，或直接基于 <span class="mono">vocab.md</span> 出题复习。
+    </div>
+  </div>
+
+  <div class="chat-quick-row" id="botQuickRow">
+    <button class="preset-chip" data-bot-prompt="梳理今日晨会要点" type="button">梳理今日晨会要点</button>
+    <button class="preset-chip" data-bot-prompt="对比液冷二供替代风险" type="button">对比液冷二供风险</button>
+    <button class="preset-chip" data-bot-prompt="结合 vocab.md 出复习题" type="button">按 vocab.md 出题</button>
+  </div>
+
+  <form class="chat-foot" id="botChatForm">
+    <input class="chat-input" id="botChatInput" type="text" placeholder="向研究 Bot 提问，引用今日晨报或 memory/…" />
+    <button class="btn-sm btn-sm-blue" type="submit" style="height:36px; padding:0 14px;">发送</button>
+  </form>
+
+  <!-- Tab 2: memory/ 实时文件 -->
+  <div class="drawer-body" id="botMemoryView" style="display:none;">
+    <div class="memory-block">
+      <div class="memory-block-head">
+        <span class="mono">memory/PROFILE.md</span>
+        <span id="profileUpdatedTag">刚刚同步</span>
+      </div>
+      <pre class="memory-pre" id="profileMdPre"></pre>
+    </div>
+
+    <div class="memory-block">
+      <div class="memory-block-head">
+        <span class="mono">memory/vocab.md</span>
+        <span id="vocabUpdatedTag">实时写回</span>
+      </div>
+      <pre class="memory-pre" id="vocabMdPre"></pre>
+    </div>
+  </div>
+</aside>
+
+<!-- ==========================================================================
+     渠道与通知配置抽屉（LLBot Probe / RSS Dry-Run / SMTP + QQ 测试 / SecretStore）
+     ========================================================================== -->
+<aside class="drawer" id="channelsDrawer" aria-label="渠道与通知配置">
+  <div class="drawer-head">
+    <div>
+      <h2 class="drawer-title">渠道与通知配置</h2>
+      <div style="font-size:11.5px; color:var(--text-muted);">脱敏演示环境 · 本地优先调度</div>
+    </div>
+    <button class="icon-btn" data-close-drawer type="button" aria-label="关闭渠道抽屉">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+        <path d="M5 5l10 10M15 5 5 15" stroke-linecap="round" />
+      </svg>
+    </button>
+  </div>
+
+  <div class="drawer-body">
+    <!-- SecretStore 安全提示条 -->
+    <div class="secret-banner">
+      <strong>SecretStore 安全托管：</strong>SMTP 授权码、LLBot Token 与模型 API Key 均加密保存于本机 OS Keychain / SecretStore（仅引用键名），绝不落盘明文 Markdown，也不会进入 Git 同步。
+    </div>
+
+    <!-- LLBot Probe -->
+    <div class="config-card">
+      <div class="config-card-head">
+        <div>
+          <div class="config-card-title">QQ 群 LLBot 监听与值守</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">监听 4 群 · 仅 1 群开启 Watchdog 紧急唤醒</div>
+        </div>
+        <button class="btn-sm btn-sm-green" id="llbotProbeBtn" type="button">运行 LLBot Probe</button>
+      </div>
+      <div style="font-size:12px; color:var(--text-secondary); display:flex; flex-direction:column; gap:4px;">
+        <div>• 客户运维群 <span class="mono">987****21</span> — Watchdog 紧急值守（同时发邮件）</div>
+        <div>• 架构交流群 <span class="mono">987****21</span> — 每日主题精编（首页零碎片）</div>
+        <div>• 大厂采购群 <span class="mono">642****08</span> — 供应链信源交叉印证</div>
+        <div>• 前端周刊群 <span class="mono">519****33</span> — 静默周度汇总</div>
+      </div>
+      <div class="probe-output" id="llbotProbeOut">状态：就绪 · SecretStore Key: llbot_ws_token_ref（点击右侧按钮实测连通）</div>
+    </div>
+
+    <!-- RSS Dry-Run Probe -->
+    <div class="config-card">
+      <div class="config-card-head">
+        <div>
+          <div class="config-card-title">RSS 工程博客与研报订阅</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">SQLite / Kubernetes / Anthropic / Rust Internals 等 28 源</div>
+        </div>
+        <button class="btn-sm" id="rssProbeBtn" type="button">RSS Dry-Run Probe</button>
+      </div>
+      <div class="probe-output" id="rssProbeOut">上次抓取：08:15 · 28/28 源 200 OK · 去重后入库 148 篇，精编 12 篇</div>
+    </div>
+
+    <!-- 邮件 SMTP + QQ 推送测试 -->
+    <div class="config-card">
+      <div class="config-card-head">
+        <div>
+          <div class="config-card-title">邮件 SMTP 与 QQ 紧急推送</div>
+          <div style="font-size:11.5px; color:var(--text-muted);">收件人 <span class="mono">ops-client@demo.local</span> · TLS 465</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-sm" id="smtpTestBtn" type="button" style="flex:1;">发送 SMTP 测试邮件</button>
+        <button class="btn-sm btn-sm-blue" id="qqTestBtn" type="button" style="flex:1;">发送 QQ 推送测试</button>
+      </div>
+      <div class="probe-output" id="notifyTestOut">凭据引用：secret://smtp_pass_ref · 未发送测试通知</div>
+    </div>
+  </div>
+</aside>
+
+<!-- ==========================================================================
+     模态框 1：两段式极速开箱
+     ========================================================================== -->
+<div class="modal-overlay" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="onboardingTitle">Cosmos 两段式极速开箱</h2>
+        <div style="font-size:12px; color:var(--text-muted);">60 秒完成偏好建模与通道连通，生成第一份精装晨报</div>
+      </div>
+      <button class="icon-btn" data-close-modal type="button" aria-label="关闭开箱弹窗">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M5 5l10 10M15 5 5 15" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body">
+      <div class="step-bar">
+        <div class="step-pill is-active" id="obStepPill1">
+          <span class="step-num">1</span>
+          <div>
+            <div style="font-size:13px; font-weight:700;">第一段 · 偏好画像</div>
+            <div style="font-size:11.5px; color:var(--text-muted);">订阅领域、图解风格与值守口径</div>
+          </div>
+        </div>
+        <div class="step-pill" id="obStepPill2">
+          <span class="step-num">2</span>
+          <div>
+            <div style="font-size:13px; font-weight:700;">第二段 · 通道体检与出刊</div>
+            <div style="font-size:11.5px; color:var(--text-muted);">RSS + LLBot + SMTP 一次核验</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 第一段内容 -->
+      <div id="obStage1" style="display:flex; flex-direction:column; gap:14px;">
+        <div>
+          <div style="font-size:13px; font-weight:700; margin-bottom:8px;">选择你每天必看的主题（可多选）</div>
+          <div class="chip-select-wrap" id="obDomainChips">
+            <button class="select-chip is-selected" type="button">硬科技供应链</button>
+            <button class="select-chip is-selected" type="button">系统与数据库</button>
+            <button class="select-chip is-selected" type="button">云原生与排障</button>
+            <button class="select-chip is-selected" type="button">AI Agent 工程</button>
+            <button class="select-chip" type="button">Rust 底层性能</button>
+            <button class="select-chip is-selected" type="button">每日英语精进</button>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:13px; font-weight:700; margin-bottom:8px;">信息呈现与群聊降噪策略</div>
+          <div class="chip-select-wrap" id="obStyleChips">
+            <button class="select-chip is-selected" type="button">现代报纸精编 + Agent 定制 SVG 图解</button>
+            <button class="select-chip" type="button">极简 30 秒要点优先</button>
+          </div>
+        </div>
+
+        <div class="memory-block">
+          <div class="memory-block-head">
+            <span class="mono">实时预览 · memory/PROFILE.md</span>
+            <span>本地可编辑</span>
+          </div>
+          <pre class="memory-pre" id="obProfilePreview"></pre>
+        </div>
+      </div>
+
+      <!-- 第二段内容 -->
+      <div id="obStage2" style="display:none; flex-direction:column; gap:12px;">
+        <div class="secret-banner">
+          所有外部通道密钥通过本机 <strong>SecretStore</strong> 安全读取，本次体检仅执行只读 Dry-Run。
+        </div>
+        <div class="config-card">
+          <div class="pulse-digest-row">
+            <span>1. RSS 订阅池（28 源 Dry-Run）</span>
+            <strong class="mono" id="obCheck1" style="color:var(--text-muted);">等待检测</strong>
+          </div>
+          <div class="pulse-digest-row">
+            <span>2. QQ LLBot 监听（4 群脱敏通道 987****21）</span>
+            <strong class="mono" id="obCheck2" style="color:var(--text-muted);">等待检测</strong>
+          </div>
+          <div class="pulse-digest-row">
+            <span>3. SMTP 紧急值守邮件（ops-client@demo.local）</span>
+            <strong class="mono" id="obCheck3" style="color:var(--text-muted);">等待检测</strong>
+          </div>
+          <div class="progress-track" style="margin-top:4px;">
+            <div class="progress-fill" id="obCheckProgress" style="width:0%;"></div>
+          </div>
+        </div>
+        <button class="btn-sm btn-sm-blue" id="obRunChecksBtn" type="button" style="height:36px;">一键体检并生成今日晨报</button>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn-sm" id="obPrevBtn" type="button" style="visibility:hidden;">返回第一段</button>
+      <div style="display:flex; gap:8px;">
+        <button class="btn-sm" data-close-modal type="button">稍后再说</button>
+        <button class="btn-sm btn-sm-green" id="obNextBtn" type="button">下一步：通道体检</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     模态框 2：精读 / 溯源通用阅读弹层
+     ========================================================================== -->
+<div class="modal-overlay" id="readerModal" role="dialog" aria-modal="true" aria-labelledby="readerTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <div id="readerMeta" style="font-size:11.5px; color:var(--editorial-green); font-weight:600; margin-bottom:2px;"></div>
+        <h2 class="modal-title" id="readerTitle"></h2>
+      </div>
+      <button class="icon-btn" data-close-modal type="button" aria-label="关闭阅读弹层">
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M5 5l10 10M15 5 5 15" stroke-linecap="round" />
+        </svg>
+      </button>
+    </div>
+    <div class="modal-body" id="readerBody"></div>
+    <div class="modal-foot">
+      <span style="font-size:12px; color:var(--text-muted);" id="readerFootNote">所有信源已脱敏并记录本地溯源索引</span>
+      <button class="btn-sm btn-sm-green" data-close-modal type="button">完成阅读</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==========================================================================
+     评审设计标注层（5 枚无遮挡热点气泡）
+     ========================================================================== -->
+<div class="anno-layer" id="annoLayer" aria-hidden="true">
+  <div class="anno-card ptr-left" id="anno1">
+    <span class="anno-num">1</span>
+    <div>
+      <div class="anno-title">默认收起的极窄侧栏</div>
+      <div class="anno-desc">初始仅占 54px，释放 96% 横向画布；一键展开管理渠道与两段开箱。</div>
+    </div>
+  </div>
+  <div class="anno-card ptr-down" id="anno2">
+    <span class="anno-num">2</span>
+    <div>
+      <div class="anno-title">静默 Watchdog 原地折叠值守</div>
+      <div class="anno-desc">告别刺眼红条；平时一行静默栖身头条右翼，点击原地展开草稿与结单。</div>
+    </div>
+  </div>
+  <div class="anno-card ptr-down" id="anno3">
+    <span class="anno-num">3</span>
+    <div>
+      <div class="anno-title">现代报纸头条 × 交互数据图</div>
+      <div class="anno-desc">68% 黄金大画布承载可点 SVG 节点、三维 Tab 与 3 宿主信源溯源。</div>
+    </div>
+  </div>
+  <div class="anno-card ptr-down" id="anno4">
+    <span class="anno-num">4</span>
+    <div>
+      <div class="anno-title">安全 HTML 每日微应用展架</div>
+      <div class="anno-desc">背单词翻卡写回 memory/vocab.md；一句话即刻生成并插入新互动微卡。</div>
+    </div>
+  </div>
+  <div class="anno-card ptr-down" id="anno5">
+    <span class="anno-num">5</span>
+    <div>
+      <div class="anno-title">定制 SVG 配图 + 零聊天碎片</div>
+      <div class="anno-desc">博客支持「Agent 图解 / 30 秒要点」切换；QQ 群讨论精编主题卡，原聊收进弹层。</div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ========================================================================
+     状态数据（脱敏高仿真，本地内存实时联动 memory/*.md）
+     ======================================================================== */
+  const state = {
+    theme: "light",
+    sidebarOpen: false,
+    annotationsOn: false,
+    watchdogOpen: false,
+    watchdogResolved: false,
+    heroNode: "q3",
+    heroTab: "facts",
+    vocabIndex: 0,
+    vocabFlipped: false,
+    vocabDone: 4,
+    vocabTotal: 15,
+    vocabKnown: 3,
+    microappCount: 2,
+    profileLines: [
+      "# Cosmos 用户画像与阅读偏好",
+      "- 主关注：硬科技供应链、系统与数据库、云原生与排障、AI Agent 工程",
+      "- 阅读风格：现代报纸精编 + Agent 按偏好定制 SVG 图解",
+      "- 群聊降噪：首页零原始聊天气泡，统一主题化精编并保留溯源入口",
+      "- Watchdog：仅客户运维群 (987****21) 紧急故障触发静默值守 + 邮件",
+      "- 行业盯盘：UQD 快接头交期、HBM3e 合约价、70B 推理成本"
+    ],
+    vocabLog: [
+      "# memory/vocab.md · 今日背单词写回日志",
+      "- [08:12] idempotent — 认识（分布式接口幂等）",
+      "- [08:13] coalesce — 认识（合并写缓冲）",
+      "- [08:14] ephemeral — 模糊（临时容器卷）",
+      "- [08:16] amortize — 认识（摊还复杂度）"
+    ]
+  };
+
+  const vocabDeck = [
+    {
+      word: "backpressure",
+      ipa: "/ˈbækˌpreʃ.ər/",
+      tag: "工程高频 · 分布式系统",
+      example: "“Proper backpressure keeps the ingestion queue bounded when downstream storage stalls.”",
+      meaning: "n. 背压；反压（流控反馈机制）",
+      translation: "例句：当下游存储阻塞时，合理的背压机制能让写入队列保持在可控边界内。",
+      collocation: "搭配：apply backpressure / backpressure signal"
+    },
+    {
+      word: "manifold",
+      ipa: "/ˈmæn.ɪ.foʊld/",
+      tag: "供应链 · 液冷架构",
+      example: "“Each NVL72 rack routes coolant through a precision stainless steel manifold.”",
+      meaning: "n. 歧管；分液总管 / adj. 多方面的",
+      translation: "例句：每台 NVL72 机柜都通过精密不锈钢分液歧管分配冷却液。",
+      collocation: "搭配：coolant manifold / manifold pressure test"
+    },
+    {
+      word: "contention",
+      ipa: "/kənˈten.ʃən/",
+      tag: "系统性能 · 并发编程",
+      example: "“Switching to WAL mode eliminated reader-writer lock contention on local FTS5 queries.”",
+      meaning: "n. 锁争用；资源竞争",
+      translation: "例句：切换到 WAL 模式后，本地 FTS5 查询中的读写锁争用被彻底消除。",
+      collocation: "搭配：lock contention / cache-line contention"
+    },
+    {
+      word: "provenance",
+      ipa: "/ˈprɒv.ə.nəns/",
+      tag: "情报治理 · 可审计性",
+      example: "“Every synthesized headline card preserves full provenance back to raw source excerpts.”",
+      meaning: "n. 溯源；出处记录",
+      translation: "例句：每张精编头条卡片都完整保留了回到原始信源摘录的溯源链路。",
+      collocation: "搭配：data provenance / provenance trail"
+    },
+    {
+      word: "compaction",
+      ipa: "/kəmˈpæk.ʃən/",
+      tag: "AI Agent · 存储引擎",
+      example: "“Tiered context compaction trims stale tool logs while pinning architectural decisions.”",
+      meaning: "n. 压缩整理；紧致合并",
+      translation: "例句：分层上下文压缩会裁剪过时的工具日志，同时固定架构决策。",
+      collocation: "搭配：context compaction / LSM compaction"
+    }
+  ];
+
+  const heroNodes = {
+    q2: {
+      x: 190,
+      tagX: 118,
+      tagText: "冷板良率 82% · 认证过半",
+      summary: "<strong>Q2 冷板认证：</strong>微通道冷板焊接良率由 74% 升至 82%，市场一度认为散热组件已解除交付风险。"
+    },
+    q3: {
+      x: 294,
+      tagX: 210,
+      tagText: "交期峰值 14.5 周 (+8.5w)",
+      summary: "<strong>Q3 快接头缺口：</strong>北美主力阀门厂 EPDM 密封圈返工导致单月出货缺口约 18%，推动整机柜测试位排队 21 天。"
+    },
+    q4: {
+      x: 372,
+      tagX: 248,
+      tagText: "Q4E 二供入围 · 交期回落 9w",
+      summary: "<strong>Q4 交付拐点：</strong>亚洲两家二供阀门进入 72 小时高温压测末段，若 1 月中旬过审，交期有望回落至 9 周以内。"
+    }
+  };
+
+  const heroTabsHtml = {
+    facts: `
+      <ul class="fact-list">
+        <li class="fact-item">
+          <div class="fact-label">交期异动幅度</div>
+          <div class="fact-val">UQD 现货交期由 6 周拉长至 14.5 周，现货溢价 22%</div>
+        </li>
+        <li class="fact-item">
+          <div class="fact-label">二供替代窗口</div>
+          <div class="fact-val">两家亚洲精密流体厂已入围小批量压测，预计 1 月中旬定标</div>
+        </li>
+        <li class="fact-item">
+          <div class="fact-label">整柜节奏影响</div>
+          <div class="fact-val">单季出货量未下修，但 12 月末交付将有 15% 顺延至 Q1 初</div>
+        </li>
+      </ul>`,
+    impact: `
+      <ul class="fact-list">
+        <li class="fact-item">
+          <div class="fact-label">上游精密阀门 / 密封件</div>
+          <div class="fact-val">具备高压零滴漏认证的二供厂商将迎毛利率上修窗口（+4~6pct）</div>
+        </li>
+        <li class="fact-item">
+          <div class="fact-label">中游整机柜 ODM</div>
+          <div class="fact-val">测试工位周转率承压，需提前锁定歧管安全库存以防跨季确认收入</div>
+        </li>
+        <li class="fact-item">
+          <div class="fact-label">下游超算云厂</div>
+          <div class="fact-val">短周期训练集群排期微调 2–3 周，但全年资本开支指引维持不变</div>
+        </li>
+      </ul>`,
+    debate: `
+      <div class="debate-grid">
+        <div class="debate-col">
+          <div class="debate-head is-bull">多方观点 · 景气度与国产替代加速</div>
+          <div style="font-size:12.5px; color:var(--text-secondary);">缺货本质是高密液冷渗透率超预期，倒逼大客户加速导入亚洲二供，优质精密件供应商 2027 年份额有望翻倍。</div>
+        </div>
+        <div class="debate-col">
+          <div class="debate-head is-bear">空方观点 · 交付递延与良率反复</div>
+          <div style="font-size:12.5px; color:var(--text-secondary);">若密封件高温老化测试再次返工，Q4 机柜收入确认可能继续后移，引发短期财报指引波动。</div>
+        </div>
+      </div>`
+  };
+
+  const evidenceMap = {
+    "ev-call": {
+      meta: "宿主溯源 #1 · 财报电话会纪要",
+      title: "上游液冷部件商 FY26 Q3 业绩电话会摘录",
+      body: `
+        <div class="raw-msg-item">
+          <div class="raw-msg-meta"><span class="raw-msg-speaker">COO 问答实录 · 01:14:22</span><span class="mono">可信度 96%</span></div>
+          <div class="raw-msg-text">“快接头（UQD）的精密加工节拍已提升 40%，但新版无滴漏密封阀的 1000 次插拔质检良率仍在爬坡，预计未来 6–8 周交期仍将高于常态。”</div>
+        </div>
+        <div class="raw-msg-item">
+          <div class="raw-msg-meta"><span class="raw-msg-speaker">Agent 核对笔记</span><span>已与报价单交叉验证</span></div>
+          <div class="raw-msg-text">该表述与亚洲渠道反馈的 14.5 周现货交期一致，说明缺口主要集中在最终测试与密封组件而非机加工产能。</div>
+        </div>`
+    },
+    "ev-quote": {
+      meta: "宿主溯源 #2 · 上游组件报价单",
+      title: "12 月第 2 周液冷关键料号渠道报价单（脱敏）",
+      body: `
+        <div class="raw-msg-item">
+          <div class="raw-msg-meta"><span class="raw-msg-speaker">料号 UQD-04-SS316</span><span class="mono">2026-12-14 更新</span></div>
+          <div class="raw-msg-text">标准交付周期：14–15 周（11 月口径为 8–9 周）；加急现货溢价：+22%；最小起订量上调至 2,000 套。</div>
+        </div>
+        <div class="raw-msg-item">
+          <div class="raw-msg-meta"><span class="raw-msg-speaker">料号 COLDPLATE-NV72-R2</span><span class="mono">2026-12-14 更新</span></div>
+          <div class="raw-msg-text">标准交付周期：5–6 周，良率稳定在 91%，当前已非整柜装配主瓶颈。</div>
+        </div>`
+    },
+    "ev-group": {
+      meta: "宿主溯源 #3 · 大厂采购情报群 642****08",
+      title: "群内 3 条脱敏采购实况（首页已去噪精编）",
+      body: `
+        <div class="raw-msg-list">
+          <div class="raw-msg-item">
+            <div class="raw-msg-meta"><span class="raw-msg-speaker">供应链-陈</span><span class="mono">昨日 19:42</span></div>
+            <div class="raw-msg-text">刚跟 ODM 确认，这周 NVL72 气密测试位排到月底了，主要是 UQD 补料晚了 10 天。</div>
+          </div>
+          <div class="raw-msg-item">
+            <div class="raw-msg-meta"><span class="raw-msg-speaker">热管理-周</span><span class="mono">昨日 19:49</span></div>
+            <div class="raw-msg-text">苏州和台北两家备选阀门厂已经送到实验室做 72 小时加压测试了，顺利的话 1 月中旬能拿 AVL 编号。</div>
+          </div>
+          <div class="raw-msg-item">
+            <div class="raw-msg-meta"><span class="raw-msg-speaker">算力采购-林</span><span class="mono">昨日 20:05</span></div>
+            <div class="raw-msg-text">我们这边 Q4 机房上架计划顺延了 2 周，全年总机柜数没砍，只是跨年确认节奏有挪动。</div>
+          </div>
+        </div>`
+    }
+  };
+
+  const articlesMap = {
+    hero: {
+      meta: "头条全幅精读 · 硬科技供应链 · 3 源交叉印证",
+      title: "Blackwell 液冷快接头交期再度拉长，上游阀门良率爬坡成 Q4 机柜交付核心拐点",
+      body: `
+        <p style="margin:0; line-height:1.7; color:var(--text-secondary);">
+          过去两个季度，市场对 Blackwell 机柜爬坡的关注集中在 CoWoS 封装与机箱布线。但 12 月中旬来自财报纪要、渠道报价单和采购一线的三路信源同步指向一个更具体的卡点：<strong>液冷快接头（UQD）密封阀良率与气密复测工位</strong>。
+        </p>
+        <div class="memory-block">
+          <div class="memory-block-head"><span>核心结论与时间轴</span><span class="mono">2026 Q4 → 2027 Q1</span></div>
+          <div style="font-size:13px; line-height:1.65; color:var(--text-main);">
+            1. <strong>短周期（未来 4–6 周）：</strong>主力阀门厂 EPDM 密封圈返工导致现货交期拉长至 14.5 周，约 15% 的 12 月末整机柜交付顺延至次年 1 月。<br/>
+            2. <strong>中周期（1 月中旬窗口）：</strong>两家亚洲二供精密流体厂进入高温压测末段，一旦进入 AVL 清单，交期将快速回落至 9 周内。<br/>
+            3. <strong>关注信号：</strong>跟踪下周 ODM 气密测试排期及二供小批量订单落地公告。
+          </div>
+        </div>`
+    },
+    sqlite348: {
+      meta: "工程博客精读 · SQLite Release Notes",
+      title: "SQLite 3.48 的 WAL 并发写入与 FTS5 索引段合并",
+      body: `
+        <p style="margin:0; line-height:1.7; color:var(--text-secondary);">
+          SQLite 3.48 进一步强化了本地优先桌面应用的并发与检索表现。在 WAL 模式下，写事务只需向 <code>.db-wal</code> 顺序追加数据帧，而多个读连接通过内存映射的 <code>.db-shm</code> 哈希索引直接定位最新快照页，实现真正意义上的读写无阻塞。
+        </p>
+        <div class="memory-block">
+          <div class="memory-block-head"><span>推荐生产配置清单</span><span class="mono">PRAGMA</span></div>
+          <pre class="memory-pre">PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
+INSERT INTO docs_fts(docs_fts, rank) VALUES('automerge', 4);</pre>
+        </div>`
+    },
+    rustpool: {
+      meta: "群聊主题精编精读 · 架构交流群 987****21",
+      title: "Rust 撮合引擎订单簿内存池选型：Slab Arena 压低 P99 至 1.8μs",
+      body: `
+        <p style="margin:0; line-height:1.7; color:var(--text-secondary);">
+          本次精编提炼自「架构交流群」昨夜关于高频订单簿内存管理的 7 条深度讨论。核心分歧在于：是否直接依赖 jemalloc 线程缓存，还是自建固定槽位 Slab Arena。
+        </p>
+        <div class="memory-block">
+          <div class="memory-block-head"><span>最终落地方案摘要</span><span class="mono">#[repr(C, align(64))]</span></div>
+          <div style="font-size:13px; line-height:1.65; color:var(--text-main);">
+            • 使用连续 <code>Vec&lt;OrderSlot&gt;</code> 作为 Arena，配合侵入式 <code>u32</code> FreeList 回收撤单槽位。<br/>
+            • 单槽严格 64 字节对齐单个 CPU 缓存行，彻底避免跨行加载与伪共享。<br/>
+            • 压测结果显示撤单/插单 P99 由 9.4μs 降至 1.8μs，且消除长尾抖动。
+          </div>
+        </div>`
+    },
+    k8s502: {
+      meta: "工程博客精读 · Kubernetes Ops Blog",
+      title: "K8s 滚动发布与高峰期偶发 502 排障图谱",
+      body: `
+        <p style="margin:0; line-height:1.7; color:var(--text-secondary);">
+          生产集群中最隐蔽的偶发 502 往往不是应用崩溃，而是上游 Ingress 连接池与下游 Pod 空闲连接关闭时序的微秒级竞态。当 Pod 在 60 秒主动发出 FIN，而 Ingress 认为连接还能保活到 65 秒并复用该 socket 时，客户端就会收到 502 Bad Gateway。
+        </p>
+        <div class="memory-block">
+          <div class="memory-block-head"><span>自查三原则</span><span class="mono">Ingress → Pod</span></div>
+          <div style="font-size:13px; line-height:1.65; color:var(--text-main);">
+            1. 永远保证下游 <code>keepalive_timeout</code> 严格大于上游网关（推荐 75s &gt; 65s）。<br/>
+            2. Pod 终止钩子增加 <code>preStop: sleep 10</code>，等待 kube-proxy / Endpoints 同步摘除。<br/>
+            3. 将 <code>terminationGracePeriodSeconds</code> 设为大于 preStop + 最长接口耗时。
+          </div>
+        </div>`
+    },
+    agentcomp: {
+      meta: "工程博客精读 · Anthropic Engineering",
+      title: "长会话 AI Agent 上下文压缩分层策略",
+      body: `
+        <p style="margin:0; line-height:1.7; color:var(--text-secondary);">
+          随着 Agent 工具调用链越来越长，直接把 100k+ 历史原样塞进上下文不仅拖慢首字延迟，还会引发注意力稀释。文章提出三层工作记忆 + 外部 Markdown 记忆文件的组合方案，实测砍掉 84.8% Token 同时保持 96.2% 决策一致性。
+        </p>
+        <div class="memory-block">
+          <div class="memory-block-head"><span>三层工作记忆分工</span><span class="mono">19.4k 目标预算</span></div>
+          <div style="font-size:13px; line-height:1.65; color:var(--text-main);">
+            • <strong>L1 决策锚点（~2.1k）：</strong>不可压缩，记录已确认需求、红线与用户偏好。<br/>
+            • <strong>L2 历史工具摘要（~4.8k）：</strong>折叠冗长文件读写和日志，仅留结构化结论与路径。<br/>
+            • <strong>L3 活跃热窗（~12.5k）：</strong>完整保留最近 12 轮交互，其余按需从 <code>memory/*.md</code> 召回。
+          </div>
+        </div>`
+    }
+  };
+
+  const rawGroupMessages = [
+    { speaker: "交易引擎-陈", time: "21:04", text: "今天压测 100 万挂单高撤单率，Rust 撮合核心用 Box<Order> + jemalloc，P99 还是冲到 9.4μs，偶尔抖到 20μs。" },
+    { speaker: "架构师-林", time: "21:06", text: "热路径千万别走堆分配器了，哪怕 jemalloc 也有跨页碎片和 tcache 刷新抖动。" },
+    { speaker: "内核-周", time: "21:09", text: "我们之前试过定长 RingBuffer，P99 降到 3.9μs，但撤单乱序回收不好处理，空闲洞太多。" },
+    { speaker: "架构师-林", time: "21:12", text: "用连续 Slab Arena + 内嵌侵入式 FreeList，订单句柄直接用 u32 下标替代 8 字节指针，省一半内存带宽。" },
+    { speaker: "交易引擎-陈", time: "21:16", text: "我刚把结构体按 #[repr(C, align(64))] 凑齐 64 字节单缓存行，重新跑了一遍百万级撤单基准。" },
+    { speaker: "交易引擎-陈", time: "21:21", text: "结果出来了：Slab Arena 下 P99 直接落到 1.8μs！L1 缓存命中率涨了 29%，几乎没有长尾尖峰。" },
+    { speaker: "内核-周", time: "21:24", text: "记得启动加 mlockall 锁热页，跨线程落盘走独立 SPSC RingBuffer，这样写日志不会把核心线程缓存行弄脏。" }
+  ];
+
+  /* ========================================================================
+     工具函数
+     ======================================================================== */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("is-visible"), 2600);
+  }
+
+  function renderMemoryFiles() {
+    $("#profileMdPre").textContent = state.profileLines.join("\n");
+    $("#vocabMdPre").textContent = state.vocabLog.join("\n");
+  }
+
+  function nowHM() {
+    const d = new Date();
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  }
+
+  /* ========================================================================
+     1. 侧栏默认收起 & 一键展开/收起 + 导航跳转
+     ======================================================================== */
+  const appShell = $("#appShell");
+  function setSidebar(open) {
+    state.sidebarOpen = open;
+    appShell.classList.toggle("sidebar-open", open);
+    if (state.annotationsOn) {
+      requestAnimationFrame(positionAnnotations);
+    }
+  }
+
+  $("#sidebarToggleBtn").addEventListener("click", () => setSidebar(!state.sidebarOpen));
+  $("#railCollapseBtn").addEventListener("click", () => setSidebar(!state.sidebarOpen));
+  $("#sidebarScrim").addEventListener("click", () => setSidebar(false));
+
+  $$(".rail-item[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      $$(".rail-item[data-nav]").forEach((b) => b.classList.remove("is-active"));
+      btn.classList.add("is-active");
+      const target = btn.getAttribute("data-nav");
+      const sec = document.getElementById("sec-" + target);
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (window.innerWidth <= 1320) setSidebar(false);
+    });
+  });
+
+  /* ========================================================================
+     2. 昼 / 夜模式一键切换
+     ======================================================================== */
+  function setTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute("data-theme", theme);
+    $("#themeToggleLabel").textContent = theme === "light" ? "夜读" : "日读";
+    showToast(theme === "dark" ? "已切换至暖黑夜读模式" : "已切换至暖纸日读模式");
+  }
+
+  $("#themeToggleBtn").addEventListener("click", () => {
+    setTheme(state.theme === "light" ? "dark" : "light");
+  });
+
+  /* ========================================================================
+     3. FTS5 全局快搜
+     ======================================================================== */
+  const searchCorpus = [
+    { title: "Blackwell 液冷快接头交期再度拉长", kind: "今日头条", desc: "UQD 交期 14.5 周 · 二供认证窗口 1 月中旬", action: () => openReader(articlesMap.hero) },
+    { title: "客户运维群 · 1 条待响应（网关连接池 504）", kind: "Watchdog", desc: "群 987****21 · 原地折叠处理卡", action: () => openWatchdogInPlace() },
+    { title: "SQLite 3.48 WAL 并发写入与 FTS5 架构图", kind: "工程博客", desc: "0.4ms P99 本地零延迟检索 · Agent 定制 SVG", action: () => openReader(articlesMap.sqlite348) },
+    { title: "Rust 撮合引擎内存池 Slab Arena 方案对比", kind: "群聊精编", desc: "精编自架构交流群 7 条讨论 · 1.8μs P99", action: () => openReader(articlesMap.rustpool) },
+    { title: "K8s 502 Bad Gateway 排障链路图", kind: "工程博客", desc: "Keepalive 60s vs 65s 竞态窗口与 preStop", action: () => openReader(articlesMap.k8s502) },
+    { title: "AI Agent 长会话上下文压缩分层策略", kind: "工程博客", desc: "128k → 19.4k tokens (-84.8%) · memory/*.md", action: () => openReader(articlesMap.agentcomp) },
+    { title: "今日背单词 · backpressure / manifold / contention", kind: "每日微应用", desc: "安全 HTML 翻卡模块 · 写回 memory/vocab.md", action: () => $("#sec-microapps").scrollIntoView({ behavior: "smooth" }) }
+  ];
+
+  const ftsInput = $("#ftsInput");
+  const searchDropdown = $("#searchDropdown");
+
+  function renderSearch(query) {
+    const q = query.trim().toLowerCase();
+    const hits = q
+      ? searchCorpus.filter((item) => (item.title + " " + item.desc + " " + item.kind).toLowerCase().includes(q))
+      : searchCorpus.slice(0, 5);
+
+    if (!hits.length) {
+      searchDropdown.innerHTML = `<div style="padding:12px; font-size:12.5px; color:var(--text-muted);">未命中「${query}」，可尝试搜：液冷、SQLite、Rust、502、背单词</div>`;
+    } else {
+      searchDropdown.innerHTML = "";
+      hits.forEach((item) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "search-hit";
+        b.innerHTML = `
+          <div class="search-hit-top">
+            <span class="search-hit-title">${item.title}</span>
+            <span class="search-hit-kind">${item.kind}</span>
+          </div>
+          <div class="search-hit-desc">${item.desc}</div>`;
+        b.addEventListener("click", () => {
+          searchDropdown.classList.remove("is-open");
+          ftsInput.value = "";
+          item.action();
+        });
+        searchDropdown.appendChild(b);
+      });
+    }
+    searchDropdown.classList.add("is-open");
+  }
+
+  ftsInput.addEventListener("focus", () => renderSearch(ftsInput.value));
+  ftsInput.addEventListener("input", () => renderSearch(ftsInput.value));
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".search-wrap")) searchDropdown.classList.remove("is-open");
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      ftsInput.focus();
+    } else if (e.key === "Escape") {
+      searchDropdown.classList.remove("is-open");
+      closeAllModals();
+      closeDrawers();
+    }
+  });
+
+  /* ========================================================================
+     4. 头条大画布交互：SVG 节点切换 + 三维 Tab + 溯源 + 全幅精读
+     ======================================================================== */
+  function selectHeroNode(key) {
+    state.heroNode = key;
+    const cfg = heroNodes[key];
+    $$(".node-pill").forEach((p) => p.classList.toggle("is-active", p.dataset.node === key));
+    $("#heroGuideLine").setAttribute("x1", cfg.x);
+    $("#heroGuideLine").setAttribute("x2", cfg.x);
+    $("#heroTagBg").setAttribute("x", cfg.tagX);
+    $("#heroTagText").setAttribute("x", cfg.tagX + 72);
+    $("#heroTagText").textContent = cfg.tagText;
+    $("#heroNodeSummary").innerHTML = cfg.summary;
+
+    // 高亮对应传导卡片
+    const mapIdx = { q2: "chain-2", q3: "chain-1", q4: "chain-3" };
+    ["chain-1", "chain-2", "chain-3"].forEach((id) => {
+      $("#" + id).setAttribute("stroke-width", id === mapIdx[key] ? "2" : "1.1");
+    });
+  }
+
+  $$(".node-pill, .svg-node-trigger").forEach((el) => {
+    el.addEventListener("click", () => selectHeroNode(el.dataset.node));
+  });
+
+  $$("[data-hero-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tab = btn.dataset.heroTab;
+      state.heroTab = tab;
+      $$("[data-hero-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.heroTab === tab));
+      $("#heroTabBody").innerHTML = heroTabsHtml[tab];
+    });
+  });
+
+  $$("[data-evidence]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ev = evidenceMap[btn.dataset.evidence];
+      if (ev) openReader(ev);
+    });
+  });
+
+  $("#openHeroReaderBtn").addEventListener("click", () => openReader(articlesMap.hero));
+
+  /* ========================================================================
+     5. Watchdog 静默值守条 + 原地折叠处理卡
+     ======================================================================== */
+  const watchdogBox = $("#watchdogBox");
+  const watchdogToggleBtn = $("#watchdogToggleBtn");
+
+  function syncWatchdogUI() {
+    watchdogBox.classList.toggle("is-open", state.watchdogOpen);
+    watchdogBox.classList.toggle("is-resolved", state.watchdogResolved);
+    watchdogToggleBtn.setAttribute("aria-expanded", String(state.watchdogOpen));
+
+    if (state.watchdogResolved) {
+      $("#wdMainText").textContent = "4 群全部静默 · 今日已结单 1 条";
+      $("#wdSubText").textContent = "客户运维群已回复确认 · 最近巡检 08:45";
+      $("#wdTagText").textContent = state.watchdogOpen ? "收起记录" : "查看已结";
+      $("#wdResolveBtn").textContent = "重新打开";
+      $("#railWatchdogDot").style.background = "var(--editorial-green)";
+    } else {
+      $("#wdMainText").textContent = "客户运维群 · 1 条待响应（邮件已发）";
+      $("#wdSubText").textContent = "其余 3 群静默 · 最近巡检 08:42";
+      $("#wdTagText").textContent = state.watchdogOpen ? "收起" : "展开处理";
+      $("#wdResolveBtn").textContent = "标记已处理";
+      $("#railWatchdogDot").style.background = "var(--status-warning)";
+    }
+  }
+
+  function openWatchdogInPlace() {
+    state.watchdogOpen = true;
+    syncWatchdogUI();
+    watchdogBox.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  watchdogToggleBtn.addEventListener("click", () => {
+    state.watchdogOpen = !state.watchdogOpen;
+    syncWatchdogUI();
+  });
+
+  $("#wdCopyBtn").addEventListener("click", () => {
+    const txt = $("#wdDraftInput").value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).catch(() => {});
+    }
+    $("#wdCopyBtn").textContent = "已复制草稿";
+    showToast("已复制客户运维群回复草稿");
+    setTimeout(() => { $("#wdCopyBtn").textContent = "复制草稿"; }, 1800);
+  });
+
+  $("#wdResolveBtn").addEventListener("click", () => {
+    state.watchdogResolved = !state.watchdogResolved;
+    state.watchdogOpen = false;
+    syncWatchdogUI();
+    showToast(state.watchdogResolved ? "已结单并静默收起（绿色稳态）" : "已重新标记为待响应");
+  });
+
+  /* ========================================================================
+     6. 每日互动微应用展架（背单词翻卡 / 行业指标 / 一句话动态插入）
+     ======================================================================== */
+  function renderVocabCard() {
+    const item = vocabDeck[state.vocabIndex % vocabDeck.length];
+    $("#fcWord").textContent = item.word;
+    $("#fcIpa").textContent = item.ipa;
+    $("#fcExample").textContent = item.example;
+    $("#fcMeaning").textContent = item.meaning;
+    $("#fcTranslation").textContent = item.translation;
+    $("#fcCollocation").textContent = item.collocation;
+
+    const btn = $("#flashcardBtn");
+    btn.classList.toggle("is-flipped", state.vocabFlipped);
+    $("#fcFront").style.display = state.vocabFlipped ? "none" : "block";
+    $("#fcBack").style.display = state.vocabFlipped ? "block" : "none";
+
+    const pct = Math.min(100, (state.vocabDone / state.vocabTotal) * 100);
+    $("#vocabProgressBar").style.width = pct.toFixed(1) + "%";
+    $("#vocabProgressLabel").textContent = `已完成 ${state.vocabDone} / ${state.vocabTotal} 词`;
+    $("#pulseVocabCount").textContent = `${state.vocabDone} / ${state.vocabTotal} 词`;
+    const rate = Math.round((state.vocabKnown / Math.max(1, state.vocabDone)) * 100);
+    $("#vocabStreakLabel").textContent = `掌握率 ${rate}%`;
+  }
+
+  $("#flashcardBtn").addEventListener("click", () => {
+    state.vocabFlipped = !state.vocabFlipped;
+    renderVocabCard();
+  });
+
+  $$("[data-vocab-grade]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const grade = btn.dataset.vocabGrade;
+      const item = vocabDeck[state.vocabIndex % vocabDeck.length];
+      const mapLabel = { know: "认识", vague: "模糊", forget: "忘记" };
+      if (state.vocabDone < state.vocabTotal) state.vocabDone += 1;
+      if (grade === "know") state.vocabKnown += 1;
+      state.vocabLog.push(`- [${nowHM()}] ${item.word} — ${mapLabel[grade]}（${item.meaning.split("；")[0]}）`);
+      renderMemoryFiles();
+
+      state.vocabIndex = (state.vocabIndex + 1) % vocabDeck.length;
+      state.vocabFlipped = false;
+      renderVocabCard();
+
+      $("#vocabSyncTag").textContent = "已写回 vocab.md ✓";
+      showToast(`已记录「${item.word}：${mapLabel[grade]}」并写回 memory/vocab.md`);
+      setTimeout(() => { $("#vocabSyncTag").textContent = "vocab.md 已同步"; }, 2200);
+    });
+  });
+
+  // 行业指标快检：勾选与展开速评
+  function syncIndicatorCount() {
+    const checks = $$("#indicatorList .ind-check");
+    const checked = checks.filter((c) => c.checked).length;
+    $("#indCountLabel").textContent = `关注 ${checked} / ${checks.length}`;
+  }
+
+  $$("#indicatorList .ind-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const row = btn.closest(".ind-row");
+      row.classList.toggle("is-open");
+    });
+  });
+
+  $$("#indicatorList .ind-check").forEach((chk) => {
+    chk.addEventListener("change", () => {
+      syncIndicatorCount();
+      const name = chk.closest(".ind-row").querySelector(".ind-name").textContent;
+      state.profileLines.push(`- [${nowHM()}] 指标盯盘${chk.checked ? "关注" : "取消"}：${name}`);
+      renderMemoryFiles();
+      showToast(`${chk.checked ? "已关注" : "已取消关注"}「${name}」并同步 PROFILE.md`);
+    });
+  });
+
+  // 一句话新增每日微应用
+  function insertMicroApp(kind, customText) {
+    const shelf = $("#microappShelf");
+    const addCard = $("#addMicroCard");
+    const card = document.createElement("article");
+    card.className = "paper-card micro-card";
+    state.microappCount += 1;
+    $("#railMicroCount").textContent = String(state.microappCount);
+
+    if (kind === "pomodoro") {
+      let seconds = 25 * 60;
+      let timer = null;
+      card.innerHTML = `
+        <div class="micro-head">
+          <div class="micro-title-wrap">
+            <h3 class="micro-title">番茄专注 · 25 分钟</h3>
+            <span class="sandbox-tag">新增微卡</span>
+          </div>
+          <button class="icon-btn" data-remove-card title="移除微卡" style="width:24px;height:24px;">×</button>
+        </div>
+        <div class="pomo-display" data-pomo-time>25:00</div>
+        <div style="display:flex; gap:8px; margin-top:auto;">
+          <button class="btn-sm btn-sm-green" data-pomo-toggle type="button" style="flex:1;">开始专注</button>
+          <button class="btn-sm" data-pomo-reset type="button">重置</button>
+        </div>
+        <div class="micro-foot"><span>专注期间仅 Watchdog 紧急唤醒</span><span class="mono">HTML 沙箱</span></div>`;
+      const disp = card.querySelector("[data-pomo-time]");
+      const toggle = card.querySelector("[data-pomo-toggle]");
+      const reset = card.querySelector("[data-pomo-reset]");
+      const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+      toggle.addEventListener("click", () => {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+          toggle.textContent = "继续专注";
+        } else {
+          toggle.textContent = "暂停";
+          timer = setInterval(() => {
+            seconds = Math.max(0, seconds - 1);
+            disp.textContent = fmt(seconds);
+            if (seconds === 0) { clearInterval(timer); timer = null; toggle.textContent = "已完成"; }
+          }, 1000);
+        }
+      });
+      reset.addEventListener("click", () => {
+        clearInterval(timer);
+        timer = null;
+        seconds = 25 * 60;
+        disp.textContent = "25:00";
+        toggle.textContent = "开始专注";
+      });
+    } else if (kind === "arxiv") {
+      card.innerHTML = `
+        <div class="micro-head">
+          <div class="micro-title-wrap">
+            <h3 class="micro-title">今日论文 3 问自测</h3>
+            <span class="sandbox-tag">新增微卡</span>
+          </div>
+          <button class="icon-btn" data-remove-card title="移除微卡" style="width:24px;height:24px;">×</button>
+        </div>
+        <div style="font-size:12.5px; color:var(--text-main); font-weight:600;">Q1：长会话上下文压缩中，最先应裁剪哪一类 Token？</div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <button class="btn-sm" data-quiz-opt="wrong" type="button" style="justify-content:flex-start;">A. 系统提示词与架构约束</button>
+          <button class="btn-sm" data-quiz-opt="right" type="button" style="justify-content:flex-start;">B. 已过期的冗长工具返回与日志</button>
+        </div>
+        <div data-quiz-feedback style="font-size:12px; color:var(--text-muted); margin-top:auto;">点击选项即时判题</div>`;
+      const fb = card.querySelector("[data-quiz-feedback]");
+      card.querySelectorAll("[data-quiz-opt]").forEach((opt) => {
+        opt.addEventListener("click", () => {
+          const ok = opt.dataset.quizOpt === "right";
+          fb.style.color = ok ? "var(--editorial-green)" : "var(--status-warning)";
+          fb.textContent = ok ? "回答正确！优先折叠过期工具日志可释放 60%+ 窗口。" : "再想想：架构约束应固定在 L1 锚点层。";
+        });
+      });
+    } else if (kind === "gpu") {
+      card.innerHTML = `
+        <div class="micro-head">
+          <div class="micro-title-wrap">
+            <h3 class="micro-title">算力租赁比价快卡</h3>
+            <span class="sandbox-tag">新增微卡</span>
+          </div>
+          <button class="icon-btn" data-remove-card title="移除微卡" style="width:24px;height:24px;">×</button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px; font-size:12.5px;">
+          <div class="custom-check-item" style="justify-content:space-between;"><span>H200 8 卡按需</span><strong class="mono">$24.8 / hr</strong></div>
+          <div class="custom-check-item" style="justify-content:space-between;"><span>B200 预留包月折合</span><strong class="mono" style="color:var(--editorial-green);">$31.2 / hr</strong></div>
+          <div class="custom-check-item" style="justify-content:space-between;"><span>A100 80G 竞价实例</span><strong class="mono">$8.9 / hr</strong></div>
+        </div>
+        <div class="micro-foot"><span>脱敏示例行情 · 每日 08:00 刷新</span><span class="mono">USD</span></div>`;
+    } else {
+      const safeTitle = (customText || "自定义每日微应用").slice(0, 22);
+      card.innerHTML = `
+        <div class="micro-head">
+          <div class="micro-title-wrap">
+            <h3 class="micro-title">${safeTitle}</h3>
+            <span class="sandbox-tag">一句话生成</span>
+          </div>
+          <button class="icon-btn" data-remove-card title="移除微卡" style="width:24px;height:24px;">×</button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px;">
+          <label class="custom-check-item"><input type="checkbox" style="accent-color:var(--editorial-green);" /> <span>检查核心边界与异常路径</span></label>
+          <label class="custom-check-item"><input type="checkbox" style="accent-color:var(--editorial-green);" /> <span>确认无明文凭据进入仓库</span></label>
+          <label class="custom-check-item"><input type="checkbox" style="accent-color:var(--editorial-green);" /> <span>记录今日 1 条可复用经验</span></label>
+        </div>
+        <div class="micro-foot"><span>已按指令生成离线安全 HTML 卡片</span><span class="mono">今日</span></div>`;
+    }
+
+    card.querySelector("[data-remove-card]").addEventListener("click", () => {
+      card.remove();
+      state.microappCount = Math.max(2, state.microappCount - 1);
+      $("#railMicroCount").textContent = String(state.microappCount);
+      showToast("已移除该微应用卡片");
+    });
+
+    shelf.insertBefore(card, addCard);
+    showToast("已实时插入新的每日互动微应用");
+    if (state.annotationsOn) requestAnimationFrame(positionAnnotations);
+  }
+
+  $$("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => insertMicroApp(btn.dataset.preset));
+  });
+
+  $("#addMicroForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = $("#addMicroInput").value.trim();
+    if (!val) {
+      showToast("请输入一句话需求，或点击上方预设快捷插入");
+      return;
+    }
+    insertMicroApp("custom", val);
+    $("#addMicroInput").value = "";
+  });
+
+  /* ========================================================================
+     7. 工程博客与群聊主题精选：筛选 / 图解↔30秒要点 / 多看少看 / 精读 / 原群溯源
+     ======================================================================== */
+  $$("[data-filter]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const filter = pill.dataset.filter;
+      $$("[data-filter]").forEach((p) => p.classList.toggle("is-active", p === pill));
+      $$("#editorialGrid .article-card").forEach((card) => {
+        const show = filter === "all" || card.dataset.category === filter;
+        card.style.display = show ? "flex" : "none";
+      });
+    });
+  });
+
+  $$("#editorialGrid .article-card").forEach((card) => {
+    // Agent 图解 / 30 秒要点 切换
+    card.querySelectorAll("[data-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const mode = btn.dataset.view;
+        card.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        card.classList.toggle("mode-summary", mode === "summary");
+      });
+    });
+
+    // 多看 / 少看 写回 memory/PROFILE.md
+    const prefBtns = card.querySelectorAll("[data-pref]");
+    prefBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const isMore = btn.dataset.pref === "more";
+        const topic = btn.dataset.topic;
+        prefBtns.forEach((b) => b.classList.remove("is-liked", "is-muted"));
+        btn.classList.add(isMore ? "is-liked" : "is-muted");
+        state.profileLines.push(`- [${nowHM()}] 反馈「${isMore ? "多看" : "少看"}」：${topic}`);
+        renderMemoryFiles();
+        $("#hitRateVal").textContent = isMore ? "89%" : "87%";
+        showToast(`已将「${isMore ? "多看" : "少看"} · ${topic}」写回 memory/PROFILE.md`);
+      });
+    });
+  });
+
+  $$("[data-read-article]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = articlesMap[btn.dataset.readArticle];
+      if (item) openReader(item);
+    });
+  });
+
+  // 查看原群 7 条讨论溯源弹层
+  $("#openRawGroupBtn").addEventListener("click", () => {
+    const html = `
+      <div class="secret-banner">
+        <strong>零首页碎片原则：</strong>以下 7 条原始讨论来自 <strong>架构交流群 (987****21)</strong>，已由 Agent 去噪提炼为首页「Rust 撮合内存池方案对比」主题精编卡。
+      </div>
+      <div class="raw-msg-list">
+        ${rawGroupMessages.map((m, idx) => `
+          <div class="raw-msg-item">
+            <div class="raw-msg-meta">
+              <span class="raw-msg-speaker">#${idx + 1} ${m.speaker}</span>
+              <span class="mono">${m.time}</span>
+            </div>
+            <div class="raw-msg-text">${m.text}</div>
+          </div>
+        `).join("")}
+      </div>`;
+    openReader({
+      meta: "原群讨论溯源 · 架构交流群 987****21（7 条）",
+      title: "Rust 撮合内存池选型 · 原始群聊记录",
+      body: html,
+      footNote: "群号与成员昵称已脱敏 · 支持一键回到首页精编图解"
+    });
+  });
+
+  /* ========================================================================
+     8. 抽屉与弹层控制（研究 Bot / 渠道配置 / 两段开箱 / 精读）
+     ======================================================================== */
+  const drawerBackdrop = $("#drawerBackdrop");
+  const botDrawer = $("#botDrawer");
+  const channelsDrawer = $("#channelsDrawer");
+
+  function closeDrawers() {
+    botDrawer.classList.remove("is-open");
+    channelsDrawer.classList.remove("is-open");
+    drawerBackdrop.classList.remove("is-open");
+  }
+
+  function openBotDrawer(tab = "chat") {
+    closeDrawers();
+    botDrawer.classList.add("is-open");
+    drawerBackdrop.classList.add("is-open");
+    switchBotTab(tab);
+  }
+
+  function openChannelsDrawer() {
+    closeDrawers();
+    channelsDrawer.classList.add("is-open");
+    drawerBackdrop.classList.add("is-open");
+  }
+
+  function switchBotTab(tab) {
+    $$("[data-bot-tab]").forEach((b) => b.classList.toggle("is-active", b.dataset.botTab === tab));
+    const isChat = tab === "chat";
+    $("#botChatView").style.display = isChat ? "flex" : "none";
+    $("#botQuickRow").style.display = isChat ? "flex" : "none";
+    $("#botChatForm").style.display = isChat ? "flex" : "none";
+    $("#botMemoryView").style.display = isChat ? "none" : "flex";
+    if (!isChat) renderMemoryFiles();
+  }
+
+  $$("[data-bot-tab]").forEach((b) => b.addEventListener("click", () => switchBotTab(b.dataset.botTab)));
+  $$("[data-close-drawer]").forEach((b) => b.addEventListener("click", closeDrawers));
+  drawerBackdrop.addEventListener("click", closeDrawers);
+
+  $("#openBotBtn").addEventListener("click", () => openBotDrawer("chat"));
+  $("#pulseOpenMemoryBtn").addEventListener("click", () => openBotDrawer("memory"));
+  $("#railMemoryBtn").addEventListener("click", () => { openBotDrawer("memory"); if (window.innerWidth <= 1119) setSidebar(false); });
+  $("#railChannelsBtn").addEventListener("click", () => { openChannelsDrawer(); if (window.innerWidth <= 1119) setSidebar(false); });
+
+  // 研究 Bot 真实对话回复
+  function pushBotConversation(question) {
+    const view = $("#botChatView");
+    const u = document.createElement("div");
+    u.className = "chat-msg user";
+    u.textContent = question;
+    view.appendChild(u);
+
+    const b = document.createElement("div");
+    b.className = "chat-msg bot";
+    if (question.includes("晨会")) {
+      b.innerHTML = `<strong>今日晨会 3 条高优要点（已对齐你的画像）：</strong><br/>
+        1. <strong>客户运维群值守：</strong>08:27 生产网关连接池告警，建议先扩 <span class="mono">max_conns</span> 并核对 Pod keepalive(75s) &gt; Ingress(65s)。<br/>
+        2. <strong>供应链跟踪：</strong>Blackwell UQD 快接头交期拉长至 14.5 周，重点盯 1 月中旬亚洲二供压测结果。<br/>
+        3. <strong>工程落地：</strong>架构群已就 Rust 撮合采用 Slab Arena + 64B 对齐达成共识（P99 1.8μs），可进入排期。`;
+    } else if (question.includes("二供") || question.includes("液冷")) {
+      b.innerHTML = `<strong>液冷二供替代风险速评：</strong><br/>
+        • 机会：主供密封阀良率反复，二供一旦过测将获 15%–25% 紧急切单。<br/>
+        • 风险：72 小时高温高压插拔测试标准严苛，若复测不通过，交期高企将延续至 Q1 末。`;
+    } else if (question.includes("vocab")) {
+      b.innerHTML = `<strong>基于你的 <span class="mono">memory/vocab.md</span> 快速复测：</strong><br/>
+        刚才你在 <em>ephemeral</em> 标记了「模糊」，请用一句话区分 <strong>ephemeral volume</strong> 与持久化卷的生命周期，并回忆今日新词 <strong>backpressure</strong> 的核心含义。`;
+    } else {
+      b.innerHTML = `收到「${question}」。已检索今日 12 篇精编与 <span class="mono">memory/PROFILE.md</span>：建议结合头条的液冷交期拐点与 SQLite 3.48 / Rust Slab 两篇工程总结做进一步拆解，需要我导出成 Markdown 简报吗？`;
+    }
+    view.appendChild(b);
+    view.scrollTop = view.scrollHeight;
+  }
+
+  $("#standupBotBtn").addEventListener("click", () => {
+    openBotDrawer("chat");
+    pushBotConversation("梳理今日晨会要点");
+  });
+
+  $$("[data-bot-prompt]").forEach((btn) => {
+    btn.addEventListener("click", () => pushBotConversation(btn.dataset.botPrompt));
+  });
+
+  $("#botChatForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = $("#botChatInput").value.trim();
+    if (!val) return;
+    pushBotConversation(val);
+    $("#botChatInput").value = "";
+  });
+
+  // 渠道抽屉：LLBot Probe / RSS Dry-Run / SMTP + QQ 测试
+  $("#llbotProbeBtn").addEventListener("click", () => {
+    $("#llbotProbeOut").textContent = `[${nowHM()}] LLBot Probe OK · WS 心跳 24ms · 4 群监听活跃（987****21 Watchdog 正常）`;
+    showToast("LLBot Probe 连通成功（24ms）");
+  });
+
+  $("#rssProbeBtn").addEventListener("click", () => {
+    $("#rssProbeOut").textContent = `[${nowHM()}] RSS Dry-Run OK · 28/28 源有效 · 新增 14 条待精编 · 预计摘要成本 $0.03`;
+    showToast("RSS Dry-Run Probe 完成：28 源全部健康");
+  });
+
+  $("#smtpTestBtn").addEventListener("click", () => {
+    $("#notifyTestOut").textContent = `[${nowHM()}] SMTP 测试邮件已投递至 ops-client@demo.local · TLS 465 · 耗时 312ms`;
+    showToast("已发送脱敏 SMTP 测试邮件");
+  });
+
+  $("#qqTestBtn").addEventListener("click", () => {
+    $("#notifyTestOut").textContent = `[${nowHM()}] QQ 紧急推送演练成功 · 目标群 987****21 · 仅测试标记，未打扰成员`;
+    showToast("QQ 推送演练回执正常");
+  });
+
+  // 模态框控制
+  function closeAllModals() {
+    $$(".modal-overlay").forEach((m) => m.classList.remove("is-open"));
+  }
+
+  function openReader({ meta, title, body, footNote }) {
+    closeAllModals();
+    $("#readerMeta").textContent = meta || "";
+    $("#readerTitle").textContent = title || "";
+    $("#readerBody").innerHTML = body || "";
+    $("#readerFootNote").textContent = footNote || "所有信源已脱敏并记录本地溯源索引";
+    $("#readerModal").classList.add("is-open");
+  }
+
+  $$("[data-close-modal]").forEach((btn) => btn.addEventListener("click", closeAllModals));
+  $$(".modal-overlay").forEach((ov) => {
+    ov.addEventListener("click", (e) => {
+      if (e.target === ov) closeAllModals();
+    });
+  });
+
+  /* ========================================================================
+     9. 两段式极速开箱流程
+     ======================================================================== */
+  let obStep = 1;
+  function updateObPreview() {
+    const domains = $$("#obDomainChips .select-chip.is-selected").map((c) => c.textContent);
+    const style = $("#obStyleChips .select-chip.is-selected")?.textContent || "现代报纸精编";
+    $("#obProfilePreview").textContent = [
+      "# memory/PROFILE.md（开箱生成）",
+      `- 关注领域：${domains.join("、") || "暂未选择"}`,
+      `- 版面与图解：${style}`,
+      "- Watchdog：仅客户运维群 (987****21) 紧急告警静默值守",
+      "- 隐私边界：凭据交由 SecretStore 托管，不入 Git"
+    ].join("\n");
+  }
+
+  function setObStep(step) {
+    obStep = step;
+    $("#obStage1").style.display = step === 1 ? "flex" : "none";
+    $("#obStage2").style.display = step === 2 ? "flex" : "none";
+    $("#obStepPill1").classList.toggle("is-active", step === 1);
+    $("#obStepPill2").classList.toggle("is-active", step === 2);
+    $("#obPrevBtn").style.visibility = step === 1 ? "hidden" : "visible";
+    $("#obNextBtn").textContent = step === 1 ? "下一步：通道体检" : "完成并进入今日晨报";
+    updateObPreview();
+  }
+
+  function openOnboarding() {
+    closeAllModals();
+    setObStep(1);
+    $("#onboardingModal").classList.add("is-open");
+  }
+
+  $("#openOnboardingBtn").addEventListener("click", openOnboarding);
+  $("#railOnboardingBtn").addEventListener("click", () => { openOnboarding(); if (window.innerWidth <= 1320) setSidebar(false); });
+
+  $$("#obDomainChips .select-chip").forEach((c) => {
+    c.addEventListener("click", () => { c.classList.toggle("is-selected"); updateObPreview(); });
+  });
+
+  $$("#obStyleChips .select-chip").forEach((c) => {
+    c.addEventListener("click", () => {
+      $$("#obStyleChips .select-chip").forEach((x) => x.classList.remove("is-selected"));
+      c.classList.add("is-selected");
+      updateObPreview();
+    });
+  });
+
+  $("#obPrevBtn").addEventListener("click", () => setObStep(1));
+  $("#obNextBtn").addEventListener("click", () => {
+    if (obStep === 1) {
+      setObStep(2);
+    } else {
+      closeAllModals();
+      showToast("两段式开箱配置已同步至今日晨报");
+    }
+  });
+
+  $("#obRunChecksBtn").addEventListener("click", () => {
+    $("#obCheck1").textContent = "28/28 源 OK";
+    $("#obCheck1").style.color = "var(--editorial-green)";
+    $("#obCheck2").textContent = "4 群 24ms OK";
+    $("#obCheck2").style.color = "var(--editorial-green)";
+    $("#obCheck3").textContent = "TLS 465 OK";
+    $("#obCheck3").style.color = "var(--editorial-green)";
+    $("#obCheckProgress").style.width = "100%";
+    $("#obRunChecksBtn").textContent = "全部通道体检通过 ✓";
+    showToast("全部通道 Dry-Run 体检通过，今日晨报已就绪");
+  });
+
+  /* ========================================================================
+     10. 设计标注 (5) 一键开关与专属留白带无遮挡布局（文档坐标系，绝不遮盖标题与图文）
+     ======================================================================== */
+  function positionAnnotations() {
+    if (!state.annotationsOn) return;
+    const vw = document.documentElement.clientWidth;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    const pad = 12;
+
+    const absRect = (sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left + scrollX,
+        top: r.top + scrollY,
+        right: r.right + scrollX,
+        bottom: r.bottom + scrollY,
+        width: r.width,
+        height: r.height
+      };
+    };
+
+    const rail = absRect("#railNav");
+    const hero = absRect("#heroCard");
+    const pulse = absRect("#pulseCard");
+    const micro = absRect("#sec-microapps");
+    const edit = absRect("#sec-editorial");
+    if (!rail || !hero || !pulse || !micro || !edit) return;
+
+    const topStripY = 66;
+    const specs = [
+      { id: "anno1", left: rail.right + 14, top: topStripY },
+      { id: "anno3", left: Math.max(rail.right + 318, hero.left + hero.width * 0.42), top: topStripY },
+      { id: "anno2", left: Math.min(vw - 300, pulse.left), top: topStripY },
+      { id: "anno4", left: micro.left + 14, top: micro.top + 4 },
+      { id: "anno5", left: edit.left + 14, top: edit.top + 4 }
+    ];
+
+    const placedRects = [];
+    specs.forEach((s) => {
+      const card = document.getElementById(s.id);
+      if (!card) return;
+      const cw = card.offsetWidth || 288;
+      const ch = card.offsetHeight || 68;
+      let left = Math.max(pad, Math.min(vw - cw - pad, s.left));
+      let top = Math.max(62, s.top);
+
+      // 水平防碰撞微调
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const hit = placedRects.find((p) => !(left + cw + 10 <= p.left || left >= p.right + 10 || top + ch + 6 <= p.top || top >= p.bottom + 6));
+        if (!hit) break;
+        left = Math.min(vw - cw - pad, hit.right + 12);
+      }
+
+      card.style.left = Math.round(left) + "px";
+      card.style.top = Math.round(top) + "px";
+      placedRects.push({ left, top, right: left + cw, bottom: top + ch });
+    });
+  }
+
+  function setAnnotations(on) {
+    state.annotationsOn = on;
+    document.body.classList.toggle("annotations-on", on);
+    $("#annoToggleBtn").classList.toggle("is-active", on);
+    $("#annoToggleBtn span").textContent = on ? "关闭标注 (5)" : "设计标注 (5)";
+    if (on) {
+      requestAnimationFrame(positionAnnotations);
+    }
+  }
+
+  $("#annoToggleBtn").addEventListener("click", () => setAnnotations(!state.annotationsOn));
+  window.addEventListener("resize", positionAnnotations);
+
+  // 初始化
+  renderMemoryFiles();
+  renderVocabCard();
+  syncWatchdogUI();
+  syncIndicatorCount();
+  updateObPreview();
+})();
+</script>
+</body>
+</html>

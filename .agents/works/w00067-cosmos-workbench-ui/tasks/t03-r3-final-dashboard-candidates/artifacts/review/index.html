@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos 第 3 轮首页 Dashboard 定稿评审 · 现代精装报 / 交互仪表盘 / 融合终极版</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.kbd-pill {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-5">
+  <!-- 极简 2 行导览头（零对比表，设计亮点均在各原型画内直接标注） -->
+  <header class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-color)] pb-4">
+    <div class="flex flex-col gap-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+          Cosmos · R3 定稿候选评审
+        </span>
+        <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+          零对比表 · 画内热点直标
+        </span>
+      </div>
+      <h1 class="text-xl font-bold tracking-tight">
+        第 3 轮首页 Dashboard 定稿候选：现代精装报 / 交互仪表盘 / 融合终极版
+      </h1>
+      <p class="max-w-5xl text-xs leading-relaxed text-[var(--text-secondary)]">
+        本轮全量落实 R2 全部 4 项精准反馈：<span class="kbd-pill rounded px-1.5 py-0.5 font-medium">默认收起左侧栏</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">3 种全新克制 Watchdog</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">QQ 群主题化精编零杂乱气泡</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">工程博客 Agent 定制可重绘 SVG 图解</span>。<br>
+        点击各原型顶栏 <strong class="font-semibold text-[var(--text-main)]">「设计标注 (5)」</strong> 可直接在画面上查看结构巧思，也可使用评审板顶部「图钉批注」随时落点微调。
+      </p>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+      <span id="theme-badge">纸墨 · 昼</span>
+    </div>
+  </header>
+
+  <!-- 3 方案定稿活交互舞台 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r3a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r3a"
+          data-path="r3/cosmos-r3a-modern-gazette.html"
+          data-title="R3-A · 新时代精装数字报（现代图文报面 + 顶栏 Watchdog 活体胶囊）"
+          data-caption="R3-A 定位：Stripe Press / Kinfolk 现代精装报面节奏 + 顶栏 Watchdog 活体胶囊与下拉指挥抽屉，零打断版面同时保有一键深查能力。"
+        >
+          <span data-nb-icon="newspaper"></span>R3-A · 新时代精装数字报
+        </button>
+        <button
+          type="button"
+          id="tab-r3b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r3b"
+          data-path="r3/cosmos-r3b-interactive-hud.html"
+          data-title="R3-B · 现代可交互式图文仪表盘（12 栏交互卡片矩阵 + Watchdog 脉搏环）"
+          data-caption="R3-B 定位：12 栏交互卡片矩阵一屏掌控全部信号，首屏 Watchdog 按群聚合健康灯 + SLA 脉搏环仪表卡一眼洞察全局状态。"
+        >
+          <span data-nb-icon="layout-dashboard"></span>R3-B · 现代可交互式图文仪表盘
+        </button>
+        <button
+          type="button"
+          id="tab-r3c"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r3c"
+          data-path="r3/cosmos-r3c-editorial-dashboard.html"
+          data-title="R3-C · 融合终极版（现代报纸阅读节奏 × 交互式仪表盘 + 头条右翼静默值守条）"
+          data-caption="R3-C 定位：兼得现代报纸编辑部阅读秩序与可交互仪表盘操控感，Watchdog 以头条右翼静默值守微条融入报面、点击原地展开处理卡。"
+        >
+          <span data-nb-icon="layout-grid"></span>R3-C · 融合终极版
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)]"
+        >
+          <span data-nb-icon="expand"></span>全屏试玩当前方案
+        </button>
+        <a
+          id="link-open-active"
+          href="r3/cosmos-r3a-modern-gazette.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签单开
+        </a>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-xs">
+      <p id="stage-caption" class="text-[var(--text-secondary)]">
+        R3-A 定位：Stripe Press / Kinfolk 现代精装报面节奏 + 顶栏 Watchdog 活体胶囊与下拉指挥抽屉，零打断版面同时保有一键深查能力。
+      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <span>直达单页：</span>
+        <a href="r3/cosmos-r3a-modern-gazette.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R3-A</a>
+        <a href="r3/cosmos-r3b-interactive-hud.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R3-B</a>
+        <a href="r3/cosmos-r3c-editorial-dashboard.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R3-C</a>
+      </div>
+    </div>
+
+    <div
+      id="pane-r3a"
+      data-nbdev-embed="r3/cosmos-r3a-modern-gazette.html"
+      data-height="800"
+      data-title="R3-A · 新时代精装数字报"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-r3b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r3/cosmos-r3b-interactive-hud.html"
+      data-height="800"
+      data-title="R3-B · 现代可交互式图文仪表盘"
+    ></div>
+    <div
+      id="pane-r3c"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r3/cosmos-r3c-editorial-dashboard.html"
+      data-height="800"
+      data-title="R3-C · 融合终极版"
+    ></div>
+  </div>
+
+  <!-- 4 道定稿拍板题 -->
+  <div class="flex flex-col gap-6 pt-1">
+    <!-- 题 1：final-scheme（单选，必答） -->
+    <section
+      data-nbdev-question="final-scheme"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+          <h2 class="text-base font-bold">第 3 轮定稿主选哪套作为 packages/cosmos Vue 3 落地蓝本？</h2>
+        </div>
+        <span id="status-final-scheme" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <article
+          data-nbdev-option="r3a-gazette"
+          data-nbdev-label="R3-A · 新时代精装数字报（现代图文报面 + 顶栏 Watchdog 活体胶囊）"
+          data-pick-q="final-scheme"
+          data-pick-v="r3a-gazette"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R3-A · 新时代精装数字报</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              现代图文报面阅读节奏 + 顶栏 Watchdog 活体胶囊与下拉指挥抽屉，呼吸感最强、零版面打断。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r3a">切到舞台</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R3-A</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="r3b-hud"
+          data-nbdev-label="R3-B · 现代可交互式图文仪表盘（12 栏交互卡片矩阵 + Watchdog 脉搏环）"
+          data-pick-q="final-scheme"
+          data-pick-v="r3b-hud"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R3-B · 现代可交互式图文仪表盘</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              12 栏交互卡片矩阵 + Watchdog 按群健康灯与 SLA 脉搏环，全局状态一屏并行掌控。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r3b">切到舞台</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R3-B</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="r3c-fusion"
+          data-nbdev-label="R3-C · 融合终极版（现代报纸节奏 × 交互式仪表盘 + 头条右翼静默值守条）"
+          data-pick-q="final-scheme"
+          data-pick-v="r3c-fusion"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R3-C · 融合终极版</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              现代报纸节奏 × 交互式仪表盘 + 头条右翼静默值守微条，兼顾图文精读秩序与实时操控感。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r3c">切到舞台</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R3-C</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-final-scheme"
+          type="text"
+          placeholder="可选：补充想从另外两套顺手借用的局部元素（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- 题 2：watchdog-style（单选，必答） -->
+    <section
+      data-nbdev-question="watchdog-style"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+          <h2 class="text-base font-bold">3 种全新的 Watchdog 值守呈现方式，最顺眼哪一种？（支持跨方案混搭进你选的主方案）</h2>
+        </div>
+        <span id="status-watchdog-style" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <article
+          data-nbdev-option="topbar-pill"
+          data-nbdev-label="R3-A 顶栏活体值守胶囊 + 下拉指挥抽屉（最省版面、零打断）"
+          data-pick-q="watchdog-style"
+          data-pick-v="topbar-pill"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R3-A 顶栏活体值守胶囊 + 下拉指挥抽屉</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              常驻顶栏极轻指示，点击向下滑出指挥抽屉批处理，最省版面、零打断主阅读区。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r3a">看 R3-A</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选顶栏胶囊</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="pulse-ring"
+          data-nbdev-label="R3-B 首屏按群聚合健康灯 + SLA 脉搏环仪表卡（一眼监控全局）"
+          data-pick-q="watchdog-style"
+          data-pick-v="pulse-ring"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R3-B 首屏按群聚合健康灯 + SLA 脉搏环仪表卡</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              各客户群健康状态与 SLA 倒计时以脉搏环可视化呈现，不点击即可一眼监控全局。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r3b">看 R3-B</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选脉搏环卡</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="inline-strip"
+          data-nbdev-label="R3-C 头条右翼静默值守微条 + 原地平滑展开处理卡（融入报面节奏）"
+          data-pick-q="watchdog-style"
+          data-pick-v="inline-strip"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R3-C 头条右翼静默值守微条 + 原地平滑展开处理卡</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              平时静默贴合头条右翼，有异动时轻提示并原地平滑展开处理卡，自然融入报面节奏。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r3c">看 R3-C</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选静默微条</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-watchdog-style"
+          type="text"
+          placeholder="可选：补充 Watchdog 阈值提醒、免打扰或处理动作偏好（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- 题 3：final-notes（文本，选答） -->
+    <section
+      data-nbdev-question="final-notes"
+      data-nbdev-type="text"
+      class="flex flex-col gap-2.5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]" data-nbdev-skip>Q3 · 选答</span>
+          <h2 class="text-base font-bold">落地编码前需要微调的细节或图钉补充（满意可直接留空提交）</h2>
+        </div>
+        <span id="status-final-notes" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>选答 · 未填</span>
+      </div>
+
+      <div class="card-surface rounded-[var(--radius-panel)] p-3" data-nbdev-skip>
+        <textarea
+          id="text-final-notes"
+          rows="3"
+          placeholder="例如：主选 R3-C 并混搭 R3-A 的顶栏 Watchdog 胶囊；工程博客图解默认先展示架构视角……（满意可直接留空）"
+          class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-main)] focus:border-[var(--accent-main)] focus:outline-none"
+        ></textarea>
+      </div>
+    </section>
+
+    <!-- 题 4：kickoff-coding（单选，必答，推荐 start-phase1） -->
+    <section
+      data-nbdev-question="kickoff-coding"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="start-phase1"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q4 · 必答</span>
+            <h2 class="text-base font-bold">是否正式定稿并立刻启动 Phase 1–3 编码落地？</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐正式定稿后立即自主推进 Phase 1（后端底座）→ Phase 2（Vue 3 落地）→ Phase 3（QQ/RSS/Watchdog/研究Bot 全链闭环），真数据联调时再顺手打磨细节。
+          </p>
+        </div>
+        <span id="status-kickoff-coding" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="start-phase1"
+          data-nbdev-label="正式定稿，立即推进 Phase 1（后端底座）→ Phase 2（Vue 3）→ Phase 3（QQ/RSS/Watchdog/Bot 全链闭环）"
+          data-pick-q="kickoff-coding"
+          data-pick-v="start-phase1"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">正式定稿，立即自主推进 Phase 1–3 全链编码落地</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              Phase 1（后端底座）→ Phase 2（Vue 3 落地）→ Phase 3（QQ / RSS / Watchdog / 研究 Bot 全链闭环）。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="one-more-tweak"
+          data-nbdev-label="先按我的图钉微调一版再写代码"
+          data-pick-q="kickoff-coding"
+          data-pick-v="one-more-tweak"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">先按我的图钉微调一版再写代码</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先吸收本轮 Q3 备注与画内图钉批注，微调一版确认后再启动编码。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-kickoff-coding"
+          type="text"
+          placeholder="可选：补充里程碑节奏或优先交付关注点（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  const PANE_IDS = ["pane-r3a", "pane-r3b", "pane-r3c"];
+  let activePath = "r3/cosmos-r3a-modern-gazette.html";
+  let activeTitle = "R3-A · 新时代精装数字报（现代图文报面 + 顶栏 Watchdog 活体胶囊）";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const linkOpen = document.getElementById("link-open-active");
+  const stageCaption = document.getElementById("stage-caption");
+
+  function activateTab(tab) {
+    if (!tab) return;
+    tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+    const targetPane = tab.dataset.pane;
+    for (const id of PANE_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== targetPane);
+    }
+    activePath = tab.dataset.path;
+    activeTitle = tab.dataset.title;
+    if (linkOpen) linkOpen.setAttribute("href", activePath);
+    if (stageCaption && tab.dataset.caption) {
+      stageCaption.textContent = tab.dataset.caption;
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+  });
+
+  document.querySelectorAll(".preview-jump").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const targetTab = document.getElementById(btn.getAttribute("data-target-tab"));
+      if (targetTab) {
+        activateTab(targetTab);
+        targetTab.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  const SINGLE_QUESTIONS = ["final-scheme", "watchdog-style", "kickoff-coding"];
+  const LABEL_MAP = {
+    "r3a-gazette": "R3-A · 新时代精装数字报",
+    "r3b-hud": "R3-B · 现代可交互式图文仪表盘",
+    "r3c-fusion": "R3-C · 融合终极版",
+    "topbar-pill": "R3-A 顶栏活体值守胶囊",
+    "pulse-ring": "R3-B SLA 脉搏环仪表卡",
+    "inline-strip": "R3-C 头条右翼静默值守微条",
+    "start-phase1": "正式定稿，立即推进 Phase 1–3",
+    "one-more-tweak": "先按图钉微调一版再写代码",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const notesBox = document.getElementById("text-final-notes");
+  let notesTimer = null;
+  function flushNotes() {
+    if (notesTimer) {
+      clearTimeout(notesTimer);
+      notesTimer = null;
+    }
+    const raw = notesBox?.value ?? "";
+    nbdev?.draft.set("final-notes", raw.trim() === "" ? null : raw);
+  }
+  notesBox?.addEventListener("input", () => {
+    if (notesTimer) clearTimeout(notesTimer);
+    notesTimer = setTimeout(flushNotes, 250);
+  });
+  notesBox?.addEventListener("blur", flushNotes);
+
+  const commentInputs = {
+    "final-scheme": document.getElementById("comment-final-scheme"),
+    "watchdog-style": document.getElementById("comment-watchdog-style"),
+    "kickoff-coding": document.getElementById("comment-kickoff-coding"),
+  };
+  for (const [q, input] of Object.entries(commentInputs)) {
+    input?.addEventListener("input", () => {
+      nbdev?.draft.comment(q, input.value);
+    });
+  }
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of SINGLE_QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+      const commentEl = commentInputs[q];
+      if (commentEl && document.activeElement !== commentEl) {
+        commentEl.value = state.comments?.[q] ?? "";
+      }
+    }
+
+    const notesVal = typeof state.values?.["final-notes"] === "string" ? state.values["final-notes"] : "";
+    if (notesBox && document.activeElement !== notesBox && notesTimer === null) {
+      notesBox.value = notesVal;
+    }
+    const notesBadge = document.getElementById("status-final-notes");
+    if (notesBadge) {
+      notesBadge.textContent = notesVal.trim() !== "" ? `已填 ${notesVal.trim().length} 字（侧栏提交）` : "选答 · 未填";
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>

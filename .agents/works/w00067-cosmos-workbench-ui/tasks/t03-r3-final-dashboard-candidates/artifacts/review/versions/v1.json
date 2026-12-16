@@ -1,0 +1,112 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t03-r3-final-dashboard-candidates",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "Cosmos 第 3 轮首页 Dashboard 定稿评审：现代精装报 / 交互仪表盘 / 融合终极版",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "96d13625342a1551df4cd8ccbe13ec21c1b3b37903745fcbb8dd7497b4a78e47",
+    "files": [
+        "index.html",
+        "r3/cosmos-r3a-modern-gazette.html",
+        "r3/cosmos-r3b-interactive-hud.html",
+        "r3/cosmos-r3c-editorial-dashboard.html"
+    ],
+    "questions": [
+        {
+            "id": "final-scheme",
+            "type": "single",
+            "label": "第 3 轮定稿主选哪套作为 packages/cosmos Vue 3 落地蓝本？",
+            "options": [
+                {
+                    "value": "r3a-gazette",
+                    "label": "R3-A · 新时代精装数字报（现代图文报面 + 顶栏 Watchdog 活体胶囊）"
+                },
+                {
+                    "value": "r3b-hud",
+                    "label": "R3-B · 现代可交互式图文仪表盘（12 栏交互卡片矩阵 + Watchdog 脉搏环）"
+                },
+                {
+                    "value": "r3c-fusion",
+                    "label": "R3-C · 融合终极版（现代报纸节奏 × 交互式仪表盘 + 头条右翼静默值守条）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "watchdog-style",
+            "type": "single",
+            "label": "3 种全新的 Watchdog 值守呈现方式，最顺眼哪一种？（支持跨方案混搭进你选的主方案）",
+            "options": [
+                {
+                    "value": "topbar-pill",
+                    "label": "R3-A 顶栏活体值守胶囊 + 下拉指挥抽屉（最省版面、零打断）"
+                },
+                {
+                    "value": "pulse-ring",
+                    "label": "R3-B 首屏按群聚合健康灯 + SLA 脉搏环仪表卡（一眼监控全局）"
+                },
+                {
+                    "value": "inline-strip",
+                    "label": "R3-C 头条右翼静默值守微条 + 原地平滑展开处理卡（融入报面节奏）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "final-notes",
+            "type": "text",
+            "label": "落地编码前需要微调的细节或图钉补充（满意可直接留空提交）",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "kickoff-coding",
+            "type": "single",
+            "label": "是否正式定稿并立刻启动 Phase 1–3 编码落地？",
+            "options": [
+                {
+                    "value": "start-phase1",
+                    "label": "正式定稿，立即推进 Phase 1（后端底座）→ Phase 2（Vue 3）→ Phase 3（QQ/RSS/Watchdog/Bot 全链闭环）"
+                },
+                {
+                    "value": "one-more-tweak",
+                    "label": "先按我的图钉微调一版再写代码"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "start-phase1"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T16:15:27.918Z"
+}
