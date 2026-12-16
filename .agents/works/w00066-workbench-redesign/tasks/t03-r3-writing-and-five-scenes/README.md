@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-r3-writing-and-five-scenes
-status: active
+status: done
 updated: 2026-12-16
 ---
 
