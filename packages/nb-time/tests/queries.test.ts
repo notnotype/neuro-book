@@ -64,6 +64,16 @@ describe("canon.time 输出 5、验收 4：安放与时间对不上", () => {
         expect(placementMismatches(moved.network, moved.assembled.constraints)).toEqual([]);
     });
 
+    test("同一个同时组里的两件不比先后：把 ch3、ch5 放进同一组，对不上消失", () => {
+        const ch3 = {id: "ch3", when: [{kind: "after", of: "ch5", gap: {min: 10, max: 10, unit: "year"}, basis: author}] as Statement[]};
+        const ch5 = {id: "ch5", when: [] as Statement[]};
+        const placed = solve([ch3, ch5]);
+        expect(placementMismatches(placed.network, placed.assembled.constraints)).toHaveLength(1);
+        expect(placementMismatches(placed.network, placed.assembled.constraints, (id) => (id === "ch3" || id === "ch5" ? "g1" : undefined))).toEqual([]);
+        // 只有一件在组里：照常比。
+        expect(placementMismatches(placed.network, placed.assembled.constraints, (id) => (id === "ch3" ? "g1" : undefined))).toHaveLength(1);
+    });
+
     test("范围重叠、说法直接写了先后：也算；无穷的一端照常比；一件被安放得太早的事让后面几件各成一项、各带件数", () => {
         const statementOnly = solve([
             {id: "x", when: [{kind: "date", year: 2020, month: "m6", basis: author}, {kind: "after", of: "y", gap: {min: 3, max: 3, unit: "day"}, basis: author}]},

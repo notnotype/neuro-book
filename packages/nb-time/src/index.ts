@@ -6,7 +6,7 @@ export {compileCalendar, dateRange, GREGORIAN, MAX_ABS_YEAR, MAX_CYCLE_MONTHS, m
 export type {Approx, Calendar, CalendarEra, CalendarMonth, CalendarPeriod, CalendarProblem, CompiledCalendar, DateInvalid, DateParts, LeapRule, Precision, TimeUnit} from "./calendar";
 export {DEFAULT_FUZZY, gapProblem, gapRange, resolveFuzzy, unitTooFine} from "./fuzzy";
 export type {FuzzyProblem, FuzzyTable, Gap, GapSpec, GapUnit} from "./fuzzy";
-export {lowerStatement, validateStatements} from "./statements";
+export {lowerStatement, MAX_STATEMENT_QUOTE, validateStatements} from "./statements";
 export type {Basis, ConstraintTemplate, Edge, Endpoint, Lowered, Statement, StatementInvalid, StatementProblem} from "./statements";
 export {assembleNetwork, MAX_CYCLES_PER_COMPONENT, solveNetwork} from "./network";
 export type {AssembledNetwork, Between, Conflict, EndpointInvalid, EventBounds, EventRange, NetworkConstraint, NetworkEventInput, NodeRef, RangeBasis, TimeNetwork} from "./network";

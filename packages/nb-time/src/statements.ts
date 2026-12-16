@@ -23,7 +23,12 @@ export type Statement = StatementBase & (
     | {readonly kind: "lasts"; readonly lasts: GapSpec}
     | {readonly kind: "age"; readonly who: string; readonly years: {readonly min: number; readonly max: number}}
     | {readonly kind: "birth"; readonly who: string}
+    /** 只有原话、读不出的时间：不进网络，不带约束（time.md 输出 18）。这一支的 `quote` 必有。 */
+    | {readonly kind: "quote"; readonly quote: string}
 );
+
+/** 只有原话的说法，原话不超过的码元数（time.md 输出 9）。 */
+export const MAX_STATEMENT_QUOTE = 200;
 
 /** 约束的端点：元年、这件事（`self`）或 `of` 指的那件事的一端、某人出生事件的起点。 */
 export type Endpoint =
@@ -95,6 +100,9 @@ export function validateStatements(statements: readonly Statement[], calendar: C
             case "birth":
                 if (births > 1) fail(index, "a change can be the birth of at most one person");
                 break;
+            case "quote":
+                if (typeof statement.quote !== "string" || statement.quote.trim() === "" || /[\r\n\u2028\u2029]/u.test(statement.quote) || statement.quote.length > MAX_STATEMENT_QUOTE) fail(index, "a quote-only statement needs a non-empty single-line quote of at most 200 code units");
+                break;
             default:
                 fail(index, `unknown statement kind "${String((statement as {kind?: unknown}).kind)}"`);
         }
@@ -132,5 +140,7 @@ export function lowerStatement(statement: Statement, compiled: CompiledCalendar,
         }
         case "birth":
             return {kind: "birth", who: statement.who};
+        case "quote":
+            return {kind: "constraints", constraints: []};
     }
 }

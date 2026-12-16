@@ -82,3 +82,13 @@ describe("canon.time 输出 9：说法自己的校验", () => {
         expect(validateStatements([{kind: "after", of: "c2", gap: {word: "几天"}, basis: {kind: "telling", id: "t1"}}], GREGORIAN, "c1")).toEqual([]);
     });
 });
+
+describe("canon.time 输入表：只有原话的说法（time.md 输出 18）", () => {
+    test("读不出的时间只存原话：校验要非空、单行、不超过 200 个码元；不带约束、不进网络", () => {
+        expect(validateStatements([{kind: "quote", quote: "中秋那天", basis: author}], GREGORIAN, "c1")).toEqual([]);
+        expect(lowerStatement({kind: "quote", quote: "中秋那天", basis: author}, compiled, DEFAULT_FUZZY)).toEqual({kind: "constraints", constraints: []});
+        for (const quote of ["", "   ", "一行\n两行", "长".repeat(201)]) {
+            expect(validateStatements([{kind: "quote", quote, basis: author}], GREGORIAN, "c1").map((problem) => problem.index)).toEqual([0]);
+        }
+    });
+});
