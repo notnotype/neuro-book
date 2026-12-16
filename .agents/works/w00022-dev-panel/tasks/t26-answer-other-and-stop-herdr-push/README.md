@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t26-answer-other-and-stop-herdr-push
-status: planned
+status: done
 updated: 2026-12-16
 ---
 
