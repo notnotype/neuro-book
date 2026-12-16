@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 轮：主工作台整体重设计（8 套方案对比）</title>
+<style>
+:root {
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --surface-soft: #f4f1ea;
+  --text: #1c1a17;
+  --muted: #5c574e;
+  --line: #dfd9cc;
+  --line-strong: #c8c0b0;
+  --accent: #0b63c5;
+  --accent-soft: #edf4fc;
+  --rec: #0a5aa8;
+  --free-bg: #eef5f2;
+  --free-fg: #1d5c46;
+  --exist-bg: #eef3fb;
+  --exist-fg: #1d4e89;
+  --warn-bg: #fdf2ee;
+  --warn-fg: #a53322;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+}
+main {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 28px 24px 72px;
+}
+header.board-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+h1 { margin: 0; font-size: 26px; line-height: 1.3; letter-spacing: -0.01em; }
+.head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.pill.free { background: var(--free-bg); color: var(--free-fg); border-color: #cbe2d7; }
+.pill.exist { background: var(--exist-bg); color: var(--exist-fg); border-color: #cbdbf2; }
+.pill.warn { background: var(--warn-bg); color: var(--warn-fg); border-color: #f2cbc2; }
+
+section {
+  margin: 0 0 32px;
+  padding: 22px 22px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+h2 { margin: 0 0 8px; font-size: 20px; line-height: 1.35; }
+h3.group-title {
+  margin: 20px 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rec { margin: 0 0 16px; color: var(--rec); font-size: 15px; }
+
+.cands {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.cands.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 900px) {
+  .cands, .cands.cols-3 { grid-template-columns: minmax(0, 1fr); }
+}
+
+.cand {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.cand:hover {
+  border-color: var(--line-strong);
+  box-shadow: 0 4px 14px rgba(28, 26, 23, 0.05);
+}
+.cand-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.cand h3 { margin: 0; font-size: 16px; line-height: 1.35; }
+.cand-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.open-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.open-link:hover { background: #0952a6; }
+.open-link:focus-visible, .shot-btn:focus-visible, .lightbox-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.shot-frame {
+  position: relative;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #eceae4;
+  aspect-ratio: 1600 / 940;
+  cursor: zoom-in;
+}
+.shot-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+.shot-tabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.shot-btn {
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.shot-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: #aac9ec;
+  font-weight: 600;
+}
+
+.facts {
+  margin: 10px 0 0;
+  padding-left: 1.15em;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+.facts li { margin: 4px 0; }
+.facts strong { color: var(--text); font-weight: 600; }
+
+.choice-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.choice-card h3 { margin: 0 0 6px; font-size: 15px; }
+.choice-card p { margin: 0; font-size: 13.5px; color: var(--muted); }
+.choice-tag { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+
+.table-wrap { overflow-x: auto; }
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+th, td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  color: var(--muted);
+  font-weight: 600;
+  background: var(--surface-soft);
+  white-space: nowrap;
+}
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-soft);
+}
+
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(18, 17, 15, 0.82);
+}
+.lightbox.open { display: flex; }
+.lightbox-inner {
+  max-width: 96vw;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #f4f1ea;
+  font-size: 14px;
+}
+.lightbox-close {
+  padding: 4px 12px;
+  border: 1px solid rgba(255,255,255,0.28);
+  border-radius: 7px;
+  background: rgba(255,255,255,0.12);
+  color: #fff;
+  cursor: pointer;
+  font-size: 13px;
+}
+.lightbox img {
+  max-width: 96vw;
+  max-height: 84vh;
+  border-radius: 8px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+  background: #fff;
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="board-head">
+    <h1>第 1 轮：NeuroBook 主工作台重设计（8 套方案对比）</h1>
+    <div class="head-meta">
+      <span class="pill free">4 套完全自由设计（F1–F4）</span>
+      <span class="pill exist">4 套复用现有视图（E1–E4）</span>
+      <span class="pill">样本统一：《雪线以北》第 14 章 + 4 位 Bot</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>现状诊断：当前类 VS Code 工作台的 7 处核心病灶</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>病灶</th><th>源码 / Spec 现状</th><th>直接体验问题</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. 五区双轨吞噬空间</strong></td>
+            <td>活动栏 48 + 侧栏 340 + 右栏 400 + 右轨 48 = <code>836px</code>（1440px 屏占 <strong>58%</strong>）；左栏仅 2 个内置入口</td>
+            <td>长篇稿纸被挤成窄条；浓重编程 IDE 工业感与纸墨写作心智冲突</td>
+          </tr>
+          <tr>
+            <td><strong>2. Bot 硬锁右栏末位</strong></td>
+            <td><code>nbook.agent.conversation</code> 声明 <code>confinedTo: "auxiliarybar"</code>，上限 45%，且窗口收窄时第一个被裁撤</td>
+            <td>Bot 沦为角落插件，难以作为 Agent-first 工作流起点，审批与长报告局促</td>
+          </tr>
+          <tr>
+            <td><strong>3. Bot 能力五处割裂</strong></td>
+            <td>对话在右栏、人设/新建在设置弹窗、记忆跳 <code>bots://</code>、日程另在 <code>nbook.schedule</code>、全局状态藏底栏 22px</td>
+            <td>看审批、查记忆、管定时、切 Bot 要在 5 处跳转，缺少「团队协作」整体感</td>
+          </tr>
+          <tr>
+            <td><strong>4. 案头伴写断层</strong></td>
+            <td>书房首页有轻盈的 <code>DeskCompanion</code> 气泡，一进作品立刻变成 448px 厚重常驻右栏</td>
+            <td>关了右栏就没存在感，开着又太抢写作视线，缺中间轻伴写态</td>
+          </tr>
+          <tr>
+            <td><strong>5. 资源管理器四视图混排</strong></td>
+            <td><code>nbook.explorer</code> 与 <code>sessions</code> 3:2 占左栏，右轨又是 Bot+会话</td>
+            <td>两头找会话；写稿只需卷章目录，却被迫与 Agent 资产/日志同框</td>
+          </tr>
+          <tr>
+            <td><strong>6. 设定/剧情/正文争槽</strong></td>
+            <td>设定在左栏（与目录互斥）、剧情在编辑标签、待处理变更藏在默认隐藏底面板</td>
+            <td>切去梳理世界观要手动改 4 个区域，切回写正文又要逐一关闭</td>
+          </tr>
+          <tr>
+            <td><strong>7. 单一静态布局树</strong></td>
+            <td>每作品只存一棵固定骨架 <code>LayoutDoc</code></td>
+            <td>硬套「执笔 / Bot 协作 / 世界观」三种迥异心流，三头都不够顺手</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section data-nbdev-question="r1-direction" data-nbdev-type="multi" data-nbdev-required data-nbdev-recommend="e4,f4,e3">
+    <h2>第 1 轮选方向：哪些方案最值得保留进第 2 轮深化？</h2>
+    <p class="rec"><strong>推荐多选 E4、F4、E3（按需叠加 F3 书房写稿质感）：先脱掉 VS Code 左活动栏与底状态栏，把 Bot 提成一级协作入口，第 2 轮把自由设计的精华融进现有视图体系。</strong></p>
+
+    <h3 class="group-title"><span class="pill free">完全自由设计</span> 不受现有 IDE 壳与组件库约束，重想长篇写作 + 多 Bot 范式</h3>
+    <div class="cands">
+      <div class="cand" data-nbdev-option="f1" data-nbdev-label="F1 对话即中枢·Bot 指挥台">
+        <div class="cand-top">
+          <h3>F1 对话即中枢 · Bot 指挥台</h3>
+          <div class="cand-actions" data-nbdev-skip>
+            <span class="pill free">自由</span>
+            <a class="open-link" href="r1/f1-agent-command.html" target="_blank">打开交互原型 ↗</a>
+          </div>
+        </div>
+        <div class="shot-frame" data-nbdev-skip data-zoom="r1/shots/f1-light.webp" data-caption="F1 对话即中枢 · Bot 指挥台（1600×940）">
+          <img src="r1/shots/f1-light.webp" alt="F1 对话即中枢">
+        </div>
+        <ul class="facts" data-nbdev-skip>
+          <li><strong>布局</strong>：左栏 Bot 指挥列 + 中央主对话 + 右侧联动活文档画布（正文 Diff / 设定 / 剧情 / 记忆）；文件树收进左下抽屉。</li>
+          <li><strong>Bot 亮点</strong>：审批卡、冲突对照卡、A/B 改稿卡直接嵌入对话流，一键替换右侧正文；输入坞支持 <code>@Bot</code> 与稍后发送队列。</li>
+          <li><strong>取舍</strong>：纯手写时正文不在首屏正中，需一键全屏展开画布。</li>
+        </ul>
+      </div>
+
+      <div class="cand" data-nbdev-option="f2" data-nbdev-label="F2 多 Bot 协同工作室">
+        <div class="cand-top">
+          <h3>F2 多 Bot 协同工作室</h3>
+          <div class="cand-actions" data-nbdev-skip>
+            <span class="pill free">自由</span>
+            <a class="open-link" href="r1/f2-multi-bot-studio.html" target="_blank">打开交互原型 ↗</a>
+          </div>
+        </div>
+        <div class="shot-frame" data-nbdev-skip data-zoom="r1/shots/f2-light.webp" data-caption="F2 多 Bot 协同工作室（1600×940）">
+          <img id="img-f2" src="r1/shots/f2-light.webp" alt="F2 多 Bot 协同工作室">
+        </div>
+        <div class="shot-tabs" data-nbdev-skip>
+          <button type="button" class="shot-btn active" data-target="img-f2" data-src="r1/shots/f2-light.webp" data-caption="F2 写作与伴写">写作与伴写</button>
+          <button type="button" class="shot-btn" data-target="img-f2" data-src="r1/shots/f2-studio.webp" data-caption="F2 2×2 Bot 编队总览">2×2 编队总览</button>
+        </div>
+        <ul class="facts" data-nbdev-skip>
+          <li><strong>布局</strong>：顶栏三态切换（写作伴写 / 2×2 编队总览 / 待办收件箱）+ 右上 4 枚实时 Bot 状态胶囊 + 底部悬浮 <code>@Bot</code> 指令坞。</li>
+          <li><strong>Bot 亮点</strong>：正文选段就地派给星璃/墨衡/推演师；2×2 编队并行检阅全部 Bot 产出与待办。</li>
+          <li><strong>取舍</strong>：顶部与底部同时存在交互控件，初次上手信息密度略高。</li>
+        </ul>
+      </div>
+
+      <div class="cand" data-nbdev-option="f3" data-nbdev-label="F3 三态极简书房">
+        <div class="cand-top">
+          <h3>F3 三态极简书房</h3>
+          <div class="cand-actions" data-nbdev-skip>
+            <span class="pill free">自由</span>
+            <a class="open-link" href="r1/f3-tri-mode-study.html" target="_blank">打开交互原型 ↗</a>
+          </div>
+        </div>
+        <div class="shot-frame" data-nbdev-skip data-zoom="r1/shots/f3-light.webp" data-caption="F3 三态极简书房（1600×940）">
+          <img id="img-f3" src="r1/shots/f3-light.webp" alt="F3 三态极简书房">
+        </div>
+        <div class="shot-tabs" data-nbdev-skip>
+          <button type="button" class="shot-btn active" data-target="img-f3" data-src="r1/shots/f3-light.webp" data-caption="F3 执笔态">执笔态</button>
+          <button type="button" class="shot-btn" data-target="img-f3" data-src="r1/shots/f3-agent.webp" data-caption="F3 议事态（全屏 Bot 协作厅）">议事态</button>
+        </div>
+        <ul class="facts" data-nbdev-skip>
+          <li><strong>布局</strong>：顶栏居中「执笔 / 议事 / 世界」三态专精空间；执笔态仅留极轻目录、居中宣纸版心、页边冲突签与右下悬浮伴读胶囊。</li>
+          <li><strong>Bot 亮点</strong>：写稿零打扰但红点清晰，点伴读胶囊滑出快聊，进「议事」即是全宽安静 Bot 厅。</li>
+          <li><strong>取舍</strong>：跨空间同时看正文+多设定+多 Bot 对话不如三栏常驻直接。</li>
+        </ul>
+      </div>
+
+      <div class="cand" data-nbdev-option="f4" data-nbdev-label="F4 现代三列应用（Bot 平权导航）">
+        <div class="cand-top">
+          <h3>F4 现代三列应用 · Bot 平权导航</h3>
+          <div class="cand-actions" data-nbdev-skip>
+            <span class="pill free">自由</span>
+            <a class="open-link" href="r1/f4-modern-app-shell.html" target="_blank">打开交互原型 ↗</a>
+          </div>
+        </div>
+        <div class="shot-frame" data-nbdev-skip data-zoom="r1/shots/f4-light.webp" data-caption="F4 现代三列应用（1600×940）">
+          <img id="img-f4" src="r1/shots/f4-light.webp" alt="F4 现代三列应用">
+        </div>
+        <div class="shot-tabs" data-nbdev-skip>
+          <button type="button" class="shot-btn active" data-target="img-f4" data-src="r1/shots/f4-light.webp" data-caption="F4 章节 + 伴随栏">章节 + 伴随栏</button>
+          <button type="button" class="shot-btn" data-target="img-f4" data-src="r1/shots/f4-inbox.webp" data-caption="F4 统一收件箱分诊台">收件箱分诊台</button>
+        </div>
+        <ul class="facts" data-nbdev-skip>
+          <li><strong>布局</strong>：Linear / Arc 式 256px 统一左栏（收件箱 → Bot 伙伴 → 作品稿件 → 世界观），彻底砍掉窄图标活动栏与底状态栏。</li>
+          <li><strong>Bot 亮点</strong>：审批与设定冲突进顶部「收件箱」左右分诊；点 Bot 进全宽对话+记忆日程栏；点章节配右侧三标签伴随栏。</li>
+          <li><strong>取舍</strong>：长篇卷章与 Bot 增多后，统一左栏需靠分组折叠与 <code>⌘K</code> 保持清爽。</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3 class="group-title"><span class="pill exist">复用现有视图</span> 100% 映射现有 10 视图 + 13 编辑页（原型右上角均可开「视图映射」开关核对）</h3>
+    <div class="cands">
+      <div class="cand" data-nbdev-option="e1" data-nbdev-label="E1 主位倒置·Agent 主舞台">
+        <div class="cand-top">
+          <h3>E1 主位倒置 · Agent 主舞台</h3>
+          <div class="cand-actions" data-nbdev-skip>
+            <span class="pill exist">现有 · 中改</span>
+            <a class="open-link" href="r1/e1-inverted-agent-stage.html" target="_blank">打开交互原型 ↗</a>
+          </div>
+        </div>
+        <div class="shot-frame" data-nbdev-skip data-zoom="r1/shots/e1-light.webp" data-caption="E1 主位倒置 · Agent 主舞台（1600×940）">
+          <img src="r1/shots/e1-light.webp" alt="E1 主位倒置">
+        </div>
+        <ul class="facts" data-nbdev-skip>
+          <li><strong>排布</strong>：解除 <code>confinedTo: "auxiliarybar"</code>，把 Bot 对话升格为左侧 52% 主舞台（顶部横向 Bot 条），编辑器/设定/剧情作右侧 48% 副舞台，目录收左抽屉。</li>
+          <li><strong>Bot 亮点</strong>：最彻底的 Agent-First 现有视图拓扑，对话内引用直达右侧对应标签并高亮段落。</li>
+          <li><strong>改造成本</strong>：中（需放开右栏锁定、新增倒置骨架与副舞台折叠态）。</li>
+        </ul>
+      </div>
+
+      <div class="cand" data-nbdev-option="e2" data-nbdev-label="E2 Bot 优先导航带 + 三档比例预设">
+        <div class="cand-top">
+          <h3>E2 Bot 优先导航带 + 三档比例预设</h3>
+          <div class="cand-actions" data-nbdev-skip>
+            <span class="pill exist">现有 · 低改</span>
+            <a class="open-link" href="r1/e2-bot-rail-presets.html" target="_blank">打开交互原型 ↗</a>
+          </div>
+        </div>
+        <div class="shot-frame" data-nbdev-skip data-zoom="r1/shots/e2-light.webp" data-caption="E2 Bot 优先导航带 + 三档比例预设（1600×940）">
+          <img id="img-e2" src="r1/shots/e2-light.webp" alt="E2 Bot 优先导航带">
+        </div>
+        <div class="shot-tabs" data-nbdev-skip>
+          <button type="button" class="shot-btn active" data-target="img-e2" data-src="r1/shots/e2-light.webp" data-caption="E2 双核协作 (0·50·50)">双核协作</button>
+          <button type="button" class="shot-btn" data-target="img-e2" data-src="r1/shots/e2-agent.webp" data-caption="E2 Agent 主导 (20·52·28)">Agent 主导</button>
+        </div>
+        <ul class="facts" data-nbdev-skip>
+          <li><strong>排布</strong>：左活动栏上段放置顶 Bot 头像直达槽，标题栏正中加「写作优先 18·58·24 / 双核 0·50·50 / Agent 主导 20·52·28」三档一键平滑换挡。</li>
+          <li><strong>Bot 亮点</strong>：零学习断层，不关闭任何标签页即可在「居中大稿纸」与「Bot 主舞台」间瞬切。</li>
+          <li><strong>改造成本</strong>：最低（直接复用 <code>nb-layout</code> 单树过渡与现有状态栏/侧轨）。</li>
+        </ul>
+      </div>
+
+      <div class="cand" data-nbdev-option="e3" data-nbdev-label="E3 一壳多景（三套 nb-layout 预设）">
+        <div class="cand-top">
+          <h3>E3 一壳多景 · 三套布局预设</h3>
+          <div class="cand-actions" data-nbdev-skip>
+            <span class="pill exist">现有 · 低～中改</span>
+            <a class="open-link" href="r1/e3-workspace-perspectives.html" target="_blank">打开交互原型 ↗</a>
+          </div>
+        </div>
+        <div class="shot-frame" data-nbdev-skip data-zoom="r1/shots/e3-light.webp" data-caption="E3 一壳多景 · Bot 协作景（1600×940）">
+          <img id="img-e3" src="r1/shots/e3-light.webp" alt="E3 一壳多景">
+        </div>
+        <div class="shot-tabs" data-nbdev-skip>
+          <button type="button" class="shot-btn active" data-target="img-e3" data-src="r1/shots/e3-light.webp" data-caption="E3 Bot 协作景">Bot 协作景</button>
+          <button type="button" class="shot-btn" data-target="img-e3" data-src="r1/shots/e3-writing.webp" data-caption="E3 写作景（极窄 DeskCompanion 伴写条）">写作景</button>
+        </div>
+        <ul class="facts" data-nbdev-skip>
+          <li><strong>排布</strong>：移除左活动栏占位，标题栏正中切「写作景 / Bot 协作景 / 世界观景」，每景独立记忆 <code>nb-layout</code> 拓扑并保留精简底栏。</li>
+          <li><strong>Bot 亮点</strong>：写作景把 <code>DeskCompanion</code> 做成 56px 极窄伴写条，Bot 协作景展开「收件箱+全宽对话+关联正文/记忆日程」。</li>
+          <li><strong>改造成本</strong>：低～中（<code>LayoutDoc</code> 外包多场景字典，插件生态零破坏）。</li>
+        </ul>
+      </div>
+
+      <div class="cand" data-nbdev-option="e4" data-nbdev-label="E4 去活动栏极简顶导（四工作面）">
+        <div class="cand-top">
+          <h3>E4 去活动栏极简顶导 · 四工作面</h3>
+          <div class="cand-actions" data-nbdev-skip>
+            <span class="pill exist">现有 · 中改</span>
+            <a class="open-link" href="r1/e4-minimal-top-nav.html" target="_blank">打开交互原型 ↗</a>
+          </div>
+        </div>
+        <div class="shot-frame" data-nbdev-skip data-zoom="r1/shots/e4-light.webp" data-caption="E4 去活动栏极简顶导 · 写作与伴写（1600×940）">
+          <img id="img-e4" src="r1/shots/e4-light.webp" alt="E4 去活动栏极简顶导">
+        </div>
+        <div class="shot-tabs" data-nbdev-skip>
+          <button type="button" class="shot-btn active" data-target="img-e4" data-src="r1/shots/e4-light.webp" data-caption="E4 写作 + 星璃伴写抽屉">写作 + 伴写</button>
+          <button type="button" class="shot-btn" data-target="img-e4" data-src="r1/shots/e4-bots.webp" data-caption="E4 Bot 中心工作面">Bot 中心</button>
+        </div>
+        <ul class="facts" data-nbdev-skip>
+          <li><strong>排布</strong>：彻底拿掉 48px 左活动栏与 22px 底状态栏，收束为 44px 顶栏（写作 / Bot 中心 / 设定与剧情 / 资源与运行）+ 右上 Bot 待办胶囊。</li>
+          <li><strong>Bot 亮点</strong>：运维类视图（会话/资产/参考/任务/通知）隔离到「资源与运行」，日常写作清爽度最高，顶栏胶囊跨面直达待审批。</li>
+          <li><strong>改造成本</strong>：中（90% 复用现有内部视图组件，重构外壳顶导与状态条目落位）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section data-nbdev-question="r1-shell-chrome" data-nbdev-type="single" data-nbdev-recommend="no-activitybar-top">
+    <h2>外壳骨架怎么取舍：还要保留 VS Code 式左活动栏与底状态栏吗？</h2>
+    <p class="rec"><strong>推荐拿掉左活动栏与底状态栏，改极简顶导或统一左导航：内置只有 2 个容器入口，常驻 48px 垂直活动栏是“像 VS Code”的最大来源。</strong></p>
+    <div class="cands cols-3">
+      <div class="choice-card" data-nbdev-option="no-activitybar-top" data-nbdev-label="拿掉活动栏与底栏，改极简顶导">
+        <h3>A 拿掉活动栏与底栏，改极简顶导</h3>
+        <p>用一根 44px 顶栏承载工作面切换、命令搜索与 Bot 待办胶囊，释放全部横向稿纸宽度，窄屏最自然。</p>
+        <div class="choice-tag" data-nbdev-skip><span class="pill">对应 E4 / F2 / F3</span></div>
+      </div>
+      <div class="choice-card" data-nbdev-option="unified-left-nav" data-nbdev-label="拿掉窄图标活动栏，改统一左导航">
+        <h3>B 拿掉窄图标栏，改统一左导航</h3>
+        <p>像 Linear / Notion 一样把收件箱、Bot 列表、卷章与世界观放进同一条可收起左栏，去掉底部硬状态栏。</p>
+        <div class="choice-tag" data-nbdev-skip><span class="pill">对应 F4 / F1</span></div>
+      </div>
+      <div class="choice-card" data-nbdev-option="keep-ide-chrome" data-nbdev-label="保留底栏/侧轨，只改默认布局与预设">
+        <h3>C 保留底栏/侧轨，只改拓扑预设</h3>
+        <p>插件状态栏与拖拽自由度 100% 零破坏，通过三档焦点预设或三景切换解决拥挤，改造成本最低。</p>
+        <div class="choice-tag" data-nbdev-skip><span class="pill">对应 E2 / E3 / E1</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-nbdev-question="r1-bot-prominence" data-nbdev-type="single" data-nbdev-recommend="dual-mode-switch">
+    <h2>Bot 系统在主工作台里应该站什么主位？</h2>
+    <p class="rec"><strong>推荐「双态/多景切换」或与「收件箱」结合：长篇写作需要安静纸面，但一点就能展开全宽 Bot 协同空间，既不压迫写稿也不委屈 Bot。</strong></p>
+    <div class="cands cols-3">
+      <div class="choice-card" data-nbdev-option="dual-mode-switch" data-nbdev-label="双态/多景切换（写稿轻伴写 ↔ 全宽 Bot 厅）">
+        <h3>A 双态/多景切换</h3>
+        <p>执笔时 Bot 收成轻伴写条或抽屉，一键切入全宽 Bot 协作中心看联系人、审批、记忆与定时任务。</p>
+        <div class="choice-tag" data-nbdev-skip><span class="pill">F3 / E3 / E4 / E2</span></div>
+      </div>
+      <div class="choice-card" data-nbdev-option="peer-nav-inbox" data-nbdev-label="对象平权 + 统一收件箱（Bot 与章节并列）">
+        <h3>B 对象平权 + 统一收件箱</h3>
+        <p>左栏或顶栏把待审批与设定冲突提到最高级「收件箱」，Bot 与章节平级，点谁主舞台就服务谁。</p>
+        <div class="choice-tag" data-nbdev-skip><span class="pill">F4 / F2</span></div>
+      </div>
+      <div class="choice-card" data-nbdev-option="agent-always-center" data-nbdev-label="纯 Agent 主导（对话永远居主位，正文作活画布）">
+        <h3>C 纯 Agent 主导</h3>
+        <p>彻底以 Bot 对话流为中心，正文/设定/剧情作为右侧联动活文档画布，适合重度 AI 驱动创作流。</p>
+        <div class="choice-tag" data-nbdev-skip><span class="pill">F1 / E1</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-nbdev-question="r1-round2-mix" data-nbdev-type="text">
+    <h2>第 2 轮希望怎么“混血融合”，或有哪些想重点强化的 Bot 交互？</h2>
+    <p class="rec"><strong>选填：例如“要 F3 的执笔纸面 + F4 的收件箱 + E4 的顶栏四工作面”，或指定某几个 Bot 交互细节（审批、记忆、定时、选段派发）。</strong></p>
+  </section>
+
+  <section>
+    <h2>现有 10 视图与 13 编辑页归宿对照（E1–E4 全覆盖）</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>现有视图 / 模块</th><th>现状默认位置</th><th>E1 主位倒置</th><th>E2 导航带+预设</th><th>E3 一壳多景</th><th>E4 极简顶导</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>nbook.explorer</code>（作品文件）</td><td>左栏项目上节</td><td>左按需抽屉</td><td>写作档左栏 / 双核收起</td><td>写作景左栏</td><td>「写作」面左栏</td></tr>
+          <tr><td><code>nbook.explorer.sessions / agent / reference</code></td><td>左栏项目下三节</td><td>左按需抽屉</td><td>左栏折叠分节</td><td>Bot景 / 世界景切换</td><td>「资源与运行」面隔离</td></tr>
+          <tr><td><code>nbook.editor.area</code> + 13 编辑页</td><td>中央固定主区</td><td>右侧 48% 副舞台</td><td>写作 58% / 双核 50% / Agent 28%</td><td>写作景主区 / Bot景右栏联动</td><td>「写作」面主区</td></tr>
+          <tr><td><code>nbook.agent.conversation</code>（消息）</td><td>硬锁右栏 45% 上限</td><td><strong>左 52% 主舞台</strong></td><td>右 24% / 50% / 居中 52%</td><td><strong>Bot 协作景全宽主区</strong></td><td><strong>「Bot 中心」主区</strong> + 写作抽屉</td></tr>
+          <tr><td><code>DeskCompanion</code>（轻伴写）</td><td>仅书房首页</td><td>顶部 Bot 条状态</td><td>左轨顶部置顶 Bot 头像</td><td>写作景 56px 极窄伴写条</td><td>顶栏 Bot 待办胶囊</td></tr>
+          <tr><td><code>nbook.bots</code> 记忆与 <code>nbook.schedule</code></td><td>设置弹窗 / 独立</td><td>抽屉 / 标签联动</td><td>联系人列状态与副标</td><td>Bot 协作景右栏「记忆与日程」</td><td>「Bot 中心」右详情栏</td></tr>
+          <tr><td><code>nbook.canon.entries</code> &amp; <code>nbook.plot.*</code></td><td>左栏与编辑页分散</td><td>左抽屉 + 右副舞台标签</td><td>左轨入口 + 编辑区标签</td><td><strong>世界观景</strong>左设定+中剧情</td><td><strong>「设定与剧情」</strong>并排面</td></tr>
+          <tr><td><code>pending / revisions / tasks / notifications</code></td><td>默认隐藏底部面板</td><td>底部轻量抽屉</td><td>底部面板 + 状态栏触发</td><td>精简底栏触发底部抽屉</td><td>「资源与运行」面 + 顶栏胶囊</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="放大预览">
+  <div class="lightbox-inner">
+    <div class="lightbox-bar">
+      <span id="lightbox-caption"></span>
+      <button type="button" class="lightbox-close" id="lightbox-close">关闭 (Esc)</button>
+    </div>
+    <img id="lightbox-img" src="" alt="">
+  </div>
+</div>
+
+<script>
+document.querySelectorAll(".shot-btn").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const target = document.getElementById(btn.dataset.target);
+    if (!target) return;
+    target.src = btn.dataset.src;
+    const frame = target.closest(".shot-frame");
+    if (frame) {
+      frame.dataset.zoom = btn.dataset.src;
+      frame.dataset.caption = btn.dataset.caption || "";
+    }
+    const bar = btn.closest(".shot-tabs");
+    if (bar) bar.querySelectorAll(".shot-btn").forEach((b) => b.classList.toggle("active", b === btn));
+  });
+});
+
+const lb = document.getElementById("lightbox");
+const lbImg = document.getElementById("lightbox-img");
+const lbCap = document.getElementById("lightbox-caption");
+function closeLb() { lb.classList.remove("open"); }
+document.querySelectorAll(".shot-frame").forEach((frame) => {
+  frame.addEventListener("click", () => {
+    lbImg.src = frame.dataset.zoom || frame.querySelector("img")?.src || "";
+    lbCap.textContent = frame.dataset.caption || "";
+    lb.classList.add("open");
+  });
+});
+document.getElementById("lightbox-close").addEventListener("click", closeLb);
+lb.addEventListener("click", (e) => { if (e.target === lb) closeLb(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeLb(); });
+</script>
+</body>
+</html>

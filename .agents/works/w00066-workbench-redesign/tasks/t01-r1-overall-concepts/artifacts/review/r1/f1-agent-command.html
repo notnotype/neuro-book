@@ -1,0 +1,2514 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NeuroBook · 对话即中枢（F1）</title>
+<style>
+  :root {
+    --bg-app: #F7F4EE;
+    --bg-rail: #EFEAE0;
+    --bg-surface: #FCFBF8;
+    --bg-elevated: #FFFFFF;
+    --bg-hover: #E7E1D5;
+    --bg-active: #E1DACB;
+    --bg-msg-user: #2A4D8F;
+    --ink-msg-user: #F9FBFF;
+
+    --ink-primary: #1F1D1A;
+    --ink-secondary: #5B564E;
+    --ink-muted: #8A8378;
+
+    --accent: #2A4D8F;
+    --accent-hover: #203D75;
+    --accent-soft: #E8EFFA;
+    --accent-border: #C4D4EE;
+
+    --warn: #A3510A;
+    --warn-bg: #FCF2E3;
+    --warn-border: #EAD0A7;
+
+    --danger: #A63333;
+    --danger-bg: #FBEAEA;
+    --danger-border: #E8C0C0;
+
+    --ok: #226646;
+    --ok-bg: #E8F4ED;
+    --ok-border: #BBDCC9;
+
+    --border: #E2DCD0;
+    --border-subtle: #ECE7DD;
+    --shadow-sm: 0 1px 2px rgba(31, 29, 26, 0.05);
+    --shadow-md: 0 8px 24px rgba(31, 29, 26, 0.08);
+    --shadow-lg: 0 16px 40px rgba(31, 29, 26, 0.14);
+
+    --font-sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", Georgia, serif;
+    --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+    --rail-w: 274px;
+    --canvas-w: 486px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+  }
+
+  html[data-theme="dark"] {
+    --bg-app: #171614;
+    --bg-rail: #1E1C19;
+    --bg-surface: #22201D;
+    --bg-elevated: #2A2723;
+    --bg-hover: #2E2A25;
+    --bg-active: #36312B;
+    --bg-msg-user: #335AA3;
+    --ink-msg-user: #F4F7FC;
+
+    --ink-primary: #ECE7DE;
+    --ink-secondary: #ABA396;
+    --ink-muted: #7C756A;
+
+    --accent: #7DA6EB;
+    --accent-hover: #96B9F2;
+    --accent-soft: rgba(125, 166, 235, 0.14);
+    --accent-border: rgba(125, 166, 235, 0.34);
+
+    --warn: #E8A656;
+    --warn-bg: rgba(232, 166, 86, 0.12);
+    --warn-border: rgba(232, 166, 86, 0.32);
+
+    --danger: #E67E7E;
+    --danger-bg: rgba(230, 126, 126, 0.12);
+    --danger-border: rgba(230, 126, 126, 0.32);
+
+    --ok: #6AC296;
+    --ok-bg: rgba(106, 194, 150, 0.12);
+    --ok-border: rgba(106, 194, 150, 0.3);
+
+    --border: #332F29;
+    --border-subtle: #2A2722;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+    --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.38);
+    --shadow-lg: 0 18px 48px rgba(0, 0, 0, 0.52);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background: var(--bg-app);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, textarea {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    padding: 0;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  [tabindex="0"]:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .num { font-variant-numeric: tabular-nums; }
+  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+  /* App Shell */
+  .app {
+    display: flex;
+    height: 100vh;
+    width: 100%;
+    max-width: 100vw;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Left Bot Command Rail */
+  .rail {
+    width: var(--rail-w);
+    min-width: var(--rail-w);
+    background: var(--bg-rail);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    z-index: 20;
+    transition: transform 0.2s ease;
+  }
+
+  .rail-head {
+    padding: 14px 14px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .work-switch {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+    padding: 5px 7px;
+    margin: -5px -7px;
+    border-radius: var(--radius-sm);
+    text-align: left;
+  }
+  .work-switch:hover { background: var(--bg-hover); }
+
+  .work-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-family: var(--font-serif);
+    font-weight: 700;
+    font-size: 15px;
+    flex-shrink: 0;
+  }
+  html[data-theme="dark"] .work-mark { color: #12151C; }
+
+  .work-meta { min-width: 0; flex: 1; }
+  .work-title {
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.25;
+  }
+  .work-sub {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+    flex-shrink: 0;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .icon-btn:hover { background: var(--bg-hover); color: var(--ink-primary); }
+  .icon-btn.active { background: var(--accent-soft); color: var(--accent); }
+
+  .rail-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .rail-section-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    padding: 0 8px 5px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .bot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .bot-item {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 10px;
+    border-radius: var(--radius-md);
+    text-align: left;
+    transition: background 0.14s ease;
+    position: relative;
+  }
+  .bot-item:hover { background: var(--bg-hover); }
+  .bot-item.active {
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-sm);
+  }
+  .bot-item.active::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 10px;
+    bottom: 10px;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--accent);
+  }
+
+  .bot-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    font-size: 13.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+    position: relative;
+    margin-top: 1px;
+  }
+  .bot-avatar[data-tone="lyra"] { background: #DCE6F7; color: #22437F; }
+  .bot-avatar[data-tone="moheng"] { background: #F4E6D2; color: #8A4A0B; }
+  .bot-avatar[data-tone="plot"] { background: #E3EFE8; color: #1E6143; }
+  .bot-avatar[data-tone="editor"] { background: #ECE5F4; color: #583B82; }
+
+  html[data-theme="dark"] .bot-avatar[data-tone="lyra"] { background: #263652; color: #9FC0F5; }
+  html[data-theme="dark"] .bot-avatar[data-tone="moheng"] { background: #453320; color: #EBB575; }
+  html[data-theme="dark"] .bot-avatar[data-tone="plot"] { background: #1F3B2E; color: #82D4AA; }
+  html[data-theme="dark"] .bot-avatar[data-tone="editor"] { background: #362B47; color: #C5A8F0; }
+
+  .status-dot {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid var(--bg-rail);
+    background: #9B958C;
+  }
+  .bot-item.active .status-dot { border-color: var(--bg-elevated); }
+  .status-dot.thinking {
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .status-dot.online { background: var(--ok); }
+  .status-dot.scheduled { background: var(--warn); }
+
+  .bot-info { min-width: 0; flex: 1; }
+  .bot-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .bot-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bot-role {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bot-preview {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    margin-top: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.45;
+    flex-shrink: 0;
+  }
+  .badge-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-border); }
+  .badge-accent { background: var(--accent); color: #fff; }
+  html[data-theme="dark"] .badge-accent { color: #12151C; }
+  .badge-subtle { background: var(--bg-hover); color: var(--ink-secondary); }
+  .badge-ok { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok-border); }
+
+  .new-bot-btn {
+    margin-top: 2px;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: var(--radius-md);
+    border: 1px dashed var(--border);
+    color: var(--ink-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  }
+  .new-bot-btn:hover {
+    background: var(--bg-hover);
+    border-color: var(--accent-border);
+    color: var(--accent);
+  }
+
+  /* Background Task Pill in Rail */
+  .scan-widget {
+    margin: 0 10px 8px;
+    padding: 9px 11px;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+  }
+  .scan-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    margin-bottom: 6px;
+  }
+  .scan-bar {
+    height: 4px;
+    border-radius: 99px;
+    background: var(--bg-hover);
+    overflow: hidden;
+  }
+  .scan-fill {
+    height: 100%;
+    width: 82%;
+    background: var(--accent);
+    border-radius: 99px;
+  }
+
+  .rail-foot {
+    padding: 10px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    gap: 6px;
+  }
+  .rail-foot-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-primary);
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .rail-foot-btn:hover { background: var(--bg-hover); border-color: var(--accent-border); }
+  .rail-foot-btn.compact { flex: 0 0 auto; padding: 8px 10px; color: var(--ink-secondary); }
+
+  /* Center Chat Hub */
+  .chat-stage {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--bg-app);
+    position: relative;
+  }
+
+  .chat-header {
+    height: 58px;
+    min-height: 58px;
+    padding: 0 22px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-app);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .chat-header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .mobile-only { display: none; }
+
+  .chat-bot-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .chat-bot-name {
+    font-size: 15.5px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  .chat-bot-state {
+    font-size: 12px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chat-header-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .chapter-context-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 99px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--ink-secondary);
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chapter-context-pill:hover { border-color: var(--accent-border); color: var(--ink-primary); }
+
+  .canvas-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid var(--accent-border);
+    font-size: 12.5px;
+    font-weight: 550;
+  }
+  .canvas-toggle-btn:hover { filter: brightness(0.97); }
+
+  /* Conversation Stream */
+  .messages-wrap {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 26px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .messages-inner {
+    width: 100%;
+    max-width: 740px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .day-sep {
+    text-align: center;
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .day-sep::before, .day-sep::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-subtle);
+  }
+
+  .msg {
+    display: flex;
+    gap: 11px;
+    align-items: flex-start;
+  }
+  .msg.user {
+    flex-direction: row-reverse;
+  }
+
+  .msg-body {
+    max-width: 88%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .msg.user .msg-body { align-items: flex-end; }
+
+  .msg-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .msg-sender { font-weight: 600; color: var(--ink-secondary); }
+
+  .msg-bubble {
+    padding: 12px 15px;
+    border-radius: 12px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    color: var(--ink-primary);
+    line-height: 1.65;
+    box-shadow: var(--shadow-sm);
+  }
+  .msg.user .msg-bubble {
+    background: var(--bg-msg-user);
+    color: var(--ink-msg-user);
+    border-color: transparent;
+  }
+
+  .ref-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 1px 7px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--accent-soft);
+    color: var(--accent);
+    vertical-align: baseline;
+  }
+  .msg.user .ref-chip {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+  }
+
+  /* Rich Cards Inside Chat Stream */
+  .action-card {
+    width: 100%;
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-sm);
+    overflow: hidden;
+  }
+  .action-card.warn-card { border-color: var(--warn-border); }
+  .action-card.resolved-ok { border-color: var(--ok-border); }
+  .action-card.resolved-no { border-color: var(--border); opacity: 0.88; }
+
+  .card-top {
+    padding: 10px 14px;
+    background: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .warn-card .card-top { background: var(--warn-bg); border-bottom-color: var(--warn-border); }
+  .resolved-ok .card-top { background: var(--ok-bg); border-bottom-color: var(--ok-border); }
+
+  .card-title {
+    font-size: 13px;
+    font-weight: 650;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .card-content {
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .diff-lines {
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    overflow: hidden;
+    font-size: 13px;
+  }
+  .diff-line {
+    padding: 6px 10px;
+    display: flex;
+    gap: 8px;
+    line-height: 1.5;
+  }
+  .diff-line.old { background: var(--danger-bg); color: var(--danger); }
+  .diff-line.new { background: var(--ok-bg); color: var(--ok); }
+
+  .card-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 13px;
+    border-radius: var(--radius-sm);
+    font-size: 12.5px;
+    font-weight: 600;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.08s ease;
+  }
+  .btn:active { transform: translateY(0.5px); }
+  .btn-primary {
+    background: var(--accent);
+    color: #fff;
+  }
+  html[data-theme="dark"] .btn-primary { color: #12151C; }
+  .btn-primary:hover { background: var(--accent-hover); }
+
+  .btn-secondary {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    color: var(--ink-primary);
+  }
+  .btn-secondary:hover { background: var(--bg-hover); }
+
+  .btn-ghost {
+    color: var(--ink-secondary);
+    padding: 6px 9px;
+  }
+  .btn-ghost:hover { background: var(--bg-hover); color: var(--ink-primary); }
+
+  .btn-danger-soft {
+    background: var(--danger-bg);
+    color: var(--danger);
+    border: 1px solid var(--danger-border);
+  }
+  .btn-danger-soft:hover { filter: brightness(0.96); }
+
+  /* Rewrite Options Inside Card */
+  .variant-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .variant-box {
+    padding: 10px 11px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .variant-box.selected {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .variant-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--accent);
+  }
+  .variant-prose {
+    font-family: var(--font-serif);
+    font-size: 13px;
+    line-height: 1.65;
+    color: var(--ink-primary);
+  }
+
+  /* Conflict Compare Grid */
+  .conflict-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .conflict-side {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+  }
+  .conflict-loc {
+    font-size: 11.5px;
+    font-weight: 650;
+    color: var(--ink-muted);
+    margin-bottom: 4px;
+  }
+  .conflict-quote {
+    font-size: 13px;
+    color: var(--ink-primary);
+    line-height: 1.55;
+  }
+
+  /* Composer Dock */
+  .composer-area {
+    padding: 10px 26px 18px;
+    background: var(--bg-app);
+    position: relative;
+  }
+
+  .composer-inner {
+    max-width: 740px;
+    margin: 0 auto;
+    position: relative;
+  }
+
+  .queue-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 12px;
+    margin-bottom: 7px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  .composer-box {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .composer-box:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .composer-refs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .composer-refs:empty { display: none; }
+
+  .attached-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .attached-chip button {
+    font-size: 13px;
+    line-height: 1;
+    color: var(--accent);
+    opacity: 0.75;
+  }
+  .attached-chip button:hover { opacity: 1; }
+
+  .composer-input {
+    width: 100%;
+    border: none;
+    background: transparent;
+    resize: none;
+    min-height: 40px;
+    max-height: 130px;
+    line-height: 1.55;
+    outline: none;
+  }
+  .composer-input:focus-visible { outline: none; }
+
+  .composer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .composer-tools {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .tool-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 9px;
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+  }
+  .tool-pill:hover { background: var(--bg-hover); color: var(--ink-primary); }
+
+  .composer-send-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Popover Menus for @Bot and #Ref */
+  .popover {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 0;
+    width: 264px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    padding: 6px;
+    display: none;
+    z-index: 40;
+  }
+  .popover.open { display: block; }
+  .popover-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    padding: 4px 8px 6px;
+  }
+  .popover-item {
+    width: 100%;
+    text-align: left;
+    padding: 7px 8px;
+    border-radius: var(--radius-sm);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .popover-item:hover { background: var(--bg-hover); }
+  .popover-sub { font-size: 11.5px; color: var(--ink-muted); }
+
+  /* Right Live Canvas Drawer */
+  .canvas {
+    width: var(--canvas-w);
+    min-width: var(--canvas-w);
+    background: var(--bg-surface);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    transition: width 0.2s ease, min-width 0.2s ease;
+    z-index: 15;
+  }
+  .canvas.collapsed {
+    width: 0;
+    min-width: 0;
+    border-left: none;
+    overflow: hidden;
+  }
+  .canvas.expanded {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    min-width: 100%;
+    border-left: none;
+    z-index: 35;
+  }
+
+  .canvas-head {
+    height: 58px;
+    min-height: 58px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .canvas-tabs {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .canvas-tabs::-webkit-scrollbar { display: none; }
+
+  .canvas-tab {
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 12.5px;
+    font-weight: 550;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+  }
+  .canvas-tab:hover { background: var(--bg-hover); color: var(--ink-primary); }
+  .canvas-tab.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .canvas-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px 28px 36px;
+  }
+
+  /* Manuscript View inside Live Canvas */
+  .manuscript-wrap {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  .manuscript-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-bottom: 10px;
+  }
+  .manuscript-h1 {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 700;
+    margin: 0 0 18px;
+    letter-spacing: 0.02em;
+    line-height: 1.35;
+  }
+  .manuscript-p {
+    font-family: var(--font-serif);
+    font-size: 15.5px;
+    line-height: 1.95;
+    margin: 0 0 16px;
+    text-indent: 2em;
+    color: var(--ink-primary);
+  }
+  .manuscript-p.focus-para {
+    text-indent: 0;
+    padding: 12px 14px;
+    margin: 0 -14px 16px;
+    border-radius: var(--radius-md);
+    background: var(--accent-soft);
+    border-left: 3px solid var(--accent);
+  }
+  .manuscript-p.focus-para span.indent {
+    display: inline-block;
+    width: 2em;
+  }
+
+  .inline-diff-panel {
+    margin: 14px 0 18px;
+    padding: 13px 15px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--accent-border);
+    box-shadow: var(--shadow-sm);
+  }
+  .inline-diff-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--accent);
+  }
+  .inline-diff-del {
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    line-height: 1.75;
+    color: var(--danger);
+    background: var(--danger-bg);
+    border-left: 3px solid var(--danger);
+    padding: 5px 10px;
+    border-radius: 0 5px 5px 0;
+    margin-bottom: 7px;
+    opacity: 0.9;
+  }
+  .inline-diff-add {
+    font-family: var(--font-serif);
+    font-size: 14px;
+    line-height: 1.82;
+    color: var(--ok);
+    background: var(--ok-bg);
+    border-left: 3px solid var(--ok);
+    padding: 6px 10px;
+    border-radius: 0 5px 5px 0;
+    margin-bottom: 10px;
+  }
+
+  .margin-note {
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-border);
+    font-size: 12.5px;
+    color: var(--ink-primary);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  /* Canon / Plot / Schedule Views in Live Canvas */
+  .canon-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    max-width: 640px;
+    margin: 0 auto;
+  }
+  .canon-card {
+    padding: 14px 16px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+  }
+  .canon-card.highlight { border-color: var(--accent-border); }
+  .canon-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .canon-name { font-size: 15px; font-weight: 650; }
+  .canon-facts {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 13.5px;
+    color: var(--ink-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .plot-svg-box {
+    max-width: 640px;
+    margin: 0 auto 14px;
+    padding: 16px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+  }
+
+  .schedule-item {
+    padding: 13px 15px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  /* Resource Drawer Overlay */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(20, 18, 15, 0.36);
+    display: none;
+    z-index: 45;
+  }
+  .drawer-backdrop.open { display: block; }
+
+  .resource-drawer {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 340px;
+    max-width: 92vw;
+    background: var(--bg-surface);
+    border-right: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    z-index: 50;
+    display: flex;
+    flex-direction: column;
+  }
+  .resource-drawer.open { transform: translateX(0); }
+
+  .drawer-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .drawer-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 10px 14px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .drawer-tab {
+    padding: 7px 10px 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    border-bottom: 2px solid transparent;
+  }
+  .drawer-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+  }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .toc-vol-title {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--ink-muted);
+    margin: 4px 0 6px;
+  }
+  .toc-ch {
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--ink-secondary);
+  }
+  .toc-ch:hover { background: var(--bg-hover); color: var(--ink-primary); }
+  .toc-ch.current {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: var(--ink-primary);
+    color: var(--bg-elevated);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    transform: translateY(10px);
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 80;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+
+  /* Responsive: Tablet & Mobile (390px) */
+  @media (max-width: 1120px) {
+    :root { --canvas-w: 390px; --rail-w: 248px; }
+  }
+
+  @media (max-width: 860px) {
+    .mobile-only { display: inline-flex; }
+    .rail {
+      position: fixed;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 288px;
+      max-width: 85vw;
+      transform: translateX(-100%);
+      box-shadow: var(--shadow-lg);
+      z-index: 50;
+    }
+    .rail.mobile-open { transform: translateX(0); }
+
+    .canvas {
+      position: fixed;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 100vw;
+      min-width: 100vw;
+      max-width: 100vw;
+      border-left: none;
+      transform: translateX(100%);
+      transition: transform 0.22s ease;
+      z-index: 42;
+    }
+    .canvas.collapsed {
+      width: 100vw;
+      min-width: 100vw;
+      transform: translateX(100%);
+      pointer-events: none;
+    }
+    .canvas.mobile-open {
+      transform: translateX(0);
+      pointer-events: auto;
+    }
+
+    .chat-header { padding: 0 12px; gap: 6px; }
+    .chapter-context-pill { display: none; }
+    .messages-wrap { padding: 14px 12px 24px; }
+    .composer-area { padding: 8px 12px 12px; }
+    .msg-body { max-width: 92%; }
+    .variant-grid, .conflict-grid { grid-template-columns: 1fr; }
+    .canvas-body { padding: 16px 16px 28px; }
+    .canvas-toggle-btn span { display: none; }
+    .composer-tools .tool-pill span { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <!-- Left Bot Command Rail -->
+  <aside class="rail" id="rail" aria-label="Bot 指挥列">
+    <div class="rail-head">
+      <button class="work-switch" id="btn-bookshelf" title="切换作品或回到书架">
+        <span class="work-mark">雪</span>
+        <span class="work-meta">
+          <div class="work-title">《雪线以北》</div>
+          <div class="work-sub">回到书架 · 卷三</div>
+        </span>
+      </button>
+      <button class="icon-btn" id="btn-theme" title="切换亮色 / 深色主题" aria-label="切换主题">
+        <svg id="icon-theme" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+    </div>
+
+    <div class="rail-body">
+      <div>
+        <div class="rail-section-label">
+          <span>置顶 Bot</span>
+          <span class="num" id="rail-pending-summary">1 待审批</span>
+        </div>
+        <div class="bot-list" id="bot-list-pinned"></div>
+      </div>
+
+      <div>
+        <div class="rail-section-label">
+          <span>专职 Bot</span>
+          <span class="num">2</span>
+        </div>
+        <div class="bot-list" id="bot-list-other"></div>
+      </div>
+
+      <button class="new-bot-btn" id="btn-new-bot">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        新建 Bot
+      </button>
+    </div>
+
+    <div class="scan-widget">
+      <div class="scan-row">
+        <span>全书一致性扫描</span>
+        <span class="num" style="font-weight:600;color:var(--accent)">82%</span>
+      </div>
+      <div class="scan-bar"><div class="scan-fill"></div></div>
+    </div>
+
+    <div class="rail-foot">
+      <button class="rail-foot-btn" id="btn-open-resources">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        作品资源抽屉
+      </button>
+      <button class="rail-foot-btn compact" id="btn-settings" title="工作区设置" aria-label="设置">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Center Conversation Hub -->
+  <main class="chat-stage" aria-label="Bot 主对话流">
+    <header class="chat-header">
+      <div class="chat-header-left">
+        <button class="icon-btn mobile-only" id="btn-mobile-rail" aria-label="打开 Bot 列表">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="bot-avatar" id="header-avatar" data-tone="lyra" style="width:32px;height:32px;font-size:13px;">璃</div>
+        <div class="chat-bot-title">
+          <span class="chat-bot-name" id="header-bot-name">星璃（Lyra）</span>
+          <span class="chat-bot-state" id="header-bot-state">主伴写伙伴 · 思考中</span>
+        </div>
+      </div>
+
+      <div class="chat-header-right">
+        <button class="chapter-context-pill" id="btn-jump-chapter" title="在右侧画布查看第 14 章">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+          第 14 章《信号塔上的白霜》
+        </button>
+        <button class="canvas-toggle-btn" id="btn-toggle-canvas" title="展开或收起右侧活文档画布">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M15 3v18"/></svg>
+          <span id="canvas-toggle-label">收起画布</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="messages-wrap" id="messages-wrap">
+      <div class="messages-inner" id="messages-list"></div>
+    </section>
+
+    <div class="composer-area">
+      <div class="composer-inner">
+        <div class="queue-strip" id="queue-strip">
+          <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+            <span class="badge badge-subtle num">稍后发送 1</span>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">等本轮改稿定稿后：请顺手核对第 15 章开头电报码格式</span>
+          </div>
+          <button class="btn-ghost" id="btn-send-queued" style="font-size:12px;padding:3px 7px;flex-shrink:0;">立即发送</button>
+        </div>
+
+        <div class="popover" id="popover-mention">
+          <div class="popover-title">切换或提及 Bot</div>
+          <div id="popover-mention-list"></div>
+        </div>
+
+        <div class="popover" id="popover-ref">
+          <div class="popover-title">引用章节、设定或伏笔</div>
+          <div id="popover-ref-list"></div>
+        </div>
+
+        <div class="composer-box">
+          <div class="composer-refs" id="composer-refs"></div>
+          <textarea class="composer-input" id="composer-input" rows="2" placeholder="向星璃说明改稿方向，或输入 @ 召唤其他 Bot、# 引用章节与设定..."></textarea>
+          <div class="composer-bar">
+            <div class="composer-tools">
+              <button class="tool-pill" id="btn-mention" title="切换或提及 Bot">
+                <strong>@</strong><span>Bot</span>
+              </button>
+              <button class="tool-pill" id="btn-ref" title="引用章节或设定">
+                <strong>#</strong><span>引用</span>
+              </button>
+              <button class="tool-pill" id="btn-queue-toggle" title="加入稍后发送队列">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                <span>稍后发送</span>
+              </button>
+            </div>
+            <div class="composer-send-group">
+              <button class="btn btn-primary" id="btn-send">发送</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Right Live Canvas (Artifact Drawer) -->
+  <aside class="canvas" id="canvas" aria-label="右侧活文档画布">
+    <div class="canvas-head">
+      <div class="canvas-tabs" role="tablist">
+        <button class="canvas-tab active" data-tab="manuscript" role="tab">正文 第14章</button>
+        <button class="canvas-tab" data-tab="canon" role="tab">设定条目</button>
+        <button class="canvas-tab" data-tab="plot" role="tab">剧情线索网</button>
+        <button class="canvas-tab" data-tab="memory" role="tab">记忆与定时</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+        <button class="icon-btn" id="btn-canvas-expand" title="全屏展开画布" aria-label="全屏展开画布">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-canvas-close" title="收起画布" aria-label="收起画布">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="canvas-body" id="canvas-body"></div>
+  </aside>
+
+  <!-- Backdrop & Resource Drawer -->
+  <div class="drawer-backdrop" id="backdrop"></div>
+  <aside class="resource-drawer" id="resource-drawer" aria-label="作品资源抽屉">
+    <div class="drawer-head">
+      <div>
+        <div style="font-weight:650;font-size:15px;">《雪线以北》作品资源</div>
+        <div style="font-size:12px;color:var(--ink-muted);" class="num">3 卷 · 10 章 · 3,840 字（当前章）</div>
+      </div>
+      <button class="icon-btn" id="btn-close-drawer" aria-label="关闭抽屉">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-dtab="toc">章节目录</button>
+      <button class="drawer-tab" data-dtab="canon">设定</button>
+      <button class="drawer-tab" data-dtab="plot">剧情</button>
+      <button class="drawer-tab" data-dtab="tasks">任务</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function() {
+  // Initial theme detection
+  const params = new URLSearchParams(location.search);
+  const urlTheme = params.get('theme');
+  const sysDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const initTheme = urlTheme === 'dark' || urlTheme === 'light' ? urlTheme : (sysDark ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', initTheme);
+
+  const state = {
+    activeBotId: 'lyra',
+    canvasOpen: true,
+    canvasExpanded: false,
+    canvasTab: 'manuscript',
+    drawerOpen: false,
+    drawerTab: 'toc',
+    mobileRailOpen: false,
+    mobileCanvasOpen: false,
+    selectedRewrite: 'A',
+    appliedRewrite: null,
+    approvalStatus: 'pending', // pending | approved | rejected
+    conflictStatus: 'open', // open | resolved | ignored
+    attachedRefs: ['#第14章·信号塔上的白霜'],
+    queuedMsg: '等本轮改稿定稿后：请顺手核对第 15 章开头电报码格式',
+    scheduleEnabled: true,
+    checkedEdits: [false, false, false]
+  };
+
+  const bots = [
+    {
+      id: 'lyra',
+      name: '星璃（Lyra）',
+      short: '璃',
+      tone: 'lyra',
+      role: '主伴写伙伴',
+      pinned: true,
+      status: 'thinking',
+      statusText: '思考中 · 已关联第 14 章',
+      preview: '已生成两版心理描写改写，含 1 项设定审批',
+      unread: 0
+    },
+    {
+      id: 'moheng',
+      name: '考据官·墨衡',
+      short: '衡',
+      tone: 'moheng',
+      role: '设定与一致性 Bot',
+      pinned: true,
+      status: 'online',
+      statusText: '空闲 · 检出 1 处时间线/设施冲突',
+      preview: '第 14 章柴油机断供与卷一双回路蓄电池冲突',
+      unread: 1
+    },
+    {
+      id: 'plot',
+      name: '剧情推演师',
+      short: '推',
+      tone: 'plot',
+      role: '剧情与因果网 Bot',
+      pinned: false,
+      status: 'scheduled',
+      statusText: '定时任务 · 每日 22:00 汇总伏笔',
+      preview: '伏笔「失踪的观测日志」已跨 8 章未回收',
+      unread: 0
+    },
+    {
+      id: 'editor',
+      name: '审校编辑',
+      short: '审',
+      tone: 'editor',
+      role: '文本润色与节奏 Bot',
+      pinned: false,
+      status: 'idle',
+      statusText: '空闲 · 已完成第 13 章节奏审校',
+      preview: '第 13 章《冻港》检出 3 处可删冗余',
+      unread: 0
+    }
+  ];
+
+  const rewriteVariants = {
+    A: {
+      label: '版本 A · 克制生理感',
+      note: '收住解释，借手套隔层与呼吸停顿放大寒夜里的异常热源。',
+      text: '他扯开帆布，掌心习惯性地按在短波电报机厚重的铁壳上——指节骤然一僵。零下二十四度的风里，铁皮底下竟还捂着一线极薄的余温，隔着潮硬的羊毛手套内衬，仍像一只刚松开不久的手。'
+    },
+    B: {
+      label: '版本 B · 职业直觉切入',
+      note: '强调气象观测员对仪器温差的肌肉记忆，悬念更冷峻。',
+      text: '他扯开帆布，掌心照例覆上短波电报机外壳，想试一试冷凝霜有多厚。手掌却停在半寸处不敢再压——机身还在发干地散着余热，那是断电不到十五分钟才会留下的温度。'
+    }
+  };
+
+  const messagesByBot = {
+    lyra: [
+      {
+        id: 'm1',
+        role: 'user',
+        time: '20:41',
+        refs: ['#第14章·信号塔上的白霜', '#林深'],
+        text: '塔顶摸到电报机余温这一拍我觉得转得有点快，想让林深的停顿更有压迫感。另外把林深 1998 年冬季派驻七号站的时间线顺手补进设定。'
+      },
+      {
+        id: 'm2',
+        role: 'bot',
+        time: '20:42',
+        text: '这一段原本用「动作顿住了」直接点破，情绪落点偏平。我拆出了两版改写：一版从触觉温差拉慢节奏，一版借他的观测员职业直觉切入。点下方任意版本可以直接在右侧画布对照原文 Diff。',
+        card: 'rewrite'
+      },
+      {
+        id: 'm3',
+        role: 'bot',
+        time: '20:42',
+        text: '设定条目「林深」的 1998 年冬季记录目前为空，我已草拟补丁，批准后会同步写入 Canon 并更新一致性索引。',
+        card: 'approval'
+      }
+    ],
+    moheng: [
+      {
+        id: 'mh1',
+        role: 'bot',
+        time: '20:18',
+        text: '后台全书一致性扫描推进到 82% 时，在第 14 章草稿里检出一处硬设定冲突，涉及七号气象站的供电冗余。',
+        card: 'conflict'
+      }
+    ],
+    plot: [
+      {
+        id: 'pl1',
+        role: 'bot',
+        time: '19:55',
+        text: '今晚 22:00 的例行伏笔汇总前，先提醒一条超期线索：卷二第 6 章埋下的「失踪的观测日志」已跨越 8 章没有呼应。第 14 章刚亮出 4170 kHz 频段，正是顺势在第 15 章《无名电报》里接回日志缺页的窗口。',
+        card: 'foreshadow'
+      }
+    ],
+    editor: [
+      {
+        id: 'ed1',
+        role: 'bot',
+        time: '18:30',
+        text: '第 13 章《冻港》的对话密度与长短句节奏已审完。整体收尾很紧，中段码头交接有三处解释性副词和重复动作，删掉后对话压迫感会更干脆。',
+        card: 'edit-report'
+      }
+    ]
+  };
+
+  const refOptions = [
+    { label: '#第14章·信号塔上的白霜', sub: '当前正文 · 3,840 字' },
+    { label: '#林深', sub: '人物设定 · 气象观测员' },
+    { label: '#周寒', sub: '人物设定 · 失踪前站长' },
+    { label: '#七号气象站', sub: '地点设定 · 双回路供电' },
+    { label: '#短波电报机 4170 kHz', sub: '器物设定' },
+    { label: '#伏笔·失踪的观测日志', sub: '跨 8 章未回收' }
+  ];
+
+  // Helpers
+  const $ = (id) => document.getElementById(id);
+
+  function showToast(text) {
+    const t = $('toast');
+    t.textContent = text;
+    t.classList.add('show');
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => t.classList.remove('show'), 2400);
+  }
+
+  function updateThemeIcon() {
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    $('icon-theme').innerHTML = isDark
+      ? '<circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>'
+      : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  }
+
+  function renderRail() {
+    const pinnedEl = $('bot-list-pinned');
+    const otherEl = $('bot-list-other');
+    pinnedEl.innerHTML = '';
+    otherEl.innerHTML = '';
+
+    const pendingCount = state.approvalStatus === 'pending' ? 1 : 0;
+    $('rail-pending-summary').textContent = pendingCount ? `${pendingCount} 待审批` : '审批已清';
+
+    bots.forEach((bot) => {
+      const btn = document.createElement('button');
+      btn.className = 'bot-item' + (state.activeBotId === bot.id ? ' active' : '');
+      btn.dataset.botId = bot.id;
+
+      let badgeHtml = '';
+      if (bot.id === 'lyra' && state.approvalStatus === 'pending') {
+        badgeHtml = '<span class="badge badge-warn num">待批 1</span>';
+      } else if (bot.unread > 0) {
+        badgeHtml = `<span class="badge badge-accent num">${bot.unread}</span>`;
+      } else if (bot.id === 'plot') {
+        badgeHtml = '<span class="badge badge-subtle num">22:00</span>';
+      }
+
+      btn.innerHTML = `
+        <div class="bot-avatar" data-tone="${bot.tone}">
+          ${bot.short}
+          <span class="status-dot ${bot.status}"></span>
+        </div>
+        <div class="bot-info">
+          <div class="bot-row">
+            <span class="bot-name">${bot.name}</span>
+            ${badgeHtml}
+          </div>
+          <div class="bot-role">${bot.role}</div>
+          <div class="bot-preview">${bot.preview}</div>
+        </div>
+      `;
+      btn.addEventListener('click', () => selectBot(bot.id));
+      (bot.pinned ? pinnedEl : otherEl).appendChild(btn);
+    });
+  }
+
+  function selectBot(botId) {
+    state.activeBotId = botId;
+    const bot = bots.find((b) => b.id === botId);
+    if (bot && bot.unread > 0) bot.unread = 0;
+
+    // Contextually pair the Live Canvas tab with the Bot's focus
+    if (botId === 'lyra') state.canvasTab = 'manuscript';
+    else if (botId === 'moheng') state.canvasTab = 'canon';
+    else if (botId === 'plot') state.canvasTab = 'plot';
+    else if (botId === 'editor') state.canvasTab = 'manuscript';
+
+    if (window.innerWidth <= 860) {
+      state.mobileRailOpen = false;
+      syncMobileDrawers();
+    }
+    renderAll();
+  }
+
+  function renderHeader() {
+    const bot = bots.find((b) => b.id === state.activeBotId);
+    $('header-avatar').textContent = bot.short;
+    $('header-avatar').dataset.tone = bot.tone;
+    $('header-bot-name').textContent = bot.name;
+    $('header-bot-state').textContent = bot.statusText;
+    $('composer-input').placeholder = `向${bot.name.split('（')[0]}发送指令，或输入 @ 切换 Bot、# 引用章节与设定...`;
+    $('canvas-toggle-label').textContent = state.canvasOpen ? '收起画布' : '展开画布';
+  }
+
+  function renderCard(type) {
+    if (type === 'rewrite') {
+      const vA = rewriteVariants.A;
+      const vB = rewriteVariants.B;
+      return `
+        <div class="action-card">
+          <div class="card-top">
+            <div class="card-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              第 14 章 · 心理停顿改稿建议
+            </div>
+            <span class="badge ${state.appliedRewrite ? 'badge-ok' : 'badge-subtle'}">${state.appliedRewrite ? '已写入版本 ' + state.appliedRewrite : '2 个候选'}</span>
+          </div>
+          <div class="card-content">
+            <div class="variant-grid">
+              <div class="variant-box ${state.selectedRewrite === 'A' ? 'selected' : ''}" data-variant="A">
+                <div class="variant-head"><span>${vA.label}</span></div>
+                <div class="variant-prose">${vA.text}</div>
+                <div style="font-size:11.5px;color:var(--ink-muted)">${vA.note}</div>
+              </div>
+              <div class="variant-box ${state.selectedRewrite === 'B' ? 'selected' : ''}" data-variant="B">
+                <div class="variant-head"><span>${vB.label}</span></div>
+                <div class="variant-prose">${vB.text}</div>
+                <div style="font-size:11.5px;color:var(--ink-muted)">${vB.note}</div>
+              </div>
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-secondary" data-action="preview-variant" data-val="A">画布对照版本 A</button>
+              <button class="btn btn-secondary" data-action="preview-variant" data-val="B">画布对照版本 B</button>
+              <button class="btn btn-primary" data-action="apply-variant">采纳当前版本到正文</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (type === 'approval') {
+      const status = state.approvalStatus;
+      const cls = status === 'pending' ? 'warn-card' : (status === 'approved' ? 'resolved-ok' : 'resolved-no');
+      const badge = status === 'pending'
+        ? '<span class="badge badge-warn">待审批</span>'
+        : (status === 'approved' ? '<span class="badge badge-ok">已批准写入</span>' : '<span class="badge badge-subtle">已拒绝</span>');
+      return `
+        <div class="action-card ${cls}">
+          <div class="card-top">
+            <div class="card-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              修改设定条目「林深」1998 年冬季时间线
+            </div>
+            ${badge}
+          </div>
+          <div class="card-content">
+            <div class="diff-lines">
+              <div class="diff-line old"><span>−</span><span>1998 年冬季：待补充（原记录空缺）</span></div>
+              <div class="diff-line new"><span>+</span><span>1998 年 11 月：孤身驻守七号气象站，于信号塔顶发现残留余温的 4170 kHz 短波电报机</span></div>
+            </div>
+            <div class="card-actions">
+              ${status === 'pending' ? `
+                <button class="btn btn-primary" data-action="approve-canon">批准写入设定</button>
+                <button class="btn btn-danger-soft" data-action="reject-canon">拒绝</button>
+                <button class="btn btn-ghost" data-action="open-canon">在画布查看「林深」</button>
+              ` : `
+                <button class="btn btn-secondary" data-action="open-canon">在画布查看「林深」</button>
+                <button class="btn btn-ghost" data-action="reset-approval">撤销决定</button>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (type === 'conflict') {
+      const st = state.conflictStatus;
+      const cls = st === 'open' ? 'warn-card' : 'resolved-ok';
+      const badge = st === 'open'
+        ? '<span class="badge badge-warn">设定冲突</span>'
+        : (st === 'resolved' ? '<span class="badge badge-ok">已标记改用蓄电池断线</span>' : '<span class="badge badge-subtle">已忽略</span>');
+      return `
+        <div class="action-card ${cls}">
+          <div class="card-top">
+            <div class="card-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--warn)" stroke-width="2" stroke-linecap="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+              供电设定冲突 · 七号气象站
+            </div>
+            ${badge}
+          </div>
+          <div class="card-content">
+            <div class="conflict-grid">
+              <div class="conflict-side">
+                <div class="conflict-loc">第 14 章《信号塔上的白霜》</div>
+                <div class="conflict-quote">「1998 年冬季柴油发电机断供后，主站整夜失电，只剩应急手电。」</div>
+              </div>
+              <div class="conflict-side">
+                <div class="conflict-loc">卷一 · 第 3 章《双回路之夜》</div>
+                <div class="conflict-quote">「七号站地下室备有双回路蓄电池组，柴油机停机后仍可支撑通讯塔 48 小时。」</div>
+              </div>
+            </div>
+            <div class="card-actions">
+              ${st === 'open' ? `
+                <button class="btn btn-primary" data-action="resolve-conflict">采纳建议：改为人为切断双回路</button>
+                <button class="btn btn-secondary" data-action="open-canon">核对七号站设定</button>
+                <button class="btn btn-ghost" data-action="ignore-conflict">暂不处理</button>
+              ` : `
+                <button class="btn btn-secondary" data-action="open-canon">核对七号站设定</button>
+              `}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (type === 'foreshadow') {
+      return `
+        <div class="action-card">
+          <div class="card-top">
+            <div class="card-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+              伏笔回收提醒 · 失踪的观测日志
+            </div>
+            <span class="badge badge-warn num">已跨 8 章</span>
+          </div>
+          <div class="card-content">
+            <div style="font-size:13px;color:var(--ink-secondary);line-height:1.6;">
+              埋设于<strong>卷二第 6 章</strong>，前站长周寒在缺页里记过一组被划掉的四位频率。建议在第 15 章《无名电报》中让林深核对 4170 kHz 抄报格式时，认出与日志残页相同的字迹。
+            </div>
+            <div class="card-actions">
+              <button class="btn btn-primary" data-action="open-plot">在画布展开剧情线索网</button>
+              <button class="btn btn-secondary" data-action="open-memory">调整 22:00 定时任务</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (type === 'edit-report') {
+      const items = [
+        '第 3 段：「他下意识地轻轻皱起了眉头」→ 删去副词，改为「他眉心一收」',
+        '第 8 段：码头水手两句重复追问可并作一句短问，保留停顿感',
+        '第 14 段：解释性内心独白过长（92 字），建议压成两句动作描写'
+      ];
+      return `
+        <div class="action-card">
+          <div class="card-top">
+            <div class="card-title">第 13 章《冻港》对话密度与节奏审校</div>
+            <span class="badge badge-subtle num">3 处建议</span>
+          </div>
+          <div class="card-content">
+            ${items.map((txt, idx) => `
+              <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;">
+                <input type="checkbox" data-edit-idx="${idx}" ${state.checkedEdits[idx] ? 'checked' : ''} style="margin-top:3px;accent-color:var(--accent);">
+                <span style="${state.checkedEdits[idx] ? 'text-decoration:line-through;color:var(--ink-muted)' : ''}">${txt}</span>
+              </label>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+    return '';
+  }
+
+  function renderMessages(scrollToBottom = false) {
+    const bot = bots.find((b) => b.id === state.activeBotId);
+    const list = $('messages-list');
+    const msgs = messagesByBot[state.activeBotId] || [];
+    let html = '<div class="day-sep">今天 · 《雪线以北》卷三写作会话</div>';
+
+    msgs.forEach((m) => {
+      const isUser = m.role === 'user';
+      const refsHtml = (m.refs || []).map((r) => `<span class="ref-chip">${r}</span>`).join(' ');
+      html += `
+        <article class="msg ${isUser ? 'user' : 'bot'}" data-msg-id="${m.id}">
+          ${isUser ? '' : `<div class="bot-avatar" data-tone="${bot.tone}" style="width:30px;height:30px;font-size:12px;">${bot.short}</div>`}
+          <div class="msg-body">
+            <div class="msg-meta">
+              <span class="msg-sender">${isUser ? '我' : bot.name.split('（')[0]}</span>
+              <span class="num">${m.time}</span>
+            </div>
+            <div class="msg-bubble">
+              ${refsHtml ? `<div style="margin-bottom:6px;display:flex;flex-wrap:wrap;gap:5px;">${refsHtml}</div>` : ''}
+              <div>${escapeHtml(m.text)}</div>
+            </div>
+            ${m.card ? renderCard(m.card) : ''}
+          </div>
+        </article>
+      `;
+    });
+
+    list.innerHTML = html;
+    bindMessageActions();
+    const wrap = $('messages-wrap');
+    if (scrollToBottom || window.innerWidth <= 860) {
+      wrap.scrollTop = wrap.scrollHeight;
+    } else if (state.activeBotId === 'lyra') {
+      const target = list.querySelector('[data-msg-id="m2"]');
+      if (target) wrap.scrollTop = Math.max(0, target.offsetTop - 14);
+    } else {
+      wrap.scrollTop = 0;
+    }
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  function bindMessageActions() {
+    const list = $('messages-list');
+    list.querySelectorAll('[data-variant]').forEach((box) => {
+      box.style.cursor = 'pointer';
+      box.addEventListener('click', () => {
+        state.selectedRewrite = box.dataset.variant;
+        openCanvasTab('manuscript');
+        renderMessages();
+      });
+    });
+
+    list.querySelectorAll('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const act = btn.dataset.action;
+        if (act === 'preview-variant') {
+          state.selectedRewrite = btn.dataset.val;
+          openCanvasTab('manuscript');
+          renderMessages();
+          showToast(`已在右侧画布展开版本 ${state.selectedRewrite} 对照`);
+        } else if (act === 'apply-variant') {
+          state.appliedRewrite = state.selectedRewrite;
+          openCanvasTab('manuscript');
+          renderMessages();
+          showToast(`已将版本 ${state.appliedRewrite} 写入第 14 章正文`);
+        } else if (act === 'approve-canon') {
+          state.approvalStatus = 'approved';
+          renderAll();
+          showToast('已批准：林深 1998 年冬季时间线已写入设定');
+        } else if (act === 'reject-canon') {
+          state.approvalStatus = 'rejected';
+          renderAll();
+          showToast('已拒绝该条设定修改建议');
+        } else if (act === 'reset-approval') {
+          state.approvalStatus = 'pending';
+          renderAll();
+          showToast('已恢复为待审批状态');
+        } else if (act === 'open-canon') {
+          openCanvasTab('canon');
+        } else if (act === 'resolve-conflict') {
+          state.conflictStatus = 'resolved';
+          renderAll();
+          showToast('已记录修正方向：双回路被人为切断');
+        } else if (act === 'ignore-conflict') {
+          state.conflictStatus = 'ignored';
+          renderAll();
+          showToast('已暂缓该条冲突提示');
+        } else if (act === 'open-plot') {
+          openCanvasTab('plot');
+        } else if (act === 'open-memory') {
+          openCanvasTab('memory');
+        }
+      });
+    });
+
+    list.querySelectorAll('[data-edit-idx]').forEach((cb) => {
+      cb.addEventListener('change', () => {
+        state.checkedEdits[Number(cb.dataset.editIdx)] = cb.checked;
+        renderMessages();
+      });
+    });
+  }
+
+  function openCanvasTab(tab) {
+    state.canvasTab = tab;
+    state.canvasOpen = true;
+    if (window.innerWidth <= 860) {
+      state.mobileCanvasOpen = true;
+      syncMobileDrawers();
+    }
+    renderCanvas();
+    renderHeader();
+  }
+
+  function renderCanvas() {
+    const canvas = $('canvas');
+    canvas.classList.toggle('collapsed', !state.canvasOpen);
+    canvas.classList.toggle('expanded', state.canvasExpanded && state.canvasOpen);
+
+    document.querySelectorAll('.canvas-tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.tab === state.canvasTab);
+    });
+
+    const body = $('canvas-body');
+
+    if (state.canvasTab === 'manuscript') {
+      const v = rewriteVariants[state.selectedRewrite];
+      const para2 = state.appliedRewrite
+        ? rewriteVariants[state.appliedRewrite].text
+        : '他扯开帆布，掌心习惯性地按在短波电报机厚重的铁壳上——动作顿住了。零下二十四度的夜里，机身竟然还留着一丝极微弱的余温，贴着手套内衬也能分辨出那股刚断电不久的干燥热气。';
+
+      body.innerHTML = `
+        <div class="manuscript-wrap">
+          <div class="manuscript-meta">
+            <span>卷三《雪线》 · 第 14 章</span>
+            <span class="num">3,840 字 · 已保存</span>
+          </div>
+          <h1 class="manuscript-h1">第 14 章　信号塔上的白霜</h1>
+
+          <p class="manuscript-p">铁梯上的冻雪被胶靴踩得发脆。林深攀上七号气象站二十米高的信号塔时，北风正贴着海冰刮过来，吹得防风帆布猎猎作响。塔顶仪器箱的挂锁松着，像有人刚走不久。</p>
+
+          <p class="manuscript-p focus-para"><span class="indent"></span>${para2}</p>
+
+          ${!state.appliedRewrite ? `
+            <div class="inline-diff-panel">
+              <div class="inline-diff-head">
+                <span>星璃对照 · ${v.label}</span>
+                <div style="display:flex;gap:4px;">
+                  <button class="btn btn-ghost" id="canvas-pick-a" style="padding:2px 7px;font-size:12px;${state.selectedRewrite === 'A' ? 'background:var(--accent-soft);color:var(--accent);' : ''}">版本 A</button>
+                  <button class="btn btn-ghost" id="canvas-pick-b" style="padding:2px 7px;font-size:12px;${state.selectedRewrite === 'B' ? 'background:var(--accent-soft);color:var(--accent);' : ''}">版本 B</button>
+                </div>
+              </div>
+              <div class="inline-diff-del">− 原文：动作顿住了。零下二十四度的夜里，机身竟然还留着一丝极微弱的余温，贴着手套内衬也能分辨出那股刚断电不久的干燥热气。</div>
+              <div class="inline-diff-add">+ 改写：${v.text}</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:12px;color:var(--ink-muted)">${v.note}</span>
+                <button class="btn btn-primary" id="canvas-apply-rewrite">替换这一段</button>
+              </div>
+            </div>
+          ` : `
+            <div class="margin-note" style="background:var(--ok-bg);border-color:var(--ok-border);margin-bottom:14px;">
+              <span class="badge badge-ok">已采纳</span>
+              <span>已应用星璃的「${rewriteVariants[state.appliedRewrite].label}」。<button id="canvas-undo-rewrite" style="color:var(--accent);font-weight:600;margin-left:6px;text-decoration:underline;">撤销还原</button></span>
+            </div>
+          `}
+
+          <p class="manuscript-p">林深俯下身，凑近微弱的应急手电光。频率刻度盘上的铜质旋钮没有归零，而是死死停在 <span class="mono">4170 kHz</span>。那是一条三年前就随旧编组一同撤销的紧急频段，站里只有两张床位，今晚值班表上只写了他自己的名字。风声从铁架缝隙灌进来，他听见下方二楼走廊的木地板，极轻地响了一声。</p>
+
+          <div class="margin-note">
+            <span class="badge badge-warn">墨衡批注</span>
+            <span>本段前文提及「柴油发电机断供」，但卷一第 3 章设定七号站备有双回路蓄电池。可借此强化“有人主动拉闸”的疑点。</span>
+          </div>
+        </div>
+      `;
+
+      const pickA = $('canvas-pick-a');
+      const pickB = $('canvas-pick-b');
+      const applyBtn = $('canvas-apply-rewrite');
+      const undoBtn = $('canvas-undo-rewrite');
+      if (pickA) pickA.onclick = () => { state.selectedRewrite = 'A'; renderCanvas(); renderMessages(); };
+      if (pickB) pickB.onclick = () => { state.selectedRewrite = 'B'; renderCanvas(); renderMessages(); };
+      if (applyBtn) applyBtn.onclick = () => { state.appliedRewrite = state.selectedRewrite; renderCanvas(); renderMessages(); showToast(`已将版本 ${state.appliedRewrite} 写入第 14 章`); };
+      if (undoBtn) undoBtn.onclick = () => { state.appliedRewrite = null; renderCanvas(); renderMessages(); showToast('已还原原文段落'); };
+    }
+
+    else if (state.canvasTab === 'canon') {
+      const timelineFact = state.approvalStatus === 'approved'
+        ? '<li style="color:var(--ok);font-weight:600;">1998 年 11 月：孤身驻守七号站，塔顶发现余温未散的 4170 kHz 电报机（已批准写入）</li>'
+        : '<li style="color:var(--warn);">1998 年冬季时间线：星璃提议补充，等待审批</li>';
+      body.innerHTML = `
+        <div class="canon-list">
+          <div class="canon-card highlight">
+            <div class="canon-head">
+              <span class="canon-name">林深</span>
+              <span class="badge badge-subtle">人物 · 主角</span>
+            </div>
+            <ul class="canon-facts">
+              <li>身份：气象观测员，惯用左手测温，熟悉老式短波设备</li>
+              ${timelineFact}
+              <li>关联伏笔：正在核对前站长周寒遗留的失踪观测日志</li>
+            </ul>
+          </div>
+
+          <div class="canon-card">
+            <div class="canon-head">
+              <span class="canon-name">周寒</span>
+              <span class="badge badge-subtle">人物 · 失踪</span>
+            </div>
+            <ul class="canon-facts">
+              <li>身份：七号气象站前任站长，1996 年冬季暴风雪夜失踪</li>
+              <li>遗留物：一本撕去后七页的牛皮纸观测日志</li>
+            </ul>
+          </div>
+
+          <div class="canon-card ${state.conflictStatus === 'open' ? 'highlight' : ''}">
+            <div class="canon-head">
+              <span class="canon-name">七号气象站</span>
+              <span class="badge ${state.conflictStatus === 'open' ? 'badge-warn' : 'badge-ok'}">${state.conflictStatus === 'open' ? '1 处冲突' : '供电已对齐'}</span>
+            </div>
+            <ul class="canon-facts">
+              <li>坐标：北纬 68° 孤岛礁石，20 米高钢构信号塔，双人床位</li>
+              <li>供电（卷一第 3 章）：主柴油发电机 + 地下室双回路蓄电池（48h 备电）</li>
+            </ul>
+          </div>
+
+          <div class="canon-card">
+            <div class="canon-head">
+              <span class="canon-name">短波电报机（4170 kHz）</span>
+              <span class="badge badge-subtle">器物</span>
+            </div>
+            <ul class="canon-facts">
+              <li>状态：第 14 章深夜外壳留有余温，铜质旋钮锁在撤销频段 <span class="mono">4170 kHz</span></li>
+            </ul>
+          </div>
+        </div>
+      `;
+    }
+
+    else if (state.canvasTab === 'plot') {
+      body.innerHTML = `
+        <div class="plot-svg-box">
+          <div style="font-size:13px;font-weight:650;margin-bottom:10px;display:flex;justify-content:space-between;">
+            <span>卷三因果线索链</span>
+            <span class="badge badge-warn num">1 条跨 8 章伏笔</span>
+          </div>
+          <svg viewBox="0 0 420 210" width="100%" style="display:block;height:auto;">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--accent)"/>
+              </marker>
+            </defs>
+            <path d="M 110 58 C 165 58, 165 105, 208 105" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arrow)"/>
+            <path d="M 310 105 L 310 146" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#arrow)"/>
+
+            <rect x="14" y="28" width="142" height="58" rx="9" fill="var(--warn-bg)" stroke="var(--warn-border)" stroke-width="1.4"/>
+            <text x="26" y="51" font-size="11" fill="var(--warn)" font-weight="600">伏笔 · 卷二第 6 章</text>
+            <text x="26" y="71" font-size="13" fill="var(--ink-primary)" font-weight="700">失踪的观测日志</text>
+
+            <rect x="208" y="74" width="196" height="62" rx="9" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.6"/>
+            <text x="220" y="97" font-size="11" fill="var(--accent)" font-weight="600">当前主线场次 · 第 14 章</text>
+            <text x="220" y="118" font-size="13.5" fill="var(--ink-primary)" font-weight="700">塔顶余温（4170 kHz）</text>
+
+            <rect x="208" y="150" width="196" height="50" rx="9" fill="var(--bg-surface)" stroke="var(--border)" stroke-width="1.4"/>
+            <text x="220" y="170" font-size="11" fill="var(--ink-muted)">下一场 · 草稿</text>
+            <text x="220" y="188" font-size="13" fill="var(--ink-primary)" font-weight="650">第 15 章 · 无名电报</text>
+          </svg>
+        </div>
+
+        <div class="canon-list">
+          <div class="canon-card">
+            <div class="canon-head">
+              <span class="canon-name">回收建议</span>
+              <span class="badge badge-subtle">剧情推演师</span>
+            </div>
+            <p style="margin:0;font-size:13.5px;color:var(--ink-secondary);line-height:1.65;">
+              二楼木地板异响后，林深回到值班室若发现桌角压着一张抄报纸，其拍发节奏与卷二第 6 章日志缺页边缘的铅笔点划一致，可将“第三人”直接锚定回周寒失踪案。
+            </p>
+          </div>
+        </div>
+      `;
+    }
+
+    else if (state.canvasTab === 'memory') {
+      body.innerHTML = `
+        <div class="canon-list">
+          <div class="schedule-item">
+            <div>
+              <div style="font-weight:650;font-size:14px;">剧情推演师 · 伏笔回收日报</div>
+              <div style="font-size:12.5px;color:var(--ink-secondary);margin-top:3px;">每日 <span class="num">22:00</span> 自动扫描当日新增章节并汇总超期伏笔</div>
+            </div>
+            <button class="btn ${state.scheduleEnabled ? 'btn-primary' : 'btn-secondary'}" id="btn-toggle-schedule">${state.scheduleEnabled ? '已启用' : '已暂停'}</button>
+          </div>
+
+          <div class="canon-card">
+            <div class="canon-head">
+              <span class="canon-name">星璃 · 长期写作记忆</span>
+              <span class="badge badge-subtle num">3 条生效</span>
+            </div>
+            <ul class="canon-facts">
+              <li>文风约束：冷峻克制，少用直白心理剖析，优先通过触觉与器械细节传情</li>
+              <li>视角原则：卷三全卷锁定林深有限第三人称，不提前揭露第三人身份</li>
+              <li>修改权限：改写 Canon 条目必须先发审批卡，经作者同意后写入</li>
+            </ul>
+          </div>
+
+          <div class="canon-card">
+            <div class="canon-head">
+              <span class="canon-name">后台任务队列</span>
+              <span class="badge badge-subtle num">运行中 1</span>
+            </div>
+            <div style="font-size:13px;color:var(--ink-secondary);margin-bottom:8px;">全书一致性扫描（墨衡） · 已检查 8 / 10 章（<span class="num">82%</span>）</div>
+            <div class="scan-bar"><div class="scan-fill"></div></div>
+          </div>
+        </div>
+      `;
+      const tog = $('btn-toggle-schedule');
+      if (tog) tog.onclick = () => {
+        state.scheduleEnabled = !state.scheduleEnabled;
+        renderCanvas();
+        showToast(state.scheduleEnabled ? '已启用每日 22:00 伏笔汇总' : '已暂停每日定时汇总');
+      };
+    }
+  }
+
+  function renderComposerRefs() {
+    const el = $('composer-refs');
+    el.innerHTML = state.attachedRefs.map((r, i) => `
+      <span class="attached-chip">
+        <span>${r}</span>
+        <button data-rm-ref="${i}" aria-label="移除引用">×</button>
+      </span>
+    `).join('');
+    el.querySelectorAll('[data-rm-ref]').forEach((btn) => {
+      btn.onclick = () => {
+        state.attachedRefs.splice(Number(btn.dataset.rmRef), 1);
+        renderComposerRefs();
+      };
+    });
+
+    const qs = $('queue-strip');
+    qs.style.display = state.queuedMsg ? 'flex' : 'none';
+  }
+
+  function renderDrawer() {
+    document.querySelectorAll('.drawer-tab').forEach((t) => {
+      t.classList.toggle('active', t.dataset.dtab === state.drawerTab);
+    });
+    const body = $('drawer-body');
+
+    if (state.drawerTab === 'toc') {
+      body.innerHTML = `
+        <div>
+          <div class="toc-vol-title">卷一《孤岛气象站》（3 章）</div>
+          <button class="toc-ch" data-ch="第 1 章《破冰船离港》"><span>第 1 章《破冰船离港》</span><span class="num">3,120 字</span></button>
+          <button class="toc-ch" data-ch="第 2 章《一号站台》"><span>第 2 章《一号站台》</span><span class="num">2,980 字</span></button>
+          <button class="toc-ch" data-ch="第 3 章《双回路之夜》"><span>第 3 章《双回路之夜》</span><span class="num">3,410 字</span></button>
+        </div>
+        <div>
+          <div class="toc-vol-title">卷二《冰层之下》（4 章）</div>
+          <button class="toc-ch" data-ch="第 4 章《气压骤降》"><span>第 4 章《气压骤降》</span><span class="num">3,260 字</span></button>
+          <button class="toc-ch" data-ch="第 5 章《冻土样本》"><span>第 5 章《冻土样本》</span><span class="num">3,050 字</span></button>
+          <button class="toc-ch" data-ch="第 6 章《失踪的观测日志》"><span>第 6 章《失踪的观测日志》</span><span class="num">3,640 字</span></button>
+          <button class="toc-ch" data-ch="第 7 章《沉默频率》"><span>第 7 章《沉默频率》</span><span class="num">3,190 字</span></button>
+        </div>
+        <div>
+          <div class="toc-vol-title">卷三《雪线》</div>
+          <button class="toc-ch" data-ch="第 13 章《冻港》"><span>第 13 章《冻港》</span><span class="num">3,520 字</span></button>
+          <button class="toc-ch current" data-ch="第 14 章《信号塔上的白霜》"><span>第 14 章《信号塔上的白霜》</span><span class="num">3,840 字</span></button>
+          <button class="toc-ch" data-ch="第 15 章《无名电报》"><span>第 15 章《无名电报》</span><span class="badge badge-subtle">草稿</span></button>
+        </div>
+      `;
+      body.querySelectorAll('.toc-ch').forEach((btn) => {
+        btn.onclick = () => {
+          closeAllOverlays();
+          openCanvasTab('manuscript');
+          showToast(`已定位到 ${btn.dataset.ch}`);
+        };
+      });
+    } else if (state.drawerTab === 'canon') {
+      body.innerHTML = `
+        <button class="toc-ch" data-jump="canon"><span>人物 · 林深</span><span class="badge ${state.approvalStatus === 'pending' ? 'badge-warn' : 'badge-ok'}">${state.approvalStatus === 'pending' ? '待批 1' : '已同步'}</span></button>
+        <button class="toc-ch" data-jump="canon"><span>人物 · 周寒（失踪）</span><span class="popover-sub">前站长</span></button>
+        <button class="toc-ch" data-jump="canon"><span>地点 · 七号气象站</span><span class="badge badge-warn">冲突 1</span></button>
+        <button class="toc-ch" data-jump="canon"><span>器物 · 短波电报机</span><span class="mono">4170 kHz</span></button>
+      `;
+      body.querySelectorAll('[data-jump]').forEach((b) => b.onclick = () => { closeAllOverlays(); openCanvasTab('canon'); });
+    } else if (state.drawerTab === 'plot') {
+      body.innerHTML = `
+        <button class="toc-ch" data-jump="plot"><span>伏笔 · 失踪的观测日志</span><span class="badge badge-warn num">跨 8 章</span></button>
+        <button class="toc-ch current" data-jump="plot"><span>主线场次 · 塔顶余温</span><span>第 14 章</span></button>
+        <button class="toc-ch" data-jump="plot"><span>下一场 · 无名电报</span><span>第 15 章</span></button>
+      `;
+      body.querySelectorAll('[data-jump]').forEach((b) => b.onclick = () => { closeAllOverlays(); openCanvasTab('plot'); });
+    } else {
+      body.innerHTML = `
+        <div class="canon-card">
+          <div style="font-weight:600;margin-bottom:6px;">全书一致性扫描</div>
+          <div style="font-size:12.5px;color:var(--ink-secondary);margin-bottom:8px;">考据官·墨衡 · 进行中 <span class="num">82%</span></div>
+          <div class="scan-bar"><div class="scan-fill"></div></div>
+        </div>
+        <div class="canon-card">
+          <div style="font-weight:600;margin-bottom:4px;">星璃待审批（<span class="num">${state.approvalStatus === 'pending' ? 1 : 0}</span>）</div>
+          <div style="font-size:12.5px;color:var(--ink-secondary);">修改设定条目「林深」1998 年冬季时间线</div>
+        </div>
+      `;
+    }
+  }
+
+  function sendMessage(customText) {
+    const input = $('composer-input');
+    const text = (customText ?? input.value).trim();
+    if (!text) return;
+
+    const now = new Date();
+    const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const list = messagesByBot[state.activeBotId];
+    list.push({
+      id: 'u-' + Date.now(),
+      role: 'user',
+      time: hhmm,
+      refs: [...state.attachedRefs],
+      text
+    });
+
+    if (customText === undefined) input.value = '';
+    renderMessages(true);
+
+    const targetBotId = state.activeBotId;
+    const replies = {
+      lyra: `收到。我按「${text.slice(0, 18)}${text.length > 18 ? '…' : ''}」收紧了塔顶听见二楼地板轻响前的呼吸节拍，已在右侧第 14 章画布标出对照，你可以直接点选替换。`,
+      moheng: `已按你的说明重新比对七号气象站设备清单与第 14 章时间线，未发现新增设定冲突；需要的话我可以顺手把双回路拉闸细节补进 Canon。`,
+      plot: `已把这条线索挂到「塔顶余温 → 第 15 章·无名电报」节点下，今晚 22:00 的伏笔汇总会同步追踪它的回收状态。`,
+      editor: `已按这一标准复核对话密度：短句节奏更利落，建议保留“木地板极轻地响了一声”前的留白，不再补解释句。`
+    };
+
+    setTimeout(() => {
+      messagesByBot[targetBotId].push({
+        id: 'b-' + Date.now(),
+        role: 'bot',
+        time: hhmm,
+        text: replies[targetBotId]
+      });
+      if (state.activeBotId === targetBotId) renderMessages(true);
+    }, 260);
+  }
+
+  function syncMobileDrawers() {
+    $('rail').classList.toggle('mobile-open', state.mobileRailOpen);
+    $('canvas').classList.toggle('mobile-open', state.mobileCanvasOpen);
+    $('resource-drawer').classList.toggle('open', state.drawerOpen);
+    $('backdrop').classList.toggle('open', state.mobileRailOpen || state.drawerOpen);
+  }
+
+  function closeAllOverlays() {
+    state.mobileRailOpen = false;
+    state.drawerOpen = false;
+    $('popover-mention').classList.remove('open');
+    $('popover-ref').classList.remove('open');
+    syncMobileDrawers();
+  }
+
+  function populatePopovers() {
+    $('popover-mention-list').innerHTML = bots.map((b) => `
+      <button class="popover-item" data-pick-bot="${b.id}">
+        <span>@${b.name.split('（')[0]}</span>
+        <span class="popover-sub">${b.role}</span>
+      </button>
+    `).join('');
+    $('popover-mention-list').querySelectorAll('[data-pick-bot]').forEach((btn) => {
+      btn.onclick = () => {
+        $('popover-mention').classList.remove('open');
+        selectBot(btn.dataset.pickBot);
+        $('composer-input').focus();
+      };
+    });
+
+    $('popover-ref-list').innerHTML = refOptions.map((r) => `
+      <button class="popover-item" data-pick-ref="${r.label}">
+        <span>${r.label}</span>
+        <span class="popover-sub">${r.sub}</span>
+      </button>
+    `).join('');
+    $('popover-ref-list').querySelectorAll('[data-pick-ref]').forEach((btn) => {
+      btn.onclick = () => {
+        const val = btn.dataset.pickRef;
+        if (!state.attachedRefs.includes(val)) {
+          state.attachedRefs.push(val);
+          renderComposerRefs();
+        }
+        $('popover-ref').classList.remove('open');
+        $('composer-input').focus();
+      };
+    });
+  }
+
+  function renderAll() {
+    updateThemeIcon();
+    renderRail();
+    renderHeader();
+    renderMessages();
+    renderCanvas();
+    renderComposerRefs();
+    renderDrawer();
+    syncMobileDrawers();
+  }
+
+  // Event bindings
+  $('btn-theme').onclick = () => {
+    const cur = document.documentElement.getAttribute('data-theme');
+    document.documentElement.setAttribute('data-theme', cur === 'dark' ? 'light' : 'dark');
+    updateThemeIcon();
+  };
+
+  $('btn-bookshelf').onclick = () => showToast('当前作品：《雪线以北》（点击书架可切换作品）');
+  $('btn-new-bot').onclick = () => showToast('新建 Bot：可选择伴写、考据、推演或自定义角色');
+  $('btn-settings').onclick = () => { openCanvasTab('memory'); };
+
+  $('btn-open-resources').onclick = () => {
+    state.mobileRailOpen = false;
+    state.drawerOpen = true;
+    renderDrawer();
+    syncMobileDrawers();
+  };
+  $('btn-close-drawer').onclick = closeAllOverlays;
+  $('backdrop').onclick = closeAllOverlays;
+
+  document.querySelectorAll('.drawer-tab').forEach((t) => {
+    t.onclick = () => { state.drawerTab = t.dataset.dtab; renderDrawer(); };
+  });
+
+  document.querySelectorAll('.canvas-tab').forEach((t) => {
+    t.onclick = () => { state.canvasTab = t.dataset.tab; renderCanvas(); };
+  });
+
+  $('btn-jump-chapter').onclick = () => openCanvasTab('manuscript');
+
+  $('btn-toggle-canvas').onclick = () => {
+    if (window.innerWidth <= 860) {
+      state.mobileCanvasOpen = !state.mobileCanvasOpen;
+      syncMobileDrawers();
+    } else {
+      state.canvasOpen = !state.canvasOpen;
+      if (!state.canvasOpen) state.canvasExpanded = false;
+      renderCanvas();
+      renderHeader();
+    }
+  };
+
+  $('btn-canvas-close').onclick = () => {
+    if (window.innerWidth <= 860) {
+      state.mobileCanvasOpen = false;
+      syncMobileDrawers();
+    } else {
+      state.canvasOpen = false;
+      state.canvasExpanded = false;
+      renderCanvas();
+      renderHeader();
+    }
+  };
+
+  $('btn-canvas-expand').onclick = () => {
+    state.canvasExpanded = !state.canvasExpanded;
+    renderCanvas();
+  };
+
+  $('btn-mobile-rail').onclick = () => {
+    state.mobileRailOpen = !state.mobileRailOpen;
+    syncMobileDrawers();
+  };
+
+  $('btn-mention').onclick = (e) => {
+    e.stopPropagation();
+    $('popover-ref').classList.remove('open');
+    $('popover-mention').classList.toggle('open');
+  };
+
+  $('btn-ref').onclick = (e) => {
+    e.stopPropagation();
+    $('popover-mention').classList.remove('open');
+    $('popover-ref').classList.toggle('open');
+  };
+
+  $('btn-queue-toggle').onclick = () => {
+    const val = $('composer-input').value.trim();
+    if (val) {
+      state.queuedMsg = val;
+      $('composer-input').value = '';
+      renderComposerRefs();
+      showToast('已加入稍后发送队列');
+    } else {
+      showToast('输入内容后可加入稍后发送队列');
+    }
+  };
+
+  $('btn-send-queued').onclick = () => {
+    if (!state.queuedMsg) return;
+    const msg = state.queuedMsg;
+    state.queuedMsg = '';
+    renderComposerRefs();
+    sendMessage(msg);
+  };
+
+  $('btn-send').onclick = () => sendMessage();
+  $('composer-input').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.composer-inner')) {
+      $('popover-mention').classList.remove('open');
+      $('popover-ref').classList.remove('open');
+    }
+  });
+
+  populatePopovers();
+  renderAll();
+})();
+</script>
+</body>
+</html>

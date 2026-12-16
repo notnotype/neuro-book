@@ -1,0 +1,161 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t01-r1-overall-concepts",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 1 轮：主工作台整体重设计（8 套方案对比）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e19bddeccc1b287577ccbcf6b74e97474c6f1ac2446c1c179fd4b04b70383432",
+    "files": [
+        "index.html",
+        "r1/e1-inverted-agent-stage.html",
+        "r1/e2-bot-rail-presets.html",
+        "r1/e3-workspace-perspectives.html",
+        "r1/e4-minimal-top-nav.html",
+        "r1/f1-agent-command.html",
+        "r1/f2-multi-bot-studio.html",
+        "r1/f3-tri-mode-study.html",
+        "r1/f4-modern-app-shell.html",
+        "r1/shots/e1-light.webp",
+        "r1/shots/e2-agent.webp",
+        "r1/shots/e2-light.webp",
+        "r1/shots/e3-light.webp",
+        "r1/shots/e3-writing.webp",
+        "r1/shots/e4-bots.webp",
+        "r1/shots/e4-light.webp",
+        "r1/shots/f1-light.webp",
+        "r1/shots/f2-light.webp",
+        "r1/shots/f2-studio.webp",
+        "r1/shots/f3-agent.webp",
+        "r1/shots/f3-light.webp",
+        "r1/shots/f4-inbox.webp",
+        "r1/shots/f4-light.webp"
+    ],
+    "questions": [
+        {
+            "id": "r1-direction",
+            "type": "multi",
+            "label": "第 1 轮选方向：哪些方案最值得保留进第 2 轮深化？",
+            "options": [
+                {
+                    "value": "f1",
+                    "label": "F1 对话即中枢·Bot 指挥台"
+                },
+                {
+                    "value": "f2",
+                    "label": "F2 多 Bot 协同工作室"
+                },
+                {
+                    "value": "f3",
+                    "label": "F3 三态极简书房"
+                },
+                {
+                    "value": "f4",
+                    "label": "F4 现代三列应用（Bot 平权导航）"
+                },
+                {
+                    "value": "e1",
+                    "label": "E1 主位倒置·Agent 主舞台"
+                },
+                {
+                    "value": "e2",
+                    "label": "E2 Bot 优先导航带 + 三档比例预设"
+                },
+                {
+                    "value": "e3",
+                    "label": "E3 一壳多景（三套 nb-layout 预设）"
+                },
+                {
+                    "value": "e4",
+                    "label": "E4 去活动栏极简顶导（四工作面）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "e4",
+                "f4",
+                "e3"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-shell-chrome",
+            "type": "single",
+            "label": "外壳骨架怎么取舍：还要保留 VS Code 式左活动栏与底状态栏吗？",
+            "options": [
+                {
+                    "value": "no-activitybar-top",
+                    "label": "拿掉活动栏与底栏，改极简顶导"
+                },
+                {
+                    "value": "unified-left-nav",
+                    "label": "拿掉窄图标活动栏，改统一左导航"
+                },
+                {
+                    "value": "keep-ide-chrome",
+                    "label": "保留底栏/侧轨，只改默认布局与预设"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "no-activitybar-top"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-bot-prominence",
+            "type": "single",
+            "label": "Bot 系统在主工作台里应该站什么主位？",
+            "options": [
+                {
+                    "value": "dual-mode-switch",
+                    "label": "双态/多景切换（写稿轻伴写 ↔ 全宽 Bot 厅）"
+                },
+                {
+                    "value": "peer-nav-inbox",
+                    "label": "对象平权 + 统一收件箱（Bot 与章节并列）"
+                },
+                {
+                    "value": "agent-always-center",
+                    "label": "纯 Agent 主导（对话永远居主位，正文作活画布）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "dual-mode-switch"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r1-round2-mix",
+            "type": "text",
+            "label": "第 2 轮希望怎么“混血融合”，或有哪些想重点强化的 Bot 交互？",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T09:03:14.470Z"
+}
