@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t05-workbench-scenes-shell-impl",
+    "artifactId": "review",
+    "answerId": "20261216T143721845Z-4995da4f",
+    "artifactVersion": 1,
+    "contentHash": "209902d9e3187fa31bb7034769d37f292bc5ed046d76a40de19683fa764c1175",
+    "submittedAt": "2026-12-16T14:37:20.847Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t05-accept": "polish-first",
+        "t05-default-mode": "scene-default"
+    },
+    "comments": {},
+    "note": "有几个问题啊。第一个问题就是，我怎么感觉用这个真实时装验收没有自由设计的那么好看呢？差距出在什么地方啊？我感觉可能是真实的，这个时装验收被那个 UI 组件库给限制掉了。\n你查查是不是有相关的规则，强行让 Agent 使用 nb-ui 里面的一些组件。\n我们看到了一个问题：左侧的文件树复用的是文件树组件，而不是章节的编排，它更像是一个 IDE 模式里面要用的文件树组件。\n\n中间的编辑器，你这里开了 tab 我觉得没有问题\n\n然后是整体的这个写作界面，就没有那种精致感，和自由设计相比，不知道是怎么回事\n\n然后这个浮动AI目前这个样式不是很好看，得重新做一遍啊，开评审版自由设计一轮\n\n这个设定场景目前那边还在做，所以我们这里先可以不用再仔细考虑。\n而且，你这个设定和之前我们自由设计的那一轮相比，感觉少了很多东西啊。\n\nAgent 的场景这里也是一样，感觉这里是单纯地把这个视图套上去，没有相应的改变"
+}
