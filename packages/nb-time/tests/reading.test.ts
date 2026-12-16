@@ -49,6 +49,9 @@ describe("canon.time 输出 19：数", () => {
     const table: [string, number | null][] = [
         ["15", 15], ["１５", 15], ["十五", 15], ["二十三", 23], ["一百零五", 105], ["两", 2], ["十", 10], ["三十", 30], ["〇", 0],
         ["二〇二五", 2025], ["一千二百三十四", 1234], ["一万二千", 12000], ["一万零五", 10005], ["一百五", 150], ["六百一十二", 612],
+        ["两百", 200], ["两千", 2000], ["一万两千", 12000], ["一千二", 1200], ["一百二十三", 123],
+        // 没有数的“万”、“两”放在个位或十位后、两位连写的数字不是数
+        ["万", null], ["二两", null], ["二十两", null], ["一百两", null], ["两十五", null], ["五五", null], ["九八", null], ["〇五", null], ["〇〇一", null],
         ["", null], ["一百二百", null], ["十百", null], ["二十十", null], ["一百零", null], ["一万二", null], ["五五十", null], ["三天", null], ["99999999999999999999", null],
     ];
     test.each(table)("“%s” 读成 %p", (text, expected) => {
@@ -64,7 +67,8 @@ describe("canon.time 输出 19：日期", () => {
         ["王历３年", {kind: "date", era: "royal", year: 3}],
         ["王历612年霜月3日深夜", {kind: "date", era: "royal", year: 612, month: "r12", day: 3, period: "night"}],
         ["王历612年十二月三号", {kind: "date", era: "royal", year: 612, month: "r12", day: 3}],
-        ["612年", {kind: "date", year: 612}],
+        ["612年霜月", {kind: "date", year: 612, month: "r12"}],
+        ["三年霜月", {kind: "date", year: 3, month: "r12"}],
         ["约王历612年", {kind: "date", era: "royal", year: 612, approx: true}],
         ["大约王历612年霜月", {kind: "date", era: "royal", year: 612, month: "r12", approx: true}],
         ["王历612年霜月左右", {kind: "date", era: "royal", year: 612, month: "r12", approx: true}],
@@ -82,13 +86,25 @@ describe("canon.time 输出 19：日期", () => {
         expect(statements("二〇二五年九月", gregorian)).toEqual([{kind: "date", year: 2025, month: "m9"}] as Statement[]);
         expect(statements("2025-09-03", gregorian)).toEqual([{kind: "date", year: 2025, month: "m9", day: 3}] as Statement[]);
         expect(statements("2025.9", gregorian)).toEqual([{kind: "date", year: 2025, month: "m9"}] as Statement[]);
+        // 不写纪的年份单独写时要是四位数
+        expect(statements("2025年", gregorian)).toEqual([{kind: "date", year: 2025}] as Statement[]);
+        expect(statements("二〇二五年", gregorian)).toEqual([{kind: "date", year: 2025}] as Statement[]);
         expect(statements("公元2025年", gregorian)).toEqual([{kind: "date", era: "ad", year: 2025}] as Statement[]);
     });
 
-    test("只写月、日没写年：年（月）取第 1 天的，并标出补了哪几级", () => {
+    test("ISO 写法要四位年份和同一种分隔；月份越界读不出（不抛错）", () => {
+        const gregorian = {calendar: SAMPLE};
+        for (const text of ["300.5", "612.5", "2025-13-01", "2025-0-1", "2025.13", "2025-9/3", "2025-09-03-1", "12025-09"]) expect(statements(text, gregorian)).toEqual([]);
+        expect(statements("2025/9/3", gregorian)).toEqual([{kind: "date", year: 2025, month: "m9", day: 3}] as Statement[]);
+        // 王历只有十二个月
+        expect(statements("2025-13-01")).toEqual([]);
+    });
+
+    test("只写月、没写年：年取第 1 天的，并标出补了年；只写日、没写月读不出", () => {
         expect(read("霜月三日清晨")).toEqual([{rule: "date", assumed: ["year"], statement: {kind: "date", era: "royal", year: 612, month: "r12", day: 3, period: "dawn"}}] as never);
         expect(read("十二月3号")[0]!.assumed).toEqual(["year"]);
-        expect(read("5号")).toEqual([{rule: "date", assumed: ["year", "month"], statement: {kind: "date", era: "royal", year: 612, month: "r12", day: 5}}] as never);
+        expect(read("霜月5号")[0]!.assumed).toEqual(["year"]);
+        for (const text of ["5号", "三日", "三十日", "3号清晨"]) expect(statements(text)).toEqual([]);
         expect(statements("三月", {dayOne: null})).toEqual([]);
         expect(statements("3月", {calendar: SAMPLE})).toEqual([{kind: "date", year: 2025, month: "m3"}] as Statement[]);
     });
@@ -104,10 +120,27 @@ describe("canon.time 输出 19：日期", () => {
         expect(statements("王历前3年")).toEqual([]);
     });
 
-    test("不写纪的“N 年”是一段时间，不读成第 N 年", () => {
-        expect(statements("两年")).toEqual([]);
-        expect(statements("十年")).toEqual([]);
+    test("不写纪的“N 年”是一段时间，不读成第 N 年（后面没有月、日、又不是四位数时）", () => {
+        for (const text of ["两年", "十年", "612年", "一百年", "两百年左右", "约三百年", "三百年", "一千年", "一千万年", "100年"]) expect(statements(text)).toEqual([]);
         expect(statements("三十年前", {ref: null})).toEqual([]);
+    });
+
+    test("纪名、月名互为前缀时认长的；时段名只整个匹配", () => {
+        const nested: Calendar = {
+            ...ROYAL,
+            months: [{id: "a", name: "雪", days: 30}, {id: "b", name: "雪月", days: 30}],
+            leap: [],
+            eras: [{id: "short", name: "王", start: 1}, {id: "royal", name: "王历", start: 1}],
+            periods: [{id: "night", name: "夜", from: 20, to: 4}, {id: "late", name: "深夜", from: 44, to: 4}],
+        };
+        const dayOne: DayOne = {era: "royal", year: 5, month: "b", day: 1};
+        expect(statements("王历5年雪月3日深夜", {calendar: nested, dayOne})).toEqual([{kind: "date", era: "royal", year: 5, month: "b", day: 3, period: "late"}] as Statement[]);
+        expect(statements("王5年雪3日夜", {calendar: nested, dayOne})).toEqual([{kind: "date", era: "short", year: 5, month: "a", day: 3, period: "night"}] as Statement[]);
+        expect(statements("第3天深夜", {calendar: nested, dayOne})).toEqual([{kind: "date", era: "royal", year: 5, month: "b", day: 3, period: "late"}] as Statement[]);
+        // 时段名只认整个相等，不认“包含”
+        expect(statements("第3天深夜里", {calendar: nested, dayOne})).toEqual([]);
+        expect(statements("第 3 天夜里", {calendar: SAMPLE}).length).toBe(1);
+        expect(statements("第 3 天深夜里", {calendar: SAMPLE})).toEqual([]);
     });
 });
 
@@ -148,7 +181,8 @@ describe("canon.time 输出 19：相对、模糊词与同时", () => {
         ["三十天以后", after(30, 30, "day")],
         ["三天过后", after(3, 3, "day")],
         ["两个月前", before(2, 2, "month")],
-        ["三月后", after(3, 3, "month")],
+        ["三个月后", after(3, 3, "month")],
+        ["十八个月之后", after(18, 18, "month")],
         ["一年之前", before(1, 1, "year")],
         ["两个小时后", after(2, 2, "hour")],
         ["十分钟以前", before(10, 10, "minute")],
@@ -166,6 +200,18 @@ describe("canon.time 输出 19：相对、模糊词与同时", () => {
     test.each(table)("“%s”", (text, expected) => {
         expect(statements(text)).toEqual([expected] as Statement[]);
         expect(read(text)[0]!.rule).toBe("relative");
+    });
+
+    test("半年、N 年半按历法一年的月数算，奇数个月的历法没有半年", () => {
+        const ten: Calendar = {...ROYAL, months: ROYAL.months.slice(0, 10), leap: []};
+        const nine: Calendar = {...ROYAL, months: ROYAL.months.slice(0, 9), leap: []};
+        const tenDayOne: DayOne = {era: "royal", year: 612, month: "r10", day: 1};
+        expect(statements("半年前", {calendar: ten, dayOne: tenDayOne})).toEqual([before(5, 5, "month")] as Statement[]);
+        expect(statements("一年半后", {calendar: ten, dayOne: tenDayOne})).toEqual([after(15, 15, "month")] as Statement[]);
+        expect(statements("两年半后", {calendar: ten, dayOne: tenDayOne})).toEqual([after(25, 25, "month")] as Statement[]);
+        for (const text of ["半年前", "一年半后"]) expect(statements(text, {calendar: nine, dayOne: {era: "royal", year: 612, month: "r9", day: 1}})).toEqual([]);
+        // 王历十二个月：同一句话照旧
+        expect(statements("半年前")).toEqual([before(6, 6, "month")] as Statement[]);
     });
 
     test("模糊词按词表换成 {word}", () => {
@@ -191,7 +237,13 @@ describe("canon.time 输出 19：相对、模糊词与同时", () => {
         for (const text of ["三天后", "几天后", "同时", "过了三天"]) expect(statements(text, {ref: null})).toEqual([]);
         expect(statements("两小时后", {calendar: {...ROYAL, unit: "day", periods: []}})).toEqual([]);
         expect(statements("过了三天前")).toEqual([]);
-        expect(statements("十三月后")).toEqual([]);
+        // 不带“个”的“N 月后”多半指月份，不读成“N 个月后”
+        for (const text of ["三月后", "三月以后", "二月之前", "一月前", "十三月后", "过了三月", "三月多以后"]) expect(statements(text)).toEqual([]);
+        // “个”只跟月、小时
+        for (const text of ["三个年后", "三个天后", "三个分钟后", "三个日后"]) expect(statements(text)).toEqual([]);
+        // 连写的数、逐位的数不拼成一个数
+        for (const text of ["五五天后", "三三年后", "九八年前", "3 5天后", "三 五天后", "二〇二五天后", "三三到五天后"]) expect(statements(text)).toEqual([]);
+        expect(statements("35天后")).toEqual([{kind: "after", of: REF, gap: {min: 35, max: 35, unit: "day"}}] as Statement[]);
         expect(statements("0天后")).toEqual([]);
         expect(statements("五到三天后")).toEqual([]);
         expect(statements("三到五年多后")).toEqual([]);
@@ -202,7 +254,7 @@ describe("canon.time 输出 19：相对、模糊词与同时", () => {
 
 describe("canon.time 输出 18、19：读不出的交给调用方存原话", () => {
     // 原型样本（星瑕）时间栏里出现过的、规则读不出的说法，加 Spec 验收 7 的“中秋那天”
-    const unread = ["中秋那天", "三年前的秋天", "三年前冬至夜", "半年前的雨夜", "冬至前两天", "冬至前十天", "冬至子时", "冬至夜", "文化祭那天下午", "文化祭之后", "开学前一周", "第 25 天雨夜", "", "   ", "。"];
+    const unread = ["三天\n后", "三天后\n同时", "中秋那天", "三年前的秋天", "三年前冬至夜", "半年前的雨夜", "冬至前两天", "冬至前十天", "冬至子时", "冬至夜", "文化祭那天下午", "文化祭之后", "开学前一周", "第 25 天雨夜", "", "   ", "。"];
     test.each(unread)("“%s” 读不出", (text) => {
         expect(read(text, {calendar: SAMPLE})).toEqual([]);
     });
@@ -220,13 +272,17 @@ describe("canon.time 输出 18、19：读不出的交给调用方存原话", () 
 
     test("原话超过 200 个 UTF-16 码元读不出", () => {
         expect(statements("三天后" + "。".repeat(300))).toEqual([]);
-        expect(readChineseTime("三天后".padEnd(200, " "), {calendar: ROYAL, basis, ref: REF})).toHaveLength(1);
-        expect(readChineseTime("三天后".padEnd(201, " "), {calendar: ROYAL, basis, ref: REF})).toEqual([]);
+        // 长度按去掉首尾空白后的原话算
+        expect(readChineseTime("三天后".padEnd(201, " "), {calendar: ROYAL, basis, ref: REF})).toHaveLength(1);
+        expect(readChineseTime(`三天后${"。".repeat(197)}`, {calendar: ROYAL, basis, ref: REF})).toHaveLength(1);
+        expect(readChineseTime(`三天后${"。".repeat(198)}`, {calendar: ROYAL, basis, ref: REF})).toEqual([]);
+        // 首尾的换行属于空白，被去掉；夹在中间的换行读不出
+        expect(readChineseTime("\n三天后\n", {calendar: ROYAL, basis, ref: REF}).map((reading) => reading.statement)).toMatchObject([{quote: "三天后"}]);
     });
 });
 
 describe("canon.time 输出 19：读出的说法", () => {
-    const texts = ["王历612年霜月3日清晨", "第三天清晨", "三天后", "几天前", "同时", "约王历612年", "两三天后", "5号"];
+    const texts = ["王历612年霜月3日清晨", "第三天清晨", "三天后", "几天前", "同时", "约王历612年", "两三天后", "霜月5号"];
 
     test("带原话与调用方给的来源；同一份输入总给同一份结果", () => {
         const options = {calendar: ROYAL, basis: {kind: "inferred", note: "规则读法"} as const, dayOne: ROYAL_DAY_ONE, ref: REF};

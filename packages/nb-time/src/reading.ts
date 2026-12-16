@@ -20,18 +20,30 @@ const MAX_QUOTE_LENGTH = 200;
 
 const DIGITS: ReadonlyMap<string, number> = new Map([["零", 0], ["〇", 0], ["一", 1], ["二", 2], ["两", 2], ["三", 3], ["四", 4], ["五", 5], ["六", 6], ["七", 7], ["八", 8], ["九", 9]]);
 const SMALL_UNITS: ReadonlyMap<string, number> = new Map([["十", 10], ["百", 100], ["千", 1000]]);
-/** 一个数在原话里的写法（阿拉伯数字、中文数字与十百千万）；正则里用，之后交给 {@link readNumber} 读值。 */
-const NUMBER_TEXT = "[0-9零〇一二两三四五六七八九十百千万]+";
+/** 数在原话里用到的字（阿拉伯数字、中文数字与十百千万）。 */
+const NUMBER_CHARS = "0-9零〇一二两三四五六七八九十百千万";
+/** 一个数在原话里的写法；正则里用，之后交给 {@link readNumber} 读值。 */
+const NUMBER_TEXT = `[${NUMBER_CHARS}]+`;
+/** 两个数之间隔着空白：去掉空白会把它们拼成一个数（“3 5天后”读成 35 天），所以这样的原话不读。 */
+const SPLIT_NUMBER = new RegExp(`[${NUMBER_CHARS}]\\s+[${NUMBER_CHARS}]`, "u");
+/** 全是数字、没有单位的中文写法（“二〇二五”）。 */
+const DIGIT_RUN = /^[零〇一二两三四五六七八九]+$/u;
 
 /**
- * 读一个非负整数：阿拉伯数字（全角同半角）与中文数字（“十五”“二十三”“一百零五”“一万二千”“两”）。全是数字没有单位的中文写法按位读
- * （“二〇二五”是 2025，年份常这样写）；“一百五”这样省了末位单位的口语写法读成 150。读不出或超出安全整数时为 null。
+ * 读一个非负整数：阿拉伯数字（全角同半角）与中文数字（“十五”“二十三”“一百零五”“一万二千”“两”）。没有单位的中文写法只在三位及以上
+ * 时按位读（“二〇二五”是 2025，年份常这样写；两位的“五五”“九八”不读，它们更像“两三”这样的连写或别的意思）；“一百五”这样省了
+ * 末位单位的口语写法读成 150。“两”只作单个数或写在百、千、万前（“二两”“一百两”不读）。读不出或超出安全整数时为 null。
  */
 export function readNumber(text: string): number | null {
     const s = text.normalize("NFKC").trim();
     if (s === "") return null;
     if (/^[0-9]+$/u.test(s)) return safe(Number(s));
-    if ([...s].every((char) => DIGITS.has(char))) return safe(Number([...s].map((char) => DIGITS.get(char)!).join("")));
+    if (DIGIT_RUN.test(s)) {
+        // 没有单位的中文数按位读，只认三位及以上的年份写法：两位的“五五”“九八”、以零开头与含“两”的都不读。
+        if (s.length === 1) return DIGITS.get(s)!;
+        if (s.length < 3 || s.includes("两") || DIGITS.get(s[0]!) === 0) return null;
+        return safe(Number([...s].map((char) => DIGITS.get(char)!).join("")));
+    }
     const wan = s.indexOf("万");
     if (wan < 0) return readSection(s);
     const high = readSection(s.slice(0, wan));
@@ -46,16 +58,20 @@ export function readNumber(text: string): number | null {
 
 const safe = (value: number): number | null => (Number.isSafeInteger(value) ? value : null);
 
-/** 万以下的中文数：单位从大到小各出现一次，单位前要有数（开头的“十”除外）。 */
+/** 万以下的中文数：单位从大到小各出现一次，单位前要有数（开头的“十”除外）；空串不是数。 */
 function readSection(s: string): number | null {
+    if (s === "") return null;
     let total = 0;
     let digit: number | null = null;
     let lastUnit = Number.POSITIVE_INFINITY;
     let zero = false;
-    for (const char of s) {
+    const chars = [...s];
+    for (const [index, char] of chars.entries()) {
         const value = DIGITS.get(char);
         if (value !== undefined) {
             if (digit !== null) return null;
+            // “两”只能是单个数，或写在百、千前（“两百”“一万两千”）；“二两”“二十两”不是数。
+            if (char === "两" && s !== "两" && chars[index + 1] !== "百" && chars[index + 1] !== "千") return null;
             if (value === 0) zero = true;
             else digit = value;
             continue;
@@ -82,15 +98,16 @@ function readSection(s: string): number | null {
 
 /** 读出的说法属于哪一类（输出 19 的几类；界面可以按它给候选起名）。 */
 export type ReadingRule = "date" | "day-number" | "relative" | "fuzzy" | "simultaneous";
+// “day-number”按作品的第 1 天读成绝对日期（time 输出 20），而小说里的“第二天”常指紧接着的次日：界面给这类候选时应提示“按故事第 N 天读”。
 
 export interface ChineseReading {
     readonly statement: Statement;
     readonly rule: ReadingRule;
     /**
-     * 原话没写、按第 1 天补上的那几级：只写了“3 月”“5 号”时年（和月）取第 1 天的。补出来的不如原话写明的可靠，
-     * 调用方可以据此提示作者核对。
+     * 原话没写、按第 1 天补上的那一级：只写了月（“3 月”“霜月 5 号”）时年取第 1 天的。补出来的不如原话写明的可靠，
+     * 调用方可以据此提示作者核对。只写日不补月，直接读不出。
      */
-    readonly assumed: readonly ("year" | "month")[];
+    readonly assumed: readonly "year"[];
 }
 
 export interface ChineseReadingOptions {
@@ -105,6 +122,7 @@ export interface ChineseReadingOptions {
     readonly ref?: string;
 }
 
+/** 按历法对象缓存编译结果：调用方不得原地修改传进来的历法，改了要换一个新对象，否则读到的是旧历法的编译结果。 */
 const compiledCache = new WeakMap<Calendar, CompiledCalendar>();
 function compiledOf(calendar: Calendar): CompiledCalendar {
     let compiled = compiledCache.get(calendar);
@@ -127,27 +145,34 @@ interface Context {
 }
 
 /**
- * 一句中文读成说法候选，按把握从高到低排；读不出时为空列表。认的写法（例子按王历：一年十二个月、纪“王历”、时段“清晨”“深夜”）：
+ * 一句中文读成说法候选；读不出时为空列表。目前一句话至多读出一个：有歧义的写法（“三月后”可能是三月份之后）一律读不出，不并列给
+ * 多个，所以列表里没有先后之分。认的写法（例子按王历：一年十二个月、纪“王历”、时段“清晨”“深夜”）：
  * - 日期（`date`）：“王历 612 年霜月 3 日清晨”“612 年”“霜月”“十二月 3 号”“2025-09-03”，给到哪一级就到哪一级；前后带“约”“大约”
- *   “左右”时加 `approx`。只写月、日没写年时，年取第 1 天的；
+ *   “左右”时加 `approx`。没写年时年取第 1 天的；只写日没写月（“三日”）读不出；不写纪的“N 年”只在后面跟着月、日，或写成四位数
+ *   （“2025 年”“二〇二五年”）时才是年份，否则是一段时间；
  * - 第 N 天（输出 20）：“第三天清晨”，要给第 1 天；
- * - 相对：“三天后”“两个月前”“过了一年”“两三天后”“三年半以后”，换成对参照事件起点的 `after`、`before`，间隔的 `min`、`max`
+ * - 相对：“三天后”“两个月前”“过了一年”“两三天后”“三年半以后”，月份只认带“个”的（“三月后”多半是三月份之后，不读），换成对参照事件起点的 `after`、`before`，间隔的 `min`、`max`
  *   都是写的数（“三天”是 3 到 3）；“几天后”“不久之后”“多年以后”按模糊词表换成 `{word}`；
  * - 同时：“同时”“与此同时”换成间隔为零的 `after`。
  * 说法的 `quote` 是原话，`basis` 取自 `options`。读出的说法都过了 `validateStatements` 与 `lowerStatement`（日期不成立、单位比历法
- * 细、词不在词表里的都不返回）。原话超过 200 个 UTF-16 码元时读不出。
+ * 细、词不在词表里的都不返回）。原话去掉首尾空白后超过 200 个 UTF-16 码元、含换行、或数字之间隔着空白时读不出。
  */
 export function readChineseTime(text: string, options: ChineseReadingOptions): ChineseReading[] {
-    if (text.length > MAX_QUOTE_LENGTH) return [];
     const quote = text.trim();
-    // NFKC 把全角数字、标点与字母换成半角；空白在中文说法里没有意义（“第 3 天”“王历 612 年”）。
-    const body = quote.normalize("NFKC").replace(/\s+/gu, "").replace(/[,.;:!?，。；：！？、]+$/u, "");
+    // 含换行的读不出：quote 与只有原话的说法同样不含换行（输出 9）。
+    if (quote.length > MAX_QUOTE_LENGTH || /[\r\n\u2028\u2029]/u.test(quote)) return [];
+    // NFKC 把全角数字、标点与字母换成半角；空白在中文说法里没有意义（“第 3 天”“王历 612 年”），但不能把两个数拼成一个。
+    const normalized = quote.normalize("NFKC");
+    if (SPLIT_NUMBER.test(normalized)) return [];
+    const body = normalized.replace(/\s+/gu, "").replace(/[,.;:!?，。；：！？、]+$/u, "");
     if (body === "") return [];
     const compiled = compiledOf(options.calendar);
     const dayOne = options.dayOne !== undefined && dayOneProblem(compiled, options.dayOne) === null ? options.dayOne : undefined;
     const context: Context = {calendar: options.calendar, compiled, fuzzy: options.fuzzy ?? DEFAULT_FUZZY, dayOne, ref: options.ref};
     const found: ChineseReading[] = [];
-    const accept = (statement: Statement, rule: ReadingRule, assumed: readonly ("year" | "month")[] = []) => {
+    const accept = (statement: Statement, rule: ReadingRule, assumed: readonly "year"[] = []) => {
+        // validateStatements 与 lowerStatement 的拒收有重叠，两道都留着：前者是写入端的合规门，读出的说法必须过同一道，
+        // 不依赖降成约束时刚好也拒收。
         if (validateStatements([statement], options.calendar).length > 0 || lowerStatement(statement, compiled, context.fuzzy).kind === "invalid") return;
         found.push({statement, rule, assumed});
     };
@@ -212,64 +237,82 @@ function readMonth(rest: string, context: Context): {readonly id: string; readon
     return match !== null && n !== null && n >= 1 && n <= months.length ? {id: months[n - 1]!.id, length: match[0].length} : null;
 }
 
-function readDate(body: string, context: Context): {readonly parts: DateParts; readonly assumed: ("year" | "month")[]} | null {
-    const {calendar} = context;
-    let rest = body;
-    let era: CalendarEra | undefined;
+/** 原话里写出来的年、月、日，和它们后面剩下的部分（交给时段）。 */
+interface WrittenDate {
+    readonly year?: number;
+    readonly month?: string;
+    readonly day?: number;
+    readonly rest: string;
+}
+
+/** 纪名放在最前；名字长的先试，免得“王”挡住“王历”。 */
+function readEra(body: string, calendar: Calendar): {readonly era?: CalendarEra; readonly rest: string} {
     for (const item of longestFirst(calendar.eras ?? [], (candidate) => candidate.name)) {
-        if (!rest.startsWith(item.name)) continue;
-        era = item;
-        rest = rest.slice(item.name.length);
-        break;
+        if (body.startsWith(item.name)) return {era: item, rest: body.slice(item.name.length)};
     }
+    return {rest: body};
+}
+
+/** ISO 写法：年份四位，月（和日）用同一种分隔，“2025-09”“2025.9”“2025/9/3”。三位的“300.5”更像别的东西，不读。 */
+const ISO_DATE = /^(\d{4})([-/.])(\d{1,2})(?:\2(\d{1,2}))?/u;
+
+function readIso(rest: string, calendar: Calendar): WrittenDate | null {
+    const match = ISO_DATE.exec(rest);
+    const month = match === null ? undefined : calendar.months[Number(match[3]) - 1];
+    if (match === null || month === undefined) return null;
+    return {year: Number(match[1]), month: month.id, ...(match[4] === undefined ? {} : {day: Number(match[4])}), rest: rest.slice(match[0].length)};
+}
+
+/** 年份的写法像不像年份：四位阿拉伯数字，或逐位写的四位中文（“二〇二五”）。 */
+const looksLikeYear = (text: string): boolean => /^[0-9]{4,}$/u.test(text) || /^[零〇一二三四五六七八九]{4,}$/u.test(text);
+
+/** “〈年〉〈月〉〈日〉”各级都可省，但写了纪就必须写年。 */
+function readYmd(body: string, context: Context, hasEra: boolean): WrittenDate | null {
+    let rest = body;
     let year: number | undefined;
     let month: string | undefined;
     let day: number | undefined;
-    const iso = era === undefined ? /^(\d{3,})[-/.](\d{1,2})(?:[-/.](\d{1,2}))?/u.exec(rest) : null;
-    if (iso !== null) {
-        const monthOfCalendar = calendar.months[Number(iso[2]) - 1];
-        if (monthOfCalendar === undefined) return null;
-        year = Number(iso[1]);
-        month = monthOfCalendar.id;
-        if (iso[3] !== undefined) day = Number(iso[3]);
-        rest = rest.slice(iso[0].length);
-    } else {
-        const yearMatch = new RegExp(`^(${NUMBER_TEXT})年`, "u").exec(rest);
-        if (yearMatch !== null) {
-            const value = readNumber(yearMatch[1]!);
-            // 不写纪时三位以下的“N 年”留给间隔（“三年”“十年”是一段时间，不是第 3 年）。
-            if (value === null || value < 1 || (era === undefined && value < 100)) return null;
-            year = value;
-            rest = rest.slice(yearMatch[0].length);
-        } else if (era !== undefined) return null;
-        const monthMatch = readMonth(rest, context);
-        if (monthMatch !== null) {
-            month = monthMatch.id;
-            rest = rest.slice(monthMatch.length);
-        }
-        const dayMatch = new RegExp(`^(${NUMBER_TEXT})[日号]`, "u").exec(rest);
-        const value = dayMatch === null ? null : readNumber(dayMatch[1]!);
-        if (dayMatch !== null) {
-            if (value === null) return null;
-            day = value;
-            rest = rest.slice(dayMatch[0].length);
-        }
+    const yearMatch = new RegExp(`^(${NUMBER_TEXT})年`, "u").exec(rest);
+    if (yearMatch !== null) {
+        const value = readNumber(yearMatch[1]!);
+        if (value === null || value < 1) return null;
+        year = value;
+        rest = rest.slice(yearMatch[0].length);
+    } else if (hasEra) return null;
+    const monthMatch = readMonth(rest, context);
+    if (monthMatch !== null) {
+        month = monthMatch.id;
+        rest = rest.slice(monthMatch.length);
     }
-    const period = readPeriod(rest, context);
-    if (period === null || (year === undefined && month === undefined && day === undefined)) return null;
-    const assumed: ("year" | "month")[] = [];
+    const dayMatch = new RegExp(`^(${NUMBER_TEXT})[日号]`, "u").exec(rest);
+    if (dayMatch !== null) {
+        const value = readNumber(dayMatch[1]!);
+        if (value === null) return null;
+        day = value;
+        rest = rest.slice(dayMatch[0].length);
+    }
+    // 不写纪、后面又没有月日的“N 年”多半是一段时间（“三年”“一百年”“约三百年”），只有写成四位数才当年份。
+    if (yearMatch !== null && !hasEra && month === undefined && day === undefined && !looksLikeYear(yearMatch[1]!)) return null;
+    return {...(year === undefined ? {} : {year}), ...(month === undefined ? {} : {month}), ...(day === undefined ? {} : {day}), rest};
+}
+
+function readDate(body: string, context: Context): {readonly parts: DateParts; readonly assumed: "year"[]} | null {
+    const {era, rest} = readEra(body, context.calendar);
+    const written = era === undefined && ISO_DATE.test(rest) ? readIso(rest, context.calendar) : readYmd(rest, context, era !== undefined);
+    const period = written === null ? null : readPeriod(written.rest, context);
+    if (written === null || period === null) return null;
+    const {month, day} = written;
+    let {year} = written;
+    let eraId = era?.id;
+    const assumed: "year"[] = [];
     if (year === undefined) {
-        // 没写年：取第 1 天的年（和纪）；只写了日时月也取第 1 天的。没有第 1 天就没处可取。
-        if (context.dayOne === undefined) return null;
+        // 没写年：取第 1 天的年（和纪）。只写日没有月时年月都没处定，不补：“三日”也常是“历时三日”，补出来的日期风险太高。
+        if (month === undefined || context.dayOne === undefined) return null;
         year = context.dayOne.year;
-        if (context.dayOne.era !== undefined) era = context.compiled.era(context.dayOne.era);
+        eraId = context.dayOne.era === undefined ? undefined : context.compiled.era(context.dayOne.era)?.id;
         assumed.push("year");
-        if (month === undefined) {
-            month = context.dayOne.month;
-            assumed.push("month");
-        }
     }
-    return {parts: {...(era === undefined ? {} : {era: era.id}), year, ...(month === undefined ? {} : {month}), ...(day === undefined ? {} : {day}), ...period}, assumed};
+    return {parts: {...(eraId === undefined ? {} : {era: eraId}), year, ...(month === undefined ? {} : {month}), ...(day === undefined ? {} : {day}), ...period}, assumed};
 }
 
 // ---------------------------------------------------------------------------
@@ -278,6 +321,7 @@ function readDate(body: string, context: Context): {readonly parts: DateParts; r
 
 const AFTER_SUFFIXES = ["之后", "以后", "过后", "后"];
 const BEFORE_SUFFIXES = ["之前", "以前", "前"];
+/** 间隔的单位写法；`classifier` 是能不能带量词“个”（“三个月”“两个小时”，没有“三个年”）。 */
 const GAP_UNITS: Readonly<Record<string, {readonly unit: GapUnit; readonly classifier: boolean}>> = {
     年: {unit: "year", classifier: false},
     月: {unit: "month", classifier: true},
@@ -287,6 +331,8 @@ const GAP_UNITS: Readonly<Record<string, {readonly unit: GapUnit; readonly class
     钟头: {unit: "hour", classifier: true},
     分钟: {unit: "minute", classifier: false},
 };
+/** 加单位只改上面的表：长的先，免得“小时”被“时”之类的短写法挡住。 */
+const GAP_UNIT_PATTERN = Object.keys(GAP_UNITS).sort((a, b) => b.length - a.length).join("|");
 
 function readRelative(body: string, context: Context): {readonly statement: Unbased; readonly rule: ReadingRule} | null {
     if (context.ref === undefined) return null;
@@ -313,21 +359,25 @@ function readRelative(body: string, context: Context): {readonly statement: Unba
 function readGap(s: string, context: Context): GapSpec | null {
     if (Object.hasOwn(context.fuzzy.words, s)) return {word: s};
     const {calendar} = context;
-    if (s === "半年") return {min: 6, max: 6, unit: "month"};
+    // 一年几个月按历法算：十个月的历法半年是五个月，奇数个月的历法没有“半年”。
+    const monthsPerYear = calendar.months.length;
+    const halfYear = monthsPerYear % 2 === 0 ? monthsPerYear / 2 : null;
+    if (s === "半年") return halfYear === null ? null : {min: halfYear, max: halfYear, unit: "month"};
     if (s === "半天" || s === "半日") return calendar.hoursPerDay % 2 === 0 ? {min: calendar.hoursPerDay / 2, max: calendar.hoursPerDay / 2, unit: "hour"} : null;
     if (s === "半小时" || s === "半个小时" || s === "半钟头") return calendar.minutesPerHour % 2 === 0 ? {min: calendar.minutesPerHour / 2, max: calendar.minutesPerHour / 2, unit: "minute"} : null;
     const yearAndHalf = new RegExp(`^(${NUMBER_TEXT})年半$`, "u").exec(s);
     if (yearAndHalf !== null) {
         const years = readNumber(yearAndHalf[1]!);
-        return years === null || years < 1 ? null : {min: years * 12 + 6, max: years * 12 + 6, unit: "month"};
+        if (years === null || years < 1 || halfYear === null) return null;
+        return {min: years * monthsPerYear + halfYear, max: years * monthsPerYear + halfYear, unit: "month"};
     }
-    const match = new RegExp(`^(${NUMBER_TEXT}(?:[到至]${NUMBER_TEXT})?)(个)?(年|月|天|日|小时|钟头|分钟)(多)?$`, "u").exec(s);
+    const match = new RegExp(`^(${NUMBER_TEXT}(?:[到至]${NUMBER_TEXT})?)(个)?(${GAP_UNIT_PATTERN})(多)?$`, "u").exec(s);
     if (match === null) return null;
     const range = readCount(match[1]!);
     const unit = GAP_UNITS[match[3]!]!;
     if (range === null || range.min < 1 || (match[2] !== undefined && !unit.classifier)) return null;
-    // “三月后”是三个月后，但只认到十二：再大的写法更像别的意思。
-    if (match[3] === "月" && match[2] === undefined && range.max > 12) return null;
+    // 不带“个”的“三月后”“二月之前”在小说里多半是三月份之后、二月份之前，不读成“三个月后”。
+    if (match[3] === "月" && match[2] === undefined) return null;
     // “三年多”是三年到四年之间；和范围同时写（“三到五年多”）没有明确的意思。
     if (match[4] !== undefined) return range.min === range.max ? {min: range.min, max: range.min + 1, unit: unit.unit} : null;
     return {min: range.min, max: range.max, unit: unit.unit};
@@ -341,6 +391,9 @@ function readCount(text: string): {readonly min: number; readonly max: number} |
         if (high > low) return {min: low, max: high};
     }
     const [from, to] = text.split(/[到至]/u);
+    // 逐位写的数是年份的写法，不是间隔的数（“二〇二五天后”）。
+    if (DIGIT_RUN.test(from!) && from!.length > 1) return null;
+    if (to !== undefined && DIGIT_RUN.test(to) && to.length > 1) return null;
     const min = readNumber(from!);
     const max = to === undefined ? min : readNumber(to);
     return min === null || max === null || min > max ? null : {min, max};
