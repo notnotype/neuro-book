@@ -17,7 +17,7 @@ import {
     type QuestionOption,
     type QuestionType,
 } from "./questions.js";
-import {cssReferences, scriptImports} from "./references.js";
+import {cssReferences, isPlatformReference, scriptImports} from "./references.js";
 import {readTitle} from "./frontmatter.js";
 import {WORKS_ROOT} from "./repo.js";
 
@@ -645,14 +645,15 @@ function decodeURIComponentSafe(path: string): string {
     }
 }
 
-/** 一处引用归一化之后：`external` 是带协议的、`//` 开头的与页内锚点，不归产物管；`outside` 是 `/` 开头的或指出了产物目录。 */
-export type ResolvedReference = {kind: "external"} | {kind: "outside"} | {kind: "local"; path: string};
+/** 一处引用归一化之后：`external` 是带协议的、`//` 开头的与页内锚点，`platform` 是 `/_nbdev/` 开头的虚拟平台路径，都不归产物管；`outside` 是其它 `/` 开头的或指出了产物目录。 */
+export type ResolvedReference = {kind: "external"} | {kind: "platform"} | {kind: "outside"} | {kind: "local"; path: string};
 
 /** 把 `from`（相对产物目录的文件）里写的引用归一化：去掉 `?…`、`#…`，百分号解码（解码失败按字面），按 `from` 所在目录解析。 */
 export function resolveReference(from: string, target: string): ResolvedReference {
     if (/^[a-z][a-z0-9+.-]*:/iu.test(target) || target.startsWith("//") || target.startsWith("#")) return {kind: "external"};
     const path = target.replace(/[?#].*$/u, "");
     if (path === "") return {kind: "external"};
+    if (isPlatformReference(path)) return {kind: "platform"};
     if (path.startsWith("/")) return {kind: "outside"};
     const resolved = posix.normalize(posix.join(posix.dirname(from), decodeURIComponentSafe(path)));
     if (resolved === ".." || resolved.startsWith("../")) return {kind: "outside"};
@@ -716,7 +717,7 @@ export async function artifactFileSet(root: string, ref: ArtifactRef, input: {en
         }
         for (const {target, line} of found) {
             const resolved = resolveReference(path, target);
-            if (resolved.kind === "external") continue;
+            if (resolved.kind === "external" || resolved.kind === "platform") continue;
             references.push({page: path, line, target, path: resolved.kind === "local" ? resolved.path : null});
             if (resolved.kind === "local") add(resolved.path);
         }

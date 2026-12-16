@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {cssReferences, scriptImports, srcsetUrls} from "./references.js";
+import {cssReferences, isPlatformReference, scriptImports, srcsetUrls} from "./references.js";
 
 describe("引用的提取", () => {
     test("srcset 按候选语法：地址里的逗号与 data: 地址不被切开，候选之间的逗号可以不跟空格", () => {
@@ -75,5 +75,14 @@ describe("引用的提取", () => {
             {target: "./in-expr.js", lineOffset: 7},
             {target: "./c.js", lineOffset: 8},
         ]);
+    });
+
+    test("平台虚拟路径白名单：/_nbdev/ 开头视为合法平台路径，其余根路径或相对路径不算", () => {
+        expect(isPlatformReference("/_nbdev/libs/tailwind.js")).toBe(true);
+        expect(isPlatformReference("/_nbdev/libs/nb-ui-tokens.css?v=1")).toBe(true);
+        expect(isPlatformReference("/_nbdev/answer-bridge.js#x")).toBe(true);
+        expect(isPlatformReference("/other/lib.js")).toBe(false);
+        expect(isPlatformReference("./_nbdev/libs/tailwind.js")).toBe(false);
+        expect(isPlatformReference("https://example.com/_nbdev/libs/tailwind.js")).toBe(false);
     });
 });

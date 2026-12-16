@@ -17,6 +17,7 @@ import {
     questionStates,
     readArtifact,
     RECORD_ID_PATTERN,
+    resolveReference,
     unackedAnswers,
     waitingStates,
     versionPath,
@@ -234,6 +235,40 @@ describe("产物文件的读取", () => {
         expect(await hashOf()).not.toBe(first);
         await symlink("/etc/hostname", join(dir, "link.html"));
         await expect(listArtifactFiles(fixture.main, REF)).rejects.toMatchObject({code: "unsafe_path"});
+    });
+
+    test("虚拟平台路径 /_nbdev/ 不进文件集也不记为越界引用；data-nbdev-embed 自动把同产物原型及其资源拉进文件集", async () => {
+        expect(resolveReference("index.html", "/_nbdev/libs/tailwind.js")).toEqual({kind: "platform"});
+        expect(resolveReference("index.html", "/etc/passwd")).toEqual({kind: "outside"});
+        const fixture = await createFixture("artifact-platform-and-embed");
+        const base = ".agents/works/w00001-seed/tasks/t01-seed/artifacts/review";
+        await fixture.write(
+            `${base}/index.html`,
+            [
+                "<!doctype html><head>",
+                '<script src="/_nbdev/libs/tailwind.js"></script>',
+                '<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">',
+                '<script src="/_nbdev/libs/icons.js" defer></script>',
+                "</head><body>",
+                '<div data-nbdev-embed="r2/demo.html" data-height="500"></div>',
+                "</body>",
+            ].join("\n"),
+        );
+        await fixture.write(`${base}/r2/demo.html`, '<!doctype html><link rel="stylesheet" href="demo.css"><p>原型</p>');
+        await fixture.write(`${base}/r2/demo.css`, "body { color: #222; }\n");
+        const set = await artifactFileSet(fixture.main, REF, {entry: "index.html", seeds: []});
+        expect(set.files.map((file) => file.path)).toEqual(["index.html", "r2/demo.css", "r2/demo.html"]);
+        expect(set.references.map((entry) => [entry.page, entry.target, entry.path])).toEqual([
+            ["index.html", "r2/demo.html", "r2/demo.html"],
+            ["r2/demo.html", "demo.css", "r2/demo.css"],
+        ]);
+        // 真实发布校验：/_nbdev/libs/* 零 missing_reference / reference_outside_artifact 警告。
+        const published = await fixture.cli(["artifact", "publish", "w00001", "t01", "review", "--kind", "design", "--title", "高表现力评审", "--as", "bob", "--json"]);
+        expect(published.exitCode).toBe(0);
+        const body = JSON.parse(published.stdout) as {ok: boolean; warnings: Array<{code: string}>};
+        expect(body.ok).toBe(true);
+        expect(body.warnings.map((w) => w.code)).not.toContain("missing_reference");
+        expect(body.warnings.map((w) => w.code)).not.toContain("reference_outside_artifact");
     });
 
     test("文档类产物：目录第一层除 README 外的 Markdown，标题取第一个一级标题", async () => {

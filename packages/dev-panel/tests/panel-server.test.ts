@@ -196,10 +196,64 @@ describe("面板服务（场景）", () => {
         expect([bridge.status, bridge.headers.get("content-type"), bridge.headers.get("content-security-policy")?.startsWith("sandbox allow-scripts"), bridgeText.includes("nbdev:ready"), /\bimport\b/.test(bridgeText)]).toEqual([200, "text/javascript; charset=utf-8", true, true, false]);
         expect((await fetch(`${origin}/a/wrong-prefix/_nbdev/answer-bridge.js`)).status).toBe(404);
         expect((await fetch(`${origin}/a/${prefix}/main/.agents/works/w00002-alpha/tasks/t01-board/artifacts/review/shot.png`)).status).toBe(200);
-        for (const path of [`/a/${prefix}/main/package.json`, `/a/${prefix}/main/.gitignore`, `/a/wrong-prefix/main/.agents/works/w00002-alpha/README.md`, `/a/${prefix}/_nbdev/x.js`, `/a/${prefix}/nope/.agents/works/w00002-alpha/README.md`]) {
+        for (const path of [`/a/${prefix}/main/package.json`, `/a/${prefix}/main/.gitignore`, `/a/wrong-prefix/main/.agents/works/w00002-alpha/README.md`, `/a/${prefix}/_nbdev/x.js`, `/a/${prefix}/_nbdev/libs/nope.js`, `/a/wrong-prefix/_nbdev/libs/tailwind.js`, `/a/${prefix}/nope/.agents/works/w00002-alpha/README.md`]) {
             expect([path, (await fetch(`${origin}${path}`)).status]).toEqual([path, 404]);
         }
         expect((await fetch(`${origin}/a/${prefix}/main/.agents/works/w00002-alpha/README.md`, {method: "POST"})).status).toBe(405);
+    }, 30_000);
+
+    test("场景 2b：/_nbdev/libs/ 提供离线共享前端库，并在 HTML 回应里自动重写属性路径（不改磁盘文件与 contentHash）", async () => {
+        const fixture = await publishedFixture("panel-s2b-libs");
+        const boardPath = ".agents/works/w00002-alpha/tasks/t01-board/artifacts/review/index.html";
+        const rawHtml = [
+            "<!doctype html><html><head><title>共享库测试</title>",
+            '<script src="/_nbdev/libs/tailwind.js"></script>',
+            "<link rel='stylesheet' href='/_nbdev/libs/nb-ui-tokens.css'>",
+            '<script src="/_nbdev/libs/icons.js" defer></script>',
+            "</head><body>",
+            '<section data-nbdev-question="layout" data-nbdev-type="single" data-nbdev-ui="custom"><h2>版式</h2><div data-nbdev-option="a">A</div><div data-nbdev-option="b">B</div></section>',
+            "</body></html>",
+        ].join("\n");
+        await fixture.write(boardPath, rawHtml);
+        const publish = await fixture.cli(["artifact", "publish", "w00002", "t01", "review", "--as", "bob", "--json"]);
+        expect(publish.exitCode).toBe(0);
+        const publishBody = JSON.parse(publish.stdout) as {warnings: Array<{code: string}>};
+        expect(publishBody.warnings.map((w) => w.code)).not.toContain("missing_reference");
+        expect(publishBody.warnings.map((w) => w.code)).not.toContain("reference_outside_artifact");
+
+        const panel = await startPanel(fixture, null);
+        const {body} = await panel.json<{pageUrl: string; unpublishedChanges: boolean}>("/api/artifact/w00002-alpha/t01-board/review");
+        expect(body.data.unpublishedChanges).toBe(false);
+        const page = new URL(body.data.pageUrl);
+        const prefix = page.pathname.split("/")[2]!;
+        const origin = panel.server.artifactUrl;
+
+        const htmlRes = await fetch(page);
+        const served = await htmlRes.text();
+        expect(htmlRes.status).toBe(200);
+        expect(served).toContain(`src="/a/${prefix}/_nbdev/libs/tailwind.js"`);
+        expect(served).toContain(`href='/a/${prefix}/_nbdev/libs/nb-ui-tokens.css'`);
+        expect(served).toContain(`src="/a/${prefix}/_nbdev/libs/icons.js"`);
+        expect(served).not.toContain('"/_nbdev/libs/');
+        expect(served).not.toContain("'/_nbdev/libs/");
+        // 磁盘文件原文不变，HEAD 长度按重写+注入后的内容算。
+        expect(await Bun.file(join(fixture.main, boardPath)).text()).toBe(rawHtml);
+        const head = await fetch(page, {method: "HEAD"});
+        expect(Number(head.headers.get("content-length"))).toBe(new TextEncoder().encode(served).length);
+
+        const tw = await fetch(`${origin}/a/${prefix}/_nbdev/libs/tailwind.js`);
+        expect([tw.status, tw.headers.get("content-type"), tw.headers.get("access-control-allow-origin")]).toEqual([200, "text/javascript; charset=utf-8", "*"]);
+        expect((await tw.text()).length).toBeGreaterThan(100_000);
+
+        const tokens = await fetch(`${origin}/a/${prefix}/_nbdev/libs/nb-ui-tokens.css`);
+        const tokensText = await tokens.text();
+        expect([tokens.status, tokens.headers.get("content-type")]).toEqual([200, "text/css; charset=utf-8"]);
+        expect([tokensText.includes("--bg-main:"), tokensText.includes("--bg-panel:"), tokensText.includes('--radius-panel:'), tokensText.includes('[data-nb-appearance="dark"]')]).toEqual([true, true, true, true]);
+
+        const icons = await fetch(`${origin}/a/${prefix}/_nbdev/libs/icons.js`);
+        const iconsText = await icons.text();
+        expect([icons.status, icons.headers.get("content-type")]).toEqual([200, "text/javascript; charset=utf-8"]);
+        expect([iconsText.includes("nbdevIcons"), iconsText.includes('"sparkles"')]).toEqual([true, true]);
     }, 30_000);
 
     test("场景 3：记录在 master、代码在 worktree 的 Task：执行 checkout 是那个 worktree；文档树切到它时标出与 master 的差异；文档只给白名单里的路径", async () => {

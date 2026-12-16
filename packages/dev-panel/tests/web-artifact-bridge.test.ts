@@ -2,11 +2,11 @@ import {describe, expect, test} from "bun:test";
 import {JSDOM} from "jsdom";
 import {effectScope, nextTick, ref, type EffectScope} from "vue";
 import {answerBridgeScript} from "../src/server/artifact-bridge.js";
-import type {BridgeQuestion, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
-import {acceptPageDraft, bridgeQuestions, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
+import type {BridgeContext, BridgePin, BridgeQuestion, NbdevSdk, PageMessage, ShellMessage} from "../src/web/bridge/protocol.js";
+import {acceptPageComment, acceptPageDraft, acceptPagePin, bridgeQuestions, resolveArtifactSubpageUrl, syncPinsToNote, useArtifactBridge} from "../src/web/host/artifact-bridge.js";
 import {emptyAnswerDraft, setDraftValue, type AnswerDraft} from "../src/web/host/answers.js";
 import type {QuestionState, VersionQuestion} from "../src/web/host/types.js";
-import {useWebEnv} from "./web-env.js";
+import {until, useWebEnv} from "./web-env.js";
 
 /**
  * 页面里作答（t23）的两头：评审板页面里的答题脚本，与产物页收消息、写草稿的一侧。
@@ -38,10 +38,11 @@ const QUESTIONS: BridgeQuestion[] = [
     question("asked", "text"),
 ];
 
-function mount(options: {inFrame?: boolean} = {}) {
+function mount(options: {inFrame?: boolean; html?: string; fetch?: typeof fetch} = {}) {
     const shell = new JSDOM("<!doctype html><body></body>", {url: "http://127.0.0.1:4490/"}).window;
-    const page = new JSDOM(`<!doctype html><body>${PAGE}</body>`, {url: "http://127.0.0.1:4491/a/p/main/index.html", runScripts: "outside-only"}).window;
+    const page = new JSDOM(`<!doctype html><body>${options.html ?? PAGE}</body>`, {url: "http://127.0.0.1:4491/a/p/main/artifacts/review/index.html", runScripts: "outside-only"}).window;
     if (options.inFrame !== false) Object.defineProperty(page, "parent", {configurable: true, get: () => shell});
+    if (options.fetch) Object.defineProperty(page, "fetch", {configurable: true, value: options.fetch});
     const sent: PageMessage[] = [];
     // 页面发出的对象属于页面的 realm：转成普通 JSON 再比较。
     shell.postMessage = ((message: unknown) => void sent.push(JSON.parse(JSON.stringify(message)) as PageMessage)) as typeof shell.postMessage;
@@ -50,7 +51,8 @@ function mount(options: {inFrame?: boolean} = {}) {
     const block = (id: string) => page.document.querySelector(`[data-nbdev-answer="${id}"]`)?.shadowRoot ?? null;
     const inputs = (id: string) => [...(block(id)?.querySelectorAll("input") ?? [])];
     const drafts = () => sent.filter((message) => message.type === "nbdev:draft");
-    return {shell, page, sent, send, block, inputs, drafts};
+    const sdk = () => (page as unknown as {nbdev: NbdevSdk}).nbdev;
+    return {shell, page, sent, send, block, inputs, drafts, sdk};
 }
 const state = (questions: BridgeQuestion[] = QUESTIONS, disabledReason: string | null = null): ShellMessage => ({type: "nbdev:state", questions, disabledReason});
 
@@ -158,6 +160,96 @@ describe("页面里的答题控件", () => {
         send({type: "nbdev:reveal", id: "approve"});
         send({type: "nbdev:reveal", id: "asked"});
         expect(scrolled).toEqual(["approve"]);
+    });
+
+    test("window.nbdev SDK（t25）：data-nbdev-ui=custom 跳过默认 Shadow DOM，draft/context/stage/pins 与宿主消息闭环", () => {
+        const html = `
+            <section data-nbdev-question="layout" data-nbdev-type="single" data-nbdev-ui="custom"><h2>自绘选卡</h2></section>
+            <section data-nbdev-question="approve" data-nbdev-type="confirm"><h2>默认控件</h2></section>
+        `;
+        const {sent, send, block, sdk, page} = mount({html});
+        const observedDrafts: Array<Record<string, unknown>> = [];
+        const observedThemes: string[] = [];
+        const unsubDraft = sdk().draft.onChange((snap) => observedDrafts.push(snap.values));
+        const unsubCtx = sdk().onContextChange((ctx) => observedThemes.push(ctx.theme));
+
+        send({
+            type: "nbdev:context",
+            context: {theme: "dark", workId: "w00022-dev-panel", taskId: "t25-upgrade", artifactId: "review", version: 2, devUrls: ["http://127.0.0.1:4217/"]},
+        });
+        expect([sdk().context.theme, sdk().context.version, sdk().context.devUrls, page.document.documentElement.dataset.nbAppearance, observedThemes]).toEqual([
+            "dark", 2, ["http://127.0.0.1:4217/"], "dark", ["dark"],
+        ]);
+
+        send({
+            type: "nbdev:state",
+            questions: [
+                question("layout", "single", {value: "b", changed: true, comment: "更省空间"}),
+                question("approve", "confirm"),
+            ],
+            disabledReason: null,
+            note: "整体满意",
+            pins: [{id: "pin-1", xPct: 25, yPct: 40, label: "顶栏", note: "对齐"}],
+        });
+        // `layout` 标了 `data-nbdev-ui="custom"`，不画默认 Shadow DOM；`approve` 没标，照常画。
+        expect([block("layout"), block("approve") !== null]).toEqual([null, true]);
+        expect(sdk().draft.getState().values).toEqual({layout: "b"});
+        expect(sdk().draft.getState().comments).toEqual({layout: "更省空间"});
+        expect(sdk().draft.getState().note).toBe("整体满意");
+        expect(observedDrafts).toEqual([{layout: "b"}]);
+        expect(sdk().pins.list()).toEqual([{id: "pin-1", xPct: 25, yPct: 40, label: "顶栏", note: "对齐"}]);
+
+        sdk().draft.set("layout", "a");
+        sdk().draft.comment("layout", "A 更直观");
+        sdk().stage.openFullscreen("r2/demo.html", "交互原型");
+        sdk().pins.add({xPct: 55.26, yPct: 12.14, label: "按钮", note: "放大一点"});
+        expect(sent.slice(1)).toEqual([
+            {type: "nbdev:draft", id: "layout", value: "a"},
+            {type: "nbdev:comment", id: "layout", text: "A 更直观"},
+            {type: "nbdev:stage-fullscreen", path: "r2/demo.html", title: "交互原型"},
+            {type: "nbdev:pin-add", pin: {xPct: 55.3, yPct: 12.1, label: "按钮", note: "放大一点"}},
+        ]);
+
+        unsubDraft();
+        unsubCtx();
+    });
+
+    test("nbdev.embed 与 data-nbdev-embed：同产物 CORS fetch + 注入 <base href> + 沙箱 srcdoc iframe", async () => {
+        const fetched: string[] = [];
+        const fakeFetch = (async (input: string | URL | Request) => {
+            const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+            fetched.push(url);
+            return new Response('<!doctype html><html><head><title>Demo</title><script src="/a/p/_nbdev/libs/tailwind.js"></script></head><body><button>点我</button></body></html>', {status: 200});
+        }) as unknown as typeof fetch;
+
+        const html = '<div id="auto" data-nbdev-embed="r2/demo.html" data-height="640" data-title="自动原型"></div><div id="manual"></div>';
+        const {page, sdk} = mount({html, fetch: fakeFetch});
+        // 等待声明式自动挂载完成。
+        const autoFrame = await until(
+            () => page.document.querySelector<HTMLIFrameElement>("#auto iframe"),
+            (el) => el !== null,
+            2_000,
+            "data-nbdev-embed 自动挂载 iframe",
+        );
+        expect(autoFrame).not.toBeNull();
+        expect([
+            autoFrame!.getAttribute("sandbox"),
+            autoFrame!.style.height,
+            autoFrame!.title,
+            autoFrame!.srcdoc.includes('<base href="http://127.0.0.1:4491/a/p/main/artifacts/review/r2/demo.html">'),
+        ]).toEqual(["allow-scripts allow-forms allow-popups", "640px", "自动原型", true]);
+
+        const manualHost = page.document.querySelector<HTMLElement>("#manual")!;
+        const manualFrame = await sdk().embed(manualHost, "r2/other.html", {height: 480, title: "手动原型"});
+        expect([manualFrame.style.height, manualFrame.title, fetched]).toEqual([
+            "480px",
+            "手动原型",
+            [
+                "http://127.0.0.1:4491/a/p/main/artifacts/review/r2/demo.html",
+                "http://127.0.0.1:4491/a/p/main/artifacts/review/r2/other.html",
+            ],
+        ]);
+        await expect(sdk().embed(manualHost, "https://evil.example/x.html")).rejects.toThrow();
     });
 });
 
@@ -273,5 +365,61 @@ describe("产物页和页面的对话", () => {
         shell.disabledReason.value = null;
         shell.receive({type: "nbdev:draft", id: "pick", value: "a"});
         expect(shell.draft.value.touched).toEqual({});
+    });
+
+    test("t25 宿主能力：单题批注、图钉汇总到草稿备注、全屏子页路径守卫与上下文推送", async () => {
+        const commented = acceptPageComment({questions: SHEET, draft: emptyAnswerDraft(), disabledReason: null, id: "pick", text: "优先 A"});
+        expect("draft" in commented && [commented.draft.comments.pick, commented.draft.commenting.pick]).toEqual(["优先 A", true]);
+        expect("rejected" in acceptPageComment({questions: SHEET, draft: emptyAnswerDraft(), disabledReason: null, id: "done", text: "不收已答题"})).toBe(true);
+        expect("rejected" in acceptPageComment({questions: SHEET, draft: emptyAnswerDraft(), disabledReason: "只读", id: "pick", text: "x"})).toBe(true);
+
+        const baseDraft = {...emptyAnswerDraft(), note: "人工备注"};
+        const pin1 = acceptPagePin({draft: baseDraft, pins: [], disabledReason: null, pin: {xPct: 33.34, yPct: 44.46, label: "顶栏", note: "图标偏小"}});
+        expect("pins" in pin1).toBe(true);
+        if ("pins" in pin1) {
+            expect(pin1.draft.note).toBe("人工备注\n\n--- 图钉批注 ---\n- [顶栏 @ 33.3%,44.5%] 图标偏小");
+            expect(syncPinsToNote(pin1.draft.note, [])).toBe("人工备注");
+        }
+        expect("rejected" in acceptPagePin({draft: baseDraft, pins: [], disabledReason: null, pin: {xPct: 10, yPct: 10, label: "", note: "  "}})).toBe(true);
+
+        const pageUrl = "http://127.0.0.1:4491/a/p/main/.agents/works/w00022/tasks/t25/artifacts/review/index.html";
+        expect(resolveArtifactSubpageUrl(pageUrl, "r2/demo.html")).toBe("http://127.0.0.1:4491/a/p/main/.agents/works/w00022/tasks/t25/artifacts/review/r2/demo.html");
+        expect(resolveArtifactSubpageUrl(pageUrl, "../other/index.html")).toBeNull();
+        expect(resolveArtifactSubpageUrl(pageUrl, "https://example.com/a.html")).toBeNull();
+
+        // 完整 useArtifactBridge 集成：context 推送、comment/pin/fullscreen 消息处理。
+        const frameSent: ShellMessage[] = [];
+        const frame = {postMessage: (message: ShellMessage) => void frameSent.push(message)} as unknown as Window;
+        const draft = ref<AnswerDraft>(emptyAnswerDraft());
+        const pins = ref<BridgePin[]>([]);
+        const theme = ref<"light" | "dark">("light");
+        const opened: Array<{path: string; title: string | null}> = [];
+        const scope = effectScope();
+        scopes.push(scope);
+        scope.run(() =>
+            useArtifactBridge({
+                frame: () => frame,
+                questions: () => SHEET,
+                draft,
+                disabledReason: () => null,
+                context: (): BridgeContext => ({theme: theme.value, workId: "w00022", taskId: "t25", artifactId: "review", version: 1, devUrls: []}),
+                pins,
+                onOpenFullscreen: (target) => opened.push(target),
+            }),
+        );
+        const receive = (data: PageMessage, source: unknown = frame) => window.dispatchEvent(Object.assign(new Event("message"), {data, source}));
+        receive({type: "nbdev:ready"});
+        expect(frameSent.some((msg) => msg.type === "nbdev:context" && msg.context.theme === "light")).toBe(true);
+        theme.value = "dark";
+        await nextTick();
+        expect(frameSent.at(-1)).toMatchObject({type: "nbdev:context", context: {theme: "dark"}});
+
+        receive({type: "nbdev:comment", id: "pick", text: "从卡片来的说明"});
+        expect(draft.value.comments.pick).toBe("从卡片来的说明");
+        receive({type: "nbdev:pin-add", pin: {xPct: 50, yPct: 20, label: "头部", note: "留白略宽"}});
+        expect(pins.value.length).toBe(1);
+        expect(draft.value.note).toContain("[头部 @ 50%,20%] 留白略宽");
+        receive({type: "nbdev:stage-fullscreen", path: "r2/demo.html", title: "全屏原型"});
+        expect(opened).toEqual([{path: "r2/demo.html", title: "全屏原型"}]);
     });
 });

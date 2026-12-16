@@ -9,9 +9,11 @@ import {sendJson} from "../host/api.js";
 import {loadStateOf, useResource} from "../host/panel-data.js";
 import {taskHref, workHref} from "../host/routes.js";
 import {useNotifyActions} from "../host/notify-actions.js";
-import type {ArtifactPageData, Meta, NotifyData, WriteData} from "../host/types.js";
+import type {ArtifactPageData, Meta, NotifyData, RunsData, WriteData} from "../host/types.js";
+import type {BridgeContext, BridgePin} from "../bridge/protocol.js";
 import {useAnswerDraft} from "../host/answer-draft.js";
-import {useArtifactBridge} from "../host/artifact-bridge.js";
+import {acceptPagePin, resolveArtifactSubpageUrl, syncPinsToNote, useArtifactBridge} from "../host/artifact-bridge.js";
+import {currentTheme} from "../host/theme.js";
 import {answerText, chosenQuestions, groupQuestions} from "../host/answers.js";
 import {readAnswerPanelCollapsed, readAnswerPanelWidth, writeAnswerPanelCollapsed, writeAnswerPanelWidth} from "../host/prefs.js";
 import {failureNotice, successNotice, useWrite, type Notice} from "../host/writes.js";
@@ -41,6 +43,8 @@ const router = useRouter();
 const version = ref<number | null>(null);
 watch(() => [props.workId, props.taskId, props.artifactId], () => {
     version.value = null;
+    pins.value = [];
+    fullscreenSubpage.value = null;
 });
 const artifact = useResource<ArtifactPageData>(() => `/api/artifact/${encodeURIComponent(props.workId)}/${encodeURIComponent(props.taskId)}/${encodeURIComponent(props.artifactId)}${version.value === null ? "" : `?version=${version.value}`}`, ["records"]);
 const data = computed(() => artifact.data.value);
@@ -54,11 +58,14 @@ const crumbs = computed(() => [
 /** 产物找不到（404）时回到哪里：所属 Task，独立产物回到产物列表。 */
 const upHref = computed(() => (props.taskId === "-" ? "/artifacts" : taskHref(props.workId, props.taskId)));
 const meta = useResource<Meta>(() => "/api/meta", ["records"]);
+const runs = useResource<RunsData>(() => "/api/runs", ["activity"]);
 const write = useWrite();
 const notice = ref<Notice | null>(null);
 const formErrors = ref<Record<string, string>>({});
 // 产物页按路径参数重建实例，这里的键在页面的一生里不变。
 const {draft: answerDraft, clear: clearAnswerDraft} = useAnswerDraft(`${props.workId}/${props.taskId}/${props.artifactId}`);
+const pins = ref<BridgePin[]>([]);
+const fullscreenSubpage = ref<{url: string; title: string} | null>(null);
 /** 表单只给有发布记录的 Task 产物；能不能答写成原因，零件据此置只读。 */
 const showForm = computed(() => data.value !== undefined && data.value !== null && data.value.ref.taskId !== null && data.value.state !== "unpublished");
 const answerDisabled = computed(() => {
@@ -72,12 +79,48 @@ const answerDisabled = computed(() => {
     return null;
 });
 const frame = ref<InstanceType<typeof ArtifactFrame> | null>(null);
+const bridgeDisabledReason = computed(() => answerDisabled.value ?? (write.pending.value ? "正在提交" : null));
+const bridgeContext = computed<BridgeContext>(() => ({
+    theme: currentTheme.value,
+    workId: props.workId,
+    taskId: props.taskId === "-" ? null : props.taskId,
+    artifactId: props.artifactId,
+    version: data.value?.version ?? null,
+    devUrls: (runs.data.value?.procs ?? []).filter((run) => run.state === "running" && run.url !== null).map((run) => run.url!),
+}));
+function openSubpageFullscreen(target: {path: string; title: string | null}): void {
+    const pageUrl = data.value?.pageUrl;
+    if (!pageUrl) return;
+    const resolved = resolveArtifactSubpageUrl(pageUrl, target.path);
+    if (!resolved) {
+        console.warn("评审板请求的全屏路径被拒绝：", target.path);
+        return;
+    }
+    fullscreenSubpage.value = {url: resolved, title: target.title ?? target.path};
+}
+function addStagePin(pin: {xPct: number; yPct: number; label: string; note: string}): void {
+    const outcome = acceptPagePin({draft: answerDraft.value, pins: pins.value, disabledReason: bridgeDisabledReason.value, pin});
+    if ("rejected" in outcome) {
+        console.warn("新增图钉失败：", outcome.rejected);
+        return;
+    }
+    pins.value = outcome.pins;
+    answerDraft.value = outcome.draft;
+}
+function removeStagePin(id: string): void {
+    const nextPins = pins.value.filter((pin) => pin.id !== id);
+    pins.value = nextPins;
+    answerDraft.value = {...answerDraft.value, note: syncPinsToNote(answerDraft.value.note, nextPins)};
+}
 const bridge = useArtifactBridge({
     frame: () => frame.value?.contentWindow() ?? null,
     questions: () => (showForm.value ? data.value?.questions ?? null : null),
     draft: answerDraft,
     // 提交在途时页面里也不能改：成功后草稿整份清空，在途时改的会悄悄丢掉。
-    disabledReason: () => answerDisabled.value ?? (write.pending.value ? "正在提交" : null),
+    disabledReason: () => bridgeDisabledReason.value,
+    context: () => bridgeContext.value,
+    pins,
+    onOpenFullscreen: openSubpageFullscreen,
 });
 /** Task 的提问集不能关闭（关了这个 Task 就再也不能提问），开发者不想答时把没答的题一次撤回。 */
 const isQuestionSet = computed(() => data.value?.ref.artifactId === "questions");
@@ -99,6 +142,7 @@ async function closeReview(): Promise<string | null> {
     artifact.reload();
     if (!outcome.ok) return `没有${closeLabel.value}：${outcome.failure.message}`;
     notice.value = successNotice(isQuestionSet.value ? "撤回了没答的题" : "评审关了", outcome.body);
+    pins.value = [];
     clearAnswerDraft();
     return null;
 }
@@ -141,6 +185,7 @@ async function submitAnswer(answer: AnswerInput): Promise<void> {
         notice.value = {...successNotice(`答了 ${summary.length} 题`, outcome.body), items: summary};
         lastAnswerId.value = (outcome.body.data as WriteData & {answer?: {answerId: string}}).answer?.answerId ?? null;
         notify.reload();
+        pins.value = [];
         clearAnswerDraft();
         artifact.reload();
         return;
@@ -255,7 +300,20 @@ async function openAnswer(): Promise<void> {
                 <template #[`panel-${PAGE_PANEL}`]>
                     <div id="nbdev-page-panel" class="flex h-full min-h-0 flex-col gap-2 lg:pr-3" :role="tabbed ? 'tabpanel' : undefined" :aria-labelledby="tabbed ? 'nbdev-tab-page' : undefined" :inert="pageHidden || undefined">
                         <!-- 页面文件不按版本保存：看的是最新一版时不用说明，看旧版的题表时说清页面仍是当前的。 -->
-                        <ArtifactFrame v-if="data.pageUrl" ref="frame" class="min-h-0" :src="data.pageUrl" :title="`${data.title ?? props.artifactId} 的页面`" :note="data.version !== data.latestVersion ? `页面是当前版本（磁盘上的），题表是 v${data.version} 的` : null" />
+                        <ArtifactFrame
+                            v-if="data.pageUrl"
+                            ref="frame"
+                            class="min-h-0"
+                            :src="data.pageUrl"
+                            :title="`${data.title ?? props.artifactId} 的页面`"
+                            :note="data.version !== data.latestVersion ? `页面是当前版本（磁盘上的），题表是 v${data.version} 的` : null"
+                            :pinnable="showForm && bridgeDisabledReason === null"
+                            :pins="pins"
+                            :fullscreen-subpage="fullscreenSubpage"
+                            @add-pin="addStagePin"
+                            @remove-pin="removeStagePin"
+                            @close-fullscreen-subpage="fullscreenSubpage = null"
+                        />
                         <!-- 答题栏收起（宽屏）或在看页面（窄屏）时：数着待答与已改的题，提交前要展开看过一遍再按。 -->
                         <div v-if="showForm && answerHidden" class="nbdev-surface flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[var(--radius-panel)] px-3 py-2">
                             <span class="nbdev-note nbdev-num">待答 {{ pendingCount }}<template v-if="changedCount > 0"> · 已改 {{ changedCount }} 题</template></span>

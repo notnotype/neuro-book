@@ -34,3 +34,17 @@ export function injectAnswerBridge(html: string, scriptSrc: string): string {
     const at = html.toLowerCase().lastIndexOf("</body>");
     return at < 0 ? `${html}\n${tag}\n` : `${html.slice(0, at)}${tag}\n${html.slice(at)}`;
 }
+
+/**
+ * 把 HTML 属性里的虚拟平台库路径（`"/_nbdev/libs/` 或 `'/_nbdev/libs/`）重写为带当前随机前缀的实际地址。
+ * 只改回应，磁盘文件与 `contentHash` 都不变。
+ */
+export function rewritePlatformLibs(html: string, libsBase: string): string {
+    const normalized = libsBase.endsWith("/") ? libsBase : `${libsBase}/`;
+    return html.replace(/(["'])\/_nbdev\/libs\//gu, `$1${normalized}`);
+}
+
+/** 对产物来源返回的 HTML 做统一回应变换：先重写共享库路径，再在 `</body>` 前插入桥接与 SDK 脚本。 */
+export function transformArtifactHtml(html: string, options: {bridgeSrc: string; libsBase: string}): string {
+    return injectAnswerBridge(rewritePlatformLibs(html, options.libsBase), options.bridgeSrc);
+}

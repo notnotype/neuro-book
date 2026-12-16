@@ -5,6 +5,7 @@ import {parseOptionsShorthand, parseQuestionMarkup, validateAnswerValue, validat
 
 const EXAMPLE = resolve(import.meta.dirname, "../../docs/examples/questions.html");
 const TEMPLATE = resolve(import.meta.dirname, "../../docs/examples/review-board.html");
+const EXPRESSIVE_TEMPLATE = resolve(import.meta.dirname, "../../docs/examples/review-board-expressive.html");
 const T03_BOARD = resolve(import.meta.dirname, "../../tests/fixtures/t03-review/index.html");
 
 const codes = (problems: readonly MarkupProblem[]) => problems.map((problem) => [problem.code, problem.questionId, problem.line]);
@@ -30,6 +31,31 @@ describe("提问标记的解析", () => {
         expect(parsed.questions.map(({page: _page, line: _line, ...question}) => question)).toEqual([
             {id: "submit-place", type: "single", label: "“提交”放在答题栏底部还是页头？", required: false, recommend: ["bottom"], options: [{value: "bottom", label: "A 答题栏底部"}, {value: "header", label: "B 页头右侧"}]},
             {id: "approve-layout", type: "confirm", label: "按 A 改产物页的答题栏", required: false, recommend: [], options: []},
+        ]);
+    });
+
+    test("高表现力评审板模板（t25）：含 data-nbdev-ui=custom、data-nbdev-embed 与 /_nbdev/libs/，解析零错误", async () => {
+        const parsed = await parseQuestionMarkup(await readFile(EXPRESSIVE_TEMPLATE, "utf8"), "index.html");
+        expect(parsed.problems).toEqual([]);
+        expect(parsed.questions.map(({page: _page, line: _line, ...question}) => question)).toEqual([
+            {
+                id: "header-layout",
+                type: "single",
+                label: "章节标题与操作收成单行，还是保留双行工具条？",
+                required: false,
+                recommend: ["unified"],
+                options: [
+                    {value: "unified", label: "A 单行合并顶栏"},
+                    {value: "split", label: "B 双行固定工具条"},
+                ],
+            },
+        ]);
+        expect(parsed.references.map((entry) => entry.target)).toEqual([
+            "/_nbdev/libs/tailwind.js",
+            "/_nbdev/libs/nb-ui-tokens.css",
+            "/_nbdev/libs/icons.js",
+            "r2/demo-unified.html",
+            "r2/demo-split.html",
         ]);
     });
 

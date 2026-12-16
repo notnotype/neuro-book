@@ -214,11 +214,11 @@ artifacts/<artifactId>/
 - 候选：产物目录里 Git 不忽略的文件（`git ls-files -z --cached --others --exclude-standard`），去掉 `versions/`、`answers/`，只算磁盘上还在的。文件集只从候选里取。
 - 种子：入口；已跟踪的文件（`git ls-files --cached`）；上一版的 `files`；上一版题表里 `page` 不为 `null` 的页面；本次的 `--include`。已经发布或提交过的文件因此不会因为页面不再链接它而掉出去。
 - 闭包：从全部种子出发，对纳入的每个文件收集引用，直到集合不再增长。
-  - `.html`、`.htm`：元素的 `src`、`href`、`poster`、`srcset`（`script`、`style`、`template`、`noscript` 自己的属性也收；`<template>` 的内容与 `<noscript>` 里的元素同样收，只是不在里面登记题）；内联 `<style>` 与 `style` 属性里的 `url(...)`、`@import`；内联的 `<script type="module">`（没有 `src`）里的 import。
+  - `.html`、`.htm`：元素的 `src`、`href`、`poster`、`srcset`、`data-nbdev-embed`（`script`、`style`、`template`、`noscript` 自己的属性也收；`<template>` 的内容与 `<noscript>` 里的元素同样收，只是不在里面登记题）；内联 `<style>` 与 `style` 属性里的 `url(...)`、`@import`；内联的 `<script type="module">`（没有 `src`）里的 import。
   - `.css`：`url(...)` 与 `@import "…"`，按 CSS 的分词规则识别：注释与其它字符串里写的不算；地址按 CSS 的转义解码（`url(pic\ name.png)` 指向 `pic name.png`）；坏的 `url(...)`（不带引号的地址中间有空白、引号或左括号）不算。
   - `.js`、`.mjs`：字面量的 `import … from "…"`、`import "…"`、`export … from "…"`、`import("…")`，按记号识别：注释、字符串、模板字符串与正则里写的不算，记号之间可以夹注释（`import /* x */ "./lib.js"`）；只认 `./`、`../`、`/` 开头的与带协议的地址，裸模块名与拼出来的地址追踪不到，要用 `--include` 列出。
   - `srcset` 按 HTML 的候选语法解析：地址是一段不含空白的字符，后面是描述符，候选之间用逗号分隔；地址里的逗号（`assets/a,b.png 1x`）与 `data:` 地址不会被切开。
-  - 引用的归一化：跳过带协议的、`//` 开头的与只有 `#` 的；去掉 `?`、`#` 之后的部分，按引用所在文件的目录解析，百分号解码（解码失败按字面）；`/` 开头的与解析后指向产物目录之外的不进文件集。引用检查（`missing_reference`、`reference_outside_artifact`）用的是同一份引用。
+  - 引用的归一化：跳过带协议的、`//` 开头的、只有 `#` 的与 `/_nbdev/` 开头的虚拟平台路径（见 [panel.md](panel.md#评审板表现力与交互-sdkt25)）；去掉 `?`、`#` 之后的部分，按引用所在文件的目录解析，百分号解码（解码失败按字面）；其余 `/` 开头的与解析后指向产物目录之外的不进文件集。引用检查（`missing_reference`、`reference_outside_artifact`）用的是同一份引用。
 
 ### 新版本的题表
 
@@ -246,7 +246,7 @@ artifacts/<artifactId>/
 
 ## 提问标记
 
-写在产物文件集（见“发布记录”）里任意一个 `.html` 页上，题号在整个产物内唯一；没被链接、也没被跟踪的页面要用 `--include` 列出。例子见 [`examples/questions.html`](examples/questions.html)（包的测试会解析它）；照着写一轮评审板用模板 [`examples/review-board.html`](examples/review-board.html)。在面板里打开时，每道题的元素末尾会出现答题控件（t23，见 [panel.md](panel.md#页面里作答t23) 的“页面里作答”）：不要在页面里自己写答题控件，会出现两套。
+写在产物文件集（见“发布记录”）里任意一个 `.html` 页上，题号在整个产物内唯一；没被链接、也没被跟踪的页面要用 `--include` 列出。例子见 [`examples/questions.html`](examples/questions.html)（包的测试会解析它）；传统模板见 [`examples/review-board.html`](examples/review-board.html)，高表现力交互模板见 [`examples/review-board-expressive.html`](examples/review-board-expressive.html)。在面板里打开时，默认每道题的元素末尾会出现答题控件（t23，见 [panel.md](panel.md#页面里作答t23) 的“页面里作答”）；若页面自己画了高表现力选卡并调 `window.nbdev.draft.set`，给题元素或容器加 `data-nbdev-ui="custom"` 跳过默认控件，避免出现两套。
 
 | 属性 | 含义 |
 |---|---|
@@ -258,6 +258,8 @@ artifacts/<artifactId>/
 | `data-nbdev-required` | 必答：只给不定下来就做不下去的题；题缺省是选答（开发者 11-05）。已发布的页面上留着的 `data-nbdev-optional` 不再有含义，照常是选答 |
 | `data-nbdev-recommend="<值>[,<值>]"` | 推荐的选项 |
 | `data-nbdev-skip` | 取题目、选项名的文字时跳过这个元素（徽标、按钮） |
+| `data-nbdev-ui="custom"` | 标在题元素或其祖先上：页面自绘交互控件并调 `window.nbdev.draft.set`，跳过默认 Shadow DOM 答题块（侧栏照常同步并负责提交） |
+| `data-nbdev-embed="<相对路径>"` | 声明式内嵌同产物交互原型子页（可配 `data-height`、`data-title`）；发布时自动纳入文件集 |
 
 - 前缀用 `data-nbdev-`：`data-nb-` 已被 nb-ui 用了十几种属性。
 - `single`、`multi` 至少两个选项，选项值在题内唯一、用与题号相同的字符集，选项名在题内也不能重复（`duplicate_option_label`）；`text`、`confirm` 不能有选项；推荐的值必须是选项之一。
