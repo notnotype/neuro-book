@@ -3,7 +3,7 @@
  * 章多时的搜索与键盘、标记与锁着。菜单经 Popover 传送到 body，在 document 里找。
  */
 
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {nextTick} from "vue";
 
@@ -30,7 +30,8 @@ const picker = (props: Record<string, unknown> = {}) => {
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 const openMenu = async (wrapper: ReturnType<typeof picker>): Promise<HTMLElement> => {
     await wrapper.get("[data-view-point]").trigger("click");
-    await nextTick();
+    // 气泡第一次打开时内容要等分块加载，不止一拍。
+    await flushPromises();
     await frame();
     await nextTick();
     const menu = document.querySelector<HTMLElement>("[data-view-point-menu]");

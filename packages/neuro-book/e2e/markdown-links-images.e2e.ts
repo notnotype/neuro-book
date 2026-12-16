@@ -54,6 +54,9 @@ const item = (page: Page, address: string) => page.locator(`[data-explorer-row="
 const prose = (page: Page) => page.locator("[data-editor-group-active] [data-editor-kind=\"nbook.editor.markdown\"]:visible [data-editor-prose]");
 const textPrompt = (page: Page) => page.locator("[data-markdown-text-prompt]");
 const imageCard = (page: Page) => page.locator("[data-markdown-image-card]");
+// 缺省 1280 宽时右侧开着对话面板，编辑区放不下整条工具栏，“链接”“图片”会收进“更多操作”。
+test.use({viewport: {width: 1600, height: 900}});
+
 const toolbarButton = (page: Page, name: string) => page.locator(`[data-editor-group-active] .markdown-toolbar button[aria-label="${name}"]`);
 const disk = (path: string): Promise<string> => readFile(join(projectDir, path), "utf8");
 const names = (path: string): Promise<string[]> => readdir(join(projectDir, path)).catch(() => []);
