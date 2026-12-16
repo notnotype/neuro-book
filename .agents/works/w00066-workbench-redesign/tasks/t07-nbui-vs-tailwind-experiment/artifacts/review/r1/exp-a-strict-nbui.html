@@ -1,0 +1,2601 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-nb-appearance="light" data-exp-theme="light" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>实验 A · 现行强约束 nb-ui 上限版 — NeuroBook 主工作台重设计</title>
+<style>
+/* ============================================================================
+   实验 A：现行强约束 nb-ui 上限版
+   100% 源自 packages/nb-ui/src/{tokens,theme,styles}.css、
+   packages/nb-ui/themes/nbook/{vars.css,colorways.ts}、
+   packages/nb-ui/src/components/* 与 packages/nb-layout/src/vue/* 真实参数。
+   零外网 CDN / 字体 / 图片依赖。
+   ============================================================================ */
+
+/* ---- 1. nb-ui 基础 Token 层（tokens.css + theme.css） ----------------------- */
+:root {
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-display: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", "FZShuSong-Z01", "SimSun", Georgia, serif;
+  --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+  /* 字号六档（themes/nbook/vars.css 中文优先口径） */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+
+  --leading-tight: 1.3;
+  --leading-ui: 1.5;
+  --leading-reading: 1.85;
+  --tracking-ui: 0;
+
+  /* 字重三级 */
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  /* 间距七级刻度（4 的倍数） */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+  --space-8: 32px;
+
+  /* 控件尺寸与几何（themes/nbook/vars.css） */
+  --control-h-sm: 28px;
+  --control-h-md: 34px;
+  --control-h-lg: 42px;
+  --menu-item-h: 30px;
+  --control-px: 14px;
+  --panel-p: 16px;
+  --stack-gap: 16px;
+
+  /* 圆角体系（themes/nbook/vars.css） */
+  --radius-control: 6px;
+  --radius-button-sm: 6px;
+  --radius-button-md: 6px;
+  --radius-button-lg: 6px;
+  --radius-inline: 3px;
+  --radius-tag: max(var(--radius-inline), calc(var(--radius-control) - 1px));
+  --radius-panel: 10px;
+  --radius-menu: 8px;
+  --menu-pad: 4px;
+  --radius-pill: 999px;
+  --shell-card-radius: 12px;
+  --radius-dialog: 12px;
+  --radius-dialog-compact: var(--radius-window);
+  --radius-window: var(--shell-card-radius);
+  --layout-card-radius: var(--radius-panel);
+  --border-w: 1px;
+
+  /* 动效体系（tokens.css + nbook/vars.css） */
+  --motion-fast: 90ms;
+  --motion-base: 140ms;
+  --motion-move: 280ms;
+  --motion-enter: 320ms;
+  --motion-layout: 470ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-dialog-leave: cubic-bezier(0.4, 0, 0.8, 0.5);
+
+  /* 滚动条比例 */
+  --scrollbar-thumb-mix: 32%;
+  --scrollbar-thumb-hover-mix: 45%;
+
+  /* 工作台外壳卡片参数（nbook/vars.css） */
+  --shell-gap: 4px;
+  --shell-ground: var(--bg-main);
+  --shell-card-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+  --shell-pane-divider: var(--divider);
+
+  /* 稿面排版参数（nbook/vars.css） */
+  --page-surface: var(--bg-panel);
+  --page-ink: var(--text-main);
+  --page-rule: color-mix(in srgb, var(--page-ink) 15%, transparent);
+  --reading-size: 17px;
+  --reading-measure: 34em;
+
+  /* 角色映射默认值（实底模式：light / dark / slate） */
+  --window-backdrop: none;
+  --sidebar-surface: var(--bg-panel);
+  --toolbar-surface: var(--bg-main);
+  --panel-surface: var(--bg-panel);
+  --panel-outline: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --overlay-surface: var(--bg-panel);
+  --dialog-surface: var(--bg-panel);
+  --overlay-blur: none;
+  --overlay-sheen: none;
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --strip-surface: var(--bg-subtle);
+  --glass-rim-inset: none;
+
+  /* 控件与表单角色 */
+  --control-surface: var(--bg-input);
+  --control-outline: color-mix(in srgb, var(--text-main) 16%, transparent);
+  --control-outline-hover: color-mix(in srgb, var(--text-main) 30%, transparent);
+  --button-surface: var(--bg-sidebar);
+  --button-outline: color-mix(in srgb, var(--text-main) 13%, transparent);
+  --surface-raise: linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.02) 55%, rgb(0 0 0 / 0.035));
+  --inset-shadow: inset 0 1px 1.5px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+
+  /* 焦点环（nbook/vars.css） */
+  --focus-outline: color-mix(in srgb, var(--accent-main) 80%, var(--control-outline));
+  --focus-ring:
+    0 0 0 2px var(--focus-outline),
+    0 0 0 3.5px color-mix(in srgb, var(--accent-main) 18%, transparent),
+    0 1px 6px color-mix(in srgb, var(--accent-main) 22%, transparent);
+
+  /* 亮色分层投影（nbook/vars.css 真实 Apple UI Kit 读数） */
+  --elevation-raised:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 20%, transparent);
+  --elevation-popover:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+    0 2px 6px color-mix(in srgb, var(--shadow-color) 10%, transparent),
+    0 10px 28px -6px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+  --elevation-dialog:
+    0 0 0.5px 0.5px color-mix(in srgb, var(--shadow-color) 26%, transparent),
+    inset 0 2px 0.25px -1.5px rgb(255 255 255 / 0.9),
+    inset 0 1px 1.5px -0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    inset 0 -1px 1.5px -0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 36px 100px color-mix(in srgb, var(--shadow-color) 40%, transparent);
+  --page-lift:
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 9%, transparent),
+    0 16px 38px color-mix(in srgb, var(--shadow-color) 11%, transparent);
+}
+
+/* ---- 2. 四套主题（全部严格通过 nb-ui 33 色配色契约与角色变量驱动） ---------- */
+
+/* 主题 1：纸墨昼 light（原样取自 themes/nbook/colorways.ts NBOOK_LIGHT） */
+:root,
+:root[data-exp-theme="light"] {
+  --color-scheme: light;
+  --bg-main: #ece8df;
+  --bg-panel: #fffcf5;
+  --bg-sidebar: #f4f0e8;
+  --bg-subtle: color-mix(in srgb, #f4f0e8 78%, #fffcf5);
+  --bg-input: #fffcf5;
+  --bg-hover: #e7e2d8;
+  --text-main: #1f1c17;
+  --text-secondary: #57534b;
+  --text-muted: #666157;
+  --text-inverse: #fffcf5;
+  --border-color: #ddd7cc;
+  --border-strong: #c3bcb0;
+  --border-accent: color-mix(in srgb, #076ce1 46%, #ddd7cc);
+  --accent-main: #076ce1;
+  --accent-bg: rgba(7, 108, 225, 0.10);
+  --accent-text: #0e5bcb;
+  --selection-bg: rgba(7, 108, 225, 0.22);
+  --status-info: #0c6e90;
+  --status-info-bg: rgba(12, 110, 144, 0.11);
+  --status-info-border: rgba(12, 110, 144, 0.26);
+  --status-success: #237332;
+  --status-success-bg: rgba(35, 115, 50, 0.11);
+  --status-success-border: rgba(35, 115, 50, 0.26);
+  --status-warning: #8e5610;
+  --status-warning-bg: rgba(142, 86, 16, 0.12);
+  --status-warning-border: rgba(142, 86, 16, 0.28);
+  --status-danger: #c0342a;
+  --status-danger-bg: rgba(192, 52, 42, 0.10);
+  --status-danger-border: rgba(192, 52, 42, 0.26);
+  --shadow-color: #3b342b;
+  --shadow-panel: 0 1px 2px rgba(59, 52, 43, 0.10), 0 18px 44px rgba(59, 52, 43, 0.14);
+  --overlay-bg: rgba(59, 52, 43, 0.16);
+}
+
+/* 主题 2：纸墨夜 dark（原样取自 themes/nbook/colorways.ts NBOOK_DARK + nbook dark 角色档） */
+:root[data-exp-theme="dark"] {
+  --color-scheme: dark;
+  --bg-main: #201d1a;
+  --bg-panel: #2d2925;
+  --bg-sidebar: #272420;
+  --bg-subtle: color-mix(in srgb, #272420 78%, #2d2925);
+  --bg-input: #383129;
+  --bg-hover: #3a3530;
+  --text-main: #efe9df;
+  --text-secondary: #c3bcb0;
+  --text-muted: #a8a195;
+  --text-inverse: #201d1a;
+  --border-color: #3e3933;
+  --border-strong: #504a43;
+  --border-accent: color-mix(in srgb, #0a84ff 46%, #3e3933);
+  --accent-main: #0a84ff;
+  --accent-bg: rgba(10, 132, 255, 0.16);
+  --accent-text: #5eb0ff;
+  --selection-bg: rgba(10, 132, 255, 0.34);
+  --status-info: #64d2ff;
+  --status-info-bg: rgba(100, 210, 255, 0.14);
+  --status-info-border: rgba(100, 210, 255, 0.30);
+  --status-success: #30d158;
+  --status-success-bg: rgba(48, 209, 88, 0.14);
+  --status-success-border: rgba(48, 209, 88, 0.30);
+  --status-warning: #ff9f0a;
+  --status-warning-bg: rgba(255, 159, 10, 0.14);
+  --status-warning-border: rgba(255, 159, 10, 0.30);
+  --status-danger: #f98375;
+  --status-danger-bg: rgba(249, 131, 117, 0.14);
+  --status-danger-border: rgba(249, 131, 117, 0.30);
+  --shadow-color: #000000;
+  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.50), 0 20px 48px rgba(0, 0, 0, 0.60);
+  --overlay-bg: rgba(0, 0, 0, 0.28);
+
+  --shell-card-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 8%, transparent);
+  --surface-raise: linear-gradient(180deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.01) 55%, rgb(0 0 0 / 0.1));
+  --elevation-popover:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 10%, transparent),
+    0 6px 16px -2px color-mix(in srgb, var(--shadow-color) 20%, transparent),
+    0 20px 48px -4px color-mix(in srgb, var(--shadow-color) 35%, transparent),
+    0 36px 80px -8px color-mix(in srgb, var(--shadow-color) 28%, transparent);
+  --elevation-dialog:
+    0 0 0.5px 0.5px rgb(255 255 255 / 0.18),
+    inset 0 2px 0.25px -1.5px rgb(255 255 255 / 0.22),
+    inset 0 1px 1.5px -0.5px rgb(255 255 255 / 0.11),
+    inset 0 -1px 1.5px -0.5px rgb(255 255 255 / 0.11),
+    0 36px 100px color-mix(in srgb, var(--shadow-color) 70%, transparent);
+  --page-lift:
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 45%, transparent),
+    0 24px 56px color-mix(in srgb, var(--shadow-color) 52%, transparent);
+}
+
+/* 主题 3：青岚 slate（严格满足 nb-ui 33 色契约与三条不变量：panel 亮于 main、input 不暗于 panel、accent 独立于 warning） */
+:root[data-exp-theme="slate"] {
+  --color-scheme: light;
+  --bg-main: #dde5ec;
+  --bg-panel: #f7fafc;
+  --bg-sidebar: #e9f0f5;
+  --bg-subtle: color-mix(in srgb, #e9f0f5 78%, #f7fafc);
+  --bg-input: #f7fafc;
+  --bg-hover: #d5e0e9;
+  --text-main: #16222c;
+  --text-secondary: #415364;
+  --text-muted: #55687a;
+  --text-inverse: #f7fafc;
+  --border-color: #c5d2dd;
+  --border-strong: #a7bac9;
+  --border-accent: color-mix(in srgb, #1a6b8a 46%, #c5d2dd);
+  --accent-main: #1a6b8a;
+  --accent-bg: rgba(26, 107, 138, 0.11);
+  --accent-text: #135570;
+  --selection-bg: rgba(26, 107, 138, 0.22);
+  --status-info: #0f7490;
+  --status-info-bg: rgba(15, 116, 144, 0.11);
+  --status-info-border: rgba(15, 116, 144, 0.26);
+  --status-success: #1f744c;
+  --status-success-bg: rgba(31, 116, 76, 0.11);
+  --status-success-border: rgba(31, 116, 76, 0.26);
+  --status-warning: #945d12;
+  --status-warning-bg: rgba(148, 93, 18, 0.12);
+  --status-warning-border: rgba(148, 93, 18, 0.28);
+  --status-danger: #bc3843;
+  --status-danger-bg: rgba(188, 56, 67, 0.10);
+  --status-danger-border: rgba(188, 56, 67, 0.26);
+  --shadow-color: #1c2e3d;
+  --shadow-panel: 0 1px 2px rgba(28, 46, 61, 0.10), 0 18px 44px rgba(28, 46, 61, 0.15);
+  --overlay-bg: rgba(28, 46, 61, 0.16);
+}
+
+/* 主题 4：宣纸毛玻璃 glass（直接激活 themes/nbook/vars.css Liquid Glass 角色配方 + 窗体暖色底纹） */
+:root[data-exp-theme="glass"] {
+  --color-scheme: light;
+  --bg-main: #e9e3d7;
+  --bg-panel: #fffdf8;
+  --bg-sidebar: #f3eee4;
+  --bg-subtle: color-mix(in srgb, #f3eee4 78%, #fffdf8);
+  --bg-input: #fffdf8;
+  --bg-hover: #e5dfd3;
+  --text-main: #1f1c17;
+  --text-secondary: #524d45;
+  --text-muted: #635d53;
+  --text-inverse: #fffdf8;
+  --border-color: #d9d2c5;
+  --border-strong: #bfb7a8;
+  --border-accent: color-mix(in srgb, #076ce1 46%, #d9d2c5);
+  --accent-main: #076ce1;
+  --accent-bg: rgba(7, 108, 225, 0.11);
+  --accent-text: #0e5bcb;
+  --selection-bg: rgba(7, 108, 225, 0.22);
+  --status-info: #0c6e90;
+  --status-info-bg: rgba(12, 110, 144, 0.11);
+  --status-info-border: rgba(12, 110, 144, 0.26);
+  --status-success: #237332;
+  --status-success-bg: rgba(35, 115, 50, 0.11);
+  --status-success-border: rgba(35, 115, 50, 0.26);
+  --status-warning: #8e5610;
+  --status-warning-bg: rgba(142, 86, 16, 0.12);
+  --status-warning-border: rgba(142, 86, 16, 0.28);
+  --status-danger: #c0342a;
+  --status-danger-bg: rgba(192, 52, 42, 0.10);
+  --status-danger-border: rgba(192, 52, 42, 0.26);
+  --shadow-color: #3b342b;
+  --shadow-panel: 0 1px 2px rgba(59, 52, 43, 0.10), 0 18px 44px rgba(59, 52, 43, 0.14);
+  --overlay-bg: rgba(59, 52, 43, 0.16);
+
+  /* nbook/vars.css 真实 Liquid Glass 底纹与半透明角色变量 */
+  --window-backdrop:
+    radial-gradient(58% 46% at 12% 2%, color-mix(in srgb, var(--accent-main) 26%, transparent) 0%, transparent 72%),
+    radial-gradient(48% 40% at 88% 0%, color-mix(in srgb, var(--status-warning) 24%, transparent) 0%, transparent 70%),
+    radial-gradient(62% 52% at 76% 98%, color-mix(in srgb, var(--status-info) 22%, transparent) 0%, transparent 74%),
+    radial-gradient(52% 42% at 20% 92%, color-mix(in srgb, var(--status-warning) 18%, transparent) 0%, transparent 72%);
+  --sidebar-surface: color-mix(in srgb, var(--bg-sidebar) 56%, transparent);
+  --toolbar-surface: color-mix(in srgb, var(--bg-sidebar) 46%, transparent);
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  --dialog-surface: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  --overlay-blur: blur(10px) saturate(145%) brightness(1.02);
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --strip-surface: color-mix(in srgb, var(--bg-subtle) 58%, transparent);
+  --glass-rim-inset:
+    inset 0 1px 0 rgb(255 255 255 / 0.65),
+    inset 1px 0 0 rgb(255 255 255 / 0.28),
+    inset 0 -1px 0 rgb(0 0 0 / 0.08);
+  --shell-card-shadow:
+    0 0 0 1px color-mix(in srgb, var(--text-main) 9%, transparent),
+    0 2px 8px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+  --editor-tray-surface: color-mix(in srgb, var(--bg-subtle) 28%, transparent);
+}
+
+/* ---- 3. 全局基线与原生细滚动条（styles.css） -------------------------------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color-scheme: var(--color-scheme);
+  background-color: var(--shell-ground);
+  background-image: var(--window-backdrop);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  letter-spacing: var(--tracking-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+:where(.nb-ui-scrollbar-thin),
+:where(.nb-ui-scrollbar-thin) * {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-mix), transparent) transparent;
+}
+:where(.nb-ui-scrollbar-thin *:hover) {
+  scrollbar-color: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-hover-mix), transparent) transparent;
+}
+
+button, input, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+:where(button, summary, [role="button"], [role="tab"], [role="radio"]) {
+  user-select: none;
+}
+
+.nb-ui-focus-ring:focus-visible {
+  outline: none;
+  border-color: var(--focus-outline);
+  box-shadow: var(--focus-ring) !important;
+  transition: border-color var(--motion-base) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout) !important;
+}
+
+.nb-ui-focus-ring-inset:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1.5px var(--focus-outline) !important;
+  transition: box-shadow var(--motion-base) var(--ease-layout) !important;
+}
+
+/* ---- 4. nb-ui 真实基础组件样式还原 ----------------------------------------- */
+
+/* 4.1 Button.vue */
+.nb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  text-decoration: none;
+  outline: none;
+  box-sizing: border-box;
+  border: var(--border-w) solid transparent;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-layout),
+              box-shadow var(--motion-fast) var(--ease-layout),
+              color var(--motion-fast) var(--ease-layout),
+              transform var(--motion-fast) var(--ease-layout);
+}
+.nb-btn:active:not(:disabled) { transform: scale(0.975); }
+.nb-btn:disabled { cursor: not-allowed; opacity: 0.4; }
+
+.nb-btn--xs {
+  height: 24px;
+  padding: 0 8px;
+  font-size: var(--text-xs);
+  gap: 4px;
+  border-radius: var(--radius-button-sm);
+}
+.nb-btn--sm {
+  height: var(--control-h-sm);
+  padding: 0 10px;
+  font-size: var(--text-xs);
+  gap: 4px;
+  border-radius: var(--radius-button-sm);
+}
+.nb-btn--md {
+  height: var(--control-h-md);
+  padding: 0 14px;
+  font-size: var(--text-sm);
+  gap: 6px;
+  border-radius: var(--radius-button-md);
+}
+
+.nb-btn--primary {
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 25%, transparent);
+}
+.nb-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-main) 86%, var(--text-main));
+  box-shadow: 0 2.5px 8px color-mix(in srgb, var(--accent-main) 40%, transparent);
+}
+
+.nb-btn--secondary {
+  background: color-mix(in srgb, var(--text-main) 8%, transparent);
+  color: var(--text-main);
+}
+.nb-btn--secondary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 18%, transparent);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+}
+.nb-btn--secondary:active:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 24%, transparent);
+}
+
+.nb-btn--subtle {
+  background: color-mix(in srgb, var(--text-main) 5%, transparent);
+  color: var(--text-secondary);
+}
+.nb-btn--subtle:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 14%, transparent);
+  color: var(--text-main);
+}
+
+.nb-btn--ghost {
+  background: transparent;
+  color: var(--text-secondary);
+}
+.nb-btn--ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 10%, transparent);
+  color: var(--text-main);
+}
+
+.nb-btn--accent {
+  background: transparent;
+  color: var(--accent-text);
+}
+.nb-btn--accent:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-main) 12%, transparent);
+  color: var(--accent-main);
+}
+
+/* 4.2 IconButton.vue */
+.nb-icon-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: var(--border-w) solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color var(--motion-fast) var(--ease-layout),
+              color var(--motion-fast) var(--ease-layout),
+              transform var(--motion-fast) var(--ease-layout),
+              box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nb-icon-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-main) 15%, transparent);
+  color: var(--text-main);
+}
+.nb-icon-btn:active:not(:disabled) { transform: scale(0.93); }
+.nb-icon-btn[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.nb-icon-btn--xs {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-button-sm);
+}
+.nb-icon-btn--sm {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-button-sm);
+}
+.nb-icon-btn--md {
+  width: var(--control-h-md);
+  height: var(--control-h-md);
+  border-radius: var(--radius-button-md);
+}
+.nb-icon-btn--primary {
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent-main) 25%, transparent);
+}
+.nb-icon-btn--primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-main) 86%, var(--text-main));
+  color: var(--text-inverse);
+}
+
+/* 4.3 SegmentedControl.vue (variant="raised" —— 现行 nb-ui 最高公平上限) */
+.nb-segmented {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: stretch;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: var(--radius-control);
+  border: var(--border-w) solid transparent;
+  padding: 2px;
+  background: color-mix(in srgb, var(--text-main) 6%, transparent);
+  user-select: none;
+}
+.nb-segmented--full {
+  display: grid;
+  width: 100%;
+}
+.nb-segmented__indicator {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  border-radius: max(2px, calc(var(--radius-control) - 2px));
+  background: var(--bg-panel);
+  box-shadow: var(--elevation-raised);
+  pointer-events: none;
+  transition: transform var(--motion-move) var(--ease-layout),
+              width var(--motion-move) var(--ease-layout),
+              background-color var(--motion-move) var(--ease-layout);
+  will-change: transform;
+}
+.nb-segmented__item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  border-radius: max(2px, calc(var(--radius-control) - 2px));
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-layout);
+}
+.nb-segmented__item:hover { color: var(--text-main); }
+.nb-segmented__item:active { transform: scale(0.96); }
+.nb-segmented__item[aria-checked="true"] {
+  color: var(--accent-text);
+}
+.nb-segmented--sm .nb-segmented__item {
+  height: calc(var(--control-h-sm) - 4px - var(--border-w) * 2);
+  padding: 0 10px;
+  font-size: var(--text-xs);
+}
+.nb-segmented--xs .nb-segmented__item {
+  height: calc(24px - 4px - var(--border-w) * 2);
+  padding: 0 7px;
+  font-size: var(--text-xs);
+}
+.nb-segmented__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--status-warning);
+  flex-shrink: 0;
+}
+.nb-segmented__dot[hidden] { display: none; }
+
+/* 4.4 Badge.vue */
+.nb-badge {
+  --nb-badge-tone: var(--text-secondary);
+  --nb-badge-tone-bg: var(--bg-subtle);
+  --nb-badge-tone-solid: color-mix(in srgb, var(--text-main) 65%, transparent);
+  --nb-badge-tone-border: var(--border-color);
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  white-space: nowrap;
+  font-weight: var(--weight-strong);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+.nb-badge--sm {
+  height: calc(var(--control-h-sm) * 0.68);
+  gap: var(--space-1);
+  padding: 0 calc(var(--control-px) * 0.45);
+  font-size: var(--text-2xs);
+  border-radius: max(2px, calc(var(--radius-control) - 2px));
+}
+.nb-badge--md {
+  height: calc(var(--control-h-sm) * 0.82);
+  gap: var(--space-3);
+  padding: 0 calc(var(--control-px) * 0.6);
+  font-size: var(--text-xs);
+  border-radius: var(--radius-control);
+}
+.nb-badge--accent {
+  --nb-badge-tone: color-mix(in srgb, var(--accent-main) 65%, var(--text-main));
+  --nb-badge-tone-bg: color-mix(in srgb, var(--accent-main) 12%, transparent);
+  --nb-badge-tone-solid: var(--accent-main);
+  --nb-badge-tone-border: color-mix(in srgb, var(--accent-main) 30%, transparent);
+}
+.nb-badge--info {
+  --nb-badge-tone: color-mix(in srgb, var(--status-info) 65%, var(--text-main));
+  --nb-badge-tone-bg: color-mix(in srgb, var(--status-info) 12%, transparent);
+  --nb-badge-tone-solid: var(--status-info);
+  --nb-badge-tone-border: color-mix(in srgb, var(--status-info) 30%, transparent);
+}
+.nb-badge--success {
+  --nb-badge-tone: color-mix(in srgb, var(--status-success) 65%, var(--text-main));
+  --nb-badge-tone-bg: color-mix(in srgb, var(--status-success) 12%, transparent);
+  --nb-badge-tone-solid: var(--status-success);
+  --nb-badge-tone-border: color-mix(in srgb, var(--status-success) 30%, transparent);
+}
+.nb-badge--warning {
+  --nb-badge-tone: color-mix(in srgb, var(--status-warning) 65%, var(--text-main));
+  --nb-badge-tone-bg: color-mix(in srgb, var(--status-warning) 14%, transparent);
+  --nb-badge-tone-solid: color-mix(in srgb, var(--status-warning) 82%, black);
+  --nb-badge-tone-border: color-mix(in srgb, var(--status-warning) 35%, transparent);
+}
+.nb-badge--danger {
+  --nb-badge-tone: color-mix(in srgb, var(--status-danger) 65%, var(--text-main));
+  --nb-badge-tone-bg: color-mix(in srgb, var(--status-danger) 12%, transparent);
+  --nb-badge-tone-solid: var(--status-danger);
+  --nb-badge-tone-border: color-mix(in srgb, var(--status-danger) 30%, transparent);
+}
+.nb-badge--solid {
+  border: var(--border-w) solid color-mix(in srgb, var(--text-inverse) 16%, transparent);
+  background-color: var(--nb-badge-tone-solid);
+  color: var(--text-inverse);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+}
+.nb-badge--soft {
+  border: var(--border-w) solid var(--nb-badge-tone-border);
+  background-color: var(--nb-badge-tone-bg);
+  color: var(--nb-badge-tone);
+}
+.nb-badge--outline {
+  border: var(--border-w) solid var(--nb-badge-tone-border);
+  background-color: transparent;
+  color: var(--nb-badge-tone);
+}
+.nb-badge__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.nb-badge[hidden] { display: none; }
+
+/* 4.5 ListGroup.vue & ListRow.vue（严格保留真实 padding、14rem 主区基线、bleed 与 divider 参数） */
+.nb-list-group + .nb-list-group {
+  margin-top: var(--space-7);
+}
+.nb-list-group__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 24px;
+  margin-bottom: var(--space-2);
+}
+.nb-list-group__title {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+.nb-list-group__count {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-list-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-5);
+  padding: var(--space-5) 0;
+  border-radius: var(--radius-control);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.nb-list-row[data-bleed] {
+  margin-inline: calc(var(--space-4) * -1);
+  padding-inline: var(--space-4);
+}
+.nb-list-row[data-divider]:not(:last-child) {
+  border-bottom: var(--border-w) solid var(--divider);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.nb-list-row[data-interactive]:hover {
+  background: var(--overlay-item-active);
+}
+.nb-list-row[data-active] {
+  background: var(--accent-bg);
+}
+.nb-list-row[data-active] .nb-list-row__title {
+  color: var(--accent-text);
+  font-weight: var(--weight-medium);
+}
+.nb-list-row__main {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+}
+button.nb-list-row__main {
+  cursor: pointer;
+  outline: none;
+}
+button.nb-list-row__main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.nb-list-row[data-interactive]:has(.nb-list-row__main:focus-visible) {
+  box-shadow: inset 0 0 0 1.5px var(--focus-outline);
+}
+.nb-list-row__title {
+  min-width: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  overflow-wrap: anywhere;
+}
+.nb-list-row__side {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;
+}
+.nb-list-row__meta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 4.6 ObjectHeader.vue */
+.nb-object-header {
+  display: flex;
+  flex-direction: column;
+}
+.nb-object-header--inset {
+  padding-block: var(--space-4);
+}
+.nb-object-header--inset > * {
+  padding-inline: var(--panel-p);
+}
+.nb-object-header--inset > .nb-object-header__bar {
+  padding-inline-end: var(--space-4);
+}
+.nb-object-header__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+}
+.nb-object-header__kind {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tight);
+  color: var(--text-muted);
+  cursor: move;
+  user-select: none;
+}
+.nb-object-header__heading {
+  margin-top: var(--space-1);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  color: var(--text-main);
+}
+.nb-object-header__subheading {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-normal);
+  line-height: var(--leading-ui);
+  color: var(--text-secondary);
+}
+
+/* 4.7 CollapsibleCard.vue */
+.nb-collapsible-card {
+  min-width: 0;
+  border: var(--border-w) solid var(--border-color);
+  border-radius: var(--radius-control);
+  background: var(--bg-panel);
+}
+.nb-collapsible-card__head {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.nb-collapsible-card__trigger {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  border-radius: inherit;
+  color: var(--text-main);
+  font-size: var(--text-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+.nb-collapsible-card__trigger:hover {
+  background: var(--bg-hover);
+}
+.nb-collapsible-card__title {
+  flex-shrink: 0;
+  font-weight: var(--weight-medium);
+}
+.nb-collapsible-card__subtitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nb-collapsible-card__status {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+}
+.nb-collapsible-card[data-status="waiting"] .nb-collapsible-card__status { color: var(--status-warning); }
+.nb-collapsible-card[data-status="success"] .nb-collapsible-card__status { color: var(--status-success); }
+.nb-collapsible-card__chevron {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--text-muted);
+  transition: transform var(--motion-fast) var(--ease-layout);
+}
+.nb-collapsible-card[data-expanded="true"] .nb-collapsible-card__chevron {
+  transform: rotate(90deg);
+}
+.nb-collapsible-card__body {
+  padding: 0 8px 8px;
+  font-size: var(--text-xs);
+}
+.nb-collapsible-card[data-expanded="false"] .nb-collapsible-card__body {
+  display: none;
+}
+
+/* 4.8 DiffView.vue（内嵌在 CollapsibleCard 里的真实行内 Diff 视觉参数） */
+.nb-diff {
+  min-width: 0;
+  overflow: clip;
+  border: var(--border-w) solid var(--border-color);
+  border-radius: var(--radius-control);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+.nb-diff__bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-bottom: var(--border-w) solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+.nb-diff__label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.nb-diff__cell {
+  display: flex;
+  padding: 4px 8px;
+  color: var(--text-main);
+}
+.nb-diff__cell[data-side="left"] {
+  background: color-mix(in srgb, var(--status-danger) 8%, transparent);
+}
+.nb-diff__cell[data-side="right"] {
+  background: color-mix(in srgb, var(--status-success) 9%, transparent);
+}
+.nb-diff__prefix {
+  flex-shrink: 0;
+  width: 1.2ch;
+  margin-right: 6px;
+  font-family: var(--font-mono);
+  user-select: none;
+}
+.nb-diff__cell[data-side="left"] .nb-diff__prefix { color: var(--status-danger); }
+.nb-diff__cell[data-side="right"] .nb-diff__prefix { color: var(--status-success); }
+.nb-diff__text { min-width: 0; overflow-wrap: anywhere; }
+.nb-diff del {
+  text-decoration: line-through;
+  border-radius: 2px;
+  padding: 0 2px;
+  background: color-mix(in srgb, var(--status-danger) 24%, transparent);
+}
+.nb-diff ins {
+  text-decoration: none;
+  border-radius: 2px;
+  padding: 0 2px;
+  background: color-mix(in srgb, var(--status-success) 26%, transparent);
+}
+.nb-diff__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: var(--border-w) solid var(--divider);
+  background: var(--bg-panel);
+}
+.nb-diff__actions-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* 4.9 Input.vue + .nb-ui-control */
+.nb-ui-control {
+  height: var(--control-h-md);
+  padding-inline: var(--control-px);
+  border-radius: var(--radius-control);
+  border: var(--border-w) solid var(--control-outline);
+  background-color: var(--control-surface);
+  color: var(--text-main);
+  font-size: var(--text-sm);
+  box-shadow: var(--inset-shadow);
+  outline: none;
+  transition: border-color var(--motion-base) var(--ease-layout),
+              box-shadow var(--motion-base) var(--ease-layout),
+              background-color var(--motion-base) var(--ease-layout);
+}
+.nb-ui-control::placeholder {
+  color: var(--text-muted);
+}
+.nb-ui-control:hover:not(:focus) {
+  border-color: var(--control-outline-hover);
+}
+.nb-ui-control:focus {
+  border-color: var(--focus-outline);
+  box-shadow: var(--inset-shadow), var(--focus-ring);
+}
+
+/* 4.10 浮层与浮动窗口外框基座（styles.css + FloatingWindow.vue） */
+.nb-ui-popover-surface {
+  border: var(--border-w) solid var(--panel-outline);
+  border-radius: var(--radius-panel);
+  background-color: var(--overlay-surface);
+  box-shadow: var(--elevation-popover);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  backdrop-filter: var(--overlay-blur);
+}
+.nb-ui-dialog-surface {
+  border-radius: var(--radius-dialog);
+  background-color: var(--dialog-surface);
+  box-shadow: var(--elevation-dialog);
+}
+.nb-ui-dialog-surface--window {
+  border-radius: var(--radius-window);
+}
+
+/* ---- 5. WorkbenchShell 布局与表面（严格按 WorkbenchShell / WorkbenchSurface） - */
+.wb-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 顶栏 44px */
+.wb-topbar {
+  height: 44px;
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-5);
+  background: var(--toolbar-surface);
+  border-bottom: var(--border-w) solid var(--divider);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  backdrop-filter: var(--overlay-blur);
+  z-index: 20;
+}
+.wb-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.wb-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.wb-brand__mark {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-control);
+  background: var(--accent-main);
+  color: var(--text-inverse);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.wb-crumb-sep {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  flex-shrink: 0;
+}
+.wb-crumb {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.wb-crumb strong {
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+}
+
+.wb-topbar__center {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  justify-content: center;
+}
+
+.wb-topbar__right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.wb-theme-cycle-mobile {
+  display: none;
+}
+
+/* 工作台主体卡片区（--shell-gap: 4px） */
+.wb-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: var(--shell-gap);
+  padding: var(--shell-gap);
+  position: relative;
+  overflow: hidden;
+}
+
+/* WorkbenchSurface 卡片容器 */
+.wb-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: var(--shell-card-radius);
+  background: var(--panel-surface);
+  box-shadow: var(--shell-card-shadow);
+}
+
+/* 左侧目录栏 220px（可折叠） */
+.wb-sidebar {
+  width: 220px;
+  flex: 0 0 220px;
+  background: var(--sidebar-surface);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--shell-card-shadow), var(--glass-rim-inset);
+  transition: width var(--motion-move) var(--ease-layout),
+              flex-basis var(--motion-move) var(--ease-layout),
+              opacity var(--motion-fast) var(--ease-layout);
+}
+.wb-sidebar[data-collapsed="true"] {
+  width: 0;
+  flex-basis: 0;
+  opacity: 0;
+  pointer-events: none;
+  margin-inline-end: calc(var(--shell-gap) * -1);
+}
+
+/* WorkbenchPanelHead（32px） */
+.wb-panel-head {
+  display: flex;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-2) 0 var(--space-5);
+  border-bottom: var(--border-w) solid var(--divider);
+  user-select: none;
+}
+.wb-panel-head__title {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wb-sidebar__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5) var(--panel-p) var(--panel-p);
+}
+
+/* 中央写作区卡片 */
+.wb-editor-card {
+  flex: 1 1 auto;
+  background: var(--editor-tray-surface, var(--bg-subtle));
+  position: relative;
+}
+.wb-scene-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--panel-p);
+  background: var(--strip-surface);
+  border-bottom: var(--border-w) solid var(--divider);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+.wb-scene-banner[hidden] { display: none; }
+
+.wb-canvas-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-7) 72px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  transition: padding-right var(--motion-move) var(--ease-layout);
+}
+.wb-shell[data-companion-mode="float"] .wb-canvas-scroll {
+  padding-right: 416px;
+}
+
+/* 居中写作纸面（严格遵循 nbook 稿面令牌：全屏唯一衬线、实底宣纸） */
+.nb-manuscript {
+  width: 100%;
+  max-width: min(620px, var(--reading-measure));
+  background: var(--page-surface);
+  color: var(--page-ink);
+  border-radius: var(--radius-panel);
+  border: var(--border-w) solid var(--panel-outline);
+  box-shadow: var(--page-lift);
+  padding: 32px 40px 44px;
+}
+
+.nb-manuscript__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  margin-bottom: var(--space-6);
+  border-bottom: var(--border-w) solid var(--page-rule);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.nb-manuscript__meta-right {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.nb-manuscript__title {
+  margin: 0 0 var(--space-6);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--page-ink);
+}
+
+.nb-prose {
+  font-family: var(--font-display);
+  font-size: var(--reading-size);
+  line-height: var(--leading-reading);
+  color: var(--page-ink);
+}
+
+.nb-prose__p {
+  margin: 0 0 var(--space-5);
+  padding: var(--space-2) var(--space-4);
+  margin-inline: calc(var(--space-4) * -1);
+  border-radius: var(--radius-control);
+  border-left: 2px solid transparent;
+  text-indent: 2em;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-layout),
+              border-color var(--motion-fast) var(--ease-layout);
+}
+.nb-prose__p:hover {
+  background: color-mix(in srgb, var(--text-main) 4%, transparent);
+}
+.nb-prose__p[data-selected="true"] {
+  background: var(--accent-bg);
+  border-left-color: var(--accent-main);
+}
+.nb-prose__p[data-flash="true"] {
+  background: var(--status-success-bg);
+  border-left-color: var(--status-success);
+}
+
+.nb-manuscript__foot {
+  margin-top: var(--space-7);
+  padding-top: var(--space-4);
+  border-top: var(--border-w) solid var(--page-rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+/* ---- 6. 浮动 AI 随写搭子三态（float / dock / pet） -------------------------- */
+.ai-companion {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--text-main);
+  z-index: 40;
+}
+
+/* 态 1：float（FloatingWindow.vue + DialogSurface.vue 真实浮窗壳） */
+.ai-companion[data-mode="float"] {
+  position: fixed;
+  top: 56px;
+  right: 16px;
+  width: 384px;
+  height: min(540px, calc(100vh - 72px));
+  box-shadow: var(--elevation-dialog), var(--glass-rim-inset);
+}
+.ai-companion[data-mode="float"][data-dragging="true"] {
+  user-select: none;
+  cursor: grabbing;
+}
+
+/* 态 2：dock（右侧停靠卡片，正文自动让位 0 遮挡） */
+.ai-companion[data-mode="dock"] {
+  position: relative;
+  top: auto !important;
+  right: auto !important;
+  left: auto !important;
+  bottom: auto !important;
+  width: 384px;
+  flex: 0 0 384px;
+  height: 100%;
+  border-radius: var(--shell-card-radius);
+  border: var(--border-w) solid var(--panel-outline);
+  background-color: var(--dialog-surface);
+  box-shadow: var(--shell-card-shadow), var(--glass-rim-inset);
+}
+
+/* 态 3：pet（收起为右下角 nb-pet 精灵占位） */
+.ai-companion[data-mode="pet"] {
+  display: none;
+}
+
+.ai-companion__header-wrap {
+  border-bottom: var(--border-w) solid var(--divider);
+  flex: none;
+}
+.ai-companion__switcher {
+  padding: 0 var(--panel-p) var(--space-4);
+}
+.ai-companion__context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--panel-p);
+  background: var(--strip-surface);
+  border-bottom: var(--border-w) solid var(--divider);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  flex: none;
+}
+.ai-companion__context-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-companion__stream {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5) var(--panel-p);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.ai-msg {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ai-msg__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.ai-msg__author {
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+}
+.ai-msg__time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.ai-msg__body {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--text-main);
+}
+.ai-msg--user {
+  align-items: flex-end;
+}
+.ai-msg--user .ai-msg__bubble {
+  max-width: 88%;
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-panel);
+  background: var(--accent-bg);
+  border: var(--border-w) solid var(--border-accent);
+  color: var(--text-main);
+  font-size: var(--text-sm);
+}
+
+.ai-companion__composer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--panel-p);
+  border-top: var(--border-w) solid var(--divider);
+  background: var(--strip-surface);
+}
+.ai-companion__composer .nb-ui-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* nb-pet 宠物精灵插件扩展位（右下角收起态） */
+.nb-pet-dock {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-5) var(--space-3) var(--space-3);
+  border-radius: var(--radius-pill);
+  border: var(--border-w) solid var(--panel-outline);
+  background-color: var(--dialog-surface);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-popover), var(--glass-rim-inset);
+  cursor: pointer;
+  color: var(--text-main);
+  transition: transform var(--motion-base) var(--ease-layout), box-shadow var(--motion-base) var(--ease-layout);
+}
+.nb-pet-dock:hover {
+  transform: translateY(-2px);
+}
+.nb-pet-dock[hidden] { display: none; }
+
+.nb-pet-sprite {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-main) 14%, var(--bg-panel));
+  border: var(--border-w) solid color-mix(in srgb, var(--accent-main) 32%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  animation: nbPetFloat 3.4s ease-in-out infinite;
+}
+@keyframes nbPetFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.nb-pet-dock__info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+}
+.nb-pet-dock__name {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tight);
+  color: var(--text-main);
+}
+.nb-pet-dock__slot {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-tight);
+  color: var(--text-muted);
+}
+.nb-pet-dock__badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+}
+
+/* 轻提示状态栏（role="status"） */
+.nb-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translate(-50%, 12px);
+  padding: var(--space-3) var(--space-6);
+  border-radius: var(--radius-panel);
+  border: var(--border-w) solid var(--panel-outline);
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-size: var(--text-xs);
+  box-shadow: var(--elevation-popover);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 60;
+  transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+}
+.nb-toast[data-show="true"] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* 移动端侧栏遮罩 */
+.wb-mobile-scrim {
+  display: none;
+}
+
+/* ---- 7. 响应式适配（1080px 及 390px 窄屏 0 水平溢出） ----------------------- */
+@media (max-width: 1120px) {
+  .wb-crumb, .wb-crumb-sep { display: none; }
+}
+
+@media (max-width: 820px) {
+  .wb-topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 0 var(--space-4);
+    gap: var(--space-2);
+  }
+  .wb-topbar__center {
+    display: none;
+  }
+  .wb-theme-seg-desktop {
+    display: none;
+  }
+  .wb-theme-cycle-mobile {
+    display: inline-flex;
+  }
+  .wb-crumb, .wb-crumb-sep {
+    display: none;
+  }
+
+  .wb-sidebar {
+    position: fixed;
+    top: 48px;
+    left: 8px;
+    bottom: 8px;
+    width: 248px;
+    flex: none;
+    z-index: 50;
+    box-shadow: var(--elevation-dialog);
+  }
+  .wb-sidebar[data-collapsed="true"] {
+    transform: translateX(-110%);
+    opacity: 0;
+    pointer-events: none;
+    margin-inline-end: 0;
+  }
+  .wb-mobile-scrim[data-open="true"] {
+    display: block;
+    position: fixed;
+    inset: 44px 0 0 0;
+    background: var(--overlay-bg);
+    z-index: 48;
+  }
+
+  .wb-canvas-scroll,
+  .wb-shell[data-companion-mode="float"] .wb-canvas-scroll {
+    padding: var(--space-4) var(--space-4) 96px;
+  }
+  .nb-manuscript {
+    padding: 18px 18px 26px;
+  }
+  .nb-manuscript__title {
+    font-size: 19px;
+    margin-bottom: var(--space-4);
+  }
+  .nb-prose {
+    font-size: 15.5px;
+    line-height: 1.75;
+  }
+  .nb-manuscript__foot {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-2);
+  }
+  .nb-object-header__subheading {
+    display: none;
+  }
+  .nb-object-header--inset {
+    padding-block: var(--space-3);
+  }
+  .nb-object-header__heading {
+    font-size: var(--text-lg);
+  }
+  .ai-companion__switcher {
+    padding: 0 var(--panel-p) var(--space-3);
+  }
+  .ai-companion__stream {
+    padding: var(--space-4) var(--panel-p);
+    gap: var(--space-4);
+  }
+
+  .ai-companion[data-mode="float"],
+  .ai-companion[data-mode="dock"] {
+    position: fixed;
+    top: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    width: auto !important;
+    height: min(468px, calc(100dvh - 180px));
+    border-radius: var(--radius-window);
+    box-shadow: var(--elevation-dialog), var(--glass-rim-inset);
+  }
+
+  .nb-pet-dock {
+    right: 12px;
+    bottom: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-pet-sprite { animation: none; }
+  * { transition-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body class="nb-ui-scrollbar-thin">
+<div class="wb-shell" id="wbShell">
+  <!-- 顶栏 44px -->
+  <header class="wb-topbar">
+    <div class="wb-topbar__left">
+      <button type="button" class="nb-icon-btn nb-icon-btn--xs nb-ui-focus-ring" id="sidebarToggleBtn" title="折叠 / 展开目录栏" aria-label="折叠或展开目录栏" aria-expanded="true">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg>
+      </button>
+      <div class="wb-brand">
+        <span class="wb-brand__mark" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9l-3-1.8-3 1.8V4.5"/><path d="M3 2.5v11"/></svg>
+        </span>
+        <span>NeuroBook</span>
+      </div>
+      <span class="wb-crumb-sep">/</span>
+      <span class="wb-crumb" id="topCrumb">《星瑕》· <strong>第 1 章</strong></span>
+    </div>
+
+    <!-- 中 5 景切换（SegmentedControl variant="raised"） + "+" + "IDE" -->
+    <div class="wb-topbar__center">
+      <div class="nb-segmented nb-segmented--sm" role="radiogroup" aria-label="工作台景别切换" id="sceneSegmented" data-count="5">
+        <div class="nb-segmented__indicator" id="sceneIndicator" style="width: calc((100% - 4px) / 5); transform: translateX(0%);"></div>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-scene="writing" data-idx="0" aria-checked="true">写作</button>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-scene="world" data-idx="1" aria-checked="false">设定</button>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-scene="outline" data-idx="2" aria-checked="false">编排</button>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-scene="agent" data-idx="3" aria-checked="false">Agent</button>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-scene="roleplay" data-idx="4" aria-checked="false">扮演</button>
+      </div>
+      <button type="button" class="nb-icon-btn nb-icon-btn--xs nb-ui-focus-ring" id="addSceneBtn" title="新建自定义景" aria-label="新建自定义景">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 3.5v9M3.5 8h9"/></svg>
+      </button>
+      <button type="button" class="nb-btn nb-btn--ghost nb-btn--xs nb-ui-focus-ring" id="ideModeBtn" title="切换至多栏 IDE 布局">IDE</button>
+    </div>
+
+    <!-- 右 4 主题切换器 + AI 搭子 2 -->
+    <div class="wb-topbar__right">
+      <div class="nb-segmented nb-segmented--xs wb-theme-seg-desktop" role="radiogroup" aria-label="主题切换" id="themeSegmented" data-count="4">
+        <div class="nb-segmented__indicator" id="themeIndicator" style="width: calc((100% - 4px) / 4); transform: translateX(0%);"></div>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-theme-val="light" data-idx="0" aria-checked="true" title="纸墨昼 light">昼</button>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-theme-val="dark" data-idx="1" aria-checked="false" title="纸墨夜 dark">夜</button>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-theme-val="slate" data-idx="2" aria-checked="false" title="青岚 slate">青岚</button>
+        <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-theme-val="glass" data-idx="3" aria-checked="false" title="宣纸毛玻璃 glass">玻璃</button>
+      </div>
+      <button type="button" class="nb-btn nb-btn--subtle nb-btn--sm nb-ui-focus-ring wb-theme-cycle-mobile" id="mobileThemeBtn" title="切换主题">
+        <span id="mobileThemeLabel">纸墨昼</span>
+      </button>
+      <button type="button" class="nb-btn nb-btn--secondary nb-btn--sm nb-ui-focus-ring" id="aiToggleBtn" aria-expanded="true">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 9.4 6.1 13.3 7.5 9.4 8.9 8 12.8 6.6 8.9 2.7 7.5 6.6 6.1 8 2.2Z"/></svg>
+        <span>AI 搭子</span>
+        <span class="nb-badge nb-badge--accent nb-badge--solid nb-badge--sm" id="topTodoBadge">2</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="wb-mobile-scrim" id="mobileScrim" data-open="false"></div>
+
+  <!-- 工作台主体 -->
+  <div class="wb-body" id="wbBody">
+    <!-- 左侧目录栏 220px（严格使用 nb-ui ListGroup / ListRow / Badge） -->
+    <aside class="wb-card wb-sidebar" id="wbSidebar" data-collapsed="false" aria-label="卷章目录与关联设定">
+      <div class="wb-panel-head">
+        <h2 class="wb-panel-head__title">手稿目录</h2>
+        <button type="button" class="nb-icon-btn nb-icon-btn--xs nb-ui-focus-ring" id="sidebarCloseBtn" title="收起目录栏" aria-label="收起目录栏">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg>
+        </button>
+      </div>
+      <div class="wb-sidebar__scroll">
+        <section class="nb-list-group">
+          <header class="nb-list-group__header">
+            <h3 class="nb-list-group__title">卷一 · 晨雾微澜</h3>
+            <span class="nb-list-group__count">4</span>
+          </header>
+          <div role="list" id="chapterList">
+            <div class="nb-list-row" role="listitem" data-interactive data-bleed data-divider data-active data-chapter="1">
+              <button type="button" class="nb-list-row__main">
+                <span class="nb-list-row__title">第 1 章 好哥哥真难当</span>
+              </button>
+              <div class="nb-list-row__side">
+                <span class="nb-list-row__meta" id="sideWordCount">501 字</span>
+              </div>
+            </div>
+            <div class="nb-list-row" role="listitem" data-interactive data-bleed data-divider data-chapter="2">
+              <button type="button" class="nb-list-row__main">
+                <span class="nb-list-row__title">第 2 章 旧书巷的铁盒</span>
+              </button>
+              <div class="nb-list-row__side">
+                <span class="nb-list-row__meta">2,140 字</span>
+              </div>
+            </div>
+            <div class="nb-list-row" role="listitem" data-interactive data-bleed data-divider data-chapter="3">
+              <button type="button" class="nb-list-row__main">
+                <span class="nb-list-row__title">第 3 章 阁楼夹层</span>
+              </button>
+              <div class="nb-list-row__side">
+                <span class="nb-list-row__meta">1,890 字</span>
+              </div>
+            </div>
+            <div class="nb-list-row" role="listitem" data-interactive data-bleed data-divider data-chapter="4">
+              <button type="button" class="nb-list-row__main">
+                <span class="nb-list-row__title">第 4 章 焦边与旧伤</span>
+              </button>
+              <div class="nb-list-row__side">
+                <span class="nb-badge nb-badge--warning nb-badge--soft nb-badge--sm">草稿</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="nb-list-group">
+          <header class="nb-list-group__header">
+            <h3 class="nb-list-group__title">本章关联设定</h3>
+            <span class="nb-list-group__count" id="loreCount">3</span>
+          </header>
+          <div role="list">
+            <div class="nb-list-row" role="listitem" data-interactive data-bleed data-divider data-lore="星瑕">
+              <button type="button" class="nb-list-row__main">
+                <span class="nb-list-row__title">星瑕</span>
+              </button>
+              <div class="nb-list-row__side">
+                <span class="nb-badge nb-badge--neutral nb-badge--soft nb-badge--sm">主角</span>
+              </div>
+            </div>
+            <div class="nb-list-row" role="listitem" data-interactive data-bleed data-divider data-lore="星瑾">
+              <button type="button" class="nb-list-row__main">
+                <span class="nb-list-row__title">星瑾</span>
+              </button>
+              <div class="nb-list-row__side">
+                <span class="nb-badge nb-badge--warning nb-badge--soft nb-badge--sm" id="xingjinBadge">待更新</span>
+              </div>
+            </div>
+            <div class="nb-list-row" role="listitem" data-interactive data-bleed data-divider data-lore="旧书巷">
+              <button type="button" class="nb-list-row__main">
+                <span class="nb-list-row__title">旧书巷</span>
+              </button>
+              <div class="nb-list-row__side">
+                <span class="nb-badge nb-badge--info nb-badge--soft nb-badge--sm">地点</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- 中央写作纸面区 -->
+    <main class="wb-card wb-editor-card" id="wbEditorCard">
+      <div class="wb-scene-banner" id="sceneBanner" hidden>
+        <span id="sceneBannerText">当前预览：写作景</span>
+        <button type="button" class="nb-btn nb-btn--accent nb-btn--xs nb-ui-focus-ring" id="backToWritingBtn">返回写作景</button>
+      </div>
+      <div class="wb-canvas-scroll" id="canvasScroll">
+        <article class="nb-manuscript" aria-label="《星瑕》第 1 章正文">
+          <div class="nb-manuscript__meta">
+            <span>卷一 · 晨雾微澜</span>
+            <span>·</span>
+            <span>清晨六点半</span>
+            <span class="nb-manuscript__meta-right">
+              <span class="nb-badge nb-badge--success nb-badge--soft nb-badge--sm"><span class="nb-badge__dot"></span>已保存</span>
+              <span id="paperWordCount">501 字</span>
+            </span>
+          </div>
+          <h1 class="nb-manuscript__title" id="chapterTitle">第 1 章　好哥哥真难当</h1>
+          <div class="nb-prose" id="proseBody">
+            <p class="nb-prose__p" data-para="1">锅里的煎蛋得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，自己留了那块边缘发脆、形状歪扭的蛋白。油烟机嗡嗡响了半分钟才慢下来，清晨六点半的厨房里飘着一点糊味，混着刚热好的豆浆香气，在过道里散得很慢。</p>
+            <p class="nb-prose__p" data-para="2">「哥，今天校门口又查领结。」星瑾趿着拖鞋走进来，头发睡得翘起一撮，伸手去够桌上的酱油瓶，被星瑕用筷子背轻轻敲了下手腕。</p>
+            <p class="nb-prose__p" id="para3" data-para="3" data-selected="true">「先喝两口热的再拌。」星瑕把瓷碗往妹妹手边推了半寸，低头看表时眉头微不可察地皱了一下。距离早自习铃响只剩二十分钟，公交站牌那边多半已经排起长队，他得在送完星瑾后顺路去趟旧书巷，把上周答应林叔修补的那本线装册子取回来。</p>
+            <p class="nb-prose__p" data-para="4">星瑾咬着半块煎蛋，含糊地应了一声，视线却落在他手背那道新添的细红划痕上。「你昨天晚上又去翻储藏室了？」她问得轻，筷子尖顿在碗沿，没再夹菜。「找把改锥而已，碰着铁皮边了。」星瑕替她把歪斜的校服领结重新系平，指节擦过她微凉的颈侧，「快吃，再磨蹭可真要罚站了。」他笑得和平常一样松快，仿佛昨夜那声从阁楼夹层里传来的轻响，真的只是一只误闯的野猫。灶台上的水壶忽然发出一声短促鸣哨，白气扑在泛黄的瓷砖上。星瑾眨了眨眼，没有再追问，只把盘子里最完整的那半枚蛋黄悄悄拨回了哥哥碗里。</p>
+          </div>
+          <div class="nb-manuscript__foot">
+            <span id="proseStatusText">已选中第 3 段 · 点击任意段落切换搭子上下文</span>
+            <span>现行 nb-ui 强约束 · 稿面实底宣纸</span>
+          </div>
+        </article>
+      </div>
+    </main>
+
+    <!-- 浮动 AI 随写搭子（FloatingWindow + ObjectHeader + SegmentedControl + CollapsibleCard + DiffView + Input + Button） -->
+    <section
+      class="ai-companion nb-ui-popover-surface nb-ui-dialog-surface nb-ui-dialog-surface--window"
+      id="aiCompanion"
+      data-mode="float"
+      role="dialog"
+      aria-label="浮动 AI 随写搭子"
+    >
+      <div class="ai-companion__header-wrap">
+        <header class="nb-object-header nb-object-header--inset" id="floatDragHandle" title="按住顶部可拖拽移动浮窗">
+          <div class="nb-object-header__bar">
+            <span class="nb-object-header__kind">AI 随写搭子 · 创作对话窗</span>
+            <button type="button" class="nb-icon-btn nb-icon-btn--xs nb-ui-focus-ring" id="dockModeBtn" title="停靠右侧边栏（正文 0 遮挡）" aria-label="停靠右侧边栏" aria-pressed="false">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M10 2.5v11"/></svg>
+            </button>
+            <button type="button" class="nb-icon-btn nb-icon-btn--xs nb-ui-focus-ring" id="petModeBtn" title="收起为右下角 nb-pet 精灵占位" aria-label="收起为精灵">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 11h9"/><path d="M8 3.5v5M5.5 6.5 8 9l2.5-2.5"/></svg>
+            </button>
+          </div>
+          <div class="nb-object-header__heading" id="companionHeading">星璃 · 主伴写</div>
+          <div class="nb-object-header__subheading" id="companionSubheading">手写模式随行调研、设定查证与润色建议</div>
+        </header>
+
+        <!-- SegmentedControl variant="raised" fullWidth 切换三角色 -->
+        <div class="ai-companion__switcher">
+          <div class="nb-segmented nb-segmented--sm nb-segmented--full" role="radiogroup" aria-label="选择 AI 搭子角色" id="botSegmented" data-count="3">
+            <div class="nb-segmented__indicator" id="botIndicator" style="width: calc((100% - 4px) / 3); transform: translateX(0%);"></div>
+            <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-bot="xingli" data-idx="0" aria-checked="true">
+              <span>星璃</span>
+              <span class="nb-segmented__dot" id="dotXingli"></span>
+            </button>
+            <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-bot="moheng" data-idx="1" aria-checked="false">
+              <span>墨衡</span>
+              <span class="nb-segmented__dot" id="dotMoheng"></span>
+            </button>
+            <button type="button" role="radio" class="nb-segmented__item nb-ui-focus-ring-inset" data-bot="tuiyan" data-idx="2" aria-checked="false">
+              <span>推演师</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 上下文绑定窄条 -->
+      <div class="ai-companion__context">
+        <span class="ai-companion__context-text" id="contextText">上下文：第 1 章 · 第 3 段</span>
+        <button type="button" class="nb-btn nb-btn--accent nb-btn--xs nb-ui-focus-ring" id="contextBindBtn">取消绑定</button>
+      </div>
+
+      <!-- 对话流与 CollapsibleCard 建议区 -->
+      <div class="ai-companion__stream" id="companionStream" aria-live="polite"></div>
+
+      <!-- 底部输入区（nb-ui Input + Button primary） -->
+      <form class="ai-companion__composer" id="composerForm">
+        <input
+          type="text"
+          class="nb-ui-control"
+          id="composerInput"
+          placeholder="问星璃润色建议，或输入 @墨衡 查设定…"
+          autocomplete="off"
+        />
+        <button type="submit" class="nb-btn nb-btn--primary nb-btn--md nb-ui-focus-ring" id="sendBtn">发送</button>
+      </form>
+    </section>
+  </div>
+
+  <!-- 收起态：右下角 nb-pet 宠物精灵插件扩展位 -->
+  <button type="button" class="nb-pet-dock nb-ui-focus-ring" id="petDockBtn" hidden aria-label="展开 AI 随写搭子（nb-pet 精灵位）">
+    <span class="nb-pet-sprite" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+        <circle cx="12" cy="12" r="9.5" fill="var(--accent-main)" opacity="0.16"/>
+        <path d="M12 4.5C8.4 4.5 6 7.1 6 10.6c0 2.6 1.4 4.5 3.1 5.4l-.6 2.8 2.8-1.4c.23.04.46.06.7.06 3.6 0 6-2.6 6-6.86C18 7.1 15.6 4.5 12 4.5Z" fill="var(--accent-main)"/>
+        <circle cx="9.8" cy="10.4" r="1.15" fill="var(--text-inverse)"/>
+        <circle cx="14.2" cy="10.4" r="1.15" fill="var(--text-inverse)"/>
+        <path d="M10.3 13.1c.55.55 2.85.55 3.4 0" stroke="var(--text-inverse)" stroke-width="1.3" stroke-linecap="round"/>
+        <path d="M17.5 4.2l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7.7-1.6Z" fill="var(--status-warning)"/>
+      </svg>
+      <span class="nb-badge nb-badge--danger nb-badge--solid nb-badge--sm nb-pet-dock__badge" id="petTodoBadge">2</span>
+    </span>
+    <span class="nb-pet-dock__info">
+      <span class="nb-pet-dock__name">星璃 · 随写精灵</span>
+      <span class="nb-pet-dock__slot">nb-pet extension</span>
+    </span>
+  </button>
+
+  <div class="nb-toast" id="nbToast" role="status" aria-live="polite" data-show="false"></div>
+</div>
+
+<script>
+(() => {
+  const VALID_THEMES = ['light', 'dark', 'slate', 'glass'];
+  const THEME_LABELS = { light: '纸墨昼', dark: '纸墨夜', slate: '青岚', glass: '毛玻璃' };
+
+  const ORIGINAL_P3 = '「先喝两口热的再拌。」星瑕把瓷碗往妹妹手边推了半寸，低头看表时眉头微不可察地皱了一下。距离早自习铃响只剩二十分钟，公交站牌那边多半已经排起长队，他得在送完星瑾后顺路去趟旧书巷，把上周答应林叔修补的那本线装册子取回来。';
+  const REVISED_P3 = '「先喝两口热的再拌。」星瑕把瓷碗往她手边推了半寸，抬腕瞥了眼表，眉心极轻地压了一下。离早自习只剩二十分钟，站牌前多半已经排满人；送完星瑾，他还得绕去旧书巷，把答应林叔修好的线装册子取回来。';
+
+  const BOT_META = {
+    xingli: {
+      heading: '星璃 · 主伴写',
+      sub: '手写模式随行调研、设定查证与润色建议',
+      author: '星璃',
+      tag: '主伴写',
+      placeholder: '问星璃润色建议，或输入 @墨衡 查设定…',
+    },
+    moheng: {
+      heading: '墨衡 · 设定考据',
+      sub: '世界书一致性核对与设定变更审批',
+      author: '墨衡',
+      tag: '设定考据',
+      placeholder: '让墨衡核对人物、地点或时间线设定…',
+    },
+    tuiyan: {
+      heading: '推演师 · 伏笔推演',
+      sub: '章节张力检查与跨章伏笔回收追踪',
+      author: '推演师',
+      tag: '伏笔推演',
+      placeholder: '让推演师评估本章伏笔钩子与后续走势…',
+    },
+  };
+
+  const SCENE_NAMES = {
+    writing: '写作景',
+    world: '设定景 · 《星瑕》世界书',
+    outline: '编排景 · 卷一节拍板',
+    agent: 'Agent 景 · 多角色协同台',
+    roleplay: '扮演景 · 人物对戏沙盒',
+  };
+
+  const CHAPTER_DATA = {
+    '1': { title: '第 1 章　好哥哥真难当', crumb: '第 1 章' },
+    '2': { title: '第 2 章　旧书巷的铁盒', crumb: '第 2 章' },
+    '3': { title: '第 3 章　阁楼夹层', crumb: '第 3 章' },
+    '4': { title: '第 4 章　焦边与旧伤', crumb: '第 4 章' },
+  };
+
+  const state = {
+    theme: 'light',
+    scene: 'writing',
+    activeChapter: '1',
+    sidebarCollapsed: false,
+    mode: 'float', // 'float' | 'dock' | 'pet'
+    activeBot: 'xingli',
+    boundPara: 3,
+    rewriteApplied: false,
+    diffStatus: 'pending', // 'pending' | 'approved' | 'dismissed'
+    foreshadowSaved: false,
+    cardExpanded: {
+      rewrite: true,
+      diff: false,
+      foreshadow: true,
+    },
+    extraMessages: {
+      xingli: [],
+      moheng: [],
+      tuiyan: [],
+    },
+  };
+
+  const els = {
+    html: document.documentElement,
+    sidebar: document.getElementById('wbSidebar'),
+    sidebarToggleBtn: document.getElementById('sidebarToggleBtn'),
+    sidebarCloseBtn: document.getElementById('sidebarCloseBtn'),
+    mobileScrim: document.getElementById('mobileScrim'),
+    topCrumb: document.getElementById('topCrumb'),
+    sceneSegmented: document.getElementById('sceneSegmented'),
+    sceneIndicator: document.getElementById('sceneIndicator'),
+    sceneBanner: document.getElementById('sceneBanner'),
+    sceneBannerText: document.getElementById('sceneBannerText'),
+    backToWritingBtn: document.getElementById('backToWritingBtn'),
+    addSceneBtn: document.getElementById('addSceneBtn'),
+    ideModeBtn: document.getElementById('ideModeBtn'),
+    themeSegmented: document.getElementById('themeSegmented'),
+    themeIndicator: document.getElementById('themeIndicator'),
+    mobileThemeBtn: document.getElementById('mobileThemeBtn'),
+    mobileThemeLabel: document.getElementById('mobileThemeLabel'),
+    aiToggleBtn: document.getElementById('aiToggleBtn'),
+    topTodoBadge: document.getElementById('topTodoBadge'),
+    petTodoBadge: document.getElementById('petTodoBadge'),
+    chapterList: document.getElementById('chapterList'),
+    chapterTitle: document.getElementById('chapterTitle'),
+    proseBody: document.getElementById('proseBody'),
+    para3: document.getElementById('para3'),
+    paperWordCount: document.getElementById('paperWordCount'),
+    sideWordCount: document.getElementById('sideWordCount'),
+    proseStatusText: document.getElementById('proseStatusText'),
+    xingjinBadge: document.getElementById('xingjinBadge'),
+    aiCompanion: document.getElementById('aiCompanion'),
+    floatDragHandle: document.getElementById('floatDragHandle'),
+    dockModeBtn: document.getElementById('dockModeBtn'),
+    petModeBtn: document.getElementById('petModeBtn'),
+    petDockBtn: document.getElementById('petDockBtn'),
+    companionHeading: document.getElementById('companionHeading'),
+    companionSubheading: document.getElementById('companionSubheading'),
+    botSegmented: document.getElementById('botSegmented'),
+    botIndicator: document.getElementById('botIndicator'),
+    dotXingli: document.getElementById('dotXingli'),
+    dotMoheng: document.getElementById('dotMoheng'),
+    contextText: document.getElementById('contextText'),
+    contextBindBtn: document.getElementById('contextBindBtn'),
+    companionStream: document.getElementById('companionStream'),
+    composerForm: document.getElementById('composerForm'),
+    composerInput: document.getElementById('composerInput'),
+    nbToast: document.getElementById('nbToast'),
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    els.nbToast.textContent = msg;
+    els.nbToast.dataset.show = 'true';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { els.nbToast.dataset.show = 'false'; }, 2000);
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+
+  /* ---- 主题切换（支持 4 主题 + URL + postMessage + data-theme 兼容） ---- */
+  function setTheme(rawTheme) {
+    const t = VALID_THEMES.includes(rawTheme) ? rawTheme : 'light';
+    state.theme = t;
+    const appearance = t === 'dark' ? 'dark' : 'light';
+    els.html.setAttribute('data-exp-theme', t);
+    els.html.setAttribute('data-nb-appearance', appearance);
+    if (els.html.getAttribute('data-theme') !== appearance) {
+      els.html.setAttribute('data-theme', appearance);
+    }
+
+    const idx = VALID_THEMES.indexOf(t);
+    els.themeIndicator.style.transform = `translateX(${idx * 100}%)`;
+    els.themeSegmented.querySelectorAll('[role="radio"]').forEach((btn) => {
+      btn.setAttribute('aria-checked', String(btn.dataset.themeVal === t));
+    });
+    els.mobileThemeLabel.textContent = THEME_LABELS[t];
+  }
+  window.setTheme = setTheme;
+
+  // 监听跨 iframe 统一主题切换协议
+  window.addEventListener('message', (e) => {
+    if (!e.data || typeof e.data !== 'object') return;
+    if (e.data.type === 'nbdev-exp-theme' && typeof e.data.theme === 'string') {
+      setTheme(e.data.theme);
+    } else if (e.data.type === 'nbdev-theme' && (e.data.theme === 'dark' || e.data.theme === 'light')) {
+      setTheme(e.data.theme);
+    }
+  });
+
+  // 兼容 nbdev 暗色同步（外部直接修改 html[data-theme]）
+  const themeObserver = new MutationObserver(() => {
+    const dt = els.html.getAttribute('data-theme');
+    if (dt === 'dark' && state.theme !== 'dark') {
+      setTheme('dark');
+    } else if (dt === 'light' && state.theme === 'dark') {
+      setTheme('light');
+    }
+  });
+  themeObserver.observe(els.html, { attributes: true, attributeFilter: ['data-theme'] });
+
+  /* ---- 三态切换（float / dock / pet） ---- */
+  function setMode(nextMode) {
+    state.mode = nextMode;
+    document.getElementById('wbShell').dataset.companionMode = nextMode;
+    els.aiCompanion.dataset.mode = nextMode;
+    els.petDockBtn.hidden = nextMode !== 'pet';
+    els.dockModeBtn.setAttribute('aria-pressed', String(nextMode === 'dock'));
+    els.dockModeBtn.title = nextMode === 'dock' ? '恢复自由浮窗' : '停靠右侧边栏（正文 0 遮挡）';
+    els.aiToggleBtn.setAttribute('aria-expanded', String(nextMode !== 'pet'));
+    if (nextMode === 'float') {
+      els.aiCompanion.style.left = '';
+      els.aiCompanion.style.top = '';
+      els.aiCompanion.style.right = '';
+    }
+  }
+  window.setCompanionMode = setMode;
+
+  function setSidebarCollapsed(collapsed) {
+    state.sidebarCollapsed = collapsed;
+    els.sidebar.dataset.collapsed = String(collapsed);
+    els.sidebarToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    const isMobile = window.innerWidth <= 820;
+    els.mobileScrim.dataset.open = String(isMobile && !collapsed);
+  }
+
+  function updateWordCount() {
+    const count = els.proseBody.textContent.replace(/\s+/g, '').length;
+    els.paperWordCount.textContent = `${count} 字`;
+    els.sideWordCount.textContent = `${count} 字`;
+  }
+
+  function updatePendingBadges() {
+    const xingliPending = state.rewriteApplied ? 0 : 1;
+    const mohengPending = state.diffStatus === 'pending' ? 1 : 0;
+    const total = xingliPending + mohengPending;
+
+    els.dotXingli.hidden = xingliPending === 0;
+    els.dotMoheng.hidden = mohengPending === 0;
+
+    if (total > 0) {
+      els.topTodoBadge.hidden = false;
+      els.topTodoBadge.textContent = String(total);
+      els.petTodoBadge.hidden = false;
+      els.petTodoBadge.textContent = String(total);
+    } else {
+      els.topTodoBadge.hidden = true;
+      els.petTodoBadge.hidden = true;
+    }
+
+    if (state.diffStatus === 'approved') {
+      els.xingjinBadge.className = 'nb-badge nb-badge--success nb-badge--soft nb-badge--sm';
+      els.xingjinBadge.textContent = '已同步';
+    } else if (state.diffStatus === 'dismissed') {
+      els.xingjinBadge.className = 'nb-badge nb-badge--neutral nb-badge--soft nb-badge--sm';
+      els.xingjinBadge.textContent = '已忽略';
+    } else {
+      els.xingjinBadge.className = 'nb-badge nb-badge--warning nb-badge--soft nb-badge--sm';
+      els.xingjinBadge.textContent = '待更新';
+    }
+  }
+
+  function updateContextStrip() {
+    document.querySelectorAll('.nb-prose__p').forEach((p) => {
+      p.dataset.selected = String(Number(p.dataset.para) === state.boundPara);
+    });
+    if (state.boundPara !== null) {
+      els.contextText.textContent = `上下文：第 1 章 · 第 ${state.boundPara} 段`;
+      els.contextBindBtn.textContent = '取消绑定';
+      els.proseStatusText.textContent = `已选中第 ${state.boundPara} 段 · 点击任意段落切换搭子上下文`;
+    } else {
+      els.contextText.textContent = '上下文：全章概览（未绑定段落）';
+      els.contextBindBtn.textContent = '绑定第 3 段';
+      els.proseStatusText.textContent = '全章模式 · 点击任意段落可重新绑定上下文';
+    }
+  }
+
+  function statusIconSvg(status) {
+    if (status === 'success') {
+      return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.8"/></svg>';
+    }
+    if (status === 'waiting') {
+      return '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M6.5 5.8v4.4M9.5 5.8v4.4"/></svg>';
+    }
+    return '';
+  }
+
+  function chevronSvg() {
+    return '<svg class="nb-collapsible-card__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5"/></svg>';
+  }
+
+  function renderRewriteCard() {
+    const status = state.rewriteApplied ? 'success' : 'waiting';
+    const expanded = state.cardExpanded.rewrite;
+    const actions = state.rewriteApplied
+      ? `<span class="nb-badge nb-badge--success nb-badge--soft nb-badge--sm">已替换第 3 段</span>
+         <button type="button" class="nb-btn nb-btn--ghost nb-btn--xs nb-ui-focus-ring" data-action="undo-rewrite">撤回原句</button>`
+      : `<button type="button" class="nb-btn nb-btn--primary nb-btn--xs nb-ui-focus-ring" data-action="apply-rewrite">一键替换正文</button>
+         <button type="button" class="nb-btn nb-btn--secondary nb-btn--xs nb-ui-focus-ring" data-action="copy-rewrite">复制建议</button>`;
+
+    return `
+      <div class="nb-collapsible-card" data-card="rewrite" data-status="${status}" data-expanded="${expanded}">
+        <div class="nb-collapsible-card__head">
+          <button type="button" class="nb-collapsible-card__trigger nb-ui-focus-ring-inset" data-toggle-card="rewrite" aria-expanded="${expanded}">
+            <span class="nb-collapsible-card__title">A/B 改写对比</span>
+            <span class="nb-collapsible-card__subtitle">第 3 段 · -12 字</span>
+            <span class="nb-collapsible-card__status" aria-hidden="true">${statusIconSvg(status)}</span>
+            ${chevronSvg()}
+          </button>
+        </div>
+        <div class="nb-collapsible-card__body">
+          <div class="nb-diff">
+            <div class="nb-diff__bar">
+              <span class="nb-diff__label">收紧清晨赶车节奏</span>
+              <span class="nb-badge nb-badge--accent nb-badge--soft nb-badge--sm">伴写建议</span>
+            </div>
+            <div class="nb-diff__cell" data-side="left">
+              <span class="nb-diff__prefix">−</span>
+              <span class="nb-diff__text"><del>低头看表时眉头微不可察地皱了一下</del>。距离早自习铃响只剩二十分钟，<del>公交站牌那边多半已经排起长队</del>……</span>
+            </div>
+            <div class="nb-diff__cell" data-side="right">
+              <span class="nb-diff__prefix">+</span>
+              <span class="nb-diff__text"><ins>抬腕瞥了眼表，眉心极轻地压了一下</ins>。离早自习只剩二十分钟，<ins>站牌前多半已经排满人</ins>……</span>
+            </div>
+            <div class="nb-diff__actions">
+              <div class="nb-diff__actions-left">${actions}</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderLoreDiffCard(forceOpen = false) {
+    const status = state.diffStatus === 'approved' ? 'success' : state.diffStatus === 'pending' ? 'waiting' : 'neutral';
+    const expanded = forceOpen ? true : state.cardExpanded.diff;
+    let actions = '';
+    if (state.diffStatus === 'approved') {
+      actions = `<span class="nb-badge nb-badge--success nb-badge--soft nb-badge--sm">已批准写入世界书</span>`;
+    } else if (state.diffStatus === 'dismissed') {
+      actions = `<span class="nb-badge nb-badge--neutral nb-badge--soft nb-badge--sm">已忽略此条建议</span>`;
+    } else {
+      actions = `
+        <button type="button" class="nb-btn nb-btn--primary nb-btn--xs nb-ui-focus-ring" data-action="approve-diff">一键批准</button>
+        <button type="button" class="nb-btn nb-btn--ghost nb-btn--xs nb-ui-focus-ring" data-action="dismiss-diff">忽略</button>`;
+    }
+
+    return `
+      <div class="nb-collapsible-card" data-card="diff" data-status="${status}" data-expanded="${expanded}">
+        <div class="nb-collapsible-card__head">
+          <button type="button" class="nb-collapsible-card__trigger nb-ui-focus-ring-inset" data-toggle-card="diff" aria-expanded="${expanded}">
+            <span class="nb-collapsible-card__title">待审批设定 Diff</span>
+            <span class="nb-collapsible-card__subtitle">星瑾 / 饮食习惯</span>
+            <span class="nb-collapsible-card__status" aria-hidden="true">${statusIconSvg(status)}</span>
+            ${chevronSvg()}
+          </button>
+        </div>
+        <div class="nb-collapsible-card__body">
+          <div class="nb-diff">
+            <div class="nb-diff__bar">
+              <span class="nb-diff__label">墨衡 · 设定考据</span>
+              <span class="nb-badge nb-badge--info nb-badge--soft nb-badge--sm">世界书</span>
+            </div>
+            <div class="nb-diff__cell" data-side="left">
+              <span class="nb-diff__prefix">−</span>
+              <span class="nb-diff__text">早餐习惯未记录，无明确偏食条目</span>
+            </div>
+            <div class="nb-diff__cell" data-side="right">
+              <span class="nb-diff__prefix">+</span>
+              <span class="nb-diff__text">不吃焦边煎蛋；星瑕常先切掉焦圈，星瑾则会把完整蛋黄拨回哥哥碗里</span>
+            </div>
+            <div class="nb-diff__actions">
+              <div class="nb-diff__actions-left">${actions}</div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderForeshadowCard() {
+    const status = state.foreshadowSaved ? 'success' : 'neutral';
+    const expanded = state.cardExpanded.foreshadow;
+    const action = state.foreshadowSaved
+      ? `<span class="nb-badge nb-badge--success nb-badge--soft nb-badge--sm">已记入第 4 章备忘</span>`
+      : `<button type="button" class="nb-btn nb-btn--primary nb-btn--xs nb-ui-focus-ring" data-action="save-foreshadow">记入本章备忘</button>`;
+
+    return `
+      <div class="nb-collapsible-card" data-card="foreshadow" data-status="${status}" data-expanded="${expanded}">
+        <div class="nb-collapsible-card__head">
+          <button type="button" class="nb-collapsible-card__trigger nb-ui-focus-ring-inset" data-toggle-card="foreshadow" aria-expanded="${expanded}">
+            <span class="nb-collapsible-card__title">伏笔回收提醒</span>
+            <span class="nb-collapsible-card__subtitle">第 1 章 ↔ 第 4 章</span>
+            <span class="nb-collapsible-card__status" aria-hidden="true">${statusIconSvg(status)}</span>
+            ${chevronSvg()}
+          </button>
+        </div>
+        <div class="nb-collapsible-card__body">
+          <p class="ai-msg__body" style="font-size: var(--text-xs); margin-bottom: var(--space-4);">
+            第 4 段「手背细红划痕」与「阁楼夹层轻响」形成双线呼应。建议在<strong>第 4 章《焦边与旧伤》</strong>揭示林叔线装册子里的夹层图谱。
+          </p>
+          <div>${action}</div>
+        </div>
+      </div>`;
+  }
+
+  function renderExtraMessages(botKey) {
+    return state.extraMessages[botKey].map((m) => {
+      if (m.role === 'user') {
+        return `<div class="ai-msg ai-msg--user"><div class="ai-msg__bubble">${escapeHtml(m.text)}</div></div>`;
+      }
+      return `
+        <div class="ai-msg">
+          <div class="ai-msg__meta">
+            <span class="ai-msg__author">${escapeHtml(m.author)}</span>
+            <span class="nb-badge nb-badge--neutral nb-badge--soft nb-badge--sm">${escapeHtml(m.tag)}</span>
+            <span class="ai-msg__time">刚刚</span>
+          </div>
+          <p class="ai-msg__body">${escapeHtml(m.text)}</p>
+        </div>`;
+    }).join('');
+  }
+
+  function renderStream() {
+    let html = '';
+    if (state.activeBot === 'xingli') {
+      html += `
+        <div class="ai-msg">
+          <div class="ai-msg__meta">
+            <span class="ai-msg__author">星璃</span>
+            <span class="nb-badge nb-badge--accent nb-badge--soft nb-badge--sm">主伴写</span>
+            <span class="ai-msg__time">06:34</span>
+          </div>
+          <p class="ai-msg__body">第 3 段把「看表」动作收短后，清晨赶车的紧迫感更利落；墨衡也提炼出一条设定待你拍板：</p>
+        </div>
+        ${renderRewriteCard()}
+        ${renderLoreDiffCard()}
+        ${renderExtraMessages('xingli')}
+      `;
+    } else if (state.activeBot === 'moheng') {
+      html += `
+        <div class="ai-msg">
+          <div class="ai-msg__meta">
+            <span class="ai-msg__author">墨衡</span>
+            <span class="nb-badge nb-badge--info nb-badge--soft nb-badge--sm">设定考据</span>
+            <span class="ai-msg__time">06:35</span>
+          </div>
+          <p class="ai-msg__body">从第 1 段「切焦边」与第 4 段「拨回蛋黄」抽取出一条兄妹互动细节，建议同步写入世界书：</p>
+        </div>
+        ${renderLoreDiffCard(true)}
+        ${renderExtraMessages('moheng')}
+      `;
+    } else {
+      html += `
+        <div class="ai-msg">
+          <div class="ai-msg__meta">
+            <span class="ai-msg__author">推演师</span>
+            <span class="nb-badge nb-badge--warning nb-badge--soft nb-badge--sm">伏笔推演</span>
+            <span class="ai-msg__time">06:36</span>
+          </div>
+          <p class="ai-msg__body">本章清晨日常很稳，同时已埋下「划痕」与「阁楼轻响」两处钩子，适合在后文集中回收。</p>
+        </div>
+        ${renderForeshadowCard()}
+        ${renderExtraMessages('tuiyan')}
+      `;
+    }
+    els.companionStream.innerHTML = html;
+  }
+
+  function setBot(botKey) {
+    state.activeBot = botKey;
+    const meta = BOT_META[botKey];
+    els.companionHeading.textContent = meta.heading;
+    els.companionSubheading.textContent = meta.sub;
+    els.composerInput.placeholder = meta.placeholder;
+
+    const order = ['xingli', 'moheng', 'tuiyan'];
+    const idx = order.indexOf(botKey);
+    els.botIndicator.style.transform = `translateX(${idx * 100}%)`;
+    els.botSegmented.querySelectorAll('[role="radio"]').forEach((btn) => {
+      btn.setAttribute('aria-checked', String(btn.dataset.bot === botKey));
+    });
+    renderStream();
+  }
+
+  /* ---- 事件绑定 ---- */
+  // 5 景切换
+  els.sceneSegmented.addEventListener('click', (e) => {
+    const btn = e.target.closest('[role="radio"]');
+    if (!btn) return;
+    const scene = btn.dataset.scene;
+    const idx = Number(btn.dataset.idx);
+    state.scene = scene;
+    els.sceneIndicator.style.transform = `translateX(${idx * 100}%)`;
+    els.sceneSegmented.querySelectorAll('[role="radio"]').forEach((b) => {
+      b.setAttribute('aria-checked', String(b === btn));
+    });
+    if (scene === 'writing') {
+      els.sceneBanner.hidden = true;
+    } else {
+      els.sceneBanner.hidden = false;
+      els.sceneBannerText.textContent = `已切换至：${SCENE_NAMES[scene]}（对照画布保持正文可读）`;
+    }
+  });
+
+  els.backToWritingBtn.addEventListener('click', () => {
+    els.sceneSegmented.querySelector('[data-scene="writing"]').click();
+  });
+
+  els.addSceneBtn.addEventListener('click', () => showToast('新建自定义景：已打开模板选择'));
+  els.ideModeBtn.addEventListener('click', () => showToast('已切换到 IDE 多栏工作台预设'));
+
+  // 4 主题切换
+  els.themeSegmented.addEventListener('click', (e) => {
+    const btn = e.target.closest('[role="radio"]');
+    if (!btn) return;
+    setTheme(btn.dataset.themeVal);
+  });
+
+  els.mobileThemeBtn.addEventListener('click', () => {
+    const nextIdx = (VALID_THEMES.indexOf(state.theme) + 1) % VALID_THEMES.length;
+    setTheme(VALID_THEMES[nextIdx]);
+  });
+
+  // 侧栏折叠
+  els.sidebarToggleBtn.addEventListener('click', () => setSidebarCollapsed(!state.sidebarCollapsed));
+  els.sidebarCloseBtn.addEventListener('click', () => setSidebarCollapsed(true));
+  els.mobileScrim.addEventListener('click', () => setSidebarCollapsed(true));
+
+  // 章节目录切换高亮
+  els.chapterList.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-chapter]');
+    if (!row) return;
+    const ch = row.dataset.chapter;
+    state.activeChapter = ch;
+    els.chapterList.querySelectorAll('[data-chapter]').forEach((item) => {
+      if (item === row) item.setAttribute('data-active', '');
+      else item.removeAttribute('data-active');
+    });
+    const info = CHAPTER_DATA[ch];
+    els.topCrumb.innerHTML = `《星瑕》· <strong>${info.crumb}</strong>`;
+    els.chapterTitle.textContent = info.title;
+    if (ch !== '1') {
+      showToast(`已选中${info.title}（正文保留第 1 章对照样本）`);
+    }
+    if (window.innerWidth <= 820) setSidebarCollapsed(true);
+  });
+
+  // 正文段落点击选中
+  els.proseBody.addEventListener('click', (e) => {
+    const p = e.target.closest('.nb-prose__p');
+    if (!p) return;
+    state.boundPara = Number(p.dataset.para);
+    updateContextStrip();
+  });
+
+  els.contextBindBtn.addEventListener('click', () => {
+    state.boundPara = state.boundPara === null ? 3 : null;
+    updateContextStrip();
+  });
+
+  // 三态控制（遵循 ui-development 规范：空间切换已有直接视觉反馈，不额外弹遮挡正文的 Toast）
+  els.dockModeBtn.addEventListener('click', () => {
+    setMode(state.mode === 'dock' ? 'float' : 'dock');
+  });
+
+  els.petModeBtn.addEventListener('click', () => {
+    setMode('pet');
+  });
+
+  els.petDockBtn.addEventListener('click', () => setMode('float'));
+
+  els.aiToggleBtn.addEventListener('click', () => {
+    setMode(state.mode === 'pet' ? 'float' : 'pet');
+  });
+
+  // Bot 角色切换
+  els.botSegmented.addEventListener('click', (e) => {
+    const btn = e.target.closest('[role="radio"]');
+    if (!btn) return;
+    setBot(btn.dataset.bot);
+  });
+
+  // 对话流与 CollapsibleCard 交互
+  els.companionStream.addEventListener('click', (e) => {
+    const toggle = e.target.closest('[data-toggle-card]');
+    if (toggle) {
+      const key = toggle.dataset.toggleCard;
+      state.cardExpanded[key] = !state.cardExpanded[key];
+      renderStream();
+      return;
+    }
+
+    const actionBtn = e.target.closest('[data-action]');
+    if (!actionBtn) return;
+    const action = actionBtn.dataset.action;
+
+    if (action === 'apply-rewrite') {
+      state.rewriteApplied = true;
+      els.para3.textContent = REVISED_P3;
+      els.para3.dataset.flash = 'true';
+      setTimeout(() => { els.para3.dataset.flash = 'false'; }, 1200);
+      updateWordCount();
+      updatePendingBadges();
+      renderStream();
+      showToast('已将第 3 段替换为星璃改写稿');
+    } else if (action === 'undo-rewrite') {
+      state.rewriteApplied = false;
+      els.para3.textContent = ORIGINAL_P3;
+      updateWordCount();
+      updatePendingBadges();
+      renderStream();
+      showToast('已撤回第 3 段原句');
+    } else if (action === 'copy-rewrite') {
+      if (navigator.clipboard) navigator.clipboard.writeText(REVISED_P3).catch(() => {});
+      showToast('已复制星璃改写建议');
+    } else if (action === 'approve-diff') {
+      state.diffStatus = 'approved';
+      updatePendingBadges();
+      renderStream();
+      showToast('已批准写入《星瑕》世界书 · 星瑾');
+    } else if (action === 'dismiss-diff') {
+      state.diffStatus = 'dismissed';
+      updatePendingBadges();
+      renderStream();
+      showToast('已忽略此条设定变更');
+    } else if (action === 'save-foreshadow') {
+      state.foreshadowSaved = true;
+      renderStream();
+      showToast('已记入第 4 章伏笔备忘');
+    }
+  });
+
+  // 发送消息与模拟回复
+  els.composerForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const raw = els.composerInput.value.trim();
+    if (!raw) return;
+
+    let targetBot = state.activeBot;
+    if (raw.startsWith('@墨衡')) targetBot = 'moheng';
+    else if (raw.startsWith('@推演师')) targetBot = 'tuiyan';
+    else if (raw.startsWith('@星璃')) targetBot = 'xingli';
+    if (targetBot !== state.activeBot) setBot(targetBot);
+
+    state.extraMessages[targetBot].push({ role: 'user', text: raw });
+    els.composerInput.value = '';
+    renderStream();
+    els.companionStream.scrollTop = els.companionStream.scrollHeight;
+
+    const meta = BOT_META[targetBot];
+    setTimeout(() => {
+      let reply = '收到。按《星瑕》当前的克制节奏，这段可以让星瑕递碗时多一拍短停，既不打破清晨烟火气，又能把心事埋得更自然。';
+      if (targetBot === 'moheng') {
+        reply = '已核对世界书时间线：清晨 6:30 距早自习 20 分钟，旧书巷在学校东侧两站路，与第 2 章林叔开门时间一致，无冲突。';
+      } else if (targetBot === 'tuiyan') {
+        reply = `收到「${raw.slice(0, 14)}」。建议在出门前让星瑾多瞥一眼玄关工具箱，把阁楼秘密的张力提前半步。`;
+      }
+      state.extraMessages[targetBot].push({ role: 'ai', author: meta.author, tag: meta.tag, text: reply });
+      renderStream();
+      els.companionStream.scrollTop = els.companionStream.scrollHeight;
+    }, 180);
+  });
+
+  // 浮窗真实拖拽（float 态，桌面端）
+  let drag = null;
+  els.floatDragHandle.addEventListener('pointerdown', (e) => {
+    if (state.mode !== 'float' || e.target.closest('button') || window.innerWidth <= 820) return;
+    const rect = els.aiCompanion.getBoundingClientRect();
+    drag = {
+      pointerId: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+    els.aiCompanion.style.left = `${rect.left}px`;
+    els.aiCompanion.style.top = `${rect.top}px`;
+    els.aiCompanion.style.right = 'auto';
+    els.aiCompanion.dataset.dragging = 'true';
+    els.floatDragHandle.setPointerCapture(e.pointerId);
+  });
+
+  els.floatDragHandle.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const maxLeft = Math.max(8, window.innerWidth - drag.width - 8);
+    const maxTop = Math.max(50, window.innerHeight - drag.height - 8);
+    const left = Math.min(maxLeft, Math.max(8, e.clientX - drag.offsetX));
+    const top = Math.min(maxTop, Math.max(50, e.clientY - drag.offsetY));
+    els.aiCompanion.style.left = `${Math.round(left)}px`;
+    els.aiCompanion.style.top = `${Math.round(top)}px`;
+  });
+
+  function stopDrag() {
+    if (!drag) return;
+    els.aiCompanion.dataset.dragging = 'false';
+    drag = null;
+  }
+  els.floatDragHandle.addEventListener('pointerup', stopDrag);
+  els.floatDragHandle.addEventListener('pointercancel', stopDrag);
+
+  // 初始化 URL 参数（?theme=light|dark|slate|glass & 可选 ?mode=float|dock|pet）
+  const params = new URLSearchParams(window.location.search);
+  const initTheme = params.get('theme') || 'light';
+  const initMode = params.get('mode') || 'float';
+
+  if (window.innerWidth <= 820) {
+    setSidebarCollapsed(true);
+  }
+  setTheme(initTheme);
+  setMode(['float', 'dock', 'pet'].includes(initMode) ? initMode : 'float');
+  updateWordCount();
+  updatePendingBadges();
+  updateContextStrip();
+  setBot('xingli');
+})();
+</script>
+</body>
+</html>

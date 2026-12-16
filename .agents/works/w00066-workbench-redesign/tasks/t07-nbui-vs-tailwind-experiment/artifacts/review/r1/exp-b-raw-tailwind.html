@@ -1,0 +1,2307 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroBook — 《星瑕》· 第 1 章 好哥哥真难当（实验 B：纯裸原子化 Tailwind 自由画）</title>
+  <style>
+    /* =========================================================================
+     * 实验 B：纯裸 Tailwind 原子化样式（零共享组件库、零外部 CDN、零共享 Token）
+     * 说明：真实工程中无设计系统时，用内联原子类 + 临时多主题变体覆盖 + 手写胶水样式实现
+     * ========================================================================= */
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: "Sarasa UI SC", "Source Han Sans CN", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: none;
+      outline: none;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    /* -------------------------------------------------------------------------
+     * 1. 原子化工具类层（模拟 Tailwind 编译产物：布局/间距/排版/圆角/阴影/动效）
+     * ------------------------------------------------------------------------- */
+    .relative { position: relative; }
+    .absolute { position: absolute; }
+    .fixed { position: fixed; }
+    .inset-0 { inset: 0; }
+    .left-0 { left: 0; }
+    .right-0 { right: 0; }
+    .right-3 { right: 12px; }
+    .right-5 { right: 20px; }
+    .bottom-5 { bottom: 20px; }
+    .left-1\/2 { left: 50%; }
+    .-top-1\.5 { top: -6px; }
+    .-right-1\.5 { right: -6px; }
+    .-top-2\.5 { top: -11px; }
+    .-translate-x-1\/2 { transform: translateX(-50%); }
+    .z-0 { z-index: 0; }
+    .z-10 { z-index: 10; }
+    .z-20 { z-index: 20; }
+    .z-30 { z-index: 30; }
+    .z-40 { z-index: 40; }
+    .z-50 { z-index: 50; }
+
+    .flex { display: flex; }
+    .inline-flex { display: inline-flex; }
+    .grid { display: grid; }
+    .block { display: block; }
+    .hidden { display: none; }
+    .flex-col { flex-direction: column; }
+    .flex-1 { flex: 1 1 0%; }
+    .shrink-0 { flex-shrink: 0; }
+    .min-w-0 { min-width: 0; }
+    .min-h-0 { min-height: 0; }
+    .items-center { align-items: center; }
+    .items-start { align-items: flex-start; }
+    .items-end { align-items: flex-end; }
+    .items-baseline { align-items: baseline; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .justify-end { justify-content: flex-end; }
+    .flex-wrap { flex-wrap: wrap; }
+
+    .w-full { width: 100%; }
+    .h-full { height: 100%; }
+    .h-screen { height: 100vh; }
+    .w-screen { width: 100vw; }
+    .h-\[44px\] { height: 44px; }
+    .w-\[132px\] { width: 132px; }
+    .w-\[184px\] { width: 184px; }
+    .w-\[220px\] { width: 220px; }
+    .w-\[384px\] { width: 384px; }
+    .h-\[540px\] { height: 540px; }
+    .min-w-\[20px\] { min-width: 20px; }
+    .max-w-\[228px\] { max-width: 228px; }
+    .max-w-\[85\%\] { max-width: 85%; }
+    .max-w-\[680px\] { max-width: 680px; }
+    .max-w-\[720px\] { max-width: 720px; }
+    .max-h-\[76px\] { max-height: 76px; }
+    .w-1\.5 { width: 6px; }
+    .h-1\.5 { height: 6px; }
+    .w-2 { width: 8px; }
+    .h-2 { height: 8px; }
+    .w-3\.5 { width: 14px; }
+    .h-3\.5 { height: 14px; }
+    .w-4 { width: 16px; }
+    .h-4 { height: 16px; }
+    .w-5 { width: 20px; }
+    .h-5 { height: 20px; }
+    .w-6 { width: 24px; }
+    .h-6 { height: 24px; }
+    .w-7 { width: 28px; }
+    .h-7 { height: 28px; }
+    .w-9 { width: 36px; }
+    .h-9 { height: 36px; }
+
+    .gap-0\.5 { gap: 2px; }
+    .gap-1 { gap: 4px; }
+    .gap-1\.5 { gap: 6px; }
+    .gap-2 { gap: 8px; }
+    .gap-2\.5 { gap: 10px; }
+    .gap-3 { gap: 12px; }
+    .gap-4 { gap: 16px; }
+    .gap-5 { gap: 20px; }
+
+    .p-0\.5 { padding: 2px; }
+    .p-1 { padding: 4px; }
+    .p-1\.5 { padding: 6px; }
+    .p-2 { padding: 8px; }
+    .p-2\.5 { padding: 10px; }
+    .p-3 { padding: 12px; }
+    .p-3\.5 { padding: 14px; }
+    .p-4 { padding: 16px; }
+    .px-1\.5 { padding-left: 6px; padding-right: 6px; }
+    .px-2 { padding-left: 8px; padding-right: 8px; }
+    .px-2\.5 { padding-left: 10px; padding-right: 10px; }
+    .px-3 { padding-left: 12px; padding-right: 12px; }
+    .px-3\.5 { padding-left: 14px; padding-right: 14px; }
+    .px-4 { padding-left: 16px; padding-right: 16px; }
+    .px-6 { padding-left: 24px; padding-right: 24px; }
+    .px-10 { padding-left: 40px; padding-right: 40px; }
+    .py-0\.5 { padding-top: 2px; padding-bottom: 2px; }
+    .py-1 { padding-top: 4px; padding-bottom: 4px; }
+    .py-1\.5 { padding-top: 6px; padding-bottom: 6px; }
+    .py-2 { padding-top: 8px; padding-bottom: 8px; }
+    .py-2\.5 { padding-top: 10px; padding-bottom: 10px; }
+    .py-3 { padding-top: 12px; padding-bottom: 12px; }
+    .py-7 { padding-top: 28px; padding-bottom: 28px; }
+    .py-9 { padding-top: 36px; padding-bottom: 36px; }
+    .pt-0\.5 { padding-top: 2px; }
+    .pt-2 { padding-top: 8px; }
+    .pt-3 { padding-top: 12px; }
+    .pt-4 { padding-top: 16px; }
+    .pb-1 { padding-bottom: 4px; }
+    .pb-1\.5 { padding-bottom: 6px; }
+    .pb-2 { padding-bottom: 8px; }
+    .pb-3 { padding-bottom: 12px; }
+    .pb-6 { padding-bottom: 24px; }
+    .pb-24 { padding-bottom: 96px; }
+    .pl-3 { padding-left: 12px; }
+    .mx-auto { margin-left: auto; margin-right: auto; }
+    .mt-0\.5 { margin-top: 2px; }
+    .mt-1 { margin-top: 4px; }
+    .mt-1\.5 { margin-top: 6px; }
+    .mt-2 { margin-top: 8px; }
+    .mt-2\.5 { margin-top: 10px; }
+    .mt-3 { margin-top: 12px; }
+    .mt-4 { margin-top: 16px; }
+    .mt-6 { margin-top: 24px; }
+    .mb-0\.5 { margin-bottom: 2px; }
+    .mb-1 { margin-bottom: 4px; }
+    .mb-2 { margin-bottom: 8px; }
+    .mb-3 { margin-bottom: 12px; }
+    .mb-4 { margin-bottom: 16px; }
+    .mb-6 { margin-bottom: 24px; }
+    .ml-auto { margin-left: auto; }
+
+    .text-\[10px\] { font-size: 10px; line-height: 1.3; }
+    .text-\[11px\] { font-size: 11px; line-height: 1.35; }
+    .text-xs { font-size: 12px; line-height: 1.45; }
+    .text-\[13px\] { font-size: 13px; line-height: 1.5; }
+    .text-sm { font-size: 14px; line-height: 1.55; }
+    .text-\[16\.5px\] { font-size: 16.5px; line-height: 1.92; }
+    .text-\[24px\] { font-size: 24px; line-height: 1.3; }
+
+    .font-normal { font-weight: 400; }
+    .font-medium { font-weight: 500; }
+    .font-semibold { font-weight: 600; }
+    .font-bold { font-weight: 700; }
+    .font-sans { font-family: "Sarasa UI SC", "Source Han Sans CN", "Noto Sans CJK SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .font-serif { font-family: "Source Han Serif CN", "Noto Serif CJK SC", "Songti SC", Georgia, serif; }
+    .font-mono { font-family: "Sarasa Mono SC", "Noto Sans Mono CJK SC", ui-monospace, SFMono-Regular, monospace; }
+    .leading-none { line-height: 1; }
+    .leading-snug { line-height: 1.38; }
+    .leading-relaxed { line-height: 1.56; }
+    .uppercase { text-transform: uppercase; }
+    .resize-none { resize: none; }
+    .bg-transparent { background-color: transparent; }
+    .shadow { box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16); }
+    .hover\:opacity-90:hover { opacity: 0.9; }
+    .hover\:text-ink:hover { color: inherit; }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .tracking-tight { letter-spacing: -0.015em; }
+    .tracking-wide { letter-spacing: 0.04em; }
+    .tracking-wider { letter-spacing: 0.08em; }
+    .tracking-prose { letter-spacing: 0.015em; }
+    .whitespace-nowrap { white-space: nowrap; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .select-none { user-select: none; }
+    .text-left { text-align: left; }
+    .text-center { text-align: center; }
+
+    .rounded-md { border-radius: 6px; }
+    .rounded-lg { border-radius: 8px; }
+    .rounded-xl { border-radius: 12px; }
+    .rounded-2xl { border-radius: 16px; }
+    .rounded-full { border-radius: 9999px; }
+
+    .overflow-hidden { overflow: hidden; }
+    .overflow-y-auto { overflow-y: auto; }
+    .overflow-x-hidden { overflow-x: hidden; }
+
+    .transition-all { transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .transition-colors { transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease; }
+    .transition-transform { transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .cursor-pointer { cursor: pointer; }
+    .cursor-grab { cursor: grab; }
+    .cursor-grabbing { cursor: grabbing; }
+
+    /* -------------------------------------------------------------------------
+     * 2. 纯裸自由写法的多主题硬编码原子色值与覆盖规则（无语义 Token 底座）
+     *    为了同时撑住 light / dark / slate / glass 四套主题，这里不得不对每类表面、
+     *    边框、文字、激活态、Diff、阴影、毛玻璃逐条手写 4 份覆盖规则。
+     * ------------------------------------------------------------------------- */
+
+    /* === 背景底布（含宣纸毛玻璃宣墨氛围背景） === */
+    .bg-desk {
+      background-color: #f4f1ea;
+      color: #1f1d1a;
+    }
+    [data-theme="dark"] .bg-desk {
+      background-color: #111114;
+      color: #eae6de;
+    }
+    [data-theme="slate"] .bg-desk {
+      background-color: #ebf0f5;
+      color: #172130;
+    }
+    [data-theme="glass"] .bg-desk {
+      color: #1b1917;
+      background-color: #efe9de;
+      background-image:
+        radial-gradient(62% 54% at 14% 16%, rgba(164, 203, 198, 0.48) 0%, rgba(164, 203, 198, 0) 70%),
+        radial-gradient(56% 58% at 86% 20%, rgba(235, 196, 162, 0.44) 0%, rgba(235, 196, 162, 0) 68%),
+        radial-gradient(60% 52% at 62% 88%, rgba(145, 168, 194, 0.34) 0%, rgba(145, 168, 194, 0) 70%),
+        radial-gradient(48% 45% at 24% 82%, rgba(214, 199, 174, 0.42) 0%, rgba(214, 199, 174, 0) 68%),
+        linear-gradient(135deg, #f6f1e7 0%, #eae4d8 52%, #e3e8ea 100%);
+    }
+
+    /* 宣纸毛玻璃专属水墨晕染纹理装饰层（仅 glass 主题可见，零外网资源） */
+    .glass-ambient-layer {
+      display: none;
+      pointer-events: none;
+    }
+    [data-theme="glass"] .glass-ambient-layer {
+      display: block;
+    }
+
+    /* === 顶栏 44px === */
+    .bg-topbar {
+      background-color: rgba(248, 246, 240, 0.92);
+      border-bottom: 1px solid #e5dfd3;
+      backdrop-filter: blur(12px);
+    }
+    [data-theme="dark"] .bg-topbar {
+      background-color: rgba(20, 20, 24, 0.92);
+      border-bottom: 1px solid #27272e;
+      box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.02);
+    }
+    [data-theme="slate"] .bg-topbar {
+      background-color: rgba(243, 246, 250, 0.94);
+      border-bottom: 1px solid #d7e0ea;
+    }
+    [data-theme="glass"] .bg-topbar {
+      background-color: rgba(255, 252, 246, 0.56);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(22px) saturate(1.45);
+      box-shadow: 0 1px 0 rgba(120, 108, 92, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.78);
+    }
+
+    /* === 左侧目录栏 === */
+    .bg-sidebar {
+      background-color: #f7f4ed;
+      border-right: 1px solid #e7e1d6;
+    }
+    [data-theme="dark"] .bg-sidebar {
+      background-color: #151519;
+      border-right: 1px solid #25252c;
+    }
+    [data-theme="slate"] .bg-sidebar {
+      background-color: #f1f5f9;
+      border-right: 1px solid #d9e2ec;
+    }
+    [data-theme="glass"] .bg-sidebar {
+      background-color: rgba(255, 252, 246, 0.50);
+      border-right: 1px solid rgba(255, 255, 255, 0.68);
+      backdrop-filter: blur(20px) saturate(1.38);
+      box-shadow: inset -1px 0 0 rgba(116, 102, 86, 0.06);
+    }
+
+    /* === 写作纸面 === */
+    .bg-paper {
+      background-color: #fffdf9;
+      border: 1px solid #eae3d7;
+      box-shadow:
+        0 1px 2px rgba(42, 34, 24, 0.03),
+        0 10px 30px -12px rgba(42, 34, 24, 0.07);
+    }
+    [data-theme="dark"] .bg-paper {
+      background-color: #18181c;
+      border: 1px solid #27272f;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.04),
+        0 16px 40px -16px rgba(0, 0, 0, 0.55);
+    }
+    [data-theme="slate"] .bg-paper {
+      background-color: #fbfdff;
+      border: 1px solid #dbe4ee;
+      box-shadow:
+        0 1px 2px rgba(15, 23, 42, 0.03),
+        0 12px 28px -12px rgba(15, 23, 42, 0.07);
+    }
+    [data-theme="glass"] .bg-paper {
+      background-color: rgba(255, 253, 248, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.82);
+      backdrop-filter: blur(24px) saturate(1.42);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.9),
+        0 18px 42px -18px rgba(49, 41, 32, 0.14);
+    }
+
+    /* === AI 搭子浮窗 & 停靠栏 === */
+    .bg-companion-float {
+      background-color: rgba(255, 253, 249, 0.96);
+      border: 1px solid #e3dbcd;
+      backdrop-filter: blur(18px);
+      box-shadow:
+        0 20px 50px -12px rgba(34, 27, 18, 0.18),
+        0 4px 12px -2px rgba(34, 27, 18, 0.07),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    [data-theme="dark"] .bg-companion-float {
+      background-color: rgba(28, 28, 34, 0.96);
+      border: 1px solid #34343f;
+      box-shadow:
+        0 24px 56px -12px rgba(0, 0, 0, 0.68),
+        0 4px 16px -4px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    }
+    [data-theme="slate"] .bg-companion-float {
+      background-color: rgba(250, 252, 255, 0.96);
+      border: 1px solid #cfdbe7;
+      box-shadow:
+        0 20px 48px -14px rgba(15, 30, 52, 0.16),
+        0 4px 12px -2px rgba(15, 30, 52, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    }
+    [data-theme="glass"] .bg-companion-float {
+      background-color: rgba(255, 252, 247, 0.64);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(28px) saturate(1.55);
+      box-shadow:
+        0 24px 54px -14px rgba(45, 38, 28, 0.18),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92),
+        inset 0 -1px 0 rgba(120, 105, 88, 0.08);
+    }
+
+    .bg-companion-dock {
+      background-color: #faf7f1;
+      border-left: 1px solid #e5dfd3;
+      box-shadow: -4px 0 18px -12px rgba(34, 27, 18, 0.08);
+    }
+    [data-theme="dark"] .bg-companion-dock {
+      background-color: #16161b;
+      border-left: 1px solid #26262f;
+      box-shadow: -6px 0 22px -12px rgba(0, 0, 0, 0.55);
+    }
+    [data-theme="slate"] .bg-companion-dock {
+      background-color: #f4f7fb;
+      border-left: 1px solid #d5dfe9;
+      box-shadow: -4px 0 18px -12px rgba(15, 23, 42, 0.08);
+    }
+    [data-theme="glass"] .bg-companion-dock {
+      background-color: rgba(255, 252, 246, 0.56);
+      border-left: 1px solid rgba(255, 255, 255, 0.76);
+      backdrop-filter: blur(24px) saturate(1.45);
+      box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.55);
+    }
+
+    /* === 卡片表面与边框 === */
+    .bg-card {
+      background-color: #ffffff;
+      border: 1px solid #ebe4d8;
+      box-shadow: 0 1px 2px rgba(34, 27, 18, 0.03);
+    }
+    [data-theme="dark"] .bg-card {
+      background-color: #212128;
+      border: 1px solid #30303a;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+    }
+    [data-theme="slate"] .bg-card {
+      background-color: #ffffff;
+      border: 1px solid #dbe4ee;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    [data-theme="glass"] .bg-card {
+      background-color: rgba(255, 253, 249, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      box-shadow: 0 2px 8px -2px rgba(45, 38, 28, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    .bg-subtle {
+      background-color: #f3efe6;
+    }
+    [data-theme="dark"] .bg-subtle {
+      background-color: #1f1f25;
+    }
+    [data-theme="slate"] .bg-subtle {
+      background-color: #e7eef5;
+    }
+    [data-theme="glass"] .bg-subtle {
+      background-color: rgba(255, 252, 246, 0.52);
+      border: 1px solid rgba(255, 255, 255, 0.55);
+    }
+
+    .bg-pill-track {
+      background-color: rgba(226, 219, 206, 0.55);
+      border: 1px solid rgba(206, 198, 184, 0.5);
+    }
+    [data-theme="dark"] .bg-pill-track {
+      background-color: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    [data-theme="slate"] .bg-pill-track {
+      background-color: rgba(203, 213, 225, 0.45);
+      border: 1px solid rgba(186, 200, 216, 0.55);
+    }
+    [data-theme="glass"] .bg-pill-track {
+      background-color: rgba(255, 255, 255, 0.42);
+      border: 1px solid rgba(255, 255, 255, 0.68);
+    }
+
+    .bg-pill-active {
+      background-color: #ffffff;
+      color: #1d1b18;
+      box-shadow: 0 1px 2px rgba(34, 27, 18, 0.09);
+    }
+    [data-theme="dark"] .bg-pill-active {
+      background-color: #2d2d36;
+      color: #f4f1ea;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    [data-theme="slate"] .bg-pill-active {
+      background-color: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.09);
+    }
+    [data-theme="glass"] .bg-pill-active {
+      background-color: rgba(255, 255, 255, 0.86);
+      color: #1a1816;
+      box-shadow: 0 1px 4px rgba(45, 38, 28, 0.1), inset 0 1px 0 #ffffff;
+    }
+
+    /* === 文字色阶 === */
+    .text-ink { color: #1f1d1a; }
+    [data-theme="dark"] .text-ink { color: #ede9e0; }
+    [data-theme="slate"] .text-ink { color: #162030; }
+    [data-theme="glass"] .text-ink { color: #1a1816; }
+
+    .text-ink-2 { color: #5b554c; }
+    [data-theme="dark"] .text-ink-2 { color: #a49f96; }
+    [data-theme="slate"] .text-ink-2 { color: #475569; }
+    [data-theme="glass"] .text-ink-2 { color: #4c463e; }
+
+    .text-ink-3 { color: #8c8478; }
+    [data-theme="dark"] .text-ink-3 { color: #74717a; }
+    [data-theme="slate"] .text-ink-3 { color: #64748b; }
+    [data-theme="glass"] .text-ink-3 { color: #71685d; }
+
+    .border-hairline { border-color: #e7e0d4; }
+    [data-theme="dark"] .border-hairline { border-color: #292932; }
+    [data-theme="slate"] .border-hairline { border-color: #d7e1ec; }
+    [data-theme="glass"] .border-hairline { border-color: rgba(145, 132, 114, 0.22); }
+
+    .border-b { border-bottom-width: 1px; border-bottom-style: solid; }
+    .border-t { border-top-width: 1px; border-top-style: solid; }
+    .border { border-width: 1px; border-style: solid; }
+
+    /* === 主题强调色（朱砂琥珀 / 暗金 / 青岚靛青 / 宣纸朱印） === */
+    .btn-accent {
+      background-color: #b45309;
+      color: #fffdf9;
+      box-shadow: 0 1px 2px rgba(146, 64, 14, 0.28);
+    }
+    .btn-accent:hover { background-color: #9a4407; }
+    [data-theme="dark"] .btn-accent {
+      background-color: #d9943b;
+      color: #18140f;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    [data-theme="dark"] .btn-accent:hover { background-color: #e5a34e; }
+    [data-theme="slate"] .btn-accent {
+      background-color: #0f766e;
+      color: #f8fafc;
+      box-shadow: 0 1px 2px rgba(15, 118, 110, 0.26);
+    }
+    [data-theme="slate"] .btn-accent:hover { background-color: #0d645d; }
+    [data-theme="glass"] .btn-accent {
+      background-color: #a74c14;
+      color: #fffdf9;
+      box-shadow: 0 2px 6px rgba(167, 76, 20, 0.25);
+    }
+    [data-theme="glass"] .btn-accent:hover { background-color: #8f3f0e; }
+
+    .btn-approve {
+      background-color: #157347;
+      color: #ffffff;
+      box-shadow: 0 1px 2px rgba(21, 115, 71, 0.24);
+    }
+    .btn-approve:hover { background-color: #115e3a; }
+    [data-theme="dark"] .btn-approve {
+      background-color: #2f9e6b;
+      color: #0c1c14;
+    }
+    [data-theme="dark"] .btn-approve:hover { background-color: #3ab27b; }
+    [data-theme="slate"] .btn-approve {
+      background-color: #0f766e;
+      color: #ffffff;
+    }
+    [data-theme="glass"] .btn-approve {
+      background-color: #1b744d;
+      color: #ffffff;
+    }
+
+    .text-accent { color: #b45309; }
+    [data-theme="dark"] .text-accent { color: #e5a44d; }
+    [data-theme="slate"] .text-accent { color: #0f766e; }
+    [data-theme="glass"] .text-accent { color: #a74c14; }
+
+    .bg-accent-soft {
+      background-color: rgba(180, 83, 9, 0.10);
+      color: #9a4407;
+      border: 1px solid rgba(180, 83, 9, 0.20);
+    }
+    [data-theme="dark"] .bg-accent-soft {
+      background-color: rgba(229, 164, 77, 0.13);
+      color: #f0b96a;
+      border: 1px solid rgba(229, 164, 77, 0.26);
+    }
+    [data-theme="slate"] .bg-accent-soft {
+      background-color: rgba(15, 118, 110, 0.10);
+      color: #0f766e;
+      border: 1px solid rgba(15, 118, 110, 0.22);
+    }
+    [data-theme="glass"] .bg-accent-soft {
+      background-color: rgba(167, 76, 20, 0.11);
+      color: #8f3f0e;
+      border: 1px solid rgba(167, 76, 20, 0.22);
+    }
+
+    .badge-count {
+      background-color: #b45309;
+      color: #fffdf9;
+    }
+    [data-theme="dark"] .badge-count {
+      background-color: #e5a44d;
+      color: #191510;
+    }
+    [data-theme="slate"] .badge-count {
+      background-color: #0f766e;
+      color: #ffffff;
+    }
+    [data-theme="glass"] .badge-count {
+      background-color: #a74c14;
+      color: #fffdf9;
+    }
+
+    /* === 悬停与目录项 === */
+    .hover-surface:hover { background-color: rgba(31, 29, 26, 0.055); }
+    [data-theme="dark"] .hover-surface:hover { background-color: rgba(255, 255, 255, 0.07); }
+    [data-theme="slate"] .hover-surface:hover { background-color: rgba(15, 23, 42, 0.055); }
+    [data-theme="glass"] .hover-surface:hover { background-color: rgba(255, 255, 255, 0.56); }
+
+    .nav-item-active {
+      background-color: #ece6da;
+      color: #1b1917;
+      font-weight: 500;
+    }
+    [data-theme="dark"] .nav-item-active {
+      background-color: #25252e;
+      color: #f3efe7;
+      font-weight: 500;
+    }
+    [data-theme="slate"] .nav-item-active {
+      background-color: #e2eaf2;
+      color: #0f172a;
+      font-weight: 500;
+    }
+    [data-theme="glass"] .nav-item-active {
+      background-color: rgba(255, 255, 255, 0.72);
+      color: #1a1816;
+      font-weight: 500;
+      box-shadow: 0 1px 3px rgba(45, 38, 28, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    }
+
+    /* === 正文段落交互态（含第 3 段高亮选中态与替换闪烁动效） === */
+    .prose-para {
+      position: relative;
+      text-indent: 2em;
+      padding: 10px 14px;
+      margin: 0 -14px 8px -14px;
+      border-radius: 10px;
+      border-left: 2.5px solid transparent;
+      transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+      cursor: pointer;
+    }
+    .prose-para:hover {
+      background-color: rgba(180, 83, 9, 0.035);
+    }
+    [data-theme="dark"] .prose-para:hover {
+      background-color: rgba(229, 164, 77, 0.045);
+    }
+    [data-theme="slate"] .prose-para:hover {
+      background-color: rgba(15, 118, 110, 0.04);
+    }
+    [data-theme="glass"] .prose-para:hover {
+      background-color: rgba(255, 255, 255, 0.45);
+    }
+
+    .prose-para[data-selected="true"] {
+      background-color: rgba(180, 83, 9, 0.075);
+      border-left-color: #b45309;
+      padding-top: 14px;
+      margin-top: 10px;
+      box-shadow: inset 0 0 0 1px rgba(180, 83, 9, 0.14);
+    }
+    [data-theme="dark"] .prose-para[data-selected="true"] {
+      background-color: rgba(229, 164, 77, 0.10);
+      border-left-color: #e5a44d;
+      box-shadow: inset 0 0 0 1px rgba(229, 164, 77, 0.22);
+    }
+    [data-theme="slate"] .prose-para[data-selected="true"] {
+      background-color: rgba(15, 118, 110, 0.075);
+      border-left-color: #0f766e;
+      box-shadow: inset 0 0 0 1px rgba(15, 118, 110, 0.18);
+    }
+    [data-theme="glass"] .prose-para[data-selected="true"] {
+      background-color: rgba(255, 248, 238, 0.78);
+      border-left-color: #a74c14;
+      box-shadow: inset 0 0 0 1px rgba(167, 76, 20, 0.22), 0 2px 10px -4px rgba(167, 76, 20, 0.14);
+    }
+
+    @keyframes paraFlash {
+      0% { background-color: rgba(21, 115, 71, 0.22); }
+      100% { background-color: rgba(180, 83, 9, 0.075); }
+    }
+    .prose-para.just-replaced {
+      animation: paraFlash 900ms ease-out;
+    }
+
+    /* 段落选中角标（独立背景防压字） */
+    .para-tag {
+      display: none;
+      text-indent: 0;
+      background-color: #fdf5e8;
+      color: #9a4407;
+      border: 1px solid rgba(180, 83, 9, 0.24);
+      box-shadow: 0 1px 3px rgba(34, 27, 18, 0.06);
+    }
+    [data-theme="dark"] .para-tag {
+      background-color: #28231a;
+      color: #f0b96a;
+      border-color: rgba(229, 164, 77, 0.32);
+    }
+    [data-theme="slate"] .para-tag {
+      background-color: #eaf5f4;
+      color: #0f766e;
+      border-color: rgba(15, 118, 110, 0.25);
+    }
+    [data-theme="glass"] .para-tag {
+      background-color: rgba(255, 250, 242, 0.94);
+      color: #8f3f0e;
+      border-color: rgba(167, 76, 20, 0.28);
+    }
+    .prose-para[data-selected="true"] .para-tag {
+      display: inline-flex;
+    }
+
+    .badge-approved {
+      background-color: rgba(21, 128, 61, 0.12);
+      color: #15803d;
+      border: 1px solid rgba(21, 128, 61, 0.26);
+    }
+    [data-theme="dark"] .badge-approved {
+      background-color: rgba(74, 222, 128, 0.14);
+      color: #86efac;
+      border-color: rgba(74, 222, 128, 0.30);
+    }
+    [data-theme="slate"] .badge-approved {
+      background-color: rgba(15, 118, 110, 0.12);
+      color: #0f766e;
+      border-color: rgba(15, 118, 110, 0.26);
+    }
+
+    /* === Diff 增删行样式 === */
+    .diff-del {
+      background-color: rgba(220, 38, 38, 0.075);
+      color: #991b1b;
+    }
+    .diff-add {
+      background-color: rgba(21, 128, 61, 0.085);
+      color: #166534;
+    }
+    [data-theme="dark"] .diff-del {
+      background-color: rgba(248, 113, 113, 0.12);
+      color: #fca5a5;
+    }
+    [data-theme="dark"] .diff-add {
+      background-color: rgba(74, 222, 128, 0.12);
+      color: #86efac;
+    }
+    [data-theme="slate"] .diff-del {
+      background-color: rgba(225, 29, 72, 0.075);
+      color: #9f1239;
+    }
+    [data-theme="slate"] .diff-add {
+      background-color: rgba(13, 148, 136, 0.10);
+      color: #115e59;
+    }
+    [data-theme="glass"] .diff-del {
+      background-color: rgba(220, 38, 38, 0.09);
+      color: #991b1b;
+    }
+    [data-theme="glass"] .diff-add {
+      background-color: rgba(21, 128, 61, 0.10);
+      color: #14532d;
+    }
+
+    /* === 下拉浮层（手写，无共享 Popover 原语） === */
+    .popover-menu {
+      background-color: #fffdf9;
+      border: 1px solid #e2d9ca;
+      box-shadow: 0 14px 34px -8px rgba(34, 27, 18, 0.18), 0 2px 6px rgba(34, 27, 18, 0.06);
+    }
+    [data-theme="dark"] .popover-menu {
+      background-color: #23232b;
+      border: 1px solid #363643;
+      box-shadow: 0 16px 38px -8px rgba(0, 0, 0, 0.65);
+    }
+    [data-theme="slate"] .popover-menu {
+      background-color: #ffffff;
+      border: 1px solid #cbd5e1;
+      box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.16);
+    }
+    [data-theme="glass"] .popover-menu {
+      background-color: rgba(255, 253, 248, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(22px) saturate(1.5);
+      box-shadow: 0 16px 36px -8px rgba(45, 38, 28, 0.2);
+    }
+
+    /* === 键盘焦点环（纯裸手写，每主题单独配） === */
+    button:focus-visible, input:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid #b45309;
+      outline-offset: 2px;
+    }
+    [data-theme="dark"] button:focus-visible,
+    [data-theme="dark"] input:focus-visible,
+    [data-theme="dark"] textarea:focus-visible,
+    [data-theme="dark"] [tabindex]:focus-visible {
+      outline-color: #e5a44d;
+    }
+    [data-theme="slate"] button:focus-visible,
+    [data-theme="slate"] input:focus-visible,
+    [data-theme="slate"] textarea:focus-visible,
+    [data-theme="slate"] [tabindex]:focus-visible {
+      outline-color: #0f766e;
+    }
+
+    /* === 细滚动条（四套主题手写） === */
+    .thin-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(120, 110, 96, 0.28) transparent;
+    }
+    .thin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(120, 110, 96, 0.26);
+      border-radius: 999px;
+    }
+    .thin-scroll::-webkit-scrollbar-thumb:hover {
+      background-color: rgba(120, 110, 96, 0.44);
+    }
+    [data-theme="dark"] .thin-scroll {
+      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+    }
+    [data-theme="dark"] .thin-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(255, 255, 255, 0.16);
+    }
+    [data-theme="slate"] .thin-scroll {
+      scrollbar-color: rgba(100, 116, 139, 0.26) transparent;
+    }
+
+    /* === nb-pet 宠物精灵占位：灵动悬浮与微交互 === */
+    @keyframes petFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-5px); }
+    }
+    @keyframes petRingPulse {
+      0%, 100% { transform: scale(1); opacity: 0.52; }
+      50% { transform: scale(1.12); opacity: 0.18; }
+    }
+    .pet-spirit-svg {
+      animation: petFloat 3.6s ease-in-out infinite;
+    }
+    .pet-dock-wrap:hover .pet-spirit-svg {
+      animation-play-state: paused;
+    }
+    .pet-orb {
+      width: 60px;
+      height: 60px;
+      border-radius: 22px;
+      background: linear-gradient(145deg, #fffdf9 0%, #f5ece0 100%);
+      border: 1px solid #e3d6c1;
+      box-shadow:
+        0 14px 32px -6px rgba(146, 64, 14, 0.24),
+        0 4px 10px rgba(34, 27, 18, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+    }
+    .pet-orb:hover {
+      transform: scale(1.06) rotate(-3deg);
+      box-shadow:
+        0 18px 36px -6px rgba(146, 64, 14, 0.32),
+        0 6px 14px rgba(34, 27, 18, 0.12),
+        inset 0 1px 0 #ffffff;
+    }
+    [data-theme="dark"] .pet-orb {
+      background: linear-gradient(145deg, #2b2a34 0%, #1d1c24 100%);
+      border: 1px solid #444050;
+      box-shadow:
+        0 16px 36px -6px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(229, 164, 77, 0.16),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+    [data-theme="slate"] .pet-orb {
+      background: linear-gradient(145deg, #ffffff 0%, #e6f0f2 100%);
+      border: 1px solid #bed5da;
+      box-shadow:
+        0 14px 32px -6px rgba(15, 118, 110, 0.24),
+        0 4px 10px rgba(15, 23, 42, 0.08),
+        inset 0 1px 0 #ffffff;
+    }
+    [data-theme="glass"] .pet-orb {
+      background: rgba(255, 252, 246, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(22px) saturate(1.55);
+      box-shadow:
+        0 16px 36px -6px rgba(45, 38, 28, 0.22),
+        inset 0 1px 0 #ffffff;
+    }
+    .pet-halo {
+      position: absolute;
+      inset: -5px;
+      border-radius: 26px;
+      border: 1.5px solid rgba(180, 83, 9, 0.28);
+      animation: petRingPulse 3.2s ease-in-out infinite;
+      pointer-events: none;
+    }
+    [data-theme="dark"] .pet-halo { border-color: rgba(229, 164, 77, 0.34); }
+    [data-theme="slate"] .pet-halo { border-color: rgba(15, 118, 110, 0.30); }
+
+    .pet-tooltip {
+      opacity: 0;
+      transform: translateX(6px) scale(0.97);
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .pet-dock-wrap:hover .pet-tooltip,
+    .pet-dock-wrap:focus-within .pet-tooltip,
+    .pet-dock-wrap[data-peek="true"] .pet-tooltip {
+      opacity: 1;
+      transform: translateX(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* === 侧栏折叠与响应式布局 === */
+    .sidebar-panel {
+      width: 220px;
+      transition: width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+    }
+    .sidebar-panel[data-collapsed="true"] {
+      width: 0;
+      opacity: 0;
+      border-right-width: 0;
+      pointer-events: none;
+    }
+
+    /* 桌面浮窗默认定位（由 JS 拖拽更新） */
+    .companion-float-pos {
+      position: fixed;
+      top: 66px;
+      right: 20px;
+      width: 384px;
+      height: 540px;
+      max-height: calc(100vh - 82px);
+      z-index: 40;
+    }
+
+    .companion-dock-pos {
+      position: relative;
+      width: 384px;
+      height: 100%;
+      z-index: 20;
+      flex-shrink: 0;
+    }
+
+    /* 输入框主题样式 */
+    .composer-box {
+      background-color: #f7f4ec;
+      border: 1px solid #e2dacb;
+    }
+    .composer-box:focus-within {
+      background-color: #ffffff;
+      border-color: #b45309;
+      box-shadow: 0 0 0 3px rgba(180, 83, 9, 0.10);
+    }
+    [data-theme="dark"] .composer-box {
+      background-color: #19191f;
+      border: 1px solid #30303b;
+    }
+    [data-theme="dark"] .composer-box:focus-within {
+      background-color: #1e1e26;
+      border-color: #e5a44d;
+      box-shadow: 0 0 0 3px rgba(229, 164, 77, 0.14);
+    }
+    [data-theme="slate"] .composer-box {
+      background-color: #f1f5f9;
+      border: 1px solid #cbd5e1;
+    }
+    [data-theme="slate"] .composer-box:focus-within {
+      background-color: #ffffff;
+      border-color: #0f766e;
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12);
+    }
+    [data-theme="glass"] .composer-box {
+      background-color: rgba(255, 255, 255, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+    }
+    [data-theme="glass"] .composer-box:focus-within {
+      background-color: rgba(255, 255, 255, 0.88);
+      border-color: #a74c14;
+      box-shadow: 0 0 0 3px rgba(167, 76, 20, 0.12);
+    }
+
+    /* 消息气泡 */
+    .bubble-user {
+      background-color: #f0e8db;
+      color: #1f1d1a;
+    }
+    [data-theme="dark"] .bubble-user {
+      background-color: #2c2a33;
+      color: #f0ece3;
+    }
+    [data-theme="slate"] .bubble-user {
+      background-color: #e2edf5;
+      color: #0f172a;
+    }
+    [data-theme="glass"] .bubble-user {
+      background-color: rgba(242, 232, 217, 0.82);
+      color: #1a1816;
+    }
+
+    /* 移动端副顶栏：桌面隐藏，小屏显示 */
+    .mobile-only { display: none; }
+    .desktop-only { display: inline-flex; }
+    .desktop-flex { display: flex; }
+
+    @media (max-width: 900px) {
+      .desktop-only { display: none !important; }
+      .desktop-flex { display: none !important; }
+      .mobile-only { display: flex; }
+
+      .mobile-hide-brand-text { display: none; }
+
+      .sidebar-panel {
+        position: fixed;
+        top: 44px;
+        bottom: 0;
+        left: 0;
+        z-index: 45;
+        width: 248px;
+        box-shadow: 16px 0 38px rgba(0, 0, 0, 0.18);
+      }
+      .sidebar-panel[data-collapsed="true"] {
+        transform: translateX(-100%);
+        width: 248px;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .paper-shell {
+        padding: 12px 12px 92px 12px !important;
+      }
+      .paper-card {
+        padding: 22px 18px 26px 18px !important;
+        border-radius: 14px !important;
+      }
+      .prose-para {
+        font-size: 15.5px !important;
+        line-height: 1.88 !important;
+        padding: 8px 10px;
+        margin: 0 -10px 6px -10px;
+      }
+
+      .companion-float-pos,
+      .companion-dock-pos {
+        position: fixed !important;
+        left: 10px !important;
+        right: 10px !important;
+        bottom: 10px !important;
+        top: auto !important;
+        width: auto !important;
+        height: min(520px, calc(100vh - 96px)) !important;
+        border-radius: 18px !important;
+        z-index: 50 !important;
+      }
+
+      /* 移动端 nb-pet 默认只露灵动精灵球不遮挡正文，点击/悬停交互不拥挤 */
+      .pet-dock-wrap[data-peek="true"] .pet-tooltip {
+        display: none;
+      }
+      #pet-slot {
+        right: 16px;
+        bottom: 18px;
+      }
+    }
+
+    /* 移动端抽屉遮罩 */
+    .mobile-backdrop {
+      background: rgba(15, 14, 12, 0.28);
+      backdrop-filter: blur(2px);
+    }
+
+    /* 轻提示条 */
+    .toast-pill {
+      background-color: #24211e;
+      color: #faf7f0;
+      box-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.28);
+    }
+    [data-theme="dark"] .toast-pill {
+      background-color: #f0ece3;
+      color: #161513;
+    }
+  </style>
+</head>
+<body class="bg-desk h-screen w-screen overflow-hidden flex flex-col relative">
+
+  <!-- 宣纸毛玻璃专属氛围水墨层（零外网资源，纯内联矢量） -->
+  <div class="glass-ambient-layer fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+    <svg class="w-full h-full" preserveAspectRatio="none" viewBox="0 0 1440 900">
+      <defs>
+        <filter id="inkBlur" x="-20%" y="-20%" width="140%" height="140%">
+          <feGaussianBlur stdDeviation="52" />
+        </filter>
+      </defs>
+      <g filter="url(#inkBlur)" opacity="0.55">
+        <ellipse cx="210" cy="180" rx="320" ry="190" fill="#9bc7c1" />
+        <ellipse cx="1210" cy="210" rx="340" ry="220" fill="#e6b793" />
+        <ellipse cx="980" cy="760" rx="380" ry="200" fill="#9eb2cc" />
+        <ellipse cx="360" cy="740" rx="280" ry="170" fill="#d8c3a5" />
+      </g>
+      <!-- 极淡宣纸山峦远景笔意 -->
+      <path d="M0,760 C240,670 460,810 740,715 C1010,625 1230,735 1440,665 L1440,900 L0,900 Z" fill="rgba(116, 134, 146, 0.10)" />
+      <path d="M0,825 C310,760 580,860 920,785 C1170,730 1320,805 1440,770 L1440,900 L0,900 Z" fill="rgba(148, 128, 102, 0.08)" />
+    </svg>
+  </div>
+
+  <!-- =======================================================================
+   * 顶栏（严格 44px）
+   * 左：NeuroBook / 《星瑕》· 第 1 章
+   * 中：写作 / 设定 / 编排 / Agent / 扮演 + `+` + `IDE`
+   * 右：4 主题切换器 + `AI 搭子 2` 唤醒按钮
+   * ======================================================================= -->
+  <header class="bg-topbar h-[44px] shrink-0 px-3 flex items-center justify-between gap-2 z-30 relative select-none">
+    <!-- 左：侧栏折叠 + 品牌与章节面包屑 -->
+    <div class="flex items-center gap-1.5 min-w-0">
+      <button
+        id="btn-toggle-sidebar"
+        type="button"
+        title="折叠/展开左侧目录"
+        aria-label="折叠或展开左侧目录"
+        aria-expanded="true"
+        class="w-7 h-7 rounded-md inline-flex items-center justify-center text-ink-2 hover-surface transition-colors shrink-0"
+      >
+        <svg class="w-4 h-4" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="2.5" width="12" height="11" rx="2" />
+          <line x1="6" y1="2.5" x2="6" y2="13.5" />
+        </svg>
+      </button>
+
+      <div class="flex items-center gap-1.5 min-w-0">
+        <!-- 品牌微标（笔尖星辉） -->
+        <span class="w-5 h-5 rounded-md btn-accent inline-flex items-center justify-center shrink-0" aria-hidden="true">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none">
+            <path d="M8 2L9.4 6.6L14 8L9.4 9.4L8 14L6.6 9.4L2 8L6.6 6.6L8 2Z" fill="currentColor" />
+          </svg>
+        </span>
+        <span class="font-semibold text-[13px] tracking-tight text-ink whitespace-nowrap mobile-hide-brand-text">NeuroBook</span>
+        <span class="text-ink-3 text-xs mobile-hide-brand-text">/</span>
+        <span id="topbar-breadcrumb" class="text-[13px] text-ink-2 truncate">《星瑕》· 第 1 章</span>
+      </div>
+    </div>
+
+    <!-- 中：5 景切换 + `+` + `IDE`（桌面端居中） -->
+    <nav class="desktop-flex items-center gap-1.5" aria-label="工作区场景切换">
+      <div class="bg-pill-track p-0.5 rounded-lg flex items-center gap-0.5" role="tablist">
+        <button type="button" role="tab" aria-selected="true" data-scene="写作" class="scene-btn bg-pill-active px-2.5 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap">写作</button>
+        <button type="button" role="tab" aria-selected="false" data-scene="设定" class="scene-btn text-ink-2 hover-surface px-2.5 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap">设定</button>
+        <button type="button" role="tab" aria-selected="false" data-scene="编排" class="scene-btn text-ink-2 hover-surface px-2.5 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap">编排</button>
+        <button type="button" role="tab" aria-selected="false" data-scene="Agent" class="scene-btn text-ink-2 hover-surface px-2.5 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap">Agent</button>
+        <button type="button" role="tab" aria-selected="false" data-scene="扮演" class="scene-btn text-ink-2 hover-surface px-2.5 py-1 rounded-md text-xs font-medium transition-all whitespace-nowrap">扮演</button>
+      </div>
+
+      <!-- `+` 新建视图下拉菜单触发器 -->
+      <div class="relative">
+        <button
+          id="btn-add-scene"
+          type="button"
+          title="新增工作区视图"
+          aria-label="新增工作区视图"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          class="w-7 h-7 rounded-md inline-flex items-center justify-center text-ink-2 hover-surface border border-hairline transition-colors text-sm font-medium"
+        >+</button>
+
+        <div id="menu-add-scene" role="menu" data-dismissable-popover class="hidden popover-menu absolute left-0 mt-1.5 w-[184px] rounded-xl p-1.5 z-50">
+          <div class="px-2 py-1 text-[10px] font-medium text-ink-3 tracking-wider">扩展写作视图</div>
+          <button type="button" role="menuitem" data-quick-view="时间轴草稿" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-ink hover-surface flex items-center justify-between">
+            <span>时间轴与伏笔</span><span class="text-[10px] text-ink-3">视图</span>
+          </button>
+          <button type="button" role="menuitem" data-quick-view="人物关系网" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-ink hover-surface flex items-center justify-between">
+            <span>人物关系网</span><span class="text-[10px] text-ink-3">图谱</span>
+          </button>
+          <button type="button" role="menuitem" data-quick-view="双栏对照校阅" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-ink hover-surface flex items-center justify-between">
+            <span>双栏对照校阅</span><span class="text-[10px] text-ink-3">分屏</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- IDE 模式切换 -->
+      <button
+        id="btn-ide-toggle"
+        type="button"
+        aria-pressed="false"
+        title="切换 IDE 源码/大纲视图"
+        class="px-2 py-1 rounded-md text-[11px] font-mono font-medium text-ink-2 hover-surface border border-hairline transition-colors whitespace-nowrap"
+      >IDE</button>
+    </nav>
+
+    <!-- 右：4 主题切换器 + AI 搭子 2 -->
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- 桌面 4 主题一键分段切换 -->
+      <div class="desktop-flex bg-pill-track p-0.5 rounded-lg items-center gap-0.5" role="group" aria-label="主题切换">
+        <button type="button" data-theme-pick="light" class="theme-btn bg-pill-active px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap">
+          <span class="w-2 h-2 rounded-full border border-hairline" style="background:#f7f2e6;"></span>纸墨昼
+        </button>
+        <button type="button" data-theme-pick="dark" class="theme-btn text-ink-2 hover-surface px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap">
+          <span class="w-2 h-2 rounded-full" style="background:#23232a;"></span>纸墨夜
+        </button>
+        <button type="button" data-theme-pick="slate" class="theme-btn text-ink-2 hover-surface px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap">
+          <span class="w-2 h-2 rounded-full" style="background:#547c8c;"></span>青岚
+        </button>
+        <button type="button" data-theme-pick="glass" class="theme-btn text-ink-2 hover-surface px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap">
+          <span class="w-2 h-2 rounded-full" style="background:linear-gradient(135deg,#a9d1cb,#eab893);"></span>毛玻璃
+        </button>
+      </div>
+
+      <!-- 移动端紧凑主题下拉 -->
+      <div class="mobile-only relative">
+        <button
+          id="btn-mobile-theme"
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          class="px-2 py-1 rounded-lg bg-pill-track text-[11px] font-medium text-ink inline-flex items-center gap-1 whitespace-nowrap"
+        >
+          <span id="mobile-theme-dot" class="w-2 h-2 rounded-full" style="background:#f7f2e6;border:1px solid rgba(0,0,0,0.18);"></span>
+          <span id="mobile-theme-label">纸墨昼</span>
+        </button>
+        <div id="menu-mobile-theme" role="menu" data-dismissable-popover class="hidden popover-menu absolute right-0 mt-1.5 w-[132px] rounded-xl p-1 z-50">
+          <button type="button" role="menuitem" data-theme-pick="light" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-ink hover-surface flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:#f7f2e6;border:1px solid #d5cab8;"></span>纸墨昼</button>
+          <button type="button" role="menuitem" data-theme-pick="dark" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-ink hover-surface flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:#23232a;"></span>纸墨夜</button>
+          <button type="button" role="menuitem" data-theme-pick="slate" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-ink hover-surface flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:#547c8c;"></span>青岚</button>
+          <button type="button" role="menuitem" data-theme-pick="glass" class="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-ink hover-surface flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:linear-gradient(135deg,#a9d1cb,#eab893);"></span>宣纸毛玻璃</button>
+        </div>
+      </div>
+
+      <!-- AI 搭子 唤醒按钮 -->
+      <button
+        id="btn-ai-toggle"
+        type="button"
+        title="唤起或收起 AI 随写搭子（Ctrl/Cmd + J）"
+        class="bg-accent-soft px-2.5 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-all whitespace-nowrap hover:opacity-90"
+      >
+        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 2.2L9.2 5.8L12.8 7L9.2 8.2L8 11.8L6.8 8.2L3.2 7L6.8 5.8L8 2.2Z" />
+          <circle cx="12.5" cy="12.5" r="1.2" fill="currentColor" stroke="none" />
+        </svg>
+        <span>AI 搭子</span>
+        <span id="topbar-pending-badge" class="badge-count px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums leading-none">2</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 移动端第二条精简景别条（保证 390px 零拥挤零溢出） -->
+  <div class="mobile-only bg-topbar px-3 py-1.5 items-center justify-between gap-1.5 z-20 relative">
+    <div class="bg-pill-track p-0.5 rounded-lg flex items-center gap-0.5 flex-1 justify-between">
+      <button type="button" data-scene="写作" class="scene-btn bg-pill-active px-2 py-0.5 rounded-md text-[11px] font-medium flex-1 text-center">写作</button>
+      <button type="button" data-scene="设定" class="scene-btn text-ink-2 px-2 py-0.5 rounded-md text-[11px] font-medium flex-1 text-center">设定</button>
+      <button type="button" data-scene="编排" class="scene-btn text-ink-2 px-2 py-0.5 rounded-md text-[11px] font-medium flex-1 text-center">编排</button>
+      <button type="button" data-scene="Agent" class="scene-btn text-ink-2 px-2 py-0.5 rounded-md text-[11px] font-medium flex-1 text-center">Agent</button>
+      <button type="button" data-scene="扮演" class="scene-btn text-ink-2 px-2 py-0.5 rounded-md text-[11px] font-medium flex-1 text-center">扮演</button>
+    </div>
+    <button id="btn-mobile-ide" type="button" class="px-2 py-1 rounded-md text-[10px] font-mono text-ink-2 border border-hairline shrink-0">IDE</button>
+  </div>
+
+  <!-- 移动端侧栏遮罩 -->
+  <div id="mobile-sidebar-backdrop" class="hidden fixed inset-0 mobile-backdrop z-40"></div>
+
+  <!-- =======================================================================
+   * 主工作区容器（左 220px 目录 + 中 写作纸面 + 右 停靠栏[dock 态才占位]）
+   * ======================================================================= -->
+  <div id="workspace-main" class="flex-1 flex min-h-0 min-w-0 relative z-10 overflow-hidden">
+
+    <!-- 左侧目录栏（220px，可折叠） -->
+    <aside id="left-sidebar" data-collapsed="false" class="sidebar-panel bg-sidebar shrink-0 flex flex-col overflow-hidden select-none">
+      <div class="w-[220px] h-full flex flex-col min-h-0">
+        <!-- 卷标题 -->
+        <div class="px-3.5 pt-3 pb-2 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-semibold tracking-wider text-ink-3 uppercase">第一卷 · 旧巷微光</div>
+            <div class="text-xs text-ink-2 mt-0.5 tabular-nums">4 章 · 8,891 字</div>
+          </div>
+          <span class="px-1.5 py-0.5 rounded-md bg-subtle text-[10px] text-ink-3 font-mono">手写</span>
+        </div>
+
+        <!-- 卷一目录（4 章含字数，点击可切换高亮） -->
+        <div class="px-2 flex-1 overflow-y-auto thin-scroll">
+          <div class="px-1.5 py-1 text-[10px] font-medium text-ink-3 tracking-wide">章节目录</div>
+          <ul id="chapter-list" class="flex flex-col gap-0.5" role="listbox" aria-label="卷一章节目录">
+            <li>
+              <button type="button" data-chapter="1" class="chapter-item nav-item-active w-full text-left px-2.5 py-2 rounded-lg transition-colors flex flex-col gap-0.5">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-xs truncate">第 1 章 好哥哥真难当</span>
+                  <span class="w-1.5 h-1.5 rounded-full badge-count shrink-0"></span>
+                </div>
+                <div class="flex items-center justify-between text-[11px] text-ink-3 tabular-nums">
+                  <span>草稿中</span>
+                  <span id="sidebar-ch1-count">501 字</span>
+                </div>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-chapter="2" class="chapter-item w-full text-left px-2.5 py-2 rounded-lg text-ink-2 hover-surface transition-colors flex flex-col gap-0.5">
+                <div class="text-xs truncate">第 2 章 铜铃与半页残笺</div>
+                <div class="flex items-center justify-between text-[11px] text-ink-3 tabular-nums">
+                  <span>大纲</span>
+                  <span>2,480 字</span>
+                </div>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-chapter="3" class="chapter-item w-full text-left px-2.5 py-2 rounded-lg text-ink-2 hover-surface transition-colors flex flex-col gap-0.5">
+                <div class="text-xs truncate">第 3 章 雨夜不速客</div>
+                <div class="flex items-center justify-between text-[11px] text-ink-3 tabular-nums">
+                  <span>大纲</span>
+                  <span>3,120 字</span>
+                </div>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-chapter="4" class="chapter-item w-full text-left px-2.5 py-2 rounded-lg text-ink-2 hover-surface transition-colors flex flex-col gap-0.5">
+                <div class="text-xs truncate">第 4 章 借伞人</div>
+                <div class="flex items-center justify-between text-[11px] text-ink-3 tabular-nums">
+                  <span>细纲</span>
+                  <span>2,790 字</span>
+                </div>
+              </button>
+            </li>
+          </ul>
+
+          <!-- 本章关联设定 -->
+          <div class="mt-4 pt-3 border-t border-hairline">
+            <div class="px-1.5 pb-1.5 flex items-center justify-between">
+              <span class="text-[10px] font-medium text-ink-3 tracking-wide">本章关联设定</span>
+              <span class="text-[10px] text-ink-3 tabular-nums">3 项</span>
+            </div>
+
+            <div class="flex flex-col gap-1">
+              <button type="button" data-lore="星瑕" class="lore-chip w-full text-left px-2.5 py-2 rounded-lg hover-surface transition-colors flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background:#b45309;"></span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-medium text-ink truncate">星瑕</div>
+                    <div class="text-[10px] text-ink-3 truncate">主角 · 旧书铺兄长</div>
+                  </div>
+                </div>
+                <span class="text-[10px] text-ink-3 shrink-0">人物</span>
+              </button>
+
+              <button type="button" data-lore="星瑾" class="lore-chip w-full text-left px-2.5 py-2 rounded-lg hover-surface transition-colors flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background:#0f766e;"></span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-medium text-ink truncate">星瑾</div>
+                    <div class="text-[10px] text-ink-3 truncate">妹妹 · 嘴硬心软</div>
+                  </div>
+                </div>
+                <span class="text-[10px] text-ink-3 shrink-0">人物</span>
+              </button>
+
+              <button type="button" data-lore="旧书巷" class="lore-chip w-full text-left px-2.5 py-2 rounded-lg hover-surface transition-colors flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-2 h-2 rounded-full shrink-0" style="background:#64748b;"></span>
+                  <div class="min-w-0">
+                    <div class="text-xs font-medium text-ink truncate">旧书巷</div>
+                    <div class="text-[10px] text-ink-3 truncate">青石板 · 铜灯书铺</div>
+                  </div>
+                </div>
+                <span class="text-[10px] text-ink-3 shrink-0">场景</span>
+              </button>
+            </div>
+
+            <!-- 设定速览小卡（点击设定项后展示） -->
+            <div id="lore-preview-card" class="hidden mt-2 p-2.5 rounded-xl bg-card text-[11px] leading-relaxed">
+              <div class="flex items-center justify-between mb-1">
+                <span id="lore-preview-title" class="font-semibold text-ink">星瑕</span>
+                <button id="lore-preview-close" type="button" class="text-ink-3 hover:text-ink text-xs px-1">×</button>
+              </div>
+              <p id="lore-preview-body" class="text-ink-2"></p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 侧栏底脚 -->
+        <div class="px-3.5 py-2.5 border-t border-hairline flex items-center justify-between text-[11px] text-ink-3">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-1.5 h-1.5 rounded-full" style="background:#16a34a;"></span>
+            本地自动保存
+          </span>
+          <span class="font-mono text-[10px]">SQLite</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 居中写作纸面区域（dock 态下自动 flex-1 让位 0 遮挡） -->
+    <main id="editor-stage" class="flex-1 min-w-0 h-full overflow-y-auto thin-scroll paper-shell px-6 py-7 pb-24">
+      <article id="manuscript-paper" class="paper-card bg-paper max-w-[680px] mx-auto rounded-2xl px-10 py-9 transition-all">
+        <!-- 章节眉标与元信息 -->
+        <header class="pb-6 mb-6 border-b border-hairline">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span id="chapter-eyebrow" class="text-[11px] font-medium tracking-wider text-accent">第一卷 · 第 1 章</span>
+            <span id="scene-badge" class="px-2 py-0.5 rounded-full bg-subtle text-[10px] text-ink-2 font-medium">纯手写模式 · 无行内打扰</span>
+          </div>
+          <h1 id="chapter-title" class="font-serif text-[24px] font-semibold tracking-tight text-ink">好哥哥真难当</h1>
+          <div class="mt-2.5 flex flex-wrap items-center gap-3 text-xs text-ink-3 tabular-nums">
+            <span id="paper-word-count">501 字</span>
+            <span>·</span>
+            <span id="paper-para-count">4 段</span>
+            <span>·</span>
+            <span>关联设定：星瑕、星瑾、旧书巷</span>
+          </div>
+        </header>
+
+        <!-- 正文 4 段（约 501 字，点击第 3 段显示高亮选中态） -->
+        <div id="chapter-prose" class="font-serif text-[16.5px] text-ink tracking-prose">
+          <p class="prose-para" data-para="1" tabindex="0">
+            <span class="para-tag absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-accent-soft text-[10px] font-sans font-medium">第 1 段 · 已选中</span>
+            <span class="para-text">暮色顺着旧书巷的青石板缓缓往里淌，檐下那盏旧铜灯刚亮起一圈昏黄的光晕，星瑕便听见门口厚重的青布帘被掀得哗啦作响。他手里还攥着半卷待补的线装残本，抬眼就见星瑾拎着两只滴水的油纸包站在门槛边，发梢沾着细碎的晚雨，一双眼睛却亮得像刚擦过的琉璃。</span>
+          </p>
+
+          <p class="prose-para" data-para="2" tabindex="0">
+            <span class="para-tag absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-accent-soft text-[10px] font-sans font-medium">第 2 段 · 已选中</span>
+            <span class="para-text">“哥，巷口赵婶家的桂花糕今天特意多给了一块，快趁热吃。”星瑾把油纸包往木柜台上一放，顺手抽走他指间的浆糊刷，眉头微皱着数落，“又忘了开半扇窗透气？满屋子都是陈纸混着松烟的味道。你要是再这么熬着眼睛修那些没人要的破书，明早去学堂我可不帮你带热豆浆了。”</span>
+          </p>
+
+          <p id="para-3" class="prose-para" data-para="3" data-selected="true" tabindex="0">
+            <span class="para-tag absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-accent-soft text-[10px] font-sans font-medium">第 3 段 · 已选中 · 已关联星璃建议</span>
+            <span id="para-3-text" class="para-text">星瑕失笑，伸手想替她掸去肩头的雨珠，手到半空却被她轻巧地侧身躲开。这丫头嘴上嫌弃他管得太宽，转头却已经踮着脚把铜灯的灯芯挑亮了半分，顺带把那块最松软的桂花糕推到他手边。暖黄的灯光落在她微红的耳尖上，星瑕忽然觉得，当一个不动声色的好哥哥，其实比修补一卷虫蛀的古籍难上许多。</span>
+          </p>
+
+          <p class="prose-para" data-para="4" tabindex="0">
+            <span class="para-tag absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-accent-soft text-[10px] font-sans font-medium">第 4 段 · 已选中</span>
+            <span class="para-text">窗外的秋雨细细密密，顺着青灰瓦当敲出清脆而绵长的节拍。星瑕拈起那块还带着余温的桂花糕，慢慢咽下喉间那句本来想问她今日在巷尾究竟遇见了谁的轻声试探。旧书巷的夜色才刚刚铺开，有些风声他宁愿自己先替她挡在门外，等明天日头照进天井，再把前路一寸寸理顺。</span>
+          </p>
+        </div>
+
+        <!-- 纸面底脚操作提示 -->
+        <footer class="mt-6 pt-4 border-t border-hairline flex items-center justify-between text-[11px] text-ink-3 select-none">
+          <span>点击任意段落聚焦 · AI 搭子仅作侧旁调研与润色参照</span>
+          <span class="font-mono">Ln 3 · UTF-8</span>
+        </footer>
+      </article>
+    </main>
+
+    <!-- =====================================================================
+     * 浮动 AI 随写搭子（三态：float 轻浮窗 / dock 右缘停靠 / pet 精灵占位）
+     * 默认 float：作为 fixed 浮窗悬于右侧；切换 dock 后移入此 flex 轨道占右缘 384px
+     * ===================================================================== -->
+    <section
+      id="ai-companion"
+      data-mode="float"
+      aria-label="AI 随写搭子"
+      class="companion-float-pos bg-companion-float rounded-2xl flex flex-col overflow-hidden transition-colors"
+    >
+      <!-- 搭子顶栏：可拖拽把手 + 横向 Bot 切换（星璃 / 墨衡 / 推演师）+ 停靠/收起按钮 -->
+      <div id="companion-drag-handle" class="px-3 py-2 border-b border-hairline flex items-center justify-between gap-1.5 cursor-grab select-none shrink-0">
+        <!-- 拖拽圆点 + 横向 Bot 切换 -->
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-ink-3 inline-flex items-center shrink-0" title="按住拖动浮窗" aria-hidden="true">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 14 14" fill="currentColor">
+              <circle cx="4.5" cy="3.5" r="1" /><circle cx="9.5" cy="3.5" r="1" />
+              <circle cx="4.5" cy="7" r="1" /><circle cx="9.5" cy="7" r="1" />
+              <circle cx="4.5" cy="10.5" r="1" /><circle cx="9.5" cy="10.5" r="1" />
+            </svg>
+          </span>
+
+          <div class="bg-pill-track p-0.5 rounded-lg flex items-center gap-0.5" role="tablist" aria-label="切换 AI 搭子角色">
+            <button type="button" role="tab" aria-selected="true" data-bot="星璃" class="bot-tab bg-pill-active px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap">
+              <span class="w-1.5 h-1.5 rounded-full" style="background:#d97706;"></span>星璃
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-bot="墨衡" class="bot-tab text-ink-2 hover-surface px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap">
+              <span class="w-1.5 h-1.5 rounded-full" style="background:#0f766e;"></span>墨衡
+              <span id="bot-moheng-dot" class="w-1.5 h-1.5 rounded-full" style="background:#dc2626;"></span>
+            </button>
+            <button type="button" role="tab" aria-selected="false" data-bot="推演师" class="bot-tab text-ink-2 hover-surface px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-all whitespace-nowrap">
+              <span class="w-1.5 h-1.5 rounded-full" style="background:#6366f1;"></span>推演师
+            </button>
+          </div>
+        </div>
+
+        <!-- 三态控制：停靠/浮窗切换 + 收起为 nb-pet 精灵 -->
+        <div class="flex items-center gap-1 shrink-0">
+          <button
+            id="btn-mode-dock"
+            type="button"
+            title="停靠右侧边栏（正文自动让位 0 遮挡）"
+            aria-label="停靠右侧边栏"
+            class="px-2 py-1 rounded-md text-[11px] text-ink-2 hover-surface inline-flex items-center gap-1 transition-colors"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="2.5" width="12" height="11" rx="2" />
+              <line x1="10" y1="2.5" x2="10" y2="13.5" />
+            </svg>
+            <span id="dock-btn-label">停靠</span>
+          </button>
+
+          <button
+            id="btn-mode-pet"
+            type="button"
+            title="收起为右下角 nb-pet 精灵占位"
+            aria-label="收起为精灵"
+            class="w-7 h-7 rounded-md inline-flex items-center justify-center text-ink-2 hover-surface transition-colors"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 10L8 13L12 10" />
+              <line x1="4" y1="5" x2="12" y2="5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 搭子状态小条 -->
+      <div class="px-3.5 py-1.5 border-b border-hairline flex items-center justify-between text-[11px] text-ink-3 shrink-0">
+        <span id="bot-role-subtitle" class="truncate">星璃 · 润色与文风搭子 · 关联第 3 段</span>
+        <span id="companion-mode-chip" class="font-mono text-[10px] px-1.5 py-0.5 rounded-md bg-subtle text-ink-2 shrink-0">浮窗</span>
+      </div>
+
+      <!-- 搭子对话与卡片流 -->
+      <div id="companion-feed" class="flex-1 min-h-0 overflow-y-auto thin-scroll p-2.5 flex flex-col gap-2">
+
+        <!-- 卡片 1：星璃 · 第 3 段 A/B 改写对比卡 -->
+        <div id="card-ab-rewrite" data-bot-card="星璃" class="bg-card rounded-xl p-2.5 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-semibold shrink-0" style="background:rgba(217,119,6,0.14);color:#b45309;">璃</span>
+              <span class="text-xs font-semibold text-ink truncate">第 3 段 A/B 改写对比</span>
+            </div>
+            <div class="bg-pill-track p-0.5 rounded-md inline-flex items-center gap-0.5 shrink-0" role="radiogroup" aria-label="选择改写方案">
+              <button type="button" data-ab="A" class="ab-pick-btn bg-pill-active px-2 py-0.5 rounded-md text-[10px] font-medium transition-all">方案 A</button>
+              <button type="button" data-ab="B" class="ab-pick-btn text-ink-2 px-2 py-0.5 rounded-md text-[10px] font-medium transition-all">方案 B</button>
+            </div>
+          </div>
+
+          <div id="ab-hint" class="text-[11px] text-ink-3 truncate">方案 A · 保留原节奏，压实「躲开—挑灯—推糕」动作连贯感</div>
+
+          <div id="ab-preview" class="p-2 rounded-lg bg-subtle font-serif text-[11px] leading-relaxed text-ink">
+            星瑕失笑，抬手想替她拂去肩头雨珠，指尖未落便被她灵巧侧身避开。这丫头嘴上嫌他管得太宽，转身却踮脚将铜灯芯挑亮半分，顺手把最松软的那块桂花糕推到他腕边。暖黄灯影映着她微红的耳尖，星瑕忽然发觉，当一个不动声色的好哥哥，原比修补虫蛀古籍更难分寸。
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <span id="ab-status" class="text-[10px] text-ink-3 tabular-nums">目标：第 3 段（135 → 120 字）</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-ab-undo" type="button" class="hidden px-2 py-1 rounded-md text-[11px] text-ink-2 hover-surface border border-hairline transition-colors">撤销</button>
+              <button id="btn-ab-apply" type="button" class="btn-accent px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all whitespace-nowrap">一键替换正文</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 卡片 2：墨衡 · 待审批设定 Diff 卡 -->
+        <div id="card-lore-diff" data-bot-card="墨衡" class="bg-card rounded-xl p-2.5 flex flex-col gap-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-semibold shrink-0" style="background:rgba(15,118,110,0.14);color:#0f766e;">衡</span>
+              <span class="text-xs font-semibold text-ink truncate">待审批设定变更 Diff</span>
+            </div>
+            <span id="diff-status-badge" class="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-accent-soft shrink-0">待审批</span>
+          </div>
+
+          <div class="rounded-lg overflow-hidden border border-hairline font-mono text-[10px] leading-snug">
+            <div class="diff-del px-2 py-1">- 星瑾·习惯：偶替星瑕买巷口早点</div>
+            <div class="diff-add px-2 py-1">+ 星瑾·习惯：常带赵婶家桂花糕，顺手照看铜灯</div>
+            <div class="diff-add px-2 py-1 border-t border-hairline">+ 道具·旧铜灯：旧书巷书铺常备，需挑灯芯</div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <span id="diff-meta-note" class="text-[10px] text-ink-3">写入 `设定集 / 第一卷`</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btn-diff-defer" type="button" class="px-2 py-1 rounded-md text-[11px] text-ink-2 hover-surface transition-colors">暂缓</button>
+              <button id="btn-diff-approve" type="button" class="btn-approve px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all whitespace-nowrap">一键批准</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 卡片 3：推演师专属卡片（切换至推演师 Tab 时置顶显示） -->
+        <div id="card-plotter" data-bot-card="推演师" class="hidden bg-card rounded-xl p-3 flex flex-col gap-2">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-semibold" style="background:rgba(99,102,241,0.14);color:#4f46e5;">演</span>
+              <span class="text-xs font-semibold text-ink">第 2 章伏笔承接推演</span>
+            </div>
+            <span class="text-[10px] text-ink-3">2 条分支</span>
+          </div>
+          <p class="text-xs text-ink-2 leading-relaxed">第 4 段埋下了「星瑾今日在巷尾究竟遇见了谁」的悬念，第 2 章可直接承接：</p>
+          <div class="flex flex-col gap-1.5 text-[11px]">
+            <div class="p-2 rounded-lg bg-subtle text-ink"><strong>分支 A · 旧铜铃：</strong>巷尾典当行伙计托星瑾带话，引出线装残本原主。</div>
+            <div class="p-2 rounded-lg bg-subtle text-ink"><strong>分支 B · 半页残笺：</strong>星瑾悄悄在油纸包底藏了张字条，星瑕明早才发现。</div>
+          </div>
+        </div>
+
+        <!-- 动态对话消息区 -->
+        <div id="chat-messages" class="flex flex-col gap-2"></div>
+      </div>
+
+      <!-- 底部提问输入框 -->
+      <div class="p-2.5 border-t border-hairline shrink-0 flex flex-col gap-1.5">
+        <div class="flex items-center gap-1.5 overflow-x-hidden">
+          <button type="button" data-quick-ask="帮我查一下旧书巷雨夜的细节风物" class="quick-ask-btn px-2 py-0.5 rounded-full bg-subtle text-[10px] text-ink-2 hover-surface transition-colors truncate">查旧书巷风物</button>
+          <button type="button" data-quick-ask="第 4 段收尾的悬念感够不够克制？" class="quick-ask-btn px-2 py-0.5 rounded-full bg-subtle text-[10px] text-ink-2 hover-surface transition-colors truncate">检视第 4 段收尾</button>
+        </div>
+
+        <form id="companion-form" class="composer-box rounded-xl p-1.5 flex items-end gap-1.5 transition-all">
+          <textarea
+            id="companion-input"
+            rows="1"
+            placeholder="向星璃提问、查设定或要润色建议…"
+            aria-label="向 AI 搭子发送消息"
+            class="flex-1 text-xs leading-relaxed px-2 py-1 resize-none text-ink bg-transparent max-h-[76px]"
+          ></textarea>
+          <button
+            id="btn-send-msg"
+            type="submit"
+            title="发送消息"
+            aria-label="发送消息"
+            class="btn-accent px-2.5 py-1.5 rounded-lg text-[11px] font-medium shrink-0 transition-all"
+          >发送</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- =======================================================================
+   * nb-pet 宠物精灵占位（pet 态显示，右下角灵动小精灵 + 未读气泡 + 悬停微交互）
+   * ======================================================================= -->
+  <div id="pet-slot" class="hidden fixed right-5 bottom-5 z-50 select-none">
+    <div class="pet-dock-wrap relative flex items-center gap-2.5" data-peek="true">
+      <!-- 悬停/初始轻提示气泡 -->
+      <div class="pet-tooltip popover-menu rounded-xl px-3 py-2 max-w-[228px] text-xs">
+        <div class="flex items-center justify-between gap-2 mb-0.5">
+          <span class="font-semibold text-ink">星璃 · nb-pet 扩展位</span>
+          <span class="text-[10px] font-mono text-accent">插件槽</span>
+        </div>
+        <div id="pet-tooltip-copy" class="text-[11px] text-ink-2 leading-snug">有 2 条手写搭子待处理，点我展开浮窗</div>
+      </div>
+
+      <!-- 精灵本体按钮 -->
+      <button
+        id="btn-pet-wake"
+        type="button"
+        aria-label="展开 AI 搭子浮窗（nb-pet 精灵占位）"
+        class="pet-orb relative inline-flex items-center justify-center"
+      >
+        <span class="pet-halo" aria-hidden="true"></span>
+        <!-- 原创纸灯星灵 SVG -->
+        <svg class="pet-spirit-svg w-9 h-9" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="petGlow" x1="8" y1="6" x2="32" y2="34" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#f59e0b" />
+              <stop offset="100%" stop-color="#b45309" />
+            </linearGradient>
+          </defs>
+          <!-- 漂浮星环 -->
+          <ellipse cx="20" cy="21" rx="14.5" ry="6.2" transform="rotate(-18 20 21)" stroke="url(#petGlow)" stroke-opacity="0.38" stroke-width="1.3" />
+          <!-- 精灵身体（柔和纸灯球） -->
+          <path d="M20 7.5C26.5 7.5 31 12.2 31 19C31 25.4 26.8 30.5 20 31.5C13.2 30.5 9 25.4 9 19C9 12.2 13.5 7.5 20 7.5Z" fill="url(#petGlow)" fill-opacity="0.16" stroke="url(#petGlow)" stroke-width="1.6" />
+          <!-- 头顶星芒 -->
+          <path d="M20 3.2L20.9 5.8L23.5 6.7L20.9 7.6L20 10.2L19.1 7.6L16.5 6.7L19.1 5.8L20 3.2Z" fill="#d97706" />
+          <!-- 灵动眉眼与微笑 -->
+          <circle cx="16.2" cy="19.2" r="1.55" fill="#92400e" />
+          <circle cx="23.8" cy="19.2" r="1.55" fill="#92400e" />
+          <circle cx="16.7" cy="18.7" r="0.45" fill="#fffbeb" />
+          <circle cx="24.3" cy="18.7" r="0.45" fill="#fffbeb" />
+          <path d="M17.6 22.8C18.5 23.9 21.5 23.9 22.4 22.8" stroke="#92400e" stroke-width="1.4" stroke-linecap="round" />
+          <!-- 腮红 -->
+          <ellipse cx="13.6" cy="21.4" rx="1.6" ry="0.9" fill="#f97316" fill-opacity="0.35" />
+          <ellipse cx="26.4" cy="21.4" rx="1.6" ry="0.9" fill="#f97316" fill-opacity="0.35" />
+        </svg>
+
+        <!-- 未读气泡 -->
+        <span id="pet-unread-badge" class="badge-count absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold inline-flex items-center justify-center tabular-nums shadow">2</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 轻提示 Toast -->
+  <div id="toast-bar" role="status" aria-live="polite" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 toast-pill px-3.5 py-2 rounded-full text-xs font-medium whitespace-nowrap" style="transform: translateX(-50%);"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 状态与数据（纯手写原型逻辑，不依赖外部框架）
+      // =========================================================================
+      const VALID_THEMES = ['light', 'dark', 'slate', 'glass'];
+      const THEME_LABELS = {
+        light: { label: '纸墨昼', dot: '#f7f2e6' },
+        dark:  { label: '纸墨夜', dot: '#23232a' },
+        slate: { label: '青岚',   dot: '#547c8c' },
+        glass: { label: '毛玻璃', dot: 'linear-gradient(135deg,#a9d1cb,#eab893)' }
+      };
+
+      const CHAPTERS = {
+        1: {
+          eyebrow: '第一卷 · 第 1 章',
+          title: '好哥哥真难当',
+          breadcrumb: '《星瑕》· 第 1 章',
+          paragraphs: [
+            '暮色顺着旧书巷的青石板缓缓往里淌，檐下那盏旧铜灯刚亮起一圈昏黄的光晕，星瑕便听见门口厚重的青布帘被掀得哗啦作响。他手里还攥着半卷待补的线装残本，抬眼就见星瑾拎着两只滴水的油纸包站在门槛边，发梢沾着细碎的晚雨，一双眼睛却亮得像刚擦过的琉璃。',
+            '“哥，巷口赵婶家的桂花糕今天特意多给了一块，快趁热吃。”星瑾把油纸包往木柜台上一放，顺手抽走他指间的浆糊刷，眉头微皱着数落，“又忘了开半扇窗透气？满屋子都是陈纸混着松烟的味道。你要是再这么熬着眼睛修那些没人要的破书，明早去学堂我可不帮你带热豆浆了。”',
+            '星瑕失笑，伸手想替她掸去肩头的雨珠，手到半空却被她轻巧地侧身躲开。这丫头嘴上嫌弃他管得太宽，转头却已经踮着脚把铜灯的灯芯挑亮了半分，顺带把那块最松软的桂花糕推到他手边。暖黄的灯光落在她微红的耳尖上，星瑕忽然觉得，当一个不动声色的好哥哥，其实比修补一卷虫蛀的古籍难上许多。',
+            '窗外的秋雨细细密密，顺着青灰瓦当敲出清脆而绵长的节拍。星瑕拈起那块还带着余温的桂花糕，慢慢咽下喉间那句本来想问她今日在巷尾究竟遇见了谁的轻声试探。旧书巷的夜色才刚刚铺开，有些风声他宁愿自己先替她挡在门外，等明天日头照进天井，再把前路一寸寸理顺。'
+          ]
+        },
+        2: {
+          eyebrow: '第一卷 · 第 2 章',
+          title: '铜铃与半页残笺',
+          breadcrumb: '《星瑕》· 第 2 章',
+          paragraphs: [
+            '清晨的雨歇在檐角最后一声滴答里，旧书巷口飘起豆浆摊的白雾。星瑕拆开昨夜未及装订的线装书脊，一张泛黄的半页残笺悄无声息滑落在案头。',
+            '残笺上只剩半枚朱砂暗印与两行细楷，墨迹虽旧，纸背却沾着一丝极淡的沉水香——与昨夜巷尾擦肩而过的那柄油纸伞如出一辙。'
+          ]
+        },
+        3: {
+          eyebrow: '第一卷 · 第 3 章',
+          title: '雨夜不速客',
+          breadcrumb: '《星瑕》· 第 3 章',
+          paragraphs: [
+            '打烊的木门刚插上一半，檐下铜铃却在无风时轻响了三声。门外站着一名披青灰蓑衣的中年人，指节叩门不疾不徐，开口便问那卷缺了尾页的《星渠旧录》。'
+          ]
+        },
+        4: {
+          eyebrow: '第一卷 · 第 4 章',
+          title: '借伞人',
+          breadcrumb: '《星瑕》· 第 4 章',
+          paragraphs: [
+            '星瑾放学绕回旧书巷时，雨又细细落了下来。巷口长凳上多了一把竹骨青伞，伞柄系着一截褪色的红绳，正是三年前那场大水后遗失的旧物。'
+          ]
+        }
+      };
+
+      const LORE_DETAILS = {
+        '星瑕': '旧书巷书铺掌柜，擅长古籍修补，性情温润隐忍。对妹妹星瑾极尽照拂，习惯把外界风波先挡在自己身前。',
+        '星瑾': '星瑕之妹，在城南学堂念书，嘴上总嫌哥哥不知照顾自己，实则心细如发、护短又敏锐。',
+        '旧书巷': '老城西隅一条窄长青石板巷，雨天潮润，巷内多旧书铺与裱画斋，暮色起铜灯，是第一卷核心日常据点。'
+      };
+
+      const REWRITE_VARIANTS = {
+        A: {
+          hint: '方案 A · 保留原节奏，压实「躲开—挑灯—推糕」动作连贯感',
+          text: '星瑕失笑，抬手想替她拂去肩头雨珠，指尖未落便被她灵巧侧身避开。这丫头嘴上嫌他管得太宽，转身却踮脚将铜灯芯挑亮半分，顺手把最松软的那块桂花糕推到他腕边。暖黄灯影映着她微红的耳尖，星瑕忽然发觉，当一个不动声色的好哥哥，原比修补虫蛀古籍更难分寸。'
+        },
+        B: {
+          hint: '方案 B · 强化灯光与微表情细节，放大兄妹间的温热反差',
+          text: '星瑕低笑一声，伸手想替她掸去肩头细密的雨珠，指尖还没挨着衣领，就被她轻巧地侧身避了开去。这丫头嘴上嘀咕着他管得太宽，转过身却已踮起脚尖把铜灯挑亮半分，顺手将最松软的那块桂花糕推到他手边。昏暖灯晕落在她微微发红的耳尖上，星瑕忽觉，装作不动声色地当好哥哥，竟比修补一卷虫蛀古籍难上许多。'
+        }
+      };
+
+      const BOT_META = {
+        '星璃': {
+          subtitle: '星璃 · 润色与文风搭子 · 关联第 3 段',
+          placeholder: '向星璃提问、润色节奏或试写备选句…',
+          avatar: '璃',
+          badgeBg: 'rgba(217,119,6,0.14)',
+          badgeFg: '#b45309',
+          replies: [
+            '这处节奏很稳。若想让第 4 段收尾再克制半分，可以把「轻声试探」收成动作——只写他指腹摩挲温热的糕纸，读者反而更能感到他咽回去的话。',
+            '收到！按旧书巷的潮润气氛，建议多用「微凉青石」「松烟墨气」「昏黄灯晕」这类贴近感官的短词，少用抽象情绪形容词。'
+          ]
+        },
+        '墨衡': {
+          subtitle: '墨衡 · 设定核验与世界一致性搭子',
+          placeholder: '让墨衡检索设定冲突、人物时间线或器物细节…',
+          avatar: '衡',
+          badgeBg: 'rgba(15,118,110,0.14)',
+          badgeFg: '#0f766e',
+          replies: [
+            '已核对《星瑕》设定集：本章出现的「旧书巷」「赵婶桂花糕」「学堂热豆浆」均与时间线第一日吻合，无前后矛盾。',
+            '核验提示：第 1 章已确立星瑕擅长修补线装残本，后续第 2 章发现夹页残笺时，可以直接复用「浆糊刷与松烟气」的感官锚点。'
+          ]
+        },
+        '推演师': {
+          subtitle: '推演师 · 剧情分支与伏笔回收推演',
+          placeholder: '让推演师推演第 2 章走向或伏笔回收…',
+          avatar: '演',
+          badgeBg: 'rgba(99,102,241,0.14)',
+          badgeFg: '#4f46e5',
+          replies: [
+            '若走「分支 A · 旧铜铃」，星瑕与星瑾的信息差会持续到第 3 章雨夜不速客登门，兄妹间“互相隐瞒却又彼此担心”的张力会更强。',
+            '建议在下一章开头先给星瑾一个「悄悄藏起油纸包底字条」的镜头，既坐实她今日在巷尾遇过人，又保留星瑕视角的悬念。'
+          ]
+        }
+      };
+
+      const state = {
+        theme: 'light',
+        mode: window.innerWidth <= 900 ? 'pet' : 'float',
+        lastOpenMode: 'float',
+        activeChapter: 1,
+        selectedPara: 3,
+        activeBot: '星璃',
+        selectedAB: 'A',
+        para3Original: CHAPTERS[1].paragraphs[2],
+        para3Replaced: false,
+        diffApproved: false,
+        pendingCount: 2,
+        sidebarCollapsed: window.innerWidth <= 900,
+        replyIndex: 0
+      };
+
+      // =========================================================================
+      // DOM 引用
+      // =========================================================================
+      const rootEl = document.documentElement;
+      const sidebarEl = document.getElementById('left-sidebar');
+      const mobileBackdropEl = document.getElementById('mobile-sidebar-backdrop');
+      const companionEl = document.getElementById('ai-companion');
+      const petSlotEl = document.getElementById('pet-slot');
+      const topbarBadgeEl = document.getElementById('topbar-pending-badge');
+      const petBadgeEl = document.getElementById('pet-unread-badge');
+      const petTooltipCopyEl = document.getElementById('pet-tooltip-copy');
+      const dockBtnLabelEl = document.getElementById('dock-btn-label');
+      const modeChipEl = document.getElementById('companion-mode-chip');
+      const dragHandleEl = document.getElementById('companion-drag-handle');
+      const toastEl = document.getElementById('toast-bar');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+      }
+
+      // =========================================================================
+      // 1. 四主题切换（顶栏按钮 + URL ?theme= + postMessage 同步协议）
+      // =========================================================================
+      function setTheme(theme) {
+        if (!VALID_THEMES.includes(theme)) return;
+        state.theme = theme;
+        rootEl.setAttribute('data-theme', theme);
+
+        document.querySelectorAll('.theme-btn').forEach((btn) => {
+          const active = btn.getAttribute('data-theme-pick') === theme;
+          btn.classList.toggle('bg-pill-active', active);
+          btn.classList.toggle('text-ink-2', !active);
+          btn.classList.toggle('hover-surface', !active);
+        });
+
+        const mobileLabel = document.getElementById('mobile-theme-label');
+        const mobileDot = document.getElementById('mobile-theme-dot');
+        if (mobileLabel && THEME_LABELS[theme]) {
+          mobileLabel.textContent = THEME_LABELS[theme].label;
+          mobileDot.style.background = THEME_LABELS[theme].dot;
+        }
+      }
+
+      window.setTheme = setTheme;
+
+      // 跨 iframe 统一主题切换协议
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'nbdev-exp-theme') {
+          setTheme(e.data.theme);
+        }
+      });
+
+      document.querySelectorAll('[data-theme-pick]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setTheme(btn.getAttribute('data-theme-pick'));
+          document.getElementById('menu-mobile-theme').classList.add('hidden');
+          document.getElementById('btn-mobile-theme').setAttribute('aria-expanded', 'false');
+        });
+      });
+
+      // =========================================================================
+      // 2. 侧栏折叠与章节切换
+      // =========================================================================
+      function setSidebarCollapsed(collapsed) {
+        state.sidebarCollapsed = collapsed;
+        sidebarEl.setAttribute('data-collapsed', collapsed ? 'true' : 'false');
+        document.getElementById('btn-toggle-sidebar').setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        if (window.innerWidth <= 900) {
+          mobileBackdropEl.classList.toggle('hidden', collapsed);
+        } else {
+          mobileBackdropEl.classList.add('hidden');
+        }
+      }
+
+      document.getElementById('btn-toggle-sidebar').addEventListener('click', () => {
+        setSidebarCollapsed(!state.sidebarCollapsed);
+      });
+      mobileBackdropEl.addEventListener('click', () => setSidebarCollapsed(true));
+
+      function updateWordCount() {
+        const texts = Array.from(document.querySelectorAll('#chapter-prose .para-text')).map((el) => el.textContent.trim());
+        const total = texts.join('').length;
+        document.getElementById('paper-word-count').textContent = `${total} 字`;
+        document.getElementById('paper-para-count').textContent = `${texts.length} 段`;
+        if (state.activeChapter === 1) {
+          document.getElementById('sidebar-ch1-count').textContent = `${total} 字`;
+        }
+      }
+
+      function bindParagraphSelection() {
+        document.querySelectorAll('#chapter-prose .prose-para').forEach((p) => {
+          p.addEventListener('click', () => {
+            const idx = Number(p.getAttribute('data-para'));
+            const already = p.getAttribute('data-selected') === 'true';
+            document.querySelectorAll('#chapter-prose .prose-para').forEach((node) => {
+              node.setAttribute('data-selected', 'false');
+            });
+            if (!already) {
+              p.setAttribute('data-selected', 'true');
+              state.selectedPara = idx;
+              if (state.activeBot === '星璃') {
+                document.getElementById('bot-role-subtitle').textContent = `星璃 · 润色与文风搭子 · 关联第 ${idx} 段`;
+              }
+            } else {
+              state.selectedPara = null;
+            }
+          });
+        });
+      }
+
+      function renderChapter(chapterId) {
+        const ch = CHAPTERS[chapterId];
+        if (!ch) return;
+        state.activeChapter = chapterId;
+        document.getElementById('chapter-eyebrow').textContent = ch.eyebrow;
+        document.getElementById('chapter-title').textContent = ch.title;
+        document.getElementById('topbar-breadcrumb').textContent = ch.breadcrumb;
+
+        document.querySelectorAll('.chapter-item').forEach((btn) => {
+          const active = Number(btn.getAttribute('data-chapter')) === chapterId;
+          btn.classList.toggle('nav-item-active', active);
+          btn.classList.toggle('text-ink-2', !active);
+          btn.classList.toggle('hover-surface', !active);
+        });
+
+        const proseEl = document.getElementById('chapter-prose');
+        proseEl.innerHTML = ch.paragraphs.map((text, idx) => {
+          const num = idx + 1;
+          const isP3 = chapterId === 1 && num === 3;
+          const displayText = isP3 && state.para3Replaced ? REWRITE_VARIANTS[state.selectedAB].text : text;
+          const tagText = isP3 ? '第 3 段 · 已选中 · 已关联星璃建议' : `第 ${num} 段 · 已选中`;
+          return `<p ${isP3 ? 'id="para-3"' : ''} class="prose-para" data-para="${num}" data-selected="${isP3 ? 'true' : 'false'}" tabindex="0">`
+            + `<span class="para-tag absolute -top-2.5 right-3 px-2 py-0.5 rounded-full bg-accent-soft text-[10px] font-sans font-medium">${tagText}</span>`
+            + `<span ${isP3 ? 'id="para-3-text"' : ''} class="para-text">${displayText}</span>`
+            + `</p>`;
+        }).join('');
+
+        bindParagraphSelection();
+        updateWordCount();
+        if (window.innerWidth <= 900) setSidebarCollapsed(true);
+      }
+
+      document.querySelectorAll('.chapter-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          renderChapter(Number(btn.getAttribute('data-chapter')));
+        });
+      });
+
+      // 本章关联设定速览
+      document.querySelectorAll('.lore-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const name = btn.getAttribute('data-lore');
+          document.getElementById('lore-preview-title').textContent = name;
+          document.getElementById('lore-preview-body').textContent = LORE_DETAILS[name] || '';
+          document.getElementById('lore-preview-card').classList.remove('hidden');
+        });
+      });
+      document.getElementById('lore-preview-close').addEventListener('click', () => {
+        document.getElementById('lore-preview-card').classList.add('hidden');
+      });
+
+      // =========================================================================
+      // 3. 顶栏 5 景切换 / `+` 下拉 / IDE 开关
+      // =========================================================================
+      document.querySelectorAll('.scene-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const scene = btn.getAttribute('data-scene');
+          document.querySelectorAll('.scene-btn').forEach((b) => {
+            const active = b.getAttribute('data-scene') === scene;
+            b.classList.toggle('bg-pill-active', active);
+            b.classList.toggle('text-ink-2', !active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          document.getElementById('scene-badge').textContent =
+            scene === '写作' ? '纯手写模式 · 无行内打扰' : `${scene}景预览 · 返回「写作」继续成稿`;
+          showToast(`已切换至「${scene}」景`);
+        });
+      });
+
+      // `+` 菜单与移动端主题菜单
+      function setupPopover(triggerId, menuId) {
+        const trigger = document.getElementById(triggerId);
+        const menu = document.getElementById(menuId);
+        if (!trigger || !menu) return;
+        trigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const opening = menu.classList.contains('hidden');
+          document.querySelectorAll('[data-dismissable-popover]').forEach((m) => m.classList.add('hidden'));
+          menu.classList.toggle('hidden', !opening);
+          trigger.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        });
+      }
+      setupPopover('btn-add-scene', 'menu-add-scene');
+      setupPopover('btn-mobile-theme', 'menu-mobile-theme');
+
+      document.querySelectorAll('[data-quick-view]').forEach((item) => {
+        item.addEventListener('click', () => {
+          document.getElementById('menu-add-scene').classList.add('hidden');
+          document.getElementById('btn-add-scene').setAttribute('aria-expanded', 'false');
+          showToast(`已添加扩展视图：${item.getAttribute('data-quick-view')}`);
+        });
+      });
+
+      document.addEventListener('click', () => {
+        document.querySelectorAll('[data-dismissable-popover]').forEach((m) => m.classList.add('hidden'));
+        const addBtn = document.getElementById('btn-add-scene');
+        if (addBtn) addBtn.setAttribute('aria-expanded', 'false');
+        const mThemeBtn = document.getElementById('btn-mobile-theme');
+        if (mThemeBtn) mThemeBtn.setAttribute('aria-expanded', 'false');
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          document.querySelectorAll('[data-dismissable-popover]').forEach((m) => m.classList.add('hidden'));
+        }
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+          e.preventDefault();
+          setCompanionMode(state.mode === 'pet' ? state.lastOpenMode : 'pet');
+        }
+      });
+
+      const ideBtn = document.getElementById('btn-ide-toggle');
+      const mobileIdeBtn = document.getElementById('btn-mobile-ide');
+      function toggleIde() {
+        const pressed = ideBtn.getAttribute('aria-pressed') === 'true';
+        const next = !pressed;
+        ideBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
+        ideBtn.classList.toggle('bg-accent-soft', next);
+        showToast(next ? '已开启 IDE 文件树与源码对照模式' : '已返回静谧写作工作台');
+      }
+      ideBtn.addEventListener('click', toggleIde);
+      if (mobileIdeBtn) mobileIdeBtn.addEventListener('click', toggleIde);
+
+      // =========================================================================
+      // 4. AI 搭子三态切换（float / dock / pet）+ 浮窗拖拽（视口边界钳制）
+      // =========================================================================
+      function resetFloatInlineStyles() {
+        companionEl.style.left = '';
+        companionEl.style.top = '';
+        companionEl.style.right = '';
+        companionEl.style.bottom = '';
+      }
+
+      function setCompanionMode(mode) {
+        if (!['float', 'dock', 'pet'].includes(mode)) return;
+        state.mode = mode;
+        if (mode !== 'pet') state.lastOpenMode = mode;
+        companionEl.setAttribute('data-mode', mode);
+
+        if (mode === 'pet') {
+          companionEl.classList.add('hidden');
+          petSlotEl.classList.remove('hidden');
+          return;
+        }
+
+        petSlotEl.classList.add('hidden');
+        companionEl.classList.remove('hidden');
+
+        if (mode === 'dock') {
+          resetFloatInlineStyles();
+          companionEl.classList.remove('companion-float-pos', 'bg-companion-float', 'rounded-2xl');
+          companionEl.classList.add('companion-dock-pos', 'bg-companion-dock');
+          dragHandleEl.classList.remove('cursor-grab');
+          dockBtnLabelEl.textContent = '浮窗';
+          modeChipEl.textContent = '右缘停靠';
+        } else {
+          companionEl.classList.remove('companion-dock-pos', 'bg-companion-dock');
+          companionEl.classList.add('companion-float-pos', 'bg-companion-float', 'rounded-2xl');
+          dragHandleEl.classList.add('cursor-grab');
+          dockBtnLabelEl.textContent = '停靠';
+          modeChipEl.textContent = '浮窗';
+        }
+      }
+
+      window.setCompanionMode = setCompanionMode;
+
+      document.getElementById('btn-mode-dock').addEventListener('click', () => {
+        setCompanionMode(state.mode === 'dock' ? 'float' : 'dock');
+      });
+      document.getElementById('btn-mode-pet').addEventListener('click', () => {
+        setCompanionMode('pet');
+      });
+      document.getElementById('btn-pet-wake').addEventListener('click', () => {
+        setCompanionMode(state.lastOpenMode === 'dock' ? 'dock' : 'float');
+      });
+      document.getElementById('btn-ai-toggle').addEventListener('click', () => {
+        setCompanionMode(state.mode === 'pet' ? state.lastOpenMode : 'pet');
+      });
+
+      // 浮窗指针拖拽（仅 float 态桌面端生效）
+      let dragState = null;
+      dragHandleEl.addEventListener('pointerdown', (e) => {
+        if (state.mode !== 'float' || window.innerWidth <= 900) return;
+        if (e.target.closest('button')) return;
+        const rect = companionEl.getBoundingClientRect();
+        dragState = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          originLeft: rect.left,
+          originTop: rect.top,
+          width: rect.width,
+          height: rect.height
+        };
+        dragHandleEl.setPointerCapture(e.pointerId);
+        dragHandleEl.classList.replace('cursor-grab', 'cursor-grabbing');
+      });
+
+      dragHandleEl.addEventListener('pointermove', (e) => {
+        if (!dragState) return;
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+        const maxLeft = Math.max(8, window.innerWidth - dragState.width - 8);
+        const maxTop = Math.max(50, window.innerHeight - dragState.height - 8);
+        const nextLeft = Math.min(maxLeft, Math.max(8, dragState.originLeft + dx));
+        const nextTop = Math.min(maxTop, Math.max(50, dragState.originTop + dy));
+        companionEl.style.left = `${nextLeft}px`;
+        companionEl.style.top = `${nextTop}px`;
+        companionEl.style.right = 'auto';
+      });
+
+      function endDrag() {
+        if (!dragState) return;
+        dragState = null;
+        dragHandleEl.classList.replace('cursor-grabbing', 'cursor-grab');
+      }
+      dragHandleEl.addEventListener('pointerup', endDrag);
+      dragHandleEl.addEventListener('pointercancel', endDrag);
+
+      // =========================================================================
+      // 5. Bot 切换、A/B 改写一键替换、墨衡 Diff 一键批准（2 → 1）、发消息回复
+      // =========================================================================
+      function updatePendingBadges() {
+        const n = state.pendingCount;
+        topbarBadgeEl.textContent = String(n);
+        petBadgeEl.textContent = String(n);
+        topbarBadgeEl.classList.toggle('hidden', n <= 0);
+        petBadgeEl.classList.toggle('hidden', n <= 0);
+        petTooltipCopyEl.textContent = n > 0
+          ? `有 ${n} 条手写搭子待处理，点我展开浮窗`
+          : '本章待办已清空，随时点我继续搭子对话';
+      }
+
+      // 横向 Bot 切换
+      document.querySelectorAll('.bot-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const bot = tab.getAttribute('data-bot');
+          state.activeBot = bot;
+          document.querySelectorAll('.bot-tab').forEach((t) => {
+            const active = t.getAttribute('data-bot') === bot;
+            t.classList.toggle('bg-pill-active', active);
+            t.classList.toggle('text-ink-2', !active);
+            t.classList.toggle('hover-surface', !active);
+            t.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+
+          const meta = BOT_META[bot];
+          document.getElementById('bot-role-subtitle').textContent = meta.subtitle;
+          document.getElementById('companion-input').placeholder = meta.placeholder;
+
+          // 星璃（默认）展示完整章内协作流（A/B 润色卡 + 墨衡待批 Diff 卡）；
+          // 切到墨衡聚焦设定 Diff；切到推演师显示推演卡
+          document.getElementById('card-ab-rewrite').classList.toggle('hidden', bot !== '星璃');
+          document.getElementById('card-lore-diff').classList.toggle('hidden', bot === '推演师');
+          document.getElementById('card-plotter').classList.toggle('hidden', bot !== '推演师');
+        });
+      });
+
+      // A/B 方案切换
+      function syncABPreview() {
+        const variant = REWRITE_VARIANTS[state.selectedAB];
+        document.getElementById('ab-hint').textContent = variant.hint;
+        document.getElementById('ab-preview').textContent = variant.text;
+        document.getElementById('ab-status').textContent =
+          `目标：第 3 段（${state.para3Original.length} → ${variant.text.length} 字）`;
+      }
+
+      document.querySelectorAll('.ab-pick-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedAB = btn.getAttribute('data-ab');
+          document.querySelectorAll('.ab-pick-btn').forEach((b) => {
+            const active = b.getAttribute('data-ab') === state.selectedAB;
+            b.classList.toggle('bg-pill-active', active);
+            b.classList.toggle('text-ink-2', !active);
+          });
+          syncABPreview();
+        });
+      });
+
+      // 一键替换正文
+      const applyBtn = document.getElementById('btn-ab-apply');
+      const undoBtn = document.getElementById('btn-ab-undo');
+      applyBtn.addEventListener('click', () => {
+        if (state.activeChapter !== 1) renderChapter(1);
+        const p3 = document.getElementById('para-3');
+        const p3Text = document.getElementById('para-3-text');
+        const nextText = REWRITE_VARIANTS[state.selectedAB].text;
+        p3Text.textContent = nextText;
+        p3.setAttribute('data-selected', 'true');
+        p3.classList.remove('just-replaced');
+        void p3.offsetWidth;
+        p3.classList.add('just-replaced');
+        state.para3Replaced = true;
+        applyBtn.textContent = `已替换为方案 ${state.selectedAB}`;
+        undoBtn.classList.remove('hidden');
+        updateWordCount();
+        showToast(`已用星璃「方案 ${state.selectedAB}」替换第 3 段正文`);
+      });
+
+      undoBtn.addEventListener('click', () => {
+        const p3Text = document.getElementById('para-3-text');
+        if (p3Text) p3Text.textContent = state.para3Original;
+        state.para3Replaced = false;
+        applyBtn.textContent = '一键替换正文';
+        undoBtn.classList.add('hidden');
+        updateWordCount();
+        showToast('已撤销替换，恢复第 3 段原稿');
+      });
+
+      // 墨衡待审批设定 Diff 一键批准（待办角标 2 → 1）
+      const approveBtn = document.getElementById('btn-diff-approve');
+      const deferBtn = document.getElementById('btn-diff-defer');
+      approveBtn.addEventListener('click', () => {
+        if (state.diffApproved) return;
+        state.diffApproved = true;
+        state.pendingCount = Math.max(0, state.pendingCount - 1);
+        updatePendingBadges();
+
+        const badge = document.getElementById('diff-status-badge');
+        badge.textContent = '已批准入库';
+        badge.classList.remove('bg-accent-soft');
+        badge.classList.add('badge-approved');
+
+        approveBtn.textContent = '已批准 ✓';
+        approveBtn.disabled = true;
+        approveBtn.style.opacity = '0.68';
+        deferBtn.classList.add('hidden');
+        document.getElementById('bot-moheng-dot').classList.add('hidden');
+        document.getElementById('diff-meta-note').textContent = '已同步至设定集 · 可在历史记录回退';
+        showToast('已批准墨衡设定变更，待办角标更新为 1');
+      });
+
+      deferBtn.addEventListener('click', () => {
+        showToast('已标记暂缓，保留在待审批列表');
+      });
+
+      // 发送消息生成搭子回复
+      const formEl = document.getElementById('companion-form');
+      const inputEl = document.getElementById('companion-input');
+      const chatMessagesEl = document.getElementById('chat-messages');
+      const feedEl = document.getElementById('companion-feed');
+
+      function appendMessage(text) {
+        const trimmed = text.trim();
+        if (!trimmed) return;
+
+        // 用户气泡
+        const userRow = document.createElement('div');
+        userRow.className = 'flex justify-end';
+        const userBubble = document.createElement('div');
+        userBubble.className = 'bubble-user px-3 py-2 rounded-xl text-xs leading-relaxed max-w-[85%]';
+        userBubble.textContent = trimmed;
+        userRow.appendChild(userBubble);
+        chatMessagesEl.appendChild(userRow);
+
+        // 搭子回复气泡
+        const meta = BOT_META[state.activeBot];
+        const replyRow = document.createElement('div');
+        replyRow.className = 'bg-card rounded-xl p-2.5 flex items-start gap-2';
+        const replyText = meta.replies[state.replyIndex % meta.replies.length];
+        state.replyIndex += 1;
+
+        replyRow.innerHTML =
+          `<span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[10px] font-semibold shrink-0 mt-0.5" style="background:${meta.badgeBg};color:${meta.badgeFg};">${meta.avatar}</span>`
+          + `<div class="min-w-0 flex-1">`
+          + `<div class="text-[11px] font-semibold text-ink mb-0.5">${state.activeBot}</div>`
+          + `<div class="text-xs text-ink-2 leading-relaxed"></div>`
+          + `</div>`;
+        replyRow.querySelector('.text-ink-2').textContent = replyText;
+        chatMessagesEl.appendChild(replyRow);
+
+        feedEl.scrollTop = feedEl.scrollHeight;
+      }
+
+      formEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        appendMessage(inputEl.value);
+        inputEl.value = '';
+      });
+
+      inputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          formEl.requestSubmit();
+        }
+      });
+
+      document.querySelectorAll('.quick-ask-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          appendMessage(btn.getAttribute('data-quick-ask'));
+        });
+      });
+
+      // =========================================================================
+      // 初始化：读取 URL ?theme= / ?mode= 并绑定段落点击
+      // =========================================================================
+      const params = new URLSearchParams(window.location.search);
+      const urlTheme = params.get('theme');
+      if (urlTheme && VALID_THEMES.includes(urlTheme)) {
+        setTheme(urlTheme);
+      } else {
+        setTheme('light');
+      }
+
+      setSidebarCollapsed(state.sidebarCollapsed);
+      const urlMode = params.get('mode');
+      if (urlMode && ['float', 'dock', 'pet'].includes(urlMode)) {
+        setCompanionMode(urlMode);
+      } else {
+        setCompanionMode(state.mode);
+      }
+
+      bindParagraphSelection();
+      syncABPreview();
+      updateWordCount();
+      updatePendingBadges();
+    })();
+  </script>
+</body>
+</html>

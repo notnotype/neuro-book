@@ -1,0 +1,115 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t07-nbui-vs-tailwind-experiment",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "nb-ui 三路对比实验与 67 组件瘦身清理台",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6bf90b34d2578d2afc45eb81464576a14809867d2f2af102aa2111d693bbd61a",
+    "files": [
+        "index.html",
+        "r1/exp-a-strict-nbui.html",
+        "r1/exp-b-raw-tailwind.html",
+        "r1/exp-c-three-tier.html"
+    ],
+    "questions": [
+        {
+            "id": "architecture-choice",
+            "type": "single",
+            "label": "1. 拍板 NeuroBook 后续的 UI 架构路线",
+            "options": [
+                {
+                    "value": "three-tier-shadcn",
+                    "label": "采用实验 C：三层克制 shadcn 体系（L1 强令牌+光学毛玻璃 / L2 开放 cn() 交互原语 / L3 Tailwind 自由排版）"
+                },
+                {
+                    "value": "keep-strict-nbui",
+                    "label": "保留实验 A：继续强约束 nb-ui 封闭组件，逐个打补丁美化"
+                },
+                {
+                    "value": "pure-tailwind",
+                    "label": "采用实验 B：放弃 nb-ui 组件库，各页面纯裸 Tailwind 自由画"
+                },
+                {
+                    "value": "other",
+                    "label": "其他（见下方补充说明）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "three-tier-shadcn"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "nbui-cleanup-scope",
+            "type": "single",
+            "label": "2. `packages/nb-ui`（67 个导出组件）瘦身清理力度",
+            "options": [
+                {
+                    "value": "delete-17-and-deprecate-15",
+                    "label": "立即删除 17 个僵尸/低消费硬壳 + 标记弃用 15 个封闭展示件（减负 47.8%）"
+                },
+                {
+                    "value": "full-shadcn-overhaul",
+                    "label": "删 17 + 弃 15 + 顺手批量给 24 个 L2 原语补 cn() 并清掉 scoped CSS"
+                },
+                {
+                    "value": "delete-5-zero-only",
+                    "label": "保守清理：首批只删 5 个 0 消费僵尸组件，其余暂保留"
+                },
+                {
+                    "value": "other",
+                    "label": "其他（在下方写要增删或保留的组件名）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "delete-17-and-deprecate-15"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "execution-order",
+            "type": "single",
+            "label": "3. 真实代码落地顺序",
+            "options": [
+                {
+                    "value": "upgrade-nbui-then-polish-t05",
+                    "label": "先落地 nb-ui 三层底座与清理 17 组件，再打磨 t05 真实工作台（推荐）"
+                },
+                {
+                    "value": "polish-t05-first-with-l1",
+                    "label": "先只补 L1 光学令牌并解禁 L3 自由排版，马上先打磨 t05 实机看效果，组件大扫除放下一单"
+                },
+                {
+                    "value": "other",
+                    "label": "其他安排（见备注）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "upgrade-nbui-then-polish-t05"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T15:36:42.943Z"
+}
