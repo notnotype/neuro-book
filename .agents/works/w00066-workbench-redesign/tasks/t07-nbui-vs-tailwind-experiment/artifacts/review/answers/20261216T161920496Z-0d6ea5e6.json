@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t07-nbui-vs-tailwind-experiment",
+    "artifactId": "review",
+    "answerId": "20261216T161920496Z-0d6ea5e6",
+    "artifactVersion": 2,
+    "contentHash": "7eab24c083d980a3a769dd99125a6e979a356f037011af52dc839d0a392f6611",
+    "submittedAt": "2026-12-16T16:19:18.844Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "blind-r1-pick": "beta",
+        "blind-r2-pick": "beta",
+        "blind-r3-pick": "alpha",
+        "final-architecture": "lock-c-three-tier"
+    },
+    "comments": {},
+    "note": null
+}
