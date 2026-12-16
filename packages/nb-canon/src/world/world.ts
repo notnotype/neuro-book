@@ -71,6 +71,7 @@ import {MAX_CAUSE_NOTE, MAX_CAUSES, MAX_CHANGE_DESCRIPTION, MAX_CHANGE_TEXT, MAX
 import type {Rekeyed} from "../order/rekey";
 import {preresolveOrder} from "./ordering";
 import {writeTellings} from "./telling-writes";
+import {firstToldPending, placeFirstTold} from "./first-told";
 import {eventRank, isMember, pointOf} from "../engine/events";
 import {timeGroups} from "../order/groups";
 import {isValidKey} from "../order/keys";
@@ -557,7 +558,7 @@ export class World {
         if (problems.length > 0) return invalid(problems);
         if (request.puts.length > MAX_REQUEST_OBJECTS) return {ok: false, failure: {code: "too-large", objects: request.puts.length, limit: MAX_REQUEST_OBJECTS}};
         // 相对位置先换成键（revisions.md 输出 26）：局部重键让别的变更换键时，请求里写的那些直接换在请求里，其余的记在 `rekeyedOthers`。
-        let rekeyedOthers: readonly Rekeyed[] = [];
+        let rekeyedOthers: Rekeyed[] = [];
         let toldShifts: ReadonlyMap<string, readonly Telling[]> = new Map();
         if (!compensation) {
             // 讲述的写入先于先后（输出 30）：并入细纲、排章里第几；顺延别的变更的讲述记在 `toldShifts`。
@@ -569,7 +570,7 @@ export class World {
             const resolved = preresolveOrder(this.data, this.options.order, request, ids);
             if ("problems" in resolved) return invalid(resolved.problems);
             request = resolved.request;
-            rekeyedOthers = resolved.rekeyed;
+            rekeyedOthers = [...resolved.rekeyed];
         }
 
         const version = this.version + 1;
@@ -636,6 +637,31 @@ export class World {
             derived.add(id);
         }
         let data = freeze(tables, createdAt, version);
+        // 第一次讲到时排先后（输出 27）：这次请求让它有了第一条正文或细纲讲述、而没有先后的变更。
+        const unplaced: {change: string; reason: "no-legal-position" | "chapter-not-in-order"}[] = [];
+        if (!compensation) {
+            const pending = firstToldPending(this.data, data, request);
+            if (pending.length > 0) {
+                const outcome = placeFirstTold({data, order: this.options.order, pending, changed: ops.length});
+                if (outcome.exhausted !== null) return invalid([{code: "order-exhausted", ref: {kind: "change", id: pending[0]!}, path: "at", message: outcome.exhausted}]);
+                const written = new Set(request.puts.map((put) => (put.ref.kind === "change" ? put.ref.id : "")));
+                for (const [id, key] of outcome.keys) {
+                    this.#derive(ops, tables, {kind: "change", id}, {...structuredClone(tables.changes.get(id)!), at: key});
+                }
+                for (const item of outcome.rekeyed) {
+                    this.#derive(ops, tables, {kind: "change", id: item.id}, {...structuredClone(tables.changes.get(item.id)!), at: item.to});
+                    // 这次请求写的变更换键是它自己的事；别的变更换键进 `impact.rekeyed`，同一条被几批换过的只留最早的旧键与最后的新键。
+                    if (written.has(item.id)) continue;
+                    changed.changes.push(item.id);
+                    rekeyOnly.add(item.id);
+                    const known = rekeyedOthers.findIndex((other) => other.id === item.id);
+                    if (known === -1) rekeyedOthers.push(item);
+                    else rekeyedOthers[known] = {id: item.id, from: rekeyedOthers[known]!.from, to: item.to};
+                }
+                unplaced.push(...outcome.unplaced);
+                data = freeze(tables, createdAt, version);
+            }
+        }
         if (placeholders.size > 0) {
             const locator = new TellingLocator(this.options.chapterText, () => this.options.order);
             const mainChanges = new Map([...data.changes].filter(([, change]) => change.line === undefined));
@@ -692,6 +718,7 @@ export class World {
         if (ops.length > MAX_REQUEST_OBJECTS) return {ok: false, failure: {code: "too-large", objects: ops.length, limit: MAX_REQUEST_OBJECTS}};
         const impact: Revision["impact"] = {
             ...computeImpact(this, data, lines, where, ops, this.options, affectedLines({data: this.data, order: this.options.order}, {data, order: this.options.order}, touchedOf(ops, false))),
+            ...(unplaced.length === 0 ? {} : {unplaced}),
             ...(toldShifts.size === 0 ? {} : {shifted: [...toldShifts.keys()]}),
             ...(rekeyedOthers.length === 0 ? {} : {rekeyed: rekeyedOthers.map((item) => ({change: item.id, from: item.from, to: item.to}))}),
         };
