@@ -91,11 +91,16 @@ function verticalLimits(): {top: number; bottom: number} {
 /** 渲染用的分组：给每个可选项排上跨组累计的下标，与 `suggestionMenuOptions` 的顺序一致。 */
 const rendered = computed(() => {
     let index = 0;
-    return props.groups.map((group) => ({
+    return props.groups.map((group, groupIndex) => ({
         id: group.id,
         label: group.label,
         labelId: `${menuId.value}-group-${group.id}`,
-        rows: group.items.map((item) => ({item, domId: item.disabled === true ? undefined : suggestionOptionId(menuId.value, index++)})),
+        rows: group.items.map((item, itemIndex) => ({
+            item,
+            domId: item.disabled === true ? undefined : suggestionOptionId(menuId.value, index++),
+            // 按位置派生，不拼项自己的 id：业务 id 可能带空格，`aria-describedby` 会把它拆开。禁用项没有选项 id，也要有说明。
+            descriptionId: item.description === undefined ? undefined : `${menuId.value}-desc-${String(groupIndex)}-${String(itemIndex)}`,
+        })),
     }));
 });
 /** 整个菜单（跨组）有一项带图标时，其余项也留出图标列，名称左边对齐。 */
@@ -103,12 +108,11 @@ const iconColumn = computed(() => props.groups.some((group) => group.items.some(
 const imageColumn = computed(() => props.groups.some((group) => group.items.some((item) => item.imageUrl)));
 /** 同理：有一项带状态时每行行尾都留一个图标宽，名称与次要文字的右缘对齐。 */
 const statusColumn = computed(() => props.groups.some((group) => group.items.some((item) => item.status !== undefined)));
-/** 同理：有一项带 `activeHint` 时每行都留出键帽那一列，当前行才画键帽，名称右缘对齐。 */
-const activeHintColumn = computed(() => props.groups.some((group) => group.items.some((item) => item.activeHint !== undefined)));
-/** 说明的元素 id：选项用 `aria-describedby` 指向它；禁用项没有选项 id，所以从项自己的 id 派生。 */
-function descriptionId(item: SuggestionMenuItem): string {
-    return `${menuId.value}-desc-${item.id}`;
-}
+/**
+ * 有一项带 `activeHint` 时，每行都画一枚键帽占住那一列，只有带提示的当前行看得见：键帽多宽列就多宽，高亮换行时名称与
+ * 次要文字不挪。自己没有提示的行借菜单里第一个提示占位。
+ */
+const placeholderHint = computed(() => props.groups.flatMap((group) => group.items).find((item) => item.activeHint !== undefined)?.activeHint);
 const STATUS_TONE = {neutral: "text-[var(--text-secondary)]", warning: "text-[var(--status-warning)]", danger: "text-[var(--status-danger)]"} as const;
 const empty = computed(() => !props.loading && props.groups.every((group) => group.items.length === 0));
 
@@ -257,13 +261,13 @@ defineExpose({
                             :class="['nb-ui-menu-item', {'nb-ui-menu-item--image': imageColumn, 'nb-ui-menu-item--described': row.item.description !== undefined}]"
                             :aria-selected="isActive(row.item) ? 'true' : 'false'"
                             :aria-disabled="row.item.disabled === true ? 'true' : undefined"
-                            :aria-describedby="row.item.description !== undefined ? descriptionId(row.item) : undefined"
+                            :aria-describedby="row.descriptionId"
                             :data-highlighted="isActive(row.item) ? '' : undefined"
                             :data-disabled="row.item.disabled === true ? '' : undefined"
                             @pointermove="onPointermove(row.item)"
                             @click="onClick(row.item)"
                         >
-                            <MenuRow :label="row.item.label" :lead-column="iconColumn" :icon="row.item.iconClass" muted-icon :hint="row.item.hint" :description="row.item.description" :description-id="row.item.description !== undefined ? descriptionId(row.item) : undefined">
+                            <MenuRow :label="row.item.label" :lead-column="iconColumn" :icon="row.item.iconClass" muted-icon :hint="row.item.hint" :description="row.item.description" :description-id="row.descriptionId">
                                 <template v-if="$slots['item-label']" #label>
                                     <slot name="item-label" :item="row.item" :active="isActive(row.item)" />
                                 </template>
@@ -272,8 +276,8 @@ defineExpose({
                                 </template>
                                 <template #trailing>
                                     <!-- 键帽只是提示，读屏不读：选择的方式宿主另有说明。 -->
-                                    <span v-if="activeHintColumn" class="ml-2 flex min-w-5 shrink-0 items-center justify-end" aria-hidden="true" data-suggestion-menu-active-hint>
-                                        <Kbd v-if="isActive(row.item) && row.item.activeHint !== undefined" size="sm" family="ui">{{ row.item.activeHint }}</Kbd>
+                                    <span v-if="placeholderHint !== undefined" class="ml-2 flex min-w-5 shrink-0 items-center justify-end" aria-hidden="true" data-suggestion-menu-active-hint>
+                                        <Kbd size="sm" family="ui" :style="isActive(row.item) && row.item.activeHint !== undefined ? undefined : {visibility: 'hidden'}">{{ row.item.activeHint ?? placeholderHint }}</Kbd>
                                     </span>
                                     <span v-if="statusColumn" class="ml-2 flex w-4 shrink-0 items-center justify-center" data-suggestion-menu-status>
                                         <template v-if="row.item.status !== undefined">

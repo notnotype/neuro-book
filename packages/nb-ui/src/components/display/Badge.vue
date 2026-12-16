@@ -2,7 +2,7 @@
 import type {HTMLAttributes} from "vue";
 import {computed} from "vue";
 import type {ControlSize} from "../shared-types";
-import {categoryColorTokens} from "../../utils/category-color";
+import {categoryColorTokens, isCategoryColor} from "../../utils/category-color";
 
 /**
  * 状态徽章。
@@ -44,7 +44,7 @@ const toneClass = computed(() => `nb-badge--${props.tone}`);
 const variantClass = computed(() => `nb-badge--${props.variant ?? (props.color === undefined ? "solid" : "soft")}`);
 /** 分类色写在根上，盖过 `tone` 类里的四个变量。 */
 const colorStyle = computed(() => {
-    if (props.color === undefined) return undefined;
+    if (!isCategoryColor(props.color)) return undefined;
     const tokens = categoryColorTokens(props.color);
     return {"--nb-badge-tone": tokens.fg, "--nb-badge-tone-bg": tokens.bg, "--nb-badge-tone-solid": tokens.solid, "--nb-badge-tone-border": tokens.border};
 });

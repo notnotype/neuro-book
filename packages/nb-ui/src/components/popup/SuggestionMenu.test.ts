@@ -200,6 +200,16 @@ describe("SuggestionMenu 行的结构", () => {
         }
     });
 
+    it("项 id 带空格时，aria-describedby 仍指得到说明", async () => {
+        const groups = [{id: "g", items: [{id: "正文/第 1 章.md", label: "第 1 章", description: "开场"}]}];
+        const anchor = document.createElement("div");
+        document.body.append(anchor);
+        mounted.push(mount(SuggestionMenu, {props: {id: "menu", groups, activeId: null, anchor}, attachTo: document.body}));
+        await flushPromises();
+        const describedBy = document.querySelector("[role='option']")!.getAttribute("aria-describedby")!;
+        expect(document.getElementById(describedBy)?.textContent).toBe("开场");
+    });
+
     it("没有说明的项不写 aria-describedby", async () => {
         await mountWith(GROUPS, "a1");
         expect(document.querySelector("[role='option'][aria-describedby]")).toBeNull();
@@ -210,9 +220,11 @@ describe("SuggestionMenu 行的结构", () => {
         const columns = [...document.querySelectorAll<HTMLElement>("[data-suggestion-menu-active-hint]")];
         expect(columns).toHaveLength(3);
         expect(columns.every((column) => column.getAttribute("aria-hidden") === "true")).toBe(true);
-        expect(columns.map((column) => column.textContent?.trim())).toEqual(["↵", "", ""]);
+        // 每行都有键帽占宽度，只有当前行看得见。
+        const shown = () => columns.map((column) => (column.querySelector<HTMLElement>("kbd")!.style.visibility === "hidden" ? "" : column.textContent?.trim()));
+        expect(shown()).toEqual(["↵", "", ""]);
         await wrapper.setProps({activeId: "t2"});
-        expect(columns.map((column) => column.textContent?.trim())).toEqual(["", "", ""]);
+        expect(shown()).toEqual(["", "", ""]);
     });
 
     it("没有项带 activeHint 时不留这一列", async () => {

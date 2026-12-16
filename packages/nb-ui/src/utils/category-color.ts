@@ -20,6 +20,14 @@ export interface CategoryColorTokens {
 
 export const CATEGORY_TEXT_MIX = 45;
 
+/**
+ * 浏览器认不认这个颜色。写进自定义属性的无效值不会退回 `var()` 的缺省，读它的声明整条作废（底变透明、描边变成字色），
+ * 所以调用方先用它挡掉，让小标签保持缺省的灰。
+ */
+export function isCategoryColor(color: string | undefined): color is string {
+    return color !== undefined && (typeof CSS === "undefined" || CSS.supports("color", color));
+}
+
 export function categoryColorTokens(color: string): CategoryColorTokens {
     return {
         fg: `color-mix(in srgb, ${color} ${String(CATEGORY_TEXT_MIX)}%, var(--text-main))`,

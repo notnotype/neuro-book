@@ -173,16 +173,51 @@ describe("Popover 头、身、脚", () => {
         expect(document.querySelector("[data-popover-foot]")).not.toBeNull();
     });
 
-    it("没给 label 时标题给面板命名", async () => {
-        mountOpen({title: "合成一场"}, {default: () => "正文"});
+    /** 读屏拿到的名字：`aria-labelledby` 压过 `aria-label`。 */
+    function accessibleName(): string | null | undefined {
+        const panel = document.querySelector<HTMLElement>("[role='dialog']")!;
+        const labelledby = panel.getAttribute("aria-labelledby");
+        return labelledby ? document.getElementById(labelledby)?.textContent?.trim() : panel.getAttribute("aria-label");
+    }
+
+    it("有触发器时，没给 label 由标题给面板命名，不是触发器的字", async () => {
+        mountOpen({title: "合成一场"}, {trigger: () => h("button", "添加"), default: () => "正文"});
         await settle();
-        expect(document.querySelector("[role='dialog']")?.getAttribute("aria-label")).toBe("合成一场");
+        expect(accessibleName()).toBe("合成一场");
     });
 
-    it("label 与标题同给时 label 优先", async () => {
-        mountOpen({title: "合成一场", label: "合成"}, {default: () => "正文"});
+    it("有触发器时，label 与标题同给以 label 为准", async () => {
+        mountOpen({title: "合成一场", label: "合成"}, {trigger: () => h("button", "添加"), default: () => "正文"});
         await settle();
-        expect(document.querySelector("[role='dialog']")?.getAttribute("aria-label")).toBe("合成");
+        expect(accessibleName()).toBe("合成");
+    });
+
+    it("打开以后才给 footer 插槽：脚照样出现，撤掉后回到纯盒子", async () => {
+        const dirty = ref(false);
+        const Host = defineComponent({
+            setup: () => () => h(Popover, {open: true}, {
+                trigger: () => h("button", "添加"),
+                default: () => "正文",
+                ...(dirty.value ? {footer: () => h("button", {"data-action": ""}, "保存")} : {}),
+            }),
+        });
+        const wrapper = mount(Host, {attachTo: document.body});
+        mounted.push(wrapper);
+        await settle();
+        expect(document.querySelector("[data-popover-foot]")).toBeNull();
+        dirty.value = true;
+        await settle();
+        expect(document.querySelector("[data-popover-foot] [data-action]")).not.toBeNull();
+        dirty.value = false;
+        await settle();
+        expect(document.querySelector("[data-popover-foot]")).toBeNull();
+        expect(document.querySelector(".nb-ui-popover-surface")!.classList).toContain("p-3");
+    });
+
+    it("身里退出 Tab 顺序的按钮不接初始焦点", async () => {
+        mountOpen({title: "合成一场"}, {default: () => [h("button", {tabindex: "-1"}, "左"), h("input", {"data-inside": ""})]});
+        await settle();
+        await vi.waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-inside]")));
     });
 
     it("头右侧放按钮时，初始焦点仍落在身里的字段", async () => {

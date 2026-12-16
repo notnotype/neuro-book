@@ -134,8 +134,8 @@ const forwardedAttrs = computed(() => {
     const {class: _class, ...rest} = attrs;
     return rest;
 });
-const INLINE_TRIGGER_CLASS = "group/select-trigger nb-ui-focus-ring inline-flex h-6 max-w-full items-center gap-1 rounded-[max(var(--radius-inline),calc(var(--radius-control)-2px))] border-0 bg-transparent px-1.5 text-[length:inherit] font-medium text-[var(--text-main)] outline-none select-none cursor-pointer transition-colors [transition-duration:var(--motion-fast)] hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] data-[state=open]:bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] disabled:cursor-not-allowed disabled:opacity-60";
-const triggerClass = computed(() => isInline.value ? cn(INLINE_TRIGGER_CLASS, props.readonly ? "!cursor-default" : "", attrs.class as string | undefined) : cn(
+const INLINE_TRIGGER_CLASS = "group/select-trigger nb-ui-focus-ring inline-flex h-6 max-w-full items-center gap-1 rounded-[max(var(--radius-inline),calc(var(--radius-control)-2px))] border-0 bg-transparent px-1.5 text-[length:inherit] font-medium text-[var(--text-main)] outline-none select-none cursor-pointer transition-colors [transition-duration:var(--motion-fast)] hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] data-[state=open]:bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent";
+const triggerClass = computed(() => isInline.value ? cn(INLINE_TRIGGER_CLASS, props.readonly ? "!cursor-default hover:bg-transparent" : "", attrs.class as string | undefined) : cn(
     "group/select-trigger nb-ui-control flex w-full items-center justify-between gap-1.5 rounded-[var(--radius-control)] border bg-[var(--control-surface)] text-[var(--text-main)] outline-none disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer select-none font-medium",
     controlSizeClass.value,
     isInvalid.value ? "nb-ui-control-invalid" : "",
@@ -212,8 +212,7 @@ function setTriggerRef(element: unknown): void {
 }
 
 /**
- * 收起后把焦点还给触发器，但不用 reka 的还法（它不看焦点在哪就还，触发器的焦点环会闪一下）：等一个宏任务，焦点还丢着
- * （在 body 上或随列表一起没了）才还。选完、按 Escape 收起都回到触发器，键盘用户接着往下走；在浮动窗口里时，窗口的
+ * 收起后把焦点还给触发器，但不用 reka 的还法：这里等一个宏任务，焦点还丢着（在 body 上或随列表一起没了）才还。选完、按 Escape 收起都回到触发器，键盘用户接着往下走；在浮动窗口里时，窗口的
  * Escape 也才认得焦点在它里面。点外面收起、焦点已经落到别的元素上的不抢。
  */
 function handleCloseAutoFocus(event: Event): void {
@@ -236,7 +235,7 @@ function handleCloseAutoFocus(event: Event): void {
         @update:model-value="handleUpdate"
     >
         <!-- 有空值选项时 reka 的隐藏 select 会提交占位值，所以 name 不交给它，由这里提交真实的值。 -->
-        <input v-if="hasEmptyOption && props.name" type="hidden" :name="props.name" :value="props.modelValue">
+        <input v-if="hasEmptyOption && props.name" type="hidden" :name="props.name" :value="props.modelValue" :disabled="props.disabled">
         <SelectTrigger
             :ref="setTriggerRef"
             v-bind="mergeProps(forwardedAttrs, {id: controlId, onFocus: (event: FocusEvent) => emit('focus', event), onPointerdown: handleTriggerPointerdown})"

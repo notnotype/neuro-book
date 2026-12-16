@@ -8,7 +8,7 @@ import type {AcceptableInputValue} from "reka-ui";
 import {computed, nextTick, ref, useAttrs, useId, watch} from "vue";
 
 import {useUiText} from "../../text-port";
-import {categoryColorTokens} from "../../utils/category-color";
+import {categoryColorTokens, isCategoryColor} from "../../utils/category-color";
 import {moveRoving, type RovingMove} from "../../utils/roving";
 import SuggestionMenu from "../popup/SuggestionMenu.vue";
 import {suggestionMenuOptions, suggestionOptionId, type SuggestionMenuGroup} from "../popup/suggestion-menu";
@@ -214,10 +214,10 @@ const frameClass = computed(() => {
     if (props.variant === "bare") return [size, "bg-transparent"];
     return [size, "nb-ui-control px-[calc(var(--control-px)*0.5)] py-[3px] rounded-[var(--radius-control)] border bg-[var(--control-surface)]", isInvalid.value ? "nb-ui-control-invalid" : ""];
 });
-/** 给了分类色的项：底与字色按分类色的配方写进两个变量（项的类名读它们、缺省是灰）；无效的颜色字符串让变量失效，项回到缺省的灰。 */
+/** 给了分类色的项：底与字色按分类色的配方写进两个变量（项的类名读它们、缺省是灰）；浏览器不认的颜色字符串当作没给，项是缺省的灰。 */
 function itemStyle(item: string): Record<string, string> | undefined {
     const color = props.itemColors?.[item];
-    if (color === undefined) return undefined;
+    if (!isCategoryColor(color)) return undefined;
     const tokens = categoryColorTokens(color);
     return {"--nb-tag-bg": tokens.bg, "--nb-tag-fg": tokens.fg};
 }

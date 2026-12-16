@@ -14,7 +14,7 @@
 
 给了 `title` 属性，或 `header-extra`、`footer`、`footer-leading` 插槽之一，面板就分成三段（结构模式）：头（`title` 在左、`header-extra` 在右，右侧是概况一类的次要文字）、身（默认插槽）、脚（`footer-leading` 在左，放次要入口；`footer` 在右，放按钮，间距 6px）。头与脚通栏，左右留白与身的左右内边距同取 16px（面板上的本地变量 `--nb-popover-pad-inline`），脚的上沿一条 `--divider` 分隔线。四者都没给时仍是现在的 12px 内边距纯盒子，类名与结构不变。
 
-结构模式下面板自己没有内边距，内边距归身：调用方 `contentClass` 里写的内边距类（`p-4` 之类）在这个模式下不再起作用，要调身的内边距就在默认插槽里自己套一层。
+结构模式下面板自己没有内边距，内边距归身：不要在 `contentClass` 里写内边距类（`p-4` 之类），它照样加在面板根上，头脚就不通栏了；要调身的内边距在默认插槽里自己套一层。
 
 ## 交互
 
@@ -64,7 +64,7 @@ interface PopoverProps {
     reference?: PopoverReference | null;
     /** 避让时以哪块元素为界；缺省 null（视口）。只在 `avoidCollisions` 时起作用。 */
     collisionBoundary?: Element | readonly Element[] | null;
-    /** 面板的可读名字：面板的角色是对话框，名字写在它自己身上读屏才读得到（写在里面的元素上读不到）；默认不给。没给 `label` 而给了 `title` 时，面板的 `aria-label` 取标题文字，两者都给时 `label` 优先；名字走 `aria-label`，和 `label` 一样，不由上游指向触发器的 `aria-labelledby` 决定（后者在有触发器时压过 `aria-label`，是上游的写法）。 */
+    /** 面板的可读名字：面板的角色是对话框，名字写在它自己身上读屏才读得到（写在里面的元素上读不到）；默认不给。没给 `label` 而给了 `title` 时，面板的 `aria-label` 取标题文字，两者都给时 `label` 优先；上游另在面板上写了指向触发器的 `aria-labelledby`，它会压过 `aria-label`：给了 `label` 时组件把它摘掉，只给 `title` 时改指向标题元素；两者都没给时保持上游的写法。 */
     label?: string;
     /** 头左侧的标题，单行截断；给了它进入结构模式（见“头、身、脚”）；默认不给。 */
     title?: string;

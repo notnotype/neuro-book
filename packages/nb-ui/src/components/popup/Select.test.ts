@@ -77,6 +77,14 @@ describe("Select 值为空字符串的选项", () => {
     });
 });
 
+describe("Select 禁用", () => {
+    it("有空值选项、给了 name 时，禁用的下拉框不提交", () => {
+        const wrapper = mount(Select, {props: {modelValue: "ch-1", options: WITH_EMPTY, name: "from", disabled: true}, attachTo: document.body});
+        expect(document.querySelector<HTMLInputElement>("input[type='hidden'][name='from']")!.disabled).toBe(true);
+        wrapper.unmount();
+    });
+});
+
 describe("Select 只读", () => {
     it("关着的触发器上按字母键不改值", async () => {
         const wrapper = mount(Select, {props: {modelValue: "zh", readonly: true, options: [{value: "zh", label: "简体中文"}, {value: "en", label: "English"}]}, attachTo: document.body});

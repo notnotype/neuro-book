@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /**
  * 字段旁的一行状态（同名 .md）：图标加状态色的字。
- * 与 Banner 的区别是它没有底色与边线，而且可以“预留位置”：visible 为 false 时高度不变、内容透明，
- * 调用方用它而不是 v-if，提示出现与消失就不会推动下面的字段。
+ * 与 Banner 的区别是它没有底色与边线，而且可以“预留位置”：visible 为 false 时高度不变、不画内容，
+ * 调用方用它而不是 v-if，提示出现与消失就不会推动下面的字段。内容是拿掉而不是藏起来：字段经 `aria-describedby`
+ * 指向这一行时，藏起来的文字照样算进描述；根一直在，读屏的实时区域也要先在、后有字才稳定播报。
  */
-import {computed, useSlots} from "vue";
+import {Comment, computed, useSlots} from "vue";
 import type {Tone} from "../shared-types";
 
 export type InlineNoticeTone = Extract<Tone, "info" | "success" | "warning" | "danger">;
@@ -32,7 +33,9 @@ const toneIcon = computed(() => {
  * 被截断时给全文：只取插槽里的纯文本，复杂内容不给 title。插槽内容随调用方重渲染变化，所以在模板里每次现取，不用 computed 缓存。
  */
 function fullText(): string | undefined {
-    const parts = (slots.default?.() ?? []).map((node) => (typeof node.children === "string" ? node.children : null));
+    // 注释节点（例如没命中的 `v-if`）的 children 也是字符串，先去掉。
+    const nodes = (slots.default?.() ?? []).filter((node) => node.type !== Comment);
+    const parts = nodes.map((node) => (typeof node.children === "string" ? node.children : null));
     return parts.length > 0 && parts.every((part) => part !== null) ? parts.join("") : undefined;
 }
 </script>
@@ -40,25 +43,32 @@ function fullText(): string | undefined {
 <template>
     <div
         role="status"
-        class="nb-inline-notice flex min-h-[1.25rem] min-w-0 items-center gap-[var(--space-2)] text-[length:var(--text-xs)] leading-[var(--leading-ui)]"
-        :class="[`nb-inline-notice--${props.tone}`, props.visible ? '' : 'is-hidden']"
-        :aria-hidden="props.visible ? undefined : 'true'"
+        class="nb-inline-notice flex min-h-[1.25rem] min-w-0 items-center text-[length:var(--text-xs)] leading-[var(--leading-ui)]"
+        :class="`nb-inline-notice--${props.tone}`"
         data-inline-notice
         :data-tone="props.tone"
     >
-        <span class="nb-inline-notice__icon h-3.5 w-3.5 shrink-0" :class="toneIcon" aria-hidden="true"></span>
-        <span class="min-w-0 flex-1 truncate" :title="fullText()"><slot /></span>
+        <Transition name="nb-inline-notice">
+            <span v-if="props.visible" class="flex min-w-0 flex-1 items-center gap-[var(--space-2)]">
+                <span class="nb-inline-notice__icon h-3.5 w-3.5 shrink-0" :class="toneIcon" aria-hidden="true"></span>
+                <span class="min-w-0 flex-1 truncate" :title="fullText()"><slot /></span>
+            </span>
+        </Transition>
     </div>
 </template>
 
 <style scoped>
 .nb-inline-notice {
     color: var(--nb-inline-notice-fg);
-    transition: opacity var(--motion-fast) var(--ease-layout), visibility var(--motion-fast) var(--ease-layout);
 }
 
-.nb-inline-notice.is-hidden {
-    visibility: hidden;
+.nb-inline-notice-enter-active,
+.nb-inline-notice-leave-active {
+    transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.nb-inline-notice-enter-from,
+.nb-inline-notice-leave-to {
     opacity: 0;
 }
 
@@ -80,8 +90,9 @@ function fullText(): string | undefined {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .nb-inline-notice {
-        transition: visibility 0s;
+    .nb-inline-notice-enter-active,
+    .nb-inline-notice-leave-active {
+        transition: none;
     }
 }
 </style>

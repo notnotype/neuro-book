@@ -793,3 +793,16 @@ test("对象窗口的抬头（kind）：种类、名字、属性带标签、页�
     await openScene(page, "c=FloatingWindow&s=object-narrow");
     expect(await lines()).toEqual({kind: 17, name: 17, intent: 17, bandLabel: 17, labelOffset: 0});
 });
+
+test("带小尖的气泡：面板换成不透明底、不做磨砂，和小尖同色", async ({page}) => {
+    await openScene(page, "c=Popover&s=arrow-bottom");
+    const panel = page.locator(".nb-popover--arrow");
+    await expect(panel).toBeVisible();
+    const styles = await panel.evaluate((element) => ({
+        background: getComputedStyle(element).backgroundColor,
+        filter: getComputedStyle(element).backdropFilter,
+        arrow: getComputedStyle(element.querySelector(".nb-popover__arrow")!, "::before").backgroundColor,
+    }));
+    expect(styles.filter).toBe("none");
+    expect(styles.background).toBe(styles.arrow);
+});

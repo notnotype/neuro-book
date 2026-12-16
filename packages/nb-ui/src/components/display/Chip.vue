@@ -2,7 +2,7 @@
 import type {HTMLAttributes} from "vue";
 import {computed} from "vue";
 import type {ControlSize} from "../shared-types";
-import {categoryColorTokens} from "../../utils/category-color";
+import {categoryColorTokens, isCategoryColor} from "../../utils/category-color";
 
 /**
  * 可移除的芯片：整枚是一个 `<button>`，点哪里都发出 `remove`（同名 .md）。
@@ -35,7 +35,7 @@ const props = withDefaults(defineProps<{
 });
 
 const colorStyle = computed(() => {
-    if (props.color === undefined) return undefined;
+    if (!isCategoryColor(props.color)) return undefined;
     const tokens = categoryColorTokens(props.color);
     return {"--nb-ui-chip-fg": tokens.fg, "--nb-ui-chip-bg": tokens.bg, "--nb-ui-chip-bg-hover": tokens.bgHover, "--nb-ui-chip-border": tokens.border};
 });
