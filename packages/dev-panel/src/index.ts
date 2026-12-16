@@ -154,6 +154,8 @@ export {discoverRuns, type DiscoverRunsInput, type PaneProcesses, type RunView} 
 export {buildLeaseContext, readActivity, readHerdrSnapshot, readTaskStatuses, type Activity, type HerdrSnapshot, type SessionView} from "./core/activity.js";
 export {listLeases, releaseCallerLeases, releaseTaskLeases, takeLease, touchCallerLease, type LeaseEffects, type LeaseOptions} from "./core/lease-ops.js";
 export {
+    BUILTIN_OTHER_LABEL,
+    BUILTIN_OTHER_VALUE,
     MARKUP,
     MAX_LABEL_LENGTH,
     MAX_OPTION_LABEL_LENGTH,
@@ -161,6 +163,10 @@ export {
     QUESTION_ID_PATTERN,
     QUESTION_TYPES,
     REVIEW_OPTIONS,
+    choiceOptionsWithOther,
+    hasExplicitOtherOption,
+    includesOtherValue,
+    otherOptionValue,
     parseOptionsShorthand,
     parseQuestionMarkup,
     validateAnswerValue,

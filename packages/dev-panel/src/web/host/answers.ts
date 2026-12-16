@@ -1,4 +1,4 @@
-import {isEarlierPageQuestion} from "../../core/questions.js";
+import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, isEarlierPageQuestion} from "../../core/questions.js";
 import type {QuestionState, VersionQuestion} from "./types.js";
 
 /**
@@ -14,9 +14,12 @@ export function isBlankAnswer(value: unknown): boolean {
     return value === undefined || (Array.isArray(value) && value.length === 0) || (typeof value === "string" && value.trim() === "");
 }
 
-/** 答案给人看的文字：选项值换成选项名，确认题写“同意”“不同意”，多选用顿号连起来。 */
+/** 答案给人看的文字：选项值换成选项名（含内置「其他」），确认题写“同意”“不同意”，多选用顿号连起来。 */
 export function answerText(question: Pick<VersionQuestion, "type" | "options">, value: unknown): string {
-    const label = (entry: unknown) => question.options.find((option) => option.value === entry)?.label ?? String(entry);
+    const label = (entry: unknown) => {
+        if (entry === BUILTIN_OTHER_VALUE) return BUILTIN_OTHER_LABEL;
+        return question.options.find((option) => option.value === entry)?.label ?? String(entry);
+    };
     if (question.type === "confirm") return value === true ? "同意" : value === false ? "不同意" : String(value);
     if (Array.isArray(value)) return value.map(label).join("、");
     return question.type === "single" ? label(value) : String(value);
@@ -97,6 +100,19 @@ export function setDraftValue(draft: AnswerDraft, id: string, value: unknown, fr
     const blank = isBlankAnswer(value);
     const marks = Object.fromEntries(Object.entries(draft.fromPage).filter(([key]) => key !== id));
     return {...draft, values: {...draft.values, [id]: value}, touched: {...draft.touched, [id]: !blank}, fromPage: fromPage && !blank ? {...marks, [id]: true} : marks};
+}
+
+/** 彻底清空一道待答题的取值与说明（跳过此题，不交它的任何字段）。 */
+export function clearDraftQuestion(draft: AnswerDraft, id: string): AnswerDraft {
+    const without = <T,>(record: Record<string, T>) => Object.fromEntries(Object.entries(record).filter(([key]) => key !== id));
+    return {
+        ...draft,
+        values: without(draft.values),
+        touched: without(draft.touched),
+        comments: without(draft.comments),
+        commenting: without(draft.commenting),
+        fromPage: without(draft.fromPage),
+    };
 }
 
 /** 草稿里有没有值得留的东西：改过的取值、写了字的说明或备注、点了“改答”的题。只展开了空的说明框不算。 */

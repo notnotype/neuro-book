@@ -411,7 +411,7 @@ describe("接管", () => {
         expect(lines[2]!.detail).toMatchObject({restored: true});
     }, 30_000);
 
-    test("握手 5 秒没有回应：error takeover_timeout，锁放开，之后同一格的自动通知照常发出", async () => {
+    test("握手 5 秒没有回应：error takeover_timeout，锁放开，之后同一格可手动通知（不再自动投递）", async () => {
         const {connect, server, cookie, csrf, fake} = await setup("term-timeout", {terminals: {[TERMINAL]: {mode: "silent"}}, prepare: publishQuestion});
         const client = await connect();
         await client.next("state");
@@ -419,9 +419,17 @@ describe("接管", () => {
         client.send({t: "takeover", cols: 100, rows: 30, expectedSession: KEY_A, force: false});
         expect(await client.next("error", 0, 10_000)).toMatchObject({code: "takeover_timeout"});
         expect(Date.now() - started).toBeLessThan(9_000);
-        // 自动通知与握手同一把锁：锁放开了，答复之后空闲稳定 3 秒就投出去（设计审查 S7）。
+        // 手动通知与握手同一把锁：锁放开了，答复之后不自动投递，显式手动通知照常发出（设计审查 S7、t26）。
         await answer(server.url, cookie, csrf);
-        await until(() => fake.prompts.length > 0, 12_000, "自动通知");
+        const jobs = async () => ((await (await fetch(`${server.url}/api/notify`, {headers: {Cookie: cookie}})).json()) as {data: {jobs: Array<{state: string}>}}).data.jobs;
+        await until(async () => (await jobs())[0]?.state === "manual_only", 5_000, "manual_only");
+        expect(fake.prompts).toEqual([]);
+        const manual = await fetch(`${server.url}/api/notify/send`, {
+            method: "POST",
+            headers: {Cookie: cookie, Origin: server.url, "X-Nbdev-Csrf": csrf, "Content-Type": "application/json"},
+            body: JSON.stringify({workId: "w00001-seed", taskId: "t01-seed", sessionKey: KEY_A, target: {paneId: "w9:p1", sessionKey: KEY_A}}),
+        });
+        expect(manual.status).toBe(200);
         expect(fake.prompts[0]).toMatchObject({target: "w9:p1"});
         expect(fake.prompts[0]!.text.startsWith("[nbdev] ")).toBe(true);
     }, 40_000);
@@ -530,7 +538,7 @@ describe("更早的输出（手机的文字视图）", () => {
 });
 
 describe("接管的失败路径与互斥（实现审查 F7）", () => {
-    test("接管期间通知任务是 waiting_takeover、不调 agent.prompt；释放后空闲稳定 3 秒照常投递", async () => {
+    test("接管期间通知任务是 waiting_takeover、不调 agent.prompt；释放后进入 manual_only（不自动投递，可手动通知）", async () => {
         const {connect, server, cookie, csrf, fake} = await setup("term-notify", {prepare: publishQuestion});
         const client = await connect();
         await client.next("frame");
@@ -539,15 +547,25 @@ describe("接管的失败路径与互斥（实现审查 F7）", () => {
         await answer(server.url, cookie, csrf);
         const jobs = async () => ((await (await fetch(`${server.url}/api/notify`, {headers: {Cookie: cookie}})).json()) as {data: {jobs: Array<{state: string}>}}).data.jobs;
         await until(async () => (await jobs())[0]?.state === "waiting_takeover", 8_000, "waiting_takeover");
-        await Bun.sleep(4_000);
+        const blockedSend = await fetch(`${server.url}/api/notify/send`, {
+            method: "POST",
+            headers: {Cookie: cookie, Origin: server.url, "X-Nbdev-Csrf": csrf, "Content-Type": "application/json"},
+            body: JSON.stringify({workId: "w00001-seed", taskId: "t01-seed", sessionKey: KEY_A, target: {paneId: "w9:p1", sessionKey: KEY_A}}),
+        });
+        expect(blockedSend.status).toBe(409);
         expect(fake.prompts).toEqual([]);
-        expect((await jobs())[0]?.state).toBe("waiting_takeover");
         const from = client.messages.length;
         client.send({t: "release"});
         await client.next("released", from);
-        const released = Date.now();
-        await until(() => fake.prompts.length > 0, 12_000, "释放后投递");
-        expect(Date.now() - released).toBeGreaterThanOrEqual(2_500);
+        await until(async () => (await jobs())[0]?.state === "manual_only", 8_000, "释放后回到 manual_only");
+        await Bun.sleep(500);
+        expect(fake.prompts).toEqual([]);
+        const manualSend = await fetch(`${server.url}/api/notify/send`, {
+            method: "POST",
+            headers: {Cookie: cookie, Origin: server.url, "X-Nbdev-Csrf": csrf, "Content-Type": "application/json"},
+            body: JSON.stringify({workId: "w00001-seed", taskId: "t01-seed", sessionKey: KEY_A, target: {paneId: "w9:p1", sessionKey: KEY_A}}),
+        });
+        expect(manualSend.status).toBe(200);
         expect(fake.prompts[0]).toMatchObject({target: "w9:p1"});
     }, 40_000);
 

@@ -164,7 +164,7 @@ herdr 的 socket 没有鉴权，连上就能调全部方法（含 `server.stop`�
 | 终端流（`terminal session observe`、`control`，客户端 0.9.3） | 在命名会话里用同一份 0.9.1 二进制当 server 实测可用（L4，行为同右） | 实测（L4） |
 | `ping` 的 capabilities | 不含 API 能力 | 不含 API 能力 |
 
-`ping` 报不出 API 能力，herdr 又静默忽略不认识的参数，所以只能按版本放行：0.9.1 与 0.9.3 自动投递通知；其它版本只给手动发送（`/api/meta` 的 `herdr.autoNotify` 为 false），判据照旧。
+答复提交后的自动向 herdr 投递通知已停用（t26，`/api/meta` 的 `herdr.autoNotify` 恒为 false）：答复只落盘供 `nbdev answers` / `--wait` 读取，开发者在面板里仍可按需手动发送或点“不通知”，判据照旧。
 
 - 本机默认 server 是 0.9.1（协议 22），客户端 0.9.3。上面的方法与字段按客户端 0.9.3 自带的 schema 与实测写成；`pane.report_metadata` 的 `tokens` 与 `ttl_ms` 在 0.9.3 的命名会话里实测可写可清，**在默认 server 0.9.1 上没有实测**：它的二进制里有这些字段名，但若对不认识的字段静默忽略，nbdev 收不到错误。各项能力按 server 版本判断，合入后由主 Agent 在真实会话上核对。
 - herdr 不可用（socket 不存在、拒绝连接、超时）：命令照常完成。认不出只靠 `HERDR_PANE_ID` 的调用者（给 `herdr_unavailable` 警告）；租约只按会话进程与 24 小时判断；运行只按 Claude 的工具标记归属。

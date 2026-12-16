@@ -22,7 +22,7 @@ import type {VersionQuestion} from "../core/artifacts.js";
 import {NbdevError, type Warning} from "../core/errors.js";
 import {isRecord} from "../core/json.js";
 import {touchCallerLease} from "../core/lease-ops.js";
-import {parseOptionsShorthand, QUESTION_ID_PATTERN, REVIEW_OPTIONS, type QuestionOption} from "../core/questions.js";
+import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, parseOptionsShorthand, QUESTION_ID_PATTERN, REVIEW_OPTIONS, type QuestionOption} from "../core/questions.js";
 import {locateRepository} from "../core/repo.js";
 import {AS_OPTION, leaseLines, listValue, requireValue, stringValue, writeCaller, writeOutcome, type CommandSpec, type Values} from "./common.js";
 import type {CliIo, CommandOutcome} from "./output.js";
@@ -122,12 +122,27 @@ function answersLines(result: AnswersResult): string[] {
 
 const ADOPTION_LABEL = {none: "还没有答复", waiting: "等会话采纳", adopted: "已采纳"} as const;
 
+function formatAnswerValue(value: unknown): string {
+    if (value === BUILTIN_OTHER_VALUE) return `${BUILTIN_OTHER_LABEL}（${BUILTIN_OTHER_VALUE}）`;
+    if (Array.isArray(value) && value.includes(BUILTIN_OTHER_VALUE)) {
+        return JSON.stringify(value.map((entry) => (entry === BUILTIN_OTHER_VALUE ? `${BUILTIN_OTHER_LABEL}（${BUILTIN_OTHER_VALUE}）` : entry)));
+    }
+    return JSON.stringify(value);
+}
+
 function artifactLines(view: ArtifactAnswersView): string[] {
     const lines = [`${view.workId.slice(0, 6)}/${view.taskId.slice(0, view.taskId.indexOf("-"))} ${view.artifactId} v${view.version}（${view.state === "closed" ? "已关闭，" : ""}${ADOPTION_LABEL[view.adoption]}，${view.waiting} 道题待答）  ${view.title}`];
     for (const state of view.questions) {
-        const value = state.answer ? `：${JSON.stringify(state.answer.value)}（针对 v${state.answer.artifactVersion}）` : "";
+        const latestComment = state.answer?.comment ?? view.answers.filter((entry) => Object.hasOwn(entry.comments, state.question.id)).at(-1)?.comments[state.question.id] ?? null;
+        const value = state.answer ? `：${formatAnswerValue(state.answer.value)}（针对 v${state.answer.artifactVersion}）` : "";
+        const comment = latestComment ? ` · 说明：${latestComment}` : "";
         const stale = state.stale ? `；旧答复${state.stale.code === "stale_value" ? "按最新一版" : "本身就"}不合法（${state.stale.reason}）` : "";
-        lines.push(`  ${state.question.id}  [${state.state}]  ${state.question.label}${value}${stale}`);
+        lines.push(`  ${state.question.id}  [${state.state}]  ${state.question.label}${value}${comment}${stale}`);
+    }
+    for (const entry of view.answers) {
+        if (entry.note !== null && entry.note.trim() !== "") {
+            lines.push(`  备注（${entry.answerId}，针对 v${entry.artifactVersion}）：${entry.note}`);
+        }
     }
     if (view.unacked.length > 0) lines.push(`  未确认的答复：${view.unacked.join("、")}；把决定写进 Task README 后运行 nbdev answers ack ${view.workId.slice(0, 6)} ${view.taskId.slice(0, view.taskId.indexOf("-"))} ${view.artifactId} --through ${view.cursor} --include <README>`);
     return lines;
@@ -139,7 +154,7 @@ function artifactLines(view: ArtifactAnswersView): string[] {
  */
 function waitHint(data: {workId: string; taskId: string; artifactId: string}): {command: string; line: string} {
     const command = `nbdev answers ${data.workId.slice(0, 6)} ${data.taskId.slice(0, data.taskId.indexOf("-"))} ${data.artifactId} --wait`;
-    return {command, line: `等答复：用会话的后台机制挂着 ${command}，缺省等 6 小时（Claude Code 用 Bash 的 run_in_background，不要用 Monitor：它最长 30 分钟就把命令结束）；退出码 0 是有了答复或开发者关掉了它（看 state），4（超时或被打断）时按原参数重挂；会话空闲时面板也会把 [nbdev] 通知发进输入框`};
+    return {command, line: `等答复：用会话的后台机制挂着 ${command}，缺省等 6 小时（Claude Code 用 Bash 的 run_in_background，不要用 Monitor：它最长 30 分钟就把命令结束）；退出码 0 是有了答复或开发者关掉了它（看 state），4（超时或被打断）时按原参数重挂`};
 }
 
 /** 没写新记录的结果（内容没变、已经关闭、都已确认）：顺带补交了上次的残留时，照写命令报提交结果，提交失败同样是退出码 1。 */

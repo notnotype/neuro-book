@@ -177,12 +177,23 @@ async function submitAnswer(answer: AnswerInput): Promise<void> {
     const body = {workId: current.ref.workId, taskId: current.ref.taskId, artifactId: current.ref.artifactId, version: current.latestVersion, ...answer};
     const outcome = await write.run(() => sendJson<WriteData>("POST", "/api/answers", body));
     if (outcome.ok) {
-        // 结果写答了什么：逐题“题目：答案”，提交号放在说明里（成功只给提交号时，开发者看不出交上去的是哪几题）。
+        // 结果写答了什么：逐题“题目：答案（含说明）”，只写了备注或跳过全部也给清晰摘要。
         const summary = Object.entries(answer.values).map(([id, value]) => {
             const question = current.questions.find((state) => state.question.id === id)?.question;
-            return question ? `${question.label}：${answerText(question, value)}` : `${id}：${String(value)}`;
+            const comment = answer.comments[id]?.trim();
+            const text = question ? `${question.label}：${answerText(question, value)}` : `${id}：${String(value)}`;
+            return comment ? `${text}（${comment}）` : text;
         });
-        notice.value = {...successNotice(`答了 ${summary.length} 题`, outcome.body), items: summary};
+        for (const [id, comment] of Object.entries(answer.comments)) {
+            if (Object.hasOwn(answer.values, id) || comment.trim() === "") continue;
+            const question = current.questions.find((state) => state.question.id === id)?.question;
+            summary.push(`${question?.label ?? id}（说明）：${comment.trim()}`);
+        }
+        const valueCount = Object.keys(answer.values).length;
+        const hasNote = answer.note !== null && answer.note.trim() !== "";
+        const title = valueCount > 0 ? `答了 ${valueCount} 题` : summary.length > 0 || hasNote ? "已提交说明/备注" : "已跳过并提交";
+        if (hasNote && valueCount === 0) summary.push(`备注：${answer.note!.trim()}`);
+        notice.value = {...successNotice(title, outcome.body), items: summary};
         lastAnswerId.value = (outcome.body.data as WriteData & {answer?: {answerId: string}}).answer?.answerId ?? null;
         notify.reload();
         pins.value = [];
@@ -254,6 +265,7 @@ function onAnswerGestureEnd(state: SplitterGestureState): void {
     }
 }
 const changedCount = computed(() => (data.value ? chosenQuestions(data.value.questions, answerDraft.value).length : 0));
+const hasDraftNote = computed(() => answerDraft.value.note.trim() !== "");
 const mobileTabs = computed(() => [{value: "page", label: "页面", id: "nbdev-tab-page", controls: "nbdev-page-panel"}, {value: "answer", label: "答题", count: pendingCount.value, id: "nbdev-tab-answer", controls: "nbdev-answer"}]);
 /**
  * 打开答题栏并把焦点交给它（跳过页面去答题、提交栏的按钮）：DOM 里 iframe 在答题栏前面，键盘要先穿过页面里的全部控件（t22 实测 15 个停靠点）。
@@ -316,8 +328,8 @@ async function openAnswer(): Promise<void> {
                         />
                         <!-- 答题栏收起（宽屏）或在看页面（窄屏）时：数着待答与已改的题，提交前要展开看过一遍再按。 -->
                         <div v-if="showForm && answerHidden" class="nbdev-surface flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[var(--radius-panel)] px-3 py-2">
-                            <span class="nbdev-note nbdev-num">待答 {{ pendingCount }}<template v-if="changedCount > 0"> · 已改 {{ changedCount }} 题</template></span>
-                            <Button class="ml-auto" size="sm" :variant="changedCount > 0 ? 'primary' : 'secondary'" :icon-class="wide ? 'i-lucide-panel-right-open' : undefined" @click="openAnswer">{{ changedCount > 0 ? `去提交 ${changedCount} 题` : wide ? "展开答题栏" : "去答题" }}</Button>
+                            <span class="nbdev-note nbdev-num">待答 {{ pendingCount }}<template v-if="changedCount > 0"> · 已改 {{ changedCount }} 题</template><template v-else-if="hasDraftNote"> · 含备注</template></span>
+                            <Button class="ml-auto" size="sm" :variant="changedCount > 0 || hasDraftNote ? 'primary' : 'secondary'" :icon-class="wide ? 'i-lucide-panel-right-open' : undefined" @click="openAnswer">{{ changedCount > 0 ? `去提交 ${changedCount} 题` : hasDraftNote ? "去提交备注" : wide ? "展开答题栏" : "去答题" }}</Button>
                         </div>
                     </div>
                 </template>

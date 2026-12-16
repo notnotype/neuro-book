@@ -411,3 +411,59 @@ describe("提交失败之后的补救", () => {
         expect(await git(fixture.main, "status", "--porcelain", "--untracked-files=all", "--", TASK_DIR)).toBe("");
     });
 });
+
+describe("内置「其他」与跳过直接提交（t26）", () => {
+    test("单选与多选可提交内置 __other__ 与自由文本说明，nbdev answers CLI 清晰可读；跳过非必填题、仅留说明或备注均可直接提交", async () => {
+        const {fixture, context} = await setup("answers-other-and-skip");
+        const html = [
+            "<!doctype html><title>评审板</title>",
+            '<section data-nbdev-question="layout" data-nbdev-type="single"><h2>版式</h2><div data-nbdev-option="cards">卡片</div><div data-nbdev-option="table">表</div></section>',
+            '<section data-nbdev-question="tags" data-nbdev-type="multi"><h2>标签</h2><div data-nbdev-option="ui">界面</div><div data-nbdev-option="perf">性能</div></section>',
+            '<section data-nbdev-question="optional-confirm" data-nbdev-type="confirm"><h2>可选确认</h2></section>',
+        ].join("\n");
+        await fixture.write(`${DIR}/index.html`, html);
+        await publishArtifact(context, {...TARGET, kind: "design"}, asBob);
+
+        // 1. 单选与多选提交内置 __other__ + 自由文本，第三题直接跳过不答。
+        const otherSubmitted = await submitAnswer(context, {
+            ...TARGET,
+            values: {layout: "__other__", tags: ["ui", "__other__"]},
+            comments: {layout: "改用混合分栏", tags: "还需要键盘快捷键"},
+            note: "整体方向认可",
+            submittedBy: {kind: "developer", device: "local"},
+        });
+        expect(otherSubmitted.commit.committed).toBe(true);
+        const cliRead = await fixture.cli(["answers", "w00001", "t01", "review"]);
+        expect(cliRead.exitCode).toBe(0);
+        expect(cliRead.stdout).toContain("其他（__other__）");
+        expect(cliRead.stdout).toContain("说明：改用混合分栏");
+        expect(cliRead.stdout).toContain("说明：还需要键盘快捷键");
+        expect(cliRead.stdout).toContain("备注（");
+        expect(cliRead.stdout).toContain("整体方向认可");
+
+        const jsonRead = await readAnswers(context, {workRef: "w00001", taskRef: "t01", artifactId: "review", filter: "all"});
+        expect(jsonRead.artifacts[0]?.waiting).toBe(0);
+        expect(jsonRead.artifacts[0]?.questions.map((entry) => [entry.question.id, entry.state, entry.answer?.value ?? null, entry.answer?.comment ?? null])).toEqual([
+            ["layout", "answered", "__other__", "改用混合分栏"],
+            ["tags", "answered", ["ui", "__other__"], "还需要键盘快捷键"],
+            ["optional-confirm", "open", null, null],
+        ]);
+
+        // 2. 所有题目都留空，仅提交备注（note）也能成功落盘。
+        const noteOnly = await submitAnswer(context, {
+            ...TARGET,
+            values: {},
+            note: "全部跳过，先按默认推进",
+            submittedBy: {kind: "developer", device: "local"},
+        });
+        expect([noteOnly.commit.committed, noteOnly.data.answer.values, noteOnly.data.answer.note]).toEqual([true, {}, "全部跳过，先按默认推进"]);
+
+        // 3. 开发者对非必填题直接全空跳过提交（无 values、无 comments、无 note）也能落盘。
+        const skipAll = await submitAnswer(context, {
+            ...TARGET,
+            values: {},
+            submittedBy: {kind: "developer", device: "local"},
+        });
+        expect([skipAll.commit.committed, skipAll.data.answer.values]).toEqual([true, {}]);
+    });
+});

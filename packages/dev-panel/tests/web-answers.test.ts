@@ -1,5 +1,5 @@
 import {describe, expect, test} from "bun:test";
-import {answerText, editingValue, groupQuestions, isBlankAnswer, isNewQuestion, submittedValue} from "../src/web/host/answers.js";
+import {answerText, clearDraftQuestion, editingValue, emptyAnswerDraft, groupQuestions, isBlankAnswer, isNewQuestion, setDraftValue, submittedValue} from "../src/web/host/answers.js";
 import type {QuestionState, VersionQuestion} from "../src/web/host/types.js";
 
 /** 产物页侧栏的分组（t15 阶段 4 第 1 批）：待答、已答、之前几版的题、已取代与撤回。 */
@@ -24,9 +24,15 @@ describe("产物页侧栏的分组", () => {
         expect([isNewQuestion({since: 2}, 2), isNewQuestion({since: 1}, 2), isNewQuestion({since: 1}, 1)]).toEqual([true, false, false]);
     });
 
-    test("答案的文字：选项名、多选用顿号、确认题写同意与不同意", () => {
+    test("答案的文字：选项名（含内置「其他」）、多选用顿号、确认题写同意与不同意", () => {
         const multi = question("m", {type: "multi"});
-        expect([answerText(question("s"), "b"), answerText(multi, ["a", "b"]), answerText(question("c", {type: "confirm", options: []}), false)]).toEqual(["乙", "甲、乙", "不同意"]);
+        expect([
+            answerText(question("s"), "b"),
+            answerText(question("s"), "__other__"),
+            answerText(multi, ["a", "b"]),
+            answerText(multi, ["a", "__other__"]),
+            answerText(question("c", {type: "confirm", options: []}), false),
+        ]).toEqual(["乙", "其他", "甲、乙", "甲、其他", "不同意"]);
     });
 });
 
@@ -44,10 +50,26 @@ describe("改答的取值", () => {
     });
 });
 
-describe("清空了的题回到没答（t19）", () => {
+describe("清空了的题回到没答（t19、t26）", () => {
     test("多选全取消、文字只剩空白、单选与确认清除选择都算清空；选了的、确认题选“不同意”不算", () => {
         const blank = [[], "", "  \n", undefined].map(isBlankAnswer);
-        const filled = [["a"], "a", false, true].map(isBlankAnswer);
-        expect([blank, filled]).toEqual([[true, true, true, true], [false, false, false, false]]);
+        const filled = [["a"], "a", "__other__", false, true].map(isBlankAnswer);
+        expect([blank, filled]).toEqual([[true, true, true, true], [false, false, false, false, false]]);
+    });
+
+    test("clearDraftQuestion 一次清空单题的取值、说明与页面标记，不影响别的题与备注", () => {
+        let draft = setDraftValue(emptyAnswerDraft(), "a", "__other__", true);
+        draft = setDraftValue(draft, "b", "x", false);
+        draft = {...draft, comments: {a: "自定义想法", b: "保留"}, commenting: {a: true, b: true}, note: "总备注"};
+        const cleared = clearDraftQuestion(draft, "a");
+        expect(cleared).toEqual({
+            values: {b: "x"},
+            touched: {b: true},
+            comments: {b: "保留"},
+            commenting: {b: true},
+            editing: {},
+            note: "总备注",
+            fromPage: {},
+        });
     });
 });

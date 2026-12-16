@@ -161,23 +161,19 @@
 
 - 一条任务的键是（Task、提问者会话）。它覆盖的答复：这个 Task 里开发者提交的、对这个会话问的至少一道题有取值、还没对它办完的答复（代录的答复是会话自己写的，不通知）。提问者取题第一次出现的那一版的 provenance。
 - 一份答复对提问者 X 算办完：尝试记录里有对 X 的 `delivered`、`delivered_into_blocked`、`delivered_maybe_wrong_session`、`uncertain` 或 `skipped`（手动另选会话发的，也算 X 这一份）；只有意图、没有结果的按 `uncertain` 算（面板在投递途中退出，界面提示看终端）；或者覆盖它的确认的 provenance 会话键就是 X。别的会话的确认不算 X 办完；确认没有 provenance（换了机器、删了 `.local`）时退回“已确认就算办完”，这时可能漏通知。`run/notify/` 丢了，办完的最多重发一次。
-- **启用时刻**是审计初始化的时刻（`init.json`）。答复 id 里的时刻早于它的只进 `legacy`，不自动发、可以手动发；审计没初始化时任务都是 `audit_unavailable`，不发。
-- **什么时候现算**：记录、活动、会话变了，写接口成功之后（第二份答复不改变记录缓存的指纹，不会经推送触发），以及每 15 秒兜底。有排队的任务、没有浏览器时 herdr 的兜底轮询放慢到 15 秒。
+- **启用时刻**是审计初始化的时刻（`init.json`）。答复 id 里的时刻早于它的只进 `legacy`，只能手动发；审计没初始化时任务都是 `audit_unavailable`，不发。
+- **不自动投递（t26）**：面板不再在开发者提交评审板答复后自动向 herdr 推送消息（`AUTO_NOTIFY_VERSIONS` 为空，`/api/meta` 的 `herdr.autoNotify` 为 false、`notify.pending` 为 0）。答复提交后只落盘并更新面板状态供 `nbdev answers` / `nbdev answers --wait` 读取；开发者在面板里仍可显式点“通知”手动发送或点“不通知”。
+- **什么时候现算**：记录、活动、会话变了，以及写接口成功之后（第二份答复不改变记录缓存的指纹，不会经推送触发）。
 - **任务的状态**（`jobs[].state`）：
 
 | 状态 | 含义 | 界面 |
 |---|---|---|
-| `ready` | 空闲，稳定 3 秒、判定可投之后自动发 | “几秒内通知” |
-| `waiting_idle` | 在工作 | “已排队：这一轮结束后通知” |
-| `waiting_blocked` | 在等确认 | “在等确认，排着” |
-| `waiting_input` | 空闲但输入框不是认得出的空（`waitReason`、`screen`）；状态序号变了（`agent.get`，不读屏）或过了 15 秒才重读屏幕 | 原因与屏幕末尾，可手动发 |
-| `waiting_takeover` | 开发者正在面板里接管这个终端的键盘（t12） | “释放之后再通知” |
-| `unknown_status` | 状态未知，不自动投 | “空闲之后自动判定”，不给手动发送（手动发送同样要求空闲） |
-| `waiting_herdr` | herdr 不可用 | 排着 |
+| `manual_only` | 已关闭自动投递（默认态） | 可按需手动发或不通知 |
+| `waiting_takeover` | 开发者正在面板里接管这个终端的键盘（t12） | “释放之后可手动通知” |
+| `waiting_herdr` | herdr 不可用 | 提示暂不能手动通知 |
 | `replaced` | 提问者不在 herdr 里，它提问时所在的 pane 上换了一个本仓库里的会话（`replacedBy`） | 小窗：发给现在的会话（开发者名义的普通消息，见下），或不通知 |
 | `no_target` | 提问者不在 herdr 里（结束了、外部会话） | 列出持有这个 Task 有效租约、在 herdr 里、pane 在本仓库的会话（`alternatives`），各一个“通知它”（开小窗，开发者名义的普通消息）；没有就写“会话下次读答复时会看到” |
 | `not_in_repository` | 提问者的 pane 已不在本仓库 | 不自动通知，可选别的会话 |
-| `manual_only` | 这个 herdr 版本不自动投递（只放行 0.9.1 与 0.9.3） | 可手动发 |
 | `legacy` | 只有早于启用时刻的答复 | 可手动发 |
 | `audit_unavailable` | 审计不可用 | 提示初始化 |
 
@@ -263,7 +259,7 @@
 
 herdr 不拦 API 写入（见 [herdr.md](herdr.md#终端流t12)），互斥由面板自己保证：
 
-- 这格被本面板接管时，通知任务是 `waiting_takeover`，不自动投递；释放时现算一次，之后照常走稳定 3 秒与正向白名单。
+- 这格被本面板接管时，通知任务是 `waiting_takeover`；释放时现算一次，回到 `manual_only`（t26 起不再自动投递，仍可手动发）。
 - 手动发送、会话页的文字与按键回 409 `pane_controlled`（接管者自己的页面在接管期间不给输入框，按钮走终端连接）；读屏（`/screen`、`/history`）照常。锁内紧贴投递的 `agent.get` 拿到 terminal id 后还会再查一次“正被接管”。
 - 这条互斥只管面板自己：herdr 那边的键盘、别的程序，以及会话自己的 herdr 命令行（`herdr agent prompt`、`pane send-text`）都不受约束，照样能写进这格，与接管提示写的一致。
 
