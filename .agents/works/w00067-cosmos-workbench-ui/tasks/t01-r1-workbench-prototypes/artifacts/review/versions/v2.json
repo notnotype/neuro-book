@@ -1,0 +1,125 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t01-r1-workbench-prototypes",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "close",
+    "kind": "design",
+    "title": "Cosmos 情报工作台交互原型 · 第 1 轮（方案 A 纸墨三栏 vs 方案 B 暖纸墨绿焦点双模）",
+    "state": "closed",
+    "entry": "index.html",
+    "contentHash": "d847c602fe5fec860bf4aa820c453e61eaad165497efd9329336f6b974c8b2b9",
+    "files": [
+        "index.html",
+        "r1/cosmos-r1a-triptych.html",
+        "r1/cosmos-r1b-focus-drawer.html"
+    ],
+    "questions": [
+        {
+            "id": "layout-direction",
+            "type": "single",
+            "label": "主工作台布局骨架选择",
+            "options": [
+                {
+                    "value": "scheme-a",
+                    "label": "方案 A · 经典三栏常驻（零切换成本）"
+                },
+                {
+                    "value": "scheme-b",
+                    "label": "方案 B · 顶导双栏 + 停靠/浮窗三态助手（宽屏精读优先）"
+                },
+                {
+                    "value": "hybrid",
+                    "label": "融合方案（在下题写出希望组合的点）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "colorway-choice",
+            "type": "single",
+            "label": "视觉色板偏好",
+            "options": [
+                {
+                    "value": "both-themes",
+                    "label": "两套均作为内置主题支持切换"
+                },
+                {
+                    "value": "nbook-ink",
+                    "label": "nbook 纸墨蓝（与 NeuroBook 完全统一）"
+                },
+                {
+                    "value": "warm-forest",
+                    "label": "暖纸深林墨绿（继承旧 Cosmos 编辑部气质）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "both-themes"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 2,
+                "reason": "closed"
+            }
+        },
+        {
+            "id": "ia-feedback",
+            "type": "text",
+            "label": "4 大核心视图（雷达流 / 安全 HTML 简报分屏 / Bot 与 memory/ / QQ+RSS 配置）的增删改建议",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 2,
+                "reason": "closed"
+            }
+        },
+        {
+            "id": "next-step",
+            "type": "single",
+            "label": "本轮评审后的下一步节奏",
+            "options": [
+                {
+                    "value": "start-phase1",
+                    "label": "拍板方向，直接进入 Phase 1（packages/cosmos 骨架 + 后端底座）与 Phase 2（Vue 3 落地）"
+                },
+                {
+                    "value": "round-2",
+                    "label": "先按本次批注和意见做第 2 轮精修原型再编码"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "start-phase1"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": {
+                "kind": "withdrawn",
+                "in": 2,
+                "reason": "closed"
+            }
+        }
+    ],
+    "publishedAt": "2026-12-16T15:56:05.719Z"
+}
