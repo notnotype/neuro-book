@@ -1,5 +1,5 @@
 /** AnchoredPopover（同名 .md）：打开与关闭都不动焦点；在里面按下不夺焦；外框不是对话框。 */
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {nextTick} from "vue";
 import {afterEach, describe, expect, it, vi} from "vitest";
 
@@ -26,8 +26,7 @@ const surface = (): Element | null => document.querySelector("[data-anchored-pop
 describe("AnchoredPopover", () => {
     it("打开不抢焦点，关闭也不动焦点", async () => {
         const {wrapper, input} = open();
-        await nextTick();
-        await nextTick();
+        await flushPromises();
         expect(surface()).not.toBeNull();
         expect(document.activeElement).toBe(input);
         await wrapper.setProps({open: false});
@@ -43,16 +42,14 @@ describe("AnchoredPopover", () => {
 
     it("外框不是对话框：角色由内容决定", async () => {
         open();
-        await nextTick();
-        await nextTick();
+        await flushPromises();
         expect(surface()?.getAttribute("role")).toBeNull();
         expect(surface()?.getAttribute("tabindex")).toBeNull();
     });
 
     it("在按钮上按下不夺焦，输入框照常接收", async () => {
         open();
-        await nextTick();
-        await nextTick();
+        await flushPromises();
         const press = (selector: string): boolean => {
             const event = new MouseEvent("mousedown", {bubbles: true, cancelable: true});
             document.querySelector(selector)?.dispatchEvent(event);
@@ -74,8 +71,7 @@ describe("AnchoredPopover", () => {
 
     it("contains 认得传送出去的内容", async () => {
         const {wrapper} = open();
-        await nextTick();
-        await nextTick();
+        await flushPromises();
         const exposed = wrapper.vm as unknown as {contains(node: Node | null): boolean};
         expect(exposed.contains(document.querySelector("#inside"))).toBe(true);
         expect(exposed.contains(document.body)).toBe(false);

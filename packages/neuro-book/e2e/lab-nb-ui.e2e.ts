@@ -258,6 +258,26 @@ test("菜单栏：方向键在项之间移动并跳过禁用项，禁用项带�
     await page.keyboard.press("Escape");
 });
 
+test("气泡里嵌下拉菜单：选中菜单项、菜单还在离场时按 Esc，关掉的是气泡", async ({page}) => {
+    // 离场动画只在不减弱动效时存在；减弱动效下菜单立即卸掉，这条就测不到东西。
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    await openScene(page, "c=Popover&s=nested-menu");
+    await page.getByRole("button", {name: "字数目标"}).click();
+    await page.getByRole("button", {name: "选一卷"}).click();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await page.evaluate(() => {
+        window.addEventListener("keydown", () => {
+            document.documentElement.dataset.menuAtEscape = String(document.querySelector("[role=menu]") !== null);
+        }, {capture: true, once: true});
+    });
+    await menu.getByRole("menuitem", {name: "放到第一卷"}).click();
+    await page.keyboard.press("Escape");
+    // 按键时菜单节点还在：否则这次按键没有落在离场窗口里，断言是空过的。
+    await expect(page.locator("html")).toHaveAttribute("data-menu-at-escape", "true");
+    await expect(page.getByRole("button", {name: "选一卷"})).toHaveCount(0);
+});
+
 test("下拉菜单：方向键跳过禁用项，禁用项带原因，Enter 选中", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 1000});
     await openScene(page, "c=DropdownMenu&s=default&tab=events");

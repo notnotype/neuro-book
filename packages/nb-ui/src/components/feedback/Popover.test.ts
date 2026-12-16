@@ -1,7 +1,7 @@
 /** Popover（同名 .md）锚在外部元素上：开关只看 `open`；Escape 或调用方关掉后焦点回到锚点（没给锚点时回到触发器）；在锚点上按下不算点外面；`label` 是对话框的可读名字。 */
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {defineComponent, h, nextTick, ref, shallowRef} from "vue";
+import {defineComponent, h, ref, shallowRef} from "vue";
 
 import Popover from "./Popover.vue";
 
@@ -28,8 +28,9 @@ function mountAnchored() {
     return {wrapper, open, anchor: () => document.querySelector<HTMLButtonElement>("[data-anchor]")!};
 }
 
+/** 浮层内容经 reka 的传送与就位要走若干个微任务，个数随版本变；等到微任务队列清空，不数个数。 */
 async function settle(): Promise<void> {
-    for (let index = 0; index < 4; index += 1) await nextTick();
+    await flushPromises();
 }
 
 describe("Popover 锚在外部元素上", () => {

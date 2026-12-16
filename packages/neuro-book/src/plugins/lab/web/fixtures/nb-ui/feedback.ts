@@ -2,7 +2,7 @@
 
 import {h} from "vue";
 
-import {Button as NbButton, Input as NbInput, Textarea as NbTextarea, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
+import {Button as NbButton, DropdownMenu as NbDropdownMenu, Input as NbInput, Textarea as NbTextarea, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
 import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, InlineNotice, Notification, NotificationStack, ObjectHeader, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
@@ -198,7 +198,9 @@ export const feedbackFixtures: LabFixture[] = [
         // `tooltip` 场景把提示直接夹在触发器与按钮之间（nb-ui Tooltip 同名 .md 的“放在别的触发器里”）。
         slotPresets: {
             trigger: (scene) => (scene === "tooltip" ? h(NbTooltip, {text: "今天还差 1760 字"}, trigger("字数目标")) : trigger("字数目标")()),
-            default: paragraph("今天的目标：3000 字。已写 1240 字。"),
+            default: (scene) => scene === "nested-menu"
+                ? h(NbDropdownMenu, {items: [{id: "a", label: "放到第一卷"}, {id: "b", label: "放到第二卷"}]}, {default: () => h(NbButton, {size: "sm"}, () => "选一卷")})
+                : paragraph("今天的目标：3000 字。已写 1240 字。")(),
             "header-extra": () => "2 拍",
             "footer-leading": () => h(NbButton, {variant: "ghost", size: "sm"}, () => "不再提示"),
             footer: () => [h(NbButton, {variant: "secondary", size: "sm"}, () => "取消"), h(NbButton, {variant: "primary", size: "sm"}, () => "合成")],
@@ -210,6 +212,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "structured", label: "头、身、脚：标题与概况、脚左次要入口、脚右按钮", input: {props: {side: "bottom", align: "start", title: "合成一场", arrow: false}, model: {open: true}, slots: {trigger: true, default: true, "header-extra": true, "footer-leading": true, footer: true}}},
             {id: "structured-footer-only", label: "只有脚：没有标题与概况", input: {props: {side: "bottom", align: "start", arrow: false}, model: {open: true}, slots: {trigger: true, default: true, footer: true}}},
             {id: "arrow-bottom", label: "小尖验证：下方", input: {props: {side: "bottom", align: "center", arrow: true}, model: {open: true}, slots: {trigger: true, default: true}}},
+            {id: "nested-menu", label: "气泡里嵌下拉菜单：选中一项后立即按 Esc，气泡也要关掉", input: {props: {side: "bottom", align: "start", arrow: false}, model: {open: false}, slots: {trigger: true, default: true}}},
             {id: "arrow-right", label: "小尖验证：右侧", input: {props: {side: "right", align: "center", arrow: true}, model: {open: true}, slots: {trigger: true, default: true}}},
         ],
         subject: nbUiSubject("Popover"),
