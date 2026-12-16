@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos 情报工作台交互原型 · 第 1 轮（方案 A 纸墨三栏 vs 方案 B 暖纸墨绿焦点双模）</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.swatch-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.compare-table th,
+.compare-table td {
+  border-bottom: 1px solid var(--border-color);
+  padding: 0.65rem 0.9rem;
+  vertical-align: top;
+}
+.compare-table tr:last-child td {
+  border-bottom: 0;
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1380px] flex-col gap-6 px-5 py-6">
+  <!-- 顶部评审目标与元信息 -->
+  <header class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-color)] pb-4">
+    <div class="flex flex-col gap-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+          Cosmos · R1 交互原型评审
+        </span>
+        <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+          首发闭环：QQ LLBot + RSS + 极简 memory/ 研究 Bot
+        </span>
+      </div>
+      <h1 class="text-xl font-bold tracking-tight">
+        Cosmos 多栏情报工作台 · 方案 A 纸墨三栏 vs 方案 B 暖纸墨绿焦点双模
+      </h1>
+      <p class="max-w-4xl text-xs leading-relaxed text-[var(--text-secondary)]">
+        <code class="rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[11px]">packages/cosmos</code> 并入 <code class="rounded bg-[var(--bg-subtle)] px-1 py-0.5 text-[11px]">neuro-book</code> monorepo 后的首轮 Vue 3 多栏情报工作台交互原型对比。两套原型均已覆盖 4 大核心视图与简报归档，可直接在下方舞台原地交互、全屏试玩或新标签单开，并用顶部「图钉批注」标出细节意见。
+      </p>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+      <span id="theme-badge">纸墨 · 昼</span>
+    </div>
+  </header>
+
+  <!-- 活交互主舞台（原地可点可拖 + 全屏试玩 + 双原型直链） -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-scheme-a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-scheme-a"
+          data-path="r1/cosmos-r1a-triptych.html"
+          data-title="方案 A · 经典三栏常驻（nbook 纸墨稳态）"
+        >
+          <span data-nb-icon="columns-3"></span>方案 A · 经典三栏常驻（nbook 纸墨蓝）
+        </button>
+        <button
+          type="button"
+          id="tab-scheme-b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-scheme-b"
+          data-path="r1/cosmos-r1b-focus-drawer.html"
+          data-title="方案 B · 顶导双栏宽屏 + 三态停靠/浮窗/胶囊助手（暖纸深林墨绿）"
+        >
+          <span data-nb-icon="panel-right"></span>方案 B · 双景焦点宽屏 + 三态助手（暖纸墨绿）
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)]"
+        >
+          <span data-nb-icon="expand"></span>全屏试玩当前方案
+        </button>
+        <a
+          href="r1/cosmos-r1a-triptych.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签开 A
+        </a>
+        <a
+          href="r1/cosmos-r1b-focus-drawer.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签开 B
+        </a>
+      </div>
+    </div>
+
+    <div
+      id="pane-scheme-a"
+      data-nbdev-embed="r1/cosmos-r1a-triptych.html"
+      data-height="760"
+      data-title="方案 A · 经典三栏常驻交互原型"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-scheme-b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r1/cosmos-r1b-focus-drawer.html"
+      data-height="760"
+      data-title="方案 B · 双景焦点宽屏与三态研究助手原型"
+    ></div>
+  </div>
+
+  <!-- 推荐体验路径（4 步快速验证闭环交互） -->
+  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4" data-nbdev-skip>
+    <div class="card-surface flex flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5">
+      <div class="flex items-center gap-2 text-xs font-bold text-[var(--accent-text)]">
+        <span data-nb-icon="search"></span>
+        <span>体验路径 1 · 雷达快搜与三态已读</span>
+      </div>
+      <p class="text-xs leading-relaxed text-[var(--text-secondary)]">
+        在左栏切换「全部 / QQ 群聊 / RSS 资讯」，输入关键词测试全文快搜，点情报卡片切换「未读 / 已读 / 标星」三态流转。
+      </p>
+    </div>
+    <div class="card-surface flex flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5">
+      <div class="flex items-center gap-2 text-xs font-bold text-[var(--accent-text)]">
+        <span data-nb-icon="file-text"></span>
+        <span>体验路径 2 · 改标题与 Evidence 溯源</span>
+      </div>
+      <p class="text-xs leading-relaxed text-[var(--text-secondary)]">
+        在详情顶栏内联修改情报标题；切入安全 HTML 简报（方案 B 支持简报与原文双栏对照），点 Evidence 锚点查看原始出处。
+      </p>
+    </div>
+    <div class="card-surface flex flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5">
+      <div class="flex items-center gap-2 text-xs font-bold text-[var(--accent-text)]">
+        <span data-nb-icon="bot"></span>
+        <span>体验路径 3 · Tool Trace 与 memory/</span>
+      </div>
+      <p class="text-xs leading-relaxed text-[var(--text-secondary)]">
+        在研究 Bot 发送追问观察工具调用追踪，切至 <code class="rounded bg-[var(--bg-subtle)] px-1">memory/</code> 目录在线编辑并保存 Markdown；在方案 B 试拖浮窗与收起胶囊。
+      </p>
+    </div>
+    <div class="card-surface flex flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5">
+      <div class="flex items-center gap-2 text-xs font-bold text-[var(--accent-text)]">
+        <span data-nb-icon="radio"></span>
+        <span>体验路径 4 · QQ + RSS Probe 与推送</span>
+      </div>
+      <p class="text-xs leading-relaxed text-[var(--text-secondary)]">
+        进入源与推送配置视图，点击 QQ LLBot 连通性 Probe、新增 RSS 源执行 Dry-Run 探测预览，并点「发送测试推送」验证闭环。
+      </p>
+    </div>
+  </div>
+
+  <!-- 核心维度对比表 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex items-center gap-2">
+        <span data-nb-icon="layers" class="text-[var(--accent-main)]"></span>
+        <span class="text-xs font-bold tracking-wide">方案 A vs 方案 B · 核心维度对比</span>
+      </div>
+      <span class="text-[11px] text-[var(--text-secondary)]">两套均含 4 大核心视图 + 简报归档 + 昼夜双模切换</span>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="compare-table w-full text-left text-xs">
+        <thead class="bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--text-secondary)]">
+          <tr>
+            <th class="w-32">对比维度</th>
+            <th class="w-[43%]">方案 A · 经典三栏常驻（nbook 纸墨稳态）</th>
+            <th class="w-[43%]">方案 B · 双景焦点宽屏（暖纸墨绿 × 三态助手）</th>
+          </tr>
+        </thead>
+        <tbody class="leading-relaxed">
+          <tr>
+            <td class="font-semibold text-[var(--text-main)]">布局结构</td>
+            <td class="text-[var(--text-secondary)]">56px 左侧导航轨 + 固定三栏（320px 雷达流 / 1fr 正文与简报 / 390px 研究助手），双分隔条鼠标拖拽调宽 + 右栏一键折叠。</td>
+            <td class="text-[var(--text-secondary)]">顶部聚焦导航（雷达精读 / 简报画廊 / 源与推送配置）+ 宽屏主画布，仿 <code class="rounded bg-[var(--bg-subtle)] px-1">nb-workbench-layout</code> 三态助手覆盖或停靠。</td>
+          </tr>
+          <tr>
+            <td class="font-semibold text-[var(--text-main)]">主画布占比</td>
+            <td class="text-[var(--text-secondary)]">默认三栏并列兼顾全局扫描，中栏自适应 <code class="rounded bg-[var(--bg-subtle)] px-1">1fr</code>；一键折叠右栏后阅读区立刻扩展。</td>
+            <td class="text-[var(--text-secondary)]">默认 <strong>77.5%</strong> 宽幅主阅读区，天然容纳安全 HTML 简报与原始情报双栏同屏对照，长表与图表不挤压。</td>
+          </tr>
+          <tr>
+            <td class="font-semibold text-[var(--text-main)]">研究 Bot 形态</td>
+            <td class="text-[var(--text-secondary)]">右侧常驻工作栏，顶部页签直接切换「研究对话（含 Tool Trace）」与「<code class="rounded bg-[var(--bg-subtle)] px-1">memory/</code> 文件树读写」，随看随问零召唤步骤。</td>
+            <td class="text-[var(--text-secondary)]">三态切换：<strong>右侧停靠</strong> / <strong>鼠标拖拽自由浮窗</strong>（不挤占主画布）/ <strong>收起为右下角胶囊</strong>，按需出场、用完退场。</td>
+          </tr>
+          <tr>
+            <td class="font-semibold text-[var(--text-main)]">视觉色板</td>
+            <td class="text-[var(--text-secondary)]">100% 复用 <code class="rounded bg-[var(--bg-subtle)] px-1">nb-ui/themes/nbook</code> 昼夜纸墨蓝 token，与 NeuroBook 生态无缝一致、零主题维护成本。</td>
+            <td class="text-[var(--text-secondary)]">暖纸底 × 深林墨绿强调色（昼夜双模），延续旧 Cosmos 编辑部杂志与研究报告质感，情绪识别度强。</td>
+          </tr>
+          <tr>
+            <td class="font-semibold text-[var(--text-main)]">适用习惯</td>
+            <td class="text-[var(--text-secondary)]">高频刷群聊与 RSS 雷达、边扫情报边让 Bot 提炼入库、追求「所见即所得、零模态切换」的操盘节奏。</td>
+            <td class="text-[var(--text-secondary)]">重度精读每日/专题安全 HTML 简报、反复核对 Evidence 原文、希望画布清爽安静的深度研究节奏。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 拍板题区 -->
+  <div class="flex flex-col gap-5 pt-1">
+    <!-- 题 1：layout-direction（单选，必答） -->
+    <section
+      data-nbdev-question="layout-direction"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+            <h2 class="text-base font-bold">主工作台布局骨架选择</h2>
+          </div>
+          <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+            定下 Phase 2 Vue 3 落地时的默认工作台骨架；如需组合两套亮点（例如「方案 A 左轨三栏 + 方案 B 三态浮窗助手」），可选融合方案并在 Q3 写出组合点。
+          </p>
+        </div>
+        <span id="status-layout-direction" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <article
+          data-nbdev-option="scheme-a"
+          data-nbdev-label="方案 A · 经典三栏常驻（零切换成本）"
+          data-pick-q="layout-direction"
+          data-pick-v="scheme-a"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 A · 经典三栏常驻（零切换成本）</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              56px 左轨 + 固定三栏拖拽调宽 + 右栏一键折叠；雷达流、简报与研究 Bot 同屏直达。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <a
+              href="r1/cosmos-r1a-triptych.html"
+              target="_blank"
+              class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]"
+              onclick="event.stopPropagation()"
+            >单开原型 A</a>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">
+              选方案 A
+            </button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="scheme-b"
+          data-nbdev-label="方案 B · 顶导双栏 + 停靠/浮窗三态助手（宽屏精读优先）"
+          data-pick-q="layout-direction"
+          data-pick-v="scheme-b"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 B · 顶导双栏 + 停靠/浮窗三态助手（宽屏精读优先）</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              77.5% 宽屏简报与原文双栏对照 + 停靠/自由拖拽浮窗/胶囊三态研究助手。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <a
+              href="r1/cosmos-r1b-focus-drawer.html"
+              target="_blank"
+              class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]"
+              onclick="event.stopPropagation()"
+            >单开原型 B</a>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">
+              选方案 B
+            </button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="hybrid"
+          data-nbdev-label="融合方案（在下题写出希望组合的点）"
+          data-pick-q="layout-direction"
+          data-pick-v="hybrid"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">融合方案（在下题写出希望组合的点）</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              例如保留方案 A 的左轨与信息密度，但把研究助手升级为方案 B 的停靠/浮窗/胶囊三态。
+            </p>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">
+              选融合方案
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-layout-direction"
+          type="text"
+          placeholder="可选：补充布局细节偏好（如默认折叠右栏、左栏初始宽度等，自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- 题 2：colorway-choice（单选，必答，推荐 both-themes） -->
+    <section
+      data-nbdev-question="colorway-choice"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="both-themes"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+            <h2 class="text-base font-bold">视觉色板偏好</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐两套均作为内置主题支持切换：均建立在 nb-ui 语义 token 之上，几乎零额外维护成本，且兼顾「统一感」与「Cosmos 编辑部识别度」。
+          </p>
+        </div>
+        <span id="status-colorway-choice" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <article
+          data-nbdev-option="both-themes"
+          data-nbdev-label="两套均作为内置主题支持切换"
+          data-pick-q="colorway-choice"
+          data-pick-v="both-themes"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">两套均作为内置主题支持切换</h3>
+            </div>
+            <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]" data-nbdev-skip>
+              <span class="swatch-dot" style="background:#faf9f5"></span>
+              <span class="swatch-dot" style="background:#2c5aa0"></span>
+              <span>+</span>
+              <span class="swatch-dot" style="background:#f6f3eb"></span>
+              <span class="swatch-dot" style="background:#1f5c44"></span>
+              <span class="ml-1">一键切换昼夜 × 双色板</span>
+            </div>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+        </article>
+
+        <article
+          data-nbdev-option="nbook-ink"
+          data-nbdev-label="nbook 纸墨蓝（与 NeuroBook 完全统一）"
+          data-pick-q="colorway-choice"
+          data-pick-v="nbook-ink"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">nbook 纸墨蓝（与 NeuroBook 完全统一）</h3>
+            <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]" data-nbdev-skip>
+              <span class="swatch-dot" style="background:#faf9f5"></span>
+              <span class="swatch-dot" style="background:#1f2328"></span>
+              <span class="swatch-dot" style="background:#2c5aa0"></span>
+              <span class="ml-1">单一纸墨蓝视觉体系</span>
+            </div>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+        </article>
+
+        <article
+          data-nbdev-option="warm-forest"
+          data-nbdev-label="暖纸深林墨绿（继承旧 Cosmos 编辑部气质）"
+          data-pick-q="colorway-choice"
+          data-pick-v="warm-forest"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">暖纸深林墨绿（继承旧 Cosmos 编辑部气质）</h3>
+            <div class="mt-1.5 flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]" data-nbdev-skip>
+              <span class="swatch-dot" style="background:#f6f3eb"></span>
+              <span class="swatch-dot" style="background:#1e2620"></span>
+              <span class="swatch-dot" style="background:#1f5c44"></span>
+              <span class="ml-1">独立情报杂志气质</span>
+            </div>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+        </article>
+      </div>
+    </section>
+
+    <!-- 题 3：ia-feedback（文本，选答） -->
+    <section
+      data-nbdev-question="ia-feedback"
+      data-nbdev-type="text"
+      class="flex flex-col gap-2.5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]" data-nbdev-skip>Q3 · 选答</span>
+            <h2 class="text-base font-bold">4 大核心视图（雷达流 / 安全 HTML 简报分屏 / Bot 与 memory/ / QQ+RSS 配置）的增删改建议</h2>
+          </div>
+          <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+            可配合顶部画布工具条「图钉批注」直接在原型页面标出具体位置；若 Q1 选了「融合方案」，请在此写明希望保留与合并的元素。
+          </p>
+        </div>
+        <span id="status-ia-feedback" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>选答 · 未填</span>
+      </div>
+
+      <div class="card-surface rounded-[var(--radius-panel)] p-3" data-nbdev-skip>
+        <textarea
+          id="text-ia-feedback"
+          rows="4"
+          placeholder="例如：雷达流卡片希望默认展示实体标签；安全 HTML 简报分屏希望支持一键导出 Markdown；QQ/RSS 配置里把推送静默时段放到首位……"
+          class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-main)] focus:border-[var(--accent-main)] focus:outline-none"
+        ></textarea>
+      </div>
+    </section>
+
+    <!-- 题 4：next-step（单选，必答，推荐 start-phase1） -->
+    <section
+      data-nbdev-question="next-step"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="start-phase1"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q4 · 必答</span>
+            <h2 class="text-base font-bold">本轮评审后的下一步节奏</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐拍板方向后直接进入 Phase 1（packages/cosmos 骨架 + 后端底座）与 Phase 2（Vue 3 落地），在真实数据闭环中微调细节。
+          </p>
+        </div>
+        <span id="status-next-step" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="start-phase1"
+          data-nbdev-label="拍板方向，直接进入 Phase 1（packages/cosmos 骨架 + 后端底座）与 Phase 2（Vue 3 落地）"
+          data-pick-q="next-step"
+          data-pick-v="start-phase1"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">拍板方向，直接进入 Phase 1 与 Phase 2 编码落地</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先搭建 <code class="rounded bg-[var(--bg-subtle)] px-1">packages/cosmos</code> 骨架与后端底座（QQ LLBot / RSS / SQLite / memory/），紧接落地 Vue 3 工作台。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="round-2"
+          data-nbdev-label="先按本次批注和意见做第 2 轮精修原型再编码"
+          data-pick-q="next-step"
+          data-pick-v="round-2"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">先按本次批注和意见做第 2 轮精修原型再编码</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              若需要合并方案 A/B 骨架或大幅调整信息架构，先出第 2 轮定稿原型确认后再动工。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-next-step"
+          type="text"
+          placeholder="可选：补充排期、优先级或首期验收重点（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  let activePath = "r1/cosmos-r1a-triptych.html";
+  let activeTitle = "方案 A · 经典三栏常驻（nbook 纸墨稳态）";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const paneA = document.getElementById("pane-scheme-a");
+  const paneB = document.getElementById("pane-scheme-b");
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+      paneA.classList.toggle("hidden", tab.dataset.pane !== "pane-scheme-a");
+      paneB.classList.toggle("hidden", tab.dataset.pane !== "pane-scheme-b");
+      activePath = tab.dataset.path;
+      activeTitle = tab.dataset.title;
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  const SINGLE_QUESTIONS = ["layout-direction", "colorway-choice", "next-step"];
+  const LABEL_MAP = {
+    "scheme-a": "方案 A · 经典三栏常驻",
+    "scheme-b": "方案 B · 双景焦点宽屏 + 三态助手",
+    "hybrid": "融合方案",
+    "both-themes": "两套内置主题切换",
+    "nbook-ink": "nbook 纸墨蓝",
+    "warm-forest": "暖纸深林墨绿",
+    "start-phase1": "进入 Phase 1 & 2 落地",
+    "round-2": "第 2 轮精修原型",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const feedbackBox = document.getElementById("text-ia-feedback");
+  let feedbackTimer = null;
+  function flushFeedback() {
+    if (feedbackTimer) {
+      clearTimeout(feedbackTimer);
+      feedbackTimer = null;
+    }
+    const raw = feedbackBox?.value ?? "";
+    nbdev?.draft.set("ia-feedback", raw.trim() === "" ? null : raw);
+  }
+  feedbackBox?.addEventListener("input", () => {
+    if (feedbackTimer) clearTimeout(feedbackTimer);
+    feedbackTimer = setTimeout(flushFeedback, 250);
+  });
+  feedbackBox?.addEventListener("blur", flushFeedback);
+
+  const commentLayout = document.getElementById("comment-layout-direction");
+  commentLayout?.addEventListener("input", () => {
+    nbdev?.draft.comment("layout-direction", commentLayout.value);
+  });
+
+  const commentNext = document.getElementById("comment-next-step");
+  commentNext?.addEventListener("input", () => {
+    nbdev?.draft.comment("next-step", commentNext.value);
+  });
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of SINGLE_QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+    }
+
+    const fbVal = typeof state.values?.["ia-feedback"] === "string" ? state.values["ia-feedback"] : "";
+    if (feedbackBox && document.activeElement !== feedbackBox && feedbackTimer === null) {
+      feedbackBox.value = fbVal;
+    }
+    const fbBadge = document.getElementById("status-ia-feedback");
+    if (fbBadge) {
+      fbBadge.textContent = fbVal.trim() !== "" ? `已填 ${fbVal.trim().length} 字（侧栏提交）` : "选答 · 未填";
+    }
+
+    if (commentLayout && document.activeElement !== commentLayout) {
+      commentLayout.value = state.comments?.["layout-direction"] ?? "";
+    }
+    if (commentNext && document.activeElement !== commentNext) {
+      commentNext.value = state.comments?.["next-step"] ?? "";
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>
