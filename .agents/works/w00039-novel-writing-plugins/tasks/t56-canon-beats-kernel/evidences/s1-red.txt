@@ -1,0 +1,21 @@
+t56 第 1 片收尾：bun test src/plugins/canon（packages/neuro-book，worktree feat/w00039-t56-plot-beats）
+结果：386 个用例，370 通过、1 跳过、15 失败，红的文件共 7 个（40 个文件里）。
+命令输出：/tmp/t56-app-canon.txt（临时文件，不入库）
+
+红的文件与原因（都在第 1 片计划划定的范围之外）：
+1. src/plugins/canon/agent-books.test.ts（1 个失败）
+   原因：agent-orchestration 与工具参数仍按旧的 at 对象、Placement 形状读写；第 8 片改工具后才能过。
+2. src/plugins/canon/agent-object.test.ts（2 个失败）
+   原因：同上，eval 全局对象 canon 的位置参数与写回仍是旧形状；第 8 片。
+3. src/plugins/canon/agent-tools.test.ts（1 个失败）
+   原因：同上，写主文字的几种组合里 replace 与剧情意图写回按旧形状；第 8 片。
+4. src/plugins/canon/canon.test.ts（6 个失败）
+   原因：项目子进程里的请求仍带旧形状 at（服务端报 "/at must be string"）；经链路就地改与 textBlocks 写入走剧情意图编辑，新内核里它建出的变更 told 为空（第 4 片的读到位置讲述才补）；第 8 片按新形状改。
+5. src/plugins/canon/shared/causal.test.ts（2 个失败）
+   原因：测试数据是旧形状（Placement 对象、kind==="written"）；shared/causal.ts 已最小改成新形状（键串、booked、causedBy[].change），测试数据待第 8 片改。
+6. src/plugins/canon/text-drafts.test.ts（1 个失败）
+   原因：整篇编辑的块「被剧情改过」靠剧情意图就地改建的变更读回；该变更现在没有讲述，读不回「乙（第 3 章起）」；第 4 片补读到位置讲述后恢复。
+7. src/plugins/canon/text-tab.test.ts（2 个失败）
+   原因：同 text-drafts.test.ts。
+
+说明：e2e 与 vitest 的 dom 测试没有跑；web 目录里的位置、就地改、待处理界面按旧形状，第 8 片与 t58 改。
