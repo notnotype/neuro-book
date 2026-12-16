@@ -17,9 +17,9 @@ updated: 2026-12-16
 
 2026-12-16 计划写好并经 Sonnet 快速审查（15 条，处理见 [evidences/plan-review-handling.md](evidences/plan-review-handling.md)）；先后键改用 `fractional-indexing` 加局部重键。
 
-各片交 Sonnet 编码子代理在 worktree 里做，主会话审 diff、复跑验证后提交记录（开发者 2026-12-16 同意）。第 1 片完成（分支到 `0bd0ded87`），交回与偏差去向见 [evidences/s1-handback.md](evidences/s1-handback.md)；第 2 片派出。
+各片交 Sonnet 编码子代理在 worktree 里做，主会话审 diff、复跑验证后提交记录（开发者 2026-12-16 同意）。第 1 片完成（分支到 `0bd0ded87`），见 [evidences/s1-handback.md](evidences/s1-handback.md)；第 2 片完成（到 `5a5e3fafc`），见 [evidences/s2-handback.md](evidences/s2-handback.md)；第 3 片派出。
 
 ## 下一步
 
-1. 第 2 片：写入时的先后与讲述、局部重键、第一次讲到时排先后、因只能早于果（[s2](plan/s2-ordering-writes.md)）。
+1. 第 3 片：确定度、已记账与决策（[s3](plan/s3-certainty-decisions.md)）。
 2. 第 4 片收口时 21 个 `test.skip` 必须清零，并恢复“第 N 章起生效”。

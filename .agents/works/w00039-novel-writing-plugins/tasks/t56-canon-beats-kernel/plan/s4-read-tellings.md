@@ -35,3 +35,8 @@ cd ../neuro-book && bun scripts/perf/canon-scale.ts
 ```
 
 **完整写入路径的预算验收**：派生链到本片齐了。规模脚本加 s1“规模脚本”表第 4 行的形状，按 project 输出 14 逐项验收（打开、随机读、按计划模式第一次读、发布一次记账、改常出场条目的初值），数值与负载写进 `evidences/scale.txt`。发布超过 100 毫秒时本片就把主序改成按章增量（只重算这次写入碰到的章及之后的末尾与开头），再量一次。
+
+## 第 2 片留下的
+
+- `world/landing.ts` 的 `landingKey` 还用普通 `keyBetween`，不走 `placeInGap`：在同一章开头或末尾一再记一笔会不重键地变长到 `order-exhausted`。本片接读取位置的讲述时改走 `placeInGap`，`tests/rekey.test.ts` 加“同一章末尾连记 2 万笔”一种。
+- 发布性能：第 2 片的 `canon-scale.ts --first-told` 最新一章记账中位 522 毫秒（默认路径 221）。采样里 `timeGroups`（每次整份并查集）与 `mainOrder` 在第一次讲到时排先后、因果检查、核对点缺省位置、引擎里各算一遍。先让同一次写入共用一份 `timeGroups` 与候选世界的主序，再按上面的“完整写入路径的预算验收”量，仍超再做主序按章增量。

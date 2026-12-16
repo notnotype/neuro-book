@@ -37,3 +37,7 @@ cd ../neuro-book && bun scripts/perf/canon-scale.ts
 规模脚本加 s1“规模脚本”表第 3 行的形状（自动记账、决策组），记发布中位数。
 
 补（2026-12-16）：还原时，只因局部重键改过的 `at` 不恢复、不产生依赖（Spec canon/revisions 输出 11、12；实现细节见 s2 的“局部重键”）。
+
+## 第 2 片留下的
+
+- 读取时给每条前因分类（普通、跨世界线、够不着，model 输出 39）：第 2 片只做了写入时的 `line-unreachable`。本片在变更的读取结果里补上分类，`tests/causal.test.ts` 加三种分类各一条。

@@ -27,3 +27,7 @@ cd ../neuro-book && bun scripts/perf/canon-scale.ts && bun scripts/perf/canon-sc
 ```
 
 `--fork` 按 s1“规模脚本”表第 6 行建 3 条子线，先核对打印的子线数与各线的拍数，再按 project 输出 14 最后一句验收每条线另算一次的时间。
+
+## 第 2 片留下的
+
+- 子线上第一次讲到时排先后（下界含子线切口，revisions 输出 27）第 2 片没写测试，本片在 `tests/first-told.test.ts` 补一条。
