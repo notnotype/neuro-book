@@ -8,9 +8,9 @@
 
 import type {ChapterOrder} from "../core/position";
 import {compareIds} from "../core/ids";
-import type {ObjectRef, Placement} from "../core/schema";
+import type {ObjectRef} from "../core/schema";
 import type {WorldData} from "../engine/types";
-import {lineOf, lineTable, MAIN_LINE} from "./table";
+import {changeLine, lineTable, MAIN_LINE, recordLine} from "./table";
 
 export type LinePendingItem =
     | {readonly kind: "line-out-of-bounds"; readonly ref: ObjectRef; readonly line: string; readonly cut: string}
@@ -22,8 +22,7 @@ export type LinePendingItem =
 export function linePending(data: WorldData, order: ChapterOrder, line: string): LinePendingItem[] {
     const table = lineTable(data, order);
     const items: LinePendingItem[] = [];
-    const visit = (ref: ObjectRef, placement: Placement, written: boolean) => {
-        const on = lineOf(placement);
+    const visit = (ref: ObjectRef, on: string, written: boolean) => {
         if (on === MAIN_LINE) return;
         const entry = table.lines.get(on);
         if (entry === undefined || (!entry.exists.actual && !entry.exists.planned) || entry.unbuildable !== null) {
@@ -36,7 +35,7 @@ export function linePending(data: WorldData, order: ChapterOrder, line: string):
         }
         if (on === line && !table.visible(line, ref.id)) items.push({kind: "line-out-of-bounds", ref, line: on, cut: entry.fork.fork.cut});
     };
-    for (const change of data.changes.values()) visit({kind: "change", id: change.id}, change.at, change.kind === "written" && change.status !== "undone");
-    for (const check of data.checks.values()) visit({kind: "check", id: check.id}, check.place, true);
+    for (const change of data.changes.values()) visit({kind: "change", id: change.id}, changeLine(change), change.booked === true && change.status !== "undone");
+    for (const check of data.checks.values()) visit({kind: "check", id: check.id}, recordLine(data, check.id)!, true);
     return items.sort((a, b) => compareIds(a.ref.id, b.ref.id));
 }

@@ -8,21 +8,36 @@
 
 import {Type, type Static, type TSchema} from "typebox";
 import {Compile} from "typebox/compile";
+import {MAX_KEY_LENGTH, MAX_TELLING_ORDER} from "./limits";
 
 const Text = Type.String();
 const Id = Type.String({minLength: 1});
 
-/** 安放。`line` 是安放在哪条世界线上（canon/worldlines.md），不写是主线；存下来时主线的一律省略。 */
-export const PlacementSchema = Type.Union([
-    Type.Object({kind: Type.Literal("prehistory"), order: Type.Number(), line: Type.Optional(Id)}),
-    Type.Object({kind: Type.Literal("chapter"), chapter: Id, key: Type.Number(), line: Type.Optional(Id)}),
-    Type.Object({kind: Type.Literal("unscheduled"), line: Type.Optional(Id)}),
+/**
+ * 先后键（model.md 输出 41）：62 个字符组成的非空字符串，整数头加小数部分；格式由 `order/keys.ts` 的 `isValidKey` 判，这里只管是字符串。
+ * 全书一个键空间，按 UTF-16 码元比较。
+ */
+export const OrderKeySchema = Type.String({minLength: 1, maxLength: MAX_KEY_LENGTH});
+
+/**
+ * 先后上的点（model.md 输出 45）：初值、某一拍之前、某一拍之后。核对点的 `place`、条目的出场 `appears` 都是它。`line` 不写时：
+ * 初值是主线，之前与之后是所指的那一拍所在的线；存下时与这个缺省相同的省略。
+ */
+export const PointSchema = Type.Union([
+    Type.Object({kind: Type.Literal("initial"), line: Type.Optional(Id)}),
+    Type.Object({kind: Type.Literal("before"), change: Id, line: Type.Optional(Id)}),
+    Type.Object({kind: Type.Literal("after"), change: Id, line: Type.Optional(Id)}),
 ]);
 
-/** 读取位置。`line` 是读哪条世界线（canon/worldlines.md 输出 12）；不写时取那一章讲的线，活页夹没给时是主线。 */
+/**
+ * 读取位置（model.md 输出 44）：初值、第 N 章开头或末尾（按讲述主序换算成点）、某一拍之前或之后。`line` 是读哪条世界线
+ * （canon/worldlines.md 输出 12）；不写时章取那一章讲的线、活页夹没给时是主线，某一拍之前与之后取那一拍所在的线。
+ */
 export const ReadPositionSchema = Type.Union([
     Type.Object({kind: Type.Literal("initial"), line: Type.Optional(Id)}),
     Type.Object({kind: Type.Literal("chapter"), chapter: Id, edge: Type.Union([Type.Literal("start"), Type.Literal("end")]), line: Type.Optional(Id)}),
+    Type.Object({kind: Type.Literal("before"), change: Id, line: Type.Optional(Id)}),
+    Type.Object({kind: Type.Literal("after"), change: Id, line: Type.Optional(Id)}),
 ]);
 
 export const AddressSchema = Type.Object({entry: Id, path: Text});
@@ -48,6 +63,10 @@ export const TellingSchema = Type.Object({
     id: Id,
     source: Type.Union([Type.Literal("chapter"), Type.Literal("outline"), Type.Literal("seed"), Type.Literal("message"), Type.Literal("ui"), Type.Literal("note")]),
     chapter: Type.Optional(Id),
+    /** 章里第几（model.md 输入的“讲述”表）：只用于剧情变更的 `told`，同一章的讲述按它排主序。 */
+    order: Type.Optional(Type.Integer({minimum: 1, maximum: MAX_TELLING_ORDER})),
+    /** 读取位置的讲述：在“第 N 章开头”或“末尾”写下的（来源 `ui` 或 `note`），只由内核写。 */
+    edge: Type.Optional(Type.Union([Type.Literal("start"), Type.Literal("end")])),
     quote: Type.Optional(Text),
     nth: Type.Optional(Type.Integer({minimum: 1})),
     anchor: Type.Optional(Text),
@@ -150,7 +169,7 @@ export const EntrySchema = Type.Object({
     folder: Text,
     order: Type.Number(),
     sameAs: Type.Optional(Id),
-    appears: Type.Optional(PlacementSchema),
+    appears: Type.Optional(PointSchema),
     init: EntryStateSchema,
     initBasis: Type.Optional(Type.Record(Type.String(), BasisSchema)),
     retold: Type.Optional(Type.Record(Type.String(), Type.Array(TellingSchema))),
@@ -170,12 +189,6 @@ export const PatchSchema = Type.Object({
     basis: Type.Optional(BasisSchema),
     version: Type.Optional(Type.Integer({minimum: 1})),
 });
-
-export const LinkSchema = Type.Union([
-    Type.Object({kind: Type.Literal("fulfills"), plan: Id}),
-    Type.Object({kind: Type.Literal("replaces"), plan: Id}),
-    Type.Object({kind: Type.Literal("splitFrom"), plan: Id, by: Id}),
-]);
 
 /**
  * 参与者（model.md 输出 29）：`who` 与 `label` 二者之一，由写入时校验查（`invalid-cast`）；`as` 是这一场用的马甲。
@@ -223,17 +236,33 @@ export const StatementSchema = Type.Union([
     Type.Object({kind: Type.Literal("lasts"), lasts: GapSchema, ...StatementCommon}, {additionalProperties: false}),
     Type.Object({kind: Type.Literal("age"), who: Id, years: Type.Object({min: Type.Integer({minimum: 0}), max: Type.Integer({minimum: 0})}, {additionalProperties: false}), ...StatementCommon}, {additionalProperties: false}),
     Type.Object({kind: Type.Literal("birth"), who: Id, ...StatementCommon}, {additionalProperties: false}),
+    /** 只有原话、读不出的时间（time.md 输出 18）：不进网络。 */
+    Type.Object({kind: Type.Literal("quote"), quote: Text, basis: StatementBasisSchema}, {additionalProperties: false}),
 ]);
 
+/** 一条前因（model.md 输出 39）：前因的剧情变更 id 与一句“为什么”。 */
+export const CausedBySchema = Type.Object({change: Id, note: Type.Optional(Text)});
+
+/**
+ * 剧情变更（model.md 输入的“剧情变更”表，第二版）：从设想到定了到写了是同一个对象。确定度 `certainty`（定了省略）、已记账
+ * `booked`、先后键 `at` 各自独立，生效状态 `status` 另是一回事。
+ */
 export const StoryChangeSchema = Type.Object({
     id: Id,
-    kind: Type.Union([Type.Literal("written"), Type.Literal("plan")]),
+    /** 只有 `idea`：设想；定了的省略（输出 40）。 */
+    certainty: Type.Optional(Type.Literal("idea")),
+    /** 只有 `true`：已记账；没记账的省略。 */
+    booked: Type.Optional(Type.Literal(true)),
+    /** 一句话；上界见 `limits.ts`，由写入校验查。 */
     text: Text,
-    at: PlacementSchema,
+    /** 描述，一句或一段。 */
+    description: Type.Optional(Text),
+    /** 先后键（输出 41）；没有时是还没排先后。 */
+    at: Type.Optional(OrderKeySchema),
+    /** 所在的世界线；不写是主线，存下时主线省略。 */
+    line: Type.Optional(Id),
     told: Type.Array(TellingSchema),
     involves: Type.Array(Id),
-    lines: Type.Array(Id),
-    links: Type.Array(LinkSchema),
     patches: Type.Array(PatchSchema),
     status: Type.Union([Type.Literal("active"), Type.Literal("held"), Type.Literal("undone")]),
     held: Type.Optional(Type.Object({reason: Type.Union([Type.Literal("conflict"), Type.Literal("unsure")]), note: Text, against: Type.Optional(AddressSchema)})),
@@ -246,9 +275,9 @@ export const StoryChangeSchema = Type.Object({
     cast: Type.Optional(Type.Array(CastMemberSchema)),
     /** 时间说法（canon.time）。 */
     when: Type.Optional(Type.Array(StatementSchema)),
-    /** 直接承接的前因剧情变更 id 列表（model.md 输出 39）。 */
-    causedBy: Type.Optional(Type.Array(Id)),
-    /** 日常/独立拍标记：不需接入因果网，与非空 `causedBy` 互斥（model.md 输出 39）。 */
+    /** 前因的有序列表（model.md 输出 39）。 */
+    causedBy: Type.Optional(Type.Array(CausedBySchema)),
+    /** 日常拍：检查不算它孤立，它照样可以有前因、当前因（model.md 输出 39）。 */
     standalone: Type.Optional(Type.Boolean()),
 });
 
@@ -262,7 +291,7 @@ export const CheckSchema = Type.Object({
     at: AddressSchema,
     value: Type.Number(),
     told: TellingSchema,
-    place: PlacementSchema,
+    place: PointSchema,
     anchor: Type.Optional(Type.Object({change: Id, side: Type.Union([Type.Literal("before"), Type.Literal("after")])})),
 });
 
@@ -288,6 +317,10 @@ export const DecisionSchema = Type.Object({
     scope: Type.Optional(Type.Object({from: Type.Optional(Id), to: Type.Optional(Id)})),
     due: Type.Optional(Id),
     candidates: Type.Optional(Type.Array(Text)),
+    /** 与 `candidates` 二选一：几组设想拍的候选（model.md 输出 48）。 */
+    groups: Type.Optional(Type.Array(Type.Object({id: Id, label: Text, changes: Type.Array(Id)}))),
+    /** 只和 `groups` 同用：拍板时选中的那一组的 `id`。 */
+    chosen: Type.Optional(Id),
     suggestion: Type.Optional(Type.Object({conclusion: Text, reason: Type.Optional(Text), by: Type.Unknown()})),
     conclusion: Type.Optional(Text),
     reason: Type.Optional(Text),
@@ -342,8 +375,12 @@ export const ImpactSchema = Type.Object({
     brokenOn: Type.Optional(Type.Array(Type.Object({line: Id, change: Id}))),
     /** 这次改了版式的模块（model.md 的“版式”）：版式不是字段，不进 `values`；只记哪个条目的哪个模块，不存整段原文。 */
     layouts: Type.Optional(Type.Array(Type.Object({entry: Id, namespace: Text}))),
-    /** 这次改了排序键的变更（revisions.md 输出 18）。 */
-    rekeyed: Type.Optional(Type.Array(Type.Object({change: Id, from: Type.Number(), to: Type.Number()}))),
+    /** 只因局部重键改了键的变更（revisions.md 输出 26）：先后没变，键的值变了。 */
+    rekeyed: Type.Optional(Type.Array(Type.Object({change: Id, from: OrderKeySchema, to: OrderKeySchema}))),
+    /** 这次写入挪过先后的变更（revisions.md 输出 28）。 */
+    moved: Type.Optional(Type.Array(Type.Object({change: Id, from: Type.Optional(OrderKeySchema), to: OrderKeySchema}))),
+    /** 第一次讲到时没排上先后的变更与原因（revisions.md 输出 27）。 */
+    unplaced: Type.Optional(Type.Array(Type.Object({change: Id, reason: Type.Union([Type.Literal("no-legal-position"), Type.Literal("chapter-not-in-order")])}))),
 });
 
 export const RevisionWhatSchema = Type.Union([Type.Literal("opening"), Type.Literal("plan"), Type.Literal("bookkeeping"), Type.Literal("edit"), Type.Literal("creative"), Type.Literal("resolve"), Type.Literal("suggest"), Type.Literal("revert"), Type.Literal("reorder")]);
@@ -416,7 +453,7 @@ export const NewEntrySchema = Type.Object({
     folder: Type.Optional(Text),
     parent: Type.Optional(Type.Union([Id, Type.Null()])),
     sameAs: Type.Optional(Type.Union([Id, Type.Null()])),
-    appears: Type.Optional(Type.Union([PlacementSchema, Type.Null()])),
+    appears: Type.Optional(Type.Union([PointSchema, Type.Null()])),
     aliases: Type.Optional(Type.Array(Text)),
     summary: Type.Optional(Text),
     components: Type.Optional(Type.Array(Type.Object({type: Id, fields: Type.Optional(Type.Record(Type.String(), Type.Unknown())), declare: Type.Optional(Type.Array(FieldDraftSchema))}, {additionalProperties: false}))),
@@ -441,7 +478,7 @@ export const EntryOpSchema = Type.Union([
     // 模块的版式（model.md 的“版式”）：`source` 是新的版式，`null` 是恢复成类型此刻的默认版式；只改初值，没有剧情变化。
     Type.Object({op: Type.Literal("layout"), entry: Id, type: Id, source: Type.Union([Text, Type.Null()])}, {additionalProperties: false}),
     Type.Object({op: Type.Union([Type.Literal("fieldRemove"), Type.Literal("fieldRestore")]), at: AddressSchema}, {additionalProperties: false}),
-    Type.Object({op: Type.Literal("place"), entry: Id, parent: Type.Optional(Type.Union([Id, Type.Null()])), folder: Type.Optional(Text), kind: Type.Optional(Text), after: Type.Optional(Type.Union([Id, Type.Null()])), appears: Type.Optional(Type.Union([PlacementSchema, Type.Null()])), sameAs: Type.Optional(Type.Union([Id, Type.Null()]))}, {additionalProperties: false}),
+    Type.Object({op: Type.Literal("place"), entry: Id, parent: Type.Optional(Type.Union([Id, Type.Null()])), folder: Type.Optional(Text), kind: Type.Optional(Text), after: Type.Optional(Type.Union([Id, Type.Null()])), appears: Type.Optional(Type.Union([PointSchema, Type.Null()])), sameAs: Type.Optional(Type.Union([Id, Type.Null()]))}, {additionalProperties: false}),
     Type.Object({op: Type.Union([Type.Literal("delete"), Type.Literal("restore")]), entry: Id}, {additionalProperties: false}),
     Type.Object({op: Type.Literal("add"), at: AddressSchema, delta: Type.Number(), read: Type.Optional(Type.Unknown())}, {additionalProperties: false}),
     Type.Object({op: Type.Literal("note"), at: AddressSchema, text: Text, read: Type.Optional(Type.Unknown())}, {additionalProperties: false}),
@@ -460,7 +497,8 @@ export const EntryEditsSchema = Type.Object({
     ops: Type.Array(EntryOpSchema, {minItems: 1, maxItems: 50}),
 }, {additionalProperties: false});
 
-export type Placement = Static<typeof PlacementSchema>;
+export type Point = Static<typeof PointSchema>;
+export type CausedBy = Static<typeof CausedBySchema>;
 /** 一次改几处（revisions.md 输出 25）的输入与操作；只此一份，远程合同与内核共用。 */
 export type NewEntry = Static<typeof NewEntrySchema>;
 export type EntryOp = Static<typeof EntryOpSchema>;
@@ -487,7 +525,6 @@ export type EntryState = Static<typeof EntryStateSchema>;
 export type Entry = Static<typeof EntrySchema>;
 export type PatchOp = Static<typeof PatchOpSchema>;
 export type Patch = Static<typeof PatchSchema>;
-export type Link = Static<typeof LinkSchema>;
 export type StoryChange = Static<typeof StoryChangeSchema>;
 export type Fork = Static<typeof ForkSchema>;
 /** 写入请求里的剧情变更：讲述可以不带 id。 */

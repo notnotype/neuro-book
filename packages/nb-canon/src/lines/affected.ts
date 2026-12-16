@@ -13,7 +13,7 @@ import {compareRanks, type ChapterOrder} from "../core/position";
 import {sameJson} from "../core/stable-json";
 import type {Op} from "../core/schema";
 import type {WorldData} from "../engine/types";
-import {compareOrder, lineOf, lineTable, MAIN_LINE, type LineTable, type OrderPoint} from "./table";
+import {changeLine, compareOrder, lineTable, MAIN_LINE, recordLine, type LineTable, type OrderPoint} from "./table";
 
 /** 这次写入改到的对象。 */
 export interface Touched {
@@ -78,7 +78,7 @@ export function definitionKey(table: LineTable, line: string): unknown {
     // 切口与触发处的位置也算：它们被挪动，线的视图里谁在谁不在就跟着变，不只是被改到的那条记录。
     const place = (id: string | undefined) => {
         const point = id === undefined ? null : table.point(id);
-        return point === null ? null : `${point.rank.join(",")}:${String(point.version)}:${point.id}`;
+        return point === null ? null : `${point.rank.join(",")}:${point.id}`;
     };
     return {id: entry.fork.id, parent: fork.parent, cut: fork.cut, cutAt: place(fork.cut), trigger: fork.trigger ?? null, triggerAt: place(fork.trigger), carry: fork.carry ?? null, unbuildable: entry.unbuildable};
 }
@@ -93,11 +93,11 @@ export function affectedLines(before: {readonly data: WorldData; readonly order:
     const affected = new Set<string>();
     if (touched.structural || touched.entry) return ids;
 
-    // 只有已写的记录与核对点影响实际结果；计划不套进实际模式。
-    const placed = (side: Side, id: string) => {
+    // 只有已记账的记录与核对点影响实际结果；没记账的不套进实际模式。
+    const placed = (side: Side, id: string): string | undefined => {
         const change = side.data.changes.get(id);
-        if (change !== undefined) return change.kind === "written" && change.status !== "undone" ? change.at : undefined;
-        return side.data.checks.get(id)?.place;
+        if (change !== undefined) return change.booked === true && change.status !== "undone" ? changeLine(change) : undefined;
+        return recordLine(side.data, id);
     };
     const records = [...touched.changes, ...touched.checks];
     for (const line of ids) {
@@ -112,9 +112,8 @@ export function affectedLines(before: {readonly data: WorldData; readonly order:
             const range = reach(side.table, line);
             if (range === null) continue;
             if (records.some((id) => {
-                const placement = placed(side, id);
-                if (placement === undefined) return false;
-                const on = lineOf(placement);
+                const on = placed(side, id);
+                if (on === undefined) return false;
                 if (on === line) return true;
                 const bound = range.get(on);
                 if (bound === undefined) return false;

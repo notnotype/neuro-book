@@ -7,6 +7,7 @@
 import {ageAt, browse, calendarSummary, chapterHull, dateRange, during, formatRange, formatSpan, type CompiledCalendar, type DateParts, type EventRange, type FormattedRange, type TimeNetwork} from "@notnotype/nb-time";
 
 import type {Entry, StoryChange} from "../core/schema";
+import {countsAsTold} from "../engine/events";
 import {compiledOf, type TimeSettings} from "./network";
 import type {TimeState} from "./state";
 
@@ -44,10 +45,8 @@ export function answerTime(state: TimeState, settings: TimeSettings, data: {read
             return {kind: "event", change: query.change, start: describe(compiled, network, network.range(query.change, "start")), end: describe(compiled, network, network.range(query.change, "end"))};
         }
         case "chapter": {
-            const events = network.events.filter((id) => {
-                const at = data.changes.get(id)?.at;
-                return at?.kind === "chapter" && at.chapter === query.chapter;
-            });
+            // 这一章讲到的事（正文、细纲或读取位置的讲述，model.md 输出 20）。
+            const events = network.events.filter((id) => data.changes.get(id)?.told.some((telling) => telling.chapter === query.chapter && countsAsTold(telling)) === true);
             const {earliestBy, latestBy, ...hull} = chapterHull(network, events);
             if (hull.range === null || earliestBy === undefined || latestBy === undefined) return {kind: "chapter", chapter: query.chapter, ...hull};
             // 依据：定下最早的那件事的最早依据、定下最晚的那件事的最晚依据。

@@ -6,8 +6,9 @@
 import type {ComponentRegistry} from "../components/registry";
 import {semanticText} from "../components/values";
 import {ENABLE_FIELD} from "../core/identifiers";
-import {placementRank, rankBefore, type ChapterOrder, type Rank} from "../core/position";
-import type {Address, Entry, EntryState, FieldDeclaration, Placement} from "../core/schema";
+import {compareRanks, type Rank} from "../core/position";
+import type {Address, Entry, EntryState, FieldDeclaration, Point} from "../core/schema";
+import type {PointLost} from "../order/points";
 import {incompleteAt, namespaceAvailability, namespaceFields, type IncompleteEvent} from "../model/apply";
 import type {CarrySlot, EntryView, FieldState, NamespaceView, ReductionLookup, UpcomingNamespace} from "./types";
 
@@ -20,13 +21,14 @@ export interface EntryFold {
 }
 
 export interface ViewContext {
-    readonly order: ChapterOrder;
+    /** 先后上的点在这条线视图里的位置；落空时给原因（出场点落空当作从头就有，model.md 输出 14、45）。 */
+    readonly pointRank: (point: Point) => Rank | PointLost;
     readonly registry: ComponentRegistry;
     readonly reductions: ReductionLookup;
     /** 这个位置之前、对这个地址最近一次核对的结果；不符时返回正文写的数。 */
     readonly textSays: (at: Address) => number | undefined;
     /** 这个位置上没启用的命名空间之后由哪条变更启用、启用后的值（components.md 输出 6）。 */
-    readonly upcoming: (namespace: string) => {readonly from: Placement; readonly fields: Readonly<Record<string, unknown>>} | null;
+    readonly upcoming: (namespace: string) => {readonly from: {readonly change: string; readonly key: string; readonly line?: string}; readonly fields: Readonly<Record<string, unknown>>} | null;
     /** 别的条目在同一个位置上的名字（以引用为键的列表的元素名，components.md 输出 19）；条目不存在时为 undefined。 */
     readonly nameOf: (entry: string) => {readonly name: string; readonly deleted: boolean} | undefined;
 }
@@ -52,8 +54,8 @@ export function carrySlotOf(fold: EntryFold | undefined, at: Address): CarrySlot
 
 export function buildEntryView(entry: Entry, fold: EntryFold | undefined, position: Rank, context: ViewContext): EntryView {
     const appeared = entry.appears === undefined || (() => {
-        const rank = placementRank(context.order, entry.appears);
-        return rank !== null && rankBefore(rank, position);
+        const rank = context.pointRank(entry.appears);
+        return !Array.isArray(rank) || compareRanks(rank as Rank, position) < 0;
     })();
     if (entry.deleted === true || fold === undefined) {
         return {id: entry.id, deleted: true, appeared, name: entry.init.name, aliases: [], summary: "", text: [], namespaces: {}, upcoming: [], components: []};

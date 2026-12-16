@@ -11,11 +11,11 @@ import {createHash} from "node:crypto";
 
 import {describe, expect, test} from "bun:test";
 
-import {buildRegistry, ChapterOrder, type ComponentDeclaration, type Entry, type Fork, type Patch, type StoryChangeDraft, type WriteRequest} from "../src/index";
+import {buildRegistry, ChapterOrder, type ComponentDeclaration, type Entry, type Fork, type Patch, type WriteRequest} from "../src/index";
 import {compareIds} from "../src/core/ids";
 import {lineTable} from "../src/lines/table";
 import {World, type WorldOptions, type WriteResult} from "../src/world/world";
-import {PANEL, PERSON} from "./fixtures/world";
+import {PANEL, PERSON, placementKey, planned, written} from "./fixtures/world";
 
 const ROLLBACK: ComponentDeclaration = {id: "test.rollback", label: "回溯", namespace: "rb", version: 1, fields: [{id: "次数", label: "次数", kind: "number", carry: true}, {id: "别的", label: "别的", kind: "number"}]};
 const CHAPTERS = ["ch1", "ch2", "ch3", "ch4"];
@@ -95,7 +95,10 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
     const trace: string[] = [];
     let counter = 0;
     const request = (puts: WriteRequest["puts"], world: World, what: WriteRequest["what"] = "edit"): WriteRequest => ({requestId: `ld-${String(seed)}-${String(++counter)}`, by: {kind: "author"}, what, title: "线", baseVersion: world.version, puts});
-    const written = (id: string, at: StoryChangeDraft["at"], patches: Patch[], extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft => ({id, kind: "written", text: id, at, told: [], involves: [], lines: [], links: [], patches, status: "active", by: {kind: "author"}, ...extra});
+    /** 随机的章内序号：范围大，全书的先后键同在一个空间里，撞键（`order-taken`）的写入被拒收，是少数。 */
+    const anyKey = () => int(1, 3000);
+    /** 分叉的位置取在所有记录之后，免得挡住别的写入。 */
+    const forkKey = () => int(3001, 9000);
     const patchOf = (xia: string): Patch[] => {
         const roll = rng();
         if (roll < 0.3) return [];
@@ -123,12 +126,13 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
             const view = world.line(line);
             const cut = line === "main" ? undefined : lineTable(world.data, world.options.order).lines.get(line)?.fork.fork.cut;
             const cutAt = cut === undefined ? undefined : world.data.changes.get(cut)?.at;
-            const floor = cutAt?.kind === "chapter" ? Math.max(0, world.options.order.ids.indexOf(cutAt.chapter)) : 0;
-            const chapter = view === undefined ? pick(CHAPTERS) : world.options.order.ids[int(floor, world.options.order.ids.length - 1)]!;
-            const placement = {kind: "chapter" as const, chapter, key: int(0, 9) * 10 + int(1, 9), ...(line === "main" ? {} : {line})};
-            const kind = rng() < 0.15 ? "plan" : "written";
-            label = `record ${line} ${chapter}:${String(placement.key)} ${kind}`;
-            result = world.publish(request([{ref: {kind: "change", id: "tmp:n"}, after: {...written("tmp:n", placement, kind === "plan" ? [] : patchOf(xia)), kind}}], world), "t");
+            // 先后键里第二个字符是章号（fixtures/world.ts 的 keyAt）：从切口所在的章往后取。
+            const floor = cutAt === undefined ? 0 : Math.max(0, Number(cutAt[1]) - 1);
+            const chapter = view === undefined ? pick(CHAPTERS) : CHAPTERS[int(floor, CHAPTERS.length - 1)]!;
+            const placement = {kind: "chapter" as const, chapter, key: anyKey(), ...(line === "main" ? {} : {line})};
+            const unbooked = rng() < 0.15;
+            label = `record ${line} ${chapter}:${String(placement.key)} ${unbooked ? "unbooked" : "booked"}`;
+            result = world.publish(request([{ref: {kind: "change", id: "tmp:n"}, after: unbooked ? planned("tmp:n", placement) : written("tmp:n", placement, patchOf(xia))}], world), "t");
             if (result.ok && line !== "main" && stats) stats.childRecords += 1;
         } else if (roll < 0.5) {
             // 改一条已有的变更：换补丁、挪位置或撤销与恢复。
@@ -142,8 +146,7 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
                 if (tweak !== undefined) next.patches = [{op: "set", at: {entry: xia, path: "rb.次数"}, value: int(0, 5)}];
                 else if (how < 0.4) next.patches = patchOf(xia);
                 else if (how < 0.75) {
-                    const chapter = pick(CHAPTERS);
-                    next.at = {...next.at, kind: "chapter", chapter, key: int(0, 9) * 10 + int(1, 9)} as typeof next.at;
+                    next.at = placementKey({kind: "chapter", chapter: pick(CHAPTERS), key: anyKey()});
                 } else next.status = next.status === "undone" ? "active" : "undone";
                 label = `edit ${target.id} ${how < 0.4 ? "patches" : how < 0.75 ? "move" : "status"}${tweak === undefined ? "" : " trigger"}`;
                 result = world.publish(request([{ref: {kind: "change", id: target.id}, after: next}], world), "t");
@@ -153,17 +156,15 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
             const parent = pick(lines);
             const view = world.line(parent);
             if (view !== undefined) {
-                const order = world.options.order;
-                const keyOf = (change: {at: {kind: string; chapter?: string; key?: number}}) => (change.at.kind === "chapter" ? order.ids.indexOf(change.at.chapter!) * 1000 + change.at.key! : Infinity);
-                const candidates = [...view.records.changes.values()].filter((change) => change.kind === "written" && change.status === "active" && change.nature !== "fork" && change.at.kind === "chapter");
+                const candidates = [...view.records.changes.values()].filter((change) => change.booked === true && change.certainty === undefined && change.status === "active" && change.nature !== "fork" && change.at !== undefined);
                 if (candidates.length > 0) {
                     const cut = pick(candidates);
-                    const later = candidates.filter((change) => keyOf(change) > keyOf(cut));
+                    const later = candidates.filter((change) => change.at! > cut.at!);
                     const rollback = later.length > 0 && rng() < 0.5;
                     const trigger = rollback ? pick(later) : undefined;
                     const fork = {line: "tmp:l", name: `线${String(step)}`, parent, cut: cut.id, type: rollback ? "rollback" : "branch", ...(trigger === undefined ? {} : {trigger: trigger.id}), ...(rollback ? {who: xia} : {})} as Fork;
                     label = `fork ${parent} cut ${cut.id}${trigger === undefined ? "" : ` trigger ${trigger.id}`}`;
-                    result = world.publish(request([{ref: {kind: "change", id: "tmp:f"}, after: written("tmp:f", {kind: "chapter", chapter: CHAPTERS.at(-1)!, key: 95, ...(parent === "main" ? {} : {line: parent})}, [], {nature: "fork", fork})}], world), "t");
+                    result = world.publish(request([{ref: {kind: "change", id: "tmp:f"}, after: written("tmp:f", {kind: "chapter", chapter: CHAPTERS.at(-1)!, key: forkKey(), ...(parent === "main" ? {} : {line: parent})}, [], {nature: "fork", fork})}], world), "t");
                     if (result.ok) {
                         lines.push(result.ids["tmp:l"]!);
                         if (stats) stats.forks += 1;
@@ -192,11 +193,13 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
                 }
             }
         } else if (roll < 0.91) {
-            // 核对点：落在随机一条线上，值常常对不上（进待处理），也可能是对得上的读数。
+            // 核对点：落在随机一条线上某条变更之后（那条线视图里没有变更时落在初值），值常常对不上（进待处理），也可能是对得上的读数。
             const line = pick(lines);
-            const chapter = pick(CHAPTERS);
-            label = `check ${line} ${chapter}`;
-            const check = {id: "tmp:k", at: {entry: xia, path: "panel.存款"}, value: pick([200, 3000, 6000, 12000, 14000, 20000]), told: {source: "none" as const}, place: {kind: "chapter" as const, chapter, key: int(0, 9) * 10 + int(1, 9), ...(line === "main" ? {} : {line})}};
+            const onLine = [...(world.line(line)?.records.changes.values() ?? [])].filter((change) => change.at !== undefined);
+            const anchor = onLine.length === 0 ? undefined : pick(onLine);
+            const linePart = line === "main" ? {} : {line};
+            label = `check ${line} ${anchor === undefined ? "initial" : `after ${anchor.id}`}`;
+            const check = {id: "tmp:k", at: {entry: xia, path: "panel.存款"}, value: pick([200, 3000, 6000, 12000, 14000, 20000]), told: {source: "none" as const}, place: anchor === undefined ? {kind: "initial" as const, ...linePart} : {kind: "after" as const, change: anchor.id, ...linePart}};
             result = world.publish(request([{ref: {kind: "check", id: "tmp:k"}, after: check as never}], world), "t");
         } else if (roll < 0.94) {
             // 把一条记录挪到另一条线上再（下次）挪回去：记录换线。
@@ -204,8 +207,8 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
             if (target !== undefined) {
                 const line = pick(lines);
                 const next = structuredClone(target);
-                next.at = {...next.at, ...(line === "main" ? {} : {line})} as typeof next.at;
-                if (line === "main") delete (next.at as {line?: string}).line;
+                if (line === "main") delete next.line;
+                else next.line = line;
                 label = `relocate ${target.id} to ${line}`;
                 result = world.publish(request([{ref: {kind: "change", id: target.id}, after: next}], world), "t");
             }
@@ -216,25 +219,19 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
                 const target = pick(forks);
                 const next = structuredClone(target);
                 const parentView = world.line(next.fork!.parent);
-                const options_ = [...(parentView?.records.changes.values() ?? [])].filter((change) => change.kind === "written" && change.nature !== "fork" && change.at.kind === "chapter");
+                const options_ = [...(parentView?.records.changes.values() ?? [])].filter((change) => change.booked === true && change.certainty === undefined && change.nature !== "fork" && change.at !== undefined);
                 if (rng() < 0.6 && options_.length > 0) next.fork!.cut = pick(options_).id;
                 else next.fork!.carry = rng() < 0.5 ? [] : [{at: {entry: xia, path: "panel.存款"}}] as never;
                 label = `edit fork ${target.id}`;
                 result = world.publish(request([{ref: {kind: "change", id: target.id}, after: next}], world), "t");
             }
         } else if (roll < 0.98) {
-            // 计划分叉，下一次有机会被已写分叉兑现（同一个线 id）。
-            const plans = changes.filter((change) => change.kind === "plan" && change.fork !== undefined && change.status === "active");
+            // 没记账的分叉：它定义的线只在按计划模式下存在（线在实际模式下读不到，这是差分里“只比实际模式下存在的线”的那一类）。
             const view = world.line("main");
-            const cuts = [...(view?.records.changes.values() ?? [])].filter((change) => change.kind === "written" && change.nature !== "fork" && change.at.kind === "chapter" && change.status === "active");
-            if (plans.length > 0 && rng() < 0.6) {
-                const plan = pick(plans);
-                label = `fulfill ${plan.id}`;
-                result = world.publish(request([{ref: {kind: "change", id: "tmp:g"}, after: written("tmp:g", {kind: "chapter", chapter: CHAPTERS.at(-1)!, key: 96}, [], {nature: "fork", fork: {...structuredClone(plan.fork!)}, links: [{kind: "fulfills", plan: plan.id}]})}], world), "t");
-                if (result.ok) lines.push(plan.fork!.line);
-            } else if (cuts.length > 0) {
+            const cuts = [...(view?.records.changes.values() ?? [])].filter((change) => change.booked === true && change.certainty === undefined && change.nature !== "fork" && change.at !== undefined && change.status === "active");
+            if (cuts.length > 0) {
                 label = "plan fork";
-                result = world.publish(request([{ref: {kind: "change", id: "tmp:q"}, after: {...written("tmp:q", {kind: "chapter", chapter: CHAPTERS.at(-1)!, key: 97}, [], {nature: "fork", fork: {line: "tmp:pl", name: `计划${String(step)}`, parent: "main", cut: pick(cuts).id, type: "if"} as Fork}), kind: "plan"}}], world), "t");
+                result = world.publish(request([{ref: {kind: "change", id: "tmp:q"}, after: planned("tmp:q", {kind: "chapter", chapter: CHAPTERS.at(-1)!, key: forkKey()}, [], {nature: "fork", fork: {line: "tmp:pl", name: `计划${String(step)}`, parent: "main", cut: pick(cuts).id, type: "if"} as Fork})}], world), "t");
                 if (result.ok) {
                     lines.push(result.ids["tmp:pl"]!);
                     if (stats) stats.plannedForks += 1;

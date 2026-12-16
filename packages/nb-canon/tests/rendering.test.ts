@@ -7,7 +7,7 @@ import {createHash} from "node:crypto";
 
 import {describe, expect, test} from "bun:test";
 
-import {buildRegistry, ChapterOrder, editEntries, previewEntries, type ComponentDeclaration, type EntryEdits, type EntryOp, type Entry, type StoryChange, type WriteRequest} from "../src/index";
+import {buildRegistry, ChapterOrder, editEntries, previewEntries, type ComponentDeclaration, type EntryEdits, type EntryOp, type Entry, type StoryChange, type WriteRequest, type StoryChangeDraft} from "../src/index";
 import {parseExpression, stripEntryText, type TagDeclaration, type TagRegistry} from "../src/grammar/index";
 import {normalizeBlockSource, blockProblem} from "../src/render/syntax";
 import {layoutSourceOf, renderEntryForAgent, renderEntryForAuthor, renderEntryPlain, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, splitBlocks, type PlainOptions} from "../src/render/entry";
@@ -17,7 +17,13 @@ import {analyzeBlock, analyzeDraft} from "../src/render/syntax";
 import {World, type WriteResult} from "../src/world/world";
 import {PROJECT, sign, verify} from "./fixtures/authorization";
 import {STAT_BAR, testTags} from "./fixtures/tags";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter as chapterOf, PANEL, PERSON, written as writtenDraft} from "./fixtures/world";
+
+/** 位置换成先后键与这一章的细纲讲述：键由章号与章内序号合成，同一章里的几条变更要用不同的序号（同键写入拒收 order-taken）。 */
+const placed = (chapterId: string, key: number): Pick<StoryChangeDraft, "at" | "told"> => {
+    const {at, told} = writtenDraft("tmp:placed", chapterOf(chapterId, key));
+    return {at, told};
+};
 
 const BLOCK = '魔力 <V of="panel.魔力" />/<V of="panel.魔力上限" />，<If test="panel.魔力 >= 1000">能变身<Else />变不了身</If>';
 
@@ -40,7 +46,7 @@ function ok<T extends {ok: boolean}>(result: T): Extract<T, {ok: true}> {
     return result as Extract<T, {ok: true}>;
 }
 
-/** 星瑕：面板第 3 章起生效，魔力 3110/12000；星瑾一句话。版本 2。 */
+/** 星瑕：面板稍后才生效，魔力 3110/12000；星瑾一句话。版本 2。 */
 function world(blocks: string[] = [BLOCK], tags?: TagRegistry): World {
     const xia: Entry = {
         id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0,
@@ -50,7 +56,7 @@ function world(blocks: string[] = [BLOCK], tags?: TagRegistry): World {
     };
     const jin: Entry = {id: "tmp:jin", type: "人物", parent: null, folder: "", order: 1, init: {name: "星瑾", aliases: [], summary: "", text: [], data: {}}};
     const first = ok(World.empty(options(tags)).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [{ref: {kind: "entry", id: "tmp:xia"}, after: xia}, {ref: {kind: "entry", id: "tmp:jin"}, after: jin}]} as WriteRequest, "t") as WriteResult);
-    return ok(first.world.publish({requestId: id(), by: author, what: "bookkeeping", title: "得到面板", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "得到面板", at: {kind: "chapter", chapter: "ch3", key: 0}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "panel.启用"}, value: true}], status: "active", by: author}}]} as WriteRequest, "t") as WriteResult).world;
+    return ok(first.world.publish({requestId: id(), by: author, what: "bookkeeping", title: "得到面板", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", booked: true, text: "得到面板", ...placed("ch3", 0), involves: ["e1"], patches: [{op: "set", at: {entry: "e1", path: "panel.启用"}, value: true}], status: "active", by: author}}]} as WriteRequest, "t") as WriteResult).world;
 }
 
 /** 把星瑕的主文字整个换成 `blocks`（块 id 依次是 b1、b2…）发布。 */
@@ -118,7 +124,7 @@ describe("canon.rendering 输出 1、3、18：写入时检查与规范写法", (
 
     test("变更里的整段替换也过检查", () => {
         const base = world();
-        const result = base.publish({requestId: id(), by: author, what: "edit", title: "坏", baseVersion: base.version, puts: [{ref: {kind: "change", id: "tmp:b"}, after: {id: "tmp:b", kind: "written", text: "坏", at: {kind: "chapter", chapter: "ch4", key: 0}, told: [], involves: [], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "text[b1]"}, value: '<V of="panel.魔力"'}], status: "active", by: author}}]}, "t");
+        const result = base.publish({requestId: id(), by: author, what: "edit", title: "坏", baseVersion: base.version, puts: [{ref: {kind: "change", id: "tmp:b"}, after: {id: "tmp:b", booked: true, text: "坏", ...placed("ch4", 0), involves: [], patches: [{op: "set", at: {entry: "e1", path: "text[b1]"}, value: '<V of="panel.魔力"'}], status: "active", by: author}}]}, "t");
         expect(rejected(result)).toEqual([{code: "tag-malformed", path: "patches[0]"}]);
     });
 
@@ -126,7 +132,7 @@ describe("canon.rendering 输出 1、3、18：写入时检查与规范写法", (
         const bom = String.fromCharCode(0xfeff);
         const written = ok(writeText(world(), [`${bom}魔力 <V  of="panel.魔力"/>\r\n<If  test="panel.魔力 > 0" >有<Else/>无</If>`])).world;
         expect(textOf(written)).toEqual([{id: "b1", source: '魔力 <V of="panel.魔力" />\n<If test="panel.魔力 > 0">有<Else />无</If>'}]);
-        const replaced = ok(written.publish({requestId: id(), by: author, what: "edit", title: "换", baseVersion: written.version, puts: [{ref: {kind: "change", id: "tmp:r"}, after: {id: "tmp:r", kind: "written", text: "换", at: {kind: "chapter", chapter: "ch4", key: 0}, told: [], involves: [], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "text[b1]"}, value: '<Ref   id="e2"/>'}], status: "active", by: author}}]}, "t"));
+        const replaced = ok(written.publish({requestId: id(), by: author, what: "edit", title: "换", baseVersion: written.version, puts: [{ref: {kind: "change", id: "tmp:r"}, after: {id: "tmp:r", booked: true, text: "换", ...placed("ch4", 0), involves: [], patches: [{op: "set", at: {entry: "e1", path: "text[b1]"}, value: '<Ref   id="e2"/>'}], status: "active", by: author}}]}, "t"));
         const change = replaced.world.data.changes.get(replaced.ids["tmp:r"]!)!;
         expect(change.patches[0]!.value).toBe('<Ref id="e2" />');
     });
@@ -193,10 +199,10 @@ describe("canon.rendering 场景 1：两种渲染与读不到的值（输出 6�
 
     test("第 1 章面板还没启用：作者看到未知与原因，没有生效的支；Agent 读到 null 加 unavailable，条件是 null", () => {
         const values = authorValues(world(), at("ch1"));
-        expect(values.map((value) => [value.tag, "unavailable" in value ? value.unavailable : undefined])).toEqual([["V", "面板第 3 章起生效"], ["V", "面板第 3 章起生效"], ["If", "面板第 3 章起生效"]]);
+        expect(values.map((value) => [value.tag, "unavailable" in value ? value.unavailable : undefined])).toEqual([["V", "面板稍后才生效"], ["V", "面板稍后才生效"], ["If", "面板稍后才生效"]]);
         expect(values[0]).toMatchObject({raw: null, display: "未知", unknown: true});
         expect(values[2]).toMatchObject({result: null, taken: null});
-        expect(agentBlocks(world(), at("ch1"))).toEqual(['魔力 <V of="panel.魔力" unavailable="面板第 3 章起生效">null</V>/<V of="panel.魔力上限" unavailable="面板第 3 章起生效">null</V>，<If test="panel.魔力 >= 1000" value="null">能变身<Else />变不了身</If>']);
+        expect(agentBlocks(world(), at("ch1"))).toEqual(['魔力 <V of="panel.魔力" unavailable="面板稍后才生效">null</V>/<V of="panel.魔力上限" unavailable="面板稍后才生效">null</V>，<If test="panel.魔力 >= 1000" value="null">能变身<Else />变不了身</If>']);
     });
 
     test("条目引用补上这个位置的名字；源文里作者写的括注与源文逐字相同", () => {
@@ -400,7 +406,7 @@ describe("canon.rendering 输出 16：按给的源文字渲染", () => {
     });
 
     test("读的是给的位置上的数据：第 1 章面板还没启用，值是未知", () => {
-        expect(sourceBlock(world(), '魔力 <V of="panel.魔力" />', "ch1").blocks[0]).toMatchObject({values: [{tag: "V", unknown: true, unavailable: "面板第 3 章起生效"}]});
+        expect(sourceBlock(world(), '魔力 <V of="panel.魔力" />', "ch1").blocks[0]).toMatchObject({values: [{tag: "V", unknown: true, unavailable: "面板稍后才生效"}]});
     });
 
     test("过不了写入检查的源文字：照出错的块给纯文本与行、列（按给的源文字算）", () => {
@@ -516,13 +522,14 @@ function cast(blocks: string[]): World {
     const panel = (存款: number, extra: Record<string, unknown> = {}) => ({type: PANEL.id, version: 1, enabled: true, ...extra, fields: {存款, 魔力上限: null, 魔力: null, 物品: []}});
     const person = (tmp: string, name: string, data: Entry["init"]["data"], extra: Partial<Entry> = {}, text: string[] = []): Entry => ({id: tmp, type: "人物", parent: null, folder: "", order: 0, ...extra, init: {name, aliases: [], summary: "", text: text.map((source, index) => ({id: `b${String(index + 1)}`, source})), data}});
     const first = ok(World.empty(base).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [
+        {ref: {kind: "change", id: "tmp:gate"}, after: {id: "tmp:gate", booked: true, text: "阿七到场", ...placed("ch3", 0), involves: [], patches: [], status: "active", by: author}},
         {ref: {kind: "entry", id: "tmp:1"}, after: person("tmp:1", "星瑕", {panel: panel(5), pic: {type: PIC.id, version: 1, enabled: true, fields: {图: {"图片": "assets/a.png", "说明": "原身"}, 路径: "assets/b.png"}}}, {}, blocks)},
         {ref: {kind: "entry", id: "tmp:2"}, after: person("tmp:2", "星瑾", {panel: panel(500)})},
-        {ref: {kind: "entry", id: "tmp:3"}, after: person("tmp:3", "阿七", {panel: panel(1)}, {appears: {kind: "chapter", chapter: "ch3", key: 0}})},
+        {ref: {kind: "entry", id: "tmp:3"}, after: person("tmp:3", "阿七", {panel: panel(1)}, {appears: {kind: "before", change: "tmp:gate"}})},
         {ref: {kind: "entry", id: "tmp:4"}, after: person("tmp:4", "旧人", {panel: panel(1)})},
         {ref: {kind: "entry", id: "tmp:5"}, after: person("tmp:5", "无面板", {panel: panel(1, {removed: true})})},
     ]} as WriteRequest, "t"));
-    const change = (tmp: string, kind: "written" | "plan", chapter: string, value: number) => ({ref: {kind: "change" as const, id: tmp}, after: {id: tmp, kind, text: tmp, at: {kind: "chapter", chapter, key: 10}, told: [], involves: ["e2"], lines: [], links: [], patches: [{op: "set", at: {entry: "e2", path: "panel.存款"}, value}], status: "active", by: author}});
+    const change = (tmp: string, kind: "written" | "plan", chapter: string, value: number) => ({ref: {kind: "change" as const, id: tmp}, after: {id: tmp, ...(kind === "written" ? {booked: true} : {}), text: tmp, ...placed(chapter, 10), involves: ["e2"], patches: [{op: "set", at: {entry: "e2", path: "panel.存款"}, value}], status: "active", by: author}});
     return ok(first.world.publish({requestId: id(), by: author, what: "bookkeeping", title: "收尾", baseVersion: 1, puts: [
         {ref: {kind: "entry", id: "e4"}, after: {...structuredClone(first.world.data.entries.get("e4")!), deleted: true}},
         change("tmp:now", "written", "ch2", 800),
@@ -610,7 +617,7 @@ function strained(blocks: string[]): World {
         entry.init.data.panel!.fields.存款 = 存款;
         return {ref: {kind: "entry" as const, id: "e1"}, after: entry};
     };
-    const spend = {id: "tmp:spend", kind: "written", text: "花两千", at: {kind: "chapter", chapter: "ch3", key: 10}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "add", at: {entry: "e1", path: "panel.存款"}, value: -2000}], status: "active", by: author};
+    const spend = {id: "tmp:spend", booked: true, text: "花两千", ...placed("ch3", 20), involves: ["e1"], patches: [{op: "add", at: {entry: "e1", path: "panel.存款"}, value: -2000}], status: "active", by: author};
     // 先在够花的初值下写入这笔，再把初值改小：改初值不拒收，这笔从此套不上。
     const spent = ok(base.publish({requestId: id(), by: author, what: "bookkeeping", title: "花两千", baseVersion: base.version, puts: [withDeposit(base, 40000), {ref: {kind: "change", id: "tmp:spend"}, after: spend}]} as WriteRequest, "t")).world;
     return ok(spent.publish({requestId: id(), by: author, what: "edit", title: "改初值", baseVersion: spent.version, puts: [withDeposit(spent, 1000)]} as WriteRequest, "t")).world;
@@ -645,9 +652,10 @@ function plainWorld(blocks: string[]): World {
     const base = {...options(), registry: buildRegistry([PANEL, PERSON, PIC, REL])};
     const person = (tmp: string, name: string, extra: Partial<Entry> = {}, text: string[] = []): Entry => ({id: tmp, type: "人物", parent: null, folder: "", order: 0, ...extra, init: {name, aliases: [], summary: "", text: text.map((source, index) => ({id: `b${String(index + 1)}`, source})), data: {}}});
     const first = ok(World.empty(base).publish({requestId: id(), by: author, what: "opening", title: "开局", baseVersion: 0, puts: [
+        {ref: {kind: "change", id: "tmp:gate"}, after: {id: "tmp:gate", booked: true, text: "阿七到场", ...placed("ch3", 0), involves: [], patches: [], status: "active", by: author}},
         {ref: {kind: "entry", id: "tmp:1"}, after: person("tmp:1", "星瑕", {}, blocks)},
         {ref: {kind: "entry", id: "tmp:2"}, after: person("tmp:2", "星瑾")},
-        {ref: {kind: "entry", id: "tmp:3"}, after: person("tmp:3", "阿七", {appears: {kind: "chapter", chapter: "ch3", key: 0}})},
+        {ref: {kind: "entry", id: "tmp:3"}, after: person("tmp:3", "阿七", {appears: {kind: "before", change: "tmp:gate"}})},
         {ref: {kind: "entry", id: "tmp:4"}, after: person("tmp:4", "旧人")},
     ]} as WriteRequest, "t"));
     const xia = first.world.data.entries.get("e1")!;
@@ -723,7 +731,7 @@ describe("canon.rendering 输出 15、场景 5：纯文字的渲染", () => {
 });
 
 /** 一条第 4 章的写下或计划的变更，补丁整段替换星瑕的 b1。 */
-const textChange = (tmp: string, value: string, status: StoryChange["status"] = "active", extra: Array<StoryChange["patches"][number]> = []) => ({ref: {kind: "change" as const, id: tmp}, after: {id: tmp, kind: "written", text: tmp, at: {kind: "chapter", chapter: "ch4", key: 0}, told: [], involves: ["e1"], lines: [], links: [], patches: [...extra, {op: "set", at: {entry: "e1", path: "text[b1]"}, value}], status, by: author}}) as WriteRequest["puts"][number];
+const textChange = (tmp: string, value: string, status: StoryChange["status"] = "active", extra: Array<StoryChange["patches"][number]> = []) => ({ref: {kind: "change" as const, id: tmp}, after: {id: tmp, booked: true, text: tmp, ...placed("ch4", 0), involves: ["e1"], patches: [...extra, {op: "set", at: {entry: "e1", path: "text[b1]"}, value}], status, by: author}}) as WriteRequest["puts"][number];
 
 const publishPuts = (base: World, puts: WriteRequest["puts"]) => base.publish({requestId: id(), by: author, what: "edit", title: "改", baseVersion: base.version, puts}, "t");
 

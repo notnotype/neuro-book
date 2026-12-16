@@ -4,10 +4,16 @@
  */
 
 import type {ComponentRegistry} from "../components/registry";
-import type {ChapterOrder, OrderTie, Rank} from "../core/position";
-import type {Address, Block, Check, Entry, ObjectRef, Decision, Placement, ReadPosition, StoryChange, Suggestion} from "../core/schema";
+import type {ChapterOrder, Rank} from "../core/position";
+import type {Address, Block, Check, Entry, ObjectRef, Decision, Point, ReadPosition, StoryChange, Suggestion} from "../core/schema";
 
-/** 内存里的世界：重放日志得到的五种对象，加上每个对象由哪个版本新建（排序键相同时的次序，model.md 输出 2）。 */
+/** 引擎认的位置：读取位置（按讲述主序换算），或已经换算好的先后上的点（`resolve` 的结果，`core/position.ts` 的 `Rank`）。 */
+export type At = ReadPosition | Rank;
+
+/** 位置换算失败：章不在章序里；某一拍之前、之后所指的那一拍没有先后或不在这条线的视图里（model.md 输出 44）。 */
+export type PositionFailure = "chapter-not-found" | "position-invalid";
+
+/** 内存里的世界：重放日志得到的五种对象，加上每个对象由哪个版本新建（写入先后，版本冲突与还原用）。 */
 export interface WorldData {
     readonly version: number;
     readonly entries: ReadonlyMap<string, Entry>;
@@ -16,6 +22,11 @@ export interface WorldData {
     readonly decisions: ReadonlyMap<string, Decision>;
     readonly suggestions: ReadonlyMap<string, Suggestion>;
     readonly createdAt: ReadonlyMap<string, number>;
+    /**
+     * 线层合成的“带过去的值”事件（canon/worldlines.md 输出 6）：事件 id 到它挂靠的切口变更 id。它们的位置是切口之后（侧 +2），
+     * 比切口的“之后”点与挂在那里的核对点都晚；只出现在子线引擎的输入里。
+     */
+    readonly carryCut?: ReadonlyMap<string, string>;
 }
 
 /** 语义档归纳的输入；宿主按它的摘要查归纳缓存（project.md 输出 12）。 */
@@ -67,12 +78,10 @@ export interface FieldState {
     readonly changedAt?: ChangedAt;
 }
 
-/** 最近一次定下一个字段的值的那一步与它的安放：一条剧情变更，或给语义档起点的核对点。 */
-export interface ChangedAt {
-    readonly by: "change" | "check";
-    readonly id: string;
-    readonly at: Placement;
-}
+/** 最近一次定下一个字段的值的那一步与它的位置：一条剧情变更（先后键与线），或给语义档起点的核对点（它的点）。 */
+export type ChangedAt =
+    | {readonly by: "change"; readonly id: string; readonly key: string | null; readonly line?: string}
+    | {readonly by: "check"; readonly id: string; readonly place: Point};
 
 export interface NamespaceView {
     readonly type: string;
@@ -85,7 +94,8 @@ export interface NamespaceView {
 /** 这个位置上还没启用、之后某条变更会启用的命名空间（components.md 输出 6）。 */
 export interface UpcomingNamespace {
     readonly namespace: string;
-    readonly from: Placement;
+    /** 启用它的那条剧情变更与它的先后键、线。 */
+    readonly from: {readonly change: string; readonly key: string; readonly line?: string};
     readonly fields: Readonly<Record<string, unknown>>;
 }
 
@@ -111,18 +121,15 @@ export interface ChangeOutcome {
     readonly failedPatch?: number;
 }
 
-/** 事件的排序键：先比安放的键，再比先后的打破（创建的版本、id）。 */
-export interface EventKey {
-    readonly rank: Rank;
-    readonly tie: OrderTie;
-}
-
-export type PlanProgress = "unfulfilled" | "fulfilled" | "cancelled" | "replaced";
+/** 事件在全序里的位置（先后键加侧与 id，见 `core/position.ts`）。 */
+export type EventKey = Rank;
 
 export type OriginStep =
     | {readonly kind: "init"; readonly value: unknown; readonly basis?: unknown}
-    | {readonly kind: "patch"; readonly change: string; readonly op: string; readonly result: unknown; readonly basis?: unknown}
-    | {readonly kind: "check"; readonly check: string; readonly written: number; readonly result: "ok" | "mismatch" | "skipped" | "anchor"}
+    /** 剧情变更的一步带那条变更的先后键与线（没有键的合成事件没有 `at`，主线不写 `line`），model.md 输出 37。 */
+    | {readonly kind: "patch"; readonly change: string; readonly op: string; readonly result: unknown; readonly basis?: unknown; readonly at?: string; readonly line?: string}
+    /** 核对点的一步带它的点（`place`）。 */
+    | {readonly kind: "check"; readonly check: string; readonly written: number; readonly result: "ok" | "mismatch" | "skipped" | "anchor"; readonly point: Point}
     | {readonly kind: "reduce"; readonly anchor: string | null; readonly events: readonly string[]; readonly cached: boolean}
     /** 从父线带过来（canon/worldlines.md 输出 6）：只由线层给出，引擎给的是这个合成事件的 `patch` 一步。 */
     | {readonly kind: "carried"; readonly fork: string; readonly line: string; readonly change: string; readonly value: unknown; readonly key: EventKey | null};
@@ -142,7 +149,8 @@ export type PendingItem =
     | {readonly kind: "check-mismatch"; readonly check: string; readonly at: Address; readonly computed: number; readonly written: number; readonly suspects: readonly string[]}
     | {readonly kind: "cannot-apply"; readonly root: string; readonly changes: readonly string[]}
     | {readonly kind: "held"; readonly change: string; readonly reason: "conflict" | "unsure"}
-    | {readonly kind: "chapter-deleted"; readonly ref: ObjectRef};
+    /** 点落空（model.md 输出 45）：核对点的 `place` 或条目的 `appears` 所指的变更没有先后，或不在这条线的视图里。 */
+    | {readonly kind: "point-lost"; readonly ref: ObjectRef; readonly reason: "unordered" | "not-in-view"};
 
 /**
  * 一个地址在某一刻的原始状态，带过去的值用（canon/worldlines.md 输出 6）：值（语义档是起点，不是拼起来的文字）、这个地址下面每个
@@ -157,39 +165,37 @@ export interface CarrySlot {
 /** 最近一次定下一个字段的值的那一步（project.md 输出 32）：一条套上了的剧情变更，或给语义档起点的核对点。 */
 export type TouchedBy = {readonly kind: "patch"; readonly change: string} | {readonly kind: "check"; readonly check: string};
 
-/** 引擎对外回答的问题；两种实现对同一输入的回答必须逐字相同。 */
+/** 引擎对外回答的问题；两种实现对同一输入的回答必须逐字相同。位置参数认读取位置或已换算的点（`At`）。 */
 export interface Engine {
-    /** 读取位置指向不在章序里的章时返回 `chapter-not-found`。 */
-    entry(id: string, position: ReadPosition, mode: Mode): EntryView | null | "chapter-not-found";
-    origins(address: Address, position: ReadPosition, mode: Mode): readonly OriginStep[] | "chapter-not-found";
+    /** 读取位置换算成先后上的点（model.md 输出 44）；失败时给原因。 */
+    resolve(position: At): Rank | PositionFailure;
+    entry(id: string, position: At, mode: Mode): EntryView | null | PositionFailure;
+    origins(address: Address, position: At, mode: Mode): readonly OriginStep[] | PositionFailure;
     /** `origins` 的一页（口径与先后相同）：常出场的数值字段有几千步，界面一次只看一页，不必为一页算出整条。 */
-    originsPage(address: Address, position: ReadPosition, mode: Mode, offset: number, limit: number): OriginsPage | "chapter-not-found";
+    originsPage(address: Address, position: At, mode: Mode, offset: number, limit: number): OriginsPage | PositionFailure;
     /**
      * 这个位置之前，这个条目的每个字段（键见 `fieldPath`）最近一次是被谁定下的；只由初值给出的字段不在结果里。与来历同一个口径：
      * 整条变更套上了、补丁碰到这个字段（含元素与子字段）就算；精确档的核对点不改值，不算。只看事件、不复制值，所以比取来历便宜得多。
      */
-    lastTouched(entry: string, position: ReadPosition, mode: Mode): Readonly<Record<string, TouchedBy>> | "chapter-not-found";
+    lastTouched(entry: string, position: At, mode: Mode): Readonly<Record<string, TouchedBy>> | PositionFailure;
     outcome(change: string): ChangeOutcome | undefined;
-    progress(plan: string, position: ReadPosition): PlanProgress | "chapter-not-found";
     /**
-     * 一条剧情变更在这个模式的事件序列里的排序键（安放的键加先后的打破），与计算用的先后相同：按计划模式时已写章上的
-     * 计划按“章序加 0.5”。不进这个模式的事件（实际模式下的计划、待定与撤销的、未排章的）为 null。插件按它比较两件事的先后。
+     * 一条剧情变更在这个模式的事件序列里的位置，与计算用的先后相同。不是这个模式的成员（设想、待定、已撤销的，实际模式下没记账的）
+     * 或没有先后的为 null。插件按它比较两件事的先后。
      */
     eventKey(change: string, mode: Mode): EventKey | null;
-    /** 按计划模式在这个位置计入的计划 id，按先后排（model.md 输出 5；在场的按计划模式读取用它，输出 29）。 */
-    plannedAt(position: ReadPosition): readonly string[] | "chapter-not-found";
-    /** 待处理（model.md 输出 16）；按计划模式时核对点、套不上与嫌疑区间都算上这个位置计入的计划。缺省实际模式。 */
-    pending(position: ReadPosition, mode?: Mode): readonly PendingItem[] | "chapter-not-found";
+    /** 待处理（model.md 输出 16）；按计划模式时核对点、套不上与嫌疑区间都算上没记账的成员。缺省实际模式。 */
+    pending(position: At, mode?: Mode): readonly PendingItem[] | PositionFailure;
     /**
-     * 某一章涉及的条目（model.md 输出 20）。按计划模式时再并上安放在这一章、这条线上看得到的生效计划的涉及条目、参与者与补丁地址
-     * （未写的章只有计划时，“涉及本章”靠它；Spec 的补充）。缺省实际模式。
+     * 某一章涉及的条目（model.md 输出 20）：这条线视图里在这一章有讲述、属于这个模式的成员的剧情变更涉及的条目、参与者与补丁地址，
+     * 加上讲述在这一章的核对点的条目。缺省实际模式。
      */
     chapterEntries(chapter: string, mode?: Mode): readonly string[];
     /**
-     * 实际模式下，安放的全序不晚于这条变更（含它自己；与它在不在事件序列里无关）的那一刻，这个地址的原始状态。变更不存在或没有
-     * 安放、条目不在（或已删除）时为 null。
+     * 实际模式下，全序不晚于这条变更（含它自己；与它在不在事件序列里无关）的那一刻，这个地址的原始状态。变更不存在或没有
+     * 先后键、条目不在（或已删除）时为 null。
      */
     slotAfter(change: string, at: Address): CarrySlot | null;
-    /** 实际模式下，同一个全序点上（含这条变更自己）一个地址的来历，含那一刻的归纳步（worldlines 输出 6 的“接着看父线上的来历”）；变更不存在或没有安放时为 null。 */
+    /** 实际模式下，同一个全序点上（含这条变更自己）一个地址的来历，含那一刻的归纳步（worldlines 输出 6 的“接着看父线上的来历”）；变更不存在或没有先后键时为 null。 */
     originsAfter(change: string, at: Address): readonly OriginStep[] | null;
 }

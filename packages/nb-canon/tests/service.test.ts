@@ -5,10 +5,16 @@ import {join} from "node:path";
 import {afterEach, beforeEach, describe, expect, test} from "bun:test";
 import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotype/neuro-book-test-support/tmp";
 
-import {buildRegistry, type Entry, type WriteRequest} from "../src/index";
+import {buildRegistry, type Entry, type WriteRequest, type StoryChangeDraft} from "../src/index";
 import {nodeFiles, WorldService, LEASE_MS, type LogFiles, type ServiceEvent, type ServicePorts} from "../src/node/index";
 import {faultyFiles, memoryLock, type Faults} from "./fixtures/faulty-files";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter as chapterOf, PANEL, PERSON, written as writtenDraft} from "./fixtures/world";
+
+/** 位置换成先后键与这一章的细纲讲述：键由章号与章内序号合成，同一章里的几条变更要用不同的序号（同键写入拒收 order-taken）。 */
+const placed = (chapterId: string, key: number): Pick<StoryChangeDraft, "at" | "told"> => {
+    const {at, told} = writtenDraft("tmp:placed", chapterOf(chapterId, key));
+    return {at, told};
+};
 
 let root = "";
 let services: WorldService[] = [];
@@ -80,7 +86,7 @@ function entryRequest(name: string, baseVersion: number, extra: Partial<WriteReq
 
 /** 在某一章给 e1 的“态度”（语义档）记一笔：读到它要归纳。 */
 function noteRequest(baseVersion: number, chapter = "ch1", value = "软了一点"): WriteRequest {
-    return {requestId: `note-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: "事件", baseVersion, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: value, at: {kind: "chapter", chapter, key: 0}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "note", at: {entry: "e1", path: "character.态度"}, value}], status: "active", by: {kind: "author"}}}]};
+    return {requestId: `note-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: "事件", baseVersion, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", booked: true, text: value, ...placed(chapter, 0), involves: ["e1"], patches: [{op: "note", at: {entry: "e1", path: "character.态度"}, value}], status: "active", by: {kind: "author"}}}]};
 }
 
 describe("canon.project 输出 1、4、6、9 与场景 1：打开、章序、写入与重开", () => {
@@ -460,7 +466,7 @@ describe("canon.project：审查补的边界（输出 6、10、11、16、19、23
         expect(second !== "cursor-stale" && second.items.map((item) => item.decision.text)).toEqual(["丙"]);
 
         expect((await service.publish(entryRequest("星瑕", 2))).ok).toBe(true);
-        const mention = {requestId: "mention", by: {kind: "author"}, what: "edit", title: "e1", baseVersion: 3, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "e1", at: {kind: "chapter", chapter: "ch1", key: 0}, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}}}]} as WriteRequest;
+        const mention = {requestId: "mention", by: {kind: "author"}, what: "edit", title: "e1", baseVersion: 3, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", booked: true, text: "e1", ...placed("ch1", 0), involves: [], patches: [], status: "active", by: {kind: "author"}}}]} as WriteRequest;
         expect((await service.publish(mention)).ok).toBe(true);
         const filtered = service.revisions({entry: "e1"});
         expect(filtered !== "cursor-stale" && filtered.items.map((item) => item.title)).toEqual(["星瑕"]);
@@ -480,7 +486,7 @@ describe("canon.project 方法表 object：按 id 读存下来的对象", () => 
 });
 
 describe("canon.model 输出 36、canon.project 输出 19、25：正文快照、读取输入与游标", () => {
-    const tellRequest = (quote: string, baseVersion: number): WriteRequest => ({requestId: `tell-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: "讲述", baseVersion, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: quote, at: {kind: "chapter", chapter: "ch1", key: 0}, told: [{source: "chapter", chapter: "ch1", quote}], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}}}]});
+    const tellRequest = (quote: string, baseVersion: number): WriteRequest => ({requestId: `tell-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: "讲述", baseVersion, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", booked: true, text: quote, at: placed("ch1", 0).at, told: [{source: "chapter", chapter: "ch1", quote}], involves: [], patches: [], status: "active", by: {kind: "author"}}}]});
 
     test("宿主改了正文、通知以后，原句按新正文校验；版本不变，正文快照与读取输入的摘要变了，发 textChanged", async () => {
         const texts = new Map([["ch1", "她走进雨里。"]]);
@@ -525,7 +531,7 @@ describe("canon.model 输出 36、canon.project 输出 19、25：正文快照、
 
     test("游标记着读取参数：换了筛选或方法接着翻得到 cursor-stale；只换条数照常接着翻", async () => {
         const service = await open();
-        const changes: WriteRequest["puts"] = ["ch1", "ch1", "ch2", "ch2"].map((chapter, index) => ({ref: {kind: "change", id: `tmp:c${String(index)}`}, after: {id: `tmp:c${String(index)}`, kind: "written", text: `第 ${String(index)} 条`, at: {kind: "chapter", chapter, key: index}, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}}}));
+        const changes: WriteRequest["puts"] = ["ch1", "ch1", "ch2", "ch2"].map((chapter, index) => ({ref: {kind: "change", id: `tmp:c${String(index)}`}, after: {id: `tmp:c${String(index)}`, booked: true, text: `第 ${String(index)} 条`, ...placed(chapter, index), involves: [], patches: [], status: "active", by: {kind: "author"}}}));
         expect((await service.publish({requestId: "four", by: {kind: "author"}, what: "edit", title: "四条", baseVersion: 1, puts: changes})).ok).toBe(true);
         const first = service.changes({chapter: "ch1"}, undefined, 1);
         if (typeof first === "string" || first.cursor === undefined) throw new Error("no cursor");
@@ -560,7 +566,7 @@ describe("canon.project 方法表 status：重算量与耗时", () => {
         expect((await service.publish(entryRequest("星瑕", 1))).ok).toBe(true);
         expect(service.status().work.publish).toEqual({recomputed: expect.any(Number), ms: expect.any(Number)});
         // 发布一条会套上的变更：这次要算它，重算量不是 0。
-        const change = {id: "tmp:c", kind: "written", text: "变", at: {kind: "chapter", chapter: "ch1", key: 1}, told: [], involves: [], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "entry.summary"}, value: "新"}], status: "active", by: {kind: "author"}};
+        const change = {id: "tmp:c", booked: true, text: "变", ...placed("ch1", 1), involves: [], patches: [{op: "set", at: {entry: "e1", path: "entry.summary"}, value: "新"}], status: "active", by: {kind: "author"}};
         const published = await service.publish({requestId: "work-change", by: {kind: "author"}, what: "edit", title: "变", baseVersion: service.status().version, puts: [{ref: {kind: "change", id: "tmp:c"}, after: change as never}]});
         expect(published.ok).toBe(true);
         expect(service.status().work.publish!.recomputed).toBeGreaterThan(0);
@@ -587,11 +593,14 @@ describe("canon.model 输出 14：按名字找条目", () => {
         const service = await open();
         const request = entryRequest("白灵", 1);
         const entry = request.puts[0]!.after as Entry;
-        const appearing: Entry = {...entry, init: {...entry.init, aliases: ["小白"]}, appears: {kind: "chapter", chapter: "ch3", key: 0}};
-        expect((await service.publish({...request, puts: [{ref: request.puts[0]!.ref, after: appearing}]})).ok).toBe(true);
+        const appearing: Entry = {...entry, init: {...entry.init, aliases: ["小白"]}, appears: {kind: "before", change: "tmp:gate"}};
+        // 第 3 章开头那一拍之前出场：第 2 章末尾还没有，第 3 章末尾有了。
+        const gate = {ref: {kind: "change" as const, id: "tmp:gate"}, after: writtenDraft("tmp:gate", chapterOf("ch3", 0), [], {text: "白灵到场"})};
+        expect((await service.publish({...request, puts: [{ref: request.puts[0]!.ref, after: appearing}, gate]})).ok).toBe(true);
         const at = (chapter: string, edge: "start" | "end") => service.lookup(["白灵", "小白"], {kind: "chapter", chapter, edge});
         expect(at("ch2", "end")).toMatchObject({found: {白灵: [], 小白: []}});
-        expect(at("ch3", "start")).toMatchObject({found: {白灵: [], 小白: []}});
+        // 第 3 章开头就是“到场那一拍之前”这个点，不早于出场点，所以已经出场。
+        expect(at("ch3", "start")).toMatchObject({found: {白灵: ["e1"], 小白: ["e1"]}});
         expect(at("ch3", "end")).toMatchObject({found: {白灵: ["e1"], 小白: ["e1"]}});
 
         const stored = service.object({kind: "entry", id: "e1"}).object as Entry;
@@ -704,9 +713,9 @@ describe("canon.components 输出 18：改动记录按条目筛选，指向这�
         const service = await open();
         expect((await service.publish(entryRequest("星瑕", 1))).ok).toBe(true);
         expect((await service.publish(entryRequest("星瑾", 2))).ok).toBe(true);
-        const change = (text: string, involves: string[]): WriteRequest => ({requestId: `involve-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: text, baseVersion: 0, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text, at: {kind: "chapter", chapter: "ch1", key: 0}, told: [], involves, lines: [], links: [], patches: [], status: "active", by: {kind: "author"}}}]});
-        expect((await service.publish({...change("涉及星瑕", ["e1"]), baseVersion: 3})).ok).toBe(true);
-        expect((await service.publish({...change("e1", []), baseVersion: 4})).ok).toBe(true);
+        const change = (text: string, involves: string[], key: number): WriteRequest => ({requestId: `involve-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: text, baseVersion: 0, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", booked: true, text, ...placed("ch1", key), involves, patches: [], status: "active", by: {kind: "author"}}}]});
+        expect((await service.publish({...change("涉及星瑕", ["e1"], 0), baseVersion: 3})).ok).toBe(true);
+        expect((await service.publish({...change("e1", [], 1), baseVersion: 4})).ok).toBe(true);
         const filtered = service.revisions({entry: "e1"});
         expect(filtered !== "cursor-stale" && filtered.items.map((item) => item.title)).toEqual(["涉及星瑕", "星瑕"]);
     });
@@ -719,7 +728,7 @@ describe("canon.model 边界与兼容、canon.revisions 边界与兼容：未知
         const entry = request.puts[0]!.after as Entry;
         const future = {...entry, 将来的字段: {层级: [1, 2]}, init: {...entry.init, 将来的初值项: "x"}};
         expect((await service.publish({...request, puts: [{ref: request.puts[0]!.ref, after: future as Entry}]})).ok).toBe(true);
-        const change = {id: "tmp:c", kind: "written", text: "有未知字段的变更", at: {kind: "chapter", chapter: "ch1", key: 0}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "set", at: {entry: "e1", path: "character.状态"}, value: "出门", 补丁上的未知项: true}], status: "active", by: {kind: "author"}, 将来的字段: "y"};
+        const change = {id: "tmp:c", booked: true, text: "有未知字段的变更", ...placed("ch1", 0), involves: ["e1"], patches: [{op: "set", at: {entry: "e1", path: "character.状态"}, value: "出门", 补丁上的未知项: true}], status: "active", by: {kind: "author"}, 将来的字段: "y"};
         expect((await service.publish({requestId: "future-change", by: {kind: "author"}, what: "edit", title: "变更", baseVersion: 2, puts: [{ref: {kind: "change", id: "tmp:c"}, after: change as never}]})).ok).toBe(true);
         const decision = {id: "tmp:d", text: "要定的事", status: "pending", about: [], hints: [], 将来的字段: [1]};
         expect((await service.publish({requestId: "future-decision", by: {kind: "author"}, what: "edit", title: "决策", baseVersion: 3, puts: [{ref: {kind: "decision", id: "tmp:d"}, after: decision as never}]})).ok).toBe(true);

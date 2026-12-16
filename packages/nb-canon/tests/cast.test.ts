@@ -6,7 +6,7 @@ import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotyp
 import {buildRegistry, type Entry, type StoryChange, type StoryChangeDraft, type WriteRequest} from "../src/index";
 import type {WorldService} from "../src/node/index";
 import {openTestService} from "./fixtures/service";
-import {PERSON} from "./fixtures/world";
+import {chapter as at, PERSON, planned as unbooked, written} from "./fixtures/world";
 
 let root = "";
 let services: WorldService[] = [];
@@ -38,16 +38,19 @@ function idsOf(result: Awaited<ReturnType<typeof write>>): Readonly<Record<strin
 const problems = (result: Awaited<ReturnType<typeof write>>) => (!result.ok && result.failure.code === "validation-failed" ? result.failure.problems.map((problem) => [problem.code, problem.path]) : []);
 
 const person = (id: string, name: string, extra: Partial<Entry> = {}): Entry => ({id, type: "人物", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: "", text: [], data: {}}, ...extra});
-const change = (chapter: string, extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft => ({id: "tmp:c", kind: "written", text: "一件事", at: {kind: "chapter", chapter, key: 0}, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}, ...extra});
+// 同一章里的变更各占一个章内序号：先后键相同的两条变更写不进去（order-taken）。
+let slot = 0;
+const change = (chapter: string, extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft => written("tmp:c", at(chapter, ++slot), [], {text: "一件事", ...extra});
 const putChange = (draft: StoryChangeDraft) => [{ref: {kind: "change" as const, id: draft.id}, after: draft}];
 
-/** 星瑾（带马甲“夜行人”）、哥哥、第 3 章才出场的阿七。 */
+/** 星瑾（带马甲“夜行人”）、哥哥、第 3 章开头那一拍之后才出场的阿七。 */
 async function people(service: WorldService) {
     const ids = idsOf(await write(service, [
         {ref: {kind: "entry", id: "tmp:jin"}, after: person("tmp:jin", "星瑾")},
         {ref: {kind: "entry", id: "tmp:mask"}, after: person("tmp:mask", "夜行人", {sameAs: "tmp:jin"})},
         {ref: {kind: "entry", id: "tmp:bro"}, after: person("tmp:bro", "哥哥")},
-        {ref: {kind: "entry", id: "tmp:qi"}, after: person("tmp:qi", "阿七", {appears: {kind: "chapter", chapter: "ch3", key: 0}})},
+        {ref: {kind: "change", id: "tmp:gate"}, after: written("tmp:gate", at("ch3", 0), [], {text: "阿七到场", cast: [{label: "阿七", role: "present"}]})},
+        {ref: {kind: "entry", id: "tmp:qi"}, after: person("tmp:qi", "阿七", {appears: {kind: "after", change: "tmp:gate"}})},
     ]));
     return {jin: ids["tmp:jin"]!, mask: ids["tmp:mask"]!, bro: ids["tmp:bro"]!, qi: ids["tmp:qi"]!};
 }
@@ -92,7 +95,7 @@ describe("canon.model 输出 29：参与者的校验与在场的取法", () => {
         const {jin} = await people(service);
         const present = [{who: jin, role: "present" as const}];
         await write(service, putChange(change("ch2", {cast: present, status: "held", held: {reason: "unsure", note: "没把握"}})));
-        const plan = idsOf(await write(service, putChange(change("ch2", {kind: "plan", text: "计划：她去钟楼", cast: present}))))["tmp:c"]!;
+        const plan = idsOf(await write(service, putChange(unbooked("tmp:c", at("ch2", ++slot), [], {text: "计划：她去钟楼", cast: present}))))["tmp:c"]!;
         const actual = service.presence(jin);
         expect(typeof actual !== "string" && actual.items).toEqual([]);
         const planned = service.presence(jin, {to: "ch4", mode: "planned"});
@@ -113,20 +116,6 @@ describe("canon.model 输出 30：叙述", () => {
         const narrations = service.changes({nature: "narration"});
         expect(typeof narrations !== "string" && narrations.items.map((item) => item.change.id)).toEqual([id]);
         const events = service.changes({nature: "event"});
-        expect(typeof events !== "string" && events.items.map((item) => item.change.nature ?? "event")).toEqual(["event"]);
-    });
-
-    test("计划按全书当前的进展筛", async () => {
-        const service = await open();
-        const plans = idsOf(await write(service, [
-            ...putChange(change("ch2", {id: "tmp:p1", kind: "plan", text: "计划一"})),
-            ...putChange(change("ch3", {id: "tmp:p2", kind: "plan", text: "计划二"})),
-        ]));
-        // 兑现它的变更没有补丁：没有补丁的变更算套上。
-        idsOf(await write(service, putChange(change("ch3", {links: [{kind: "fulfills", plan: plans["tmp:p1"]!}]}))));
-        const fulfilled = service.changes({progress: "fulfilled"});
-        expect(typeof fulfilled !== "string" && fulfilled.items.map((item) => item.change.id)).toEqual([plans["tmp:p1"]!]);
-        const unfulfilled = service.changes({progress: "unfulfilled"});
-        expect(typeof unfulfilled !== "string" && unfulfilled.items.map((item) => item.change.id)).toEqual([plans["tmp:p2"]!]);
+        expect(typeof events !== "string" && events.items.map((item) => item.change.nature ?? "event")).toEqual(["event", "event"]); // 阿七到场那一拍与第 3 章这一条
     });
 });

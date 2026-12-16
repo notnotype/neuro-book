@@ -80,6 +80,8 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
         const entry = value as Entry;
         add("parent", "entry", entry, "parent", false);
         add("sameAs", "entry", entry, "sameAs", false);
+        // 出场的点所指的变更：不存在时报 ref-invalid（revisions.md 输出 3）；有没有先后、在不在线视图里由 `invalid-point` 报。
+        add("appears.change", "change", entry.appears, "change", true);
         for (const [address, basis] of Object.entries(entry.initBasis ?? {})) if (basis.kind === "derived") add(`initBasis[${JSON.stringify(address)}].check`, "check", basis, "check", false);
         for (const [namespace, data] of Object.entries(entry.init?.data ?? {})) {
             const fields = retainedFieldsOf(context.registry, entry, namespace);
@@ -88,8 +90,8 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
         }
     }
     if (kind === "change") {
-        // 安放的线（canon/worldlines.md）：要存在；分叉的父线、切口、触发处、结束点与带过去的人由分叉的校验报 invalid-fork。
-        add("at.line", "line", record.at, "line", true);
+        // 所在的线（canon/worldlines.md）：要存在；分叉的父线、切口、触发处、结束点与带过去的人由分叉的校验报 invalid-fork。
+        add("line", "line", record, "line", true);
         const fork = record.fork as Record<string, unknown> | undefined;
         add("fork.parent", "line", fork, "parent", false);
         add("fork.cut", "change", fork, "cut", false);
@@ -98,15 +100,10 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
         add("fork.who", "entry", fork, "who", false);
         for (const [index, address] of objectItems(fork?.carry)) add(`fork.carry[${String(index)}].entry`, "entry", address, "entry", false);
         list("involves", "entry", record.involves, true);
-        list("lines", "entry", record.lines, false);
-        list("causedBy", "change", record.causedBy, false);
+        for (const [index, cause] of objectItems(record.causedBy)) add(`causedBy[${String(index)}].change`, "change", cause, "change", false);
         for (const [index, member] of objectItems(record.cast)) {
             add(`cast[${String(index)}].who`, "entry", member, "who", true);
             add(`cast[${String(index)}].as`, "entry", member, "as", true);
-        }
-        for (const [index, link] of objectItems(record.links)) {
-            add(`links[${String(index)}].plan`, "change", link, "plan", false);
-            add(`links[${String(index)}].by`, "change", link, "by", false);
         }
         // 时间说法指的变更与人（canon.time 输出 9）：存在与否由时间的校验报 invalid-time，这里不另报 ref-invalid。
         for (const [index, statement] of objectItems(record.when)) {
@@ -125,6 +122,7 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
     }
     if (kind === "check") {
         add("place.line", "line", record.place, "line", true);
+        add("place.change", "change", record.place, "change", true);
         add("at.entry", "entry", record.at, "entry", false);
         add("anchor.change", "change", record.anchor, "change", false);
     }

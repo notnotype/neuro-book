@@ -18,12 +18,12 @@ import {effectiveFields, type ComponentRegistry, type ComponentType} from "../co
 import {EMPTY_TAG_REGISTRY, type RegisteredTag, type TagRegistry, type TagRegistryDiagnostic} from "../grammar/registry";
 import {deepFreeze} from "../core/freeze";
 import {compareIds} from "../core/ids";
-import {ChapterOrder, compareRanks, defaultPosition, placementRank, positionRank} from "../core/position";
+import {ChapterOrder, compareRanks, defaultPosition} from "../core/position";
 import {parsePath} from "../core/address";
 import type {Address, Authorization, AuthorSource, BinderNode, Decision, Entry, FieldDeclaration, ObjectRef, ReadPosition, Revision, StoryChange, Telling, WriteRequest} from "../core/schema";
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import {fieldOf} from "../engine/reference";
-import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PlanProgress, ReductionInput, TouchedBy} from "../engine/types";
+import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PositionFailure, ReductionInput, TouchedBy} from "../engine/types";
 import {DELETED_ENTRY_LABEL} from "../engine/views";
 import type {LogFiles} from "../node/files";
 import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type Tail} from "../node/log";
@@ -35,8 +35,8 @@ import {fieldEntryTargets, marksIn} from "../world/references";
 import {textBlocks} from "../world/text-blocks";
 import {TellingLocator, type Occurrence} from "../world/tellings";
 import {processFindings, type DiagnosticCompute, type Finding} from "./diagnostics";
-import {canonHints, HINT_GROUP_ORDER, occurrencePosition, PENDING_GROUP_ORDER, placementPosition, sortableCanonItem, sortGroup, type GroupItem, type PendingPage, type Sortable, type SortPosition} from "./pending-groups";
-import {boundRank, chapterWithin, placementWithin, positionWithin, projectViewedChange, pruneBinderGroups, tellingPositionWithin, tellingWithin, ViewAudit, type ChapterItem, type TreeItem, type TreeItemAt, type TreePage, type ViewedReads, type ViewGrant} from "./views";
+import {canonHints, changePosition, HINT_GROUP_ORDER, occurrencePosition, PENDING_GROUP_ORDER, sortableCanonItem, sortGroup, type GroupItem, type PendingPage, type Sortable, type SortPosition} from "./pending-groups";
+import {boundRank, chapterWithin, changeWithin, positionWithin, projectViewedChange, pruneBinderGroups, tellingPositionWithin, tellingWithin, ViewAudit, type ChapterItem, type TreeItem, type TreeItemAt, type TreePage, type ResolvePosition, type ViewedReads, type ViewGrant} from "./views";
 import {DEFAULT_TIME} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {timeState, type TimeState} from "../time/state";
@@ -439,7 +439,7 @@ export class WorldService {
         const line = world.lineAt(position, mode)!;
         const named = (other: string): {readonly id: string; readonly name: string} => {
             const view = line.engine.entry(other, position, mode);
-            return {id: other, name: (view === null || view === "chapter-not-found" ? undefined : view.name) ?? world.data.entries.get(other)?.init.name ?? ""};
+            return {id: other, name: (view === null || typeof view === "string" ? undefined : view.name) ?? world.data.entries.get(other)?.init.name ?? ""};
         };
         const stored = world.data.entries.get(id)!;
         const ancestors: {readonly id: string; readonly name: string}[] = [];
@@ -473,7 +473,7 @@ export class WorldService {
                 const target = typeof value === "object" && value !== null ? (value as {readonly ref?: unknown}).ref : undefined;
                 if (typeof target !== "string" || target in refNames) continue;
                 const other = line.engine.entry(target, position, mode);
-                refNames[target] = other !== null && other !== "chapter-not-found" && other.deleted ? DELETED_ENTRY_LABEL : named(target).name;
+                refNames[target] = other !== null && typeof other !== "string" && other.deleted ? DELETED_ENTRY_LABEL : named(target).name;
             }
         }
         return {...read, view, ancestors, sameAs: stored.sameAs === undefined ? null : named(stored.sameAs), folder: stored.folder, kind: stored.type, appears: stored.appears ?? null, declarations, ...(Object.keys(removedFields).length === 0 ? {} : {removedFields}), ...(Object.keys(refNames).length === 0 ? {} : {refNames})};
@@ -482,7 +482,7 @@ export class WorldService {
     /** 给每个字段状态补上最近一次改动（输出 32）。引擎给的视图可能与它的快照共用对象，这里只新建要改的那几层。 */
     #withChangedAt(world: World, line: LineView, view: EntryView, position: ReadPosition, mode: Mode): EntryView {
         const touched = line.engine.lastTouched(view.id, position, mode);
-        if (touched === "chapter-not-found") return view;
+        if (typeof touched === "string") return view;
         const namespaces: Record<string, NamespaceView> = {};
         for (const [namespace, data] of Object.entries(view.namespaces)) {
             const fields: Record<string, FieldState> = {};
@@ -517,10 +517,10 @@ export class WorldService {
         if (step === undefined) return null;
         if (step.kind === "check") {
             const check = world.data.checks.get(step.check);
-            return check === undefined ? null : {by: "check", id: check.id, at: check.place};
+            return check === undefined ? null : {by: "check", id: check.id, place: check.place};
         }
         const change = world.data.changes.get(step.change);
-        return change === undefined ? null : {by: "change", id: change.id, at: change.at};
+        return change === undefined ? null : {by: "change", id: change.id, key: change.at ?? null, ...(change.line === undefined ? {} : {line: change.line})};
     }
 
     /**
@@ -529,26 +529,22 @@ export class WorldService {
      */
     origins(address: Address, position: ReadPosition, mode: Mode, cursor?: string, limit = 20) {
         const world = this.#world;
-        if (positionRank(world.options.order, position) === null) return "chapter-not-found" as const;
+        if (position.kind === "chapter" && !world.options.order.has(position.chapter)) return "chapter-not-found" as const;
         if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
         const stamp = this.#stampOf(world);
         const paging = cursorPaging(stamp, cursor, {method: "origins", address, position, mode}, this.#ports.digest);
         if (paging === "cursor-stale") return paging;
         const entry = world.data.entries.get(address.entry);
         const page = entry === undefined || !addressDeclared(world, entry, address) ? {steps: [], total: 0, initial: null, reduced: null} : originsPageOn(world, world.positionLine(position, mode), address, position, mode, paging.offset, limit);
-        if (page === "chapter-not-found") return page;
+        if (typeof page === "string") return page;
         const next = paging.next(limit, page.total);
         return {
             ...stamp,
             items: page.steps.map((step) => {
-                // 界面一行一步要写“在哪、发生了什么”：变更给安放与文字，核对点给安放。
+                // 界面一行一步要写“在哪、发生了什么”：引擎给的步已带先后键与线（变更）或点（核对点），这里补变更的一句话。
                 if (step.kind === "patch") {
                     const change = world.data.changes.get(step.change);
-                    return change === undefined ? step : {...step, at: change.at, text: change.text};
-                }
-                if (step.kind === "check") {
-                    const check = world.data.checks.get(step.check);
-                    return check === undefined ? step : {...step, at: check.place};
+                    return change === undefined ? step : {...step, text: change.text};
                 }
                 return step;
             }),
@@ -565,7 +561,7 @@ export class WorldService {
         if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
         const lineRead = this.#readViewOf(world, world.positionLine(position, mode));
         const view = lineRead.entry(id, position, mode);
-        if (view === "chapter-not-found" || view === null || !withOrigins) return view === "chapter-not-found" ? view : {...stamp, view};
+        if (typeof view === "string" || view === null || !withOrigins) return typeof view === "string" ? view : {...stamp, view};
         const origins: Record<string, unknown> = {};
         for (const [namespace, data] of Object.entries(view.namespaces)) {
             for (const field of Object.keys(data.fields)) origins[`${namespace}.${field}`] = lineRead.origins({entry: id, path: `${namespace}.${field}`}, position, mode);
@@ -588,7 +584,7 @@ export class WorldService {
      * 待处理、提示或已处理的一页（方法表 `pending`，model.md 输出 16、34、35）：内核自己的与插件诊断的按同一个全序排。
      * 每页都带完整与否、没算出与被截断的诊断、因插件停用而未计算的诊断、各组的总数，以及待定的决策与未处理的正文建议各有几条。
      */
-    pending(query: {readonly position?: ReadPosition; readonly mode?: Mode; readonly group?: PendingGroupName} = {}, cursor?: string, limit = 50): PendingPage | "chapter-not-found" | "line-not-found" | "cursor-stale" {
+    pending(query: {readonly position?: ReadPosition; readonly mode?: Mode; readonly group?: PendingGroupName} = {}, cursor?: string, limit = 50): PendingPage | PositionFailure | "line-not-found" | "cursor-stale" {
         const world = this.#world;
         const position = query.position ?? defaultPosition(world.options.order);
         const mode = query.mode ?? "actual";
@@ -615,7 +611,7 @@ export class WorldService {
     }
 
     /** 三组的计算：内核的待处理与提示，再调每个登记了的诊断（输出 34 的处理顺序见 diagnostics.ts）。按读取输入缓存。 */
-    #groups(world: World, position: ReadPosition, mode: Mode): PendingGroups | "chapter-not-found" | "line-not-found" {
+    #groups(world: World, position: ReadPosition, mode: Mode): PendingGroups | PositionFailure | "line-not-found" {
         const key = `${this.#stamp().inputDigest}|${String(this.#diagnosticsEpoch)}|${mode}|${stableStringify(position)}`;
         const cached = this.#groupsCache.get(key);
         if (cached !== undefined) return cached;
@@ -631,9 +627,16 @@ export class WorldService {
         // 插件诊断按读取位置的线的视图算（DS：与内核的待处理同一条线）；线在上面已查过存在。
         const view = this.#readViewOf(world, world.positionLine(position, mode));
         let tellings: Map<string, Telling> | undefined;
+        let holders: Map<string, string> | undefined;
         const findingPosition = (finding: Finding): {position: SortPosition; occurrence?: Occurrence} => {
             if (finding.at === undefined) return {position: null};
-            if (finding.at.kind === "placement") return {position: placementPosition(order, finding.at.placement)};
+            if (finding.at.kind === "placement") {
+                // 先后上的点（model.md 输出 31 的“发现”）：同一个键上已有变更时与它同一位置，让内核的项排在插件的发现前面；
+                // 没有变更用这个键时排在这个键所有位置的最前。
+                holders ??= keyHolders(world);
+                const holder = holders.get(finding.at.placement);
+                return {position: holder === undefined ? {layer: 0, rank: [finding.at.placement, "", 0, ""]} : changePosition(world, holder)};
+            }
             tellings ??= tellingsById(world);
             const telling = tellings.get(finding.at.telling);
             const located = telling === undefined ? undefined : this.#locator.locate(telling);
@@ -731,16 +734,14 @@ export class WorldService {
         const key = `${mode}|${grant.line}|${stableStringify(grant.until)}`;
         let state = byWorld.get(key);
         if (state === undefined) {
-            const order = world.options.order;
             const lineView = world.line(grant.line);
-            if (lineView === undefined) return timeState(new Map(), {changes: new Map(), entries: world.data.entries, order, createdAt: world.data.createdAt}, world.options.time ?? DEFAULT_TIME, mode, []);
+            if (lineView === undefined) return timeState(new Map(), {changes: new Map(), entries: world.data.entries}, world.options.time ?? DEFAULT_TIME, mode);
             const {records, engine} = lineView;
-            const visible = new Map([...records.changes].filter(([, change]) => placementWithin(order, grant, change.at)));
-            const plans = mode === "planned" ? [...visible.values()].filter((change) => change.kind === "plan" && change.status === "active" && engine.progress(change.id, grant.until) === "unfulfilled").map((change) => change.id) : [];
+            const visible = new Map([...records.changes].filter(([, change]) => changeWithin(engine.resolve, grant, change)));
             const settings = world.options.time ?? DEFAULT_TIME;
             // 回溯到的那一刻（输出 6）照样进网络；父线也按同一上限截，上限之后的说法不能收窄切口与触发处的差。
             const rollback = world.rollbackOf(grant.line, (parent) => this.#boundedTime(world, {...grant, line: parent}, mode));
-            state = timeState(visible, {changes: visible, entries: world.data.entries, order, createdAt: world.data.createdAt}, settings, mode, plans, rollback);
+            state = timeState(visible, {changes: visible, entries: world.data.entries}, settings, mode, rollback);
             byWorld.set(key, state);
             if (byWorld.size > 8) byWorld.delete(byWorld.keys().next().value!);
         }
@@ -815,7 +816,8 @@ export class WorldService {
         // 线要存在（至少按计划模式）且可建（worldlines 输出 1、18）。
         const entry = lineTable(this.#world.data, this.#world.options.order).lines.get(grant.line);
         if (grant.line !== MAIN_LINE && (entry === undefined || !entry.exists.planned || entry.unbuildable !== null)) return {code: "line-not-found"};
-        if (boundRank(this.#world.options.order, grant) === null) return "chapter-not-found";
+        const bound = this.#world.line(grant.line)?.engine.resolve(grant.until);
+        if (bound === undefined || typeof bound === "string") return "chapter-not-found";
         // 令牌不可预测：拿着它的读取在服务里只按令牌认，可猜的连续编号会让别的调用方冒用（远程门面另外只认调用方自己开的）。
         const token = `view-${globalThis.crypto.randomUUID()}`;
         this.#views.set(token, {...grant});
@@ -869,10 +871,12 @@ export class WorldService {
             return found;
         };
         const order = () => world.options.order;
+        /** 一张视图读取位置、变更先后时用的换算：令牌那条线的引擎。 */
+        const resolveOn = (found: ViewGrant): ResolvePosition => (position) => world.line(found.line)?.engine.resolve(position) ?? "chapter-not-found";
         const within = (method: string, position: ReadPosition | undefined): {grant: ViewGrant; position: ReadPosition} | "view-denied" => {
             const found = grant(method, position);
             if (found === "view-denied") return found;
-            if (position !== undefined && !positionWithin(order(), found, position)) return this.#deny(found, method, position);
+            if (position !== undefined && !positionWithin(resolveOn(found), found, position)) return this.#deny(found, method, position);
             // 令牌只读它那条线（project 输出 24）：位置写了别的线拒，没写补上令牌的线。
             if (position?.line !== undefined && position.line !== found.line) return this.#deny(found, method, position);
             return {grant: found, position: {...(position ?? found.until), line: found.line}};
@@ -905,7 +909,7 @@ export class WorldService {
                 // 按计划模式计入的计划按这次读到的位置算：给了更早的 `to` 就是那一章的末尾，否则是上限（上限是章首时，这一章里
                 // 已写的兑现还没发生）。上限只截、不替换调用方给的更早的范围。
                 const toEnd = filter.to === undefined ? undefined : ({kind: "chapter", chapter: filter.to, edge: "end"} as const);
-                const upTo = toEnd !== undefined && positionWithin(order(), found, toEnd) ? toEnd : found.until;
+                const upTo = toEnd !== undefined && positionWithin(resolveOn(found), found, toEnd) ? toEnd : found.until;
                 // 令牌只读它那条线：筛选里写了别的线拒，没写补上令牌的线。
                 if (filter.line !== undefined && filter.line !== found.line) return this.#deny(found, "presence", filter);
                 const listed = listPresence(world, person, {...filter, ...(filter.to === undefined && found.until.kind === "chapter" ? {to: found.until.chapter} : {})}, upTo, found.line);
@@ -914,9 +918,9 @@ export class WorldService {
                 const table = lineTable(world.data, order());
                 const visibleCause = (id: string): boolean => {
                     const target = world.data.changes.get(id);
-                    return target !== undefined && table.visible(found.line, id) && placementWithin(order(), found, target.at);
+                    return target !== undefined && table.visible(found.line, id) && changeWithin(resolveOn(found), found, target);
                 };
-                const page = this.#page(stamp, listed.changes.filter((change) => placementWithin(order(), found, change.at)), cursor, limit, {method: "presence", view: token, person, ...filter});
+                const page = this.#page(stamp, listed.changes.filter((change) => changeWithin(resolveOn(found), found, change)), cursor, limit, {method: "presence", view: token, person, ...filter});
                 if (page === "cursor-stale") return page;
                 return {...stamp, items: page.items.map((change) => ({change: projectViewedChange(change, visibleCause)})), uncast: listed.uncast, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
@@ -931,13 +935,13 @@ export class WorldService {
                 const stamp = this.#stampOf(world);
                 const scoped = {...filter, worldline: found.line, inView: found.line, ...(before === undefined ? {} : {before: {position: before.position, mode: filter.before!.mode}})};
                 // 计划的进展按上限算，不按全书：上限之后才兑现的计划在视图里是未兑现。
-                const matching = listChanges(world, scoped, found.until).filter((change) => placementWithin(order(), found, change.at));
+                const matching = listChanges(world, scoped).filter((change) => changeWithin(resolveOn(found), found, change));
                 const page = this.#page(stamp, matching, cursor, limit, {method: "changes", view: token, ...scoped});
                 if (page === "cursor-stale") return page;
                 const table = lineTable(world.data, order());
                 const visibleCause = (id: string): boolean => {
                     const target = world.data.changes.get(id);
-                    return target !== undefined && table.visible(found.line, id) && placementWithin(order(), found, target.at);
+                    return target !== undefined && table.visible(found.line, id) && changeWithin(resolveOn(found), found, target);
                 };
                 return {...stamp, items: page.items.map((change) => changeItem(world, projectViewedChange(change, visibleCause), found.line)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
@@ -954,8 +958,8 @@ export class WorldService {
                 // 点名的事、章晚于上限：拒（上限之后的事在这张视图里不存在）。
                 const named = query.kind === "event" ? [query.change] : query.kind === "between" ? [query.a, query.b] : query.kind === "age" ? [query.at] : [];
                 for (const id of named) {
-                    const at = world.data.changes.get(id)?.at;
-                    if (at !== undefined && !placementWithin(order(), found, at)) return this.#deny(found, "time", query);
+                    const target = world.data.changes.get(id);
+                    if (target !== undefined && !changeWithin(resolveOn(found), found, target)) return this.#deny(found, "time", query);
                 }
                 if (query.kind === "chapter" && !chapterWithin(order(), found, query.chapter)) return this.#deny(found, "time", query);
                 const state = this.#boundedTime(world, found, mode);
@@ -1067,7 +1071,7 @@ export class WorldService {
     tree(parent: string | null, cursor: string | undefined, limit: number | undefined, at: {readonly position: ReadPosition; readonly mode: Mode}, excludeKinds?: readonly string[]): (ReadStamp & TreePage<TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found";
     tree(parent: string | null, cursor?: string, limit = 50, at?: {readonly position: ReadPosition; readonly mode: Mode}, excludeKinds?: readonly string[]): (ReadStamp & TreePage<TreeItem | TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found" {
         const world = this.#world;
-        if (at !== undefined && positionRank(world.options.order, at.position) === null) return "chapter-not-found" as const;
+        if (at !== undefined && at.position.kind === "chapter" && !world.options.order.has(at.position.chapter)) return "chapter-not-found" as const;
         const engine = at === undefined ? undefined : world.lineAt(at.position, at.mode)?.engine;
         if (at !== undefined && engine === undefined) return "line-not-found" as const;
         const excluded = excludeKinds === undefined ? [] : [...new Set(excludeKinds)].sort();
@@ -1134,7 +1138,7 @@ export class WorldService {
                 const item = {id: entry.id, name: entry.init.name, type: entry.type, folder: entry.folder, deleted: entry.deleted === true, hasChildren: visibleChildrenOf(entry.id).length > 0};
                 if (engine === undefined || at === undefined) return item;
                 const view = engine.entry(entry.id, at.position, at.mode);
-                const found = view === null || view === "chapter-not-found" ? undefined : view;
+                const found = view === null || typeof view === "string" ? undefined : view;
                 return {...item, nameAt: found?.name ?? entry.init.name, appeared: found?.appeared ?? false, sameAs: entry.sameAs ?? null};
             }),
             remaining: last === undefined ? 0 : children.length - children.indexOf(last) - 1,
@@ -1156,7 +1160,7 @@ export class WorldService {
         for (const entry of world.data.entries.values()) {
             if (entry.deleted === true) continue;
             const view = engine.entry(entry.id, position, "actual");
-            if (view === "chapter-not-found") return view;
+            if (typeof view === "string") return view;
             if (view === null || view.deleted || !view.appeared) continue;
             for (const name of names) if (view.name === name || view.aliases.includes(name)) found[name]!.push(entry.id);
         }
@@ -1171,7 +1175,7 @@ export class WorldService {
         const worldline = filter.worldline ?? (filter.before === undefined ? world.positionLine(defaultPosition(world.options.order)) : world.positionLine(filter.before.position, filter.before.mode));
         for (const line of [worldline, filter.inView]) if (line !== undefined && world.line(line) === undefined) return "line-not-found" as const;
         if (filter.before !== undefined) {
-            if (positionRank(world.options.order, filter.before.position) === null) return "chapter-not-found" as const;
+            if (filter.before.position.kind === "chapter" && !world.options.order.has(filter.before.position.chapter)) return "chapter-not-found" as const;
             if (world.lineAt(filter.before.position, filter.before.mode) === undefined) return "line-not-found" as const;
         }
         const stamp = this.#stamp();
@@ -1366,7 +1370,7 @@ export class WorldService {
             if (query.kinds !== undefined && query.kinds.length > 0 && !query.kinds.includes(entry.type)) continue;
             if (query.types !== undefined && query.types.length > 0 && !query.types.some((type) => Object.values(entry.init.data).some((data) => data.type === type && data.removed !== true) || (entry.init.components ?? []).includes(type))) continue;
             const view = engine.entry(entry.id, position, "actual");
-            if (view === "chapter-not-found") return view;
+            if (typeof view === "string") return view;
             if (view === null || view.deleted) continue;
             const rankOf = (text: string): number | null => {
                 const lower = text.toLocaleLowerCase();
@@ -1429,7 +1433,7 @@ export class WorldService {
             if (query.kinds !== undefined && query.kinds.length > 0 && !query.kinds.includes(entry.type)) continue;
             if (query.types !== undefined && query.types.length > 0 && !query.types.some((type) => Object.values(entry.init.data).some((data) => data.type === type && data.removed !== true) || (entry.init.components ?? []).includes(type))) continue;
             const view = line.engine.entry(entry.id, position, mode);
-            if (view === "chapter-not-found") return view;
+            if (typeof view === "string") return view;
             if (view === null || view.deleted) continue;
             if (needle !== "" && !view.name.toLocaleLowerCase().includes(needle) && !view.aliases.some((alias) => alias.toLocaleLowerCase().includes(needle))) continue;
             matched.push({entry, view});
@@ -1498,7 +1502,7 @@ export class WorldService {
         for (const entry of world.data.entries.values()) {
             if (entry.deleted === true) continue;
             const view = engine.entry(entry.id, position, mode);
-            if (view === "chapter-not-found") return view;
+            if (typeof view === "string") return view;
             if (view === null || view.deleted || !view.appeared) continue;
             const value = view.namespaces[via.namespace]?.fields[via.field.id]?.value;
             if (value === undefined || value === null || !fieldEntryTargets(via.field, value).includes(query.entry)) continue;
@@ -1911,4 +1915,15 @@ export class WorldService {
     #page<T>(stamp: ReadStamp, items: readonly T[], cursor: string | undefined, limit: number, params: {readonly method: string} & Readonly<Record<string, unknown>>): {readonly items: readonly T[]; readonly next?: string} | "cursor-stale" {
         return pageOf(stamp, items, cursor, limit, params, this.#ports.digest);
     }
+}
+
+/** 每个先后键上 id 最小的那条变更（发现落在先后键上时，与它排在同一位置）。 */
+function keyHolders(world: World): Map<string, string> {
+    const holders = new Map<string, string>();
+    for (const change of world.data.changes.values()) {
+        if (change.at === undefined) continue;
+        const held = holders.get(change.at);
+        if (held === undefined || compareIds(change.id, held) < 0) holders.set(change.at, change.id);
+    }
+    return holders;
 }

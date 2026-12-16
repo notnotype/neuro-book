@@ -37,7 +37,7 @@ export type LegacySnapshot = Readonly<Record<string, BlockSnapshot>>;
 const SNAPSHOT = join(import.meta.dir, "fixtures", "legacy-render.json");
 const MODES: readonly Mode[] = ["actual", "planned"];
 
-const where = (position: ReadPosition): string => (position.kind === "initial" ? "初值" : `${position.chapter}:${position.edge}`);
+const where = (position: ReadPosition): string => (position.kind === "initial" ? "初值" : position.kind === "chapter" ? `${position.chapter}:${position.edge}` : `${position.kind}:${position.change}`);
 
 type AuthorItem = {readonly tag: string; readonly start: number; readonly display?: string; readonly unavailable?: string; readonly raw?: unknown; readonly ref?: {readonly name: string}; readonly image?: {readonly caption: string}; readonly name?: string; readonly caption?: string; readonly taken?: number | null};
 
@@ -146,11 +146,50 @@ afterAll(async () => {
     await removeMarkedTmpRoot(root, join(root, TMP_MARKER_FILE));
 });
 
-test("换成标签写法以后，三种渲染与旧实现的快照逐块相同（读了谁、提到谁、哪里写不干净、每一处的值）", () => {
+/**
+ * 旧快照里因第二版剧情变更而不同的块：不是渲染的差别，是样本世界在这些位置算出的值不同，与 `sample/differences.ts` 同源。
+ * 每条必须真的改到一块，用不上的条目让测试失败。
+ */
+const WORLD_DIFFERENCES: ReadonlyArray<{readonly keys: readonly string[]; readonly from: string; readonly to: string; readonly basis: string}> = [
+    {
+        keys: ["ch1:start|actual|xingxia|2", "ch1:start|planned|xingxia|2"],
+        from: "哥哥",
+        to: "魔法少女",
+        basis: "canon.model 输出 44：第 1 章开头是这一章主序上最早被讲到的变更之前；样本第 1 章的细纲讲了前史第 9 条，它在“变成魔法少女”之后、“以男生回到家（哥哥）”之前。",
+    },
+    {
+        keys: ["ch2:end|planned|xingxia|2", "ch3:start|planned|xingxia|2", "ch3:end|planned|xingxia|2"],
+        from: "24,500",
+        to: "14,500",
+        basis: "canon.model 输出 40：按计划模式取生效且定了的全部变更。兑现的链接没有了，第 2 章细纲里“存款 −10,000”的计划不再因为被记账的变更兑现而退出，与已写的变更一起算。",
+    },
+    {
+        keys: ["ch2:end|planned|xingxia|2", "ch3:start|planned|xingxia|2", "ch3:end|planned|xingxia|2"],
+        from: "24500",
+        to: "14500",
+        basis: "同上，Agent 文字里值的 JSON 写法。",
+    },
+];
+
+/** 把旧快照里因世界不同而不同的块换成新世界该有的样子。 */
+function adjusted(saved: LegacySnapshot): LegacySnapshot {
+    const out: Record<string, BlockSnapshot> = {...saved};
+    for (const difference of WORLD_DIFFERENCES) {
+        for (const key of difference.keys) {
+            const before = JSON.stringify(out[key]);
+            const after = before.replaceAll(difference.from, difference.to);
+            expect({key, changed: after !== before, basis: difference.basis}).toEqual({key, changed: true, basis: difference.basis});
+            out[key] = JSON.parse(after) as BlockSnapshot;
+        }
+    }
+    return out;
+}
+
+test("换成标签写法以后，三种渲染与旧实现的快照逐块相同（读了谁、提到谁、哪里写不干净、每一处的值），只有样本世界的差异清单里的块不同", () => {
     const current = snapshotOf(replayed, entries, positions);
     const saved = JSON.parse(readFileSync(SNAPSHOT, "utf8")) as LegacySnapshot;
     expect(Object.keys(current).length).toBeGreaterThan(0);
-    expect(current).toEqual(saved);
+    expect(current).toEqual(adjusted(saved));
 });
 
 test("canon.rendering 输出 22：样本每一块在每个位置、两种模式上，带值写法去值以后与源文逐字相同", () => {
@@ -162,7 +201,7 @@ test("canon.rendering 输出 22：样本每一块在每个位置、两种模式�
                 const agent = renderEntryForAgent(world, id, position, mode);
                 if (agent === null || typeof agent === "string") continue;
                 const stored = world.line().engine.entry(id, position, mode);
-                if (stored === null || stored === "chapter-not-found") continue;
+                if (stored === null || typeof stored === "string") continue;
                 agent.blocks.forEach((block, index) => {
                     blocks += 1;
                     expect({id, block: block.id, text: stripEntryText(block.text, null)}).toEqual({id, block: block.id, text: stored.text[index]!.source});

@@ -19,7 +19,7 @@ import type {LogFiles} from "./files";
 export const SEGMENT_LIMIT = 256 * 1024;
 export const LINE_LIMIT = 4 * 1024 * 1024;
 /** 日志行的格式版本（project.md 输出 2）。 */
-export const LOG_FORMAT = 2;
+export const LOG_FORMAT = 3;
 
 const SEGMENT_NAME = /^(\d{6,})\.jsonl$/u;
 

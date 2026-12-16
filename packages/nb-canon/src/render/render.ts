@@ -14,7 +14,7 @@ import {displayText} from "../core/display";
 export {displayText};
 import type {ChapterOrder} from "../core/position";
 import type {ReadPosition} from "../core/schema";
-import type {Engine, EntryView, IncompleteMark, Mode} from "../engine/types";
+import type {Engine, EntryView, IncompleteMark, Mode, PositionFailure} from "../engine/types";
 import {agentJson, BUILTIN_TAGS, decorateEntryText, escapeDecoration, evaluate as evaluateExpression, integerValue, parseAddress, type Decoration, type EntryTag, type FieldReference, type ParsedExpression, type RegisteredMismatch, type RegisteredTag, type TagRegistry} from "../grammar/index";
 import {describeSegments, joinDescription} from "./describe";
 import {analyzeBlock, bindTags, type BlockAnalysis, type Condition, type SyntaxProblem, type TagMeaning} from "./syntax";
@@ -47,17 +47,17 @@ export function evaluate(expression: ParsedExpression, resolve: Resolve): Evalua
  * 那是上限之后的事，canon.project 输出 24）。
  */
 export function resolverFor(engine: Engine, registry: ComponentRegistry, order: ChapterOrder, self: string, position: ReadPosition, mode: Mode, hideUpcoming = false): Resolve {
-    const views = new Map<string, EntryView | null | "chapter-not-found">();
+    const views = new Map<string, EntryView | null | PositionFailure>();
     const viewOf = (id: string) => {
         if (!views.has(id)) {
             const view = engine.entry(id, position, mode);
-            views.set(id, hideUpcoming && view !== null && view !== "chapter-not-found" ? {...view, upcoming: []} : view);
+            views.set(id, hideUpcoming && view !== null && typeof view !== "string" ? {...view, upcoming: []} : view);
         }
         return views.get(id)!;
     };
     return (reference) => {
         const view = viewOf(reference.entry ?? self);
-        if (view === null || view === "chapter-not-found") return {value: null, unavailable: "条目不存在"};
+        if (view === null || typeof view === "string") return {value: null, unavailable: "条目不存在"};
         if (view.deleted) return {value: null, unavailable: "已删除"};
         if (!view.appeared && reference.entry !== null) return {value: null, unavailable: "尚未出场"};
         const path = reference.path;
@@ -73,11 +73,7 @@ export function resolverFor(engine: Engine, registry: ComponentRegistry, order: 
         const nsView = view.namespaces[namespace];
         if (nsView === undefined) {
             const upcoming = view.upcoming.find((candidate) => candidate.namespace === namespace);
-            if (upcoming !== undefined && upcoming.from.kind === "chapter") {
-                const label = registry.byNamespace(namespace)?.label ?? namespace;
-                const index = order.index(upcoming.from.chapter);
-                return {value: null, unavailable: `${label}第 ${String((index ?? 0) + 1)} 章起生效`};
-            }
+            if (upcoming !== undefined) return {value: null, unavailable: `${registry.byNamespace(namespace)?.label ?? namespace}稍后才生效`};
             return {value: null, unavailable: "未启用"};
         }
         // 类型不在：字段是什么都不知道，只能占位（components.md 输出 12）。版本对不上时值照常给（输出 11）。

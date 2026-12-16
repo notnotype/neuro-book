@@ -10,7 +10,7 @@ import {buildRegistry, ChapterOrder, type Entry, type StoryChangeDraft, type Wri
 import {World, type WorldOptions, type WriteResult} from "../src/world/world";
 import {DEFAULT_TIME} from "../src/time/network";
 import {openTestService} from "./fixtures/service";
-import {PERSON} from "./fixtures/world";
+import {chapter as chapterAt, PERSON, planned as unbookedDraft, written, type Placed} from "./fixtures/world";
 
 const TEXT: Record<string, string> = {ch1: "那天下了雨。", ch2: "三天后她走了。"};
 function options(extra: Partial<WorldOptions> = {}): WorldOptions {
@@ -24,22 +24,27 @@ function ok(result: WriteResult): Extract<WriteResult, {ok: true}> {
 }
 const problems = (result: WriteResult) => (!result.ok && result.failure.code === "validation-failed" ? result.failure.problems.map((problem) => [problem.code, problem.path]) : [JSON.stringify(result.ok ? "ok" : result.failure)]);
 const person = (id: string, name: string): Entry => ({id, type: "人物", parent: null, folder: "", order: 0, init: {name, aliases: [], summary: "", text: [], data: {}}});
-const change = (id: string, at: StoryChangeDraft["at"], extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft => ({id, kind: "written", text: id, at, told: [], involves: [], lines: [], links: [], patches: [], status: "active", by: {kind: "author"}, ...extra});
+/** 写在某条世界线上的位置。 */
+const chapterOn = (chapterId: string, key: number, line: string): Placed => ({kind: "chapter", chapter: chapterId, key, line});
+/** 定了、已记账的变更草稿；位置写成“第几章、章内序号”，由夹具换成先后键与这一章的细纲讲述。 */
+const change = (id: string, at: Placed, extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft => written(id, at, [], extra);
+/** 定了、没记账的变更草稿（只在按计划模式里）。 */
+const unbooked = (id: string, at: Placed, extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft => unbookedDraft(id, at, [], extra);
 const author = {kind: "author"} as const;
 const date = (year: number, month?: number, day?: number) => ({kind: "date" as const, year, ...(month === undefined ? {} : {month: `m${String(month)}`}), ...(day === undefined ? {} : {day}), basis: author});
 
 /** 星瑕；第 1 章一件事 c1（定在 2012 年 6 月 3 日）。 */
 function start(extra: Partial<WorldOptions> = {}) {
-    const first = ok(World.empty(options(extra)).publish(request([{ref: {kind: "entry", id: "tmp:xia"}, after: person("tmp:xia", "星瑕")}, {ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", {kind: "chapter", chapter: "ch1", key: 0}, {when: [date(2012, 6, 3)]})}], 0), "t"));
+    const first = ok(World.empty(options(extra)).publish(request([{ref: {kind: "entry", id: "tmp:xia"}, after: person("tmp:xia", "星瑕")}, {ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", chapterAt("ch1", 0), {when: [date(2012, 6, 3)]})}], 0), "t"));
     return {world: first.world, xia: first.ids["tmp:xia"]!, c1: first.ids["tmp:c1"]!};
 }
 
 describe("canon.time 输出 9：写入时的校验", () => {
     test("of 不存在、of 是叙述、of 是自己、who 不存在、依据的讲述不在 told 里、叙述带说法、日期不连续、间隔倒着：都是 invalid-time", () => {
         const {world, c1} = start();
-        const narration = ok(world.publish(request([{ref: {kind: "change", id: "tmp:n"}, after: change("tmp:n", {kind: "chapter", chapter: "ch1", key: 5}, {nature: "narration", told: [{source: "chapter", chapter: "ch1", quote: "那天下了雨"}]})}], 1), "t"));
+        const narration = ok(world.publish(request([{ref: {kind: "change", id: "tmp:n"}, after: change("tmp:n", chapterAt("ch1", 5), {nature: "narration", told: [{source: "chapter", chapter: "ch1", quote: "那天下了雨"}]})}], 1), "t"));
         const n = narration.ids["tmp:n"]!;
-        const write = (when: unknown[], extra: Partial<StoryChangeDraft> = {}) => narration.world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", {kind: "chapter", chapter: "ch2", key: 0}, {when: when as StoryChangeDraft["when"], ...extra})}], 2), "t");
+        const write = (when: unknown[], extra: Partial<StoryChangeDraft> = {}) => narration.world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", chapterAt("ch2", 0), {when: when as StoryChangeDraft["when"], ...extra})}], 2), "t");
         expect(problems(write([{kind: "after", of: "c404", basis: author}]))).toEqual([["invalid-time", "when[0].of"]]);
         expect(problems(write([{kind: "after", of: n, basis: author}]))).toEqual([["invalid-time", "when[0].of"]]);
         expect(problems(write([{kind: "age", who: "e404", years: {min: 1, max: 1}, basis: author}]))).toEqual([["invalid-time", "when[0].who"]]);
@@ -53,7 +58,7 @@ describe("canon.time 输出 9：写入时的校验", () => {
 
     test("原样留着的说法不再查：改成以天为最小单位的历法以后，带时刻的旧说法照样能随变更改别的字段", () => {
         const {world} = start();
-        const timed = ok(world.publish(request([{ref: {kind: "change", id: "tmp:h"}, after: change("tmp:h", {kind: "chapter", chapter: "ch2", key: 0}, {when: [{kind: "date", year: 2012, month: "m6", day: 6, hour: 9, basis: author}]})}], 1), "t"));
+        const timed = ok(world.publish(request([{ref: {kind: "change", id: "tmp:h"}, after: change("tmp:h", chapterAt("ch2", 0), {when: [{kind: "date", year: 2012, month: "m6", day: 6, hour: 9, basis: author}]})}], 1), "t"));
         const id = timed.ids["tmp:h"]!;
         const coarse: Calendar = {...GREGORIAN, unit: "day"};
         const later = timed.world.withOptions({...timed.world.options, time: {...DEFAULT_TIME, calendar: coarse}});
@@ -65,7 +70,7 @@ describe("canon.time 输出 9：写入时的校验", () => {
 
     test("依据按这次请求里 told 的下标写：存下时换成那条讲述的 id", () => {
         const {world, c1} = start();
-        const written = ok(world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", {kind: "chapter", chapter: "ch2", key: 0}, {told: [{source: "chapter", chapter: "ch2", quote: "三天后她走了"}], when: [{kind: "after", of: c1, gap: {min: 3, max: 3, unit: "day"}, quote: "三天后", basis: {kind: "telling", told: 0} as never}]})}], 1), "t"));
+        const written = ok(world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", chapterAt("ch2", 0), {told: [{source: "chapter", chapter: "ch2", quote: "三天后她走了"}], when: [{kind: "after", of: c1, gap: {min: 3, max: 3, unit: "day"}, quote: "三天后", basis: {kind: "telling", told: 0} as never}]})}], 1), "t"));
         const stored = written.world.data.changes.get(written.ids["tmp:x"]!)!;
         expect(stored.when![0]!.basis).toEqual({kind: "telling", id: stored.told[0]!.id});
         // 删掉被原样留着的说法当依据的那条讲述：拒收（依据的讲述每次都查，不随历法变）。
@@ -82,39 +87,19 @@ describe("canon.time 输出 9：写入时的校验", () => {
     });
 });
 
-describe("canon.time 输出 7：前史的先后", () => {
-    const prehistory = (id: string, when: StoryChangeDraft["when"], order?: number): WriteRequest["puts"][number] => ({ref: {kind: "change", id}, after: change(id, {kind: "prehistory", ...(order === undefined ? {} : {order})} as StoryChangeDraft["at"], {when})});
-    const orderOf = (world: World, id: string) => (world.data.changes.get(id)!.at as {order: number}).order;
-
-    test("没给 order 的前史按最早时间插进已有前史；比可比的都早排到最前；没有绝对时间的放最后；给了的照留", () => {
-        const {world} = start();
-        const base = ok(world.publish(request([prehistory("tmp:a", [date(1990)], 10), prehistory("tmp:b", [date(2000)], 20)], 1), "t"));
-        const [a, b] = [base.ids["tmp:a"]!, base.ids["tmp:b"]!];
-        const middle = ok(base.world.publish(request([prehistory("tmp:m", [date(1995)])], 2), "t"));
-        expect(orderOf(middle.world, middle.ids["tmp:m"]!)).toBe(15);
-        const earliest = ok(middle.world.publish(request([prehistory("tmp:e", [date(1980)])], 3), "t"));
-        expect(orderOf(earliest.world, earliest.ids["tmp:e"]!)).toBe(9);
-        const timeless = ok(earliest.world.publish(request([prehistory("tmp:t", [])], 4), "t"));
-        expect(orderOf(timeless.world, timeless.ids["tmp:t"]!)).toBe(21);
-        expect([orderOf(timeless.world, a), orderOf(timeless.world, b)]).toEqual([10, 20]);
-        // 存下来的修订里是算好的 order，重放得到同样的世界。
-        expect(World.replay(timeless.world.revisions, options()).data.changes.get(middle.ids["tmp:m"]!)!.at).toEqual({kind: "prehistory", order: 15});
-    });
-});
-
 describe("canon.revisions 输出 12 的时间部分：说法指的变更是引用", () => {
     test("后面的修订里有说法指向前一次新建的变更：还原前一次时它是依赖", () => {
         const {world, c1} = start();
-        const created = ok(world.publish(request([{ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", {kind: "chapter", chapter: "ch1", key: 9})}], 1), "t"));
+        const created = ok(world.publish(request([{ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", chapterAt("ch1", 9))}], 1), "t"));
         const y = created.ids["tmp:y"]!;
-        const later = ok(created.world.publish(request([{ref: {kind: "change", id: "tmp:z"}, after: change("tmp:z", {kind: "chapter", chapter: "ch2", key: 0}, {when: [{kind: "after", of: y, basis: author}]})}], 2), "t"));
+        const later = ok(created.world.publish(request([{ref: {kind: "change", id: "tmp:z"}, after: change("tmp:z", chapterAt("ch2", 0), {when: [{kind: "after", of: y, basis: author}]})}], 2), "t"));
         expect(later.world.dependents(created.revision.id)).toEqual([created.revision.id, later.revision.id]);
         expect(c1).toBeString();
     });
 });
 
 describe("canon.model 输出 16、canon.time 输出 2、3、5、14：时间的待处理", () => {
-    const at = (chapter: string, key: number) => ({kind: "chapter" as const, chapter, key});
+    const at = (chapterId: string, key: number) => chapterAt(chapterId, key);
     /** 第 1 章：a 在 b 之后三天、b 在 a 之后（打架）；一条日期写了不存在的月（不成立）。第 2 章一件说在第 1 章那件之前一年（对不上）。 */
     test("打架、不成立、对不上各成一项，排在内核的几种之后；随读取位置截取：所涉的事都在读取位置之前的才列", () => {
         const {world, c1} = start();
@@ -170,12 +155,13 @@ describe("canon.model 输出 16、canon.time 输出 2、3、5、14：时间的�
         expect(world.pending({kind: "chapter", chapter: "ch2", edge: "end"})).toEqual([]);
     });
 
-    test("章序调整让安放与时间对不上：记进那次修订的带来的变化", () => {
+    test("章序调整不改变更的先后：不会让先后与时间对不上，那次修订的带来的变化里没有这一项", () => {
         const {world, c1} = start();
         const later = ok(world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", at("ch2", 0), {when: [{kind: "after", of: c1, gap: {min: 1, max: 1, unit: "day"}, basis: author}]})}], 1), "t"));
         const swapped = later.world.reorder(new ChapterOrder(["ch2", "ch1"]), "t", "swap");
         if (swapped === null || !swapped.ok) throw new Error("no reorder");
-        expect(swapped.revision.impact.pendingAdded).toEqual([`time-mismatch:${c1}`]);
+        expect(swapped.revision.impact.pendingAdded.filter((key) => key.startsWith("time-"))).toEqual([]);
+        expect(c1).toBeString();
     });
 });
 
@@ -212,7 +198,7 @@ describe("canon.time 输出 8、15：服务的时间查询与视图", () => {
         const root = await createTestTmpRoot("nb-canon-time", "answers");
         const service = await openTestService(root, {texts: new Map([["ch1", "那年。"], ["ch2", "后来。"]]), chapters: ["ch1", "ch2"], registry: buildRegistry([PERSON])});
         try {
-            const at = (key: number) => ({kind: "chapter" as const, chapter: "ch1", key});
+            const at = (key: number) => chapterAt("ch1", key);
             const puts: WriteRequest["puts"] = Array.from({length: 30}, (_, index) => ({ref: {kind: "change" as const, id: `tmp:d${String(index)}`}, after: change(`tmp:d${String(index)}`, at(index), {when: [date(2012, 6, 1 + (index % 28))]})}));
             puts.push({ref: {kind: "change", id: "tmp:p"}, after: change("tmp:p", at(40), {when: [{kind: "after", of: "tmp:q", basis: author}]})});
             puts.push({ref: {kind: "change", id: "tmp:q"}, after: change("tmp:q", at(41), {when: [{kind: "after", of: "tmp:p", gap: {min: 1, max: 1, unit: "day"}, basis: author}]})});
@@ -252,10 +238,10 @@ describe("canon.time 输出 8、15：服务的时间查询与视图", () => {
         const texts = new Map([["ch1", "那年。"], ["ch2", "第二天。"]]);
         const service = await openTestService(root, {texts, chapters: ["ch1", "ch2"], registry: buildRegistry([PERSON])});
         try {
-            const first = await service.publish({requestId: "q1", by: author, what: "edit", title: "x", baseVersion: 0, puts: [{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", {kind: "chapter", chapter: "ch1", key: 0}, {when: [date(2012)]})}]});
+            const first = await service.publish({requestId: "q1", by: author, what: "edit", title: "x", baseVersion: 0, puts: [{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", chapterAt("ch1", 0), {when: [date(2012)]})}]});
             if (!first.ok) throw new Error(JSON.stringify(first.failure));
             const x = first.ids["tmp:x"]!;
-            const second = await service.publish({requestId: "q2", by: author, what: "edit", title: "y", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", {kind: "chapter", chapter: "ch2", key: 0}, {when: [date(2012, 6, 5), {kind: "after", of: x, gap: {min: 1, max: 1, unit: "day"}, basis: author}]})}]});
+            const second = await service.publish({requestId: "q2", by: author, what: "edit", title: "y", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", chapterAt("ch2", 0), {when: [date(2012, 6, 5), {kind: "after", of: x, gap: {min: 1, max: 1, unit: "day"}, basis: author}]})}]});
             if (!second.ok) throw new Error(JSON.stringify(second.failure));
             const y = second.ids["tmp:y"]!;
             const plain = service.time({kind: "event", change: x});
@@ -271,15 +257,16 @@ describe("canon.time 输出 8、15：服务的时间查询与视图", () => {
             const audit = service.viewAudit();
             expect(audit !== "cursor-stale" && audit.items.map((item) => item.method)).toEqual(["time"]);
             expect(service.time({kind: "calendar"})).toMatchObject({answer: {kind: "calendar", unit: "minute"}});
-            // 按计划模式带令牌：计划的进展按上限算。第 1 章的计划在第 2 章才兑现：不带视图时它已兑现、不在网络里，带视图时还未兑现、在。
+            // 按计划模式：没记账的变更只在按计划模式的事件集里；带视图时按上限之前的事建网，第 1 章里的计划在上限之前，照样在。
             const planned = await service.publish({requestId: "q3", by: author, what: "edit", title: "计划", baseVersion: 2, puts: [
-                {ref: {kind: "change", id: "tmp:p"}, after: change("tmp:p", {kind: "chapter", chapter: "ch1", key: 9}, {kind: "plan", when: [date(2012, 3)]})},
-                {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", {kind: "chapter", chapter: "ch2", key: 9}, {links: [{kind: "fulfills", plan: "tmp:p"}]})},
+                {ref: {kind: "change", id: "tmp:p"}, after: unbooked("tmp:p", chapterAt("ch1", 9), {when: [date(2012, 3)]})},
             ]});
             if (!planned.ok) throw new Error(JSON.stringify(planned.failure));
             const p = planned.ids["tmp:p"]!;
+            const actual = service.time({kind: "event", change: p}, "actual");
+            expect(typeof actual !== "string" && (actual.answer as {start: {state: string}}).start.state).toBe("unconstrained");
             const whole = service.time({kind: "event", change: p}, "planned");
-            expect(typeof whole !== "string" && (whole.answer as {start: {state: string}}).start.state).toBe("unconstrained");
+            expect(typeof whole !== "string" && (whole.answer as {start: {text: string}}).start.text).toBe("公元2012年3月");
             const window = service.openView({viewer: null, line: "main", until: {kind: "chapter", chapter: "ch2", edge: "start"}, purpose: "writer"});
             if (typeof window === "string" || !("token" in window)) throw new Error(JSON.stringify(window));
             const early = service.viewed(window.token).time({kind: "event", change: p}, "planned");
@@ -292,7 +279,7 @@ describe("canon.time 输出 8、15：服务的时间查询与视图", () => {
 });
 
 describe("canon.time 输出 1、14、15、17：事件集与键（计划审查 P4 的 omp 份）", () => {
-    const at = (chapter: string, key: number) => ({kind: "chapter" as const, chapter, key});
+    const at = (chapterId: string, key: number) => chapterAt(chapterId, key);
 
     test("同一变更里两条完全相同的不成立说法各成一项（键带出现序号）", () => {
         const {world} = start();
@@ -302,28 +289,37 @@ describe("canon.time 输出 1、14、15、17：事件集与键（计划审查 P4
         expect(new Set(keys).size).toBe(2);
     });
 
-    test("所在章删了的已写变更不算事件：指向它的说法跳过、不报", () => {
+    test("所在章删了的变更照样是事件：先后不挂章，删章不改事件集，指向它的说法照常成立", () => {
         const {world, c1} = start();
         const later = ok(world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", at("ch2", 0), {when: [{kind: "after", of: c1, gap: {min: 1, max: 1, unit: "day"}, basis: author}]})}], 1), "t"));
         const dropped = later.world.withOptions({...later.world.options, order: new ChapterOrder(["ch2"])});
-        expect(dropped.time().built.network.component(c1)).toBeUndefined();
+        expect(dropped.time().built.network.component(c1)).toBeDefined();
         expect(dropped.time().items).toEqual([]);
-        expect(dropped.time().built.network.range(later.ids["tmp:x"]!)).toEqual({state: "unconstrained"});
+        expect(dropped.time().built.network.range(later.ids["tmp:x"]!)).toEqual(later.world.time().built.network.range(later.ids["tmp:x"]!));
+        expect(dropped.time().built.network.range(later.ids["tmp:x"]!)).not.toEqual({state: "unconstrained"});
     });
 
-    test("按计划模式：登记换了、兑现变更不再套得上，计划回到未兑现、进事件集（缓存键带计划集合）", () => {
+    test("输出 7 的反向：带时间、不写 at、没有讲述的变更照常写入，先后留空，不按它的时间排进先后", () => {
         const {world} = start();
-        const hero: Entry = {...person("tmp:h", "勇者"), init: {name: "勇者", aliases: [], summary: "", text: [], data: {character: {type: PERSON.id, version: 1, enabled: true, fields: {外观: null, 状态: null, 态度: null}}}}};
-        const planned = ok(world.publish(request([
-            {ref: {kind: "entry", id: "tmp:h"}, after: hero},
-            {ref: {kind: "change", id: "tmp:p"}, after: change("tmp:p", at("ch2", 0), {kind: "plan", when: [date(2012, 7)]})},
-            {ref: {kind: "change", id: "tmp:w"}, after: change("tmp:w", at("ch2", 5), {links: [{kind: "fulfills", plan: "tmp:p"}], patches: [{op: "set", at: {entry: "tmp:h", path: "character.状态"}, value: "走了"}]})},
+        const wrote = ok(world.publish(request([{ref: {kind: "change", id: "tmp:old"}, after: {id: "tmp:old", booked: true, text: "很久以前", told: [], involves: [], patches: [], status: "active", by: author, when: [date(1900)]} satisfies StoryChangeDraft}], 1), "t"));
+        const stored = wrote.world.data.changes.get(wrote.ids["tmp:old"]!)!;
+        expect(stored.at).toBeUndefined();
+        // 没有先后的变更不是事件（time.md 输出 17）：不进网络、不报时间的待处理，也就不会按它的时间排进先后。
+        expect(wrote.world.time().built.network.component(stored.id)).toBeUndefined();
+        expect(wrote.world.time().items).toEqual([]);
+    });
+
+    test("按计划模式：没记账的变更进按计划模式的事件集，不进实际模式的；已记账的两边都在", () => {
+        const {world} = start();
+        const written = ok(world.publish(request([
+            {ref: {kind: "change", id: "tmp:p"}, after: unbooked("tmp:p", at("ch2", 0), {when: [date(2012, 7)]})},
+            {ref: {kind: "change", id: "tmp:b"}, after: change("tmp:b", at("ch2", 5), {when: [date(2012, 8)]})},
         ], 1), "t"));
-        const plan = planned.ids["tmp:p"]!;
-        expect(planned.world.time("planned").built.network.component(plan)).toBeUndefined();
-        // “状态”改成数字字段：兑现变更写的文字套不上了（数据没变，引擎随登记重建）。
-        const broken = planned.world.withOptions({...planned.world.options, registry: buildRegistry([{...PERSON, fields: (PERSON.fields ?? []).map((field) => (field.id === "状态" ? {id: "状态", label: "状态", kind: "number" as const} : field))}])});
-        expect(broken.time("planned").built.network.component(plan)).toBeDefined();
+        const [plan, booked] = [written.ids["tmp:p"]!, written.ids["tmp:b"]!];
+        expect(written.world.time("planned").built.network.component(plan)).toBeDefined();
+        expect(written.world.time("actual").built.network.component(plan)).toBeUndefined();
+        expect(written.world.time("actual").built.network.component(booked)).toBeDefined();
+        expect(written.world.time("planned").built.network.component(booked)).toBeDefined();
     });
 });
 
@@ -334,16 +330,16 @@ describe("canon.time 输出 6、14、15、17：回溯与线", () => {
     /** 主线第 2 章 c1、c2（c1 后一天）、c3（c2 后两天）；回溯线 r 从 c1 切、由 c3 触发，往回 12 小时；r 上第 3 章一件事 own（c1 后一天）。 */
     function rollback(back = {min: 12, max: 12, unit: "hour" as const}) {
         const first = ok(World.empty(lineOptions()).publish(request([
-            {ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", {kind: "chapter", chapter: "ch2", key: 10})},
+            {ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", chapterAt("ch2", 10))},
         ], 0), "t"));
         const c1 = first.ids["tmp:c1"]!;
-        const second = ok(first.world.publish(request([{ref: {kind: "change", id: "tmp:c2"}, after: change("tmp:c2", {kind: "chapter", chapter: "ch2", key: 20}, {when: [after(c1, 1)]})}], 1), "t"));
+        const second = ok(first.world.publish(request([{ref: {kind: "change", id: "tmp:c2"}, after: change("tmp:c2", chapterAt("ch2", 20), {when: [after(c1, 1)]})}], 1), "t"));
         const c2 = second.ids["tmp:c2"]!;
-        const third = ok(second.world.publish(request([{ref: {kind: "change", id: "tmp:c3"}, after: change("tmp:c3", {kind: "chapter", chapter: "ch2", key: 30}, {when: [after(c2, 2)]})}], 2), "t"));
+        const third = ok(second.world.publish(request([{ref: {kind: "change", id: "tmp:c3"}, after: change("tmp:c3", chapterAt("ch2", 30), {when: [after(c2, 2)]})}], 2), "t"));
         const c3 = third.ids["tmp:c3"]!;
         const forked = ok(third.world.publish(request([
-            {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", {kind: "chapter", chapter: "ch2", key: 35}, {nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut: c1, trigger: c3, back, type: "rollback"}} as never)},
-            {ref: {kind: "change", id: "tmp:own"}, after: change("tmp:own", {kind: "chapter", chapter: "ch3", key: 1, line: "tmp:r"}, {when: [after(c1, 1)]})},
+            {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", chapterAt("ch2", 35), {nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut: c1, trigger: c3, back, type: "rollback"}} as never)},
+            {ref: {kind: "change", id: "tmp:own"}, after: change("tmp:own", chapterOn("ch3", 1, "tmp:r"), {when: [after(c1, 1)]})},
         ], 3), "t"));
         return {world: forked.world, c1, c2, c3, line: forked.ids["tmp:r"]!, fork: forked.ids["tmp:f"]!, own: forked.ids["tmp:own"]!};
     }
@@ -361,20 +357,20 @@ describe("canon.time 输出 6、14、15、17：回溯与线", () => {
 
     test("写在子线上引起的打架进那次修订的“带来的变化”", () => {
         const {world, c1, line} = rollback();
-        const clash = ok(world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", {kind: "chapter", chapter: "ch3", key: 5, line}, {when: [after(c1, 1), {kind: "before", of: c1, gap: {min: 1, max: 1, unit: "day"}, basis: author}]})}], world.version), "t"));
+        const clash = ok(world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", chapterOn("ch3", 5, line), {when: [after(c1, 1), {kind: "before", of: c1, gap: {min: 1, max: 1, unit: "day"}, basis: author}]})}], world.version), "t"));
         expect(clash.revision.impact.pendingAdded.filter((key) => key.startsWith("time-conflict"))).toHaveLength(1);
     });
 
     test("`of` 指向存在、但不在这条线视图里的变更：不报；真不存在才报 target-missing", () => {
         const first = ok(World.empty(lineOptions()).publish(request([
-            {ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", {kind: "chapter", chapter: "ch2", key: 10})},
-            {ref: {kind: "change", id: "tmp:c2"}, after: change("tmp:c2", {kind: "chapter", chapter: "ch2", key: 20})},
-            {ref: {kind: "change", id: "tmp:c3"}, after: change("tmp:c3", {kind: "chapter", chapter: "ch2", key: 30})},
+            {ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", chapterAt("ch2", 10))},
+            {ref: {kind: "change", id: "tmp:c2"}, after: change("tmp:c2", chapterAt("ch2", 20))},
+            {ref: {kind: "change", id: "tmp:c3"}, after: change("tmp:c3", chapterAt("ch2", 30))},
         ], 0), "t"));
         const [c1, c2, c3] = [first.ids["tmp:c1"]!, first.ids["tmp:c2"]!, first.ids["tmp:c3"]!];
         const forked = ok(first.world.publish(request([
-            {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", {kind: "chapter", chapter: "ch2", key: 40}, {nature: "fork", fork: {line: "tmp:l", name: "分支", parent: "main", cut: c3, type: "branch"}} as never)},
-            {ref: {kind: "change", id: "tmp:own"}, after: change("tmp:own", {kind: "chapter", chapter: "ch3", key: 1, line: "tmp:l"}, {when: [after(c2, 1)]})},
+            {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", chapterAt("ch2", 40), {nature: "fork", fork: {line: "tmp:l", name: "分支", parent: "main", cut: c3, type: "branch"}} as never)},
+            {ref: {kind: "change", id: "tmp:own"}, after: change("tmp:own", chapterOn("ch3", 1, "tmp:l"), {when: [after(c2, 1)]})},
         ], 1), "t"));
         const line = forked.ids["tmp:l"]!;
         const fork = structuredClone(forked.world.data.changes.get(forked.ids["tmp:f"]!)!);
@@ -392,12 +388,12 @@ describe("canon.time 输出 6、14、15、17：回溯与线", () => {
                 if (!result.ok) throw new Error(JSON.stringify(result.failure));
                 return result.ids;
             };
-            const c1 = (await publish([{ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", {kind: "chapter", chapter: "ch2", key: 10})}]))["tmp:c1"]!;
-            const c2 = (await publish([{ref: {kind: "change", id: "tmp:c2"}, after: change("tmp:c2", {kind: "chapter", chapter: "ch2", key: 20}, {when: [after(c1, 1)]})}]))["tmp:c2"]!;
-            const c3 = (await publish([{ref: {kind: "change", id: "tmp:c3"}, after: change("tmp:c3", {kind: "chapter", chapter: "ch2", key: 30}, {when: [after(c2, 2)]})}]))["tmp:c3"]!;
+            const c1 = (await publish([{ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", chapterAt("ch2", 10))}]))["tmp:c1"]!;
+            const c2 = (await publish([{ref: {kind: "change", id: "tmp:c2"}, after: change("tmp:c2", chapterAt("ch2", 20), {when: [after(c1, 1)]})}]))["tmp:c2"]!;
+            const c3 = (await publish([{ref: {kind: "change", id: "tmp:c3"}, after: change("tmp:c3", chapterAt("ch2", 30), {when: [after(c2, 2)]})}]))["tmp:c3"]!;
             const ids = await publish([
-                {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", {kind: "chapter", chapter: "ch2", key: 35}, {nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut: c1, trigger: c3, back: {min: 12, max: 12, unit: "hour"}, type: "rollback"}} as never)},
-                {ref: {kind: "change", id: "tmp:own"}, after: change("tmp:own", {kind: "chapter", chapter: "ch3", key: 1, line: "tmp:r"}, {when: [after(c1, 1)]})},
+                {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", chapterAt("ch2", 35), {nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut: c1, trigger: c3, back: {min: 12, max: 12, unit: "hour"}, type: "rollback"}} as never)},
+                {ref: {kind: "change", id: "tmp:own"}, after: change("tmp:own", chapterOn("ch3", 1, "tmp:r"), {when: [after(c1, 1)]})},
             ]);
             const line = ids["tmp:r"]!;
             const own = ids["tmp:own"]!;
@@ -426,7 +422,7 @@ describe("canon.time 输出 8、12（补）：服务的两件事相差多久与�
             ]});
             if (!opened.ok) throw new Error(JSON.stringify(opened.failure));
             const [xia, small, jin, junior] = [opened.ids["tmp:xia"]!, opened.ids["tmp:small"]!, opened.ids["tmp:jin"]!, opened.ids["tmp:junior"]!];
-            const at = (chapter: string, key: number) => ({kind: "chapter" as const, chapter, key});
+            const at = (chapterId: string, key: number) => chapterAt(chapterId, key);
             const story = await service.publish({requestId: "ba2", by: author, what: "edit", title: "事", baseVersion: 1, puts: [
                 {ref: {kind: "change", id: "tmp:born"}, after: change("tmp:born", {kind: "prehistory", order: 1}, {when: [{kind: "birth", who: jin, basis: author}, date(1997, 3, 1)]})},
                 // 星瑕没有出生事件：关于她的年龄说法不进网络，只按说法答；一条写在马甲上，另一条写在本体上，按本体算在一起。
@@ -471,8 +467,8 @@ describe("canon.time 输出 15（补）：带令牌时点名上限之后的事",
         try {
             const written = await service.publish({requestId: "vd1", by: author, what: "edit", title: "事", baseVersion: 0, puts: [
                 {ref: {kind: "entry", id: "tmp:xia"}, after: person("tmp:xia", "星瑕")},
-                {ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", {kind: "chapter", chapter: "ch1", key: 0}, {when: [date(2012)]})},
-                {ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", {kind: "chapter", chapter: "ch2", key: 0}, {when: [date(2012, 6, 5)]})},
+                {ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", chapterAt("ch1", 0), {when: [date(2012)]})},
+                {ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", chapterAt("ch2", 0), {when: [date(2012, 6, 5)]})},
             ]});
             if (!written.ok) throw new Error(JSON.stringify(written.failure));
             const [xia, x, y] = [written.ids["tmp:xia"]!, written.ids["tmp:x"]!, written.ids["tmp:y"]!];
@@ -499,8 +495,8 @@ describe("canon.time 输出 4、16（补）：只改词表、新打开时设置�
         const service = await openTestService(root, {texts: new Map([["ch1", "那年。"]]), chapters: ["ch1"], registry: buildRegistry([PERSON])});
         try {
             const written = await service.publish({requestId: "fz1", by: author, what: "edit", title: "事", baseVersion: 0, puts: [
-                {ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", {kind: "chapter", chapter: "ch1", key: 0}, {when: [date(2012, 6, 3)]})},
-                {ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", {kind: "chapter", chapter: "ch1", key: 10}, {when: [{kind: "after", of: "tmp:x", gap: {word: "不久"}, basis: author}]})},
+                {ref: {kind: "change", id: "tmp:x"}, after: change("tmp:x", chapterAt("ch1", 0), {when: [date(2012, 6, 3)]})},
+                {ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", chapterAt("ch1", 10), {when: [{kind: "after", of: "tmp:x", gap: {word: "不久"}, basis: author}]})},
             ]});
             if (!written.ok) throw new Error(JSON.stringify(written.failure));
             const y = written.ids["tmp:y"]!;
@@ -555,16 +551,16 @@ describe("canon.time 输出 14、15（审查补）", () => {
     const lineOptions = () => options({order: new ChapterOrder(CH)});
 
     test("写在子线上：子线上已有的打架不算新增，只有这次新出现的进“带来的变化”", () => {
-        const first = ok(World.empty(lineOptions()).publish(request([{ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", {kind: "chapter", chapter: "ch2", key: 10})}], 0), "t"));
+        const first = ok(World.empty(lineOptions()).publish(request([{ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", chapterAt("ch2", 10))}], 0), "t"));
         const c1 = first.ids["tmp:c1"]!;
         const forked = ok(first.world.publish(request([
-            {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", {kind: "chapter", chapter: "ch2", key: 20}, {nature: "fork", fork: {line: "tmp:l", name: "支线", parent: "main", cut: c1, type: "branch"}} as never)},
+            {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", chapterAt("ch2", 20), {nature: "fork", fork: {line: "tmp:l", name: "支线", parent: "main", cut: c1, type: "branch"}} as never)},
         ], 1), "t"));
         const line = forked.ids["tmp:l"]!;
-        const clash = (id: string, key: number) => ({ref: {kind: "change" as const, id}, after: change(id, {kind: "chapter", chapter: "ch3", key, line}, {when: [after(c1, 1), {kind: "before", of: c1, gap: {min: 1, max: 1, unit: "day"}, basis: author}]})});
+        const clash = (id: string, key: number) => ({ref: {kind: "change" as const, id}, after: change(id, chapterOn("ch3", key, line), {when: [after(c1, 1), {kind: "before", of: c1, gap: {min: 1, max: 1, unit: "day"}, basis: author}]})});
         const once = ok(forked.world.publish(request([clash("tmp:x", 5)], 2), "t"));
         expect(once.revision.impact.pendingAdded.filter((key) => key.startsWith("time-conflict"))).toHaveLength(1);
-        const unrelated = ok(once.world.publish(request([{ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", {kind: "chapter", chapter: "ch3", key: 9, line}, {when: [after(c1, 3)]})}], 3), "t"));
+        const unrelated = ok(once.world.publish(request([{ref: {kind: "change", id: "tmp:y"}, after: change("tmp:y", chapterOn("ch3", 9, line), {when: [after(c1, 3)]})}], 3), "t"));
         expect(unrelated.revision.impact.pendingAdded).toEqual([]);
     });
 
@@ -577,13 +573,13 @@ describe("canon.time 输出 14、15（审查补）", () => {
                 if (!result.ok) throw new Error(JSON.stringify(result.failure));
                 return result.ids;
             };
-            const c1 = (await publish([{ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", {kind: "chapter", chapter: "ch1", key: 10})}]))["tmp:c1"]!;
+            const c1 = (await publish([{ref: {kind: "change", id: "tmp:c1"}, after: change("tmp:c1", chapterAt("ch1", 10))}]))["tmp:c1"]!;
             // 触发处与切口的差只有一个下界；第 4 章（上限之后）的说法把它夹死。
-            const c2 = (await publish([{ref: {kind: "change", id: "tmp:c2"}, after: change("tmp:c2", {kind: "chapter", chapter: "ch1", key: 20}, {when: [{kind: "after", of: c1, gap: {min: 1, max: 30, unit: "day"}, basis: author}]})}]))["tmp:c2"]!;
+            const c2 = (await publish([{ref: {kind: "change", id: "tmp:c2"}, after: change("tmp:c2", chapterAt("ch1", 20), {when: [{kind: "after", of: c1, gap: {min: 1, max: 30, unit: "day"}, basis: author}]})}]))["tmp:c2"]!;
             const ids = await publish([
-                {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", {kind: "chapter", chapter: "ch1", key: 30}, {nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut: c1, trigger: c2, back: {min: 1, max: 1, unit: "day"}, type: "rollback"}} as never)},
+                {ref: {kind: "change", id: "tmp:f"}, after: change("tmp:f", chapterAt("ch1", 30), {nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut: c1, trigger: c2, back: {min: 1, max: 1, unit: "day"}, type: "rollback"}} as never)},
                 // 子线上这件事没有自己的说法：它的范围只由“不早于回溯到的那一刻”定，那一刻又取决于父线上切口到触发处的差。
-                {ref: {kind: "change", id: "tmp:own"}, after: change("tmp:own", {kind: "chapter", chapter: "ch2", key: 1, line: "tmp:r"})},
+                {ref: {kind: "change", id: "tmp:own"}, after: change("tmp:own", chapterOn("ch2", 1, "tmp:r"))},
             ]);
             const line = ids["tmp:r"]!;
             const own = ids["tmp:own"]!;
@@ -591,7 +587,7 @@ describe("canon.time 输出 14、15（审查补）", () => {
             if (typeof opened === "string" || !("token" in opened)) throw new Error(JSON.stringify(opened));
             const answerOf = (token: string, change: string) => JSON.stringify((service.viewed(token).time({kind: "event", change}) as {answer: unknown}).answer);
             const before = answerOf(opened.token, own);
-            await publish([{ref: {kind: "change", id: "tmp:late"}, after: change("tmp:late", {kind: "chapter", chapter: "ch4", key: 1}, {when: [{kind: "after", of: c1, gap: {min: 2, max: 2, unit: "day"}, basis: author}, {kind: "before", of: c2, gap: {min: 0, max: 0, unit: "day"}, basis: author}]})}]);
+            await publish([{ref: {kind: "change", id: "tmp:late"}, after: change("tmp:late", chapterAt("ch4", 1), {when: [{kind: "after", of: c1, gap: {min: 2, max: 2, unit: "day"}, basis: author}, {kind: "before", of: c2, gap: {min: 0, max: 0, unit: "day"}, basis: author}]})}]);
             expect(answerOf(opened.token, own)).toBe(before);
             const unbounded = JSON.stringify((service.time({kind: "event", change: own}, "actual", undefined, 50, line) as {answer: unknown}).answer);
             expect(unbounded).not.toBe(before);

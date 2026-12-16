@@ -7,13 +7,14 @@
  */
 
 import {EMPTY_MARK_REGISTRY, markStatus} from "../components/marks";
-import {placementRank, type ChapterOrder} from "../core/position";
-import type {ObjectRef, Placement, Telling} from "../core/schema";
+import {changeRank, compareRanks, type ChapterOrder, type Rank} from "../core/position";
+import type {ObjectRef, Telling} from "../core/schema";
 import {stableStringify} from "../core/stable-json";
 import type {PendingItem} from "../engine/types";
 import {timeItemChanges, timeItemKey, type TimePendingItem} from "../time/state";
 import type {LinePendingItem} from "../lines/pending";
-import {effectiveLine, lineOf, lineTable, MAIN_LINE} from "../lines/table";
+import {effectiveLine, lineTable, MAIN_LINE, recordLine} from "../lines/table";
+import {checkPlace, isLost} from "../engine/events";
 import {namespaceAvailability} from "../model/apply";
 import {marksIn} from "../world/references";
 import type {LostReason, Occurrence, TellingLocator} from "../world/tellings";
@@ -70,19 +71,32 @@ export interface PendingPage {
     readonly cursor?: string;
 }
 
-/** 排序位置：`[0, 前史序]`、`[1, 章序, 0, 排序键]`（安放）或 `[1, 章序, 1, 段, 偏移]`（讲述发生点）；没有时为 null。 */
-export type SortPosition = readonly number[] | null;
+/**
+ * 排序位置分两层（model.md 输出 16 的 planned 句）：带先后的项在前，按先后的全序排（点“某一拍之前”排在那一拍前、之后排在后）；
+ * 带讲述发生点的项其后，按章序、段、段内偏移排；没有排序位置的为 null，排在最后。
+ */
+export type SortPosition =
+    | {readonly layer: 0; readonly rank: Rank}
+    | {readonly layer: 1; readonly chapter: number; readonly paragraph: number; readonly offset: number}
+    | null;
 
-export function placementPosition(order: ChapterOrder, placement: Placement | undefined): SortPosition {
-    if (placement === undefined) return null;
-    const rank = placementRank(order, placement);
-    if (rank === null) return null;
-    return rank[0] === 0 ? [0, rank[1]] : [1, rank[1], 0, rank[2]];
+/** 一条变更的排序位置；没有先后键为 null。 */
+export function changePosition(world: World, id: string): SortPosition {
+    const at = world.data.changes.get(id)?.at;
+    return at === undefined ? null : {layer: 0, rank: changeRank(id, at)};
+}
+
+/** 一个核对点的排序位置：它的点所指的先后；点落空为 null。 */
+export function checkPosition(world: World, id: string): SortPosition {
+    const check = world.data.checks.get(id);
+    if (check === undefined) return null;
+    const rank = checkPlace(world.data, check);
+    return isLost(rank) ? null : {layer: 0, rank};
 }
 
 export function occurrencePosition(order: ChapterOrder, occurrence: Occurrence): SortPosition {
     const index = order.index(occurrence.chapter);
-    return index === undefined ? null : [1, index, 1, occurrence.paragraph, occurrence.offset];
+    return index === undefined ? null : {layer: 1, chapter: index, paragraph: occurrence.paragraph, offset: occurrence.offset};
 }
 
 export interface Sortable {
@@ -95,13 +109,13 @@ export interface Sortable {
 
 function comparePositions(a: SortPosition, b: SortPosition): number {
     if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
-    for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
-        const left = a[index] ?? -Infinity;
-        const right = b[index] ?? -Infinity;
-        if (left !== right) return left < right ? -1 : 1;
-    }
+    if (a.layer !== b.layer) return a.layer - b.layer;
+    if (a.layer === 0 && b.layer === 0) return compareRanks(a.rank, b.rank);
+    if (a.layer === 1 && b.layer === 1) return a.chapter - b.chapter || a.paragraph - b.paragraph || a.offset - b.offset;
     return 0;
 }
+
+const earliest = (positions: readonly SortPosition[]): SortPosition => positions.reduce<SortPosition>((first, next) => (comparePositions(next, first) < 0 ? next : first), null);
 
 export function sortGroup(items: Sortable[]): GroupItem[] {
     // 最后一级按整项的规范 JSON：项都是 JSON 值，stableStringify 与 RFC 8785 的键序相同。
@@ -111,37 +125,36 @@ export function sortGroup(items: Sortable[]): GroupItem[] {
 }
 
 /** 待处理组里内核各种项的先后；插件的发现排在最后（输出 16）。 */
-export const PENDING_GROUP_ORDER = {"check-mismatch": 0, "cannot-apply": 1, held: 2, "chapter-deleted": 3, "line-out-of-bounds": 4, "line-missing": 4, "line-planned": 4, "time-conflict": 5, "time-invalid": 5, "time-placement-mismatch": 5, "fork-time-mismatch": 5, finding: 6} as const;
+export const PENDING_GROUP_ORDER = {"check-mismatch": 0, "cannot-apply": 1, held: 2, "point-lost": 3, "line-out-of-bounds": 4, "line-missing": 4, "line-planned": 4, "time-conflict": 5, "time-invalid": 5, "time-placement-mismatch": 5, "fork-time-mismatch": 5, finding: 6} as const;
 /** 提示组里的先后：讲述失联、原句重复、标注与 Component 的版本与类型不在、插件的诊断。 */
 export const HINT_GROUP_ORDER = {"telling-lost": 0, "duplicate-quote": 1, mark: 2, "binder-line-planned": 3, "binder-line-ended": 3, "telling-line-mismatch": 4, finding: 5} as const;
 
 /** 内核自己的待处理项的排序位置与排序 id（输出 16：核对点取比较时点，按根因合并的取最早那条的安放）。 */
 export function sortableCanonItem(world: World, item: PendingItem | TimePendingItem | LinePendingItem): Sortable {
-    const order = world.options.order;
-    const changeAt = (id: string) => world.data.changes.get(id)?.at;
     let position: SortPosition = null;
     let sortId = "";
     if (item.kind === "check-mismatch") {
         const check = world.data.checks.get(item.check);
-        // 比较时点（model.md 输出 11）：挂靠的变更套上了取它的安放，否则回到核对点自己的安放。
-        const anchorApplied = check?.anchor !== undefined && world.line(check.place.line ?? MAIN_LINE)?.engine.detail(check.anchor.change)?.applied === true;
-        position = placementPosition(order, anchorApplied ? changeAt(check.anchor!.change) : check?.place);
+        // 比较时点（model.md 输出 11）：挂靠的变更套上了取它的先后，否则回到核对点的点。
+        const anchorApplied = check?.anchor !== undefined && world.line(recordLine(world.data, check.id) ?? MAIN_LINE)?.engine.detail(check.anchor.change)?.applied === true;
+        position = anchorApplied ? changePosition(world, check!.anchor!.change) : checkPosition(world, item.check);
         sortId = item.check;
     } else if (item.kind === "cannot-apply") {
-        position = item.changes.map((id) => placementPosition(order, changeAt(id))).reduce<SortPosition>((earliest, next) => (comparePositions(next, earliest) < 0 ? next : earliest), null);
+        position = earliest(item.changes.map((id) => changePosition(world, id)));
         sortId = item.root;
     } else if (item.kind === "held") {
-        position = placementPosition(order, changeAt(item.change));
+        position = changePosition(world, item.change);
         sortId = item.change;
     } else if (item.kind === "time-conflict" || item.kind === "time-invalid" || item.kind === "time-placement-mismatch" || item.kind === "fork-time-mismatch") {
         // 涉及几件事的取其中最早的安放（输出 16）；排序 id 是项的键。
-        position = timeItemChanges(item).map((id) => placementPosition(order, changeAt(id))).reduce<SortPosition>((earliest, next) => (comparePositions(next, earliest) < 0 ? next : earliest), null);
+        position = earliest(timeItemChanges(item).map((id) => changePosition(world, id)));
         sortId = timeItemKey(item);
     } else if (item.kind === "line-out-of-bounds" || item.kind === "line-planned") {
         // 世界线的几种排在记录的安放上；“线不存在”的没有排序位置（model.md 输出 16）。
-        position = placementPosition(order, item.ref.kind === "change" ? changeAt(item.ref.id) : world.data.checks.get(item.ref.id)?.place);
+        position = item.ref.kind === "change" ? changePosition(world, item.ref.id) : checkPosition(world, item.ref.id);
         sortId = item.ref.id;
     } else {
+        // 点落空的项没有排序位置（输出 45）。
         sortId = item.ref.id;
     }
     return {position, kindOrder: PENDING_GROUP_ORDER[item.kind], sortId, item: {kind: "canon", item}};
@@ -155,7 +168,7 @@ export function canonHints(world: World, locator: TellingLocator): Sortable[] {
     const order = world.options.order;
     const marks = world.options.marks ?? EMPTY_MARK_REGISTRY;
     const found: Sortable[] = [];
-    const ownerPlacement = (owner: ObjectRef): Placement | undefined => (owner.kind === "change" ? world.data.changes.get(owner.id)?.at : owner.kind === "check" ? world.data.checks.get(owner.id)?.place : undefined);
+    const ownerPosition = (owner: ObjectRef): SortPosition => (owner.kind === "change" ? changePosition(world, owner.id) : owner.kind === "check" ? checkPosition(world, owner.id) : null);
     const tellingPositions = new Map<string, SortPosition>();
     const lineTableOf = lineTable(world.data, order);
     const chapterLines = world.options.chapterLines;
@@ -168,15 +181,15 @@ export function canonHints(world: World, locator: TellingLocator): Sortable[] {
     const visitTellings = (owner: ObjectRef, tellings: readonly Telling[]) => {
         for (const telling of tellings) {
             const located = locator.locate(telling);
-            const position = located.kind === "found" ? occurrencePosition(order, located.occurrence) : placementPosition(order, ownerPlacement(owner));
+            const position = located.kind === "found" ? occurrencePosition(order, located.occurrence) : ownerPosition(owner);
             tellingPositions.set(`${owner.kind}:${owner.id}:${telling.id}`, position);
             if (located.kind === "lost") found.push({position, kindOrder: HINT_GROUP_ORDER["telling-lost"], sortId: telling.id, item: {kind: "hint", hint: {code: "telling-lost", telling: telling.id, owner, reason: located.reason}}});
             if (located.kind === "found" && located.count > 1 && telling.nth === undefined) found.push({position, kindOrder: HINT_GROUP_ORDER["duplicate-quote"], sortId: telling.id, item: {kind: "hint", hint: {code: "duplicate-quote", telling: telling.id, owner, count: located.count}}});
             // 生效的正文讲述，所在的段讲的线既不是这条记录所在的线、也看不到它（输出 13）。
             if (located.kind === "found" && chapterLines !== undefined && chapterLines.size > 0 && (owner.kind === "check" || (owner.kind === "change" && world.data.changes.get(owner.id)?.status === "active"))) {
                 const told = lineOfParagraph(located.occurrence.chapter, located.occurrence.paragraph);
-                const placement = ownerPlacement(owner);
-                if (placement !== undefined && told !== lineOf(placement) && !lineTableOf.visible(told, owner.id)) found.push({position, kindOrder: HINT_GROUP_ORDER["telling-line-mismatch"], sortId: telling.id, item: {kind: "hint", hint: {code: "telling-line-mismatch", telling: telling.id, owner, line: told}}});
+                const ownerLine = recordLine(world.data, owner.id);
+                if (ownerLine !== undefined && told !== ownerLine && !lineTableOf.visible(told, owner.id)) found.push({position, kindOrder: HINT_GROUP_ORDER["telling-line-mismatch"], sortId: telling.id, item: {kind: "hint", hint: {code: "telling-line-mismatch", telling: telling.id, owner, line: told}}});
             }
         }
     };
@@ -191,11 +204,16 @@ export function canonHints(world: World, locator: TellingLocator): Sortable[] {
         for (const segment of segments) {
             const entry = lineTableOf.lines.get(segment.line);
             if (entry === undefined) continue;
-            const position: SortPosition = [1, index, 1, segment.from, 0];
+            const position: SortPosition = {layer: 1, chapter: index, paragraph: segment.from, offset: 0};
             if (!entry.exists.actual && entry.exists.planned) found.push({position, kindOrder: HINT_GROUP_ORDER["binder-line-planned"], sortId: `${chapter}:${String(segment.from)}`, item: {kind: "hint", hint: {code: "binder-line-planned", chapter, from: segment.from, line: segment.line}}});
             const {end, endAt} = entry.fork.fork;
-            const last = endAt === undefined ? undefined : world.data.changes.get(endAt)?.at ?? world.data.checks.get(endAt)?.place;
-            const lastIndex = last?.kind === "chapter" ? order.index(last.chapter) : undefined;
+            // 结束点所在的章：它的讲述所在章里最靠前的那一章。
+            const endTold = endAt === undefined ? [] : world.data.changes.get(endAt)?.told ?? (world.data.checks.has(endAt) ? [world.data.checks.get(endAt)!.told] : []);
+            const endChapters = endTold.flatMap((telling) => {
+                const at = telling.chapter === undefined ? undefined : order.index(telling.chapter);
+                return at === undefined ? [] : [at];
+            });
+            const lastIndex = endChapters.length === 0 ? undefined : Math.min(...endChapters);
             if ((end === "return" || end === "stop") && lastIndex !== undefined && index > lastIndex) found.push({position, kindOrder: HINT_GROUP_ORDER["binder-line-ended"], sortId: `${chapter}:${String(segment.from)}`, item: {kind: "hint", hint: {code: "binder-line-ended", chapter, from: segment.from, line: segment.line}}});
         }
     }
@@ -205,7 +223,7 @@ export function canonHints(world: World, locator: TellingLocator): Sortable[] {
         for (const object of objects) {
             const owner: ObjectRef = {kind, id: object.id};
             for (const location of marksIn(kind, object)) {
-                const position = location.telling === undefined ? placementPosition(order, ownerPlacement(owner)) : (tellingPositions.get(`${kind}:${object.id}:${location.telling}`) ?? null);
+                const position = location.telling === undefined ? ownerPosition(owner) : (tellingPositions.get(`${kind}:${object.id}:${location.telling}`) ?? null);
                 for (const [index, mark] of location.marks.entries()) {
                     const code = markStatus(marks, mark);
                     if (code !== null) found.push({position, kindOrder: HINT_GROUP_ORDER.mark, sortId: object.id, item: {kind: "hint", hint: {code, owner, path: `${location.path}[${String(index)}]`, kind: mark.kind}}});

@@ -1,6 +1,7 @@
 /**
- * 待处理的排序（docs/specs/canon/model.md 输出 16），两种引擎共用：先按排序位置（前史在前，再按章序与排序键），没有排序位置
- * 的排在最后；同一位置按种类，再按项的排序 id。世界线、时间与插件诊断的种类随各自的能力加进来。
+ * 待处理的排序（docs/specs/canon/model.md 输出 16），两种引擎共用：先按排序位置（带先后的按先后键；“某一拍之前”与“之后”在先后
+ * 相同时之前的在前、那一拍本身居中），没有排序位置的排在最后；同一位置按种类，再按项的排序 id。带讲述发生点的项（章序、段、偏移）
+ * 在服务层排在带先后的项之后。世界线、时间与插件诊断的种类随各自的能力加进来。
  */
 
 import {compareIds} from "../core/ids";
@@ -8,7 +9,7 @@ import {compareRanks, type Rank} from "../core/position";
 import type {PendingItem} from "./types";
 
 /** 同一位置上各种待处理的先后。 */
-export const PENDING_KIND_ORDER: Readonly<Record<PendingItem["kind"], number>> = {"check-mismatch": 0, "cannot-apply": 1, held: 2, "chapter-deleted": 3};
+export const PENDING_KIND_ORDER: Readonly<Record<PendingItem["kind"], number>> = {"check-mismatch": 0, "cannot-apply": 1, held: 2, "point-lost": 3};
 
 export interface RankedPending {
     readonly rank: Rank | null;

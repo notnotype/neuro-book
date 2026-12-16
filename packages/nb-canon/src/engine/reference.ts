@@ -3,11 +3,10 @@
  * 参照答案，所以写法以“照 Spec 逐条”为准，不考虑速度；增量引擎对同一输入的每个回答都必须与它逐字相同。
  *
  * 几个先后上的约定：
- * - 一条变更套没套上只取决于它之前的状态（输出 7），所以“实际模式整本折叠一次”得到的结果就是每条变更的结果；
- *   计划进展与按计划模式都按这份结果判定（输出 13）。
- * - 精确档的核对点不改状态，只比较：比较时点是挂靠的变更（套上了时）的前后，否则是 `place`（输出 11）；
- *   语义档的核对点是起点，作为事件按 `place` 进折叠（输出 9）。
- * - 安放在已写章节（这一章有生效的已写变更）上的计划，按计划模式从下一章开头起才算“之前”（输出 5）。
+ * - 一条变更套没套上只取决于它之前的状态（输出 7），所以“实际模式整本折叠一次”得到的结果就是每条变更的结果。
+ * - 精确档的核对点不改状态，只比较：比较时点是挂靠的变更（套上了时）的前后，否则是 `place` 这个点（输出 11、45）；
+ *   语义档的核对点是起点，作为事件按 `place` 进折叠（输出 9）。点落空的核对点不比较。
+ * - 实际模式的事件是定了、已记账、生效、有先后的变更；按计划模式是定了、生效、有先后的变更（输出 40）。
  */
 
 import type {ComponentRegistry} from "../components/registry";
@@ -15,20 +14,22 @@ import {semanticText} from "../components/values";
 import {addressKey, addressesOverlap, fieldPath, parsePath} from "../core/address";
 import {compareIds} from "../core/ids";
 import {ENABLE_FIELD} from "../core/identifiers";
-import {compareRanks, compareTie, placementRank, positionRank, rankBefore, type OrderTie, type Rank} from "../core/position";
-import type {Address, Check, Entry, FieldDeclaration, ReadPosition, StoryChange} from "../core/schema";
+import {compareRanks, rankBefore, type Rank} from "../core/position";
+import type {Address, Check, Entry, FieldDeclaration, StoryChange} from "../core/schema";
 import {applyChange, incompleteAt, initialFoldState, isCarry, namespaceFields, replayAnchor, type ChangeResult, type FoldState} from "../model/apply";
 import {buildEntryView, carrySlotOf, readEntryAddress, type EntryFold} from "./views";
 import {sortPending, type RankedPending} from "./pending";
-import type {ChangeOutcome, Engine, EngineInputs, EntryView, Mode, OriginsPage, OriginStep, PendingItem, PlanProgress, TouchedBy} from "./types";
+import {checkPlace, countsAsTold, stepAt, createResolver, eventRank, involvedEntries, isLost, isMember, lostPointItems, pointOf} from "./events";
+import type {At, ChangeOutcome, Engine, EngineInputs, EntryView, Mode, OriginsPage, OriginStep, PendingItem, PositionFailure, TouchedBy} from "./types";
 
 type FoldEvent =
-    | {readonly kind: "change"; readonly rank: Rank; readonly tie: OrderTie; readonly change: StoryChange}
-    | {readonly kind: "anchor"; readonly rank: Rank; readonly tie: OrderTie; readonly check: Check; readonly field: FieldDeclaration};
+    | {readonly kind: "change"; readonly rank: Rank; readonly change: StoryChange}
+    | {readonly kind: "anchor"; readonly rank: Rank; readonly check: Check; readonly field: FieldDeclaration};
 
 interface Point {
     readonly rank: Rank;
-    readonly tie: OrderTie;
+    /** 同一个先后上的点里的次序：核对点的 id（事件没有）。 */
+    readonly tie: string;
     /** 为真时比较点在这个事件之后（含它），否则在它之前。 */
     readonly inclusive: boolean;
 }
@@ -53,29 +54,32 @@ export function originsPageOf(steps: readonly OriginStep[], offset: number, limi
 }
 
 export function createReferenceEngine(inputs: EngineInputs): Engine {
-    const {world, order, registry} = inputs;
+    const {world, registry} = inputs;
     const context = {registry, entry: (id: string) => world.entries.get(id)};
-    const tieOf = (id: string): OrderTie => ({version: world.createdAt.get(id) ?? 0, id});
-    const compareEvents = (a: {rank: Rank; tie: OrderTie}, b: {rank: Rank; tie: OrderTie}) => compareRanks(a.rank, b.rank) || compareTie(a.tie, b.tie);
+    const {resolve} = createResolver(inputs);
+    /** 同一个先后上的点里，先比位置，再比核对点的 id。 */
+    const comparePoints = (a: {rank: Rank; tie: string}, b: {rank: Rank; tie: string}) => compareRanks(a.rank, b.rank) || compareIds(a.tie, b.tie);
+    const compareEvents = (a: {rank: Rank}, b: {rank: Rank}) => compareRanks(a.rank, b.rank);
 
-    const writtenChapters = new Set<string>();
-    for (const change of world.changes.values()) {
-        if (change.kind === "written" && change.status === "active" && change.at.kind === "chapter" && order.has(change.at.chapter)) writtenChapters.add(change.at.chapter);
+    /** 这个模式的事件：成员里有先后的变更，加语义档的核对点（作为起点，点落空的没有），按全序排好。 */
+    function eventsOf(mode: Mode): FoldEvent[] {
+        const events: FoldEvent[] = [];
+        for (const change of world.changes.values()) {
+            if (!isMember(change, mode)) continue;
+            const rank = eventRank(world, change);
+            if (rank !== null) events.push({kind: "change", rank, change});
+        }
+        for (const check of world.checks.values()) {
+            const field = fieldOf(registry, world.entries.get(check.at.entry), check.at);
+            if (field?.precision !== "semantic") continue;
+            const place = checkPlace(world, check);
+            if (!isLost(place)) events.push({kind: "anchor", rank: [place[0], place[1], place[2], check.id], check, field});
+        }
+        return events.sort(compareEvents);
     }
-
-    const actualEvents: FoldEvent[] = [];
-    for (const change of world.changes.values()) {
-        if (change.kind !== "written" || change.status !== "active") continue;
-        const rank = placementRank(order, change.at);
-        if (rank !== null) actualEvents.push({kind: "change", rank, tie: tieOf(change.id), change});
-    }
-    for (const check of world.checks.values()) {
-        const field = fieldOf(registry, world.entries.get(check.at.entry), check.at);
-        if (field?.precision !== "semantic") continue;
-        const rank = placementRank(order, check.place);
-        if (rank !== null) actualEvents.push({kind: "anchor", rank, tie: tieOf(check.id), check, field});
-    }
-    actualEvents.sort(compareEvents);
+    const actualEvents = eventsOf("actual");
+    const plannedEvents = eventsOf("planned");
+    const eventsFor = (mode: Mode): readonly FoldEvent[] => (mode === "actual" ? actualEvents : plannedEvents);
 
     let outcomes: Map<string, ChangeResult> | undefined;
     const allOutcomes = (): Map<string, ChangeResult> => {
@@ -103,15 +107,15 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
         if (check.anchor !== undefined) {
             const anchor = changeEvent(check.anchor.change);
             if (anchor !== undefined && allOutcomes().get(check.anchor.change)?.applied === true) {
-                return {check, point: {rank: anchor.rank, tie: anchor.tie, inclusive: check.anchor.side === "after"}};
+                return {check, point: {rank: anchor.rank, tie: "", inclusive: check.anchor.side === "after"}};
             }
         }
-        const rank = placementRank(order, check.place);
-        return rank === null ? null : {check, point: {rank, tie: tieOf(check.id), inclusive: false}};
+        const place = checkPlace(world, check);
+        return isLost(place) ? null : {check, point: {rank: place, tie: check.id, inclusive: false}};
     }
 
     const beforePoint = (point: Point) => (event: FoldEvent) => {
-        const compared = compareEvents(event, point);
+        const compared = compareRanks(event.rank, point.rank);
         return point.inclusive ? compared <= 0 : compared < 0;
     };
 
@@ -126,11 +130,11 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
             const point = checkPoint(check);
             if (point !== null) points.push(point);
         }
-        return points.sort((a, b) => compareEvents(a.point, b.point));
+        return points.sort((a, b) => comparePoints(a.point, b.point));
     }
 
     type CheckResult = {readonly point: CheckPoint; readonly computed: unknown; readonly result: "ok" | "mismatch" | "skipped"};
-    /** 核对点在给定的事件序列（实际模式的，或按计划模式加了计划的）上比较。 */
+    /** 核对点在给定的事件序列（实际模式的，或按计划模式的）上比较。 */
     function evaluate(point: CheckPoint, events: readonly FoldEvent[] = actualEvents): CheckResult {
         const state = fold(events, beforePoint(point.point));
         const computed = readAddress(state, point.check.at);
@@ -138,54 +142,9 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
         return {point, computed, result: computed === point.check.value ? "ok" : "mismatch"};
     }
 
-    /** 安放在已写章节上的计划，按计划模式从下一章开头起算（输出 5）。 */
-    function planRank(plan: StoryChange): Rank | null {
-        const rank = placementRank(order, plan.at);
-        if (rank === null || plan.at.kind !== "chapter" || !writtenChapters.has(plan.at.chapter)) return rank;
-        // 同一章的计划保留键：先后不随这一章有没有已写变更翻转。
-        return [1, rank[1] + 0.5, rank[2]];
-    }
-
-    function progressAt(plan: StoryChange, positionRankValue: Rank): PlanProgress {
-        if (plan.status === "undone") return "cancelled";
-        for (const other of world.changes.values()) {
-            if (other.kind === "plan" && other.status === "active" && other.links.some((link) => link.kind === "replaces" && link.plan === plan.id)) return "replaced";
-        }
-        for (const other of world.changes.values()) {
-            if (other.kind !== "written" || other.status !== "active") continue;
-            if (!other.links.some((link) => link.kind === "fulfills" && link.plan === plan.id)) continue;
-            const rank = placementRank(order, other.at);
-            if (rank !== null && rankBefore(rank, positionRankValue) && allOutcomes().get(other.id)?.applied === true) return "fulfilled";
-        }
-        return "unfulfilled";
-    }
-
-    /** 按计划模式在这个位置计入的计划（输出 5），连同它们在先后里的位置。 */
-    function includedPlans(positionRankValue: Rank): Array<Extract<FoldEvent, {kind: "change"}>> {
-        const included: Array<Extract<FoldEvent, {kind: "change"}>> = [];
-        for (const plan of world.changes.values()) {
-            if (plan.kind !== "plan" || plan.status !== "active") continue;
-            const rank = planRank(plan);
-            if (rank === null || !rankBefore(rank, positionRankValue)) continue;
-            if (progressAt(plan, positionRankValue) !== "unfulfilled") continue;
-            const split = plan.links.find((link) => link.kind === "splitFrom");
-            if (split !== undefined && split.kind === "splitFrom") {
-                const by = world.changes.get(split.by);
-                if (by === undefined || by.status !== "active" || allOutcomes().get(split.by)?.applied !== true) continue;
-            }
-            included.push({kind: "change", rank, tie: tieOf(plan.id), change: plan});
-        }
-        return included.sort(compareEvents);
-    }
-
-    function eventsFor(mode: Mode, positionRankValue: Rank): FoldEvent[] {
-        if (mode === "actual") return actualEvents;
-        return [...actualEvents, ...includedPlans(positionRankValue)].sort(compareEvents);
-    }
-
     function view(entry: Entry, state: FoldState, positionRankValue: Rank, checks: readonly CheckResult[]): EntryView {
         return buildEntryView(entry, entryFold(state, entry.id), positionRankValue, {
-            order,
+            pointRank: (point) => pointOf(world, point),
             registry,
             reductions: inputs.reductions,
             textSays: (at) => latestMismatch(checks, at),
@@ -205,15 +164,15 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
         return latest?.result === "mismatch" ? latest.point.check.value : undefined;
     }
 
-    function upcomingNamespace(entryId: string, namespace: string, positionRankValue: Rank): {from: StoryChange["at"]; fields: Record<string, unknown>} | null {
+    function upcomingNamespace(entryId: string, namespace: string, positionRankValue: Rank): {from: {change: string; key: string; line?: string}; fields: Record<string, unknown>} | null {
         for (const event of actualEvents) {
             if (event.kind !== "change" || rankBefore(event.rank, positionRankValue)) continue;
             const enables = event.change.patches.some((patch) => patch.at.entry === entryId && patch.at.path === `${namespace}.${ENABLE_FIELD}` && patch.value === true);
             if (!enables || allOutcomes().get(event.change.id)?.applied !== true) continue;
-            const state = fold(actualEvents, beforePoint({rank: event.rank, tie: event.tie, inclusive: true}));
+            const state = fold(actualEvents, beforePoint({rank: event.rank, tie: "", inclusive: true}));
             const data = state.entries.get(entryId)?.data[namespace];
             if (data === undefined) return null;
-            return {from: event.change.at, fields: structuredClone(data.fields)};
+            return {from: {change: event.change.id, key: event.change.at!, ...(event.change.line === undefined ? {} : {line: event.change.line})}, fields: structuredClone(data.fields)};
         }
         return null;
     }
@@ -226,13 +185,13 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
         const at = result.point.check.at;
         const before = beforePoint(result.point.point);
         const previous = exactChecks()
-            .filter((other) => other.check.id !== result.point.check.id && other.check.at.entry === at.entry && other.check.at.path === at.path && compareEvents(other.point, result.point.point) < 0)
+            .filter((other) => other.check.id !== result.point.check.id && other.check.at.entry === at.entry && other.check.at.path === at.path && comparePoints(other.point, result.point.point) < 0)
             .map((other) => evaluate(other, events))
             .filter((other) => other.result !== "skipped")
             .at(-1);
         // 起点是上一个比较过的核对点时，按它的比较时点排除它之前的记录（挂在某条变更之后的核对点，那条变更也在它之前）；
         // 起点是最后一次赋值时，那条赋值本身在区间里。
-        let start: {rank: Rank; tie: OrderTie} | null = previous === undefined ? null : previous.point.point;
+        let start: {rank: Rank} | null = previous === undefined ? null : previous.point.point;
         let startExcluded = previous !== undefined && previous.point.point.inclusive;
         for (const event of events) {
             if (!before(event)) break;
@@ -257,15 +216,11 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
         return list.sort((a, b) => Number(b.estimate) - Number(a.estimate)).map((item) => item.id);
     }
 
-    function resolve(position: ReadPosition): Rank | "chapter-not-found" {
-        return positionRank(order, position) ?? "chapter-not-found";
-    }
-
     /** 一个地址到某一刻为止的来历：`include` 按全序给出这一刻之前（含）的事件，`checks` 是这一刻之前的精确档核对点。 */
     function originsUpTo(at: Address, events: readonly FoldEvent[], include: (event: FoldEvent) => boolean, checks: readonly CheckResult[]): readonly OriginStep[] {
         const entry = world.entries.get(at.entry);
         if (entry === undefined) return [];
-        type Keyed = {rank: Rank; tie: OrderTie; step: OriginStep};
+        type Keyed = {rank: Rank; tie: string; step: OriginStep};
         const steps: Keyed[] = [];
         const state = initialFoldState(world.entries.values());
         const initValue = readAddress(state, at);
@@ -276,7 +231,7 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
             if (event.kind === "anchor") {
                 applyAnchor(state, event.check, event.field);
                 if (state.entries.has(at.entry) && event.check.at.entry === at.entry && event.check.at.path === at.path) {
-                    steps.push({rank: event.rank, tie: event.tie, step: {kind: "check", check: event.check.id, written: event.check.value, result: "anchor"}});
+                    steps.push({rank: event.rank, tie: "", step: {kind: "check", check: event.check.id, written: event.check.value, result: "anchor", point: event.check.place}});
                 }
                 continue;
             }
@@ -285,14 +240,14 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
             const value = readAddress(state, at);
             for (const patch of event.change.patches) {
                 if (!addressesOverlap(patch.at, at)) continue;
-                steps.push({rank: event.rank, tie: event.tie, step: {kind: "patch", change: event.change.id, op: patch.op, result: structuredClone(value), ...(patch.basis === undefined ? {} : {basis: patch.basis})}});
+                steps.push({rank: event.rank, tie: "", step: {kind: "patch", change: event.change.id, op: patch.op, result: structuredClone(value), ...(patch.basis === undefined ? {} : {basis: patch.basis}), ...stepAt(event.change)}});
             }
         }
         for (const result of checks) {
             if (result.point.check.at.entry !== at.entry || result.point.check.at.path !== at.path) continue;
-            steps.push({rank: result.point.point.rank, tie: result.point.point.tie, step: {kind: "check", check: result.point.check.id, written: result.point.check.value, result: result.result}});
+            steps.push({rank: result.point.point.rank, tie: result.point.point.tie, step: {kind: "check", check: result.point.check.id, written: result.point.check.value, result: result.result, point: result.point.check.place}});
         }
-        steps.sort(compareEvents);
+        steps.sort(comparePoints);
         const ordered = [initStep, ...steps.map((item) => item.step)];
         const field = fieldOf(registry, entry, at);
         if (field?.precision === "semantic") {
@@ -309,45 +264,51 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
         return ordered;
     }
 
+    const rankOfChange = (id: string): Rank | null => {
+        const change = world.changes.get(id);
+        return change === undefined ? null : eventRank(world, change);
+    };
+
     return {
+        resolve,
+
         slotAfter(id, at) {
-            const change = world.changes.get(id);
-            const rank = change === undefined ? null : placementRank(order, change.at);
+            const rank = rankOfChange(id);
             if (rank === null) return null;
-            const state = fold(actualEvents, beforePoint({rank, tie: tieOf(id), inclusive: true}));
+            const state = fold(actualEvents, beforePoint({rank, tie: "", inclusive: true}));
             return carrySlotOf(entryFold(state, at.entry), at);
         },
 
         entry(id, position, mode) {
             const rank = resolve(position);
-            if (rank === "chapter-not-found") return rank;
+            if (typeof rank === "string") return rank;
             const entry = world.entries.get(id);
             if (entry === undefined) return null;
-            const state = fold(eventsFor(mode, rank), (event) => rankBefore(event.rank, rank));
+            const state = fold(eventsFor(mode), (event) => rankBefore(event.rank, rank));
             return view(entry, state, rank, checksBefore(rank));
         },
 
         origins(at, position, mode) {
             const rank = resolve(position);
-            if (rank === "chapter-not-found") return rank;
-            return originsUpTo(at, eventsFor(mode, rank), (event) => rankBefore(event.rank, rank), checksBefore(rank));
+            if (typeof rank === "string") return rank;
+            return originsUpTo(at, eventsFor(mode), (event) => rankBefore(event.rank, rank), checksBefore(rank));
         },
 
         originsPage(at, position, mode, offset, limit) {
             const rank = resolve(position);
-            if (rank === "chapter-not-found") return rank;
-            return originsPageOf(originsUpTo(at, eventsFor(mode, rank), (event) => rankBefore(event.rank, rank), checksBefore(rank)), offset, limit);
+            if (typeof rank === "string") return rank;
+            return originsPageOf(originsUpTo(at, eventsFor(mode), (event) => rankBefore(event.rank, rank), checksBefore(rank)), offset, limit);
         },
 
         lastTouched(id, position, mode) {
             const rank = resolve(position);
-            if (rank === "chapter-not-found") return rank;
+            if (typeof rank === "string") return rank;
             const touched: Record<string, TouchedBy> = {};
             const entry = world.entries.get(id);
             if (entry === undefined || entry.deleted === true) return touched;
             const state = initialFoldState(world.entries.values());
             // 从头按先后套一遍：后面的一步盖掉前面的。
-            for (const event of eventsFor(mode, rank)) {
+            for (const event of eventsFor(mode)) {
                 if (!rankBefore(event.rank, rank)) break;
                 if (event.kind === "anchor") {
                     applyAnchor(state, event.check, event.field);
@@ -365,11 +326,10 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
         },
 
         originsAfter(change, at) {
-            const placed = world.changes.get(change);
-            const rank = placed === undefined ? null : placementRank(order, placed.at);
+            const rank = rankOfChange(change);
             if (rank === null) return null;
-            const point = {rank, tie: tieOf(change), inclusive: true};
-            return originsUpTo(at, actualEvents, beforePoint(point), exactChecks().filter((item) => compareEvents(item.point, point) <= 0).map((item) => evaluate(item, actualEvents)));
+            const point = {rank, tie: "", inclusive: true};
+            return originsUpTo(at, actualEvents, beforePoint(point), exactChecks().filter((item) => comparePoints(item.point, point) <= 0).map((item) => evaluate(item, actualEvents)));
         },
 
         outcome(id): ChangeOutcome | undefined {
@@ -378,32 +338,17 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
             return result.applied ? {applied: true} : {applied: false, reason: result.reason, failedPatch: result.failedPatch};
         },
 
-        progress(planId, position) {
-            const rank = resolve(position);
-            if (rank === "chapter-not-found") return rank;
-            const plan = world.changes.get(planId);
-            return plan === undefined || plan.kind !== "plan" ? "unfulfilled" : progressAt(plan, rank);
-        },
-
         eventKey(changeId, mode) {
             const change = world.changes.get(changeId);
-            if (change === undefined || change.status !== "active") return null;
-            if (change.kind === "plan" && mode !== "planned") return null;
-            const rank = change.kind === "plan" ? planRank(change) : placementRank(order, change.at);
-            return rank === null ? null : {rank, tie: tieOf(change.id)};
-        },
-
-        plannedAt(position) {
-            const rank = resolve(position);
-            if (rank === "chapter-not-found") return rank;
-            return includedPlans(rank).map((event) => event.change.id);
+            if (change === undefined || !isMember(change, mode)) return null;
+            return eventRank(world, change);
         },
 
         pending(position, mode = "actual") {
             const rank = resolve(position);
-            if (rank === "chapter-not-found") return rank;
-            // 按计划模式：核对点、套不上与嫌疑区间都在加了计划的事件序列上算（输出 16）。
-            const events = eventsFor(mode, rank);
+            if (typeof rank === "string") return rank;
+            // 按计划模式：核对点、套不上与嫌疑区间都在包含没记账成员的事件序列上算（输出 16）。
+            const events = eventsFor(mode);
             const outcomes = mode === "actual" ? allOutcomes() : new Map<string, ChangeResult>();
             if (mode !== "actual") fold(events, () => true, outcomes);
             const items: RankedPending[] = [];
@@ -420,32 +365,19 @@ export function createReferenceEngine(inputs: EngineInputs): Engine {
                 items.push({rank: event.rank, id: event.change.id, item: {kind: "cannot-apply", root: event.change.id, changes: [event.change.id]}});
             }
             for (const change of world.changes.values()) {
-                if (change.status === "held") items.push({rank: placementRank(order, change.at), id: change.id, item: {kind: "held", change: change.id, reason: change.held?.reason ?? "unsure"}});
-                if (change.status !== "undone" && change.at.kind === "chapter" && !order.has(change.at.chapter)) {
-                    items.push({rank: null, id: change.id, item: {kind: "chapter-deleted", ref: {kind: "change", id: change.id}}});
-                }
+                if (change.status === "held") items.push({rank: eventRank(world, change), id: change.id, item: {kind: "held", change: change.id, reason: change.held?.reason ?? "unsure"}});
             }
-            for (const check of world.checks.values()) {
-                if (check.place.kind === "chapter" && !order.has(check.place.chapter)) items.push({rank: null, id: check.id, item: {kind: "chapter-deleted", ref: {kind: "check", id: check.id}}});
-            }
+            items.push(...lostPointItems(world));
             return sortPending(items);
         },
 
         chapterEntries(chapter, mode = "actual") {
             const ids = new Set<string>();
             for (const change of world.changes.values()) {
-                // 按计划模式再收计划：同一条线的视图里只有这条线看得到的记录，计划是否生效（不是已撤销）看 `status`。
-                const counted = change.kind === "written" || (mode === "planned" && change.kind === "plan");
-                if (!counted || change.status !== "active" || change.at.kind !== "chapter" || change.at.chapter !== chapter) continue;
-                for (const id of change.involves) ids.add(id);
-                for (const member of change.cast ?? []) for (const id of [member.who, member.as]) if (id !== undefined) ids.add(id);
-                for (const patch of change.patches) if (!isCarry(patch)) ids.add(patch.at.entry);
+                if (!isMember(change, mode) || !change.told.some((telling) => telling.chapter === chapter && countsAsTold(telling))) continue;
+                for (const id of involvedEntries(change)) ids.add(id);
             }
-            for (const point of exactChecks()) {
-                const rank = point.point.rank;
-                const index = order.index(chapter);
-                if (index !== undefined && rank[0] === 1 && rank[1] === index) ids.add(point.check.at.entry);
-            }
+            for (const check of world.checks.values()) if (check.told.chapter === chapter) ids.add(check.at.entry);
             return [...ids].sort(compareIds);
         },
     };

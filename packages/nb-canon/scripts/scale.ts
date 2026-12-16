@@ -2,20 +2,23 @@
  * nb-canon 纯计算部分的规模测量（docs/specs/canon/project.md 输出 14 的形状；t29 计划“第 3 片起每片重跑”）。
  *
  * 只量引擎：不读日志、不写盘、不经远程调用。完整路径（真实的锁与分段日志、项目进程里的世界服务）由 canon 插件的
- * 规模脚本量（第 8 片）。形状：每章 5 个计划（4 个本章兑现、1 个不兑现）、15 条已写变更（两个常出场条目之间的
- * 转账与描述）、2 个核对点，每两章一个新条目，开局 20 个条目。第二组形状（`--planned-spread`）让计划在之后
- * 1 到 5 章里随机兑现，按计划模式在随机位置读，量“计入的计划随位置变”的代价。
+ * 规模脚本量。形状（第二版剧情变更，project.md 输出 14）：每章 20 拍：15 拍定了、已记账、有正文讲述，5 拍定了、没记账、
+ * 只有细纲讲述（两个常出场条目之间的转账与描述）；每章 2 个核对点，每两章一个新条目，开局 20 个条目。拍的先后键由
+ * `keysBetween` 一次生成（全书单调），讲述的章里第几显式给。造好后先打印每类的数量，对不上就停，再量。
  *
- * 用法（本包目录）：bun scripts/scale.ts [章数=1000] [--planned-spread]
+ * 用法（本包目录）：bun scripts/scale.ts [章数=1000]
  * 测量前看 `uptime`，负载高时多跑几次按较低的一端判断。
  */
 
 import {buildRegistry, ChapterOrder, chapterEnd, chapterStart, type Check, type Entry, type ReadPosition, type StoryChange} from "../src/index";
 import {createIncrementalEngine} from "../src/engine/incremental";
+import {keysBetween} from "../src/order/keys";
 import type {EngineInputs, WorldData} from "../src/engine/types";
 
 const chapters = Number(process.argv.find((arg) => /^\d+$/u.test(arg)) ?? 1000);
-const spread = process.argv.includes("--planned-spread");
+/** 每章的拍数与其中已记账的拍数（其余没记账、只有细纲讲述）。 */
+const BEATS = 20;
+const BOOKED = 15;
 
 const PANEL = {id: "canon.panel", label: "面板", namespace: "panel", version: 1, fields: [{id: "存款", label: "存款", kind: "number" as const, min: 0}, {id: "魔力", label: "魔力", kind: "number" as const}]};
 const PERSON = {id: "canon.person", label: "人物", namespace: "character", version: 1, fields: [{id: "样子", label: "样子", kind: "text" as const}, {id: "态度", label: "态度", kind: "text" as const, precision: "semantic" as const}]};
@@ -38,11 +41,14 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
     let entrySeq = 0;
     let changeSeq = 0;
     let checkSeq = 0;
-    const newEntry = (chapter: string | undefined) => {
+    const keys = keysBetween(null, null, chapters * BEATS);
+    if (keys === "order-exhausted") throw new Error("order-exhausted");
+    const beatId = (chapterNumber: number, beat: number) => `c${String((chapterNumber - 1) * BEATS + beat + 1)}`;
+    const newEntry = (chapterNumber: number | undefined) => {
         const id = `e${String(++entrySeq)}`;
         entries.set(id, {
             id, type: "人物", parent: null, folder: "人物", order: entrySeq,
-            ...(chapter === undefined ? {} : {appears: {kind: "chapter" as const, chapter, key: 0}}),
+            ...(chapterNumber === undefined ? {} : {appears: {kind: "before" as const, change: beatId(chapterNumber, 0)}}),
             init: {
                 name: `人物${String(entrySeq)}`, aliases: ["别名"], summary: "一句话描述",
                 text: [{id: "b1", source: "星瑕平时戴着滤镜，存款还剩 <V of=\"panel.存款\" />。"}],
@@ -57,33 +63,24 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
     };
     const hot = Array.from({length: 20}, () => newEntry(undefined)).slice(0, 5);
     const chapterIds = Array.from({length: chapters}, (_, index) => `ch${String(index + 1)}`);
-    const pendingFulfill: Array<{plan: string; at: number}> = [];
     for (let n = 1; n <= chapters; n += 1) {
         const chapter = `ch${String(n)}`;
         version += 1;
-        const plans: string[] = [];
-        for (let i = 0; i < 5; i += 1) {
+        if (n % 2 === 0) newEntry(n);
+        for (let i = 0; i < BEATS; i += 1) {
             const id = `c${String(++changeSeq)}`;
-            changes.set(id, {id, kind: "plan", text: "计划", at: {kind: "chapter", chapter, key: i * 10}, told: [], involves: [hot[i % 5]!], lines: [], links: [], patches: [{op: "add", at: {entry: hot[i % 5]!, path: "panel.魔力"}, value: -10}], status: "active", by: {kind: "author"}});
-            createdAt.set(id, version);
-            plans.push(id);
-            if (spread && i < 4) pendingFulfill.push({plan: id, at: n + 1 + Math.floor(rnd() * 5)});
-        }
-        version += 1;
-        if (n % 2 === 0) newEntry(chapter);
-        const fulfilledHere = spread ? pendingFulfill.filter((item) => item.at === n).map((item) => item.plan) : plans.slice(0, 4);
-        for (let i = 0; i < 15; i += 1) {
-            const id = `c${String(++changeSeq)}`;
+            const booked = i % 4 !== 0;
             const from = hot[i % 5]!;
             const to = hot[(i + 1) % 5]!;
             const amount = 100 + i;
-            const links = i < fulfilledHere.length ? [{kind: "fulfills" as const, plan: fulfilledHere[i]!}] : [];
+            // 没记账的拍只有细纲讲述；已记账的有正文讲述。
+            const told = [{id: `t${id}`, source: booked ? "chapter" as const : "outline" as const, chapter, order: i + 1, ...(booked ? {quote: "原句"} : {anchor: "细纲"})}];
             changes.set(id, {
-                id, kind: "written", text: "情节", at: {kind: "chapter", chapter, key: i * 10}, told: [{id: `t${id}`, source: "chapter", chapter, quote: "原句"}], involves: [from, to], lines: [], links,
+                id, text: booked ? "情节" : "计划", ...(booked ? {booked: true as const} : {}), at: keys[(n - 1) * BEATS + i]!, told, involves: [from, to],
                 patches: [
-                    {op: "add", at: {entry: from, path: "panel.存款"}, value: -amount},
-                    {op: "add", at: {entry: to, path: "panel.存款"}, value: amount},
-                    ...(i % 3 === 0 ? [{op: "note" as const, at: {entry: from, path: "character.态度"}, value: `第 ${String(n)} 章：软了一点`}] : []),
+                    {op: "add", at: {entry: from, path: booked ? "panel.存款" : "panel.魔力"}, value: booked ? -amount : -10},
+                    ...(booked ? [{op: "add" as const, at: {entry: to, path: "panel.存款"}, value: amount}] : []),
+                    ...(booked && i % 3 === 0 ? [{op: "note" as const, at: {entry: from, path: "character.态度"}, value: `第 ${String(n)} 章：软了一点`}] : []),
                 ],
                 status: "active", by: {kind: "agent", session: "记账"},
             });
@@ -91,7 +88,7 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
         }
         for (let i = 0; i < 2; i += 1) {
             const id = `k${String(++checkSeq)}`;
-            checks.set(id, {id, at: {entry: hot[0]!, path: "panel.存款"}, value: 1_000_000, told: {id: `t${id}`, source: "chapter", chapter, quote: "原句"}, place: {kind: "chapter", chapter, key: 55 + i * 100}});
+            checks.set(id, {id, at: {entry: hot[0]!, path: "panel.存款"}, value: 1_000_000, told: {id: `t${id}`, source: "chapter", chapter, quote: "原句"}, place: {kind: "after", change: beatId(n, i === 0 ? 5 : 15)}});
             createdAt.set(id, version);
         }
     }
@@ -108,6 +105,23 @@ const ms = (value: number) => value.toFixed(value < 10 ? 2 : 0);
 
 const {inputs, hot, chapterIds} = build();
 const entryIds = [...inputs.world.entries.keys()];
+
+// 造的数据先对数：每类的数量对不上就停（规模数字只在形状对的时候有意义）。
+const all = [...inputs.world.changes.values()];
+const shape = {
+    拍: all.length,
+    已记账: all.filter((change) => change.booked === true).length,
+    没记账: all.filter((change) => change.booked !== true).length,
+    正文讲述: all.flatMap((change) => change.told).filter((telling) => telling.source === "chapter").length,
+    细纲讲述: all.flatMap((change) => change.told).filter((telling) => telling.source === "outline").length,
+    核对点: inputs.world.checks.size,
+    全书最长的键: Math.max(...all.map((change) => change.at!.length)),
+};
+console.log(`形状：${Object.entries(shape).map(([name, count]) => `${name} ${String(count)}`).join("，")}`);
+const expectedShape = {拍: chapters * BEATS, 已记账: chapters * BOOKED, 没记账: chapters * (BEATS - BOOKED), 正文讲述: chapters * BOOKED, 细纲讲述: chapters * (BEATS - BOOKED), 核对点: chapters * 2};
+for (const [name, count] of Object.entries(expectedShape)) {
+    if (shape[name as keyof typeof shape] !== count) throw new Error(`造的数据对不上：${name} 应为 ${String(count)}，实际 ${String(shape[name as keyof typeof shape])}`);
+}
 let start = performance.now();
 const engine = createIncrementalEngine(inputs);
 const buildMs = performance.now() - start;
@@ -131,6 +145,7 @@ for (let i = 0; i < 50; i += 1) {
 /** 在最新一章补记 15 条变更与 2 个核对点（一次记账），只量引擎的更新。 */
 const last = chapterIds.at(-1)!;
 const publishLatest: number[] = [];
+let tailKey = [...inputs.world.changes.values()].reduce((max, change) => (change.at! > max ? change.at! : max), "");
 let current = engine;
 for (let round = 0; round < 10; round += 1) {
     const changes = new Map(current.inputs.world.changes);
@@ -138,16 +153,19 @@ for (let round = 0; round < 10; round += 1) {
     const createdAt = new Map(current.inputs.world.createdAt);
     const version = current.inputs.world.version + 1;
     const added: string[] = [];
+    const appended = keysBetween(tailKey, null, 15);
+    if (appended === "order-exhausted") throw new Error("order-exhausted");
     for (let i = 0; i < 15; i += 1) {
         const id = `n${String(round)}-${String(i)}`;
-        changes.set(id, {id, kind: "written", text: "补记", at: {kind: "chapter", chapter: last, key: 200 + i}, told: [], involves: [hot[i % 5]!], lines: [], links: [], patches: [{op: "add", at: {entry: hot[i % 5]!, path: "panel.存款"}, value: i % 2 === 0 ? -1 : 1}], status: "active", by: {kind: "agent", session: "记账"}});
+        changes.set(id, {id, text: "补记", booked: true, at: appended[i]!, told: [{id: `t${id}`, source: "chapter", chapter: last, order: 100 + round * 15 + i, quote: "原句"}], involves: [hot[i % 5]!], patches: [{op: "add", at: {entry: hot[i % 5]!, path: "panel.存款"}, value: i % 2 === 0 ? -1 : 1}], status: "active", by: {kind: "agent", session: "记账"}});
         createdAt.set(id, version);
         added.push(id);
     }
+    tailKey = appended[14]!;
     const checkIds: string[] = [];
     for (let i = 0; i < 2; i += 1) {
         const id = `nk${String(round)}-${String(i)}`;
-        checks.set(id, {id, at: {entry: hot[0]!, path: "panel.存款"}, value: 0, told: {id: `t${id}`, source: "chapter", chapter: last, quote: "原句"}, place: {kind: "chapter", chapter: last, key: 300 + i}});
+        checks.set(id, {id, at: {entry: hot[0]!, path: "panel.存款"}, value: 0, told: {id: `t${id}`, source: "chapter", chapter: last, quote: "原句"}, place: {kind: "after", change: added[i === 0 ? 5 : 14]!}});
         createdAt.set(id, version);
         checkIds.push(id);
     }
@@ -199,11 +217,11 @@ for (let i = 0; i < 10; i += 1) {
     start = performance.now();
     const steps = engine.origins({entry: hot[i % hot.length]!, path: "panel.存款"}, chapterEnd(last), "actual");
     originReads.push(performance.now() - start);
-    if (steps !== "chapter-not-found") originSteps = Math.max(originSteps, steps.length);
+    if (typeof steps !== "string") originSteps = Math.max(originSteps, steps.length);
 }
 
 console.log(
-    `${String(chapters)} 章${spread ? "（计划在之后 1 到 5 章随机兑现）" : ""}：条目 ${String(inputs.world.entries.size)}、变更 ${String(inputs.world.changes.size)}、核对点 ${String(inputs.world.checks.size)}\n` +
+    `${String(chapters)} 章：条目 ${String(inputs.world.entries.size)}、变更 ${String(inputs.world.changes.size)}、核对点 ${String(inputs.world.checks.size)}\n` +
         `  建引擎（打开时的首次计算）${ms(buildMs)} ms，重算 ${String(engine.recomputed)} 个事件；建好后回收垃圾，堆 ${heapAfterBuild.toFixed(0)} MB（含模拟世界本身）\n` +
         `  随机读一个条目（实际模式）50 次中位 ${ms(median(reads))} ms，最慢 ${ms(Math.max(...reads))} ms\n` +
         `  最新一章补记一次（15 条变更、2 个核对点）10 次中位 ${ms(median(publishLatest))} ms\n` +

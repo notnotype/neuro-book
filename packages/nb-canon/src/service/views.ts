@@ -7,9 +7,9 @@
  * 每个项目实例只在内存里留最近 500 条，实例停止时丢弃。
  */
 
-import {placementRank, positionRank, rankBefore, type ChapterOrder, type Rank} from "../core/position";
-import type {BinderNode, ObjectRef, Placement, ReadPosition, StoryChange} from "../core/schema";
-import type {ChangeOutcome, EntryView, Mode} from "../engine/types";
+import {changeRank, rankBefore, type ChapterOrder, type Rank} from "../core/position";
+import type {BinderNode, ObjectRef, ReadPosition, StoryChange} from "../core/schema";
+import type {ChangeOutcome, EntryView, Mode, PositionFailure} from "../engine/types";
 import type {AgentBlock, AuthorBlock} from "../render/render";
 import type {TimeAnswer, TimeQuery} from "../time/queries";
 import {readBy, type TellingPosition} from "../world/tellings";
@@ -79,10 +79,10 @@ export type ViewedPage<T> = ReadStamp & {readonly items: readonly T[]; readonly 
 
 /** 带视图令牌的读取（`WorldService.viewed`、项目内快照的 `viewed`）：方法表里允许带令牌的几种，越界的得到 `view-denied`。 */
 export interface ViewedReads {
-    entry(id: string, position: ReadPosition | undefined, mode?: Mode): (ReadStamp & {readonly view: EntryView | null; readonly origins?: Readonly<Record<string, unknown>>}) | "chapter-not-found" | "line-not-found" | "view-denied";
-    render(entry: string, position: ReadPosition | undefined, mode: Mode, audience: "author" | "agent", block?: string): (ReadStamp & {readonly position: ReadPosition; readonly mode: Mode; readonly blocks: readonly (AuthorBlock | AgentBlock)[]}) | null | "chapter-not-found" | "line-not-found" | "view-denied";
-    lookup(names: readonly string[], position: ReadPosition | undefined): (ReadStamp & {readonly found: Readonly<Record<string, readonly string[]>>}) | "chapter-not-found" | "line-not-found" | "view-denied";
-    presence(person: string, filter?: PresenceFilter, cursor?: string, limit?: number): (ViewedPage<{readonly change: StoryChange}> & {readonly uncast: number}) | "chapter-not-found" | "line-not-found" | "cursor-stale" | "view-denied";
+    entry(id: string, position: ReadPosition | undefined, mode?: Mode): (ReadStamp & {readonly view: EntryView | null; readonly origins?: Readonly<Record<string, unknown>>}) | PositionFailure | "line-not-found" | "view-denied";
+    render(entry: string, position: ReadPosition | undefined, mode: Mode, audience: "author" | "agent", block?: string): (ReadStamp & {readonly position: ReadPosition; readonly mode: Mode; readonly blocks: readonly (AuthorBlock | AgentBlock)[]}) | null | PositionFailure | "line-not-found" | "view-denied";
+    lookup(names: readonly string[], position: ReadPosition | undefined): (ReadStamp & {readonly found: Readonly<Record<string, readonly string[]>>}) | PositionFailure | "line-not-found" | "view-denied";
+    presence(person: string, filter?: PresenceFilter, cursor?: string, limit?: number): (ViewedPage<{readonly change: StoryChange}> & {readonly uncast: number}) | PositionFailure | "line-not-found" | "cursor-stale" | "view-denied";
     changes(filter?: ChangeFilter, cursor?: string, limit?: number): ViewedPage<{readonly change: StoryChange; readonly outcome: ChangeOutcome | null}> | "cursor-stale" | "view-denied";
     tellings(filter?: TellingFilter, cursor?: string, limit?: number): ViewedPage<TellingItem> | "cursor-stale" | "view-denied";
     /** 时间的查询（canon.time 输出 15）：网络只用上限之前安放的事；点名上限之后的事或章得到 `view-denied` 并记审计。 */
@@ -94,29 +94,40 @@ export interface ViewedReads {
     deny(method: string): "view-denied";
 }
 
-/** 上限在章序里的键；章不在序里时为 null（打开视图时就拒）。 */
-export function boundRank(order: ChapterOrder, grant: ViewGrant): Rank | null {
-    return positionRank(order, grant.until);
+/** 读取位置换算成先后上的点（读取那条线的引擎的 `resolve`）。 */
+export type ResolvePosition = (position: ReadPosition) => Rank | PositionFailure;
+
+/** 上限的先后；章不在序里或某一拍没有先后时为 null（打开视图时就拒）。 */
+export function boundRank(resolve: ResolvePosition, grant: ViewGrant): Rank | null {
+    const rank = resolve(grant.until);
+    return typeof rank === "string" ? null : rank;
 }
 
 /** 读取位置不晚于上限（读取位置是“读到这里为止”，相等就是同一处）。 */
-export function positionWithin(order: ChapterOrder, grant: ViewGrant, position: ReadPosition): boolean {
-    const bound = boundRank(order, grant);
-    const rank = positionRank(order, position);
-    if (bound === null || rank === null) return false;
+export function positionWithin(resolve: ResolvePosition, grant: ViewGrant, position: ReadPosition): boolean {
+    const bound = boundRank(resolve, grant);
+    const rank = resolve(position);
+    if (bound === null || typeof rank === "string") return false;
     return !rankBefore(bound, rank);
 }
 
-/** 安放在上限之前（未排章的不在任何视图里）。 */
-export function placementWithin(order: ChapterOrder, grant: ViewGrant, placement: Placement): boolean {
-    const bound = boundRank(order, grant);
-    const rank = placementRank(order, placement);
-    return bound !== null && rank !== null && rankBefore(rank, bound);
+/** 变更的先后在上限之前（没有先后的不在任何视图里）。 */
+export function changeWithin(resolve: ResolvePosition, grant: ViewGrant, change: Pick<StoryChange, "id" | "at">): boolean {
+    const bound = boundRank(resolve, grant);
+    return bound !== null && change.at !== undefined && rankBefore(changeRank(change.id, change.at), bound);
 }
 
-/** 上限写成讲述位置：章首、章末，或初值（那时什么都没读）。 */
+/**
+ * 上限在哪一章的哪一边。上限写成某一拍之前、之后或初值时，没有“读到哪一章”可说：按什么都没读算，讲述与章的范围都不在视图里
+ * （只放行先后上不晚于上限的变更与读取位置）。
+ */
+function boundChapter(grant: ViewGrant): {readonly chapter: string; readonly edge: "start" | "end"} | null {
+    return grant.until.kind === "chapter" ? {chapter: grant.until.chapter, edge: grant.until.edge} : null;
+}
+
+/** 上限写成讲述位置：章首、章末；初值与某一拍之前、之后时为 null（那时什么都没读）。 */
 export function boundTellingPosition(grant: ViewGrant): TellingPosition | null {
-    return grant.until.kind === "initial" ? null : {chapter: grant.until.chapter, edge: grant.until.edge};
+    return boundChapter(grant);
 }
 
 /** 讲述读过（发生点不晚于上限）；正文以外的与失联的都没有发生点，不在视图里。 */
@@ -130,18 +141,20 @@ export function tellingWithin(order: ChapterOrder, grant: ViewGrant, item: Telli
  * 任何讲述位置都晚于它。
  */
 export function tellingPositionWithin(order: ChapterOrder, grant: ViewGrant, position: TellingPosition): boolean {
-    if (grant.until.kind === "initial") return false;
-    const bound = order.index(grant.until.chapter);
+    const upper = boundChapter(grant);
+    if (upper === null) return false;
+    const bound = order.index(upper.chapter);
     const index = order.index(position.chapter);
     if (bound === undefined || index === undefined) return false;
     if (index !== bound) return index < bound;
-    return grant.until.edge === "end" || ("edge" in position && position.edge === "start");
+    return upper.edge === "end" || ("edge" in position && position.edge === "start");
 }
 
 /** 章的范围（`presence` 的 `to`、`tellings` 的 `to`）晚于上限所在的章：拒。上限是初值时，任何章都晚于它。 */
 export function chapterWithin(order: ChapterOrder, grant: ViewGrant, chapter: string): boolean {
-    if (grant.until.kind === "initial") return false;
-    const bound = order.index(grant.until.chapter);
+    const upper = boundChapter(grant);
+    if (upper === null) return false;
+    const bound = order.index(upper.chapter);
     const index = order.index(chapter);
     return bound !== undefined && index !== undefined && index <= bound;
 }
@@ -163,7 +176,7 @@ export function pruneBinderGroups(nodes: readonly BinderNode[], visible: Readonl
 /** 受限视图读取剧情变更时裁剪 `causedBy`：仅保留指向当前受限视图可见变更的端点 id（model.md 输出 39）。 */
 export function projectViewedChange(change: StoryChange, isVisible: (id: string) => boolean): StoryChange {
     if (change.causedBy === undefined || change.causedBy.length === 0) return change;
-    const filtered = change.causedBy.filter(isVisible);
+    const filtered = change.causedBy.filter((cause) => isVisible(cause.change));
     if (filtered.length === change.causedBy.length) return change;
     return {...change, causedBy: filtered};
 }

@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 
 import {assetPathProblem, buildRegistry, ChapterOrder, effectiveFields, generateFieldId, valueProblem, World, type ComponentDeclaration, type Entry, type FieldDeclaration, type Patch, type WriteRequest} from "../src/index";
 import type {WriteResult} from "../src/world/world";
-import {PANEL as PANEL_FIXTURE, PERSON} from "./fixtures/world";
+import {chapter, PANEL as PANEL_FIXTURE, PERSON, written} from "./fixtures/world";
 
 const panel: ComponentDeclaration = {
     id: "canon.panel",
@@ -79,14 +79,14 @@ describe("canon.components 场景 3：撞名", () => {
 
         const clashing = opened.world.withOptions(options([panel, other]));
         const clashView = clashing.line().engine.entry("e1", end, "actual");
-        expect(clashView !== null && clashView !== "chapter-not-found" && clashView.namespaces.panel).toMatchObject({readOnly: "component-unknown", fields: {魔力上限: {value: 12000}, 魔力: {value: 3200}}});
+        expect(clashView !== null && typeof clashView !== "string" && clashView.namespaces.panel).toMatchObject({readOnly: "component-unknown", fields: {魔力上限: {value: 12000}, 魔力: {value: 3200}}});
         expect(clashing.options.registry.diagnostics).toEqual([{code: "component-namespace-conflict", namespace: "panel", types: ["canon.panel", "other.panel"]}]);
-        const write = clashing.publish({requestId: "write", by: {kind: "author"}, what: "edit", title: "记一笔", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "用了魔力", at: {kind: "chapter", chapter: "ch1", key: 0}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "add", at: {entry: "e1", path: "panel.魔力"}, value: -100}], status: "active", by: {kind: "author"}}}]}, "t");
+        const write = clashing.publish({requestId: "write", by: {kind: "author"}, what: "edit", title: "记一笔", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:c"}, after: written("tmp:c", chapter("ch1", 0), [{op: "add", at: {entry: "e1", path: "panel.魔力"}, value: -100}], {text: "用了魔力", involves: ["e1"]})}]}, "t");
         expect(write.ok).toBe(false);
 
         const resolved = clashing.withOptions(options([panel]));
         expect(resolved.line().engine.entry("e1", end, "actual")).toEqual(before);
-        expect(resolved.publish({requestId: "write-2", by: {kind: "author"}, what: "edit", title: "记一笔", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", kind: "written", text: "用了魔力", at: {kind: "chapter", chapter: "ch1", key: 0}, told: [], involves: ["e1"], lines: [], links: [], patches: [{op: "add", at: {entry: "e1", path: "panel.魔力"}, value: -100}], status: "active", by: {kind: "author"}}}]}, "t").ok).toBe(true);
+        expect(resolved.publish({requestId: "write-2", by: {kind: "author"}, what: "edit", title: "记一笔", baseVersion: 1, puts: [{ref: {kind: "change", id: "tmp:c"}, after: written("tmp:c", chapter("ch1", 0), [{op: "add", at: {entry: "e1", path: "panel.魔力"}, value: -100}], {text: "用了魔力", involves: ["e1"]})}]}, "t").ok).toBe(true);
     });
 });
 
@@ -156,7 +156,9 @@ describe("canon.components 输出 5、7、11、12、13、16：实例的去掉与
         id: "tmp:xia", type: "人物", parent: null, folder: "", order: 0,
         init: {name: "星瑕", aliases: [], summary: "", text: [], data: {panel: {type: PANEL_FIXTURE.id, version: 1, enabled: true, ...panel, fields: {存款: 100, 魔力上限: null, 魔力: null, 物品: [], ...panel.fields}}}, ...extra},
     });
-    const change = (id: string, chapter: string, patches: Patch[]) => ({id, kind: "written" as const, text: id, at: {kind: "chapter" as const, chapter, key: 0}, told: [], involves: [], lines: [], links: [], patches, status: "active" as const, by: {kind: "author" as const}});
+    // 同一章里的变更各占一个章内序号：先后键相同的两条变更写不进去（order-taken）。
+    let slot = 0;
+    const change = (id: string, chapterId: string, patches: Patch[]) => written(id, chapter(chapterId, ++slot), patches, {text: id});
     const deposit = (value: number): Patch => ({op: "add", at: {entry: "e1", path: "panel.存款"}, value});
     const end = (chapter: string) => ({kind: "chapter", chapter, edge: "end"}) as const;
     const modified = (world: World, edit: (next: Entry) => void) => {
@@ -176,7 +178,7 @@ describe("canon.components 输出 5、7、11、12、13、16：实例的去掉与
     test("场景 1 的后半、输出 7：去掉实例后读不到、对它的补丁不适用、写入被拒；加回以后各章的值与启用情况与去掉之前相同", () => {
         const world = fromChapter2();
         const before = ["ch1", "ch2", "ch3"].map((chapter) => viewOf(world, chapter));
-        expect(before.map((view) => view !== null && view !== "chapter-not-found" && view.namespaces.panel?.fields.存款?.value)).toEqual([undefined, 105, 105]);
+        expect(before.map((view) => view !== null && typeof view !== "string" && view.namespaces.panel?.fields.存款?.value)).toEqual([undefined, 105, 105]);
 
         const removed = ok(put(world, modified(world, (next) => (next.init.data.panel!.removed = true)))).world;
         // 去掉和没启用分开记：初值里的启用标记没动，数据还在。

@@ -2,18 +2,21 @@
  * 差分测试（canon.model 输出 3、5、7–9、11–14、16、22；t29 计划“最重要的测试是差分”）：随机生成一串修改，
  * 每一步都比较“从上一版增量更新得到的引擎”与“从头建的参照实现”对全部问题的回答。
  *
+ * 变更的先后是全书一个键空间里的键 `at`（章只属于讲述）：生成器按“第几章、章内序号”算键并给变更一条这一章的细纲讲述，
+ * 读取位置“某章开头、末尾”才换算得出；同一个位置的两条变更键相同，按 id 排（model.md 输出 41）。
+ *
  * 生成器刻意让变更常常套不上（数取小范围、存款有下限 0、会删条目、会挪章），否则大部分序列一路都能套上，
  * 走不到结果翻转与传染的路径；结尾断言整组里套不上的变更至少占 10%。种子固定，失败时打印种子、步数与操作。
  */
 
 import {describe, expect, test} from "bun:test";
 
-import {allPositions, buildRegistry, ChapterOrder, type Check, type ComponentDeclaration, type Entry, type Patch, type Placement, type ReadPosition, type StoryChange} from "../src/index";
+import {allPositions, buildRegistry, ChapterOrder, type Check, type ComponentDeclaration, type Entry, type Patch, type Point, type ReadPosition, type StoryChange} from "../src/index";
 import {createIncrementalEngine, type ChangedRefs, type IncrementalEngine} from "../src/engine/incremental";
 import {createReferenceEngine, originsPageOf} from "../src/engine/reference";
 import {carryPatch} from "../src/model/apply";
 import type {Engine, EngineInputs, WorldData} from "../src/engine/types";
-import {PANEL, PERSON} from "./fixtures/world";
+import {chapter, PANEL, PERSON, placedFields, WorldBuilder, type Placed} from "./fixtures/world";
 
 const KNOWING: ComponentDeclaration = {id: "test.knowing", label: "认得", namespace: "know", version: 1, fields: [{id: "认得", label: "认得", kind: "list", keyedBy: "ref", item: [{id: "看法", label: "看法", kind: "text", precision: "semantic"}]}]};
 
@@ -79,10 +82,18 @@ class Sim {
         return [...this.entries.keys()];
     }
 
-    placement(): Placement {
+    /** 一条变更的位置：一成是前史段的键（不挂章），其余是某一章里的第几；章取现有章序里的章（章序里没有章时用 ch1）。 */
+    placement(): Placed {
         const roll = this.rnd();
         if (roll < 0.1) return {kind: "prehistory", order: this.int(0, 3)};
-        return {kind: "chapter", chapter: this.pick(this.chapters.length > 0 ? this.chapters : ["ch1"]), key: this.int(0, 4) * 10};
+        return chapter(this.pick(this.chapters.length > 0 ? this.chapters : ["ch1"]), this.int(0, 4) * 10);
+    }
+
+    /** 先后上的点：初值，或某一拍之前、之后（所指的拍可能没有先后：点会落空，两个引擎都要报同样的待处理）。 */
+    point(): Point {
+        const ids = [...this.changes.keys()];
+        if (ids.length === 0 || this.rnd() < 0.1) return {kind: "initial"};
+        return {kind: this.pick(["before", "after"] as const), change: this.pick(ids)};
     }
 
     patch(): Patch {
@@ -123,12 +134,9 @@ class Sim {
         return carryPatch({entry, path: "know.认得"}, {value: [{id: other, 看法: "陌生"}], events: this.rnd() < 0.5 ? {} : {[`know.认得[${other}].看法`]: ["起疑"]}, incomplete});
     }
 
-    plans(): StoryChange[] {
-        return [...this.changes.values()].filter((change) => change.kind === "plan");
-    }
-
-    written(): StoryChange[] {
-        return [...this.changes.values()].filter((change) => change.kind === "written");
+    /** 已记账的变更：核对点的挂靠只挂在它们上面。 */
+    booked(): StoryChange[] {
+        return [...this.changes.values()].filter((change) => change.booked === true);
     }
 
     /** 做一步随机修改，返回改到了什么。 */
@@ -144,34 +152,25 @@ class Sim {
         }
         if (roll < 0.38) {
             const id = this.id("c");
-            // 一成的已写变更没有补丁（只讲到、只记参与者）：它们总是套上，照样能兑现计划。另一成是线层合成的带过去的值，只有
-            // carry 补丁、不兑现计划。
+            // 一成的已记账变更没有补丁（只讲到、只记参与者）：它们总是套上。另一成是线层合成的带过去的值，只有 carry 补丁。
             const kind = this.rnd();
             const patches = kind < 0.1 ? [] : kind < 0.2 ? Array.from({length: this.int(1, 3)}, () => this.carry()) : Array.from({length: this.int(1, 2)}, () => this.patch());
-            const plans = this.plans();
-            const links = plans.length > 0 && kind >= 0.2 && this.rnd() < 0.3 ? [{kind: "fulfills" as const, plan: this.pick(plans).id}] : [];
             // 一半的变更记了参与者：本章涉及的条目要把他们算进去。
             const cast = this.rnd() < 0.5 ? {cast: [{who: this.pick(this.entryIds()), role: "present" as const}]} : {};
-            this.changes.set(id, {id, kind: "written", text: id, at: this.placement(), told: [], involves: [], lines: [], links, patches, status: "active", by: {kind: "author"}, ...cast});
+            this.changes.set(id, {id, text: id, booked: true, ...placedFields(id, this.placement()), involves: [], patches, status: "active", by: {kind: "author"}, ...cast});
             this.createdAt.set(id, ++this.version);
             this.log.push(`记变更 ${id}`);
             return {changes: [id]};
         }
         if (roll < 0.5) {
             const id = this.id("c");
-            // 四分之一的计划不带补丁：按计划模式时覆盖层里只有不碰条目的计划，套用结果只能靠 touchesNothing 记。
+            // 四分之一的没记账变更不带补丁：按计划模式时覆盖层里只有不碰条目的变更，套用结果只能靠 touchesNothing 记。
             const patches = this.rnd() < 0.25 ? [] : Array.from({length: this.int(1, 2)}, () => this.patch());
-            const links: StoryChange["links"] = [];
-            const plans = this.plans();
-            const fulfilling = this.written().filter((change) => change.links.some((link) => link.kind === "fulfills"));
-            if (fulfilling.length > 0 && this.rnd() < 0.3) {
-                const by = this.pick(fulfilling);
-                const plan = by.links.find((link) => link.kind === "fulfills")!.plan;
-                links.push({kind: "splitFrom", plan, by: by.id});
-            } else if (plans.length > 0 && this.rnd() < 0.2) links.push({kind: "replaces", plan: this.pick(plans).id});
-            this.changes.set(id, {id, kind: "plan", text: id, at: this.rnd() < 0.1 ? {kind: "unscheduled"} : this.placement(), told: [], involves: [], lines: [], links, patches, status: "active", by: {kind: "author"}});
+            // 一成还没排先后（没有键）：不进折叠，不进讲述主序。
+            const placed: Placed = this.rnd() < 0.1 ? {kind: "unscheduled"} : this.placement();
+            this.changes.set(id, {id, text: id, ...placedFields(id, placed), involves: [], patches, status: "active", by: {kind: "author"}});
             this.createdAt.set(id, ++this.version);
-            this.log.push(`记计划 ${id}`);
+            this.log.push(`记没记账的变更 ${id}`);
             return {changes: [id]};
         }
         if (roll < 0.62 && this.changes.size > 0) {
@@ -183,15 +182,34 @@ class Sim {
         }
         if (roll < 0.7 && this.changes.size > 0) {
             const change = this.changes.get(this.pick([...this.changes.keys()]))!;
-            // 一半改成换补丁（四成换成空）：有补丁改成没补丁只能靠旧版本弄脏条目，没补丁改成有补丁反过来。
-            if (this.rnd() < 0.5) {
-                const patches = this.rnd() < 0.4 ? [] : Array.from({length: this.int(1, 2)}, () => this.patch());
-                this.changes.set(change.id, {...change, patches});
-                this.log.push(`改补丁 ${change.id} → ${String(patches.length)}`);
+            // 三成改的是先后与成员资格而不是补丁（项目 s1 的新维度）：挪键、去掉键、设想与定了互换、记账与没记账互换。
+            // 挪键与去键让变更进出主序与折叠；设想不进任何模式；记账与否决定它进不进实际模式。
+            const aspect = this.rnd();
+            if (aspect < 0.3) {
+                const roll2 = this.rnd();
+                const next: StoryChange = {...change};
+                if (roll2 < 0.4) {
+                    Object.assign(next, placedFields(change.id, this.placement()));
+                    this.log.push(`挪键 ${change.id}`);
+                } else if (roll2 < 0.55) {
+                    delete (next as {at?: string}).at;
+                    this.log.push(`去键 ${change.id}`);
+                } else if (roll2 < 0.8) {
+                    if (next.certainty === "idea") delete (next as {certainty?: "idea"}).certainty;
+                    else next.certainty = "idea";
+                    this.log.push(`设想互换 ${change.id}`);
+                } else {
+                    if (next.booked === true) delete (next as {booked?: true}).booked;
+                    else next.booked = true;
+                    this.log.push(`记账互换 ${change.id}`);
+                }
+                this.changes.set(change.id, next);
                 return {changes: [change.id]};
             }
-            this.changes.set(change.id, {...change, at: this.placement()});
-            this.log.push(`挪 ${change.id}`);
+            // 换补丁（四成换成空）：有补丁改成没补丁只能靠旧版本弄脏条目，没补丁改成有补丁反过来。
+            const patches = this.rnd() < 0.4 ? [] : Array.from({length: this.int(1, 2)}, () => this.patch());
+            this.changes.set(change.id, {...change, patches});
+            this.log.push(`改补丁 ${change.id} → ${String(patches.length)}`);
             return {changes: [change.id]};
         }
         if (roll < 0.75) {
@@ -204,8 +222,8 @@ class Sim {
         if (roll < 0.79) {
             const entry = this.entries.get(this.pick(this.entryIds()))!;
             const next: Entry = {...entry};
-            if (this.rnd() < 0.5) delete (next as {appears?: Placement}).appears;
-            else next.appears = this.placement();
+            if (this.rnd() < 0.5) delete (next as {appears?: Point}).appears;
+            else next.appears = this.point();
             this.entries.set(entry.id, next);
             this.log.push(`出场 ${entry.id}`);
             return {entries: [entry.id]};
@@ -214,11 +232,11 @@ class Sim {
             const id = this.id("k");
             const entry = this.pick(this.entryIds());
             const semantic = this.rnd() < 0.25;
-            const anchorable = this.written();
+            const anchorable = this.booked();
             const anchor = !semantic && anchorable.length > 0 && this.rnd() < 0.4 ? {change: this.pick(anchorable).id, side: this.pick(["before", "after"] as const)} : undefined;
             // 语义档的核对点有一半落在列表元素的子字段上（元素不在时不生效，两个引擎都要这样）。
             const semanticPath = this.rnd() < 0.5 ? "character.态度" : `know.认得[${this.pick(this.entryIds())}].看法`;
-            this.checks.set(id, {id, at: {entry, path: semantic ? semanticPath : "panel.存款"}, value: this.int(0, 5), told: {id: `t${id}`, source: "chapter", quote: "x"}, place: this.placement(), ...(anchor === undefined ? {} : {anchor})});
+            this.checks.set(id, {id, at: {entry, path: semantic ? semanticPath : "panel.存款"}, value: this.int(0, 5), told: {id: `t${id}`, source: "chapter", quote: "x"}, place: this.point(), ...(anchor === undefined ? {} : {anchor})});
             this.createdAt.set(id, ++this.version);
             this.log.push(`核对点 ${id}`);
             return {checks: [id]};
@@ -264,8 +282,8 @@ function compareAll(inc: Engine, ref: Engine, inputs: EngineInputs, where: () =>
             for (const position of positions.filter((_, index) => index % 3 === 0)) {
                 const steps = ref.origins({entry: id, path}, position, "actual");
                 const touched = inc.lastTouched(id, position, "actual");
-                if (steps === "chapter-not-found" || touched === "chapter-not-found") {
-                    expect(touched).toBe(steps as "chapter-not-found");
+                if (typeof steps === "string" || typeof touched === "string") {
+                    expect(typeof touched === "string" ? touched : "ok").toBe(typeof steps === "string" ? steps : "ok");
                     continue;
                 }
                 const last = steps.filter((step) => step.kind === "patch" || (step.kind === "check" && step.result === "anchor")).at(-1);
@@ -285,7 +303,7 @@ function compareAll(inc: Engine, ref: Engine, inputs: EngineInputs, where: () =>
                 for (const mode of ["actual", "planned"] as const) {
                     // 参照引擎的一页就是整条来历切出来的（`originsPageOf`）：整条只算一次，几个窗口都从它切。
                     const whole = ref.origins({entry: id, path}, position, mode);
-                    for (const [offset, limit] of [[0, 20], [1, 2], [50, 5]] as const) expect(inc.originsPage({entry: id, path}, position, mode, offset, limit), `${where()} originsPage ${id} ${path} ${mode} ${String(offset)}+${String(limit)}`).toEqual(whole === "chapter-not-found" ? whole : originsPageOf(whole, offset, limit));
+                    for (const [offset, limit] of [[0, 20], [1, 2], [50, 5]] as const) expect(inc.originsPage({entry: id, path}, position, mode, offset, limit), `${where()} originsPage ${id} ${path} ${mode} ${String(offset)}+${String(limit)}`).toEqual(typeof whole === "string" ? whole : originsPageOf(whole, offset, limit));
                 }
             }
         }
@@ -294,7 +312,6 @@ function compareAll(inc: Engine, ref: Engine, inputs: EngineInputs, where: () =>
     for (const change of inputs.world.changes.values()) {
         expect(inc.outcome(change.id), `${where()} outcome ${change.id}`).toEqual(ref.outcome(change.id));
         for (const mode of ["actual", "planned"] as const) expect(inc.eventKey(change.id, mode), `${where()} eventKey ${change.id} ${mode}`).toEqual(ref.eventKey(change.id, mode));
-        if (change.kind === "plan") for (const position of positions) expect(inc.progress(change.id, position), `${where()} progress ${change.id}`).toEqual(ref.progress(change.id, position));
     }
     // 带过去的值要的原始状态（worldlines 输出 6）：每条变更之后，前三个条目的数、语义档与带语义档子字段的列表。
     const entries = [...inputs.world.entries.keys()].slice(0, 3);
@@ -303,7 +320,7 @@ function compareAll(inc: Engine, ref: Engine, inputs: EngineInputs, where: () =>
         // 同一个点上的来历（含那一刻的归纳步）：只比第一个条目的数与语义档，全比太慢。
         for (const path of ["panel.存款", "character.态度"]) expect(inc.originsAfter(change.id, {entry: entries[0]!, path}), `${where()} originsAfter ${change.id} ${path}`).toEqual(ref.originsAfter(change.id, {entry: entries[0]!, path}));
     }
-    for (const position of positions) expect(inc.plannedAt(position), `${where()} plannedAt ${JSON.stringify(position)}`).toEqual(ref.plannedAt(position));
+    for (const position of positions) expect(inc.resolve(position), `${where()} resolve ${JSON.stringify(position)}`).toEqual(ref.resolve(position));
     for (const chapter of inputs.order.ids) for (const mode of ["actual", "planned"] as const) expect(inc.chapterEntries(chapter, mode)).toEqual(ref.chapterEntries(chapter, mode));
 }
 
@@ -340,7 +357,7 @@ describe("差分：增量更新与整本重算逐字相同", () => {
             const patches: Patch[] = [{op: "add", at: {entry: "e1", path: "panel.存款"}, value: n % 50 === 49 ? -1_000_000 : 1}];
             if (n % 37 === 0) patches.push({op: "note", at: {entry: "e1", path: "character.态度"}, value: `第 ${String(n)} 次`});
             if (n % 41 === 0) patches.push({op: "set", at: {entry: "e1", path: "character.外观"}, value: `第 ${String(n)} 种样子`});
-            sim.changes.set(id, {id, kind: "written", text: "长", at: {kind: "chapter", chapter: sim.chapters[n % sim.chapters.length]!, key: n}, told: [], involves: ["e1"], lines: [], links: [], patches, status: "active", by: {kind: "author"}});
+            sim.changes.set(id, {id, text: "长", booked: true, ...placedFields(id, chapter(sim.chapters[n % sim.chapters.length]!, n)), involves: ["e1"], patches, status: "active", by: {kind: "author"}});
             sim.createdAt.set(id, ++sim.version);
         }
         const inputs = sim.inputs();
@@ -358,8 +375,21 @@ describe("差分：增量更新与整本重算逐字相同", () => {
         }
         const dense = inc.originsPage({entry: "e1", path: "panel.存款"}, end, "actual", 0, 20);
         const sparse = inc.originsPage({entry: "e1", path: "character.态度"}, end, "actual", 0, 3);
-        if (dense === "chapter-not-found" || sparse === "chapter-not-found") throw new Error("chapter-not-found");
+        if (typeof dense === "string" || typeof sparse === "string") throw new Error("position-failed");
         expect([dense.total, sparse.total, sparse.steps.length, sparse.reduced?.kind]).toEqual([294, 9, 3, "reduce"]);
+    });
+
+    // 最小复现：计划把存款改成 1，第 2 章的核对点写 1。读条目与来历时核对点总按实际模式比（记录算出的是 0，对不上），按计划模式读也给出
+    // textSays: 1；只有待处理才按所读的模式比（model.md 输出 16）。两个引擎要在这一点上一致。
+    test("按计划模式读条目的 textSays：核对点按实际模式比，增量引擎与参照实现相同", () => {
+        const world = new WorldBuilder()
+            .entry("xia", "星瑕", {panel: {存款: 0}})
+            .plan("p1", chapter("ch1"), [{op: "set", at: {entry: "xia", path: "panel.存款"}, value: 1}])
+            .change("c2", chapter("ch2"), [])
+            .check("k1", "xia", "panel.存款", 1, chapter("ch2", 90));
+        const inputs = world.inputs();
+        const position: ReadPosition = {kind: "chapter", chapter: "ch2", edge: "end"};
+        expect(createIncrementalEngine(inputs).entry("xia", position, "planned")).toEqual(createReferenceEngine(inputs).entry("xia", position, "planned"));
     });
 
     test("序列里套不上的变更足够多（至少 10%），翻转与传染的路径走到了", () => {
