@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t07-nbui-vs-tailwind-experiment",
+    "artifactId": "review",
+    "ackId": "20261216T154730235Z-3a338064",
+    "answers": [
+        "20261216T154338326Z-83d9c0ce"
+    ],
+    "through": "20261216T154338326Z-83d9c0ce",
+    "included": [],
+    "ackedAt": "2026-12-16T15:47:30.235Z"
+}
