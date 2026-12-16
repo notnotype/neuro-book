@@ -44,18 +44,37 @@ export function person(name: string, extra: Partial<Entry> = {}, money = 1000): 
     };
 }
 
-/** 一条安放在某章、给存款加减 `delta` 的剧情变更。 */
+const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+/**
+ * 全书先后键（第二版剧情变更存键，不存“章加章内序号”）：整数部分头一个字符是 `a`（长度 2），其后是章号；章内序号补成三位 62 进制作小数部分、
+ * 去掉末尾的 0（键的合法写法）。同一个章号与序号在任何世界里是同一个键，章号大的键一定大。章 id 不是数字时按 0（排在所有章之前）。
+ */
+export function keyOf(chapter: string, order: number): string {
+    let rest = order;
+    let fraction = "";
+    for (let width = 0; width < 3; width += 1) {
+        fraction = DIGITS[rest % 62]! + fraction;
+        rest = Math.floor(rest / 62);
+    }
+    const head = Number.parseInt(chapter, 10);
+    return `a${DIGITS[Number.isFinite(head) && head >= 0 && head < 62 ? head : 0]!}${fraction.replace(/0+$/u, "")}`;
+}
+
+/** 一条安放在某章、给存款加减 `delta` 的剧情变更（已记账，有这一章的一条细纲讲述，章的开头与末尾才读得到它）。 */
 export function change(entry: string, chapter: string, text: string, delta: number, basis?: StoryChangeDraft["patches"][number]["basis"]): WriteRequest["puts"][number] {
     const id = `tmp:${nextId()}`;
     const after: StoryChangeDraft = {
-        id, kind: "written", text, at: {kind: "chapter", chapter, key: sequence}, told: [], involves: [entry], lines: [], links: [], status: "active", by: {kind: "author"},
+        id, booked: true, text, at: keyOf(chapter, sequence), told: [{source: "outline", chapter, anchor: "测试"}], involves: [entry], status: "active", by: {kind: "author"},
         patches: [{op: "add", at: {entry, path: "panel.存款"}, value: delta, ...(basis === undefined ? {} : {basis})}],
     };
     return {ref: {kind: "change", id}, after};
 }
 
-/** 一个核对点：第 `chapter` 章安放处，正文写存款是 `value`（出处是作者的笔记，不在正文里找原句）。 */
-export function check(entry: string, chapter: string, value: number, quote = `余额 ${String(value)}`): WriteRequest["puts"][number] {
+/**
+ * 一个核对点：第 `chapter` 章里，正文写存款是 `value`（出处是这一章的细纲，不在正文里找原句）。`after` 给了就落在那条变更之后，
+ * 没给时用缺省位置（这一章开头）。
+ */
+export function check(entry: string, chapter: string, value: number, quote = `余额 ${String(value)}`, after?: string): WriteRequest["puts"][number] {
     const id = `tmp:${nextId()}`;
-    return {ref: {kind: "check", id}, after: {id, at: {entry, path: "panel.存款"}, value, told: {source: "note", quote}, place: {kind: "chapter", chapter, key: sequence}}};
+    return {ref: {kind: "check", id}, after: {id, at: {entry, path: "panel.存款"}, value, told: {source: "outline", chapter, anchor: quote}, ...(after === undefined ? {} : {place: {kind: "after" as const, change: after}})}};
 }

@@ -7,7 +7,7 @@
  * 单拍完整 `text` / `patches` / `told` 由前端点开拍时按 id 调 `canonWorldContract.object` 读取。
  */
 
-import {ChapterOrder, compareIds, compareRanks, placementRank} from "@notnotype/nb-canon/schema";
+import {ChapterOrder, compareIds} from "@notnotype/nb-canon/schema";
 import type {BinderNode, CanonReadView, ChapterItem, Mode, Placement, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
 import {computeCausalHints} from "nbook/plugins/canon/shared/contracts";
@@ -148,22 +148,15 @@ function carrierGroup(at: Placement, chapterSet: ReadonlySet<string>): number {
     return 3;
 }
 
-function compareChanges(order: ChapterOrder, chapterSet: ReadonlySet<string>, left: StoryChange, right: StoryChange): number {
-    const rankLeft = placementRank(order, left.at);
-    const rankRight = placementRank(order, right.at);
-    if (rankLeft !== null && rankRight !== null) {
-        const cmp = compareRanks(rankLeft, rankRight);
-        if (cmp !== 0) return cmp;
-    } else {
-        const groupCmp = carrierGroup(left.at, chapterSet) - carrierGroup(right.at, chapterSet);
-        if (groupCmp !== 0) return groupCmp;
-        if (left.at.kind === "chapter" && right.at.kind === "chapter") {
-            const chapterCmp = compareIds(left.at.chapter, right.at.chapter);
-            if (chapterCmp !== 0) return chapterCmp;
-            const keyCmp = left.at.key - right.at.key;
-            if (keyCmp !== 0) return keyCmp;
-        }
-    }
+/**
+ * 剧情变更的先后：按全书先后键（第二版的 `at`）比，没有键的排在后面，再按 id。剧情插件整体改成新形状是 t58 的事；
+ * 这里只让它在新形状上读得出、排得动。
+ */
+function compareChanges(_order: ChapterOrder, _chapterSet: ReadonlySet<string>, left: StoryChange, right: StoryChange): number {
+    const l = (left as {readonly at?: string}).at;
+    const r = (right as {readonly at?: string}).at;
+    if (l !== undefined && r !== undefined && l !== r) return l < r ? -1 : 1;
+    if ((l === undefined) !== (r === undefined)) return l === undefined ? 1 : -1;
     return compareIds(left.id, right.id);
 }
 

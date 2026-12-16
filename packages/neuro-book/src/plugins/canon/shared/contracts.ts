@@ -13,7 +13,7 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
-import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Placement, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
+import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Point, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
 import type {RegisteredTag, TagRegistryDiagnostic} from "@notnotype/nb-canon/grammar";
 import {Type} from "typebox";
 import type {Static} from "typebox";
@@ -402,7 +402,7 @@ export interface EntryName {
 }
 
 /** 来历的一步（canon.model 输出 37）：剧情变更的一步带安放与文字，核对点的一步带安放。 */
-export type OriginItem = Exclude<OriginStep, {kind: "init"} | {kind: "reduce"}> & {readonly at?: Placement; readonly text?: string};
+export type OriginItem = Exclude<OriginStep, {kind: "init"} | {kind: "reduce"}> & {readonly at?: string; readonly text?: string};
 
 /** 一次修订能不能还原（revisions.md 输出 14）：章序调整不能；有后面的修订依赖它时列出它们。 */
 export type Revertable = {readonly ok: true} | {readonly ok: false; readonly reason: "not-revertable"} | {readonly ok: false; readonly reason: "has-dependents"; readonly dependents: readonly string[]};
@@ -442,7 +442,7 @@ export interface Page<T> {
 export interface CanonOutputs {
     readonly status: CanonStatus;
     /** 条目存在时另带上级链（从最上面一级到直接上级）、本体与分组（输出 33）；带视图令牌读时没有这三项。 */
-    readonly entry: {readonly version: number; readonly view: EntryView | null; readonly origins?: Readonly<Record<string, unknown>>; readonly ancestors?: readonly EntryName[]; readonly sameAs?: EntryName | null; readonly folder?: string; readonly kind?: string; readonly appears?: Placement | null; readonly declarations?: Readonly<Record<string, readonly FieldDeclaration[]>>; readonly removedFields?: Readonly<Record<string, readonly {readonly id: string; readonly label: string}[]>>; readonly refNames?: Readonly<Record<string, string>>};
+    readonly entry: {readonly version: number; readonly view: EntryView | null; readonly origins?: Readonly<Record<string, unknown>>; readonly ancestors?: readonly EntryName[]; readonly sameAs?: EntryName | null; readonly folder?: string; readonly kind?: string; readonly appears?: Point | null; readonly declarations?: Readonly<Record<string, readonly FieldDeclaration[]>>; readonly removedFields?: Readonly<Record<string, readonly {readonly id: string; readonly label: string}[]>>; readonly refNames?: Readonly<Record<string, string>>};
     /** 条目不存在或已删除为 null；`inputDigest` 与 `version` 合起来就是写入时带的读取戳，`at` 是解析后的位置（写明线）。 */
     readonly textBlocks: ({readonly version: number; readonly inputDigest: string} & TextBlocksRead) | null;
     /** 给了位置时每项是 `TreeItemAt`；`remaining` 是这一层在这一页之后还会列出几项。 */

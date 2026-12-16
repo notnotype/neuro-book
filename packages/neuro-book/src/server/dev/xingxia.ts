@@ -223,7 +223,6 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
         const service = await host.ready();
         if ("code" in service) throw new Error(`世界没有打开：${service.code}`);
         const ids = new IdMap();
-        const written = new Map<string, string>();
         for (const [index, item] of sample.items.entries()) {
             for (const [chapter, file] of Object.entries(item.files ?? {})) {
                 if (file.text === undefined) continue;
@@ -237,7 +236,7 @@ export async function writeCanonSample(target: string, options: CanonSampleOptio
             const requestId = `xingxia-${String(index + 1)}`;
             const result = draft.reverts !== undefined
                 ? await service.revert(ids.revision(draft.reverts), false, {requestId, by: draft.by, title: draft.title})
-                : await service.publish(withUniqueOrders(service, toRequest(draft, index, ids, sample, service.status().version, written, types)));
+                : await service.publish(withUniqueOrders(service, toRequest(draft, index, ids, sample, service.status().version, types)));
             if (!result.ok) throw new Error(`样本第 ${String(index + 1)} 项“${item.label}”发布失败：${JSON.stringify(result.failure)}`);
             ids.learn(result.ids, result.revision.id);
         }

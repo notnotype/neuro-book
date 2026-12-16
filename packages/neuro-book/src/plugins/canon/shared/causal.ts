@@ -1,20 +1,20 @@
 /**
  * 因果网提示与待收编分类的纯函数计算（docs/specs/canon/model.md 输出 39、docs/specs/plot/author-ui.md）。
  *
- * 始终在完整有效图（裁剪、分页、剧情线筛选前）上按内核全序（安放 + 修订版本 + 变更 id 决胜键）计算：
+ * 始终在完整有效图（裁剪、分页、剧情线筛选前）上按全书先后键（`at`，第二版剧情变更）计算；第 8 片随 Agent 工具与作者界面整体改写，
+ * 现在只让它在新形状上读得出、算得出：
  * - 三类待收编互斥：`unlinked`（未接因）、`rootless`（无根拍）、`dangling`（悬尾未接）；
  * - 倒置提示 `inversions`：当前拍在全序上严格早于有效前因；未排章与原章已移出的拍不判倒置。
  */
 
-import {ChapterOrder, compareRanks, compareTie, placementRank} from "@notnotype/nb-canon/schema";
-import type {Placement, StoryChange} from "@notnotype/nb-canon/schema";
+import type {StoryChange} from "@notnotype/nb-canon/schema";
 
 export type CausalInboxKind = "unlinked" | "rootless" | "dangling";
 
 export interface CausalInversion {
     readonly causeId: string;
-    readonly causeAt: Placement;
-    readonly selfAt: Placement;
+    readonly causeAt: string;
+    readonly selfAt: string;
 }
 
 export interface CausalChangeHint {
@@ -46,10 +46,9 @@ export type RevisionOrder = ReadonlyMap<string, number> | ((changeId: string) =>
  */
 export function computeCausalHints(
     allChanges: readonly StoryChange[],
-    chapterOrder: readonly string[],
-    revisionOrder?: RevisionOrder,
+    _chapterOrder: readonly string[],
+    _revisionOrder?: RevisionOrder,
 ): CausalHintsResult {
-    const order = new ChapterOrder(chapterOrder);
     const active: StoryChange[] = [];
     const activeById = new Map<string, StoryChange>();
     for (const change of allChanges) {
@@ -64,7 +63,7 @@ export function computeCausalHints(
     for (const change of active) {
         const activeCauses: string[] = [];
         const danglingCauses: string[] = [];
-        for (const causeId of change.causedBy ?? []) {
+        for (const {change: causeId} of change.causedBy ?? []) {
             if (activeById.has(causeId)) {
                 activeCauses.push(causeId);
                 const list = effectsById.get(causeId);
@@ -78,11 +77,6 @@ export function computeCausalHints(
         danglingCausesById.set(change.id, danglingCauses);
     }
 
-    const versionOf = (id: string): number => {
-        if (revisionOrder === undefined) return 0;
-        return typeof revisionOrder === "function" ? revisionOrder(id) : (revisionOrder.get(id) ?? 0);
-    };
-
     const byId = new Map<string, CausalChangeHint>();
     const unlinked: string[] = [];
     const rootless: string[] = [];
@@ -95,7 +89,7 @@ export function computeCausalHints(
         const danglingCauses = danglingCausesById.get(change.id) ?? [];
 
         let inbox: CausalInboxKind | null = null;
-        if (change.at.kind !== "prehistory" && activeCauses.length === 0) {
+        if (activeCauses.length === 0) {
             if (activeEffects.length === 0 && change.standalone !== true) {
                 inbox = "unlinked";
                 unlinked.push(change.id);
@@ -103,21 +97,18 @@ export function computeCausalHints(
                 inbox = "rootless";
                 rootless.push(change.id);
             }
-        } else if (activeCauses.length > 0 && change.kind === "written" && activeEffects.length === 0) {
+        } else if (activeCauses.length > 0 && change.booked === true && activeEffects.length === 0) {
             inbox = "dangling";
             dangling.push(change.id);
         }
 
         const inversions: CausalInversion[] = [];
-        const selfRank = placementRank(order, change.at);
-        if (selfRank !== null && activeCauses.length > 0) {
-            const selfTie = {version: versionOf(change.id), id: change.id};
+        // 键是全书单调的字符串，同一个键只会落在一条变更上，不需要再比修订版本与 id。
+        if (change.at !== undefined && activeCauses.length > 0) {
             for (const causeId of activeCauses) {
                 const cause = activeById.get(causeId)!;
-                const causeRank = placementRank(order, cause.at);
-                if (causeRank === null) continue;
-                const cmp = compareRanks(selfRank, causeRank) || compareTie(selfTie, {version: versionOf(causeId), id: causeId});
-                if (cmp < 0) inversions.push({causeId, causeAt: cause.at, selfAt: change.at});
+                if (cause.at === undefined) continue;
+                if (change.at < cause.at) inversions.push({causeId, causeAt: cause.at, selfAt: change.at});
             }
         }
         if (inversions.length > 0) inverted.push(change.id);

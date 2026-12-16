@@ -24,9 +24,11 @@ export function parseStamp(text: string): {readonly version: number; readonly in
 /** 读取位置写成一句话：“最初”“第 3 章（ch3）末尾”。章的序号与标题由调用方查好给。 */
 export function positionText(position: ReadPosition, chapter?: {readonly index: number; readonly title: string | null}): string {
     if (position.kind === "initial") return "最初";
+    const line = position.line === undefined || position.line === "main" ? "" : `，线 ${position.line}`;
+    // 第二版的读取位置还能落在某条变更之前或之后（第 8 片起 Agent 工具直接用它）。
+    if (position.kind !== "chapter") return `变更 ${position.change}${position.kind === "before" ? "之前" : "之后"}${line}`;
     // 章表的 `index` 从 1 数。
     const label = chapter === undefined ? position.chapter : `第 ${String(chapter.index)} 章${chapter.title === null ? "" : `「${chapter.title}」`}（${position.chapter}）`;
-    const line = position.line === undefined || position.line === "main" ? "" : `，线 ${position.line}`;
     return `${label}${position.edge === "start" ? "开头" : "末尾"}${line}`;
 }
 
