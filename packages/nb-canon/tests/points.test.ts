@@ -84,6 +84,24 @@ describe("canon.model 输出 45：核对点与出场按所指变更的先后算"
         );
     });
 
+    test("被指的变更改了键，而它不碰核对点所在的条目：核对点照样跟着换位置", () => {
+        // c1 只改星瑕，c3 只改白灵；白灵的核对点指向 c1。c1 挪到 c3 之后，白灵的值在核对点处多了 c3 的补丁，
+        // 这时重算的起点不能只看 c1 碰到的条目。
+        const builder = new WorldBuilder()
+            .entry("xia", "星瑕", {panel: {存款: 0}})
+            .entry("bai", "白灵", {panel: {存款: 100}})
+            .change("c1", chapter("ch1", 10), [add("xia", "panel.存款", 1)])
+            .change("c3", chapter("ch1", 20), [add("bai", "panel.存款", 50)])
+            .check("k2", "bai", "panel.存款", 100, {kind: "after", change: "c1"});
+        const before = createIncrementalEngine(snapshot(builder.inputs()));
+        expect(mismatches(before, {kind: "after", change: "c3"})).toEqual([]);
+        builder.changes.set("c1", {...builder.changes.get("c1")!, at: keyAt(1, 30)});
+        const inputs = builder.inputs();
+        const expected = [{kind: "check-mismatch", check: "k2", computed: 150}];
+        expect(mismatches(before.update(inputs, {changes: ["c1"]}), {kind: "after", change: "c1"})).toEqual(expected);
+        expect(mismatches(createReferenceEngine(inputs), {kind: "after", change: "c1"})).toEqual(expected);
+    });
+
     test("被指的变更去掉键：点落空（unordered），核对点不比较，不再有对不上", () => {
         expectUpdated(
             (builder) => {
