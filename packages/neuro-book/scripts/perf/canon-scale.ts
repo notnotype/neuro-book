@@ -25,6 +25,9 @@
  * 条目页的一个慢读取的第一次（跟着世界版本换的缓存要重建）与重读，每次发布只让一项当第一次读、轮着来；稀疏地址的来历（在均匀分布的
  * 20 章里给常出场条目的“性格”各写一次）。
  *
+ * 确定度与决策（t56 第 3 片）：15 拍不写 `booked`（写入种类是 `edit`，不走缺省记账），已记账靠“有正文讲述”的自动记账产生，数目对不上就停；
+ * 每 50 章一次决策拍板：甲组两拍、乙组一拍的设想拍与待定的决策，再由作者来源拍板选甲（缺授权、按需要的授权签发、带授权重发）。
+ *
  * 用法（应用包目录）：bun scripts/perf/canon-scale.ts [章数=1000] [--diverge] [--fork]
  * 测量前看 `uptime`：负载高时多跑几次按较低的一端判断，不与 omp 审查同时跑。
  */
@@ -76,13 +79,14 @@ const report = (input: {readonly level: string; readonly event: string; readonly
     if (input.level !== "info") process.stderr.write(`[${input.level}] ${input.event} ${input.message}\n`);
 };
 
-async function open(): Promise<{service: WorldService; stop: () => Promise<void>}> {
-    const host = createWorldHost(root, report);
+async function open(): Promise<{service: WorldService; stop: () => Promise<void>; sign: NonNullable<ReturnType<typeof createWorldHost>["signBrowserConfirm"]>}> {
+    // 带项目标识，宿主才有进程内的作者来源签发：决策拍板要作者来源（见 `decide`）。
+    const host = createWorldHost(root, report, "scale-project");
     // 产品里由贡献点接收者在打开前交出内置类型。
     host.setComponents(BUILTIN_COMPONENTS);
     const service = await host.ready();
     if ("code" in service) throw new Error(`打开失败：${service.code}`);
-    return {service, stop: () => host.stop()};
+    return {service, stop: () => host.stop(), sign: host.signBrowserConfirm!};
 }
 
 /** 第 j 拍（0 起）已记账：每四拍里第一拍没记账。 */
@@ -175,7 +179,7 @@ function bookkeeping(service: WorldService, chapter: string, hot: readonly strin
         const booked = isBooked(j);
         const basis = {kind: "estimate" as const, note: booked ? "规模测量" : "计划"};
         const change: StoryChangeDraft = {
-            id, text: booked ? "情节" : "计划", ...(booked ? {booked: true as const} : {}), ...(keys === undefined ? {} : {at: keys[j]!}), ...(line === undefined ? {} : {line}),
+            id, text: booked ? "情节" : "计划", ...(keys === undefined ? {} : {at: keys[j]!}), ...(line === undefined ? {} : {line}),
             told: [booked ? {source: "chapter", chapter, ...(keys === undefined ? {} : {order: orderBase + j + 1}), quote: "原句"} : {source: "outline", chapter, ...(keys === undefined ? {} : {order: orderBase + j + 1}), anchor: "细纲"}],
             involves: [from, to],
             patches: booked ? [
@@ -212,7 +216,7 @@ function bookkeeping(service: WorldService, chapter: string, hot: readonly strin
         const id = `tmp:e${String(++sequence)}`;
         puts.push({ref: {kind: "entry", id}, after: person(id, 100 + n, beatIds[0]!)});
     }
-    return {requestId: `scale-${String(++sequence)}`, by: {kind: "agent", session: "记账"}, what: "bookkeeping", title: `第 ${chapter} 章记账`, chapter, baseVersion: service.status().version, puts};
+    return {requestId: `scale-${String(++sequence)}`, by: {kind: "agent", session: "记账"}, what: "edit", title: `第 ${chapter} 章记账`, chapter, baseVersion: service.status().version, puts};
 }
 
 /** `--first-told` 下每次发布的 `impact.rekeyed` 条数（只记触发重键的那几次）。 */
@@ -223,6 +227,28 @@ async function publish(service: WorldService, request: WriteRequest): Promise<Re
     const rekeyed = result.revision.impact.rekeyed?.length ?? 0;
     if (rekeyed > 0) rekeyedCounts.push(rekeyed);
     return result.ids;
+}
+
+/** 每 50 章一次决策拍板（t56 第 3 片）：每次新增的拍数与其中没记账的拍数（三拍设想：甲组两拍、乙组一拍，细纲讲述）。 */
+const DECISION_EVERY = 50;
+const DECISION_BEATS = 3;
+/**
+ * 一次决策拍板：先建两组设想与待定的决策，再由作者来源拍板选甲组（走“缺授权、按需要的授权签发、带授权重发”的真实顺序），
+ * 同一次修订里甲组两拍变成定了。拍都只有细纲讲述，不记账。
+ */
+async function decide(opened: Awaited<ReturnType<typeof open>>, chapter: string, n: number): Promise<void> {
+    // 显式键从本章与下一章之间的缝里取（槽 3，别的用途不占），免得第一次讲到时排的键撞上后面各章预生成的键；`--first-told` 下照常由写入排。
+    const keys = firstTold ? undefined : gapKeys(n - 1, DECISION_BEATS, 3);
+    const idea = (id: string, index: number): StoryChangeDraft => ({id, text: "设想", certainty: "idea", ...(keys === undefined ? {} : {at: keys[index]!}), told: [{source: "outline", chapter, anchor: "细纲"}], involves: [hot[0]!], patches: [], status: "active", by: author});
+    const beats = [`tmp:i${String(++sequence)}`, `tmp:i${String(++sequence)}`, `tmp:i${String(++sequence)}`];
+    const decision = {id: "tmp:decision", text: `第 ${String(n)} 章之后哥哥回不回来`, status: "pending" as const, about: [], hints: [], groups: [{id: "甲", label: "回来", changes: [beats[0]!, beats[1]!]}, {id: "乙", label: "不回来", changes: [beats[2]!]}]};
+    const ids = await publish(opened.service, {requestId: `scale-decision-${String(++sequence)}`, by: author, what: "plan", title: `第 ${String(n)} 章决策`, baseVersion: opened.service.status().version, puts: [...beats.map((id, index) => ({ref: {kind: "change" as const, id}, after: idea(id, index)})), {ref: {kind: "decision" as const, id: "tmp:decision"}, after: decision}]});
+    const stored = opened.service.world.data.decisions.get(ids["tmp:decision"]!)!;
+    const adopt: WriteRequest = {requestId: `scale-adopt-${String(++sequence)}`, by: author, what: "edit", title: `第 ${String(n)} 章拍板`, baseVersion: opened.service.status().version, puts: [{ref: {kind: "decision", id: stored.id}, after: {...stored, status: "decided", conclusion: "回来", chosen: "甲"}}]};
+    const refused = await opened.service.publish(adopt);
+    if (refused.ok || refused.failure.code !== "author-source-required") throw new Error(`拍板应先要作者来源：${JSON.stringify(refused).slice(0, 300)}`);
+    const authorizations = opened.sign({request: adopt, needed: refused.failure.needed, now: new Date().toISOString(), confirm: {previewVersion: opened.service.status().version}});
+    await publish(opened.service, {...adopt, authorizations: [...authorizations]});
 }
 
 // ---------- 生成 ----------
@@ -243,6 +269,7 @@ for (let n = 1; n <= chapters; n += 1) {
         const extra = `tmp:x${String(++sequence)}`;
         await publish(first.service, {requestId: `scale-after-${String(sequence)}`, by: author, what: "edit", title: `第 ${String(n)} 章补一拍`, baseVersion: first.service.status().version, puts: [{ref: {kind: "change", id: extra}, after: {id: extra, booked: true, text: "补一笔", at: {after: previousChapterBeats[10]!}, told: [], involves: [hot[0]!], patches: [], status: "active", by: author}}]});
     }
+    if (n % DECISION_EVERY === 0) await decide(first, chapterIds[n - 1]!, n);
 }
 // 世界线：中间那章第 1 条已写变更为切口、第 5 条为触发处的回溯分叉，子线上记后半部分各章。
 let forkLine = "";
@@ -270,6 +297,7 @@ const version = first.service.status().version;
         正文讲述: main.flatMap((change) => change.told).filter((telling) => telling.source === "chapter").length,
         细纲讲述: main.flatMap((change) => change.told).filter((telling) => telling.source === "outline").length,
         核对点: first.service.world.data.checks.size,
+        决策: first.service.world.data.decisions.size,
         带前因: main.filter((change) => (change.causedBy?.length ?? 0) > 0).length,
         同时的拍: main.filter((change) => change.when?.some((statement) => statement.kind === "after" && statement.gap !== undefined && "max" in statement.gap && statement.gap.max === 0) === true).length,
         全书最长的键: Math.max(...all.map((change) => change.at?.length ?? 0)),
@@ -281,7 +309,8 @@ const version = first.service.status().version;
         if (shape.带前因 < chapters * 4) throw new Error(`带前因的拍太少：${String(shape.带前因)}`);
     }
     console.log(`形状：${Object.entries(shape).map(([name, count]) => `${name} ${String(count)}`).join("，")}`);
-    const expected = {拍: chapters * BEATS, 已记账: chapters * 15, 没记账: chapters * 5, 正文讲述: chapters * 15, 细纲讲述: chapters * 5, 核对点: chapters * 2};
+    const decisions = Math.floor(chapters / DECISION_EVERY);
+    const expected = {拍: chapters * BEATS + decisions * DECISION_BEATS, 已记账: chapters * 15, 没记账: chapters * 5 + decisions * DECISION_BEATS, 正文讲述: chapters * 15, 细纲讲述: chapters * 5 + decisions * DECISION_BEATS, 核对点: chapters * 2, 决策: decisions};
     if (!fork) for (const [name, count] of Object.entries(expected)) if (shape[name as keyof typeof shape] !== count) throw new Error(`造的数据对不上：${name} 应为 ${String(count)}，实际 ${String(shape[name as keyof typeof shape])}`);
 }
 await first.stop();

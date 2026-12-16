@@ -12,6 +12,8 @@ import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotyp
 
 import {buildRegistry, ChapterOrder, World, type Entry, type StoryChange, type WriteRequest} from "../src/index";
 import {nodeFiles, WorldService} from "../src/node/index";
+import {changeItem} from "../src/service/reads";
+import {TellingLocator} from "../src/world/tellings";
 import {memoryLock} from "./fixtures/faulty-files";
 import {chapter, PANEL, PERSON, placedFields, type Placed} from "./fixtures/world";
 
@@ -231,5 +233,38 @@ describe("canon.model 输出 39：受限视图裁剪 causedBy 不可见端点", 
         const presenceRead = viewed.presence(personId);
         if (typeof presenceRead === "string") throw new Error(presenceRead);
         expect(presenceRead.items[0]?.change.causedBy).toEqual([{change: pastId}]);
+    });
+});
+
+describe("canon.model 输出 39：读取时前因的分类", () => {
+    /** 主线 M1、M2（M2 在第 3 章）；从 M1 分出的分支上，X 以 M1 与 M2 为前因：M1 在分支的视图里是普通前因，M2 在切口之后、是祖先线上跨世界线的。 */
+    function branched() {
+        const base = mustPublish(freshWorld(), req(0, [
+            {ref: {kind: "change", id: "tmp:m1"}, after: makeChange("tmp:m1", chapter("ch1", 1))},
+            {ref: {kind: "change", id: "tmp:m2"}, after: makeChange("tmp:m2", chapter("ch3", 1))},
+            {ref: {kind: "change", id: "tmp:q"}, after: makeChange("tmp:q", chapter("ch3", 5), {causedBy: [{change: "tmp:m2"}]})},
+        ]));
+        const [m1, m2, q] = [base.ids["tmp:m1"]!, base.ids["tmp:m2"]!, base.ids["tmp:q"]!];
+        const forked = mustPublish(base.world, req(base.world.version, [
+            {ref: {kind: "change", id: "tmp:f"}, after: makeChange("tmp:f", chapter("ch1", 5), {nature: "fork", fork: {line: "tmp:l", name: "分支", parent: "main", cut: m1, type: "branch"}})},
+            {ref: {kind: "change", id: "tmp:x"}, after: makeChange("tmp:x", chapter("ch2", 1), {line: "tmp:l", causedBy: [{change: m1}, {change: m2}]})},
+        ]));
+        return {world: forked.world, m1, m2, q, x: forked.ids["tmp:x"]!, line: forked.ids["tmp:l"]!};
+    }
+    const locator = (world: World) => new TellingLocator(() => "", () => world.options.order);
+    const kinds = (world: World, id: string) => changeItem(world, world.data.changes.get(id)!, "main", locator(world)).causes?.map((cause) => [cause.change, cause.kind]);
+
+    test("同线或在视图里的前因是普通的；在祖先线上、切口之后的是跨世界线的；没有前因的变更不带这一项", () => {
+        const {world, m1, m2, q, x} = branched();
+        expect(kinds(world, x)).toEqual([[m1, "ordinary"], [m2, "cross-line"]]);
+        expect(kinds(world, q)).toEqual([[m2, "ordinary"]]);
+        expect(kinds(world, m1)).toBeUndefined();
+    });
+
+    test("在子孙线或旁支线上的前因（旧数据里才有，写入时已拒收）是够不着的；按当前的线树算，改线树后分类跟着变", () => {
+        const {world, m2, q, line} = branched();
+        // 把 M2 移到分支线上：主线上的 Q 的前因成了子孙线上的变更。
+        const moved = World.replay([...world.revisions, {...world.revisions.at(-1)!, id: "r99", version: world.version + 1, requestId: "legacy", ops: [{ref: {kind: "change" as const, id: m2}, kind: "modify" as const, fields: [{path: "line", after: line}]}]} as never], world.options);
+        expect(kinds(moved, q)).toEqual([[m2, "unreachable"]]);
     });
 });

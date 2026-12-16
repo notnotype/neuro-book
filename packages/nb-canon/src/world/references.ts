@@ -135,6 +135,8 @@ function walkReferences(kind: ObjectKind, value: unknown, context: ReferenceCont
             if (about.kind === "decision") add(`${path}.id`, "decision", about, "id", false);
         }
         add("supersededBy", "decision", record, "supersededBy", false);
+        // 几组拍里的变更（components.md 输出 18）：不存在的拒收；依赖与按变更筛选照引用位置算。
+        for (const [index, group] of objectItems(record.groups)) list(`groups[${String(index)}].changes`, "change", group.changes, true);
     }
     if (kind === "suggestion") {
         const target = record.target as {kind?: unknown} | undefined;

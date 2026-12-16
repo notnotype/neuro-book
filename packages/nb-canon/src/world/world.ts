@@ -78,6 +78,8 @@ import {timeGroups} from "../order/groups";
 import {isValidKey} from "../order/keys";
 import {isLost, pointLine} from "../order/points";
 import {defaultPlace} from "./default-place";
+import {guardCompensation} from "./revert-guard";
+import {autoBookings, bookNewChange, deriveGroupCertainty, dropShadowedCertainty, groupProblems} from "./certainty";
 
 /** 宿主提供的、计算要用的东西（project.md 输入与前置条件）。 */
 export interface WorldOptions {
@@ -123,6 +125,8 @@ export interface Problem {
     readonly op?: number;
     /** 主文字的问题出在哪个标签上（标签名，rendering.md 输出 19）。 */
     readonly tagName?: string;
+    /** 还原被后来的写入挡住时（输出 11），挡着的修订 id，从新到旧。 */
+    readonly blockedBy?: readonly string[];
     /** 有细节清单的码带它（`telling-ambiguous` 的候选讲述 id、`causal-inverted` 的边……）。 */
     readonly detail?: unknown;
 }
@@ -412,18 +416,16 @@ export class World {
         }
         const puts = [...working.values()].map(({ref, value}) => ({ref, after: value === undefined ? null : value}));
         const request: WriteRequest = {requestId: meta.requestId, by: meta.by, what: "revert", title: meta.title ?? `还原 ${target}`, baseVersion: this.version, puts};
-        const changedChangeIds: string[] = [];
-        for (const put of puts) if (put.ref.kind === "change") changedChangeIds.push(put.ref.id);
-        if (changedChangeIds.length > 0) {
-            const candidateChanges = new Map(this.data.changes);
-            for (const put of puts) {
-                if (put.ref.kind !== "change") continue;
-                if (put.after === null) candidateChanges.delete(put.ref.id);
-                else candidateChanges.set(put.ref.id, put.after as StoryChange);
-            }
-            const causal = causalProblems(this, {...this.data, changes: candidateChanges}, changedChangeIds, true);
-            if (causal.length > 0) return {failure: {code: "validation-failed", problems: causal}};
-        }
+        // 补偿守住的规则按整次补偿后的世界查（输出 11）；不过的在这里拒收，不等授权，签了也还原不了。
+        const guarded = guardCompensation({
+            before: this.data,
+            order: this.options.order,
+            puts,
+            revisions: this.revisions,
+            reverted: [...set],
+            rules: {causal: (data, ids) => causalProblems(this, data, ids, true), order: (data, ids) => orderProblems(this, data, ids, true)},
+        });
+        if (guarded.length > 0) return {failure: {code: "validation-failed", problems: guarded}};
         const needed: NeededAuthorization[] = [];
         for (const put of puts) {
             if (put.ref.kind !== "decision") continue;
@@ -590,6 +592,8 @@ export class World {
         const placeholders = new Set<string>();
         for (const put of request.puts) {
             const after = put.after === null ? undefined : fillDefaults(put.ref.kind, structuredClone(put.after), request, this.options, allocator, entryOf, placeholders);
+            // 新建的定了的变更：开局与记账写下的缺省记账（revisions.md 输出 29）。补偿恢复原值，不补。
+            if (after !== undefined && put.ref.kind === "change" && !compensation && this.object(put.ref) === undefined && after !== null && typeof after === "object") bookNewChange(after as StoryChange, request.what);
             if (after !== undefined) {
                 const shapeProblems = schemaProblems(OBJECT_SCHEMAS[put.ref.kind], after);
                 if (shapeProblems !== null) {
@@ -638,6 +642,27 @@ export class World {
             // 只顺延了 `order` 的变更不重新校验（原样留着的旧讲述不因正文改过而被拒）。
             rekeyOnly.add(id);
             derived.add(id);
+        }
+        // 拍板与重新打开决策：本能力改候选拍的确定度（输出 31）。改的变更不在请求里时版本冲突要看它们（输出 7）；
+        // 它们的确定度变了，要像请求写的一样过校验，所以不算“只因重键、顺延改过”。
+        const requestChanges = new Set(request.puts.flatMap((put) => (put.ref.kind === "change" ? [put.ref.id] : [])));
+        const derivedTouch = (id: string): void => {
+            if (!changed.changes.includes(id)) changed.changes.push(id);
+            rekeyOnly.delete(id);
+            if (!requestChanges.has(id)) derived.add(id);
+        };
+        if (!compensation) {
+            const groups = deriveGroupCertainty({before: this.data.decisions, decisions: tables.decisions, changes: tables.changes, written: request.puts.flatMap((put) => (put.ref.kind === "decision" ? [put.ref.id] : []))});
+            if (groups.problems.length > 0) return invalid([...groups.problems]);
+            for (const [id, target] of groups.certainty) {
+                const {certainty: _certainty, ...rest} = structuredClone(tables.changes.get(id)!);
+                this.#derive(ops, tables, {kind: "change", id}, target === "idea" ? {...rest, certainty: "idea"} : rest);
+                derivedTouch(id);
+            }
+            for (const id of groups.cleared) {
+                const {chosen: _chosen, ...rest} = structuredClone(tables.decisions.get(id)!);
+                this.#derive(ops, tables, {kind: "decision", id}, rest);
+            }
         }
         let data = freeze(tables, createdAt, version);
         // 第一次讲到时排先后（输出 27）：这次请求让它有了第一条正文或细纲讲述、而没有先后的变更。
@@ -716,6 +741,15 @@ export class World {
             if (problems.length > 0) return invalid(problems);
             data = freeze(tables, createdAt, version);
         }
+        // 自动记账（输出 29）：放在所有先后都定下以后；记上账的变更成了实际模式的成员，下面的校验要查它套不套得上。
+        if (!compensation) {
+            const booked = autoBookings(this.data.changes, tables.changes, changed.changes);
+            for (const id of booked) {
+                this.#derive(ops, tables, {kind: "change", id}, {...structuredClone(tables.changes.get(id)!), booked: true});
+                derivedTouch(id);
+            }
+            if (booked.length > 0) data = freeze(tables, createdAt, version);
+        }
         let lines = this.lines.advance(engineInputs(data, this.options), changed);
         // 分叉没给 `carry` 的，按切口处的状态补上并存下（canon/worldlines.md 输出 7），改写对象与操作以后再推进一次。
         // 带过去的地址在不在切口处，问父线的引擎（父线不存在或不可建时不查，由分叉的校验另报）。
@@ -740,10 +774,8 @@ export class World {
         const engine = lines.main.engine;
         // 校验看的是请求写到的与派生挪过的变更；只因重键换了键的不查。
         const validated = {entries: changed.entries, changes: changed.changes.filter((id) => !rekeyOnly.has(id)), checks: changed.checks};
-        // 补偿修订只恢复旧值：恢复出来的记录套不上时不拒收，进待处理（输出 11）；
-        // 但因果 DAG 属于全局图不变量，普通发布与补偿还原都要守住（model.md 输出 39）。
+        // 补偿修订只恢复旧值：恢复出来的记录套不上时不拒收，进待处理；补偿守住的规则在 `#revertPlan` 里按 `guardCompensation` 查（输出 11）。
         if (!compensation) problems.push(...validate(this, data, lines, request, validated));
-        if (compensation && validated.changes.length > 0) problems.push(...causalProblems(this, data, validated.changes, true), ...orderProblems(this, data, validated.changes, true));
         // 挪过先后的变更不查套上，但越界、已结束的线与分叉的规则照查（输出 28）。
         const movedIds = new Set(movedOthers.map((item) => item.change));
         const lineChanged = {...validated, changes: changed.changes.filter((id) => !rekeyOnly.has(id) || movedIds.has(id))};
@@ -752,7 +784,11 @@ export class World {
         const refs = writtenReferences(this, data, ops);
         if (!compensation) problems.push(...markProblems(this, data, ops), ...referenceProblems(data, this.options.order, refs));
         if (decisions !== null) problems.push(...decisionProblems(this, data, request, decisions.classified));
-        if (problems.length > 0) return invalid(problems);
+        if (!compensation) {
+            const touched = [...new Set([...changed.changes, ...requestChanges])];
+            problems.push(...groupProblems({before: this.data.decisions, decisions: data.decisions, changes: data.changes, written: request.puts.flatMap((put) => (put.ref.kind === "decision" ? [put.ref.id] : [])), touched}));
+        }
+        if (problems.length > 0) return invalid(dropShadowedCertainty(problems));
         // 缺来源排在校验之后报：校验不过的请求，签了也发布不了。
         if (decisions !== null && decisions.required.length > 0) return {ok: false, failure: {code: "author-source-required", needed: decisions.required}};
 
@@ -1884,7 +1920,7 @@ function orderProblems(world: World, data: WorldData, changedIds: readonly strin
         const previous = world.object(ref) as StoryChange | undefined;
         if (change.at !== undefined) {
             if (!compensation && change.at !== previous?.at && !isValidKey(change.at)) problems.push({code: "invalid-at", ref, path: "at", message: `"${change.at}" is not a valid order key`});
-            else if ((holdersOf().get(change.at) ?? []).some((other) => other !== id)) problems.push({code: "order-taken", ref, path: "at", message: `order key "${change.at}" is held by another change`});
+            else if ((holdersOf().get(change.at) ?? []).some((other) => other !== id)) problems.push({code: "order-taken", ref, path: "at", message: `order key "${change.at}" is held by another change`, detail: {holders: (holdersOf().get(change.at) ?? []).filter((other) => other !== id)}});
         }
         if (change.certainty === "idea" && change.booked === true) problems.push({code: "invalid-certainty", ref, path: "booked", message: "an idea cannot be booked"});
         if (compensation) continue;

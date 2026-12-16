@@ -67,7 +67,7 @@ const mark = (base: World, field: string, removed: boolean) => put(base, (entry)
 
 /** 在第 `chapter` 章记一条定了的剧情变更（`booked` 为假时没记账）；返回新世界与它的 id。 */
 function record(base: World, chapter: string, patches: Patch[], extra: Partial<StoryChange> = {}, booked = true): {world: World; change: string} {
-    const done = ok(base.publish({requestId: id(), by: author, what: "bookkeeping", title: "记账", baseVersion: base.version, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", ...(booked ? {booked: true} : {}), text: "发生了一件事", ...placed(chapter, 10), involves: ["e1"], patches, status: "active", by: author, ...extra}}]} as WriteRequest, "t"));
+    const done = ok(base.publish({requestId: id(), by: author, what: booked ? "bookkeeping" : "plan", title: "记账", baseVersion: base.version, puts: [{ref: {kind: "change", id: "tmp:c"}, after: {id: "tmp:c", ...(booked ? {booked: true} : {}), text: "发生了一件事", ...placed(chapter, 10), involves: ["e1"], patches, status: "active", by: author, ...extra}}]} as WriteRequest, "t"));
     return {world: done.world, change: done.ids["tmp:c"]!};
 }
 function rewrite(base: World, change: string, mutate: (change: StoryChange) => void): WriteResult {

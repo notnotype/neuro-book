@@ -943,7 +943,7 @@ export class WorldService {
                     const target = world.data.changes.get(id);
                     return target !== undefined && table.visible(found.line, id) && changeWithin(resolveOn(found), found, target);
                 };
-                return {...stamp, items: page.items.map((change) => changeItem(world, projectViewedChange(change, visibleCause), found.line)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
+                return {...stamp, items: page.items.map((change) => changeItem(world, projectViewedChange(change, visibleCause), found.line, this.#locator, {discarded: false})), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
             chapters: () => {
                 const found = grant("chapters");
@@ -1183,7 +1183,7 @@ export class WorldService {
         // `before` 与 `order` 在 filter 里，随它进游标的读取参数（输出 19、31）：换了位置或顺序，旧游标作废。
         const page = this.#page(stamp, matching, cursor, limit, {method: "changes", ...filter, worldline});
         if (page === "cursor-stale") return page;
-        return {...stamp, items: page.items.map((change) => changeItem(world, change, worldline)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
+        return {...stamp, items: page.items.map((change) => changeItem(world, change, worldline, this.#locator)), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
     }
 
     /** 讲述（方法表 `tellings`，model.md 输出 24 到 27；筛选与先后见 reads.ts）。 */

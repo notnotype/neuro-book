@@ -20,6 +20,7 @@ import {canonicalJson, stableStringify} from "../core/stable-json";
 import type {ChangeOutcome, EntryView, EventKey, Mode, OriginsPage, OriginStep, PositionFailure, WorldData} from "../engine/types";
 import {renderEntryForAgent, renderEntryPlain, type PlainOptions} from "../render/entry";
 import {aboutMatches} from "../world/decisions";
+import {discardedBy} from "../world/certainty";
 import {compareOccurrences, readBy, TellingLocator, type Located, type TellingPosition} from "../world/tellings";
 import type {World} from "../world/world";
 import {changeLine, compareOrder, effectiveLine, lineTable, MAIN_LINE} from "../lines/table";
@@ -590,14 +591,54 @@ export function listDecisions(world: World, filter: DecisionFilter): Decision[] 
         .sort((a, b) => compareIds(a.id, b.id));
 }
 
-/**
- * `changes` 每条带的“这次套没套上”与安放的线：套没套上按 `worldline` 那条线算，不在它视图里的为 null（worldlines 输出 2、project.md 方法表）。
- */
-export function changeItem(world: World, change: StoryChange, worldline: string) {
-    const view = lineTable(world.data, world.options.order).visible(worldline, change.id) ? world.line(worldline) : undefined;
-    return {change, outcome: view?.engine.outcome(change.id) ?? null, placedOn: changeLine(change)};
+/** 一条前因对这条变更是哪一类（model.md 输出 39）：普通、跨世界线（在祖先线上）、够不着（在子孙线或旁支线上，或已不存在）。 */
+export type CauseKind = "ordinary" | "cross-line" | "unreachable";
+
+export interface ChangeItem {
+    readonly change: StoryChange;
+    readonly outcome: ChangeOutcome | null;
+    readonly placedOn: string;
+    /** 写了：至少一条来源是正文的讲述在当前正文里能定位（model.md 输出 46）；不存，不决定模式的成员。 */
+    readonly written: boolean;
+    /** 落选的备选：所属决策与组（输出 48）。 */
+    readonly discarded?: {readonly decision: string; readonly group: string};
+    /** `causedBy` 里每一项的分类，下标对应；没有前因时没有这一项。 */
+    readonly causes?: readonly {readonly change: string; readonly kind: CauseKind}[];
 }
 
+/**
+ * `changes` 每条带的“这次套没套上”与安放的线：套没套上按 `worldline` 那条线算，不在它视图里的为 null（worldlines 输出 2、project.md 方法表）；
+ * 另带写没写、落选与前因的分类（确定度与已记账在 `change` 上）。`discarded: false` 时不带落选：受限视图读不到决策，不能泄露决策 id。
+ */
+export function changeItem(world: World, change: StoryChange, worldline: string, locator: TellingLocator, options: {readonly discarded?: boolean} = {}): ChangeItem {
+    const view = lineTable(world.data, world.options.order).visible(worldline, change.id) ? world.line(worldline) : undefined;
+    const written = change.told.some((telling) => telling.source === "chapter" && locator.locate(telling).kind === "found");
+    const discarded = options.discarded === false ? undefined : discardedBy(world.data.decisions, change.id);
+    const causes = classifyCauses(world, change);
+    return {
+        change,
+        outcome: view?.engine.outcome(change.id) ?? null,
+        placedOn: changeLine(change),
+        written,
+        ...(discarded === undefined ? {} : {discarded}),
+        ...(causes.length === 0 ? {} : {causes}),
+    };
+}
+
+/** 前因在后果所在那条线的视图里是普通前因；不在视图里而在它的某条祖先线上是跨世界线的；在子孙线或旁支线上（或已不存在）是够不着的。按当前的线树算，不存。 */
+function classifyCauses(world: World, change: StoryChange): {change: string; kind: CauseKind}[] {
+    const causes = change.causedBy ?? [];
+    if (causes.length === 0) return [];
+    const table = lineTable(world.data, world.options.order);
+    const line = changeLine(change);
+    return causes.map((cause) => {
+        const target = world.data.changes.get(cause.change);
+        if (target === undefined) return {change: cause.change, kind: "unreachable" as const};
+        const causeLine = changeLine(target);
+        if (causeLine === line || table.visible(line, cause.change)) return {change: cause.change, kind: "ordinary" as const};
+        return {change: cause.change, kind: table.ancestors(line).includes(causeLine) ? ("cross-line" as const) : ("unreachable" as const)};
+    });
+}
 
 /** 一条讲述的属主在这条线的视图里吗：变更与核对点按线表的成员规则；条目的重述是条目共用的，各条线都有。 */
 export function tellingInLine(world: World, line: string, item: TellingItem): boolean {

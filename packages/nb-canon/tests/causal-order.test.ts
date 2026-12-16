@@ -219,3 +219,52 @@ describe("canon.revisions 输出 28、场景 9：接前因并调整", () => {
         expect(onMain.filter((problem) => problem.code === "invalid-causal").map((problem) => problem.reason)).toEqual(["line-unreachable"]);
     });
 });
+
+describe("canon.revisions 输出 11、场景 13：还原被后来的写入挡住", () => {
+    /** H 在第 1 章序号 10：在 B2 的旧位置（第 1 章序号 2）与新位置（A 之后）之间。R1 把 B、B2、B′ 挪到 A 之后。 */
+    function afterAdjust() {
+        const base = scenario();
+        const h = publish(base.world, req(base.world, [put(beat("tmp:h", chapter("ch1", 10)))]));
+        const adjusted = publish(h.world, req(h.world, [put(withCause(h.world, base.b, base.a))], {adjust: {moves: [base.b, base.b2, base.bp]}}));
+        return {...base, h: h.ids["tmp:h"]!, world: adjusted.world, r1: adjusted.revision.id};
+    }
+    let revertSeq = 0;
+    const revert = (world: World, revision: string) => world.revert(revision, false, {requestId: `rv-${String(++revertSeq)}`, by: {kind: "author"}}, "2026-12-16T00:00:00.000Z");
+    const blockers = (result: ReturnType<typeof revert>) => {
+        if (result.ok || result.failure.code !== "validation-failed") throw new Error(`expected validation-failed, got ${JSON.stringify(result)}`);
+        return result.failure.problems.map((problem) => ({code: problem.code, blockedBy: problem.blockedBy}));
+    };
+
+    test("R1 挪了 B2，R3 给 B2 接上前因 H：单独还原 R1 整次拒收（causal-inverted），blockedBy 列出 R3；先还原 R3 再还原 R1 成功", () => {
+        const {world, b2, h, r1} = afterAdjust();
+        const r3 = publish(world, req(world, [put(withCause(world, b2, h))]));
+        const blocked = blockers(revert(r3.world, r1));
+        expect(blocked).toEqual([{code: "causal-inverted", blockedBy: [r3.revision.id]}]);
+
+        const undoneR3 = revert(r3.world, r3.revision.id);
+        if (!undoneR3.ok) throw new Error(JSON.stringify(undoneR3.failure));
+        const undoneR1 = revert(undoneR3.world, r1);
+        expect(undoneR1.ok).toBe(true);
+    });
+
+    test("另一端 H 被改过两次：blockedBy 两个修订都列，最新的在前", () => {
+        const {world, b2, h, r1} = afterAdjust();
+        const r3 = publish(world, req(world, [put(withCause(world, b2, h))]));
+        const r4 = publish(r3.world, req(r3.world, [put({...r3.world.data.changes.get(h)!, text: "改了一次"})]));
+        const r5 = publish(r4.world, req(r4.world, [put({...r4.world.data.changes.get(h)!, text: "改了两次"})]));
+        expect(blockers(revert(r5.world, r1))).toEqual([{code: "causal-inverted", blockedBy: [r5.revision.id, r4.revision.id, r3.revision.id]}]);
+    });
+
+    test("R1 挪走的旧先后键被后来新写的一拍占了：还原 R1 得到 order-taken，blockedBy 是新写那次修订", () => {
+        const {world, b, r1} = afterAdjust();
+        const oldKey = keyOf(freshBefore(), b);
+        const taken = publish(world, req(world, [put(beat("tmp:n", chapter("ch1", 1)))]));
+        expect(taken.world.data.changes.get(taken.ids["tmp:n"]!)!.at).toBe(oldKey);
+        expect(blockers(revert(taken.world, r1))).toEqual([{code: "order-taken", blockedBy: [taken.revision.id]}]);
+
+        function freshBefore(): World {
+            // 与 R1 之前相同的世界：同一套写入重放一遍，取 B 原来的键。
+            return scenario().world;
+        }
+    });
+});

@@ -16,6 +16,7 @@ import {lineTable, MAIN_LINE, type LineTable} from "../lines/table";
 import {timeGroups, type TimeGroups} from "../order/groups";
 import type {KeyIndex} from "../order/key-index";
 import {placeInGap, type Rekeyed} from "../order/rekey";
+import {otherGroupOfSameDecision} from "./certainty";
 import {keyIndexOf} from "./landing";
 import type {Problem} from "./world";
 
@@ -135,6 +136,8 @@ class Mover {
         const effect = this.data.changes.get(edge.effect);
         if (cause === undefined || effect === undefined || this.keyOf(edge.cause) === undefined || this.keyOf(edge.effect) === undefined) return false;
         if (!this.table.visible(this.lineOf(effect), edge.cause)) return false;
+        // 同一条决策里不同组的候选之间不比先后（model.md 输出 48）。
+        if (otherGroupOfSameDecision(this.data.decisions, edge.cause, edge.effect)) return false;
         const group = this.groups.groupOf(edge.cause);
         return group === undefined || group !== this.groups.groupOf(edge.effect);
     }

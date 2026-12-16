@@ -21,6 +21,7 @@ import {KeyIndex} from "../order/key-index";
 import {timeGroups} from "../order/groups";
 import {mainOrder} from "../order/main-order";
 import {placeInGap, type Rekeyed} from "../order/rekey";
+import {otherGroupOfSameDecision} from "./certainty";
 import {keyIndexOf} from "./landing";
 
 export interface FirstToldInput {
@@ -185,7 +186,8 @@ class Placer {
         const raise = (key: string | undefined) => {
             if (key !== undefined && (lower === undefined || key > lower)) lower = key;
         };
-        for (const cause of change.causedBy ?? []) if (this.#table.visible(line, cause.change)) raise(this.keyOf(cause.change));
+        // 同一条决策里不同组的候选之间不比先后（model.md 输出 48）。
+        for (const cause of change.causedBy ?? []) if (this.#table.visible(line, cause.change) && !otherGroupOfSameDecision(this.#data.decisions, cause.change, change.id)) raise(this.keyOf(cause.change));
         for (const entryId of involvedEntries(change)) {
             const appears = this.#data.entries.get(entryId)?.appears;
             if (appears !== undefined && appears.kind !== "initial") raise(this.keyOf(appears.change));
@@ -196,7 +198,7 @@ class Placer {
         }
         let upper: string | undefined;
         for (const id of this.#consequents.get(change.id) ?? []) {
-            if (!this.#table.visible(line, id)) continue;
+            if (!this.#table.visible(line, id) || otherGroupOfSameDecision(this.#data.decisions, change.id, id)) continue;
             const key = this.keyOf(id);
             if (key !== undefined && (upper === undefined || key < upper)) upper = key;
         }

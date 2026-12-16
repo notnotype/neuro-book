@@ -530,7 +530,7 @@ function cast(blocks: string[]): World {
         {ref: {kind: "entry", id: "tmp:5"}, after: person("tmp:5", "无面板", {panel: panel(1, {removed: true})})},
     ]} as WriteRequest, "t"));
     const change = (tmp: string, kind: "written" | "plan", chapter: string, value: number) => ({ref: {kind: "change" as const, id: tmp}, after: {id: tmp, ...(kind === "written" ? {booked: true} : {}), text: tmp, ...placed(chapter, 10), involves: ["e2"], patches: [{op: "set", at: {entry: "e2", path: "panel.存款"}, value}], status: "active", by: author}});
-    return ok(first.world.publish({requestId: id(), by: author, what: "bookkeeping", title: "收尾", baseVersion: 1, puts: [
+    return ok(first.world.publish({requestId: id(), by: author, what: "edit", title: "收尾", baseVersion: 1, puts: [
         {ref: {kind: "entry", id: "e4"}, after: {...structuredClone(first.world.data.entries.get("e4")!), deleted: true}},
         change("tmp:now", "written", "ch2", 800),
         change("tmp:later", "plan", "ch3", 900),
