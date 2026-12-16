@@ -97,7 +97,7 @@ describe("canon.model 输出 45：核对点与出场按所指变更的先后算"
         expect(mismatches(before, {kind: "after", change: "c3"})).toEqual([]);
         builder.changes.set("c1", {...builder.changes.get("c1")!, at: keyAt(1, 30)});
         const inputs = builder.inputs();
-        const expected = [{kind: "check-mismatch", check: "k2", computed: 150}];
+        const expected = [{kind: "check-mismatch" as const, check: "k2", computed: 150}];
         expect(mismatches(before.update(inputs, {changes: ["c1"]}), {kind: "after", change: "c1"})).toEqual(expected);
         expect(mismatches(createReferenceEngine(inputs), {kind: "after", change: "c1"})).toEqual(expected);
     });
