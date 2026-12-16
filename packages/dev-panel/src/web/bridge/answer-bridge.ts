@@ -22,6 +22,21 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
     /** 文字题打字时攒一会儿再发：每个键都发会让外壳每个键都写一次本机存储。离开文字框时立刻发。 */
     const TEXT_DEBOUNCE_MS = 300;
     const CONFIRM_OPTIONS = [{value: "true", label: "同意"}, {value: "false", label: "不同意"}];
+    /** 与 src/core/questions.ts 的 BUILTIN_OTHER_VALUE / BUILTIN_OTHER_LABEL 保持一致（脚本单独转译，不导入运行时值）。 */
+    const OTHER_VALUE = "__other__";
+    const OTHER_LABEL = "其他";
+
+    function otherValueOf(question: BridgeQuestion): string | null {
+        if (question.type !== "single" && question.type !== "multi") return null;
+        return question.options.some((opt) => opt.value === "other") ? "other" : OTHER_VALUE;
+    }
+
+    function choiceOptionsOf(question: BridgeQuestion): Array<{value: string; label: string}> {
+        if (question.type === "confirm") return CONFIRM_OPTIONS;
+        if (question.type !== "single" && question.type !== "multi") return question.options;
+        if (question.options.some((opt) => opt.value === "other")) return question.options;
+        return [...question.options, {value: OTHER_VALUE, label: OTHER_LABEL}];
+    }
 
     type Block = {
         host: HTMLElement;
@@ -30,6 +45,8 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
         shape: string;
         /** 文字题还没发出去的改动。 */
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
+        /** 「其他」自由输入框还没发出去的说明改动。 */
+        pendingComment: {timer: ReturnType<typeof setTimeout>; value: string} | null;
     };
     const blocks = new Map<string, Block>();
     const embeddedIframes = new Set<HTMLIFrameElement>();
@@ -161,13 +178,17 @@ import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStat
 .box[disabled] { border-left-color: #8a857c; }
 legend { padding: 0 4px; font-weight: 600; font-size: 13px; color: #3b3832; }
 .tag { margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 500; background: #fbe7c6; color: #6d4300; }
+.tag.opt-tag { background: #efece5; color: #5c574e; font-weight: 400; }
 .opts { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
 .opts.row { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; }
 label.opt { display: flex; align-items: flex-start; gap: 8px; padding: 4px 6px; border-radius: 6px; cursor: pointer; }
 label.opt:hover { background: #f0ece3; }
 label.opt input { margin: 4px 0 0; accent-color: #0b63c5; width: 16px; height: 16px; flex: none; }
 .rec { margin-left: 4px; font-size: 12px; color: #0a5aa8; }
+.other-wrap { margin-top: 6px; padding-left: 24px; }
+.other-wrap[hidden] { display: none; }
 textarea { width: 100%; min-height: 4.5em; margin-top: 4px; padding: 6px 8px; border: 1px solid #b9b2a5; border-radius: 6px; background: #fff; color: inherit; font: inherit; resize: vertical; }
+textarea.other-input { min-height: 3.4em; margin-top: 0; }
 textarea:focus-visible, input:focus-visible, button:focus-visible { outline: 2px solid #0b63c5; outline-offset: 2px; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; color: #5c574e; }
 .changed { color: #0a5aa8; font-weight: 500; }
@@ -194,7 +215,7 @@ button:hover { background: #f0ece3; }
         const host = element("div", {"data-nbdev-answer": id});
         const root = host.attachShadow({mode: "open"});
         target.append(host);
-        const block: Block = {host, root, shape: "", pendingText: null};
+        const block: Block = {host, root, shape: "", pendingText: null, pendingComment: null};
         blocks.set(id, block);
         return block;
     }
@@ -205,6 +226,14 @@ button:hover { background: #f0ece3; }
         const {value} = block.pendingText;
         block.pendingText = null;
         post({type: "nbdev:draft", id, value: value.trim() === "" ? null : value});
+    }
+
+    function flushComment(id: string, block: Block): void {
+        if (!block.pendingComment) return;
+        clearTimeout(block.pendingComment.timer);
+        const {value} = block.pendingComment;
+        block.pendingComment = null;
+        post({type: "nbdev:comment", id, text: value});
     }
 
     /** 重建一道题的控件。只在题型、选项、状态或只读原因变了时调用。 */
@@ -224,6 +253,7 @@ button:hover { background: #f0ece3; }
         const legend = element("legend", {}, "在这里答");
         legend.append(element("span", {class: "sr"}, `：${question.label}`));
         if (question.required) legend.append(element("span", {class: "tag"}, "必答"));
+        else legend.append(element("span", {class: "tag opt-tag"}, "选答，可跳过"));
         box.append(legend);
         if (question.type === "text") {
             const textarea = element("textarea", {"aria-label": question.label, rows: "3"});
@@ -235,24 +265,66 @@ button:hover { background: #f0ece3; }
             box.append(textarea);
         } else {
             const multi = question.type === "multi";
-            const options = question.type === "confirm" ? CONFIRM_OPTIONS : question.options;
+            const options = choiceOptionsOf(question);
+            const otherVal = otherValueOf(question);
             const list = element("div", {class: question.type === "confirm" ? "opts row" : "opts"});
             for (const option of options) {
                 const label = element("label", {class: "opt"});
                 const input = element("input", {type: multi ? "checkbox" : "radio", name: `nbdev-${question.id}`, value: option.value});
-                input.addEventListener("change", () => post({type: "nbdev:draft", id: question.id, value: readChoice(block, question)}));
+                input.addEventListener("change", () => {
+                    const nextValue = readChoice(block, question);
+                    post({type: "nbdev:draft", id: question.id, value: nextValue});
+                    if (otherVal !== null) {
+                        const wrap = block.root.querySelector<HTMLElement>(".other-wrap");
+                        if (wrap) {
+                            const pickedOther = Array.isArray(nextValue) ? nextValue.includes(otherVal) : nextValue === otherVal;
+                            const wasHidden = wrap.hidden;
+                            wrap.hidden = !pickedOther;
+                            if (pickedOther && wasHidden) wrap.querySelector<HTMLTextAreaElement>("textarea.other-input")?.focus();
+                        }
+                    }
+                });
                 const text = element("span", {}, option.label);
                 if (question.recommend.includes(option.value)) text.append(element("span", {class: "rec"}, "推荐"));
                 label.append(input, text);
                 list.append(label);
             }
             box.append(list);
+            if (otherVal !== null) {
+                const otherWrap = element("div", {class: "other-wrap"});
+                otherWrap.hidden = true;
+                const otherInput = element("textarea", {
+                    class: "other-input",
+                    rows: "2",
+                    "aria-label": `${question.label}：其他说明`,
+                    placeholder: "请填写其他想法或补充说明（可选）",
+                });
+                otherInput.addEventListener("input", () => {
+                    if (block.pendingComment) clearTimeout(block.pendingComment.timer);
+                    block.pendingComment = {value: otherInput.value, timer: setTimeout(() => flushComment(question.id, block), TEXT_DEBOUNCE_MS)};
+                });
+                otherInput.addEventListener("blur", () => flushComment(question.id, block));
+                otherWrap.append(otherInput);
+                box.append(otherWrap);
+            }
         }
         const foot = element("div", {class: "foot"});
         foot.append(element("span", {class: "status", role: "status"}));
         if (question.type !== "text") {
-            const clear = element("button", {type: "button", class: "clear"}, "清除选择");
-            clear.addEventListener("click", () => post({type: "nbdev:draft", id: question.id, value: null}));
+            const clear = element("button", {type: "button", class: "clear"}, "清除 / 跳过");
+            clear.addEventListener("click", () => {
+                if (block.pendingComment) {
+                    clearTimeout(block.pendingComment.timer);
+                    block.pendingComment = null;
+                }
+                const otherInput = block.root.querySelector<HTMLTextAreaElement>("textarea.other-input");
+                const hadComment = otherInput !== null && otherInput.value.trim() !== "";
+                if (otherInput) otherInput.value = "";
+                const otherWrap = block.root.querySelector<HTMLElement>(".other-wrap");
+                if (otherWrap) otherWrap.hidden = true;
+                post({type: "nbdev:draft", id: question.id, value: null});
+                if (hadComment) post({type: "nbdev:comment", id: question.id, text: ""});
+            });
             foot.append(clear);
         }
         box.append(foot);
@@ -279,6 +351,17 @@ button:hover { background: #f0ece3; }
         } else {
             const selected = new Set(Array.isArray(question.value) ? question.value.map(String) : question.value === null || question.value === undefined ? [] : [String(question.value)]);
             for (const input of root.querySelectorAll<HTMLInputElement>("input")) input.checked = selected.has(input.value);
+            const otherVal = otherValueOf(question);
+            const otherWrap = root.querySelector<HTMLElement>(".other-wrap");
+            if (otherVal !== null && otherWrap) {
+                const pickedOther = selected.has(otherVal) || selected.has(OTHER_VALUE);
+                otherWrap.hidden = !pickedOther;
+                const otherInput = otherWrap.querySelector<HTMLTextAreaElement>("textarea.other-input");
+                const comment = typeof question.comment === "string" ? question.comment : "";
+                if (otherInput && root.activeElement !== otherInput && block.pendingComment === null && otherInput.value !== comment) {
+                    otherInput.value = comment;
+                }
+            }
             const clear = root.querySelector<HTMLButtonElement>("button.clear");
             if (clear) clear.hidden = selected.size === 0;
         }
@@ -305,7 +388,9 @@ button:hover { background: #f0ece3; }
             const shape = JSON.stringify([question.type, question.options, question.recommend, question.required, question.state, question.answerText, message.disabledReason]);
             if (block.shape !== shape) {
                 if (block.pendingText) clearTimeout(block.pendingText.timer);
+                if (block.pendingComment) clearTimeout(block.pendingComment.timer);
                 block.pendingText = null;
+                block.pendingComment = null;
                 build(block, question, message.disabledReason);
                 block.shape = shape;
             }
@@ -315,6 +400,7 @@ button:hover { background: #f0ece3; }
         for (const [id, block] of blocks) {
             if (seen.has(id)) continue;
             if (block.pendingText) clearTimeout(block.pendingText.timer);
+            if (block.pendingComment) clearTimeout(block.pendingComment.timer);
             block.host.remove();
             blocks.delete(id);
         }
@@ -575,9 +661,12 @@ button:hover { background: #f0ece3; }
     });
 
     if (inFrame) {
-        // 离开页面前把文字框里没发出去的改动发掉。
+        // 离开页面前把文字框与「其他」说明框里没发出去的改动发掉。
         window.addEventListener("pagehide", () => {
-            for (const [id, block] of blocks) flushText(id, block);
+            for (const [id, block] of blocks) {
+                flushText(id, block);
+                flushComment(id, block);
+            }
         });
         post({type: "nbdev:ready"});
     }

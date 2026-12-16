@@ -1,6 +1,6 @@
 # 第 8 片：服务读取、远程合同、Agent 工具与作者界面跟进
 
-依据 project 输出 24、29 到 35、37、38，方法表与 `position-invalid`，场景 10、11；agent-tools 输出 15、16、17、23b、23c、23g、25、27，场景 6 中 canon 的部分；canon/author-ui 里纯属模型后果的 planned 句（见下）。
+依据 project 输出 24、29 到 35、37、38，方法表与 `position-invalid`，场景 10、11；time 输出 15；agent-tools 输出 15、16、17、23b、23c、23g、25、27，场景 6 中 canon 的部分；canon/author-ui 里纯属模型后果的 planned 句（见下）。
 
 ## 服务读取（nb-canon `src/service/`）
 
@@ -15,15 +15,20 @@
 - 作者界面（`web/`）最小跟进，只做模型后果，不改版式：旧 `kind` 标记换成“设想”“未发生”“待定”“已撤销”；位置按“一拍的章”（所读线主序上第一次讲到的章，没讲过写“「一句话」”）；“算上计划中的情节”改叫“算上还没发生的情节”、按钮“· 含未发生”；待处理加“点落空”一种、去掉“章已删除”；出场写“「一句话」之后/之前”，落空写“出场点不在了”；需要转换的世界显示原因。涉及 `web/change.ts`、`rows.ts`、`receipt.ts`、`positions.ts`、`pending.ts`、`in-place-edit.ts`、`component-views.ts`、`components/entry-page/*`、`components/revisions/*`、locales，Lab 场景 `web/lab/revisions.scenes.ts`、`groups.scenes.ts`。读 ui-development Skill 后动手；改完在开发服务上点一遍条目页与改动记录。
 - 开发样例：`src/server/dev/xingxia.ts`、`xingxia-story.ts` 直接按新形状写（已写为定了、已记账，计划为定了、没记账，未排章不写先后，前因带 `note` 可省；原来的“第 1 章银行提醒以第 2 章办卡为前因”的倒置在新规则下写不进去，改成作者“接前因并调整”的那种状态，或删去这条边并在样例注释里说明）；`xingxia-plot.ts` 只改内核字段，剧情标注随 t58。`xingxia.test.ts` 跟着改。
 
+## 测试
+
+`tests/service.test.ts`：`changes` 的各筛选与顺序（project 输出 31、37）、`entry` 的 `appears` 是存下的点（输出 33）、视图令牌下 `components`、`origins`、`revision` 与新方法（输出 35）；`tests/read-view.test.ts`：视图令牌的上限换算成点、楔子讲的拍不推后上限（输出 24）；`tests/time.test.ts`：带视图令牌的时间查询只用点之内的事（time 输出 15）；应用 `canon.test.ts` 加“版本不同的调用方得 `version-changed`”；`agent-object.test.ts`、`agent-books.test.ts` 按 agent-tools 输出 16、23b、23c、23g。第 1 片记下的 `evidences/s1-red.txt` 本片清零。
+
 ## e2e
 
-开工前（第 1 片之前）在分支起点跑一遍基线：`canon-author`、`canon-character`、`canon-write`、`canon-layouts`、`canon-world-kinds`、`canon-tags`、`agent-approval-canon`、`lab-scenes`。本片做完后跑同一份清单（8 个文件，不需要 `NB_E2E_WIDE`）。可派 `coder`（Sonnet）在分支上跑、修辅助函数与测试支撑、按产品、用例、环境归类交回；它只改 `e2e/` 与 `src/plugins/canon/testing/`。跑前看负载、停掉多余开发服务。
+开工前（第 1 片之前）在分支起点跑一遍基线：plan.md“验证”列的 11 个文件（`canon-author`、`canon-character`、`canon-write`、`canon-layouts`、`canon-layout-edit`、`canon-modules`、`canon-entry-tree-drag`、`canon-world-kinds`、`canon-tags`、`agent-approval-canon`、`lab-scenes`）。`canon-modules`、`canon-entry-tree-drag` 调 `bun scripts/canon-sample.ts` 生成星瑕样本，样本源本片按新形状重写；`canon-layout-edit` 走条目页，本片改了 `components/entry-page/*`。本片做完后跑同一份清单，超过 8 个文件，带 plan.md 里写的 `NB_E2E_WIDE` 理由。`plot-author` 不跑：它在豁免清单里，“含计划”改叫“含未发生”让它的 272 到 284 行按设计变红，是改名不是回归，t58 改。可派 `coder`（Sonnet）在分支上跑、修辅助函数与测试支撑、按产品、用例、环境归类交回；它只改 `e2e/` 与 `src/plugins/canon/testing/`。跑前看负载、停掉多余开发服务。
 
 ## 验证
 
 ```bash
 cd packages/nb-canon && bun test && bun run typecheck
 cd ../neuro-book && bun test src/plugins/canon src/server && bun run test:vitest src/plugins/canon
+bun scripts/perf/canon-scale.ts && bun scripts/perf/canon-scale.ts --fork   # 服务读取改了，规模的读取各项重量一次
 # 类型检查分三段，存文件，报错只许落在 plan.md 的豁免清单里
 cd ../.. && bun run governance:check && bun run docs:check
 ```

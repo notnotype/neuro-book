@@ -1,0 +1,62 @@
+import {describe, expect, test} from "bun:test";
+
+import {compileCalendar, dateOfDayNumber, dateRange, dayNumbers, dayOneProblem, GREGORIAN, type Calendar, type DayOne} from "../src/index";
+
+const ROYAL: Calendar = {
+    version: 1,
+    unit: "minute",
+    hoursPerDay: 48,
+    minutesPerHour: 60,
+    months: ["初月", "冰月", "雪月", "风月", "花月", "雨月", "夏月", "火月", "谷月", "叶月", "雾月", "霜月"].map((name, index) => ({id: `r${String(index + 1)}`, name, days: 30})),
+    leap: [{every: 3, months: {r12: 31}}],
+    eras: [{id: "royal", name: "王历", start: 1}],
+};
+const compiled = compileCalendar(ROYAL);
+const dayOne: DayOne = {era: "royal", year: 612, month: "r12", day: 1};
+const range = (parts: Parameters<typeof dateRange>[1]) => {
+    const result = dateRange(compiled, parts);
+    if ("invalid" in result) throw new Error(result.invalid);
+    return result;
+};
+
+describe("canon.time 输出 20：第 1 天", () => {
+    test("合法的第 1 天通过；不合历法的给 calendar-invalid 并指出这一项", () => {
+        expect(dayOneProblem(compiled, dayOne)).toBeNull();
+        expect(dayOneProblem(compileCalendar(GREGORIAN), {year: 2025, month: "m3", day: 1})).toBeNull();
+        const bad: unknown[] = [
+            {era: "royal", year: 612, month: "nope", day: 1},
+            {era: "royal", year: 613, month: "r12", day: 31},
+            {era: "royal", year: 612, month: "r12"},
+            {era: "royal", year: 612, day: 1},
+            {era: "nobody", year: 612, month: "r12", day: 1},
+            {...dayOne, period: "dawn"},
+            {...dayOne, day: 1.5},
+            "霜月1日",
+            null,
+        ];
+        for (const value of bad) expect(dayOneProblem(compiled, value)).toMatchObject({path: "/dayOne", code: "calendar-invalid"});
+    });
+
+    test("第 N 天：第 1 天之后 N−1 天，跨月跨年按历法算，带纪时结果也带纪", () => {
+        expect(dateOfDayNumber(compiled, dayOne, 1)).toEqual({era: "royal", year: 612, month: "r12", day: 1});
+        expect(dateOfDayNumber(compiled, dayOne, 31)).toEqual({era: "royal", year: 612, month: "r12", day: 31});
+        expect(dateOfDayNumber(compiled, dayOne, 32)).toEqual({era: "royal", year: 613, month: "r1", day: 1});
+        expect(dateOfDayNumber(compiled, dayOne, 0)).toBeNull();
+        expect(dateOfDayNumber(compiled, dayOne, 1.5)).toBeNull();
+        expect(dateOfDayNumber(compiled, dayOne, 1e12)).toBeNull();
+    });
+
+    test("查询结果的范围另给第 N 天到第 M 天；范围早于第 1 天或没有下限时不给", () => {
+        const day3 = range({era: "royal", year: 612, month: "r12", day: 3});
+        expect(dayNumbers(compiled, dayOne, day3.lo, day3.hi)).toEqual({first: 3, last: 3, text: "第 3 天"});
+        const month = range({era: "royal", year: 612, month: "r12"});
+        expect(dayNumbers(compiled, dayOne, month.lo, month.hi)).toEqual({first: 1, last: 31, text: "第 1 天到第 31 天"});
+        // 范围的一部分早于第 1 天：整年从初月开始
+        const year = range({era: "royal", year: 612});
+        expect(dayNumbers(compiled, dayOne, year.lo, year.hi)).toBeNull();
+        const before = range({era: "royal", year: 612, month: "r11", day: 30});
+        expect(dayNumbers(compiled, dayOne, before.lo, before.hi)).toBeNull();
+        expect(dayNumbers(compiled, dayOne, Number.NEGATIVE_INFINITY, day3.hi)).toBeNull();
+        expect(dayNumbers(compiled, dayOne, day3.lo, Number.POSITIVE_INFINITY)).toEqual({first: 3, last: null, text: "第 3 天之后"});
+    });
+});

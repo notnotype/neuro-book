@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos 第 4 轮刷刷乐沉浸流评审 · 图题同屏版</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.kbd-pill {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+.shot-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius-panel) - 4px);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+.shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.25s ease;
+}
+.option-card:hover .shot-frame img {
+  transform: scale(1.015);
+}
+.callout-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  background: rgba(20, 22, 27, 0.84);
+  color: #fdfbf7;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.callout-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #f5b942;
+  flex-shrink: 0;
+}
+.focus-ring {
+  position: absolute;
+  border: 2px dashed #d97706;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.08);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55) inset;
+  pointer-events: none;
+}
+.zoom-btn {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(20, 22, 27, 0.72);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(4px);
+  opacity: 0.88;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.zoom-btn:hover {
+  opacity: 1;
+  background: rgba(20, 22, 27, 0.92);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-5">
+  <!-- 极简 2 行导览头（图题同屏 · 零对比表） -->
+  <header class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-color)] pb-4">
+    <div class="flex flex-col gap-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+          Cosmos · R4 刷刷乐沉浸流评审
+        </span>
+        <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+          图题同屏 · 局部特写直选 · 零对比表
+        </span>
+      </div>
+      <h1 class="text-xl font-bold tracking-tight">
+        第 4 轮刷刷乐沉浸流原型：大舞台剧场 / 竖卡伴读 / 金边杂志滑览
+      </h1>
+      <p class="max-w-5xl text-xs leading-relaxed text-[var(--text-secondary)]">
+        承接 R3 结论：<span class="kbd-pill rounded px-1.5 py-0.5 font-medium">Watchdog 锁定 R3-A 顶栏活体胶囊</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">TikTok 式上滑刷卡沉浸流</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">顶部金边头版 Banner</span>。<br>
+        上方舞台支持 <strong class="font-semibold text-[var(--text-main)]">鼠标滚轮 / 方向键 ↑↓</strong> 当场试刷；下方每道视觉题均已将整屏缩略图与局部特写标注直接嵌进选项卡，无需回翻即可直接拍板。
+      </p>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+      <span id="theme-badge">纸墨 · 昼</span>
+    </div>
+  </header>
+
+  <!-- 3 方案活原型切换舞台 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r4a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r4a"
+          data-path="r4/cosmos-r4a-stage-reel.html"
+          data-title="R4-A · 单卡大舞台剧场（宽画幅上滑沉浸 + 右沿竖排轨）"
+          data-caption="R4-A 定位：880px 单卡居中宽画幅剧场，右沿浮置 TikTok 圆形互动轨 + 极细单行头版条，滚轮或 ↑↓ 一滑到底。"
+        >
+          <span data-nb-icon="tv"></span>R4-A · 单卡大舞台剧场
+        </button>
+        <button
+          type="button"
+          id="tab-r4b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r4b"
+          data-path="r4/cosmos-r4b-vertical-split.html"
+          data-title="R4-B · 竖屏刷卡柱 × 右侧实时伴读/研究 Bot 协同舞台"
+          data-caption="R4-B 定位：左列手机感竖屏刷卡柱 + 右列随卡联动的原群溯源与研究 Bot 伴读面板（可一键收起成纯刷卡模式）。"
+        >
+          <span data-nb-icon="columns-2"></span>R4-B · 竖屏刷卡 × 右侧伴读
+        </button>
+        <button
+          type="button"
+          id="tab-r4c"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r4c"
+          data-path="r4/cosmos-r4c-banner-magazine-reel.html"
+          data-title="R4-C · 金边头版 Banner × 轻杂志感连续吸附滑览流"
+          data-caption="R4-C 定位：顶部暖金双线可切换 3 条头版 Banner（下滑自动吸顶折叠）+ 底部露下一刊预告的轻杂志吸附滑览流。"
+        >
+          <span data-nb-icon="book-open"></span>R4-C · 金边头版 × 杂志滑览
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="kbd-pill hidden rounded-full px-2.5 py-1 text-[11px] font-medium sm:inline-flex">
+          滚轮 / ↑ ↓ 方向键当场试刷
+        </span>
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)]"
+        >
+          <span data-nb-icon="expand"></span>全屏试刷当前方案
+        </button>
+        <a
+          id="link-open-active"
+          href="r4/cosmos-r4a-stage-reel.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签单开
+        </a>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-xs">
+      <p id="stage-caption" class="text-[var(--text-secondary)]">
+        R4-A 定位：880px 单卡居中宽画幅剧场，右沿浮置 TikTok 圆形互动轨 + 极细单行头版条，滚轮或 ↑↓ 一滑到底。
+      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <span>直达单页：</span>
+        <a href="r4/cosmos-r4a-stage-reel.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R4-A</a>
+        <a href="r4/cosmos-r4b-vertical-split.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R4-B</a>
+        <a href="r4/cosmos-r4c-banner-magazine-reel.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R4-C</a>
+      </div>
+    </div>
+
+    <div
+      id="pane-r4a"
+      data-nbdev-embed="r4/cosmos-r4a-stage-reel.html"
+      data-height="800"
+      data-title="R4-A · 单卡大舞台剧场"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-r4b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r4/cosmos-r4b-vertical-split.html"
+      data-height="800"
+      data-title="R4-B · 竖屏刷卡柱 × 右侧实时伴读"
+    ></div>
+    <div
+      id="pane-r4c"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r4/cosmos-r4c-banner-magazine-reel.html"
+      data-height="800"
+      data-title="R4-C · 金边头版 × 杂志滑览"
+    ></div>
+  </div>
+
+  <!-- 5 道“图题同屏”拍板题 -->
+  <div class="flex flex-col gap-7 pt-1">
+    <!-- Q1：reel-layout（单选，必答） -->
+    <section
+      data-nbdev-question="reel-layout"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+          <h2 class="text-base font-bold">最喜欢哪种“刷刷乐”主舞台比例？（图就在选项里，直接看图点选）</h2>
+        </div>
+        <span id="status-reel-layout" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        <!-- R4-A -->
+        <article
+          data-nbdev-option="r4a-stage"
+          data-nbdev-label="R4-A · 单卡大舞台剧场（880px 宽卡居中沉浸）"
+          data-pick-q="reel-layout"
+          data-pick-v="r4a-stage"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r4a-hero.webp" alt="R4-A 单卡大舞台剧场整屏预览" loading="lazy">
+              <span class="callout-badge left-2 top-2">
+                <span class="callout-dot"></span>880px 宽卡居中 · 右沿竖排轨
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r4a-hero.webp"
+                data-zoom-title="R4-A · 单卡大舞台剧场（880px 宽卡居中沉浸）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">R4-A · 单卡大舞台剧场</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                单卡宽幅大舞台一屏聚焦，左图右结论 + 顶部极细单行头版条，图表信息容量最大。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r4a">切到舞台试刷</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R4-A</button>
+          </div>
+        </article>
+
+        <!-- R4-B -->
+        <article
+          data-nbdev-option="r4b-vertical"
+          data-nbdev-label="R4-B · 竖屏刷卡柱 × 右侧实时伴读/Bot 搭子"
+          data-pick-q="reel-layout"
+          data-pick-v="r4b-vertical"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r4b-hero.webp" alt="R4-B 竖屏刷卡柱与右侧实时伴读预览" loading="lazy">
+              <span class="callout-badge left-2 top-2">
+                <span class="callout-dot"></span>左侧竖卡刷流 · 右侧伴读随卡联动
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r4b-hero.webp"
+                data-zoom-title="R4-B · 竖屏刷卡柱 × 右侧实时伴读/Bot 搭子"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">R4-B · 竖屏刷卡柱 × 右侧伴读</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                左侧贴近手机刷短视频节奏，右侧常驻原群溯源与研究 Bot 追问，可随时一键收起纯刷卡。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r4b">切到舞台试刷</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R4-B</button>
+          </div>
+        </article>
+
+        <!-- R4-C -->
+        <article
+          data-nbdev-option="r4c-banner-reel"
+          data-nbdev-label="R4-C · 金边 Banner × 底部露下卡预告的杂志滑览"
+          data-pick-q="reel-layout"
+          data-pick-v="r4c-banner-reel"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r4c-hero.webp" alt="R4-C 金边头版与杂志吸附滑览预览" loading="lazy">
+              <span class="callout-badge left-2 top-2">
+                <span class="callout-dot"></span>暖金双线头版 · 底部露下一刊预告
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r4c-hero.webp"
+                data-zoom-title="R4-C · 金边 Banner × 底部露下卡预告的杂志滑览"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">R4-C · 金边 Banner × 杂志滑览</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                轻杂志吸附滑览节奏，首屏底部刻意露出下一刊标题钩子，自然勾起继续往下翻的欲望。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r4c">切到舞台试刷</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R4-C</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-reel-layout"
+          type="text"
+          placeholder="可选：补充主舞台宽度、卡片露边比例或混搭偏好（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q2：action-rail（单选，必答 · 局部特写直选） -->
+    <section
+      data-nbdev-question="action-rail"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+          <h2 class="text-base font-bold">每张卡片的「多看 / 少看 / 问 Bot / 溯源」互动条摆哪更顺手？（看局部特写直选）</h2>
+        </div>
+        <span id="status-action-rail" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <!-- vertical-side -->
+        <article
+          data-nbdev-option="vertical-side"
+          data-nbdev-label="右侧外沿竖排 TikTok 圆形轨（滚轮顺手、不占卡片高度）"
+          data-pick-q="action-rail"
+          data-pick-v="vertical-side"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/crop-rail-vertical.webp" alt="右侧外沿竖排 TikTok 圆形互动轨局部特写" loading="lazy">
+              <div class="focus-ring" style="left: 71.5%; width: 10.5%; top: 1.5%; bottom: 2.5%;"></div>
+              <span class="callout-badge left-2.5 top-2.5">
+                <span class="callout-dot"></span>看点：卡片右外沿竖排圆形轨
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/crop-rail-vertical.webp"
+                data-zoom-title="局部特写：右侧外沿竖排 TikTok 圆形轨（R4-A）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">右侧外沿竖排 TikTok 圆形轨</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                悬停在卡片外侧不占用卡片纵向空间，配合滚轮与上下翻卡箭头最顺手，刷卡节奏更像短视频。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r4a">在 R4-A 实操</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选右侧竖排轨</button>
+          </div>
+        </article>
+
+        <!-- bottom-bar -->
+        <article
+          data-nbdev-option="bottom-bar"
+          data-nbdev-label="卡片底栏水平胶囊条（视觉规整、带文字标签）"
+          data-pick-q="action-rail"
+          data-pick-v="bottom-bar"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/crop-rail-bottom.webp" alt="卡片底栏水平胶囊操作条局部特写" loading="lazy">
+              <div class="focus-ring" style="left: 2%; width: 45%; top: 76.5%; height: 10.5%;"></div>
+              <span class="callout-badge left-2.5 top-2.5">
+                <span class="callout-dot"></span>看点：卡片底栏水平胶囊条
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/crop-rail-bottom.webp"
+                data-zoom-title="局部特写：卡片底栏水平胶囊条（R4-C）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">卡片底栏水平胶囊条</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                收进卡片底栏与内容齐宽对齐，图标配完整文字标签一眼看懂，桌面端窄窗口也稳妥不拥挤。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r4c">在 R4-C 实操</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选底栏胶囊条</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-action-rail"
+          type="text"
+          placeholder="可选：补充想增减的互动动作（如收藏、稍后再看、快捷键等）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q3：banner-behavior（单选，必答 · 局部特写直选） -->
+    <section
+      data-nbdev-question="banner-behavior"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q3 · 必答</span>
+          <h2 class="text-base font-bold">顶部「金边头版 Banner」更喜欢哪种默认高度？（看局部特写直选）</h2>
+        </div>
+        <span id="status-banner-behavior" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <!-- gold-collapsible -->
+        <article
+          data-nbdev-option="gold-collapsible"
+          data-nbdev-label="暖金可切换 3 条头版 Banner（下滑自动吸顶折叠）"
+          data-pick-q="banner-behavior"
+          data-pick-v="gold-collapsible"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/crop-banner-gold.webp" alt="暖金双线可切换 3 条头版 Banner 局部特写" loading="lazy">
+              <div class="focus-ring" style="left: 2%; right: 2%; top: 3%; height: 46%;"></div>
+              <span class="callout-badge bottom-2 left-2.5">
+                <span class="callout-dot"></span>双行暖金双线 · 1/3 左右切换 · 下滑自动折叠
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/crop-banner-gold.webp"
+                data-zoom-title="局部特写：暖金可切换 3 条头版 Banner（R4-C）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">暖金可切换 3 条头版 Banner（下滑自动折叠）</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                首屏自带头版仪式感与摘要导语，支持左右翻切今日 3 条要闻，开始往下刷卡后自动折叠成细条不占地。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r4c">在 R4-C 体验折叠</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选暖金可切 Banner</button>
+          </div>
+        </article>
+
+        <!-- ultra-slim -->
+        <article
+          data-nbdev-option="ultra-slim"
+          data-nbdev-label="极细单行头版条（最大高度留给刷卡舞台）"
+          data-pick-q="banner-behavior"
+          data-pick-v="ultra-slim"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/crop-banner-slim.webp" alt="极细单行紧凑头版条局部特写" loading="lazy">
+              <div class="focus-ring" style="left: 6%; right: 6%; top: 2.5%; height: 22%;"></div>
+              <span class="callout-badge bottom-2 left-2.5">
+                <span class="callout-dot"></span>单行紧凑金边 · 释放最大刷卡视口
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/crop-banner-slim.webp"
+                data-zoom-title="局部特写：极细单行头版条（R4-A）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">极细单行头版条（最大化刷卡高度）</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                默认只占单行高度并附迷你趋势 sparkline，需要细看再点「展开头版简报」，把 90% 屏高留给首卡。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r4a">在 R4-A 体验展开</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选极细单行条</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-banner-behavior"
+          type="text"
+          placeholder="可选：补充头版金边质感、自动轮播或收起记忆行为偏好（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q4：coding-go（单选，必答，推荐 start-phase1） -->
+    <section
+      data-nbdev-question="coding-go"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="start-phase1"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q4 · 必答</span>
+            <h2 class="text-base font-bold">是否按本次拍板组合正式定稿并立刻启动 Phase 1–3 编码落地（v1-full-core 垂直闭环）？</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐按 Q1–Q3 组合正式定稿，立即启动 Phase 1–3 垂直闭环开发，在真实数据刷流里持续打磨手感。
+          </p>
+        </div>
+        <span id="status-coding-go" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="start-phase1"
+          data-nbdev-label="正式定稿，立刻启动 Phase 1（后端底座）→ Phase 2（刷刷乐工作台）→ Phase 3（全链闭环）"
+          data-pick-q="coding-go"
+          data-pick-v="start-phase1"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">正式定稿，立刻启动 Phase 1–3 垂直闭环编码</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              Phase 1（packages/cosmos 后端底座）→ Phase 2（Vue 3 刷刷乐工作台）→ Phase 3（QQ/RSS/Watchdog/Bot 全链闭环）。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="tweak-first"
+          data-nbdev-label="先按我的图钉/备注微调一版再写代码"
+          data-pick-q="coding-go"
+          data-pick-v="tweak-first"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">先按我的图钉/备注微调一版再写代码</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先吸收本轮 Q5 补充想法与画面图钉批注，微调一版确认后再启动编码。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-coding-go"
+          type="text"
+          placeholder="可选：补充里程碑节奏或优先验证的真实数据源（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q5：extra-notes（文本，选答） -->
+    <section
+      data-nbdev-question="extra-notes"
+      data-nbdev-type="text"
+      class="flex flex-col gap-2.5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]" data-nbdev-skip>Q5 · 选答</span>
+          <h2 class="text-base font-bold">补充融合想法或画面细节调整（也可直接用顶部图钉标在画面上，满意可留空）</h2>
+        </div>
+        <span id="status-extra-notes" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>选答 · 未填</span>
+      </div>
+
+      <div class="card-surface rounded-[var(--radius-panel)] p-3" data-nbdev-skip>
+        <textarea
+          id="text-extra-notes"
+          rows="3"
+          placeholder="例如：主选 R4-A 的大舞台 + R4-C 的暖金可切 3 条头版 Banner + 底部微露下一张卡片上沿……（满意可直接留空）"
+          class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-main)] focus:border-[var(--accent-main)] focus:outline-none"
+        ></textarea>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- 轻量看图放大浮层 -->
+<div
+  id="img-lightbox"
+  data-nbdev-skip
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+>
+  <div class="card-surface flex max-h-[92vh] max-w-[1160px] flex-col overflow-hidden rounded-[var(--radius-panel)] shadow-2xl">
+    <div class="flex items-center justify-between gap-4 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <span id="lightbox-title" class="text-xs font-semibold text-[var(--text-main)]"></span>
+      <button
+        type="button"
+        id="lightbox-close"
+        class="rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+      >关闭 (Esc)</button>
+    </div>
+    <div class="overflow-auto bg-[var(--bg-main)] p-3">
+      <img id="lightbox-img" alt="" class="max-h-[80vh] w-auto rounded">
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  const PANE_IDS = ["pane-r4a", "pane-r4b", "pane-r4c"];
+  let activePath = "r4/cosmos-r4a-stage-reel.html";
+  let activeTitle = "R4-A · 单卡大舞台剧场（宽画幅上滑沉浸 + 右沿竖排轨）";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const linkOpen = document.getElementById("link-open-active");
+  const stageCaption = document.getElementById("stage-caption");
+
+  function activateTab(tab) {
+    if (!tab) return;
+    tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+    const targetPane = tab.dataset.pane;
+    for (const id of PANE_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== targetPane);
+    }
+    activePath = tab.dataset.path;
+    activeTitle = tab.dataset.title;
+    if (linkOpen) linkOpen.setAttribute("href", activePath);
+    if (stageCaption && tab.dataset.caption) {
+      stageCaption.textContent = tab.dataset.caption;
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+  });
+
+  document.querySelectorAll(".preview-jump").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const targetTab = document.getElementById(btn.getAttribute("data-target-tab"));
+      if (targetTab) {
+        activateTab(targetTab);
+        targetTab.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  // Lightbox for zoomed inspection
+  const lightbox = document.getElementById("img-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxTitle = document.getElementById("lightbox-title");
+  const lightboxClose = document.getElementById("lightbox-close");
+
+  function closeLightbox() {
+    lightbox?.classList.add("hidden");
+    lightbox?.classList.remove("flex");
+  }
+
+  document.querySelectorAll(".zoom-btn").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (!lightbox || !lightboxImg) return;
+      lightboxImg.src = btn.getAttribute("data-zoom-src") || "";
+      lightboxImg.alt = btn.getAttribute("data-zoom-title") || "";
+      if (lightboxTitle) {
+        lightboxTitle.textContent = btn.getAttribute("data-zoom-title") || "大图预览";
+      }
+      lightbox.classList.remove("hidden");
+      lightbox.classList.add("flex");
+    });
+  });
+
+  lightboxClose?.addEventListener("click", closeLightbox);
+  lightbox?.addEventListener("click", (ev) => {
+    if (ev.target === lightbox) closeLightbox();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeLightbox();
+  });
+
+  const SINGLE_QUESTIONS = ["reel-layout", "action-rail", "banner-behavior", "coding-go"];
+  const LABEL_MAP = {
+    "r4a-stage": "R4-A · 单卡大舞台剧场",
+    "r4b-vertical": "R4-B · 竖屏刷卡 × 右侧伴读",
+    "r4c-banner-reel": "R4-C · 金边 Banner × 杂志滑览",
+    "vertical-side": "右侧外沿竖排 TikTok 圆形轨",
+    "bottom-bar": "卡片底栏水平胶囊条",
+    "gold-collapsible": "暖金可切 3 条头版 Banner",
+    "ultra-slim": "极细单行头版条",
+    "start-phase1": "正式定稿，立刻启动 Phase 1–3",
+    "tweak-first": "先按图钉/备注微调一版",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const notesBox = document.getElementById("text-extra-notes");
+  let notesTimer = null;
+  function flushNotes() {
+    if (notesTimer) {
+      clearTimeout(notesTimer);
+      notesTimer = null;
+    }
+    const raw = notesBox?.value ?? "";
+    nbdev?.draft.set("extra-notes", raw.trim() === "" ? null : raw);
+  }
+  notesBox?.addEventListener("input", () => {
+    if (notesTimer) clearTimeout(notesTimer);
+    notesTimer = setTimeout(flushNotes, 250);
+  });
+  notesBox?.addEventListener("blur", flushNotes);
+
+  const commentInputs = {
+    "reel-layout": document.getElementById("comment-reel-layout"),
+    "action-rail": document.getElementById("comment-action-rail"),
+    "banner-behavior": document.getElementById("comment-banner-behavior"),
+    "coding-go": document.getElementById("comment-coding-go"),
+  };
+  for (const [q, input] of Object.entries(commentInputs)) {
+    input?.addEventListener("input", () => {
+      nbdev?.draft.comment(q, input.value);
+    });
+  }
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of SINGLE_QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+      const commentEl = commentInputs[q];
+      if (commentEl && document.activeElement !== commentEl) {
+        commentEl.value = state.comments?.[q] ?? "";
+      }
+    }
+
+    const notesVal = typeof state.values?.["extra-notes"] === "string" ? state.values["extra-notes"] : "";
+    if (notesBox && document.activeElement !== notesBox && notesTimer === null) {
+      notesBox.value = notesVal;
+    }
+    const notesBadge = document.getElementById("status-extra-notes");
+    if (notesBadge) {
+      notesBadge.textContent = notesVal.trim() !== "" ? `已填 ${notesVal.trim().length} 字（侧栏提交）` : "选答 · 未填";
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>

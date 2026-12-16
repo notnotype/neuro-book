@@ -4,31 +4,29 @@ import {NbdevError, type Warning} from "../core/errors.js";
 import {assertPlainText} from "../core/text-rules.js";
 import {PANEL_DEVELOPER} from "../core/identity.js";
 import {computeNotifyJobs, developerMessage, newAttemptId, pointerMessage, readNotifyRecords, readTaskNotifyInput, writeNotifyRecord, type NotifyJob, type NotifyRecord, type NotifyResult} from "../core/notify.js";
-import {HerdrError, type HerdrAgentInfo, type HerdrClient, type HerdrSnapshotPane} from "../herdr/client.js";
+import type {HerdrAgentInfo, HerdrClient, HerdrSnapshotPane} from "../herdr/client.js";
 import {checkDeliverable, deliverText, PROMPT_WAIT_MS, screenDigest, sessionKeyOf, type CheckFailure, type DeliveryContext, type DeliveryOutcome, type DeliveryTarget} from "./delivery.js";
 import {lockKeyOf, type ControlRegistry} from "./control-registry.js";
 import type {PanelState} from "./state.js";
 
 /**
- * 面板的通知循环（t11）：记录、活动或 herdr 状态变了（以及每 15 秒兜底）就现算待发的通知，对能投的发一行指针消息。
+ * 面板的通知视图与手动发送（t11、t26）：记录、活动或 herdr 状态变了就现算通知状态，不再自动向 herdr 投递答复消息。
  * 判据见 docs/panel.md 的“通知”与 docs/herdr.md 的“投递”。
- * - 只在审计初始化之后开放；`init.json` 的时刻也是启用时刻，早于它的答复只能手动发。
- * - 只对 herdr 0.9.1 与 0.9.3 自动投递：`ping` 不报 API 能力，herdr 又静默忽略不认识的参数，只能按版本放行。
- * - 同一格 pane 的所有发送（通知、会话页的文字与按键）经 `PaneLocks` 串行。
+ * - 只在审计初始化之后开放手动发送；`init.json` 的时刻也是启用时刻，早于它的答复记为 `legacy`。
+ * - 开发者提交评审板答复后只落盘并供 `nbdev answers` / `--wait` 读取，不再自动推送给 herdr；
+ *   需要时开发者仍可在面板里显式点击“通知”手动发送。
+ * - 同一格 pane 的所有发送（手动通知、会话页的文字与按键）经 `PaneLocks` 串行。
  */
 
-export const AUTO_NOTIFY_VERSIONS: readonly string[] = ["0.9.1", "0.9.3"];
-const FALLBACK_MS = 15_000;
-const STABLE_MS = 3_000;
+export const AUTO_NOTIFY_VERSIONS: readonly string[] = [];
 const RECENT_MS = 24 * 3600_000;
 
 /**
  * 一条通知任务在界面上的状态：
  * `audit_unavailable` 审计没初始化；`legacy` 只有早于启用时刻的答复；`waiting_herdr` herdr 不可用；
  * `no_target` 提问者不在 herdr 里（结束了、外部会话）；`replaced` 提问者原来的 pane 上换了会话；`not_in_repository` pane 不在本仓库；
- * `manual_only` 这个 herdr 版本不自动投；`waiting_idle` 在工作；`waiting_blocked` 在等确认；`unknown_status` 状态未知；
- * `waiting_input` 空闲但输入框不是认得出的空（有半截字、菜单、认不出的界面）；`waiting_takeover` 开发者正在面板里接管这个终端的键盘（t12），
- * 释放之后再判定；`ready` 空闲，稳定 3 秒后投。
+ * `manual_only` 已关闭自动投递，需要时可手动发送；`waiting_takeover` 开发者正在面板里接管这个终端的键盘（t12），
+ * 释放之后可手动发送；其余自动投递态保留在类型定义里以兼容视图类型。
  */
 export type NotifyJobState =
     | "audit_unavailable" | "legacy" | "waiting_herdr" | "no_target" | "replaced" | "not_in_repository" | "manual_only"
@@ -90,17 +88,9 @@ export class Notifier {
     jobs: NotifyJobView[] = [];
     audit: AuditStatus | null = null;
     private records: NotifyRecord[] = [];
-    /** 第一次看到这格 pane 空闲时的状态序号与时刻（S2：防状态抖动）。 */
-    private readonly stable = new Map<string, {seq: number | null; since: number}>();
-    /**
-     * 判定不可投的 pane：原因、屏幕末尾、时刻与当时的状态序号。之后只在状态序号变了（`agent.get`，不读屏）或过了 15 秒时才重读屏幕：
-     * 工作与空闲之间的切换可能快过一次现算，只看监视器里的状态会漏掉。
-     */
-    private readonly waits = new Map<string, {reason: string; screen: string | null; at: number; seq: number | null}>();
     private running: Promise<void> | null = null;
     private again = false;
-    private timer: ReturnType<typeof setInterval> | null = null;
-    private stableTimer: ReturnType<typeof setTimeout> | null = null;
+    private started = false;
     private stopped = false;
     private fingerprint = "";
     private readonly inFlight = new Set<Promise<unknown>>();
@@ -108,16 +98,14 @@ export class Notifier {
     constructor(private readonly options: NotifierOptions) {}
 
     start(): void {
-        if (this.timer || this.stopped) return;
-        this.timer = setInterval(() => void this.tick(), FALLBACK_MS);
+        if (this.started || this.stopped) return;
+        this.started = true;
         void this.tick();
     }
 
-    /** 收口：不再开始新的投递，等进行中的结束（上限为等待时限加 2 秒，小于单元的 `TimeoutStopSec`）。 */
+    /** 收口：不再开始新的刷新，等进行中的手动发送与计算结束（上限为等待时限加 2 秒，小于单元的 `TimeoutStopSec`）。 */
     async stop(): Promise<void> {
         this.stopped = true;
-        if (this.timer) clearInterval(this.timer);
-        if (this.stableTimer) clearTimeout(this.stableTimer);
         let limit: ReturnType<typeof setTimeout> | null = null;
         // allSettled：收口时正好有一个会失败的发送，也要等完其余的再往下收（t11 实现审查第 4 条）。
         await Promise.race([
@@ -129,9 +117,9 @@ export class Notifier {
         if (limit) clearTimeout(limit);
     }
 
-    /** 还在排队、会自动发出的任务数（驱动 herdr 监视的兜底轮询）。 */
+    /** 还在排队、会自动发出的任务数：自动投递已停用，恒为 0（不再触发无浏览器的 herdr 兜底轮询）。 */
     pendingCount(): number {
-        return this.jobs.filter((job) => ["waiting_herdr", "waiting_idle", "waiting_blocked", "unknown_status", "waiting_input", "waiting_takeover", "ready"].includes(job.state)).length;
+        return 0;
     }
 
     /** 最近 24 小时的尝试与选择，同一次尝试的意图与结果合成一条（只有意图的标 `intentOnly`：面板在投递途中退出）。 */
@@ -172,30 +160,9 @@ export class Notifier {
         return {client: this.options.client, repoRoots: state.checkouts.filter((checkout) => !checkout.prunable).map((checkout) => checkout.root), controlled: (terminalId) => controls.isControlled(terminalId), watchStatus: (paneId) => state.herdr.watchStatus(paneId)};
     }
 
+    /** 只重算通知视图，不自动向 herdr 投递答复消息（t26）。 */
     private async once(): Promise<void> {
         await this.compute();
-        const context = this.deliveryContext();
-        if (!context || !this.audit?.enabled) return;
-        for (const job of this.jobs) {
-            if (this.stopped) return;
-            if (job.paneId === null) continue;
-            if (job.state === "waiting_input" && !await this.screenMayHaveChanged(context, job.paneId)) continue;
-            if (job.state !== "ready" && job.state !== "waiting_input") continue;
-            await this.tryAuto(context, job);
-        }
-    }
-
-    private async screenMayHaveChanged(context: DeliveryContext, paneId: string): Promise<boolean> {
-        const wait = this.waits.get(paneId);
-        if (!wait || Date.now() - wait.at >= FALLBACK_MS) return true;
-        try {
-            const info = await context.client.agentGet(paneId);
-            return info !== null && info.stateChangeSeq !== wait.seq;
-        } catch (error) {
-            if (!(error instanceof HerdrError)) throw error;
-            this.options.log(`读 ${paneId} 的状态序号失败（${error.code}），这次不重读屏幕`);
-            return false;
-        }
     }
 
     /** 重读答复、尝试记录与审计状态，按 herdr 的当前状态给每条任务定状态。 */
@@ -215,13 +182,6 @@ export class Notifier {
         for (const warning of warnings) if (warning.code === "unreadable_notify_record") this.options.log(warning.message);
         // 审计没初始化时没有启用时刻：全部当作旧答复，状态显示为 `audit_unavailable`。
         const enabledAt = this.audit.enabled ? this.audit.initAt : "9999-12-31T23:59:59.999Z";
-        const herdr = state.herdr.current();
-        for (const pane of herdr.panes) {
-            if (pane.status !== "idle" && pane.status !== "done") {
-                this.waits.delete(pane.paneId);
-                this.stable.delete(pane.paneId);
-            }
-        }
         this.jobs = computeNotifyJobs({tasks, records: this.records, enabledAt}).map((job) => this.view(job));
         state.herdr.setPending(this.pendingCount() > 0);
         const print = JSON.stringify([this.audit.enabled, this.jobs.map((job) => [job.workId, job.taskId, job.sessionKey, job.state, job.answers, job.legacy.length, job.paneId, job.replacedBy?.sessionKey ?? null, job.alternatives.map((entry) => entry.sessionKey), job.waitReason]), this.records.length]);
@@ -246,19 +206,14 @@ export class Notifier {
             const key = keyOf(entry);
             return key !== null && key !== job.sessionKey && entry.agent !== null && inRepo(entry) && leaseHolders.has(key);
         }).map(candidate);
-        const wait = pane ? this.waits.get(pane.paneId) ?? null : null;
         let jobState: NotifyJobState;
         if (!this.audit?.enabled) jobState = "audit_unavailable";
         else if (job.answers.length === 0) jobState = "legacy";
         else if (!herdr.available) jobState = "waiting_herdr";
         else if (!pane) jobState = replacedBy ? "replaced" : "no_target";
         else if (!inRepo(pane)) jobState = "not_in_repository";
-        else if (!herdr.version || !AUTO_NOTIFY_VERSIONS.includes(herdr.version)) jobState = "manual_only";
         else if (this.options.controls.isControlled(pane.terminalId)) jobState = "waiting_takeover";
-        else if (pane.status === "working") jobState = "waiting_idle";
-        else if (pane.status === "blocked") jobState = "waiting_blocked";
-        else if (pane.status !== "idle" && pane.status !== "done") jobState = "unknown_status";
-        else jobState = wait ? "waiting_input" : "ready";
+        else jobState = "manual_only";
         return {
             ...job,
             state: jobState,
@@ -267,8 +222,8 @@ export class Notifier {
             agent: pane?.agent ?? null,
             replacedBy,
             alternatives,
-            waitReason: wait?.reason ?? null,
-            screen: wait?.screen ?? null,
+            waitReason: null,
+            screen: null,
             message: pointerMessage(job),
             manualMessage: pointerMessage({...job, ...job.withLegacy}),
             developerMessage: developerMessage({...job, ...job.withLegacy}),
@@ -276,59 +231,13 @@ export class Notifier {
     }
 
     /**
-     * 记下进行中的发送（通知、会话页的文字与按键），收口时等它们结束。集合里放的是已经吞掉结果的副本，失败照样经 `work` 交给调用方。
+     * 记下进行中的发送（手动通知、会话页的文字与按键），收口时等它们结束。集合里放的是已经吞掉结果的副本，失败照样经 `work` 交给调用方。
      */
     track<T>(work: Promise<T>): Promise<T> {
         const settled: Promise<unknown> = work.then(() => undefined, () => undefined);
         this.inFlight.add(settled);
         void settled.then(() => this.inFlight.delete(settled));
         return work;
-    }
-
-    private wakeAfterStable(): void {
-        if (this.stableTimer || this.stopped) return;
-        this.stableTimer = setTimeout(() => {
-            this.stableTimer = null;
-            void this.tick();
-        }, STABLE_MS + 100);
-    }
-
-    /** 自动投递：先记下空闲时的状态序号与时刻，稳定 3 秒、判定可投之后才发。 */
-    private async tryAuto(context: DeliveryContext, job: NotifyJobView): Promise<void> {
-        const paneId = job.paneId!;
-        const target = {paneId, sessionKey: job.sessionKey};
-        await this.track(this.options.locks.run(job.terminalId ?? `pane:${paneId}`, async () => {
-            if (this.stopped) return;
-            const seen = this.stable.get(paneId);
-            if (!seen) {
-                let info: HerdrAgentInfo | null;
-                try {
-                    info = await context.client.agentGet(paneId);
-                } catch (error) {
-                    if (!(error instanceof HerdrError)) throw error;
-                    this.options.log(`通知 ${job.workId}/${job.taskId}：读 ${paneId} 的状态失败（${error.code}），下次再试`);
-                    return;
-                }
-                if (info) this.stable.set(paneId, {seq: info.stateChangeSeq, since: Date.now()});
-                this.wakeAfterStable();
-                return;
-            }
-            const checked = await checkDeliverable(context, target, {stable: seen, stableMs: STABLE_MS});
-            if (!checked.ok) {
-                // 只有状态序号变了才作废“空闲”的记录；还不到 3 秒的照样留着。同一格 pane 上有两条任务时，第二条曾把第一条
-                // 刚记下的当成不稳定删掉，两条都永远发不出（t11 实现审查第 9 条）。
-                if (checked.code === "not_stable") {
-                    this.stable.delete(paneId);
-                    this.wakeAfterStable();
-                } else if (checked.code === "settling") this.wakeAfterStable();
-                else if (checked.code === "not_deliverable") this.waits.set(paneId, {reason: checked.detail, screen: checked.screen, at: Date.now(), seq: checked.agent?.stateChangeSeq ?? null});
-                else this.options.log(`通知 ${job.workId}/${job.taskId} → ${job.sessionKey} 这次不投：${checked.detail}`);
-                return;
-            }
-            this.waits.delete(paneId);
-            await this.send(context, job, target, checked.agent, false);
-        }));
-        await this.compute();
     }
 
     /** 写意图（审计与尝试记录），投递，再写结果。意图写不进去就不投（fail closed）。 */

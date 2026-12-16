@@ -1,0 +1,137 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t04-r4-tiktok-reel-feed",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "Cosmos 第 4 轮刷刷乐沉浸流评审：大舞台剧场 / 竖卡伴读 / 金边杂志滑览（图题同屏版）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "3d95ba7f6efffb5a4af59501bc587a55db580b2d45a8109bc2aefbc51aa7f6c4",
+    "files": [
+        "imgs/crop-banner-gold.webp",
+        "imgs/crop-banner-slim.webp",
+        "imgs/crop-rail-bottom.webp",
+        "imgs/crop-rail-vertical.webp",
+        "imgs/r4a-hero.webp",
+        "imgs/r4b-hero.webp",
+        "imgs/r4c-hero.webp",
+        "index.html",
+        "r4/cosmos-r4a-stage-reel.html",
+        "r4/cosmos-r4b-vertical-split.html",
+        "r4/cosmos-r4c-banner-magazine-reel.html"
+    ],
+    "questions": [
+        {
+            "id": "reel-layout",
+            "type": "single",
+            "label": "最喜欢哪种“刷刷乐”主舞台比例？（图就在选项里，直接看图点选）",
+            "options": [
+                {
+                    "value": "r4a-stage",
+                    "label": "R4-A · 单卡大舞台剧场（880px 宽卡居中沉浸）"
+                },
+                {
+                    "value": "r4b-vertical",
+                    "label": "R4-B · 竖屏刷卡柱 × 右侧实时伴读/Bot 搭子"
+                },
+                {
+                    "value": "r4c-banner-reel",
+                    "label": "R4-C · 金边 Banner × 底部露下卡预告的杂志滑览"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "action-rail",
+            "type": "single",
+            "label": "每张卡片的「多看 / 少看 / 问 Bot / 溯源」互动条摆哪更顺手？（看局部特写直选）",
+            "options": [
+                {
+                    "value": "vertical-side",
+                    "label": "右侧外沿竖排 TikTok 圆形轨（滚轮顺手、不占卡片高度）"
+                },
+                {
+                    "value": "bottom-bar",
+                    "label": "卡片底栏水平胶囊条（视觉规整、带文字标签）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "banner-behavior",
+            "type": "single",
+            "label": "顶部「金边头版 Banner」更喜欢哪种默认高度？（看局部特写直选）",
+            "options": [
+                {
+                    "value": "gold-collapsible",
+                    "label": "暖金可切换 3 条头版 Banner（下滑自动吸顶折叠）"
+                },
+                {
+                    "value": "ultra-slim",
+                    "label": "极细单行头版条（最大高度留给刷卡舞台）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "coding-go",
+            "type": "single",
+            "label": "是否按本次拍板组合正式定稿并立刻启动 Phase 1–3 编码落地（v1-full-core 垂直闭环）？",
+            "options": [
+                {
+                    "value": "start-phase1",
+                    "label": "正式定稿，立刻启动 Phase 1（后端底座）→ Phase 2（刷刷乐工作台）→ Phase 3（全链闭环）"
+                },
+                {
+                    "value": "tweak-first",
+                    "label": "先按我的图钉/备注微调一版再写代码"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "start-phase1"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "extra-notes",
+            "type": "text",
+            "label": "补充融合想法或画面细节调整（也可直接用顶部图钉标在画面上，满意可留空）",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T16:50:15.882Z"
+}

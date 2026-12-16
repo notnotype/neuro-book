@@ -1,0 +1,4181 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cosmos · 单卡大舞台剧场（R4-A 刷刷乐沉浸流）</title>
+<style>
+  :root,
+  html[data-theme="light"] {
+    color-scheme: light;
+    --bg-stage: #ece8df;
+    --bg-stage-glow: #f3efe7;
+    --bg-card: #fffdf8;
+    --bg-surface-sub: #f6f2e9;
+    --bg-surface-hover: #efe9dc;
+    --bg-chrome: rgba(245, 241, 233, 0.88);
+    --bg-overlay: rgba(255, 253, 248, 0.96);
+    --bg-scrim: rgba(29, 27, 24, 0.26);
+
+    --ink-primary: #1d1b18;
+    --ink-secondary: #534e45;
+    --ink-muted: #7b7569;
+    --ink-inverse: #fffdf8;
+
+    --border-subtle: #e2dcd0;
+    --border-strong: #ccc4b5;
+
+    --accent-blue: #076ce1;
+    --accent-blue-hover: #065bc0;
+    --accent-blue-soft: rgba(7, 108, 225, 0.10);
+    --accent-blue-border: rgba(7, 108, 225, 0.26);
+
+    --gold-border: #c69a46;
+    --gold-bg: linear-gradient(90deg, #fcf6e8 0%, #fffdf7 55%, #f9f1de 100%);
+    --gold-badge-bg: rgba(198, 154, 70, 0.16);
+    --gold-ink: #8a5e10;
+
+    --status-ok: #237332;
+    --status-ok-bg: rgba(35, 115, 50, 0.11);
+    --status-ok-border: rgba(35, 115, 50, 0.28);
+    --status-warn: #9c5b0c;
+    --status-warn-bg: rgba(156, 91, 12, 0.11);
+    --status-warn-border: rgba(156, 91, 12, 0.28);
+    --status-danger: #c0342a;
+    --status-danger-bg: rgba(192, 52, 42, 0.10);
+    --status-danger-border: rgba(192, 52, 42, 0.26);
+    --status-info: #0c6e90;
+    --status-info-bg: rgba(12, 110, 144, 0.11);
+
+    --shadow-card: 0 1px 2px rgba(29, 27, 24, 0.05), 0 18px 44px -12px rgba(29, 27, 24, 0.11), 0 4px 12px rgba(29, 27, 24, 0.04);
+    --shadow-float: 0 2px 6px rgba(29, 27, 24, 0.08), 0 16px 40px rgba(29, 27, 24, 0.16);
+    --shadow-pill: 0 1px 2px rgba(29, 27, 24, 0.06), 0 4px 12px rgba(29, 27, 24, 0.06);
+
+    --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans CN", "Microsoft YaHei", system-ui, sans-serif;
+    --font-display: "Noto Serif CJK SC", "Source Han Serif CN", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+    --font-mono: "SF Mono", "Sarasa Mono SC", "Noto Sans Mono CJK SC", ui-monospace, Menlo, Consolas, monospace;
+
+    --radius-card: 18px;
+    --radius-panel: 12px;
+    --radius-control: 8px;
+    --radius-pill: 999px;
+  }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-stage: #171513;
+    --bg-stage-glow: #1d1a17;
+    --bg-card: #24211d;
+    --bg-surface-sub: #2d2924;
+    --bg-surface-hover: #35302a;
+    --bg-chrome: rgba(26, 23, 20, 0.90);
+    --bg-overlay: rgba(36, 33, 29, 0.97);
+    --bg-scrim: rgba(0, 0, 0, 0.45);
+
+    --ink-primary: #f1ebe1;
+    --ink-secondary: #c6bfb3;
+    --ink-muted: #968f83;
+    --ink-inverse: #171513;
+
+    --border-subtle: #38332d;
+    --border-strong: #4d463e;
+
+    --accent-blue: #2f93ff;
+    --accent-blue-hover: #4ea4ff;
+    --accent-blue-soft: rgba(47, 147, 255, 0.16);
+    --accent-blue-border: rgba(47, 147, 255, 0.34);
+
+    --gold-border: #b88e3d;
+    --gold-bg: linear-gradient(90deg, rgba(184, 142, 61, 0.16) 0%, rgba(36, 33, 29, 0.98) 55%, rgba(184, 142, 61, 0.12) 100%);
+    --gold-badge-bg: rgba(212, 168, 83, 0.18);
+    --gold-ink: #e5be6d;
+
+    --status-ok: #3ad160;
+    --status-ok-bg: rgba(58, 209, 96, 0.14);
+    --status-ok-border: rgba(58, 209, 96, 0.32);
+    --status-warn: #ffa826;
+    --status-warn-bg: rgba(255, 168, 38, 0.14);
+    --status-warn-border: rgba(255, 168, 38, 0.32);
+    --status-danger: #fa7c70;
+    --status-danger-bg: rgba(250, 124, 112, 0.14);
+    --status-danger-border: rgba(250, 124, 112, 0.30);
+    --status-info: #64d2ff;
+    --status-info-bg: rgba(100, 210, 255, 0.14);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 22px 54px -10px rgba(0, 0, 0, 0.62);
+    --shadow-float: 0 4px 12px rgba(0, 0, 0, 0.48), 0 22px 52px rgba(0, 0, 0, 0.68);
+    --shadow-pill: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: radial-gradient(120% 90% at 50% 0%, var(--bg-stage-glow) 0%, var(--bg-stage) 72%);
+    color: var(--ink-primary);
+    font-family: var(--font-ui);
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  button, input, textarea {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    background: none;
+    padding: 0;
+  }
+
+  button:focus-visible, input:focus-visible, textarea:focus-visible {
+    outline: 2px solid var(--accent-blue);
+    outline-offset: 2px;
+  }
+
+  /* ==================== APP SHELL ==================== */
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100vh;
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* ==================== TOP BAR (48px) ==================== */
+  .topbar {
+    height: 48px;
+    flex: 0 0 48px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    background: var(--bg-chrome);
+    backdrop-filter: blur(10px) saturate(165%);
+    -webkit-backdrop-filter: blur(10px) saturate(165%);
+    border-bottom: 1px solid var(--border-subtle);
+    z-index: 40;
+    gap: 12px;
+  }
+
+  .topbar-left, .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-control);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+    transition: background-color 140ms ease, color 140ms ease;
+    flex-shrink: 0;
+  }
+  .icon-btn:hover {
+    background: var(--bg-surface-hover);
+    color: var(--ink-primary);
+  }
+  .icon-btn.active {
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 6px 4px 2px;
+    user-select: none;
+    flex-shrink: 0;
+  }
+  .brand-wordmark {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    color: var(--ink-primary);
+  }
+
+  /* Progress Capsule - Zero Unread Anxiety */
+  .progress-capsule {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-pill);
+    flex-shrink: 0;
+  }
+  .progress-count {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-primary);
+    min-width: 34px;
+  }
+  .progress-ticks {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .progress-tick {
+    width: 14px;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--border-strong);
+    opacity: 0.55;
+    transition: width 220ms ease, background-color 220ms ease, opacity 220ms ease;
+    padding: 0;
+  }
+  .progress-tick:hover {
+    opacity: 0.9;
+  }
+  .progress-tick.visited {
+    background: var(--ink-muted);
+    opacity: 0.8;
+  }
+  .progress-tick.active {
+    width: 24px;
+    background: var(--accent-blue);
+    opacity: 1;
+  }
+  .progress-topic {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    max-width: 150px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-left: 6px;
+    border-left: 1px solid var(--border-subtle);
+  }
+
+  .top-pill-btn {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    background: transparent;
+    border: 1px solid transparent;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .top-pill-btn:hover {
+    background: var(--bg-surface-hover);
+    color: var(--ink-primary);
+  }
+  .top-pill-btn.outlined {
+    background: var(--bg-card);
+    border-color: var(--border-subtle);
+    color: var(--ink-primary);
+  }
+  .top-pill-btn.outlined:hover {
+    border-color: var(--border-strong);
+  }
+  .top-pill-btn.active-toggle {
+    background: var(--accent-blue-soft);
+    border-color: var(--accent-blue-border);
+    color: var(--accent-blue);
+  }
+  .top-pill-btn.primary-bot {
+    background: var(--accent-blue);
+    color: #ffffff;
+    border-color: transparent;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(7, 108, 225, 0.25);
+  }
+  .top-pill-btn.primary-bot:hover {
+    background: var(--accent-blue-hover);
+  }
+
+  /* Watchdog Live Capsule (Approved R3 Pattern) */
+  .watchdog-anchor {
+    position: relative;
+  }
+  .watchdog-capsule {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: var(--radius-pill);
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: var(--bg-card);
+    border: 1px solid var(--status-warn-border);
+    color: var(--ink-primary);
+    box-shadow: var(--shadow-pill);
+    transition: border-color 160ms ease, background-color 160ms ease, transform 120ms ease;
+    white-space: nowrap;
+  }
+  .watchdog-capsule:hover {
+    background: var(--bg-surface-sub);
+  }
+  .watchdog-capsule.all-clear {
+    border-color: var(--status-ok-border);
+  }
+  .wd-pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--status-warn);
+    position: relative;
+    flex-shrink: 0;
+  }
+  .wd-pulse::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 1.5px solid var(--status-warn);
+    opacity: 0.55;
+    animation: wd-ring 2.2s ease-out infinite;
+  }
+  .watchdog-capsule.all-clear .wd-pulse {
+    background: var(--status-ok);
+  }
+  .watchdog-capsule.all-clear .wd-pulse::after {
+    border-color: var(--status-ok);
+  }
+  @keyframes wd-ring {
+    0% { transform: scale(0.8); opacity: 0.7; }
+    100% { transform: scale(1.9); opacity: 0; }
+  }
+  .wd-badge-count {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--status-warn-bg);
+    color: var(--status-warn);
+  }
+  .watchdog-capsule.all-clear .wd-badge-count {
+    background: var(--status-ok-bg);
+    color: var(--status-ok);
+  }
+
+  /* Watchdog Command Dropdown */
+  .watchdog-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 448px;
+    max-width: calc(100vw - 24px);
+    background: var(--bg-overlay);
+    backdrop-filter: blur(12px) saturate(170%);
+    -webkit-backdrop-filter: blur(12px) saturate(170%);
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    box-shadow: var(--shadow-float);
+    padding: 14px 16px 16px;
+    z-index: 90;
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .watchdog-dropdown.open {
+    display: flex;
+    animation: dropIn 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  @keyframes dropIn {
+    from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .wd-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .wd-head-title {
+    font-size: 14px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .wd-head-sub {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+  .wd-ticket {
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .wd-ticket-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .wd-source-tag {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--status-warn);
+    background: var(--status-warn-bg);
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+  }
+  .wd-ticket.settled .wd-source-tag {
+    color: var(--status-ok);
+    background: var(--status-ok-bg);
+  }
+  .wd-summary {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    line-height: 1.45;
+  }
+  .wd-receipts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .receipt-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--status-ok-bg);
+    color: var(--status-ok);
+    border: 1px solid var(--status-ok-border);
+  }
+  .wd-draft-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .wd-draft-box {
+    width: 100%;
+    min-height: 66px;
+    resize: vertical;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-card);
+    padding: 8px 10px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--ink-primary);
+  }
+  .wd-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+  }
+  .btn-sm {
+    height: 30px;
+    padding: 0 12px;
+    border-radius: var(--radius-control);
+    font-size: 12.5px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+  }
+  .btn-sm.ghost {
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-secondary);
+  }
+  .btn-sm.ghost:hover {
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+  }
+  .btn-sm.primary {
+    background: var(--accent-blue);
+    color: #fff;
+  }
+  .btn-sm.primary:hover {
+    background: var(--accent-blue-hover);
+  }
+  .btn-sm.success {
+    background: var(--status-ok);
+    color: #fff;
+  }
+
+  .wd-history {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  /* ==================== HEADLINER BANNER (Warm Gold Border) ==================== */
+  .banner-wrap {
+    flex: 0 0 auto;
+    width: 100%;
+    padding: 10px 24px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+    z-index: 25;
+  }
+  .headliner-bar {
+    width: 100%;
+    max-width: 952px;
+    background: var(--gold-bg);
+    border: 1px solid var(--gold-border);
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(198, 154, 70, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    overflow: hidden;
+    transition: all 200ms ease;
+  }
+  html[data-theme="dark"] .headliner-bar {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(229, 190, 109, 0.14);
+  }
+  .headliner-row {
+    min-height: 40px;
+    padding: 6px 12px 6px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .headliner-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1;
+  }
+  .gold-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--gold-ink);
+    background: var(--gold-badge-bg);
+    padding: 2px 8px;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+  .headliner-text {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .headliner-spark {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(198, 154, 70, 0.08);
+    flex-shrink: 0;
+  }
+  .headliner-spark-val {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--gold-ink);
+  }
+  .headliner-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .gold-btn {
+    height: 26px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gold-ink);
+    background: var(--gold-badge-bg);
+    transition: background-color 140ms ease;
+  }
+  .gold-btn:hover {
+    background: rgba(198, 154, 70, 0.28);
+  }
+  .banner-collapse-btn {
+    height: 26px;
+    padding: 0 8px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .banner-collapse-btn:hover {
+    color: var(--ink-primary);
+    background: rgba(0,0,0,0.05);
+  }
+
+  /* Expanded Headliner Safe HTML Brief */
+  .headliner-expanded {
+    display: none;
+    border-top: 1px solid rgba(198, 154, 70, 0.30);
+    padding: 14px 16px 16px;
+    background: var(--bg-card);
+  }
+  .headliner-bar.expanded .headliner-expanded {
+    display: block;
+    animation: dropIn 160ms ease;
+  }
+  .brief-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .brief-headline {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 700;
+    margin: 0 0 6px;
+    line-height: 1.35;
+  }
+  .brief-lead {
+    font-size: 13px;
+    color: var(--ink-secondary);
+    margin: 0 0 10px;
+  }
+  .brief-points {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .brief-points li {
+    font-size: 12.5px;
+    color: var(--ink-primary);
+    padding-left: 14px;
+    position: relative;
+  }
+  .brief-points li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 7px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--gold-border);
+  }
+  .brief-side-box {
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .brief-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  .brief-table th {
+    text-align: left;
+    color: var(--ink-muted);
+    font-weight: 500;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .brief-table td {
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--ink-primary);
+  }
+  .brief-table tr:last-child td {
+    border-bottom: none;
+  }
+
+  /* Collapsed Mini Pill for Headliner */
+  .banner-minimized-pill {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    background: var(--gold-bg);
+    border: 1px solid var(--gold-border);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gold-ink);
+    box-shadow: var(--shadow-pill);
+  }
+  .banner-wrap.collapsed .headliner-bar {
+    display: none;
+  }
+  .banner-wrap.collapsed .banner-minimized-pill {
+    display: inline-flex;
+  }
+
+  /* ==================== CENTRAL STAGE REEL (SCROLL-SNAP) ==================== */
+  .stage-viewport {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+  }
+  .stage-viewport::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 30px;
+    pointer-events: none;
+    background: linear-gradient(to bottom, transparent, var(--bg-stage));
+    z-index: 10;
+  }
+
+  .reel-scroller {
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-snap-type: y mandatory;
+    scroll-behavior: smooth;
+    padding: 12px 24px 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    scrollbar-width: none;
+  }
+  .reel-scroller::-webkit-scrollbar {
+    display: none;
+  }
+
+  .reel-slide {
+    flex: 0 0 calc(100% - 50px);
+    height: calc(100% - 50px);
+    min-height: 500px;
+    scroll-snap-align: start;
+    scroll-margin-top: 12px;
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+  }
+
+  .reel-slide-inner {
+    width: 100%;
+    max-width: 952px;
+    height: 100%;
+    display: flex;
+    align-items: stretch;
+    justify-content: center;
+    gap: 16px;
+    position: relative;
+  }
+
+  /* Wide Hardcover Stage Card (880px wide) */
+  .stage-card {
+    flex: 1;
+    max-width: 880px;
+    min-width: 0;
+    height: 100%;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-card);
+    display: flex;
+    flex-direction: column;
+    padding: 22px 28px 18px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 200ms ease, box-shadow 200ms ease;
+  }
+  .reel-slide.is-active .stage-card {
+    border-color: var(--border-strong);
+  }
+  /* Next-card subtle peek veil at top when NOT active */
+  .reel-slide:not(.is-active) .stage-card {
+    opacity: 0.90;
+  }
+
+  .card-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+  }
+  .meta-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .cat-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--bg-surface-sub);
+    color: var(--ink-secondary);
+    border: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .cat-pill.gold {
+    background: var(--gold-badge-bg);
+    color: var(--gold-ink);
+    border-color: rgba(198, 154, 70, 0.34);
+  }
+  .cat-pill.blue {
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+    border-color: var(--accent-blue-border);
+  }
+  .cat-pill.green {
+    background: var(--status-ok-bg);
+    color: var(--status-ok);
+    border-color: var(--status-ok-border);
+  }
+  .cat-pill.danger {
+    background: var(--status-danger-bg);
+    color: var(--status-danger);
+    border-color: var(--status-danger-border);
+  }
+
+  .meta-source {
+    font-size: 12px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .card-headline {
+    font-family: var(--font-display);
+    font-size: 25px;
+    font-weight: 700;
+    line-height: 1.28;
+    margin: 0 0 7px;
+    color: var(--ink-primary);
+    flex-shrink: 0;
+  }
+  .card-subline {
+    font-size: 14px;
+    color: var(--ink-secondary);
+    margin: 0 0 14px;
+    line-height: 1.5;
+    flex-shrink: 0;
+  }
+
+  /* In-card Micro-Page Switcher */
+  .subpage-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+  .subpage-tab {
+    height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    transition: background-color 140ms ease, color 140ms ease;
+    white-space: nowrap;
+  }
+  .subpage-tab:hover {
+    color: var(--ink-primary);
+  }
+  .subpage-tab.active {
+    background: var(--bg-card);
+    color: var(--ink-primary);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .subpage-arrow {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+  }
+  .subpage-arrow:hover {
+    background: var(--bg-card);
+    color: var(--ink-primary);
+  }
+
+  /* Card Body Canvas */
+  .card-canvas {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  .subpage-pane {
+    display: none;
+    flex: 1;
+    min-height: 0;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .subpage-pane.active {
+    display: flex;
+    animation: paneFade 160ms ease;
+  }
+  @keyframes paneFade {
+    from { opacity: 0; transform: translateX(4px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .visual-frame {
+    flex: 1;
+    min-height: 0;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 13px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .visual-frame svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .split-canvas {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .insight-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    justify-content: space-between;
+  }
+  .insight-box {
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 11px;
+    padding: 10px 13px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .insight-k {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    margin-bottom: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .insight-v {
+    font-size: 13px;
+    line-height: 1.48;
+    color: var(--ink-primary);
+  }
+  .insight-v strong {
+    font-weight: 700;
+  }
+
+  .card-footer {
+    flex: 0 0 auto;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--ink-muted);
+  }
+  .footer-takeaway {
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .kbd-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-size: 11.5px;
+  }
+  kbd {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-strong);
+    color: var(--ink-secondary);
+  }
+
+  /* ==================== TIKTOK RIGHT ACTION RAIL ==================== */
+  .action-rail {
+    width: 56px;
+    flex: 0 0 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 8px 0;
+    user-select: none;
+  }
+
+  .rail-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  .rail-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-pill);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+    transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    font-size: 17px;
+  }
+  .rail-btn:hover {
+    transform: translateY(-1px) scale(1.04);
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+  }
+  .rail-btn:active {
+    transform: scale(0.95);
+  }
+  .rail-btn.liked {
+    background: var(--status-danger-bg);
+    border-color: var(--status-danger-border);
+    color: var(--status-danger);
+  }
+  .rail-btn.disliked {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+    color: var(--ink-muted);
+  }
+  .rail-btn.accent-ring {
+    color: var(--accent-blue);
+    border-color: var(--accent-blue-border);
+  }
+  .rail-label {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .rail-divider {
+    width: 24px;
+    height: 1px;
+    background: var(--border-strong);
+    margin: 2px 0;
+    opacity: 0.65;
+  }
+
+  .nav-arrow-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: var(--bg-chrome);
+    border: 1px solid var(--border-subtle);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-primary);
+    transition: background-color 140ms ease, transform 120ms ease, opacity 140ms ease;
+  }
+  .nav-arrow-btn:hover:not(:disabled) {
+    background: var(--bg-card);
+    border-color: var(--border-strong);
+    transform: scale(1.06);
+  }
+  .nav-arrow-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+
+  /* ==================== CARD 2: VOCAB INTERACTIVE FLASHCARD ==================== */
+  .vocab-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 4px 0 2px;
+  }
+
+  .vocab-scene {
+    width: 100%;
+    max-width: 660px;
+    flex: 1;
+    min-height: 230px;
+    perspective: 1200px;
+    cursor: pointer;
+  }
+  .vocab-flipper {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    transform-style: preserve-3d;
+    transition: transform 420ms cubic-bezier(0.22, 0.85, 0.3, 1);
+  }
+  .vocab-scene.flipped .vocab-flipper {
+    transform: rotateY(180deg);
+  }
+  .vocab-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    border-radius: 16px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-surface-sub);
+    padding: 24px 30px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+  html[data-theme="dark"] .vocab-face {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .vocab-face.back {
+    transform: rotateY(180deg);
+    align-items: flex-start;
+    text-align: left;
+    justify-content: space-between;
+    background: var(--bg-card);
+    border-color: var(--accent-blue-border);
+  }
+
+  .vocab-word {
+    font-family: var(--font-display);
+    font-size: 46px;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--ink-primary);
+    margin: 8px 0 6px;
+    letter-spacing: -0.01em;
+  }
+  .vocab-phonetic {
+    font-family: var(--font-mono);
+    font-size: 15px;
+    color: var(--ink-muted);
+    margin-bottom: 14px;
+  }
+  .vocab-cue {
+    font-size: 13.5px;
+    color: var(--ink-secondary);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    padding: 7px 14px;
+    border-radius: var(--radius-pill);
+    max-width: 500px;
+  }
+  .flip-hint {
+    margin-top: 16px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent-blue);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .vocab-back-top {
+    width: 100%;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .vocab-back-word {
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 700;
+  }
+  .vocab-meaning {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--accent-blue);
+    margin: 10px 0 8px;
+  }
+  .vocab-example {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ink-primary);
+    background: var(--bg-surface-sub);
+    border-left: 3px solid var(--accent-blue);
+    padding: 10px 14px;
+    border-radius: 0 8px 8px 0;
+    width: 100%;
+  }
+  .vocab-example mark {
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+    font-weight: 700;
+    padding: 1px 4px;
+    border-radius: 4px;
+  }
+  .vocab-note {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    margin-top: 8px;
+  }
+
+  .vocab-controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    width: 100%;
+    max-width: 660px;
+  }
+  .vocab-rate-btn {
+    flex: 1;
+    height: 44px;
+    border-radius: 11px;
+    font-size: 14px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid var(--border-subtle);
+    transition: transform 120ms ease, background-color 140ms ease, border-color 140ms ease;
+  }
+  .vocab-rate-btn:hover {
+    transform: translateY(-1px);
+  }
+  .vocab-rate-btn.forget {
+    background: var(--status-danger-bg);
+    border-color: var(--status-danger-border);
+    color: var(--status-danger);
+  }
+  .vocab-rate-btn.vague {
+    background: var(--status-warn-bg);
+    border-color: var(--status-warn-border);
+    color: var(--status-warn);
+  }
+  .vocab-rate-btn.know {
+    background: var(--status-ok-bg);
+    border-color: var(--status-ok-border);
+    color: var(--status-ok);
+  }
+
+  .streak-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    border-radius: var(--radius-pill);
+    background: var(--gold-badge-bg);
+    border: 1px solid rgba(198, 154, 70, 0.35);
+    color: var(--gold-ink);
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .streak-pill.bump {
+    animation: popBump 320ms ease;
+  }
+  @keyframes popBump {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.12); }
+    100% { transform: scale(1); }
+  }
+
+  .vocab-log-strip {
+    width: 100%;
+    max-width: 660px;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 9px;
+    padding: 7px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  /* ==================== CARD 4: PK DEBATE ==================== */
+  .pk-bar-wrap {
+    margin-bottom: 10px;
+    flex-shrink: 0;
+  }
+  .pk-meter-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    font-weight: 700;
+    margin-bottom: 5px;
+  }
+  .pk-track {
+    height: 10px;
+    border-radius: 99px;
+    background: var(--bg-surface-sub);
+    overflow: hidden;
+    display: flex;
+    border: 1px solid var(--border-subtle);
+  }
+  .pk-red {
+    width: 58%;
+    background: linear-gradient(90deg, #c94b3b, #df6a56);
+  }
+  .pk-blue {
+    width: 42%;
+    background: linear-gradient(90deg, #2b82e8, #076ce1);
+  }
+  .pk-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 10px;
+    flex-shrink: 0;
+  }
+  .pk-card {
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 11px;
+    padding: 11px 14px;
+  }
+  .pk-card.red {
+    border-top: 3px solid #c94b3b;
+  }
+  .pk-card.blue {
+    border-top: 3px solid var(--accent-blue);
+  }
+  .pk-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .pk-body {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    line-height: 1.5;
+  }
+
+  /* ==================== CARD 5: K8S FAULT INSPECTOR ==================== */
+  .node-selector-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    flex-shrink: 0;
+  }
+  .node-chip {
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-secondary);
+    transition: all 140ms ease;
+  }
+  .node-chip.active {
+    background: var(--status-danger-bg);
+    border-color: var(--status-danger-border);
+    color: var(--status-danger);
+  }
+  .fault-detail-bar {
+    flex: 1;
+    font-size: 12.5px;
+    color: var(--ink-primary);
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 6px 12px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ==================== CARD 6: EXTENSIBLE TAIL GENERATOR ==================== */
+  .gen-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 4px 0 14px;
+    flex: 1;
+    min-height: 0;
+  }
+  .gen-tile {
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 16px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 10px;
+    transition: transform 150ms ease, border-color 150ms ease, background-color 150ms ease;
+  }
+  .gen-tile:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent-blue);
+    background: var(--bg-card);
+  }
+  .gen-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+    font-size: 18px;
+  }
+  .gen-title {
+    font-family: var(--font-display);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    line-height: 1.35;
+  }
+  .gen-desc {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    line-height: 1.5;
+  }
+  .gen-cta {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--accent-blue);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .custom-gen-bar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 6px 6px 6px 14px;
+    flex-shrink: 0;
+  }
+  .custom-gen-input {
+    flex: 1;
+    border: none;
+    background: transparent;
+    font-size: 13.5px;
+    color: var(--ink-primary);
+    outline: none;
+  }
+  .custom-gen-btn {
+    height: 36px;
+    padding: 0 16px;
+    border-radius: 9px;
+    background: var(--accent-blue);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+  .custom-gen-btn:hover {
+    background: var(--accent-blue-hover);
+  }
+
+  /* ==================== DRAWERS & MODALS ==================== */
+  .scrim {
+    position: fixed;
+    inset: 0;
+    background: var(--bg-scrim);
+    z-index: 60;
+    display: none;
+  }
+  .scrim.open {
+    display: block;
+  }
+
+  /* Left Narrow Sidebar Drawer (Collapsed by default) */
+  .left-sidebar {
+    position: fixed;
+    top: 48px;
+    left: 0;
+    bottom: 0;
+    width: 244px;
+    background: var(--bg-overlay);
+    backdrop-filter: blur(12px) saturate(170%);
+    -webkit-backdrop-filter: blur(12px) saturate(170%);
+    border-right: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-float);
+    z-index: 70;
+    transform: translateX(-105%);
+    transition: transform 220ms cubic-bezier(0.2, 0.85, 0.3, 1);
+    display: flex;
+    flex-direction: column;
+    padding: 14px 12px;
+    gap: 14px;
+  }
+  .left-sidebar.open {
+    transform: translateX(0);
+  }
+  .side-nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .side-section-title {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    padding: 4px 10px;
+  }
+  .side-nav-btn {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    text-align: left;
+  }
+  .side-nav-btn:hover {
+    background: var(--bg-surface-hover);
+    color: var(--ink-primary);
+  }
+  .side-nav-btn.active {
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+    font-weight: 600;
+  }
+  .side-card-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-y: auto;
+    flex: 1;
+  }
+  .side-card-jump {
+    padding: 7px 10px;
+    border-radius: 8px;
+    text-align: left;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .side-card-jump:hover {
+    background: var(--bg-surface-hover);
+    color: var(--ink-primary);
+  }
+  .side-card-jump.active {
+    background: var(--bg-surface-sub);
+    color: var(--ink-primary);
+    font-weight: 600;
+  }
+
+  /* Right Slide-Over Drawers (Research Bot, Evidence, Channels) */
+  .right-drawer {
+    position: fixed;
+    top: 48px;
+    right: 0;
+    bottom: 0;
+    width: 420px;
+    max-width: calc(100vw - 24px);
+    background: var(--bg-overlay);
+    backdrop-filter: blur(14px) saturate(170%);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    border-left: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-float);
+    z-index: 75;
+    transform: translateX(105%);
+    transition: transform 230ms cubic-bezier(0.2, 0.85, 0.3, 1);
+    display: flex;
+    flex-direction: column;
+  }
+  .right-drawer.open {
+    transform: translateX(0);
+  }
+  .drawer-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .drawer-title {
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .drawer-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 10px 16px 0;
+    border-bottom: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+  .drawer-tab {
+    padding: 7px 12px 9px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    border-bottom: 2px solid transparent;
+  }
+  .drawer-tab.active {
+    color: var(--accent-blue);
+    border-bottom-color: var(--accent-blue);
+  }
+  .drawer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .bot-context-pill {
+    background: var(--accent-blue-soft);
+    border: 1px solid var(--accent-blue-border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+    color: var(--ink-primary);
+  }
+  .bot-context-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent-blue);
+    margin-bottom: 2px;
+  }
+  .bot-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+  .bot-msg {
+    padding: 10px 12px;
+    border-radius: 11px;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .bot-msg.assistant {
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+  }
+  .bot-msg.user {
+    background: var(--accent-blue);
+    color: #fff;
+    align-self: flex-end;
+    max-width: 88%;
+  }
+  .bot-prompts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .bot-chip {
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-secondary);
+    text-align: left;
+  }
+  .bot-chip:hover {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+  }
+  .drawer-composer {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .drawer-input {
+    flex: 1;
+    height: 36px;
+    border-radius: 9px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-card);
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .memory-block {
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .memory-file-head {
+    padding: 7px 11px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    justify-content: space-between;
+    color: var(--ink-primary);
+  }
+  .memory-pre {
+    margin: 0;
+    padding: 10px 12px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    color: var(--ink-secondary);
+  }
+
+  /* Evidence Item */
+  .evidence-card {
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    border-radius: 10px;
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .ev-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+  }
+  .ev-text {
+    font-size: 13px;
+    color: var(--ink-primary);
+    line-height: 1.5;
+  }
+
+  /* ==================== MODAL: TWO-STEP ONBOARDING & SEARCH ==================== */
+  .modal-wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 95;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: var(--bg-scrim);
+    backdrop-filter: blur(4px);
+  }
+  .modal-wrap.open {
+    display: flex;
+    animation: paneFade 150ms ease;
+  }
+  .modal-box {
+    width: 600px;
+    max-width: 100%;
+    background: var(--bg-card);
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    box-shadow: var(--shadow-float);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .modal-head {
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-title {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 700;
+  }
+  .step-pills {
+    display: flex;
+    gap: 8px;
+    padding: 12px 22px 0;
+  }
+  .step-pill {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-muted);
+  }
+  .step-pill.active {
+    background: var(--accent-blue-soft);
+    border-color: var(--accent-blue-border);
+    color: var(--accent-blue);
+  }
+  .modal-body {
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .topic-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .topic-chip {
+    padding: 7px 13px;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 500;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-secondary);
+  }
+  .topic-chip.selected {
+    background: var(--accent-blue-soft);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+    font-weight: 600;
+  }
+  .probe-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: var(--bg-surface-sub);
+    border: 1px solid var(--border-subtle);
+  }
+  .probe-status {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+  .probe-status.ok {
+    color: var(--status-ok);
+    font-weight: 600;
+  }
+  .modal-foot {
+    padding: 14px 22px;
+    border-top: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* ==================== DESIGN ANNOTATIONS OVERLAY ==================== */
+  .anno-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 55;
+    display: none;
+  }
+  body.show-annotations .anno-layer {
+    display: block;
+  }
+  .anno-pin {
+    position: absolute;
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    max-width: 240px;
+    background: var(--ink-primary);
+    color: var(--ink-inverse);
+    padding: 7px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 1.4;
+    box-shadow: var(--shadow-float);
+  }
+  .anno-num {
+    width: 19px;
+    height: 19px;
+    border-radius: 50%;
+    background: var(--accent-blue);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  /* ==================== TOAST ==================== */
+  .toast-stack {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 110;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .toast {
+    background: var(--ink-primary);
+    color: var(--ink-inverse);
+    padding: 9px 16px;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: var(--shadow-float);
+    animation: dropIn 180ms ease;
+  }
+
+  /* ==================== RESPONSIVE FOR 1180x800 & COMPACT ==================== */
+  @media (max-width: 1240px) {
+    .topbar { padding: 0 12px; }
+    .progress-topic { display: none; }
+    .banner-wrap { padding: 8px 16px 2px; }
+    .reel-scroller { padding: 10px 16px 64px; }
+    .stage-card { padding: 18px 22px 14px; }
+    .card-headline { font-size: 22px; }
+    .card-subline { font-size: 13.5px; margin-bottom: 10px; }
+    .vocab-word { font-size: 38px; }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <!-- ==================== TOP BAR (48px) ==================== -->
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <button class="icon-btn" id="btnToggleSidebar" title="展开左侧导航栏" aria-label="展开左侧导航栏">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <rect x="2.2" y="3" width="13.6" height="12" rx="2.4"/>
+          <line x1="6.4" y1="3" x2="6.4" y2="15"/>
+        </svg>
+      </button>
+
+      <div class="brand">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="12" r="9.2" stroke="var(--ink-primary)" stroke-width="1.6"/>
+          <ellipse cx="12" cy="12" rx="9.2" ry="3.8" transform="rotate(-26 12 12)" stroke="var(--gold-border)" stroke-width="1.5"/>
+          <circle cx="12" cy="12" r="2.6" fill="var(--accent-blue)"/>
+        </svg>
+        <span class="brand-wordmark">Cosmos</span>
+      </div>
+
+      <div class="progress-capsule" id="progressCapsule" aria-label="刷卡进度">
+        <span class="progress-count" id="progressText">1 / 6</span>
+        <div class="progress-ticks" id="progressTicks"></div>
+        <span class="progress-topic" id="progressTopic">Blackwell 液冷传闻</span>
+      </div>
+
+      <button class="icon-btn" id="btnSearch" title="快速搜索与跳卡 ( / )" aria-label="搜索">
+        <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <circle cx="8" cy="8" r="5.2"/>
+          <line x1="12" y1="12" x2="15.8" y2="15.8"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <!-- Watchdog Live Capsule + Command Dropdown -->
+      <div class="watchdog-anchor" id="watchdogAnchor">
+        <button class="watchdog-capsule" id="btnWatchdog" aria-expanded="false" aria-controls="watchdogDropdown">
+          <span class="wd-pulse"></span>
+          <span id="wdCapsuleLabel">值守中</span>
+          <span class="wd-badge-count" id="wdCapsuleBadge">1 待签发</span>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+            <polyline points="3,4.5 6,7.5 9,4.5"/>
+          </svg>
+        </button>
+
+        <div class="watchdog-dropdown" id="watchdogDropdown" role="dialog" aria-label="Watchdog 值守指挥抽屉">
+          <div class="wd-head">
+            <div>
+              <div class="wd-head-title">
+                <span>Watchdog 活体值守</span>
+                <span class="cat-pill green" style="height:20px;font-size:11px;">心跳正常 · 18s前</span>
+              </div>
+              <div class="wd-head-sub">监听：客户群 987****21 · 邮箱 ops-client@demo.local</div>
+            </div>
+            <button class="icon-btn" id="btnCloseWatchdog" aria-label="关闭值守抽屉">✕</button>
+          </div>
+
+          <div class="wd-ticket" id="wdActiveTicket">
+            <div class="wd-ticket-top">
+              <span class="wd-source-tag" id="wdTicketStatus">客户群 987****21 · 3 条追问已提炼</span>
+              <span style="font-size:11.5px;color:var(--ink-muted);font-family:var(--font-mono);">今天 09:42</span>
+            </div>
+            <div class="wd-summary">客户反馈「导出 PDF 中文偶发缺字」，已自动定位到无头渲染缺 Noto Serif CJK 回退字体。</div>
+            <div class="wd-receipts">
+              <span class="receipt-chip">✓ 邮件已送达 ops-client@demo.local</span>
+              <span class="receipt-chip">✓ QQ 群已发受理回执</span>
+            </div>
+            <div class="wd-draft-label">
+              <span>Agent 拟好回复草稿（可直接微调）</span>
+              <span style="font-weight:400;color:var(--ink-muted);">将同步至 QQ 群与邮件</span>
+            </div>
+            <textarea class="wd-draft-box" id="wdDraftInput">已复现并定位为无头 PDF 导出缺少 Noto Serif CJK 字体回退，补丁已进入验证，预计今日 18:00 前推送并附验证样本供您确认。</textarea>
+            <div class="wd-actions">
+              <button class="btn-sm ghost" id="btnCopyWdDraft">复制草稿</button>
+              <button class="btn-sm primary" id="btnResolveWatchdog">一键发送并结单</button>
+            </div>
+          </div>
+
+          <div class="wd-history">
+            <span>✓ 昨日 21:14 · 客户账单回调超时告警（已自动重试结单）</span>
+            <button style="color:var(--accent-blue);font-size:12px;font-weight:600;" id="btnOpenWdMemory">查看值守日志</button>
+          </div>
+        </div>
+      </div>
+
+      <button class="top-pill-btn outlined" id="btnAnnotations">设计标注 (5)</button>
+      <button class="top-pill-btn outlined" id="btnOnboarding">两段开箱</button>
+
+      <button class="icon-btn" id="btnTheme" title="切换昼/夜剧场模式" aria-label="切换昼/夜模式">
+        <svg id="iconSunMoon" width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+          <path d="M14.8 11.1A6.2 6.2 0 0 1 6.9 3.2a6.5 6.5 0 1 0 7.9 7.9Z"/>
+        </svg>
+      </button>
+
+      <button class="top-pill-btn primary-bot" id="btnOpenBot">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M2.5 3.5h11a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H6l-3.5 2V5a1.5 1.5 0 0 1 1.5-1.5Z"/>
+        </svg>
+        <span>研究 Bot</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== HEADLINER BANNER (Warm Gold Border) ==================== -->
+  <section class="banner-wrap" id="bannerWrap" aria-label="今日头版简报">
+    <div class="headliner-bar" id="headlinerBar">
+      <div class="headliner-row">
+        <div class="headliner-main">
+          <span class="gold-kicker">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 1l1.45 3.1L11 4.6 8.4 7l.65 3.5L6 8.85 2.95 10.5 3.6 7 1 4.6l3.55-.5L6 1z"/></svg>
+            今日头版
+          </span>
+          <span class="headliner-text">Blackwell 液冷供应链跨源异动（QQ 4条 + SemiAnalysis）— 快接头认证切换引发 6 周错配</span>
+          <span class="headliner-spark" title="近 7 日提及热度">
+            <svg width="46" height="16" viewBox="0 0 46 16" fill="none">
+              <polyline points="1,13 9,12 16,10 23,11 30,6 37,4 45,2" stroke="var(--gold-border)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="45" cy="2" r="2" fill="var(--gold-ink)"/>
+            </svg>
+            <span class="headliner-spark-val">+38%</span>
+          </span>
+        </div>
+        <div class="headliner-actions">
+          <button class="gold-btn" id="btnExpandBanner">展开头版简报</button>
+          <button class="banner-collapse-btn" id="btnCollapseBanner">收起</button>
+        </div>
+      </div>
+
+      <!-- Safe HTML Expanded Headliner Briefing -->
+      <div class="headliner-expanded" id="headlinerExpanded">
+        <div class="brief-grid">
+          <div>
+            <h3 class="brief-headline">今日跨源头版：GB200 NVL72 液冷快接头双源切换实查</h3>
+            <p class="brief-lead">Agent 在过去 4 小时内自动比对行业群 987****21 的 4 条一线反馈、SemiAnalysis 深度拆解与台湾连接件月度出货表，排除「芯片良率崩盘」误传，锁定快接头（UQD）双源导入期为真实根因。</p>
+            <ul class="brief-points">
+              <li><strong>关键增量事实</strong>：原厂 A 产线满载率 82%，二供 B 已过热循环测试，预计 1 月中旬放量。</li>
+              <li><strong>对你的意义</strong>：云厂商 Q1 交付节奏仅后移 3–6 周，算力租价短期坚挺但不构成全年缺口。</li>
+              <li><strong>建议动作</strong>：在下方第 1 张大舞台卡中翻看 <code style="font-family:var(--font-mono);background:var(--bg-surface-sub);padding:1px 5px;border-radius:4px;border:1px solid var(--border-subtle);">2/3 链路图解</code>，或直接点右侧 Bot 追问厂商名单。</li>
+            </ul>
+            <div style="margin-top:12px;display:flex;gap:8px;">
+              <button class="btn-sm primary" id="btnJumpCard1FromBrief">定位到第 1 张深度卡</button>
+              <button class="btn-sm ghost" id="btnCloseBriefOnly">合上简报</button>
+            </div>
+          </div>
+          <div class="brief-side-box">
+            <div style="font-size:12px;font-weight:700;color:var(--gold-ink);margin-bottom:6px;">三源交叉核验表（安全 HTML 渲染）</div>
+            <table class="brief-table">
+              <thead>
+                <tr><th>信源</th><th>信号方向</th><th>可信度</th></tr>
+              </thead>
+              <tbody>
+                <tr><td>群 987****21 (4条)</td><td>快接头交期拉长至 9 周</td><td style="font-family:var(--font-mono);color:var(--status-ok);">高 (一线)</td></tr>
+                <tr><td>SemiAnalysis 纪要</td><td>NVL72 整机测试节奏微调</td><td style="font-family:var(--font-mono);color:var(--status-ok);">高 (92%)</td></tr>
+                <tr><td>渠道传闻截屏</td><td>宣称芯片封装大规模报废</td><td style="font-family:var(--font-mono);color:var(--status-danger);">证伪</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="banner-minimized-pill" id="btnRestoreBanner">
+      <span>★ 今日头版 · Blackwell 液冷跨源异动</span>
+      <span style="opacity:0.7;">展开</span>
+    </button>
+  </section>
+
+  <!-- ==================== CENTRAL STAGE REEL ==================== -->
+  <main class="stage-viewport" id="stageViewport">
+    <div class="reel-scroller" id="reelScroller" tabindex="0" aria-label="刷刷乐主舞台信息流">
+
+      <!-- ==================== CARD 1: BLACKWELL LIQUID COOLING ==================== -->
+      <article class="reel-slide is-active" data-card-id="card-1" data-topic="Blackwell 液冷传闻">
+        <div class="reel-slide-inner">
+          <div class="stage-card">
+            <div class="card-meta-row">
+              <div class="meta-left">
+                <span class="cat-pill gold">跨源大片</span>
+                <span class="meta-source">群 987****21（4条提炼）+ SemiAnalysis · 12 分钟前合成</span>
+              </div>
+              <div class="subpage-tabs" data-subpages="card-1">
+                <button class="subpage-arrow" data-dir="-1" title="上一视角">‹</button>
+                <button class="subpage-tab active" data-page="0">1/3 核心结论</button>
+                <button class="subpage-tab" data-page="1">2/3 链路图解</button>
+                <button class="subpage-tab" data-page="2">3/3 多空分歧</button>
+                <button class="subpage-arrow" data-dir="1" title="下一视角">›</button>
+              </div>
+            </div>
+
+            <h1 class="card-headline">Blackwell 液冷传闻：真缺货还是渠道博弈？</h1>
+            <p class="card-subline">不是芯片良率崩盘，而是 GB200 NVL72 快接头（UQD）双源认证切换期的 6 周排产错位。</p>
+
+            <div class="card-canvas">
+              <!-- Page 1/3: Interactive SVG Trend + 3 Insights -->
+              <div class="subpage-pane active" data-pane="0">
+                <div class="split-canvas">
+                  <div class="visual-frame">
+                    <svg viewBox="0 0 500 375" role="img" aria-label="GB200 快接头交付周期与渠道报价走势">
+                      <defs>
+                        <linearGradient id="c1Area" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stop-color="#076ce1" stop-opacity="0.22"/>
+                          <stop offset="100%" stop-color="#076ce1" stop-opacity="0.01"/>
+                        </linearGradient>
+                      </defs>
+
+                      <!-- Top Mini KPI Strip inside Visual Canvas -->
+                      <g>
+                        <rect x="10" y="6" width="152" height="58" rx="10" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+                        <text x="22" y="25" fill="var(--ink-muted)" font-size="10.5" font-weight="600">W47 实测交期峰值</text>
+                        <text x="22" y="50" fill="var(--accent-blue)" font-size="19" font-weight="700" font-family="var(--font-mono)">9.2 周</text>
+                        <text x="96" y="49" fill="var(--ink-muted)" font-size="10.5">常规 4.5周</text>
+
+                        <rect x="174" y="6" width="152" height="58" rx="10" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+                        <text x="186" y="25" fill="var(--ink-muted)" font-size="10.5" font-weight="600">二供热循环复检</text>
+                        <text x="186" y="50" fill="var(--status-ok)" font-size="18" font-weight="700">已通过 ✓</text>
+
+                        <rect x="338" y="6" width="152" height="58" rx="10" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+                        <text x="350" y="25" fill="var(--ink-muted)" font-size="10.5" font-weight="600">机柜交付错位窗口</text>
+                        <text x="350" y="50" fill="var(--gold-ink)" font-size="19" font-weight="700" font-family="var(--font-mono)">3–6 周</text>
+                      </g>
+
+                      <text x="14" y="92" fill="var(--ink-primary)" font-size="13" font-weight="700">UQD 快接头交期（周）与渠道溢价曲线</text>
+                      <text x="486" y="92" text-anchor="end" fill="var(--ink-muted)" font-size="11">W42 – W50 实测追踪</text>
+
+                      <!-- Grid lines -->
+                      <g stroke="var(--border-subtle)" stroke-width="1" stroke-dasharray="3 3">
+                        <line x1="42" y1="126" x2="480" y2="126"/>
+                        <line x1="42" y1="180" x2="480" y2="180"/>
+                        <line x1="42" y1="234" x2="480" y2="234"/>
+                        <line x1="42" y1="288" x2="480" y2="288"/>
+                      </g>
+                      <!-- Y axis labels -->
+                      <g fill="var(--ink-muted)" font-size="11" font-family="var(--font-mono)">
+                        <text x="34" y="130" text-anchor="end">10w</text>
+                        <text x="34" y="184" text-anchor="end">8w</text>
+                        <text x="34" y="238" text-anchor="end">6w</text>
+                        <text x="34" y="292" text-anchor="end">4w</text>
+                      </g>
+
+                      <!-- Inflection highlight band -->
+                      <rect x="296" y="110" width="114" height="196" rx="8" fill="rgba(198, 154, 70, 0.13)"/>
+                      <text x="353" y="128" text-anchor="middle" fill="var(--gold-ink)" font-size="11" font-weight="700">双源认证切换窗</text>
+
+                      <!-- Area & Primary Line (Lead time) -->
+                      <path d="M52,276 C105,270 145,260 192,246 C240,230 272,208 315,164 C355,134 392,144 468,182 L468,304 L52,304 Z" fill="url(#c1Area)"/>
+                      <path d="M52,276 C105,270 145,260 192,246 C240,230 272,208 315,164 C355,134 392,144 468,182" fill="none" stroke="var(--accent-blue)" stroke-width="2.8" stroke-linecap="round"/>
+
+                      <!-- Secondary Dashed Line (Channel Rumor Premium) -->
+                      <path d="M52,288 C120,283 180,274 248,250 C295,218 332,144 376,136 C415,132 440,198 468,218" fill="none" stroke="var(--gold-border)" stroke-width="2.2" stroke-dasharray="5 4"/>
+
+                      <!-- Key Nodes -->
+                      <circle cx="315" cy="164" r="5.5" fill="var(--bg-card)" stroke="var(--accent-blue)" stroke-width="2.6"/>
+                      <circle cx="376" cy="136" r="5.5" fill="var(--bg-card)" stroke="var(--gold-border)" stroke-width="2.6"/>
+                      <circle cx="468" cy="182" r="5.5" fill="var(--accent-blue)"/>
+
+                      <!-- Callout tags -->
+                      <rect x="210" y="142" width="94" height="24" rx="6" fill="var(--bg-card)" stroke="var(--accent-blue-border)"/>
+                      <text x="257" y="158" text-anchor="middle" fill="var(--accent-blue)" font-size="11" font-weight="700">W47 峰值 9.2周</text>
+
+                      <rect x="382" y="188" width="96" height="24" rx="6" fill="var(--bg-card)" stroke="var(--status-ok-border)"/>
+                      <text x="430" y="204" text-anchor="middle" fill="var(--status-ok)" font-size="11" font-weight="700">W50 交期回落</text>
+
+                      <!-- X axis -->
+                      <g fill="var(--ink-muted)" font-size="11" font-family="var(--font-mono)" text-anchor="middle">
+                        <text x="52" y="324">W42</text>
+                        <text x="156" y="324">W44</text>
+                        <text x="260" y="324">W46</text>
+                        <text x="364" y="324">W48</text>
+                        <text x="468" y="324">W50</text>
+                      </g>
+                      <!-- Legend -->
+                      <g font-size="11.5" fill="var(--ink-secondary)">
+                        <line x1="46" y1="354" x2="66" y2="354" stroke="var(--accent-blue)" stroke-width="2.6"/>
+                        <text x="72" y="358">实际快接头交期</text>
+                        <line x1="188" y1="354" x2="208" y2="354" stroke="var(--gold-border)" stroke-width="2.2" stroke-dasharray="4 3"/>
+                        <text x="214" y="358">渠道恐慌报价溢价</text>
+                      </g>
+                    </svg>
+                  </div>
+
+                  <div class="insight-stack">
+                    <div class="insight-box">
+                      <div class="insight-k">
+                        <span>核心定性</span>
+                        <span style="color:var(--status-ok);font-family:var(--font-mono);">交叉印证 91%</span>
+                      </div>
+                      <div class="insight-v"><strong>封装良率正常</strong>，真正卡点是 NVL72 单柜 144 组快接头从单供切双供时的老化测试排期。</div>
+                    </div>
+                    <div class="insight-box">
+                      <div class="insight-k">
+                        <span>渠道博弈信号</span>
+                        <span style="color:var(--gold-ink);">群 987****21 提炼</span>
+                      </div>
+                      <div class="insight-v">现货商借 W47 交期拉长抬价 <strong>+18%</strong>，但一线代工反馈二供已过 500 次插拔漏液复检。</div>
+                    </div>
+                    <div class="insight-box">
+                      <div class="insight-k">
+                        <span>未来 14 天观察锚点</span>
+                      </div>
+                      <div class="insight-v">盯紧 1 月中旬 <strong>二供月产爬坡</strong>；若突破 12 万套，渠道溢价将快速抹平。</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Page 2/3: Supply Chain Diagram -->
+              <div class="subpage-pane" data-pane="1">
+                <div class="visual-frame">
+                  <svg viewBox="0 0 800 280" role="img" aria-label="Blackwell GB200 液冷供应链瓶颈图解">
+                    <defs>
+                      <marker id="arrBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M0,1 L9,5 L0,9 Z" fill="var(--ink-muted)"/>
+                      </marker>
+                      <marker id="arrWarn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                        <path d="M0,1 L9,5 L0,9 Z" fill="var(--status-danger)"/>
+                      </marker>
+                    </defs>
+                    <text x="16" y="24" fill="var(--ink-primary)" font-size="13" font-weight="700">GB200 NVL72 整机交付链路 · 唯一真实卡点定位</text>
+
+                    <!-- Node 1: CoWoS -->
+                    <rect x="20" y="88" width="142" height="96" rx="12" fill="var(--bg-card)" stroke="var(--status-ok-border)" stroke-width="1.6"/>
+                    <text x="91" y="114" text-anchor="middle" fill="var(--status-ok)" font-size="11" font-weight="700">✓ 节拍正常</text>
+                    <text x="91" y="138" text-anchor="middle" fill="var(--ink-primary)" font-size="14" font-weight="700">CoWoS 封装</text>
+                    <text x="91" y="160" text-anchor="middle" fill="var(--ink-muted)" font-size="11.5">良率稳步爬坡</text>
+
+                    <line x1="162" y1="136" x2="206" y2="136" stroke="var(--ink-muted)" stroke-width="1.8" marker-end="url(#arrBlue)"/>
+
+                    <!-- Node 2: Compute Tray -->
+                    <rect x="210" y="88" width="146" height="96" rx="12" fill="var(--bg-card)" stroke="var(--border-strong)" stroke-width="1.4"/>
+                    <text x="283" y="114" text-anchor="middle" fill="var(--ink-muted)" font-size="11" font-weight="600">整机模块</text>
+                    <text x="283" y="138" text-anchor="middle" fill="var(--ink-primary)" font-size="14" font-weight="700">冷板与计算托盘</text>
+                    <text x="283" y="160" text-anchor="middle" fill="var(--ink-muted)" font-size="11.5">库存充裕（+2周）</text>
+
+                    <line x1="356" y1="136" x2="400" y2="136" stroke="var(--status-danger)" stroke-width="2.2" marker-end="url(#arrWarn)"/>
+
+                    <!-- Node 3: Choke Point UQD -->
+                    <rect x="404" y="64" width="186" height="146" rx="14" fill="var(--status-danger-bg)" stroke="var(--status-danger)" stroke-width="2"/>
+                    <rect x="444" y="52" width="106" height="22" rx="11" fill="var(--status-danger)"/>
+                    <text x="497" y="67" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">唯一瓶颈节点</text>
+                    <text x="497" y="98" text-anchor="middle" fill="var(--ink-primary)" font-size="15" font-weight="700">UQD 液冷快接头</text>
+                    <rect x="420" y="112" width="154" height="36" rx="8" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+                    <text x="497" y="128" text-anchor="middle" fill="var(--ink-primary)" font-size="11.5" font-weight="600">一供 A：产线负载 82%</text>
+                    <text x="497" y="143" text-anchor="middle" fill="var(--ink-muted)" font-size="10.5">交期拉长 4→9 周</text>
+                    <rect x="420" y="156" width="154" height="38" rx="8" fill="var(--bg-card)" stroke="var(--status-ok-border)"/>
+                    <text x="497" y="173" text-anchor="middle" fill="var(--status-ok)" font-size="11.5" font-weight="700">二供 B：已过漏液复检</text>
+                    <text x="497" y="188" text-anchor="middle" fill="var(--ink-muted)" font-size="10.5">1 月中旬正式放量</text>
+
+                    <line x1="590" y1="136" x2="634" y2="136" stroke="var(--status-danger)" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrWarn)"/>
+
+                    <!-- Node 4: Rack Delivery -->
+                    <rect x="638" y="88" width="142" height="96" rx="12" fill="var(--bg-card)" stroke="var(--gold-border)" stroke-width="1.6"/>
+                    <text x="709" y="114" text-anchor="middle" fill="var(--gold-ink)" font-size="11" font-weight="700">仅后移 3–6 周</text>
+                    <text x="709" y="138" text-anchor="middle" fill="var(--ink-primary)" font-size="14" font-weight="700">云厂商机柜上线</text>
+                    <text x="709" y="160" text-anchor="middle" fill="var(--ink-muted)" font-size="11.5">全年总量未下修</text>
+
+                    <text x="16" y="256" fill="var(--ink-secondary)" font-size="12">Agent 批注：市场将“快接头切换错峰”误读成“芯片良率危机”，导致二级市场情绪过度反应。</text>
+                  </svg>
+                </div>
+              </div>
+
+              <!-- Page 3/3: Bull vs Bear Matrix -->
+              <div class="subpage-pane" data-pane="2">
+                <div class="pk-cols" style="flex:1;margin:0;">
+                  <div class="pk-card red" style="display:flex;flex-direction:column;justify-content:space-between;">
+                    <div>
+                      <div class="pk-title"><span>看空渠道派（传闻源头）</span><span style="color:var(--status-danger);font-family:var(--font-mono);">权重 26%</span></div>
+                      <p class="pk-body">声称单机柜测试漏液率偏高、整机出货或延期整个季度。主要依据来自 2 家现货贸易商的抬价口风，缺少代工厂产线开工率交叉验证。</p>
+                    </div>
+                    <div style="font-size:12px;color:var(--ink-muted);border-top:1px solid var(--border-subtle);padding-top:8px;">核验缺陷：把 11 月早期工程样机问题当成了量产批次。</div>
+                  </div>
+                  <div class="pk-card blue" style="display:flex;flex-direction:column;justify-content:space-between;">
+                    <div>
+                      <div class="pk-title"><span>供应链实测派（一线反馈）</span><span style="color:var(--accent-blue);font-family:var(--font-mono);">权重 74%</span></div>
+                      <p class="pk-body">群 987****21 两位一线硬件工程师与 SemiAnalysis 同步确认：冷板本体良率已达标，当前只等二供 UQD 连接件爬坡补齐冗余。</p>
+                    </div>
+                    <div style="font-size:12px;color:var(--status-ok);border-top:1px solid var(--border-subtle);padding-top:8px;">核验优势：有 3 个独立信源互相咬合，时间戳精确到周。</div>
+                  </div>
+                </div>
+                <div class="insight-box" style="flex:0 0 auto;">
+                  <div class="insight-k"><span>Agent 综合裁定</span><span>可点右侧 💬 问 Bot 深挖二供名单</span></div>
+                  <div class="insight-v">短线杂音高于基本面变化，按<strong>“阶段性交付错峰”</strong>处理，已同步写入今日头版简报。</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <span class="footer-takeaway">总结：关注 1 月中旬二供放量，勿被单边缺货传闻带节奏</span>
+              <span class="kbd-hint"><kbd>←</kbd><kbd>→</kbd> 切视角 · <kbd>↓</kbd> 刷下一张</span>
+            </div>
+          </div>
+
+          <aside class="action-rail" data-rail-for="card-1"></aside>
+        </div>
+      </article>
+
+      <!-- ==================== CARD 2: DAILY VOCAB INTERACTIVE FLASHCARD ==================== -->
+      <article class="reel-slide" data-card-id="card-2" data-topic="每日背单词">
+        <div class="reel-slide-inner">
+          <div class="stage-card">
+            <div class="card-meta-row">
+              <div class="meta-left">
+                <span class="cat-pill blue">顺手微练习 · 安全 HTML 互动卡</span>
+                <span class="meta-source">根据你本周阅读的工程博客自动挑词 · 实时写回 memory/vocab.md</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);" id="vocabProgress">第 1 / 5 词</span>
+                <span class="streak-pill" id="streakPill">连击 Streak 🔥 <span id="streakNum">5</span> 天</span>
+              </div>
+            </div>
+
+            <h2 class="card-headline" style="font-size:21px;margin-bottom:4px;">刷情报间隙，顺手过一张工程词卡</h2>
+            <p class="card-subline" style="margin-bottom:10px;">点卡片翻转看释义与真实例句，选完熟悉度自动连击 +1 并记录复习计划，一滑继续刷下一条。</p>
+
+            <div class="vocab-stage">
+              <div class="vocab-scene" id="vocabScene" role="button" tabindex="0" aria-label="点击翻转单词卡">
+                <div class="vocab-flipper" id="vocabFlipper">
+                  <!-- Front -->
+                  <div class="vocab-face front">
+                    <span class="cat-pill" id="vocabTag">系统架构 · 高频词</span>
+                    <div class="vocab-word" id="vocabWord">idempotent</div>
+                    <div class="vocab-phonetic" id="vocabPhonetic">/ˌaɪ.dɛmˈpoʊ.tənt/</div>
+                    <div class="vocab-cue" id="vocabCue">出处：你昨天收藏的《K8s 网关重试风暴排障》</div>
+                    <div class="flip-hint">点击卡片翻转查看释义与例句 ↻</div>
+                  </div>
+                  <!-- Back -->
+                  <div class="vocab-face back">
+                    <div class="vocab-back-top">
+                      <div>
+                        <span class="vocab-back-word" id="vocabBackWord">idempotent</span>
+                        <span style="font-family:var(--font-mono);font-size:13px;color:var(--ink-muted);margin-left:8px;" id="vocabBackPhonetic">/ˌaɪ.dɛmˈpoʊ.tənt/</span>
+                      </div>
+                      <span class="cat-pill blue" id="vocabBackTag">系统架构</span>
+                    </div>
+                    <div style="width:100%;">
+                      <div class="vocab-meaning" id="vocabMeaning">adj. 幂等的（重复执行结果一致，无副作用）</div>
+                      <div class="vocab-example" id="vocabExample">Make the payment webhook <mark>idempotent</mark> with a deduplication key before turning on automatic retries.</div>
+                      <div class="vocab-note" id="vocabNote">工程辨析：retryable（可重试）不等于 idempotent（幂等），后者保证多次投递不会扣两笔钱。</div>
+                    </div>
+                    <div style="font-size:12px;color:var(--ink-muted);">在下方点「认识 / 模糊 / 忘记」切下一词并同步 memory/vocab.md</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="vocab-controls">
+                <button class="vocab-rate-btn forget" data-rate="forget">忘记 · 今晚重推</button>
+                <button class="vocab-rate-btn vague" data-rate="vague">模糊 · 明日复习</button>
+                <button class="vocab-rate-btn know" data-rate="know">认识 · 连击 +1</button>
+              </div>
+
+              <div class="vocab-log-strip" id="vocabLogStrip">
+                <span>memory/vocab.md 待写回：点击上方熟悉度即时同步</span>
+                <button style="color:var(--accent-blue);font-family:var(--font-ui);font-weight:600;font-size:12px;" id="btnInspectVocabMem">查看词库记录</button>
+              </div>
+            </div>
+          </div>
+
+          <aside class="action-rail" data-rail-for="card-2"></aside>
+        </div>
+      </article>
+
+      <!-- ==================== CARD 3: SQLITE 3.48 AGENT CUSTOM SVG DECK ==================== -->
+      <article class="reel-slide" data-card-id="card-3" data-topic="SQLite 3.48 图解">
+        <div class="reel-slide-inner">
+          <div class="stage-card">
+            <div class="card-meta-row">
+              <div class="meta-left">
+                <span class="cat-pill blue">✦ Agent 按你的架构视角自动配图</span>
+                <span class="meta-source">SQLite 工程博客精读 · 专为「本地优先桌面应用」重绘</span>
+              </div>
+              <div class="subpage-tabs" data-subpages="card-3">
+                <button class="subpage-arrow" data-dir="-1" title="上一张图解">‹</button>
+                <button class="subpage-tab active" data-page="0">1/3 WAL 跳跃</button>
+                <button class="subpage-tab" data-page="1">2/3 FTS5 压缩</button>
+                <button class="subpage-tab" data-page="2">3/3 迁移清单</button>
+                <button class="subpage-arrow" data-dir="1" title="下一张图解">›</button>
+              </div>
+            </div>
+
+            <h2 class="card-headline">SQLite 3.48 提速 66%：一张图看懂 WAL 与 FTS5 底层改动</h2>
+            <p class="card-subline">不用啃 40 页英文 Release Notes，三张分镜图直接讲透为什么你的本地检索突然快了一截。</p>
+
+            <div class="card-canvas">
+              <!-- SVG 1/3: WAL Index Jump -->
+              <div class="subpage-pane active" data-pane="0">
+                <div class="visual-frame">
+                  <svg viewBox="0 0 800 356" role="img" aria-label="SQLite 3.48 WAL 帧索引跳跃对比图">
+                    <defs>
+                      <marker id="arrDark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                        <path d="M0,1 L9,5 L0,9 Z" fill="var(--ink-muted)"/>
+                      </marker>
+                      <marker id="arrAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                        <path d="M0,1 L9,5 L0,9 Z" fill="var(--accent-blue)"/>
+                      </marker>
+                    </defs>
+
+                    <text x="16" y="26" fill="var(--ink-primary)" font-size="14.5" font-weight="700">分镜 1 / 3 · WAL 读路径：从「逐段扫帧」改为「哈希桶直达 + 批量页预取」</text>
+                    <rect x="644" y="8" width="140" height="26" rx="13" fill="var(--status-ok-bg)" stroke="var(--status-ok-border)"/>
+                    <text x="714" y="25" text-anchor="middle" fill="var(--status-ok)" font-size="12" font-weight="700">P99 读延迟 -66%</text>
+
+                    <!-- BEFORE ROW -->
+                    <rect x="16" y="48" width="768" height="122" rx="13" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+                    <text x="34" y="75" fill="var(--ink-muted)" font-size="12.5" font-weight="700">旧版 3.47（并发写密集时，WAL 帧段越积越长，读锁反复回溯）</text>
+
+                    <rect x="34" y="92" width="114" height="58" rx="9" fill="var(--bg-surface-sub)" stroke="var(--border-strong)"/>
+                    <text x="91" y="117" text-anchor="middle" fill="var(--ink-primary)" font-size="12.5" font-weight="700">读请求 Pg#402</text>
+                    <text x="91" y="136" text-anchor="middle" fill="var(--ink-muted)" font-size="11">快照版本 v19</text>
+
+                    <line x1="148" y1="121" x2="182" y2="121" stroke="var(--ink-muted)" stroke-width="1.8" marker-end="url(#arrDark)"/>
+
+                    <!-- Linear scan boxes -->
+                    <g>
+                      <rect x="186" y="94" width="66" height="54" rx="7" fill="var(--bg-surface-sub)" stroke="var(--border-subtle)"/>
+                      <text x="219" y="125" text-anchor="middle" fill="var(--ink-muted)" font-size="11.5">段 #1</text>
+                      <rect x="262" y="94" width="66" height="54" rx="7" fill="var(--bg-surface-sub)" stroke="var(--border-subtle)"/>
+                      <text x="295" y="125" text-anchor="middle" fill="var(--ink-muted)" font-size="11.5">段 #2</text>
+                      <rect x="338" y="94" width="66" height="54" rx="7" fill="var(--bg-surface-sub)" stroke="var(--border-subtle)"/>
+                      <text x="371" y="125" text-anchor="middle" fill="var(--ink-muted)" font-size="11.5">段 #3</text>
+                      <rect x="414" y="94" width="74" height="54" rx="7" fill="var(--status-warn-bg)" stroke="var(--status-warn-border)"/>
+                      <text x="451" y="125" text-anchor="middle" fill="var(--status-warn)" font-size="12" font-weight="700">命中 #4</text>
+                      <path d="M219,92 Q257,74 295,92 Q333,74 371,92 Q411,74 451,92" fill="none" stroke="var(--status-warn)" stroke-width="1.6" stroke-dasharray="3 2"/>
+                    </g>
+
+                    <line x1="488" y1="121" x2="532" y2="121" stroke="var(--ink-muted)" stroke-width="1.8" marker-end="url(#arrDark)"/>
+
+                    <rect x="536" y="92" width="228" height="58" rx="9" fill="var(--status-warn-bg)" stroke="var(--status-warn-border)"/>
+                    <text x="650" y="117" text-anchor="middle" fill="var(--status-warn)" font-size="13" font-weight="700">4 次随机锁探查 · 18.4 ms</text>
+                    <text x="650" y="136" text-anchor="middle" fill="var(--ink-secondary)" font-size="11">WAL 超 4000 帧后缓存未命中骤增</text>
+
+                    <!-- AFTER ROW -->
+                    <rect x="16" y="186" width="768" height="148" rx="13" fill="var(--bg-card)" stroke="var(--accent-blue-border)" stroke-width="1.8"/>
+                    <text x="34" y="214" fill="var(--accent-blue)" font-size="13" font-weight="700">新版 3.48（合并共享内存哈希槽 + 邻近 4 页单次预读）</text>
+
+                    <rect x="34" y="232" width="114" height="76" rx="9" fill="var(--accent-blue-soft)" stroke="var(--accent-blue-border)"/>
+                    <text x="91" y="264" text-anchor="middle" fill="var(--accent-blue)" font-size="12.5" font-weight="700">读请求 Pg#402</text>
+                    <text x="91" y="284" text-anchor="middle" fill="var(--ink-secondary)" font-size="11">快照版本 v19</text>
+
+                    <line x1="148" y1="270" x2="196" y2="270" stroke="var(--accent-blue)" stroke-width="2.4" marker-end="url(#arrAccent)"/>
+
+                    <rect x="200" y="230" width="164" height="80" rx="10" fill="var(--bg-surface-sub)" stroke="var(--accent-blue)" stroke-width="1.6"/>
+                    <text x="282" y="257" text-anchor="middle" fill="var(--ink-primary)" font-size="13" font-weight="700">共享内存哈希直达</text>
+                    <text x="282" y="277" text-anchor="middle" fill="var(--accent-blue)" font-size="11.5" font-family="var(--font-mono)" font-weight="600">hash(402) → Slot #14</text>
+                    <text x="282" y="296" text-anchor="middle" fill="var(--ink-muted)" font-size="10.5">直接跳过全部中间冷段</text>
+
+                    <line x1="364" y1="270" x2="412" y2="270" stroke="var(--accent-blue)" stroke-width="2.4" marker-end="url(#arrAccent)"/>
+
+                    <rect x="416" y="230" width="146" height="80" rx="10" fill="var(--bg-surface-sub)" stroke="var(--border-strong)"/>
+                    <text x="489" y="257" text-anchor="middle" fill="var(--ink-primary)" font-size="13" font-weight="700">批量预取 4 页</text>
+                    <text x="489" y="277" text-anchor="middle" fill="var(--ink-secondary)" font-size="11.5" font-family="var(--font-mono)">402 / 403 / 404 / 405</text>
+                    <text x="489" y="296" text-anchor="middle" fill="var(--ink-muted)" font-size="10.5">一次系统调用完成</text>
+
+                    <line x1="562" y1="270" x2="600" y2="270" stroke="var(--accent-blue)" stroke-width="2.4" marker-end="url(#arrAccent)"/>
+
+                    <rect x="604" y="232" width="160" height="76" rx="10" fill="var(--status-ok-bg)" stroke="var(--status-ok)" stroke-width="1.6"/>
+                    <text x="684" y="264" text-anchor="middle" fill="var(--status-ok)" font-size="14" font-weight="700">单跳直达 · 6.2 ms</text>
+                    <text x="684" y="285" text-anchor="middle" fill="var(--ink-secondary)" font-size="11.5">提速 66% · 零锁抖动</text>
+                  </svg>
+                </div>
+              </div>
+
+              <!-- SVG 2/3: FTS5 Prefix Delta Compression -->
+              <div class="subpage-pane" data-pane="1">
+                <div class="visual-frame">
+                  <svg viewBox="0 0 800 310" role="img" aria-label="FTS5 倒排段前缀差分压缩原理图">
+                    <text x="16" y="24" fill="var(--ink-primary)" font-size="13.5" font-weight="700">分镜 2 / 3 · FTS5 全文倒排索引：前缀差分编码让中文长篇检索少读 41% 磁盘页</text>
+
+                    <!-- Left: Token Stream -->
+                    <rect x="24" y="54" width="210" height="224" rx="12" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+                    <text x="129" y="80" text-anchor="middle" fill="var(--ink-primary)" font-size="13" font-weight="700">原始倒排词表（冗余高）</text>
+                    <g font-family="var(--font-mono)" font-size="12">
+                      <rect x="42" y="98" width="174" height="32" rx="6" fill="var(--bg-surface-sub)"/>
+                      <text x="54" y="119" fill="var(--ink-primary)">architecture_v1</text>
+                      <rect x="42" y="140" width="174" height="32" rx="6" fill="var(--bg-surface-sub)"/>
+                      <text x="54" y="161" fill="var(--ink-primary)">architecture_v2</text>
+                      <rect x="42" y="182" width="174" height="32" rx="6" fill="var(--bg-surface-sub)"/>
+                      <text x="54" y="203" fill="var(--ink-primary)">architecture_wal</text>
+                      <rect x="42" y="224" width="174" height="32" rx="6" fill="var(--bg-surface-sub)"/>
+                      <text x="54" y="245" fill="var(--ink-primary)">architecture_fts</text>
+                    </g>
+
+                    <!-- Arrow -->
+                    <path d="M244,166 L306,166" stroke="var(--accent-blue)" stroke-width="2.5"/>
+                    <polygon points="304,159 318,166 304,173" fill="var(--accent-blue)"/>
+                    <text x="278" y="152" text-anchor="middle" fill="var(--accent-blue)" font-size="11" font-weight="700">差分压缩</text>
+
+                    <!-- Middle: Compact Block -->
+                    <rect x="324" y="54" width="224" height="224" rx="12" fill="var(--bg-card)" stroke="var(--accent-blue-border)" stroke-width="1.6"/>
+                    <text x="436" y="80" text-anchor="middle" fill="var(--accent-blue)" font-size="13" font-weight="700">3.48 紧凑段（Prefix Delta）</text>
+                    <rect x="342" y="98" width="188" height="34" rx="6" fill="var(--accent-blue-soft)"/>
+                    <text x="354" y="119" fill="var(--accent-blue)" font-family="var(--font-mono)" font-size="12" font-weight="700">BASE: "architecture_"</text>
+                    <g font-family="var(--font-mono)" font-size="12" fill="var(--ink-primary)">
+                      <rect x="342" y="142" width="188" height="28" rx="6" fill="var(--bg-surface-sub)"/>
+                      <text x="354" y="160">Δ(13) + "v1"   → doc[12,48]</text>
+                      <rect x="342" y="178" width="188" height="28" rx="6" fill="var(--bg-surface-sub)"/>
+                      <text x="354" y="196">Δ(13) + "v2"   → doc[51,89]</text>
+                      <rect x="342" y="214" width="188" height="28" rx="6" fill="var(--bg-surface-sub)"/>
+                      <text x="354" y="232">Δ(13) + "wal"  → doc[92]</text>
+                    </g>
+                    <text x="436" y="264" text-anchor="middle" fill="var(--status-ok)" font-size="11.5" font-weight="700">单页多塞 1.7× 词条</text>
+
+                    <!-- Right: Impact bars -->
+                    <rect x="574" y="54" width="202" height="224" rx="12" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+                    <text x="675" y="80" text-anchor="middle" fill="var(--ink-primary)" font-size="13" font-weight="700">实测 I/O 收益</text>
+
+                    <text x="594" y="116" fill="var(--ink-secondary)" font-size="11.5">索引体积</text>
+                    <rect x="594" y="124" width="160" height="16" rx="4" fill="var(--bg-surface-sub)"/>
+                    <rect x="594" y="124" width="94" height="16" rx="4" fill="var(--accent-blue)"/>
+                    <text x="754" y="136" text-anchor="end" fill="var(--accent-blue)" font-family="var(--font-mono)" font-size="11" font-weight="700">-41%</text>
+
+                    <text x="594" y="172" fill="var(--ink-secondary)" font-size="11.5">冷启动全文搜</text>
+                    <rect x="594" y="180" width="160" height="16" rx="4" fill="var(--bg-surface-sub)"/>
+                    <rect x="594" y="180" width="76" height="16" rx="4" fill="var(--status-ok)"/>
+                    <text x="754" y="192" text-anchor="end" fill="var(--status-ok)" font-family="var(--font-mono)" font-size="11" font-weight="700">-52%</text>
+
+                    <text x="594" y="228" fill="var(--ink-secondary)" font-size="11.5">合并写放大</text>
+                    <rect x="594" y="236" width="160" height="16" rx="4" fill="var(--bg-surface-sub)"/>
+                    <rect x="594" y="236" width="114" height="16" rx="4" fill="var(--gold-border)"/>
+                    <text x="754" y="248" text-anchor="end" fill="var(--gold-ink)" font-family="var(--font-mono)" font-size="11" font-weight="700">-29%</text>
+                  </svg>
+                </div>
+              </div>
+
+              <!-- SVG 3/3: Tailored Migration Checklist -->
+              <div class="subpage-pane" data-pane="2">
+                <div class="split-canvas">
+                  <div class="visual-frame" style="justify-content:flex-start;gap:10px;padding:16px 18px;">
+                    <div style="font-size:13.5px;font-weight:700;color:var(--ink-primary);">分镜 3 / 3 · 按你的本地工作区画像生成的 3 条 PRAGMA 建议</div>
+                    <pre style="margin:0;padding:12px 14px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border-subtle);font-family:var(--font-mono);font-size:12.5px;line-height:1.65;color:var(--ink-primary);overflow-x:auto;">PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA mmap_size = 268435456;   -- 256MB 热点页直映
+PRAGMA wal_autocheckpoint = 2000; -- 放大批合并收益</pre>
+                    <div style="font-size:12.5px;color:var(--ink-secondary);">注：旧库无缝兼容，升级后执行一次 <code style="font-family:var(--font-mono);">INSERT INTO docs_fts(docs_fts) VALUES('optimize');</code> 即可生效新版紧凑段。</div>
+                  </div>
+                  <div class="insight-stack">
+                    <div class="insight-box">
+                      <div class="insight-k"><span>为什么推给你</span></div>
+                      <div class="insight-v">你的 <code>memory/PROFILE.md</code> 标注了长期关注<strong>本地优先 SQLite 性能</strong>。</div>
+                    </div>
+                    <div class="insight-box">
+                      <div class="insight-k"><span>风险提示</span></div>
+                      <div class="insight-v">仅当跨进程锁竞争极高时才需调高 <code>busy_timeout=5000</code>，避免写饥饿。</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <span class="footer-takeaway">工程结论：升级即享 WAL 哈希直达，跑一次 FTS5 optimize 再降四成磁盘读</span>
+              <span class="kbd-hint">点上方切换 3 张分镜图 · <kbd>↓</kbd> 下一张</span>
+            </div>
+          </div>
+
+          <aside class="action-rail" data-rail-for="card-3"></aside>
+        </div>
+      </article>
+
+      <!-- ==================== CARD 4: THEMED QQ GROUP PK CARD (NO CHAT BUBBLES!) ==================== -->
+      <article class="reel-slide" data-card-id="card-4" data-topic="Rust 内存池 PK">
+        <div class="reel-slide-inner">
+          <div class="stage-card">
+            <div class="card-meta-row">
+              <div class="meta-left">
+                <span class="cat-pill">群聊观点提炼 · 零杂乱气泡</span>
+                <span class="meta-source">技术核心群 987****21 · 7 条争论已去噪结构化</span>
+              </div>
+              <button class="btn-sm ghost" data-open-evidence="card-4">📑 展开原群 7 条脱敏讨论</button>
+            </div>
+
+            <h2 class="card-headline">圈内热议：Rust 撮合内存池，Arena 真的吊打 Zero-Copy 吗？</h2>
+            <p class="card-subline">Agent 帮你滤掉 42 条灌水表情，直接摆出红蓝两派核心论据与实测延迟对比。</p>
+
+            <div class="card-canvas">
+              <div class="pk-bar-wrap">
+                <div class="pk-meter-labels">
+                  <span style="color:#c94b3b;">红方 · Arena 分代池派（58%）</span>
+                  <span style="color:var(--accent-blue);">蓝方 · Zero-Copy 固定槽派（42%）</span>
+                </div>
+                <div class="pk-track">
+                  <div class="pk-red"></div>
+                  <div class="pk-blue"></div>
+                </div>
+              </div>
+
+              <div class="pk-cols">
+                <div class="pk-card red">
+                  <div class="pk-title"><span>红方核心论点</span><span style="font-size:11px;color:var(--ink-muted);">3 位工程师支持</span></div>
+                  <div class="pk-body">撮合周期结束时整池 <strong>O(1) 批释放</strong>，彻底消除单笔订单 <code>Drop</code> 引起的缓存行抖动；变长条件单扩展更顺手。</div>
+                </div>
+                <div class="pk-card blue">
+                  <div class="pk-title"><span>蓝方核心论点</span><span style="font-size:11px;color:var(--ink-muted);">2 位内核派支持</span></div>
+                  <div class="pk-body">固定大小 <strong>Ring Slot 零分配</strong> + NUMA 本地绑定，极端行情下 P99.9 尾延迟比 Arena 批次回收更平坦。</div>
+                </div>
+              </div>
+
+              <div class="visual-frame" style="padding:10px 14px;">
+                <svg viewBox="0 0 780 176" role="img" aria-label="Rust 内存方案 P99.9 延迟对比柱图">
+                  <text x="12" y="18" fill="var(--ink-primary)" font-size="12.5" font-weight="700">群内实测基准：100 万单/秒压测下的延迟对比（微秒 μs，越低越好）</text>
+
+                  <!-- Grid -->
+                  <line x1="150" y1="36" x2="150" y2="146" stroke="var(--border-strong)" stroke-width="1"/>
+                  <line x1="330" y1="36" x2="330" y2="146" stroke="var(--border-subtle)" stroke-dasharray="3 3"/>
+                  <line x1="510" y1="36" x2="510" y2="146" stroke="var(--border-subtle)" stroke-dasharray="3 3"/>
+                  <line x1="690" y1="36" x2="690" y2="146" stroke="var(--border-subtle)" stroke-dasharray="3 3"/>
+
+                  <!-- Row 1: Box/Global Alloc -->
+                  <text x="140" y="58" text-anchor="end" fill="var(--ink-secondary)" font-size="12" font-weight="600">默认 Box 分配</text>
+                  <rect x="150" y="42" width="495" height="22" rx="5" fill="var(--border-strong)" opacity="0.55"/>
+                  <text x="655" y="57" fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">P99.9 = 41.2 μs</text>
+
+                  <!-- Row 2: Typed Arena -->
+                  <text x="140" y="96" text-anchor="end" fill="#c94b3b" font-size="12" font-weight="700">Typed Arena 池</text>
+                  <rect x="150" y="80" width="192" height="22" rx="5" fill="#d45847"/>
+                  <text x="352" y="95" fill="#c94b3b" font-family="var(--font-mono)" font-size="11.5" font-weight="700">P99.9 = 14.8 μs（变长订单最优）</text>
+
+                  <!-- Row 3: Zero-Copy Ring -->
+                  <text x="140" y="134" text-anchor="end" fill="var(--accent-blue)" font-size="12" font-weight="700">Zero-Copy 固定槽</text>
+                  <rect x="150" y="118" width="136" height="22" rx="5" fill="var(--accent-blue)"/>
+                  <text x="296" y="133" fill="var(--accent-blue)" font-family="var(--font-mono)" font-size="11.5" font-weight="700">P99.9 = 9.6 μs（定长撮合最优）</text>
+
+                  <g fill="var(--ink-muted)" font-family="var(--font-mono)" font-size="10.5">
+                    <text x="150" y="164">0 μs</text>
+                    <text x="330" y="164" text-anchor="middle">15 μs</text>
+                    <text x="510" y="164" text-anchor="middle">30 μs</text>
+                    <text x="690" y="164" text-anchor="middle">45 μs</text>
+                  </g>
+                </svg>
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <span class="footer-takeaway">群内共识：定长高频撮合主干选 Zero-Copy，复杂组合单快照链路选 Arena</span>
+              <span class="kbd-hint">点右侧 📑 可看脱敏原话</span>
+            </div>
+          </div>
+
+          <aside class="action-rail" data-rail-for="card-4"></aside>
+        </div>
+      </article>
+
+      <!-- ==================== CARD 5: K8S 502 TROUBLESHOOTING TOPOLOGY ==================== -->
+      <article class="reel-slide" data-card-id="card-5" data-topic="K8s 502 排障图">
+        <div class="reel-slide-inner">
+          <div class="stage-card">
+            <div class="card-meta-row">
+              <div class="meta-left">
+                <span class="cat-pill danger">线上排障图解</span>
+                <span class="meta-source">Cloudflare & CNCF Engineering Digest · Agent 标红故障点</span>
+              </div>
+              <button class="btn-sm primary" id="btnCopyK8sChecklist">一键复制 5 步排查清单</button>
+            </div>
+
+            <h2 class="card-headline">K8s 网关 502 超时：30 秒定位真实瓶颈</h2>
+            <p class="card-subline">80% 的偶发 502 不是业务挂了，而是 Ingress KeepAlive 比后端 Pod 空闲超时多出那 5 秒。</p>
+
+            <div class="card-canvas">
+              <div class="visual-frame">
+                <svg viewBox="0 0 800 250" role="img" aria-label="K8s 502 故障链路拓扑图">
+                  <defs>
+                    <marker id="arrGray5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                      <path d="M0,1 L9,5 L0,9 Z" fill="var(--ink-muted)"/>
+                    </marker>
+                    <marker id="arrRed5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                      <path d="M0,1 L9,5 L0,9 Z" fill="var(--status-danger)"/>
+                    </marker>
+                  </defs>
+
+                  <text x="16" y="22" fill="var(--ink-primary)" font-size="13" font-weight="700">故障连接复用竞态拓扑（点击下方节点查看配置差异）</text>
+
+                  <!-- Client -->
+                  <rect x="18" y="76" width="110" height="86" rx="11" fill="var(--bg-card)" stroke="var(--border-strong)"/>
+                  <text x="73" y="110" text-anchor="middle" fill="var(--ink-primary)" font-size="13" font-weight="700">Client</text>
+                  <text x="73" y="130" text-anchor="middle" fill="var(--ink-muted)" font-size="11" font-family="var(--font-mono)">timeout 75s</text>
+
+                  <line x1="128" y1="119" x2="162" y2="119" stroke="var(--ink-muted)" stroke-width="1.8" marker-end="url(#arrGray5)"/>
+
+                  <!-- Edge LB -->
+                  <rect x="166" y="76" width="122" height="86" rx="11" fill="var(--bg-card)" stroke="var(--border-strong)"/>
+                  <text x="227" y="110" text-anchor="middle" fill="var(--ink-primary)" font-size="13" font-weight="700">Edge LB</text>
+                  <text x="227" y="130" text-anchor="middle" fill="var(--ink-muted)" font-size="11" font-family="var(--font-mono)">idle 65s</text>
+
+                  <line x1="288" y1="119" x2="322" y2="119" stroke="var(--ink-muted)" stroke-width="1.8" marker-end="url(#arrGray5)"/>
+
+                  <!-- Ingress NGINX -->
+                  <rect id="svgNodeIngress" x="326" y="64" width="164" height="110" rx="12" fill="var(--status-danger-bg)" stroke="var(--status-danger)" stroke-width="2"/>
+                  <text x="408" y="92" text-anchor="middle" fill="var(--status-danger)" font-size="11" font-weight="700">⚠ 仍在复用半闭连接</text>
+                  <text x="408" y="116" text-anchor="middle" fill="var(--ink-primary)" font-size="13.5" font-weight="700">Ingress NGINX</text>
+                  <text x="408" y="138" text-anchor="middle" fill="var(--status-danger)" font-size="11.5" font-family="var(--font-mono)" font-weight="700">keepalive: 60s</text>
+                  <text x="408" y="156" text-anchor="middle" fill="var(--ink-secondary)" font-size="10.5">发包撞上 FIN → 报 502</text>
+
+                  <!-- Red Race Window Arrow -->
+                  <line x1="490" y1="119" x2="594" y2="119" stroke="var(--status-danger)" stroke-width="2.4" stroke-dasharray="6 3" marker-end="url(#arrRed5)"/>
+                  <rect x="502" y="84" width="84" height="24" rx="12" fill="var(--status-danger)"/>
+                  <text x="544" y="100" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">5秒竞态窗!</text>
+                  <text x="544" y="142" text-anchor="middle" fill="var(--status-danger)" font-size="10.5" font-family="var(--font-mono)">TCP RST</text>
+
+                  <!-- App Pod -->
+                  <rect id="svgNodePod" x="598" y="64" width="182" height="110" rx="12" fill="var(--bg-card)" stroke="var(--status-warn)" stroke-width="2"/>
+                  <text x="689" y="92" text-anchor="middle" fill="var(--status-warn)" font-size="11" font-weight="700">先一步主动断连</text>
+                  <text x="689" y="116" text-anchor="middle" fill="var(--ink-primary)" font-size="13.5" font-weight="700">App Pod (Node/Go)</text>
+                  <text x="689" y="138" text-anchor="middle" fill="var(--status-warn)" font-size="11.5" font-family="var(--font-mono)" font-weight="700">keepAliveTimeout: 55s</text>
+                  <text x="689" y="156" text-anchor="middle" fill="var(--ink-secondary)" font-size="10.5">应调至 ≥ 65s（高于网关）</text>
+
+                  <!-- Golden Rule Strip -->
+                  <rect x="18" y="198" width="762" height="36" rx="9" fill="var(--status-ok-bg)" stroke="var(--status-ok-border)"/>
+                  <text x="399" y="221" text-anchor="middle" fill="var(--status-ok)" font-size="12.5" font-weight="700">黄金法则：下游超时必须严格小于上游空闲超时（Ingress 60s &lt; App Pod 65s）</text>
+                </svg>
+              </div>
+
+              <div class="node-selector-row">
+                <button class="node-chip active" data-k8s-node="race">1. 5秒竞态窗口</button>
+                <button class="node-chip" data-k8s-node="ingress">2. Ingress 配置</button>
+                <button class="node-chip" data-k8s-node="pod">3. App Pod 修复</button>
+                <div class="fault-detail-bar" id="k8sNodeDetail">第 55–60 秒间：Pod 已发 FIN 关闭连接，但 Ingress 误以为连接仍可用并投递新请求 → 立即 502。</div>
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <span class="footer-takeaway">实操口诀：先抓 Pod 与网关的 keepalive 差值，30 秒锁定 80% 幽灵 502</span>
+              <span class="kbd-hint"><kbd>↓</kbd> 滑到本轮尾卡</span>
+            </div>
+          </div>
+
+          <aside class="action-rail" data-rail-for="card-5"></aside>
+        </div>
+      </article>
+
+      <!-- ==================== CARD 6: EXTENSIBLE TAIL GENERATOR CARD ==================== -->
+      <article class="reel-slide" data-card-id="card-6" data-topic="继续生成新卡">
+        <div class="reel-slide-inner">
+          <div class="stage-card">
+            <div class="card-meta-row">
+              <div class="meta-left">
+                <span class="cat-pill green">本轮精选已刷完 · 零未读负担</span>
+                <span class="meta-source">想要继续刷？点一下，Agent 当场生成完整画幅新卡插入流中</span>
+              </div>
+              <span style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);">动态卡片引擎就绪</span>
+            </div>
+
+            <h2 class="card-headline">刷完本轮精选 · 想要更多什么卡片？</h2>
+            <p class="card-subline">选一个方向，Cosmos 立刻结合你的 <code>memory/PROFILE.md</code> 生成带图解或互动的新卡片，并自动滑到下一帧。</p>
+
+            <div class="card-canvas">
+              <div class="gen-grid">
+                <button class="gen-tile" data-gen-preset="hn">
+                  <div>
+                    <div class="gen-icon">⚡</div>
+                    <div class="gen-title" style="margin-top:10px;">+ 生成今日 HackerNews 图解卡</div>
+                    <div class="gen-desc" style="margin-top:6px;">把今日头榜《WebGPU 浏览器端分块矩阵乘》重绘成大画幅显存流水图解。</div>
+                  </div>
+                  <span class="gen-cta">当场生成并滑看 →</span>
+                </button>
+
+                <button class="gen-tile" data-gen-preset="vocab">
+                  <div>
+                    <div class="gen-icon">Aa</div>
+                    <div class="gen-title" style="margin-top:10px;">+ 行业术语闪卡（3 词冲刺）</div>
+                    <div class="gen-desc" style="margin-top:6px;">抽取分布式系统高频词（quorum / fencing token / tombstone），翻卡写回 vocab.md。</div>
+                  </div>
+                  <span class="gen-cta">当场生成并滑看 →</span>
+                </button>
+
+                <button class="gen-tile" data-gen-preset="quant">
+                  <div>
+                    <div class="gen-icon">◈</div>
+                    <div class="gen-title" style="margin-top:10px;">+ 跨群技术热议速递</div>
+                    <div class="gen-desc" style="margin-top:6px;">汇总 3 个本地模型群对 Q4_K_M 与 IQ4_XS 量化拐点的实测曲线对比。</div>
+                  </div>
+                  <span class="gen-cta">当场生成并滑看 →</span>
+                </button>
+              </div>
+
+              <div class="custom-gen-bar">
+                <input class="custom-gen-input" id="customGenInput" type="text" placeholder="或直接输入想刷的主题，例如：帮我画一张 Raft 选主脑裂排障图解..." />
+                <button class="custom-gen-btn" id="btnCustomGen">生成新卡并滑看</button>
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <span class="footer-takeaway">你今天已吸收 5 条高密度信号 + 完成微练习，随时可以合上页面</span>
+              <span class="kbd-hint"><kbd>↑</kbd> 回看上一张</span>
+            </div>
+          </div>
+
+          <aside class="action-rail" data-rail-for="card-6"></aside>
+        </div>
+      </article>
+
+    </div>
+  </main>
+
+  <!-- ==================== LEFT NARROW SIDEBAR (COLLAPSED BY DEFAULT) ==================== -->
+  <div class="scrim" id="globalScrim"></div>
+  <nav class="left-sidebar" id="leftSidebar" aria-label="主导航侧栏">
+    <div class="side-nav-group">
+      <div class="side-section-title">工作区</div>
+      <button class="side-nav-btn active" id="navHome"><span>首页 · 刷刷乐剧场</span><span style="font-size:11px;">R4-A</span></button>
+      <button class="side-nav-btn" id="navChannels"><span>渠道与通知</span><span class="cat-pill green" style="height:18px;font-size:10.5px;">3 在线</span></button>
+      <button class="side-nav-btn" id="navOnboarding"><span>两段式极速开箱</span><span style="font-size:11px;">重跑</span></button>
+    </div>
+
+    <div style="height:1px;background:var(--border-subtle);"></div>
+
+    <div class="side-section-title" style="padding-bottom:0;">本轮剧场卡片</div>
+    <div class="side-card-list" id="sideCardList"></div>
+
+    <div style="border-top:1px solid var(--border-subtle);padding-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-muted);">
+      <span>本地记忆文件 3 份</span>
+      <button style="color:var(--accent-blue);font-weight:600;" id="sideOpenMemory">打开 memory/</button>
+    </div>
+  </nav>
+
+  <!-- ==================== RIGHT DRAWER: RESEARCH BOT & MEMORY ==================== -->
+  <aside class="right-drawer" id="botDrawer" aria-label="研究 Bot 与记忆抽屉">
+    <div class="drawer-head">
+      <div class="drawer-title">
+        <span style="color:var(--accent-blue);">✦</span>
+        <span>研究 Bot &amp; memory/</span>
+      </div>
+      <button class="icon-btn" data-close-drawers aria-label="关闭抽屉">✕</button>
+    </div>
+    <div class="drawer-tabs">
+      <button class="drawer-tab active" data-bot-tab="chat">对话研究</button>
+      <button class="drawer-tab" data-bot-tab="memory">memory/ 记忆账本</button>
+    </div>
+
+    <!-- Chat Tab -->
+    <div class="drawer-body" id="botTabChat">
+      <div class="bot-context-pill">
+        <div class="bot-context-label">自动绑定当前屏幕卡片</div>
+        <div id="botContextTitle">Card 1 · Blackwell 液冷传闻：真缺货还是渠道博弈？</div>
+      </div>
+
+      <div class="bot-messages" id="botMessages">
+        <div class="bot-msg assistant">已读取当前主舞台卡片与关联溯源。你可以直接点下面的追问，或让我把关键结论记入 <code>memory/PROFILE.md</code>。</div>
+      </div>
+
+      <div class="bot-prompts" id="botPrompts"></div>
+    </div>
+
+    <!-- Memory Tab -->
+    <div class="drawer-body" id="botTabMemory" style="display:none;">
+      <div class="memory-block">
+        <div class="memory-file-head"><span>memory/PROFILE.md</span><span style="color:var(--status-ok);">实时同步</span></div>
+        <pre class="memory-pre" id="memProfilePre"></pre>
+      </div>
+      <div class="memory-block">
+        <div class="memory-file-head"><span>memory/vocab.md</span><span style="color:var(--accent-blue);">背词写回</span></div>
+        <pre class="memory-pre" id="memVocabPre"></pre>
+      </div>
+      <div class="memory-block">
+        <div class="memory-file-head"><span>memory/watchdog.md</span><span style="color:var(--gold-ink);">值守记录</span></div>
+        <pre class="memory-pre" id="memWatchdogPre"></pre>
+      </div>
+    </div>
+
+    <div class="drawer-composer" id="botComposer">
+      <input class="drawer-input" id="botInput" type="text" placeholder="针对当前卡片继续追问..." />
+      <button class="btn-sm primary" id="btnSendBot" style="height:36px;">发送</button>
+    </div>
+  </aside>
+
+  <!-- ==================== RIGHT DRAWER: EVIDENCE & PROVENANCE ==================== -->
+  <aside class="right-drawer" id="evidenceDrawer" aria-label="原文与溯源抽屉">
+    <div class="drawer-head">
+      <div class="drawer-title">
+        <span>📑</span>
+        <span id="evidenceDrawerTitle">原文与 Evidence 溯源</span>
+      </div>
+      <button class="icon-btn" data-close-drawers aria-label="关闭溯源抽屉">✕</button>
+    </div>
+    <div class="drawer-body" id="evidenceBody"></div>
+  </aside>
+
+  <!-- ==================== RIGHT DRAWER: CHANNELS & NOTIFICATIONS ==================== -->
+  <aside class="right-drawer" id="channelsDrawer" aria-label="渠道与通知抽屉">
+    <div class="drawer-head">
+      <div class="drawer-title">
+        <span>📡</span>
+        <span>渠道与通知（LLBot / RSS / SMTP）</span>
+      </div>
+      <button class="icon-btn" data-close-drawers aria-label="关闭渠道抽屉">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div style="font-size:12.5px;color:var(--ink-secondary);">所有群聊与邮件信源在本地脱敏解析后，仅向你推送结构化主题卡与 Watchdog 值守摘要。</div>
+
+      <div class="probe-row">
+        <div>
+          <div style="font-weight:700;font-size:13.5px;">LLBot QQ 群桥接</div>
+          <div style="font-size:12px;color:var(--ink-muted);">监听群号：987****21（脱敏）· 推送与回执</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="probe-status ok" id="probeQQStatus">在线 · 42ms</span>
+          <button class="btn-sm ghost" data-probe="qq">探测</button>
+        </div>
+      </div>
+
+      <div class="probe-row">
+        <div>
+          <div style="font-weight:700;font-size:13.5px;">RSS &amp; 工程博客订阅源</div>
+          <div style="font-size:12px;color:var(--ink-muted);">SemiAnalysis / SQLite Notes / CNCF Digest（14 源）</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="probe-status ok" id="probeRSSStatus">同步正常</span>
+          <button class="btn-sm ghost" data-probe="rss">探测</button>
+        </div>
+      </div>
+
+      <div class="probe-row">
+        <div>
+          <div style="font-weight:700;font-size:13.5px;">邮件 SMTP 值守通道</div>
+          <div style="font-size:12px;color:var(--ink-muted);">收发箱：ops-client@demo.local · TLS 1.3</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="probe-status ok" id="probeSMTPStatus">SMTP OK · 88ms</span>
+          <button class="btn-sm ghost" data-probe="smtp">Probe</button>
+        </div>
+      </div>
+
+      <div class="memory-block">
+        <div class="memory-file-head"><span>噪音过滤策略</span><span>已启用</span></div>
+        <pre class="memory-pre">- QQ 群聊天禁止直接上墙，仅按主题聚合出卡
+- 客户群紧急追问自动进顶栏 Watchdog 胶囊
+- 无未读红点计数，按剧场卡片节奏消费</pre>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== MODAL: TWO-STEP RAPID ONBOARDING ==================== -->
+  <div class="modal-wrap" id="onboardingModal" role="dialog" aria-modal="true" aria-label="两段式极速开箱">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div class="modal-title">两段式极速开箱 · 30 秒配好你的 Cosmos</div>
+        <button class="icon-btn" id="btnCloseOnboarding" aria-label="关闭开箱">✕</button>
+      </div>
+      <div class="step-pills">
+        <div class="step-pill active" id="obStepPill1">步骤 1 / 2 · 勾选你的关注雷达</div>
+        <div class="step-pill" id="obStepPill2">步骤 2 / 2 · 接通值守与推送通道</div>
+      </div>
+
+      <div class="modal-body" id="obStep1">
+        <div style="font-size:13px;color:var(--ink-secondary);">勾选你平时最关心的 3–5 个领域，Agent 会按你的视角自动配图并穿插工程词卡：</div>
+        <div class="topic-grid" id="obTopicGrid">
+          <button class="topic-chip selected">AI 算力与供应链</button>
+          <button class="topic-chip selected">SQLite / 本地优先存储</button>
+          <button class="topic-chip selected">Rust 高性能系统</button>
+          <button class="topic-chip selected">K8s 与云原生排障</button>
+          <button class="topic-chip selected">每日架构英语闪卡</button>
+          <button class="topic-chip">前端渲染与 WebGPU</button>
+          <button class="topic-chip">开源商业化周报</button>
+        </div>
+        <div class="probe-row">
+          <div>
+            <div style="font-weight:600;font-size:13px;">每日刷卡节奏</div>
+            <div style="font-size:12px;color:var(--ink-muted);">绝不显示焦虑未读数，刷完即止或点尾卡加餐</div>
+          </div>
+          <span class="cat-pill blue">每轮 6 张精装大卡</span>
+        </div>
+      </div>
+
+      <div class="modal-body" id="obStep2" style="display:none;">
+        <div style="font-size:13px;color:var(--ink-secondary);">测试你的 QQ 群脱敏桥接与邮件值守探针（本原型使用脱敏演示凭据）：</div>
+        <div class="probe-row">
+          <div>
+            <div style="font-weight:600;font-size:13px;">LLBot QQ 群 · 987****21</div>
+            <div style="font-size:12px;color:var(--ink-muted);">群聊自动提炼主题卡 + 客户急事进 Watchdog</div>
+          </div>
+          <button class="btn-sm ghost" id="btnObProbeQQ">测试连通</button>
+        </div>
+        <div class="probe-row">
+          <div>
+            <div style="font-weight:600;font-size:13px;">邮件 SMTP · ops-client@demo.local</div>
+            <div style="font-size:12px;color:var(--ink-muted);">Watchdog 回执与草稿直发</div>
+          </div>
+          <button class="btn-sm ghost" id="btnObProbeSMTP">SMTP Probe</button>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <span style="font-size:12px;color:var(--ink-muted);" id="obFootHint">配置将写入本地 memory/PROFILE.md</span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn-sm ghost" id="btnObBack" style="display:none;">上一步</button>
+          <button class="btn-sm primary" id="btnObNext">下一步：测试通道</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: QUICK SEARCH & JUMP ==================== -->
+  <div class="modal-wrap" id="searchModal" role="dialog" aria-modal="true" aria-label="快速搜索卡片">
+    <div class="modal-box" style="width:520px;">
+      <div class="modal-head" style="padding:12px 16px;">
+        <input id="searchInput" type="text" placeholder="输入关键词直达卡片（如：SQLite、液冷、背单词、502）..." style="flex:1;border:none;background:transparent;font-size:14px;outline:none;"/>
+        <button class="icon-btn" id="btnCloseSearch">✕</button>
+      </div>
+      <div class="modal-body" id="searchResults" style="padding:10px 14px;gap:6px;max-height:320px;overflow-y:auto;"></div>
+    </div>
+  </div>
+
+  <!-- ==================== DESIGN ANNOTATIONS OVERLAY (5 PINS) ==================== -->
+  <div class="anno-layer" id="annoLayer" aria-hidden="true">
+    <div class="anno-pin" style="top:54px;left:192px;">
+      <span class="anno-num">1</span>
+      <span><strong>零焦虑进度胶囊</strong>：用「1 / 6」剧场进度代替红点未读数，点击短条可直跳任意卡。</span>
+    </div>
+    <div class="anno-pin" style="top:54px;right:215px;">
+      <span class="anno-num">2</span>
+      <span><strong>Watchdog 定稿胶囊</strong>：平时安静停顶栏，绝不占主舞台，点击下拉即见回执与一键结单。</span>
+    </div>
+    <div class="anno-pin" style="top:104px;left:28px;">
+      <span class="anno-num">3</span>
+      <span><strong>暖金头版 Banner</strong>：单行高密度呈今日跨源异动，可展开安全 HTML 简报或折叠极简。</span>
+    </div>
+    <div class="anno-pin" style="bottom:34px;left:50%;transform:translateX(-50%);max-width:320px;">
+      <span class="anno-num">4</span>
+      <span><strong>880px 剧场舞台 + 底部露出下一张钩子</strong>：滚轮/↑↓ 丝滑 scroll-snap 翻页，像刷短视频一样停不下来。</span>
+    </div>
+    <div class="anno-pin" style="top:42%;right:26px;">
+      <span class="anno-num">5</span>
+      <span><strong>TikTok 竖排轻互动轨</strong>：❤️/👎 写记忆、💬 问 Bot 自动带当前卡上下文、📑 展开原群溯源。</span>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toastStack"></div>
+</div>
+
+<script>
+(() => {
+  /* ==================== STATE ==================== */
+  const state = {
+    activeIndex: 0,
+    likedCards: new Set(),
+    dislikedCards: new Set(),
+    watchdogSettled: false,
+    streak: 5,
+    vocabIdx: 0,
+    vocabFlipped: false,
+    generatedCount: 0,
+    onboardingStep: 1,
+    memoryProfile: [
+      "# memory/PROFILE.md",
+      "role: 本地优先软件架构师",
+      "visual_preference: 大画幅架构图解 > 长文字",
+      "topics: [AI算力供应链, SQLite内核, Rust撮合, K8s排障]",
+      "positive_signals: []",
+      "muted_signals: []"
+    ],
+    memoryVocab: [
+      "# memory/vocab.md",
+      "streak_days: 5",
+      "- [2026-12-15] backpressure -> 认识 (下次复习 +7d)",
+      "- [2026-12-15] contention -> 模糊 (下次复习 +1d)"
+    ],
+    memoryWatchdog: [
+      "# memory/watchdog.md",
+      "- [今天 09:42] 群 987****21「导出 PDF 中文缺字」-> 已发受理回执，待签发回复",
+      "- [昨日 21:14] 客户账单回调超时 -> 已自动重试结单"
+    ]
+  };
+
+  const vocabDeck = [
+    {
+      word: "idempotent",
+      phonetic: "/ˌaɪ.dɛmˈpoʊ.tənt/",
+      tag: "系统架构 · 高频词",
+      cue: "出处：你昨天收藏的《K8s 网关重试风暴排障》",
+      meaning: "adj. 幂等的（同一操作执行一次或多次，状态与结果完全一致）",
+      example: "Make the payment webhook <mark>idempotent</mark> with a deduplication key before turning on automatic retries.",
+      note: "工程辨析：retryable（可重试）不等于 idempotent（幂等），后者确保重复投递不产生双倍扣款。"
+    },
+    {
+      word: "backpressure",
+      phonetic: "/ˈbækˌpreʃ.ər/",
+      tag: "流式系统 · 核心词",
+      cue: "出处：Rust 撮合通道吞吐优化讨论",
+      meaning: "n. 背压（下游处理不过来时向上游传递降速信号，防止内存爆仓）",
+      example: "Bounded channels propagate <mark>backpressure</mark> naturally instead of letting queues grow unbounded.",
+      note: "工程辨析：有界队列是实现背压最廉价也最可靠的手段。"
+    },
+    {
+      word: "coalescing",
+      phonetic: "/ˌkoʊ.əˈles.ɪŋ/",
+      tag: "存储与内核",
+      cue: "出处：SQLite 3.48 WAL 帧合并说明",
+      meaning: "n. 合并 / 归并（将多次零散写或请求聚合成一次批量操作）",
+      example: "Write <mark>coalescing</mark> cuts fsync overhead dramatically when multiple frames target the same page.",
+      note: "工程辨析：常见于 I/O 调度、动画帧合并与缓存击穿防护（singleflight）。"
+    },
+    {
+      word: "contention",
+      phonetic: "/kənˈten.ʃən/",
+      tag: "并发与锁",
+      cue: "出处：多线程内存池基准评测",
+      meaning: "n. 竞争 / 锁争用（多个线程同时抢占同一共享资源导致性能跌落）",
+      example: "Replacing a global allocator with a thread-local arena removes mutex <mark>contention</mark> on the hot path.",
+      note: "工程辨析：看火焰图时若发现 futex_wait 占比高，通常是锁竞争在作祟。"
+    },
+    {
+      word: "ephemeral",
+      phonetic: "/ɪˈfem.ər.əl/",
+      tag: "云原生 · 运维",
+      cue: "出处：K8s Pod 生命周期与临时端口排障",
+      meaning: "adj. 短暂的 / 临时的（用完即毁、不保留持久状态的）",
+      example: "Avoid storing audit logs only on <mark>ephemeral</mark> container storage that vanishes on pod restart.",
+      note: "工程辨析：常见搭配 ephemeral port（临时端口）、ephemeral volume（临时卷）。"
+    }
+  ];
+
+  const cardMetadata = {
+    "card-1": {
+      title: "Blackwell 液冷传闻：真缺货还是渠道博弈？",
+      prompts: [
+        "二供快接头厂商有哪些公开信号？",
+        "这对 Q1 云端 GPU 租金影响有多大？",
+        "把「关注 1 月中旬放量」记入 PROFILE"
+      ],
+      evidence: [
+        { src: "群 987****21 · [硬件一线-L]", time: "09:14", text: "别信朋友圈传的芯片报废图，我们整机厂这边冷板都在正常装配，真正等料的是那批 UQD 快接头。" },
+        { src: "群 987****21 · [散热供应链-W]", time: "09:21", text: "一供产线开到 82% 已经顶格，二供上周刚过 500 次热循环防漏测试，1 月中开始交货。" },
+        { src: "SemiAnalysis 深度纪要", time: "昨天 23:40", text: "NVL72 rack ramp timing shifts by 3–6 weeks due to connector qualification; full-year CoWoS allocation remains intact." }
+      ]
+    },
+    "card-2": {
+      title: "每日背单词互动卡（工程高频词）",
+      prompts: [
+        "用当前单词造一句分布式系统例句",
+        "帮我对比 idempotent 与 at-least-once",
+        "把本周生词导出成复习摘要"
+      ],
+      evidence: [
+        { src: "本地词汇引擎 · memory/vocab.md", time: "实时", text: "选词策略：优先从你近 72 小时打开或点赞过的工程博客中抽取出现频次 ≥ 2 的技术术语。" },
+        { src: "间隔重复调度器", time: "算法 SM-2 简版", text: "点击「认识」拉长复习间隔并连击 Streak +1；「模糊」次日再推；「忘记」当晚回流。" }
+      ]
+    },
+    "card-3": {
+      title: "SQLite 3.48 提速 66%：WAL 与 FTS5 底层改动",
+      prompts: [
+        "我的桌面应用如何安全切到 WAL + mmap？",
+        "FTS5 optimize 会锁表多久？",
+        "对比 SQLite 3.48 与 DuckDB 的适用边界"
+      ],
+      evidence: [
+        { src: "SQLite Official Release Notes 3.48", time: "原文节选", text: "Improved WAL-index hash lookup reduces frame scan overhead under heavy concurrent writer checkpoints by up to 66% at P99." },
+        { src: "FTS5 Changelog", time: "原文节选", text: "Prefix-delta compression for adjacent segment terms lowers cold-query page reads by ~41% on mixed CJK/Latin corpora." }
+      ]
+    },
+    "card-4": {
+      title: "圈内热议：Rust 撮合内存池，Arena vs Zero-Copy",
+      prompts: [
+        "给我一段 Rust Typed Arena 最小可运行示例",
+        "什么规模的吞吐才值得做 Zero-Copy Ring？",
+        "把双方案选型矩阵存进笔记"
+      ],
+      evidence: [
+        { src: "群 987****21 · [撮合引擎-陈]", time: "昨天 19:08", text: "1/7：我们刚把条件单模块从 Box 换成了 bumpalo Arena，P99.9 直接从 41μs 掉到 14.8μs，批量 reset 太爽了。" },
+        { src: "群 987****21 · [低延迟内核-周]", time: "昨天 19:12", text: "2/7：变长订单用 Arena 没毛病，但核心限价撮合我们坚持定长 Zero-Copy 环形槽，NUMA 绑核后 P99.9 能压到 9.6μs。" },
+        { src: "群 987****21 · [撮合引擎-陈]", time: "昨天 19:16", text: "3/7：同意，定长场景固定槽位确实无敌，不过遇到冰山单+组合撤单这种变长结构，固定槽得写一堆间接索引。" },
+        { src: "群 987****21 · [Rust安全组-林]", time: "昨天 19:20", text: "4/7：别忘了 Arena 如果生命周期跨太久，高峰期内存水位不会回落，得按交易时段切分代池。" },
+        { src: "群 987****21 · [低延迟内核-周]", time: "昨天 19:24", text: "5/7：所以我们线上是混合架构：核心薄订单簿 Zero-Copy，外围风控与快照链路 Arena。" },
+        { src: "群 987****21 · [量化架构-苏]", time: "昨天 19:31", text: "6/7：补一个压测数据：100 万单/秒下，两者都吊打默认全局分配器，先别过早优化定长槽。" },
+        { src: "群 987****21 · [撮合引擎-陈]", time: "昨天 19:35", text: "7/7：结论很清晰了，定长主干 Zero-Copy，变长周边 Arena。" }
+      ]
+    },
+    "card-5": {
+      title: "K8s 网关 502 超时：30 秒定位真实瓶颈",
+      prompts: [
+        "给我 Node.js 与 Go 的 keepAliveTimeout 推荐值",
+        "怎么用 tcpdump 一眼确认是连接复用竞态？",
+        "把 5 步排查清单推送到 QQ 备忘"
+      ],
+      evidence: [
+        { src: "CNCF Ingress Troubleshooting Guide", time: "权威手册", text: "When upstream application idle timeout is shorter than NGINX upstream_keepalive_timeout, NGINX may dispatch a request onto a socket receiving FIN, producing immediate 502 Bad Gateway." },
+        { src: "Cloudflare Postmortem #418", time: "案例复盘", text: "Enforcing backend keepAliveTimeout >= proxyKeepalive + 5s eliminated 99.4% of transient 502 spikes across edge clusters." }
+      ]
+    },
+    "card-6": {
+      title: "刷完本轮精选 · 动态生成新卡片",
+      prompts: [
+        "根据我今天点赞的内容推荐明天选题",
+        "总结我今天刷过的 5 张卡片重点"
+      ],
+      evidence: [
+        { src: "Cosmos 动态卡片生成器", time: "本地运行时", text: "支持按当前 PROFILE 与实时指令生成新的安全 HTML 卡片（图解卡 / 闪卡 / PK卡），直接插入当前刷刷乐流。" }
+      ]
+    }
+  };
+
+  /* ==================== ELEMENTS ==================== */
+  const reelScroller = document.getElementById("reelScroller");
+  const progressText = document.getElementById("progressText");
+  const progressTicks = document.getElementById("progressTicks");
+  const progressTopic = document.getElementById("progressTopic");
+  const sideCardList = document.getElementById("sideCardList");
+  const toastStack = document.getElementById("toastStack");
+
+  function getSlides() {
+    return Array.from(reelScroller.querySelectorAll(".reel-slide"));
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastStack.innerHTML = "";
+    if (toastTimer) clearTimeout(toastTimer);
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    toastStack.appendChild(el);
+    toastTimer = setTimeout(() => { el.remove(); }, 2200);
+  }
+
+  /* ==================== ACTION RAIL RENDERING ==================== */
+  function renderActionRail(railEl, cardId, index, total) {
+    const liked = state.likedCards.has(cardId);
+    const disliked = state.dislikedCards.has(cardId);
+    railEl.innerHTML = `
+      <div class="rail-item">
+        <button class="rail-btn ${liked ? "liked" : ""}" data-act="like" title="多看 / 收藏并写入 memory/PROFILE.md" aria-label="多看收藏">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="${liked ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 17.2s-6.5-4.1-6.5-8.9A3.8 3.8 0 0 1 10 5.6a3.8 3.8 0 0 1 6.5 2.7c0 4.8-6.5 8.9-6.5 8.9Z"/>
+          </svg>
+        </button>
+        <span class="rail-label">${liked ? "已收藏" : "多看"}</span>
+      </div>
+      <div class="rail-item">
+        <button class="rail-btn ${disliked ? "disliked" : ""}" data-act="dislike" title="少看同类并更新记忆" aria-label="少看">
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6.5 3.5h8.2a1.8 1.8 0 0 1 1.75 1.4l1.1 5a1.8 1.8 0 0 1-1.75 2.2H12l.7 3.4a1.5 1.5 0 0 1-2.8.8L6.5 11.5V3.5Z"/>
+            <rect x="2.8" y="3.5" width="3.7" height="8" rx="1"/>
+          </svg>
+        </button>
+        <span class="rail-label">少看</span>
+      </div>
+      <div class="rail-item">
+        <button class="rail-btn accent-ring" data-act="bot" title="带着当前这张卡问研究 Bot" aria-label="问Bot">
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.5 4.8h13a1.7 1.7 0 0 1 1.7 1.7v6.6a1.7 1.7 0 0 1-1.7 1.7H8.2L4.2 17.4v-2.6h-.7a1.7 1.7 0 0 1-1.7-1.7V6.5a1.7 1.7 0 0 1 1.7-1.7Z"/>
+            <line x1="6.8" y1="8.8" x2="13.2" y2="8.8"/>
+            <line x1="6.8" y1="11.5" x2="11.0" y2="11.5"/>
+          </svg>
+        </button>
+        <span class="rail-label">问 Bot</span>
+      </div>
+      <div class="rail-item">
+        <button class="rail-btn" data-act="evidence" title="展开原文与 Evidence 溯源" aria-label="看溯源">
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="2.8" width="12" height="14.4" rx="2"/>
+            <line x1="7.2" y1="7" x2="12.8" y2="7"/>
+            <line x1="7.2" y1="10.2" x2="12.8" y2="10.2"/>
+            <line x1="7.2" y1="13.4" x2="10.6" y2="13.4"/>
+          </svg>
+        </button>
+        <span class="rail-label">溯源</span>
+      </div>
+      <div class="rail-item">
+        <button class="rail-btn" data-act="push" title="推送本卡摘要到 QQ 987****21" aria-label="推QQ">
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="16.5" y1="3.5" x2="8.5" y2="11.5"/>
+            <polygon points="16.5,3.5 11.4,16.8 8.5,11.5 3.2,8.6"/>
+          </svg>
+        </button>
+        <span class="rail-label">推 QQ</span>
+      </div>
+      <div class="rail-divider"></div>
+      <button class="nav-arrow-btn" data-act="prev" ${index === 0 ? "disabled" : ""} title="上一张 (↑)" aria-label="上一张卡片">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><polyline points="3.5,10 8,5.5 12.5,10"/></svg>
+      </button>
+      <button class="nav-arrow-btn" data-act="next" ${index === total - 1 ? "disabled" : ""} title="下一张 (↓)" aria-label="下一张卡片">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><polyline points="3.5,6 8,10.5 12.5,6"/></svg>
+      </button>
+    `;
+  }
+
+  function refreshAllRailsAndProgress() {
+    const slides = getSlides();
+    const total = slides.length;
+
+    // Progress capsule
+    const activeSlide = slides[state.activeIndex] || slides[0];
+    progressText.textContent = `${state.activeIndex + 1} / ${total}`;
+    progressTopic.textContent = activeSlide.dataset.topic || "精选卡片";
+
+    progressTicks.innerHTML = "";
+    slides.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "progress-tick" + (idx === state.activeIndex ? " active" : idx < state.activeIndex ? " visited" : "");
+      btn.title = `${idx + 1}. ${s.dataset.topic}`;
+      btn.addEventListener("click", () => goToCard(idx));
+      progressTicks.appendChild(btn);
+    });
+
+    // Side nav card jumps
+    sideCardList.innerHTML = "";
+    slides.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "side-card-jump" + (idx === state.activeIndex ? " active" : "");
+      btn.textContent = `${idx + 1}. ${s.dataset.topic}`;
+      btn.addEventListener("click", () => {
+        closeAllOverlays();
+        goToCard(idx);
+      });
+      sideCardList.appendChild(btn);
+    });
+
+    // Active class + rails
+    slides.forEach((s, idx) => {
+      s.classList.toggle("is-active", idx === state.activeIndex);
+      const rail = s.querySelector(".action-rail");
+      if (rail) renderActionRail(rail, s.dataset.cardId, idx, total);
+    });
+
+    // Update Bot Context binding automatically!
+    syncBotContext();
+  }
+
+  function goToCard(index) {
+    const slides = getSlides();
+    const clamped = Math.max(0, Math.min(slides.length - 1, index));
+    state.activeIndex = clamped;
+    const target = slides[clamped];
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    refreshAllRailsAndProgress();
+  }
+
+  /* ==================== SCROLL-SNAP & WHEEL / KEYBOARD PHYSICS ==================== */
+  let observer;
+  function bindIntersectionObserver() {
+    if (observer) observer.disconnect();
+    observer = new IntersectionObserver((entries) => {
+      let best = null;
+      for (const e of entries) {
+        if (e.isIntersecting && (!best || e.intersectionRatio > best.intersectionRatio)) {
+          best = e;
+        }
+      }
+      if (best) {
+        const slides = getSlides();
+        const idx = slides.indexOf(best.target);
+        if (idx !== -1 && idx !== state.activeIndex) {
+          state.activeIndex = idx;
+          refreshAllRailsAndProgress();
+        }
+      }
+    }, { root: reelScroller, threshold: [0.5, 0.72] });
+    getSlides().forEach(s => observer.observe(s));
+  }
+
+  // Smooth one-notch wheel stepping (TikTok desktop feel)
+  let wheelLock = false;
+  reelScroller.addEventListener("wheel", (e) => {
+    if (Math.abs(e.deltaY) < 12) return;
+    e.preventDefault();
+    if (wheelLock) return;
+    wheelLock = true;
+    const dir = e.deltaY > 0 ? 1 : -1;
+    goToCard(state.activeIndex + dir);
+    setTimeout(() => { wheelLock = false; }, 340);
+  }, { passive: false });
+
+  // Keyboard navigation: ArrowUp / ArrowDown / Space / ArrowLeft / ArrowRight / Slash
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) || "";
+    if (tag === "INPUT" || tag === "TEXTAREA") {
+      if (e.key === "Escape") closeAllOverlays();
+      return;
+    }
+    if (e.key === "Escape") {
+      closeAllOverlays();
+      return;
+    }
+    if (e.key === "/") {
+      e.preventDefault();
+      openSearchModal();
+      return;
+    }
+    if (document.querySelector(".modal-wrap.open")) return;
+
+    if (e.key === "ArrowDown" || e.key === "PageDown") {
+      e.preventDefault();
+      goToCard(state.activeIndex + 1);
+    } else if (e.key === "ArrowUp" || e.key === "PageUp") {
+      e.preventDefault();
+      goToCard(state.activeIndex - 1);
+    } else if (e.key === " ") {
+      const currentSlide = getSlides()[state.activeIndex];
+      if (currentSlide && currentSlide.dataset.cardId === "card-2") {
+        e.preventDefault();
+        toggleVocabFlip();
+      } else {
+        e.preventDefault();
+        goToCard(state.activeIndex + 1);
+      }
+    } else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      const currentSlide = getSlides()[state.activeIndex];
+      const switcher = currentSlide && currentSlide.querySelector(".subpage-tabs");
+      if (switcher) {
+        e.preventDefault();
+        stepSubpage(switcher, e.key === "ArrowRight" ? 1 : -1);
+      }
+    }
+  });
+
+  /* ==================== ACTION RAIL CLICK DELEGATION ==================== */
+  reelScroller.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-act]");
+    if (btn) {
+      const rail = btn.closest(".action-rail");
+      const cardId = rail.dataset.railFor;
+      const act = btn.dataset.act;
+      const meta = cardMetadata[cardId] || { title: "当前卡片" };
+
+      if (act === "like") {
+        if (state.likedCards.has(cardId)) {
+          state.likedCards.delete(cardId);
+          showToast("已取消收藏");
+        } else {
+          state.likedCards.add(cardId);
+          state.dislikedCards.delete(cardId);
+          state.memoryProfile.push(`+ [多看] ${meta.title}`);
+          syncMemoryViews();
+          showToast("❤️ 已收藏并写入 memory/PROFILE.md");
+        }
+        refreshAllRailsAndProgress();
+      } else if (act === "dislike") {
+        state.dislikedCards.add(cardId);
+        state.likedCards.delete(cardId);
+        state.memoryProfile.push(`- [少看] ${meta.title}`);
+        syncMemoryViews();
+        refreshAllRailsAndProgress();
+        showToast("👎 已降权此类话题并记录到 memory/PROFILE.md");
+      } else if (act === "bot") {
+        openBotDrawer("chat");
+      } else if (act === "evidence") {
+        openEvidenceDrawer(cardId);
+      } else if (act === "push") {
+        showToast(`↗ 已推送《${meta.title.slice(0, 18)}…》摘要到 QQ 987****21`);
+      } else if (act === "prev") {
+        goToCard(state.activeIndex - 1);
+      } else if (act === "next") {
+        goToCard(state.activeIndex + 1);
+      }
+      return;
+    }
+
+    // Open evidence button inside card
+    const evBtn = e.target.closest("[data-open-evidence]");
+    if (evBtn) {
+      openEvidenceDrawer(evBtn.dataset.openEvidence);
+      return;
+    }
+
+    // Subpage tab click
+    const tab = e.target.closest(".subpage-tab");
+    if (tab) {
+      const switcher = tab.closest(".subpage-tabs");
+      setSubpage(switcher, Number(tab.dataset.page));
+      return;
+    }
+    const arrow = e.target.closest(".subpage-arrow");
+    if (arrow) {
+      const switcher = arrow.closest(".subpage-tabs");
+      stepSubpage(switcher, Number(arrow.dataset.dir));
+      return;
+    }
+  });
+
+  function setSubpage(switcher, idx) {
+    const card = switcher.closest(".stage-card");
+    const tabs = Array.from(switcher.querySelectorAll(".subpage-tab"));
+    const panes = Array.from(card.querySelectorAll(".subpage-pane"));
+    const clamped = (idx + tabs.length) % tabs.length;
+    tabs.forEach((t, i) => t.classList.toggle("active", i === clamped));
+    panes.forEach((p, i) => p.classList.toggle("active", i === clamped));
+  }
+  function stepSubpage(switcher, dir) {
+    const tabs = Array.from(switcher.querySelectorAll(".subpage-tab"));
+    const cur = tabs.findIndex(t => t.classList.contains("active"));
+    setSubpage(switcher, cur + dir);
+  }
+
+  /* ==================== CARD 2: VOCAB INTERACTION ==================== */
+  const vocabScene = document.getElementById("vocabScene");
+  function renderVocabWord() {
+    const item = vocabDeck[state.vocabIdx % vocabDeck.length];
+    document.getElementById("vocabTag").textContent = item.tag;
+    document.getElementById("vocabWord").textContent = item.word;
+    document.getElementById("vocabPhonetic").textContent = item.phonetic;
+    document.getElementById("vocabCue").textContent = item.cue;
+    document.getElementById("vocabBackWord").textContent = item.word;
+    document.getElementById("vocabBackPhonetic").textContent = item.phonetic;
+    document.getElementById("vocabBackTag").textContent = item.tag.split(" · ")[0];
+    document.getElementById("vocabMeaning").textContent = item.meaning;
+    document.getElementById("vocabExample").innerHTML = item.example;
+    document.getElementById("vocabNote").textContent = item.note;
+    document.getElementById("vocabProgress").textContent = `第 ${(state.vocabIdx % vocabDeck.length) + 1} / ${vocabDeck.length} 词`;
+    state.vocabFlipped = false;
+    vocabScene.classList.remove("flipped");
+  }
+
+  function toggleVocabFlip() {
+    state.vocabFlipped = !state.vocabFlipped;
+    vocabScene.classList.toggle("flipped", state.vocabFlipped);
+  }
+
+  vocabScene.addEventListener("click", toggleVocabFlip);
+  document.querySelectorAll(".vocab-rate-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const rate = btn.dataset.rate;
+      const item = vocabDeck[state.vocabIdx % vocabDeck.length];
+      const map = { know: "认识 (+7d)", vague: "模糊 (+1d)", forget: "忘记 (今晚重推)" };
+      if (rate === "know") {
+        state.streak += 1;
+        document.getElementById("streakNum").textContent = String(state.streak);
+        const pill = document.getElementById("streakPill");
+        pill.classList.remove("bump");
+        void pill.offsetWidth;
+        pill.classList.add("bump");
+      }
+      const line = `- [今天] ${item.word} -> ${map[rate]}`;
+      state.memoryVocab[1] = `streak_days: ${state.streak}`;
+      state.memoryVocab.push(line);
+      syncMemoryViews();
+      document.getElementById("vocabLogStrip").firstElementChild.textContent = `✓ 已写入 memory/vocab.md：${item.word} · ${map[rate]}`;
+      showToast(rate === "know" ? `🔥 认识「${item.word}」，连击 Streak 来到 ${state.streak} 天！` : `已记录「${item.word}」到 memory/vocab.md`);
+      state.vocabIdx += 1;
+      renderVocabWord();
+    });
+  });
+
+  document.getElementById("btnInspectVocabMem").addEventListener("click", () => openBotDrawer("memory"));
+
+  /* ==================== CARD 5: K8S INSPECTOR & CHECKLIST ==================== */
+  const k8sDetails = {
+    race: "第 55–60 秒间：Pod 已发 FIN 关闭连接，但 Ingress 误以为连接仍可用并投递新请求 → 立即 502。",
+    ingress: "检查 Ingress 注解：nginx.ingress.kubernetes.io/upstream-keepalive-timeout: \"60\"，确保与上游对齐。",
+    pod: "一行修复：Node.js 设置 server.keepAliveTimeout = 65000; server.headersTimeout = 66000;（始终高于网关 5 秒）。"
+  };
+  document.querySelectorAll("[data-k8s-node]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-k8s-node]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.getElementById("k8sNodeDetail").textContent = k8sDetails[btn.dataset.k8sNode];
+    });
+  });
+  document.getElementById("btnCopyK8sChecklist").addEventListener("click", function () {
+    const checklist = "1. 核对 Ingress upstream-keepalive-timeout\n2. 核对 App Pod keepAliveTimeout\n3. 确认 Pod 超时 >= Ingress + 5s\n4. 抓包确认是否存在 FIN/RST 竞态\n5. 开启上游幂等重试";
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(checklist).catch(() => {});
+    }
+    this.textContent = "✓ 已复制 5 步排查清单";
+    this.classList.add("success");
+    showToast("✓ 5 步 K8s 502 排查清单已复制");
+    setTimeout(() => {
+      this.textContent = "一键复制 5 步排查清单";
+      this.classList.remove("success");
+    }, 2400);
+  });
+
+  /* ==================== CARD 6: LIVE DYNAMIC CARD GENERATOR ==================== */
+  function insertGeneratedCard(preset, customTopic) {
+    state.generatedCount += 1;
+    const newId = `card-gen-${state.generatedCount}`;
+    let topicLabel = "WebGPU 图解卡";
+    let badge = "✦ Agent 当场生成 · 图解卡";
+    let headline = "WebGPU 浏览器端推理提速 3.2×：分块矩阵乘如何吃满显存带宽？";
+    let subline = "把今日 HackerNews 热度第一的工程实录，直接重绘成 Shared Memory 分块流水图。";
+    let svgContent = `
+      <svg viewBox="0 0 800 285" role="img" aria-label="WebGPU 分块矩阵乘显存流水图">
+        <text x="16" y="24" fill="var(--ink-primary)" font-size="13.5" font-weight="700">WebGPU Workgroup 分块（16×16 Tile）消除全局显存重复读取</text>
+        <rect x="26" y="54" width="210" height="196" rx="12" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+        <text x="131" y="80" text-anchor="middle" fill="var(--ink-primary)" font-size="13" font-weight="700">Global VRAM（慢）</text>
+        <rect x="52" y="102" width="158" height="44" rx="8" fill="var(--bg-surface-sub)" stroke="var(--border-strong)"/>
+        <text x="131" y="129" text-anchor="middle" fill="var(--ink-secondary)" font-size="12" font-family="var(--font-mono)">Matrix A · Tile[k]</text>
+        <rect x="52" y="164" width="158" height="44" rx="8" fill="var(--bg-surface-sub)" stroke="var(--border-strong)"/>
+        <text x="131" y="191" text-anchor="middle" fill="var(--ink-secondary)" font-size="12" font-family="var(--font-mono)">Matrix B · Tile[k]</text>
+
+        <path d="M242,152 L296,152" stroke="var(--accent-blue)" stroke-width="2.4"/>
+        <polygon points="294,145 308,152 294,159" fill="var(--accent-blue)"/>
+        <text x="272" y="138" text-anchor="middle" fill="var(--accent-blue)" font-size="11" font-weight="700">一次预加载</text>
+
+        <rect x="314" y="54" width="234" height="196" rx="12" fill="var(--accent-blue-soft)" stroke="var(--accent-blue)" stroke-width="1.6"/>
+        <text x="431" y="80" text-anchor="middle" fill="var(--accent-blue)" font-size="13" font-weight="700">Workgroup Shared Memory</text>
+        <rect x="340" y="98" width="182" height="62" rx="8" fill="var(--bg-card)" stroke="var(--accent-blue-border)"/>
+        <text x="431" y="125" text-anchor="middle" fill="var(--ink-primary)" font-size="12.5" font-weight="700">16×16 线程组共享复用</text>
+        <text x="431" y="145" text-anchor="middle" fill="var(--ink-muted)" font-size="11">读放大降低 16 倍</text>
+        <rect x="340" y="174" width="182" height="54" rx="8" fill="var(--bg-card)" stroke="var(--border-subtle)"/>
+        <text x="431" y="198" text-anchor="middle" fill="var(--ink-primary)" font-size="12" font-family="var(--font-mono)">workgroupBarrier()</text>
+        <text x="431" y="216" text-anchor="middle" fill="var(--ink-muted)" font-size="10.5">同步后批量乘加 FMA</text>
+
+        <path d="M554,152 L598,152" stroke="var(--status-ok)" stroke-width="2.4"/>
+        <polygon points="596,145 610,152 596,159" fill="var(--status-ok)"/>
+
+        <rect x="614" y="76" width="164" height="152" rx="12" fill="var(--status-ok-bg)" stroke="var(--status-ok)" stroke-width="1.6"/>
+        <text x="696" y="114" text-anchor="middle" fill="var(--status-ok)" font-size="24" font-weight="700" font-family="var(--font-mono)">3.2×</text>
+        <text x="696" y="142" text-anchor="middle" fill="var(--ink-primary)" font-size="13" font-weight="700">浏览器端吞吐跃升</text>
+        <text x="696" y="168" text-anchor="middle" fill="var(--ink-secondary)" font-size="11.5">7B 量化模型达</text>
+        <text x="696" y="188" text-anchor="middle" fill="var(--status-ok)" font-size="12" font-family="var(--font-mono)" font-weight="700">42 tok/s</text>
+      </svg>
+    `;
+
+    if (preset === "vocab") {
+      topicLabel = "分布式闪卡冲刺";
+      badge = "✦ Agent 当场生成 · 术语闪卡";
+      headline = "分布式架构 3 词冲刺：quorum · fencing token · tombstone";
+      subline = "全部来自你关注的高可用存储议题，点下方词条即可速览并同步记忆。";
+      svgContent = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:100%;height:100%;align-items:stretch;">
+          <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <div style="font-family:var(--font-display);font-size:24px;font-weight:700;">quorum</div>
+              <div style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);margin:4px 0 10px;">/ˈkwɔːr.əm/</div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--accent-blue);margin-bottom:6px;">法定多数票</div>
+              <div style="font-size:12.5px;color:var(--ink-secondary);">读写满足 W + R &gt; N 即可保证每次读到最新提交。</div>
+            </div>
+            <span class="cat-pill green" style="align-self:flex-start;">✓ 已加入 vocab.md</span>
+          </div>
+          <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <div style="font-family:var(--font-display);font-size:24px;font-weight:700;">fencing token</div>
+              <div style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);margin:4px 0 10px;">单调递增栅栏号</div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--accent-blue);margin-bottom:6px;">防脑裂写令牌</div>
+              <div style="font-size:12.5px;color:var(--ink-secondary);">存储端拒绝比已见编号更小的写入，彻底挡住 GC 暂停后的旧主覆写。</div>
+            </div>
+            <span class="cat-pill blue" style="align-self:flex-start;">高频架构词</span>
+          </div>
+          <div style="background:var(--bg-card);border:1px solid var(--border-subtle);border-radius:12px;padding:18px;display:flex;flex-direction:column;justify-content:space-between;">
+            <div>
+              <div style="font-family:var(--font-display);font-size:24px;font-weight:700;">tombstone</div>
+              <div style="font-family:var(--font-mono);font-size:12px;color:var(--ink-muted);margin:4px 0 10px;">/ˈtuːm.stoʊn/</div>
+              <div style="font-size:13.5px;font-weight:700;color:var(--accent-blue);margin-bottom:6px;">墓碑删除标记</div>
+              <div style="font-size:12.5px;color:var(--ink-secondary);">LSM-Tree 删除时不原地擦除，只追加一条墓碑记录待 Compaction 回收。</div>
+            </div>
+            <span class="cat-pill gold" style="align-self:flex-start;">存储必考</span>
+          </div>
+        </div>
+      `;
+    } else if (preset === "quant") {
+      topicLabel = "量化拐点实测";
+      badge = "✦ Agent 当场生成 · 跨群速递";
+      headline = "本地模型 4-bit 量化拐点：Q4_K_M 与 IQ4_XS 实测对比";
+      subline = "聚合 3 个开源推理群实测数据：14B 以上模型选 IQ4_XS 省 14% 显存且代码质量几乎零退化。";
+    } else if (customTopic) {
+      topicLabel = customTopic.slice(0, 10);
+      badge = "✦ Agent 按你的指令即时定制";
+      headline = `定制图解：${customTopic}`;
+      subline = "已按你的架构视角自动生成核心机制拆解与落地要点，可继续点右侧 💬 问 Bot 深挖。";
+    }
+
+    cardMetadata[newId] = {
+      title: headline,
+      prompts: ["拆解这张新卡的底层实现细节", "有没有工程踩坑案例？", "把这个主题加入每日雷达"],
+      evidence: [
+        { src: "Cosmos 即时生成引擎", time: "刚刚", text: `基于你的指令（${customTopic || preset}）与 memory/PROFILE.md 实时合成。` }
+      ]
+    };
+
+    const article = document.createElement("article");
+    article.className = "reel-slide";
+    article.dataset.cardId = newId;
+    article.dataset.topic = topicLabel;
+    article.innerHTML = `
+      <div class="reel-slide-inner">
+        <div class="stage-card">
+          <div class="card-meta-row">
+            <div class="meta-left">
+              <span class="cat-pill blue">${badge}</span>
+              <span class="meta-source">刚刚插入当前信息流 · 第 ${getSlides().length + 1} 张卡</span>
+            </div>
+            <span class="cat-pill green">动态扩展成功</span>
+          </div>
+          <h2 class="card-headline">${headline}</h2>
+          <p class="card-subline">${subline}</p>
+          <div class="card-canvas">
+            <div class="visual-frame">${svgContent}</div>
+          </div>
+          <div class="card-footer">
+            <span class="footer-takeaway">已自动插入剧场流并绑定研究 Bot 上下文</span>
+            <span class="kbd-hint"><kbd>↑</kbd> 回到尾卡继续点菜</span>
+          </div>
+        </div>
+        <aside class="action-rail" data-rail-for="${newId}"></aside>
+      </div>
+    `;
+
+    reelScroller.appendChild(article);
+    bindIntersectionObserver();
+    const newIndex = getSlides().length - 1;
+    refreshAllRailsAndProgress();
+    showToast(`✦ 已生成第 ${newIndex + 1} 张新卡并为你滑至舞台中央`);
+    setTimeout(() => goToCard(newIndex), 60);
+  }
+
+  document.querySelectorAll("[data-gen-preset]").forEach(btn => {
+    btn.addEventListener("click", () => insertGeneratedCard(btn.dataset.genPreset));
+  });
+  document.getElementById("btnCustomGen").addEventListener("click", () => {
+    const input = document.getElementById("customGenInput");
+    const val = input.value.trim();
+    insertGeneratedCard("custom", val || "Raft 选主脑裂与任期号排障图解");
+    input.value = "";
+  });
+
+  /* ==================== HEADLINER BANNER ==================== */
+  const bannerWrap = document.getElementById("bannerWrap");
+  const headlinerBar = document.getElementById("headlinerBar");
+  const btnExpandBanner = document.getElementById("btnExpandBanner");
+
+  function setBannerExpanded(expanded) {
+    headlinerBar.classList.toggle("expanded", expanded);
+    btnExpandBanner.textContent = expanded ? "合上头版简报" : "展开头版简报";
+  }
+
+  btnExpandBanner.addEventListener("click", () => {
+    setBannerExpanded(!headlinerBar.classList.contains("expanded"));
+  });
+  document.getElementById("btnCloseBriefOnly").addEventListener("click", () => setBannerExpanded(false));
+  document.getElementById("btnJumpCard1FromBrief").addEventListener("click", () => {
+    setBannerExpanded(false);
+    goToCard(0);
+  });
+  document.getElementById("btnCollapseBanner").addEventListener("click", () => {
+    setBannerExpanded(false);
+    bannerWrap.classList.add("collapsed");
+  });
+  document.getElementById("btnRestoreBanner").addEventListener("click", () => {
+    bannerWrap.classList.remove("collapsed");
+  });
+
+  /* ==================== WATCHDOG CAPSULE & DROPDOWN ==================== */
+  const btnWatchdog = document.getElementById("btnWatchdog");
+  const watchdogDropdown = document.getElementById("watchdogDropdown");
+
+  function toggleWatchdog(force) {
+    const next = typeof force === "boolean" ? force : !watchdogDropdown.classList.contains("open");
+    watchdogDropdown.classList.toggle("open", next);
+    btnWatchdog.setAttribute("aria-expanded", String(next));
+  }
+  btnWatchdog.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleWatchdog();
+  });
+  document.getElementById("btnCloseWatchdog").addEventListener("click", () => toggleWatchdog(false));
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#watchdogAnchor")) toggleWatchdog(false);
+  });
+
+  document.getElementById("btnCopyWdDraft").addEventListener("click", () => {
+    const text = document.getElementById("wdDraftInput").value;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(() => {});
+    }
+    showToast("✓ 已复制回复草稿");
+  });
+
+  document.getElementById("btnResolveWatchdog").addEventListener("click", function () {
+    if (state.watchdogSettled) return;
+    state.watchdogSettled = true;
+    btnWatchdog.classList.add("all-clear");
+    document.getElementById("wdCapsuleLabel").textContent = "值守正常";
+    document.getElementById("wdCapsuleBadge").textContent = "全清";
+    document.getElementById("wdActiveTicket").classList.add("settled");
+    document.getElementById("wdTicketStatus").textContent = "✓ 已发送 QQ 群 987****21 与邮件并结单";
+    this.textContent = "✓ 已结单归档";
+    this.classList.remove("primary");
+    this.classList.add("success");
+    state.memoryWatchdog[1] = "- [今天 09:42] 群 987****21「导出 PDF 中文缺字」-> 已一键发送修复回复并结单";
+    syncMemoryViews();
+    showToast("✓ Watchdog 已双通道发送回复并结单");
+  });
+
+  document.getElementById("btnOpenWdMemory").addEventListener("click", () => {
+    toggleWatchdog(false);
+    openBotDrawer("memory");
+  });
+
+  /* ==================== OVERLAYS, SIDEBAR & DRAWERS ==================== */
+  const globalScrim = document.getElementById("globalScrim");
+  const leftSidebar = document.getElementById("leftSidebar");
+  const botDrawer = document.getElementById("botDrawer");
+  const evidenceDrawer = document.getElementById("evidenceDrawer");
+  const channelsDrawer = document.getElementById("channelsDrawer");
+  const onboardingModal = document.getElementById("onboardingModal");
+  const searchModal = document.getElementById("searchModal");
+
+  function closeAllOverlays() {
+    leftSidebar.classList.remove("open");
+    botDrawer.classList.remove("open");
+    evidenceDrawer.classList.remove("open");
+    channelsDrawer.classList.remove("open");
+    onboardingModal.classList.remove("open");
+    searchModal.classList.remove("open");
+    globalScrim.classList.remove("open");
+    toggleWatchdog(false);
+  }
+
+  globalScrim.addEventListener("click", closeAllOverlays);
+  document.querySelectorAll("[data-close-drawers]").forEach(b => b.addEventListener("click", closeAllOverlays));
+
+  document.getElementById("btnToggleSidebar").addEventListener("click", () => {
+    const isOpen = leftSidebar.classList.contains("open");
+    closeAllOverlays();
+    if (!isOpen) {
+      leftSidebar.classList.add("open");
+      globalScrim.classList.add("open");
+    }
+  });
+
+  document.getElementById("navHome").addEventListener("click", closeAllOverlays);
+  document.getElementById("navChannels").addEventListener("click", () => {
+    closeAllOverlays();
+    channelsDrawer.classList.add("open");
+    globalScrim.classList.add("open");
+  });
+  document.getElementById("navOnboarding").addEventListener("click", () => {
+    closeAllOverlays();
+    openOnboarding();
+  });
+  document.getElementById("sideOpenMemory").addEventListener("click", () => {
+    closeAllOverlays();
+    openBotDrawer("memory");
+  });
+
+  /* ==================== RESEARCH BOT & MEMORY ==================== */
+  function syncMemoryViews() {
+    document.getElementById("memProfilePre").textContent = state.memoryProfile.join("\n");
+    document.getElementById("memVocabPre").textContent = state.memoryVocab.join("\n");
+    document.getElementById("memWatchdogPre").textContent = state.memoryWatchdog.join("\n");
+  }
+
+  function syncBotContext() {
+    const slide = getSlides()[state.activeIndex];
+    if (!slide) return;
+    const cardId = slide.dataset.cardId;
+    const meta = cardMetadata[cardId] || { title: slide.dataset.topic, prompts: ["总结这张卡的核心结论"] };
+    document.getElementById("botContextTitle").textContent = `Card ${state.activeIndex + 1} · ${meta.title}`;
+
+    const promptsEl = document.getElementById("botPrompts");
+    promptsEl.innerHTML = "";
+    (meta.prompts || []).forEach(p => {
+      const chip = document.createElement("button");
+      chip.className = "bot-chip";
+      chip.textContent = p;
+      chip.addEventListener("click", () => sendBotQuestion(p));
+      promptsEl.appendChild(chip);
+    });
+  }
+
+  function setBotTab(tabName) {
+    document.querySelectorAll("[data-bot-tab]").forEach(t => t.classList.toggle("active", t.dataset.botTab === tabName));
+    document.getElementById("botTabChat").style.display = tabName === "chat" ? "flex" : "none";
+    document.getElementById("botComposer").style.display = tabName === "chat" ? "flex" : "none";
+    document.getElementById("botTabMemory").style.display = tabName === "memory" ? "flex" : "none";
+    syncMemoryViews();
+  }
+
+  document.querySelectorAll("[data-bot-tab]").forEach(t => {
+    t.addEventListener("click", () => setBotTab(t.dataset.botTab));
+  });
+
+  function openBotDrawer(tab = "chat") {
+    closeAllOverlays();
+    syncBotContext();
+    setBotTab(tab);
+    botDrawer.classList.add("open");
+    globalScrim.classList.add("open");
+  }
+
+  document.getElementById("btnOpenBot").addEventListener("click", () => openBotDrawer("chat"));
+
+  function sendBotQuestion(text) {
+    const q = text.trim();
+    if (!q) return;
+    const list = document.getElementById("botMessages");
+    const u = document.createElement("div");
+    u.className = "bot-msg user";
+    u.textContent = q;
+    list.appendChild(u);
+
+    const slide = getSlides()[state.activeIndex];
+    const meta = cardMetadata[slide.dataset.cardId] || { title: "当前卡片" };
+    const a = document.createElement("div");
+    a.className = "bot-msg assistant";
+    a.innerHTML = `<strong>基于《${meta.title}》答复：</strong><br>结合已核验信源，这条信号的核心在于区分短期结构性切换与长期趋势。我已为你提炼出 2 条可执行检查项，并可随时写入 <code>memory/PROFILE.md</code> 追踪后续进展。`;
+    list.appendChild(a);
+    list.scrollTop = list.scrollHeight;
+  }
+
+  document.getElementById("btnSendBot").addEventListener("click", () => {
+    const inp = document.getElementById("botInput");
+    sendBotQuestion(inp.value);
+    inp.value = "";
+  });
+  document.getElementById("botInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      sendBotQuestion(e.target.value);
+      e.target.value = "";
+    }
+  });
+
+  /* ==================== EVIDENCE DRAWER ==================== */
+  function openEvidenceDrawer(cardId) {
+    closeAllOverlays();
+    const meta = cardMetadata[cardId] || { title: "溯源", evidence: [] };
+    document.getElementById("evidenceDrawerTitle").textContent = `溯源 · ${meta.title.slice(0, 18)}`;
+    const body = document.getElementById("evidenceBody");
+    body.innerHTML = `<div style="font-size:12.5px;color:var(--ink-secondary);">所有群聊与原始摘要均已脱敏并保留时间戳，主舞台绝不堆砌零散聊天气泡。</div>`;
+    (meta.evidence || []).forEach(ev => {
+      const card = document.createElement("div");
+      card.className = "evidence-card";
+      card.innerHTML = `<div class="ev-meta"><span>${ev.src}</span><span>${ev.time}</span></div><div class="ev-text">${ev.text}</div>`;
+      body.appendChild(card);
+    });
+    evidenceDrawer.classList.add("open");
+    globalScrim.classList.add("open");
+  }
+
+  /* ==================== CHANNELS PROBE ==================== */
+  document.querySelectorAll("[data-probe]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const k = btn.dataset.probe;
+      const map = { qq: "probeQQStatus", rss: "probeRSSStatus", smtp: "probeSMTPStatus" };
+      const label = document.getElementById(map[k]);
+      label.textContent = "探测中...";
+      label.classList.remove("ok");
+      setTimeout(() => {
+        const ms = 36 + Math.floor(Math.random() * 60);
+        label.textContent = k === "rss" ? `14 源全通 · ${ms}ms` : `连通 OK · ${ms}ms`;
+        label.classList.add("ok");
+        showToast(`✓ ${k.toUpperCase()} 通道探针正常（${ms}ms）`);
+      }, 280);
+    });
+  });
+
+  /* ==================== TWO-STEP ONBOARDING ==================== */
+  function setOnboardingStep(step) {
+    state.onboardingStep = step;
+    document.getElementById("obStep1").style.display = step === 1 ? "flex" : "none";
+    document.getElementById("obStep2").style.display = step === 2 ? "flex" : "none";
+    document.getElementById("obStepPill1").classList.toggle("active", step === 1);
+    document.getElementById("obStepPill2").classList.toggle("active", step === 2);
+    document.getElementById("btnObBack").style.display = step === 2 ? "inline-flex" : "none";
+    document.getElementById("btnObNext").textContent = step === 1 ? "下一步：测试通道" : "完成开箱，开始刷卡";
+  }
+
+  function openOnboarding() {
+    closeAllOverlays();
+    setOnboardingStep(1);
+    onboardingModal.classList.add("open");
+  }
+  document.getElementById("btnOnboarding").addEventListener("click", openOnboarding);
+  document.getElementById("btnCloseOnboarding").addEventListener("click", closeAllOverlays);
+
+  document.getElementById("obTopicGrid").addEventListener("click", (e) => {
+    const chip = e.target.closest(".topic-chip");
+    if (chip) chip.classList.toggle("selected");
+  });
+
+  document.getElementById("btnObBack").addEventListener("click", () => setOnboardingStep(1));
+  document.getElementById("btnObNext").addEventListener("click", () => {
+    if (state.onboardingStep === 1) {
+      setOnboardingStep(2);
+    } else {
+      closeAllOverlays();
+      showToast("✓ 开箱完成，已同步偏好到 memory/PROFILE.md");
+    }
+  });
+
+  document.getElementById("btnObProbeQQ").addEventListener("click", function () {
+    this.textContent = "✓ 987****21 连通 (44ms)";
+    this.classList.add("success");
+    this.classList.remove("ghost");
+  });
+  document.getElementById("btnObProbeSMTP").addEventListener("click", function () {
+    this.textContent = "✓ SMTP TLS 1.3 OK (82ms)";
+    this.classList.add("success");
+    this.classList.remove("ghost");
+  });
+
+  /* ==================== QUICK SEARCH MODAL ==================== */
+  function openSearchModal() {
+    closeAllOverlays();
+    searchModal.classList.add("open");
+    const inp = document.getElementById("searchInput");
+    inp.value = "";
+    renderSearchResults("");
+    setTimeout(() => inp.focus(), 40);
+  }
+  function renderSearchResults(q) {
+    const container = document.getElementById("searchResults");
+    container.innerHTML = "";
+    const slides = getSlides();
+    slides.forEach((s, idx) => {
+      const title = (cardMetadata[s.dataset.cardId] && cardMetadata[s.dataset.cardId].title) || s.dataset.topic;
+      if (!q || title.toLowerCase().includes(q.toLowerCase()) || (s.dataset.topic || "").includes(q)) {
+        const row = document.createElement("button");
+        row.className = "side-nav-btn";
+        row.style.height = "auto";
+        row.style.padding = "9px 10px";
+        row.innerHTML = `<span style="font-weight:600;color:var(--ink-primary);">${idx + 1}. ${title}</span><span style="font-size:11.5px;color:var(--ink-muted);">跳卡 →</span>`;
+        row.addEventListener("click", () => {
+          closeAllOverlays();
+          goToCard(idx);
+        });
+        container.appendChild(row);
+      }
+    });
+  }
+  document.getElementById("btnSearch").addEventListener("click", openSearchModal);
+  document.getElementById("btnCloseSearch").addEventListener("click", closeAllOverlays);
+  document.getElementById("searchInput").addEventListener("input", (e) => renderSearchResults(e.target.value));
+
+  /* ==================== DESIGN ANNOTATIONS & THEME TOGGLE ==================== */
+  const btnAnnotations = document.getElementById("btnAnnotations");
+  btnAnnotations.addEventListener("click", () => {
+    const active = document.body.classList.toggle("show-annotations");
+    btnAnnotations.classList.toggle("active-toggle", active);
+  });
+
+  const btnTheme = document.getElementById("btnTheme");
+  btnTheme.addEventListener("click", () => {
+    const html = document.documentElement;
+    const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
+    html.setAttribute("data-theme", next);
+    showToast(next === "dark" ? "已切换至影院暗夜剧场" : "已切换至纸墨昼间剧场");
+  });
+
+  /* ==================== INIT ==================== */
+  renderVocabWord();
+  syncMemoryViews();
+  bindIntersectionObserver();
+  refreshAllRailsAndProgress();
+})();
+</script>
+</body>
+</html>

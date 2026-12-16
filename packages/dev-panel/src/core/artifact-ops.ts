@@ -606,7 +606,12 @@ export type AnswerData = {workId: string; taskId: string; artifactId: string; an
  */
 export async function submitAnswer(context: RepoContext, input: AnswerInput, options: ArtifactOpOptions = {}): Promise<WriteOutcome<AnswerData>> {
     assertArtifactId(input.artifactId);
-    if (Object.keys(input.values).length === 0 && Object.keys(input.rawValues ?? {}).length === 0) throw new NbdevError("invalid_answer", "答复里没有任何题的取值");
+    const hasValues = Object.keys(input.values).length > 0 || Object.keys(input.rawValues ?? {}).length > 0;
+    const hasComments = Object.values(input.comments ?? {}).some((text) => text.trim() !== "");
+    const hasNote = typeof input.note === "string" && input.note.trim() !== "";
+    if (!hasValues && !hasComments && !hasNote && input.submittedBy.kind !== "developer") {
+        throw new NbdevError("invalid_answer", "答复里没有任何题的取值");
+    }
     let content: string | null = null;
     const {result, commit, warnings} = await runWriteTransaction<AnswerData>(context, options, async (tx) => {
         const {workId, taskId} = await resolveWritableTask(tx, input.workRef, input.taskRef, {requireCommittedReadme: true});
@@ -620,6 +625,11 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         }
         const target = targetVersion === latest.version ? latest : await readArtifactVersion(context.mainRoot, ref, targetVersion, []);
         if (!target) throw new NbdevError("artifact_not_found", `${input.artifactId} 没有 v${targetVersion}`, {details: {...ref, version: targetVersion}});
+        if (!hasValues && !hasComments && !hasNote) {
+            // 开发者可以直接跳过所有非必答题提交；若产物已关闭或没有活的选答题可跳过，仍拒收空白答复。
+            const canSkip = latest.state === "open" && latest.questions.some((question) => !question.outcome && !isEarlierPageQuestion(question) && !question.required);
+            if (!canSkip) throw new NbdevError("invalid_answer", "答复里没有任何题的取值、说明或备注");
+        }
         const values: Record<string, unknown> = {...input.values};
         for (const [questionId, text] of Object.entries(input.rawValues ?? {})) {
             const definition = target.questions.find((question) => question.id === questionId);
@@ -639,6 +649,12 @@ export async function submitAnswer(context: RepoContext, input: AnswerInput, opt
         }
         for (const [questionId, comment] of Object.entries(input.comments ?? {})) {
             if (!target.questions.some((question) => question.id === questionId)) throw new NbdevError("question_not_found", `说明写给了不存在的题 ${questionId}`, {details: {...ref, questionId}});
+            if (!Object.hasOwn(values, questionId)) {
+                const live = liveQuestion({...snapshot, latest}, questionId);
+                if (isEarlierPageQuestion(live)) {
+                    throw new NbdevError("question_earlier", `题 ${questionId} 是 v${live.since} 的题，已经答过，v${latest.version} 的页面上没有了，不能再改答`, {details: {...ref, questionId, since: live.since}});
+                }
+            }
             assertPlainText(comment, `comments.${questionId}`, true);
         }
         if (input.note) assertPlainText(input.note, "note", true);

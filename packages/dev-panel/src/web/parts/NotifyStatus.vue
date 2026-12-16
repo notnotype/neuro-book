@@ -33,16 +33,16 @@ function jobLine(job: NotifyJob): {tone: Tone; text: string} {
     switch (job.state) {
     case "audit_unavailable": return {tone: "warning", text: `${count}答复没有通知 ${shortSession(job.sessionKey)}：审计不可用（没初始化就运行 bun run --cwd packages/dev-panel audit-init）`};
     case "legacy": return {tone: "neutral", text: `旧答复（早于启用通知）没有自动通知 ${shortSession(job.sessionKey)}，可以手动发`};
-    case "waiting_herdr": return {tone: "warning", text: `已排队：herdr 不可用，等它回来再通知 ${shortSession(job.sessionKey)}`};
+    case "waiting_herdr": return {tone: "warning", text: `答复已保存；herdr 不可用，暂不能手动通知 ${shortSession(job.sessionKey)}`};
     case "no_target": return {tone: "warning", text: `答复已保存，没有可通知的会话（提问的 ${shortSession(job.sessionKey)} 不在 herdr 里）`};
     case "replaced": return {tone: "warning", text: `会话已更换：${job.askerPaneId ?? "原来的窗格"} 上现在是 ${shortSession(job.replacedBy!.sessionKey)}，不是提问的 ${shortSession(job.sessionKey)}`};
     case "not_in_repository": return {tone: "warning", text: `${asker} 已不在本仓库的目录里，不自动通知`};
-    case "manual_only": return {tone: "neutral", text: `这个 herdr 版本不自动投递；可以手动通知 ${asker}`};
+    case "manual_only": return {tone: "neutral", text: `答复已保存，不自动推送给 herdr；如需提醒可手动通知 ${asker}`};
     case "waiting_idle": return {tone: "accent", text: `已排队：${asker} 这一轮结束后通知`};
     case "waiting_blocked": return {tone: "warning", text: `已排队：${asker} 在等确认，排着`};
     case "unknown_status": return {tone: "warning", text: `已排队：${asker} 的状态未知，空闲之后自动判定`};
     case "waiting_input": return {tone: "warning", text: `已排队：等 ${asker} 的输入框清空（${job.waitReason ?? "认不出输入框"}）`};
-    case "waiting_takeover": return {tone: "accent", text: `已排队：你正在面板里接管 ${asker} 的键盘，释放之后再通知`};
+    case "waiting_takeover": return {tone: "accent", text: `你正在面板里接管 ${asker} 的键盘，释放之后可手动通知`};
     case "ready": return {tone: "accent", text: `${asker} 空闲，几秒内通知`};
     }
 }
@@ -57,7 +57,7 @@ function targets(job: NotifyJob): NotifyCandidate[] {
     return [...asker, ...others];
 }
 
-const canSkip = (job: NotifyJob) => !["waiting_idle", "waiting_blocked", "ready", "audit_unavailable", "waiting_herdr"].includes(job.state);
+const canSkip = (job: NotifyJob) => !["waiting_idle", "waiting_blocked", "ready", "audit_unavailable"].includes(job.state);
 
 function attemptLine(attempt: NotifyAttempt): {tone: Tone; text: string; attention: boolean} {
     const line = attemptText(attempt);

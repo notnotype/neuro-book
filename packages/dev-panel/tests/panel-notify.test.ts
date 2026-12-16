@@ -180,106 +180,61 @@ async function notifyRecords(fixture: Fixture): Promise<Array<{result: string; c
     return Promise.all(names.map(async (name) => JSON.parse(await readFile(join(dir, name), "utf8"))));
 }
 
-describe("自动通知", () => {
-    test("场景 1：会话在工作时不发；变为空闲、稳定 3 秒后恰好发一次指针消息；提问者没有租约照样找得到（I4）；尝试记录与审计各两条", async () => {
-        const {fixture, fake, panes, panel} = await setup("notify-auto", {panes: (main) => [claudePane("w9:p1", SESSION_A, {cwd: main, foreground_cwd: main, agent_status: "working", state_change_seq: 1})]});
+describe("答复不再自动投递给 herdr（t26）与手动通知", () => {
+    test("提交答复后不向 herdr 自动投送（即使会话空闲、版本 0.9.3、审计已启用）；答复照常落盘并可供 nbdev answers 读取", async () => {
+        const {fixture, fake, panes, panel} = await setup("notify-no-auto", {panes: (main) => [claudePane("w9:p1", SESSION_A, {cwd: main, foreground_cwd: main, agent_status: "working", state_change_seq: 1})]});
+        const meta = await panel.get("/api/meta");
+        expect(meta.body.data.herdr).toMatchObject({available: true, version: "0.9.3", autoNotify: false});
         const answerId = await answer(panel);
-        const waiting = await until(() => panel.jobs(), (jobs) => jobs[0]?.state === "waiting_idle", 5_000, "任务进入 waiting_idle");
-        expect(waiting.map((job) => [job.sessionKey, job.paneId, job.answers.map((entry) => entry.answerId), job.message])).toEqual([[KEY_A, "w9:p1", [answerId], MESSAGE]]);
-        await Bun.sleep(500);
-        expect(fake.prompts).toEqual([]);
-        const idleAt = Date.now();
+        const jobs = await until(() => panel.jobs(), (list) => list[0]?.state === "manual_only", 5_000, "任务进入 manual_only");
+        expect(jobs.map((job) => [job.sessionKey, job.paneId, job.answers.map((entry) => entry.answerId), job.message])).toEqual([[KEY_A, "w9:p1", [answerId], MESSAGE]]);
+        const notifyMeta = await panel.get("/api/notify");
+        expect(notifyMeta.body.data.auto).toMatchObject({enabled: false, versions: []});
+        expect((await panel.get("/api/meta")).body.data.notify).toMatchObject({pending: 0});
+        // 切换为空闲并经过原 3 秒稳定窗口后，依然绝不自动调 herdr 的 agent.prompt。
         await setStatus(fake, panel, panes[0]!, "idle");
-        await until(async () => fake.prompts.length, (count) => count > 0, 8_000, "投递");
-        expect(Date.now() - idleAt).toBeGreaterThanOrEqual(3_000);
-        await Bun.sleep(1_000);
-        expect(fake.prompts).toEqual([{target: "w9:p1", text: MESSAGE}]);
-        expect(await panel.jobs()).toEqual([]);
-        const records = await notifyRecords(fixture);
-        expect(records.map((record) => [record.result, record.sessionKey, record.manual])).toEqual([["pending", KEY_A, false], ["delivered", KEY_A, false]]);
-        // 面板的订阅订着这一格，投递窗口里的状态事件看得到（不是 unwatched 的退路）。
-        expect(records[1]!.code).toBeNull();
-        expect(records[0]!.attemptId).toBe(records[1]!.attemptId);
-        const recent = (await panel.get("/api/notify")).body.data.recent as Array<{result: string; intentOnly: boolean}>;
-        expect(recent.map((entry) => [entry.result, entry.intentOnly])).toEqual([["delivered", false]]);
+        await Bun.sleep(3_500);
+        expect(fake.prompts).toEqual([]);
+        expect(await notifyRecords(fixture)).toEqual([]);
         const lines = await auditLines(fixture);
-        expect(lines.map((line) => [line.action, line.phase])).toEqual([["answer", "result"], ["notify", "intent"], ["notify", "result"]]);
-        expect(lines[1]!.actionId).toBe(lines[2]!.actionId);
-        expect([lines[1]!.detail.text, lines[2]!.detail.result, lines[1]!.device]).toEqual([MESSAGE, "delivered", "local"]);
+        expect(lines.map((line) => [line.action, line.phase])).toEqual([["answer", "result"]]);
+        // 答复已正常落盘，CLI `nbdev answers` 可直接读取。
+        const read = await fixture.cli(["answers", "w00001", "t01", "review", "--json"]);
+        expect([read.exitCode, read.json?.errors]).toEqual([0, []]);
+        const artifacts = (read.json?.data as {artifacts: Array<{answers: Array<{answerId: string; values: Record<string, unknown>}>}>}).artifacts;
+        expect(artifacts[0]?.answers.map((entry) => [entry.answerId, entry.values])).toEqual([[answerId, {layout: "cards", approve: true}]]);
         expect((await stat(auditPaths(panelEnv(fixture)).file)).mode & 0o777).toBe(0o600);
     }, 30_000);
 
-    test("同一个会话在两个 Task 上都有待发的通知：两条都在合理的时间里发出（t11 实现审查第 9 条）", async () => {
-        const fixture = await published("notify-two-tasks", SESSION_A, "/fake/herdr.sock", ["t01-seed", "t02-more"]);
+    test("重启面板后依然不会自动推送未通知的答复；显式手动发送照常过判据并记录审计", async () => {
+        const fixture = await published("notify-restart-manual", SESSION_A);
         await initAudit(auditPaths(panelEnv(fixture)));
-        const pane = claudePane("w9:p1", SESSION_A, {cwd: fixture.main, foreground_cwd: fixture.main, state_change_seq: 1});
-        const fake = await startFakeHerdr(fixture.root, [pane]);
-        closers.push(() => fake.close());
-        fake.version = "0.9.3";
-        const panel = await startPanel(fixture, fake);
-        for (const taskId of ["t01-seed", "t02-more"]) {
-            const posted = await panel.send("POST", "/api/answers", {workId: "w00001-seed", taskId, artifactId: "review", version: 1, values: {layout: "cards"}, note: null});
-            expect([taskId, posted.status]).toEqual([taskId, 200]);
-        }
-        await until(async () => fake.prompts.length, (count) => count >= 1, 10_000, "第一条投递");
-        // 投递之后假会话进入工作；回到空闲后，第二条在下一次稳定之后发出。
-        await setStatus(fake, panel, pane, "idle");
-        await until(async () => fake.prompts.length, (count) => count >= 2, 10_000, "第二条投递");
-        expect(fake.prompts.map((prompt) => prompt.text.slice(0, 18)).sort()).toEqual(["[nbdev] w00001/t01", "[nbdev] w00001/t02"]);
-        await until(() => panel.jobs(), (jobs) => jobs.length === 0, 5_000, "两条任务都办完");
-    }, 40_000);
-
-    test("场景 7：在等确认不发（waiting_blocked）；空闲但屏幕认不出（waiting_input）也不发；状态变化之后重读、认出空输入框才发", async () => {
-        const {fake, panes, panel} = await setup("notify-blocked", {panes: (main) => [claudePane("w9:p1", SESSION_A, {cwd: main, foreground_cwd: main, agent_status: "blocked", state_change_seq: 1})]});
-        await answer(panel);
-        await until(() => panel.jobs(), (jobs) => jobs[0]?.state === "waiting_blocked", 5_000, "waiting_blocked");
-        panes[0]!.explain = {matched: null, fallback: "default_known_agent_idle_fallback", preview: ""};
-        await setStatus(fake, panel, panes[0]!, "idle");
-        const input = await until(() => panel.jobs(), (jobs) => jobs[0]?.state === "waiting_input", 8_000, "waiting_input");
-        expect(input[0]).toMatchObject({paneId: "w9:p1"});
-        expect(fake.prompts).toEqual([]);
-        delete panes[0]!.explain;
-        await setStatus(fake, panel, panes[0]!, "working");
-        await setStatus(fake, panel, panes[0]!, "idle");
-        await until(async () => fake.prompts.length, (count) => count > 0, 8_000, "投递");
-        expect(fake.prompts.map((prompt) => prompt.text)).toEqual([MESSAGE]);
-    }, 30_000);
-
-    test("场景 5：工作中停掉面板再起，任务仍在、空闲后发出一次；再起一次不重发", async () => {
-        const fixture = await published("notify-restart", SESSION_A);
-        await initAudit(auditPaths(panelEnv(fixture)));
-        const pane = claudePane("w9:p1", SESSION_A, {cwd: fixture.main, foreground_cwd: fixture.main, agent_status: "working", state_change_seq: 1});
+        const pane = claudePane("w9:p1", SESSION_A, {cwd: fixture.main, foreground_cwd: fixture.main, agent_status: "idle", state_change_seq: 1});
         const fake = await startFakeHerdr(fixture.root, [pane]);
         closers.push(() => fake.close());
         fake.version = "0.9.3";
         const first = await startPanel(fixture, fake);
         await answer(first);
-        await until(() => first.jobs(), (jobs) => jobs[0]?.state === "waiting_idle", 5_000, "第一次起：waiting_idle");
+        await until(() => first.jobs(), (jobs) => jobs[0]?.state === "manual_only", 5_000, "第一次起：manual_only");
         await stopPanel(first);
-        const second = await startPanel(fixture, fake);
-        await until(() => second.jobs(), (jobs) => jobs[0]?.state === "waiting_idle", 5_000, "重起之后任务仍在");
-        await setStatus(fake, second, pane, "idle");
-        await until(async () => fake.prompts.length, (count) => count > 0, 8_000, "重起之后投递");
-        await stopPanel(second);
-        fake.setStatus(pane.pane_id, "idle");
-        const third = await startPanel(fixture, fake);
-        await Bun.sleep(4_500);
-        expect(await third.jobs()).toEqual([]);
-        expect(fake.prompts.length).toBe(1);
-    }, 40_000);
 
-    test("这个 herdr 版本不自动投（manual_only）；手动发给提问者照样过判据", async () => {
-        const {fake, panel} = await setup("notify-version", {version: "0.9.2", panes: (main) => [claudePane("w9:p1", SESSION_A, {cwd: main, foreground_cwd: main})]});
-        await answer(panel);
-        await until(() => panel.jobs(), (jobs) => jobs[0]?.state === "manual_only", 5_000, "manual_only");
-        await Bun.sleep(3_500);
+        const second = await startPanel(fixture, fake);
+        await until(() => second.jobs(), (jobs) => jobs[0]?.state === "manual_only", 5_000, "重起之后任务仍为 manual_only");
+        await Bun.sleep(1_000);
         expect(fake.prompts).toEqual([]);
-        const withText = await panel.send("POST", "/api/notify/send", {...TASK, sessionKey: KEY_A, target: {paneId: "w9:p1", sessionKey: KEY_A}, text: "随便写的"});
+
+        const withText = await second.send("POST", "/api/notify/send", {...TASK, sessionKey: KEY_A, target: {paneId: "w9:p1", sessionKey: KEY_A}, text: "随便写的"});
         expect([withText.status, withText.body.errors[0]?.details?.reason]).toEqual([400, "asker"]);
-        const sent = await panel.send("POST", "/api/notify/send", {...TASK, sessionKey: KEY_A, target: {paneId: "w9:p1", sessionKey: KEY_A}});
+        const sent = await second.send("POST", "/api/notify/send", {...TASK, sessionKey: KEY_A, target: {paneId: "w9:p1", sessionKey: KEY_A}});
         expect([sent.status, sent.body.data.result]).toEqual([200, "delivered"]);
-        expect(fake.prompts.map((prompt) => prompt.text)).toEqual([MESSAGE]);
-        expect(await panel.jobs()).toEqual([]);
+        expect(fake.prompts).toEqual([{target: "w9:p1", text: MESSAGE}]);
+        expect(await second.jobs()).toEqual([]);
+        const records = await notifyRecords(fixture);
+        expect(records.map((record) => [record.result, record.sessionKey, record.manual])).toEqual([["pending", KEY_A, true], ["delivered", KEY_A, true]]);
+        expect(records[1]!.code).toBeNull();
+        expect(records[0]!.attemptId).toBe(records[1]!.attemptId);
+        const lines = await auditLines(fixture);
+        expect(lines.map((line) => [line.action, line.phase])).toEqual([["answer", "result"], ["notify", "intent"], ["notify", "result"]]);
     }, 30_000);
 });
 

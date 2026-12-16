@@ -71,10 +71,10 @@ describe("页面里的答题控件", () => {
         expect(hosts.map((host) => [host.getAttribute("data-nbdev-answer"), host.parentElement?.getAttribute("data-nbdev-question"), host === host.parentElement?.lastElementChild])).toEqual([
             ["layout", "layout", true], ["groups", "groups", true], ["note", "note", true], ["approve", "approve", true], ["done", "done", true],
         ]);
-        expect(inputs("layout").map((input) => [input.type, input.value])).toEqual([["radio", "a"], ["radio", "b"]]);
+        expect(inputs("layout").map((input) => [input.type, input.value])).toEqual([["radio", "a"], ["radio", "b"], ["radio", "__other__"]]);
         expect(block("layout")?.textContent).toContain("必答");
         expect(block("layout")?.querySelector(".rec")?.textContent).toBe("推荐");
-        expect(inputs("groups").map((input) => input.type)).toEqual(["checkbox", "checkbox"]);
+        expect(inputs("groups").map((input) => [input.type, input.value])).toEqual([["checkbox", "a"], ["checkbox", "b"], ["checkbox", "__other__"]]);
         expect(inputs("approve").map((input) => input.value)).toEqual(["true", "false"]);
         expect(block("note")?.querySelector("textarea")).not.toBeNull();
         expect([inputs("done").length, block("done")?.textContent?.includes("已答：乙")]).toEqual([0, true]);
@@ -124,7 +124,7 @@ describe("页面里的答题控件", () => {
         send(state());
         const textarea = block("note")!.querySelector("textarea")!;
         send(state(QUESTIONS.map((entry) => entry.id === "layout" ? {...entry, value: "a", changed: true} : entry.id === "groups" ? {...entry, value: ["b"], changed: true} : entry.id === "note" ? {...entry, value: "侧栏里写的", changed: true} : entry)));
-        expect([inputs("layout").map((input) => input.checked), inputs("groups").map((input) => input.checked), textarea.value]).toEqual([[true, false], [false, true], "侧栏里写的"]);
+        expect([inputs("layout").map((input) => input.checked), inputs("groups").map((input) => input.checked), textarea.value]).toEqual([[true, false, false], [false, true, false], "侧栏里写的"]);
         expect([block("layout")?.querySelector(".status")?.textContent, block("approve")?.querySelector(".status")?.textContent]).toEqual(["已填，还没提交：在右边侧栏提交", ""]);
         expect(block("note")!.querySelector("textarea")).toBe(textarea);
         textarea.focus();
@@ -251,6 +251,47 @@ describe("页面里的答题控件", () => {
         ]);
         await expect(sdk().embed(manualHost, "https://evil.example/x.html")).rejects.toThrow();
     });
+
+    test("单选与多选默认提供「其他」自由输入，显式定义 value=other 时不重复渲染，选中后展开输入框并发送 comment（t26）", () => {
+        const html = `
+            <section data-nbdev-question="layout" data-nbdev-type="single"><h2>默认无 other</h2></section>
+            <section data-nbdev-question="explicit" data-nbdev-type="single"><h2>显式 other</h2></section>
+            <section data-nbdev-question="groups" data-nbdev-type="multi"><h2>多选</h2></section>
+        `;
+        const {send, inputs, block, sent, page} = mount({html});
+        send(state([
+            question("layout", "single"),
+            question("explicit", "single", {options: [{value: "a", label: "甲"}, {value: "other", label: "自定义"}]}),
+            question("groups", "multi"),
+        ]));
+        // 默认无 other 时追加 __other__；显式定义了 other 时不重复渲染两个「其他」。
+        expect(inputs("layout").map((input) => input.value)).toEqual(["a", "b", "__other__"]);
+        expect(inputs("explicit").map((input) => input.value)).toEqual(["a", "other"]);
+        expect(inputs("groups").map((input) => input.value)).toEqual(["a", "b", "__other__"]);
+
+        const otherWrap = block("layout")!.querySelector<HTMLElement>(".other-wrap")!;
+        const otherInput = otherWrap.querySelector<HTMLTextAreaElement>("textarea.other-input")!;
+        expect(otherWrap.hidden).toBe(true);
+        const otherRadio = inputs("layout")[2]!;
+        otherRadio.checked = true;
+        otherRadio.dispatchEvent(new page.Event("change"));
+        expect(otherWrap.hidden).toBe(false);
+        otherInput.value = "自由输入方案";
+        otherInput.dispatchEvent(new page.Event("input"));
+        otherInput.dispatchEvent(new page.Event("blur"));
+        expect(sent.slice(1)).toEqual([
+            {type: "nbdev:draft", id: "layout", value: "__other__"},
+            {type: "nbdev:comment", id: "layout", text: "自由输入方案"},
+        ]);
+
+        // 清除 / 跳过同时清空取值与「其他」自由输入。
+        block("layout")!.querySelector<HTMLButtonElement>("button.clear")!.click();
+        expect(otherWrap.hidden).toBe(true);
+        expect(sent.slice(-2)).toEqual([
+            {type: "nbdev:draft", id: "layout", value: null},
+            {type: "nbdev:comment", id: "layout", text: ""},
+        ]);
+    });
 });
 
 /**
@@ -294,6 +335,11 @@ describe("页面发来的取值", () => {
         const blank = accept("words", "   ", draft);
         expect("draft" in blank && [blank.draft.touched.words, blank.draft.fromPage]).toEqual([false, {pick: true}]);
         expect(setDraftValue(draft, "pick", "a", false).fromPage).toEqual({});
+        // 单选与多选内置「其他」（__other__）通过页面桥接校验写入草稿。
+        const otherSingle = accept("pick", "__other__");
+        expect("draft" in otherSingle && otherSingle.draft.values.pick).toBe("__other__");
+        const otherMulti = accept("many", ["a", "__other__"]);
+        expect("draft" in otherMulti && otherMulti.draft.values.many).toEqual(["a", "__other__"]);
     });
 
     test("不收：已答的题、之前几版的题、撤回的题、不认识的题号、不合法的取值、表单只读时", () => {

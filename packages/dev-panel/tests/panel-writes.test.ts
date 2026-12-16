@@ -176,6 +176,27 @@ describe("答复（场景 1、2）", () => {
         expect([stale.status, stale.body.errors[0]?.code, stale.body.errors[0]?.details?.latestVersion]).toEqual([409, "stale_version", 2]);
         expect(await snapshot(fixture)).toBe(head);
     }, 30_000);
+
+    test("内置「其他」与留空跳过经面板 POST /api/answers 落盘并唤醒 nbdev answers --wait（t26）", async () => {
+        const fixture = await published("write-answer-other-skip");
+        const panel = await startPanel(fixture);
+        const base = {workId: "w00001-seed", taskId: "t01-seed", artifactId: "review", version: 1};
+        const waiter = await startWaiter(fixture, ["w00001", "t01", "review", "--timeout", "20"]);
+
+        // 选「其他」并填自由文本，approve 留空跳过。
+        const other = await panel.send("POST", "/api/answers", {...base, values: {layout: "__other__"}, comments: {layout: "双栏自由布局"}, note: null});
+        expect([other.status, other.body.errors]).toEqual([200, []]);
+        const waited = await Promise.race([waiter.result, Bun.sleep(5_000).then(() => null)]);
+        expect(waited?.exitCode).toBe(0);
+        const answered = (JSON.parse(waited!.stdout) as {data: {artifacts: Array<{waiting: number; answers: Array<{values: Record<string, unknown>; comments: Record<string, string>}>}>}}).data.artifacts[0]!;
+        expect([answered.waiting, answered.answers[0]?.values, answered.answers[0]?.comments]).toEqual([0, {layout: "__other__"}, {layout: "双栏自由布局"}]);
+
+        // 全留空只提交备注，以及全空跳过，均返回 200。
+        const noteOnly = await panel.send("POST", "/api/answers", {...base, values: {}, note: "只留备注"});
+        expect([noteOnly.status, noteOnly.body.errors]).toEqual([200, []]);
+        const skipAll = await panel.send("POST", "/api/answers", {...base, values: {}, note: null});
+        expect([skipAll.status, skipAll.body.errors]).toEqual([200, []]);
+    }, 30_000);
 });
 
 describe("新建（场景 3）", () => {

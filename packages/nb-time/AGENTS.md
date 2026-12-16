@@ -2,7 +2,7 @@
 
 本包位于 `packages/nb-time`，遵循仓库共享 Agent 合同 [`../../AGENTS.md`](../../AGENTS.md)。本文件只保留本包的专属规则。
 
-`@notnotype/nb-time` 是故事时间的计算：历法的校验与编译、模糊词表、时间说法的校验与降成约束、时间约束网络（范围、依据、打架）、查询与按历法格式化。行为合同见 [`docs/specs/canon/time.md`](../../docs/specs/canon/time.md)；取舍见 [ADR 0043](../../docs/adr/0043-world-engine-placement-and-telling-orders.md)。
+`@notnotype/nb-time` 是故事时间的计算：历法的校验与编译、模糊词表、时间说法的校验与降成约束、时间约束网络（范围、依据、打架）、查询与按历法格式化、第 1 天的换算、中文时间说法的规则读法（`readChineseTime`，不调用模型）。行为合同见 [`docs/specs/canon/time.md`](../../docs/specs/canon/time.md)；取舍见 [ADR 0043](../../docs/adr/0043-world-engine-placement-and-telling-orders.md)。
 
 ## 边界
 
