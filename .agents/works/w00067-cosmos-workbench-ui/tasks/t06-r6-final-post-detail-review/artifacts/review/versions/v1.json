@@ -1,0 +1,135 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t06-r6-final-post-detail-review",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "Cosmos 第 6 轮定稿评审：原生多态瀑布流 × 4 类帖子原文精读与多 Bot 评论区（图题同屏版）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "ad8d94ed80aa1b38ca7aafd25627236c2671bb34b87ea5ebe6705cf60accbbf3",
+    "files": [
+        "imgs/r6a-article.webp",
+        "imgs/r6b-article.webp",
+        "imgs/r6b-pure.webp",
+        "imgs/type-brief.webp",
+        "imgs/type-qq.webp",
+        "imgs/type-vocab.webp",
+        "index.html",
+        "r6/cosmos-r6a-split-sheet.html",
+        "r6/cosmos-r6b-immersive-page.html"
+    ],
+    "questions": [
+        {
+            "id": "detail-container",
+            "type": "single",
+            "label": "点进帖子读原文和与 Bot 讨论，更喜欢哪种详情容器？",
+            "options": [
+                {
+                    "value": "r6a-sheet",
+                    "label": "R6-A · 宽幅 92vw 杂志精读大弹层（Esc 秒退原位，保留瀑布流语境）"
+                },
+                {
+                    "value": "r6b-page",
+                    "label": "R6-B · 全视口平滑推入精读页（零遮罩压迫感，可收起 Bot 栏纯享阅读，返回保滚动位）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "post-types-check",
+            "type": "single",
+            "label": "4 种帖子类型（工程博客原文 / 跨源安全 HTML+原文 / QQ 群原群时间线 / 背单词互动舞台）的详情呈现是否达标？",
+            "options": [
+                {
+                    "value": "types-approved",
+                    "label": "4 种帖子详情态与原文呈现均清晰达标，可直接作为 Phase 2 落地蓝本"
+                },
+                {
+                    "value": "types-need-tweaks",
+                    "label": "大体满意，有局部细节需按下方备注/图钉微调"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "types-approved"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "bot-comment-v1",
+            "type": "single",
+            "label": "v1 阶段“专属 Bot 团队与评论区”先落地到哪一步？（复杂 Token 积分进化竞争机制已完整存档供 v2 专题讨论）",
+            "options": [
+                {
+                    "value": "v1-mention-roles",
+                    "label": "v1 落地「具名角色 Bot 署名发帖 + 评论区 @不同角色 Bot 接力讨论 + 多看/少看写回 memory/」"
+                },
+                {
+                    "value": "v1-single-bot",
+                    "label": "v1 先做单一研究 Bot 评论区，多角色 Bot 讨论留 v2"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "v1-mention-roles"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "start-coding-now",
+            "type": "single",
+            "label": "是否正式定稿前端交互蓝本，立即启动 Phase 1–3 自主编码（v1-full-core 垂直闭环）？",
+            "options": [
+                {
+                    "value": "go-phase1-3",
+                    "label": "正式定稿！启动 Phase 1（后端底座）→ Phase 2（Vue 3）→ Phase 3（QQ/RSS/Watchdog/Bot/背单词闭环）"
+                },
+                {
+                    "value": "final-polish",
+                    "label": "还有想微调的地方，先再修一版原型再开工"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "go-phase1-3"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "final-notes",
+            "type": "text",
+            "label": "补充微调意见或图钉说明（满意可留空）",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T17:59:14.745Z"
+}

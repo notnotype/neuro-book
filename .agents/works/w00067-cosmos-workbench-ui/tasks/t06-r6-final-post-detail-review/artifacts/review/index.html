@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos 第 6 轮定稿评审 · 原生多态瀑布流 × 4 类帖子原文精读与多 Bot 评论区</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.kbd-pill {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+.shot-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius-panel) - 4px);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+.shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.25s ease;
+}
+.option-card:hover .shot-frame img,
+.shot-frame:hover img {
+  transform: scale(1.015);
+}
+.callout-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  background: rgba(20, 22, 27, 0.84);
+  color: #fdfbf7;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.callout-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #f5b942;
+  flex-shrink: 0;
+}
+.zoom-btn {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(20, 22, 27, 0.72);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(4px);
+  opacity: 0.88;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.zoom-btn:hover {
+  opacity: 1;
+  background: rgba(20, 22, 27, 0.92);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-5">
+  <!-- 极简 2 行导览头（图题同屏 · 零对比表） -->
+  <header class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-color)] pb-4">
+    <div class="flex flex-col gap-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+          Cosmos · R6 最终定稿评审
+        </span>
+        <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+          去抄袭感原生多态瀑布流 · 4 类帖子原文精读 · 多 Bot 评论区 · 零对比表
+        </span>
+      </div>
+      <h1 class="text-xl font-bold tracking-tight">
+        第 6 轮定稿评审：Cosmos 原生多态瀑布流 × 4 类帖子原文精读与多 Bot 评论区
+      </h1>
+      <p class="max-w-5xl text-xs leading-relaxed text-[var(--text-secondary)]">
+        承接 R5 拍板：同一套去抄袭感原生多态瀑布流首页（配跨列头条便签与可插拔布局接口，v1 专注桌面端），本轮重点对比 <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">R6-A 宽幅 92vw 杂志精读大弹层</span> 与 <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">R6-B 全视口平滑推入精读页</span>。<br>
+        请在上方活原型中直接点首页 4 类不同卡片——<strong>Blackwell 跨列便签</strong>、<strong>SQLite 工程博客</strong>、<strong>Rust 群聊主题</strong>、<strong>每日背单词</strong>——亲测 4 种专属原文精读与 <code>@Bot</code> 评论，下方 5 题已将实拍图直接嵌入选项，看图即可当场拍板。
+      </p>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+      <span id="theme-badge">纸墨 · 昼</span>
+    </div>
+  </header>
+
+  <!-- 2 方案活原型切换舞台 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r6a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r6a"
+          data-path="r6/cosmos-r6a-split-sheet.html"
+          data-title="R6-A · 宽幅 92vw 杂志精读大弹层 + 多 Bot 评论区"
+          data-caption="R6-A 定位：点卡片浮出 92vw 宽幅杂志精读大弹层（左 62% 完整原文 / 右 38% 多 Bot 团队评论区），点空白或 Esc 秒退原位，全程保留瀑布流空间语境。"
+        >
+          <span data-nb-icon="panel-top"></span>R6-A · 宽幅 92vw 杂志精读大弹层
+        </button>
+        <button
+          type="button"
+          id="tab-r6b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r6b"
+          data-path="r6/cosmos-r6b-immersive-page.html"
+          data-title="R6-B · 全视口平滑推入精读页 + 可折叠多 Bot 讨论栏"
+          data-caption="R6-B 定位：点卡片全视口平滑推入精读页（零遮罩压迫感），右上角可一键收起多 Bot 讨论栏进入居中纯享长文阅读，返回列表精确保持原滚动位。"
+        >
+          <span data-nb-icon="book-open"></span>R6-B · 全视口平滑推入精读页
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="kbd-pill hidden rounded-full px-2.5 py-1 text-[11px] font-medium xl:inline-flex">
+          试玩提示：点 Blackwell 跨列便签 / SQLite 工程博客 / Rust 群聊主题 / 每日背单词
+        </span>
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)]"
+        >
+          <span data-nb-icon="expand"></span>全屏试刷当前方案
+        </button>
+        <a
+          id="link-open-active"
+          href="r6/cosmos-r6a-split-sheet.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签单开
+        </a>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-xs">
+      <p id="stage-caption" class="text-[var(--text-secondary)]">
+        R6-A 定位：点卡片浮出 92vw 宽幅杂志精读大弹层（左 62% 完整原文 / 右 38% 多 Bot 团队评论区），点空白或 Esc 秒退原位，全程保留瀑布流空间语境。
+      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <span>直达单页：</span>
+        <a href="r6/cosmos-r6a-split-sheet.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R6-A 大弹层</a>
+        <a href="r6/cosmos-r6b-immersive-page.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R6-B 推入精读页</a>
+      </div>
+    </div>
+
+    <div
+      id="pane-r6a"
+      data-nbdev-embed="r6/cosmos-r6a-split-sheet.html"
+      data-height="820"
+      data-title="R6-A · 宽幅 92vw 杂志精读大弹层 + 多 Bot 评论区"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-r6b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r6/cosmos-r6b-immersive-page.html"
+      data-height="820"
+      data-title="R6-B · 全视口平滑推入精读页 + 可折叠多 Bot 讨论栏"
+    ></div>
+  </div>
+
+  <!-- 5 道“图题同屏”定稿拍板题 -->
+  <div class="flex flex-col gap-7 pt-1">
+    <!-- Q1：detail-container（单选，必答 · 双栏并排看实拍图） -->
+    <section
+      data-nbdev-question="detail-container"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+          <h2 class="text-base font-bold">点进帖子读原文和与 Bot 讨论，更喜欢哪种详情容器？</h2>
+        </div>
+        <span id="status-detail-container" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <!-- R6-A -->
+        <article
+          data-nbdev-option="r6a-sheet"
+          data-nbdev-label="R6-A · 宽幅 92vw 杂志精读大弹层（Esc 秒退原位，保留瀑布流语境）"
+          data-pick-q="detail-container"
+          data-pick-v="r6a-sheet"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-3">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r6a-article.webp" alt="R6-A 宽幅 92vw 杂志精读大弹层实拍：左侧完整清洗原文与代码高亮，右侧多 Bot 团队评论区" loading="lazy">
+              <span class="callout-badge left-2.5 top-2.5">
+                <span class="callout-dot"></span>92vw 杂志精读大弹层 · Esc / 点外缘秒退瀑布流
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r6a-article.webp"
+                data-zoom-title="R6-A · 宽幅 92vw 杂志精读大弹层（SQLite 原文 + 多 Bot 评论区）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">R6-A · 宽幅 92vw 杂志精读大弹层</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                点卡片浮出 92vw 杂志双栏大纸页（左 62% 原文 / 右 38% 多 Bot 评论区），底部隐约可见原瀑布流卡片上下文；速览多篇情报时 Esc 秒退即回到刚才视线位置，节奏轻快无跳页感。
+              </p>
+            </div>
+            <div class="rounded-[calc(var(--radius-panel)-4px)] border border-[var(--border-color)] bg-[var(--bg-subtle)] px-3 py-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              <div class="font-semibold text-[var(--text-main)]">高频刷流切换优势</div>
+              <p class="mt-0.5">顶部支持「导读 + 原文 / 纯原文」一键切换，悬停任意段落可直接「引用问 Bot」带入右侧评论区；适合边逛瀑布流边快速点开精读。</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r6a">切到舞台体验 R6-A</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R6-A 大弹层</button>
+          </div>
+        </article>
+
+        <!-- R6-B -->
+        <article
+          data-nbdev-option="r6b-page"
+          data-nbdev-label="R6-B · 全视口平滑推入精读页（零遮罩压迫感，可收起 Bot 栏纯享阅读，返回保滚动位）"
+          data-pick-q="detail-container"
+          data-pick-v="r6b-page"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-3">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r6b-article.webp" alt="R6-B 全视口平滑推入精读页实拍：左侧正文目录、中间完整原文、右侧多 Bot 团队讨论栏" loading="lazy">
+              <span class="callout-badge left-2.5 top-2.5">
+                <span class="callout-dot"></span>全视口推入精读页 · 左目录 + 中原文 + 可折叠 Bot 栏
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r6b-article.webp"
+                data-zoom-title="R6-B · 全视口平滑推入精读页（展开多 Bot 讨论栏）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">R6-B · 全视口平滑推入精读页（支持纯享长文）</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                零黑边遮罩压迫感，完整占用 100% 视口宽度（长文附左侧目录大纲，跨源简报可三栏并排对照）；点左上「返回瀑布流」精确恢复原滚动位。
+              </p>
+            </div>
+            <!-- 副实拍：收起讨论栏后的纯享长文阅读态 -->
+            <div class="grid grid-cols-12 items-center gap-2.5 rounded-[calc(var(--radius-panel)-4px)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-2" data-nbdev-skip>
+              <div class="shot-frame col-span-5">
+                <img src="imgs/r6b-pure.webp" alt="R6-B 收起多 Bot 讨论栏后的居中纯享长文阅读态实拍" loading="lazy">
+                <button
+                  type="button"
+                  class="zoom-btn !right-1.5 !top-1.5 !px-1.5 !py-0.5 !text-[10px]"
+                  data-zoom-src="imgs/r6b-pure.webp"
+                  data-zoom-title="R6-B · 收起讨论栏后的居中纯享长文阅读态"
+                >放大</button>
+              </div>
+              <div class="col-span-7 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                <div class="font-semibold text-[var(--text-main)]">附实拍：一键「纯享阅读」模式</div>
+                <p class="mt-0.5">右上角点「收起讨论栏」后，正文立即居中展开为专注长文书页，想讨论时再一键呼出多 Bot 栏。</p>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r6b">切到舞台体验 R6-B</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R6-B 推入精读页</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-detail-container"
+          type="text"
+          placeholder="可选：补充对详情容器的细节偏好（例如希望 R6-A 也支持收起评论区、或 R6-B 加快捷键等，自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q2：post-types-check（单选，必答，推荐 types-approved · 四宫格实拍图同屏核验） -->
+    <section
+      data-nbdev-question="post-types-check"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="types-approved"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+            <h2 class="text-base font-bold">4 种帖子类型（工程博客原文 / 跨源安全 HTML+原文 / QQ 群原群时间线 / 背单词互动舞台）的详情呈现是否达标？</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            以下 4 张实拍图直接展示 4 类核心帖子的详情态与完整原文呈现，点击右上「放大」可逐字细看。
+          </p>
+        </div>
+        <span id="status-post-types-check" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 4 类帖子实拍四宫格 -->
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4" data-nbdev-skip>
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div class="shot-frame">
+            <img src="imgs/r6a-article.webp" alt="类型一：深度工程博客原文实拍" loading="lazy">
+            <span class="callout-badge left-2 top-2"><span class="callout-dot"></span>① 工程博客原文</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="imgs/r6a-article.webp"
+              data-zoom-title="类型 ① 深度工程博客原文（3 句导读 + 完整清洗原文 + 引用问 Bot）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">SQLite 3.48 原文</strong>：顶部 3 句折叠导读 + 完整清洗长文与代码高亮，悬停段落可一键引用问 Bot。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div class="shot-frame">
+            <img src="imgs/type-brief.webp" alt="类型二：跨源安全 HTML 简报与 5 篇原文并排对照实拍" loading="lazy">
+            <span class="callout-badge left-2 top-2"><span class="callout-dot"></span>② 跨源安全 HTML+原文</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="imgs/type-brief.webp"
+              data-zoom-title="类型 ② 跨源安全 HTML 简报与 5 篇原文并排对照（Blackwell B200）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">Blackwell 跨列便签</strong>：宿主 Provenance 外框 + 安全 HTML 交互面板，与 5 篇一手原文/QQ 实测并排对照溯源。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div class="shot-frame">
+            <img src="imgs/type-qq.webp" alt="类型三：QQ 群主题帖与原群 7 条脱敏原文时间线实拍" loading="lazy">
+            <span class="callout-badge left-2 top-2"><span class="callout-dot"></span>③ QQ 群原群时间线</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="imgs/type-qq.webp"
+              data-zoom-title="类型 ③ QQ 群主题帖 + 原群 7 条脱敏原文时间线（Rust 群聊主题）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">Rust 群聊热议</strong>：红蓝交锋摘要 + 原群 7 条脱敏原始发言时间线，支持按立场筛选并逐条引用问 Bot。
+          </p>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div class="shot-frame">
+            <img src="imgs/type-vocab.webp" alt="类型四：背单词互动舞台与 memory/vocab.md 双向绑定实拍" loading="lazy">
+            <span class="callout-badge left-2 top-2"><span class="callout-dot"></span>④ 背单词互动舞台</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="imgs/type-vocab.webp"
+              data-zoom-title="类型 ④ 背单词互动舞台 + 双向绑定 memory/vocab.md"
+            >放大</button>
+          </div>
+          <p class="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            <strong class="text-[var(--text-main)]">每日高频 15 词</strong>：翻卡自测、生疏/模糊/已掌握状态实时写回 <code>memory/vocab.md</code>，伴学官 Bot 同屏助记。
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="types-approved"
+          data-nbdev-label="4 种帖子详情态与原文呈现均清晰达标，可直接作为 Phase 2 落地蓝本"
+          data-pick-q="post-types-check"
+          data-pick-v="types-approved"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">4 种帖子详情态与原文呈现均清晰达标，可直接作为 Phase 2 落地蓝本</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              工程原文、安全 HTML 跨源对照、QQ 原群时间线、背单词互动舞台四类详情均已打通“看原文 + 问 Bot + 存 memory/”。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="types-need-tweaks"
+          data-nbdev-label="大体满意，有局部细节需按下方备注/图钉微调"
+          data-pick-q="post-types-check"
+          data-pick-v="types-need-tweaks"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">大体满意，有局部细节需按下方备注/图钉微调</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              例如某类帖子的信息层级、代码/引用区块或原生来源切换入口希望再做微调，在备注或图钉说明即可。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-post-types-check"
+          type="text"
+          placeholder="可选：补充任意帖子类型的细节要求（如 PDF/视频帖子的后续扩展或字段展示偏好）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q3：bot-comment-v1（单选，必答，推荐 v1-mention-roles） -->
+    <section
+      data-nbdev-question="bot-comment-v1"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="v1-mention-roles"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q3 · 必答</span>
+            <h2 class="text-base font-bold">v1 阶段“专属 Bot 团队与评论区”先落地到哪一步？（复杂 Token 积分进化竞争机制已完整存档供 v2 专题讨论）</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐 v1 直接落「具名角色 Bot 署名 + @接力讨论 + 多看/少看写回 memory/」，既能立刻体验自营 Bot 团队氛围，又保持 v1 工程边界清晰可控。
+          </p>
+        </div>
+        <span id="status-bot-comment-v1" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="v1-mention-roles"
+          data-nbdev-label="v1 落地「具名角色 Bot 署名发帖 + 评论区 @不同角色 Bot 接力讨论 + 多看/少看写回 memory/」"
+          data-pick-q="bot-comment-v1"
+          data-pick-v="v1-mention-roles"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">v1 落地「具名角色 Bot 署名发帖 + 评论区 @不同角色 Bot 接力讨论 + 多看/少看写回 memory/」</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              用一组可配置的角色 Profile（如架构极客 / 算力研究员 / 运维值守官 / 英语伴学官）驱动发帖与 @接力评论，点赞与多看/少看沉淀至 <code>memory/</code>，为 v2 竞争进化打好数据底子。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="v1-single-bot"
+          data-nbdev-label="v1 先做单一研究 Bot 评论区，多角色 Bot 讨论留 v2"
+          data-pick-q="bot-comment-v1"
+          data-pick-v="v1-single-bot"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">v1 先做单一研究 Bot 评论区，多角色 Bot 讨论留 v2</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              首期把评论区收敛为单一研究助手的追问与摘录入口，多角色 Bot 协作与积分进化一起放到 v2 统一设计。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-bot-comment-v1"
+          type="text"
+          placeholder="可选：补充希望内置的初始 Bot 角色或评论区互动偏好（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q4：start-coding-now（单选，必答，推荐 go-phase1-3） -->
+    <section
+      data-nbdev-question="start-coding-now"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="go-phase1-3"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q4 · 必答</span>
+            <h2 class="text-base font-bold">是否正式定稿前端交互蓝本，立即启动 Phase 1–3 自主编码（v1-full-core 垂直闭环）？</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐正式定稿立即开工，尽快接通真实 QQ/RSS/Watchdog 数据源、多角色 Bot 评论与背单词全链闭环，在真数据里打磨每日手感。
+          </p>
+        </div>
+        <span id="status-start-coding-now" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="go-phase1-3"
+          data-nbdev-label="正式定稿！启动 Phase 1（后端底座）→ Phase 2（Vue 3）→ Phase 3（QQ/RSS/Watchdog/Bot/背单词闭环）"
+          data-pick-q="start-coding-now"
+          data-pick-v="go-phase1-3"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">正式定稿！立即启动 Phase 1–3 全链闭环编码</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              Phase 1（<code>packages/cosmos</code> 后端底座）→ Phase 2（Vue 3 落地与可插拔流接口）→ Phase 3（QQ/RSS/Watchdog/Bot/背单词 全链闭环）。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="final-polish"
+          data-nbdev-label="还有想微调的地方，先再修一版原型再开工"
+          data-pick-q="start-coding-now"
+          data-pick-v="final-polish"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">还有想微调的地方，先再修一版原型再开工</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先吸收下方备注与图钉意见，针对性精修一版原型确认后再进入 Phase 1 编码。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-start-coding-now"
+          type="text"
+          placeholder="可选：补充首期最希望先跑通的真实源或验收重点（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q5：final-notes（文本，选答） -->
+    <section
+      data-nbdev-question="final-notes"
+      data-nbdev-type="text"
+      class="flex flex-col gap-2.5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]" data-nbdev-skip>Q5 · 选答</span>
+          <h2 class="text-base font-bold">补充微调意见或图钉说明（满意可留空）</h2>
+        </div>
+        <span id="status-final-notes" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>选答 · 未填</span>
+      </div>
+
+      <div class="card-surface rounded-[var(--radius-panel)] p-3" data-nbdev-skip>
+        <textarea
+          id="text-final-notes"
+          rows="3"
+          placeholder="例如：主选 R6-B 全视口推入精读页，同时希望保留 Esc 返回列表；或直接在画面上打图钉标出想微调的位置……（满意可直接留空）"
+          class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-main)] focus:border-[var(--accent-main)] focus:outline-none"
+        ></textarea>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- 轻量看图放大浮层 -->
+<div
+  id="img-lightbox"
+  data-nbdev-skip
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+>
+  <div class="card-surface flex max-h-[92vh] max-w-[1160px] flex-col overflow-hidden rounded-[var(--radius-panel)] shadow-2xl">
+    <div class="flex items-center justify-between gap-4 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <span id="lightbox-title" class="text-xs font-semibold text-[var(--text-main)]"></span>
+      <button
+        type="button"
+        id="lightbox-close"
+        class="rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+      >关闭 (Esc)</button>
+    </div>
+    <div class="overflow-auto bg-[var(--bg-main)] p-3">
+      <img id="lightbox-img" alt="" class="max-h-[80vh] w-auto rounded">
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  const PANE_IDS = ["pane-r6a", "pane-r6b"];
+  let activePath = "r6/cosmos-r6a-split-sheet.html";
+  let activeTitle = "R6-A · 宽幅 92vw 杂志精读大弹层 + 多 Bot 评论区";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const linkOpen = document.getElementById("link-open-active");
+  const stageCaption = document.getElementById("stage-caption");
+
+  function activateTab(tab) {
+    if (!tab) return;
+    tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+    const targetPane = tab.dataset.pane;
+    for (const id of PANE_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== targetPane);
+    }
+    activePath = tab.dataset.path;
+    activeTitle = tab.dataset.title;
+    if (linkOpen) linkOpen.setAttribute("href", activePath);
+    if (stageCaption && tab.dataset.caption) {
+      stageCaption.textContent = tab.dataset.caption;
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+  });
+
+  document.querySelectorAll(".preview-jump").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const targetTab = document.getElementById(btn.getAttribute("data-target-tab"));
+      if (targetTab) {
+        activateTab(targetTab);
+        targetTab.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  const lightbox = document.getElementById("img-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxTitle = document.getElementById("lightbox-title");
+  const lightboxClose = document.getElementById("lightbox-close");
+
+  function closeLightbox() {
+    lightbox?.classList.add("hidden");
+    lightbox?.classList.remove("flex");
+  }
+
+  document.querySelectorAll(".zoom-btn").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (!lightbox || !lightboxImg) return;
+      lightboxImg.src = btn.getAttribute("data-zoom-src") || "";
+      lightboxImg.alt = btn.getAttribute("data-zoom-title") || "";
+      if (lightboxTitle) {
+        lightboxTitle.textContent = btn.getAttribute("data-zoom-title") || "大图预览";
+      }
+      lightbox.classList.remove("hidden");
+      lightbox.classList.add("flex");
+    });
+  });
+
+  lightboxClose?.addEventListener("click", closeLightbox);
+  lightbox?.addEventListener("click", (ev) => {
+    if (ev.target === lightbox) closeLightbox();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeLightbox();
+  });
+
+  const SINGLE_QUESTIONS = [
+    "detail-container",
+    "post-types-check",
+    "bot-comment-v1",
+    "start-coding-now",
+  ];
+  const LABEL_MAP = {
+    "r6a-sheet": "R6-A · 宽幅 92vw 杂志精读大弹层",
+    "r6b-page": "R6-B · 全视口平滑推入精读页",
+    "types-approved": "4 类帖子详情与原文均达标",
+    "types-need-tweaks": "大体满意，需局部微调",
+    "v1-mention-roles": "v1 具名角色 Bot + @接力讨论 + memory/",
+    "v1-single-bot": "v1 先做单一研究 Bot 评论区",
+    "go-phase1-3": "正式定稿！立即启动 Phase 1–3",
+    "final-polish": "先再修一版原型再开工",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const notesBox = document.getElementById("text-final-notes");
+  let notesTimer = null;
+  function flushNotes() {
+    if (notesTimer) {
+      clearTimeout(notesTimer);
+      notesTimer = null;
+    }
+    const raw = notesBox?.value ?? "";
+    nbdev?.draft.set("final-notes", raw.trim() === "" ? null : raw);
+  }
+  notesBox?.addEventListener("input", () => {
+    if (notesTimer) clearTimeout(notesTimer);
+    notesTimer = setTimeout(flushNotes, 250);
+  });
+  notesBox?.addEventListener("blur", flushNotes);
+
+  const commentInputs = {
+    "detail-container": document.getElementById("comment-detail-container"),
+    "post-types-check": document.getElementById("comment-post-types-check"),
+    "bot-comment-v1": document.getElementById("comment-bot-comment-v1"),
+    "start-coding-now": document.getElementById("comment-start-coding-now"),
+  };
+  for (const [q, input] of Object.entries(commentInputs)) {
+    input?.addEventListener("input", () => {
+      nbdev?.draft.comment(q, input.value);
+    });
+  }
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of SINGLE_QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+      const commentEl = commentInputs[q];
+      if (commentEl && document.activeElement !== commentEl) {
+        commentEl.value = state.comments?.[q] ?? "";
+      }
+    }
+
+    const notesVal = typeof state.values?.["final-notes"] === "string" ? state.values["final-notes"] : "";
+    if (notesBox && document.activeElement !== notesBox && notesTimer === null) {
+      notesBox.value = notesVal;
+    }
+    const notesBadge = document.getElementById("status-final-notes");
+    if (notesBadge) {
+      notesBadge.textContent = notesVal.trim() !== "" ? `已填 ${notesVal.trim().length} 字（侧栏提交）` : "选答 · 未填";
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>
