@@ -2,8 +2,8 @@
 import {Badge, Button, Field, IconButton, Textarea} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import {controlCharProblem} from "../../core/text-rules.js";
-import {validateAnswerValue} from "../../core/questions.js";
-import {answerText, chosenQuestions, editingValue, groupQuestions, isNewQuestion, setDraftValue, staleText, submittedValue, type AnswerDraft} from "../host/answers.js";
+import {includesOtherValue, validateAnswerValue} from "../../core/questions.js";
+import {answerText, chosenQuestions, clearDraftQuestion, editingValue, groupQuestions, isNewQuestion, setDraftValue, staleText, submittedValue, type AnswerDraft} from "../host/answers.js";
 import {relativeTime} from "../host/format.js";
 import type {QuestionState} from "../host/types.js";
 import QuestionControl from "./QuestionControl.vue";
@@ -57,11 +57,26 @@ function setComment(id: string, text: string): void {
 function openComment(id: string): void {
     draft.value = {...draft.value, commenting: {...commenting.value, [id]: true}};
 }
-/** 单选组与确认题点了就收不回，待答的题给一个“清除选择”回到没答。 */
-const canClear = (state: QuestionState) => (state.question.type === "single" || state.question.type === "confirm") && values.value[state.question.id] !== undefined;
+/** 选中「其他」时由 QuestionControl 紧贴选项展示自由输入框，不重复展示独立说明框。 */
+const otherSelected = (state: QuestionState) => includesOtherValue(state.question, values.value[state.question.id]);
+/** 是否展示独立说明框：手动点开或已有非空说明，且当前没用「其他」内置输入区承接它。 */
+const showCommentField = (state: QuestionState) => !otherSelected(state) && (commenting.value[state.question.id] === true || (comments.value[state.question.id] ?? "").trim() !== "");
+/** 任意待答题只要改过取值或写了说明，都可以一键清空回到跳过状态。 */
+const canClear = (state: QuestionState) => touched.value[state.question.id] === true || values.value[state.question.id] !== undefined || (comments.value[state.question.id] ?? "").trim() !== "";
+function clearQuestion(id: string): void {
+    draft.value = clearDraftQuestion(draft.value, id);
+}
 function startEdit(state: QuestionState): void {
     const id = state.question.id;
-    draft.value = {...draft.value, values: {...values.value, [id]: editingValue(state, values.value, touched.value)}, editing: {...editing.value, [id]: true}};
+    const nextValue = editingValue(state, values.value, touched.value);
+    const existingComment = comments.value[id] ?? state.answer?.comment ?? "";
+    draft.value = {
+        ...draft.value,
+        values: {...values.value, [id]: nextValue},
+        comments: existingComment !== "" ? {...comments.value, [id]: existingComment} : comments.value,
+        commenting: existingComment !== "" && !includesOtherValue(state.question, nextValue) ? {...commenting.value, [id]: true} : commenting.value,
+        editing: {...editing.value, [id]: true},
+    };
 }
 /** 取消改答：取值回到已答的那份，说明也丢掉，这道题不再交。 */
 function cancelEdit(state: QuestionState): void {
@@ -78,9 +93,11 @@ const problems = computed(() => {
     const found: Record<string, string> = {};
     for (const state of chosen.value) {
         const id = state.question.id;
-        if (!touched.value[id] && state.answer) continue;
-        const reason = validateAnswerValue(state.question, values.value[id]);
-        if (reason) found[id] = reason;
+        // 待答题只写了说明（未选取值）或已答题改答时只写了说明：不强求必须选题，只校验说明文字。
+        if (touched.value[id]) {
+            const reason = validateAnswerValue(state.question, values.value[id]);
+            if (reason) found[id] = reason;
+        }
         const comment = comments.value[id] ?? "";
         const commentProblem = comment === "" ? null : controlCharProblem(comment, true);
         if (commentProblem) found[id] = `说明${commentProblem}`;
@@ -88,11 +105,20 @@ const problems = computed(() => {
     return found;
 });
 const noteProblem = computed(() => (note.value === "" ? null : controlCharProblem(note.value, true)));
-const ready = computed(() => chosen.value.length > 0 && Object.keys(problems.value).length === 0 && noteProblem.value === null);
+const hasNote = computed(() => note.value.trim() !== "");
 /** 还没填好的必答题（填了但不合法的也算没填好）。 */
 const requiredLeft = computed(() => groups.value.pending.filter((state) => state.question.required && !(touched.value[state.question.id] && validateAnswerValue(state.question, values.value[state.question.id]) === null)).length);
 const hasControls = computed(() => editable.value.length > 0);
 const pendingRequired = computed(() => groups.value.pending.filter((state) => state.question.required).length);
+/** 所有待答题都不是必答时，哪怕一题不答、不写备注也可以直接跳过并提交。 */
+const canSkipAll = computed(() => groups.value.pending.length > 0 && pendingRequired.value === 0);
+const ready = computed(() => Object.keys(problems.value).length === 0 && noteProblem.value === null && (chosen.value.length > 0 || hasNote.value || canSkipAll.value));
+const submitLabel = computed(() => {
+    if (chosen.value.length > 0) return `提交 ${chosen.value.length} 题`;
+    if (hasNote.value) return "仅提交备注";
+    if (canSkipAll.value) return "跳过全部并提交";
+    return "提交 0 题";
+});
 
 function submit(): void {
     if (!ready.value || props.pending || props.disabledReason) return;
@@ -100,8 +126,10 @@ function submit(): void {
     const notes: Record<string, string> = {};
     for (const state of chosen.value) {
         const id = state.question.id;
-        // 只写了说明、没改取值的已答题：带上现在的取值，答复文件里这道题仍有取值。
-        answer[id] = submittedValue(state, values.value, touched.value);
+        // 改过取值的题，或已答题改答时只改说明的题，带上取值；待答题只写了说明而没选值时，只交说明不交 undefined。
+        if (touched.value[id] || state.answer !== null) {
+            answer[id] = submittedValue(state, values.value, touched.value);
+        }
         if ((comments.value[id] ?? "").trim() !== "") notes[id] = comments.value[id]!;
     }
     emit("submit", {values: answer, comments: notes, note: note.value.trim() === "" ? null : note.value});
@@ -125,14 +153,15 @@ function submit(): void {
                 </legend>
                 <p v-if="state.question.about" class="nbdev-note">关于 {{ state.question.about }}</p>
                 <p v-if="state.stale" class="nbdev-hint nbdev-hint-warn">{{ staleText(state) }}</p>
-                <QuestionControl :question="state.question" :model-value="values[state.question.id]" @update:model-value="(value) => set(state.question.id, value)" />
-                <Field v-if="commenting[state.question.id]" label="说明（可选）">
+                <QuestionControl :question="state.question" :model-value="values[state.question.id]" :other-text="comments[state.question.id] ?? ''" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
+                <Field v-if="showCommentField(state)" label="说明（可选）">
                     <Textarea :model-value="comments[state.question.id] ?? ''" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
                 </Field>
                 <!-- 与“改答”同一种小按钮：原来是 12px 的灰字，看不出能点、点击区只有 36×18（t22）。 -->
-                <div v-if="!commenting[state.question.id] || canClear(state)" class="flex flex-wrap items-center gap-1">
-                    <Button v-if="!commenting[state.question.id]" size="sm" variant="ghost" icon-class="i-lucide-message-square-plus" @click="openComment(state.question.id)">加说明</Button>
-                    <Button v-if="canClear(state)" size="sm" variant="ghost" icon-class="i-lucide-eraser" @click="set(state.question.id, undefined)">清除选择</Button>
+                <div class="flex flex-wrap items-center gap-1">
+                    <Button v-if="!otherSelected(state) && !showCommentField(state)" size="sm" variant="ghost" icon-class="i-lucide-message-square-plus" @click="openComment(state.question.id)">加说明</Button>
+                    <Button v-if="canClear(state)" size="sm" variant="ghost" icon-class="i-lucide-eraser" @click="clearQuestion(state.question.id)">清除 / 跳过</Button>
+                    <span v-else-if="!state.question.required" class="nbdev-note">选答，留空即跳过</span>
                 </div>
                 <p v-if="problems[state.question.id] ?? errors[state.question.id]" class="nbdev-danger nbdev-small" role="alert">{{ problems[state.question.id] ?? errors[state.question.id] }}</p>
             </fieldset>
@@ -146,11 +175,11 @@ function submit(): void {
                     <IconButton v-if="onPage(state)" size="xs" icon-class="i-lucide-locate" :aria-label="`在页面里看：${state.question.label}`" title="在页面里看这道题" @click="emit('reveal', state.question.id)" />
                 </legend>
                 <template v-if="editing[state.question.id]">
-                    <QuestionControl :question="state.question" :model-value="values[state.question.id]" @update:model-value="(value) => set(state.question.id, value)" />
-                    <Field v-if="commenting[state.question.id]" label="说明（可选）">
+                    <QuestionControl :question="state.question" :model-value="values[state.question.id]" :other-text="comments[state.question.id] ?? ''" @update:model-value="(value) => set(state.question.id, value)" @update:other-text="(value) => setComment(state.question.id, value)" />
+                    <Field v-if="showCommentField(state)" label="说明（可选）">
                         <Textarea :model-value="comments[state.question.id] ?? ''" :rows="2" @update:model-value="(value: string) => setComment(state.question.id, value)" />
                     </Field>
-                    <Button v-else class="self-start" size="sm" variant="ghost" icon-class="i-lucide-message-square-plus" @click="openComment(state.question.id)">加说明</Button>
+                    <Button v-else-if="!otherSelected(state)" class="self-start" size="sm" variant="ghost" icon-class="i-lucide-message-square-plus" @click="openComment(state.question.id)">加说明</Button>
                     <p v-if="problems[state.question.id] ?? errors[state.question.id]" class="nbdev-danger nbdev-small" role="alert">{{ problems[state.question.id] ?? errors[state.question.id] }}</p>
                     <Button class="self-start" size="sm" variant="ghost" icon-class="i-lucide-undo-2" @click="cancelEdit(state)">取消改答</Button>
                 </template>
@@ -173,9 +202,9 @@ function submit(): void {
                 <slot name="result" />
             </div>
             <div v-if="hasControls" class="flex flex-wrap items-center gap-2">
-                <Button variant="primary" type="submit" :loading="pending" :disabled="!ready || disabledReason !== null">提交 {{ chosen.length }} 题</Button>
+                <Button variant="primary" type="submit" :loading="pending" :disabled="!ready || disabledReason !== null">{{ submitLabel }}</Button>
                 <span v-if="slow" class="nbdev-note">在等别的写入完成…</span>
-                <span v-else class="nbdev-note nbdev-num">已改 {{ chosen.length }} 题<template v-if="requiredLeft > 0"> · 还有 {{ requiredLeft }} 道必答没答</template></span>
+                <span v-else class="nbdev-note nbdev-num">已改 {{ chosen.length }} 题<template v-if="hasNote"> · 含备注</template><template v-if="requiredLeft > 0"> · 还有 {{ requiredLeft }} 道必答没答</template></span>
             </div>
         </div>
     </form>

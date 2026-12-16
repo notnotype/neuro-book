@@ -22,6 +22,12 @@ export function isEarlierPageQuestion(question: {origin: "markup" | "ask"; page:
 
 /** 题号与选项值的写法；题意变了就换题号。 */
 export const QUESTION_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/u;
+/**
+ * 单选与多选题内置的「其他」选项值（t26）：下划线开头不会与合法 `QUESTION_ID_PATTERN` 冲突。
+ * 页面作者已显式定义 `value="other"` 时沿用它，不重复提供两个「其他」；自由文本随该题的 `comments[id]` 落盘。
+ */
+export const BUILTIN_OTHER_VALUE = "__other__";
+export const BUILTIN_OTHER_LABEL = "其他";
 export const MAX_LABEL_LENGTH = 200;
 export const MAX_OPTION_LABEL_LENGTH = 80;
 export const MAX_TEXT_ANSWER_LENGTH = 10_000;
@@ -31,6 +37,33 @@ export const REVIEW_OPTIONS: readonly QuestionOption[] = [
     {value: "skip", label: "不改"},
     {value: "discuss", label: "要讨论"},
 ];
+
+/** 选项列表里是否已经显式定义了 `value="other"`。 */
+export function hasExplicitOtherOption(options: readonly QuestionOption[]): boolean {
+    return options.some((option) => option.value === "other");
+}
+
+/** 选择题的「其他」选项值：已显式定义 `other` 用 `"other"`，否则用内置 `BUILTIN_OTHER_VALUE`；非选择题为 null。 */
+export function otherOptionValue(question: Pick<QuestionDefinition, "type" | "options">): string | null {
+    if (question.type !== "single" && question.type !== "multi") return null;
+    return hasExplicitOtherOption(question.options) ? "other" : BUILTIN_OTHER_VALUE;
+}
+
+/** 展示给开发者的选项：单选与多选默认在末尾附带内置「其他」（已显式定义 `value="other"` 时不重复）。 */
+export function choiceOptionsWithOther(question: Pick<QuestionDefinition, "type" | "options">): QuestionOption[] {
+    if (question.type !== "single" && question.type !== "multi") return [...question.options];
+    if (hasExplicitOtherOption(question.options)) return [...question.options];
+    return [...question.options, {value: BUILTIN_OTHER_VALUE, label: BUILTIN_OTHER_LABEL}];
+}
+
+/** 取值里是否选中了「其他」（内置 `__other__` 或显式 `other`）。 */
+export function includesOtherValue(question: Pick<QuestionDefinition, "type" | "options">, value: unknown): boolean {
+    const other = otherOptionValue(question);
+    if (other === null) return false;
+    if (question.type === "single") return value === other || value === BUILTIN_OTHER_VALUE;
+    if (question.type === "multi") return Array.isArray(value) && value.some((entry) => entry === other || entry === BUILTIN_OTHER_VALUE);
+    return false;
+}
 
 /** 提问标记的属性名。前缀不用 `data-nb-`：nb-ui 已经用了十几种，从 Lab 存下来的静态稿会撞名。 */
 export const MARKUP = {
@@ -79,16 +112,17 @@ export function validateQuestionDefinition(definition: {id: string; type: string
     return problems;
 }
 
-/** 校验一个答复取值；合法返回 null，否则返回原因。`confirm` 的取值是布尔值。 */
+/** 校验一个答复取值；合法返回 null，否则返回原因。单选与多选始终允许内置 `BUILTIN_OTHER_VALUE`，`confirm` 的取值是布尔值。 */
 export function validateAnswerValue(question: Pick<QuestionDefinition, "type" | "options">, value: unknown): string | null {
     const allowed = new Set(question.options.map((option) => option.value));
+    const choiceOk = (entry: unknown): entry is string => typeof entry === "string" && (allowed.has(entry) || entry === BUILTIN_OTHER_VALUE);
     switch (question.type) {
     case "single":
-        return typeof value === "string" && allowed.has(value) ? null : `只能是选项之一：${[...allowed].join("、")}`;
+        return choiceOk(value) ? null : `只能是选项之一：${[...allowed, BUILTIN_OTHER_VALUE].join("、")}`;
     case "multi":
         if (!Array.isArray(value) || value.length === 0) return "要选至少一个选项";
         if (new Set(value).size !== value.length) return "选项重复";
-        return value.every((entry) => typeof entry === "string" && allowed.has(entry)) ? null : `只能从选项里选：${[...allowed].join("、")}`;
+        return value.every(choiceOk) ? null : `只能从选项里选：${[...allowed, BUILTIN_OTHER_VALUE].join("、")}`;
     case "text":
         if (typeof value !== "string" || value.trim() === "") return "要填非空的文字";
         if (value.length > MAX_TEXT_ANSWER_LENGTH) return `文字超过 ${MAX_TEXT_ANSWER_LENGTH} 字`;

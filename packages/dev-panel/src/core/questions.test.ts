@@ -1,7 +1,7 @@
 import {describe, expect, test} from "bun:test";
 import {readFile} from "node:fs/promises";
 import {resolve} from "node:path";
-import {parseOptionsShorthand, parseQuestionMarkup, validateAnswerValue, validateQuestionDefinition, type MarkupProblem} from "./questions.js";
+import {BUILTIN_OTHER_LABEL, BUILTIN_OTHER_VALUE, choiceOptionsWithOther, includesOtherValue, otherOptionValue, parseOptionsShorthand, parseQuestionMarkup, validateAnswerValue, validateQuestionDefinition, type MarkupProblem} from "./questions.js";
 
 const EXAMPLE = resolve(import.meta.dirname, "../../docs/examples/questions.html");
 const TEMPLATE = resolve(import.meta.dirname, "../../docs/examples/review-board.html");
@@ -168,13 +168,27 @@ describe("题的定义与答复取值", () => {
         expect(validateQuestionDefinition({id: "ok", type: "text", label: "x".repeat(201), options: [{value: "a", label: "A"}], recommend: ["a"]}).map((problem) => problem.code)).toEqual(["label_too_long", "options_not_allowed", "invalid_recommend"]);
     });
 
-    test("答复取值按题的类型校验", () => {
+    test("答复取值按题的类型校验：单选与多选默认允许内置「其他」（__other__），不重复追加显式 other，仍拒绝未知选项", () => {
         const single = {type: "single" as const, options: [{value: "a", label: "A"}, {value: "b", label: "B"}]};
         expect(validateAnswerValue(single, "a")).toBeNull();
+        expect(validateAnswerValue(single, BUILTIN_OTHER_VALUE)).toBeNull();
         expect(validateAnswerValue(single, "z")).not.toBeNull();
         const multi = {...single, type: "multi" as const};
         expect(validateAnswerValue(multi, ["a", "b"])).toBeNull();
-        for (const bad of [[], ["a", "a"], ["z"], "a"]) expect(validateAnswerValue(multi, bad)).not.toBeNull();
+        expect(validateAnswerValue(multi, [BUILTIN_OTHER_VALUE])).toBeNull();
+        expect(validateAnswerValue(multi, ["a", BUILTIN_OTHER_VALUE])).toBeNull();
+        for (const bad of [[], ["a", "a"], [BUILTIN_OTHER_VALUE, BUILTIN_OTHER_VALUE], ["z"], "a"]) expect(validateAnswerValue(multi, bad)).not.toBeNull();
+        expect(choiceOptionsWithOther(single)).toEqual([{value: "a", label: "A"}, {value: "b", label: "B"}, {value: BUILTIN_OTHER_VALUE, label: BUILTIN_OTHER_LABEL}]);
+        expect(otherOptionValue(single)).toBe(BUILTIN_OTHER_VALUE);
+        expect(includesOtherValue(single, BUILTIN_OTHER_VALUE)).toBe(true);
+        expect(includesOtherValue(multi, ["a", BUILTIN_OTHER_VALUE])).toBe(true);
+        // 页面已显式定义 value="other" 时不重复追加第二个「其他」。
+        const explicitOther = {type: "single" as const, options: [{value: "a", label: "A"}, {value: "other", label: "自定义"}]};
+        expect(choiceOptionsWithOther(explicitOther)).toEqual([{value: "a", label: "A"}, {value: "other", label: "自定义"}]);
+        expect(otherOptionValue(explicitOther)).toBe("other");
+        expect(includesOtherValue(explicitOther, "other")).toBe(true);
+        expect(validateAnswerValue(explicitOther, "other")).toBeNull();
+        expect(validateAnswerValue(explicitOther, BUILTIN_OTHER_VALUE)).toBeNull();
         expect(validateAnswerValue({type: "text", options: []}, "说明")).toBeNull();
         for (const bad of ["  ", 3, "x".repeat(10_001)]) expect(validateAnswerValue({type: "text", options: []}, bad)).not.toBeNull();
         expect(validateAnswerValue({type: "confirm", options: []}, false)).toBeNull();
