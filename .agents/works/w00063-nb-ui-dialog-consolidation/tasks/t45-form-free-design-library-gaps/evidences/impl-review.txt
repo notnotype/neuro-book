@@ -1,0 +1,143 @@
+w00063 t45 实现审查（只读）
+范围：445b78697..HEAD（HEAD=70cc403c6），2026-12-16。行号以审查 worktree .worktree/w00063-t45-review 为准。逐条核实后追加；下面已按影响排序重新编号。
+第 1、2、3、5、6、7、9、12 条依据里的“探针”是临时 vitest（happy-dom，2.12.0 与 2.10.3 对照）或 headless Chromium 单页，放在 /tmp/t45-review，没有改仓库文件。
+
+### 1. Popover 条件式给 footer / footer-leading / header-extra 插槽时不更新，脚上的按钮整个不出现
+严重程度：重要（正确性，新公开接口）
+位置：packages/nb-ui/src/components/feedback/Popover.vue:70-73
+现象：`hasHead`、`hasFoot` 是 `computed`，里面读 `useSlots()` 返回的对象。slots 对象不是响应式的：`hasFoot` 没有任何响应式依赖，首次求值后永远缓存。调用方写 `<template v-if="dirty" #footer>`（打开时还没有、之后才有，例如“改过才出现保存键”）时，面板停在非结构模式，模板走 `<slot v-else />` 只画默认插槽，footer 里的按钮完全不渲染；反过来撤掉插槽后结构模式也不退。
+如何核实：已用探针跑过（happy-dom，reka 2.12）：`Popover open`，父组件先不给 footer、再打开开关给 `#footer`，结果 `[data-popover-body]`、`[data-popover-foot]`、按钮三者前后都是不存在。
+建议改法：不用 computed，改成每次渲染时求值的函数，或模板里直接判 `$slots.footer`（与本次 ObjectHeader 的写法一致）；`onOpenAutoFocus` 里读时也调函数。补一条“打开后才给 footer 插槽”的用例。
+
+### 2. Popover 有小尖时的实心面板样式从不生效，接缝修复只做了一半
+严重程度：重要（正确性；第 1 项的小尖验证结论、Popover.md 与 CHANGELOG“修复”条目不成立）
+位置：packages/nb-ui/src/components/feedback/Popover.vue:198-202（`<style scoped>` 的 `.nb-popover--arrow`）、:166（class 绑定）
+现象：scoped 规则编译成 `.nb-popover--arrow[data-v-xxx]`，但带这个 class 的面板元素是 reka 内容组件里层的元素，拿不到 `data-v-xxx`（scopeId 落在外层 `data-reka-popper-content-wrapper` 上）。规则一条也命中不了：有小尖的面板仍是 72% 玻璃加 backdrop-filter，而小尖（插槽内容，有 data-v，样式生效）是实心 `--bg-panel`，两块底色不同，正是要消掉的接缝/色差。
+如何核实：`vue/compiler-sfc` 编译出的选择器是 `.nb-popover--arrow[data-v-X]`；组件挂载后面板元素没有任何 `data-v-*` 属性，只有 wrapper 与小尖 span 有（reka 2.12.0 与 2.10.3 都如此）。在真实浏览器里量面板的 `backdrop-filter`、`background-color` 即可复核。
+建议改法：改成 `:global(.nb-ui-popover-surface.nb-popover--arrow)` 或放进 styles.css；补一条在真实浏览器里量面板计算样式的 e2e（改完还要确认它能压过主题对 `.nb-ui-popover-surface` 的规则，macOS 玻璃主题尤其要看），再重做四个方向的截图。
+
+### 3. Popover 有触发器时 title（和 label）当不了可访问名，读屏念的是触发器的字
+严重程度：重要（可访问性、与计划及 .md 合同不符）
+位置：packages/nb-ui/src/components/feedback/Popover.vue:160、Popover.md 的 `label` 注释
+现象：实现只给面板加 `aria-label`，但上游 `PopoverContentImpl` 同时写了指向触发器的 `aria-labelledby`，按可访问名计算规则 `aria-labelledby` 优先于 `aria-label`。带触发器（最常见用法）时面板名字是触发器文字，`title` 不生效。计划写的是“用 aria-labelledby 指向标题元素”，实现改成 aria-label 后这条没有达成；.md 那句“名字走 aria-label……不由上游指向触发器的 aria-labelledby 决定（后者在有触发器时压过 aria-label）”前后自相矛盾，调用方读不出到底谁赢。
+如何核实：探针实测：`title="新增字段"`、触发器文字“添加”时面板 `aria-label=新增字段`、`aria-labelledby=reka-popover-trigger-v-0`，该 id 指向的元素文字是“添加”；只给 `anchor` 时 `aria-labelledby` 为空串，这时 `title` 才生效。`label` 属性同样如此（改动前就有的行为），`title` 是本次新增。
+建议改法：给了 `title` 或 `label` 时显式覆盖 `aria-labelledby`（`title` 时指向标题元素的 useId，`label` 时置为 undefined，需确认属性合并顺序能盖过上游），用例在“有触发器”的路径上断言计算出的名字来源。
+
+### 4. InlineNotice visible=false 时，字段经 aria-describedby 仍读出这句过期提示
+严重程度：重要（可访问性，与 .md 推荐用法冲突）
+位置：packages/nb-ui/src/components/feedback/InlineNotice.vue:41-51、InlineNotice.md“读屏”
+现象：.md 让字段用 `aria-describedby` 指向本组件，又说 `visible=false` 时“移出读屏”。按可访问描述计算规则，被 `aria-describedby` 直接引用的节点即使 `aria-hidden`、`visibility:hidden` 也照样计入描述。预留位置的写法下，“名字已被占用”在问题解决、提示隐藏后仍然作为输入框的描述被念出。另：同一时刻写文字并从 hidden 变可见的 live region，多数读屏不保证播报（推断，未实测）。
+如何核实：读模板即可看出隐藏时文字节点与 id 都还在；accname 规范对直接引用的隐藏节点照算。
+建议改法：隐藏时不渲染插槽内容（用等高占位保持高度，淡出可以用过渡组件），或在 .md 写明调用方要随 `visible` 一起撤掉 `aria-describedby`。
+
+### 5. 有空值选项且给了 name 的 Select，disabled 时仍提交值
+严重程度：重要（正确性，表单数据）
+位置：packages/nb-ui/src/components/popup/Select.vue:239（模板里的 `<input type="hidden" ...>`）
+现象：这一路绕开 reka 的隐藏 `<select>`，自己画的隐藏输入框没有 `:disabled="props.disabled"`。原生表单规则是禁用控件不进 FormData；没有空值选项时 reka 那一路带 `disabled`，有空值选项时变成照常提交，同一个组件两种行为。
+如何核实：探针实测禁用 + name：有空值选项时渲染出 `<input type="hidden" name="from" value="1">`（无 disabled）；无空值选项时原生 select 带 `disabled` 属性。（happy-dom 的 FormData 不理会 disabled，两路都读到 "1"，所以要断言属性而不是 FormData。）
+建议改法：隐藏输入加 `:disabled="props.disabled"`，Select.test.ts 补一条。另：这一路也丢了上游隐藏 select 带来的浏览器自动填充与原生 `required` 校验；计划写明要“测浏览器自动填充路径映回”，实现里没有这条路径也没有用例，Select.md 没写这个限制。
+
+### 6. reka 2.12 起，聚焦中的收起状态 Select 按字母或数字键直接改值，只挡了只读，Select.md 没写
+严重程度：建议（升级带来的行为变化，影响所有 Select 调用方；CHANGELOG 已写明，组件合同与待确认清单没写）
+位置：packages/nb-ui/src/components/popup/Select.vue:173-177、Select.md“交互”
+现象：2.12 的 SelectTrigger 在收起时做首字母匹配并直接 `onValueChange`（2.10.3 收起时拿不到选项，按键无效）。选完一项后焦点按设计回到触发器，之后误按一个键就静默改值；设置页这类“改了即写”的调用方会直接落盘（例如界面语言、模型角色）。提交 8910f5399 只处理了只读。
+如何核实：同一探针 A/B：未只读的 Select 在触发器上 keydown "e"，2.12.0 发出 `update:modelValue ["en"]`，2.10.3 不发。
+建议改法：要保留原生 select 式行为就在 Select.md“交互”里写明并记待确认（CHANGELOG 的“不兼容的改动”里已有这句）；不要的话在 Select 上按捕获阶段拦住收起时的可打印字符键（保留空格打开）。
+
+### 7. Popover 结构模式的“初始焦点落在身里”会选中不可聚焦或本不该进 Tab 序的元素
+严重程度：建议（可访问性，新行为比上游缺省差）
+位置：packages/nb-ui/src/components/feedback/Popover.vue:76-87
+现象：`TABBABLE` 里的 `button:not([disabled])`、`input`、`select` 不排除 `tabindex="-1"`，也不看可见性。身里第一个是分段控件、标签页一类漫游组的非当前项时焦点落到非当前项；第一个是 `display:none` 的 `<input type="file">`（应用里上传入口的常见写法）时，先 `preventDefault()` 掉上游的自动聚焦、再对不可见元素 `focus()` 无效，焦点根本没进浮层。上游缺省会跳过这两类。
+如何核实：探针实测 `<button tabindex="-1">` 在前、`<input>` 在后时焦点落在前者；不可见元素 `focus()` 无效是平台行为（happy-dom 无布局，未实测）。
+建议改法：按候选逐个尝试并过滤 `tabindex="-1"`、不可见项，`focus()` 之后确认 `document.activeElement` 是它才 `preventDefault()`。
+
+### 8. Popover.md 说结构模式下 contentClass 的内边距类不起作用，实现里照样生效
+严重程度：建议（.md 合同与实现相反）
+位置：packages/nb-ui/src/components/feedback/Popover.vue:166、Popover.md“头、身、脚”
+现象：结构模式只是不再加 `p-3`，`props.contentClass` 原样绑在面板根上。传 `content-class="p-4"`（现有 6 处调用方有传内边距的写法，以后加头脚时很容易带上）时根多出 16px 内边距，头脚不再通栏，身是双份留白。
+如何核实：读绑定即可。
+建议改法：改文档（写“不要传内边距类”），或结构模式下用内联 `padding: 0` 压掉。
+
+### 9. 分类色是无效字符串时不会回到缺省灰，底变透明、描边变成字色
+严重程度：建议（异常输入，.md 合同与实际相反）
+位置：packages/nb-ui/src/utils/category-color.ts:22-30；Badge.vue 的 `colorStyle`、Chip.vue 的 `colorStyle`、TagInput.vue 的 `itemStyle`；Badge.md:15（“徽标回到缺省的灰”）、TagInput.vue 注释（“回到缺省的灰”）
+现象：自定义属性写进 `color-mix(in srgb, <无效值> 12%, transparent)` 后本身是“有值”的，`var(--x, 缺省)` 不会走缺省；消费它的声明在计算值阶段无效，`background-color` 退成透明、`color` 继承、`border-color` 退成 currentColor（Chip 会出现一圈深色描边）。分类色通常来自用户数据，写错一个就是这个结果。
+如何核实：headless Chromium 实测同形声明：缺省项底色 8% 灰；无效颜色项 `background-color: rgba(0,0,0,0)`、`border-color: rgb(0,0,0)`。
+建议改法：`categoryColorTokens` 的调用处先用 `CSS.supports("color", color)` 判断，不支持就不写内联变量；并补一条用例。
+
+### 10. SuggestionMenu 说明的元素 id 直接拼项 id，含空格时 aria-describedby 断开
+严重程度：建议（可访问性、与计划不符）
+位置：packages/nb-ui/src/components/popup/SuggestionMenu.vue 的 `descriptionId()`（`${menuId}-desc-${item.id}`）
+现象：`aria-describedby` 是空格分隔的 id 列表。项 id 是业务字符串（文件路径、人名、模型名都可能带空格），带空格时引用被拆成几段、全部悬空，说明不再念出来；id 里有其它项的 id 时还可能指错。计划写的是从选项序号派生。
+如何核实：读代码即可；给一项 `id: "正文/第 1 章.md"` 加 `description`，`getElementById` 取不到 `aria-describedby` 的各段。
+建议改法：用渲染序号（分组下标加项下标）派生。
+
+### 11. activeHint 宽于 20px 时当前行的名称与 hint 右缘错位
+严重程度：建议（布局，与 .md 合同不符）
+位置：SuggestionMenu.vue 模板的 `data-suggestion-menu-active-hint`（`min-w-5`，非当前行是空 span）
+现象：占位列只给了最小宽 20px，键帽只在当前行画。`activeHint` 是任意字符串（“Enter”“Ctrl ↵”），当前行的列被撑宽，其它行仍是 20px：上下键移动时各行的 hint、状态列与名称截断点跟着跳。.md 写“每行的位置相同”，计划写“每行留出同宽的位置”。
+如何核实：从类名推出（happy-dom 无布局，未在浏览器量）。
+建议改法：每行都画键帽、非当前行 `visibility:hidden`（画本项自己的 `activeHint`，没有的取列里任一个），宽度自然一致。
+
+### 12. InlineNotice 的 title 会混进 Vue 注释节点的文字
+严重程度：建议（正确性）
+位置：packages/nb-ui/src/components/feedback/InlineNotice.vue:34-37、:50
+现象：`fullText()` 把 `typeof node.children === "string"` 的节点全拼起来，注释节点（`v-if` 为假的占位）的 children 是字符串 "v-if"，元素节点只取到字符串子节点。插槽里有一个未命中的 `v-if` 时，悬停提示是“已保存v-if”。
+如何核实：探针实测 `<InlineNotice>已保存<span v-if="extra">（刚刚）</span></InlineNotice>`（extra 为假）得到 `title="已保存v-if"`。
+另：.md 写“文字被截断时根上的 title”，实现是始终写在里层 span 上。
+建议改法：只取 `node.type === Text` 的节点，跳过 `Comment`；或改为量内层元素的 `textContent`。
+
+### 13. Select variant=inline 在禁用与只读时悬停照样铺底
+严重程度：建议（外观一致性）
+位置：packages/nb-ui/src/components/popup/Select.vue 的 `INLINE_TRIGGER_CLASS`
+现象：`hover:bg-[…8%]` 没有禁用守卫，只读只加了 `!cursor-default`。禁用的小选择悬停时仍像能点，和本次第 5 项“禁用时悬停不变底色”的方向相反。
+如何核实：读类串即可。
+建议改法：加 `disabled:hover:bg-transparent`，只读时去掉悬停类。
+
+### 14. 计划要求的浏览器验收没写，新增单测大量只断言类名，第 2 条因此漏过
+严重程度：建议（测试）
+位置：packages/neuro-book/e2e（本范围只加了气泡嵌菜单一条、改了两处）；Popover.test.ts、Button.test.ts、Select.test.ts、components.test.ts
+现象：plan.md 的“验收映射”要求 SuggestionMenu 的 activeHint、Popover 头脚的键盘与焦点写进 e2e，第 5 项要量悬停后的计算背景色；三样都没有，小尖也没有任何自动检查。Button、Select inline、Kbd 的用例断言的是工具类字符串（类没生成、被别的规则盖掉时照样过）。“没给 label 时标题给面板命名”只断言 `aria-label` 属性，没给触发器，测不到第 3 条。Popover 的插槽用例全是静态插槽，测不到第 1 条。
+建议改法：补上述 e2e（小尖与禁用主按钮量计算样式），命名与插槽用例按第 1、3 条改。
+
+### 15. DropdownMenu 与 Select 里“Reka 不看焦点在哪就还”的补丁理由在 2.12 下已经过时
+严重程度：建议（代码质量，升级后补丁部分多余）
+位置：packages/nb-ui/src/components/popup/DropdownMenu.vue:90-113、Select.vue:219 前的 `handleCloseAutoFocus` 注释
+现象：2.12 的 `DropdownMenuContent`、`SelectContentImpl`、Dialog 还焦点前都先查 `hasFocusLeftScope`，焦点已交给别处时不再抢。两处注释仍以旧行为说明为什么接管。补丁本身不出错（它先 preventDefault，上游随即返回），只是读者会据此以为上游还是旧样。
+如何核实：对照 `reka-ui/dist/DropdownMenu/DropdownMenuContent.js` 的 `handleCloseAutoFocus` 与 `dist/Select/SelectContentImpl.js` 的 `onUnmountAutoFocus`。
+建议改法：改注释写明与上游现行为还差在哪（nb-ui 只在焦点落到 body 或已脱离文档时才还）；确认没有差别就删掉补丁。
+
+## 未发现问题的方面
+
+- 重点 2 漏掉的调用方：在 packages（排除 legacy）里按标签名筛出 142 个使用 nb-ui 浮层类组件的 .vue，对其中按 nextTick、定时器、ref 取节点、autofocus 命中的浮层相关处逐个打开，没有发现第六处漏改。排除理由：节点在浮层内容内部自己挂载时处理；`StudioEditorOverlays.vue` 与 `PromptEditor.vue` 早已盯 ref；`PanelAdd.vue` 的聚焦发生在浮层已开之后；`FilesExplorerView.vue`、`PluginMarketPage.vue` 的 autofocus 在 `ModalDialog` 里（不是异步内容）；`CharacterView.vue` 的 autofocus 输入框同时是浮层里第一个可聚焦元素，上游自动聚焦兜住（这一处是读代码判断，没有跑）。nb-ui 之外没有直接 import reka-ui 的包；bun.lock 只剩 2.12.0 一份。Lab 草稿区（lab/web/drafts）没有逐个核对。
+- 五处修法的时序：`AgentRoleModelPicker`、`ViewPointPicker`、`MarkdownImageCard`、`MarkdownTextPrompt`、`EntryRichInput` 的 ref 监听在退场中重开与首次挂载两条路径上没有发现抢焦点或漏聚焦。首次打开、分块加载完之前用户打的字仍进正文，属于已记入待确认清单的代价。
+- 2.12 其它行为：宿主经 contentProps 对菜单 `closeAutoFocus` 调 `preventDefault` 的场景 A/B 结果一致（缺省 `unmountOnHide` 下新增的关闭起点还焦点不触发）；`close-handoff.ts` 依赖的“FocusScope 卸载时用 setTimeout(0) 摘栈”在 2.12 仍成立；`Popover.test.ts` 三条单独冷启动运行都过。Splitter、Slider、ScrollArea、Tree、DatePicker 的上游变化只粗看或没看。
+- 禁用按钮：链接形态有 `aria-disabled:opacity-40`，与原生形态一致；`nb-ui/themes`、`styles.css`、`tokens.css` 与应用 .css 里没搜到按类名或 `:disabled` 覆盖主按钮底色的规则。
+- 类名：`is-flush`、`nb-dialog__header--object`、`nb-dialog__object-*` 在仓库里没有使用方；nb-ui 旧 `nb-chip` 没有外部使用方（搜到的 `.nb-chip*` 都指 nb-markdown 的 InlineChip）；nb-ui 与 nb-markdown、nb-layout、nb-form、nb-agent-ui、nb-reader 的 `.nb-*` 类名交集为空。
+- 分类色对比度：按实现配方算 16 个代表色，nbook 亮 4.76、暗 5.77，macOS 亮 5.06、暗 5.59（最低值），都不低于 4.5（`category-color.test.ts` 只覆盖 nbook，数值重抄自主题文件）。`InlineNotice` 四种外观最低 6.76。
+- `Badge` 能区分调用方有没有写 `variant`（缺省值改成 undefined）；`ObjectHeader` 抽出后 `DialogSurface` 的插槽转发、留白变量与 `DialogTitle` 位置没有发现回退（读代码判断，改前改后截图没有重做）。
+- 界面文字：没有发现新增的解释系统内部的文字。390 宽与英文长串下的 Popover 脚部没有在浏览器里量。
+- `markdown-links-images.e2e.ts` 把视口放宽到 1600 的原因没有核实（本审查不跑 e2e）：提交说明没写它与本范围哪项改动有关，合入前应确认是主分支原有现象。
+
+## 数量
+
+阻断 0；重要 5（第 1 到 5 条）；建议 10（第 6 到 15 条）。
+
+## 处理（主会话，2026-12-16，提交 4111aebe2）
+
+| 条 | 处理 |
+| --- | --- |
+| 1 | 要改：插槽判断改成每次渲染现取；加“打开后才给 footer”的用例 |
+| 2 | 要改：小尖面板样式改用 `:global`；加真实浏览器里量计算样式的 e2e |
+| 3 | 要改：给了 `label` 摘掉上游的 `aria-labelledby`，只给 `title` 时指向标题；两条命名用例改走有触发器的路径 |
+| 4、12 | 要改：隐藏时不渲染内容；title 去掉注释节点 |
+| 5 | 要改：隐藏输入框随 `disabled`；`Select.md` 写明这一路没有自动填充与 `required` 校验 |
+| 6 | 接受取舍：保持原生下拉框的按键选中，`Select.md` 写明，记入待确认清单 |
+| 7 | 要改：跳过 `tabindex="-1"`，`focus()` 没接住就试下一个 |
+| 8 | 要改文档 |
+| 9 | 要改：浏览器不认的颜色当作没给（happy-dom 的 `CSS.supports` 恒为真，在真实 Chrome 里量，没有单测） |
+| 10、11 | 要改 |
+| 13 | 要改 |
+| 14 | 只补了小尖的 e2e；`activeHint`、头脚焦点由单测与改后的命名用例覆盖，不另写 e2e；类名断言保留 |
+| 15 | 只改注释 |
+| 视口放宽 | 原有失败：分支起点 445b78697 上同样 4 条失败（编辑区窄，按钮收进“更多操作”） |

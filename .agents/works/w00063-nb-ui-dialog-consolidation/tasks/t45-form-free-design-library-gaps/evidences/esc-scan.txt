@@ -1,0 +1,22 @@
+w00063 t45 第 11 项：气泡里嵌下拉菜单，选中一项后按 Esc 能否关掉气泡。2026-12-16。
+
+做法：Lab 的 Popover 场景里放一个 DropdownMenu，真实 Chrome；打开菜单、点一项，分别等 0、50、100、200、400 毫秒后按 Esc，每档 15 遍。
+“菜单节点还在”是按键前 [role=menu] 节点仍在页面上（离场动画没走完）。
+
+reka-ui 2.10.3（改前）
+delay 0ms：Esc 关掉气泡 0/15，按键时菜单节点还在 15/15
+delay 50ms：Esc 关掉气泡 0/15，按键时菜单节点还在 15/15
+delay 100ms：Esc 关掉气泡 0/15，按键时菜单节点还在 15/15
+delay 200ms：Esc 关掉气泡 15/15，按键时菜单节点还在 0/15
+delay 400ms：Esc 关掉气泡 15/15，按键时菜单节点还在 0/15
+
+reka-ui 2.12.0（改后，同一脚本）
+delay 0ms：Esc 关掉气泡 15/15，按键时菜单节点还在 15/15
+delay 50ms：Esc 关掉气泡 15/15，按键时菜单节点还在 15/15
+delay 100ms：Esc 关掉气泡 15/15，按键时菜单节点还在 14/15
+delay 200ms：Esc 关掉气泡 15/15，按键时菜单节点还在 0/15
+delay 400ms：Esc 关掉气泡 15/15，按键时菜单节点还在 0/15
+
+根因：2.10.3 的 MenuContentImpl 不向 DismissableLayer 传 present，离场中的菜单层仍是最上层；reka 只让最上层处理 Esc。
+上游修复：unovue/reka-ui#3371（2026-11-24），随 2.12.0 发布。
+回归用例：packages/neuro-book/e2e/lab-nb-ui.e2e.ts “气泡里嵌下拉菜单……”。

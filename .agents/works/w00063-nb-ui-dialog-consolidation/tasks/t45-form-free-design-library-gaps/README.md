@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t45-form-free-design-library-gaps
-status: in-progress
-updated: 2026-12-15
+status: completed
+updated: 2026-12-16
 ---
 
 # nb-ui：表单自由设计对出的十一处库改动（Popover 头身脚、SuggestionMenu 行结构、Select 行内与空值、Kbd、禁用主按钮、标签圆角与分类色、对象窗口抬头、行内警示、Popover 里嵌菜单的 Esc）
@@ -35,7 +35,18 @@ w00039 t54 的因果网图与章节编排原型里，表单是照现有组件直
 
 2026-12-15 新建；同日按 `autonomous-delivery` 写好 [`plan.md`](plan.md)（计划不等开发者确认，要定的点记在 [待确认清单](../../pending-confirmations.md)），开 worktree `.worktree/w00063-t45-form-library-gaps`（分支 `feat/w00063-t45-form-library-gaps`）。计划设计审查（Sonnet，18 条：重要 14、建议 4，证据 [`evidences/design-review.txt`](evidences/design-review.txt)）已处理并改进计划：第 5 项禁用态改成落到次按钮的禁用外观（仓库有 114 处用 `disabled` 表示进行中），第 8 项 `ObjectHeader` 补全接口，第 10 项补 `name` 路径与哨兵前缀，第 11 项复现改成延时扫描，第 6 项给出各主题缺省，新增 `Badge` 缺省 `soft`、`InlineNotice` 的 `visible`、sdk 登记按片。下一步按切片 S1 起实施。
 
+2026-12-16 十一项都已在分支 `feat/w00063-t45-form-library-gaps` 实现并提交（`f9b89ee0f` 到 `4111aebe2`，共 15 个提交），没合入、没推送。
+
+- **第 11 项**：延时扫描复现出来了（选中后 100 毫秒内按 Esc，菜单还在离场，15 遍全关不掉），根因是 reka-ui 2.10.3 的菜单离场时仍占着最上层，上游在 2.12.0 修掉（unovue/reka-ui#3371），所以改成升级 reka-ui，证据 [`evidences/esc-scan.txt`](evidences/esc-scan.txt)。升级带来三处行为变化，都已处理：`PopoverContent` 等改成首次打开才异步挂上，按 `nextTick` 聚焦的五处（插图与链接的输入框、视角选择器、条目正文的菜单搜索、角色模型选择器、建议菜单滚动）改成同时监听模板引用出现；收起的 `Select` 按字母键会直接选中（只读时已拦住，其余接受，记进待确认清单）；菜单栏换过菜单后按 Esc，焦点回到当前菜单的触发键（记进待确认清单）。规律写进 design-language 踩过的坑第 96 条与 `Popover`、`AnchoredPopover`、`SuggestionMenu` 的同名 `.md`。
+- **第 6 项圆角**：`--radius-tag` 不加 `min()` 封顶；小块之间的缝只比原来宽一点。
+- **小尖**：下方与右侧在 nbook、macos 两个主题里核对过（面板换成不透明底、不做磨砂，和小尖同色），上方与左侧没逐一看图。
+- **实现审查**（Sonnet）：阻断 0、重要 5、建议 10，逐条处理见 [`evidences/impl-review.txt`](evidences/impl-review.txt)，修正在 `4111aebe2`。
+- **收口验证**：nb-ui vitest 816 条、typecheck 通过；覆盖改动的 8 个 e2e 文件 112 条全过；`test:affected` 只剩两条失败，都与本 Task 无关：neuro-book 的宿主特性表少 `projects.checks`（master 上原本就挂，来自 w00035），nb-story 问答流用例偶发 `ECONNRESET`（单独重跑 27 条全过）。前几轮大范围 e2e 里挂的 10 多条都在改动前的基线上同样挂（files-explorer、settings、workbench-views、canon-modules、canon-layout-edit、agent-profiles、theme-editor 等），已记进 Agent 记忆的已知失败表；markdown-links-images 原来在 1280 视口下就挂，改用 1600 宽视口。
+- **画面走查**：九个组件的 Lab 场景，nbook、macos 两个主题乘亮暗两态，390 与 1200 两种宽度，共 752 张截图，没有页面报错。机检只报一处越界：`ObjectHeader` 不带 `inset` 的场景越出 8 像素，是就地编辑的输入框向外借出的悬停边，合同里写明这种外观的留白由外面的容器给，Lab 画布没给。另看到 `Popover` 的“小尖：下方”场景里，触发键贴着画布左边，居中的气泡被画布裁掉一截：reka 按整个浏览器窗口避让，不按 Lab 画布，产品里贴着窗口边时会被推回来，所以只是 Lab 场景的问题，没改。
+- 变更记录在 nb-ui CHANGELOG 的 `[Unreleased]`：reka-ui 下限升到 `^2.12.0`、禁用主按钮外观、`nb-chip` 改名 `nb-ui-chip` 列在不兼容的改动里。
+
 ## 下一步
 
-1. 按 `plan.md` 的切片 S1 到 S11 在 worktree 实施，每项一个提交；前端实现审查派 Sonnet。第 1 项的小尖先在 Lab 出验证稿；第 5、6、8 项改前后在 Lab 截亮暗对照。
-2. 合入 master 后告诉 w00039 t54：草稿分支并 master，第十一段照选定的样子改表单。
+1. 开发者看过后合入 master。合入后其它 worktree 要先 `bun install`（reka-ui 换了版本）。
+2. 合入后告诉 w00039 t54：草稿分支并 master，第十二段照选定的样子改表单。
+3. 业务里绕空值的 `"__none__"` 可以迁到 `Select` 的空值选项，见 Work README，没排期。

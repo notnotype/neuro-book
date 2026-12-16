@@ -87,6 +87,10 @@ w00039 t54 第 25 轮自由设计（Opus 出页面，Sonnet 对 nb-ui 逐项对�
 - 先在 Lab 搭最小场景（`Popover` 里一个 `DropdownMenu`），不凭手速：脚本在选中一项后分别延迟 0、50、100、200 毫秒按 Esc，各 15 遍，统计 `Popover` 是否关闭，并看菜单离场期间 `[data-state=closed]` 的节点是否还在。依据（审查读源码得出，未运行）：reka 的 Esc 只由最高一层 `DismissableLayer` 处理，菜单内容的 `present` 缺省为真，离场动画期间仍是最高层，按键被它吞掉，`Popover` 那层直接返回。
 - 复现结果（2026-12-16）：选中菜单项后 0、50、100 毫秒按 Esc 各 15 遍全部被吞，200、400 毫秒全部正常。根因是 reka 2.10.3 的 `MenuContentImpl` 不向 `DismissableLayer` 传 `present`；上游 2026-11-24 的 `fix(Menu): release a closing menu's dismissal layer at close start`（unovue/reka-ui#3371）已修，随 2.12.0 发布。
 - 改法：`packages/nb-ui` 的依赖下限提到 `reka-ui ^2.12.0`（原来写在 `DropdownMenu` 里局部补要截 Esc 再手动关外层，是绕法，不做）。验证：同一扫描 0、50、100 毫秒三档变成全部关闭；`Select` 依赖的“空串值报错”与 `Popover` 依赖的“强制 `aria-labelledby`”两处行为复核；全量 nb-ui 单测、typecheck、sdk 测试，加覆盖菜单、下拉、气泡、对话框的 e2e。
+- 升级带来的其它变化（2026-12-16，跑 e2e 时发现，单测只露出其中一部分）：
+    - 2.12 把 `Popover`、`Tooltip`、`HoverCard` 的内容改成异步组件（上游 #3114），页面上第一次打开晚不止一拍。打开后靠 `nextTick`（加一帧）聚焦的注音卡片、插图卡片、视角选择器、小块插值列表、模型选择器改为同时盯模板 ref 出现；`SuggestionMenu` 的滚到当前项也盯视口出现。没有公开入口可以预热分块，带 Esc 修复的只有 2.12.0，所以不退版本。
+    - 关着的 `Select` 触发器上按字母键会直接选中匹配项；只读时不发 `update:modelValue`。
+    - `Menubar` 换组后按 Esc 焦点回到换到的那一组：接受上游行为。
 
 ## Spec 与文档改动
 
