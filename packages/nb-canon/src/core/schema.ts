@@ -377,6 +377,8 @@ export const ImpactSchema = Type.Object({
     layouts: Type.Optional(Type.Array(Type.Object({entry: Id, namespace: Text}))),
     /** 只因局部重键改了键的变更（revisions.md 输出 26）：先后没变，键的值变了。 */
     rekeyed: Type.Optional(Type.Array(Type.Object({change: Id, from: OrderKeySchema, to: OrderKeySchema}))),
+    /** 只因排进章里第几而被顺延了 `order` 的变更（revisions.md 输出 30）：不是这次请求写的，顺延的字段不算它们被改过。 */
+    shifted: Type.Optional(Type.Array(Id)),
     /** 这次写入挪过先后的变更（revisions.md 输出 28）。 */
     moved: Type.Optional(Type.Array(Type.Object({change: Id, from: Type.Optional(OrderKeySchema), to: OrderKeySchema}))),
     /** 第一次讲到时没排上先后的变更与原因（revisions.md 输出 27）。 */

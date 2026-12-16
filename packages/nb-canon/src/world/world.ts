@@ -70,6 +70,7 @@ import {compareOccurrences, countOccurrences, TellingLocator} from "./tellings";
 import {MAX_CAUSE_NOTE, MAX_CAUSES, MAX_CHANGE_DESCRIPTION, MAX_CHANGE_TEXT, MAX_REQUEST_OBJECTS} from "../core/limits";
 import type {Rekeyed} from "../order/rekey";
 import {preresolveOrder} from "./ordering";
+import {writeTellings} from "./telling-writes";
 import {eventRank, isMember, pointOf} from "../engine/events";
 import {timeGroups} from "../order/groups";
 import {isValidKey} from "../order/keys";
@@ -120,6 +121,8 @@ export interface Problem {
     readonly op?: number;
     /** 主文字的问题出在哪个标签上（标签名，rendering.md 输出 19）。 */
     readonly tagName?: string;
+    /** 有细节清单的码带它（`telling-ambiguous` 的候选讲述 id、`causal-inverted` 的边……）。 */
+    readonly detail?: unknown;
 }
 
 export interface ConflictDetail {
@@ -555,7 +558,14 @@ export class World {
         if (request.puts.length > MAX_REQUEST_OBJECTS) return {ok: false, failure: {code: "too-large", objects: request.puts.length, limit: MAX_REQUEST_OBJECTS}};
         // 相对位置先换成键（revisions.md 输出 26）：局部重键让别的变更换键时，请求里写的那些直接换在请求里，其余的记在 `rekeyedOthers`。
         let rekeyedOthers: readonly Rekeyed[] = [];
+        let toldShifts: ReadonlyMap<string, readonly Telling[]> = new Map();
         if (!compensation) {
+            // 讲述的写入先于先后（输出 30）：并入细纲、排章里第几；顺延别的变更的讲述记在 `toldShifts`。
+            const told = writeTellings(this.data, this.options.order, new TellingLocator(this.options.chapterText, () => this.options.order), request);
+            if ("problems" in told) return invalid(told.problems);
+            request = told.request;
+            toldShifts = told.shifts;
+
             const resolved = preresolveOrder(this.data, this.options.order, request, ids);
             if ("problems" in resolved) return invalid(resolved.problems);
             request = resolved.request;
@@ -605,7 +615,7 @@ export class World {
             if (put.ref.kind === "check") changed.checks.push(put.ref.id);
         }
         if (problems.length > 0) return invalid(problems);
-        // 只因局部重键换了键的已有变更：先后不变，不算“改过”（不查套上、不查依赖），但引擎要重算。
+        // 只因局部重键换了键、或讲述的 `order` 被顺延的已有变更：不算“改过”（不查套上、不查依赖），但引擎要重算。
         const rekeyOnly = new Set<string>();
         for (const item of rekeyedOthers) {
             const current = tables.changes.get(item.id);
@@ -613,6 +623,17 @@ export class World {
             this.#derive(ops, tables, {kind: "change", id: item.id}, {...structuredClone(current), at: item.to});
             changed.changes.push(item.id);
             rekeyOnly.add(item.id);
+        }
+        // 派生改动涉及的、不在请求里的变更：版本冲突要看它们（输出 7）；只因重键换了键的不算。
+        const derived = new Set<string>();
+        for (const [id, told] of toldShifts) {
+            const current = tables.changes.get(id);
+            if (current === undefined) continue;
+            this.#derive(ops, tables, {kind: "change", id}, {...structuredClone(current), told: structuredClone([...told])});
+            changed.changes.push(id);
+            // 只顺延了 `order` 的变更不重新校验（原样留着的旧讲述不因正文改过而被拒）。
+            rekeyOnly.add(id);
+            derived.add(id);
         }
         let data = freeze(tables, createdAt, version);
         if (placeholders.size > 0) {
@@ -642,6 +663,12 @@ export class World {
                 lines = this.lines.advance(engineInputs(data, this.options), changed);
             }
         }
+        const derivedConflicts = [...derived].filter((id) => (this.index.touched.get(refKey({kind: "change", id})) ?? 0) > request.baseVersion);
+        if (derivedConflicts.length > 0) {
+            const objects: ConflictDetail[] = derivedConflicts.map((id) => ({ref: {kind: "change", id}, changed: true, current: structuredClone(this.object({kind: "change", id}) ?? null)}));
+            for (const put of request.puts) if (!objects.some((conflict) => refKey(conflict.ref) === refKey(put.ref))) objects.push({ref: put.ref, changed: false, current: structuredClone(this.object(put.ref) ?? null)});
+            return {ok: false, failure: {code: "version-conflict", objects}};
+        }
         const engine = lines.main.engine;
         // 校验看的是请求写到的与派生挪过的变更；只因重键换了键的不查。
         const validated = {entries: changed.entries, changes: changed.changes.filter((id) => !rekeyOnly.has(id)), checks: changed.checks};
@@ -665,6 +692,7 @@ export class World {
         if (ops.length > MAX_REQUEST_OBJECTS) return {ok: false, failure: {code: "too-large", objects: ops.length, limit: MAX_REQUEST_OBJECTS}};
         const impact: Revision["impact"] = {
             ...computeImpact(this, data, lines, where, ops, this.options, affectedLines({data: this.data, order: this.options.order}, {data, order: this.options.order}, touchedOf(ops, false))),
+            ...(toldShifts.size === 0 ? {} : {shifted: [...toldShifts.keys()]}),
             ...(rekeyedOthers.length === 0 ? {} : {rekeyed: rekeyedOthers.map((item) => ({change: item.id, from: item.from, to: item.to}))}),
         };
         const revision: Revision = {
@@ -965,10 +993,17 @@ function addedInitBlocks(op: Exclude<Op, {kind: "chapters"}>): string[] {
     });
 }
 
-/** 一次修订对一个对象的改动里，不是局部重键造成的那些字段（`impact.rekeyed` 里的变更，`at` 是重键写的）。 */
+/**
+ * 一次修订对一个对象的改动里，不是本能力替别的变更改的那些字段：局部重键写的 `at`（`impact.rekeyed`，输出 26），
+ * 排章里第几顺延的 `order`（`impact.shifted`，输出 30）。它们不是写入者的意图，还原时保持现状，也不让别的修订依赖它。
+ */
 function restorableFields(revision: Revision, op: Extract<Op, {kind: "modify"}>): readonly FieldChange[] {
-    if (op.ref.kind !== "change" || (revision.impact.rekeyed ?? []).every((item) => item.change !== op.ref.id)) return op.fields;
-    return op.fields.filter((field) => field.path !== "at");
+    if (op.ref.kind !== "change") return op.fields;
+    const id = op.ref.id;
+    const rekeyed = (revision.impact.rekeyed ?? []).some((item) => item.change === id);
+    const shifted = (revision.impact.shifted ?? []).includes(id);
+    if (!rekeyed && !shifted) return op.fields;
+    return op.fields.filter((field) => !(rekeyed && field.path === "at") && !(shifted && /^told\[[^\]]+\]\.order$/u.test(field.path)));
 }
 
 function dependsOn(later: Revision, earlier: Revision): boolean {

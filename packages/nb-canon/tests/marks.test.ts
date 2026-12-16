@@ -226,3 +226,19 @@ describe("canon.components 输出 18：标注载荷里指向决策的引用", ()
         expect(ruled("d1").ok).toBe(true);
     });
 });
+
+describe("canon.revisions 输出 30：转正文并入细纲时标注按种类合并", () => {
+    test("同一种类两边都有时取新写的，别的种类两边的都留", () => {
+        const SECOND_KIND: MarkDeclaration = {...REVEAL, id: "nbook.plot.hint", label: "提示"};
+        const world = start(buildMarkRegistry([plot(REVEAL), plot(SECOND_KIND)]));
+        const outline = {source: "outline" as const, chapter: "ch1", anchor: "纲", marks: [{kind: REVEAL.id, version: 1, point: "e1", mode: "hint"}, {kind: SECOND_KIND.id, version: 1, point: "e1", mode: "hint"}]};
+        const first = ok(world.publish(request(put(change([outline])), 1), "t"));
+        const id = first.ids["tmp:c"]!;
+        const current = first.world.data.changes.get(id)!;
+        const converted = ok(first.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(current), told: [...structuredClone([...current.told]), telling([{kind: REVEAL.id, version: 1, point: "e1", mode: "explicit"}])]} as never}], 2), "t"));
+        const told = converted.world.data.changes.get(id)!.told;
+        expect(told).toHaveLength(1);
+        expect(told[0]).toMatchObject({id: current.told[0]!.id, source: "chapter", quote: "拨慢了一刻"});
+        expect(told[0]!.marks).toEqual([{kind: SECOND_KIND.id, version: 1, point: "e1", mode: "hint"}, {kind: REVEAL.id, version: 1, point: "e1", mode: "explicit"}]);
+    });
+});

@@ -676,3 +676,83 @@ describe("canon.revisions 输出 26、33：相对位置与上限", () => {
         expect(start().publish(request(puts, {baseVersion: 1}), "t2")).toEqual({ok: false, failure: {code: "too-large", objects: 2001, limit: 2000}});
     });
 });
+
+describe("canon.revisions 输出 30：讲述的写入", () => {
+    // ch2 的正文是“她花了两千买药。又花了三千五。”：下面的原句在这一章里的先后是 买药 < 三千五 之前的“她花了”……
+    const FIRST = "她花了两千买药";
+    const SECOND = "又花了三千五";
+    const MIDDLE = "两千";
+
+    const told = (id: string, source: "chapter" | "outline", extra: Record<string, unknown> = {}) => ({id, source, chapter: "ch2", ...(source === "chapter" ? {quote: FIRST} : {anchor: "测试"}), ...extra});
+    /** 一条只有正文讲述的变更（没有先后键、不写 `order`）。 */
+    function spoken(id: string, quote: string, extra: Partial<StoryChangeDraft> = {}) {
+        return {ref: {kind: "change" as const, id}, after: written(id, {kind: "unscheduled"}, [], {told: [{source: "chapter", chapter: "ch2", quote}], ...extra})};
+    }
+    const orderOf = (world: World, id: string, position = 0) => world.data.changes.get(id)!.told[position]!.order;
+
+    test("没给 order：正文讲述排在发生点在它前面的最后一条之后，没有时排最前，后面的各加一；细纲排在已有之后", () => {
+        const first = ok(start().publish(request([spoken("tmp:late", SECOND)], {baseVersion: 1}), "t2"));
+        const late = first.ids["tmp:late"]!;
+        expect(orderOf(first.world, late)).toBe(1);
+        // 发生点更靠前：排在最前，原来那条顺延成 2（不在请求里，走派生）。
+        const second = ok(first.world.publish(request([spoken("tmp:early", FIRST)], {baseVersion: 2}), "t3"));
+        const early = second.ids["tmp:early"]!;
+        expect([orderOf(second.world, early), orderOf(second.world, late)]).toEqual([1, 2]);
+        expect(second.revision.ops.map((op) => (op.kind === "chapters" ? "chapters" : `${op.kind}:${op.ref.id}`)).sort()).toEqual([`create:${early}`, `modify:${late}`].sort());
+        // 发生点在两条之间：排在前一条之后，后一条顺延。
+        const third = ok(second.world.publish(request([spoken("tmp:mid", MIDDLE)], {baseVersion: 3}), "t4"));
+        const mid = third.ids["tmp:mid"]!;
+        expect([early, mid, late].map((id) => orderOf(third.world, id))).toEqual([1, 2, 3]);
+        // 细纲讲述排在本章已有之后。
+        const outline = ok(third.world.publish(request([{ref: {kind: "change", id: "tmp:o"}, after: written("tmp:o", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "纲"}]})}], {baseVersion: 4}), "t5"));
+        expect(orderOf(outline.world, outline.ids["tmp:o"]!)).toBe(4);
+    });
+
+    test("order 超过 1 000 000：写入者给的与顺延以后的都拒收（order-out-of-range）", () => {
+        const reasons = (result: WriteResult) => (result.ok || result.failure.code !== "validation-failed" ? [] : result.failure.problems.map((problem) => [problem.code, problem.reason]));
+        expect(reasons(start().publish(request([spoken("tmp:x", FIRST, {told: [{source: "chapter", chapter: "ch2", quote: FIRST, order: 1_000_001}] as never})], {baseVersion: 1}), "t2"))).toEqual([["invalid-telling", "order-out-of-range"]]);
+        const full = ok(start().publish(request([spoken("tmp:late", SECOND, {told: [{source: "chapter", chapter: "ch2", quote: SECOND, order: 1_000_000}] as never})], {baseVersion: 1}), "t2"));
+        expect(reasons(full.world.publish(request([spoken("tmp:early", FIRST)], {baseVersion: 2}), "t3"))).toEqual([["invalid-telling", "order-out-of-range"]]);
+    });
+
+    test("来源只能从细纲转正文且同章同 id；正文讲述不换章", () => {
+        const base = ok(start().publish(request([{ref: {kind: "change", id: "tmp:c"}, after: written("tmp:c", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "纲"}, {source: "chapter", chapter: "ch2", quote: FIRST}]})}], {baseVersion: 1}), "t2"));
+        const id = base.ids["tmp:c"]!;
+        const current = base.world.data.changes.get(id)!;
+        const [outline, chapterTelling] = current.told as [(typeof current.told)[number], (typeof current.told)[number]];
+        const edit = (nextTold: unknown[]) => base.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(current), told: nextTold} as never}], {baseVersion: 2}), "t3");
+        const reasons = (result: WriteResult) => (result.ok || result.failure.code !== "validation-failed" ? ["ok"] : result.failure.problems.map((problem) => String(problem.reason)));
+        expect(reasons(edit([{...outline, source: "chapter", quote: SECOND}, chapterTelling]))).toEqual(["ok"]);
+        expect(reasons(edit([{...outline, source: "chapter", chapter: "ch3", quote: "风信子来了"}, chapterTelling]))).toEqual(["source-change"]);
+        expect(reasons(edit([outline, {...chapterTelling, source: "outline", anchor: "x"}]))).toEqual(["source-change"]);
+        expect(reasons(edit([outline, {...chapterTelling, chapter: "ch3", quote: "风信子来了"}]))).toEqual(["written-telling-moved"]);
+        // 同一章里只改 order 照常。
+        expect(reasons(edit([outline, {...chapterTelling, order: 7}]))).toEqual(["ok"]);
+    });
+
+    test("不给 id 的转正文：并入同章恰好一条原样留着的细纲讲述；几条时 telling-ambiguous；没有时新建", () => {
+        const base = ok(start().publish(request([{ref: {kind: "change", id: "tmp:c"}, after: written("tmp:c", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "纲"}]})}, {ref: {kind: "change", id: "tmp:d"}, after: written("tmp:d", {kind: "unscheduled"}, [], {told: [{source: "outline", chapter: "ch2", anchor: "甲"}, {source: "outline", chapter: "ch2", anchor: "乙"}]})}], {baseVersion: 1}), "t2"));
+        const [c, d] = [base.ids["tmp:c"]!, base.ids["tmp:d"]!];
+        const put = (id: string, extraTold: unknown) => base.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(base.world.data.changes.get(id)!), told: [...base.world.data.changes.get(id)!.told, extraTold]} as never}], {baseVersion: 2}), "t3");
+        const outlineOf = base.world.data.changes.get(c)!.told[0]!;
+        const merged = ok(put(c, {source: "chapter", chapter: "ch2", quote: FIRST}));
+        expect(merged.world.data.changes.get(c)!.told).toEqual([{id: outlineOf.id, source: "chapter", chapter: "ch2", order: outlineOf.order, quote: FIRST}]);
+        const ambiguous = put(d, {source: "chapter", chapter: "ch2", quote: FIRST});
+        expect(ambiguous.ok === false && ambiguous.failure.code === "validation-failed" && ambiguous.failure.problems.map((problem) => [problem.code, problem.detail])).toEqual([["telling-ambiguous", base.world.data.changes.get(d)!.told.map((telling) => telling.id)]]);
+        // 别的章的细纲不算候选：新建。
+        const elsewhere = ok(put(c, {source: "chapter", chapter: "ch3", quote: "风信子来了"}));
+        expect(elsewhere.world.data.changes.get(c)!.told).toHaveLength(2);
+    });
+
+    test("派生对象的版本冲突：别的修订改过同章别的拍之后，带旧 baseVersion 往章首插一条正文讲述得 version-conflict，列出被顺延的拍", () => {
+        const first = ok(start().publish(request([spoken("tmp:late", SECOND)], {baseVersion: 1}), "t2"));
+        const late = first.ids["tmp:late"]!;
+        const touched = structuredClone(first.world.data.changes.get(late)!);
+        const second = ok(first.world.publish(request([{ref: {kind: "change", id: late}, after: {...touched, text: "改过"}}], {baseVersion: 2}), "t3"));
+        const stale = second.world.publish(request([spoken("tmp:early", FIRST)], {baseVersion: 2}), "t4");
+        expect(stale.ok).toBe(false);
+        if (stale.ok || stale.failure.code !== "version-conflict") throw new Error("expected version-conflict");
+        expect(stale.failure.objects.filter((object) => object.changed).map((object) => object.ref.id)).toEqual([late]);
+        expect(stale.failure.objects.filter((object) => !object.changed)).toHaveLength(1);
+    });
+});

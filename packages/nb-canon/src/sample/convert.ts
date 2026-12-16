@@ -137,6 +137,15 @@ function anchored(telling: {source: string; chapter?: string; anchor?: string}, 
     return {...telling, ...withChapter, anchor: `sample:${telling.source}`};
 }
 
+/**
+ * 原型里讲述的先后只靠 id 判（没有“章里第几”）：正文与细纲的讲述都编成 1，同一章里按讲述 id 排，与原型一致。
+ * 不留给世界按 canon.revisions 输出 30 排：那样写完的章的正文讲述会排在同章细纲讲述之前，主序上两批的先后与原型不同。
+ */
+function numbered(telling: {source: string; chapter?: string; order?: number}): unknown {
+    if (telling.order !== undefined || telling.chapter === undefined || (telling.source !== "chapter" && telling.source !== "outline")) return telling;
+    return {...telling, order: 1};
+}
+
 /** 原型里的一处安放：前史第几条，或某一章里的章内序号；`unscheduled` 没有位置。 */
 type PrototypePlacement = {readonly kind: "prehistory"; readonly order: number} | {readonly kind: "chapter"; readonly chapter: string; readonly key: number} | {readonly kind: "unscheduled"};
 
@@ -237,7 +246,7 @@ function reshape(kind: Draft["puts"][number]["ref"]["kind"], after: Record<strin
     if (kind === "change") {
         const {kind: changeKind, links: _links, lines: _lines, at: placement, ...rest} = after as {kind: "written" | "plan"; links: unknown; lines: unknown; at: PrototypePlacement; id: string; told: Array<{source: string; chapter?: string}>};
         const chapter = placement.kind === "chapter" ? placement.chapter : undefined;
-        const told = rest.told.map((telling) => anchored(telling, chapter));
+        const told = rest.told.map((telling) => numbered(anchored(telling, chapter) as {source: string; chapter?: string; order?: number}));
         const key = layoutOf(sample).keys.get(rest.id);
         return {...rest, told, ...(changeKind === "written" ? {booked: true} : {}), ...(key === undefined ? {} : {at: key})};
     }
