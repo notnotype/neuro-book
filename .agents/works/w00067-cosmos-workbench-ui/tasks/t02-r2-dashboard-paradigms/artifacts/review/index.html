@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos 第 2 轮主看板交互原型评审 · 4 种一屏总览高扩展范式</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.kbd-pill {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-5">
+  <!-- 极简 2 行导览头（零对比表，亮点已由各原型画内标注呈现） -->
+  <header class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-color)] pb-4">
+    <div class="flex flex-col gap-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+          Cosmos · R2 主看板原型评审
+        </span>
+        <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+          零对比表 · 亮点画内直标
+        </span>
+      </div>
+      <h1 class="text-xl font-bold tracking-tight">
+        第 2 轮主看板交互原型：4 种一屏总览高扩展范式
+      </h1>
+      <p class="max-w-5xl text-xs leading-relaxed text-[var(--text-secondary)]">
+        每套原型顶栏均内置 <strong class="font-semibold text-[var(--text-main)]">「设计标注 (5)」</strong> 热点气泡开关，结构巧思与扩展设计直接标在交互稿上；也可随时使用评审板顶部「图钉批注」在任意画面落点反馈。<br>
+        4 个必试真交互：<span class="kbd-pill rounded px-1.5 py-0.5 font-medium">体验两段式开箱</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">流内 / 画布内翻卡背单词</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">Watchdog 客户群告警</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">一句话动态加板块</span>
+      </p>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+      <span id="theme-badge">纸墨 · 昼</span>
+    </div>
+  </header>
+
+  <!-- 4 方案活交互舞台 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r2a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r2a"
+          data-path="r2/cosmos-r2a-bento-stream.html"
+          data-title="R2-A · Bento 磁贴总控 + 下挂社交推荐流"
+          data-caption="R2-A 定位：顶部可重排 Bento 磁贴一屏控全局（Watchdog 告警 / 背单词安全 HTML 卡片 / 渠道状态），下方承接高密度社交推荐流。"
+        >
+          <span data-nb-icon="layout-grid"></span>R2-A · Bento 磁贴总控
+        </button>
+        <button
+          type="button"
+          id="tab-r2b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r2b"
+          data-path="r2/cosmos-r2b-bilibili-feed.html"
+          data-title="R2-B · B 站 / 杂志式多态瀑布卡片流（万物皆卡片）"
+          data-caption="R2-B 定位：万物皆卡片的 B 站 / 杂志式多态瀑布流，情报、Watchdog 告警、背单词翻卡与安全 HTML 简报按权重混排进同一信息流。"
+        >
+          <span data-nb-icon="layout-dashboard"></span>R2-B · 多态瀑布卡片流
+        </button>
+        <button
+          type="button"
+          id="tab-r2c"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r2c"
+          data-path="r2/cosmos-r2c-newspaper-desk.html"
+          data-title="R2-C · 纸墨晨报头版（头版简报 + 紧急电报 + 个人专栏）"
+          data-caption="R2-C 定位：编辑部纸墨晨报头版范式，头版主报道、紧急电报告警栏、右栏背单词与个人专栏一目了然，适合晨间 3 分钟扫完重点。"
+        >
+          <span data-nb-icon="newspaper"></span>R2-C · 纸墨晨报头版
+        </button>
+        <button
+          type="button"
+          id="tab-r2d"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r2d"
+          data-path="r2/cosmos-r2d-spatial-canvas.html"
+          data-title="R2-D · 方案 A 三栏演进（左信号流 + 中栏可重排动态模块画布）"
+          data-caption="R2-D 定位：延续 R1 拍板的方案 A 三栏骨架，左栏高频信号流 + 中栏可拖拽重排/动态加板块的个人画布 + 右栏常驻研究 Bot。"
+        >
+          <span data-nb-icon="columns-3"></span>R2-D · 方案 A 三栏演进
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)]"
+        >
+          <span data-nb-icon="expand"></span>全屏试玩当前方案
+        </button>
+        <a
+          id="link-open-active"
+          href="r2/cosmos-r2a-bento-stream.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签单开
+        </a>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-xs">
+      <p id="stage-caption" class="text-[var(--text-secondary)]">
+        R2-A 定位：顶部可重排 Bento 磁贴一屏控全局（Watchdog 告警 / 背单词安全 HTML 卡片 / 渠道状态），下方承接高密度社交推荐流。
+      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <span>直达单页：</span>
+        <a href="r2/cosmos-r2a-bento-stream.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R2-A</a>
+        <a href="r2/cosmos-r2b-bilibili-feed.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R2-B</a>
+        <a href="r2/cosmos-r2c-newspaper-desk.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R2-C</a>
+        <a href="r2/cosmos-r2d-spatial-canvas.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R2-D</a>
+      </div>
+    </div>
+
+    <div
+      id="pane-r2a"
+      data-nbdev-embed="r2/cosmos-r2a-bento-stream.html"
+      data-height="780"
+      data-title="R2-A · Bento 磁贴总控 + 下挂社交推荐流"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-r2b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r2/cosmos-r2b-bilibili-feed.html"
+      data-height="780"
+      data-title="R2-B · B 站 / 杂志式多态瀑布卡片流"
+    ></div>
+    <div
+      id="pane-r2c"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r2/cosmos-r2c-newspaper-desk.html"
+      data-height="780"
+      data-title="R2-C · 纸墨晨报头版"
+    ></div>
+    <div
+      id="pane-r2d"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r2/cosmos-r2d-spatial-canvas.html"
+      data-height="780"
+      data-title="R2-D · 方案 A 三栏演进动态模块画布"
+    ></div>
+  </div>
+
+  <!-- 4 道精简拍板题 -->
+  <div class="flex flex-col gap-6 pt-1">
+    <!-- 题 1：dashboard-paradigm（单选，必答） -->
+    <section
+      data-nbdev-question="dashboard-paradigm"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+          <h2 class="text-base font-bold">主页面（一屏总览信息流主看板）最喜欢哪种范式？</h2>
+        </div>
+        <span id="status-dashboard-paradigm" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+        <article
+          data-nbdev-option="r2a-bento"
+          data-nbdev-label="R2-A · Bento 磁贴总控 + 下挂社交推荐流"
+          data-pick-q="dashboard-paradigm"
+          data-pick-v="r2a-bento"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R2-A · Bento 磁贴总控 + 下挂社交推荐流</h3>
+            <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              上层磁贴总控全局模块，下层瀑布承接个性化推荐信息流。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r2a">切到舞台</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold">选 R2-A</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="r2b-feed"
+          data-nbdev-label="R2-B · B 站 / 杂志式多态瀑布卡片流（万物皆卡片）"
+          data-pick-q="dashboard-paradigm"
+          data-pick-v="r2b-feed"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R2-B · B 站 / 杂志式多态瀑布卡片流（万物皆卡片）</h3>
+            <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              告警、背单词、简报与情报一律做成同流多态卡片刷着看。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r2b">切到舞台</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold">选 R2-B</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="r2c-frontpage"
+          data-nbdev-label="R2-C · 纸墨晨报头版（头版简报 + 紧急电报 + 个人专栏）"
+          data-pick-q="dashboard-paradigm"
+          data-pick-v="r2c-frontpage"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R2-C · 纸墨晨报头版（头版简报 + 紧急电报 + 个人专栏）</h3>
+            <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              报纸编辑部层级分明：头条简报、急电告警与专栏各就各位。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r2c">切到舞台</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold">选 R2-C</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="r2d-canvas"
+          data-nbdev-label="R2-D · 方案 A 三栏演进（左信号流 + 中栏可重排动态模块画布）"
+          data-pick-q="dashboard-paradigm"
+          data-pick-v="r2d-canvas"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">R2-D · 方案 A 三栏演进（左信号流 + 中栏可重排动态模块画布）</h3>
+            <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              保留 R1 方案 A 三栏稳态，中栏升级为可编排高扩展画布。
+            </p>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r2d">切到舞台</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold">选 R2-D</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="mix"
+          data-nbdev-label="融合多种元素（在下方说明或直接用图钉标出）"
+          data-pick-q="dashboard-paradigm"
+          data-pick-v="mix"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">融合多种元素（在下方说明或直接用图钉标出）</h3>
+            <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              取各套最顺手的部件混搭，在 Q3 或用图钉标明组合方式。
+            </p>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold">选融合</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-dashboard-paradigm"
+          type="text"
+          placeholder="可选：补充范式偏好或希望主次怎么配比（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- 题 2：v1-scope（单选，必答，推荐 v1-full-core） -->
+    <section
+      data-nbdev-question="v1-scope"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="v1-full-core"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+            <h2 class="text-base font-bold">首个垂直闭环（v1）首发范围定到哪一步？</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐先打穿全链核心（含两段开箱 + QQ/RSS/RSSHub + 推荐流 + Watchdog 告警 + 背单词安全 HTML 板块），把 B 站 / Telegram 放 v1.1 以控住首期交付风险。
+          </p>
+        </div>
+        <span id="status-v1-scope" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <article
+          data-nbdev-option="v1-full-core"
+          data-nbdev-label="v1 打穿全链核心（两段开箱+QQ/RSS/RSSHub+推荐流+Watchdog邮件/QQ告警+背单词HTML板块；B站/TG放v1.1）"
+          data-pick-q="v1-scope"
+          data-pick-v="v1-full-core"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">v1 打穿全链核心</h3>
+            </div>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              两段开箱自动配 + QQ/RSS/RSSHub + 推荐流 + Watchdog 邮件/QQ 告警 + 背单词安全 HTML 板块；B 站 / TG 放 v1.1。
+            </p>
+          </div>
+          <div class="flex items-center justify-end" data-nbdev-skip>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选此范围</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="v1-intel-watchdog"
+          data-nbdev-label="v1 聚焦情报流 + Watchdog + QQ/邮件通知，开箱向导与背单词板块放 v1.1"
+          data-pick-q="v1-scope"
+          data-pick-v="v1-intel-watchdog"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">v1 聚焦情报流 + Watchdog + QQ/邮件通知</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              先打通情报采集、Watchdog 监听与告警通知，开箱向导与背单词安全 HTML 板块放 v1.1。
+            </p>
+          </div>
+          <div class="flex items-center justify-end" data-nbdev-skip>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选此范围</button>
+          </div>
+        </article>
+
+        <article
+          data-nbdev-option="v1-plus-bili-tg"
+          data-nbdev-label="v1 同步纳入 B 站 / Telegram 采集一起打通"
+          data-pick-q="v1-scope"
+          data-pick-v="v1-plus-bili-tg"
+          class="card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-4 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">v1 同步纳入 B 站 / Telegram 采集一起打通</h3>
+            <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+              首版直接把 B 站与 Telegram 采集适配器一并接通，全渠道同时可用。
+            </p>
+          </div>
+          <div class="flex items-center justify-end" data-nbdev-skip>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选此范围</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-v1-scope"
+          type="text"
+          placeholder="可选：补充首期必须包含或可以后置的具体渠道/能力（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- 题 3：visual-tweaks（文本，选答） -->
+    <section
+      data-nbdev-question="visual-tweaks"
+      data-nbdev-type="text"
+      class="flex flex-col gap-2.5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]" data-nbdev-skip>Q3 · 选答</span>
+          <h2 class="text-base font-bold">画面细节、想融合的元素或想增删的板块（也可直接用顶部图钉标在对应画面上）</h2>
+        </div>
+        <span id="status-visual-tweaks" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>选答 · 未填</span>
+      </div>
+
+      <div class="card-surface rounded-[var(--radius-panel)] p-3" data-nbdev-skip>
+        <textarea
+          id="text-visual-tweaks"
+          rows="3"
+          placeholder="例如：喜欢 R2-A 的顶栏磁贴 + R2-D 的右栏研究助手；Watchdog 告警希望默认置顶折叠显示；背单词卡片支持一键切发音……"
+          class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-main)] focus:border-[var(--accent-main)] focus:outline-none"
+        ></textarea>
+      </div>
+    </section>
+
+    <!-- 题 4：ready-to-code（单选，必答，推荐 go-code） -->
+    <section
+      data-nbdev-question="ready-to-code"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="go-code"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q4 · 必答</span>
+            <h2 class="text-base font-bold">本轮选定后的下一步节奏？</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐拍板方向后直接进入 Phase 1（packages/cosmos 后端底座）+ Phase 2（Vue 3 落地），在真数据跑通后微调细节。
+          </p>
+        </div>
+        <span id="status-ready-to-code" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="go-code"
+          data-nbdev-label="拍板方向，直接进入 Phase 1（packages/cosmos 后端底座）+ Phase 2（Vue 3 落地）"
+          data-pick-q="ready-to-code"
+          data-pick-v="go-code"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">拍板方向，直接进入 Phase 1 + Phase 2 编码落地</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              启动 <code class="rounded bg-[var(--bg-subtle)] px-1">packages/cosmos</code> 后端底座与 Vue 3 主看板实现。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="round-3"
+          data-nbdev-label="按我的融合想法和图钉批注，先出第 3 轮定稿原型再写代码"
+          data-pick-q="ready-to-code"
+          data-pick-v="round-3"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">按我的融合想法和图钉批注，先出第 3 轮定稿原型再写代码</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先吸收 Q3 与图钉批注合出定稿交互原型，确认后再开写代码。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-ready-to-code"
+          type="text"
+          placeholder="可选：补充排期、优先级或首期验收重点（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  const PANE_IDS = ["pane-r2a", "pane-r2b", "pane-r2c", "pane-r2d"];
+  let activePath = "r2/cosmos-r2a-bento-stream.html";
+  let activeTitle = "R2-A · Bento 磁贴总控 + 下挂社交推荐流";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const linkOpen = document.getElementById("link-open-active");
+  const stageCaption = document.getElementById("stage-caption");
+
+  function activateTab(tab) {
+    if (!tab) return;
+    tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+    const targetPane = tab.dataset.pane;
+    for (const id of PANE_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== targetPane);
+    }
+    activePath = tab.dataset.path;
+    activeTitle = tab.dataset.title;
+    if (linkOpen) linkOpen.setAttribute("href", activePath);
+    if (stageCaption && tab.dataset.caption) {
+      stageCaption.textContent = tab.dataset.caption;
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+  });
+
+  document.querySelectorAll(".preview-jump").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const targetTab = document.getElementById(btn.getAttribute("data-target-tab"));
+      if (targetTab) {
+        activateTab(targetTab);
+        targetTab.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  const SINGLE_QUESTIONS = ["dashboard-paradigm", "v1-scope", "ready-to-code"];
+  const LABEL_MAP = {
+    "r2a-bento": "R2-A · Bento 磁贴总控",
+    "r2b-feed": "R2-B · 多态瀑布卡片流",
+    "r2c-frontpage": "R2-C · 纸墨晨报头版",
+    "r2d-canvas": "R2-D · 方案 A 三栏演进",
+    "mix": "融合多种元素",
+    "v1-full-core": "v1 打穿全链核心",
+    "v1-intel-watchdog": "v1 聚焦情报流 + Watchdog",
+    "v1-plus-bili-tg": "v1 同步纳入 B 站 / TG",
+    "go-code": "直接进入 Phase 1 + Phase 2",
+    "round-3": "先出第 3 轮定稿原型",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const tweaksBox = document.getElementById("text-visual-tweaks");
+  let tweaksTimer = null;
+  function flushTweaks() {
+    if (tweaksTimer) {
+      clearTimeout(tweaksTimer);
+      tweaksTimer = null;
+    }
+    const raw = tweaksBox?.value ?? "";
+    nbdev?.draft.set("visual-tweaks", raw.trim() === "" ? null : raw);
+  }
+  tweaksBox?.addEventListener("input", () => {
+    if (tweaksTimer) clearTimeout(tweaksTimer);
+    tweaksTimer = setTimeout(flushTweaks, 250);
+  });
+  tweaksBox?.addEventListener("blur", flushTweaks);
+
+  const commentInputs = {
+    "dashboard-paradigm": document.getElementById("comment-dashboard-paradigm"),
+    "v1-scope": document.getElementById("comment-v1-scope"),
+    "ready-to-code": document.getElementById("comment-ready-to-code"),
+  };
+  for (const [q, input] of Object.entries(commentInputs)) {
+    input?.addEventListener("input", () => {
+      nbdev?.draft.comment(q, input.value);
+    });
+  }
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of SINGLE_QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+      const commentEl = commentInputs[q];
+      if (commentEl && document.activeElement !== commentEl) {
+        commentEl.value = state.comments?.[q] ?? "";
+      }
+    }
+
+    const twVal = typeof state.values?.["visual-tweaks"] === "string" ? state.values["visual-tweaks"] : "";
+    if (tweaksBox && document.activeElement !== tweaksBox && tweaksTimer === null) {
+      tweaksBox.value = twVal;
+    }
+    const twBadge = document.getElementById("status-visual-tweaks");
+    if (twBadge) {
+      twBadge.textContent = twVal.trim() !== "" ? `已填 ${twVal.trim().length} 字（侧栏提交）` : "选答 · 未填";
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,4442 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>COSMOS · 个人情报晨报（R2-C 纸墨头版原型）</title>
+<style>
+  /* ============================================================
+     COSMOS R2-C · 纸墨晨报头版 × 个人情报编辑部总览
+     100% 单文件自包含，遵循 nb-ui 纸墨色板与编辑部秩序美学
+     ============================================================ */
+  :root {
+    /* 昼 · 纸墨晨报 */
+    --paper-ground: #f3efe6;
+    --paper-sheet: #fffdf8;
+    --paper-inset: #ece6d9;
+    --paper-hover: #f7f3ea;
+    --paper-elevated: #fffefb;
+
+    --ink-primary: #1c1917;
+    --ink-secondary: #4c4640;
+    --ink-muted: #766e65;
+    --ink-faint: #9e958a;
+
+    --rule-strong: #292524;
+    --rule-medium: #bdb5a7;
+    --rule-hair: #dbd4c6;
+
+    --accent-blue: #076ce1;
+    --accent-blue-btn: #076ce1;
+    --accent-blue-hover: #0558b8;
+    --accent-blue-soft: rgba(7, 108, 225, 0.09);
+    --accent-blue-border: rgba(7, 108, 225, 0.28);
+    --toast-bg: #1c1917;
+    --toast-ink: #fffdf8;
+    --toast-border: #292524;
+
+    --alert-red: #b91c1c;
+    --alert-red-soft: rgba(185, 28, 28, 0.08);
+    --alert-red-border: rgba(185, 28, 28, 0.26);
+
+    --ok-green: #15803d;
+    --ok-green-soft: rgba(21, 128, 61, 0.09);
+
+    --warn-amber: #b45309;
+    --warn-amber-soft: rgba(180, 83, 9, 0.10);
+
+    --pin-bg: #1c1917;
+    --pin-ink: #fffdf8;
+    --pin-accent: #d97706;
+
+    --shadow-popover: 0 12px 32px rgba(28, 25, 23, 0.14), 0 2px 6px rgba(28, 25, 23, 0.08);
+    --shadow-drawer: -12px 0 36px rgba(28, 25, 23, 0.14);
+    --shadow-dialog: 0 24px 60px rgba(28, 25, 23, 0.24);
+    --backdrop: rgba(28, 25, 23, 0.42);
+
+    --font-serif: "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "STSong", "Georgia", "Times New Roman", serif;
+    --font-sans: "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+
+    --radius-control: 5px;
+    --radius-card: 3px;
+    --radius-pill: 999px;
+
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  html[data-theme="dark"] {
+    /* 夜 · 暖夜灯下报面 */
+    --paper-ground: #1d1a17;
+    --paper-sheet: #282420;
+    --paper-inset: #211d19;
+    --paper-hover: #302b26;
+    --paper-elevated: #2e2924;
+
+    --ink-primary: #f3efe6;
+    --ink-secondary: #cbc2b5;
+    --ink-muted: #9b9184;
+    --ink-faint: #756c61;
+
+    --rule-strong: #6b6157;
+    --rule-medium: #4d453d;
+    --rule-hair: #3b352f;
+
+    --accent-blue: #60a5fa;
+    --accent-blue-btn: #2563eb;
+    --accent-blue-hover: #3b82f6;
+    --accent-blue-soft: rgba(96, 165, 250, 0.14);
+    --accent-blue-border: rgba(96, 165, 250, 0.34);
+    --toast-bg: #36302a;
+    --toast-ink: #f3efe6;
+    --toast-border: #5c5349;
+
+    --alert-red: #f87171;
+    --alert-red-soft: rgba(248, 113, 113, 0.14);
+    --alert-red-border: rgba(248, 113, 113, 0.34);
+
+    --ok-green: #4ade80;
+    --ok-green-soft: rgba(74, 222, 128, 0.13);
+
+    --warn-amber: #fbbf24;
+    --warn-amber-soft: rgba(251, 191, 36, 0.14);
+
+    --pin-bg: #f3efe6;
+    --pin-ink: #1c1917;
+    --pin-accent: #f59e0b;
+
+    --shadow-popover: 0 14px 36px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.32);
+    --shadow-drawer: -14px 0 40px rgba(0, 0, 0, 0.5);
+    --shadow-dialog: 0 28px 72px rgba(0, 0, 0, 0.62);
+    --backdrop: rgba(10, 9, 8, 0.66);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--paper-ground);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* 适配 nbdev 内嵌展示模式 */
+  html[data-nbdev-embed] .page-shell {
+    padding-top: 10px;
+    padding-bottom: 24px;
+  }
+
+  button, input, textarea, select {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+  }
+
+  button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+    outline: 2px solid var(--accent-blue);
+    outline-offset: 2px;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .serif {
+    font-family: var(--font-serif);
+  }
+
+  /* ============================================================
+     页面外壳与常驻右侧 Bot 协同布局
+     ============================================================ */
+  .app-frame {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+    position: relative;
+  }
+
+  .page-shell {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 16px 24px 56px;
+    transition: padding-right 240ms var(--ease-out);
+  }
+
+  .newspaper-sheet {
+    max-width: 1360px;
+    margin: 0 auto;
+    background: var(--paper-sheet);
+    border: 1px solid var(--rule-hair);
+    box-shadow: 0 1px 3px rgba(28, 25, 23, 0.04);
+    padding: 20px 28px 34px;
+    position: relative;
+  }
+
+  /* 当右侧研究 Bot 开启“常驻分栏”时 */
+  .app-frame.bot-docked .page-shell {
+    padding-right: 16px;
+  }
+
+  /* ============================================================
+     报眉 Masthead（双层经典编辑部报头）
+     ============================================================ */
+  .masthead {
+    border-bottom: 3px double var(--rule-strong);
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+    position: relative;
+  }
+
+  .masthead-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--rule-hair);
+    flex-wrap: wrap;
+  }
+
+  .brand-lockup {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .brand-name {
+    font-family: var(--font-serif);
+    font-size: 27px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    line-height: 1.1;
+    color: var(--ink-primary);
+  }
+
+  .brand-divider {
+    color: var(--rule-medium);
+    font-weight: 400;
+  }
+
+  .brand-subtitle {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    letter-spacing: 0.04em;
+  }
+
+  .edition-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    margin-left: 4px;
+  }
+
+  .edition-pill {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 1px 7px;
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-inset);
+    color: var(--ink-secondary);
+    border-radius: 2px;
+  }
+
+  .masthead-status {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    flex-wrap: wrap;
+  }
+
+  .status-cluster {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 10px;
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+    border-radius: var(--radius-pill);
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ok-green);
+    flex-shrink: 0;
+  }
+
+  .masthead-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 10px;
+    flex-wrap: wrap;
+  }
+
+  .search-box {
+    position: relative;
+    flex: 1 1 240px;
+    max-width: 360px;
+    min-width: 200px;
+  }
+
+  .search-box svg {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 14px;
+    color: var(--ink-muted);
+    pointer-events: none;
+  }
+
+  .search-input {
+    width: 100%;
+    height: 32px;
+    padding: 0 30px 0 32px;
+    border: 1px solid var(--rule-medium);
+    border-radius: var(--radius-control);
+    background: var(--paper-sheet);
+    font-size: 13px;
+    color: var(--ink-primary);
+    transition: border-color 140ms ease, background 140ms ease;
+  }
+
+  .search-input::placeholder {
+    color: var(--ink-faint);
+  }
+
+  .search-input:focus {
+    border-color: var(--accent-blue);
+    outline: none;
+  }
+
+  .search-clear {
+    position: absolute;
+    right: 6px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-muted);
+    font-size: 14px;
+  }
+
+  .search-clear.visible {
+    display: inline-flex;
+  }
+
+  .toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* 统一按钮刻度（遵循 nb-ui 克制纸墨控件） */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 11px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--rule-medium);
+    background: var(--paper-sheet);
+    color: var(--ink-primary);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    transition: background 120ms ease, border-color 120ms ease, color 120ms ease;
+  }
+
+  .btn:hover {
+    background: var(--paper-hover);
+    border-color: var(--rule-strong);
+  }
+
+  .btn-sm {
+    height: 27px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+
+  .btn-primary {
+    background: var(--accent-blue-btn);
+    border-color: var(--accent-blue-btn);
+    color: #ffffff;
+  }
+
+  .btn-primary:hover {
+    background: var(--accent-blue-hover);
+    border-color: var(--accent-blue-hover);
+    color: #ffffff;
+  }
+
+  .btn-ink {
+    background: var(--ink-primary);
+    border-color: var(--ink-primary);
+    color: var(--paper-sheet);
+  }
+
+  .btn-ink:hover {
+    opacity: 0.9;
+  }
+
+  .btn-pin-toggle.active {
+    background: var(--pin-accent);
+    border-color: var(--pin-accent);
+    color: #ffffff;
+  }
+
+  .btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+  }
+
+  .btn-ghost:hover {
+    background: var(--paper-inset);
+    border-color: transparent;
+    color: var(--ink-primary);
+  }
+
+  .btn-icon {
+    width: 32px;
+    padding: 0;
+  }
+
+  .btn svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+  }
+
+  /* ============================================================
+     版面章节头
+     ============================================================ */
+  .edition-section {
+    position: relative;
+    margin-bottom: 26px;
+  }
+
+  .edition-section:last-child {
+    margin-bottom: 0;
+  }
+
+  .section-bar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 7px;
+    margin-bottom: 14px;
+    border-bottom: 1.5px solid var(--rule-strong);
+    flex-wrap: wrap;
+  }
+
+  .section-title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .section-num {
+    font-family: var(--font-serif);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--alert-red);
+    letter-spacing: 0.04em;
+  }
+
+  .section-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .section-desc {
+    font-size: 12.5px;
+    color: var(--ink-muted);
+  }
+
+  /* ============================================================
+     第一版：64% 头条安全 HTML 简报 + 36% Watchdog 紧急电报
+     ============================================================ */
+  .frontpage-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.78fr) minmax(300px, 1fr);
+    gap: 0;
+    border-bottom: 1px solid var(--rule-hair);
+    padding-bottom: 22px;
+  }
+
+  .lead-column {
+    padding-right: 24px;
+    border-right: 1px solid var(--rule-hair);
+    min-width: 0;
+    position: relative;
+  }
+
+  .wire-column {
+    padding-left: 22px;
+    min-width: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* 安全 HTML 简报头 */
+  .lead-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .tag-strip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 2px;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+
+  .badge-sandbox {
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+    border-color: var(--accent-blue-border);
+  }
+
+  .badge-neutral {
+    background: var(--paper-inset);
+    color: var(--ink-secondary);
+    border-color: var(--rule-hair);
+  }
+
+  .badge-urgent {
+    background: var(--alert-red-soft);
+    color: var(--alert-red);
+    border-color: var(--alert-red-border);
+  }
+
+  .badge-ok {
+    background: var(--ok-green-soft);
+    color: var(--ok-green);
+    border-color: rgba(21, 128, 61, 0.24);
+  }
+
+  .badge-warn {
+    background: var(--warn-amber-soft);
+    color: var(--warn-amber);
+    border-color: rgba(180, 83, 9, 0.26);
+  }
+
+  .lead-headline {
+    margin: 0 0 8px;
+    font-family: var(--font-serif);
+    font-size: 27px;
+    font-weight: 700;
+    line-height: 1.28;
+    color: var(--ink-primary);
+    letter-spacing: -0.01em;
+  }
+
+  .lead-deck {
+    margin: 0 0 14px;
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--ink-secondary);
+  }
+
+  /* 3 个头版硬指标条 */
+  .lead-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .lead-kpi {
+    padding: 9px 12px;
+    background: var(--paper-ground);
+    border: 1px solid var(--rule-hair);
+    border-left: 3px solid var(--rule-strong);
+  }
+
+  .lead-kpi.kpi-alert {
+    border-left-color: var(--alert-red);
+  }
+
+  .lead-kpi.kpi-blue {
+    border-left-color: var(--accent-blue);
+  }
+
+  .kpi-label {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin-bottom: 2px;
+  }
+
+  .kpi-val {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    line-height: 1.25;
+  }
+
+  .kpi-delta {
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    margin-top: 2px;
+  }
+
+  .delta-up-bad { color: var(--alert-red); font-weight: 600; }
+  .delta-ok { color: var(--ok-green); font-weight: 600; }
+  .delta-blue { color: var(--accent-blue); font-weight: 600; }
+
+  /* 头版安全 HTML 沙箱容器 */
+  .brief-sandbox {
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-elevated);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+
+  .brief-tabs-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-bottom: 1px solid var(--rule-hair);
+    padding-bottom: 9px;
+    margin-bottom: 12px;
+    flex-wrap: wrap;
+  }
+
+  .brief-tabs {
+    display: inline-flex;
+    gap: 4px;
+    background: var(--paper-inset);
+    padding: 3px;
+    border-radius: var(--radius-control);
+  }
+
+  .brief-tab {
+    padding: 4px 12px;
+    border-radius: 3px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    transition: background 120ms ease, color 120ms ease;
+  }
+
+  .brief-tab:hover {
+    color: var(--ink-primary);
+  }
+
+  .brief-tab.active {
+    background: var(--paper-sheet);
+    color: var(--accent-blue);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08);
+  }
+
+  .brief-content-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(240px, 1fr);
+    gap: 16px;
+    align-items: start;
+  }
+
+  .brief-points {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .brief-points li {
+    position: relative;
+    padding-left: 14px;
+    font-size: 13.5px;
+    line-height: 1.62;
+    color: var(--ink-primary);
+  }
+
+  .brief-points li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 9px;
+    width: 5px;
+    height: 5px;
+    background: var(--accent-blue);
+    border-radius: 1px;
+  }
+
+  .brief-points strong {
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .chart-frame {
+    background: var(--paper-ground);
+    border: 1px solid var(--rule-hair);
+    padding: 10px 12px 8px;
+  }
+
+  .chart-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .chart-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .chart-legend {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .legend-swatch {
+    width: 9px;
+    height: 3px;
+    display: inline-block;
+    border-radius: 1px;
+  }
+
+  .chart-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .chart-caption {
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-top: 4px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  /* 宿主 Evidence 溯源栏 */
+  .evidence-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding-top: 2px;
+  }
+
+  .evidence-pills {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .evidence-label {
+    font-size: 12px;
+    color: var(--ink-muted);
+    font-weight: 500;
+  }
+
+  .evidence-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 9px;
+    border: 1px solid var(--accent-blue-border);
+    background: var(--accent-blue-soft);
+    color: var(--accent-blue);
+    border-radius: 3px;
+    font-size: 12px;
+    font-weight: 500;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+
+  .evidence-btn:hover {
+    background: var(--accent-blue);
+    color: #ffffff;
+    border-color: var(--accent-blue);
+  }
+
+  .evidence-code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  /* ============================================================
+     右栏：Watchdog 紧急电报（Wire Alerts）
+     ============================================================ */
+  .wire-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 9px;
+    margin-bottom: 10px;
+    border-bottom: 2px solid var(--alert-red);
+  }
+
+  .wire-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .wire-beacon {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--alert-red);
+    box-shadow: 0 0 0 3px var(--alert-red-soft);
+  }
+
+  .wire-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .wire-count {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--alert-red);
+  }
+
+  .wire-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+
+  .wire-card {
+    border: 1px solid var(--rule-hair);
+    border-left: 3px solid var(--alert-red);
+    background: var(--paper-elevated);
+    padding: 11px 12px;
+    transition: border-color 160ms ease, opacity 160ms ease;
+  }
+
+  .wire-card.priority-p1 {
+    border-left-color: var(--warn-amber);
+  }
+
+  .wire-card.resolved {
+    border-left-color: var(--ok-green);
+    background: var(--paper-ground);
+    opacity: 0.78;
+  }
+
+  .wire-card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 5px;
+    flex-wrap: wrap;
+  }
+
+  .wire-source {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .wire-time {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+  }
+
+  .wire-summary {
+    margin: 0 0 7px;
+    font-size: 13px;
+    line-height: 1.52;
+    color: var(--ink-primary);
+  }
+
+  .wire-badges {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .wire-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .wire-draft {
+    margin-top: 9px;
+    padding: 9px 10px;
+    background: var(--paper-ground);
+    border: 1px dashed var(--rule-medium);
+    display: none;
+  }
+
+  .wire-draft.open {
+    display: block;
+  }
+
+  .wire-draft-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    margin-bottom: 5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .wire-draft textarea {
+    width: 100%;
+    min-height: 62px;
+    resize: vertical;
+    padding: 6px 8px;
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-sheet);
+    border-radius: 3px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--ink-primary);
+  }
+
+  .wire-draft-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  /* ============================================================
+     第二版：每日个人专栏（可扩展安全 HTML 微应用插槽）
+     ============================================================ */
+  .columns-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .column-slot {
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-elevated);
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    min-width: 0;
+  }
+
+  .column-slot.is-custom {
+    border-top: 2.5px solid var(--accent-blue);
+  }
+
+  .column-slot.is-add-slot {
+    background: var(--paper-ground);
+    border-style: dashed;
+    border-color: var(--rule-medium);
+  }
+
+  .slot-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid var(--rule-hair);
+  }
+
+  .slot-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    line-height: 1.3;
+  }
+
+  .slot-meta {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+
+  /* 专栏 ①：背单词翻卡 */
+  .vocab-progress-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--ink-secondary);
+    margin-bottom: 6px;
+  }
+
+  .progress-track {
+    height: 5px;
+    background: var(--paper-inset);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 11px;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--accent-blue);
+    transition: width 240ms var(--ease-out);
+  }
+
+  .flashcard {
+    border: 1px solid var(--rule-medium);
+    background: var(--paper-sheet);
+    padding: 13px 14px;
+    min-height: 132px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    margin-bottom: 10px;
+    transition: border-color 140ms ease, background 140ms ease;
+    text-align: left;
+    width: 100%;
+  }
+
+  .flashcard:hover {
+    border-color: var(--accent-blue);
+    background: var(--paper-hover);
+  }
+
+  .flashcard-side-tag {
+    position: absolute;
+    top: 7px;
+    right: 9px;
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    background: var(--paper-inset);
+    padding: 1px 6px;
+    border-radius: 2px;
+  }
+
+  .vocab-word {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--ink-primary);
+    line-height: 1.2;
+    margin-bottom: 3px;
+  }
+
+  .vocab-phonetic {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-bottom: 8px;
+  }
+
+  .vocab-example {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    line-height: 1.5;
+    margin: 0;
+  }
+
+  .vocab-meaning {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent-blue);
+    margin-bottom: 6px;
+  }
+
+  .vocab-note {
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    line-height: 1.52;
+    margin: 0;
+  }
+
+  .vocab-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-top: auto;
+  }
+
+  .vocab-btn {
+    height: 30px;
+    border-radius: var(--radius-control);
+    border: 1px solid var(--rule-medium);
+    font-size: 12.5px;
+    font-weight: 500;
+    background: var(--paper-sheet);
+    transition: all 120ms ease;
+  }
+
+  .vocab-btn.forgot:hover {
+    border-color: var(--alert-red);
+    background: var(--alert-red-soft);
+    color: var(--alert-red);
+  }
+
+  .vocab-btn.fuzzy:hover {
+    border-color: var(--warn-amber);
+    background: var(--warn-amber-soft);
+    color: var(--warn-amber);
+  }
+
+  .vocab-btn.known:hover {
+    border-color: var(--ok-green);
+    background: var(--ok-green-soft);
+    color: var(--ok-green);
+  }
+
+  .slot-sync-foot {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  /* 专栏 ②：行业关键指标速览 */
+  .metric-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    flex: 1;
+  }
+
+  .metric-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 10px;
+    background: var(--paper-ground);
+    border: 1px solid var(--rule-hair);
+  }
+
+  .metric-info {
+    min-width: 0;
+  }
+
+  .metric-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .metric-sub {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+  }
+
+  .metric-right {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex-shrink: 0;
+  }
+
+  .metric-val-group {
+    text-align: right;
+  }
+
+  .metric-num {
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .metric-change {
+    font-family: var(--font-mono);
+    font-size: 11px;
+  }
+
+  .sparkline {
+    width: 54px;
+    height: 22px;
+    display: block;
+  }
+
+  /* 专栏 ③：新增个人专栏插槽 */
+  .preset-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+
+  .preset-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-sheet);
+    border-radius: var(--radius-control);
+    text-align: left;
+    transition: border-color 120ms ease, background 120ms ease;
+  }
+
+  .preset-chip:hover {
+    border-color: var(--accent-blue);
+    background: var(--accent-blue-soft);
+  }
+
+  .preset-chip.installed {
+    opacity: 0.62;
+    border-style: dashed;
+  }
+
+  .preset-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .preset-sub {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+  }
+
+  .custom-column-form {
+    display: flex;
+    gap: 6px;
+    margin-top: auto;
+  }
+
+  .custom-column-input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 9px;
+    border: 1px solid var(--rule-medium);
+    border-radius: var(--radius-control);
+    background: var(--paper-sheet);
+    font-size: 12.5px;
+  }
+
+  .custom-column-input:focus {
+    border-color: var(--accent-blue);
+    outline: none;
+  }
+
+  /* ============================================================
+     第三版：为你精选跨源信息流（编辑部两栏排布）
+     ============================================================ */
+  .feed-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+
+  .filter-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .filter-pill {
+    padding: 4px 11px;
+    border: 1px solid var(--rule-hair);
+    border-radius: var(--radius-pill);
+    font-size: 12.5px;
+    color: var(--ink-secondary);
+    background: var(--paper-ground);
+    transition: all 120ms ease;
+  }
+
+  .filter-pill:hover {
+    border-color: var(--rule-strong);
+    color: var(--ink-primary);
+  }
+
+  .filter-pill.active {
+    background: var(--ink-primary);
+    border-color: var(--ink-primary);
+    color: var(--paper-sheet);
+    font-weight: 500;
+  }
+
+  .read-legend {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .read-dot-demo {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .feed-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    border-top: 1px solid var(--rule-hair);
+    border-left: 1px solid var(--rule-hair);
+  }
+
+  .feed-item {
+    border-right: 1px solid var(--rule-hair);
+    border-bottom: 1px solid var(--rule-hair);
+    padding: 15px 18px;
+    background: var(--paper-sheet);
+    display: flex;
+    flex-direction: column;
+    transition: background 120ms ease;
+    position: relative;
+  }
+
+  .feed-item:hover {
+    background: var(--paper-hover);
+  }
+
+  .feed-item.state-read {
+    opacity: 0.72;
+  }
+
+  .feed-item.feedback-less {
+    opacity: 0.56;
+  }
+
+  .feed-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+
+  .feed-source-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  /* 三态已读圆点 */
+  .tri-dot-btn {
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .tri-dot-btn:hover {
+    background: var(--paper-inset);
+  }
+
+  .tri-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid var(--accent-blue);
+    display: inline-block;
+    position: relative;
+  }
+
+  .tri-dot.unread {
+    background: var(--accent-blue);
+  }
+
+  .tri-dot.skimmed {
+    background: linear-gradient(90deg, var(--accent-blue) 50%, transparent 50%);
+  }
+
+  .tri-dot.read {
+    border-color: var(--ink-faint);
+    background: transparent;
+  }
+
+  .feed-source-text {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .feed-time {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+
+  .feed-title {
+    margin: 0 0 6px;
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 700;
+    line-height: 1.38;
+    color: var(--ink-primary);
+    cursor: pointer;
+  }
+
+  .feed-title:hover {
+    color: var(--accent-blue);
+  }
+
+  .feed-summary {
+    margin: 0 0 9px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-secondary);
+  }
+
+  .feed-reason {
+    font-size: 12px;
+    color: var(--ink-secondary);
+    background: var(--paper-ground);
+    border-left: 2px solid var(--accent-blue);
+    padding: 5px 9px;
+    margin-bottom: 11px;
+  }
+
+  .feed-reason code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent-blue);
+  }
+
+  .feed-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+    flex-wrap: wrap;
+  }
+
+  .feedback-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .fb-btn {
+    padding: 3px 8px;
+    border-radius: 3px;
+    border: 1px solid var(--rule-hair);
+    font-size: 12px;
+    color: var(--ink-secondary);
+    background: var(--paper-sheet);
+    transition: all 120ms ease;
+  }
+
+  .fb-btn:hover {
+    border-color: var(--rule-strong);
+    color: var(--ink-primary);
+  }
+
+  .fb-btn.active-more {
+    background: var(--ok-green-soft);
+    border-color: var(--ok-green);
+    color: var(--ok-green);
+    font-weight: 600;
+  }
+
+  .fb-btn.active-less {
+    background: var(--alert-red-soft);
+    border-color: var(--alert-red);
+    color: var(--alert-red);
+    font-weight: 600;
+  }
+
+  .feed-right-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .empty-feed {
+    grid-column: 1 / -1;
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--ink-muted);
+    background: var(--paper-ground);
+  }
+
+  /* ============================================================
+     设计标注气泡系统（Callout Pins 导览开关）
+     采用各版块标题行内的零重叠内联锚点，在任何视口均不遮挡控件
+     ============================================================ */
+  .pin-anchor {
+    display: none;
+    align-items: center;
+    flex-shrink: 0;
+    z-index: 40;
+  }
+
+  body.pins-on .pin-anchor {
+    display: inline-flex;
+  }
+
+  .pin-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 9px 2px 3px;
+    border-radius: var(--radius-pill);
+    background: var(--pin-accent);
+    color: #ffffff;
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    box-shadow: 0 3px 10px rgba(217, 119, 6, 0.32);
+    transition: transform 140ms ease, background 140ms ease;
+    white-space: nowrap;
+  }
+
+  .pin-badge:hover {
+    transform: translateY(-1px);
+    background: #b45309;
+  }
+
+  .pin-badge.active {
+    background: var(--accent-blue-btn);
+    box-shadow: 0 4px 14px rgba(7, 108, 225, 0.38);
+  }
+
+  .pin-num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #ffffff;
+    color: var(--pin-accent);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pin-badge.active .pin-num {
+    color: var(--accent-blue-btn);
+  }
+
+  .pin-target-highlight {
+    outline: 2px solid var(--accent-blue) !important;
+    outline-offset: 6px;
+    border-radius: 2px;
+  }
+
+  /* 活动标注浮窗（底部居中停靠的精致编辑部导览卡，不遮挡头版阅读） */
+  .pin-tour-card {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    width: min(640px, calc(100vw - 32px));
+    background: var(--paper-sheet);
+    border: 1.5px solid var(--accent-blue);
+    box-shadow: var(--shadow-popover);
+    padding: 14px 18px;
+    z-index: 65;
+    display: none;
+  }
+
+  body.pins-on .pin-tour-card {
+    display: block;
+  }
+
+  .pin-tour-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  .pin-tour-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent-blue);
+  }
+
+  .pin-tour-title {
+    margin: 0 0 5px;
+    font-family: var(--font-serif);
+    font-size: 16.5px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .pin-tour-body {
+    margin: 0 0 11px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink-secondary);
+  }
+
+  .pin-tour-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .pin-step-dots {
+    display: inline-flex;
+    gap: 5px;
+  }
+
+  .pin-step-btn {
+    width: 26px;
+    height: 24px;
+    border-radius: 3px;
+    border: 1px solid var(--rule-medium);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    background: var(--paper-ground);
+  }
+
+  .pin-step-btn.active {
+    background: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: #ffffff;
+  }
+
+  /* ============================================================
+     右侧研究 Bot & memory/ 抽屉（支持滑出与常驻分栏）
+     ============================================================ */
+  .side-drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(440px, 94vw);
+    background: var(--paper-sheet);
+    border-left: 1.5px solid var(--rule-strong);
+    box-shadow: var(--shadow-drawer);
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    transform: translateX(105%);
+    transition: transform 240ms var(--ease-out);
+  }
+
+  .side-drawer.open {
+    transform: translateX(0);
+  }
+
+  .app-frame.bot-docked .bot-drawer.open {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    width: 400px;
+    flex: 0 0 400px;
+    box-shadow: none;
+    transform: none;
+    z-index: 30;
+  }
+
+  .drawer-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 13px 16px;
+    border-bottom: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+  }
+
+  .drawer-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .drawer-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+    padding: 0 16px;
+    gap: 16px;
+  }
+
+  .drawer-tab {
+    padding: 9px 2px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-muted);
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+
+  .drawer-tab.active {
+    color: var(--accent-blue);
+    border-bottom-color: var(--accent-blue);
+  }
+
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Bot 消息与 Tool Trace */
+  .chat-msg {
+    border: 1px solid var(--rule-hair);
+    padding: 10px 12px;
+    background: var(--paper-elevated);
+    font-size: 13px;
+    line-height: 1.58;
+  }
+
+  .chat-msg.user {
+    background: var(--accent-blue-soft);
+    border-color: var(--accent-blue-border);
+    margin-left: 24px;
+  }
+
+  .chat-role {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    margin-bottom: 4px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .trace-box {
+    margin: 7px 0 8px;
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+    border-radius: 3px;
+    font-size: 11.5px;
+  }
+
+  .trace-box summary {
+    padding: 5px 9px;
+    cursor: pointer;
+    font-family: var(--font-mono);
+    color: var(--ink-secondary);
+    font-weight: 600;
+  }
+
+  .trace-steps {
+    padding: 6px 9px 8px;
+    border-top: 1px solid var(--rule-hair);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-secondary);
+  }
+
+  .trace-step {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .trace-step > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .trace-ok {
+    color: var(--ok-green);
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .bot-quick-prompts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 16px;
+    border-top: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+  }
+
+  .quick-chip {
+    padding: 3px 8px;
+    border: 1px solid var(--rule-medium);
+    border-radius: var(--radius-pill);
+    font-size: 11.5px;
+    color: var(--ink-secondary);
+    background: var(--paper-sheet);
+  }
+
+  .quick-chip:hover {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+  }
+
+  .drawer-composer {
+    display: flex;
+    gap: 7px;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--rule-hair);
+    background: var(--paper-sheet);
+  }
+
+  .drawer-composer input {
+    flex: 1;
+    height: 34px;
+    padding: 0 10px;
+    border: 1px solid var(--rule-medium);
+    border-radius: var(--radius-control);
+    background: var(--paper-ground);
+    font-size: 13px;
+  }
+
+  /* memory/ 目录树与编辑器 */
+  .memory-tree {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--rule-hair);
+  }
+
+  .mem-file-btn {
+    padding: 4px 9px;
+    border: 1px solid var(--rule-hair);
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: var(--paper-ground);
+    color: var(--ink-secondary);
+  }
+
+  .mem-file-btn.active {
+    background: var(--accent-blue-soft);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+    font-weight: 600;
+  }
+
+  .mem-editor-wrap {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    gap: 8px;
+  }
+
+  .mem-editor {
+    width: 100%;
+    min-height: 310px;
+    flex: 1;
+    padding: 10px 12px;
+    border: 1px solid var(--rule-medium);
+    border-radius: 3px;
+    background: var(--paper-ground);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--ink-primary);
+    resize: vertical;
+  }
+
+  /* 精读抽屉 */
+  .reading-drawer {
+    width: min(540px, 95vw);
+    z-index: 85;
+  }
+
+  .reading-article-title {
+    margin: 0 0 8px;
+    font-family: var(--font-serif);
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--ink-primary);
+  }
+
+  .reading-quote {
+    margin: 10px 0;
+    padding: 10px 14px;
+    border-left: 3px solid var(--accent-blue);
+    background: var(--paper-ground);
+    font-size: 13px;
+    color: var(--ink-secondary);
+    line-height: 1.65;
+  }
+
+  .reading-body p {
+    margin: 0 0 11px;
+    font-size: 14px;
+    line-height: 1.75;
+    color: var(--ink-primary);
+  }
+
+  /* ============================================================
+     模态弹窗：两段式极速开箱 & 渠道与通知配置
+     ============================================================ */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--backdrop);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal-card {
+    width: min(740px, 100%);
+    max-height: min(88vh, 780px);
+    background: var(--paper-sheet);
+    border: 1.5px solid var(--rule-strong);
+    box-shadow: var(--shadow-dialog);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .modal-head {
+    padding: 15px 20px;
+    border-bottom: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .modal-title {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .modal-sub {
+    font-size: 12.5px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+
+  .modal-body {
+    padding: 18px 20px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  .modal-foot {
+    padding: 12px 20px;
+    border-top: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  /* 两段开箱步骤条 */
+  .phase-banner {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .phase-pill {
+    padding: 9px 12px;
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+    font-size: 12.5px;
+  }
+
+  .phase-pill.active {
+    border-color: var(--accent-blue);
+    background: var(--accent-blue-soft);
+  }
+
+  .phase-pill-title {
+    font-weight: 700;
+    color: var(--ink-primary);
+    margin-bottom: 2px;
+  }
+
+  .phase-pill-desc {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+  }
+
+  .step-indicator {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .step-chip {
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--rule-hair);
+    color: var(--ink-muted);
+    background: var(--paper-ground);
+  }
+
+  .step-chip.active {
+    background: var(--ink-primary);
+    border-color: var(--ink-primary);
+    color: var(--paper-sheet);
+    font-weight: 600;
+  }
+
+  .step-chip.done {
+    border-color: var(--ok-green);
+    color: var(--ok-green);
+    background: var(--ok-green-soft);
+  }
+
+  .choice-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    margin-top: 10px;
+  }
+
+  .choice-card {
+    border: 1px solid var(--rule-medium);
+    background: var(--paper-sheet);
+    padding: 10px 12px;
+    text-align: left;
+    border-radius: var(--radius-control);
+    transition: all 120ms ease;
+  }
+
+  .choice-card:hover {
+    border-color: var(--accent-blue);
+  }
+
+  .choice-card.selected {
+    border-color: var(--accent-blue);
+    background: var(--accent-blue-soft);
+  }
+
+  .choice-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    margin-bottom: 2px;
+  }
+
+  .choice-desc {
+    font-size: 12px;
+    color: var(--ink-muted);
+  }
+
+  .field-group {
+    margin-bottom: 12px;
+  }
+
+  .field-label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    margin-bottom: 5px;
+  }
+
+  .field-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 11px;
+    border: 1px solid var(--rule-medium);
+    border-radius: var(--radius-control);
+    background: var(--paper-ground);
+    font-size: 13px;
+  }
+
+  .secret-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid rgba(21, 128, 61, 0.34);
+    background: var(--ok-green-soft);
+    border-radius: var(--radius-control);
+    font-size: 12px;
+    color: var(--ink-primary);
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+
+  .plan-preview {
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+    padding: 12px 14px;
+    margin: 10px 0 12px;
+    font-size: 12.5px;
+  }
+
+  .plan-preview ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+  }
+
+  .plan-preview li {
+    margin-bottom: 4px;
+  }
+
+  /* 渠道与通知配置卡片 */
+  .config-section {
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-elevated);
+    padding: 13px 15px;
+    margin-bottom: 12px;
+  }
+
+  .config-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+
+  .config-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .probe-output {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--rule-hair);
+    background: var(--paper-ground);
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--ink-secondary);
+    white-space: pre-wrap;
+  }
+
+  /* Toast 提示（左下单条常驻，绝不遮挡右侧抽屉按钮） */
+  .toast-stack {
+    position: fixed;
+    left: 22px;
+    bottom: 20px;
+    z-index: 120;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .toast {
+    background: var(--toast-bg);
+    color: var(--toast-ink);
+    border: 1px solid var(--toast-border);
+    padding: 8px 13px;
+    border-radius: var(--radius-control);
+    font-size: 12.5px;
+    box-shadow: var(--shadow-popover);
+    max-width: 380px;
+    animation: toastIn 180ms var(--ease-out);
+  }
+
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ============================================================
+     响应式适配：1180px 窄桌面与平板/移动端
+     ============================================================ */
+  @media (max-width: 1240px) {
+    .page-shell {
+      padding: 12px 14px 48px;
+    }
+    .newspaper-sheet {
+      padding: 16px 20px 28px;
+    }
+    .lead-headline {
+      font-size: 22px;
+    }
+    .lead-column {
+      padding-right: 18px;
+    }
+    .wire-column {
+      padding-left: 16px;
+    }
+    .brief-content-grid {
+      grid-template-columns: minmax(0, 1.05fr) minmax(240px, 1fr);
+      gap: 12px;
+    }
+    .columns-grid {
+      gap: 12px;
+    }
+  }
+
+  @media (max-width: 1080px) {
+    .brief-content-grid {
+      grid-template-columns: 1fr;
+    }
+    .chart-svg {
+      max-height: 175px;
+    }
+  }
+
+  @media (max-width: 980px) {
+    .frontpage-grid {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    .lead-column {
+      padding-right: 0;
+      border-right: none;
+      border-bottom: 1px solid var(--rule-hair);
+      padding-bottom: 18px;
+    }
+    .wire-column {
+      padding-left: 0;
+    }
+    .columns-grid {
+      grid-template-columns: 1fr;
+    }
+    .feed-grid {
+      grid-template-columns: 1fr;
+    }
+    .choice-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-frame" id="appFrame">
+  <main class="page-shell">
+    <div class="newspaper-sheet" id="newspaperSheet">
+
+      <!-- ======================================================
+           报眉 Masthead
+           ====================================================== -->
+      <header class="masthead" id="sec-masthead">
+        <div class="masthead-top">
+          <div class="brand-lockup">
+            <span class="brand-name">COSMOS</span>
+            <span class="brand-divider">·</span>
+            <span class="brand-subtitle">个人情报晨报</span>
+            <span class="edition-meta">
+              <span>2026年12月16日 星期三</span>
+              <span class="edition-pill">第 042 期 · 早间版</span>
+            </span>
+            <span class="pin-anchor" id="pin-1">
+              <button type="button" class="pin-badge" data-pin="1" aria-label="设计标注 1：零 Tab 一页编辑部总览">
+                <span class="pin-num">1</span>
+                <span>零 Tab 一页报面</span>
+              </button>
+            </span>
+          </div>
+
+          <div class="masthead-status">
+            <span class="status-cluster" id="mastheadSyncStatus" title="实时采集与通道健康状态">
+              <span class="live-dot"></span>
+              <span>LLBot 在线 · 4 源已同步 · 邮件通知就绪</span>
+            </span>
+            <button type="button" class="btn btn-icon" id="themeToggleBtn" title="切换昼/夜纸墨主题" aria-label="切换昼夜主题">
+              <svg id="themeIconMoon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+              <svg id="themeIconSun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+            </button>
+            <button type="button" class="btn btn-ink" id="openBotBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span>研究 Bot</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="masthead-toolbar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" class="search-input" id="globalSearch" placeholder="检索今日报面、QQ 群原话、电报或指标…">
+            <button type="button" class="search-clear" id="searchClearBtn" aria-label="清空搜索">×</button>
+          </div>
+
+          <div class="toolbar-actions">
+            <button type="button" class="btn btn-pin-toggle" id="togglePinsBtn" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="10" r="3"/><path d="M12 21.7C17.3 17 20 13 20 10a8 8 0 1 0-16 0c0 3 2.7 7 8 11.7z"/></svg>
+              <span>设计标注 (5)</span>
+            </button>
+            <button type="button" class="btn" id="openOnboardingBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span>体验两段开箱</span>
+            </button>
+            <button type="button" class="btn" id="openChannelsBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>渠道与通知</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- ======================================================
+           第一版 · 头条深度 + 右栏 Watchdog 紧急电报（64% / 36%）
+           ====================================================== -->
+      <section class="edition-section" id="sec-frontpage">
+        <div class="frontpage-grid">
+
+          <!-- 左 64%：今日头版安全 HTML 简报 -->
+          <article class="lead-column" id="sec-lead-brief">
+            <div class="lead-meta-row">
+              <div class="tag-strip">
+                <span class="badge badge-sandbox">安全 HTML 简报</span>
+                <span class="badge badge-neutral">跨源合成 · 3 条一级证据</span>
+                <span class="badge badge-warn">高置信异动</span>
+                <span class="pin-anchor" id="pin-2">
+                  <button type="button" class="pin-badge" data-pin="2" aria-label="设计标注 2：安全 HTML 头版简报与溯源">
+                    <span class="pin-num">2</span>
+                    <span>安全 HTML 头条 + 溯源</span>
+                  </button>
+                </span>
+              </div>
+              <span class="mono" style="font-size:11.5px; color:var(--ink-muted);">08:12 编排完成</span>
+            </div>
+
+            <h1 class="lead-headline">Blackwell 机柜液冷供应链异动：快接头交期拉长至 14 周，二线代工厂启动备选切换</h1>
+            <p class="lead-deck">
+              过去 18 小时内，供应链 QQ 群一线工程师爆料与两家半导体监测 RSS 交叉印证：GB200 NVL72 机柜高密度液冷快接头（UQD）出现微渗漏复检，导致单柜交付窗口推迟 3–4 周，国产替代与双供认证节奏明显提前。
+            </p>
+
+            <div class="lead-kpi-strip">
+              <div class="lead-kpi kpi-alert">
+                <div class="kpi-label">UQD 快接头平均交期</div>
+                <div class="kpi-val">14.2 周</div>
+                <div class="kpi-delta"><span class="delta-up-bad">▲ +4.0 周</span>（较 11 月初）</div>
+              </div>
+              <div class="lead-kpi kpi-blue">
+                <div class="kpi-label">NVL72 整柜一次通测率</div>
+                <div class="kpi-val">79.4%</div>
+                <div class="kpi-delta"><span class="delta-blue">◆ 复检后回升 +6.1%</span></div>
+              </div>
+              <div class="lead-kpi">
+                <div class="kpi-label">二供验证通过厂商</div>
+                <div class="kpi-val">3 家</div>
+                <div class="kpi-delta"><span class="delta-ok">✓ 新增 2 家亚太冷却模组厂</span></div>
+              </div>
+            </div>
+
+            <!-- 内嵌安全 HTML 互动简报区 -->
+            <div class="brief-sandbox" aria-label="今日头版互动简报">
+              <div class="brief-tabs-bar">
+                <div class="brief-tabs" role="tablist" aria-label="头条视角切换">
+                  <button type="button" class="brief-tab active" role="tab" aria-selected="true" data-brief-tab="facts">核心事实</button>
+                  <button type="button" class="brief-tab" role="tab" aria-selected="false" data-brief-tab="impact">影响拆解</button>
+                  <button type="button" class="brief-tab" role="tab" aria-selected="false" data-brief-tab="debate">争议观点</button>
+                </div>
+                <span class="mono" style="font-size:11px; color:var(--ink-muted);" id="briefTabHint">视图：交期爬坡与良率对照（W44–W50）</span>
+              </div>
+
+              <div class="brief-content-grid">
+                <ul class="brief-points" id="briefPointsList">
+                  <!-- 由 JS 按当前 Tab 渲染 -->
+                </ul>
+
+                <div class="chart-frame">
+                  <div class="chart-header">
+                    <span class="chart-title" id="chartTitle">快接头交期（周）vs 整柜良率（%）</span>
+                    <span class="chart-legend" id="chartLegend">
+                      <span class="legend-item"><span class="legend-swatch" style="background:var(--alert-red)"></span>交期</span>
+                      <span class="legend-item"><span class="legend-swatch" style="background:var(--accent-blue)"></span>良率</span>
+                    </span>
+                  </div>
+                  <div id="briefChartContainer"></div>
+                  <div class="chart-caption">
+                    <span id="chartFootnote">来源：813****04 · SemiAnalysis</span>
+                    <span class="mono">离线 SVG</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- 宿主 Evidence 溯源按钮 -->
+            <div class="evidence-bar">
+              <div class="evidence-pills">
+                <span class="evidence-label">宿主溯源：</span>
+                <button type="button" class="evidence-btn" data-evidence="e1">
+                  <span class="evidence-code">[E1]</span>
+                  <span>QQ 供应链群 813****04 · 07:42</span>
+                </button>
+                <button type="button" class="evidence-btn" data-evidence="e2">
+                  <span class="evidence-code">[E2]</span>
+                  <span>SemiAnalysis RSS · 06:15</span>
+                </button>
+                <button type="button" class="evidence-btn" data-evidence="e3">
+                  <span class="evidence-code">[E3]</span>
+                  <span>数据中心冷却周报 #118</span>
+                </button>
+              </div>
+              <button type="button" class="btn btn-sm" id="deepDiveLeadBtn">
+                <span>让 Bot 深挖头条</span>
+              </button>
+            </div>
+          </article>
+
+          <!-- 右 36%：Watchdog 紧急电报栏（Wire Alerts） -->
+          <aside class="wire-column" id="sec-watchdog">
+            <div class="wire-header">
+              <div class="wire-title-wrap">
+                <span class="wire-beacon"></span>
+                <h2 class="wire-title">Watchdog 紧急电报</h2>
+                <span class="pin-anchor" id="pin-3">
+                  <button type="button" class="pin-badge" data-pin="3" aria-label="设计标注 3：Watchdog 紧急电报闭环">
+                    <span class="pin-num">3</span>
+                    <span>电报闭环</span>
+                  </button>
+                </span>
+              </div>
+              <span class="wire-count" id="wirePendingCount">待处理 2</span>
+            </div>
+
+            <div class="wire-list" id="wireList">
+              <!-- JS 渲染电报列表 -->
+            </div>
+          </aside>
+
+        </div>
+      </section>
+
+      <!-- ======================================================
+           第二版 · 每日个人专栏带（可扩展安全 HTML 微应用插槽）
+           ====================================================== -->
+      <section class="edition-section" id="sec-columns">
+        <div class="section-bar">
+          <div class="section-title-group">
+            <span class="section-num">第二版</span>
+            <h2 class="section-title">每日个人专栏</h2>
+            <span class="section-desc">安全 HTML 微应用插槽 · 打卡与状态自动写回 <code class="mono">memory/</code></span>
+            <span class="pin-anchor" id="pin-4">
+              <button type="button" class="pin-badge" data-pin="4" aria-label="设计标注 4：可扩展微应用专栏插槽">
+                <span class="pin-num">4</span>
+                <span>可扩展微应用专栏</span>
+              </button>
+            </span>
+          </div>
+          <span class="mono" style="font-size:12px; color:var(--ink-muted);" id="columnSlotCount">已启用 2 块微应用 + 1 块扩展槽</span>
+        </div>
+
+        <div class="columns-grid" id="columnsGrid">
+          <!-- 专栏 ①：今日背单词 · 15 词复盘 -->
+          <div class="column-slot" id="vocabSlot">
+            <div class="slot-header">
+              <div>
+                <h3 class="slot-title">今日背单词 · 15 词复盘</h3>
+                <div class="slot-meta">金融与算力英文高频词 · 点击卡片翻面</div>
+              </div>
+              <span class="badge badge-sandbox">微应用</span>
+            </div>
+
+            <div class="vocab-progress-row">
+              <span id="vocabProgressLabel">今日进度 6 / 15 词</span>
+              <span class="mono" id="vocabMasteryLabel">已掌握 5</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="vocabProgressBar" style="width: 40%;"></div>
+            </div>
+
+            <button type="button" class="flashcard" id="vocabFlashcard" aria-label="点击翻转词汇卡片">
+              <!-- JS 渲染正反面 -->
+            </button>
+
+            <div class="vocab-actions">
+              <button type="button" class="vocab-btn forgot" data-vocab-grade="forgot">忘记</button>
+              <button type="button" class="vocab-btn fuzzy" data-vocab-grade="fuzzy">模糊</button>
+              <button type="button" class="vocab-btn known" data-vocab-grade="known">认识</button>
+            </div>
+
+            <div class="slot-sync-foot">
+              <span id="vocabSyncHint">同步目标：<code class="mono">memory/vocab.md</code></span>
+              <button type="button" class="btn-ghost" style="font-size:11.5px; padding:2px 4px; color:var(--accent-blue);" id="openVocabMemoryBtn">查看记录</button>
+            </div>
+          </div>
+
+          <!-- 专栏 ②：行业关键指标速览 -->
+          <div class="column-slot" id="metricsSlot">
+            <div class="slot-header">
+              <div>
+                <h3 class="slot-title">行业关键指标速览</h3>
+                <div class="slot-meta">算力现货与接口延迟追踪</div>
+              </div>
+              <button type="button" class="btn btn-sm" id="metricsRangeBtn">切月同比</button>
+            </div>
+
+            <div class="metric-rows" id="metricsRows">
+              <!-- JS 渲染 -->
+            </div>
+
+            <div class="slot-sync-foot">
+              <span>自动刷新：每日 08:00</span>
+              <button type="button" class="btn-ghost" style="font-size:11.5px; padding:2px 4px; color:var(--accent-blue);" id="deepDiveMetricsBtn">让 Bot 解读</button>
+            </div>
+          </div>
+
+          <!-- 专栏 ③：+ 新增每日个人专栏（扩展槽） -->
+          <div class="column-slot is-add-slot" id="addColumnSlot">
+            <div class="slot-header">
+              <div>
+                <h3 class="slot-title">+ 新增每日个人专栏</h3>
+                <div class="slot-meta">选预设安全 HTML 模板，或一句话让 Bot 定制</div>
+              </div>
+              <span class="badge badge-neutral">可扩展</span>
+            </div>
+
+            <div class="preset-chips" id="presetColumnList">
+              <button type="button" class="preset-chip" data-preset-col="pricing">
+                <div>
+                  <div class="preset-title">+ 竞品 API 定价追踪</div>
+                  <div class="preset-sub">监控主流推理 API Token 单价与缓存折扣</div>
+                </div>
+                <span class="mono" style="font-size:11.5px; color:var(--accent-blue);">插入</span>
+              </button>
+              <button type="button" class="preset-chip" data-preset-col="arxiv">
+                <div>
+                  <div class="preset-title">+ 每日论文 3 篇精读</div>
+                  <div class="preset-sub">聚焦推理加速与长上下文压缩，带复现链接</div>
+                </div>
+                <span class="mono" style="font-size:11.5px; color:var(--accent-blue);">插入</span>
+              </button>
+              <button type="button" class="preset-chip" data-preset-col="github">
+                <div>
+                  <div class="preset-title">+ GitHub 异动雷达</div>
+                  <div class="preset-sub">追踪收藏仓库 Release 与高星开源基础设施</div>
+                </div>
+                <span class="mono" style="font-size:11.5px; color:var(--accent-blue);">插入</span>
+              </button>
+            </div>
+
+            <form class="custom-column-form" id="customColumnForm">
+              <input type="text" class="custom-column-input" id="customColumnInput" placeholder="例如：每日黄金与汇率早报…">
+              <button type="submit" class="btn btn-primary btn-sm">生成插入</button>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- ======================================================
+           第三版 · 为你精选跨源信息流（编辑部双栏排布）
+           ====================================================== -->
+      <section class="edition-section" id="sec-feed">
+        <div class="section-bar">
+          <div class="section-title-group">
+            <span class="section-num">第三版</span>
+            <h2 class="section-title">为你精选跨源信息流</h2>
+            <span class="section-desc">按 <code class="mono">memory/PROFILE.md</code> 自动重排 · 点击标题滑出精读抽屉</span>
+            <span class="pin-anchor" id="pin-5">
+              <button type="button" class="pin-badge" data-pin="5" aria-label="设计标注 5：记忆驱动精选与 Bot 协同">
+                <span class="pin-num">5</span>
+                <span>记忆驱动 + Bot 协同</span>
+              </button>
+            </span>
+          </div>
+          <span class="mono" style="font-size:12px; color:var(--ink-muted);" id="feedStatsLabel">未读 4 · 略读 1 · 已读 1</span>
+        </div>
+
+        <div class="feed-controls">
+          <div class="filter-pills" id="feedFilterPills">
+            <button type="button" class="filter-pill active" data-feed-filter="all">全部 (6)</button>
+            <button type="button" class="filter-pill" data-feed-filter="qq">QQ 群精华 (3)</button>
+            <button type="button" class="filter-pill" data-feed-filter="rss">RSS 深度 (3)</button>
+            <button type="button" class="filter-pill" data-feed-filter="unread">未读优先</button>
+          </div>
+
+          <div class="read-legend">
+            <span>点击圆点切三态：</span>
+            <span class="read-dot-demo"><span class="tri-dot unread"></span>未读</span>
+            <span class="read-dot-demo"><span class="tri-dot skimmed"></span>略读</span>
+            <span class="read-dot-demo"><span class="tri-dot read"></span>已读</span>
+          </div>
+        </div>
+
+        <div class="feed-grid" id="feedGrid">
+          <!-- JS 渲染 6 条跨源精选 -->
+        </div>
+      </section>
+
+    </div><!-- /.newspaper-sheet -->
+  </main>
+
+  <!-- ======================================================
+       右侧研究 Bot & memory/ 工作面板（支持浮层滑出 / 常驻分栏）
+       ====================================================== -->
+  <aside class="side-drawer bot-drawer" id="botDrawer" aria-label="研究 Bot 与记忆面板">
+    <div class="drawer-head">
+      <div>
+        <h2 class="drawer-title">研究 Bot · 记忆工作台</h2>
+        <div style="font-size:11.5px; color:var(--ink-muted);">完整 Tool Trace 可审计 · 实时读写 <code class="mono">memory/</code></div>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button type="button" class="btn btn-sm" id="toggleDockBotBtn" title="切换右侧常驻分栏或浮层抽屉">常驻分栏</button>
+        <button type="button" class="btn btn-sm" id="closeBotBtn">收起</button>
+      </div>
+    </div>
+
+    <div class="drawer-tabs" role="tablist">
+      <button type="button" class="drawer-tab active" data-bot-tab="chat">研究 Bot 对话</button>
+      <button type="button" class="drawer-tab" data-bot-tab="memory">memory/ 文件读写</button>
+    </div>
+
+    <!-- Tab 1: 研究 Bot 对话 -->
+    <div class="drawer-body" id="botChatView">
+      <div id="botMessages" style="display:flex; flex-direction:column; gap:10px;">
+        <!-- JS 渲染消息 -->
+      </div>
+    </div>
+
+    <div class="bot-quick-prompts" id="botQuickBar">
+      <button type="button" class="quick-chip" data-quick-prompt="往晨报新增一个「国产算力卡交付追踪」专栏">+ 新增国产算力专栏</button>
+      <button type="button" class="quick-chip" data-quick-prompt="对比今天头条里 3 条证据的时间线与可信度">交叉核验头条证据</button>
+      <button type="button" class="quick-chip" data-quick-prompt="帮我起草一条发给 VIP 客户群的温和回访话术">起草 VIP 群回访话术</button>
+    </div>
+
+    <form class="drawer-composer" id="botComposerForm">
+      <input type="text" id="botComposerInput" placeholder="提问或说「新增一个 XX 专栏」…">
+      <button type="submit" class="btn btn-primary btn-sm">发送</button>
+    </form>
+
+    <!-- Tab 2: memory/ 目录树与在线编辑 -->
+    <div class="drawer-body" id="botMemoryView" style="display:none;">
+      <div class="memory-tree" id="memoryTree">
+        <!-- JS 渲染文件列表 -->
+      </div>
+      <div class="mem-editor-wrap">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span class="mono" style="font-size:12px; font-weight:600; color:var(--accent-blue);" id="activeMemoryPath">memory/PROFILE.md</span>
+          <span style="font-size:11.5px; color:var(--ink-muted);" id="memorySaveStatus">已与报面同步</span>
+        </div>
+        <textarea class="mem-editor" id="memoryEditor" spellcheck="false"></textarea>
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:11.5px; color:var(--ink-muted);">修改后即时影响报面推荐语与专栏配置</span>
+          <button type="button" class="btn btn-primary btn-sm" id="saveMemoryBtn">保存写入</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- ======================================================
+     精读抽屉（右侧滑出：文章精读 & 宿主 Evidence 溯源共用）
+     ====================================================== -->
+<aside class="side-drawer reading-drawer" id="readingDrawer" aria-label="精读与溯源抽屉">
+  <div class="drawer-head">
+    <div>
+      <h2 class="drawer-title" id="readingDrawerHeading">精读全文</h2>
+      <div style="font-size:11.5px; color:var(--ink-muted);" id="readingDrawerMeta"></div>
+    </div>
+    <button type="button" class="btn btn-sm" id="closeReadingBtn">关闭</button>
+  </div>
+  <div class="drawer-body" id="readingDrawerBody">
+    <!-- JS 动态填充 -->
+  </div>
+</aside>
+
+<!-- ======================================================
+     设计标注导览浮卡（开启「设计标注 (5)」时出现）
+     ====================================================== -->
+<div class="pin-tour-card" id="pinTourCard" role="region" aria-label="本方案设计标注导览">
+  <div class="pin-tour-top">
+    <span class="pin-tour-kicker" id="pinTourKicker">标注 1 / 5 · 结构隐喻</span>
+    <button type="button" class="btn btn-sm" id="closePinsBtn">退出标注</button>
+  </div>
+  <h3 class="pin-tour-title" id="pinTourTitle">零 Tab 一页编辑部总览</h3>
+  <p class="pin-tour-body" id="pinTourBody"></p>
+  <div class="pin-tour-foot">
+    <div class="pin-step-dots" id="pinStepDots">
+      <button type="button" class="pin-step-btn active" data-pin-step="1">1</button>
+      <button type="button" class="pin-step-btn" data-pin-step="2">2</button>
+      <button type="button" class="pin-step-btn" data-pin-step="3">3</button>
+      <button type="button" class="pin-step-btn" data-pin-step="4">4</button>
+      <button type="button" class="pin-step-btn" data-pin-step="5">5</button>
+    </div>
+    <div style="display:flex; gap:6px;">
+      <button type="button" class="btn btn-sm" id="prevPinBtn">上一条</button>
+      <button type="button" class="btn btn-primary btn-sm" id="nextPinBtn">下一条</button>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================
+     模态框 1：两段式极速开箱（3 步无 LLM 轻调研 + Key → Agent 对话确认一键配置）
+     ====================================================== -->
+<div class="modal-backdrop" id="onboardingModal" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="onboardingTitle">两段式极速开箱 · 组装你的个人情报晨报</h2>
+        <div class="modal-sub">无需手写配置文件：先 30 秒轻调研 + 填 Key，再由 Agent 对话确认并一键落盘</div>
+      </div>
+      <button type="button" class="btn btn-sm" id="closeOnboardingBtn">关闭</button>
+    </div>
+
+    <div class="modal-body" id="onboardingBody">
+      <!-- 两阶段总览条 -->
+      <div class="phase-banner">
+        <div class="phase-pill active" id="phasePill1">
+          <div class="phase-pill-title">第一段 · 3 步无 LLM 轻调研 + 填 Key</div>
+          <div class="phase-pill-desc">零等待点选关注域、数据源与加密模型 Key</div>
+        </div>
+        <div class="phase-pill" id="phasePill2">
+          <div class="phase-pill-title">第二段 · Agent 对话确认并一键自动配置</div>
+          <div class="phase-pill-desc">核对画像、晨报专栏与 Watchdog 规则，一键生效</div>
+        </div>
+      </div>
+
+      <!-- 第一段内容 -->
+      <div id="obPhase1">
+        <div class="step-indicator">
+          <span class="step-chip active" data-ob-step-chip="1">1. 关注领域</span>
+          <span class="step-chip" data-ob-step-chip="2">2. 采集源与提醒</span>
+          <span class="step-chip" data-ob-step-chip="3">3. 接入模型 Key</span>
+        </div>
+
+        <!-- Step 1 -->
+        <div id="obStep1">
+          <div style="font-size:13.5px; font-weight:600;">你每天早晨最想一眼看清哪些领域的异动？（多选）</div>
+          <div class="choice-grid" id="obTopicGrid">
+            <button type="button" class="choice-card selected" data-topic="AI 算力与数据中心供应链">
+              <div class="choice-title">AI 算力与数据中心供应链</div>
+              <div class="choice-desc">GPU 机柜、液冷部件、推理集群降本与算力现货租金</div>
+            </button>
+            <button type="button" class="choice-card selected" data-topic="核心客户群实时运维与续约风控">
+              <div class="choice-title">客户群实时运维与续约风控</div>
+              <div class="choice-desc">Watchdog 监听报错 502、客诉情绪与续约/降配信号</div>
+            </button>
+            <button type="button" class="choice-card" data-topic="大模型与开源框架工程动态">
+              <div class="choice-title">大模型与开源框架工程动态</div>
+              <div class="choice-desc">量化部署、Agent 框架演进、关键 GitHub Release</div>
+            </button>
+            <button type="button" class="choice-card selected" data-topic="每日微习惯：行业英文高频词复盘">
+              <div class="choice-title">每日微习惯：行业英文高频词复盘</div>
+              <div class="choice-desc">在晨报第二版嵌入 15 词互动翻卡，打卡写回记忆</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 2 -->
+        <div id="obStep2" style="display:none;">
+          <div style="font-size:13.5px; font-weight:600;">启用哪些数据源与紧急送达方式？</div>
+          <div class="choice-grid" id="obSourceGrid">
+            <button type="button" class="choice-card selected" data-source="LLBot 本地 QQ 群接入">
+              <div class="choice-title">LLBot 本地 QQ 群接入</div>
+              <div class="choice-desc">只读同步指定行业群与客户群（如 813****04、987****21）</div>
+            </button>
+            <button type="button" class="choice-card selected" data-source="精选 RSS / RSSHub 订阅">
+              <div class="choice-title">精选 RSS / RSSHub 订阅</div>
+              <div class="choice-desc">自动抓取 SemiAnalysis、Stratechery 等深度源</div>
+            </button>
+            <button type="button" class="choice-card selected" data-source="Watchdog 邮件 + QQ 双向推送">
+              <div class="choice-title">Watchdog 邮件 + QQ 双向推送</div>
+              <div class="choice-desc">P0 紧急故障 15 秒内同时触发 SMTP 邮件与 QQ 提醒</div>
+            </button>
+            <button type="button" class="choice-card" data-source="每日 08:15 离线归档摘要">
+              <div class="choice-title">每日 08:15 离线归档摘要</div>
+              <div class="choice-desc">晨报生成后自动输出一份 Markdown 备份至本地目录</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 3 -->
+        <div id="obStep3" style="display:none;">
+          <div class="field-group">
+            <label class="field-label" for="obProviderSelect">默认推理模型服务商</label>
+            <select class="field-input" id="obProviderSelect">
+              <option value="OpenAI 兼容接口（推荐）">OpenAI 兼容接口（推荐 · 支持自定义 Base URL）</option>
+              <option value="Anthropic Claude">Anthropic Claude（深度写作与证据合成）</option>
+              <option value="Google Gemini">Google Gemini（长上下文跨源归并）</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="obApiKeyInput">API Key（演示脱敏占位，不发送外网）</label>
+            <div style="display:flex; gap:8px;">
+              <input type="password" class="field-input mono" id="obApiKeyInput" value="sk-demo-cosmos-98a4f2c1">
+              <button type="button" class="btn" id="obTestKeyBtn">本地验活</button>
+            </div>
+            <div style="font-size:12px; color:var(--ok-green); margin-top:5px;" id="obKeyStatus">✓ 演示密钥格式校验通过（响应延迟模拟 42ms）</div>
+          </div>
+          <div class="secret-bar">
+            <span><strong>SecretStore 本机加密保护：</strong>API Key 与 SMTP 口令仅写入系统钥匙串（AES-256-GCM），绝不落盘到 <code class="mono">memory/</code> 明文。</span>
+            <span class="badge badge-ok">加密就绪</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 第二段内容：Agent 对话确认并一键配置 -->
+      <div id="obPhase2" style="display:none;">
+        <div class="chat-msg">
+          <div class="chat-role">
+            <span>Cosmos 配置 Agent</span>
+            <span class="mono">已读取第一段 3 步轻调研</span>
+          </div>
+          <div>
+            我已根据你的选择起草了首期晨报与监控装配方案。确认无误后点下方<strong>「一键自动配置并生效」</strong>，或直接补充一句话调整：
+          </div>
+          <div class="plan-preview" id="obAgentPlanPreview">
+            <!-- JS 动态根据 Step 1/2 选项生成 -->
+          </div>
+        </div>
+
+        <div id="obAgentReplies" style="display:flex; flex-direction:column; gap:8px; margin-top:10px;"></div>
+
+        <form id="obAgentChatForm" style="display:flex; gap:8px; margin-top:12px;">
+          <input type="text" class="field-input" id="obAgentInput" placeholder="补充一句偏好，例如：把客户群报错通知收件人改为 ops-client@demo.local…">
+          <button type="submit" class="btn">告诉 Agent</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <button type="button" class="btn" id="obPrevBtn" style="visibility:hidden;">上一步</button>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-primary" id="obNextBtn">下一步（2 / 3）</button>
+        <button type="button" class="btn btn-primary" id="obApplyBtn" style="display:none;">确认并一键自动配置</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ======================================================
+     模态框 2：渠道与通知配置面板（LLBot Probe / RSS Dry-Run / SMTP+QQ 测试 / SecretStore）
+     ====================================================== -->
+<div class="modal-backdrop" id="channelsModal" role="dialog" aria-modal="true" aria-labelledby="channelsTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="channelsTitle">渠道接入与通知送达配置</h2>
+        <div class="modal-sub">所有凭证托管于本机 SecretStore，支持无副作用 Probe 探活与 Dry-Run 试抓</div>
+      </div>
+      <button type="button" class="btn btn-sm" id="closeChannelsBtn">关闭</button>
+    </div>
+
+    <div class="modal-body">
+      <!-- SecretStore 加密安全条 -->
+      <div class="secret-bar" style="margin-top:0; margin-bottom:14px;">
+        <div>
+          <strong>SecretStore 加密锁已开启：</strong>已保护 3 项敏感凭据（<code class="mono">LLM_API_KEY</code>、<code class="mono">LLBOT_TOKEN</code>、<code class="mono">SMTP_PASS</code>），日志与截图自动脱敏掩码。
+        </div>
+        <span class="badge badge-ok">AES-256-GCM</span>
+      </div>
+
+      <!-- 1. LLBot Probe -->
+      <div class="config-section">
+        <div class="config-head">
+          <div>
+            <div class="config-title">1. LLBot（本地 QQ 群只读采集）</div>
+            <div style="font-size:12px; color:var(--ink-muted);">回环端点 <code class="mono">http://127.0.0.1:3000/onebot</code> · 监听 3 个脱敏群</div>
+          </div>
+          <button type="button" class="btn btn-sm" id="llbotProbeBtn">运行 LLBot Probe</button>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+          <span class="badge badge-ok">在线 · 心跳正常</span>
+          <span class="badge badge-neutral mono">813****04 供应链群</span>
+          <span class="badge badge-neutral mono">987****21 华东运维群</span>
+          <span class="badge badge-neutral mono">642****88 VIP客户群</span>
+        </div>
+        <div class="probe-output" id="llbotProbeOut">点击「运行 LLBot Probe」校验连接延迟与群监听权限。</div>
+      </div>
+
+      <!-- 2. RSS Dry-Run Probe -->
+      <div class="config-section">
+        <div class="config-head">
+          <div>
+            <div class="config-title">2. RSS / RSSHub 订阅源 Dry-Run Probe</div>
+            <div style="font-size:12px; color:var(--ink-muted);">试抓解析并验证去重规则，不污染今日报面</div>
+          </div>
+          <button type="button" class="btn btn-sm" id="rssDryRunBtn">执行 Dry-Run 试抓</button>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="text" class="field-input mono" id="rssUrlInput" value="https://demo.local/rss/semianalysis-infra.xml" style="height:32px; font-size:12px;">
+        </div>
+        <div class="probe-output" id="rssProbeOut">当前已挂载 4 路订阅源（上次同步 08:10，新增 6 篇，去重 11 篇）。</div>
+      </div>
+
+      <!-- 3. 邮件 SMTP + QQ 推送测试 -->
+      <div class="config-section" style="margin-bottom:0;">
+        <div class="config-head">
+          <div>
+            <div class="config-title">3. Watchdog 紧急送达通道（邮件 SMTP + QQ 推送）</div>
+            <div style="font-size:12px; color:var(--ink-muted);">发件 <code class="mono">cosmos-bot@demo.local</code> → 收件 <code class="mono">ops-client@demo.local</code></div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-sm" id="testSmtpBtn">发送测试邮件</button>
+            <button type="button" class="btn btn-sm" id="testQqPushBtn">发送 QQ 测试推送</button>
+          </div>
+        </div>
+        <div class="probe-output" id="notifyProbeOut">最近一次真实告警送达：08:06 华东运维群 502 异常（邮件 200 OK · QQ 推送已达）。</div>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <span style="font-size:12px; color:var(--ink-muted);">配置变更仅写入本地工作区，零云端上传</span>
+      <button type="button" class="btn btn-primary btn-sm" id="saveChannelsBtn">保存通道配置</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------
+     nbdev 内嵌自动检测 & 安全存储封装（适配沙箱 iframe）
+     ------------------------------------------------------------ */
+  try {
+    if (window.self !== window.top || /[?&]embed=1/.test(window.location.search)) {
+      document.documentElement.setAttribute('data-nbdev-embed', '');
+    }
+  } catch (_) {
+    document.documentElement.setAttribute('data-nbdev-embed', '');
+  }
+
+  /* ------------------------------------------------------------
+     核心脱敏演示数据
+     ------------------------------------------------------------ */
+  const BRIEF_VIEWS = {
+    facts: {
+      hint: '视图：快接头交期爬坡与整柜通测良率对照（W44–W50）',
+      chartTitle: 'UQD 快接头交期（周）vs 整柜良率（%）',
+      footnote: '来源：813****04 · SemiAnalysis',
+      points: [
+        '<strong>复检源头明确：</strong>两家主力冷却模组厂在 W49 抽检中发现高压力循环下 UQD 密封圈微渗，整批返工导致单柜交期由 10 周拉长至 <strong>14.2 周</strong>。',
+        '<strong>一线群聊早于公告 11 小时：</strong>华东集成商工程师在 QQ 群 <code class="mono">813****04</code> 凌晨 07:42 发出压测返修记录，随后 SemiAnalysis 早报予以交叉印证。',
+        '<strong>二供窗口提前打开：</strong>3 家通过预验证的亚太快接头与 CDU 供应商已接到加急试产单，预计 2027 Q1 释放约 28% 替代产能。'
+      ],
+      seriesA: [9.8, 10.1, 10.5, 11.4, 12.6, 13.8, 14.2], // 交期周数
+      seriesB: [84, 83, 81, 76, 73, 77, 79.4]            // 良率 %
+    },
+    impact: {
+      hint: '视图：下游交付影响与替代厂商份额预期',
+      chartTitle: '单季度机柜交付顺延风险与替代爬坡（%）',
+      footnote: '口径：云厂商 Q1 CapEx 推演',
+      points: [
+        '<strong>云厂商短期排期微调：</strong>首批 NVL72 集群上架节奏预计后移 3–4 周，但整年总资本开支未见下修，H200 风冷现货租金出现短期企稳。',
+        '<strong>推理集群采购策略分化：</strong>部分中型 AI 团队把 2027 Q1 预算切分 20% 转向 FP8 量化降本与旧卡扩容，减缓等待新机柜的空窗期。',
+        '<strong>对你的直接关联：</strong>命中 <code class="mono">memory/PROFILE.md</code> 中「液冷供应链与算力降本」高优追踪项，建议关注下周二模组厂复检通告。'
+      ],
+      seriesA: [8.5, 9.0, 10.2, 12.0, 13.5, 13.0, 11.8],
+      seriesB: [62, 65, 68, 72, 78, 84, 88]
+    },
+    debate: {
+      hint: '视图：供应链多空双方核心分歧点',
+      chartTitle: '市场机构交付预期分歧区间（千柜）',
+      footnote: '来源：卖方快评 + 工程社群实测',
+      points: [
+        '<strong>乐观派（代工主线观点）：</strong>仅属局部批次密封件公差问题，更换 O 型圈配方后复检良率已从 73% 回升至 79.4%，1 月底即可恢复周交付。',
+        '<strong>谨慎派（集成商一线反馈）：</strong>机柜内管路密度较上一代翻倍，现场维护更换快接头的工时超出预期，真正的瓶颈在数据中心现场调试人力。',
+        '<strong>待核验关键信号：</strong>观察下周三北美两大 ODM 厂的出货报关清单，若 CDU 配套率跌破 82%，说明缺口已从接头扩散至泵组。'
+      ],
+      seriesA: [11.0, 11.5, 12.2, 13.1, 13.9, 14.0, 13.6],
+      seriesB: [78, 76, 75, 72, 74, 76, 80]
+    }
+  };
+
+  const EVIDENCES = {
+    e1: {
+      code: 'E1',
+      source: 'QQ 供应链群 813****04 · 07:42',
+      title: '一线集成商工程师现场压测原话（脱敏）',
+      quote: '“昨晚 3 号线 12 台 GB200 机柜跑 48 小时保压，有 2 组 UQD 快接头在 3.5 bar 出现微量渗液。客户 QA 要求整批换料复测，目前排期往后顺了三周半，二供那家今天上午已经派人来送样了。”',
+      paragraphs: [
+        '上下文前文（07:36 · 成员 华东散热-陈工）：大家手里这批 12 月中旬的液冷歧管到货顺不顺？我们这边保压测试卡得比上月严很多。',
+        '上下文后文（07:48 · 成员 模组采购-林）：确实，我们上周下单的标准件交期报价已经跳到 14 周开外，采购部正在紧急拉通两家亚太备选厂做兼容性认证。',
+        'Cosmos 溯源核验：该群近 30 天内共有 4 次供应链交期预警被后续公开财报印证，历史准确度评级 A-。'
+      ]
+    },
+    e2: {
+      code: 'E2',
+      source: 'SemiAnalysis RSS · 06:15',
+      title: 'GB200 NVL72 Liquid Cooling Bottleneck Update (摘要译注)',
+      quote: '“Field checks across Tier-1 rack integrators confirm quick-disconnect lead times stretching past 14 weeks, accelerating dual-sourcing qualification in Asia-Pacific.”',
+      paragraphs: [
+        '文章指出，高功耗机柜向全液冷演进过程中，单机柜快接头用量达到上一代方案的 3.6 倍，对公差一致性与长期热循环寿命提出更高要求。',
+        '报告同时给出对比测算：若二供验证在 1 月中旬顺利闭环，2027 Q1 的整柜出货缺口可收窄至 6% 以内，不改全年放量斜率。'
+      ]
+    },
+    e3: {
+      code: 'E3',
+      source: '数据中心冷却周报 #118 · 昨日 21:30',
+      title: '第 118 期行业监测：亚太 CDU 与快接头产能摸底',
+      quote: '“本周新增 2 家通过热循环 5000 次测试的快接头备选厂商，样品单已进入 ODM 厂小批量验证阶段。”',
+      paragraphs: [
+        '周报统计了 9 家冷却零部件厂商的产线利用率，目前高精度 CNC 阀芯加工环节负载已达 94%。',
+        '对下游客户而言，提前锁定备件安全库存（建议从 5% 提高至 12%）是应对 Q1 交付波动最稳妥的工程对冲。'
+      ]
+    }
+  };
+
+  let wires = [
+    {
+      id: 'w1',
+      priority: 'p0',
+      levelText: 'P0 紧急',
+      source: '华东运维客户群 987****21',
+      time: '08:06',
+      summary: '客户反馈推理网关华东区连续 4 分钟报 502 Bad Gateway，影响线上批处理任务，已触发关键词「502 / 超时」。',
+      notified: ['邮件已发 (ops-client@demo.local)', 'QQ 已推'],
+      draft: '您好，我们已收到华东区推理网关 502 波动告警，值班架构师正在切换备用上游节点（预计 5 分钟内恢复），恢复后将同步根因简报与失败请求重放指引。',
+      resolved: false,
+      draftOpen: false
+    },
+    {
+      id: 'w2',
+      priority: 'p1',
+      levelText: 'P1 商机风控',
+      source: 'VIP 客户群 642****88',
+      time: '07:51',
+      summary: '对方技术负责人在群里询问「下季度并发降配流程与合同续约阶梯价」，命中高敏感续约词库。',
+      notified: ['QQ 已推'],
+      draft: '张总早上好，看到您在关注下季度配额与阶梯报价。我已整理好您近 30 天峰谷利用率曲线，结合缓存命中优化可以帮贵司在保持并发上限的同时降低约 18% 账单，上午方便 15 分钟同步一下方案吗？',
+      resolved: false,
+      draftOpen: false
+    },
+    {
+      id: 'w3',
+      priority: 'ok',
+      levelText: '已响应',
+      source: '渠道伙伴群 305****19',
+      time: '昨日 22:18',
+      summary: '代理商申请临时提升沙箱测试配额 2x，已由值班自动化工单批复并同步通知。',
+      notified: ['自动归档'],
+      draft: '测试配额已扩容至 2x，有效期 72 小时，可随时查收用量报表。',
+      resolved: true,
+      draftOpen: false
+    }
+  ];
+
+  const VOCAB_DECK = [
+    {
+      word: 'arbitrage',
+      phonetic: '/ˈɑːrbɪtrɑːʒ/',
+      example: 'Cloud teams exploit regional GPU price arbitrage during off-peak hours.',
+      meaning: 'n. / v. 套利；跨市场价差套利',
+      note: '算力与金融常见词：指利用不同地区/云商间的算力或资产价差获取无风险收益。'
+    },
+    {
+      word: 'bottleneck',
+      phonetic: '/ˈbɒtlnek/',
+      example: 'Quick-disconnect yield became the primary bottleneck in NVL72 assembly.',
+      meaning: 'n. 瓶颈；卡点环节',
+      note: '供应链与系统性能高频词，常搭配 alleviate / relieve the bottleneck（缓解瓶颈）。'
+    },
+    {
+      word: 'amortize',
+      phonetic: '/ˈæmətaɪz/',
+      example: 'High cluster utilization helps amortize liquid-cooling retrofits over 24 months.',
+      meaning: 'v. 分摊（成本）；摊销',
+      note: '商业分析核心动词，用于表达把一次性 CapEx 均摊到多个账期。'
+    },
+    {
+      word: 'throughput',
+      phonetic: '/ˈθruːpʊt/',
+      example: 'FP8 quantization lifted decoding throughput by 1.6x with negligible perplexity loss.',
+      meaning: 'n. 吞吐量；单位时间处理能力',
+      note: '推理工程指标，常与 latency（延迟）成对权衡。'
+    },
+    {
+      word: 'contingency',
+      phonetic: '/kənˈtɪndʒənsi/',
+      example: 'Procurement activated a dual-sourcing contingency plan ahead of Q1.',
+      meaning: 'n. 应急预案；意外备用方案',
+      note: '常作定语：contingency plan（应急方案）、contingency reserve（应急储备）。'
+    }
+  ];
+
+  const METRICS_DATA = {
+    wow: [
+      { name: 'H200 现货算力租金', sub: '北美/亚太均价 · 按卡小时', val: '$2.45/h', change: '-3.1% 周环比', cls: 'delta-ok', pts: [2.72, 2.68, 2.61, 2.55, 2.52, 2.45], stroke: 'var(--ok-green)' },
+      { name: 'UQD 液冷快接头交期', sub: 'Tier-1 ODM 采购口径', val: '14.2 周', change: '+4.0 周 异动', cls: 'delta-up-bad', pts: [9.8, 10.1, 10.5, 11.4, 13.0, 14.2], stroke: 'var(--alert-red)' },
+      { name: '主流推理 API 延迟 P95', sub: '1k 输入 / 首字输出 TTFT', val: '142 ms', change: '-11 ms 提速', cls: 'delta-blue', pts: [178, 169, 162, 155, 149, 142], stroke: 'var(--accent-blue)' }
+    ],
+    yoy: [
+      { name: 'H200 现货算力租金', sub: '同比去年同期单卡成本', val: '$2.45/h', change: '-24.6% 月同比', cls: 'delta-ok', pts: [3.25, 3.10, 2.95, 2.74, 2.58, 2.45], stroke: 'var(--ok-green)' },
+      { name: 'UQD 液冷快接头交期', sub: '同比去年液冷导入初期', val: '14.2 周', change: '+2.8 周 偏紧', cls: 'delta-up-bad', pts: [11.4, 11.0, 10.2, 11.5, 12.8, 14.2], stroke: 'var(--alert-red)' },
+      { name: '主流推理 API 延迟 P95', sub: '同比去年同档模型 TTFT', val: '142 ms', change: '-43% 大幅下降', cls: 'delta-blue', pts: [250, 224, 198, 175, 156, 142], stroke: 'var(--accent-blue)' }
+    ]
+  };
+
+  const PRESET_COLUMNS = {
+    pricing: {
+      id: 'col-pricing',
+      title: '竞品 API 定价追踪',
+      meta: '微应用 · 每日同步 Token 单价与缓存折扣',
+      rows: [
+        ['Frontier-Pro (1M ctx)', '$1.25 / $5.00', '缓存 -75%'],
+        ['Fast-Flash v4', '$0.15 / $0.60', '批处理 -50%'],
+        ['Open-70B 托管版', '$0.28 / $0.42', '本周下调 12%']
+      ]
+    },
+    arxiv: {
+      id: 'col-arxiv',
+      title: '每日论文 3 篇精读',
+      meta: '微应用 · arXiv 推理加速与长上下文精选',
+      rows: [
+        ['KV-Sparse: 4x 显存压缩', 'cs.LG · 附代码', '匹配度 96%'],
+        ['Speculative Decode 路由', 'cs.CL · 实测 1.9x', '匹配度 91%'],
+        ['液冷热阻自适应调度', 'cs.DC · 工程向', '匹配度 88%']
+      ]
+    },
+    github: {
+      id: 'col-github',
+      title: 'GitHub 异动雷达',
+      meta: '微应用 · 基础设施仓库 Release 与 Star 异动',
+      rows: [
+        ['vllm-project/vllm', 'v0.12.4 发布', '+1.2k ★/周'],
+        ['sgl-project/sglang', 'FP8 Prefill 优化', '+890 ★/周'],
+        ['sqlite/libsql-edge', 'WAL 并发补丁', '+410 ★/周']
+      ]
+    }
+  };
+
+  let feedItems = [
+    {
+      id: 'f1',
+      channel: 'qq',
+      source: 'QQ 推理工程群 813****04',
+      time: '07:58',
+      title: 'FP8 在线量化在长上下文 Prefill 阶段的精度踩坑与补丁复盘',
+      summary: '群内 4 位推理架构师汇总了 64k 上下文下 FP8 激活值溢出的复现条件，指出仅需把前两层 Attention 保留 BF16 即可把吞吐拉高 1.48x 且零退化。',
+      reason: '匹配 memory/PROFILE：关注算力降本、推理吞吐与工程实测',
+      readState: 'unread', // unread | skimmed | read
+      feedback: null,      // null | more | less
+      quote: '“实测把 Layer 0–1 的 QKV 投影锁在 BF16，其余全开 FP8 per-token scaling，长文档 JSON 抽取准确率从 91.2% 回到 98.7%，延迟只多了 3.4ms。”',
+      body: [
+        '凌晨 06:40 至 07:55，推理工程群围绕 64k+ 长上下文业务在 Hopper / Blackwell 架构上的量化部署展开密集讨论。核心结论已由 Cosmos 自动提取并去重。',
+        '多位成员验证了同样的现象：在超过 32k Token 的检索增强场景中，统一 FP8 静态缩放会导致首两层注意力分数截断，进而诱发结构化字段漏抽。',
+        '落地建议：在推理引擎配置中启用混合精度白名单（首尾两层 BF16），并搭配动态 per-token scale，可在不增加显存占用的前提下稳定收益。'
+      ]
+    },
+    {
+      id: 'f2',
+      channel: 'rss',
+      source: 'RSS · SemiAnalysis 深度',
+      time: '06:30',
+      title: '机柜功耗跨过 120kW 门槛后，数据中心配电架构的三年演进路径',
+      summary: '拆解北美新建超算园区从 48V 直流母线向高压直流（HVDC）过渡的成本曲线，指出铜缆损耗与机房承重已成仅次于液冷的第二瓶颈。',
+      reason: '匹配 memory/PROFILE：芯片与数据中心基础设施供应链',
+      readState: 'unread',
+      feedback: null,
+      quote: '“当单机柜功率密度突破 120kW，传统 AC-DC 多级转换损耗占到园区总电费的 7.8%，高压直流直供的回收期缩短至 2.4 年。”',
+      body: [
+        '这篇 4,800 字长文梳理了 2026–2029 年高密度 AI 机房的配电改造路线图，并对比了三家头部电源模块厂商的效率曲线。',
+        '文章最值得关注的洞察在于：土地与并网许可的审批周期长达 24–36 个月，使得“在既有供电额度内压榨每一瓦算力效率”成为比买卡更紧迫的竞争维度。',
+        'Cosmos 已将文中的 4 张配电成本参数表结构化入库，可在研究 Bot 中直接提问对比。'
+      ]
+    },
+    {
+      id: 'f3',
+      channel: 'qq',
+      source: 'QQ 商业化增长群 529****63',
+      time: '07:20',
+      title: 'B2B AI 产品按“有效任务完成量”计费的 3 个真实签约案例复盘',
+      summary: '三位 SaaS 创始人分享了放弃按 Token 计费、改用“月度保底 + 有效交付计件”后的续约变化：客单价提升 26%，客户采购审批时长减半。',
+      reason: '匹配 memory/PROFILE：关注 B2B 商业化定价与客户续约',
+      readState: 'skimmed',
+      feedback: 'more',
+      quote: '“财务部门看不懂 100M Token 是什么概念，但一听‘每自动核销 1000 份单据收 800 元’，合同两周就盖章了。”',
+      body: [
+        '群内复盘了法律审校、运维告警归因与跨境客服三个垂直赛道的定价改版经历。共同痛点在于：单纯透传底层 Token 消耗会让客户产生“用得越多越亏”的心理阻力。',
+        '改进方案是把底层推理成本通过提示词缓存与路由优化压低至毛利 70% 以上，对外则封装成客户业务部门可核算的“结果单元”。',
+        '对于你手头的 VIP 客户群（642****88）续约沟通，这一计费思路具备直接参考价值。'
+      ]
+    },
+    {
+      id: 'f4',
+      channel: 'rss',
+      source: 'RSS · Stratechery 专栏',
+      time: '昨日 23:45',
+      title: '从“搜索入口”到“个人晨报编辑部”：高噪声时代的信息产品分化',
+      summary: '分析为何订阅制情报工具正在抛弃无限滚动的信息流，转向“固定节奏编排 + 显式个人记忆档案”的低焦虑消费模式。',
+      reason: '匹配 memory/PROFILE：产品交互范式与个人知识工作流',
+      readState: 'unread',
+      feedback: null,
+      quote: '“无限瀑布流是为广告曝光设计的，而不是为需要做决策的人设计的；一份有结尾、有轻重缓急的早报才能重建掌控感。”',
+      body: [
+        '作者回顾了过去十年 RSS 阅读器衰落与播客/Newsletter 复兴的底层原因：读者并不是讨厌信息多，而是讨厌面对永远刷不完的未读红点。',
+        '新一代本地优先情报工作台的关键突破，在于把“采集、去重、按个人记忆重排、与原话溯源”全部交给后台 Agent 完成，只把经过编辑部把关的头版交给人类。'
+      ]
+    },
+    {
+      id: 'f5',
+      channel: 'qq',
+      source: 'QQ 开源工具群 418****77',
+      time: '昨日 21:10',
+      title: 'SQLite WAL 模式在本地多 Agent 并发写日志时的锁冲突规避经验',
+      summary: '对比了 busy_timeout、单写者队列与 flock 文件锁三种方案在高频并发下的表现，给出了零 SQLITE_BUSY 的参数组合。',
+      reason: '匹配 memory/PROFILE：本地优先架构与数据可靠性',
+      readState: 'read',
+      feedback: null,
+      quote: '“把 journal_mode 锁死 WAL、synchronous=NORMAL，再加一层进程级单写者通道，16 个并发 worker 连续压测 6 小时零锁超时。”',
+      body: [
+        '讨论起因是一位开发者在本地跑 8 个定时采集 Agent 写入同一张消息表时频繁遇到锁表报错。',
+        '群友贴出了压测脚本与 PR 链接，核心建议是将长事务拆短，禁止在事务持有期间发起网络请求或模型推理。'
+      ]
+    },
+    {
+      id: 'f6',
+      channel: 'rss',
+      source: 'RSSHub · 行业研报精选',
+      time: '昨日 20:05',
+      title: '亚太地区中小云厂商 H200 现货租金连跌三周，推理端利用率成为胜负手',
+      summary: '追踪 14 家区域算力供应商报价，发现裸金属单卡月租环比下滑 3.1%，而提供预热镜像与自动扩缩容的托管推理集群溢价反升 9%。',
+      reason: '匹配 memory/PROFILE：算力现货价格与商业格局追踪',
+      readState: 'unread',
+      feedback: null,
+      quote: '“单纯囤卡出租的利润率正在迅速向电力加折旧收敛，真正留住客户的是冷启动低于 2 秒的弹性调度层。”',
+      body: [
+        '研报收集了新加坡、东京、首尔与华东四个节点 12 月前半月的实际成交价样本。',
+        '结论显示，随着新一批机柜在 Q1–Q2 陆续交付，算力供给从全面紧缺转为结构性分化，软件调度与模型优化能力正在重新夺回定价权。'
+      ]
+    }
+  ];
+
+  const DESIGN_PINS = {
+    1: {
+      kicker: '标注 1 / 5 · 整体版面隐喻',
+      title: '零 Tab 一页编辑部总览（纸墨晨报头版）',
+      body: '摒弃“消息/日报/告警/设置”四处跳 Tab 的碎片结构：把整页做成每天早晨为你排好版的《金融时报》式个人数字晨报。报眉一眼确认采集健康度，视线自上而下依次完成「头版精读 → 紧急电报处理 → 个人习惯专栏 → 跨源精选」，一屏掌握全局。',
+      target: 'sec-masthead'
+    },
+    2: {
+      kicker: '标注 2 / 5 · 头版深度消费',
+      title: '安全 HTML 头版简报 + 宿主 Evidence 溯源',
+      body: '当天最重要的跨源异动直接以精致安全 HTML 简报铺在头版左 64%：内嵌离线 SVG 趋势图与「核心事实 / 影响拆解 / 争议观点」互动切换，无需跳去二级页即可读透；下方 3 枚宿主 Evidence 按钮一点直达 QQ 群与 RSS 原话，保证每句结论可验证。',
+      target: 'sec-lead-brief'
+    },
+    3: {
+      kicker: '标注 3 / 5 · 实时响应闭环',
+      title: 'Watchdog 紧急电报固定头版右栏',
+      body: '客户群报错 502、VIP 续约风控词等高优事件不再沉没在普通信息流里：固定在头版右 36% 红色电报栏，醒目标注「邮件已发 / QQ 已推」送达回执，可原地展开编辑回复草稿并「标已处理」，30 秒内完成异常闭环。',
+      target: 'sec-watchdog'
+    },
+    4: {
+      kicker: '标注 4 / 5 · 高扩展性机制',
+      title: '每日个人专栏带：可扩展安全 HTML 微应用插槽',
+      body: '第二版专为个人长期习惯与定制仪表盘留出标准插槽：内置可真翻卡打卡的「今日背单词」（进度实时写回 memory/vocab.md）与指标速览卡；点右侧预设或一句话让 Bot 定制，即可实时往报面插入全新的安全 HTML 专栏，无限扩展不破坏版式秩序。',
+      target: 'sec-columns'
+    },
+    5: {
+      kicker: '标注 5 / 5 · 透明记忆与协同',
+      title: '记忆驱动跨源流 + 可滑出/常驻研究 Bot & memory/',
+      body: '第三版按双栏编辑部排布跨源精选，每条附带 memory/PROFILE 推荐语、三态已读圆点与「多看/少看」显式调权；点击任一条右侧滑出精读抽屉。右上角随时呼出（或切常驻分栏）带完整 Tool Trace 的研究 Bot 与在线可编辑的 memory/ 文件树。',
+      target: 'sec-feed'
+    }
+  };
+
+  /* memory/ 真实读写状态 */
+  const memoryFiles = {
+    'memory/PROFILE.md': `# 个人情报画像（Cosmos）\n\n- 身份角色：AI 基础设施产品与商业情报负责人\n- 高优追踪主题：\n  1. AI 算力与数据中心供应链（液冷、UQD、配电、交付良率）\n  2. 核心客户群运维告警与续约风控（987****21 / 642****88）\n  3. 推理降本工程（FP8 量化、缓存路由、B2B 定价）\n- 晨报编排偏好：纸墨编辑部版式，头版深度 + 右栏电报 + 每日背单词\n`,
+    'memory/vocab.md': `# 每日背单词复盘日志（2026-12-16）\n\n- 目标：15 词 / 日\n- 已完成：6 / 15（已掌握 5）\n\n## 今日打卡记录\n- [08:05] throughput — 认识\n- [08:06] amortization — 认识\n- [08:07] latency-sensitive — 模糊\n`,
+    'memory/watchlist.md': `# Watchdog 客户监控规则与处置记录\n\n## 监听规则\n- 华东运维群 987****21：匹配 [502, 超时, 宕机, 熔断] -> 邮件 + QQ 推送\n- VIP 客户群 642****88：匹配 [续约, 降配, 切换, 竞品报价] -> QQ 推送\n\n## 处置流水\n- [昨日 22:18] 渠道伙伴群 305****19 配额扩容 -> 已自动响应归档\n`,
+    'memory/feedback.log.md': `# 跨源精选显式调权日志\n\n- [08:02] +多看：B2B AI 产品按有效任务完成量计费案例（权重 +0.15）\n`,
+    'memory/columns.json': JSON.stringify({
+      edition: 'R2-C-frontpage',
+      enabledColumns: ['daily-vocab-15', 'industry-kpi-mini'],
+      updatedAt: '2026-12-16T08:12:00+08:00'
+    }, null, 2)
+  };
+
+  /* 运行时 UI 状态 */
+  let state = {
+    theme: 'light',
+    briefTab: 'facts',
+    pinsOn: false,
+    activePin: 1,
+    vocabIndex: 0,
+    vocabFlipped: false,
+    vocabDone: 6,
+    vocabMastered: 5,
+    metricsRange: 'wow',
+    feedFilter: 'all',
+    searchQuery: '',
+    botOpen: false,
+    botDocked: false,
+    botTab: 'chat',
+    activeMemoryFile: 'memory/PROFILE.md',
+    customColumns: [],
+    obPhase: 1,
+    obStep: 1
+  };
+
+  /* ------------------------------------------------------------
+     工具函数
+     ------------------------------------------------------------ */
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function showToast(msg) {
+    const stack = $('#toastStack');
+    stack.innerHTML = '';
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => {
+      if (!el.isConnected) return;
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 200ms ease';
+      setTimeout(() => { if (el.isConnected) el.remove(); }, 220);
+    }, 2400);
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function nowTime() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  function syncMemoryEditorIfVisible() {
+    if (state.botTab === 'memory') {
+      $('#memoryEditor').value = memoryFiles[state.activeMemoryFile] || '';
+      $('#memorySaveStatus').textContent = `刚刚自动同步 (${nowTime()})`;
+    }
+  }
+
+  /* ------------------------------------------------------------
+     1. 头版安全 HTML 简报渲染与 SVG 图表
+     ------------------------------------------------------------ */
+  function renderLeadBrief() {
+    const view = BRIEF_VIEWS[state.briefTab];
+    $('#briefTabHint').textContent = view.hint;
+    $('#chartTitle').textContent = view.chartTitle;
+    $('#chartFootnote').textContent = view.footnote;
+
+    $('#briefPointsList').innerHTML = view.points
+      .map((html) => `<li>${html}</li>`)
+      .join('');
+
+    $$('.brief-tab').forEach((btn) => {
+      const active = btn.dataset.briefTab === state.briefTab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+
+    renderBriefSvg(view.seriesA, view.seriesB);
+  }
+
+  function renderBriefSvg(seriesA, seriesB) {
+    const labels = ['W44', 'W45', 'W46', 'W47', 'W48', 'W49', 'W50'];
+    const w = 360, h = 152, padL = 28, padR = 26, padT = 16, padB = 24;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+
+    const minA = 8, maxA = 15;
+    const minB = 60, maxB = 92;
+
+    const xAt = (i) => padL + (plotW * i) / (labels.length - 1);
+    const yA = (v) => padT + plotH - ((v - minA) / (maxA - minA)) * plotH;
+    const yB = (v) => padT + plotH - ((v - minB) / (maxB - minB)) * plotH;
+
+    const pathA = seriesA.map((v, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yA(v).toFixed(1)}`).join(' ');
+    const pathB = seriesB.map((v, i) => `${i === 0 ? 'M' : 'L'}${xAt(i).toFixed(1)},${yB(v).toFixed(1)}`).join(' ');
+
+    const areaA = `${pathA} L${xAt(seriesA.length - 1).toFixed(1)},${(padT + plotH).toFixed(1)} L${padL},${(padT + plotH).toFixed(1)} Z`;
+
+    const gridLines = [0, 0.33, 0.66, 1].map((t) => {
+      const y = padT + plotH * t;
+      return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="var(--rule-hair)" stroke-dasharray="2,3" stroke-width="1"/>`;
+    }).join('');
+
+    const xLabels = labels.map((lb, i) =>
+      `<text x="${xAt(i).toFixed(1)}" y="${h - 6}" text-anchor="middle" font-size="10" fill="var(--ink-muted)" font-family="var(--font-mono)">${lb}</text>`
+    ).join('');
+
+    const dotsA = seriesA.map((v, i) =>
+      `<circle cx="${xAt(i).toFixed(1)}" cy="${yA(v).toFixed(1)}" r="${i === seriesA.length - 1 ? 4 : 2.6}" fill="var(--alert-red)" stroke="var(--paper-sheet)" stroke-width="1.2"><title>${labels[i]} 交期 ${v} 周</title></circle>`
+    ).join('');
+
+    const dotsB = seriesB.map((v, i) =>
+      `<circle cx="${xAt(i).toFixed(1)}" cy="${yB(v).toFixed(1)}" r="${i === seriesB.length - 1 ? 4 : 2.6}" fill="var(--accent-blue)" stroke="var(--paper-sheet)" stroke-width="1.2"><title>${labels[i]} 指标 ${v}%</title></circle>`
+    ).join('');
+
+    const lastA = seriesA[seriesA.length - 1];
+    const lastB = seriesB[seriesB.length - 1];
+
+    $('#briefChartContainer').innerHTML = `
+      <svg class="chart-svg" viewBox="0 0 ${w} ${h}" role="img" aria-label="头版趋势对比折线图">
+        ${gridLines}
+        <text x="4" y="${padT + 4}" font-size="9.5" fill="var(--alert-red)" font-family="var(--font-mono)">15w</text>
+        <text x="4" y="${padT + plotH}" font-size="9.5" fill="var(--ink-muted)" font-family="var(--font-mono)">8w</text>
+        <text x="${w - 2}" y="${padT + 4}" text-anchor="end" font-size="9.5" fill="var(--accent-blue)" font-family="var(--font-mono)">92%</text>
+        <text x="${w - 2}" y="${padT + plotH}" text-anchor="end" font-size="9.5" fill="var(--ink-muted)" font-family="var(--font-mono)">60%</text>
+        <path d="${areaA}" fill="var(--alert-red)" opacity="0.09"/>
+        <path d="${pathB}" fill="none" stroke="var(--accent-blue)" stroke-width="2" stroke-linejoin="round"/>
+        <path d="${pathA}" fill="none" stroke="var(--alert-red)" stroke-width="2.2" stroke-linejoin="round"/>
+        ${dotsB}
+        ${dotsA}
+        <text x="${(xAt(seriesA.length - 1) - 6).toFixed(1)}" y="${(yA(lastA) - 7).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--alert-red)" font-family="var(--font-mono)">${lastA}w</text>
+        <text x="${(xAt(seriesB.length - 1) - 6).toFixed(1)}" y="${(yB(lastB) + 14).toFixed(1)}" text-anchor="end" font-size="10.5" font-weight="700" fill="var(--accent-blue)" font-family="var(--font-mono)">${lastB}%</text>
+        ${xLabels}
+      </svg>
+    `;
+  }
+
+  /* ------------------------------------------------------------
+     2. Watchdog 紧急电报渲染与交互
+     ------------------------------------------------------------ */
+  function renderWires() {
+    const q = state.searchQuery.trim().toLowerCase();
+    const list = wires.filter((w) => {
+      if (!q) return true;
+      return (w.source + w.summary + w.levelText).toLowerCase().includes(q);
+    });
+
+    const pending = wires.filter((w) => !w.resolved).length;
+    $('#wirePendingCount').textContent = pending > 0 ? `待处理 ${pending}` : '全部已闭环 ✓';
+    $('#wirePendingCount').style.color = pending > 0 ? 'var(--alert-red)' : 'var(--ok-green)';
+
+    if (list.length === 0) {
+      $('#wireList').innerHTML = `<div style="padding:18px; text-align:center; color:var(--ink-muted); font-size:12.5px; border:1px dashed var(--rule-hair);">无匹配搜索词的紧急电报</div>`;
+      return;
+    }
+
+    $('#wireList').innerHTML = list.map((w) => {
+      const cls = w.resolved ? 'resolved' : (w.priority === 'p1' ? 'priority-p1' : '');
+      const levelBadge = w.resolved
+        ? `<span class="badge badge-ok">已处理</span>`
+        : (w.priority === 'p0'
+          ? `<span class="badge badge-urgent">${w.levelText}</span>`
+          : `<span class="badge badge-warn">${w.levelText}</span>`);
+
+      const notifBadges = w.notified
+        .map((n) => `<span class="badge badge-neutral">${escapeHtml(n)}</span>`)
+        .join('');
+
+      return `
+        <div class="wire-card ${cls}" data-wire-id="${w.id}">
+          <div class="wire-card-top">
+            <div class="wire-source">
+              ${levelBadge}
+              <span>${escapeHtml(w.source)}</span>
+            </div>
+            <span class="wire-time">${w.time}</span>
+          </div>
+          <p class="wire-summary">${escapeHtml(w.summary)}</p>
+          <div class="wire-badges">${notifBadges}</div>
+          <div class="wire-actions">
+            <button type="button" class="btn btn-sm" data-wire-action="draft" data-wire-id="${w.id}">
+              ${w.draftOpen ? '收起草稿' : '展开回复草稿'}
+            </button>
+            <button type="button" class="btn btn-sm ${w.resolved ? '' : 'btn-primary'}" data-wire-action="toggle" data-wire-id="${w.id}">
+              ${w.resolved ? '恢复待处理' : '标已处理'}
+            </button>
+          </div>
+          <div class="wire-draft ${w.draftOpen ? 'open' : ''}">
+            <div class="wire-draft-label">
+              <span>建议群回复草稿（可改写后复制）</span>
+              <span class="mono">未自动发送</span>
+            </div>
+            <textarea data-wire-textarea="${w.id}">${escapeHtml(w.draft)}</textarea>
+            <div class="wire-draft-foot">
+              <button type="button" class="btn btn-sm" data-wire-action="copy" data-wire-id="${w.id}">复制草稿</button>
+              <button type="button" class="btn btn-primary btn-sm" data-wire-action="send-resolve" data-wire-id="${w.id}">确认已发并结单</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  /* ------------------------------------------------------------
+     3. 第二版：背单词翻卡 + 行业指标 + 动态新增个人专栏
+     ------------------------------------------------------------ */
+  function renderVocab() {
+    const card = VOCAB_DECK[state.vocabIndex % VOCAB_DECK.length];
+    const pct = Math.min(100, Math.round((state.vocabDone / 15) * 100));
+    $('#vocabProgressLabel').textContent = `今日进度 ${Math.min(15, state.vocabDone)} / 15 词`;
+    $('#vocabMasteryLabel').textContent = `已掌握 ${state.vocabMastered}`;
+    $('#vocabProgressBar').style.width = `${pct}%`;
+
+    const el = $('#vocabFlashcard');
+    if (!state.vocabFlipped) {
+      el.innerHTML = `
+        <span class="flashcard-side-tag">正面 · 点卡片翻面</span>
+        <div class="vocab-word">${escapeHtml(card.word)}</div>
+        <div class="vocab-phonetic">${escapeHtml(card.phonetic)}</div>
+        <p class="vocab-example">${escapeHtml(card.example)}</p>
+      `;
+    } else {
+      el.innerHTML = `
+        <span class="flashcard-side-tag">背面 · 释义与语境</span>
+        <div class="vocab-meaning">${escapeHtml(card.meaning)}</div>
+        <p class="vocab-note">${escapeHtml(card.note)}</p>
+      `;
+    }
+  }
+
+  function gradeVocab(grade) {
+    const card = VOCAB_DECK[state.vocabIndex % VOCAB_DECK.length];
+    const labelMap = { forgot: '忘记', fuzzy: '模糊', known: '认识' };
+    state.vocabDone = Math.min(15, state.vocabDone + 1);
+    if (grade === 'known') state.vocabMastered += 1;
+
+    memoryFiles['memory/vocab.md'] += `- [${nowTime()}] ${card.word} — ${labelMap[grade]}\n`;
+    memoryFiles['memory/vocab.md'] = memoryFiles['memory/vocab.md'].replace(
+      /- 已完成：.*/,
+      `- 已完成：${state.vocabDone} / 15（已掌握 ${state.vocabMastered}）`
+    );
+
+    state.vocabIndex = (state.vocabIndex + 1) % VOCAB_DECK.length;
+    state.vocabFlipped = false;
+    renderVocab();
+    $('#vocabSyncHint').innerHTML = `<span style="color:var(--ok-green); font-weight:600;">✓ 已写入</span> <code class="mono">memory/vocab.md</code>`;
+    syncMemoryEditorIfVisible();
+    showToast(`「${card.word}」标为「${labelMap[grade]}」，已写回 memory/vocab.md`);
+  }
+
+  function buildSparkline(pts, stroke) {
+    const w = 54, h = 22, pad = 2;
+    const min = Math.min(...pts), max = Math.max(...pts);
+    const span = max - min || 1;
+    const d = pts.map((v, i) => {
+      const x = pad + ((w - pad * 2) * i) / (pts.length - 1);
+      const y = pad + (h - pad * 2) - ((v - min) / span) * (h - pad * 2);
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    return `<svg class="sparkline" viewBox="0 0 ${w} ${h}" aria-hidden="true"><path d="${d}" fill="none" stroke="${stroke}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+
+  function renderMetrics() {
+    const rows = METRICS_DATA[state.metricsRange];
+    $('#metricsRangeBtn').textContent = state.metricsRange === 'wow' ? '切月同比' : '切周环比';
+    $('#metricsRows').innerHTML = rows.map((r) => `
+      <div class="metric-row">
+        <div class="metric-info">
+          <div class="metric-name">${escapeHtml(r.name)}</div>
+          <div class="metric-sub">${escapeHtml(r.sub)}</div>
+        </div>
+        <div class="metric-right">
+          ${buildSparkline(r.pts, r.stroke)}
+          <div class="metric-val-group">
+            <div class="metric-num">${escapeHtml(r.val)}</div>
+            <div class="metric-change ${r.cls}">${escapeHtml(r.change)}</div>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function addCustomColumn(colObj) {
+    if (state.customColumns.some((c) => c.id === colObj.id)) {
+      showToast(`专栏「${colObj.title}」已在报面中`);
+      return;
+    }
+    state.customColumns.push(colObj);
+    const addSlot = $('#addColumnSlot');
+    const card = document.createElement('div');
+    card.className = 'column-slot is-custom';
+    card.dataset.customColId = colObj.id;
+    card.innerHTML = `
+      <div class="slot-header">
+        <div>
+          <h3 class="slot-title">${escapeHtml(colObj.title)}</h3>
+          <div class="slot-meta">${escapeHtml(colObj.meta)}</div>
+        </div>
+        <button type="button" class="btn btn-sm" data-remove-col="${colObj.id}">移除</button>
+      </div>
+      <div class="metric-rows">
+        ${colObj.rows.map((r) => `
+          <div class="metric-row">
+            <div class="metric-info">
+              <div class="metric-name">${escapeHtml(r[0])}</div>
+              <div class="metric-sub">${escapeHtml(r[1])}</div>
+            </div>
+            <span class="badge badge-sandbox">${escapeHtml(r[2])}</span>
+          </div>
+        `).join('')}
+      </div>
+      <div class="slot-sync-foot">
+        <span style="color:var(--ok-green);">✓ 安全 HTML 沙箱已装载</span>
+        <span class="mono">memory/columns.json</span>
+      </div>
+    `;
+    $('#columnsGrid').insertBefore(card, addSlot);
+
+    // 同步 memory/columns.json
+    const totalActive = 2 + state.customColumns.length;
+    $('#columnSlotCount').textContent = `已启用 ${totalActive} 块微应用 + 1 块扩展槽`;
+    memoryFiles['memory/columns.json'] = JSON.stringify({
+      edition: 'R2-C-frontpage',
+      enabledColumns: ['daily-vocab-15', 'industry-kpi-mini', ...state.customColumns.map((c) => c.id)],
+      updatedAt: '2026-12-16T' + nowTime() + ':00+08:00'
+    }, null, 2);
+    syncMemoryEditorIfVisible();
+
+    const presetBtn = $(`[data-preset-col="${colObj.presetKey || ''}"]`);
+    if (presetBtn) {
+      presetBtn.classList.add('installed');
+      presetBtn.querySelector('.mono').textContent = '已装配';
+    }
+    showToast(`已往第二版报面插入新专栏「${colObj.title}」`);
+  }
+
+  /* ------------------------------------------------------------
+     4. 第三版：为你精选跨源流渲染
+     ------------------------------------------------------------ */
+  function renderFeed() {
+    const q = state.searchQuery.trim().toLowerCase();
+    let list = feedItems.filter((item) => {
+      if (state.feedFilter === 'qq' && item.channel !== 'qq') return false;
+      if (state.feedFilter === 'rss' && item.channel !== 'rss') return false;
+      if (state.feedFilter === 'unread' && item.readState === 'read') return false;
+      if (q) {
+        const blob = (item.title + item.summary + item.source + item.reason).toLowerCase();
+        if (!blob.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (state.feedFilter === 'unread') {
+      const rank = { unread: 0, skimmed: 1, read: 2 };
+      list = [...list].sort((a, b) => rank[a.readState] - rank[b.readState]);
+    }
+
+    const unreadCnt = feedItems.filter((i) => i.readState === 'unread').length;
+    const skimCnt = feedItems.filter((i) => i.readState === 'skimmed').length;
+    const readCnt = feedItems.filter((i) => i.readState === 'read').length;
+    $('#feedStatsLabel').textContent = `未读 ${unreadCnt} · 略读 ${skimCnt} · 已读 ${readCnt}`;
+
+    if (list.length === 0) {
+      $('#feedGrid').innerHTML = `<div class="empty-feed">当前筛选条件下暂无匹配条目，尝试清空搜索或切换全部分类。</div>`;
+      return;
+    }
+
+    const stateHint = { unread: '未读（点击切为略读）', skimmed: '略读（点击切为已读）', read: '已读（点击恢复未读）' };
+
+    $('#feedGrid').innerHTML = list.map((item) => `
+      <article class="feed-item state-${item.readState} ${item.feedback === 'less' ? 'feedback-less' : ''}" data-feed-id="${item.id}">
+        <div class="feed-item-top">
+          <div class="feed-source-group">
+            <button type="button" class="tri-dot-btn" data-feed-action="cycle-read" data-feed-id="${item.id}" title="${stateHint[item.readState]}" aria-label="${stateHint[item.readState]}">
+              <span class="tri-dot ${item.readState}"></span>
+            </button>
+            <span class="badge ${item.channel === 'qq' ? 'badge-sandbox' : 'badge-neutral'}">${item.channel === 'qq' ? 'QQ 群' : 'RSS'}</span>
+            <span class="feed-source-text">${escapeHtml(item.source)}</span>
+          </div>
+          <span class="feed-time">${item.time}</span>
+        </div>
+
+        <h3 class="feed-title" data-feed-action="read" data-feed-id="${item.id}">${escapeHtml(item.title)}</h3>
+        <p class="feed-summary">${escapeHtml(item.summary)}</p>
+
+        <div class="feed-reason">
+          ${escapeHtml(item.reason).replace('memory/PROFILE', '<code>memory/PROFILE</code>')}
+        </div>
+
+        <div class="feed-actions">
+          <div class="feedback-group">
+            <button type="button" class="fb-btn ${item.feedback === 'more' ? 'active-more' : ''}" data-feed-action="more" data-feed-id="${item.id}">多看</button>
+            <button type="button" class="fb-btn ${item.feedback === 'less' ? 'active-less' : ''}" data-feed-action="less" data-feed-id="${item.id}">少看</button>
+          </div>
+          <div class="feed-right-actions">
+            <button type="button" class="btn btn-sm" data-feed-action="bot" data-feed-id="${item.id}">让 Bot 深挖</button>
+            <button type="button" class="btn btn-sm btn-primary" data-feed-action="read" data-feed-id="${item.id}">精读</button>
+          </div>
+        </div>
+      </article>
+    `).join('');
+  }
+
+  /* ------------------------------------------------------------
+     5. 精读抽屉 & Evidence 溯源打开
+     ------------------------------------------------------------ */
+  function openReadingDrawerForFeed(item) {
+    if (item.readState === 'unread') {
+      item.readState = 'skimmed';
+      renderFeed();
+    }
+    $('#readingDrawerHeading').textContent = '跨源精读抽屉';
+    $('#readingDrawerMeta').textContent = `${item.source} · ${item.time}`;
+    $('#readingDrawerBody').innerHTML = `
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <span class="badge ${item.channel === 'qq' ? 'badge-sandbox' : 'badge-neutral'}">${item.channel === 'qq' ? 'QQ 群原话摘编' : 'RSS 深度全文'}</span>
+        <span class="badge badge-ok">已按 memory/PROFILE 关联</span>
+      </div>
+      <h3 class="reading-article-title">${escapeHtml(item.title)}</h3>
+      <div class="reading-quote">${escapeHtml(item.quote)}</div>
+      <div class="reading-body">
+        ${item.body.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
+      </div>
+      <div class="feed-reason" style="margin-top:4px;">推荐依据：${escapeHtml(item.reason)}</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; padding-top:8px; border-top:1px solid var(--rule-hair);">
+        <button type="button" class="btn btn-primary btn-sm" id="drawerMarkReadBtn">标为已读</button>
+        <button type="button" class="btn btn-sm" id="drawerMoreBtn">多看这类内容</button>
+        <button type="button" class="btn btn-sm" id="drawerAskBotBtn">转交研究 Bot 深挖</button>
+      </div>
+    `;
+
+    $('#drawerMarkReadBtn').onclick = () => {
+      item.readState = 'read';
+      renderFeed();
+      showToast('已标记为已读');
+    };
+    $('#drawerMoreBtn').onclick = () => {
+      item.feedback = 'more';
+      memoryFiles['memory/feedback.log.md'] += `- [${nowTime()}] +多看：${item.title}（权重 +0.15）\n`;
+      renderFeed();
+      syncMemoryEditorIfVisible();
+      showToast('已记录「多看」偏好并写入 memory/feedback.log.md');
+    };
+    $('#drawerAskBotBtn').onclick = () => {
+      closeReadingDrawer();
+      openBotDrawer('chat');
+      sendBotMessage(`围绕「${item.title}」做三点深度追问，并对比我的 memory/PROFILE 给出行动建议`);
+    };
+
+    $('#readingDrawer').classList.add('open');
+  }
+
+  function openReadingDrawerForEvidence(evKey) {
+    const ev = EVIDENCES[evKey];
+    if (!ev) return;
+    $('#readingDrawerHeading').textContent = `宿主 Evidence 溯源 · [${ev.code}]`;
+    $('#readingDrawerMeta').textContent = ev.source;
+    $('#readingDrawerBody').innerHTML = `
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <span class="badge badge-sandbox">宿主 Evidence 锚点 ${ev.code}</span>
+        <span class="badge badge-ok">原话可校验</span>
+      </div>
+      <h3 class="reading-article-title">${escapeHtml(ev.title)}</h3>
+      <div class="reading-quote">${escapeHtml(ev.quote)}</div>
+      <div class="reading-body">
+        ${ev.paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')}
+      </div>
+      <div style="padding-top:10px; border-top:1px solid var(--rule-hair); display:flex; gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" id="evToBotBtn">带此证据问研究 Bot</button>
+      </div>
+    `;
+    $('#evToBotBtn').onclick = () => {
+      closeReadingDrawer();
+      openBotDrawer('chat');
+      sendBotMessage(`基于证据 [${ev.code}]（${ev.source}），核查对 Q1 交付与采购策略的影响`);
+    };
+    $('#readingDrawer').classList.add('open');
+  }
+
+  function closeReadingDrawer() {
+    $('#readingDrawer').classList.remove('open');
+  }
+
+  /* ------------------------------------------------------------
+     6. 研究 Bot 对话（含 Tool Trace + 一句话新增晨报专栏）& memory/
+     ------------------------------------------------------------ */
+  const botMessages = [
+    {
+      role: 'bot',
+      time: '08:12',
+      text: '早安。第 042 期晨报已为你编排完毕：今日头版聚焦 Blackwell 液冷快接头异动（3 路证据交叉核验），右栏有 2 条客户群紧急电报待处理。你可以让我深挖任一条目，或直接说「新增一个 XX 专栏」实时改版。',
+      trace: [
+        ['read_memory("memory/PROFILE.md")', '12ms · OK'],
+        ['query_qq_groups(3 groups)', '41ms · 28 msgs'],
+        ['fetch_rss_digest(4 feeds)', '63ms · 6 selected'],
+        ['compose_frontpage_html(sandbox=true)', '19ms · OK']
+      ]
+    }
+  ];
+
+  function renderBotMessages() {
+    $('#botMessages').innerHTML = botMessages.map((m) => {
+      const traceHtml = m.trace ? `
+        <details class="trace-box">
+          <summary>Tool Trace · ${m.trace.length} 步工具调用（展开审计）</summary>
+          <div class="trace-steps">
+            ${m.trace.map((t) => `<div class="trace-step"><span>${escapeHtml(t[0])}</span><span class="trace-ok">${escapeHtml(t[1])}</span></div>`).join('')}
+          </div>
+        </details>
+      ` : '';
+      return `
+        <div class="chat-msg ${m.role === 'user' ? 'user' : ''}">
+          <div class="chat-role">
+            <span>${m.role === 'user' ? '你' : 'Cosmos 研究 Bot'}</span>
+            <span class="mono">${m.time}</span>
+          </div>
+          ${traceHtml}
+          <div>${m.text}</div>
+        </div>
+      `;
+    }).join('');
+    const container = $('#botChatView');
+    container.scrollTop = container.scrollHeight;
+  }
+
+  function sendBotMessage(promptText) {
+    const clean = promptText.trim();
+    if (!clean) return;
+    botMessages.push({ role: 'user', time: nowTime(), text: escapeHtml(clean) });
+
+    // 检测是否要求新增晨报专栏
+    const colMatch = clean.match(/新增(?:一个)?[「“]?([^」”\n]{2,16}?)[」”]?(?:专栏|卡片|模块)/);
+    if (colMatch) {
+      const colName = colMatch[1].trim();
+      const colId = 'col-bot-' + Date.now().toString(36);
+      addCustomColumn({
+        id: colId,
+        title: colName,
+        meta: '由研究 Bot 对话生成 · 安全 HTML 微应用',
+        rows: [
+          ['核心追踪信号 #1', '已绑定 QQ 群与 RSS 关键词', '监控中'],
+          ['近 24h 异动摘要', '已生成首期结构化指标卡', '刚刚更新'],
+          ['记忆写回路径', 'memory/columns.json', '已持久化']
+        ]
+      });
+      botMessages.push({
+        role: 'bot',
+        time: nowTime(),
+        trace: [
+          ['parse_column_intent("' + colName + '")', '9ms · OK'],
+          ['generate_safe_html_slot(sandbox=strict)', '24ms · OK'],
+          ['write_memory("memory/columns.json")', '6ms · SAVED']
+        ],
+        text: `已按你的指令把新专栏<strong>「${escapeHtml(colName)}」</strong>直接插入第二版报面，并同步写入 <code class="mono">memory/columns.json</code>。你可以随时在专栏右上角一键移除。`
+      });
+    } else {
+      botMessages.push({
+        role: 'bot',
+        time: nowTime(),
+        trace: [
+          ['read_memory("memory/PROFILE.md")', '8ms · OK'],
+          ['search_local_evidence(query="' + clean.slice(0, 18) + '")', '34ms · 3 hits'],
+          ['synthesize_brief_answer()', '52ms · OK']
+        ],
+        text: `已结合你的 <code class="mono">memory/PROFILE.md</code> 与今日一级证据完成分析：<br>1）<strong>核心结论：</strong>当前波动集中在上游零部件复检与区域算力排期，短期优先做好备件与报价对冲；<br>2）<strong>下一步建议：</strong>可点右侧「memory/ 文件读写」把该追踪项固化进画像，明日早报将自动跟进变化。`
+      });
+    }
+
+    renderBotMessages();
+  }
+
+  function renderMemoryTree() {
+    $('#memoryTree').innerHTML = Object.keys(memoryFiles).map((path) => `
+      <button type="button" class="mem-file-btn ${path === state.activeMemoryFile ? 'active' : ''}" data-mem-path="${path}">
+        ${path.replace('memory/', '')}
+      </button>
+    `).join('');
+    $('#activeMemoryPath').textContent = state.activeMemoryFile;
+    $('#memoryEditor').value = memoryFiles[state.activeMemoryFile] || '';
+  }
+
+  function openBotDrawer(tab) {
+    state.botOpen = true;
+    $('#botDrawer').classList.add('open');
+    switchBotTab(tab || state.botTab);
+  }
+
+  function closeBotDrawer() {
+    state.botOpen = false;
+    state.botDocked = false;
+    $('#botDrawer').classList.remove('open');
+    $('#appFrame').classList.remove('bot-docked');
+    $('#toggleDockBotBtn').textContent = '常驻分栏';
+  }
+
+  function switchBotTab(tab) {
+    state.botTab = tab;
+    $$('.drawer-tab').forEach((b) => b.classList.toggle('active', b.dataset.botTab === tab));
+    const isChat = tab === 'chat';
+    $('#botChatView').style.display = isChat ? 'flex' : 'none';
+    $('#botQuickBar').style.display = isChat ? 'flex' : 'none';
+    $('#botComposerForm').style.display = isChat ? 'flex' : 'none';
+    $('#botMemoryView').style.display = isChat ? 'none' : 'flex';
+    if (!isChat) {
+      renderMemoryTree();
+    }
+  }
+
+  /* ------------------------------------------------------------
+     7. 设计标注 Callout Pins 导览系统（5 枚热点）
+     ------------------------------------------------------------ */
+  function setPinsEnabled(enabled) {
+    state.pinsOn = enabled;
+    document.body.classList.toggle('pins-on', enabled);
+    const btn = $('#togglePinsBtn');
+    btn.classList.toggle('active', enabled);
+    btn.setAttribute('aria-pressed', String(enabled));
+    if (enabled) {
+      focusPin(state.activePin || 1, false);
+    } else {
+      clearPinHighlights();
+    }
+  }
+
+  function clearPinHighlights() {
+    $$('.pin-target-highlight').forEach((el) => el.classList.remove('pin-target-highlight'));
+  }
+
+  function focusPin(num, shouldScroll) {
+    state.activePin = num;
+    const info = DESIGN_PINS[num];
+    if (!info) return;
+
+    clearPinHighlights();
+    const targetEl = document.getElementById(info.target);
+    if (targetEl) {
+      targetEl.classList.add('pin-target-highlight');
+      if (shouldScroll) {
+        targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    $$('.pin-badge').forEach((b) => b.classList.toggle('active', Number(b.dataset.pin) === num));
+    $$('.pin-step-btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.pinStep) === num));
+
+    $('#pinTourKicker').textContent = info.kicker;
+    $('#pinTourTitle').textContent = info.title;
+    $('#pinTourBody').textContent = info.body;
+  }
+
+  /* ------------------------------------------------------------
+     8. 两段式极速开箱流程
+     ------------------------------------------------------------ */
+  function renderOnboarding() {
+    const isP1 = state.obPhase === 1;
+    $('#phasePill1').classList.toggle('active', isP1);
+    $('#phasePill2').classList.toggle('active', !isP1);
+    $('#obPhase1').style.display = isP1 ? 'block' : 'none';
+    $('#obPhase2').style.display = isP1 ? 'none' : 'block';
+
+    if (isP1) {
+      [1, 2, 3].forEach((s) => {
+        $(`#obStep${s}`).style.display = state.obStep === s ? 'block' : 'none';
+        const chip = $(`[data-ob-step-chip="${s}"]`);
+        chip.classList.toggle('active', state.obStep === s);
+        chip.classList.toggle('done', s < state.obStep);
+      });
+      $('#obPrevBtn').style.visibility = state.obStep > 1 ? 'visible' : 'hidden';
+      $('#obNextBtn').style.display = 'inline-flex';
+      $('#obApplyBtn').style.display = 'none';
+      $('#obNextBtn').textContent = state.obStep < 3 ? `下一步（${state.obStep + 1} / 3）` : '进入第二段：Agent 确认';
+    } else {
+      const topics = $$('#obTopicGrid .choice-card.selected').map((el) => el.dataset.topic);
+      const sources = $$('#obSourceGrid .choice-card.selected').map((el) => el.dataset.source);
+      const provider = $('#obProviderSelect').value;
+      $('#obAgentPlanPreview').innerHTML = `
+        <strong>拟一键落盘的配置摘要：</strong>
+        <ul>
+          <li><strong>画像文件：</strong>写入 <code class="mono">memory/PROFILE.md</code>（关注：${escapeHtml(topics.join('、') || '通用商业情报')}）</li>
+          <li><strong>采集与送达：</strong>启用 ${escapeHtml(sources.join(' + ') || '默认 RSS 源')}</li>
+          <li><strong>模型通道：</strong>${escapeHtml(provider)}（凭据已存入本机 SecretStore）</li>
+          <li><strong>首期晨报版面：</strong>头版安全 HTML 简报 + Watchdog 紧急电报 + 每日背单词专栏</li>
+        </ul>
+      `;
+      $('#obPrevBtn').style.visibility = 'visible';
+      $('#obNextBtn').style.display = 'none';
+      $('#obApplyBtn').style.display = 'inline-flex';
+    }
+  }
+
+  /* ------------------------------------------------------------
+     9. 事件绑定
+     ------------------------------------------------------------ */
+  function bindEvents() {
+    // 昼夜主题切换
+    $('#themeToggleBtn').addEventListener('click', () => {
+      state.theme = state.theme === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', state.theme);
+      $('#themeIconMoon').style.display = state.theme === 'light' ? 'block' : 'none';
+      $('#themeIconSun').style.display = state.theme === 'dark' ? 'block' : 'none';
+      showToast(state.theme === 'dark' ? '已切换至暗夜纸墨报面' : '已切换至昼间纸墨报面');
+    });
+
+    // 全局搜索
+    $('#globalSearch').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      $('#searchClearBtn').classList.toggle('visible', state.searchQuery.length > 0);
+      renderFeed();
+      renderWires();
+    });
+    $('#searchClearBtn').addEventListener('click', () => {
+      state.searchQuery = '';
+      $('#globalSearch').value = '';
+      $('#searchClearBtn').classList.remove('visible');
+      renderFeed();
+      renderWires();
+    });
+
+    // 设计标注开关与步进
+    $('#togglePinsBtn').addEventListener('click', () => setPinsEnabled(!state.pinsOn));
+    $('#closePinsBtn').addEventListener('click', () => setPinsEnabled(false));
+    $$('.pin-badge').forEach((btn) => {
+      btn.addEventListener('click', () => focusPin(Number(btn.dataset.pin), true));
+    });
+    $$('.pin-step-btn').forEach((btn) => {
+      btn.addEventListener('click', () => focusPin(Number(btn.dataset.pinStep), true));
+    });
+    $('#prevPinBtn').addEventListener('click', () => {
+      focusPin(state.activePin > 1 ? state.activePin - 1 : 5, true);
+    });
+    $('#nextPinBtn').addEventListener('click', () => {
+      focusPin(state.activePin < 5 ? state.activePin + 1 : 1, true);
+    });
+
+    // 头版简报 Tab 切换
+    $$('.brief-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.briefTab = btn.dataset.briefTab;
+        renderLeadBrief();
+      });
+    });
+
+    // 宿主 Evidence 溯源按钮
+    $$('.evidence-btn').forEach((btn) => {
+      btn.addEventListener('click', () => openReadingDrawerForEvidence(btn.dataset.evidence));
+    });
+
+    // 让 Bot 深挖头条
+    $('#deepDiveLeadBtn').addEventListener('click', () => {
+      openBotDrawer('chat');
+      sendBotMessage('围绕今日头条「Blackwell 液冷快接头交期拉长至 14 周」交叉核验 3 条证据，并给出应对清单');
+    });
+
+    // Watchdog 电报委托事件
+    $('#wireList').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-wire-action]');
+      if (!btn) return;
+      const wire = wires.find((w) => w.id === btn.dataset.wireId);
+      if (!wire) return;
+      const action = btn.dataset.wireAction;
+      if (action === 'draft') {
+        wire.draftOpen = !wire.draftOpen;
+        renderWires();
+      } else if (action === 'toggle') {
+        wire.resolved = !wire.resolved;
+        wire.draftOpen = false;
+        memoryFiles['memory/watchlist.md'] += `- [${nowTime()}] ${wire.source} -> ${wire.resolved ? '人工标已处理' : '恢复待处理'}\n`;
+        syncMemoryEditorIfVisible();
+        renderWires();
+        showToast(wire.resolved ? `已结单「${wire.source}」` : `已恢复待处理「${wire.source}」`);
+      } else if (action === 'copy') {
+        const ta = document.querySelector(`[data-wire-textarea="${wire.id}"]`);
+        if (ta) wire.draft = ta.value;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(wire.draft).catch(() => {});
+        }
+        showToast('回复草稿已复制到剪贴板');
+      } else if (action === 'send-resolve') {
+        const ta = document.querySelector(`[data-wire-textarea="${wire.id}"]`);
+        if (ta) wire.draft = ta.value;
+        wire.resolved = true;
+        wire.draftOpen = false;
+        memoryFiles['memory/watchlist.md'] += `- [${nowTime()}] ${wire.source} -> 已确认回复并结单\n`;
+        syncMemoryEditorIfVisible();
+        renderWires();
+        showToast(`已确认送达并结单「${wire.source}」`);
+      }
+    });
+
+    // 背单词翻卡与打卡
+    $('#vocabFlashcard').addEventListener('click', () => {
+      state.vocabFlipped = !state.vocabFlipped;
+      renderVocab();
+    });
+    $$('[data-vocab-grade]').forEach((btn) => {
+      btn.addEventListener('click', () => gradeVocab(btn.dataset.vocabGrade));
+    });
+    $('#openVocabMemoryBtn').addEventListener('click', () => {
+      state.activeMemoryFile = 'memory/vocab.md';
+      openBotDrawer('memory');
+    });
+
+    // 行业指标切换与深挖
+    $('#metricsRangeBtn').addEventListener('click', () => {
+      state.metricsRange = state.metricsRange === 'wow' ? 'yoy' : 'wow';
+      renderMetrics();
+    });
+    $('#deepDiveMetricsBtn').addEventListener('click', () => {
+      openBotDrawer('chat');
+      sendBotMessage('解读今日行业关键指标：H200 租金下行与 UQD 交期拉长为何同时出现？');
+    });
+
+    // 预设专栏插入 & 自定义专栏表单 & 移除专栏
+    $$('[data-preset-col]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.dataset.presetCol;
+        const tpl = PRESET_COLUMNS[key];
+        if (tpl) addCustomColumn({ ...tpl, presetKey: key });
+      });
+    });
+
+    $('#customColumnForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const val = $('#customColumnInput').value.trim();
+      if (!val) {
+        showToast('请先输入想新增的个人专栏主题');
+        return;
+      }
+      addCustomColumn({
+        id: 'col-user-' + Date.now().toString(36),
+        title: val,
+        meta: '一句话定制 · 安全 HTML 微应用',
+        rows: [
+          ['首期跟踪项 #1', '自动按每日 08:00 编排', '已就绪'],
+          ['记忆画像绑定', '已关联 memory/PROFILE.md', '已同步']
+        ]
+      });
+      $('#customColumnInput').value = '';
+    });
+
+    $('#columnsGrid').addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-remove-col]');
+      if (!rm) return;
+      const id = rm.dataset.removeCol;
+      const idx = state.customColumns.findIndex((c) => c.id === id);
+      if (idx >= 0) {
+        const removed = state.customColumns.splice(idx, 1)[0];
+        const card = document.querySelector(`[data-custom-col-id="${id}"]`);
+        if (card) card.remove();
+        if (removed.presetKey) {
+          const presetBtn = $(`[data-preset-col="${removed.presetKey}"]`);
+          if (presetBtn) {
+            presetBtn.classList.remove('installed');
+            presetBtn.querySelector('.mono').textContent = '插入';
+          }
+        }
+        const totalActive = 2 + state.customColumns.length;
+        $('#columnSlotCount').textContent = `已启用 ${totalActive} 块微应用 + 1 块扩展槽`;
+        showToast(`已从报面移除专栏「${removed.title}」`);
+      }
+    });
+
+    // 第三版筛选与条目委托
+    $$('[data-feed-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.feedFilter = btn.dataset.feedFilter;
+        $$('[data-feed-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+        renderFeed();
+      });
+    });
+
+    $('#feedGrid').addEventListener('click', (e) => {
+      const el = e.target.closest('[data-feed-action]');
+      if (!el) return;
+      const item = feedItems.find((i) => i.id === el.dataset.feedId);
+      if (!item) return;
+      const action = el.dataset.feedAction;
+
+      if (action === 'cycle-read') {
+        const next = { unread: 'skimmed', skimmed: 'read', read: 'unread' };
+        item.readState = next[item.readState];
+        renderFeed();
+      } else if (action === 'more' || action === 'less') {
+        item.feedback = item.feedback === action ? null : action;
+        const label = action === 'more' ? '+多看' : '-少看';
+        memoryFiles['memory/feedback.log.md'] += `- [${nowTime()}] ${label}：${item.title}\n`;
+        syncMemoryEditorIfVisible();
+        renderFeed();
+        showToast(item.feedback ? `已记录「${action === 'more' ? '多看' : '少看'}」并写回 memory/` : '已取消显式反馈');
+      } else if (action === 'read') {
+        openReadingDrawerForFeed(item);
+      } else if (action === 'bot') {
+        openBotDrawer('chat');
+        sendBotMessage(`帮我深挖「${item.title}」，结合我的关注领域提炼 3 条可执行结论`);
+      }
+    });
+
+    // 精读抽屉关闭
+    $('#closeReadingBtn').addEventListener('click', closeReadingDrawer);
+
+    // 研究 Bot 抽屉控制
+    $('#openBotBtn').addEventListener('click', () => {
+      if (state.botOpen) closeBotDrawer();
+      else openBotDrawer('chat');
+    });
+    $('#closeBotBtn').addEventListener('click', closeBotDrawer);
+    $('#toggleDockBotBtn').addEventListener('click', () => {
+      state.botDocked = !state.botDocked;
+      $('#appFrame').classList.toggle('bot-docked', state.botDocked);
+      $('#toggleDockBotBtn').textContent = state.botDocked ? '切为浮层' : '常驻分栏';
+    });
+    $$('.drawer-tab').forEach((btn) => {
+      btn.addEventListener('click', () => switchBotTab(btn.dataset.botTab));
+    });
+    $$('[data-quick-prompt]').forEach((btn) => {
+      btn.addEventListener('click', () => sendBotMessage(btn.dataset.quickPrompt));
+    });
+    $('#botComposerForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = $('#botComposerInput');
+      if (!inp.value.trim()) return;
+      sendBotMessage(inp.value);
+      inp.value = '';
+    });
+
+    // memory/ 切换与保存
+    $('#memoryTree').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mem-path]');
+      if (!btn) return;
+      state.activeMemoryFile = btn.dataset.memPath;
+      renderMemoryTree();
+    });
+    $('#saveMemoryBtn').addEventListener('click', () => {
+      memoryFiles[state.activeMemoryFile] = $('#memoryEditor').value;
+      $('#memorySaveStatus').textContent = `已保存写入 (${nowTime()})`;
+      showToast(`已保存 ${state.activeMemoryFile}`);
+    });
+
+    // 两段式极速开箱弹窗
+    $('#openOnboardingBtn').addEventListener('click', () => {
+      state.obPhase = 1;
+      state.obStep = 1;
+      $('#obAgentReplies').innerHTML = '';
+      renderOnboarding();
+      $('#onboardingModal').classList.add('open');
+    });
+    $('#closeOnboardingBtn').addEventListener('click', () => $('#onboardingModal').classList.remove('open'));
+    $('#onboardingModal').addEventListener('click', (e) => {
+      if (e.target === $('#onboardingModal')) $('#onboardingModal').classList.remove('open');
+    });
+
+    $$('#obTopicGrid .choice-card, #obSourceGrid .choice-card').forEach((card) => {
+      card.addEventListener('click', () => card.classList.toggle('selected'));
+    });
+
+    $('#obTestKeyBtn').addEventListener('click', () => {
+      const val = $('#obApiKeyInput').value.trim();
+      if (!val) {
+        $('#obKeyStatus').style.color = 'var(--alert-red)';
+        $('#obKeyStatus').textContent = '请输入演示或正式 API Key';
+        return;
+      }
+      $('#obKeyStatus').style.color = 'var(--ok-green)';
+      $('#obKeyStatus').textContent = `✓ 本地验活通过（延迟 36ms · 已加密写入 SecretStore）`;
+    });
+
+    $('#obPrevBtn').addEventListener('click', () => {
+      if (state.obPhase === 2) {
+        state.obPhase = 1;
+        state.obStep = 3;
+      } else if (state.obStep > 1) {
+        state.obStep -= 1;
+      }
+      renderOnboarding();
+    });
+
+    $('#obNextBtn').addEventListener('click', () => {
+      if (state.obStep < 3) {
+        state.obStep += 1;
+      } else {
+        state.obPhase = 2;
+      }
+      renderOnboarding();
+    });
+
+    $('#obAgentChatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = $('#obAgentInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      const box = $('#obAgentReplies');
+      box.innerHTML += `
+        <div class="chat-msg user"><div class="chat-role"><span>你</span><span>刚刚</span></div><div>${escapeHtml(txt)}</div></div>
+        <div class="chat-msg"><div class="chat-role"><span>Cosmos 配置 Agent</span><span class="mono">已修订装配清单</span></div><div>收到，已把「${escapeHtml(txt)}」写入拟生成配置，点击下方确认后即可一键应用。</div></div>
+      `;
+      inp.value = '';
+    });
+
+    $('#obApplyBtn').addEventListener('click', () => {
+      const topics = $$('#obTopicGrid .choice-card.selected').map((el) => el.dataset.topic);
+      memoryFiles['memory/PROFILE.md'] += `\n## 开箱装配更新 (${nowTime()})\n- 已选重点：${topics.join(' / ')}\n`;
+      syncMemoryEditorIfVisible();
+      $('#onboardingModal').classList.remove('open');
+      showToast('两段式开箱配置已一键生效，并写回 memory/PROFILE.md');
+    });
+
+    // 渠道与通知配置弹窗
+    $('#openChannelsBtn').addEventListener('click', () => $('#channelsModal').classList.add('open'));
+    $('#closeChannelsBtn').addEventListener('click', () => $('#channelsModal').classList.remove('open'));
+    $('#channelsModal').addEventListener('click', (e) => {
+      if (e.target === $('#channelsModal')) $('#channelsModal').classList.remove('open');
+    });
+
+    $('#llbotProbeBtn').addEventListener('click', () => {
+      $('#llbotProbeOut').textContent = `[${nowTime()}] GET /onebot/get_status -> 200 OK (38ms)\n  online: true | good: true | groups: 3 (813****04, 987****21, 642****88)\n  mode: read-only | token: SecretStore(LLBOT_TOKEN)`;
+      showToast('LLBot Probe 探活成功（38ms）');
+    });
+
+    $('#rssDryRunBtn').addEventListener('click', () => {
+      const url = $('#rssUrlInput').value.trim() || 'https://demo.local/rss/semianalysis-infra.xml';
+      $('#rssProbeOut').textContent = `[${nowTime()}] DRY-RUN ${url}\n  status: 200 OK | parsed: 12 items | deduped: 9 | fresh: 3\n  sample[0]: "NVL72 Liquid Cooling Bottleneck Update" (valid)\n  side-effects: none (未写入正式报面)`;
+      showToast('RSS Dry-Run 试抓通过（解析 12 条，净增 3 条）');
+    });
+
+    $('#testSmtpBtn').addEventListener('click', () => {
+      $('#notifyProbeOut').textContent = `[${nowTime()}] SMTP STARTTLS -> ops-client@demo.local\n  result: 250 2.0.0 Ok: queued as DEMO-94A2F (114ms) | auth: SecretStore(SMTP_PASS)`;
+      showToast('测试邮件已发送至 ops-client@demo.local');
+    });
+
+    $('#testQqPushBtn').addEventListener('click', () => {
+      $('#notifyProbeOut').textContent = `[${nowTime()}] LLBot Push -> 个人告警小窗 (mask: 102****89)\n  result: 200 OK (46ms) | message_id: demo-msg-7712`;
+      showToast('QQ 紧急测试推送已送达');
+    });
+
+    $('#saveChannelsBtn').addEventListener('click', () => {
+      $('#channelsModal').classList.remove('open');
+      showToast('渠道与通知配置已加密保存');
+    });
+
+    // ESC 快捷键关闭浮层/标注
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if ($('#onboardingModal').classList.contains('open')) {
+          $('#onboardingModal').classList.remove('open');
+        } else if ($('#channelsModal').classList.contains('open')) {
+          $('#channelsModal').classList.remove('open');
+        } else if ($('#readingDrawer').classList.contains('open')) {
+          closeReadingDrawer();
+        } else if (state.pinsOn) {
+          setPinsEnabled(false);
+        }
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------
+     初始化渲染
+     ------------------------------------------------------------ */
+  renderLeadBrief();
+  renderWires();
+  renderVocab();
+  renderMetrics();
+  renderFeed();
+  renderBotMessages();
+  renderMemoryTree();
+  bindEvents();
+})();
+</script>
+</body>
+</html>
