@@ -28,3 +28,7 @@ cd ../neuro-book && bun test src/plugins/canon/backend && bun scripts/perf/canon
 ```
 
 规模脚本加 s1“规模脚本”表第 5 行的形状（插件记录），记发布中位数。
+
+## 第 4 片发现的回归（本片第一项）
+
+`src/service/views.ts` 的 `positionWithin`：第 1 片改成只按先后比读取位置与视图上限，空书（或这几章都还没有主序讲述）里“第 2 章开头”与“第 3 章末尾”都换算到初值点，截到第 2 章开头的视图读第 3 章末尾被放行（应用 `canon.test.ts` 的 view-denied 用例，project 输出 24、场景 8）。改法：上限与读取位置都是章位置时，另要求读取位置按章序与边（开头早于末尾）不晚于上限；其余组合仍按先后比。在 nb-canon 的视图测试里补“空书、上限第 2 章开头、读第 3 章末尾得 view-denied”与“上限第 2 章末尾、读第 2 章开头放行”，并跑应用的 `canon.test.ts` 确认那一条转绿。

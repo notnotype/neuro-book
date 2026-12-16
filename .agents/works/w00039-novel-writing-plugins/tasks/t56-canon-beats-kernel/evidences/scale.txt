@@ -86,3 +86,28 @@ neuro-book scripts/perf/canon-scale.ts（原始输出 /tmp/t56-end-scale2.txt）
 形状核对：拍 20060，已记账 15000，没记账 5060，决策 20，带前因 5996，同时的拍 1000，全书最长的键 24；重键 194 次，每次 impact.rekeyed 最大 52、中位 14（第 2 片 187 次、最大 4、中位 2）。
 对照实验（300 章 --first-told，临时用环境变量关掉决策，已还原）：有决策 重键 57 次、最大 14、中位 5；无决策 55 次、最大 4、中位 2。即最大与中位的变大来自脚本里每 50 章写下的三拍设想：它们不给 at，在 --first-told 下与别的拍一样靠第一次讲到时排进“上一拍之后、结局之前”的同一空隙，拍板后下一章又在其后接着写，触发局部重键时带出的旁人更多；不是自动记账引起的（记账不改键）。重键的次数几乎不变。
 打开 1985 ms（预算 2000；第 2 片 1827，接近预算），按计划第一次读最慢 862 ms（818），随机读中位 0.11 ms，最新一章发布一次记账中位 538 ms、最大 575（预算 100，超；第 2 片 522/588，同量级），改初值 589 ms（580）。生成 646 秒（629）。
+
+== 第 4 片收尾 ==
+提交：459aca737（读取位置的讲述与落点、presence 两点、讲述读取类别与提示）、b14649c85（一次写入共用时间组与主序、KeyIndex 归并更新、脚本）、7aee397b0（脚本修正：默认形状不记读取位置的讲述）。
+负载：各次运行时 loadavg 约 1 到 2。
+验证：nb-canon bun test 1125 通过 0 失败 0 跳过（313 s，exit 0）；typecheck exit 0；CANON_DIFF_SEEDS=40 differential 43 通过 0 失败（exit 0，改动前的树上跑的，共用主序之后全量 bun test 含它的默认种子）。
+（neuro-book 的 typecheck 有 420 条旧形状错误，都在 plugins/canon、plugins/plot、server/dev，属第 5、8 片；scripts/perf/canon-scale.ts 无错误。）
+
+bun scripts/scale.ts（nb-canon，exit 0）：
+  形状：拍 20100，已记账 15100，没记账 5000，读取位置的讲述 100，核对点 2000，全书最长的键 5
+  建引擎 524 ms（第 3 片 529），堆 51 MB（51），随机读中位 0.09 ms（0.07），最新一章补记中位 14 ms（13），改初值中位 396 ms（348），按计划第一次读最慢 690 ms（664），来历中位 19 ms（20）
+  键长：{edge:"end"} 连写 发布中位 22 ms（24）；{edge:"start"} 连写 19 ms（28）；先排结局从头往后写 中位 100 ms（175），重键 186 次、每次最多 2 条。
+
+bun scripts/perf/canon-scale.ts（默认，exit 0）：
+  形状：拍 20060，已记账 15000，没记账 5060，读取位置的讲述 0（默认形状的各章键预生成，章末现取的键会撞下一章的预生成键，读取位置的记录只在 --first-told 做）
+  打开 1734 ms（第 3 片 1679，预算 2000），按计划第一次读最慢 766 ms（756），随机读中位 0.09 ms，最新一章发布一次记账中位 226 ms、最大 298（222/305，预算 100，仍超），改初值 492 ms（519），堆 385 MB（303），生成 301 s（310）
+
+bun scripts/perf/canon-scale.ts --first-told（exit 0）：
+  形状：拍 20160，已记账 15100，没记账 5060，带前因 5996，读取位置的讲述 100，同时的拍 1000，全书最长的键 24；重键 198 次（每次最大 52、中位 15）
+  打开 2115 ms（第 3 片 1985，预算 2000，超 115 ms；本次读取位置的讲述 100 条与共用结果的比较是新增项，需要主会话判断是噪声还是新增代价），按计划第一次读最慢 795 ms（862），随机读中位 0.09 ms，最新一章发布一次记账中位 458 ms、最大 566（538/575，预算 100，仍超），改初值 559 ms（589），堆 407 MB，生成 602 s（646）
+
+最新一章发布一次记账的发布栈采样（300 章 --first-told，bun:jsc 采样 1 ms，10 次发布；CANON_SCALE_PROFILE=publish bun scripts/perf/canon-scale.ts 300 --first-told）：
+  共用前（459aca737），中位 167 ms、最大 196，约 1380 条栈，按文件含子调用：first-told.ts 579（41%）、order/key-index.ts 322（23%）、engine/incremental.ts 303（22%）、order/main-order.ts 231（16.5%）、time/state.ts 196、order/groups.ts 180（13%）、engine/events.ts 140、time/network.ts 119、lines/set.ts 85、telling-writes.ts 45、landing.ts 44、causal-order.ts 44。
+    按函数：#publish 594；first-told.run 536；computeImpact 211（其中 KeyIndex.updated 219，整张数组过滤加整排）；timeState 124；events.ensure/resolve 133；mainOrder 约 157；timeGroups 75；validate 60。自身耗时第一名是 key-index.ts:138 的 updated 206（约 15%），compareEntries 100，simultaneousWith 75，compareOrdinals 46，structuredClone 43。
+  共用后（b14649c85），中位 142 ms、最大 182，1173 条栈：first-told.ts 335（29%）、changes-memo.ts 325（含其中算出来的主序与时间组）、engine/incremental.ts 297、order/main-order.ts 230（20%）、time/state.ts 191、order/groups.ts 125（11%）、engine/events.ts 126、time/network.ts 109、order/key-index.ts 96（8%，原 23%）、lines/set.ts 86。自身耗时前几名：compareEntries 67、structuredClone 53、simultaneousWith 43、compareOrdinals 43、compareRanks 43。
+  结论：讲述主序加时间组共约 25 到 30%，不是单一主因；第一大头是 first-told 的逐拍放置（每拍一次 KeyIndex.updated，现已改归并）与每条线状态重建，其次是 engine/incremental 与 time/state。主序未做按章增量。要把 100 ms 压下来，下一步候选是 first-told 的 Placer 状态（每次发布重建一次全书主序）与 time/state 的网络重建，需要主会话决定。
