@@ -148,12 +148,14 @@ describe("nb-ui components", () => {
         expect(md.classes()).toEqual(expect.arrayContaining(["h-[var(--control-h-md)]", "w-[var(--control-h-md)]"]));
     });
 
-    it("draws IconButton primary like the primary Button, and keeps its fill when hovered while disabled", () => {
+    it("draws IconButton primary like the primary Button, including the muted disabled look", () => {
+        const enabled = mount(IconButton, {props: {title: "新建", variant: "primary"}}).get("button");
         const primary = mount(IconButton, {props: {title: "新建", variant: "primary", disabled: true}}).get("button");
         const secondary = mount(IconButton, {props: {title: "更多", variant: "secondary", disabled: true}}).get("button");
 
-        expect(primary.classes()).toEqual(expect.arrayContaining(["bg-[var(--accent-main)]", "text-[var(--text-inverse)]", "disabled:hover:bg-[var(--accent-main)]"]));
-        expect(primary.classes()).not.toContain("disabled:hover:bg-transparent");
+        expect(enabled.classes()).toEqual(expect.arrayContaining(["bg-[var(--accent-main)]", "text-[var(--text-inverse)]"]));
+        expect(primary.classes()).toContain("bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]");
+        expect(primary.classes().some((name) => name.includes("--accent-main") || name.startsWith("hover:"))).toBe(false);
         expect(secondary.classes()).toContain("disabled:hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]");
         expect(secondary.classes()).not.toContain("disabled:hover:bg-transparent");
     });

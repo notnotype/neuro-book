@@ -70,7 +70,8 @@ type ButtonSlots = {
 ## 状态
 
 - 默认：按 `variant`、`size` 渲染，可聚焦和点击。
-- 禁用：`disabled` 为真时原生 disabled（`as` 不是 button 时是 `aria-disabled`，见“交互”），降低透明度，不触发点击；`danger-ghost` 同 `accent`，禁用时悬停不铺底。
+- 禁用：`disabled` 为真时原生 disabled（`as` 不是 button 时是 `aria-disabled`，见“交互”），降低透明度，不触发点击；`primary`、`secondary`、`danger`、`danger-ghost`、`accent` 禁用或加载时悬停不变底色。`primary` 与 `danger` 禁用时换成次按钮的禁用样子（8% 正文色底、正文色字，再淡到 40%，没有阴影与悬停变化）：实色淡到 40% 还像能点。链接形态同样。
+- `disabled` 表示“前提不满足，现在不能点”。“正在进行”用 `loading`：加载中的主按钮保持淡化的原色（同时写了 `disabled` 也一样），看得出是哪一颗在进行；只写 `disabled` 表达进行中的主按钮会变成灰底。
 - 加载：显示 spinner，`aria-busy` 为 `true`，同时按禁用态处理；默认插槽文字仍保留，因此加载按钮仍有可读名称。
 - 触控档：`touch` 只有高度与字号、圆角随档位，状态与变体的画法不变。
 - 只读、出错、空数据：按钮没有统一的只读、出错或空数据状态；业务状态由父组件通过文字、`variant` 或 `disabled` 表达。

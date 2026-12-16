@@ -85,15 +85,22 @@ function sizeClass(): string {
     return "h-[var(--control-h-md)] px-3.5 text-[length:var(--text-sm)] gap-1.5 rounded-[var(--radius-button-md)]";
 }
 
+/*
+ * 禁用的主按钮与危险按钮换成次按钮的禁用样子：实色淡到 40% 还像能点。加载中的不换，进行中要看得出是哪一颗。
+ * 整支换掉类串，不在原串后追加覆盖类：同类工具类谁生效看生成顺序，不看类名顺序。
+ */
 function variantClass(): string {
+    if (props.disabled && !props.loading && (props.variant === "primary" || props.variant === "danger")) {
+        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)]";
+    }
     if (props.variant === "secondary") {
-        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)] hover:bg-[color-mix(in_srgb,var(--text-main)_18%,transparent)] hover:shadow-[0_2px_6px_color-mix(in_srgb,var(--shadow-color)_12%,transparent)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)]";
+        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)] hover:bg-[color-mix(in_srgb,var(--text-main)_18%,transparent)] hover:shadow-[0_2px_6px_color-mix(in_srgb,var(--shadow-color)_12%,transparent)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)] disabled:hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]";
     }
     if (props.variant === "subtle") {
         return "bg-[color-mix(in_srgb,var(--text-main)_5%,transparent)] text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_14%,transparent)] hover:text-[var(--text-main)]";
     }
     if (props.variant === "danger") {
-        return "bg-[var(--status-danger)] text-[var(--text-inverse)] hover:bg-[color-mix(in_srgb,var(--status-danger)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--status-danger)_40%,transparent)]";
+        return "bg-[var(--status-danger)] text-[var(--text-inverse)] hover:bg-[color-mix(in_srgb,var(--status-danger)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--status-danger)_40%,transparent)] disabled:hover:bg-[var(--status-danger)]";
     }
     if (props.variant === "accent") {
         // 强调色的文字按钮，同 IconButton 的 accent：列表末尾的“+ 关联未回收伏笔”这类附带操作。禁用时悬停不铺底。
@@ -107,7 +114,7 @@ function variantClass(): string {
     if (props.variant === "ghost") {
         return "bg-transparent text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)] hover:text-[var(--text-main)]";
     }
-    return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--accent-main)_40%,transparent)] active:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_20%,transparent)]";
+    return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--accent-main)_40%,transparent)] active:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_20%,transparent)] disabled:hover:bg-[var(--accent-main)]";
 }
 </script>
 

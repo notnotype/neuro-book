@@ -76,9 +76,13 @@ function sizeClass(): string {
 
 /* 每个变体自己写禁用时的悬停底色：禁用态悬停保持常态的样子，常态有底的（secondary、primary）不能一律退成透明。 */
 function variantClass(): string {
+    // 禁用的主按钮同 Button：换成次按钮的禁用样子。
+    if (props.disabled && props.variant === "primary") {
+        return "bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] text-[var(--text-main)]";
+    }
     if (props.variant === "primary") {
         // 同 Button 的主按钮：窄处只剩图标的主操作（例如只有加号的“新建”）用它。
-        return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--accent-main)_40%,transparent)] active:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_20%,transparent)] disabled:hover:bg-[var(--accent-main)] disabled:hover:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)]";
+        return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--accent-main)_40%,transparent)] active:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_20%,transparent)]";
     }
     if (props.variant === "danger") {
         return "text-[var(--text-muted)] hover:bg-[color-mix(in_srgb,var(--status-danger)_16%,transparent)] hover:text-[var(--status-danger)] active:bg-[color-mix(in_srgb,var(--status-danger)_24%,transparent)] disabled:hover:bg-transparent";
