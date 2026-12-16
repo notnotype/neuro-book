@@ -31,6 +31,9 @@
  * 读取位置的记录（t56 第 4 片，project 输出 14 第 4 行）：每 10 章在刚写完的那章写一条（经世界服务的 `recordDelta`，真实的就地记一笔入口），
  * 奇数次在章开头、偶数次在章末尾，记在第一个常出场条目的存款上。它们的讲述带 `edge`，与别的拍一起进主序。
  *
+ * 插件记录（t56 第 5 片，project 输出 14 第 5 行）：每章（主线）一条测试种类的记录，与那章的拍同一次写入新建，被那章第 2 拍的正文讲述的标注引用
+ * （走记录的校验、临时 id 换成正式 id、引用与依赖）。
+ *
  * 用法（应用包目录）：bun scripts/perf/canon-scale.ts [章数=1000] [--diverge] [--fork]
  * 测量前看 `uptime`：负载高时多跑几次按较低的一端判断，不与 omp 审查同时跑。
  */
@@ -39,7 +42,7 @@ import {mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile} from "node:fs/pr
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-import {keyBetween, keysBetween, type Entry, type ReadPosition, type StoryChangeDraft, type WriteRequest} from "@notnotype/nb-canon";
+import {keyBetween, keysBetween, type MarkDeclaration, type RecordDeclaration, type Entry, type ReadPosition, type StoryChangeDraft, type WriteRequest} from "@notnotype/nb-canon";
 import {SEGMENT_LIMIT, type WorldService} from "@notnotype/nb-canon/node";
 
 import {createWorldHost} from "nbook/plugins/canon/backend/world-host";
@@ -82,11 +85,17 @@ const report = (input: {readonly level: string; readonly event: string; readonly
     if (input.level !== "info") process.stderr.write(`[${input.level}] ${input.event} ${input.message}\n`);
 };
 
+/** 第 5 片的形状：每章一条记录，被一拍的标注引用。 */
+const SCALE_RECORD: RecordDeclaration = {id: "test.scale.note", version: 1, label: "笔记", schema: {type: "object", properties: {chapter: {type: "string"}, text: {type: "string"}}, required: ["chapter", "text"], additionalProperties: false}};
+const SCALE_CITE: MarkDeclaration = {id: "test.scale.cite", version: 1, label: "引用笔记", attachTo: ["telling"], schema: {type: "object", properties: {note: {type: "string"}}, required: ["note"], additionalProperties: false}, refs: [{path: "note", kind: "record", recordKinds: [SCALE_RECORD.id]}]};
+
 async function open(): Promise<{service: WorldService; stop: () => Promise<void>; sign: NonNullable<ReturnType<typeof createWorldHost>["signBrowserConfirm"]>}> {
     // 带项目标识，宿主才有进程内的作者来源签发：决策拍板要作者来源（见 `decide`）。
     const host = createWorldHost(root, report, "scale-project");
     // 产品里由贡献点接收者在打开前交出内置类型。
     host.setComponents(BUILTIN_COMPONENTS);
+    host.setRecords([{plugin: "test.scale", declaration: SCALE_RECORD}]);
+    host.setMarks([{plugin: "test.scale", declaration: SCALE_CITE}]);
     const service = await host.ready();
     if ("code" in service) throw new Error(`打开失败：${service.code}`);
     return {service, stop: () => host.stop(), sign: host.signBrowserConfirm!};
@@ -175,6 +184,8 @@ function bookkeeping(service: WorldService, chapter: string, hot: readonly strin
     const beatIds = Array.from({length: BEATS}, () => `tmp:b${String(++sequence)}`);
     lastBeatTemps = beatIds;
     let previousBooked: string | undefined;
+    const noteId = line === undefined ? `tmp:n${String(++sequence)}` : undefined;
+    if (noteId !== undefined) puts.push({ref: {kind: "record", id: noteId}, after: {id: noteId, kind: SCALE_RECORD.id, version: 1, data: {chapter, text: `第 ${String(n)} 章的笔记`}}});
     for (let j = 0; j < BEATS; j += 1) {
         const id = beatIds[j]!;
         const from = hot[j % 5]!;
@@ -183,7 +194,7 @@ function bookkeeping(service: WorldService, chapter: string, hot: readonly strin
         const basis = {kind: "estimate" as const, note: booked ? "规模测量" : "计划"};
         const change: StoryChangeDraft = {
             id, text: booked ? "情节" : "计划", ...(keys === undefined ? {} : {at: keys[j]!}), ...(line === undefined ? {} : {line}),
-            told: [booked ? {source: "chapter", chapter, ...(keys === undefined ? {} : {order: orderBase + j + 1}), quote: "原句"} : {source: "outline", chapter, ...(keys === undefined ? {} : {order: orderBase + j + 1}), anchor: "细纲"}],
+            told: [booked ? {source: "chapter", chapter, ...(keys === undefined ? {} : {order: orderBase + j + 1}), quote: "原句", ...(j === 1 && noteId !== undefined ? {marks: [{kind: SCALE_CITE.id, version: 1, note: noteId}]} : {})} : {source: "outline", chapter, ...(keys === undefined ? {} : {order: orderBase + j + 1}), anchor: "细纲"}],
             involves: [from, to],
             patches: booked ? [
                 {op: "add", at: {entry: from, path: "panel.存款"}, value: -(100 + j), basis},
@@ -316,6 +327,7 @@ const version = first.service.status().version;
         正文讲述: main.flatMap((change) => change.told).filter((telling) => telling.source === "chapter").length,
         细纲讲述: main.flatMap((change) => change.told).filter((telling) => telling.source === "outline").length,
         核对点: first.service.world.data.checks.size,
+        插件记录: first.service.world.data.records.size,
         决策: first.service.world.data.decisions.size,
         带前因: main.filter((change) => (change.causedBy?.length ?? 0) > 0).length,
         读取位置的讲述: main.flatMap((change) => change.told).filter((telling) => telling.edge !== undefined).length,
@@ -331,7 +343,7 @@ const version = first.service.status().version;
     console.log(`形状：${Object.entries(shape).map(([name, count]) => `${name} ${String(count)}`).join("，")}`);
     const decisions = Math.floor(chapters / DECISION_EVERY);
     const readings = firstTold ? Math.floor(chapters / READING_EVERY) : 0;
-    const expected = {拍: chapters * BEATS + decisions * DECISION_BEATS + readings, 读取位置的讲述: readings, 已记账: chapters * 15 + readings, 没记账: chapters * 5 + decisions * DECISION_BEATS, 正文讲述: chapters * 15, 细纲讲述: chapters * 5 + decisions * DECISION_BEATS, 核对点: chapters * 2, 决策: decisions};
+    const expected = {拍: chapters * BEATS + decisions * DECISION_BEATS + readings, 读取位置的讲述: readings, 已记账: chapters * 15 + readings, 没记账: chapters * 5 + decisions * DECISION_BEATS, 正文讲述: chapters * 15, 细纲讲述: chapters * 5 + decisions * DECISION_BEATS, 核对点: chapters * 2, 插件记录: chapters, 决策: decisions};
     if (!fork) for (const [name, count] of Object.entries(expected)) if (shape[name as keyof typeof shape] !== count) throw new Error(`造的数据对不上：${name} 应为 ${String(count)}，实际 ${String(shape[name as keyof typeof shape])}`);
 }
 await first.stop();

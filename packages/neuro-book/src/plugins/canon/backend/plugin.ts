@@ -9,7 +9,7 @@ import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideServicePerConsumer} from "@notnotype/nb-runtime/plugins";
 import type {ContributionHandle, ContributionReceiver, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {provideRemote} from "@notnotype/nb-runtime/remote";
-import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution} from "@notnotype/nb-canon";
+import type {ComponentDeclaration, DiagnosticDeclaration, MarkDeclaration, PluginContribution, RecordDeclaration} from "@notnotype/nb-canon";
 
 import {settingsKey} from "nbook/plugins/settings/shared/contracts";
 import {currentProjectKey} from "nbook/shared/projects";
@@ -23,8 +23,8 @@ import type {ComponentContribution} from "../shared/components";
 import {CANON_COMPONENTS_POINT, canonWorldContract} from "../shared/contracts";
 import {canonProjectKey} from "../shared/contracts";
 import type {CanonProject} from "../shared/contracts";
-import {CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, diagnosticsPoint, marksPoint} from "./points";
-import type {DiagnosticContribution, MarkContribution} from "./points";
+import {CANON_DIAGNOSTICS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, diagnosticsPoint, marksPoint, recordsPoint} from "./points";
+import type {DiagnosticContribution, MarkContribution, RecordContribution} from "./points";
 import {remoteWorld} from "./remote";
 import type {CallerHoldings} from "./remote";
 import {createWorldHost} from "./world-host";
@@ -32,13 +32,13 @@ import {CANON_TAGS_POINT, tagsPoint, type TagContribution} from "../shared/tags"
 
 export const canonProjectPlugin: PluginDefinition = {
     id: descriptor.id,
-    contributionPoints: [componentsPoint, marksPoint, diagnosticsPoint, entryKindsPoint, tagsPoint],
+    contributionPoints: [componentsPoint, marksPoint, recordsPoint, diagnosticsPoint, entryKindsPoint, tagsPoint],
     entries: [defineEntry({
         id: "project",
         location: "project",
         activationEvents: ["onStartup"],
         dependencies: [{key: diagnosticsKey}, {key: currentProjectKey}, {key: settingsKey, required: false}],
-        receives: [CANON_COMPONENTS_POINT, CANON_MARKS_POINT, CANON_DIAGNOSTICS_POINT, CANON_TAGS_POINT],
+        receives: [CANON_COMPONENTS_POINT, CANON_MARKS_POINT, CANON_RECORDS_POINT, CANON_DIAGNOSTICS_POINT, CANON_TAGS_POINT],
         provides: [canonProjectKey],
         remoteProvides: [canonWorldContract],
         activate: (context) => {
@@ -123,6 +123,16 @@ export const canonProjectPlugin: PluginDefinition = {
                 },
                 revoke: (handle) => {
                     if (declaredMarks.delete(handle)) host.setMarks([...declaredMarks.values()]);
+                },
+            };
+            const declaredRecords = new Map<ContributionHandle<RecordContribution>, PluginContribution<RecordDeclaration>>();
+            const recordsReceiver: ContributionReceiver<RecordContribution, unknown, null> = {
+                published: (handle) => {
+                    declaredRecords.set(handle, {plugin: handle.plugin, declaration: {...handle.declaration, id: handle.id}});
+                    host.setRecords([...declaredRecords.values()]);
+                },
+                revoke: (handle) => {
+                    if (declaredRecords.delete(handle)) host.setRecords([...declaredRecords.values()]);
                 },
             };
             const diagnosticsReceiver: ContributionReceiver<DiagnosticContribution, unknown, null> = {
@@ -227,7 +237,7 @@ export const canonProjectPlugin: PluginDefinition = {
                     },
                 },
             );
-            return {remote: [remote], services: [projectService], receivers: {[CANON_COMPONENTS_POINT]: receiver, [CANON_MARKS_POINT]: marksReceiver, [CANON_DIAGNOSTICS_POINT]: diagnosticsReceiver, [CANON_TAGS_POINT]: tagsReceiver}};
+            return {remote: [remote], services: [projectService], receivers: {[CANON_COMPONENTS_POINT]: receiver, [CANON_MARKS_POINT]: marksReceiver, [CANON_RECORDS_POINT]: recordsReceiver, [CANON_DIAGNOSTICS_POINT]: diagnosticsReceiver, [CANON_TAGS_POINT]: tagsReceiver}};
         },
     })],
 };

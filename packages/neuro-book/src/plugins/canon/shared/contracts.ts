@@ -13,7 +13,7 @@ import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
-import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Point, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
+import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Point, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, PluginRecord, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
 import type {RegisteredTag, TagRegistryDiagnostic} from "@notnotype/nb-canon/grammar";
 import {Type} from "typebox";
 import type {Static} from "typebox";
@@ -234,6 +234,8 @@ const methods = {
         errors,
     },
     object: {input: Type.Object({ref: ObjectRefSchema, view: View}), output: Out, effect: "read", errors},
+    /** 一个种类的插件记录（canon.project 方法表 `records`、canon.model 输出 47）：不含已删除的，`includeDeleted` 为真时含；带视图令牌拒绝。 */
+    records: {input: Type.Object({kind: Type.String(), includeDeleted: Type.Optional(Type.Boolean()), cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
     /** 世界线的树（canon.project 方法表 `lines`）：每条线的定义、两种模式下存不存在、能不能建、是否已建。 */
     lines: {input: Type.Object({}), output: Out, effect: "read", errors},
     pending: {input: Type.Object({position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mode), group: Type.Optional(Type.Union([Type.Literal("pending"), Type.Literal("hints"), Type.Literal("handled")])), cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
@@ -340,7 +342,7 @@ const events = {
     /** 宿主通知某一章（或全部）的正文变了，版本不变（输出 25）。 */
     textChanged: {filter: Type.Object({}), payload: Type.Object({chapter: Type.Optional(Type.String())})},
     /** 章表或登记的类型变了，版本不变（输出 34）。 */
-    inputChanged: {filter: Type.Object({}), payload: Type.Object({what: Type.Union([Type.Literal("chapters"), Type.Literal("components"), Type.Literal("diagnostics"), Type.Literal("marks"), Type.Literal("tags")])})},
+    inputChanged: {filter: Type.Object({}), payload: Type.Object({what: Type.Union([Type.Literal("chapters"), Type.Literal("components"), Type.Literal("diagnostics"), Type.Literal("marks"), Type.Literal("records"), Type.Literal("tags")])})},
     /**
      * 独占的租约订阅（输出 10）：申请到令牌的调用方订阅它；订阅结束（连接断开、调用方实例失效、退订）即结束独占。
      * 推一次 `held`，独占结束时推 `ended`。
@@ -463,6 +465,8 @@ export interface CanonOutputs {
     readonly presence: Page<{readonly change: StoryChange}> & {readonly uncast: number};
     readonly pending: PendingPage;
     readonly decisions: Page<DecisionView>;
+    /** 每项是存下的记录，种类不在或版本对不上时另带 `diagnostic`（只读）。 */
+    readonly records: Page<{readonly record: PluginRecord; readonly diagnostic?: "record-kind-unknown" | "record-version-unsupported"}>;
     readonly suggestions: Page<Suggestion>;
     readonly revisions: Page<{readonly id: string; readonly version: number; readonly by: Revision["by"]; readonly what: string; readonly title: string; readonly time: string; readonly chapter?: string; readonly impact: Revision["impact"]; readonly revertable: Revertable}>;
     /** 一次修订的全部；没有这次修订时 `revision` 是 null，也没有 `revertable`。 */
@@ -532,7 +536,7 @@ export type CanonEvent =
     | {readonly kind: "reduced"}
     | {readonly kind: "textChanged"; readonly chapter?: string}
     /** 章表、登记的类型、插件诊断的登记或标注种类变了，世界版本没动：重读依赖它们的读取（输出 34）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "tags"}
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "records" | "tags"}
     /** 同一项目代次内重连后订阅已重建：中间可能漏了事件，先读一次 `status` 拿当前版本再重读（Spec project“时序与寿命”）。 */
     | {readonly kind: "resync"}
     /** 订阅被提供方结束（项目实例停止、链路关闭）；之后不再有事件。调用方自己 `release` 时不发。 */

@@ -659,6 +659,8 @@
             "duplicate-quote": "{{what}}的原句在这一章出现了 {{count}} 次",
             "mark-kind-unknown": "{{what}}里有不认识的标记",
             "mark-version-unsupported": "{{what}}里的标记版本太新",
+            "record-kind-unknown": "有一条“{{kind}}”记录的种类没有登记，只读",
+            "record-version-unsupported": "有一条“{{kind}}”记录的版本对不上当前的登记，只读",
             "component-unknown": "{{entry}}用了没有登记的数据类型",
             "component-version-unsupported": "{{entry}}的数据类型版本太新",
             "diagnostic-duplicate-key": "{{label}}在同一处报了两次",

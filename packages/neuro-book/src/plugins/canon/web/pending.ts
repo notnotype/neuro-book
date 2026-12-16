@@ -187,6 +187,9 @@ export function pendingRow(item: PendingItem, lookups: PendingLookups, text: Bou
             case "component-unknown":
             case "component-version-unsupported":
                 return {key, text: text(`pending.rows.${hint.code}`, {entry: lookups.entryName(hint.entry) ?? text("names.someEntry")}), place: ""};
+            case "record-kind-unknown":
+            case "record-version-unsupported":
+                return {key, text: text(`pending.rows.${hint.code}`, {kind: hint.kind}), place: ""};
             case "diagnostic-duplicate-key":
                 return {key, text: text("pending.rows.diagnostic-duplicate-key", {label: diagnosticLabel(hint.diagnostic, lookups, text)}), place: ""};
             case "binder-line-planned":

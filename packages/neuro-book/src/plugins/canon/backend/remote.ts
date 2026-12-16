@@ -141,6 +141,7 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings, consumer?
             lines: () => withWorld((service) => within(service.lines())),
             pending: (input) => withWorld((service) => denied(service, input.view, "pending") ?? paged(input.limit, (limit) => service.pending({...(input.position === undefined ? {} : {position: input.position}), ...(input.mode === undefined ? {} : {mode: input.mode}), ...(input.group === undefined ? {} : {group: input.group})}, input.cursor, limit))),
             decisions: (input) => withWorld((service) => denied(service, input.view, "decisions") ?? paged(input.limit, (limit) => service.decisions({...(input.status === undefined ? {} : {status: input.status}), ...(input.about === undefined ? {} : {about: input.about})}, input.cursor, limit))),
+            records: (input) => withWorld((service) => denied(service, input.view, "records") ?? paged(input.limit, (limit) => service.records(input.kind, input.includeDeleted === true, input.cursor, limit))),
             suggestions: (input) => withWorld((service) => denied(service, input.view, "suggestions") ?? paged(input.limit, (limit) => service.suggestions(input.status, input.cursor, limit))),
             revisions: (input) => withWorld((service) => denied(service, input.view, "revisions") ?? paged(input.limit, (limit) => service.revisions(input.filter ?? {}, input.cursor, limit), 20)),
             revision: (input) => withWorld((service) => denied(service, input.view, "revision") ?? within(service.revision(input.id))),

@@ -659,6 +659,8 @@
             "duplicate-quote": "The quote of {{what}} appears {{count}} times in this chapter",
             "mark-kind-unknown": "{{what}} has a mark of an unknown kind",
             "mark-version-unsupported": "{{what}} has a mark of a newer version",
+            "record-kind-unknown": "A record of kind \"{{kind}}\" is not registered and read-only",
+            "record-version-unsupported": "A record of kind \"{{kind}}\" has a version the registry does not match and is read-only",
             "component-unknown": "{{entry}} uses an unregistered data type",
             "component-version-unsupported": "{{entry}} uses a newer version of a data type",
             "diagnostic-duplicate-key": "{{label}} reported the same place twice",

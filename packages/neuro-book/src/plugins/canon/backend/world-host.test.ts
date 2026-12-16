@@ -81,6 +81,49 @@ describe("世界宿主：登记的标签（tags.md 输出 4）", () => {
     });
 });
 
+describe("世界宿主：登记的插件记录种类（components.md 输出 26）", () => {
+    const NOTE = {id: "acme.cast.note", declaration: {version: 1, label: "笔记", schema: {type: "object", properties: {text: {type: "string"}}, required: ["text"], additionalProperties: false}}};
+
+    it("打开后到的登记换进世界并发 inputChanged 的 records；写入按它校验；撤掉后已存的照常读到、带 record-kind-unknown", async () => {
+        const {host, service} = await opened();
+        const seen: string[] = [];
+        service.subscribe((event) => {
+            if (event.kind === "inputChanged") seen.push(event.what);
+        });
+        host.setRecords([{plugin: "acme.cast", declaration: {...NOTE.declaration, id: NOTE.id}}]);
+        await waitUntil("登记的记录种类换进世界", () => seen.includes("records"));
+        const write = (after: unknown) => service.publish({requestId: `note-${String(service.status().version)}`, by: {kind: "author"}, what: "edit", title: "笔记", baseVersion: service.status().version, puts: [{ref: {kind: "record", id: "tmp:n"}, after}]} as never);
+        expect(await write({id: "tmp:n", kind: NOTE.id, version: 1, data: {}})).toMatchObject({ok: false, failure: {code: "validation-failed"}});
+        const created = await write({id: "tmp:n", kind: NOTE.id, version: 1, data: {text: "钟要拨慢"}});
+        if (!created.ok) throw new Error(JSON.stringify(created.failure));
+
+        seen.length = 0;
+        host.setRecords([]);
+        await waitUntil("登记的记录种类撤出世界", () => seen.includes("records"));
+        const listed = service.records(NOTE.id);
+        if (listed === "cursor-stale") throw new Error("cursor-stale");
+        expect(listed.items.map((item) => item.diagnostic)).toEqual(["record-kind-unknown"]);
+    });
+
+    it("世界打开期间到的登记在打开后补交", async () => {
+        await mkdir(join(root, BINDER_DIR), {recursive: true});
+        await writeFile(join(root, BINDER_DIR, BINDER_MANIFEST), "<binder>");
+        await mkdir(join(root, ".nbook", "locks"), {recursive: true});
+        const held = await holdLock(join(root, ".nbook", "locks", WORLD_LOCK), () => undefined);
+        if (!held.ok) throw new Error(held.detail);
+        const events: string[] = [];
+        host = createWorldHost(root, (input) => void events.push(input.event));
+        host.setComponents(BUILTIN_COMPONENTS);
+        const opening = host.ready();
+        await waitUntil("宿主读到坏的活页夹清单", () => events.includes("canon.binder.invalid"));
+        host.setRecords([{plugin: "acme.cast", declaration: {...NOTE.declaration, id: NOTE.id}}]);
+        await held.lock.release();
+        const service = await opening;
+        if ("code" in service) throw new Error(service.code);
+        expect(service.world.options.records?.byKind(NOTE.id)?.version).toBe(1);
+    });
+});
+
 describe("世界宿主：模块的默认版式", () => {
     it("没写默认版式、写得超长的类型（第三方）由宿主补上通用字段表 <Fields module=\"…\" />；写了的照它的", async () => {
         host = createWorldHost(root, () => undefined);

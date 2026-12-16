@@ -30,7 +30,7 @@ import {BUILTIN_VIEW_TAGS, tagsPoint, tagViewsPoint} from "./shared/tags";
 import {CANON_BUDGET_BYTES, canonClientKey, canonProjectKey, RENDER_SOURCE_MAX} from "./shared/contracts";
 import type {CanonClient, CanonEvent, CanonProject} from "./shared/contracts";
 import {publish, serverPlugins, until, version, windowOf} from "./testing/harness";
-import {CANON_PROBE_ID, createCanonProbeProjectPlugin, PROBE_BROKEN_TAG, PROBE_DIAGNOSTIC, PROBE_MARK, PROBE_TAG} from "./testing/probe-plugin";
+import {CANON_PROBE_ID, createCanonProbeProjectPlugin, PROBE_BROKEN_TAG, PROBE_DIAGNOSTIC, PROBE_MARK, PROBE_RECORD, PROBE_TAG} from "./testing/probe-plugin";
 import {venueScenario} from "./testing/venue-scenario";
 import {canonBrowserPlugin} from "./web/plugin";
 
@@ -751,6 +751,34 @@ describe("canon.project：正文快照、视图与插件的登记", () => {
         });
         const page = await window.canon.call("pending", {});
         expect(page.ok && page.value.complete).toBe(true);
+
+        await window.close();
+        keep.release();
+    }, 30_000);
+});
+
+describe("canon.components 输出 26：插件记录种类经贡献点登记", () => {
+    it("登记了的种类：载荷不合 schema 拒收，合的收下，records 读到、带读取戳；删除只能是墓碑；带视图令牌拒绝", async () => {
+        const h = await projectHarness(tmp, {plugins: serverPlugins(), prepare: threeChapters, env: {NBOOK_TEST_PLUGINS: CANON_PROBE_ID}});
+        const keep = leaseOf(await h.manager.acquire("book", "test"));
+        await h.ready(1);
+        const window = await windowOf(h, "browser-1", "profile-1");
+        await until(async () => (await reorders(window.canon)) === 1);
+        const write = async (after: unknown, id = "tmp:n", baseVersion?: number) => window.canon.publish({requestId: `req-${String(++sequence)}`, by: {kind: "author"}, what: "edit", title: "笔记", baseVersion: baseVersion ?? (await version(window.canon)), puts: [{ref: {kind: "record", id}, after}]} as WriteRequest);
+
+        expect(await write({id: "tmp:n", kind: PROBE_RECORD, version: 1, data: {}})).toMatchObject({ok: false, failure: {code: "validation-failed"}});
+        const created = await write({id: "tmp:n", kind: PROBE_RECORD, version: 1, data: {text: "钟要拨慢"}});
+        if (!created.ok) throw new Error(created.failure.code);
+        const id = created.value.ids["tmp:n"]!;
+
+        const listed = await window.canon.call("records", {kind: PROBE_RECORD});
+        expect(listed.ok && listed.value.items).toEqual([{record: {id, kind: PROBE_RECORD, version: 1, data: {text: "钟要拨慢"}}}]);
+        expect(await write(null, id)).toMatchObject({ok: false, failure: {code: "not-deletable"}});
+        expect((await write({id, kind: PROBE_RECORD, version: 1, data: {text: "钟要拨慢"}, deleted: true}, id)).ok).toBe(true);
+        const gone = await window.canon.call("records", {kind: PROBE_RECORD});
+        expect(gone.ok && gone.value.items).toEqual([]);
+        const all = await window.canon.call("records", {kind: PROBE_RECORD, includeDeleted: true});
+        expect(all.ok && all.value.items.map((item) => item.record.deleted)).toEqual([true]);
 
         await window.close();
         keep.release();
