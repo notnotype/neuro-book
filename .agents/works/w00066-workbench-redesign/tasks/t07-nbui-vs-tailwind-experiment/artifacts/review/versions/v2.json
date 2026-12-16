@@ -1,0 +1,239 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t07-nbui-vs-tailwind-experiment",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "实验 B vs 实验 C · 3 轮独立盲评对照（v2）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "7eab24c083d980a3a769dd99125a6e979a356f037011af52dc839d0a392f6611",
+    "files": [
+        "index.html",
+        "r1/exp-a-strict-nbui.html",
+        "r1/exp-b-raw-tailwind.html",
+        "r1/exp-c-three-tier.html",
+        "r2/r2-b1.html",
+        "r2/r2-b2.html",
+        "r2/r2-b3.html",
+        "r2/r2-c1.html",
+        "r2/r2-c2.html",
+        "r2/r2-c3.html"
+    ],
+    "questions": [
+        {
+            "id": "architecture-choice",
+            "type": "single",
+            "label": "1. 拍板 NeuroBook 后续的 UI 架构路线",
+            "options": [
+                {
+                    "value": "three-tier-shadcn",
+                    "label": "采用实验 C：三层克制 shadcn 体系（L1 强令牌+光学毛玻璃 / L2 开放 cn() 交互原语 / L3 Tailwind 自由排版）"
+                },
+                {
+                    "value": "keep-strict-nbui",
+                    "label": "保留实验 A：继续强约束 nb-ui 封闭组件，逐个打补丁美化"
+                },
+                {
+                    "value": "pure-tailwind",
+                    "label": "采用实验 B：放弃 nb-ui 组件库，各页面纯裸 Tailwind 自由画"
+                },
+                {
+                    "value": "other",
+                    "label": "其他（见下方补充说明）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "three-tier-shadcn"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "nbui-cleanup-scope",
+            "type": "single",
+            "label": "2. `packages/nb-ui`（67 个导出组件）瘦身清理力度",
+            "options": [
+                {
+                    "value": "delete-17-and-deprecate-15",
+                    "label": "立即删除 17 个僵尸/低消费硬壳 + 标记弃用 15 个封闭展示件（减负 47.8%）"
+                },
+                {
+                    "value": "full-shadcn-overhaul",
+                    "label": "删 17 + 弃 15 + 顺手批量给 24 个 L2 原语补 cn() 并清掉 scoped CSS"
+                },
+                {
+                    "value": "delete-5-zero-only",
+                    "label": "保守清理：首批只删 5 个 0 消费僵尸组件，其余暂保留"
+                },
+                {
+                    "value": "other",
+                    "label": "其他（在下方写要增删或保留的组件名）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "delete-17-and-deprecate-15"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "execution-order",
+            "type": "single",
+            "label": "3. 真实代码落地顺序",
+            "options": [
+                {
+                    "value": "upgrade-nbui-then-polish-t05",
+                    "label": "先落地 nb-ui 三层底座与清理 17 组件，再打磨 t05 真实工作台（推荐）"
+                },
+                {
+                    "value": "polish-t05-first-with-l1",
+                    "label": "先只补 L1 光学令牌并解禁 L3 自由排版，马上先打磨 t05 实机看效果，组件大扫除放下一单"
+                },
+                {
+                    "value": "other",
+                    "label": "其他安排（见备注）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "upgrade-nbui-then-polish-t05"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "blind-r1-pick",
+            "type": "single",
+            "label": "1. 第 1 轮（写作景）视觉盲评",
+            "options": [
+                {
+                    "value": "alpha",
+                    "label": "第 1 轮：方案甲更好看"
+                },
+                {
+                    "value": "beta",
+                    "label": "第 1 轮：方案乙更好看"
+                },
+                {
+                    "value": "tie",
+                    "label": "第 1 轮：旗鼓相当"
+                },
+                {
+                    "value": "other",
+                    "label": "第 1 轮：其他"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "blind-r2-pick",
+            "type": "single",
+            "label": "2. 第 2 轮（写作景）视觉盲评",
+            "options": [
+                {
+                    "value": "alpha",
+                    "label": "第 2 轮：方案甲更好看"
+                },
+                {
+                    "value": "beta",
+                    "label": "第 2 轮：方案乙更好看"
+                },
+                {
+                    "value": "tie",
+                    "label": "第 2 轮：旗鼓相当"
+                },
+                {
+                    "value": "other",
+                    "label": "第 2 轮：其他"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "blind-r3-pick",
+            "type": "single",
+            "label": "3. 第 3 轮（Agent 景）视觉盲评",
+            "options": [
+                {
+                    "value": "alpha",
+                    "label": "第 3 轮：方案甲更好看"
+                },
+                {
+                    "value": "beta",
+                    "label": "第 3 轮：方案乙更好看"
+                },
+                {
+                    "value": "tie",
+                    "label": "第 3 轮：旗鼓相当"
+                },
+                {
+                    "value": "other",
+                    "label": "第 3 轮：其他"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "final-architecture",
+            "type": "single",
+            "label": "4. 3 轮盲评 + 揭晓后，最终拍板 UI 路线与下一步",
+            "options": [
+                {
+                    "value": "lock-c-three-tier",
+                    "label": "定案实验 C（三层克制 shadcn）：补 L1 光学毛玻璃与 FloatingShell，立即打磨 t05 实装"
+                },
+                {
+                    "value": "lock-b-pure-tailwind",
+                    "label": "定案实验 B（纯裸 Tailwind）：全面脱离 nb-ui，直接用纯 Tailwind 重写新页面"
+                },
+                {
+                    "value": "other",
+                    "label": "其他（见下方补充说明）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "lock-c-three-tier"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 2,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T16:10:04.482Z"
+}

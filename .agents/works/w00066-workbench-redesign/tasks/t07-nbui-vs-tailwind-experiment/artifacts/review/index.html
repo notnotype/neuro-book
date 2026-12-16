@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nb-ui 三路对比实验与 67 组件瘦身盘点</title>
+<title>实验 B vs 实验 C · 3 轮独立盲评对照（v2）</title>
 <script src="/_nbdev/libs/tailwind.js"></script>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
 <script src="/_nbdev/libs/icons.js" defer></script>
@@ -46,407 +46,300 @@ body {
     opacity: 0;
     pointer-events: none;
     z-index: 0;
-    transition: opacity 160ms ease;
+    transition: opacity 150ms ease;
 }
 .embed-pane.is-active {
     opacity: 1;
     pointer-events: auto;
     z-index: 10;
 }
-.tag-chip {
-    background: var(--bg-subtle);
-    color: var(--text-secondary);
-    border: 1px solid var(--border-color);
-}
 </style>
 </head>
 <body class="min-h-screen antialiased" data-nbdev-ui="custom">
 <main class="mx-auto flex max-w-[1380px] flex-col gap-6 px-5 py-6">
-    <!-- 顶部一句话结论 -->
+    <!-- 顶部极简说明 -->
     <header class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-color)] pb-4">
         <div>
             <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
-                <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 font-semibold text-[var(--accent-text)]">w00066 · t07</span>
-                <span>同画布控制变量实验（《星瑕》写作景 + FA-1 轻浮窗 / nb-pet 精灵 / FA-2 右缘停靠 + 4 主题同步）</span>
+                <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 font-semibold text-[var(--accent-text)]">w00066 · t07 · v2 盲评复现</span>
+                <span>6 名独立 worker 从零创作 · 零参考首轮 · 全部通过 Playwright 0 报错/0 溢出</span>
             </div>
-            <h1 class="mt-1 text-xl font-semibold tracking-tight">nb-ui 三路对比实验 × 67 组件瘦身清理台</h1>
+            <h1 class="mt-1 text-xl font-semibold tracking-tight">实验 B（纯裸 Tailwind）vs 实验 C（三层克制 shadcn）· 3 轮盲评</h1>
             <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                结论：<strong class="text-[var(--text-main)]">实验 C（三层克制 shadcn 体系）直接胜出</strong>——审美追平纯自由设计，4 主题与毛玻璃 0 硬编码色值；实验 A 被封闭展示件（ListRow/ObjectHeader/双层框）锁死上限；实验 B 单页即付 <strong class="text-[var(--text-main)]">829 行覆盖 CSS + 405 处硬编码色值</strong> 胶水税。
+                默认开启 <strong class="text-[var(--text-main)]">盲评模式（方案甲 vs 方案乙，每轮随机左右打乱）</strong>，排除随机性与心理暗示。先按审美与 4 主题手感切着看，看完再点右上「揭晓真身与量化数据」。
             </p>
         </div>
-        <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
-            <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
-            <span id="host-theme-badge">纸墨 · 昼</span>
+        <div class="flex items-center gap-2" data-nbdev-skip>
+            <button
+                type="button"
+                id="btn-toggle-reveal"
+                class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
+            >
+                <span data-nb-icon="eye"></span><span id="reveal-btn-text">揭晓 B / C 真身与量化数据</span>
+            </button>
         </div>
     </header>
 
-    <!-- 三路对比活舞台 + 全局一键 4 主题同步器 -->
-    <section id="live-stage" class="nb-card overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <!-- 盲评活舞台 -->
+    <section id="blind-stage" class="nb-card overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-3 py-2">
-            <!-- 左：A / B / C 切换 -->
-            <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="切换实验组">
-                <button type="button" class="pill-btn inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-arm="a">
-                    <span class="inline-block h-2 w-2 rounded-full bg-blue-600"></span>实验 A · 现行严格 nb-ui
-                </button>
-                <button type="button" class="pill-btn inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-arm="b">
-                    <span class="inline-block h-2 w-2 rounded-full bg-amber-600"></span>实验 B · 纯裸 Tailwind
-                </button>
-                <button type="button" class="pill-btn is-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-arm="c">
-                    <span class="inline-block h-2 w-2 rounded-full bg-emerald-600"></span>实验 C · 三层克制 shadcn
-                    <span class="rounded bg-[var(--accent-bg)] px-1 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">推荐</span>
-                </button>
+            <!-- 轮次切换 -->
+            <div class="flex flex-wrap items-center gap-1">
+                <button type="button" class="pill-btn is-active rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-round="1">第 1 轮 · 写作景</button>
+                <button type="button" class="pill-btn rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-round="2">第 2 轮 · 写作景</button>
+                <button type="button" class="pill-btn rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-round="3">第 3 轮 · Agent 协作景</button>
             </div>
 
-            <!-- 中：全局同步 4 主题开关（一键同步 3 个 iframe） -->
+            <!-- 甲 / 乙盲评切换 -->
+            <div class="flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-subtle)] p-0.5">
+                <button type="button" id="btn-side-alpha" class="pill-btn is-active rounded px-3.5 py-1 text-xs font-semibold" data-side="alpha">方案甲</button>
+                <button type="button" id="btn-side-beta" class="pill-btn rounded px-3.5 py-1 text-xs font-semibold" data-side="beta">方案乙</button>
+            </div>
+
+            <!-- 全局同步 4 主题开关 -->
             <div class="flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-0.5">
-                <span class="px-2 text-[11px] text-[var(--text-secondary)]">全局切主题：</span>
+                <span class="px-1.5 text-[11px] text-[var(--text-secondary)]">同步主题：</span>
                 <button type="button" class="pill-btn is-active rounded px-2 py-1 text-xs" data-sync-theme="light">纸墨昼</button>
                 <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="dark">纸墨夜</button>
                 <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="slate">青岚</button>
                 <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="glass">毛玻璃</button>
             </div>
 
-            <!-- 右：全屏试玩 -->
             <button
                 type="button"
                 id="btn-stage-fullscreen"
                 class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
             >
-                <span data-nb-icon="expand"></span>全屏试玩当前组
+                <span data-nb-icon="expand"></span>全屏试玩
             </button>
         </div>
 
-        <!-- 实时对照观察条 -->
+        <!-- 当前查看状态提示条 -->
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] px-4 py-1.5 text-xs text-[var(--text-secondary)]">
-            <span id="arm-hint">实验 C（三层克制 shadcn）：点顶部「全局切主题」切毛玻璃/纸墨夜，再试浮窗右上角的「停靠右缘（0 遮挡）」与「收起成 nb-pet 光灵」</span>
-            <span id="arm-metric" class="font-mono text-[11px] font-medium text-[var(--text-main)]">硬编码色值: 0 · 主题覆盖 CSS: 0 行 · 审美: 自由设计级</span>
+            <span id="stage-status">正在盲评：第 1 轮（写作景）· 方案甲 —— 建议重点看左侧章节目录层次、纸面呼吸感、浮窗/停靠/精灵三态与 4 主题切屏表现</span>
+            <span id="stage-reveal-pill" class="rounded bg-[var(--bg-panel)] px-2 py-0.5 font-mono text-[11px] border border-[var(--border-color)]">盲评中（已隐藏 B/C 标签）</span>
         </div>
 
-        <!-- 3 组真尺寸嵌入式活原型 -->
+        <!-- 6 个真尺寸嵌入式活原型（opacity 秒切，零重载，0 display:none 变形） -->
         <div class="relative h-[680px] w-full bg-[var(--bg-main)]">
-            <div class="embed-pane" data-pane="a">
-                <div data-nbdev-embed="r1/exp-a-strict-nbui.html" data-height="680" data-title="实验 A：现行严格 nb-ui" class="h-full w-full"></div>
+            <div class="embed-pane is-active" data-slot="1-alpha">
+                <div data-nbdev-embed="r2/r2-c1.html" data-height="680" data-title="第 1 轮 · 方案甲" class="h-full w-full"></div>
             </div>
-            <div class="embed-pane" data-pane="b">
-                <div data-nbdev-embed="r1/exp-b-raw-tailwind.html" data-height="680" data-title="实验 B：纯裸 Tailwind 盲测" class="h-full w-full"></div>
+            <div class="embed-pane" data-slot="1-beta">
+                <div data-nbdev-embed="r2/r2-b1.html" data-height="680" data-title="第 1 轮 · 方案乙" class="h-full w-full"></div>
             </div>
-            <div class="embed-pane is-active" data-pane="c">
-                <div data-nbdev-embed="r1/exp-c-three-tier.html" data-height="680" data-title="实验 C：三层克制 shadcn 体系" class="h-full w-full"></div>
+            <div class="embed-pane" data-slot="2-alpha">
+                <div data-nbdev-embed="r2/r2-b2.html" data-height="680" data-title="第 2 轮 · 方案甲" class="h-full w-full"></div>
             </div>
-        </div>
-
-        <!-- 极简量化对比底条 -->
-        <div class="grid grid-cols-1 gap-px bg-[var(--border-color)] border-t border-[var(--border-color)] md:grid-cols-3 text-xs">
-            <div class="bg-[var(--bg-panel)] px-4 py-2.5">
-                <div class="flex items-center justify-between">
-                    <strong class="text-[var(--text-main)]">实验 A · 现行严格 nb-ui</strong>
-                    <a href="r1/exp-a-strict-nbui.html" class="text-[11px] underline text-[var(--text-secondary)]">源码</a>
-                </div>
-                <p class="mt-1 text-[var(--text-secondary)]">4 主题 100% 稳；但 ListRow 在 220px 栏挤折、ObjectHeader 吃 168px、CollapsibleCard+Diff 双层硬框锁死上限。</p>
+            <div class="embed-pane" data-slot="2-beta">
+                <div data-nbdev-embed="r2/r2-c2.html" data-height="680" data-title="第 2 轮 · 方案乙" class="h-full w-full"></div>
             </div>
-            <div class="bg-[var(--bg-panel)] px-4 py-2.5">
-                <div class="flex items-center justify-between">
-                    <strong class="text-[var(--text-main)]">实验 B · 纯裸 Tailwind 盲测</strong>
-                    <a href="r1/exp-b-raw-tailwind.html" class="text-[11px] underline text-[var(--text-secondary)]">源码</a>
-                </div>
-                <p class="mt-1 text-[var(--text-secondary)]">单页颜值高；但单页就写 <strong class="text-[var(--text-main)]">829 行</strong> 主题覆盖（114 处 data-theme、405 处硬编码色）+ 116 行交互胶水，插件无契约。</p>
+            <div class="embed-pane" data-slot="3-alpha">
+                <div data-nbdev-embed="r2/r2-c3.html" data-height="680" data-title="第 3 轮 · 方案甲" class="h-full w-full"></div>
             </div>
-            <div class="bg-[var(--bg-panel)] px-4 py-2.5">
-                <div class="flex items-center justify-between">
-                    <strong class="text-[var(--accent-text)]">实验 C · 三层克制 shadcn（推荐）</strong>
-                    <a href="r1/exp-c-three-tier.html" class="text-[11px] underline text-[var(--text-secondary)]">源码</a>
-                </div>
-                <p class="mt-1 text-[var(--text-secondary)]">L1 强令牌+光学毛玻璃 · L2 薄交互原语补 cn() · L3 自由排版：审美追平 B，4 主题与 nb-pet 插件一致性 100% 追平 A。</p>
+            <div class="embed-pane" data-slot="3-beta">
+                <div data-nbdev-embed="r2/r2-b3.html" data-height="680" data-title="第 3 轮 · 方案乙" class="h-full w-full"></div>
             </div>
         </div>
     </section>
 
-    <!-- packages/nb-ui 67 组件全量审计与瘦身清单（可交互筛选） -->
-    <section class="nb-card flex flex-col gap-3 rounded-[var(--radius-panel)] p-4" data-nbdev-skip>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="text-base font-semibold">packages/nb-ui 全量 67 组件体检（仅 1/67 接入 cn() · 27/67 含 scoped CSS）</h2>
-                <p class="text-xs text-[var(--text-secondary)]">统计口径：全仓活跃 v2 业务源码真实引用（不含测试/Story/legacy）。点下方分桶按钮按类别审阅待删、弃用与重构名单。</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                <button type="button" class="pill-btn is-active rounded-full px-3 py-1 font-medium" data-bucket="DELETE_NOW">立刻删除 <span class="font-mono font-semibold text-rose-600">17</span></button>
-                <button type="button" class="pill-btn rounded-full px-3 py-1 font-medium" data-bucket="DEPRECATE_RIGID">标弃用/放开 L3 <span class="font-mono font-semibold text-amber-600">15</span></button>
-                <button type="button" class="pill-btn rounded-full px-3 py-1 font-medium" data-bucket="REFACTOR_SHADCN_L2">shadcn 化补 cn() <span class="font-mono font-semibold text-blue-600">24</span></button>
-                <button type="button" class="pill-btn rounded-full px-3 py-1 font-medium" data-bucket="KEEP_CORE">直接保留 <span class="font-mono font-semibold text-emerald-600">11</span></button>
-                <button type="button" class="pill-btn rounded-full px-3 py-1 font-medium" data-bucket="ALL">全部 <span class="font-mono">67</span></button>
-            </div>
+    <!-- 揭晓面板（默认隐藏，点击「揭晓 B / C 真身」后展开） -->
+    <section id="reveal-panel" class="nb-card hidden flex-col gap-3 rounded-[var(--radius-panel)] p-4" data-nbdev-skip>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-semibold">盲评答案揭晓 & 3 轮工程代价量化汇总</h2>
+            <span class="text-xs font-medium text-[var(--accent-text)]">实验 B 3 轮累计：1,721 行手写主题覆盖 · 1,660 处硬编码色值 ｜ 实验 C 3 轮累计：0 硬编码色值</span>
         </div>
-
-        <div class="max-h-[360px] overflow-auto rounded-[var(--radius-control)] border border-[var(--border-color)]">
+        <div class="overflow-x-auto rounded-[var(--radius-control)] border border-[var(--border-color)]">
             <table class="w-full border-collapse text-left text-xs">
-                <thead class="sticky top-0 bg-[var(--bg-sidebar)] text-[var(--text-secondary)] border-b border-[var(--border-color)]">
+                <thead class="bg-[var(--bg-sidebar)] text-[var(--text-secondary)] border-b border-[var(--border-color)]">
                     <tr>
-                        <th class="px-3 py-2 font-medium">组件名</th>
-                        <th class="px-3 py-2 font-medium text-right">业务引用</th>
-                        <th class="px-3 py-2 font-medium">体检标签</th>
-                        <th class="px-3 py-2 font-medium">处置理由</th>
-                        <th class="px-3 py-2 font-medium">替代 / 演进方案</th>
+                        <th class="px-3 py-2 font-medium">轮次 / 场景</th>
+                        <th class="px-3 py-2 font-medium">方案甲真身</th>
+                        <th class="px-3 py-2 font-medium">方案乙真身</th>
+                        <th class="px-3 py-2 font-medium">实验 B（纯裸 Tailwind）单页胶水代价</th>
+                        <th class="px-3 py-2 font-medium">实验 C（三层克制 shadcn）单页代价</th>
                     </tr>
                 </thead>
-                <tbody id="audit-tbody" class="divide-y divide-[var(--border-color)]"></tbody>
+                <tbody class="divide-y divide-[var(--border-color)]">
+                    <tr>
+                        <td class="px-3 py-2 font-medium">第 1 轮 · 写作景</td>
+                        <td class="px-3 py-2"><span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-700">实验 C（三层 shadcn）</span></td>
+                        <td class="px-3 py-2"><span class="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700">实验 B（纯裸 Tailwind）</span></td>
+                        <td class="px-3 py-2 font-mono text-[var(--text-secondary)]">628 行 4 主题覆盖 · 525 处硬编码色值</td>
+                        <td class="px-3 py-2 font-mono text-emerald-700">L2/L3 硬编码色值 0 · 令牌原子同步</td>
+                    </tr>
+                    <tr>
+                        <td class="px-3 py-2 font-medium">第 2 轮 · 写作景</td>
+                        <td class="px-3 py-2"><span class="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700">实验 B（纯裸 Tailwind）</span></td>
+                        <td class="px-3 py-2"><span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-700">实验 C（三层 shadcn）</span></td>
+                        <td class="px-3 py-2 font-mono text-[var(--text-secondary)]">478 行 4 主题覆盖 · 695 处硬编码色值</td>
+                        <td class="px-3 py-2 font-mono text-emerald-700">L2/L3 硬编码色值 0 · 令牌原子同步</td>
+                    </tr>
+                    <tr>
+                        <td class="px-3 py-2 font-medium">第 3 轮 · Agent 协作景</td>
+                        <td class="px-3 py-2"><span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-semibold text-emerald-700">实验 C（三层 shadcn）</span></td>
+                        <td class="px-3 py-2"><span class="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700">实验 B（纯裸 Tailwind）</span></td>
+                        <td class="px-3 py-2 font-mono text-[var(--text-secondary)]">615 行 4 主题覆盖 · 440 处硬编码色值</td>
+                        <td class="px-3 py-2 font-mono text-emerald-700">L2/L3 硬编码色值 0 · 令牌原子同步</td>
+                    </tr>
+                </tbody>
             </table>
         </div>
     </section>
 
-    <!-- 决策 1：UI 架构路线 -->
+    <!-- 盲评打分 + 最终拍板（3 轮紧凑盲评卡 + 1 个最终拍板） -->
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <!-- 第 1 轮盲评 -->
+        <section data-nbdev-question="blind-r1-pick" data-nbdev-type="single" class="nb-card flex flex-col gap-2.5 rounded-[var(--radius-panel)] p-3.5">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold">1. 第 1 轮（写作景）视觉盲评</h2>
+                <span id="status-blind-r1-pick" class="text-[11px] text-[var(--text-secondary)]" data-nbdev-skip>可跳过</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-nbdev-option="alpha" data-nbdev-label="第 1 轮：方案甲更好看" data-pick-q="blind-r1-pick" data-pick-v="alpha" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r1-pick', 'alpha')">方案甲更好看</button>
+                <button type="button" data-nbdev-option="beta" data-nbdev-label="第 1 轮：方案乙更好看" data-pick-q="blind-r1-pick" data-pick-v="beta" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r1-pick', 'beta')">方案乙更好看</button>
+                <button type="button" data-nbdev-option="tie" data-nbdev-label="第 1 轮：旗鼓相当" data-pick-q="blind-r1-pick" data-pick-v="tie" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r1-pick', 'tie')">旗鼓相当</button>
+                <button type="button" data-nbdev-option="other" data-nbdev-label="第 1 轮：其他" data-pick-q="blind-r1-pick" data-pick-v="other" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r1-pick', 'other')">其他</button>
+            </div>
+        </section>
+
+        <!-- 第 2 轮盲评 -->
+        <section data-nbdev-question="blind-r2-pick" data-nbdev-type="single" class="nb-card flex flex-col gap-2.5 rounded-[var(--radius-panel)] p-3.5">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold">2. 第 2 轮（写作景）视觉盲评</h2>
+                <span id="status-blind-r2-pick" class="text-[11px] text-[var(--text-secondary)]" data-nbdev-skip>可跳过</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-nbdev-option="alpha" data-nbdev-label="第 2 轮：方案甲更好看" data-pick-q="blind-r2-pick" data-pick-v="alpha" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r2-pick', 'alpha')">方案甲更好看</button>
+                <button type="button" data-nbdev-option="beta" data-nbdev-label="第 2 轮：方案乙更好看" data-pick-q="blind-r2-pick" data-pick-v="beta" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r2-pick', 'beta')">方案乙更好看</button>
+                <button type="button" data-nbdev-option="tie" data-nbdev-label="第 2 轮：旗鼓相当" data-pick-q="blind-r2-pick" data-pick-v="tie" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r2-pick', 'tie')">旗鼓相当</button>
+                <button type="button" data-nbdev-option="other" data-nbdev-label="第 2 轮：其他" data-pick-q="blind-r2-pick" data-pick-v="other" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r2-pick', 'other')">其他</button>
+            </div>
+        </section>
+
+        <!-- 第 3 轮盲评 -->
+        <section data-nbdev-question="blind-r3-pick" data-nbdev-type="single" class="nb-card flex flex-col gap-2.5 rounded-[var(--radius-panel)] p-3.5">
+            <div class="flex items-center justify-between gap-2">
+                <h2 class="text-sm font-semibold">3. 第 3 轮（Agent 景）视觉盲评</h2>
+                <span id="status-blind-r3-pick" class="text-[11px] text-[var(--text-secondary)]" data-nbdev-skip>可跳过</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-nbdev-option="alpha" data-nbdev-label="第 3 轮：方案甲更好看" data-pick-q="blind-r3-pick" data-pick-v="alpha" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r3-pick', 'alpha')">方案甲更好看</button>
+                <button type="button" data-nbdev-option="beta" data-nbdev-label="第 3 轮：方案乙更好看" data-pick-q="blind-r3-pick" data-pick-v="beta" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r3-pick', 'beta')">方案乙更好看</button>
+                <button type="button" data-nbdev-option="tie" data-nbdev-label="第 3 轮：旗鼓相当" data-pick-q="blind-r3-pick" data-pick-v="tie" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r3-pick', 'tie')">旗鼓相当</button>
+                <button type="button" data-nbdev-option="other" data-nbdev-label="第 3 轮：其他" data-pick-q="blind-r3-pick" data-pick-v="other" class="nb-card rounded-[var(--radius-control)] px-2.5 py-2 text-xs font-medium text-left" onclick="pickSingle('blind-r3-pick', 'other')">其他</button>
+            </div>
+        </section>
+    </div>
+
+    <!-- 决策 4：揭晓后最终拍板 -->
     <section
-        data-nbdev-question="architecture-choice"
+        data-nbdev-question="final-architecture"
         data-nbdev-type="single"
-        data-nbdev-recommend="three-tier-shadcn"
-        class="flex flex-col gap-3"
+        data-nbdev-recommend="lock-c-three-tier"
+        class="flex flex-col gap-3 pb-4"
     >
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-                <h2 class="text-base font-semibold">1. 拍板 NeuroBook 后续的 UI 架构路线</h2>
-                <p class="text-xs text-[var(--accent-text)]">推荐实验 C（三层克制 shadcn 体系）：兼得自由设计级审美与全站 4 主题/毛玻璃/插件一致性。</p>
+                <h2 class="text-base font-semibold">4. 3 轮盲评 + 揭晓后，最终拍板 UI 路线与下一步</h2>
+                <p class="text-xs text-[var(--accent-text)]">（注：你批准的 `nb-ui` 激进瘦身删 17 件 与 `nbdev` 两项修复已同步在后台独立分支跑着，互不耽误）</p>
             </div>
-            <span id="status-architecture-choice" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选（可跳过）</span>
+            <span id="status-final-architecture" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选（可跳过）</span>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             <article
-                data-nbdev-option="three-tier-shadcn"
-                data-nbdev-label="采用实验 C：三层克制 shadcn 体系（L1 强令牌+光学毛玻璃 / L2 开放 cn() 交互原语 / L3 Tailwind 自由排版）"
-                data-pick-q="architecture-choice"
-                data-pick-v="three-tier-shadcn"
+                data-nbdev-option="lock-c-three-tier"
+                data-nbdev-label="定案实验 C（三层克制 shadcn）：补 L1 光学毛玻璃与 FloatingShell，立即打磨 t05 实装"
+                data-pick-q="final-architecture"
+                data-pick-v="lock-c-three-tier"
                 class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('architecture-choice', 'three-tier-shadcn')"
+                onclick="pickSingle('final-architecture', 'lock-c-three-tier')"
             >
                 <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-semibold">实验 C · 三层克制 shadcn</h3>
+                    <h3 class="text-sm font-semibold">定案实验 C · 三层克制 shadcn</h3>
                     <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
                 </div>
-                <p class="text-xs text-[var(--text-secondary)]">强约束 L1 令牌与光学毛玻璃类，薄封装 L2 高难交互原语并开放 cn()，彻底解放 L3 卡片/目录/浮窗给 AI 自由排版。</p>
+                <p class="text-xs text-[var(--text-secondary)]">补 L1 光学毛玻璃令牌 + `FloatingShell`（FA-1 轻浮窗 / 右缘停靠 / `nb-pet` 占位）+ 更新 Agent UI 规范，立刻把 `t05` 真实工作台磨到出版级。</p>
             </article>
 
             <article
-                data-nbdev-option="keep-strict-nbui"
-                data-nbdev-label="保留实验 A：继续强约束 nb-ui 封闭组件，逐个打补丁美化"
-                data-pick-q="architecture-choice"
-                data-pick-v="keep-strict-nbui"
+                data-nbdev-option="lock-b-pure-tailwind"
+                data-nbdev-label="定案实验 B（纯裸 Tailwind）：全面脱离 nb-ui，直接用纯 Tailwind 重写新页面"
+                data-pick-q="final-architecture"
+                data-pick-v="lock-b-pure-tailwind"
                 class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('architecture-choice', 'keep-strict-nbui')"
+                onclick="pickSingle('final-architecture', 'lock-b-pure-tailwind')"
             >
-                <h3 class="text-sm font-semibold">实验 A · 沿用现行 nb-ui</h3>
-                <p class="text-xs text-[var(--text-secondary)]">保持现有组件封装体系不变，只针对个别丑组件做增量样式补丁。</p>
-            </article>
-
-            <article
-                data-nbdev-option="pure-tailwind"
-                data-nbdev-label="采用实验 B：放弃 nb-ui 组件库，各页面纯裸 Tailwind 自由画"
-                data-pick-q="architecture-choice"
-                data-pick-v="pure-tailwind"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('architecture-choice', 'pure-tailwind')"
-            >
-                <h3 class="text-sm font-semibold">实验 B · 纯裸 Tailwind</h3>
-                <p class="text-xs text-[var(--text-secondary)]">彻底脱离组件库与令牌约束，每页自由手写样式与交互。</p>
+                <h3 class="text-sm font-semibold">定案实验 B · 纯裸 Tailwind</h3>
+                <p class="text-xs text-[var(--text-secondary)]">彻底不再依赖 `nb-ui` 令牌与原语，后续新工作台页面纯手写原子类。</p>
             </article>
 
             <article
                 data-nbdev-option="other"
                 data-nbdev-label="其他（见下方补充说明）"
-                data-pick-q="architecture-choice"
+                data-pick-q="final-architecture"
                 data-pick-v="other"
                 class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('architecture-choice', 'other')"
+                onclick="pickSingle('final-architecture', 'other')"
             >
-                <h3 class="text-sm font-semibold">其他 / 自定义想法</h3>
-                <p class="text-xs text-[var(--text-secondary)]">在下方备注栏直接写你的想法，或直接不选跳过本题。</p>
+                <h3 class="text-sm font-semibold">其他 / 补充想法</h3>
+                <p class="text-xs text-[var(--text-secondary)]">在下方备注直接说明你想怎么融合或调整，或留空跳过。</p>
             </article>
         </div>
 
         <input
-            id="comment-architecture-choice"
+            id="comment-final-architecture"
             type="text"
-            placeholder="补充想法或细节要求（可选，自动同步草稿）"
-            class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-main)]"
-            data-nbdev-skip
-        >
-    </section>
-
-    <!-- 决策 2：nb-ui 67 组件清理力度 -->
-    <section
-        data-nbdev-question="nbui-cleanup-scope"
-        data-nbdev-type="single"
-        data-nbdev-recommend="delete-17-and-deprecate-15"
-        class="flex flex-col gap-3"
-    >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <h2 class="text-base font-semibold">2. `packages/nb-ui`（67 个导出组件）瘦身清理力度</h2>
-                <p class="text-xs text-[var(--accent-text)]">建议立刻删 17 个僵尸/低消费硬壳 + 标弃用 15 个封闭展示件（直接减负 47.8%），并更新 ui-development 规范。</p>
-            </div>
-            <span id="status-nbui-cleanup-scope" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选（可跳过）</span>
-        </div>
-
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <article
-                data-nbdev-option="delete-17-and-deprecate-15"
-                data-nbdev-label="立即删除 17 个僵尸/低消费硬壳 + 标记弃用 15 个封闭展示件（减负 47.8%）"
-                data-pick-q="nbui-cleanup-scope"
-                data-pick-v="delete-17-and-deprecate-15"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('nbui-cleanup-scope', 'delete-17-and-deprecate-15')"
-            >
-                <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-semibold">删 17 + 标弃用 15</h3>
-                    <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
-                </div>
-                <p class="text-xs text-[var(--text-secondary)]">清掉 5 个 0 消费僵尸 + 12 个 ≤3 消费硬壳（就地内联消费点）；其余 15 个展示件标 @deprecated，新页面禁复用。</p>
-            </article>
-
-            <article
-                data-nbdev-option="full-shadcn-overhaul"
-                data-nbdev-label="删 17 + 弃 15 + 顺手批量给 24 个 L2 原语补 cn() 并清掉 scoped CSS"
-                data-pick-q="nbui-cleanup-scope"
-                data-pick-v="full-shadcn-overhaul"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('nbui-cleanup-scope', 'full-shadcn-overhaul')"
-            >
-                <h3 class="text-sm font-semibold">一步到位彻底 shadcn 化</h3>
-                <p class="text-xs text-[var(--text-secondary)]">除删 17 / 弃 15 外，同步把全部 24 个 L2 核心原语的 cn() 与去 scoped CSS 一次重构到位。</p>
-            </article>
-
-            <article
-                data-nbdev-option="delete-5-zero-only"
-                data-nbdev-label="保守清理：首批只删 5 个 0 消费僵尸组件，其余暂保留"
-                data-pick-q="nbui-cleanup-scope"
-                data-pick-v="delete-5-zero-only"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('nbui-cleanup-scope', 'delete-5-zero-only')"
-            >
-                <h3 class="text-sm font-semibold">保守：仅删 5 个 0 消费</h3>
-                <p class="text-xs text-[var(--text-secondary)]">只删 CornerBadge / InlineNotice / ObjectHeader / ToggleGroup / Tree，不碰有引用的低频件。</p>
-            </article>
-
-            <article
-                data-nbdev-option="other"
-                data-nbdev-label="其他（在下方写要增删或保留的组件名）"
-                data-pick-q="nbui-cleanup-scope"
-                data-pick-v="other"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('nbui-cleanup-scope', 'other')"
-            >
-                <h3 class="text-sm font-semibold">其他 / 单独点名增删</h3>
-                <p class="text-xs text-[var(--text-secondary)]">在下方备注具体想多删或保下的组件名，或直接跳过。</p>
-            </article>
-        </div>
-
-        <input
-            id="comment-nbui-cleanup-scope"
-            type="text"
-            placeholder="对清理名单的补充（例如：哪些组件想多删/想保留，可选）"
-            class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-main)]"
-            data-nbdev-skip
-        >
-    </section>
-
-    <!-- 决策 3：真实代码推进顺序 -->
-    <section
-        data-nbdev-question="execution-order"
-        data-nbdev-type="single"
-        data-nbdev-recommend="upgrade-nbui-then-polish-t05"
-        class="flex flex-col gap-3 pb-4"
-    >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="text-base font-semibold">3. 真实代码落地顺序</h2>
-            <span id="status-execution-order" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选（可跳过）</span>
-        </div>
-
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <article
-                data-nbdev-option="upgrade-nbui-then-polish-t05"
-                data-nbdev-label="先落地 nb-ui 三层底座与清理 17 组件，再打磨 t05 真实工作台（推荐）"
-                data-pick-q="execution-order"
-                data-pick-v="upgrade-nbui-then-polish-t05"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('execution-order', 'upgrade-nbui-then-polish-t05')"
-            >
-                <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-semibold">先升 nb-ui 底座 → 再磨 t05</h3>
-                    <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
-                </div>
-                <p class="text-xs text-[var(--text-secondary)]">一次把 L1 光学毛玻璃、删僵尸件、FloatingShell（FA-1 轻浮窗 + 右缘停靠 + nb-pet 扩展位）和 Agent 规范改到位，再打磨 t05 实装最顺手。</p>
-            </article>
-
-            <article
-                data-nbdev-option="polish-t05-first-with-l1"
-                data-nbdev-label="先只补 L1 光学令牌并解禁 L3 自由排版，马上先打磨 t05 实机看效果，组件大扫除放下一单"
-                data-pick-q="execution-order"
-                data-pick-v="polish-t05-first-with-l1"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('execution-order', 'polish-t05-first-with-l1')"
-            >
-                <h3 class="text-sm font-semibold">先出 t05 精装效果 → 再清组件</h3>
-                <p class="text-xs text-[var(--text-secondary)]">最快看到真实工作台脱胎换骨，组件清理拆成独立收尾单。</p>
-            </article>
-
-            <article
-                data-nbdev-option="other"
-                data-nbdev-label="其他安排（见备注）"
-                data-pick-q="execution-order"
-                data-pick-v="other"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('execution-order', 'other')"
-            >
-                <h3 class="text-sm font-semibold">其他节奏安排</h3>
-                <p class="text-xs text-[var(--text-secondary)]">在下方备注写你想优先推进的项（如先顺手补 nbdev 评审板「其他」选项等）。</p>
-            </article>
-        </div>
-
-        <input
-            id="comment-execution-order"
-            type="text"
-            placeholder="补充落地顺序或优先级要求（可选）"
+            placeholder="补充盲评感受或下一步具体要求（可选，自动同步草稿）"
             class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-main)]"
             data-nbdev-skip
         >
     </section>
 </main>
 
-<script id="nbui-audit-data" type="application/json">{"total": 67, "summary": {"deleteNow": 17, "deprecateRigid": 15, "refactorShadcnL2": 24, "keepCore": 11}, "components": [{"name": "Button", "file": "components/controls/Button.vue", "lines": 147, "scoped": false, "cn": false, "ext": 291, "test": 136, "bucket": "REFACTOR_SHADCN_L2", "reason": "全仓最高频（291 处消费）核心交互控件，但未接入 `cn()` 导致外部 `class` 覆盖圆角/高度/内边距时与内部 Tailwind 类冲突", "replacement": "保留 Reka `Primitive` 多态与无障碍禁用逻辑，接入 `cn()` + CVA 变体，支持外部原子类 100% 安全覆盖"}, {"name": "CopyButton", "file": "components/controls/CopyButton.vue", "lines": 136, "scoped": true, "cn": false, "ext": 15, "test": 7, "bucket": "DEPRECATE_RIGID", "reason": "15 处消费，实质只是 `Button + navigator.clipboard` 的 136 行组合封装且含 scoped CSS", "replacement": "抽离为轻量 `useCopyAction` composable，视觉按钮交由 L2 `Button`/`IconButton` 或 L3 自由定义"}, {"name": "DropdownMenu", "file": "components/popup/DropdownMenu.vue", "lines": 204, "scoped": false, "cn": false, "ext": 50, "test": 25, "bucket": "KEEP_CORE", "reason": "50 处消费，零 scoped CSS，封装 Reka 级联子菜单、碰撞翻转与方向键漫游等极难手写交互", "replacement": "保留为核心 L2 原语，补齐根内容 `cn()` 透传并消费 L1 光学表面类"}, {"name": "IconButton", "file": "components/controls/IconButton.vue", "lines": 121, "scoped": false, "cn": false, "ext": 121, "test": 53, "bucket": "REFACTOR_SHADCN_L2", "reason": "高频（121 处消费）但未接 `cn()` 且与 Button 变体代码重复，固定尺寸难以适配微图标按钮", "replacement": "接入 `cn()` 开放 `class` 覆盖，或合并为 `Button` 的 `size=\"icon\"` 变体瘦身维护面"}, {"name": "Menubar", "file": "components/popup/Menubar.vue", "lines": 168, "scoped": false, "cn": false, "ext": 1, "test": 3, "bucket": "KEEP_CORE", "reason": "桌面应用顶栏菜单核心原语，零 scoped CSS，Reka 多菜单键盘联动与焦点转移难以自写", "replacement": "直接保留为核心 L2 桌面菜单原语"}, {"name": "SegmentedControl", "file": "components/controls/SegmentedControl.vue", "lines": 277, "scoped": false, "cn": false, "ext": 60, "test": 54, "bucket": "REFACTOR_SHADCN_L2", "reason": "高频（60 处消费），键盘漫游与滑块定位逻辑很值钱，但 277 行强绑传统 Apple 蓝实底风格，无法适配极简纸墨/胶囊切换条", "replacement": "瘦身为 shadcn 风格无风格偏见分段原语（补 `cn()` 与插槽自定义滑块/项外观，如实验 C 的 5 景与 4 主题切换器）"}, {"name": "Switch", "file": "components/controls/Switch.vue", "lines": 149, "scoped": false, "cn": false, "ext": 24, "test": 21, "bucket": "REFACTOR_SHADCN_L2", "reason": "24 处消费，Reka 无障碍开关内核扎实，但未接 `cn()` 难定制紧凑开关轨道和主题色", "replacement": "保留 Reka `SwitchRoot/Thumb` 与 Field 集成，补 `cn()` 透传轨道与滑块类"}, {"name": "Tabs", "file": "components/controls/Tabs.vue", "lines": 423, "scoped": true, "cn": false, "ext": 12, "test": 19, "bucket": "REFACTOR_SHADCN_L2", "reason": "12 处消费但高达 423 行并含 80 行 scoped CSS 锁死底线样式，过于沉重且难做顶部胶囊/书签式标签", "replacement": "保留 `useTabsAdapt` 溢出适配算法，组件按 shadcn 拆为 `TabsRoot/List/Trigger` 并去 scoped CSS、补 `cn()`"}, {"name": "ToggleGroup", "file": "components/controls/ToggleGroup.vue", "lines": 136, "scoped": false, "cn": false, "ext": 0, "test": 1, "bucket": "DELETE_NOW", "reason": "活跃 v2 代码 0 消费（仅旧包 legacy 有 2 处历史引用），与 SegmentedControl 职责高度重叠", "replacement": "单选切换用 L2 `SegmentedControl`；多选开关直接用 L3 胶囊按钮组 + `aria-pressed`"}, {"name": "Toolbar", "file": "components/controls/Toolbar.vue", "lines": 37, "scoped": false, "cn": false, "ext": 3, "test": 6, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费的 37 行超薄壳，仅包装 Reka `ToolbarRoot`，对布局反而形成多余抽象层", "replacement": "直接用 `<div role=\"toolbar\" class=\"flex items-center gap-1\">` 或 L1 表面类按需排布"}, {"name": "Badge", "file": "components/display/Badge.vue", "lines": 140, "scoped": true, "cn": false, "ext": 97, "test": 43, "bucket": "DEPRECATE_RIGID", "reason": "虽有 97 处消费，但 67 行 scoped CSS（`[data-v-*]` 特异性 0,2,0）彻底锁死圆角、边色与底色，导致全站徽标呆板一致且外部原子类无法覆盖", "replacement": "新页面直接用 L1 语义令牌 + Tailwind 原子类自由设计微胶囊/角标；旧消费点逐步替换后下线"}, {"name": "Chip", "file": "components/display/Chip.vue", "lines": 113, "scoped": true, "cn": false, "ext": 1, "test": 1, "bucket": "DELETE_NOW", "reason": "全仓仅 1 处生产消费（DiscoverSummaryRow.vue），与 Badge 重叠且带 35 行 scoped CSS 锁死底色与边框", "replacement": "将唯一消费点内联为 L1 令牌 + Tailwind 可点击胶囊按钮（`<button class=\"inline-flex items-center gap-1 rounded-full ...\">`）"}, {"name": "CornerBadge", "file": "components/display/CornerBadge.vue", "lines": 97, "scoped": true, "cn": false, "ext": 0, "test": 1, "bucket": "DELETE_NOW", "reason": "全仓活跃代码 0 消费的纯僵尸组件，且带 50 行 scoped CSS 锁死圆角与位移，无保留必要", "replacement": "直接用 L1 令牌 + Tailwind `relative` + `absolute -top-1 -right-1 rounded-full` 原子类"}, {"name": "CodeBlock", "file": "components/display/CodeBlock.vue", "lines": 169, "scoped": true, "cn": false, "ext": 7, "test": 8, "bucket": "DEPRECATE_RIGID", "reason": "7 处消费却带 112 行 scoped CSS 锁死代码块外框与滚动条样式，且与 `nb-markdown` 代码块职责重复", "replacement": "下沉至 `nb-markdown` 渲染层或按 L1 `--syntax-*` 令牌在 L3 自由定制"}, {"name": "DescriptionList", "file": "components/display/DescriptionList.vue", "lines": 85, "scoped": true, "cn": false, "ext": 3, "test": 3, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费的静态 `<dl>` 网格封装，50 行 scoped CSS 锁死列宽比例与字号，不如直接写 CSS Grid 清晰", "replacement": "直接用原生 `<dl>` + Tailwind `grid grid-cols-[auto_1fr] gap-x-4 gap-y-2` 原子类"}, {"name": "DiffView", "file": "components/display/DiffView.vue", "lines": 301, "scoped": true, "cn": false, "ext": 1, "test": 2, "bucket": "DELETE_NOW", "reason": "全仓仅 1 处生产消费（AgentApprovalWizard.vue），却包含 191 行重度 scoped CSS，视觉呆板且严重限制写作/代码 Diff 呈现创意", "replacement": "仅保留 `@notnotype/nb-ui/diff` 纯文本 Diff 算法，视图组件下沉至 `nb-agent-ui` 或由 L3 按场景自由排版（如实验 C 的衬线 A/B Diff 卡）"}, {"name": "EmptyState", "file": "components/display/EmptyState.vue", "lines": 38, "scoped": false, "cn": false, "ext": 41, "test": 17, "bucket": "DEPRECATE_RIGID", "reason": "41 处消费但仅 38 行固定居中排版的静态展示壳，强迫所有空态长得像模板，阻碍产品级空态引导设计", "replacement": "新页面在 L3 按上下文自由排布空态插画、文案与操作按钮，不复用死板占位壳"}, {"name": "Kbd", "file": "components/display/Kbd.vue", "lines": 42, "scoped": false, "cn": false, "ext": 4, "test": 1, "bucket": "DEPRECATE_RIGID", "reason": "仅 4 处消费的 42 行纯样式键帽壳，无交互逻辑，封装收益极低", "replacement": "直接用 `<kbd>` + L1 表面令牌（`--bg-subtle`、`--border-color`、`--font-mono`）原子类"}, {"name": "ListGroup", "file": "components/display/ListGroup.vue", "lines": 63, "scoped": true, "cn": false, "ext": 3, "test": 2, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费的静态列表外壳，33 行 scoped CSS 锁死边框、圆角和分隔线，徒增 Agent 记忆负担", "replacement": "直接用 L1 令牌 + Tailwind `flex flex-col divide-y rounded-[var(--radius-panel)] border` 原子类"}, {"name": "ListRow", "file": "components/display/ListRow.vue", "lines": 142, "scoped": true, "cn": false, "ext": 3, "test": 3, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费，却写了 98 行 scoped CSS 死锁行高、左右列宽与副标题排版，严重束缚列表设计自由", "replacement": "直接用 L3 原子布局 + L1 表面与悬停令牌（`--bg-hover` / `--overlay-item-active`）按内容定制行样式"}, {"name": "Progress", "file": "components/display/Progress.vue", "lines": 59, "scoped": false, "cn": false, "ext": 10, "test": 9, "bucket": "DEPRECATE_RIGID", "reason": "10 处消费的 59 行固定条形进度条，视觉单一难以表达细线/环形/毛玻璃进度指示", "replacement": "简单进度条直接用 L1 `--accent-main` + Tailwind `role=\"progressbar\"` 原子实现"}, {"name": "Skeleton", "file": "components/display/Skeleton.vue", "lines": 38, "scoped": false, "cn": false, "ext": 17, "test": 9, "bucket": "DEPRECATE_RIGID", "reason": "17 处消费但仅 38 行纯 CSS 灰块，限制了骨架屏贴合真实卡片/纸面排版的灵活性", "replacement": "直接用 Tailwind `animate-pulse bg-[var(--bg-subtle)] rounded-*` 按页面真实骨架结构编写"}, {"name": "Spinner", "file": "components/display/Spinner.vue", "lines": 40, "scoped": false, "cn": false, "ext": 42, "test": 5, "bucket": "DEPRECATE_RIGID", "reason": "42 处消费但仅 40 行旋转图标壳，导致大量页面只为转圈而引入组件依赖", "replacement": "可逐步简化为 L1 工具类或直接用 `<span class=\"i-lucide-loader-2 animate-spin\" role=\"status\" />`"}, {"name": "Table", "file": "components/display/Table.vue", "lines": 140, "scoped": false, "cn": false, "ext": 4, "test": 7, "bucket": "DEPRECATE_RIGID", "reason": "4 处消费的封闭配置式表格壳，列配置驱动难以实现高精致度自定义单元格与响应式折叠", "replacement": "新页面直接用原生 `<table>` + Tailwind 原子类与 L1 分隔线/表头令牌构建"}, {"name": "DataTable", "file": "components/display/DataTable.vue", "lines": 341, "scoped": true, "cn": false, "ext": 7, "test": 4, "bucket": "DEPRECATE_RIGID", "reason": "7 处消费但 341 行含 146 行重度 scoped CSS，硬编码筛选条/表格/分页/空态结构，严重束缚数据页布局设计", "replacement": "拆分为无头分页状态 hook + L3 自由表格/卡片列表排版，不再在基础库维护巨型数据表壳"}, {"name": "AlertDialog", "file": "components/feedback/AlertDialog.vue", "lines": 213, "scoped": true, "cn": false, "ext": 39, "test": 13, "bucket": "REFACTOR_SHADCN_L2", "reason": "39 处消费，强确认焦点管理必要，但含 36 行 scoped CSS 且样式死板", "replacement": "移除 scoped CSS，直接基于瘦身后的 L2 Dialog 原语 + `cn()` 组合实现"}, {"name": "ContextMenu", "file": "components/popup/ContextMenu.vue", "lines": 153, "scoped": true, "cn": false, "ext": 16, "test": 6, "bucket": "KEEP_CORE", "reason": "16 处消费，右键坐标定位、子菜单级联与 Esc 聚焦回收属于高难交互基础设施", "replacement": "保留为核心 L2 原语，顺手将 29 行 scoped CSS 迁移至 L1 令牌类"}, {"name": "ModalDialog", "file": "components/feedback/ModalDialog.vue", "lines": 303, "scoped": false, "cn": false, "ext": 29, "test": 30, "bucket": "REFACTOR_SHADCN_L2", "reason": "29 处消费，Reka 焦点陷阱与叠层管理是刚需，但强绑 `DialogSurface` 传统布局，难以自由设计高审美弹窗", "replacement": "按 shadcn 拆分为开放组合的 `DialogContent` + L1 光学表面类 + `cn()`，释放内部排版给 L3"}, {"name": "DetailDialog", "file": "components/feedback/DetailDialog.vue", "lines": 91, "scoped": true, "cn": false, "ext": 2, "test": 3, "bucket": "DELETE_NOW", "reason": "全仓仅 2 处消费，仅是 `ModalDialog + <pre> + CopyButton` 的 91 行薄业务包装且带 scoped CSS", "replacement": "在消费侧直接组合 L2 `ModalDialog` + `<pre class=\"font-mono text-xs\">` 实现"}, {"name": "ImagePreviewDialog", "file": "components/feedback/ImagePreviewDialog.vue", "lines": 241, "scoped": true, "cn": false, "ext": 3, "test": 2, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费且带 65 行 scoped CSS，属于特定媒体预览业务组件，不应滞留在通用基础 UI 库中", "replacement": "下沉到 `packages/neuro-book` 媒体/markdown 业务模块，基于 L2 `ModalDialog` 组合"}, {"name": "FloatingWindow", "file": "components/feedback/FloatingWindow.vue", "lines": 258, "scoped": false, "cn": false, "ext": 27, "test": 10, "bucket": "REFACTOR_SHADCN_L2", "reason": "27 处消费，拖拽边界钳制、缩放与层级栈极硬核，但被 `DialogSurface` 死锁成传统设置对话框外观，完全画不出 FA-1 轻浮窗或精灵收起态", "replacement": "按实验 C 架构剥离 `DialogSurface` 固定头脚，重塑为无样式偏见的 L2 `FloatingShell` 原语（支持 L1 `.nb-surface-glass-elevated`、拖拽钳制与 float/dock/pet 三态切换）"}, {"name": "Drawer", "file": "components/feedback/Drawer.vue", "lines": 154, "scoped": false, "cn": false, "ext": 7, "test": 13, "bucket": "REFACTOR_SHADCN_L2", "reason": "7 处消费，Reka 抽屉交互与手势可留，但未接 `cn()` 难定制圆角、留白与玻璃表面", "replacement": "保留抽屉定位与焦点管理，补 `cn()` 并消费 L1 光学表面类"}, {"name": "SidePanel", "file": "components/feedback/SidePanel.vue", "lines": 90, "scoped": false, "cn": false, "ext": 1, "test": 2, "bucket": "REFACTOR_SHADCN_L2", "reason": "仅 1 处消费（DeskCompanion.vue），但恰是 FA-2 右缘停靠的核心非模态交互壳（防拖拽误关 + 局部 Esc），当前写死贴边样式无呼吸留白且未接 `cn()`", "replacement": "保留非模态键盘与防误关内核，补 `cn()` 支持 14px 呼吸留白与 L1 表面类，并与 `FloatingShell` 协同完成 float↔dock 切换"}, {"name": "InfoTip", "file": "components/feedback/InfoTip.vue", "lines": 45, "scoped": true, "cn": false, "ext": 11, "test": 6, "bucket": "DEPRECATE_RIGID", "reason": "11 处消费，仅是 `Tooltip + 问号小图标` 的 45 行组合糖且带 scoped CSS，多余抽象", "replacement": "直接组合 L2 `Tooltip` + 图标按钮或说明角标"}, {"name": "Banner", "file": "components/feedback/Banner.vue", "lines": 91, "scoped": true, "cn": false, "ext": 8, "test": 6, "bucket": "DEPRECATE_RIGID", "reason": "8 处消费，24 行 scoped CSS 写死通栏底色与底边，样式老气且难以适配毛玻璃/卡片化工作台", "replacement": "新页面直接用 L1 `--status-*-bg` / `--status-*-border` 令牌 + Tailwind 5 行实现场景化提示条"}, {"name": "InlineNotice", "file": "components/feedback/InlineNotice.vue", "lines": 99, "scoped": true, "cn": false, "ext": 0, "test": 1, "bucket": "DELETE_NOW", "reason": "全仓活跃代码 0 消费的纯僵尸组件，仅做一行带图标状态字却写了 39 行 scoped CSS", "replacement": "直接用 L1 状态色令牌（`--status-*`）+ `flex items-center gap-1.5 text-xs` 原子类"}, {"name": "ObjectHeader", "file": "components/feedback/ObjectHeader.vue", "lines": 98, "scoped": true, "cn": false, "ext": 0, "test": 1, "bucket": "DELETE_NOW", "reason": "全仓业务代码 0 消费，仅被库内 DialogSurface.vue 内部引用，不应污染公开组件导出并带 50 行 scoped CSS", "replacement": "降级为库内私有零件或随 DialogSurface 瘦身移除，页面抬头由 L3 自由排版"}, {"name": "Notification", "file": "components/feedback/Notification.vue", "lines": 168, "scoped": true, "cn": false, "ext": 1, "test": 8, "bucket": "REFACTOR_SHADCN_L2", "reason": "1 处消费但有 69 行 scoped CSS 锁死提示卡样式，视觉厚重老旧", "replacement": "去掉 scoped CSS，改用 L1 光学毛玻璃表面 + 开放 Toast 模板与 `cn()`"}, {"name": "NotificationStack", "file": "components/feedback/NotificationStack.vue", "lines": 257, "scoped": true, "cn": false, "ext": 1, "test": 7, "bucket": "REFACTOR_SHADCN_L2", "reason": "1 处消费，队列定位与 `aria-live` 播报是基础能力，但 57 行 scoped CSS 锁死堆叠间距与边距", "replacement": "保留队列状态与无障碍区域，移除 scoped CSS，用 `cn()` 开放容器定位类"}, {"name": "Popover", "file": "components/feedback/Popover.vue", "lines": 247, "scoped": true, "cn": false, "ext": 34, "test": 16, "bucket": "REFACTOR_SHADCN_L2", "reason": "34 处消费，Reka 定位与边界避让核心价值高，但含 35 行 scoped CSS 强加头/身/脚固定边框结构", "replacement": "去掉 scoped CSS 与固定头脚结构，改为薄 L2 定位壳 + L1 `.nb-surface-glass-elevated` + `cn()`"}, {"name": "QuickPick", "file": "components/popup/QuickPick.vue", "lines": 367, "scoped": false, "cn": false, "ext": 1, "test": 7, "bucket": "KEEP_CORE", "reason": "工作台命令面板（⌘K）核心交互原语，零 scoped CSS，封装模糊筛选、分组与键盘巡航", "replacement": "直接保留为核心 L2 原语，接入 L1 光学表面与阴影令牌"}, {"name": "AnchoredPopover", "file": "components/popup/AnchoredPopover.vue", "lines": 109, "scoped": false, "cn": false, "ext": 8, "test": 5, "bucket": "KEEP_CORE", "reason": "8 处消费，零 scoped CSS，封装编辑器选区/坐标锚定浮层的复杂定位逻辑，体量轻（109 行）", "replacement": "直接保留为核心 L2 原语，支持 L1 光学表面类覆盖"}, {"name": "SuggestionMenu", "file": "components/popup/SuggestionMenu.vue", "lines": 312, "scoped": false, "cn": false, "ext": 7, "test": 6, "bucket": "KEEP_CORE", "reason": "7 处消费，零 scoped CSS，写作编辑器 `@`/`/` 候选项定位、键盘选择与滚屏刚需内核", "replacement": "直接保留为核心 L2 编辑器浮层原语"}, {"name": "Tooltip", "file": "components/feedback/Tooltip.vue", "lines": 103, "scoped": false, "cn": false, "ext": 44, "test": 28, "bucket": "KEEP_CORE", "reason": "44 处消费，零 scoped CSS，Reka 悬停延时组与防指针遮挡已经打磨成熟", "replacement": "直接保留为核心 L2 原语，支持通过 `class` 微调紧凑样式"}, {"name": "Collapsible", "file": "components/layout/Collapsible.vue", "lines": 51, "scoped": false, "cn": false, "ext": 23, "test": 9, "bucket": "KEEP_CORE", "reason": "23 处消费，仅 51 行零 scoped CSS 的极简 Reka 折叠动效原语，正是替代 `CollapsibleCard`/`CollapsibleRow` 的理想薄壳", "replacement": "直接保留为核心 L2 动效原语"}, {"name": "CollapsibleCard", "file": "components/layout/CollapsibleCard.vue", "lines": 200, "scoped": true, "cn": false, "ext": 7, "test": 3, "bucket": "DEPRECATE_RIGID", "reason": "7 处消费却有 119 行重度 scoped CSS，死锁卡片圆角、头部间距与单调等宽副标题，严重扼杀卡片视觉表现力", "replacement": "保留 L2 `Collapsible` 动效原语，卡片外框与头尾完全交由 L3 用 L1 令牌 + Tailwind 自由排版"}, {"name": "CollapsibleRow", "file": "components/layout/CollapsibleRow.vue", "lines": 150, "scoped": true, "cn": false, "ext": 6, "test": 2, "bucket": "DEPRECATE_RIGID", "reason": "6 处消费却有 83 行 scoped CSS 写死工具调用行的图标、统计和内边距，明显属于 Agent 业务排版而非通用原语", "replacement": "下沉至 `nb-agent-ui` 或直接用 L2 `Collapsible` + L3 自由行排版替代"}, {"name": "OverlayScrollbar", "file": "components/layout/OverlayScrollbar.vue", "lines": 205, "scoped": true, "cn": false, "ext": 6, "test": 1, "bucket": "KEEP_CORE", "reason": "6 处消费，自绘无占宽悬浮滚动条，长篇写作画布与浮窗流防抖防跳的关键底座（可取代 ScrollArea）", "replacement": "直接保留为核心 L2 滚动底座，样式继续消费 L1 `--scrollbar-*` 令牌"}, {"name": "ScrollArea", "file": "components/layout/ScrollArea.vue", "lines": 55, "scoped": false, "cn": false, "ext": 3, "test": 1, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费，与库内 `OverlayScrollbar` 及 `.nb-ui-scrollbar-thin` 工具类功能重叠，造成滚动条方案分裂", "replacement": "统一收口到 L2 `OverlayScrollbar`（浮层/画布自绘滑块）与 L1 `.nb-ui-scrollbar-thin` 原生细滚动条"}, {"name": "Separator", "file": "components/layout/Separator.vue", "lines": 23, "scoped": false, "cn": false, "ext": 10, "test": 20, "bucket": "KEEP_CORE", "reason": "10 处消费，仅 23 行零 scoped CSS 的极简 Reka ARIA 分隔线原语，无样式入侵且语义规范", "replacement": "直接保留为核心 L2 原语，支持外部 `class` 控制粗细与边距"}, {"name": "Breadcrumb", "file": "components/navigation/Breadcrumb.vue", "lines": 68, "scoped": false, "cn": false, "ext": 3, "test": 4, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费的纯静态路径导航，无复杂状态机或无障碍陷阱，封装价值低", "replacement": "直接用 `<nav aria-label=\"breadcrumb\">` + Tailwind 原子类自由排布（如实验 C 顶栏书册路径）"}, {"name": "Link", "file": "components/navigation/Link.vue", "lines": 47, "scoped": false, "cn": false, "ext": 6, "test": 1, "bucket": "DEPRECATE_RIGID", "reason": "仅 6 处消费的 47 行链接样式薄壳，对 `<a>`/`RouterLink` 过度封装", "replacement": "直接用原生 `<a>`/`RouterLink` + L1 `--accent-text` 令牌与 Tailwind `hover:underline`"}, {"name": "Pagination", "file": "components/navigation/Pagination.vue", "lines": 182, "scoped": true, "cn": false, "ext": 3, "test": 3, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费且带 67 行 scoped CSS 锁死按钮外观，主要用于后台站点分页，不适合放进核心写作 UI 库", "replacement": "下沉至 `nb-site-shell` 或消费侧用 L2 `Button` + 轻量分页计算函数自由排版"}, {"name": "Tree", "file": "components/navigation/Tree.vue", "lines": 216, "scoped": false, "cn": false, "ext": 0, "test": 3, "bucket": "DELETE_NOW", "reason": "活跃 v2 代码 0 消费（仅旧包 1 处），已被独立的 `packages/nb-tree/VirtualTree` 完全替代，纯历史遗留", "replacement": "统一使用 `packages/nb-tree` 的 `VirtualTree`，简单嵌套列表直接用 L3 递归布局"}, {"name": "CheckboxGroup", "file": "components/form/CheckboxGroup.vue", "lines": 145, "scoped": true, "cn": false, "ext": 6, "test": 6, "bucket": "REFACTOR_SHADCN_L2", "reason": "6 处消费，Reka 组级无障碍有价值，但 24 行 scoped CSS 写死了选项间距与列排布", "replacement": "去掉 scoped CSS，只保留组级 ARIA/Field 上下文并开放 `class` 控制网格或流式布局"}, {"name": "ColorSwatches", "file": "components/form/ColorSwatches.vue", "lines": 271, "scoped": true, "cn": false, "ext": 3, "test": 8, "bucket": "DELETE_NOW", "reason": "全仓仅 3 处消费的低频色板拾取器，271 行代码含 92 行 scoped CSS，业务耦合重", "replacement": "下沉至主题编辑器或项目信息业务模块，底层用原生单选网格 + L1 焦点环类"}, {"name": "Checkbox", "file": "components/form/Checkbox.vue", "lines": 142, "scoped": false, "cn": false, "ext": 18, "test": 15, "bucket": "REFACTOR_SHADCN_L2", "reason": "18 处消费，具备三态与 Field 无障碍绑定，但 142 行未接 `cn()`，外部难改选框圆角与间距", "replacement": "保留无障碍内核，收薄模板并补 `cn()` 透传"}, {"name": "Field", "file": "components/form/Field.vue", "lines": 107, "scoped": false, "cn": false, "ext": 41, "test": 12, "bucket": "REFACTOR_SHADCN_L2", "reason": "41 处消费，自动关联 `label/input/aria-describedby` 的上下文极有价值，但默认写死了垂直堆叠间距", "replacement": "保留 `FieldContext` 无障碍注入机制，补 `cn()` 开放横排/紧凑等自由布局"}, {"name": "DateInput", "file": "components/form/DateInput.vue", "lines": 182, "scoped": false, "cn": false, "ext": 5, "test": 2, "bucket": "REFACTOR_SHADCN_L2", "reason": "5 处消费，基于 `@internationalized/date` 与 Reka 的日期分段输入难手写，但外观写死", "replacement": "保留日期解析与键盘步进内核，补 `cn()` 开放触发框与弹层样式"}, {"name": "Input", "file": "components/form/Input.vue", "lines": 179, "scoped": false, "cn": false, "ext": 121, "test": 40, "bucket": "REFACTOR_SHADCN_L2", "reason": "高频（121 处消费）核心表单原语，但未接 `cn()` 且外观与 `.nb-ui-control` 强耦合，难定制胶囊搜索框或悬浮输入框", "replacement": "保留 Field 上下文与校验状态，补 `cn()` 透传并支持无框/毛玻璃表面覆盖"}, {"name": "NumberInput", "file": "components/form/NumberInput.vue", "lines": 180, "scoped": false, "cn": false, "ext": 7, "test": 7, "bucket": "REFACTOR_SHADCN_L2", "reason": "7 处消费，内置步进校验与键盘微调逻辑有价值，但未接 `cn()` 样式较死板", "replacement": "保留数值校验与步进逻辑，收薄外观层并补 `cn()` 透传"}, {"name": "TagInput", "file": "components/form/TagInput.vue", "lines": 315, "scoped": false, "cn": false, "ext": 3, "test": 4, "bucket": "REFACTOR_SHADCN_L2", "reason": "3 处消费，键盘回车增删与退格选中交互复杂有保留价值，但 315 行内写死了标签样式", "replacement": "保留键盘标签状态机，开放标签插槽与 `cn()` class 透传"}, {"name": "SearchSelect", "file": "components/form/SearchSelect.vue", "lines": 296, "scoped": false, "cn": false, "ext": 7, "test": 7, "bucket": "REFACTOR_SHADCN_L2", "reason": "7 处消费，过滤检索组合框（Combobox）交互复杂，但 296 行未接 `cn()` 且写死下拉项样式", "replacement": "保留检索过滤与键盘漫游逻辑，补 `cn()` 与项渲染插槽解耦样式"}, {"name": "Select", "file": "components/popup/Select.vue", "lines": 305, "scoped": true, "cn": true, "ext": 54, "test": 38, "bucket": "KEEP_CORE", "reason": "54 处消费，全库唯一已接入 `cn()` 的标杆组件；封装 Reka 键盘漫游、空值哨兵与同心圆角滚动，直接作 L2 典范保留", "replacement": "直接保留，仅同步接入 L1 `.nb-surface-glass-elevated` 光学表面令牌"}, {"name": "Textarea", "file": "components/form/Textarea.vue", "lines": 152, "scoped": false, "cn": false, "ext": 36, "test": 26, "bucket": "REFACTOR_SHADCN_L2", "reason": "36 处消费，同 Input 未接 `cn()`，在 AI 悬浮输入胶囊等自由造型场景下无法顺畅覆盖边距与边框", "replacement": "保留自增高与 Field 上下文，补 `cn()` 开放外部原子类覆盖"}, {"name": "RadioGroup", "file": "components/form/RadioGroup.vue", "lines": 183, "scoped": true, "cn": false, "ext": 12, "test": 9, "bucket": "REFACTOR_SHADCN_L2", "reason": "12 处消费，Reka 键盘漫游单选内核值得留，但 22 行 scoped CSS 锁死单选样式，无法自由做成卡片式单选", "replacement": "去掉 scoped CSS，拆出开放插槽的 `RadioGroup` + `RadioItem` 原语并补 `cn()`"}, {"name": "Slider", "file": "components/form/Slider.vue", "lines": 141, "scoped": false, "cn": false, "ext": 5, "test": 5, "bucket": "REFACTOR_SHADCN_L2", "reason": "5 处消费，Reka 滑块键盘与拖拽无障碍难手写，但样式固定且未接 `cn()`", "replacement": "保留 Reka 交互内核，补 `cn()` 开放轨道与手柄样式定制"}]}</script>
 <script>
-const ARM_META = {
-    a: {
-        path: "r1/exp-a-strict-nbui.html",
-        title: "实验 A：现行强约束 nb-ui 上限版",
-        hint: "实验 A（现行强约束 nb-ui）：看左侧 ListRow 在 220px 下被迫折行、浮窗 ObjectHeader 吃高、CollapsibleCard+Diff 双层框；切 4 主题本身很稳",
-        metric: "4 主题稳 · 但封闭展示件（ListRow/ObjectHeader/双框）锁死视觉上限"
-    },
-    b: {
-        path: "r1/exp-b-raw-tailwind.html",
-        title: "实验 B：纯裸 Tailwind 盲测对照组",
-        hint: "实验 B（纯裸 Tailwind 盲测）：默认轻盈高级，但为撑 4 主题与拖拽弹窗单页手写了 829 行覆盖 CSS、405 处硬编码色值与 116 行交互胶水",
-        metric: "单页代价：829 行主题覆盖 CSS · 405 处硬编码色值 · 116 行胶水 JS"
-    },
-    c: {
-        path: "r1/exp-c-three-tier.html",
-        title: "实验 C：三层克制 shadcn 架构",
-        hint: "实验 C（三层克制 shadcn）：点顶部「全局切主题」切毛玻璃/纸墨夜，再点浮窗右上「停靠右缘（0 遮挡）」与「收起成 nb-pet 光灵」",
-        metric: "硬编码色值: 0 · 4 主题原子同步 · 审美追平自由设计 · nb-pet 契约内置"
-    }
+const SLOTS = {
+    "1-alpha": { round: "1", side: "alpha", scene: "写作景", path: "r2/r2-c1.html", truth: "实验 C · 三层克制 shadcn（L2/L3 硬编码色值 0）" },
+    "1-beta":  { round: "1", side: "beta",  scene: "写作景", path: "r2/r2-b1.html", truth: "实验 B · 纯裸 Tailwind（628 行覆盖 / 525 硬编码色）" },
+    "2-alpha": { round: "2", side: "alpha", scene: "写作景", path: "r2/r2-b2.html", truth: "实验 B · 纯裸 Tailwind（478 行覆盖 / 695 硬编码色）" },
+    "2-beta":  { round: "2", side: "beta",  scene: "写作景", path: "r2/r2-c2.html", truth: "实验 C · 三层克制 shadcn（L2/L3 硬编码色值 0）" },
+    "3-alpha": { round: "3", side: "alpha", scene: "Agent 协作景", path: "r2/r2-c3.html", truth: "实验 C · 三层克制 shadcn（L2/L3 硬编码色值 0）" },
+    "3-beta":  { round: "3", side: "beta",  scene: "Agent 协作景", path: "r2/r2-b3.html", truth: "实验 B · 纯裸 Tailwind（615 行覆盖 / 440 硬编码色）" }
 };
 
-let activeArm = "c";
+let activeRound = "1";
+let activeSide = "alpha";
 let syncedTheme = "light";
+let revealed = false;
 
-function setActiveArm(arm) {
-    if (!ARM_META[arm]) return;
-    activeArm = arm;
-    for (const btn of document.querySelectorAll("[data-arm]")) {
-        btn.classList.toggle("is-active", btn.getAttribute("data-arm") === arm);
+function refreshStage() {
+    const key = `${activeRound}-${activeSide}`;
+    const meta = SLOTS[key];
+    for (const btn of document.querySelectorAll("[data-round]")) {
+        btn.classList.toggle("is-active", btn.getAttribute("data-round") === activeRound);
     }
-    for (const pane of document.querySelectorAll("[data-pane]")) {
-        pane.classList.toggle("is-active", pane.getAttribute("data-pane") === arm);
+    for (const btn of document.querySelectorAll("[data-side]")) {
+        btn.classList.toggle("is-active", btn.getAttribute("data-side") === activeSide);
     }
-    document.getElementById("arm-hint").textContent = ARM_META[arm].hint;
-    document.getElementById("arm-metric").textContent = ARM_META[arm].metric;
+    for (const pane of document.querySelectorAll("[data-slot]")) {
+        pane.classList.toggle("is-active", pane.getAttribute("data-slot") === key);
+    }
+
+    const alphaMeta = SLOTS[`${activeRound}-alpha`];
+    const betaMeta = SLOTS[`${activeRound}-beta`];
+    document.getElementById("btn-side-alpha").textContent = revealed ? `方案甲（${alphaMeta.truth.startsWith("实验 C") ? "实验 C" : "实验 B"}）` : "方案甲";
+    document.getElementById("btn-side-beta").textContent = revealed ? `方案乙（${betaMeta.truth.startsWith("实验 C") ? "实验 C" : "实验 B"}）` : "方案乙";
+
+    const sideLabel = activeSide === "alpha" ? "方案甲" : "方案乙";
+    document.getElementById("stage-status").textContent =
+        `正在查看：第 ${activeRound} 轮（${meta.scene}）· ${sideLabel} —— 切换「方案甲/方案乙」与顶部 4 主题直接对比审美与换肤手感`;
+    document.getElementById("stage-reveal-pill").textContent = revealed ? `真身：${meta.truth}` : "盲评中（已隐藏 B/C 标签）";
+
+    const panel = document.getElementById("reveal-panel");
+    panel.classList.toggle("hidden", !revealed);
+    panel.classList.toggle("flex", revealed);
+    document.getElementById("reveal-btn-text").textContent = revealed ? "重新隐藏标签（恢复盲评）" : "揭晓 B / C 真身与量化数据";
 }
 
 function broadcastTheme(theme) {
@@ -454,7 +347,7 @@ function broadcastTheme(theme) {
     for (const btn of document.querySelectorAll("[data-sync-theme]")) {
         btn.classList.toggle("is-active", btn.getAttribute("data-sync-theme") === theme);
     }
-    for (const iframe of document.querySelectorAll("#live-stage iframe")) {
+    for (const iframe of document.querySelectorAll("#blind-stage iframe")) {
         try {
             iframe.contentWindow?.postMessage({ type: "nbdev-exp-theme", theme }, "*");
         } catch {}
@@ -465,50 +358,39 @@ function pickSingle(qId, val) {
     window.nbdev?.draft.set(qId, val);
 }
 
-function renderAudit(bucket) {
-    const data = JSON.parse(document.getElementById("nbui-audit-data").textContent);
-    const tbody = document.getElementById("audit-tbody");
-    const list = bucket === "ALL" ? data.components : data.components.filter((c) => c.bucket === bucket);
-    const bucketBadge = {
-        DELETE_NOW: '<span class="rounded bg-rose-500/15 px-1.5 py-0.5 font-medium text-rose-600">立刻删除</span>',
-        DEPRECATE_RIGID: '<span class="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-700">标弃用</span>',
-        REFACTOR_SHADCN_L2: '<span class="rounded bg-blue-500/15 px-1.5 py-0.5 font-medium text-blue-600">补 cn()</span>',
-        KEEP_CORE: '<span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium text-emerald-700">保留核心</span>'
-    };
-    tbody.innerHTML = list.map((c) => {
-        const flags = [
-            bucketBadge[c.bucket] || c.bucket,
-            c.scoped ? '<span class="tag-chip rounded px-1 py-0.5 text-[10px]">scoped</span>' : "",
-            c.cn ? '<span class="rounded bg-emerald-500/15 px-1 py-0.5 text-[10px] text-emerald-700">cn()</span>' : ""
-        ].filter(Boolean).join(" ");
-        return `<tr class="hover:bg-[var(--bg-hover)]">
-            <td class="px-3 py-2 font-mono font-semibold whitespace-nowrap">${c.name}<div class="text-[10px] font-normal text-[var(--text-secondary)]">${c.lines} 行</div></td>
-            <td class="px-3 py-2 text-right font-mono whitespace-nowrap">${c.ext}<span class="text-[10px] text-[var(--text-secondary)]"> / 测试${c.test}</span></td>
-            <td class="px-3 py-2 whitespace-nowrap">${flags}</td>
-            <td class="px-3 py-2 text-[var(--text-secondary)]">${c.reason}</td>
-            <td class="px-3 py-2 text-[var(--text-secondary)]">${c.replacement}</td>
-        </tr>`;
-    }).join("");
-}
-
 document.addEventListener("DOMContentLoaded", () => {
-    for (const btn of document.querySelectorAll("[data-arm]")) {
-        btn.addEventListener("click", () => setActiveArm(btn.getAttribute("data-arm")));
+    for (const btn of document.querySelectorAll("[data-round]")) {
+        btn.addEventListener("click", () => {
+            activeRound = btn.getAttribute("data-round");
+            refreshStage();
+        });
+    }
+    for (const btn of document.querySelectorAll("[data-side]")) {
+        btn.addEventListener("click", () => {
+            activeSide = btn.getAttribute("data-side");
+            refreshStage();
+        });
     }
     for (const btn of document.querySelectorAll("[data-sync-theme]")) {
         btn.addEventListener("click", () => broadcastTheme(btn.getAttribute("data-sync-theme")));
     }
-    for (const btn of document.querySelectorAll("[data-bucket]")) {
-        btn.addEventListener("click", () => {
-            for (const b of document.querySelectorAll("[data-bucket]")) b.classList.remove("is-active");
-            btn.classList.add("is-active");
-            renderAudit(btn.getAttribute("data-bucket"));
-        });
-    }
-    renderAudit("DELETE_NOW");
+    document.getElementById("btn-toggle-reveal")?.addEventListener("click", () => {
+        revealed = !revealed;
+        refreshStage();
+    });
+    document.getElementById("btn-stage-fullscreen")?.addEventListener("click", () => {
+        const key = `${activeRound}-${activeSide}`;
+        const meta = SLOTS[key];
+        if (!meta) return;
+        const title = `第 ${activeRound} 轮（${meta.scene}）· ${activeSide === "alpha" ? "方案甲" : "方案乙"}${revealed ? " · " + meta.truth : ""}`;
+        if (window.nbdev?.stage?.openFullscreen) {
+            window.nbdev.stage.openFullscreen(meta.path, title);
+        } else {
+            window.open(`${meta.path}?theme=${syncedTheme}`, "_blank", "noopener");
+        }
+    });
 
-    // Embedded iframes may mount asynchronously; re-broadcast once loaded
-    const stageEl = document.getElementById("live-stage");
+    const stageEl = document.getElementById("blind-stage");
     const mo = new MutationObserver(() => {
         for (const iframe of stageEl.querySelectorAll("iframe")) {
             if (!iframe.dataset.syncBound) {
@@ -521,52 +403,34 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     mo.observe(stageEl, { childList: true, subtree: true });
 
-    document.getElementById("btn-stage-fullscreen")?.addEventListener("click", () => {
-        const meta = ARM_META[activeArm];
-        if (!meta) return;
-        const url = `${meta.path}?theme=${syncedTheme}`;
-        if (window.nbdev?.stage?.openFullscreen) {
-            window.nbdev.stage.openFullscreen(meta.path, meta.title);
-        } else {
-            window.open(url, "_blank", "noopener");
-        }
-    });
+    refreshStage();
 
     const nbdev = window.nbdev;
     if (!nbdev) return;
 
-    const qIds = ["architecture-choice", "nbui-cleanup-scope", "execution-order"];
+    const qIds = ["blind-r1-pick", "blind-r2-pick", "blind-r3-pick", "final-architecture"];
     function syncDraft(state) {
         const vals = state.values || {};
         const comments = state.comments || {};
-        for (const card of document.querySelectorAll("[data-pick-q]")) {
-            const q = card.getAttribute("data-pick-q");
-            const v = card.getAttribute("data-pick-v");
-            card.classList.toggle("is-picked", vals[q] === v);
+        for (const el of document.querySelectorAll("[data-pick-q]")) {
+            const q = el.getAttribute("data-pick-q");
+            const v = el.getAttribute("data-pick-v");
+            el.classList.toggle("is-picked", vals[q] === v);
         }
         for (const q of qIds) {
             const badge = document.getElementById("status-" + q);
-            if (badge) badge.textContent = vals[q] ? `已选：${vals[q]}` : "未选（可跳过）";
-            const input = document.getElementById("comment-" + q);
-            if (input && document.activeElement !== input) input.value = comments[q] || "";
+            if (badge) badge.textContent = vals[q] ? `已选：${vals[q]}` : "可跳过";
         }
-    }
-
-    function syncContext(ctx) {
-        const badge = document.getElementById("host-theme-badge");
-        if (badge) badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+        const c4 = document.getElementById("comment-final-architecture");
+        if (c4 && document.activeElement !== c4) c4.value = comments["final-architecture"] || "";
     }
 
     syncDraft(nbdev.draft.getState());
-    syncContext(nbdev.context);
     nbdev.draft.onChange(syncDraft);
-    nbdev.onContextChange(syncContext);
 
-    for (const q of qIds) {
-        const input = document.getElementById("comment-" + q);
-        input?.addEventListener("change", () => nbdev.draft.comment(q, input.value));
-        input?.addEventListener("blur", () => nbdev.draft.comment(q, input.value));
-    }
+    const c4 = document.getElementById("comment-final-architecture");
+    c4?.addEventListener("change", () => nbdev.draft.comment("final-architecture", c4.value));
+    c4?.addEventListener("blur", () => nbdev.draft.comment("final-architecture", c4.value));
 });
 </script>
 </body>

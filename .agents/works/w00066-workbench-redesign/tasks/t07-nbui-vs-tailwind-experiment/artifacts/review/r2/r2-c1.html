@@ -1,0 +1,3254 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroBook — 《星瑕》· 写作景</title>
+  <style>
+    /* =========================================================================
+       L1: DESIGN TOKENS, THEME PALETTES & OPTICAL GLASS SURFACE LAYER
+       Inherited from packages/nb-ui/src/tokens.css & theme.css
+       + minimal optical glass & elevation extensions.
+       ALL color literals live strictly inside L1 (:root & :root[data-theme]).
+       ========================================================================= */
+
+    :root {
+      /* ---- Typography (from nb-ui/src/theme.css & tokens.css) ---- */
+      --font-ui: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+      --font-editorial: "Songti SC", "STSong", "Noto Serif CJK SC", "Source Han Serif SC", "FangSong", Georgia, serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --font-display: var(--font-editorial);
+
+      --text-2xs: 11px;
+      --text-xs: 12px;
+      --text-sm: 13px;
+      --text-md: 14px;
+      --text-lg: 16px;
+      --text-xl: 20px;
+
+      --leading-tight: 1.3;
+      --leading-ui: 1.45;
+      --leading-reading: 1.92;
+
+      --weight-normal: 400;
+      --weight-medium: 500;
+      --weight-strong: 600;
+      --tracking-ui: 0;
+
+      /* ---- Spacing scale (from nb-ui/src/tokens.css) ---- */
+      --space-1: 2px;
+      --space-2: 4px;
+      --space-3: 6px;
+      --space-4: 8px;
+      --space-5: 12px;
+      --space-6: 16px;
+      --space-7: 24px;
+      --space-8: 32px;
+
+      /* ---- Radii (from nb-ui/src/tokens.css) ---- */
+      --radius-inline: 3px;
+      --radius-control: 6px;
+      --radius-button-sm: 6px;
+      --radius-button-md: 8px;
+      --radius-button-lg: 10px;
+      --radius-tag: max(var(--radius-inline), calc(var(--radius-control) - 1px));
+      --radius-panel: 10px;
+      --radius-menu: var(--radius-panel);
+      --radius-dialog: 14px;
+      --radius-window: 14px;
+      --radius-pill: 999px;
+
+      /* ---- Controls & Layout Dimensions ---- */
+      --control-h-sm: 28px;
+      --control-h-md: 32px;
+      --control-h-lg: 38px;
+      --control-px: 10px;
+      --topbar-h: 44px;
+      --sidebar-w: 226px;
+      --dock-w: 384px;
+      --float-w: 384px;
+      --float-h: 540px;
+      --border-w: 1px;
+
+      /* ---- Motion (from nb-ui/src/tokens.css + L1 --ease-spring) ---- */
+      --motion-fast: 120ms;
+      --motion-base: 180ms;
+      --motion-move: 280ms;
+      --motion-enter: 320ms;
+      --motion-dialog: 340ms;
+      --motion-layout: 420ms;
+      --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+      --ease-dialog-leave: cubic-bezier(0.4, 0, 0.8, 0.5);
+      --ease-spring: cubic-bezier(0.22, 1.18, 0.36, 1);
+      --ease-loop: cubic-bezier(0.4, 0, 0.6, 1);
+
+      /* ---- Scrollbar ratios (from nb-ui/src/tokens.css) ---- */
+      --scrollbar-thumb-mix: 22%;
+      --scrollbar-thumb-hover-mix: 38%;
+      --scrollbar-w: 6px;
+
+      /* ---- Default Theme Palette: light (纸墨昼 · 宣纸徽墨) ---- */
+      --bg-main: #F2EFE9;
+      --bg-sidebar: #ECE8DF;
+      --bg-panel: #FBF9F5;
+      --bg-paper: #FCFBF8;
+      --bg-subtle: #F0ECE3;
+      --bg-hover: #E6E0D4;
+      --bg-input: #F6F3EC;
+
+      --text-main: #1F1D1A;
+      --text-secondary: #5B564E;
+      --text-muted: #888177;
+      --text-inverse: #FAF8F4;
+
+      --border-color: #DFD8CC;
+      --divider: #E4DED2;
+      --paper-edge: #E5DFD3;
+
+      --accent-main: #2D5A6B;
+      --accent-text: #244B5A;
+      --accent-soft: #E3EDF0;
+      --accent-highlight: #D6E7EC;
+
+      --status-success: #2C6E52;
+      --status-success-soft: #E3F1EA;
+      --status-warning: #A66524;
+      --status-warning-soft: #F7EBDD;
+      --status-danger: #B2443C;
+      --status-danger-soft: #F8E6E4;
+      --status-info: #376484;
+      --status-info-soft: #E5EFF6;
+
+      --diff-del-bg: #F8E8E6;
+      --diff-del-text: #9C3A33;
+      --diff-add-bg: #E4F2EB;
+      --diff-add-text: #225E44;
+
+      --shadow-color: #28231B;
+      --canvas-backdrop:
+        radial-gradient(900px 520px at 16% 0%, rgba(255, 253, 248, 0.72), transparent 68%),
+        radial-gradient(760px 480px at 88% 100%, rgba(214, 226, 230, 0.34), transparent 72%),
+        var(--bg-main);
+
+      /* ---- Role Surfaces (from nb-ui/src/tokens.css) ---- */
+      --toolbar-surface: #F5F2EC;
+      --sidebar-surface: var(--bg-sidebar);
+      --panel-surface: var(--bg-panel);
+      --paper-surface: var(--bg-paper);
+      --overlay-surface: var(--bg-panel);
+      --strip-surface: var(--bg-subtle);
+      --control-surface: var(--bg-input);
+      --button-surface: var(--bg-panel);
+      --overlay-item-active: var(--bg-hover);
+
+      /* ---- L1 Optical Glass & Float Elevation Tokens ---- */
+      --glass-bg: rgba(251, 249, 245, 0.94);
+      --glass-blur: blur(14px) saturate(125%);
+      --glass-rim: rgba(255, 255, 255, 0.78);
+      --overlay-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0) 36%);
+      --overlay-blur: var(--glass-blur);
+      --shadow-float:
+        0 0 0 1px rgba(40, 35, 27, 0.08),
+        0 8px 20px -6px rgba(40, 35, 27, 0.12),
+        0 24px 48px -12px rgba(40, 35, 27, 0.16);
+      --shadow-paper:
+        0 1px 2px rgba(40, 35, 27, 0.04),
+        0 12px 32px -18px rgba(40, 35, 27, 0.12);
+      --elevation-popover:
+        0 0 0 1px rgba(40, 35, 27, 0.08),
+        0 10px 28px -6px rgba(40, 35, 27, 0.16);
+
+      /* ---- Focus Ring ---- */
+      --focus-outline: color-mix(in srgb, var(--accent-main) 82%, var(--border-color));
+      --focus-ring:
+        0 0 0 2px var(--focus-outline),
+        0 0 0 4px color-mix(in srgb, var(--accent-main) 18%, transparent);
+
+      /* ---- Pet Sprite Semantic Tokens (nb-pet extension slot) ---- */
+      --pet-body: #FCFBF8;
+      --pet-stroke: #2D5A6B;
+      --pet-cheek: #D98A7A;
+      --pet-eye: #1F1D1A;
+      --pet-spark: #C68A3C;
+      --pet-halo: rgba(45, 90, 107, 0.16);
+      --pet-badge-bg: var(--accent-main);
+      --pet-badge-text: var(--text-inverse);
+    }
+
+    /* ---- Theme 1: light (纸墨昼) explicit selector ---- */
+    :root[data-theme="light"] {
+      color-scheme: light;
+    }
+
+    /* ---- Theme 2: dark (纸墨夜 · 灯下砚台) ---- */
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg-main: #151513;
+      --bg-sidebar: #11110F;
+      --bg-panel: #1C1B18;
+      --bg-paper: #1B1A17;
+      --bg-subtle: #23221E;
+      --bg-hover: #2A2823;
+      --bg-input: #171614;
+
+      --text-main: #EAE4D9;
+      --text-secondary: #A7A094;
+      --text-muted: #767066;
+      --text-inverse: #151513;
+
+      --border-color: #2E2C27;
+      --divider: #262520;
+      --paper-edge: #2B2924;
+
+      --accent-main: #72A9BE;
+      --accent-text: #8CC0D3;
+      --accent-soft: #213036;
+      --accent-highlight: #263B43;
+
+      --status-success: #5FB089;
+      --status-success-soft: #1D3027;
+      --status-warning: #D89B54;
+      --status-warning-soft: #33271A;
+      --status-danger: #DF736B;
+      --status-danger-soft: #362120;
+      --status-info: #6EA5CE;
+      --status-info-soft: #1F2D38;
+
+      --diff-del-bg: #35201F;
+      --diff-del-text: #E9958E;
+      --diff-add-bg: #1B3026;
+      --diff-add-text: #82CFA9;
+
+      --shadow-color: #000000;
+      --canvas-backdrop:
+        radial-gradient(840px 460px at 50% 0%, rgba(114, 169, 190, 0.06), transparent 65%),
+        var(--bg-main);
+
+      --toolbar-surface: #181715;
+      --sidebar-surface: var(--bg-sidebar);
+      --panel-surface: var(--bg-panel);
+      --paper-surface: var(--bg-paper);
+      --overlay-surface: #201F1C;
+      --strip-surface: var(--bg-subtle);
+      --control-surface: var(--bg-input);
+      --button-surface: #23221E;
+      --overlay-item-active: var(--bg-hover);
+
+      --glass-bg: rgba(31, 30, 27, 0.90);
+      --glass-blur: blur(18px) saturate(135%);
+      --glass-rim: rgba(255, 250, 240, 0.10);
+      --overlay-sheen: linear-gradient(180deg, rgba(255, 250, 240, 0.06) 0%, rgba(255, 250, 240, 0) 36%);
+      --shadow-float:
+        0 0 0 1px rgba(255, 250, 240, 0.08),
+        0 12px 28px -6px rgba(0, 0, 0, 0.45),
+        0 28px 60px -12px rgba(0, 0, 0, 0.60);
+      --shadow-paper:
+        0 1px 2px rgba(0, 0, 0, 0.35),
+        0 16px 36px -18px rgba(0, 0, 0, 0.55);
+      --elevation-popover:
+        0 0 0 1px rgba(255, 250, 240, 0.09),
+        0 14px 34px -6px rgba(0, 0, 0, 0.58);
+
+      --pet-body: #252420;
+      --pet-stroke: #72A9BE;
+      --pet-cheek: #D48477;
+      --pet-eye: #EAE4D9;
+      --pet-spark: #E2AE66;
+      --pet-halo: rgba(114, 169, 190, 0.22);
+      --pet-badge-bg: #72A9BE;
+      --pet-badge-text: #121517;
+    }
+
+    /* ---- Theme 3: slate (青岚 · 晨雾书斋) ---- */
+    :root[data-theme="slate"] {
+      color-scheme: light;
+      --bg-main: #E6ECEF;
+      --bg-sidebar: #DCE4E9;
+      --bg-panel: #F4F7F9;
+      --bg-paper: #F9FBFC;
+      --bg-subtle: #E4EBF0;
+      --bg-hover: #D6E0E7;
+      --bg-input: #EEF3F6;
+
+      --text-main: #1A2630;
+      --text-secondary: #4D5F6D;
+      --text-muted: #788B99;
+      --text-inverse: #F7FAFC;
+
+      --border-color: #CBD6DF;
+      --divider: #D2DCE4;
+      --paper-edge: #D4DFE7;
+
+      --accent-main: #255D7B;
+      --accent-text: #1D4D67;
+      --accent-soft: #DCEAF2;
+      --accent-highlight: #CEE3F0;
+
+      --status-success: #246D58;
+      --status-success-soft: #DCF0E9;
+      --status-warning: #A36726;
+      --status-warning-soft: #F5EADA;
+      --status-danger: #AE4545;
+      --status-danger-soft: #F6E4E4;
+      --status-info: #2D6288;
+      --status-info-soft: #DEEBF5;
+
+      --diff-del-bg: #F6E6E6;
+      --diff-del-text: #963B3B;
+      --diff-add-bg: #DDF0E9;
+      --diff-add-text: #1F5C4A;
+
+      --shadow-color: #16242E;
+      --canvas-backdrop:
+        radial-gradient(960px 520px at 14% 0%, rgba(255, 255, 255, 0.64), transparent 64%),
+        radial-gradient(840px 520px at 90% 96%, rgba(169, 200, 218, 0.34), transparent 70%),
+        var(--bg-main);
+
+      --toolbar-surface: #ECF1F4;
+      --sidebar-surface: var(--bg-sidebar);
+      --panel-surface: var(--bg-panel);
+      --paper-surface: var(--bg-paper);
+      --overlay-surface: #F6F9FB;
+      --strip-surface: var(--bg-subtle);
+      --control-surface: var(--bg-input);
+      --button-surface: #F7FAFC;
+      --overlay-item-active: var(--bg-hover);
+
+      --glass-bg: rgba(244, 247, 249, 0.93);
+      --glass-blur: blur(16px) saturate(135%);
+      --glass-rim: rgba(255, 255, 255, 0.84);
+      --overlay-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0) 38%);
+      --shadow-float:
+        0 0 0 1px rgba(22, 36, 46, 0.09),
+        0 10px 24px -6px rgba(22, 36, 46, 0.13),
+        0 24px 52px -12px rgba(22, 36, 46, 0.16);
+      --shadow-paper:
+        0 1px 2px rgba(22, 36, 46, 0.05),
+        0 14px 34px -18px rgba(22, 36, 46, 0.14);
+      --elevation-popover:
+        0 0 0 1px rgba(22, 36, 46, 0.09),
+        0 12px 30px -6px rgba(22, 36, 46, 0.17);
+
+      --pet-body: #F8FBFC;
+      --pet-stroke: #255D7B;
+      --pet-cheek: #D48B84;
+      --pet-eye: #1A2630;
+      --pet-spark: #C58A3A;
+      --pet-halo: rgba(37, 93, 123, 0.18);
+      --pet-badge-bg: #255D7B;
+      --pet-badge-text: #F7FAFC;
+    }
+
+    /* ---- Theme 4: glass (毛玻璃 · 光学液态玻璃与星云漫射光场) ---- */
+    :root[data-theme="glass"] {
+      color-scheme: light;
+      --bg-main: #E7EEF2;
+      --bg-sidebar: rgba(248, 251, 254, 0.56);
+      --bg-panel: rgba(250, 252, 255, 0.66);
+      --bg-paper: rgba(255, 255, 255, 0.78);
+      --bg-subtle: rgba(232, 240, 247, 0.58);
+      --bg-hover: rgba(45, 90, 118, 0.09);
+      --bg-input: rgba(255, 255, 255, 0.66);
+
+      --text-main: #18232D;
+      --text-secondary: #485A69;
+      --text-muted: #708394;
+      --text-inverse: #FAFCFF;
+
+      --border-color: rgba(255, 255, 255, 0.72);
+      --divider: rgba(32, 58, 78, 0.11);
+      --paper-edge: rgba(255, 255, 255, 0.85);
+
+      --accent-main: #255E80;
+      --accent-text: #1B4E6D;
+      --accent-soft: rgba(37, 94, 128, 0.12);
+      --accent-highlight: rgba(37, 94, 128, 0.17);
+
+      --status-success: #216E57;
+      --status-success-soft: rgba(33, 110, 87, 0.13);
+      --status-warning: #A66422;
+      --status-warning-soft: rgba(166, 100, 34, 0.14);
+      --status-danger: #B04141;
+      --status-danger-soft: rgba(176, 65, 65, 0.13);
+      --status-info: #29638B;
+      --status-info-soft: rgba(41, 99, 139, 0.13);
+
+      --diff-del-bg: rgba(196, 74, 74, 0.12);
+      --diff-del-text: #973333;
+      --diff-add-bg: rgba(33, 118, 88, 0.13);
+      --diff-add-text: #1C5B46;
+
+      --shadow-color: #16293B;
+      --canvas-backdrop:
+        radial-gradient(640px 500px at 14% 18%, rgba(154, 202, 232, 0.66), transparent 64%),
+        radial-gradient(540px 480px at 84% 26%, rgba(206, 186, 234, 0.58), transparent 62%),
+        radial-gradient(600px 480px at 78% 78%, rgba(156, 214, 204, 0.60), transparent 64%),
+        radial-gradient(520px 420px at 26% 86%, rgba(244, 222, 198, 0.50), transparent 66%),
+        linear-gradient(145deg, #E2EDF5 0%, #ECEFF6 50%, #E0EFEF 100%);
+
+      --toolbar-surface: rgba(250, 252, 255, 0.62);
+      --sidebar-surface: var(--bg-sidebar);
+      --panel-surface: var(--bg-panel);
+      --paper-surface: var(--bg-paper);
+      --overlay-surface: rgba(252, 254, 255, 0.68);
+      --strip-surface: rgba(240, 246, 252, 0.56);
+      --control-surface: var(--bg-input);
+      --button-surface: rgba(255, 255, 255, 0.64);
+      --overlay-item-active: rgba(37, 94, 128, 0.11);
+
+      --glass-bg: rgba(252, 254, 255, 0.64);
+      --glass-blur: blur(24px) saturate(175%);
+      --glass-rim: rgba(255, 255, 255, 0.90);
+      --overlay-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.14) 36%, rgba(255, 255, 255, 0) 68%);
+      --shadow-float:
+        0 0 0 1px rgba(255, 255, 255, 0.78),
+        0 1px 0 0 rgba(255, 255, 255, 0.90) inset,
+        0 14px 36px -8px rgba(22, 41, 59, 0.18),
+        0 28px 64px -16px rgba(22, 41, 59, 0.16);
+      --shadow-paper:
+        0 0 0 1px rgba(255, 255, 255, 0.80),
+        0 1px 0 0 rgba(255, 255, 255, 0.92) inset,
+        0 16px 40px -16px rgba(22, 41, 59, 0.15);
+      --elevation-popover:
+        0 0 0 1px rgba(255, 255, 255, 0.80),
+        0 14px 34px -6px rgba(22, 41, 59, 0.20);
+
+      --pet-body: rgba(255, 255, 255, 0.86);
+      --pet-stroke: #255E80;
+      --pet-cheek: #DF8E8A;
+      --pet-eye: #18232D;
+      --pet-spark: #C98B3B;
+      --pet-halo: rgba(37, 94, 128, 0.24);
+      --pet-badge-bg: #255E80;
+      --pet-badge-text: #FAFCFF;
+    }
+
+    /* ---- L1 Optical Glass Surface Class ---- */
+    .nb-surface-glass-elevated {
+      background-color: var(--glass-bg);
+      background-image: var(--overlay-sheen);
+      backdrop-filter: var(--glass-blur);
+      -webkit-backdrop-filter: var(--glass-blur);
+      border: var(--border-w) solid var(--glass-rim);
+      box-shadow: var(--shadow-float);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :root {
+        --motion-enter: 0ms !important;
+        --motion-move: 0ms !important;
+        --motion-layout: 0ms !important;
+        --motion-dialog: 0ms !important;
+      }
+    }
+
+    /* =========================================================================
+       L2: THIN INTERACTION PRIMITIVES (0 hardcoded colors)
+       Unstyled / openly overridable accessible interaction shells:
+       - nb-seg (segmented tabs / radio group)
+       - nb-menu (dropdown popover)
+       - nb-collapse (collapsible panel)
+       - nb-float-shell (draggable float / dock / pet tri-state shell)
+       ========================================================================= */
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      background: transparent;
+      border: none;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    button:focus-visible,
+    input:focus-visible,
+    [tabindex]:focus-visible {
+      outline: none;
+      box-shadow: var(--focus-ring);
+    }
+
+    /* Thin Primitive: Segmented Control */
+    [data-nb-primitive="segmented"] {
+      display: inline-flex;
+      align-items: center;
+      position: relative;
+    }
+
+    [data-nb-primitive="segmented"] > [role="tab"],
+    [data-nb-primitive="segmented"] > [role="radio"] {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      white-space: nowrap;
+      user-select: none;
+      transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        box-shadow var(--motion-fast) var(--ease-layout);
+    }
+
+    /* Thin Primitive: Popover Dropdown Menu */
+    [data-nb-primitive="dropdown"] {
+      position: relative;
+      display: inline-flex;
+    }
+
+    [data-nb-primitive="dropdown-panel"] {
+      position: absolute;
+      top: calc(100% + var(--space-2));
+      right: 0;
+      min-width: 148px;
+      padding: var(--space-2);
+      border-radius: var(--radius-menu);
+      z-index: 90;
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+      pointer-events: none;
+      transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-spring);
+    }
+
+    [data-nb-primitive="dropdown"][data-open="true"] > [data-nb-primitive="dropdown-panel"] {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    /* Thin Primitive: Collapsible Region */
+    [data-nb-primitive="collapsible"] {
+      flex-shrink: 0;
+      transition:
+        width var(--motion-move) var(--ease-layout),
+        opacity var(--motion-base) var(--ease-layout),
+        transform var(--motion-move) var(--ease-layout);
+    }
+
+    /* Thin Primitive: Tri-State Companion Shell (float / dock / pet) */
+    [data-nb-primitive="companion-shell"][data-mode="float"] {
+      position: fixed;
+      z-index: 60;
+      width: var(--float-w);
+      height: var(--float-h);
+      max-height: calc(100vh - var(--topbar-h) - 24px);
+      border-radius: var(--radius-window);
+      transition:
+        box-shadow var(--motion-base) var(--ease-layout),
+        opacity var(--motion-base) var(--ease-layout),
+        transform var(--motion-move) var(--ease-spring);
+    }
+
+    [data-nb-primitive="companion-shell"][data-mode="float"][data-dragging="true"] {
+      transition: none;
+      user-select: none;
+    }
+
+    [data-nb-primitive="companion-shell"][data-mode="dock"] {
+      position: relative;
+      z-index: 30;
+      width: var(--dock-w);
+      height: 100%;
+      flex-shrink: 0;
+      border-radius: 0;
+      border-top: none;
+      border-right: none;
+      border-bottom: none;
+      box-shadow: none;
+    }
+
+    [data-nb-primitive="companion-shell"][data-mode="pet"] {
+      display: none;
+    }
+
+    /* =========================================================================
+       L3: FREEFORM EDITORIAL WORKBENCH & VIEWS (0 hardcoded colors!)
+       ========================================================================= */
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: var(--font-ui);
+      font-size: var(--text-md);
+      line-height: var(--leading-ui);
+      color: var(--text-main);
+      background: var(--canvas-backdrop);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    /* Subtle custom scrollbars using L1 token mix */
+    ::-webkit-scrollbar {
+      width: var(--scrollbar-w);
+      height: var(--scrollbar-w);
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-mix), transparent);
+      border-radius: var(--radius-pill);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-hover-mix), transparent);
+    }
+
+    .wb-app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      background: var(--canvas-backdrop);
+    }
+
+    /* ---- Topbar (44px) ---- */
+    .wb-topbar {
+      height: var(--topbar-h);
+      flex-shrink: 0;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: var(--space-4);
+      padding: 0 var(--space-5);
+      background-color: var(--toolbar-surface);
+      backdrop-filter: var(--overlay-blur);
+      -webkit-backdrop-filter: var(--overlay-blur);
+      border-bottom: var(--border-w) solid var(--divider);
+      z-index: 40;
+    }
+
+    .wb-top-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      min-width: 0;
+    }
+
+    .wb-icon-btn {
+      width: var(--control-h-sm);
+      height: var(--control-h-sm);
+      border-radius: var(--radius-button-sm);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-icon-btn:hover {
+      background-color: var(--overlay-item-active);
+      color: var(--text-main);
+    }
+
+    .wb-icon-btn[aria-pressed="true"] {
+      background-color: var(--accent-soft);
+      color: var(--accent-text);
+    }
+
+    .wb-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-3);
+      min-width: 0;
+      font-size: var(--text-sm);
+      letter-spacing: var(--tracking-ui);
+    }
+
+    .wb-brand-mark {
+      width: 20px;
+      height: 20px;
+      border-radius: var(--radius-control);
+      background-color: var(--accent-soft);
+      color: var(--accent-text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .wb-brand-name {
+      font-weight: var(--weight-strong);
+      color: var(--text-main);
+      white-space: nowrap;
+    }
+
+    .wb-brand-sep {
+      color: var(--text-muted);
+      font-weight: var(--weight-normal);
+      user-select: none;
+    }
+
+    .wb-brand-book {
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .wb-brand-book strong {
+      color: var(--text-main);
+      font-weight: var(--weight-medium);
+    }
+
+    /* Center 5-Scene Switcher */
+    .wb-scenes {
+      gap: var(--space-1);
+      padding: 3px;
+      border-radius: var(--radius-button-md);
+      background-color: var(--strip-surface);
+      border: var(--border-w) solid var(--divider);
+    }
+
+    .wb-scene-btn {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: var(--radius-button-sm);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      color: var(--text-secondary);
+    }
+
+    .wb-scene-btn:hover {
+      color: var(--text-main);
+      background-color: color-mix(in srgb, var(--panel-surface) 60%, transparent);
+    }
+
+    .wb-scene-btn[aria-selected="true"] {
+      background-color: var(--panel-surface);
+      color: var(--text-main);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    }
+
+    .wb-scene-sep {
+      width: 1px;
+      height: 14px;
+      background-color: var(--divider);
+      margin: 0 var(--space-1);
+    }
+
+    .wb-scene-plus {
+      width: 24px;
+      padding: 0;
+      font-size: var(--text-md);
+      color: var(--text-muted);
+    }
+
+    .wb-scene-ide {
+      font-family: var(--font-mono);
+      font-size: var(--text-2xs);
+      letter-spacing: 0.02em;
+      padding: 0 8px;
+      color: var(--text-muted);
+    }
+
+    /* Right Controls: 4-Theme Switcher + AI Companion Trigger */
+    .wb-top-right {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--space-4);
+      min-width: 0;
+    }
+
+    .wb-theme-switcher {
+      gap: 2px;
+      padding: 3px;
+      border-radius: var(--radius-button-md);
+      background-color: var(--strip-surface);
+      border: var(--border-w) solid var(--divider);
+    }
+
+    .wb-theme-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-button-sm);
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      gap: 5px;
+    }
+
+    .wb-theme-btn:hover {
+      color: var(--text-main);
+    }
+
+    .wb-theme-btn[aria-checked="true"] {
+      background-color: var(--panel-surface);
+      color: var(--text-main);
+      font-weight: var(--weight-medium);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    }
+
+    .wb-theme-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: var(--radius-pill);
+      border: 1px solid color-mix(in srgb, var(--text-main) 26%, transparent);
+      background-color: var(--accent-soft);
+      flex-shrink: 0;
+    }
+
+    .wb-theme-btn[aria-checked="true"] .wb-theme-dot {
+      background-color: var(--accent-main);
+      border-color: var(--accent-main);
+    }
+
+    /* Mobile Theme Dropdown (hidden on desktop) */
+    .wb-theme-mobile-wrap {
+      display: none;
+    }
+
+    .wb-theme-mobile-trigger {
+      height: var(--control-h-sm);
+      padding: 0 var(--space-4);
+      border-radius: var(--radius-button-sm);
+      border: var(--border-w) solid var(--divider);
+      background-color: var(--button-surface);
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .wb-menu-panel {
+      background-color: var(--overlay-surface);
+      background-image: var(--overlay-sheen);
+      backdrop-filter: var(--overlay-blur);
+      -webkit-backdrop-filter: var(--overlay-blur);
+      border: var(--border-w) solid var(--glass-rim);
+      box-shadow: var(--elevation-popover);
+    }
+
+    .wb-menu-item {
+      width: 100%;
+      height: 30px;
+      padding: 0 var(--space-4);
+      border-radius: var(--radius-control);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      text-align: left;
+    }
+
+    .wb-menu-item:hover {
+      background-color: var(--overlay-item-active);
+      color: var(--text-main);
+    }
+
+    .wb-menu-item[aria-checked="true"] {
+      background-color: var(--accent-soft);
+      color: var(--accent-text);
+      font-weight: var(--weight-medium);
+    }
+
+    /* AI Companion Topbar Button */
+    .wb-companion-trigger {
+      height: var(--control-h-sm);
+      padding: 0 var(--space-4);
+      border-radius: var(--radius-button-sm);
+      border: var(--border-w) solid color-mix(in srgb, var(--accent-main) 28%, var(--divider));
+      background-color: var(--accent-soft);
+      color: var(--accent-text);
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-3);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      white-space: nowrap;
+      transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-companion-trigger:hover {
+      background-color: var(--accent-highlight);
+      border-color: color-mix(in srgb, var(--accent-main) 46%, var(--divider));
+    }
+
+    .wb-badge-count {
+      min-width: 18px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: var(--radius-pill);
+      background-color: var(--accent-main);
+      color: var(--text-inverse);
+      font-size: var(--text-2xs);
+      font-weight: var(--weight-strong);
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      transition: transform var(--motion-base) var(--ease-spring);
+    }
+
+    .wb-badge-count[data-bump="true"] {
+      transform: scale(1.22);
+    }
+
+    /* Mobile Sub-bar for 5 scenes */
+    .wb-mobile-scenes {
+      display: none;
+    }
+
+    /* ---- Main Workspace Body ---- */
+    .wb-workspace {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* ---- Left Sidebar: Book Outline & Chapter Lore (226px) ---- */
+    .wb-sidebar {
+      width: var(--sidebar-w);
+      height: 100%;
+      background-color: var(--sidebar-surface);
+      backdrop-filter: var(--overlay-blur);
+      -webkit-backdrop-filter: var(--overlay-blur);
+      border-right: var(--border-w) solid var(--divider);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 25;
+    }
+
+    .wb-sidebar[data-collapsed="true"] {
+      width: 0;
+      opacity: 0;
+      border-right-color: transparent;
+      pointer-events: none;
+    }
+
+    .wb-sidebar-inner {
+      width: var(--sidebar-w);
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+      padding: var(--space-6) var(--space-5) var(--space-5);
+      gap: var(--space-6);
+    }
+
+    /* Volume Header: Editorial Book Spine Feel */
+    .wb-vol-head {
+      padding: 0 var(--space-2);
+    }
+
+    .wb-vol-label {
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      margin-bottom: var(--space-1);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .wb-vol-title {
+      margin: 0;
+      font-family: var(--font-editorial);
+      font-size: var(--text-lg);
+      font-weight: var(--weight-strong);
+      color: var(--text-main);
+      line-height: var(--leading-tight);
+      letter-spacing: 0.02em;
+    }
+
+    .wb-vol-stats {
+      margin-top: var(--space-3);
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wb-vol-progress {
+      margin-top: var(--space-3);
+      height: 3px;
+      width: 100%;
+      border-radius: var(--radius-pill);
+      background-color: color-mix(in srgb, var(--text-main) 10%, transparent);
+      overflow: hidden;
+    }
+
+    .wb-vol-progress-bar {
+      height: 100%;
+      width: 64%;
+      border-radius: var(--radius-pill);
+      background-color: var(--accent-main);
+      opacity: 0.72;
+    }
+
+    /* Chapter List */
+    .wb-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 var(--space-2);
+      margin-bottom: var(--space-3);
+    }
+
+    .wb-section-title {
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      color: var(--text-muted);
+    }
+
+    .wb-section-count {
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wb-chapter-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-1);
+    }
+
+    .wb-chapter-btn {
+      width: 100%;
+      text-align: left;
+      padding: 9px 10px 9px 12px;
+      border-radius: var(--radius-button-md);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-chapter-btn::before {
+      content: "";
+      position: absolute;
+      left: 3px;
+      top: 10px;
+      bottom: 10px;
+      width: 2.5px;
+      border-radius: var(--radius-pill);
+      background-color: var(--accent-main);
+      opacity: 0;
+      transform: scaleY(0.5);
+      transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        transform var(--motion-base) var(--ease-spring);
+    }
+
+    .wb-chapter-btn:hover {
+      background-color: var(--overlay-item-active);
+    }
+
+    .wb-chapter-btn[aria-current="page"] {
+      background-color: var(--panel-surface);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 7%, transparent);
+    }
+
+    .wb-chapter-btn[aria-current="page"]::before {
+      opacity: 1;
+      transform: scaleY(1);
+    }
+
+    .wb-ch-row-top {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-3);
+      min-width: 0;
+    }
+
+    .wb-ch-num {
+      font-family: var(--font-mono);
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .wb-chapter-btn[aria-current="page"] .wb-ch-num {
+      color: var(--accent-text);
+      font-weight: var(--weight-strong);
+    }
+
+    .wb-ch-title {
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .wb-ch-row-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-left: 20px;
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wb-ch-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .wb-status-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: var(--radius-pill);
+      background-color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .wb-status-dot[data-state="writing"] {
+      background-color: var(--accent-main);
+    }
+    .wb-status-dot[data-state="done"] {
+      background-color: var(--status-success);
+    }
+    .wb-status-dot[data-state="draft"] {
+      background-color: var(--status-warning);
+    }
+
+    /* Sidebar Divider */
+    .wb-sidebar-rule {
+      height: 1px;
+      background-color: var(--divider);
+      margin: 0 var(--space-2);
+      flex-shrink: 0;
+    }
+
+    /* Chapter Linked Lore Section */
+    .wb-lore-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .wb-lore-card {
+      width: 100%;
+      text-align: left;
+      padding: 8px 10px;
+      border-radius: var(--radius-button-md);
+      border: var(--border-w) solid transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        border-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-lore-card:hover {
+      background-color: var(--overlay-item-active);
+      border-color: var(--divider);
+    }
+
+    .wb-lore-card[data-expanded="true"] {
+      background-color: var(--panel-surface);
+      border-color: var(--divider);
+    }
+
+    .wb-lore-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .wb-lore-name {
+      font-size: var(--text-sm);
+      font-weight: var(--weight-medium);
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .wb-lore-glyph {
+      width: 18px;
+      height: 18px;
+      border-radius: var(--radius-tag);
+      background-color: var(--strip-surface);
+      color: var(--text-secondary);
+      font-family: var(--font-editorial);
+      font-size: var(--text-2xs);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .wb-lore-role {
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      padding-left: 24px;
+    }
+
+    .wb-lore-pill {
+      font-size: var(--text-2xs);
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+      font-weight: var(--weight-medium);
+      white-space: nowrap;
+    }
+
+    .wb-lore-pill[data-kind="pending"] {
+      background-color: var(--status-warning-soft);
+      color: var(--status-warning);
+    }
+
+    .wb-lore-pill[data-kind="synced"] {
+      background-color: var(--status-success-soft);
+      color: var(--status-success);
+    }
+
+    .wb-lore-note {
+      display: none;
+      margin-top: var(--space-2);
+      padding-top: var(--space-2);
+      padding-left: 24px;
+      border-top: var(--border-w) dashed var(--divider);
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      line-height: 1.5;
+    }
+
+    .wb-lore-card[data-expanded="true"] .wb-lore-note {
+      display: block;
+    }
+
+    .wb-sidebar-foot {
+      margin-top: auto;
+      padding: var(--space-4) var(--space-2) 0;
+      border-top: var(--border-w) solid var(--divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+    }
+
+    .wb-save-pulse {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .wb-save-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background-color: var(--status-success);
+    }
+
+    /* ---- Main Editorial Stage & Centered Manuscript Paper ---- */
+    .wb-stage {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 18px 26px 40px;
+      transition: padding-right var(--motion-move) var(--ease-layout);
+    }
+
+    /* In float mode on wide viewports, reserve optical breathing room so the
+       default floating companion sits cleanly beside the manuscript with a
+       generous gap and zero text occlusion; when docked or collapsed to pet,
+       the paper centers naturally. */
+    .wb-workspace[data-companion-mode="float"] .wb-stage {
+      padding: 18px 426px 40px 26px;
+    }
+
+    .wb-workspace[data-companion-mode="dock"] .wb-stage {
+      padding: 18px 26px 40px;
+    }
+
+    .wb-workspace[data-companion-mode="pet"] .wb-stage {
+      padding: 20px 28px 44px;
+    }
+
+    .wb-scene-banner {
+      width: 100%;
+      max-width: 620px;
+      margin-bottom: var(--space-5);
+      padding: 9px 14px;
+      border-radius: var(--radius-button-md);
+      background-color: var(--accent-soft);
+      border: var(--border-w) solid color-mix(in srgb, var(--accent-main) 24%, transparent);
+      color: var(--accent-text);
+      font-size: var(--text-xs);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+    }
+
+    .wb-scene-banner[data-visible="true"] {
+      display: flex;
+    }
+
+    .wb-scene-banner-back {
+      padding: 3px 9px;
+      border-radius: var(--radius-button-sm);
+      background-color: var(--panel-surface);
+      color: var(--text-main);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      flex-shrink: 0;
+    }
+
+    /* Manuscript Paper Sheet */
+    .wb-paper {
+      width: 100%;
+      max-width: 604px;
+      background-color: var(--paper-surface);
+      backdrop-filter: var(--overlay-blur);
+      -webkit-backdrop-filter: var(--overlay-blur);
+      border: var(--border-w) solid var(--paper-edge);
+      border-radius: var(--radius-panel);
+      box-shadow: var(--shadow-paper);
+      padding: 30px 40px 28px;
+      display: flex;
+      flex-direction: column;
+      transition:
+        max-width var(--motion-move) var(--ease-layout),
+        background-color var(--motion-base) var(--ease-layout);
+    }
+
+    .wb-workspace[data-companion-mode="pet"] .wb-paper {
+      max-width: 650px;
+      padding: 36px 46px 32px;
+    }
+
+    .wb-paper-header {
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: var(--border-w) solid var(--divider);
+      position: relative;
+    }
+
+    .wb-paper-kicker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--text-xs);
+      color: var(--text-muted);
+      margin-bottom: var(--space-2);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wb-paper-title {
+      margin: 0;
+      font-family: var(--font-editorial);
+      font-size: 23px;
+      font-weight: var(--weight-strong);
+      color: var(--text-main);
+      line-height: 1.35;
+      letter-spacing: 0.03em;
+    }
+
+    .wb-paper-ornament {
+      position: absolute;
+      left: 50%;
+      bottom: -4px;
+      transform: translateX(-50%) rotate(45deg);
+      width: 6px;
+      height: 6px;
+      background-color: var(--paper-surface);
+      border: var(--border-w) solid var(--divider);
+    }
+
+    /* Prose Paragraphs */
+    .wb-prose {
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .wb-para {
+      margin: 0;
+      padding: 7px 12px 7px 14px;
+      margin-left: -14px;
+      margin-right: -12px;
+      border-radius: var(--radius-button-md);
+      border-left: 2.5px solid transparent;
+      font-family: var(--font-editorial);
+      font-size: 15.5px;
+      line-height: 1.84;
+      color: var(--text-main);
+      text-indent: 2em;
+      letter-spacing: 0.015em;
+      cursor: pointer;
+      position: relative;
+      transition:
+        background-color var(--motion-base) var(--ease-layout),
+        border-color var(--motion-base) var(--ease-layout);
+    }
+
+    .wb-para:hover {
+      background-color: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+    }
+
+    .wb-para[data-selected="true"] {
+      background-color: var(--accent-soft);
+      border-left-color: var(--accent-main);
+    }
+
+    .wb-para[data-flash="true"] {
+      background-color: var(--status-success-soft);
+      border-left-color: var(--status-success);
+    }
+
+    .wb-para-tag {
+      display: none;
+      margin-top: 6px;
+      text-indent: 0;
+      font-family: var(--font-ui);
+      font-size: var(--text-2xs);
+      color: var(--accent-text);
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .wb-para[data-selected="true"] .wb-para-tag,
+    .wb-para[data-revised="true"] .wb-para-tag {
+      display: flex;
+    }
+
+    .wb-para-tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      background-color: color-mix(in srgb, var(--panel-surface) 82%, transparent);
+      border: var(--border-w) solid color-mix(in srgb, var(--accent-main) 24%, transparent);
+    }
+
+    .wb-para[data-revised="true"] .wb-para-tag-pill {
+      color: var(--status-success);
+      border-color: color-mix(in srgb, var(--status-success) 32%, transparent);
+    }
+
+    /* Manuscript Footer Meta */
+    .wb-paper-footer {
+      margin-top: 24px;
+      padding-top: 14px;
+      border-top: var(--border-w) solid var(--divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: var(--text-xs);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+      gap: var(--space-4);
+      flex-wrap: wrap;
+    }
+
+    .wb-paper-footer-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-5);
+    }
+
+    /* ---- AI Companion Panel (Float & Dock modes) ---- */
+    .wb-companion {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .wb-companion[data-mode="dock"] {
+      background-color: var(--panel-surface);
+      background-image: var(--overlay-sheen);
+      backdrop-filter: var(--overlay-blur);
+      -webkit-backdrop-filter: var(--overlay-blur);
+      border-left: var(--border-w) solid var(--divider);
+    }
+
+    .wb-comp-header {
+      height: 44px;
+      flex-shrink: 0;
+      padding: 0 var(--space-4);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      border-bottom: var(--border-w) solid var(--divider);
+      background-color: color-mix(in srgb, var(--strip-surface) 72%, transparent);
+    }
+
+    .wb-companion[data-mode="float"] .wb-comp-header {
+      cursor: grab;
+    }
+
+    .wb-companion[data-mode="float"][data-dragging="true"] .wb-comp-header {
+      cursor: grabbing;
+    }
+
+    .wb-comp-head-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+
+    .wb-drag-grip {
+      width: 14px;
+      height: 24px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .wb-companion[data-mode="dock"] .wb-drag-grip {
+      display: none;
+    }
+
+    /* Horizontal Bot Switcher */
+    .wb-bot-tabs {
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--radius-button-sm);
+      background-color: color-mix(in srgb, var(--bg-main) 52%, transparent);
+    }
+
+    .wb-bot-tab {
+      height: 26px;
+      padding: 0 9px;
+      border-radius: var(--radius-tag);
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      gap: 5px;
+    }
+
+    .wb-bot-tab:hover {
+      color: var(--text-main);
+    }
+
+    .wb-bot-tab[aria-selected="true"] {
+      background-color: var(--panel-surface);
+      color: var(--text-main);
+      font-weight: var(--weight-medium);
+      box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+    }
+
+    .wb-bot-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background-color: var(--accent-main);
+    }
+
+    .wb-bot-dot[data-bot="moheng"] {
+      background-color: var(--status-warning);
+    }
+
+    .wb-bot-dot[data-bot="deducer"] {
+      background-color: var(--status-info);
+    }
+
+    .wb-comp-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .wb-comp-mode-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-button-sm);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-comp-mode-btn:hover {
+      background-color: var(--overlay-item-active);
+      color: var(--text-main);
+    }
+
+    /* Companion Scrollable Stream */
+    .wb-comp-body {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Decision & Suggestion Cards */
+    .wb-card {
+      border-radius: var(--radius-panel);
+      background-color: color-mix(in srgb, var(--panel-surface) 88%, transparent);
+      border: var(--border-w) solid var(--divider);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition:
+        border-color var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-card:hover {
+      border-color: color-mix(in srgb, var(--accent-main) 30%, var(--divider));
+    }
+
+    .wb-card[data-hidden="true"] {
+      display: none;
+    }
+
+    .wb-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+    }
+
+    .wb-card-title-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .wb-card-bot {
+      font-size: var(--text-2xs);
+      font-weight: var(--weight-strong);
+      color: var(--accent-text);
+      padding: 1px 6px;
+      border-radius: var(--radius-tag);
+      background-color: var(--accent-soft);
+      flex-shrink: 0;
+    }
+
+    .wb-card-bot[data-bot="moheng"] {
+      color: var(--status-warning);
+      background-color: var(--status-warning-soft);
+    }
+
+    .wb-card-bot[data-bot="deducer"] {
+      color: var(--status-info);
+      background-color: var(--status-info-soft);
+    }
+
+    .wb-card-title {
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .wb-card-status {
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .wb-card-status[data-state="approved"] {
+      color: var(--status-success);
+      font-weight: var(--weight-medium);
+    }
+
+    /* A/B Rewrite Comparison */
+    .wb-ab-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .wb-ab-block {
+      padding: 7px 9px;
+      border-radius: var(--radius-control);
+      background-color: var(--strip-surface);
+      border: var(--border-w) solid transparent;
+      display: flex;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .wb-ab-block[data-variant="b"] {
+      background-color: color-mix(in srgb, var(--accent-soft) 72%, var(--panel-surface));
+      border-color: color-mix(in srgb, var(--accent-main) 22%, transparent);
+    }
+
+    .wb-ab-label {
+      width: 18px;
+      height: 18px;
+      border-radius: var(--radius-inline);
+      background-color: var(--panel-surface);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--text-2xs);
+      font-weight: var(--weight-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .wb-ab-block[data-variant="b"] .wb-ab-label {
+      background-color: var(--accent-main);
+      color: var(--text-inverse);
+    }
+
+    .wb-ab-text {
+      margin: 0;
+      font-family: var(--font-editorial);
+      font-size: var(--text-xs);
+      line-height: 1.58;
+      color: var(--text-secondary);
+    }
+
+    .wb-ab-block[data-variant="b"] .wb-ab-text {
+      color: var(--text-main);
+    }
+
+    /* Moheng Lore Diff Block */
+    .wb-diff-box {
+      border-radius: var(--radius-control);
+      overflow: hidden;
+      border: var(--border-w) solid var(--divider);
+      font-size: var(--text-xs);
+      line-height: 1.5;
+    }
+
+    .wb-diff-line {
+      padding: 5px 8px;
+      display: flex;
+      gap: 6px;
+      align-items: baseline;
+    }
+
+    .wb-diff-line[data-type="del"] {
+      background-color: var(--diff-del-bg);
+      color: var(--diff-del-text);
+    }
+
+    .wb-diff-line[data-type="add"] {
+      background-color: var(--diff-add-bg);
+      color: var(--diff-add-text);
+    }
+
+    .wb-diff-sign {
+      font-family: var(--font-mono);
+      font-weight: var(--weight-strong);
+      flex-shrink: 0;
+      width: 10px;
+    }
+
+    /* Card Action Buttons */
+    .wb-card-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      padding-top: 2px;
+    }
+
+    .wb-btn-row {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .wb-btn-primary {
+      height: 27px;
+      padding: 0 11px;
+      border-radius: var(--radius-button-sm);
+      background-color: var(--accent-main);
+      color: var(--text-inverse);
+      font-size: var(--text-xs);
+      font-weight: var(--weight-medium);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition:
+        opacity var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-btn-primary:hover {
+      opacity: 0.9;
+    }
+
+    .wb-btn-primary[data-done="true"] {
+      background-color: var(--status-success-soft);
+      color: var(--status-success);
+    }
+
+    .wb-btn-ghost {
+      height: 27px;
+      padding: 0 9px;
+      border-radius: var(--radius-button-sm);
+      border: var(--border-w) solid var(--divider);
+      background-color: var(--button-surface);
+      color: var(--text-secondary);
+      font-size: var(--text-xs);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition:
+        background-color var(--motion-fast) var(--ease-layout),
+        color var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-btn-ghost:hover {
+      background-color: var(--overlay-item-active);
+      color: var(--text-main);
+    }
+
+    /* Deducer Plot Branches */
+    .wb-branch-item {
+      padding: 8px 10px;
+      border-radius: var(--radius-control);
+      background-color: var(--strip-surface);
+      font-size: var(--text-xs);
+      color: var(--text-secondary);
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .wb-branch-item strong {
+      color: var(--text-main);
+      font-weight: var(--weight-medium);
+    }
+
+    /* Chat Messages Stream */
+    .wb-chat-stream {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .wb-msg {
+      padding: 8px 10px;
+      border-radius: var(--radius-button-md);
+      font-size: var(--text-xs);
+      line-height: 1.55;
+      max-width: 92%;
+    }
+
+    .wb-msg[data-role="user"] {
+      align-self: flex-end;
+      background-color: var(--accent-main);
+      color: var(--text-inverse);
+    }
+
+    .wb-msg[data-role="assistant"] {
+      align-self: flex-start;
+      background-color: var(--strip-surface);
+      border: var(--border-w) solid var(--divider);
+      color: var(--text-main);
+    }
+
+    .wb-msg-author {
+      font-size: var(--text-2xs);
+      color: var(--accent-text);
+      font-weight: var(--weight-medium);
+      margin-bottom: 2px;
+    }
+
+    /* Companion Composer */
+    .wb-comp-composer {
+      flex-shrink: 0;
+      padding: 9px 12px 10px;
+      border-top: var(--border-w) solid var(--divider);
+      background-color: color-mix(in srgb, var(--strip-surface) 64%, transparent);
+    }
+
+    .wb-composer-box {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      padding: 4px 4px 4px 10px;
+      border-radius: var(--radius-button-md);
+      background-color: var(--control-surface);
+      border: var(--border-w) solid var(--divider);
+      transition: border-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-composer-box:focus-within {
+      border-color: var(--accent-main);
+    }
+
+    .wb-composer-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      font-size: var(--text-xs);
+      color: var(--text-main);
+      height: 26px;
+    }
+
+    .wb-composer-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .wb-composer-input:focus-visible {
+      box-shadow: none;
+    }
+
+    .wb-send-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-button-sm);
+      background-color: var(--accent-main);
+      color: var(--text-inverse);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: opacity var(--motion-fast) var(--ease-layout);
+    }
+
+    .wb-send-btn:hover {
+      opacity: 0.88;
+    }
+
+    /* ---- Pet Extension Slot (nb-pet, pet mode) ---- */
+    .wb-pet-slot {
+      position: fixed;
+      right: 22px;
+      bottom: 20px;
+      z-index: 65;
+      display: none;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+    }
+
+    .wb-pet-slot[data-visible="true"] {
+      display: flex;
+    }
+
+    .wb-pet-bubble {
+      padding: 8px 12px;
+      border-radius: var(--radius-dialog) var(--radius-dialog) 4px var(--radius-dialog);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: var(--text-xs);
+      color: var(--text-main);
+      cursor: pointer;
+      transition: transform var(--motion-base) var(--ease-spring);
+    }
+
+    .wb-pet-bubble:hover {
+      transform: translateY(-2px);
+    }
+
+    .wb-pet-bubble-sub {
+      color: var(--text-muted);
+      font-size: var(--text-2xs);
+    }
+
+    .wb-pet-stage {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 12px 7px 9px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: transform var(--motion-base) var(--ease-spring);
+    }
+
+    .wb-pet-stage:hover {
+      transform: translateY(-3px);
+    }
+
+    .wb-pet-avatar {
+      width: 44px;
+      height: 44px;
+      border-radius: var(--radius-pill);
+      background-color: var(--pet-halo);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .wb-pet-svg {
+      width: 38px;
+      height: 38px;
+      animation: wb-pet-breathe 3.6s var(--ease-loop) infinite;
+    }
+
+    @keyframes wb-pet-breathe {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-2.5px); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .wb-pet-svg { animation: none; }
+    }
+
+    .wb-pet-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+    }
+
+    .wb-pet-name {
+      font-size: var(--text-xs);
+      font-weight: var(--weight-strong);
+      color: var(--text-main);
+      line-height: 1.2;
+    }
+
+    .wb-pet-ext-tag {
+      font-family: var(--font-mono);
+      font-size: var(--text-2xs);
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+
+    .wb-pet-dot-badge {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: var(--radius-pill);
+      background-color: var(--pet-badge-bg);
+      color: var(--pet-badge-text);
+      font-size: var(--text-2xs);
+      font-weight: var(--weight-strong);
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid var(--paper-surface);
+    }
+
+    /* Mobile Sidebar Scrim */
+    .wb-scrim {
+      display: none;
+      position: fixed;
+      inset: var(--topbar-h) 0 0 0;
+      background-color: color-mix(in srgb, var(--shadow-color) 32%, transparent);
+      z-index: 45;
+    }
+
+    .wb-scrim[data-visible="true"] {
+      display: block;
+    }
+
+    /* ---- Responsive: Narrow Desktop & Mobile (390x844) ---- */
+    @media (max-width: 1120px) {
+      .wb-workspace[data-companion-mode="float"] .wb-stage {
+        padding-right: 28px;
+      }
+      .wb-theme-switcher {
+        display: none;
+      }
+      .wb-theme-mobile-wrap {
+        display: inline-flex;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .wb-topbar {
+        grid-template-columns: 1fr auto;
+        padding: 0 var(--space-4);
+        gap: var(--space-3);
+      }
+
+      .wb-scenes {
+        display: none;
+      }
+
+      .wb-brand-name,
+      .wb-brand-sep {
+        display: none;
+      }
+
+      .wb-mobile-scenes {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        height: 36px;
+        flex-shrink: 0;
+        padding: 0 var(--space-4);
+        background-color: var(--toolbar-surface);
+        border-bottom: var(--border-w) solid var(--divider);
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .wb-mobile-scenes::-webkit-scrollbar {
+        display: none;
+      }
+
+      .wb-sidebar {
+        position: fixed;
+        top: var(--topbar-h);
+        bottom: 0;
+        left: 0;
+        z-index: 50;
+        box-shadow: var(--shadow-float);
+      }
+
+      .wb-sidebar[data-collapsed="true"] {
+        transform: translateX(-100%);
+        width: var(--sidebar-w);
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .wb-stage,
+      .wb-workspace[data-companion-mode="float"] .wb-stage,
+      .wb-workspace[data-companion-mode="dock"] .wb-stage,
+      .wb-workspace[data-companion-mode="pet"] .wb-stage {
+        padding: 12px 12px 24px;
+      }
+
+      .wb-paper,
+      .wb-workspace[data-companion-mode="pet"] .wb-paper {
+        padding: 22px 18px 22px;
+        max-width: 100%;
+      }
+
+      .wb-paper-title {
+        font-size: 20px;
+      }
+
+      .wb-para {
+        font-size: 15px;
+        line-height: 1.82;
+        margin-left: -8px;
+        margin-right: -8px;
+        padding: 6px 8px 6px 10px;
+      }
+
+      [data-nb-primitive="companion-shell"][data-mode="float"] {
+        left: 12px !important;
+        right: 12px !important;
+        top: auto !important;
+        bottom: 14px !important;
+        width: auto;
+        height: min(500px, 68vh);
+      }
+
+      [data-nb-primitive="companion-shell"][data-mode="dock"] {
+        position: fixed;
+        inset: var(--topbar-h) 0 0 0;
+        width: 100%;
+        z-index: 55;
+      }
+
+      /* Mobile pet mode docks cleanly as a non-occluding bottom companion bar */
+      .wb-pet-slot {
+        position: relative;
+        right: auto;
+        bottom: auto;
+        width: 100%;
+        flex-shrink: 0;
+        flex-direction: row-reverse;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 14px;
+        background-color: var(--toolbar-surface);
+        backdrop-filter: var(--overlay-blur);
+        -webkit-backdrop-filter: var(--overlay-blur);
+        border-top: var(--border-w) solid var(--divider);
+      }
+
+      .wb-pet-stage {
+        padding: 4px 10px 4px 6px;
+        box-shadow: none;
+      }
+
+      .wb-pet-avatar {
+        width: 36px;
+        height: 36px;
+      }
+
+      .wb-pet-svg {
+        width: 30px;
+        height: 30px;
+      }
+
+      .wb-pet-bubble {
+        border-radius: var(--radius-pill);
+        padding: 6px 11px;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wb-app" id="app">
+    <!-- ==================== TOPBAR (44px) ==================== -->
+    <header class="wb-topbar" role="banner">
+      <div class="wb-top-left">
+        <button
+          class="wb-icon-btn"
+          id="btn-toggle-sidebar"
+          type="button"
+          aria-label="折叠或展开左侧目录栏"
+          aria-expanded="true"
+          title="折叠目录栏"
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="2" y="2.5" width="12" height="11" rx="2" />
+            <line x1="6" y1="2.5" x2="6" y2="13.5" />
+          </svg>
+        </button>
+
+        <div class="wb-brand">
+          <span class="wb-brand-mark" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 2.2 L9.4 6.6 L13.8 8 L9.4 9.4 L8 13.8 L6.6 9.4 L2.2 8 L6.6 6.6 Z" />
+            </svg>
+          </span>
+          <span class="wb-brand-name">NeuroBook</span>
+          <span class="wb-brand-sep">/</span>
+          <span class="wb-brand-book" id="topbar-chapter-crumb"><strong>《星瑕》</strong>· 第 1 章</span>
+        </div>
+      </div>
+
+      <!-- Center: 5 Scenes + + + IDE (L2 Segmented Primitive) -->
+      <nav class="wb-scenes" data-nb-primitive="segmented" role="tablist" aria-label="工作景切换" id="desktop-scenes">
+        <button class="wb-scene-btn" role="tab" type="button" data-scene="write" aria-selected="true">写作</button>
+        <button class="wb-scene-btn" role="tab" type="button" data-scene="lore" aria-selected="false">设定</button>
+        <button class="wb-scene-btn" role="tab" type="button" data-scene="outline" aria-selected="false">编排</button>
+        <button class="wb-scene-btn" role="tab" type="button" data-scene="agent" aria-selected="false">Agent</button>
+        <button class="wb-scene-btn" role="tab" type="button" data-scene="roleplay" aria-selected="false">扮演</button>
+        <span class="wb-scene-sep" aria-hidden="true"></span>
+        <button class="wb-scene-btn wb-scene-plus" role="tab" type="button" data-scene="new" aria-selected="false" aria-label="新建自定义景" title="新建工作景">+</button>
+        <button class="wb-scene-btn wb-scene-ide" role="tab" type="button" data-scene="ide" aria-selected="false">IDE</button>
+      </nav>
+
+      <!-- Right: 4-Theme Switcher + AI Companion Trigger -->
+      <div class="wb-top-right">
+        <div class="wb-theme-switcher" data-nb-primitive="segmented" role="radiogroup" aria-label="主题切换" id="desktop-themes">
+          <button class="wb-theme-btn" role="radio" type="button" data-theme-pick="light" aria-checked="true">
+            <span class="wb-theme-dot" aria-hidden="true"></span>纸墨昼
+          </button>
+          <button class="wb-theme-btn" role="radio" type="button" data-theme-pick="dark" aria-checked="false">
+            <span class="wb-theme-dot" aria-hidden="true"></span>纸墨夜
+          </button>
+          <button class="wb-theme-btn" role="radio" type="button" data-theme-pick="slate" aria-checked="false">
+            <span class="wb-theme-dot" aria-hidden="true"></span>青岚
+          </button>
+          <button class="wb-theme-btn" role="radio" type="button" data-theme-pick="glass" aria-checked="false">
+            <span class="wb-theme-dot" aria-hidden="true"></span>毛玻璃
+          </button>
+        </div>
+
+        <!-- Compact Theme Dropdown for Narrow/Mobile Viewports (L2 Dropdown Primitive) -->
+        <div class="wb-theme-mobile-wrap" data-nb-primitive="dropdown" data-open="false" id="mobile-theme-dropdown">
+          <button class="wb-theme-mobile-trigger" type="button" aria-haspopup="menu" aria-expanded="false" id="btn-mobile-theme">
+            <span id="mobile-theme-label">纸墨昼</span>
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 4.5 L6 7.5 L9 4.5" />
+            </svg>
+          </button>
+          <div class="wb-menu-panel" data-nb-primitive="dropdown-panel" role="menu" aria-label="选择界面主题">
+            <button class="wb-menu-item" role="menuitemradio" type="button" data-theme-pick="light" aria-checked="true"><span>纸墨昼</span><span>light</span></button>
+            <button class="wb-menu-item" role="menuitemradio" type="button" data-theme-pick="dark" aria-checked="false"><span>纸墨夜</span><span>dark</span></button>
+            <button class="wb-menu-item" role="menuitemradio" type="button" data-theme-pick="slate" aria-checked="false"><span>青岚</span><span>slate</span></button>
+            <button class="wb-menu-item" role="menuitemradio" type="button" data-theme-pick="glass" aria-checked="false"><span>毛玻璃</span><span>glass</span></button>
+          </div>
+        </div>
+
+        <button class="wb-companion-trigger" id="btn-topbar-companion" type="button" aria-label="打开或聚焦 AI 搭子">
+          <span>AI 搭子</span>
+          <span class="wb-badge-count" id="topbar-todo-badge">2</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile Secondary Scene Strip -->
+    <nav class="wb-mobile-scenes" data-nb-primitive="segmented" role="tablist" aria-label="移动端工作景切换" id="mobile-scenes">
+      <button class="wb-scene-btn" role="tab" type="button" data-scene="write" aria-selected="true">写作</button>
+      <button class="wb-scene-btn" role="tab" type="button" data-scene="lore" aria-selected="false">设定</button>
+      <button class="wb-scene-btn" role="tab" type="button" data-scene="outline" aria-selected="false">编排</button>
+      <button class="wb-scene-btn" role="tab" type="button" data-scene="agent" aria-selected="false">Agent</button>
+      <button class="wb-scene-btn" role="tab" type="button" data-scene="roleplay" aria-selected="false">扮演</button>
+      <button class="wb-scene-btn wb-scene-plus" role="tab" type="button" data-scene="new" aria-selected="false" aria-label="新建自定义景">+</button>
+      <button class="wb-scene-btn wb-scene-ide" role="tab" type="button" data-scene="ide" aria-selected="false">IDE</button>
+    </nav>
+
+    <!-- ==================== WORKSPACE BODY ==================== -->
+    <div class="wb-workspace" id="workspace" data-companion-mode="float">
+      <div class="wb-scrim" id="mobile-scrim" data-visible="false"></div>
+
+      <!-- Left Book Outline & Linked Lore Sidebar (226px) -->
+      <aside class="wb-sidebar" id="sidebar" data-nb-primitive="collapsible" data-collapsed="false" aria-label="书册目录与关联设定">
+        <div class="wb-sidebar-inner">
+          <div class="wb-vol-head">
+            <div class="wb-vol-label">
+              <span>卷一</span>
+              <span>连载正文</span>
+            </div>
+            <h2 class="wb-vol-title">碎光入巷</h2>
+            <div class="wb-vol-stats">
+              <span>共 4 章</span>
+              <span id="volume-word-total">9,420 字</span>
+            </div>
+            <div class="wb-vol-progress" aria-hidden="true">
+              <div class="wb-vol-progress-bar"></div>
+            </div>
+          </div>
+
+          <div>
+            <div class="wb-section-head">
+              <span class="wb-section-title">章节目录</span>
+              <span class="wb-section-count">1 / 4</span>
+            </div>
+            <ul class="wb-chapter-list" id="chapter-list">
+              <li>
+                <button class="wb-chapter-btn" type="button" data-chapter="1" aria-current="page">
+                  <span class="wb-ch-row-top">
+                    <span class="wb-ch-num">01</span>
+                    <span class="wb-ch-title">好哥哥真难当</span>
+                  </span>
+                  <span class="wb-ch-row-meta">
+                    <span class="wb-ch-status"><span class="wb-status-dot" data-state="writing"></span>撰写中</span>
+                    <span id="ch1-word-meta">524 字</span>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button class="wb-chapter-btn" type="button" data-chapter="2">
+                  <span class="wb-ch-row-top">
+                    <span class="wb-ch-num">02</span>
+                    <span class="wb-ch-title">旧书巷的蓝玻璃</span>
+                  </span>
+                  <span class="wb-ch-row-meta">
+                    <span class="wb-ch-status"><span class="wb-status-dot" data-state="done"></span>已定稿</span>
+                    <span>2,840 字</span>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button class="wb-chapter-btn" type="button" data-chapter="3">
+                  <span class="wb-ch-row-top">
+                    <span class="wb-ch-num">03</span>
+                    <span class="wb-ch-title">错位的星图签</span>
+                  </span>
+                  <span class="wb-ch-row-meta">
+                    <span class="wb-ch-status"><span class="wb-status-dot" data-state="draft"></span>初稿</span>
+                    <span>3,120 字</span>
+                  </span>
+                </button>
+              </li>
+              <li>
+                <button class="wb-chapter-btn" type="button" data-chapter="4">
+                  <span class="wb-ch-row-top">
+                    <span class="wb-ch-num">04</span>
+                    <span class="wb-ch-title">雨夜借灯人</span>
+                  </span>
+                  <span class="wb-ch-row-meta">
+                    <span class="wb-ch-status"><span class="wb-status-dot" data-state="outline"></span>提纲</span>
+                    <span>2,936 字</span>
+                  </span>
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div class="wb-sidebar-rule" aria-hidden="true"></div>
+
+          <div>
+            <div class="wb-section-head">
+              <span class="wb-section-title">本章关联设定</span>
+              <span class="wb-section-count">3 项</span>
+            </div>
+            <ul class="wb-lore-list" id="lore-list">
+              <li>
+                <button class="wb-lore-card" type="button" data-expanded="false">
+                  <span class="wb-lore-top">
+                    <span class="wb-lore-name"><span class="wb-lore-glyph">瑕</span>星瑕</span>
+                  </span>
+                  <span class="wb-lore-role">主角 · 书坊抄账人（兄）</span>
+                  <span class="wb-lore-note">沉稳节俭，掌旧书巷账册，嘴上严厉实则护短，暗中收着祖传星晶。</span>
+                </button>
+              </li>
+              <li>
+                <button class="wb-lore-card" type="button" data-expanded="false">
+                  <span class="wb-lore-top">
+                    <span class="wb-lore-name"><span class="wb-lore-glyph">瑾</span>星瑾</span>
+                    <span class="wb-lore-pill" id="lore-xingjin-pill" data-kind="pending">待审批</span>
+                  </span>
+                  <span class="wb-lore-role">妹妹 · 术器修补学徒</span>
+                  <span class="wb-lore-note" id="lore-xingjin-note">性情跳脱，擅修旧铜星盘；墨衡检测到本章新增「定风符」道具变更，等待拍板入库。</span>
+                </button>
+              </li>
+              <li>
+                <button class="wb-lore-card" type="button" data-expanded="false">
+                  <span class="wb-lore-top">
+                    <span class="wb-lore-name"><span class="wb-lore-glyph">巷</span>旧书巷</span>
+                  </span>
+                  <span class="wb-lore-role">地点 · 南城青石老坊</span>
+                  <span class="wb-lore-note">暮色起风时檐铃长鸣，巷尾二楼松木阁楼为兄妹住处，紧邻旧书铺与修器摊。</span>
+                </button>
+              </li>
+            </ul>
+          </div>
+
+          <div class="wb-sidebar-foot">
+            <span class="wb-save-pulse"><span class="wb-save-dot"></span>本地已存</span>
+            <span>纯手写模式</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center Manuscript Stage -->
+      <main class="wb-stage" id="stage" aria-label="正文写作纸面">
+        <div class="wb-scene-banner" id="scene-banner" data-visible="false" role="status">
+          <span id="scene-banner-text">当前正在预览其他工作景，正文稿件仍保持实时待命。</span>
+          <button class="wb-scene-banner-back" type="button" id="btn-back-write">回到写作景</button>
+        </div>
+
+        <article class="wb-paper" id="manuscript-paper">
+          <header class="wb-paper-header">
+            <div class="wb-paper-kicker">
+              <span id="paper-vol-kicker">卷一　碎光入巷 · 第一章</span>
+              <span id="paper-word-kicker">524 字 · 约 2 分钟读完</span>
+            </div>
+            <h1 class="wb-paper-title" id="paper-title">好哥哥真难当</h1>
+            <span class="wb-paper-ornament" aria-hidden="true"></span>
+          </header>
+
+          <div class="wb-prose" id="prose-container">
+            <!-- Rendered by JS for clean chapter switching & paragraph interaction -->
+          </div>
+
+          <footer class="wb-paper-footer">
+            <div class="wb-paper-footer-left">
+              <span id="footer-selection-hint">点击段落可选中并联动 AI 搭子润色</span>
+            </div>
+            <span id="footer-para-count">共 4 段</span>
+          </footer>
+        </article>
+      </main>
+
+      <!-- AI Companion Shell (float / dock / pet tri-state) -->
+      <aside
+        class="wb-companion nb-surface-glass-elevated"
+        id="companion-shell"
+        data-nb-primitive="companion-shell"
+        data-mode="float"
+        data-dragging="false"
+        aria-label="AI 随写搭子"
+      >
+        <div class="wb-comp-header" id="companion-drag-handle">
+          <div class="wb-comp-head-left">
+            <span class="wb-drag-grip" aria-hidden="true" title="按住拖拽移动浮窗">
+              <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
+                <circle cx="2.5" cy="3" r="1.1" /><circle cx="7.5" cy="3" r="1.1" />
+                <circle cx="2.5" cy="7" r="1.1" /><circle cx="7.5" cy="7" r="1.1" />
+                <circle cx="2.5" cy="11" r="1.1" /><circle cx="7.5" cy="11" r="1.1" />
+              </svg>
+            </span>
+
+            <div class="wb-bot-tabs" data-nb-primitive="segmented" role="tablist" aria-label="切换 AI 搭子">
+              <button class="wb-bot-tab" role="tab" type="button" data-bot-pick="xingli" aria-selected="true">
+                <span class="wb-bot-dot" data-bot="xingli"></span>星璃
+              </button>
+              <button class="wb-bot-tab" role="tab" type="button" data-bot-pick="moheng" aria-selected="false">
+                <span class="wb-bot-dot" data-bot="moheng"></span>墨衡
+              </button>
+              <button class="wb-bot-tab" role="tab" type="button" data-bot-pick="deducer" aria-selected="false">
+                <span class="wb-bot-dot" data-bot="deducer"></span>推演师
+              </button>
+            </div>
+          </div>
+
+          <div class="wb-comp-actions">
+            <button
+              class="wb-comp-mode-btn"
+              id="btn-mode-dock"
+              type="button"
+              aria-label="停靠右侧边栏"
+              title="停靠右侧（0 遮挡）"
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="2.5" width="12" height="11" rx="2" />
+                <line x1="10" y1="2.5" x2="10" y2="13.5" />
+              </svg>
+            </button>
+            <button
+              class="wb-comp-mode-btn"
+              id="btn-mode-pet"
+              type="button"
+              aria-label="收起为右下角精灵"
+              title="收为宠物精灵（nb-pet）"
+            >
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3.5 11.5 L12.5 11.5" />
+                <path d="M5.5 7.5 L8 10 L10.5 7.5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="wb-comp-body" id="companion-stream">
+          <!-- Card 1: Paragraph 3 A/B Rewrite Card (星璃) -->
+          <section class="wb-card" id="card-rewrite" data-card-group="xingli" aria-label="第 3 段 A/B 改写对比">
+            <div class="wb-card-head">
+              <div class="wb-card-title-group">
+                <span class="wb-card-bot" data-bot="xingli">星璃</span>
+                <span class="wb-card-title">第 3 段 · 细节润色 A/B</span>
+              </div>
+              <span class="wb-card-status" id="rewrite-card-status">待采纳</span>
+            </div>
+
+            <div class="wb-ab-grid">
+              <div class="wb-ab-block" data-variant="a">
+                <span class="wb-ab-label">A</span>
+                <p class="wb-ab-text">星瑕把油纸包轻搁在桌角，本想板起脸数落她两句，话到嘴边却先放轻了声，只替她把碎发别去耳后……</p>
+              </div>
+              <div class="wb-ab-block" data-variant="b">
+                <span class="wb-ab-label">B</span>
+                <p class="wb-ab-text">星瑕把温热的油纸包轻放在松木桌沿，嘴上念叨着下回须垫瓷片，指节却先替她拂去眉梢松香灰——当哥哥的严厉，总在心软前半步泄了气。</p>
+              </div>
+            </div>
+
+            <div class="wb-card-actions">
+              <div class="wb-btn-row">
+                <button class="wb-btn-primary" id="btn-apply-rewrite" type="button" data-done="false">一键替换正文</button>
+                <button class="wb-btn-ghost" id="btn-focus-p3" type="button">定位第 3 段</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Card 2: Moheng Lore Diff Approval Card (墨衡) -->
+          <section class="wb-card" id="card-lore-diff" data-card-group="moheng" aria-label="墨衡设定更新审批">
+            <div class="wb-card-head">
+              <div class="wb-card-title-group">
+                <span class="wb-card-bot" data-bot="moheng">墨衡</span>
+                <span class="wb-card-title">设定更新 · 星瑾（道具同步）</span>
+              </div>
+              <span class="wb-card-status" id="diff-card-status">待拍板</span>
+            </div>
+
+            <div class="wb-diff-box" aria-label="设定变更对比">
+              <div class="wb-diff-line" data-type="del">
+                <span class="wb-diff-sign">-</span>
+                <span>随身术器：破损铜星盘（缺星晶，未启封）</span>
+              </div>
+              <div class="wb-diff-line" data-type="add">
+                <span class="wb-diff-sign">+</span>
+                <span>随身术器：修补铜星盘（借星瑕星晶，改作定风符）</span>
+              </div>
+            </div>
+
+            <div class="wb-card-actions">
+              <div class="wb-btn-row">
+                <button class="wb-btn-primary" id="btn-approve-diff" type="button" data-done="false">一键批准</button>
+                <button class="wb-btn-ghost" id="btn-defer-diff" type="button">暂缓</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Card 3: Deducer Plot Branches (shown when 推演师 tab active) -->
+          <section class="wb-card" id="card-deducer" data-card-group="deducer" data-hidden="true" aria-label="推演师后续走向推演">
+            <div class="wb-card-head">
+              <div class="wb-card-title-group">
+                <span class="wb-card-bot" data-bot="deducer">推演师</span>
+                <span class="wb-card-title">第 1 章尾段 · 伏笔走向推演</span>
+              </div>
+              <span class="wb-card-status">2 条分支</span>
+            </div>
+            <div class="wb-branch-item">
+              <strong>线 A · 巷尾来客</strong>
+              <span>定风符启封瞬间吸走巷口夜雾，引出第二章蓝玻璃铺掌柜登门借账册。</span>
+            </div>
+            <div class="wb-branch-item">
+              <strong>线 B · 星晶余温</strong>
+              <span>星瑕袖中星盘微震，照见账本夹页里失踪多年的旧星图残角。</span>
+            </div>
+          </section>
+
+          <!-- Dynamic Chat Messages -->
+          <div class="wb-chat-stream" id="chat-stream" aria-live="polite"></div>
+        </div>
+
+        <form class="wb-comp-composer" id="companion-form">
+          <div class="wb-composer-box">
+            <input
+              class="wb-composer-input"
+              id="companion-input"
+              type="text"
+              autocomplete="off"
+              placeholder="对星璃说，或输入指令微调段落…"
+              aria-label="向 AI 搭子发送消息"
+            />
+            <button class="wb-send-btn" type="submit" aria-label="发送消息">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 12.5 V3.5" />
+                <path d="M4.2 7.2 L8 3.4 L11.8 7.2" />
+              </svg>
+            </button>
+          </div>
+        </form>
+      </aside>
+    </div>
+
+    <!-- ==================== PET MODE: nb-pet EXTENSION SLOT ==================== -->
+    <div class="wb-pet-slot" id="pet-slot" data-visible="false" aria-label="宠物精灵扩展位 nb-pet">
+      <button class="wb-pet-bubble nb-surface-glass-elevated" id="btn-pet-bubble" type="button">
+        <span id="pet-bubble-text">2 项待拍板</span>
+        <span class="wb-pet-bubble-sub">点击展开搭子</span>
+      </button>
+
+      <button class="wb-pet-stage nb-surface-glass-elevated" id="btn-pet-open" type="button" aria-label="重开 AI 随写搭子浮窗">
+        <span class="wb-pet-avatar">
+          <svg class="wb-pet-svg" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <!-- Soft Star-Spirit Companion (100% theme-token driven) -->
+            <path d="M24 6 L26.5 11.5 L32 13.5 L26.5 15.5 L24 20 L21.5 15.5 L16 13.5 L21.5 11.5 Z" fill="var(--pet-spark)" opacity="0.9" />
+            <path d="M12 28 C12 20.5 17.2 16 24 16 C30.8 16 36 20.5 36 28 C36 35 31.5 39.5 24 39.5 C16.5 39.5 12 35 12 28 Z" fill="var(--pet-body)" stroke="var(--pet-stroke)" stroke-width="1.8" />
+            <!-- Little Ears -->
+            <path d="M15.5 19.5 L13.5 13.8 L19.2 16.8" fill="var(--pet-body)" stroke="var(--pet-stroke)" stroke-width="1.6" stroke-linejoin="round" />
+            <path d="M32.5 19.5 L34.5 13.8 L28.8 16.8" fill="var(--pet-body)" stroke="var(--pet-stroke)" stroke-width="1.6" stroke-linejoin="round" />
+            <!-- Eyes & Blush -->
+            <circle cx="19.6" cy="27.2" r="1.8" fill="var(--pet-eye)" />
+            <circle cx="28.4" cy="27.2" r="1.8" fill="var(--pet-eye)" />
+            <ellipse cx="16.4" cy="30.2" rx="2.1" ry="1.2" fill="var(--pet-cheek)" opacity="0.65" />
+            <ellipse cx="31.6" cy="30.2" rx="2.1" ry="1.2" fill="var(--pet-cheek)" opacity="0.65" />
+            <!-- Gentle Smile -->
+            <path d="M21.8 30.6 Q24 32.5 26.2 30.6" stroke="var(--pet-stroke)" stroke-width="1.5" stroke-linecap="round" />
+          </svg>
+          <span class="wb-pet-dot-badge" id="pet-todo-badge">2</span>
+        </span>
+        <span class="wb-pet-meta">
+          <span class="wb-pet-name">小星灵</span>
+          <span class="wb-pet-ext-tag">nb-pet 扩展位</span>
+        </span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const VALID_THEMES = ['light', 'dark', 'slate', 'glass'];
+      const THEME_LABELS = {
+        light: '纸墨昼',
+        dark: '纸墨夜',
+        slate: '青岚',
+        glass: '毛玻璃'
+      };
+
+      const SCENE_NOTES = {
+        write: '',
+        lore: '设定景 · 已关联《星瑕》世界观条目 14 项（星瑾道具变更待审批）。',
+        outline: '编排景 · 卷一《碎光入巷》四章结构与伏笔线已同步。',
+        agent: 'Agent 景 · 星璃、墨衡与推演师当前均以只读提案模式待命。',
+        roleplay: '扮演景 · 可与星瑕或星瑾试演旧书巷阁楼对话。',
+        new: '新建自定义工作景 · 可自由组合纸面、大纲与资料视图。',
+        ide: 'IDE 景 · 本地作品文件与 Markdown 源码树已就绪。'
+      };
+
+      const P3_ORIGINAL =
+        '星瑕把油纸包轻搁在桌角，本想板起脸数落她两句，话到嘴边却先放轻了声。他伸手替妹妹把滑到眉梢的碎发别去耳后，只低声叮嘱下回修星盘务必垫上隔热瓷片，别再拿铺子里的旧账本封皮当垫板——他心里比谁都清楚，真要端出兄长的架子训人，自己往往还没开口就先心软了半截。';
+
+      const P3_REVISED =
+        '星瑕把温热的油纸包轻放在松木桌沿，嘴上念叨着下回修星盘须垫好隔热瓷片、莫再拿账本封皮充垫板，指节却先替她拂去眉梢那点松香灰。暖黄灯光落在她微扬的鼻尖上，他终于没绷住叹了口气——当哥哥的严厉，总在开口教训前半步便悄悄泄了气。';
+
+      const CHAPTERS = {
+        1: {
+          numLabel: '第 1 章',
+          kicker: '卷一　碎光入巷 · 第一章',
+          title: '好哥哥真难当',
+          paragraphs: [
+            '暮色漫过旧书巷的青石板时，檐下那串生了绿锈的铜铃正轻轻打着旋。星瑕提着两包尚带烫意的油纸豆浆，腋下夹着抄完半册的铺中流水账，踩着木梯一步步登上巷尾二楼。门缝里漏出一线暖黄灯火，夹杂着淡淡的松香与细碎的金属轻响，他不用推门也知道，屋里那位祖宗多半又把晚饭抛在脑后了。',
+            '门扉吱呀一声推开，松木长桌果然被摊成了半座术器作坊。星瑾正伏在灯盏边，手里捏着细如银针的铜镊，全神贯注地校准一枚裂了细纹的旧星盘。听见脚步声，她头也没抬，先把沾着松香灰的鼻尖往袖口一蹭，抢着开口替自己辩白：“哥，今天真没炸炉，我只是顺手借了你抽屉里那枚星晶当垫脚石。”',
+            P3_ORIGINAL,
+            '星瑾眨了眨眼，像是早料到他不会真动气，顺手把方才校好的半枚铜星盘往他宽大的袖口里一塞。微凉的铜壳贴上手腕，纹路里竟流过一丝极柔和的清风。“借你的星晶，我改成了定风符，”她拖长调子笑起来，伸手去拆桌上的纸包，“往后夜里回巷子风大，哥走慢些也吹不灭灯。”窗外旧书巷的风声恰在此时轻了一瞬，瓷碗里的热气袅袅升起，晕开了满室安宁。'
+          ]
+        },
+        2: {
+          numLabel: '第 2 章',
+          kicker: '卷一　碎光入巷 · 第二章',
+          title: '旧书巷的蓝玻璃',
+          paragraphs: [
+            '次日清晨薄雾未散，旧书巷口那扇嵌着蓝玻璃的木门比往常早开了半个时辰。掌柜提着铜壶浇罢阶前苔藓，抬头便看见星瑕腋下挟着账册缓步走来，袖口隐约透出一缕不属于晨露的清风。',
+            '“星小子，昨夜巷尾可听见星盘启封的嗡鸣？”掌柜搁下茶壶，隔着蓝玻璃朝屋里微微颔首，“城西有位寄售古书的客商，点名要核对三年前那本缺页的星历清账。”',
+            '星瑕指尖摩挲着袖中尚有余温的半枚铜星盘，面上依旧波澜不惊，只将账册端正放在柜台：“账目都在，只是缺的那半页，怕是要等舍妹把另一半纹路补齐才算作数。”'
+          ]
+        },
+        3: {
+          numLabel: '第 3 章',
+          kicker: '卷一　碎光入巷 · 第三章',
+          title: '错位的星图签',
+          paragraphs: [
+            '午后阁楼里飘着旧纸和浆糊的气味。星瑾把借来的星历残页摊在窗边日光下，铜镊尖端轻轻一挑，夹层里竟滑出一枚薄如蝉翼的竹片书签，上面刻着十二道错位的星轨刻度。',
+            '“哥，这可不是寻常书坊的藏书签，”她把竹片举到光下眯起左眼，“刻度偏了三寸，刚好和昨夜修好的铜星盘严丝合缝。”'
+          ]
+        },
+        4: {
+          numLabel: '第 4 章',
+          kicker: '卷一　碎光入巷 · 第四章（提纲）',
+          title: '雨夜借灯人',
+          paragraphs: [
+            '【场一 · 骤雨锁巷】入夜骤雨打湿青石板，旧书巷尾灯火渐熄，唯有二楼松木桌前仍亮着一盏避风油灯。',
+            '【场二 · 叩门借灯】浑身湿透的陌生旅人扣响木门，自称循着定风符的微光而来，递出一枚与星瑕袖中完全对称的半块铜壳。'
+          ]
+        }
+      };
+
+      const state = {
+        theme: 'light',
+        scene: 'write',
+        chapterId: 1,
+        selectedPara: 2, // 0-based index => 第 3 段
+        p3Revised: false,
+        loreApproved: false,
+        todoCount: 2,
+        companionMode: 'float', // float | dock | pet
+        activeBot: 'xingli', // xingli | moheng | deducer
+        sidebarCollapsed: false,
+        floatPos: null // { left, top } once dragged
+      };
+
+      // DOM refs
+      const root = document.documentElement;
+      const workspace = document.getElementById('workspace');
+      const sidebar = document.getElementById('sidebar');
+      const scrim = document.getElementById('mobile-scrim');
+      const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
+      const topbarCrumb = document.getElementById('topbar-chapter-crumb');
+      const topbarTodoBadge = document.getElementById('topbar-todo-badge');
+      const petTodoBadge = document.getElementById('pet-todo-badge');
+      const petBubbleText = document.getElementById('pet-bubble-text');
+      const mobileThemeDropdown = document.getElementById('mobile-theme-dropdown');
+      const btnMobileTheme = document.getElementById('btn-mobile-theme');
+      const mobileThemeLabel = document.getElementById('mobile-theme-label');
+
+      const proseContainer = document.getElementById('prose-container');
+      const paperTitle = document.getElementById('paper-title');
+      const paperVolKicker = document.getElementById('paper-vol-kicker');
+      const paperWordKicker = document.getElementById('paper-word-kicker');
+      const ch1WordMeta = document.getElementById('ch1-word-meta');
+      const volumeWordTotal = document.getElementById('volume-word-total');
+      const footerSelectionHint = document.getElementById('footer-selection-hint');
+      const footerParaCount = document.getElementById('footer-para-count');
+      const sceneBanner = document.getElementById('scene-banner');
+      const sceneBannerText = document.getElementById('scene-banner-text');
+
+      const companionShell = document.getElementById('companion-shell');
+      const dragHandle = document.getElementById('companion-drag-handle');
+      const companionStream = document.getElementById('companion-stream');
+      const chatStream = document.getElementById('chat-stream');
+      const companionInput = document.getElementById('companion-input');
+      const companionForm = document.getElementById('companion-form');
+      const petSlot = document.getElementById('pet-slot');
+      const btnModeDock = document.getElementById('btn-mode-dock');
+      const btnModePet = document.getElementById('btn-mode-pet');
+
+      const cardRewrite = document.getElementById('card-rewrite');
+      const cardLoreDiff = document.getElementById('card-lore-diff');
+      const cardDeducer = document.getElementById('card-deducer');
+      const btnApplyRewrite = document.getElementById('btn-apply-rewrite');
+      const rewriteCardStatus = document.getElementById('rewrite-card-status');
+      const btnApproveDiff = document.getElementById('btn-approve-diff');
+      const diffCardStatus = document.getElementById('diff-card-status');
+      const loreXingjinPill = document.getElementById('lore-xingjin-pill');
+      const loreXingjinNote = document.getElementById('lore-xingjin-note');
+
+      function countChineseWords(paragraphs) {
+        return paragraphs.join('').replace(/\s+/g, '').length;
+      }
+
+      /* ---- Cross-iframe & UI Theme Switcher ---- */
+      function setTheme(nextTheme) {
+        const theme = VALID_THEMES.includes(nextTheme) ? nextTheme : 'light';
+        state.theme = theme;
+        root.setAttribute('data-theme', theme);
+        mobileThemeLabel.textContent = THEME_LABELS[theme];
+        document.querySelectorAll('[data-theme-pick]').forEach((el) => {
+          el.setAttribute('aria-checked', String(el.dataset.themePick === theme));
+        });
+      }
+
+      window.addEventListener('message', (e) => {
+        if (e.data && e.data.type === 'nbdev-exp-theme') {
+          setTheme(e.data.theme);
+        }
+      });
+
+      /* ---- Todo Badge Sync ---- */
+      function renderTodoBadges(bump = false) {
+        const countStr = String(state.todoCount);
+        topbarTodoBadge.textContent = countStr;
+        petTodoBadge.textContent = countStr;
+        petBubbleText.textContent = state.todoCount > 0 ? `${state.todoCount} 项待拍板` : '已全部拍板';
+        if (bump) {
+          topbarTodoBadge.dataset.bump = 'true';
+          setTimeout(() => {
+            topbarTodoBadge.dataset.bump = 'false';
+          }, 260);
+        }
+      }
+
+      /* ---- Render Manuscript Paragraphs ---- */
+      function renderChapter() {
+        const ch = CHAPTERS[state.chapterId];
+        paperVolKicker.textContent = ch.kicker;
+        paperTitle.textContent = ch.title;
+        topbarCrumb.innerHTML = `<strong>《星瑕》</strong>· ${ch.numLabel}`;
+
+        const words = countChineseWords(ch.paragraphs);
+        const mins = Math.max(1, Math.round(words / 260));
+        paperWordKicker.textContent = `${words} 字 · 约 ${mins} 分钟读完`;
+        footerParaCount.textContent = `共 ${ch.paragraphs.length} 段`;
+        if (state.chapterId === 1) {
+          ch1WordMeta.textContent = `${words} 字`;
+          const volSum = words + 2840 + 3120 + 2936;
+          volumeWordTotal.textContent = `${volSum.toLocaleString('en-US')} 字`;
+        }
+
+        proseContainer.innerHTML = '';
+        ch.paragraphs.forEach((text, idx) => {
+          const p = document.createElement('p');
+          p.className = 'wb-para';
+          p.dataset.paraIndex = String(idx);
+          p.setAttribute('tabindex', '0');
+
+          const isSelected = state.chapterId === 1 && state.selectedPara === idx;
+          const isRevised = state.chapterId === 1 && idx === 2 && state.p3Revised;
+          p.dataset.selected = String(isSelected);
+          p.dataset.revised = String(isRevised);
+
+          const textNode = document.createTextNode(text);
+          p.appendChild(textNode);
+
+          if (state.chapterId === 1 && (isSelected || isRevised)) {
+            const tag = document.createElement('span');
+            tag.className = 'wb-para-tag';
+            const pill = document.createElement('span');
+            pill.className = 'wb-para-tag-pill';
+            pill.textContent = isRevised
+              ? '已采用星璃 B 版润色 · 点击卡片可撤回'
+              : `已选中第 ${idx + 1} 段 · 搭子润色联动中`;
+            tag.appendChild(pill);
+            p.appendChild(tag);
+          }
+
+          const selectHandler = () => {
+            if (state.chapterId === 1) {
+              state.selectedPara = idx;
+              renderChapter();
+              footerSelectionHint.textContent = `已选中第 ${idx + 1} 段 · 可在右侧 AI 搭子中直接润色`;
+            }
+          };
+
+          p.addEventListener('click', selectHandler);
+          p.addEventListener('keydown', (ev) => {
+            if (ev.key === 'Enter' || ev.key === ' ') {
+              ev.preventDefault();
+              selectHandler();
+            }
+          });
+
+          proseContainer.appendChild(p);
+        });
+
+        if (state.chapterId === 1 && state.selectedPara !== null) {
+          footerSelectionHint.textContent = `已选中第 ${state.selectedPara + 1} 段 · 可在 AI 搭子中一键润色或提问`;
+        } else {
+          footerSelectionHint.textContent = '纯手写模式 · 点击正文段落可选中';
+        }
+
+        document.querySelectorAll('#chapter-list [data-chapter]').forEach((btn) => {
+          const active = Number(btn.dataset.chapter) === state.chapterId;
+          if (active) btn.setAttribute('aria-current', 'page');
+          else btn.removeAttribute('aria-current');
+        });
+
+        const countEl = document.querySelector('.wb-section-count');
+        if (countEl) countEl.textContent = `${state.chapterId} / 4`;
+      }
+
+      /* ---- Companion Tri-State Mode (float / dock / pet) ---- */
+      function positionFloatDefault() {
+        if (window.innerWidth <= 768) return;
+        const marginRight = 18;
+        const top = 62;
+        const left = Math.max(24, window.innerWidth - 384 - marginRight);
+        companionShell.style.left = `${left}px`;
+        companionShell.style.top = `${top}px`;
+      }
+
+      function setCompanionMode(mode) {
+        if (!['float', 'dock', 'pet'].includes(mode)) return;
+        state.companionMode = mode;
+        workspace.setAttribute('data-companion-mode', mode);
+        companionShell.setAttribute('data-mode', mode);
+        petSlot.setAttribute('data-visible', String(mode === 'pet'));
+
+        if (mode === 'float') {
+          companionShell.classList.add('nb-surface-glass-elevated');
+          if (state.floatPos && window.innerWidth > 768) {
+            companionShell.style.left = `${state.floatPos.left}px`;
+            companionShell.style.top = `${state.floatPos.top}px`;
+          } else {
+            positionFloatDefault();
+          }
+          btnModeDock.setAttribute('title', '停靠右侧（0 遮挡）');
+          btnModeDock.setAttribute('aria-label', '停靠右侧边栏');
+        } else if (mode === 'dock') {
+          companionShell.classList.remove('nb-surface-glass-elevated');
+          companionShell.style.left = '';
+          companionShell.style.top = '';
+          btnModeDock.setAttribute('title', '恢复轻浮窗');
+          btnModeDock.setAttribute('aria-label', '恢复浮动窗口');
+        }
+      }
+
+      /* ---- Pointer Dragging Primitive for Float Mode ---- */
+      let dragSession = null;
+
+      dragHandle.addEventListener('pointerdown', (ev) => {
+        if (state.companionMode !== 'float' || window.innerWidth <= 768) return;
+        if (ev.target.closest('button')) return;
+        ev.preventDefault();
+        const rect = companionShell.getBoundingClientRect();
+        dragSession = {
+          pointerId: ev.pointerId,
+          offsetX: ev.clientX - rect.left,
+          offsetY: ev.clientY - rect.top,
+          width: rect.width,
+          height: rect.height
+        };
+        companionShell.setAttribute('data-dragging', 'true');
+        try { dragHandle.setPointerCapture(ev.pointerId); } catch (_) {}
+      });
+
+      window.addEventListener('pointermove', (ev) => {
+        if (!dragSession) return;
+        const maxLeft = Math.max(8, window.innerWidth - dragSession.width - 8);
+        const maxTop = Math.max(50, window.innerHeight - dragSession.height - 8);
+        const nextLeft = Math.min(maxLeft, Math.max(8, ev.clientX - dragSession.offsetX));
+        const nextTop = Math.min(maxTop, Math.max(50, ev.clientY - dragSession.offsetY));
+        state.floatPos = { left: nextLeft, top: nextTop };
+        companionShell.style.left = `${nextLeft}px`;
+        companionShell.style.top = `${nextTop}px`;
+      });
+
+      function endDrag(ev) {
+        if (!dragSession) return;
+        companionShell.setAttribute('data-dragging', 'false');
+        try { dragHandle.releasePointerCapture(ev.pointerId); } catch (_) {}
+        dragSession = null;
+      }
+
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+
+      /* ---- Bot Tab Switching ---- */
+      function setActiveBot(bot) {
+        state.activeBot = bot;
+        document.querySelectorAll('[data-bot-pick]').forEach((btn) => {
+          btn.setAttribute('aria-selected', String(btn.dataset.botPick === bot));
+        });
+
+        const placeholders = {
+          xingli: '对星璃说，或输入指令微调段落…',
+          moheng: '问墨衡关于星瑕、星瑾或旧书巷设定…',
+          deducer: '请推演师推演下一场戏或伏笔回收…'
+        };
+        companionInput.placeholder = placeholders[bot] || placeholders.xingli;
+
+        if (bot === 'xingli') {
+          cardRewrite.dataset.hidden = 'false';
+          cardLoreDiff.dataset.hidden = 'false';
+          cardDeducer.dataset.hidden = 'true';
+        } else if (bot === 'moheng') {
+          cardRewrite.dataset.hidden = 'true';
+          cardLoreDiff.dataset.hidden = 'false';
+          cardDeducer.dataset.hidden = 'true';
+        } else {
+          cardRewrite.dataset.hidden = 'true';
+          cardLoreDiff.dataset.hidden = 'true';
+          cardDeducer.dataset.hidden = 'false';
+        }
+      }
+
+      /* ---- Sidebar Toggle ---- */
+      function setSidebarCollapsed(collapsed) {
+        state.sidebarCollapsed = collapsed;
+        sidebar.setAttribute('data-collapsed', String(collapsed));
+        btnToggleSidebar.setAttribute('aria-expanded', String(!collapsed));
+        const isMobile = window.innerWidth <= 768;
+        scrim.setAttribute('data-visible', String(isMobile && !collapsed));
+      }
+
+      /* ---- Scene Switcher ---- */
+      function setScene(scene) {
+        state.scene = scene;
+        document.querySelectorAll('[data-scene]').forEach((btn) => {
+          btn.setAttribute('aria-selected', String(btn.dataset.scene === scene));
+        });
+        if (scene === 'write') {
+          sceneBanner.setAttribute('data-visible', 'false');
+        } else {
+          sceneBannerText.textContent = SCENE_NOTES[scene] || '';
+          sceneBanner.setAttribute('data-visible', 'true');
+        }
+      }
+
+      /* ---- Rewrite Card Action: Really Replace Paragraph 3 ---- */
+      btnApplyRewrite.addEventListener('click', () => {
+        if (state.chapterId !== 1) {
+          state.chapterId = 1;
+        }
+        state.p3Revised = !state.p3Revised;
+        CHAPTERS[1].paragraphs[2] = state.p3Revised ? P3_REVISED : P3_ORIGINAL;
+        state.selectedPara = 2;
+        renderChapter();
+
+        btnApplyRewrite.dataset.done = String(state.p3Revised);
+        btnApplyRewrite.textContent = state.p3Revised ? '已替换 · 撤回原稿' : '一键替换正文';
+        rewriteCardStatus.textContent = state.p3Revised ? '已采纳' : '待采纳';
+        rewriteCardStatus.dataset.state = state.p3Revised ? 'approved' : '';
+
+        const p3El = proseContainer.querySelector('[data-para-index="2"]');
+        if (p3El) {
+          p3El.dataset.flash = 'true';
+          p3El.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setTimeout(() => {
+            p3El.dataset.flash = 'false';
+          }, 720);
+        }
+      });
+
+      document.getElementById('btn-focus-p3').addEventListener('click', () => {
+        state.chapterId = 1;
+        state.selectedPara = 2;
+        renderChapter();
+        const p3El = proseContainer.querySelector('[data-para-index="2"]');
+        if (p3El) p3El.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+      /* ---- Lore Diff Approval Action: Todo 2 -> 1 ---- */
+      btnApproveDiff.addEventListener('click', () => {
+        if (state.loreApproved) return;
+        state.loreApproved = true;
+        state.todoCount = Math.max(0, state.todoCount - 1);
+        renderTodoBadges(true);
+
+        btnApproveDiff.dataset.done = 'true';
+        btnApproveDiff.textContent = '已批准入库';
+        diffCardStatus.textContent = '已同步设定库';
+        diffCardStatus.dataset.state = 'approved';
+
+        loreXingjinPill.dataset.kind = 'synced';
+        loreXingjinPill.textContent = '已同步';
+        loreXingjinNote.textContent = '性情跳脱，擅修旧铜星盘；已同步本章道具变更「修补铜星盘（改作定风符）」。';
+      });
+
+      document.getElementById('btn-defer-diff').addEventListener('click', () => {
+        if (state.loreApproved) return;
+        diffCardStatus.textContent = '已暂缓提醒';
+      });
+
+      /* ---- Chat Composer: Generate Contextual Bot Reply ---- */
+      function appendMessage(role, author, text) {
+        const div = document.createElement('div');
+        div.className = 'wb-msg';
+        div.dataset.role = role;
+        if (role === 'assistant' && author) {
+          const head = document.createElement('div');
+          head.className = 'wb-msg-author';
+          head.textContent = author;
+          div.appendChild(head);
+        }
+        const body = document.createElement('div');
+        body.textContent = text;
+        div.appendChild(body);
+        chatStream.appendChild(div);
+        companionStream.scrollTop = companionStream.scrollHeight;
+      }
+
+      companionForm.addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const raw = companionInput.value.trim();
+        if (!raw) return;
+        appendMessage('user', '', raw);
+        companionInput.value = '';
+
+        const botNameMap = { xingli: '星璃', moheng: '墨衡', deducer: '推演师' };
+        const replies = {
+          xingli: `收到「${raw}」。第 3 段的动作节奏还可以把“豆浆热气”与星瑕微顿的手势扣得更紧，若你想保留原句口吻，我也可以只微调后半句心理转折。`,
+          moheng: `已按「${raw}」复核《星瑕》设定库：当前第 1 章涉及星瑕、星瑾与旧书巷三项主条目，时间线与第二章蓝玻璃铺无冲突。`,
+          deducer: `顺着「${raw}」推演：建议在章尾风声变轻那一拍埋下铜星盘微鸣，下一章开篇即可自然接上旧书巷掌柜的试探。`
+        };
+
+        const currentBot = state.activeBot;
+        setTimeout(() => {
+          appendMessage('assistant', botNameMap[currentBot], replies[currentBot]);
+        }, 180);
+      });
+
+      /* ---- Wire UI Controls ---- */
+      document.querySelectorAll('[data-theme-pick]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setTheme(btn.dataset.themePick);
+          mobileThemeDropdown.setAttribute('data-open', 'false');
+          btnMobileTheme.setAttribute('aria-expanded', 'false');
+        });
+      });
+
+      btnMobileTheme.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const nextOpen = mobileThemeDropdown.getAttribute('data-open') !== 'true';
+        mobileThemeDropdown.setAttribute('data-open', String(nextOpen));
+        btnMobileTheme.setAttribute('aria-expanded', String(nextOpen));
+      });
+
+      document.addEventListener('click', (ev) => {
+        if (!mobileThemeDropdown.contains(ev.target)) {
+          mobileThemeDropdown.setAttribute('data-open', 'false');
+          btnMobileTheme.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      document.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+          mobileThemeDropdown.setAttribute('data-open', 'false');
+          btnMobileTheme.setAttribute('aria-expanded', 'false');
+        }
+      });
+
+      document.querySelectorAll('[data-scene]').forEach((btn) => {
+        btn.addEventListener('click', () => setScene(btn.dataset.scene));
+      });
+
+      document.getElementById('btn-back-write').addEventListener('click', () => setScene('write'));
+
+      document.querySelectorAll('#chapter-list [data-chapter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.chapterId = Number(btn.dataset.chapter);
+          state.selectedPara = state.chapterId === 1 ? 2 : null;
+          renderChapter();
+          if (window.innerWidth <= 768) {
+            setSidebarCollapsed(true);
+          }
+        });
+      });
+
+      document.querySelectorAll('.wb-lore-card').forEach((card) => {
+        card.addEventListener('click', () => {
+          const next = card.getAttribute('data-expanded') !== 'true';
+          card.setAttribute('data-expanded', String(next));
+        });
+      });
+
+      document.querySelectorAll('[data-bot-pick]').forEach((btn) => {
+        btn.addEventListener('click', () => setActiveBot(btn.dataset.botPick));
+      });
+
+      btnToggleSidebar.addEventListener('click', () => {
+        setSidebarCollapsed(!state.sidebarCollapsed);
+      });
+
+      scrim.addEventListener('click', () => setSidebarCollapsed(true));
+
+      btnModeDock.addEventListener('click', () => {
+        setCompanionMode(state.companionMode === 'dock' ? 'float' : 'dock');
+      });
+
+      btnModePet.addEventListener('click', () => setCompanionMode('pet'));
+
+      document.getElementById('btn-pet-open').addEventListener('click', () => setCompanionMode('float'));
+      document.getElementById('btn-pet-bubble').addEventListener('click', () => setCompanionMode('float'));
+
+      document.getElementById('btn-topbar-companion').addEventListener('click', () => {
+        if (state.companionMode === 'pet') {
+          setCompanionMode('float');
+        } else {
+          companionInput.focus();
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        if (state.companionMode === 'float' && !state.floatPos) {
+          positionFloatDefault();
+        }
+        if (window.innerWidth > 768) {
+          scrim.setAttribute('data-visible', 'false');
+        }
+      });
+
+      /* ---- Initialize from URL Query (?theme=...&mode=...) ---- */
+      const params = new URLSearchParams(window.location.search);
+      const initTheme = params.get('theme');
+      const initMode = params.get('mode');
+
+      setTheme(initTheme || 'light');
+      renderTodoBadges(false);
+      renderChapter();
+      setActiveBot('xingli');
+
+      if (window.innerWidth <= 768) {
+        setSidebarCollapsed(true);
+        setCompanionMode(initMode && ['float', 'dock', 'pet'].includes(initMode) ? initMode : 'pet');
+      } else {
+        setSidebarCollapsed(false);
+        setCompanionMode(initMode && ['float', 'dock', 'pet'].includes(initMode) ? initMode : 'float');
+      }
+    })();
+  </script>
+</body>
+</html>
