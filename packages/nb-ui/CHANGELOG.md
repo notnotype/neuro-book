@@ -4,6 +4,32 @@
 
 ## [Unreleased]
 
+### 不兼容的改动
+
+- `reka-ui` 下限从 `^2.10.1` 提到 `^2.12.0`。带来三处行为变化：`Popover`、`AnchoredPopover`、`SuggestionMenu`、`Tooltip` 的内容改为异步挂载，页面上第一次打开时晚不止一拍（打开后要聚焦或量里面的元素，盯着模板 ref 出现，不要数 `nextTick`）；`Menubar` 用左右键换过组之后按 Esc，焦点回到换到的那一组的标题，不再回最初那组；关着的 `Select` 上按字母键会直接选中匹配的项（同原生下拉框），只读时仍不改值。
+- `Button`、`IconButton` 的 `primary`、`Button` 的 `danger` 禁用时换成次按钮的禁用样子，不再是淡掉的实色。用 `disabled` 表示“正在进行”的主按钮会变成灰底，改用 `loading`。
+
+### 新增
+
+- `Select`：选项值可以是空字符串（“不限”这类），选中后 `modelValue` 仍是 `""`；加 `variant="inline"`，嵌进别的字段外框里的小选择。
+- `Popover` 加 `title` 属性与 `header-extra`、`footer`、`footer-leading` 插槽，给任一个就分成头、身、脚三段。
+- `SuggestionMenu` 的项加 `description` 第二行说明与 `activeHint` 键帽，加 `item-label` 插槽。
+- `Button` 加 `kbd`（按钮末尾的按键提示）；`Kbd` 加 `tone="inherit"`。
+- `Badge`、`Chip` 加 `color`（任意 CSS 颜色的分类色），`TagInput` 加 `itemColors`；`Chip` 加 `shape="pill"`。
+- 新组件 `ObjectHeader`（编辑一个对象的窗口抬头，从 `FloatingWindow` 里拆出，可单独使用）与 `InlineNotice`（字段或一行操作旁的一句状态）。
+- 新增圆角令牌 `--radius-tag`。
+
+### 改动
+
+- `Chip`、`TagInput` 的项圆角改取 `--radius-tag`（跟着主题的控件圆角）。
+- `Chip` 根元素的类名从 `nb-chip` 改成 `nb-ui-chip`（变体与关闭图标同样改前缀）。按旧类名写样式覆盖或测试选择器的要跟着改。
+
+### 修复
+
+- `Popover` 里套 `DropdownMenu`：菜单还在离场时按 Esc，关掉的是气泡，不再被正在退场的菜单吃掉。
+- `Popover` 的小尖与面板连成一块，没有接缝。
+- 页面同时加载 nb-markdown 时，`Chip` 的内边距与圆角不再被它的 `.nb-chip` 盖掉。
+
 ## [0.5.0] - 2026-12-15
 
 ### 不兼容的改动
