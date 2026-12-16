@@ -22,6 +22,7 @@ specs:
   - docs/specs/plot/goals.md
   - docs/specs/plot/knowledge.md
   - docs/specs/plot/beats.md
+  - docs/specs/plot/beat-editor.md
   - docs/specs/plot/causal-net.md
   - docs/specs/plot/chapter-arrange.md
 adrs:

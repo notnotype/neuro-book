@@ -22,7 +22,7 @@ owners:
 ## 术语与参与者
 
 - **守卫**：挂在已定决策上的标注，由程序检查：地址守卫（某个地址在章的范围里不准取某些值）、读者守卫（某章之前读者对某个知识点不得到某个程度）。
-- **涉及本章的决策**：挂的对象与本章涉及的条目（[`canon.model`](../canon/model.md) 输出 20）相交、挂在本章上，或范围包含本章的决策。
+- **涉及本章的决策**：挂的对象与本章涉及的条目（[`canon.model`](../canon/model.md) 输出 20；planned：按在本章有讲述的拍算，同那一条）相交、挂在本章上，或范围包含本章的决策。
 - **章的写作指示快照**：某一章的写作指示在某个版本上的内容。
 
 ## 输入与前置条件
@@ -43,10 +43,10 @@ owners:
 | `nbook.plot.decision.overdue` | 到期没定 | `pending` | `objects`：[决策] |
 | `nbook.plot.decision.dangling` | 悬空 | `hint` | `objects`：[决策] |
 | `nbook.plot.instruction.povAbsent` | 视角人物不在场 | `hint` | `objects`：[视角人物]；`range`（那一章） |
-| `nbook.plot.instruction.flashbackMismatch` | 补叙的安放对不上 | `hint` | `range`（那一章） |
+| `nbook.plot.instruction.flashbackMismatch` | 补叙的安放对不上（planned：补叙的那一拍对不上） | `hint` | `range`（那一章） |
 | `nbook.plot.instruction.repeated` | 写作指示反复出现 | `hint` | `range`（第一章到最后一章） |
 
-**章的写作指示快照**（宿主给出；字段都可选）：`{chapter, version, readerChange, pov, povMode: "first" | "limited" | "omniscient", timeMode: "follow" | {parallel: 章} | {flashback: 安放}, tone, opening, ending, avoid: 文字的列表, other}`，分别是读完这一章读者该有什么变化、视角人物（条目引用）、视角方式、章的时间方式（承接、与某章同时、补叙某处安放的事）、语气、开场、结尾、不写的、其他。
+**章的写作指示快照**（宿主给出；字段都可选）：`{chapter, version, readerChange, pov, povMode: "first" | "limited" | "omniscient", timeMode: "follow" | {parallel: 章} | {flashback: 安放}, tone, opening, ending, avoid: 文字的列表, other}`，分别是读完这一章读者该有什么变化、视角人物（条目引用；planned：与剧情插件的视角对象是两样，不并进去，没写时简报的缺省见 [`plot.brief`](brief.md) 的“视角人物”）、视角方式、章的时间方式（承接、与某章同时、补叙某处安放的事；planned：`timeMode` 的补叙改为 `{flashback: 剧情变更 id}`，补叙某一拍之前的事）、语气、开场、结尾、不写的、其他。
 
 ## 输出与可观察行为
 
@@ -57,13 +57,13 @@ owners:
 5. **到期没定与悬空**：
    - `nbook.plot.decision.overdue`（级别 `pending`）：待定的决策 `due` 是第 N 章，活页夹里最新一章不早于第 N 章；
    - `nbook.plot.decision.dangling`（级别 `hint`）：已定的决策挂的对象全部是已删除的条目、已撤销的剧情变更、被取代或放弃的决策、不存在的对象或不在章序里的章。
-6. **开写前的视图。** 给出写第 N 章之前要作者看的：`due` 不晚于第 N 章的待定决策、涉及第 N 章的 `nbook.plot.goal.premiseChanged`（[`plot.goals`](goals.md)）与本章计划会触发的地址守卫违反（按计划模式）。拦不拦、作者选“照写”怎么记，由写作任务定。
+6. **开写前的视图。** 给出写第 N 章之前要作者看的：`due` 不晚于第 N 章的待定决策、涉及第 N 章的 `nbook.plot.goal.premiseChanged`（[`plot.goals`](goals.md)）与本章计划（planned：读作 [`plot.brief`](brief.md) 的本章计划里的拍）会触发的地址守卫违反（按计划模式）。拦不拦、作者选“照写”怎么记，由写作任务定。
 7. **涉及本章的决策。** 读取视图：第 N 章涉及的决策，已定的在前、按挂的对象排；每条带结论、理由（没给时“作者没说理由”）、约束与守卫。泄底、穿帮、违反写作指示的诊断，都附上挂在同一个知识点、条目或本章上的决策。
 8. **写作指示的检查**（级别 `hint`）：
-   - `nbook.plot.instruction.povAbsent`：指示的视角人物在本章没有任何一条剧情变更里在场（本章没有变更、或有没记参与者的变更时无从判断，不报）；
-   - `nbook.plot.instruction.flashbackMismatch`：时间方式是补叙某处安放，而安放在本章或在本章讲述的剧情变更不在那处安放附近（不在同一章、也不在前史里它的前后）；
+   - `nbook.plot.instruction.povAbsent`：指示的视角人物在本章没有任何一条剧情变更里在场（本章没有变更、或有没记参与者的变更时无从判断，不报）（planned：“本章的剧情变更”是在本章有正文或细纲讲述的拍）；
+   - `nbook.plot.instruction.flashbackMismatch`：时间方式是补叙某处安放，而安放在本章或在本章讲述的剧情变更不在那处安放附近（不在同一章、也不在前史里它的前后）；（planned：改为“时间方式是补叙某一拍 X，而本章的补叙讲述（[`canon.model`](../canon/model.md) 输出 43）所讲的拍里，没有一拍是 X、与 X 同属一场戏或与 X 同时；X 不存在或没有先后时也报”）
    - `nbook.plot.instruction.repeated`：同一句“不写的”或“其他”连续出现在 3 章以上的快照里，建议升成决策。
-9. **剧情线上的写作指示。** 挂在剧情线条目上的已定决策，对这条剧情线上有剧情变更的每一章都算“涉及本章的决策”。
+9. **剧情线上的写作指示。**（planned：删除；剧情线降为标签，剧情变更不再有 `lines`，挂在种类为“剧情线”的条目上的决策按“涉及本章的决策”的一般规则算）挂在剧情线条目上的已定决策，对这条剧情线上有剧情变更的每一章都算“涉及本章的决策”。
 10. **快照的版本。** 简报与窄问题记下它们用的写作指示快照的版本（[`plot.brief`](brief.md)）；快照变了以后，用旧版本做的检查结果随输入摘要过期，按过期处理（`nbook.plot.check.stale`，[`plot.checks`](checks.md)）。
 
 ## 状态与转换
@@ -90,7 +90,7 @@ owners:
 
 ## 验收与 Smoke
 
-1. **地址守卫。** 已定决策“第 30 章之前星瑕的身份不暴露”带地址守卫：`{at: 星瑕.身份.公开, notIn: [true], to: 第 30 章}`。第 18 章一条计划把它设成真：按计划模式的待处理里有一条违反，实际模式里没有；记账写成已写变更以后，实际模式里也有。
+1. **地址守卫。** 已定决策“第 30 章之前星瑕的身份不暴露”带地址守卫：`{at: 星瑕.身份.公开, notIn: [true], to: 第 30 章}`。第 18 章一条计划把它设成真：按计划模式的待处理里有一条违反，实际模式里没有；记账写成已写变更以后，实际模式里也有。（planned：“一条计划”读作第 18 章细纲讲到的、定了没记账的一拍，“记账写成已写变更”读作记账以后同一拍已记账）
 2. **读者守卫。** 已定决策带读者守卫：`{point: 管家是凶手, atMost: suspects, until: 第 20 章}`。第 12 章一处 `explicit` 揭示：违反，键指向那处讲述；改成 `hint` 后消失。
 3. **到期没定。** 待定决策“哥哥的秘密在哪一章揭开”到期第 15 章：活页夹到第 15 章时进待处理，开写第 15 章的视图里有它。
 4. **写作指示。** 第 6 章指示的视角人物是星瑾，本章的剧情变更里她都不在场：提示 `nbook.plot.instruction.povAbsent`。
