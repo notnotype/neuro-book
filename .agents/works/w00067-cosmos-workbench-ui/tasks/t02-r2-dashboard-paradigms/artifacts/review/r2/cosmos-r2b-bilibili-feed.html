@@ -2256,7 +2256,7 @@
      兼容 nbdev data-nbdev-embed 内嵌模式与初始状态
      ========================================================================== */
   if (window.self !== window.top || new URLSearchParams(location.search).has('embed')) {
-    document.documentElement.setAttribute('data-nbdev-embed', 'true');
+    document.documentElement.setAttribute('data-nbdev-embed', '');
   }
 
   /* ==========================================================================

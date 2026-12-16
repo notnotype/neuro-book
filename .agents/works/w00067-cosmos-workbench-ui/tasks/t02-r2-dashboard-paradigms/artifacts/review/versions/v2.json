@@ -1,0 +1,123 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t02-r2-dashboard-paradigms",
+    "artifactId": "review",
+    "version": 2,
+    "supersedes": 1,
+    "action": "publish",
+    "kind": "design",
+    "title": "Cosmos 第 2 轮主看板交互原型评审：4 种一屏总览高扩展范式（画内直接标注版）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "6804ef8fa6df99f0848ffc978b083afc7e5fe7f0a12d3caf083c6c709e81a6b5",
+    "files": [
+        "index.html",
+        "r2/cosmos-r2a-bento-stream.html",
+        "r2/cosmos-r2b-bilibili-feed.html",
+        "r2/cosmos-r2c-newspaper-desk.html",
+        "r2/cosmos-r2d-spatial-canvas.html"
+    ],
+    "questions": [
+        {
+            "id": "dashboard-paradigm",
+            "type": "single",
+            "label": "主页面（一屏总览信息流主看板）最喜欢哪种范式？",
+            "options": [
+                {
+                    "value": "r2a-bento",
+                    "label": "R2-A · Bento 磁贴总控 + 下挂社交推荐流"
+                },
+                {
+                    "value": "r2b-feed",
+                    "label": "R2-B · B 站 / 杂志式多态瀑布卡片流（万物皆卡片）"
+                },
+                {
+                    "value": "r2c-frontpage",
+                    "label": "R2-C · 纸墨晨报头版（头版简报 + 紧急电报 + 个人专栏）"
+                },
+                {
+                    "value": "r2d-canvas",
+                    "label": "R2-D · 方案 A 三栏演进（左信号流 + 中栏可重排动态模块画布）"
+                },
+                {
+                    "value": "mix",
+                    "label": "融合多种元素（在下方说明或直接用图钉标出）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "v1-scope",
+            "type": "single",
+            "label": "首个垂直闭环（v1）首发范围定到哪一步？",
+            "options": [
+                {
+                    "value": "v1-full-core",
+                    "label": "v1 打穿全链核心（两段开箱+QQ/RSS/RSSHub+推荐流+Watchdog邮件/QQ告警+背单词HTML板块；B站/TG放v1.1）"
+                },
+                {
+                    "value": "v1-intel-watchdog",
+                    "label": "v1 聚焦情报流 + Watchdog + QQ/邮件通知，开箱向导与背单词板块放 v1.1"
+                },
+                {
+                    "value": "v1-plus-bili-tg",
+                    "label": "v1 同步纳入 B 站 / Telegram 采集一起打通"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "v1-full-core"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "visual-tweaks",
+            "type": "text",
+            "label": "画面细节、想融合的元素或想增删的板块（也可直接用顶部图钉标在对应画面上）",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "ready-to-code",
+            "type": "single",
+            "label": "本轮选定后的下一步节奏？",
+            "options": [
+                {
+                    "value": "go-code",
+                    "label": "拍板方向，直接进入 Phase 1（packages/cosmos 后端底座）+ Phase 2（Vue 3 落地）"
+                },
+                {
+                    "value": "round-3",
+                    "label": "按我的融合想法和图钉批注，先出第 3 轮定稿原型再写代码"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "go-code"
+            ],
+            "origin": "markup",
+            "page": "index.html",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T15:40:31.784Z"
+}

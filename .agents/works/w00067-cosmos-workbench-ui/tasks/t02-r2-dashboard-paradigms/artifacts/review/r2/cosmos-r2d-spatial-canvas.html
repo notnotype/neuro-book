@@ -2518,7 +2518,7 @@ select:focus-visible {
 
   // 适配 nbdev 内嵌模式标记
   if (window !== window.top || new URLSearchParams(window.location.search).get("embed") === "1") {
-    document.documentElement.setAttribute("data-nbdev-embed", "true");
+    document.documentElement.setAttribute("data-nbdev-embed", "");
   }
 
   /* ========================================================================
