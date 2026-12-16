@@ -232,7 +232,10 @@ async function publish(service: WorldService, request: WriteRequest): Promise<Re
     return result.ids;
 }
 
-/** 每隔几章在刚写完的那章记一条读取位置的记录（`recordDelta`，开头与末尾轮着来）。 */
+/**
+ * 每隔几章在刚写完的那章记一条读取位置的记录（`recordDelta`，开头与末尾轮着来）。只在 `--first-told` 下做：落点由写入在两键之间现取，
+ * 默认形状的各章键是 `keysBetween` 预先全书生成的，章末现取的键会撞上下一章预生成的键（`order-taken`）。
+ */
 const READING_EVERY = 10;
 async function recordReading(opened: Awaited<ReturnType<typeof open>>, chapter: string, n: number): Promise<void> {
     const position: ReadPosition = {kind: "chapter", chapter, edge: (n / READING_EVERY) % 2 === 1 ? "start" : "end"};
@@ -284,7 +287,7 @@ for (let n = 1; n <= chapters; n += 1) {
         const extra = `tmp:x${String(++sequence)}`;
         await publish(first.service, {requestId: `scale-after-${String(sequence)}`, by: author, what: "edit", title: `第 ${String(n)} 章补一拍`, baseVersion: first.service.status().version, puts: [{ref: {kind: "change", id: extra}, after: {id: extra, booked: true, text: "补一笔", at: {after: previousChapterBeats[10]!}, told: [], involves: [hot[0]!], patches: [], status: "active", by: author}}]});
     }
-    if (n % READING_EVERY === 0) await recordReading(first, chapterIds[n - 1]!, n);
+    if (firstTold && n % READING_EVERY === 0) await recordReading(first, chapterIds[n - 1]!, n);
     if (n % DECISION_EVERY === 0) await decide(first, chapterIds[n - 1]!, n);
 }
 // 世界线：中间那章第 1 条已写变更为切口、第 5 条为触发处的回溯分叉，子线上记后半部分各章。
@@ -327,7 +330,7 @@ const version = first.service.status().version;
     }
     console.log(`形状：${Object.entries(shape).map(([name, count]) => `${name} ${String(count)}`).join("，")}`);
     const decisions = Math.floor(chapters / DECISION_EVERY);
-    const readings = Math.floor(chapters / READING_EVERY);
+    const readings = firstTold ? Math.floor(chapters / READING_EVERY) : 0;
     const expected = {拍: chapters * BEATS + decisions * DECISION_BEATS + readings, 读取位置的讲述: readings, 已记账: chapters * 15 + readings, 没记账: chapters * 5 + decisions * DECISION_BEATS, 正文讲述: chapters * 15, 细纲讲述: chapters * 5 + decisions * DECISION_BEATS, 核对点: chapters * 2, 决策: decisions};
     if (!fork) for (const [name, count] of Object.entries(expected)) if (shape[name as keyof typeof shape] !== count) throw new Error(`造的数据对不上：${name} 应为 ${String(count)}，实际 ${String(shape[name as keyof typeof shape])}`);
 }
