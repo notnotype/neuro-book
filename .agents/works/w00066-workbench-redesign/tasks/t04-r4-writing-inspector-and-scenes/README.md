@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t04-r4-writing-inspector-and-scenes
-status: active
+status: done
 updated: 2026-12-16
 ---
 
