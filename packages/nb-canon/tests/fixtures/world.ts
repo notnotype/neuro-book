@@ -148,7 +148,7 @@ export class WorldBuilder {
             this.checks.set(id, {...check, place: last === undefined ? {kind: "initial"} : {kind: "after", change: last.id}});
         }
         this.#placed.clear();
-        return {version: this.#version, entries: this.entries, changes: this.changes, checks: this.checks, decisions: new Map(), suggestions: new Map(), createdAt: this.createdAt};
+        return {version: this.#version, entries: this.entries, changes: this.changes, checks: this.checks, decisions: new Map(), suggestions: new Map(), records: new Map(), createdAt: this.createdAt};
     }
 
     inputs(): EngineInputs {

@@ -261,6 +261,7 @@ class Sim {
             checks: new Map(this.checks),
             decisions: new Map(),
             suggestions: new Map(),
+            records: new Map(),
             createdAt: new Map(this.createdAt),
         };
         const declarations: ComponentDeclaration[] = [PANEL, {...PERSON, version: this.personVersion}, KNOWING];

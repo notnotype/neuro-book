@@ -12,6 +12,8 @@ import {validateStatements, type Statement} from "@notnotype/nb-time";
 
 import {EMPTY_DIAGNOSTIC_REGISTRY, stableKeyProblem, type DiagnosticRegistry} from "../components/diagnostics-registry";
 import {EMPTY_MARK_REGISTRY, markProblem, type MarkRegistry} from "../components/marks";
+import {EMPTY_RECORD_REGISTRY, type RecordRegistry} from "../components/records";
+import {recordProblems} from "./records";
 import {effectiveFields, fieldShapeProblem, type ComponentRegistry, type ComponentType} from "../components/registry";
 import {namespaceFields, type ChangeResult} from "../model/apply";
 import {valueProblem} from "../components/values";
@@ -40,6 +42,7 @@ import {
     type ObjectRef,
     type Op,
     type Patch,
+    type PluginRecord,
     type Point,
     type FieldDeclaration,
     type InstanceFieldDeclaration,
@@ -87,6 +90,8 @@ export interface WorldOptions {
     readonly registry: ComponentRegistry;
     /** 标注种类的登记（components.md 输出 17）；没给时是空的登记：没有插件登记标注种类。 */
     readonly marks?: MarkRegistry;
+    /** 插件记录种类的登记（components.md 输出 26）；没给时是空的登记：没有插件登记记录种类。 */
+    readonly records?: RecordRegistry;
     /** 诊断的登记（model.md 输入的“诊断的登记”）；没给时是空的登记。 */
     readonly diagnostics?: DiagnosticRegistry;
     /** 登记的标签（tags.md 输出 4）：写入检查、渲染、换条目 id 都用这一张；没给时只认内置标签。 */
@@ -165,8 +170,8 @@ export type WriteResult =
     | {readonly ok: false; readonly failure: WriteFailure};
 
 const TEMP = "tmp:";
-const KIND_OF_PREFIX: Readonly<Record<ObjectKind, string>> = {entry: ID_PREFIX.entry, change: ID_PREFIX.change, check: ID_PREFIX.check, decision: ID_PREFIX.decision, suggestion: ID_PREFIX.suggestion};
-const TABLE = {entry: "entries", change: "changes", check: "checks", decision: "decisions", suggestion: "suggestions"} as const;
+const KIND_OF_PREFIX: Readonly<Record<ObjectKind, string>> = {entry: ID_PREFIX.entry, change: ID_PREFIX.change, check: ID_PREFIX.check, decision: ID_PREFIX.decision, suggestion: ID_PREFIX.suggestion, record: ID_PREFIX.record};
+const TABLE = {entry: "entries", change: "changes", check: "checks", decision: "decisions", suggestion: "suggestions", record: "records"} as const;
 
 interface Indexes {
     readonly requests: ReadonlyMap<string, {readonly revision: Revision}>;
@@ -184,6 +189,7 @@ type Tables = {
     checks: Map<string, Check>;
     decisions: Map<string, WorldData["decisions"] extends ReadonlyMap<string, infer V> ? V : never>;
     suggestions: Map<string, WorldData["suggestions"] extends ReadonlyMap<string, infer V> ? V : never>;
+    records: Map<string, PluginRecord>;
 };
 
 const refKey = (ref: ObjectRef) => `${ref.kind}:${ref.id}`;
@@ -210,7 +216,7 @@ export class World {
 
     /** 重放日志里的修订（已由存储层校验过形状与版本连续）。不做写入时的校验：日志里的就是事实。 */
     static replay(revisions: readonly Revision[], options: WorldOptions): World {
-        const tables: Tables = {entries: new Map(), changes: new Map(), checks: new Map(), decisions: new Map(), suggestions: new Map()};
+        const tables: Tables = {entries: new Map(), changes: new Map(), checks: new Map(), decisions: new Map(), suggestions: new Map(), records: new Map()};
         const createdAt = new Map<string, number>();
         const requests = new Map<string, {revision: Revision}>();
         const touched = new Map<string, number>();
@@ -540,7 +546,7 @@ export class World {
         // 临时 id 只在引用位置上换（components.md 输出 18）；补丁的值是不是引用要看它指到的条目的字段声明，同一请求里
         // 新建的条目按请求里写的临时 id 找。
         const requestEntries = new Map(input.puts.filter((put) => put.ref.kind === "entry" && put.after !== null && typeof put.after === "object").map((put) => [put.ref.id, put.after as Entry]));
-        let request = replaceRequestTempIds(input, ids, {registry: this.options.registry, marks: this.options.marks ?? EMPTY_MARK_REGISTRY, tags: this.options.tags ?? null, entry: (id) => requestEntries.get(id) ?? this.data.entries.get(id)}, newText);
+        let request = replaceRequestTempIds(input, ids, {registry: this.options.registry, marks: this.options.marks ?? EMPTY_MARK_REGISTRY, records: this.options.records ?? EMPTY_RECORD_REGISTRY, tags: this.options.tags ?? null, entry: (id) => requestEntries.get(id) ?? this.data.entries.get(id)}, newText);
 
         const problems: Problem[] = [];
         const conflicts: ConflictDetail[] = [];
@@ -553,7 +559,7 @@ export class World {
             const isNew = Object.values(ids).includes(put.ref.id);
             // 补偿修订会按原来的 id 建回被还原删掉的对象（id 不复用，所以不会撞）。
             if (!isNew && existing === undefined && !compensation) problems.push({code: "not-found", ref: put.ref, message: "object does not exist; new objects need a tmp: id"});
-            if (!compensation && put.after === null && (put.ref.kind === "entry" || put.ref.kind === "change" || put.ref.kind === "decision")) return {ok: false, failure: {code: "not-deletable", ref: put.ref}};
+            if (!compensation && put.after === null && (put.ref.kind === "entry" || put.ref.kind === "change" || put.ref.kind === "decision" || put.ref.kind === "record")) return {ok: false, failure: {code: "not-deletable", ref: put.ref}};
             if (!compensation && put.after !== null) {
                 const known = new Set(tellingsOf(put.ref.kind, existing).map((telling) => telling.id));
                 for (const telling of tellingsOf(put.ref.kind, put.after)) {
@@ -790,7 +796,7 @@ export class World {
         if (!compensation) problems.push(...lineRuleProblems(data, this.options.order, lineChanged));
         if (!compensation) problems.push(...forkProblems({before: this.data, after: data, order: this.options.order, registry: this.options.registry, calendar: (this.options.time ?? DEFAULT_TIME).calendar, changed: lineChanged.changes, issuedLines: new Set(Object.values(ids).filter((id) => id.startsWith(ID_PREFIX.line))), slotAfter: slotOn}));
         const refs = writtenReferences(this, data, ops);
-        if (!compensation) problems.push(...markProblems(this, data, ops), ...referenceProblems(data, this.options.order, refs));
+        if (!compensation) problems.push(...markProblems(this, data, ops), ...recordProblems(this.options.records, this.data, data, ops), ...referenceProblems(data, this.options.order, refs));
         if (decisions !== null) problems.push(...decisionProblems(this, data, request, decisions.classified));
         if (!compensation) {
             const touched = [...new Set([...changed.changes, ...requestChanges])];
@@ -1207,6 +1213,8 @@ function cloneAllocator(source: IdAllocator, extra: readonly Revision[]): IdAllo
  */
 function observeIds(allocator: IdAllocator, op: Exclude<Op, {kind: "chapters"}>): void {
     allocator.observe(op.ref.id);
+    // 插件记录的载荷是插件自己的数据，里面叫 `id`、`line` 的键不是程序发的号。
+    if (op.ref.kind === "record") return;
     const walk = (value: unknown): void => {
         if (Array.isArray(value)) for (const item of value) walk(item);
         else if (value !== null && typeof value === "object") {
@@ -1235,11 +1243,12 @@ function thaw(data: WorldData): Tables {
         checks: new Map(data.checks),
         decisions: new Map(data.decisions),
         suggestions: new Map(data.suggestions),
+        records: new Map(data.records),
     };
 }
 
 function freeze(tables: Tables, createdAt: Map<string, number>, version: number): WorldData {
-    return {version, entries: tables.entries, changes: tables.changes, checks: tables.checks, decisions: tables.decisions, suggestions: tables.suggestions, createdAt};
+    return {version, entries: tables.entries, changes: tables.changes, checks: tables.checks, decisions: tables.decisions, suggestions: tables.suggestions, records: tables.records, createdAt};
 }
 
 function applyOp(tables: Tables, op: Exclude<Op, {kind: "chapters"}>, createdAt: Map<string, number>, version: number): void {
@@ -1255,7 +1264,7 @@ function applyOp(tables: Tables, op: Exclude<Op, {kind: "chapters"}>, createdAt:
 /** 这次修订新写或改过的引用（revisions.md 的“存下来的修订”里的 `refs`），连同它所在的对象。 */
 function writtenReferences(before: World, data: WorldData, ops: readonly Op[]): {readonly ref: ObjectRef; readonly reference: ReturnType<typeof referencesOf>[number]}[] {
     const marks = before.options.marks ?? EMPTY_MARK_REGISTRY;
-    const contextOf = (world: WorldData): ReferenceContext => ({registry: before.options.registry, marks, tags: before.options.tags ?? null, entry: (id) => world.entries.get(id)});
+    const contextOf = (world: WorldData): ReferenceContext => ({registry: before.options.registry, marks, records: before.options.records ?? EMPTY_RECORD_REGISTRY, tags: before.options.tags ?? null, entry: (id) => world.entries.get(id)});
     const old = contextOf(before.data);
     const now = contextOf(data);
     const found: {ref: ObjectRef; reference: ReturnType<typeof referencesOf>[number]}[] = [];
@@ -1304,6 +1313,7 @@ function referenceProblems(data: WorldData, order: ChapterOrder, refs: ReturnTyp
         change: (id: string) => data.changes.has(id),
         decision: (id: string) => data.decisions.has(id),
         check: (id: string) => data.checks.has(id),
+        record: (id: string) => data.records.get(id),
         // 至少在按计划模式下存在，且建得出来：不可建的线上不收记录（worldlines 状态表）。
         line: (id: string) => lines.exists(id, "planned") && (id === MAIN_LINE || lines.lines.get(id)?.unbuildable === null),
     };

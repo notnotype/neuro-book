@@ -7,6 +7,7 @@
  */
 
 import {EMPTY_MARK_REGISTRY, markStatus} from "../components/marks";
+import {EMPTY_RECORD_REGISTRY, recordStatus} from "../components/records";
 import {changeRank, compareRanks, type ChapterOrder, type Rank} from "../core/position";
 import type {ObjectRef, Telling} from "../core/schema";
 import {stableStringify} from "../core/stable-json";
@@ -27,6 +28,8 @@ export type CanonHint =
     | {readonly code: "duplicate-quote"; readonly telling: string; readonly owner: ObjectRef; readonly count: number}
     | {readonly code: "mark-kind-unknown" | "mark-version-unsupported"; readonly owner: ObjectRef; readonly path: string; readonly kind: string}
     | {readonly code: "component-unknown" | "component-version-unsupported"; readonly entry: string; readonly namespace: string}
+    /** 插件记录的种类没有登记、或版本与登记的不同；记录只读（model.md 输出 47）。 */
+    | {readonly code: "record-kind-unknown" | "record-version-unsupported"; readonly record: string; readonly kind: string}
     | {readonly code: "diagnostic-duplicate-key"; readonly diagnostic: string; readonly key: string}
     /** 活页夹的一段讲计划线（输出 12）、或讲已结束的线而这一章晚于它的 `endAt` 所在章（输出 16）。 */
     | {readonly code: "binder-line-planned" | "binder-line-ended"; readonly chapter: string; readonly from: number; readonly line: string}
@@ -230,6 +233,11 @@ export function canonHints(world: World, locator: TellingLocator): Sortable[] {
                 }
             }
         }
+    }
+    const records = world.options.records ?? EMPTY_RECORD_REGISTRY;
+    for (const record of world.data.records.values()) {
+        const code = recordStatus(records, record);
+        if (code !== null) found.push({position: null, kindOrder: HINT_GROUP_ORDER.mark, sortId: record.id, item: {kind: "hint", hint: {code, record: record.id, kind: record.kind}}});
     }
     for (const entry of world.data.entries.values()) {
         if (entry.deleted === true) continue;

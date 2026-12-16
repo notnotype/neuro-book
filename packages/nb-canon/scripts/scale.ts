@@ -9,6 +9,9 @@
  * 第 4 片起每 10 章有一条读取位置的记录（model 输出 43 的读取位置的讲述，`edge` 一半 `start`、一半 `end`）：直接造进引擎，先后键紧贴
  * 那一章开头或末尾的拍，章里第几为 1（开头）与 22（末尾），本章的拍从 2 起排。
  *
+ * 第 5 片起每章一条插件记录（测试种类），被那章第 2 拍的正文讲述的标注引用（`records` 表与标注直接造进引擎；记录的校验、引用与依赖走的是
+ * 发布路径，由应用的规模脚本量，这里只让数据带上这个形状）。
+ *
  * 第 2 片起另量先后键的长度（revisions.md 输出 26、27、场景 14，见文件末尾）：经 `World` 发布 2 万拍的三种写法，打印最长的键与重键的次数、条数。
  *
  * 用法（本包目录）：bun scripts/scale.ts [章数=1000]
@@ -17,7 +20,7 @@
 
 import {createHash} from "node:crypto";
 
-import {buildRegistry, ChapterOrder, chapterEnd, chapterStart, type Check, type Entry, type ReadPosition, type StoryChange, type StoryChangeDraft, type WriteRequest} from "../src/index";
+import {buildRegistry, ChapterOrder, chapterEnd, chapterStart, type Check, type Entry, type PluginRecord, type ReadPosition, type StoryChange, type StoryChangeDraft, type WriteRequest} from "../src/index";
 import {World} from "../src/world/world";
 import {createIncrementalEngine} from "../src/engine/incremental";
 import {keysBetween} from "../src/order/keys";
@@ -46,6 +49,7 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
     const entries = new Map<string, Entry>();
     const changes = new Map<string, StoryChange>();
     const checks = new Map<string, Check>();
+    const records = new Map<string, PluginRecord>();
     const createdAt = new Map<string, number>();
     let version = 0;
     let entrySeq = 0;
@@ -77,6 +81,8 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
         const chapter = `ch${String(n)}`;
         version += 1;
         if (n % 2 === 0) newEntry(n);
+        records.set(`p${String(n)}`, {id: `p${String(n)}`, kind: "test.scale.note", version: 1, data: {chapter, text: `第 ${String(n)} 章的笔记`}});
+        createdAt.set(`p${String(n)}`, version);
         for (let i = 0; i < BEATS; i += 1) {
             const id = `c${String(++changeSeq)}`;
             const booked = i % 4 !== 0;
@@ -84,7 +90,7 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
             const to = hot[(i + 1) % 5]!;
             const amount = 100 + i;
             // 没记账的拍只有细纲讲述；已记账的有正文讲述。
-            const told = [{id: `t${id}`, source: booked ? "chapter" as const : "outline" as const, chapter, order: i + 2, ...(booked ? {quote: "原句"} : {anchor: "细纲"})}];
+            const told = [{id: `t${id}`, source: booked ? "chapter" as const : "outline" as const, chapter, order: i + 2, ...(booked ? {quote: "原句"} : {anchor: "细纲"}), ...(i === 1 ? {marks: [{kind: "test.scale.cite", version: 1, note: `p${String(n)}`}]} : {})}];
             changes.set(id, {
                 id, text: booked ? "情节" : "计划", ...(booked ? {booked: true as const} : {}), at: keys[(n - 1) * BEATS + i]!, told, involves: [from, to],
                 patches: [
@@ -112,7 +118,7 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
             createdAt.set(id, version);
         }
     }
-    const world: WorldData = {version, entries, changes, checks, decisions: new Map(), suggestions: new Map(), createdAt};
+    const world: WorldData = {version, entries, changes, checks, decisions: new Map(), suggestions: new Map(), records, createdAt};
     return {inputs: {world, order: new ChapterOrder(chapterIds), registry: buildRegistry([PANEL, PERSON]), reductions: () => undefined}, hot, chapterIds};
 }
 
@@ -136,11 +142,12 @@ const shape = {
     细纲讲述: all.flatMap((change) => change.told).filter((telling) => telling.source === "outline").length,
     读取位置的讲述: all.flatMap((change) => change.told).filter((telling) => telling.edge !== undefined).length,
     核对点: inputs.world.checks.size,
+    插件记录: inputs.world.records.size,
     全书最长的键: Math.max(...all.map((change) => change.at!.length)),
 };
 console.log(`形状：${Object.entries(shape).map(([name, count]) => `${name} ${String(count)}`).join("，")}`);
 const readings = Math.floor(chapters / READING_EVERY);
-const expectedShape = {拍: chapters * BEATS + readings, 已记账: chapters * BOOKED + readings, 没记账: chapters * (BEATS - BOOKED), 正文讲述: chapters * BOOKED, 细纲讲述: chapters * (BEATS - BOOKED), 读取位置的讲述: readings, 核对点: chapters * 2};
+const expectedShape = {拍: chapters * BEATS + readings, 已记账: chapters * BOOKED + readings, 没记账: chapters * (BEATS - BOOKED), 正文讲述: chapters * BOOKED, 细纲讲述: chapters * (BEATS - BOOKED), 读取位置的讲述: readings, 核对点: chapters * 2, 插件记录: chapters};
 for (const [name, count] of Object.entries(expectedShape)) {
     if (shape[name as keyof typeof shape] !== count) throw new Error(`造的数据对不上：${name} 应为 ${String(count)}，实际 ${String(shape[name as keyof typeof shape])}`);
 }

@@ -350,7 +350,20 @@ export const SuggestionSchema = Type.Object({
     status: Type.Union([Type.Literal("open"), Type.Literal("applied"), Type.Literal("declined")]),
 });
 
-export const ObjectKindSchema = Type.Union([Type.Literal("entry"), Type.Literal("change"), Type.Literal("check"), Type.Literal("decision"), Type.Literal("suggestion")]);
+/**
+ * 插件记录（model.md 输出 47）：插件登记种类的一条通用对象，内核存、校验、记改动，不解释载荷的意思。`kind` 与 `version` 是登记的
+ * 种类 id 与写入时登记的版本，`data` 按登记的 schema 校验（写入时查，这里只管形状）。`deleted` 是墓碑；`mergedInto` 只和墓碑同用。
+ */
+export const RecordSchema = Type.Object({
+    id: Id,
+    kind: Id,
+    version: Type.Integer({minimum: 1}),
+    data: Type.Unknown(),
+    deleted: Type.Optional(Type.Literal(true)),
+    mergedInto: Type.Optional(Id),
+});
+
+export const ObjectKindSchema = Type.Union([Type.Literal("entry"), Type.Literal("change"), Type.Literal("check"), Type.Literal("decision"), Type.Literal("suggestion"), Type.Literal("record")]);
 
 export const ObjectRefSchema = Type.Object({kind: ObjectKindSchema, id: Id});
 
@@ -429,7 +442,7 @@ export const RevisionSchema = Type.Object({
      * 这次修订新写或改过的引用（revisions.md 的“存下来的修订”）：发布时按当时的登记算好；依赖与改动记录按条目筛只读它，
      * 插件停用以后结果也不变。
      */
-    refs: Type.Optional(Type.Array(Type.Object({path: Text, target: Type.Object({kind: Type.Union([Type.Literal("entry"), Type.Literal("change"), Type.Literal("line"), Type.Literal("decision"), Type.Literal("check")]), id: Id})}))),
+    refs: Type.Optional(Type.Array(Type.Object({path: Text, target: Type.Object({kind: Type.Union([Type.Literal("entry"), Type.Literal("change"), Type.Literal("line"), Type.Literal("decision"), Type.Literal("check"), Type.Literal("record")]), id: Id})}))),
 });
 
 export const ReadSchema = Type.Object({at: AddressSchema, position: ReadPositionSchema, value: Type.Unknown(), origin: Type.Unknown()});
@@ -548,6 +561,8 @@ export type Check = Static<typeof CheckSchema>;
 export type About = Static<typeof AboutSchema>;
 export type Decision = Static<typeof DecisionSchema>;
 export type Suggestion = Static<typeof SuggestionSchema>;
+/** 插件记录；不叫 `Record`，免得盖住 TypeScript 自带的 `Record<K, V>`。 */
+export type PluginRecord = Static<typeof RecordSchema>;
 export type ObjectKind = Static<typeof ObjectKindSchema>;
 export type ObjectRef = Static<typeof ObjectRefSchema>;
 export type Op = Static<typeof OpSchema>;
@@ -556,7 +571,7 @@ export type Revision = Static<typeof RevisionSchema>;
 export type WriteRequest = Static<typeof WriteRequestSchema>;
 
 /** 每种对象的 schema，按 `ObjectRef.kind` 取。 */
-export const OBJECT_SCHEMAS = {entry: EntrySchema, change: StoryChangeSchema, check: CheckSchema, decision: DecisionSchema, suggestion: SuggestionSchema} as const;
+export const OBJECT_SCHEMAS = {entry: EntrySchema, change: StoryChangeSchema, check: CheckSchema, decision: DecisionSchema, suggestion: SuggestionSchema, record: RecordSchema} as const;
 
 export interface SchemaProblem {
     readonly path: string;

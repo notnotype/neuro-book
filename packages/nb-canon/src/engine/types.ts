@@ -6,7 +6,7 @@
 import type {ComponentRegistry} from "../components/registry";
 import type {ChapterOrder, Rank} from "../core/position";
 import type {TellingClass} from "../order/main-order";
-import type {Address, Block, Check, Entry, ObjectRef, Decision, Point, ReadPosition, StoryChange, Suggestion} from "../core/schema";
+import type {Address, Block, Check, Entry, ObjectRef, Decision, Point, ReadPosition, PluginRecord, StoryChange, Suggestion} from "../core/schema";
 
 /** 引擎认的位置：读取位置（按讲述主序换算），或已经换算好的先后上的点（`resolve` 的结果，`core/position.ts` 的 `Rank`）。 */
 export type At = ReadPosition | Rank;
@@ -22,6 +22,8 @@ export interface WorldData {
     readonly checks: ReadonlyMap<string, Check>;
     readonly decisions: ReadonlyMap<string, Decision>;
     readonly suggestions: ReadonlyMap<string, Suggestion>;
+    /** 插件记录（model.md 输出 47）：引擎不读，只随世界一起存。 */
+    readonly records: ReadonlyMap<string, PluginRecord>;
     readonly createdAt: ReadonlyMap<string, number>;
     /**
      * 线层合成的“带过去的值”事件（canon/worldlines.md 输出 6）：事件 id 到它挂靠的切口变更 id。它们的位置是切口之后（侧 +2），

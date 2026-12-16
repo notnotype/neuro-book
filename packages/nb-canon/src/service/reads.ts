@@ -7,6 +7,7 @@
  */
 
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry, type MarkType} from "../components/marks";
+import {EMPTY_RECORD_REGISTRY} from "../components/records";
 import {EMPTY_TAG_REGISTRY} from "../grammar/registry";
 import {effectiveFields} from "../components/registry";
 import {parsePath} from "../core/address";
@@ -15,7 +16,7 @@ import {DEFAULT_TIME} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {compareIds} from "../core/ids";
 import {changeRank, compareRanks, defaultPosition, type ChapterOrder, type Rank} from "../core/position";
-import type {BinderNode, Check, Address, Decision, Entry, FieldDeclaration, ObjectRef, Point, ReadPosition, StoryChange, Telling} from "../core/schema";
+import type {BinderNode, Check, Address, Decision, Entry, FieldDeclaration, ObjectRef, Point, PluginRecord, ReadPosition, StoryChange, Telling} from "../core/schema";
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import type {ChangeOutcome, EntryView, EventKey, Mode, OriginsPage, OriginStep, PositionFailure, WorldData} from "../engine/types";
 import {renderEntryForAgent, renderEntryPlain, type PlainOptions} from "../render/entry";
@@ -153,6 +154,8 @@ export interface CanonReadView {
     tellings(filter?: TellingFilter): readonly TellingItem[];
     presence(person: string, filter?: PresenceFilter): {readonly changes: readonly StoryChange[]; readonly uncast: number} | PositionFailure | "line-not-found";
     decisions(filter?: DecisionFilter): readonly Decision[];
+    /** 一个种类的插件记录，按 id 的数值排；`includeDeleted` 不写时不含墓碑（model.md 输出 47）。种类不在或版本不对的记录照给，登记的状态用 `recordStatus` 查。 */
+    records(kind: string, includeDeleted?: boolean): readonly PluginRecord[];
     /** 某一章涉及的条目（model.md 输出 20）。 */
     chapterEntries(chapter: string, mode?: Mode): readonly string[];
     /** 这一章活页夹分的段（没有分段时只有章开头那条线一段）：读者读到的正文按段落号落在哪条线上（canon.worldlines 输出 12、13）。 */
@@ -243,6 +246,7 @@ export function createReadView(world: World, locator: TellingLocator, stamp: Rea
         tellings: (filter = {}) => deepFreeze(listTellings(world, locator, {line, ...filter}).filter((item) => tellingInLine(world, line, item))),
         presence: (person, filter = {}) => listPresence(world, person, filter, undefined, line),
         decisions: (filter = {}) => listDecisions(world, filter),
+        records: (kind, includeDeleted = false) => listRecords(world.data, kind, includeDeleted),
         chapterEntries: (chapter, mode = "actual") => deepFreeze(lineView().engine.chapterEntries(chapter, mode)),
         chapterLines: (chapter) => {
             const segments = world.options.chapterLines?.get(chapter);
@@ -358,6 +362,7 @@ function declarationsInput(world: World) {
             // 没存版式的模块按类型此刻的默认版式画：默认版式变了，同一份世界的读取结果跟着变（t08）。
             layouts: world.options.registry.layouts.map(([id, layout]) => [id, digest(layout)]),
             marks: (world.options.marks ?? EMPTY_MARK_REGISTRY).versions.map(([id, version]) => [id, version]),
+            records: (world.options.records ?? EMPTY_RECORD_REGISTRY).versions.map(([id, version]) => [id, version]),
             diagnostics: [...(world.options.diagnostics?.versions ?? [])].map(([id, version]) => [id, version]),
         },
         // 历法与词表按内容取摘要：作者改了历法没加版本号，缓存与游标照样作废。没给时用内置的那一份。
@@ -366,6 +371,11 @@ function declarationsInput(world: World) {
         // 登记的标签没有版本号，按登记表的摘要（tags.md 输出 4，含属性的先后）再取一次摘要，免得整份声明进每一次读取的摘要输入。
         tags: digest((world.options.tags ?? EMPTY_TAG_REGISTRY).digest),
     };
+}
+
+/** 一个种类的插件记录，按 id 的数值排（project.md 方法表 `records`）。 */
+export function listRecords(data: Pick<WorldData, "records">, kind: string, includeDeleted: boolean): PluginRecord[] {
+    return [...data.records.values()].filter((record) => record.kind === kind && (includeDeleted || record.deleted !== true)).sort((a, b) => compareIds(a.id, b.id));
 }
 
 /**

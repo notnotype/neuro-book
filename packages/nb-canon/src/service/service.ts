@@ -14,13 +14,14 @@ import {GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarP
 
 import {EMPTY_DIAGNOSTIC_REGISTRY, type DiagnosticRegistry} from "../components/diagnostics-registry";
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry} from "../components/marks";
+import {EMPTY_RECORD_REGISTRY, recordStatus, type RecordRegistry} from "../components/records";
 import {effectiveFields, type ComponentRegistry, type ComponentType} from "../components/registry";
 import {EMPTY_TAG_REGISTRY, type RegisteredTag, type TagRegistry, type TagRegistryDiagnostic} from "../grammar/registry";
 import {deepFreeze} from "../core/freeze";
 import {compareIds} from "../core/ids";
 import {ChapterOrder, compareRanks, defaultPosition} from "../core/position";
 import {parsePath} from "../core/address";
-import type {Address, Authorization, AuthorSource, BinderNode, Decision, Entry, FieldDeclaration, ObjectRef, ReadPosition, Revision, StoryChange, Telling, WriteRequest} from "../core/schema";
+import type {Address, Authorization, AuthorSource, BinderNode, Decision, Entry, FieldDeclaration, ObjectRef, PluginRecord, ReadPosition, Revision, StoryChange, Telling, WriteRequest} from "../core/schema";
 import {canonicalJson, stableStringify} from "../core/stable-json";
 import {fieldOf} from "../engine/reference";
 import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PositionFailure, ReductionInput, TouchedBy} from "../engine/types";
@@ -42,7 +43,7 @@ import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {timeState, type TimeState} from "../time/state";
 import type {LineView} from "../lines/set";
 import {lineTable, MAIN_LINE} from "../lines/table";
-import {changeItem, createReadView, cursorPaging, lineSummaries, originsPageOn, pageOf, readStampOf, type CanonReadView, type ReadStamp, listChanges, listDecisions, listPresence, listTellings, tellingInLine, type ChangeFilter, type DecisionFilter, type PresenceFilter, type TellingFilter} from "./reads";
+import {changeItem, createReadView, cursorPaging, lineSummaries, originsPageOn, pageOf, readStampOf, type CanonReadView, type ReadStamp, listChanges, listDecisions, listPresence, listRecords, listTellings, tellingInLine, type ChangeFilter, type DecisionFilter, type PresenceFilter, type TellingFilter} from "./reads";
 import type {NeededAuthorization, RevertRequest} from "../world/authorization";
 import {decisionView} from "../world/decisions";
 import {World, type ChapterLine, type RevertMeta, type WriteResult} from "../world/world";
@@ -79,7 +80,7 @@ export type ServiceEvent =
     /** 宿主通知某一章（`null` 是全部）的正文变了，正文快照随之更新，版本不变（project.md 输出 25）。 */
     | {readonly kind: "textChanged"; readonly chapter: string | null}
     /** 章表、登记的 Component 类型、插件诊断的登记、标注种类或登记的标签变了，而世界版本没有前进（project.md 输出 34、tags.md 输出 4）。 */
-    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "tags"};
+    | {readonly kind: "inputChanged"; readonly what: "chapters" | "components" | "diagnostics" | "marks" | "records" | "tags"};
 
 /** 诊断声明的完整内容（按 id 排，含所属插件、版本、级别、显示名、键与输入），比较登记前后是否变了用。 */
 function diagnosticDeclarations(registry: DiagnosticRegistry | undefined): string {
@@ -90,6 +91,12 @@ function diagnosticDeclarations(registry: DiagnosticRegistry | undefined): strin
 /** 可用标注种类（按 id 排：版本、显示名、挂在哪、引用；载荷的校验是函数，比不了），比较登记前后是否变了用。 */
 function markTypes(registry: MarkRegistry | undefined): string {
     const current = registry ?? EMPTY_MARK_REGISTRY;
+    return stableStringify(current.versions.map(([id]) => current.byKind(id)));
+}
+
+/** 可用的插件记录种类（同 `markTypes`）。 */
+function recordTypes(registry: RecordRegistry | undefined): string {
+    const current = registry ?? EMPTY_RECORD_REGISTRY;
     return stableStringify(current.versions.map(([id]) => current.byKind(id)));
 }
 
@@ -174,6 +181,9 @@ function tellingsById(world: World): Map<string, Telling> {
     for (const entry of world.data.entries.values()) for (const tellings of Object.values(entry.retold ?? {})) for (const telling of tellings) found.set(telling.id, telling);
     return found;
 }
+
+/** 一条插件记录现在只读的原因（model.md 输出 47）。 */
+export type RecordDiagnostic = "record-kind-unknown" | "record-version-unsupported";
 
 /** 对象上一条只读的标注（model.md 输出 28）：在对象里的位置、种类与原因。 */
 export interface MarkHint {
@@ -324,7 +334,7 @@ export class WorldService {
      * 打开世界（输出 4）；章序与登记的类型由宿主给。打开后章序与记下的不同就发布章序调整（输出 9）。宿主读不出活页夹清单
      * 时给 `invalid`：按日志里最近一次记下的章序计算，不发布章序调整，写诊断（输出 23）。
      */
-    static async open(ports: ServicePorts, initial: {readonly chapters: readonly string[] | "invalid"; readonly chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>; readonly chapterTitles?: ReadonlyMap<string, string>; readonly groups?: readonly BinderNode[]; readonly registry: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<WorldService | {readonly code: "world-locked"}> {
+    static async open(ports: ServicePorts, initial: {readonly chapters: readonly string[] | "invalid"; readonly chapterLines?: ReadonlyMap<string, readonly ChapterLine[]>; readonly chapterTitles?: ReadonlyMap<string, string>; readonly groups?: readonly BinderNode[]; readonly registry: ComponentRegistry; readonly marks?: MarkRegistry; readonly records?: RecordRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<WorldService | {readonly code: "world-locked"}> {
         const started = performance.now();
         const opened = await openLog(ports.files, ports.logDir, {lock: ports.lock, sideDir: ports.sideDir, now: ports.now});
         if ("code" in opened) return opened;
@@ -339,6 +349,7 @@ export class WorldService {
             order: new ChapterOrder(chapters),
             registry: initial.registry,
             ...(initial.marks === undefined ? {} : {marks: initial.marks}),
+            ...(initial.records === undefined ? {} : {records: initial.records}),
             ...(initial.diagnostics === undefined ? {} : {diagnostics: initial.diagnostics}),
             ...(initial.tags === undefined ? {} : {tags: initial.tags}),
             reductions: (input: ReductionInput) => service.#lookup(input),
@@ -384,7 +395,7 @@ export class WorldService {
             state: this.#state,
             ...(this.#readOnlyReason === null ? {} : {reason: this.#readOnlyReason}),
             exclusive: this.#lease === null ? null : {label: this.#lease.label, since: this.#lease.since},
-            diagnostics: [...this.diagnostics, ...this.#timeDiagnostics, ...this.#binderLineDiagnostics(), ...this.#world.options.registry.diagnostics, ...(this.#world.options.marks ?? EMPTY_MARK_REGISTRY).diagnostics, ...(this.#world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY).diagnostics, ...(this.#world.options.tags ?? EMPTY_TAG_REGISTRY).diagnostics],
+            diagnostics: [...this.diagnostics, ...this.#timeDiagnostics, ...this.#binderLineDiagnostics(), ...this.#world.options.registry.diagnostics, ...(this.#world.options.marks ?? EMPTY_MARK_REGISTRY).diagnostics, ...(this.#world.options.records ?? EMPTY_RECORD_REGISTRY).diagnostics, ...(this.#world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY).diagnostics, ...(this.#world.options.tags ?? EMPTY_TAG_REGISTRY).diagnostics],
             /** 最近几次插件诊断的计算耗时，超过 200 毫秒的标 `slow`（project.md 输出 26）。 */
             diagnosticTimings: this.#timings.map((timing) => ({...timing, ...(timing.ms > SLOW_DIAGNOSTIC_MS ? {slow: true as const} : {})})),
             /** 当前打开的视图数（project.md 输出 26）：看令牌有没有随调用方收口。 */
@@ -570,14 +581,31 @@ export class WorldService {
     }
 
     /**
-     * 按 id 读一个存下来的对象（条目、剧情变更、核对点、决策、正文建议）；不存在时为 null（方法表 `object`）。
+     * 按 id 读一个存下来的对象（条目、剧情变更、核对点、决策、正文建议、插件记录）；不存在时为 null（方法表 `object`）。
      * 对象上只读的标注（种类不在、版本对不上）列在 `markHints` 里（model.md 输出 28）。
      */
-    object(ref: ObjectRef): ReadStamp & {readonly object: unknown; readonly markHints?: readonly MarkHint[]} {
+    object(ref: ObjectRef): ReadStamp & {readonly object: unknown; readonly markHints?: readonly MarkHint[]; readonly diagnostic?: RecordDiagnostic} {
         const world = this.#world;
         const object = world.object(ref) ?? null;
         const hints = markHintsOf(world.options.marks ?? EMPTY_MARK_REGISTRY, ref.kind, object);
-        return {...this.#stamp(), object, ...(hints.length === 0 ? {} : {markHints: hints})};
+        const diagnostic = ref.kind === "record" && object !== null ? recordStatus(world.options.records ?? EMPTY_RECORD_REGISTRY, object as PluginRecord) : null;
+        return {...this.#stamp(), object, ...(hints.length === 0 ? {} : {markHints: hints}), ...(diagnostic === null ? {} : {diagnostic})};
+    }
+
+    /**
+     * 一个种类的插件记录，按 id 的数值排，游标分页（方法表 `records`，model.md 输出 47）；`includeDeleted` 不写时不含墓碑。
+     * 种类不在或版本对不上时照常列出存下的，每条带 `diagnostic`（`record-kind-unknown` 或 `record-version-unsupported`），它们只读。
+     */
+    records(kind: string, includeDeleted = false, cursor?: string, limit = 50): (ReadStamp & {readonly items: readonly {readonly record: PluginRecord; readonly diagnostic?: RecordDiagnostic}[]; readonly cursor?: string}) | "cursor-stale" {
+        const world = this.#world;
+        const stamp = this.#stamp();
+        const page = this.#page(stamp, listRecords(world.data, kind, includeDeleted), cursor, limit, {method: "records", kind, includeDeleted});
+        if (page === "cursor-stale") return page;
+        const registry = world.options.records ?? EMPTY_RECORD_REGISTRY;
+        return {...stamp, items: page.items.map((record) => {
+            const diagnostic = recordStatus(registry, record);
+            return diagnostic === null ? {record} : {record, diagnostic};
+        }), ...(page.next === undefined ? {} : {cursor: page.next})};
     }
 
     /**
@@ -1710,7 +1738,7 @@ export class WorldService {
         return next;
     }
 
-    setRegistries(registries: {readonly registry?: ComponentRegistry; readonly marks?: MarkRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<void> {
+    setRegistries(registries: {readonly registry?: ComponentRegistry; readonly marks?: MarkRegistry; readonly records?: RecordRegistry; readonly diagnostics?: DiagnosticRegistry; readonly tags?: TagRegistry}): Promise<void> {
         const run = () => {
             this.#noteDiagnostics(registries.diagnostics);
             const before = this.#world.options;
@@ -1721,6 +1749,8 @@ export class WorldService {
             // 类型或字段声明变了（输出 34）。`digest` 不含显示名与给 Agent 的说明，所以另比整份类型。
             const after = this.#world.options;
             const components = after.registry !== before.registry && stableStringify(after.registry.types) !== stableStringify(before.registry.types);
+            // 插件记录种类的登记变了（读取输入的摘要里的 `registry.records`）：project.md 输出 34 没有单列，按 207 行“给已有事件加种类不升版本”加 `records`。
+            const records = recordTypes(after.records) !== recordTypes(before.records);
             // 诊断声明与标注种类也比完整的内容：读取输入的摘要只含 `[id, 版本]`，级别、显示名这些改了而版本没改，摘要不变。
             const diagnostics = diagnosticDeclarations(after.diagnostics) !== diagnosticDeclarations(before.diagnostics);
             const marks = markTypes(after.marks) !== markTypes(before.marks);
@@ -1729,6 +1759,7 @@ export class WorldService {
             if (components) this.#emit({kind: "inputChanged", what: "components"});
             if (diagnostics) this.#emit({kind: "inputChanged", what: "diagnostics"});
             if (marks) this.#emit({kind: "inputChanged", what: "marks"});
+            if (records) this.#emit({kind: "inputChanged", what: "records"});
             if (tagsChanged) this.#emit({kind: "inputChanged", what: "tags"});
         };
         const next = this.#queue.then(run, run);

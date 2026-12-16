@@ -203,7 +203,7 @@ describe("canon.revisions 输出 27：对朴素实现的核对", () => {
             changes.set(id, {...change, ...(causes.length === 0 ? {causedBy: undefined} : {causedBy: causes})});
         }
         for (const [id, change] of changes) if (change.causedBy === undefined) changes.set(id, (({causedBy: _causedBy, ...rest}) => rest)(change) as StoryChange);
-        const data: WorldData = {version: 0, entries: new Map(), changes, checks: new Map(), decisions: new Map(), suggestions: new Map(), createdAt: new Map()};
+        const data: WorldData = {version: 0, entries: new Map(), changes, checks: new Map(), decisions: new Map(), suggestions: new Map(), records: new Map(), createdAt: new Map()};
         return {data, pending: ids};
     });
 
