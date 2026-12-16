@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面改用 L2 `Button` / `IconButton` + 轻量剪贴板逻辑（L1 令牌 + Tailwind 原子排版），避免在基础库维护固定组合外壳。旧调用方暂保持兼容。
+ */
 import {computed, onBeforeUnmount, ref} from "vue";
 
 import {useUiText} from "../../text-port";

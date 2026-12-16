@@ -4,7 +4,9 @@ import {NB_Z_INDEX} from "../../theme/z-index";
 import {hasNotificationDetail, useNotification, type NotificationItem, type NotificationQueue} from "../../composables/useNotification";
 import type {Text} from "../../text";
 import {useText, useUiText} from "../../text-port";
-import DetailDialog from "./DetailDialog.vue";
+import Button from "../controls/Button.vue";
+import CopyButton from "../controls/CopyButton.vue";
+import ModalDialog from "./ModalDialog.vue";
 import Notification from "./Notification.vue";
 import type {NotificationTone} from "../../composables/useNotification";
 
@@ -76,6 +78,19 @@ const detailTitle = computed(() => {
     const resolved = title === undefined ? "" : text.t(title);
     return resolved === "" ? uiText("notification.detail") : uiText("notification.detailTitle", {title: resolved});
 });
+
+const detailLines = computed(() => (snapshot.value?.detail ?? "").split(/\r\n|\r|\n/u));
+const DETAIL_TAB_SIZE = 4;
+function hangingIndent(line: string): {paddingLeft: string; textIndent: string} {
+    let indent = 0;
+    for (const char of line) {
+        if (char === " ") indent += 1;
+        else if (char === "\t") indent += DETAIL_TAB_SIZE;
+        else break;
+    }
+    const width = `${String(indent + 2)}ch`;
+    return {paddingLeft: width, textIndent: `-${width}`};
+}
 
 function openDetail(item: NotificationItem, trigger: HTMLButtonElement): void {
     if (item.detail === undefined || !hasNotificationDetail(item.detail)) return;
@@ -186,14 +201,24 @@ function dismiss(item: NotificationItem): void {
                 </TransitionGroup>
             </div>
         </div>
-        <DetailDialog
+        <!-- 挡页面：只看，查看单条通知的脱敏诊断原文与复制 -->
+        <ModalDialog
             :open="detailOpen"
+            size="md"
             :title="detailTitle"
-            :detail="snapshot?.detail ?? ''"
-            :truncated="snapshot?.truncated ?? false"
+            initial-focus="[data-detail-dialog-body]"
             @update:open="detailOpen = $event"
             @closed="onDetailClosed"
-        />
+        >
+            <div data-detail-dialog-body tabindex="-1" class="outline-none">
+                <pre class="nb-notification-detail__text" data-detail-dialog-text><span v-for="(line, index) in detailLines" :key="index" class="nb-notification-detail__line" :style="hangingIndent(line)">{{ line }}</span></pre>
+                <p v-if="snapshot?.truncated" class="nb-notification-detail__note" data-detail-dialog-truncated>{{ uiText("detailDialog.truncated") }}</p>
+            </div>
+            <template #footer="{cancel}">
+                <CopyButton :text="snapshot?.detail ?? ''" :label="uiText('detailDialog.copy')" />
+                <Button variant="secondary" @click="cancel">{{ uiText("detailDialog.close") }}</Button>
+            </template>
+        </ModalDialog>
     </div>
 </template>
 
@@ -252,5 +277,28 @@ function dismiss(item: NotificationItem): void {
     .nb-notice-leave-to {
         transform: none;
     }
+}
+
+.nb-notification-detail__text {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.65;
+    color: var(--text-main);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+    user-select: text;
+}
+
+.nb-notification-detail__line {
+    display: block;
+    min-height: 1lh;
+}
+
+.nb-notification-detail__note {
+    margin: 8px 0 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
 }
 </style>

@@ -11,8 +11,8 @@
  * - 内置插件只有名称、id、版本、“内置”徽标与说明，没有操作；
  * - 本组件不发请求：操作都经事件交给页面，页面决定忙与失败怎么处理。
  */
-import {Badge, Button, Collapsible, DescriptionList, DropdownMenu, IconButton, Switch} from "@notnotype/nb-ui/components";
-import type {DescriptionItem, DropdownMenuItemData} from "@notnotype/nb-ui/components";
+import {Badge, Button, Collapsible, DropdownMenu, IconButton, Switch} from "@notnotype/nb-ui/components";
+import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 
 import type {PluginListEntry} from "../../shared/contracts";
@@ -191,7 +191,7 @@ const originLine = computed(() => {
 const repositoryLink = computed(() => (props.item.repository == null ? null : safeRepositoryUrl(props.item.repository)));
 const pinDisabledReason = computed(() => (isLocal.value ? text("detail.localState") : banned.value ? text("detail.bannedPin") : undefined));
 
-const propItems = computed<DescriptionItem[]>(() => [
+const propItems = computed<Array<{key: string; label: string; value: string}>>(() => [
     ...(origin.value !== null ? [{key: "origin", label: text("detail.props.origin"), value: originLine.value}] : []),
     ...(props.item.repository ? [{key: "repository", label: text("detail.repository"), value: repositoryDisplay(props.item.repository)}] : []),
     ...(props.item.publisher ? [{key: "publisher", label: text("detail.publisher"), value: props.item.publisher}] : []),
@@ -333,25 +333,30 @@ function onMenuSelect(id: string): void {
             </div>
         </Collapsible>
 
-        <DescriptionList v-if="!isBuiltin && propItems.length > 0" class="plugin-detail__props" :items="propItems" label-width="96px" data-plugin-props>
-            <template #value="{item: entry}">
-                <span v-if="entry.key === 'origin'" class="select-text" :data-plugin-origin="origin?.kind">{{ entry.value }}</span>
-                <span v-else-if="entry.key === 'repository'" data-plugin-repository>
-                    <a v-if="repositoryLink !== null" class="plugin-detail__link select-text" :href="repositoryLink" target="_blank" rel="noopener noreferrer" data-plugin-repository-link>
-                        <span>{{ entry.value }}</span>
-                        <span class="i-lucide-external-link plugin-detail__link-icon" aria-hidden="true" />
-                    </a>
-                    <span v-else class="select-text">{{ item.repository }}</span>
-                </span>
-                <span v-else-if="entry.key === 'publisher'" class="select-text" data-plugin-publisher>{{ entry.value }}</span>
-                <span v-else-if="entry.key === 'contributes'" class="select-text" data-plugin-contributes>{{ entry.value }}</span>
-                <span v-else-if="entry.key === 'pinned'" class="plugin-detail__pinned" data-plugin-pinned>
-                    <span>{{ entry.value }}</span>
-                    <Button size="xs" variant="ghost" :disabled="banned || busyKey !== null || uninstalling" :title="pinDisabledReason" data-plugin-pinned-unpin @click="emit('pin', false)">{{ text("detail.unpin") }}</Button>
-                </span>
-                <span v-else>{{ entry.value }}</span>
-            </template>
-        </DescriptionList>
+        <div v-if="!isBuiltin && propItems.length > 0" class="plugin-detail__props" data-plugin-props>
+            <dl class="plugin-detail__props-grid">
+                <template v-for="entry in propItems" :key="entry.key">
+                    <dt class="plugin-detail__props-key">{{ entry.label }}</dt>
+                    <dd class="plugin-detail__props-value">
+                        <span v-if="entry.key === 'origin'" class="select-text" :data-plugin-origin="origin?.kind">{{ entry.value }}</span>
+                        <span v-else-if="entry.key === 'repository'" data-plugin-repository>
+                            <a v-if="repositoryLink !== null" class="plugin-detail__link select-text" :href="repositoryLink" target="_blank" rel="noopener noreferrer" data-plugin-repository-link>
+                                <span>{{ entry.value }}</span>
+                                <span class="i-lucide-external-link plugin-detail__link-icon" aria-hidden="true" />
+                            </a>
+                            <span v-else class="select-text">{{ item.repository }}</span>
+                        </span>
+                        <span v-else-if="entry.key === 'publisher'" class="select-text" data-plugin-publisher>{{ entry.value }}</span>
+                        <span v-else-if="entry.key === 'contributes'" class="select-text" data-plugin-contributes>{{ entry.value }}</span>
+                        <span v-else-if="entry.key === 'pinned'" class="plugin-detail__pinned" data-plugin-pinned>
+                            <span>{{ entry.value }}</span>
+                            <Button size="xs" variant="ghost" :disabled="banned || busyKey !== null || uninstalling" :title="pinDisabledReason" data-plugin-pinned-unpin @click="emit('pin', false)">{{ text("detail.unpin") }}</Button>
+                        </span>
+                        <span v-else>{{ entry.value }}</span>
+                    </dd>
+                </template>
+            </dl>
+        </div>
     </article>
 </template>
 
@@ -625,7 +630,33 @@ function onMenuSelect(id: string): void {
 }
 
 .plugin-detail__props {
+    min-width: 0;
     padding-top: var(--space-1);
+}
+
+.plugin-detail__props-grid {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-4) var(--space-5);
+    margin: 0;
+}
+
+.plugin-detail__props-key {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.plugin-detail__props-value {
+    min-width: 0;
+    margin: 0;
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+    user-select: text;
+    white-space: pre-wrap;
 }
 
 .plugin-detail__pinned {

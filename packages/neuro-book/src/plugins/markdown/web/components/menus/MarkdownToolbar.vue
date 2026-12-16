@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Markdown 编辑器的固定工具栏（同名 .md）。 */
-import {DropdownMenu, IconButton, Toolbar} from "@notnotype/nb-ui/components";
+import {DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed, inject, onBeforeUnmount, onMounted, ref, useTemplateRef} from "vue";
 
@@ -199,7 +199,7 @@ const colors = (id: "text-color" | "highlight"): ReadonlyArray<PaletteColor> => 
         :style="placement === 'full' ? {} : {flexBasis: `${needed}px`, width: `${needed}px`}"
         @mousedown.prevent
     >
-        <Toolbar variant="flat" :aria-label="props.menus.label('toolbar')" class="markdown-toolbar__row">
+        <div role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('toolbar')" class="markdown-toolbar__row flex w-full min-w-0 flex-row items-center gap-0.5">
             <template v-for="(item, index) in fit.visible" :key="index">
                 <span v-if="item.kind === 'separator'" class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
                 <IconButton
@@ -241,7 +241,7 @@ const colors = (id: "text-color" | "highlight"): ReadonlyArray<PaletteColor> => 
             <DropdownMenu :root-class="placement === 'full' ? '' : 'ml-auto'" :items="moreMenu" align="end" :content-props="dropdownProps" @select="onMore">
                 <IconButton size="sm" icon-class="i-lucide-ellipsis" :title="props.menus.label('more')" :aria-label="props.menus.label('more')" />
             </DropdownMenu>
-        </Toolbar>
+        </div>
     </div>
 </template>
 

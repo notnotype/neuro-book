@@ -4,8 +4,8 @@
  * 服务端在确认时才分配的 `messageId`（`../format.ts` 的 `previewBody`）；发送、重新载入、冲突都是会话的事。
  */
 import {FEEDBACK_PATHS} from "@notnotype/nb-site-feedback-contract/constants";
-import {Button, Checkbox, CodeBlock, Collapsible, CollapsibleCard, DescriptionList} from "@notnotype/nb-ui/components";
-import type {CodeBlockLine, DescriptionItem} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, CodeBlock, Collapsible, CollapsibleCard} from "@notnotype/nb-ui/components";
+import type {CodeBlockLine} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref} from "vue";
 
@@ -25,7 +25,9 @@ const english = computed(() => port.locale.value.startsWith("en"));
 const proofLabelWidth = computed(() => (english.value ? "4.25rem" : "3.75rem"));
 const environmentLabelWidth = computed(() => (english.value ? "6.75rem" : "4rem"));
 
-const proofItems = computed<DescriptionItem[]>(() => {
+type ProofItem = {label: string; value: string; empty?: boolean};
+
+const proofItems = computed<ProofItem[]>(() => {
     const draft = buffer.value;
     if (draft === null) return [];
     const contact = draft.contact.trim();
@@ -37,7 +39,7 @@ const proofItems = computed<DescriptionItem[]>(() => {
     ];
 });
 
-const environmentItems = computed<DescriptionItem[]>(() => {
+const environmentItems = computed<ProofItem[]>(() => {
     const env = environment();
     return [
         {label: text("environment.appVersion"), value: env.appVersion},
@@ -63,7 +65,14 @@ const done = (): void => void session.finish();
     <div v-if="session.step.value === 'preview' && buffer !== null" class="fb-preview" data-feedback-preview>
         <section class="fb-proof" tabindex="-1" :aria-label="text('window.preview.summaryHeading')" data-feedback-summary>
             <div class="fb-proof__summary">
-                <DescriptionList :items="proofItems" :columns="1" :label-width="proofLabelWidth" />
+                <div class="fb-dl-wrap">
+                    <dl class="fb-dl" :style="{'--fb-dl-label': proofLabelWidth}">
+                        <template v-for="item in proofItems" :key="item.label">
+                            <dt class="fb-dl__key">{{ item.label }}</dt>
+                            <dd class="fb-dl__value" :data-empty="item.empty === true ? '' : undefined">{{ item.value }}</dd>
+                        </template>
+                    </dl>
+                </div>
             </div>
             <div class="fb-proof__env">
                 <Checkbox
@@ -75,7 +84,14 @@ const done = (): void => void session.finish();
                 />
                 <Collapsible :open="buffer.includeEnvironment">
                     <div class="fb-proof__env-list" data-feedback-env-list>
-                        <DescriptionList :items="environmentItems" :columns="2" :label-width="environmentLabelWidth" />
+                        <div class="fb-dl-wrap">
+                            <dl class="fb-dl fb-dl--two" :style="{'--fb-dl-label': environmentLabelWidth}">
+                                <template v-for="item in environmentItems" :key="item.label">
+                                    <dt class="fb-dl__key">{{ item.label }}</dt>
+                                    <dd class="fb-dl__value">{{ item.value }}</dd>
+                                </template>
+                            </dl>
+                        </div>
                     </div>
                 </Collapsible>
             </div>
@@ -135,6 +151,53 @@ const done = (): void => void session.finish();
 .fb-proof__env-list {
     padding-top: var(--space-4);
     padding-left: 24px;
+}
+
+.fb-dl-wrap {
+    min-width: 0;
+    container-type: inline-size;
+}
+
+.fb-dl {
+    display: grid;
+    grid-template-columns: var(--fb-dl-label, fit-content(40%)) minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-4) var(--space-5);
+    margin: 0;
+}
+
+.fb-dl--two {
+    grid-template-columns:
+        var(--fb-dl-label, fit-content(30%)) minmax(0, 1fr)
+        var(--fb-dl-label, fit-content(30%)) minmax(0, 1fr);
+    column-gap: var(--space-5);
+}
+
+@container (max-width: 359px) {
+    .fb-dl--two {
+        grid-template-columns: var(--fb-dl-label, fit-content(40%)) minmax(0, 1fr);
+    }
+}
+
+.fb-dl__key {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.fb-dl__value {
+    min-width: 0;
+    margin: 0;
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+    user-select: text;
+    white-space: pre-wrap;
+}
+
+.fb-dl__value[data-empty] {
+    color: var(--text-muted);
 }
 
 @container (max-width: 390px) {

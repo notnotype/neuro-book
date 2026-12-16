@@ -197,7 +197,7 @@ test("Select：鼠标选中、键盘选中、按 Escape 收起之后，焦点都
     await expect(trigger).toBeFocused();
 });
 
-test("Select 与 ColorSwatches 的浮层材质与 DropdownMenu 相同：底色、模糊、投影、描边都来自外框类", async ({page}) => {
+test("Select 的浮层材质与 DropdownMenu 相同：底色、模糊、投影、描边都来自外框类", async ({page}) => {
     await page.goto("/acceptance/popup-lists?scene=material&theme=nbook&colorway=nbook-dark");
     const material = (surface: Locator): Promise<Record<string, string>> => surface.evaluate((element) => {
         const style = getComputedStyle(element);
@@ -218,11 +218,6 @@ test("Select 与 ColorSwatches 的浮层材质与 DropdownMenu 相同：底色�
     expect(await material(select), "Select").toEqual(expected);
     await page.keyboard.press("Escape");
     await expect(select).toHaveCount(0);
-
-    await page.locator("[data-color-swatch='custom']").click();
-    const swatches = page.locator("[data-color-swatches-panel]");
-    await settled(swatches);
-    expect(await material(swatches), "ColorSwatches").toEqual(expected);
 });
 
 test("QuickPick：所有项 30px，分类与说明在同一行右侧；高亮跟着指针移动，只亮一项", async ({page}) => {

@@ -26,7 +26,6 @@ const COMPONENTS_DIR = import.meta.dirname;
 /** 每条豁免都要写理由。`values` 只放过这些字面值，同一文件的别的写法照样报。 */
 const EXEMPTIONS: StyleExemptions = {
     "literal-color": [
-        {file: "form/ColorPickerPanel.vue", reason: "取色面板读不懂传入的颜色时要落回一个具体颜色，是取色器本身的需要"},
         {file: "form/Checkbox.vue", reason: "选中底的渐变往黑混 12% 表达压暗，黑不随配色变", values: ["#000000"]},
         {file: "controls/Tabs.vue", reason: "滚动档两头渐隐的 mask-image 只取透明度，#000 是“不透明”，不显示成颜色", values: ["#000"]},
     ],

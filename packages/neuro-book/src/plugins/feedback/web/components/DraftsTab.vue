@@ -3,10 +3,10 @@
  * “草稿”页签（同名 .md；docs/specs/feedback/messages.md 输出 15 到 17）：用户的草稿与 Agent 起草的草稿一张列表，只放草稿，
  * 正在发送的反馈在“已发送”页签。打开与删除都走会话；删除前的确认框在这里。
  */
-import {AlertDialog, Badge, Button, DropdownMenu, EmptyState, IconButton, ListGroup, ListRow, Spinner} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, DropdownMenu, EmptyState, IconButton, Spinner} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, ref} from "vue";
+import {computed, ref, useId} from "vue";
 
 import {MAX_USER_DRAFTS} from "../../shared/messages";
 import type {DraftSummary} from "../../shared/messages";
@@ -17,6 +17,7 @@ import {useFeedbackText} from "../text";
 const {session, sessionTitle} = useFeedbackWindow();
 const text = useFeedbackText();
 const port = useText();
+const headingId = useId();
 
 const drafts = computed(() => session.drafts.value);
 const userDraftCount = computed(() => drafts.value.filter((draft) => draft.owner === "user").length);
@@ -89,40 +90,49 @@ function onMenu(draft: DraftSummary, id: string): void {
                 </template>
             </EmptyState>
         </div>
-        <ListGroup v-else :title="text('window.drafts.heading')">
-            <template #actions>
-                <span v-if="full" class="fb-limit-note" data-feedback-drafts-limit>{{ text("window.drafts.limitReached", {max: MAX_USER_DRAFTS}) }}</span>
-                <Button size="xs" variant="secondary" icon-class="i-lucide-plus" :disabled="full" :title="full ? text('window.compose.userLimitShort', {max: MAX_USER_DRAFTS}) : undefined" data-feedback-new @click="create">{{ text("window.compose.newDraft") }}</Button>
-            </template>
-            <TransitionGroup name="fb-row" tag="div">
-                <ListRow
-                    v-for="draft in drafts"
-                    :key="draft.id"
-                    interactive
-                    bleed
-                    divider
-                    :data-feedback-draft="draft.id"
-                    :data-owner="draft.owner"
-                    @activate="open(draft.id)"
-                >
-                    <span class="fb-row-title" :data-empty="draft.title.trim() === '' ? '' : undefined" :title="draft.title.trim() || text('window.drafts.untitled')">{{ draft.title.trim() || text("window.drafts.untitled") }}</span>
-                    <template #subtitle>
-                        <Badge tone="neutral" variant="soft" size="sm">{{ text(`window.categories.${draft.category}`) }}</Badge>
-                        <Badge v-if="draft.returnedReason !== null" tone="danger" variant="soft" size="sm">{{ text("window.drafts.needsEdit") }}</Badge>
-                        <span class="fb-source" :data-agent="sourceOf(draft).agent ? '' : undefined">
-                            <span v-if="sourceOf(draft).agent" class="i-lucide-sparkles fb-source__icon" aria-hidden="true" />
-                            <span class="truncate">{{ sourceOf(draft).label }}</span>
-                        </span>
-                    </template>
-                    <template #meta>{{ formatMoment(draft.updatedAt, port.locale.value) }}</template>
-                    <template #actions>
-                        <DropdownMenu :items="menuItems" align="end" @select="(id: string) => onMenu(draft, id)">
-                            <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="text('window.drafts.rowActions')" />
-                        </DropdownMenu>
-                    </template>
-                </ListRow>
-            </TransitionGroup>
-        </ListGroup>
+        <section v-else class="fb-list-group">
+            <header class="fb-list-group__header">
+                <h3 :id="headingId" class="fb-list-group__title">{{ text("window.drafts.heading") }}</h3>
+                <span class="fb-list-group__actions">
+                    <span v-if="full" class="fb-limit-note" data-feedback-drafts-limit>{{ text("window.drafts.limitReached", {max: MAX_USER_DRAFTS}) }}</span>
+                    <Button size="xs" variant="secondary" icon-class="i-lucide-plus" :disabled="full" :title="full ? text('window.compose.userLimitShort', {max: MAX_USER_DRAFTS}) : undefined" data-feedback-new @click="create">{{ text("window.compose.newDraft") }}</Button>
+                </span>
+            </header>
+            <div role="list" :aria-labelledby="headingId">
+                <TransitionGroup name="fb-row" tag="div">
+                    <div
+                        v-for="draft in drafts"
+                        :key="draft.id"
+                        class="fb-list-row fb-list-row--interactive fb-list-row--bleed fb-list-row--divider"
+                        role="listitem"
+                        :data-feedback-draft="draft.id"
+                        :data-owner="draft.owner"
+                    >
+                        <button type="button" class="fb-list-row__main" @click="open(draft.id)">
+                            <span class="fb-list-row__title">
+                                <span class="fb-row-title" :data-empty="draft.title.trim() === '' ? '' : undefined" :title="draft.title.trim() || text('window.drafts.untitled')">{{ draft.title.trim() || text("window.drafts.untitled") }}</span>
+                            </span>
+                            <span class="fb-list-row__subtitle">
+                                <Badge tone="neutral" variant="soft" size="sm">{{ text(`window.categories.${draft.category}`) }}</Badge>
+                                <Badge v-if="draft.returnedReason !== null" tone="danger" variant="soft" size="sm">{{ text("window.drafts.needsEdit") }}</Badge>
+                                <span class="fb-source" :data-agent="sourceOf(draft).agent ? '' : undefined">
+                                    <span v-if="sourceOf(draft).agent" class="i-lucide-sparkles fb-source__icon" aria-hidden="true" />
+                                    <span class="truncate">{{ sourceOf(draft).label }}</span>
+                                </span>
+                            </span>
+                        </button>
+                        <div class="fb-list-row__side">
+                            <span class="fb-list-row__meta">{{ formatMoment(draft.updatedAt, port.locale.value) }}</span>
+                            <span class="fb-list-row__actions">
+                                <DropdownMenu :items="menuItems" align="end" @select="(id: string) => onMenu(draft, id)">
+                                    <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="text('window.drafts.rowActions')" />
+                                </DropdownMenu>
+                            </span>
+                        </div>
+                    </div>
+                </TransitionGroup>
+            </div>
+        </section>
 
         <AlertDialog
             v-model:open="confirmOpen"
@@ -152,6 +162,120 @@ function onMenu(draft: DraftSummary, id: string): void {
     align-items: center;
     justify-content: center;
     padding: var(--space-7) 0;
+}
+
+.fb-list-group__header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 24px;
+    margin-bottom: var(--space-2);
+}
+
+.fb-list-group__title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.fb-list-group__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-left: auto;
+}
+
+.fb-list-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-5) 0;
+    border-radius: var(--radius-control);
+    transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.fb-list-row--bleed {
+    margin-inline: calc(var(--space-4) * -1);
+    padding-inline: var(--space-4);
+}
+
+.fb-list-row--divider:not(:last-child) {
+    border-bottom: var(--border-w, 1px) solid var(--divider);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.fb-list-row--interactive:hover {
+    background: var(--overlay-item-active);
+}
+
+.fb-list-row__main {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-main);
+    text-align: left;
+    cursor: pointer;
+    outline: none;
+}
+
+.fb-list-row__main::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+.fb-list-row--interactive:has(.fb-list-row__main:focus-visible) {
+    box-shadow: inset 0 0 0 1.5px var(--focus-outline);
+}
+
+.fb-list-row__title {
+    min-width: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+}
+
+.fb-list-row__subtitle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
+}
+
+.fb-list-row__side {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-4);
+    margin-left: auto;
+}
+
+.fb-list-row__meta {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.fb-list-row__actions {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
 }
 
 .fb-limit-note {

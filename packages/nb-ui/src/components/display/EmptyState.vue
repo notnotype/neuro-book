@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面按场景在 L3 自由排布空态插画、文案与动作，不再复用固定居中占位壳。旧调用方暂保持兼容。
+ */
 import type {HTMLAttributes} from "vue";
 import {computed} from "vue";
 

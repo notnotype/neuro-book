@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // 文件与目录浏览的纯展示控件：面包屑 + 一层条目。数据来源、进入目录后列什么都由宿主经事件决定，组件只管选中与键盘。
 import {computed, ref, watch} from "vue";
-import {Breadcrumb, Spinner} from "@notnotype/nb-ui/components";
-import type {BreadcrumbItemData} from "@notnotype/nb-ui/components";
+import {Spinner} from "@notnotype/nb-ui/components";
+import {useUiText} from "@notnotype/nb-ui/text-port";
 
 export interface FileBrowserSegment {
     /** 面包屑上的文字 */
@@ -59,18 +59,15 @@ const emit = defineEmits<{
     (e: "activate", id: string): void;
 }>();
 
+const uiText = useUiText();
 const list = ref<HTMLElement | null>(null);
 const canGoUp = computed(() => props.segments.length > 1);
 const selectable = computed(() => props.entries.filter((entry) => entry.disabled !== true));
 const optionId = (id: string): string => `nb-file-browser-${id.replace(/[^\w-]/gu, "_")}`;
 
-const crumbs = computed<BreadcrumbItemData[]>(() => props.segments.map((segment, index) => ({label: segment.label, href: "#", current: index === props.segments.length - 1})));
-
-function onCrumb(item: BreadcrumbItemData, event: MouseEvent): void {
+function onCrumb(segment: FileBrowserSegment, event: MouseEvent): void {
     event.preventDefault();
-    // 按位置找段，不按文字：目录名可以重复（/src/src）。Breadcrumb 交回的就是 crumbs 里的那个对象。
-    const segment = props.segments[crumbs.value.indexOf(item)];
-    if (segment !== undefined) emit("navigate", segment.path);
+    emit("navigate", segment.path);
 }
 
 function select(entry: FileBrowserEntry): void {
@@ -118,7 +115,24 @@ watch(() => props.entries, (entries) => {
 <template>
     <div class="nb-file-browser flex min-h-0 flex-col overflow-hidden rounded-[calc(var(--radius-control)+2px)] border border-[var(--control-outline)] bg-[var(--bg-input)]" data-file-browser>
         <div class="flex min-h-9 items-center gap-2 border-b border-[var(--divider)] bg-[color-mix(in_srgb,var(--bg-sidebar)_50%,transparent)] px-3 py-1.5">
-            <Breadcrumb :items="crumbs" class="min-w-0 flex-1" @click="onCrumb" />
+            <nav :aria-label="uiText('breadcrumb.label')" class="flex min-w-0 flex-1 items-center">
+                <ol class="m-0 flex list-none flex-wrap items-center gap-1.5 p-0 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                    <template v-for="(segment, index) in props.segments" :key="`${index}:${segment.path}`">
+                        <li class="inline-flex items-center gap-1">
+                            <a
+                                v-if="index < props.segments.length - 1"
+                                href="#"
+                                class="nb-ui-focus-ring inline-flex items-center gap-1 rounded-[calc(var(--radius-control)*0.5)] text-[var(--text-secondary)] transition-colors [transition-duration:var(--motion-fast)] hover:text-[var(--text-main)] hover:underline"
+                                @click="onCrumb(segment, $event)"
+                            >{{ segment.label }}</a>
+                            <span v-else class="inline-flex items-center gap-1 select-none font-semibold text-[var(--text-main)]" aria-current="page">{{ segment.label }}</span>
+                        </li>
+                        <li v-if="index < props.segments.length - 1" class="shrink-0 select-none text-[var(--text-muted)]" aria-hidden="true">
+                            <span class="i-lucide-chevron-right block h-3.5 w-3.5" />
+                        </li>
+                    </template>
+                </ol>
+            </nav>
         </div>
         <div v-if="props.loading" class="flex items-center justify-center gap-2 px-4 py-8 text-xs text-[var(--text-muted)]" role="status" data-file-browser-loading>
             <Spinner size="sm" />

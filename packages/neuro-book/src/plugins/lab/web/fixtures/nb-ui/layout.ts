@@ -1,6 +1,6 @@
 /** nb-ui 布局类（`layout/`）的场景。Splitter、拖放反馈在 nb-layout，见 `../nb-layout`。 */
 
-import type {Collapsible, CollapsibleCard, CollapsibleRow, OverlayScrollbar, ScrollArea, Separator} from "@notnotype/nb-ui/components";
+import type {Collapsible, CollapsibleCard, CollapsibleRow, OverlayScrollbar, Separator} from "@notnotype/nb-ui/components";
 import {h} from "vue";
 
 import {Button as NbButton} from "@notnotype/nb-ui/components";
@@ -11,8 +11,6 @@ import {defineSubjectFixture} from "../subject-fixture";
 import {nbUiSubject} from "./shared";
 
 const prose = (text: string) => () => h("p", {class: "text-sm leading-relaxed text-[var(--text-main)]"}, text);
-const block = (label: string) => () => h("div", {class: "flex h-full w-full items-center justify-center text-sm text-[var(--text-secondary)]"}, label);
-const LONG_TEXT = Array.from({length: 24}, (_, index) => `第 ${String(index + 1)} 段：港口的雾从傍晚开始漫上来，先是码头，再是灯塔的基座。`).join("\n");
 
 export const layoutFixtures: LabFixture[] = [
     defineSubjectFixture<typeof CollapsibleCard>({
@@ -65,16 +63,6 @@ export const layoutFixtures: LabFixture[] = [
             {id: "short", label: "内容不溢出：不画", input: {props: {target: null}}},
         ],
         load: async () => (await import("./OverlayScrollbarFixture.vue")).default,
-    }),
-    defineSubjectFixture<typeof ScrollArea>({
-        component: "ScrollArea",
-        class: "h-[280px] w-full max-w-[420px]",
-        slotPresets: {default: () => h("div", {class: "whitespace-pre-line p-3 text-sm leading-relaxed"}, LONG_TEXT)},
-        scenes: [
-            {id: "hover", label: "悬停时显示滚动条", input: {props: {type: "hover", orientation: "vertical"}, slots: {default: true}}},
-            {id: "always", label: "总是显示", input: {props: {type: "always", orientation: "vertical"}, slots: {default: true}}},
-        ],
-        subject: nbUiSubject("ScrollArea"),
     }),
     defineSubjectFixture<typeof Separator>({
         component: "Separator",

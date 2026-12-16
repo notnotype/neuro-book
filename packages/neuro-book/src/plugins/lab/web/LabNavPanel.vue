@@ -5,9 +5,10 @@
  * 选中的组件由 LabShell 持有，地址栏换组件时这里把树展开到它。
  */
 import {computed, ref, watch} from "vue";
-import {Input as NbInput, Tree as NbTree} from "@notnotype/nb-ui/components";
+import {Input as NbInput} from "@notnotype/nb-ui/components";
 
 import CollapsibleSidePanel from "./components/CollapsibleSidePanel.vue";
+import LabNavTree from "./components/LabNavTree.vue";
 import {findLabComponent, labComponentLabel, labComponents, matchesLabQuery} from "./component-index";
 import type {LabComponentKind} from "./component-index";
 
@@ -212,7 +213,7 @@ function select(id: string): void {
 
         <!-- 侧栏本身就是那块面，树在里面是裸列表。用默认的 card 会得到
              「一张卡片浮在侧栏里」：卡片自带的面色、描边与阴影和侧栏的重复一遍。 -->
-        <NbTree
+        <LabNavTree
             v-model:expanded="expandedGroups"
             :items="treeItems"
             :model-value="selected"

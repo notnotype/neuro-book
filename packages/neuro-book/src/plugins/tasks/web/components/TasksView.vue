@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** “后台任务”视图（同名 .md）：按归属分组；分组行来自 `RowsStore`，自己的任务的通知与“看过”来自 `TasksStore`。 */
-import {Badge, Button, Collapsible, DetailDialog, IconButton, Progress} from "@notnotype/nb-ui/components";
-import {useText} from "@notnotype/nb-ui/text-port";
+import {Badge, Button, Collapsible, CopyButton, IconButton, ModalDialog, Progress} from "@notnotype/nb-ui/components";
+import {useText, useUiText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, Transition, TransitionGroup, useId, watch} from "vue";
 
 import type {ViewContext} from "nbook/plugins/workbench/web/contracts";
@@ -23,6 +23,7 @@ const props = defineProps<{
 }>();
 
 const port = useText();
+const uiText = useUiText();
 
 const STATE_ICON: Readonly<Record<Exclude<RowState, "running" | "waiting">, string>> = {
     succeeded: "i-lucide-circle-check",
@@ -128,6 +129,17 @@ const stopping = (row: ListedRow): boolean => props.rows.stopping.value.has(row.
 
 const detail = ref<{readonly title: string; readonly text: string; readonly truncated: boolean} | null>(null);
 const detailOpen = ref(false);
+const detailLines = computed(() => (detail.value?.text ?? "").split(/\r\n|\r|\n/u));
+function hangingIndent(line: string): {paddingLeft: string; textIndent: string} {
+    let indent = 0;
+    for (const char of line) {
+        if (char === " ") indent += 1;
+        else if (char === "\t") indent += 4;
+        else break;
+    }
+    const width = `${String(indent + 2)}ch`;
+    return {paddingLeft: width, textIndent: `-${width}`};
+}
 
 async function openDetail(row: ListedRow): Promise<void> {
     if (row.own === null) return;
@@ -220,7 +232,24 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
             <p v-if="more > 0" class="tasks-view__note" data-rows-more>{{ port.t(tasksText("list.more", {count: more})) }}</p>
             <p v-if="elsewhere > 0" class="tasks-view__note" data-rows-elsewhere>{{ port.t(tasksText("list.elsewhere", {count: elsewhere})) }}</p>
         </template>
-        <DetailDialog v-if="detail !== null" v-model:open="detailOpen" :title="detail.title" :detail="detail.text" :truncated="detail.truncated" @closed="detail = null" />
+        <!-- 挡页面：只看，查看单条任务的脱敏诊断原文与复制 -->
+        <ModalDialog
+            v-if="detail !== null"
+            v-model:open="detailOpen"
+            size="md"
+            :title="detail.title"
+            initial-focus="[data-detail-dialog-body]"
+            @closed="detail = null"
+        >
+            <div data-detail-dialog-body tabindex="-1" class="outline-none">
+                <pre class="tasks-view__detail-text" data-detail-dialog-text><span v-for="(line, index) in detailLines" :key="index" class="tasks-view__detail-line" :style="hangingIndent(line)">{{ line }}</span></pre>
+                <p v-if="detail.truncated" class="tasks-view__detail-note" data-detail-dialog-truncated>{{ uiText("detailDialog.truncated") }}</p>
+            </div>
+            <template #footer="{cancel}">
+                <CopyButton :text="detail.text" :label="uiText('detailDialog.copy')" />
+                <Button variant="secondary" @click="cancel">{{ uiText("detailDialog.close") }}</Button>
+            </template>
+        </ModalDialog>
     </div>
 </template>
 
@@ -540,5 +569,28 @@ const toggleLabel = (group: DisplayGroup): string => port.t(tasksText(group.coll
     .tasks-view__progress:empty {
         display: none;
     }
+}
+
+.tasks-view__detail-text {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.65;
+    color: var(--text-main);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+    user-select: text;
+}
+
+.tasks-view__detail-line {
+    display: block;
+    min-height: 1lh;
+}
+
+.tasks-view__detail-note {
+    margin: 8px 0 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
 }
 </style>

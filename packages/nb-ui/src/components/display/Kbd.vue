@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面直接用原生 `<kbd>` + L1 表面令牌（`--bg-subtle`、`--border-color`、`--font-mono`）与 Tailwind 原子类。旧调用方暂保持兼容。
+ */
 import type {ControlSize} from "../shared-types";
 export type KbdSize = Extract<ControlSize, "sm" | "md" | "lg">;
 /** mono 适合拉丁键名；内容混有中文词（“空格”）或整句本地化文案时用 ui，等宽字体对 CJK 的回退由主题与系统决定。 */

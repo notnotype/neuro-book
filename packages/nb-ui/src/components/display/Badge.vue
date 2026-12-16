@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面改用 L1 语义令牌 + Tailwind 原子类自由排布徽标/角标，不再复用带 scoped CSS 锁死样式的封闭壳。旧调用方暂保持兼容。
+ */
 import type {HTMLAttributes} from "vue";
 import {computed} from "vue";
 import type {ControlSize} from "../shared-types";

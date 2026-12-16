@@ -2,7 +2,7 @@
  * w00062-t01 小说站站点外壳原型的类型定义与轻量占位样本。
  * 只用于撑起外壳布局、路由切换、骨架对齐与主路径交互，正文内容将在后续任务逐页细化。
  */
-import type {GenericTreeNode} from "@notnotype/nb-ui/components";
+import type {LabTreeNodeData as GenericTreeNode} from "../../components/LabNavTree.vue";
 
 export type ShellMobileNav = "tabs" | "drawer";
 export type ShellTransitionMode = "crossfade" | "fade-through" | "fade" | "slide" | "slide-short" | "slide-full";

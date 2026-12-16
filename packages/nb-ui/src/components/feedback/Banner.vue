@@ -1,5 +1,8 @@
 <script setup lang="ts">
-// 常驻横幅：区域或页面顶部一条满宽的状态带，平铺无投影；与 Notification 的区别是它不进队列、不自动消失，由宿主决定何时出现与收起。
+/**
+ * 常驻横幅：区域或页面顶部一条满宽的状态带，平铺无投影；与 Notification 的区别是它不进队列、不自动消失，由宿主决定何时出现与收起。
+ * @deprecated 新页面直接用 L1 `--status-*-bg` / `--status-*-border` 令牌 + Tailwind 原子类实现场景化提示条。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 
 import {useUiText} from "../../text-port";

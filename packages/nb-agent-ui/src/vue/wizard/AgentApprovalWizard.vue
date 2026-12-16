@@ -4,12 +4,13 @@
  * 不加“全部批准”，开发者第 3 轮定的。选了的只在界面状态里，由 `AgentWizard` 管。
  */
 import {computed, ref, watch} from "vue";
-import {Button, CodeBlock, CollapsibleRow, DiffView, Textarea} from "@notnotype/nb-ui/components";
+import {Button, CodeBlock, CollapsibleRow, Textarea} from "@notnotype/nb-ui/components";
 
 import type {JsonValue, PendingApprovalView} from "../../types";
 import {allChosen, approvalDrawing, choose, nextUnchosen} from "../../wizard";
 import type {ApprovalDecision, WizardState} from "../../wizard";
 import {useAgentText} from "../host";
+import AgentDiffView from "./AgentDiffView.vue";
 import AgentWizardFrame from "./AgentWizardFrame.vue";
 
 const props = defineProps<{
@@ -96,7 +97,7 @@ function go(delta: number): void {
             <p v-if="item.preview.state === 'loading'" class="acv-approval__note" role="status">{{ t("wizard.approval.previewLoading") }}</p>
             <p v-else-if="item.preview.state === 'failed'" class="acv-approval__note">{{ t("wizard.approval.previewFailed") }}</p>
             <div v-for="file in files" :key="file.address" class="acv-approval__file" :data-preview-file="file.kind">
-                <DiffView v-if="file.kind === 'diff'" :before="file.before" :after="file.after" :label="files.length > 1 ? file.address : ''" />
+                <AgentDiffView v-if="file.kind === 'diff'" :before="file.before" :after="file.after" :label="files.length > 1 ? file.address : ''" />
                 <p v-else-if="file.kind === 'too-large'" class="acv-approval__note"><code>{{ file.address }}</code> {{ t("wizard.approval.tooLarge") }}</p>
                 <p v-else class="acv-approval__note"><code>{{ file.address }}</code> {{ t("wizard.approval.fileFailed") }}</p>
             </div>

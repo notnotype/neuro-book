@@ -6,12 +6,7 @@ import IconButton from "./controls/IconButton.vue";
 import SegmentedControl from "./controls/SegmentedControl.vue";
 import Switch from "./controls/Switch.vue";
 import Tabs from "./controls/Tabs.vue";
-import ToggleGroup from "./controls/ToggleGroup.vue";
-import Toolbar from "./controls/Toolbar.vue";
 import Badge from "./display/Badge.vue";
-import DescriptionList from "./display/DescriptionList.vue";
-import ListGroup from "./display/ListGroup.vue";
-import ListRow from "./display/ListRow.vue";
 import CodeBlock from "./display/CodeBlock.vue";
 import Kbd from "./display/Kbd.vue";
 import Progress from "./display/Progress.vue";
@@ -37,12 +32,9 @@ import Slider from "./form/Slider.vue";
 import Collapsible from "./layout/Collapsible.vue";
 import CollapsibleCard from "./layout/CollapsibleCard.vue";
 import CollapsibleRow from "./layout/CollapsibleRow.vue";
-import ScrollArea from "./layout/ScrollArea.vue";
 import Separator from "./layout/Separator.vue";
-import Breadcrumb from "./navigation/Breadcrumb.vue";
 import Menubar from "./popup/Menubar.vue";
 import CheckboxGroup from "./form/CheckboxGroup.vue";
-import Tree from "./navigation/Tree.vue";
 import {useNotification} from "../composables/useNotification";
 
 describe("nb-ui components", () => {
@@ -291,52 +283,6 @@ describe("nb-ui components", () => {
         await card.setProps({expanded: false});
         expect(card.get(".nb-collapsible-content").attributes("data-state")).toBe("closed");
         expect(chevron.attributes("data-expanded")).toBeUndefined();
-    });
-
-    it("description list: one dt and dd per pair, empty values are muted, two columns and a fixed label width are plain attributes", () => {
-        const list = mount(DescriptionList, {props: {items: [{label: "类别", value: "功能建议"}, {label: "联系方式", value: "未留", empty: true}]}});
-        expect(list.findAll("dt").map((node) => node.text())).toEqual(["类别", "联系方式"]);
-        expect(list.findAll("dd").map((node) => node.text())).toEqual(["功能建议", "未留"]);
-        expect(list.findAll("dd").map((node) => node.attributes("data-empty") !== undefined)).toEqual([false, true]);
-        expect(list.get("dl").attributes("data-columns")).toBe("1");
-        const wide = mount(DescriptionList, {props: {items: [{label: "系统", value: "Linux"}], columns: 2, labelWidth: "64px"}});
-        expect(wide.get("dl").attributes("data-columns")).toBe("2");
-        expect(wide.get("dl").attributes("style")).toContain("--nb-description-label-width: 64px");
-        expect(mount(DescriptionList, {props: {items: []}}).findAll("dt")).toHaveLength(0);
-    });
-
-    it("list row: only an interactive row is a button and emits activate; the actions sit outside it so they never activate the row", async () => {
-        const slots = {default: "标题", subtitle: "副行", meta: "12:30", actions: "<button class='more'>更多</button>"};
-        const plain = mount(ListRow, {slots});
-        expect(plain.find(".nb-list-row__main").element.tagName).toBe("DIV");
-        await plain.get(".nb-list-row__main").trigger("click");
-        expect(plain.emitted("activate")).toBeUndefined();
-        const row = mount(ListRow, {props: {interactive: true, bleed: true, divider: true}, slots});
-        expect(row.attributes("role")).toBe("listitem");
-        expect(row.attributes("data-bleed")).toBe("");
-        expect(row.attributes("data-divider")).toBe("");
-        const main = row.get(".nb-list-row__main");
-        expect(main.element.tagName).toBe("BUTTON");
-        expect(main.text()).toContain("标题");
-        expect(main.text()).toContain("副行");
-        expect(main.element.contains(row.get(".more").element)).toBe(false);
-        await row.get(".more").trigger("click");
-        expect(row.emitted("activate")).toBeUndefined();
-        await main.trigger("click");
-        expect(row.emitted("activate")).toHaveLength(1);
-        expect(row.get(".nb-list-row__meta").text()).toBe("12:30");
-        expect(mount(ListRow, {slots: {default: "只有标题"}}).find(".nb-list-row__side").exists()).toBe(false);
-    });
-
-    it("list group: the heading names the list, the count is optional, an empty group has no list container", () => {
-        const group = mount(ListGroup, {props: {title: "正在发送", count: 2}, slots: {default: "<div role='listitem'>一</div>", actions: "<button class='all'>全部放弃</button>"}});
-        const list = group.get("[role='list']");
-        expect(group.get("h3").attributes("id")).toBe(list.attributes("aria-labelledby"));
-        expect(group.get(".nb-list-group__count").text()).toBe("2");
-        expect(group.find(".all").exists()).toBe(true);
-        const empty = mount(ListGroup, {props: {title: "已发送"}});
-        expect(empty.find("[role='list']").exists()).toBe(false);
-        expect(empty.find(".nb-list-group__count").exists()).toBe(false);
     });
 
     it("code block: marks added and removed lines, numbers from startLine, and shows the given empty and truncated texts", () => {
@@ -1622,149 +1568,6 @@ describe("nb-ui dialog anatomy", () => {
         expect(inherit.classes().join(" ")).not.toContain("shadow-[var(--elevation-raised)]");
     });
 
-    it("renders tree with nodes and indentation", () => {
-        const wrapper = mount(Tree, {
-            props: {
-                items: [
-                    {id: "v1", title: "第一卷", children: [{id: "c1", title: "第01章"}]},
-                ],
-            },
-        });
-
-        expect(wrapper.text()).toContain("第一卷");
-        wrapper.unmount();
-    });
-
-    it("uses the row surface instead of a left border for tree selection", async () => {
-        const wrapper = mount(Tree, {
-            props: {
-                items: [
-                    {id: "chapter-1", title: "第01章"},
-                    {id: "chapter-2", title: "第02章"},
-                ],
-                modelValue: "chapter-1",
-            },
-        });
-
-        const rows = wrapper.findAll("[role='treeitem']");
-        expect(rows[0]?.attributes("data-selected")).toBe("");
-        expect(rows[0]?.attributes("aria-selected")).toBe("true");
-        expect(rows[0]?.classes()).toContain("data-[selected]:bg-[color-mix(in_srgb,var(--accent-main)_12%,transparent)]");
-        expect(rows[0]?.classes()).toContain("data-[selected]:[font-weight:var(--weight-medium)]");
-        expect(rows[0]?.classes().some((name) => name.startsWith("border-l") || name.includes(":border-l"))).toBe(false);
-
-        await rows[1]?.trigger("click");
-        expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["chapter-2"]);
-        wrapper.unmount();
-    });
-
-    it("keeps multiple tree selection values as node ids", async () => {
-        const wrapper = mount(Tree, {
-            props: {
-                items: [
-                    {id: "chapter-1", title: "第01章"},
-                    {id: "chapter-2", title: "第02章"},
-                ],
-                multiple: true,
-                modelValue: ["chapter-1"],
-            },
-        });
-
-        const rows = wrapper.findAll("[role='treeitem']");
-        expect(rows[0]?.attributes("aria-selected")).toBe("true");
-        expect(rows[1]?.attributes("aria-selected")).toBe("false");
-        await rows[1]?.trigger("click");
-        expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual([["chapter-1", "chapter-2"]]);
-        wrapper.unmount();
-    });
-
-    it("toggleOn arrow: clicking a row only selects it, clicking the arrow only toggles it, arrow keys still expand", async () => {
-        const items = [{id: "star", title: "星瑕", children: [{id: "brother", title: "哥哥"}]}, {id: "plain", title: "星瑾"}];
-        const wrapper = mount(Tree, {props: {items, expanded: [], toggleOn: "arrow"}, attachTo: document.body});
-        const row = () => wrapper.findAll("[role='treeitem']")[0]!;
-        // 点行：选中、发 select，不切换展开。
-        await row().trigger("click");
-        expect(wrapper.emitted("select")?.map(([node]) => (node as {id: string}).id)).toEqual(["star"]);
-        expect(wrapper.emitted("update:expanded")).toBeUndefined();
-        // 点箭头：只切换展开，不选中。
-        await row().get("[data-tree-toggle]").trigger("click");
-        expect(wrapper.emitted("update:expanded")?.at(-1)).toEqual([["star"]]);
-        expect(wrapper.emitted("select")).toHaveLength(1);
-        expect(wrapper.emitted("update:modelValue")).toHaveLength(1);
-        // 键盘：右键展开照常。
-        await wrapper.setProps({expanded: []});
-        (row().element as HTMLElement).focus();
-        await row().trigger("keydown", {key: "ArrowRight"});
-        expect(wrapper.emitted("update:expanded")?.at(-1)).toEqual([["star"]]);
-        // 缺省的 row：点行同一次也切换展开，没有单独的箭头目标。
-        const legacy = mount(Tree, {props: {items, expanded: []}});
-        expect(legacy.find("[data-tree-toggle]").exists()).toBe(false);
-        await legacy.findAll("[role='treeitem']")[0]!.trigger("click");
-        expect(legacy.emitted("update:expanded")?.at(-1)).toEqual([["star"]]);
-        legacy.unmount();
-        wrapper.unmount();
-    });
-
-    it("tree rows carry their node id, a muted title and the caller's suffix", () => {
-        const wrapper = mount(Tree, {
-            props: {items: [{id: "star", title: "星瑾"}, {id: "brother", title: "哥哥", muted: true}]},
-            slots: {suffix: ({node}: {node: {id: string}}) => (node.id === "brother" ? "未出场" : "")},
-        });
-        const rows = wrapper.findAll("[role='treeitem']");
-        expect(rows.map((row) => row.attributes("data-tree-id"))).toEqual(["star", "brother"]);
-        expect(rows[1]?.text()).toBe("哥哥未出场");
-        expect(rows[1]?.find(".truncate").classes()).toContain("text-[var(--text-muted)]");
-        expect(rows[0]?.find(".truncate").classes()).not.toContain("text-[var(--text-muted)]");
-        wrapper.unmount();
-    });
-
-    it("drops the tree card surface when the caller puts it inside a panel", () => {
-        const items = [{id: "v1", title: "第一卷"}];
-        // 默认仍是卡片：已有调用方靠这层面色与描边把树从空白里收住
-        const card = mount(Tree, {props: {items}});
-        const plain = mount(Tree, {props: {items, surface: "plain"}});
-
-        const cardRoot = card.get("ul, [role='tree']");
-        const plainRoot = plain.get("ul, [role='tree']");
-        expect(cardRoot.classes()).toContain("shadow-sm");
-        expect(cardRoot.classes()).toContain("bg-[var(--panel-surface)]");
-        expect(plainRoot.classes()).not.toContain("shadow-sm");
-        expect(plainRoot.classes().some((name) => name.startsWith("bg-"))).toBe(false);
-        expect(plainRoot.classes().some((name) => name.startsWith("border"))).toBe(false);
-        // 内边距两档都留：去掉的是「卡片」，不是行与容器边缘之间的呼吸
-        expect(plainRoot.classes()).toContain("p-2");
-
-        card.unmount();
-        plain.unmount();
-    });
-
-    it("leaves node semantics to the caller instead of drawing folder icons", async () => {
-        // 泛型树不认文件系统：有子节点不等于文件夹，叶子不等于文件。
-        const wrapper = mount(Tree, {
-            props: {
-                items: [
-                    {id: "v1", title: "第一卷", children: [{id: "c1", title: "第01章"}]},
-                    {id: "solo", title: "带图标的叶子", iconClass: "i-lucide-box"},
-                ],
-                expanded: ["v1"],
-            },
-        });
-        // 用选择器查而不是搜 wrapper.html()：模板注释会原样渲染进 DOM，
-        // 而这个组件的注释里恰好写着这两个图标名，搜字符串会被自己的注释绊倒。
-        expect(wrapper.find(".i-lucide-folder").exists()).toBe(false);
-        expect(wrapper.find(".i-lucide-file-text").exists()).toBe(false);
-        // 调用方自己给的图标照旧渲染
-        expect(wrapper.find(".i-lucide-box").exists()).toBe(true);
-        // 有子节点的行才有箭头；展开与收起是两个图标，不是把同一个转 90°
-        expect(wrapper.findAll(".i-lucide-chevron-down")).toHaveLength(1);
-        expect(wrapper.findAll(".i-lucide-chevron-right")).toHaveLength(0);
-
-        await wrapper.setProps({expanded: []});
-        expect(wrapper.findAll(".i-lucide-chevron-right")).toHaveLength(1);
-        expect(wrapper.findAll(".i-lucide-chevron-down")).toHaveLength(0);
-        wrapper.unmount();
-    });
-
     it("renders popover triggers cleanly", () => {
         const popoverWrapper = mount(Popover, {
             slots: {
@@ -2018,106 +1821,6 @@ describe("nb-ui dialog anatomy", () => {
         plain.unmount();
     });
 
-    it("renders toggle group with multiple selection options", () => {
-        const wrapper = mount(ToggleGroup, {
-            props: {
-                modelValue: ["bold", "italic"],
-                options: [
-                    {value: "bold", label: "B", title: "加粗"},
-                    {value: "italic", label: "I", title: "斜体"},
-                    {value: "underline", label: "U", title: "下划线"},
-                ],
-            },
-        });
-
-        expect(wrapper.text()).toContain("B");
-        expect(wrapper.text()).toContain("I");
-        expect(wrapper.text()).toContain("U");
-        const items = wrapper.findAll("button");
-        expect(items.length).toBe(3);
-        expect(items[0]!.attributes("data-state")).toBe("on");
-        expect(items[1]!.attributes("data-state")).toBe("on");
-        expect(items[2]!.attributes("data-state")).toBe("off");
-        wrapper.unmount();
-    });
-
-    it("toggle group toggles one item at a time and always emits the pressed values as an array", async () => {
-        const options = [
-            {value: "bold", label: "B", title: "加粗"},
-            {value: "italic", label: "I", title: "斜体"},
-        ];
-        const wrapper = mount(ToggleGroup, {props: {modelValue: ["bold"], options}});
-        const items = wrapper.findAll("button");
-
-        await items[1]!.trigger("click");
-        await wrapper.setProps({modelValue: ["bold", "italic"]});
-        await items[0]!.trigger("click");
-        await wrapper.setProps({modelValue: ["italic"]});
-        await items[1]!.trigger("click");
-
-        expect(wrapper.emitted("update:modelValue")).toEqual([[["bold", "italic"]], [["italic"]], [[]]]);
-        wrapper.unmount();
-    });
-
-    it("ToggleGroup 的胶囊外观：每项带自己的颜色，各自按下弹起；没给颜色的用强调色", async () => {
-        const options = [
-            {value: "brother", label: "做个好哥哥", color: "#2f63a8"},
-            {value: "kings", label: "双王"},
-        ];
-        const wrapper = mount(ToggleGroup, {props: {variant: "chips", modelValue: ["brother"], options}});
-        const items = wrapper.findAll("button");
-
-        expect(items.map((item) => item.attributes("style"))).toEqual(["--nb-chip-color: #2f63a8;", "--nb-chip-color: var(--accent-main);"]);
-        expect(items.map((item) => item.attributes("data-state"))).toEqual(["on", "off"]);
-        await items[1]!.trigger("click");
-        expect(wrapper.emitted("update:modelValue")).toEqual([[["brother", "kings"]]]);
-        wrapper.unmount();
-    });
-
-    it("ToggleGroup 放在 Field 的组形态里：组的名字是字段标签，说明经 aria-describedby 关联", () => {
-        const wrapper = mount(Field, {
-            attachTo: document.body,
-            props: {label: "剧情线", description: "可多选", group: true},
-            slots: {default: () => h(ToggleGroup, {variant: "chips", modelValue: [], options: [{value: "a", label: "做个好哥哥"}]})},
-        });
-        const group = wrapper.get("[role='group']");
-        expect(document.getElementById(group.attributes("aria-labelledby") ?? "")?.textContent?.trim()).toBe("剧情线");
-        expect(document.getElementById(group.attributes("aria-describedby") ?? "")?.textContent).toBe("可多选");
-        wrapper.unmount();
-    });
-
-    it("renders toolbar container and slots", () => {
-        const wrapper = mount(Toolbar, {
-            slots: {
-                default: "<button>动作1</button><button>动作2</button>",
-            },
-        });
-
-        expect(wrapper.attributes("role")).toBe("toolbar");
-        expect(wrapper.text()).toContain("动作1");
-        expect(wrapper.text()).toContain("动作2");
-        wrapper.unmount();
-    });
-
-    it("renders breadcrumb navigation items and separator", () => {
-        const wrapper = mount(Breadcrumb, {
-            props: {
-                items: [
-                    {label: "我的书库", href: "/library"},
-                    {label: "第一卷", href: "/library/vol-1"},
-                    {label: "第3章", current: true},
-                ],
-            },
-        });
-
-        expect(wrapper.find("nav").attributes("aria-label")).toBe("面包屑导航");
-        expect(wrapper.text()).toContain("我的书库");
-        expect(wrapper.text()).toContain("第一卷");
-        expect(wrapper.text()).toContain("第3章");
-        expect(wrapper.find("[aria-current='page']").text()).toBe("第3章");
-        wrapper.unmount();
-    });
-
     it("renders drawer trigger and mounts cleanly", () => {
         const wrapper = mount(Drawer, {
             props: {
@@ -2217,17 +1920,6 @@ describe("nb-ui dialog anatomy", () => {
         });
 
         expect(wrapper.text()).toContain("折叠开关");
-        wrapper.unmount();
-    });
-
-    it("renders scroll area viewport", () => {
-        const wrapper = mount(ScrollArea, {
-            slots: {
-                default: "<p>长篇文本内容</p>",
-            },
-        });
-
-        expect(wrapper.text()).toContain("长篇文本内容");
         wrapper.unmount();
     });
 

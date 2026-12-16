@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
-import {Button, FloatingWindow, IconButton, ImagePreviewDialog, OverlayScrollbar, Spinner} from "@notnotype/nb-ui/components";
+import {Button, FloatingWindow, IconButton, OverlayScrollbar, Spinner} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import type {
     ContextInspectionView,
@@ -32,6 +32,7 @@ import AgentContextInspector from "./panels/AgentContextInspector.vue";
 import AgentSessionTree from "./panels/AgentSessionTree.vue";
 import AgentWizard from "./wizard/AgentWizard.vue";
 import AgentDock from "./wizard/AgentDock.vue";
+import AgentImagePreviewDialog from "./parts/AgentImagePreviewDialog.vue";
 import {approvalLabel, isDocked, isApproval, isModeSwitch, rememberKey} from "../wizard";
 import {provideAgentView} from "./host";
 import type {AgentViewRenderers} from "./host";
@@ -699,7 +700,7 @@ defineExpose({focusComposer, scrollToLatest, insertIntoComposer});
                 @copy="emit('action', {type: 'tree.copyId', entryId: $event})"
             />
         </FloatingWindow>
-        <ImagePreviewDialog
+        <AgentImagePreviewDialog
             v-if="preview !== null"
             v-model:open="previewOpen"
             :src="preview.src"

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面直接用 `role="progressbar"` + L1 `--accent-main` 令牌与 Tailwind 原子排版。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 import {
     ProgressIndicator,

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面直接用 L2 `Collapsible` 动效原语 + L3 自由行排版，或下沉为领域私有组件。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 
 import Spinner from "../display/Spinner.vue";

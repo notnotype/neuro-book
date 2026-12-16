@@ -3,7 +3,7 @@
  * 设置窗口（同名 .md）：窗口模型的呈现。外框是非模态的 Dialog，左栏分区、标签与右边的分区内容都读模型，操作交回模型
  * （docs/specs/settings/settings-window.md）。
  */
-import {AlertDialog, FloatingWindow, Input, ScrollArea, SegmentedControl, Separator, Tooltip} from "@notnotype/nb-ui/components";
+import {AlertDialog, FloatingWindow, Input, SegmentedControl, Separator, Tooltip} from "@notnotype/nb-ui/components";
 import type {SegmentedControlValue} from "@notnotype/nb-ui/components";
 import {computed, nextTick, onBeforeUnmount, provide, ref, useId, watch} from "vue";
 
@@ -389,7 +389,7 @@ function onLeaveOpen(open: boolean): void {
                         />
                     </div>
                 </div>
-                <ScrollArea v-else type="auto" class="settings-window__scroll">
+                <div v-else class="settings-window__scroll nb-ui-scrollbar-thin overflow-y-auto">
                     <div class="settings-window__column" :data-settings-section="current.id">
                         <SettingsSectionHeading :title="current.title" :description="current.description" :notice="notice" :replacement="replacement" @open-file="openFile" @back="chrome.titleClaim.value?.back()" />
                         <p v-if="current.unavailable !== null" class="settings-window__unavailable" data-settings-unavailable>{{ current.unavailable }}</p>
@@ -426,7 +426,7 @@ function onLeaveOpen(open: boolean): void {
                             @render-error="(generation: number, message: string) => model.pageRenderFailed(current!.id, generation, message)"
                         />
                     </div>
-                </ScrollArea>
+                </div>
             </div>
         </div>
         <AlertDialog

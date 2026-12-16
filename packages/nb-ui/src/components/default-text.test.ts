@@ -18,7 +18,6 @@ import CopyButton from "./controls/CopyButton.vue";
 import Spinner from "./display/Spinner.vue";
 import Banner from "./feedback/Banner.vue";
 import ModalDialog from "./feedback/ModalDialog.vue";
-import DetailDialog from "./feedback/DetailDialog.vue";
 import FloatingWindow from "./feedback/FloatingWindow.vue";
 import AlertDialog from "./feedback/AlertDialog.vue";
 import InfoTip from "./feedback/InfoTip.vue";
@@ -27,10 +26,7 @@ import NotificationStack from "./feedback/NotificationStack.vue";
 import CodeBlock from "./display/CodeBlock.vue";
 import EmptyState from "./display/EmptyState.vue";
 import Table from "./display/Table.vue";
-import Toolbar from "./controls/Toolbar.vue";
-import Breadcrumb from "./navigation/Breadcrumb.vue";
 import Drawer from "./feedback/Drawer.vue";
-import ColorSwatches from "./form/ColorSwatches.vue";
 import Input from "./form/Input.vue";
 import NumberInput from "./form/NumberInput.vue";
 import SearchSelect from "./form/SearchSelect.vue";
@@ -76,8 +72,6 @@ const CASES: readonly Case[] = [
     {name: "CopyButton 按钮文字", component: CopyButton, props: {text: "x"}, read: text("button"), zh: "复制", en: "Copy", override: {props: {label: "复制原文"}, expected: "复制原文"}},
     {name: "CodeBlock 空态", component: CodeBlock, props: {lines: []}, read: text(".nb-code-block__empty"), zh: "无内容", en: "No content", override: {props: {emptyText: "空"}, expected: "空"}},
     {name: "CodeBlock 截断说明", component: CodeBlock, props: {lines: [], truncated: true}, read: text(".nb-code-block__note"), zh: "只公开了部分内容", en: "Only part of the content is shown", override: {props: {truncatedText: "已截断"}, expected: "已截断"}},
-    {name: "Toolbar 读屏名", component: Toolbar, props: {}, read: attr("[role=toolbar]", "aria-label"), zh: "工具栏", en: "Toolbar", override: {props: {ariaLabel: "编辑工具"}, expected: "编辑工具"}},
-    {name: "Breadcrumb 读屏名", component: Breadcrumb, props: {items: [{label: "首页"}]}, read: attr("nav", "aria-label"), zh: "面包屑导航", en: "Breadcrumb", override: {props: {ariaLabel: "章节路径"}, expected: "章节路径"}},
     {name: "Drawer 关闭按钮", component: Drawer, props: {open: true, title: "设定详情"}, read: attr("[role=dialog] button[aria-label]", "aria-label"), zh: "关闭", en: "Close", override: {props: {closeLabel: "收起"}, expected: "收起"}},
     {name: "Drawer 无标题时的读屏名", component: Drawer, props: {open: true}, read: text("[role=dialog] h2"), zh: "面板", en: "Panel"},
     {name: "Input 清空按钮", component: Input, props: {modelValue: "x", clearable: true}, read: attr("button[aria-label]", "aria-label"), zh: "清空输入", en: "Clear input", override: {props: {clearLabel: "清掉"}, expected: "清掉"}},
@@ -92,10 +86,8 @@ const CASES: readonly Case[] = [
     {name: "ModalDialog 关闭按钮", component: ModalDialog, props: {open: true, closable: true, title: "标题"}, read: attr("header button[aria-label]", "aria-label"), zh: "关闭", en: "Close", override: {props: {closeLabel: "收起"}, expected: "收起"}},
     {name: "ModalDialog 无标题时的名字", component: ModalDialog, props: {open: true, title: ""}, read: text("[role=dialog] h2"), zh: "对话框", en: "Dialog"},
     {name: "FloatingWindow 缩放手柄", component: FloatingWindow, props: {open: true, resizable: true, teleportTarget: false, title: "窗口"}, read: attr("[data-dialog-resize='right']", "aria-label"), zh: "调整窗口宽度", en: "Resize window width"},
-    {name: "DetailDialog 截断说明与页脚按钮", component: DetailDialog, props: {open: true, title: "t", detail: "x", truncated: true}, read: () => [text("[data-detail-dialog-truncated]")(), ...[...document.body.querySelectorAll("footer button")].map((node) => node.textContent?.trim() ?? "")].join("|"), zh: "原文过长，已截断|复制原文|关闭", en: "Output too long; truncated|Copy output|Close"},
     // 标题与确认按钮必填（写这一步做什么），只有取消有缺省文字。
     {name: "AlertDialog 取消按钮", component: AlertDialog, props: {open: true, title: "删除？", confirmLabel: "删掉"}, read: text("[data-alert-cancel]"), zh: "取消", en: "Cancel", override: {props: {cancelLabel: "留着"}, expected: "留着"}},
-    {name: "ColorSwatches 读屏名", component: ColorSwatches, props: {modelValue: null, colors: ["#ff0000"]}, read: attr("[role=listbox]", "aria-label"), zh: "颜色", en: "Color", override: {props: {label: "主题色"}, expected: "主题色"}},
     {name: "SearchSelect 无匹配提示", component: SearchSelect, props: {modelValue: "", options: [{value: "a", label: "Alpha"}]}, read: text("[data-suggestion-menu-empty]"), zh: "没有匹配的选项", en: "No matching options", override: {props: {emptyText: "没有结果"}, expected: "没有结果"}},
 ];
 

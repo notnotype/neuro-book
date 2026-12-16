@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 文字颜色或高亮的拆分按钮（同名 .md）：左半边用上次的颜色，箭头开色板。工具栏与选区菜单共用。 */
-import {ColorSwatches, IconButton, Popover} from "@notnotype/nb-ui/components";
+import {IconButton, Popover} from "@notnotype/nb-ui/components";
+import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
 import {computed, ref} from "vue";
 
 import {EDITING_ACTIONS} from "nbook/plugins/editor/shared/contracts";

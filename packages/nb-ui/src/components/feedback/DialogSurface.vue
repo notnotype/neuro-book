@@ -12,7 +12,6 @@ import {DialogTitle} from "reka-ui";
 
 import Button from "../controls/Button.vue";
 import IconButton from "../controls/IconButton.vue";
-import ObjectHeader from "./ObjectHeader.vue";
 import {DIALOG_FLUSH_FOOTER_STYLE, DIALOG_FLUSH_HEADER_STYLE, footerFillsRow} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 
@@ -135,27 +134,28 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
         :data-dialog-window="props.window ? '' : undefined"
     >
         <!--
-            对象窗口的抬头（编辑一个对象的窗口）画在 ObjectHeader 里。窗口的名字（title）只给读屏，DialogTitle 留在这里：
-            reka 要求它在 DialogRoot 里，ObjectHeader 自己不依赖对话框。flush 时面板的留白是零，抬头用 inset 自己留。
+            对象窗口的抬头（编辑一个对象的窗口）：拖动条（对象种类、header-extra、关闭按钮）加名字一档与名字下的一句话。
+            窗口的名字（title）只给读屏，DialogTitle 留在这里（reka 要求它在 DialogRoot 里）。flush 时面板的留白是零，抬头自己留。
         -->
         <template v-if="props.showHeader && props.kind">
             <DialogTitle class="sr-only">{{ props.titleText }}</DialogTitle>
-            <ObjectHeader
-                :class="['nb-dialog__header', props.headerClass]"
+            <header
+                class="nb-dialog__header nb-object-header flex flex-col"
+                :class="[props.flush === true ? 'nb-object-header--inset' : '', props.headerClass]"
                 :style="{boxShadow: scrolledFromTop ? '0 1px 0 var(--divider)' : 'none'}"
-                :kind="props.kind"
-                :drag-handle="props.window"
-                :closable="props.closable"
-                :close-disabled="props.busy"
-                :close-label="props.closeText"
-                :inset="props.flush === true"
+                :data-dialog-drag="props.window ? '' : undefined"
                 data-dialog-object-header
-                @close="emit('request-close', 'close-button')"
             >
-                <template v-if="$slots['header-extra']" #header-extra><slot name="header-extra"></slot></template>
-                <template v-if="$slots.heading" #heading><slot name="heading" /></template>
-                <template v-if="$slots.subheading" #subheading><slot name="subheading" /></template>
-            </ObjectHeader>
+                <div class="nb-object-header__bar flex items-center gap-[var(--space-4)]" :class="props.closable ? 'has-close' : ''">
+                    <span class="nb-object-header__kind min-w-0 flex-1 truncate select-none" :class="props.window ? 'cursor-move' : ''" data-dialog-kind>{{ props.kind }}</span>
+                    <slot name="header-extra"></slot>
+                    <IconButton v-if="props.closable" size="sm" :title="props.closeText" :aria-label="props.closeText" :disabled="props.busy" @click="emit('request-close', 'close-button')">
+                        <span class="i-lucide-x h-4 w-4"></span>
+                    </IconButton>
+                </div>
+                <div v-if="$slots.heading" class="nb-object-header__heading min-w-0" data-dialog-heading><slot name="heading" /></div>
+                <div v-if="$slots.subheading" class="nb-object-header__subheading min-w-0" data-dialog-subheading><slot name="subheading" /></div>
+            </header>
         </template>
         <!-- 浮动窗口里整条标题栏都能拖（按钮除外）；标题文字那一块给出移动光标。 -->
         <header
@@ -298,6 +298,46 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
     top: var(--space-4);
     right: var(--space-4);
     z-index: 1;
+}
+
+/* 对象窗口抬头：拖动条高同 sm 控件；名字一档用 --text-xl；一句话用正文小一档次要色。 */
+.nb-object-header__bar {
+    min-height: var(--control-h-sm);
+}
+
+.nb-object-header__kind {
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+    color: var(--text-muted);
+}
+
+.nb-object-header__heading {
+    margin-top: var(--space-1);
+    font-size: var(--text-xl);
+    font-weight: var(--weight-strong);
+    line-height: var(--leading-tight);
+    color: var(--text-main);
+}
+
+.nb-object-header__subheading {
+    margin-top: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-normal);
+    line-height: var(--leading-ui);
+    color: var(--text-secondary);
+}
+
+.nb-object-header--inset {
+    padding-block: var(--space-4);
+}
+
+.nb-object-header--inset > * {
+    padding-inline: var(--nb-dialog-pad-inline, calc(var(--panel-p) + var(--space-4)));
+}
+
+.nb-object-header--inset > .nb-object-header__bar.has-close {
+    padding-inline-end: var(--space-4);
 }
 
 /*

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面改用 `nb-markdown` 渲染层或 L1 `--syntax-*` 令牌 + Tailwind 原子排版，避免在基础库维护带重度 scoped CSS 的代码块壳。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 
 import {useUiText} from "../../text-port";
