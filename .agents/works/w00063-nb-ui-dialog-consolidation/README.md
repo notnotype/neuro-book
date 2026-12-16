@@ -18,7 +18,7 @@ nb-ui 的弹窗类组件偏多且有重复：AlertDialog 另起一套外框、�
 
 - 2026-12-11 t43 已做：`Link`、触控档、Drawer、`collisionBoundary`、`Select` 宽度、触发器里放 Tooltip、编辑器扩展开关、链接协议白名单、选区锚点（见 [t43](tasks/t43-site-driven-library-gaps/README.md)）。
 - 仍没做：账号站的行内链接没换 `Link`（入口体积只剩约 60 字节余量）；`onlyColor` 不收 token（放宽颜色白名单要改方言合同）。
-- 2026-12-15 新建 t45：w00039 t54 第 25 轮表单自由设计对出、开发者选中的九处库改动，加第十一段交回后报的两项（`Select` 空值、`Popover` 里嵌菜单的 Esc），共十一项（见 [t45](tasks/t45-form-free-design-library-gaps/README.md)），2026-12-16 实现完成，在分支上等合入（第 11 项改成升级 reka-ui 到 2.12.0）。业务里自己绕空值的 `"__none__"`（plot 插件九个文件、`nb-site-novels-web` 的 `ImportDialog.vue`，`RolesPage.vue` 用 `__follow__`）在 `Select` 支持空值后可迁，没排期。
+- 2026-12-15 新建 t45：w00039 t54 第 25 轮表单自由设计对出、开发者选中的九处库改动，加第十一段交回后报的两项（`Select` 空值、`Popover` 里嵌菜单的 Esc），共十一项（见 [t45](tasks/t45-form-free-design-library-gaps/README.md)），2026-12-16 合入 master（合并提交 `2726dcfa2`；第 11 项改成升级 reka-ui 到 2.12.0）。业务里自己绕空值的 `"__none__"`（plot 插件九个文件、`nb-site-novels-web` 的 `ImportDialog.vue`，`RolesPage.vue` 用 `__follow__`）在 `Select` 支持空值后可迁，没排期。
 
 ## 待确认
 

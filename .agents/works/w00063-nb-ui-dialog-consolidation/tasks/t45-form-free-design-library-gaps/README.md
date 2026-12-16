@@ -47,6 +47,6 @@ w00039 t54 的因果网图与章节编排原型里，表单是照现有组件直
 
 ## 下一步
 
-1. 开发者看过后合入 master。合入后其它 worktree 要先 `bun install`（reka-ui 换了版本）。
-2. 合入后告诉 w00039 t54：草稿分支并 master，第十二段照选定的样子改表单。
+1. 2026-12-16 开发者同意，合入本地 master（合并提交 `2726dcfa2`，未 push）。分支开出后 master 只改了 dev-panel，与本 Task 不碰同一批包，收口验证仍有效。其它 worktree 并 master 后要先 `bun install`（reka-ui 换了版本）。
+2. 告诉 w00039 t54：草稿分支并 master，第十二段照选定的样子改表单。
 3. 业务里绕空值的 `"__none__"` 可以迁到 `Select` 的空值选项，见 Work README，没排期。
