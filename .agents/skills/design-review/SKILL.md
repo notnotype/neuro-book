@@ -27,15 +27,20 @@ description: 新界面或界面大改需要开发者拍板外观与交互时使�
 
 ## 评审板怎么写
 
-照模板 [`review-board.html`](../../../packages/dev-panel/docs/examples/review-board.html) 写（t23，规则来自开发者的 visualize 经验）：
+**结果导向、视觉方案优先、少字多图、能画图就不写文字、能放活交互原型就不放死图**（开发者 2026-12-16 定，w00022 t25）。高表现力交互模板见 [`review-board-expressive.html`](../../../packages/dev-panel/docs/examples/review-board-expressive.html)，极简传统模板见 [`review-board.html`](../../../packages/dev-panel/docs/examples/review-board.html)：
 
-- **一节一问**：节标题就是要问的事，写成问句；标题下第一行加粗写推荐与一句理由；候选并排、等宽、用同一个例子画；这道题的材料都放在这一节里。在面板里打开时，nbdev 在每道题的元素末尾放答题控件，开发者看完材料就地作答；不要自己写答题控件。
-- **一轮只问要定的事**：“直接修、不用答”的列成一张表，不提问；已定的收到页面最后。题多时拆成几轮（t22 第 1 轮 13 题，开发者说找不到题对应的材料）。
-- **不写补丁文字**：引导句、图注、复述标题的说明行、页头小字都不要；想补一句解释，说明图没讲清，回去改图。
-- 每节写：要开发者定什么、各候选（图或 HTML）、主 Agent 的推荐与理由；开发者的决定写进 Task README，页面上已定的只留一行结论。
-- 结构、贡献关系、对照表、流程这类能用 HTML 直接表达的，写成 HTML，不截图；“长什么样”用真实组件的截图。
-- 每个候选与“直接修”的图旁附 Lab 链接（`<开发服务地址>/lab?c=<组件>&s=<场景>`，链接所在的元素加 `data-nbdev-skip`），交评审板时回复里也给一条：开发者要在 Lab 里自己点状态、换宽度（2026-11-25）。地址写当时开着的开发服务；草稿已在 master 上，那个服务停了，换任何一个开着的开发服务的地址也能打开。
-- 标注稿（例如“哪里能贡献”）用界面里不会出现的固定标注色画虚线框加编号，旁边一栏逐条解释；能贡献与不能贡献用两种颜色区分。
+- **零膨胀离线前端库（`/_nbdev/libs/`）**：直接在评审板与子原型 HTML 里引入平台内置库，无需手写大段基础 CSS，也不要往产物目录拷 vendor 文件：
+  - `<script src="/_nbdev/libs/tailwind.js"></script>`（Tailwind v4 浏览器运行时，离线可用）
+  - `<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">`（NeuroBook `nb-ui` 设计 token 与 `nbook` 默认纸墨明暗色板）
+  - `<script src="/_nbdev/libs/icons.js" defer></script>`（离线 Lucide 图标，写 `<span data-nb-icon="sparkles"></span>` 自动渲染）
+- **能放活交互就不放死图**：用 `<div data-nbdev-embed="r2/demo.html" data-height="560"></div>`（或 `window.nbdev.embed(el, path, options)`）把同产物交互原型直接嵌进评审板卡片里让开发者当场点着试，配 `window.nbdev.stage.openFullscreen('r2/demo.html', '标题')` 一键全屏试玩；发布时 `data-nbdev-embed` 引用的子页与资源自动进文件集。
+- **用 `window.nbdev` SDK 替代堆砌文字表单**：
+  - 方案卡片本身做成可点击的选卡：在题元素或 `<body>` 加 `data-nbdev-ui="custom"` 跳过默认 Shadow DOM 表单块，点选卡调 `window.nbdev.draft.set(questionId, value)`、写单题批注调 `window.nbdev.draft.comment(questionId, text)`、用 `window.nbdev.draft.onChange(fn)` 与宿主侧栏实时双向同步（提交仍在侧栏完成）。
+  - 读 `window.nbdev.context`（`{theme, workId, taskId, artifactId, version, devUrls}`）与 `onContextChange`，让板面和原型自动跟随宿主明暗切换；需要定点留批注时可用 `window.nbdev.pins.add({xPct, yPct, label, note})` 或直接使用画布顶部的舞台工具条（全屏画布、视口模拟 `1440px`/`390px`、图钉批注）。
+  - 简单问题不自绘控件时，仍保留默认注入行为（不加 `data-nbdev-ui="custom"`，不要同时手写一套表单）。
+- **一节一问、极度精炼**：节标题就是要拍板的事，写成问句；标题下只留一行加粗推荐与一句理由；候选并排、等宽、用同一个例子呈现。引导句、图注、复述标题的说明行、页头小字全部删掉；想补一段文字解释，说明视觉或原型没讲清，回去改画面。
+- **一轮只问要定的事**：“直接修、不用答”的列成一张精简表，不提问；已定的收到页面最后，只留一行结论。题多时拆成几轮。
+- **保留 Lab 入口**：基于 Lab 草稿的候选旁附 Lab 链接（`<开发服务地址>/lab?c=<组件>&s=<场景>`，链接元素加 `data-nbdev-skip`），交评审板时回复里也给一条；标注稿用界面里不会出现的固定标注色画虚线框加编号。
 
 ## 提问、发布与答复
 

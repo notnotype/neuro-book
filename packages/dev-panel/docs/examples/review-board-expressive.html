@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 2 轮：编辑区顶栏方案对比</title>
+<!--
+  高表现力评审板模板（t25）：结果导向、少字多图、活交互优先。
+  - 直接引用 `/_nbdev/libs/` 离线共享库（tailwind.js、nb-ui-tokens.css、icons.js），零产物目录膨胀；
+  - 用 `data-nbdev-embed` 直接在板内嵌入并运行同产物交互原型，配 `window.nbdev.stage.openFullscreen` 全屏试玩；
+  - 用 `data-nbdev-ui="custom"` + `window.nbdev.draft.set` 把方案卡片本身做成直观选卡，避免默认表单叠在下面；
+  - 响应 `window.nbdev.context.theme`，明暗色板自动与宿主面板一致。
+-->
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+}
+.card-surface {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+}
+.card-selected {
+    border-color: var(--accent-main);
+    box-shadow: 0 0 0 2px var(--accent-bg);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-6xl flex-col gap-8 px-6 py-8">
+    <header class="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-color)] pb-4">
+        <div>
+            <p class="text-xs font-medium tracking-wide text-[var(--text-secondary)]">R2 · 视觉与交互定稿</p>
+            <h1 class="mt-1 text-2xl font-semibold tracking-tight">编辑区顶栏放法</h1>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+            <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+            <span id="theme-badge">纸墨 · 昼</span>
+        </div>
+    </header>
+
+    <section
+        data-nbdev-question="header-layout"
+        data-nbdev-type="single"
+        data-nbdev-recommend="unified"
+        class="flex flex-col gap-4"
+    >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-lg font-semibold">章节标题与操作收成单行，还是保留双行工具条？</h2>
+                <p class="mt-0.5 text-sm font-medium text-[var(--accent-text)]">推荐 A 单行合并：正文字数区多出 44px 高度，常驻按钮不抢注意力。</p>
+            </div>
+            <span id="status-header-layout" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <article
+                data-nbdev-option="unified"
+                data-nbdev-label="A 单行合并顶栏"
+                data-pick-question="header-layout"
+                data-pick-value="unified"
+                class="card-surface flex flex-col overflow-hidden rounded-[var(--radius-panel)] transition"
+            >
+                <div class="flex items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+                    <div class="flex items-center gap-2">
+                        <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+                        <h3 class="text-sm font-semibold">A 单行合并顶栏</h3>
+                    </div>
+                    <div class="flex items-center gap-1.5" data-nbdev-skip>
+                        <button
+                            type="button"
+                            class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                            onclick="window.nbdev?.stage.openFullscreen('r2/demo-unified.html', 'A 单行合并顶栏 · 交互原型')"
+                        >
+                            <span data-nb-icon="expand"></span>全屏试玩
+                        </button>
+                        <button
+                            type="button"
+                            class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1 text-xs font-medium text-[var(--text-inverse)]"
+                            onclick="window.nbdev?.draft.set('header-layout', 'unified')"
+                        >
+                            <span data-nb-icon="check"></span>选 A
+                        </button>
+                    </div>
+                </div>
+                <!-- 直接在卡片内嵌入活原型子页：无 CSP 报错，可点击交互 -->
+                <div data-nbdev-embed="r2/demo-unified.html" data-height="360" data-title="A 单行合并原型" class="bg-[var(--bg-panel)]"></div>
+            </article>
+
+            <article
+                data-nbdev-option="split"
+                data-nbdev-label="B 双行固定工具条"
+                data-pick-question="header-layout"
+                data-pick-value="split"
+                class="card-surface flex flex-col overflow-hidden rounded-[var(--radius-panel)] transition"
+            >
+                <div class="flex items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+                    <h3 class="text-sm font-semibold">B 双行固定工具条</h3>
+                    <div class="flex items-center gap-1.5" data-nbdev-skip>
+                        <button
+                            type="button"
+                            class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+                            onclick="window.nbdev?.stage.openFullscreen('r2/demo-split.html', 'B 双行固定工具条 · 交互原型')"
+                        >
+                            <span data-nb-icon="expand"></span>全屏试玩
+                        </button>
+                        <button
+                            type="button"
+                            class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] bg-[var(--bg-panel)] px-3 py-1 text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
+                            onclick="window.nbdev?.draft.set('header-layout', 'split')"
+                        >
+                            选 B
+                        </button>
+                    </div>
+                </div>
+                <div data-nbdev-embed="r2/demo-split.html" data-height="360" data-title="B 双行工具条原型" class="bg-[var(--bg-panel)]"></div>
+            </article>
+        </div>
+
+        <div class="flex items-center gap-2" data-nbdev-skip>
+            <input
+                id="comment-header-layout"
+                type="text"
+                placeholder="补充一句偏好或细节要求（同步进草稿说明）"
+                class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-1.5 text-sm text-[var(--text-main)]"
+            >
+        </div>
+    </section>
+</main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const nbdev = window.nbdev;
+    if (!nbdev) return;
+
+    function syncDraft(state) {
+        const picked = state.values["header-layout"] ?? null;
+        for (const card of document.querySelectorAll("[data-pick-question='header-layout']")) {
+            const active = card.getAttribute("data-pick-value") === picked;
+            card.classList.toggle("card-selected", active);
+        }
+        const badge = document.getElementById("status-header-layout");
+        if (badge) badge.textContent = picked ? `草稿已选：${picked}（侧栏提交）` : "未选";
+        const commentInput = document.getElementById("comment-header-layout");
+        if (commentInput && document.activeElement !== commentInput) {
+            commentInput.value = state.comments["header-layout"] ?? "";
+        }
+    }
+
+    function syncContext(ctx) {
+        const badge = document.getElementById("theme-badge");
+        if (badge) badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+
+    const commentInput = document.getElementById("comment-header-layout");
+    commentInput?.addEventListener("change", () => {
+        nbdev.draft.comment("header-layout", commentInput.value);
+    });
+});
+</script>
+</body>
+</html>

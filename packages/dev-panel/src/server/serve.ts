@@ -6,7 +6,8 @@ import {NbdevError, isNbdevError, systemErrorCode, type Warning} from "../core/e
 import type {RepoContext} from "../core/repo.js";
 import {createNameIndexCache, searchCheckouts, validateSearchQuery} from "../core/search.js";
 import {createPanelAuth, type PanelAuth} from "./auth.js";
-import {ANSWER_BRIDGE_FILE, answerBridgeScript, injectAnswerBridge} from "./artifact-bridge.js";
+import {ANSWER_BRIDGE_FILE, answerBridgeScript, transformArtifactHtml} from "./artifact-bridge.js";
+import {ARTIFACT_LIBS_SEGMENT, serveArtifactLib} from "./artifact-libs.js";
 import {allowedHosts, contentType, decodePath, guardedFile, rejectForwarded, rejectHost, sameHostOn, type Rejection} from "./guard.js";
 import {PanelState, type PartName} from "./state.js";
 import {assertMainWritable} from "../core/repo.js";
@@ -414,17 +415,31 @@ export async function startPanelServer(options: PanelServerOptions): Promise<Pan
             "Content-Security-Policy": `sandbox allow-scripts allow-forms allow-popups; frame-ancestors ${panelOrigins}`,
         });
         if (checkoutKey === RESERVED_ARTIFACT_SEGMENT) {
-            if (rest.length !== 1 || rest[0] !== ANSWER_BRIDGE_FILE) return plain(404, "找不到");
-            return new Response(await answerBridgeScript(), {headers: headers("text/javascript; charset=utf-8")});
+            if (rest.length === 1 && rest[0] === ANSWER_BRIDGE_FILE) {
+                return new Response(await answerBridgeScript(), {headers: headers("text/javascript; charset=utf-8")});
+            }
+            if (rest.length === 2 && rest[0] === ARTIFACT_LIBS_SEGMENT) {
+                const lib = serveArtifactLib(rest[1]!);
+                if (!lib) return plain(404, "找不到");
+                const loaded = await lib;
+                return new Response(loaded.body, {headers: headers(loaded.contentType)});
+            }
+            return plain(404, "找不到");
         }
         const checkout = state.checkoutByKey(checkoutKey);
         if (!checkout) return plain(404, "找不到");
         const file = await guardedFile(checkout.root, rest.join("/"), ".agents/works/");
         if (!file) return plain(404, "找不到");
         const type = contentType(file);
-        // HTML 回应插上答题脚本的标签（t23），其余文件照旧直接回。长度按插过的内容算，HEAD 也一样。
+        // HTML 回应重写共享库路径并插上桥接与 SDK 脚本（t23、t25），其余文件照旧直接回。长度按变换后的内容算，HEAD 也一样。
         if (type.startsWith("text/html")) {
-            return new Response(injectAnswerBridge(await Bun.file(file).text(), `/a/${artifactPrefix}/${RESERVED_ARTIFACT_SEGMENT}/${ANSWER_BRIDGE_FILE}`), {headers: headers(type)});
+            return new Response(
+                transformArtifactHtml(await Bun.file(file).text(), {
+                    bridgeSrc: `/a/${artifactPrefix}/${RESERVED_ARTIFACT_SEGMENT}/${ANSWER_BRIDGE_FILE}`,
+                    libsBase: `/a/${artifactPrefix}/${RESERVED_ARTIFACT_SEGMENT}/${ARTIFACT_LIBS_SEGMENT}/`,
+                }),
+                {headers: headers(type)},
+            );
         }
         return new Response(Bun.file(file), {headers: headers(type)});
     }

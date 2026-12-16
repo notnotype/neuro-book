@@ -1,20 +1,23 @@
-import type {BridgeQuestion, PageMessage, ShellMessage} from "./protocol.js";
+import type {BridgeContext, BridgePin, BridgePinInput, BridgeQuestion, DraftStateSnapshot, EmbedOptions, NbdevSdk, PageMessage, ShellMessage} from "./protocol.js";
 
 /**
- * 评审板页面里的答题控件（t23）：产物来源给每个 HTML 回应注入这段脚本（`src/server/artifact-bridge.ts`），
- * 面板的产物页经 `postMessage` 告诉它有哪些题、草稿里填了什么，它在每道题的元素末尾放一块控件。
- * 页面里填的只发给外壳当草稿，提交仍在外壳的侧栏里按（页面脚本能伪造消息，最多改动草稿）。合同见 docs/panel.md 的“页面里作答”。
+ * 评审板页面里的桥接与 `window.nbdev` 富交互 SDK（t23、t25）：
+ * 产物来源给每个 HTML 回应注入这段脚本（`src/server/artifact-bridge.ts`），它同时承担两件事：
+ * 1. 默认在每个 `[data-nbdev-question]` 末尾放一块 Shadow DOM 答题控件（标了 `data-nbdev-ui="custom"` 时跳过，让页面自己画高表现力选卡）；
+ * 2. 暴露 `window.nbdev` SDK（`draft`、`context`、`stage`、`pins`、`embed`）并自动挂载 `[data-nbdev-embed]` 同产物交互原型。
  *
- * 不在面板的 iframe 里（单独打开、直接访问）时什么也不做，页面照旧是只读的稿。
- * 控件放在 Shadow DOM 里：页面是会话写的任意 HTML，它的样式影响不到控件，控件的样式也不漏到页面上。
+ * 页面里填的只发给外壳当草稿，提交仍在外壳的侧栏里按（页面脚本能伪造消息，最多改动草稿）。
+ * 不在面板的 iframe 里（单独打开、直接访问）时不给父窗口发消息、也不画默认答题控件，页面照旧是只读的稿，但 `embed` 与 `window.nbdev` 照常可用。
  * 由服务端用 Bun.Transpiler 单独转译、不打包：这里不能从别的文件导入运行时的值（只能 `import type`），也不进 Vite 构建。
  */
 (() => {
     const MARKER = "__nbdevAnswerBridge";
     const pageGlobal = window as unknown as Record<string, unknown>;
     // 页面自己也写了这个脚本标签，或者注入了两次：只跑一份，否则每道题下面两块控件。
-    if (window.parent === window || pageGlobal[MARKER]) return;
+    if (pageGlobal[MARKER]) return;
     pageGlobal[MARKER] = true;
+
+    const inFrame = window.parent !== window;
 
     /** 文字题打字时攒一会儿再发：每个键都发会让外壳每个键都写一次本机存储。离开文字框时立刻发。 */
     const TEXT_DEBOUNCE_MS = 300;
@@ -29,15 +32,126 @@ import type {BridgeQuestion, PageMessage, ShellMessage} from "./protocol.js";
         pendingText: {timer: ReturnType<typeof setTimeout>; value: string} | null;
     };
     const blocks = new Map<string, Block>();
+    const embeddedIframes = new Set<HTMLIFrameElement>();
+
+    let currentQuestions: BridgeQuestion[] = [];
+    let currentDisabledReason: string | null = null;
+    let currentNote = "";
+    let currentPins: BridgePin[] = [];
+    let currentContext: BridgeContext = {
+        theme: "light",
+        workId: "",
+        taskId: null,
+        artifactId: "",
+        version: null,
+        devUrls: [],
+    };
+    /** 独立打开时的本地草稿映射（不在 iframe 里时让页面自绘选卡也能看到点击反馈）。 */
+    const localValues: Record<string, unknown> = {};
+    const localComments: Record<string, string> = {};
+
+    const draftListeners = new Set<(state: DraftStateSnapshot) => void>();
+    const contextListeners = new Set<(context: Readonly<BridgeContext>) => void>();
+    const pinListeners = new Set<(pins: BridgePin[]) => void>();
 
     function post(message: PageMessage): void {
-        // 父窗口是面板（另一个来源）；沙箱 iframe 自己是不透明来源，拿不到父窗口的来源，只能写 "*"。发出去的只有开发者在这里填的取值。
+        if (!inFrame) return;
+        // 父窗口是面板（另一个来源）；沙箱 iframe 自己是不透明来源，拿不到父窗口的来源，只能写 "*"。发出去的只有草稿与舞台意图。
         window.parent.postMessage(message, "*");
+    }
+
+    function snapshotContext(): Readonly<BridgeContext> {
+        return Object.freeze({
+            theme: currentContext.theme,
+            workId: currentContext.workId,
+            taskId: currentContext.taskId,
+            artifactId: currentContext.artifactId,
+            version: currentContext.version,
+            devUrls: [...currentContext.devUrls],
+        });
+    }
+
+    function snapshotDraft(): DraftStateSnapshot {
+        const values: Record<string, unknown> = {};
+        const comments: Record<string, string> = {};
+        if (currentQuestions.length > 0) {
+            for (const q of currentQuestions) {
+                if (q.value !== null && q.value !== undefined) values[q.id] = Array.isArray(q.value) ? [...q.value] : q.value;
+                if (typeof q.comment === "string" && q.comment !== "") comments[q.id] = q.comment;
+            }
+        } else {
+            for (const [key, value] of Object.entries(localValues)) values[key] = Array.isArray(value) ? [...value] : value;
+            for (const [key, text] of Object.entries(localComments)) if (text !== "") comments[key] = text;
+        }
+        return {
+            questions: currentQuestions.map((q) => ({
+                ...q,
+                options: q.options.map((opt) => ({...opt})),
+                recommend: [...q.recommend],
+                value: Array.isArray(q.value) ? [...q.value] : q.value,
+            })),
+            values,
+            comments,
+            note: currentNote,
+            disabledReason: currentDisabledReason,
+        };
+    }
+
+    function snapshotPins(): BridgePin[] {
+        return currentPins.map((pin) => ({...pin}));
+    }
+
+    function notifyDraft(): void {
+        if (draftListeners.size === 0) return;
+        const snap = snapshotDraft();
+        for (const fn of [...draftListeners]) {
+            try {
+                fn(snap);
+            } catch (error) {
+                console.error("nbdev.draft.onChange 回调出错：", error);
+            }
+        }
+    }
+
+    function notifyContext(): void {
+        const snap = snapshotContext();
+        for (const iframe of [...embeddedIframes]) {
+            if (!iframe.isConnected) {
+                embeddedIframes.delete(iframe);
+                continue;
+            }
+            iframe.contentWindow?.postMessage({type: "nbdev:context", context: snap} satisfies ShellMessage, "*");
+        }
+        if (contextListeners.size === 0) return;
+        for (const fn of [...contextListeners]) {
+            try {
+                fn(snap);
+            } catch (error) {
+                console.error("nbdev.onContextChange 回调出错：", error);
+            }
+        }
+    }
+
+    function notifyPins(): void {
+        if (pinListeners.size === 0) return;
+        const snap = snapshotPins();
+        for (const fn of [...pinListeners]) {
+            try {
+                fn(snap);
+            } catch (error) {
+                console.error("nbdev.pins.onChange 回调出错：", error);
+            }
+        }
     }
 
     /** 逐个比属性值，不拼选择器：题号来自消息，不用操心转义。 */
     function questionElement(id: string): HTMLElement | null {
         return [...document.querySelectorAll<HTMLElement>("[data-nbdev-question]")].find((node) => node.getAttribute("data-nbdev-question") === id) ?? null;
+    }
+
+    /** 标了 `data-nbdev-ui="custom"`（元素本身或任意祖先）时，页面自绘交互控件并调 `nbdev.draft.set`，跳过默认 Shadow DOM 注入。 */
+    function isCustomUi(target: HTMLElement): boolean {
+        return target.closest('[data-nbdev-ui="custom"]') !== null;
     }
 
     const STYLE = `
@@ -176,10 +290,16 @@ button:hover { background: #f0ece3; }
     }
 
     function applyState(message: Extract<ShellMessage, {type: "nbdev:state"}>): void {
+        currentQuestions = message.questions;
+        currentDisabledReason = message.disabledReason;
+        if (typeof message.note === "string") currentNote = message.note;
+        const pinsChanged = Array.isArray(message.pins) && JSON.stringify(message.pins) !== JSON.stringify(currentPins);
+        if (Array.isArray(message.pins)) currentPins = message.pins;
+
         const seen = new Set<string>();
         for (const question of message.questions) {
             const target = questionElement(question.id);
-            if (!target) continue;
+            if (!target || isCustomUi(target)) continue;
             seen.add(question.id);
             const block = blockFor(question.id, target);
             const shape = JSON.stringify([question.type, question.options, question.recommend, question.required, question.state, question.answerText, message.disabledReason]);
@@ -191,13 +311,28 @@ button:hover { background: #f0ece3; }
             }
             sync(block, question);
         }
-        // 不再发来的题（撤回、取代、换了版本）：控件拿掉。
+        // 不再发来的题（撤回、取代、换了版本）或切成了 `data-nbdev-ui="custom"` 的题：控件拿掉。
         for (const [id, block] of blocks) {
             if (seen.has(id)) continue;
             if (block.pendingText) clearTimeout(block.pendingText.timer);
             block.host.remove();
             blocks.delete(id);
         }
+        notifyDraft();
+        if (pinsChanged) notifyPins();
+    }
+
+    function applyContext(context: BridgeContext): void {
+        currentContext = {
+            theme: context.theme === "dark" ? "dark" : "light",
+            workId: typeof context.workId === "string" ? context.workId : "",
+            taskId: typeof context.taskId === "string" ? context.taskId : null,
+            artifactId: typeof context.artifactId === "string" ? context.artifactId : "",
+            version: typeof context.version === "number" ? context.version : null,
+            devUrls: Array.isArray(context.devUrls) ? context.devUrls.filter((entry): entry is string => typeof entry === "string") : [],
+        };
+        document.documentElement.dataset.nbAppearance = currentContext.theme;
+        notifyContext();
     }
 
     function reveal(id: string): void {
@@ -210,19 +345,250 @@ button:hover { background: #f0ece3; }
             // 强制一次布局，同一道题连点两次也能重新闪。
             void (box as HTMLElement).offsetWidth;
             box.classList.add("flash");
+            return;
+        }
+        if (typeof target.animate === "function") {
+            target.animate(
+                [{boxShadow: "0 0 0 4px rgba(11, 99, 197, 0.45)"}, {boxShadow: "0 0 0 4px rgba(11, 99, 197, 0)"}],
+                {duration: 1400, easing: "ease-out"},
+            );
         }
     }
 
+    // ---------- 同产物交互原型内嵌（t25） ----------
+
+    function escapeAttr(value: string): string {
+        return value.replace(/&/gu, "&amp;").replace(/"/gu, "&quot;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;");
+    }
+
+    /** 给 fetch 回来的同产物 HTML 注入 `<base href="...">`，确保其相对路径与 `/a/<prefix>/_nbdev/libs/` 在 `srcdoc` 里都能正常解析。 */
+    function injectBaseHref(html: string, baseHref: string): string {
+        if (/<base\b/iu.test(html)) return html;
+        const baseTag = `<base href="${escapeAttr(baseHref)}">`;
+        const headMatch = /<head(\s[^>]*)?>/iu.exec(html);
+        if (headMatch) {
+            const insertAt = headMatch.index + headMatch[0].length;
+            return `${html.slice(0, insertAt)}\n${baseTag}${html.slice(insertAt)}`;
+        }
+        const htmlMatch = /<html(\s[^>]*)?>/iu.exec(html);
+        if (htmlMatch) {
+            const insertAt = htmlMatch.index + htmlMatch[0].length;
+            return `${html.slice(0, insertAt)}\n<head>${baseTag}</head>${html.slice(insertAt)}`;
+        }
+        return `${baseTag}\n${html}`;
+    }
+
+    function normalizeHeight(value: number | string | null | undefined): string {
+        if (typeof value === "number" && Number.isFinite(value) && value > 0) return `${value}px`;
+        if (typeof value === "string") {
+            const trimmed = value.trim();
+            if (/^\d+(?:\.\d+)?$/u.test(trimmed)) return `${trimmed}px`;
+            if (trimmed !== "") return trimmed;
+        }
+        return "520px";
+    }
+
+    function resolveEmbedUrl(relativePath: string): string {
+        const trimmed = relativePath.trim();
+        if (trimmed === "" || /^[a-z][a-z0-9+.-]*:/iu.test(trimmed) || trimmed.startsWith("//") || trimmed.includes("\\") || trimmed.includes("\0")) {
+            throw new Error(`embed 只接受同产物的相对路径：${relativePath}`);
+        }
+        const base = new URL(document.baseURI);
+        const resolved = new URL(trimmed, base);
+        if (resolved.origin !== base.origin) {
+            throw new Error(`embed 目标不能跨源：${relativePath}`);
+        }
+        // 在产物来源 `/a/<prefix>/...` 下，保证目标留在同一个随机前缀内。
+        const prefixMatch = /^\/a\/[^/]+\//u.exec(base.pathname);
+        if (prefixMatch && !resolved.pathname.startsWith(prefixMatch[0])) {
+            throw new Error(`embed 目标超出了当前产物来源：${relativePath}`);
+        }
+        return resolved.href;
+    }
+
+    async function embed(targetEl: HTMLElement, relativePath: string, options: EmbedOptions = {}): Promise<HTMLIFrameElement> {
+        const targetUrl = resolveEmbedUrl(relativePath);
+        const response = await fetch(targetUrl);
+        if (!response.ok) {
+            const message = `无法载入内嵌原型 ${relativePath}（HTTP ${response.status}）`;
+            targetEl.replaceChildren(element("div", {
+                style: "padding:12px 14px;border:1px solid #d9b8b4;border-radius:8px;background:#fdf4f2;color:#9f2c20;font:13px/1.5 system-ui,sans-serif;",
+            }, message));
+            throw new Error(message);
+        }
+        const html = await response.text();
+        const prepared = injectBaseHref(html, targetUrl);
+        const iframe = element("iframe", {
+            sandbox: "allow-scripts allow-forms allow-popups",
+            referrerpolicy: "no-referrer",
+            title: options.title ?? targetEl.getAttribute("data-title") ?? relativePath,
+        });
+        if (options.className) iframe.className = options.className;
+        iframe.style.width = "100%";
+        iframe.style.height = normalizeHeight(options.height ?? targetEl.getAttribute("data-height"));
+        iframe.style.border = "0";
+        iframe.style.display = "block";
+        iframe.srcdoc = prepared;
+        targetEl.setAttribute("data-nbdev-embed-mounted", "true");
+        targetEl.replaceChildren(iframe);
+        embeddedIframes.add(iframe);
+        return iframe;
+    }
+
+    function autoMountEmbeds(): void {
+        const nodes = document.querySelectorAll<HTMLElement>("[data-nbdev-embed]");
+        for (const node of nodes) {
+            if (node.getAttribute("data-nbdev-embed-mounted") === "true") continue;
+            const path = node.getAttribute("data-nbdev-embed");
+            if (!path || path.trim() === "") continue;
+            node.setAttribute("data-nbdev-embed-mounted", "true");
+            void embed(node, path).catch((error: unknown) => {
+                console.warn("nbdev.embed 自动挂载失败：", error);
+            });
+        }
+    }
+
+    function isEmbeddedSource(source: MessageEventSource | null): HTMLIFrameElement | null {
+        if (!source) return null;
+        for (const iframe of [...embeddedIframes]) {
+            if (!iframe.isConnected) {
+                embeddedIframes.delete(iframe);
+                continue;
+            }
+            if (iframe.contentWindow === source) return iframe;
+        }
+        return null;
+    }
+
+    // ---------- `window.nbdev` SDK ----------
+
+    const contextProxy: Readonly<BridgeContext> = Object.defineProperties({} as BridgeContext, {
+        theme: {enumerable: true, get: () => currentContext.theme},
+        workId: {enumerable: true, get: () => currentContext.workId},
+        taskId: {enumerable: true, get: () => currentContext.taskId},
+        artifactId: {enumerable: true, get: () => currentContext.artifactId},
+        version: {enumerable: true, get: () => currentContext.version},
+        devUrls: {enumerable: true, get: () => [...currentContext.devUrls]},
+    });
+
+    const sdk: NbdevSdk = {
+        get context() {
+            return contextProxy;
+        },
+        onContextChange(fn) {
+            contextListeners.add(fn);
+            return () => {
+                contextListeners.delete(fn);
+            };
+        },
+        draft: {
+            set(questionId: string, value: unknown) {
+                if (inFrame) {
+                    post({type: "nbdev:draft", id: questionId, value});
+                    return;
+                }
+                if (value === null || value === undefined || (Array.isArray(value) && value.length === 0) || (typeof value === "string" && value.trim() === "")) {
+                    delete localValues[questionId];
+                } else {
+                    localValues[questionId] = value;
+                }
+                notifyDraft();
+            },
+            comment(questionId: string, text: string) {
+                const normalized = String(text ?? "");
+                if (inFrame) {
+                    post({type: "nbdev:comment", id: questionId, text: normalized});
+                    return;
+                }
+                localComments[questionId] = normalized;
+                notifyDraft();
+            },
+            getState: snapshotDraft,
+            onChange(fn) {
+                draftListeners.add(fn);
+                return () => {
+                    draftListeners.delete(fn);
+                };
+            },
+        },
+        stage: {
+            openFullscreen(relativePath: string, title?: string) {
+                if (typeof relativePath !== "string" || relativePath.trim() === "") return;
+                post({type: "nbdev:stage-fullscreen", path: relativePath.trim(), ...(title ? {title} : {})});
+            },
+        },
+        pins: {
+            add(pin: BridgePinInput) {
+                const xPct = Number(pin.xPct);
+                const yPct = Number(pin.yPct);
+                const label = typeof pin.label === "string" ? pin.label.trim() : "";
+                const note = typeof pin.note === "string" ? pin.note.trim() : "";
+                if (!Number.isFinite(xPct) || !Number.isFinite(yPct) || note === "") return;
+                const clamped = {
+                    xPct: Math.min(100, Math.max(0, Math.round(xPct * 10) / 10)),
+                    yPct: Math.min(100, Math.max(0, Math.round(yPct * 10) / 10)),
+                    label,
+                    note,
+                };
+                if (inFrame) {
+                    post({type: "nbdev:pin-add", pin: clamped});
+                    return;
+                }
+                currentPins = [...currentPins, {id: `pin-${currentPins.length + 1}`, ...clamped}];
+                notifyPins();
+            },
+            list: snapshotPins,
+            onChange(fn) {
+                pinListeners.add(fn);
+                return () => {
+                    pinListeners.delete(fn);
+                };
+            },
+        },
+        embed,
+    };
+
+    pageGlobal.nbdev = sdk;
+
     window.addEventListener("message", (event) => {
-        if (event.source !== window.parent) return;
-        const data = event.data as ShellMessage | null;
+        const data = event.data as ShellMessage | PageMessage | null;
         if (typeof data !== "object" || data === null) return;
-        if (data.type === "nbdev:state" && Array.isArray(data.questions)) applyState(data);
-        else if (data.type === "nbdev:reveal" && typeof data.id === "string") reveal(data.id);
+
+        // 来自宿主面板的消息（只在面板 iframe 里认 `window.parent`）。
+        if (inFrame && event.source === window.parent) {
+            if (data.type === "nbdev:state" && Array.isArray(data.questions)) applyState(data);
+            else if (data.type === "nbdev:reveal" && typeof data.id === "string") reveal(data.id);
+            else if (data.type === "nbdev:context" && typeof data.context === "object" && data.context !== null) applyContext(data.context);
+            return;
+        }
+
+        // 来自本页用 `nbdev.embed` 挂载的同产物子页的消息：下发当前上下文，并把草稿/舞台消息转发给宿主校验。
+        const child = isEmbeddedSource(event.source);
+        if (!child) return;
+        if (data.type === "nbdev:ready") {
+            child.contentWindow?.postMessage({type: "nbdev:context", context: snapshotContext()} satisfies ShellMessage, "*");
+            return;
+        }
+        if (data.type === "nbdev:draft" || data.type === "nbdev:comment" || data.type === "nbdev:stage-fullscreen" || data.type === "nbdev:pin-add") {
+            post(data);
+        }
     });
-    // 离开页面前把文字框里没发出去的改动发掉。
-    window.addEventListener("pagehide", () => {
-        for (const [id, block] of blocks) flushText(id, block);
-    });
-    post({type: "nbdev:ready"});
+
+    if (inFrame) {
+        // 离开页面前把文字框里没发出去的改动发掉。
+        window.addEventListener("pagehide", () => {
+            for (const [id, block] of blocks) flushText(id, block);
+        });
+        post({type: "nbdev:ready"});
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", autoMountEmbeds, {once: true});
+    } else {
+        autoMountEmbeds();
+    }
+
+    if (typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("nbdev:sdk-ready", {detail: sdk}));
+    }
 })();

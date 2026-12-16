@@ -14,6 +14,15 @@
 /** 一处引用；`lineOffset` 是它在所给文字里的第几行（从 0 起），调用方加上文字本身的起始行。 */
 export type TextReference = {target: string; lineOffset: number};
 
+/** 面板产物来源保留的虚拟平台路径前缀（例如 `/_nbdev/libs/tailwind.js`）：不对应产物目录里的磁盘文件。 */
+export const PLATFORM_PATH_PREFIX = "/_nbdev/";
+
+/** 是否是指向面板虚拟平台路径的引用：不纳入文件集，也不报 `missing_reference` 或 `reference_outside_artifact`。 */
+export function isPlatformReference(target: string): boolean {
+    const path = target.replace(/[?#].*$/u, "");
+    return path.startsWith(PLATFORM_PATH_PREFIX);
+}
+
 function isAsciiWhitespace(char: string): boolean {
     return char === " " || char === "\t" || char === "\n" || char === "\r" || char === "\f";
 }

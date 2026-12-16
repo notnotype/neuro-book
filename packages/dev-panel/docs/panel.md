@@ -7,10 +7,10 @@
 | 来源 | 地址 | 内容 |
 |---|---|---|
 | 面板 | `127.0.0.1:4400` | 前端页面（`dist/web`，单页路由回退到 `index.html`）、`/api/*` 的 JSON、`/ws` 的推送、`/ws/terminal` 的网页终端（t12）、`/login` 的一次性登录 |
-| 产物 | `127.0.0.1:4401` | 只读的静态文件：`/a/<随机前缀>/<checkout key>/.agents/works/…`，只给 `.agents/works/` 下的文件，没有接口；HTML 回应插了答题脚本的标签，脚本在 `/a/<随机前缀>/_nbdev/answer-bridge.js`（t23，见“页面里作答”） |
+| 产物 | `127.0.0.1:4401` | 只读的静态文件：`/a/<随机前缀>/<checkout key>/.agents/works/…`，只给 `.agents/works/` 下的文件，没有接口；HTML 回应重写 `/_nbdev/libs/` 共享库路径并插上桥接脚本，脚本在 `/a/<随机前缀>/_nbdev/answer-bridge.js`，共享离线前端库在 `/a/<随机前缀>/_nbdev/libs/`（t23、t25，见“页面里作答”与“评审板表现力与交互 SDK”） |
 
 - **只绑回环**：`--host` 只接受 `127.0.0.1` 与 `localhost`，别的地址（含 `0.0.0.0` 与 `::1`）报 `unsafe_host`；这台机器上绑不了的地址也报 `unsafe_host`。不收 IPv6：本机的 `lo` 关了 IPv6，有 IPv6 的机器上 Chrome 的 CSP 也写不了 IPv6 字面量，产物页嵌不进来。端口被占报 `port_in_use`，不自动换端口。
-- **产物来源的随机前缀**在服务启动时生成，只经 `/api/artifact` 交给面板：网页猜不到地址，读不走只在本机、或只在未推送分支上的产物；有了它才能回 `Access-Control-Allow-Origin: *`（沙箱 iframe 是不透明来源，模块脚本、`fetch` 与字体都按 CORS 取）。`/a/<前缀>/_nbdev/` 是保留路径，不与 checkout key 撞名：只有 `answer-bridge.js` 一个文件（t23），别的都回 404。
+- **产物来源的随机前缀**在服务启动时生成，只经 `/api/artifact` 交给面板：网页猜不到地址，读不走只在本机、或只在未推送分支上的产物；有了它才能回 `Access-Control-Allow-Origin: *`（沙箱 iframe 是不透明来源，模块脚本、`fetch` 与字体都按 CORS 取）。`/a/<前缀>/_nbdev/` 是保留路径，不与 checkout key 撞名：提供 `answer-bridge.js`（t23）与 `/_nbdev/libs/` 白名单共享库（`tailwind.js`、`nb-ui-tokens.css`、`icons.js`，t25），其余一律回 404。
 - 产物来源与面板来源用同一种主机名：请求是 `localhost:4400` 时，iframe 指 `localhost:4401`。
 
 ## 页面里作答（t23）
@@ -21,7 +21,25 @@
 - **页面一侧**（桥接脚本）：不在面板的 iframe 里（`window.parent === window`，例如“单独打开”）时什么也不做，页面照旧是只读的稿。否则载入后给父窗口发 `nbdev:ready`，只收父窗口发来的消息：`nbdev:state`（这一版里待答与已答的题、草稿里的取值、是否改过、已答的答案文字、只读原因）按题号找 `[data-nbdev-question]` 元素，在它末尾放一块 Shadow DOM 的控件（页面的样式影响不到它）：待答的题给单选、多选、确认或文字控件，标必答与推荐，改过的写“已填，还没提交：在右边侧栏提交”；已答的题只写答案与“要改答，在右边侧栏点‘改答’”；页面上没有元素的题（`ask` 登记的）不画；只读时控件禁用并写原因；题表里没有了的题拿掉控件。再收到 `state` 时就地更新，正在输入的文字框不被改写。`nbdev:reveal` 把那道题滚进视口并闪一下。控件里改了取值发 `nbdev:draft`（`{id, value}`，清空发 `null`；文字题攒 300 毫秒或离开文字框时发）。页面里没有提交按钮。
 - **外壳一侧**（`host/artifact-bridge.ts`）：只认 `event.source` 是产物页这个 iframe 的消息（沙箱 iframe 是不透明来源，`event.origin` 总是 `"null"`，认不出是谁）；收到 `ready` 之后才发题表，之后题表、草稿、只读原因一变就重发。`nbdev:draft` 要题号是这一版里待答的题（已答的题在侧栏“改答”）、表单不是只读（看的不是最新一版、产物已关闭、主工作区不能写、正在提交），取值按核心的 `validateAnswerValue`（`null` 与空白是清空）；通过才写进草稿并记“页面里填的”，不通过就丢掉、写一条警告，并重发一份题表让页面回到草稿的样子。往页面发消息的 `targetOrigin` 只能写 `*`。
 - **已知风险**：页面能读到推给它的草稿（包括还没提交的文字）。产物来源的 CSP 没有限制 `connect-src`，页面脚本理论上能把它发出去；这和页面现在能做的事同一量级，没有收紧。iframe 被点进外站后，外站也可能冒充页面发 `ready` 读到草稿；只在开发者自己点了页面里的外链之后才会发生。
-- 消息的形状见 `src/web/bridge/protocol.ts`。评审板怎么写见 [`examples/review-board.html`](examples/review-board.html) 的模板与 design-review Skill。
+- 消息的形状见 `src/web/bridge/protocol.ts`。传统表单模板见 [`examples/review-board.html`](examples/review-board.html)，高表现力交互模板见 [`examples/review-board-expressive.html`](examples/review-board-expressive.html) 与 design-review Skill。
+
+## 评审板表现力与交互 SDK（t25）
+
+在不放松“页面只改草稿、提交权归宿主、不放开 `allow-same-origin`”安全底线的前提下，产物来源与产物页外壳开放以下能力，让评审板直接以视觉方案与可交互原型为主，不再重复拷贝依赖或堆砌文字表单：
+
+- **共享离线前端库（`/_nbdev/libs/`）**：产物来源在 `/a/<前缀>/_nbdev/libs/<名>` 下提供三份离线只读静态资源（其它名字回 404）：
+  - `tailwind.js`：Tailwind v4 浏览器运行时（本地 `packages/dev-panel/vendor/tailwind-browser.js`，带 SHA-256 校验，零外网请求、零产物 Git 膨胀）。
+  - `nb-ui-tokens.css`：直接读取 `packages/nb-ui/src/tokens.css`、`theme.css` 与 `nbook` 默认纸墨主题明暗色板变量，响应 `:root[data-nb-appearance="light"|"dark"]` 与系统暗色偏好。
+  - `icons.js`：基于已安装 `@iconify-json/lucide` 的离线 SVG 图标助手，自动把 `<span data-nb-icon="sparkles"></span>` 渲染为内联 SVG（`MutationObserver` 监听动态节点，并暴露 `window.nbdevIcons`）。
+  - HTML 回应在服务端自动把属性里的 `"/_nbdev/libs/` 或 `'/_nbdev/libs/` 重写为带当前随机前缀的实际地址，磁盘原文件与 `contentHash` 不变。页面里只需直接写 `<script src="/_nbdev/libs/tailwind.js"></script>` 等虚拟路径；发布与引用检查把 `/_nbdev/` 视为合法平台引用，不进文件集，也不报 `missing_reference` 或 `reference_outside_artifact`。
+- **同产物交互原型内嵌（`nbdev.embed` / `data-nbdev-embed`）**：外层产物 iframe 受 `sandbox` 与 `frame-ancestors` 约束，不能直接用 `<iframe src="r2/demo.html">` 嵌同产物子页。SDK 提供 `window.nbdev.embed(targetEl, relativePath, options?)` 与声明式 `<div data-nbdev-embed="r2/demo.html" data-height="680"></div>` 自动挂载：通过同服务 CORS `fetch` 读同产物 HTML，注入指向该子页真实 URL 的 `<base href="...">` 后写入 `<iframe sandbox="allow-scripts allow-forms allow-popups" srcdoc="...">`。子页仍受同等沙箱隔离，且其相对资源、`/_nbdev/libs/` 与上下文主题均可正常工作；发布时 `data-nbdev-embed` 作为 HTML 引用自动把目标子页及其依赖收入文件集。
+- **`window.nbdev` 富交互 SDK**（与 `answer-bridge.js` 一同注入，独立打开页面时也可用，但仅在面板 iframe 里与宿主通信）：
+  - `window.nbdev.draft.set(questionId, value)` / `comment(questionId, text)` / `getState()` / `onChange(fn)`：页面自绘交互卡片或原型按钮可直接读写草稿并与侧栏双向同步，宿主仍按核心规则校验。
+  - `data-nbdev-ui="custom"`：标在题元素或其祖先上时，跳过默认注入的 Shadow DOM 答题块，避免画面出现两套控件；侧栏照常同步草稿并负责提交。
+  - `window.nbdev.context` 与 `onContextChange(fn)`：只读并响应宿主变化，含 `{theme: "light" | "dark", workId, taskId, artifactId, version, devUrls}`；宿主切换明暗时同步更新 `document.documentElement.dataset.nbAppearance` 并推送给页面及内嵌子页。
+  - `window.nbdev.stage.openFullscreen(relativePath, title?)`：请求宿主弹出同产物子页全屏交互预览层（宿主校验路径不逃出当前产物目录，`Esc` 关闭）。
+  - `window.nbdev.pins.add({xPct, yPct, label, note})` / `list()` / `onChange(fn)`：在画布上记录图钉批注并由宿主自动汇总进草稿备注（`note`）。
+- **宿主舞台工具条（`ArtifactFrame`）**：画布顶部提供一条轻量工具条，支持**全屏画布**（原地展开、iframe 不重载、`Esc` 退出）、**视口模拟**（自适应 / `1440px` / `390px`）与**图钉批注**（点击画布插图钉写一句批注，自动同步到草稿备注，关闭模式时完全不挡交互）。
 
 ## 登录
 

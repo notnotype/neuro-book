@@ -1,0 +1,35 @@
+import {describe, expect, test} from "bun:test";
+import {readFileSync} from "node:fs";
+import {join} from "node:path";
+import {ARTIFACT_VIEWPORTS, pinPopoverPosition, stageClickPercent, stageFrameStyle} from "../src/web/host/artifact-stage.js";
+
+describe("ArtifactFrame 舞台工具条辅助与组件契约（t25）", () => {
+    test("视口模拟档位覆盖自适应、1440px 与 390px，样式只设目标宽度且保留亮色兜底", () => {
+        expect(ARTIFACT_VIEWPORTS.map((entry) => entry.id)).toEqual(["auto", "1440", "390"]);
+        expect(stageFrameStyle("auto")).toEqual({"color-scheme": "light", background: "#fff", width: "100%"});
+        expect(stageFrameStyle("1440")).toEqual({"color-scheme": "light", background: "#fff", width: "1440px", minWidth: "1440px"});
+        expect(stageFrameStyle("390")).toEqual({"color-scheme": "light", background: "#fff", width: "390px", minWidth: "390px"});
+    });
+
+    test("画布点击换算百分比：保留一位小数、越界夹在 0..100、零尺寸返回 null", () => {
+        expect(stageClickPercent({clientX: 150, clientY: 100}, {left: 50, top: 50, width: 200, height: 100})).toEqual({xPct: 50, yPct: 50});
+        expect(stageClickPercent({clientX: 0, clientY: 500}, {left: 50, top: 50, width: 200, height: 100})).toEqual({xPct: 0, yPct: 100});
+        expect(stageClickPercent({clientX: 50, clientY: 50}, {left: 0, top: 0, width: 0, height: 100})).toBeNull();
+    });
+
+    test("图钉浮层贴边避让：靠右切 right、靠底切 bottom", () => {
+        expect(pinPopoverPosition(20, 30)).toEqual({left: "20%", right: "auto", top: "32%", bottom: "auto"});
+        expect(pinPopoverPosition(85, 80)).toEqual({left: "auto", right: "15%", top: "auto", bottom: "22%"});
+    });
+
+    test("ArtifactFrame.vue 保持沙箱安全边界不放开 allow-same-origin，且与同名 .md 能力标签一致", () => {
+        const vue = readFileSync(join(import.meta.dir, "../src/web/parts/ArtifactFrame.vue"), "utf8");
+        const doc = readFileSync(join(import.meta.dir, "../src/web/parts/ArtifactFrame.md"), "utf8");
+        expect(vue).not.toContain("allow-same-origin");
+        expect(vue).toContain('sandbox="allow-scripts allow-forms allow-popups"');
+        expect(vue).toContain('data-stage-action="fullscreen"');
+        expect(vue).toContain('data-stage-action="pin"');
+        expect(vue).toContain("data-stage-subpage-modal");
+        expect(doc).toContain('标签: ["state:local", "env:global"]');
+    });
+});
