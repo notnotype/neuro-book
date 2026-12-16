@@ -16,3 +16,7 @@ export {placementMismatches} from "./mismatch";
 export type {PlacementMismatch} from "./mismatch";
 export {ageAt, browse, BROWSE_LIMIT, calendarSummary, chapterHull, during} from "./queries";
 export type {AgeAnswer, BrowsePath, BrowseResult, BrowseUnit} from "./queries";
+export {dateOfDayNumber, dayNumbers, dayOneProblem, dayOneTick} from "./dayone";
+export type {DayNumbers, DayOne} from "./dayone";
+export {readChineseTime, readNumber} from "./reading";
+export type {ChineseReading, ChineseReadingOptions, ReadingRule} from "./reading";
