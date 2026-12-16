@@ -51,6 +51,8 @@
     --radius-button-lg: 10px;
     /* 比控件更小的一档：行内文字链接的焦点环、命中词标亮、行内小标记。各主题不覆盖，缺省不跟 --radius-control 走。 */
     --radius-inline: 3px;
+    /* 成块的标签（Chip、TagInput 的项）：放在控件里比控件圆角小一档，跟着主题走；控件圆角很小时不低于行内那一档。各主题不覆盖。 */
+    --radius-tag: max(var(--radius-inline), calc(var(--radius-control) - 1px));
     --radius-panel: 10px;
     --radius-menu: var(--radius-panel);
     --radius-pill: 999px;

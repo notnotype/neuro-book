@@ -12,6 +12,7 @@ import {DialogTitle} from "reka-ui";
 
 import Button from "../controls/Button.vue";
 import IconButton from "../controls/IconButton.vue";
+import ObjectHeader from "./ObjectHeader.vue";
 import {DIALOG_FLUSH_FOOTER_STYLE, DIALOG_FLUSH_HEADER_STYLE, footerFillsRow} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
 
@@ -134,29 +135,28 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
         :data-dialog-window="props.window ? '' : undefined"
     >
         <!--
-            对象窗口的抬头（编辑一个对象的窗口）：顶上一条拖动条写对象种类，右端是 header-extra 与关闭按钮；下面是对象的名字一档
-            （heading，通常是就地编辑的 Input inline，字号字重从这里继承）与名字下的一句话（subheading）。窗口的名字（title）只给读屏。
-            flush 时各行自己留左右白，读 --nb-dialog-pad-inline，和正文、页脚同一条左边线；关闭按钮停在不 flush 时角上的位置。
+            对象窗口的抬头（编辑一个对象的窗口）画在 ObjectHeader 里。窗口的名字（title）只给读屏，DialogTitle 留在这里：
+            reka 要求它在 DialogRoot 里，ObjectHeader 自己不依赖对话框。flush 时面板的留白是零，抬头用 inset 自己留。
         -->
-        <header
-            v-if="props.showHeader && props.kind"
-            class="nb-dialog__header nb-dialog__header--object flex flex-col"
-            :class="[props.headerClass, props.flush === true ? 'is-flush' : '']"
-            :style="{boxShadow: scrolledFromTop ? '0 1px 0 var(--divider)' : 'none'}"
-            :data-dialog-drag="props.window ? '' : undefined"
-            data-dialog-object-header
-        >
+        <template v-if="props.showHeader && props.kind">
             <DialogTitle class="sr-only">{{ props.titleText }}</DialogTitle>
-            <div class="nb-dialog__object-bar flex items-center gap-[var(--space-4)]" :class="props.closable ? 'has-close' : ''">
-                <span class="nb-dialog__object-kind min-w-0 flex-1 truncate select-none" :class="props.window ? 'cursor-move' : ''" data-dialog-kind>{{ props.kind }}</span>
-                <slot name="header-extra"></slot>
-                <IconButton v-if="props.closable" size="sm" :title="props.closeText" :aria-label="props.closeText" :disabled="props.busy" @click="emit('request-close', 'close-button')">
-                    <span class="i-lucide-x h-4 w-4"></span>
-                </IconButton>
-            </div>
-            <div v-if="$slots.heading" class="nb-dialog__object-heading min-w-0" data-dialog-heading><slot name="heading" /></div>
-            <div v-if="$slots.subheading" class="nb-dialog__object-subheading min-w-0" data-dialog-subheading><slot name="subheading" /></div>
-        </header>
+            <ObjectHeader
+                :class="['nb-dialog__header', props.headerClass]"
+                :style="{boxShadow: scrolledFromTop ? '0 1px 0 var(--divider)' : 'none'}"
+                :kind="props.kind"
+                :drag-handle="props.window"
+                :closable="props.closable"
+                :close-disabled="props.busy"
+                :close-label="props.closeText"
+                :inset="props.flush === true"
+                data-dialog-object-header
+                @close="emit('request-close', 'close-button')"
+            >
+                <template v-if="$slots['header-extra']" #header-extra><slot name="header-extra"></slot></template>
+                <template v-if="$slots.heading" #heading><slot name="heading" /></template>
+                <template v-if="$slots.subheading" #subheading><slot name="subheading" /></template>
+            </ObjectHeader>
+        </template>
         <!-- 浮动窗口里整条标题栏都能拖（按钮除外）；标题文字那一块给出移动光标。 -->
         <header
             v-else-if="props.showHeader"
@@ -281,37 +281,6 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
 }
 
 /*
- * 对象窗口的抬头（模板里的说明）。拖动条一行高同 sm 控件；名字一档是窗口里最大的字（--text-xl），里面的 Input inline 从这里继承
- * 字号字重；一句话是正文小一档的次要色。不 flush 时面板的留白就是这几行的边，flush 时各行自己留。
- */
-.nb-dialog__object-bar {
-    min-height: var(--control-h-sm);
-}
-
-.nb-dialog__object-kind {
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
-    line-height: var(--leading-tight);
-    color: var(--text-muted);
-}
-
-.nb-dialog__object-heading {
-    margin-top: var(--space-1);
-    font-size: var(--text-xl);
-    font-weight: var(--weight-strong);
-    line-height: var(--leading-tight);
-    color: var(--text-main);
-}
-
-.nb-dialog__object-subheading {
-    margin-top: var(--space-1);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-normal);
-    line-height: var(--leading-ui);
-    color: var(--text-secondary);
-}
-
-/*
  * flush 的对象窗口缺省把左右留白放宽一档：名字与一句话是就地编辑的 inline 输入框，左右各借出 --space-4 加边框，
  * 留白只有 --panel-p 时悬停的底色几乎贴到窗边。窄的框（页脚按钮平分整行的那档）退回 --panel-p。宿主在面板上写了这个变量时
  * 以宿主为准（行内样式优先于这里）；正文各分区读同一个变量，与抬头、页脚同一条左边线。
@@ -322,19 +291,6 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
 
 .nb-dialog--object-narrow {
     --nb-dialog-pad-inline: var(--panel-p);
-}
-
-.nb-dialog__header--object.is-flush {
-    padding-block: var(--space-4);
-}
-
-.nb-dialog__header--object.is-flush > * {
-    padding-inline: var(--nb-dialog-pad-inline, var(--panel-p));
-}
-
-/* 关闭按钮停在不 flush、没有标题栏时角上的同一处：离右边一档。 */
-.nb-dialog__header--object.is-flush > .nb-dialog__object-bar.has-close {
-    padding-inline-end: var(--space-4);
 }
 
 .nb-dialog__corner-close {

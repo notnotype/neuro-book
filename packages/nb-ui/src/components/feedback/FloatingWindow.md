@@ -24,7 +24,7 @@
 
 ## 对象窗口的抬头
 
-编辑一个对象的窗口（场景、剧情线、视角）给 `kind`（对象种类）时，标题区换成对象窗口的抬头，标题就是窗头：
+编辑一个对象的窗口（场景、剧情线、视角）给 `kind`（对象种类）时，标题区换成对象窗口的抬头（画法在 [`ObjectHeader`](ObjectHeader.md)，它也能单独放进别的容器），标题就是窗头：
 
 - 顶上一条拖动条：左边是对象种类的小字（`--text-xs`、`--text-muted`），右端依次是 `header-extra`（例如“日常”这样的开关）与关闭按钮（`closable`）。整条可拖，按钮与输入控件照常操作。
 - 下面是对象的名字一档（`heading` 插槽，`--text-xl`、`--weight-strong`）：放一个 `Input variant="inline"`，它的字号字重从这里继承；名字必填时空着给 `invalid`、页脚用 `confirmDisabled`。

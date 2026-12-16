@@ -160,19 +160,22 @@ watch(locked, (now) => {
 });
 
 /**
- * 打开时：清掉上一次的搜索，章表把当前章滚到中间，焦点进搜索框（章多时）或当前位置。等挂上以后再做：Popover 的内容在打开的这一拍
- * 才渲染，原语自己的自动聚焦落在第一个可聚焦的元素上，这里随后改到想要的地方。
+ * 打开时：清掉上一次的搜索，章表把当前章滚到中间，焦点进搜索框（章多时）或当前位置。跟着菜单元素走：Popover 的内容在打开之后才
+ * 挂上（第一次还要先加载，nb-ui 的 Popover.md）；退场中重开时它还在，只有 `open` 变。原语自己的自动聚焦落在第一个可聚焦的元素上，
+ * 这里随后改到想要的地方。
  */
-watch(open, async (now) => {
-    if (!now) return;
-    query.value = "";
+watch(open, (now) => {
+    if (now) query.value = "";
+});
+watch([open, menu], async ([now, element]) => {
+    if (!now || element === null) return;
     await nextTick();
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const list = menu.value?.querySelector<HTMLElement>("[data-view-point-chapters]");
     const row = list?.querySelector<HTMLElement>("[data-current]");
     if (list != null && row != null && searchable.value) list.scrollTop = row.offsetTop - list.offsetTop - list.clientHeight / 2 + row.offsetHeight / 2;
     (searchable.value ? menu.value?.querySelector<HTMLElement>("[data-view-point-search] input") : radio(props.position))?.focus({preventScroll: true});
-});
+}, {flush: "post"});
 </script>
 
 <template>

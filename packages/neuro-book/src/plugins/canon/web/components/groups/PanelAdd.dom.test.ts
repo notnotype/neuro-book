@@ -2,7 +2,7 @@
  * PanelAdd（同名 .md，docs/specs/canon/author-ui.md 输出 14）：菜单列什么、带单位的预设填进自己写的一栏、自己写的一项发出什么。
  */
 
-import {mount, type VueWrapper} from "@vue/test-utils";
+import {flushPromises, mount, type VueWrapper} from "@vue/test-utils";
 import {afterEach, describe, expect, it} from "vitest";
 import {nextTick} from "vue";
 
@@ -39,7 +39,8 @@ describe("PanelAdd", () => {
 
     it("成对的预设写“含上限”，点了发 add-preset；去掉过的写“恢复”；带单位的预设不发事件，名字与单位填进下面一栏", async () => {
         const wrapper = open();
-        await nextTick();
+        // 气泡第一次打开时内容要等分块加载，不止一拍。
+        await flushPromises();
         const preset = body().querySelector<HTMLButtonElement>("[data-preset='体力']")!;
         expect(preset.textContent?.replace(/\s+/gu, "")).toBe("体力含上限");
         preset.click();
@@ -54,7 +55,8 @@ describe("PanelAdd", () => {
 
     it("自己写一项：名字空着时“添加”不可用；回车发出名字、单位与上限（缺省没有上限）；关上以后再开是空的", async () => {
         const wrapper = open();
-        await nextTick();
+        // 气泡第一次打开时内容要等分块加载，不止一拍。
+        await flushPromises();
         const name = body().querySelector<HTMLInputElement>("[data-own-name] input, input[data-own-name]")!;
         const submit = [...body().querySelectorAll<HTMLButtonElement>("[data-own-number] button[type='submit']")][0]!;
         expect(submit.disabled).toBe(true);

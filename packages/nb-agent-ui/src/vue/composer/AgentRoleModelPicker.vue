@@ -330,12 +330,21 @@ watch(query, () => {
     });
 });
 
+/** 模型库里当前模型滚进可见（没有就不动）。 */
+function revealCurrentModel(): void {
+    (bodyRef.value?.querySelector("[data-model-picker-model][aria-current='true']") as HTMLElement | null)?.scrollIntoView?.({block: "nearest"});
+}
 watch(page, async (value) => {
     if (value !== "models") return;
-    // 打开模型库时当前模型滚进可见（没有就不动）。
     await nextTick();
-    (bodyRef.value?.querySelector("[data-model-picker-model][aria-current='true']") as HTMLElement | null)?.scrollIntoView?.({block: "nearest"});
+    revealCurrentModel();
 });
+// 浮层第一次打开时面板晚于打开那一拍才挂上（nb-ui 的 AnchoredPopover.md），上面两处扑空，挂上时补做。
+watch(panelRef, (panel) => {
+    if (panel === null || !open.value) return;
+    panel.focus();
+    if (page.value === "models") revealCurrentModel();
+}, {flush: "post"});
 
 function onDocumentPointerDown(event: PointerEvent): void {
     const target = event.target as Node | null;

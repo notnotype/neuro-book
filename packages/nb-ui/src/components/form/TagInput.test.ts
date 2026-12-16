@@ -193,3 +193,12 @@ describe("TagInput", () => {
         expect(field(wrapper).attributes("aria-label")).toBe("地点");
     });
 });
+
+describe("TagInput 项的分类色", () => {
+    it("列到的项按分类色上底与字色，没列到的仍是缺省的灰", async () => {
+        const wrapper = await mountTags({modelValue: ["林雪", "钟表铺"], itemColors: {"林雪": "#79519a"}});
+        const [colored, plain] = wrapper.findAll("[data-reka-collection-item]");
+        expect(colored!.attributes("style")).toContain("#79519a");
+        expect(plain!.attributes("style")).toBeUndefined();
+    });
+});

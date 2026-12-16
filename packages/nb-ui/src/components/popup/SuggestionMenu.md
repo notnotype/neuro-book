@@ -10,6 +10,10 @@
 
 外框是弹出列表共用的外框（`.nb-ui-popover-surface .nb-ui-menu-surface`），项是共用的一行（`.nb-ui-menu-item`，行高 `--menu-item-h`、字号 `--menu-item-font`，缺省取 `--text-sm`）：左侧图标、名称、右侧次要文字（`hint`，放不下时先截它）。整个菜单（跨组）有一项带图标时，没有图标的项也留出图标列，名称左边对齐。项可以带一张小图（`imageUrl`，例如表情补全），画在图标的位置：有一项带图时这一列放宽到 24px（行高不变），图按比例缩进去。行尾可以有一列状态图标（`status`：未初始化、正在初始化这类）：整个菜单有一项带状态时每行都留出这一列（一个图标宽），名称与次要文字的右缘对齐；进行中的画转圈。指针停在图标上显示状态的意思，读屏在名称与次要文字之后读出它。分组按输入顺序排列，有标题的组画一行分组标题；顶部可以放 `header` 插槽（标题或搜索框），底部在加载时有一行加载提示，都不随列表滚动。没有按键提示的页脚。
 
+### 行的内容
+
+项可以带第二行说明（`description`，名称下面一行次要色小字，选项用 `aria-describedby` 指向它，禁用项也有），带说明的行高度由两行撑开，没有说明的行仍是一档行高。行尾从左到右依次是：`hint`（次要文字，放不下时先截它）、键帽列（`activeHint`）、状态列（`status`）、勾（`checked`）；键帽列与状态列都是整个菜单有一项带才留位，每行的位置相同，名称与次要文字的右缘对齐。`activeHint`（例如 `↵`）只在当前行画成键帽，其它行留着空位；键帽不进读屏。需要整行自己画（时间栏候选的“记号块、引用、结果”）时用 `item-label` 插槽替换名称格，它拿到项与是否当前行；上下键连按时每行都要重算，插槽里的内容要轻。
+
 列表在滚动视口里：项超过 8 个时截在第 9 项的中间，不超过时取自然高度；可滚动时显示悬浮滑块。
 
 定位经 reka 的 Popover 原语（底下是 floating-ui），浮层传送到 `body`（`teleportTarget` 写明了就传送到那里）。外框不是对话框：Popover 写死的 `role="dialog"`、`aria-labelledby` 与 `tabindex` 在挂上后去掉，可访问的结构只有里面的 `listbox`。
@@ -28,7 +32,8 @@
 ## 交互
 
 - 打开与关闭都不移动焦点；点外面不关闭，是否关闭由宿主决定。
-- 在浮层里任何地方按下指针都不夺走输入处的焦点（项、内边距、标题、加载与空状态；`mousedown` 默认动作被阻止），只有能接收焦点的元素（例如 `header` 里的搜索框）照常接收焦点与指针，可以点进搜索框移动光标。点击可用项发出 `select`；禁用项不发。
+- 内容在打开之后才挂上；页面上第一次打开还要先加载上游的内容分块，晚的不止一拍。要在打开后聚焦或量里面的元素时，盯着自己的模板 ref 出现（`watch`），不要数 `nextTick`。
+- 在浮层里任何地方按下指针都不夺走输入处的焦点（项、行内插槽、内边距、标题、加载与空状态；`mousedown` 默认动作被阻止），只有 `header` 里能接收焦点的元素（例如搜索框）照常接收焦点与指针，可以点进搜索框移动光标。会抢焦点的控件（按钮、输入框）因此不能放进行内插槽，放 `header`。点击可用项发出 `select`；禁用项不发。
 - 指针在可用项上真的移动时发出 `highlight`；键盘滚动让静止的指针底下换了一项时不发，高亮不会被鼠标抢走。
 - `activeId` 那一项挂高亮（`data-highlighted`）、`aria-selected="true"`；`activeId` 变化时把它滚进视口（只滚这个列表）。`activeId` 不在当前可选项里时不挂高亮，宿主应清掉 `aria-activedescendant`。
 - 每个可选项的 DOM id 是 `suggestionOptionId(id, index)`，`index` 是跨组累计、只数可选项的位置，与 `suggestionMenuOptions(groups)` 的下标相同；宿主的 `aria-activedescendant` 用同一个函数。列表本身的 id 是 `id`，宿主的 `aria-controls` 指向它。
@@ -76,6 +81,10 @@ type SuggestionMenuItem = {
     imageUrl?: string;
     /** 右侧次要文字：快捷键、路径或一句说明 */
     hint?: string;
+    /** 名称下面的第二行说明（次要色）；选项用 aria-describedby 指向它 */
+    description?: string;
+    /** 只在当前（高亮）行的行尾画成键帽的提示，如 "↵"；有一项带它，每行都留出这一列；键帽读屏不读 */
+    activeHint?: string;
     disabled?: boolean;
     /** 当前值：行尾画一个勾（SearchSelect 用它标出已选项）；与高亮无关 */
     checked?: boolean;
@@ -111,6 +120,8 @@ type SuggestionMenuEmits = {
 type SuggestionMenuSlots = {
     /** 列表上方的固定区：标题或搜索框，可以接收焦点 */
     header?: () => unknown;
+    /** 替换名称格；active 是这一项当前是不是高亮项；里面不放会抢焦点的控件 */
+    "item-label"?: (props: {item: SuggestionMenuItem; active: boolean}) => unknown;
 };
 
 type SuggestionMenuExpose = {

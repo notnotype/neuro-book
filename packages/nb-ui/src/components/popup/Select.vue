@@ -31,6 +31,14 @@ import type {ControlSize, Tone} from "../shared-types";
 
 export type SelectSize = Extract<ControlSize, "sm" | "md" | "touch">;
 export type SelectDirection = "auto" | "up" | "down";
+/** `inline`：没有外框与底，嵌进别的字段外框里（“之后 ▾ 某一拍”）。 */
+export type SelectVariant = "field" | "inline";
+
+/**
+ * 值为 `""` 的选项（“不限”“未退役”）交给 reka 时用的占位值：reka 的 `SelectItem` 拒绝空串，因为空串在它那里是“清除选择、显示占位”。
+ * 带库名前缀、业务值不会撞上；选项值恰好等于它时 reka 看到的是两个同值选项，所以遇到就在控制台报错。
+ */
+const EMPTY_VALUE = "__nb-ui:empty__";
 
 /** 色点的颜色：语调映射到主题的状态色，调用方不传色类。 */
 const DOT_CLASS: Readonly<Record<Tone, string>> = {
@@ -71,6 +79,8 @@ const props = withDefaults(defineProps<{
     hideCheckmark?: boolean;
     /** 触发器的宽（数字按 px）；不给就撑满父容器。 */
     width?: string | number;
+    /** 外观；`inline` 忽略 `size`，`invalid` 只写 `aria-invalid`、外观由外层字段负责，`readonly` 只去掉箭头。 */
+    variant?: SelectVariant;
 } & /* @vue-ignore */ ButtonHTMLAttributes>(), {
     modelValue: "",
     id: "",
@@ -83,6 +93,7 @@ const props = withDefaults(defineProps<{
     invalid: false,
     readonly: false,
     hideCheckmark: false,
+    variant: "field",
 });
 
 const emit = defineEmits<{
@@ -94,6 +105,7 @@ const field = useFieldContext();
 const controlId = computed(() => props.id || field?.inputId.value || undefined);
 const isRequired = computed(() => props.required || field?.required.value === true);
 const isInvalid = computed(() => props.invalid || field?.invalid.value === true);
+const isInline = computed(() => props.variant === "inline");
 const isSmall = computed(() => props.size === "sm");
 const isTouch = computed(() => props.size === "touch");
 const controlSizeClass = computed(() => {
@@ -122,7 +134,8 @@ const forwardedAttrs = computed(() => {
     const {class: _class, ...rest} = attrs;
     return rest;
 });
-const triggerClass = computed(() => cn(
+const INLINE_TRIGGER_CLASS = "group/select-trigger nb-ui-focus-ring inline-flex h-6 max-w-full items-center gap-1 rounded-[max(var(--radius-inline),calc(var(--radius-control)-2px))] border-0 bg-transparent px-1.5 text-[length:inherit] font-medium text-[var(--text-main)] outline-none select-none cursor-pointer transition-colors [transition-duration:var(--motion-fast)] hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] data-[state=open]:bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent";
+const triggerClass = computed(() => isInline.value ? cn(INLINE_TRIGGER_CLASS, props.readonly ? "!cursor-default hover:bg-transparent" : "", attrs.class as string | undefined) : cn(
     "group/select-trigger nb-ui-control flex w-full items-center justify-between gap-1.5 rounded-[var(--radius-control)] border bg-[var(--control-surface)] text-[var(--text-main)] outline-none disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer select-none font-medium",
     controlSizeClass.value,
     isInvalid.value ? "nb-ui-control-invalid" : "",
@@ -138,6 +151,13 @@ const popperSide = computed(() => {
 });
 const allowSideFlip = computed(() => props.dropdownDirection === "auto");
 
+/** 有一项值为 `""` 时才走占位值那一路；没有时行为与原来完全相同。 */
+const hasEmptyOption = computed(() => props.options.some((option) => option.value === ""));
+watch(() => props.options, (options) => {
+    if (options.some((option) => option.value === EMPTY_VALUE)) console.warn(`[nb-ui/Select] 选项值「${EMPTY_VALUE}」是库保留的，请换一个值。`);
+}, {immediate: true});
+const toRootValue = (value: string): string => (value === "" && hasEmptyOption.value ? EMPTY_VALUE : value);
+
 const selectedOption = computed(() => props.options.find((option) => option.value === props.modelValue));
 const selectedLabel = computed(() => selectedOption.value?.label ?? "");
 /**
@@ -151,15 +171,18 @@ function showsCheck(option: SelectOption): boolean {
 }
 
 function handleUpdate(value: unknown): void {
-    emit("update:modelValue", typeof value === "string" ? value : "");
+    // 只读时开合被 `handleOpen` 拒掉了，但上游在关着的触发器上按字母键会直接选中下一项（与原生 select 一样），不经过开合。
+    if (props.readonly) return;
+    emit("update:modelValue", typeof value === "string" && value !== EMPTY_VALUE ? value : "");
 }
 
 const {zIndex} = usePopoverLayer();
 // 触控档的选项行同样要能用手指点：行高与字号只在这张列表上改菜单变量。
+// 行内外观的触发器只有几十像素宽，列表不夹成这么窄：至少 10rem。
 const popoverStyle = computed(() => ({
     zIndex,
-    width: "var(--reka-select-trigger-width)",
-    minWidth: "var(--reka-select-trigger-width)",
+    width: isInline.value ? "max(var(--reka-select-trigger-width), 10rem)" : "var(--reka-select-trigger-width)",
+    minWidth: isInline.value ? "max(var(--reka-select-trigger-width), 10rem)" : "var(--reka-select-trigger-width)",
     ...(isTouch.value ? {"--menu-item-h": "44px", "--menu-item-font": "max(16px, var(--text-lg))"} : {}),
 }));
 
@@ -189,8 +212,7 @@ function setTriggerRef(element: unknown): void {
 }
 
 /**
- * 收起后把焦点还给触发器，但不用 reka 的还法（它不看焦点在哪就还，触发器的焦点环会闪一下）：等一个宏任务，焦点还丢着
- * （在 body 上或随列表一起没了）才还。选完、按 Escape 收起都回到触发器，键盘用户接着往下走；在浮动窗口里时，窗口的
+ * 收起后把焦点还给触发器，但不用 reka 的还法：这里等一个宏任务，焦点还丢着（在 body 上或随列表一起没了）才还。选完、按 Escape 收起都回到触发器，键盘用户接着往下走；在浮动窗口里时，窗口的
  * Escape 也才认得焦点在它里面。点外面收起、焦点已经落到别的元素上的不抢。
  */
 function handleCloseAutoFocus(event: Event): void {
@@ -204,14 +226,16 @@ function handleCloseAutoFocus(event: Event): void {
 
 <template>
     <SelectRoot
-        :model-value="props.modelValue"
+        :model-value="toRootValue(props.modelValue)"
         :disabled="props.disabled"
-        :name="props.name || undefined"
+        :name="hasEmptyOption ? undefined : props.name || undefined"
         :required="isRequired"
         :open="open"
         @update:open="handleOpen"
         @update:model-value="handleUpdate"
     >
+        <!-- 有空值选项时 reka 的隐藏 select 会提交占位值，所以 name 不交给它，由这里提交真实的值。 -->
+        <input v-if="hasEmptyOption && props.name" type="hidden" :name="props.name" :value="props.modelValue" :disabled="props.disabled">
         <SelectTrigger
             :ref="setTriggerRef"
             v-bind="mergeProps(forwardedAttrs, {id: controlId, onFocus: (event: FocusEvent) => emit('focus', event), onPointerdown: handleTriggerPointerdown})"
@@ -221,7 +245,7 @@ function handleCloseAutoFocus(event: Event): void {
             :class="triggerClass"
             :style="widthStyle"
         >
-            <span class="flex min-w-0 items-center gap-1.5" :class="props.readonly ? '' : 'pr-1'">
+            <span class="flex min-w-0 items-center gap-1.5" :class="props.readonly || isInline ? '' : 'pr-1'">
                 <slot name="leading" :selected="selectedOption">
                     <span v-if="selectedOption?.tone !== undefined" class="h-1.5 w-1.5 shrink-0 rounded-full shadow-sm" :class="DOT_CLASS[selectedOption.tone]" aria-hidden="true"></span>
                     <span v-else-if="selectedOption?.iconClass" class="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" :class="selectedOption.iconClass" aria-hidden="true"></span>
@@ -232,7 +256,7 @@ function handleCloseAutoFocus(event: Event): void {
             <span
                 v-if="!props.readonly"
                 class="i-lucide-chevron-down shrink-0 text-[var(--text-muted)] transition-transform [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] group-data-[state=open]/select-trigger:rotate-180"
-                :class="isSmall ? 'h-3.5 w-3.5' : 'h-4 w-4'"
+                :class="isInline ? 'h-3 w-3' : isSmall ? 'h-3.5 w-3.5' : 'h-4 w-4'"
                 aria-hidden="true"
             ></span>
         </SelectTrigger>
@@ -260,7 +284,7 @@ function handleCloseAutoFocus(event: Event): void {
                     <SelectItem
                         v-for="option in props.options"
                         :key="option.value"
-                        :value="option.value"
+                        :value="toRootValue(option.value)"
                         :data-value="option.value"
                         :disabled="option.disabled"
                         class="nb-ui-menu-item"

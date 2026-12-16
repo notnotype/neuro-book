@@ -37,6 +37,31 @@ describe("Button 的 danger-ghost 变体", () => {
     });
 });
 
+describe("Button 禁用的主按钮与危险按钮", () => {
+    const classes = (props: Record<string, unknown>) => mount(Button, {props, slots: {default: "保存"}}).classes();
+    const usesAccent = (names: string[]) => names.some((name) => name.includes("--accent-main") || name.includes("--status-danger"));
+
+    it.each([["primary"], ["danger"]] as const)("%s 禁用后不再带强调色或危险色，也没有悬停变化；启用时有", (variant) => {
+        expect(usesAccent(classes({variant}))).toBe(true);
+        const disabled = classes({variant, disabled: true});
+        expect(usesAccent(disabled)).toBe(false);
+        expect(disabled).toContain("bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]");
+        expect(disabled.some((name) => name.startsWith("hover:"))).toBe(false);
+        expect(usesAccent(classes({variant, disabled: true, as: "a"}))).toBe(false);
+    });
+
+    it.each([["primary"], ["danger"]] as const)("%s 加载中保持原色（含同时写了 disabled），看得出是哪一颗在进行", (variant) => {
+        expect(usesAccent(classes({variant, loading: true}))).toBe(true);
+        expect(usesAccent(classes({variant, loading: true, disabled: true}))).toBe(true);
+    });
+
+    it("禁用的次按钮、加载中的主按钮与危险按钮悬停不变底色", () => {
+        expect(classes({variant: "secondary", disabled: true})).toContain("disabled:hover:bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)]");
+        expect(classes({variant: "primary", loading: true})).toContain("disabled:hover:bg-[var(--accent-main)]");
+        expect(classes({variant: "danger", loading: true})).toContain("disabled:hover:bg-[var(--status-danger)]");
+    });
+});
+
 describe("Button 渲染成链接（as）", () => {
     it("缺省是 button 且写 type；as 为 a 时是带 href 的 <a>，不写 type 与 disabled", () => {
         const native = mount(Button, {slots: {default: "保存"}}).get("button");
@@ -112,5 +137,23 @@ describe("Button 刚挂上就被点（脚本、自动化测试）", () => {
         const link = mount(Button, {props: {as: "a"}, attrs: {href: "#a", onClick: () => { clicks += 1; }}});
         (link.element as HTMLElement).click();
         expect(clicks).toBe(1);
+    });
+});
+
+describe("Button 的按键提示", () => {
+    it("kbd 画成跟着按钮字色的键帽，放进 aria-hidden，按钮的可访问名仍是文字", () => {
+        const wrapper = mount(Button, {props: {variant: "primary", kbd: "↵"}, slots: {default: "合成"}});
+        const hint = wrapper.get("[data-button-kbd]");
+        expect(hint.attributes("aria-hidden")).toBe("true");
+        const key = hint.get("kbd");
+        expect(key.text()).toBe("↵");
+        expect(key.classes().join(" ")).toContain("currentColor");
+        expect(key.classes().join(" ")).not.toContain("--bg-subtle");
+        expect(wrapper.attributes("aria-label")).toBeUndefined();
+    });
+
+    it("没给 kbd 时不画", () => {
+        const wrapper = mount(Button, {slots: {default: "合成"}});
+        expect(wrapper.find("[data-button-kbd]").exists()).toBe(false);
     });
 });

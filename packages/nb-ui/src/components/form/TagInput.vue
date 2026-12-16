@@ -8,6 +8,7 @@ import type {AcceptableInputValue} from "reka-ui";
 import {computed, nextTick, ref, useAttrs, useId, watch} from "vue";
 
 import {useUiText} from "../../text-port";
+import {categoryColorTokens, isCategoryColor} from "../../utils/category-color";
 import {moveRoving, type RovingMove} from "../../utils/roving";
 import SuggestionMenu from "../popup/SuggestionMenu.vue";
 import {suggestionMenuOptions, suggestionOptionId, type SuggestionMenuGroup} from "../popup/suggestion-menu";
@@ -28,6 +29,8 @@ const props = withDefaults(defineProps<{
     invalid?: boolean;
     removeLabel?: string;
     suggestions?: readonly string[];
+    /** 项的分类色：项的文字到任意 CSS 颜色；没列到的项是缺省的灰（同名 .md）。 */
+    itemColors?: Readonly<Record<string, string>>;
     listLabel?: string;
 }>(), {
     modelValue: () => [],
@@ -40,6 +43,7 @@ const props = withDefaults(defineProps<{
     invalid: false,
     removeLabel: undefined,
     suggestions: () => [],
+    itemColors: undefined,
     listLabel: undefined,
 });
 
@@ -210,6 +214,13 @@ const frameClass = computed(() => {
     if (props.variant === "bare") return [size, "bg-transparent"];
     return [size, "nb-ui-control px-[calc(var(--control-px)*0.5)] py-[3px] rounded-[var(--radius-control)] border bg-[var(--control-surface)]", isInvalid.value ? "nb-ui-control-invalid" : ""];
 });
+/** 给了分类色的项：底与字色按分类色的配方写进两个变量（项的类名读它们、缺省是灰）；浏览器不认的颜色字符串当作没给，项是缺省的灰。 */
+function itemStyle(item: string): Record<string, string> | undefined {
+    const color = props.itemColors?.[item];
+    if (!isCategoryColor(color)) return undefined;
+    const tokens = categoryColorTokens(color);
+    return {"--nb-tag-bg": tokens.bg, "--nb-tag-fg": tokens.fg};
+}
 const chipClass = computed(() => (props.size === "sm" ? "h-5 px-[5px]" : "h-[22px] px-[7px]"));
 const toggleClass = computed(() => (props.size === "sm" ? "h-5 w-5" : "h-6 w-6"));
 
@@ -250,8 +261,9 @@ const splitAttrs = computed(() => {
             v-for="item in items"
             :key="item"
             :value="item"
-            class="inline-flex max-w-full items-center gap-[2px] rounded-[max(2px,calc(var(--radius-control)-4px))] bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] outline-none data-[state=active]:shadow-[0_0_0_1px_var(--accent-main)]"
+            class="inline-flex max-w-full items-center gap-[2px] rounded-[var(--radius-tag)] bg-[var(--nb-tag-bg,color-mix(in_srgb,var(--text-main)_8%,transparent))] text-[var(--nb-tag-fg,inherit)] outline-none data-[state=active]:shadow-[0_0_0_1px_var(--accent-main)]"
             :class="chipClass"
+            :style="itemStyle(item)"
         >
             <TagsInputItemText class="min-w-0 break-all" />
             <TagsInputItemDelete

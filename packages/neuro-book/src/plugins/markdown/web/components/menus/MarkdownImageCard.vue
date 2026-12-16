@@ -94,6 +94,15 @@ async function refresh(): Promise<void> {
     status.value = "ready";
 }
 
+/** 焦点进输入框：内容还没挂上时什么也不做。 */
+function focusQuery(): void {
+    box.value?.querySelector<HTMLInputElement>("input[data-markdown-image-query]")?.focus({preventScroll: true});
+}
+// 浮层第一次打开时内容晚于打开那一拍才挂上（nb-ui 的 AnchoredPopover.md），挂上时再聚焦。
+watch(box, () => {
+    if (props.open) focusQuery();
+}, {flush: "post"});
+
 // 打开一次重来：清空输入、列出存放目录里的图、焦点进输入框。
 watch(() => [props.open, props.session] as const, async ([open]) => {
     if (!open) {
@@ -110,7 +119,7 @@ watch(() => [props.open, props.session] as const, async ([open]) => {
     choosing.value = false;
     void refresh();
     await nextTick();
-    box.value?.querySelector<HTMLInputElement>("input[data-markdown-image-query]")?.focus({preventScroll: true});
+    focusQuery();
 }, {flush: "post"});
 
 watch(query, () => {

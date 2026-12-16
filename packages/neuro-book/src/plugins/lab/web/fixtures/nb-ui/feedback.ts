@@ -2,8 +2,8 @@
 
 import {h} from "vue";
 
-import {Button as NbButton, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
-import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
+import {Button as NbButton, DropdownMenu as NbDropdownMenu, Input as NbInput, Textarea as NbTextarea, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
+import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, InlineNotice, Notification, NotificationStack, ObjectHeader, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -49,6 +49,15 @@ const SUGGESTION_STATUS: SuggestionMenuGroup[] = [
         {id: "epub-export", label: "epub-export", iconClass: "i-lucide-sparkles", hint: "把选中的章节导成 EPUB，带目录、封面与脚注", status: {label: "未初始化", iconClass: "i-lucide-download", tone: "warning"}},
         {id: "tts-preview", label: "tts-preview", iconClass: "i-lucide-sparkles", hint: "用本机的语音合成朗读选中的一段", status: {label: "正在初始化", busy: true}},
         {id: "voice-check", label: "voice-check", iconClass: "i-lucide-sparkles", hint: "逐段检查叙述视角有没有串"},
+    ]},
+];
+/** 时间栏的候选行：第二行说明，当前行行尾画回车键帽。 */
+const SUGGESTION_TIME: SuggestionMenuGroup[] = [
+    {id: "relative", label: "相对某一拍", items: [
+        {id: "after", label: "之后", description: "第 3 章 · 星瑾回到家", activeHint: "↵"},
+        {id: "before", label: "之前", description: "第 2 章 · 旧魔偶停摆", activeHint: "↵"},
+        {id: "same-day", label: "同一天", description: "与前一拍同日", activeHint: "↵"},
+        {id: "none", label: "没有可参照的拍", description: "这一场还没有别的拍", disabled: true},
     ]},
 ];
 const SUGGESTION_LONG: SuggestionMenuGroup[] = [{id: "chapters", items: Array.from({length: 30}, (_, index) => ({id: `ch-${String(index + 1)}`, label: `第 ${String(index + 1)} 章`, iconClass: "i-lucide-file-text", hint: `正文/第${String(index + 1)}章.md`}))}];
@@ -129,6 +138,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "resizable", label: "可缩放", input: {props: {title: "素材预览", closable: true, showFooter: false, resizable: true, minWidth: 360, minHeight: 240}, model: {open: true, width: 640, height: 420}, slots: {default: true}}},
             {id: "flush", label: "编辑器型：正文贴满窗宽，属性带铺底；保存先禁用", input: {props: {title: "编辑场景", closable: true, flush: true, showCancel: true, confirmLabel: "保存", confirmDisabled: true}, model: {open: true, width: 640}, slots: {default: true}}},
             {id: "object", label: "对象窗口的抬头：种类、名字、一句话，属性带里的色板带名字", input: {props: {title: "编辑剧情线", kind: "剧情线", closable: true, flush: true, showCancel: true, confirmLabel: "保存", dirty: false}, model: {open: true, width: 580}, slots: {default: true}}},
+            {id: "object-plain", label: "对象窗口，不贴满窗宽：抬头不自带留白，用面板的内边距", input: {props: {title: "编辑剧情线", kind: "剧情线", closable: true, showCancel: true, confirmLabel: "保存", dirty: false}, model: {open: true, width: 520}, slots: {default: true}}},
             {id: "object-narrow", label: "对象窗口，窄：留白退回一档，按钮平分整行", input: {props: {title: "编辑剧情线", kind: "剧情线", closable: true, flush: true, showCancel: true, confirmLabel: "保存", dirty: false}, model: {open: true, width: 400}, slots: {default: true}}},
         ],
         load: async () => (await import("./FloatingWindowFixture.vue")).default,
@@ -186,11 +196,24 @@ export const feedbackFixtures: LabFixture[] = [
     defineSubjectFixture<typeof Popover>({
         component: "Popover",
         // `tooltip` 场景把提示直接夹在触发器与按钮之间（nb-ui Tooltip 同名 .md 的“放在别的触发器里”）。
-        slotPresets: {trigger: (scene) => (scene === "tooltip" ? h(NbTooltip, {text: "今天还差 1760 字"}, trigger("字数目标")) : trigger("字数目标")()), default: paragraph("今天的目标：3000 字。已写 1240 字。")},
+        slotPresets: {
+            trigger: (scene) => (scene === "tooltip" ? h(NbTooltip, {text: "今天还差 1760 字"}, trigger("字数目标")) : trigger("字数目标")()),
+            default: (scene) => scene === "nested-menu"
+                ? h(NbDropdownMenu, {items: [{id: "a", label: "放到第一卷"}, {id: "b", label: "放到第二卷"}]}, {default: () => h(NbButton, {size: "sm"}, () => "选一卷")})
+                : paragraph("今天的目标：3000 字。已写 1240 字。")(),
+            "header-extra": () => "2 拍",
+            "footer-leading": () => h(NbButton, {variant: "ghost", size: "sm"}, () => "不再提示"),
+            footer: () => [h(NbButton, {variant: "secondary", size: "sm"}, () => "取消"), h(NbButton, {variant: "primary", size: "sm"}, () => "合成")],
+        },
         scenes: [
             {id: "default", label: "点击打开", input: {props: {side: "bottom", align: "start", arrow: true, modal: false}, model: {open: false}, slots: {trigger: true, default: true}}},
             {id: "open", label: "已打开（上方）", input: {props: {side: "top", align: "center", arrow: false}, model: {open: true}, slots: {trigger: true, default: true}}},
             {id: "tooltip", label: "触发按钮带悬停提示", input: {props: {side: "bottom", align: "start", arrow: false}, model: {open: false}, slots: {trigger: true, default: true}}},
+            {id: "structured", label: "头、身、脚：标题与概况、脚左次要入口、脚右按钮", input: {props: {side: "bottom", align: "start", title: "合成一场", arrow: false}, model: {open: true}, slots: {trigger: true, default: true, "header-extra": true, "footer-leading": true, footer: true}}},
+            {id: "structured-footer-only", label: "只有脚：没有标题与概况", input: {props: {side: "bottom", align: "start", arrow: false}, model: {open: true}, slots: {trigger: true, default: true, footer: true}}},
+            {id: "arrow-bottom", label: "小尖验证：下方", input: {props: {side: "bottom", align: "center", arrow: true}, model: {open: true}, slots: {trigger: true, default: true}}},
+            {id: "nested-menu", label: "气泡里嵌下拉菜单：选中一项后立即按 Esc，气泡也要关掉", input: {props: {side: "bottom", align: "start", arrow: false}, model: {open: false}, slots: {trigger: true, default: true}}},
+            {id: "arrow-right", label: "小尖验证：右侧", input: {props: {side: "right", align: "center", arrow: true}, model: {open: true}, slots: {trigger: true, default: true}}},
         ],
         subject: nbUiSubject("Popover"),
     }),
@@ -242,6 +265,41 @@ export const feedbackFixtures: LabFixture[] = [
         ],
         load: async () => (await import("./NotificationStackFixture.vue")).default,
     }),
+    defineSubjectFixture<typeof InlineNotice>({
+        component: "InlineNotice",
+        class: "w-full max-w-[320px] p-2",
+        slotPresets: {
+            default: (scene) => scene === "truncated" ? "这个名字已被另一个剧情线占用，换一个再保存，或者先到剧情线列表里把旧的那条改名"
+                : scene === "english" ? "This name is already used by another storyline, pick a different one" : "名字已被另一个剧情线占用",
+        },
+        scenes: [
+            {id: "warning", label: "缺省：警告", input: {props: {}, slots: {default: true}}},
+            {id: "danger", label: "错误", input: {props: {tone: "danger"}, slots: {default: true}}},
+            {id: "success", label: "成功", input: {props: {tone: "success"}, slots: {default: true}}},
+            {id: "info", label: "信息", input: {props: {tone: "info"}, slots: {default: true}}},
+            {id: "hidden", label: "预留位置：看不见但占着这一行", input: {props: {visible: false}, slots: {default: true}}},
+            {id: "truncated", label: "超出一行：截断，悬停给全文", input: {props: {tone: "danger"}, slots: {default: true}}},
+            {id: "english", label: "英文", input: {props: {tone: "danger"}, slots: {default: true}}},
+        ],
+        subject: nbUiSubject("InlineNotice"),
+    }),
+    defineSubjectFixture<typeof ObjectHeader>({
+        component: "ObjectHeader",
+        class: "w-full max-w-[520px] rounded-[var(--radius-panel)] border-[length:var(--border-w)] border-[var(--border-color)] bg-[var(--bg-panel)]",
+        slotPresets: {
+            "header-extra": () => h(NbButton, {size: "sm", variant: "secondary"}, () => "日常"),
+            heading: () => h(NbInput, {variant: "inline", modelValue: "钟表铺的雨夜", "aria-label": "名字"}),
+            subheading: () => h(NbTextarea, {variant: "inline", autosize: true, modelValue: "林雪第一次发现钟停在三点十分。", "aria-label": "一句话"}),
+        },
+        scenes: [
+            {id: "default", label: "种类、名字、一句话，带关闭，自带留白", input: {props: {kind: "剧情线", closable: true, inset: true}, slots: {"header-extra": true, heading: true, subheading: true}}},
+            {id: "plain", label: "不自带留白（外面的容器给）", input: {props: {kind: "场景", closable: true}, slots: {heading: true}}},
+            {id: "close-disabled", label: "保存中：关闭键禁用", input: {props: {kind: "剧情线", closable: true, closeDisabled: true, inset: true}, slots: {heading: true}}},
+            {id: "kind-only", label: "只有种类", input: {props: {kind: "视角", inset: true}}},
+            {id: "english", label: "英文：长名字截断", input: {props: {kind: "Storyline with a very long kind label that does not fit in one line", closable: true, inset: true}, slots: {"header-extra": true, heading: true}}},
+        ],
+        subject: nbUiSubject("ObjectHeader"),
+    }),
     defineSubjectFixture<typeof Banner>({
         component: "Banner",
         events: ["dismiss"],
@@ -275,6 +333,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "empty", label: "没有结果", input: {props: {...SUGGESTION_BASE, groups: [], activeId: null}}},
             {id: "long", label: "长列表", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_LONG, activeId: "ch-1"}}},
             {id: "status", label: "行尾的状态图标", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_STATUS, activeId: "style-guide"}}},
+            {id: "time-rows", label: "第二行说明与当前行的回车键帽", input: {props: {...SUGGESTION_BASE, groups: SUGGESTION_TIME, activeId: "after"}}},
         ],
         load: async () => (await import("./SuggestionMenuFixture.vue")).default,
     }),

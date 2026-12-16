@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {computed, mergeProps, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 import {PopoverContent, PopoverPortal, PopoverRoot} from "reka-ui";
+import Kbd from "../display/Kbd.vue";
 import Spinner from "../display/Spinner.vue";
 import Tooltip from "../feedback/Tooltip.vue";
 import MenuRow from "./MenuRow.vue";
@@ -61,6 +62,8 @@ const emit = defineEmits<{
 
 defineSlots<{
     header?: () => unknown;
+    /** 替换名称格（同名 .md 的“行的内容”）；`active` 是这一项当前是不是高亮项。内容要轻：上下键连按时每行都要重算。 */
+    "item-label"?: (props: {item: SuggestionMenuItem; active: boolean}) => unknown;
 }>();
 
 /** 夹进窗口时四边留的距离，与可用空间的计算是同一个数。 */
@@ -88,11 +91,16 @@ function verticalLimits(): {top: number; bottom: number} {
 /** 渲染用的分组：给每个可选项排上跨组累计的下标，与 `suggestionMenuOptions` 的顺序一致。 */
 const rendered = computed(() => {
     let index = 0;
-    return props.groups.map((group) => ({
+    return props.groups.map((group, groupIndex) => ({
         id: group.id,
         label: group.label,
         labelId: `${menuId.value}-group-${group.id}`,
-        rows: group.items.map((item) => ({item, domId: item.disabled === true ? undefined : suggestionOptionId(menuId.value, index++)})),
+        rows: group.items.map((item, itemIndex) => ({
+            item,
+            domId: item.disabled === true ? undefined : suggestionOptionId(menuId.value, index++),
+            // 按位置派生，不拼项自己的 id：业务 id 可能带空格，`aria-describedby` 会把它拆开。禁用项没有选项 id，也要有说明。
+            descriptionId: item.description === undefined ? undefined : `${menuId.value}-desc-${String(groupIndex)}-${String(itemIndex)}`,
+        })),
     }));
 });
 /** 整个菜单（跨组）有一项带图标时，其余项也留出图标列，名称左边对齐。 */
@@ -100,6 +108,11 @@ const iconColumn = computed(() => props.groups.some((group) => group.items.some(
 const imageColumn = computed(() => props.groups.some((group) => group.items.some((item) => item.imageUrl)));
 /** 同理：有一项带状态时每行行尾都留一个图标宽，名称与次要文字的右缘对齐。 */
 const statusColumn = computed(() => props.groups.some((group) => group.items.some((item) => item.status !== undefined)));
+/**
+ * 有一项带 `activeHint` 时，每行都画一枚键帽占住那一列，只有带提示的当前行看得见：键帽多宽列就多宽，高亮换行时名称与
+ * 次要文字不挪。自己没有提示的行借菜单里第一个提示占位。
+ */
+const placeholderHint = computed(() => props.groups.flatMap((group) => group.items).find((item) => item.activeHint !== undefined)?.activeHint);
 const STATUS_TONE = {neutral: "text-[var(--text-secondary)]", warning: "text-[var(--status-warning)]", danger: "text-[var(--status-danger)]"} as const;
 const empty = computed(() => !props.loading && props.groups.every((group) => group.items.length === 0));
 
@@ -112,10 +125,13 @@ function onPointermove(item: SuggestionMenuItem): void {
     emit("highlight", item.id);
 }
 
-/** `header` 里能接收焦点的元素（例如搜索框）照常按下；其余地方（项、内边距、标题、加载行）按下都不夺走输入处的焦点。 */
+/**
+ * `header` 里能接收焦点的元素（例如搜索框）照常按下；其余地方（项、行内插槽、内边距、标题、加载行）按下都不夺走输入处的焦点：
+ * 放行范围只到 `header`，行内插槽里的按钮按下不移走焦点。
+ */
 const FOCUSABLE = "input, textarea, select, button, a[href], [contenteditable]:not([contenteditable='false']), [tabindex]:not([tabindex='-1'])";
 function onSurfaceMousedown(event: MouseEvent): void {
-    if (event.target instanceof Element && event.target.closest(FOCUSABLE) !== null) return;
+    if (event.target instanceof Element && event.target.closest("[data-suggestion-menu-header]") !== null && event.target.closest(FOCUSABLE) !== null) return;
     event.preventDefault();
 }
 
@@ -123,7 +139,8 @@ function onClick(item: SuggestionMenuItem): void {
     if (item.disabled !== true) emit("select", item.id);
 }
 
-watch(() => props.activeId, async () => {
+// 视口也是来源：第一次打开时列表晚于打开那一拍才挂上，带着 `activeId` 打开时要等它出现再滚。
+watch([() => props.activeId, () => scroll.viewport.value], async () => {
     await nextTick();
     const row = rendered.value.flatMap((group) => group.rows).find((entry) => isActive(entry.item));
     if (row?.domId !== undefined) scroll.reveal(document.getElementById(row.domId));
@@ -241,19 +258,27 @@ defineExpose({
                             :id="row.domId"
                             :key="row.item.id"
                             role="option"
-                            :class="['nb-ui-menu-item', {'nb-ui-menu-item--image': imageColumn}]"
+                            :class="['nb-ui-menu-item', {'nb-ui-menu-item--image': imageColumn, 'nb-ui-menu-item--described': row.item.description !== undefined}]"
                             :aria-selected="isActive(row.item) ? 'true' : 'false'"
                             :aria-disabled="row.item.disabled === true ? 'true' : undefined"
+                            :aria-describedby="row.descriptionId"
                             :data-highlighted="isActive(row.item) ? '' : undefined"
                             :data-disabled="row.item.disabled === true ? '' : undefined"
                             @pointermove="onPointermove(row.item)"
                             @click="onClick(row.item)"
                         >
-                            <MenuRow :label="row.item.label" :lead-column="iconColumn" :icon="row.item.iconClass" muted-icon :hint="row.item.hint">
+                            <MenuRow :label="row.item.label" :lead-column="iconColumn" :icon="row.item.iconClass" muted-icon :hint="row.item.hint" :description="row.item.description" :description-id="row.descriptionId">
+                                <template v-if="$slots['item-label']" #label>
+                                    <slot name="item-label" :item="row.item" :active="isActive(row.item)" />
+                                </template>
                                 <template v-if="row.item.imageUrl" #lead>
                                     <img :src="row.item.imageUrl" alt="" class="nb-ui-menu-item__image" draggable="false" data-suggestion-menu-image>
                                 </template>
                                 <template #trailing>
+                                    <!-- 键帽只是提示，读屏不读：选择的方式宿主另有说明。 -->
+                                    <span v-if="placeholderHint !== undefined" class="ml-2 flex min-w-5 shrink-0 items-center justify-end" aria-hidden="true" data-suggestion-menu-active-hint>
+                                        <Kbd size="sm" family="ui" :style="isActive(row.item) && row.item.activeHint !== undefined ? undefined : {visibility: 'hidden'}">{{ row.item.activeHint ?? placeholderHint }}</Kbd>
+                                    </span>
                                     <span v-if="statusColumn" class="ml-2 flex w-4 shrink-0 items-center justify-center" data-suggestion-menu-status>
                                         <template v-if="row.item.status !== undefined">
                                             <Tooltip :text="row.item.status.label">

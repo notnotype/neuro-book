@@ -1,5 +1,6 @@
 import {flushPromises, mount, type VueWrapper} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
+import {h} from "vue";
 import SuggestionMenu from "./SuggestionMenu.vue";
 import {suggestionMenuOptions, suggestionOptionId, type SuggestionMenuGroup} from "./suggestion-menu";
 
@@ -170,5 +171,84 @@ describe("SuggestionMenu 的属性与碰撞边界", () => {
         await vi.waitFor(() => expect(side()).toBe("bottom"));
         await wrapper.setProps({collisionBoundary: boundary});
         await vi.waitFor(() => expect(side()).toBe("top"));
+    });
+});
+
+describe("SuggestionMenu 行的结构", () => {
+    const TIMES: SuggestionMenuGroup[] = [{id: "t", items: [
+        {id: "t1", label: "之后 · 某一拍", description: "第 3 章 · 星瑾回到家", activeHint: "↵"},
+        {id: "t2", label: "同一天", description: "与前一拍同日"},
+        {id: "t3", label: "禁用项", description: "没有可参照的拍", disabled: true},
+    ]}];
+
+    async function mountWith(groups: readonly SuggestionMenuGroup[], activeId: string | null, slots: Record<string, unknown> = {}): Promise<VueWrapper> {
+        const anchor = document.createElement("div");
+        document.body.append(anchor);
+        const wrapper = mount(SuggestionMenu, {props: {id: "menu", groups, activeId, anchor}, slots: slots as never, attachTo: document.body});
+        mounted.push(wrapper);
+        await flushPromises();
+        return wrapper;
+    }
+
+    it("说明画在名称下面，选项用 aria-describedby 指向它，禁用项也有", async () => {
+        await mountWith(TIMES, "t1");
+        for (const option of document.querySelectorAll<HTMLElement>("[role='option']")) {
+            const describedBy = option.getAttribute("aria-describedby");
+            expect(describedBy, option.textContent ?? "").not.toBeNull();
+            const description = document.getElementById(describedBy!);
+            expect(description?.textContent).toBe(option.textContent?.includes("之后") ? "第 3 章 · 星瑾回到家" : option.textContent?.includes("同一天") ? "与前一拍同日" : "没有可参照的拍");
+        }
+    });
+
+    it("项 id 带空格时，aria-describedby 仍指得到说明", async () => {
+        const groups = [{id: "g", items: [{id: "正文/第 1 章.md", label: "第 1 章", description: "开场"}]}];
+        const anchor = document.createElement("div");
+        document.body.append(anchor);
+        mounted.push(mount(SuggestionMenu, {props: {id: "menu", groups, activeId: null, anchor}, attachTo: document.body}));
+        await flushPromises();
+        const describedBy = document.querySelector("[role='option']")!.getAttribute("aria-describedby")!;
+        expect(document.getElementById(describedBy)?.textContent).toBe("开场");
+    });
+
+    it("没有说明的项不写 aria-describedby", async () => {
+        await mountWith(GROUPS, "a1");
+        expect(document.querySelector("[role='option'][aria-describedby]")).toBeNull();
+    });
+
+    it("键帽只在当前行画，每行都留着这一列，读屏不读", async () => {
+        const wrapper = await mountWith(TIMES, "t1");
+        const columns = [...document.querySelectorAll<HTMLElement>("[data-suggestion-menu-active-hint]")];
+        expect(columns).toHaveLength(3);
+        expect(columns.every((column) => column.getAttribute("aria-hidden") === "true")).toBe(true);
+        // 每行都有键帽占宽度，只有当前行看得见。
+        const shown = () => columns.map((column) => (column.querySelector<HTMLElement>("kbd")!.style.visibility === "hidden" ? "" : column.textContent?.trim()));
+        expect(shown()).toEqual(["↵", "", ""]);
+        await wrapper.setProps({activeId: "t2"});
+        expect(shown()).toEqual(["", "", ""]);
+    });
+
+    it("没有项带 activeHint 时不留这一列", async () => {
+        await mountWith(GROUPS, "a1");
+        expect(document.querySelector("[data-suggestion-menu-active-hint]")).toBeNull();
+    });
+
+    it("item-label 插槽替换名称格，拿到项与是否当前行", async () => {
+        await mountWith(TIMES, "t2", {"item-label": (scope: {item: {label: string}; active: boolean}) => `<<${scope.item.label}${scope.active ? "·当前" : ""}>>`});
+        const texts = [...document.querySelectorAll("[role='option']")].map((option) => option.textContent ?? "");
+        expect(texts[0]).toContain("<<之后 · 某一拍>>");
+        expect(texts[1]).toContain("<<同一天·当前>>");
+    });
+
+    it("行内插槽里的按钮按下不移走输入处的焦点，header 里的照常接收", async () => {
+        await mountWith(TIMES, "t1", {
+            "item-label": () => h("button", {"data-in-row": ""}, "开始"),
+            header: () => h("input", {"data-in-header": ""}),
+        });
+        const inRow = new MouseEvent("mousedown", {bubbles: true, cancelable: true});
+        document.querySelector("[data-in-row]")!.dispatchEvent(inRow);
+        expect(inRow.defaultPrevented).toBe(true);
+        const inHeader = new MouseEvent("mousedown", {bubbles: true, cancelable: true});
+        document.querySelector("[data-in-header]")!.dispatchEvent(inHeader);
+        expect(inHeader.defaultPrevented).toBe(false);
     });
 });

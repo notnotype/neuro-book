@@ -17,7 +17,7 @@
 - `flush` 时宿主把面板上的留白换成零（`dialog-frame.ts` 的 `dialogSurfaceStyle`），外框把留白挪到标题栏与页脚上（左右读 `--nb-dialog-pad-inline`，缺省 `--panel-p`），正文不再留给光环的那一圈。
 - 页脚按钮平分整行还是靠右：宿主给了 `footerFill` 就照它（`ModalDialog` 转发；`FloatingWindow` 不给，按下面的判据）；没给时看外框量到的宽度（`ResizeObserver`），还没量到时看宿主给的 `widthPx`，都没有时看档位。
 - `confirmDisabled` 只禁用默认页脚的确认按钮。
-- `kind` 非空时标题栏画成对象窗口的抬头（拖动条、`heading`、`subheading`，规则见 [`FloatingWindow.md`](FloatingWindow.md) 的“对象窗口的抬头”）；与 `flush` 同用时外框带 `nb-dialog--object`（窄框再带 `nb-dialog--object-narrow`），给 `--nb-dialog-pad-inline` 缺省值。
+- `kind` 非空时标题栏换成 [`ObjectHeader`](ObjectHeader.md)（拖动条、`heading`、`subheading`，规则见 [`FloatingWindow.md`](FloatingWindow.md) 的“对象窗口的抬头”）；`flush` 时传 `inset`，抬头自己留左右白；读屏标题 `DialogTitle` 仍在外框里；与 `flush` 同用时外框带 `nb-dialog--object`（窄框再带 `nb-dialog--object-narrow`），给 `--nb-dialog-pad-inline` 缺省值。
 - 状态行：宽的框里常驻在按钮左边；窄的框（页脚按钮平分整行）里只在 `status` 非空时画，是按钮行上方整行宽的一块（网格行 0fr 到 1fr 的高度过渡 `--motion-base`、透明度 `--motion-fast`，缓动 `--ease-layout`，减弱动效时只留透明度；离开过程中又出现新错误时旧行立即移除、新行从 0 重新长，不可折返，已知限制；包在先于错误挂载的 `aria-live` 区域里，最多两行）。`statusAction` 给了名字就在错误旁画一颗强调色的 xs 文字按钮，点击发 `status-action`。
 - `footer-leading` 插槽在页脚最左（窄框里在错误行之后、按钮行最左），带 `fillsRow` 参数；只给这个插槽也画页脚。
 

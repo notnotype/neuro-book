@@ -2,9 +2,9 @@
  * 浮层触发器里直接放 `Tooltip`（同名 `.md`）：`Popover`、`DropdownMenu` 交给触发器的点击、`aria-*` 与焦点归还都落在
  * `Tooltip` 包着的按钮上，调用方不用多包一层元素。浮层贴着按钮定位要真实布局，在 e2e/tooltip-trigger.spec.ts。
  */
-import {mount} from "@vue/test-utils";
+import {flushPromises, mount} from "@vue/test-utils";
 import {afterEach, describe, expect, it, vi} from "vitest";
-import {defineComponent, h, nextTick} from "vue";
+import {defineComponent, h} from "vue";
 
 import DropdownMenu from "../popup/DropdownMenu.vue";
 import Popover from "./Popover.vue";
@@ -19,8 +19,9 @@ afterEach(() => {
 const tipped = () => h(Tooltip, {text: "颜色"}, {default: () => h("button", {"type": "button", "data-tipped": ""}, "色")});
 const button = (): HTMLButtonElement => document.querySelector<HTMLButtonElement>("[data-tipped]")!;
 
+/** 浮层内容经 reka 的传送与就位要走若干个微任务，个数随版本变；等到微任务队列清空，不数个数。 */
 async function settle(): Promise<void> {
-    for (let index = 0; index < 4; index += 1) await nextTick();
+    await flushPromises();
 }
 
 function render(template: () => unknown): void {

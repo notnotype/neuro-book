@@ -20,7 +20,7 @@
   - `secondary` 常态就有 `--text-main` 的淡色半透明底，悬停与按下依次加深。
   - `primary` 同 `Button` 的主按钮：强调色实底、反色图标，悬停加深并带投影。给窄处只剩图标的主操作用（例如只有加号的“新建”）。
 - 按下时整体缩小到 0.93，`disabled` 时不缩放。
-- `disabled` 为真时使用原生 disabled，不响应点击，并显示降低透明度的禁用态。
+- `disabled` 为真时使用原生 disabled，不响应点击，并显示降低透明度的禁用态。`primary` 禁用时换成次按钮的禁用样子（同 [`Button`](Button.md)）。
 - 可通过鼠标或键盘 Tab 聚焦；原生按钮支持 Enter/Space 激活。组件挂载、卸载时不主动转移焦点。
 - 焦点缺省画外扩光晕；`focusRing="inset"` 时画内嵌焦点线，给填满所在的条、四周没有余地的按钮用（光晕会被条裁掉）。
 - `title` 同时提供浏览器悬停提示和在缺少 `ariaLabel` 时的可访问名称；明确的 `ariaLabel` 优先于 `title`。

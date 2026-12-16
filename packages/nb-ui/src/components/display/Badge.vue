@@ -2,6 +2,7 @@
 import type {HTMLAttributes} from "vue";
 import {computed} from "vue";
 import type {ControlSize} from "../shared-types";
+import {categoryColorTokens, isCategoryColor} from "../../utils/category-color";
 
 /**
  * 状态徽章。
@@ -20,7 +21,10 @@ export type BadgeSize = Extract<ControlSize, "sm" | "md">;
 
 const props = withDefaults(defineProps<{
     tone?: BadgeTone;
+    /** 缺省 solid；给了 `color` 而没写 variant 时缺省 soft（浅色分类色配反白字对比度不够）。 */
     variant?: BadgeVariant;
+    /** 分类色：任意 CSS 颜色，与 `tone` 互斥，同时给时它优先（同名 .md 的“分类色”）。 */
+    color?: string;
     size?: BadgeSize;
     /** 在文字前渲染一个同色状态圆点 */
     dot?: boolean;
@@ -28,7 +32,8 @@ const props = withDefaults(defineProps<{
     count?: number | string;
 } & /* @vue-ignore */ HTMLAttributes>(), {
     tone: "neutral",
-    variant: "solid",
+    variant: undefined,
+    color: undefined,
     size: "md",
     dot: false,
     iconClass: "",
@@ -36,7 +41,13 @@ const props = withDefaults(defineProps<{
 });
 
 const toneClass = computed(() => `nb-badge--${props.tone}`);
-const variantClass = computed(() => `nb-badge--${props.variant}`);
+const variantClass = computed(() => `nb-badge--${props.variant ?? (props.color === undefined ? "solid" : "soft")}`);
+/** 分类色写在根上，盖过 `tone` 类里的四个变量。 */
+const colorStyle = computed(() => {
+    if (!isCategoryColor(props.color)) return undefined;
+    const tokens = categoryColorTokens(props.color);
+    return {"--nb-badge-tone": tokens.fg, "--nb-badge-tone-bg": tokens.bg, "--nb-badge-tone-solid": tokens.solid, "--nb-badge-tone-border": tokens.border};
+});
 
 const sizeClass = computed(() => (props.size === "sm"
     ? "h-[calc(var(--control-h-sm)*0.68)] gap-[var(--space-1)] px-[calc(var(--control-px)*0.45)] text-[length:var(--text-2xs)] rounded-[max(2px,calc(var(--radius-control)-2px))]"
@@ -47,6 +58,7 @@ const sizeClass = computed(() => (props.size === "sm"
     <span
         class="nb-badge inline-flex shrink-0 items-center whitespace-nowrap [font-weight:var(--weight-strong)] select-none transition-colors [transition-duration:var(--motion-fast)]"
         :class="[toneClass, variantClass, sizeClass]"
+        :style="colorStyle"
     >
         <span v-if="props.dot" class="h-1.5 w-1.5 shrink-0 rounded-full bg-current shadow-[0_0_3px_currentColor]"></span>
         <span v-if="props.iconClass" :class="props.iconClass" class="h-[1.15em] w-[1.15em] shrink-0 opacity-90"></span>

@@ -38,6 +38,11 @@ describe("nb-ui design tokens", () => {
         expect(readTokensCss()).toContain("--radius-inline: 3px");
     });
 
+    it("registers the tag radius, derived from the control radius with the inline radius as the floor", () => {
+        expect(nbRadiusTokens).toContain("--radius-tag");
+        expect(readTokensCss()).toContain("--radius-tag: max(var(--radius-inline), calc(var(--radius-control) - 1px))");
+    });
+
     it("registers the compact dialog radius as a theme token that falls back to the dialog radius", () => {
         expect(nbThemeTokens).toContain("--radius-dialog-compact");
         expect(readTokensCss()).toContain("--radius-dialog-compact: var(--radius-dialog)");

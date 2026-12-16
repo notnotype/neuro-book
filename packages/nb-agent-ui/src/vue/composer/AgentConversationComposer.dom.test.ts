@@ -110,7 +110,8 @@ describe("AgentRoleModelPicker", () => {
     const open = async (props: Partial<InstanceType<typeof AgentRoleModelPicker>["$props"]> = {}) => {
         const picker = mount(AgentRoleModelPicker, {attachTo: document.body, props: {roles, models, modelKey: "role:main", effectiveModel: "DeepSeek V4", thinkingLevels: ["low", "high"], thinking: "high", canManage: true, ...props}});
         await picker.get("[data-model-picker]").trigger("click");
-        await nextTick();
+        // 浮层内容经 reka 的传送与就位要走若干个微任务，个数随版本变：等微任务队列清空。
+        await flushPromises();
         return picker;
     };
 
