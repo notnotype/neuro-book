@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 3 轮：5 景双模与写作轻伴写对比（新版 nbdev 活交互板）</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1340px] flex-col gap-6 px-5 py-6">
+  <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-color)] pb-3">
+    <div class="flex flex-wrap items-baseline gap-3">
+      <h1 class="text-xl font-bold tracking-tight">第 3 轮：5 景双模 · 写作态轻伴写 &amp; Bot/RP 预留</h1>
+      <span class="rounded-full bg-[var(--accent-bg)] px-3 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+        已锁定：R2-B 双模 + R2-A 目录 + 纯 Bot 去 Session + 独立设定/编排/扮演 RP
+      </span>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+      <span id="theme-badge">纸墨 · 昼</span>
+    </div>
+  </header>
+
+  <!-- 问题 1：核心对照 —— 写作态右侧可收起轻伴写栏 vs 无固定右栏浮动助手 -->
+  <section
+    data-nbdev-question="r3-writing-companion"
+    data-nbdev-type="single"
+    data-nbdev-required
+    data-nbdev-recommend="r3a-rail"
+    class="flex flex-col gap-4"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-bold">写作景伴写形态：选「右侧可收起轻伴写栏」还是「无固定右栏 + 浮动助手」？</h2>
+        <p class="mt-0.5 text-sm font-semibold text-[var(--accent-text)]">
+          推荐 R3-A 侧栏收起（默认 52px 边条零遮挡文字），R3-B 浮动窗的「贴边固定」可保留为高阶快捷切换。
+        </p>
+      </div>
+      <span id="status-r3-writing-companion" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+    </div>
+
+    <!-- 方案切换条（单大舞台 740px 爽玩 + 宿主一键全屏） -->
+    <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            id="tab-r3a"
+            class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)]"
+            data-pane="pane-r3a"
+            data-path="r3/r3a-five-scenes-rail.html"
+            data-title="R3-A · 5 景双模（写作右侧可收起轻伴写栏）"
+          >
+            <span data-nb-icon="panel-right"></span>R3-A 右侧可收起轻伴写（52px ↔ 352px）
+          </button>
+          <button
+            type="button"
+            id="tab-r3b"
+            class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)]"
+            data-pane="pane-r3b"
+            data-path="r3/r3b-five-scenes-float.html"
+            data-title="R3-B · 5 景双模（写作无固定右栏 + 浮动助手）"
+          >
+            <span data-nb-icon="message-square"></span>R3-B 无固定右栏 + 可拖拽浮动助手
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            id="btn-fullscreen-active"
+            class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)]"
+          >
+            <span data-nb-icon="expand"></span>全屏试玩当前方案
+          </button>
+          <a
+            id="link-open-tab"
+            href="r3/r3a-five-scenes-rail.html"
+            target="_blank"
+            class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+          >
+            新标签 ↗
+          </a>
+        </div>
+      </div>
+
+      <!-- 两套原生 data-nbdev-embed 活原型，零重新加载瞬切 -->
+      <div id="pane-r3a" data-nbdev-embed="r3/r3a-five-scenes-rail.html" data-height="740" data-title="R3-A 右侧可收起轻伴写原型"></div>
+      <div id="pane-r3b" class="hidden" data-nbdev-embed="r3/r3b-five-scenes-float.html" data-height="740" data-title="R3-B 浮动助手原型"></div>
+    </div>
+
+    <!-- 直接点击卡片表态（调用 window.nbdev.draft.set） -->
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <article
+        data-nbdev-option="r3a-rail"
+        data-nbdev-label="R3-A 右侧可收起轻伴写栏（52px ↔ 352px）"
+        data-pick-q="r3-writing-companion"
+        data-pick-v="r3a-rail"
+        class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+      >
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+            <h3 class="text-sm font-bold">R3-A 右侧可收起轻伴写栏</h3>
+          </div>
+          <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>收起时仅 52px 边条，展开不压正文；三段视线边界极稳。</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5" data-nbdev-skip>
+          <a href="r3/r3a-five-scenes-rail.html" target="_blank" class="rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-xs text-[var(--text-secondary)]" onclick="event.stopPropagation()">单开</a>
+          <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R3-A</button>
+        </div>
+      </article>
+
+      <article
+        data-nbdev-option="r3b-float"
+        data-nbdev-label="R3-B 无固定右栏 + 可拖拽浮动助手"
+        data-pick-q="r3-writing-companion"
+        data-pick-v="r3b-float"
+        class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+      >
+        <div>
+          <h3 class="text-sm font-bold">R3-B 无固定右栏 + 可拖拽浮动助手</h3>
+          <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>100% 对称居中纸面；右下浮窗可拖可贴边固定，适合重度纯写。</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1.5" data-nbdev-skip>
+          <a href="r3/r3b-five-scenes-float.html" target="_blank" class="rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-xs text-[var(--text-secondary)]" onclick="event.stopPropagation()">单开</a>
+          <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R3-B</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 问题 2：5 景顶栏结构确认 -->
+  <section
+    data-nbdev-question="r3-topbar-scenes"
+    data-nbdev-type="single"
+    data-nbdev-recommend="five-plus-ext"
+    class="flex flex-col gap-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold">顶栏场景怎么放：5 景直出 + 插件扩展位，还是 4 景常驻、把「扮演」收进更多？</h2>
+        <p class="mt-0.5 text-xs font-semibold text-[var(--accent-text)]">推荐 5 景直出（写作 / 设定 / 编排 / Agent / 扮演 + 末尾 + 扩展位）：5 个双字短词在 1140px 也极清爽，且天然支持插件扩展。</p>
+      </div>
+      <span id="status-r3-topbar-scenes" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div
+        data-nbdev-option="five-plus-ext"
+        data-nbdev-label="5 景直出（写作/设定/编排/Agent/扮演）+ 插件扩展位"
+        data-pick-q="r3-topbar-scenes"
+        data-pick-v="five-plus-ext"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">5 景直出 + 末尾 `+` 插件扩展（超 5 景自动折叠）</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+      </div>
+      <div
+        data-nbdev-option="four-plus-more"
+        data-nbdev-label="4 景常驻（写作/设定/编排/Agent），扮演等收进更多菜单"
+        data-pick-q="r3-topbar-scenes"
+        data-pick-v="four-plus-more"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">4 景常驻，扮演 RP 等未来能力收进「更多景」</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 问题 3：下一步动作 -->
+  <section
+    data-nbdev-question="r3-next-step"
+    data-nbdev-type="single"
+    data-nbdev-recommend="lock-and-spec"
+    class="flex flex-col gap-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold">看完这轮，下一步怎么推进？</h2>
+        <p class="mt-0.5 text-xs font-semibold text-[var(--accent-text)]">可以在上方直接开「图钉批注」点在原型细节上，或在下方一句话补要求。</p>
+      </div>
+      <span id="status-r3-next-step" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div
+        data-nbdev-option="lock-and-spec"
+        data-nbdev-label="整体定稿，进入 Spec 与拆解实施计划"
+        data-pick-q="r3-next-step"
+        data-pick-v="lock-and-spec"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">定稿 → 写 Spec 与实施计划</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </div>
+      <div
+        data-nbdev-option="polish-agent-rp"
+        data-nbdev-label="写作景定了，第 4 轮深挖 Agent 多话题/群聊与扮演 RP"
+        data-pick-q="r3-next-step"
+        data-pick-v="polish-agent-rp"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">第 4 轮深挖 Agent 与扮演 RP</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </div>
+      <div
+        data-nbdev-option="tweak-writing"
+        data-nbdev-label="写作景再微调一轮（按图钉/备注改）"
+        data-pick-q="r3-next-step"
+        data-pick-v="tweak-writing"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">写作景再微调一轮</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </div>
+    </div>
+    <div data-nbdev-skip>
+      <input
+        id="comment-r3-next-step"
+        type="text"
+        placeholder="一句话补充具体细节调整（自动同步至草稿，也可直接用顶栏图钉批注点在原型上）"
+        class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-main)]"
+      >
+    </div>
+  </section>
+</main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  let activePath = "r3/r3a-five-scenes-rail.html";
+  let activeTitle = "R3-A · 5 景双模（写作右侧可收起轻伴写栏）";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const openTabLink = document.getElementById("link-open-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+      document.getElementById("pane-r3a").classList.toggle("hidden", tab.dataset.pane !== "pane-r3a");
+      document.getElementById("pane-r3b").classList.toggle("hidden", tab.dataset.pane !== "pane-r3b");
+      activePath = tab.dataset.path;
+      activeTitle = tab.dataset.title;
+      openTabLink.href = activePath;
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of ["r3-writing-companion", "r3-topbar-scenes", "r3-next-step"]) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) badge.textContent = picked ? `草稿已选：${picked}（侧栏提交）` : "未选";
+    }
+    const cInput = document.getElementById("comment-r3-next-step");
+    if (cInput && document.activeElement !== cInput) {
+      cInput.value = state.comments?.["r3-next-step"] ?? "";
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+
+  const cInput = document.getElementById("comment-r3-next-step");
+  cInput?.addEventListener("input", () => {
+    nbdev?.draft.comment("r3-next-step", cInput.value);
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t03-r3-writing-and-five-scenes",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 3 轮：5 景双模与写作轻伴写对比（新版 nbdev 活交互板）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "196b3c6275638cec388718d770f497b94595182c46de2b139a42c49026085851",
+    "files": [
+        "index.html",
+        "r3/r3a-five-scenes-rail.html",
+        "r3/r3b-five-scenes-float.html"
+    ],
+    "questions": [
+        {
+            "id": "r3-writing-companion",
+            "type": "single",
+            "label": "写作景伴写形态：选「右侧可收起轻伴写栏」还是「无固定右栏 + 浮动助手」？",
+            "options": [
+                {
+                    "value": "r3a-rail",
+                    "label": "R3-A 右侧可收起轻伴写栏（52px ↔ 352px）"
+                },
+                {
+                    "value": "r3b-float",
+                    "label": "R3-B 无固定右栏 + 可拖拽浮动助手"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "r3a-rail"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r3-topbar-scenes",
+            "type": "single",
+            "label": "顶栏场景怎么放：5 景直出 + 插件扩展位，还是 4 景常驻、把「扮演」收进更多？",
+            "options": [
+                {
+                    "value": "five-plus-ext",
+                    "label": "5 景直出（写作/设定/编排/Agent/扮演）+ 插件扩展位"
+                },
+                {
+                    "value": "four-plus-more",
+                    "label": "4 景常驻（写作/设定/编排/Agent），扮演等收进更多菜单"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "five-plus-ext"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r3-next-step",
+            "type": "single",
+            "label": "看完这轮，下一步怎么推进？",
+            "options": [
+                {
+                    "value": "lock-and-spec",
+                    "label": "整体定稿，进入 Spec 与拆解实施计划"
+                },
+                {
+                    "value": "polish-agent-rp",
+                    "label": "写作景定了，第 4 轮深挖 Agent 多话题/群聊与扮演 RP"
+                },
+                {
+                    "value": "tweak-writing",
+                    "label": "写作景再微调一轮（按图钉/备注改）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "lock-and-spec"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T11:09:51.205Z"
+}
