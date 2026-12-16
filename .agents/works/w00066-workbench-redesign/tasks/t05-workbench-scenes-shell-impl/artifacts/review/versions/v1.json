@@ -1,0 +1,79 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t05-workbench-scenes-shell-impl",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第一步真实实装验收：场景/IDE 双维外壳 + 写作/设定/Agent 三景",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "209902d9e3187fa31bb7034769d37f292bc5ed046d76a40de19683fa764c1175",
+    "files": [
+        "index.html",
+        "r1/shots/real-agent-light.webp",
+        "r1/shots/real-canon-light.webp",
+        "r1/shots/real-ide-light.webp",
+        "r1/shots/real-mobile.webp",
+        "r1/shots/real-writing-dark.webp",
+        "r1/shots/real-writing-float.webp",
+        "r1/shots/real-writing-light.webp"
+    ],
+    "questions": [
+        {
+            "id": "t05-accept",
+            "type": "single",
+            "label": "真实工作台第一步效果看完了，下一步怎么走？",
+            "options": [
+                {
+                    "value": "start-live-dev",
+                    "label": "先拉起该分支实时 dev 服务让我亲自点一遍再拍板"
+                },
+                {
+                    "value": "merge-and-continue",
+                    "label": "直接合入 master（补齐旧 e2e 默认启动假设）并开第二步"
+                },
+                {
+                    "value": "polish-first",
+                    "label": "先在本分支按图钉/意见微调一轮再合入"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "start-live-dev"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "t05-default-mode",
+            "type": "single",
+            "label": "打开作品默认进「场景模式（写作景）」还是「IDE 模式」？",
+            "options": [
+                {
+                    "value": "scene-default",
+                    "label": "默认进场景模式（写作景）"
+                },
+                {
+                    "value": "ide-default",
+                    "label": "默认进 IDE 模式（右上角一键切场景）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "scene-default"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T14:08:46.858Z"
+}

@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第一步真实实装验收：场景/IDE 双维外壳 + 写作/设定/Agent 三景</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1340px] flex-col gap-6 px-5 py-6">
+  <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-color)] pb-3">
+    <div class="flex flex-wrap items-baseline gap-3">
+      <h1 class="text-xl font-bold tracking-tight">真实 NeuroBook 实装验收：场景 / IDE 双维外壳（写作 · 设定 · Agent）</h1>
+      <span class="rounded-full bg-[var(--accent-bg)] px-3 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+        分支 notnotype/wb-t05-scenes-shell · 79cc637c25 · 全门禁 0 报错
+      </span>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="check-circle-2" class="text-[var(--accent-main)]"></span>
+      <span>100% 真实运行应用实截（零 Mock）</span>
+    </div>
+  </header>
+
+  <!-- 主视窗切换器：7 张真实运行截图瞬切查看，可配合顶栏「全屏」「图钉批注」直接标细节 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button type="button" class="shot-tab pick-active rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold" data-src="r1/shots/real-writing-light.webp" data-cap="写作景（默认：纯净文件树 + 居中正文，隐藏活动栏与右聊天栏）">写作景</button>
+        <button type="button" class="shot-tab rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold" data-src="r1/shots/real-writing-float.webp" data-cap="写作景 + nb-layout 原生浮动 AI 助手（顶栏 AI 助手 / Mod+Alt+A 随时开关）">写作 + 浮动 AI</button>
+        <button type="button" class="shot-tab rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold" data-src="r1/shots/real-canon-light.webp" data-cap="设定景（左真实 Canon 树 + 中真实设定条目页，写作标签页保活）">设定景</button>
+        <button type="button" class="shot-tab rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold" data-src="r1/shots/real-agent-light.webp" data-cap="Agent 景（真实消息视图升格主舞台 + 右栏 Bot/会话列表 + 顶栏「对照文档」开关）">Agent 景</button>
+        <button type="button" class="shot-tab rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold" data-src="r1/shots/real-ide-light.webp" data-cap="IDE 全功能模式（一键切回完整活动栏 / 4 分节侧栏 / 多标签 / 右栏 / 应用菜单，全状态无损）">IDE 模式</button>
+        <button type="button" class="shot-tab rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold" data-src="r1/shots/real-writing-dark.webp" data-cap="写作景 · 深色主题（纸墨夜态）">深色态</button>
+        <button type="button" class="shot-tab rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold" data-src="r1/shots/real-mobile.webp" data-cap="390×844 窄屏（顶栏自动折叠为「写作 ▾」下拉 + 浮动 AI 按钮 + IDE 开关，零溢出）" data-mobile="1">390 窄屏</button>
+      </div>
+      <span id="shot-caption" class="text-xs font-medium text-[var(--text-secondary)]">写作景（默认：纯净文件树 + 居中正文，隐藏活动栏与右聊天栏）</span>
+    </div>
+    <div id="shot-stage" class="flex justify-center bg-[var(--bg-subtle)] p-3">
+      <img id="main-shot" src="r1/shots/real-writing-light.webp" alt="真实工作台截图" class="max-h-[760px] w-full rounded-[8px] border border-[var(--border-color)] object-contain shadow-sm">
+    </div>
+  </div>
+
+  <!-- 4 景一图并排速览（确保所有 7 张图均被静态引用进文件集） -->
+  <div class="grid grid-cols-2 gap-3 lg:grid-cols-4" data-nbdev-skip>
+    <figure class="card-surface overflow-hidden rounded-[var(--radius-panel)] cursor-pointer quick-thumb" data-src="r1/shots/real-writing-light.webp">
+      <img src="r1/shots/real-writing-light.webp" alt="写作景" class="aspect-[1600/940] w-full object-cover object-top">
+      <figcaption class="px-2.5 py-1.5 text-xs font-semibold">1. 写作景</figcaption>
+    </figure>
+    <figure class="card-surface overflow-hidden rounded-[var(--radius-panel)] cursor-pointer quick-thumb" data-src="r1/shots/real-writing-float.webp">
+      <img src="r1/shots/real-writing-float.webp" alt="写作+浮动AI" class="aspect-[1600/940] w-full object-cover object-top">
+      <figcaption class="px-2.5 py-1.5 text-xs font-semibold">2. 写作 + 浮动 AI</figcaption>
+    </figure>
+    <figure class="card-surface overflow-hidden rounded-[var(--radius-panel)] cursor-pointer quick-thumb" data-src="r1/shots/real-canon-light.webp">
+      <img src="r1/shots/real-canon-light.webp" alt="设定景" class="aspect-[1600/940] w-full object-cover object-top">
+      <figcaption class="px-2.5 py-1.5 text-xs font-semibold">3. 设定景</figcaption>
+    </figure>
+    <figure class="card-surface overflow-hidden rounded-[var(--radius-panel)] cursor-pointer quick-thumb" data-src="r1/shots/real-agent-light.webp">
+      <img src="r1/shots/real-agent-light.webp" alt="Agent景" class="aspect-[1600/940] w-full object-cover object-top">
+      <figcaption class="px-2.5 py-1.5 text-xs font-semibold">4. Agent 景</figcaption>
+    </figure>
+  </div>
+  <div class="hidden" aria-hidden="true" data-nbdev-skip>
+    <img src="r1/shots/real-ide-light.webp" alt="">
+    <img src="r1/shots/real-writing-dark.webp" alt="">
+    <img src="r1/shots/real-mobile.webp" alt="">
+  </div>
+
+  <!-- 问题 1：验收决策 -->
+  <section
+    data-nbdev-question="t05-accept"
+    data-nbdev-type="single"
+    data-nbdev-required
+    data-nbdev-recommend="start-live-dev"
+    class="flex flex-col gap-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold">真实工作台第一步效果看完了，下一步怎么走？</h2>
+        <p class="mt-0.5 text-xs font-semibold text-[var(--accent-text)]">推荐先拉起实时开发服务你亲自点两分钟（或直接合入 master），再进第二步细化（Agent 景默认切 Bot 栏 + 写作实体速查卡 + 新建自定义场景）。</p>
+      </div>
+      <span id="status-t05-accept" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <article
+        data-nbdev-option="start-live-dev"
+        data-nbdev-label="先拉起该分支实时 dev 服务让我亲自点一遍再拍板"
+        data-pick-q="t05-accept"
+        data-pick-v="start-live-dev"
+        class="card-surface flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+      >
+        <div>
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+          <h3 class="mt-1 text-sm font-bold">先拉实时 dev 亲自试用</h3>
+        </div>
+        <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </article>
+      <article
+        data-nbdev-option="merge-and-continue"
+        data-nbdev-label="直接合入 master（补齐旧 e2e 默认启动假设）并开第二步"
+        data-pick-q="t05-accept"
+        data-pick-v="merge-and-continue"
+        class="card-surface flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+      >
+        <div>
+          <h3 class="text-sm font-bold">合入 master 并进第二步</h3>
+          <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>同步收口旧 e2e 启动假设</p>
+        </div>
+        <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </article>
+      <article
+        data-nbdev-option="polish-first"
+        data-nbdev-label="先在本分支按图钉/意见微调一轮再合入"
+        data-pick-q="t05-accept"
+        data-pick-v="polish-first"
+        class="card-surface flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+      >
+        <div>
+          <h3 class="text-sm font-bold">本分支先微调再合入</h3>
+          <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>按你的图钉与备注立刻修</p>
+        </div>
+        <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </article>
+    </div>
+    <div data-nbdev-skip>
+      <input
+        id="comment-t05-accept"
+        type="text"
+        placeholder="顺手写要调的细节（例如：Agent 景默认切到 Bot 而不是会话、底栏在场景模式要不要隐藏）"
+        class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-main)]"
+      >
+    </div>
+  </section>
+
+  <!-- 问题 2：默认启动模式 -->
+  <section
+    data-nbdev-question="t05-default-mode"
+    data-nbdev-type="single"
+    data-nbdev-recommend="scene-default"
+    class="flex flex-col gap-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold">打开作品默认进「场景模式（写作景）」还是「IDE 模式」？</h2>
+        <p class="mt-0.5 text-xs font-semibold text-[var(--accent-text)]">推荐默认进「场景 · 写作景」：一进来引导最清晰，需要全功能时右上角一键切 IDE。</p>
+      </div>
+      <span id="status-t05-default-mode" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div
+        data-nbdev-option="scene-default"
+        data-nbdev-label="默认进场景模式（写作景）"
+        data-pick-q="t05-default-mode"
+        data-pick-v="scene-default"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">默认进「场景 · 写作景」（右上角一键切 IDE）</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+      </div>
+      <div
+        data-nbdev-option="ide-default"
+        data-nbdev-label="默认进 IDE 模式（右上角一键切场景）"
+        data-pick-q="t05-default-mode"
+        data-pick-v="ide-default"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">默认进「IDE 模式」（右上角一键切场景）</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const mainShot = document.getElementById("main-shot");
+  const cap = document.getElementById("shot-caption");
+  const tabs = document.querySelectorAll(".shot-tab");
+
+  function activateShot(src) {
+    let matched = null;
+    tabs.forEach((t) => {
+      const hit = t.dataset.src === src;
+      t.classList.toggle("pick-active", hit);
+      if (hit) matched = t;
+    });
+    mainShot.src = src;
+    if (matched) {
+      cap.textContent = matched.dataset.cap || "";
+      mainShot.style.maxWidth = matched.dataset.mobile ? "390px" : "100%";
+    }
+  }
+
+  tabs.forEach((t) => t.addEventListener("click", () => activateShot(t.dataset.src)));
+  document.querySelectorAll(".quick-thumb").forEach((el) => {
+    el.addEventListener("click", () => {
+      activateShot(el.dataset.src);
+      document.getElementById("shot-stage")?.scrollIntoView({behavior: "smooth", block: "nearest"});
+    });
+  });
+
+  const nbdev = window.nbdev;
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      nbdev?.draft.set(card.getAttribute("data-pick-q"), card.getAttribute("data-pick-v"));
+    });
+  });
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of ["t05-accept", "t05-default-mode"]) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) badge.textContent = picked ? `草稿已选：${picked}（侧栏提交）` : "未选";
+    }
+    const cInput = document.getElementById("comment-t05-accept");
+    if (cInput && document.activeElement !== cInput) {
+      cInput.value = state.comments?.["t05-accept"] ?? "";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    nbdev.draft.onChange(syncDraft);
+  }
+  const cInput = document.getElementById("comment-t05-accept");
+  cInput?.addEventListener("input", () => {
+    nbdev?.draft.comment("t05-accept", cInput.value);
+  });
+});
+</script>
+</body>
+</html>
