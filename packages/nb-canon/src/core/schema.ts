@@ -444,6 +444,14 @@ export const WriteRequestSchema = Type.Object({
     reads: Type.Optional(Type.Array(ReadSchema)),
     notes: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
     authorizations: Type.Optional(Type.Array(AuthorizationSchema)),
+    /**
+     * 作者确认过的因果倒置的挪动（revisions.md 输出 28）：`moves` 是预览列出的、本能力要挪的变更；`follow` 是挪过去以后顺势带走的
+     * 变更，每项 `changes` 紧跟在 `after` 之后。
+     */
+    adjust: Type.Optional(Type.Object({
+        moves: Type.Array(Id),
+        follow: Type.Optional(Type.Array(Type.Object({changes: Type.Array(Id), after: Id}))),
+    })),
 });
 
 /** 一次改几处的输入（revisions.md 输出 25）：远程合同在边界上照它校验；操作的语义见 `world/entry-edits.ts`。 */
@@ -528,7 +536,12 @@ export type Patch = Static<typeof PatchSchema>;
 export type StoryChange = Static<typeof StoryChangeSchema>;
 export type Fork = Static<typeof ForkSchema>;
 /** 写入请求里的剧情变更：讲述可以不带 id。 */
-export type StoryChangeDraft = Omit<StoryChange, "told"> & {told: TellingDraft[]};
+export type StoryChangeDraft = Omit<StoryChange, "told" | "at"> & {told: TellingDraft[]; at?: string | RelativeAt};
+/**
+ * 写入请求里 `at` 可以写的相对位置（revisions.md 输出 26）：排在某一拍之后、某一拍之前，或所在线最前、最后。
+ * 同一请求里新建的拍用临时 id 指。预解析把它换成键，存下来的变更里没有这种形状。
+ */
+export type RelativeAt = {readonly after: string} | {readonly before: string} | {readonly edge: "start" | "end"};
 export type Check = Static<typeof CheckSchema>;
 export type About = Static<typeof AboutSchema>;
 export type Decision = Static<typeof DecisionSchema>;

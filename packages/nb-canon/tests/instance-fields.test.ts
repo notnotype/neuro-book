@@ -354,7 +354,7 @@ describe("canon.revisions 输出 3：原样留着的补丁不因为不适用拒�
         const {world: base, change} = stale();
         expect(refused(rewrite(base, change, (copy) => void copy.patches.push(add("panel.幸运", 3))))).toEqual(["unknown-field:patches[2]"]);
         expect(refused(rewrite(base, change, (copy) => void copy.patches.push(add("panel.幸运", 2))))).toEqual(["unknown-field:patches[2]"]);
-        expect(refused(rewrite(base, change, (copy) => void (copy.at = placed("ch45", 10).at)))).toEqual(["unknown-field:patches[0]"]);
+        expect(refused(rewrite(base, change, (copy) => void (copy.at = placed("ch45", 10).at as string)))).toEqual(["unknown-field:patches[0]"]);
     });
 
     test("只放过那三种不适用：模块的类型没登记了（贡献它的插件停用）时，改旧变更照新写的查", () => {

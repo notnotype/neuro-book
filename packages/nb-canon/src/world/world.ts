@@ -67,7 +67,9 @@ import {marksIn, newReferences, objectItems, referenceProblem, referencesOf, rep
 import {authorizationBinds, checkAuthorizations, fieldsDigest, requestDigest as requestDigestOf, type AuthorizationProblem, type NeededAuthorization, type RevertRequest} from "./authorization";
 import {classifyDecisionWrite, missingFields, revertNeedsSource, type Classified} from "./decisions";
 import {compareOccurrences, countOccurrences, TellingLocator} from "./tellings";
-import {MAX_CAUSE_NOTE, MAX_CAUSES, MAX_CHANGE_DESCRIPTION, MAX_CHANGE_TEXT} from "../core/limits";
+import {MAX_CAUSE_NOTE, MAX_CAUSES, MAX_CHANGE_DESCRIPTION, MAX_CHANGE_TEXT, MAX_REQUEST_OBJECTS} from "../core/limits";
+import type {Rekeyed} from "../order/rekey";
+import {preresolveOrder} from "./ordering";
 import {eventRank, isMember, pointOf} from "../engine/events";
 import {timeGroups} from "../order/groups";
 import {isValidKey} from "../order/keys";
@@ -130,6 +132,8 @@ export type WriteFailure =
     | {readonly code: "validation-failed"; readonly problems: readonly Problem[]}
     | {readonly code: "version-conflict"; readonly objects: readonly ConflictDetail[]}
     | {readonly code: "request-id-reused"}
+    /** 修订改的对象（含派生）超过 2000（revisions.md 输出 33）。 */
+    | {readonly code: "too-large"; readonly objects: number; readonly limit: number}
     | {readonly code: "not-deletable"; readonly ref: ObjectRef}
     /** 改了决策上存的出处（revisions.md 输出 21）。 */
     | {readonly code: "source-not-writable"; readonly ref: ObjectRef}
@@ -392,7 +396,11 @@ export class World {
                 if (op.kind === "chapters") continue;
                 if (op.kind === "create") working.set(refKey(op.ref), {ref: op.ref, value: undefined});
                 else if (op.kind === "delete") working.set(refKey(op.ref), {ref: op.ref, value: structuredClone(op.before)});
-                else working.set(refKey(op.ref), {ref: op.ref, value: compensate(current(op.ref), op.fields)});
+                else {
+                    // 只因局部重键改了键的变更：键的值是新的、先后没变，还原这次修订不把它换回去（revisions.md 输出 26）。
+                    const fields = restorableFields(revision, op);
+                    if (fields.length > 0) working.set(refKey(op.ref), {ref: op.ref, value: compensate(current(op.ref), fields)});
+                }
             }
         }
         const puts = [...working.values()].map(({ref, value}) => ({ref, after: value === undefined ? null : value}));
@@ -515,7 +523,7 @@ export class World {
         // 临时 id 只在引用位置上换（components.md 输出 18）；补丁的值是不是引用要看它指到的条目的字段声明，同一请求里
         // 新建的条目按请求里写的临时 id 找。
         const requestEntries = new Map(input.puts.filter((put) => put.ref.kind === "entry" && put.after !== null && typeof put.after === "object").map((put) => [put.ref.id, put.after as Entry]));
-        const request = replaceRequestTempIds(input, ids, {registry: this.options.registry, marks: this.options.marks ?? EMPTY_MARK_REGISTRY, tags: this.options.tags ?? null, entry: (id) => requestEntries.get(id) ?? this.data.entries.get(id)}, newText);
+        let request = replaceRequestTempIds(input, ids, {registry: this.options.registry, marks: this.options.marks ?? EMPTY_MARK_REGISTRY, tags: this.options.tags ?? null, entry: (id) => requestEntries.get(id) ?? this.data.entries.get(id)}, newText);
 
         const problems: Problem[] = [];
         const conflicts: ConflictDetail[] = [];
@@ -544,6 +552,15 @@ export class World {
             return {ok: false, failure: {code: "version-conflict", objects: conflicts}};
         }
         if (problems.length > 0) return invalid(problems);
+        if (request.puts.length > MAX_REQUEST_OBJECTS) return {ok: false, failure: {code: "too-large", objects: request.puts.length, limit: MAX_REQUEST_OBJECTS}};
+        // 相对位置先换成键（revisions.md 输出 26）：局部重键让别的变更换键时，请求里写的那些直接换在请求里，其余的记在 `rekeyedOthers`。
+        let rekeyedOthers: readonly Rekeyed[] = [];
+        if (!compensation) {
+            const resolved = preresolveOrder(this.data, this.options.order, request, ids);
+            if ("problems" in resolved) return invalid(resolved.problems);
+            request = resolved.request;
+            rekeyedOthers = resolved.rekeyed;
+        }
 
         const version = this.version + 1;
         const tables = thaw(this.data);
@@ -588,6 +605,15 @@ export class World {
             if (put.ref.kind === "check") changed.checks.push(put.ref.id);
         }
         if (problems.length > 0) return invalid(problems);
+        // 只因局部重键换了键的已有变更：先后不变，不算“改过”（不查套上、不查依赖），但引擎要重算。
+        const rekeyOnly = new Set<string>();
+        for (const item of rekeyedOthers) {
+            const current = tables.changes.get(item.id);
+            if (current === undefined) continue;
+            this.#derive(ops, tables, {kind: "change", id: item.id}, {...structuredClone(current), at: item.to});
+            changed.changes.push(item.id);
+            rekeyOnly.add(item.id);
+        }
         let data = freeze(tables, createdAt, version);
         if (placeholders.size > 0) {
             const locator = new TellingLocator(this.options.chapterText, () => this.options.order);
@@ -596,7 +622,7 @@ export class World {
                 const check = tables.checks.get(id)!;
                 const place = defaultPlace(mainChanges, this.options.order, locator, check);
                 if ("problem" in place) problems.push({code: "invalid-point", ref: {kind: "check", id}, path: "place", message: place.problem});
-                else this.#rewriteCheck(ops, tables, {...structuredClone(check), place});
+                else this.#derive(ops, tables, {kind: "check", id}, {...structuredClone(check), place});
             }
             if (problems.length > 0) return invalid(problems);
             data = freeze(tables, createdAt, version);
@@ -610,19 +636,21 @@ export class World {
                 const change = tables.changes.get(id);
                 return change?.fork !== undefined && change.fork.carry === undefined ? [change as StoryChange & {fork: Fork}] : [];
             });
-            for (const change of missing) this.#rewriteChange(ops, tables, {...structuredClone(change), fork: {...structuredClone(change.fork), carry: defaultCarry(change.fork, data, this.options.registry, slotOn)}});
+            for (const change of missing) this.#derive(ops, tables, {kind: "change", id: change.id}, {...structuredClone(change), fork: {...structuredClone(change.fork), carry: defaultCarry(change.fork, data, this.options.registry, slotOn)}});
             if (missing.length > 0) {
                 data = freeze(tables, createdAt, version);
                 lines = this.lines.advance(engineInputs(data, this.options), changed);
             }
         }
         const engine = lines.main.engine;
+        // 校验看的是请求写到的与派生挪过的变更；只因重键换了键的不查。
+        const validated = {entries: changed.entries, changes: changed.changes.filter((id) => !rekeyOnly.has(id)), checks: changed.checks};
         // 补偿修订只恢复旧值：恢复出来的记录套不上时不拒收，进待处理（输出 11）；
         // 但因果 DAG 属于全局图不变量，普通发布与补偿还原都要守住（model.md 输出 39）。
-        if (!compensation) problems.push(...validate(this, data, lines, request, changed));
-        if (compensation && changed.changes.length > 0) problems.push(...causalProblems(this, data, changed.changes, true), ...orderProblems(this, data, changed.changes, true));
-        if (!compensation) problems.push(...lineRuleProblems(data, this.options.order, changed));
-        if (!compensation) problems.push(...forkProblems({before: this.data, after: data, order: this.options.order, registry: this.options.registry, calendar: (this.options.time ?? DEFAULT_TIME).calendar, changed: changed.changes, issuedLines: new Set(Object.values(ids).filter((id) => id.startsWith(ID_PREFIX.line))), slotAfter: slotOn}));
+        if (!compensation) problems.push(...validate(this, data, lines, request, validated));
+        if (compensation && validated.changes.length > 0) problems.push(...causalProblems(this, data, validated.changes, true), ...orderProblems(this, data, validated.changes, true));
+        if (!compensation) problems.push(...lineRuleProblems(data, this.options.order, validated));
+        if (!compensation) problems.push(...forkProblems({before: this.data, after: data, order: this.options.order, registry: this.options.registry, calendar: (this.options.time ?? DEFAULT_TIME).calendar, changed: validated.changes, issuedLines: new Set(Object.values(ids).filter((id) => id.startsWith(ID_PREFIX.line))), slotAfter: slotOn}));
         const refs = writtenReferences(this, data, ops);
         if (!compensation) problems.push(...markProblems(this, data, ops), ...referenceProblems(data, this.options.order, refs));
         if (decisions !== null) problems.push(...decisionProblems(this, data, request, decisions.classified));
@@ -633,7 +661,12 @@ export class World {
         // 写到的线建不出来（已存的记录留在不可建的线上、这次只改了它的别处）时，带来的变化按主线读。
         const writtenLine = requestLine(data, ops);
         const where = whereOf(request.chapter, this.options.order, lines.ensure(writtenLine) === undefined ? MAIN_LINE : writtenLine);
-        const impact = computeImpact(this, data, lines, where, ops, this.options, affectedLines({data: this.data, order: this.options.order}, {data, order: this.options.order}, touchedOf(ops, false)));
+        // 修订改的对象（含派生）上限（输出 33）；重键造成的超限在预解析里已按 `order-exhausted` 拒收。
+        if (ops.length > MAX_REQUEST_OBJECTS) return {ok: false, failure: {code: "too-large", objects: ops.length, limit: MAX_REQUEST_OBJECTS}};
+        const impact: Revision["impact"] = {
+            ...computeImpact(this, data, lines, where, ops, this.options, affectedLines({data: this.data, order: this.options.order}, {data, order: this.options.order}, touchedOf(ops, false))),
+            ...(rekeyedOthers.length === 0 ? {} : {rekeyed: rekeyedOthers.map((item) => ({change: item.id, from: item.from, to: item.to}))}),
+        };
         const revision: Revision = {
             id: allocator.next(ID_PREFIX.revision),
             version,
@@ -659,26 +692,22 @@ export class World {
         return {ok: true, world: this.next(data, lines, revision), revision, ids, repeated: false};
     }
 
-    /** 写入路径套完以后改写一条这次写到的核对点（缺省 `place`）：表里换成新对象，操作按改前改后重算。 */
-    #rewriteCheck(ops: Op[], tables: Tables, after: Check): void {
-        const ref = {kind: "check" as const, id: after.id};
+    /**
+     * 派生改动的出口（revisions.md 输出 7）：写入路径套完请求以后，再改写一个对象（缺省 `carry`、核对点的缺省位置、重键、挪动、
+     * 讲述顺延……）。表里换成新对象；对象已在 `ops` 里时按改前改后重算那一项，不在时追加一项 `modify`；改前改后相同的，去掉它自己那一项。
+     * 登记进 `changed` 由调用方做：这里不知道这个对象要不要进校验。
+     */
+    #derive(ops: Op[], tables: Tables, ref: ObjectRef, after: unknown): void {
         const before = this.object(ref);
-        const index = ops.findIndex((op) => op.kind !== "chapters" && op.ref.kind === "check" && op.ref.id === after.id);
-        const fields = before === undefined ? [] : diffValues(before, after, idListsOf("check"));
-        if (before !== undefined && fields.length === 0) ops.splice(index, 1);
-        else ops[index] = before === undefined ? {ref, kind: "create", after} : {ref, kind: "modify", fields};
-        tables.checks.set(after.id, deepFreeze(structuredClone(after)));
-    }
-
-    /** 写入路径套完以后改写一条这次写到的剧情变更（缺省 `carry`）：表里换成新对象，操作按改前改后重算。 */
-    #rewriteChange(ops: Op[], tables: Tables, after: StoryChange): void {
-        const ref = {kind: "change" as const, id: after.id};
-        const before = this.object(ref);
-        const index = ops.findIndex((op) => op.kind !== "chapters" && op.ref.kind === "change" && op.ref.id === after.id);
-        const fields = before === undefined ? [] : diffValues(before, after, idListsOf("change"));
-        if (before !== undefined && fields.length === 0) ops.splice(index, 1);
-        else ops[index] = before === undefined ? {ref, kind: "create", after} : {ref, kind: "modify", fields};
-        tables.changes.set(after.id, deepFreeze(structuredClone(after)));
+        const index = ops.findIndex((op) => op.kind !== "chapters" && op.ref.kind === ref.kind && op.ref.id === ref.id);
+        const written = before === undefined ? ({ref, kind: "create", after} as const) : null;
+        const fields = before === undefined ? [] : diffValues(before, after, idListsOf(ref.kind));
+        const next: Op | null = written ?? (fields.length === 0 ? null : {ref, kind: "modify", fields});
+        if (next === null) {
+            if (index !== -1) ops.splice(index, 1);
+        } else if (index === -1) ops.push(next);
+        else ops[index] = next;
+        (tables[TABLE[ref.kind]] as Map<string, unknown>).set(ref.id, deepFreeze(structuredClone(after)));
     }
 
     /** 章序调整（model.md 输出 3，revisions.md 输出 13）：宿主给的章序与记下的不同时，返回发布它的写入结果。 */
@@ -936,6 +965,12 @@ function addedInitBlocks(op: Exclude<Op, {kind: "chapters"}>): string[] {
     });
 }
 
+/** 一次修订对一个对象的改动里，不是局部重键造成的那些字段（`impact.rekeyed` 里的变更，`at` 是重键写的）。 */
+function restorableFields(revision: Revision, op: Extract<Op, {kind: "modify"}>): readonly FieldChange[] {
+    if (op.ref.kind !== "change" || (revision.impact.rekeyed ?? []).every((item) => item.change !== op.ref.id)) return op.fields;
+    return op.fields.filter((field) => field.path !== "at");
+}
+
 function dependsOn(later: Revision, earlier: Revision): boolean {
     const created = new Set<string>();
     const elements: string[] = [];
@@ -943,13 +978,19 @@ function dependsOn(later: Revision, earlier: Revision): boolean {
     for (const op of earlier.ops) {
         if (op.kind === "chapters") continue;
         if (op.kind === "create") created.add(refKey(op.ref));
-        if (op.kind === "modify") paths.set(refKey(op.ref), [...op.fields]);
+        if (op.kind === "modify") {
+            const fields = restorableFields(earlier, op);
+            if (fields.length > 0) paths.set(refKey(op.ref), [...fields]);
+        }
         elements.push(...addedElements(op), ...addedInitBlocks(op));
     }
     const createdIds = new Set([...created].map((key) => key.slice(key.indexOf(":") + 1)));
     if ((later.refs ?? []).some((reference) => createdIds.has(reference.target.id))) return true;
-    for (const op of later.ops) {
-        if (op.kind === "chapters") continue;
+    for (const laterOp of later.ops) {
+        if (laterOp.kind === "chapters") continue;
+        // 只因局部重键改了键的变更不算它碰过：那一项的 `at` 是重键造成的（输出 26）。
+        const op = laterOp.kind === "modify" ? {...laterOp, fields: restorableFields(later, laterOp)} : laterOp;
+        if (op.kind === "modify" && op.fields.length === 0) continue;
         const key = refKey(op.ref);
         if (created.has(key)) return true;
         const earlierFields = paths.get(key);

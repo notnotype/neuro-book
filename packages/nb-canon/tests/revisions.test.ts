@@ -613,3 +613,66 @@ describe("canon.model 输出 23（审查补）：只要求直接的父条目没�
         expect(gone.world.publish(request([{ref: {kind: "entry", id: newId}, after: {...structuredClone(gone.world.data.entries.get(newId)!), parent: "e2"}}], {baseVersion: 4}), "t").ok).toBe(true);
     });
 });
+
+describe("canon.revisions 输出 26、33：相对位置与上限", () => {
+    const at = (world: World, id: string): string => world.data.changes.get(id)!.at!;
+    /** 一条已在 ch1 排好键的变更（世界 `start()` 之上），后面的用例在它们的空隙里放别的。 */
+    function twoBeats(): {world: World; a: string; b: string} {
+        const first = ok(start().publish(request([
+            {ref: {kind: "change", id: "tmp:a"}, after: change("tmp:a", "ch1", [add("e1", -1)])},
+            {ref: {kind: "change", id: "tmp:b"}, after: change("tmp:b", "ch1", [add("e1", -1)])},
+        ], {baseVersion: 1}), "t2"));
+        return {world: first.world, a: first.ids["tmp:a"]!, b: first.ids["tmp:b"]!};
+    }
+    const relative = (id: string, spec: Record<string, unknown>) => ({ref: {kind: "change" as const, id}, after: change(id, "ch1", [add("e1", -1)], {at: spec as never})});
+    const keysOf = (world: World, ids: readonly string[]) => ids.map((id) => at(world, id));
+
+    test("同请求里新建的拍用临时 id 指：换成键后先后与写的一致", () => {
+        const {world, a, b} = twoBeats();
+        const result = ok(world.publish(request([relative("tmp:x", {after: a}), relative("tmp:y", {after: "tmp:x"}), relative("tmp:z", {before: "tmp:x"})], {baseVersion: 2}), "t3"));
+        const [x, y, z] = ["tmp:x", "tmp:y", "tmp:z"].map((id) => result.ids[id]!) as [string, string, string];
+        const sequence = [a, z, x, y, b].map((id) => at(result.world, id));
+        expect(sequence).toEqual([...sequence].sort());
+        expect(new Set(sequence).size).toBe(5);
+    });
+
+    test("同一空隙几项按 puts 先后：两项 after 先写的在前，两项 before 先写的在前，after 与 before 混写也一样", () => {
+        const {world, a, b} = twoBeats();
+        const afters = ok(world.publish(request([relative("tmp:p", {after: a}), relative("tmp:q", {after: a})], {baseVersion: 2}), "t3"));
+        expect(keysOf(afters.world, [a, afters.ids["tmp:p"]!, afters.ids["tmp:q"]!, b]).every((key, position, list) => position === 0 || list[position - 1]! < key)).toBe(true);
+        const befores = ok(world.publish(request([relative("tmp:p", {before: b}), relative("tmp:q", {before: b})], {baseVersion: 2}), "t3"));
+        expect(keysOf(befores.world, [a, befores.ids["tmp:p"]!, befores.ids["tmp:q"]!, b]).every((key, position, list) => position === 0 || list[position - 1]! < key)).toBe(true);
+        // `{after: a}` 与 `{before: b}` 落在同一空隙：按 puts 先后，q 写在前面所以在 p 之前。
+        const mixed = ok(world.publish(request([relative("tmp:q", {before: b}), relative("tmp:p", {after: a})], {baseVersion: 2}), "t3"));
+        expect(keysOf(mixed.world, [a, mixed.ids["tmp:q"]!, mixed.ids["tmp:p"]!, b]).every((key, position, list) => position === 0 || list[position - 1]! < key)).toBe(true);
+    });
+
+    test("edge 取所在线视图的最前与最后", () => {
+        const {world, a, b} = twoBeats();
+        const result = ok(world.publish(request([relative("tmp:first", {edge: "start"}), relative("tmp:last", {edge: "end"})], {baseVersion: 2}), "t3"));
+        const [first, last] = [result.ids["tmp:first"]!, result.ids["tmp:last"]!];
+        const all = [first, a, b, last].map((id) => at(result.world, id));
+        expect(all).toEqual([...all].sort());
+    });
+
+    test("相对位置的拒收：互相指的成环、锚点没有先后、锚点不存在、写法不对", () => {
+        const {world, a} = twoBeats();
+        const codes = (puts: WriteRequest["puts"]) => {
+            const result = world.publish(request(puts, {baseVersion: 2}), "t3");
+            if (result.ok || result.failure.code !== "validation-failed") throw new Error("expected validation failure");
+            return result.failure.problems.map((problem) => problem.code);
+        };
+        expect(codes([relative("tmp:x", {after: "tmp:y"}), relative("tmp:y", {after: "tmp:x"})])).toEqual(["invalid-at"]);
+        // 没有先后的锚点：同请求里没写 `at` 的拍要等第一次讲到时才有先后，不能当锚点。
+        const unplaced = {ref: {kind: "change" as const, id: "tmp:u"}, after: written("tmp:u", {kind: "unscheduled"}, [add("e1", -1)])};
+        expect(codes([unplaced, relative("tmp:x", {after: "tmp:u"})])).toEqual(["invalid-at"]);
+        expect(codes([relative("tmp:x", {after: "c999"})])).toEqual(["invalid-at"]);
+        expect(codes([relative("tmp:x", {after: a, before: a})])).toEqual(["invalid-at"]);
+        expect(codes([relative("tmp:x", {edge: "middle"})])).toEqual(["invalid-at"]);
+    });
+
+    test("一次请求写的对象超过 2000：too-large，不发布", () => {
+        const puts = Array.from({length: 2001}, (_, index) => relative(`tmp:n${String(index)}`, {edge: "end"}));
+        expect(start().publish(request(puts, {baseVersion: 1}), "t2")).toEqual({ok: false, failure: {code: "too-large", objects: 2001, limit: 2000}});
+    });
+});
