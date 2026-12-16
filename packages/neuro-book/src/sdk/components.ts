@@ -33,7 +33,7 @@ export type {
     DateInputSize, DateInputVariant,
     DialogSize, DrawerCloseSize, DrawerDirection, FloatingWindowCloseReason, DropdownMenuItemData,
     DropdownMenuItemType, FocusRingStyle, GenericTreeNode, IconButtonSize, IconButtonVariant,
-    InputType, KbdFamily, KbdSize, LinkTone, LinkUnderline, MenubarItemData, MenubarMenuData, ModalDialogCloseReason,
+    InputType, KbdFamily, KbdSize, KbdTone, LinkTone, LinkUnderline, MenubarItemData, MenubarMenuData, ModalDialogCloseReason,
     NotificationPosition, NotificationTone, NumberInputSize, Orientation, OverlayCloseReason, PopoverCollisionBoundary, PopoverReference, ProgressSize, ProgressTone,
     QuickPickCloseReason, QuickPickItem, QuickPickProps, RadioGroupSize, RadioOption,
     ScrollAreaOrientation, ScrollAreaType, SearchSelectOption, SearchSelectSize, SegmentedControlOption,

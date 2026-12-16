@@ -47,6 +47,8 @@ type ButtonProps = {
     loading?: boolean;
     /** 图标 CSS class；默认空字符串 */
     iconClass?: string;
+    /** 按钮末尾的按键提示，如 "↵"；画成跟着按钮字色的键帽（Kbd 的 tone="inherit"），不进可访问名，禁用与加载时跟着按钮一起变淡；默认不给 */
+    kbd?: string;
     /** 原生 button type；默认 "button"；as 不是 button 时不写 */
     type?: "button" | "submit" | "reset";
     /** 焦点画法；默认 "outer"（外扩光晕），"inset" 画内嵌焦点线 */

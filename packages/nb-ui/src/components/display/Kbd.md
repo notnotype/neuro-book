@@ -15,6 +15,7 @@
 ```ts
 type KbdSize = "sm" | "md" | "lg";
 type KbdFamily = "mono" | "ui";
+type KbdTone = "default" | "inherit";
 
 type KbdProps = {
     /** 键帽尺寸；默认 "md"。 */
@@ -24,6 +25,11 @@ type KbdProps = {
      * （例如“空格”“Alt + ← / →”）时用 "ui"。
      */
     family?: KbdFamily;
+    /**
+     * 颜色；默认 "default"（控件描边、浅色表面、凸起阴影）。"inherit" 跟着所在元素的字色：底是字色的 14%、
+     * 无描边无阴影、字是字色的 75%，放进有色按钮（`Button` 的 `kbd` 用它）里不会是一块亮白。
+     */
+    tone?: KbdTone;
 };
 
 type KbdEmits = Record<never, never>;

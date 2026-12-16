@@ -114,3 +114,21 @@ describe("Button 刚挂上就被点（脚本、自动化测试）", () => {
         expect(clicks).toBe(1);
     });
 });
+
+describe("Button 的按键提示", () => {
+    it("kbd 画成跟着按钮字色的键帽，放进 aria-hidden，按钮的可访问名仍是文字", () => {
+        const wrapper = mount(Button, {props: {variant: "primary", kbd: "↵"}, slots: {default: "合成"}});
+        const hint = wrapper.get("[data-button-kbd]");
+        expect(hint.attributes("aria-hidden")).toBe("true");
+        const key = hint.get("kbd");
+        expect(key.text()).toBe("↵");
+        expect(key.classes().join(" ")).toContain("currentColor");
+        expect(key.classes().join(" ")).not.toContain("--bg-subtle");
+        expect(wrapper.attributes("aria-label")).toBeUndefined();
+    });
+
+    it("没给 kbd 时不画", () => {
+        const wrapper = mount(Button, {slots: {default: "合成"}});
+        expect(wrapper.find("[data-button-kbd]").exists()).toBe(false);
+    });
+});

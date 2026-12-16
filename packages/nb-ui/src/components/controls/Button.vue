@@ -2,6 +2,7 @@
 import {computed} from "vue";
 import type {ButtonHTMLAttributes, Component} from "vue";
 import {Primitive} from "reka-ui";
+import Kbd from "../display/Kbd.vue";
 import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
 import type {ControlSize} from "../shared-types";
@@ -16,6 +17,8 @@ const props = withDefaults(defineProps<{
     disabled?: boolean;
     loading?: boolean;
     iconClass?: string;
+    /** 按钮末尾的按键提示（例如 `↵`），画成跟着按钮字色的键帽；不进可访问名。默认不给。 */
+    kbd?: string;
     type?: "button" | "submit" | "reset";
     focusRing?: FocusRingStyle;
     /** 渲染成什么元素或组件，缺省 `button`；写 `a` 或 `RouterLink` 得到按钮外观的链接。 */
@@ -29,6 +32,7 @@ const props = withDefaults(defineProps<{
     disabled: false,
     loading: false,
     iconClass: "",
+    kbd: undefined,
     type: "button",
     focusRing: "outer",
     as: "button",
@@ -127,5 +131,9 @@ function variantClass(): string {
         <span v-if="props.loading" class="i-lucide-loader-2 h-[1.15em] w-[1.15em] animate-spin shrink-0"></span>
         <span v-else-if="props.iconClass" :class="props.iconClass" class="h-[1.15em] w-[1.15em] shrink-0" aria-hidden="true"></span>
         <slot />
+        <!-- 提示的是快捷键，按钮的名字仍是文字：键帽放进 aria-hidden，读屏与按文字找按钮的测试都不受影响。 -->
+        <span v-if="props.kbd" class="inline-flex shrink-0" aria-hidden="true" data-button-kbd>
+            <Kbd tone="inherit" family="ui" :size="props.size === 'lg' || props.size === 'touch' ? 'md' : 'sm'">{{ props.kbd }}</Kbd>
+        </span>
     </ElementRoot>
 </template>

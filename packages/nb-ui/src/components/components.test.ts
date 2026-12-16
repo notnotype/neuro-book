@@ -1611,6 +1611,15 @@ describe("nb-ui dialog anatomy", () => {
         ui.unmount();
     });
 
+    it("Kbd 缺省保持描边与浅色表面，tone=inherit 才跟字色", () => {
+        const plain = mount(Kbd, {slots: {default: "↵"}});
+        expect(plain.classes().join(" ")).toContain("--bg-subtle");
+        const inherit = mount(Kbd, {props: {tone: "inherit"}, slots: {default: "↵"}});
+        expect(inherit.classes().join(" ")).toContain("currentColor");
+        expect(inherit.classes().join(" ")).not.toContain("--bg-subtle");
+        expect(inherit.classes().join(" ")).not.toContain("shadow-[var(--elevation-raised)]");
+    });
+
     it("renders tree with nodes and indentation", () => {
         const wrapper = mount(Tree, {
             props: {
