@@ -1,0 +1,22 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t03-r3-final-dashboard-candidates",
+    "artifactId": "review",
+    "answerId": "20261216T162549924Z-18ff64dd",
+    "artifactVersion": 1,
+    "contentHash": "96d13625342a1551df4cd8ccbe13ec21c1b3b37903745fcbb8dd7497b4a78e47",
+    "submittedAt": "2026-12-16T16:25:47.913Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "watchdog-style": "topbar-pill",
+        "final-notes": "我现在觉得沃之多可以不要进行这一个承包，或者说这个信息流了我想要这个，因为我希望这个信息流能变成短视频“刷刷乐”的那种感觉。\n\n你给这个头版加金边，我觉得它也可以做成那种 banner。\n\n我们的 Cosmos 不要做成这种让用户不情愿地被动摄入信息的形式，要相当于一种上滑式体验，比如像 TikTok 那样让用户情不自禁地往下翻就比较好。\n\n接下来可以往这个方向去靠一靠。"
+    },
+    "comments": {
+        "watchdog-style": "这里我再给 nbdeev 评审版提出一个意见：\n\n类似 Q2 这种问题，我之前说过尽量是出图。虽然上面已经出过一版图了，但 Q2 这里也可以出一个图，不然的话，它们不在同一屏，还需要我点击重新导航，这就比较麻烦。\n\n当然，其实应该还有一个更好的选择，就是直接把这个问答嵌入到交互式页面的标注里面，看看这个是不是好做。如果好做的话，那就更好。\n\n其他的一些问题，比如 UI 有个问题，这个按钮是这么做还是那么做，你可以直接用标注标一下，这样的话就更好了。"
+    },
+    "note": null
+}
