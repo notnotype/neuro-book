@@ -6,7 +6,7 @@
  * 选择之间目标容器没了（没有成员也没有声明），按 `stale-target` 拒绝且不写。
  */
 
-import {findTab} from "@notnotype/nb-workbench-layout";
+import {findTab, isFloating, regionOf} from "@notnotype/nb-workbench-layout";
 import type {LayoutResult} from "@notnotype/nb-workbench-layout";
 import {Type} from "typebox";
 
@@ -21,6 +21,8 @@ import type {LayoutDocStore, MoveViewTarget} from "../state/layout-doc-store";
 import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
+import type {SceneStore} from "../state/scene-store";
+import {AGENT_CONVERSATION_VIEW_ID, preferredAgentFloatRect} from "./scene-commands";
 
 export const MOVE_VIEW_COMMAND = "nbook.view.move-view";
 export {OPEN_VIEW_COMMAND};
@@ -137,13 +139,27 @@ async function pickAndMove(store: LayoutDocStore, quickPick: QuickPick): Promise
     return resultOf(store.actions.moveView(pickedView.id, chosen.args));
 }
 
-/** 不移动焦点：成功表示布局已改，视图在下一次渲染时出现。 */
-function openView(store: LayoutDocStore, viewId: string): CommandResult<null> {
+/** 不移动焦点：成功表示布局已改，视图在下一次渲染时出现。场景模式下同时展开其所在的按需区域或浮动 Agent。 */
+async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | null): Promise<CommandResult<null>> {
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
+    if (scenes != null && scenes.state.mode === "scene") {
+        const active = scenes.state.activeScene;
+        const doc = store.actions.document();
+        const hit = findTab(doc, viewKey(viewId));
+        if (hit !== null && !isFloating(doc, hit.panel)) {
+            const region = regionOf(doc, hit.panel);
+            if (region === "panel") {
+                scenes.actions.setScenePanelOpen(scenes.state.activeSceneId, true);
+            } else if (region === "auxiliarybar" && viewId === AGENT_CONVERSATION_VIEW_ID && (active?.declaration.agentMode ?? "floating") === "floating") {
+                const floated = await store.actions.floatTab(viewKey(viewId), preferredAgentFloatRect(store.state.extent));
+                if (floated.ok) return DONE;
+            }
+        }
+    }
     return resultOf(store.actions.revealView(viewId));
 }
 
-async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick): Promise<CommandResult<null>> {
+async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick, scenes?: SceneStore | null): Promise<CommandResult<null>> {
     const {catalog} = store.state;
     const picked = await quickPick.pick({
         title: TEXT.pickOpen,
@@ -153,19 +169,19 @@ async function pickAndOpen(store: LayoutDocStore, quickPick: QuickPick): Promise
     });
     if (picked.kind === "unavailable") return {ok: false, code: "unavailable", reason: picked.reason};
     if (picked.kind !== "item") return DONE;
-    return openView(store, picked.id);
+    return openView(store, picked.id, scenes);
 }
 
 type ViewCommands = {readonly [K in keyof typeof VIEW_COMMAND_DECLARATIONS]: CommandImplementation};
 
-export function viewCommands(layout: () => LayoutDocStore | null, quickPick: QuickPick): ViewCommands {
+export function viewCommands(layout: () => LayoutDocStore | null, quickPick: QuickPick, scenes?: SceneStore | null): ViewCommands {
     return {
         [OPEN_VIEW_COMMAND]: {
             run: (raw) => {
                 const store = layout();
                 if (store === null) return {ok: false, code: "unavailable", reason: TEXT.noLayout};
                 const {viewId} = raw as {readonly viewId?: string};
-                return viewId === undefined ? pickAndOpen(store, quickPick) : openView(store, viewId);
+                return viewId === undefined ? pickAndOpen(store, quickPick, scenes) : openView(store, viewId, scenes);
             },
         },
         [MOVE_VIEW_COMMAND]: {

@@ -95,7 +95,24 @@
             "activitybar": "活动栏",
             "panel": "面板"
         },
-        "nativeEditing": "焦点在输入框里时由它自己撤销"
+        "nativeEditing": "焦点在输入框里时由它自己撤销",
+        "scenesLabel": "工作场景",
+        "moreScenes": "更多场景",
+        "floatAgent": "AI 助手",
+        "floatAgentTitle": "打开或收起浮动 AI 助手窗口",
+        "writingReference": "设定参考",
+        "writingReferenceTitle": "在侧栏中切换查看设定条目",
+        "stageEditor": "对照文档",
+        "stageEditorTitle": "在旁展开或收起正文对照区",
+        "modes": {
+            "label": "工作台模式",
+            "scene": "场景",
+            "ide": "IDE",
+            "sceneTitle": "场景模式：按写作、设定、Agent 等任务聚焦视图",
+            "ideTitle": "IDE 模式：展开全部活动栏、面板与自由分屏能力",
+            "switchToIde": "切换到 IDE 全功能模式",
+            "switchToScene": "切换回场景模式"
+        }
     },
     "categories": {
         "view": "视图",
@@ -146,6 +163,15 @@
                 },
                 "dock": {
                     "title": "回到停靠"
+                },
+                "set-mode": {
+                    "title": "切换场景 / IDE 模式"
+                },
+                "select-scene": {
+                    "title": "切换工作场景"
+                },
+                "toggle-float-agent": {
+                    "title": "切换浮动 AI 助手"
                 }
             },
             "settings": {
@@ -665,5 +691,26 @@
     },
     "time": {
         "yesterday": "昨天"
+    },
+    "scenes": {
+        "writing": {
+            "title": "写作",
+            "description": "专注正文写作与作品目录，按需唤出浮动 AI 助手与设定参考"
+        },
+        "canon": {
+            "title": "设定",
+            "description": "浏览与编辑世界设定条目，按需展开待处理与改动记录"
+        },
+        "agent": {
+            "title": "Agent",
+            "description": "宽敞的对话与 Bot 协作主舞台，按需展开对照文档"
+        }
+    },
+    "sceneCommands": {
+        "pickScene": "选择工作场景",
+        "pickPlaceholder": "输入场景名快速切换",
+        "noScenes": "没有可用的工作场景",
+        "unknownScene": "没有这个工作场景：{{sceneId}}",
+        "noAgentView": "当前窗口没有 Agent 对话视图"
     }
 }

@@ -11,7 +11,7 @@
 
 外壳根占满页面（父级给它确定的宽高），底色是主题的 `--shell-ground`（卡片主题里是窗体底；平铺的主题没有这个变量，用面板底色），字体 `--font-ui`。
 
-- 标题栏：固定 36px，在树之外（[`WorkbenchTitleBar`](WorkbenchTitleBar.md)）。
+- 标题栏：固定 36px，在树之外（[`WorkbenchTitleBar`](WorkbenchTitleBar.md)）；接入 `scenes` 后支持“场景（默认）↔ IDE”双维切换与 `workbench.scenes` 目录驱动的场景条（写作、设定、Agent 及未来扩展场景）。切换维度与场景时只对同一棵布局文档做非破坏投影，不重建已打开的编辑器标签或对话实例。
 - 活动栏：[`WorkbenchToolStrip`](WorkbenchToolStrip.md)，上段一项一个侧栏里的视图容器（`regionEntries`；Spec 输出 22、41），底段是 `chrome` 给的全局项。
 - 右轨：同一个 [`WorkbenchToolStrip`](WorkbenchToolStrip.md)（`region="auxiliarybar"`），画在表面的 `rail` 插槽里（Spec 输出 50）。一项一个右栏里的视图容器，没有底段；入口的点击、右键与活动栏同一套（`selectRegionEntry`、`openContainerMenu`）。
 - 视图段（`workbench/views.md` 输出 21）：外壳把“哪个视图声明了视图段”交给 store（`acceptRailBounds`：注册表的 `railOf`，渲染出错的实例给 null），store 的 `state.rail` 算出此刻借给谁、生效的展开与宽。右轨交来 `main`、`foot` 后，一个 `watchEffect` 按已提交的文档把位置与展开状态分给各实例的 `ViewRailControl`：借着右轨的那个拿到 `rail`；单独在一扇浮动窗里的拿到 `window`（宽与“窗口太窄”取 store 的 `state.floatRails`，Spec 输出 51）；别的是 `none`，这时不改它的展开状态（从浮动窗归位的中途有一刻没有地方，翻成收着会让展开的列表卸掉重建）。当前容器没有视图段时先收回再拆元素。视图的 `request` 对借着右轨的视图转给 `requestRailExpanded`，对浮动窗里的转给 `requestFloatRailExpanded`，别的是 `revoked`。右轨的展开按钮、轨宽手柄的预览与落账分别调 `requestRailExpanded`、`previewRailWidth`、`commitRailWidth`；浮动窗的轨宽手柄（[`WorkbenchFloatRailHandle`](WorkbenchFloatRailHandle.md)）画在窗的零件层，取 `floatRailHandle` 的范围，调 `previewFloatRailWidth`、`commitFloatRailWidth`。
@@ -44,6 +44,8 @@ type Props = {
     attachPaneFocus?: (move: PaneFocusMover) => () => void;
     /** 布局文档的 store；受控，必填。 */
     layout: LayoutDocStore;
+    /** 场景与双维状态 store；未给时按传统 IDE 外壳运行。 */
+    scenes?: SceneStore;
     /** 命令服务；必填。 */
     commands: CommandService;
     /** 视图的交付与加载；必填。 */

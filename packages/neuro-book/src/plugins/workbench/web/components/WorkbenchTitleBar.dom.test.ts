@@ -220,4 +220,62 @@ describe("WorkbenchTitleBar", () => {
         input.remove();
         area.remove();
     });
+
+    it("场景模式渲染 workbench.scenes 场景条与右侧双维开关，点击发出 select-scene / set-mode 与场景快捷事件；超出 5 个自动收敛进溢出菜单", async () => {
+        const scenes = [
+            {id: "nbook.scene.writing", title: "写作", icon: "i-lucide-feather", description: "专注正文"},
+            {id: "nbook.scene.canon", title: "设定", icon: "i-lucide-book-marked", description: "世界设定"},
+            {id: "nbook.scene.agent", title: "Agent", icon: "i-lucide-sparkles", description: "对话舞台"},
+            {id: "nbook.scene.plot", title: "编排", icon: "i-lucide-git-branch"},
+            {id: "nbook.scene.roleplay", title: "扮演", icon: "i-lucide-drama"},
+            {id: "acme.scene.timeline", title: "时间线", icon: "i-lucide-clock"},
+        ];
+        const wrapper = mount(WorkbenchTitleBar, {
+            props: {
+                project: "星瑕",
+                menus,
+                searchShortcut: "Ctrl+Shift+P",
+                layout,
+                items: [],
+                mode: "scene",
+                scenes,
+                activeSceneId: "nbook.scene.writing",
+                floatingAgent: {available: true, open: false},
+                writingReference: {open: false},
+                stageEditor: null,
+                sceneSidebar: {open: true},
+                scenePanel: {open: false},
+            },
+            global: {provide: provideText(workbenchTestText("zh-CN"))},
+            attachTo: document.body,
+        });
+        expect(wrapper.get("[data-workbench-titlebar]").attributes("data-workbench-mode")).toBe("scene");
+        // 前 5 个直接呈现在场景分段条中，第 6 个进入溢出菜单
+        expect(wrapper.findAll("[data-titlebar-scene-switch] button[role='radio']")).toHaveLength(5);
+        expect(wrapper.find("[data-titlebar-scenes-more]").exists()).toBe(true);
+
+        // 点击“设定”场景发出 select-scene
+        await wrapper.get('[data-testid="scene-nbook.scene.canon"]').trigger("click");
+        expect(wrapper.emitted("select-scene")).toEqual([["nbook.scene.canon"]]);
+
+        // 点击“AI 助手”、“设定参考”、场景侧栏与场景面板按钮发出对应快捷事件
+        await wrapper.get("[data-titlebar-float-agent]").trigger("click");
+        expect(wrapper.emitted("toggle-float-agent")).toHaveLength(1);
+        await wrapper.get("[data-titlebar-writing-reference]").trigger("click");
+        expect(wrapper.emitted("toggle-writing-reference")).toHaveLength(1);
+        await wrapper.get("[data-titlebar-scene-sidebar]").trigger("click");
+        await wrapper.get("[data-titlebar-scene-panel]").trigger("click");
+        expect(wrapper.emitted("toggle-part")).toEqual([["sidebar"], ["panel"]]);
+
+        // 点击右侧“IDE”双维开关发出 set-mode("ide")
+        await wrapper.get('[data-testid="mode-ide"]').trigger("click");
+        expect(wrapper.emitted("set-mode")).toEqual([["ide"]]);
+
+        // 切到 IDE 模式后恢复完整布局按钮，同时保留双维切换回“场景”
+        await wrapper.setProps({mode: "ide", floatingAgent: null, writingReference: null});
+        expect(wrapper.find('[data-titlebar-layout="sidebar"]').exists()).toBe(true);
+        await wrapper.get('[data-testid="mode-scene"]').trigger("click");
+        expect(wrapper.emitted("set-mode")).toEqual([["ide"], ["scene"]]);
+        wrapper.unmount();
+    });
 });

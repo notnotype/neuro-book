@@ -1,0 +1,187 @@
+/**
+ * 工作台双维架构、场景目录排序与单树非破坏投影测试（w00066/t05）：
+ * 验证写作、设定、Agent 三景与 IDE 模式的投影规则、尺寸放宽、右轨预算与编辑器标签零丢失保活。
+ */
+
+import {describe, expect, it} from "bun:test";
+
+import {createGrid} from "@notnotype/nb-layout";
+import {insertTab, projectLayoutDoc} from "@notnotype/nb-workbench-layout";
+import type {LayoutDoc} from "@notnotype/nb-workbench-layout";
+
+import {
+    AGENT_SCENE_ID,
+    BUILTIN_SCENE_CONTRIBUTIONS,
+    CANON_SCENE_ID,
+    WRITING_SCENE_ID,
+} from "../../shared/scenes";
+import type {SceneDeclaration} from "../../shared/scenes";
+import {PROJECT_VIEW_CONTAINER} from "../../shared/views";
+import type {ViewCatalog} from "../views/registry";
+import {regionAnchor} from "./containers";
+import type {ContainerCatalog} from "./containers";
+import {defaultLayoutDoc, INITIAL_EDITOR_PANEL} from "./default-tree";
+import {layoutProjectionOptions, railBaseline, railBudget} from "./layout-constraints";
+import {effectiveVisibleTabs} from "./layout-present";
+import {projectSceneLayout} from "./scene-projection";
+import {buildSceneCatalog} from "./scene-store";
+import type {SceneEphemeralState} from "./scene-store";
+
+const PRODUCT_VIEWS: ViewCatalog = new Map([
+    ["nbook.explorer", {title: "文件", icon: "i-lucide-files", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 0, layout: "fill", weight: 3}],
+    ["nbook.explorer.sessions", {title: "会话", icon: "i-lucide-messages-square", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 1, layout: "fill", weight: 2}],
+    ["nbook.explorer.agent", {title: "Agent 设定", icon: "i-lucide-bot", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 2, layout: "fill", collapsed: true}],
+    ["nbook.explorer.reference", {title: "参考资料", icon: "i-lucide-library", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 3, layout: "fill", collapsed: true}],
+    ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"}],
+    ["nbook.canon.pending", {title: "待处理", icon: "i-lucide-circle-alert", location: "panel", order: 5, layout: "fill", revealRegion: false}],
+    ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
+    ["nbook.agent.conversation", {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
+]);
+
+const PRODUCT_CONTAINERS: ContainerCatalog = new Map([
+    [PROJECT_VIEW_CONTAINER, {title: "项目", icon: "i-lucide-folder-kanban", location: "sidebar", order: 0}],
+]);
+
+const BASE_EPHEMERAL: SceneEphemeralState = {
+    referenceOpen: false,
+    stageEditorOpen: false,
+    panelOpen: {},
+    sidebarHidden: {},
+    agentRailCollapsed: false,
+};
+
+function makeProductDoc(): LayoutDoc {
+    const base = defaultLayoutDoc(PRODUCT_VIEWS, PRODUCT_CONTAINERS);
+    const withTab = insertTab(base, {panel: INITIAL_EDITOR_PANEL, tab: {kind: "tab", type: "nbook.editor", tabId: "chapter-1"}, index: 0});
+    if (!withTab.ok) throw new Error(withTab.message);
+    return withTab.doc;
+}
+
+const SCENES = buildSceneCatalog(BUILTIN_SCENE_CONTRIBUTIONS.map((item) => ({
+    capability: item.capability,
+    id: item.id,
+    plugin: "nbook.workbench",
+    entry: null,
+    location: "browser",
+    declaration: item.declaration,
+})));
+
+const sceneById = (id: string) => SCENES.find((entry) => entry.id === id)!;
+
+describe("场景目录排序与扩展性", () => {
+    it("按 order 排序内置与第三方场景，第三方未写 order 排在内置场景之后（1000）", () => {
+        const extra: SceneDeclaration = {title: "剧本编排", icon: "i-lucide-clapperboard", primaryRegion: "editor", sidebarContainer: null};
+        const catalog = buildSceneCatalog([
+            ...BUILTIN_SCENE_CONTRIBUTIONS.map((item) => ({
+                capability: item.capability, id: item.id, plugin: "nbook.workbench", entry: null, location: "browser" as const, declaration: item.declaration,
+            })),
+            {capability: "workbench.scenes", id: "acme.plot.arrange", plugin: "acme.plot", entry: null, location: "browser", declaration: extra},
+        ]);
+        expect(catalog.map((item) => item.id)).toEqual([WRITING_SCENE_ID, CANON_SCENE_ID, AGENT_SCENE_ID, "acme.plot.arrange"]);
+    });
+});
+
+describe("单树非破坏场景投影", () => {
+    it("写作景：隐藏活动栏、底栏与右栏/右轨，侧栏只留干净的作品文件树，底层文档与编辑器标签原样保留", () => {
+        const doc = makeProductDoc();
+        const projected = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: BASE_EPHEMERAL}, 1600);
+
+        expect(projected.doc.hiddenBars).toContain("activitybar");
+        expect(projected.doc.hiddenBars).not.toContain("statusbar");
+        expect(projected.doc.panels.sidebar?.hidden).toBeFalsy();
+        expect(projected.doc.panels.sidebar?.activeContainer).toBe(PROJECT_VIEW_CONTAINER);
+        expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);
+        expect(projected.doc.panels.panel?.hidden).toBe(true);
+        expect(projected.hideAuxiliaryRail).toBe(true);
+
+        // 过滤 sessions / agent / reference，只留 nbook.explorer
+        expect(projected.removedPanels.has("section:nbook.explorer")).toBe(false);
+        expect(projected.removedPanels.has("section:nbook.explorer.sessions")).toBe(true);
+        expect(projected.removedPanels.has("section:nbook.explorer.agent")).toBe(true);
+        expect(projected.removedPanels.has("section:nbook.explorer.reference")).toBe(true);
+
+        // 底层文档零破坏，编辑器标签原样保活
+        expect(doc.hiddenBars).toEqual([]);
+        expect(doc.panels.auxiliarybar?.hidden).toBeFalsy();
+        expect(projected.doc.panels[INITIAL_EDITOR_PANEL]?.tabs).toEqual(doc.panels[INITIAL_EDITOR_PANEL]?.tabs);
+
+        // 打开写作景“设定参考”后侧栏无缝切到设定条目树，不修改原文档
+        const withRef = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, referenceOpen: true}}, 1600);
+        expect(withRef.doc.panels.sidebar?.activeContainer).toBe("view:nbook.canon.entries");
+        expect(withRef.removedPanels.has("section:nbook.canon.entries")).toBe(false);
+    });
+
+    it("设定景：侧栏切到真实设定目录树，底部面板默认按需隐藏、展开时聚焦待处理视图", () => {
+        const doc = makeProductDoc();
+        const collapsed = projectSceneLayout(doc, {scene: sceneById(CANON_SCENE_ID), ephemeral: BASE_EPHEMERAL}, 1600);
+        expect(collapsed.doc.panels.sidebar?.activeContainer).toBe("view:nbook.canon.entries");
+        expect(collapsed.doc.panels.panel?.hidden).toBe(true);
+        expect(collapsed.hideAuxiliaryRail).toBe(true);
+
+        const expanded = projectSceneLayout(doc, {
+            scene: sceneById(CANON_SCENE_ID),
+            ephemeral: {...BASE_EPHEMERAL, panelOpen: {[CANON_SCENE_ID]: true}},
+        }, 1600);
+        expect(expanded.doc.panels.panel?.hidden).toBeFalsy();
+        expect(expanded.doc.panels.panel?.activeContainer).toBe("view:nbook.canon.pending");
+    });
+
+    it("Agent 景：消息视图升格为宽敞主舞台并展开右轨预算，按需可开启对照文档，且 IDE 原有右栏宽度不被破坏", () => {
+        const doc = makeProductDoc();
+        const extent = {width: 1600, height: 900};
+        const stage = projectSceneLayout(doc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: BASE_EPHEMERAL}, extent.width);
+
+        expect(stage.unboundedAuxiliaryBar).toBe(true);
+        expect(stage.allowStageRailFallback).toBe(true);
+        expect(stage.hideAuxiliaryRail).toBe(false);
+        expect(stage.removedPanels.has(INITIAL_EDITOR_PANEL)).toBe(true);
+        expect(stage.doc.panels.auxiliarybar?.rail?.["view:nbook.agent.conversation"]?.expanded).toBe(true);
+
+        // 求解真实呈现树：消息主舞台告别 400px 窄缝，占满主画布（>1200px）
+        const collapsedProjection = projectLayoutDoc(stage.doc, layoutProjectionOptions({
+            doc: stage.doc,
+            catalog: PRODUCT_VIEWS,
+            viewportWidth: extent.width,
+            removed: stage.removedPanels,
+            unboundedAuxiliaryBar: stage.unboundedAuxiliaryBar,
+            hideAuxiliaryRail: stage.hideAuxiliaryRail,
+        }));
+        const baselineLayout = createGrid<string>(collapsedProjection.input, {sashSize: collapsedProjection.sashSize}).layout(extent);
+        const baseline = railBaseline(stage.doc, collapsedProjection, baselineLayout, {allowStageFallback: stage.allowStageRailFallback});
+        expect(baseline).not.toBeNull();
+        expect(baseline!.region).toBeGreaterThan(1200);
+
+        const budget = railBudget({baseline: baseline!, request: 300, segment: {minimum: 200, maximum: 420, chatMinimum: 320}});
+        expect(budget.result).toBe("done");
+        expect(budget.width).toBe(300);
+
+        // 有效可见标签集合只含消息视图，不含被停放的编辑器标签（实例保活不卸载）
+        const visible = effectiveVisibleTabs(stage.doc, {
+            sizes: baselineLayout.sizes,
+            preview: null,
+            removed: stage.removedPanels,
+            maximized: null,
+            fillers: collapsedProjection.fillers,
+        });
+        expect(visible.has("view:nbook.agent.conversation")).toBe(true);
+        expect(visible.has("tab:chapter-1")).toBe(false);
+
+        // 打开“对照文档”后编辑区与宽敞 Agent 舞台并排显示
+        const split = projectSceneLayout(doc, {scene: sceneById(AGENT_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, stageEditorOpen: true}}, extent.width);
+        expect(split.removedPanels.has(INITIAL_EDITOR_PANEL)).toBe(false);
+        expect(split.stageAuxiliaryWidth).toBeGreaterThanOrEqual(800);
+    });
+
+    it("窄屏（< 640px）在写作/设定景默认自动收起侧栏让出正文宽度，用户显式展开后生效", () => {
+        const doc = makeProductDoc();
+        const narrowDefault = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: BASE_EPHEMERAL}, 390);
+        expect(narrowDefault.doc.panels[regionAnchor(narrowDefault.doc, "sidebar")!]?.hidden).toBe(true);
+
+        const narrowExplicitOpen = projectSceneLayout(
+            doc,
+            {scene: sceneById(WRITING_SCENE_ID), ephemeral: {...BASE_EPHEMERAL, sidebarHidden: {[WRITING_SCENE_ID]: false}}},
+            390,
+        );
+        expect(narrowExplicitOpen.doc.panels[regionAnchor(narrowExplicitOpen.doc, "sidebar")!]?.hidden).toBeFalsy();
+    });
+});

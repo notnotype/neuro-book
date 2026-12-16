@@ -1,0 +1,189 @@
+/**
+ * 场景与双维命令、Storage 持久化、自定义场景注册与自动归位测试（w00066/t05）：
+ * 使用真实 Storage 场地测试 `nbook.view.set-mode`、`nbook.view.select-scene`、`nbook.view.toggle-float-agent`、
+ * 切入 Agent 主舞台自动归位浮动 Agent、持久化恢复与未知场景回落。
+ */
+
+import {afterAll, afterEach, beforeAll, describe, expect, it} from "bun:test";
+import {rm} from "node:fs/promises";
+import {join} from "node:path";
+
+import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
+import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
+import {findTab, isFloating} from "@notnotype/nb-workbench-layout";
+import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
+import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
+
+import {storageKey} from "nbook/plugins/storage/shared/contracts";
+import {storageWorld} from "nbook/plugins/storage/testing/world";
+import type {StorageWorld} from "nbook/plugins/storage/testing/world";
+
+import type {QuickPick} from "../../shared/contracts";
+import {
+    AGENT_SCENE_ID,
+    BUILTIN_SCENE_CONTRIBUTIONS,
+    CANON_SCENE_ID,
+    WRITING_SCENE_ID,
+} from "../../shared/scenes";
+import {PROJECT_VIEW_CONTAINER} from "../../shared/views";
+import {layoutDocStoreFor} from "../state/layout-doc-store";
+import type {LayoutDocStore} from "../state/layout-doc-store";
+import {viewKey} from "../state/layout-present";
+import {buildSceneCatalog, sceneStoreFor} from "../state/scene-store";
+import type {SceneStore} from "../state/scene-store";
+import type {ContainerCatalog} from "../state/containers";
+import type {ViewCatalog} from "../views/registry";
+import {
+    AGENT_CONVERSATION_VIEW_ID,
+    isAgentFloating,
+    sceneCommands,
+    SELECT_SCENE_COMMAND,
+    SET_MODE_COMMAND,
+    TOGGLE_FLOAT_AGENT_COMMAND,
+} from "./scene-commands";
+
+let tmp = "";
+let counter = 0;
+const worlds: StorageWorld[] = [];
+
+beforeAll(async () => {
+    tmp = await createTestTmpRoot("neuro-book-workbench", "scene-commands");
+});
+
+afterEach(async () => {
+    const results = [];
+    for (const world of worlds.splice(0)) results.push(...(await world.close()));
+    for (const result of results) expect(result).toMatchObject({status: "closed"});
+});
+
+afterAll(async () => {
+    if (tmp !== "") await rm(tmp, {recursive: true, force: true});
+});
+
+const TEST_VIEWS: ViewCatalog = new Map([
+    ["nbook.explorer", {title: "文件", icon: "i-lucide-files", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 0, layout: "fill"}],
+    ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"}],
+    [AGENT_CONVERSATION_VIEW_ID, {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
+]);
+
+const TEST_CONTAINERS: ContainerCatalog = new Map([
+    [PROJECT_VIEW_CONTAINER, {title: "项目", icon: "i-lucide-folder-kanban", location: "sidebar", order: 0}],
+]);
+
+async function openSceneWindow(world: StorageWorld, id: string, client = "c1") {
+    const hosted: {current: {layout: LayoutDocStore; scenes: SceneStore} | null} = {current: null};
+    const plugin: PluginDefinition = {
+        id: "nbook.workbench",
+        entries: [{
+            id: "browser",
+            location: "browser",
+            activationEvents: ["onStartup"],
+            dependencies: [{key: diagnosticsKey}, {key: storageKey}],
+            activate: (context) => {
+                const storage = context.services.require(storageKey);
+                const diagnostics = context.services.require(diagnosticsKey);
+                const layout = layoutDocStoreFor(false).create(context, {storage, diagnostics});
+                layout.actions.acceptViewContainers(TEST_CONTAINERS);
+                layout.actions.acceptViewCatalog(TEST_VIEWS);
+                layout.actions.acceptExtent({width: 1440, height: 860});
+
+                const scenes = sceneStoreFor(false).create(context, {storage, diagnostics});
+                scenes.actions.acceptScenes(buildSceneCatalog(BUILTIN_SCENE_CONTRIBUTIONS.map((item) => ({
+                    capability: item.capability,
+                    id: item.id,
+                    plugin: "nbook.workbench",
+                    entry: null,
+                    location: "browser" as const,
+                    declaration: item.declaration,
+                }))));
+                hosted.current = {layout, scenes};
+                return {};
+            },
+        }],
+    };
+    const win = await world.window(id, client, [plugin], {bound: false});
+    const {layout, scenes} = hosted.current!;
+    await waitUntil(`${id} 就绪`, () => layout.state.ready && scenes.state.ready);
+    const quickPick: QuickPick = {pick: async () => ({kind: "item", id: CANON_SCENE_ID})};
+    const commands = sceneCommands(() => layout, scenes, quickPick);
+    return {win, layout, scenes, commands};
+}
+
+describe("场景与双维命令与 Storage 持久化", () => {
+    it("默认进入场景模式与写作景，支持模式切换、场景切换与跨窗口持久化恢复", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const first = await openSceneWindow(world, "w1");
+
+        expect(first.scenes.state.mode).toBe("scene");
+        expect(first.scenes.state.activeSceneId).toBe(WRITING_SCENE_ID);
+
+        expect(await first.commands[SET_MODE_COMMAND].run({mode: "ide"})).toEqual({ok: true, value: null});
+        expect(first.scenes.state.mode).toBe("ide");
+
+        expect(await first.commands[SET_MODE_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(first.scenes.state.mode).toBe("scene");
+
+        // 省略 sceneId 时经 quickPick 选中设定景
+        expect(await first.commands[SELECT_SCENE_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(first.scenes.state.activeSceneId).toBe(CANON_SCENE_ID);
+
+        // 未知场景返回 invalid-args
+        const unknown = await first.commands[SELECT_SCENE_COMMAND].run({sceneId: "nbook.scene.missing"});
+        expect(unknown.ok).toBe(false);
+
+        // 同一 client 重开窗口：等待落盘完成后从真实 Storage 恢复上次选中的场景与模式
+        await waitUntil("场景状态落盘完成", () => first.scenes.state.field.queue === 0 && first.scenes.state.field.base?.status === "ok" && first.scenes.state.field.base.value.activeSceneId === CANON_SCENE_ID);
+        const second = await openSceneWindow(world, "w2");
+        expect(second.scenes.state.mode).toBe("scene");
+        expect(second.scenes.state.activeSceneId).toBe(CANON_SCENE_ID);
+    });
+
+    it("一键切换浮动 Agent 窗，切入 Agent 主舞台场景时自动停靠归位", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes, commands} = await openSceneWindow(world, "w1");
+
+        expect(isAgentFloating(layout)).toBe(false);
+        expect(await commands[TOGGLE_FLOAT_AGENT_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(isAgentFloating(layout)).toBe(true);
+        const floated = layout.actions.document();
+        const hit = findTab(floated, viewKey(AGENT_CONVERSATION_VIEW_ID));
+        expect(hit !== null && isFloating(floated, hit.panel)).toBe(true);
+
+        // 切入 Agent 主舞台场景时，浮动中的 Agent 自动归位
+        expect(await commands[SELECT_SCENE_COMMAND].run({sceneId: AGENT_SCENE_ID})).toEqual({ok: true, value: null});
+        expect(scenes.state.activeSceneId).toBe(AGENT_SCENE_ID);
+        expect(isAgentFloating(layout)).toBe(false);
+
+        // 再次浮动后再切换一次停靠关闭
+        expect(await commands[TOGGLE_FLOAT_AGENT_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(isAgentFloating(layout)).toBe(true);
+        expect(await commands[TOGGLE_FLOAT_AGENT_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(isAgentFloating(layout)).toBe(false);
+    });
+
+    it("支持注册并选中自定义场景，注销后自动回落默认场景", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {scenes, commands} = await openSceneWindow(world, "w1");
+
+        scenes.actions.registerCustomScene("user.scene.outline", {
+            title: "大纲排布",
+            icon: "i-lucide-list-tree",
+            primaryRegion: "editor",
+            sidebarContainer: PROJECT_VIEW_CONTAINER,
+            agentMode: "floating",
+        });
+        expect(scenes.state.scenes.some((item) => item.id === "user.scene.outline" && item.custom)).toBe(true);
+
+        expect(await commands[SELECT_SCENE_COMMAND].run({sceneId: "user.scene.outline"})).toEqual({ok: true, value: null});
+        expect(scenes.state.activeSceneId).toBe("user.scene.outline");
+
+        scenes.actions.unregisterCustomScene("user.scene.outline");
+        expect(scenes.state.activeSceneId).toBe(WRITING_SCENE_ID);
+    });
+});

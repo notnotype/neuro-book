@@ -261,8 +261,9 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
                     @click="onTitleClick($event, activeTab!.id)"
                     @contextmenu="onTitleContextMenu($event, activeTab!.id)"
                 >
-                    <!-- 整行是开关：按钮铺满标题这一格，标记在按钮里（点它和点标题一样）。 -->
+                    <!-- 整行是开关：按钮铺满标题这一格，标记在按钮里（点它和点标题一样）；标记在前、视图图标在标题前作为区域地标。 -->
                     <span v-if="fold !== null" class="workbench-panel-head__chevron i-lucide-chevron-right" aria-hidden="true" data-panel-fold></span>
+                    <span v-if="activeTab.icon" class="workbench-panel-head__icon" :class="activeTab.icon" aria-hidden="true"></span>
                     <span class="workbench-panel-head__label">{{ activeTab.label }}</span>
                 </button>
             </h2>
@@ -321,7 +322,16 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     min-width: 0;
     /* 右端是 24px 的图标按钮：右边留 4px，外扩焦点光环（实色 3.5px）不被面板的裁切切掉。 */
     padding-inline: var(--space-1) var(--space-2);
+    /* 强地标面板头（w00066/t05）：轻微底纹与内阴影分隔线在明暗两态下清晰界定区域标题与正文，同时保持 border-bottom-width 为 0。 */
+    background: color-mix(in srgb, var(--text-main) 3.5%, transparent);
+    box-shadow: inset 0 calc(-1 * var(--border-w)) 0 color-mix(in srgb, var(--divider) 78%, transparent);
     user-select: none;
+    transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-panel-head[data-collapsed] {
+    background: transparent;
+    box-shadow: none;
 }
 
 .workbench-panel-head__band {
@@ -355,7 +365,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     height: var(--control-h-sm);
     padding-inline: calc(var(--control-px) * 0.8);
     color: var(--text-secondary);
-    font-size: var(--text-xs);
+    font-size: var(--text-sm);
     font-weight: var(--weight-medium);
     white-space: nowrap;
     transition: color var(--motion-fast) var(--ease-layout);
@@ -383,6 +393,7 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
 
 .workbench-panel-head__tabs :deep(.is-active .nb-tab) {
     color: var(--text-main);
+    font-weight: var(--weight-strong);
 }
 
 .workbench-panel-head__tabs :deep(.is-active [role="tab"].nb-tab)::after {
@@ -418,10 +429,23 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     padding-inline-start: var(--space-2);
     overflow: hidden;
     color: var(--text-main);
-    font-size: var(--text-xs);
-    font-weight: 600;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
+    letter-spacing: 0.01em;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.workbench-panel-head__icon {
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    color: var(--text-secondary);
+    transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.workbench-panel-head[data-collapsed] .workbench-panel-head__icon {
+    color: var(--text-muted);
 }
 
 /* 收成标题行时标题退一档（输出 20）。 */
@@ -562,8 +586,8 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     padding-inline: var(--space-2);
     border-radius: var(--radius-control);
     color: var(--text-main);
-    font-size: var(--text-xs);
-    font-weight: var(--weight-medium);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-strong);
     touch-action: none;
     transition: background-color var(--motion-fast) var(--ease-layout);
 }
@@ -595,6 +619,8 @@ function onTitleContextMenu(event: MouseEvent, id: string): void {
     justify-content: flex-end;
     height: var(--own-head-band);
     padding-inline: var(--space-1) 12px;
+    background: transparent;
+    box-shadow: none;
     z-index: 10;
     pointer-events: none;
 }

@@ -1,0 +1,188 @@
+/**
+ * 工作台双维与场景状态 store（w00066/t05）：
+ * - 持久化 `mode`（`"scene"` 默认 / `"ide"`）与 `activeSceneId`（默认写作景，所选场景不存在时自动回落到首个已注册场景）；
+ * - 收集并排序所有 `workbench.scenes` 贡献声明（内置与第三方插件，不写死 3 个），同时预留 `registerCustomScene` / `unregisterCustomScene` 接口供后续用户保存自定义场景；
+ * - 维护每个场景内的临时开关覆盖（如写作景按需打开设定参考侧栏、Agent 景按需打开对照文档、场景内按需展开底部面板等），不污染底层 IDE 布局文档。
+ */
+
+import {manifestFormat} from "@notnotype/nb-plugin-format/neurobook";
+import {computed, effect, shallowRef} from "@vue/reactivity";
+
+import type {ContributionDescriptor} from "@notnotype/nb-runtime/plugins";
+
+import {defineStore} from "nbook/shared/store/store";
+
+import {DEFAULT_SCENE_ID} from "../../shared/scenes";
+import type {SceneDeclaration, WorkbenchMode} from "../../shared/scenes";
+import {SCENE_STATE_RECORDS} from "./records";
+import type {SceneStateRecord} from "./records";
+
+/** 第三方场景未写 `order` 时的缺省排序，排在内置场景之后（同视图缺省 1000）。 */
+const THIRD_PARTY_SCENE_ORDER = 1000;
+
+export interface SceneEntry {
+    readonly id: string;
+    readonly plugin: string;
+    readonly order: number;
+    readonly custom: boolean;
+    readonly declaration: SceneDeclaration;
+}
+
+/** 从已接受的 `workbench.scenes` 贡献构建排序后的场景列表。 */
+export function buildSceneCatalog(contributions: ReadonlyArray<ContributionDescriptor<SceneDeclaration>>): ReadonlyArray<SceneEntry> {
+    return contributions
+        .map((contribution): SceneEntry => ({
+            id: contribution.id,
+            plugin: contribution.plugin,
+            order: contribution.declaration.order ?? (manifestFormat.isBuiltinId(contribution.plugin) ? 0 : THIRD_PARTY_SCENE_ORDER),
+            custom: false,
+            declaration: contribution.declaration,
+        }))
+        .sort(compareScenes);
+}
+
+function compareScenes(left: SceneEntry, right: SceneEntry): number {
+    return left.order - right.order || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+}
+
+/** 场景内的临时交互覆写，仅在内存存活，不改写用户 IDE 布局记录。 */
+export interface SceneEphemeralState {
+    /** 写作景按需打开的设定参考侧栏（切侧栏查看 `nbook.canon.entries`）。 */
+    readonly referenceOpen: boolean;
+    /** Agent 景按需打开的对照编辑区。 */
+    readonly stageEditorOpen: boolean;
+    /** 场景内用户显式打开/关闭的底部面板（键为场景 id）。 */
+    readonly panelOpen: Readonly<Record<string, boolean>>;
+    /** 场景内用户显式隐藏/显示的侧栏（键为场景 id）。 */
+    readonly sidebarHidden: Readonly<Record<string, boolean>>;
+    /** Agent 景右轨默认展开联系人与会话列表；用户主动收起时记为 true。 */
+    readonly agentRailCollapsed: boolean;
+}
+
+const INITIAL_EPHEMERAL: SceneEphemeralState = {
+    referenceOpen: false,
+    stageEditorOpen: false,
+    panelOpen: {},
+    sidebarHidden: {},
+    agentRailCollapsed: false,
+};
+
+function defineSceneStore(bound: boolean) {
+    return defineStore("workbench-scene", ({persist}) => {
+        const field = persist<SceneStateRecord>(SCENE_STATE_RECORDS[bound ? "project" : "user"], {
+            initial: {mode: "scene", activeSceneId: DEFAULT_SCENE_ID},
+        });
+        const declared = shallowRef<ReadonlyArray<SceneEntry>>([]);
+        const custom = shallowRef<ReadonlyArray<SceneEntry>>([]);
+        const local = shallowRef<SceneStateRecord>({mode: "scene", activeSceneId: DEFAULT_SCENE_ID});
+        const ephemeral = shallowRef<SceneEphemeralState>(INITIAL_EPHEMERAL);
+
+        // 首次从持久化记录读入一次（同 layout-doc-store：不在打开后被别的窗口强行拉走）。
+        let opened = false;
+        effect(() => {
+            if (opened || !field.ready) return;
+            opened = true;
+            if (field.base?.status === "ok") {
+                local.value = field.base.value;
+            }
+        });
+
+        const scenes = computed<ReadonlyArray<SceneEntry>>(() => [...declared.value, ...custom.value].sort(compareScenes));
+        const mode = computed<WorkbenchMode>(() => local.value.mode);
+
+        /** 当前生效的场景 id：若已记录的场景不存在于目录中，自动回落到默认场景或首个已注册场景，不立刻写回覆盖原记录（遵守 frontend.md 存储规则）。 */
+        const activeScene = computed<SceneEntry | null>(() => {
+            const list = scenes.value;
+            if (list.length === 0) return null;
+            return list.find((entry) => entry.id === local.value.activeSceneId)
+                ?? list.find((entry) => entry.id === DEFAULT_SCENE_ID)
+                ?? list[0]
+                ?? null;
+        });
+        const activeSceneId = computed<string>(() => activeScene.value?.id ?? DEFAULT_SCENE_ID);
+        const ready = computed(() => field.ready);
+
+        function commitState(next: SceneStateRecord): void {
+            if (next.mode === local.value.mode && next.activeSceneId === local.value.activeSceneId) return;
+            local.value = next;
+            void field.commit(() => next);
+        }
+
+        return {
+            state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field},
+            actions: {
+                acceptScenes(entries: ReadonlyArray<SceneEntry>): void {
+                    declared.value = [...entries].sort(compareScenes);
+                },
+                /** 预留给后续“用户从 IDE 保存自定义场景”的注册接口；同 id 覆盖更新。 */
+                registerCustomScene(id: string, declaration: SceneDeclaration): void {
+                    const entry: SceneEntry = {
+                        id,
+                        plugin: "user",
+                        order: declaration.order ?? THIRD_PARTY_SCENE_ORDER + 100,
+                        custom: true,
+                        declaration,
+                    };
+                    custom.value = [...custom.value.filter((item) => item.id !== id), entry].sort(compareScenes);
+                },
+                unregisterCustomScene(id: string): void {
+                    if (!custom.value.some((item) => item.id === id)) return;
+                    custom.value = custom.value.filter((item) => item.id !== id);
+                },
+                setMode(nextMode: WorkbenchMode): void {
+                    commitState({mode: nextMode, activeSceneId: activeSceneId.value});
+                },
+                toggleMode(): WorkbenchMode {
+                    const nextMode: WorkbenchMode = local.value.mode === "scene" ? "ide" : "scene";
+                    commitState({mode: nextMode, activeSceneId: activeSceneId.value});
+                    return nextMode;
+                },
+                selectScene(sceneId: string): boolean {
+                    if (!scenes.value.some((entry) => entry.id === sceneId)) return false;
+                    commitState({mode: "scene", activeSceneId: sceneId});
+                    return true;
+                },
+                setReferenceOpen(open: boolean): void {
+                    if (ephemeral.value.referenceOpen === open) return;
+                    ephemeral.value = {...ephemeral.value, referenceOpen: open};
+                },
+                toggleReferenceOpen(): boolean {
+                    const next = !ephemeral.value.referenceOpen;
+                    ephemeral.value = {...ephemeral.value, referenceOpen: next};
+                    return next;
+                },
+                setStageEditorOpen(open: boolean): void {
+                    if (ephemeral.value.stageEditorOpen === open) return;
+                    ephemeral.value = {...ephemeral.value, stageEditorOpen: open};
+                },
+                toggleStageEditorOpen(): boolean {
+                    const next = !ephemeral.value.stageEditorOpen;
+                    ephemeral.value = {...ephemeral.value, stageEditorOpen: next};
+                    return next;
+                },
+                setScenePanelOpen(sceneId: string, open: boolean): void {
+                    if (ephemeral.value.panelOpen[sceneId] === open) return;
+                    ephemeral.value = {...ephemeral.value, panelOpen: {...ephemeral.value.panelOpen, [sceneId]: open}};
+                },
+                setSceneSidebarHidden(sceneId: string, hidden: boolean): void {
+                    if (ephemeral.value.sidebarHidden[sceneId] === hidden) return;
+                    ephemeral.value = {...ephemeral.value, sidebarHidden: {...ephemeral.value.sidebarHidden, [sceneId]: hidden}};
+                },
+                setAgentRailCollapsed(collapsed: boolean): void {
+                    if (ephemeral.value.agentRailCollapsed === collapsed) return;
+                    ephemeral.value = {...ephemeral.value, agentRailCollapsed: collapsed};
+                },
+            },
+        };
+    });
+}
+
+const STORES = {user: defineSceneStore(false), project: defineSceneStore(true)};
+
+export type SceneStoreDefinition = (typeof STORES)["user"];
+export type SceneStore = ReturnType<SceneStoreDefinition["create"]>;
+
+/** 窗口绑定了项目时场景状态落在 project 分区，否则落在 user 分区。 */
+export function sceneStoreFor(bound: boolean): SceneStoreDefinition {
+    return bound ? STORES.project : STORES.user;
+}

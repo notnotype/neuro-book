@@ -95,7 +95,24 @@
             "activitybar": "Activity Bar",
             "panel": "Panel"
         },
-        "nativeEditing": "The focused input handles undo itself"
+        "nativeEditing": "The focused input handles undo itself",
+        "scenesLabel": "Workbench scenes",
+        "moreScenes": "More scenes",
+        "floatAgent": "AI Assistant",
+        "floatAgentTitle": "Toggle floating AI Assistant window",
+        "writingReference": "Canon Ref",
+        "writingReferenceTitle": "Toggle canon entries in the sidebar",
+        "stageEditor": "Split Doc",
+        "stageEditorTitle": "Toggle side-by-side document reference",
+        "modes": {
+            "label": "Workbench mode",
+            "scene": "Scene",
+            "ide": "IDE",
+            "sceneTitle": "Scene mode: focused workspaces for Writing, Canon, and Agent",
+            "ideTitle": "IDE mode: full activity bar, panels, and freeform layout",
+            "switchToIde": "Switch to full IDE mode",
+            "switchToScene": "Switch to Scene mode"
+        }
     },
     "categories": {
         "view": "View",
@@ -146,6 +163,15 @@
                 },
                 "dock": {
                     "title": "Dock"
+                },
+                "set-mode": {
+                    "title": "Switch Scene / IDE Mode"
+                },
+                "select-scene": {
+                    "title": "Switch Workbench Scene"
+                },
+                "toggle-float-agent": {
+                    "title": "Toggle Floating AI Assistant"
                 }
             },
             "settings": {
@@ -665,5 +691,26 @@
     },
     "time": {
         "yesterday": "Yesterday"
+    },
+    "scenes": {
+        "writing": {
+            "title": "Writing",
+            "description": "Focused prose editor and manuscript files, with floating AI and canon reference on demand"
+        },
+        "canon": {
+            "title": "Canon",
+            "description": "Browse and edit world entries, with pending items and revisions on demand"
+        },
+        "agent": {
+            "title": "Agent",
+            "description": "Spacious conversation and bot stage, with side-by-side document reference on demand"
+        }
+    },
+    "sceneCommands": {
+        "pickScene": "Select Workbench Scene",
+        "pickPlaceholder": "Type a scene name to switch",
+        "noScenes": "No workbench scenes available",
+        "unknownScene": "No such workbench scene: {{sceneId}}",
+        "noAgentView": "No Agent conversation view is available in this window"
     }
 }
