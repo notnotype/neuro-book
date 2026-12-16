@@ -22,10 +22,10 @@ describe("Chip", () => {
         expect(wrapper.text()).toBe("玄幻");
         // 整枚里只有这一个交互元素，× 不是第二个按钮。
         expect(wrapper.element.querySelectorAll("button, [role='button']")).toHaveLength(0);
-        expect(wrapper.get(".nb-chip__close").attributes("aria-hidden")).toBe("true");
+        expect(wrapper.get(".nb-ui-chip__close").attributes("aria-hidden")).toBe("true");
 
         await wrapper.trigger("click");
-        await wrapper.get(".nb-chip__close").trigger("click");
+        await wrapper.get(".nb-ui-chip__close").trigger("click");
         expect(wrapper.emitted("remove")).toHaveLength(2);
         wrapper.unmount();
     });
@@ -41,7 +41,7 @@ describe("Chip", () => {
         const wrapper = mount(Chip, {props: {removeLabel: "移除 玄幻"}, slots: {default: "已完结"}});
 
         expect(wrapper.element.tagName).toBe("SPAN");
-        expect(wrapper.find(".nb-chip__close").exists()).toBe(false);
+        expect(wrapper.find(".nb-ui-chip__close").exists()).toBe(false);
         expect(wrapper.attributes("aria-label")).toBeUndefined();
         expect(wrapper.attributes("type")).toBeUndefined();
 
@@ -53,14 +53,32 @@ describe("Chip", () => {
     it("size 与 tone 选类：xs 是 24px 高，sm 取 --control-h-sm；tone 写进类名", () => {
         const xs = mount(Chip, {props: {removable: true, size: "xs", tone: "accent"}, slots: {default: "x"}});
         expect(xs.classes()).toContain("h-6");
-        expect(xs.classes()).toContain("nb-chip--accent");
-        expect(xs.get(".nb-chip__close").classes()).toContain("h-3");
+        expect(xs.classes()).toContain("nb-ui-chip--accent");
+        expect(xs.get(".nb-ui-chip__close").classes()).toContain("h-3");
         xs.unmount();
 
         const sm = mount(Chip, {props: {removable: true}, slots: {default: "x"}});
         expect(sm.classes()).toContain("h-[var(--control-h-sm)]");
-        expect(sm.classes()).toContain("nb-chip--neutral");
+        expect(sm.classes()).toContain("nb-ui-chip--neutral");
         expect(sm.classes()).toContain("rounded-[var(--radius-inline)]");
         sm.unmount();
+    });
+});
+
+describe("Chip 的分类色与形状", () => {
+    it("color 写进芯片的颜色变量，盖过 tone", () => {
+        const wrapper = mount(Chip, {props: {color: "#9f6202", tone: "accent"}, slots: {default: "官方"}});
+        const style = wrapper.attributes("style") ?? "";
+        expect(style).toContain("--nb-ui-chip-fg");
+        expect(style).toContain("#9f6202");
+    });
+
+    it("没给 color 时不写内联样式；shape=pill 换成全圆", () => {
+        const plain = mount(Chip, {slots: {default: "官方"}});
+        expect(plain.attributes("style")).toBeUndefined();
+        expect(plain.classes()).toContain("rounded-[var(--radius-inline)]");
+        const pill = mount(Chip, {props: {shape: "pill"}, slots: {default: "官方"}});
+        expect(pill.classes()).toContain("rounded-full");
+        expect(pill.classes()).not.toContain("rounded-[var(--radius-inline)]");
     });
 });

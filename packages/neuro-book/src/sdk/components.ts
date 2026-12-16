@@ -28,7 +28,7 @@ export {
 
 export type {
     Align, AlertDialogSize, AlertDialogTone, BadgeSize, BadgeTone, BadgeVariant, BannerTone,
-    BreadcrumbItemData, ButtonSize, ButtonVariant, CheckboxOption, ChipSize, ChipTone, CodeBlockLine, DescriptionItem,
+    BreadcrumbItemData, ButtonSize, ButtonVariant, CheckboxOption, ChipShape, ChipSize, ChipTone, CodeBlockLine, DescriptionItem,
     CollapsibleCardStatus, CollapsibleRowStatus, ColorSwatchesColor, ColorSwatchesSize, ControlSize, ContextMenuCloseReason, ContextMenuItem, CopyButtonState,
     DateInputSize, DateInputVariant,
     DialogSize, DrawerCloseSize, DrawerDirection, FloatingWindowCloseReason, DropdownMenuItemData,

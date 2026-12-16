@@ -126,6 +126,7 @@ export const formFixtures: LabFixture[] = [
         class: "w-full max-w-[360px]",
         scenes: [
             {id: "default", label: "这一章的地点", input: {props: {}, model: {modelValue: ["青石镇", "北山"]}}},
+            {id: "item-colors", label: "项按分类上色", input: {props: {itemColors: {"林雪": "#79519a", "沈舟": "#2f7d6d", "老周": "#d9a520"}}, model: {modelValue: ["林雪", "沈舟", "老周", "路人"]}}},
             {id: "empty", label: "没有项：占位", input: {props: {placeholder: "地点"}, model: {modelValue: []}}},
             {id: "wrap", label: "项多换行", input: {props: {}, model: {modelValue: ["青石镇", "北山", "渡口", "客栈二楼", "井台", "林家老宅", "沈舟的船"]}}},
             {id: "bare", label: "无外框（卡片里原地编辑）", input: {props: {variant: "bare", size: "sm"}, model: {modelValue: ["林雪", "沈舟"]}}},

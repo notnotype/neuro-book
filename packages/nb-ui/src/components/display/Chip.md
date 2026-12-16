@@ -19,6 +19,8 @@
 
 `tone` 选配色：`neutral` 是正文色字、`--text-main` 8% 的淡底与 `--border-color` 描边；`accent` 是强调色往正文色混一截的字色（同 `Badge`，亮暗两态都到 4.5:1）、强调色 12% 的淡底与 30% 的描边。`×` 比文字淡一档，悬停与聚焦时变成与文字同色。
 
+`color` 给一个任意的 CSS 颜色（分类色），与 `tone` 互斥，同时给时 `color` 优先：字色是分类色 45% 加正文色 55%，底 12%（悬停 20%）、描边 30%，配方同 `Badge` 的“分类色”，对比度只对测过的色板保证。`shape="pill"` 把圆角换成全圆，缺省 `rect` 仍是小圆角。
+
 文字很长时在芯片内截断（芯片自己不超出父级给的宽度），`×` 始终留在右端。几枚芯片并排的换行、间距由调用方的容器决定。
 
 在 `390×844` 窄屏中不改变结构；24px 高达到“指针目标不小于 24×24”（开发规范第 5 节第 10 条）的底线，手指要更大的触控目标时由调用方给间距，库没有触控档。
@@ -36,6 +38,7 @@
 ```ts
 type ChipSize = "xs" | "sm";
 type ChipTone = "neutral" | "accent";
+type ChipShape = "rect" | "pill";
 
 type ChipProps = {
     /** 可以移除：画 ×、整枚是按钮、点击发出 remove。缺省 false，此时是一枚静态芯片（span）。 */
@@ -46,6 +49,10 @@ type ChipProps = {
     size?: ChipSize;
     /** 色调；缺省 "neutral"。 */
     tone?: ChipTone;
+    /** 分类色，任意 CSS 颜色；与 tone 互斥，同时给时它优先；缺省不给。 */
+    color?: string;
+    /** 形状；缺省 "rect"（小圆角），"pill" 全圆。 */
+    shape?: ChipShape;
 };
 
 type ChipEmits = {
@@ -67,6 +74,10 @@ type ChipSlots = {
 - 禁用：不支持（要保留但不可移除的条件，不用 `removable`，画成静态芯片）。
 - 静态芯片（不给 `removable`）：根是 `<span>`，没有 `×`、不可聚焦、没有悬停与按下反馈；外观与 `removable` 的同尺寸同色调一致，所以一排里可以混放“可移除”与“固定”的条件。
 - 加载、空、错误：没有。
+
+## 样式类名
+
+根元素的类名是 `nb-ui-chip`（变体 `nb-ui-chip--*`、关闭图标 `nb-ui-chip__close`）。不叫 `nb-chip`：nb-markdown 的行内小块已经用了 `.nb-chip`，它的样式没有放进 CSS 层，会盖掉这里的内边距、圆角与外边距，页面里同时加载两者时 Chip 的外观就不对（w00063 t45 在 Lab 里量到圆角、内边距被盖掉）。
 
 ## 不支持
 

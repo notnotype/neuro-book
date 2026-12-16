@@ -45,6 +45,8 @@ type TagInputProps = {
     removeLabel?: string;
     /** 候选：去空白、去重后按包含打的字过滤，已加的不列；缺省空，没有箭头与列表。`readonly`、`disabled` 时不用。 */
     suggestions?: readonly string[];
+    /** 项的分类色：项的文字到任意 CSS 颜色，配方同 `Badge` 的“分类色”；没列到的项是缺省的灰；缺省不给。 */
+    itemColors?: Readonly<Record<string, string>>;
     /** 候选列表的读屏名称；缺省指向 `Field` 的标签。 */
     listLabel?: string;
 };

@@ -85,7 +85,7 @@ export type {SwitchSize} from "./controls/Switch.vue";
 export type {TabsItem, TabsSize} from "./controls/Tabs.vue";
 export type {ToggleGroupOption, ToggleGroupSize, ToggleGroupVariant} from "./controls/ToggleGroup.vue";
 export type {BadgeSize, BadgeTone, BadgeVariant} from "./display/Badge.vue";
-export type {ChipSize, ChipTone} from "./display/Chip.vue";
+export type {ChipShape, ChipSize, ChipTone} from "./display/Chip.vue";
 export type {CodeBlockLine} from "./display/CodeBlock.vue";
 export type {DescriptionItem} from "./display/DescriptionList.vue";
 export type {KbdFamily, KbdSize, KbdTone} from "./display/Kbd.vue";
