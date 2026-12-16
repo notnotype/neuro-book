@@ -19,7 +19,7 @@ export {
     CheckboxGroup, Chip, CodeBlock, Collapsible, CollapsibleCard, CollapsibleRow, ColorSwatches,
     ContextMenu, CopyButton, CornerBadge, DataTable, DateInput, DescriptionList, DetailDialog, DiffView, Drawer, FloatingWindow, DropdownMenu,
     EmptyState, Field, IconButton, ImagePreviewDialog, InfoTip, Input, Kbd, Link, ListGroup, ListRow,
-    Menubar, ModalDialog, Notification, NotificationStack, NumberInput, OverlayScrollbar,
+    Menubar, ModalDialog, Notification, NotificationStack, NumberInput, ObjectHeader, OverlayScrollbar,
     Pagination, Popover, Progress, QuickPick, RadioGroup, ScrollArea, SearchSelect,
     SegmentedControl, Select, Separator, SidePanel, Skeleton, Slider, Spinner,
     SuggestionMenu, Switch, Table, Tabs, TagInput, Textarea,

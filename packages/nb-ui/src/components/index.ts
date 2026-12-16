@@ -37,6 +37,7 @@ export {default as Drawer} from "./feedback/Drawer.vue";
 export {default as SidePanel} from "./feedback/SidePanel.vue";
 export {default as InfoTip} from "./feedback/InfoTip.vue";
 export {default as Banner} from "./feedback/Banner.vue";
+export {default as ObjectHeader} from "./feedback/ObjectHeader.vue";
 export {default as Notification} from "./feedback/Notification.vue";
 export {default as NotificationStack} from "./feedback/NotificationStack.vue";
 export {default as Popover} from "./feedback/Popover.vue";

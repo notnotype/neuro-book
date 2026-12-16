@@ -2,8 +2,8 @@
 
 import {h} from "vue";
 
-import {Button as NbButton, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
-import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
+import {Button as NbButton, Input as NbInput, Textarea as NbTextarea, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
+import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, Notification, NotificationStack, ObjectHeader, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -138,6 +138,7 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "resizable", label: "可缩放", input: {props: {title: "素材预览", closable: true, showFooter: false, resizable: true, minWidth: 360, minHeight: 240}, model: {open: true, width: 640, height: 420}, slots: {default: true}}},
             {id: "flush", label: "编辑器型：正文贴满窗宽，属性带铺底；保存先禁用", input: {props: {title: "编辑场景", closable: true, flush: true, showCancel: true, confirmLabel: "保存", confirmDisabled: true}, model: {open: true, width: 640}, slots: {default: true}}},
             {id: "object", label: "对象窗口的抬头：种类、名字、一句话，属性带里的色板带名字", input: {props: {title: "编辑剧情线", kind: "剧情线", closable: true, flush: true, showCancel: true, confirmLabel: "保存", dirty: false}, model: {open: true, width: 580}, slots: {default: true}}},
+            {id: "object-plain", label: "对象窗口，不贴满窗宽：抬头不自带留白，用面板的内边距", input: {props: {title: "编辑剧情线", kind: "剧情线", closable: true, showCancel: true, confirmLabel: "保存", dirty: false}, model: {open: true, width: 520}, slots: {default: true}}},
             {id: "object-narrow", label: "对象窗口，窄：留白退回一档，按钮平分整行", input: {props: {title: "编辑剧情线", kind: "剧情线", closable: true, flush: true, showCancel: true, confirmLabel: "保存", dirty: false}, model: {open: true, width: 400}, slots: {default: true}}},
         ],
         load: async () => (await import("./FloatingWindowFixture.vue")).default,
@@ -260,6 +261,23 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "top-right-six", label: "右上、六条（折叠小条仍在列顶）", input: {props: {position: "top-right"}}},
         ],
         load: async () => (await import("./NotificationStackFixture.vue")).default,
+    }),
+    defineSubjectFixture<typeof ObjectHeader>({
+        component: "ObjectHeader",
+        class: "w-full max-w-[520px] rounded-[var(--radius-panel)] border-[length:var(--border-w)] border-[var(--border-color)] bg-[var(--bg-panel)]",
+        slotPresets: {
+            "header-extra": () => h(NbButton, {size: "sm", variant: "secondary"}, () => "日常"),
+            heading: () => h(NbInput, {variant: "inline", modelValue: "钟表铺的雨夜", "aria-label": "名字"}),
+            subheading: () => h(NbTextarea, {variant: "inline", autosize: true, modelValue: "林雪第一次发现钟停在三点十分。", "aria-label": "一句话"}),
+        },
+        scenes: [
+            {id: "default", label: "种类、名字、一句话，带关闭，自带留白", input: {props: {kind: "剧情线", closable: true, inset: true}, slots: {"header-extra": true, heading: true, subheading: true}}},
+            {id: "plain", label: "不自带留白（外面的容器给）", input: {props: {kind: "场景", closable: true}, slots: {heading: true}}},
+            {id: "close-disabled", label: "保存中：关闭键禁用", input: {props: {kind: "剧情线", closable: true, closeDisabled: true, inset: true}, slots: {heading: true}}},
+            {id: "kind-only", label: "只有种类", input: {props: {kind: "视角", inset: true}}},
+            {id: "english", label: "英文：长名字截断", input: {props: {kind: "Storyline with a very long kind label that does not fit in one line", closable: true, inset: true}, slots: {"header-extra": true, heading: true}}},
+        ],
+        subject: nbUiSubject("ObjectHeader"),
     }),
     defineSubjectFixture<typeof Banner>({
         component: "Banner",
