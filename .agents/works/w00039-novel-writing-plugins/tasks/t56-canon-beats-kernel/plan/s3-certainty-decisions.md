@@ -16,7 +16,7 @@
 
 ## 还原补偿守的规则（revisions 输出 11 planned 句）
 
-补偿后对“改到的对象与直接相连的”（边的另一端、同一决策、以它为切口或触发处的分叉——分叉部分第 6 片补）查：因果不成环、前因够得着、因早于果、键不重（`order-taken`）、设想不记账、决策组确定度。不满足整次拒收 `validation-failed`，每条细项带 `blockedBy`：最近改过另一端对象的修订（从新到旧，用 `index.touched` 与修订表反查）。不替作者挪、改、撤。连同依赖一起还原时按整次补偿后的世界查。现有补偿里的 `causalProblems(…, true)` 并进这里。
+补偿后对“改到的对象与直接相连的”（边的另一端、同一决策、以它为切口或触发处的分叉——分叉部分第 6 片补）查：因果不成环、前因够得着、因早于果、键不重（`order-taken`）、设想不记账、决策组确定度。不满足整次拒收 `validation-failed`，每条细项带 `blockedBy`：被还原修订之后改过另一端对象（及它所在决策、分叉）的修订，从新到旧。不用 `index.touched`：它只记每个对象最后一次改动的版本，拿不到一串，而且可能就是被还原的那次；补偿失败时从被还原修订的版本往后扫修订表的 `ops` 收集，只在失败时算。不替作者挪、改、撤。连同依赖一起还原时按整次补偿后的世界查。现有补偿里的 `causalProblems(…, true)` 并进这里。
 
 ## 读取
 
@@ -24,11 +24,16 @@
 
 ## 测试
 
-新 `tests/certainty.test.ts`（model 场景 13、14；自动记账的四种触发与撤回后不再触发；`opening` 缺省记账）；`tests/decisions.test.ts` 加拍板与重新打开、`candidate-certainty`、授权 `binds` 不含派生改动；`tests/revisions.test.ts` 加 revisions 场景 13（真实的 `World.revert`，`blockedBy` 列出 R3；拍板修订还原得 `invalid-certainty`）与“挪走的旧键被新写入占用后还原挪动得 `order-taken`”。
+新 `tests/certainty.test.ts`（model 场景 13、14；自动记账的四种触发与撤回后不再触发；`opening` 缺省记账）；`tests/decisions.test.ts` 加拍板与重新打开、`candidate-certainty`、授权 `binds` 不含派生改动；`tests/revisions.test.ts` 加 revisions 场景 13（真实的 `World.revert`，`blockedBy` 列出 R3；变体：另一端被连改两次，`blockedBy` 两个都在、从新到旧；拍板修订还原得 `invalid-certainty`）与“挪走的旧键被新写入占用后还原挪动得 `order-taken`”。
 
 ## 验证
 
 ```bash
 cd packages/nb-canon && bun test && bun run typecheck
 CANON_DIFF_SEEDS=40 bun test tests/differential.test.ts
+cd ../neuro-book && bun scripts/perf/canon-scale.ts
 ```
+
+规模脚本加 s1“规模脚本”表第 3 行的形状（自动记账、决策组），记发布中位数。
+
+补（2026-12-16）：还原时，只因局部重键改过的 `at` 不恢复、不产生依赖（Spec canon/revisions 输出 11、12；实现细节见 s2 的“局部重键”）。

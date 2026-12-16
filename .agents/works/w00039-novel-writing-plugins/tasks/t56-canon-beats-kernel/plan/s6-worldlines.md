@@ -10,16 +10,20 @@
 - 分叉校验（`world/forks.ts`）：只对定了的分叉查；切口、触发处是父线视图里定了、有先后的变更（可以是叙述）；`endAt` 有先后，之后去掉它的先后拒收；让已有分叉不可建的写入（挪先后、去先后、换线、切口或触发处改成设想）拒收。删兑现计划分叉的那条例外。
 - 受影响的线（`lines/affected.ts`）：“已写记录”读作已记账，只改没记账、设想或没先后的不改变实际结果；父线上一条变更的键跨过某子线切口也算线的结构变更。
 - 预览新建定了的分叉时列出父线视图里先后晚于切口、没有带章讲述的变更（按先后），不复制（worldlines 输出 20）。预览的波及面改按输出 10 的 planned 句。
+- 波及面（`world/blast.ts`）：按 worldlines 输出 10 的 planned 句补第 1 片删掉进展与计划之后的新字段。
 - 还原补偿守分叉：已有分叉照旧可建、子线不越界（`invalid-fork`、`line-out-of-bounds`），并入第 3 片的 `revert-guard.ts`。
 
 ## 测试
 
-`tests/worldlines.test.ts`：删场景 2、9 的旧用例，加场景 10、11，场景 1 与其余条目按新形状改写；子线上的就地改落在切口紧后面（输出 19）；补偿被分叉挡住带 `blockedBy`。`tests/lines-differential.test.ts` 的生成器加挪键跨切口、分叉改设想。
+`tests/worldlines.test.ts`：删场景 2、9 的旧用例，加场景 10、11，场景 1 与其余条目按新形状改写；子线上的就地改落在切口紧后面（输出 19）；读取位置的线（输出 12）；章讲的线与讲述（输出 13）；改分叉与改线归属的预览波及面（输出 10）；补偿被分叉挡住带 `blockedBy`。`tests/lines-differential.test.ts` 的生成器加挪键跨切口、分叉改设想。
 
 ## 验证
 
 ```bash
 cd packages/nb-canon && bun test && bun run typecheck
 bun test tests/lines-differential.test.ts
-cd ../neuro-book && bun scripts/perf/canon-scale.ts --fork
+bun scripts/scale.ts
+cd ../neuro-book && bun scripts/perf/canon-scale.ts && bun scripts/perf/canon-scale.ts --fork
 ```
+
+`--fork` 按 s1“规模脚本”表第 6 行建 3 条子线，先核对打印的子线数与各线的拍数，再按 project 输出 14 最后一句验收每条线另算一次的时间。

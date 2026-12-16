@@ -26,5 +26,8 @@
 ```bash
 cd packages/nb-canon && bun test && bun run typecheck
 CANON_DIFF_SEEDS=40 bun test tests/differential.test.ts
+bun scripts/scale.ts
 cd ../neuro-book && bun scripts/perf/canon-scale.ts
 ```
+
+**完整写入路径的预算验收**：派生链到本片齐了。规模脚本加 s1“规模脚本”表第 4 行的形状，按 project 输出 14 逐项验收（打开、随机读、按计划模式第一次读、发布一次记账、改常出场条目的初值），数值与负载写进 `evidences/scale.txt`。发布超过 100 毫秒时本片就把主序改成按章增量（只重算这次写入碰到的章及之后的末尾与开头），再量一次。

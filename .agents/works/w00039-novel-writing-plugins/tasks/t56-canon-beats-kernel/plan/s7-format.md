@@ -20,5 +20,7 @@
 
 ```bash
 cd packages/nb-canon && bun test && bun run typecheck
-cd ../neuro-book && bun test src/plugins/canon/backend src/plugins/canon/two-process.test.ts
+cd ../neuro-book && bun test src/plugins/canon/backend src/plugins/canon/two-process.test.ts && bun scripts/perf/canon-scale.ts
 ```
+
+本片改了打开路径（读日志时先判格式），规模脚本只看“打开到可以读”一项没有变差。
