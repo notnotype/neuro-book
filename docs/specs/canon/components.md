@@ -139,7 +139,7 @@ owners:
     | 剧情变更 | 标注种类 `refs` 里 `kind` 为 `change` 的路径；`links[].plan`、`links[].by`（planned：删除）；`causedBy[]`（planned：`causedBy[].change`）；分叉的 `fork.cut`、`fork.trigger`、`fork.endAt`；时间说法的 `when[].of`；决策 `about` 里的 `change`；核对点的 `anchor.change`；（planned）核对点 `place` 与条目 `appears` 的 `change`、决策 `groups[].changes[]`、插件记录种类 `refs` 里 `kind` 为 `change` 的路径 |
     | 世界线 | 安放与读取位置的 `line`、分叉的 `fork.parent`、标注种类 `refs` 里 `kind` 为 `line` 的路径；分叉的 `fork.line` 是新线的 id（planned：“安放的 `line`”改为剧情变更的 `line` 与先后上的点的 `line`；另有插件记录种类 `refs` 里 `kind` 为 `line` 的路径） |
     | 决策 | 决策 `about` 里的 `decision`、`supersededBy`、标注种类 `refs` 里 `kind` 为 `decision` 的路径；（planned）插件记录种类 `refs` 里 `kind` 为 `decision` 的路径 |
-| 插件记录（planned） | 标注种类与插件记录种类 `refs` 里 `kind` 为 `record` 的路径；记录的 `mergedInto`（输出 27） |
+    | 插件记录（planned） | 标注种类与插件记录种类 `refs` 里 `kind` 为 `record` 的路径；记录的 `mergedInto`（输出 27） |
     | 核对点 | 依据里的 `check`（由核对点推出的差额） |
 
     稳定键（[`canon.model`](model.md) 输入）里的对象引用不是引用位置。对所有引用位置，内核统一做：
@@ -152,7 +152,7 @@ owners:
 20. **列表元素的语义档。** 列表元素的子字段可以声明 `precision: semantic`（只用于 `number`、`text`）：起点、事件、归纳与归纳缓存都按元素子字段的地址记，规则同字段的语义档（[`canon.model`](model.md) 输出 9）；去掉元素后它的事件不再参与归纳。有元素的子字段还没归纳时，字段读取结果标“未归纳”，另列出是哪几个元素（按元素的 id），没归纳的只是那几行。
 21. **读登记的类型。** [`canon.project`](project.md) 的 `components` 返回此刻登记的、可用的带数据的类型（有命名空间；撞名被拒的与只做查询的登记不在其中）：类型 id、显示名、命名空间、版本、是否允许实例字段，以及每个字段的声明原样（“输入与前置条件”里字段声明的各项）；另带类型的 `kinds`、`presets`；带读取戳（[`canon.project`](project.md) 输出 19）（planned）。登记变了（插件启用或停用）时世界版本不动，调用方收到 `inputChanged`（同一 Spec 输出 34）后重读得到新的（planned）。`entry` 另带 `declarations`：条目每个命名空间的数据与此刻登记的类型对得上时，是类型登记的加上条目上实例声明的（形状同上），面板这类只有实例字段的类型，字段的种类与单位从这里拿；带视图令牌时不给（planned）。
 22. **生效的字段。** 一个实例上生效的字段是类型固定的字段，类型允许实例字段时再加上没去掉的实例字段（类型后来不再允许时，留着的实例声明不生效）；同一个 id 两边都有时固定的生效，实例上的那一条不起作用（类型后来新增了一个与某个条目上实例字段同 id 的固定字段时，那一项从此按固定字段的声明读写，值留用）。读取、渲染、补丁、约束、引用种类的核对都只认生效的字段。例外：去掉的字段里的引用照旧算作引用（输出 18 的各项照常），所以恢复时它们不算新写的引用，指向的条目在这期间被删除也恢复得回来。
-23. **声明上的规则只查新写或改过的。**写入时对实例字段声明的校验只针对这次新写或改过的声明；原样留着的不查，也不因为它们有问题而拒收这次写入（还原是补偿写入、不经校验，可能留下下面的规则不允许新写的组合）：
+23. **声明上的规则只查新写或改过的。**写入时对实例字段声明的校验只针对这次新写或改过的声明；原样留着的不查，也不因为它们有问题而拒收这次写入（还原是补偿写入、不经这些校验，可能留下下面的规则不允许新写的组合；planned：补偿只守 [`canon.revisions`](revisions.md) 输出 11 列的几条跨对象的规则，声明上的规则照旧不查）：
     - 类型不允许 `instanceFields` 而新写了声明：`fields-not-declarable`；
     - 新写的声明的 id 不与这个命名空间里任何声明（固定的、实例的、去掉过的）相同：`id-taken`；
     - 新写或改了显示名的生效声明，显示名在生效的字段里唯一：`label-taken`（去掉过的不算；恢复一个与生效字段同名的声明同样拒收）；
@@ -166,7 +166,7 @@ owners:
 25. **默认版式。**带数据的类型可以声明默认版式 `layout`：模块分页怎么画这个模块（[`canon.model`](model.md) 的版式，[`canon.author-ui`](author-ui.md) 输出 12）。加模块（含新建条目时一起加的）时把类型此刻的默认版式复制进这个实例，之后归条目自己，类型再改默认不影响它；去掉以后再加回来，留着原来的版式。类型没写默认版式时实例不存版式。默认版式里有没登记的标签照样能加模块，读时那一块是“需要插件”。canon 插件的宿主给没写默认版式、或默认版式超过 50 000 个码元的类型补 `<Fields module="<命名空间>" />`（[`canon.tags`](tags.md) 输出 9）。默认版式不随 `components`（输出 21）返回（全文加起来会超过一次读取的预算），只经单个模块的版式读取（[`canon.rendering`](rendering.md)）给；声明了默认版式的类型，默认版式的摘要进世界读取的输入摘要（[`canon.model`](model.md) 输出 36）。
 
 26. **插件记录种类的登记。**（planned）贡献点 `canon.records` 的每条声明在载入时校验，规则同标注种类（输出 17）：`id` 的前缀是声明者的插件 id，`schema` 只用输出 17 列的关键字，`refs` 的路径只经过 `properties` 与 `items`、指到 `type: string` 的位置、同一路径只出现一次，`kind` 只能是 `entry`、`change`、`line`、`decision`、`record` 之一，`targets` 只与 `entry` 同用、`recordKinds` 只与 `record` 同用。不过的整条不登记，写诊断 `record-declaration-invalid`；重复的 `id` 按输出 17 的两步判。种类可用的条件同 Component 类型（插件登记且启用）；不可用、或存下的版本与登记的不同时，已存的记录按 [`canon.model`](model.md) 输出 47 只读。登记的种类 id 与版本进读取输入的摘要（同一 Spec 输出 36）。
-27. **插件记录与引用。**（planned）插件记录是第五种被引用的对象：引用位置是标注种类与记录种类的 `refs` 里 `kind` 为 `record` 的路径，与记录的 `mergedInto`。写入时新写或改过的这类引用指向存在、没删除的记录，种类在 `recordKinds` 里（没写 `recordKinds` 时任何种类都行）；不过拒收（`ref-invalid`：`record-missing`、`record-deleted`、`record-kind-mismatch`）。临时 id 的替换、删除后的读取（“已删除的记录”，合并的按 `mergedInto` 解析，[`canon.model`](model.md) 输出 47）、改动记录的筛选与还原的依赖照输出 18 对条目的做法。插件停用时，已存的标注与记录里的引用仍按修订里存下的 `refs` 算依赖，不按当前的登记重算。
+27. **插件记录与引用。**（planned）插件记录是第六类被引用的对象（输出 18 的表）：引用位置是标注种类与记录种类的 `refs` 里 `kind` 为 `record` 的路径，与记录的 `mergedInto`。写入时新写或改过的这类引用指向存在、没删除的记录，种类在 `recordKinds` 里（没写 `recordKinds` 时任何种类都行）；不过拒收（`ref-invalid`：`record-missing`、`record-deleted`、`record-kind-mismatch`）。临时 id 的替换、删除后的读取（“已删除的记录”，合并的按 `mergedInto` 解析，[`canon.model`](model.md) 输出 47）、改动记录的筛选与还原的依赖照输出 18 对条目的做法。插件停用时，已存的标注与记录里的引用仍按修订里存下的 `refs` 算依赖，不按当前的登记重算。
 
 ## 状态与转换
 
