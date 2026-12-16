@@ -1,7 +1,7 @@
 /**
  * 剧情变更因果边（`causedBy`）、独立拍（`standalone`）、补偿还原 DAG 护栏与受限视图裁剪
  * （docs/specs/canon/model.md 输出 39 与验收 11、components.md 输出 18、revisions.md 输出 3）。
- * “因只能早于果”的写入拒收（`causal-inverted`）与作者显式的“接前因并调整”不在这里：内核还没有它们（t56 第 2 片）。
+ * “因只能早于果”的写入拒收（`causal-inverted`）与作者显式的“接前因并调整”见 `causal-order.test.ts`。
  */
 
 import {createHash} from "node:crypto";
@@ -106,8 +106,8 @@ describe("canon.model 验收 11(b)：跨修订依赖与补偿还原 DAG 护栏",
         const b0 = r0.world.object({kind: "change", id: bId}) as StoryChange;
         // 修订 R：去掉 B 的前因 A。
         const rDrop = mustPublish(r0.world, req(r0.world.version, [{ref: {kind: "change", id: bId}, after: {...b0, causedBy: []}}]));
-        // 修订 S：只改 A，让 A.causedBy = [B]（与 R 不共享修改对象，R 无后续依赖）。
-        const rFlip = mustPublish(rDrop.world, req(rDrop.world.version, [{ref: {kind: "change", id: aId}, after: {...a0, causedBy: [{change: bId}]}}]));
+        // 修订 S：只改 A，让 A.causedBy = [B]（与 R 不共享修改对象，R 无后续依赖）。B 排在 A 后面，所以带 `adjust` 把 A 挪到 B 之后（输出 28）。
+        const rFlip = mustPublish(rDrop.world, {...req(rDrop.world.version, [{ref: {kind: "change", id: aId}, after: {...a0, causedBy: [{change: bId}]}}]), adjust: {moves: [aId]}});
 
         const preview = rFlip.world.previewRevert(rDrop.revision.id, false, {requestId: "prev-cyc", by: {kind: "author"}}, "2026-12-07T00:00:03.000Z");
         expect("ok" in preview && preview.ok === false && preview.failure.code === "validation-failed").toBe(true);

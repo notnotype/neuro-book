@@ -236,6 +236,21 @@ describe("canon.model 输出 45 第 3 条：核对点缺省位置", () => {
         expect(placeOf(publish("停了"), "tmp:k")).toEqual({kind: "after", change: ids["tmp:c2"]!});
     });
 
+    test("新拍与它的核对点同一请求写下、新拍没给先后：缺省位置按新拍第一次讲到时排上的先后算，落在它之后", () => {
+        const {world, xia, ids} = story();
+        const quote = "账户余额四万一千八百";
+        const bare = written("tmp:n", chapter("ch1", 1), [], {told: [{source: "chapter", chapter: "ch1", quote}]});
+        const {at: _given, ...unplaced} = bare;
+        const result = ok(world.publish(request([
+            {ref: {kind: "change", id: "tmp:n"}, after: unplaced},
+            {ref: {kind: "check", id: "tmp:k"}, after: checkOf("tmp:k", xia, quote)},
+        ], world.version), "t"));
+        const fresh = result.ids["tmp:n"]!;
+        // 新拍排在 c3 之后（第 1 章里它的发生点最晚），核对点落在它之后，不是 c3 之后。
+        expect(result.world.data.changes.get(fresh)!.at! > result.world.data.changes.get(ids["tmp:c3"]!)!.at!).toBe(true);
+        expect(result.world.data.checks.get(result.ids["tmp:k"]!)!.place).toEqual({kind: "after", change: fresh});
+    });
+
     test("这一章主序上没有这样的讲述：取这一章开头换算出的点", () => {
         const {world, xia, ids} = story();
         // 第 2 章的拍 c4 讲在“后来她去了钟楼”；核对点的讲述（“天亮了”）在它之前：本章主序上没有发生点不晚于它的讲述，取第 2 章开头。

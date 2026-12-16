@@ -6,11 +6,16 @@
  * 只有细纲讲述（两个常出场条目之间的转账与描述）；每章 2 个核对点，每两章一个新条目，开局 20 个条目。拍的先后键由
  * `keysBetween` 一次生成（全书单调），讲述的章里第几显式给。造好后先打印每类的数量，对不上就停，再量。
  *
+ * 第 2 片起另量先后键的长度（revisions.md 输出 26、27、场景 14，见文件末尾）：经 `World` 发布 2 万拍的三种写法，打印最长的键与重键的次数、条数。
+ *
  * 用法（本包目录）：bun scripts/scale.ts [章数=1000]
  * 测量前看 `uptime`，负载高时多跑几次按较低的一端判断。
  */
 
-import {buildRegistry, ChapterOrder, chapterEnd, chapterStart, type Check, type Entry, type ReadPosition, type StoryChange} from "../src/index";
+import {createHash} from "node:crypto";
+
+import {buildRegistry, ChapterOrder, chapterEnd, chapterStart, type Check, type Entry, type ReadPosition, type StoryChange, type StoryChangeDraft, type WriteRequest} from "../src/index";
+import {World} from "../src/world/world";
 import {createIncrementalEngine} from "../src/engine/incremental";
 import {keysBetween} from "../src/order/keys";
 import type {EngineInputs, WorldData} from "../src/engine/types";
@@ -230,3 +235,71 @@ console.log(
         `  随机读一个条目并取各字段最近一次改动 50 次中位 ${ms(median(touchedReads))} ms，最慢 ${ms(Math.max(...touchedReads))} ms\n` +
         `  常出场条目的存款在最后一章末尾的来历（最多 ${String(originSteps)} 步；界面每翻一页算一次）10 次中位 ${ms(median(originReads))} ms，最慢 ${ms(Math.max(...originReads))} ms`,
 );
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// 第 2 片起：先后键的长度（revisions.md 输出 26、27、场景 14）。经 `World` 发布 2 万拍，每批 50 拍，都不得 `order-exhausted`：
+// 一份世界一直 `{edge: "end"}`，一份一直 `{edge: "start"}`，一份先给结局一拍排好、再从第 1 章往后写（每拍第一次讲到时排先后，
+// 同在“上一拍之后、结局之前”这个空隙里，要靠局部重键）。打印全书最长的键、重键的次数与每次 `impact.rekeyed` 条数的最大值与平均，
+// 并记第三份的发布中位数（含重键的几批单列）。
+
+const KEY_BEATS = 20_000;
+const BATCH = 50;
+const KEY_CHAPTERS = 1000;
+
+type KeyMode = "end" | "start" | "end-first";
+
+function keyLengthRun(mode: KeyMode): {longest: number; rekeys: number[]; plain: number[]; withRekey: number[]; count: number} {
+    const order = new ChapterOrder(Array.from({length: KEY_CHAPTERS}, (_, index) => `ch${String(index + 1)}`));
+    let world = World.empty({order, registry: buildRegistry([PANEL, PERSON]), chapterText: () => undefined, digest: (text) => createHash("sha256").update(text).digest("hex"), reductions: () => undefined});
+    let requests = 0;
+    const draft = (id: string, chapter: number | undefined, at: StoryChangeDraft["at"]): StoryChangeDraft => ({
+        id, text: "拍", ...(at === undefined ? {} : {at}), involves: [], patches: [], status: "active", by: {kind: "agent", session: "记账"},
+        told: chapter === undefined ? [] : [{source: "outline", chapter: `ch${String(chapter)}`, anchor: "细纲"}],
+    });
+    const send = (puts: WriteRequest["puts"]) => {
+        const began = performance.now();
+        const result = world.publish({requestId: `key-${mode}-${String(++requests)}`, by: {kind: "agent", session: "记账"}, what: "edit", title: "排先后", baseVersion: world.version, puts}, "2026-12-16T00:00:00.000Z");
+        const elapsed = performance.now() - began;
+        if (!result.ok) throw new Error(`${mode}：发布失败（第 ${String(requests)} 次）：${JSON.stringify(result.failure).slice(0, 300)}`);
+        world = result.world;
+        return {elapsed, rekeyed: result.revision.impact.rekeyed?.length ?? 0, ids: result.ids};
+    };
+    const rekeys: number[] = [];
+    const plain: number[] = [];
+    const withRekey: number[] = [];
+    if (mode === "end-first") send([{ref: {kind: "change", id: "tmp:end"}, after: draft("tmp:end", KEY_CHAPTERS, {edge: "end"})}]);
+    for (let done = 0; done < KEY_BEATS; done += BATCH) {
+        const puts: WriteRequest["puts"] = [];
+        for (let i = 0; i < BATCH; i += 1) {
+            const n = done + i;
+            const id = `tmp:b${String(n)}`;
+            const chapter = Math.floor((n * KEY_CHAPTERS) / KEY_BEATS) + 1;
+            puts.push({ref: {kind: "change", id}, after: mode === "end-first" ? draft(id, chapter, undefined) : draft(id, undefined, {edge: mode})});
+        }
+        const sent = send(puts);
+        if (sent.rekeyed > 0) {
+            rekeys.push(sent.rekeyed);
+            withRekey.push(sent.elapsed);
+        } else plain.push(sent.elapsed);
+    }
+    const all = [...world.data.changes.values()];
+    return {longest: Math.max(...all.map((change) => change.at?.length ?? 0)), rekeys, plain, withRekey, count: all.length};
+}
+
+console.log("\n先后键的长度（经 World 发布，每批 50 拍）：");
+for (const mode of ["end", "start", "end-first"] as const) {
+    const began = performance.now();
+    const run = keyLengthRun(mode);
+    const label = {end: "{edge: \"end\"} 连写", start: "{edge: \"start\"} 连写", "end-first": "先排结局、从头往后写"}[mode];
+    if (run.count < KEY_BEATS) throw new Error(`${label}：只有 ${String(run.count)} 拍`);
+    const sum = run.rekeys.reduce((total, n) => total + n, 0);
+    console.log(
+        `  ${label}：${String(run.count)} 拍，最长的键 ${String(run.longest)} 个字符，重键 ${String(run.rekeys.length)} 次` +
+            (run.rekeys.length === 0 ? "" : `（每次 impact.rekeyed 最多 ${String(Math.max(...run.rekeys))} 条，平均 ${(sum / run.rekeys.length).toFixed(1)} 条）`) +
+            `；发布中位 ${ms(median(run.plain))} ms（不含重键的 ${String(run.plain.length)} 批）` +
+            (run.withRekey.length === 0 ? "" : `，含重键的 ${String(run.withRekey.length)} 批中位 ${ms(median(run.withRekey))} ms`) +
+            `；共 ${((performance.now() - began) / 1000).toFixed(0)} 秒`,
+    );
+    if (mode === "end-first" && run.longest > 24) throw new Error(`先排结局、从头往后写：最长的键 ${String(run.longest)} 超过 24`);
+    if (mode !== "end-first" && run.longest > 24) throw new Error(`${label}：最长的键 ${String(run.longest)} 超过 24`);
+}

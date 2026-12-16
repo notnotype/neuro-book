@@ -57,7 +57,7 @@ import {LineSet, type LineView} from "../lines/set";
 import {affectedLines, touchedOf} from "../lines/affected";
 import {revisionLines} from "./revision-lines";
 import {blastRadius, type Blast} from "./blast";
-import {changeLine, effectiveLine, lineTable, MAIN_LINE, recordLine} from "../lines/table";
+import {changeLine, effectiveLine, lineTable, MAIN_LINE, recordLine, type LineTable} from "../lines/table";
 import {defaultCarry, forkProblems, keptAsWritten} from "./forks";
 import {lineRuleProblems} from "./line-rules";
 import {linePending, type LinePendingItem} from "../lines/pending";
@@ -72,6 +72,7 @@ import type {Rekeyed} from "../order/rekey";
 import {preresolveOrder} from "./ordering";
 import {writeTellings} from "./telling-writes";
 import {firstToldPending, placeFirstTold} from "./first-told";
+import {planCausalOrder} from "./causal-order";
 import {eventRank, isMember, pointOf} from "../engine/events";
 import {timeGroups} from "../order/groups";
 import {isValidKey} from "../order/keys";
@@ -139,6 +140,8 @@ export type WriteFailure =
     /** 修订改的对象（含派生）超过 2000（revisions.md 输出 33）。 */
     | {readonly code: "too-large"; readonly objects: number; readonly limit: number}
     | {readonly code: "not-deletable"; readonly ref: ObjectRef}
+    /** `adjust.moves` 与本能力按当前版本重算的“要挪的变更”不是同一批（revisions.md 输出 28）：要重新预览。 */
+    | {readonly code: "adjust-mismatch"; readonly moves: readonly string[]; readonly inversions: readonly {readonly cause: string; readonly effect: string}[]; readonly moved: readonly {readonly change: string; readonly from?: string; readonly to: string}[]}
     /** 改了决策上存的出处（revisions.md 输出 21）。 */
     | {readonly code: "source-not-writable"; readonly ref: ObjectRef}
     | {readonly code: "author-source-invalid"; readonly problems: readonly Extract<AuthorizationProblem, {code: "author-source-invalid"}>[]}
@@ -662,6 +665,45 @@ export class World {
                 data = freeze(tables, createdAt, version);
             }
         }
+        // 因只能早于果（输出 28）：倒置的边由本能力挪后果、再按 `adjust.follow` 挪、再挪一遍；要挪的与 `adjust.moves` 对得上才写。
+        let movedOthers: {change: string; from?: string; to: string}[] = [];
+        if (!compensation) {
+            const candidates = changed.changes.filter((id) => !rekeyOnly.has(id));
+            let plan = planCausalOrder({data, before: this.data, order: this.options.order, candidates, changed: ops.length, adjust: request.adjust});
+            // 前因自指、重复、指向不存在或成环的，由后面的校验照 `invalid-causal` 报；成环的边怎么挪都是倒置，不在这里当倒置拒收。
+            if (plan.inversions.length > 0 && causalProblems(this, data, candidates, false).length > 0) plan = {...plan, inversions: [], auto: [], moved: [], rekeyed: [], problems: [], forkAnchors: [], exhausted: null};
+            if (plan.problems.length > 0) return invalid([...plan.problems]);
+            if (plan.exhausted !== null) return invalid([{code: "order-exhausted", ref: {kind: "change", id: plan.inversions[0]?.effect ?? candidates[0] ?? ""}, path: "at", message: plan.exhausted}]);
+            const asMoved = plan.moved.map((item) => ({change: item.change, ...(this.data.changes.get(item.change)?.at === undefined ? {} : {from: this.data.changes.get(item.change)!.at!}), to: item.to}));
+            const detail = {inversions: plan.inversions, moves: plan.auto, moved: asMoved};
+            if (plan.forkAnchors.length > 0) return invalid(plan.forkAnchors.map((id) => ({code: "causal-inverted", reason: "fork-anchor", ref: {kind: "change" as const, id}, path: "at", message: `change "${id}" is the cut, trigger or end of a fork and cannot be moved`, detail})));
+            if (request.adjust === undefined && plan.auto.length > 0) return invalid(plan.inversions.map((edge) => ({code: "causal-inverted", ref: {kind: "change" as const, id: edge.effect}, path: "causedBy", message: `cause "${edge.cause}" is not earlier than its effect "${edge.effect}"`, detail})));
+            if (request.adjust !== undefined && !sameJson([...request.adjust.moves].sort(), [...plan.auto].sort())) return {ok: false, failure: {code: "adjust-mismatch", moves: plan.auto, inversions: plan.inversions, moved: asMoved}};
+            const written = new Set(request.puts.map((put) => (put.ref.kind === "change" ? put.ref.id : "")));
+            const final = new Map(plan.moved.map((item) => [item.change, item.to]));
+            for (const item of plan.rekeyed) final.set(item.id, item.to);
+            for (const [id, key] of final) {
+                const current = tables.changes.get(id);
+                if (current === undefined) continue;
+                this.#derive(ops, tables, {kind: "change", id}, {...structuredClone(current), at: key});
+                if (!changed.changes.includes(id)) changed.changes.push(id);
+            }
+            for (const item of plan.moved) {
+                if (written.has(item.change)) continue;
+                // 挪过的不算改过：不查套上、不查依赖，但版本冲突要看（输出 7、28）。
+                rekeyOnly.add(item.change);
+                derived.add(item.change);
+            }
+            for (const item of plan.rekeyed) {
+                if (written.has(item.id)) continue;
+                rekeyOnly.add(item.id);
+                const known = rekeyedOthers.findIndex((other) => other.id === item.id);
+                if (known === -1) rekeyedOthers.push(item);
+                else rekeyedOthers[known] = {id: item.id, from: rekeyedOthers[known]!.from, to: item.to};
+            }
+            movedOthers = asMoved;
+            if (final.size > 0) data = freeze(tables, createdAt, version);
+        }
         if (placeholders.size > 0) {
             const locator = new TellingLocator(this.options.chapterText, () => this.options.order);
             const mainChanges = new Map([...data.changes].filter(([, change]) => change.line === undefined));
@@ -702,8 +744,11 @@ export class World {
         // 但因果 DAG 属于全局图不变量，普通发布与补偿还原都要守住（model.md 输出 39）。
         if (!compensation) problems.push(...validate(this, data, lines, request, validated));
         if (compensation && validated.changes.length > 0) problems.push(...causalProblems(this, data, validated.changes, true), ...orderProblems(this, data, validated.changes, true));
-        if (!compensation) problems.push(...lineRuleProblems(data, this.options.order, validated));
-        if (!compensation) problems.push(...forkProblems({before: this.data, after: data, order: this.options.order, registry: this.options.registry, calendar: (this.options.time ?? DEFAULT_TIME).calendar, changed: validated.changes, issuedLines: new Set(Object.values(ids).filter((id) => id.startsWith(ID_PREFIX.line))), slotAfter: slotOn}));
+        // 挪过先后的变更不查套上，但越界、已结束的线与分叉的规则照查（输出 28）。
+        const movedIds = new Set(movedOthers.map((item) => item.change));
+        const lineChanged = {...validated, changes: changed.changes.filter((id) => !rekeyOnly.has(id) || movedIds.has(id))};
+        if (!compensation) problems.push(...lineRuleProblems(data, this.options.order, lineChanged));
+        if (!compensation) problems.push(...forkProblems({before: this.data, after: data, order: this.options.order, registry: this.options.registry, calendar: (this.options.time ?? DEFAULT_TIME).calendar, changed: lineChanged.changes, issuedLines: new Set(Object.values(ids).filter((id) => id.startsWith(ID_PREFIX.line))), slotAfter: slotOn}));
         const refs = writtenReferences(this, data, ops);
         if (!compensation) problems.push(...markProblems(this, data, ops), ...referenceProblems(data, this.options.order, refs));
         if (decisions !== null) problems.push(...decisionProblems(this, data, request, decisions.classified));
@@ -719,6 +764,7 @@ export class World {
         const impact: Revision["impact"] = {
             ...computeImpact(this, data, lines, where, ops, this.options, affectedLines({data: this.data, order: this.options.order}, {data, order: this.options.order}, touchedOf(ops, false))),
             ...(unplaced.length === 0 ? {} : {unplaced}),
+            ...(movedOthers.length === 0 ? {} : {moved: movedOthers}),
             ...(toldShifts.size === 0 ? {} : {shifted: [...toldShifts.keys()]}),
             ...(rekeyedOthers.length === 0 ? {} : {rekeyed: rekeyedOthers.map((item) => ({change: item.id, from: item.from, to: item.to}))}),
         };
@@ -1867,6 +1913,7 @@ function orderProblems(world: World, data: WorldData, changedIds: readonly strin
  */
 function causalProblems(world: World, data: WorldData, changedIds: readonly string[], compensation: boolean): Problem[] {
     const problems: Problem[] = [];
+    let table: LineTable | undefined;
     for (const id of changedIds) {
         const change = data.changes.get(id);
         if (change === undefined) continue;
@@ -1879,61 +1926,80 @@ function causalProblems(world: World, data: WorldData, changedIds: readonly stri
             const targetId = cause.change;
             const path = `causedBy[${String(index)}]`;
             if (targetId === id) {
-                problems.push({code: "invalid-causal", ref, path, message: "causedBy cannot reference itself"});
+                problems.push({code: "invalid-causal", ref, path, reason: "self", message: "causedBy cannot reference itself"});
                 continue;
             }
             if (seen.has(targetId)) {
-                problems.push({code: "invalid-causal", ref, path, message: `duplicate causedBy target "${targetId}"`});
+                problems.push({code: "invalid-causal", ref, path, reason: "duplicate", message: `duplicate causedBy target "${targetId}"`});
                 continue;
             }
             seen.add(targetId);
             if (compensation) {
                 if (!data.changes.has(targetId)) {
-                    problems.push({code: "invalid-causal", ref, path, message: `causedBy target "${targetId}" does not exist`});
+                    problems.push({code: "invalid-causal", ref, path, reason: "missing", message: `causedBy target "${targetId}" does not exist`});
                 }
                 continue;
             }
             // 原样留着的旧边不因前因已被撤销而误拒；只有新增或改绑的边要求目标存在且非 undone。
             if (!beforeSet.has(targetId)) {
                 const target = data.changes.get(targetId);
-                if (target === undefined || target.status === "undone") {
-                    problems.push({code: "invalid-causal", ref, path, message: `causedBy target "${targetId}" does not exist or is undone`});
+                if (target === undefined) problems.push({code: "invalid-causal", ref, path, reason: "missing", message: `causedBy target "${targetId}" does not exist`});
+                else if (target.status === "undone") problems.push({code: "invalid-causal", ref, path, reason: "undone", message: `causedBy target "${targetId}" is undone`});
+                else {
+                    // 前因在后果所在线的视图里是普通前因，在它的祖先线上是跨世界线的；在子孙线或旁支线上够不着（model.md 输出 39）。
+                    table ??= lineTable(data, world.options.order);
+                    const line = changeLine(change);
+                    const causeLine = changeLine(target);
+                    if (causeLine !== line && table.exists(line, "planned") && !table.visible(line, targetId) && !table.ancestors(line).includes(causeLine)) {
+                        problems.push({code: "invalid-causal", ref, path, reason: "line-unreachable", message: `causedBy target "${targetId}" is on a descendant or side line of this change's line`});
+                    }
                 }
             }
         }
     }
-    // 三色 DFS 判环（undefined 未访问，1 在当前栈中，2 已确认无环）。
+    // 判环：同一同时组的变更算一个点，缩点后出现自环（组内两拍之间有因果路径）也算环。三色 DFS（undefined 未访问，1 在当前栈中，2 已确认无环）。
+    const groups = timeGroups(data.changes);
+    const nodeOf = (id: string): string => groups.groupOf(id) ?? id;
+    const members = new Map<string, string[]>();
+    for (const id of data.changes.keys()) {
+        const node = nodeOf(id);
+        const list = members.get(node);
+        if (list === undefined) members.set(node, [id]);
+        else list.push(id);
+    }
     const color = new Map<string, 1 | 2>();
     const inCycle = new Set<string>();
     const stack: string[] = [];
-    const dfs = (nodeId: string) => {
-        color.set(nodeId, 1);
-        stack.push(nodeId);
-        const node = data.changes.get(nodeId);
-        for (const {change: causeId} of node?.causedBy ?? []) {
-            if (!data.changes.has(causeId)) continue;
-            const state = color.get(causeId);
-            if (state === 1) {
-                const at = stack.indexOf(causeId);
-                for (let i = at; i < stack.length; i += 1) inCycle.add(stack[i]!);
-            } else if (state === undefined) {
-                dfs(causeId);
+    const dfs = (node: string) => {
+        color.set(node, 1);
+        stack.push(node);
+        for (const member of members.get(node) ?? []) {
+            for (const {change: causeId} of data.changes.get(member)?.causedBy ?? []) {
+                if (!data.changes.has(causeId) || causeId === member) continue;
+                const next = nodeOf(causeId);
+                const state = color.get(next);
+                if (state === 1) {
+                    const at = stack.indexOf(next);
+                    for (let i = at; i < stack.length; i += 1) inCycle.add(stack[i]!);
+                } else if (state === undefined) dfs(next);
             }
         }
         stack.pop();
-        color.set(nodeId, 2);
+        color.set(node, 2);
     };
-    for (const id of data.changes.keys()) if (color.get(id) === undefined) dfs(id);
+    for (const node of members.keys()) if (color.get(node) === undefined) dfs(node);
     if (inCycle.size > 0) {
-        const reported = changedIds.filter((id) => inCycle.has(id));
-        const targets = reported.length > 0 ? reported : [[...inCycle][0]!];
+        const inside = (id: string) => inCycle.has(nodeOf(id));
+        const reported = changedIds.filter(inside);
+        const targets = reported.length > 0 ? reported : [[...inCycle].flatMap((node) => members.get(node) ?? [])[0]!];
         for (const id of targets) {
             const causes = data.changes.get(id)?.causedBy ?? [];
-            const badIndex = causes.findIndex((cause) => inCycle.has(cause.change));
+            const badIndex = causes.findIndex((cause) => cause.change !== id && inside(cause.change));
             problems.push({
                 code: "invalid-causal",
                 ref: {kind: "change", id},
                 path: badIndex >= 0 ? `causedBy[${String(badIndex)}]` : "causedBy",
+                reason: "cycle",
                 message: "causedBy forms a cycle",
             });
         }
