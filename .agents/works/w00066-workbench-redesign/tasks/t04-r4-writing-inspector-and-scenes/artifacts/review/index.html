@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 4 轮：纯手搓写作景与「场景=IDE子集」活原型对比</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1340px] flex-col gap-6 px-5 py-6">
+  <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-color)] pb-3">
+    <div class="flex flex-wrap items-baseline gap-3">
+      <h1 class="text-xl font-bold tracking-tight">第 4 轮：纯手搓写作景 · 浮动 Agent 分离 &amp; 场景即 IDE 子集</h1>
+      <span class="rounded-full bg-[var(--accent-bg)] px-3 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+        已锁定：5 景 + 自定义新建场景 + IDE 全功能模式 + nb-layout 浮动 Agent
+      </span>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+      <span id="theme-badge">纸墨 · 昼</span>
+    </div>
+  </header>
+
+  <!-- 活交互主舞台（两套 740px 原生内嵌，原地直接点着试） -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r4a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)]"
+          data-pane="pane-r4a"
+          data-path="r4/r4a-writing-inspector.html"
+          data-title="R4-A · 按需写作参考栏（点实体滑出）+ 浮动 Agent + 新建场景"
+        >
+          <span data-nb-icon="book-open"></span>R4-A 按需右侧参考栏（点文中「林深」即展开）
+        </button>
+        <button
+          type="button"
+          id="tab-r4b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)]"
+          data-pane="pane-r4b"
+          data-path="r4/r4b-hover-and-dual-flow.html"
+          data-title="R4-B · 零右栏原地速查卡 + 手搓/Agent 代写双流 + 新建场景"
+        >
+          <span data-nb-icon="wand-sparkles"></span>R4-B 零右栏原地速查卡 + 手搓/Agent 监工代写双流
+        </button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)]"
+        >
+          <span data-nb-icon="expand"></span>全屏试玩当前方案
+        </button>
+        <a
+          id="link-open-tab"
+          href="r4/r4a-writing-inspector.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          新标签 ↗
+        </a>
+      </div>
+    </div>
+
+    <div id="pane-r4a" data-nbdev-embed="r4/r4a-writing-inspector.html" data-height="740" data-title="R4-A 写作参考栏原型"></div>
+    <div id="pane-r4b" class="hidden" data-nbdev-embed="r4/r4b-hover-and-dual-flow.html" data-height="740" data-title="R4-B 原地速查卡与双流原型"></div>
+  </div>
+
+  <!-- 问题 1：手搓写作时，设定/伏笔参考怎么出现 -->
+  <section
+    data-nbdev-question="r4-writing-ref"
+    data-nbdev-type="single"
+    data-nbdev-required
+    data-nbdev-recommend="r4b-hybrid"
+    class="flex flex-col gap-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold">纯手搓写作点正文高亮词（如「林深」），参考信息怎么出最顺手？</h2>
+        <p class="mt-0.5 text-xs font-semibold text-[var(--accent-text)]">推荐融合：平时零右栏，点文中词弹原地速查卡（可钉浮动窗），也可一键拉开完整右侧「写作参考栏」。</p>
+      </div>
+      <span id="status-r4-writing-ref" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <article
+        data-nbdev-option="r4b-hybrid"
+        data-nbdev-label="两者融合（点词弹原地速查卡 + 可一键开右侧参考栏）"
+        data-pick-q="r4-writing-ref"
+        data-pick-v="r4b-hybrid"
+        class="card-surface flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+      >
+        <div>
+          <div class="flex items-center gap-1.5">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+            <h3 class="text-sm font-bold">原地速查 + 右侧参考栏融合</h3>
+          </div>
+          <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>快查不跳视线，长对照一键贴右边栏或钉成浮动窗。</p>
+        </div>
+        <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </article>
+      <article
+        data-nbdev-option="r4a-inspector"
+        data-nbdev-label="R4-A 直接展开右侧写作参考栏（设定/伏笔/审校）"
+        data-pick-q="r4-writing-ref"
+        data-pick-v="r4a-inspector"
+        class="card-surface flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+      >
+        <div>
+          <h3 class="text-sm font-bold">R4-A 直接开右侧参考栏</h3>
+          <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>点词即展开完整右栏（设定/伏笔/审校三切），可拆浮动窗。</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1" data-nbdev-skip>
+          <a href="r4/r4a-writing-inspector.html" target="_blank" class="rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-xs text-[var(--text-secondary)]" onclick="event.stopPropagation()">单开</a>
+          <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold">选</button>
+        </div>
+      </article>
+      <article
+        data-nbdev-option="r4b-popover"
+        data-nbdev-label="R4-B 极致零右栏，只用原地速查卡与浮动窗"
+        data-pick-q="r4-writing-ref"
+        data-pick-v="r4b-popover"
+        class="card-surface flex cursor-pointer items-center justify-between gap-2 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+      >
+        <div>
+          <h3 class="text-sm font-bold">R4-B 只用速查卡与浮动窗</h3>
+          <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>写作景彻底去掉右侧栏位，需要常驻直接钉成浮动窗。</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-1" data-nbdev-skip>
+          <a href="r4/r4b-hover-and-dual-flow.html" target="_blank" class="rounded-[var(--radius-control)] border border-[var(--border-color)] px-2 py-1 text-xs text-[var(--text-secondary)]" onclick="event.stopPropagation()">单开</a>
+          <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold">选</button>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 问题 2：两类作者流（手搓 vs Agent 代写监工）放法 -->
+  <section
+    data-nbdev-question="r4-dual-writer-flow"
+    data-nbdev-type="single"
+    data-nbdev-recommend="keep-dual-flow"
+    class="flex flex-col gap-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold">「Agent 监工代写」（R4-B 顶部双流切换）要放进写作景里，还是独立成场景？</h2>
+        <p class="mt-0.5 text-xs font-semibold text-[var(--accent-text)]">推荐保留在写作景内一键切换（或作为内置场景模板），兼顾「纯手搓」与「定细纲让 Agent 写」两类作者。</p>
+      </div>
+      <span id="status-r4-dual-writer-flow" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div
+        data-nbdev-option="keep-dual-flow"
+        data-nbdev-label="写作景内提供「手搓专注 | Agent 监工代写」切换"
+        data-pick-q="r4-dual-writer-flow"
+        data-pick-v="keep-dual-flow"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">保留写作景内 `手搓专注 | Agent 监工代写` 快切（R4-B）</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+      </div>
+      <div
+        data-nbdev-option="separate-scene"
+        data-nbdev-label="写作景保持纯手搓，Agent 代写归「Agent」景或独立自定义场景"
+        data-pick-q="r4-dual-writer-flow"
+        data-pick-v="separate-scene"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">写作景只做纯手搓，Agent 代写归「Agent」景或自定义场景</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 问题 3：下一步 -->
+  <section
+    data-nbdev-question="r4-next-step"
+    data-nbdev-type="single"
+    data-nbdev-recommend="lock-workbench-spec"
+    class="flex flex-col gap-3"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h2 class="text-base font-bold">第 4 轮看完，下一步推进什么？</h2>
+        <p class="mt-0.5 text-xs font-semibold text-[var(--accent-text)]">可在顶部开「图钉批注」直接点在原型上，或在下方一句话补要求。</p>
+      </div>
+      <span id="status-r4-next-step" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+    </div>
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div
+        data-nbdev-option="lock-workbench-spec"
+        data-nbdev-label="整体定稿 → 写工作台 Spec 与分阶段实施计划"
+        data-pick-q="r4-next-step"
+        data-pick-v="lock-workbench-spec"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">定稿 → 写 Spec 与分阶段实施计划</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </div>
+      <div
+        data-nbdev-option="r5-agent-rp"
+        data-nbdev-label="写作景定稿 → 第 5 轮专精打磨 Agent 景（多话题/群聊）与扮演 RP"
+        data-pick-q="r4-next-step"
+        data-pick-v="r5-agent-rp"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">写作景定稿 → 第 5 轮深雕 Agent 与扮演 RP</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </div>
+      <div
+        data-nbdev-option="r5-writing-tweak"
+        data-nbdev-label="继续微调写作景或新建场景交互"
+        data-pick-q="r4-next-step"
+        data-pick-v="r5-writing-tweak"
+        class="card-surface flex cursor-pointer items-center justify-between rounded-[var(--radius-panel)] px-4 py-2.5 transition hover:bg-[var(--bg-hover)]"
+      >
+        <span class="text-sm font-semibold">再微调一轮（按图钉/备注改）</span>
+        <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold" data-nbdev-skip>选</button>
+      </div>
+    </div>
+    <div data-nbdev-skip>
+      <input
+        id="comment-r4-next-step"
+        type="text"
+        placeholder="补充细节意见（自动同步进草稿）"
+        class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm text-[var(--text-main)]"
+      >
+    </div>
+  </section>
+</main>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  let activePath = "r4/r4a-writing-inspector.html";
+  let activeTitle = "R4-A · 按需写作参考栏（点实体滑出）+ 浮动 Agent + 新建场景";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const openTabLink = document.getElementById("link-open-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+      tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+      document.getElementById("pane-r4a").classList.toggle("hidden", tab.dataset.pane !== "pane-r4a");
+      document.getElementById("pane-r4b").classList.toggle("hidden", tab.dataset.pane !== "pane-r4b");
+      activePath = tab.dataset.path;
+      activeTitle = tab.dataset.title;
+      openTabLink.href = activePath;
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of ["r4-writing-ref", "r4-dual-writer-flow", "r4-next-step"]) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) badge.textContent = picked ? `草稿已选：${picked}（侧栏提交）` : "未选";
+    }
+    const cInput = document.getElementById("comment-r4-next-step");
+    if (cInput && document.activeElement !== cInput) {
+      cInput.value = state.comments?.["r4-next-step"] ?? "";
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+
+  const cInput = document.getElementById("comment-r4-next-step");
+  cInput?.addEventListener("input", () => {
+    nbdev?.draft.comment("r4-next-step", cInput.value);
+  });
+});
+</script>
+</body>
+</html>

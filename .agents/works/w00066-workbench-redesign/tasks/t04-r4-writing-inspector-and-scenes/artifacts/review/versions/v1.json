@@ -1,0 +1,102 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t04-r4-writing-inspector-and-scenes",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "第 4 轮：纯手搓写作景与「场景=IDE子集」活原型对比",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "2d35ffafc6740ea032f78d2f58df8dc32885446958a5e095b456086e15817625",
+    "files": [
+        "index.html",
+        "r4/r4a-writing-inspector.html",
+        "r4/r4b-hover-and-dual-flow.html"
+    ],
+    "questions": [
+        {
+            "id": "r4-writing-ref",
+            "type": "single",
+            "label": "纯手搓写作点正文高亮词（如「林深」），参考信息怎么出最顺手？",
+            "options": [
+                {
+                    "value": "r4b-hybrid",
+                    "label": "两者融合（点词弹原地速查卡 + 可一键开右侧参考栏）"
+                },
+                {
+                    "value": "r4a-inspector",
+                    "label": "R4-A 直接展开右侧写作参考栏（设定/伏笔/审校）"
+                },
+                {
+                    "value": "r4b-popover",
+                    "label": "R4-B 极致零右栏，只用原地速查卡与浮动窗"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "r4b-hybrid"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r4-dual-writer-flow",
+            "type": "single",
+            "label": "「Agent 监工代写」（R4-B 顶部双流切换）要放进写作景里，还是独立成场景？",
+            "options": [
+                {
+                    "value": "keep-dual-flow",
+                    "label": "写作景内提供「手搓专注 | Agent 监工代写」切换"
+                },
+                {
+                    "value": "separate-scene",
+                    "label": "写作景保持纯手搓，Agent 代写归「Agent」景或独立自定义场景"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "keep-dual-flow"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r4-next-step",
+            "type": "single",
+            "label": "第 4 轮看完，下一步推进什么？",
+            "options": [
+                {
+                    "value": "lock-workbench-spec",
+                    "label": "整体定稿 → 写工作台 Spec 与分阶段实施计划"
+                },
+                {
+                    "value": "r5-agent-rp",
+                    "label": "写作景定稿 → 第 5 轮专精打磨 Agent 景（多话题/群聊）与扮演 RP"
+                },
+                {
+                    "value": "r5-writing-tweak",
+                    "label": "继续微调写作景或新建场景交互"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "lock-workbench-spec"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T12:56:29.493Z"
+}

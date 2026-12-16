@@ -1,0 +1,4622 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook 主工作台 · R4-A（纯手搓写作参考栏 + nb-layout 浮动 Agent + 场景即 IDE 子集）</title>
+<style>
+/* ==========================================================================
+   NeuroBook nbook 纸墨双主题 Token（对齐 packages/nb-ui/themes/nbook）
+   不变量 ①：--bg-panel（象牙纸面）始终亮于 --bg-main（暖桌面），明暗两档皆成立
+   不变量 ②：--bg-input 不暗于 --bg-panel，输入控件从纸上抬起而非挖坑
+   不变量 ③：--accent-main（冷系统蓝）与 --status-warning（暖琥珀）清晰分流
+   ========================================================================== */
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-main: #ece8df;
+  --bg-panel: #fffcf5;
+  --bg-sidebar: #f4f0e8;
+  --bg-subtle: #f1ede4;
+  --bg-input: #fffcf5;
+  --bg-hover: #e7e2d8;
+  --bg-active: #e0dad0;
+  --text-main: #1f1c17;
+  --text-secondary: #57534b;
+  --text-muted: #666157;
+  --text-inverse: #fffcf5;
+  --border-color: #ddd7cc;
+  --border-strong: #c3bcb0;
+  --divider: rgba(31, 28, 23, 0.09);
+
+  --accent-main: #076ce1;
+  --accent-bg: rgba(7, 108, 225, 0.10);
+  --accent-border: rgba(7, 108, 225, 0.28);
+  --accent-text: #0b58c4;
+
+  --status-info: #0c6e90;
+  --status-info-bg: rgba(12, 110, 144, 0.10);
+  --status-info-border: rgba(12, 110, 144, 0.26);
+  --status-success: #237332;
+  --status-success-bg: rgba(35, 115, 50, 0.11);
+  --status-success-border: rgba(35, 115, 50, 0.28);
+  --status-warning: #8e5610;
+  --status-warning-bg: rgba(142, 86, 16, 0.11);
+  --status-warning-border: rgba(142, 86, 16, 0.28);
+  --status-danger: #c0342a;
+  --status-danger-bg: rgba(192, 52, 42, 0.10);
+  --status-danger-border: rgba(192, 52, 42, 0.28);
+  --rp-accent: #6846a8;
+  --rp-bg: rgba(104, 70, 168, 0.10);
+  --rp-border: rgba(104, 70, 168, 0.26);
+
+  --shadow-color: #3b342b;
+  --shell-card-shadow: 0 1px 2px rgba(59, 52, 43, 0.08), 0 4px 12px rgba(59, 52, 43, 0.04);
+  --page-lift: 0 1px 2px rgba(59, 52, 43, 0.08), 0 12px 32px rgba(59, 52, 43, 0.08);
+  --elevation-popover: 0 0 0 0.5px rgba(59, 52, 43, 0.16), 0 4px 12px rgba(59, 52, 43, 0.12), 0 16px 36px -6px rgba(59, 52, 43, 0.22);
+  --elevation-float: 0 0 0 1px rgba(31, 28, 23, 0.09), 0 14px 36px rgba(59, 52, 43, 0.18), 0 28px 64px rgba(59, 52, 43, 0.14);
+  --elevation-dialog: 0 0 0 0.5px rgba(59, 52, 43, 0.22), 0 28px 80px rgba(59, 52, 43, 0.34);
+  --overlay-bg: rgba(59, 52, 43, 0.20);
+  --glass-bg: rgba(255, 252, 245, 0.90);
+
+  --ink-pill-bg: #1f1c17;
+  --ink-pill-text: #fffcf5;
+  --ink-pill-hover: #332e26;
+
+  --hl-char-line: rgba(7, 108, 225, 0.42);
+  --hl-char-bg: rgba(7, 108, 225, 0.06);
+  --hl-world-line: rgba(12, 110, 144, 0.46);
+  --hl-world-bg: rgba(12, 110, 144, 0.06);
+  --hl-foreshadow-line: rgba(142, 86, 16, 0.54);
+  --hl-foreshadow-bg: rgba(142, 86, 16, 0.07);
+  --hl-conflict-line: rgba(192, 52, 42, 0.72);
+  --hl-conflict-bg: rgba(192, 52, 42, 0.08);
+
+  --diff-add-bg: rgba(35, 115, 50, 0.10);
+  --diff-add-text: #1c5e28;
+  --diff-del-bg: rgba(192, 52, 42, 0.09);
+  --diff-del-text: #9d2820;
+
+  --ide-activity-bg: #e7e2d8;
+  --ide-tab-bg: #efeae0;
+  --ide-status-bg: #e5dfd3;
+
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --font-serif: "Noto Serif CJK SC", "Source Han Serif SC", "Noto Serif SC", "Songti SC", "STSong", Georgia, serif;
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-main: #201d1a;
+  --bg-panel: #2d2925;
+  --bg-sidebar: #272420;
+  --bg-subtle: #2a2622;
+  --bg-input: #383129;
+  --bg-hover: #3a3530;
+  --bg-active: #443e37;
+  --text-main: #efe9df;
+  --text-secondary: #c3bcb0;
+  --text-muted: #a69f93;
+  --text-inverse: #201d1a;
+  --border-color: #3e3933;
+  --border-strong: #524c44;
+  --divider: rgba(239, 233, 223, 0.09);
+
+  --accent-main: #0a84ff;
+  --accent-bg: rgba(10, 132, 255, 0.16);
+  --accent-border: rgba(10, 132, 255, 0.36);
+  --accent-text: #66b5ff;
+
+  --status-info: #64d2ff;
+  --status-info-bg: rgba(100, 210, 255, 0.14);
+  --status-info-border: rgba(100, 210, 255, 0.30);
+  --status-success: #30d158;
+  --status-success-bg: rgba(48, 209, 88, 0.14);
+  --status-success-border: rgba(48, 209, 88, 0.30);
+  --status-warning: #ff9f0a;
+  --status-warning-bg: rgba(255, 159, 10, 0.14);
+  --status-warning-border: rgba(255, 159, 10, 0.32);
+  --status-danger: #f98375;
+  --status-danger-bg: rgba(249, 131, 117, 0.14);
+  --status-danger-border: rgba(249, 131, 117, 0.32);
+  --rp-accent: #b79af7;
+  --rp-bg: rgba(183, 154, 247, 0.15);
+  --rp-border: rgba(183, 154, 247, 0.34);
+
+  --shadow-color: #000000;
+  --shell-card-shadow: 0 0 0 1px rgba(239, 233, 223, 0.08);
+  --page-lift: 0 0 0 1px rgba(239, 233, 223, 0.09), 0 16px 40px rgba(0, 0, 0, 0.44);
+  --elevation-popover: 0 0 0 1px rgba(239, 233, 223, 0.11), 0 12px 32px rgba(0, 0, 0, 0.56);
+  --elevation-float: 0 0 0 1px rgba(239, 233, 223, 0.12), 0 18px 46px rgba(0, 0, 0, 0.62);
+  --elevation-dialog: 0 0 0 1px rgba(239, 233, 223, 0.14), 0 32px 90px rgba(0, 0, 0, 0.72);
+  --overlay-bg: rgba(0, 0, 0, 0.42);
+  --glass-bg: rgba(45, 41, 37, 0.92);
+
+  --ink-pill-bg: #151210;
+  --ink-pill-text: #f5efe6;
+  --ink-pill-hover: #24201c;
+
+  --hl-char-line: rgba(102, 181, 255, 0.58);
+  --hl-char-bg: rgba(10, 132, 255, 0.12);
+  --hl-world-line: rgba(100, 210, 255, 0.56);
+  --hl-world-bg: rgba(100, 210, 255, 0.11);
+  --hl-foreshadow-line: rgba(255, 159, 10, 0.64);
+  --hl-foreshadow-bg: rgba(255, 159, 10, 0.12);
+  --hl-conflict-line: rgba(249, 131, 117, 0.80);
+  --hl-conflict-bg: rgba(249, 131, 117, 0.14);
+
+  --diff-add-bg: rgba(48, 209, 88, 0.14);
+  --diff-add-text: #6de289;
+  --diff-del-bg: rgba(249, 131, 117, 0.14);
+  --diff-del-text: #fca59b;
+
+  --ide-activity-bg: #1c1916;
+  --ide-tab-bg: #24211d;
+  --ide-status-bg: #1b1815;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea, select {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  border: none;
+  background: none;
+  padding: 0;
+}
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent-main);
+  outline-offset: 1px;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text-muted) 28%, transparent); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text-muted) 46%, transparent); }
+
+/* ==========================================================================
+   App Shell & Topbar
+   ========================================================================== */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-main);
+  overflow: hidden;
+}
+
+.topbar {
+  height: 48px;
+  flex: 0 0 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px;
+  background: var(--bg-main);
+  user-select: none;
+  position: relative;
+  z-index: 30;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.brand-emblem {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: var(--ink-pill-bg);
+  color: var(--ink-pill-text);
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+  letter-spacing: -0.02em;
+}
+.brand-book {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.brand-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+  white-space: nowrap;
+}
+.brand-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.scene-nav-wrap {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px;
+  background: color-mix(in srgb, var(--bg-sidebar) 86%, transparent);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+.scene-nav-wrap::-webkit-scrollbar { display: none; }
+
+.scene-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease;
+}
+.scene-tab:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.scene-tab.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(59, 52, 43, 0.12);
+}
+.scene-tab.custom-scene {
+  border: 1px dashed transparent;
+}
+.scene-tab.custom-scene.active {
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+.scene-tab .tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--status-danger);
+  color: #fffcf5;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+.scene-tab .rp-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--rp-accent);
+  background: var(--rp-bg);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.scene-add-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 16px;
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease;
+}
+.scene-add-btn:hover {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+.mode-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+.mode-btn:hover { color: var(--text-main); }
+.mode-btn.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(59, 52, 43, 0.12);
+}
+.mode-btn.ide-active {
+  background: var(--accent-main);
+  color: #fffcf5;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-sidebar);
+  color: var(--text-main);
+  white-space: nowrap;
+  transition: background 110ms ease, border-color 110ms ease, color 110ms ease;
+}
+.btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+.btn-sm { height: 26px; padding: 0 8px; font-size: 12px; }
+.btn-primary {
+  background: var(--accent-main);
+  border-color: var(--accent-main);
+  color: #fffcf5;
+}
+.btn-primary:hover { filter: brightness(1.06); background: var(--accent-main); border-color: var(--accent-main); }
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+}
+.btn-ghost:hover { background: var(--bg-hover); color: var(--text-main); border-color: transparent; }
+.btn-danger-soft {
+  background: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
+  color: var(--status-danger);
+}
+.btn-success-soft {
+  background: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+.btn-accent-soft {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+.btn-icon {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 7px;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pill-accent { background: var(--accent-bg); color: var(--accent-text); }
+.pill-info { background: var(--status-info-bg); color: var(--status-info); }
+.pill-success { background: var(--status-success-bg); color: var(--status-success); }
+.pill-warn { background: var(--status-warning-bg); color: var(--status-warning); }
+.pill-danger { background: var(--status-danger-bg); color: var(--status-danger); }
+.pill-rp { background: var(--rp-bg); color: var(--rp-accent); }
+.pill-muted { background: var(--bg-hover); color: var(--text-secondary); }
+
+/* ==========================================================================
+   Workspace Stage (Card Shell)
+   ========================================================================== */
+.workspace-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  padding: 0 8px 8px 8px;
+  gap: 6px;
+  position: relative;
+  overflow: hidden;
+}
+
+.shell-card {
+  background: var(--bg-sidebar);
+  border-radius: 12px;
+  box-shadow: var(--shell-card-shadow);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.shell-card.paper-card {
+  background: var(--bg-panel);
+  box-shadow: var(--page-lift);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 14px 10px 14px;
+  border-bottom: 1px solid var(--divider);
+  flex-shrink: 0;
+}
+.panel-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+}
+
+/* ==========================================================================
+   Writing Scene (Hero: Pure Hand-Craft + Reference Inspector)
+   ========================================================================== */
+.writing-layout {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.catalog-pane {
+  width: 244px;
+  flex: 0 0 244px;
+  transition: width 160ms ease;
+}
+.catalog-pane.collapsed {
+  display: none;
+}
+
+.vol-group { margin-bottom: 10px; }
+.vol-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 4px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ch-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 7px;
+  text-align: left;
+  color: var(--text-secondary);
+  transition: background 100ms ease, color 100ms ease;
+}
+.ch-item:hover { background: var(--bg-hover); color: var(--text-main); }
+.ch-item.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(59, 52, 43, 0.10);
+}
+.ch-item-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.ch-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--border-strong);
+}
+.ch-dot.active { background: var(--accent-main); }
+.ch-dot.warn { background: var(--status-danger); }
+.ch-dot.done { background: var(--status-success); }
+.ch-name {
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-item.active .ch-name { font-weight: 700; }
+.ch-words {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--divider);
+  padding: 10px 12px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  background: color-mix(in srgb, var(--bg-sidebar) 88%, var(--bg-panel));
+}
+.progress-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  padding: 9px 10px;
+}
+.progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.progress-label { font-weight: 700; color: var(--text-main); }
+.progress-num { font-family: var(--font-mono); font-size: 11.5px; color: var(--accent-text); font-weight: 600; }
+.progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent-main);
+  transition: width 220ms ease;
+}
+.outline-mini {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.outline-mini-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.outline-beat {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 2.5px 0;
+  line-height: 1.4;
+}
+.outline-beat-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-main);
+  margin-top: 6px;
+  flex-shrink: 0;
+}
+
+/* Center Paper */
+.paper-stage {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.paper-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--divider);
+  background: var(--bg-panel);
+  flex-shrink: 0;
+  flex-wrap: nowrap;
+}
+.paper-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.paper-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.paper-crumb {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.paper-crumb strong { color: var(--text-main); font-weight: 700; }
+
+.paper-split-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+.paper-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 30px 28px 96px 28px;
+  display: flex;
+  justify-content: center;
+}
+.paper-column {
+  width: 100%;
+  max-width: 660px;
+}
+.paper-kicker {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.paper-h1 {
+  margin: 0 0 18px 0;
+  font-family: var(--font-serif);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--text-main);
+  padding-bottom: 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+.paper-hint-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 11px;
+  margin-bottom: 18px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.paper-prose {
+  font-family: var(--font-serif);
+  font-size: 17px;
+  line-height: 1.94;
+  color: var(--text-main);
+}
+.paper-para {
+  margin: 0 0 1.05em 0;
+  text-indent: 2em;
+  position: relative;
+  border-radius: 6px;
+  padding: 2px 4px;
+  transition: background 140ms ease;
+}
+.paper-para.highlight-flash {
+  background: var(--accent-bg);
+}
+.paper-para.has-suggest {
+  border-left: 2.5px solid var(--accent-main);
+  padding-left: 10px;
+  margin-left: -12px;
+}
+
+/* Tactile restrained inline manuscript highlights */
+.ink-ref {
+  cursor: pointer;
+  border-radius: 3px;
+  padding: 0 1px;
+  transition: background 120ms ease, box-shadow 120ms ease;
+  text-decoration: none;
+}
+.ink-ref[data-kind="character"] {
+  border-bottom: 1.5px solid var(--hl-char-line);
+}
+.ink-ref[data-kind="character"]:hover,
+.ink-ref[data-kind="character"].active-ref {
+  background: var(--hl-char-bg);
+  border-bottom-color: var(--accent-main);
+}
+.ink-ref[data-kind="world"] {
+  border-bottom: 1.5px solid var(--hl-world-line);
+}
+.ink-ref[data-kind="world"]:hover,
+.ink-ref[data-kind="world"].active-ref {
+  background: var(--hl-world-bg);
+  border-bottom-color: var(--status-info);
+}
+.ink-ref[data-kind="foreshadow"] {
+  border-bottom: 1.5px dashed var(--hl-foreshadow-line);
+}
+.ink-ref[data-kind="foreshadow"]:hover,
+.ink-ref[data-kind="foreshadow"].active-ref {
+  background: var(--hl-foreshadow-bg);
+  border-bottom-color: var(--status-warning);
+}
+.ink-ref[data-kind="conflict"] {
+  background: var(--hl-conflict-bg);
+  text-decoration: underline wavy var(--status-danger);
+  text-underline-offset: 4px;
+  padding: 1px 3px;
+}
+.ink-ref[data-kind="conflict"]:hover,
+.ink-ref[data-kind="conflict"].active-ref {
+  box-shadow: 0 0 0 2px var(--status-danger-border);
+}
+.paper-prose.highlights-off .ink-ref {
+  border-bottom-color: transparent !important;
+  background: transparent !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+}
+
+.paper-notes-strip {
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.margin-note-item {
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border-left: 3px solid var(--accent-main);
+  color: var(--text-secondary);
+}
+.margin-note-item strong { color: var(--text-main); }
+
+.split-draft-pane {
+  width: 39%;
+  min-width: 240px;
+  max-width: 420px;
+  border-left: 1px solid var(--divider);
+  background: color-mix(in srgb, var(--bg-panel) 94%, var(--bg-sidebar));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.split-draft-head {
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+.split-draft-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 18px 20px;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  line-height: 1.85;
+  color: var(--text-secondary);
+}
+
+/* Right Reference Inspector (Default Collapsed!) */
+.inspector-pane {
+  width: 332px;
+  flex: 0 0 332px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.inspector-pane.collapsed {
+  display: none;
+}
+.inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 12px 8px 12px;
+  flex-shrink: 0;
+}
+.inspector-tabs-bar {
+  display: flex;
+  align-items: center;
+  padding: 0 10px 10px 10px;
+  border-bottom: 1px solid var(--divider);
+  flex-shrink: 0;
+}
+.inspector-tabs {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 3px;
+  background: var(--bg-hover);
+  padding: 3px;
+  border-radius: 9px;
+}
+.inspector-tab {
+  flex: 1 1 0;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text-secondary);
+  transition: background 110ms ease, color 110ms ease;
+}
+.inspector-tab:hover { color: var(--text-main); }
+.inspector-tab.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(59, 52, 43, 0.12);
+}
+.inspector-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.ref-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 10px;
+}
+.ref-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+.ref-chip:hover { border-color: var(--border-strong); color: var(--text-main); }
+.ref-chip.active {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+
+.ref-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.ref-card.focused {
+  border-color: var(--accent-main);
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.ref-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.ref-card-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.ref-card-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.ref-summary {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  margin: 0 0 10px 0;
+}
+.kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.kv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+}
+.kv-k { color: var(--text-muted); flex-shrink: 0; }
+.kv-v { color: var(--text-main); font-weight: 500; text-align: right; }
+
+.timeline-box {
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.timeline-box.synced {
+  border-color: var(--status-success-border);
+  background: var(--status-success-bg);
+}
+.timeline-box-title {
+  font-weight: 700;
+  color: var(--text-main);
+  margin-bottom: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ref-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.note-box {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--divider);
+}
+.note-input-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.text-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-input);
+  color: var(--text-main);
+  font-size: 12.5px;
+}
+.text-input::placeholder { color: var(--text-muted); }
+
+/* ==========================================================================
+   nb-layout Native Floating Agent Window & Capsule + Floating Ref Card
+   ========================================================================== */
+.agent-capsule {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 44px;
+  padding: 0 14px 0 8px;
+  border-radius: 999px;
+  background: var(--ink-pill-bg);
+  color: var(--ink-pill-text);
+  box-shadow: var(--elevation-float);
+  transition: transform 140ms ease, background 140ms ease;
+}
+.agent-capsule:hover {
+  transform: translateY(-2px);
+  background: var(--ink-pill-hover);
+}
+.agent-capsule.ide-lift {
+  bottom: 40px;
+  right: 16px;
+}
+.agent-capsule.hidden { display: none; }
+.capsule-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0a84ff, #5e5ce6);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+}
+.capsule-text {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.15;
+}
+.capsule-name { font-size: 13px; font-weight: 700; }
+.capsule-sub { font-size: 10.5px; opacity: 0.72; }
+.capsule-kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.14);
+}
+.capsule-badge {
+  position: absolute;
+  top: -4px;
+  right: -2px;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--status-danger);
+  color: #fffcf5;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--bg-main);
+}
+
+.nb-float-agent {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 376px;
+  height: 500px;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 68px);
+  z-index: 70;
+  background: var(--glass-bg);
+  backdrop-filter: blur(10px) saturate(140%);
+  -webkit-backdrop-filter: blur(10px) saturate(140%);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--elevation-float);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.nb-float-agent.hidden { display: none; }
+.nb-float-agent.docked {
+  top: 52px !important;
+  right: 8px !important;
+  bottom: 8px !important;
+  left: auto !important;
+  height: auto !important;
+  width: 360px;
+  border-radius: 12px;
+}
+
+.float-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--divider);
+  background: color-mix(in srgb, var(--bg-sidebar) 86%, transparent);
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+.float-titlebar:active { cursor: grabbing; }
+.float-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.nb-layout-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border: 1px solid var(--accent-border);
+  white-space: nowrap;
+}
+.float-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.float-footer {
+  padding: 8px 10px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  gap: 6px;
+  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  flex-shrink: 0;
+}
+
+.nb-float-ref {
+  position: fixed;
+  left: 276px;
+  top: 72px;
+  width: 316px;
+  max-width: calc(100vw - 24px);
+  max-height: 420px;
+  z-index: 65;
+  background: var(--glass-bg);
+  backdrop-filter: blur(8px) saturate(135%);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  box-shadow: var(--elevation-float);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.nb-float-ref.hidden { display: none; }
+
+/* Diff & A/B Cards */
+.action-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 11px;
+}
+.action-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.action-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.diff-block {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  margin: 6px 0 8px 0;
+}
+.diff-line {
+  display: flex;
+  gap: 6px;
+  padding: 4px 8px;
+  line-height: 1.45;
+}
+.diff-del { background: var(--diff-del-bg); color: var(--diff-del-text); }
+.diff-add { background: var(--diff-add-bg); color: var(--diff-add-text); }
+
+.ab-tabs {
+  display: flex;
+  gap: 5px;
+  margin: 6px 0;
+}
+.ab-tab {
+  flex: 1;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+.ab-tab.active {
+  background: var(--accent-bg);
+  border-color: var(--accent-border);
+  color: var(--accent-text);
+}
+.ab-preview {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  line-height: 1.7;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  margin-bottom: 8px;
+}
+
+.chat-msg {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.chat-msg.bot {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+.chat-msg.user {
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-border);
+  color: var(--text-main);
+  margin-left: 24px;
+}
+.chat-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 3px;
+  display: flex;
+  justify-content: space-between;
+}
+
+/* ==========================================================================
+   Scene 2 (Canon), Scene 3 (Plot), Scene 4 (Agent), Scene 5 (RP), Custom Scene
+   ========================================================================== */
+.grid-2col {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+  min-width: 0;
+}
+.grid-3col {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+  min-width: 0;
+}
+.side-260 { width: 256px; flex: 0 0 256px; }
+.side-300 { width: 300px; flex: 0 0 300px; }
+.main-flex { flex: 1 1 auto; min-width: 0; }
+
+.list-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+.list-item:hover { background: var(--bg-hover); color: var(--text-main); }
+.list-item.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(59, 52, 43, 0.10);
+}
+
+.avatar-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #fff;
+  flex-shrink: 0;
+}
+.av-xingli { background: linear-gradient(135deg, #076ce1, #5e5ce6); }
+.av-moheng { background: linear-gradient(135deg, #8e5610, #c0342a); }
+.av-plotter { background: linear-gradient(135deg, #0c6e90, #237332); }
+.av-editor { background: linear-gradient(135deg, #57534b, #1f1c17); }
+.av-linshen { background: linear-gradient(135deg, #0c6e90, #076ce1); }
+.av-zhouhan { background: linear-gradient(135deg, #6846a8, #3d2c68); }
+
+/* Plot SVG & Matrix */
+.plot-layout {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+  min-height: 0;
+}
+.plot-top-card {
+  flex: 0 0 auto;
+  padding: 12px 14px;
+}
+.plot-bottom-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+}
+.plot-svg-box {
+  width: 100%;
+  overflow-x: auto;
+  padding: 6px 0;
+}
+.plot-node { cursor: pointer; }
+.plot-node rect { transition: stroke-width 120ms ease, filter 120ms ease; }
+.plot-node:hover rect { filter: brightness(0.97); }
+
+.matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.matrix-table th, .matrix-table td {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--divider);
+  text-align: center;
+}
+.matrix-table th:first-child, .matrix-table td:first-child {
+  text-align: left;
+  font-weight: 600;
+}
+.cell-btn {
+  padding: 3px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.st-yes { background: var(--status-success-bg); color: var(--status-success); }
+.st-partial { background: var(--status-warning-bg); color: var(--status-warning); }
+.st-no { background: var(--bg-hover); color: var(--text-muted); }
+.st-secret { background: var(--rp-bg); color: var(--rp-accent); }
+
+/* Subagent Collapsible Card */
+.subagent-card {
+  background: var(--bg-subtle);
+  border: 1px dashed var(--border-strong);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.subagent-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.subagent-head:hover { background: var(--bg-hover); color: var(--text-main); }
+.subagent-body {
+  padding: 8px 10px 10px 10px;
+  border-top: 1px solid var(--divider);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.subagent-trace {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--accent-text);
+  overflow-x: auto;
+}
+
+/* Toggle Switch */
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.switch-row:last-child { border-bottom: none; }
+.switch-pill {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  position: relative;
+  flex-shrink: 0;
+  transition: background 140ms ease;
+}
+.switch-pill::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fffcf5;
+  transition: transform 140ms ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.switch-pill.on { background: var(--accent-main); }
+.switch-pill.on::after { transform: translateX(16px); }
+
+/* RP Theater */
+.rp-turn {
+  padding: 10px 12px;
+  border-radius: 10px;
+  margin-bottom: 9px;
+  font-size: 14px;
+  line-height: 1.72;
+}
+.rp-turn.narration {
+  background: var(--bg-subtle);
+  border-left: 3px solid var(--rp-accent);
+  font-family: var(--font-serif);
+  color: var(--text-secondary);
+}
+.rp-turn.action {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+.rp-turn.dialogue {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  font-family: var(--font-serif);
+  color: var(--text-main);
+}
+.meter-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.meter-fill { height: 100%; border-radius: 999px; }
+
+/* ==========================================================================
+   IDE Full Mode
+   ========================================================================== */
+.ide-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  gap: 5px;
+  min-width: 0;
+}
+.ide-main-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 5px;
+}
+.ide-activity {
+  width: 44px;
+  flex: 0 0 44px;
+  background: var(--ide-activity-bg);
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 0;
+  gap: 6px;
+}
+.ide-act-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.ide-act-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.ide-act-btn.active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  box-shadow: inset 2px 0 0 var(--accent-main);
+}
+.ide-left { width: 224px; flex: 0 0 224px; }
+.ide-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.ide-editor-card {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.ide-tabs-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--ide-tab-bg);
+  border-bottom: 1px solid var(--divider);
+  overflow-x: auto;
+}
+.ide-tabs-list {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.ide-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.ide-tab:hover { background: var(--bg-hover); color: var(--text-main); }
+.ide-tab.active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  font-weight: 700;
+  box-shadow: 0 1px 2px rgba(59, 52, 43, 0.10);
+}
+.ide-bottom {
+  height: 164px;
+  flex: 0 0 164px;
+}
+.ide-right {
+  width: 288px;
+  flex: 0 0 288px;
+}
+.ide-statusbar {
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 8px;
+  background: var(--ide-status-bg);
+  border: 1px solid var(--border-color);
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+/* Custom Scene Grid */
+.custom-scene-wrap {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  gap: 6px;
+  min-width: 0;
+}
+.custom-scene-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.custom-scene-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 6px;
+  overflow: hidden;
+}
+.custom-scene-bottom {
+  height: 146px;
+  flex: 0 0 146px;
+}
+
+/* ==========================================================================
+   Modals (Scene Manager + Save IDE Layout as Scene)
+   ========================================================================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: var(--overlay-bg);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-backdrop.hidden { display: none; }
+.modal-card {
+  width: 780px;
+  max-width: 100%;
+  max-height: calc(100vh - 36px);
+  background: var(--glass-bg);
+  backdrop-filter: blur(10px) saturate(135%);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  box-shadow: var(--elevation-dialog);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal-card.compact { width: 460px; }
+.modal-head {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+.modal-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.modal-foot {
+  padding: 12px 18px;
+  border-top: 1px solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.subset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(218px, 1fr));
+  gap: 8px;
+}
+.subset-card {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.subset-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+}
+.subset-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.subset-tag {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.builder-box {
+  background: var(--bg-panel);
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  padding: 14px;
+}
+.view-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.view-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  cursor: pointer;
+  user-select: none;
+}
+.view-check-item:has(input:checked) {
+  border-color: var(--accent-main);
+  background: var(--accent-bg);
+}
+.view-check-item input { margin-top: 2px; accent-color: var(--accent-main); }
+
+/* Toast */
+.toast-stack {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+.toast {
+  background: var(--ink-pill-bg);
+  color: var(--ink-pill-text);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--elevation-popover);
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   Responsive Breakpoints (1140px Embedded + 390px Mobile)
+   ========================================================================== */
+.mobile-only { display: none; }
+
+@media (max-width: 1220px) {
+  .wide-only { display: none; }
+  .catalog-pane { width: 218px; flex: 0 0 218px; }
+  .inspector-pane { width: 304px; flex: 0 0 304px; }
+  .side-260 { width: 224px; flex: 0 0 224px; }
+  .side-300 { width: 268px; flex: 0 0 268px; }
+  .ide-left { width: 196px; flex: 0 0 196px; }
+  .ide-right { width: 256px; flex: 0 0 256px; }
+  .paper-scroll { padding: 24px 20px 88px 20px; }
+  .nb-float-agent { width: 356px; height: 472px; }
+}
+
+@media (max-width: 760px) {
+  .mobile-only { display: inline-flex; }
+  .desktop-only { display: none !important; }
+  .topbar {
+    height: auto;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .topbar-left { display: contents; }
+  .brand-mark { order: 1; }
+  .topbar-right { order: 2; margin-left: auto; }
+  .brand-sub { display: none; }
+  .scene-nav-wrap {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .scene-tab { padding: 0 8px; font-size: 12.5px; }
+  .paper-hint-strip {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .workspace-stage { padding: 0 6px 6px 6px; }
+
+  .writing-layout, .grid-2col, .grid-3col, .plot-bottom-row, .ide-main-row, .custom-scene-grid {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .catalog-pane, .inspector-pane, .side-260, .side-300, .ide-left, .ide-right {
+    width: 100%;
+    flex: 0 0 auto;
+  }
+  .catalog-pane:not(.mobile-open) { display: none; }
+  .inspector-pane:not(.collapsed) {
+    position: fixed;
+    inset: 92px 8px 8px 8px;
+    width: auto;
+    z-index: 55;
+    box-shadow: var(--elevation-dialog);
+  }
+  .paper-scroll { padding: 16px 14px 86px 14px; }
+  .paper-h1 { font-size: 21px; }
+  .paper-prose { font-size: 16px; }
+  .paper-toolbar { flex-wrap: wrap; padding: 7px 10px; }
+  .split-draft-pane { display: none; }
+  .ide-activity {
+    width: 100%;
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: space-around;
+    padding: 4px 8px;
+  }
+  .ide-bottom { height: 150px; }
+  .nb-float-agent {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: 10px !important;
+    top: auto !important;
+    width: auto;
+    height: 70vh;
+  }
+  .nb-float-ref {
+    left: 10px !important;
+    right: 10px !important;
+    top: 96px !important;
+    width: auto;
+  }
+  .agent-capsule { right: 12px; bottom: 12px; height: 40px; }
+  .capsule-kbd { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell" id="app">
+  <!-- 顶栏 -->
+  <header class="topbar" id="topbar"></header>
+
+  <!-- 主工作区 -->
+  <main class="workspace-stage" id="stage"></main>
+
+  <!-- nb-layout 浮动 Agent 胶囊 -->
+  <button class="agent-capsule" id="agentCapsule" type="button" aria-label="打开星璃浮动助手"></button>
+
+  <!-- nb-layout 原生浮动 Agent 窗 -->
+  <section class="nb-float-agent hidden" id="floatAgent" aria-label="星璃浮动助手"></section>
+
+  <!-- nb-layout 拆出的浮动参考卡 -->
+  <section class="nb-float-ref hidden" id="floatRefCard" aria-label="浮动写作参考卡"></section>
+
+  <!-- 场景子集管理 & 新建自定义场景浮层 -->
+  <div class="modal-backdrop hidden" id="sceneModal" role="dialog" aria-modal="true"></div>
+
+  <!-- IDE 另存为场景浮层 -->
+  <div class="modal-backdrop hidden" id="saveIdeModal" role="dialog" aria-modal="true"></div>
+
+  <!-- 轻提示 -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+</div>
+
+<script>
+(() => {
+  /* ==========================================================================
+     1. 核心视图元模型：每个「场景」都是「IDE 全功能模式」的一个声明式视图子集
+     ========================================================================== */
+  const IDE_VIEWS = [
+    { id: "catalog",      name: "作品目录",       short: "目录树",     desc: "R2-A 卷章树、字数与今日手搓进度" },
+    { id: "editor",       name: "正文编辑",       short: "手搓纸面",   desc: "象牙纸面长篇编辑器与实体高亮" },
+    { id: "inspector",    name: "写作参考栏",     short: "参考检查器", desc: "按需设定 / 伏笔与纲 / 审校对照" },
+    { id: "canon",        name: "设定库",         short: "Canon 设定", desc: "人物 / 地点 / 器物档案与 RP 开关" },
+    { id: "plot",         name: "剧情图",         short: "因果与伏笔", desc: "SVG 因果网、伏笔账本与信息差矩阵" },
+    { id: "bot-float",    name: "Bot 浮动窗",     short: "浮动助手",   desc: "nb-layout 原生可拖拽星璃浮动窗" },
+    { id: "bottom-tasks", name: "底部任务",       short: "任务与诊断", desc: "后台增量扫描、一致性告警与日志" }
+  ];
+
+  const PRESET_SCENES = [
+    {
+      id: "writing",
+      name: "写作",
+      preset: true,
+      desc: "纯手搓专业作者默认景：左目录 + 居中纸面 + 按需右侧参考栏 + 浮动 Bot",
+      views: ["catalog", "editor", "inspector", "bot-float"]
+    },
+    {
+      id: "canon",
+      name: "设定",
+      preset: true,
+      desc: "世界观 Canon 维护与人物 RP 角色 Bot 启用",
+      views: ["canon", "inspector"]
+    },
+    {
+      id: "plot",
+      name: "编排",
+      preset: true,
+      desc: "全书因果张力网、跨卷伏笔账本与角色信息差矩阵",
+      views: ["plot", "inspector"]
+    },
+    {
+      id: "agent",
+      name: "Agent",
+      preset: true,
+      desc: "去 Session 化的 Bot 团队、协作群聊、多话题、无记忆子代理与做梦记忆",
+      views: ["bot-float", "bottom-tasks"]
+    },
+    {
+      id: "rp",
+      name: "扮演",
+      badgeText: "RP",
+      preset: true,
+      desc: "未来世界模拟剧场预览：有限记忆 NPC、分支试演与草稿回写",
+      views: ["canon", "bot-float"]
+    }
+  ];
+
+  /* ==========================================================================
+     2. 作品与状态数据（全场景单一真相源，实时联动）
+     ========================================================================== */
+  const state = {
+    theme: "light",
+    mode: "scene",            // "scene" | "ide"
+    activeScene: "writing",   // preset id or custom scene id
+    customScenes: [],         // { id, name, desc, views: string[], fromIde?: boolean }
+
+    // 写作景状态（默认纯手搓：左目录开、右参考栏默认收起、浮动 Bot 默认收起成胶囊）
+    activeChapterId: "ch14",
+    catalogOpen: true,
+    mobileCatalogOpen: false,
+    inspectorOpen: false,
+    inspectorTab: "canon",    // "canon" | "plot" | "review"
+    inspectorEntityId: "linshen",
+    inspectorForeshadowId: "f1",
+    activeInlineRef: null,
+    highlightsOn: true,
+    splitDraftOpen: false,
+    todayWords: 2140,
+    dailyTarget: 3000,
+
+    // 拆出的浮动参考卡
+    floatRef: { open: false, kind: "canon", id: "linshen", x: null, y: null },
+
+    // nb-layout 浮动 Agent 窗状态
+    floatAgent: {
+      open: false,
+      docked: false,
+      botId: "xingli",
+      x: null,
+      y: null
+    },
+
+    // 核心联动业务状态
+    xingliApproved: false,
+    conflictFixed: false,
+    selectedAb: "A",
+    rewriteApplied: null,
+    insertedDetails: {},      // entityId -> boolean
+
+    // 作者批注（写作参考栏就地记录，同步显示在正文下方与设定景）
+    authorNotes: [
+      { id: "an1", targetType: "canon", targetId: "linshen", label: "林深", time: "21:06", text: "上塔前不要让他主动喊周寒的名字，克制住情绪。" }
+    ],
+
+    // 设定景状态
+    canonFilter: "all",
+    canonQuery: "",
+    activeCanonId: "linshen",
+
+    // 编排景状态
+    activePlotNode: "n4",
+
+    // Agent 景状态
+    agentViewKind: "bot",     // "bot" | "group"
+    activeBotId: "xingli",
+    activeGroupId: "grp-ch14",
+
+    // 扮演 RP 景状态
+    rpPov: "author",
+    rpInputMode: "dialogue",
+    rpBranchId: "br-main",
+    rpSyncedDraftNote: false,
+    rpExtractedLine: false,
+
+    // IDE 全功能模式状态
+    ideActivity: "explorer",
+    ideLeftOpen: true,
+    ideRightOpen: true,
+    ideBottomOpen: true,
+    ideSplitSecond: false,
+    ideOpenTabs: ["ch14", "canon-linshen", "plot-causal"],
+    ideActiveTab: "ch14",
+    ideBottomTab: "problems", // "tasks" | "problems" | "logs"
+    ideRightTab: "inspector", // "inspector" | "chat" | "props"
+
+    // 章节数据
+    chapters: [
+      {
+        id: "ch01", vol: "第一卷 · 冻土来信", num: "第 1 章", title: "七号站的蓄电池", words: 3120, status: "done",
+        kicker: "第一卷 · 冻土来信 · 1998 年初冬",
+        outline: ["交待海拔 3800m 封山环境", "周寒立下十二组铅酸蓄电池铁律", "林深第一次接手夜班观测"],
+        paragraphs: [
+          "七号气象站建在海拔三千八百米的背风坡上，山下的电网在十公里外的垭口就断了。每年十月封山前，补给车会拉上来十二组铅酸蓄电池，足够支撑风速仪和短波台熬过整季暴雪。",
+          "周寒把蓄电池室的铜锁扣好，叮嘱刚上山的林深：“夜里听见走廊有电流声就得去查，这里没有市电，只有蓄电池在喘气。”"
+        ]
+      },
+      {
+        id: "ch03", vol: "第一卷 · 冻土来信", num: "第 3 章", title: "失踪的观测日志", words: 3410, status: "done",
+        kicker: "第一卷 · 冻土来信 · 核心伏笔章",
+        outline: ["风向标冻死，资料柜出现异常", "深蓝色观测日志失踪只剩麻绳", "4170 kHz 电报机指示灯微闪"],
+        paragraphs: [
+          "十二月十七日清晨，风向标冻死在西北角。林深推开资料柜时，发现夹在气压记录纸之间的那本深蓝色观测日志不见了，只剩半截被扯断的装订麻绳。",
+          "窗外雪线又往下压了二百米，桌角那台 4170 kHz 电报机的指示灯在暗处闪了一下，像是有人刚刚调过微调旋钮。"
+        ]
+      },
+      {
+        id: "ch13", vol: "第二卷 · 白霜信号", num: "第 13 章", title: "断电的观测室", words: 3560, status: "done",
+        kicker: "第二卷 · 白霜信号 · 前情衔接",
+        outline: ["暴雪吞没南侧垭口，电压滑入红区", "决定黎明前独自上塔清冰"],
+        paragraphs: [
+          "风雪在傍晚六点半彻底吞没了南侧垭口。观测室的电压表指针抖了两下，顺着刻度滑回红区，墙角的应急钨丝灯勉强吐出一圈昏黄的光晕。",
+          "林深把厚棉手套夹在腋下，俯身检查电台底部的接线柱。“明天黎明前必须上塔顶清冰。”他对着空荡荡的房间说了一句，声音很快被铁皮的震颤吞没。"
+        ]
+      },
+      {
+        id: "ch14", vol: "第二卷 · 白霜信号", num: "第 14 章", title: "信号塔上的白霜", words: 3840, status: "active",
+        kicker: "第二卷 · 白霜信号 · 当前手搓章 · 2001 年寒冬",
+        special: true,
+        outline: [
+          "凌晨三点半离室，走廊供电描写（墨衡冲突点）",
+          "独自攀爬 18 米冰封信号塔，克制收束思绪",
+          "触碰天线底座发现微弱余温，直指 4170 kHz 近期发报"
+        ],
+        paragraphs: [
+          "凌晨三点半，北风把雪粒拍在七号气象站的双层木窗上，发出细碎的砂纸摩擦声。林深拉上防风外套的拉链，提着除冰锤推开了观测室的铁门。",
+          "走廊里的市电日光灯管发出低沉的嗡鸣，照得墙皮上的霜花发蓝。他抬头看了一眼表盘，电压比昨夜又低了两格，却还是把备用电筒塞进了内袋。",
+          "十八米高的信号塔矗立在雪坡尽头，铁梯每一级都包着一层硬冰。三年前周寒失联前夜也是这样的风雪，连同那本失踪的观测日志一起，被大雪彻底埋在了封山季里。",
+          "他停在铁梯倒数第三阶，心里忽然涌起一阵说不清的紧张和怀念。三年前站里发生过的那些事情一瞬间全浮上心头，让他一时不敢伸手去碰头顶那根结满白霜的天线。",
+          "指节刚擦过天线底座的铝壳，林深动作顿住了——在零下二十四度的夜风里，金属接缝处竟残留着一丝极微弱的温热，像是不久前才有人用站里那台 4170 kHz 电报机拍发过长码。"
+        ]
+      },
+      {
+        id: "ch15", vol: "第二卷 · 白霜信号", num: "第 15 章", title: "无名电报（草稿）", words: 1290, status: "draft",
+        kicker: "第二卷 · 白霜信号 · 伏笔回收草稿",
+        outline: ["4170 kHz 频段传来三短一长呼号", "回收第 3 章失踪观测日志扉页暗号"],
+        paragraphs: [
+          "凌晨四点零七分，静默了三年的 4170 kHz 频段突然传来三短一长的呼号。林深的手指悬在电键上方，半晌没有落下。",
+          "那串暗号并不在现行气象编码表里——它只出现过一次，就写在三年前失踪的观测日志扉页背面，字迹被铅笔用力描过两遍。",
+          "【草稿待补】林深比对完频率漂移曲线后，意识到信号发射源不在山下调度室，而就在雪线以北不到六公里的背风坳。"
+        ]
+      },
+      {
+        id: "ch16", vol: "第三卷 · 雪线以北", num: "第 16 章", title: "越过北坡（大纲）", words: 620, status: "draft",
+        kicker: "第三卷 · 雪线以北 · 卷首大纲",
+        outline: ["携复原电报机离开七号气象站", "沿旧电报经纬度寻找废弃中继站"],
+        paragraphs: [
+          "【大纲要点】雪霁后林深携带复原的 4170 kHz 电报机离开七号气象站，顺着旧电报里的经纬度走向雪线以北的废弃中继站。"
+        ]
+      }
+    ],
+
+    abOptions: {
+      A: "他停在铁梯倒数第三阶，没有急着去碰天线底座。白霜覆在护栏上，厚得像一层尚未落款的信纸；他只呼出一口白气，听见风从塔身铆钉的缝隙里穿过去，发出极细的一声叹息。",
+      B: "铁梯在靴底发出刺耳的金属呻吟，寒意顺着帆布手套的缝隙直往指节里钻。林深扣紧结满白霜的护栏，胸口悬了三年的沉闷，在靠近天线底座的那一刻骤然收紧。"
+    },
+    conflictFixedPara: "走廊里的十二组蓄电池应急灯发出微弱的电流声，昏黄的光漫过墙皮上的霜花。他抬头看了一眼表盘，电压比昨夜又低了两格，便把备用电筒塞进了内袋。",
+
+    canonEntries: [
+      {
+        id: "linshen",
+        name: "林深",
+        category: "character",
+        categoryLabel: "人物",
+        role: "主角 · 高原气象观测员",
+        rpReady: true,
+        rpCutoff: "第 14 章",
+        insertSnippet: "他右手拇指习惯性地摩挲了一下除冰锤磨平的木柄——这是他在海拔三千八百米独自值守三年养成的定神小动作。",
+        summary: "沉默寡言的高原气象观测员，31 岁，习惯用克制短句回应他人。对仪表的细微温差和电流声极其敏感，三年来独自守在七号气象站等待老站长周寒的下落。",
+        attrs: [
+          { k: "年龄 / 身份", v: "31 岁 · 七号站值守观测员" },
+          { k: "说话风格", v: "短句克制，回避显性情绪词" },
+          { k: "核心执念", v: "查明 1998 冬观测日志失踪真相" },
+          { k: "知识边界", v: "知晓 4170 kHz 暗号，不知北坡中继站坐标" }
+        ],
+        links: ["ch01", "ch03", "ch13", "ch14", "ch15"]
+      },
+      {
+        id: "zhouhan",
+        name: "周寒",
+        category: "character",
+        categoryLabel: "人物",
+        role: "前任站长 · 失联关键人",
+        rpReady: true,
+        rpCutoff: "1998.12 失联节点",
+        insertSnippet: "风雪里仿佛还留着周寒当年拧紧铜锁时的那句告诫：在雪线以上，任何异常的余温都比暴雪更值得警惕。",
+        summary: "七号气象站老站长，精通老式短波电台改装。1998 年底特大暴雪后离站失联，在深蓝色观测日志扉页背面留下了未登记的 4170 kHz 私有呼号。",
+        attrs: [
+          { k: "当前状态", v: "失联三年（暗中仍在雪线附近活动）" },
+          { k: "核心秘密", v: "掌握雪线以北废弃中继站坐标" },
+          { k: "对林深态度", v: "保护与戒备并存，不愿过早卷入危险" }
+        ],
+        links: ["ch01", "ch03", "ch14", "ch15"]
+      },
+      {
+        id: "station7",
+        name: "七号气象站",
+        category: "place",
+        categoryLabel: "地点",
+        role: "核心舞台 · 海拔 3800m",
+        insertSnippet: "这座孤立在海拔三千八百米背风坡上的混凝土观测站，每逢十月封山便彻底脱离山下电网，只凭十二组铅酸蓄电池维系微弱呼吸。",
+        summary: "建在雪线南缘背风坡的孤立气象观测站，每年十月封山六个月。第一卷硬设定铁律：无市电接入，全站仪表与应急灯依赖十二组铅酸蓄电池维持。",
+        attrs: [
+          { k: "供电铁律", v: "无市电，纯十二组铅酸蓄电池" },
+          { k: "建筑结构", v: "主观测室 / 蓄电池室 / 18m 信号塔" },
+          { k: "冬季气候", v: "常年 -20℃ 至 -28℃，常伴 8 级暴雪" }
+        ],
+        links: ["ch01", "ch13", "ch14"]
+      },
+      {
+        id: "radio",
+        name: "4170 kHz 电报机",
+        category: "artifact",
+        categoryLabel: "器物",
+        role: "核心道具 · 短波电报机",
+        insertSnippet: "这台老式短波电报机锁定在 4170 kHz 频段，在严寒中每次发报前需预热四十秒，停机后铝壳底座会保留十五分钟可察觉的余温。",
+        summary: "周寒亲手校准过的老式短波电报机，工作频率锁定 4170 kHz。严寒下预热需 40 秒，发报后天线底座铝壳会保留约 15 分钟的微弱余温。",
+        attrs: [
+          { k: "工作频段", v: "4170 kHz（三短一长私有呼号）" },
+          { k: "物理特性", v: "发报后天线底座留余温 ~15 分钟" },
+          { k: "归属流转", v: "周寒改装 → 留置七号站观测室" }
+        ],
+        links: ["ch03", "ch14", "ch15"]
+      }
+    ],
+
+    foreshadows: [
+      {
+        id: "f1",
+        name: "失踪的观测日志",
+        plant: "第 3 章",
+        payoff: "第 15 章（距回收 1 章）",
+        status: "紧迫回收",
+        done: false,
+        badge: "pill-warn",
+        chId: "ch03",
+        detail: "第 3 章资料柜里失踪的深蓝色观测日志，只剩半截装订麻绳；其扉页背面写着周寒手描的 4170 kHz 三短一长呼号，将在第 15 章无名电报处首次回收。"
+      },
+      {
+        id: "f2",
+        name: "天线底座 15 分钟余温",
+        plant: "第 14 章",
+        payoff: "第 14–15 章即刻呼应",
+        status: "当前埋设",
+        done: false,
+        badge: "pill-accent",
+        chId: "ch14",
+        detail: "零下 24℃ 下铝壳底座仍有微弱余温，成为证明 15 分钟内有人借用 4170 kHz 发报的物理铁证。"
+      },
+      {
+        id: "f3",
+        name: "七号站纯蓄电池供电铁律",
+        plant: "第 1 章",
+        payoff: "贯穿全书（联动墨衡审校）",
+        status: "世界铁律",
+        done: true,
+        badge: "pill-success",
+        chId: "ch01",
+        detail: "卷一明确无市电，仅靠十二组铅酸蓄电池供电；用于约束第 14 章走廊照明描写与后续断电危机。"
+      },
+      {
+        id: "f4",
+        name: "雪线以北废弃中继站坐标",
+        plant: "第 15 章草稿",
+        payoff: "第三卷第 16 章启程",
+        status: "长线伏笔",
+        done: false,
+        badge: "pill-muted",
+        chId: "ch16",
+        detail: "周寒守了三年的秘密坐标，第二卷只给余温与频率侧证，避免提前泄底。"
+      }
+    ],
+
+    plotNodes: [
+      { id: "n1", chId: "ch01", x: 64,  y: 74, label: "Ch.1 蓄电池铁律", tension: 32, desc: "立下七号站无市电、靠十二组蓄电池供电的硬设定，奠定孤立环境基调。" },
+      { id: "n2", chId: "ch03", x: 224, y: 48, label: "Ch.3 日志失踪", tension: 58, desc: "深蓝色观测日志连同扉页 4170 kHz 呼号消失，周寒随即失联。" },
+      { id: "n3", chId: "ch13", x: 394, y: 88, label: "Ch.13 断电观测室", tension: 68, desc: "暴雪封山、电压跌入红区，迫使林深在黎明前独自攀塔清冰。" },
+      { id: "n4", chId: "ch14", x: 564, y: 42, label: "Ch.14 塔顶余温", tension: 86, desc: "当前手搓章：-24℃ 天线底座残留温热，证明刚有人借站发过短波。" },
+      { id: "n5", chId: "ch15", x: 734, y: 72, label: "Ch.15 无名电报", tension: 94, desc: "回收第 3 章暗码，4170 kHz 响起三短一长呼号。" },
+      { id: "n6", chId: "ch16", x: 894, y: 40, label: "Ch.16 越过北坡", tension: 80, desc: "第三卷启程：携短波电报机离开七号站，走向废弃中继站。" }
+    ],
+
+    infoSecrets: ["观测日志去向", "4170 kHz 暗号", "塔顶天线余温", "北坡中继站坐标"],
+    infoMatrix: [
+      { actor: "林深（主角）", states: ["no", "partial", "yes", "no"] },
+      { actor: "周寒（前站长）", states: ["yes", "yes", "yes", "secret"] },
+      { actor: "读者视角", states: ["partial", "partial", "yes", "no"] },
+      { actor: "山下调度室", states: ["no", "no", "no", "no"] }
+    ],
+
+    bots: [
+      {
+        id: "xingli",
+        name: "星璃",
+        avatar: "星",
+        av: "av-xingli",
+        role: "总编伴写 · 节奏与设定统筹",
+        status: "在线 · 随时伴写",
+        policy: "ask-canon",
+        persona: "专注长篇叙事节奏、人物克制感与 Canon 设定一致性；纯手搓时默认退居右下角胶囊不抢戏，涉及写库或改稿时给出可审批 Diff 与 A/B 备选。",
+        memories: [
+          "林深说话偏克制短句，避免情绪直白宣泄",
+          "七号站冬季无市电，供电以卷一十二组铅酸蓄电池为准",
+          "雪夜环境偏好听觉与触觉留白，少用形容词堆砌"
+        ],
+        schedules: [
+          { id: "dream-mem", name: "每晚 02:00 做梦记忆整理", sub: "归并当日零散灵感，提炼长期写作记忆", enabled: true },
+          { id: "daily-foreshadow", name: "每日 22:00 伏笔回收汇总", sub: "扫描未回收伏笔并推送待办收件箱", enabled: true }
+        ],
+        channels: [
+          { id: "qq", name: "QQ", linked: false },
+          { id: "tg", name: "Telegram", linked: true },
+          { id: "dc", name: "Discord", linked: false }
+        ],
+        activeTopicId: "t-main",
+        topics: [
+          {
+            id: "t-main",
+            title: "主对话",
+            messages: [
+              { from: "bot", time: "21:14", text: "第 14 章塔顶攀爬的质感非常克制。我派后台无记忆子代理核了一遍前两卷时间线：林深 1998 年冬的驻站记录尚未回写进 Canon；另外第 4 段备好了 A/B 两个去直白情绪的改写方案。" },
+              {
+                from: "subagent",
+                id: "sa-1",
+                open: false,
+                title: "后台子代理 · 全卷时间线交叉检索（无记忆一次性任务）",
+                meta: "耗时 2.1s · 命中 4 处 · 已销毁",
+                summary: "比对第 1、3、13、14 章与 Canon 人物档案，确认林深 1998 冬在站记录存在 1 处空白。",
+                trace: "read(ch01, ch03, ch14) -> diff(canon.linshen.timeline) -> propose(patch#1998-winter) -> exit(stateless)"
+              },
+              { from: "card", cardType: "approval-diff" },
+              { from: "card", cardType: "ab-rewrite" }
+            ]
+          },
+          {
+            id: "t-psych",
+            title: "第 14 章心理打磨",
+            messages: [
+              { from: "user", time: "20:42", text: "第 14 章爬铁梯那段，林深想念周寒，但不想写得太直白。" },
+              { from: "bot", time: "20:43", text: "结合你的克制留白偏好，建议把情绪转译到白霜护栏和铆钉风声里。你可以在主对话或写作景浮动窗里直接试换方案 A。" }
+            ]
+          }
+        ]
+      },
+      {
+        id: "moheng",
+        name: "考据官·墨衡",
+        avatar: "墨",
+        av: "av-moheng",
+        role: "设定与物理考据核查",
+        status: "增量扫描完成 · 1 冲突",
+        policy: "ask-always",
+        persona: "严苛核对全书时间线、地理海拔、气象站物理设备与前卷硬设定，任何冲突直连写作参考栏「审校」页签。",
+        memories: [
+          "七号气象站海拔 3800m，冬季无市电，仅靠十二组铅酸蓄电池供电",
+          "短波电报机工作频段锁定 4170 kHz，严寒下预热需 40 秒"
+        ],
+        schedules: [
+          { id: "m-dream", name: "每晚 02:00 做梦记忆整理", sub: "合并当日考据证据链与地理硬规则", enabled: true },
+          { id: "m-scan", name: "保存后增量一致性扫描", sub: "自动核对供电、海拔与时间跨度", enabled: true }
+        ],
+        channels: [
+          { id: "qq", name: "QQ", linked: false },
+          { id: "tg", name: "Telegram", linked: false },
+          { id: "dc", name: "Discord", linked: true }
+        ],
+        activeTopicId: "m-main",
+        topics: [
+          {
+            id: "m-main",
+            title: "主对话",
+            messages: [
+              { from: "bot", time: "21:18", text: "第 14 章第 2 段检出一处与第一卷供电铁律矛盾的「市电日光灯管」，已在正文画红色波浪线并同步到右侧参考栏「审校」页签。" },
+              {
+                from: "subagent",
+                id: "sa-m1",
+                open: false,
+                title: "后台子代理 · 供电关键词全书核验（无记忆）",
+                meta: "耗时 1.6s · 检出 1 处硬冲突",
+                summary: "第 1 章明确写死「这里没有市电，只有蓄电池在喘气」，与第 14 章第 2 段直接冲突。",
+                trace: "grep(all_chapters, '市电|蓄电池') -> compare(canon.station7) -> flag(ch14.p2)"
+              },
+              { from: "card", cardType: "conflict-power" }
+            ]
+          }
+        ]
+      },
+      {
+        id: "plotter",
+        name: "剧情推演师",
+        avatar: "推",
+        av: "av-plotter",
+        role: "伏笔账本与信息差推演",
+        status: "在线 · 因果图已同步",
+        policy: "ask-canon",
+        persona: "追踪跨卷伏笔回收距离与角色信息差边界，避免过早泄底或伏笔断链。",
+        memories: [
+          "失踪的观测日志须在第 15 章 4170 kHz 电报处完成首次回收",
+          "周寒北坡中继站坐标保留至第三卷揭晓"
+        ],
+        schedules: [
+          { id: "p-dream", name: "每晚 02:00 做梦记忆整理", sub: "重算全书伏笔张力与信息差漂移", enabled: false }
+        ],
+        channels: [
+          { id: "qq", name: "QQ", linked: false },
+          { id: "tg", name: "Telegram", linked: false }
+        ],
+        activeTopicId: "p-main",
+        topics: [
+          {
+            id: "p-main",
+            title: "主对话",
+            messages: [
+              { from: "bot", time: "20:52", text: "「失踪的观测日志」因果链衔接紧实：第 3 章失踪 → 第 14 章塔顶 4170 kHz 余温 → 第 15 章无名电报。注意在信息差矩阵里，林深此时仍不知北坡坐标。" }
+            ]
+          }
+        ]
+      },
+      {
+        id: "editor",
+        name: "审校编辑",
+        avatar: "审",
+        av: "av-editor",
+        role: "句式呼吸与标点校对",
+        status: "待命",
+        policy: "auto",
+        persona: "从出版级文学编辑视角检查长短句节奏、重复主语与标点停顿。",
+        memories: [
+          "避免连续三段以「他」字开头",
+          "保留北方寒地气象站术语的冷峻质感"
+        ],
+        schedules: [
+          { id: "e-dream", name: "每晚 02:00 做梦记忆整理", sub: "归纳作者近期高频句式与风格偏好", enabled: false }
+        ],
+        channels: [
+          { id: "qq", name: "QQ", linked: false },
+          { id: "tg", name: "Telegram", linked: false }
+        ],
+        activeTopicId: "e-main",
+        topics: [
+          {
+            id: "e-main",
+            title: "主对话",
+            messages: [
+              { from: "bot", time: "19:40", text: "已扫完第 13–14 章句式呼吸感。待你定下第 4 段 A/B 方案后，可以一键做全章标点节奏精修。" }
+            ]
+          }
+        ]
+      }
+    ],
+
+    groups: [
+      {
+        id: "grp-ch14",
+        name: "第 14 章审稿圆桌",
+        members: ["xingli", "moheng", "editor"],
+        desc: "星璃 + 墨衡 + 审校编辑 · 联合把关第 14 章终稿",
+        messages: [
+          { botId: "moheng", time: "21:19", text: "先拦一处硬伤：第 2 段写了「市电日光灯管」，卷一封山后只有十二组蓄电池供电。建议一键修回。" },
+          { botId: "xingli", time: "21:20", text: "同意墨衡。把第 4 段收束成方案 A 后，从走廊微光到塔顶铝壳余温的冷暖反差会非常完整。" },
+          { botId: "editor", time: "21:21", text: "方案 A 句尾「极细的一声叹息」和第 5 段「动作顿住了」接得很顺，不抢发现余温的悬念。" }
+        ]
+      },
+      {
+        id: "grp-plot",
+        name: "伏笔推演室",
+        members: ["xingli", "plotter"],
+        desc: "星璃 + 剧情推演师 · 推演第二卷收官与第三卷过渡",
+        messages: [
+          { botId: "plotter", time: "20:55", text: "林深摸到 4170 kHz 铝壳余温说明发射者刚离开不到 15 分钟——周寒此时很可能还在雪坡南侧视野外。" },
+          { botId: "xingli", time: "20:57", text: "可以去「扮演 RP」景把林深和周寒拉到第 14 章节点试演一场，测测周寒藏坐标时的对话分寸。" }
+        ]
+      }
+    ],
+
+    rpNpcs: [
+      { id: "linshen", name: "林深", avatar: "林", av: "av-linshen", role: "观测员 · 记忆截止第 14 章", alert: 46, trust: 62, boundary: "不知周寒藏身北坡中继站，刚摸到 4170 kHz 天线余温" },
+      { id: "zhouhan", name: "周寒", avatar: "周", av: "av-zhouhan", role: "前站长 · 记忆截止 1998.12+", alert: 78, trust: 36, boundary: "隐瞒北坡坐标；除非信任 > 70% 否则绝口不提" }
+    ],
+    rpBranches: [
+      {
+        id: "br-main",
+        name: "主线 · 塔顶雪夜对峙",
+        meta: "第 14 章节点 · 4 轮对话",
+        turns: [
+          { kind: "narration", speaker: "场景旁白", time: "03:40", text: "零下二十四度的雪夜，十八米信号塔下风声如刃。林深刚顺着铁梯滑回雪坡，手里的防风手电骤然扫出一道站在蓄电池室屋檐下的瘦削身影。" },
+          { kind: "action", speaker: "林深", avatar: "林", av: "av-linshen", time: "03:41", text: "没有立刻抬高光束，只把电筒压低照向对方靴底还没化开的雪碴，右手仍扣着除冰锤木柄。" },
+          { kind: "dialogue", speaker: "林深", avatar: "林", av: "av-linshen", time: "03:41", text: "“天线底座还是温的。这三年，4170 kHz 只有你知道怎么调。”" },
+          { kind: "dialogue", speaker: "周寒", avatar: "周", av: "av-zhouhan", time: "03:42", text: "（从棉领后抬起眼，声音比雪风更哑）“你摸得太快了，林深。这趟雪停之前，别问那本观测日志去哪了——回屋拉下蓄电池总闸，假装今晚谁也没来过。”" }
+        ]
+      },
+      {
+        id: "br-alt",
+        name: "分支 B · 提前截获电报",
+        meta: "What-if 实验 · 2 轮对话",
+        turns: [
+          { kind: "narration", speaker: "场景旁白", time: "03:35", text: "假设林深提前十分钟戴上监听耳机，直接撞上了尚未拍发完毕的三短一长呼号。" },
+          { kind: "dialogue", speaker: "周寒", avatar: "周", av: "av-zhouhan", time: "03:36", text: "“……听见就别回码。山下调度室一直在扫 4170 kHz。”" }
+        ]
+      }
+    ],
+
+    floatChatLog: [
+      { from: "bot", botId: "xingli", time: "21:14", text: "我已静默退到浮动窗里，不占右侧参考栏。有 1 处林深时间线 Diff 待批、1 处第 4 段 A/B 改写可试换；随时敲 ⌘J 唤起我。" }
+    ]
+  };
+
+  /* ==========================================================================
+     3. 工具函数
+     ========================================================================== */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const esc = (s) => String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+  function showToast(msg) {
+    const stack = $("#toastStack");
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity 220ms ease";
+      setTimeout(() => el.remove(), 240);
+    }, 2400);
+  }
+
+  function getPendingCount() {
+    let n = 0;
+    if (!state.xingliApproved) n++;
+    if (!state.conflictFixed) n++;
+    return n;
+  }
+
+  function getAllScenes() {
+    return [...PRESET_SCENES, ...state.customScenes];
+  }
+
+  function getChapter(id) {
+    return state.chapters.find((c) => c.id === id) || state.chapters[3];
+  }
+
+  function getCanon(id) {
+    return state.canonEntries.find((c) => c.id === id) || state.canonEntries[0];
+  }
+
+  function getBot(id) {
+    return state.bots.find((b) => b.id === id) || state.bots[0];
+  }
+
+  function getViewMeta(id) {
+    return IDE_VIEWS.find((v) => v.id === id) || { id, name: id, short: id };
+  }
+
+  function applyTheme(t) {
+    state.theme = t === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", state.theme);
+  }
+
+  /* ==========================================================================
+     4. 正文高亮渲染器（自然嵌入 6 处克制可点实体/伏笔/冲突词）
+     ========================================================================== */
+  function annotateParagraph(text, chId, pIdx) {
+    let html = esc(text);
+    const rules = [
+      {
+        term: "市电日光灯管",
+        kind: "conflict",
+        refType: "review",
+        refId: "conflict-power",
+        title: "墨衡审校冲突：点击在参考栏查看并修正",
+        onlyWhen: () => chId === "ch14" && !state.conflictFixed
+      },
+      {
+        term: "失踪的观测日志",
+        kind: "foreshadow",
+        refType: "plot",
+        refId: "f1",
+        title: "伏笔线索：点击在参考栏定位「伏笔与纲」"
+      },
+      {
+        term: "4170 kHz 电报机",
+        kind: "world",
+        refType: "canon",
+        refId: "radio",
+        title: "器物设定：4170 kHz 短波电报机"
+      },
+      {
+        term: "七号气象站",
+        kind: "world",
+        refType: "canon",
+        refId: "station7",
+        title: "地点设定：七号气象站（海拔 3800m）"
+      },
+      {
+        term: "林深",
+        kind: "character",
+        refType: "canon",
+        refId: "linshen",
+        title: "人物设定：点击在参考栏查看「林深」"
+      },
+      {
+        term: "周寒",
+        kind: "character",
+        refType: "canon",
+        refId: "zhouhan",
+        title: "人物设定：点击在参考栏查看「周寒」"
+      }
+    ];
+
+    for (const r of rules) {
+      if (r.onlyWhen && !r.onlyWhen()) continue;
+      const isActive = state.activeInlineRef === `${r.refType}:${r.refId}`;
+      const cls = `ink-ref${isActive ? " active-ref" : ""}`;
+      const re = new RegExp(r.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g");
+      html = html.replace(
+        re,
+        `<span class="${cls}" tabindex="0" role="button" data-kind="${r.kind}" data-ref-type="${r.refType}" data-ref-id="${r.refId}" title="${esc(r.title)}">${r.term}</span>`
+      );
+    }
+    return html;
+  }
+
+  /* ==========================================================================
+     5. 顶栏渲染（5 景 + 动态自定义场景 + `+` 扩展位 + IDE 双模 + 存为场景）
+     ========================================================================== */
+  function renderTopbar() {
+    const pending = getPendingCount();
+    const scenes = getAllScenes();
+    const tabsHtml = scenes.map((s) => {
+      const isActive = state.mode === "scene" && state.activeScene === s.id;
+      const badge = s.id === "agent" && pending > 0
+        ? `<span class="tab-badge">${pending}</span>`
+        : s.badgeText
+          ? `<span class="rp-tag">${esc(s.badgeText)}</span>`
+          : !s.preset
+            ? `<span class="pill pill-accent" style="padding:0 5px;font-size:10px;">自定</span>`
+            : "";
+      return `<button type="button" class="scene-tab${isActive ? " active" : ""}${!s.preset ? " custom-scene" : ""}" data-act="switch-scene" data-scene="${esc(s.id)}">${esc(s.name)}${badge}</button>`;
+    }).join("");
+
+    const saveIdeBtn = state.mode === "ide"
+      ? `<button type="button" class="btn btn-primary btn-sm" data-act="open-save-ide">＋ 将当前排布存为场景</button>`
+      : "";
+
+    $("#topbar").innerHTML = `
+      <div class="topbar-left">
+        <div class="brand-mark">
+          <div class="brand-emblem">NB</div>
+          <div class="brand-book">
+            <span class="brand-title">雪线以北</span>
+            <span class="brand-sub">NeuroBook · R4-A</span>
+          </div>
+        </div>
+        <nav class="scene-nav-wrap" aria-label="工作台场景导航">
+          ${tabsHtml}
+          <button type="button" class="scene-add-btn" data-act="open-scene-modal" title="管理场景子集与新建自定义场景" aria-label="新建或管理场景">＋</button>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        ${saveIdeBtn}
+        <div class="mode-switch" role="group" aria-label="模式切换">
+          <button type="button" class="mode-btn${state.mode === "scene" ? " active" : ""}" data-act="set-mode" data-mode="scene">场景</button>
+          <button type="button" class="mode-btn${state.mode === "ide" ? " ide-active" : ""}" data-act="set-mode" data-mode="ide">IDE 全功能</button>
+        </div>
+        <button type="button" class="btn btn-sm" data-act="toggle-theme" title="切换昼/夜主题">${state.theme === "dark" ? "☀ 昼" : "☾ 夜"}</button>
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     6. 写作景渲染（左 R2-A 目录 + 中居中手搓纸面 + 右按需参考栏）
+     ========================================================================== */
+  function renderCatalogCard(compact = false) {
+    const vols = [];
+    for (const ch of state.chapters) {
+      let g = vols.find((v) => v.vol === ch.vol);
+      if (!g) { g = { vol: ch.vol, items: [] }; vols.push(g); }
+      g.items.push(ch);
+    }
+    const activeCh = getChapter(state.activeChapterId);
+    const pct = Math.min(100, Math.round((state.todayWords / state.dailyTarget) * 100));
+
+    return `
+      <aside class="shell-card catalog-pane${!state.catalogOpen && !compact ? " collapsed" : ""}${state.mobileCatalogOpen ? " mobile-open" : ""}" ${compact ? 'style="width:228px;flex:0 0 228px;"' : ""}>
+        <div class="panel-header">
+          <h2 class="panel-title">作品目录 <span class="pill pill-muted" style="font-family:var(--font-mono);font-size:10.5px;">${state.chapters.length} 章</span></h2>
+          ${compact ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="toggle-catalog" title="收起目录">«</button>`}
+        </div>
+        <div class="panel-body">
+          ${vols.map((g) => `
+            <div class="vol-group">
+              <div class="vol-title"><span>${esc(g.vol)}</span><span>${g.items.length}</span></div>
+              ${g.items.map((ch) => {
+                const isAct = ch.id === state.activeChapterId;
+                const dotCls = ch.id === "ch14" && !state.conflictFixed
+                  ? "warn"
+                  : ch.status === "active" ? "active" : ch.status === "done" ? "done" : "";
+                return `
+                  <button type="button" class="ch-item${isAct ? " active" : ""}" data-act="select-chapter" data-ch="${ch.id}">
+                    <span class="ch-item-left">
+                      <span class="ch-dot ${dotCls}"></span>
+                      <span class="ch-name">${esc(ch.num)} ${esc(ch.title)}</span>
+                    </span>
+                    <span class="ch-words">${ch.words.toLocaleString()}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          `).join("")}
+        </div>
+        <div class="catalog-footer">
+          <div class="progress-card">
+            <div class="progress-head">
+              <span class="progress-label">今日手搓进度</span>
+              <span class="progress-num">${state.todayWords.toLocaleString()} / ${state.dailyTarget.toLocaleString()}</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+          </div>
+          <div class="outline-mini">
+            <div class="outline-mini-head">
+              <span>本章简纲</span>
+              <span class="pill pill-accent" style="font-size:10px;">${esc(activeCh.num)}</span>
+            </div>
+            ${(activeCh.outline || []).map((b) => `
+              <div class="outline-beat"><span class="outline-beat-dot"></span><span>${esc(b)}</span></div>
+            `).join("")}
+          </div>
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderInspectorContent() {
+    if (state.inspectorTab === "canon") {
+      const entry = getCanon(state.inspectorEntityId);
+      const notes = state.authorNotes.filter((n) => n.targetType === "canon" && n.targetId === entry.id);
+      const isLinshen = entry.id === "linshen";
+      return `
+        <div class="ref-chip-row">
+          ${state.canonEntries.map((c) => `
+            <button type="button" class="ref-chip${c.id === entry.id ? " active" : ""}" data-act="inspector-select-canon" data-id="${c.id}">${esc(c.name)}</button>
+          `).join("")}
+        </div>
+        <div class="ref-card focused">
+          <div class="ref-card-head">
+            <div>
+              <h3 class="ref-card-title">${esc(entry.name)}</h3>
+              <div class="ref-card-sub">${esc(entry.categoryLabel)} · ${esc(entry.role)}</div>
+            </div>
+            <span class="pill pill-info">${esc(entry.categoryLabel)}</span>
+          </div>
+          <p class="ref-summary">${esc(entry.summary)}</p>
+          <div class="kv-list">
+            ${entry.attrs.map((a) => `<div class="kv-row"><span class="kv-k">${esc(a.k)}</span><span class="kv-v">${esc(a.v)}</span></div>`).join("")}
+          </div>
+          ${isLinshen ? `
+            <div class="timeline-box${state.xingliApproved ? " synced" : ""}">
+              <div class="timeline-box-title">
+                <span>1998 年冬时间线节点</span>
+                <span class="pill ${state.xingliApproved ? "pill-success" : "pill-warn"}">${state.xingliApproved ? "已回写同步" : "待星璃审批"}</span>
+              </div>
+              <div style="color:var(--text-secondary);">
+                ${state.xingliApproved
+                  ? "驻守七号气象站，携 4170 kHz 电报机留存观测日志（已从浮动 Agent 窗批准并实时同步）。"
+                  : "当前为空白；可点右下角星璃浮动窗批准补全 Diff，此处将实时更新。"}
+              </div>
+            </div>
+          ` : ""}
+          <div class="ref-btn-row">
+            <button type="button" class="btn btn-primary btn-sm" data-act="insert-canon-detail" data-id="${entry.id}">${state.insertedDetails[entry.id] ? "已插入正文 ✓" : "一键插入细节到正文"}</button>
+            <button type="button" class="btn btn-sm" data-act="jump-canon-scene" data-id="${entry.id}">跳转设定景</button>
+          </div>
+          <div class="note-box">
+            <div style="font-size:12px;font-weight:700;color:var(--text-main);">就地记一条作者批注</div>
+            ${notes.map((n) => `<div style="font-size:12px;color:var(--text-secondary);margin-top:5px;padding:5px 7px;background:var(--bg-subtle);border-radius:6px;"><strong>${esc(n.time)}</strong> ${esc(n.text)}</div>`).join("")}
+            <form class="note-input-row" data-form="inspector-note" data-target-type="canon" data-target-id="${entry.id}" data-label="${esc(entry.name)}">
+              <input class="text-input" name="note" placeholder="记下关于${esc(entry.name)}的写作备忘…" />
+              <button type="submit" class="btn btn-sm">记下</button>
+            </form>
+          </div>
+        </div>
+      `;
+    }
+
+    if (state.inspectorTab === "plot") {
+      return `
+        <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">点击正文伏笔下划线自动定位；可就地标已呼应或记批注。</div>
+        ${state.foreshadows.map((f) => {
+          const isFocus = f.id === state.inspectorForeshadowId;
+          const notes = state.authorNotes.filter((n) => n.targetType === "foreshadow" && n.targetId === f.id);
+          return `
+            <div class="ref-card${isFocus ? " focused" : ""}">
+              <div class="ref-card-head">
+                <div>
+                  <h3 class="ref-card-title" style="font-size:14px;">${esc(f.name)}</h3>
+                  <div class="ref-card-sub">埋设：${esc(f.plant)} → ${esc(f.payoff)}</div>
+                </div>
+                <span class="pill ${f.done ? "pill-success" : f.badge}">${f.done ? "已呼应" : esc(f.status)}</span>
+              </div>
+              <p class="ref-summary" style="margin-bottom:8px;">${esc(f.detail)}</p>
+              <div class="ref-btn-row">
+                <button type="button" class="btn btn-sm ${f.done ? "btn-success-soft" : "btn-accent-soft"}" data-act="toggle-foreshadow" data-id="${f.id}">${f.done ? "已标记呼应 ✓" : "标记本章已呼应"}</button>
+                <button type="button" class="btn btn-sm" data-act="jump-plot-scene">跳转编排景</button>
+              </div>
+              ${isFocus ? `
+                <div class="note-box">
+                  ${notes.map((n) => `<div style="font-size:12px;color:var(--text-secondary);margin-bottom:5px;padding:5px 7px;background:var(--bg-subtle);border-radius:6px;"><strong>${esc(n.time)}</strong> ${esc(n.text)}</div>`).join("")}
+                  <form class="note-input-row" data-form="inspector-note" data-target-type="foreshadow" data-target-id="${f.id}" data-label="${esc(f.name)}">
+                    <input class="text-input" name="note" placeholder="记一条伏笔回收批注…" />
+                    <button type="submit" class="btn btn-sm">记下</button>
+                  </form>
+                </div>
+              ` : ""}
+            </div>
+          `;
+        }).join("")}
+      `;
+    }
+
+    // review tab
+    return `
+      <div class="ref-card${!state.conflictFixed ? " focused" : ""}">
+        <div class="ref-card-head">
+          <div>
+            <h3 class="ref-card-title" style="font-size:14px;">供电硬设定冲突 · 考据官墨衡</h3>
+            <div class="ref-card-sub">第 14 章第 2 段 vs 第 1 章铁律</div>
+          </div>
+          <span class="pill ${state.conflictFixed ? "pill-success" : "pill-danger"}">${state.conflictFixed ? "已修正" : "硬冲突"}</span>
+        </div>
+        <div class="diff-block">
+          <div class="diff-line diff-del"><span>-</span><span>走廊里的市电日光灯管发出低沉的嗡鸣…</span></div>
+          <div class="diff-line diff-add"><span>+</span><span>走廊里的十二组蓄电池应急灯发出微弱的电流声…</span></div>
+        </div>
+        <p class="ref-summary" style="margin-bottom:8px;">依据：第 1 章《七号站的蓄电池》写明「山下的电网在十公里外就断了，这里没有市电，只有蓄电池在喘气」。</p>
+        <div class="ref-btn-row">
+          ${state.conflictFixed
+            ? `<span class="pill pill-success">正文已按蓄电池设定修回 ✓</span>`
+            : `<button type="button" class="btn btn-primary btn-sm" data-act="fix-power-conflict">一键修正正文</button>`}
+          <button type="button" class="btn btn-sm" data-act="jump-canon-scene" data-id="station7">查看七号气象站设定</button>
+        </div>
+      </div>
+
+      <div class="ref-card">
+        <div class="ref-card-head">
+          <div>
+            <h3 class="ref-card-title" style="font-size:14px;">节奏与克制感建议 · 星璃</h3>
+            <div class="ref-card-sub">第 14 章第 4 段 · 显性情绪词偏密</div>
+          </div>
+          <span class="pill ${state.rewriteApplied ? "pill-success" : "pill-accent"}">${state.rewriteApplied ? `已采纳方案 ${state.rewriteApplied}` : "A/B 可选"}</span>
+        </div>
+        <p class="ref-summary" style="margin-bottom:8px;">「紧张」「怀念」连续直白表述，可改用白霜护栏与风声留白来承接。完整 A/B 改写与对话在浮动 Agent 窗内完成，不占用参考栏。</p>
+        <div class="ref-btn-row">
+          <button type="button" class="btn btn-accent-soft btn-sm" data-act="open-float-agent">打开星璃浮动窗比对 A/B</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderInspectorPane(forceVisible = false) {
+    const isCollapsed = !forceVisible && !state.inspectorOpen;
+    const reviewCount = state.conflictFixed ? 0 : 1;
+    return `
+      <aside class="shell-card inspector-pane${isCollapsed ? " collapsed" : ""}" id="inspectorPane" ${forceVisible ? 'style="width:316px;flex:0 0 316px;"' : ""}>
+        <div class="inspector-head">
+          <h2 class="panel-title">写作参考栏</h2>
+          <div class="inspector-actions">
+            <button type="button" class="btn btn-ghost btn-sm" data-act="popout-ref" title="把当前参考卡拆成 nb-layout 浮动窗">拆成浮动窗</button>
+            ${forceVisible ? "" : `<button type="button" class="btn btn-ghost btn-sm" data-act="close-inspector" title="收起参考栏">✕</button>`}
+          </div>
+        </div>
+        <div class="inspector-tabs-bar">
+          <div class="inspector-tabs" role="tablist" aria-label="写作参考栏页签">
+            <button type="button" class="inspector-tab${state.inspectorTab === "canon" ? " active" : ""}" data-act="set-inspector-tab" data-tab="canon">设定</button>
+            <button type="button" class="inspector-tab${state.inspectorTab === "plot" ? " active" : ""}" data-act="set-inspector-tab" data-tab="plot">伏笔与纲</button>
+            <button type="button" class="inspector-tab${state.inspectorTab === "review" ? " active" : ""}" data-act="set-inspector-tab" data-tab="review">审校${reviewCount ? ` (${reviewCount})` : ""}</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          ${renderInspectorContent()}
+        </div>
+      </aside>
+    `;
+  }
+
+  function renderPaperCard() {
+    const ch = getChapter(state.activeChapterId);
+    const ch15 = getChapter("ch15");
+    const conflictCount = state.conflictFixed ? 0 : 1;
+    return `
+      <section class="shell-card paper-card paper-stage">
+        <div class="paper-toolbar">
+          <div class="paper-toolbar-left">
+            ${!state.catalogOpen ? `<button type="button" class="btn btn-sm" data-act="toggle-catalog">☰ 目录</button>` : ""}
+            <button type="button" class="btn btn-sm mobile-only" data-act="toggle-mobile-catalog">☰ 目录</button>
+            <span class="paper-crumb"><strong>${esc(ch.num)}</strong> · ${esc(ch.title)}</span>
+            <span class="pill pill-muted" style="font-family:var(--font-mono);">${ch.words.toLocaleString()} 字</span>
+          </div>
+          <div class="paper-toolbar-right">
+            <button type="button" class="btn btn-sm${state.highlightsOn ? " btn-accent-soft" : ""}" data-act="toggle-highlights" title="显示/隐藏正文实体与伏笔下划线">${state.highlightsOn ? "高亮开" : "纯白纸面"}</button>
+            <button type="button" class="btn btn-sm desktop-only${state.splitDraftOpen ? " btn-accent-soft" : ""}" data-act="toggle-split-draft" title="分屏对照（第 15 章草稿）">分屏对照<span class="wide-only">（第 15 章草稿）</span></button>
+            <button type="button" class="btn btn-sm${state.inspectorOpen ? " btn-primary" : ""}" data-act="toggle-inspector">
+              参考栏${conflictCount ? ` (${conflictCount})` : ""}
+            </button>
+          </div>
+        </div>
+
+        <div class="paper-split-wrap">
+          <div class="paper-scroll">
+            <article class="paper-column">
+              <div class="paper-kicker">${esc(ch.kicker)}</div>
+              <h1 class="paper-h1">${esc(ch.num)} · ${esc(ch.title)}</h1>
+              ${ch.id === "ch14" ? `
+                <div class="paper-hint-strip">
+                  <span>纯手搓纸面：点击正文带下划线的 <strong>林深</strong> / <strong>周寒</strong> / <strong>七号气象站</strong> / <strong>4170 kHz 电报机</strong> / <strong>失踪的观测日志</strong>${state.conflictFixed ? "" : " / <strong>供电冲突</strong>"}，右侧参考栏即时展开定位</span>
+                  ${state.inspectorOpen ? `<span class="pill pill-accent">参考栏已展开</span>` : `<span class="pill pill-muted">参考栏默认收起</span>`}
+                </div>
+              ` : ""}
+              <div class="paper-prose${state.highlightsOn ? "" : " highlights-off"}" id="manuscriptProse">
+                ${ch.paragraphs.map((p, idx) => {
+                  const hasSuggest = ch.id === "ch14" && idx === 3 && !state.rewriteApplied;
+                  return `<p class="paper-para${hasSuggest ? " has-suggest" : ""}" data-pidx="${idx}">${annotateParagraph(p, ch.id, idx)}</p>`;
+                }).join("")}
+              </div>
+
+              ${state.authorNotes.length > 0 ? `
+                <div class="paper-notes-strip">
+                  <div style="font-size:12px;font-weight:700;color:var(--text-muted);">作者就地批注（与参考栏 / 设定景同步）</div>
+                  ${state.authorNotes.map((n) => `
+                    <div class="margin-note-item"><strong>[${esc(n.label)}]</strong> ${esc(n.text)} <span style="opacity:.65;margin-left:6px;font-size:11px;">${esc(n.time)}</span></div>
+                  `).join("")}
+                </div>
+              ` : ""}
+            </article>
+          </div>
+
+          ${state.splitDraftOpen ? `
+            <aside class="split-draft-pane">
+              <div class="split-draft-head">
+                <span>对照：${esc(ch15.num)} · ${esc(ch15.title)}</span>
+                <button type="button" class="btn btn-ghost btn-sm" data-act="toggle-split-draft">✕</button>
+              </div>
+              <div class="split-draft-body">
+                <div style="font-family:var(--font-ui);font-size:12px;color:var(--text-muted);margin-bottom:10px;">伏笔回收草稿对照（只读参考）</div>
+                ${ch15.paragraphs.map((p) => `<p style="text-indent:2em;margin:0 0 1em 0;">${esc(p)}</p>`).join("")}
+              </div>
+            </aside>
+          ` : ""}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderWritingScene() {
+    return `
+      <div class="writing-layout">
+        ${renderCatalogCard(false)}
+        ${renderPaperCard()}
+        ${renderInspectorPane(false)}
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     7. 设定景（Canon 分类树 + 详情 + RP 角色 Bot 启用开关）
+     ========================================================================== */
+  function renderCanonScene() {
+    const filtered = state.canonEntries.filter((c) => {
+      if (state.canonFilter !== "all" && c.category !== state.canonFilter) return false;
+      if (state.canonQuery.trim() && !c.name.includes(state.canonQuery.trim()) && !c.summary.includes(state.canonQuery.trim())) return false;
+      return true;
+    });
+    const active = getCanon(state.activeCanonId);
+    const notes = state.authorNotes.filter((n) => n.targetType === "canon" && n.targetId === active.id);
+
+    return `
+      <div class="grid-2col">
+        <aside class="shell-card side-260">
+          <div class="panel-header">
+            <h2 class="panel-title">Canon 设定库</h2>
+            <span class="pill pill-muted">${state.canonEntries.length} 条</span>
+          </div>
+          <div class="panel-body">
+            <input class="text-input" style="width:100%;margin-bottom:8px;" placeholder="筛选人物 / 地点 / 器物…" value="${esc(state.canonQuery)}" data-input="canon-query" />
+            <div class="ref-chip-row">
+              ${[["all", "全部"], ["character", "人物"], ["place", "地点"], ["artifact", "器物"]].map(([k, lbl]) => `
+                <button type="button" class="ref-chip${state.canonFilter === k ? " active" : ""}" data-act="canon-filter" data-filter="${k}">${lbl}</button>
+              `).join("")}
+            </div>
+            ${filtered.map((c) => `
+              <button type="button" class="list-item${c.id === active.id ? " active" : ""}" data-act="select-canon" data-id="${c.id}">
+                <div>
+                  <div style="font-size:13.5px;">${esc(c.name)}</div>
+                  <div style="font-size:11.5px;color:var(--text-muted);">${esc(c.role)}</div>
+                </div>
+                <span class="pill ${c.rpReady ? "pill-rp" : "pill-muted"}">${c.rpReady ? "RP" : esc(c.categoryLabel)}</span>
+              </button>
+            `).join("")}
+          </div>
+        </aside>
+
+        <section class="shell-card paper-card main-flex">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title" style="font-size:16px;">${esc(active.name)} <span class="pill pill-info">${esc(active.categoryLabel)}</span></h2>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${esc(active.role)}</div>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="btn btn-sm" data-act="open-in-writing-inspector" data-id="${active.id}">在写作参考栏打开</button>
+              ${active.category === "character" && active.rpReady ? `<button type="button" class="btn btn-primary btn-sm" data-act="switch-scene" data-scene="rp">前往扮演景试演</button>` : ""}
+            </div>
+          </div>
+          <div class="panel-body" style="padding:18px 22px;">
+            <p style="font-family:var(--font-serif);font-size:16px;line-height:1.85;margin:0 0 16px 0;max-width:720px;">${esc(active.summary)}</p>
+
+            ${active.id === "linshen" ? `
+              <div class="timeline-box${state.xingliApproved ? " synced" : ""}" style="max-width:720px;margin-bottom:16px;padding:11px 13px;">
+                <div class="timeline-box-title">
+                  <span>时间线档案 · 1998 年冬</span>
+                  <span class="pill ${state.xingliApproved ? "pill-success" : "pill-warn"}">${state.xingliApproved ? "已由星璃 Diff 同步落地" : "存在空白 · 待星璃 Diff 审批"}</span>
+                </div>
+                <div style="font-size:13px;color:var(--text-secondary);margin-top:4px;">
+                  ${state.xingliApproved
+                    ? "1998 年冬：驻守七号气象站，携 4170 kHz 电报机留存观测日志。"
+                    : "尚未补录。点击右下角星璃浮动窗批准 Diff，即可自动回写至本设定卡与写作参考栏。"}
+                </div>
+              </div>
+            ` : ""}
+
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;max-width:760px;margin-bottom:18px;">
+              ${active.attrs.map((a) => `
+                <div class="ref-card" style="margin:0;">
+                  <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:3px;">${esc(a.k)}</div>
+                  <div style="font-size:13.5px;font-weight:600;color:var(--text-main);">${esc(a.v)}</div>
+                </div>
+              `).join("")}
+            </div>
+
+            ${active.category === "character" ? `
+              <div class="ref-card" style="max-width:760px;border-color:var(--rp-border);background:var(--rp-bg);">
+                <div class="switch-row" style="border:none;padding:0;">
+                  <div>
+                    <div style="font-size:14px;font-weight:700;color:var(--text-main);">作为 RP 角色 Bot 启用</div>
+                    <div style="font-size:12px;color:var(--text-secondary);">启用后可在「扮演 RP」景按记忆截止点（${esc(active.rpCutoff || "当前章")}）进行有限记忆世界模拟试演</div>
+                  </div>
+                  <button type="button" class="switch-pill${active.rpReady ? " on" : ""}" data-act="toggle-canon-rp" data-id="${active.id}" aria-label="切换 RP 角色启用"></button>
+                </div>
+              </div>
+            ` : ""}
+
+            <div style="max-width:760px;margin-top:14px;">
+              <div style="font-size:13px;font-weight:700;margin-bottom:8px;">关联章节引用</div>
+              <div class="ref-btn-row">
+                ${active.links.map((chId) => {
+                  const c = getChapter(chId);
+                  return `<button type="button" class="btn btn-sm" data-act="jump-chapter-write" data-ch="${c.id}">${esc(c.num)} · ${esc(c.title)}</button>`;
+                }).join("")}
+              </div>
+            </div>
+
+            ${notes.length ? `
+              <div style="max-width:760px;margin-top:16px;">
+                <div style="font-size:13px;font-weight:700;margin-bottom:6px;">作者批注记录</div>
+                ${notes.map((n) => `<div class="margin-note-item" style="margin-bottom:6px;"><strong>${esc(n.time)}</strong> · ${esc(n.text)}</div>`).join("")}
+              </div>
+            ` : ""}
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     8. 编排景（SVG 因果网 + 伏笔账本 + 信息差矩阵）
+     ========================================================================== */
+  function renderPlotScene() {
+    const activeNode = state.plotNodes.find((n) => n.id === state.activePlotNode) || state.plotNodes[3];
+    const edges = [["n1", "n2"], ["n2", "n4"], ["n3", "n4"], ["n4", "n5"], ["n5", "n6"]];
+    const nodeMap = Object.fromEntries(state.plotNodes.map((n) => [n.id, n]));
+
+    const stateLabels = { yes: "已知", partial: "察觉", no: "未知", secret: "隐瞒" };
+    const stateCls = { yes: "st-yes", partial: "st-partial", no: "st-no", secret: "st-secret" };
+
+    return `
+      <div class="plot-layout">
+        <section class="shell-card paper-card plot-top-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+            <div>
+              <h2 class="panel-title">因果张力网（全卷骨架）</h2>
+              <div style="font-size:12px;color:var(--text-muted);">点击任意节点查看详情或直接跳回写作纸面</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="pill pill-accent">当前选中：${esc(activeNode.label)} · 张力 ${activeNode.tension}%</span>
+              <button type="button" class="btn btn-sm btn-primary" data-act="jump-chapter-write" data-ch="${activeNode.chId}">跳回写作此章</button>
+            </div>
+          </div>
+
+          <div class="plot-svg-box">
+            <svg viewBox="0 0 1020 132" width="100%" height="132" style="min-width:760px;display:block;">
+              ${edges.map(([a, b]) => {
+                const n1 = nodeMap[a], n2 = nodeMap[b];
+                const x1 = n1.x + 62, y1 = n1.y + 18;
+                const x2 = n2.x, y2 = n2.y + 18;
+                const mx = (x1 + x2) / 2;
+                return `<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="var(--border-strong)" stroke-width="1.8" stroke-dasharray="${b === "n5" || b === "n6" ? "5 4" : "none"}"/>`;
+              }).join("")}
+              ${state.plotNodes.map((n) => {
+                const isAct = n.id === activeNode.id;
+                return `
+                  <g class="plot-node" data-act="select-plot-node" data-id="${n.id}" transform="translate(${n.x}, ${n.y})">
+                    <rect width="128" height="36" rx="9" fill="${isAct ? "var(--accent-bg)" : "var(--bg-sidebar)"}" stroke="${isAct ? "var(--accent-main)" : "var(--border-strong)"}" stroke-width="${isAct ? "2" : "1"}"/>
+                    <text x="10" y="16" font-size="11.5" font-weight="700" fill="var(--text-main)">${esc(n.label)}</text>
+                    <text x="10" y="29" font-size="10" fill="var(--text-muted)" font-family="var(--font-mono)">张力 ${n.tension}%</text>
+                  </g>
+                `;
+              }).join("")}
+            </svg>
+          </div>
+          <div style="font-size:12.5px;color:var(--text-secondary);padding:6px 10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border-color);">
+            <strong>${esc(activeNode.label)}：</strong>${esc(activeNode.desc)}
+          </div>
+        </section>
+
+        <div class="plot-bottom-row">
+          <section class="shell-card main-flex">
+            <div class="panel-header">
+              <h2 class="panel-title">伏笔账本</h2>
+              <span class="pill pill-warn">${state.foreshadows.filter((f) => !f.done).length} 条未回收</span>
+            </div>
+            <div class="panel-body">
+              ${state.foreshadows.map((f) => `
+                <div class="ref-card" style="margin-bottom:8px;">
+                  <div class="ref-card-head" style="margin-bottom:4px;">
+                    <div>
+                      <div style="font-size:13.5px;font-weight:700;">${esc(f.name)}</div>
+                      <div class="ref-card-sub">${esc(f.plant)} → ${esc(f.payoff)}</div>
+                    </div>
+                    <button type="button" class="pill ${f.done ? "pill-success" : f.badge}" data-act="toggle-foreshadow" data-id="${f.id}">${f.done ? "已呼应 ✓" : esc(f.status)}</button>
+                  </div>
+                  <div style="font-size:12px;color:var(--text-secondary);">${esc(f.detail)}</div>
+                </div>
+              `).join("")}
+            </div>
+          </section>
+
+          <section class="shell-card main-flex">
+            <div class="panel-header">
+              <h2 class="panel-title">信息差矩阵</h2>
+              <span style="font-size:11.5px;color:var(--text-muted);">点击单元格切换认知态</span>
+            </div>
+            <div class="panel-body">
+              <table class="matrix-table">
+                <thead>
+                  <tr>
+                    <th>视角 / 角色</th>
+                    ${state.infoSecrets.map((s) => `<th>${esc(s)}</th>`).join("")}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${state.infoMatrix.map((row, rIdx) => `
+                    <tr>
+                      <td>${esc(row.actor)}</td>
+                      ${row.states.map((st, cIdx) => `
+                        <td><button type="button" class="cell-btn ${stateCls[st]}" data-act="cycle-matrix" data-row="${rIdx}" data-col="${cIdx}">${stateLabels[st]}</button></td>
+                      `).join("")}
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     9. Agent 景（纯 Bot 去 Session + 收件箱 + 协作群聊 + 多话题 + 无记忆子代理 + 记忆/做梦/渠道）
+     ========================================================================== */
+  function renderBotInlineCard(cardType) {
+    if (cardType === "approval-diff") {
+      return `
+        <div class="action-card">
+          <div class="action-card-head">
+            <span class="action-card-title">待批 Canon 回写 · 林深 1998 冬时间线</span>
+            <span class="pill ${state.xingliApproved ? "pill-success" : "pill-warn"}">${state.xingliApproved ? "已回写" : "需审批"}</span>
+          </div>
+          <div class="diff-block">
+            <div class="diff-line diff-del"><span>-</span><span>1998 年冬：（空白）</span></div>
+            <div class="diff-line diff-add"><span>+</span><span>1998 年冬：驻守七号气象站，携 4170 kHz 电报机留存观测日志</span></div>
+          </div>
+          ${state.xingliApproved
+            ? `<div style="font-size:12px;color:var(--status-success);font-weight:600;">已批准并同步至「写作参考栏」与「设定」景 ✓</div>`
+            : `<div class="ref-btn-row"><button type="button" class="btn btn-primary btn-sm" data-act="approve-xingli-diff">批准回写 Canon</button><button type="button" class="btn btn-sm" data-act="open-in-writing-inspector" data-id="linshen">去参考栏核对</button></div>`}
+        </div>
+      `;
+    }
+    if (cardType === "ab-rewrite") {
+      return `
+        <div class="action-card">
+          <div class="action-card-head">
+            <span class="action-card-title">A/B 改稿方案 · 第 14 章第 4 段</span>
+            <span class="pill ${state.rewriteApplied ? "pill-success" : "pill-accent"}">${state.rewriteApplied ? `已写入方案 ${state.rewriteApplied}` : "待选"}</span>
+          </div>
+          <div class="ab-tabs">
+            <button type="button" class="ab-tab${state.selectedAb === "A" ? " active" : ""}" data-act="select-ab" data-ab="A">方案 A · 白霜留白</button>
+            <button type="button" class="ab-tab${state.selectedAb === "B" ? " active" : ""}" data-act="select-ab" data-ab="B">方案 B · 金属寒意</button>
+          </div>
+          <div class="ab-preview">${esc(state.abOptions[state.selectedAb])}</div>
+          <div class="ref-btn-row">
+            <button type="button" class="btn btn-primary btn-sm" data-act="apply-ab-rewrite">采纳写入第 14 章正文</button>
+          </div>
+        </div>
+      `;
+    }
+    if (cardType === "conflict-power") {
+      return `
+        <div class="action-card">
+          <div class="action-card-head">
+            <span class="action-card-title">硬设定冲突 · 走廊「市电日光灯管」</span>
+            <span class="pill ${state.conflictFixed ? "pill-success" : "pill-danger"}">${state.conflictFixed ? "已修回" : "待修正"}</span>
+          </div>
+          <div class="diff-block">
+            <div class="diff-line diff-del"><span>-</span><span>走廊里的市电日光灯管发出低沉的嗡鸣…</span></div>
+            <div class="diff-line diff-add"><span>+</span><span>走廊里的十二组蓄电池应急灯发出微弱的电流声…</span></div>
+          </div>
+          ${state.conflictFixed
+            ? `<div style="font-size:12px;color:var(--status-success);font-weight:600;">已一键修回为十二组蓄电池应急灯 ✓</div>`
+            : `<button type="button" class="btn btn-primary btn-sm" data-act="fix-power-conflict">一键修正正文</button>`}
+        </div>
+      `;
+    }
+    return "";
+  }
+
+  function renderAgentScene() {
+    const bot = getBot(state.activeBotId);
+    const topic = bot.topics.find((t) => t.id === bot.activeTopicId) || bot.topics[0];
+    const group = state.groups.find((g) => g.id === state.activeGroupId) || state.groups[0];
+    const pending = getPendingCount();
+
+    return `
+      <div class="grid-3col">
+        <!-- 左栏：待办收件箱 + Bot 团队 + 协作群聊 -->
+        <aside class="shell-card side-260">
+          <div class="panel-header">
+            <h2 class="panel-title">Bot 工作区</h2>
+            <span class="pill ${pending ? "pill-danger" : "pill-success"}">${pending ? `${pending} 待批` : "已清空"}</span>
+          </div>
+          <div class="panel-body">
+            <div class="vol-title">待办收件箱</div>
+            ${!state.xingliApproved ? `
+              <button type="button" class="list-item" data-act="select-bot" data-id="xingli" style="background:var(--status-warning-bg);margin-bottom:5px;">
+                <span style="font-size:12px;color:var(--text-main);">星璃：林深 1998 时间线 Diff</span>
+                <span class="pill pill-warn">批</span>
+              </button>
+            ` : ""}
+            ${!state.conflictFixed ? `
+              <button type="button" class="list-item" data-act="select-bot" data-id="moheng" style="background:var(--status-danger-bg);margin-bottom:8px;">
+                <span style="font-size:12px;color:var(--text-main);">墨衡：走廊市电硬冲突</span>
+                <span class="pill pill-danger">修</span>
+              </button>
+            ` : ""}
+            ${state.xingliApproved && state.conflictFixed ? `<div style="font-size:12px;color:var(--text-muted);padding:4px 8px 10px 8px;">所有审批与冲突已处理完毕 ✓</div>` : ""}
+
+            <div class="vol-title" style="margin-top:6px;">我的常驻 Bot 团队（无 Session 列表）</div>
+            ${state.bots.map((b) => `
+              <button type="button" class="list-item${state.agentViewKind === "bot" && state.activeBotId === b.id ? " active" : ""}" data-act="select-bot" data-id="${b.id}">
+                <span style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span class="avatar-circle ${b.av}">${esc(b.avatar)}</span>
+                  <span style="min-width:0;">
+                    <div style="font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(b.name)}</div>
+                    <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(b.status)}</div>
+                  </span>
+                </span>
+              </button>
+            `).join("")}
+
+            <div class="vol-title" style="margin-top:10px;">协作群聊</div>
+            ${state.groups.map((g) => `
+              <button type="button" class="list-item${state.agentViewKind === "group" && state.activeGroupId === g.id ? " active" : ""}" data-act="select-group" data-id="${g.id}">
+                <div>
+                  <div style="font-size:13px;font-weight:600;"># ${esc(g.name)}</div>
+                  <div style="font-size:11px;color:var(--text-muted);">${g.members.length} 位 Bot 协作</div>
+                </div>
+              </button>
+            `).join("")}
+          </div>
+        </aside>
+
+        <!-- 中栏：对话 + 多话题 + 无记忆子代理 -->
+        <section class="shell-card paper-card main-flex">
+          ${state.agentViewKind === "bot" ? `
+            <div class="panel-header">
+              <div style="display:flex;align-items:center;gap:9px;">
+                <span class="avatar-circle ${bot.av}">${esc(bot.avatar)}</span>
+                <div>
+                  <h2 class="panel-title">${esc(bot.name)}</h2>
+                  <div style="font-size:11.5px;color:var(--text-muted);">${esc(bot.role)}</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                ${bot.topics.map((t) => `
+                  <button type="button" class="ref-chip${t.id === topic.id ? " active" : ""}" data-act="select-bot-topic" data-topic="${t.id}">${esc(t.title)}</button>
+                `).join("")}
+                <button type="button" class="btn btn-sm" data-act="add-bot-topic">＋ 话题</button>
+              </div>
+            </div>
+            <div class="panel-body" style="display:flex;flex-direction:column;gap:10px;padding:14px 16px;">
+              ${topic.messages.map((m) => {
+                if (m.from === "subagent") {
+                  return `
+                    <div class="subagent-card">
+                      <button type="button" class="subagent-head" data-act="toggle-subagent" data-id="${m.id}">
+                        <span>⚙ ${esc(m.title)}</span>
+                        <span style="font-family:var(--font-mono);font-size:11px;">${esc(m.meta)} ${m.open ? "▾" : "▸"}</span>
+                      </button>
+                      ${m.open ? `
+                        <div class="subagent-body">
+                          <div>${esc(m.summary)}</div>
+                          <div class="subagent-trace">${esc(m.trace)}</div>
+                        </div>
+                      ` : ""}
+                    </div>
+                  `;
+                }
+                if (m.from === "card") return renderBotInlineCard(m.cardType);
+                return `
+                  <div class="chat-msg ${m.from}">
+                    <div class="chat-meta"><strong>${m.from === "user" ? "作者" : esc(bot.name)}</strong><span>${esc(m.time)}</span></div>
+                    <div>${esc(m.text)}</div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+            <form class="float-footer" data-form="agent-chat">
+              <input class="text-input" name="msg" placeholder="直接吩咐 ${esc(bot.name)}（自动沿用长期记忆与当前章上下文）…" />
+              <button type="submit" class="btn btn-primary btn-sm">发送</button>
+            </form>
+          ` : `
+            <div class="panel-header">
+              <div>
+                <h2 class="panel-title"># ${esc(group.name)}</h2>
+                <div style="font-size:11.5px;color:var(--text-muted);">${esc(group.desc)}</div>
+              </div>
+              <span class="pill pill-accent">多 Bot 群聊</span>
+            </div>
+            <div class="panel-body" style="display:flex;flex-direction:column;gap:10px;padding:14px 16px;">
+              ${group.messages.map((m) => {
+                const sender = m.botId === "user" ? { name: "作者", av: "av-editor", avatar: "我" } : getBot(m.botId);
+                return `
+                  <div class="chat-msg ${m.botId === "user" ? "user" : "bot"}">
+                    <div class="chat-meta"><strong>${esc(sender.name)}</strong><span>${esc(m.time)}</span></div>
+                    <div>${esc(m.text)}</div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+            <form class="float-footer" data-form="group-chat">
+              <input class="text-input" name="msg" placeholder="在「${esc(group.name)}」发言，可 @星璃 / @墨衡…" />
+              <button type="submit" class="btn btn-primary btn-sm">群发</button>
+            </form>
+          `}
+        </section>
+
+        <!-- 右栏：Bot 人设 / 审批策略 / 记忆增删 / 做梦定时 / 外部渠道 -->
+        <aside class="shell-card side-300">
+          <div class="panel-header">
+            <h2 class="panel-title">${esc(bot.name)} · 档案与记忆</h2>
+          </div>
+          <div class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="ref-card" style="margin:0;">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">人设定位</div>
+              <div style="font-size:12px;color:var(--text-secondary);line-height:1.55;margin-bottom:8px;">${esc(bot.persona)}</div>
+              <div style="font-size:12px;font-weight:700;margin-bottom:5px;">写库与改稿审批策略</div>
+              <div class="ref-chip-row" style="margin:0;">
+                ${[["ask-always", "每次询问"], ["ask-canon", "写库需确认"], ["auto", "低风险自动"]].map(([k, lbl]) => `
+                  <button type="button" class="ref-chip${bot.policy === k ? " active" : ""}" data-act="set-bot-policy" data-policy="${k}">${lbl}</button>
+                `).join("")}
+              </div>
+            </div>
+
+            <div class="ref-card" style="margin:0;">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">长期记忆（${bot.memories.length} 条）</div>
+              ${bot.memories.map((mem, idx) => `
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;padding:5px 7px;border-radius:6px;background:var(--bg-subtle);font-size:12px;margin-bottom:5px;">
+                  <span>${esc(mem)}</span>
+                  <button type="button" class="btn-ghost" style="font-size:11px;color:var(--text-muted);" data-act="del-bot-memory" data-idx="${idx}" title="移除此条记忆">✕</button>
+                </div>
+              `).join("")}
+              <form class="note-input-row" data-form="add-bot-memory">
+                <input class="text-input" name="mem" placeholder="新增一条长期写作记忆…" />
+                <button type="submit" class="btn btn-sm">记住</button>
+              </form>
+            </div>
+
+            <div class="ref-card" style="margin:0;">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:4px;">定时任务 & 做梦整理</div>
+              ${bot.schedules.map((sc) => `
+                <div class="switch-row">
+                  <div>
+                    <div style="font-size:12px;font-weight:600;">${esc(sc.name)}</div>
+                    <div style="font-size:11px;color:var(--text-muted);">${esc(sc.sub)}</div>
+                  </div>
+                  <button type="button" class="switch-pill${sc.enabled ? " on" : ""}" data-act="toggle-schedule" data-sid="${sc.id}"></button>
+                </div>
+              `).join("")}
+            </div>
+
+            <div class="ref-card" style="margin:0;">
+              <div style="font-size:12.5px;font-weight:700;margin-bottom:6px;">外部渠道预留</div>
+              <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                ${bot.channels.map((ch) => `
+                  <button type="button" class="btn btn-sm ${ch.linked ? "btn-success-soft" : ""}" data-act="toggle-channel" data-cid="${ch.id}">${esc(ch.name)} · ${ch.linked ? "已连" : "预留"}</button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     10. 扮演 RP 景（世界模拟 RP 剧场预览）
+     ========================================================================== */
+  function renderRpScene() {
+    const branch = state.rpBranches.find((b) => b.id === state.rpBranchId) || state.rpBranches[0];
+    return `
+      <div class="grid-3col">
+        <aside class="shell-card side-260">
+          <div class="panel-header">
+            <h2 class="panel-title">在场 NPC（有限记忆）</h2>
+            <span class="pill pill-rp">预览</span>
+          </div>
+          <div class="panel-body">
+            ${state.rpNpcs.map((npc) => `
+              <div class="ref-card">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:7px;">
+                  <span class="avatar-circle ${npc.av}">${esc(npc.avatar)}</span>
+                  <div>
+                    <div style="font-size:13.5px;font-weight:700;">${esc(npc.name)}</div>
+                    <div style="font-size:11px;color:var(--text-muted);">${esc(npc.role)}</div>
+                  </div>
+                </div>
+                <div style="font-size:11.5px;color:var(--text-secondary);background:var(--bg-subtle);padding:6px 8px;border-radius:6px;margin-bottom:8px;">
+                  <strong>记忆边界：</strong>${esc(npc.boundary)}
+                </div>
+                <div style="font-size:11px;display:flex;justify-content:space-between;"><span>警觉度</span><span style="font-family:var(--font-mono);">${npc.alert}%</span></div>
+                <div class="meter-bar"><div class="meter-fill" style="width:${npc.alert}%;background:var(--status-warning);"></div></div>
+                <div style="font-size:11px;display:flex;justify-content:space-between;margin-top:6px;"><span>信任度</span><span style="font-family:var(--font-mono);">${npc.trust}%</span></div>
+                <div class="meter-bar"><div class="meter-fill" style="width:${npc.trust}%;background:var(--status-success);"></div></div>
+              </div>
+            `).join("")}
+
+            <div class="vol-title">剧情分支</div>
+            ${state.rpBranches.map((b) => `
+              <button type="button" class="list-item${b.id === branch.id ? " active" : ""}" data-act="select-rp-branch" data-id="${b.id}">
+                <div>
+                  <div style="font-size:12.5px;">${esc(b.name)}</div>
+                  <div style="font-size:11px;color:var(--text-muted);">${esc(b.meta)}</div>
+                </div>
+              </button>
+            `).join("")}
+          </div>
+        </aside>
+
+        <section class="shell-card paper-card main-flex">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">世界模拟剧场 · ${esc(branch.name)}</h2>
+              <div style="font-size:11.5px;color:var(--text-muted);">角色严格按 Canon 记忆截止点接戏，不剧透后续卷信息</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-sm" data-act="rp-event" data-ev="blackout">⚡ 突发：蓄电池跳闸</button>
+              <button type="button" class="btn btn-sm" data-act="rp-event" data-ev="signal">📻 突发：4170 kHz 响起</button>
+            </div>
+          </div>
+
+          <div class="panel-body" style="padding:16px 20px;">
+            ${branch.turns.map((t) => `
+              <div class="rp-turn ${t.kind}">
+                <div class="chat-meta">
+                  <strong>${esc(t.speaker)} · ${t.kind === "narration" ? "旁白" : t.kind === "action" ? "动作" : "台词"}</strong>
+                  <span>${esc(t.time)}</span>
+                </div>
+                <div>${esc(t.text)}</div>
+              </div>
+            `).join("")}
+          </div>
+
+          <div style="padding:10px 14px;border-top:1px solid var(--divider);background:var(--bg-sidebar);display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div class="ref-chip-row" style="margin:0;">
+                ${[["dialogue", "台词"], ["action", "动作"], ["narration", "旁白"]].map(([k, lbl]) => `
+                  <button type="button" class="ref-chip${state.rpInputMode === k ? " active" : ""}" data-act="set-rp-mode" data-mode="${k}">${lbl}</button>
+                `).join("")}
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-sm ${state.rpSyncedDraftNote ? "btn-success-soft" : ""}" data-act="rp-sync-draft">${state.rpSyncedDraftNote ? "已回写第 14 章批注 ✓" : "回写草稿批注"}</button>
+                <button type="button" class="btn btn-sm ${state.rpExtractedLine ? "btn-success-soft" : ""}" data-act="rp-extract-canon">${state.rpExtractedLine ? "已提炼至设定 ✓" : "提取对话入设定"}</button>
+              </div>
+            </div>
+            <form style="display:flex;gap:6px;" data-form="rp-send">
+              <input class="text-input" name="line" placeholder="输入${state.rpInputMode === "dialogue" ? "林深台词" : state.rpInputMode === "action" ? "人物动作" : "环境旁白"}，周寒将按有限记忆接戏…" />
+              <button type="submit" class="btn btn-primary btn-sm">接戏演进</button>
+            </form>
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     11. 自定义场景渲染器（真实按用户勾选的 IDE 视图子集动态装配！）
+     ========================================================================== */
+  function renderCustomScene(scene) {
+    const views = scene.views || [];
+    const has = (v) => views.includes(v);
+
+    return `
+      <div class="custom-scene-wrap">
+        <div class="custom-scene-banner">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:14px;">自定义场景：${esc(scene.name)}</strong>
+            <span class="pill pill-accent">IDE 声明式子集</span>
+            ${views.map((vid) => `<span class="subset-tag">${esc(getViewMeta(vid).name)}</span>`).join("")}
+          </div>
+          <div style="display:flex;gap:6px;">
+            ${has("bot-float") ? `<button type="button" class="btn btn-sm btn-accent-soft" data-act="open-float-agent">唤起浮动 Bot</button>` : ""}
+            <button type="button" class="btn btn-sm" data-act="open-scene-modal">编辑场景组合</button>
+            <button type="button" class="btn btn-sm" data-act="set-mode" data-mode="ide">在 IDE 全功能中展开</button>
+          </div>
+        </div>
+
+        <div class="custom-scene-grid">
+          ${has("catalog") ? renderCatalogCard(true) : ""}
+          ${has("editor") ? renderPaperCard() : ""}
+          ${has("canon") && !has("editor") ? `
+            <section class="shell-card paper-card main-flex">
+              <div class="panel-header"><h2 class="panel-title">设定库视图 · ${esc(getCanon(state.activeCanonId).name)}</h2></div>
+              <div class="panel-body">
+                <div class="ref-chip-row">${state.canonEntries.map((c) => `<button type="button" class="ref-chip${c.id === state.activeCanonId ? " active" : ""}" data-act="select-canon" data-id="${c.id}">${esc(c.name)}</button>`).join("")}</div>
+                <p style="font-family:var(--font-serif);font-size:15.5px;line-height:1.8;">${esc(getCanon(state.activeCanonId).summary)}</p>
+                <div class="kv-list">${getCanon(state.activeCanonId).attrs.map((a) => `<div class="kv-row"><span class="kv-k">${esc(a.k)}</span><span class="kv-v">${esc(a.v)}</span></div>`).join("")}</div>
+              </div>
+            </section>
+          ` : ""}
+          ${has("canon") && has("editor") ? `
+            <aside class="shell-card side-260">
+              <div class="panel-header"><h2 class="panel-title">设定速览</h2></div>
+              <div class="panel-body">
+                ${state.canonEntries.map((c) => `
+                  <div class="ref-card" style="padding:9px;">
+                    <div style="font-weight:700;font-size:13px;">${esc(c.name)} <span class="pill pill-muted">${esc(c.categoryLabel)}</span></div>
+                    <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">${esc(c.summary.slice(0, 56))}…</div>
+                  </div>
+                `).join("")}
+              </div>
+            </aside>
+          ` : ""}
+          ${has("plot") ? `
+            <aside class="shell-card ${has("editor") ? "side-300" : "main-flex"}">
+              <div class="panel-header"><h2 class="panel-title">剧情与伏笔子视图</h2></div>
+              <div class="panel-body">
+                ${state.foreshadows.map((f) => `
+                  <div class="ref-card" style="padding:9px;">
+                    <div style="display:flex;justify-content:space-between;gap:6px;"><strong style="font-size:12.5px;">${esc(f.name)}</strong><span class="pill ${f.done ? "pill-success" : f.badge}">${f.done ? "已呼应" : esc(f.status)}</span></div>
+                    <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">${esc(f.plant)} → ${esc(f.payoff)}</div>
+                  </div>
+                `).join("")}
+              </div>
+            </aside>
+          ` : ""}
+          ${has("inspector") ? renderInspectorPane(true) : ""}
+        </div>
+
+        ${has("bottom-tasks") ? `
+          <section class="shell-card custom-scene-bottom">
+            <div class="panel-header" style="padding:8px 12px;">
+              <h2 class="panel-title" style="font-size:13px;">底部任务与一致性诊断</h2>
+              <span class="pill ${state.conflictFixed ? "pill-success" : "pill-danger"}">${state.conflictFixed ? "0 冲突" : "1 处供电冲突"}</span>
+            </div>
+            <div class="panel-body" style="padding:8px 12px;font-size:12.5px;">
+              <div>• 墨衡增量扫描：${state.conflictFixed ? "第 14 章全部硬设定核验通过 ✓" : "第 14 章第 2 段检出「市电日光灯管」与卷一铁律冲突"}</div>
+              <div style="margin-top:4px;">• 星璃时间线核对：${state.xingliApproved ? "林深 1998 冬节点已回写 Canon ✓" : "1 处林深时间线 Diff 待审批"}</div>
+            </div>
+          </section>
+        ` : ""}
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     12. IDE 全功能模式（全量活动栏 + 多分区左栏 + 多标签分屏 + 底部任务 + 右栏 + 存为场景）
+     ========================================================================== */
+  function renderIdeTabContent(tabId) {
+    if (tabId === "ch14") {
+      const ch = getChapter("ch14");
+      return `
+        <div style="padding:20px 26px;max-width:660px;margin:0 auto;">
+          <div class="paper-kicker">${esc(ch.kicker)}</div>
+          <h2 class="paper-h1" style="font-size:21px;">${esc(ch.num)} · ${esc(ch.title)}</h2>
+          <div class="paper-prose" style="font-size:16px;">
+            ${ch.paragraphs.map((p, idx) => `<p class="paper-para">${annotateParagraph(p, "ch14", idx)}</p>`).join("")}
+          </div>
+        </div>
+      `;
+    }
+    if (tabId === "canon-linshen") {
+      const c = getCanon("linshen");
+      return `
+        <div style="padding:18px 22px;">
+          <h3 style="margin:0 0 8px 0;">Canon · ${esc(c.name)}</h3>
+          <p style="font-size:13.5px;color:var(--text-secondary);line-height:1.7;">${esc(c.summary)}</p>
+          <div class="timeline-box${state.xingliApproved ? " synced" : ""}">
+            <div class="timeline-box-title"><span>1998 年冬时间线</span><span>${state.xingliApproved ? "已回写" : "待审批"}</span></div>
+            <div>${state.xingliApproved ? "驻守七号气象站，携 4170 kHz 电报机留存观测日志。" : "空白（等待星璃 Diff 审批）"}</div>
+          </div>
+          <div class="kv-list">${c.attrs.map((a) => `<div class="kv-row"><span class="kv-k">${esc(a.k)}</span><span class="kv-v">${esc(a.v)}</span></div>`).join("")}</div>
+        </div>
+      `;
+    }
+    return `
+      <div style="padding:18px 22px;">
+        <h3 style="margin:0 0 8px 0;">剧情因果图 · 节点摘要</h3>
+        ${state.plotNodes.map((n) => `
+          <div class="ref-card" style="padding:9px 11px;">
+            <div style="display:flex;justify-content:space-between;"><strong>${esc(n.label)}</strong><span class="pill pill-accent">张力 ${n.tension}%</span></div>
+            <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">${esc(n.desc)}</div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  function renderIdeMode() {
+    const tabLabels = { "ch14": "第 14 章.md", "canon-linshen": "设定：林深", "plot-causal": "剧情因果图" };
+    return `
+      <div class="ide-shell">
+        <div class="ide-main-row">
+          <!-- 活动栏 -->
+          <div class="ide-activity" aria-label="IDE 活动栏">
+            <button type="button" class="ide-act-btn${state.ideLeftOpen && state.ideActivity === "explorer" ? " active" : ""}" data-act="ide-activity" data-val="explorer" title="作品资源管理器">目录</button>
+            <button type="button" class="ide-act-btn${state.ideLeftOpen && state.ideActivity === "canon" ? " active" : ""}" data-act="ide-activity" data-val="canon" title="Canon 设定">设定</button>
+            <button type="button" class="ide-act-btn${state.ideLeftOpen && state.ideActivity === "plot" ? " active" : ""}" data-act="ide-activity" data-val="plot" title="伏笔与剧情">编排</button>
+            <div style="flex:1;"></div>
+            <button type="button" class="ide-act-btn${state.ideBottomOpen ? " active" : ""}" data-act="ide-toggle-bottom" title="切换底部任务面板">底</button>
+            <button type="button" class="ide-act-btn${state.ideRightOpen ? " active" : ""}" data-act="ide-toggle-right" title="切换右栏">右</button>
+          </div>
+
+          <!-- 左栏多分区 -->
+          ${state.ideLeftOpen ? `
+            <aside class="shell-card ide-left">
+              <div class="panel-header" style="padding:9px 11px;">
+                <h2 class="panel-title" style="font-size:13px;">IDE 全量资源区</h2>
+                <button type="button" class="btn btn-ghost btn-sm" data-act="ide-toggle-left">«</button>
+              </div>
+              <div class="panel-body" style="padding:8px;">
+                <div class="vol-title">作品章节</div>
+                ${state.chapters.map((ch) => `
+                  <button type="button" class="ch-item${state.ideActiveTab === "ch14" && ch.id === "ch14" ? " active" : ""}" data-act="ide-open-tab" data-tab="ch14">
+                    <span class="ch-name" style="font-size:12px;">${esc(ch.num)} ${esc(ch.title)}</span>
+                    <span class="ch-words">${ch.words}</span>
+                  </button>
+                `).join("")}
+                <div class="vol-title" style="margin-top:8px;">设定索引</div>
+                ${state.canonEntries.map((c) => `
+                  <button type="button" class="ch-item" data-act="ide-open-tab" data-tab="canon-linshen">
+                    <span class="ch-name" style="font-size:12px;">${esc(c.name)}</span>
+                    <span class="pill pill-muted" style="font-size:10px;">${esc(c.categoryLabel)}</span>
+                  </button>
+                `).join("")}
+                <div class="vol-title" style="margin-top:8px;">编排视图</div>
+                <button type="button" class="ch-item" data-act="ide-open-tab" data-tab="plot-causal">
+                  <span class="ch-name" style="font-size:12px;">全卷因果张力图</span>
+                </button>
+              </div>
+            </aside>
+          ` : ""}
+
+          <!-- 中央多标签分屏 + 底部任务面板 -->
+          <div class="ide-center">
+            <section class="shell-card paper-card ide-editor-card">
+              <div class="ide-tabs-strip">
+                <div class="ide-tabs-list">
+                  ${state.ideOpenTabs.map((tid) => `
+                    <button type="button" class="ide-tab${state.ideActiveTab === tid ? " active" : ""}" data-act="ide-open-tab" data-tab="${tid}">${esc(tabLabels[tid] || tid)}</button>
+                  `).join("")}
+                </div>
+                <div style="display:flex;gap:5px;">
+                  <button type="button" class="btn btn-sm${state.ideSplitSecond ? " btn-accent-soft" : ""}" data-act="ide-toggle-split">${state.ideSplitSecond ? "关闭分屏" : "左右分屏"}</button>
+                </div>
+              </div>
+              <div style="flex:1;min-height:0;display:flex;overflow:hidden;">
+                <div style="flex:1;overflow-y:auto;min-width:0;">
+                  ${renderIdeTabContent(state.ideActiveTab)}
+                </div>
+                ${state.ideSplitSecond ? `
+                  <div style="flex:1;overflow-y:auto;min-width:0;border-left:1px solid var(--divider);background:color-mix(in srgb,var(--bg-panel) 95%,var(--bg-sidebar));">
+                    ${renderIdeTabContent(state.ideActiveTab === "ch14" ? "canon-linshen" : "ch14")}
+                  </div>
+                ` : ""}
+              </div>
+            </section>
+
+            ${state.ideBottomOpen ? `
+              <section class="shell-card ide-bottom">
+                <div class="ide-tabs-strip">
+                  <div class="ide-tabs-list">
+                    <button type="button" class="ide-tab${state.ideBottomTab === "problems" ? " active" : ""}" data-act="ide-bottom-tab" data-tab="problems">一致性告警 (${state.conflictFixed ? 0 : 1})</button>
+                    <button type="button" class="ide-tab${state.ideBottomTab === "tasks" ? " active" : ""}" data-act="ide-bottom-tab" data-tab="tasks">后台任务 (2)</button>
+                    <button type="button" class="ide-tab${state.ideBottomTab === "logs" ? " active" : ""}" data-act="ide-bottom-tab" data-tab="logs">运行日志</button>
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" data-act="ide-toggle-bottom">✕</button>
+                </div>
+                <div class="panel-body" style="padding:8px 12px;font-size:12.5px;">
+                  ${state.ideBottomTab === "problems" ? `
+                    ${state.conflictFixed
+                      ? `<div style="color:var(--status-success);font-weight:600;">✓ 全部一致性检查已通过，无活跃冲突。</div>`
+                      : `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:7px;background:var(--status-danger-bg);">
+                          <span><strong>[墨衡 · 硬冲突]</strong> ch14.md:第 2 段「市电日光灯管」违背七号站纯蓄电池供电铁律</span>
+                          <button type="button" class="btn btn-primary btn-sm" data-act="fix-power-conflict">一键修复</button>
+                        </div>`}
+                  ` : state.ideBottomTab === "tasks" ? `
+                    <div style="display:flex;flex-direction:column;gap:5px;">
+                      <div>• <strong>星璃 · 每晚 02:00 做梦记忆整理</strong> <span class="pill pill-success">已排程</span></div>
+                      <div>• <strong>墨衡 · 增量设定一致性扫描</strong> <span class="pill pill-info">已完成 (1.6s)</span></div>
+                    </div>
+                  ` : `
+                    <div style="font-family:var(--font-mono);font-size:11.5px;color:var(--text-secondary);">
+                      [21:14:02] nb-runtime: scene-subset manifest loaded (5 presets + ${state.customScenes.length} custom)<br/>
+                      [21:18:11] subagent.stateless: grep('市电|蓄电池') -> ${state.conflictFixed ? "0 issues" : "1 conflict at ch14.p2"}
+                    </div>
+                  `}
+                </div>
+              </section>
+            ` : ""}
+          </div>
+
+          <!-- 右栏 -->
+          ${state.ideRightOpen ? `
+            <aside class="shell-card ide-right">
+              <div class="ide-tabs-strip">
+                <div class="ide-tabs-list">
+                  <button type="button" class="ide-tab${state.ideRightTab === "inspector" ? " active" : ""}" data-act="ide-right-tab" data-tab="inspector">参考栏</button>
+                  <button type="button" class="ide-tab${state.ideRightTab === "chat" ? " active" : ""}" data-act="ide-right-tab" data-tab="chat">星璃</button>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" data-act="ide-toggle-right">✕</button>
+              </div>
+              <div class="panel-body">
+                ${state.ideRightTab === "inspector" ? renderInspectorContent() : `
+                  ${renderBotInlineCard("approval-diff")}
+                  <div style="height:8px;"></div>
+                  ${renderBotInlineCard("ab-rewrite")}
+                `}
+              </div>
+            </aside>
+          ` : ""}
+        </div>
+
+        <div class="ide-statusbar">
+          <span>IDE 全功能解放态 · 已启面板：${[state.ideLeftOpen ? "左栏" : null, "编辑器", state.ideSplitSecond ? "分屏" : null, state.ideBottomOpen ? "底部任务" : null, state.ideRightOpen ? "右栏" : null].filter(Boolean).join(" + ")}</span>
+          <span>可点顶栏「将当前排布存为场景」沉淀为轻量场景</span>
+        </div>
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     13. nb-layout 浮动 Agent 胶囊 + 浮动窗 + 拆出的浮动参考卡
+     ========================================================================== */
+  function renderFloatAgent() {
+    const capsule = $("#agentCapsule");
+    const win = $("#floatAgent");
+    const pending = getPendingCount();
+
+    // Agent 景里已全屏展示 Bot，不重复盖胶囊
+    const hideCapsule = state.floatAgent.open || (state.mode === "scene" && state.activeScene === "agent");
+    capsule.classList.toggle("hidden", hideCapsule);
+    capsule.classList.toggle("ide-lift", state.mode === "ide");
+    capsule.innerHTML = `
+      <span class="capsule-avatar">星</span>
+      <span class="capsule-text">
+        <span class="capsule-name">星璃 · 伴写</span>
+        <span class="capsule-sub">nb-layout 浮动助手</span>
+      </span>
+      <span class="capsule-kbd">⌘J</span>
+      ${pending > 0 ? `<span class="capsule-badge">${pending}</span>` : ""}
+    `;
+
+    win.classList.toggle("hidden", !state.floatAgent.open);
+    win.classList.toggle("docked", state.floatAgent.docked);
+    if (!state.floatAgent.docked && state.floatAgent.x !== null && state.floatAgent.y !== null) {
+      win.style.left = `${state.floatAgent.x}px`;
+      win.style.top = `${state.floatAgent.y}px`;
+      win.style.right = "auto";
+      win.style.bottom = "auto";
+    } else if (!state.floatAgent.docked) {
+      win.style.left = "";
+      win.style.top = "";
+      win.style.right = "20px";
+      win.style.bottom = "20px";
+    }
+
+    if (!state.floatAgent.open) return;
+
+    const bot = getBot(state.floatAgent.botId);
+    win.innerHTML = `
+      <div class="float-titlebar" id="floatAgentDragHandle">
+        <div class="float-title-left">
+          <span class="avatar-circle ${bot.av}" style="width:24px;height:24px;font-size:11.5px;">${esc(bot.avatar)}</span>
+          <strong style="font-size:13.5px;">${esc(bot.name)}</strong>
+          <span class="nb-layout-tag">nb-layout 浮动窗</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button type="button" class="btn btn-ghost btn-sm" data-act="float-switch-bot" title="切换星璃 / 墨衡">${bot.id === "xingli" ? "切墨衡" : "切星璃"}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="float-toggle-dock" title="贴边停靠或恢复浮动">${state.floatAgent.docked ? "取消停靠" : "停靠"}</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="close-float-agent" title="最小化回胶囊">—</button>
+        </div>
+      </div>
+
+      <div class="float-body">
+        <div style="font-size:11.5px;color:var(--text-muted);display:flex;justify-content:space-between;">
+          <span>与右侧写作参考栏职责分离 · 拖动标题栏可自由移位</span>
+          <span>⌘J</span>
+        </div>
+
+        ${bot.id === "xingli" ? `
+          ${renderBotInlineCard("approval-diff")}
+          ${renderBotInlineCard("ab-rewrite")}
+        ` : `
+          ${renderBotInlineCard("conflict-power")}
+        `}
+
+        ${state.floatChatLog.map((m) => `
+          <div class="chat-msg ${m.from}">
+            <div class="chat-meta"><strong>${m.from === "user" ? "作者" : esc(getBot(m.botId || "xingli").name)}</strong><span>${esc(m.time)}</span></div>
+            <div>${esc(m.text)}</div>
+          </div>
+        `).join("")}
+      </div>
+
+      <form class="float-footer" data-form="float-chat">
+        <input class="text-input" name="msg" placeholder="快问资料、审稿或改写…" />
+        <button type="submit" class="btn btn-primary btn-sm">发送</button>
+      </form>
+    `;
+  }
+
+  function renderFloatRefCard() {
+    const el = $("#floatRefCard");
+    el.classList.toggle("hidden", !state.floatRef.open);
+    if (!state.floatRef.open) return;
+
+    if (state.floatRef.x !== null && state.floatRef.y !== null) {
+      el.style.left = `${state.floatRef.x}px`;
+      el.style.top = `${state.floatRef.y}px`;
+    }
+
+    const entry = getCanon(state.floatRef.id);
+    el.innerHTML = `
+      <div class="float-titlebar" id="floatRefDragHandle">
+        <div class="float-title-left">
+          <strong style="font-size:13px;">参考卡 · ${esc(entry.name)}</strong>
+          <span class="nb-layout-tag">nb-layout 浮动卡</span>
+        </div>
+        <div style="display:flex;gap:3px;">
+          <button type="button" class="btn btn-ghost btn-sm" data-act="dock-ref-back">贴回右栏</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="close-float-ref">✕</button>
+        </div>
+      </div>
+      <div class="float-body" style="padding:10px 12px;">
+        <div style="font-size:12px;color:var(--text-muted);">${esc(entry.categoryLabel)} · ${esc(entry.role)}</div>
+        <p style="font-size:12.5px;line-height:1.6;margin:4px 0 8px 0;color:var(--text-secondary);">${esc(entry.summary)}</p>
+        <div class="kv-list">
+          ${entry.attrs.map((a) => `<div class="kv-row"><span class="kv-k">${esc(a.k)}</span><span class="kv-v">${esc(a.v)}</span></div>`).join("")}
+        </div>
+      </div>
+    `;
+  }
+
+  /* ==========================================================================
+     14. 模态框：「+」场景子集管理 & 新建自定义场景 / IDE 另存为场景
+     ========================================================================== */
+  function openSceneModal() {
+    const modal = $("#sceneModal");
+    modal.classList.remove("hidden");
+    const allScenes = getAllScenes();
+    modal.innerHTML = `
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <h2 class="modal-title">场景子集管理 & 新建自定义场景</h2>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">核心架构：每个「场景」都是「IDE 全功能模式」的一个声明式视图子集，用户与插件均可按需组合</div>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="close-scene-modal">✕</button>
+        </div>
+        <div class="modal-body">
+          <div>
+            <div style="font-size:13px;font-weight:700;margin-bottom:8px;">已注册场景与其选用的 IDE 视图子集（${allScenes.length} 个）</div>
+            <div class="subset-grid">
+              ${allScenes.map((s) => `
+                <div class="subset-card">
+                  <div class="subset-card-head">
+                    <span>${esc(s.name)} ${s.preset ? `<span class="pill pill-muted" style="font-size:10px;">预置</span>` : `<span class="pill pill-accent" style="font-size:10px;">自定义</span>`}</span>
+                    <button type="button" class="btn btn-ghost btn-sm" data-act="switch-scene-from-modal" data-scene="${esc(s.id)}">进入</button>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.45;">${esc(s.desc)}</div>
+                  <div class="subset-tags">
+                    ${s.views.map((v) => `<span class="subset-tag">${esc(getViewMeta(v).name)}</span>`).join("")}
+                  </div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+
+          <form class="builder-box" data-form="create-scene" id="createSceneForm">
+            <div style="font-size:14px;font-weight:700;margin-bottom:8px;">新建自定义场景（声明式勾选 IDE 视图子集）</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <input class="text-input" name="sceneName" id="newSceneNameInput" required placeholder="输入场景名称，如：终稿核对台 / 编剧双屏" style="flex:1 1 220px;" />
+              <input class="text-input" name="sceneDesc" placeholder="一句话说明用途（选填）" style="flex:1 1 240px;" />
+            </div>
+            <div style="font-size:12px;color:var(--text-muted);">选择要编入该场景的 IDE 视图（可多选）：</div>
+            <div class="view-check-grid">
+              ${IDE_VIEWS.map((v) => {
+                const checked = ["catalog", "editor", "inspector", "bottom-tasks"].includes(v.id);
+                return `
+                  <label class="view-check-item">
+                    <input type="checkbox" name="views" value="${v.id}" ${checked ? "checked" : ""} />
+                    <div>
+                      <div style="font-size:12.5px;font-weight:700;color:var(--text-main);">${esc(v.name)}</div>
+                      <div style="font-size:11px;color:var(--text-muted);line-height:1.35;">${esc(v.desc)}</div>
+                    </div>
+                  </label>
+                `;
+              }).join("")}
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+              <button type="button" class="btn btn-sm" data-act="close-scene-modal">取消</button>
+              <button type="submit" class="btn btn-primary btn-sm">创建并启用</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+
+  function openSaveIdeModal() {
+    const modal = $("#saveIdeModal");
+    modal.classList.remove("hidden");
+    const detectedViews = [];
+    if (state.ideLeftOpen) detectedViews.push("catalog");
+    detectedViews.push("editor");
+    if (state.ideRightOpen) detectedViews.push(state.ideRightTab === "inspector" ? "inspector" : "bot-float");
+    if (state.ideBottomOpen) detectedViews.push("bottom-tasks");
+    if (state.ideSplitSecond) detectedViews.push("canon");
+
+    modal.innerHTML = `
+      <form class="modal-card compact" data-form="save-ide-scene">
+        <div class="modal-head">
+          <h2 class="modal-title">将当前 IDE 排布存为新场景</h2>
+          <button type="button" class="btn btn-ghost btn-sm" data-act="close-save-ide">✕</button>
+        </div>
+        <div class="modal-body">
+          <div style="font-size:12.5px;color:var(--text-secondary);">将把当前开启的 IDE 视图子集固化为一个独立场景，直接挂上顶栏随时一键切入：</div>
+          <div class="subset-tags">
+            ${detectedViews.map((v) => `<span class="subset-tag" style="border-color:var(--accent-border);color:var(--accent-text);">${esc(getViewMeta(v).name)}</span>`).join("")}
+          </div>
+          <input type="hidden" name="viewsCsv" value="${detectedViews.join(",")}" />
+          <div>
+            <div style="font-size:12px;font-weight:700;margin-bottom:5px;">新场景名称</div>
+            <input class="text-input" name="name" id="ideSaveSceneInput" value="精修排查台" required style="width:100%;" />
+          </div>
+        </div>
+        <div class="modal-foot">
+          <span style="font-size:11.5px;color:var(--text-muted);">保存后自动挂上顶栏并切入</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-sm" data-act="close-save-ide">取消</button>
+            <button type="submit" class="btn btn-primary btn-sm">保存为场景</button>
+          </div>
+        </div>
+      </form>
+    `;
+  }
+
+  /* ==========================================================================
+     15. 主渲染入口
+     ========================================================================== */
+  function render() {
+    renderTopbar();
+    const stage = $("#stage");
+    if (state.mode === "ide") {
+      stage.innerHTML = renderIdeMode();
+    } else if (state.activeScene === "writing") {
+      stage.innerHTML = renderWritingScene();
+    } else if (state.activeScene === "canon") {
+      stage.innerHTML = renderCanonScene();
+    } else if (state.activeScene === "plot") {
+      stage.innerHTML = renderPlotScene();
+    } else if (state.activeScene === "agent") {
+      stage.innerHTML = renderAgentScene();
+    } else if (state.activeScene === "rp") {
+      stage.innerHTML = renderRpScene();
+    } else {
+      const custom = state.customScenes.find((s) => s.id === state.activeScene);
+      stage.innerHTML = custom ? renderCustomScene(custom) : renderWritingScene();
+    }
+    renderFloatAgent();
+    renderFloatRefCard();
+  }
+
+  /* ==========================================================================
+     16. 事件委托与交互处理
+     ========================================================================== */
+  function handleInlineRefActivate(el) {
+    const refType = el.dataset.refType;
+    const refId = el.dataset.refId;
+    state.activeInlineRef = `${refType}:${refId}`;
+    state.inspectorOpen = true;
+    if (refType === "canon") {
+      state.inspectorTab = "canon";
+      state.inspectorEntityId = refId;
+      state.activeCanonId = refId;
+    } else if (refType === "plot") {
+      state.inspectorTab = "plot";
+      state.inspectorForeshadowId = refId;
+    } else {
+      state.inspectorTab = "review";
+    }
+    if (state.mode === "ide") {
+      state.ideRightOpen = true;
+      state.ideRightTab = "inspector";
+    }
+    render();
+    showToast(`参考栏已定位：${el.textContent.trim()}`);
+  }
+
+  document.addEventListener("click", (e) => {
+    // 1. 点击正文内实体/伏笔/冲突高亮词
+    const refEl = e.target.closest(".ink-ref");
+    if (refEl) {
+      handleInlineRefActivate(refEl);
+      return;
+    }
+
+    // 2. 点击底部胶囊唤起 nb-layout 浮动 Agent 窗
+    if (e.target.closest("#agentCapsule")) {
+      state.floatAgent.open = true;
+      renderFloatAgent();
+      return;
+    }
+
+    // 3. 点击模态背景关闭
+    if (e.target.id === "sceneModal") {
+      $("#sceneModal").classList.add("hidden");
+      return;
+    }
+    if (e.target.id === "saveIdeModal") {
+      $("#saveIdeModal").classList.add("hidden");
+      return;
+    }
+
+    const actEl = e.target.closest("[data-act]");
+    if (!actEl) return;
+    const act = actEl.dataset.act;
+
+    switch (act) {
+      case "switch-scene":
+        state.mode = "scene";
+        state.activeScene = actEl.dataset.scene;
+        state.mobileCatalogOpen = false;
+        render();
+        break;
+      case "switch-scene-from-modal":
+        $("#sceneModal").classList.add("hidden");
+        state.mode = "scene";
+        state.activeScene = actEl.dataset.scene;
+        render();
+        break;
+      case "set-mode":
+        state.mode = actEl.dataset.mode;
+        render();
+        break;
+      case "toggle-theme":
+        applyTheme(state.theme === "dark" ? "light" : "dark");
+        renderTopbar();
+        break;
+      case "open-scene-modal":
+        openSceneModal();
+        break;
+      case "close-scene-modal":
+        $("#sceneModal").classList.add("hidden");
+        break;
+      case "open-save-ide":
+        openSaveIdeModal();
+        break;
+      case "close-save-ide":
+        $("#saveIdeModal").classList.add("hidden");
+        break;
+
+      // 写作景控制
+      case "toggle-catalog":
+        state.catalogOpen = !state.catalogOpen;
+        render();
+        break;
+      case "toggle-mobile-catalog":
+        state.mobileCatalogOpen = !state.mobileCatalogOpen;
+        render();
+        break;
+      case "select-chapter":
+        state.activeChapterId = actEl.dataset.ch;
+        state.mobileCatalogOpen = false;
+        render();
+        break;
+      case "toggle-highlights":
+        state.highlightsOn = !state.highlightsOn;
+        render();
+        break;
+      case "toggle-split-draft":
+        state.splitDraftOpen = !state.splitDraftOpen;
+        render();
+        break;
+      case "toggle-inspector":
+        state.inspectorOpen = !state.inspectorOpen;
+        render();
+        break;
+      case "close-inspector":
+        state.inspectorOpen = false;
+        render();
+        break;
+      case "set-inspector-tab":
+        state.inspectorTab = actEl.dataset.tab;
+        render();
+        break;
+      case "inspector-select-canon":
+        state.inspectorEntityId = actEl.dataset.id;
+        state.activeCanonId = actEl.dataset.id;
+        render();
+        break;
+      case "popout-ref":
+        state.floatRef.open = true;
+        state.floatRef.id = state.inspectorEntityId;
+        state.inspectorOpen = false;
+        render();
+        showToast("已将参考卡拆出为 nb-layout 浮动窗");
+        break;
+      case "dock-ref-back":
+        state.floatRef.open = false;
+        state.inspectorOpen = true;
+        state.inspectorTab = "canon";
+        state.inspectorEntityId = state.floatRef.id;
+        render();
+        break;
+      case "close-float-ref":
+        state.floatRef.open = false;
+        renderFloatRefCard();
+        break;
+
+      case "insert-canon-detail": {
+        const id = actEl.dataset.id;
+        const c = getCanon(id);
+        if (!state.insertedDetails[id]) {
+          const ch = getChapter("ch14");
+          ch.paragraphs.push(c.insertSnippet);
+          ch.words += c.insertSnippet.length;
+          state.todayWords += c.insertSnippet.length;
+          state.insertedDetails[id] = true;
+          render();
+          showToast(`已将「${c.name}」设定细节插入第 14 章正文`);
+        }
+        break;
+      }
+      case "jump-canon-scene":
+        state.mode = "scene";
+        state.activeScene = "canon";
+        state.activeCanonId = actEl.dataset.id;
+        render();
+        break;
+      case "jump-plot-scene":
+        state.mode = "scene";
+        state.activeScene = "plot";
+        render();
+        break;
+      case "jump-chapter-write":
+        state.mode = "scene";
+        state.activeScene = "writing";
+        state.activeChapterId = actEl.dataset.ch;
+        render();
+        break;
+      case "open-in-writing-inspector":
+        state.mode = "scene";
+        state.activeScene = "writing";
+        state.inspectorOpen = true;
+        state.inspectorTab = "canon";
+        state.inspectorEntityId = actEl.dataset.id;
+        render();
+        break;
+
+      // 伏笔 & 冲突 & 星璃审批
+      case "toggle-foreshadow": {
+        const f = state.foreshadows.find((x) => x.id === actEl.dataset.id);
+        if (f) {
+          f.done = !f.done;
+          render();
+          showToast(f.done ? `已标记「${f.name}」本章呼应` : `已恢复「${f.name}」为待回收`);
+        }
+        break;
+      }
+      case "fix-power-conflict": {
+        if (!state.conflictFixed) {
+          const ch14 = getChapter("ch14");
+          ch14.paragraphs[1] = state.conflictFixedPara;
+          state.conflictFixed = true;
+          render();
+          showToast("已一键修正第 14 章供电描写，与卷一铁律完全一致");
+        }
+        break;
+      }
+      case "approve-xingli-diff":
+        if (!state.xingliApproved) {
+          state.xingliApproved = true;
+          render();
+          showToast("已批准林深时间线 Diff，写作参考栏与设定景已实时同步");
+        }
+        break;
+      case "select-ab":
+        state.selectedAb = actEl.dataset.ab;
+        render();
+        break;
+      case "apply-ab-rewrite": {
+        const ch14 = getChapter("ch14");
+        ch14.paragraphs[3] = state.abOptions[state.selectedAb];
+        state.rewriteApplied = state.selectedAb;
+        state.todayWords += 24;
+        render();
+        showToast(`已将方案 ${state.selectedAb} 写入第 14 章第 4 段`);
+        break;
+      }
+
+      // 浮动 Agent 窗控制
+      case "open-float-agent":
+        state.floatAgent.open = true;
+        renderFloatAgent();
+        break;
+      case "close-float-agent":
+        state.floatAgent.open = false;
+        renderFloatAgent();
+        break;
+      case "float-toggle-dock":
+        state.floatAgent.docked = !state.floatAgent.docked;
+        renderFloatAgent();
+        break;
+      case "float-switch-bot":
+        state.floatAgent.botId = state.floatAgent.botId === "xingli" ? "moheng" : "xingli";
+        renderFloatAgent();
+        break;
+
+      // 设定景
+      case "canon-filter":
+        state.canonFilter = actEl.dataset.filter;
+        render();
+        break;
+      case "select-canon":
+        state.activeCanonId = actEl.dataset.id;
+        render();
+        break;
+      case "toggle-canon-rp": {
+        const c = getCanon(actEl.dataset.id);
+        c.rpReady = !c.rpReady;
+        render();
+        showToast(c.rpReady ? `已启用「${c.name}」为 RP 角色 Bot` : `已关闭「${c.name}」RP 角色`);
+        break;
+      }
+
+      // 编排景
+      case "select-plot-node":
+        state.activePlotNode = actEl.dataset.id;
+        render();
+        break;
+      case "cycle-matrix": {
+        const order = ["no", "partial", "yes", "secret"];
+        const r = Number(actEl.dataset.row), c = Number(actEl.dataset.col);
+        const cur = state.infoMatrix[r].states[c];
+        state.infoMatrix[r].states[c] = order[(order.indexOf(cur) + 1) % order.length];
+        render();
+        break;
+      }
+
+      // Agent 景
+      case "select-bot":
+        state.agentViewKind = "bot";
+        state.activeBotId = actEl.dataset.id;
+        render();
+        break;
+      case "select-group":
+        state.agentViewKind = "group";
+        state.activeGroupId = actEl.dataset.id;
+        render();
+        break;
+      case "select-bot-topic":
+        getBot(state.activeBotId).activeTopicId = actEl.dataset.topic;
+        render();
+        break;
+      case "add-bot-topic": {
+        const b = getBot(state.activeBotId);
+        const n = b.topics.length + 1;
+        const tid = `t-custom-${n}`;
+        b.topics.push({
+          id: tid,
+          title: `新话题 ${n}`,
+          messages: [{ from: "bot", time: "刚刚", text: `已为「${b.name}」开启独立话题标签，仍共享全部长期记忆。` }]
+        });
+        b.activeTopicId = tid;
+        render();
+        break;
+      }
+      case "toggle-subagent": {
+        const b = getBot(state.activeBotId);
+        for (const t of b.topics) {
+          for (const m of t.messages) {
+            if (m.from === "subagent" && m.id === actEl.dataset.id) m.open = !m.open;
+          }
+        }
+        render();
+        break;
+      }
+      case "set-bot-policy":
+        getBot(state.activeBotId).policy = actEl.dataset.policy;
+        render();
+        break;
+      case "del-bot-memory": {
+        const b = getBot(state.activeBotId);
+        b.memories.splice(Number(actEl.dataset.idx), 1);
+        render();
+        break;
+      }
+      case "toggle-schedule": {
+        const b = getBot(state.activeBotId);
+        const sc = b.schedules.find((s) => s.id === actEl.dataset.sid);
+        if (sc) { sc.enabled = !sc.enabled; render(); }
+        break;
+      }
+      case "toggle-channel": {
+        const b = getBot(state.activeBotId);
+        const ch = b.channels.find((c) => c.id === actEl.dataset.cid);
+        if (ch) { ch.linked = !ch.linked; render(); showToast(`${ch.name} 渠道状态：${ch.linked ? "已连接" : "未连接"}`); }
+        break;
+      }
+
+      // 扮演 RP 景
+      case "select-rp-branch":
+        state.rpBranchId = actEl.dataset.id;
+        render();
+        break;
+      case "set-rp-mode":
+        state.rpInputMode = actEl.dataset.mode;
+        render();
+        break;
+      case "rp-event": {
+        const br = state.rpBranches.find((b) => b.id === state.rpBranchId);
+        if (actEl.dataset.ev === "blackout") {
+          br.turns.push({ kind: "narration", speaker: "突发事件", time: "03:44", text: "蓄电池室传来一声闷响，屋檐下的应急钨丝灯骤然熄灭，雪坡陷入纯粹的月白黑暗。" });
+          state.rpNpcs[1].alert = Math.min(100, state.rpNpcs[1].alert + 8);
+        } else {
+          br.turns.push({ kind: "narration", speaker: "突发事件", time: "03:45", text: "观测室敞开的门缝里，4170 kHz 监听喇叭突然传出三短一长急促电码声。" });
+          state.rpNpcs[0].alert = Math.min(100, state.rpNpcs[0].alert + 10);
+        }
+        render();
+        break;
+      }
+      case "rp-sync-draft":
+        if (!state.rpSyncedDraftNote) {
+          state.rpSyncedDraftNote = true;
+          state.authorNotes.push({ id: `an-${Date.now()}`, targetType: "canon", targetId: "zhouhan", label: "RP 回写", time: "刚刚", text: "塔下对峙时周寒要求林深拉下蓄电池总闸，避免山下测向。" });
+          render();
+          showToast("已回写至第 14 章草稿批注");
+        }
+        break;
+      case "rp-extract-canon":
+        if (!state.rpExtractedLine) {
+          state.rpExtractedLine = true;
+          getCanon("zhouhan").attrs.push({ k: "RP 试演金句", v: "“这趟雪停之前，别问那本观测日志去哪了。”" });
+          render();
+          showToast("已将周寒关键台词提炼入设定库");
+        }
+        break;
+
+      // IDE 模式控制
+      case "ide-activity":
+        if (state.ideActivity === actEl.dataset.val) {
+          state.ideLeftOpen = !state.ideLeftOpen;
+        } else {
+          state.ideActivity = actEl.dataset.val;
+          state.ideLeftOpen = true;
+        }
+        render();
+        break;
+      case "ide-toggle-left": state.ideLeftOpen = !state.ideLeftOpen; render(); break;
+      case "ide-toggle-right": state.ideRightOpen = !state.ideRightOpen; render(); break;
+      case "ide-toggle-bottom": state.ideBottomOpen = !state.ideBottomOpen; render(); break;
+      case "ide-toggle-split": state.ideSplitSecond = !state.ideSplitSecond; render(); break;
+      case "ide-open-tab":
+        state.ideActiveTab = actEl.dataset.tab;
+        if (!state.ideOpenTabs.includes(state.ideActiveTab)) state.ideOpenTabs.push(state.ideActiveTab);
+        render();
+        break;
+      case "ide-bottom-tab": state.ideBottomTab = actEl.dataset.tab; render(); break;
+      case "ide-right-tab": state.ideRightTab = actEl.dataset.tab; render(); break;
+    }
+  });
+
+  // 键盘回车激活高亮词 + ⌘J/Ctrl+J 切换浮动 Agent 窗
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+      e.preventDefault();
+      state.floatAgent.open = !state.floatAgent.open;
+      renderFloatAgent();
+      return;
+    }
+    if (e.key === "Escape") {
+      $("#sceneModal").classList.add("hidden");
+      $("#saveIdeModal").classList.add("hidden");
+    }
+    if (e.key === "Enter" && e.target.classList && e.target.classList.contains("ink-ref")) {
+      handleInlineRefActivate(e.target);
+    }
+  });
+
+  // 输入筛选监听
+  document.addEventListener("input", (e) => {
+    if (e.target.dataset.input === "canon-query") {
+      state.canonQuery = e.target.value;
+      render();
+      const inp = $('[data-input="canon-query"]');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    }
+  });
+
+  // 表单提交处理
+  document.addEventListener("submit", (e) => {
+    const form = e.target.closest("[data-form]");
+    if (!form) return;
+    e.preventDefault();
+    const kind = form.dataset.form;
+
+    if (kind === "inspector-note") {
+      const val = form.note.value.trim();
+      if (!val) return;
+      state.authorNotes.push({
+        id: `an-${Date.now()}`,
+        targetType: form.dataset.targetType,
+        targetId: form.dataset.targetId,
+        label: form.dataset.label,
+        time: "刚刚",
+        text: val
+      });
+      render();
+      showToast(`已保存关于「${form.dataset.label}」的作者批注`);
+      return;
+    }
+
+    if (kind === "float-chat") {
+      const val = form.msg.value.trim();
+      if (!val) return;
+      const bId = state.floatAgent.botId;
+      state.floatChatLog.push({ from: "user", time: "刚刚", text: val });
+      state.floatChatLog.push({
+        from: "bot",
+        botId: bId,
+        time: "刚刚",
+        text: bId === "xingli"
+          ? `收到「${val}」。已结合第 14 章草稿与林深克制语调整理好建议——不打扰你手搓，随时可点上方卡片落盘。`
+          : `收到考据请求「${val}」。已交叉核对七号气象站与 4170 kHz 设备档案，未发现新增矛盾。`
+      });
+      renderFloatAgent();
+      return;
+    }
+
+    if (kind === "agent-chat") {
+      const val = form.msg.value.trim();
+      if (!val) return;
+      const b = getBot(state.activeBotId);
+      const t = b.topics.find((x) => x.id === b.activeTopicId) || b.topics[0];
+      t.messages.push({ from: "user", time: "刚刚", text: val });
+      t.messages.push({ from: "bot", time: "刚刚", text: `明白，我已围绕「${val}」结合你的长期记忆给出处理建议，并保持 Canon 只读直至你确认。` });
+      render();
+      return;
+    }
+
+    if (kind === "group-chat") {
+      const val = form.msg.value.trim();
+      if (!val) return;
+      const g = state.groups.find((x) => x.id === state.activeGroupId);
+      g.messages.push({ botId: "user", time: "刚刚", text: val });
+      g.messages.push({ botId: g.members[0], time: "刚刚", text: `收到！我们按「${val}」同步核对第 14 章细节，改完推送到你的收件箱。` });
+      render();
+      return;
+    }
+
+    if (kind === "add-bot-memory") {
+      const val = form.mem.value.trim();
+      if (!val) return;
+      getBot(state.activeBotId).memories.push(val);
+      render();
+      showToast("已写入长期记忆");
+      return;
+    }
+
+    if (kind === "rp-send") {
+      const val = form.line.value.trim();
+      if (!val) return;
+      const br = state.rpBranches.find((b) => b.id === state.rpBranchId);
+      br.turns.push({
+        kind: state.rpInputMode,
+        speaker: state.rpInputMode === "narration" ? "作者旁白" : "林深",
+        time: "刚刚",
+        text: state.rpInputMode === "dialogue" ? `“${val}”` : val
+      });
+      br.turns.push({
+        kind: "dialogue",
+        speaker: "周寒",
+        time: "刚刚",
+        text: "（沉默两秒，目光扫过信号塔顶）“你比三年前沉得住气了。记住，天亮前别碰 4170 kHz 的发报键，山下有人在听。”"
+      });
+      state.rpNpcs[1].trust = Math.min(100, state.rpNpcs[1].trust + 7);
+      render();
+      return;
+    }
+
+    if (kind === "create-scene") {
+      const name = form.sceneName.value.trim();
+      const desc = form.sceneDesc.value.trim() || "用户声明式勾选创建的 IDE 子集场景";
+      const checked = Array.from(form.querySelectorAll('input[name="views"]:checked')).map((el) => el.value);
+      if (!name) return;
+      if (checked.length === 0) {
+        showToast("请至少勾选 1 个 IDE 视图");
+        return;
+      }
+      const newScene = {
+        id: `custom-${Date.now()}`,
+        name,
+        desc,
+        preset: false,
+        views: checked
+      };
+      state.customScenes.push(newScene);
+      $("#sceneModal").classList.add("hidden");
+      state.mode = "scene";
+      state.activeScene = newScene.id;
+      render();
+      showToast(`已创建并启用自定义场景「${name}」`);
+      return;
+    }
+
+    if (kind === "save-ide-scene") {
+      const name = form.name.value.trim();
+      const views = form.viewsCsv.value.split(",").filter(Boolean);
+      if (!name) return;
+      const newScene = {
+        id: `ide-saved-${Date.now()}`,
+        name,
+        desc: "从当前 IDE 全功能排布另存而成的视图子集",
+        preset: false,
+        fromIde: true,
+        views: views.length ? views : ["catalog", "editor"]
+      };
+      state.customScenes.push(newScene);
+      $("#saveIdeModal").classList.add("hidden");
+      state.mode = "scene";
+      state.activeScene = newScene.id;
+      render();
+      showToast(`已将当前 IDE 排布另存为场景「${name}」并挂上顶栏`);
+      return;
+    }
+  });
+
+  /* ==========================================================================
+     17. nb-layout 原生浮动窗拖拽（支持浮动 Agent 窗 & 拆出的浮动参考卡）
+     ========================================================================== */
+  let dragCtx = null;
+  document.addEventListener("pointerdown", (e) => {
+    const agentHandle = e.target.closest("#floatAgentDragHandle");
+    const refHandle = e.target.closest("#floatRefDragHandle");
+    if (e.target.closest("button")) return;
+
+    if (agentHandle && !state.floatAgent.docked) {
+      const el = $("#floatAgent");
+      const rect = el.getBoundingClientRect();
+      dragCtx = { target: "agent", el, ox: e.clientX - rect.left, oy: e.clientY - rect.top };
+      e.preventDefault();
+    } else if (refHandle) {
+      const el = $("#floatRefCard");
+      const rect = el.getBoundingClientRect();
+      dragCtx = { target: "ref", el, ox: e.clientX - rect.left, oy: e.clientY - rect.top };
+      e.preventDefault();
+    }
+  });
+
+  document.addEventListener("pointermove", (e) => {
+    if (!dragCtx) return;
+    const maxX = Math.max(8, window.innerWidth - dragCtx.el.offsetWidth - 8);
+    const maxY = Math.max(52, window.innerHeight - dragCtx.el.offsetHeight - 8);
+    const nx = Math.min(maxX, Math.max(8, e.clientX - dragCtx.ox));
+    const ny = Math.min(maxY, Math.max(52, e.clientY - dragCtx.oy));
+    dragCtx.el.style.left = `${nx}px`;
+    dragCtx.el.style.top = `${ny}px`;
+    dragCtx.el.style.right = "auto";
+    dragCtx.el.style.bottom = "auto";
+    if (dragCtx.target === "agent") {
+      state.floatAgent.x = nx;
+      state.floatAgent.y = ny;
+    } else {
+      state.floatRef.x = nx;
+      state.floatRef.y = ny;
+    }
+  });
+
+  document.addEventListener("pointerup", () => {
+    dragCtx = null;
+  });
+
+  /* ==========================================================================
+     18. 初始化（支持 ?theme=dark 参数）
+     ========================================================================== */
+  const params = new URLSearchParams(window.location.search);
+  applyTheme(params.get("theme") === "dark" ? "dark" : "light");
+  render();
+})();
+</script>
+</body>
+</html>
