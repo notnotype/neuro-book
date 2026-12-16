@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t06-floating-ai-free-design
-status: active
+status: done
 updated: 2026-12-16
 ---
 
