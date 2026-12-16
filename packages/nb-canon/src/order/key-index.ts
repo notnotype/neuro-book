@@ -61,6 +61,21 @@ export class KeyIndex {
         return low;
     }
 
+    /** 第 `index` 项；越界返回 undefined。 */
+    at(index: number): KeyEntry | undefined {
+        return this.#entries[index];
+    }
+
+    /** 键不大于 `key` 的项数，也是第一个键大于 `key` 的下标。 */
+    upperBound(key: string): number {
+        return this.#upper(key);
+    }
+
+    /** 键小于 `key` 的项数，也是第一个键不小于 `key` 的下标。 */
+    lowerBound(key: string): number {
+        return this.#lower(key);
+    }
+
     /** 已经有变更用这个键（`order-taken` 的判据）；返回其中一条的 id。 */
     holder(key: string): string | undefined {
         const index = this.#lower(key);
@@ -111,5 +126,17 @@ export class KeyIndex {
     /** 换一条变更的键：先去旧的再放新的。 */
     replace(before: Pick<StoryChange, "id" | "at">, after: Pick<StoryChange, "id" | "at">): KeyIndex {
         return before.at === after.at ? this : this.without(before).with(after);
+    }
+
+    /**
+     * 一次换掉多项：`removed` 里的 `[键, id]` 去掉，`added` 里的放进去。局部重键一次改几百条，逐项复制整张数组太贵，这里重排一次。
+     * `removed` 里不存在的项忽略。
+     */
+    updated(removed: readonly KeyEntry[], added: readonly KeyEntry[]): KeyIndex {
+        if (removed.length === 0 && added.length === 0) return this;
+        const gone = new Set(removed.map(([key, id]) => `${key}\u0000${id}`));
+        const entries = this.#entries.filter(([key, id]) => !gone.has(`${key}\u0000${id}`));
+        entries.push(...added);
+        return new KeyIndex(entries.sort(compareEntries));
     }
 }

@@ -25,3 +25,12 @@ export const MAX_GROUP_ID = 64;
 export const MAX_GROUP_LABEL = 200;
 /** 一次写入请求里的对象个数（输出 33）。 */
 export const MAX_REQUEST_OBJECTS = 2000;
+
+/**
+ * 局部重键的阈值（docs/specs/canon/revisions.md 输出 26）。同一空隙里一再插入会让键线性变长：新键长于 `REKEY_TRIGGER`
+ * 时，把空隙两侧的一段变更重新生成键，直到整段都不长于 `REKEY_TARGET`；每侧最多取 `REKEY_SIDE_MAX` 条，取满仍长就照用
+ * （只要不长于 `MAX_KEY_LENGTH`）。
+ */
+export const REKEY_TRIGGER = 24;
+export const REKEY_TARGET = 12;
+export const REKEY_SIDE_MAX = 500;
