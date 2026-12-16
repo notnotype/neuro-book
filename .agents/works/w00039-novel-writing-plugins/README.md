@@ -96,6 +96,7 @@ updated: 2026-11-29
 | 2026-12-02 | 开发者按主会话推荐定：CodeAct 为主（canon 给 eval 登记全局对象 `canon`），现有四个工具留着兜底，暂不做虚拟路径（文件服务只能挂真实目录、通用 `edit` 带不了写入的规矩、与 ADR 0039 及 11-23 的决定相反）；新方法只在 eval 里调（带 `global`，不进工具清单）；交回给代码的值按批、不带声明，防模型整个打印撑大上下文；开了 eval 的会话里四个工具留不留，由评测台上真实模型两种方式的对照定（“没问题”） |
 | 2026-12-02 | 开发者定 [t53](tasks/t53-canon-eval-object/README.md) 计划的三项：Agent 能给数写初值（“Agent 能干用户能干的几乎所有活……不然每一个条目都让用户自己填太麻烦”），Agent 的创作修改里初值的数同作者保存一样不查依据；位置与写回同作者（“canon 不能和用户一样吗？”）：缺省最新一章末尾、可换位置，改设定写回值的来源并写明写回了哪里，“剧情里变了”这次不做；主创 Profile 缺省开 eval |
 | 2026-12-07 | 开发者看了 t48 的交付，认为前端没做好、组件要全部打翻重新设计；对照定稿后定：重新出稿再评审（不照第 3 轮定稿还原），范围是 t48 的全部前端，故事编排在中等宽度（默认布局下编辑区约 590 宽）怎么排看稿再定。建 [t54](tasks/t54-plot-ui-redesign/README.md) |
+| 2026-12-16 | 开发者对剧情侧第二版提案的十条待定项回“都同意，审查完后直接开始实施”；提案接受（ADR 0073、0074）。按提案拆成 t55（Spec）、t56（内核）、t57（中文时间读法）、t58（剧情插件）、t59（因果网图）、t60（章节编排），照推荐自主推进，本该确认的点进[待确认清单](pending-confirmations.md) |
 
 ## 调研
 
@@ -139,6 +140,12 @@ updated: 2026-11-29
 | 2 | [t49](tasks/t49-components-phase-3/README.md) | 其余设定组：清单第三期（组织、地点、物品；作品级各种类默认带的模块与模板；按引用反查），12-01 从 t47 拆出；同日开工，开发者说不用他审查、Gemini 当顾问，范围加上物种与境界；12-01 合入 master，完成，Spec 已晋升 | t47 |
 | 3 | [t48](tasks/t48-plot-unify/README.md) | 剧情与设定统一（11-29 开发者提出，范围轮到时再问；之后开发者手测 web 界面够不够用，再做 Agent 工具） | t47 |
 | 3 | [t54](tasks/t54-plot-ui-redesign/README.md) | 剧情侧前端重新设计：t48 的前端没按第 3 轮定稿还原，开发者 12-07 定重新出稿评审、t48 的前端全部重写，后端不动 | t48 |
+| 3 | [t55](tasks/t55-plot-beats-spec/README.md) | 剧情侧第二版的 Spec：按 12-16 接受的[第二版提案](../../../docs/proposals/world-engine-plot-beats.md)改 canon 与 plot 的合同、新建拍、编辑窗口、因果网图、章节编排四份 | t54 |
+| 3 | [t56](tasks/t56-canon-beats-kernel/README.md) | nb-canon 第二版内核：先后键、确定度与已记账、讲述主序换算、插件记录、格式升级 | t55 |
+| 3 | [t57](tasks/t57-time-chinese-reading/README.md) | nb-time 的中文时间说法规则读法（与 t56 并行） | t55 |
+| 3 | [t58](tasks/t58-plot-beats-plugin/README.md) | 剧情插件第二版：一场戏、视角、标签、检查与 Agent 工具 | t56 |
+| 3 | [t59](tasks/t59-causal-net-ui/README.md) | 因果网图界面（含画布选型） | t58 |
+| 3 | [t60](tasks/t60-chapter-arrange-ui/README.md) | 章节编排界面与编辑一拍、编辑视角窗口 | t58 |
 | — | [t38](tasks/t38-kernel-shared-parser/README.md) | 内核改用与章节相同的解析器（11-23 从 t28 拆出；11-26 开发者定换成标签写法，连同富文本编辑器转到 [w00055](../w00055-entry-rich-text/README.md)） | t39 |
 | 5 | [t12](tasks/t12-project-templates/README.md) | 作品的来路：三条起步路、模板、旧项目迁移 | t27、t10 |
 | 5 | [t22](tasks/t22-incremental-extraction/README.md) | 改稿后重新记账 | t27 |
