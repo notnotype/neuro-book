@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t07-nbui-vs-tailwind-experiment
-status: planned
+status: done
 updated: 2026-12-16
 ---
 
