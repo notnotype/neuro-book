@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos 第 5 轮消费级信息流评审 · 图题同屏版</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.kbd-pill {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+.shot-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius-panel) - 4px);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+.shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.25s ease;
+}
+.option-card:hover .shot-frame img,
+.shot-frame:hover img {
+  transform: scale(1.015);
+}
+.callout-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  background: rgba(20, 22, 27, 0.84);
+  color: #fdfbf7;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.callout-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #f5b942;
+  flex-shrink: 0;
+}
+.zoom-btn {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(20, 22, 27, 0.72);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(4px);
+  opacity: 0.88;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.zoom-btn:hover {
+  opacity: 1;
+  background: rgba(20, 22, 27, 0.92);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-5">
+  <!-- 极简 2 行导览头（图题同屏 · 零对比表） -->
+  <header class="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-color)] pb-4">
+    <div class="flex flex-col gap-1.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+          Cosmos · R5 消费级信息流评审
+        </span>
+        <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+          图题同屏 · 真图文封面 · 零对比表
+        </span>
+      </div>
+      <h1 class="text-xl font-bold tracking-tight">
+        第 5 轮消费级信息流原型：小红书瀑布流 / B 站×小黑盒 / X×今日头条
+      </h1>
+      <p class="max-w-5xl text-xs leading-relaxed text-[var(--text-secondary)]">
+        承接 R4 结论：<span class="kbd-pill rounded px-1.5 py-0.5 font-medium">彻底告别枯燥 SVG 框图</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">对标顶级消费级高上头度真图文流</span> · <span class="kbd-pill rounded px-1.5 py-0.5 font-medium">一键切沉浸竖刷双模</span>。<br>
+        上方舞台可直接点卡片精读、翻背单词微应用、切沉浸竖刷体验手感；下方 5 道题均已将实拍图直接嵌入选项，无需回翻即可当场拍板。
+      </p>
+    </div>
+    <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+      <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+      <span id="theme-badge">纸墨 · 昼</span>
+    </div>
+  </header>
+
+  <!-- 3 方案活原型切换舞台 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r5a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r5a"
+          data-path="r5/cosmos-r5a-xhs-waterfall.html"
+          data-title="R5-A · 小红书 × 现代杂志多列图文瀑布流"
+          data-caption="R5-A 定位：小红书多列错落图文瀑布流，真实杂志封面 + 原地背单词微应用卡，点开弹居中双栏图文与评论区 @Bot，顶栏可一键切沉浸竖刷。"
+        >
+          <span data-nb-icon="layout-grid"></span>R5-A · 小红书瀑布流
+        </button>
+        <button
+          type="button"
+          id="tab-r5b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r5b"
+          data-path="r5/cosmos-r5b-bili-heybox.html"
+          data-title="R5-B · B 站轮播大 Banner + 小黑盒 4 列图文流"
+          data-caption="R5-B 定位：左侧 B 站式头版深度轮播大 Banner + 右侧 2x2 精选与背单词微应用 + 下方小黑盒 4 列图文精选流，支持「换一换」与右侧滑出精读抽屉。"
+        >
+          <span data-nb-icon="tv"></span>R5-B · B 站×小黑盒
+        </button>
+        <button
+          type="button"
+          id="tab-r5c"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r5c"
+          data-path="r5/cosmos-r5c-x-toutiao.html"
+          data-title="R5-C · X / 今日头条 680px 单栏极速时间线"
+          data-caption="R5-C 定位：680px 单栏极速沉浸时间线，高密度扫读跨源焦点与群议提炼，右栏常驻头版速览、背单词微应用与「研究 Bot & memory」伴读切换。"
+        >
+          <span data-nb-icon="list"></span>R5-C · X×今日头条
+        </button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="kbd-pill hidden rounded-full px-2.5 py-1 text-[11px] font-medium sm:inline-flex">
+          点卡片精读 · 顶栏可一键切沉浸竖刷
+        </span>
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)]"
+        >
+          <span data-nb-icon="expand"></span>全屏试刷当前方案
+        </button>
+        <a
+          id="link-open-active"
+          href="r5/cosmos-r5a-xhs-waterfall.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签单开
+        </a>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-xs">
+      <p id="stage-caption" class="text-[var(--text-secondary)]">
+        R5-A 定位：小红书多列错落图文瀑布流，真实杂志封面 + 原地背单词微应用卡，点开弹居中双栏图文与评论区 @Bot，顶栏可一键切沉浸竖刷。
+      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <span>直达单页：</span>
+        <a href="r5/cosmos-r5a-xhs-waterfall.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R5-A</a>
+        <a href="r5/cosmos-r5b-bili-heybox.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R5-B</a>
+        <a href="r5/cosmos-r5c-x-toutiao.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-1.5 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">R5-C</a>
+      </div>
+    </div>
+
+    <div
+      id="pane-r5a"
+      data-nbdev-embed="r5/cosmos-r5a-xhs-waterfall.html"
+      data-height="820"
+      data-title="R5-A · 小红书 × 现代杂志多列图文瀑布流"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-r5b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r5/cosmos-r5b-bili-heybox.html"
+      data-height="820"
+      data-title="R5-B · B 站轮播大 Banner + 小黑盒 4 列图文流"
+    ></div>
+    <div
+      id="pane-r5c"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r5/cosmos-r5c-x-toutiao.html"
+      data-height="820"
+      data-title="R5-C · X / 今日头条 680px 单栏极速时间线"
+    ></div>
+  </div>
+
+  <!-- 5 道“图题同屏”拍板题 -->
+  <div class="flex flex-col gap-7 pt-1">
+    <!-- Q1：desktop-feed-paradigm（单选，必答 · 三栏同屏） -->
+    <section
+      data-nbdev-question="desktop-feed-paradigm"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+          <h2 class="text-base font-bold">桌面端默认主信息流，最让你忍不住一直滑的是哪套？</h2>
+        </div>
+        <span id="status-desktop-feed-paradigm" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+        <!-- R5-A -->
+        <article
+          data-nbdev-option="r5a-xhs"
+          data-nbdev-label="R5-A · 小红书多列错落图文瀑布流"
+          data-pick-q="desktop-feed-paradigm"
+          data-pick-v="r5a-xhs"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r5a-hero.webp" alt="R5-A 小红书多列错落图文瀑布流首屏实拍" loading="lazy">
+              <span class="callout-badge left-2 top-2">
+                <span class="callout-dot"></span>4 列错落杂志瀑布 · 颜值与探索感最强
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r5a-hero.webp"
+                data-zoom-title="R5-A · 小红书多列错落图文瀑布流"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">R5-A · 小红书多列错落图文瀑布流</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                杂志封面海报、大字金句、代码卡与原地背单词微应用高低错落，逛感最轻松，点开即出小红书式居中双栏精读弹层。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r5a">切到舞台试刷</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R5-A</button>
+          </div>
+        </article>
+
+        <!-- R5-B -->
+        <article
+          data-nbdev-option="r5b-bili"
+          data-nbdev-label="R5-B · B 站轮播大 Banner + 小黑盒 4 列图文流"
+          data-pick-q="desktop-feed-paradigm"
+          data-pick-v="r5b-bili"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r5b-hero.webp" alt="R5-B B 站轮播大 Banner 加小黑盒 4 列图文流首屏实拍" loading="lazy">
+              <span class="callout-badge left-2 top-2">
+                <span class="callout-dot"></span>头版大轮播 + 2×2 精选 + 4 列齐整图文流
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r5b-hero.webp"
+                data-zoom-title="R5-B · B 站轮播大 Banner + 小黑盒 4 列图文流"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">R5-B · B 站轮播大 Banner + 小黑盒 4 列</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                首屏左边抓重点深度头版轮播、右边 2×2 精选含背单词卡，往下是规整的 4 列精选图文流，兼顾头版主次与高密度扫屏。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r5b">切到舞台试刷</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R5-B</button>
+          </div>
+        </article>
+
+        <!-- R5-C -->
+        <article
+          data-nbdev-option="r5c-xtoutiao"
+          data-nbdev-label="R5-C · X / 今日头条 680px 单栏极速时间线"
+          data-pick-q="desktop-feed-paradigm"
+          data-pick-v="r5c-xtoutiao"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r5c-hero.webp" alt="R5-C X 与今日头条 680px 单栏极速时间线首屏实拍" loading="lazy">
+              <span class="callout-badge left-2 top-2">
+                <span class="callout-dot"></span>680px 单栏极速流 · 右栏头版与 Bot 伴读
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r5c-hero.webp"
+                data-zoom-title="R5-C · X / 今日头条 680px 单栏极速时间线"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">R5-C · X / 今日头条 680px 单栏时间线</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                单列视线直线向下零跳转，导语与封面在流内直接读完、多看/少看/推 QQ 一键触发，右侧常驻头版速览与背单词/Bot 面板。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r5c">切到舞台试刷</button>
+            <button type="button" class="pick-btn inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选 R5-C</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-desktop-feed-paradigm"
+          type="text"
+          placeholder="可选：补充想融合的元素（例如 R5-B 的头版轮播 + R5-A 的错落质感，自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q2：detail-reading-style（单选，必答 · 两栏实拍对比） -->
+    <section
+      data-nbdev-question="detail-reading-style"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+          <h2 class="text-base font-bold">点开一条情报精读 & 问研究 Bot 时，更喜欢哪种打开方式？</h2>
+        </div>
+        <span id="status-detail-reading-style" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <!-- xhs-modal -->
+        <article
+          data-nbdev-option="xhs-modal"
+          data-nbdev-label="小红书式居中双栏大弹层（左图文简报，右溯源 + 评论区 @Bot）"
+          data-pick-q="detail-reading-style"
+          data-pick-v="xhs-modal"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r5a-detail.webp" alt="小红书式居中双栏大弹层实拍：左侧图文简报，右侧原群溯源与评论区 @Bot" loading="lazy">
+              <span class="callout-badge left-2.5 top-2.5">
+                <span class="callout-dot"></span>居中大弹层 · 左画报简报 / 右溯源 + @Bot
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r5a-detail.webp"
+                data-zoom-title="小红书式居中双栏大弹层（R5-A）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">小红书式居中双栏大弹层</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                点击卡片进入沉浸阅读，左半边看完整图文/安全 HTML 简报，右半边直接展开原群 Evidence 并在评论区 @研究 Bot 追问，点空白或 Esc 秒回原位。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r5a">在 R5-A 点卡片体验</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选居中双栏弹层</button>
+          </div>
+        </article>
+
+        <!-- side-companion -->
+        <article
+          data-nbdev-option="side-companion"
+          data-nbdev-label="右侧伴读/滑出抽屉（左流保留视野，右看详情与 Bot/memory）"
+          data-pick-q="detail-reading-style"
+          data-pick-v="side-companion"
+          class="option-card card-surface flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div class="flex flex-col gap-2.5">
+            <div class="shot-frame" data-nbdev-skip>
+              <img src="imgs/r5c-companion.webp" alt="右侧伴读与研究 Bot 协同栏实拍：左侧信息流保留视野，右侧看详情与 Bot/memory" loading="lazy">
+              <span class="callout-badge left-2.5 top-2.5">
+                <span class="callout-dot"></span>右侧伴读 / 抽屉 · 边刷流边追问与看 memory
+              </span>
+              <button
+                type="button"
+                class="zoom-btn"
+                data-zoom-src="imgs/r5c-companion.webp"
+                data-zoom-title="右侧伴读 / 滑出抽屉（R5-C / R5-B）"
+              >放大</button>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold">右侧伴读 / 滑出抽屉</h3>
+              <p class="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                不遮挡左侧主信息流视野，可连续点不同情报快速切换右侧上下文，同屏查看研究 Bot 追问与本地 `memory/` 实时同步。
+              </p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1" data-nbdev-skip>
+            <button type="button" class="preview-jump rounded-[var(--radius-control)] border border-[var(--border-color)] px-2.5 py-1 text-[11px] text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]" data-target-tab="tab-r5c">在 R5-C 体验右侧伴读</button>
+            <button type="button" class="pick-btn rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold">选右侧伴读抽屉</button>
+          </div>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-detail-reading-style"
+          type="text"
+          placeholder="可选：补充精读时希望顺手完成的操作（如一键摘录进 memory/、推送 QQ 等）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q3：mobile-immersive-mode（单选，必答，推荐 keep-dual-mode · 附沉浸竖刷实拍图） -->
+    <section
+      data-nbdev-question="mobile-immersive-mode"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="keep-dual-mode"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q3 · 必答</span>
+            <h2 class="text-base font-bold">是否保留“一键切沉浸竖刷（手机端 TikTok 刷刷乐）”双模体验？</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐保留双模：桌面默认用 Q1 选定的消费级主信息流，顶栏一键进入沉浸竖刷，手机端自动优先走 TikTok 竖刷。
+          </p>
+        </div>
+        <span id="status-mobile-immersive-mode" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 items-stretch gap-4 md:grid-cols-12">
+        <!-- 实拍图直观展示沉浸竖刷效果 -->
+        <div class="card-surface flex flex-col justify-between gap-2.5 rounded-[var(--radius-panel)] p-3 md:col-span-5" data-nbdev-skip>
+          <div class="shot-frame">
+            <img src="imgs/r5-tiktok-mode.webp" alt="一键切出的沉浸竖刷模式实拍：居中竖卡配合右侧外沿竖排圆形互动轨" loading="lazy">
+            <span class="callout-badge left-2.5 top-2.5">
+              <span class="callout-dot"></span>顶栏一键切沉浸竖刷 · 右沿竖排互动轨
+            </span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="imgs/r5-tiktok-mode.webp"
+              data-zoom-title="一键切出的沉浸竖刷模式（手机端 / 桌面专注刷卡）"
+            >放大</button>
+          </div>
+          <p class="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+            三套原型顶栏均已内置「沉浸竖刷」按钮：切入后居中单卡 + 右沿竖排圆形轨，支持滚轮与 ↑ ↓ 键秒刷，按返回立即回到主信息流。
+          </p>
+        </div>
+
+        <!-- 两个拍板选项 -->
+        <div class="flex flex-col justify-between gap-3 md:col-span-7">
+          <article
+            data-nbdev-option="keep-dual-mode"
+            data-nbdev-label="保留双模：桌面默认选定主信息流，手机端与“沉浸竖刷”走 TikTok 竖刷模式"
+            data-pick-q="mobile-immersive-mode"
+            data-pick-v="keep-dual-mode"
+            class="card-surface flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-4 transition hover:bg-[var(--bg-hover)]"
+          >
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+                <h3 class="text-sm font-bold">保留双模：桌面主信息流 + 手机端/沉浸竖刷</h3>
+              </div>
+              <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                共用同一份信息流数据源与多看/少看状态，桌面逛流扫屏、摸鱼/手机端一键切 TikTok 竖刷，两种上头体验全都要。
+              </p>
+            </div>
+            <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+          </article>
+
+          <article
+            data-nbdev-option="desktop-only"
+            data-nbdev-label="v1 先专注桌面主信息流，沉浸竖刷留到后续迭代"
+            data-pick-q="mobile-immersive-mode"
+            data-pick-v="desktop-only"
+            class="card-surface flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-4 transition hover:bg-[var(--bg-hover)]"
+          >
+            <div>
+              <h3 class="text-sm font-bold">v1 先专注桌面主信息流，沉浸竖刷留到后续迭代</h3>
+              <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]" data-nbdev-skip>
+                首期把全部工程精力集中在 Q1 主信息流与全链闭环打磨上，沉浸竖刷作为 v1.1 独立体验补齐。
+              </p>
+            </div>
+            <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+          </article>
+        </div>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-mobile-immersive-mode"
+          type="text"
+          placeholder="可选：补充沉浸竖刷模式下的交互偏好（如深色影院底 vs 纸墨浅底、手势快捷键等）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q4：kickoff-coding（单选，必答，推荐 start-phase1） -->
+    <section
+      data-nbdev-question="kickoff-coding"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="start-phase1"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q4 · 必答</span>
+            <h2 class="text-base font-bold">是否按本次拍板正式定稿，立刻启动 Phase 1–3 编码落地（v1-full-core 垂直闭环）？</h2>
+          </div>
+          <p class="mt-0.5 text-xs font-medium text-[var(--accent-text)]" data-nbdev-skip>
+            推荐正式定稿立即开工，尽快接通真实 QQ/RSS 数据源、Watchdog、研究 Bot 与每日背单词闭环，在真数据流里迭代手感。
+          </p>
+        </div>
+        <span id="status-kickoff-coding" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="start-phase1"
+          data-nbdev-label="正式定稿，立即启动 Phase 1（后端）→ Phase 2（Vue 3）→ Phase 3（QQ/RSS/Bot/背单词闭环）"
+          data-pick-q="kickoff-coding"
+          data-pick-v="start-phase1"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">正式定稿，立即启动 Phase 1–3 全链闭环编码</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              Phase 1（后端底座）→ Phase 2（Vue 3 落地）→ Phase 3（QQ/RSS/Watchdog/Bot/背单词 全链闭环）。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="one-more-round"
+          data-nbdev-label="还有融合或微调点，先再出一版精修原型"
+          data-pick-q="kickoff-coding"
+          data-pick-v="one-more-round"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">还有融合或微调点，先再出一版精修原型</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先吸收 Q5 融合思路与画面图钉批注，再出一版精修确认稿后启动编码。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-kickoff-coding"
+          type="text"
+          placeholder="可选：补充首期优先接入的真实信息源或交付里程碑偏好（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q5：extra-notes（文本，选答） -->
+    <section
+      data-nbdev-question="extra-notes"
+      data-nbdev-type="text"
+      class="flex flex-col gap-2.5"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]" data-nbdev-skip>Q5 · 选答</span>
+          <h2 class="text-base font-bold">补充融合思路或微调细节（也可直接用顶部图钉标在画面上，满意可留空）</h2>
+        </div>
+        <span id="status-extra-notes" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>选答 · 未填</span>
+      </div>
+
+      <div class="card-surface rounded-[var(--radius-panel)] p-3" data-nbdev-skip>
+        <textarea
+          id="text-extra-notes"
+          rows="3"
+          placeholder="例如：主选 R5-A 瀑布流，但顶部加一条可折叠的 B 站头版轮播；或点开卡片用小红书大弹层……（满意可直接留空）"
+          class="w-full resize-y rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-sm leading-relaxed text-[var(--text-main)] focus:border-[var(--accent-main)] focus:outline-none"
+        ></textarea>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- 轻量看图放大浮层 -->
+<div
+  id="img-lightbox"
+  data-nbdev-skip
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+>
+  <div class="card-surface flex max-h-[92vh] max-w-[1160px] flex-col overflow-hidden rounded-[var(--radius-panel)] shadow-2xl">
+    <div class="flex items-center justify-between gap-4 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <span id="lightbox-title" class="text-xs font-semibold text-[var(--text-main)]"></span>
+      <button
+        type="button"
+        id="lightbox-close"
+        class="rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+      >关闭 (Esc)</button>
+    </div>
+    <div class="overflow-auto bg-[var(--bg-main)] p-3">
+      <img id="lightbox-img" alt="" class="max-h-[80vh] w-auto rounded">
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  const PANE_IDS = ["pane-r5a", "pane-r5b", "pane-r5c"];
+  let activePath = "r5/cosmos-r5a-xhs-waterfall.html";
+  let activeTitle = "R5-A · 小红书 × 现代杂志多列图文瀑布流";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const linkOpen = document.getElementById("link-open-active");
+  const stageCaption = document.getElementById("stage-caption");
+
+  function activateTab(tab) {
+    if (!tab) return;
+    tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+    const targetPane = tab.dataset.pane;
+    for (const id of PANE_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== targetPane);
+    }
+    activePath = tab.dataset.path;
+    activeTitle = tab.dataset.title;
+    if (linkOpen) linkOpen.setAttribute("href", activePath);
+    if (stageCaption && tab.dataset.caption) {
+      stageCaption.textContent = tab.dataset.caption;
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+  });
+
+  document.querySelectorAll(".preview-jump").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const targetTab = document.getElementById(btn.getAttribute("data-target-tab"));
+      if (targetTab) {
+        activateTab(targetTab);
+        targetTab.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  const lightbox = document.getElementById("img-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxTitle = document.getElementById("lightbox-title");
+  const lightboxClose = document.getElementById("lightbox-close");
+
+  function closeLightbox() {
+    lightbox?.classList.add("hidden");
+    lightbox?.classList.remove("flex");
+  }
+
+  document.querySelectorAll(".zoom-btn").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (!lightbox || !lightboxImg) return;
+      lightboxImg.src = btn.getAttribute("data-zoom-src") || "";
+      lightboxImg.alt = btn.getAttribute("data-zoom-title") || "";
+      if (lightboxTitle) {
+        lightboxTitle.textContent = btn.getAttribute("data-zoom-title") || "大图预览";
+      }
+      lightbox.classList.remove("hidden");
+      lightbox.classList.add("flex");
+    });
+  });
+
+  lightboxClose?.addEventListener("click", closeLightbox);
+  lightbox?.addEventListener("click", (ev) => {
+    if (ev.target === lightbox) closeLightbox();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeLightbox();
+  });
+
+  const SINGLE_QUESTIONS = [
+    "desktop-feed-paradigm",
+    "detail-reading-style",
+    "mobile-immersive-mode",
+    "kickoff-coding",
+  ];
+  const LABEL_MAP = {
+    "r5a-xhs": "R5-A · 小红书多列错落图文瀑布流",
+    "r5b-bili": "R5-B · B 站轮播大 Banner + 小黑盒 4 列",
+    "r5c-xtoutiao": "R5-C · X / 今日头条 680px 单栏时间线",
+    "xhs-modal": "小红书式居中双栏大弹层",
+    "side-companion": "右侧伴读 / 滑出抽屉",
+    "keep-dual-mode": "保留双模（主信息流 + 沉浸竖刷）",
+    "desktop-only": "v1 先专注桌面主信息流",
+    "start-phase1": "正式定稿，立即启动 Phase 1–3",
+    "one-more-round": "先再出一版精修原型",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const notesBox = document.getElementById("text-extra-notes");
+  let notesTimer = null;
+  function flushNotes() {
+    if (notesTimer) {
+      clearTimeout(notesTimer);
+      notesTimer = null;
+    }
+    const raw = notesBox?.value ?? "";
+    nbdev?.draft.set("extra-notes", raw.trim() === "" ? null : raw);
+  }
+  notesBox?.addEventListener("input", () => {
+    if (notesTimer) clearTimeout(notesTimer);
+    notesTimer = setTimeout(flushNotes, 250);
+  });
+  notesBox?.addEventListener("blur", flushNotes);
+
+  const commentInputs = {
+    "desktop-feed-paradigm": document.getElementById("comment-desktop-feed-paradigm"),
+    "detail-reading-style": document.getElementById("comment-detail-reading-style"),
+    "mobile-immersive-mode": document.getElementById("comment-mobile-immersive-mode"),
+    "kickoff-coding": document.getElementById("comment-kickoff-coding"),
+  };
+  for (const [q, input] of Object.entries(commentInputs)) {
+    input?.addEventListener("input", () => {
+      nbdev?.draft.comment(q, input.value);
+    });
+  }
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of SINGLE_QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+      const commentEl = commentInputs[q];
+      if (commentEl && document.activeElement !== commentEl) {
+        commentEl.value = state.comments?.[q] ?? "";
+      }
+    }
+
+    const notesVal = typeof state.values?.["extra-notes"] === "string" ? state.values["extra-notes"] : "";
+    if (notesBox && document.activeElement !== notesBox && notesTimer === null) {
+      notesBox.value = notesVal;
+    }
+    const notesBadge = document.getElementById("status-extra-notes");
+    if (notesBadge) {
+      notesBadge.textContent = notesVal.trim() !== "" ? `已填 ${notesVal.trim().length} 字（侧栏提交）` : "选答 · 未填";
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>

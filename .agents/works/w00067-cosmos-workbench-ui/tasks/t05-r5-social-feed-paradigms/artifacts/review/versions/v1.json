@@ -1,0 +1,138 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t05-r5-social-feed-paradigms",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "Cosmos 第 5 轮消费级信息流评审：小红书瀑布流 / B站小黑盒 / X今日头条（图题同屏版）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "269c15963a7d0c2c71d1913d9a3d76f5320fc5dcd59d6f7b8325ea2e48990006",
+    "files": [
+        "imgs/r5-tiktok-mode.webp",
+        "imgs/r5a-detail.webp",
+        "imgs/r5a-hero.webp",
+        "imgs/r5b-hero.webp",
+        "imgs/r5c-companion.webp",
+        "imgs/r5c-hero.webp",
+        "index.html",
+        "r5/cosmos-r5a-xhs-waterfall.html",
+        "r5/cosmos-r5b-bili-heybox.html",
+        "r5/cosmos-r5c-x-toutiao.html"
+    ],
+    "questions": [
+        {
+            "id": "desktop-feed-paradigm",
+            "type": "single",
+            "label": "桌面端默认主信息流，最让你忍不住一直滑的是哪套？",
+            "options": [
+                {
+                    "value": "r5a-xhs",
+                    "label": "R5-A · 小红书多列错落图文瀑布流"
+                },
+                {
+                    "value": "r5b-bili",
+                    "label": "R5-B · B 站轮播大 Banner + 小黑盒 4 列图文流"
+                },
+                {
+                    "value": "r5c-xtoutiao",
+                    "label": "R5-C · X / 今日头条 680px 单栏极速时间线"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "detail-reading-style",
+            "type": "single",
+            "label": "点开一条情报精读 & 问研究 Bot 时，更喜欢哪种打开方式？",
+            "options": [
+                {
+                    "value": "xhs-modal",
+                    "label": "小红书式居中双栏大弹层（左图文简报，右溯源 + 评论区 @Bot）"
+                },
+                {
+                    "value": "side-companion",
+                    "label": "右侧伴读/滑出抽屉（左流保留视野，右看详情与 Bot/memory）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "mobile-immersive-mode",
+            "type": "single",
+            "label": "是否保留“一键切沉浸竖刷（手机端 TikTok 刷刷乐）”双模体验？",
+            "options": [
+                {
+                    "value": "keep-dual-mode",
+                    "label": "保留双模：桌面默认选定主信息流，手机端与“沉浸竖刷”走 TikTok 竖刷模式"
+                },
+                {
+                    "value": "desktop-only",
+                    "label": "v1 先专注桌面主信息流，沉浸竖刷留到后续迭代"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "keep-dual-mode"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "kickoff-coding",
+            "type": "single",
+            "label": "是否按本次拍板正式定稿，立刻启动 Phase 1–3 编码落地（v1-full-core 垂直闭环）？",
+            "options": [
+                {
+                    "value": "start-phase1",
+                    "label": "正式定稿，立即启动 Phase 1（后端）→ Phase 2（Vue 3）→ Phase 3（QQ/RSS/Bot/背单词闭环）"
+                },
+                {
+                    "value": "one-more-round",
+                    "label": "还有融合或微调点，先再出一版精修原型"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "start-phase1"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "extra-notes",
+            "type": "text",
+            "label": "补充融合思路或微调细节（也可直接用顶部图钉标在画面上，满意可留空）",
+            "options": [],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T17:24:55.337Z"
+}
