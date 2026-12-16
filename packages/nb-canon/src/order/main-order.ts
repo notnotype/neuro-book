@@ -15,6 +15,7 @@
 import {compareIds} from "../core/ids";
 import {INITIAL_RANK, compareRanks, changeRank, type ChapterOrder, type Rank} from "../core/position";
 import type {ReadPosition, StoryChange, Telling} from "../core/schema";
+import {ChangesMemo} from "./changes-memo";
 import {compareOrdinals, type Ordinal, type TimeGroups} from "./groups";
 
 /** 候选讲述是主序、补叙或预叙；读取位置的讲述是并入或没并入。 */
@@ -91,7 +92,17 @@ export function longestNonDecreasing<T>(items: readonly T[], compare: (a: T, b: 
     return picked.reverse();
 }
 
+const MEMO = new ChangesMemo<MainOrder>();
+
+/**
+ * 一条线视图的讲述主序。同一份变更内容、章序与时间组下不重算（`ChangesMemo`）：一次写入里排先后、因果检查、核对点缺省位置、引擎
+ * 与时间状态都要它。返回的对象只读，别改。
+ */
 export function mainOrder(changes: ReadonlyMap<string, StoryChange>, chapters: ChapterOrder, groups: TimeGroups): MainOrder {
+    return MEMO.get(changes, [chapters, groups], (snapshot) => computeMainOrder(snapshot, chapters, groups));
+}
+
+function computeMainOrder(changes: ReadonlyMap<string, StoryChange>, chapters: ChapterOrder, groups: TimeGroups): MainOrder {
     const {sorted, rejected} = items(changes, chapters, groups);
     const candidates = sorted.filter((item) => !item.reading);
     const onMain = new Set(longestNonDecreasing(candidates, (a, b) => compareOrdinals(a.value, b.value)).map((index) => candidates[index]!));

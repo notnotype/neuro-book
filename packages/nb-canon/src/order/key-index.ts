@@ -135,8 +135,14 @@ export class KeyIndex {
     updated(removed: readonly KeyEntry[], added: readonly KeyEntry[]): KeyIndex {
         if (removed.length === 0 && added.length === 0) return this;
         const gone = new Set(removed.map(([key, id]) => `${key}\u0000${id}`));
-        const entries = this.#entries.filter(([key, id]) => !gone.has(`${key}\u0000${id}`));
-        entries.push(...added);
-        return new KeyIndex(entries.sort(compareEntries));
+        const kept = gone.size === 0 ? this.#entries : this.#entries.filter(([key, id]) => !gone.has(`${key}\u0000${id}`));
+        // 留下的本来就有序：只排新放的几项再归并，不把整张数组（2 万项）重排。
+        const fresh = [...added].sort(compareEntries);
+        const merged: KeyEntry[] = [];
+        let [left, right] = [0, 0];
+        while (left < kept.length && right < fresh.length) merged.push(compareEntries(kept[left]!, fresh[right]!) <= 0 ? kept[left++]! : fresh[right++]!);
+        while (left < kept.length) merged.push(kept[left++]!);
+        while (right < fresh.length) merged.push(fresh[right++]!);
+        return new KeyIndex(merged);
     }
 }

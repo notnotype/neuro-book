@@ -28,6 +28,9 @@
  * 确定度与决策（t56 第 3 片）：15 拍不写 `booked`（写入种类是 `edit`，不走缺省记账），已记账靠“有正文讲述”的自动记账产生，数目对不上就停；
  * 每 50 章一次决策拍板：甲组两拍、乙组一拍的设想拍与待定的决策，再由作者来源拍板选甲（缺授权、按需要的授权签发、带授权重发）。
  *
+ * 读取位置的记录（t56 第 4 片，project 输出 14 第 4 行）：每 10 章在刚写完的那章写一条（经世界服务的 `recordDelta`，真实的就地记一笔入口），
+ * 奇数次在章开头、偶数次在章末尾，记在第一个常出场条目的存款上。它们的讲述带 `edge`，与别的拍一起进主序。
+ *
  * 用法（应用包目录）：bun scripts/perf/canon-scale.ts [章数=1000] [--diverge] [--fork]
  * 测量前看 `uptime`：负载高时多跑几次按较低的一端判断，不与 omp 审查同时跑。
  */
@@ -229,6 +232,18 @@ async function publish(service: WorldService, request: WriteRequest): Promise<Re
     return result.ids;
 }
 
+/** 每隔几章在刚写完的那章记一条读取位置的记录（`recordDelta`，开头与末尾轮着来）。 */
+const READING_EVERY = 10;
+async function recordReading(opened: Awaited<ReturnType<typeof open>>, chapter: string, n: number): Promise<void> {
+    const position: ReadPosition = {kind: "chapter", chapter, edge: (n / READING_EVERY) % 2 === 1 ? "start" : "end"};
+    const view = opened.service.world.line().engine.entry(hot[0]!, position, "actual");
+    if (view === null || typeof view === "string") throw new Error(`读取位置读不到：${String(view)}`);
+    const result = await opened.service.recordDelta({requestId: `scale-reading-${String(++sequence)}`, by: author, position, at: {entry: hot[0]!, path: "panel.存款"}, delta: 1, reason: "规模测量", read: {value: view.namespaces.panel!.fields.存款!.value, version: opened.service.status().version}});
+    if (!result.ok) throw new Error(`第 ${String(n)} 章的读取位置记录失败：${JSON.stringify(result.failure).slice(0, 400)}`);
+    const rekeyed = result.revision.impact.rekeyed?.length ?? 0;
+    if (rekeyed > 0) rekeyedCounts.push(rekeyed);
+}
+
 /** 每 50 章一次决策拍板（t56 第 3 片）：每次新增的拍数与其中没记账的拍数（三拍设想：甲组两拍、乙组一拍，细纲讲述）。 */
 const DECISION_EVERY = 50;
 const DECISION_BEATS = 3;
@@ -269,6 +284,7 @@ for (let n = 1; n <= chapters; n += 1) {
         const extra = `tmp:x${String(++sequence)}`;
         await publish(first.service, {requestId: `scale-after-${String(sequence)}`, by: author, what: "edit", title: `第 ${String(n)} 章补一拍`, baseVersion: first.service.status().version, puts: [{ref: {kind: "change", id: extra}, after: {id: extra, booked: true, text: "补一笔", at: {after: previousChapterBeats[10]!}, told: [], involves: [hot[0]!], patches: [], status: "active", by: author}}]});
     }
+    if (n % READING_EVERY === 0) await recordReading(first, chapterIds[n - 1]!, n);
     if (n % DECISION_EVERY === 0) await decide(first, chapterIds[n - 1]!, n);
 }
 // 世界线：中间那章第 1 条已写变更为切口、第 5 条为触发处的回溯分叉，子线上记后半部分各章。
@@ -299,6 +315,7 @@ const version = first.service.status().version;
         核对点: first.service.world.data.checks.size,
         决策: first.service.world.data.decisions.size,
         带前因: main.filter((change) => (change.causedBy?.length ?? 0) > 0).length,
+        读取位置的讲述: main.flatMap((change) => change.told).filter((telling) => telling.edge !== undefined).length,
         同时的拍: main.filter((change) => change.when?.some((statement) => statement.kind === "after" && statement.gap !== undefined && "max" in statement.gap && statement.gap.max === 0) === true).length,
         全书最长的键: Math.max(...all.map((change) => change.at?.length ?? 0)),
     };
@@ -310,7 +327,8 @@ const version = first.service.status().version;
     }
     console.log(`形状：${Object.entries(shape).map(([name, count]) => `${name} ${String(count)}`).join("，")}`);
     const decisions = Math.floor(chapters / DECISION_EVERY);
-    const expected = {拍: chapters * BEATS + decisions * DECISION_BEATS, 已记账: chapters * 15, 没记账: chapters * 5 + decisions * DECISION_BEATS, 正文讲述: chapters * 15, 细纲讲述: chapters * 5 + decisions * DECISION_BEATS, 核对点: chapters * 2, 决策: decisions};
+    const readings = Math.floor(chapters / READING_EVERY);
+    const expected = {拍: chapters * BEATS + decisions * DECISION_BEATS + readings, 读取位置的讲述: readings, 已记账: chapters * 15 + readings, 没记账: chapters * 5 + decisions * DECISION_BEATS, 正文讲述: chapters * 15, 细纲讲述: chapters * 5 + decisions * DECISION_BEATS, 核对点: chapters * 2, 决策: decisions};
     if (!fork) for (const [name, count] of Object.entries(expected)) if (shape[name as keyof typeof shape] !== count) throw new Error(`造的数据对不上：${name} 应为 ${String(count)}，实际 ${String(shape[name as keyof typeof shape])}`);
 }
 await first.stop();
@@ -514,11 +532,26 @@ if (fork) {
 if (profiling !== null) {
     const traces = (profiling as unknown as {samplingProfilerStackTraces: () => {traces?: unknown}}).samplingProfilerStackTraces();
     const counts = new Map<string, number>();
-    for (const trace of (traces.traces ?? []) as Array<{frames?: Array<{name?: string; sourceID?: string; location?: string}>}>) {
+    const inclusive = new Map<string, number>();
+    type Frame = {name?: string; sourceURL?: string; line?: number};
+    const all = (traces.traces ?? []) as Array<{frames?: Frame[]}>;
+    // 函数名加文件与行号（匿名函数靠行号认）；行号取不到时（还没编译到的帧）只写文件。
+    const keyOf = (frame: Frame): string => `${frame.name === "" || frame.name === undefined ? "(匿名)" : frame.name} ${(frame.sourceURL ?? "?").split("/").slice(-3).join("/")}${frame.line === undefined || frame.line > 1e9 ? "" : `:${String(frame.line)}`}`;
+    for (const trace of all) {
         const top = trace.frames?.[0];
-        if (top !== undefined) counts.set(`${top.name ?? "?"} ${top.location ?? ""}`, (counts.get(`${top.name ?? "?"} ${top.location ?? ""}`) ?? 0) + 1);
+        if (top !== undefined) counts.set(keyOf(top), (counts.get(keyOf(top)) ?? 0) + 1);
+        // 含子调用：一条栈里同一个函数只算一次。
+        for (const key of new Set((trace.frames ?? []).map(keyOf))) inclusive.set(key, (inclusive.get(key) ?? 0) + 1);
     }
+    // 按文件含子调用（一条栈里同一个文件只算一次）：看主序（order/main-order.ts）、时间组（order/groups.ts）、键序（order/key-index.ts）等各占几成。
+    const byFile = new Map<string, number>();
+    for (const trace of all) for (const file of new Set((trace.frames ?? []).map((frame) => (frame.sourceURL ?? "?").split("/").slice(-3).join("/")))) byFile.set(file, (byFile.get(file) ?? 0) + 1);
+    console.log("按文件含子调用：");
+    console.log([...byFile].sort((x, y) => y[1] - x[1]).slice(0, 25).map(([key, n]) => `${String(n)} ${key}`).join("\n"));
+    console.log(`采样共 ${String(all.length)} 条栈；自身耗时前几名：`);
     console.log([...counts].sort((x, y) => y[1] - x[1]).slice(0, 25).map(([key, n]) => `${String(n)} ${key}`).join("\n"));
+    console.log("含子调用的前几名（一条栈里同一个函数只算一次）：");
+    console.log([...inclusive].sort((x, y) => y[1] - x[1]).slice(0, 40).map(([key, n]) => `${String(n)} ${key}`).join("\n"));
 }
 
 // ---------- 改常出场条目的初值（影响从第 1 章起） ----------

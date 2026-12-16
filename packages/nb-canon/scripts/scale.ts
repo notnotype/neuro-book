@@ -6,6 +6,9 @@
  * 只有细纲讲述（两个常出场条目之间的转账与描述）；每章 2 个核对点，每两章一个新条目，开局 20 个条目。拍的先后键由
  * `keysBetween` 一次生成（全书单调），讲述的章里第几显式给。造好后先打印每类的数量，对不上就停，再量。
  *
+ * 第 4 片起每 10 章有一条读取位置的记录（model 输出 43 的读取位置的讲述，`edge` 一半 `start`、一半 `end`）：直接造进引擎，先后键紧贴
+ * 那一章开头或末尾的拍，章里第几为 1（开头）与 22（末尾），本章的拍从 2 起排。
+ *
  * 第 2 片起另量先后键的长度（revisions.md 输出 26、27、场景 14，见文件末尾）：经 `World` 发布 2 万拍的三种写法，打印最长的键与重键的次数、条数。
  *
  * 用法（本包目录）：bun scripts/scale.ts [章数=1000]
@@ -23,6 +26,8 @@ import type {EngineInputs, WorldData} from "../src/engine/types";
 const chapters = Number(process.argv.find((arg) => /^\d+$/u.test(arg)) ?? 1000);
 /** 每章的拍数与其中已记账的拍数（其余没记账、只有细纲讲述）。 */
 const BEATS = 20;
+/** 每隔几章有一条读取位置的记录。 */
+const READING_EVERY = 10;
 const BOOKED = 15;
 
 const PANEL = {id: "canon.panel", label: "面板", namespace: "panel", version: 1, fields: [{id: "存款", label: "存款", kind: "number" as const, min: 0}, {id: "魔力", label: "魔力", kind: "number" as const}]};
@@ -79,7 +84,7 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
             const to = hot[(i + 1) % 5]!;
             const amount = 100 + i;
             // 没记账的拍只有细纲讲述；已记账的有正文讲述。
-            const told = [{id: `t${id}`, source: booked ? "chapter" as const : "outline" as const, chapter, order: i + 1, ...(booked ? {quote: "原句"} : {anchor: "细纲"})}];
+            const told = [{id: `t${id}`, source: booked ? "chapter" as const : "outline" as const, chapter, order: i + 2, ...(booked ? {quote: "原句"} : {anchor: "细纲"})}];
             changes.set(id, {
                 id, text: booked ? "情节" : "计划", ...(booked ? {booked: true as const} : {}), at: keys[(n - 1) * BEATS + i]!, told, involves: [from, to],
                 patches: [
@@ -89,6 +94,16 @@ function build(): {inputs: EngineInputs; hot: string[]; chapterIds: string[]} {
                 ],
                 status: "active", by: {kind: "agent", session: "记账"},
             });
+            createdAt.set(id, version);
+        }
+        if (n % READING_EVERY === 0) {
+            // 读取位置的记录：奇数次在章开头、偶数次在章末尾，先后键取这一章第一拍之前（或上一章末拍之后）、最后一拍之后的空隙。
+            const edge = (n / READING_EVERY) % 2 === 1 ? "start" as const : "end" as const;
+            const [low, high] = edge === "start" ? [keys[(n - 1) * BEATS - 1], keys[(n - 1) * BEATS]] : [keys[n * BEATS - 1], keys[n * BEATS]];
+            const key = keysBetween(low ?? null, high ?? null, 1);
+            if (key === "order-exhausted") throw new Error("order-exhausted");
+            const id = `r${String(n)}`;
+            changes.set(id, {id, text: "记一笔", booked: true, at: key[0]!, told: [{id: `t${id}`, source: "ui", chapter, order: edge === "start" ? 1 : BEATS + 2, edge, anchor: `req-${String(n)}`}], involves: [hot[0]!], patches: [{op: "add", at: {entry: hot[0]!, path: "panel.存款"}, value: 1}], status: "active", by: {kind: "author"}});
             createdAt.set(id, version);
         }
         for (let i = 0; i < 2; i += 1) {
@@ -119,11 +134,13 @@ const shape = {
     没记账: all.filter((change) => change.booked !== true).length,
     正文讲述: all.flatMap((change) => change.told).filter((telling) => telling.source === "chapter").length,
     细纲讲述: all.flatMap((change) => change.told).filter((telling) => telling.source === "outline").length,
+    读取位置的讲述: all.flatMap((change) => change.told).filter((telling) => telling.edge !== undefined).length,
     核对点: inputs.world.checks.size,
     全书最长的键: Math.max(...all.map((change) => change.at!.length)),
 };
 console.log(`形状：${Object.entries(shape).map(([name, count]) => `${name} ${String(count)}`).join("，")}`);
-const expectedShape = {拍: chapters * BEATS, 已记账: chapters * BOOKED, 没记账: chapters * (BEATS - BOOKED), 正文讲述: chapters * BOOKED, 细纲讲述: chapters * (BEATS - BOOKED), 核对点: chapters * 2};
+const readings = Math.floor(chapters / READING_EVERY);
+const expectedShape = {拍: chapters * BEATS + readings, 已记账: chapters * BOOKED + readings, 没记账: chapters * (BEATS - BOOKED), 正文讲述: chapters * BOOKED, 细纲讲述: chapters * (BEATS - BOOKED), 读取位置的讲述: readings, 核对点: chapters * 2};
 for (const [name, count] of Object.entries(expectedShape)) {
     if (shape[name as keyof typeof shape] !== count) throw new Error(`造的数据对不上：${name} 应为 ${String(count)}，实际 ${String(shape[name as keyof typeof shape])}`);
 }

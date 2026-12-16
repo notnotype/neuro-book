@@ -8,6 +8,7 @@
 
 import {compareIds} from "../core/ids";
 import type {StoryChange} from "../core/schema";
+import {ChangesMemo} from "./changes-memo";
 
 export interface TimeGroups {
     /** 变更所在组的代表 id；不在任何组（没有同时说法）时为 undefined。 */
@@ -39,7 +40,14 @@ function simultaneousWith(change: StoryChange): string[] {
     return found;
 }
 
+const MEMO = new ChangesMemo<TimeGroups>();
+
+/** 时间组；同一份变更内容一次写入里不重算（`ChangesMemo`），返回的对象只读，别改。 */
 export function timeGroups(changes: ReadonlyMap<string, StoryChange>): TimeGroups {
+    return MEMO.get(changes, [], computeTimeGroups);
+}
+
+function computeTimeGroups(changes: ReadonlyMap<string, StoryChange>): TimeGroups {
     const parent = new Map<string, string>();
     const find = (id: string): string => {
         let root = id;
