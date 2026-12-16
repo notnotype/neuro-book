@@ -355,7 +355,8 @@ describe("PromptEditor `@` 菜单", () => {
         exposed(wrapper).focus("end");
         prosemirror(wrapper).dispatchEvent(new FocusEvent("focusin", {bubbles: true}));
         exposed(wrapper).insertText("@林");
-        await nextTick();
+        // 浮层内容经 reka 的传送与就位要走若干个微任务，个数随版本变：等微任务队列清空。
+        await flushPromises();
         expect(wrapper.emitted("menu-open")).toEqual([[{trigger: "@"}]]);
         // 菜单传送到了 body：在整个文档里找；正文区的 aria-activedescendant 指向的就是高亮的那一项。
         const option = document.querySelector<HTMLElement>("[role='option']");
