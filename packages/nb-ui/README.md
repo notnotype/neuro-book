@@ -95,6 +95,7 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 - [`AnchoredPopover`](src/components/popup/AnchoredPopover.md)：贴在元素或选区旁边的浮层，不抢焦点，开关由宿主决定。
 - [`SuggestionMenu`](src/components/popup/SuggestionMenu.md)：输入时弹出的候选（`@`、`/`）：不抢焦点，键盘由宿主处理。
 - [`Popover`](src/components/feedback/Popover.md)：气泡。
+- [`InlineNotice`](src/components/feedback/InlineNotice.md)：字段或操作旁的一行状态，可预留位置、不推动周围内容。
 - [`Tooltip`](src/components/feedback/Tooltip.md)：悬停提示。
 - [`InfoTip`](src/components/feedback/InfoTip.md)：字段标签旁的问号说明。
 - [`ModalDialog`](src/components/feedback/Dialog.md)：模态对话框。

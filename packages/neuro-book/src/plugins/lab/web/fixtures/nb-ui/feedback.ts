@@ -3,7 +3,7 @@
 import {h} from "vue";
 
 import {Button as NbButton, Input as NbInput, Textarea as NbTextarea, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
-import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, Notification, NotificationStack, ObjectHeader, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
+import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, InlineNotice, Notification, NotificationStack, ObjectHeader, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -261,6 +261,24 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "top-right-six", label: "右上、六条（折叠小条仍在列顶）", input: {props: {position: "top-right"}}},
         ],
         load: async () => (await import("./NotificationStackFixture.vue")).default,
+    }),
+    defineSubjectFixture<typeof InlineNotice>({
+        component: "InlineNotice",
+        class: "w-full max-w-[320px] p-2",
+        slotPresets: {
+            default: (scene) => scene === "truncated" ? "这个名字已被另一个剧情线占用，换一个再保存，或者先到剧情线列表里把旧的那条改名"
+                : scene === "english" ? "This name is already used by another storyline, pick a different one" : "名字已被另一个剧情线占用",
+        },
+        scenes: [
+            {id: "warning", label: "缺省：警告", input: {props: {}, slots: {default: true}}},
+            {id: "danger", label: "错误", input: {props: {tone: "danger"}, slots: {default: true}}},
+            {id: "success", label: "成功", input: {props: {tone: "success"}, slots: {default: true}}},
+            {id: "info", label: "信息", input: {props: {tone: "info"}, slots: {default: true}}},
+            {id: "hidden", label: "预留位置：看不见但占着这一行", input: {props: {visible: false}, slots: {default: true}}},
+            {id: "truncated", label: "超出一行：截断，悬停给全文", input: {props: {tone: "danger"}, slots: {default: true}}},
+            {id: "english", label: "英文", input: {props: {tone: "danger"}, slots: {default: true}}},
+        ],
+        subject: nbUiSubject("InlineNotice"),
     }),
     defineSubjectFixture<typeof ObjectHeader>({
         component: "ObjectHeader",
