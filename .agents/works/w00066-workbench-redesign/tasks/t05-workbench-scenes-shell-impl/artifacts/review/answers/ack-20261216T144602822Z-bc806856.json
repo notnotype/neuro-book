@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t05-workbench-scenes-shell-impl",
+    "artifactId": "review",
+    "ackId": "20261216T144602822Z-bc806856",
+    "answers": [
+        "20261216T143721845Z-4995da4f"
+    ],
+    "through": "20261216T143721845Z-4995da4f",
+    "included": [
+        ".agents/works/w00066-workbench-redesign/tasks/t05-workbench-scenes-shell-impl/README.md"
+    ],
+    "ackedAt": "2026-12-16T14:46:02.822Z"
+}
