@@ -1,0 +1,28 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t06-floating-ai-free-design",
+    "artifactId": "review",
+    "answerId": "20261216T151315508Z-7af98517",
+    "artifactVersion": 1,
+    "contentHash": "e66ea33464ffc55202eb661450b8014c6f204cb2933e2767a4a57089ac3a3ede",
+    "submittedAt": "2026-12-16T15:13:14.441Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "floating-paradigm": "fa2-edge-sheet",
+        "component-backport": [
+            "morph-pill",
+            "inline-bubble",
+            "compact-agent",
+            "glass-elevated"
+        ],
+        "next-step": "run-nbui-exp-first"
+    },
+    "comments": {
+        "floating-paradigm": "我会选择FA-1，注意啊，这个FB-2FB-2 其实是行内的 Agent，它和特难的 Agent 随写助手并不是一个东西，这个我们后面再做。\n\n我们现在要做的是 Agent 随写助手，它就是一个 BOT 聊天界面。作者在纯手写模式下，如果想要调研某些东西，或者帮他检查一下，它就相当于是他的一个创作搭子。\n\n我觉得它更像是一个 pet、一个宠物、一个精灵。我们后面打算做一个 nb-pet 插件，提供这个精灵功能。所以我觉得只要这个轻浮窗收起来，它就变成一个宠物精灵，类似 QQ 宠物。当然，它也能够收回到右侧栏。"
+    },
+    "note": "我这再给 NBDEV 提一个问题：这个选项不能有“其他”吗？任何情况下它都应该能有“其他”，或者我直接不答也可以\n---\n"
+}
