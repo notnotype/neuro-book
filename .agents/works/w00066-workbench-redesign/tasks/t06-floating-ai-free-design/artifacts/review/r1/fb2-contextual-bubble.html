@@ -1,0 +1,1983 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FB-2 正文旁灵动伴读浮泡 + 迷你批注抽屉 · NeuroBook 浮动 AI 评审</title>
+  <style>
+    /* ==========================================================================
+       FB-2 Design System — 纸书朱批 (Editorial Marginalia & Contextual Popover)
+       Zero external CDN/fonts/images · Light & Dark Dual Theme
+       ========================================================================== */
+    :root {
+      --font-ui: "Source Han Sans CN", "Noto Sans CJK SC", "Sarasa UI SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-prose: "Source Han Serif CN", "Noto Serif CJK SC", "FZShuSong-Z01", "Songti SC", "STSong", Georgia, serif;
+      --font-mono: "Sarasa Mono SC", "Noto Sans Mono CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      /* Light Surfaces — Crisp Gallery Stone & Rag Paper */
+      --bg-desk: #F3F3F1;
+      --bg-sidebar: #F6F6F4;
+      --bg-paper: #FDFDFC;
+      --bg-topbar: rgba(246, 246, 244, 0.88);
+      --bg-glass: rgba(255, 255, 254, 0.90);
+      --bg-glass-strong: rgba(255, 255, 254, 0.96);
+      --bg-subtle: #F4F5F7;
+      --bg-subtle-hover: #ECEEF2;
+
+      /* Ink */
+      --ink-primary: #181A20;
+      --ink-prose: #23262E;
+      --ink-secondary: #5A6270;
+      --ink-muted: #8B92A0;
+
+      /* Borders & Specular */
+      --border-hairline: rgba(20, 24, 34, 0.075);
+      --border-glass: rgba(20, 24, 34, 0.11);
+      --border-strong: rgba(20, 24, 34, 0.16);
+      --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+
+      /* Editorial Accents — 靛青墨 + 朱批红 */
+      --accent: #3154D6;
+      --accent-hover: #2644B8;
+      --accent-soft: rgba(49, 84, 214, 0.08);
+      --accent-tint: rgba(49, 84, 214, 0.045);
+      --accent-ring: rgba(49, 84, 214, 0.24);
+
+      --zhu-red: #C93B2B;
+      --zhu-soft: rgba(201, 59, 43, 0.10);
+      --zhu-text: #B42D1E;
+
+      --bot-xingli: #3154D6;
+      --bot-xingli-soft: rgba(49, 84, 214, 0.10);
+      --bot-moheng: #B45309;
+      --bot-moheng-soft: rgba(180, 83, 9, 0.10);
+      --bot-tuiyan: #0D9488;
+      --bot-tuiyan-soft: rgba(13, 148, 136, 0.10);
+
+      /* Diff */
+      --diff-del-bg: rgba(201, 59, 43, 0.09);
+      --diff-del-ink: #B42D1E;
+      --diff-ins-bg: rgba(13, 148, 136, 0.11);
+      --diff-ins-ink: #0F766E;
+
+      /* Shadows */
+      --shadow-paper: 0 1px 2px rgba(20, 24, 34, 0.03), 0 10px 30px -14px rgba(20, 24, 34, 0.07);
+      --shadow-strip: 0 2px 6px rgba(20, 24, 34, 0.06), 0 10px 26px -6px rgba(20, 24, 34, 0.14), 0 0 0 1px rgba(20, 24, 34, 0.07);
+      --shadow-bubble: 0 4px 12px rgba(20, 24, 34, 0.06), 0 20px 44px -10px rgba(20, 24, 34, 0.15), 0 0 0 1px rgba(20, 24, 34, 0.08);
+      --shadow-mini: 0 6px 16px rgba(20, 24, 34, 0.07), 0 24px 52px -12px rgba(20, 24, 34, 0.18), 0 0 0 1px rgba(20, 24, 34, 0.08);
+
+      /* Motion */
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --dur-pop: 240ms;
+      --dur-fast: 150ms;
+    }
+
+    html[data-theme="dark"] {
+      --bg-desk: #0D0F14;
+      --bg-sidebar: #10131A;
+      --bg-paper: #141821;
+      --bg-topbar: rgba(16, 19, 26, 0.86);
+      --bg-glass: rgba(23, 28, 39, 0.88);
+      --bg-glass-strong: rgba(24, 29, 41, 0.95);
+      --bg-subtle: rgba(255, 255, 255, 0.045);
+      --bg-subtle-hover: rgba(255, 255, 255, 0.085);
+
+      --ink-primary: #ECEFF6;
+      --ink-prose: #DCE1ED;
+      --ink-secondary: #9AA3B8;
+      --ink-muted: #667085;
+
+      --border-hairline: rgba(255, 255, 255, 0.07);
+      --border-glass: rgba(255, 255, 255, 0.11);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+
+      --accent: #7A95FF;
+      --accent-hover: #96ACFF;
+      --accent-soft: rgba(122, 149, 255, 0.15);
+      --accent-tint: rgba(122, 149, 255, 0.08);
+      --accent-ring: rgba(122, 149, 255, 0.34);
+
+      --zhu-red: #F87171;
+      --zhu-soft: rgba(248, 113, 113, 0.16);
+      --zhu-text: #FCA5A5;
+
+      --bot-xingli: #7A95FF;
+      --bot-xingli-soft: rgba(122, 149, 255, 0.16);
+      --bot-moheng: #F59E0B;
+      --bot-moheng-soft: rgba(245, 158, 11, 0.16);
+      --bot-tuiyan: #2DD4BF;
+      --bot-tuiyan-soft: rgba(45, 212, 191, 0.15);
+
+      --diff-del-bg: rgba(248, 113, 113, 0.16);
+      --diff-del-ink: #FDA4AF;
+      --diff-ins-bg: rgba(45, 212, 191, 0.15);
+      --diff-ins-ink: #5EEAD4;
+
+      --shadow-paper: 0 1px 2px rgba(0, 0, 0, 0.28), 0 12px 36px -14px rgba(0, 0, 0, 0.56);
+      --shadow-strip: 0 4px 12px rgba(0, 0, 0, 0.38), 0 14px 34px -8px rgba(0, 0, 0, 0.60), 0 0 0 1px rgba(255, 255, 255, 0.11);
+      --shadow-bubble: 0 6px 18px rgba(0, 0, 0, 0.44), 0 24px 54px -12px rgba(0, 0, 0, 0.70), 0 0 0 1px rgba(255, 255, 255, 0.11);
+      --shadow-mini: 0 8px 22px rgba(0, 0, 0, 0.46), 0 28px 60px -14px rgba(0, 0, 0, 0.74), 0 0 0 1px rgba(255, 255, 255, 0.11);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-desk);
+      color: var(--ink-primary);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, input { font-family: inherit; color: inherit; }
+    button { border: none; background: none; cursor: pointer; padding: 0; }
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: 2px;
+    }
+
+    /* ==========================================================================
+       Workbench Shell
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .topbar {
+      height: 44px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      background: var(--bg-topbar);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-hairline);
+      z-index: 25;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .topbar-center {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-secondary);
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+
+    .icon-btn:hover { background: var(--bg-subtle-hover); color: var(--ink-primary); }
+
+    .crumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .crumb-book { font-weight: 600; color: var(--ink-primary); }
+    .crumb-sep { color: var(--ink-muted); opacity: 0.6; }
+
+    .save-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #10B981;
+      display: inline-block;
+    }
+
+    /* Topbar AI Trigger Pill */
+    .ai-top-btn {
+      height: 30px;
+      padding: 0 10px 0 8px;
+      border-radius: 999px;
+      background: var(--bg-paper);
+      border: 1px solid var(--border-glass);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      transition: all var(--dur-fast) ease;
+      white-space: nowrap;
+    }
+
+    .ai-top-btn:hover {
+      border-color: var(--accent-ring);
+      background: var(--bg-paper);
+    }
+
+    .ai-top-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent-ring);
+      color: var(--accent);
+    }
+
+    .count-dot {
+      min-width: 17px;
+      height: 17px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: var(--zhu-red);
+      color: #FFFFFF;
+      font-size: 11px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    html[data-theme="dark"] .count-dot { color: #120B0B; }
+
+    .count-dot.zero {
+      background: var(--bot-tuiyan);
+      color: #FFFFFF;
+    }
+
+    /* Workspace Body */
+    .workspace-body {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 214px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      padding: 14px 10px;
+      gap: 16px;
+      overflow-y: auto;
+      transition: transform 240ms var(--ease-out), width 240ms var(--ease-out), opacity 200ms ease;
+      z-index: 15;
+    }
+
+    .sidebar.collapsed {
+      width: 0;
+      padding: 14px 0;
+      border-right: none;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .sidebar-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 0 10px;
+      margin-bottom: 6px;
+    }
+
+    .chapter-list { display: flex; flex-direction: column; gap: 2px; }
+
+    .chapter-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      text-align: left;
+      position: relative;
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+
+    .chapter-item:hover { background: var(--bg-subtle-hover); color: var(--ink-primary); }
+
+    .chapter-item.active {
+      background: var(--bg-paper);
+      color: var(--ink-primary);
+      font-weight: 500;
+      box-shadow: 0 1px 2px rgba(20, 24, 34, 0.05);
+    }
+
+    .chapter-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      bottom: 7px;
+      width: 2.5px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    .chapter-words {
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lore-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .lore-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--bot-moheng);
+    }
+
+    /* ==========================================================================
+       Manuscript Canvas with Editorial Marginalia
+       ========================================================================== */
+    .editor-stage {
+      flex: 1;
+      min-width: 0;
+      position: relative;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 24px 24px 110px;
+      display: flex;
+      justify-content: center;
+      scroll-behavior: smooth;
+    }
+
+    .editor-stage::-webkit-scrollbar { width: 6px; }
+    .editor-stage::-webkit-scrollbar-thumb {
+      background: rgba(128, 138, 158, 0.25);
+      border-radius: 99px;
+    }
+
+    .manuscript {
+      width: 100%;
+      max-width: 656px;
+      height: max-content;
+      min-height: 100%;
+      background: var(--bg-paper);
+      border: 1px solid var(--border-hairline);
+      border-radius: 14px;
+      box-shadow: var(--shadow-paper);
+      padding: 40px 52px 54px;
+      position: relative;
+    }
+
+    .chapter-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .hint-whisper {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+      opacity: 0.85;
+    }
+
+    .chapter-title {
+      font-family: var(--font-prose);
+      font-size: 25px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--ink-primary);
+      margin: 0 0 24px;
+      line-height: 1.35;
+    }
+
+    /* Interactive Paragraph Blocks */
+    .para-block {
+      position: relative;
+      margin-bottom: 12px;
+    }
+
+    .para-text {
+      font-family: var(--font-prose);
+      font-size: 16.5px;
+      line-height: 1.96;
+      color: var(--ink-prose);
+      letter-spacing: 0.015em;
+      margin: 0;
+      text-indent: 2em;
+      padding: 7px 12px;
+      margin-left: -12px;
+      margin-right: -12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background var(--dur-fast) ease, box-shadow var(--dur-fast) ease;
+    }
+
+    .para-text:hover {
+      background: var(--bg-subtle);
+    }
+
+    .para-block.selected .para-text {
+      background: var(--accent-tint);
+      box-shadow: inset 2.5px 0 0 var(--accent);
+    }
+
+    .para-block.accepted-flash .para-text {
+      background: var(--diff-ins-bg);
+      box-shadow: inset 2.5px 0 0 var(--bot-tuiyan);
+    }
+
+    /* Subtle Paper Marginalia Indicator (朱批微标) */
+    .margin-cue {
+      position: absolute;
+      right: -36px;
+      top: 13px;
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 160ms var(--ease-spring), background var(--dur-fast) ease;
+    }
+
+    .margin-cue:hover {
+      transform: scale(1.12);
+      background: var(--bg-subtle-hover);
+    }
+
+    .cue-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .cue-dot.moheng {
+      background: var(--bot-moheng);
+      box-shadow: 0 0 0 3px var(--bot-moheng-soft);
+    }
+
+    .cue-dot.done {
+      background: var(--bot-tuiyan);
+      box-shadow: none;
+      opacity: 0.55;
+    }
+
+    /* ==========================================================================
+       Layer 1: Inline Contextual Floating Bubble (就地灵动浮泡)
+       ========================================================================== */
+    .inline-bubble-slot {
+      margin-top: 8px;
+      margin-bottom: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      animation: bubblePop var(--dur-pop) var(--ease-spring);
+      transform-origin: top left;
+    }
+
+    @keyframes bubblePop {
+      from { opacity: 0; transform: translateY(-6px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Compact Micro-Command Strip */
+    .cmd-strip {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 4px 5px;
+      border-radius: 999px;
+      background: var(--bg-glass-strong);
+      backdrop-filter: blur(20px) saturate(170%);
+      -webkit-backdrop-filter: blur(20px) saturate(170%);
+      box-shadow: var(--shadow-strip), var(--rim-top);
+      max-width: 100%;
+    }
+
+    .cmd-pill {
+      height: 29px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all var(--dur-fast) ease;
+      white-space: nowrap;
+    }
+
+    .cmd-pill:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    .cmd-pill.active {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    html[data-theme="dark"] .cmd-pill.active {
+      color: #0D1017;
+      font-weight: 600;
+    }
+
+    .cmd-pill.moheng.active {
+      background: var(--bot-moheng);
+      color: #FFFFFF;
+    }
+
+    html[data-theme="dark"] .cmd-pill.moheng.active {
+      color: #111318;
+    }
+
+    .cmd-divider {
+      width: 1px;
+      height: 14px;
+      background: var(--border-hairline);
+      margin: 0 2px;
+    }
+
+    .cmd-close {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-muted);
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+
+    .cmd-close:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    /* In-Place Diff / Ask Popover Card */
+    .inline-diff-card {
+      width: 100%;
+      max-width: 536px;
+      background: var(--bg-glass-strong);
+      backdrop-filter: blur(22px) saturate(175%);
+      -webkit-backdrop-filter: blur(22px) saturate(175%);
+      border-radius: 16px;
+      box-shadow: var(--shadow-bubble), var(--rim-top);
+      padding: 13px 15px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: relative;
+    }
+
+    .diff-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .bot-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .ver-pill {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      background: var(--bg-subtle);
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Word-level Inline Diff in matching Prose Serif */
+    .inline-diff-body {
+      font-family: var(--font-prose);
+      font-size: 15px;
+      line-height: 1.86;
+      color: var(--ink-prose);
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+    }
+
+    .d-del {
+      background: var(--diff-del-bg);
+      color: var(--diff-del-ink);
+      text-decoration: line-through;
+      text-decoration-thickness: 1.2px;
+      border-radius: 3px;
+      padding: 0 2px;
+    }
+
+    .d-ins {
+      background: var(--diff-ins-bg);
+      color: var(--diff-ins-ink);
+      border-radius: 3px;
+      padding: 0 3px;
+      font-weight: 500;
+    }
+
+    .diff-reason {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin: 0;
+      line-height: 1.55;
+    }
+
+    .diff-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .btn-row { display: flex; align-items: center; gap: 6px; }
+
+    .btn-primary {
+      height: 30px;
+      padding: 0 13px;
+      border-radius: 9px;
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background var(--dur-fast) ease, transform 100ms ease;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: scale(0.98); }
+    html[data-theme="dark"] .btn-primary { color: #0D1017; font-weight: 600; }
+
+    .btn-amber {
+      height: 30px;
+      padding: 0 13px;
+      border-radius: 9px;
+      background: var(--bot-moheng);
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    html[data-theme="dark"] .btn-amber { color: #111318; font-weight: 600; }
+
+    .btn-secondary {
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border-glass);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      transition: all var(--dur-fast) ease;
+    }
+
+    .btn-secondary:hover { background: var(--bg-subtle-hover); color: var(--ink-primary); }
+
+    .btn-quiet {
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 9px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+
+    .btn-quiet:hover { background: var(--bg-subtle-hover); color: var(--ink-primary); }
+
+    /* Free Ask Input inside Inline Popover */
+    .inline-ask-form {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-glass);
+      border-radius: 10px;
+      padding: 4px 5px 4px 10px;
+    }
+
+    .inline-ask-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .inline-ask-input::placeholder { color: var(--ink-muted); }
+
+    /* ==========================================================================
+       Layer 2: Corner Companion Badge + 340px Mini Companion Popover
+       ========================================================================== */
+    .corner-badge {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      height: 44px;
+      padding: 0 12px 0 8px;
+      border-radius: 999px;
+      background: var(--bg-glass-strong);
+      backdrop-filter: blur(20px) saturate(175%);
+      -webkit-backdrop-filter: blur(20px) saturate(175%);
+      box-shadow: var(--shadow-strip), var(--rim-top);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 42;
+      transition: transform 200ms var(--ease-spring), opacity 180ms ease;
+    }
+
+    .corner-badge:hover {
+      transform: translateY(-2px);
+    }
+
+    .corner-badge.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.92);
+    }
+
+    .corner-badge-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-primary);
+    }
+
+    /* 340px Ultra-Clean Mini Companion Popover */
+    .mini-popover {
+      position: fixed;
+      top: 56px;
+      right: 20px;
+      width: 340px;
+      max-width: calc(100vw - 24px);
+      max-height: calc(100vh - 76px);
+      background: var(--bg-glass-strong);
+      backdrop-filter: blur(26px) saturate(180%);
+      -webkit-backdrop-filter: blur(26px) saturate(180%);
+      border-radius: 18px;
+      box-shadow: var(--shadow-mini), var(--rim-top);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      z-index: 48;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-8px) scale(0.975);
+      transform-origin: top right;
+      transition: opacity 200ms ease, transform 240ms var(--ease-spring);
+    }
+
+    .mini-popover.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    .mini-head {
+      height: 44px;
+      padding: 0 10px 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-hairline);
+      flex-shrink: 0;
+    }
+
+    .mini-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+
+    .mini-head-actions {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .mini-expand-btn {
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all var(--dur-fast) ease;
+    }
+
+    .mini-expand-btn:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    .mini-body {
+      padding: 12px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .mini-section-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .decision-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .decision-item {
+      background: var(--bg-paper);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      transition: border-color var(--dur-fast) ease, opacity 180ms ease;
+    }
+
+    html[data-theme="dark"] .decision-item {
+      background: rgba(255, 255, 255, 0.035);
+    }
+
+    .decision-item.done { opacity: 0.56; }
+
+    .decision-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .decision-bot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+
+    .decision-summary {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      line-height: 1.55;
+      margin: 0;
+    }
+
+    .decision-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mini-btn-sm {
+      height: 25px;
+      padding: 0 9px;
+      border-radius: 7px;
+      font-size: 11.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all var(--dur-fast) ease;
+    }
+
+    .mini-btn-sm.primary {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    html[data-theme="dark"] .mini-btn-sm.primary { color: #0D1017; font-weight: 600; }
+
+    .mini-btn-sm.amber {
+      background: var(--bot-moheng);
+      color: #FFFFFF;
+    }
+
+    html[data-theme="dark"] .mini-btn-sm.amber { color: #111318; font-weight: 600; }
+
+    .mini-btn-sm.ghost {
+      border: 1px solid var(--border-hairline);
+      color: var(--ink-secondary);
+    }
+
+    .mini-btn-sm.ghost:hover { background: var(--bg-subtle-hover); color: var(--ink-primary); }
+
+    /* Single Recent Quick Turn */
+    .quick-turn-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 12px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      font-size: 12.5px;
+    }
+
+    .qt-user {
+      color: var(--ink-secondary);
+      font-size: 12px;
+      padding-left: 8px;
+      border-left: 2px solid var(--border-strong);
+    }
+
+    .qt-reply {
+      color: var(--ink-primary);
+      line-height: 1.6;
+    }
+
+    .qt-clue {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-hairline);
+      font-size: 11.5px;
+      color: var(--bot-tuiyan);
+    }
+
+    /* Mini Footer Input */
+    .mini-composer {
+      padding: 9px 10px;
+      border-top: 1px solid var(--border-hairline);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .mini-input {
+      flex: 1;
+      min-width: 0;
+      height: 34px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-glass);
+      background: var(--bg-subtle);
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color var(--dur-fast) ease, background var(--dur-fast) ease;
+    }
+
+    .mini-input:focus {
+      border-color: var(--accent);
+      background: var(--bg-paper);
+    }
+
+    .mini-input::placeholder { color: var(--ink-muted); }
+
+    .mini-send {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #FFFFFF;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background var(--dur-fast) ease;
+    }
+
+    .mini-send:hover { background: var(--accent-hover); }
+    html[data-theme="dark"] .mini-send { color: #0D1017; }
+
+    /* Fullscreen Overlay */
+    .fullscreen-agent {
+      position: fixed;
+      inset: 0;
+      background: var(--bg-desk);
+      z-index: 80;
+      display: none;
+      flex-direction: column;
+    }
+
+    .fullscreen-agent.open { display: flex; }
+
+    .fs-body {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr) 264px;
+    }
+
+    .fs-pane {
+      padding: 16px;
+      overflow-y: auto;
+      border-right: 1px solid var(--border-hairline);
+    }
+
+    .fs-pane:last-child { border-right: none; }
+
+    .fs-main {
+      max-width: 700px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: var(--ink-primary);
+      color: var(--bg-paper);
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 200ms var(--ease-out);
+      z-index: 95;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      white-space: nowrap;
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ==========================================================================
+       Responsive (Mobile <= 760px)
+       ========================================================================== */
+    @media (max-width: 760px) {
+      .sidebar {
+        position: fixed;
+        top: 44px;
+        bottom: 0;
+        left: 0;
+        width: 240px;
+        box-shadow: var(--shadow-mini);
+        transform: translateX(-100%);
+      }
+
+      .sidebar.mobile-open {
+        transform: translateX(0);
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .topbar-center, .hint-whisper { display: none; }
+
+      .editor-stage {
+        padding: 12px 10px 92px;
+      }
+
+      .manuscript {
+        padding: 22px 18px 34px;
+        border-radius: 12px;
+      }
+
+      .chapter-title { font-size: 21px; margin-bottom: 18px; }
+
+      .para-text {
+        font-size: 15.5px;
+        line-height: 1.9;
+        padding: 6px 8px;
+        margin-left: -8px;
+        margin-right: -8px;
+      }
+
+      .margin-cue {
+        right: auto;
+        left: -13px;
+        top: 15px;
+        width: 14px;
+        height: 14px;
+      }
+
+      .margin-cue .cue-dot {
+        width: 5px;
+        height: 5px;
+        box-shadow: none;
+      }
+
+      .para-block.selected .margin-cue {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .cmd-strip {
+        border-radius: 999px;
+        padding: 3px 4px;
+        gap: 2px;
+        flex-wrap: nowrap;
+        width: 100%;
+        justify-content: space-between;
+      }
+
+      .cmd-pill {
+        height: 27px;
+        padding: 0 7px;
+        font-size: 11.5px;
+      }
+
+      .cmd-divider { display: none; }
+
+      .cmd-close {
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+      }
+
+      .inline-diff-card {
+        padding: 11px 12px;
+        border-radius: 14px;
+      }
+
+      .inline-diff-body {
+        font-size: 14.2px;
+      }
+
+      .corner-badge {
+        right: 14px;
+        bottom: 14px;
+        height: 40px;
+      }
+
+      body.inline-active .corner-badge {
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(10px);
+      }
+
+      .mini-popover {
+        top: auto;
+        right: 10px;
+        left: 10px;
+        bottom: 10px;
+        width: auto;
+        max-height: 76vh;
+        transform-origin: bottom center;
+        transform: translateY(14px) scale(0.98);
+      }
+
+      .mini-popover.open {
+        transform: translateY(0) scale(1);
+      }
+
+      .fs-body { grid-template-columns: 1fr; }
+      .fs-pane.hide-sm { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="btnToggleSidebar" title="切换章节目录" aria-label="切换章节目录">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <rect x="2" y="2.5" width="12" height="11" rx="2"/>
+            <path d="M6 2.5v11"/>
+          </svg>
+        </button>
+        <div class="crumb">
+          <span class="crumb-book">星瑕</span>
+          <span class="crumb-sep">/</span>
+          <span>第 1 章 好哥哥真难当</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <span class="save-dot" aria-hidden="true"></span>
+        <span>已保存 · 516 字</span>
+      </div>
+
+      <div class="topbar-right">
+        <button class="ai-top-btn" id="btnTopAi" type="button" aria-expanded="false">
+          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2z" fill="var(--accent)"/>
+          </svg>
+          <span>AI 助手</span>
+          <span class="count-dot" id="topBadgeCount">2</span>
+        </button>
+        <button class="icon-btn" id="btnTheme" title="切换明暗主题" aria-label="切换明暗主题">
+          <svg id="iconTheme" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.5 5.5 0 1 0 7 7z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="workspace-body">
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar" aria-label="作品目录">
+        <div>
+          <div class="sidebar-group-title">第一卷 · 尘间微光</div>
+          <nav class="chapter-list">
+            <button class="chapter-item active" type="button">
+              <span>第 1 章 好哥哥真难当</span>
+              <span class="chapter-words">516</span>
+            </button>
+            <button class="chapter-item" type="button">
+              <span>第 2 章 修表铺的铜铃</span>
+              <span class="chapter-words">2,310</span>
+            </button>
+            <button class="chapter-item" type="button">
+              <span>第 3 章 雨夜旧城巷</span>
+              <span class="chapter-words">1,845</span>
+            </button>
+            <button class="chapter-item" type="button">
+              <span>第 4 章 银尘初沸</span>
+              <span class="chapter-words">草稿</span>
+            </button>
+          </nav>
+        </div>
+
+        <div>
+          <div class="sidebar-group-title">世界设定</div>
+          <div class="chapter-list">
+            <div class="lore-item"><span>角色 · 星瑕</span><span class="chapter-words">已锁定</span></div>
+            <div class="lore-item"><span>角色 · 星瑾</span><span class="lore-dot" title="墨衡待审批"></span></div>
+            <div class="lore-item"><span>地点 · 旧城巷</span><span class="chapter-words">3 处引用</span></div>
+            <div class="lore-item"><span>人物 · 街口修表老头</span><span class="chapter-words">伏笔</span></div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Manuscript Stage -->
+      <main class="editor-stage" id="editorStage">
+        <article class="manuscript" aria-label="正文编辑器">
+          <div class="chapter-meta">
+            <span>第一卷 · 第 1 章 · 周一晨</span>
+            <span class="hint-whisper">点击任意段落唤出伴读浮泡</span>
+          </div>
+          <h1 class="chapter-title">好哥哥真难当</h1>
+
+          <div id="proseList">
+            <div class="para-block" data-pid="1">
+              <p class="para-text">锅里的煎蛋得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，自己留了那块蛋黄破了、边角发脆的。厨房窗外是六点半刚透亮的灰蓝天，楼下早点铺蒸笼掀开的白汽顺着老旧的铝合金窗缝渗进来，混着油烟味，让这间不到六平米的逼仄厨房总算有了点人间烟火。</p>
+            </div>
+
+            <div class="para-block" data-pid="2">
+              <p class="para-text">星瑾顶着一头睡炸了毛的碎发晃出卧室，校服外套半搭在肩上，袖口还卷着昨晚画了一半的星图草稿。她扫了一眼餐桌，筷子尖敲了敲盘沿：「哥，你今天又没调小火？上周答应我的溏心蛋已经欠了三顿了。」</p>
+            </div>
+
+            <div class="para-block" data-pid="3" id="blockP3">
+              <p class="para-text" id="textP3">「燃气灶左边的旋钮松了，拧到最小还是旺火。」星瑕头也没抬，顺手把温好的牛奶推过去，指节在瓷杯壁上停顿了半秒——杯口边缘浮起一缕极淡的银色星尘，转瞬又被热气吞没。他不动声色地收回手，借着转身拿围裙的动作，把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。</p>
+              <button class="margin-cue" data-cue="3" type="button" title="星璃 · 1 条润色建议" aria-label="查看星璃第 3 段润色建议">
+                <span class="cue-dot" id="cueDotP3"></span>
+              </button>
+            </div>
+
+            <div class="para-block" data-pid="4" id="blockP4">
+              <p class="para-text" id="textP4">星瑾咬了口吐司，鼓着腮帮子含糊道：「对了，班主任说下周三市里统一做灵能初筛，家长同意书得签字。你签就行，别又找借口去问街口那个修表老头。」她说这话时眼神落回牛奶杯，没注意到星瑕搭在门框上的指尖骤然收紧了一瞬。</p>
+              <button class="margin-cue" data-cue="4" type="button" title="墨衡 · 设定核对建议" aria-label="查看墨衡第 4 段设定建议">
+                <span class="cue-dot moheng" id="cueDotP4"></span>
+              </button>
+            </div>
+
+            <div class="para-block" data-pid="5">
+              <p class="para-text">「知道了。」星瑕把切好的焦蛋边拨进自己碗里，声音稳得像每天早晨一样，「书包拉链拉好，楼道里风大。晚上要是下雨，就在学校门卫室等我，别自己往旧城巷子里绕。」</p>
+            </div>
+          </div>
+        </article>
+      </main>
+    </div>
+
+    <!-- Corner Companion Micro-Badge -->
+    <button class="corner-badge" id="cornerBadge" type="button" aria-label="展开迷你伴读卡">
+      <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+        <defs>
+          <linearGradient id="fb2Grad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#4263EB"/>
+            <stop offset="100%" stop-color="#2B46B8"/>
+          </linearGradient>
+        </defs>
+        <circle cx="14" cy="14" r="13.5" fill="url(#fb2Grad)"/>
+        <path d="M14 6.5l1.9 5.6 5.6 1.9-5.6 1.9L14 21.5l-1.9-5.6-5.6-1.9 5.6-1.9z" fill="#FFFFFF"/>
+      </svg>
+      <span class="corner-badge-label">星璃伴读</span>
+      <span class="count-dot" id="cornerBadgeCount">2</span>
+    </button>
+
+    <!-- Layer 2: 340px Ultra-Clean Mini Companion Popover -->
+    <aside class="mini-popover" id="miniPopover" aria-label="迷你伴读窗">
+      <div class="mini-head">
+        <div class="mini-title-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="11" fill="var(--bot-xingli-soft)" stroke="var(--bot-xingli)" stroke-width="1.3"/>
+            <path d="M12 5.5l1.6 4.9 4.9 1.6-4.9 1.6L12 18.5l-1.6-4.9-4.9-1.6 4.9-1.6z" fill="var(--bot-xingli)"/>
+          </svg>
+          <span>伴读助手</span>
+        </div>
+        <div class="mini-head-actions">
+          <button class="mini-expand-btn" id="btnMiniFullscreen" type="button" title="扩到全屏 Agent 景">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>
+            </svg>
+            <span>全屏景</span>
+          </button>
+          <button class="icon-btn" id="btnCloseMini" type="button" title="关闭迷你窗" aria-label="关闭迷你窗">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M4 4l8 8M12 4l-8 8"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="mini-body">
+        <!-- Block 1: 待拍板 2 项 -->
+        <section>
+          <div class="mini-section-label">
+            <span>待拍板</span>
+            <span id="miniPendingLabel">2 项</span>
+          </div>
+          <div class="decision-list">
+            <div class="decision-item" id="miniItemXingli">
+              <div class="decision-top">
+                <span class="decision-bot">
+                  <span style="width:7px;height:7px;border-radius:50%;background:var(--bot-xingli);"></span>
+                  <span>星璃 · 第 3 段润色</span>
+                </span>
+                <span style="font-size:11px;color:var(--ink-muted);" id="miniXingliState">改稿建议</span>
+              </div>
+              <p class="decision-summary">收紧「指节停顿 → 银尘隐现 → 扯袖盖痕」动作链，克制感更稳。</p>
+              <div class="decision-actions" id="miniXingliActions">
+                <button class="mini-btn-sm primary" id="btnMiniAcceptXingli" type="button">直接采纳</button>
+                <button class="mini-btn-sm ghost" id="btnMiniLocateP3" type="button">定位看对比</button>
+              </div>
+            </div>
+
+            <div class="decision-item" id="miniItemMoheng">
+              <div class="decision-top">
+                <span class="decision-bot">
+                  <span style="width:7px;height:7px;border-radius:50%;background:var(--bot-moheng);"></span>
+                  <span>墨衡 · 星瑾档案更新</span>
+                </span>
+                <span style="font-size:11px;color:var(--ink-muted);" id="miniMohengState">设定 Diff</span>
+              </div>
+              <p class="decision-summary">灵能状态：<span class="d-ins">+ 下周三市级初筛前夕</span>（源自第 4 段对话）</p>
+              <div class="decision-actions" id="miniMohengActions">
+                <button class="mini-btn-sm amber" id="btnMiniApproveMoheng" type="button">批准写入</button>
+                <button class="mini-btn-sm ghost" id="btnMiniLocateP4" type="button">回原文核对</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Block 2: 最近 1 轮快聊 -->
+        <section>
+          <div class="mini-section-label">
+            <span>最近 1 轮快聊</span>
+            <span style="font-weight:400;">星璃</span>
+          </div>
+          <div class="quick-turn-box" id="quickTurnBox">
+            <div class="qt-user" id="qtUser">「这一章哥哥护短的感觉够不够克制？」</div>
+            <div class="qt-reply" id="qtReply">很稳。切焦蛋边留给自己、听见初筛时指尖收紧这两笔都很收得住；只要把第 3 段动作收紧一拍，余味会更足。</div>
+            <div class="qt-clue">
+              <span style="width:6px;height:6px;border-radius:50%;background:var(--bot-tuiyan);flex-shrink:0;"></span>
+              <span>推演师：修表老头与旧城巷可于第 3 章雨夜回环呼应</span>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Block 3: 极简输入框 -->
+      <div class="mini-composer">
+        <input class="mini-input" id="miniInput" type="text" placeholder="快速问星璃，或 @墨衡…" aria-label="在迷你伴读窗提问" />
+        <button class="mini-send" id="btnMiniSend" type="button" aria-label="发送">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 12.5V3.5M4.5 7L8 3.5 11.5 7"/>
+          </svg>
+        </button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Fullscreen Agent Workspace -->
+  <div class="fullscreen-agent" id="fullscreenAgent" aria-hidden="true">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="ai-top-btn active" id="btnExitFullscreen" type="button">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 3.5L5.5 8 10 12.5"/>
+          </svg>
+          <span>返回写作台</span>
+        </button>
+        <div class="crumb">
+          <span class="crumb-book">全屏 Agent 景</span>
+          <span class="crumb-sep">/</span>
+          <span>第 1 章 好哥哥真难当</span>
+        </div>
+      </div>
+    </header>
+    <div class="fs-body">
+      <aside class="fs-pane hide-sm">
+        <div class="sidebar-group-title">伴读团队</div>
+        <div class="chapter-list">
+          <div class="chapter-item active"><span>星璃 · 主伴写</span><span class="chapter-words">1 待办</span></div>
+          <div class="chapter-item"><span>墨衡 · 设定考据</span><span class="chapter-words">1 待办</span></div>
+          <div class="chapter-item"><span>推演师 · 伏笔</span><span class="chapter-words">已就绪</span></div>
+        </div>
+      </aside>
+      <div class="fs-main">
+        <div class="decision-item">
+          <div class="decision-top">
+            <span class="decision-bot">星璃 · 全章伴读总览</span>
+            <span style="font-size:11.5px;color:var(--accent);">深度对话模式</span>
+          </div>
+          <p class="decision-summary" style="color:var(--ink-prose);font-size:13.5px;line-height:1.75;">
+            已从迷你伴读窗平滑展开。当前章节的 2 条行内批注（第 3 段润色、第 4 段设定考据）与推演师伏笔线均已同步，可在这里进行多轮长推演，随时返回纸面继续写作。
+          </p>
+        </div>
+      </div>
+      <aside class="fs-pane hide-sm">
+        <div class="sidebar-group-title">已标注段落</div>
+        <div class="chapter-list">
+          <div class="lore-item"><span>P3 · 星尘与旧痕</span></div>
+          <div class="lore-item"><span>P4 · 灵能初筛通知</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const htmlEl = document.documentElement;
+      const miniPopover = document.getElementById('miniPopover');
+      const cornerBadge = document.getElementById('cornerBadge');
+      const btnTopAi = document.getElementById('btnTopAi');
+      const sidebar = document.getElementById('sidebar');
+      const fullscreenAgent = document.getElementById('fullscreenAgent');
+      const toastEl = document.getElementById('toast');
+
+      const state = {
+        selectedPid: null,
+        activeCmd: 'polish', // polish | tighten | canon | ask
+        variantIdx: 0,
+        miniOpen: false,
+        xingliResolved: false,
+        mohengResolved: false,
+      };
+
+      const diffPresets = {
+        3: {
+          polish: [
+            {
+              label: '星璃 · 润色语气',
+              diffHtml: '「燃气灶左边的旋钮松了，拧到最小还是旺火。」星瑕头也没抬，顺手把温好的牛奶推过去，指节在瓷杯壁上<span class="d-del">停顿了半秒——</span><span class="d-ins">顿了一瞬，</span>杯口边缘浮起一缕极淡的银色星尘，转瞬又被热气吞没。他<span class="d-del">不动声色地收回手，借着转身拿围裙的动作，</span><span class="d-ins">神色如常地撤手转身，顺势</span>把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。',
+              finalText: '「燃气灶左边的旋钮松了，拧到最小还是旺火。」星瑕头也没抬，顺手把温好的牛奶推过去，指节在瓷杯壁上顿了一瞬，杯口边缘浮起一缕极淡的银色星尘，转瞬又被热气吞没。他神色如常地撤手转身，顺势把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。',
+              reason: '收束动作连接词，让「星尘隐现」与「扯袖遮痕」一气呵成，语气更贴哥哥沉稳克制的底色。',
+            },
+            {
+              label: '星璃 · 润色语气',
+              diffHtml: '「燃气灶左边的旋钮松了，拧到最小还是旺火。」星瑕头也没抬，顺手把温好的牛奶推过去，指节在瓷杯壁上<span class="d-del">停顿了半秒——</span><span class="d-ins">轻触了一瞬，</span>杯口白汽里<span class="d-del">浮起一缕极淡的银色星尘，</span><span class="d-ins">倏地漾开一线冷银星尘，</span>转瞬又被热气吞没。他收回手，借着转身拿围裙的空当把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。',
+              finalText: '「燃气灶左边的旋钮松了，拧到最小还是旺火。」星瑕头也没抬，顺手把温好的牛奶推过去，指节在瓷杯壁上轻触了一瞬，杯口白汽里倏地漾开一线冷银星尘，转瞬又被热气吞没。他收回手，借着转身拿围裙的空当把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。',
+              reason: '用「白汽」与「冷银」拉出温差对比，画面锐度更高，适合强调异能暗涌感。',
+            },
+          ],
+          tighten: [
+            {
+              label: '星璃 · 收紧节奏',
+              diffHtml: '「左边旋钮松了，拧到底还是旺火。」星瑕没抬头，推过温牛奶时指节在杯壁一顿——<span class="d-del">杯口边缘浮起一缕极淡的银色星尘，转瞬又被热气吞没。</span><span class="d-ins">一缕银色星尘刚漫过杯沿，便被热气吞净。</span>他转身拿围裙，顺手扯下半寸袖口，盖住腕骨内侧发烫的旧痕。',
+              finalText: '「左边旋钮松了，拧到底还是旺火。」星瑕没抬头，推过温牛奶时指节在杯壁一顿——一缕银色星尘刚漫过杯沿，便被热气吞净。他转身拿围裙，顺手扯下半寸袖口，盖住腕骨内侧发烫的旧痕。',
+              reason: '精简 24 字，短句落地利落，把隐瞒异能的紧迫感压进三拍动作里。',
+            },
+            {
+              label: '星璃 · 收紧节奏',
+              diffHtml: '「左边旋钮松了，最小也是旺火。」星瑕顺手推过牛奶，指节微滞，杯沿银尘一闪即灭。他<span class="d-del">不动声色地收回手，借着转身拿围裙的动作，</span><span class="d-ins">借拿围裙的工夫</span>把袖口扯下半寸，掩住腕骨内侧那道发烫的旧痕。',
+              finalText: '「左边旋钮松了，最小也是旺火。」星瑕顺手推过牛奶，指节微滞，杯沿银尘一闪即灭。他借拿围裙的工夫把袖口扯下半寸，掩住腕骨内侧那道发烫的旧痕。',
+              reason: '极简白描版，留白更多，读者会更晚察觉异常。',
+            },
+          ],
+        },
+      };
+
+      // Theme
+      function setTheme(theme) {
+        if (theme === 'dark') {
+          htmlEl.setAttribute('data-theme', 'dark');
+          document.getElementById('iconTheme').innerHTML = '<circle cx="8" cy="8" r="3.2"/><path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/>';
+        } else {
+          htmlEl.removeAttribute('data-theme');
+          document.getElementById('iconTheme').innerHTML = '<path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.5 5.5 0 1 0 7 7z"/>';
+        }
+      }
+
+      if (params.get('theme') === 'dark') setTheme('dark');
+      document.getElementById('btnTheme').addEventListener('click', () => {
+        setTheme(htmlEl.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      });
+
+      // Toast
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      // Sync Pending Badges
+      function syncPending() {
+        const left = (state.xingliResolved ? 0 : 1) + (state.mohengResolved ? 0 : 1);
+        ['topBadgeCount', 'cornerBadgeCount'].forEach((id) => {
+          const el = document.getElementById(id);
+          el.textContent = String(left);
+          el.classList.toggle('zero', left === 0);
+        });
+        document.getElementById('miniPendingLabel').textContent = left === 0 ? '已全部拍板' : `${left} 项`;
+        if (state.xingliResolved) document.getElementById('cueDotP3').classList.add('done');
+        if (state.mohengResolved) document.getElementById('cueDotP4').classList.add('done');
+      }
+
+      function markXingliResolved(finalText) {
+        state.xingliResolved = true;
+        const p3 = document.getElementById('textP3');
+        if (finalText) p3.textContent = finalText;
+        const block = document.getElementById('blockP3');
+        block.classList.add('accepted-flash');
+        setTimeout(() => block.classList.remove('accepted-flash'), 2000);
+        document.getElementById('miniItemXingli').classList.add('done');
+        document.getElementById('miniXingliState').textContent = '已采纳';
+        document.getElementById('miniXingliActions').innerHTML = '<span style="font-size:11.5px;color:var(--diff-ins-ink);">已写入第 3 段</span>';
+        syncPending();
+      }
+
+      function markMohengResolved() {
+        state.mohengResolved = true;
+        document.getElementById('miniItemMoheng').classList.add('done');
+        document.getElementById('miniMohengState').textContent = '已同步';
+        document.getElementById('miniMohengActions').innerHTML = '<span style="font-size:11.5px;color:var(--diff-ins-ink);">已写入 角色 / 星瑾</span>';
+        syncPending();
+      }
+
+      // Remove Existing Inline Bubble
+      function closeInlineBubble() {
+        document.querySelectorAll('.inline-bubble-slot').forEach((el) => el.remove());
+        document.querySelectorAll('.para-block.selected').forEach((el) => el.classList.remove('selected'));
+        document.body.classList.remove('inline-active');
+        state.selectedPid = null;
+      }
+
+      function scrollBlockIntoSweetSpot(block, instant = false) {
+        const stage = document.getElementById('editorStage');
+        if (!stage || !block) return;
+        requestAnimationFrame(() => {
+          const stageRect = stage.getBoundingClientRect();
+          const blockRect = block.getBoundingClientRect();
+          const topPad = window.innerWidth <= 760 ? 18 : 28;
+          const bottomPad = 28;
+          const overflowsBottom = blockRect.bottom > stageRect.bottom - bottomPad;
+          const overflowsTop = blockRect.top < stageRect.top + topPad;
+          if (overflowsBottom || overflowsTop) {
+            const delta = overflowsBottom
+              ? Math.min(blockRect.bottom - (stageRect.bottom - bottomPad), blockRect.top - (stageRect.top + topPad))
+              : blockRect.top - (stageRect.top + topPad);
+            stage.scrollTo({
+              top: Math.max(0, stage.scrollTop + delta),
+              behavior: instant ? 'auto' : 'smooth',
+            });
+          }
+        });
+      }
+
+      // Build Inline Contextual Bubble for a Paragraph
+      function openInlineBubble(pid, cmd = 'polish', opts = {}) {
+        closeInlineBubble();
+        state.selectedPid = Number(pid);
+        state.activeCmd = cmd;
+        state.variantIdx = 0;
+
+        const block = document.querySelector(`.para-block[data-pid="${pid}"]`);
+        if (!block) return;
+        block.classList.add('selected');
+        document.body.classList.add('inline-active');
+
+        const slot = document.createElement('div');
+        slot.className = 'inline-bubble-slot';
+        slot.id = 'activeInlineSlot';
+        block.appendChild(slot);
+
+        renderInlineSlot(slot, Number(pid));
+        scrollBlockIntoSweetSpot(block, Boolean(opts.instant));
+      }
+
+      function renderInlineSlot(slot, pid) {
+        const cmd = state.activeCmd;
+        const stripHtml = `
+          <div class="cmd-strip" role="toolbar" aria-label="段落快捷伴读命令">
+            <button class="cmd-pill ${cmd === 'polish' ? 'active' : ''}" data-cmd="polish" type="button">润色语气</button>
+            <button class="cmd-pill ${cmd === 'tighten' ? 'active' : ''}" data-cmd="tighten" type="button">收紧节奏</button>
+            <button class="cmd-pill moheng ${cmd === 'canon' ? 'active' : ''}" data-cmd="canon" type="button">墨衡核对设定</button>
+            <button class="cmd-pill ${cmd === 'ask' ? 'active' : ''}" data-cmd="ask" type="button">自由追问</button>
+            <span class="cmd-divider" aria-hidden="true"></span>
+            <button class="cmd-close" id="btnCloseInline" type="button" title="收起浮泡 (Esc)" aria-label="收起浮泡">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                <path d="M4 4l8 8M12 4l-8 8"/>
+              </svg>
+            </button>
+          </div>
+        `;
+
+        let cardHtml = '';
+
+        if (cmd === 'canon') {
+          cardHtml = `
+            <div class="inline-diff-card">
+              <div class="diff-card-head">
+                <span class="bot-badge">
+                  <span style="width:8px;height:8px;border-radius:50%;background:var(--bot-moheng);"></span>
+                  <span>墨衡 · 设定核对</span>
+                </span>
+                <span class="ver-pill">角色 / 星瑾</span>
+              </div>
+              <div class="inline-diff-body" style="font-family:var(--font-ui);font-size:13px;line-height:1.68;">
+                <div><strong style="color:var(--ink-muted);font-weight:500;">灵能状态：</strong><span class="d-del">未参加初筛</span> <span class="d-ins">下周三市级初筛前夕（未察觉兄长压制共鸣）</span></div>
+                <div style="margin-top:4px;color:var(--ink-secondary);font-size:12px;">核对结论：与第 2 章修表铺时间线一致，建议同步入设定集。</div>
+              </div>
+              <div class="diff-footer">
+                <div class="btn-row">
+                  <button class="btn-amber" id="btnInlineApproveCanon" type="button">${state.mohengResolved ? '已写入设定' : '批准写入设定'}</button>
+                </div>
+                <button class="btn-quiet" id="btnInlineDiscard" type="button">丢弃</button>
+              </div>
+            </div>
+          `;
+        } else if (cmd === 'ask') {
+          cardHtml = `
+            <div class="inline-diff-card">
+              <div class="diff-card-head">
+                <span class="bot-badge">
+                  <span style="width:8px;height:8px;border-radius:50%;background:var(--bot-xingli);"></span>
+                  <span>就地追问 · 第 ${pid} 段</span>
+                </span>
+              </div>
+              <div class="inline-ask-form">
+                <input class="inline-ask-input" id="inlineAskInput" type="text" placeholder="针对这一段提要求，例如：把神态写得更克制些…" />
+                <button class="btn-primary" id="btnInlineAskSend" type="button" style="height:28px;padding:0 11px;">生成</button>
+              </div>
+              <div id="inlineAskAnswer" style="font-size:12.5px;color:var(--ink-secondary);display:none;"></div>
+            </div>
+          `;
+        } else {
+          const pack = (diffPresets[pid] && diffPresets[pid][cmd]) || [
+            {
+              label: cmd === 'polish' ? '星璃 · 润色语气' : '星璃 · 收紧节奏',
+              diffHtml: `针对第 ${pid} 段生成的行内改写：<span class="d-del">原有过渡略松散</span><span class="d-ins">收束句尾韵脚，保留晨间生活质感并贴合人物口吻</span>。`,
+              finalText: null,
+              reason: '眼神不离正文即可对比节奏，满意一键采纳，不合适直接换一版或丢弃。',
+            },
+            {
+              label: cmd === 'polish' ? '星璃 · 润色语气' : '星璃 · 收紧节奏',
+              diffHtml: `第 ${pid} 段备选版本：<span class="d-ins">压低叙述者存在感，把视线完全交回兄妹二人的微表情互动</span>。`,
+              finalText: null,
+              reason: '更偏克制白描的第二版方案。',
+            },
+          ];
+
+          const cur = pack[state.variantIdx % pack.length];
+          cardHtml = `
+            <div class="inline-diff-card">
+              <div class="diff-card-head">
+                <span class="bot-badge">
+                  <span style="width:8px;height:8px;border-radius:50%;background:var(--bot-xingli);"></span>
+                  <span>${cur.label}</span>
+                </span>
+                <span class="ver-pill">版本 ${(state.variantIdx % pack.length) + 1} / ${pack.length}</span>
+              </div>
+              <div class="inline-diff-body">${cur.diffHtml}</div>
+              <p class="diff-reason">${cur.reason}</p>
+              <div class="diff-footer">
+                <div class="btn-row">
+                  <button class="btn-primary" id="btnInlineAccept" type="button">采纳</button>
+                  <button class="btn-secondary" id="btnInlineNextVer" type="button">换一版</button>
+                </div>
+                <button class="btn-quiet" id="btnInlineDiscard" type="button">丢弃</button>
+              </div>
+            </div>
+          `;
+        }
+
+        slot.innerHTML = stripHtml + cardHtml;
+
+        // Bind Command Strip Events
+        slot.querySelectorAll('.cmd-pill').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.activeCmd = btn.dataset.cmd;
+            state.variantIdx = 0;
+            renderInlineSlot(slot, pid);
+            if (state.activeCmd === 'ask') {
+              const inp = document.getElementById('inlineAskInput');
+              if (inp) inp.focus();
+            }
+          });
+        });
+
+        const btnClose = document.getElementById('btnCloseInline');
+        if (btnClose) btnClose.addEventListener('click', closeInlineBubble);
+
+        const btnDiscard = document.getElementById('btnInlineDiscard');
+        if (btnDiscard) btnDiscard.addEventListener('click', closeInlineBubble);
+
+        const btnNextVer = document.getElementById('btnInlineNextVer');
+        if (btnNextVer) {
+          btnNextVer.addEventListener('click', () => {
+            state.variantIdx += 1;
+            renderInlineSlot(slot, pid);
+          });
+        }
+
+        const btnAccept = document.getElementById('btnInlineAccept');
+        if (btnAccept) {
+          btnAccept.addEventListener('click', () => {
+            const pack = diffPresets[pid] && diffPresets[pid][cmd];
+            const cur = pack ? pack[state.variantIdx % pack.length] : null;
+            if (pid === 3 && cur && cur.finalText) {
+              markXingliResolved(cur.finalText);
+            } else {
+              const blk = document.querySelector(`.para-block[data-pid="${pid}"]`);
+              if (blk) {
+                blk.classList.add('accepted-flash');
+                setTimeout(() => blk.classList.remove('accepted-flash'), 1800);
+              }
+            }
+            closeInlineBubble();
+            showToast(`已将改写采纳至第 ${pid} 段`);
+          });
+        }
+
+        const btnCanon = document.getElementById('btnInlineApproveCanon');
+        if (btnCanon) {
+          btnCanon.addEventListener('click', () => {
+            markMohengResolved();
+            closeInlineBubble();
+            showToast('已批准墨衡设定同步：角色 / 星瑾');
+          });
+        }
+
+        const btnAskSend = document.getElementById('btnInlineAskSend');
+        const askInp = document.getElementById('inlineAskInput');
+        if (btnAskSend && askInp) {
+          const runAsk = () => {
+            const q = askInp.value.trim();
+            if (!q) return;
+            const ans = document.getElementById('inlineAskAnswer');
+            ans.style.display = 'block';
+            ans.innerHTML = `<div style="padding:8px 10px;border-radius:8px;background:var(--bg-subtle);color:var(--ink-prose);line-height:1.65;"><strong style="color:var(--accent);">星璃：</strong>收到「${q}」。建议删去多余修饰副词，直接用指尖与热气的触觉过渡，既省字又稳。</div>`;
+            askInp.value = '';
+          };
+          btnAskSend.addEventListener('click', runAsk);
+          askInp.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); runAsk(); }
+          });
+        }
+      }
+
+      // Click Paragraphs or Margin Cues
+      document.querySelectorAll('.para-block').forEach((block) => {
+        const pid = Number(block.dataset.pid);
+        block.querySelector('.para-text').addEventListener('click', () => {
+          if (state.selectedPid === pid) {
+            closeInlineBubble();
+          } else {
+            openInlineBubble(pid, pid === 4 ? 'canon' : 'polish');
+          }
+        });
+      });
+
+      document.querySelectorAll('.margin-cue').forEach((cue) => {
+        cue.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const pid = Number(cue.dataset.cue);
+          openInlineBubble(pid, pid === 4 ? 'canon' : 'polish');
+        });
+      });
+
+      // Layer 2: Mini Companion Popover Toggle
+      function setMiniOpen(open) {
+        state.miniOpen = open;
+        miniPopover.classList.toggle('open', open);
+        cornerBadge.classList.toggle('hidden', open);
+        btnTopAi.classList.toggle('active', open);
+        btnTopAi.setAttribute('aria-expanded', String(open));
+      }
+
+      btnTopAi.addEventListener('click', () => setMiniOpen(!state.miniOpen));
+      cornerBadge.addEventListener('click', () => setMiniOpen(true));
+      document.getElementById('btnCloseMini').addEventListener('click', () => setMiniOpen(false));
+
+      // Mini Popover Actions
+      document.getElementById('btnMiniAcceptXingli').addEventListener('click', () => {
+        if (state.xingliResolved) return;
+        markXingliResolved(diffPresets[3].polish[0].finalText);
+        showToast('已直接采纳第 3 段润色建议');
+      });
+
+      document.getElementById('btnMiniLocateP3').addEventListener('click', () => {
+        if (window.innerWidth < 1380) setMiniOpen(false);
+        openInlineBubble(3, 'polish');
+        document.getElementById('blockP3').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+      document.getElementById('btnMiniApproveMoheng').addEventListener('click', () => {
+        if (state.mohengResolved) return;
+        markMohengResolved();
+        showToast('已批准写入：角色 / 星瑾');
+      });
+
+      document.getElementById('btnMiniLocateP4').addEventListener('click', () => {
+        if (window.innerWidth < 1380) setMiniOpen(false);
+        openInlineBubble(4, 'canon');
+        document.getElementById('blockP4').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+      // Mini Quick Chat (Strictly updates the single recent turn!)
+      const miniInput = document.getElementById('miniInput');
+      function sendMiniQuick() {
+        const text = miniInput.value.trim();
+        if (!text) return;
+        document.getElementById('qtUser').textContent = `「${text}」`;
+        if (text.includes('@墨衡')) {
+          document.getElementById('qtReply').textContent = '墨衡已核对：第 1 章提到的「旧城巷」与第 3 章雨夜路线一致，无时间冲突。';
+        } else {
+          document.getElementById('qtReply').textContent = '明白。可以保持这一章温热克制的口吻，把真正的情绪转折留到第 2 章踏进修表铺那一刻。';
+        }
+        miniInput.value = '';
+        showToast('已更新最近 1 轮快聊');
+      }
+
+      document.getElementById('btnMiniSend').addEventListener('click', sendMiniQuick);
+      miniInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); sendMiniQuick(); }
+      });
+
+      // Fullscreen Agent
+      function setFullscreen(open) {
+        fullscreenAgent.classList.toggle('open', open);
+        fullscreenAgent.setAttribute('aria-hidden', String(!open));
+      }
+
+      document.getElementById('btnMiniFullscreen').addEventListener('click', () => setFullscreen(true));
+      document.getElementById('btnExitFullscreen').addEventListener('click', () => setFullscreen(false));
+
+      // Sidebar Toggle
+      document.getElementById('btnToggleSidebar').addEventListener('click', () => {
+        if (window.innerWidth <= 760) {
+          sidebar.classList.toggle('mobile-open');
+        } else {
+          sidebar.classList.toggle('collapsed');
+        }
+      });
+
+      // Esc Key
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (fullscreenAgent.classList.contains('open')) setFullscreen(false);
+          else if (state.miniOpen) setMiniOpen(false);
+          else if (state.selectedPid !== null) closeInlineBubble();
+        }
+      });
+
+      // Initial URL State
+      const initState = params.get('state') || 'inline';
+      if (initState === 'inline') {
+        openInlineBubble(3, 'polish', { instant: true });
+      } else if (initState === 'mini') {
+        setMiniOpen(true);
+      } else if (initState === 'both') {
+        openInlineBubble(3, 'polish', { instant: true });
+        setMiniOpen(true);
+      } else if (initState === 'fullscreen') {
+        setFullscreen(true);
+      }
+    })();
+  </script>
+</body>
+</html>

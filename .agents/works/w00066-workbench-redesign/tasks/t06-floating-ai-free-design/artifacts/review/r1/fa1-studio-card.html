@@ -1,0 +1,2189 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FA-1 精致纸墨轻浮窗 · Floating Studio Card — NeuroBook</title>
+<style>
+/* ==========================================================================
+   FA-1: Floating Studio Card — 精致纸墨轻浮窗 (Craft / Raycast / Arc 美学)
+   100% 自包含、零外网依赖、支持浅墨/深砚双主题 (?theme=dark)
+   ========================================================================== */
+:root {
+  /* Fonts: 本地高质量中文字体栈 */
+  --font-ui: "Source Han Sans CN", "Noto Sans CJK SC", "Sarasa UI SC", "PingFang SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+  --font-prose: "Source Han Serif CN", "Noto Serif CJK SC", "FZShuSong-Z01", "Songti SC", Georgia, serif;
+  --font-mono: "Sarasa Mono SC", "Noto Sans Mono CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Workbench Paper & Ink Palette (Light — 温润宣纸墨韵) */
+  --desk-bg: #F4F0E8;
+  --sidebar-bg: #EFEAE0;
+  --paper-bg: #FCFBF8;
+  --topbar-bg: rgba(244, 240, 232, 0.82);
+  --hairline: rgba(44, 36, 26, 0.08);
+  --hairline-strong: rgba(44, 36, 26, 0.14);
+
+  --ink-primary: #221E1A;
+  --ink-secondary: #5B5349;
+  --ink-muted: #8C8275;
+  --ink-faint: #ABA295;
+
+  /* Editorial Accent Palette (温润靛梅 + 青瓷翠，非刺眼蓝/陶土橙) */
+  --accent-plum: #4F467A;
+  --accent-plum-soft: rgba(79, 70, 122, 0.09);
+  --accent-plum-ring: rgba(79, 70, 122, 0.24);
+  --accent-jade: #2B6E5C;
+  --accent-jade-soft: rgba(43, 110, 92, 0.10);
+  --accent-ochre: #9A6B2F;
+  --accent-ochre-soft: rgba(154, 107, 47, 0.11);
+
+  /* Selected Prose Highlight */
+  --prose-select-bg: rgba(79, 70, 122, 0.075);
+  --prose-select-bar: rgba(79, 70, 122, 0.48);
+  --prose-flash-bg: rgba(43, 110, 92, 0.14);
+
+  /* Studio Floating Card Glass & Depth */
+  --card-bg: rgba(253, 251, 247, 0.86);
+  --card-border: rgba(44, 36, 26, 0.09);
+  --card-hairline: rgba(44, 36, 26, 0.065);
+  --card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.42),
+    0 2px 5px -1px rgba(34, 26, 18, 0.045),
+    0 12px 28px -6px rgba(34, 26, 18, 0.105),
+    0 32px 64px -14px rgba(34, 26, 18, 0.135);
+  --card-shadow-dragging:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    0 6px 14px -2px rgba(34, 26, 18, 0.08),
+    0 22px 44px -8px rgba(34, 26, 18, 0.16),
+    0 44px 80px -16px rgba(34, 26, 18, 0.18);
+
+  /* Sub-surfaces inside Card */
+  --tray-bg: rgba(44, 36, 26, 0.048);
+  --pill-active-bg: rgba(255, 254, 251, 0.96);
+  --pill-active-shadow: 0 1px 2px rgba(34, 26, 18, 0.08), 0 0 0 1px rgba(44, 36, 26, 0.05);
+  --context-bg: rgba(79, 70, 122, 0.048);
+  --subcard-bg: rgba(255, 254, 251, 0.78);
+  --subcard-border: rgba(44, 36, 26, 0.085);
+  --subcard-header-bg: rgba(44, 36, 26, 0.025);
+  --user-bubble-bg: rgba(44, 36, 26, 0.055);
+  --composer-bg: rgba(255, 254, 251, 0.92);
+  --composer-border: rgba(44, 36, 26, 0.105);
+  --composer-focus-border: rgba(79, 70, 122, 0.36);
+  --composer-focus-ring: rgba(79, 70, 122, 0.11);
+
+  /* Diff Soft Tints */
+  --diff-del-bg: rgba(188, 66, 82, 0.08);
+  --diff-del-mark: rgba(188, 66, 82, 0.14);
+  --diff-del-text: #8F3240;
+  --diff-add-bg: rgba(43, 110, 92, 0.085);
+  --diff-add-mark: rgba(43, 110, 92, 0.15);
+  --diff-add-text: #1F5748;
+
+  /* Buttons */
+  --btn-ink-bg: #26211D;
+  --btn-ink-hover: #3A332D;
+  --btn-ink-text: #FAF8F4;
+  --btn-ghost-hover: rgba(44, 36, 26, 0.055);
+  --btn-approve-bg: rgba(43, 110, 92, 0.12);
+  --btn-approve-hover: rgba(43, 110, 92, 0.20);
+  --btn-approve-text: #1E5A49;
+  --badge-dot: #C95B48;
+
+  /* Motion */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snappy: cubic-bezier(0.2, 0, 0, 1);
+}
+
+html[data-theme="dark"] {
+  --desk-bg: #131316;
+  --sidebar-bg: #101013;
+  --paper-bg: #19181D;
+  --topbar-bg: rgba(19, 19, 22, 0.82);
+  --hairline: rgba(246, 240, 232, 0.075);
+  --hairline-strong: rgba(246, 240, 232, 0.13);
+
+  --ink-primary: #EFECE6;
+  --ink-secondary: #B4AEA4;
+  --ink-muted: #7F7970;
+  --ink-faint: #5D5851;
+
+  --accent-plum: #9E94D6;
+  --accent-plum-soft: rgba(158, 148, 214, 0.14);
+  --accent-plum-ring: rgba(158, 148, 214, 0.32);
+  --accent-jade: #63B99E;
+  --accent-jade-soft: rgba(99, 185, 158, 0.14);
+  --accent-ochre: #D9A660;
+  --accent-ochre-soft: rgba(217, 166, 96, 0.15);
+
+  --prose-select-bg: rgba(158, 148, 214, 0.11);
+  --prose-select-bar: rgba(158, 148, 214, 0.58);
+  --prose-flash-bg: rgba(99, 185, 158, 0.18);
+
+  --card-bg: rgba(28, 27, 33, 0.86);
+  --card-border: rgba(255, 250, 242, 0.10);
+  --card-hairline: rgba(255, 250, 242, 0.07);
+  --card-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 3px 10px -2px rgba(0, 0, 0, 0.36),
+    0 18px 36px -8px rgba(0, 0, 0, 0.48),
+    0 38px 72px -16px rgba(0, 0, 0, 0.56);
+  --card-shadow-dragging:
+    inset 0 1px 0 rgba(255, 255, 255, 0.13),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 8px 18px -2px rgba(0, 0, 0, 0.45),
+    0 28px 54px -10px rgba(0, 0, 0, 0.58),
+    0 52px 92px -18px rgba(0, 0, 0, 0.65);
+
+  --tray-bg: rgba(255, 250, 242, 0.055);
+  --pill-active-bg: rgba(46, 44, 54, 0.96);
+  --pill-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --context-bg: rgba(158, 148, 214, 0.08);
+  --subcard-bg: rgba(36, 35, 42, 0.74);
+  --subcard-border: rgba(255, 250, 242, 0.085);
+  --subcard-header-bg: rgba(255, 250, 242, 0.03);
+  --user-bubble-bg: rgba(255, 250, 242, 0.07);
+  --composer-bg: rgba(22, 21, 26, 0.92);
+  --composer-border: rgba(255, 250, 242, 0.11);
+  --composer-focus-border: rgba(158, 148, 214, 0.46);
+  --composer-focus-ring: rgba(158, 148, 214, 0.16);
+
+  --diff-del-bg: rgba(224, 102, 118, 0.12);
+  --diff-del-mark: rgba(224, 102, 118, 0.22);
+  --diff-del-text: #F09AA5;
+  --diff-add-bg: rgba(99, 185, 158, 0.12);
+  --diff-add-mark: rgba(99, 185, 158, 0.22);
+  --diff-add-text: #8AD4BC;
+
+  --btn-ink-bg: #ECE8DF;
+  --btn-ink-hover: #FFFFFF;
+  --btn-ink-text: #18171B;
+  --btn-ghost-hover: rgba(255, 250, 242, 0.075);
+  --btn-approve-bg: rgba(99, 185, 158, 0.16);
+  --btn-approve-hover: rgba(99, 185, 158, 0.24);
+  --btn-approve-text: #92DFC6;
+  --badge-dot: #E07260;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  background: var(--desk-bg);
+  color: var(--ink-primary);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button, input, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+button:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent-plum);
+  outline-offset: 2px;
+}
+
+/* ==========================================================================
+   Workbench Shell (顶栏 + 清爽目录 + 居中宣纸画布)
+   ========================================================================== */
+.workbench {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  position: relative;
+}
+
+.topbar {
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  background: var(--topbar-bg);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--hairline);
+  z-index: 10;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink-primary);
+}
+
+.brand-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--btn-ink-bg);
+  color: var(--btn-ink-text);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.crumb-sep {
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+.book-crumb {
+  font-size: 13px;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.book-crumb strong {
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.word-status {
+  font-size: 12px;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.save-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-jade);
+  opacity: 0.85;
+}
+
+.top-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.top-btn:hover {
+  background: var(--btn-ghost-hover);
+  color: var(--ink-primary);
+}
+
+.top-btn.ai-trigger {
+  background: var(--accent-plum-soft);
+  color: var(--accent-plum);
+  font-weight: 500;
+  padding: 0 11px;
+}
+
+.top-btn.ai-trigger:hover {
+  background: rgba(79, 70, 122, 0.15);
+}
+
+.top-btn.ai-trigger.is-open {
+  background: var(--pill-active-bg);
+  color: var(--ink-primary);
+  box-shadow: var(--pill-active-shadow);
+}
+
+.top-btn-badge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--badge-dot);
+  color: #FFF;
+  font-size: 10.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.top-btn-badge[hidden] { display: none; }
+
+.mobile-menu-btn {
+  display: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-secondary);
+}
+
+.workspace-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+}
+
+/* Left Chapter Sidebar */
+.sidebar {
+  width: 218px;
+  flex-shrink: 0;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--hairline);
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px 14px;
+  gap: 18px;
+  overflow-y: auto;
+}
+
+.side-group-title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  padding: 0 8px 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chapter-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.chapter-item {
+  width: 100%;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 9px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.chapter-item:hover {
+  background: var(--btn-ghost-hover);
+  color: var(--ink-primary);
+}
+
+.chapter-item.active {
+  background: var(--paper-bg);
+  color: var(--ink-primary);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(34, 26, 18, 0.05), 0 0 0 1px var(--hairline);
+}
+
+.chapter-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chapter-count {
+  font-size: 11px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.lore-glance {
+  margin-top: auto;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+}
+
+.lore-chip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lore-chip {
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--ink-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(44, 36, 26, 0.025);
+}
+
+html[data-theme="dark"] .lore-chip {
+  background: rgba(255, 250, 242, 0.03);
+}
+
+.lore-chip-tag {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+.lore-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-jade);
+  display: inline-block;
+  margin-right: 6px;
+}
+
+/* Writing Canvas */
+.canvas-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 28px 36px 96px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  scroll-behavior: smooth;
+}
+
+.manuscript-sheet {
+  width: 100%;
+  max-width: 650px;
+  background: var(--paper-bg);
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  padding: 46px 56px 64px;
+  box-shadow:
+    0 1px 2px rgba(34, 26, 18, 0.03),
+    0 14px 36px -18px rgba(34, 26, 18, 0.075);
+  transition: transform 300ms var(--ease-spring), margin 300ms var(--ease-spring);
+}
+
+html[data-theme="dark"] .manuscript-sheet {
+  box-shadow: 0 18px 44px -18px rgba(0, 0, 0, 0.45);
+}
+
+.chapter-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-bottom: 10px;
+}
+
+.chapter-heading {
+  font-family: var(--font-prose);
+  font-size: 25px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  color: var(--ink-primary);
+  margin: 0 0 28px;
+}
+
+.prose-body {
+  font-family: var(--font-prose);
+  font-size: 16.5px;
+  line-height: 1.98;
+  color: var(--ink-primary);
+  letter-spacing: 0.015em;
+}
+
+.prose-p {
+  margin: 0 0 1.25em;
+  text-indent: 2em;
+  padding: 6px 12px;
+  margin-left: -12px;
+  margin-right: -12px;
+  border-radius: 10px;
+  border-left: 2.5px solid transparent;
+  transition: background 240ms ease, border-color 240ms ease;
+  cursor: text;
+}
+
+.prose-p:hover {
+  background: rgba(44, 36, 26, 0.022);
+}
+
+html[data-theme="dark"] .prose-p:hover {
+  background: rgba(255, 250, 242, 0.025);
+}
+
+.prose-p.is-selected {
+  background: var(--prose-select-bg);
+  border-left-color: var(--prose-select-bar);
+}
+
+.prose-p.just-replaced {
+  background: var(--prose-flash-bg);
+  border-left-color: var(--accent-jade);
+}
+
+.prose-footnote {
+  margin-top: 32px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--hairline);
+  font-size: 12px;
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ==========================================================================
+   FA-1: Floating Studio Card (384 × 540, 18px radius, Paper Glass)
+   ========================================================================== */
+.studio-card {
+  position: fixed;
+  width: 384px;
+  height: 558px;
+  right: 22px;
+  bottom: 20px;
+  z-index: 40;
+  border-radius: 18px;
+  background: var(--card-bg);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform-origin: bottom right;
+  transition:
+    transform 320ms var(--ease-spring),
+    opacity 220ms ease,
+    border-radius 260ms var(--ease-spring),
+    box-shadow 200ms ease,
+    width 280ms var(--ease-spring),
+    height 280ms var(--ease-spring);
+  will-change: transform, opacity;
+}
+
+.studio-card.is-dragging {
+  transition: box-shadow 150ms ease;
+  box-shadow: var(--card-shadow-dragging);
+  user-select: none;
+}
+
+.studio-card.is-docked {
+  top: 60px !important;
+  right: 12px !important;
+  bottom: 12px !important;
+  left: auto !important;
+  height: calc(100vh - 72px);
+  border-radius: 16px;
+}
+
+.studio-card.is-fullscreen {
+  top: 58px !important;
+  left: 24px !important;
+  right: 24px !important;
+  bottom: 20px !important;
+  width: auto !important;
+  height: auto !important;
+  border-radius: 20px;
+}
+
+.studio-card.is-collapsed {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(26px, 34px, 0) scale(0.76);
+}
+
+/* 44px Draggable Header */
+.card-header {
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 10px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--card-hairline);
+  cursor: grab;
+  user-select: none;
+}
+
+.studio-card.is-dragging .card-header {
+  cursor: grabbing;
+}
+
+.studio-card.is-docked .card-header,
+.studio-card.is-fullscreen .card-header {
+  cursor: default;
+}
+
+/* Compact Horizontal Bot Capsule Group */
+.bot-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--tray-bg);
+  cursor: default;
+}
+
+.bot-pill {
+  height: 28px;
+  padding: 0 4px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  position: relative;
+  transition: background 180ms ease, color 180ms ease, padding 220ms var(--ease-spring), box-shadow 180ms ease;
+}
+
+.bot-pill:hover {
+  color: var(--ink-primary);
+}
+
+.bot-pill.active {
+  background: var(--pill-active-bg);
+  color: var(--ink-primary);
+  padding: 0 10px 0 4px;
+  box-shadow: var(--pill-active-shadow);
+}
+
+.bot-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.bot-pill.active .bot-avatar::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--bot-ring, var(--accent-plum-ring));
+  pointer-events: none;
+}
+
+.bot-pill-name {
+  display: none;
+  white-space: nowrap;
+}
+
+.bot-pill.active .bot-pill-name {
+  display: inline;
+}
+
+.bot-pending-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--badge-dot);
+  box-shadow: 0 0 0 1.5px var(--card-bg);
+}
+
+.bot-pill.active .bot-pending-dot {
+  position: static;
+  margin-left: -1px;
+  box-shadow: none;
+}
+
+.bot-pending-dot[hidden] { display: none; }
+
+/* 3 Restrained Micro-Icon Controls */
+.card-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  cursor: default;
+}
+
+.icon-ctrl {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-muted);
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.icon-ctrl:hover {
+  background: var(--btn-ghost-hover);
+  color: var(--ink-primary);
+}
+
+.icon-ctrl.is-active {
+  background: var(--accent-plum-soft);
+  color: var(--accent-plum);
+}
+
+/* Context Binding Strip */
+.context-strip {
+  min-height: 28px;
+  flex-shrink: 0;
+  padding: 4px 12px;
+  background: var(--context-bg);
+  border-bottom: 1px solid var(--card-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-secondary);
+}
+
+.context-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.context-info svg {
+  color: var(--accent-plum);
+  flex-shrink: 0;
+}
+
+.context-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.context-unbind {
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.context-unbind:hover {
+  background: var(--btn-ghost-hover);
+  color: var(--ink-primary);
+}
+
+/* Conversation Stream */
+.card-stream {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 9px 13px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-strong) transparent;
+}
+
+.card-stream > * {
+  flex-shrink: 0;
+}
+
+.msg-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-bottom: 4px;
+}
+
+.msg-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.msg-role-tag {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.msg-user-wrap {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.msg-user-bubble {
+  max-width: 86%;
+  padding: 7px 11px;
+  border-radius: 12px 12px 4px 12px;
+  background: var(--user-bubble-bg);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-primary);
+}
+
+.msg-ai-text {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-primary);
+  margin: 0;
+}
+
+/* Action Artifact Cards (A/B Rewrite + Lore Diff + Foreshadowing) */
+.artifact-card {
+  border-radius: 12px;
+  background: var(--subcard-bg);
+  border: 1px solid var(--subcard-border);
+  overflow: hidden;
+  transition: border-color 180ms ease;
+}
+
+.artifact-head {
+  padding: 6px 10px;
+  background: var(--subcard-header-bg);
+  border-bottom: 1px solid var(--card-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.artifact-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.artifact-badge {
+  font-size: 10.5px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-plum-soft);
+  color: var(--accent-plum);
+}
+
+.artifact-badge.jade {
+  background: var(--accent-jade-soft);
+  color: var(--accent-jade);
+}
+
+.artifact-badge.ochre {
+  background: var(--accent-ochre-soft);
+  color: var(--accent-ochre);
+}
+
+.artifact-path {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
+/* A/B Rewrite Compare */
+.ab-block {
+  padding: 7px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ab-row {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 6px;
+  align-items: start;
+  padding: 5px 7px;
+  border-radius: 7px;
+  font-family: var(--font-prose);
+  font-size: 12px;
+  line-height: 1.54;
+}
+
+.ab-row.is-old {
+  background: rgba(44, 36, 26, 0.032);
+  color: var(--ink-secondary);
+}
+
+html[data-theme="dark"] .ab-row.is-old {
+  background: rgba(255, 250, 242, 0.032);
+}
+
+.ab-row.is-new {
+  background: var(--diff-add-bg);
+  color: var(--ink-primary);
+}
+
+.ab-tag {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding-top: 2px;
+  color: var(--ink-muted);
+}
+
+.ab-row.is-new .ab-tag {
+  color: var(--diff-add-text);
+}
+
+.ab-del {
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-del-text);
+  background: var(--diff-del-mark);
+  border-radius: 3px;
+  padding: 0 2px;
+  color: var(--diff-del-text);
+}
+
+.ab-ins {
+  background: var(--diff-add-mark);
+  border-radius: 3px;
+  padding: 0 2px;
+  color: var(--diff-add-text);
+  font-weight: 500;
+}
+
+/* Lore Diff Rows */
+.diff-body {
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1.48;
+}
+
+.diff-line {
+  display: grid;
+  grid-template-columns: 12px 1fr;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 7px;
+}
+
+.diff-line.del {
+  background: var(--diff-del-bg);
+  color: var(--diff-del-text);
+}
+
+.diff-line.add {
+  background: var(--diff-add-bg);
+  color: var(--diff-add-text);
+}
+
+.diff-sign {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.artifact-foot {
+  padding: 6px 10px;
+  border-top: 1px solid var(--card-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.artifact-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-primary-sm {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--btn-ink-bg);
+  color: var(--btn-ink-text);
+  font-size: 11.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 140ms ease, transform 100ms ease;
+}
+
+.btn-primary-sm:hover { background: var(--btn-ink-hover); }
+.btn-primary-sm:active { transform: scale(0.98); }
+
+.btn-approve-sm {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--btn-approve-bg);
+  color: var(--btn-approve-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background 140ms ease, transform 100ms ease;
+}
+
+.btn-approve-sm:hover { background: var(--btn-approve-hover); }
+.btn-approve-sm:active { transform: scale(0.98); }
+
+.btn-ghost-sm {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.btn-ghost-sm:hover {
+  background: var(--btn-ghost-hover);
+  color: var(--ink-primary);
+}
+
+.state-done-pill {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--accent-jade);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Floating Composer Capsule */
+.composer-wrap {
+  flex-shrink: 0;
+  padding: 5px 11px 10px;
+  position: relative;
+}
+
+.composer-capsule {
+  border-radius: 13px;
+  background: var(--composer-bg);
+  border: 1px solid var(--composer-border);
+  padding: 7px 8px 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  box-shadow: 0 2px 8px -3px rgba(34, 26, 18, 0.06);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.composer-capsule:focus-within {
+  border-color: var(--composer-focus-border);
+  box-shadow: 0 0 0 3px var(--composer-focus-ring);
+}
+
+.composer-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  resize: none;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-primary);
+  min-height: 20px;
+  max-height: 76px;
+  padding: 0;
+  outline: none;
+}
+
+.composer-input::placeholder {
+  color: var(--ink-faint);
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.composer-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+}
+
+.composer-chip {
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.composer-chip:hover {
+  background: var(--btn-ghost-hover);
+  color: var(--ink-primary);
+}
+
+.send-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--btn-ink-bg);
+  color: var(--btn-ink-text);
+  display: grid;
+  place-items: center;
+  transition: background 140ms ease, transform 120ms ease, opacity 140ms ease;
+}
+
+.send-btn:hover { background: var(--btn-ink-hover); }
+.send-btn:active { transform: scale(0.95); }
+
+/* Floating Mini Popover (@Bot / Model selector) */
+.mini-popover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 12px;
+  min-width: 196px;
+  padding: 5px;
+  border-radius: 12px;
+  background: var(--pill-active-bg);
+  border: 1px solid var(--card-border);
+  box-shadow: 0 12px 30px -6px rgba(34, 26, 18, 0.18);
+  z-index: 60;
+  display: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mini-popover.is-open { display: flex; }
+
+.popover-opt {
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--ink-primary);
+  text-align: left;
+}
+
+.popover-opt:hover { background: var(--btn-ghost-hover); }
+.popover-opt small { font-size: 10.5px; color: var(--ink-muted); }
+
+/* ==========================================================================
+   Minimized Bottom-Right Breathing Pill (星璃呼吸小胶囊)
+   ========================================================================== */
+.breathing-pill {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 39;
+  height: 44px;
+  padding: 0 13px 0 8px;
+  border-radius: 999px;
+  background: var(--card-bg);
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  border: 1px solid var(--card-border);
+  box-shadow: var(--card-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--ink-primary);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 12px, 0) scale(0.88);
+  transition: transform 300ms var(--ease-spring), opacity 220ms ease, box-shadow 180ms ease;
+}
+
+.breathing-pill.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.breathing-pill:hover {
+  transform: translate3d(0, -2px, 0) scale(1.015);
+}
+
+.breathe-avatar-wrap {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+}
+
+.breathe-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-plum-ring);
+  animation: studioBreathe 3.2s ease-in-out infinite;
+}
+
+@keyframes studioBreathe {
+  0%, 100% { transform: scale(0.96); opacity: 0.45; }
+  50% { transform: scale(1.1); opacity: 0.95; }
+}
+
+.pill-label {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.pill-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--badge-dot);
+  color: #FFF;
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pill-count[hidden] { display: none; }
+
+.kbd-hint {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 2px 5px;
+  border-radius: 6px;
+  background: var(--tray-bg);
+  color: var(--ink-muted);
+}
+
+/* Subtle Toast */
+.studio-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate3d(-50%, 16px, 0);
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--btn-ink-bg);
+  color: var(--btn-ink-text);
+  font-size: 12px;
+  box-shadow: 0 10px 26px -6px rgba(0, 0, 0, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 80;
+  transition: transform 240ms var(--ease-spring), opacity 200ms ease;
+}
+
+.studio-toast.show {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+
+/* ==========================================================================
+   Responsive — 1140px 评审板 & 390px 窄屏适配 (零水平溢出)
+   ========================================================================== */
+@media (max-width: 1240px) {
+  .sidebar { width: 196px; }
+  .canvas-scroll {
+    justify-content: flex-start;
+    padding: 24px 28px 96px 28px;
+  }
+  .manuscript-sheet {
+    max-width: 560px;
+    padding: 36px 40px 54px;
+  }
+}
+
+@media (max-width: 820px) {
+  .sidebar { display: none; }
+  .mobile-menu-btn { display: inline-flex; }
+  .word-status { display: none; }
+  .crumb-sep, .book-crumb { display: none; }
+  .canvas-scroll {
+    padding: 14px 12px 130px;
+    justify-content: center;
+  }
+  .manuscript-sheet {
+    max-width: 100%;
+    padding: 24px 20px 44px;
+    border-radius: 12px;
+  }
+  .chapter-heading { font-size: 21px; margin-bottom: 18px; }
+  .prose-body { font-size: 15.5px; line-height: 1.9; }
+  .studio-card {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: 10px !important;
+    top: auto !important;
+    width: auto !important;
+    height: min(500px, calc(100dvh - 120px));
+    border-radius: 20px;
+  }
+  .studio-card.is-fullscreen {
+    top: 52px !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    height: auto !important;
+  }
+  .breathing-pill {
+    right: 14px;
+    bottom: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div class="workbench" id="workbench">
+  <!-- 顶部极简工具栏 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="mobile-menu-btn" id="mobileMenuBtn" aria-label="目录" title="目录">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7.5"/></svg>
+      </button>
+      <div class="brand-mark">
+        <span class="brand-icon" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2.5h7.5a2 2 0 0 1 2 2v9l-3-1.8-3 1.8V4.5"/><path d="M3 2.5v11"/></svg>
+        </span>
+        <span>NeuroBook</span>
+      </div>
+      <span class="crumb-sep">/</span>
+      <span class="book-crumb"><span class="book-crumb-book">《星瑕》 · </span><strong>第 1 章 好哥哥真难当</strong></span>
+    </div>
+
+    <div class="topbar-right">
+      <span class="word-status">
+        <span class="save-dot"></span>
+        <span id="wordCountLabel">已保存 · 501 字</span>
+      </span>
+      <button class="top-btn" id="themeToggleBtn" aria-label="切换明暗主题" title="切换浅墨 / 深砚主题">
+        <svg id="themeIcon" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 9.9A5.5 5.5 0 0 1 6.1 2.8a5.5 5.5 0 1 0 7.1 7.1Z"/></svg>
+        <span id="themeText">深砚</span>
+      </button>
+      <button class="top-btn ai-trigger is-open" id="topAiToggle" aria-expanded="true">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 9.4 6.1 13.3 7.5 9.4 8.9 8 12.8 6.6 8.9 2.7 7.5 6.6 6.1 8 2.2Z"/></svg>
+        <span>AI 助手</span>
+        <span class="top-btn-badge" id="topBadge">2</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace-body">
+    <!-- 左侧清爽目录 -->
+    <aside class="sidebar" aria-label="章节目录">
+      <div>
+        <div class="side-group-title">
+          <span>卷一 · 晨雾微澜</span>
+          <span>4 章</span>
+        </div>
+        <ul class="chapter-list">
+          <li>
+            <button class="chapter-item active" type="button">
+              <span class="chapter-title">第 1 章 好哥哥真难当</span>
+              <span class="chapter-count" id="sideWordCount">501</span>
+            </button>
+          </li>
+          <li>
+            <button class="chapter-item" type="button">
+              <span class="chapter-title">第 2 章 旧书巷的铁盒</span>
+              <span class="chapter-count">2,140</span>
+            </button>
+          </li>
+          <li>
+            <button class="chapter-item" type="button">
+              <span class="chapter-title">第 3 章 阁楼夹层</span>
+              <span class="chapter-count">1,890</span>
+            </button>
+          </li>
+          <li>
+            <button class="chapter-item" type="button">
+              <span class="chapter-title">第 4 章 焦边与旧伤</span>
+              <span class="chapter-count">草稿</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div class="lore-glance">
+        <div class="side-group-title">
+          <span>本章关联设定</span>
+          <span id="loreSyncCount">2 条</span>
+        </div>
+        <div class="lore-chip-list">
+          <div class="lore-chip">
+            <span><span class="lore-chip-dot"></span>星瑕</span>
+            <span class="lore-chip-tag">主角</span>
+          </div>
+          <div class="lore-chip">
+            <span><span class="lore-chip-dot"></span>星瑾</span>
+            <span class="lore-chip-tag" id="xingjinLoreStatus">待更新</span>
+          </div>
+          <div class="lore-chip">
+            <span><span class="lore-chip-dot"></span>旧书巷</span>
+            <span class="lore-chip-tag">地点</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 居中温润纸面写作区 -->
+    <main class="canvas-scroll" id="canvasScroll">
+      <article class="manuscript-sheet" aria-label="《星瑕》第 1 章正文">
+        <div class="chapter-meta-row">
+          <span>卷一 · 晨雾微澜</span>
+          <span>·</span>
+          <span>清晨六点半</span>
+        </div>
+        <h1 class="chapter-heading">第 1 章　好哥哥真难当</h1>
+
+        <div class="prose-body" id="proseBody">
+          <p class="prose-p" data-para="1">锅里的煎蛋得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，自己留了那块边缘发脆、形状歪扭的蛋白。油烟机嗡嗡响了半分钟才慢下来，清晨六点半的厨房里飘着一点糊味，混着刚热好的豆浆香气，在过道里散得很慢。</p>
+          <p class="prose-p" data-para="2">「哥，今天校门口又查领结。」星瑾趿着拖鞋走进来，头发睡得翘起一撮，伸手去够桌上的酱油瓶，被星瑕用筷子背轻轻敲了下手腕。</p>
+          <p class="prose-p is-selected" id="para3" data-para="3">「先喝两口热的再拌。」星瑕把瓷碗往妹妹手边推了半寸，低头看表时眉头微不可察地皱了一下。距离早自习铃响只剩二十分钟，公交站牌那边多半已经排起长队，他得在送完星瑾后顺路去趟旧书巷，把上周答应林叔修补的那本线装册子取回来。</p>
+          <p class="prose-p" data-para="4">星瑾咬着半块煎蛋，含糊地应了一声，视线却落在他手背那道新添的细红划痕上。「你昨天晚上又去翻储藏室了？」她问得轻，筷子尖顿在碗沿，没再夹菜。</p>
+          <p class="prose-p" data-para="5">「找把改锥而已，碰着铁皮边了。」星瑕替她把歪斜的校服领结重新系平，指节擦过她微凉的颈侧，「快吃，再磨蹭可真要罚站了。」他笑得和平常一样松快，仿佛昨夜那声从阁楼夹层里传来的轻响，真的只是一只误闯的野猫。</p>
+          <p class="prose-p" data-para="6">灶台上的水壶忽然发出一声短促鸣哨，白气扑在泛黄的瓷砖上。星瑾眨了眨眼，没有再追问，只把盘子里最完整的那半枚蛋黄悄悄拨回了哥哥碗里。</p>
+        </div>
+
+        <div class="prose-footnote">
+          <span id="chapterNoteStatus">点击任意段落可切换 AI 绑定上下文</span>
+          <span>⌘J 呼出 / 收起浮动助手</span>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       FA-1: 精致纸墨轻浮窗 (Floating Studio Card)
+       ====================================================================== -->
+  <section class="studio-card" id="studioCard" role="dialog" aria-label="浮动 AI 助手">
+    <!-- 44px 可拖拽顶栏 -->
+    <div class="card-header" id="cardDragHandle" title="拖拽移动浮窗位置">
+      <div class="bot-switcher" role="tablist" aria-label="切换 AI 助手">
+        <button class="bot-pill active" role="tab" aria-selected="true" data-bot="xingli" title="星璃 · 主伴写（1 条改稿建议）">
+          <span class="bot-avatar" style="--bot-ring: rgba(79,70,122,0.34);">
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+              <defs><linearGradient id="gXingli" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#6B5FA8"/><stop offset="100%" stop-color="#3F366A"/></linearGradient></defs>
+              <circle cx="12" cy="12" r="11" fill="url(#gXingli)"/>
+              <path d="M12 6.2 13.5 10.5 17.8 12 13.5 13.5 12 17.8 10.5 13.5 6.2 12 10.5 10.5Z" fill="#F8F5FF"/>
+            </svg>
+          </span>
+          <span class="bot-pill-name">星璃</span>
+          <span class="bot-pending-dot" id="dot-xingli"></span>
+        </button>
+
+        <button class="bot-pill" role="tab" aria-selected="false" data-bot="moheng" title="墨衡 · 设定考据（1 条待审批设定 Diff）">
+          <span class="bot-avatar" style="--bot-ring: rgba(43,110,92,0.36);">
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+              <defs><linearGradient id="gMoheng" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#3F8A75"/><stop offset="100%" stop-color="#225748"/></linearGradient></defs>
+              <circle cx="12" cy="12" r="11" fill="url(#gMoheng)"/>
+              <rect x="7.5" y="7.5" width="9" height="9" rx="2" fill="none" stroke="#ECF9F4" stroke-width="1.6"/>
+              <circle cx="12" cy="12" r="2" fill="#ECF9F4"/>
+            </svg>
+          </span>
+          <span class="bot-pill-name">墨衡</span>
+          <span class="bot-pending-dot" id="dot-moheng"></span>
+        </button>
+
+        <button class="bot-pill" role="tab" aria-selected="false" data-bot="tuiyan" title="推演师 · 伏笔推演">
+          <span class="bot-avatar" style="--bot-ring: rgba(154,107,47,0.36);">
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+              <defs><linearGradient id="gTuiyan" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#B88342"/><stop offset="100%" stop-color="#7B5220"/></linearGradient></defs>
+              <circle cx="12" cy="12" r="11" fill="url(#gTuiyan)"/>
+              <circle cx="12" cy="12" r="5" fill="none" stroke="#FFF7EC" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <circle cx="12" cy="12" r="1.8" fill="#FFF7EC"/>
+            </svg>
+          </span>
+          <span class="bot-pill-name">推演师</span>
+          <span class="bot-pending-dot" id="dot-tuiyan" hidden></span>
+        </button>
+      </div>
+
+      <div class="card-controls">
+        <button class="icon-ctrl" id="dockBtn" title="贴边停靠" aria-label="贴边停靠">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M10 2.5v11"/></svg>
+        </button>
+        <button class="icon-ctrl" id="fullscreenBtn" title="扩至全屏 Agent 景" aria-label="扩至全屏 Agent 景">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2.5h3.5V6M6 13.5H2.5V10M13.5 2.5 9.5 6.5M2.5 13.5l4-4"/></svg>
+        </button>
+        <button class="icon-ctrl" id="minimizeBtn" title="最小化为右下胶囊" aria-label="最小化为右下胶囊">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 10.5h9"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 柔和当前上下文条 -->
+    <div class="context-strip" id="contextStrip">
+      <div class="context-info">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h8M4 7.5h8M4 12h5.5"/></svg>
+        <span class="context-text" id="contextLabel">第 1 章《好哥哥真难当》 · 已选中第 3 段</span>
+      </div>
+      <button class="context-unbind" id="contextToggleBtn" type="button" title="取消上下文绑定">取消绑定</button>
+    </div>
+
+    <!-- 紧凑高信息密度对话与卡片区 -->
+    <div class="card-stream" id="cardStream" aria-live="polite"></div>
+
+    <!-- 圆润悬浮输入胶囊 -->
+    <div class="composer-wrap">
+      <!-- @Bot 浮层菜单 -->
+      <div class="mini-popover" id="mentionPopover" role="menu">
+        <button class="popover-opt" data-mention="星璃"><span>@星璃</span><small>主伴写 · 润色节奏</small></button>
+        <button class="popover-opt" data-mention="墨衡"><span>@墨衡</span><small>设定考据 · 世界书</small></button>
+        <button class="popover-opt" data-mention="推演师"><span>@推演师</span><small>伏笔与脉络</small></button>
+      </div>
+
+      <!-- 模型轻量选择菜单 -->
+      <div class="mini-popover" id="modelPopover" role="menu">
+        <button class="popover-opt" data-model="Claude 4 · 伴写"><span>Claude 4 · 伴写</span><small>文风细腻</small></button>
+        <button class="popover-opt" data-model="Gemini Pro · 考据"><span>Gemini Pro · 考据</span><small>长文检索</small></button>
+        <button class="popover-opt" data-model="轻量本地 · 快修"><span>轻量本地 · 快修</span><small>低延迟</small></button>
+      </div>
+
+      <div class="composer-capsule">
+        <textarea class="composer-input" id="composerInput" rows="1" placeholder="向星璃提问，或输入 @ 呼唤其他助手…"></textarea>
+        <div class="composer-bar">
+          <div class="composer-tools">
+            <button class="composer-chip" id="mentionBtn" type="button" title="选择 @Bot">@Bot</button>
+            <button class="composer-chip" id="modelBtn" type="button" title="切换模型">
+              <span id="modelLabel">Claude 4 · 伴写</span>
+              <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5 6 7.5 9 4.5"/></svg>
+            </button>
+          </div>
+          <button class="send-btn" id="sendBtn" type="button" aria-label="发送消息" title="发送 (Enter)">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V3.5M4.2 7.2 8 3.4l3.8 3.8"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 收起态：右下角星璃呼吸小胶囊 -->
+  <button class="breathing-pill" id="breathingPill" type="button" aria-label="展开星璃 AI 助手">
+    <span class="breathe-avatar-wrap">
+      <span class="breathe-ring" aria-hidden="true"></span>
+      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="11" fill="url(#gXingli)"/>
+        <path d="M12 6.2 13.5 10.5 17.8 12 13.5 13.5 12 17.8 10.5 13.5 6.2 12 10.5 10.5Z" fill="#F8F5FF"/>
+      </svg>
+    </span>
+    <span class="pill-label">星璃</span>
+    <span class="pill-count" id="pillCount">2</span>
+    <span class="kbd-hint">⌘J</span>
+  </button>
+
+  <div class="studio-toast" id="studioToast" role="status"></div>
+</div>
+
+<script>
+(() => {
+  const ORIGINAL_P3 = '「先喝两口热的再拌。」星瑕把瓷碗往妹妹手边推了半寸，低头看表时眉头微不可察地皱了一下。距离早自习铃响只剩二十分钟，公交站牌那边多半已经排起长队，他得在送完星瑾后顺路去趟旧书巷，把上周答应林叔修补的那本线装册子取回来。';
+  const REVISED_P3 = '「先喝两口热的再拌。」星瑕把瓷碗往她手边推了半寸，抬腕瞥了眼表，眉心极轻地压了一下。离早自习只剩二十分钟，站牌前多半已经排满人；送完星瑾，他还得绕去旧书巷，把答应林叔修好的线装册子取回来。';
+
+  const state = {
+    theme: 'light',
+    activeBot: 'xingli',
+    collapsed: false,
+    docked: false,
+    fullscreen: false,
+    boundPara: 3,
+    rewriteApplied: false,
+    diffStatus: 'pending', // 'pending' | 'approved' | 'dismissed'
+    foreshadowSaved: false,
+    model: 'Claude 4 · 伴写',
+    extraMessages: {
+      xingli: [],
+      moheng: [],
+      tuiyan: []
+    }
+  };
+
+  // URL theme support (?theme=dark)
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('theme') === 'dark') {
+    state.theme = 'dark';
+  }
+
+  const els = {
+    html: document.documentElement,
+    themeToggleBtn: document.getElementById('themeToggleBtn'),
+    themeText: document.getElementById('themeText'),
+    themeIcon: document.getElementById('themeIcon'),
+    topAiToggle: document.getElementById('topAiToggle'),
+    topBadge: document.getElementById('topBadge'),
+    studioCard: document.getElementById('studioCard'),
+    dragHandle: document.getElementById('cardDragHandle'),
+    dockBtn: document.getElementById('dockBtn'),
+    fullscreenBtn: document.getElementById('fullscreenBtn'),
+    minimizeBtn: document.getElementById('minimizeBtn'),
+    breathingPill: document.getElementById('breathingPill'),
+    pillCount: document.getElementById('pillCount'),
+    contextLabel: document.getElementById('contextLabel'),
+    contextToggleBtn: document.getElementById('contextToggleBtn'),
+    cardStream: document.getElementById('cardStream'),
+    composerInput: document.getElementById('composerInput'),
+    mentionBtn: document.getElementById('mentionBtn'),
+    mentionPopover: document.getElementById('mentionPopover'),
+    modelBtn: document.getElementById('modelBtn'),
+    modelLabel: document.getElementById('modelLabel'),
+    modelPopover: document.getElementById('modelPopover'),
+    sendBtn: document.getElementById('sendBtn'),
+    para3: document.getElementById('para3'),
+    proseBody: document.getElementById('proseBody'),
+    wordCountLabel: document.getElementById('wordCountLabel'),
+    sideWordCount: document.getElementById('sideWordCount'),
+    xingjinLoreStatus: document.getElementById('xingjinLoreStatus'),
+    loreSyncCount: document.getElementById('loreSyncCount'),
+    chapterNoteStatus: document.getElementById('chapterNoteStatus'),
+    studioToast: document.getElementById('studioToast'),
+    dotXingli: document.getElementById('dot-xingli'),
+    dotMoheng: document.getElementById('dot-moheng'),
+    dotTuiyan: document.getElementById('dot-tuiyan')
+  };
+
+  let toastTimer = null;
+  function showToast(msg) {
+    els.studioToast.textContent = msg;
+    els.studioToast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => els.studioToast.classList.remove('show'), 2100);
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    els.html.setAttribute('data-theme', theme);
+    if (theme === 'dark') {
+      els.themeText.textContent = '浅墨';
+      els.themeIcon.innerHTML = '<circle cx="8" cy="8" r="3"/><path d="M8 1.8v1.4M8 12.8v1.4M1.8 8h1.4M12.8 8h1.4M3.6 3.6l1 1M11.4 11.4l1 1M12.4 3.6l-1 1M4.6 11.4l-1 1"/>';
+    } else {
+      els.themeText.textContent = '深砚';
+      els.themeIcon.innerHTML = '<path d="M13.2 9.9A5.5 5.5 0 0 1 6.1 2.8a5.5 5.5 0 1 0 7.1 7.1Z"/>';
+    }
+  }
+
+  function updateWordCount() {
+    const text = els.proseBody.textContent.replace(/\s+/g, '');
+    const count = text.length;
+    els.wordCountLabel.textContent = `已保存 · ${count} 字`;
+    els.sideWordCount.textContent = String(count);
+  }
+
+  function updatePendingBadges() {
+    const xingliPending = state.rewriteApplied ? 0 : 1;
+    const mohengPending = state.diffStatus === 'pending' ? 1 : 0;
+    const total = xingliPending + mohengPending;
+
+    els.dotXingli.hidden = xingliPending === 0;
+    els.dotMoheng.hidden = mohengPending === 0;
+
+    if (total > 0) {
+      els.topBadge.hidden = false;
+      els.topBadge.textContent = String(total);
+      els.pillCount.hidden = false;
+      els.pillCount.textContent = String(total);
+    } else {
+      els.topBadge.hidden = true;
+      els.pillCount.hidden = true;
+    }
+
+    if (state.diffStatus === 'approved') {
+      els.xingjinLoreStatus.textContent = '已同步';
+      els.loreSyncCount.textContent = '3 条';
+    } else if (state.diffStatus === 'dismissed') {
+      els.xingjinLoreStatus.textContent = '已忽略';
+    } else {
+      els.xingjinLoreStatus.textContent = '待更新';
+    }
+  }
+
+  function renderRewriteCard() {
+    const btnHtml = state.rewriteApplied
+      ? `<span class="state-done-pill"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.5 11.6 12.8 4.8"/></svg>已替换第 3 段</span>`
+      : `<button class="btn-primary-sm" data-action="apply-rewrite" type="button">一键替换正文</button>`;
+    const secondaryHtml = state.rewriteApplied
+      ? `<button class="btn-ghost-sm" data-action="undo-rewrite" type="button">撤回原句</button>`
+      : `<button class="btn-ghost-sm" data-action="copy-rewrite" type="button">复制建议</button>`;
+
+    return `
+      <div class="artifact-card" id="rewriteCard">
+        <div class="artifact-head">
+          <span class="artifact-title">A/B 改写对比 · 第 3 段</span>
+          <span class="artifact-badge">收紧节奏 -12 字</span>
+        </div>
+        <div class="ab-block">
+          <div class="ab-row is-old">
+            <span class="ab-tag">原句</span>
+            <span><span class="ab-del">低头看表时眉头微不可察地皱了一下</span>。距离早自习只剩二十分钟，<span class="ab-del">公交站牌那边多半已经排起长队</span>……</span>
+          </div>
+          <div class="ab-row is-new">
+            <span class="ab-tag">建议</span>
+            <span><span class="ab-ins">抬腕瞥了眼表，眉心极轻地压了一下</span>。离早自习只剩二十分钟，<span class="ab-ins">站牌前多半已经排满人</span>……</span>
+          </div>
+        </div>
+        <div class="artifact-foot">
+          <div class="artifact-actions">${btnHtml}${secondaryHtml}</div>
+          <span class="artifact-path">星璃 · 伴写</span>
+        </div>
+      </div>`;
+  }
+
+  function renderLoreDiffCard(compactHeader) {
+    let footLeft = '';
+    if (state.diffStatus === 'approved') {
+      footLeft = `<span class="state-done-pill"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.5 11.6 12.8 4.8"/></svg>已批准写入世界书</span>`;
+    } else if (state.diffStatus === 'dismissed') {
+      footLeft = `<span class="artifact-path">已暂缓此条设定变更</span>`;
+    } else {
+      footLeft = `
+        <button class="btn-approve-sm" data-action="approve-diff" type="button">一键批准</button>
+        <button class="btn-ghost-sm" data-action="dismiss-diff" type="button">忽略</button>`;
+    }
+
+    return `
+      <div class="artifact-card" id="loreDiffCard">
+        <div class="artifact-head">
+          <span class="artifact-title">${compactHeader ? '待审批设定 Diff · 墨衡' : '待审批设定 Diff'}</span>
+          <span class="artifact-path">星瑾 / 饮食习惯</span>
+        </div>
+        <div class="diff-body">
+          <div class="diff-line del"><span class="diff-sign">-</span><span>早餐习惯未记录，无明确偏食条目</span></div>
+          <div class="diff-line add"><span class="diff-sign">+</span><span>不吃焦边煎蛋；星瑕常先切掉焦圈，星瑾则会把完整蛋黄拨回哥哥碗里</span></div>
+        </div>
+        <div class="artifact-foot">
+          <div class="artifact-actions">${footLeft}</div>
+          <span class="artifact-badge jade">设定考据</span>
+        </div>
+      </div>`;
+  }
+
+  function renderForeshadowCard() {
+    const actionHtml = state.foreshadowSaved
+      ? `<span class="state-done-pill"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4 6.5 11.6 12.8 4.8"/></svg>已记入第 4 章备忘</span>`
+      : `<button class="btn-primary-sm" data-action="save-foreshadow" type="button">记入本章备忘</button>`;
+
+    return `
+      <div class="artifact-card">
+        <div class="artifact-head">
+          <span class="artifact-title">伏笔回收提醒</span>
+          <span class="artifact-badge ochre">第 1 章 ↔ 第 4 章</span>
+        </div>
+        <div class="diff-body">
+          <p class="msg-ai-text" style="padding: 3px 4px;">
+            第 4 段「手背细红划痕」与第 5 段「阁楼夹层轻响」形成双线呼应。建议在<strong>第 4 章《焦边与旧伤》</strong>揭示林叔那本线装册子里的夹层图谱，让早晨这份松快感产生后劲。
+          </p>
+        </div>
+        <div class="artifact-foot">
+          <div class="artifact-actions">${actionHtml}</div>
+          <span class="artifact-path">推演师</span>
+        </div>
+      </div>`;
+  }
+
+  function renderExtraMessages(botKey) {
+    return state.extraMessages[botKey].map(m => {
+      if (m.role === 'user') {
+        return `<div class="msg-user-wrap"><div class="msg-user-bubble">${escapeHtml(m.text)}</div></div>`;
+      }
+      return `
+        <div>
+          <div class="msg-meta"><span class="msg-author">${m.author} <span class="msg-role-tag">${m.tag}</span></span><span>刚刚</span></div>
+          <p class="msg-ai-text">${escapeHtml(m.text)}</p>
+        </div>`;
+    }).join('');
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, ch => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[ch]));
+  }
+
+  function renderStream() {
+    let html = '';
+    if (state.activeBot === 'xingli') {
+      html += `
+        <div>
+          <div class="msg-meta"><span class="msg-author">星璃 <span class="msg-role-tag">主伴写</span></span><span>06:34</span></div>
+          <p class="msg-ai-text">第 3 段把「看表」改短后，清晨赶车的紧迫感会更利落：</p>
+        </div>
+        ${renderRewriteCard()}
+        ${renderLoreDiffCard(true)}
+        ${renderExtraMessages('xingli')}
+      `;
+    } else if (state.activeBot === 'moheng') {
+      html += `
+        <div>
+          <div class="msg-meta"><span class="msg-author">墨衡 <span class="msg-role-tag">设定考据</span></span><span>06:35</span></div>
+          <p class="msg-ai-text">从第 1 段「切焦边」与第 6 段「拨回蛋黄」抽取出一条兄妹互动细节，建议同步写入《星瑕》人物设定：</p>
+        </div>
+        ${renderLoreDiffCard(false)}
+        ${renderExtraMessages('moheng')}
+      `;
+    } else {
+      html += `
+        <div>
+          <div class="msg-meta"><span class="msg-author">推演师 <span class="msg-role-tag">伏笔推演</span></span><span>06:36</span></div>
+          <p class="msg-ai-text">本章日常感很稳，但已埋下两处高价值伏笔钩子（划痕、阁楼轻响），适合与第 4 章交错回收。</p>
+        </div>
+        ${renderForeshadowCard()}
+        ${renderExtraMessages('tuiyan')}
+      `;
+    }
+
+    els.cardStream.innerHTML = html;
+    els.composerInput.placeholder =
+      state.activeBot === 'xingli' ? '向星璃提问，或输入 @ 呼唤其他助手…'
+      : state.activeBot === 'moheng' ? '让墨衡核对人物、地点或时间线设定…'
+      : '让推演师检查伏笔走向与章节张力…';
+  }
+
+  function setBot(botKey) {
+    state.activeBot = botKey;
+    document.querySelectorAll('.bot-pill').forEach(btn => {
+      const isMatch = btn.dataset.bot === botKey;
+      btn.classList.toggle('active', isMatch);
+      btn.setAttribute('aria-selected', String(isMatch));
+    });
+    renderStream();
+  }
+
+  function setCollapsed(collapsed) {
+    state.collapsed = collapsed;
+    els.studioCard.classList.toggle('is-collapsed', collapsed);
+    els.breathingPill.classList.toggle('is-visible', collapsed);
+    els.topAiToggle.classList.toggle('is-open', !collapsed);
+    els.topAiToggle.setAttribute('aria-expanded', String(!collapsed));
+  }
+
+  function updateContextStrip() {
+    document.querySelectorAll('.prose-p').forEach(p => {
+      p.classList.toggle('is-selected', Number(p.dataset.para) === state.boundPara);
+    });
+    if (state.boundPara) {
+      els.contextLabel.textContent = `第 1 章《好哥哥真难当》 · 已选中第 ${state.boundPara} 段`;
+      els.contextToggleBtn.textContent = '取消绑定';
+    } else {
+      els.contextLabel.textContent = '未绑定段落 · 全章上下文模式';
+      els.contextToggleBtn.textContent = '绑定第 3 段';
+    }
+  }
+
+  // Event Delegation inside Stream
+  els.cardStream.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action === 'apply-rewrite') {
+      state.rewriteApplied = true;
+      els.para3.textContent = REVISED_P3;
+      els.para3.classList.add('just-replaced');
+      setTimeout(() => els.para3.classList.remove('just-replaced'), 1400);
+      updateWordCount();
+      updatePendingBadges();
+      renderStream();
+      showToast('已将第 3 段替换为星璃建议稿');
+    } else if (action === 'undo-rewrite') {
+      state.rewriteApplied = false;
+      els.para3.textContent = ORIGINAL_P3;
+      updateWordCount();
+      updatePendingBadges();
+      renderStream();
+      showToast('已撤回第 3 段修改');
+    } else if (action === 'copy-rewrite') {
+      if (navigator.clipboard) navigator.clipboard.writeText(REVISED_P3).catch(() => {});
+      showToast('已复制改写建议');
+    } else if (action === 'approve-diff') {
+      state.diffStatus = 'approved';
+      updatePendingBadges();
+      renderStream();
+      showToast('已批准写入《星瑕》世界书 · 星瑾');
+    } else if (action === 'dismiss-diff') {
+      state.diffStatus = 'dismissed';
+      updatePendingBadges();
+      renderStream();
+      showToast('已忽略此条设定建议');
+    } else if (action === 'save-foreshadow') {
+      state.foreshadowSaved = true;
+      els.chapterNoteStatus.textContent = '已记入伏笔备忘：阁楼轻响 ↔ 第 4 章线装册子';
+      renderStream();
+      showToast('已记入本章伏笔备忘');
+    }
+  });
+
+  // Bot Switcher
+  document.querySelectorAll('.bot-pill').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setBot(btn.dataset.bot);
+    });
+  });
+
+  // Topbar & Card Controls
+  els.themeToggleBtn.addEventListener('click', () => {
+    applyTheme(state.theme === 'light' ? 'dark' : 'light');
+  });
+
+  els.minimizeBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setCollapsed(true);
+  });
+
+  els.breathingPill.addEventListener('click', () => setCollapsed(false));
+  els.topAiToggle.addEventListener('click', () => setCollapsed(!state.collapsed));
+
+  els.dockBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.fullscreen = false;
+    els.studioCard.classList.remove('is-fullscreen');
+    els.fullscreenBtn.classList.remove('is-active');
+    state.docked = !state.docked;
+    els.studioCard.classList.toggle('is-docked', state.docked);
+    els.dockBtn.classList.toggle('is-active', state.docked);
+    if (!state.docked) {
+      els.studioCard.style.left = '';
+      els.studioCard.style.top = '';
+    }
+    showToast(state.docked ? '已贴边停靠右侧' : '已恢复自由悬浮');
+  });
+
+  els.fullscreenBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.docked = false;
+    els.studioCard.classList.remove('is-docked');
+    els.dockBtn.classList.remove('is-active');
+    state.fullscreen = !state.fullscreen;
+    els.studioCard.classList.toggle('is-fullscreen', state.fullscreen);
+    els.fullscreenBtn.classList.toggle('is-active', state.fullscreen);
+    showToast(state.fullscreen ? '已扩至全屏 Agent 景' : '已返回轻浮窗');
+  });
+
+  // Context Strip Toggle & Click Paragraph to Bind
+  els.contextToggleBtn.addEventListener('click', () => {
+    state.boundPara = state.boundPara ? null : 3;
+    updateContextStrip();
+  });
+
+  els.proseBody.addEventListener('click', (e) => {
+    const p = e.target.closest('.prose-p');
+    if (!p) return;
+    state.boundPara = Number(p.dataset.para);
+    updateContextStrip();
+  });
+
+  // Real Dragging on 44px Header
+  let dragState = null;
+  els.dragHandle.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || state.docked || state.fullscreen || window.innerWidth <= 820) return;
+    const rect = els.studioCard.getBoundingClientRect();
+    dragState = {
+      pointerId: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height
+    };
+    els.studioCard.style.left = rect.left + 'px';
+    els.studioCard.style.top = rect.top + 'px';
+    els.studioCard.style.right = 'auto';
+    els.studioCard.style.bottom = 'auto';
+    els.studioCard.classList.add('is-dragging');
+    els.dragHandle.setPointerCapture(e.pointerId);
+  });
+
+  els.dragHandle.addEventListener('pointermove', (e) => {
+    if (!dragState) return;
+    const margin = 10;
+    const maxLeft = Math.max(margin, window.innerWidth - dragState.width - margin);
+    const maxTop = Math.max(54, window.innerHeight - dragState.height - margin);
+    const nextLeft = Math.min(maxLeft, Math.max(margin, e.clientX - dragState.offsetX));
+    const nextTop = Math.min(maxTop, Math.max(54, e.clientY - dragState.offsetY));
+    els.studioCard.style.left = Math.round(nextLeft) + 'px';
+    els.studioCard.style.top = Math.round(nextTop) + 'px';
+  });
+
+  function endDrag() {
+    if (!dragState) return;
+    els.studioCard.classList.remove('is-dragging');
+    dragState = null;
+  }
+  els.dragHandle.addEventListener('pointerup', endDrag);
+  els.dragHandle.addEventListener('pointercancel', endDrag);
+
+  // Composer: @Bot & Model Popovers + Simulated Send
+  function closePopovers() {
+    els.mentionPopover.classList.remove('is-open');
+    els.modelPopover.classList.remove('is-open');
+  }
+
+  els.mentionBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const wasOpen = els.mentionPopover.classList.contains('is-open');
+    closePopovers();
+    if (!wasOpen) els.mentionPopover.classList.add('is-open');
+  });
+
+  els.modelBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const wasOpen = els.modelPopover.classList.contains('is-open');
+    closePopovers();
+    if (!wasOpen) els.modelPopover.classList.add('is-open');
+  });
+
+  els.mentionPopover.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-mention]');
+    if (!opt) return;
+    const name = opt.dataset.mention;
+    els.composerInput.value = `@${name} ` + els.composerInput.value.replace(/^@\S+\s*/, '');
+    els.composerInput.focus();
+    closePopovers();
+  });
+
+  els.modelPopover.addEventListener('click', (e) => {
+    const opt = e.target.closest('[data-model]');
+    if (!opt) return;
+    state.model = opt.dataset.model;
+    els.modelLabel.textContent = state.model;
+    closePopovers();
+    showToast(`已切换模型：${state.model}`);
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.composer-wrap')) closePopovers();
+  });
+
+  const BOT_META = {
+    xingli: { author: '星璃', tag: '主伴写' },
+    moheng: { author: '墨衡', tag: '设定考据' },
+    tuiyan: { author: '推演师', tag: '伏笔推演' }
+  };
+
+  function generateReply(botKey, prompt) {
+    if (botKey === 'moheng') {
+      return `已核对《星瑕》时间线：清晨六点半离早自习二十分钟，旧书巷在学校东侧两站路，行程与第 2 章林叔开门时间一致，无冲突。`;
+    }
+    if (botKey === 'tuiyan') {
+      return `收到「${prompt.slice(0, 14)}」。建议让星瑾在出门前多瞄一眼玄关的旧工具箱，把阁楼秘密的悬念轻轻往前推半步。`;
+    }
+    return `明白，按${state.model.split(' ')[0]}伴写口径，这段保留兄妹间克制的暖意：可以把星瑕替她理领结时的停顿再放慢半拍，呼应后文他藏起心事的习惯。`;
+  }
+
+  function handleSend() {
+    const raw = els.composerInput.value.trim();
+    if (!raw) return;
+
+    // Detect @Bot mention
+    let targetBot = state.activeBot;
+    if (raw.startsWith('@墨衡')) targetBot = 'moheng';
+    else if (raw.startsWith('@推演师')) targetBot = 'tuiyan';
+    else if (raw.startsWith('@星璃')) targetBot = 'xingli';
+
+    if (targetBot !== state.activeBot) setBot(targetBot);
+
+    state.extraMessages[targetBot].push({ role: 'user', text: raw });
+    els.composerInput.value = '';
+    renderStream();
+    els.cardStream.scrollTop = els.cardStream.scrollHeight;
+
+    const meta = BOT_META[targetBot];
+    setTimeout(() => {
+      state.extraMessages[targetBot].push({
+        role: 'ai',
+        author: meta.author,
+        tag: meta.tag,
+        text: generateReply(targetBot, raw)
+      });
+      renderStream();
+      els.cardStream.scrollTop = els.cardStream.scrollHeight;
+    }, 260);
+  }
+
+  els.sendBtn.addEventListener('click', handleSend);
+  els.composerInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  });
+
+  // Keyboard shortcut Cmd/Ctrl + J
+  window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+      e.preventDefault();
+      setCollapsed(!state.collapsed);
+    }
+  });
+
+  // Initial mount
+  applyTheme(state.theme);
+  updateWordCount();
+  updatePendingBadges();
+  updateContextStrip();
+  renderStream();
+})();
+</script>
+</body>
+</html>

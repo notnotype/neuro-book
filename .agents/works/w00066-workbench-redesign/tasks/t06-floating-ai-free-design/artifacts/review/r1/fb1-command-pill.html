@@ -1,0 +1,2193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FB-1 极简底部指令浮条 → 向上生长卡 · NeuroBook 浮动 AI 评审</title>
+  <style>
+    /* ==========================================================================
+       FB-1 Design System — 宣纸晨光 (Light) & 夜案墨玉 (Dark)
+       Zero external CDN/fonts/images · Optical Frosted Glass · Spring Morphing
+       ========================================================================== */
+    :root {
+      --font-ui: "Source Han Sans CN", "Noto Sans CJK SC", "Sarasa UI SC", "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-prose: "Source Han Serif CN", "Noto Serif CJK SC", "FZShuSong-Z01", "Songti SC", "STSong", Georgia, serif;
+      --font-mono: "Sarasa Mono SC", "Noto Sans Mono CJK SC", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+      /* Light Surfaces */
+      --bg-desk: #F3F4F7;
+      --bg-sidebar: #F6F7FA;
+      --bg-paper: #FFFFFF;
+      --bg-topbar: rgba(246, 247, 250, 0.86);
+      --bg-glass: rgba(255, 255, 255, 0.86);
+      --bg-glass-strong: rgba(255, 255, 255, 0.94);
+      --bg-subtle: #F3F5F9;
+      --bg-subtle-hover: #EAEFF7;
+      --bg-input: rgba(243, 245, 249, 0.78);
+      --bg-keycap: #F1F3F7;
+
+      /* Ink & Text */
+      --ink-primary: #171A21;
+      --ink-prose: #222630;
+      --ink-secondary: #586174;
+      --ink-muted: #8A93A5;
+
+      /* Borders & Specular Rims */
+      --border-hairline: rgba(15, 23, 42, 0.075);
+      --border-glass: rgba(15, 23, 42, 0.10);
+      --border-strong: rgba(15, 23, 42, 0.16);
+      --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+
+      /* Semantic & Bot Accents */
+      --accent: #3B5BDB;
+      --accent-hover: #2F4BC4;
+      --accent-soft: rgba(59, 91, 219, 0.09);
+      --accent-ring: rgba(59, 91, 219, 0.24);
+
+      --bot-xingli: #3B5BDB;
+      --bot-xingli-soft: rgba(59, 91, 219, 0.10);
+      --bot-moheng: #B45309;
+      --bot-moheng-soft: rgba(180, 83, 9, 0.10);
+      --bot-tuiyan: #0D9488;
+      --bot-tuiyan-soft: rgba(13, 148, 136, 0.10);
+
+      --badge-red: #DC2626;
+      --badge-red-soft: rgba(220, 38, 38, 0.10);
+      --badge-red-text: #B91C1C;
+
+      /* Diff */
+      --diff-del-bg: rgba(225, 29, 72, 0.085);
+      --diff-del-ink: #BE123C;
+      --diff-ins-bg: rgba(13, 148, 136, 0.11);
+      --diff-ins-ink: #0F766E;
+
+      /* Shadows */
+      --shadow-paper: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 28px -12px rgba(15, 23, 42, 0.06);
+      --shadow-pill: 0 2px 6px rgba(15, 23, 42, 0.05), 0 14px 34px -8px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.06);
+      --shadow-card: 0 4px 12px rgba(15, 23, 42, 0.06), 0 24px 56px -12px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.07);
+      --shadow-popover: 0 6px 24px -6px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.08);
+
+      /* Motion */
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --dur-morph: 320ms;
+      --dur-fast: 160ms;
+
+      /* Radii */
+      --r-pill: 999px;
+      --r-card: 20px;
+      --r-inner: 13px;
+      --r-chip: 9px;
+      --r-btn: 9px;
+    }
+
+    html[data-theme="dark"] {
+      --bg-desk: #0D0F14;
+      --bg-sidebar: #10131A;
+      --bg-paper: #141821;
+      --bg-topbar: rgba(16, 19, 26, 0.84);
+      --bg-glass: rgba(23, 28, 39, 0.84);
+      --bg-glass-strong: rgba(24, 29, 41, 0.94);
+      --bg-subtle: rgba(255, 255, 255, 0.045);
+      --bg-subtle-hover: rgba(255, 255, 255, 0.085);
+      --bg-input: rgba(255, 255, 255, 0.055);
+      --bg-keycap: rgba(255, 255, 255, 0.07);
+
+      --ink-primary: #EDF0F7;
+      --ink-prose: #DDE2EE;
+      --ink-secondary: #98A2B8;
+      --ink-muted: #656E84;
+
+      --border-hairline: rgba(255, 255, 255, 0.07);
+      --border-glass: rgba(255, 255, 255, 0.11);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --rim-top: inset 0 1px 0 rgba(255, 255, 255, 0.11);
+
+      --accent: #748FFC;
+      --accent-hover: #91A7FF;
+      --accent-soft: rgba(116, 143, 252, 0.15);
+      --accent-ring: rgba(116, 143, 252, 0.34);
+
+      --bot-xingli: #748FFC;
+      --bot-xingli-soft: rgba(116, 143, 252, 0.16);
+      --bot-moheng: #F59E0B;
+      --bot-moheng-soft: rgba(245, 158, 11, 0.16);
+      --bot-tuiyan: #2DD4BF;
+      --bot-tuiyan-soft: rgba(45, 212, 191, 0.15);
+
+      --badge-red: #F87171;
+      --badge-red-soft: rgba(248, 113, 113, 0.16);
+      --badge-red-text: #FCA5A5;
+
+      --diff-del-bg: rgba(248, 113, 113, 0.15);
+      --diff-del-ink: #FDA4AF;
+      --diff-ins-bg: rgba(45, 212, 191, 0.15);
+      --diff-ins-ink: #5EEAD4;
+
+      --shadow-paper: 0 1px 2px rgba(0, 0, 0, 0.28), 0 12px 36px -14px rgba(0, 0, 0, 0.55);
+      --shadow-pill: 0 4px 12px rgba(0, 0, 0, 0.36), 0 18px 42px -10px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.10);
+      --shadow-card: 0 8px 20px rgba(0, 0, 0, 0.42), 0 28px 68px -14px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.10);
+      --shadow-popover: 0 10px 32px -8px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.11);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-desk);
+      color: var(--ink-primary);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    button, input, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      border: none;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    button:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent-ring);
+      outline-offset: 2px;
+    }
+
+    /* ==========================================================================
+       Workbench Shell
+       ========================================================================== */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      position: relative;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 44px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      background: var(--bg-topbar);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-hairline);
+      z-index: 20;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .topbar-center {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--ink-secondary);
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    .crumb {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .crumb-book {
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .crumb-sep {
+      color: var(--ink-muted);
+      opacity: 0.6;
+    }
+
+    .crumb-chap {
+      color: var(--ink-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .save-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #10B981;
+      display: inline-block;
+    }
+
+    .topbar-chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid transparent;
+      transition: all var(--dur-fast) ease;
+      white-space: nowrap;
+    }
+
+    .topbar-chip:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    .topbar-chip.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-ring);
+    }
+
+    /* Main Workspace Body */
+    .workspace-body {
+      flex: 1;
+      display: flex;
+      min-height: 0;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Left Chapter Sidebar */
+    .sidebar {
+      width: 216px;
+      flex-shrink: 0;
+      background: var(--bg-sidebar);
+      border-right: 1px solid var(--border-hairline);
+      display: flex;
+      flex-direction: column;
+      padding: 14px 10px;
+      gap: 16px;
+      overflow-y: auto;
+      transition: transform 240ms var(--ease-out), width 240ms var(--ease-out), opacity 200ms ease;
+      z-index: 15;
+    }
+
+    .sidebar.collapsed {
+      width: 0;
+      padding-left: 0;
+      padding-right: 0;
+      border-right: none;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .sidebar-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 0 10px;
+      margin-bottom: 6px;
+      letter-spacing: 0.02em;
+    }
+
+    .chapter-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .chapter-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      text-align: left;
+      position: relative;
+      transition: background var(--dur-fast) ease, color var(--dur-fast) ease;
+    }
+
+    .chapter-item:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    .chapter-item.active {
+      background: var(--bg-paper);
+      color: var(--ink-primary);
+      font-weight: 500;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    }
+
+    .chapter-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 7px;
+      bottom: 7px;
+      width: 2.5px;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    .chapter-words {
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lore-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: var(--ink-secondary);
+    }
+
+    .lore-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--bot-moheng);
+      flex-shrink: 0;
+    }
+
+    /* Editor Column (pins bottom AI pill outside scroll flow) */
+    .editor-column {
+      flex: 1;
+      min-width: 0;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Writing Canvas */
+    .editor-stage {
+      flex: 1;
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 26px 24px 168px;
+      display: flex;
+      justify-content: center;
+      scroll-behavior: smooth;
+    }
+
+    .manuscript {
+      width: 100%;
+      max-width: 688px;
+      min-height: 100%;
+      height: max-content;
+      background: var(--bg-paper);
+      border: 1px solid var(--border-hairline);
+      border-radius: 14px;
+      box-shadow: var(--shadow-paper);
+      padding: 44px 56px 56px;
+      position: relative;
+    }
+
+    .chapter-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .chapter-title {
+      font-family: var(--font-prose);
+      font-size: 26px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--ink-primary);
+      margin: 0 0 28px;
+      line-height: 1.35;
+    }
+
+    .prose {
+      font-family: var(--font-prose);
+      font-size: 16.5px;
+      line-height: 1.98;
+      color: var(--ink-prose);
+      letter-spacing: 0.015em;
+    }
+
+    .prose p {
+      margin: 0 0 1.25em;
+      text-indent: 2em;
+      padding: 4px 8px;
+      margin-left: -8px;
+      margin-right: -8px;
+      border-radius: 8px;
+      transition: background 260ms ease, box-shadow 260ms ease;
+    }
+
+    .prose p.prose-target {
+      background: var(--accent-soft);
+      box-shadow: inset 2.5px 0 0 var(--accent);
+    }
+
+    .prose p.prose-updated {
+      background: var(--diff-ins-bg);
+      box-shadow: inset 2.5px 0 0 var(--bot-tuiyan);
+    }
+
+    .prose-caret {
+      display: inline-block;
+      width: 1.5px;
+      height: 1.05em;
+      background: var(--accent);
+      vertical-align: -0.14em;
+      margin-left: 2px;
+      animation: caretBlink 1.15s ease-in-out infinite;
+    }
+
+    @keyframes caretBlink {
+      0%, 48% { opacity: 1; }
+      55%, 100% { opacity: 0; }
+    }
+
+    /* ==========================================================================
+       FB-1 Core Artifact: Bottom Command Pill -> Upward Morphing Focus Card
+       ========================================================================== */
+    .ai-anchor {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 22px;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 40;
+      padding: 0 14px;
+    }
+
+    .ai-shell {
+      pointer-events: auto;
+      position: relative;
+      background: var(--bg-glass);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      box-shadow: var(--shadow-pill), var(--rim-top);
+      transform-origin: bottom center;
+      transition:
+        width var(--dur-morph) var(--ease-spring),
+        border-radius var(--dur-morph) var(--ease-spring),
+        box-shadow var(--dur-morph) var(--ease-spring),
+        background var(--dur-fast) ease;
+      overflow: hidden;
+      will-change: width, border-radius, transform;
+    }
+
+    /* State: Collapsed Command Pill */
+    .ai-shell[data-mode="pill"] {
+      width: 506px;
+      max-width: 100%;
+      border-radius: var(--r-pill);
+    }
+
+    /* State: Grown Focus Card */
+    .ai-shell[data-mode="grown"] {
+      width: 560px;
+      max-width: 100%;
+      border-radius: var(--r-card);
+      background: var(--bg-glass-strong);
+      box-shadow: var(--shadow-card), var(--rim-top);
+    }
+
+    /* State: Detached Draggable Mini Window */
+    .ai-shell[data-mode="detached"] {
+      position: fixed;
+      width: 416px;
+      max-width: calc(100vw - 24px);
+      border-radius: 18px;
+      background: var(--bg-glass-strong);
+      box-shadow: var(--shadow-card), var(--rim-top);
+      z-index: 55;
+      transition: box-shadow 180ms ease;
+    }
+
+    /* Upper Grown Region (animates height smoothly) */
+    .grown-region {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition:
+        grid-template-rows var(--dur-morph) var(--ease-spring),
+        opacity 220ms ease;
+    }
+
+    .ai-shell[data-mode="grown"] .grown-region,
+    .ai-shell[data-mode="detached"] .grown-region {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+
+    .grown-inner {
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    /* Grown Card Header */
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px 9px 14px;
+      border-bottom: 1px solid var(--border-hairline);
+      gap: 8px;
+      user-select: none;
+    }
+
+    .ai-shell[data-mode="detached"] .card-header {
+      cursor: grab;
+    }
+
+    .ai-shell[data-mode="detached"] .card-header:active {
+      cursor: grabbing;
+    }
+
+    .bot-tabs {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .bot-tabs::-webkit-scrollbar { display: none; }
+
+    .bot-tab {
+      height: 28px;
+      padding: 0 9px 0 6px;
+      border-radius: var(--r-pill);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: all var(--dur-fast) ease;
+    }
+
+    .bot-tab:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    .bot-tab.active {
+      background: var(--bg-paper);
+      color: var(--ink-primary);
+      border-color: var(--border-glass);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    }
+
+    .bot-tab-count {
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: var(--r-pill);
+      font-size: 10.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--badge-red-soft);
+      color: var(--badge-red-text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .card-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .hdr-btn {
+      height: 28px;
+      padding: 0 7px;
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all var(--dur-fast) ease;
+      white-space: nowrap;
+    }
+
+    .hdr-btn:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    .hdr-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    /* History Fold Drawer */
+    .history-drawer {
+      max-height: 0;
+      overflow: hidden;
+      background: var(--bg-subtle);
+      border-bottom: 0 solid var(--border-hairline);
+      transition: max-height 240ms var(--ease-out), border-width 200ms ease;
+    }
+
+    .history-drawer.open {
+      max-height: 148px;
+      border-bottom-width: 1px;
+    }
+
+    .history-list {
+      padding: 8px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .history-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 12px;
+      padding: 5px 8px;
+      border-radius: 8px;
+      color: var(--ink-secondary);
+      cursor: pointer;
+      transition: background var(--dur-fast) ease;
+    }
+
+    .history-row:hover {
+      background: var(--bg-paper);
+      color: var(--ink-primary);
+    }
+
+    .history-row-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-row-time {
+      font-size: 11px;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+
+    /* Grown Card Body */
+    .card-body {
+      max-height: min(468px, calc(100vh - 208px));
+      overflow-y: auto;
+      padding: 11px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .ai-shell[data-mode="detached"] .card-body {
+      max-height: 360px;
+    }
+
+    /* Custom Thin Scrollbar */
+    .card-body::-webkit-scrollbar,
+    .editor-stage::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .card-body::-webkit-scrollbar-thumb,
+    .editor-stage::-webkit-scrollbar-thumb {
+      background: rgba(128, 138, 158, 0.25);
+      border-radius: 99px;
+    }
+
+    /* Actionable Cards inside Grown Card */
+    .review-card {
+      background: var(--bg-paper);
+      border: 1px solid var(--border-hairline);
+      border-radius: var(--r-inner);
+      padding: 10px 13px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color var(--dur-fast) ease, opacity 200ms ease;
+    }
+
+    html[data-theme="dark"] .review-card {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    .review-card.resolved {
+      opacity: 0.62;
+    }
+
+    .review-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 8px;
+    }
+
+    .review-who {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .review-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    .review-tag {
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .tag-xingli {
+      background: var(--bot-xingli-soft);
+      color: var(--bot-xingli);
+    }
+
+    .tag-moheng {
+      background: var(--bot-moheng-soft);
+      color: var(--bot-moheng);
+    }
+
+    .tag-tuiyan {
+      background: var(--bot-tuiyan-soft);
+      color: var(--bot-tuiyan);
+    }
+
+    .tag-done {
+      background: var(--diff-ins-bg);
+      color: var(--diff-ins-ink);
+    }
+
+    /* Segmented A/B Switcher */
+    .ab-switch {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      gap: 2px;
+    }
+
+    .ab-btn {
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 3px 9px;
+      border-radius: 6px;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      transition: all var(--dur-fast) ease;
+    }
+
+    .ab-btn.active {
+      background: var(--bg-paper);
+      color: var(--ink-primary);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    html[data-theme="dark"] .ab-btn.active {
+      background: rgba(255, 255, 255, 0.11);
+    }
+
+    /* Diff Display */
+    .diff-prose {
+      font-family: var(--font-prose);
+      font-size: 13.5px;
+      line-height: 1.78;
+      color: var(--ink-prose);
+      background: var(--bg-subtle);
+      border-radius: 9px;
+      padding: 9px 11px;
+      border: 1px solid var(--border-hairline);
+    }
+
+    .d-del {
+      background: var(--diff-del-bg);
+      color: var(--diff-del-ink);
+      text-decoration: line-through;
+      text-decoration-thickness: 1.2px;
+      border-radius: 3px;
+      padding: 0 2px;
+    }
+
+    .d-ins {
+      background: var(--diff-ins-bg);
+      color: var(--diff-ins-ink);
+      border-radius: 3px;
+      padding: 0 3px;
+      font-weight: 500;
+    }
+
+    .review-note {
+      font-size: 12px;
+      color: var(--ink-secondary);
+      margin: 0;
+    }
+
+    /* Canon Setting Diff Box */
+    .canon-diff {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+    }
+
+    .canon-row {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      line-height: 1.55;
+    }
+
+    .canon-key {
+      width: 68px;
+      flex-shrink: 0;
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+
+    .canon-val {
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* Action Row */
+    .action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 2px;
+    }
+
+    .action-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      height: 29px;
+      padding: 0 12px;
+      border-radius: var(--r-btn);
+      background: var(--accent);
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background var(--dur-fast) ease, transform 100ms ease;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:active { transform: scale(0.98); }
+
+    html[data-theme="dark"] .btn-primary {
+      color: #0D1017;
+      font-weight: 600;
+    }
+
+    .btn-amber {
+      height: 29px;
+      padding: 0 12px;
+      border-radius: var(--r-btn);
+      background: var(--bot-moheng);
+      color: #FFFFFF;
+      font-size: 12.5px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: opacity var(--dur-fast) ease;
+    }
+
+    .btn-amber:hover { opacity: 0.9; }
+    html[data-theme="dark"] .btn-amber { color: #111318; font-weight: 600; }
+
+    .btn-ghost {
+      height: 29px;
+      padding: 0 10px;
+      border-radius: var(--r-btn);
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      border: 1px solid var(--border-hairline);
+      background: transparent;
+      transition: all var(--dur-fast) ease;
+    }
+
+    .btn-ghost:hover {
+      background: var(--bg-subtle-hover);
+      color: var(--ink-primary);
+    }
+
+    .btn-text {
+      height: 29px;
+      padding: 0 8px;
+      border-radius: var(--r-btn);
+      font-size: 12px;
+      color: var(--ink-muted);
+      transition: color var(--dur-fast) ease, background var(--dur-fast) ease;
+    }
+
+    .btn-text:hover {
+      color: var(--ink-primary);
+      background: var(--bg-subtle-hover);
+    }
+
+    /* Live Reply Messages */
+    .chat-turn {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 9px 11px;
+      border-radius: var(--r-inner);
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-hairline);
+      font-size: 13px;
+    }
+
+    .chat-turn.user-turn {
+      background: var(--accent-soft);
+      border-color: transparent;
+      align-self: flex-end;
+      max-width: 88%;
+      color: var(--ink-primary);
+    }
+
+    /* ==========================================================================
+       Unified Bottom Command Bar (48px Pill in Collapsed Mode)
+       ========================================================================== */
+    .pill-bar {
+      height: 48px;
+      padding: 0 8px 0 10px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      position: relative;
+      transition: border-color var(--dur-fast) ease;
+    }
+
+    .ai-shell[data-mode="grown"] .pill-bar,
+    .ai-shell[data-mode="detached"] .pill-bar {
+      height: 50px;
+      border-top: 1px solid var(--border-hairline);
+      padding: 0 10px 0 12px;
+    }
+
+    /* Bot Micro Avatar */
+    .avatar-wrap {
+      position: relative;
+      width: 28px;
+      height: 28px;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .avatar-wrap.sm {
+      width: 20px;
+      height: 20px;
+    }
+
+    .status-dot {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #10B981;
+      border: 1.8px solid var(--bg-paper);
+    }
+
+    .pill-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      background: transparent;
+      font-size: 13.5px;
+      color: var(--ink-primary);
+      padding: 6px 2px;
+      outline: none;
+    }
+
+    .pill-input::placeholder {
+      color: var(--ink-muted);
+    }
+
+    .pill-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    /* Pending Red Pill Badge */
+    .pending-pill {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--r-pill);
+      background: var(--badge-red-soft);
+      color: var(--badge-red-text);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 140ms ease, background var(--dur-fast) ease;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pending-pill:hover {
+      transform: translateY(-0.5px);
+      filter: brightness(0.96);
+    }
+
+    .pending-pill.zero {
+      background: var(--diff-ins-bg);
+      color: var(--diff-ins-ink);
+    }
+
+    .pending-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--badge-red);
+    }
+
+    .pending-pill.zero .pending-dot {
+      background: var(--bot-tuiyan);
+    }
+
+    .kbd-chip {
+      height: 24px;
+      padding: 0 7px;
+      border-radius: 7px;
+      background: var(--bg-keycap);
+      border: 1px solid var(--border-hairline);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      letter-spacing: 0.02em;
+    }
+
+    .send-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: var(--r-pill);
+      background: var(--accent);
+      color: #FFFFFF;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      transition: background var(--dur-fast) ease, transform 100ms ease;
+    }
+
+    .send-btn:hover { background: var(--accent-hover); }
+    .send-btn:active { transform: scale(0.95); }
+
+    html[data-theme="dark"] .send-btn { color: #0D1017; }
+
+    .ai-shell[data-mode="grown"] .pending-pill,
+    .ai-shell[data-mode="grown"] .kbd-chip,
+    .ai-shell[data-mode="detached"] .pending-pill,
+    .ai-shell[data-mode="detached"] .kbd-chip {
+      display: none;
+    }
+
+    .ai-shell[data-mode="grown"] .send-btn,
+    .ai-shell[data-mode="detached"] .send-btn {
+      display: inline-flex;
+    }
+
+    /* @ Mention Quick Popover */
+    .mention-popover {
+      position: absolute;
+      left: 14px;
+      bottom: 58px;
+      width: 236px;
+      background: var(--bg-glass-strong);
+      backdrop-filter: blur(18px);
+      border-radius: 12px;
+      box-shadow: var(--shadow-popover);
+      padding: 5px;
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 60;
+    }
+
+    .mention-popover.open { display: flex; }
+
+    .mention-opt {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 9px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      text-align: left;
+      transition: background var(--dur-fast) ease;
+    }
+
+    .mention-opt:hover { background: var(--bg-subtle-hover); }
+
+    .mention-role {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+
+    /* ==========================================================================
+       Fullscreen Agent View Overlay
+       ========================================================================== */
+    .fullscreen-agent {
+      position: fixed;
+      inset: 0;
+      background: var(--bg-desk);
+      z-index: 80;
+      display: none;
+      flex-direction: column;
+    }
+
+    .fullscreen-agent.open {
+      display: flex;
+      animation: fadeScaleIn 240ms var(--ease-out);
+    }
+
+    @keyframes fadeScaleIn {
+      from { opacity: 0; transform: scale(0.985); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .fs-body {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 224px minmax(0, 1fr) 268px;
+    }
+
+    .fs-pane {
+      padding: 16px;
+      overflow-y: auto;
+      border-right: 1px solid var(--border-hairline);
+    }
+
+    .fs-pane:last-child { border-right: none; }
+
+    .fs-main {
+      display: flex;
+      flex-direction: column;
+      max-width: 720px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px 24px;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    /* Toast Feedback */
+    .toast {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-8px);
+      background: var(--ink-primary);
+      color: var(--bg-paper);
+      padding: 7px 14px;
+      border-radius: var(--r-pill);
+      font-size: 12.5px;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 200ms var(--ease-out);
+      z-index: 95;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ==========================================================================
+       Responsive (Mobile <= 640px)
+       ========================================================================== */
+    @media (max-width: 760px) {
+      .sidebar {
+        position: fixed;
+        top: 44px;
+        bottom: 0;
+        left: 0;
+        width: 240px;
+        box-shadow: var(--shadow-card);
+        transform: translateX(-100%);
+      }
+
+      .sidebar.mobile-open {
+        transform: translateX(0);
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .topbar-center { display: none; }
+
+      .editor-stage {
+        padding: 14px 12px 136px;
+      }
+
+      .manuscript {
+        padding: 26px 20px 36px;
+        border-radius: 12px;
+      }
+
+      .chapter-title {
+        font-size: 21px;
+        margin-bottom: 20px;
+      }
+
+      .prose {
+        font-size: 15.5px;
+        line-height: 1.9;
+      }
+
+      .ai-anchor {
+        bottom: 14px;
+        padding: 0 10px;
+      }
+
+      .ai-shell[data-mode="pill"] {
+        width: 100%;
+      }
+
+      .ai-shell[data-mode="grown"] {
+        width: 100%;
+        border-radius: 18px;
+      }
+
+      .kbd-chip { display: none; }
+
+      .hdr-btn-label { display: none; }
+
+      #btnDetach { display: none; }
+
+      .card-header {
+        padding: 9px 10px;
+        gap: 6px;
+      }
+
+      .bot-tab {
+        padding: 0 7px 0 5px;
+        gap: 4px;
+        font-size: 12px;
+      }
+
+      .card-body {
+        max-height: 56vh;
+        padding: 10px 11px;
+      }
+
+      .fs-body {
+        grid-template-columns: 1fr;
+      }
+
+      .fs-pane.hide-sm { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn" id="btnToggleSidebar" title="切换章节目录" aria-label="切换章节目录">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <rect x="2" y="2.5" width="12" height="11" rx="2"/>
+            <path d="M6 2.5v11"/>
+          </svg>
+        </button>
+        <div class="crumb">
+          <span class="crumb-book">星瑕</span>
+          <span class="crumb-sep">/</span>
+          <span class="crumb-chap">第 1 章 好哥哥真难当</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <span class="save-dot" aria-hidden="true"></span>
+        <span>已保存 · 516 字</span>
+      </div>
+
+      <div class="topbar-right">
+        <button class="topbar-chip" id="btnOpenFullscreenTop" title="进入全屏 Agent 景">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>
+          </svg>
+          <span>全屏 Agent</span>
+        </button>
+        <button class="icon-btn" id="btnTheme" title="切换明暗主题" aria-label="切换明暗主题">
+          <svg id="iconTheme" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.5 5.5 0 1 0 7 7z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Body -->
+    <div class="workspace-body">
+      <!-- Chapter Sidebar -->
+      <aside class="sidebar" id="sidebar" aria-label="作品目录">
+        <div>
+          <div class="sidebar-group-title">第一卷 · 尘间微光</div>
+          <nav class="chapter-list">
+            <button class="chapter-item active" type="button">
+              <span>第 1 章 好哥哥真难当</span>
+              <span class="chapter-words">516</span>
+            </button>
+            <button class="chapter-item" type="button">
+              <span>第 2 章 修表铺的铜铃</span>
+              <span class="chapter-words">2,310</span>
+            </button>
+            <button class="chapter-item" type="button">
+              <span>第 3 章 雨夜旧城巷</span>
+              <span class="chapter-words">1,845</span>
+            </button>
+            <button class="chapter-item" type="button">
+              <span>第 4 章 银尘初沸</span>
+              <span class="chapter-words">草稿</span>
+            </button>
+          </nav>
+        </div>
+
+        <div>
+          <div class="sidebar-group-title">世界设定</div>
+          <div class="chapter-list">
+            <div class="lore-item">
+              <span>角色 · 星瑕</span>
+              <span class="chapter-words">已锁定</span>
+            </div>
+            <div class="lore-item">
+              <span>角色 · 星瑾</span>
+              <span class="lore-dot" title="墨衡有 1 条待审批设定更新"></span>
+            </div>
+            <div class="lore-item">
+              <span>地点 · 旧城巷</span>
+              <span class="chapter-words">3 处引用</span>
+            </div>
+            <div class="lore-item">
+              <span>人物 · 街口修表老头</span>
+              <span class="chapter-words">伏笔</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Manuscript Column + Pinned Bottom AI Anchor -->
+      <div class="editor-column">
+      <main class="editor-stage" id="editorStage">
+        <article class="manuscript" aria-label="正文编辑器">
+          <div class="chapter-meta">
+            <span>第一卷 · 第 1 章</span>
+            <span>周一晨 · 06:30</span>
+          </div>
+          <h1 class="chapter-title">好哥哥真难当</h1>
+
+          <div class="prose" id="proseContainer">
+            <p data-p="1">锅里的煎蛋得有点焦。星瑕把边上那圈黑的切掉，装进星瑾的盘子，自己留了那块蛋黄破了、边角发脆的。厨房窗外是六点半刚透亮的灰蓝天，楼下早点铺蒸笼掀开的白汽顺着老旧的铝合金窗缝渗进来，混着油烟味，让这间不到六平米的逼仄厨房总算有了点人间烟火。</p>
+            <p data-p="2">星瑾顶着一头睡炸了毛的碎发晃出卧室，校服外套半搭在肩上，袖口还卷着昨晚画了一半的星图草稿。她扫了一眼餐桌，筷子尖敲了敲盘沿：「哥，你今天又没调小火？上周答应我的溏心蛋已经欠了三顿了。」</p>
+            <p data-p="3" id="para3">「燃气灶左边的旋钮松了，拧到最小还是旺火。」星瑕头也没抬，顺手把温好的牛奶推过去，指节在瓷杯壁上停顿了半秒——杯口边缘浮起一缕极淡的银色星尘，转瞬又被热气吞没。他不动声色地收回手，借着转身拿围裙的动作，把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。</p>
+            <p data-p="4" id="para4">星瑾咬了口吐司，鼓着腮帮子含糊道：「对了，班主任说下周三市里统一做灵能初筛，家长同意书得签字。你签就行，别又找借口去问街口那个修表老头。」她说这话时眼神落回牛奶杯，没注意到星瑕搭在门框上的指尖骤然收紧了一瞬。</p>
+            <p data-p="5">「知道了。」星瑕把切好的焦蛋边拨进自己碗里，声音稳得像每天早晨一样，「书包拉链拉好，楼道里风大。晚上要是下雨，就在学校门卫室等我，别自己往旧城巷子里绕。」<span class="prose-caret" aria-hidden="true"></span></p>
+          </div>
+        </article>
+      </main>
+
+        <!-- ================================================================
+             FB-1 Floating AI: Bottom Command Pill -> Upward Morphing Card
+             ================================================================ -->
+        <div class="ai-anchor" id="aiAnchor">
+          <section class="ai-shell" id="aiShell" data-mode="pill" aria-label="浮动 AI 伴写指令条">
+            <!-- Smoothly Expanded Region -->
+            <div class="grown-region" id="grownRegion">
+              <div class="grown-inner">
+                <!-- Card Header -->
+                <div class="card-header" id="cardDragHandle">
+                  <div class="bot-tabs" role="tablist" aria-label="切换伴写助手">
+                    <button class="bot-tab active" data-bot="all" role="tab" aria-selected="true" type="button">
+                      <span class="avatar-wrap sm" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24">
+                          <circle cx="12" cy="12" r="11" fill="var(--bot-xingli-soft)" stroke="var(--bot-xingli)" stroke-width="1.3"/>
+                          <path d="M12 5.5l1.6 4.9 4.9 1.6-4.9 1.6L12 18.5l-1.6-4.9-4.9-1.6 4.9-1.6z" fill="var(--bot-xingli)"/>
+                        </svg>
+                      </span>
+                      <span>星璃</span>
+                      <span class="bot-tab-count" id="xingliCount">1</span>
+                    </button>
+
+                    <button class="bot-tab" data-bot="moheng" role="tab" aria-selected="false" type="button">
+                      <span class="avatar-wrap sm" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24">
+                          <circle cx="12" cy="12" r="11" fill="var(--bot-moheng-soft)" stroke="var(--bot-moheng)" stroke-width="1.3"/>
+                          <rect x="7.5" y="7.5" width="9" height="9" rx="2" fill="none" stroke="var(--bot-moheng)" stroke-width="1.6"/>
+                          <circle cx="12" cy="12" r="2" fill="var(--bot-moheng)"/>
+                        </svg>
+                      </span>
+                      <span>墨衡</span>
+                      <span class="bot-tab-count" id="mohengCount">1</span>
+                    </button>
+
+                    <button class="bot-tab" data-bot="tuiyan" role="tab" aria-selected="false" type="button">
+                      <span class="avatar-wrap sm" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24">
+                          <circle cx="12" cy="12" r="11" fill="var(--bot-tuiyan-soft)" stroke="var(--bot-tuiyan)" stroke-width="1.3"/>
+                          <path d="M7.5 15.5L12 7.5l4.5 8H7.5z" fill="none" stroke="var(--bot-tuiyan)" stroke-width="1.6" stroke-linejoin="round"/>
+                        </svg>
+                      </span>
+                      <span>推演师</span>
+                    </button>
+                  </div>
+
+                  <div class="card-actions">
+                    <button class="hdr-btn" id="btnHistory" type="button" title="展开最近历史">
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                        <circle cx="8" cy="8" r="5.5"/>
+                        <path d="M8 5v3.2l2.1 1.3"/>
+                      </svg>
+                      <span class="hdr-btn-label">历史</span>
+                    </button>
+                    <button class="hdr-btn" id="btnDetach" type="button" title="转为可拖拽小窗">
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="2.5" y="3" width="11" height="10" rx="2"/>
+                        <path d="M7 3v10"/>
+                      </svg>
+                      <span class="hdr-btn-label" id="detachLabel">小窗</span>
+                    </button>
+                    <button class="hdr-btn" id="btnFullscreen" type="button" title="进入全屏 Agent 景">
+                      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>
+                      </svg>
+                    </button>
+                    <button class="hdr-btn" id="btnCollapse" type="button" title="收起为底栏浮条 (Esc)">
+                      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 6.5l4 4 4-4"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Collapsible History Drawer -->
+                <div class="history-drawer" id="historyDrawer">
+                  <div class="history-list">
+                    <div class="history-row" data-history="h1">
+                      <span class="history-row-title">星璃：检查开篇煎蛋动作与人物口吻是否自然</span>
+                      <span class="history-row-time">4 分钟前</span>
+                    </div>
+                    <div class="history-row" data-history="h2">
+                      <span class="history-row-title">墨衡：核对「旧城巷」在第 1–3 章中的方位写法</span>
+                      <span class="history-row-time">18 分钟前</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Scrollable Card Body -->
+                <div class="card-body" id="cardBody">
+                  <!-- Card 1: 星璃 A/B Rewrite Comparison -->
+                  <article class="review-card" id="cardXingli" data-owner="xingli">
+                    <div class="review-head">
+                      <div class="review-who">
+                        <span class="review-title">第 3 段 · 润色对比</span>
+                        <span class="review-tag tag-xingli" id="xingliTag">待拍板</span>
+                      </div>
+                      <div class="ab-switch" role="group" aria-label="切换改写版本">
+                        <button class="ab-btn active" data-ver="A" type="button">A 克制收紧</button>
+                        <button class="ab-btn" data-ver="B" type="button">B 镜头延展</button>
+                      </div>
+                    </div>
+
+                    <div class="diff-prose" id="xingliDiffBox">
+                      顺手把温好的牛奶推过去，指节在瓷杯壁上<span class="d-del">停顿了半秒——</span><span class="d-ins">顿了一瞬，</span>杯口边缘浮起一缕极淡的银色星尘，转瞬又被热气吞没。他<span class="d-del">不动声色地收回手，借着转身拿围裙的动作，</span><span class="d-ins">神色如常地撤手转身，顺势</span>把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。
+                    </div>
+
+                    <p class="review-note" id="xingliNote">收束连续动作，让「星尘隐现」与「扯袖遮痕」自然衔接，强化哥哥藏锋的克制感。</p>
+
+                    <div class="action-row" id="xingliActions">
+                      <div class="action-group">
+                        <button class="btn-primary" id="btnAcceptRewrite" type="button">采纳到正文</button>
+                        <button class="btn-ghost" id="btnSwapVariant" type="button">切换版本 B</button>
+                      </div>
+                      <button class="btn-text" id="btnDismissRewrite" type="button">忽略</button>
+                    </div>
+                  </article>
+
+                  <!-- Card 2: 墨衡 Canon Setting Diff Approval -->
+                  <article class="review-card" id="cardMoheng" data-owner="moheng">
+                    <div class="review-head">
+                      <div class="review-who">
+                        <span class="review-title">墨衡 · 设定更新审批</span>
+                        <span class="review-tag tag-moheng" id="mohengTag">待审批</span>
+                      </div>
+                      <span style="font-size: 11.5px; color: var(--ink-muted);">角色 / 星瑾</span>
+                    </div>
+
+                    <div class="canon-diff">
+                      <div class="canon-row">
+                        <span class="canon-key">灵能状态</span>
+                        <span class="canon-val">
+                          <span class="d-del">未参加初筛</span>
+                          <span class="d-ins">下周三市级初筛前夕（未察觉兄长压制共鸣）</span>
+                        </span>
+                      </div>
+                      <div class="canon-row">
+                        <span class="canon-key">触发依据</span>
+                        <span class="canon-val" style="color: var(--ink-secondary);">第 1 章第 4 段对话提及「班主任通知统一初筛」</span>
+                      </div>
+                    </div>
+
+                    <div class="action-row" id="mohengActions">
+                      <div class="action-group">
+                        <button class="btn-amber" id="btnApproveCanon" type="button">批准写入设定</button>
+                      </div>
+                      <button class="btn-text" id="btnRejectCanon" type="button">暂不写入</button>
+                    </div>
+                  </article>
+
+                  <!-- Card 3: 推演师 Foreshadowing Hint (visible when 推演师 tab active) -->
+                  <article class="review-card" id="cardTuiyan" data-owner="tuiyan" style="display: none;">
+                    <div class="review-head">
+                      <div class="review-who">
+                        <span class="review-title">推演师 · 伏笔脉络提醒</span>
+                        <span class="review-tag tag-tuiyan">第 1 → 3 章</span>
+                      </div>
+                    </div>
+                    <p class="review-note" style="color: var(--ink-prose); line-height: 1.7;">
+                      第 4 段「街口那个修表老头」与第 5 段「旧城巷子」已形成自然埋线。建议在第 3 章《雨夜旧城巷》补一笔星瑾听见铜铃声时的腕表停摆，让两处日常叮嘱回环扣紧。
+                    </p>
+                    <div class="action-row">
+                      <button class="btn-ghost" id="btnPinClue" type="button">记入第 3 章伏笔板</button>
+                    </div>
+                  </article>
+
+                  <!-- Dynamic Conversation Slot -->
+                  <div id="liveStream" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- @ Mention Quick Picker -->
+            <div class="mention-popover" id="mentionPopover" role="listbox" aria-label="选择要呼唤的助手">
+              <button class="mention-opt" data-mention="星璃" type="button">
+                <span><strong>@星璃</strong></span>
+                <span class="mention-role">主伴写 · 润色与节奏</span>
+              </button>
+              <button class="mention-opt" data-mention="墨衡" type="button">
+                <span><strong>@墨衡</strong></span>
+                <span class="mention-role">设定考据 · 一致性</span>
+              </button>
+              <button class="mention-opt" data-mention="推演师" type="button">
+                <span><strong>@推演师</strong></span>
+                <span class="mention-role">伏笔推演 · 剧情结构</span>
+              </button>
+            </div>
+
+            <!-- Unified 48px Command Pill / Bottom Composer -->
+            <div class="pill-bar" id="pillBar">
+              <button class="avatar-wrap" id="btnAvatarTrigger" type="button" title="展开伴写卡">
+                <svg width="28" height="28" viewBox="0 0 28 28">
+                  <defs>
+                    <linearGradient id="xlGrad" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#4C6EF5"/>
+                      <stop offset="100%" stop-color="#364FC7"/>
+                    </linearGradient>
+                  </defs>
+                  <circle cx="14" cy="14" r="13.5" fill="url(#xlGrad)"/>
+                  <path d="M14 6.5l1.9 5.6 5.6 1.9-5.6 1.9L14 21.5l-1.9-5.6-5.6-1.9 5.6-1.9z" fill="#FFFFFF"/>
+                </svg>
+                <span class="status-dot" aria-hidden="true"></span>
+              </button>
+
+              <input
+                class="pill-input"
+                id="pillInput"
+                type="text"
+                autocomplete="off"
+                placeholder="问星璃，或输入 @ 呼唤墨衡…"
+                aria-label="向浮动 AI 助手发送指令"
+              />
+
+              <div class="pill-right">
+                <button class="pending-pill" id="btnPendingPill" type="button" title="查看待拍板项">
+                  <span class="pending-dot" aria-hidden="true"></span>
+                  <span id="pendingCountText">2</span>
+                </button>
+                <span class="kbd-chip" aria-hidden="true">⌘J</span>
+                <button class="send-btn" id="btnSend" type="button" title="发送指令" aria-label="发送指令">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M8 12.5V3.5M4.5 7L8 3.5 11.5 7"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Fullscreen Agent Workspace Overlay -->
+  <div class="fullscreen-agent" id="fullscreenAgent" aria-hidden="true">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button class="topbar-chip active" id="btnExitFullscreen" type="button">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 3.5L5.5 8 10 12.5"/>
+          </svg>
+          <span>返回写作台</span>
+        </button>
+        <div class="crumb">
+          <span class="crumb-book">全屏 Agent 景</span>
+          <span class="crumb-sep">/</span>
+          <span class="crumb-chap">第 1 章 好哥哥真难当</span>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <span style="font-size: 12px; color: var(--ink-muted);">星璃 · 墨衡 · 推演师 已连接当前章节</span>
+      </div>
+    </header>
+
+    <div class="fs-body">
+      <aside class="fs-pane hide-sm">
+        <div class="sidebar-group-title">在线助手</div>
+        <div class="chapter-list">
+          <div class="chapter-item active"><span>星璃 · 主伴写</span><span class="chapter-words">1 待办</span></div>
+          <div class="chapter-item"><span>墨衡 · 设定考据</span><span class="chapter-words">1 待办</span></div>
+          <div class="chapter-item"><span>推演师 · 伏笔</span><span class="chapter-words">已同步</span></div>
+        </div>
+      </aside>
+
+      <div class="fs-main">
+        <div class="review-card">
+          <div class="review-head">
+            <span class="review-title">星璃 · 当前章节综合伴写</span>
+            <span class="review-tag tag-xingli">深度模式</span>
+          </div>
+          <p class="review-note" style="color: var(--ink-prose); line-height: 1.75;">
+            第 1 章开篇节奏稳健，煎蛋与牛奶的日常感把兄妹关系立得很扎实。待拍板的 2 项改动（第 3 段动作收紧、星瑾灵能初筛设定同步）均可在此或回到纸面底栏一键处理。
+          </p>
+        </div>
+        <div class="review-card">
+          <div class="review-head">
+            <span class="review-title">推演师 · 章节张力曲线</span>
+            <span class="review-tag tag-tuiyan">结构视角</span>
+          </div>
+          <p class="review-note" style="color: var(--ink-prose); line-height: 1.75;">
+            晨间烟火（P1–P2）→ 银尘暗涌（P3）→ 初筛与修表老头（P4）→ 克制收尾（P5），起伏克制自然，无需在首章过早揭开旧痕来源。
+          </p>
+        </div>
+      </div>
+
+      <aside class="fs-pane hide-sm">
+        <div class="sidebar-group-title">章节锚点</div>
+        <div class="chapter-list">
+          <div class="lore-item"><span>P3 · 银色星尘与旧痕</span></div>
+          <div class="lore-item"><span>P4 · 下周三灵能初筛</span></div>
+          <div class="lore-item"><span>P4 · 街口修表老头</span></div>
+          <div class="lore-item"><span>P5 · 旧城巷子叮嘱</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const htmlEl = document.documentElement;
+      const aiShell = document.getElementById('aiShell');
+      const pillInput = document.getElementById('pillInput');
+      const para3 = document.getElementById('para3');
+      const pendingCountText = document.getElementById('pendingCountText');
+      const btnPendingPill = document.getElementById('btnPendingPill');
+      const xingliCount = document.getElementById('xingliCount');
+      const mohengCount = document.getElementById('mohengCount');
+      const historyDrawer = document.getElementById('historyDrawer');
+      const mentionPopover = document.getElementById('mentionPopover');
+      const fullscreenAgent = document.getElementById('fullscreenAgent');
+      const toastEl = document.getElementById('toast');
+      const sidebar = document.getElementById('sidebar');
+
+      const state = {
+        mode: 'pill', // pill | grown | detached
+        activeBot: 'all', // all (xingli+moheng) | moheng | tuiyan
+        variant: 'A',
+        xingliResolved: false,
+        mohengResolved: false,
+        historyOpen: false,
+      };
+
+      const variants = {
+        A: {
+          diffHtml: '顺手把温好的牛奶推过去，指节在瓷杯壁上<span class="d-del">停顿了半秒——</span><span class="d-ins">顿了一瞬，</span>杯口边缘浮起一缕极淡的银色星尘，转瞬又被热气吞没。他<span class="d-del">不动声色地收回手，借着转身拿围裙的动作，</span><span class="d-ins">神色如常地撤手转身，顺势</span>把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。',
+          note: '收束连续动作，让「星尘隐现」与「扯袖遮痕」自然衔接，强化哥哥藏锋的克制感。',
+          finalText: '「燃气灶左边的旋钮松了，拧到最小还是旺火。」星瑕头也没抬，顺手把温好的牛奶推过去，指节在瓷杯壁上顿了一瞬，杯口边缘浮起一缕极淡的银色星尘，转瞬又被热气吞没。他神色如常地撤手转身，顺势把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。',
+          swapLabel: '切换版本 B',
+        },
+        B: {
+          diffHtml: '顺手把温好的牛奶推过去，指节在温热的瓷杯壁上<span class="d-del">停顿了半秒——</span><span class="d-ins">微不可察地停了半拍。</span>杯口白汽里<span class="d-del">浮起一缕极淡的银色星尘，</span><span class="d-ins">倏地漾开一线冷银色星尘，</span>转瞬又被牛奶的热气吞没。他垂眸收回手，借着转身拿围裙的动作，把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。',
+          note: '放大「白汽温热」与「冷银星尘」的感官反差，镜头感更强，适合偏电影化叙事。',
+          finalText: '「燃气灶左边的旋钮松了，拧到最小还是旺火。」星瑕头也没抬，顺手把温好的牛奶推过去，指节在温热的瓷杯壁上微不可察地停了半拍。杯口白汽里倏地漾开一线冷银色星尘，转瞬又被牛奶的热气吞没。他垂眸收回手，借着转身拿围裙的动作，把袖口往下扯了半寸，盖住腕骨内侧那道微微发烫的旧痕。',
+          swapLabel: '切换版本 A',
+        },
+      };
+
+      // Theme Init
+      function setTheme(theme) {
+        if (theme === 'dark') {
+          htmlEl.setAttribute('data-theme', 'dark');
+          document.getElementById('iconTheme').innerHTML = '<circle cx="8" cy="8" r="3.2"/><path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/>';
+        } else {
+          htmlEl.removeAttribute('data-theme');
+          document.getElementById('iconTheme').innerHTML = '<path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.5 5.5 0 1 0 7 7z"/>';
+        }
+      }
+
+      if (params.get('theme') === 'dark') setTheme('dark');
+
+      document.getElementById('btnTheme').addEventListener('click', () => {
+        const isDark = htmlEl.getAttribute('data-theme') === 'dark';
+        setTheme(isDark ? 'light' : 'dark');
+      });
+
+      // Toast
+      let toastTimer = null;
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+      }
+
+      // Pending Count Sync
+      function syncPending() {
+        const left = (state.xingliResolved ? 0 : 1) + (state.mohengResolved ? 0 : 1);
+        pendingCountText.textContent = String(left);
+        btnPendingPill.classList.toggle('zero', left === 0);
+        xingliCount.style.display = state.xingliResolved ? 'none' : 'inline-flex';
+        mohengCount.style.display = state.mohengResolved ? 'none' : 'inline-flex';
+      }
+
+      // Mode Switching
+      function setMode(nextMode) {
+        state.mode = nextMode;
+        aiShell.setAttribute('data-mode', nextMode);
+        const detachLabel = document.getElementById('detachLabel');
+        if (nextMode === 'detached') {
+          aiShell.style.right = '22px';
+          aiShell.style.bottom = '22px';
+          aiShell.style.left = 'auto';
+          aiShell.style.top = 'auto';
+          detachLabel.textContent = '回底栏';
+        } else {
+          aiShell.style.right = '';
+          aiShell.style.bottom = '';
+          aiShell.style.left = '';
+          aiShell.style.top = '';
+          detachLabel.textContent = '小窗';
+        }
+
+        if (nextMode === 'grown' || nextMode === 'detached') {
+          para3.classList.add('prose-target');
+        } else {
+          para3.classList.remove('prose-target');
+          mentionPopover.classList.remove('open');
+        }
+      }
+
+      // Bot Tab Filtering
+      function setBotTab(bot) {
+        state.activeBot = bot;
+        document.querySelectorAll('.bot-tab').forEach((btn) => {
+          const isActive = btn.dataset.bot === bot;
+          btn.classList.toggle('active', isActive);
+          btn.setAttribute('aria-selected', String(isActive));
+        });
+
+        const cXingli = document.getElementById('cardXingli');
+        const cMoheng = document.getElementById('cardMoheng');
+        const cTuiyan = document.getElementById('cardTuiyan');
+
+        if (bot === 'all') {
+          cXingli.style.display = 'flex';
+          cMoheng.style.display = 'flex';
+          cTuiyan.style.display = 'none';
+          pillInput.placeholder = '继续追问星璃，或输入 @ 呼唤墨衡…';
+        } else if (bot === 'moheng') {
+          cXingli.style.display = 'none';
+          cMoheng.style.display = 'flex';
+          cTuiyan.style.display = 'none';
+          pillInput.placeholder = '向墨衡核对时间线或人物设定…';
+        } else {
+          cXingli.style.display = 'none';
+          cMoheng.style.display = 'none';
+          cTuiyan.style.display = 'flex';
+          pillInput.placeholder = '请推演师检查后续伏笔或冲突…';
+        }
+      }
+
+      document.querySelectorAll('.bot-tab').forEach((btn) => {
+        btn.addEventListener('click', () => setBotTab(btn.dataset.bot));
+      });
+
+      // Variant Switcher
+      function setVariant(v) {
+        state.variant = v;
+        const data = variants[v];
+        document.getElementById('xingliDiffBox').innerHTML = data.diffHtml;
+        document.getElementById('xingliNote').textContent = data.note;
+        document.getElementById('btnSwapVariant').textContent = data.swapLabel;
+        document.querySelectorAll('.ab-btn').forEach((b) => {
+          b.classList.toggle('active', b.dataset.ver === v);
+        });
+      }
+
+      document.querySelectorAll('.ab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => setVariant(btn.dataset.ver));
+      });
+
+      document.getElementById('btnSwapVariant').addEventListener('click', () => {
+        setVariant(state.variant === 'A' ? 'B' : 'A');
+      });
+
+      // Accept / Dismiss Rewrite
+      document.getElementById('btnAcceptRewrite').addEventListener('click', () => {
+        if (state.xingliResolved) return;
+        state.xingliResolved = true;
+        para3.textContent = variants[state.variant].finalText;
+        para3.classList.remove('prose-target');
+        para3.classList.add('prose-updated');
+        setTimeout(() => para3.classList.remove('prose-updated'), 2400);
+        document.getElementById('cardXingli').classList.add('resolved');
+        const tag = document.getElementById('xingliTag');
+        tag.textContent = `已采纳版本 ${state.variant}`;
+        tag.className = 'review-tag tag-done';
+        document.getElementById('xingliActions').innerHTML = '<span style="font-size:12px;color:var(--diff-ins-ink);">已写入第 3 段正文</span>';
+        syncPending();
+        showToast(`已采纳星璃版本 ${state.variant} 到第 3 段`);
+      });
+
+      document.getElementById('btnDismissRewrite').addEventListener('click', () => {
+        state.xingliResolved = true;
+        document.getElementById('cardXingli').classList.add('resolved');
+        document.getElementById('xingliTag').textContent = '已忽略';
+        document.getElementById('xingliActions').innerHTML = '<span style="font-size:12px;color:var(--ink-muted);">已保留原段表述</span>';
+        syncPending();
+      });
+
+      // Approve / Reject Canon Diff
+      document.getElementById('btnApproveCanon').addEventListener('click', () => {
+        if (state.mohengResolved) return;
+        state.mohengResolved = true;
+        document.getElementById('cardMoheng').classList.add('resolved');
+        const tag = document.getElementById('mohengTag');
+        tag.textContent = '已写入设定';
+        tag.className = 'review-tag tag-done';
+        document.getElementById('mohengActions').innerHTML = '<span style="font-size:12px;color:var(--diff-ins-ink);">已同步至 角色 / 星瑾</span>';
+        syncPending();
+        showToast('已批准墨衡设定更新：角色 / 星瑾');
+      });
+
+      document.getElementById('btnRejectCanon').addEventListener('click', () => {
+        state.mohengResolved = true;
+        document.getElementById('cardMoheng').classList.add('resolved');
+        document.getElementById('mohengTag').textContent = '暂不写入';
+        document.getElementById('mohengActions').innerHTML = '<span style="font-size:12px;color:var(--ink-muted);">设定保持原状</span>';
+        syncPending();
+      });
+
+      document.getElementById('btnPinClue').addEventListener('click', (e) => {
+        e.currentTarget.textContent = '已记入第 3 章伏笔板';
+        e.currentTarget.disabled = true;
+        showToast('已添加伏笔到第 3 章《雨夜旧城巷》');
+      });
+
+      // Expand / Collapse Triggers
+      pillInput.addEventListener('focus', () => {
+        if (state.mode === 'pill') setMode('grown');
+      });
+
+      document.getElementById('btnAvatarTrigger').addEventListener('click', () => {
+        setMode(state.mode === 'pill' ? 'grown' : 'pill');
+      });
+
+      btnPendingPill.addEventListener('click', () => {
+        setBotTab('all');
+        setMode('grown');
+      });
+
+      document.getElementById('btnCollapse').addEventListener('click', () => {
+        setMode('pill');
+        pillInput.blur();
+      });
+
+      // History Toggle
+      document.getElementById('btnHistory').addEventListener('click', (e) => {
+        state.historyOpen = !state.historyOpen;
+        historyDrawer.classList.toggle('open', state.historyOpen);
+        e.currentTarget.classList.toggle('active', state.historyOpen);
+      });
+
+      document.querySelectorAll('.history-row').forEach((row) => {
+        row.addEventListener('click', () => {
+          showToast('已加载历史片段上下文');
+          state.historyOpen = false;
+          historyDrawer.classList.remove('open');
+          document.getElementById('btnHistory').classList.remove('active');
+        });
+      });
+
+      // Detach to Draggable Window
+      document.getElementById('btnDetach').addEventListener('click', () => {
+        setMode(state.mode === 'detached' ? 'grown' : 'detached');
+        showToast(state.mode === 'detached' ? '已转为可拖拽小窗，可拖动顶栏移动' : '已停靠回底栏生长卡');
+      });
+
+      // Drag Logic for Detached Window
+      const dragHandle = document.getElementById('cardDragHandle');
+      let dragging = false;
+      let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+      dragHandle.addEventListener('pointerdown', (e) => {
+        if (state.mode !== 'detached') return;
+        if (e.target.closest('button')) return;
+        dragging = true;
+        const rect = aiShell.getBoundingClientRect();
+        origLeft = rect.left;
+        origTop = rect.top;
+        startX = e.clientX;
+        startY = e.clientY;
+        aiShell.style.left = origLeft + 'px';
+        aiShell.style.top = origTop + 'px';
+        aiShell.style.right = 'auto';
+        aiShell.style.bottom = 'auto';
+        dragHandle.setPointerCapture(e.pointerId);
+      });
+
+      dragHandle.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        const maxL = window.innerWidth - aiShell.offsetWidth - 12;
+        const maxT = window.innerHeight - aiShell.offsetHeight - 12;
+        const nextL = Math.max(12, Math.min(maxL, origLeft + dx));
+        const nextT = Math.max(52, Math.min(maxT, origTop + dy));
+        aiShell.style.left = nextL + 'px';
+        aiShell.style.top = nextT + 'px';
+      });
+
+      dragHandle.addEventListener('pointerup', () => { dragging = false; });
+
+      // Fullscreen Agent View
+      function openFullscreen() {
+        fullscreenAgent.classList.add('open');
+        fullscreenAgent.setAttribute('aria-hidden', 'false');
+      }
+
+      function closeFullscreen() {
+        fullscreenAgent.classList.remove('open');
+        fullscreenAgent.setAttribute('aria-hidden', 'true');
+      }
+
+      document.getElementById('btnFullscreen').addEventListener('click', openFullscreen);
+      document.getElementById('btnOpenFullscreenTop').addEventListener('click', openFullscreen);
+      document.getElementById('btnExitFullscreen').addEventListener('click', closeFullscreen);
+
+      // @ Mention Popover
+      pillInput.addEventListener('input', () => {
+        const val = pillInput.value;
+        if (val.endsWith('@')) {
+          if (state.mode === 'pill') setMode('grown');
+          mentionPopover.classList.add('open');
+        } else if (!val.includes('@')) {
+          mentionPopover.classList.remove('open');
+        }
+      });
+
+      document.querySelectorAll('.mention-opt').forEach((opt) => {
+        opt.addEventListener('click', () => {
+          const name = opt.dataset.mention;
+          pillInput.value = pillInput.value.replace(/@$/, `@${name} `);
+          mentionPopover.classList.remove('open');
+          if (name === '墨衡') setBotTab('moheng');
+          else if (name === '推演师') setBotTab('tuiyan');
+          else setBotTab('all');
+          pillInput.focus();
+        });
+      });
+
+      // Live Send Command
+      function sendMessage() {
+        const text = pillInput.value.trim();
+        if (!text) return;
+        if (state.mode === 'pill') setMode('grown');
+        mentionPopover.classList.remove('open');
+
+        const stream = document.getElementById('liveStream');
+        const userDiv = document.createElement('div');
+        userDiv.className = 'chat-turn user-turn';
+        userDiv.textContent = text;
+        stream.appendChild(userDiv);
+
+        let responder = '星璃';
+        let replyText = '收到。这处的口吻很贴哥哥的克制性格，如果希望更有早高峰的局促感，可以在「书包拉链拉好」前补半句窗外公交车鸣笛声。';
+        if (text.includes('@墨衡') || state.activeBot === 'moheng') {
+          responder = '墨衡';
+          replyText = '已检索设定集：修表老头目前在《人物表》登记为「隐退观测者」，第 1 章仅由星瑾随口提及，不违背时间线与信息差。';
+        } else if (text.includes('@推演师') || state.activeBot === 'tuiyan') {
+          responder = '推演师';
+          replyText = '按当前伏笔节奏，第 1 章保持温情日常、第 2 章借修表铺埋疑点、第 3 章雨夜爆发旧城巷危机，三章递进非常顺滑。';
+        }
+
+        const botDiv = document.createElement('div');
+        botDiv.className = 'chat-turn';
+        botDiv.innerHTML = `<strong style="font-size:12px;color:var(--accent);">${responder}</strong><span>${replyText}</span>`;
+        stream.appendChild(botDiv);
+
+        pillInput.value = '';
+        const body = document.getElementById('cardBody');
+        body.scrollTop = body.scrollHeight;
+      }
+
+      document.getElementById('btnSend').addEventListener('click', sendMessage);
+      pillInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage();
+        }
+      });
+
+      // Global Shortcuts (Cmd/Ctrl+J and Esc)
+      document.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+          e.preventDefault();
+          if (fullscreenAgent.classList.contains('open')) {
+            closeFullscreen();
+          } else if (state.mode === 'pill') {
+            setMode('grown');
+            pillInput.focus();
+          } else {
+            setMode('pill');
+            pillInput.blur();
+          }
+        } else if (e.key === 'Escape') {
+          if (fullscreenAgent.classList.contains('open')) {
+            closeFullscreen();
+          } else if (mentionPopover.classList.contains('open')) {
+            mentionPopover.classList.remove('open');
+          } else if (state.mode !== 'pill') {
+            setMode('pill');
+            pillInput.blur();
+          }
+        }
+      });
+
+      // Sidebar Toggle
+      document.getElementById('btnToggleSidebar').addEventListener('click', () => {
+        if (window.innerWidth <= 760) {
+          sidebar.classList.toggle('mobile-open');
+        } else {
+          sidebar.classList.toggle('collapsed');
+        }
+      });
+
+      // Initial URL State
+      const initState = params.get('state');
+      if (initState === 'grown') setMode('grown');
+      else if (initState === 'detached') setMode('detached');
+      else if (initState === 'fullscreen') openFullscreen();
+    })();
+  </script>
+</body>
+</html>

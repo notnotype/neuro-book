@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>浮动 AI 助手 · 4 套高精致自由设计对比</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+}
+.nb-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease, background 150ms ease;
+}
+.nb-card:hover {
+    border-color: var(--border-strong);
+}
+.nb-card.is-picked {
+    border-color: var(--accent-main);
+    box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.stage-tab {
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.stage-tab:hover {
+    background: var(--bg-hover);
+    color: var(--text-main);
+}
+.stage-tab.is-active {
+    background: var(--bg-panel);
+    border-color: var(--border-strong);
+    color: var(--text-main);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.embed-pane {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 160ms ease;
+}
+.embed-pane.is-active {
+    opacity: 1;
+    pointer-events: auto;
+    z-index: 10;
+}
+.spec-chip {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1360px] flex-col gap-6 px-5 py-6">
+    <!-- 顶部极简结论栏 -->
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-color)] pb-4">
+        <div>
+            <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 font-semibold text-[var(--accent-text)]">w00066 · t06</span>
+                <span>脱离组件库自由设计 · 真实《星瑕》写作画布 · 全部 Playwright 0 报错</span>
+            </div>
+            <h1 class="mt-1 text-xl font-semibold tracking-tight">浮动 AI 助手 · 4 套高精致活原型对比</h1>
+            <p class="mt-0.5 text-sm text-[var(--text-secondary)]">
+                核心共识：<strong class="text-[var(--text-main)]">光学磨砂 + 顶部 1px 高光 + 三层阴影</strong>、<strong class="text-[var(--text-main)]">砍掉窄竖头像轨</strong>、<strong class="text-[var(--text-main)]">待拍板卡片前置</strong>。直接在下方舞台切 Tab 试玩，选好后侧栏提交。
+            </p>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+            <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+            <span id="theme-badge">纸墨 · 昼</span>
+        </div>
+    </header>
+
+    <!-- 活交互原型舞台（100% 真桌面宽度，4 套零重载秒切） -->
+    <section id="live-stage" class="nb-card overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-3 py-2">
+            <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="切换浮动 AI 方案">
+                <button type="button" class="stage-tab is-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-tab="fa1">
+                    <span class="inline-block h-2 w-2 rounded-full bg-indigo-500"></span>FA-1 纸墨轻浮窗
+                </button>
+                <button type="button" class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-tab="fa2">
+                    <span class="inline-block h-2 w-2 rounded-full bg-sky-600"></span>FA-2 侧缘呼吸抽屉
+                </button>
+                <button type="button" class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-tab="fb1">
+                    <span class="inline-block h-2 w-2 rounded-full bg-blue-600"></span>FB-1 底部指令浮条
+                </button>
+                <button type="button" class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3 py-1.5 text-xs font-medium" data-tab="fb2">
+                    <span class="inline-block h-2 w-2 rounded-full bg-teal-600"></span>FB-2 行内灵动浮泡
+                </button>
+            </div>
+            <div class="flex items-center gap-2">
+                <button
+                    type="button"
+                    id="btn-stage-fullscreen"
+                    class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
+                >
+                    <span data-nb-icon="expand"></span>全屏试玩
+                </button>
+                <button
+                    type="button"
+                    id="btn-stage-pick"
+                    class="inline-flex items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-medium text-[var(--text-inverse)]"
+                >
+                    <span data-nb-icon="check"></span>选定此方案
+                </button>
+            </div>
+        </div>
+        <!-- 试玩提示条 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] px-4 py-1.5 text-xs text-[var(--text-secondary)]">
+            <span id="stage-hint">试试：拖拽浮窗顶栏 · 切顶部 Bot 胶囊 · 点「一键替换正文」 · 点右上「—」收起看右下呼吸小胶囊</span>
+            <span id="stage-metrics" class="font-mono text-[11px] opacity-80">384×558 · blur(18px) · 温润纸墨</span>
+        </div>
+        <!-- 四个真尺寸嵌入式活原型容器（opacity 切换，避免 display:none 破坏定位） -->
+        <div class="relative h-[670px] w-full bg-[var(--bg-main)]">
+            <div class="embed-pane is-active" data-pane="fa1">
+                <div data-nbdev-embed="r1/fa1-studio-card.html" data-height="670" data-title="FA-1 精致纸墨轻浮窗" class="h-full w-full"></div>
+            </div>
+            <div class="embed-pane" data-pane="fa2">
+                <div data-nbdev-embed="r1/fa2-edge-sheet.html" data-height="670" data-title="FA-2 侧缘悬浮呼吸抽屉" class="h-full w-full"></div>
+            </div>
+            <div class="embed-pane" data-pane="fb1">
+                <div data-nbdev-embed="r1/fb1-command-pill.html" data-height="670" data-title="FB-1 底部指令浮条生长卡" class="h-full w-full"></div>
+            </div>
+            <div class="embed-pane" data-pane="fb2">
+                <div data-nbdev-embed="r1/fb2-contextual-bubble.html" data-height="670" data-title="FB-2 正文行内灵动浮泡" class="h-full w-full"></div>
+            </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-1.5 text-[11px] text-[var(--text-secondary)]">
+            <span>独立源码直达：</span>
+            <div class="flex flex-wrap items-center gap-3">
+                <a href="r1/fa1-studio-card.html" class="underline hover:text-[var(--text-main)]">FA-1</a>
+                <a href="r1/fa2-edge-sheet.html" class="underline hover:text-[var(--text-main)]">FA-2</a>
+                <a href="r1/fb1-command-pill.html" class="underline hover:text-[var(--text-main)]">FB-1</a>
+                <a href="r1/fb2-contextual-bubble.html" class="underline hover:text-[var(--text-main)]">FB-2</a>
+            </div>
+        </div>
+    </section>
+
+    <!-- 决策 1：主形态选型 -->
+    <section
+        data-nbdev-question="floating-paradigm"
+        data-nbdev-type="single"
+        data-nbdev-recommend="hybrid-combo"
+        class="flex flex-col gap-3"
+    >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-base font-semibold">1. 选定写作景「浮动 AI 助手」的主交互形态</h2>
+                <p class="text-xs text-[var(--accent-text)]">建议组合：平常改段落用 FB-2 行内浮泡（零视线跳跃），需要全局待拍板/多轮对话时展开 FA-2 侧缘呼吸抽屉（零遮字）或 FA-1 拖拽浮窗。</p>
+            </div>
+            <span id="status-floating-paradigm" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
+            <article
+                data-nbdev-option="fa1-studio-card"
+                data-nbdev-label="FA-1 精致纸墨轻浮窗"
+                data-pick-q="floating-paradigm"
+                data-pick-v="fa1-studio-card"
+                class="nb-card flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('floating-paradigm', 'fa1-studio-card')"
+            >
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-semibold">FA-1 纸墨轻浮窗</h3>
+                        <button type="button" class="text-xs text-[var(--accent-text)] hover:underline" data-nbdev-skip onclick="event.stopPropagation(); activateTab('fa1', true)">看舞台</button>
+                    </div>
+                    <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">温润宣纸磨砂可拖拽小窗，顶栏横向 Bot 胶囊组，收起成右下角呼吸小药丸。</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]" data-nbdev-skip>
+                    <span class="spec-chip rounded px-1.5 py-0.5">自由拖拽</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">Bot 胶囊顶栏</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">呼吸胶囊</span>
+                </div>
+            </article>
+
+            <article
+                data-nbdev-option="fa2-edge-sheet"
+                data-nbdev-label="FA-2 侧缘悬浮呼吸抽屉"
+                data-pick-q="floating-paradigm"
+                data-pick-v="fa2-edge-sheet"
+                class="nb-card flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('floating-paradigm', 'fa2-edge-sheet')"
+            >
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-semibold">FA-2 侧缘呼吸抽屉</h3>
+                        <button type="button" class="text-xs text-[var(--accent-text)] hover:underline" data-nbdev-skip onclick="event.stopPropagation(); activateTab('fa2', true)">看舞台</button>
+                    </div>
+                    <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">右缘 14px 悬浮卡 + 正文自动让位 0 遮挡，自带 3 枚快捷动作，可脱离变浮窗。</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]" data-nbdev-skip>
+                    <span class="spec-chip rounded px-1.5 py-0.5">正文 0 遮挡</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">可脱离拖拽</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">右缘微拉耳</span>
+                </div>
+            </article>
+
+            <article
+                data-nbdev-option="fb1-command-pill"
+                data-nbdev-label="FB-1 底部指令浮条生长卡"
+                data-pick-q="floating-paradigm"
+                data-pick-v="fb1-command-pill"
+                class="nb-card flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('floating-paradigm', 'fb1-command-pill')"
+            >
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-semibold">FB-1 底部指令浮条</h3>
+                        <button type="button" class="text-xs text-[var(--accent-text)] hover:underline" data-nbdev-skip onclick="event.stopPropagation(); activateTab('fb1', true)">看舞台</button>
+                    </div>
+                    <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">常态仅 48px 居中指令药丸，⌘J 原地向上生长 560px 待拍板聚焦卡，键盘流极快。</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]" data-nbdev-skip>
+                    <span class="spec-chip rounded px-1.5 py-0.5">48px 低打扰</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">原地生长</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">⌘J 键盘流</span>
+                </div>
+            </article>
+
+            <article
+                data-nbdev-option="fb2-contextual-bubble"
+                data-nbdev-label="FB-2 行内灵动浮泡 + 迷你伴读窗"
+                data-pick-q="floating-paradigm"
+                data-pick-v="fb2-contextual-bubble"
+                class="nb-card flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('floating-paradigm', 'fb2-contextual-bubble')"
+            >
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-semibold">FB-2 行内灵动浮泡</h3>
+                        <button type="button" class="text-xs text-[var(--accent-text)] hover:underline" data-nbdev-skip onclick="event.stopPropagation(); activateTab('fb2', true)">看舞台</button>
+                    </div>
+                    <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">段旁 7px 朱批微点 + 正文下方就地衬线 Diff 零视线跳跃，全局审批进 340px 迷你卡。</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]" data-nbdev-skip>
+                    <span class="spec-chip rounded px-1.5 py-0.5">零视线跳跃</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">行内衬线 Diff</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">340px 迷你卡</span>
+                </div>
+            </article>
+
+            <article
+                data-nbdev-option="hybrid-combo"
+                data-nbdev-label="双轨组合：FB-2 行内浮泡 + FA-2 侧缘呼吸抽屉（或 FA-1/FB-1）"
+                data-pick-q="floating-paradigm"
+                data-pick-v="hybrid-combo"
+                class="nb-card flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('floating-paradigm', 'hybrid-combo')"
+            >
+                <div>
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-semibold">组合方案</h3>
+                        <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+                    </div>
+                    <p class="mt-1.5 text-xs leading-relaxed text-[var(--text-secondary)]">段落精修用 <strong class="text-[var(--text-main)]">FB-2 行内浮泡</strong>；全局待拍板/多轮伴写展开 <strong class="text-[var(--text-main)]">FA-2 侧缘抽屉</strong>（可在备注换成 FA-1 / FB-1）。</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]" data-nbdev-skip>
+                    <span class="spec-chip rounded px-1.5 py-0.5">局内零跳转</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">全局零遮字</span>
+                </div>
+            </article>
+        </div>
+
+        <input
+            id="comment-floating-paradigm"
+            type="text"
+            placeholder="补充一句偏好（如：喜欢 FA-1 的暖纸色调 + FA-2 的零遮挡 / 想要 FB-1 配 FB-2 等）"
+            class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-1.5 text-xs text-[var(--text-main)]"
+            data-nbdev-skip
+        >
+    </section>
+
+    <!-- 决策 2：反推沉淀到组件库的能力（可多选） -->
+    <section
+        data-nbdev-question="component-backport"
+        data-nbdev-type="multi"
+        data-nbdev-recommend="glass-elevated,compact-agent,inline-bubble"
+        class="flex flex-col gap-3"
+    >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-base font-semibold">2. 反推沉淀到组件库的底层能力（点击多选）</h2>
+                <p class="text-xs text-[var(--text-secondary)]">这 4 项是从两轮自由设计里直接拆解出的视觉/交互零件缺口，勾选本阶段要落进实装的项。</p>
+            </div>
+            <span id="status-component-backport" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <article
+                data-nbdev-option="glass-elevated"
+                data-nbdev-label="nb-layout 光学玻璃层（磨砂 + 1px 镜面内高光 + 三层阴影）+ 自由浮窗/侧缘抽屉双态"
+                data-pick-q="component-backport"
+                data-pick-v="glass-elevated"
+                class="nb-card flex cursor-pointer items-start justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="toggleMulti('component-backport', 'glass-elevated')"
+            >
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] font-semibold">nb-layout</span>
+                        <h3 class="text-sm font-semibold">光学玻璃浮窗壳 + 双态切换</h3>
+                    </div>
+                    <p class="mt-1 text-xs text-[var(--text-secondary)]">`blur(20px) saturate(1.3)` + 顶部 `1px` 内高光 + 三层投影；支持 `free-float` 拖拽与 `floating-edge-sheet`（14px 留白 + 主画布平滑让位 0 遮字）。</p>
+                </div>
+                <span class="multi-check mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-strong)] text-xs" data-nbdev-skip>✓</span>
+            </article>
+
+            <article
+                data-nbdev-option="compact-agent"
+                data-nbdev-label="nb-agent-ui 浮窗紧凑态（砍竖头像轨 + 待拍板决策队列 + 衬线 A/B Diff 与设定审批卡）"
+                data-pick-q="component-backport"
+                data-pick-v="compact-agent"
+                class="nb-card flex cursor-pointer items-start justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="toggleMulti('component-backport', 'compact-agent')"
+            >
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] font-semibold">nb-agent-ui</span>
+                        <h3 class="text-sm font-semibold">浮窗紧凑态（去聊天室壳）</h3>
+                    </div>
+                    <p class="mt-1 text-xs text-[var(--text-secondary)]">彻底取消窄竖头像轨与空聊引导，顶栏横向 Bot 胶囊/下拉切换；主区前置「待拍板改写对比卡 + 设定 Diff 审批卡」，去掉 AI 外框气泡。</p>
+                </div>
+                <span class="multi-check mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-strong)] text-xs" data-nbdev-skip>✓</span>
+            </article>
+
+            <article
+                data-nbdev-option="inline-bubble"
+                data-nbdev-label="写作区行内微命令条 + 衬线行内 Diff 浮泡（InlineAnchorPopover + NbProseDiff）"
+                data-pick-q="component-backport"
+                data-pick-v="inline-bubble"
+                class="nb-card flex cursor-pointer items-start justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="toggleMulti('component-backport', 'inline-bubble')"
+            >
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] font-semibold">editor + nb-ui</span>
+                        <h3 class="text-sm font-semibold">段落行内浮泡 + 衬线字粒度 Diff</h3>
+                    </div>
+                    <p class="mt-1 text-xs text-[var(--text-secondary)]">纸面外缘 `7px` 朱批微点 + 段落下方原地微命令条 & 同字族衬线 Diff，自动计算视口甜区滚动入镜，采纳直写正文。</p>
+                </div>
+                <span class="multi-check mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-strong)] text-xs" data-nbdev-skip>✓</span>
+            </article>
+
+            <article
+                data-nbdev-option="morph-pill"
+                data-nbdev-label="底部 48px 指令浮条原地生长原语（CanvasFloatingAnchor + NbMorphSurface）"
+                data-pick-q="component-backport"
+                data-pick-v="morph-pill"
+                class="nb-card flex cursor-pointer items-start justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="toggleMulti('component-backport', 'morph-pill')"
+            >
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] font-semibold">nb-layout + nb-ui</span>
+                        <h3 class="text-sm font-semibold">底部指令浮条原地生长原语</h3>
+                    </div>
+                    <p class="mt-1 text-xs text-[var(--text-secondary)]">独立于正文滚动的底部居中锚定槽，`48px` 药丸以 `grid-template-rows: 0fr→1fr` 原地无抖动向上生长为聚焦卡，配 `⌘J` 键盘流。</p>
+                </div>
+                <span class="multi-check mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[var(--border-strong)] text-xs" data-nbdev-skip>✓</span>
+            </article>
+        </div>
+    </section>
+
+    <!-- 决策 3：下一步落地路径 -->
+    <section
+        data-nbdev-question="next-step"
+        data-nbdev-type="single"
+        data-nbdev-recommend="backport-and-polish-t05"
+        class="flex flex-col gap-3 pb-4"
+    >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-semibold">3. 选定后怎么推进真实代码？</h2>
+            <span id="status-next-step" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <article
+                data-nbdev-option="backport-and-polish-t05"
+                data-nbdev-label="直接反推升级组件 + 打磨 t05 真实工作台（推荐）"
+                data-pick-q="next-step"
+                data-pick-v="backport-and-polish-t05"
+                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('next-step', 'backport-and-polish-t05')"
+            >
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold">反推组件 + 打磨 t05 实装</h3>
+                    <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+                </div>
+                <p class="text-xs text-[var(--text-secondary)]">按你选的形态升级 `nb-layout` 浮窗壳与 `nb-agent-ui` 紧凑态，并顺手把写作景左侧目录/顶栏一起磨到位。</p>
+            </article>
+
+            <article
+                data-nbdev-option="run-nbui-exp-first"
+                data-nbdev-label="先跑 nb-ui 三路对比实验（严组件库 vs 纯 Tailwind vs 三层克制）"
+                data-pick-q="next-step"
+                data-pick-v="run-nbui-exp-first"
+                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('next-step', 'run-nbui-exp-first')"
+            >
+                <h3 class="text-sm font-semibold">先跑 nb-ui 三路对比实验</h3>
+                <p class="text-xs text-[var(--text-secondary)]">先看同画布下「现行 nb-ui / 纯 Tailwind / 三层克制体系」的真实质感与暗色一致性，定好规范再统一实装。</p>
+            </article>
+
+            <article
+                data-nbdev-option="tweak-prototype-first"
+                data-nbdev-label="先混搭微调一轮原型再动真代码"
+                data-pick-q="next-step"
+                data-pick-v="tweak-prototype-first"
+                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('next-step', 'tweak-prototype-first')"
+            >
+                <h3 class="text-sm font-semibold">先混搭微调一轮原型</h3>
+                <p class="text-xs text-[var(--text-secondary)]">把你喜欢的几处亮点合成 1 套终版活原型确认手感后再写代码（请在备注写混搭要求）。</p>
+            </article>
+        </div>
+    </section>
+</main>
+
+<script>
+const STAGE_META = {
+    fa1: {
+        path: "r1/fa1-studio-card.html",
+        title: "FA-1 精致纸墨轻浮窗 · 交互原型",
+        option: "fa1-studio-card",
+        hint: "试试：拖拽浮窗顶栏 · 切顶部 Bot 胶囊 · 点「一键替换正文」/「一键批准」 · 点「—」收起看右下呼吸胶囊",
+        metrics: "384×558 · blur(18px) · 温润纸墨"
+    },
+    fa2: {
+        path: "r1/fa2-edge-sheet.html",
+        title: "FA-2 侧缘悬浮呼吸抽屉 · 交互原型",
+        option: "fa2-edge-sheet",
+        hint: "试试：感受正文 0 遮挡 · 点快捷动作胶囊「续写下一拍」 · 点右上脱离图标切自由拖拽 · 点收起看右缘微拉耳",
+        metrics: "372px · 14px 边距 0 遮字 · blur(22px)"
+    },
+    fb1: {
+        path: "r1/fb1-command-pill.html",
+        title: "FB-1 底部指令浮条生长卡 · 交互原型",
+        option: "fb1-command-pill",
+        hint: "试试：点底部 48px 浮条或红点 2 看原地向上生长 · 切 A/B 改写与墨衡审批 · 点「小窗」转拖拽 · 按 Esc 收回",
+        metrics: "48px → 560px · 0fr→1fr 生长 · ⌘J 键盘流"
+    },
+    fb2: {
+        path: "r1/fb2-contextual-bubble.html",
+        title: "FB-2 行内灵动浮泡 + 340px 迷你伴读窗 · 交互原型",
+        option: "fb2-contextual-bubble",
+        hint: "试试：点正文第 3 段看原地微命令条与衬线行内 Diff · 点「换一版 / 采纳」 · 点右上「AI 助手 2」展开 340px 迷你卡",
+        metrics: "7px 页边朱批 · 行内 Diff · 340px 迷你卡"
+    }
+};
+
+let activeTab = "fa1";
+
+function activateTab(tabKey, scrollToStage = false) {
+    if (!STAGE_META[tabKey]) return;
+    activeTab = tabKey;
+    for (const btn of document.querySelectorAll("[data-tab]")) {
+        btn.classList.toggle("is-active", btn.getAttribute("data-tab") === tabKey);
+    }
+    for (const pane of document.querySelectorAll("[data-pane]")) {
+        pane.classList.toggle("is-active", pane.getAttribute("data-pane") === tabKey);
+    }
+    const meta = STAGE_META[tabKey];
+    const hintEl = document.getElementById("stage-hint");
+    const metricsEl = document.getElementById("stage-metrics");
+    if (hintEl) hintEl.textContent = meta.hint;
+    if (metricsEl) metricsEl.textContent = meta.metrics;
+    if (scrollToStage) {
+        document.getElementById("live-stage")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+}
+
+function pickSingle(qId, val) {
+    window.nbdev?.draft.set(qId, val);
+}
+
+function toggleMulti(qId, val) {
+    const nbdev = window.nbdev;
+    if (!nbdev) return;
+    const cur = nbdev.draft.getState().values[qId];
+    const list = Array.isArray(cur) ? [...cur] : [];
+    const idx = list.indexOf(val);
+    if (idx >= 0) list.splice(idx, 1);
+    else list.push(val);
+    nbdev.draft.set(qId, list);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    for (const btn of document.querySelectorAll("[data-tab]")) {
+        btn.addEventListener("click", () => activateTab(btn.getAttribute("data-tab")));
+    }
+
+    document.getElementById("btn-stage-fullscreen")?.addEventListener("click", () => {
+        const meta = STAGE_META[activeTab];
+        if (!meta) return;
+        if (window.nbdev?.stage?.openFullscreen) {
+            window.nbdev.stage.openFullscreen(meta.path, meta.title);
+        } else {
+            window.open(meta.path, "_blank", "noopener");
+        }
+    });
+
+    document.getElementById("btn-stage-pick")?.addEventListener("click", () => {
+        const meta = STAGE_META[activeTab];
+        if (meta) pickSingle("floating-paradigm", meta.option);
+    });
+
+    const nbdev = window.nbdev;
+    if (!nbdev) return;
+
+    function syncDraft(state) {
+        const vals = state.values || {};
+        for (const card of document.querySelectorAll("[data-pick-q]")) {
+            const q = card.getAttribute("data-pick-q");
+            const v = card.getAttribute("data-pick-v");
+            const cur = vals[q];
+            const picked = Array.isArray(cur) ? cur.includes(v) : cur === v;
+            card.classList.toggle("is-picked", picked);
+            const check = card.querySelector(".multi-check");
+            if (check) {
+                check.style.background = picked ? "var(--accent-main)" : "transparent";
+                check.style.borderColor = picked ? "var(--accent-main)" : "var(--border-strong)";
+                check.style.color = picked ? "var(--text-inverse)" : "transparent";
+            }
+        }
+        const badge1 = document.getElementById("status-floating-paradigm");
+        if (badge1) badge1.textContent = vals["floating-paradigm"] ? `已选：${vals["floating-paradigm"]}` : "未选";
+        const badge2 = document.getElementById("status-component-backport");
+        if (badge2) {
+            const arr = Array.isArray(vals["component-backport"]) ? vals["component-backport"] : [];
+            badge2.textContent = arr.length ? `已勾 ${arr.length} 项` : "未选";
+        }
+        const badge3 = document.getElementById("status-next-step");
+        if (badge3) badge3.textContent = vals["next-step"] ? `已选：${vals["next-step"]}` : "未选";
+
+        const c1 = document.getElementById("comment-floating-paradigm");
+        if (c1 && document.activeElement !== c1) {
+            c1.value = (state.comments && state.comments["floating-paradigm"]) || "";
+        }
+    }
+
+    function syncContext(ctx) {
+        const badge = document.getElementById("theme-badge");
+        if (badge) badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+
+    const c1 = document.getElementById("comment-floating-paradigm");
+    c1?.addEventListener("change", () => nbdev.draft.comment("floating-paradigm", c1.value));
+    c1?.addEventListener("blur", () => nbdev.draft.comment("floating-paradigm", c1.value));
+});
+</script>
+</body>
+</html>

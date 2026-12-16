@@ -1,0 +1,122 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t06-floating-ai-free-design",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "浮动 AI 助手自由设计评审（4 套活原型对比）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e66ea33464ffc55202eb661450b8014c6f204cb2933e2767a4a57089ac3a3ede",
+    "files": [
+        "index.html",
+        "r1/fa1-studio-card.html",
+        "r1/fa2-edge-sheet.html",
+        "r1/fb1-command-pill.html",
+        "r1/fb2-contextual-bubble.html"
+    ],
+    "questions": [
+        {
+            "id": "floating-paradigm",
+            "type": "single",
+            "label": "1. 选定写作景「浮动 AI 助手」的主交互形态",
+            "options": [
+                {
+                    "value": "fa1-studio-card",
+                    "label": "FA-1 精致纸墨轻浮窗"
+                },
+                {
+                    "value": "fa2-edge-sheet",
+                    "label": "FA-2 侧缘悬浮呼吸抽屉"
+                },
+                {
+                    "value": "fb1-command-pill",
+                    "label": "FB-1 底部指令浮条生长卡"
+                },
+                {
+                    "value": "fb2-contextual-bubble",
+                    "label": "FB-2 行内灵动浮泡 + 迷你伴读窗"
+                },
+                {
+                    "value": "hybrid-combo",
+                    "label": "双轨组合：FB-2 行内浮泡 + FA-2 侧缘呼吸抽屉（或 FA-1/FB-1）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "hybrid-combo"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "component-backport",
+            "type": "multi",
+            "label": "2. 反推沉淀到组件库的底层能力（点击多选）",
+            "options": [
+                {
+                    "value": "glass-elevated",
+                    "label": "nb-layout 光学玻璃层（磨砂 + 1px 镜面内高光 + 三层阴影）+ 自由浮窗/侧缘抽屉双态"
+                },
+                {
+                    "value": "compact-agent",
+                    "label": "nb-agent-ui 浮窗紧凑态（砍竖头像轨 + 待拍板决策队列 + 衬线 A/B Diff 与设定审批卡）"
+                },
+                {
+                    "value": "inline-bubble",
+                    "label": "写作区行内微命令条 + 衬线行内 Diff 浮泡（InlineAnchorPopover + NbProseDiff）"
+                },
+                {
+                    "value": "morph-pill",
+                    "label": "底部 48px 指令浮条原地生长原语（CanvasFloatingAnchor + NbMorphSurface）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "glass-elevated",
+                "compact-agent",
+                "inline-bubble"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "next-step",
+            "type": "single",
+            "label": "3. 选定后怎么推进真实代码？",
+            "options": [
+                {
+                    "value": "backport-and-polish-t05",
+                    "label": "直接反推升级组件 + 打磨 t05 真实工作台（推荐）"
+                },
+                {
+                    "value": "run-nbui-exp-first",
+                    "label": "先跑 nb-ui 三路对比实验（严组件库 vs 纯 Tailwind vs 三层克制）"
+                },
+                {
+                    "value": "tweak-prototype-first",
+                    "label": "先混搭微调一轮原型再动真代码"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "backport-and-polish-t05"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-16T15:02:41.507Z"
+}
