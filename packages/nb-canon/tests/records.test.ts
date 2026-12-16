@@ -133,6 +133,18 @@ describe("canon.model 验收场景 15：插件记录的引用与墓碑", () => {
         expect(marked.world.revert(another.revision.id, false, {requestId: "r1", by: {kind: "author"}}, "t")).toMatchObject({ok: false, failure: {code: "has-dependents", dependents: [marked.revision.id]}});
     });
 
+    test("合并与记录载荷里的引用也算依赖：还原被指向的那条的新建，牵连合并它的修订与引用它的修订", () => {
+        const first = ok(World.empty(options()).publish(request([putRecord(tag("tmp:a", "悬念"))], 0), "t"));
+        const second = ok(write(first.world, [putRecord(tag("tmp:b", "伏笔"))]));
+        const [a, b] = [first.ids["tmp:a"]!, second.ids["tmp:b"]!];
+        const merged = ok(write(second.world, [putRecord(tag(a, "悬念", {deleted: true, mergedInto: b}))]));
+        const viewed = ok(write(merged.world, [putRecord(lens("tmp:l", "视角", b))]));
+        expect(viewed.world.dependents(second.revision.id)).toEqual([second.revision.id, merged.revision.id, viewed.revision.id]);
+        expect(viewed.world.revert(second.revision.id, false, {requestId: "r4", by: {kind: "author"}}, "t")).toMatchObject({ok: false, failure: {code: "has-dependents", dependents: [viewed.revision.id, merged.revision.id]}});
+        const onlyMerge = ok(write(second.world, [putRecord(tag(a, "悬念", {deleted: true, mergedInto: b}))]));
+        expect(onlyMerge.world.dependents(second.revision.id)).toEqual([second.revision.id, onlyMerge.revision.id]);
+    });
+
     test("标注与别的记录引用记录：不存在、种类不对、已是墓碑都拒收", () => {
         const world = ok(write(start(), [putRecord(lens("tmp:l", "视角")), putRecord(tag("p2", "伏笔", {deleted: true}))])).world;
         const marked = (tagId: string) => problems(write(world, [putChange(taggedChange(tagId))]));
