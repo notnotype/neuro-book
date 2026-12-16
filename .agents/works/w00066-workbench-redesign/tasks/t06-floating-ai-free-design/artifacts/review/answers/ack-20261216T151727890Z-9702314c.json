@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00066-workbench-redesign",
+    "taskId": "t06-floating-ai-free-design",
+    "artifactId": "review",
+    "ackId": "20261216T151727890Z-9702314c",
+    "answers": [
+        "20261216T151315508Z-7af98517"
+    ],
+    "through": "20261216T151315508Z-7af98517",
+    "included": [],
+    "ackedAt": "2026-12-16T15:17:27.890Z"
+}
