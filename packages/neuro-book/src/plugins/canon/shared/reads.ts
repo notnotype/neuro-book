@@ -112,6 +112,6 @@ export interface CanonReads {
      * 章表还没读到时为 null。
      */
     usePosition(value: () => string): ComputedRef<{readonly position: ReadPosition; readonly line: string} | null>;
-    /** 页头组件（标题、线、位置、“按计划”、世界横幅），已绑好读取层与窗口的线。 */
+    /** 页头组件（标题、线、位置、“按计划”、世界状态槽），已绑好读取层与窗口的线。 */
     readonly PageHead: Component<PageHeadProps>;
 }

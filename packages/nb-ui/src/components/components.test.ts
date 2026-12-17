@@ -12,7 +12,6 @@ import Kbd from "./display/Kbd.vue";
 import Progress from "./display/Progress.vue";
 import Table from "./display/Table.vue";
 import AlertDialog from "./feedback/AlertDialog.vue";
-import Banner from "./feedback/Banner.vue";
 import ModalDialog from "./feedback/ModalDialog.vue";
 import FloatingWindow from "./feedback/FloatingWindow.vue";
 import Drawer from "./feedback/Drawer.vue";
@@ -426,34 +425,6 @@ describe("nb-ui components", () => {
         expect(ids.at(-1)).toBe("follow-note");
         expect(wrapper.element.querySelector(`[id="${ids[0]}"]`)?.textContent).toBe("越高越慢");
         expect(wrapper.findAll("button").map((button) => button.attributes("aria-checked"))).toEqual(["true", "false"]);
-        wrapper.unmount();
-    });
-
-    it("banner: actions slot holds several buttons, error is announced as alert, icon can be replaced, dismiss only emits", async () => {
-        const wrapper = mount(Banner, {
-            props: {tone: "danger", message: "磁盘上的文件已被修改。", iconClass: "i-lucide-refresh-cw", dismissible: true, closeLabel: "知道了"},
-            slots: {actions: "<button data-a>重新载入</button><button data-b>覆盖</button>"},
-        });
-
-        expect(wrapper.attributes("role")).toBe("alert");
-        expect(wrapper.find("[data-a]").exists()).toBe(true);
-        expect(wrapper.find("[data-b]").exists()).toBe(true);
-        expect(wrapper.find(".i-lucide-refresh-cw").exists()).toBe(true);
-        expect(wrapper.find(".i-lucide-circle-x").exists()).toBe(false);
-
-        await wrapper.get("[aria-label='知道了']").trigger("click");
-        expect(wrapper.emitted("dismiss")).toHaveLength(1);
-        expect(wrapper.exists()).toBe(true);
-        wrapper.unmount();
-    });
-
-    it("banner without actions or close button renders only the message as status", () => {
-        const wrapper = mount(Banner, {props: {tone: "warning", message: "已与服务端断开。"}});
-
-        expect(wrapper.attributes("role")).toBe("status");
-        expect(wrapper.text()).toBe("已与服务端断开。");
-        expect(wrapper.findAll("button")).toHaveLength(0);
-        expect(wrapper.find(".i-lucide-alert-triangle").exists()).toBe(true);
         wrapper.unmount();
     });
 

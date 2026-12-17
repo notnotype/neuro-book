@@ -331,14 +331,19 @@ test("外部修改：不 dirty 时换成磁盘内容；dirty 时提示，保存�
 
     await atEnd(page);
     await page.keyboard.type("我的");
+    // 状态条停在内容下面：出现与消失都不让正文上下移动。
+    const proseTop = async (): Promise<number> => (await prose(page).boundingBox())!.y;
+    const before = await proseTop();
     await writeFile(join(projectDir, "notes/c.md"), "第三章（外部二）\n");
     await expect(page.locator("[data-editor-banner]")).toContainText("磁盘上的文件已被修改");
+    expect(await proseTop()).toBe(before);
     await page.keyboard.press("Control+s");
     await expect(page.locator("[data-editor-banner]")).toContainText("保存没有写入");
     expect(await disk("notes/c.md")).toBe("第三章（外部二）\n");
     await page.locator("[data-editor-banner-action=\"reload\"]").click();
     await expect(prose(page)).toHaveText("第三章（外部二）");
     await expect(page.locator("[data-editor-banner]")).toHaveCount(0);
+    expect(await proseTop()).toBe(before);
 });
 
 test("关闭 dirty 标签先问：取消不关，不保存则丢弃；向右拆分后两组共用正文；拖动两组间的分隔线调整宽度；刷新后组、标签与宽度恢复", async ({page}) => {

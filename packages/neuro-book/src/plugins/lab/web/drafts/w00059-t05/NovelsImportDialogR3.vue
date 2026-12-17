@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * w00059 t05 第 3 轮静态稿：`.txt` / `.md` 导入核对宽屏 Dialog（定案 B2，彻底去除 `<Banner>`）。
+ * w00059 t05 第 3 轮静态稿：`.txt` / `.md` 导入核对宽屏 Dialog（定案 B2，彻底去掉条件插拔的横幅）。
  *
  * 零布局重排合同（`ui-development-spec.md` 第 3 节第 4 条）：
  * - 标题下方常驻 `36px` 编码与解析状态轨（无告警态与 GB18030 `U+FFFD` 告警态原位换底/色/按钮，0px 位移）；

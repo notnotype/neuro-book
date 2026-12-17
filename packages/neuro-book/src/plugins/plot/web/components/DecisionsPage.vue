@@ -214,7 +214,6 @@ const submitCreate = async (): Promise<void> => {
         <div class="mx-auto max-w-[1100px] px-8 py-5 max-[480px]:px-4">
             <p v-if="props.reads.connection.value === 'no-project'" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.unbound") }}</p>
             <template v-else>
-                <ReadFailure v-if="list.state.value?.error" class="mb-4" :failure="list.state.value.error" @retry="props.reads.retry()" />
                 <p v-if="list.state.value === null || list.state.value.loading" role="status" aria-busy="true" class="text-[length:var(--text-sm)] text-[var(--text-muted)]">{{ text("page.loading") }}</p>
                 <template v-else-if="list.state.value.data !== undefined">
                     <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -288,6 +287,8 @@ const submitCreate = async (): Promise<void> => {
                     </ul>
                     <Button v-if="list.state.value.more" class="mt-3" size="sm" variant="ghost" @click="list.more()">{{ text("page.moreUnknown") }}</Button>
                 </template>
+                <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
+                <ReadFailure v-if="list.state.value?.error" class="mt-4" :failure="list.state.value.error" @retry="props.reads.retry()" />
             </template>
         </div>
 

@@ -6,6 +6,7 @@
 
 ### 不兼容的改动
 
+- 删掉 `Banner` 组件与类型 `BannerTone`：它作为文档流里的满宽块随状态插拔，会推动下面的内容。按语义换成固定高度的状态槽、停在区块边缘的状态条、`NotificationStack`（一次性的操作结果）或占内容位置的失败说明。
 - `reka-ui` 下限从 `^2.10.1` 提到 `^2.12.0`。带来三处行为变化：`Popover`、`AnchoredPopover`、`SuggestionMenu`、`Tooltip` 的内容改为异步挂载，页面上第一次打开时晚不止一拍（打开后要聚焦或量里面的元素，盯着模板 ref 出现，不要数 `nextTick`）；`Menubar` 用左右键换过组之后按 Esc，焦点回到换到的那一组的标题，不再回最初那组；关着的 `Select` 上按字母键会直接选中匹配的项（同原生下拉框），只读时仍不改值。
 - `Button`、`IconButton` 的 `primary`、`Button` 的 `danger` 禁用时换成次按钮的禁用样子，不再是淡掉的实色。用 `disabled` 表示“正在进行”的主按钮会变成灰底，改用 `loading`。
 

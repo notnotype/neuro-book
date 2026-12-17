@@ -1,6 +1,6 @@
 /**
  * EntryPage（同名 .md，docs/specs/canon/author-ui.md 输出 6 到 9、27、38）：页头、时间点、分页与插槽；四种状态；未出场、选过的章
- * 不在了的标记、断开的横幅；交互发出的事件。
+ * 不在了的标记、断开的提示；交互发出的事件。
  */
 
 import {flushPromises, mount} from "@vue/test-utils";

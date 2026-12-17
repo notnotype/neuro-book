@@ -1026,8 +1026,6 @@ const loadMore = (): void => {
                 {{ text("page.unbound") }}
             </p>
             <template v-else>
-                <ReadFailure v-if="failure !== null" class="mb-3" :failure="failure" @retry="props.reads.retry()" />
-
                 <p v-if="queueError !== ''" role="alert" class="mb-3 flex items-center justify-between gap-2 rounded-[var(--radius-control)] border border-[var(--status-danger)] px-3 py-1.5 text-[length:var(--text-xs)] text-[var(--status-danger)]" data-workshop-queue-error>
                     <span>{{ queueError }}</span>
                     <button type="button" class="cursor-pointer px-1" @click="queue.clearError()">×</button>
@@ -1192,6 +1190,8 @@ const loadMore = (): void => {
                         </div>
                     </div>
                 </template>
+                <!-- 失败的那一条放在内容后面、吸在视口底部：出现时已经画出的内容不移动（canon/author-ui.md 输出 26）；没读到过时它就在内容的位置上。 -->
+                <ReadFailure v-if="failure !== null" class="mt-3" :failure="failure" @retry="props.reads.retry()" />
             </template>
         </div>
 

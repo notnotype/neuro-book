@@ -12,7 +12,7 @@ import {ALL, chapterFilterOptions, revisionRow, revisionsFilter, writerFilterOpt
 import type {RevisionsViewState} from "../../revisions-view";
 import {useCanonText} from "../../text";
 import {useKeptRead, useWorldList, useWorldRead} from "../../use-reads";
-import {readOnlyBanner, writeBlocked} from "../../writable";
+import {readOnlyNotice, writeBlocked} from "../../writable";
 import type {CanonWorld} from "../../world";
 import RevisionsView from "./RevisionsView.vue";
 import type {RevisionsViewStatus} from "./RevisionsView.vue";
@@ -59,8 +59,8 @@ const revertBlocked = computed(() => {
     return blocked === null ? "" : port.t(blocked);
 });
 const readOnly = computed(() => {
-    const banner = readOnlyBanner(world);
-    return banner === null ? "" : port.t(banner);
+    const notice = readOnlyNotice(world);
+    return notice === null ? "" : port.t(notice);
 });
 </script>
 

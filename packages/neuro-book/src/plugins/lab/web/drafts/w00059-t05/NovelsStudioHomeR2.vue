@@ -6,7 +6,6 @@
 
 import {
     Badge,
-    Banner,
     Button,
     CopyButton,
     ModalDialog,
@@ -448,13 +447,6 @@ function confirmResetLink(): void {
             </div>
 
             <section class="ns-settings-panel" aria-label="作品设置">
-                <Banner
-                    v-if="isRemovedSettings"
-                    tone="danger"
-                    title="作品已由管理员下架"
-                    :message="`${activeSettingsWork.removalReason ?? ''}（处理时间：${activeSettingsWork.removedAtLabel ?? ''}）`"
-                    class="ns-settings-banner"
-                />
 
                 <div class="ns-settings-body">
                     <!-- 区段 1：基本信息与封面 -->
@@ -637,6 +629,9 @@ function confirmResetLink(): void {
                         </div>
                         <Button variant="danger" size="sm">删除作品</Button>
                     </section>
+                </div>
+                <div v-if="isRemovedSettings" class="r2-notice r2-notice--danger" role="status">
+                    <p class="r2-notice__text"><strong>作品已由管理员下架</strong> {{ `${activeSettingsWork.removalReason ?? ''}（处理时间：${activeSettingsWork.removedAtLabel ?? ''}）` }}</p>
                 </div>
             </section>
         </main>
@@ -1157,10 +1152,6 @@ function confirmResetLink(): void {
     overflow: hidden;
 }
 
-.ns-settings-banner {
-    border-radius: 0;
-}
-
 .ns-settings-body {
     padding: 20px 28px 24px;
 }
@@ -1587,4 +1578,12 @@ function confirmResetLink(): void {
         justify-content: flex-end;
     }
 }
+
+/* 状态条停在所在区块末尾：出现时上面的内容不移动。 */
+.r2-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 12px; border-top: 1px solid var(--divider); font-size: var(--text-xs); color: var(--text-main); }
+.r2-notice--warning { background: var(--status-warning-bg); }
+.r2-notice--danger { background: var(--status-danger-bg); }
+.r2-notice--info { background: var(--status-info-bg); }
+.r2-notice__text { flex: 1; min-width: min(12em, 100%); }
+.r2-notice__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 </style>

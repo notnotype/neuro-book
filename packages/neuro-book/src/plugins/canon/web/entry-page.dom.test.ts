@@ -549,7 +549,7 @@ describe("条目页", () => {
         const {wrapper} = await open(id);
         await waitUntil("值", () => wrapper.find("[data-entry-text] [data-value]").exists());
         await venue!.endProject();
-        await waitUntil("横幅", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
+        await waitUntil("状态槽", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
         expect(wrapper.find("[data-entry-text] [data-value]").exists()).toBe(true);
     });
 
@@ -1613,7 +1613,7 @@ describe("写入", () => {
         state.tab = "text";
         await waitUntil("阅读视图", () => wrapper.find("[data-text-edit]").exists());
         await venue!.endProject();
-        await waitUntil("横幅", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
+        await waitUntil("状态槽", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
         // 断开以后“编辑”点不了；这里是点下去的那一刻刚断开：阅读视图已经发出了“编辑”。
         wrapper.findComponent(EntryText).vm.$emit("edit");
         await waitUntil("写明原因", () => wrapper.find("[data-page-error]").exists());
@@ -1744,7 +1744,7 @@ describe("写入", () => {
 });
 
 describe("世界只读（验收 8 的前一半）", () => {
-    it("日志里有一行认不出的格式：重新打开以后页面顶上有横幅，“改”与“记一笔”都不可用", async () => {
+    it("日志里有一行认不出的格式：重新打开以后页面顶上写原因，“改”与“记一笔”都不可用", async () => {
         venue = await canonNodeWorld(tmp);
         const writer = await venue.window("writer");
         const star = person("星瑕");
@@ -1759,7 +1759,7 @@ describe("世界只读（验收 8 的前一半）", () => {
 
         const {open} = await setup();
         const {wrapper, state} = await open(id);
-        await waitUntil("横幅", () => wrapper.text().includes("世界只读"));
+        await waitUntil("状态槽", () => wrapper.text().includes("世界只读"));
         state.tab = "data:panel";
         await waitUntil("“改”", () => wrapper.find("[data-edit='panel.存款']").exists());
         expect(wrapper.get("[data-edit='panel.存款']").attributes("disabled")).toBeDefined();

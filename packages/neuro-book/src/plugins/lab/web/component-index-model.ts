@@ -92,7 +92,7 @@ export function deriveDisplayMode(name: string, kind?: LabComponentKind): LabDis
     }
 
     if (
-        /(Input|Bar|Bubble|Item|Card|Prompt|Node|Controls|EmptyState|Loader|Banner|Tab|Actions)$/u.test(name) ||
+        /(Input|Bar|Bubble|Item|Card|Prompt|Node|Controls|EmptyState|Loader|Tab|Actions)$/u.test(name) ||
         kind === "field" ||
         kind === "part"
     ) {

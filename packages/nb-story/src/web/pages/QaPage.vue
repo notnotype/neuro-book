@@ -15,7 +15,8 @@ let shownVersion = 0;
 // 顶栏的下拉；对话视图用 nb-agent-ui，数据经 qa/source.ts（一个对话一个）；出处与人名在右侧抽屉打开。
 import {computed, onBeforeUnmount, provide, ref, shallowRef, watch, watchEffect} from "vue";
 import {useRouter} from "vue-router";
-import {AlertDialog, Banner, Button, IconButton, Popover} from "@notnotype/nb-ui/components";
+import {AlertDialog, Button, IconButton, NotificationStack, Popover} from "@notnotype/nb-ui/components";
+import {createNotificationQueue} from "@notnotype/nb-ui/composables";
 import {acceptSubmission, applyComposerAction, createAgentContext, createAgentViewRegistry, type AgentConversationContext, type AgentSessionListItem, type AgentViewAction, type ComposerView, type MessageView} from "@notnotype/nb-agent-ui";
 import {AgentConversationView, AgentSessionList, builtinMessageActionsContribution, builtinRolesContribution} from "@notnotype/nb-agent-ui/vue";
 import {decodeTarget} from "@notnotype/nb-markdown";
@@ -38,6 +39,7 @@ import {createNameResolver, QA_NAME_LOOKUP} from "../qa/names";
 import {candidateInfos, clampThinking, contextTokensOf, priceCurrency, resolveChoice, type CatalogProvider} from "../qa/models";
 import {createQaSource, type QaSource, type QaSourceState} from "../qa/source";
 import QaInspector from "../qa/QaInspector.vue";
+import QaNotices, {type QaNotice} from "../qa/QaNotices.vue";
 import QaPositionControl from "../qa/QaPositionControl.vue";
 import QaStatusBar from "../qa/QaStatusBar.vue";
 import StoryMarkdown from "../qa/StoryMarkdown.vue";
@@ -349,7 +351,7 @@ async function submit(text: string): Promise<void> {
             ...(target === null ? {mode: sent.mode === "full" ? ("full" as const) : ("graph" as const), at: draftChapter.value === null ? book.at.value : {chapter: draftChapter.value}} : {conversation: target}),
             ...(picked === null ? {} : {model: picked.model, ...(picked.thinking === null ? {} : {thinking: picked.thinking as NonNullable<QaConfig["model"]["thinking"]>})}),
         });
-        // 受理了才清空草稿；失败时草稿留着，原因写在输入框上方。新对话的草稿（含输入历史）带到这个对话下，模式只在新对话时可选。
+        // 受理了才清空草稿；失败时草稿留着，原因用通知给出。新对话的草稿（含输入历史）带到这个对话下，模式只在新对话时可选。
         const accepted = acceptSubmission(sent, text);
         if (target === null) {
             draftChapter.value = null;
@@ -528,6 +530,26 @@ const unsaved = computed(() => {
     const saved = run.value?.saved;
     return run.value?.state === "ended" && saved?.ok === false ? `这一轮没有保存（${saved.reason === "conflict" ? "这个对话在别处被改了或删了" : saved.reason === "book_not_found" ? "书被删了或换了一代" : (saved.message ?? saved.reason)}）` : null;
 });
+/** 顶栏下状态行的内容，按要紧程度排。 */
+const notices = computed<QaNotice[]>(() => {
+    const state = sourceState.value;
+    const list: QaNotice[] = [];
+    if (configured.value === false) list.push({key: "unconfigured", tone: "warning", text: "还没有配置问答用的模型：先在设置页填好模型，才能提问。", link: {to: "/settings", label: "去设置"}});
+    if (unsaved.value !== null) list.push({key: "unsaved", tone: "warning", text: unsaved.value});
+    if (state?.detached) list.push({key: "detached", tone: "warning", text: "这个对话在别处（命令行）也续问了，这一轮基于较早的记录，结束后不会保存。"});
+    if (state?.logProblem) list.push({key: "log", tone: "info", text: `过程没有保留（${state.logProblem}），只显示每一轮的问题与结果。`});
+    else if (selectedId.value !== null && state?.phase === "ready" && !state.continuable.ok && !running.value) list.push({key: "not-continuable", tone: "info", text: `不能续问：${state.continuable.reason}`});
+    return list;
+});
+
+// 操作失败（开始问答、改位置、停止、删除）用常驻通知；`startError` 清掉时通知跟着撤。
+const toasts = createNotificationQueue();
+let errorToast: string | null = null;
+watch(startError, message => {
+    if (errorToast !== null) toasts.remove(errorToast);
+    errorToast = message === null ? null : toasts.error(message, {duration: 0, onDismiss: () => (startError.value = null)});
+});
+onBeforeUnmount(() => toasts.clearAll());
 </script>
 
 <template>
@@ -576,25 +598,20 @@ const unsaved = computed(() => {
                 <IconButton v-if="!wide" size="sm" icon-class="i-lucide-square-pen" aria-label="新对话" @click="handle({type: 'session.create'})" />
             </header>
 
-            <div v-if="configured === false || unsaved || sourceState?.detached || sourceState?.logProblem || (selectedId !== null && sourceState?.phase === 'ready' && !sourceState.continuable.ok && !running) || startError || brokenIds.has(selectedId ?? '')" class="qa-notices">
-                <Banner v-if="configured === false" tone="warning" title="还没有配置问答用的模型" message="先在设置页填好模型，才能提问。">
-                    <template #actions><RouterLink to="/settings" class="qa-link">去设置</RouterLink></template>
-                </Banner>
-                <Banner v-if="brokenIds.has(selectedId ?? '')" tone="danger" title="这份记录读不出来" message="只能删除。" />
-                <Banner v-if="unsaved" tone="warning" :message="unsaved" data-qa-unsaved />
-                <Banner v-if="sourceState?.detached" tone="warning" message="这个对话在别处（命令行）也续问了，这一轮基于较早的记录，结束后不会保存。" />
-                <Banner v-if="sourceState?.logProblem" tone="info" :message="`过程没有保留（${sourceState.logProblem}），只显示每一轮的问题与结果。`" />
-                <Banner v-else-if="selectedId !== null && sourceState?.phase === 'ready' && !sourceState.continuable.ok && !running" tone="info" :message="`不能续问：${sourceState.continuable.reason}`" />
-                <Banner v-if="startError" tone="danger" :message="startError" dismissible data-qa-start-error @dismiss="startError = null" />
-            </div>
+            <QaNotices :notices="notices" />
 
             <div class="qa-view">
-                <AgentConversationView :ctx="ctx" :services="services" :registry="registry" :renderers="renderers" locale="zh-CN" :header="false" process-disclosure="live" composer-layout="inline" @action="handle" />
+                <div v-if="brokenIds.has(selectedId ?? '')" class="qa-broken" role="alert" data-qa-broken>
+                    <p>这份记录读不出来，只能删除。</p>
+                    <Button size="sm" variant="secondary" @click="removeOpen = true">删除这个对话</Button>
+                </div>
+                <AgentConversationView v-else :ctx="ctx" :services="services" :registry="registry" :renderers="renderers" locale="zh-CN" :header="false" process-disclosure="live" composer-layout="inline" @action="handle" />
             </div>
             <QaStatusBar :messages="statusMessages" :context-limit="statusLimit" :currency="statusCurrency" @open="inspectorOpen = true" />
         </section>
         <QaInspector v-model:open="inspectorOpen" :messages="statusMessages" :context-limit="statusLimit" :currency="statusCurrency" />
         <ModeNotice :open="pendingMode !== null" :target="pendingMode ?? 'graph'" @confirm="confirmMode" @cancel="pendingMode = null" />
+        <NotificationStack :queue="toasts" position="top-right" />
     </div>
 </template>
 
@@ -608,7 +625,6 @@ const unsaved = computed(() => {
 .qa-warn { display: inline-flex; align-items: center; gap: 4px; color: var(--status-warning); font-size: var(--text-xs); }
 .qa-switch { display: flex; align-items: center; gap: 6px; max-width: 60vw; border-radius: var(--radius-control); padding: 2px 6px; font-weight: var(--weight-strong); }
 .qa-switch:hover { background: var(--bg-hover); }
-.qa-notices { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px 0; }
-.qa-link { color: var(--accent-text); }
+.qa-broken { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 24px; font-size: var(--text-sm); }
 .qa-view { flex: 1; min-height: 0; }
 </style>

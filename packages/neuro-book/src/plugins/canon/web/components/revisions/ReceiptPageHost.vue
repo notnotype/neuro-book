@@ -20,7 +20,7 @@ import type {ReceiptLookups} from "../../receipt";
 import type {RevertRequests} from "../../revert";
 import {useCanonText} from "../../text";
 import {useWorldRead, useWorldReads} from "../../use-reads";
-import {readOnlyBanner, writeBlocked} from "../../writable";
+import {readOnlyNotice, writeBlocked} from "../../writable";
 import type {CanonWorld} from "../../world";
 import PageNotices from "../entry-page/PageNotices.vue";
 import ReceiptPage from "./ReceiptPage.vue";
@@ -92,7 +92,7 @@ const revertBlocked = computed(() => {
     return blocked === null ? "" : port.t(blocked);
 });
 const dependents = computed(() => (revertable.value !== undefined && !revertable.value.ok && revertable.value.reason === "has-dependents" ? revertable.value.dependents.length : 0));
-const readOnly = computed(() => readOnlyBanner(world));
+const readOnly = computed(() => readOnlyNotice(world));
 </script>
 
 <template>

@@ -11,9 +11,6 @@ export default {
         cancel: "取消",
         failed: "没有完成，可以再试一次。",
     },
-    banner: {
-        close: "关闭",
-    },
     breadcrumb: {
         label: "面包屑导航",
     },

@@ -25,7 +25,6 @@ interface Legacy {
 const LEGACY: readonly Legacy[] = [
     {key: "alertDialog.cancel", zh: "取消"}, // feedback/AlertDialog.vue 的 cancelLabel 缺省
     {key: "alertDialog.failed", zh: "没有完成，可以再试一次。"}, // 同上，run 被 reject 时写在正文里的通用失败文字
-    {key: "banner.close", zh: "关闭"}, // feedback/Banner.vue 的 closeLabel 缺省
     {key: "breadcrumb.label", zh: "面包屑导航"}, // navigation/Breadcrumb.vue 模板里的 aria-label
     {key: "codeBlock.empty", zh: "无内容"}, // display/CodeBlock.vue 的 emptyText 缺省
     {key: "codeBlock.truncated", zh: "只公开了部分内容"}, // 同上，truncatedText 缺省

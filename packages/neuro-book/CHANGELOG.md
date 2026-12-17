@@ -15,6 +15,14 @@ NeuroBook 应用（`@notnotype/neuro-book`）、Windows 桌面版与插件 SDK�
 - `nbook status` 报告有没有运行中的 NeuroBook；`nbook service install|uninstall|status` 把 NeuroBook 注册成后台常驻的用户服务（目前只有 Linux）。
 - Windows 桌面版可以把 `nbook` 放上 PATH：新装时首次启动向导里“在终端里使用 nbook”缺省打开，之后可在设置里开关；终端里有 `nbook` 在用时，桌面更新推迟到下次打开并提示。
 
+### 改动
+
+- 断开、只读、读取失败、保存冲突这类提示出现或消失时不再推动页面内容：世界断开与只读写在页面顶上固定高度的状态槽里；编辑器与条目树的提示停在内容下面；剧情读取失败的那一条在已有内容后面、吸在底部。
+
+### 不兼容的改动
+
+- 插件 SDK 不再转出 nb-ui 的 `Banner` 组件与类型 `BannerTone`（组件已从 nb-ui 删除）。用到它的插件要换成自己的状态条或通知后重新构建。
+
 ## [0.20.1] - 2026-12-15
 
 ### 改动

@@ -2,7 +2,7 @@ import {emptyAnswerDraft, hasDraftContent, parseAnswerDraft, type AnswerDraft} f
 import {NAV_ARRANGES, type NavArrange} from "./nav.js";
 
 /**
- * 面板的偏好（明暗、左栏各组的展开、左栏的宽度与收起、左栏 Work 列表的排列方式、通知里“知道了”的尝试、审计与“代码已更新”横幅的“知道了”）与答复表单的草稿：只在这一处读写 localStorage，组件不碰浏览器存储。
+ * 面板的偏好（明暗、左栏各组的展开、左栏的宽度与收起、左栏 Work 列表的排列方式、通知里“知道了”的尝试、审计与“代码已更新”提示的“知道了”）与答复表单的草稿：只在这一处读写 localStorage，组件不碰浏览器存储。
  * 键都带 `nbdev-panel:` 前缀；读写都包 try/catch（隐私模式、存储被禁用时照常工作，只是记不住）。
  * localStorage 按来源分开：`127.0.0.1:4400` 与 `localhost:4400` 各有一份，可以接受。
  */
@@ -114,8 +114,8 @@ export function writeNavArrange(value: NavArrange): void {
 }
 
 /**
- * 横幅“审计未开启”点过“知道了”的那一次：记“原因 + 审计文件路径”，换了原因或路径（换机器、换配置目录）会重新出现。
- * 只有 `not_initialized` 可以关；初始化过又坏了的（权限、文件被动过）是故障，横幅常驻。
+ * 提示“审计未开启”点过“知道了”的那一次：记“原因 + 审计文件路径”，换了原因或路径（换机器、换配置目录）会重新出现。
+ * 只有 `not_initialized` 可以关；初始化过又坏了的（权限、文件被动过）是故障，提示常驻。
  */
 export function readDismissedAudit(): string | null {
     return read("audit-dismissed");
@@ -126,7 +126,7 @@ export function writeDismissedAudit(key: string): void {
 }
 
 /**
- * 横幅“代码已更新”点过“知道了”的那一次：记面板服务的实例 id（t22）。重启之后是新的实例，代码再变时横幅重新出现；
+ * 提示“代码已更新”点过“知道了”的那一次：记面板服务的实例 id（t22）。重启之后是新的实例，代码再变时提示重新出现；
  * 同一个实例里代码又变了不再出现（`codeChanged` 一个实例里只会从假变真一次）。
  */
 export function readDismissedCode(): string | null {

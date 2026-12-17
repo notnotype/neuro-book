@@ -204,7 +204,7 @@ describe("设定视图", () => {
         const wrapper = view();
         await waitUntil("条目出现", () => rowTexts(wrapper).includes("星瑕"));
         await venue!.endProject();
-        await waitUntil("横幅", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
+        await waitUntil("断开提示", () => wrapper.text().includes("世界已断开"), {timeoutMs: 10_000});
         expect(wrapper.find("button").text()).toBe("重试");
         expect(rowTexts(wrapper)).toContain("星瑕");
         expect(wrapper.findComponent(EntryTree).props("movable")).toBe(false);

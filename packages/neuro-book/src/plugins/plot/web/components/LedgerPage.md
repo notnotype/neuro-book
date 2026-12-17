@@ -34,7 +34,7 @@ type LedgerPageProps = {
 
 ## 状态
 
-同“谁知道什么”（`SecretsPage`）：没有绑定项目、读取中、读取失败（横幅与“重试”）、没有伏笔。
+同“谁知道什么”（`SecretsPage`）：没有绑定项目、读取中、读取失败（`ReadFailure`：说明与“重试”）、没有伏笔。
 
 ## 隐藏通道理由
 

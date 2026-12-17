@@ -121,7 +121,7 @@ describe("EntryTree", () => {
         expect(wrapper.get("[data-entries-empty]").findAll("button").map((button) => button.text())).toEqual(["新建条目"]);
     });
 
-    it("世界断开时树上面一条横幅与“重试”，树照常显示；点“重试”发 retry", async () => {
+    it("世界断开时树下面停靠一条提示与“重试”，树照常显示；点“重试”发 retry", async () => {
         const wrapper = mount(EntryTree, {props: {layers: {"": layer([item("a", "星瑕")])}, expanded: [], disconnected: true}, global: {provide: provideText(port)}, attachTo: document.body});
         mounted.push(wrapper);
         expect(wrapper.get("[role='status']").text()).toContain("世界已断开");

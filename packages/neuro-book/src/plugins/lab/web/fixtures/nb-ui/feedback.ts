@@ -3,7 +3,7 @@
 import {h} from "vue";
 
 import {Button as NbButton, DropdownMenu as NbDropdownMenu, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
-import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, ModalDialog, Drawer, FloatingShell, FloatingWindow, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
+import type {AlertDialog, AnchoredPopover, ContextMenu, ModalDialog, Drawer, FloatingShell, FloatingWindow, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -245,20 +245,6 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "top-right-six", label: "右上、六条（折叠小条仍在列顶）", input: {props: {position: "top-right"}}},
         ],
         load: async () => (await import("./NotificationStackFixture.vue")).default,
-    }),
-    defineSubjectFixture<typeof Banner>({
-        component: "Banner",
-        events: ["dismiss"],
-        class: "w-full max-w-[640px]",
-        slotPresets: {actions: () => [h(NbButton, {variant: "secondary", size: "sm"}, () => "重新载入"), h(NbButton, {variant: "secondary", size: "sm"}, () => "用我的覆盖")]},
-        scenes: [
-            {id: "warning", label: "已断开", input: {props: {tone: "warning", title: "已与服务端断开", message: "正在重新连接，未保存的修改留在这个窗口里。"}}},
-            {id: "actions", label: "带两个动作", input: {props: {tone: "danger", message: "磁盘上的文件已被修改，和你没保存的修改冲突。"}, slots: {actions: true}}},
-            {id: "info", label: "可关闭", input: {props: {tone: "info", title: "NeuroBook 已更新", message: "刷新页面后使用新版本。", dismissible: true}}},
-            {id: "icon", label: "自定图标", input: {props: {tone: "info", iconClass: "i-lucide-refresh-cw", message: "后端代码已改动，重启服务后生效。"}}},
-            {id: "success", label: "成功", input: {props: {tone: "success", message: "已重新连接。", dismissible: true}}},
-        ],
-        subject: nbUiSubject("Banner"),
     }),
     defineLabFixture<typeof AnchoredPopover>({
         component: "AnchoredPopover",

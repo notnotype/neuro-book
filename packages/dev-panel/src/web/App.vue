@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type {SplitterGestureState} from "@notnotype/nb-layout";
 import {Splitter, type SplitterPanelConfig} from "@notnotype/nb-layout/vue";
-import {Badge, Banner, Button, Drawer, Input, IconButton, Popover, Tooltip, type BannerTone} from "@notnotype/nb-ui/components";
+import {Badge, Button, Drawer, Input, IconButton, Tooltip} from "@notnotype/nb-ui/components";
 import {NB_Z_INDEX} from "@notnotype/nb-ui/theme";
 import {computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect} from "vue";
 import {RouterLink, RouterView, useRoute, useRouter} from "vue-router";
@@ -15,10 +15,11 @@ import {attentionCount} from "./host/notify-actions.js";
 import {pageTitle, type NavArrange} from "./host/nav.js";
 import {isEditableTarget, wantsSearchFocus} from "./host/shortcuts.js";
 import PanelNav from "./parts/PanelNav.vue";
+import ShellStatus, {type ShellNotice, type StatusLine} from "./parts/ShellStatus.vue";
 import type {Meta, NotifyData, Overview} from "./host/types.js";
 
 /**
- * 外壳：左栏（`PanelNav`）、顶栏（搜索、状态点、通知要处理的计数、明暗）、顶栏下的横幅（代码已更新、前端构建失败、审计、后台重算失败）、页面。
+ * 外壳：左栏（`PanelNav`）、顶栏（搜索、通知要处理的计数、状态槽 `ShellStatus`、明暗）、页面。
  * 外壳与页面按组件规范豁免（它们是宿主）；左栏的展开、宽度、收起与明暗经 host/prefs.ts 记住。
  * 左栏与正文是 nb-layout 的 `Splitter` 的两块面板（t15 阶段 2c；w00026 t14 从 nb-ui 冻结的那一份迁过来）：可拖宽度、可收起；窄于 1024px 时同一个 Splitter 把左栏收成 0、禁用拖动，
  * 导航改由抽屉显示。面板按 id 渲染，断点来回切换时正文（RouterView 与页面实例）不重挂。
@@ -303,9 +304,8 @@ const freshness = computed(() => {
 const PART_LABEL: Record<string, string> = {records: "记录", activity: "活动"};
 
 /**
- * 顶栏的状态点（t15 阶段 2d）：推送、herdr、数据新旧这几样正常时只是一个绿点，点开看详情；有一样不正常时点变黄，旁边写出是哪一样。
+ * 状态槽下半的各项状态（t15 阶段 2d）：推送、herdr、数据新旧，有一样不正常时点变黄并写出是哪一样。
  */
-type StatusLine = {label: string; text: string; ok: boolean};
 const shellResources = [{label: "左栏与收件箱", resource: overview}, {label: "面板状态", resource: meta}, {label: "通知", resource: notify}];
 const statusLines = computed<StatusLine[]>(() => {
     const connection = panelState.connection;
@@ -314,7 +314,7 @@ const statusLines = computed<StatusLine[]>(() => {
         {label: "推送", text: connection === "open" ? "已连接" : connection === "connecting" ? "正在连接" : "断开了，正在重连", ok: connection === "open"},
     ];
     if (herdr) lines.push({label: "herdr", text: !herdr.available ? `不可用${herdr.error ? `：${herdr.error}` : ""}` : herdr.mode === "subscribed" ? `已订阅${herdr.version ? `（${herdr.version}）` : ""}` : "轮询中", ok: herdr.available});
-    // 外壳自己的三份数据（左栏与收件箱、面板状态、通知）有一份重取失败，左栏、计数与横幅就停在上一份；第一次就失败时横幅根本出不来。
+    // 外壳自己的三份数据（左栏与收件箱、面板状态、通知）有一份重取失败，左栏、计数与提示就停在上一份；第一次就失败时提示根本出不来。
     // 不按 parts.records.at 的年龄判断：没有变化时它本来就会很旧。
     const failed = shellResources.find((entry) => entry.resource.error.value !== null);
     if (failed) {
@@ -328,16 +328,12 @@ const statusLines = computed<StatusLine[]>(() => {
     if (audit && !audit.enabled) lines.push({label: "审计", text: audit.reason === "not_initialized" ? "未开启（运行 bun run --cwd packages/dev-panel audit-init 开启）" : `不可用：${audit.detail}`, ok: audit.reason === "not_initialized"});
     return lines;
 });
-const statusProblem = computed(() => statusLines.value.find((line) => !line.ok) ?? null);
-const statusLabel = computed(() => (statusProblem.value ? `状态：${statusProblem.value.label}${statusProblem.value.text}` : "状态：正常"));
-
 /**
- * 顶栏下面的横幅（t15 阶段 2d）：要开发者做点什么、或者显示的东西可能不对的情形。正常时没有横幅。
+ * 状态槽上半的提示（t15 阶段 2d）：要开发者做点什么、或者显示的东西可能不对的情形。
  */
-type ShellBanner = {key: string; tone: BannerTone; icon: string; text: string; dismiss?: () => void; action?: {label: string; run: () => void}};
 /**
  * “代码已更新”（t22）：可以“知道了”，按面板服务的实例 id 记住（重启之后代码再变会重新出现），关掉后状态点的详情里还有一行；
- * 作为服务运行时给“复制命令”。复制在外壳里做（剪贴板是宿主的事），失败时按钮写明，命令照样在横幅的文字里。
+ * 作为服务运行时给“复制命令”。复制在外壳里做（剪贴板是宿主的事），失败时按钮写明，命令照样在提示的文字里。
  */
 const codeDismissed = ref(readDismissedCode());
 const codeCopy = ref<"idle" | "copied" | "failed">("idle");
@@ -359,8 +355,8 @@ async function copyRestartCommand(): Promise<void> {
     }
 }
 /**
- * 审计有两类“没开”：`not_initialized` 是这台机器的配置（多半有意不用通知与代打字），横幅可以“知道了”，关掉后只在状态点的
- * 详情里留一行；初始化过又坏了的（`bad_owner`、`bad_mode`、`not_regular`、`unreadable`）是故障，横幅常驻、不能关。
+ * 审计有两类“没开”：`not_initialized` 是这台机器的配置（多半有意不用通知与代打字），提示可以“知道了”，关掉后只在状态气泡的
+ * 详情里留一行；初始化过又坏了的（`bad_owner`、`bad_mode`、`not_regular`、`unreadable`）是故障，提示常驻、不能关。
  * “知道了”按“原因 + 审计文件路径”记，换了路径或原因会重新出现。
  */
 const auditDismissed = ref(readDismissedAudit());
@@ -373,9 +369,9 @@ function dismissAudit(): void {
     auditDismissed.value = auditKey.value;
     writeDismissedAudit(auditKey.value);
 }
-const banners = computed<ShellBanner[]>(() => {
+const notices = computed<ShellNotice[]>(() => {
     const data = meta.data.value;
-    const list: ShellBanner[] = [];
+    const list: ShellNotice[] = [];
     if (data?.codeChanged && codeDismissed.value !== data.instance) {
         const action = data.service.restartCommand ? {label: codeCopy.value === "copied" ? "已复制" : codeCopy.value === "failed" ? "复制失败" : "复制命令", run: () => void copyRestartCommand()} : undefined;
         list.push({key: "code", tone: "info", icon: "i-lucide-refresh-cw", text: restartHint.value, dismiss: dismissCode, action});
@@ -424,39 +420,10 @@ const banners = computed<ShellBanner[]>(() => {
                     </form>
                     <div class="ml-auto flex items-center gap-2 nbdev-note">
                         <RouterLink v-if="attention > 0" to="/live/sessions?view=notify" aria-label="有要处理的通知，去会话页"><Badge tone="warning" variant="soft" size="sm" icon-class="i-lucide-bell">通知要处理 {{ attention }}</Badge></RouterLink>
-                        <Popover side="bottom" align="end">
-                            <template #trigger>
-                                <button type="button" class="nbdev-status nbdev-hit flex min-h-6 min-w-6 items-center justify-center gap-1.5 rounded-[var(--radius-control)] px-1.5 py-1" :aria-label="statusLabel">
-                                    <span class="size-2 rounded-full" :class="statusProblem ? 'bg-[var(--status-warning)]' : 'bg-[var(--status-success)]'" aria-hidden="true" />
-                                    <span v-if="statusProblem" class="max-w-[24rem] truncate nbdev-warn">{{ statusProblem.label }}{{ statusProblem.text }}</span>
-                                </button>
-                            </template>
-                            <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 nbdev-small">
-                                <template v-for="line in statusLines" :key="line.label">
-                                    <dt class="nbdev-secondary">{{ line.label }}</dt>
-                                    <dd :class="{'nbdev-warn': !line.ok}">{{ line.text }}</dd>
-                                </template>
-                            </dl>
-                        </Popover>
+                        <ShellStatus :lines="statusLines" :notices="notices" />
                         <Tooltip :text="appearanceLabel"><IconButton :icon-class="appearance === 'dark' ? 'i-lucide-moon' : appearance === 'light' ? 'i-lucide-sun' : 'i-lucide-sun-moon'" :aria-label="appearanceLabel" @click="cycleAppearance" /></Tooltip>
                     </div>
                 </header>
-                <div v-if="banners.length > 0" class="flex flex-col">
-                    <Banner
-                        v-for="banner in banners"
-                        :key="banner.key"
-                        :tone="banner.tone"
-                        :icon-class="banner.icon"
-                        :message="banner.text"
-                        :dismissible="banner.dismiss !== undefined"
-                        close-label="知道了"
-                        @dismiss="banner.dismiss?.()"
-                    >
-                        <template v-if="banner.action" #actions>
-                            <Button size="sm" variant="ghost" icon-class="i-lucide-copy" @click="banner.action.run">{{ banner.action.label }}</Button>
-                        </template>
-                    </Banner>
-                </div>
                 <!-- 一页一个竖向滚动者：流式页面由 main 滚，铺满的页面（文档页）由它的分栏各自滚（路由元信息 layout）。 -->
                 <main id="nbdev-main" ref="mainEl" tabindex="-1" class="relative min-h-0 flex-1" :class="route.meta.layout === 'fill' ? 'overflow-hidden' : 'nbdev-scroll-y'">
                     <!-- 按路由名与路径参数重建页面实例，查询参数变化不重建（t15）。 -->
