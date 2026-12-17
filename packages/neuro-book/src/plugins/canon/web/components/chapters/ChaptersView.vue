@@ -90,10 +90,13 @@ watch(rows, (next, previous) => {
     focus.value = prune({selected: [], focus: focus.value, anchor: null}, next, previous, (id) => parents.get(id) ?? null).focus;
 });
 // 当前章换了：焦点跟过去，用 Tab 进树时从它开始；它在收起的卷里时焦点不动。
-watch(() => props.active, (chapter) => {
-    if (chapter === null) return;
-    const id = chapterRowId(chapter);
-    if (rowById.value.has(id)) focus.value = id;
+const activeRow = computed(() => {
+    if (props.active === null) return null;
+    const id = chapterRowId(props.active);
+    return rowById.value.has(id) ? id : null;
+});
+watch(activeRow, (id) => {
+    if (id !== null) focus.value = id;
 }, {immediate: true});
 const onFocusChange = (focused: boolean): void => {
     if (focused && focus.value === null) focus.value = rows.value[0]?.id ?? null;
@@ -417,7 +420,7 @@ const wordsOf = (row: Extract<OutlineRow, {kind: "chapter"}>): {readonly state: 
 }
 
 .chapters-row__twisty > span {
-    transition: transform var(--motion-move) var(--ease-layout);
+    transition: rotate var(--motion-move) var(--ease-layout);
 }
 
 .chapters-row__number {

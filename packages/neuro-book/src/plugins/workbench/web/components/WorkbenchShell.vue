@@ -26,7 +26,7 @@ import type {ViewRailRequestResult, WorkbenchFileDrop, WorkbenchFileDropHost} fr
 import {editorTabIdOf} from "../../shared/editor-panels";
 import {DOCK_COMMAND, FLOAT_COMMAND, SET_PANEL_COLLAPSED_COMMAND, TOGGLE_PANEL_MAXIMIZED_COMMAND} from "../commands/panel-commands";
 import {MOVE_VIEW_COMMAND, moveTargetItem, moveTargetsFor} from "../commands/view-commands";
-import {SELECT_SCENE_COMMAND, SET_MODE_COMMAND} from "../commands/scene-commands";
+import {AGENT_CONVERSATION_VIEW_ID, SELECT_SCENE_COMMAND, SET_MODE_COMMAND} from "../commands/scene-commands";
 import {WRITING_SCENE_ID} from "../../shared/scenes";
 import type {CompanionMode, CompanionPosition} from "../../shared/companions";
 import type {WorkbenchMode} from "../../shared/scenes";
@@ -139,22 +139,29 @@ const titleBarScenes = computed<ReadonlyArray<TitleBarSceneItem>>(() => (props.s
 const companionShown = computed(() => {
     if (props.companions?.current.value == null || props.companionHost === undefined || props.scenes === undefined) return false;
     if (workbenchMode.value !== "scene" || activeScene.value === null) return false;
-    return (activeScene.value.declaration.agentMode ?? "floating") === "floating";
+    if ((activeScene.value.declaration.agentMode ?? "floating") !== "floating") return false;
+    // 消息视图已经浮着（IDE 模式里浮出的）：它就是这个场景里的对话，不再叠一个搭子。
+    const view = findTab(doc.value, viewKey(AGENT_CONVERSATION_VIEW_ID));
+    return view === null || !isFloating(doc.value, view.panel);
 });
 const companionMode = computed(() => props.scenes?.state.companion.mode ?? "collapsed");
 const companionState = computed(() => (companionShown.value ? {available: true, open: companionMode.value !== "collapsed"} : null));
 /**
- * 停靠形态让出的右侧宽度（`FloatingShell` 的 `dockedWidth`）：主画布右边留出这一条，搭子不压住稿面。窗口不够宽（给稿面留不足 560px）时
+ * 停靠形态让出的右侧宽度（`FloatingShell` 的 `dockedWidth`）：主画布右边留出这一条，搭子不压住稿面。窗口不够宽（让位后画布不足 `COMPANION_YIELD_MIN_CANVAS`）时
  * 不让位，搭子盖在上面；收起、轻浮窗形态没有让位。
  */
 const companionDockedWidth = ref(0);
 const windowWidth = ref(typeof window === "undefined" ? 1440 : window.innerWidth);
-const COMPANION_YIELD_MIN_CANVAS = 560;
+/** 让位之后画布至少这么宽（场景侧栏约 340 加稿面 560），不够时停靠的搭子盖在上面。 */
+const COMPANION_YIELD_MIN_CANVAS = 900;
 const companionYield = computed(() => (companionShown.value && windowWidth.value - companionDockedWidth.value >= COMPANION_YIELD_MIN_CANVAS ? companionDockedWidth.value : 0));
 const onWindowResize = (): void => {
     windowWidth.value = window.innerWidth;
 };
 onMounted(() => window.addEventListener("resize", onWindowResize));
+/** 窄于这个宽度时浮窗会盖住整页：没有自己展开过的搭子按收起呈现。 */
+const COMPANION_NARROW_WINDOW = 640;
+watch(() => windowWidth.value < COMPANION_NARROW_WINDOW, (narrow) => props.scenes?.actions.setCompanionNarrow(narrow), {immediate: true});
 onBeforeUnmount(() => window.removeEventListener("resize", onWindowResize));
 const writingReferenceState = computed(() => {
     if (workbenchMode.value !== "scene" || activeScene.value?.id !== WRITING_SCENE_ID) return null;
@@ -1438,6 +1445,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
             @update:position="(next: CompanionPosition) => scenes?.actions.setCompanionPosition(next)"
             @update:dockedWidth="(width: number) => (companionDockedWidth = width)"
+            @expand="scenes.actions.expandCompanion()"
         />
         <component :is="editorArea.host" v-if="editorArea !== null" :key="editorArea.id" :attach-tab-drag="attachEditorDrag" />
         <ContextMenu :open="moveMenu !== null" :x="moveMenu?.x ?? 0" :y="moveMenu?.y ?? 0" :items="moveMenuItems" @request-close="closeMoveMenu" />

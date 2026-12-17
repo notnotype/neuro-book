@@ -153,6 +153,14 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(await commands[TOGGLE_COMPANION_COMMAND].run({})).toEqual({ok: true, value: null});
         expect(scenes.state.companion.mode).toBe("dock");
 
+        // 窄窗口：没有自己展开过时按收起呈现，保存的形态不动；展开回到它，窗口变宽照旧。
+        scenes.actions.setCompanionNarrow(true);
+        expect(scenes.state.companion.mode).toBe("collapsed");
+        expect(await commands[TOGGLE_COMPANION_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(scenes.state.companion.mode).toBe("dock");
+        scenes.actions.setCompanionNarrow(false);
+        expect(scenes.state.companion.mode).toBe("dock");
+
         // 搭子不动布局文档：Agent 视图不会因为它浮起来。
         const doc = layout.actions.document();
         const hit = findTab(doc, viewKey(AGENT_CONVERSATION_VIEW_ID));

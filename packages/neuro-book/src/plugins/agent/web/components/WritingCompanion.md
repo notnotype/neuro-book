@@ -18,7 +18,7 @@
   - 右端按钮：停靠或浮动（`float` 时是“停靠到右侧”，`dock` 时是“浮动显示”）与“收起”，都是 `IconButton`，带 `title` 与 `aria-label`。
 - **正文**：`view` 位置的对话（`ConversationHost`，不带 `head` 之外的会话列表与“新建”），铺满头以下的高度，背景透明（透出外壳的毛玻璃）。对话自己画头，右列的“关闭”这里就是“收起”（它输入框里的 Esc 也一样）。盖层 `ContactCover` 盖在对话上，逻辑同 `MessagesHost`：点联系人到聊天出现之间（没有模型、正在打开、打不开）、联系人不能用、没有打开任何会话停在 bot 页时的“选一个 bot”（它的按钮把焦点交给头里的 bot 切换条，搭子里没有 bot 列表页）；盖着时下面的对话 `inert`。
 - **收起态**（`#collapsed` 插槽）：右下角一颗圆润的毛玻璃胶囊（`.nb-surface-glass-elevated`，自带 `--shadow-float`），里面是代表的 bot（选中的，没有时第一个）的头像和徽标：任何 bot 在等你处理是警示色“!”，否则是各 bot 未读之和；外圈一层缓慢的呼吸光晕（`--accent-main` 混透明）。这个插槽同时是未来 `nb-pet` 插件的挂载点：精灵接管这个角落时替换胶囊，不改外壳。
-- **空态**：没有联系人、也没有打开的会话，而且没有模型（`hasModel === false`）或联系人读不到时，正文是能操作的东西：“添加模型”按钮（`openModelSettings`）；联系人读不到写原因（`conversation.messages.contactsFailed`）与“重试”（`provider.reload`）。有模型又没有 bot 时对话照常画（可以直接新开会话）。收起态在没有联系人时不画胶囊。
+- **空态**：没有联系人、也没有打开的会话，而且没有模型（`hasModel === false`）或联系人读不到时，正文是能操作的东西：“添加服务商”按钮（`openModelSettings`）；联系人读不到写原因（`conversation.messages.contactsFailed`）与“重试”（`provider.reload`）。有模型又没有 bot 时对话照常画（可以直接新开会话）。收起态在没有联系人时不画胶囊。
 
 ## 交互
 

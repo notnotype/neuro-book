@@ -505,7 +505,7 @@
             "undock": "浮动显示",
             "collapse": "收起",
             "expand": "展开{{name}}",
-            "addModel": "添加模型"
+            "addModel": "添加服务商"
         },
         "messages": {
             "noModel": {

@@ -125,7 +125,19 @@ function defineSceneStore(bound: boolean) {
             companionLocal.value = next;
             void companionField.commit(() => next);
         }
-        const companion = computed(() => companionLocal.value);
+        /** 窗口窄到浮窗会盖住整页（由外壳告知）。 */
+        const companionNarrow = shallowRef(false);
+        /** 用户是在窄窗口里自己展开的搭子（宽窗口里展开的不算）。 */
+        const companionOpenedInNarrow = shallowRef(false);
+        // 窄窗口里没有自己展开过时按收起呈现：只改呈现，不写记录，宽窗口照旧。
+        const companion = computed<CompanionStateRecord>(() => (companionNarrow.value && !companionOpenedInNarrow.value
+            ? {...companionLocal.value, mode: "collapsed"}
+            : companionLocal.value));
+        function expandShownCompanion(): void {
+            companionOpenedInNarrow.value = companionNarrow.value;
+            const current = companionLocal.value;
+            if (current.mode === "collapsed") commitCompanion({...current, mode: current.restore});
+        }
 
         return {
             state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field, companion},
@@ -167,7 +179,9 @@ function defineSceneStore(bound: boolean) {
                 },
                 toggleReferenceOpen(): boolean {
                     const next = !ephemeral.value.referenceOpen;
-                    ephemeral.value = {...ephemeral.value, referenceOpen: next};
+                    // 打开参考时撤掉“藏起侧栏”的覆写，否则按下去什么也看不到。
+                    const sidebarHidden = next ? {} : ephemeral.value.sidebarHidden;
+                    ephemeral.value = {...ephemeral.value, referenceOpen: next, sidebarHidden};
                     return next;
                 },
                 setStageEditorOpen(open: boolean): void {
@@ -189,6 +203,7 @@ function defineSceneStore(bound: boolean) {
                 },
                 /** 搭子浮层换形态；换到展开形态时记作 `restore`，收起后回到它。 */
                 setCompanionMode(nextMode: CompanionStateRecord["mode"]): void {
+                    companionOpenedInNarrow.value = companionNarrow.value && nextMode !== "collapsed";
                     const current = companionLocal.value;
                     commitCompanion({...current, mode: nextMode, restore: nextMode === "collapsed" ? current.restore : nextMode});
                 },
@@ -198,15 +213,20 @@ function defineSceneStore(bound: boolean) {
                 },
                 /** 别处要看消息视图（`focus-session` 等）：收起着就回到收起前的形态，已展开不动。 */
                 expandCompanion(): void {
-                    const current = companionLocal.value;
-                    if (current.mode === "collapsed") commitCompanion({...current, mode: current.restore});
+                    expandShownCompanion();
+                },
+                setCompanionNarrow(narrow: boolean): void {
+                    companionNarrow.value = narrow;
                 },
                 /** 标题栏的入口：展开着就收起，收起着就回到收起前的形态。 */
                 toggleCompanion(): CompanionStateRecord["mode"] {
-                    const current = companionLocal.value;
-                    const nextMode = current.mode === "collapsed" ? current.restore : "collapsed";
-                    commitCompanion({...current, mode: nextMode, restore: nextMode === "collapsed" ? current.restore : nextMode});
-                    return nextMode;
+                    if (companion.value.mode === "collapsed") {
+                        expandShownCompanion();
+                    } else {
+                        companionOpenedInNarrow.value = false;
+                        commitCompanion({...companionLocal.value, mode: "collapsed"});
+                    }
+                    return companion.value.mode;
                 },
                 setAgentRailCollapsed(collapsed: boolean): void {
                     if (ephemeral.value.agentRailCollapsed === collapsed) return;

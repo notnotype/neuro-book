@@ -427,6 +427,8 @@ export const agentBrowserPlugin: PluginDefinition = {
              */
             type ComposerHandle = {insertIntoComposer(text: string): boolean};
             const composers = new Map<ConversationPosition, readonly ComposerHandle[]>();
+            /** 画着的写作搭子个数。搭子与消息视图都是 `view` 位置：搭子在场时停放着的消息视图不画对话，引用、草稿与弹框才只有一份。 */
+            const companionMounted = shallowRef(0);
             const composerAt = (position: ConversationPosition): ComposerHandle | undefined => composers.get(position)?.at(-1);
             let pendingReference: string | null = null;
             /** 插不进时（输入框只读、被盖住或藏着）告诉用户：资源管理器的右键只把命令的失败记进诊断。 */
@@ -880,6 +882,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                             const conversation = conversationProps(position, host, registry.value, services.value, renderers);
                             // 右栏是消息视图（聊天区加借给右轨的视图段）；编辑区页面照旧只有对话，会话列表在头的下拉里。
                             if (position === "page" || props.context === null) return focusable(position, h(ConversationHost, {...conversation, head, ref: handleRef}));
+                            if (companionMounted.value > 0 && !(props.context as ViewContext).visible.value) return focusable(position, h("div"));
                             return focusable(position, h(MessagesHost, {context: props.context as ViewContext, conversation, host, opener: messagesOpener(), list, providers: providers.value, openModelSettings, reveal: revealMessages, listRequest, report, notify: (message: string) => void notifications.notify({tone: "warning", message}), ref: handleRef}));
                         };
                     },
@@ -963,11 +966,15 @@ export const agentBrowserPlugin: PluginDefinition = {
                             position: {type: Object as PropType<CompanionPosition | null>, default: null},
                             topInset: {type: Number, default: 0},
                         },
-                        emits: ["update:mode", "update:position", "update:dockedWidth"],
+                        emits: ["expand", "update:mode", "update:position", "update:dockedWidth"],
                         setup(props, {emit}) {
                             const registry = positionRegistry(createAgentViewRegistry, baseContributions);
                             showPosition("view");
                             const handleRef = composerRef("view");
+                            companionMounted.value += 1;
+                            onBeforeUnmount(() => {
+                                companionMounted.value -= 1;
+                            });
                             return () => {
                                 const host = hostAt("view");
                                 return focusable("view", h(WritingCompanion, {
@@ -983,6 +990,7 @@ export const agentBrowserPlugin: PluginDefinition = {
                                     mode: props.mode,
                                     position: props.position,
                                     topInset: props.topInset,
+                                    onExpand: () => emit("expand"),
                                     "onUpdate:mode": (mode: CompanionMode) => emit("update:mode", mode),
                                     "onUpdate:position": (position: CompanionPosition) => emit("update:position", position),
                                     "onUpdate:dockedWidth": (width: number) => emit("update:dockedWidth", width),

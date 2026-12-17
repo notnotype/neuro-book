@@ -108,8 +108,8 @@
             "label": "工作台模式",
             "scene": "场景",
             "ide": "IDE",
-            "sceneTitle": "场景模式：按写作、设定、Agent 等任务聚焦视图",
-            "ideTitle": "IDE 模式：展开全部活动栏、面板与自由分屏能力",
+            "sceneTitle": "场景模式",
+            "ideTitle": "IDE 模式",
             "switchToIde": "切换到 IDE 全功能模式",
             "switchToScene": "切换回场景模式"
         }

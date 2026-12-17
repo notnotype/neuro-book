@@ -11,7 +11,7 @@
  * 搭子里的“揭示”就是确保展开：`reveal` 走 `OPEN_VIEW_COMMAND`，工作台在写作景里把它处理成展开搭子。对话组件不随收起卸载（保留输入框与
  * 滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。
  */
-import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue";
+import {computed, nextTick, onBeforeUnmount, ref, useId, watch} from "vue";
 import type {Component} from "vue";
 
 import {Button, FloatingShell, IconButton} from "@notnotype/nb-ui/components";
@@ -56,6 +56,8 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+    /** 点了胶囊：展开成哪种形态由宿主定（收起前的那种）。 */
+    (e: "expand"): void;
     (e: "update:mode", mode: CompanionMode): void;
     (e: "update:position", position: CompanionPosition): void;
     (e: "update:dockedWidth", width: number): void;
@@ -148,6 +150,8 @@ const focusComposer = (): void => {
  * 给；打开失败、没有模型时盖层留着、不再等，之后撤掉也不抢焦点。页面一加载就是展开的浮窗不算展开，不抢焦点。
  */
 let reveals = 0;
+/** 胶囊出现时的缩放入场：首次挂载（页面一加载就是收起的）不播，之后收起出现的才播。 */
+const popIn = ref(false);
 const focusWanted = ref(false);
 async function revealAndFocus(): Promise<void> {
     const seq = ++reveals;
@@ -165,7 +169,10 @@ watch([focusWanted, cover], ([wanted, covering]) => {
 });
 watch(expanded, (now, before) => {
     if (now && !before) focusWanted.value = true;
-    if (!now) focusWanted.value = false;
+    if (!now) {
+        focusWanted.value = false;
+        popIn.value = true;
+    }
 });
 
 function openContact(key: string): void {
@@ -210,13 +217,13 @@ watch(currentKey, () => void nextTick(scrollCurrentIntoView));
 const setMode = (mode: CompanionMode): void => emit("update:mode", mode);
 const tabsId = useId();
 const tabId = (key: string): string => `${tabsId}-${key}`;
-/** 胶囊出现时的缩放入场：首次挂载（页面一加载就是收起的）不播，之后收起出现的才播。 */
-const popIn = ref(false);
-onMounted(() => {
-    popIn.value = true;
-});
 /** 对话自己的头里的“关闭”在这里就是“收起”（它的 Esc 也一样）。 */
-const collapse = (): void => setMode("collapsed");
+const collapse = (): void => {
+    // 焦点在搭子里时，收起后它所在的面板置为 `inert`：交给胶囊，不落到 body。
+    const focused = document.activeElement?.closest("[data-floating-shell]") != null;
+    setMode("collapsed");
+    if (focused) void nextTick(() => document.querySelector<HTMLElement>("[data-companion-capsule]")?.focus());
+};
 /** 按标题不开列表：搭子里没有会话列表。 */
 const noTitleAction = (): void => undefined;
 onBeforeUnmount(() => void (focusWanted.value = false));
@@ -300,7 +307,7 @@ defineExpose({insertIntoComposer: (text: string): boolean => !empty.value && cov
             </template>
         </div>
 
-        <template #collapsed="{expand}">
+        <template #collapsed>
             <!-- 没有联系人时不画胶囊；外面这层保证插槽内容不为空（空内容会退回外壳的默认胶囊）。nb-pet 接管这个角落时替换这一层。 -->
             <div class="wc-capsule-slot">
                 <button
@@ -310,7 +317,7 @@ defineExpose({insertIntoComposer: (text: string): boolean => !empty.value && cov
                     :class="{'wc-capsule--pop': popIn}"
                     :aria-label="capsuleLabel"
                     data-companion-capsule
-                    @click="expand('float')"
+                    @click="emit('expand')"
                 >
                     <span class="wc-avatar wc-avatar--lg" aria-hidden="true">
                         <img v-if="avatarOf(represented) !== null" :src="avatarOf(represented)!" alt="" class="wc-avatar__img" draggable="false" @error="onAvatarError">

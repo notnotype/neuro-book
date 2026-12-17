@@ -85,6 +85,8 @@ function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: bool
     const opener = createContactOpener({host, providers: () => providers.value, activity: () => activity.value, hasModel: () => hasModel.value});
     const mode: Ref<Mode> = ref(options.mode ?? "float");
     const modes: string[] = [];
+    /** 收起前的形态（工作台记的）。 */
+    let restore: Mode = "float";
     const reveals: number[] = [];
     let modelSettings = 0;
     const Host = defineComponent({
@@ -108,8 +110,13 @@ function setup(options: {contacts?: OwnerContact[]; mode?: Mode; hasModel?: bool
                 topInset: 40,
                 // 同工作台：收到 `update:mode` 就改模式（v-model）。
                 "onUpdate:mode": (next: Mode) => {
+                    if (next !== "collapsed") restore = next;
                     modes.push(next);
                     mode.value = next;
+                },
+                // 同工作台：点胶囊回到收起前的形态。
+                onExpand: () => {
+                    mode.value = restore;
                 },
             });
         },
@@ -218,7 +225,7 @@ describe("写作搭子", () => {
         expect(badgeOf(chip("vega"))).toBe("!");
     });
 
-    it("停靠按钮在 float 与 dock 之间切换、收起按钮发 collapsed；对话自己头里的“关闭”也是收起；胶囊点一下展开成 float", async () => {
+    it("停靠按钮在 float 与 dock 之间切换、收起按钮发 collapsed；对话自己头里的“关闭”也是收起；胶囊点一下回到收起前的形态", async () => {
         const {modes, mode} = setup();
         await flushPromises();
         expect(dockButton().getAttribute("aria-label")).toBe("停靠到右侧");
@@ -246,7 +253,16 @@ describe("写作搭子", () => {
         (document.querySelector("[data-fake-close]") as HTMLButtonElement).click();
         await flushPromises();
         expect(mode.value).toBe("collapsed");
-        expect(modes).toEqual(["dock", "float", "collapsed", "float", "collapsed"]);
+        // 胶囊只发 `expand`，不替宿主定形态：停靠后收起，点胶囊回到停靠。
+        expect(modes).toEqual(["dock", "float", "collapsed", "collapsed"]);
+        capsule()!.click();
+        await flushPromises();
+        dockButton().click();
+        collapseButton().click();
+        await flushPromises();
+        capsule()!.click();
+        await flushPromises();
+        expect(mode.value).toBe("dock");
     });
 
     it("页面一加载就是展开的浮窗：不抢焦点；一开始就收起的：不画外壳的默认胶囊，只有自己的", async () => {
@@ -273,7 +289,7 @@ describe("写作搭子", () => {
         expect(document.querySelector("[data-floating-shell-expand]")).toBeNull();
     });
 
-    it("没有联系人又没有模型：正文是“添加模型”；联系人读不到：写原因与“重试”", async () => {
+    it("没有联系人又没有模型：正文是“添加服务商”；联系人读不到：写原因与“重试”", async () => {
         const noModel = setup({contacts: [], hasModel: false});
         await flushPromises();
         expect(document.querySelector("[data-companion-empty]")).not.toBeNull();

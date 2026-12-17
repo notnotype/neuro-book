@@ -11,7 +11,7 @@
 
 外壳根占满页面（父级给它确定的宽高），底色是主题的 `--shell-ground`（卡片主题里是窗体底；平铺的主题没有这个变量，用面板底色），字体 `--font-ui`。
 
-- 场景模式（`scenes`）：场景声明 `showStatusBar: false` 时（三个内置场景都是）不画 22px 状态栏，回到 IDE 模式自动恢复；声明 `focusEditor`（写作景）时编辑组收起面包屑与格式工具条（`EditorAreaContext.focus`），只留标签与稿面。浮动 Agent 的场景（`agentMode: "floating"`）里挂写作搭子：`companions` 给搭子来源、`companionHost` 给承载组件（`createCompanionHost`）；搭子固定定位在网格之外，形态（`float`、`dock`、`collapsed`）与位置存在场景 store；停靠形态经 `dockedWidth` 让主画布右侧让出同宽（窗口留给稿面不足 560px 时不让位，搭子盖在上面），让位用 `--motion-move` 与 `--ease-layout` 过渡，减弱动效时不过渡。
+- 场景模式（`scenes`）：场景声明 `showStatusBar: false` 时（三个内置场景都是）不画 22px 状态栏，回到 IDE 模式自动恢复；声明 `focusEditor`（写作景）时编辑组收起面包屑与格式工具条（`EditorAreaContext.focus`），只留标签与稿面。浮动 Agent 的场景（`agentMode: "floating"`）里挂写作搭子：`companions` 给搭子来源、`companionHost` 给承载组件（`createCompanionHost`）；搭子固定定位在网格之外，形态（`float`、`dock`、`collapsed`）与位置存在场景 store；停靠形态经 `dockedWidth` 让主画布右侧让出同宽（让位后画布不足 900px 时不让位，搭子盖在上面），让位用 `--motion-move` 与 `--ease-layout` 过渡，减弱动效时不过渡。窗口窄于 640px 时没有自己展开过的搭子按收起呈现（场景 store，只改呈现）；消息视图浮着时不画搭子；胶囊发 `expand`，回到收起前的形态。
 - 标题栏：固定 36px，在树之外（[`WorkbenchTitleBar`](WorkbenchTitleBar.md)）；接入 `scenes` 后支持“场景（默认）↔ IDE”双维切换与 `workbench.scenes` 目录驱动的场景条（写作、设定、Agent 及未来扩展场景）。切换维度与场景时只对同一棵布局文档做非破坏投影，不重建已打开的编辑器标签或对话实例。
 - 活动栏：[`WorkbenchToolStrip`](WorkbenchToolStrip.md)，上段一项一个侧栏里的视图容器（`regionEntries`；Spec 输出 22、41），底段是 `chrome` 给的全局项。
 - 右轨：同一个 [`WorkbenchToolStrip`](WorkbenchToolStrip.md)（`region="auxiliarybar"`），画在表面的 `rail` 插槽里（Spec 输出 50）。一项一个右栏里的视图容器，没有底段；入口的点击、右键与活动栏同一套（`selectRegionEntry`、`openContainerMenu`）。

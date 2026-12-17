@@ -128,7 +128,7 @@ const sceneOptions = computed<SegmentedControlOption[]>(() => inlineScenes.value
     value: scene.id,
     label: scene.title,
     iconClass: scene.icon,
-    title: scene.description ? `${scene.title} — ${scene.description}` : scene.title,
+    title: scene.title,
     testId: `scene-${scene.id}`,
 })));
 
@@ -1025,7 +1025,7 @@ onBeforeUnmount(() => {
 }
 
 .workbench-titlebar__scene-action--active {
-    color: var(--accent-text);
+    color: var(--text-main);
     background: color-mix(in srgb, var(--accent-main) 14%, transparent);
     font-weight: var(--weight-medium);
 }

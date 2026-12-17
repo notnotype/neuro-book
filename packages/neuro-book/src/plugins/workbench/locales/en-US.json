@@ -108,8 +108,8 @@
             "label": "Workbench mode",
             "scene": "Scene",
             "ide": "IDE",
-            "sceneTitle": "Scene mode: focused workspaces for Writing, Canon, and Agent",
-            "ideTitle": "IDE mode: full activity bar, panels, and freeform layout",
+            "sceneTitle": "Scene mode",
+            "ideTitle": "IDE mode",
             "switchToIde": "Switch to full IDE mode",
             "switchToScene": "Switch to Scene mode"
         }

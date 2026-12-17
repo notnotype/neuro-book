@@ -8,7 +8,7 @@
  * 用渲染函数而不是单文件组件：窗口的合同测试在 bun test 中导入真实的工作台插件，bun 不能加载 `.vue`。
  */
 
-import {defineComponent, h, markRaw, onErrorCaptured, onUnmounted, shallowRef} from "vue";
+import {defineComponent, h, markRaw, onErrorCaptured, onUnmounted, shallowRef, watch} from "vue";
 import type {Component, PropType, ShallowRef} from "vue";
 
 import type {ContributionHandle, ContributionReceiver} from "@notnotype/nb-runtime/plugins";
@@ -73,7 +73,7 @@ const HOST_PROPS = {
     position: {type: Object as PropType<CompanionPosition | null>, default: null},
     topInset: {type: Number, default: 0},
 } as const;
-const HOST_EMITS = ["update:mode", "update:position", "update:dockedWidth"];
+const HOST_EMITS = ["expand", "update:mode", "update:position", "update:dockedWidth"];
 
 /**
  * 搭子的承载组件：自己加载、自己接住渲染错误，出了错只是自己不显示。属性与事件原样转给贡献方的组件
@@ -91,6 +91,8 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
             onUnmounted(() => {
                 mounted = false;
             });
+            // 画不出来了就把停靠占的宽度还给画布。
+            watch(failed, () => emit("update:dockedWidth", 0));
             const provider = props.provider;
             provider.load().then(
                 (loaded) => {
@@ -114,6 +116,7 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),
                 "onUpdate:dockedWidth": (value: number) => emit("update:dockedWidth", value),
+                onExpand: () => emit("expand"),
             }));
         },
     });
@@ -132,6 +135,7 @@ export function createCompanionHost(source: CompanionSource, report: (message: s
                 "onUpdate:mode": (value: CompanionMode) => emit("update:mode", value),
                 "onUpdate:position": (value: CompanionPosition) => emit("update:position", value),
                 "onUpdate:dockedWidth": (value: number) => emit("update:dockedWidth", value),
+                onExpand: () => emit("expand"),
             });
         },
     });

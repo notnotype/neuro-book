@@ -21,11 +21,12 @@ afterEach(() => {
 const Buddy = defineComponent({
     name: "Buddy",
     props: {mode: {type: String, required: true}, position: {type: Object, default: null}, topInset: {type: Number, default: 0}},
-    emits: ["update:mode", "update:position", "update:dockedWidth"],
+    emits: ["expand", "update:mode", "update:position", "update:dockedWidth"],
     setup: (props, {emit}) => () => h("div", {"data-test-buddy": "", "data-mode": props.mode, "data-top-inset": String(props.topInset), "data-position": props.position === null ? "none" : JSON.stringify(props.position)}, [
         h("button", {"data-test-mode": "", onClick: () => emit("update:mode", "dock")}),
         h("button", {"data-test-position": "", onClick: () => emit("update:position", {x: 30, y: 40})}),
         h("button", {"data-test-docked": "", onClick: () => emit("update:dockedWidth", 400)}),
+        h("button", {"data-test-expand": "", onClick: () => emit("expand")}),
     ]),
 });
 
@@ -41,6 +42,7 @@ function host(provider: CompanionProvider | null, props: {mode?: CompanionMode; 
         "onUpdate:mode": (value: CompanionMode) => events.push(["mode", value]),
         "onUpdate:position": (value: CompanionPosition) => events.push(["position", value]),
         "onUpdate:dockedWidth": (value: number) => events.push(["docked", value]),
+        onExpand: () => events.push(["expand", null]),
     })}));
     mounted.push(wrapper);
     return {current, reports, events, wrapper};
@@ -49,7 +51,7 @@ function host(provider: CompanionProvider | null, props: {mode?: CompanionMode; 
 const ready = (id: string, component: Component): CompanionProvider => ({id, load: async () => component});
 
 describe("写作搭子承载组件", () => {
-    it("加载完才出现；形态、位置与标题栏高度原样交给搭子，搭子的三个事件原样转回", async () => {
+    it("加载完才出现；形态、位置与标题栏高度原样交给搭子，搭子的事件原样转回", async () => {
         const {wrapper, events} = host(ready("test.a.buddy", Buddy), {mode: "dock", position: {x: 10, y: 20}});
         expect(wrapper.find("[data-test-buddy]").exists()).toBe(false);
         await flushPromises();
@@ -58,7 +60,8 @@ describe("写作搭子承载组件", () => {
         await wrapper.get("[data-test-mode]").trigger("click");
         await wrapper.get("[data-test-position]").trigger("click");
         await wrapper.get("[data-test-docked]").trigger("click");
-        expect(events).toEqual([["mode", "dock"], ["position", {x: 30, y: 40}], ["docked", 400]]);
+        await wrapper.get("[data-test-expand]").trigger("click");
+        expect(events).toEqual([["mode", "dock"], ["position", {x: 30, y: 40}], ["docked", 400], ["expand", null]]);
     });
 
     it("没有搭子时什么也不画；搭子交付后出现、撤下后卸载", async () => {
@@ -86,8 +89,10 @@ describe("写作搭子承载组件", () => {
         const Broken = defineComponent({name: "Broken", render: () => {
             throw new Error("算不出来");
         }});
-        const {reports, wrapper} = host(ready("test.broken.buddy", Broken));
+        const {reports, wrapper, events} = host(ready("test.broken.buddy", Broken));
         await flushPromises();
+        // 停靠占的宽度还给画布。
+        expect(events).toContainEqual(["docked", 0]);
         expect(wrapper.find("[data-test-buddy]").exists()).toBe(false);
         expect(reports).toEqual(["搭子 test.broken.buddy 出错，已卸下：算不出来"]);
         expect(wrapper.exists()).toBe(true);
