@@ -1,0 +1,12 @@
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+等重任务槽：w00054:touch，占着的：neuro-book:vue-tsc-browser-test（pid 1764063）、w00054:merge-trial（pid 1771932）
+cosmos web 冷启动                       exit=0 wall=  53.9s cpu=  50.9s load=128.68
+无改动重跑                                exit=0 wall=   7.8s cpu=  12.4s load=109.94
+改所有源文件 mtime、内容不变后重跑                 exit=0 wall=   8.2s cpu=  12.8s load=99.84
