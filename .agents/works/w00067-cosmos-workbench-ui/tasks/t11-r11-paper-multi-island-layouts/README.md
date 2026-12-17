@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t11-r11-paper-multi-island-layouts
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
