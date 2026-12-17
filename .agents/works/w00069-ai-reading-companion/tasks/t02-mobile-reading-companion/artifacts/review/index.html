@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>移动端沉浸陪读阅读器 · 第 1 轮高保真活原型（390px 书籍美学）</title>
+<title>移动端沉浸陪读阅读器 · 第 2 轮精修（重做防剧透设定轻卡 + 陪读聊天美学）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -65,88 +65,82 @@
 <main class="max-w-[1360px] mx-auto px-5 py-7 space-y-8">
   <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
     <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">移动端沉浸陪读阅读器 · 390px 活原型</h1>
-      <p class="text-sm mt-1 opacity-70">延续 PC V4 书籍美学：默认零遮挡单手静读 · 中央轻点呼出玻璃顶底条 · 玉质微星光灵 · 三段式去框底部抽屉</p>
+      <h1 class="serif text-2xl font-semibold tracking-tight">移动端沉浸陪读 · 第 2 轮美学精修</h1>
+      <p class="text-sm mt-1 opacity-70">针对 v1 两处痛点重做：① 防剧透设定轻卡去横线、去大灰块按钮，改苹果图书查词注脚感；② 陪读聊天去重复横线与椭圆套娃，改轻语纸笺 + 左右对谈</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">设定卡横线 0</span>
       <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">左边框违规 0</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">中文斜体 0</span>
       <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">小于 44px 触控 0</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">水平溢出 0</span>
     </div>
   </header>
 
+  <!-- 1. 重点改造两处一眼看（亮/暗实景） -->
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold">两处重点精修实景（点图放大）</h2>
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/m2-canon-card-light.webp','重做后 · 亮色防剧透设定轻卡（零横线 + 紧凑尾行）')">
+        <img src="r2/shots/m2-canon-card-light.webp" alt="亮色设定轻卡" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">设定轻卡 · 昼（零横线）</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/m2-canon-card-dark.webp','重做后 · 暗色防剧透设定轻卡')">
+        <img src="r2/shots/m2-canon-card-dark.webp" alt="暗色设定轻卡" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">设定轻卡 · 夜</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/m2-chat-light.webp','重做后 · 亮色陪读聊天抽屉（轻语纸笺 + 左右对谈）')">
+        <img src="r2/shots/m2-chat-light.webp" alt="亮色陪读聊天" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">陪读聊天 · 昼</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r2/shots/m2-chat-dark.webp','重做后 · 暗色陪读聊天抽屉')">
+        <img src="r2/shots/m2-chat-dark.webp" alt="暗色陪读聊天" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">陪读聊天 · 夜</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- 2. v2 活原型直接上手 -->
   <section class="panel overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-      <span>可直接在真机框内点屏呼出顶底条、拖拽/点击右下光灵、展开半屏/全屏毛玻璃抽屉、点 4170 kHz 设定轻卡与解锁第二章</span>
-      <button class="btn-quiet" onclick="openFs('r1/mobile-reading-companion.html', '移动端沉浸陪读阅读器')" data-nbdev-skip>全屏试玩</button>
+      <span>直接点正文里的 4170 kHz / 林深 试新设定轻卡，点右下玉质光灵试新陪读聊天抽屉</span>
+      <button class="btn-quiet" onclick="openFs('r2/mobile-reading-companion-v2.html', '移动端沉浸陪读 v2')" data-nbdev-skip>全屏试玩</button>
     </div>
-    <div data-nbdev-embed="r1/mobile-reading-companion.html" data-height="780"></div>
+    <div data-nbdev-embed="r2/mobile-reading-companion-v2.html" data-height="780"></div>
   </section>
 
-  <section class="space-y-3">
-    <h2 class="text-base font-semibold">390×844 真机 6 态实景（点图放大）</h2>
-    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-light-immersive.webp','纯静读 + 右下玉质光灵微气泡')">
-        <img src="r1/shots/m-light-immersive.webp" alt="纯静读" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">纯静读 + 光灵</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-chrome-open.webp','中央轻点呼出玻璃顶底条')">
-        <img src="r1/shots/m-chrome-open.webp" alt="呼出顶底条" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">玻璃顶底轻条</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-sheet-companion.webp','半屏毛玻璃陪读抽屉')">
-        <img src="r1/shots/m-sheet-companion.webp" alt="陪读抽屉" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">半屏陪读抽屉</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-sheet-cast-and-canon.webp','点击 4170 kHz 防剧透设定轻卡')">
-        <img src="r1/shots/m-sheet-cast-and-canon.webp" alt="设定轻卡" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">防剧透设定轻卡</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-dark-sheet.webp','纸墨夜 · 深夜单手陪读')">
-        <img src="r1/shots/m-dark-sheet.webp" alt="纸墨夜陪读" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">纸墨夜陪读</figcaption>
-      </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-settings-and-ch2.webp','Aa 移动排版 + 第二章解锁')">
-        <img src="r1/shots/m-settings-and-ch2.webp" alt="排版与第二章" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">Aa 排版 + 第二章</figcaption>
-      </figure>
-    </div>
-  </section>
-
+  <!-- 3. 拍板 -->
   <section class="panel p-5 space-y-4">
-    <div id="q-mobile" data-nbdev-question="t02-mobile-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <div id="q-mobile-v2" data-nbdev-question="t02-mobile-v2-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
       <div class="mb-3">
-        <h2 class="text-base font-semibold">这套移动端沉浸陪读形态与美学手感定稿吗？</h2>
-        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：直接定稿，并入 w00069 编码排期</strong>（待 t05 合入后与 PC 阅读景一并交终端模式 Claude 落地）。</p>
+        <h2 class="text-base font-semibold">重做后的防剧透设定轻卡与陪读聊天抽屉满意吗？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：定稿收口 t02</strong>，后续与 PC 阅读景一并交 Opus 5.5 终端会话编码落地。</p>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button type="button" class="choice-card"
-          data-nbdev-option="approve-mobile-v1"
-          data-nbdev-label="定稿通过，排入 w00069 编码落地（推荐）"
+          data-nbdev-option="approve-mobile-v2"
+          data-nbdev-label="满意，定稿收口并排入编码（推荐）"
           data-nbdev-recommend
-          onclick="pick('t02-mobile-signoff','approve-mobile-v1')">
-          <div class="font-medium text-sm">定稿通过，排入编码落地（推荐）</div>
-          <div class="text-xs opacity-65 mt-1">锁定单手静读 + 玉质光灵 + 三段式毛玻璃底部抽屉与防剧透设定轻卡。</div>
+          onclick="pick('t02-mobile-v2-signoff','approve-mobile-v2')">
+          <div class="font-medium text-sm">满意，定稿收口（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">锁定 v2 设定轻卡与聊天抽屉视觉，后续随 PC 端一起落地。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="tweak-mobile"
-          data-nbdev-label="大方向可以，再微调一轮局部细节"
-          onclick="pick('t02-mobile-signoff','tweak-mobile')">
-          <div class="font-medium text-sm">再微调一轮局部细节</div>
-          <div class="text-xs opacity-65 mt-1">在下方写明手势、抽屉高度或光灵气泡的调整意见。</div>
+          data-nbdev-option="tweak-mobile-v2"
+          data-nbdev-label="还需继续微调（见下方说明）"
+          onclick="pick('t02-mobile-v2-signoff','tweak-mobile-v2')">
+          <div class="font-medium text-sm">还需继续微调</div>
+          <div class="text-xs opacity-65 mt-1">请在下方写明具体还要改哪一处。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="hold-mobile"
-          data-nbdev-label="暂缓移动端，先集中做 PC 端"
-          onclick="pick('t02-mobile-signoff','hold-mobile')">
-          <div class="font-medium text-sm">暂缓移动端，先做 PC 端</div>
-          <div class="text-xs opacity-65 mt-1">归档本原型待后续再启。</div>
+          data-nbdev-option="hold-mobile-v2"
+          data-nbdev-label="先归档延后排期"
+          onclick="pick('t02-mobile-v2-signoff','hold-mobile-v2')">
+          <div class="font-medium text-sm">先归档延后</div>
+          <div class="text-xs opacity-65 mt-1">留作后续参考。</div>
         </button>
       </div>
       <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
-        placeholder="补充对移动端手势或抽屉的细调要求（可选）…"
-        oninput="setNote('t02-mobile-signoff', this.value)" />
+        placeholder="补充细调意见（可选）…"
+        oninput="setNote('t02-mobile-v2-signoff', this.value)" />
     </div>
   </section>
 </main>
@@ -172,7 +166,7 @@ function zoomShot(src, cap) {
   document.getElementById('zoom-modal').classList.add('open');
 }
 function renderVal(val) {
-  document.querySelectorAll('#q-mobile .choice-card').forEach(btn => {
+  document.querySelectorAll('#q-mobile-v2 .choice-card').forEach(btn => {
     btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
   });
 }
@@ -196,7 +190,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
     if (window.nbdev.draft && window.nbdev.draft.onChange) {
       window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t02-mobile-signoff']);
+        if (state && state.answers) renderVal(state.answers['t02-mobile-v2-signoff']);
       });
     }
   }
