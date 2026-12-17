@@ -1,0 +1,110 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t08-r8-flagship-ui-styles",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "Cosmos R8 默认 UI 风格大选：静奢编辑部 / 极净冷白玻璃 / 深邃暗房",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "593140904476d204ef3c4416526183d3edc31794dd20cc3ee0ffbe5d03d48b27",
+    "files": [
+        "img/r8a-home.webp",
+        "img/r8a-sheet.webp",
+        "img/r8a-sidebar.webp",
+        "img/r8b-home.webp",
+        "img/r8b-sheet.webp",
+        "img/r8b-sidebar.webp",
+        "img/r8c-home.webp",
+        "img/r8c-sheet.webp",
+        "img/r8c-sidebar.webp",
+        "index.html",
+        "r8/r8a-kinfolk.html",
+        "r8/r8b-craft.html",
+        "r8/r8c-linear-dark.html"
+    ],
+    "questions": [
+        {
+            "id": "default-ui-style",
+            "type": "single",
+            "label": "选定 Cosmos 默认 UI 视觉风格：3 套现代高级首页实拍对比，哪套最符合你心目中的默认风貌？",
+            "options": [
+                {
+                    "value": "scheme-a-kinfolk",
+                    "label": "方案 A：静奢编辑部（Warm Linear × Kinfolk Paper）"
+                },
+                {
+                    "value": "scheme-b-craft",
+                    "label": "方案 B：极净瑞士几何（Apple × Arc × Craft 冰雾冷白）"
+                },
+                {
+                    "value": "scheme-c-linear-dark",
+                    "label": "方案 C：深邃暗房（Linear × Raycast 石墨暗色优先）"
+                },
+                {
+                    "value": "hybrid-mix",
+                    "label": "混搭组合（在备注说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sheet-reading-quality",
+            "type": "single",
+            "label": "深度精读大弹层与去生硬横线验收：TOC + 16px+ 大正文 + 代码块 + 零顶/底硬横线 + 底部悬浮胶囊条是否达标？",
+            "options": [
+                {
+                    "value": "approve-sheet",
+                    "label": "精致感与阅读信息量达标，随 Q1 选定风格直接定稿"
+                },
+                {
+                    "value": "tweak-sheet",
+                    "label": "还需微调局部细节（在备注说明）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve-sheet"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sidebar-and-phase2",
+            "type": "single",
+            "label": "nb-layout 停靠推挤侧栏与 Phase 2 交付指令：展开推挤手感与左中配色融合是否满意？",
+            "options": [
+                {
+                    "value": "approve-phase2",
+                    "label": "正式定稿，立即交 master Claude 复刻为 Phase 2 真实 Vue 3 页面（含 nb-layout 衔接优化）"
+                },
+                {
+                    "value": "hold-polish",
+                    "label": "暂缓编码，按上述备注再精修一轮"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve-phase2"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T05:49:51.795Z"
+}
