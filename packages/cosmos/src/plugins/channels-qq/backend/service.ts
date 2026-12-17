@@ -8,8 +8,9 @@
  * - 错误说明只写类别与码，不回显 LLBot 的响应正文。
  */
 
-import {createHmac, timingSafeEqual} from "node:crypto";
+import {createHash, createHmac, timingSafeEqual} from "node:crypto";
 
+import {isLoopbackHostname} from "cosmos/plugins/network/backend/egress";
 import type {CosmosNetworkService} from "cosmos/plugins/network/shared/contracts";
 import type {CosmosSecretsService} from "cosmos/plugins/secrets/shared/contracts";
 import type {CosmosSettingsService} from "cosmos/plugins/settings/shared/contracts";
@@ -79,6 +80,26 @@ const MAX_MESSAGE_TITLE = 40;
 
 function failureCode(kind: OneBotFailureKind, retcode: number | null): string {
     return kind === "api" && retcode !== null ? `api_${String(retcode)}` : kind;
+}
+
+/** 地址不合规的输入错误；调用方（引导接口）靠 `name` 区分“用户输入问题”与存储失败。 */
+function invalidConnection(message: string): Error {
+    const error = new Error(message);
+    error.name = "InvalidConnectionError";
+    return error;
+}
+
+function originOf(url: string): string | null {
+    try {
+        return new URL(url).origin;
+    } catch {
+        return null;
+    }
+}
+
+/** 定长摘要后再做恒定时间比较：长度不同也不会因提前返回泄漏令牌长度。 */
+function digestEquals(given: string, expected: string): boolean {
+    return timingSafeEqual(createHash("sha256").update(given).digest(), createHash("sha256").update(expected).digest());
 }
 
 function oneLine(text: string, max: number): string {
@@ -180,14 +201,19 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
     let tokenPresent = false;
 
     const setConnection: CosmosQqService["setConnection"] = async (input) => {
+        let originChanged = false;
         if (input.baseUrl !== undefined) {
             let parsed: URL;
             try {
                 parsed = new URL(input.baseUrl);
             } catch {
-                throw new Error("LLBot address must be an absolute http(s) URL.");
+                throw invalidConnection("LLBot address must be an absolute http(s) URL.");
             }
-            if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw new Error("LLBot address must be an absolute http(s) URL.");
+            if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw invalidConnection("LLBot address must be an absolute http(s) URL.");
+            // LLBot 只支持本机部署：令牌每次请求都以 Bearer 发出，且 `cosmos.network` 只对回环地址保证不走代理，
+            // 放开到任意主机就会把令牌明文交给别的机器或代理。
+            if (!isLoopbackHostname(parsed.hostname)) throw invalidConnection("LLBot address must be a loopback address.");
+            originChanged = parsed.origin !== originOf(getConnection().baseUrl);
             const result = await settings.set(QQ_SETTING_KEYS.baseUrl, parsed.origin);
             if (!result.ok) throw new Error("Could not save the LLBot address.");
         }
@@ -196,9 +222,11 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
             remember(input.token, "token_***");
             tokenPresent = true;
             selfId = null;
-        } else if (input.clearToken === true) {
+        } else if (input.clearToken === true || originChanged) {
+            // 换了 origin 而没给新令牌：旧令牌属于旧地址上的那个 LLBot，不能随请求带去新地址。
             await secrets.delete(LLBOT_TOKEN_SECRET_REF);
             tokenPresent = false;
+            selfId = null;
         }
         return getConnection();
     };
@@ -256,8 +284,7 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
         const row = selectGroup.get(id);
         if (row === null) return false;
         if (row.secret_ref !== null) {
-            const raw = await secrets.read(row.secret_ref);
-            if (raw !== null) sensitive.delete(raw);
+            // 脱敏表只增不减：同一个群号可能仍是某条推送规则的目标，删掉就会让它在之后入库的文字里明文出现。
             await secrets.delete(row.secret_ref);
         }
         db.query("UPDATE sources SET deleted_at = ?, enabled = 0, secret_ref = NULL, updated_at = ? WHERE id = ?").run(clock.now(), clock.now(), id);
@@ -364,10 +391,16 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
 
     // ---- 发送与推送规则 ----
 
+    /**
+     * 推送文字里有被监听群成员写的原文（告警摘录）：以字符串发送时 OneBot 实现会把其中的 `[CQ:...]` 当 CQ 码解析，
+     * 成员就能让推送带上 @全体成员、或让 LLBot 读本机文件当图片发出。消息段数组里的 text 段按字面发送，
+     * 不经 CQ 解析；`auto_escape` 只在部分实现里生效，所以不用它。
+     */
     const send = async (target: PushTarget, text: string): Promise<{ok: boolean; errorCode: string | null}> => {
+        const message = [{type: "text", data: {text}}];
         const result = target.kind === "group"
-            ? await client.call("send_group_msg", {group_id: toOneBotId(target.id), message: text})
-            : await client.call("send_private_msg", {user_id: toOneBotId(target.id), message: text});
+            ? await client.call("send_group_msg", {group_id: toOneBotId(target.id), message})
+            : await client.call("send_private_msg", {user_id: toOneBotId(target.id), message});
         return result.ok ? {ok: true, errorCode: null} : {ok: false, errorCode: failureCode(result.kind, result.retcode)};
     };
 
@@ -453,21 +486,27 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
         } else {
             db.query("UPDATE delivery_logs SET status = 'queued', error_code = NULL, error_message = NULL WHERE id = ?").run(logId);
         }
-        if (input.force !== true && rule.last_sent_at !== null && now - rule.last_sent_at < rule.cooldown_seconds * 1000) {
-            return settle("skipped", "cooldown");
+        // queued 之后的任何步骤抛错（密钥库不可读等）都要收尾成 failed：停在 queued 会让同一幂等键永远被当作“正在发送”。
+        try {
+            if (input.force !== true && rule.last_sent_at !== null && now - rule.last_sent_at < rule.cooldown_seconds * 1000) {
+                return settle("skipped", "cooldown");
+            }
+            const target = await readTarget(rule.target_secret_ref);
+            if (target === null) return settle("failed", "target_secret_missing");
+            const sent = await send(target, input.text);
+            if (!sent.ok) return settle("failed", sent.errorCode);
+            db.query("UPDATE delivery_rules SET last_sent_at = ?, updated_at = ? WHERE id = ?").run(clock.now(), clock.now(), rule.id);
+            return settle("sent", null);
+        } catch (error) {
+            deps.report("cosmos.qq.deliver-failed", "QQ delivery step threw", {error: error instanceof Error ? error.name : "unknown"});
+            return settle("failed", "deliver_error");
         }
-        const target = await readTarget(rule.target_secret_ref);
-        if (target === null) return settle("failed", "target_secret_missing");
-        const sent = await send(target, input.text);
-        if (!sent.ok) return settle("failed", sent.errorCode);
-        db.query("UPDATE delivery_rules SET last_sent_at = ?, updated_at = ? WHERE id = ?").run(clock.now(), clock.now(), rule.id);
-        return settle("sent", null);
     };
 
     const acceptEvent: CosmosQqService["acceptEvent"] = async (rawBody, headers) => {
         const token = await secrets.read(LLBOT_TOKEN_SECRET_REF);
         if (token !== null) {
-            const bearer = headers.authorization === `Bearer ${token}`;
+            const bearer = headers.authorization !== null && digestEquals(headers.authorization, `Bearer ${token}`);
             let signed = false;
             if (headers.signature?.startsWith("sha1=")) {
                 const expected = createHmac("sha1", token).update(rawBody).digest();

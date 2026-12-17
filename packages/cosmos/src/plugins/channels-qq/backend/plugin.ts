@@ -165,6 +165,8 @@ export const qqBackendPlugin: PluginDefinition = {
                 clock,
                 pollSeconds * 1000,
                 async () => {
+                    // 没有启用的监听群时拉取什么都不做；每次 tick 都落一条持久工作流运行，空转会把运行记录刷满。
+                    if (!service.listGroups().some((group) => group.enabled)) return;
                     await pollJob.run({tick: clock.now()});
                 },
                 (error) => diagnostics.record({

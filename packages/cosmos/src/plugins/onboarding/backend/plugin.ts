@@ -27,7 +27,7 @@ function createOnboardingRoutes(service: CosmosOnboardingService): Hono<{Binding
     app.post("/stage1", async (c) => {
         const body = await readBody(c, Stage1BodySchema);
         const result = await service.submitStage1(body);
-        if (!result.ok) throw apiError(result.code === "invalid_profile" ? 400 : 500, result.code, result.message);
+        if (!result.ok) throw apiError(result.code === "invalid_profile" || result.code === "invalid_connection" ? 400 : 500, result.code, result.message);
         return c.json(result.status);
     });
 

@@ -37,6 +37,21 @@ function isStored(value: unknown): value is StoredConnection {
     return typeof v.baseUrl === "string" && v.baseUrl.trim() !== "" && typeof v.modelId === "string" && v.modelId.trim() !== "";
 }
 
+function originOf(url: string): string | null {
+    try {
+        return new URL(url).origin;
+    } catch {
+        return null;
+    }
+}
+
+/** 地址不合规的输入错误；调用方靠 `name` 区分“用户输入问题”与存储失败。 */
+function invalidConnection(message: string): Error {
+    const error = new Error(message);
+    error.name = "InvalidConnectionError";
+    return error;
+}
+
 export interface SecretModelPort {
     readonly port: ModelPort;
     view(): Promise<AgentModelConnectionView>;
@@ -109,9 +124,19 @@ export function createSecretModelPort(deps: {
                 ...(connection.contextWindow === undefined ? {} : {contextWindow: connection.contextWindow}),
                 ...(connection.maxTokens === undefined ? {} : {maxTokens: connection.maxTokens}),
             };
+            let parsed: URL;
+            try {
+                parsed = new URL(next.baseUrl);
+            } catch {
+                throw invalidConnection("Model address must be an absolute http(s) URL.");
+            }
+            if (parsed.protocol !== "http:" && parsed.protocol !== "https:") throw invalidConnection("Model address must be an absolute http(s) URL.");
             // 先写密钥再写设置：设置一出现就代表“可调用”，此时密钥必须已经就位。
             if (connection.apiKey !== undefined && connection.apiKey !== "") {
                 await deps.secrets.put(AGENT_MODEL_SECRET_REF, connection.apiKey);
+            } else if (parsed.origin !== originOf(read()?.baseUrl ?? "")) {
+                // 地址换到别的 origin 而没给新密钥：旧密钥属于旧端点，每次请求都会把它作为 Bearer 发往新地址，所以只能清掉。
+                await deps.secrets.delete(AGENT_MODEL_SECRET_REF);
             }
             const result = await deps.settings.set(AGENT_MODEL_SETTING_KEY, next);
             if (!result.ok) throw new Error(`save model connection failed: ${result.detail}`);

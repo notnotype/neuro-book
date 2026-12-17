@@ -21,6 +21,12 @@ import type {BotMemoryFile, ResearchToolTrace} from "../shared/contracts";
 
 const PROVIDER = "cosmos.research-bot";
 const ITEM_TEXT_LIMIT = 4000;
+/** 单个记忆文件写入后的字符数上限：笔记只增不减时，读回整份会撑爆兜底模型口的上下文窗口。 */
+const MEMORY_FILE_LIMIT = 100_000;
+/** `read_memory` 一次最多交给模型的字符数；超出部分截断并告知总长，与 `read_item` 同口径。 */
+const MEMORY_READ_LIMIT = 16_000;
+/** 追加遇到并发写冲突时的总尝试次数（含第一次）。 */
+const APPEND_ATTEMPTS = 3;
 
 export interface ToolDeps {
     readonly storage: CosmosStorageService;
@@ -77,6 +83,17 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
          FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
     );
 
+    /**
+     * 按文件串行写入：同一份工具实例里的“读、拼、写”互相排队，否则并发追加都读到同一份旧内容、后写者覆盖先写者。
+     * 其他写者（词表维护）不经这条队列，只能靠写入时的基线哈希核对缩小窗口；`localFiles` 的核对与改名不是原子的，残留窗口接受。
+     */
+    const writeTails = new Map<string, Promise<unknown>>();
+    const serialized = <T>(file: string, task: () => Promise<T>): Promise<T> => {
+        const run = (writeTails.get(file) ?? Promise.resolve()).then(task, task);
+        writeTails.set(file, run.catch(() => undefined));
+        return run;
+    };
+
     const done = (sessionId: string, tool: string, summary: string, text: string): string => {
         deps.trace(sessionId, {tool, status: "ok", summary});
         return text;
@@ -90,6 +107,41 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
         declaration,
         create: () => ({execute}),
     });
+
+    const writeMemoryFile = async (file: BotMemoryFile, args: Readonly<Record<string, unknown>>, sessionId: string) => {
+        const content = String(args["content"] ?? "");
+        const expectedHash = typeof args["expectedHash"] === "string" ? args["expectedHash"] : undefined;
+        const append = args["mode"] === "append";
+        // 追加是“读、拼、写”三步：读到的哈希作为写入基线，核对到别的写者已改过文件就重读重试几次，
+        // 仍冲突才报给模型。
+        for (let attempt = 0; attempt < (append ? APPEND_ATTEMPTS : 1); attempt += 1) {
+            let next = content;
+            let baseline = expectedHash;
+            if (append) {
+                const existing = await deps.memory.read(file);
+                // 只有“文件不存在”才算空文件；读失败（超大、权限、I/O）若当空文件处理，追加会变成整体替换而丢掉原内容。
+                if (!existing.ok && existing.code !== "not-found") {
+                    return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, `读取现有内容失败（${existing.code}），未写入。`);
+                }
+                const base = existing.ok ? existing.value.content : "";
+                next = base === "" || base.endsWith("\n") ? `${base}${content}` : `${base}\n${content}`;
+                baseline = existing.ok ? existing.value.hash : undefined;
+                // 模型给了读到的哈希，说明它基于那一版内容决定追加；文件已变就让它重读，不替它重试。
+                if (attempt === 0 && expectedHash !== undefined && baseline !== expectedHash) {
+                    return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, "文件已被修改，请先重新读取再写入。");
+                }
+            }
+            if (next.length > MEMORY_FILE_LIMIT) {
+                return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, `写入后将超过 ${String(MEMORY_FILE_LIMIT)} 字符上限，请先精简后用 replace 整体重写。`);
+            }
+            const written = await deps.memory.write(file, next, {...(baseline === undefined ? {} : {expectedHash: baseline}), createParents: true});
+            if (written.ok) return done(sessionId, BOT_TOOL_IDS.writeMemory, file, `已写入 ${file}，hash=${written.value.hash}`);
+            if (written.code !== "conflict" || !append || attempt === APPEND_ATTEMPTS - 1) {
+                return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, written.code === "conflict" ? "文件已被修改，请先重新读取再写入。" : `写入失败（${written.code}）。`);
+            }
+        }
+        return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, "写入失败。");
+    };
 
     return [
         tool(
@@ -136,7 +188,11 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
                         ? done(context.sessionId, BOT_TOOL_IDS.readMemory, file, `${file} 还不存在。`)
                         : failed(context.sessionId, BOT_TOOL_IDS.readMemory, file, `读取失败（${result.code}）。`);
                 }
-                return done(context.sessionId, BOT_TOOL_IDS.readMemory, file, `hash=${result.value.hash}\n${deps.redact(result.value.content)}`);
+                const content = result.value.content;
+                const shown = content.length > MEMORY_READ_LIMIT
+                    ? `${content.slice(0, MEMORY_READ_LIMIT)}\n…（已截断：全文 ${String(content.length)} 字符，只显示前 ${String(MEMORY_READ_LIMIT)} 字符；整体替换会丢掉未显示的部分，需要补充请用 append）`
+                    : content;
+                return done(context.sessionId, BOT_TOOL_IDS.readMemory, file, `hash=${result.value.hash}\n${deps.redact(shown)}`);
             },
         ),
         tool(
@@ -144,19 +200,7 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
             async (args, context) => {
                 const file = args["file"];
                 if (!isMemoryFile(file)) return failed(context.sessionId, BOT_TOOL_IDS.writeMemory, String(file), "只能写入 PROFILE.md、vocab.md、notes.md。");
-                const content = String(args["content"] ?? "");
-                const expectedHash = typeof args["expectedHash"] === "string" ? args["expectedHash"] : undefined;
-                let next = content;
-                if (args["mode"] === "append") {
-                    const existing = await deps.memory.read(file);
-                    const base = existing.ok ? existing.value.content : "";
-                    next = base === "" || base.endsWith("\n") ? `${base}${content}` : `${base}\n${content}`;
-                }
-                const written = await deps.memory.write(file, next, {...(expectedHash === undefined ? {} : {expectedHash}), createParents: true});
-                if (!written.ok) {
-                    return failed(context.sessionId, BOT_TOOL_IDS.writeMemory, file, written.code === "conflict" ? "文件已被修改，请先重新读取再写入。" : `写入失败（${written.code}）。`);
-                }
-                return done(context.sessionId, BOT_TOOL_IDS.writeMemory, file, `已写入 ${file}，hash=${written.value.hash}`);
+                return serialized(file, () => writeMemoryFile(file, args, context.sessionId));
             },
         ),
     ];

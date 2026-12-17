@@ -47,7 +47,7 @@ export interface OnboardingStatus {
 
 export type Stage1Result =
     | {readonly ok: true; readonly status: OnboardingStatus}
-    | {readonly ok: false; readonly code: "invalid_profile" | "save_failed"; readonly message: string};
+    | {readonly ok: false; readonly code: "invalid_profile" | "invalid_connection" | "save_failed"; readonly message: string};
 
 export type Stage2Result =
     | {readonly ok: true; readonly log: Stage2Log}

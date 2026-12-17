@@ -16,12 +16,25 @@ export interface FakeLlbot {
     readonly url: string;
     readonly selfId: number;
     readonly calls: LlbotCall[];
-    /** 发出去的消息（`send_group_msg` / `send_private_msg`）。 */
-    readonly sent: Array<{readonly kind: "group" | "private"; readonly targetId: number; readonly text: string}>;
+    /**
+     * 发出去的消息（`send_group_msg` / `send_private_msg`）。`text` 是各 text 段文字（或字符串形态的整条消息）；
+     * `segmentTypes` 是收到的消息段类型，`null` 表示收到的是字符串形态——真实 OneBot 实现会把字符串里的
+     * `[CQ:...]` 当 CQ 码解析，所以断言推送是纯文本要看这里，不能只看 `text`。
+     */
+    readonly sent: Array<{readonly kind: "group" | "private"; readonly targetId: number; readonly text: string; readonly segmentTypes: readonly string[] | null}>;
     pushGroupMessage(groupId: number, message: Omit<OneBotMessage, "message_id"> & {message_id?: number}): number;
     /** 让某个动作固定失败：HTTP 状态码或 OneBot retcode。 */
     failAction(action: string, failure: {readonly httpStatus?: number; readonly retcode?: number} | null): void;
     stop(): void;
+}
+
+function describeMessage(message: unknown): {readonly text: string; readonly segmentTypes: readonly string[] | null} {
+    if (!Array.isArray(message)) return {text: String(message), segmentTypes: null};
+    const segments = message as ReadonlyArray<{type?: unknown; data?: {text?: unknown}}>;
+    return {
+        text: segments.map((segment) => (segment.type === "text" ? String(segment.data?.text ?? "") : "")).join(""),
+        segmentTypes: segments.map((segment) => String(segment.type)),
+    };
 }
 
 export function startFakeLlbot(options: {readonly token?: string; readonly groups?: readonly number[]; readonly selfId?: number} = {}): FakeLlbot {
@@ -61,10 +74,10 @@ export function startFakeLlbot(options: {readonly token?: string; readonly group
                     return ok({messages: all.slice(-count)});
                 }
                 case "send_group_msg":
-                    sent.push({kind: "group", targetId: Number(params["group_id"]), text: String(params["message"])});
+                    sent.push({kind: "group", targetId: Number(params["group_id"]), ...describeMessage(params["message"])});
                     return ok({message_id: nextMessageId++});
                 case "send_private_msg":
-                    sent.push({kind: "private", targetId: Number(params["user_id"]), text: String(params["message"])});
+                    sent.push({kind: "private", targetId: Number(params["user_id"]), ...describeMessage(params["message"])});
                     return ok({message_id: nextMessageId++});
                 default:
                     return Response.json({status: "failed", retcode: 1404, data: null});

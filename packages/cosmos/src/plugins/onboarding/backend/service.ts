@@ -23,6 +23,7 @@ import type {
     Stage1Input,
     Stage2Log,
     Stage2Options,
+    Stage2Result,
     StepStatus,
 } from "../shared/contracts";
 
@@ -114,6 +115,100 @@ export function createOnboardingService(deps: OnboardingDeps): CosmosOnboardingS
         };
     };
 
+    /** 第二阶段的实际装配；调用方经 `runStage2` 排队进入。 */
+    const assemble = async (options: Stage2Options): Promise<Stage2Result> => {
+        if (stored().stage1At === undefined) return {ok: false, code: "stage1_required", message: "Complete stage 1 before assembling."};
+        const startedAt = clock.now();
+        const {profile} = await readProfile();
+        const steps: OnboardingStep[] = [];
+        const summarize = (items: OnboardingStep["items"]): StepStatus => (items.length === 0 ? "skipped" : items.every((item) => item.status === "failed") ? "failed" : "ok");
+
+        // 1. 推荐订阅源（已存在的地址跳过，所以重跑不会重复添加）
+        const wanted = options.rssSources ?? (profile.sourceTypes.includes(SOURCE_LABEL["rss"]!) ? pickSources(profile.domains) : []);
+        const rssItems: OnboardingStep["items"][number][] = [];
+        const addedSourceIds: string[] = [];
+        for (const source of wanted) {
+            // 每个源添加前现查一次：本次装配里前面的源、或别处刚加的同地址订阅都要算进去。
+            if (rss.listSources().some((existing) => existing.url === source.url)) {
+                rssItems.push({label: source.name, status: "skipped", note: "already subscribed"});
+                continue;
+            }
+            try {
+                const added = await rss.addSource({name: source.name, url: source.url, ...(source.tags === undefined ? {} : {tags: source.tags})});
+                addedSourceIds.push(added.id);
+                rssItems.push({label: source.name, status: "ok", note: "subscribed"});
+            } catch (error) {
+                rssItems.push({label: source.name, status: "failed", note: error instanceof Error ? error.message : "add failed"});
+            }
+        }
+        steps.push({id: "rss_sources", title: "添加推荐订阅源", status: wanted.length === 0 ? "skipped" : summarize(rssItems), detail: wanted.length === 0 ? "No RSS preference selected." : `${String(addedSourceIds.length)} of ${String(wanted.length)} sources added.`, items: rssItems});
+
+        // 2. 默认看门狗规则（按名字去重）
+        const ruleItems: OnboardingStep["items"][number][] = [];
+        if (profile.sourceTypes.includes(SOURCE_LABEL["qq"]!)) {
+            const existing = new Set(watchdog.listRules().map((rule) => rule.name));
+            const defaults = [
+                {name: "被 @ 提醒", kind: "mention" as const, pattern: "", severity: "alert" as const},
+                ...profile.domains.map((domain) => ({name: `领域关注：${domain}`, kind: "keyword" as const, pattern: domain, severity: "watch" as const})),
+            ];
+            for (const rule of defaults) {
+                if (existing.has(rule.name)) {
+                    ruleItems.push({label: rule.name, status: "skipped", note: "already exists"});
+                    continue;
+                }
+                try {
+                    watchdog.addRule({...rule, cooldownSeconds: 600});
+                    ruleItems.push({label: rule.name, status: "ok", note: "created"});
+                } catch (error) {
+                    ruleItems.push({label: rule.name, status: "failed", note: error instanceof Error ? error.message : "create failed"});
+                }
+            }
+        }
+        steps.push({id: "watchdog_rules", title: "创建默认看门狗规则", status: summarize(ruleItems), detail: ruleItems.length === 0 ? "QQ groups were not selected." : `${String(ruleItems.filter((item) => item.status === "ok").length)} rules created.`, items: ruleItems});
+
+        // 3. 首个每日微应用：词汇（只在词表还没有内容时放起步词，不覆盖用户已有的）
+        const microItems: OnboardingStep["items"][number][] = [];
+        if (profile.microApps.includes("每日词汇")) {
+            const today = await digest.vocabToday(1);
+            if (today.total > 0) {
+                microItems.push({label: "每日词汇", status: "skipped", note: "vocab.md already has words"});
+            } else {
+                const added = await digest.addVocab(STARTER_WORDS);
+                microItems.push({label: "每日词汇", status: added.added > 0 ? "ok" : "failed", note: `${String(added.added)} starter words`});
+            }
+        }
+        steps.push({id: "daily_micro_app", title: "准备每日微应用", status: summarize(microItems), detail: microItems.length === 0 ? "No micro app selected." : "Daily vocab ready.", items: microItems});
+
+        // 4. 首次探测与试采集：只动这次新添加的订阅源，其余渠道按已配置情况各探一次
+        const trialItems: OnboardingStep["items"][number][] = [];
+        for (const sourceId of addedSourceIds) {
+            const view = rss.getSource(sourceId);
+            const label = view?.name ?? "RSS source";
+            const probe = await rss.probe({sourceId});
+            if (!probe.ok) {
+                trialItems.push({label, status: "failed", note: `probe ${probe.status}`});
+                continue;
+            }
+            const collected = await rss.collect(sourceId, "manual");
+            trialItems.push({label, status: collected.status === "failed" ? "failed" : "ok", note: `collect ${collected.status}`});
+        }
+        if (profile.sourceTypes.includes(SOURCE_LABEL["qq"]!) && qq.getConnection().hasToken) {
+            const probe = await qq.probe();
+            trialItems.push({label: "QQ 渠道", status: probe.ok ? "ok" : "failed", note: `probe ${probe.status}`});
+        }
+        if (watchdog.getEmailConfig().configured) {
+            const probe = await watchdog.probeEmail();
+            trialItems.push({label: "邮件通知", status: probe.ok ? "ok" : "failed", note: probe.ok ? "probe ok" : `probe ${probe.code ?? "failed"}`});
+        }
+        steps.push({id: "trial_probe", title: "首次探测与试采集", status: summarize(trialItems), detail: `${String(trialItems.filter((item) => item.status === "ok").length)} of ${String(trialItems.length)} checks passed.`, items: trialItems});
+
+        const log: Stage2Log = {startedAt, finishedAt: clock.now(), steps};
+        await saveStored({stage2At: log.finishedAt, stage2Log: log});
+        return {ok: true, log};
+    };
+
+    let stage2Tail: Promise<void> = Promise.resolve();
+
     return {
         status,
 
@@ -156,100 +251,18 @@ export function createOnboardingService(deps: OnboardingDeps): CosmosOnboardingS
                 if (!written.ok) return {ok: false, code: "save_failed", message: `Could not write ${PROFILE_PATH} (${written.code}).`};
                 await saveStored({stage1At: clock.now()});
             } catch (error) {
+                if (error instanceof Error && error.name === "InvalidConnectionError") return {ok: false, code: "invalid_connection", message: error.message};
                 return {ok: false, code: "save_failed", message: error instanceof Error ? error.message : "Could not save onboarding settings."};
             }
             return {ok: true, status: await status()};
         },
 
-        async runStage2(options: Stage2Options = {}) {
-            if (stored().stage1At === undefined) return {ok: false, code: "stage1_required", message: "Complete stage 1 before assembling."};
-            const startedAt = clock.now();
-            const {profile} = await readProfile();
-            const steps: OnboardingStep[] = [];
-            const summarize = (items: OnboardingStep["items"]): StepStatus => (items.length === 0 ? "skipped" : items.every((item) => item.status === "failed") ? "failed" : "ok");
-
-            // 1. 推荐订阅源（已存在的地址跳过，所以重跑不会重复添加）
-            const wanted = options.rssSources ?? (profile.sourceTypes.includes(SOURCE_LABEL["rss"]!) ? pickSources(profile.domains) : []);
-            const known = new Set(rss.listSources().map((source) => source.url));
-            const rssItems: OnboardingStep["items"][number][] = [];
-            const addedSourceIds: string[] = [];
-            for (const source of wanted) {
-                if (known.has(source.url)) {
-                    rssItems.push({label: source.name, status: "skipped", note: "already subscribed"});
-                    continue;
-                }
-                try {
-                    const added = await rss.addSource({name: source.name, url: source.url, ...(source.tags === undefined ? {} : {tags: source.tags})});
-                    addedSourceIds.push(added.id);
-                    rssItems.push({label: source.name, status: "ok", note: "subscribed"});
-                } catch (error) {
-                    rssItems.push({label: source.name, status: "failed", note: error instanceof Error ? error.message : "add failed"});
-                }
-            }
-            steps.push({id: "rss_sources", title: "添加推荐订阅源", status: wanted.length === 0 ? "skipped" : summarize(rssItems), detail: wanted.length === 0 ? "No RSS preference selected." : `${String(addedSourceIds.length)} of ${String(wanted.length)} sources added.`, items: rssItems});
-
-            // 2. 默认看门狗规则（按名字去重）
-            const ruleItems: OnboardingStep["items"][number][] = [];
-            if (profile.sourceTypes.includes(SOURCE_LABEL["qq"]!)) {
-                const existing = new Set(watchdog.listRules().map((rule) => rule.name));
-                const defaults = [
-                    {name: "被 @ 提醒", kind: "mention" as const, pattern: "", severity: "alert" as const},
-                    ...profile.domains.map((domain) => ({name: `领域关注：${domain}`, kind: "keyword" as const, pattern: domain, severity: "watch" as const})),
-                ];
-                for (const rule of defaults) {
-                    if (existing.has(rule.name)) {
-                        ruleItems.push({label: rule.name, status: "skipped", note: "already exists"});
-                        continue;
-                    }
-                    try {
-                        watchdog.addRule({...rule, cooldownSeconds: 600});
-                        ruleItems.push({label: rule.name, status: "ok", note: "created"});
-                    } catch (error) {
-                        ruleItems.push({label: rule.name, status: "failed", note: error instanceof Error ? error.message : "create failed"});
-                    }
-                }
-            }
-            steps.push({id: "watchdog_rules", title: "创建默认看门狗规则", status: summarize(ruleItems), detail: ruleItems.length === 0 ? "QQ groups were not selected." : `${String(ruleItems.filter((item) => item.status === "ok").length)} rules created.`, items: ruleItems});
-
-            // 3. 首个每日微应用：词汇（只在词表还没有内容时放起步词，不覆盖用户已有的）
-            const microItems: OnboardingStep["items"][number][] = [];
-            if (profile.microApps.includes("每日词汇")) {
-                const today = await digest.vocabToday(1);
-                if (today.total > 0) {
-                    microItems.push({label: "每日词汇", status: "skipped", note: "vocab.md already has words"});
-                } else {
-                    const added = await digest.addVocab(STARTER_WORDS);
-                    microItems.push({label: "每日词汇", status: added.added > 0 ? "ok" : "failed", note: `${String(added.added)} starter words`});
-                }
-            }
-            steps.push({id: "daily_micro_app", title: "准备每日微应用", status: summarize(microItems), detail: microItems.length === 0 ? "No micro app selected." : "Daily vocab ready.", items: microItems});
-
-            // 4. 首次探测与试采集：只动这次新添加的订阅源，其余渠道按已配置情况各探一次
-            const trialItems: OnboardingStep["items"][number][] = [];
-            for (const sourceId of addedSourceIds) {
-                const view = rss.getSource(sourceId);
-                const label = view?.name ?? "RSS source";
-                const probe = await rss.probe({sourceId});
-                if (!probe.ok) {
-                    trialItems.push({label, status: "failed", note: `probe ${probe.status}`});
-                    continue;
-                }
-                const collected = await rss.collect(sourceId, "manual");
-                trialItems.push({label, status: collected.status === "failed" ? "failed" : "ok", note: `collect ${collected.status}`});
-            }
-            if (profile.sourceTypes.includes(SOURCE_LABEL["qq"]!) && qq.getConnection().hasToken) {
-                const probe = await qq.probe();
-                trialItems.push({label: "QQ 渠道", status: probe.ok ? "ok" : "failed", note: `probe ${probe.status}`});
-            }
-            if (watchdog.getEmailConfig().configured) {
-                const probe = await watchdog.probeEmail();
-                trialItems.push({label: "邮件通知", status: probe.ok ? "ok" : "failed", note: probe.ok ? "probe ok" : `probe ${probe.code ?? "failed"}`});
-            }
-            steps.push({id: "trial_probe", title: "首次探测与试采集", status: summarize(trialItems), detail: `${String(trialItems.filter((item) => item.status === "ok").length)} of ${String(trialItems.length)} checks passed.`, items: trialItems});
-
-            const log: Stage2Log = {startedAt, finishedAt: clock.now(), steps};
-            await saveStored({stage2At: log.finishedAt, stage2Log: log});
-            return {ok: true, log};
+        runStage2(options: Stage2Options = {}) {
+            // 装配的每一步都是“先查已有、再添加”，只在串行时幂等：两次并发调用（双击、两个标签页）会在 await 处交错，
+            // 各自按旧快照重复添加订阅源。排队执行，后到的那次看到的就是前一次装好的结果。
+            const run = stage2Tail.then(() => assemble(options));
+            stage2Tail = run.then(() => undefined, () => undefined);
+            return run;
         },
     };
 }

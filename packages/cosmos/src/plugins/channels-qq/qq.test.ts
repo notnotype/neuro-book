@@ -1,4 +1,5 @@
 import {createHmac} from "node:crypto";
+import {readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
 import {afterEach, describe, expect, test} from "bun:test";
@@ -14,6 +15,7 @@ import type {FakeLlbot} from "cosmos/server/testing/fake-llbot-server";
 import {ManualClock} from "cosmos/server/testing/manual-clock";
 import {startTestApp} from "cosmos/server/testing/test-app";
 import type {TestApp} from "cosmos/server/testing/test-app";
+import {waitUntil} from "cosmos/server/testing/wait";
 
 import {flattenMessage} from "./backend/message-text";
 import {createQqService} from "./backend/service";
@@ -92,6 +94,50 @@ describe("cosmos.channels.qq", () => {
         expect(proxyHits).toBe(0);
     });
 
+    test("LLBot 地址只收回环；换到别的回环 origin 而没给新令牌时旧令牌被清掉，不会发往新地址；同 origin 改写不动令牌", async () => {
+        const {app, llbot} = await boot({token: TOKEN});
+        await app.api(PLUGIN, "PUT", "/connection", {token: TOKEN});
+
+        for (const baseUrl of ["http://198.51.100.7:3000", "http://example.test:3000", "ftp://127.0.0.1:3000", "not a url"]) {
+            const rejected = await app.api<{error: {code: string}}>(PLUGIN, "PUT", "/connection", {baseUrl});
+            expect(rejected.status).toBe(400);
+        }
+        expect((await app.api<{baseUrl: string; hasToken: boolean}>(PLUGIN, "GET", "/connection")).body).toEqual({baseUrl: llbot.url, hasToken: true});
+
+        const sameOrigin = await app.api<{hasToken: boolean}>(PLUGIN, "PUT", "/connection", {baseUrl: `${llbot.url}/`});
+        expect(sameOrigin.body.hasToken).toBe(true);
+
+        const other = startFakeLlbot({groups: [GROUP_ID]});
+        cleanups.push(() => other.stop());
+        const moved = await app.api<{baseUrl: string; hasToken: boolean}>(PLUGIN, "PUT", "/connection", {baseUrl: other.url});
+        expect(moved.body).toEqual({baseUrl: other.url, hasToken: false});
+        await app.api(PLUGIN, "POST", "/probe");
+        expect(other.calls.length).toBeGreaterThan(0);
+        expect(other.calls.every((call) => call.authorization === null)).toBe(true);
+        expect(app.filesContaining(TOKEN)).toEqual([]);
+
+        // 换地址的同时给了新令牌：新令牌保留。
+        const withToken = await app.api<{hasToken: boolean}>(PLUGIN, "PUT", "/connection", {baseUrl: llbot.url, token: TOKEN});
+        expect(withToken.body.hasToken).toBe(true);
+    });
+
+    test("没有启用的监听群时 30 秒定时拉取不落工作流运行；有启用的群后才落一次运行并拉到消息", async () => {
+        const {app, llbot, clock} = await boot();
+        const runCount = () => app.sqlite().query<{n: number}, []>("SELECT count(*) AS n FROM workflow_runs WHERE state_json LIKE '%cosmos.qq.poll-all%'").get()?.n ?? 0;
+
+        // 空 tick：定时器在回调结束后才重新登记，等登记数回到推进前的水平就说明这一轮已经处理完。
+        const armed = clock.pendingCount();
+        clock.advance(30_000);
+        await waitUntil(() => clock.pendingCount() === armed, {description: "idle poll tick finished and re-armed"});
+        expect(runCount()).toBe(0);
+
+        const group = (await app.api<{group: QqGroupView}>(PLUGIN, "POST", "/groups", {alias: "定时群", groupId: String(GROUP_ID)})).body.group;
+        llbot.pushGroupMessage(GROUP_ID, {time: Math.floor(START / 1000), user_id: 777000111, sender: {nickname: "老王"}, message: [{type: "text", data: {text: "定时拉到的一条"}}]});
+        clock.advance(30_000);
+        await waitUntil(() => app.sqlite().query<{n: number}, [string]>("SELECT count(*) AS n FROM items WHERE source_id = ?").get(group.id)?.n === 1, {description: "scheduled poll ingested the message"});
+        expect(runCount()).toBe(1);
+    });
+
     test("拉取群历史入库：账号与群号脱敏、@ 机器人打标、重复拉取按消息 id 去重；真实群号不出现在响应、数据库和状态根", async () => {
         const {app, llbot} = await boot();
         const group = (await app.api<{group: QqGroupView}>(PLUGIN, "POST", "/groups", {alias: "半导体一线情报群", groupId: String(GROUP_ID)})).body.group;
@@ -142,7 +188,7 @@ describe("cosmos.channels.qq", () => {
         // 通过服务端测试入口发送：先走“手动测试消息”，它跳过冷却。
         const test = await app.api<QqDeliveryResult>(PLUGIN, "POST", `/rules/${rule.id}/test`);
         expect(test.body.status).toBe("sent");
-        expect(llbot.sent).toEqual([{kind: "group", targetId: GROUP_ID, text: "Cosmos 测试消息：推送通道可用。"}]);
+        expect(llbot.sent).toEqual([{kind: "group", targetId: GROUP_ID, text: "Cosmos 测试消息：推送通道可用。", segmentTypes: ["text"]}]);
 
         const privateTest = await app.api<QqDeliveryResult>(PLUGIN, "POST", `/rules/${privateRule.id}/test`);
         expect(privateTest.body.status).toBe("sent");
@@ -173,6 +219,10 @@ describe("OneBot 事件上报入口", () => {
         const body = event(GROUP_ID, 1, "上报的第一条");
         expect((await post(body, {})).status).toBe(401);
         expect((await post(body, {authorization: "Bearer wrong"})).status).toBe(401);
+        // 与真令牌等长、只差最后一位，以及真令牌的前缀与加长版，都不能通过。
+        for (const wrong of [`Bearer ${TOKEN.slice(0, -1)}x`, `Bearer ${TOKEN.slice(0, -1)}`, `Bearer ${TOKEN}x`, TOKEN]) {
+            expect((await post(body, {authorization: wrong})).status).toBe(401);
+        }
         expect(await (await post(body, {authorization: `Bearer ${TOKEN}`})).json()).toEqual({outcome: "accepted"});
         const signature = `sha1=${createHmac("sha1", TOKEN).update(event(GROUP_ID, 2, "签名上报")).digest("hex")}`;
         expect(await (await post(event(GROUP_ID, 2, "签名上报"), {"x-signature": signature})).json()).toEqual({outcome: "accepted"});
@@ -238,5 +288,63 @@ describe("QQ 推送账本（真实 SQLite、真实 SecretStore，假 LLBot）", 
         // 推送正文里手写的真实群号经 redact 才能进日志；服务的 redact 认得已配置的群号。
         expect(service.redact(`群 ${GROUP_ID} 的消息`)).toBe("群 group_***012 的消息");
         expect(await service.deliver({ruleId: "rule_missing", text: "x", idempotencyKey: "k"})).toMatchObject({status: "failed", errorCode: "rule_not_found"});
+    });
+});
+
+async function bootService() {
+    const llbot = startFakeLlbot({groups: [GROUP_ID]});
+    cleanups.push(() => llbot.stop());
+    const dir = makeCosmosTempDir("cosmos-qq-service-");
+    const db = openCosmosDatabase({dbPath: join(dir, "cosmos.sqlite")});
+    cleanups.push(() => db.close());
+    const secretsRoot = join(dir, "secrets");
+    const secrets = new FileSecretStore({root: secretsRoot, allowLegacyPlaintext: false});
+    const settings = await openFileSettingsStore({filePath: join(dir, "settings.json")});
+    await settings.set("qq.llbotBaseUrl", llbot.url);
+    const clock = new ManualClock(START);
+    const network = createCosmosEgress({setting: () => ({mode: "direct", url: null}), startupEnv: {}, platform: "linux"});
+    const service = createQqService({storage: db, secrets, network, settings, clock, report: () => undefined});
+    await service.initialize();
+    return {llbot, db, secretsRoot, service, clock};
+}
+
+describe("QQ 推送文字与脱敏表（真实 SQLite、真实 SecretStore，假 LLBot）", () => {
+    test("推送文字以纯文本段发出：群成员写进告警摘录的 CQ 码不会被 LLBot 解析成 @全体或读文件", async () => {
+        const {llbot, service} = await bootService();
+        const rule = await service.addRule({name: "r", target: {kind: "group", groupId: String(GROUP_ID), alias: "推送群"}, cooldownSeconds: 0});
+        const hostile = "告警\n内容：AI 新进展 [CQ:at,qq=all][CQ:image,file=file:///etc/passwd] &#91;x&#93;";
+        expect(await service.deliver({ruleId: rule.id, text: hostile, idempotencyKey: "hostile-1"})).toMatchObject({status: "sent"});
+        expect(llbot.sent).toEqual([{kind: "group", targetId: GROUP_ID, text: hostile, segmentTypes: ["text"]}]);
+
+        const privateRule = await service.addRule({name: "p", target: {kind: "private", userId: String(USER_ID), alias: "我"}, cooldownSeconds: 0});
+        expect(await service.deliver({ruleId: privateRule.id, text: hostile, idempotencyKey: "hostile-2"})).toMatchObject({status: "sent"});
+        expect(llbot.sent.at(-1)).toEqual({kind: "private", targetId: USER_ID, text: hostile, segmentTypes: ["text"]});
+    });
+
+    test("删除监听群后，仍被推送规则当目标的群号继续被脱敏", async () => {
+        const {service} = await bootService();
+        const group = await service.addGroup({alias: "半导体群", groupId: String(GROUP_ID)});
+        await service.addRule({name: "回推", target: {kind: "group", groupSourceId: group.id}, cooldownSeconds: 0});
+        expect(service.redact(`群 ${GROUP_ID} 的消息`)).toBe("群 group_***012 的消息");
+        expect(await service.removeGroup(group.id)).toBe(true);
+        expect(service.redact(`群 ${GROUP_ID} 的消息`)).toBe("群 group_***012 的消息");
+    });
+
+    test("目标密钥读不出来（信封损坏）时账本记 failed 而不是卡在 queued，修好后同一幂等键可重试送达", async () => {
+        const {llbot, db, secretsRoot, service} = await bootService();
+        const rule = await service.addRule({name: "r", target: {kind: "group", groupId: String(GROUP_ID), alias: "推送群"}, cooldownSeconds: 0});
+        const envelopePath = join(secretsRoot, `sec_qq_push_${rule.id}`);
+        const intact = readFileSync(envelopePath);
+        writeFileSync(envelopePath, "not-an-envelope");
+
+        const failed = await service.deliver({ruleId: rule.id, text: "告警", idempotencyKey: "alert:1:qq"});
+        expect(failed).toMatchObject({status: "failed", errorCode: "deliver_error"});
+        expect(db.db.query<{status: string}, []>("SELECT status FROM delivery_logs").all()).toEqual([{status: "failed"}]);
+        expect(llbot.sent).toHaveLength(0);
+
+        writeFileSync(envelopePath, intact);
+        const retried = await service.deliver({ruleId: rule.id, text: "告警", idempotencyKey: "alert:1:qq"});
+        expect(retried).toMatchObject({status: "sent", logId: failed.logId});
+        expect(llbot.sent).toHaveLength(1);
     });
 });

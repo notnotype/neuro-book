@@ -121,6 +121,57 @@ describe("cosmos.onboarding", () => {
         expect((await app.api<{rules: WatchdogRuleView[]}>("cosmos.watchdog", "GET", "/rules")).body.rules).toHaveLength(3);
     });
 
+    test("并发提交第二阶段（双击、两个标签页）：订阅源、规则与起步词都只装一次，两次响应都是完整日志", async () => {
+        const {app, feeds, stage1} = await boot();
+        await app.api(PLUGIN, "POST", "/stage1", stage1);
+        const sources = ["a", "b", "c", "d"].map((name) => {
+            feeds.set(`/${name}.xml`, {body: rssXml([{guid: `${name}1`, title: `文章 ${name}`, description: "正文"}], `源 ${name}`), contentType: "application/rss+xml"});
+            return {name: `源 ${name}`, url: `${feeds.url}/${name}.xml`};
+        });
+
+        const [first, second] = await Promise.all([
+            app.api<Stage2Log>(PLUGIN, "POST", "/stage2", {rssSources: sources}),
+            app.api<Stage2Log>(PLUGIN, "POST", "/stage2", {rssSources: sources}),
+        ]);
+        expect([first.status, second.status]).toEqual([200, 200]);
+        const listed = (await app.api<{sources: RssSourceView[]}>("cosmos.collectors.rss", "GET", "/sources")).body.sources;
+        expect(listed.map((source) => source.name).sort()).toEqual(["源 a", "源 b", "源 c", "源 d"]);
+        expect((await app.api<{rules: WatchdogRuleView[]}>("cosmos.watchdog", "GET", "/rules")).body.rules).toHaveLength(3);
+        // 排在后面的那次看到的是前一次装好的结果：所有源都是已订阅。
+        const statuses = [first, second].map((reply) => reply.body.steps.find((step) => step.id === "rss_sources")!.items.map((item) => item.status));
+        expect(statuses.map((list) => list.filter((status) => status === "ok").length).sort()).toEqual([0, 4]);
+        // 起步词只放一次：先到的那次放入，后到的那次看到词表已有内容。
+        const vocab = [first, second].map((reply) => reply.body.steps.find((step) => step.id === "daily_micro_app")!.items[0]!.status);
+        expect(vocab.sort()).toEqual(["ok", "skipped"]);
+        expect((await app.api<VocabTodayView>("cosmos.digest", "GET", "/vocab/today")).body).toMatchObject({total: 5});
+    });
+
+    test("地址校验与凭据随地址走：非回环 LLBot、非 http(s) 模型地址被拒；换到别的 origin 而没给新密钥时旧模型密钥被清掉，同 origin 改写不动", async () => {
+        const {app, llm, llbot, stage1} = await boot();
+        const rejectedQq = await app.api<{error: {code: string}}>(PLUGIN, "POST", "/stage1", {...stage1, qq: {baseUrl: "http://198.51.100.7:3000"}});
+        expect(rejectedQq.status).toBe(400);
+        expect(rejectedQq.body.error.code).toBe("invalid_connection");
+        const rejectedModel = await app.api<{error: {code: string}}>(PLUGIN, "POST", "/stage1", {...stage1, model: {baseUrl: "file:///etc/passwd", modelId: "m"}});
+        expect(rejectedModel.status).toBe(400);
+        expect(rejectedModel.body.error.code).toBe("invalid_connection");
+        const rejectedRelative = await app.api(PLUGIN, "POST", "/stage1", {...stage1, model: {baseUrl: "/v1", modelId: "m"}});
+        expect(rejectedRelative.status).toBe(400);
+
+        expect((await app.api<OnboardingStatus>(PLUGIN, "POST", "/stage1", stage1)).body.credentials.model).toMatchObject({hasKey: true});
+        const sameOrigin = await app.api<OnboardingStatus>(PLUGIN, "POST", "/stage1", {...stage1, model: {baseUrl: `${llm.baseUrl}/v2`, modelId: "renamed"}, qq: {baseUrl: llbot.url}});
+        expect(sameOrigin.body.credentials).toMatchObject({model: {hasKey: true, modelId: "renamed"}, qq: {hasToken: true}});
+
+        const other = startFakeLlm();
+        cleanups.push(() => other.stop());
+        const moved = await app.api<OnboardingStatus>(PLUGIN, "POST", "/stage1", {...stage1, model: {baseUrl: other.baseUrl, modelId: "elsewhere"}, qq: {baseUrl: llbot.url}});
+        expect(moved.body.credentials.model).toMatchObject({configured: true, hasKey: false, modelId: "elsewhere"});
+        expect(app.filesContaining(MODEL_KEY)).toEqual([]);
+        // 旧密钥没有被带去新地址：研究机器人无密钥可用，新端点一个请求都没收到。
+        const reply = await app.api("cosmos.research-bot", "POST", "/chat", {message: "你好"});
+        expect(reply.status).not.toBe(200);
+        expect(other.requests).toHaveLength(0);
+    });
+
     test("引导里保存的模型密钥真的被研究机器人用上：请求带 Bearer 密钥，上下文与响应里没有密钥", async () => {
         const {app, llm, stage1} = await boot();
         await app.api(PLUGIN, "POST", "/stage1", stage1);

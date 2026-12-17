@@ -1,6 +1,12 @@
 import {afterEach, describe, expect, test} from "bun:test";
-import {existsSync, readdirSync, readFileSync} from "node:fs";
+import {existsSync, readdirSync, readFileSync, statSync, truncateSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
+
+import type {ToolContext, ToolResult} from "@notnotype/nb-harness/kernel/contracts";
+
+import {createCosmosMemoryService} from "cosmos/plugins/agent/backend/memory";
+import {openCosmosDatabase} from "cosmos/plugins/storage/backend/database";
+import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
 
 import {startFakeFeedServer} from "cosmos/server/testing/fake-feed-server";
 import {startFakeLlm} from "cosmos/server/testing/fake-llm-server";
@@ -9,6 +15,8 @@ import {ManualClock} from "cosmos/server/testing/manual-clock";
 import {seedRssSource} from "cosmos/server/testing/seed";
 import {startTestApp} from "cosmos/server/testing/test-app";
 
+import {createResearchBotTools} from "./backend/tools";
+import {BOT_TOOL_IDS} from "./shared/contracts";
 import type {ResearchChatResult} from "./shared/contracts";
 
 const PLUGIN = "cosmos.research-bot";
@@ -100,5 +108,73 @@ describe("cosmos.research-bot", () => {
         expect(noModel.body.error.code).toBe("model_unavailable");
         expect((await app.api<{error: {code: string}}>(PLUGIN, "POST", "/chat", {message: "你好", sessionId: "nope"})).status).toBe(404);
         expect((await app.api(PLUGIN, "POST", "/chat", {message: ""})).status).toBe(400);
+    });
+});
+
+describe("研究机器人记忆工具（真实记忆目录）", () => {
+    async function memoryTools() {
+        const dir = makeCosmosTempDir("cosmos-bot-memory-");
+        const db = openCosmosDatabase({dbPath: join(dir, "cosmos.sqlite")});
+        cleanups.push(() => db.close());
+        const memory = await createCosmosMemoryService(dir);
+        const context: ToolContext = {signal: new AbortController().signal, callId: "c", invocation: "i", sessionId: "s", initial: undefined, read: () => undefined, leafMoves: 0};
+        const providers = createResearchBotTools({storage: db, memory, redact: (text) => text, trace: () => undefined});
+        const call = async (id: string, args: Record<string, unknown>): Promise<ToolResult> => {
+            const provider = providers.find((entry) => entry.declaration.id === id)!;
+            const result = await (await provider.create()).execute(args, context);
+            return typeof result === "string" ? {text: result} : result;
+        };
+        const write = (args: Record<string, unknown>) => call(BOT_TOOL_IDS.writeMemory, args);
+        const read = (file: string) => call(BOT_TOOL_IDS.readMemory, {file});
+        const onDisk = (file: string) => readFileSync(join(dir, "memory", file), "utf8");
+        return {dir, write, read, onDisk};
+    }
+
+    test("追加保留原内容并补换行；带过期哈希的追加被拒绝；读不出现有内容时拒绝而不是整体替换", async () => {
+        const {dir, write, read, onDisk} = await memoryTools();
+        expect((await write({file: "notes.md", content: "第一条", mode: "append"})).status ?? "ok").toBe("ok");
+        expect((await write({file: "notes.md", content: "第二条\n", mode: "append"})).status ?? "ok").toBe("ok");
+        expect(onDisk("notes.md")).toBe("第一条\n第二条\n");
+
+        const stale = await write({file: "notes.md", content: "基于旧版", mode: "append", expectedHash: "stale"});
+        expect(stale.status).toBe("error");
+        expect(onDisk("notes.md")).toBe("第一条\n第二条\n");
+        const hash = /hash=(\S+)/u.exec((await read("notes.md")).text)![1]!;
+        expect((await write({file: "notes.md", content: "第三条\n", mode: "append", expectedHash: hash})).status ?? "ok").toBe("ok");
+
+        // 超过读取上限（32MB）的文件读不出来：追加必须报错，原文件一字节不动，而不是被这次追加的内容替换。
+        const huge = join(dir, "memory", "vocab.md");
+        writeFileSync(huge, "");
+        truncateSync(huge, 33 * 1024 * 1024);
+        const refused = await write({file: "vocab.md", content: "新词", mode: "append"});
+        expect(refused.status).toBe("error");
+        expect(statSync(huge).size).toBe(33 * 1024 * 1024);
+    });
+
+    test("多个会话同时追加同一个文件：报告成功的追加都真的落了盘，不会被后写者覆盖", async () => {
+        const {write, onDisk} = await memoryTools();
+        const lines = Array.from({length: 8}, (_, index) => `并发追加 ${String(index)}`);
+        const results = await Promise.all(lines.map((line) => write({file: "notes.md", content: `${line}\n`, mode: "append"})));
+        const succeeded = lines.filter((_, index) => (results[index]!.status ?? "ok") === "ok");
+        expect(succeeded.length).toBeGreaterThan(0);
+        const saved = onDisk("notes.md").split("\n");
+        for (const line of succeeded) expect(saved).toContain(line);
+        // 失败的是明确的冲突提示，让模型重读后再写。
+        for (const result of results.filter((entry) => entry.status === "error")) expect(result.text).toContain("重新读取");
+    });
+
+    test("记忆文件写入后的总量有上限；read_memory 超长时截断并告知全文长度", async () => {
+        const {write, read, onDisk} = await memoryTools();
+        const chunk = `${"x".repeat(19_999)}\n`;
+        for (let index = 0; index < 5; index += 1) expect((await write({file: "notes.md", content: chunk, mode: "append"})).status ?? "ok").toBe("ok");
+        const before = onDisk("notes.md");
+        const over = await write({file: "notes.md", content: chunk, mode: "append"});
+        expect(over.status).toBe("error");
+        expect(over.text).toContain("上限");
+        expect(onDisk("notes.md")).toBe(before);
+
+        const shown = await read("notes.md");
+        expect(shown.text.length).toBeLessThan(17_000);
+        expect(shown.text).toContain(`全文 ${String(before.length)} 字符`);
     });
 });
