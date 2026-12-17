@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t07-r11b-paper-islands-ui
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
