@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>入口引导与模板开书台 · R1 双方案活原型评审</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #ece8df);
+    color: var(--text-main, #2b2620);
+    font-family: var(--font-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: var(--font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif); }
+  .panel {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 14px;
+  }
+  .choice-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1.5px solid var(--divider, rgba(43,38,32,0.12));
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .choice-card:hover { border-color: color-mix(in srgb, var(--accent-main, #076ce1) 50%, transparent); }
+  .choice-card[data-selected="true"] {
+    border-color: var(--accent-main, #076ce1);
+    background: color-mix(in srgb, var(--accent-main, #076ce1) 6%, var(--bg-panel, #fffcf5));
+  }
+  .btn-quiet {
+    border: 1px solid var(--divider, rgba(43,38,32,0.14));
+    background: var(--bg-panel, #fffcf5);
+    color: var(--text-main, #2b2620);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn-quiet:hover { border-color: color-mix(in srgb, var(--accent-main, #076ce1) 45%, transparent); }
+  .tab-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-main, #2b2620);
+    opacity: .68;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .tab-btn[data-active="true"] {
+    opacity: 1;
+    background: var(--bg-panel, #fffcf5);
+    border-color: var(--divider, rgba(43,38,32,0.14));
+  }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1440px] mx-auto px-5 py-7 space-y-7">
+  <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+    <div>
+      <h1 class="serif text-2xl font-semibold tracking-tight">入口引导与模板开书台 · R1 双方案活原型</h1>
+      <p class="text-sm mt-1 opacity-70">全闭环可交互：5 步首次引导（外观 · 可选登录 · 模式与 AI 3 档 · API 与 MCP 预留）→ 书架空态 → 3 步插件化模板开书台（含《星瑕》一键体验）</p>
+    </div>
+    <div class="flex items-center gap-1.5 p-1 rounded-xl border border-[var(--divider,rgba(0,0,0,0.1))]">
+      <button type="button" class="tab-btn" id="tab-a" data-active="true" onclick="switchPane('a')" data-nbdev-skip>方案 A · 宣纸书斋</button>
+      <button type="button" class="tab-btn" id="tab-b" data-active="false" onclick="switchPane('b')" data-nbdev-skip>方案 B · 静谧玻璃</button>
+      <button type="button" class="tab-btn" id="tab-both" data-active="false" onclick="switchPane('both')" data-nbdev-skip>双开纵览</button>
+    </div>
+  </header>
+
+  <!-- 方案 A -->
+  <section id="pane-a" class="panel overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-sm">方案 A · 宣纸书斋（器物仪式感）</span>
+        <span class="opacity-65">暖宣纸 / 深焙书房 · 实体精装书封 3D 实时排版 · 纸质开箱清单</span>
+      </div>
+      <button class="btn-quiet" onclick="openFs('r1/ob-r1-a-atelier.html', '方案 A · 宣纸书斋')" data-nbdev-skip>全屏试玩</button>
+    </div>
+    <div data-nbdev-embed="r1/ob-r1-a-atelier.html" data-height="800"></div>
+  </section>
+
+  <!-- 方案 B -->
+  <section id="pane-b" class="panel overflow-hidden" style="display:none">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+      <div class="flex items-center gap-2">
+        <span class="font-semibold text-sm">方案 B · 静谧玻璃（现代创作室）</span>
+        <span class="opacity-65">Apple Books × Craft 光学毛玻璃 · 左侧常驻动态书封舞台 · 右侧极简分镜步</span>
+      </div>
+      <button class="btn-quiet" onclick="openFs('r1/ob-r1-b-studio.html', '方案 B · 静谧玻璃')" data-nbdev-skip>全屏试玩</button>
+    </div>
+    <div data-nbdev-embed="r1/ob-r1-b-studio.html" data-height="800"></div>
+  </section>
+
+  <!-- 评审拍板 -->
+  <section class="panel p-5 space-y-6">
+    <div id="q-direction" data-nbdev-question="ob-r1-direction" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">1. 视觉美学与开书台结构选哪一路？</h2>
+        <p class="text-xs opacity-70 mt-0.5">两者均覆盖完整 5 步首次引导与 3 步插件化模板开书台，选定主基调后即可定稿或做 1 轮融合精修。</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <button type="button" class="choice-card"
+          data-nbdev-option="scheme-a"
+          data-nbdev-label="选方案 A：宣纸书斋·器物仪式感"
+          onclick="pick('ob-r1-direction','scheme-a')">
+          <div class="font-medium text-sm">方案 A · 宣纸书斋</div>
+          <div class="text-xs opacity-65 mt-1">书房暖纸质感更强，开箱清单与实体书封更有文学仪式感。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="scheme-b"
+          data-nbdev-label="选方案 B：静谧玻璃·现代创作室"
+          onclick="pick('ob-r1-direction','scheme-b')">
+          <div class="font-medium text-sm">方案 B · 静谧玻璃</div>
+          <div class="text-xs opacity-65 mt-1">毛玻璃现代感与左舞台右步骤分栏更轻快紧凑，对齐工作台新底座。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="hybrid"
+          data-nbdev-label="融合两案优点做一轮定稿（见备注）"
+          data-nbdev-recommend
+          onclick="pick('ob-r1-direction','hybrid')">
+          <div class="font-medium text-sm">融合两案优点（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">例如：取 B 的分镜舞台结构 + A 的纸墨书封细节，在下方写明取舍。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="redo"
+          data-nbdev-label="方向需大改（见备注）"
+          onclick="pick('ob-r1-direction','redo')">
+          <div class="font-medium text-sm">方向大改</div>
+          <div class="text-xs opacity-65 mt-1">在备注写下希望重做的方向。</div>
+        </button>
+      </div>
+      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
+        placeholder="补充视觉取舍、喜欢/不喜欢的具体细节（可选）…"
+        oninput="setNote('ob-r1-direction', this.value)" />
+    </div>
+
+    <div id="q-flow" data-nbdev-question="ob-r1-flow" data-nbdev-type="single" data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">2. 引导步骤与模板开书闭环的节奏如何？</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <button type="button" class="choice-card"
+          data-nbdev-option="flow-ok"
+          data-nbdev-label="节奏顺手，信息量刚好"
+          data-nbdev-recommend
+          onclick="pick('ob-r1-flow','flow-ok')">
+          <div class="font-medium text-sm">节奏顺手，信息量刚好</div>
+          <div class="text-xs opacity-65 mt-1">5 步应用首次引导 + 3 步模板开书台（含一键体验《星瑕》）可直接冻结。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="flow-adjust"
+          data-nbdev-label="需要增减或合并步骤（见备注）"
+          onclick="pick('ob-r1-flow','flow-adjust')">
+          <div class="font-medium text-sm">增减或合并步骤</div>
+          <div class="text-xs opacity-65 mt-1">请在下方写明想精简或补强哪一步。</div>
+        </button>
+      </div>
+      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
+        placeholder="步骤调整意见（可选）…"
+        oninput="setNote('ob-r1-flow', this.value)" />
+    </div>
+  </section>
+</main>
+
+<script>
+function switchPane(mode) {
+  const a = document.getElementById('pane-a');
+  const b = document.getElementById('pane-b');
+  a.style.display = (mode === 'a' || mode === 'both') ? '' : 'none';
+  b.style.display = (mode === 'b' || mode === 'both') ? '' : 'none';
+  ['a','b','both'].forEach(k => {
+    document.getElementById('tab-' + k).dataset.active = String(k === mode);
+  });
+}
+function openFs(path, title) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
+    window.nbdev.stage.openFullscreen(path, title);
+  } else {
+    window.open(path, '_blank');
+  }
+}
+function renderVal(qid, containerId, val) {
+  document.querySelectorAll('#' + containerId + ' .choice-card').forEach(btn => {
+    btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
+  });
+}
+function pick(qid, val) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, val);
+  renderVal(qid, qid === 'ob-r1-direction' ? 'q-direction' : 'q-flow', val);
+}
+function setNote(qid, text) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(qid, text);
+}
+function syncTheme(theme) {
+  if (!theme) return;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('iframe').forEach(f => {
+    try { f.contentWindow.postMessage({ type: 'nbdev:theme', theme }, '*'); } catch {}
+  });
+}
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.nbdev) {
+    if (window.nbdev.context && window.nbdev.context.theme) syncTheme(window.nbdev.context.theme);
+    if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+    if (window.nbdev.draft && window.nbdev.draft.onChange) {
+      window.nbdev.draft.onChange(state => {
+        if (state && state.answers) {
+          renderVal('ob-r1-direction', 'q-direction', state.answers['ob-r1-direction']);
+          renderVal('ob-r1-flow', 'q-flow', state.answers['ob-r1-flow']);
+        }
+      });
+    }
+  }
+});
+</script>
+</body>
+</html>
