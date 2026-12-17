@@ -74,19 +74,19 @@ describe("nb-ui theme loader", () => {
     it("writes declared fallbacks into a :root layer", () => {
         installTheme(
             themeModule({
-                declares: [{name: "--glass-blur", fallback: "none"}, {name: "--window-backdrop", fallback: "none"}],
+                declares: [{name: "--custom-blur", fallback: "none"}, {name: "--window-backdrop", fallback: "none"}],
             }),
         );
 
         const style = document.getElementById("nb-theme-var-fallbacks");
-        expect(style?.textContent).toContain("--glass-blur: none;");
+        expect(style?.textContent).toContain("--custom-blur: none;");
         expect(style?.textContent).toContain("--window-backdrop: none;");
         // 兜底层必须停在 :root，主题自己的取值挂 [data-nb-theme] 才能靠特异性压过它
         expect(style?.textContent?.trimStart().startsWith(":root {")).toBe(true);
     });
 
     it("drops the fallback layer once the last theme is gone", () => {
-        installTheme(themeModule({declares: [{name: "--glass-blur", fallback: "none"}]}));
+        installTheme(themeModule({declares: [{name: "--custom-blur", fallback: "none"}]}));
         uninstallTheme("probe");
 
         expect(document.getElementById("nb-theme-var-fallbacks")).toBeNull();
@@ -125,10 +125,10 @@ describe("nb-ui theme loader rejections", () => {
 
     it("rejects a declaration without a fallback", () => {
         // @ts-expect-error 故意造一个缺 fallback 的声明：契约要求必填，这里验运行期也会拒
-        expect(() => installTheme(themeModule({declares: [{name: "--glass-blur"}]}))).toThrow(
+        expect(() => installTheme(themeModule({declares: [{name: "--custom-blur"}]}))).toThrow(
             /没有 fallback/,
         );
-        expect(() => installTheme(themeModule({declares: [{name: "--glass-blur", fallback: "  "}]}))).toThrow(
+        expect(() => installTheme(themeModule({declares: [{name: "--custom-blur", fallback: "  "}]}))).toThrow(
             /没有 fallback/,
         );
     });
@@ -138,6 +138,9 @@ describe("nb-ui theme loader rejections", () => {
             /已经在配色契约或设计 token 里/,
         );
         expect(() => installTheme(themeModule({declares: [{name: "--radius-control", fallback: "4px"}]}))).toThrow(
+            /已经在配色契约或设计 token 里/,
+        );
+        expect(() => installTheme(themeModule({declares: [{name: "--glass-blur", fallback: "none"}]}))).toThrow(
             /已经在配色契约或设计 token 里/,
         );
     });

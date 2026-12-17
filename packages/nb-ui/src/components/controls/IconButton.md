@@ -59,7 +59,7 @@ type IconButtonSlots = {
 };
 ```
 
-没有声明 Vue emits，原生事件通过根元素（缺省 `<button type="button">`）使用。没有 `expose` API。未声明的 attribute、`class` 与 `style` 按 Vue 默认行为落到根元素（`as` 是组件时由它再落到它渲染的元素）；唯一 slot 是默认插槽，没有具名扩展口。
+没有声明 Vue emits，原生事件通过根元素（缺省 `<button type="button">`）使用。没有 `expose` API。外部传入的 `class` 经 `cn()`（`tailwind-merge`）与组件默认类合并，可安全覆盖圆角、尺寸与底色；其余未声明的 attribute 与 `style` 透传到根元素（`as` 是组件时由它再落到它渲染的元素）；唯一 slot 是默认插槽，没有具名扩展口。
 
 ## 状态
 

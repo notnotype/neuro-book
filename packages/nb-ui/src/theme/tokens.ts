@@ -56,11 +56,18 @@ export const nbRadiusTokens = [
 ] as const;
 
 /** 层级：阴影只给真正浮起的元素，且必须由 --shadow-color 推导 */
-/** `--elevation-menu` 是菜单与下拉的投影，缺省等于 `--elevation-popover`，主题可以单独收小。 */
-export const nbElevationTokens = ["--elevation-flat", "--elevation-popover", "--elevation-menu", "--elevation-dialog"] as const;
+/** `--elevation-menu` 是菜单与下拉的投影，缺省等于 `--elevation-popover`，主题可以单独收小；`--shadow-float*` 是轻浮窗与拖拽抬升的三层立体投影。 */
+export const nbElevationTokens = [
+    "--elevation-flat",
+    "--elevation-popover",
+    "--elevation-menu",
+    "--elevation-dialog",
+    "--shadow-float",
+    "--shadow-float-dragging",
+] as const;
 
 /** 动效：prefers-reduced-motion 时有位移的时长降为 0，`--motion-fast`、`--motion-base` 留给颜色与透明度（设计语言“六、无障碍”） */
-export const nbMotionTokens = ["--motion-fast", "--motion-base", "--motion-enter", "--motion-reveal-in", "--motion-reveal-hold", "--motion-reveal-out", "--motion-move", "--motion-layout", "--motion-dialog", "--motion-dialog-leave", "--ease-layout", "--ease-loop", "--ease-dialog-leave"] as const;
+export const nbMotionTokens = ["--motion-fast", "--motion-base", "--motion-enter", "--motion-reveal-in", "--motion-reveal-hold", "--motion-reveal-out", "--motion-move", "--motion-layout", "--motion-dialog", "--motion-dialog-leave", "--ease-layout", "--ease-spring", "--ease-loop", "--ease-dialog-leave"] as const;
 
 /** 滚动条：自绘滑块与原生细滚动条共用的颜色（三档）与自绘滑块的粗细 */
 export const nbScrollbarTokens = ["--scrollbar-thumb-mix", "--scrollbar-thumb-hover-mix", "--scrollbar-thumb-active-mix", "--scrollbar-w"] as const;
@@ -173,8 +180,39 @@ export const nbThemeSyntaxTokens = [
     "--syntax-punctuation",
 ] as const;
 
+/**
+ * 光学表面与稿面：浮窗、弹层、辅助玻璃表面与宣纸稿面的 L1 公共令牌，
+ * 供 `.nb-surface-glass-elevated` / `.nb-surface-glass-subtle` / `.nb-surface-paper` 消费。
+ */
+export const nbThemeSurfaceTokens = [
+    "--glass-bg",
+    "--glass-bg-subtle",
+    "--glass-blur",
+    "--glass-border",
+    "--glass-rim",
+    "--glass-sheen",
+    "--paper-surface",
+    "--paper-shadow",
+] as const;
+
+/** 写作与 Diff 语义：柔和玫瑰/青瓷语义底色与高亮标记，亮暗自适应。 */
+export const nbThemeDiffTokens = [
+    "--diff-del-bg",
+    "--diff-del-mark",
+    "--diff-add-bg",
+    "--diff-add-mark",
+] as const;
+
 /** 主题层基线的合集 */
-export const nbThemeTokens = [...nbThemeMetricTokens, ...nbThemeDecorTokens, ...nbThemeRoleTokens, ...nbThemeFeedbackTokens, ...nbThemeSyntaxTokens] as const;
+export const nbThemeTokens = [
+    ...nbThemeMetricTokens,
+    ...nbThemeDecorTokens,
+    ...nbThemeRoleTokens,
+    ...nbThemeSurfaceTokens,
+    ...nbThemeDiffTokens,
+    ...nbThemeFeedbackTokens,
+    ...nbThemeSyntaxTokens,
+] as const;
 
 export type NbThemeToken = typeof nbThemeTokens[number];
 

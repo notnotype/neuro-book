@@ -2,6 +2,8 @@ import {clsx} from "clsx";
 import type {ClassValue} from "clsx";
 import {twMerge} from "tailwind-merge";
 
+export type {ClassValue};
+
 /**
  * 合并类名，冲突的原子类后者胜出。
  *

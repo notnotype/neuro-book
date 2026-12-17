@@ -116,9 +116,11 @@ interface ModalDialogProps {
     confirmDisabled?: boolean;
     /** 面板不留白，正文贴满面板的宽（见“布局”）；默认 false */
     flush?: boolean;
-    /** 正文附加 class；默认空字符串 */
+    /** 面板容器附加 class（与透传 class 一并经 cn() 合并）；默认空字符串 */
+    contentClass?: string;
+    /** 正文附加 class（经 cn() 合并）；默认空字符串 */
     bodyClass?: string;
-    /** 标题区附加 class；默认空字符串 */
+    /** 标题区附加 class（经 cn() 合并）；默认空字符串 */
     headerClass?: string;
     /** 默认取消按钮文字；缺省按界面语言取（中文 "取消"） */
     cancelLabel?: string;
@@ -163,7 +165,7 @@ interface ModalDialogSlots {
 }
 ```
 
-组件没有 `expose` API。没有声明为 props 的 attrs（`data-*`、`class` 等）落在面板上。`showHeader=false` 时不显示标题区，标题仍作视觉隐藏的可访问名称，`closable=true` 的关闭按钮在面板右上角；`showFooter=false` 时不显示默认或自定义页脚。
+组件没有 `expose` API。`contentClass` 与外部 `class` 经 `cn()` 合并到对话框面板外框（`DialogSurface`），其余未声明 attrs（`data-*`、`style` 等）透传到面板上；`headerClass` 与 `bodyClass` 也经 `cn()` 合并到标题区与正文容器。`showHeader=false` 时不显示标题区，标题仍作视觉隐藏的可访问名称，`closable=true` 的关闭按钮在面板右上角；`showFooter=false` 时不显示默认或自定义页脚。
 
 ## 状态与边界
 

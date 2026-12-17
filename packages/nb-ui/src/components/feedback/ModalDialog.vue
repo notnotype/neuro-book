@@ -13,6 +13,8 @@ import {DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoo
 import {useOverlayLayer} from "../../composables/useOverlayLayer";
 import {useTeleportContained, useTeleportTarget} from "../../composables/useTeleportTarget";
 import {useUiText} from "../../text-port";
+import {cn} from "../../utils/cn";
+import type {ClassValue} from "../../utils/cn";
 import type {OverlayCloseReason} from "../shared-types";
 import {useDialogClose} from "./dialog-close";
 import {useDialogOrigin} from "./dialog-origin";
@@ -63,6 +65,8 @@ const props = withDefaults(defineProps<{
     confirmDisabled?: boolean;
     /** 面板不留白，正文贴满面板的宽（见同名 .md 的“布局”）；默认 false */
     flush?: boolean;
+    /** 对话框外框容器的附加样式类（与透传 `class` 一并经 `cn()` 合并，可安全覆盖圆角、宽度与背景）。 */
+    contentClass?: string;
     bodyClass?: string;
     headerClass?: string;
     cancelLabel?: string;
@@ -108,6 +112,7 @@ const props = withDefaults(defineProps<{
     status: "",
     confirmDisabled: false,
     flush: false,
+    contentClass: "",
     bodyClass: "",
     headerClass: "",
 });
@@ -134,6 +139,14 @@ const contained = useTeleportContained();
 /** 锁整页（reka 的模态）：宿主没有声明 contained。 */
 const pageModal = !contained;
 const teleportTo = useTeleportTarget(() => (typeof props.teleportTarget === "string" ? props.teleportTarget : undefined));
+
+function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key !== "class" && value !== undefined) rest[key] = value;
+    }
+    return rest;
+}
 
 const surface = ref<InstanceType<typeof DialogSurface> | null>(null);
 const panel = computed(() => surface.value?.panel ?? null);
@@ -247,8 +260,9 @@ function onOverlayPointerUp(event: PointerEvent): void {
                 @focus-outside="close.preventDismiss"
             >
                 <DialogSurface
-                    v-bind="$attrs"
+                    v-bind="omitClass($attrs)"
                     ref="surface"
+                    :class="cn(props.contentClass, $attrs.class as ClassValue)"
                     :size="props.size"
                     :width-px="pxOf(props.width)"
                     :footer-fill="props.footerFill"

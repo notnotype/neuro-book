@@ -18,13 +18,32 @@ description: 指导 NeuroBook 与 nb-ui 的前端与 UI 开发、组件设计与
 | **基础控件组件池** | [`packages/nb-ui/README.md`](../../../packages/nb-ui/README.md) 与 `packages/nb-ui/src/components/index.ts` | 基础控件清单及导出。 |
 
 
-## 二、组件复用与伴生文档
+## 二、三层克制 shadcn UI 架构规范
 
-1. **通用基础控件**（按钮、输入框、下拉、滑块、开关、弹层、滚动条等）：100% 优先复用 `@notnotype/nb-ui`，严禁在业务端手写原生元素模拟。
-2. **扩展原则**：通用变体或插槽通过 props/slots 扩展，严禁将业务数据模型写死进通用组件。
-3. **库做不到就改库**：nb-ui、nb-layout 做不到或不好用（缺能力、行为别扭、动效缺一半）时，另开库所属 Work 的 Task 直接改库、补测试与同名 `.md`，不在调用方或草稿里绕开（开发者 2026-12-09 定：t54 原型为绕开 `Splitter` 的收起把分区写成固定高度，丢了收起动画；`Checkbox` 不传文字时显示 true、false，草稿用插槽包住文字绕过）。
-4. **业务复合零件**：放在拥有该能力的插件的前端目录（新应用目录约定见 [`packages/neuro-book/AGENTS.md`](../../../packages/neuro-book/AGENTS.md)；旧应用的划分 `packages/neuro-book-legacy/app/components/<domain>/` 只作参照）。
-5. **伴生同名 `.md` 契约**：查组件必先读同名 `.md` 获取既有契约；改组件必同步更新；新建组件必先写 `.md` 再写 `.vue`。
+NeuroBook 前端与 `nb-ui` 统一执行**三层克制 shadcn UI 架构**（实验 C 定案），把跨主题一致性的硬约束留在令牌与交互原语层，把版式与视觉创作权彻底还给页面与业务视图：
+
+### L1 · 主题令牌与光学表面基座（强制）
+
+- 所有主题色（33 色配色契约）、光学毛玻璃表面类（`.nb-surface-glass-elevated` / `.nb-surface-glass-subtle`）、宣纸稿面（`.nb-surface-paper`）、可访问焦点环（`.nb-focus-ring` / `.nb-ui-focus-ring`）、立体浮层投影（`--shadow-float` / `--shadow-float-dragging`）、弹性与布局动效（`--ease-spring` / `--ease-layout` / `--motion-*`）以及写作 Diff 语义色（`--diff-del-*` / `--diff-add-*`）**必须消费 `nb-ui` 令牌**。
+- **严禁在业务视图或组件内硬编码色值**（hex / 非黑白光学叠层 rgba），确保全站 4 套内置主题、自定义配色与未来 `nb-pet` 等插件实现原子级同步换肤与明暗自适应。
+
+### L2 · 核心交互原语（复用 + 鼓励 `cn()` 外观覆写）
+
+- 高难交互、无障碍、浮层定位与指针手势原语必须复用 `@notnotype/nb-ui/components`（不手写原生元素或重复造轮子）：`Select`、`DropdownMenu`、`ContextMenu`、`Tooltip`、`ModalDialog`、`Popover`、`SegmentedControl`、`Button`、`IconButton`、`Switch`、`Input`、`FloatingShell`、`FloatingWindow`、`SidePanel`、`OverlayScrollbar`、`Collapsible`、`AnchoredPopover`、`SuggestionMenu`、`QuickPick`、`Menubar`、`Tabs`、`Field`、`Checkbox`、`RadioGroup`、`Slider`、`Textarea`、`NumberInput`、`DateInput`、`TagInput`、`SearchSelect`、`AlertDialog`、`Drawer`、`Notification`、`NotificationStack`、`Separator`。
+- **鼓励通过 `class`（经 `cn()` / `tailwind-merge` 合并）及组件开放的外观覆写入口**（如 `contentClass`、`indicatorClass`、`itemClass`、`activeItemClass`、`floating`）自由微调圆角、高度、内边距、底色与密度；通用能力缺口直接改库并补测试与同名 `.md`，不在调用方绕开。
+- 轻浮窗（FA-1）、右缘呼吸停靠（FA-2）与收起态插件挂载位（`nb-pet`）优先使用无风格偏见的 `FloatingShell`；标准设置与对象编辑弹窗继续使用 `FloatingWindow`。
+
+### L3 · 自由排版与页面创作（完全解禁）
+
+- 页面骨架、章节目录、卡片、信息头、空态、通知条、徽章、表格、代码块、浮窗内部布局与排版层次**彻底解放给 Tailwind 原子类 + L1 令牌自由创作**。
+- **严禁在新页面或重构视图中继续套用已标记 `@deprecated` 的旧展示包装件**（`Badge`、`EmptyState`、`Banner`、`Kbd`、`Progress`、`Skeleton`、`Spinner`、`Table`、`DataTable`、`CodeBlock`、`CopyButton`、`InfoTip`、`CollapsibleCard`、`CollapsibleRow`、`Link` 等）。
+
+### 组件复用与伴生文档纪律
+
+1. **扩展原则**：通用变体或插槽通过 props/slots/class（`cn()`）扩展，严禁将业务数据模型写死进通用组件。
+2. **库做不到就改库**：nb-ui、nb-layout 做不到或不好用（缺能力、行为别扭、动效缺一半）时，另开库所属 Work 的 Task 直接改库、补测试与同名 `.md`，不在调用方或草稿里绕开（开发者 2026-12-09 定：t54 原型为绕开 `Splitter` 的收起把分区写成固定高度，丢了收起动画；`Checkbox` 不传文字时显示 true、false，草稿用插槽包住文字绕过）。
+3. **业务复合零件**：放在拥有该能力的插件的前端目录（新应用目录约定见 [`packages/neuro-book/AGENTS.md`](../../../packages/neuro-book/AGENTS.md)；旧应用的划分 `packages/neuro-book-legacy/app/components/<domain>/` 只作参照）。
+4. **伴生同名 `.md` 契约**：查组件必先读同名 `.md` 获取既有契约；改组件必同步更新；新建组件必先写 `.md` 再写 `.vue`。
 
 ## 三、UI 专属检查
 

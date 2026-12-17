@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import type {HTMLAttributes} from "vue";
-import {computed, nextTick, ref} from "vue";
+import {computed, mergeProps, nextTick, ref} from "vue";
+import {cn} from "../../utils/cn";
+import type {ClassValue} from "../../utils/cn";
 import {moveRoving, rovingMove} from "../../utils/roving";
 
 import {useFieldContext} from "../form/field-context";
 import type {ControlSize} from "../shared-types";
+
+defineOptions({inheritAttrs: false});
 
 /**
  * 分段选择器（SegmentedControl · 经典 macOS 系统蓝平滑滑动体系）。
@@ -26,7 +30,8 @@ import type {ControlSize} from "../shared-types";
 
 export type SegmentedControlValue = string | number | boolean | null;
 export type SegmentedControlSize = Extract<ControlSize, "xs" | "sm" | "touch">;
-export type SegmentedControlVariant = "solid" | "raised" | "keys";
+/** `pill`：极简胶囊/顶导场景切换条（浅托盘 + 浮起胶囊指示块 + 正文字色，不被锁死成高饱和实蓝框）。 */
+export type SegmentedControlVariant = "solid" | "raised" | "keys" | "pill";
 
 export type SegmentedControlOption = {
     count?: number | string;
@@ -53,12 +58,18 @@ const props = withDefaults(defineProps<{
     invalid?: boolean;
     /** 必填：写 `aria-required`；与 `Field` 上下文的必填取或。 */
     required?: boolean;
-    /** 外观：`solid` 是蓝色实底的滑块；`raised` 见组件头第 6 条；`keys` 见第 8 条。 */
+    /** 外观：`solid` 是蓝色实底的滑块；`raised` 见组件头第 6 条；`keys` 见第 8 条；`pill` 为极简胶囊切换条。 */
     variant?: SegmentedControlVariant;
     /** 当前值是跟随来的、不是明确选的：只画细框（组件头第 7 条）。 */
     inherited?: boolean;
     /** 补充说明的元素 id（空格分隔），与 `Field` 上下文的说明拼在一起写进 `aria-describedby`。 */
     describedby?: string;
+    /** 滑动指示块的外观覆盖类（经 `cn()` 合并，可覆盖圆角、底色与投影）。 */
+    indicatorClass?: string;
+    /** 选项按钮的通用外观覆盖类（经 `cn()` 合并）。 */
+    itemClass?: string;
+    /** 选中项按钮的外观覆盖类（经 `cn()` 合并，可替换默认的高饱和蓝底/反色字）。 */
+    activeItemClass?: string;
 } & /* @vue-ignore */ HTMLAttributes>(), {
     ariaLabel: "",
     size: "sm",
@@ -71,6 +82,9 @@ const props = withDefaults(defineProps<{
     variant: "solid",
     inherited: false,
     describedby: "",
+    indicatorClass: "",
+    itemClass: "",
+    activeItemClass: "",
 });
 
 const emit = defineEmits<{
@@ -97,9 +111,35 @@ function isSelected(option: SegmentedControlOption): boolean {
 
 /** raised 没有 `wrap` 的画法（换行时各段自己画选中底），也不画计数徽章：遇到就退回 solid。 */
 const raised = computed(() => props.variant === "raised" && !props.wrap && !props.options.some((option) => option.count !== undefined));
+/** pill：极简胶囊外观；换行时各段自己画浮起胶囊底。 */
+const pill = computed(() => props.variant === "pill");
 /** keys 没有 `wrap` 的画法：遇到就退回 solid。 */
 const keys = computed(() => props.variant === "keys" && !props.wrap);
 const describedby = computed(() => [field?.ariaDescribedby.value, props.describedby].filter((id) => id !== undefined && id !== "").join(" ") || undefined);
+
+function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key !== "class" && value !== undefined) rest[key] = value;
+    }
+    return rest;
+}
+
+function rootAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
+    return mergeProps(
+        {
+            id: field?.inputId.value,
+            "aria-label": props.ariaLabel || undefined,
+            "aria-labelledby": field?.labelId.value,
+            "aria-describedby": describedby.value,
+            "aria-invalid": isInvalid.value ? "true" : undefined,
+            "aria-readonly": props.readonly || undefined,
+            "aria-required": props.required || field?.required.value === true || undefined,
+            "aria-disabled": props.disabled || undefined,
+        },
+        omitClass(attrs),
+    );
+}
 
 const selectedIndex = computed(() => props.options.findIndex((opt) => opt.value === props.modelValue));
 
@@ -135,19 +175,71 @@ const segmentLayoutClass = computed(() => {
     return [props.fullWidth ? "grid w-full" : "inline-grid", "grid-flow-col auto-cols-[minmax(0,1fr)]"];
 });
 
-/** 滑块：solid 是蓝色实底；raised 是浮起的面板色；跟随来的（inherited）两种都退成强调色细框。 */
-const indicatorClass = computed(() => {
-    if (props.inherited) return "bg-transparent shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent-main)_55%,transparent)]";
-    if (raised.value) return "bg-[var(--bg-panel)] shadow-[var(--elevation-raised)]";
-    return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_2px_8px_color-mix(in_srgb,var(--accent-main)_38%,transparent),0_0_0_1px_color-mix(in_srgb,var(--accent-main)_30%,transparent)]";
+/** 滑块：solid 是蓝色实底；raised / pill 是浮起的面板色；跟随来的（inherited）退成强调色细框；可经 `indicatorClass` 覆写。 */
+const resolvedIndicatorClass = computed(() => {
+    const base = "absolute top-[2px] bottom-[2px] left-[2px] pointer-events-none transition-[transform,width,background-color,color,box-shadow] [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] will-change-transform";
+    const radius = pill.value ? "rounded-[var(--radius-pill)]" : "rounded-[max(2px,calc(var(--radius-control)-2px))]";
+    const tone = props.inherited
+        ? "bg-transparent shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--accent-main)_55%,transparent)]"
+        : raised.value || pill.value
+            ? "bg-[var(--bg-panel)] shadow-[var(--elevation-raised)]"
+            : "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_2px_8px_color-mix(in_srgb,var(--accent-main)_38%,transparent),0_0_0_1px_color-mix(in_srgb,var(--accent-main)_30%,transparent)]";
+    return cn(base, radius, tone, props.indicatorClass);
 });
 
-/** 选中项的字色：压在蓝底上的是反色；浮起的与跟随来的细框里是强调色（跟随来的不加粗）。 */
+/** 根容器外观：经 `cn()` 合并调用方 `class`，允许覆盖圆角、内边距、背景与描边。 */
+function rootClass(extraClass: unknown): string {
+    return cn(
+        "relative max-w-full items-stretch select-none box-border outline-none",
+        keys.value ? "" : pill.value ? "rounded-[var(--radius-pill)] border-[length:var(--border-w)] p-[2px]" : "rounded-[var(--radius-control)] border-[length:var(--border-w)] p-[2px]",
+        keys.value
+            ? ""
+            : raised.value
+                ? "border-transparent bg-[color-mix(in_srgb,var(--text-main)_6%,transparent)]"
+                : pill.value
+                    ? "border-[color-mix(in_srgb,var(--border-color)_70%,transparent)] bg-[color-mix(in_srgb,var(--text-main)_5%,transparent)]"
+                    : "border-[color-mix(in_srgb,var(--border-color)_50%,transparent)] bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)]",
+        segmentLayoutClass.value,
+        isInvalid.value ? "!border-[color:var(--status-danger)]" : "",
+        props.disabled ? "opacity-45" : "",
+        extraClass as ClassValue,
+    );
+}
+
+/** 选中项的字色：压在蓝底上的是反色；pill 用正文色；浮起的与跟随来的细框里是强调色（跟随来的不加粗）。 */
 function selectedTextClass(): string[] {
     if (props.inherited) return ["text-[var(--accent-text)]"];
     if (keys.value) return ["text-[var(--accent-text)] font-semibold border-[var(--accent-main)] bg-[color-mix(in_srgb,var(--accent-main)_10%,var(--bg-panel))]"];
+    if (pill.value) return ["text-[var(--text-main)]", props.wrap ? "bg-[var(--bg-panel)] shadow-[var(--elevation-raised)]" : ""];
     if (raised.value) return ["text-[var(--accent-text)]"];
     return ["text-[var(--text-inverse)] font-semibold", props.wrap ? "bg-[var(--accent-main)]" : ""];
+}
+
+function optionButtonClass(option: SegmentedControlOption): string {
+    const selected = isSelected(option);
+    return cn(
+        "nb-ui-focus-ring relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 [font-weight:var(--weight-medium)] transition-[color,transform,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:hover:bg-transparent",
+        pill.value ? "rounded-[var(--radius-pill)]" : "rounded-[max(2px,calc(var(--radius-control)-2px))]",
+        props.wrap ? "flex-auto" : "",
+        keys.value
+            ? `${props.size === "touch" ? "h-[44px] " : "h-10 "}px-2 text-[length:var(--text-md)] tabular-nums border-[length:var(--border-w)] border-[var(--divider)] bg-[var(--bg-panel)] !rounded-[var(--radius-menu)] ![transition-property:color,background-color,border-color,transform]`
+            : props.size === "touch"
+                ? "h-[calc(44px-4px-var(--border-w)*2)] px-3 text-[length:var(--text-md)] after:absolute after:inset-x-0 after:-inset-y-[calc(2px+var(--border-w))]"
+                : props.size === "xs"
+                    ? (option.label ? "h-[calc(24px-4px-var(--border-w)*2)] px-2 text-[length:var(--text-xs)]" : "h-[calc(24px-4px-var(--border-w)*2)] px-1.5 text-[length:var(--text-xs)]")
+                    : (option.label ? "h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-3 text-xs" : "h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-2 text-xs"),
+        selected
+            ? selectedTextClass()
+            : keys.value
+                ? (props.readonly ? "text-[var(--text-main)]" : "text-[var(--text-main)] hover:bg-[var(--bg-hover)]")
+                : props.readonly ? "text-[var(--text-secondary)]" : "text-[var(--text-secondary)] hover:text-[var(--text-main)]",
+        // 整组停用时只在根上降一次透明度（同单选组的 45%），各项不再各自变淡：两层叠起来选中块上的字读不出来。
+        option.disabled === true && !props.disabled ? "opacity-35" : "",
+        // 只读不画成可点：悬停不变色、按下不缩。
+        props.readonly ? "cursor-default" : "cursor-pointer not-disabled:active:scale-[0.96]",
+        props.itemClass,
+        selected ? props.activeItemClass : "",
+    );
 }
 
 function selectOption(option: SegmentedControlOption): void {
@@ -186,23 +278,15 @@ function handleKeydown(event: KeyboardEvent): void {
     <div
         ref="rootRef"
         role="radiogroup"
-        :id="field?.inputId.value"
-        :aria-label="props.ariaLabel || undefined"
-        :aria-labelledby="field?.labelId.value"
-        :aria-describedby="describedby"
-        :aria-invalid="isInvalid ? 'true' : undefined"
-        :aria-readonly="props.readonly || undefined"
-        :aria-required="props.required || field?.required.value === true || undefined"
-        :aria-disabled="props.disabled || undefined"
-        class="relative max-w-full items-stretch select-none box-border outline-none"
-        :class="[keys ? '' : 'rounded-[var(--radius-control)] border-[length:var(--border-w)] p-[2px]', keys ? '' : raised ? 'border-transparent bg-[color-mix(in_srgb,var(--text-main)_6%,transparent)]' : 'border-[color-mix(in_srgb,var(--border-color)_50%,transparent)] bg-[color-mix(in_srgb,var(--text-main)_10%,transparent)]', segmentLayoutClass, isInvalid ? '!border-[color:var(--status-danger)]' : '', props.disabled ? 'opacity-45' : '']"
+        v-bind="rootAttrs($attrs)"
+        :class="rootClass($attrs.class)"
         @keydown="handleKeydown"
     >
         <!-- 舒缓平滑滑动背景指示块（单选且选项固定等分时连续 GPU 硬件滑动） -->
         <div
             v-if="selectedIndex >= 0 && !props.wrap && !keys"
-            class="absolute top-[2px] bottom-[2px] left-[2px] rounded-[max(2px,calc(var(--radius-control)-2px))] pointer-events-none transition-[transform,width,background-color,color,box-shadow] [transition-duration:var(--motion-move)] [transition-timing-function:var(--ease-layout)] will-change-transform"
-            :class="indicatorClass"
+            :class="resolvedIndicatorClass"
+            data-segmented-indicator
             :style="{
                 width: `calc((100% - 4px) / ${props.options.length})`,
                 transform: `translateX(calc(${selectedIndex} * 100%))`,
@@ -223,27 +307,7 @@ function handleKeydown(event: KeyboardEvent): void {
             :aria-label="option.title || option.label || undefined"
             :title="option.title || option.label"
             :data-testid="option.testId"
-            class="nb-ui-focus-ring relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 rounded-[max(2px,calc(var(--radius-control)-2px))] [font-weight:var(--weight-medium)] transition-[color,transform,opacity] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] disabled:cursor-not-allowed disabled:hover:bg-transparent"
-            :class="[
-                props.wrap ? 'flex-auto' : '',
-                keys
-                    ? (props.size === 'touch' ? 'h-[44px] ' : 'h-10 ') + 'px-2 text-[length:var(--text-md)] tabular-nums border-[length:var(--border-w)] border-[var(--divider)] bg-[var(--bg-panel)] !rounded-[var(--radius-menu)] ![transition-property:color,background-color,border-color,transform]'
-                    : props.size === 'touch'
-                    // 段本身比整组矮一圈内边距与边框，伪元素把点按区补回 44px。
-                    ? 'h-[calc(44px-4px-var(--border-w)*2)] px-3 text-[length:var(--text-md)] after:absolute after:inset-x-0 after:-inset-y-[calc(2px+var(--border-w))]'
-                    : props.size === 'xs'
-                    ? (option.label ? 'h-[calc(24px-4px-var(--border-w)*2)] px-2 text-[length:var(--text-xs)]' : 'h-[calc(24px-4px-var(--border-w)*2)] px-1.5 text-[length:var(--text-xs)]')
-                    : (option.label ? 'h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-3 text-xs' : 'h-[calc(var(--control-h-sm)-4px-var(--border-w)*2)] px-2 text-xs'),
-                isSelected(option)
-                    ? selectedTextClass()
-                    : keys
-                        ? (props.readonly ? 'text-[var(--text-main)]' : 'text-[var(--text-main)] hover:bg-[var(--bg-hover)]')
-                        : props.readonly ? 'text-[var(--text-secondary)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-main)]',
-                // 整组停用时只在根上降一次透明度（同单选组的 45%），各项不再各自变淡：两层叠起来选中块上的字读不出来。
-                option.disabled === true && !props.disabled ? 'opacity-35' : '',
-                // 只读不画成可点：悬停不变色、按下不缩。
-                props.readonly ? 'cursor-default' : 'cursor-pointer not-disabled:active:scale-[0.96]',
-            ]"
+            :class="optionButtonClass(option)"
             @click="selectOption(option)"
         >
             <!-- 前缀：调用方给了 option-prefix 就由它画（色块、头像、图片），否则退回 iconClass 的图标。插槽内容不进可访问名称（名称取 title 或 label），要装饰性写 aria-hidden。 -->
@@ -259,15 +323,15 @@ function handleKeydown(event: KeyboardEvent): void {
             <span
                 v-if="option.count !== undefined"
                 class="ml-0.5 rounded-full px-1.5 py-[0.05rem] text-[length:var(--text-2xs)] font-mono leading-none transition-colors"
-                :class="isSelected(option) ? 'bg-[color-mix(in_srgb,var(--text-inverse)_22%,transparent)] text-[var(--text-inverse)]' : 'bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] text-[var(--text-secondary)]'"
+                :class="isSelected(option) && !pill ? 'bg-[color-mix(in_srgb,var(--text-inverse)_22%,transparent)] text-[var(--text-inverse)]' : 'bg-[color-mix(in_srgb,var(--text-main)_12%,transparent)] text-[var(--text-secondary)]'"
             >
                 {{ option.count }}
             </span>
 
             <!-- 智能竖向分隔线：在未选中相邻项之间优雅显隐 -->
-            <!-- 换行时不画：行尾那一条会悬在行末，段与段之间靠 2px 的间距分开 -->
+            <!-- 换行、浮起、胶囊与按键外观时不画 -->
             <span
-                v-if="idx < props.options.length - 1 && !props.wrap && !raised && !keys"
+                v-if="idx < props.options.length - 1 && !props.wrap && !raised && !keys && !pill"
                 class="absolute right-0 top-1.5 bottom-1.5 w-[1px] bg-[color-mix(in_srgb,var(--text-main)_14%,transparent)] pointer-events-none transition-opacity [transition-duration:var(--motion-fast)]"
                 :class="isSelected(option) || idx === selectedIndex - 1 ? 'opacity-0' : 'opacity-100'"
             />

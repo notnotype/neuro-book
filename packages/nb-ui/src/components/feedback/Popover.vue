@@ -7,10 +7,15 @@ import {
     PopoverRoot,
     PopoverTrigger,
 } from "reka-ui";
+import type {HTMLAttributes} from "vue";
 import {computed, ref, useId, useSlots, watch} from "vue";
 import {usePopoverLayer} from "../../composables/usePopoverLayer";
+import {cn} from "../../utils/cn";
+import type {ClassValue} from "../../utils/cn";
 import {elementOf} from "../../utils/element-of";
 import {toCollisionBoundary, type PopoverCollisionBoundary} from "../popup/popover-anchor";
+
+defineOptions({inheritAttrs: false});
 
 const {zIndex: popoverZIndex} = usePopoverLayer();
 
@@ -49,7 +54,7 @@ const props = withDefaults(defineProps<{
     label?: string;
     /** 头左侧的标题；给了它（或 `header-extra`、`footer`、`footer-leading` 之一）面板就分成头、身、脚三段（同名 .md 的“头、身、脚”）。 */
     title?: string;
-}>(), {
+} & /* @vue-ignore */ HTMLAttributes>(), {
     open: undefined,
     defaultOpen: false,
     side: "bottom",
@@ -67,11 +72,26 @@ const props = withDefaults(defineProps<{
 });
 
 const slots = useSlots();
+function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key !== "class" && value !== undefined) rest[key] = value;
+    }
+    return rest;
+}
 // `useSlots()` 给的对象不是响应式的，放进 computed 会一直停在第一次的结果（打开后才给 `footer` 时脚不出现）：每次渲染现取。
 const hasHead = (): boolean => (props.title !== undefined && props.title !== "") || slots["header-extra"] !== undefined;
 const hasFoot = (): boolean => slots.footer !== undefined || slots["footer-leading"] !== undefined;
 /** 结构模式：头、身、脚任一给了就是，根上不再有 `p-3`，内边距归身，头脚通栏。 */
 const structured = (): boolean => hasHead() || hasFoot();
+const contentMergedClass = (extraClass: unknown): string =>
+    cn(
+        "nb-ui-popover-surface nb-surface-glass-elevated nb-ui-popover-motion relative text-[var(--text-main)] outline-none select-none max-w-[calc(100vw-32px)]",
+        structured() ? "" : "p-3",
+        props.arrow ? "nb-popover--arrow" : "",
+        props.contentClass,
+        extraClass as ClassValue,
+    );
 const bodyRef = ref<HTMLElement | null>(null);
 
 const TABBABLE = "input:not([disabled]):not([type='hidden']), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], [contenteditable]:not([contenteditable='false']), [tabindex]:not([tabindex='-1'])";
@@ -170,6 +190,7 @@ function onCloseAutoFocus(event: Event): void {
 
         <PopoverPortal>
             <PopoverContent
+                v-bind="omitClass($attrs)"
                 :side="props.side"
                 :side-offset="props.sideOffset"
                 :align="props.align"
@@ -181,8 +202,7 @@ function onCloseAutoFocus(event: Event): void {
                     zIndex: popoverZIndex,
                     '--nb-popover-pad-inline': 'var(--space-4)',
                 }"
-                class="nb-ui-popover-surface nb-ui-popover-motion relative text-[var(--text-main)] outline-none select-none max-w-[calc(100vw-32px)]"
-                :class="[structured() ? '' : 'p-3', props.arrow ? 'nb-popover--arrow' : '', props.contentClass]"
+                :class="contentMergedClass($attrs.class)"
                 @close-auto-focus="onCloseAutoFocus"
                 @open-auto-focus="onOpenAutoFocus"
                 @interact-outside="onInteractOutside"
@@ -208,39 +228,3 @@ function onCloseAutoFocus(event: Event): void {
         </PopoverPortal>
     </PopoverRoot>
 </template>
-
-<style scoped>
-/*
- * 小尖要和面板连成一块：面板外框是 72% 的玻璃，小尖若也半透明，两者叠在一起的地方色不一样，面板的描边线还会横穿小尖的底边（2026-12-15
- * 在 Lab 里放大看到的接缝）。所以有小尖时面板底换成实心 --bg-panel，小尖是同色的旋转方块，只在外侧两条边上描边，
- * 并上提一条描边宽，把面板自己的描边线盖住。上游的箭头外层按 side 摆好位置与旋转，里面的东西默认朝外（side 为 top 时朝下）。
- */
-:global(.nb-ui-popover-surface.nb-popover--arrow) {
-    background-color: var(--bg-panel);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-}
-.nb-popover__arrow {
-    position: relative;
-    display: block;
-    width: 14px;
-    height: 8px;
-    margin-top: calc(var(--border-w) * -1);
-    overflow: hidden;
-}
-.nb-popover__arrow::before {
-    content: "";
-    position: absolute;
-    left: 2px;
-    top: -4px;
-    width: 10px;
-    height: 10px;
-    box-sizing: border-box;
-    background-color: var(--bg-panel);
-    border: var(--border-w) solid var(--panel-outline);
-    border-top-color: transparent;
-    border-left-color: transparent;
-    border-radius: 0 0 2px 0;
-    transform: translateY(var(--border-w)) rotate(45deg);
-}
-</style>

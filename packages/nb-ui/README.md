@@ -1,6 +1,14 @@
 # nb-ui
 
-NeuroBook 共用的 Vue 界面基础组件。
+NeuroBook 共用的 Vue 界面基础组件与 L1 令牌基座。
+
+## 三层克制 shadcn UI 架构
+
+`nb-ui` 采用三层克制架构，兼顾跨主题原子级一致性与页面排版自由度：
+
+- **L1（强制令牌与光学表面基座）**：33 色配色契约、光学毛玻璃表面类（`.nb-surface-glass-elevated` / `.nb-surface-glass-subtle`）、宣纸稿面（`.nb-surface-paper`）、焦点环（`.nb-focus-ring` / `.nb-ui-focus-ring`）、立体浮层投影（`--shadow-float` / `--shadow-float-dragging`）、弹性动效（`--ease-spring`）与写作 Diff 语义色（`--diff-del-*` / `--diff-add-*`）。所有业务视图与插件（含未来的 `nb-pet`）必须消费令牌，禁止硬编码色值。
+- **L2（核心交互原语）**：封装高难交互、键盘无障碍、浮层定位与指针手势（`Select`、`DropdownMenu`、`ContextMenu`、`Tooltip`、`ModalDialog`、`Popover`、`SegmentedControl`、`Button`、`IconButton`、`Switch`、`Input`、`FloatingShell`、`SidePanel`、`OverlayScrollbar` 等），通过 `cn()`（`tailwind-merge`）开放外部 `class` 安全覆盖圆角、尺寸、内边距与底色。
+- **L3（自由排版）**：页面骨架、目录、卡片、信息头、空态、徽章与浮窗内部排版由业务侧直接使用 Tailwind 原子类 + L1 令牌创作，新页面不再使用已标 `@deprecated` 的封闭展示包装件。
 
 ## 安装
 
@@ -52,8 +60,9 @@ export default defineNuxtConfig({
 ## 手动导入
 
 ```ts
-import {Button, FloatingWindow, IconButton, Notification, SegmentedControl} from "@notnotype/nb-ui/components";
+import {Button, FloatingShell, FloatingWindow, IconButton, Notification, SegmentedControl} from "@notnotype/nb-ui/components";
 import {useNotification} from "@notnotype/nb-ui/composables";
+import {cn} from "@notnotype/nb-ui/utils";
 ```
 
 ## 组件
@@ -94,11 +103,12 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 - [`Popover`](src/components/feedback/Popover.md)：气泡。
 - [`Tooltip`](src/components/feedback/Tooltip.md)：悬停提示。
 - [`InfoTip`](src/components/feedback/InfoTip.md)：字段标签旁的问号说明（已弃用）。
-- [`ModalDialog`](src/components/feedback/Dialog.md)：模态对话框。
+- [`ModalDialog`](src/components/feedback/ModalDialog.md)：模态对话框。
+- [`FloatingShell`](src/components/feedback/FloatingShell.md)：L2 无风格偏见浮层交互壳，支持轻浮窗拖拽与视口钳制（`float`）、右缘呼吸停靠与 0 遮挡让位（`dock`）、以及收起态角落扩展位（`collapsed` / `nb-pet`）。
 - [`FloatingWindow`](src/components/feedback/FloatingWindow.md)：非模态浮动窗口，可拖动、可缩放。
 - [`AlertDialog`](src/components/feedback/AlertDialog.md)：二次确认。
 - [`Drawer`](src/components/feedback/Drawer.md)：四向滑出的抽屉。
-- [`SidePanel`](src/components/feedback/SidePanel.md)：贴右边、全高的非模态面板，不压暗页面、点外面不关、没有拖动手势。
+- [`SidePanel`](src/components/feedback/SidePanel.md)：贴右边、全高的非模态面板，不压暗页面、点外面不关、没有拖动手势；支持 `floating` 呼吸留白外观。
 
 ### 反馈
 
@@ -170,6 +180,7 @@ nb-ui 组件内部的图标不用宿主登记：入口自己生成图标规则�
 共用的样式登记处（登记，不抄数值）：
 
 - `NB_Z_INDEX`（`@notnotype/nb-ui/theme`）：浮层层级，用 `:style` 绑定。
+- L1 光学表面与焦点类（`src/styles.css`）：`.nb-surface-glass-elevated`（消费 `--glass-bg`、`--glass-sheen`、`--glass-blur`、`--glass-border`、`--glass-rim`、`--shadow-float`）、`.nb-surface-glass-subtle`（消费 `--glass-bg-subtle`、`--glass-blur`、`--border-color`、`--glass-rim`）、`.nb-surface-paper`（居中宣纸稿面）、`.nb-focus-ring`（统一可访问焦点环）。
 - 浮层外框类（`.nb-ui-popover-surface` 等，`src/styles.css`）：见 [开发规范](docs/ui-development-spec.md) 的“浮层外框”。
 - `.nb-ui-menu-item`（及 `__icon`、`__label`、`__hint`、`--multiline`）、`.nb-ui-menu-label`、`.nb-ui-menu-separator`、`.nb-ui-menu-item-danger`：弹出列表的一行，见开发规范的“弹出列表的共同合同”。
 

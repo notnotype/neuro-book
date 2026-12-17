@@ -3,7 +3,7 @@
 import {h} from "vue";
 
 import {Button as NbButton, DropdownMenu as NbDropdownMenu, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
-import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, ModalDialog, Drawer, FloatingWindow, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
+import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, ModalDialog, Drawer, FloatingShell, FloatingWindow, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -90,6 +90,25 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "closed", label: "关闭（用控制区打开）", input: {props: {title: "从书架移除", size: "sm", showFooter: true}, model: {open: false}, slots: {default: true}}},
         ],
         load: async () => (await import("./ModalDialogFixture.vue")).default,
+    }),
+    defineSubjectFixture<typeof FloatingShell>({
+        component: "FloatingShell",
+        rootless: true,
+        slotPresets: {
+            header: () => h("div", {class: "flex h-11 items-center justify-between border-b border-[var(--divider)] px-3 text-xs font-medium"}, [
+                h("span", "星璃 · 伴写浮窗"),
+                h("span", {class: "text-[var(--text-muted)]"}, "可拖拽"),
+            ]),
+            default: () => h("div", {class: "flex flex-col gap-2 p-3 text-sm leading-relaxed"}, [
+                h("p", "这一段的对话节奏偏快，可以在转身前加一拍短停顿，让读者感觉到屋内突然静了下来。"),
+            ]),
+        },
+        scenes: [
+            {id: "float", label: "轻浮窗（可拖拽、视口钳制）", input: {props: {label: "伴写浮窗", width: 372, topInset: 44}, model: {mode: "float"}, slots: {header: true, default: true}}},
+            {id: "dock", label: "右缘停靠（14px 呼吸留白）", input: {props: {label: "伴写浮窗", dockWidth: 372, dockInset: 14, topInset: 44}, model: {mode: "dock"}, slots: {header: true, default: true}}},
+            {id: "collapsed", label: "收起态（角落胶囊 / nb-pet 位）", input: {props: {label: "星璃", collapsedCorner: "bottom-right"}, model: {mode: "collapsed"}, slots: {header: true, default: true}}},
+        ],
+        subject: nbUiSubject("FloatingShell"),
     }),
     defineLabFixture<typeof FloatingWindow>({
         component: "FloatingWindow",
