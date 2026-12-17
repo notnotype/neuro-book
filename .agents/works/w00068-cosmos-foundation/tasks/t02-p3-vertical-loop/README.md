@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t02-p3-vertical-loop
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
