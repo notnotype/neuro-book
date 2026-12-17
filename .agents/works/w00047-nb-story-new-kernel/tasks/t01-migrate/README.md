@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t01-migrate
-status: planned
-updated: 2026-11-16
+status: active
+updated: 2026-12-17
 ---
 
 # 迁新内核与问答日志迁移
