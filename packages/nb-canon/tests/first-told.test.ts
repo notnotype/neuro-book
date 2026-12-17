@@ -148,20 +148,18 @@ describe("canon.revisions 输出 27、场景 10：第一次讲到时排先后", 
         expect(result.revision.impact.unplaced).toEqual([{change: id, reason: "chapter-not-in-order"}]);
     });
 
-    test("子线上的拍：下界含子线的切口，讲进切口之前也排在切口之后；同样的讲述在主线上排在更前面", () => {
-        const first = publish(freshWorld(), [put(draft("tmp:c1", [{chapter: "ch1", order: 5}])), put(draft("tmp:c2", [{chapter: "ch2"}]))]);
-        const c1 = first.ids["tmp:c1"]!;
+    test("子线上的拍：下界含子线的切口，讲述顺序落在切口之前也排在切口之后；同样的讲述在主线上排在切口之前", () => {
+        const first = publish(freshWorld(), [put(draft("tmp:c0", [{chapter: "ch1", order: 2}])), put(draft("tmp:c1", [{chapter: "ch1", order: 6}]))]);
+        const [c0, c1] = [first.ids["tmp:c0"]!, first.ids["tmp:c1"]!];
         const forked = publish(first.world, [put(draft("tmp:f", [], {at: keyAt(3, 5), nature: "fork", fork: {line: "tmp:l", name: "分支", parent: "main", cut: c1, type: "branch"}} as Partial<StoryChangeDraft>))]);
         const line = forked.ids["tmp:l"]!;
-        // 第 1 章讲述顺序在 c1 之前的新拍：主线上排在 c1 之前，子线上被切口（c1）托到它之后。
-        const result = publish(forked.world, [
-            put(draft("tmp:onMain", [{chapter: "ch1", order: 1}])),
-            put(draft("tmp:onLine", [{chapter: "ch1", order: 1}], {line})),
-        ]);
-        const key = (id: string) => keyOf(result.world, result.ids[id]!)!;
-        expect(key("tmp:onMain") < keyOf(result.world, c1)!).toBe(true);
-        expect(key("tmp:onLine") > keyOf(result.world, c1)!).toBe(true);
-        expect(result.revision.impact.unplaced).toBeUndefined();
+        // 讲述顺序在 c0 与 c1 之间的新拍：主线上排在 c0 紧后面（切口之前），子线上被切口 c1 托到它之后。
+        const onMain = publish(forked.world, [put(draft("tmp:onMain", [{chapter: "ch1", order: 4}]))]);
+        const onLine = publish(forked.world, [put(draft("tmp:onLine", [{chapter: "ch1", order: 4}], {line}))]);
+        const mainKey = keyOf(onMain.world, onMain.ids["tmp:onMain"]!)!;
+        expect([mainKey > keyOf(onMain.world, c0)!, mainKey < keyOf(onMain.world, c1)!]).toEqual([true, true]);
+        expect(keyOf(onLine.world, onLine.ids["tmp:onLine"]!)! > keyOf(onLine.world, c1)!).toBe(true);
+        expect(onLine.revision.impact.unplaced).toBeUndefined();
     });
 
     test("只排这一次：已经排过的拍再讲一次、改讲述都不改先后", () => {
