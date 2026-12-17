@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t06-fix-sidebar-splitter-activity-bar
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
