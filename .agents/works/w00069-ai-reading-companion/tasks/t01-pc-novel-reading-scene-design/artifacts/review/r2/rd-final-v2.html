@@ -1,0 +1,5142 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-nb-theme="light" data-mode="dock" data-spoiler="hint" data-drawer="closed">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NeuroBook 阅读景 · 终稿融合原型（RD-Final v2）</title>
+<style>
+/* ============================================================================
+   NeuroBook w00069 / t01 — 第 2 轮终稿融合原型（rd-final-v2.html）
+   融合方向：RD-B 活人伴读流与 10 章情绪曲线 × RD-A 左侧防剧透书目抽屉与三态 FloatingShell / nb-pet
+   架构纪律（三层克制 shadcn 架构）：
+   - LAYER 1 (L1): 强约束基础令牌 + 4 套主题 + 光学毛玻璃表面契约（唯一色值声明区）
+   - LAYER 2 (L2): 克制交互原语（0 硬编码色值）
+   - LAYER 3 (L3): 业务排版与阅读舞台（0 硬编码色值）
+   - 100% 离线自包含（零外网 CDN / 字体 / 图片）
+   ============================================================================ */
+
+/* === LAYER 1: TOKENS & 4 THEMES (唯一颜色声明区) === */
+:root {
+  /* ---- 继承自 packages/nb-ui/src/tokens.css 的排版、间距、圆角与动效刻度 ---- */
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Source Han Sans CN", "Microsoft YaHei", system-ui, sans-serif;
+  --font-prose: "Source Han Serif CN", "Noto Serif CJK SC", "Noto Serif CJK HK", "Songti SC", "STSong", "FZShuSong-Z01", Georgia, serif;
+  --font-display: var(--font-prose);
+  --font-mono: "SF Mono", "Sarasa Mono SC", "Noto Sans Mono CJK SC", ui-monospace, Menlo, Consolas, monospace;
+
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 22px;
+
+  --leading-tight: 1.3;
+  --leading-ui: 1.48;
+  --leading-reading: 1.96;
+
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+  --space-8: 32px;
+
+  --radius-inline: 3px;
+  --radius-control: 6px;
+  --radius-button-sm: 6px;
+  --radius-button-md: 8px;
+  --radius-button-lg: 10px;
+  --radius-tag: max(var(--radius-inline), calc(var(--radius-control) - 1px));
+  --radius-panel: 12px;
+  --radius-menu: 11px;
+  --radius-dialog: 16px;
+  --radius-window: 18px;
+  --radius-pill: 999px;
+
+  --control-h-sm: 28px;
+  --control-h-md: 32px;
+  --control-h-lg: 38px;
+  --control-px: 10px;
+  --border-w: 1px;
+
+  --motion-fast: 120ms;
+  --motion-base: 180ms;
+  --motion-move: 280ms;
+  --motion-enter: 320ms;
+  --motion-layout: 400ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-dialog-leave: cubic-bezier(0.4, 0, 0.8, 0.5);
+  --ease-loop: cubic-bezier(0.4, 0, 0.6, 1);
+
+  --scrollbar-thumb-mix: 22%;
+  --scrollbar-thumb-hover-mix: 38%;
+
+  /* ---- 布局与阅读排版可变刻度 ---- */
+  --topbar-h: 44px;
+  --footer-h: 34px;
+  --drawer-w: 256px;
+  --dock-w: 368px;
+  --dock-inset: 14px;
+  --float-w: 384px;
+  --float-h: 556px;
+
+  --prose-size: 16.5px;
+  --prose-leading: 1.98;
+  --prose-measure: 676px;
+
+  /* ---- 4 套主题指示色点（固定表征主题，归属 L1） ---- */
+  --swatch-light: #F3EFE7;
+  --swatch-dark: #23202A;
+  --swatch-slate: #94BBD0;
+  --swatch-glass: linear-gradient(135deg, #F0DAC0 0%, #B4A9DF 100%);
+}
+
+/* ----------------------------------------------------------------------------
+   L1 主题 #1：纸墨昼（light）— 温润宣纸、书墨层级、靛梅与青瓷微点缀
+   ---------------------------------------------------------------------------- */
+:root,
+html[data-theme="light"] {
+  --color-scheme: light;
+
+  --bg-main: #F3EFE7;
+  --bg-sidebar: #ECE7DC;
+  --bg-panel: #FCFBF7;
+  --bg-subtle: #EAE4D8;
+  --bg-input: #FFFDF9;
+  --bg-hover: rgba(42, 34, 24, 0.055);
+  --bg-active: rgba(42, 34, 24, 0.095);
+
+  --text-main: #221E1A;
+  --text-secondary: #585046;
+  --text-muted: #7A7165;
+  --text-faint: #9A9183;
+  --text-inverse: #FAF8F4;
+
+  --border-color: rgba(44, 36, 26, 0.095);
+  --border-strong: rgba(44, 36, 26, 0.165);
+  --divider: rgba(44, 36, 26, 0.075);
+
+  --accent-main: #4F467A;
+  --accent-bg: rgba(79, 70, 122, 0.095);
+  --accent-bg-strong: rgba(79, 70, 122, 0.155);
+  --accent-ring: rgba(79, 70, 122, 0.28);
+  --accent-text: #433A6C;
+
+  --status-success: #2B6E5C;
+  --status-success-bg: rgba(43, 110, 92, 0.10);
+  --status-success-border: rgba(43, 110, 92, 0.26);
+  --status-success-text: #1E5748;
+
+  --status-warning: #9A6B2F;
+  --status-warning-bg: rgba(154, 107, 47, 0.11);
+  --status-warning-border: rgba(154, 107, 47, 0.28);
+  --status-warning-text: #7A511D;
+
+  --status-danger: #B84252;
+  --status-danger-bg: rgba(184, 66, 82, 0.09);
+  --status-danger-border: rgba(184, 66, 82, 0.24);
+  --status-danger-text: #8F2F3D;
+
+  --status-info: #2D6885;
+  --status-info-bg: rgba(45, 104, 133, 0.10);
+  --status-info-border: rgba(45, 104, 133, 0.26);
+  --status-info-text: #21516A;
+
+  --shadow-color: #241B12;
+  --selection-bg: rgba(79, 70, 122, 0.18);
+  --focus-outline: color-mix(in srgb, var(--accent-main) 78%, var(--border-strong));
+  --focus-ring: 0 0 0 2px var(--focus-outline), 0 0 0 4px color-mix(in srgb, var(--accent-main) 16%, transparent);
+
+  --desk-backdrop:
+    radial-gradient(1160px 660px at 86% 10%, rgba(196, 178, 148, 0.21), transparent 62%),
+    radial-gradient(880px 520px at 12% 90%, rgba(120, 110, 152, 0.09), transparent 60%);
+  --topbar-surface: rgba(243, 239, 231, 0.88);
+  --paper-surface: #FCFBF7;
+  --paper-edge: rgba(44, 36, 26, 0.085);
+  --paper-shadow: 0 1px 2px rgba(36, 27, 18, 0.035), 0 18px 44px -18px rgba(36, 27, 18, 0.10);
+
+  --glass-bg: rgba(253, 251, 247, 0.88);
+  --glass-bg-subtle: rgba(255, 254, 251, 0.76);
+  --glass-blur: blur(20px) saturate(1.28);
+  --glass-border: rgba(44, 36, 26, 0.105);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.94), inset 0 0 0 1px rgba(255, 255, 255, 0.44);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.0) 38%);
+  --shadow-float:
+    0 2px 5px -1px rgba(36, 27, 18, 0.05),
+    0 12px 28px -6px rgba(36, 27, 18, 0.11),
+    0 32px 64px -14px rgba(36, 27, 18, 0.14);
+  --shadow-float-dragging:
+    0 6px 14px -2px rgba(36, 27, 18, 0.09),
+    0 24px 48px -8px rgba(36, 27, 18, 0.18),
+    0 46px 84px -16px rgba(36, 27, 18, 0.20);
+  --shadow-dock:
+    0 1px 3px rgba(36, 27, 18, 0.05),
+    0 10px 28px -10px rgba(36, 27, 18, 0.10);
+
+  --tray-bg: rgba(44, 36, 26, 0.055);
+  --pill-active-bg: rgba(255, 254, 251, 0.96);
+  --pill-active-shadow: 0 1px 2px rgba(36, 27, 18, 0.08), 0 0 0 1px rgba(44, 36, 26, 0.06);
+  --subcard-bg: rgba(255, 254, 251, 0.82);
+  --subcard-hover-bg: rgba(255, 254, 251, 0.96);
+  --subcard-head-bg: rgba(44, 36, 26, 0.028);
+  --context-bg: rgba(79, 70, 122, 0.06);
+  --user-bubble-bg: rgba(44, 36, 26, 0.065);
+  --composer-bg: rgba(255, 254, 251, 0.92);
+  --popover-bg: rgba(254, 252, 248, 0.96);
+  --scrim-bg: rgba(28, 22, 16, 0.22);
+
+  --para-hover-bg: rgba(44, 36, 26, 0.026);
+  --para-active-bg: rgba(79, 70, 122, 0.065);
+  --para-active-bar: rgba(79, 70, 122, 0.56);
+  --entity-underline: rgba(79, 70, 122, 0.44);
+  --entity-bg: rgba(79, 70, 122, 0.055);
+  --entity-bg-hover: rgba(79, 70, 122, 0.13);
+
+  --whisper-bg: rgba(79, 70, 122, 0.055);
+  --whisper-border: rgba(79, 70, 122, 0.18);
+  --hint-card-bg: rgba(79, 70, 122, 0.065);
+  --hint-card-border: rgba(79, 70, 122, 0.24);
+  --meme-card-bg: rgba(45, 104, 133, 0.065);
+  --meme-card-border: rgba(45, 104, 133, 0.24);
+  --radar-card-bg: rgba(154, 107, 47, 0.085);
+  --radar-card-border: rgba(154, 107, 47, 0.28);
+  --lock-slot-bg: rgba(44, 36, 26, 0.045);
+  --lock-border: rgba(44, 36, 26, 0.12);
+  --mask-bar-bg: rgba(44, 36, 26, 0.12);
+
+  --radar-grid: rgba(44, 36, 26, 0.09);
+  --radar-curve-stroke: #9A6B2F;
+  --radar-curve-fill: rgba(154, 107, 47, 0.16);
+  --radar-peak-dot: #B84252;
+  --radar-now-dot: #2B6E5C;
+
+  --btn-ink-bg: #26211D;
+  --btn-ink-hover: #3B342D;
+  --btn-ink-fg: #FAF8F4;
+
+  --bot-xingli-a: #6C5FA8;
+  --bot-xingli-b: #40376D;
+  --bot-moheng-a: #3F8A75;
+  --bot-moheng-b: #225849;
+  --bot-meme-a: #C67D38;
+  --bot-meme-b: #8A4F1C;
+
+  --pet-body-a: #FFFDF8;
+  --pet-body-b: #ECE6F6;
+  --pet-stroke: #4F467A;
+  --pet-cheek: rgba(201, 86, 69, 0.40);
+  --pet-glow: rgba(79, 70, 122, 0.26);
+  --pet-spark: #9A6B2F;
+}
+
+/* ----------------------------------------------------------------------------
+   L1 主题 #2：纸墨夜（dark）— 夜里的暖砚书桌，稿面微亮于桌面
+   ---------------------------------------------------------------------------- */
+html[data-theme="dark"] {
+  --color-scheme: dark;
+
+  --bg-main: #141316;
+  --bg-sidebar: #18171B;
+  --bg-panel: #201E24;
+  --bg-subtle: #27252C;
+  --bg-input: #2A2830;
+  --bg-hover: rgba(246, 240, 232, 0.068);
+  --bg-active: rgba(246, 240, 232, 0.115);
+
+  --text-main: #EFECE6;
+  --text-secondary: #BDB6AC;
+  --text-muted: #938C82;
+  --text-faint: #6B655D;
+  --text-inverse: #17161A;
+
+  --border-color: rgba(255, 250, 242, 0.095);
+  --border-strong: rgba(255, 250, 242, 0.165);
+  --divider: rgba(255, 250, 242, 0.08);
+
+  --accent-main: #A59BE0;
+  --accent-bg: rgba(165, 155, 224, 0.14);
+  --accent-bg-strong: rgba(165, 155, 224, 0.22);
+  --accent-ring: rgba(165, 155, 224, 0.34);
+  --accent-text: #C4BCF2;
+
+  --status-success: #64BE9F;
+  --status-success-bg: rgba(100, 190, 159, 0.14);
+  --status-success-border: rgba(100, 190, 159, 0.30);
+  --status-success-text: #90DBC2;
+
+  --status-warning: #DCA964;
+  --status-warning-bg: rgba(220, 169, 100, 0.15);
+  --status-warning-border: rgba(220, 169, 100, 0.32);
+  --status-warning-text: #EFC78C;
+
+  --status-danger: #E87A88;
+  --status-danger-bg: rgba(232, 122, 136, 0.14);
+  --status-danger-border: rgba(232, 122, 136, 0.30);
+  --status-danger-text: #F4A3AE;
+
+  --status-info: #78BCE0;
+  --status-info-bg: rgba(120, 188, 224, 0.14);
+  --status-info-border: rgba(120, 188, 224, 0.30);
+  --status-info-text: #A4D5EE;
+
+  --shadow-color: #000000;
+  --selection-bg: rgba(165, 155, 224, 0.28);
+  --focus-outline: color-mix(in srgb, var(--accent-main) 84%, var(--border-strong));
+  --focus-ring: 0 0 0 2px var(--focus-outline), 0 0 0 4px color-mix(in srgb, var(--accent-main) 22%, transparent);
+
+  --desk-backdrop:
+    radial-gradient(1100px 640px at 86% 12%, rgba(122, 108, 178, 0.11), transparent 58%),
+    radial-gradient(820px 480px at 14% 88%, rgba(64, 124, 104, 0.09), transparent 62%);
+  --topbar-surface: rgba(20, 19, 22, 0.88);
+  --paper-surface: #201E24;
+  --paper-edge: rgba(255, 250, 242, 0.085);
+  --paper-shadow: 0 1px 2px rgba(0, 0, 0, 0.36), 0 20px 48px -18px rgba(0, 0, 0, 0.58);
+
+  --glass-bg: rgba(31, 29, 37, 0.86);
+  --glass-bg-subtle: rgba(38, 36, 45, 0.74);
+  --glass-blur: blur(22px) saturate(1.3);
+  --glass-border: rgba(255, 250, 242, 0.11);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.0) 40%);
+  --shadow-float:
+    0 3px 10px -2px rgba(0, 0, 0, 0.42),
+    0 18px 36px -8px rgba(0, 0, 0, 0.52),
+    0 38px 74px -16px rgba(0, 0, 0, 0.60);
+  --shadow-float-dragging:
+    0 8px 18px -2px rgba(0, 0, 0, 0.52),
+    0 28px 54px -10px rgba(0, 0, 0, 0.62),
+    0 52px 92px -18px rgba(0, 0, 0, 0.70);
+  --shadow-dock:
+    0 2px 6px rgba(0, 0, 0, 0.34),
+    0 14px 32px -10px rgba(0, 0, 0, 0.46);
+
+  --tray-bg: rgba(255, 250, 242, 0.06);
+  --pill-active-bg: rgba(49, 46, 58, 0.96);
+  --pill-active-shadow: 0 1px 3px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --subcard-bg: rgba(40, 38, 48, 0.78);
+  --subcard-hover-bg: rgba(48, 45, 58, 0.92);
+  --subcard-head-bg: rgba(255, 250, 242, 0.038);
+  --context-bg: rgba(165, 155, 224, 0.10);
+  --user-bubble-bg: rgba(255, 250, 242, 0.085);
+  --composer-bg: rgba(23, 22, 28, 0.92);
+  --popover-bg: rgba(34, 32, 41, 0.96);
+  --scrim-bg: rgba(0, 0, 0, 0.52);
+
+  --para-hover-bg: rgba(255, 250, 242, 0.028);
+  --para-active-bg: rgba(165, 155, 224, 0.11);
+  --para-active-bar: rgba(165, 155, 224, 0.72);
+  --entity-underline: rgba(165, 155, 224, 0.56);
+  --entity-bg: rgba(165, 155, 224, 0.10);
+  --entity-bg-hover: rgba(165, 155, 224, 0.22);
+
+  --whisper-bg: rgba(165, 155, 224, 0.09);
+  --whisper-border: rgba(165, 155, 224, 0.24);
+  --hint-card-bg: rgba(165, 155, 224, 0.11);
+  --hint-card-border: rgba(165, 155, 224, 0.30);
+  --meme-card-bg: rgba(120, 188, 224, 0.10);
+  --meme-card-border: rgba(120, 188, 224, 0.26);
+  --radar-card-bg: rgba(220, 169, 100, 0.12);
+  --radar-card-border: rgba(220, 169, 100, 0.32);
+  --lock-slot-bg: rgba(255, 250, 242, 0.052);
+  --lock-border: rgba(255, 250, 242, 0.12);
+  --mask-bar-bg: rgba(255, 250, 242, 0.14);
+
+  --radar-grid: rgba(255, 250, 242, 0.10);
+  --radar-curve-stroke: #DCA964;
+  --radar-curve-fill: rgba(220, 169, 100, 0.20);
+  --radar-peak-dot: #E87A88;
+  --radar-now-dot: #64BE9F;
+
+  --btn-ink-bg: #EDE9E0;
+  --btn-ink-hover: #FFFFFF;
+  --btn-ink-fg: #18171B;
+
+  --bot-xingli-a: #8679C8;
+  --bot-xingli-b: #51468A;
+  --bot-moheng-a: #4CA48C;
+  --bot-moheng-b: #2A6C5A;
+  --bot-meme-a: #D7964F;
+  --bot-meme-b: #935B23;
+
+  --pet-body-a: #343044;
+  --pet-body-b: #232030;
+  --pet-stroke: #C6BEF2;
+  --pet-cheek: rgba(240, 132, 146, 0.52);
+  --pet-glow: rgba(165, 155, 224, 0.42);
+  --pet-spark: #E8B872;
+}
+
+/* ----------------------------------------------------------------------------
+   L1 主题 #3：青岚（slate）— 雾岚青灰、清冽山泉、克制靛青
+   ---------------------------------------------------------------------------- */
+html[data-theme="slate"] {
+  --color-scheme: light;
+
+  --bg-main: #E6EDF2;
+  --bg-sidebar: #DCE5EC;
+  --bg-panel: #F7FAFC;
+  --bg-subtle: #D5E0E8;
+  --bg-input: #FFFFFF;
+  --bg-hover: rgba(22, 42, 58, 0.055);
+  --bg-active: rgba(22, 42, 58, 0.095);
+
+  --text-main: #182530;
+  --text-secondary: #435666;
+  --text-muted: #5F7282;
+  --text-faint: #8497A6;
+  --text-inverse: #F7FAFC;
+
+  --border-color: rgba(24, 46, 64, 0.10);
+  --border-strong: rgba(24, 46, 64, 0.18);
+  --divider: rgba(24, 46, 64, 0.08);
+
+  --accent-main: #1E5D7A;
+  --accent-bg: rgba(30, 93, 122, 0.10);
+  --accent-bg-strong: rgba(30, 93, 122, 0.16);
+  --accent-ring: rgba(30, 93, 122, 0.28);
+  --accent-text: #164960;
+
+  --status-success: #1F6E61;
+  --status-success-bg: rgba(31, 110, 97, 0.10);
+  --status-success-border: rgba(31, 110, 97, 0.26);
+  --status-success-text: #16554B;
+
+  --status-warning: #8C6126;
+  --status-warning-bg: rgba(140, 97, 38, 0.11);
+  --status-warning-border: rgba(140, 97, 38, 0.28);
+  --status-warning-text: #704B1B;
+
+  --status-danger: #B34055;
+  --status-danger-bg: rgba(179, 64, 85, 0.09);
+  --status-danger-border: rgba(179, 64, 85, 0.24);
+  --status-danger-text: #8B2B3D;
+
+  --status-info: #25648A;
+  --status-info-bg: rgba(37, 100, 138, 0.10);
+  --status-info-border: rgba(37, 100, 138, 0.26);
+  --status-info-text: #1A4D6C;
+
+  --shadow-color: #122433;
+  --selection-bg: rgba(30, 93, 122, 0.18);
+  --focus-outline: color-mix(in srgb, var(--accent-main) 80%, var(--border-strong));
+  --focus-ring: 0 0 0 2px var(--focus-outline), 0 0 0 4px color-mix(in srgb, var(--accent-main) 18%, transparent);
+
+  --desk-backdrop:
+    radial-gradient(1100px 620px at 82% 8%, rgba(114, 166, 192, 0.22), transparent 62%),
+    radial-gradient(880px 540px at 14% 86%, rgba(84, 152, 144, 0.14), transparent 60%);
+  --topbar-surface: rgba(230, 237, 242, 0.88);
+  --paper-surface: #F7FAFC;
+  --paper-edge: rgba(24, 46, 64, 0.09);
+  --paper-shadow: 0 1px 2px rgba(18, 36, 51, 0.04), 0 16px 40px -18px rgba(18, 36, 51, 0.10);
+
+  --glass-bg: rgba(246, 250, 253, 0.86);
+  --glass-bg-subtle: rgba(250, 252, 255, 0.74);
+  --glass-blur: blur(20px) saturate(1.25);
+  --glass-border: rgba(24, 46, 64, 0.11);
+  --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(255, 255, 255, 0.48);
+  --glass-sheen: linear-gradient(155deg, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.0) 40%);
+  --shadow-float:
+    0 2px 5px -1px rgba(18, 36, 51, 0.06),
+    0 12px 28px -6px rgba(18, 36, 51, 0.12),
+    0 32px 64px -14px rgba(18, 36, 51, 0.16);
+  --shadow-float-dragging:
+    0 6px 14px -2px rgba(18, 36, 51, 0.10),
+    0 24px 48px -8px rgba(18, 36, 51, 0.19),
+    0 46px 84px -16px rgba(18, 36, 51, 0.22);
+  --shadow-dock:
+    0 1px 3px rgba(18, 36, 51, 0.05),
+    0 10px 26px -10px rgba(18, 36, 51, 0.11);
+
+  --tray-bg: rgba(24, 46, 64, 0.06);
+  --pill-active-bg: rgba(255, 255, 255, 0.96);
+  --pill-active-shadow: 0 1px 2px rgba(18, 36, 51, 0.09), 0 0 0 1px rgba(24, 46, 64, 0.06);
+  --subcard-bg: rgba(255, 255, 255, 0.80);
+  --subcard-hover-bg: rgba(255, 255, 255, 0.96);
+  --subcard-head-bg: rgba(24, 46, 64, 0.032);
+  --context-bg: rgba(30, 93, 122, 0.065);
+  --user-bubble-bg: rgba(24, 46, 64, 0.068);
+  --composer-bg: rgba(255, 255, 255, 0.92);
+  --popover-bg: rgba(250, 253, 255, 0.97);
+  --scrim-bg: rgba(14, 28, 40, 0.24);
+
+  --para-hover-bg: rgba(24, 46, 64, 0.025);
+  --para-active-bg: rgba(30, 93, 122, 0.07);
+  --para-active-bar: rgba(30, 93, 122, 0.60);
+  --entity-underline: rgba(30, 93, 122, 0.44);
+  --entity-bg: rgba(30, 93, 122, 0.06);
+  --entity-bg-hover: rgba(30, 93, 122, 0.14);
+
+  --whisper-bg: rgba(30, 93, 122, 0.065);
+  --whisper-border: rgba(30, 93, 122, 0.20);
+  --hint-card-bg: rgba(30, 93, 122, 0.07);
+  --hint-card-border: rgba(30, 93, 122, 0.24);
+  --meme-card-bg: rgba(31, 110, 97, 0.07);
+  --meme-card-border: rgba(31, 110, 97, 0.24);
+  --radar-card-bg: rgba(140, 97, 38, 0.085);
+  --radar-card-border: rgba(140, 97, 38, 0.28);
+  --lock-slot-bg: rgba(24, 46, 64, 0.048);
+  --lock-border: rgba(24, 46, 64, 0.13);
+  --mask-bar-bg: rgba(24, 46, 64, 0.12);
+
+  --radar-grid: rgba(24, 46, 64, 0.09);
+  --radar-curve-stroke: #8C6126;
+  --radar-curve-fill: rgba(140, 97, 38, 0.16);
+  --radar-peak-dot: #B34055;
+  --radar-now-dot: #1F6E61;
+
+  --btn-ink-bg: #1B2C3A;
+  --btn-ink-hover: #294053;
+  --btn-ink-fg: #F7FAFC;
+
+  --bot-xingli-a: #2E7899;
+  --bot-xingli-b: #1B4E68;
+  --bot-moheng-a: #2D8576;
+  --bot-moheng-b: #1B574C;
+  --bot-meme-a: #B48040;
+  --bot-meme-b: #785020;
+
+  --pet-body-a: #FFFFFF;
+  --pet-body-b: #DFEEF5;
+  --pet-stroke: #1E5D7A;
+  --pet-cheek: rgba(200, 83, 74, 0.36);
+  --pet-glow: rgba(30, 93, 122, 0.26);
+  --pet-spark: #8C6126;
+}
+
+/* ----------------------------------------------------------------------------
+   L1 主题 #4：宣纸毛玻璃（glass）— 晨雾水墨底纹 + FA-1 光学玻璃 + 1px 镜面高光
+   ---------------------------------------------------------------------------- */
+html[data-theme="glass"] {
+  --color-scheme: light;
+
+  --bg-main: #E7DFD3;
+  --bg-sidebar: rgba(251, 247, 240, 0.58);
+  --bg-panel: rgba(255, 253, 248, 0.88);
+  --bg-subtle: rgba(255, 252, 246, 0.58);
+  --bg-input: rgba(255, 254, 251, 0.82);
+  --bg-hover: rgba(44, 34, 24, 0.065);
+  --bg-active: rgba(44, 34, 24, 0.105);
+
+  --text-main: #201B16;
+  --text-secondary: #4E453B;
+  --text-muted: #6C6256;
+  --text-faint: #8A7F71;
+  --text-inverse: #FFFDF9;
+
+  --border-color: rgba(255, 255, 255, 0.62);
+  --border-strong: rgba(58, 46, 34, 0.18);
+  --divider: rgba(58, 46, 34, 0.085);
+
+  --accent-main: #534684;
+  --accent-bg: rgba(83, 70, 132, 0.125);
+  --accent-bg-strong: rgba(83, 70, 132, 0.20);
+  --accent-ring: rgba(83, 70, 132, 0.30);
+  --accent-text: #433770;
+
+  --status-success: #246D5B;
+  --status-success-bg: rgba(36, 109, 91, 0.125);
+  --status-success-border: rgba(36, 109, 91, 0.28);
+  --status-success-text: #195445;
+
+  --status-warning: #946427;
+  --status-warning-bg: rgba(148, 100, 39, 0.135);
+  --status-warning-border: rgba(148, 100, 39, 0.30);
+  --status-warning-text: #754D1A;
+
+  --status-danger: #B63F50;
+  --status-danger-bg: rgba(182, 63, 80, 0.105);
+  --status-danger-border: rgba(182, 63, 80, 0.26);
+  --status-danger-text: #8C2B3A;
+
+  --status-info: #286382;
+  --status-info-bg: rgba(40, 99, 130, 0.125);
+  --status-info-border: rgba(40, 99, 130, 0.28);
+  --status-info-text: #1C4B65;
+
+  --shadow-color: #2B2014;
+  --selection-bg: rgba(83, 70, 132, 0.20);
+  --focus-outline: color-mix(in srgb, var(--accent-main) 80%, var(--border-strong));
+  --focus-ring: 0 0 0 2px var(--focus-outline), 0 0 0 4px color-mix(in srgb, var(--accent-main) 18%, transparent);
+
+  --desk-backdrop:
+    radial-gradient(660px 500px at 12% 16%, rgba(212, 172, 118, 0.58), transparent 64%),
+    radial-gradient(760px 580px at 86% 22%, rgba(138, 126, 198, 0.46), transparent 62%),
+    radial-gradient(700px 540px at 78% 82%, rgba(92, 168, 148, 0.42), transparent 62%),
+    radial-gradient(580px 460px at 20% 88%, rgba(224, 192, 148, 0.46), transparent 65%);
+  --topbar-surface: rgba(252, 249, 243, 0.58);
+  --paper-surface: rgba(255, 253, 249, 0.87);
+  --paper-edge: rgba(255, 255, 255, 0.72);
+  --paper-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.94),
+    0 2px 6px rgba(43, 32, 20, 0.045),
+    0 20px 46px -18px rgba(43, 32, 20, 0.13);
+
+  --glass-bg: rgba(253, 250, 245, 0.58);
+  --glass-bg-subtle: rgba(255, 253, 249, 0.48);
+  --glass-blur: blur(28px) saturate(1.65);
+  --glass-border: rgba(255, 255, 255, 0.78);
+  --glass-rim:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.56),
+    inset 0 -1px 0 rgba(58, 44, 28, 0.06);
+  --glass-sheen: linear-gradient(142deg, rgba(255, 255, 255, 0.68) 0%, rgba(255, 255, 255, 0.18) 28%, rgba(255, 255, 255, 0.0) 56%);
+  --shadow-float:
+    0 0 0 1px rgba(58, 44, 28, 0.08),
+    0 4px 12px -2px rgba(43, 32, 20, 0.08),
+    0 18px 40px -8px rgba(43, 32, 20, 0.15),
+    0 36px 76px -14px rgba(43, 32, 20, 0.16);
+  --shadow-float-dragging:
+    0 0 0 1px rgba(58, 44, 28, 0.10),
+    0 8px 18px -2px rgba(43, 32, 20, 0.11),
+    0 28px 56px -10px rgba(43, 32, 20, 0.20),
+    0 48px 92px -16px rgba(43, 32, 20, 0.22);
+  --shadow-dock:
+    0 0 0 1px rgba(58, 44, 28, 0.07),
+    0 12px 32px -10px rgba(43, 32, 20, 0.14);
+
+  --tray-bg: rgba(44, 34, 24, 0.068);
+  --pill-active-bg: rgba(255, 254, 251, 0.88);
+  --pill-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 6px rgba(43, 32, 20, 0.08);
+  --subcard-bg: rgba(255, 254, 251, 0.70);
+  --subcard-hover-bg: rgba(255, 254, 251, 0.86);
+  --subcard-head-bg: rgba(255, 255, 255, 0.36);
+  --context-bg: rgba(83, 70, 132, 0.085);
+  --user-bubble-bg: rgba(44, 34, 24, 0.075);
+  --composer-bg: rgba(255, 254, 251, 0.80);
+  --popover-bg: rgba(254, 251, 246, 0.90);
+  --scrim-bg: rgba(43, 32, 20, 0.20);
+
+  --para-hover-bg: rgba(44, 34, 24, 0.028);
+  --para-active-bg: rgba(83, 70, 132, 0.085);
+  --para-active-bar: rgba(83, 70, 132, 0.62);
+  --entity-underline: rgba(83, 70, 132, 0.46);
+  --entity-bg: rgba(83, 70, 132, 0.07);
+  --entity-bg-hover: rgba(83, 70, 132, 0.16);
+
+  --whisper-bg: rgba(83, 70, 132, 0.08);
+  --whisper-border: rgba(83, 70, 132, 0.22);
+  --hint-card-bg: rgba(83, 70, 132, 0.09);
+  --hint-card-border: rgba(83, 70, 132, 0.28);
+  --meme-card-bg: rgba(40, 99, 130, 0.09);
+  --meme-card-border: rgba(40, 99, 130, 0.26);
+  --radar-card-bg: rgba(148, 100, 39, 0.105);
+  --radar-card-border: rgba(148, 100, 39, 0.30);
+  --lock-slot-bg: rgba(255, 252, 246, 0.50);
+  --lock-border: rgba(58, 46, 34, 0.14);
+  --mask-bar-bg: rgba(58, 46, 34, 0.13);
+
+  --radar-grid: rgba(44, 34, 24, 0.10);
+  --radar-curve-stroke: #946427;
+  --radar-curve-fill: rgba(148, 100, 39, 0.18);
+  --radar-peak-dot: #B63F50;
+  --radar-now-dot: #246D5B;
+
+  --btn-ink-bg: #25201B;
+  --btn-ink-hover: #3B332C;
+  --btn-ink-fg: #FFFDF9;
+
+  --bot-xingli-a: #6E5FB0;
+  --bot-xingli-b: #443875;
+  --bot-moheng-a: #388A76;
+  --bot-moheng-b: #1F5B4C;
+  --bot-meme-a: #BA8441;
+  --bot-meme-b: #7C5220;
+
+  --pet-body-a: rgba(255, 254, 251, 0.96);
+  --pet-body-b: rgba(236, 230, 249, 0.92);
+  --pet-stroke: #534684;
+  --pet-cheek: rgba(201, 84, 69, 0.38);
+  --pet-glow: rgba(83, 70, 132, 0.30);
+  --pet-spark: #946427;
+}
+
+/* L1 光学表面语义类（唯一材质真相源） */
+.nb-surface-glass-elevated {
+  background-color: var(--glass-bg);
+  background-image: var(--glass-sheen);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--border-w) solid var(--glass-border);
+  box-shadow: var(--glass-rim), var(--shadow-float);
+}
+
+.nb-surface-glass-dock {
+  background-color: var(--glass-bg);
+  background-image: var(--glass-sheen);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--border-w) solid var(--glass-border);
+  box-shadow: var(--glass-rim), var(--shadow-dock);
+}
+
+.nb-surface-paper {
+  background-color: var(--paper-surface);
+  border: var(--border-w) solid var(--paper-edge);
+  box-shadow: var(--paper-shadow);
+}
+
+.nb-focus-ring:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+/* === END LAYER 1 === */
+
+/* === LAYER 2-3 START (严格 0 硬编码色值) === */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--text-main);
+  background-color: var(--bg-main);
+  background-image: var(--desk-backdrop);
+  color-scheme: var(--color-scheme);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color var(--motion-base) var(--ease-layout), color var(--motion-base) var(--ease-layout);
+}
+
+::selection {
+  background: var(--selection-bg);
+}
+
+button, input, textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+:where(button, [role="button"], [role="tab"], [role="radio"]) {
+  user-select: none;
+}
+
+/* ---- L2 原语：细滚动条 ---- */
+.nb-l2-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-mix), transparent) transparent;
+}
+.nb-l2-scroll:hover {
+  scrollbar-color: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-hover-mix), transparent) transparent;
+}
+.nb-l2-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.nb-l2-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.nb-l2-scroll::-webkit-scrollbar-thumb {
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-mix), transparent);
+}
+.nb-l2-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-main) var(--scrollbar-thumb-hover-mix), transparent);
+}
+
+/* ---- L2 原语：分段器 ---- */
+.nb-l2-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-button-md);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  flex-shrink: 0;
+}
+
+.nb-l2-segmented--pill {
+  border-radius: var(--radius-pill);
+}
+
+.nb-l2-segmented__item {
+  height: 24px;
+  padding: 0 7.5px;
+  border-radius: calc(var(--radius-button-md) - 2px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+.nb-l2-segmented--pill .nb-l2-segmented__item {
+  border-radius: var(--radius-pill);
+}
+.nb-l2-segmented__item:hover {
+  color: var(--text-main);
+}
+.nb-l2-segmented__item[aria-selected="true"],
+.nb-l2-segmented__item[aria-pressed="true"],
+.nb-l2-segmented__item[aria-checked="true"] {
+  background: var(--pill-active-bg);
+  color: var(--text-main);
+  box-shadow: var(--pill-active-shadow);
+}
+
+/* ---- L2 原语：图标键与胶囊键 ---- */
+.nb-l2-icon-btn {
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-button-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.nb-l2-icon-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.nb-l2-icon-btn.is-active,
+.nb-l2-icon-btn[aria-expanded="true"],
+.nb-l2-icon-btn[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.nb-l2-pill-btn {
+  height: var(--control-h-sm);
+  padding: 0 9px;
+  border-radius: var(--radius-button-md);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+.nb-l2-pill-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+  border-color: var(--border-strong);
+}
+.nb-l2-pill-btn[aria-pressed="true"],
+.nb-l2-pill-btn[aria-expanded="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: var(--accent-ring);
+}
+
+/* ---- L2 原语：徽章 ---- */
+.nb-l2-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  background: var(--tray-bg);
+  color: var(--text-secondary);
+}
+.nb-l2-badge--accent {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.nb-l2-badge--success {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+.nb-l2-badge--warning {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+.nb-l2-badge--info {
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+}
+.nb-l2-badge--muted {
+  background: var(--tray-bg);
+  color: var(--text-muted);
+}
+
+/* ---- L2 原语：开关 ---- */
+.nb-l2-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 30px;
+  height: 17px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--border-strong);
+  transition: background var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+  flex-shrink: 0;
+}
+.nb-l2-switch[aria-checked="true"] {
+  background: var(--status-success);
+  border-color: transparent;
+}
+.nb-l2-switch__thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--text-inverse);
+  transform: translateX(0);
+  transition: transform var(--motion-fast) var(--ease-spring);
+}
+.nb-l2-switch[aria-checked="true"] .nb-l2-switch__thumb {
+  transform: translateX(13px);
+}
+
+/* ---- L2 原语：弹出浮层 ---- */
+.nb-l2-popover {
+  position: fixed;
+  z-index: 75;
+  border-radius: var(--radius-dialog);
+  background-color: var(--popover-bg);
+  background-image: var(--glass-sheen);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: var(--border-w) solid var(--glass-border);
+  box-shadow: var(--glass-rim), var(--shadow-float);
+  display: none;
+  flex-direction: column;
+}
+.nb-l2-popover[data-state="open"] {
+  display: flex;
+  animation: nbPopoverIn var(--motion-fast) var(--ease-spring);
+}
+@keyframes nbPopoverIn {
+  from { opacity: 0; transform: translateY(4px) scale(0.975); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.nb-l2-btn-ink {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-button-md);
+  background: var(--btn-ink-bg);
+  color: var(--btn-ink-fg);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--motion-fast) ease, transform var(--motion-fast) var(--ease-spring);
+}
+.nb-l2-btn-ink:hover {
+  background: var(--btn-ink-hover);
+}
+.nb-l2-btn-ink:active {
+  transform: scale(0.97);
+}
+
+.nb-l2-btn-subtle {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-button-md);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  color: var(--text-main);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+.nb-l2-btn-subtle:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+/* ============================================================================
+   LAYER 3 (L3): 业务布局层（44px 顶栏 / 按需左侧抽屉 / nb-reader 书页 / 三态 FloatingShell / nb-pet）
+   ============================================================================ */
+.app-shell {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* ---- 1. 44px 极简利落顶栏 ---- */
+.topbar {
+  height: var(--topbar-h);
+  flex-shrink: 0;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--topbar-surface);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-bottom: var(--border-w) solid var(--divider);
+  z-index: 40;
+}
+
+.topbar-left,
+.topbar-center,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.brand-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.brand-crumb__logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+.brand-badge {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--btn-ink-bg);
+  color: var(--btn-ink-fg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.brand-crumb__sep {
+  color: var(--text-faint);
+}
+.brand-crumb__book {
+  color: var(--text-secondary);
+  font-weight: var(--weight-medium);
+}
+.brand-crumb__book strong {
+  color: var(--text-main);
+  font-weight: var(--weight-strong);
+}
+
+.scene-divider {
+  width: 1px;
+  height: 13px;
+  background: var(--border-strong);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+.scene-tab--icon {
+  width: 22px;
+  padding: 0;
+  font-size: var(--text-sm);
+}
+.scene-tab--ide {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 0 7px;
+}
+
+.spoiler-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.spoiler-dot--zero { background: var(--text-muted); }
+.spoiler-dot--hint { background: var(--accent-main); }
+.spoiler-dot--radar { background: var(--status-warning); }
+
+.lookahead-pill {
+  padding: 0 8px;
+  font-size: var(--text-2xs);
+}
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--status-success);
+  box-shadow: 0 0 0 3px var(--status-success-bg);
+  flex-shrink: 0;
+}
+.pulse-dot.is-paused {
+  background: var(--text-muted);
+  box-shadow: none;
+}
+
+.theme-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: var(--border-w) solid var(--border-strong);
+  flex-shrink: 0;
+}
+.theme-swatch--light { background: var(--swatch-light); }
+.theme-swatch--dark { background: var(--swatch-dark); }
+.theme-swatch--slate { background: var(--swatch-slate); }
+.theme-swatch--glass { background: var(--swatch-glass); }
+
+.theme-seg .nb-l2-segmented__item {
+  padding: 0 6px;
+  gap: 3px;
+}
+
+/* ---- 2. 主体工作台 ---- */
+.stage-workspace {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  overflow: hidden;
+}
+
+/* ---- 3. 左侧按需滑出抽屉（防剧透书目 + nb-canon 截至本章已知设定，无暗幕不遮书页） ---- */
+.book-drawer {
+  position: fixed;
+  top: calc(var(--topbar-h) + var(--dock-inset));
+  left: var(--dock-inset);
+  bottom: var(--dock-inset);
+  width: var(--drawer-w);
+  border-radius: var(--radius-window);
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translateX(calc(-100% - 28px));
+  opacity: 0;
+  pointer-events: none;
+  transition: transform var(--motion-layout) var(--ease-spring), opacity var(--motion-move) var(--ease-layout);
+}
+html[data-drawer="open"] .book-drawer {
+  transform: translateX(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.drawer-head {
+  padding: 13px 14px 11px;
+  border-bottom: var(--border-w) solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.drawer-head__title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  line-height: 1.25;
+}
+.drawer-head__meta {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.drawer-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 11px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.drawer-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px 6px;
+}
+.drawer-section-title {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-strong);
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.toc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.toc-item {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: var(--radius-button-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  color: var(--text-secondary);
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.toc-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.toc-item.is-current {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.toc-item__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+.toc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+.toc-item.is-read .toc-dot {
+  background: var(--status-success);
+}
+.toc-item.is-current .toc-dot {
+  background: var(--accent-main);
+  box-shadow: 0 0 0 3px var(--accent-bg);
+}
+.toc-label {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.toc-chap-num {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.toc-item.is-current .toc-chap-num {
+  color: var(--accent-text);
+  font-weight: var(--weight-medium);
+}
+.toc-chap-name {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.toc-spoiler-mask {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+.toc-mask-bar {
+  display: inline-block;
+  width: 56px;
+  height: 9px;
+  border-radius: 4px;
+  background: var(--mask-bar-bg);
+  filter: blur(1.4px);
+}
+.toc-state {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.toc-item.is-current .toc-state {
+  background: var(--pill-active-bg);
+  color: var(--accent-text);
+}
+.toc-item.is-unlocked-new .toc-state {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.drawer-divider {
+  height: 1px;
+  background: var(--divider);
+  margin: 0 4px;
+}
+
+.drawer-canon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.canon-mini-item {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: var(--radius-button-md);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  background: var(--subcard-bg);
+  border: var(--border-w) solid var(--divider);
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+.canon-mini-item:hover,
+.canon-mini-item.is-selected {
+  background: var(--subcard-hover-bg);
+  border-color: var(--accent-ring);
+}
+.canon-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-button-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+.canon-avatar--place {
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+}
+.canon-avatar--item {
+  background: var(--status-warning-bg);
+  color: var(--status-warning-text);
+}
+.canon-mini-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.canon-mini-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.canon-mini-name {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+}
+.canon-mini-kind {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.canon-mini-brief {
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.canon-guard-note {
+  margin-top: 8px;
+  padding: 8px 9px;
+  border-radius: var(--radius-button-md);
+  background: var(--lock-slot-bg);
+  border: var(--border-w) dashed var(--lock-border);
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.canon-guard-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ---- 4. 中央 nb-reader 书籍纸面舞台 ---- */
+.reader-stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  /* dock 态下自动为右缘悬浮侧台留位，左侧抽屉打开时自动柔和让位，实现 0 遮挡书页 */
+  padding-left: 0;
+  padding-right: calc(var(--dock-w) + var(--dock-inset) * 2);
+  transition: padding-left var(--motion-layout) var(--ease-spring), padding-right var(--motion-layout) var(--ease-spring);
+}
+html[data-drawer="open"] .reader-stage {
+  padding-left: calc(var(--drawer-w) + var(--dock-inset));
+}
+html[data-drawer="open"] .reader-scroll {
+  padding: 18px 18px 44px;
+}
+html[data-drawer="open"] .book-sheet {
+  padding: 24px 34px 34px;
+}
+html[data-mode="float"] .reader-stage,
+html[data-mode="pet"] .reader-stage {
+  padding-right: 0;
+}
+
+.reader-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 28px 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.book-sheet {
+  width: 100%;
+  max-width: var(--prose-measure);
+  border-radius: var(--radius-dialog);
+  padding: 26px 46px 36px;
+  position: relative;
+  transition: max-width var(--motion-layout) var(--ease-spring), padding var(--motion-base) var(--ease-layout);
+}
+html[data-mode="pet"] .book-sheet {
+  padding: 32px 54px 44px;
+}
+
+.sheet-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: var(--border-w) solid var(--divider);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.sheet-eyebrow__meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sheet-chapter-title {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: var(--weight-strong);
+  line-height: 1.32;
+  letter-spacing: 0.02em;
+  color: var(--text-main);
+}
+.sheet-chapter-sub {
+  margin: 0 0 16px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 章前活人感小条（零剧透态隐藏） */
+.chapter-whisper-strip {
+  margin: 0 0 18px;
+  padding: 9px 11px 9px 12px;
+  border-radius: var(--radius-panel);
+  background: var(--whisper-bg);
+  border: var(--border-w) solid var(--whisper-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-main);
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+html[data-spoiler="radar"] .chapter-whisper-strip {
+  background: var(--radar-card-bg);
+  border-color: var(--radar-card-border);
+}
+html[data-spoiler="zero"] .chapter-whisper-strip,
+.chapter-whisper-strip[hidden] {
+  display: none;
+}
+.whisper-strip__body {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.whisper-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--bot-xingli-a), var(--bot-xingli-b));
+  color: var(--text-inverse);
+  font-size: 10.5px;
+  font-weight: var(--weight-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.whisper-strip__close {
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-button-sm);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.whisper-strip__close:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+/* 正文段落 + 轻数字气泡 + 轻操作微条 */
+.prose-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.prose-para {
+  position: relative;
+  padding: 10px 36px 10px 18px;
+  margin: 0 -16px 0 -18px;
+  border-radius: var(--radius-panel);
+  font-family: var(--font-prose);
+  font-size: var(--prose-size);
+  line-height: var(--prose-leading);
+  color: var(--text-main);
+  text-indent: 2em;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-layout);
+}
+.prose-para::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  transform: scaleY(0.4);
+  transition: background var(--motion-fast) var(--ease-layout), transform var(--motion-fast) var(--ease-spring);
+}
+.prose-para:hover {
+  background: var(--para-hover-bg);
+}
+.prose-para.is-selected {
+  background: var(--para-active-bg);
+}
+.prose-para.is-selected::before {
+  background: var(--para-active-bar);
+  transform: scaleY(1);
+}
+
+.para-count-chip {
+  position: absolute;
+  right: 7px;
+  top: 13px;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  color: var(--text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-indent: 0;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease, opacity var(--motion-fast) ease;
+}
+.prose-para.is-selected .para-count-chip {
+  background: var(--accent-bg);
+  border-color: var(--accent-ring);
+  color: var(--accent-text);
+}
+html[data-mode="pet"] .para-count-chip {
+  opacity: 0.42;
+}
+
+.para-micro-bar {
+  position: absolute;
+  right: 34px;
+  top: -13px;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-button-md);
+  text-indent: 0;
+  font-family: var(--font-ui);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(3px);
+  transition: opacity var(--motion-fast) ease, transform var(--motion-fast) var(--ease-spring);
+}
+.prose-para.is-selected .para-micro-bar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+.para-micro-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-button-sm);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.para-micro-btn:hover,
+.para-micro-btn.is-active {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+/* 行内人物/物件淡虚线高亮 */
+.canon-entity {
+  display: inline;
+  padding: 0 2px 1px;
+  margin: 0 1px;
+  border-radius: var(--radius-inline);
+  background: var(--entity-bg);
+  border-bottom: 1.5px dotted var(--entity-underline);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+  cursor: pointer;
+  transition: background var(--motion-fast) ease, border-color var(--motion-fast) ease;
+}
+.canon-entity:hover,
+.canon-entity.is-active {
+  background: var(--entity-bg-hover);
+  border-bottom-style: solid;
+}
+
+/* 章末克制互动卡 */
+.chapter-end-card {
+  margin-top: 30px;
+  padding: 18px 20px;
+  border-radius: var(--radius-panel);
+  background: var(--subcard-bg);
+  border: var(--border-w) solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.chapter-end-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.chapter-end-lead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.chapter-end-title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+}
+.chapter-end-sub {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+.chapter-end-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.quick-reply-chip {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease, border-color var(--motion-fast) ease, transform var(--motion-fast) var(--ease-spring);
+}
+.quick-reply-chip:hover {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border-color: var(--accent-ring);
+  transform: translateY(-1px);
+}
+.chapter-end-nav {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 书页底部进度条与上一章/下一章 */
+.reader-footer {
+  height: var(--footer-h);
+  flex-shrink: 0;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: var(--border-w) solid var(--divider);
+  background: var(--topbar-surface);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+.reader-footer__left,
+.reader-footer__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.progress-track {
+  width: 118px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.progress-fill {
+  height: 100%;
+  width: 26%;
+  border-radius: var(--radius-pill);
+  background: var(--accent-main);
+  transition: width var(--motion-base) var(--ease-layout);
+}
+.footer-chap-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-button-sm);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.footer-chap-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.footer-chap-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ============================================================================
+   5. 右侧 FloatingShell 三态共读陪聊台（dock / float / pet）
+   ============================================================================ */
+.companion-shell {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-window);
+  transition:
+    width var(--motion-layout) var(--ease-spring),
+    height var(--motion-layout) var(--ease-spring),
+    opacity var(--motion-move) var(--ease-layout),
+    transform var(--motion-layout) var(--ease-spring),
+    box-shadow var(--motion-base) ease;
+}
+
+/* dock 态（默认）：右缘 14px 呼吸留白悬浮抽屉，368px 宽 */
+html[data-mode="dock"] .companion-shell {
+  top: calc(var(--topbar-h) + var(--dock-inset));
+  right: var(--dock-inset);
+  bottom: var(--dock-inset);
+  left: auto;
+  width: var(--dock-w);
+  height: calc(100vh - var(--topbar-h) - var(--dock-inset) * 2);
+  box-shadow: var(--glass-rim), var(--shadow-dock);
+}
+
+/* float 态：可鼠标拖拽的 FA-1 光学毛玻璃轻浮窗（384×556px） */
+html[data-mode="float"] .companion-shell {
+  top: calc(var(--topbar-h) + 22px);
+  right: 22px;
+  width: var(--float-w);
+  height: var(--float-h);
+  box-shadow: var(--glass-rim), var(--shadow-float);
+}
+.companion-shell.is-dragging {
+  transition: none !important;
+  box-shadow: var(--glass-rim), var(--shadow-float-dragging) !important;
+}
+
+/* pet 态（纯静读）：平滑收进右下角 nb-pet 光灵 */
+html[data-mode="pet"] .companion-shell {
+  top: calc(var(--topbar-h) + var(--dock-inset));
+  right: var(--dock-inset);
+  bottom: var(--dock-inset);
+  width: var(--dock-w);
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(28px, 32px, 0) scale(0.78);
+}
+
+.shell-header {
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 10px 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: var(--border-w) solid var(--divider);
+  user-select: none;
+}
+html[data-mode="float"] .shell-header {
+  cursor: grab;
+}
+.companion-shell.is-dragging .shell-header {
+  cursor: grabbing;
+}
+
+.shell-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.shell-drag-grip {
+  display: none;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+html[data-mode="float"] .shell-drag-grip {
+  display: inline-flex;
+}
+.shell-title {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  white-space: nowrap;
+}
+.shell-sub-tag {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 头栏右侧三态精简图标键 */
+.shell-mode-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-button-md);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  cursor: default;
+}
+.mode-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: calc(var(--radius-button-md) - 2px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+.mode-icon-btn:hover {
+  color: var(--text-main);
+}
+.mode-icon-btn[aria-pressed="true"] {
+  background: var(--pill-active-bg);
+  color: var(--accent-text);
+  box-shadow: var(--pill-active-shadow);
+}
+
+/* 陪读台内部 3 页签 */
+.shell-tabs-bar {
+  padding: 8px 10px;
+  border-bottom: var(--border-w) solid var(--divider);
+  flex-shrink: 0;
+}
+.shell-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.16fr 0.84fr 1.04fr;
+}
+.shell-tabs .nb-l2-segmented__item {
+  height: 26px;
+  padding: 0 6px;
+  font-size: var(--text-xs);
+}
+.tab-count {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  font-weight: var(--weight-normal);
+}
+
+.shell-panel {
+  flex: 1;
+  min-height: 0;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+}
+.shell-panel.is-active {
+  display: flex;
+}
+
+/* ---- 页签 1：活人伴读流 ---- */
+.stream-toolbar {
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: var(--border-w) solid var(--divider);
+  background: var(--subcard-head-bg);
+  flex-shrink: 0;
+}
+.stream-mode-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stream-filter-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.mini-chip {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-button-sm);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.mini-chip:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+.mini-chip[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  font-weight: var(--weight-medium);
+}
+
+.stream-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 11px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* 伏笔雷达：后瞻 10 章情绪曲线 SVG 与防弃坑托底卡 */
+.radar-panel {
+  border-radius: var(--radius-panel);
+  padding: 12px;
+  background: var(--radar-card-bg);
+  border: var(--border-w) solid var(--radar-card-border);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  flex-shrink: 0;
+}
+.radar-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.radar-panel__title {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  color: var(--status-warning-text);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.radar-quote {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.54;
+  color: var(--text-main);
+}
+.radar-chart-wrap {
+  padding: 8px 8px 5px;
+  border-radius: var(--radius-button-md);
+  background: var(--subcard-bg);
+  border: var(--border-w) solid var(--divider);
+}
+.radar-svg {
+  width: 100%;
+  height: 74px;
+  display: block;
+}
+.radar-chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 3px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.radar-anchors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.radar-anchor-chip {
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  background: var(--subcard-bg);
+  border: var(--border-w) solid var(--radar-card-border);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.radar-anchor-chip:hover {
+  background: var(--subcard-hover-bg);
+  color: var(--text-main);
+}
+
+.para-group-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 0;
+  scroll-margin-top: 10px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.para-group-divider__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  transition: color var(--motion-fast) ease;
+}
+.para-group-divider__btn:hover,
+.para-group-divider.is-focused .para-group-divider__btn {
+  color: var(--accent-text);
+}
+.para-group-divider__line {
+  flex: 1;
+  height: 1px;
+  background: var(--divider);
+}
+
+.note-card {
+  border-radius: var(--radius-panel);
+  padding: 10px 12px 9px;
+  background: var(--subcard-bg);
+  border: var(--border-w) solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: border-color var(--motion-fast) ease, background var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+.note-card:hover {
+  background: var(--subcard-hover-bg);
+  border-color: var(--border-strong);
+}
+.note-card.is-focused {
+  border-color: var(--accent-ring);
+  box-shadow: 0 0 0 1px var(--accent-ring);
+}
+.note-card--hint {
+  background: var(--hint-card-bg);
+  border-color: var(--hint-card-border);
+}
+.note-card--meme {
+  background: var(--meme-card-bg);
+  border-color: var(--meme-card-border);
+}
+
+.note-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.bot-identity {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.bot-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10.5px;
+  font-weight: var(--weight-strong);
+  color: var(--text-inverse);
+  flex-shrink: 0;
+}
+.bot-avatar--xingli { background: linear-gradient(135deg, var(--bot-xingli-a), var(--bot-xingli-b)); }
+.bot-avatar--moheng { background: linear-gradient(135deg, var(--bot-moheng-a), var(--bot-moheng-b)); }
+.bot-avatar--meme { background: linear-gradient(135deg, var(--bot-meme-a), var(--bot-meme-b)); }
+
+.bot-name {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+}
+.bot-role {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.meme-tag-head {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-strong);
+  color: var(--status-info-text);
+}
+.note-card__body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.56;
+  color: var(--text-main);
+}
+.note-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+}
+.note-reaction-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.note-reaction-btn:hover,
+.note-reaction-btn[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+.reply-jump-btn {
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  color: var(--accent-text);
+  padding: 2px 6px;
+  border-radius: var(--radius-button-sm);
+  transition: background var(--motion-fast) ease;
+}
+.reply-jump-btn:hover {
+  background: var(--accent-bg);
+}
+
+/* ---- 页签 2：自由聊 ---- */
+.chat-bot-bar {
+  padding: 8px 10px;
+  border-bottom: var(--border-w) solid var(--divider);
+  background: var(--subcard-head-bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.bot-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  min-width: 0;
+}
+.bot-chip {
+  height: 26px;
+  padding: 0 7px 0 3px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+.bot-chip:hover {
+  color: var(--text-main);
+}
+.bot-chip[aria-selected="true"] {
+  background: var(--pill-active-bg);
+  color: var(--text-main);
+  box-shadow: var(--pill-active-shadow);
+}
+.bot-chip .bot-avatar {
+  width: 20px;
+  height: 20px;
+  font-size: 10px;
+}
+.bot-chip-role {
+  display: none;
+  color: var(--text-muted);
+  font-weight: var(--weight-normal);
+}
+.bot-chip[aria-selected="true"] .bot-chip-role {
+  display: inline;
+}
+
+.chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.chat-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.chat-msg--user {
+  align-items: flex-end;
+}
+.chat-msg__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.chat-bubble {
+  max-width: 92%;
+  padding: 9px 11px;
+  border-radius: 4px 12px 12px 12px;
+  background: var(--subcard-bg);
+  border: var(--border-w) solid var(--border-color);
+  font-size: 12.5px;
+  line-height: 1.56;
+  color: var(--text-main);
+}
+.chat-msg--user .chat-bubble {
+  border-radius: 12px 12px 4px 12px;
+  background: var(--user-bubble-bg);
+  border-color: var(--divider);
+}
+.chat-quote-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-bottom: 5px;
+  padding: 2px 7px;
+  border-radius: var(--radius-tag);
+  background: var(--context-bg);
+  color: var(--accent-text);
+  font-size: 10.5px;
+}
+
+/* 内嵌在自由聊里的 nb-meme 卡片 */
+.meme-plugin-card {
+  margin-top: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius-button-lg);
+  background: var(--meme-card-bg);
+  border: var(--border-w) solid var(--meme-card-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.meme-plugin-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.meme-plugin-card__title {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  color: var(--status-info-text);
+}
+.meme-plugin-card__desc {
+  margin: 0;
+  font-size: var(--text-2xs);
+  line-height: 1.54;
+  color: var(--text-main);
+}
+.meme-plugin-card__tip {
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  background: var(--subcard-bg);
+  font-size: var(--text-2xs);
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+.meme-plugin-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.chat-composer-zone {
+  flex-shrink: 0;
+  padding: 8px 10px 10px;
+  border-top: var(--border-w) solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.chat-quote-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: var(--radius-button-sm);
+  background: var(--context-bg);
+  color: var(--accent-text);
+  font-size: var(--text-2xs);
+}
+.chat-quote-banner.is-visible {
+  display: flex;
+}
+.chat-quote-banner__text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.quick-prompts {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.quick-prompts::-webkit-scrollbar { display: none; }
+.quick-prompt-chip {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--tray-bg);
+  border: var(--border-w) solid var(--divider);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--motion-fast) ease, color var(--motion-fast) ease;
+}
+.quick-prompt-chip:hover {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.composer-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  border-radius: var(--radius-panel);
+  background: var(--composer-bg);
+  border: var(--border-w) solid var(--border-color);
+  transition: border-color var(--motion-fast) ease, box-shadow var(--motion-fast) ease;
+}
+.composer-box:focus-within {
+  border-color: var(--accent-ring);
+  box-shadow: var(--focus-ring);
+}
+.composer-input {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: var(--text-xs);
+  color: var(--text-main);
+}
+.composer-input::placeholder {
+  color: var(--text-faint);
+}
+
+/* ---- 页签 3：截至本章设定（nb-canon） ---- */
+.canon-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.canon-shield-banner {
+  padding: 10px 11px;
+  border-radius: var(--radius-panel);
+  background: var(--status-success-bg);
+  border: var(--border-w) solid var(--status-success-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.canon-shield-banner__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  color: var(--status-success-text);
+}
+.canon-shield-banner__desc {
+  margin: 0;
+  font-size: var(--text-2xs);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+.canon-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-strong);
+  color: var(--text-muted);
+  padding: 2px 2px 0;
+}
+.canon-entry-card {
+  padding: 11px 12px;
+  border-radius: var(--radius-panel);
+  background: var(--subcard-bg);
+  border: var(--border-w) solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.canon-entry-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.canon-entry-card__name {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.canon-facts {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs);
+  line-height: 1.54;
+  color: var(--text-secondary);
+}
+.canon-facts li.is-new-fact {
+  color: var(--text-main);
+}
+.canon-lock-row {
+  padding: 6px 8px;
+  border-radius: var(--radius-button-sm);
+  background: var(--lock-slot-bg);
+  border: var(--border-w) dashed var(--lock-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+/* ============================================================================
+   6. nb-pet 星璃陪读光灵（pet 纯静读态呈现）
+   ============================================================================ */
+.nb-pet-dock {
+  position: fixed;
+  right: 24px;
+  bottom: 46px;
+  z-index: 52;
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(0, 14px, 0) scale(0.88);
+  transition: opacity var(--motion-move) ease, transform var(--motion-move) var(--ease-spring);
+}
+html[data-mode="pet"] .nb-pet-dock {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.nb-pet-bubble {
+  max-width: 248px;
+  padding: 10px 13px;
+  border-radius: 14px 14px 4px 14px;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-main);
+  text-align: left;
+  transition: transform var(--motion-fast) var(--ease-spring);
+}
+.nb-pet-bubble:hover {
+  transform: translateY(-2px);
+}
+.nb-pet-bubble__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+  font-size: 10px;
+  color: var(--accent-text);
+  font-weight: var(--weight-strong);
+}
+.nb-pet-bubble__hint {
+  color: var(--text-muted);
+  font-weight: var(--weight-normal);
+}
+
+.nb-pet-orb {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex-shrink: 0;
+  background: radial-gradient(circle at 32% 28%, var(--pet-body-a) 0%, var(--pet-body-b) 100%);
+  border: 1.5px solid color-mix(in srgb, var(--pet-stroke) 38%, transparent);
+  box-shadow: 0 8px 24px -4px var(--pet-glow), var(--glass-rim);
+  transition: transform var(--motion-fast) var(--ease-spring), box-shadow var(--motion-fast) ease;
+}
+.nb-pet-orb svg {
+  animation: nbPetFloat 3.6s var(--ease-loop) infinite;
+}
+.nb-pet-orb:hover {
+  transform: scale(1.07);
+}
+.nb-pet-ring {
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  border: 1px dashed color-mix(in srgb, var(--pet-stroke) 30%, transparent);
+  pointer-events: none;
+}
+@keyframes nbPetFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+/* ============================================================================
+   7. 各类弹出浮层（省流预抽说明 / 排版调节 / nb-canon 防剧透卡 / nb-meme 梗卡）
+   ============================================================================ */
+.popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.popover-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.popover-title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+}
+.popover-close {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-button-sm);
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.popover-close:hover {
+  background: var(--bg-hover);
+  color: var(--text-main);
+}
+
+/* 省流预抽说明卡 */
+.lookahead-popover {
+  width: 344px;
+  padding: 14px 15px;
+  gap: 11px;
+}
+.window-bar {
+  display: grid;
+  grid-template-columns: 1.05fr 2.35fr 1.4fr;
+  gap: 5px;
+  padding: 6px;
+  border-radius: var(--radius-button-md);
+  background: var(--tray-bg);
+}
+.window-bar__seg {
+  padding: 6px;
+  border-radius: var(--radius-control);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+}
+.window-bar__seg strong {
+  font-size: var(--text-2xs);
+}
+.window-bar__seg--read {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+  border: var(--border-w) solid var(--status-success-border);
+}
+.window-bar__seg--pre {
+  background: var(--accent-bg);
+  color: var(--accent-text);
+  border: var(--border-w) solid var(--accent-ring);
+}
+.window-bar__seg--idle {
+  background: var(--subcard-bg);
+  color: var(--text-muted);
+  border: var(--border-w) dashed var(--border-strong);
+}
+.lookahead-desc {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.56;
+  color: var(--text-secondary);
+}
+.lookahead-desc code {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  padding: 1px 4px;
+  border-radius: var(--radius-inline);
+  background: var(--tray-bg);
+  color: var(--text-main);
+}
+.lookahead-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 9px;
+  border-top: var(--border-w) solid var(--divider);
+  font-size: var(--text-xs);
+}
+
+/* 排版浮层（字号 / 行距 / 纸宽三项真实生效） */
+.typo-popover {
+  width: 266px;
+  padding: 13px 14px;
+  gap: 10px;
+}
+.typo-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+/* nb-canon 防剧透卡 */
+.canon-popover {
+  width: 336px;
+  padding: 14px 15px;
+  gap: 10px;
+}
+.canon-pop__title {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  color: var(--text-main);
+  line-height: 1.25;
+}
+.canon-pop__sub {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+.canon-pop__summary {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.56;
+  color: var(--text-secondary);
+}
+.canon-pop__locks {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.canon-pop__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 9px;
+  border-top: var(--border-w) solid var(--divider);
+}
+
+/* nb-meme 社区共享梗解释卡 */
+.meme-popover {
+  width: 344px;
+  padding: 14px 15px;
+  gap: 10px;
+}
+.meme-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.meme-item {
+  padding: 9px 10px;
+  border-radius: var(--radius-button-lg);
+  background: var(--meme-card-bg);
+  border: var(--border-w) solid var(--meme-card-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.meme-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.meme-term {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  color: var(--status-info-text);
+}
+.meme-heat {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.meme-explain {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.54;
+  color: var(--text-main);
+}
+
+/* 轻提示 Toast（置于顶栏下方居中，不遮挡书页正文与章末卡） */
+.nb-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(var(--topbar-h) + 10px);
+  transform: translate(-50%, -8px);
+  z-index: 95;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  color: var(--text-main);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-fast) ease, transform var(--motion-move) var(--ease-spring);
+}
+.nb-toast[data-state="open"] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nb-pet-orb svg { animation: none; }
+}
+</style>
+</head>
+<body>
+<div class="app-shell">
+
+  <!-- ======================================================================
+       1. 44px 顶栏（左：书目抽屉+书名 | 中：主工作台场景 | 右：3档剧透+省流预抽+4主题+纯静读）
+       ====================================================================== -->
+  <header class="topbar" role="banner">
+    <div class="topbar-left">
+      <button id="btnDrawerToggle" class="nb-l2-icon-btn nb-focus-ring" type="button" aria-label="展开或收起左侧防剧透书目抽屉" aria-expanded="false" title="防剧透书目与截至本章设定">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <rect x="2" y="2.5" width="12" height="11" rx="2" />
+          <line x1="6" y1="2.5" x2="6" y2="13.5" />
+        </svg>
+      </button>
+      <div class="brand-crumb">
+        <span class="brand-crumb__logo">
+          <span class="brand-badge" aria-hidden="true">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.8 12.8V3.2l8.4 9.6V3.2" />
+            </svg>
+          </span>
+          <span>NeuroBook</span>
+        </span>
+        <span class="brand-crumb__sep" aria-hidden="true">/</span>
+        <span class="brand-crumb__book" id="topbarChapterLabel"><strong>《星瑕》</strong>· 第 1 章</span>
+      </div>
+    </div>
+
+    <nav class="topbar-center" aria-label="主工作台场景切换">
+      <div class="nb-l2-segmented nb-l2-segmented--pill" role="tablist">
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" aria-selected="false" data-scene="写作">写作</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" aria-selected="false" data-scene="设定">设定</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" aria-selected="false" data-scene="编排">编排</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" aria-selected="false" data-scene="Agent">Agent</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" aria-selected="false" data-scene="扮演">扮演</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" aria-selected="true" data-scene="阅读">阅读</button>
+        <button id="btnAddScene" class="nb-l2-segmented__item scene-tab--icon nb-focus-ring" type="button" title="新增自定义场景" aria-label="新增场景">+</button>
+        <span class="scene-divider" aria-hidden="true"></span>
+        <button class="nb-l2-segmented__item scene-tab--ide nb-focus-ring" type="button" role="tab" aria-selected="false" data-scene="IDE">IDE</button>
+      </div>
+    </nav>
+
+    <div class="topbar-right">
+      <!-- 3 档剧透度 -->
+      <div class="nb-l2-segmented nb-l2-segmented--pill" role="group" aria-label="剧透度控制">
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-spoiler-btn="zero" aria-pressed="false" title="零剧透：纯净当下吐槽与接梗">零剧透</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-spoiler-btn="hint" aria-pressed="true" title="活人微提示：克制钩子不泄底">
+          <span class="spoiler-dot spoiler-dot--hint" aria-hidden="true"></span>活人微提示
+        </button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-spoiler-btn="radar" aria-pressed="false" title="伏笔雷达：展开后瞻 10 章情绪曲线与托底">
+          <span class="spoiler-dot spoiler-dot--radar" aria-hidden="true"></span>伏笔雷达
+        </button>
+      </div>
+
+      <!-- 省流预抽胶囊 -->
+      <button id="btnLookahead" class="nb-l2-pill-btn lookahead-pill nb-focus-ring" type="button" aria-haspopup="dialog" aria-expanded="false" title="查看 nb-canon 防剧透窗口与后台滑动预抽">
+        <span class="pulse-dot" id="lookaheadDot" aria-hidden="true"></span>
+        <span id="lookaheadPillText">已索引至第 11 章 · 0 token 翻页</span>
+      </button>
+
+      <!-- 4 套主题原子切换 -->
+      <div class="nb-l2-segmented nb-l2-segmented--pill theme-seg" role="group" aria-label="主题切换">
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-theme-val="light" aria-pressed="true" title="纸墨昼 light">
+          <span class="theme-swatch theme-swatch--light" aria-hidden="true"></span>昼
+        </button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-theme-val="dark" aria-pressed="false" title="纸墨夜 dark">
+          <span class="theme-swatch theme-swatch--dark" aria-hidden="true"></span>夜
+        </button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-theme-val="slate" aria-pressed="false" title="青岚 slate">
+          <span class="theme-swatch theme-swatch--slate" aria-hidden="true"></span>岚
+        </button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-theme-val="glass" aria-pressed="false" title="毛玻璃 glass">
+          <span class="theme-swatch theme-swatch--glass" aria-hidden="true"></span>玻
+        </button>
+      </div>
+
+      <!-- 纯静读一键切 pet 态 -->
+      <button id="btnZenPet" class="nb-l2-pill-btn nb-focus-ring" type="button" aria-pressed="false" title="一键收为右下角 nb-pet 光灵，进入纯静读">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 2.4l1.3 3.1 3.1 1.3-3.1 1.3L8 11.2 6.7 8.1 3.6 6.8l3.1-1.3L8 2.4z" />
+        </svg>
+        <span id="zenPetLabel">纯静读</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ======================================================================
+       2. 主体工作台：中央 nb-reader 书页舞台
+       ====================================================================== -->
+  <div class="stage-workspace">
+    <main class="reader-stage" id="readerStage" aria-label="小说沉浸阅读区">
+      <div class="reader-scroll nb-l2-scroll" id="readerScroll">
+        <article class="book-sheet nb-surface-paper" id="bookSheet">
+          <div class="sheet-eyebrow">
+            <div class="sheet-eyebrow__meta">
+              <span id="sheetVolumeLabel">卷一 · 尘匣微光</span>
+              <span>·</span>
+              <span id="sheetWordCount">约 1,580 字 · 预计 3 分钟</span>
+              <span class="nb-l2-badge nb-l2-badge--success" id="sheetCanonBadge">nb-canon 截至第 1 章</span>
+            </div>
+            <button id="btnTypo" class="nb-l2-pill-btn nb-focus-ring" type="button" aria-haspopup="dialog" aria-expanded="false">
+              <span>Aa</span>
+              <span>排版</span>
+            </button>
+          </div>
+
+          <h1 class="sheet-chapter-title" id="chapterTitle">第 1 章　好哥哥真难当</h1>
+          <div class="sheet-chapter-sub" id="chapterSub">
+            <span>《星瑕》 · 治愈悬疑</span>
+            <span>·</span>
+            <span>点段落联动右侧伴读流；点虚线词条看防剧透设定卡</span>
+          </div>
+
+          <!-- 章前活人感小条（零剧透隐藏，可单次关闭） -->
+          <div class="chapter-whisper-strip" id="chapterWhisperStrip" role="status">
+            <div class="whisper-strip__body">
+              <span class="whisper-avatar" aria-hidden="true">璃</span>
+              <span id="chapterWhisperText"></span>
+            </div>
+            <button id="btnCloseWhisperStrip" class="whisper-strip__close nb-focus-ring" type="button" title="收起本条提示" aria-label="关闭章前提示">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                <line x1="4" y1="4" x2="12" y2="12" />
+                <line x1="12" y1="4" x2="4" y2="12" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- 正文段落区（JS 按当前章节动态渲染） -->
+          <div class="prose-body" id="proseBody"></div>
+
+          <!-- 章末克制互动卡 -->
+          <section class="chapter-end-card" id="chapterEndCard" aria-label="章末互动与翻章">
+            <!-- JS 动态渲染 -->
+          </section>
+        </article>
+      </div>
+
+      <!-- 底部阅读进度条与上一章/下一章 -->
+      <footer class="reader-footer" aria-label="阅读进度与翻章控制">
+        <div class="reader-footer__left">
+          <span id="footerChapterPos">第 1 / 12 章</span>
+          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="26" id="progressBar">
+            <div class="progress-fill" id="progressFill"></div>
+          </div>
+          <span id="footerPercent">本章已读 26%</span>
+        </div>
+        <div class="reader-footer__right">
+          <span id="footerSelectedPara">当前联动：第 2 段</span>
+          <button id="btnFooterPrev" class="footer-chap-btn nb-focus-ring" type="button">上一章</button>
+          <button id="btnFooterNext" class="footer-chap-btn nb-focus-ring" type="button">下一章</button>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- ======================================================================
+       3. 左侧按需滑出抽屉：防剧透书目 + nb-canon 截至本章已知设定
+       ====================================================================== -->
+  <aside class="book-drawer nb-surface-glass-dock" id="bookDrawer" aria-label="防剧透书目与截至本章设定">
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-head__title">《星瑕》</div>
+        <div class="drawer-head__meta" id="drawerMeta">防剧透阅读锁 · 已解锁至第 1 章</div>
+      </div>
+      <button id="btnCloseDrawer" class="nb-l2-icon-btn nb-focus-ring" type="button" aria-label="关闭书目抽屉">×</button>
+    </div>
+    <div class="drawer-scroll nb-l2-scroll">
+      <section aria-label="防剧透章节目录">
+        <div class="drawer-section-head">
+          <span class="drawer-section-title">防剧透书目</span>
+          <span class="nb-l2-badge nb-l2-badge--accent" id="drawerTocBadge">第 1–5 章</span>
+        </div>
+        <div class="toc-list" id="tocList">
+          <!-- JS 动态渲染：随阅读进度解锁第 2 章真标题 -->
+        </div>
+      </section>
+
+      <div class="drawer-divider" role="separator"></div>
+
+      <section aria-label="截至本章已知设定">
+        <div class="drawer-section-head">
+          <span class="drawer-section-title" id="drawerCanonTitle">截至第 1 章已知</span>
+          <span class="nb-l2-badge nb-l2-badge--success">nb-canon</span>
+        </div>
+        <div class="drawer-canon-list" id="drawerCanonList">
+          <!-- JS 动态渲染 -->
+        </div>
+        <div class="canon-guard-note">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="7" width="9" height="6.5" rx="1.6" />
+            <path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" />
+          </svg>
+          <span id="drawerGuardText">已按当前阅读进度严格截断，未读章节的标题与身世均已加锁，翻章即刻解锁。</span>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <!-- ======================================================================
+       4. 右侧 FloatingShell 三态共读陪聊台（dock / float / pet）
+       ====================================================================== -->
+  <aside class="companion-shell nb-surface-glass-dock" id="companionShell" aria-label="共读陪聊台">
+    <header class="shell-header" id="shellDragHandle">
+      <div class="shell-title-wrap">
+        <span class="shell-drag-grip" aria-hidden="true" title="按住此处拖拽轻浮窗">
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+            <circle cx="5.5" cy="4" r="1.15" />
+            <circle cx="10.5" cy="4" r="1.15" />
+            <circle cx="5.5" cy="8" r="1.15" />
+            <circle cx="10.5" cy="8" r="1.15" />
+            <circle cx="5.5" cy="12" r="1.15" />
+            <circle cx="10.5" cy="12" r="1.15" />
+          </svg>
+        </span>
+        <span class="bot-avatar bot-avatar--xingli" aria-hidden="true">璃</span>
+        <span class="shell-title">共读陪聊台</span>
+        <span class="shell-sub-tag" id="shellAnchorLabel">· Ch.1 第 2 段</span>
+      </div>
+
+      <!-- 三态精简图标键：dock / float / pet -->
+      <div class="shell-mode-controls" role="group" aria-label="陪聊台形态切换">
+        <button class="mode-icon-btn nb-focus-ring" type="button" data-mode-btn="dock" aria-pressed="true" title="停靠右缘（0 遮挡书页）" aria-label="停靠右缘">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <rect x="2" y="2.5" width="12" height="11" rx="2" />
+            <line x1="10" y1="2.5" x2="10" y2="13.5" />
+          </svg>
+        </button>
+        <button class="mode-icon-btn nb-focus-ring" type="button" data-mode-btn="float" aria-pressed="false" title="脱离为可拖拽毛玻璃轻浮窗" aria-label="切换轻浮窗">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="2" />
+            <rect x="7" y="6.2" width="5" height="5" rx="1" />
+          </svg>
+        </button>
+        <button class="mode-icon-btn nb-focus-ring" type="button" data-mode-btn="pet" aria-pressed="false" title="收成右下角 nb-pet 光灵（纯静读）" aria-label="收成光灵">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 10.5L11 4.5" />
+            <path d="M6.8 4.5H11V8.7" />
+            <circle cx="4.5" cy="11.5" r="1.5" fill="currentColor" stroke="none" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 内部 3 页签 -->
+    <div class="shell-tabs-bar">
+      <div class="nb-l2-segmented shell-tabs" role="tablist" aria-label="陪聊台页签">
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" data-shell-tab="stream" aria-selected="true">
+          活人伴读流 <span class="tab-count" id="streamCountBadge">9</span>
+        </button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" data-shell-tab="chat" aria-selected="false">
+          自由聊
+        </button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" role="tab" data-shell-tab="canon" aria-selected="false">
+          截至本章设定
+        </button>
+      </div>
+    </div>
+
+    <!-- 页签 1：活人伴读流（默认） -->
+    <section class="shell-panel is-active" id="panel-stream" role="tabpanel" aria-label="活人伴读流">
+      <div class="stream-toolbar">
+        <div class="stream-mode-label" id="streamModeLabel"></div>
+        <div class="stream-filter-btns" role="group" aria-label="伴读段筛选">
+          <button class="mini-chip nb-focus-ring" type="button" data-stream-filter="all" aria-pressed="true">全部</button>
+          <button class="mini-chip nb-focus-ring" type="button" data-stream-filter="current" aria-pressed="false" id="btnCurrentParaFilter">第 2 段</button>
+        </div>
+      </div>
+      <div class="stream-list nb-l2-scroll" id="streamList"></div>
+    </section>
+
+    <!-- 页签 2：自由聊 -->
+    <section class="shell-panel" id="panel-chat" role="tabpanel" aria-label="自由聊">
+      <div class="chat-bot-bar">
+        <div class="bot-switcher" role="tablist" aria-label="切换陪读搭子">
+          <button class="bot-chip nb-focus-ring" type="button" role="tab" data-bot="xingli" aria-selected="true">
+            <span class="bot-avatar bot-avatar--xingli" aria-hidden="true">璃</span>
+            <span>星璃</span>
+            <span class="bot-chip-role">· 吐槽共情</span>
+          </button>
+          <button class="bot-chip nb-focus-ring" type="button" role="tab" data-bot="moheng" aria-selected="false">
+            <span class="bot-avatar bot-avatar--moheng" aria-hidden="true">墨</span>
+            <span>墨衡</span>
+            <span class="bot-chip-role">· 考据</span>
+          </button>
+          <button class="bot-chip nb-focus-ring" type="button" role="tab" data-bot="meme" aria-selected="false">
+            <span class="bot-avatar bot-avatar--meme" aria-hidden="true">梗</span>
+            <span>热梗君</span>
+            <span class="bot-chip-role">· 热点</span>
+          </button>
+        </div>
+        <span class="nb-l2-badge nb-l2-badge--info" title="社区共享零剧透梗百科已接入">nb-meme</span>
+      </div>
+
+      <div class="chat-messages nb-l2-scroll" id="chatMessages" aria-live="polite"></div>
+
+      <div class="chat-composer-zone">
+        <div class="chat-quote-banner" id="chatQuoteBanner">
+          <span class="chat-quote-banner__text" id="chatQuoteText"></span>
+          <button id="btnClearQuote" class="nb-l2-icon-btn" type="button" aria-label="清除引用">×</button>
+        </div>
+        <div class="quick-prompts" id="quickPrompts"></div>
+        <form class="composer-box" id="chatForm">
+          <input id="chatInput" class="composer-input" type="text" placeholder="跟星璃唠两句，或点上面芯片直接接茬…" autocomplete="off" />
+          <button class="nb-l2-btn-ink nb-focus-ring" type="submit">发送</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 页签 3：截至本章设定 -->
+    <section class="shell-panel" id="panel-canon" role="tabpanel" aria-label="截至本章设定">
+      <div class="canon-panel-body nb-l2-scroll" id="canonPanelBody"></div>
+    </section>
+  </aside>
+
+  <!-- ======================================================================
+       5. nb-pet 星璃陪读光灵（pet 纯静读态呈现，气泡随章节段落实时变化）
+       ====================================================================== -->
+  <div class="nb-pet-dock" id="nbPetDock" aria-label="星璃陪读光灵">
+    <button id="btnPetBubble" class="nb-pet-bubble nb-surface-glass-elevated nb-focus-ring" type="button">
+      <div class="nb-pet-bubble__head">
+        <span>星璃光灵 · 静读陪伴</span>
+        <span class="nb-pet-bubble__hint">点我重开</span>
+      </div>
+      <div id="petBubbleText">笑死，妹妹一眼看穿他袖口藏伤还硬撑镇定 😂</div>
+    </button>
+
+    <button id="btnPetOrb" class="nb-pet-orb nb-focus-ring" type="button" title="点击重开共读陪聊台" aria-label="重开星璃共读陪聊台">
+      <span class="nb-pet-ring" aria-hidden="true"></span>
+      <svg width="38" height="38" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+        <path d="M20 4L22.2 10.2L28.4 12.4L22.2 14.6L20 20.8L17.8 14.6L11.6 12.4L17.8 10.2L20 4Z" fill="var(--pet-spark)" opacity="0.24" />
+        <circle cx="20" cy="22" r="11.5" fill="var(--pet-body-a)" stroke="var(--pet-stroke)" stroke-width="1.6" />
+        <path d="M12.5 14.5C13.5 10.5 17 8.5 20 8.5C23 8.5 26.5 10.5 27.5 14.5" stroke="var(--pet-stroke)" stroke-width="1.4" stroke-linecap="round" opacity="0.65" />
+        <circle cx="16.2" cy="21.2" r="1.65" fill="var(--pet-stroke)" />
+        <circle cx="23.8" cy="21.2" r="1.65" fill="var(--pet-stroke)" />
+        <ellipse cx="13.5" cy="23.9" rx="2.1" ry="1.2" fill="var(--pet-cheek)" />
+        <ellipse cx="26.5" cy="23.9" rx="2.1" ry="1.2" fill="var(--pet-cheek)" />
+        <path d="M17.8 24.4C18.6 25.5 21.4 25.5 22.2 24.4" stroke="var(--pet-stroke)" stroke-width="1.5" stroke-linecap="round" />
+        <path d="M30.5 10.5L31.4 12.6L33.5 13.5L31.4 14.4L30.5 16.5L29.6 14.4L27.5 13.5L29.6 12.6L30.5 10.5Z" fill="var(--pet-spark)" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- ======================================================================
+       6. 轻量弹出浮层集合（均复用 L2 .nb-l2-popover 与 L1 光学材质）
+       ====================================================================== -->
+
+  <!-- 6.1 省流预抽说明浮卡 -->
+  <div class="nb-l2-popover lookahead-popover" id="lookaheadPopover" role="dialog" aria-label="省流预抽与防剧透说明" data-state="closed">
+    <div class="popover-head">
+      <div class="popover-title-wrap">
+        <span class="nb-l2-badge nb-l2-badge--success">0 token 翻页</span>
+        <span class="popover-title" id="lookaheadPopTitle">已索引至第 11 章</span>
+      </div>
+      <button class="popover-close nb-focus-ring" type="button" data-close-popover="lookaheadPopover" aria-label="关闭说明卡">×</button>
+    </div>
+    <div class="window-bar" aria-label="滑动预抽窗口示意">
+      <div class="window-bar__seg window-bar__seg--read">
+        <strong id="winReadRange">Ch.1 🔓</strong>
+        <span>当前可见</span>
+      </div>
+      <div class="window-bar__seg window-bar__seg--pre">
+        <strong id="winPreRange">Ch.2–11 🔒</strong>
+        <span>后 10 章预抽隔离</span>
+      </div>
+      <div class="window-bar__seg window-bar__seg--idle">
+        <strong id="winIdleRange">Ch.12+ ⏸</strong>
+        <span>未触碰</span>
+      </div>
+    </div>
+    <p class="lookahead-desc">
+      阅读态严格通过 <code>nb-canon</code> 按已读进度截断读取；后台使用低价小模型向前滑动预抽 <strong>10 章</strong>轻量元数据（情绪起伏与无剧透坐标），让你翻页 0 延迟、0 token 开销，同时绝不向正文或对话泄底。
+    </p>
+    <div class="lookahead-foot">
+      <span>后台滑动预抽（后 10 章）</span>
+      <button id="lookaheadSwitch" class="nb-l2-switch nb-focus-ring" type="button" role="switch" aria-checked="true" aria-label="开关后 10 章滑动预抽">
+        <span class="nb-l2-switch__thumb"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 6.2 排版微调浮层（字号 / 行距 / 纸宽三项真实生效） -->
+  <div class="nb-l2-popover typo-popover" id="typoPopover" role="dialog" aria-label="书页排版调节" data-state="closed">
+    <div class="popover-head">
+      <span class="popover-title">书页排版</span>
+      <button class="popover-close nb-focus-ring" type="button" data-close-popover="typoPopover" aria-label="关闭排版调节">×</button>
+    </div>
+    <div class="typo-row">
+      <span>字号</span>
+      <div class="nb-l2-segmented" role="group" aria-label="正文字号">
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-font-size="15px" aria-pressed="false">小</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-font-size="16.5px" aria-pressed="true">适中</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-font-size="18.5px" aria-pressed="false">舒大</button>
+      </div>
+    </div>
+    <div class="typo-row">
+      <span>行距</span>
+      <div class="nb-l2-segmented" role="group" aria-label="正文行距">
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-line-height="1.78" aria-pressed="false">紧凑</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-line-height="1.98" aria-pressed="true">书卷</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-line-height="2.18" aria-pressed="false">疏朗</button>
+      </div>
+    </div>
+    <div class="typo-row">
+      <span>纸宽</span>
+      <div class="nb-l2-segmented" role="group" aria-label="纸面宽度">
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-paper-width="600px" aria-pressed="false">窄栏</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-paper-width="676px" aria-pressed="true">适中</button>
+        <button class="nb-l2-segmented__item nb-focus-ring" type="button" data-paper-width="760px" aria-pressed="false">宽舒</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6.3 nb-canon 防剧透人物/物件卡 -->
+  <div class="nb-l2-popover canon-popover" id="canonPopover" role="dialog" aria-label="nb-canon 防剧透设定卡" data-state="closed"></div>
+
+  <!-- 6.4 nb-meme 社区共享梗解释卡 -->
+  <div class="nb-l2-popover meme-popover" id="memePopover" role="dialog" aria-label="nb-meme 社区共享梗解释" data-state="closed"></div>
+
+  <!-- 轻量反馈提示 -->
+  <div class="nb-toast nb-surface-glass-elevated" id="nbToast" data-state="closed" role="status" aria-live="polite"></div>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ==========================================================================
+     数据层：两章完整连贯正文 + 实时解锁 nb-canon + 活人伴读流 + 情绪曲线 + 社区梗
+     （严格零 AI 客服腔，100% 真实书友口吻）
+     ========================================================================== */
+  const VALID_THEMES = ['light', 'dark', 'slate', 'glass'];
+
+  const TOC_CHAPTERS = [
+    { num: 0, label: '楔子', title: '旧纸与雨前巷', playable: false },
+    { num: 1, label: '第 1 章', title: '好哥哥真难当', playable: true },
+    { num: 2, label: '第 2 章', title: '雨夜旧书巷', playable: true },
+    { num: 3, label: '第 3 章', title: '无舌铜铃初鸣', playable: false },
+    { num: 4, label: '第 4 章', title: '夹层与旧约', playable: false },
+    { num: 5, label: '第 5 章', title: '黑伞下的来客', playable: false },
+  ];
+
+  const CHAPTERS = {
+    1: {
+      num: 1,
+      title: '第 1 章　好哥哥真难当',
+      shortTitle: '好哥哥真难当',
+      volume: '卷一 · 尘匣微光',
+      wordMeta: '约 1,580 字 · 预计 3 分钟',
+      whispers: {
+        hint: '星璃探头：放心看，这章纯纯兄妹护短日常没刀！就是哥拎着栗子还死护袖口的样子也太心虚了 😏',
+        radar: '伏笔雷达亮灯 · 星璃递瓜：前两章节奏克制、憋着一股小暗流，忍到第 3 章雨夜直接反杀超解气！右侧已展开后 10 章情绪曲线 🔥',
+      },
+      radar: {
+        quote: '「前 2 章烟火日常藏着暗线，略带一点吊胃口的压抑感——千万别半路划走，<strong>第 3 章雨夜直接反杀超解气</strong>，第 8 章后一路高能回收！」',
+        axis: ['Ch.1 当前', 'Ch.2 旧书巷', 'Ch.3 雨夜高能', 'Ch.11 卷末回收'],
+        path: 'M8 54 C 36 52, 62 56, 88 46 C 110 38, 124 17, 142 19 C 164 22, 184 42, 210 32 C 236 22, 260 11, 292 12',
+        fillPath: 'M8 54 C 36 52, 62 56, 88 46 C 110 38, 124 17, 142 19 C 164 22, 184 42, 210 32 C 236 22, 260 11, 292 12 L 292 68 L 8 68 Z',
+        nowPt: { x: 8, y: 54 },
+        peaks: [{ x: 142, y: 19 }, { x: 292, y: 12 }],
+        anchors: [
+          { para: 2, label: '📍 袖口银痕 · Ch.3 有戏' },
+          { para: 4, label: '📍 无舌铜铃 · 下章轻震' },
+          { para: 5, label: '📍 楼道脚步 · 马上对号' },
+        ],
+      },
+      paragraphs: [
+        {
+          id: 1,
+          snippet: '雨后旧书巷拎着热糖炒栗子，右手却不自然插兜发白',
+          html: '傍晚六点半，<button type="button" class="canon-entity" data-entity="oldalley">旧书巷</button>的青石板刚被一阵急雨洗过，空气里浮着旧纸受潮后的甜涩味。巷口那盏接触不良的路灯啪地亮起，把<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>拖长的影子贴在斑驳砖墙上。他左手拎着半袋还冒热气的糖炒栗子，右手却极不自然地插在风衣兜里，指节微微发白——生怕路边任何一个熟人多看一眼。',
+        },
+        {
+          id: 2,
+          snippet: '星瑾盘腿晃脚丫，一眼扫到哥袖口那道像月光灼过的银痕',
+          html: '推开老屋木门时，<button type="button" class="canon-entity" data-entity="xingjin">星瑾</button>正盘腿坐在窗台边晃着脚踝，手里转着一支没盖笔帽的钢笔。她头也没抬，先嗅了嗅焦糖香，随即目光像一把带钩的小尺，精准落在了<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>微卷的左手袖口上——那里有一道极淡、像是被月光灼过似的银痕。「哥，」她拖长尾音，眼底满是看好戏的亮光，「巷东头那几个收保护费的，今天是不是又刚好『不小心』把你撞墙上了？」',
+        },
+        {
+          id: 3,
+          snippet: '嘴硬说是蹭到锈铁门，顺嘴交代要去林叔铺子取线装册',
+          html: '「少胡说，蹭到锈铁门罢了。」<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>面不改色地把纸袋往她怀里一塞，顺手把风衣领子扯高了半寸，嘴硬得像一块晒干的青砖，「趁热吃，凉了壳不好剥。今晚雨要是停不了，我晚点还得去趟<button type="button" class="canon-entity" data-entity="oldalley">旧书巷</button>尽头，把上周托人修补的线装册取回来。」话音刚落，他自己倒先耳根发烫，转身就往里间灶台躲，仿佛多站一秒就会被妹妹拆穿那点蹩脚的镇定。',
+        },
+        {
+          id: 4,
+          snippet: '把最甜栗子放哥哥碗沿，偷偷摸出无舌暗纹旧铜铃',
+          html: '<button type="button" class="canon-entity" data-entity="xingjin">星瑾</button>剥开一颗最饱满滚烫的栗子，顺手放进哥哥惯用的瓷碗沿，眯着眼看他落荒而逃的背影，悄悄从书包夹层里摸出一只巴掌大的<button type="button" class="canon-entity" data-entity="brassbell">旧铜铃</button>。铃身布满细碎暗纹，明明没有铃舌，晃起来却听不见半点声响。这是上周<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>说「废品摊顺手捡来压书页」的玩意儿，可哪有人捡块破铜片，会半夜三点悄悄擦得发亮，还死死锁进最底层的抽屉里？',
+        },
+        {
+          id: 5,
+          snippet: '切菜声盖过楼道停顿的脚步声，好哥哥这碗饭真难当',
+          html: '窗外雨丝又细密地落了下来，敲在老屋瓦檐上沙沙作响。厨房里传来<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>故意弄得叮当响的切菜声，几乎盖住了楼道外一阵若隐若现的脚步停顿。<button type="button" class="canon-entity" data-entity="xingjin">星瑾</button>指尖摩挲着微凉的铜壁，忽然把铜铃轻轻滑进了门口那件风衣的空口袋里——好哥哥这碗饭，大概真是这世上最难当的差事了。',
+        },
+      ],
+      petBubbles: {
+        1: '拎着糖炒栗子还插兜装酷，好典的护短老哥 😏',
+        2: '笑死，妹妹一眼看穿他袖口藏伤还硬撑镇定 😂',
+        3: '嘴硬得像青砖，耳根倒先红了哈哈哈',
+        4: '把最甜那颗栗子留碗沿，又偷偷摸出铜铃，双向护短嗑死我了！',
+        5: '等等！她把铜铃偷偷塞进哥哥风衣兜了？！楼道外谁停了脚步啊 👀',
+      },
+      streamNotes: [
+        {
+          id: 'c1n1', para: 1, tier: 'zero', kind: 'comment', bot: 'xingli', author: '星璃', role: '追更话痨', likes: 46, liked: false,
+          text: '外头刚淋完急雨、右手插兜指节发白，左手还稳稳拎着热乎糖炒栗子——这哥护短段位直接拉满了，一句肉麻话不说全靠细节杀我 🌰',
+        },
+        {
+          id: 'c1n2', para: 1, tier: 'zero', kind: 'meme', bot: 'meme', author: '热梗君', role: 'nb-meme 梗百科', memeTitle: '【护短文学 / 兜里藏伤】', likes: 31, liked: false,
+          text: '经典「外头天塌了自己扛、进门先递热零食」反差起手式！这本是治愈悬疑，烟火气越浓，越别把细节当水字数扫过去。',
+        },
+        {
+          id: 'c1n3', para: 2, tier: 'zero', kind: 'comment', bot: 'xingli', author: '星璃', role: '追更话痨', likes: 58, liked: true,
+          text: '星瑾绝对亲妹妹无疑哈哈哈哈！头都没抬先闻栗子香，三秒扫到袖口银痕精准戳肺管子，哥在外面装再稳一进门直接血脉压制 😂',
+        },
+        {
+          id: 'c1n4', para: 2, tier: 'hint', kind: 'hint', bot: 'xingli', author: '星璃', role: '活人微提示', likes: 49, liked: false,
+          text: '盯紧那道「被月光灼过似的银痕」哈！我死死捂嘴不泄底，反正第 2 章摊开那本旧书的时候你会直接喊「卧槽对上了」👀',
+        },
+        {
+          id: 'c1n5', para: 3, tier: 'zero', kind: 'comment', bot: 'moheng', author: '墨衡', role: '防剧透考据', likes: 22, liked: false,
+          text: '顺着第 1 章文本捋动线：傍晚 6:30 归家 → 避而不谈袖口伤 → 今晚雨大还要冒雨去旧书巷尽头取上周送修的线装册。说明那本册子比淋雨还急。',
+        },
+        {
+          id: 'c1n6', para: 3, tier: 'hint', kind: 'hint', bot: 'moheng', author: '墨衡', role: '活人微提示', likes: 29, liked: false,
+          text: '「去旧书巷尽头取线装册」先混个眼熟，马上翻到第 2 章一推开那扇修书铺木门，整条暗线立刻开闸。',
+        },
+        {
+          id: 'c1n7', para: 4, tier: 'zero', kind: 'comment', bot: 'xingli', author: '星璃', role: '追更话痨', likes: 67, liked: false,
+          text: '嘴上疯狂拆哥台，手却老老实实把最饱满滚烫的栗子剥好放哥碗沿！！这种笨拙双向偏爱谁顶得住啊我原地姨母笑。',
+        },
+        {
+          id: 'c1n8', para: 4, tier: 'zero', kind: 'meme', bot: 'meme', author: '热梗君', role: 'nb-meme 梗百科', memeTitle: '【废品摊捡到宝定律】', likes: 38, liked: false,
+          text: '网文铁律：凡是主角轻描淡写说「废品摊顺手捡来压书页」却半夜三点擦亮锁抽屉的古怪旧物，含金量通常高到离谱。',
+        },
+        {
+          id: 'c1n9', para: 5, tier: 'zero', kind: 'comment', bot: 'moheng', author: '墨衡', role: '防剧透考据', likes: 34, liked: false,
+          text: '收尾这两笔神了：厨房切菜声压住楼道外停顿的脚步声，妹妹还顺手把无舌铜铃塞进了哥哥风衣口袋——日常皮下面瞬间透出悬疑骨头。',
+        },
+      ],
+      memes: {
+        1: [
+          { term: '护短文学', heat: '热度 9.4k', explain: '对外硬扛所有麻烦、回家第一件事却是买热乎零食给家人的经典反差桥段，读者好感度直拉满格。' },
+          { term: '兜里藏伤名场面', heat: '热度 6.1k', explain: '主角越强调「没事」，插在兜里的手越发白——网文圈公认的「三秒内必被家人戳穿」起手式。' },
+        ],
+        2: [
+          { term: '妹妹雷达 / 血脉压制', heat: '热度 11.2k', explain: '哥哥在外面瞒天过海，一进家门就被妹妹三秒扫出破绽。兄妹日常里最上头的喜剧张力。' },
+          { term: '嘴硬心软天花板', heat: '热度 14.8k', explain: '受了委屈还不忘拎回焦糖炒栗子，嘴上装淡定、行动全露馅，弹幕高频刷屏词。' },
+        ],
+        3: [
+          { term: '耳根发烫落荒而逃', heat: '热度 8.7k', explain: '强装镇定三秒破功，借口去厨房干活撤退——嘴硬得像青砖但耳朵出卖了一切。' },
+          { term: '深夜取件必有大事', heat: '热度 12.1k', explain: '下着大雨还非得今晚去旧书巷尽头取修好的旧书，按悬疑节奏定律，下一章稳稳开局高能。' },
+        ],
+        4: [
+          { term: '废品摊捡到宝定律', heat: '热度 13.6k', explain: '嘴上说是废品摊捡来压书页，背地里半夜三点擦亮锁抽屉——大型「口嫌体正直」神器认证现场。' },
+          { term: '双向护短暗戳戳', heat: '热度 10.9k', explain: '一边嫌弃哥嘴硬一边把最大最甜的栗子剥好留他碗沿，不洒工业糖精却甜得最真。' },
+        ],
+        5: [
+          { term: '切菜声掩盖脚步声', heat: '热度 9.2k', explain: '温馨日常与暗流悬疑同框的电影感收尾：厨房越热闹，门外那一声停顿越让人脊背发凉。' },
+          { term: '神助攻塞口袋', heat: '热度 7.5k', explain: '妹妹悄悄把铜铃放回风衣兜，看似随手一放，往往是关键时刻救命或触发机关的伏笔动作。' },
+        ],
+      },
+      endCard: {
+        title: '和星璃聊聊第 1 章',
+        sub: '兄妹护短日常看完啦 · 随便接一嘴，或者直接翻到第 2 章解锁新线索（0 token）',
+        chips: [
+          { label: '「袖口银痕绝对不是蹭铁门吧？」', msg: '他袖口那道像月光灼过的银痕，绝对不是蹭锈铁门吧？' },
+          { label: '「妹妹把铜铃塞兜里绝了 😂」', msg: '星瑾一边剥栗子一边把无舌铜铃塞回哥风衣兜，这操作太灵了 😂' },
+        ],
+      },
+    },
+
+    2: {
+      num: 2,
+      title: '第 2 章　雨夜旧书巷',
+      shortTitle: '雨夜旧书巷',
+      volume: '卷一 · 尘匣微光',
+      wordMeta: '约 1,720 字 · 预计 4 分钟',
+      whispers: {
+        hint: '星璃压低声音：刚解锁第 2 章！雨夜修书铺氛围直接拉满，注意看兜里那只铜铃，鸡皮疙瘩预警 🌧️',
+        radar: '伏笔雷达更新（Ch.2–12）：这章是悬疑主线真正抬头的拐点，下章雨夜正面对峙爽度爆表！绝不剧透谁撑黑伞 🔥',
+      },
+      radar: {
+        quote: '「已切入第 2 章！压抑铺垫马上见底——<strong>下一章（第 3 章）直接进入雨夜反杀名场面</strong>，手头这两条新解锁线索马上合拢！」',
+        axis: ['Ch.2 当前', 'Ch.3 雨夜反杀', 'Ch.6 铜铃真相', 'Ch.12 卷末爆点'],
+        path: 'M8 46 C 34 42, 58 18, 86 19 C 114 20, 140 42, 172 34 C 204 26, 232 14, 292 10',
+        fillPath: 'M8 46 C 34 42, 58 18, 86 19 C 114 20, 140 42, 172 34 C 204 26, 232 14, 292 10 L 292 68 L 8 68 Z',
+        nowPt: { x: 8, y: 46 },
+        peaks: [{ x: 86, y: 19 }, { x: 292, y: 10 }],
+        anchors: [
+          { para: 2, label: '📍 林叔修书铺 · 关键盟友' },
+          { para: 3, label: '📍 星纹线装册 · 银纹同源' },
+          { para: 4, label: '📍 无舌铜铃初震 · 高能起手' },
+        ],
+      },
+      paragraphs: [
+        {
+          id: 1,
+          snippet: '子夜雨势转密，星瑕撑黑伞独自拐进旧书巷最深处',
+          html: '子夜将近，雨势不但没歇，反倒越下越密。等里间妹妹的呼吸彻底匀静下来，<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>才轻轻带上老屋木门，撑起一把素黑长柄伞，顺着积满水洼的青石板拐进了<button type="button" class="canon-entity" data-entity="oldalley">旧书巷</button>最深处。巷底连路灯都省了，只有尽头屋檐下悬着一盏裹了铁丝网的暖黄灯泡，在雨帘里晕开一小片毛茸茸的光。',
+        },
+        {
+          id: 2,
+          snippet: '林叔探出头递上油纸严裹的星纹线装册，眼神发沉',
+          html: '铜环刚轻叩两下，木门便从里侧拉开了半掌缝。老花镜滑在鼻梁上的<button type="button" class="canon-entity" data-entity="unclelin">林叔</button>探出半张脸，先朝雨幕深处扫了一眼，才侧身把<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>让进满是浆糊与陈纸味的狭长店堂。柜台最里侧摆着一个油纸严严实实裹住的方包——正是上周送修的那本<button type="button" class="canon-entity" data-entity="starbook">星纹线装册</button>。「修是修补齐了，」<button type="button" class="canon-entity" data-entity="unclelin">林叔</button>推了推镜框，嗓音比往常沉了三分，「可这夹层里的东西，你真确定要带回老屋？」',
+        },
+        {
+          id: 3,
+          snippet: '掀开线装册夹层，页角淡银微纹与星瑕袖口银痕如出一辙',
+          html: '油纸揭开的瞬间，一股干燥冷冽的松烟香压过了屋外的潮气。<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>掀开<button type="button" class="canon-entity" data-entity="starbook">星纹线装册</button>被重新装订的夹层，泛黄宣纸页角竟浮着一圈极细的淡银微纹——在暖黄灯光下轻轻流转，与他左手袖口那道被月光灼过似的银痕如出一辙。他指尖在纸沿停了一瞬，低声道：「留在你铺子里更不安全。<button type="button" class="canon-entity" data-entity="xingjin">星瑾</button>还小，这笔旧账该冲我来。」',
+        },
+        {
+          id: 4,
+          snippet: '林叔刚提昨晚怪客，风衣兜里的无舌旧铜铃竟无风低鸣',
+          html: '<button type="button" class="canon-entity" data-entity="unclelin">林叔</button>叹了口气，正要压低声音说昨晚巷口来了两个不该出现在<button type="button" class="canon-entity" data-entity="oldalley">旧书巷</button>的生面孔——<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>风衣右侧口袋里忽然传来一阵极细微的震颤。他神色骤变，探手一摸，指尖竟触到了冰凉的<button type="button" class="canon-entity" data-entity="brassbell">旧铜铃</button>！分明是临走前妹妹偷偷塞进来的。此刻它明明没有铃舌，却在掌心里发出了一声极轻、像是隔着十丈深水传来的低鸣。',
+        },
+        {
+          id: 5,
+          snippet: '暖黄灯泡滋啦一闪，三步外雨幕里停着一把不动的黑伞',
+          html: '屋檐外那盏老灯泡恰在此时滋啦闪了两下。<button type="button" class="canon-entity" data-entity="unclelin">林叔</button>脸色一白，反手啪地摁灭了柜台灯。透过落满水珠的玻璃门缝，<button type="button" class="canon-entity" data-entity="xingxia">星瑕</button>看见三步外的青石板水洼边，静静停着一把撑开的黑伞。伞沿压得极低，看不清来人面目，唯独伞骨滴落的雨水，精准打在门口那道门槛石上，一下，又一下。',
+        },
+      ],
+      petBubbles: {
+        1: '等妹妹睡熟才独自冒雨出门，老哥这背影也太让人揪心了 🌧️',
+        2: '新人物林叔上线！这老头绝对知道当年内幕 👀',
+        3: '卧槽！！线装册夹层的淡银微纹跟袖口银痕一模一样！！',
+        4: '啊啊啊无舌铜铃响了！！妹妹塞兜里简直神级助攻起鸡皮疙瘩！！',
+        5: '门外三步停着一把黑伞……救命这章断章也太会卡点了吧！',
+      },
+      streamNotes: [
+        {
+          id: 'c2n1', para: 1, tier: 'zero', kind: 'comment', bot: 'xingli', author: '星璃', role: '追更话痨', likes: 53, liked: false,
+          text: '刚还在一本正经跟妹妹抢栗子吃，转头等她呼吸匀静了就独自撑伞扎进子夜雨巷……这反差感我直接心疼三秒 🌧️',
+        },
+        {
+          id: 'c2n2', para: 2, tier: 'zero', kind: 'comment', bot: 'moheng', author: '墨衡', role: '防剧透考据', likes: 37, liked: false,
+          text: '新人物「林叔」解锁！注意两个动作：先朝雨幕深处扫一眼再放人进门，还用油纸严密包好线装册——这绝不是普通街坊修书匠的警惕度。',
+        },
+        {
+          id: 'c2n3', para: 3, tier: 'zero', kind: 'comment', bot: 'xingli', author: '星璃', role: '追更话痨', likes: 81, liked: true,
+          text: '我就说吧！！线装册夹层里浮着淡银微纹，跟第 1 章他袖口那道「月光灼过的银痕」直接对上号了！！好爽的线索串联感！',
+        },
+        {
+          id: 'c2n4', para: 3, tier: 'hint', kind: 'hint', bot: 'moheng', author: '墨衡', role: '活人微提示', likes: 41, liked: false,
+          text: '「这笔旧账该冲我来」——记一下星瑕此刻的态度，后面翻到卷中你会发现林叔其实还瞒着他半句话。',
+        },
+        {
+          id: 'c2n5', para: 4, tier: 'zero', kind: 'comment', bot: 'xingli', author: '星璃', role: '追更话痨', likes: 94, liked: false,
+          text: '鸡皮疙瘩起来了！！明明没有铃舌的旧铜铃居然发出隔着深水一样的低鸣！！而且亏得第 1 章结尾妹妹偷偷塞他兜里，简直神预判！',
+        },
+        {
+          id: 'c2n6', para: 4, tier: 'zero', kind: 'meme', bot: 'meme', author: '热梗君', role: 'nb-meme 梗百科', memeTitle: '【无风自鸣 / 预警神器】', likes: 44, liked: false,
+          text: '悬疑奇幻经典桥段「无舌铜铃自动低鸣」：通常代表同源气息或危险来客已逼近极近距离，自带 BGM 升调效果！',
+        },
+        {
+          id: 'c2n7', para: 5, tier: 'zero', kind: 'comment', bot: 'xingli', author: '星璃', role: '追更话痨', likes: 72, liked: false,
+          text: '林叔秒摁灭灯 + 门外三步一把低垂的黑伞 + 雨滴打在门槛石上……这电影镜头感绝了！作者断在这里是懂折磨追更人的 😭',
+        },
+        {
+          id: 'c2n8', para: 5, tier: 'hint', kind: 'hint', bot: 'xingli', author: '星璃', role: '活人微提示', likes: 56, liked: false,
+          text: '放心不虐！撑黑伞这位压迫感拉满，但下章星瑕直接亮出真本事，那场雨夜反杀爽到飞起 🔥',
+        },
+      ],
+      memes: {
+        1: [
+          { term: '深夜独行护短模式', heat: '热度 10.2k', explain: '趁家人熟睡独自出门处理危险，把风雨关在门外——兄妹线的经典催泪又帅气桥段。' },
+        ],
+        2: [
+          { term: '巷底扫地僧铺子', heat: '热度 11.8k', explain: '表面上是旧书巷尽头的普通修书老铺，实则老板深藏不露、专门经手非凡旧物，悬疑文必备神级 NPC。' },
+        ],
+        3: [
+          { term: '草蛇灰线秒回收', heat: '热度 13.4k', explain: '第 1 章的袖口银痕在第 2 章直接与星纹线装册页角淡银微纹对上号，读者最爱的「不拖泥带水」爽感。' },
+        ],
+        4: [
+          { term: '无舌铜铃示警名场面', heat: '热度 16.5k', explain: '没有铃舌却隔水低鸣，既验证了第 1 章「废品摊捡到宝」flag，又把妹妹偷塞口袋变成神级伏笔回收。' },
+        ],
+        5: [
+          { term: '雨夜黑伞断章杀', heat: '热度 19.1k', explain: '熄灯、玻璃水珠、三步外不动的黑伞——顶级悬疑断章构图，专治一切想早睡的读者。' },
+        ],
+      },
+      endCard: {
+        title: '和星璃聊聊第 2 章',
+        sub: '新人物与新线索全部解锁啦！聊聊门外那把黑伞，或者看看第 3 章预抽状态',
+        chips: [
+          { label: '「无舌铜铃居然响了！起鸡皮疙瘩」', msg: '无舌旧铜铃居然发出隔水一样的低鸣！妹妹塞口袋太神了！' },
+          { label: '「林叔和门外黑伞啥关系？」', msg: '林叔反应那么快直接摁灭灯，门外撑黑伞的是冲线装册来的吗？' },
+        ],
+      },
+    },
+  };
+
+  // nb-canon 按章节动态解锁投影（minChapter 控制解锁时机，facts/locks 各自按章节过滤）
+  const CANON_DB = [
+    {
+      id: 'xingxia',
+      name: '星瑕',
+      avatar: '瑕',
+      avatarClass: '',
+      category: '人物 · 哥哥',
+      minChapter: 1,
+      briefByCh: {
+        1: '嘴硬护短的哥哥 · 袖口有银痕',
+        2: '暗护旧书夹层 · 银痕与星纹同源',
+      },
+      summaryByCh: {
+        1: '星瑾的哥哥，嘴硬心软型护短选手，习惯把所有麻烦悄悄扛在自己肩上。',
+        2: '为保护妹妹独自在子夜冒雨前往旧书巷取回线装册，袖口银痕与册中淡银微纹同源。',
+      },
+      facts: [
+        { ch: 1, text: '傍晚归家拎着热糖炒栗子，右手反常插兜，左手袖口有一道像被月光灼过的银痕。' },
+        { ch: 1, text: '嘴硬声称银痕是蹭到锈铁门，转头却耳根发烫躲进厨房切菜。' },
+        { ch: 2, text: '等妹妹熟睡后独自冒雨赴旧书巷，向林叔坦言「这笔旧账该冲我来」。' },
+        { ch: 2, text: '随身带回的星纹线装册页角淡银微纹，与他袖口银痕如出一辙。' },
+      ],
+      locks: [
+        { unlockAt: 2, label: '深夜赴旧书巷取回何物', unlockHint: '第 2 章解锁' },
+        { unlockAt: 4, label: '「旧账」背后牵连的过往真相', unlockHint: '后续章节解锁' },
+        { unlockAt: 6, label: '袖口银痕的真正代价与能力', unlockHint: '后续章节解锁' },
+      ],
+    },
+    {
+      id: 'xingjin',
+      name: '星瑾',
+      avatar: '瑾',
+      avatarClass: '',
+      category: '人物 · 妹妹',
+      minChapter: 1,
+      briefByCh: {
+        1: '敏锐狡黠的妹妹 · 爱拆哥台',
+        2: '悄悄把旧铜铃塞进哥兜里神助攻',
+      },
+      summaryByCh: {
+        1: '观察力极敏锐的妹妹，嘴上爱拆哥哥台，行动上却默默把最甜的栗子留给哥哥。',
+        2: '第 1 章结尾偷偷把无舌旧铜铃塞进哥哥风衣口袋，竟在子夜修书铺触发了关键示警。',
+      },
+      facts: [
+        { ch: 1, text: '一眼看穿哥哥袖口银痕，嘴上调侃却把最饱满滚烫的栗子剥好放哥哥碗沿。' },
+        { ch: 1, text: '早就发现哥哥半夜三点悄悄擦拭并锁藏那只无舌旧铜铃。' },
+        { ch: 2, text: '临睡前偷偷塞进哥哥风衣兜的旧铜铃，在雨夜修书铺关键时刻自动低鸣预警。' },
+      ],
+      locks: [
+        { unlockAt: 5, label: '为何唯独她能无碍触碰旧铜铃', unlockHint: '后续章节解锁' },
+      ],
+    },
+    {
+      id: 'oldalley',
+      name: '旧书巷',
+      avatar: '巷',
+      avatarClass: 'canon-avatar--place',
+      category: '地点 · 街巷',
+      minChapter: 1,
+      briefByCh: {
+        1: '青石雨巷与兄妹栖身老屋',
+        2: '巷底藏着林叔修书铺 · 已有生面孔盯梢',
+      },
+      summaryByCh: {
+        1: '青石板铺就的老巷，雨后飘着旧纸受潮后的甜涩味，兄妹二人的老屋就在巷中。',
+        2: '巷底尽头悬着暖黄铁丝网灯泡的是林叔修书铺，近来已有不速之客悄然现身。',
+      },
+      facts: [
+        { ch: 1, text: '青石板雨巷，巷口路灯接触不良，巷东头近来有收保护费的混混出没。' },
+        { ch: 2, text: '巷底尽头坐落着林叔的修书铺，昨晚巷口出现了两个生面孔，今夜门外更现黑伞来客。' },
+      ],
+      locks: [
+        { unlockAt: 4, label: '旧书巷早年聚集的隐秘旧脉', unlockHint: '后续章节解锁' },
+      ],
+    },
+    {
+      id: 'brassbell',
+      name: '旧铜铃',
+      avatar: '铃',
+      avatarClass: 'canon-avatar--item',
+      category: '物件 · 疑物',
+      minChapter: 1,
+      briefByCh: {
+        1: '无舌暗纹铜铃 · 锁在最底抽屉',
+        2: '已解锁：无风自鸣！黑伞逼近时隔水低鸣',
+      },
+      summaryByCh: {
+        1: '巴掌大的无舌暗纹铜铃，星瑕谎称废品摊捡来压书页，实则深夜擦拭珍藏。',
+        2: '原本摇不响的无舌铜铃，在黑伞来客停在修书铺门外三步时，竟在掌心发出隔水低鸣！',
+      },
+      facts: [
+        { ch: 1, text: '铃身布满细碎暗纹，没有铃舌，平日晃动全无声响。' },
+        { ch: 2, text: '在雨夜修书铺中忽然无风轻震，发出像隔着十丈深水传来的低鸣，疑似危险预警。' },
+      ],
+      locks: [
+        { unlockAt: 2, label: '无舌铜铃能否发声及触发契机', unlockHint: '第 2 章解锁' },
+        { unlockAt: 6, label: '铜铃真正的主人与召唤代价', unlockHint: '后续章节解锁' },
+      ],
+    },
+    {
+      id: 'unclelin',
+      name: '林叔',
+      avatar: '林',
+      avatarClass: '',
+      category: '人物 · 新解锁',
+      minChapter: 2,
+      briefByCh: {
+        2: '巷底修书铺老板 · 警觉极高且知晓内情',
+      },
+      summaryByCh: {
+        2: '旧书巷尽头修书铺的老掌柜，戴着滑落鼻梁的老花镜，替星瑕修补星纹线装册，见黑伞临门当机立断摁灭灯光。',
+      },
+      facts: [
+        { ch: 2, text: '经营旧书巷底修书铺，开门前先审视雨幕，对线装册夹层的凶险心知肚明。' },
+        { ch: 2, text: '察觉昨晚巷口出现不该来的生面孔，危机迫近时果断熄灯避开视线。' },
+      ],
+      locks: [
+        { unlockAt: 4, label: '林叔年轻时的真实身份与旧约', unlockHint: '后续章节解锁' },
+      ],
+    },
+    {
+      id: 'starbook',
+      name: '星纹线装册',
+      avatar: '册',
+      avatarClass: 'canon-avatar--item',
+      category: '物件 · 新解锁',
+      minChapter: 2,
+      briefByCh: {
+        2: '夹层浮现淡银微纹 · 与星瑕袖口同源',
+      },
+      summaryByCh: {
+        2: '星瑕上周托林叔修补的古旧线装册，透着干燥冷冽的松烟香，夹层宣纸页角浮现流转淡银微纹。',
+      },
+      facts: [
+        { ch: 2, text: '由油纸严密包裹，打开时散出压过雨潮的冷冽松烟香。' },
+        { ch: 2, text: '重新装订的夹层页角浮有淡银微纹，与星瑕左手袖口银痕如出一辙。' },
+      ],
+      locks: [
+        { unlockAt: 4, label: '册中记载的完整正文与来历', unlockHint: '后续章节解锁' },
+      ],
+    },
+  ];
+
+  const INITIAL_CHAT = [
+    {
+      role: 'user',
+      text: '开篇这兄妹感也太活人了吧！不过热梗君说的「护短文学」和「治愈悬疑」一般咋嗑啊？',
+    },
+    {
+      role: 'bot',
+      bot: 'xingli',
+      author: '星璃',
+      quote: 'Ch.1 · 护短日常',
+      text: '哈哈你也一秒入坑了吧！这本最戳我的就是不硬塞工业糖精——哥拎热栗子藏袖口伤，妹嘴上拆台却把最甜那颗放哥碗沿，结果转头就藏着铜铃和门外脚步声，又暖又抓心挠肝！',
+    },
+    {
+      role: 'bot',
+      bot: 'meme',
+      author: '热梗君',
+      text: '来活儿了！顺手捞一张社区零剧透梗卡给你，放心严卡当前章节视角：',
+      memeCard: {
+        term: '治愈悬疑 · 烟火皮 × 悬疑骨',
+        plugin: 'nb-meme · 社区共享',
+        desc: '前期用极真实的亲情与生活烟火稳住情绪底色，同时把核心悬念悄悄埋进日常物件（银痕、铜铃、修书铺）的叙事风格。',
+        tip: '书友热评：千万别因为第一章像日常拌嘴就倍速滑走，后面回收起糖炒栗子和铜铃那刻鸡皮疙瘩起飞。',
+        votes: 142,
+        voted: false,
+      },
+    },
+  ];
+
+  const BOT_PROMPTS = {
+    xingli: {
+      1: ['袖口银痕啥来头？', '妹妹拆台笑死我', '后面有刀吗？'],
+      2: ['铜铃居然响了！！', '门外黑伞是谁啊', '下章解气吗？'],
+    },
+    moheng: {
+      1: ['捋一遍第 1 章细节', '铜铃和银痕关联？', '楼道脚步声是谁？'],
+      2: ['对比银痕与星纹册', '林叔可信吗？', '两章线索总览'],
+    },
+    meme: {
+      1: ['啥叫护短文学？', '废品摊捡到宝定律', '切菜声转场梗'],
+      2: ['无舌铜铃示警梗', '啥叫扫地僧修书铺？', '雨夜黑伞断章杀'],
+    },
+  };
+
+  /* ==========================================================================
+     应用状态
+     ========================================================================== */
+  const state = {
+    theme: 'light',
+    mode: 'dock',         // 'dock' | 'float' | 'pet'
+    lastOpenMode: 'dock', // 从 pet 恢复时回到之前打开的形态
+    spoiler: 'hint',      // 'zero' | 'hint' | 'radar'
+    drawerOpen: false,
+    shellTab: 'stream',   // 'stream' | 'chat' | 'canon'
+    chapter: 1,           // 1 | 2
+    maxUnlockedChapter: 1,// 边读边解锁，到第 2 章变为 2
+    selectedPara: 2,
+    streamFilter: 'all',  // 'all' | 'current'
+    activeBot: 'xingli',  // 'xingli' | 'moheng' | 'meme'
+    lookaheadOn: true,
+    quotedContext: null,
+    activeEntity: null,
+    whisperDismissed: {}, // 按章记录单次关闭
+    chatMessages: INITIAL_CHAT.map(m => ({ ...m, memeCard: m.memeCard ? { ...m.memeCard } : undefined })),
+  };
+
+  /* ==========================================================================
+     DOM 引用
+     ========================================================================== */
+  const root = document.documentElement;
+  const companionShell = document.getElementById('companionShell');
+  const proseBody = document.getElementById('proseBody');
+  const chapterEndCard = document.getElementById('chapterEndCard');
+  const streamList = document.getElementById('streamList');
+  const streamModeLabel = document.getElementById('streamModeLabel');
+  const streamCountBadge = document.getElementById('streamCountBadge');
+  const btnCurrentParaFilter = document.getElementById('btnCurrentParaFilter');
+  const chatMessagesEl = document.getElementById('chatMessages');
+  const chatInput = document.getElementById('chatInput');
+  const quickPromptsEl = document.getElementById('quickPrompts');
+  const chatQuoteBanner = document.getElementById('chatQuoteBanner');
+  const chatQuoteText = document.getElementById('chatQuoteText');
+  const canonPanelBody = document.getElementById('canonPanelBody');
+
+  const topbarChapterLabel = document.getElementById('topbarChapterLabel');
+  const sheetVolumeLabel = document.getElementById('sheetVolumeLabel');
+  const sheetWordCount = document.getElementById('sheetWordCount');
+  const sheetCanonBadge = document.getElementById('sheetCanonBadge');
+  const chapterTitle = document.getElementById('chapterTitle');
+  const chapterWhisperStrip = document.getElementById('chapterWhisperStrip');
+  const chapterWhisperText = document.getElementById('chapterWhisperText');
+  const shellAnchorLabel = document.getElementById('shellAnchorLabel');
+  const petBubbleText = document.getElementById('petBubbleText');
+
+  const tocList = document.getElementById('tocList');
+  const drawerMeta = document.getElementById('drawerMeta');
+  const drawerCanonTitle = document.getElementById('drawerCanonTitle');
+  const drawerCanonList = document.getElementById('drawerCanonList');
+  const drawerGuardText = document.getElementById('drawerGuardText');
+
+  const readerScroll = document.getElementById('readerScroll');
+  const progressFill = document.getElementById('progressFill');
+  const progressBar = document.getElementById('progressBar');
+  const footerChapterPos = document.getElementById('footerChapterPos');
+  const footerPercent = document.getElementById('footerPercent');
+  const footerSelectedPara = document.getElementById('footerSelectedPara');
+  const btnFooterPrev = document.getElementById('btnFooterPrev');
+  const btnFooterNext = document.getElementById('btnFooterNext');
+
+  const btnDrawerToggle = document.getElementById('btnDrawerToggle');
+  const btnLookahead = document.getElementById('btnLookahead');
+  const lookaheadDot = document.getElementById('lookaheadDot');
+  const lookaheadPillText = document.getElementById('lookaheadPillText');
+  const lookaheadSwitch = document.getElementById('lookaheadSwitch');
+  const btnTypo = document.getElementById('btnTypo');
+  const btnZenPet = document.getElementById('btnZenPet');
+  const zenPetLabel = document.getElementById('zenPetLabel');
+
+  const lookaheadPopover = document.getElementById('lookaheadPopover');
+  const typoPopover = document.getElementById('typoPopover');
+  const canonPopover = document.getElementById('canonPopover');
+  const memePopover = document.getElementById('memePopover');
+  const nbToast = document.getElementById('nbToast');
+
+  /* ==========================================================================
+     工具函数
+     ========================================================================== */
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    nbToast.textContent = msg;
+    nbToast.setAttribute('data-state', 'open');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => nbToast.setAttribute('data-state', 'closed'), 2400);
+  }
+
+  function getEntityAtCurrentChapter(id) {
+    const raw = CANON_DB.find(e => e.id === id);
+    if (!raw || raw.minChapter > state.chapter) return null;
+    const ch = state.chapter;
+    const facts = raw.facts.filter(f => f.ch <= ch);
+    const locks = raw.locks.filter(l => l.unlockAt > ch);
+    return {
+      ...raw,
+      brief: raw.briefByCh[ch] || raw.briefByCh[raw.minChapter],
+      summary: raw.summaryByCh[ch] || raw.summaryByCh[raw.minChapter],
+      visibleFacts: facts,
+      activeLocks: locks,
+      isNewlyUnlocked: raw.minChapter === ch && ch > 1,
+      hasNewFact: ch > 1 && facts.some(f => f.ch === ch),
+    };
+  }
+
+  function getVisibleEntities() {
+    return CANON_DB
+      .filter(e => e.minChapter <= state.chapter)
+      .map(e => getEntityAtCurrentChapter(e.id));
+  }
+
+  /* ==========================================================================
+     主题、三态、剧透度与抽屉原子切换
+     ========================================================================== */
+  function setTheme(theme) {
+    if (!VALID_THEMES.includes(theme)) return;
+    state.theme = theme;
+    root.setAttribute('data-theme', theme);
+    root.setAttribute('data-nb-theme', theme);
+    document.querySelectorAll('[data-theme-val]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.themeVal === theme));
+    });
+  }
+
+  function setMode(mode, silent = false) {
+    if (!['dock', 'float', 'pet'].includes(mode)) return;
+    if (mode !== 'pet') {
+      state.lastOpenMode = mode;
+    }
+    state.mode = mode;
+    root.setAttribute('data-mode', mode);
+
+    // 切换表面阴影类与清零拖拽坐标
+    companionShell.classList.toggle('nb-surface-glass-elevated', mode === 'float');
+    companionShell.classList.toggle('nb-surface-glass-dock', mode !== 'float');
+    if (mode !== 'float') {
+      companionShell.style.left = '';
+      companionShell.style.top = '';
+      companionShell.style.right = '';
+      companionShell.style.bottom = '';
+    }
+
+    document.querySelectorAll('[data-mode-btn]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.modeBtn === mode));
+    });
+
+    const isPet = mode === 'pet';
+    btnZenPet.setAttribute('aria-pressed', String(isPet));
+    zenPetLabel.textContent = isPet ? '恢复陪读' : '纯静读';
+
+    if (!silent) {
+      const copy = {
+        dock: '已停靠右缘（0 遮挡书页）',
+        float: '已脱离为光学毛玻璃轻浮窗，按住头栏可自由拖拽',
+        pet: '已进入纯静读 · 星璃化为右下角光灵静候',
+      };
+      showToast(copy[mode]);
+    }
+  }
+
+  function setDrawerOpen(open) {
+    state.drawerOpen = Boolean(open);
+    root.setAttribute('data-drawer', state.drawerOpen ? 'open' : 'closed');
+    btnDrawerToggle.setAttribute('aria-expanded', String(state.drawerOpen));
+    btnDrawerToggle.classList.toggle('is-active', state.drawerOpen);
+  }
+
+  function setSpoiler(level, silent = false) {
+    if (!['zero', 'hint', 'radar'].includes(level)) return;
+    state.spoiler = level;
+    root.setAttribute('data-spoiler', level);
+    document.querySelectorAll('[data-spoiler-btn]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.spoilerBtn === level));
+    });
+    renderWhisperStrip();
+    renderProse();
+    renderStream();
+    if (level === 'radar') {
+      if (state.mode === 'pet') setMode(state.lastOpenMode, true);
+      switchShellTab('stream');
+      streamList.scrollTop = 0;
+    }
+    if (!silent) {
+      const map = {
+        zero: '剧透度：零剧透（只看当前段吐槽与接梗）',
+        hint: '剧透度：活人微提示（克制钩子绝不泄底）',
+        radar: '剧透度：伏笔雷达（已展开后瞻 10 章情绪曲线）',
+      };
+      showToast(map[level]);
+    }
+  }
+
+  function switchShellTab(tab) {
+    state.shellTab = tab;
+    document.querySelectorAll('[data-shell-tab]').forEach(btn => {
+      btn.setAttribute('aria-selected', String(btn.dataset.shellTab === tab));
+    });
+    document.querySelectorAll('.shell-panel').forEach(p => {
+      p.classList.toggle('is-active', p.id === `panel-${tab}`);
+    });
+    if (state.mode === 'pet') setMode(state.lastOpenMode, true);
+  }
+
+  function switchBot(bot) {
+    if (!BOT_PROMPTS[bot]) return;
+    state.activeBot = bot;
+    document.querySelectorAll('[data-bot]').forEach(btn => {
+      btn.setAttribute('aria-selected', String(btn.dataset.bot === bot));
+    });
+    const placeholders = {
+      xingli: '跟星璃唠两句，或者直接吐槽这一段…',
+      moheng: '问墨衡本章细节、人物或防剧透考据…',
+      meme: '问热梗君不懂的词、名场面或社区梗…',
+    };
+    chatInput.placeholder = placeholders[bot];
+    renderQuickPrompts();
+  }
+
+  /* ==========================================================================
+     章节切换（真实支持第 1 章 ↔ 第 2 章切换与解锁刷新）
+     ========================================================================== */
+  function goToChapter(chNum, notify = true) {
+    if (!CHAPTERS[chNum]) return;
+    const unlockedNow = chNum > state.maxUnlockedChapter;
+    if (unlockedNow) {
+      state.maxUnlockedChapter = chNum;
+    }
+    state.chapter = chNum;
+    state.selectedPara = chNum === 1 ? 2 : 3;
+    closeAllPopovers();
+
+    const ch = CHAPTERS[chNum];
+    topbarChapterLabel.innerHTML = `<strong>《星瑕》</strong>· 第 ${ch.num} 章`;
+    sheetVolumeLabel.textContent = ch.volume;
+    sheetWordCount.textContent = ch.wordMeta;
+    sheetCanonBadge.textContent = `nb-canon 截至第 ${ch.num} 章`;
+    chapterTitle.textContent = ch.title;
+    footerChapterPos.textContent = `第 ${ch.num} / 12 章`;
+    btnFooterPrev.disabled = ch.num <= 1;
+    btnFooterNext.textContent = ch.num === 1 ? '翻到第 2 章 →' : '第 3 章（已预抽）';
+
+    // 更新省流预抽滑动窗口范围
+    const endIdx = ch.num + 10;
+    lookaheadPillText.textContent = state.lookaheadOn
+      ? `已索引至第 ${endIdx} 章 · 0 token 翻页`
+      : `预抽已暂停 · 仅第 ${ch.num} 章`;
+    document.getElementById('lookaheadPopTitle').textContent = `已索引至第 ${endIdx} 章`;
+    document.getElementById('winReadRange').textContent = ch.num === 1 ? 'Ch.1 🔓' : `Ch.1–${ch.num} 🔓`;
+    document.getElementById('winPreRange').textContent = `Ch.${ch.num + 1}–${endIdx} 🔒`;
+    document.getElementById('winIdleRange').textContent = `Ch.${endIdx + 1}+ ⏸`;
+
+    renderWhisperStrip();
+    renderProse();
+    renderEndCard();
+    renderDrawer();
+    renderStream();
+    renderCanonPanel();
+    renderQuickPrompts();
+    syncSelectedParagraphMeta();
+
+    readerScroll.scrollTo({ top: 0, behavior: 'smooth' });
+    updateScrollProgress();
+
+    if (notify) {
+      if (unlockedNow) {
+        showToast(`已解锁第 ${ch.num} 章《${ch.shortTitle}》· 新增林叔、星纹线装册与铜铃新线索（0 token 翻页）`);
+      } else {
+        showToast(`已切换至第 ${ch.num} 章《${ch.shortTitle}》`);
+      }
+    }
+  }
+
+  /* ==========================================================================
+     各区域渲染函数
+     ========================================================================== */
+  function renderWhisperStrip() {
+    const ch = CHAPTERS[state.chapter];
+    if (state.spoiler === 'zero' || state.whisperDismissed[state.chapter]) {
+      chapterWhisperStrip.hidden = true;
+      return;
+    }
+    chapterWhisperStrip.hidden = false;
+    chapterWhisperText.textContent = ch.whispers[state.spoiler] || ch.whispers.hint;
+  }
+
+  function getVisibleNotesForPara(paraId) {
+    const notes = CHAPTERS[state.chapter].streamNotes;
+    return notes.filter(n => n.para === paraId && (state.spoiler === 'zero' ? n.tier === 'zero' : true));
+  }
+
+  function renderProse() {
+    const ch = CHAPTERS[state.chapter];
+    proseBody.innerHTML = ch.paragraphs.map(p => {
+      const count = getVisibleNotesForPara(p.id).length;
+      const isSelected = state.selectedPara === p.id;
+      return `
+        <div class="prose-para ${isSelected ? 'is-selected' : ''}" data-para="${p.id}" tabindex="0">
+          <div class="para-micro-bar nb-surface-glass-elevated" role="toolbar" aria-label="第 ${p.id} 段快捷互动">
+            <button class="para-micro-btn nb-focus-ring" type="button" data-para-ask="${p.id}">问搭子</button>
+            <button class="para-micro-btn nb-focus-ring" type="button" data-para-meme="${p.id}">啥梗？</button>
+          </div>
+          <span class="para-count-chip" title="本段有 ${count} 条活人伴读">${count}</span>
+          ${p.html}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderEndCard() {
+    const ch = CHAPTERS[state.chapter];
+    const ec = ch.endCard;
+    const navHtml = state.chapter === 1
+      ? `<button id="btnChapterAdvance" class="nb-l2-btn-ink nb-focus-ring" type="button">翻到第 2 章（解锁新线索）→</button>`
+      : `<button id="btnChapterBack" class="nb-l2-btn-subtle nb-focus-ring" type="button">← 回到第 1 章</button>
+         <button id="btnChapterNextLocked" class="nb-l2-btn-ink nb-focus-ring" type="button">第 3 章（0 token 预抽就绪）→</button>`;
+
+    chapterEndCard.innerHTML = `
+      <div class="chapter-end-head">
+        <div class="chapter-end-lead">
+          <span class="bot-avatar bot-avatar--xingli" aria-hidden="true">璃</span>
+          <div>
+            <div class="chapter-end-title">${escapeHtml(ec.title)}</div>
+            <div class="chapter-end-sub">${escapeHtml(ec.sub)}</div>
+          </div>
+        </div>
+        <span class="nb-l2-badge nb-l2-badge--accent">截至 Ch.${state.chapter} 护航</span>
+      </div>
+      <div class="chapter-end-actions">
+        ${ec.chips.map(c => `<button type="button" class="quick-reply-chip nb-focus-ring" data-end-chat="${escapeHtml(c.msg)}">${escapeHtml(c.label)}</button>`).join('')}
+        <div class="chapter-end-nav">${navHtml}</div>
+      </div>
+    `;
+  }
+
+  function renderDrawer() {
+    drawerMeta.textContent = `防剧透阅读锁 · 已解锁至第 ${state.maxUnlockedChapter} 章`;
+    drawerCanonTitle.textContent = `截至第 ${state.chapter} 章已知`;
+    drawerGuardText.textContent = `已按第 ${state.chapter} 章进度截断，第 ${state.chapter + 1} 章及以后的标题与身世均已加锁，绝不超前剧透。`;
+
+    tocList.innerHTML = TOC_CHAPTERS.map(c => {
+      const isCurrent = c.num === state.chapter;
+      const isUnlocked = c.num <= state.maxUnlockedChapter;
+      const isRead = c.num < state.chapter;
+      const isNewlyUnlocked = c.num === 2 && state.maxUnlockedChapter >= 2 && isCurrent;
+
+      const stateText = isCurrent ? '当前' : isRead ? '已读' : isUnlocked ? '已解锁' : '未读';
+      const titleHtml = isUnlocked
+        ? `<span class="toc-chap-name">${escapeHtml(c.title)}</span>`
+        : `<span class="toc-spoiler-mask" title="读到此章即刻解锁真标题">
+             <span class="toc-mask-bar" aria-hidden="true"></span>
+             <span>🔒 已防剧透</span>
+           </span>`;
+
+      const classes = ['toc-item', 'nb-focus-ring'];
+      if (isCurrent) classes.push('is-current');
+      else if (isRead) classes.push('is-read');
+      if (isNewlyUnlocked) classes.push('is-unlocked-new');
+
+      return `
+        <button type="button" class="${classes.join(' ')}" data-toc-chapter="${c.num}" ${isCurrent ? 'aria-current="page"' : ''}>
+          <span class="toc-item__main">
+            <span class="toc-dot" aria-hidden="true"></span>
+            <span class="toc-label">
+              <span class="toc-chap-num">${escapeHtml(c.label)}</span>
+              ${titleHtml}
+            </span>
+          </span>
+          <span class="toc-state">${stateText}</span>
+        </button>
+      `;
+    }).join('');
+
+    const entities = getVisibleEntities();
+    drawerCanonList.innerHTML = entities.map(e => `
+      <button type="button" class="canon-mini-item nb-focus-ring ${state.activeEntity === e.id ? 'is-selected' : ''}" data-drawer-entity="${e.id}">
+        <span class="canon-avatar ${e.avatarClass}" aria-hidden="true">${e.avatar}</span>
+        <span class="canon-mini-meta">
+          <span class="canon-mini-row">
+            <span class="canon-mini-name">${escapeHtml(e.name)}</span>
+            <span class="canon-mini-kind">${e.isNewlyUnlocked ? '新解锁' : e.category.split('·')[0].trim()}</span>
+          </span>
+          <span class="canon-mini-brief">${escapeHtml(e.brief)}</span>
+        </span>
+      </button>
+    `).join('');
+  }
+
+  function renderStream() {
+    const ch = CHAPTERS[state.chapter];
+    const modeMeta = {
+      zero: { dot: 'spoiler-dot--zero', text: '零剧透 · 纯当前段吐槽与接梗' },
+      hint: { dot: 'spoiler-dot--hint', text: '活人微提示 · 混入克制钩子绝不泄底' },
+      radar: { dot: 'spoiler-dot--radar', text: '伏笔雷达 · 后瞻 10 章情绪曲线已展开' },
+    }[state.spoiler];
+
+    streamModeLabel.innerHTML = `<span class="spoiler-dot ${modeMeta.dot}"></span><span>${modeMeta.text}</span>`;
+
+    const allVisible = ch.streamNotes.filter(n => state.spoiler === 'zero' ? n.tier === 'zero' : true);
+    streamCountBadge.textContent = String(allVisible.length);
+    btnCurrentParaFilter.textContent = `第 ${state.selectedPara} 段`;
+
+    const filtered = state.streamFilter === 'current'
+      ? allVisible.filter(n => n.para === state.selectedPara)
+      : allVisible;
+
+    let html = '';
+
+    // 伏笔雷达：顶部自然展开后瞻 10 章情绪曲线 SVG 与防弃坑托底卡
+    if (state.spoiler === 'radar') {
+      const r = ch.radar;
+      html += `
+        <div class="radar-panel" id="radarCard">
+          <div class="radar-panel__head">
+            <span class="radar-panel__title">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                <circle cx="8" cy="8" r="6" />
+                <path d="M8 8 11.8 4.6" />
+              </svg>
+              伏笔雷达 · 后瞻 10 章情绪托底
+            </span>
+            <span class="nb-l2-badge nb-l2-badge--warning">绝不泄底</span>
+          </div>
+          <p class="radar-quote">${r.quote}</p>
+          <div class="radar-chart-wrap" aria-label="后瞻 10 章无剧透情绪张力曲线">
+            <svg class="radar-svg" viewBox="0 0 300 72" preserveAspectRatio="none">
+              <line x1="0" y1="20" x2="300" y2="20" stroke="var(--radar-grid)" stroke-dasharray="3 3" />
+              <line x1="0" y1="46" x2="300" y2="46" stroke="var(--radar-grid)" stroke-dasharray="3 3" />
+              <path d="${r.fillPath}" fill="var(--radar-curve-fill)" />
+              <path d="${r.path}" fill="none" stroke="var(--radar-curve-stroke)" stroke-width="2.2" stroke-linecap="round" />
+              <circle cx="${r.nowPt.x}" cy="${r.nowPt.y}" r="4" fill="var(--radar-now-dot)" />
+              ${r.peaks.map(pt => `<circle cx="${pt.x}" cy="${pt.y}" r="4" fill="var(--radar-peak-dot)" />`).join('')}
+            </svg>
+            <div class="radar-chart-axis">
+              ${r.axis.map(lbl => `<span>${escapeHtml(lbl)}</span>`).join('')}
+            </div>
+          </div>
+          <div class="radar-anchors">
+            ${r.anchors.map(a => `<button class="radar-anchor-chip nb-focus-ring" type="button" data-jump-para="${a.para}">${escapeHtml(a.label)}</button>`).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    let lastPara = -1;
+    filtered.forEach(n => {
+      if (n.para !== lastPara) {
+        const pObj = ch.paragraphs.find(p => p.id === n.para);
+        const focused = n.para === state.selectedPara;
+        html += `
+          <div class="para-group-divider ${focused ? 'is-focused' : ''}" data-stream-para-group="${n.para}">
+            <button class="para-group-divider__btn nb-focus-ring" type="button" data-jump-para="${n.para}">
+              <span>第 ${n.para} 段</span>
+              <span>·</span>
+              <span>${escapeHtml(pObj ? pObj.snippet.slice(0, 14) + '…' : '')}</span>
+            </button>
+            <span class="para-group-divider__line"></span>
+          </div>
+        `;
+        lastPara = n.para;
+      }
+
+      const isFocused = n.para === state.selectedPara;
+      const cardClass = n.kind === 'hint' ? 'note-card--hint' : n.kind === 'meme' ? 'note-card--meme' : '';
+      const avatarChar = n.bot === 'xingli' ? '璃' : n.bot === 'moheng' ? '墨' : '梗';
+      const badgeHtml = n.kind === 'hint'
+        ? '<span class="nb-l2-badge nb-l2-badge--accent">微提示 · 不泄底</span>'
+        : n.kind === 'meme'
+        ? '<span class="nb-l2-badge nb-l2-badge--info">nb-meme</span>'
+        : `<span class="bot-role">${escapeHtml(n.role)}</span>`;
+
+      html += `
+        <article class="note-card ${cardClass} ${isFocused ? 'is-focused' : ''}" data-note-id="${n.id}" data-note-para="${n.para}">
+          <div class="note-card__head">
+            <div class="bot-identity">
+              <span class="bot-avatar bot-avatar--${n.bot}" aria-hidden="true">${avatarChar}</span>
+              <span class="bot-name">${escapeHtml(n.author)}</span>
+            </div>
+            ${badgeHtml}
+          </div>
+          ${n.memeTitle ? `<div class="meme-tag-head">${escapeHtml(n.memeTitle)}</div>` : ''}
+          <p class="note-card__body">${escapeHtml(n.text)}</p>
+          <div class="note-card__foot">
+            <button class="note-reaction-btn nb-focus-ring" type="button" data-like-note="${n.id}" aria-pressed="${n.liked}">
+              <span>👍</span><span>${n.likes}</span>
+            </button>
+            <button class="reply-jump-btn nb-focus-ring" type="button" data-reply-note="${n.id}">接一句 →</button>
+          </div>
+        </article>
+      `;
+    });
+
+    streamList.innerHTML = html;
+  }
+
+  function renderQuickPrompts() {
+    const prompts = BOT_PROMPTS[state.activeBot][state.chapter] || BOT_PROMPTS.xingli[1];
+    quickPromptsEl.innerHTML = prompts.map(p =>
+      `<button class="quick-prompt-chip nb-focus-ring" type="button" data-quick-prompt="${escapeHtml(p)}">${escapeHtml(p)}</button>`
+    ).join('');
+  }
+
+  function renderChat() {
+    chatMessagesEl.innerHTML = state.chatMessages.map((m, idx) => {
+      if (m.role === 'user') {
+        return `
+          <div class="chat-msg chat-msg--user">
+            <div class="chat-msg__meta">你 · 刚刚</div>
+            <div class="chat-bubble">${escapeHtml(m.text)}</div>
+          </div>
+        `;
+      }
+      const avatarChar = m.bot === 'xingli' ? '璃' : m.bot === 'moheng' ? '墨' : '梗';
+      const quoteHtml = m.quote ? `<div class="chat-quote-tag">${escapeHtml(m.quote)}</div>` : '';
+      const memeHtml = m.memeCard ? `
+        <div class="meme-plugin-card">
+          <div class="meme-plugin-card__head">
+            <span class="meme-plugin-card__title">${escapeHtml(m.memeCard.term)}</span>
+            <span class="nb-l2-badge nb-l2-badge--info">${escapeHtml(m.memeCard.plugin)}</span>
+          </div>
+          <p class="meme-plugin-card__desc">${escapeHtml(m.memeCard.desc)}</p>
+          <div class="meme-plugin-card__tip">${escapeHtml(m.memeCard.tip)}</div>
+          <div class="meme-plugin-card__foot">
+            <span>严格按 Ch.${state.chapter} 过滤无剧透</span>
+            <button class="note-reaction-btn nb-focus-ring" type="button" data-meme-vote="${idx}" aria-pressed="${Boolean(m.memeCard.voted)}">
+              懂了 · ${m.memeCard.votes}
+            </button>
+          </div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="chat-msg chat-msg--bot">
+          <div class="chat-msg__meta">
+            <span class="bot-avatar bot-avatar--${m.bot}" aria-hidden="true">${avatarChar}</span>
+            <span>${escapeHtml(m.author)}</span>
+          </div>
+          <div class="chat-bubble">
+            ${quoteHtml}
+            <div>${escapeHtml(m.text)}</div>
+            ${memeHtml}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderCanonPanel() {
+    const entities = getVisibleEntities().sort((a, b) => Number(b.isNewlyUnlocked) - Number(a.isNewlyUnlocked));
+    const unlockedCount = entities.length;
+    const totalCount = 12;
+    const unlockedFactsTotal = entities.reduce((sum, e) => sum + e.visibleFacts.length, 0);
+
+    const lockedMysteries = state.chapter === 1
+      ? [
+          { label: '袖口「月光灼过似的银痕」来历', hint: '后续章节解锁' },
+          { label: '今晚旧书巷要取回的那本线装册', hint: '第 2 章解锁' },
+          { label: '无舌旧铜铃为何被半夜三点擦亮', hint: '第 2 章初露端倪' },
+          { label: '第 1 章结尾楼道外停顿的脚步声', hint: '后续章节解锁' },
+        ]
+      : [
+          { label: '门外三步撑黑伞的不速之客身份', hint: '第 3 章揭晓' },
+          { label: '星瑕口中「冲我来的旧账」原委', hint: '后续章节解锁' },
+          { label: '林叔未说出口的半句隐情', hint: '后续章节解锁' },
+        ];
+
+    canonPanelBody.innerHTML = `
+      <div class="canon-shield-banner">
+        <div class="canon-shield-banner__top">
+          <span>🛡️ nb-canon 锁死：截至第 ${state.chapter} 章</span>
+          <span>${unlockedCount} 词条 · ${unlockedFactsTotal} 事实</span>
+        </div>
+        <p class="canon-shield-banner__desc">后台虽已省流预抽至第 ${state.chapter + 10} 章，但此处严格截断所有未读剧透；每翻一章自动解锁对应新设定。</p>
+      </div>
+
+      <div class="canon-section-title">
+        <span>已出场人物、地点与物件</span>
+        <span>${unlockedCount} / ${totalCount} 已解锁</span>
+      </div>
+
+      ${entities.map(e => `
+        <article class="canon-entry-card">
+          <div class="canon-entry-card__head">
+            <span class="canon-entry-card__name">
+              <span class="canon-avatar ${e.avatarClass}" aria-hidden="true">${e.avatar}</span>
+              <span>${escapeHtml(e.name)}</span>
+              ${e.isNewlyUnlocked ? '<span class="nb-l2-badge nb-l2-badge--success">Ch.2 新解锁</span>' : ''}
+            </span>
+            <span class="nb-l2-badge nb-l2-badge--muted">${escapeHtml(e.category.split('·')[0].trim())}</span>
+          </div>
+          <ul class="canon-facts">
+            ${e.visibleFacts.map(f => `<li class="${state.chapter > 1 && f.ch === state.chapter ? 'is-new-fact' : ''}">${state.chapter > 1 && f.ch === state.chapter ? '<strong>[新] </strong>' : ''}${escapeHtml(f.text)}</li>`).join('')}
+          </ul>
+          ${e.activeLocks.map(l => `
+            <div class="canon-lock-row">
+              <span>🔒 ${escapeHtml(l.label)}</span>
+              <span>${escapeHtml(l.unlockHint)}</span>
+            </div>
+          `).join('')}
+        </article>
+      `).join('')}
+
+      <div class="canon-section-title">
+        <span>已锁定未揭晓悬念</span>
+        <span>${lockedMysteries.length} 条加锁</span>
+      </div>
+      <article class="canon-entry-card">
+        ${lockedMysteries.map(m => `
+          <div class="canon-lock-row">
+            <span>🔒 ${escapeHtml(m.label)}</span>
+            <span>${escapeHtml(m.hint)}</span>
+          </div>
+        `).join('')}
+      </article>
+    `;
+  }
+
+  function syncSelectedParagraphMeta() {
+    const ch = CHAPTERS[state.chapter];
+    footerSelectedPara.textContent = `当前联动：第 ${state.selectedPara} 段`;
+    shellAnchorLabel.textContent = `· Ch.${state.chapter} 第 ${state.selectedPara} 段`;
+    petBubbleText.textContent = ch.petBubbles[state.selectedPara] || ch.petBubbles[1];
+  }
+
+  function selectParagraph(paraId, scrollStream = true) {
+    state.selectedPara = paraId;
+    syncSelectedParagraphMeta();
+    renderProse();
+    renderStream();
+
+    if (scrollStream && state.shellTab === 'stream' && state.mode !== 'pet') {
+      const targetGroup = streamList.querySelector(`[data-stream-para-group="${paraId}"]`);
+      if (targetGroup) {
+        targetGroup.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+  }
+
+  /* ==========================================================================
+     弹出层定位与防溢出钳制（确保零截断、不压住停靠右栏）
+     ========================================================================== */
+  const POPOVERS = [lookaheadPopover, typoPopover, canonPopover, memePopover];
+
+  function closePopover(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.setAttribute('data-state', 'closed');
+    if (id === 'lookaheadPopover') btnLookahead.setAttribute('aria-expanded', 'false');
+    if (id === 'typoPopover') btnTypo.setAttribute('aria-expanded', 'false');
+    if (id === 'canonPopover') {
+      state.activeEntity = null;
+      document.querySelectorAll('.canon-entity.is-active, .canon-mini-item.is-selected').forEach(n => {
+        n.classList.remove('is-active', 'is-selected');
+      });
+    }
+    if (id === 'memePopover') {
+      document.querySelectorAll('[data-para-meme].is-active').forEach(n => n.classList.remove('is-active'));
+    }
+  }
+
+  function closeAllPopovers(exceptId = null) {
+    POPOVERS.forEach(p => {
+      if (p.id !== exceptId) closePopover(p.id);
+    });
+  }
+
+  function openPopoverAnchored(pop, anchorRect, opts = {}) {
+    closeAllPopovers(pop.id);
+    pop.setAttribute('data-state', 'open');
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const w = pop.offsetWidth || 320;
+    const h = pop.offsetHeight || 220;
+    const pad = 12;
+    const minTop = 52;
+
+    const rightBound = (opts.avoidDock && state.mode === 'dock')
+      ? vw - 396
+      : vw - pad;
+
+    let left = opts.alignRight ? anchorRect.right - w : anchorRect.left;
+    if (left + w > rightBound) left = rightBound - w;
+    if (left < pad) left = pad;
+
+    let top = anchorRect.bottom + 8;
+    if (top + h > vh - pad) {
+      const above = anchorRect.top - h - 8;
+      top = above >= minTop ? above : Math.max(minTop, vh - h - pad);
+    }
+    if (top < minTop) top = minTop;
+
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  /* ==========================================================================
+     打开防剧透 nb-canon 设定卡 & nb-meme 梗卡
+     ========================================================================== */
+  function openCanonCard(entityId, anchorEl) {
+    const ent = getEntityAtCurrentChapter(entityId);
+    if (!ent) return;
+    state.activeEntity = entityId;
+
+    document.querySelectorAll('.canon-entity').forEach(n => {
+      n.classList.toggle('is-active', n.dataset.entity === entityId);
+    });
+    document.querySelectorAll('.canon-mini-item').forEach(n => {
+      n.classList.toggle('is-selected', n.dataset.drawerEntity === entityId);
+    });
+
+    canonPopover.innerHTML = `
+      <div class="popover-head">
+        <div class="popover-title-wrap">
+          <span class="canon-avatar ${ent.avatarClass}" aria-hidden="true">${ent.avatar}</span>
+          <div>
+            <div class="canon-pop__title">${escapeHtml(ent.name)}</div>
+            <div class="canon-pop__sub">${escapeHtml(ent.category)} · 截至第 ${state.chapter} 章</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:5px;">
+          <span class="nb-l2-badge nb-l2-badge--success">nb-canon 防剧透</span>
+          <button class="popover-close nb-focus-ring" type="button" data-close-popover="canonPopover" aria-label="关闭设定卡">×</button>
+        </div>
+      </div>
+      <p class="canon-pop__summary">${escapeHtml(ent.summary)}</p>
+      <ul class="canon-facts">
+        ${ent.visibleFacts.map(f => `<li class="${state.chapter > 1 && f.ch === state.chapter ? 'is-new-fact' : ''}">${state.chapter > 1 && f.ch === state.chapter ? '<strong>[Ch.2 解锁] </strong>' : ''}${escapeHtml(f.text)}</li>`).join('')}
+      </ul>
+      <div class="canon-pop__locks">
+        ${ent.activeLocks.map(l => `
+          <div class="canon-lock-row">
+            <span>🔒 ${escapeHtml(l.label)}</span>
+            <span>${escapeHtml(l.unlockHint)}</span>
+          </div>
+        `).join('')}
+      </div>
+      <div class="canon-pop__actions">
+        <button class="nb-l2-btn-subtle nb-focus-ring" type="button" data-canon-goto-panel="true">看全部设定</button>
+        <button class="nb-l2-btn-ink nb-focus-ring" type="button" data-canon-chat="${escapeHtml(ent.name)}">和搭子聊聊TA</button>
+      </div>
+    `;
+
+    const rect = anchorEl.getBoundingClientRect();
+    if (anchorEl.closest('.book-drawer')) {
+      openPopoverAnchored(canonPopover, {
+        left: 294,
+        right: 294 + 336,
+        top: rect.top,
+        bottom: Math.min(rect.top, window.innerHeight - 300),
+      }, { avoidDock: true });
+    } else {
+      openPopoverAnchored(canonPopover, rect, { avoidDock: true });
+    }
+  }
+
+  function openMemeCardForPara(paraId, anchorEl) {
+    const ch = CHAPTERS[state.chapter];
+    const list = ch.memes[paraId] || ch.memes[1];
+    memePopover.innerHTML = `
+      <div class="popover-head">
+        <div class="popover-title-wrap">
+          <span class="nb-l2-badge nb-l2-badge--info">nb-meme 社区共享</span>
+          <span class="popover-title">第 ${paraId} 段在玩啥梗？</span>
+        </div>
+        <button class="popover-close nb-focus-ring" type="button" data-close-popover="memePopover" aria-label="关闭梗卡">×</button>
+      </div>
+      <div class="meme-list">
+        ${list.map(m => `
+          <div class="meme-item">
+            <div class="meme-item-top">
+              <span class="meme-term"># ${escapeHtml(m.term)}</span>
+              <span class="meme-heat">${escapeHtml(m.heat)}</span>
+            </div>
+            <p class="meme-explain">${escapeHtml(m.explain)}</p>
+          </div>
+        `).join('')}
+      </div>
+      <div class="canon-pop__actions">
+        <span class="nb-l2-badge">已按 Ch.${state.chapter} 过滤剧透</span>
+        <button class="nb-l2-btn-ink nb-focus-ring" type="button" data-meme-to-chat="${paraId}">拉热梗君接着唠</button>
+      </div>
+    `;
+    document.querySelectorAll('[data-para-meme]').forEach(b => {
+      b.classList.toggle('is-active', Number(b.dataset.paraMeme) === paraId);
+    });
+    openPopoverAnchored(memePopover, anchorEl.getBoundingClientRect(), { avoidDock: true });
+  }
+
+  /* ==========================================================================
+     自由聊消息引擎（多 Bot 性格化 + 防剧透守门）
+     ========================================================================== */
+  function setQuotedContext(text) {
+    state.quotedContext = text;
+    if (text) {
+      chatQuoteText.textContent = `接话：${text}`;
+      chatQuoteBanner.classList.add('is-visible');
+    } else {
+      chatQuoteBanner.classList.remove('is-visible');
+    }
+  }
+
+  function generateBotReply(bot, text) {
+    const ch = state.chapter;
+    if (text.includes('剧透') && !text.includes('别剧透') && !text.includes('不剧透')) {
+      return {
+        role: 'bot',
+        bot: 'xingli',
+        author: '星璃',
+        quote: `nb-canon · 锁死至 Ch.${ch}`,
+        text: `想套我话？门儿都没有 🙅‍♀️ 我手里严格锁在「截至第 ${ch} 章」的防剧透边界里！我只能拍胸脯保证这些线索全都有后招，你接着往后翻就对了～`,
+      };
+    }
+
+    if (bot === 'meme') {
+      const isBell = text.includes('铜铃') || text.includes('示警');
+      const isShop = text.includes('修书铺') || text.includes('扫地僧');
+      const isUmbrella = text.includes('黑伞') || text.includes('断章');
+      const card = isBell
+        ? {
+            term: '无风自鸣 / 预警神器梗',
+            plugin: 'nb-meme · 社区共享',
+            desc: '平时装成普通破烂或无舌哑铃，一遇真正危险或同源力量便低鸣示警——网文悬疑圈公认「高能开打倒计时」音效。',
+            tip: '书友热评：妹妹第 1 章结尾随手塞兜，第 2 章直接触发低鸣预警，这波前后呼应给满分！',
+            votes: 68,
+          }
+        : isShop
+        ? {
+            term: '巷底扫地僧修书铺',
+            plugin: 'nb-meme · 社区共享',
+            desc: '藏在旧巷尽头、悬着一盏旧灯泡的小铺子，老板看着平平无奇，其实见多识广、出手稳准狠。',
+            tip: '书友热评：林叔开门前先扫雨幕、见黑伞秒摁灯，一看就是有故事的老江湖。',
+            votes: 54,
+          }
+        : isUmbrella
+        ? {
+            term: '雨夜黑伞断章杀',
+            plugin: 'nb-meme · 社区共享',
+            desc: '室内熄灯 + 玻璃水珠 + 三步外静止黑伞，用极静画面压出最强压迫感的经典章末悬念构图。',
+            tip: '书友热评：看这段的时候脑子里自动响起雨声白噪音，根本合不上书！',
+            votes: 79,
+          }
+        : {
+            term: '护短文学 × 废品摊捡到宝',
+            plugin: 'nb-meme · 社区共享',
+            desc: '一边用热糖炒栗子和兄妹拌嘴拉满烟火气，一边把核心神器包装成「废品摊顺手捡来压书页」的反差喜剧梗。',
+            tip: '书友热评：嘴上有多嫌弃，半夜三点擦铜铃就有多虔诚 😂',
+            votes: 91,
+          };
+      return {
+        role: 'bot',
+        bot: 'meme',
+        author: '热梗君',
+        text: `收到！刚从社区词库捞出一张按第 ${ch} 章视角滤净剧透的梗卡：`,
+        memeCard: { ...card, voted: false },
+      };
+    }
+
+    if (bot === 'moheng') {
+      if (ch === 2) {
+        return {
+          role: 'bot',
+          bot: 'moheng',
+          author: '墨衡',
+          quote: 'nb-canon · 截至第 2 章',
+          text: text.includes('林叔')
+            ? '仅就第 2 章已知文本看，林叔目前站在星瑕这边：他提前修补并油纸包好星纹线装册，主动提醒昨晚巷口有生面孔，危机贴脸时果断熄灯。但他问「真确定要带回老屋」时的迟疑，说明他对这本册子的来头知道得比星瑕想象的更多。'
+            : '截至第 2 章，三条线已经合拢成一环：① 星瑕袖口银痕 ↔ 星纹线装册页角淡银微纹同源；② 第 1 章结尾楼道脚步 ↔ 昨晚巷口生面孔 ↔ 今夜门外黑伞；③ 妹妹塞进兜里的无舌铜铃在黑伞停步瞬间隔水低鸣。严丝合缝，绝无超前剧透。',
+        };
+      }
+      return {
+        role: 'bot',
+        bot: 'moheng',
+        author: '墨衡',
+        quote: 'nb-canon · 截至第 1 章',
+        text: '按截至第 1 章的已知文本帮你对齐三条线索：① 左手袖口「被月光灼过似的银痕」显然不是铁锈蹭伤；② 嘴上说废品摊捡的无舌旧铜铃，实则半夜三点细心擦拭；③ 结尾切菜声掩住的楼道脚步声。翻到第 2 章后可以立马验证其中两条！',
+      };
+    }
+
+    // xingli
+    if (ch === 2) {
+      if (text.includes('铜铃')) {
+        return {
+          role: 'bot',
+          bot: 'xingli',
+          author: '星璃',
+          quote: 'Ch.2 · 铜铃初鸣',
+          text: '啊啊啊我读到那声「像是隔着十丈深水传来的低鸣」直接起了一身鸡皮疙瘩！！亏得星瑾第 1 章偷偷塞他兜里，这兄妹俩简直天生神级默契 🥹',
+        };
+      }
+      if (text.includes('黑伞') || text.includes('林叔')) {
+        return {
+          role: 'bot',
+          bot: 'xingli',
+          author: '星璃',
+          quote: 'Ch.2 · 门外黑伞',
+          text: '林叔啪一下摁灭柜台灯那下太帅了吧！门外那把黑伞压迫感是真足，但我憋住不剧透——下章星瑕真不白挨委屈，反杀爽感稳稳在线 🔥',
+        };
+      }
+      return {
+        role: 'bot',
+        bot: 'xingli',
+        author: '星璃',
+        quote: 'Ch.2 · 雨夜旧书巷',
+        text: '这章节奏直接起飞了有没有！前一章还在吃糖炒栗子拌嘴，下一章子夜雨巷、松烟旧书、铜铃低鸣、门外黑伞全凑齐了，根本停不下来！',
+      };
+    }
+
+    if (text.includes('银痕') || text.includes('袖口')) {
+      return {
+        role: 'bot',
+        bot: 'xingli',
+        author: '星璃',
+        quote: 'Ch.1 · 袖口银痕',
+        text: '我就知道你会盯上那道银痕！被月光灼过似的痕迹咋可能是蹭锈铁门嘛，哥编瞎话水平也太拙劣了 😏 具体是啥咱先捂嘴，翻到第 2 章掀开线装册你就懂一半！',
+      };
+    }
+    if (text.includes('妹妹') || text.includes('铜铃') || text.includes('拆台')) {
+      return {
+        role: 'bot',
+        bot: 'xingli',
+        author: '星璃',
+        quote: 'Ch.1 · 兄妹名场面',
+        text: '哈哈哈哈星瑾嘴上精准拆哥台、手里却把最甜栗子放他碗沿，临了还把铜铃塞回风衣兜，这波妹妹操作简直太灵了 😂',
+      };
+    }
+    if (text.includes('刀')) {
+      return {
+        role: 'bot',
+        bot: 'xingli',
+        author: '星璃',
+        quote: 'Ch.1 · 放心追更',
+        text: '放心放心，这章纯纯兄妹烟火日常没刀！虽然暗线有点抓心挠肝，但第 3 章雨夜直接爽回来，安心往下看～',
+      };
+    }
+    return {
+      role: 'bot',
+      bot: 'xingli',
+      author: '星璃',
+      quote: `Ch.${ch} · 第 ${state.selectedPara} 段`,
+      text: '对对对！这段活人感太强了，嘴硬护短的老哥配鬼精敏锐的妹妹，怎么看都不腻～有啥想吐槽的随时丢给我！',
+    };
+  }
+
+  function sendChatMessage(rawText, forceBot = null, quoteOverride = null) {
+    const clean = (rawText ?? chatInput.value).trim();
+    if (!clean) return;
+
+    let bot = forceBot || state.activeBot;
+    if (!forceBot) {
+      if (clean.includes('梗') || clean.includes('定律') || clean.includes('护短文学') || clean.includes('断章')) {
+        bot = 'meme';
+      } else if (clean.includes('考据') || clean.includes('捋') || clean.includes('线索') || clean.includes('对比')) {
+        bot = 'moheng';
+      }
+    }
+
+    switchBot(bot);
+    switchShellTab('chat');
+
+    const userDisplay = state.quotedContext ? `「接话」${clean}` : clean;
+    state.chatMessages.push({ role: 'user', text: userDisplay });
+    const reply = generateBotReply(bot, clean);
+    if (quoteOverride && !reply.quote) reply.quote = quoteOverride;
+    state.chatMessages.push(reply);
+
+    setQuotedContext(null);
+    chatInput.value = '';
+    renderChat();
+    chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+  }
+
+  /* ==========================================================================
+     滚动进度更新
+     ========================================================================== */
+  function updateScrollProgress() {
+    const maxScroll = readerScroll.scrollHeight - readerScroll.clientHeight;
+    const pct = maxScroll <= 0
+      ? 36
+      : Math.min(100, Math.max(15, Math.round(22 + (readerScroll.scrollTop / maxScroll) * 78)));
+    progressFill.style.width = `${pct}%`;
+    footerPercent.textContent = `本章已读 ${pct}%`;
+    progressBar.setAttribute('aria-valuenow', String(pct));
+  }
+
+  /* ==========================================================================
+     事件绑定
+     ========================================================================== */
+  // 顶栏工作台场景切换
+  document.querySelectorAll('[data-scene]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const s = btn.dataset.scene;
+      if (s === '阅读') return;
+      showToast(`当前原型聚焦「阅读」景，完整工作台中可一键切至「${s}」`);
+    });
+  });
+  document.getElementById('btnAddScene').addEventListener('click', () => {
+    showToast('可在此自定义新增「精读笔记 / 设定对照」等场景');
+  });
+
+  // 顶栏左侧书目抽屉按钮
+  btnDrawerToggle.addEventListener('click', () => setDrawerOpen(!state.drawerOpen));
+  document.getElementById('btnCloseDrawer').addEventListener('click', () => setDrawerOpen(false));
+
+  // 抽屉内切章 & 点设定项
+  tocList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-toc-chapter]');
+    if (!btn) return;
+    const ch = Number(btn.dataset.tocChapter);
+    if (ch === 1 || ch === 2) {
+      goToChapter(ch, true);
+      return;
+    }
+    if (ch === 0) {
+      showToast('楔子《旧纸与雨前巷》已读完，可切换第 1 / 第 2 章体验边读边解锁');
+    } else {
+      showToast(`第 ${ch} 章已加防剧透锁（后台轻量预抽就绪），读到此处即刻 0 token 解锁`);
+    }
+  });
+
+  drawerCanonList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-drawer-entity]');
+    if (!btn) return;
+    e.stopPropagation();
+    openCanonCard(btn.dataset.drawerEntity, btn);
+  });
+
+  // 3 档剧透度
+  document.querySelectorAll('[data-spoiler-btn]').forEach(btn => {
+    btn.addEventListener('click', () => setSpoiler(btn.dataset.spoilerBtn));
+  });
+
+  // 4 套主题
+  document.querySelectorAll('[data-theme-val]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const names = { light: '纸墨昼', dark: '纸墨夜', slate: '青岚', glass: '毛玻璃' };
+      setTheme(btn.dataset.themeVal);
+      showToast(`已切换主题：${names[btn.dataset.themeVal]}`);
+    });
+  });
+
+  // 省流预抽说明浮卡 & 开关
+  btnLookahead.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = lookaheadPopover.getAttribute('data-state') === 'open';
+    if (isOpen) {
+      closePopover('lookaheadPopover');
+    } else {
+      btnLookahead.setAttribute('aria-expanded', 'true');
+      openPopoverAnchored(lookaheadPopover, btnLookahead.getBoundingClientRect(), { alignRight: true });
+    }
+  });
+  lookaheadSwitch.addEventListener('click', () => {
+    state.lookaheadOn = !state.lookaheadOn;
+    lookaheadSwitch.setAttribute('aria-checked', String(state.lookaheadOn));
+    lookaheadDot.classList.toggle('is-paused', !state.lookaheadOn);
+    const endIdx = state.chapter + 10;
+    lookaheadPillText.textContent = state.lookaheadOn
+      ? `已索引至第 ${endIdx} 章 · 0 token 翻页`
+      : `预抽已暂停 · 仅第 ${state.chapter} 章`;
+    showToast(state.lookaheadOn ? '已恢复后台滑动预抽后 10 章元数据' : '已暂停后台滑动预抽');
+  });
+
+  // 纯静读一键切 pet 态
+  btnZenPet.addEventListener('click', () => {
+    setMode(state.mode === 'pet' ? state.lastOpenMode : 'pet');
+  });
+
+  // FloatingShell 头栏三态切换键 + 光灵点击重开
+  document.querySelectorAll('[data-mode-btn]').forEach(btn => {
+    btn.addEventListener('click', () => setMode(btn.dataset.modeBtn));
+  });
+  document.getElementById('btnPetOrb').addEventListener('click', () => setMode(state.lastOpenMode));
+  document.getElementById('btnPetBubble').addEventListener('click', () => setMode(state.lastOpenMode));
+
+  // 陪读台内部 3 页签
+  document.querySelectorAll('[data-shell-tab]').forEach(btn => {
+    btn.addEventListener('click', () => switchShellTab(btn.dataset.shellTab));
+  });
+
+  // 伴读流全部 / 当前段过滤
+  document.querySelectorAll('[data-stream-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.streamFilter = btn.dataset.streamFilter;
+      document.querySelectorAll('[data-stream-filter]').forEach(b => {
+        b.setAttribute('aria-pressed', String(b === btn));
+      });
+      renderStream();
+    });
+  });
+
+  // 伴读流内部交互（点赞 / 接一句 / 跳转正文段落）
+  streamList.addEventListener('click', (e) => {
+    const likeBtn = e.target.closest('[data-like-note]');
+    if (likeBtn) {
+      e.stopPropagation();
+      const note = CHAPTERS[state.chapter].streamNotes.find(n => n.id === likeBtn.dataset.likeNote);
+      if (note) {
+        note.liked = !note.liked;
+        note.likes += note.liked ? 1 : -1;
+        renderStream();
+      }
+      return;
+    }
+
+    const replyBtn = e.target.closest('[data-reply-note]');
+    if (replyBtn) {
+      e.stopPropagation();
+      const note = CHAPTERS[state.chapter].streamNotes.find(n => n.id === replyBtn.dataset.replyNote);
+      if (note) {
+        switchBot(note.bot);
+        switchShellTab('chat');
+        setQuotedContext(`${note.author}：${note.text.slice(0, 26)}…`);
+        chatInput.focus();
+      }
+      return;
+    }
+
+    const jumpBtn = e.target.closest('[data-jump-para]');
+    if (jumpBtn) {
+      e.stopPropagation();
+      const pId = Number(jumpBtn.dataset.jumpPara);
+      selectParagraph(pId, false);
+      const paraEl = proseBody.querySelector(`[data-para="${pId}"]`);
+      if (paraEl) paraEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const card = e.target.closest('.note-card');
+    if (card) {
+      const pId = Number(card.dataset.notePara);
+      selectParagraph(pId, false);
+      const paraEl = proseBody.querySelector(`[data-para="${pId}"]`);
+      if (paraEl) paraEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  });
+
+  // 自由聊 Bot 切换、快捷芯片、发送、点赞梗卡
+  document.querySelectorAll('[data-bot]').forEach(btn => {
+    btn.addEventListener('click', () => switchBot(btn.dataset.bot));
+  });
+  quickPromptsEl.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-quick-prompt]');
+    if (!chip) return;
+    sendChatMessage(chip.dataset.quickPrompt);
+  });
+  document.getElementById('chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    sendChatMessage();
+  });
+  document.getElementById('btnClearQuote').addEventListener('click', () => setQuotedContext(null));
+  chatMessagesEl.addEventListener('click', (e) => {
+    const voteBtn = e.target.closest('[data-meme-vote]');
+    if (!voteBtn) return;
+    const msg = state.chatMessages[Number(voteBtn.dataset.memeVote)];
+    if (msg && msg.memeCard) {
+      msg.memeCard.voted = !msg.memeCard.voted;
+      msg.memeCard.votes += msg.memeCard.voted ? 1 : -1;
+      renderChat();
+    }
+  });
+
+  // 书页顶眉排版浮层（字号 / 行距 / 纸宽三项真实生效）
+  btnTypo.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = typoPopover.getAttribute('data-state') === 'open';
+    if (isOpen) {
+      closePopover('typoPopover');
+    } else {
+      btnTypo.setAttribute('aria-expanded', 'true');
+      openPopoverAnchored(typoPopover, btnTypo.getBoundingClientRect(), { alignRight: true, avoidDock: true });
+    }
+  });
+  typoPopover.addEventListener('click', (e) => {
+    const fsBtn = e.target.closest('[data-font-size]');
+    if (fsBtn) {
+      root.style.setProperty('--prose-size', fsBtn.dataset.fontSize);
+      typoPopover.querySelectorAll('[data-font-size]').forEach(b => b.setAttribute('aria-pressed', String(b === fsBtn)));
+      return;
+    }
+    const lhBtn = e.target.closest('[data-line-height]');
+    if (lhBtn) {
+      root.style.setProperty('--prose-leading', lhBtn.dataset.lineHeight);
+      typoPopover.querySelectorAll('[data-line-height]').forEach(b => b.setAttribute('aria-pressed', String(b === lhBtn)));
+      return;
+    }
+    const pwBtn = e.target.closest('[data-paper-width]');
+    if (pwBtn) {
+      root.style.setProperty('--prose-measure', pwBtn.dataset.paperWidth);
+      typoPopover.querySelectorAll('[data-paper-width]').forEach(b => b.setAttribute('aria-pressed', String(b === pwBtn)));
+    }
+  });
+
+  // 关闭章前活人感小条（单次关闭）
+  document.getElementById('btnCloseWhisperStrip').addEventListener('click', () => {
+    state.whisperDismissed[state.chapter] = true;
+    chapterWhisperStrip.hidden = true;
+  });
+
+  // 正文点击：行内词条 -> 防剧透卡；段落微条 -> 问搭子 / 啥梗？；段落 -> 双向联动高亮
+  proseBody.addEventListener('click', (e) => {
+    const entityBtn = e.target.closest('.canon-entity');
+    if (entityBtn) {
+      e.stopPropagation();
+      openCanonCard(entityBtn.dataset.entity, entityBtn);
+      return;
+    }
+
+    const askBtn = e.target.closest('[data-para-ask]');
+    if (askBtn) {
+      e.stopPropagation();
+      const pId = Number(askBtn.dataset.paraAsk);
+      selectParagraph(pId, false);
+      closeAllPopovers();
+      const pObj = CHAPTERS[state.chapter].paragraphs.find(p => p.id === pId);
+      switchBot('xingli');
+      switchShellTab('chat');
+      setQuotedContext(`Ch.${state.chapter} 第 ${pId} 段：${pObj ? pObj.snippet : ''}`);
+      chatInput.focus();
+      return;
+    }
+
+    const memeBtn = e.target.closest('[data-para-meme]');
+    if (memeBtn) {
+      e.stopPropagation();
+      const pId = Number(memeBtn.dataset.paraMeme);
+      openMemeCardForPara(pId, memeBtn);
+      return;
+    }
+
+    const paraEl = e.target.closest('.prose-para');
+    if (paraEl) {
+      e.stopPropagation();
+      closeAllPopovers();
+      selectParagraph(Number(paraEl.dataset.para), true);
+    }
+  });
+
+  // 章末互动卡 & 底部上一章/下一章
+  chapterEndCard.addEventListener('click', (e) => {
+    const chatChip = e.target.closest('[data-end-chat]');
+    if (chatChip) {
+      sendChatMessage(chatChip.dataset.endChat, 'xingli', `章末闲聊 · Ch.${state.chapter}`);
+      return;
+    }
+    if (e.target.closest('#btnChapterAdvance')) {
+      goToChapter(2, true);
+      return;
+    }
+    if (e.target.closest('#btnChapterBack')) {
+      goToChapter(1, true);
+      return;
+    }
+    if (e.target.closest('#btnChapterNextLocked')) {
+      showToast('第 3 章已命中后台省流预抽（Ch.3–12 · 0 token），本原型开放第 1、2 章完整实读');
+    }
+  });
+
+  btnFooterPrev.addEventListener('click', () => {
+    if (state.chapter > 1) goToChapter(state.chapter - 1, true);
+  });
+  btnFooterNext.addEventListener('click', () => {
+    if (state.chapter === 1) {
+      goToChapter(2, true);
+    } else {
+      showToast('第 3 章已命中本地预抽（0 token），本原型开放第 1、2 章完整实读');
+    }
+  });
+
+  // 弹出层内动作委托（防剧透卡 / 梗卡 / 关闭按钮）
+  canonPopover.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close-popover]')) {
+      closePopover('canonPopover');
+      return;
+    }
+    if (e.target.closest('[data-canon-goto-panel]')) {
+      closePopover('canonPopover');
+      switchShellTab('canon');
+      return;
+    }
+    const chatBtn = e.target.closest('[data-canon-chat]');
+    if (chatBtn) {
+      const name = chatBtn.dataset.canonChat;
+      closePopover('canonPopover');
+      sendChatMessage(`帮我聊聊「${name}」截至第 ${state.chapter} 章的线索和性格！`, 'xingli', `nb-canon · ${name}`);
+    }
+  });
+
+  memePopover.addEventListener('click', (e) => {
+    if (e.target.closest('[data-close-popover]')) {
+      closePopover('memePopover');
+      return;
+    }
+    const toChat = e.target.closest('[data-meme-to-chat]');
+    if (toChat) {
+      const pId = Number(toChat.dataset.memeToChat);
+      closePopover('memePopover');
+      sendChatMessage(`热梗君再展开讲讲第 ${state.chapter} 章第 ${pId} 段这个梗！`, 'meme', `nb-meme · Ch.${state.chapter} P.${pId}`);
+    }
+  });
+
+  document.querySelectorAll('[data-close-popover]').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closePopover(btn.dataset.closePopover);
+    });
+  });
+
+  // 点外部或 Esc 关闭浮层
+  document.addEventListener('click', (e) => {
+    if (
+      e.target.closest('.nb-l2-popover') ||
+      e.target.closest('#btnLookahead') ||
+      e.target.closest('#btnTypo') ||
+      e.target.closest('.canon-entity') ||
+      e.target.closest('[data-drawer-entity]') ||
+      e.target.closest('[data-para-meme]')
+    ) return;
+    closeAllPopovers();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAllPopovers();
+      if (state.drawerOpen) setDrawerOpen(false);
+    }
+  });
+
+  readerScroll.addEventListener('scroll', updateScrollProgress, { passive: true });
+
+  /* ==========================================================================
+     FloatingShell 鼠标指针拖拽 + 严格视口边界钳制（仅 float 态生效）
+     ========================================================================== */
+  const dragHandle = document.getElementById('shellDragHandle');
+  let dragState = null;
+
+  dragHandle.addEventListener('pointerdown', (e) => {
+    if (state.mode !== 'float') return;
+    if (e.target.closest('button')) return;
+    const rect = companionShell.getBoundingClientRect();
+    dragState = {
+      pointerId: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+    companionShell.classList.add('is-dragging');
+    companionShell.style.left = `${rect.left}px`;
+    companionShell.style.top = `${rect.top}px`;
+    companionShell.style.right = 'auto';
+    companionShell.style.bottom = 'auto';
+    dragHandle.setPointerCapture(e.pointerId);
+  });
+
+  dragHandle.addEventListener('pointermove', (e) => {
+    if (!dragState) return;
+    const pad = 12;
+    const minTop = 52;
+    const maxLeft = Math.max(pad, window.innerWidth - dragState.width - pad);
+    const maxTop = Math.max(minTop, window.innerHeight - dragState.height - pad);
+    const nextLeft = Math.max(pad, Math.min(e.clientX - dragState.offsetX, maxLeft));
+    const nextTop = Math.max(minTop, Math.min(e.clientY - dragState.offsetY, maxTop));
+    companionShell.style.left = `${Math.round(nextLeft)}px`;
+    companionShell.style.top = `${Math.round(nextTop)}px`;
+  });
+
+  function endDrag() {
+    if (!dragState) return;
+    companionShell.classList.remove('is-dragging');
+    dragState = null;
+  }
+  dragHandle.addEventListener('pointerup', endDrag);
+  dragHandle.addEventListener('pointercancel', endDrag);
+
+  /* ==========================================================================
+     URL ?theme= 初始化 + postMessage nbdev-exp-theme 协议监听
+     ========================================================================== */
+  const params = new URLSearchParams(window.location.search);
+  const urlTheme = params.get('theme');
+  if (urlTheme && VALID_THEMES.includes(urlTheme)) {
+    setTheme(urlTheme);
+  }
+  const urlMode = params.get('mode');
+  if (urlMode && ['dock', 'float', 'pet'].includes(urlMode)) {
+    setMode(urlMode, true);
+  }
+
+  window.addEventListener('message', (e) => {
+    if (e.data?.type === 'nbdev-exp-theme' && typeof e.data.theme === 'string') {
+      setTheme(e.data.theme);
+    }
+  });
+
+  // 初始渲染
+  setTheme(state.theme);
+  setMode(state.mode, true);
+  setSpoiler(state.spoiler, true);
+  goToChapter(1, false);
+  switchBot('xingli');
+  renderChat();
+})();
+</script>
+</body>
+</html>
