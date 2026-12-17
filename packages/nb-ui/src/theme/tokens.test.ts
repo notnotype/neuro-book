@@ -1,7 +1,7 @@
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 import {describe, expect, it} from "vitest";
-import {nbDesignTokens, nbRadiusTokens, nbReservedTokens, nbThemeTokens} from "./tokens";
+import {nbDesignTokens, nbElevationTokens, nbMotionTokens, nbRadiusTokens, nbReservedTokens, nbThemeDiffTokens, nbThemeSurfaceTokens, nbThemeTokens} from "./tokens";
 import {nbColorwayVarKeys} from "../colorway/colorway-contract";
 
 /**
@@ -135,5 +135,32 @@ describe("nb-ui design tokens", () => {
         expect(withoutComments, "tokens.css 不得按 .nb-ui-colorway 宿主重复声明 token，否则根级覆盖会被遮住").not.toContain(
             ".nb-ui-colorway",
         );
+    });
+
+    it("registers L1 optical surface, float shadow, spring easing and diff semantic tokens with styles.css utilities", () => {
+        expect(nbMotionTokens).toContain("--ease-spring");
+        expect(nbElevationTokens).toEqual(expect.arrayContaining(["--shadow-float", "--shadow-float-dragging"]));
+        expect(nbThemeSurfaceTokens).toEqual(expect.arrayContaining([
+            "--glass-bg",
+            "--glass-bg-subtle",
+            "--glass-blur",
+            "--glass-border",
+            "--glass-rim",
+            "--glass-sheen",
+            "--paper-surface",
+            "--paper-shadow",
+        ]));
+        expect(nbThemeDiffTokens).toEqual(expect.arrayContaining([
+            "--diff-del-bg",
+            "--diff-del-mark",
+            "--diff-add-bg",
+            "--diff-add-mark",
+        ]));
+        const tokensCss = readTokensCss();
+        expect(tokensCss).toContain("--ease-spring: cubic-bezier(0.22, 1, 0.36, 1)");
+        const stylesCss = readFileSync(join(import.meta.dirname, "..", "styles.css"), "utf-8");
+        for (const cls of [".nb-surface-glass-elevated", ".nb-surface-glass-subtle", ".nb-surface-paper", ".nb-focus-ring"]) {
+            expect(stylesCss, `styles.css 缺少 L1 表面类 ${cls}`).toContain(cls);
+        }
     });
 });

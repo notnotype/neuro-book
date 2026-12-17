@@ -78,6 +78,15 @@
     /* 菜单与下拉（.nb-ui-menu-surface）的投影；缺省与一般浮层相同，主题可以单独收小。 */
     --elevation-menu: var(--elevation-popover);
     --elevation-dialog: 0 16px 40px color-mix(in srgb, var(--shadow-color, #000) 14%, transparent);
+    /* 轻浮窗与伴写卡的三层立体投影（接触 + 关键 + 环境），以及拖拽抬升档；全部由 --shadow-color 推导。 */
+    --shadow-float:
+        0 2px 5px -1px color-mix(in srgb, var(--shadow-color, #000) 24%, transparent),
+        0 14px 32px -6px color-mix(in srgb, var(--shadow-color, #000) 34%, transparent),
+        0 34px 68px -14px color-mix(in srgb, var(--shadow-color, #000) 42%, transparent);
+    --shadow-float-dragging:
+        0 8px 18px -2px color-mix(in srgb, var(--shadow-color, #000) 34%, transparent),
+        0 26px 52px -8px color-mix(in srgb, var(--shadow-color, #000) 46%, transparent),
+        0 48px 88px -16px color-mix(in srgb, var(--shadow-color, #000) 54%, transparent);
 
     /* ---- 4.5 动效：只用于解释空间关系，不做装饰 ---------------------------- */
     --motion-fast: 120ms;
@@ -92,6 +101,8 @@
      * 布局的外框移动（开关面板、拆分与关闭）距离长、要看清东西去了哪，比控件的形变慢：--motion-layout。
      */
     --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+    /* 浮窗/停靠/精灵收放用的弹性缓动曲线 */
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
     --motion-move: 280ms;
     --motion-layout: 470ms;
     /* 循环的动画（骨架屏、不确定进度）：首尾对称，接缝才不跳。 */
@@ -229,6 +240,26 @@
     --strip-surface: var(--bg-subtle);
     --divider: var(--border-color);
 
+    /* L1 光学毛玻璃与稿面基线（不装主题时亦完整成立；亮暗自动随 appearance 分档或由主题包细调）。
+       --glass-rim 必须是合法的 box-shadow 值（关闭时取 inset 0 0 0 0 transparent，不可写 none），
+       否则与 --shadow-float 逗号拼接时整条 box-shadow 会被浏览器丢弃。 */
+    --glass-bg: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+    --glass-bg-subtle: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+    --glass-blur: blur(20px) saturate(1.28);
+    --glass-border: color-mix(in srgb, var(--text-main) 11%, transparent);
+    --glass-rim: inset 0 1px 0 rgb(255 255 255 / 0.14), inset 0 0 0 1px rgb(255 255 255 / 0.05);
+    --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 0.08) 0%, rgb(255 255 255 / 0) 40%);
+    --paper-surface: var(--bg-panel);
+    --paper-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 35%, transparent),
+        0 20px 48px -18px color-mix(in srgb, var(--shadow-color, #000) 55%, transparent);
+
+    /* L1 写作与 Diff 语义（柔和玫瑰/青瓷，亮暗自适应） */
+    --diff-del-bg: color-mix(in srgb, var(--status-danger) 14%, transparent);
+    --diff-del-mark: color-mix(in srgb, var(--status-danger) 24%, transparent);
+    --diff-add-bg: color-mix(in srgb, var(--status-success) 13%, transparent);
+    --diff-add-mark: color-mix(in srgb, var(--status-success) 24%, transparent);
+
     /* 语法着色（源码编辑器；以后代码块、JSON 查看器着色时用同一组）。缺省全部由配色变量推导，每套配色、只改配色的
        声明式主题都自动有一套，十个变量各取不同的来源，相邻的成分（键与值、属性名与数值）不会同色。
        彩色的一律往正文字色混 25%：状态色是按面板底（--bg-panel）校的，是给状态徽标与提示用的，拿来当正文大小的
@@ -340,6 +371,54 @@
  * 边界：只覆盖这几个时长。缓动曲线、以及主题自己新增的动效变量（例 macOS 的 --glass-lift）
  * 由主题在自己的 vars.css 里处理——库不知道它们叫什么。
  */
+/* 亮色配色下的 L1 光学基线（未装玻璃主题或使用亮色配色时自动切换，位于 base 层，主题包可按需覆写）。 */
+:root[data-nb-appearance="light"] {
+    --glass-bg: color-mix(in srgb, var(--bg-panel) 86%, transparent);
+    --glass-bg-subtle: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+    --glass-border: color-mix(in srgb, var(--text-main) 10%, transparent);
+    --glass-rim: inset 0 1px 0 rgb(255 255 255 / 0.92), inset 0 0 0 1px rgb(255 255 255 / 0.42);
+    --glass-sheen: linear-gradient(155deg, rgb(255 255 255 / 0.48) 0%, rgb(255 255 255 / 0) 38%);
+    --shadow-float:
+        0 2px 5px -1px color-mix(in srgb, var(--shadow-color, #000) 5%, transparent),
+        0 12px 28px -6px color-mix(in srgb, var(--shadow-color, #000) 11%, transparent),
+        0 32px 64px -14px color-mix(in srgb, var(--shadow-color, #000) 14%, transparent);
+    --shadow-float-dragging:
+        0 6px 14px -2px color-mix(in srgb, var(--shadow-color, #000) 9%, transparent),
+        0 24px 48px -8px color-mix(in srgb, var(--shadow-color, #000) 18%, transparent),
+        0 46px 84px -16px color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
+    --paper-shadow:
+        0 1px 2px color-mix(in srgb, var(--shadow-color, #000) 4%, transparent),
+        0 16px 40px -18px color-mix(in srgb, var(--shadow-color, #000) 9%, transparent);
+    --diff-del-bg: color-mix(in srgb, var(--status-danger) 8%, transparent);
+    --diff-del-mark: color-mix(in srgb, var(--status-danger) 15%, transparent);
+    --diff-add-bg: color-mix(in srgb, var(--status-success) 9%, transparent);
+    --diff-add-mark: color-mix(in srgb, var(--status-success) 16%, transparent);
+}
+
+/* 减少透明度与高对比度：未装主题时 L1 光学表面同样回退为实底无模糊，--glass-rim 取透明内阴影以免破坏组合 box-shadow。 */
+@media (prefers-reduced-transparency: reduce) {
+    :root,
+    :root[data-nb-appearance="light"] {
+        --glass-bg: var(--bg-panel);
+        --glass-bg-subtle: var(--bg-panel);
+        --glass-blur: none;
+        --glass-rim: inset 0 0 0 0 transparent;
+        --glass-sheen: none;
+    }
+}
+
+@media (prefers-contrast: more) {
+    :root,
+    :root[data-nb-appearance="light"] {
+        --glass-bg: var(--bg-panel);
+        --glass-bg-subtle: var(--bg-panel);
+        --glass-blur: none;
+        --glass-border: var(--border-strong);
+        --glass-rim: inset 0 0 0 0 transparent;
+        --glass-sheen: none;
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     :root {
         --motion-enter: 0ms !important;

@@ -54,6 +54,9 @@
     --border-w: 1px;
 
     /* ── Liquid Glass 材料 ───────────────────────────────────────────────── */
+    --glass-bg: color-mix(in srgb, var(--bg-panel) 78%, transparent);
+    --glass-bg-subtle: color-mix(in srgb, var(--bg-panel) 62%, transparent);
+    --glass-border: color-mix(in srgb, var(--text-main) 10%, transparent);
     /* regular 变体：blur + 提亮 + 提饱和，用于有文字的导航面 */
     --glass-blur: blur(22px) saturate(180%) brightness(1.06);
     /* 更大的容器折射更明显、散射更柔和——菜单和对话框走这档 */
@@ -62,19 +65,15 @@
     --glass-lens: url("#nb-lens-sm") blur(22px) saturate(180%) brightness(1.06);
     --glass-lens-strong: url("#nb-lens") blur(32px) saturate(190%) brightness(1.08);
 
-    /* 镜面高光：左上最亮的一道 + 沿轮廓的一圈，替代「固定白边」。
-       固定白边在浅底上会消失、在深底上会过亮，也表达不了光源方向。
-
-       用法有一条硬规矩：它只能画在**整块玻璃的轮廓**上（窗口、菜单、对话框），
-       不能画在贴合在里面的分区上（工具栏、侧栏）。分区自身圆角是 0，而宿主往往是
-       大圆角 + overflow: hidden，方角高光会在圆角处被斜切成一段。 */
+    /* 镜面高光：--glass-rim 是沿轮廓的 1px 镜面内高光（box-shadow），--glass-sheen 是左上至右下斜向反光（background-image） */
     --glass-rim:
-        radial-gradient(120% 80% at 16% -10%, rgb(255 255 255 / 0.6), transparent 42%),
-        linear-gradient(118deg, rgb(255 255 255 / 0.42) 0%, transparent 22%, transparent 74%, rgb(255 255 255 / 0.22) 100%);
-    --glass-rim-inset:
         inset 0 1px 0 rgb(255 255 255 / 0.55),
         inset 1px 0 0 rgb(255 255 255 / 0.2),
         inset 0 -1px 0 rgb(0 0 0 / 0.12);
+    --glass-sheen:
+        radial-gradient(120% 80% at 16% -10%, rgb(255 255 255 / 0.6), transparent 42%),
+        linear-gradient(118deg, rgb(255 255 255 / 0.42) 0%, transparent 22%, transparent 74%, rgb(255 255 255 / 0.22) 100%);
+    --glass-rim-inset: var(--glass-rim);
     /* 交互时抬起：Apple 的说法是控件会 flex / lift / 短暂浮起，光从触点扩散 */
     --glass-lift: translateY(-1px) scale(1.015);
 
@@ -105,7 +104,7 @@
     --overlay-surface: color-mix(in srgb, var(--bg-panel) 46%, transparent);
     /* 真组件的浮层从这里取磨砂；镜面只由大块 surface 的显式 modifier 消费。 */
     --overlay-blur: var(--glass-blur-strong);
-    --overlay-sheen: var(--glass-rim);
+    --overlay-sheen: var(--glass-sheen);
     --strip-surface: color-mix(in srgb, var(--bg-subtle) 38%, transparent);
     --panel-surface: var(--bg-panel);
     --panel-outline: color-mix(in srgb, var(--text-main) 10%, transparent);
@@ -188,11 +187,14 @@
  */
 @media (prefers-reduced-transparency: reduce) {
     :root[data-nb-theme="macos"] {
+        --glass-bg: var(--bg-panel);
+        --glass-bg-subtle: var(--bg-panel);
         --glass-blur: none;
         --glass-blur-strong: none;
         --glass-lens: none;
         --glass-lens-strong: none;
-        --glass-rim: none;
+        --glass-rim: inset 0 0 0 0 transparent;
+        --glass-sheen: none;
         --window-backdrop: none;
         --sidebar-surface: var(--bg-sidebar);
         --toolbar-surface: var(--bg-panel);
@@ -203,11 +205,15 @@
 
 @media (prefers-contrast: more) {
     :root[data-nb-theme="macos"] {
+        --glass-bg: var(--bg-panel);
+        --glass-bg-subtle: var(--bg-panel);
         --glass-blur: none;
         --glass-blur-strong: none;
+        --glass-border: var(--border-strong);
         --glass-lens: none;
         --glass-lens-strong: none;
-        --glass-rim: none;
+        --glass-rim: inset 0 0 0 0 transparent;
+        --glass-sheen: none;
         --glass-rim-inset: none;
         --sidebar-surface: var(--bg-sidebar);
         --toolbar-surface: var(--bg-panel);
@@ -230,18 +236,22 @@
  * 绑配色身份对用户自定义的暗色配色一律失效。
  */
 :root[data-nb-theme="macos"][data-nb-appearance="dark"] {
+    --glass-bg: color-mix(in srgb, var(--bg-panel) 80%, transparent);
+    --glass-bg-subtle: color-mix(in srgb, var(--bg-panel) 66%, transparent);
+    --glass-border: color-mix(in srgb, var(--text-main) 11%, transparent);
     --glass-blur: blur(24px) saturate(150%) brightness(0.82);
     --glass-blur-strong: blur(34px) saturate(160%) brightness(0.78);
     --glass-lens: url("#nb-lens-sm") blur(24px) saturate(150%) brightness(0.82);
     --glass-lens-strong: url("#nb-lens") blur(34px) saturate(160%) brightness(0.78);
 
     --glass-rim:
-        radial-gradient(120% 80% at 16% -10%, rgb(255 255 255 / 0.22), transparent 42%),
-        linear-gradient(118deg, rgb(255 255 255 / 0.14) 0%, transparent 22%, transparent 74%, rgb(255 255 255 / 0.08) 100%);
-    --glass-rim-inset:
         inset 0 1px 0 rgb(255 255 255 / 0.16),
         inset 1px 0 0 rgb(255 255 255 / 0.06),
         inset 0 -1px 0 rgb(0 0 0 / 0.3);
+    --glass-sheen:
+        radial-gradient(120% 80% at 16% -10%, rgb(255 255 255 / 0.22), transparent 42%),
+        linear-gradient(118deg, rgb(255 255 255 / 0.14) 0%, transparent 22%, transparent 74%, rgb(255 255 255 / 0.08) 100%);
+    --glass-rim-inset: var(--glass-rim);
 
     --sidebar-surface: color-mix(in srgb, var(--bg-sidebar) 52%, transparent);
     --toolbar-surface: color-mix(in srgb, var(--bg-panel) 58%, transparent);

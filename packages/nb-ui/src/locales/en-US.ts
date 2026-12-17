@@ -68,6 +68,9 @@ export default {
     emptyState: {
         title: "No data",
     },
+    floatingShell: {
+        expand: "Expand panel",
+    },
     floatingWindow: {
         resizeWidth: "Resize window width",
         resizeHeight: "Resize window height",

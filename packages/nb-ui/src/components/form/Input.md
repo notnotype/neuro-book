@@ -97,7 +97,7 @@ type InputSlots = {
 
 `modelValue` 是受控值：组件用它设置原生 input 的 value，不在内部复制一份输入值。没有传入 `modelValue` 时使用默认空字符串。组件没有 expose API。
 
-组件通过 `useFieldContext()` 可选读取外层 `Field` 的 input id、required、`aria-describedby` 和 invalid；显式 `id`、`required` 优先或合并到该上下文。有前缀、后缀、图标或清除入口时活动根节点是扩展容器，其他情况下根节点是原生 input；未声明 attrs 按 Vue 默认 fallthrough 到活动根节点，因此不能稳定地透传到 input，应使用上面声明的 props。
+组件通过 `useFieldContext()` 可选读取外层 `Field` 的 input id、required、`aria-describedby` 和 invalid；显式 `id`、`required` 优先或合并到该上下文。有前缀、后缀、图标或清除入口时活动根节点是扩展容器，其他情况下根节点是原生 input；外部 `class` 经 `cn()`（`tailwind-merge`）合并到活动根节点（可安全覆盖圆角、高度、宽度与底色），`aria-*` 与 `role` 落在原生 input 上，其余未声明 attrs 透传到活动根节点。
 
 ## 状态
 

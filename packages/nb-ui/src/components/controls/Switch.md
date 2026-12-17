@@ -59,7 +59,7 @@ type SwitchEmits = {
 type SwitchSlots = {};
 ```
 
-`modelValue` 缺省时，组件把 `defaultValue` 传给上游并使用非受控状态；传入 `modelValue` 时由父组件控制当前状态。组件没有 slot 或 `expose` API。未声明的 attribute、`class` 与 `style` 按 Vue 默认规则传给根 `SwitchRoot`，最终 DOM 落点和未声明的原生 switch attribute 由 Reka 决定。
+`modelValue` 缺省时，组件把 `defaultValue` 传给上游并使用非受控状态；传入 `modelValue` 时由父组件控制当前状态。组件没有 slot 或 `expose` API。外部 `class` 经 `cn()` 合并到活动根节点（有 `label` 时为 `<label>`，无 `label` 时为 `SwitchRoot` 轨道）；其余未声明的 attribute 与 `style` 透传到活动根节点。
 
 ## 状态
 

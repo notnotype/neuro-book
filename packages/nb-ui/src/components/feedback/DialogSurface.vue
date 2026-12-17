@@ -10,10 +10,14 @@ import {computed, onBeforeUnmount, ref, useSlots, watch} from "vue";
 import type {HTMLAttributes} from "vue";
 import {DialogTitle} from "reka-ui";
 
+import {cn} from "../../utils/cn";
+import type {ClassValue} from "../../utils/cn";
 import Button from "../controls/Button.vue";
 import IconButton from "../controls/IconButton.vue";
 import {DIALOG_FLUSH_FOOTER_STYLE, DIALOG_FLUSH_HEADER_STYLE, footerFillsRow} from "./dialog-frame";
 import type {DialogSize} from "./dialog-frame";
+
+defineOptions({inheritAttrs: false});
 
 const props = withDefaults(defineProps<{
     size: DialogSize;
@@ -63,6 +67,14 @@ const emit = defineEmits<{
 const panel = ref<HTMLElement | null>(null);
 const body = ref<HTMLElement | null>(null);
 defineExpose({panel});
+
+function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key !== "class" && value !== undefined) rest[key] = value;
+    }
+    return rest;
+}
 
 /** 外框量到的宽度（含边框）；宿主给的宽度会被容器夹窄，页脚按实际的宽排（dialog-frame.ts 的 footerFillsRow）。 */
 const measuredWidth = ref<number | null>(null);
@@ -119,17 +131,26 @@ watch(panel, (element) => {
     }
 });
 onBeforeUnmount(() => panelResizeObserver?.disconnect());
+
+function surfaceClass(extraClass: unknown): string {
+    return cn(
+        "nb-dialog nb-ui-popover-surface nb-ui-dialog-surface nb-ui-surface-rim flex flex-col overflow-hidden text-[var(--text-main)] outline-none",
+        props.window ? "nb-dialog--window nb-ui-dialog-surface--window" : "nb-dialog--modal",
+        props.nested ? "nb-ui-dialog-surface--nested" : "",
+        props.showHeader && props.kind && props.flush === true ? (fillsRow() ? "nb-dialog--object nb-dialog--object-narrow" : "nb-dialog--object") : "",
+        extraClass as ClassValue,
+    );
+}
+const objectHeaderClass = computed(() => cn("nb-dialog__header nb-object-header flex flex-col", props.flush === true ? "nb-object-header--inset" : "", props.headerClass));
+const standardHeaderClass = computed(() => cn("nb-dialog__header flex items-center justify-between gap-3", props.headerClass));
+const mergedBodyClass = computed(() => cn("nb-dialog__body min-h-0 flex-1 overflow-y-auto leading-relaxed", props.bodyClass));
 </script>
 
 <template>
     <section
+        v-bind="omitClass($attrs)"
         ref="panel"
-        class="nb-dialog nb-ui-popover-surface nb-ui-dialog-surface nb-ui-surface-rim flex flex-col overflow-hidden text-[var(--text-main)] outline-none"
-        :class="[
-            props.window ? 'nb-dialog--window nb-ui-dialog-surface--window' : 'nb-dialog--modal',
-            props.nested ? 'nb-ui-dialog-surface--nested' : '',
-            props.showHeader && props.kind && props.flush === true ? (fillsRow() ? 'nb-dialog--object nb-dialog--object-narrow' : 'nb-dialog--object') : '',
-        ]"
+        :class="surfaceClass($attrs.class)"
         data-dialog-surface
         :data-dialog-window="props.window ? '' : undefined"
     >
@@ -140,8 +161,7 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
         <template v-if="props.showHeader && props.kind">
             <DialogTitle class="sr-only">{{ props.titleText }}</DialogTitle>
             <header
-                class="nb-dialog__header nb-object-header flex flex-col"
-                :class="[props.flush === true ? 'nb-object-header--inset' : '', props.headerClass]"
+                :class="objectHeaderClass"
                 :style="{boxShadow: scrolledFromTop ? '0 1px 0 var(--divider)' : 'none'}"
                 :data-dialog-drag="props.window ? '' : undefined"
                 data-dialog-object-header
@@ -160,8 +180,7 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
         <!-- 浮动窗口里整条标题栏都能拖（按钮除外）；标题文字那一块给出移动光标。 -->
         <header
             v-else-if="props.showHeader"
-            class="nb-dialog__header flex items-center justify-between gap-3"
-            :class="props.headerClass"
+            :class="standardHeaderClass"
             :style="{...(props.flush === true ? DIALOG_FLUSH_HEADER_STYLE : {}), boxShadow: scrolledFromTop ? '0 1px 0 var(--divider)' : 'none'}"
             :data-dialog-drag="props.window ? '' : undefined"
         >
@@ -193,8 +212,7 @@ onBeforeUnmount(() => panelResizeObserver?.disconnect());
         </template>
         <div
             ref="body"
-            class="nb-dialog__body min-h-0 flex-1 overflow-y-auto leading-relaxed"
-            :class="props.bodyClass"
+            :class="mergedBodyClass"
             :style="bodyStyle"
             data-dialog-body
             @scroll="syncBodyScroll"

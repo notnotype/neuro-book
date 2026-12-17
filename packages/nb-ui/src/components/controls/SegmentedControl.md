@@ -53,6 +53,7 @@
 ```ts
 export type SegmentedControlValue = string | number | boolean | null;
 export type SegmentedControlSize = "xs" | "sm" | "touch";
+export type SegmentedControlVariant = "solid" | "raised" | "keys" | "pill";
 
 export type SegmentedControlOption = {
     /** 右侧计数；默认不显示 */
@@ -90,14 +91,20 @@ type SegmentedControlProps = {
     readonly?: boolean;
     /** 出错：外框描红、写 aria-invalid，与 Field 上下文的出错取或；默认 false */
     invalid?: boolean;
-    /** 外观：solid 蓝色实底滑块，raised 浅轨道加浮起的当前项，keys 分开的等宽按键；默认 "solid" */
-    variant?: "solid" | "raised" | "keys";
+    /** 外观：solid 蓝色实底滑块，raised 浅轨道加浮起的当前项，keys 分开的等宽按键，pill 极简胶囊/顶导场景切换条；默认 "solid" */
+    variant?: SegmentedControlVariant;
     /** 当前值是跟随来的、不是明确选的：当前项只画细框；默认 false */
     inherited?: boolean;
     /** 补充说明的元素 id（空格分隔），与 Field 的说明拼在一起写进 aria-describedby；默认空 */
     describedby?: string;
     /** 必填：写 aria-required，与 Field 上下文的必填取或；默认 false */
     required?: boolean;
+    /** 滑动指示块外观覆盖类（经 cn() 合并）；默认空字符串 */
+    indicatorClass?: string;
+    /** 选项按钮通用外观覆盖类（经 cn() 合并）；默认空字符串 */
+    itemClass?: string;
+    /** 选中项按钮外观覆盖类（经 cn() 合并）；默认空字符串 */
+    activeItemClass?: string;
 };
 
 type SegmentedControlEmits = {
@@ -114,7 +121,7 @@ type SegmentedControlSlots = {
 };
 ```
 
-只有 `option-prefix` 一个插槽，没有 `expose` API。插槽对每个选项各调用一次，选中状态变化时随之重画；它不改变段的几何。未声明的 attribute、`class` 与 `style` 按 Vue 默认行为落在根分组 `<div>` 上。选中状态严格使用 `option.value === modelValue` 比较；值应唯一，且需与支持的原始类型一致。
+只有 `option-prefix` 一个插槽，没有 `expose` API。插槽对每个选项各调用一次，选中状态变化时随之重画；它不改变段的几何。外部传入的 `class` 经 `cn()` 合并到根分组 `<div>` 上，可安全覆盖圆角、内边距、背景与描边；指示块、选项与选中项分别可通过 `indicatorClass`、`itemClass`、`activeItemClass` 经 `cn()` 覆盖，便于实现极简胶囊或顶导场景切换条。其余未声明的 attribute 与 `style` 透传到根分组 `<div>` 上。选中状态严格使用 `option.value === modelValue` 比较；值应唯一，且需与支持的原始类型一致。
 
 ## 状态
 

@@ -58,12 +58,43 @@
  * 与分层之前这条 :focus-visible 规则靠特异性压过原子类的结果一致。
  * border-color 不带 !important：Switch、RadioGroup 的出错边框是 `!border-*`，聚焦时要保持出错色。
  */
-.nb-ui-focus-ring:focus-visible {
+.nb-ui-focus-ring:focus-visible,
+.nb-focus-ring:focus-visible {
     outline: none;
     border-color: var(--focus-outline);
     box-shadow: var(--focus-ring) !important;
     transition: border-color var(--motion-base) var(--ease-layout),
                 box-shadow var(--motion-base) var(--ease-layout) !important;
+}
+
+/*
+ * L1 光学表面 Utility 类（位于 components 层，调用方传入的 utilities 层原子类可安全覆写圆角、底色、阴影与内边距）。
+ *
+ * - .nb-surface-glass-elevated：浮窗、弹层、伴写卡与气泡使用的高层级毛玻璃表面（含 1px 镜面内高光 + 三层立体投影）
+ * - .nb-surface-glass-subtle：轻透辅助表面（悬浮工具条、胶囊托盘、副卡）
+ * - .nb-surface-paper：居中宣纸稿面语义
+ */
+.nb-surface-glass-elevated {
+    background-color: var(--glass-bg);
+    background-image: var(--glass-sheen);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: var(--border-w) solid var(--glass-border);
+    box-shadow: var(--glass-rim), var(--shadow-float);
+}
+
+.nb-surface-glass-subtle {
+    background-color: var(--glass-bg-subtle);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: var(--border-w) solid var(--border-color);
+    box-shadow: var(--glass-rim);
+}
+
+.nb-surface-paper {
+    background-color: var(--paper-surface);
+    border: var(--border-w) solid var(--border-color);
+    box-shadow: var(--paper-shadow);
 }
 
 /*
@@ -683,6 +714,72 @@ input.nb-ui-native-input[type="number"] {
 }
 
 /*
+ * Popover 带小尖时的外观（从 Popover.vue 的 scoped 样式迁入 components 层，避免死锁调用方原子类）。
+ * 面板底退回实心 --bg-panel，小尖是同色旋转方块并上提一条描边宽盖住面板描边，避免玻璃叠加接缝。
+ */
+.nb-popover--arrow {
+    background-color: var(--bg-panel);
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+.nb-popover__arrow {
+    position: relative;
+    display: block;
+    width: 14px;
+    height: 8px;
+    margin-top: calc(var(--border-w) * -1);
+    overflow: hidden;
+}
+
+.nb-popover__arrow::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    background-color: var(--bg-panel);
+    border: var(--border-w) solid var(--panel-outline);
+    border-top-color: transparent;
+    border-left-color: transparent;
+    border-radius: 0 0 2px 0;
+    transform: translateY(var(--border-w)) rotate(45deg);
+}
+
+/*
+ * FloatingShell（L2 无风格偏见浮层交互壳）：
+ * float / dock / collapsed 三态间以 --ease-spring 平滑过渡；拖拽期间关闭位置过渡并抬升为 --shadow-float-dragging。
+ */
+.nb-floating-shell {
+    transition:
+        transform var(--motion-move) var(--ease-spring),
+        opacity var(--motion-base) var(--ease-layout),
+        border-radius var(--motion-move) var(--ease-spring),
+        box-shadow var(--motion-base) var(--ease-layout),
+        width var(--motion-move) var(--ease-spring),
+        height var(--motion-move) var(--ease-spring),
+        top var(--motion-move) var(--ease-spring),
+        right var(--motion-move) var(--ease-spring),
+        bottom var(--motion-move) var(--ease-spring),
+        left var(--motion-move) var(--ease-spring);
+}
+
+.nb-floating-shell[data-dragging="true"] {
+    transition: box-shadow var(--motion-fast) var(--ease-layout);
+    box-shadow: var(--glass-rim), var(--shadow-float-dragging);
+    user-select: none;
+}
+
+.nb-floating-shell-collapsed {
+    transition:
+        transform var(--motion-move) var(--ease-spring),
+        opacity var(--motion-base) var(--ease-layout);
+}
+
+/*
  * 侧面板（SidePanel）：贴右边、全高。上沿让出 `--nb-side-panel-inset-top`（宿主给，例如桌面窗口自己画的标题行；nb-ui 不认识
  * 桌面壳）。自右滑入滑出用关键帧：reka 关闭时等 animationend；退场带 forwards，否则 animationend 到卸载之间弹回一帧。
  * 系统减少动画时入场的 `--motion-move` 归零；文件末尾的减弱动效块把这对关键帧换成只有透明度，入场取 `--motion-base` 淡入。
@@ -1021,6 +1118,11 @@ input.nb-ui-native-input[type="number"] {
 
     .nb-ui-side-panel[data-state="open"] {
         animation-duration: var(--motion-base);
+    }
+
+    .nb-floating-shell,
+    .nb-floating-shell-collapsed {
+        transition: opacity var(--motion-base) var(--ease-layout);
     }
 
     @keyframes nb-popover-in {

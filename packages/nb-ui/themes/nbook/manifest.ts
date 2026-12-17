@@ -41,11 +41,6 @@ export const manifest: NbThemeManifest = {
      */
     declares: [
         {
-            name: "--glass-blur",
-            fallback: "none",
-            description: "导航面的磨砂配方（blur + 饱和 + 明度）。没有玻璃主题时就该是 none。",
-        },
-        {
             name: "--glass-blur-strong",
             fallback: "none",
             description:
@@ -60,11 +55,6 @@ export const manifest: NbThemeManifest = {
             name: "--glass-lens-strong",
             fallback: "none",
             description: "大容器的折射配方，含 url(#nbook-lens)。",
-        },
-        {
-            name: "--glass-rim",
-            fallback: "none",
-            description: "镜面高光层（background-image）。只画整块玻璃的轮廓，不画贴在里面的分区。",
         },
         {
             name: "--glass-rim-inset",

@@ -120,8 +120,8 @@
     inset: 0;
     pointer-events: none;
     border-radius: inherit;
-    background: var(--glass-rim);
-    box-shadow: var(--glass-rim-inset);
+    background: var(--glass-sheen);
+    box-shadow: var(--glass-rim);
     padding: 1.5px;
     mask:
         linear-gradient(#000 0 0) content-box,

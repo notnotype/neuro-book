@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import {computed} from "vue";
+import {computed, mergeProps} from "vue";
 import type {ButtonHTMLAttributes, Component} from "vue";
 import {Primitive} from "reka-ui";
+import {cn} from "../../utils/cn";
+import type {ClassValue} from "../../utils/cn";
 import Kbd from "../display/Kbd.vue";
 import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
 import type {ControlSize} from "../shared-types";
+
+defineOptions({inheritAttrs: false});
 
 export type ButtonVariant = "primary" | "secondary" | "subtle" | "danger" | "ghost" | "accent" | "danger-ghost";
 export type ButtonSize = Extract<ControlSize, "xs" | "sm" | "md" | "lg" | "touch">;
@@ -50,6 +54,14 @@ const ElementRoot: Component = Primitive;
  */
 const isNative = computed(() => props.as === "button");
 const inactive = computed(() => props.disabled || props.loading);
+
+function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key !== "class" && value !== undefined) rest[key] = value;
+    }
+    return rest;
+}
 
 /**
  * 禁用的链接不可点：pointer-events 拦住鼠标，这里再拦键盘与程序触发的 click。
@@ -116,24 +128,38 @@ function variantClass(): string {
     }
     return "bg-[var(--accent-main)] text-[var(--text-inverse)] shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_25%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent-main)_86%,var(--text-main))] hover:shadow-[0_2.5px_8px_color-mix(in_srgb,var(--accent-main)_40%,transparent)] active:shadow-[0_1px_2px_color-mix(in_srgb,var(--accent-main)_20%,transparent)] disabled:hover:bg-[var(--accent-main)]";
 }
+
+function buttonClass(extraClass: unknown): string {
+    return cn(
+        "inline-flex items-center justify-center font-medium whitespace-nowrap no-underline outline-none select-none box-border border border-transparent cursor-pointer transition-[background-color,box-shadow,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.975] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40",
+        focusRingClass(props.focusRing),
+        sizeClass(),
+        props.block ? "w-full" : "",
+        variantClass(),
+        extraClass as ClassValue,
+    );
+}
+
+function rootAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
+    return mergeProps(
+        {
+            type: isNative.value ? props.type : undefined,
+            disabled: isNative.value ? inactive.value : undefined,
+            "aria-disabled": !isNative.value && inactive.value ? "true" : undefined,
+            tabindex: !isNative.value && inactive.value ? -1 : undefined,
+            "aria-busy": props.loading || undefined,
+            onClickCapture: !isNative.value && inactive.value ? onInactiveClick : undefined,
+        },
+        omitClass(attrs),
+    );
+}
 </script>
 
 <template>
     <ElementRoot
         :as="props.as"
-        :type="isNative ? props.type : undefined"
-        :disabled="isNative ? inactive : undefined"
-        :aria-disabled="!isNative && inactive ? 'true' : undefined"
-        :tabindex="!isNative && inactive ? -1 : undefined"
-        class="inline-flex items-center justify-center font-medium whitespace-nowrap no-underline outline-none select-none box-border border border-transparent cursor-pointer transition-[background-color,box-shadow,color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.975] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:shadow-none disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40"
-        :class="[
-            focusRingClass(props.focusRing),
-            sizeClass(),
-            props.block ? 'w-full' : '',
-            variantClass(),
-        ]"
-        :aria-busy="props.loading || undefined"
-        :onClickCapture="!isNative && inactive ? onInactiveClick : undefined"
+        v-bind="rootAttrs($attrs)"
+        :class="buttonClass($attrs.class)"
     >
         <span v-if="props.loading" class="i-lucide-loader-2 h-[1.15em] w-[1.15em] animate-spin shrink-0"></span>
         <span v-else-if="props.iconClass" :class="props.iconClass" class="h-[1.15em] w-[1.15em] shrink-0" aria-hidden="true"></span>

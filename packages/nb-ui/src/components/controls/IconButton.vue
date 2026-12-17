@@ -1,11 +1,15 @@
 <script setup lang="ts">
 // 通用紧凑图标按钮
-import {computed} from "vue";
+import {computed, mergeProps} from "vue";
 import type {ButtonHTMLAttributes, Component} from "vue";
 import {Primitive} from "reka-ui";
+import {cn} from "../../utils/cn";
+import type {ClassValue} from "../../utils/cn";
 import {focusRingClass} from "./focus-ring";
 import type {FocusRingStyle} from "./focus-ring";
 import type {ControlSize} from "../shared-types";
+
+defineOptions({inheritAttrs: false});
 
 export type IconButtonVariant = "default" | "danger" | "accent" | "secondary" | "primary";
 export type IconButtonSize = Extract<ControlSize, "2xs" | "xs" | "sm" | "md" | "lg" | "touch">;
@@ -40,6 +44,14 @@ const ElementRoot: Component = Primitive;
 
 /* 非原生 button 的禁用与禁点同 Button：aria-disabled、移出 Tab 顺序、捕获阶段截断 click（为什么只在禁用时挂也见 Button）。 */
 const isNative = computed(() => props.as === "button");
+
+function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key !== "class" && value !== undefined) rest[key] = value;
+    }
+    return rest;
+}
 
 function onInactiveClick(event: MouseEvent): void {
     event.preventDefault();
@@ -95,24 +107,38 @@ function variantClass(): string {
     }
     return "text-[var(--text-secondary)] hover:bg-[color-mix(in_srgb,var(--text-main)_15%,transparent)] hover:text-[var(--text-main)] active:bg-[color-mix(in_srgb,var(--text-main)_24%,transparent)] disabled:hover:bg-transparent";
 }
+
+function iconButtonClass(extraClass: unknown): string {
+    return cn(
+        "inline-flex shrink-0 items-center justify-center border-[length:var(--border-w)] border-transparent box-border no-underline transition-[background-color,color,transform,box-shadow] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.93] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40 cursor-pointer",
+        focusRingClass(props.focusRing),
+        sizeClass(),
+        variantClass(),
+        extraClass as ClassValue,
+    );
+}
+
+function rootAttrs(attrs: Record<string, unknown>): Record<string, unknown> {
+    return mergeProps(
+        {
+            type: isNative.value ? "button" : undefined,
+            title: props.title,
+            "aria-label": props.ariaLabel || props.title,
+            disabled: isNative.value ? props.disabled : undefined,
+            "aria-disabled": !isNative.value && props.disabled ? "true" : undefined,
+            tabindex: !isNative.value && props.disabled ? -1 : undefined,
+            onClickCapture: !isNative.value && props.disabled ? onInactiveClick : undefined,
+        },
+        omitClass(attrs),
+    );
+}
 </script>
 
 <template>
     <ElementRoot
         :as="props.as"
-        :type="isNative ? 'button' : undefined"
-        :title="props.title"
-        :aria-label="props.ariaLabel || props.title"
-        :disabled="isNative ? props.disabled : undefined"
-        :aria-disabled="!isNative && props.disabled ? 'true' : undefined"
-        :tabindex="!isNative && props.disabled ? -1 : undefined"
-        class="inline-flex shrink-0 items-center justify-center rounded-[var(--radius-control)] border-[length:var(--border-w)] border-transparent box-border no-underline transition-[background-color,color,transform,box-shadow] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] not-disabled:active:scale-[0.93] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:transform-none aria-disabled:pointer-events-none aria-disabled:opacity-40 cursor-pointer"
-        :class="[
-            focusRingClass(props.focusRing),
-            sizeClass(),
-            variantClass(),
-        ]"
-        :onClickCapture="!isNative && props.disabled ? onInactiveClick : undefined"
+        v-bind="rootAttrs($attrs)"
+        :class="iconButtonClass($attrs.class)"
     >
         <span v-if="props.iconClass" :class="props.iconClass" class="h-[1.25em] w-[1.25em] shrink-0" aria-hidden="true" />
         <slot />

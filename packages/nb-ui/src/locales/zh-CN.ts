@@ -72,6 +72,9 @@ export default {
     emptyState: {
         title: "暂无数据",
     },
+    floatingShell: {
+        expand: "展开浮窗",
+    },
     floatingWindow: {
         resizeWidth: "调整窗口宽度",
         resizeHeight: "调整窗口高度",

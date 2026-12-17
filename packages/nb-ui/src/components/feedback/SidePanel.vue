@@ -5,12 +5,15 @@
  */
 import {DialogContent, DialogPortal, DialogRoot, DialogTitle, DialogTrigger} from "reka-ui";
 import {computed, provide, ref} from "vue";
+import type {HTMLAttributes} from "vue";
 
 import {useTeleportTarget} from "../../composables/useTeleportTarget";
 import {NB_POPOVER_Z_INDEX, NB_Z_INDEX} from "../../theme/z-index";
+import {cn} from "../../utils/cn";
+import type {ClassValue} from "../../utils/cn";
 import {useCloseHandoff} from "./close-handoff";
 
-defineOptions({name: "SidePanel"});
+defineOptions({name: "SidePanel", inheritAttrs: false});
 
 const props = withDefaults(defineProps<{
     open: boolean;
@@ -18,8 +21,17 @@ const props = withDefaults(defineProps<{
     label: string;
     /** 宽度（CSS 长度），不超过传送目标宽度的 90%。 */
     width?: string;
-}>(), {
+    /** 悬浮呼吸留白外观（服务 FA-2 右缘停靠）：启用 L1 `.nb-surface-glass-elevated` 与四缘呼吸边距。 */
+    floating?: boolean;
+    /** `floating` 为真时的四缘呼吸边距（px）；默认 14。 */
+    inset?: number;
+    /** 面板容器的附加样式类（与透传 `class` 一并经 `cn()` 合并）。 */
+    contentClass?: string;
+} & /* @vue-ignore */ HTMLAttributes>(), {
     width: "420px",
+    floating: false,
+    inset: 14,
+    contentClass: "",
 });
 
 const emit = defineEmits<{
@@ -32,8 +44,38 @@ const teleportTo = useTeleportTarget(() => undefined);
 // 面板不进模态序列，层级低于页面里的下拉；面板里的下拉、菜单取页面浮层档，压在面板上，不靠传送的先后。
 provide(NB_POPOVER_Z_INDEX, NB_Z_INDEX.popover);
 
+function omitClass(attrs: Record<string, unknown>): Record<string, unknown> {
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key !== "class" && value !== undefined) rest[key] = value;
+    }
+    return rest;
+}
+
 const panel = ref<HTMLElement | null>(null);
-const panelStyle = computed(() => ({zIndex: NB_Z_INDEX.sidePanel, width: `min(${props.width}, 90cqw)`}));
+const panelStyle = computed(() => {
+    if (props.floating) {
+        const insetPx = `${String(Math.max(0, props.inset))}px`;
+        return {
+            zIndex: NB_Z_INDEX.sidePanel,
+            width: `min(${props.width}, calc(100cqw - ${String(Math.max(0, props.inset) * 2)}px))`,
+            top: `calc(var(--nb-side-panel-inset-top, 0px) + ${insetPx})`,
+            right: insetPx,
+            bottom: insetPx,
+        };
+    }
+    return {zIndex: NB_Z_INDEX.sidePanel, width: `min(${props.width}, 90cqw)`};
+});
+
+function panelClass(extraClass: unknown): string {
+    return cn(
+        props.floating
+            ? "nb-ui-side-panel nb-surface-glass-elevated fixed flex flex-col overflow-hidden rounded-[var(--radius-window)] text-[var(--text-main)] outline-none"
+            : "nb-ui-side-panel nb-ui-popover-surface nb-ui-dialog-surface nb-ui-drawer-surface fixed right-0 flex flex-col text-[var(--text-main)] outline-none",
+        props.contentClass,
+        extraClass as ClassValue,
+    );
+}
 
 const handoff = useCloseHandoff(() => props.open);
 function onCloseAutoFocus(): void {
@@ -75,10 +117,12 @@ function onEscapeKeyDown(event: KeyboardEvent): void {
                 @interact-outside="keepOpen"
             >
                 <section
+                    v-bind="omitClass($attrs)"
                     ref="panel"
-                    class="nb-ui-side-panel nb-ui-popover-surface nb-ui-dialog-surface nb-ui-drawer-surface fixed right-0 flex flex-col text-[var(--text-main)] outline-none"
+                    :class="panelClass($attrs.class)"
                     :style="panelStyle"
                     data-side-panel
+                    :data-side-panel-floating="props.floating ? '' : undefined"
                 >
                     <DialogTitle class="sr-only">{{ props.label }}</DialogTitle>
                     <slot />

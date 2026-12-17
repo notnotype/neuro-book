@@ -10,8 +10,8 @@
 
 ## 布局与交互
 
-- 内容传送出去（见“隐藏通道理由”），贴右边，上沿让出 `--nb-side-panel-inset-top`（缺省 0，宿主设，例如桌面窗口自己画的标题行），下沿到底；宽为 `width`，不超过传送目标宽度的 90%（容器单位 `cqw`，没有容器时按小视口单位）。
-- 面与 `Drawer` 相同（`.nb-ui-popover-surface`、`.nb-ui-dialog-surface`、`.nb-ui-drawer-surface`）。正文没有内边距、自己不滚动，撑满面板；滚动与内边距由内容负责。
+- 内容传送出去（见“隐藏通道理由”），默认贴右边，上沿让出 `--nb-side-panel-inset-top`（缺省 0，宿主设，例如桌面窗口自己画的标题行），下沿到底；宽为 `width`，不超过传送目标宽度的 90%（容器单位 `cqw`，没有容器时按小视口单位）。
+- 传入 `floating: true` 时切换为悬浮呼吸留白外观（服务 FA-2 右缘停靠）：四缘留出 `inset`（默认 `14px`），面板消费 L1 `.nb-surface-glass-elevated` 与 `--radius-window` 圆角；默认 `floating: false` 时面与 `Drawer` 相同（`.nb-ui-popover-surface`、`.nb-ui-dialog-surface`、`.nb-ui-drawer-surface`）。正文没有内边距、自己不滚动，撑满面板；滚动与内边距由内容负责。
 - 自右滑入、滑出；系统设了减少动画时即刻出现与消失。
 - 不压暗，没有遮罩。点外面、焦点移出都不关；点触发器切换开关。
 - Esc：焦点在面板里或触发器上时关；焦点在页面别处时 Esc 归那里，面板不关。输入法组字时按的、内层控件已经处理过的（`preventDefault`）不算。面板里再开的浮层先拿到 Esc。
@@ -28,6 +28,12 @@ interface SidePanelProps {
     label: string;
     /** 宽度（CSS 长度）；可选，缺省 "420px"。 */
     width?: string;
+    /** 是否采用悬浮呼吸留白外观（服务 FA-2 右缘停靠）；默认 false。 */
+    floating?: boolean;
+    /** floating 为真时的四缘呼吸边距（px）；默认 14。 */
+    inset?: number;
+    /** 面板容器附加样式类（与透传 class 一并经 cn() 合并）；默认空字符串。 */
+    contentClass?: string;
 }
 
 interface SidePanelEmits {
@@ -45,7 +51,7 @@ interface SidePanelSlots {
 }
 ```
 
-组件没有 `expose` API。根不是元素（Reka `DialogRoot` 只渲染插槽：触发器加一个传送占位），调用方要给它定位、加 class 时自己包一层。
+组件没有 `expose` API。`contentClass` 与外部透传 `class` 经 `cn()` 合并到面板 `<section>` 上，其余未声明 attrs 透传到面板 `<section>` 上。
 
 ## 状态与边界
 

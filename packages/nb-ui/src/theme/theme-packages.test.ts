@@ -8,6 +8,7 @@ import nbookTheme from "../../themes/nbook";
 import type {NbThemeModule} from "./theme-manifest";
 import {collectSvgDefsIds} from "./svg-defs";
 import {installTheme, resetInstalledThemes} from "./theme-loader";
+import {nbReservedTokens} from "./tokens";
 
 /**
  * 随库发布的四套主题必须真的装得上（Task 146 批 3）。
@@ -128,13 +129,14 @@ describe("shipped theme packages", () => {
     });
 
     it.each(GLASS_THEMES)("declares every glass variable $dir uses", ({dir, module}) => {
-        // 主题用了却没声明的变量拿不到 fallback，别的主题激活时引用它就是空值
+        // 主题用了却既不在库公共 L1 令牌（nbReservedTokens）里也没声明的变量拿不到 fallback，别的主题激活时引用它就是空值
         const css = readVarsDeclarations(dir);
         const declared = new Set((module.manifest.declares ?? []).map((declaration) => declaration.name));
+        const reserved = new Set<string>(nbReservedTokens);
         const used = new Set(css.match(/--(?:glass|window)-[a-z-]+/g) ?? []);
-        const undeclared = [...used].filter((name) => !declared.has(name as `--${string}`));
+        const undeclared = [...used].filter((name) => !declared.has(name as `--${string}`) && !reserved.has(name));
 
-        expect(undeclared, `${dir} 用了这些变量但 manifest 没声明`).toEqual([]);
+        expect(undeclared, `${dir} 用了这些变量但既不在公共令牌里、manifest 也没声明`).toEqual([]);
     });
 
     it.each(GLASS_THEMES)("prefixes $dir's refraction filter ids with its own theme id", ({dir, module}) => {

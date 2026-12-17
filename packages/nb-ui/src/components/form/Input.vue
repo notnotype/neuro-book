@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type {InputHTMLAttributes} from "vue";
-import {computed, mergeProps, useAttrs} from "vue";
+import {computed, mergeProps} from "vue";
 import {useUiText} from "../../text-port";
+import {cn} from "../../utils/cn";
+import type {ClassValue} from "../../utils/cn";
 import {useFieldContext} from "./field-context";
 import type {ControlSize} from "../shared-types";
 
@@ -112,13 +114,42 @@ const inputAttrs = computed(() => ({
  * 没有装饰时输入框自己就是根，全部落在它上面。
  */
 defineOptions({inheritAttrs: false});
-const attrs = useAttrs();
-const splitAttrs = computed(() => {
+
+function splitAttrs(attrs: Record<string, unknown>): {
+    aria: Record<string, unknown>;
+    root: Record<string, unknown>;
+    bare: Record<string, unknown>;
+} {
     const aria: Record<string, unknown> = {};
     const root: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(attrs)) (key.startsWith("aria-") || key === "role" ? aria : root)[key] = value;
-    return {aria, root};
-});
+    const bare: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key === "class" || value === undefined) continue;
+        bare[key] = value;
+        (key.startsWith("aria-") || key === "role" ? aria : root)[key] = value;
+    }
+    return {aria, root, bare};
+}
+
+function wrapperClass(extraClass: unknown): string {
+    return cn(
+        "flex items-center gap-[var(--space-2)] text-[var(--text-main)] focus-within:outline-none",
+        controlSizeClass.value,
+        frameClass.value,
+        widthClass.value,
+        extraClass as ClassValue,
+    );
+}
+
+function standaloneClass(extraClass: unknown): string {
+    return cn(
+        "nb-ui-native-input text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60",
+        controlSizeClass.value,
+        frameClass.value,
+        widthClass.value,
+        extraClass as ClassValue,
+    );
+}
 
 function handleClear(): void {
     emit("update:modelValue", "");
@@ -129,9 +160,8 @@ function handleClear(): void {
 <template>
     <div
         v-if="$slots.prefix || $slots.suffix || props.iconClass || props.clearable"
-        v-bind="splitAttrs.root"
-        class="flex items-center gap-[var(--space-2)] text-[var(--text-main)] focus-within:outline-none"
-        :class="[controlSizeClass, frameClass, widthClass]"
+        v-bind="splitAttrs($attrs).root"
+        :class="wrapperClass($attrs.class)"
         :style="widthStyle"
     >
         <span v-if="props.iconClass" :class="props.iconClass" class="h-4 w-4 shrink-0 text-[var(--text-muted)] flex items-center justify-center self-center" aria-hidden="true" />
@@ -139,7 +169,7 @@ function handleClear(): void {
             <slot name="prefix"></slot>
         </div>
         <input
-            v-bind="mergeProps(inputAttrs, splitAttrs.aria)"
+            v-bind="mergeProps(inputAttrs, splitAttrs($attrs).aria)"
             class="nb-ui-native-input min-w-0 flex-1 h-full bg-transparent text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
             @focus="emit('focus', $event)"
             @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
@@ -168,9 +198,8 @@ function handleClear(): void {
     </div>
     <input
         v-else
-        v-bind="mergeProps(inputAttrs, $attrs)"
-        class="nb-ui-native-input text-[var(--text-main)] outline-none placeholder:text-[var(--text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
-        :class="[controlSizeClass, frameClass, widthClass]"
+        v-bind="mergeProps(inputAttrs, splitAttrs($attrs).bare)"
+        :class="standaloneClass($attrs.class)"
         :style="widthStyle"
         @focus="emit('focus', $event)"
         @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
