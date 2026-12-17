@@ -122,10 +122,13 @@ describe("星瑕样本项目", () => {
                 };
                 return Object.fromEntries(Object.entries(all).filter(([, value]) => value !== null && value !== undefined));
             };
+            // 原型的“第 1 章开头”在前史之后；内核的章开头在这一章第一拍之前（canon.model 输出 44），而样本里前史的“被软禁”在
+            // 第 1 章的细纲里讲过，所以内核的第 1 章开头早于前史最后几拍。第 1 章开头换成前史最后一拍之后再比。
+            const lastPrehistory = (service.changes({}, undefined, 200) as {items: {change: {id: string; text: string}}[]}).items.find((item) => item.change.text.startsWith("以哥哥的样子回到家"))!.change.id;
             let compared = 0;
             for (const result of prototype.results) {
-                const at = result.position as {kind: string; chapter?: string};
-                const position = (at.chapter === undefined ? at : {...at, chapter: at.chapter.replace(/^ch/u, "")}) as ReadPosition;
+                const at = result.position as {kind: string; chapter?: string; edge?: string};
+                const position = (at.chapter === undefined ? at : at.chapter === "ch1" && at.edge === "start" ? {kind: "after", change: lastPrehistory} : {...at, chapter: at.chapter.replace(/^ch/u, "")}) as ReadPosition;
                 for (const entry of Object.values(result.entries)) {
                     const expected = expectedOf(entry.state.data);
                     if (!entry.appeared || Object.keys(expected).length === 0) continue;
