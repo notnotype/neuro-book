@@ -17,6 +17,9 @@ import type {WorldService} from "@notnotype/nb-canon/node";
 
 import {BUILTIN_COMPONENTS} from "../shared/components";
 import {BINDER_DIR, BINDER_MANIFEST} from "../shared/binder-files";
+import type {RemoteMethodContext} from "@notnotype/nb-runtime/remote";
+
+import type {canonWorldContract} from "../shared/contracts";
 import {remoteWorld} from "./remote";
 import {createWorldHost, WORLD_LOCK} from "./world-host";
 import type {WorldHost} from "./world-host";
@@ -151,6 +154,13 @@ describe("世界宿主：模块的默认版式", () => {
     });
 });
 
+/** 远程方法的调用上下文：这几个方法都不用它，只为满足签名（同 author-sign.test.ts）。 */
+const methodContext = {
+    signal: new AbortController().signal,
+    ok: (value: unknown) => ({ok: true as const, value}),
+    fail: (code: string, detail?: unknown) => ({ok: false as const, code, ...(detail === undefined ? {} : {detail})}),
+} as unknown as RemoteMethodContext<(typeof canonWorldContract)["methods"]["status"]> & RemoteMethodContext<(typeof canonWorldContract)["methods"]["entry"]> & RemoteMethodContext<(typeof canonWorldContract)["methods"]["chapters"]> & RemoteMethodContext<(typeof canonWorldContract)["methods"]["tree"]> & RemoteMethodContext<(typeof canonWorldContract)["methods"]["acquireExclusive"]>;
+
 describe("世界宿主：旧格式的日志（canon.project 输出 36）", () => {
     it("status 读得到格式、段与行，其余读写经远程入口得到 world-format-outdated，日志一个字节不变", async () => {
         const logDir = join(root, ".nbook", "world", "log");
@@ -160,13 +170,13 @@ describe("世界宿主：旧格式的日志（canon.project 输出 36）", () =>
         host = createWorldHost(root, () => undefined);
         host.setComponents(BUILTIN_COMPONENTS);
         const remote = remoteWorld(host, {tokens: new Set(), views: new Set()});
-        const status = await remote.methods.status({});
+        const status = await remote.methods.status({}, methodContext);
         expect(status).toMatchObject({ok: true, value: {state: "needs-conversion", outdated: {format: 2, segment: "000001.jsonl", line: 1}}});
-        const outdated = {ok: false, code: "canon", detail: {code: "world-format-outdated", format: 2, segment: "000001.jsonl", line: 1}};
-        expect(await remote.methods.entry({id: "e1", mode: "actual"})).toEqual(outdated);
-        expect(await remote.methods.chapters({})).toEqual(outdated);
-        expect(await remote.methods.tree({parent: null})).toEqual(outdated);
-        expect(await remote.methods.acquireExclusive({label: "记账"})).toEqual(outdated);
+        const outdated = {ok: false as const, code: "canon" as const, detail: {code: "world-format-outdated", format: 2, segment: "000001.jsonl", line: 1}};
+        expect(await remote.methods.entry({id: "e1", mode: "actual"}, methodContext)).toEqual(outdated);
+        expect(await remote.methods.chapters({}, methodContext)).toEqual(outdated);
+        expect(await remote.methods.tree({parent: null}, methodContext)).toEqual(outdated);
+        expect(await remote.methods.acquireExclusive({label: "记账"}, methodContext)).toEqual(outdated);
         expect(await readFile(join(logDir, "000001.jsonl"), "utf8")).toBe(text);
     });
 });
