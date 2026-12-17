@@ -1,8 +1,8 @@
 ---
 schema: nbook.task/v2
 taskId: t08-nbui-aggressive-cleanup
-status: planned
-updated: 2026-12-16
+status: done
+updated: 2026-12-17
 ---
 
 # packages/nb-ui 激进瘦身：删除 17 个僵尸/低消费硬壳并标记弃用 15 个封闭展示件
