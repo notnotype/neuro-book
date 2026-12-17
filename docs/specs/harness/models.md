@@ -15,7 +15,7 @@ owners:
 
 不承诺：
 
-- 模型目录与凭据的管理：由宿主实现端口（Agent 插件经 `nbook.models`，nb-story 用它自己的解析）。
+- 模型目录与凭据的管理：内核不管，由宿主实现端口（Agent 插件经 `nbook.models`）；不实现端口、直接要一个 OMP 模型的宿主（nb-story、cosmos）用根入口另给的解析与目录工具，见“宿主侧的模型与目录（根入口）”。
 - 图片：只有工具消息里的图片接上了（[`harness/runtime.md`](runtime.md) 输出 58–61）；用户与助手消息里有图片时以 `unsupported-content` 失败，回复里的图片块不收。
 - 服务商层看不见的重试不单独审计；用量可能漏计，以 `complete: false` 表示（输出 10）。
 - 关掉服务商层的 HTTP 重试：只有 `openai-completions` 认 `maxHttpAttempts`；`openai-responses` 缺省 6 次、`anthropic-messages` 11 次，关不掉，与内核的重发（[`harness/runtime.md`](runtime.md) 输出 62）叠加。
@@ -59,6 +59,39 @@ ompModelInfo(model: Model): ModelInfo;
 | 工具 id | 点分的段，每段 `[A-Za-z0-9_-]`，不含 `__` |
 | 交给服务商的工具名 | 声明的 `providerName`，否则把 id 的 `.` 换成 `__`；1–64 个 `[A-Za-z0-9_-]` |
 
+### 宿主侧的模型与目录（根入口）
+
+内核只认 `ModelPort` 与 `ompCall` 的 `target`。宿主不实现模型端口、只想按配置或按 OMP 内置目录得到一个可请求的模型时，用 `@notnotype/nb-harness` 根入口的下列函数，得到 `ResolvedModel = {model, apiKey, priceKnown}`；三项原样对应 `ompCall` 的 `target.model`、`target.apiKey`、`target.priceKnown`。本节不含内核的 `ModelPort`，也不含 `@notnotype/nb-harness/models` 里给应用模型服务用的目录视图、在线目录与凭据库（它们的行为见 [`models/service.md`](../models/service.md)）。
+
+#### 模型
+
+`defineModel(options)` 返回 `ResolvedModel`，其中 `apiKey` 是绑定在这个模型实例上的密钥解析：
+
+| 选项 | 必需 | 缺省时 |
+|---|---|---|
+| `provider`、`api`、`baseUrl`、`id` | 是，不能为空串 | 为空串时抛错 |
+| `name` | 否 | 等于 `id` |
+| `apiKeyEnv` | 与 `apiKey: "none"` 恰好给一个（`"none"` 表示端点不要认证） | 两个都给或都不给时抛错 |
+| `reasoning`、`input`（模态） | 否 | 不推理、只收文字 |
+| `contextWindow`、`maxTokens` | 否 | 不设限 |
+| `price`：每百万 token 的输入、输出、缓存读、缓存写单价与币种 | 否 | 单价未知（`priceKnown` 为假） |
+
+- `resolveModel("provider/id")` 返回 OMP 内置目录里的模型（裸的 `id` 在全局唯一时也认）：引用为空、服务商或模型不在目录里、裸 `id` 命中多个服务商时抛错（多个时要求写成 `provider/id`）。密钥取法与单价见输出 24、25。
+- `listProviders()` 是目录里的全部服务商 id。
+- `MissingModelKeyError`：指定的密钥变量缺失或为空时 `apiKey()` 抛它；`variables` 列出可以设的变量（目录服务商可能有几个，按 OMP 查找的顺序）。
+- 宿主自定义的模型没写的上下文、最大输出、推理与图片支持，可以先用 `suggestFromCatalog(modelId)` 按模型名在目录里找参照补上，再交给 `defineModel`；单价不补。认得代理常见的前后缀（例如 `openai/gpt-5`）；找不到时为 `null`；找到时交回 `{from, contextWindow, maxTokens, reasoning, images}`，`from` 是参照的 `服务商/模型名`。
+
+#### 模型目录
+
+给宿主画选模型的界面与补参数用，只读、不发请求：
+
+- `listCatalog()`：OMP 内置目录的全部服务商，每家 `{id, name, access, keyEnvs, models}`；每个模型 `{id, name, api, contextWindow, maxTokens, reasoning, efforts, images, price}`（另带 `wire`、`chat`、`baseUrl`），`efforts` 是能选的推理档（不支持推理时为空），`price` 未知时为 `null`。`catalogModel(model)` 把一个 OMP 模型对象转成同样的一行。
+- `access` 说的是只认环境变量的宿主能不能用这家，按顺序取第一个符合的：`keyless`（不设密钥也能请求）、`login`（要登录 OMP 拿会过期的令牌；宿主不读登录态，只有它的变量有值时能用）、`key`（设环境变量就能用）、`unsupported`（云厂商凭据链，或目录没写认证方式）。
+- `keyEnvs`：目录登记的密钥变量，按 OMP 查找的顺序；OMP 另认的来源（例如 anthropic 的 `ANTHROPIC_OAUTH_TOKEN`）不在其中。
+- `providerKeyReady(id)`：这家在当前进程环境里有没有可用的密钥（云凭据链的占位不算）。它读进程环境与 OMP 补进来的 `.env`，宿主要“启动时”的状态就在启动时取一次。
+- 推理档 `THINKING_EFFORTS` 是 `minimal`、`low`、`medium`、`high`、`xhigh`、`max`；`supportedEfforts(model)` 是模型能选的档；`clampEffort(model, effort)` 把选的档往下夹到模型支持的档，不支持推理的模型得到“不发”。`thinkingLevel` 给了模型不支持的档时由 OMP 拒绝，所以宿主先夹。
+- `discoverModels({api, baseUrl, apiKey?, headers?, signal?, timeoutMs?})` 读 OpenAI 兼容服务（`openai-completions` 或 `openai-responses`）的 `/models`，结果 `state` 是 `found`（带 `models`，每个带 `suggested`，即按模型名找到的参照或 `null`）、`empty`（服务回了空列表）、`not_supported`（404）、`auth`（401、403）、`unreachable`（连不上、超时、响应体没发完）、`failed`（别的状态码或回的不是模型列表，带状态码与说明）。不给 `apiKey` 时不带认证头；原因按状态码与网络错误分，不按错误文字判断。
+
 ## 输出与可观察行为
 
 1. `call` 对服务商的失败不抛错：交回 `stopReason: "error"` 的回复，带 `error: {kind, code?, status?, message, retryable?, retryAfterMs?}` 与已产生的部分内容；用户中止交回 `stopReason: "aborted"`。
@@ -94,6 +127,10 @@ ompModelInfo(model: Model): ModelInfo;
 22. **回复的签发身份**：回复带 `origin = {provider, api, model, deployment, credential?}`（`provider`、`api`、`model` 是发给 OMP 的身份；`deployment` 由宿主给，区分实例与它当时的有效地址和协议；`credential` 只在签名绑定凭据的协议上有，是凭据值的 HMAC，不含原文）。它经 `modelEnded` 事件写进会话日志、在重开后的历史投影与 `Message` 里保留。下一次请求送回历史时，思考签名与服务商元数据只在 `origin` 整组相同（OMP 身份、协议、作答的模型、部署、`credential`）时原样送回；旧日志没有 `origin` 时按 `model` 的第一段等于当前实例 id 判断，模型 id 照历史交给 OMP，换了模型时由它不送签名；不相同时送回不带专用元数据的历史，不报错。同名删了重建（新 `uid`）、换地址或协议、同址换凭据（密钥或认证头）、同一实例换了模型之后，旧回复的签名都不再送回。
 23. **缓存键按会话固定**：调用说明带 `session` 时，同一会话的每次请求（对话、压缩、审批模型）发给服务商的 `prompt_cache_key`（协议支持该字段的）相同，不同会话不同；不带（`complete()`）时由 OMP 自己生成。服务端按这个键分片缓存，每次换键等于每轮换一台后端，整段前缀都不命中。
 
+24. **密钥只用指定的来源。** `defineModel` 的模型，`apiKey()` 每次现读 `apiKeyEnv` 指定的那个环境变量：缺失或只有空白时抛 `MissingModelKeyError`，不改用同一服务商的缺省变量（指定的变量缺失而 `OPENAI_API_KEY` 有值时，也不取它）；经 `ompCall` 时按输出 3，在发出请求之前以 `auth`、码 `missing-key` 失败，这时服务端一个请求都收不到。`apiKey: "none"` 的模型不要认证，`apiKey()` 交回占位值，请求不带真实密钥。
+25. **目录模型的密钥与单价。** `resolveModel` 得到的模型，密钥按 OMP 的取法：目录登记的变量加上 OMP 另认的来源，非空白即有值，多变量的服务商任一有值即可；都没有值时 `apiKey()` 抛 `MissingModelKeyError`，`variables` 列出该服务商全部可设的变量；`access` 为 `keyless` 的服务商没有值时不抛错、不带密钥请求。单价按目录，目录单价全为 0 时 `priceKnown` 为假、当未知，不当免费。
+26. **目录与快照一致。** 对仓库锁定的 OMP 版本，全部服务商的 `access` 与 `keyEnvs` 与快照一致（升级 OMP 时先核对新版本的元数据再改快照）；目录模型的上下文窗口、最大输出、推理档、图片支持与单价取自目录；`providerKeyReady` 对空白值为假；`clampEffort` 往下夹到支持的档，不支持推理的模型得到“不发”；`suggestFromCatalog` 认得的模型名给出参照与出处，认不得的得 `null`；`discoverModels` 的六种 `state` 各自分开，不按错误文字判断。
+
 ## 状态与转换
 
 无。适配器没有跨请求的状态；每次 `call` 独立。
@@ -123,9 +160,11 @@ ompModelInfo(model: Model): ModelInfo;
 
 1. 本机起的 OpenAI 兼容端点（真实 HTTP、真实 OMP）：文字回复与增量、缺结束原因记 `length`、推理内容收成思考块、工具名换算与工具结果回给模型、相邻 user 合并、401/402/429 的归类与密钥遮盖、宿主请求头随请求发出且其值被遮盖、错误原文去掉网址凭据并截断、取不到密钥（同步抛错与异步 reject）不发请求、中止、不支持的内容。
 2. 真实模型：一轮对话、重开、再一轮，第二轮看得到第一轮。
+3. 宿主侧的模型与目录（根入口）：全部服务商的 `access` 与 `keyEnvs` 与快照一致（输出 26）；目录模型的上下文、推理档来自目录，单价全为 0 的 `price` 为 `null`、`priceKnown` 为假；多变量的服务商任一变量有值即“有值”，都没有时错误列出全部变量；`keyless` 的服务商没有值时不报错（输出 25）；指定的变量缺失或为空、另有同一服务商的缺省密钥时，请求没有发出，运行以 `auth` 结束（输出 24）；`clampEffort` 往下夹到支持的档。
 
 Smoke：`packages/nb-harness/tests/kernel/kernel.llm.test.ts`（`bun run test:llm`）。
 
 ## 证据
 
 - 批准依据：[提案：Agent harness 的事件模型](../../proposals/agent-harness-event-model.md)（2026-10-31 接受）、[ADR 0035](../../adr/0035-harness-log-driven-kernel.md)；重发、费用累计与适配器的传输见 [w00032 t27](../../../.agents/works/w00032-agent-integration/tasks/t27-run-reliability/README.md)（已实现，开发者 2026-11-04 批准）模型身份、发送前核对与签发身份（输出 21、22）：[w00032 t43](../../../.agents/works/w00032-agent-integration/tasks/t43-models-ux/README.md) 段 B1，取舍见 [ADR 0057](../../adr/0057-models-ux-sources-identity-egress.md) 与 [ADR 0058](../../adr/0058-models-wire-identity-full-url-and-uid.md)。解析失败带 `role`、`provider`：[w00032 t36 计划](../../../.agents/works/w00032-agent-integration/tasks/t36-conversation-panel-redesign/plan.md)的“模型不可用的提示卡”，开发者 2026-11-16 确认（t36 决定 1、9）。
+- 批准依据：宿主侧的模型与目录（根入口，输出 24–26）：[nb-harness：Profile 定义、工具三层与一次运行的结果](../../proposals/nb-harness-profile-and-tools.md)（accepted，2026-10-15）。实现在 [`model.ts`](../../../packages/nb-harness/src/model.ts)、[`models/catalog.ts`](../../../packages/nb-harness/src/models/catalog.ts)，测试在 [`tests/catalog.test.ts`](../../../packages/nb-harness/tests/catalog.test.ts)、[`kernel/model/omp.test.ts`](../../../packages/nb-harness/src/kernel/model/omp.test.ts)。

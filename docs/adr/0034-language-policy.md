@@ -102,7 +102,7 @@ superseded-by: null
   |---|---|---|
   | [`workbench/commands.md`](../specs/workbench/commands.md) 的失败结果与通知 | `reason` 不当主文案，按码投影 | w00031 t03 |
   | [`runtime/plugin-channel.md`](../specs/runtime/plugin-channel.md)、[`runtime/server-host.md`](../specs/runtime/server-host.md) 与远程路由的实现 | 握手 `reject`、连接结果、远程路由失败与业务 detail 里的中文句子：分别定保留的阶段 `reason`、稳定码、结构化 detail 与线协议版本 | w00031 t03 |
-  | [`agent/harness.md`](../specs/agent/harness.md)、nb-session 的会话条目 | 工具结果的结构化 `code`、错误文字的语言 | w00031 t03 |
+  | [`agent/harness.md`](../specs/harness/runtime.md)、nb-session 的会话条目 | 工具结果的结构化 `code`、错误文字的语言 | w00031 t03 |
   | [`runtime/diagnostics.md`](../specs/runtime/diagnostics.md) | 诊断消息用英文 | w00031 t03、t04 |
   | [`story/cli-skill.md`](../specs/story/cli-skill.md)、[`story/qa.md`](../specs/story/qa.md)、[`story/ingest.md`](../specs/story/ingest.md)，nb-story 的包级规则与 Skill | CLI 分成提示词、给人看的输出、JSON 三层；提示词资产不变的边界 | w00031 t03 |
   | dev-panel 的命令行文档与包级规则 | nbdev 的错误用英文，面板保持中文，共用的校验改成返回码加参数 | w00031 t03 |

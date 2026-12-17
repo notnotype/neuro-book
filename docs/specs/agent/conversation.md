@@ -303,7 +303,7 @@ owners:
 
 ## 边界与兼容
 
-- `nb-agent-ui` 仍是纯受控视图，不依赖内核；新内核的适配器在它的核心里，输入是 JSON。nb-story 迁移之前旧适配器留着。
+- `nb-agent-ui` 仍是纯受控视图，不依赖内核；新内核的适配器在它的核心里，输入是 JSON。
 - 公开状态键 `nbook.agent/active`（有会话在跑或等你处理，主题据此换场景，不含新消息）、`nbook.agent/attention`（planned，状态栏条目的显隐：再加上有新消息）、命令 `nbook.agent.open`、`nbook.agent.open-in-editor`、`nbook.agent.new-session`、`nbook.agent.focus-session`、`nbook.agent.reference-files`（输出 61）是公开合同。
 - 公开状态键 `nbook.agent/focusedSession` 与 `nbook.agent/focusedProfile`（字符串，输出 59）：当前对话开着的会话 id 与它的 Profile；没有画着的对话、没开会话时为空串，Profile 在会话头的快照到之前也为空串。公开状态只有布尔、字符串与数字，所以分成两个键。
 

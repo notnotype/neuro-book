@@ -48,7 +48,7 @@ adrs:
 
 ## 当前行为与证据
 
-- **master 的 `nb-harness`**：Profile 用 `ProfilePrompt`、`System`、`HistorySet`、`<If tool>` 写成，每次请求前渲染一次；没有钩子（[`agent/harness.md`](../specs/agent/harness.md)）。
+- **master 的 `nb-harness`**：Profile 用 `ProfilePrompt`、`System`、`HistorySet`、`<If tool>` 写成，每次请求前渲染一次；没有钩子（[`agent/harness.md`](../specs/harness/runtime.md)）。
 - **内核分支 `feat/w00002-harness-kernel`**（按 t02 的决定，代码以它为主体搬到 master）：Profile 宿主有 `Appending`、`Input`、`Reminder`、有状态的节点、种子、`<Slot>`；会话模块已经是事件溯源的一半（`fold(entries, defineProjection({initial, reduce}))`）；运行时有工具拦截器、宿主审批回调、运行时级订阅。
 - **两条线的循环都套在 OMP 的 `Agent` 上**（`pi-agent-core`）。`Agent` 自己维护一份上下文，harness 经 `transformContext` 每次请求前按日志重新渲染；master 的模块头注释写了为此做的等待。
 - **omp**（[外部参照](../research/agent-runtime-references.md)的“钩子”一节）：事件钩子 `pi.on(事件, 处理函数)`，能改写用户输入、替换本次请求的消息、改原始请求体、拦下或改写工具调用与结果、取消或接管压缩；运行中的输入分 steer 与 followUp 两种队列。

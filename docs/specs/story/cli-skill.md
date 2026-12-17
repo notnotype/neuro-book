@@ -152,7 +152,7 @@ Smoke：在真实书库上，用 100 章样例书跑场景 1 到 4；场景 5 �
 - **关键不变量**：
   - 查询命令由一张命令表映射到方法，`--json` 的 `data` 就是这个方法的结果；命令表里没有的方法没有命令（`cli.test.ts` 的命令与方法一致）。
   - 同一书库的 `serve` 单实例靠对书库里锁文件的操作系统独占锁，进程怎么结束锁都随之释放；登记只由持锁者写，不含口令（`server.test.ts` 的单实例与登记）。
-  - `serve` 的先后：拿锁、开始监听、写登记、装上停止信号的处理，最后才打印登录链接；停止时先停本服务的抽取任务与问答，再撤销登记、停监听、放锁（`server.test.ts` 的启动与 `--json`、`server/ingest.test.ts` 的停服顺序、`server/qa.test.ts` 的运行中停服）。问答引擎依赖的 OMP 一被导入就接管终止信号，`serve` 经 nb-harness 的 `onProcessTermination` 收口（[`agent.harness`](../agent/harness.md) 输出 20）。
+  - `serve` 的先后：拿锁、开始监听、写登记、装上停止信号的处理，最后才打印登录链接；停止时先停本服务的抽取任务与问答，再撤销登记、停监听、放锁（`server.test.ts` 的启动与 `--json`、`server/ingest.test.ts` 的停服顺序、`server/qa.test.ts` 的运行中停服）。问答引擎依赖的 OMP 一被导入就接管终止信号，`serve` 经 nb-harness 的 `onProcessTermination` 收口（[`harness.runtime`](../harness/runtime.md) 输出 143）。
   - 给人读的输出附查看器地址只在登记有效（地址连得上、实例号相同）时（`server.test.ts` 的命令行查看器地址）。
 
 ## 证据

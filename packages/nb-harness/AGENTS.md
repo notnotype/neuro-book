@@ -2,7 +2,7 @@
 
 本包位于 `packages/nb-harness`，遵循仓库共享 Agent 合同 [`../../AGENTS.md`](../../AGENTS.md)。本文件只保留本包的项目专属规则。
 
-`@notnotype/nb-harness` 是 Agent harness：内核加宿主套件，NeuroBook 与 NeuroBot 共用，应用专有的地址、文字与 id 一律由宿主传入（`src/app-neutral.test.ts` 检查源码里不出现应用名、不导入应用包与 nb-runtime）。内核与循环直接以 OMP 包族（`@oh-my-pi/*`）为底座（模型取自 `pi-catalog`、循环与工具协议来自 `pi-agent-core`、传输用 `pi-ai` 的 `streamSimple`、编辑走 `pi-natives` 的 `EditSession`），通用能力由 OMP 覆盖，不另造平行抽象。行为合同是 [`docs/specs/agent/harness.md`](../../docs/specs/agent/harness.md)：只经 Profile 运行，工具只来自 Profile 的声明（内置的读、改文件工具也要宿主登记、Profile 声明才有）；领域工具由插件经登记表贡献，不在本包内实现。
+`@notnotype/nb-harness` 是 Agent harness：内核加宿主套件，NeuroBook 与 NeuroBot 共用，应用专有的地址、文字与 id 一律由宿主传入（`src/app-neutral.test.ts` 检查源码里不出现应用名、不导入应用包与 nb-runtime）。内核与循环直接以 OMP 包族（`@oh-my-pi/*`）为底座（模型取自 `pi-catalog`、循环与工具协议来自 `pi-agent-core`、传输用 `pi-ai` 的 `streamSimple`、编辑走 `pi-natives` 的 `EditSession`），通用能力由 OMP 覆盖，不另造平行抽象。行为合同是 [`docs/specs/harness/runtime.md`](../../docs/specs/harness/runtime.md)：只经 Profile 运行，工具只来自 Profile 的声明（内置的读、改文件工具也要宿主登记、Profile 声明才有）；领域工具由插件经登记表贡献，不在本包内实现。
 
 ## 新内核 `src/kernel/`
 
