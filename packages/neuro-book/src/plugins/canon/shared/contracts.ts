@@ -496,7 +496,7 @@ export interface CanonOutputs {
     readonly renderSource: {readonly version: number; readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly blocks: readonly unknown[]} | null;
     /** 存下来的对象；不存在时 `object` 为 null。 */
     readonly object: {readonly version: number; readonly object: unknown};
-    readonly lines: {readonly version: number; readonly lines: readonly {readonly id: string; readonly name: string; readonly parent: string; readonly fork: string; readonly type: string; readonly who?: string; readonly cut: string; readonly trigger?: string; readonly exists: {readonly actual: boolean; readonly planned: boolean}; readonly unbuildable: string | null; readonly built: boolean; readonly resident: boolean}[]};
+    readonly lines: {readonly version: number; readonly lines: readonly {readonly id: string; readonly name: string; readonly parent: string; readonly fork: string; readonly type: string; readonly who?: string; readonly cut: string; readonly trigger?: string; readonly exists: boolean; readonly unbuildable: string | null; readonly built: boolean; readonly resident: boolean}[]};
     /** 写入请求的预览；还原请求的预览另给需要的作者授权（宿主照它签发）。 */
     readonly preview: {
         readonly revision: Revision;
@@ -505,8 +505,9 @@ export interface CanonOutputs {
         /** 改了世界线的结构时的波及面（canon.worldlines 输出 10）。 */
         readonly blast?: {
             readonly outOfBounds: readonly {readonly line: string; readonly ref: {readonly kind: string; readonly id: string}}[];
-            readonly plans: readonly {readonly plan: string; readonly line: string; readonly visible: boolean}[];
-            readonly progress: readonly {readonly line: string; readonly plan: string; readonly before: string | null; readonly after: string | null}[];
+            readonly sharedPast: readonly {readonly line: string; readonly change: string; readonly now: "in" | "out"}[];
+            readonly unreachable: readonly {readonly change: string; readonly cause: string}[];
+            readonly untold: readonly {readonly line: string; readonly changes: readonly string[]}[];
             readonly chapters: readonly string[];
         };
     };

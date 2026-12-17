@@ -1,7 +1,7 @@
 /**
  * 窗口在看的线（docs/specs/canon/author-ui.md 输出 34）：整个窗口一个，空串是“按章节自动”（读取位置不写线），缺省按章节自动、不存盘。
  *
- * 本入口一直读着线表（同状态栏的“待处理 N”一直读着待处理）：可选的线是主线加实际模式下存在而且可建的线；选着的线不在了就回到
+ * 本入口一直读着线表（同状态栏的“待处理 N”一直读着待处理）：可选的线是主线加存在而且可建的线；选着的线不在了就回到
  * 按章节自动，并记下“丢了”，下一次打开选线时说一句。线表不列主线（主线由内核隐含），这里补在最前面。
  */
 
@@ -33,9 +33,9 @@ export interface WindowLine {
 
 type LineRow = CanonOutputs["lines"]["lines"][number];
 
-/** 主线加实际模式下存在而且可建的线，按树先序；父线不可选的线也不列（它本来就读不到）。 */
+/** 主线加存在而且可建的线，按树先序；父线不可选的线也不列（它本来就读不到）。 */
 export function lineOptions(lines: readonly LineRow[]): LineOption[] {
-    const usable = lines.filter((line) => line.exists.actual && line.unbuildable === null);
+    const usable = lines.filter((line) => line.exists && line.unbuildable === null);
     const children = new Map<string, LineRow[]>();
     for (const line of usable) {
         const siblings = children.get(line.parent) ?? [];

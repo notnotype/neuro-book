@@ -504,6 +504,16 @@ const timeItemCount = typeof timePending === "string" ? -1 : timePending.items.f
 // ---------- 世界线：建子线的视图并第一次读，之后在已建的线上随机读（`--fork`） ----------
 let lineBuildMs = 0;
 let lineReads: number[] = [];
+// 每条线算一遍各自的视图（输出 14 要按线分开量时间）：先看子线有几条、各线视图里有多少变更，数字对不上时时间不可比。
+let lineShape = "";
+if (fork) {
+    const viewTotal = (line: string): number => {
+        const page = service.changes({worldline: line}, undefined, 1);
+        if (typeof page === "string") throw new Error(page);
+        return page.total;
+    };
+    lineShape = `子线 ${String(service.lines().lines.length)} 条；变更数：主线视图 ${String(viewTotal("main"))}，子线视图 ${String(viewTotal(forkLine))}（切口之前的加子线自己的）`;
+}
 if (fork) {
     const lastChapter = chapterIds.at(-1)!;
     const begin = performance.now();
@@ -680,6 +690,7 @@ console.log(`改常出场条目的初值：中位 ${ms(median(initial))} 毫秒�
 console.log(`待处理：${String(pendingCount)} 条，嫌疑记录共 ${String(suspectCount)} 条`);
 console.log(`时间（${String(datedIds.length)} 条带说法的变更）：打开后第一次查询（冷建网）${ms(timeColdMs)} 毫秒（预算 1000），之后中位 ${ms(median(timeReads))}、最大 ${ms(Math.max(...timeReads))}（预算 20）；年龄 ${ms(ageMs)} 毫秒（${JSON.stringify((age as {answer: {text?: string}}).answer.text)}）；读待处理 ${ms(pendingMs)} 毫秒，时间的项 ${String(timeItemCount)} 条（第一页里）`);
 if (fork) {
+    console.log(`世界线：${lineShape}`);
     console.log(`世界线（中间那章开回溯分叉，子线上另有 ${String(chapters - Math.floor(chapters / 2))} 章的记账）：建子线的视图并第一次读 ${ms(lineBuildMs)} 毫秒（预算 2000）；在已建的线上随机读，中位 ${ms(median(lineReads))}、最大 ${ms(Math.max(...lineReads))}（预算 20）`);
     console.log(`世界线：在子线上发布一次记账（子线已建、增量更新）：中位 ${ms(median(childPublishes))} 毫秒，最大 ${ms(Math.max(...childPublishes))}（预算 100）`);
     console.log(`世界线：主线最新一章发布记账、子线已建时子线不更新（见上面的断言）；写一条落在继承区间里的记录（子线没建，当场建改前改后各一份）：预览 ${ms(rangePreviewMs)} 毫秒，发布 ${ms(rangePublishMs)} 毫秒`);

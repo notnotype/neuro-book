@@ -654,7 +654,6 @@
             "fork-time-mismatch": "回溯分叉的时间对不上：{{what}}",
             "line-out-of-bounds": "{{what}}安放在世界线的范围之外",
             "line-missing": "{{what}}所在的世界线不存在",
-            "line-planned": "{{what}}写在一条还只是计划的世界线上",
             "telling-lost": "{{what}}的一句原句在正文里找不到了",
             "duplicate-quote": "{{what}}的原句在这一章出现了 {{count}} 次",
             "mark-kind-unknown": "{{what}}里有不认识的标记",
@@ -664,7 +663,6 @@
             "component-unknown": "{{entry}}用了没有登记的数据类型",
             "component-version-unsupported": "{{entry}}的数据类型版本太新",
             "diagnostic-duplicate-key": "{{label}}在同一处报了两次",
-            "binder-line-planned": "{{chapter}}有一段讲的是还只是计划的世界线",
             "binder-line-ended": "{{chapter}}有一段讲的是已经结束的世界线",
             "telling-line-mismatch": "{{what}}的原句所在的段讲的是另一条世界线"
         },

@@ -654,7 +654,6 @@
             "fork-time-mismatch": "The times of a rollback fork do not match: {{what}}",
             "line-out-of-bounds": "{{what}} is placed outside its worldline",
             "line-missing": "The worldline of {{what}} does not exist",
-            "line-planned": "{{what}} is written on a worldline that is only planned",
             "telling-lost": "A quote of {{what}} can no longer be found in the text",
             "duplicate-quote": "The quote of {{what}} appears {{count}} times in this chapter",
             "mark-kind-unknown": "{{what}} has a mark of an unknown kind",
@@ -664,7 +663,6 @@
             "component-unknown": "{{entry}} uses an unregistered data type",
             "component-version-unsupported": "{{entry}} uses a newer version of a data type",
             "diagnostic-duplicate-key": "{{label}} reported the same place twice",
-            "binder-line-planned": "{{chapter}} has a part on a worldline that is only planned",
             "binder-line-ended": "{{chapter}} has a part on a worldline that has ended",
             "telling-line-mismatch": "The quote of {{what}} is in a part about another worldline"
         },
