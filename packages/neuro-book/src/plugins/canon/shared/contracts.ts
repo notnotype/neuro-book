@@ -138,6 +138,11 @@ const methods = {
     tree: {input: Type.Object({parent: Type.Union([Type.String(), Type.Null()]), position: Type.Optional(ReadPositionSchema), mode: Type.Optional(Mode), excludeKinds: Type.Optional(Type.Array(Type.String(), {maxItems: 50})), cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
     /** 一个地址的来历的一页，从最近一步往前（canon.model 输出 37）；带视图令牌拒。 */
     origins: {input: Type.Object({at: AddressSchema, position: Type.Optional(ReadPositionSchema), mode: Mode, cursor: Cursor, limit: Limit, view: View}), output: Out, effect: "read", errors},
+    /**
+     * 读取位置换算成先后上的点（canon.project 方法表 `pointAt`，canon.model 输出 44、45）：作者界面把“第 N 章开头”存成条目的出场点时用。
+     * 与模式无关；带视图令牌一律拒（点会说出先后，不属于视图里能问的）。
+     */
+    pointAt: {input: Type.Object({position: ReadPositionSchema, view: View}), output: Out, effect: "read", errors},
     lookup: {input: Type.Object({names: Type.Array(Type.String(), {maxItems: 200}), position: Type.Optional(ReadPositionSchema), view: View}), output: Out, effect: "read", errors},
     /**
      * 按名字或别名的片段找条目（project.md 的 `findEntries`）：引用的选择器与 Agent 查名字的兜底用。带视图令牌一律拒（防剧透的
@@ -469,6 +474,8 @@ export interface CanonOutputs {
         readonly change: StoryChange;
         readonly outcome: unknown;
         readonly placedOn: string;
+        /** 一拍的章：这条变更在 `worldline` 那条线的讲述主序上第一次讲到的章 id（canon.model 输出 43）；主序上没讲过时没有；受限视图里晚于上限的章不带。 */
+        readonly chapter?: string;
         /** 写了：至少一条正文讲述在当前正文里能定位（model.md 输出 46）。 */
         readonly written: boolean;
         /** 落选的备选所属的决策与组（model.md 输出 48）；视图令牌下不带。 */
@@ -512,7 +519,9 @@ export interface CanonOutputs {
     /** 同 `render` 给作者的形状，`blocks` 只有一块（id 为 `source`）。 */
     readonly renderSource: {readonly version: number; readonly position: ReadPosition; readonly mode: "actual" | "planned"; readonly blocks: readonly unknown[]} | null;
     /** 存下来的对象；不存在时 `object` 为 null。 */
-    readonly object: {readonly version: number; readonly object: unknown};
+    readonly object: {readonly version: number; readonly object: unknown; readonly chapter?: string};
+    /** 读取位置换算出的点（存得下的写法：线与缺省相同时省略）。 */
+    readonly pointAt: ReadStamp & {readonly point: Point};
     readonly lines: {readonly version: number; readonly lines: readonly {readonly id: string; readonly name: string; readonly parent: string; readonly fork: string; readonly type: string; readonly who?: string; readonly cut: string; readonly trigger?: string; readonly exists: boolean; readonly unbuildable: string | null; readonly built: boolean; readonly resident: boolean}[]};
     /** 写入请求的预览；还原请求的预览另给需要的作者授权（宿主照它签发）。 */
     readonly preview: {

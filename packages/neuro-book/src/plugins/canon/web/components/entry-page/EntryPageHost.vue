@@ -474,7 +474,7 @@ const edit = useInPlaceEdit({
     version,
     field: fieldAt,
     place: places.place,
-    beat: (change) => beatLabel(change, chapters.value, text),
+    beat: (change, chapter) => beatLabel(change, chapter, chapters.value, text),
     chapter: (id) => chapterLabel(id, chapters.value, text),
     blocked: () => editBlocked.value,
     text,

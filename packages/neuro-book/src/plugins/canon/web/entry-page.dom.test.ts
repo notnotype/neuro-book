@@ -12,7 +12,7 @@ import {afterEach, beforeEach, describe, expect, it} from "vitest";
 import {defineComponent, h, nextTick, reactive, ref} from "vue";
 import type {Component, PropType} from "vue";
 
-import type {Entry, StoryChangeDraft} from "@notnotype/nb-canon";
+import type {Entry, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
 import type {PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {waitUntil} from "@notnotype/neuro-book-test-support/wait";
@@ -21,6 +21,7 @@ import type {EditorPageContext, EditorPageImplementation} from "nbook/plugins/ed
 import {provideText, testTextPort} from "nbook/shared/testing/text-port";
 
 import {CANON_BUDGET_BYTES} from "../shared/contracts";
+import {chapterStartPoint} from "./appears-point";
 import {countedClient} from "../testing/counted-client";
 import {pageStandIn} from "../testing/page-stand-in";
 import {change, endOf, keyOf, nextId, person, publish, startOf} from "../testing/world-fixtures";
@@ -356,6 +357,35 @@ describe("条目页", () => {
         state.tab = "data:panel";
         await waitUntil("面板的值卡与流水", () => wrapper.find("[data-card='panel.存款']").exists() && originRows(wrapper).length === 3);
         expect(wrapper.get("[data-card='panel.存款']").text()).toContain("900 元");
+    });
+
+    it("情节分页的位置按内核给的一拍的章：先在第 1 章预叙、主序上在第 2 章讲到的那一拍写第 2 章；第 2 章开头的出场点是内核换算出的点", async () => {
+        const {other, open} = await setup();
+        const star = person("星瑕");
+        const id = (await publish(other.canon, [star]))[star.id]!;
+        const beat = (text: string, chapter: string, key: number, told: readonly [string, number][], delta: number): WriteRequest["puts"][number] => {
+            const draft = {id: `tmp:${nextId()}`, booked: true, text, at: keyOf(chapter, key), told: told.map(([where, order]) => ({source: "outline" as const, chapter: where, order, anchor: "测试"})), involves: [id], status: "active" as const, by: {kind: "author" as const}, patches: [{op: "add" as const, at: {entry: id, path: "panel.存款"}, value: delta}]};
+            return {ref: {kind: "change", id: draft.id}, after: draft};
+        };
+        // 讲述顺序：开场（第 1 章）、楔子（第 1 章，预叙）、后事（第 2 章）、楔子（第 2 章）；键依次变大，主序是开场、后事、第 2 章的楔子。
+        const opening = beat("开场", "1", 1, [["1", 1]], 10);
+        const wedge = beat("楔子", "2", 9, [["1", 2], ["2", 2]], 20);
+        const later = beat("后事", "2", 1, [["2", 1]], 30);
+        await publish(other.canon, [opening, wedge, later]);
+
+        const {wrapper, state} = await open(id);
+        await waitUntil("情节的条数", () => wrapper.findAll("[role='tab']").some((tab) => tab.text().replace(/\s+/gu, "") === "情节3"));
+        state.tab = "plot";
+        await waitUntil("情节", () => wrapper.findAll("[data-change]").length === 3);
+        const rows = wrapper.findAll("[data-change]").map((row) => row.text().replace(/\s+/gu, ""));
+        expect(rows.find((row) => row.includes("楔子"))).toMatch(/^第2章楔子/u);
+        expect(rows.find((row) => row.includes("开场"))).toMatch(/^第1章开场/u);
+
+        // 第 2 章开头：本章主序上第一条讲述所讲的拍之前（后事之前），不是第 1 章预叙那条的位置。
+        const resolved = await chapterStartPoint(other.canon.call, "2");
+        expect(resolved.ok && resolved.value.kind).toBe("before");
+        const target = resolved.ok && resolved.value.kind === "before" ? await other.canon.call("object", {ref: {kind: "change", id: resolved.value.change}}) : null;
+        expect(target !== null && target.ok && (target.value.object as {text: string}).text).toBe("后事");
     });
 
     it("模块分页能换着看（选中的分页再点开看法菜单）：“AI视图”是按“在看”读到的这个模块那一节，“原始视图”是初值与改过这个模块的变更，分页上写着现在的看法；换分页回到用户视图（输出 9、54）", async () => {

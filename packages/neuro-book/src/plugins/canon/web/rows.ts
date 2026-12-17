@@ -225,9 +225,9 @@ export function patchLine(patch: StoryChange["patches"][number], label: string, 
 
 /** 情节分页的各行：只写对这个条目的改动；位置写一拍的章，标记按确定度、有没有记账与生效状态。 */
 export function plotRows(items: CanonOutputs["changes"]["items"], entry: string, labelOf: (path: string) => string, chapters: readonly ChapterRef[], text: CanonBoundText): PlotRow[] {
-    return items.map(({change}): PlotRow => ({
+    return items.map(({change, chapter}): PlotRow => ({
         id: change.id,
-        where: beatLabel(change, chapters, text),
+        where: beatLabel(change, chapter, chapters, text),
         text: change.text,
         flags: [...(change.certainty === "idea" ? ["idea" as const] : change.booked === true ? [] : ["unbooked" as const]), ...(change.status === "held" ? ["held" as const] : []), ...(change.status === "undone" ? ["undone" as const] : [])],
         patches: change.patches.filter((patch) => patch.at.entry === entry).map((patch) => patchLine(patch, labelOf(patch.at.path), text)),

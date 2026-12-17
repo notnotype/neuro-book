@@ -29,8 +29,8 @@ export function useChangePlaces(world: CanonWorld, chapters: () => readonly Chap
     const wanted = new Set<string>();
     const demand = shallowRef<ReadonlySet<string>>(new Set());
     const reads = useWorldReads(world, "object", () => new Map([...demand.value].map((id) => [id, {ref: {kind: "change" as const, id}}])));
-    /** `undefined` 还没读到，`null` 读到了、没有这条变更。 */
-    const changeOf = (id: string): StoryChange | null | undefined => {
+    /** `undefined` 还没读到，`null` 读到了、没有这条变更；`chapter` 是内核给的一拍的章（`object` 的 `chapter`）。 */
+    const changeOf = (id: string): {readonly change: StoryChange; readonly chapter?: string} | null | undefined => {
         if (!wanted.has(id) && wanted.size < PLACES_MAX) {
             wanted.add(id);
             queueMicrotask(() => {
@@ -38,19 +38,21 @@ export function useChangePlaces(world: CanonWorld, chapters: () => readonly Chap
             });
         }
         const read = reads.value.get(id)?.data;
-        return read === undefined ? undefined : (read.object as StoryChange | null);
+        if (read === undefined) return undefined;
+        const change = read.object as StoryChange | null;
+        return change === null ? null : {change, ...(read.chapter === undefined ? {} : {chapter: read.chapter})};
     };
     const place: PlaceLabel = (at) => {
         if (typeof at === "string") {
             const change = changeOf(at);
-            return change === undefined || change === null ? "" : beatLabel(change, chapters(), text);
+            return change === undefined || change === null ? "" : beatLabel(change.change, change.chapter, chapters(), text);
         }
         return pointLabel(at, at.kind === "initial" ? undefined : changeOf(at.change), chapters(), text);
     };
     const lost = (point: Point): boolean => {
         if (point.kind === "initial") return false;
         const change = changeOf(point.change);
-        return change !== undefined && (change === null || change.at === undefined);
+        return change !== undefined && (change === null || change.change.at === undefined);
     };
     return {place, lost};
 }

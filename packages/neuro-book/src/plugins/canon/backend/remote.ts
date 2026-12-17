@@ -134,6 +134,7 @@ export function remoteWorld(host: WorldHost, holdings: CallerHoldings, consumer?
             }, input.cursor, limit), 500)),
             findEntries: (input) => withWorld((service) => denied(service, input.view, "findEntries") ?? paged(input.limit, (limit) => service.findEntries({query: input.query, ...(input.kinds === undefined ? {} : {kinds: input.kinds}), ...(input.types === undefined ? {} : {types: input.types}), position: position(service, input.position)}, input.cursor, limit))),
             referrers: (input) => withWorld((service) => denied(service, input.view, "referrers") ?? paged(input.limit, (limit) => service.referrers({entry: input.entry, via: input.via, ...(input.detail === undefined ? {} : {detail: input.detail}), position: position(service, input.position), ...(input.mode === undefined ? {} : {mode: input.mode})}, input.cursor, limit))),
+            pointAt: (input) => withWorld((service) => denied(service, input.view, "pointAt") ?? read(service.pointAt(input.position))),
             lookup: (input) => withWorld((service) => read(input.view === undefined ? service.lookup(input.names, position(service, input.position)) : service.viewed(own(input.view)).lookup(input.names, input.position))),
             changes: (input) => withWorld((service) => paged(input.limit, (limit) => (input.view === undefined ? service.changes(input.filter ?? {}, input.cursor, limit) : service.viewed(own(input.view)).changes(input.filter ?? {}, input.cursor, limit)))),
             time: (input) => withWorld((service) => {

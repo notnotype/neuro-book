@@ -63,7 +63,7 @@ const status = computed<ChangePageStatus>(() => {
 
 const entryIds = computed(() => (change.value ? [...new Set([...change.value.involves, ...change.value.patches.map((patch) => patch.at.entry)])] : []));
 const heads = useEntryHeads(world, () => entryIds.value, () => (chaptersRead.value?.data === undefined ? null : defaultPosition(chapters.value)), text);
-const model = computed(() => (change.value ? changeModel(change.value, {address: heads.address, entryName: heads.name, place: (found) => beatLabel(found, chapters.value, text), chapter: (id) => chapterLabel(id, chapters.value, text)}, text) : null));
+const model = computed(() => (change.value ? changeModel(change.value, {address: heads.address, entryName: heads.name, place: (found) => beatLabel(found, read.value?.data?.chapter, chapters.value, text), chapter: (id) => chapterLabel(id, chapters.value, text)}, text) : null));
 
 // 章表读到以后才报：安放要写成“第 N 章”。
 watch(model, (found) => {

@@ -79,7 +79,7 @@ export interface InPlaceEditOptions {
     /** 一条变更写成它一拍的章（按 id，还没读到时为空串）。 */
     readonly place: (change: string) => string;
     /** 同上，已经读到了变更本身时用。 */
-    readonly beat: (change: StoryChange) => string;
+    readonly beat: (change: StoryChange, chapter: string | undefined) => string;
     /** 一章写在界面上（“第 3 章”）：二选一里“从第 3 章起”的那一章。 */
     readonly chapter: (id: string) => string;
     /** 写入不可用的原因（`writable.ts`）；可以写时为 null。 */
@@ -226,7 +226,7 @@ export function useInPlaceEdit(options: InPlaceEditOptions): InPlaceEdit {
         } else if (route.kind === "patch") {
             const read = await options.call("object", {ref: {kind: "change", id: route.change}});
             const change = read.ok ? (read.value.object as StoryChange | null) : null;
-            const place = change === null ? "" : options.beat(change);
+            const place = change === null ? "" : options.beat(change, read.ok ? read.value.chapter : undefined);
             // 没排先后的那一笔不说记在哪。
             where = change?.at === undefined ? undefined : place;
             routeText = text("edit.routePatch", {place, text: change?.text ?? ""});

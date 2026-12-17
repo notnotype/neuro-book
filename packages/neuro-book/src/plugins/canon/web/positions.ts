@@ -126,34 +126,28 @@ export function sentenceLabel(change: Pick<StoryChange, "text">, text: CanonBoun
 }
 
 /**
- * 一拍的章（author-ui.md 术语“一拍的章”）：这一拍被讲到的各章里章序最前的那一章，章要在章表里（含读取位置的讲述）。没有讲述、或
- * 讲到的章都不在章表里时为 undefined。按讲述主序判断要读 `tellings` 的主序、补叙与预叙，这里不逐条读，只取章序最前的一章：补叙
- * 先讲到它时与主序上的结论可能差一章。
+ * 一拍的章（author-ui.md 术语“一拍的章”）：`chapter` 是内核给的章 id（`changes` 与 `object` 读一条变更时带的 `chapter`：所读线讲述主序上第一次讲到的
+ * 章，预叙与补叙不算），这里只把它找到章表里的那一章；界面不自己从讲述里判，判错预叙会写错章。内核没给（没讲过）、或那一章已不在章表里时为 undefined。
  */
-export function beatChapter(change: Pick<StoryChange, "told">, chapters: readonly ChapterRef[]): ChapterRef | undefined {
-    let first: ChapterRef | undefined;
-    for (const telling of change.told) {
-        const chapter = telling.chapter === undefined ? undefined : chapters.find((item) => item.id === telling.chapter);
-        if (chapter !== undefined && (first === undefined || chapter.index < first.index)) first = chapter;
-    }
-    return first;
+export function beatChapter(chapter: string | undefined, chapters: readonly ChapterRef[]): ChapterRef | undefined {
+    return chapter === undefined ? undefined : chapters.find((item) => item.id === chapter);
 }
 
-/** 一条变更写在界面上：它一拍的章“第 N 章”；没讲过、讲到的章不在章表里的写“「一句话」”。 */
-export function beatLabel(change: Pick<StoryChange, "told" | "text">, chapters: readonly ChapterRef[], text: CanonBoundText): string {
-    const chapter = beatChapter(change, chapters);
-    return chapter === undefined ? sentenceLabel(change, text) : text("place.chapter", {index: chapter.index});
+/** 一条变更写在界面上：它一拍的章“第 N 章”；没讲过、讲到的章不在章表里的写“「一句话」”。`chapter` 同 `beatChapter`。 */
+export function beatLabel(change: Pick<StoryChange, "text">, chapter: string | undefined, chapters: readonly ChapterRef[], text: CanonBoundText): string {
+    const found = beatChapter(chapter, chapters);
+    return found === undefined ? sentenceLabel(change, text) : text("place.chapter", {index: found.index});
 }
 
 /**
  * 先后上的点写在界面上：初值写“最初”，某一拍之前、之后写“「一句话」之前”“「一句话」之后”，那一拍能写出章时前面加“第 N 章 · ”。
- * 所指的变更还没读到（`undefined`）或已经不存在（`null`）时写空串。
+ * 所指的变更还没读到（`undefined`）或已经不存在（`null`）时写空串；`beat` 是读到的变更与它一拍的章。
  */
-export function pointLabel(point: Point, beat: StoryChange | null | undefined, chapters: readonly ChapterRef[], text: CanonBoundText): string {
+export function pointLabel(point: Point, beat: {readonly change: StoryChange; readonly chapter?: string} | null | undefined, chapters: readonly ChapterRef[], text: CanonBoundText): string {
     if (point.kind === "initial") return text("position.initial");
     if (beat === undefined || beat === null) return "";
-    const sentence = text(point.kind === "before" ? "place.before" : "place.after", {sentence: sentenceLabel(beat, text)});
-    const chapter = beatChapter(beat, chapters);
+    const sentence = text(point.kind === "before" ? "place.before" : "place.after", {sentence: sentenceLabel(beat.change, text)});
+    const chapter = beatChapter(beat.chapter, chapters);
     return chapter === undefined ? sentence : text("place.chapterPoint", {chapter: text("place.chapter", {index: chapter.index}), point: sentence});
 }
 
