@@ -11,7 +11,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProbeServer, startProductServer} from "./fixtures";
+import {enterIdeMode, startProbeServer, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 // 资源管理器的树是虚拟列表，用例的文件都在 notes 下：窗口高一些，靠后的文件也有行可以点（每例的文件用完就删，见 `openFile`）。
@@ -63,6 +63,7 @@ async function openFile(page: Page, path: string, text: string): Promise<void> {
     await writeFile(join(projectDir, path), text);
     createdFiles.push(path);
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     // 恢复会话时文件夹的展开状态还在变：读到“收起”再点，可能正好把刚展开的收起来。要等到活动标签真是这个文件。
     const name = path.split("/").at(-1) as string;
@@ -947,6 +948,7 @@ test.describe("插件贡献的菜单项", () => {
         const received = `收到 ${JSON.stringify({address: "project://a.md"})}`;
         await page.setViewportSize({width: 1860, height: 900});
         await page.goto(new URL("/?project=book", probe.url).href);
+        await enterIdeMode(page);
         await item(page, "project://a.md").dblclick();
         await expect(prose(page)).toBeVisible();
         const notice = page.getByText(received);

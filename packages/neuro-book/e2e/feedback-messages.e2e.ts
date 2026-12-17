@@ -177,7 +177,7 @@ test("输出 3、16、22：写到一半关窗再开，草稿在草稿页，点�
 
 const agentCard = (page: Page): Locator => page.locator("[data-feedback-card='draft']");
 
-test("输出 4、6、7、8、19、23：Agent 经 feedback_draft 写草稿：提醒出现，点“审阅”打开窗口并定位那份草稿，带“AI 助手起草”，归用户之后刷新仍在；对话里的卡片显示草稿状态", async ({page, browser}) => {
+test("输出 4、6、7、8、19、23：Agent 经 feedback_draft 写草稿：提醒出现，点“审阅”打开窗口并定位那份草稿，带“写作助手起草”，归用户之后刷新仍在；对话里的卡片显示草稿状态", async ({page, browser}) => {
     // 告知记录要在这次运行之前写下，否则遥测的告知通知会盖住对话的输入框。
     world = await startFeedbackWorld(browser, {name: "feedback-messages", acknowledged: true});
     await openConversationAt(page, world.url);
@@ -197,7 +197,7 @@ test("输出 4、6、7、8、19、23：Agent 经 feedback_draft 写草稿：提�
     await expect(composeField(page, "title")).toHaveValue("导出章节时丢了脚注");
     await expect(composeField(page, "body")).toHaveValue("把第三章导出成 Markdown 之后，脚注全没了。\n希望导出时保留。");
     await expect(aiBadge(page)).toBeVisible();
-    await expect(aiBadge(page)).toContainText("AI 助手起草");
+    await expect(aiBadge(page)).toContainText("写作助手起草");
 
     // 卡片的“审阅”同样打开窗口并选中这份草稿（输出 7）。
     await closeButton(page).click();
@@ -205,7 +205,7 @@ test("输出 4、6、7、8、19、23：Agent 经 feedback_draft 写草稿：提�
     await agentCard(page).locator("[data-feedback-card-review]").click();
     await expect(composeField(page, "title")).toHaveValue("导出章节时丢了脚注");
 
-    // 打开之后它归用户，但来源标记仍在：关窗、刷新页面、从草稿页再打开，仍写“AI 助手起草”（输出 6、19）。
+    // 打开之后它归用户，但来源标记仍在：关窗、刷新页面、从草稿页再打开，仍写“写作助手起草”（输出 6、19）。
     await closeButton(page).click();
     await expect(feedbackWindow(page)).toHaveCount(0);
     await page.reload();

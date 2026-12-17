@@ -12,7 +12,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import {markFirstRunSeen} from "./support/desktop-shell";
 import type {ProductServer} from "./fixtures";
 
@@ -52,6 +52,7 @@ async function open(page: Page): Promise<void> {
         (window as unknown as {__electrobunSendToHost: (message: unknown) => void}).__electrobunSendToHost = (message) => void messages.push(message);
     });
     await page.goto(new URL("/workbench", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
@@ -115,6 +116,7 @@ test("刷新：旧页面报离开就绪，新页面挂好后再报一次就绪",
         addEventListener("pagehide", () => sessionStorage.setItem("shellSent", JSON.stringify((window as unknown as {__shellSent: unknown[]}).__shellSent)));
     });
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     const before = await page.evaluate(() => JSON.parse(sessionStorage.getItem("shellSent") ?? "[]") as unknown[]);
     expect(before.filter((message) => (message as {type: string}).type.startsWith("page-"))).toEqual([{type: "page-ready"}, {type: "page-gone"}]);

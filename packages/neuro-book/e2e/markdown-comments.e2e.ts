@@ -12,7 +12,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 // 窗口宽：编辑区放得下页边（版心加页边约 1032px 起）需要关掉右栏，或把视口拉得很宽。
@@ -64,6 +64,7 @@ async function openFile(page: Page, path: string, text: string): Promise<void> {
     await writeFile(join(projectDir, path), text);
     createdFiles.push(path);
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     const name = path.split("/").at(-1) as string;
     await expect(async () => {
@@ -611,6 +612,7 @@ test.describe("页边（验收 15、22）", () => {
         await expect(marginItems(page).nth(1)).not.toContainText("共 3 条");
         // 按作品记住：刷新页面后开关还是开着，页边还在。
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
         await expect(prose(page)).toBeVisible();
         await activeHead(page).hover();

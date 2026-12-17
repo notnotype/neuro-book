@@ -18,7 +18,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {authorDirectory, cliOf} from "../plugin-sdk/testing/author";
 
-import {PACKAGE_ROOT, startProductServer} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 const PLUGIN = "my.hello-world";
@@ -77,6 +77,7 @@ async function restart(page: Page): Promise<void> {
 
 async function openWorkbench(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server!.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
 }
 

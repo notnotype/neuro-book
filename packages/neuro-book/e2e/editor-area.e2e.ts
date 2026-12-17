@@ -14,7 +14,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startProbeServer, startProductServer} from "./fixtures";
+import {enterIdeMode, startProbeServer, startProductServer} from "./fixtures";
 import type {ProbeServer, ProductServer} from "./fixtures";
 import {collapseSection} from "./support/explorer";
 
@@ -255,6 +255,7 @@ async function expand(page: Page, folder: string): Promise<void> {
 
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-editor-group]").first()).toBeVisible();
     // 虚拟列表只画视口附近的行：收起会话视图，让文件树够高。
@@ -377,6 +378,7 @@ test("关闭 dirty 标签先问：取消不关，不保存则丢弃；向右拆�
     await expect.poll(widths).toEqual([left - 120, right + 120]);
 
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect(page.locator("[data-editor-group]")).toHaveCount(2);
     await expect.poll(widths).toEqual([left - 120, right + 120]);
@@ -477,6 +479,7 @@ test("标签栏的样子：条底比正文低一档、活动标签与正文同�
     const rows = () => page.locator("[data-editor-group-head-active] [data-tab-row]").evaluateAll((nodes) => nodes.map((row) => [row.getAttribute("data-tab-row"), [...row.querySelectorAll("[data-editor-tab-label]")].map((label) => label.textContent)]));
     await expect.poll(rows).toEqual([["pinned", ["c.md"]], ["normal", ["a.md", "b.md", "d.md"]]]);
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await expect.poll(rows).toEqual([["pinned", ["c.md"]], ["normal", ["a.md", "b.md", "d.md"]]]);
     await page.locator("[data-editor-tab-unpin]").click();
@@ -1908,6 +1911,7 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
     test("活动组标签条右侧：向右拆分、贡献的 .md 按钮与“⋯”（里面是用其它编辑器重新打开）；换成 .txt 时贡献的按钮消失；两个组时只画在活动组；点贡献的按钮收到活动标签的地址", async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
         await page.goto(new URL("/?project=book", probe.url).href);
+        await enterIdeMode(page);
         await item(page, "project://a.md").dblclick();
         // 作品第一次在本窗口打开时欢迎页也自动打开（workbench.bookshelf 输出 20）：只认 a.md 的标签。
         await expect(tabs(page).filter({hasText: "a.md"})).toHaveCount(1);
@@ -1941,6 +1945,7 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
     test("标签的右键菜单作用于被右击的标签、不先激活它：贡献的项收到它的地址；关闭其他只关它所在组的", async ({page}) => {
         await page.setViewportSize({width: 1440, height: 900});
         await page.goto(new URL("/?project=book", probe.url).href);
+        await enterIdeMode(page);
         await item(page, "project://a.md").dblclick();
         await item(page, "project://b.txt").dblclick();
         await page.locator('[data-editor-group-head-active] [data-title-action-key="own:split-right"]').click();
@@ -1981,6 +1986,7 @@ test.describe("编辑区标题（docs/specs/workbench/editor.md 输出 34，验�
         // 编辑组至少 220px（输出 2）：窗口放不下四个最小宽度时各组按比例压缩，活动组才会窄到放不下按钮。
         await page.setViewportSize({width: 900, height: 900});
         await page.goto(new URL("/?project=book", probe.url).href);
+        await enterIdeMode(page);
         await item(page, "project://a.md").dblclick();
         // 按钮、“⋯”与标签条在活动组的头里；整块编辑组的矩形取外框的卡片（头与正文各只是其中一部分）。
         const group = page.locator("[data-editor-group-head-active]");
@@ -2134,6 +2140,7 @@ test.describe("每个标签一个控件（docs/specs/workbench/editor.md 术语�
         const ids = await tabs(page).evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-editor-tab") ?? ""));
         await expect.poll(() => tabsSaved(page, ids)).toBe(true);
         await page.reload();
+        await enterIdeMode(page);
         await expect(tabs(page)).toHaveCount(3);
         await expect(prose(page)).toBeVisible();
         await expect(page.locator("[data-editor-kind]")).toHaveCount(1);

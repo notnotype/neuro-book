@@ -16,7 +16,7 @@ import {parse as parseJsonc} from "jsonc-parser";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {choosePickedProfile, openConversationAt, sessionIdsIn} from "./agent-chat";
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
 let tmp = "";
@@ -61,6 +61,7 @@ const profileFile = (name: string) => join(stateRoot, "user", "profiles", `${nam
 /** 打开作品和设置窗口的 Profile 分区。 */
 async function openProfiles(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await expect(async () => {
         await page.keyboard.press("Control+,");

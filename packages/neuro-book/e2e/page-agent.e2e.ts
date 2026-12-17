@@ -18,7 +18,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {newAgentSession} from "./agent-chat";
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
 interface World {
@@ -100,6 +100,7 @@ const WIDTH = 1440;
 /** 打开作品，经命令面板把对话带到前面。 */
 async function openConversation(page: Page, world: World): Promise<void> {
     await page.goto(new URL("/?project=book", world.server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");
@@ -186,6 +187,7 @@ test.describe("询问模式下的一个窗口", () => {
         expect(first.scopeLine).toContain(first.ref);
 
         await page.reload();
+        await enterIdeMode(page);
         await expect(input(page)).toBeVisible();
         const second = JSON.parse(await runEval(page, "刷新后再用旧引用", [
             "let failure = null;",
@@ -314,6 +316,7 @@ test.describe("多个窗口", () => {
         const page = await context.newPage();
         await page.setViewportSize({width, height: 900});
         await page.goto(new URL(`/?project=${project}`, auto.server.url).href);
+        await enterIdeMode(page);
         if (project === "book") await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
         else await expect(page.locator("[data-activity-item]").first()).toBeVisible();
         return page;
@@ -416,6 +419,7 @@ test.describe("多个窗口", () => {
             const fresh = await context.newPage();
             await fresh.setViewportSize({width: 1480, height: 900});
             await fresh.goto(new URL("/?project=book", auto.server.url).href);
+            await enterIdeMode(fresh);
             await expect(fresh.locator("[data-explorer-row]").first()).toBeVisible();
             // 焦点模拟要在页面加载之后关，之前关会被加载重置。
             await realFocus(fresh);

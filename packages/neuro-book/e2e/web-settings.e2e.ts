@@ -13,7 +13,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 const FIRST = "sk-e2e-web-not-real-0001";
@@ -70,6 +70,7 @@ test.afterAll(async () => {
 
 async function openSearchPage(page: Page): Promise<void> {
     await page.goto(new URL("/workbench", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
     await page.locator("[data-activity-item='nbook.settings']").click();
     await page.locator("[data-settings-nav='nbook.web.search']").click();

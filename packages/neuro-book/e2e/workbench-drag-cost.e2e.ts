@@ -11,7 +11,7 @@ import {expect, test} from "@playwright/test";
 import type {CDPSession, Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 test.use({trace: "off", video: "off", screenshot: "off"});
@@ -46,6 +46,7 @@ test.afterAll(async () => {
 async function openBook(page: Page): Promise<CDPSession> {
     await page.setViewportSize({width: 1440, height: 900});
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     const folder = page.locator("[data-explorer-row=\"project://notes\"]");
     if (await folder.getAttribute("aria-expanded") !== "true") await folder.click();

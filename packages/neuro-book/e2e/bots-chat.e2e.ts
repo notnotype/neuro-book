@@ -15,7 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
 import {newAgentSession} from "./agent-chat";
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 import {sessionsEmpty, sessionsView, setSessionScope, shownSessions} from "./support/sessions-view";
 import {expandSection} from "./support/explorer";
@@ -65,6 +65,7 @@ const input = (page: Page) => chat(page).getByRole("textbox", {name: "消息输�
 
 async function openBot(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await contact(page).click();
     await expect(handle(page).locator("[data-header-title]")).toHaveText("星璃");
@@ -167,6 +168,7 @@ test("没有配模型的状态根点星璃：封面正文写“星璃要用模�
         const context = await newWindowContext(browser);
         const page = await context.newPage();
         await page.goto(new URL("/?project=book", bareServer.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
         await contact(page).click();
         const cover = chat(page).locator("[data-messages-cover]");
@@ -365,6 +367,7 @@ test("conversation.md 输出 66：bot 的 /clear 留在同一条主对话：旧�
     expect(after).not.toContain("清空前的回复乙");
     // 刷新后线还在（来自日志，不是页面上的临时状态）。
     await page.reload();
+    await enterIdeMode(page);
     await expect(contextLines(page, "已清空上下文")).toHaveCount(lines + 1);
     await expect(chat(page).getByText("清空前的回复甲")).toBeVisible();
 });
@@ -620,6 +623,7 @@ async function newWindowContext(browser: import("@playwright/test").Browser) {
 
 async function openWorkbench(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await expect(aux(page).locator("[data-strip-contact]").first()).toBeVisible();
 }

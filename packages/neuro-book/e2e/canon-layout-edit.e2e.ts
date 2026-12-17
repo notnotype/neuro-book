@@ -14,7 +14,7 @@ import {expect, test} from "@playwright/test";
 import type {Locator, Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProductServer} from "./fixtures";
+import {enterIdeMode, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 import {selectTab} from "./support/entry-page";
 
@@ -75,6 +75,7 @@ const WITHOUT_SPEECH = [
 
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=blank", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 }
 
@@ -340,6 +341,7 @@ test("场景 8：只有版式稿时刷新页面，直接回到人物分页的编
     // 稿暂存下来（状态行写已暂存）后再刷新。
     await expect(entryPage(page).locator("[data-text-saved]")).toBeVisible();
     await page.reload();
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
 
     await expect(layoutEditor(page)).toBeVisible();

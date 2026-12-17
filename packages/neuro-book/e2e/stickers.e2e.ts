@@ -14,7 +14,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
 import {localModelSettings} from "nbook/plugins/agent/testing/endpoint";
 
-import {PACKAGE_ROOT, startProductServer, track} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer, track} from "./fixtures";
 import type {ProcessHandle, ProductServer} from "./fixtures";
 
 /** 1×1 的 PNG：取图路由按字节判类型、按宽高核对，显示时按字高缩放。 */
@@ -77,6 +77,7 @@ const input = (page: Page) => page.getByRole("textbox", {name: "消息输入框"
 
 async function openConversation(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-explorer-row]").first()).toBeVisible();
     await page.keyboard.press("Control+Shift+P");
     await page.keyboard.type("打开对话");
@@ -114,6 +115,7 @@ test("验收 1、2：提示词里有白名单里的常用表情；回复里的�
 
     // 验收 5：重新加载窗口，恢复的历史回复里的表情照样换成图（浏览器目录晚于对话建立也一样）。
     await page.reload();
+    await enterIdeMode(page);
     await expect(input(page)).toBeVisible();
     await expectImage(page, ":lyra/开心:");
 });
@@ -154,6 +156,7 @@ test("验收 4：编辑器里表情是一个整体，别处打字只改打字处
     const file = join(projectDir, "表情.md");
     await writeFile(file, "好:lyra/开心:和_斜体_\n");
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     await page.locator("[data-explorer-row=\"project://表情.md\"]").dblclick();
     const prose = page.locator("[data-editor-group-active] [data-editor-kind=\"nbook.editor.markdown\"]:visible [data-editor-prose]");

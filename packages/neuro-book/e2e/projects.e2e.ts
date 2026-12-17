@@ -15,7 +15,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 // 只为 `window.__nbRemoteProbe` 的全局类型。
 import type {} from "nbook/web/testing/remote-probe";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 
 const GRACE_MS = 1500;
@@ -45,6 +45,7 @@ const projectUrl = () => new URL("/?project=book", server.url).href;
 /** 打开绑定 `book` 的页面，等项目探针挂上，返回它看到的项目代次。 */
 async function openBound(page: Page): Promise<number> {
     await page.goto(projectUrl());
+    await enterIdeMode(page);
     await expect(root(page)).toHaveAttribute("data-rpc-state", "online");
     await expect.poll(() => page.evaluate(() => window.__nbRemoteProbe?.project !== undefined && window.__nbRemoteProbe.project !== null)).toBe(true);
     return generationOf(page);
@@ -58,6 +59,7 @@ async function generationOf(page: Page): Promise<number> {
 
 test("“打开项目”：登记目录并整页打开它，工作台显示当前项目短名", async ({page}) => {
     await page.goto(new URL("/workbench", server.url).href);
+    await enterIdeMode(page);
     await expect(root(page)).toHaveAttribute("data-window-state", "ready");
     await expect(page.locator("[data-workbench-project]")).toHaveCount(0);
 
@@ -124,6 +126,7 @@ test("项目子进程崩溃：页面转为项目已关闭，“不打开项目�
 
 test("没有登记的项目：显示无法打开项目页，给重试与“不打开项目”", async ({page}) => {
     await page.goto(new URL("/?project=nope", server.url).href);
+    await enterIdeMode(page);
     await expect(hostStatus(page)).toHaveAttribute("data-browser-host-status", "project-unavailable");
     await expect(page.getByText("没有登记的项目：nope")).toBeVisible();
     await expect(page.getByRole("button")).toHaveText(["重试"]);
@@ -151,6 +154,7 @@ test("打开没写书名、目录名是中文的作品：加载页第一帧就�
         }).observe(document, {childList: true, subtree: true, characterData: true, attributes: true});
     });
     await page.goto(new URL("/workbench", server.url).href);
+    await enterIdeMode(page);
     await expect(root(page)).toHaveAttribute("data-window-state", "ready");
 
     const commands = page.getByRole("combobox", {name: "输入命令，或输入 : 跳到某一行"});

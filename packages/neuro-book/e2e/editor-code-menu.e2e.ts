@@ -11,7 +11,7 @@ import {expect, test} from "@playwright/test";
 import type {Page} from "@playwright/test";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import type {ProbeServer} from "./fixtures";
 
 let tmp = "";
@@ -59,6 +59,7 @@ async function openFile(page: Page, path: string, content: string): Promise<void
     await mkdir(dirname(join(projectDir, path)), {recursive: true});
     await writeFile(join(projectDir, path), content);
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     const folder = item(page, "project://code");
     await expect(folder).toBeVisible();

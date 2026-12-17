@@ -14,7 +14,7 @@ import type {Locator, Page} from "@playwright/test";
 
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {PACKAGE_ROOT, startProductServer} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 test.describe.configure({mode: "serial"});
@@ -66,6 +66,7 @@ const names = async (page: Page): Promise<string[]> => (await lines(page)).map((
 /** 打开作品、打开“设定”，把根下的分组都展开。 */
 async function open(page: Page): Promise<void> {
     await page.goto(new URL("/?project=book", server.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-rpc-state", "online");
     if (!(await tree(page).isVisible())) await page.locator("[data-tool-view=\"nbook.canon.entries\"]").click();
     await expect(row(page, "人物")).toBeVisible();

@@ -21,7 +21,7 @@ import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 import {PROJECT_TEST_VIEW} from "nbook/shared/testing/project-view-contract";
 import {SAMPLE_RAIL_BOUNDS, SAMPLE_VIEW_IDS, SAMPLE_VIEWS_RUN_EVENT, SAMPLE_VIEWS_SWITCHES} from "nbook/shared/testing/sample-views-contract";
 
-import {startProbeServer} from "./fixtures";
+import {enterIdeMode, startProbeServer} from "./fixtures";
 import {pressEntry} from "./support/press-entry";
 import {
     LEAF,
@@ -124,6 +124,7 @@ test.describe("产品页：右轨的视图段", () => {
             for (const [key, value] of Object.entries(switches)) localStorage.setItem(key, value);
         }, {switches: {[SAMPLE_VIEWS_SWITCHES.withRail]: "1", ...(options.bounds === undefined ? {} : {[SAMPLE_VIEWS_SWITCHES.railBounds]: JSON.stringify(options.bounds)})}});
         await page.goto(new URL("/workbench", server.url).href);
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(panelToggle(page)).toBeEnabled();
         await expect(barEntry(page, PROJECT_CONTAINER)).toHaveAttribute("aria-pressed", "true");
@@ -749,6 +750,7 @@ test.describe("产品页：右轨的视图段", () => {
         expect(intent).toEqual({expanded: true});
         await page.evaluate(({key, view}) => localStorage.setItem(key, view), {key: SAMPLE_VIEWS_SWITCHES.failLoad, view: RAIL});
         await page.reload();
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await expect(railEntryOfView(page, RAIL)).toHaveAttribute("aria-pressed", "true");
         await expect(content(page, RAIL)).toContainText("视图加载失败");

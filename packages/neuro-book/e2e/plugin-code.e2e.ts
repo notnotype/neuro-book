@@ -23,7 +23,7 @@ import {NO_INSTALLED_PLUGINS} from "nbook/plugin-platform/backend/startup";
 import {productPlugins} from "nbook/manifest";
 import {NEUROBOOK_PROFILE} from "nbook/plugin-platform-profile";
 
-import {PACKAGE_ROOT, startDevSession, startProductServer} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startDevSession, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 const SNIPPETS_SECTION = "example.snippets.main";
@@ -193,6 +193,7 @@ test("场景提供者外置（theme.skins 输出 18）：主题的场景图由�
     const sceneVar = (): Promise<string> => page.evaluate(() => document.documentElement.style.getPropertyValue("--skin-scene"));
     try {
         await page.goto(bookUrl(server.url));
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         // 入口启动即激活，画好并解码之后才有变量与 `data-nb-skin-scene`。
         await expect.poll(sceneVar).toMatch(/^url\("blob:/u);
@@ -226,6 +227,7 @@ test("编辑器里选场景提供者（theme.editor 输出 20）：下拉列出�
     const provider = page.locator("[data-scene-provider]").getByRole("combobox");
     try {
         await page.goto(bookUrl(server.url));
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         await page.getByRole("menuitem", {name: "视图"}).click();
         await page.getByRole("menuitem", {name: "打开主题编辑器", exact: true}).click();
@@ -302,6 +304,7 @@ test("场景提供者的失败与刷新（theme.skins 输出 18）：解不开�
     const sceneVar = (): Promise<string> => page.evaluate(() => document.documentElement.style.getPropertyValue("--skin-scene"));
     try {
         await page.goto(bookUrl(server.url));
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         // 提供者画出来的东西浏览器解不开：场景用后备的静态图（插件文件端点），不是 blob。
         await expect.poll(sceneVar).toMatch(/\/plugins\/fixture\.scenefx\/files\/.+day\.webp/u);
@@ -403,6 +406,7 @@ test("完整示例 focus 外置：状态栏条目显示今天的个数；在侧�
     const server = await startProductServer(stateRoot);
     try {
         await page.goto(bookUrl(server.url));
+        await enterIdeMode(page);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
         const item = page.locator("[data-workbench-status-bar] [data-workbench-item='example.focus.status']");
         await expect(item).toHaveText("今天 0 个番茄");

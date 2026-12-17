@@ -14,7 +14,7 @@ import type {Locator, Page} from "@playwright/test";
 import {parse as parseJsonc} from "jsonc-parser";
 import {createTestTmpRoot} from "@notnotype/neuro-book-test-support/tmp";
 
-import {PACKAGE_ROOT, startProductServer} from "./fixtures";
+import {enterIdeMode, PACKAGE_ROOT, startProductServer} from "./fixtures";
 import type {ProductServer} from "./fixtures";
 
 const SOURCE = join(PACKAGE_ROOT, "plugin-sdk", "examples", "external", "declarative");
@@ -58,6 +58,7 @@ function watchConsole(page: Page, problems: string[]): void {
 /** 打开绑定作品的工作台并打开设置窗口，切到某个分区。 */
 async function openSettings(page: Page, section: string): Promise<void> {
     await page.goto(new URL("/?project=book", server!.url).href);
+    await enterIdeMode(page);
     await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
     await page.locator("[data-activity-item='nbook.settings']").click();
     await expect(page.locator("[data-settings-window]")).toBeVisible();
