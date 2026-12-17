@@ -38,7 +38,7 @@ const footer = computed(() => [
 </script>
 
 <template>
-    <nav class="flex h-full w-full flex-col gap-3 px-2 py-3" style="background: var(--bg-sidebar);" :aria-label="text.t('nav.label')" data-cosmos-rail>
+    <nav class="isolate flex h-full w-full flex-col gap-3 px-2 py-3" style="background: var(--bg-sidebar);" :aria-label="text.t('nav.label')" data-cosmos-rail>
         <button
             type="button"
             class="flex h-10 shrink-0 items-center gap-2.5 rounded-[var(--radius-panel)] px-2"

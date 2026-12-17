@@ -39,14 +39,13 @@ const panels = computed(() => [
         defaultSizePx: railWidth.value,
         minSizePx: 196,
         maxSizePx: 272,
-        collapse: {collapsedSize: RAIL_COLLAPSED_PX, collapsed: !expanded.value},
+        // 收起态固定为 56px 图标轨，锁死收起状态禁止拖拽或键盘拉开；展开后允许在 min/max 区间内拖拽改宽。
+        collapse: {collapsedSize: RAIL_COLLAPSED_PX, collapsed: !expanded.value, locked: true},
     },
     {id: "stage", sizing: "weight" as const, defaultSizePx: 960, minSizePx: 480},
 ]);
 
 function onRailGesture(state: {readonly sizesPx: ReadonlyArray<number>; readonly collapsed: Readonly<Record<string, boolean>>}): void {
-    const collapsed = state.collapsed["rail"];
-    if (collapsed !== undefined) expanded.value = !collapsed;
     const width = state.sizesPx[0];
     if (expanded.value && width !== undefined && width > RAIL_COLLAPSED_PX) railWidth.value = width;
 }
@@ -94,7 +93,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
 
 <template>
     <div class="h-dvh w-full overflow-hidden" style="background: var(--bg-main); color: var(--text-main);" data-cosmos-workbench-shell>
-        <Splitter :panels="panels" @gesture-end="onRailGesture">
+        <Splitter class="cosmos-shell-splitter" :panels="panels" :disabled="!expanded" @gesture-end="onRailGesture">
             <template #panel-rail>
                 <CosmosNavRail
                     :expanded="expanded"
@@ -107,7 +106,8 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                 />
             </template>
             <template #panel-stage>
-                <main class="flex h-full min-w-0 flex-col" data-cosmos-stage>
+                <!-- 隔离层叠上下文：CosmosMasthead 的 z-10 仅作用于主栏内部，不压过左侧 Splitter 的悬停分割线（z-index: 1）。 -->
+                <main class="isolate flex h-full min-w-0 flex-col" data-cosmos-stage>
                     <CosmosMasthead
                         :channel="props.workbench.channel.value"
                         :counts="props.workbench.counts.value"

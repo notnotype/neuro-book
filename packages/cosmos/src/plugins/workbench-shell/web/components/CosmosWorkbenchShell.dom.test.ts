@@ -131,6 +131,98 @@ describe("CosmosWorkbenchShell", () => {
         expect(inBody("[data-cosmos-hero]")).toBeNull();
     });
 
+    it("左栏收起态锁定 56px 不可拖拽或键盘改宽；展开后可拖拽改宽并限幅，收起再展开记住宽度", async () => {
+        await mountReady();
+
+        const splitter = inBody("[data-splitter]")!;
+        const railPanel = inBody('[data-panel-id="rail"]')!;
+        const sash = inBody("[data-sash]")!;
+        const stage = inBody("[data-cosmos-stage]")!;
+        const railNav = inBody("[data-cosmos-rail]")!;
+
+        expect(splitter.classList.contains("cosmos-shell-splitter")).toBe(true);
+        expect(stage.classList.contains("isolate")).toBe(true);
+        expect(railNav.classList.contains("isolate")).toBe(true);
+
+        const railWidthPx = (): number => Number.parseFloat(railPanel.style.width);
+        const setSashX = (left: number): void => {
+            sash.getBoundingClientRect = () => ({
+                left,
+                right: left + 1,
+                top: 0,
+                bottom: 800,
+                x: left,
+                y: 0,
+                width: 1,
+                height: 800,
+                toJSON: () => ({left, right: left + 1, top: 0, bottom: 800}),
+            }) as DOMRect;
+        };
+        const dragSash = async (fromX: number, toX: number): Promise<void> => {
+            setSashX(fromX);
+            const init = (x: number, buttons: number) => ({
+                clientX: x,
+                clientY: 200,
+                button: 0,
+                buttons,
+                pointerId: 1,
+                pointerType: "mouse",
+                isPrimary: true,
+                bubbles: true,
+                cancelable: true,
+            });
+            splitter.dispatchEvent(new PointerEvent("pointerdown", init(fromX, 1)));
+            splitter.dispatchEvent(new PointerEvent("pointermove", init(toX, 1)));
+            splitter.dispatchEvent(new PointerEvent("pointerup", init(toX, 0)));
+            await flushPromises();
+        };
+
+        // 收起态：锁定 56px、分隔线禁用、指针拖拽与键盘均不可拉开。
+        expect(railWidthPx()).toBe(56);
+        expect(sash.getAttribute("aria-disabled")).toBe("true");
+        expect(sash.getAttribute("tabindex")).toBe("-1");
+
+        await dragSash(56, 240);
+        expect(railWidthPx()).toBe(56);
+        expect(inBody("[data-cosmos-rail-toggle]")!.getAttribute("aria-expanded")).toBe("false");
+        expect(sash.getAttribute("data-sash-active")).toBeNull();
+
+        sash.dispatchEvent(new KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true, cancelable: true}));
+        sash.dispatchEvent(new KeyboardEvent("keyup", {key: "ArrowRight", bubbles: true}));
+        sash.dispatchEvent(new KeyboardEvent("keydown", {key: "Enter", bubbles: true, cancelable: true}));
+        sash.dispatchEvent(new KeyboardEvent("keyup", {key: "Enter", bubbles: true}));
+        await flushPromises();
+        expect(railWidthPx()).toBe(56);
+        expect(inBody("[data-cosmos-rail-toggle]")!.getAttribute("aria-expanded")).toBe("false");
+
+        // 点击展开：回到默认 220px，分隔线恢复可交互，可拖拽改宽并遵守 196..272 范围。
+        await click("[data-cosmos-rail-toggle]");
+        expect(railWidthPx()).toBe(220);
+        expect(sash.getAttribute("aria-disabled")).toBeNull();
+        expect(sash.getAttribute("tabindex")).toBe("0");
+
+        await dragSash(220, 256);
+        expect(railWidthPx()).toBe(256);
+
+        // 往左拖过下界停在 196px，不误收成 56px；往右拖过上界停在 272px。
+        await dragSash(256, 80);
+        expect(railWidthPx()).toBe(196);
+        expect(inBody("[data-cosmos-rail-toggle]")!.getAttribute("aria-expanded")).toBe("true");
+
+        await dragSash(196, 400);
+        expect(railWidthPx()).toBe(272);
+
+        // 再次收起：重新锁定 56px 且不可拖拽；重新展开恢复记住的 272px。
+        await click("[data-cosmos-rail-toggle]");
+        expect(railWidthPx()).toBe(56);
+        expect(sash.getAttribute("aria-disabled")).toBe("true");
+        await dragSash(56, 240);
+        expect(railWidthPx()).toBe(56);
+
+        await click("[data-cosmos-rail-toggle]");
+        expect(railWidthPx()).toBe(272);
+    });
+
     it("少看把卡片收起并给撤销；撤销后卡片回来，过了撤销时间就不再能撤", async () => {
         const {clock} = await mountReady();
         const hero = inBody("[data-cosmos-hero]")!.getAttribute("data-cosmos-card")!;

@@ -230,3 +230,17 @@
     background: var(--bg-panel);
     backdrop-filter: none;
 }
+
+/*
+ * 侧栏分栏线适配（覆盖 nbook 主题为卡片圆角设的 16px 缩进，以及 nb-layout 禁用态保留 col-resize 光标的缺口）：
+ * - Cosmos 侧栏与主画布通高贴边，悬停高亮线需从顶到底完整连通，不留两端断口；
+ * - 收起态禁用分隔线时关闭 col-resize 光标与指针命中，避免误导为可拖拽边界。
+ */
+.cosmos-shell-splitter {
+    --nb-layout-sash-line-inset: 0px;
+}
+
+.cosmos-shell-splitter .nb-splitter__sash[aria-disabled="true"] {
+    cursor: default;
+    pointer-events: none;
+}
