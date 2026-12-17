@@ -1,5 +1,6 @@
 import {afterEach, describe, expect, setDefaultTimeout, test} from "bun:test";
 
+import type {DeepReadView, FeedView} from "cosmos/plugins/digest/shared/contracts";
 import {ManualClock} from "cosmos/server/testing/manual-clock";
 import {rssXml, startFakeFeedServer} from "cosmos/server/testing/fake-feed-server";
 import type {FakeFeedServer} from "cosmos/server/testing/fake-feed-server";
@@ -429,5 +430,121 @@ describe("cosmos.collectors.rss", () => {
         const tombstone = app.sqlite().query<{deleted_at: number | null; secret_ref: string | null}, [string]>("SELECT deleted_at, secret_ref FROM sources WHERE id = ?").get(id);
         expect(tombstone?.deleted_at).not.toBeNull();
         expect(tombstone?.secret_ref).toBeNull();
+    });
+
+    test("短摘要 RSS 自动抓取原文补全多段正文与 og:image 封面进 cosmos.media；提取失败优雅回退且拒绝跨回环 SSRF", async () => {
+        const SAMPLE_PNG = new Uint8Array([
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+            0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53,
+            0xde, 0x00, 0x00, 0x00, 0x0c, 0x49, 0x44, 0x41,
+            0x54, 0x08, 0xd7, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
+            0x00, 0x03, 0x01, 0x01, 0x00, 0x18, 0xdd, 0x8d,
+            0xb0, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e,
+            0x44, 0xae, 0x42, 0x60, 0x82,
+        ]);
+        const forbiddenInternalHits: string[] = [];
+        const otherInternal = Bun.serve({
+            hostname: "127.0.0.2",
+            port: 0,
+            fetch(req) {
+                forbiddenInternalHits.push(new URL(req.url).pathname);
+                return new Response("<html><body><article><p>secret internal</p></article></body></html>", {headers: {"content-type": "text/html"}});
+            },
+        });
+        const site = Bun.serve({
+            hostname: "127.0.0.1",
+            port: 0,
+            fetch(req): Response {
+                const url = new URL(req.url);
+                const origin = url.origin;
+                if (url.pathname === "/feed.xml") {
+                    return new Response(
+                        rssXml([
+                            {
+                                guid: "sspai-1",
+                                title: "本地优先工具链实践",
+                                link: `${origin}/post/1`,
+                                description: "这是一段仅四十字的少数派简短摘要，点击查看全文",
+                            },
+                            {
+                                guid: "sspai-fail",
+                                title: "上游偶发失败的文章",
+                                link: `${origin}/post/500`,
+                                description: "原文抓取失败时仍应保留这段 RSS 原摘要",
+                            },
+                            {
+                                guid: "sspai-ssrf",
+                                title: "试图跳往其它内网的文章",
+                                link: `http://127.0.0.2:${String(otherInternal.port)}/secret`,
+                                description: "SSRF 链接被拦截但条目保留原摘要",
+                            },
+                        ], "少数派镜像"),
+                        {headers: {"content-type": "application/rss+xml; charset=utf-8"}},
+                    );
+                }
+                if (url.pathname === "/post/1") {
+                    return new Response(`<!doctype html><html><head>
+                        <meta property="og:image" content="${origin}/img/cover.png">
+                        <style>.hidden{display:none}</style>
+                        <script>window.__hack = 1;</script>
+                    </head><body>
+                        <nav>顶部导航菜单 首页 专栏 登录</nav>
+                        <article class="article-content">
+                            <h1>本地优先工具链实践</h1>
+                            <p>第一段完整正文：本地优先工作区把作品数据、SQLite 数据库与媒体缓存都保留在用户可控的磁盘目录中，断网也能完整精读。</p>
+                            <p>第二段完整正文：通过受控媒体缓存代理消除外链防盗链与隐私追踪，所有图片在入库前完成类型与体积校验。</p>
+                            <p>第三段完整正文：在阅读器内按清晰段落排版呈现，彻底解决订阅源只吐简短摘要导致阅读体验割裂的问题。</p>
+                        </article>
+                        <div class="comments"><p>评论区噪音不应混入正文</p></div>
+                    </body></html>`, {headers: {"content-type": "text/html; charset=utf-8"}});
+                }
+                if (url.pathname === "/post/500") {
+                    return new Response("Upstream Error", {status: 500});
+                }
+                if (url.pathname === "/img/cover.png") {
+                    return new Response(SAMPLE_PNG, {headers: {"content-type": "image/png"}});
+                }
+                return new Response("Not Found", {status: 404});
+            },
+        });
+        cleanups.push(() => site.stop(true), () => otherInternal.stop(true));
+
+        const clock = new ManualClock(START);
+        const app = await startTestApp({clock});
+        cleanups.push(() => app.stop());
+
+        const added = await app.api<{source: RssSourceView}>(PLUGIN, "POST", "/sources", {
+            name: "少数派",
+            url: `http://127.0.0.1:${String(site.port)}/feed.xml`,
+        });
+        const collected = await app.api<RssCollectResult>(PLUGIN, "POST", `/sources/${added.body.source.id}/collect`);
+        expect(collected.body).toMatchObject({status: "succeeded", fetched: 3, created: 3});
+        // 跨回环/内网地址（127.0.0.2）严格拦截，一次请求都不发
+        expect(forbiddenInternalHits).toEqual([]);
+
+        const feed = await app.api<FeedView>("cosmos.digest", "GET", "/feed?limit=10");
+        const fullCard = feed.body.cards.find((card) => card.kind === "deep_article" && card.title === "本地优先工具链实践");
+        expect(fullCard).toBeDefined();
+        if (fullCard?.kind !== "deep_article") return;
+        expect(fullCard.coverUrl?.startsWith("/api/cosmos.media/assets/med_")).toBe(true);
+
+        const imgRes = await fetch(`${app.baseUrl}${fullCard.coverUrl!}`);
+        expect(imgRes.status).toBe(200);
+        expect(imgRes.headers.get("content-type")).toBe("image/png");
+
+        const deep = await app.api<DeepReadView>("cosmos.digest", "GET", `/items/${encodeURIComponent(fullCard.itemId)}`);
+        expect(deep.body.paragraphs.length).toBeGreaterThanOrEqual(3);
+        const joined = deep.body.paragraphs.join("\n");
+        expect(joined).toContain("第一段完整正文");
+        expect(joined).toContain("第三段完整正文");
+        expect(joined).not.toContain("顶部导航菜单");
+        expect(joined).not.toContain("评论区噪音");
+        expect(joined).not.toContain("__hack");
+
+        // 失败条目与被 SSRF 拦下的条目都优雅回退到 RSS 原摘要
+        const fallbackCard = feed.body.cards.find((card) => card.kind === "deep_article" && card.title === "上游偶发失败的文章");
+        expect(fallbackCard?.kind === "deep_article" ? fallbackCard.summary : "").toContain("RSS 原摘要");
     });
 });

@@ -8,6 +8,19 @@
  */
 
 import type {QqPushRuleView} from "cosmos/plugins/channels-qq/shared/contracts";
+import type {
+    BilibiliCollectResult,
+    BilibiliConfigPatch,
+    BilibiliQrCodeView,
+    BilibiliQrPollView,
+    BilibiliStatusView,
+} from "cosmos/plugins/collectors-bilibili/shared/contracts";
+import type {
+    XCollectResult,
+    XConfigPatch,
+    XCredentialsInput,
+    XStatusView,
+} from "cosmos/plugins/collectors-x/shared/contracts";
 import type {PushKind, PushView} from "cosmos/plugins/digest/shared/contracts";
 
 import type {ApiRequest} from "../api/http";
@@ -42,6 +55,8 @@ export interface ChannelsSnapshot {
     readonly rss: ReadonlyArray<RssSourceView> | null;
     readonly qqGroups: ReadonlyArray<QqGroupView> | null;
     readonly qqConnection: QqConnectionView | null;
+    readonly bilibili: BilibiliStatusView | null;
+    readonly x: XStatusView | null;
 }
 
 export interface ProbeOutcome {
@@ -71,6 +86,17 @@ export interface CosmosDataSource {
     channels(): Promise<ChannelsSnapshot>;
     probeQq(): Promise<ProbeOutcome>;
     probeRss(sourceId: string): Promise<ProbeOutcome>;
+    bilibiliQrCode?(): Promise<BilibiliQrCodeView>;
+    bilibiliPollQr?(qrcodeKey: string): Promise<BilibiliQrPollView>;
+    bilibiliUpdateConfig?(patch: BilibiliConfigPatch): Promise<BilibiliStatusView>;
+    bilibiliProbe?(): Promise<ProbeOutcome>;
+    bilibiliCollect?(): Promise<BilibiliCollectResult>;
+    bilibiliLogout?(): Promise<void>;
+    xSetCredentials?(input: XCredentialsInput): Promise<XStatusView>;
+    xUpdateConfig?(patch: XConfigPatch): Promise<XStatusView>;
+    xProbe?(): Promise<ProbeOutcome>;
+    xCollect?(): Promise<XCollectResult>;
+    xClearCredentials?(): Promise<void>;
     /** 断连后的重连：探通后让监听群各拉一次，值守状态要拉取成功才会恢复。 */
     reconnectQq(): Promise<ProbeOutcome>;
     /** 让每个启用的订阅源与监听群立即拉取一次，返回其中失败的个数。 */
@@ -188,12 +214,14 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
             await request("POST", "/api/cosmos.watchdog/alerts/resolve", ids === "all" ? {all: true} : {ids});
         },
         async channels() {
-            const [rss, groups, qqConnection] = await Promise.all([
+            const [rss, groups, qqConnection, bilibili, x] = await Promise.all([
                 optional(request<{sources: RssSourceView[]}>("GET", "/api/cosmos.collectors.rss/sources")),
                 optional(request<{groups: QqGroupView[]}>("GET", "/api/cosmos.channels.qq/groups")),
                 optional(request<QqConnectionView>("GET", "/api/cosmos.channels.qq/connection")),
+                optional(request<BilibiliStatusView>("GET", "/api/cosmos.collectors.bilibili/status")),
+                optional(request<XStatusView>("GET", "/api/cosmos.collectors.x/status")),
             ]);
-            return {rss: rss?.sources ?? null, qqGroups: groups?.groups ?? null, qqConnection};
+            return {rss: rss?.sources ?? null, qqGroups: groups?.groups ?? null, qqConnection, bilibili, x};
         },
         async probeQq() {
             const result = await request<{ok: boolean; latencyMs: number; message: string}>("POST", "/api/cosmos.channels.qq/probe");
@@ -203,6 +231,27 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
             const result = await request<{ok: boolean; latencyMs: number; message: string}>("POST", "/api/cosmos.collectors.rss/probe", {sourceId});
             return {ok: result.ok, latencyMs: result.latencyMs, message: result.message};
         },
+        bilibiliQrCode: () => request<BilibiliQrCodeView>("POST", "/api/cosmos.collectors.bilibili/auth/qrcode"),
+        bilibiliPollQr: (qrcodeKey) => request<BilibiliQrPollView>("GET", `/api/cosmos.collectors.bilibili/auth/poll?key=${encodeURIComponent(qrcodeKey)}`),
+        bilibiliUpdateConfig: (patch) => request<BilibiliStatusView>("PATCH", "/api/cosmos.collectors.bilibili/config", patch),
+        async bilibiliProbe() {
+            const result = await request<{ok: boolean; latencyMs: number; message: string}>("POST", "/api/cosmos.collectors.bilibili/auth/probe");
+            return {ok: result.ok, latencyMs: result.latencyMs, message: result.message};
+        },
+        bilibiliCollect: () => request<BilibiliCollectResult>("POST", "/api/cosmos.collectors.bilibili/collect", {}),
+        async bilibiliLogout() {
+            await request("POST", "/api/cosmos.collectors.bilibili/auth/logout");
+        },
+        xSetCredentials: (input) => request<XStatusView>("POST", "/api/cosmos.collectors.x/auth/credentials", input),
+        xUpdateConfig: (patch) => request<XStatusView>("PATCH", "/api/cosmos.collectors.x/config", patch),
+        async xProbe() {
+            const result = await request<{ok: boolean; latencyMs: number; message: string}>("POST", "/api/cosmos.collectors.x/auth/probe");
+            return {ok: result.ok, latencyMs: result.latencyMs, message: result.message};
+        },
+        xCollect: () => request<XCollectResult>("POST", "/api/cosmos.collectors.x/collect", {}),
+        async xClearCredentials() {
+            await request("POST", "/api/cosmos.collectors.x/auth/clear");
+        },
         async reconnectQq() {
             const outcome = await this.probeQq();
             if (!outcome.ok) return outcome;
@@ -211,10 +260,12 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
             return outcome;
         },
         async sync() {
-            const {rss, qqGroups} = await this.channels();
+            const {rss, qqGroups, bilibili, x} = await this.channels();
             return pull([
                 ...(rss ?? []).filter((source) => source.enabled).map((source) => `/api/cosmos.collectors.rss/sources/${encodeURIComponent(source.id)}/collect`),
                 ...(qqGroups ?? []).filter((group) => group.enabled).map(pollPath),
+                ...(bilibili !== null && bilibili.loggedIn ? ["/api/cosmos.collectors.bilibili/collect"] : []),
+                ...(x !== null && x.configured && !x.paused ? ["/api/cosmos.collectors.x/collect"] : []),
             ]);
         },
     };
@@ -255,7 +306,7 @@ export function createSampleSource(loadSample: () => Promise<SamplePayload>, mem
         },
         async channels() {
             const current = await load();
-            return {rss: current.rss, qqGroups: current.qqGroups, qqConnection: current.qqConnection};
+            return {rss: current.rss, qqGroups: current.qqGroups, qqConnection: current.qqConnection, bilibili: null, x: null};
         },
         async probeQq() {
             const current = await load();

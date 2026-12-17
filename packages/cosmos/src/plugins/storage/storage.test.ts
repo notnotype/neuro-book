@@ -1,4 +1,5 @@
 import {afterEach, describe, expect, test} from "bun:test";
+import {Database} from "bun:sqlite";
 import {rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
@@ -6,7 +7,7 @@ import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
 
 import {CosmosDatabaseLockError, openCosmosDatabase, SQLITE_PRAGMA_SEQUENCE} from "./backend/database";
 import {computeContentFingerprint, deriveExternalKey, toFtsMatchQuery} from "./backend/keys";
-import {COSMOS_BUSINESS_TABLES, COSMOS_FTS_TABLE} from "./backend/schema";
+import {COSMOS_BUSINESS_TABLES, COSMOS_FTS_TABLE, COSMOS_SCHEMA_VERSION} from "./backend/schema";
 
 const createdDirs: string[] = [];
 
@@ -57,9 +58,89 @@ describe("cosmos.storage", () => {
         const second = openCosmosDatabase({dbPath});
         try {
             const versionRow = second.db.query<{version: number}, []>("SELECT MAX(version) AS version FROM schema_migrations").get();
-            expect(versionRow?.version).toBe(2);
+            expect(versionRow?.version).toBe(COSMOS_SCHEMA_VERSION);
         } finally {
             second.close();
+        }
+    });
+
+    test("v2 已有库平滑升级到 v3：保留原有外键与行数据，新增 bilibili/x 类型、platform_meta_json 与 media_assets", () => {
+        const dir = createTempDir();
+        const dbPath = join(dir, "legacy-v2.sqlite");
+        const legacy = new Database(dbPath, {create: true});
+        legacy.exec("PRAGMA foreign_keys = ON");
+        legacy.exec(`
+            CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL);
+            CREATE TABLE sources (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('rss', 'qq_group', 'manual')),
+                enabled INTEGER NOT NULL DEFAULT 1, config_json TEXT NOT NULL DEFAULT '{}',
+                secret_ref TEXT, schedule_interval_ms INTEGER, cursor TEXT,
+                last_run_at INTEGER, last_error TEXT, revision INTEGER NOT NULL DEFAULT 1,
+                deleted_at INTEGER, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE stories (
+                id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT,
+                kind TEXT NOT NULL DEFAULT 'event', producer TEXT NOT NULL DEFAULT 'system',
+                signal_level TEXT NOT NULL DEFAULT 'normal', status TEXT NOT NULL DEFAULT 'active',
+                read_state TEXT NOT NULL DEFAULT 'unread', is_starred INTEGER NOT NULL DEFAULT 0,
+                revision INTEGER NOT NULL DEFAULT 1, last_seen_revision INTEGER NOT NULL DEFAULT 0,
+                primary_item_id TEXT, item_count INTEGER NOT NULL DEFAULT 1,
+                latest_activity_at INTEGER NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE items (
+                id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+                story_id TEXT REFERENCES stories(id) ON DELETE SET NULL,
+                external_key TEXT NOT NULL, content_fingerprint TEXT NOT NULL,
+                source_kind TEXT NOT NULL CHECK (source_kind IN ('rss', 'qq_group', 'manual')),
+                content_kind TEXT NOT NULL DEFAULT 'article', title TEXT NOT NULL, summary TEXT,
+                content_text TEXT NOT NULL, content_blocks_json TEXT, web_url TEXT,
+                author_name TEXT, author_handle TEXT, media_json TEXT,
+                signal_score REAL NOT NULL DEFAULT 0, signal_flags_json TEXT NOT NULL DEFAULT '[]',
+                published_at INTEGER, captured_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+                UNIQUE (source_id, external_key)
+            );
+            CREATE TABLE raw_items (
+                id TEXT PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+                external_key TEXT NOT NULL, idempotency_key TEXT UNIQUE,
+                payload_ref TEXT, raw_excerpt TEXT, captured_at INTEGER NOT NULL
+            );
+            INSERT INTO schema_migrations VALUES (1, 1000), (2, 1000);
+            INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES ('src_rss_legacy', '少数派', 'rss', 1000, 1000);
+            INSERT INTO stories (id, title, latest_activity_at, created_at, updated_at) VALUES ('story_legacy', '旧文', 1000, 1000, 1000);
+            INSERT INTO items (id, source_id, story_id, external_key, content_fingerprint, source_kind, title, content_text, captured_at, updated_at)
+                VALUES ('item_legacy', 'src_rss_legacy', 'story_legacy', 'external:1', 'fp-1', 'rss', '旧文', '短摘要', 1000, 1000);
+            INSERT INTO raw_items (id, source_id, external_key, idempotency_key, raw_excerpt, captured_at)
+                VALUES ('raw_legacy', 'src_rss_legacy', 'external:1', 'idem-1', '短摘要', 1000);
+        `);
+        legacy.close();
+
+        const upgraded = openCosmosDatabase({dbPath});
+        try {
+            expect(upgraded.db.query<{version: number}, []>("SELECT MAX(version) AS version FROM schema_migrations").get()?.version).toBe(3);
+            expect(upgraded.db.query<Record<string, unknown>, []>("PRAGMA foreign_key_check").all()).toEqual([]);
+            expect(upgraded.db.query<{title: string}, [string]>("SELECT title FROM items WHERE id = ?").get("item_legacy")?.title).toBe("旧文");
+
+            // 升级后可正常写入 bilibili 与 x 源及条目、platform_meta_json 与 media_assets
+            upgraded.db.query("INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("src_bili", "B站推荐", "bilibili", 2000, 2000);
+            upgraded.db.query("INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run("src_x", "X Following", "x", 2000, 2000);
+            upgraded.upsertItemWithFts({
+                id: "item_bili_1",
+                sourceId: "src_bili",
+                externalKey: "bvid:BV1xx411c7mD",
+                contentFingerprint: "fp-bili",
+                sourceKind: "bilibili",
+                contentKind: "video",
+                title: "B站测试视频",
+                contentText: "视频简介",
+                platformMetaJson: JSON.stringify({platform: "bilibili", feedType: "rcmd", bvid: "BV1xx411c7mD"}),
+                capturedAt: 2000,
+                updatedAt: 2000,
+            });
+            const row = upgraded.db.query<{platform_meta_json: string | null}, [string]>("SELECT platform_meta_json FROM items WHERE id = ?").get("item_bili_1");
+            expect(row?.platform_meta_json).toContain("BV1xx411c7mD");
+        } finally {
+            upgraded.close();
         }
     });
 

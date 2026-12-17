@@ -7,13 +7,15 @@ import type {Database} from "bun:sqlite";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
+import type {CosmosSourceKind} from "cosmos/shared/item-meta";
+
 export interface CosmosItemUpsertInput {
     readonly id: string;
     readonly sourceId: string;
     readonly storyId?: string | null;
     readonly externalKey: string;
     readonly contentFingerprint: string;
-    readonly sourceKind: "rss" | "qq_group" | "manual";
+    readonly sourceKind: CosmosSourceKind;
     readonly contentKind?: string;
     readonly title: string;
     readonly summary?: string | null;
@@ -23,6 +25,7 @@ export interface CosmosItemUpsertInput {
     readonly authorName?: string | null;
     readonly authorHandle?: string | null;
     readonly mediaJson?: string | null;
+    readonly platformMetaJson?: string | null;
     readonly signalScore?: number;
     readonly signalFlagsJson?: string;
     readonly publishedAt?: number | null;

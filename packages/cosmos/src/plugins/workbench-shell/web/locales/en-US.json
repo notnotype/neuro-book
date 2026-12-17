@@ -79,7 +79,14 @@
         "more": "More like this",
         "messages": "Messages {{n}}",
         "participants": "People {{n}}",
-        "evidence": "Sources {{n}}"
+        "evidence": "Sources {{n}}",
+        "bilibili": "Bilibili",
+        "x": "X Post",
+        "views": "{{n}} views",
+        "likes": "{{n}} likes",
+        "retweets": "{{n}} reposts",
+        "replies": "{{n}} replies",
+        "quoted": "Quoted from {{author}}"
     },
     "front": {
         "pulse": "Today at a glance",
@@ -160,7 +167,11 @@
         "allGroups": "All groups",
         "filter": "Filter by group",
         "askAbout": "About “{{title}}”: ",
-        "navigated": "This brief navigated away and was closed."
+        "navigated": "This brief navigated away and was closed.",
+        "aiGuide": "Bilibili AI Video Summary",
+        "bvid": "Video {{id}}",
+        "duration": "Duration {{time}}",
+        "quotedPost": "Quoted post"
     },
     "research": {
         "title": "Research bot",
@@ -199,7 +210,32 @@
         "token": "Token set",
         "noToken": "No token",
         "close": "Close sources panel",
-        "failed": "Could not load channels: {{reason}}"
+        "failed": "Could not load channels: {{reason}}",
+        "bilibili": "Bilibili (WBI)",
+        "bilibiliLoggedIn": "Signed in · {{user}}",
+        "bilibiliLoggedOut": "Not signed in",
+        "bilibiliScanBtn": "Generate QR code",
+        "bilibiliRefreshQr": "Refresh QR",
+        "bilibiliRcmd": "Home feed",
+        "bilibiliDynamic": "Following feed",
+        "bilibiliAiSummary": "Fetch official AI summary",
+        "bilibiliCollect": "Collect now",
+        "bilibiliLogout": "Sign out",
+        "bilibiliQrAlt": "Bilibili login QR code",
+        "x": "X (Twitter)",
+        "xConfigured": "Configured · {{user}}",
+        "xConfiguredAnon": "Credentials set",
+        "xUnconfigured": "Not configured",
+        "xAuthToken": "auth_token",
+        "xCt0": "ct0",
+        "xProxy": "Optional proxy URL (e.g. http://127.0.0.1:7890)",
+        "xSaveCreds": "Save encrypted",
+        "xClearCreds": "Clear credentials",
+        "xForYou": "For You feed",
+        "xFollowing": "Following feed",
+        "xCollect": "Collect now",
+        "xPaused": "Paused: {{reason}}",
+        "items": "{{n}} items"
     },
     "onboarding": {
         "title": "Set up your morning desk",

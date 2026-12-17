@@ -10,6 +10,8 @@ import type {ComputedRef, Ref, ShallowRef} from "vue";
 import type {NotificationQueue} from "@notnotype/nb-ui/notifications";
 import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 
+import type {BilibiliConfigPatch, BilibiliQrCodeView, BilibiliQrPollView} from "cosmos/plugins/collectors-bilibili/shared/contracts";
+import type {XConfigPatch, XCredentialsInput} from "cosmos/plugins/collectors-x/shared/contracts";
 import type {CosmosAppearance} from "cosmos/shared/palette";
 
 import {feedCardKey, feedCardTitle} from "../../shared/dto";
@@ -134,6 +136,17 @@ export interface Workbench {
     closePanel(): void;
     probeChannels(): Promise<void>;
     sync(): Promise<void>;
+    bilibiliQrCode(): Promise<BilibiliQrCodeView>;
+    bilibiliPollQr(qrcodeKey: string): Promise<BilibiliQrPollView>;
+    bilibiliUpdateConfig(patch: BilibiliConfigPatch): Promise<void>;
+    bilibiliProbe(): Promise<void>;
+    bilibiliCollect(): Promise<void>;
+    bilibiliLogout(): Promise<void>;
+    xSetCredentials(input: XCredentialsInput): Promise<void>;
+    xUpdateConfig(patch: XConfigPatch): Promise<void>;
+    xProbe(): Promise<void>;
+    xCollect(): Promise<void>;
+    xClearCredentials(): Promise<void>;
     dispose(): void;
 }
 
@@ -598,6 +611,12 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             const targets: Array<{key: string; run: () => Promise<ProbeOutcome>}> = [
                 ...(snapshot.qqConnection === null ? [] : [{key: "qq", run: () => current.probeQq()}]),
                 ...(snapshot.rss ?? []).map((entry) => ({key: entry.id, run: () => current.probeRss(entry.id)})),
+                ...(snapshot.bilibili !== null && snapshot.bilibili.loggedIn && current.bilibiliProbe !== undefined
+                    ? [{key: "bilibili", run: () => current.bilibiliProbe!()}]
+                    : []),
+                ...(snapshot.x !== null && snapshot.x.configured && current.xProbe !== undefined
+                    ? [{key: "x", run: () => current.xProbe!()}]
+                    : []),
             ];
             probes.value = Object.fromEntries(targets.map((target) => [target.key, {phase: "probing"} as const]));
             await Promise.all(targets.map(async (target) => {
@@ -610,6 +629,133 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 probes.value = {...probes.value, [target.key]: {phase: "done", outcome}};
             }));
             await refreshWatchdog();
+        },
+        async bilibiliQrCode() {
+            const current = source.value;
+            if (current === null || current.bilibiliQrCode === undefined) throw new Error("B 站渠道未安装");
+            return current.bilibiliQrCode();
+        },
+        async bilibiliPollQr(qrcodeKey) {
+            const current = source.value;
+            if (current === null || current.bilibiliPollQr === undefined) throw new Error("B 站渠道未安装");
+            const res = await current.bilibiliPollQr(qrcodeKey);
+            if (res.status === "confirmed") {
+                await loadChannels();
+                await refreshWatchdog();
+            }
+            return res;
+        },
+        async bilibiliUpdateConfig(patch) {
+            const current = source.value;
+            if (current === null || current.bilibiliUpdateConfig === undefined) return;
+            try {
+                const updated = await current.bilibiliUpdateConfig(patch);
+                if (channels.value !== null) channels.value = {...channels.value, bilibili: updated};
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async bilibiliProbe() {
+            const current = source.value;
+            if (current === null || current.bilibiliProbe === undefined) return;
+            probes.value = {...probes.value, bilibili: {phase: "probing"}};
+            try {
+                const outcome = await current.bilibiliProbe();
+                probes.value = {...probes.value, bilibili: {phase: "done", outcome}};
+                await loadChannels();
+            } catch (error) {
+                probes.value = {...probes.value, bilibili: {phase: "done", outcome: {ok: false, latencyMs: 0, message: reason(error)}}};
+            }
+            await refreshWatchdog();
+        },
+        async bilibiliCollect() {
+            const current = source.value;
+            if (current === null || current.bilibiliCollect === undefined) return;
+            try {
+                const res = await current.bilibiliCollect();
+                await refreshFeed(current);
+                await loadChannels();
+                await refreshWatchdog();
+                deps.notifications.notify(res.status === "succeeded"
+                    ? {tone: "success", message: cosmosRef("toast.synced")}
+                    : {tone: "warning", message: cosmosRef("toast.syncFailed", {reason: res.reason ?? res.status})});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async bilibiliLogout() {
+            const current = source.value;
+            if (current === null || current.bilibiliLogout === undefined) return;
+            try {
+                await current.bilibiliLogout();
+                await loadChannels();
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async xSetCredentials(input) {
+            const current = source.value;
+            if (current === null || current.xSetCredentials === undefined) return;
+            try {
+                const updated = await current.xSetCredentials(input);
+                if (channels.value !== null) channels.value = {...channels.value, x: updated};
+                await refreshWatchdog();
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.saved")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async xUpdateConfig(patch) {
+            const current = source.value;
+            if (current === null || current.xUpdateConfig === undefined) return;
+            try {
+                const updated = await current.xUpdateConfig(patch);
+                if (channels.value !== null) channels.value = {...channels.value, x: updated};
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async xProbe() {
+            const current = source.value;
+            if (current === null || current.xProbe === undefined) return;
+            probes.value = {...probes.value, x: {phase: "probing"}};
+            try {
+                const outcome = await current.xProbe();
+                probes.value = {...probes.value, x: {phase: "done", outcome}};
+                await loadChannels();
+            } catch (error) {
+                probes.value = {...probes.value, x: {phase: "done", outcome: {ok: false, latencyMs: 0, message: reason(error)}}};
+            }
+            await refreshWatchdog();
+        },
+        async xCollect() {
+            const current = source.value;
+            if (current === null || current.xCollect === undefined) return;
+            try {
+                const res = await current.xCollect();
+                await refreshFeed(current);
+                await loadChannels();
+                await refreshWatchdog();
+                deps.notifications.notify(res.status === "succeeded"
+                    ? {tone: "success", message: cosmosRef("toast.synced")}
+                    : {tone: "warning", message: cosmosRef("toast.syncFailed", {reason: res.reason ?? res.status})});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        async xClearCredentials() {
+            const current = source.value;
+            if (current === null || current.xClearCredentials === undefined) return;
+            try {
+                await current.xClearCredentials();
+                await loadChannels();
+                await refreshWatchdog();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
         },
         async sync() {
             const current = source.value;

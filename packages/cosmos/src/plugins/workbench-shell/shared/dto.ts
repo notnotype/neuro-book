@@ -14,8 +14,16 @@ import type {QqConnectionView as ChannelConnection, QqGroupView as ChannelGroup}
 import type {RssSourceView as CollectorSource} from "cosmos/plugins/collectors-rss/shared/contracts";
 import type * as Digest from "cosmos/plugins/digest/shared/contracts";
 import type {WatchdogAlertView as GuardAlert, WatchdogStatusView as GuardStatus} from "cosmos/plugins/watchdog/shared/contracts";
+import {ItemMediaRefSchema, ItemPlatformMetaSchema} from "cosmos/shared/item-meta";
 
 const Nullable = <T extends ReturnType<typeof Type.String> | ReturnType<typeof Type.Number>>(schema: T) => Type.Union([schema, Type.Null()]);
+const SourceKindSchema = Type.Union([
+    Type.Literal("rss"),
+    Type.Literal("qq_group"),
+    Type.Literal("manual"),
+    Type.Literal("bilibili"),
+    Type.Literal("x"),
+]);
 
 export const DeepArticleCardSchema = Type.Object({
     kind: Type.Literal("deep_article"),
@@ -27,7 +35,13 @@ export const DeepArticleCardSchema = Type.Object({
     readMinutes: Type.Number(),
     score: Type.Number(),
     reasons: Type.Array(Type.String()),
-    /** 只有示例数据带封面；真实条目没有图，界面画水印版面。 */
+    sourceKind: Type.Optional(SourceKindSchema),
+    authorName: Type.Optional(Nullable(Type.String())),
+    authorHandle: Type.Optional(Nullable(Type.String())),
+    coverUrl: Type.Optional(Nullable(Type.String())),
+    mediaUrls: Type.Optional(Type.Array(Type.String())),
+    platformMeta: Type.Optional(Type.Union([ItemPlatformMetaSchema, Type.Null()])),
+    /** 示例数据自带的静态封面标识；真实条目经 `coverUrl`（`/api/cosmos.media/assets/...`）渲染。 */
     cover: Type.Optional(Type.Literal("rust")),
 });
 
@@ -74,9 +88,13 @@ export const DeepReadViewSchema = Type.Object({
     title: Type.String(),
     guide: Type.Object({summary: Type.String(), keyPoints: Type.Array(Type.String())}),
     paragraphs: Type.Array(Type.String()),
+    media: Type.Optional(Type.Array(ItemMediaRefSchema)),
+    platformMeta: Type.Optional(Type.Union([ItemPlatformMetaSchema, Type.Null()])),
     provenance: Type.Object({
-        kind: Type.Union([Type.Literal("rss"), Type.Literal("qq")]),
+        kind: Type.Union([Type.Literal("rss"), Type.Literal("qq"), Type.Literal("bilibili"), Type.Literal("x")]),
         sourceName: Type.String(),
+        authorName: Type.Optional(Nullable(Type.String())),
+        authorHandle: Type.Optional(Nullable(Type.String())),
         webUrl: Nullable(Type.String()),
         publishedAt: Nullable(Type.Number()),
         capturedAt: Type.Number(),

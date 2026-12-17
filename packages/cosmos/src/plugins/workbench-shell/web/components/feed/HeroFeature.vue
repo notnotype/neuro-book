@@ -8,6 +8,7 @@ import type {DeepArticleCard, InteractiveBriefCard} from "cosmos/plugins/workben
 
 import coverRust from "../../assets/cover-rust.webp";
 import {useCosmosText} from "../../text";
+import {formatCompactCount, formatVideoDuration, safeLocalMediaUrl} from "./platform-meta";
 
 const props = defineProps<{
     card: DeepArticleCard | InteractiveBriefCard;
@@ -22,38 +23,73 @@ const emit = defineEmits<{
 
 const text = useCosmosText();
 
+const badgeLabel = computed(() => {
+    const card = props.card;
+    if (card.kind !== "deep_article") return text.t(`card.${card.kind}`);
+    if (card.sourceKind === "bilibili") return text.t("card.bilibili");
+    if (card.sourceKind === "x") return text.t("card.x");
+    return text.t("card.deep_article");
+});
+
+const cover = computed(() => {
+    if (props.card.kind !== "deep_article") return null;
+    const local = safeLocalMediaUrl(props.card.coverUrl);
+    if (local !== null) return local;
+    return props.card.cover === "rust" ? coverRust : null;
+});
+
+const quotedTweet = computed(() => {
+    if (props.card.kind !== "deep_article") return null;
+    return props.card.platformMeta?.platform === "x" ? (props.card.platformMeta.quotedTweet ?? null) : null;
+});
+
 const facts = computed(() => {
     const card = props.card;
     if (card.kind === "interactive_brief") return [text.t("card.interactive_brief"), text.ago(card.createdAt, props.now)];
-    return [
-        card.sourceName,
-        ...(card.publishedAt === null ? [] : [text.ago(card.publishedAt, props.now)]),
-        text.t("card.minutes", {n: card.readMinutes}),
-        ...card.reasons,
-    ];
+    const items: string[] = [card.sourceName];
+    if (card.authorHandle) items.push(card.authorHandle);
+    else if (card.authorName) items.push(card.authorName);
+    if (card.platformMeta?.platform === "bilibili") {
+        const dur = formatVideoDuration(card.platformMeta.durationSeconds);
+        if (dur !== "") items.push(dur);
+        if (card.platformMeta.views !== null && card.platformMeta.views !== undefined) {
+            items.push(text.t("card.views", {n: formatCompactCount(card.platformMeta.views, text.locale)}));
+        }
+    } else if (card.platformMeta?.platform === "x") {
+        items.push(text.t("card.likes", {n: formatCompactCount(card.platformMeta.likes, text.locale)}));
+        items.push(text.t("card.retweets", {n: formatCompactCount(card.platformMeta.retweets, text.locale)}));
+    } else {
+        items.push(text.t("card.minutes", {n: card.readMinutes}));
+    }
+    if (card.publishedAt !== null) items.push(text.ago(card.publishedAt, props.now));
+    items.push(...card.reasons);
+    return items;
 });
-const cover = computed(() => (props.card.kind === "deep_article" && props.card.cover === "rust" ? coverRust : null));
 </script>
 
 <template>
     <article class="cosmos-card flex cursor-pointer flex-col gap-4 overflow-hidden !rounded-[var(--cosmos-radius-hero)] p-8 max-[1240px]:p-6" :data-cosmos-card="feedCardKey(props.card)" data-cosmos-hero @click="(event) => emit('open', event)">
         <div class="flex items-center gap-2 text-xs">
-            <span class="cosmos-pill cosmos-pill-clay font-semibold">{{ text.t(`card.${props.card.kind}`) }}</span>
+            <span class="cosmos-pill cosmos-pill-clay font-semibold">{{ badgeLabel }}</span>
         </div>
-        <img v-if="cover !== null" :src="cover" alt="" class="h-40 w-full rounded-[var(--radius-panel)] object-cover">
-        <!-- 没有封面图时在同一位置画版面水印，标题落点不随有没有图而变 -->
-        <div v-else class="h-40 w-full shrink-0 overflow-hidden rounded-[var(--radius-panel)]" style="background: var(--bg-subtle);" aria-hidden="true">
-            <svg class="ml-auto block h-full opacity-[0.16]" viewBox="0 0 200 160" fill="none" stroke="var(--accent-main)">
-                <path d="M20 20h160v120H20zM20 60h160M70 60v80M120 60v80M20 100h160M45 20v40" />
-                <circle cx="120" cy="100" r="28" />
-            </svg>
-        </div>
+        <img
+            v-if="cover !== null"
+            :src="cover"
+            alt=""
+            loading="lazy"
+            class="h-48 w-full rounded-[var(--radius-panel)] object-cover"
+            data-cosmos-cover
+        >
         <h2 class="cosmos-serif relative text-[29px] leading-[1.32] max-[1240px]:text-2xl">
             <button type="button" class="text-left" data-cosmos-card-title @click.stop="(event) => emit('open', event)">{{ feedCardTitle(props.card) }}</button>
         </h2>
         <p v-if="props.card.summary" class="relative text-[14.5px] leading-[1.75]" style="color: var(--text-secondary);">{{ props.card.summary }}</p>
+        <div v-if="quotedTweet !== null" class="flex flex-col gap-1 rounded-[var(--radius-panel)] p-3 text-xs" style="background: var(--bg-subtle);" data-cosmos-quoted-preview>
+            <span class="font-semibold" style="color: var(--text-main);">{{ text.t("card.quoted", {author: `${quotedTweet.authorName} ${quotedTweet.authorHandle}`}) }}</span>
+            <p class="line-clamp-2 leading-relaxed" style="color: var(--text-secondary);">{{ quotedTweet.text }}</p>
+        </div>
         <div class="relative mt-auto flex flex-wrap items-center gap-2 pt-2">
-            <span v-for="fact in facts" :key="fact" class="cosmos-pill">{{ fact }}</span>
+            <span v-for="fact in facts" :key="fact" class="cosmos-pill tabular-nums">{{ fact }}</span>
             <span class="ml-auto flex items-center gap-2">
                 <Button v-if="props.canRate" size="sm" variant="ghost" data-cosmos-mute @click.stop="emit('mute')">{{ text.t("card.less") }}</Button>
                 <Button size="sm" variant="primary" data-cosmos-open @click.stop="(event: MouseEvent) => emit('open', event)">{{ text.t("card.expand") }}</Button>

@@ -5,7 +5,9 @@
 import type {PluginDescriptor} from "@notnotype/nb-runtime/plugins";
 
 import {descriptor as agent} from "./plugins/agent/plugin";
+import {descriptor as bilibili} from "./plugins/collectors-bilibili/plugin";
 import {descriptor as rss} from "./plugins/collectors-rss/plugin";
+import {descriptor as xCollector} from "./plugins/collectors-x/plugin";
 import {descriptor as qq} from "./plugins/channels-qq/plugin";
 import {descriptor as digest} from "./plugins/digest/plugin";
 import {descriptor as onboarding} from "./plugins/onboarding/plugin";
@@ -13,6 +15,7 @@ import {descriptor as researchBot} from "./plugins/research-bot/plugin";
 import {descriptor as watchdog} from "./plugins/watchdog/plugin";
 import {descriptor as diagnostics} from "./plugins/diagnostics/plugin";
 import {descriptor as http} from "./plugins/http/plugin";
+import {descriptor as media} from "./plugins/media/plugin";
 import {descriptor as models} from "./plugins/models/plugin";
 import {descriptor as network} from "./plugins/network/plugin";
 import {descriptor as safeHtml} from "./plugins/safe-html/plugin";
@@ -31,11 +34,14 @@ export const productPlugins: ReadonlyArray<PluginDescriptor> = [
     secrets,
     settings,
     network,
+    media,
     models,
     workflows,
     agent,
     safeHtml,
     rss,
+    bilibili,
+    xCollector,
     qq,
     watchdog,
     researchBot,

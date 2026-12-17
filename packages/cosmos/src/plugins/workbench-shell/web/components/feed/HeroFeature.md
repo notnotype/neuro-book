@@ -4,7 +4,7 @@
 
 # HeroFeature
 
-头版焦点卡：得分最高的长文或简报。长文带封面图时右侧放图，没有图时画版面水印；底部是来源、时间与匹配原因。
+头版焦点卡：得分最高的长文、B 站视频、X 推文或简报。有真实封面图（来自 `cosmos.media` 本地代理或示例封面）时渲染干净的宽幅封面图；无图时克制退回纯排版版面，不画占位水印。同时呈现 B 站视频元信息与 X 推文作者/引用摘要。
 
 ## 数据
 
@@ -20,7 +20,7 @@ type Emits = {
 };
 ```
 
-根元素带 `data-cosmos-card="<卡片身份>"` 与 `data-cosmos-hero`。
+slots：无；expose：无；attrs：透传至根 `<article>`。根元素带 `data-cosmos-card="<卡片身份>"` 与 `data-cosmos-hero`；封面图带 `data-cosmos-cover`。
 
 ## 隐藏通道理由
 

@@ -79,7 +79,14 @@
         "more": "多看此类",
         "messages": "消息 {{n}}",
         "participants": "参与 {{n}}",
-        "evidence": "证据 {{n}}"
+        "evidence": "证据 {{n}}",
+        "bilibili": "B 站",
+        "x": "X 动态",
+        "views": "播放 {{n}}",
+        "likes": "赞 {{n}}",
+        "retweets": "转 {{n}}",
+        "replies": "评 {{n}}",
+        "quoted": "引用自 {{author}}"
     },
     "front": {
         "pulse": "今日脉络",
@@ -160,7 +167,11 @@
         "allGroups": "全部群",
         "filter": "按群筛选",
         "askAbout": "关于《{{title}}》：",
-        "navigated": "这份简报已离开原页面，已停止显示。"
+        "navigated": "这份简报已离开原页面，已停止显示。",
+        "aiGuide": "B 站 AI 视频导读",
+        "bvid": "视频号 {{id}}",
+        "duration": "时长 {{time}}",
+        "quotedPost": "引用推文"
     },
     "research": {
         "title": "研究 Bot",
@@ -199,7 +210,32 @@
         "token": "已配置令牌",
         "noToken": "未配置令牌",
         "close": "关闭渠道面板",
-        "failed": "渠道列表没取到：{{reason}}"
+        "failed": "渠道列表没取到：{{reason}}",
+        "bilibili": "B 站（WBI）",
+        "bilibiliLoggedIn": "已登录 · {{user}}",
+        "bilibiliLoggedOut": "未登录",
+        "bilibiliScanBtn": "生成扫码二维码",
+        "bilibiliRefreshQr": "刷新二维码",
+        "bilibiliRcmd": "首页推荐流",
+        "bilibiliDynamic": "关注动态流",
+        "bilibiliAiSummary": "拉取官方 AI 视频导读",
+        "bilibiliCollect": "立即采集",
+        "bilibiliLogout": "退出登录",
+        "bilibiliQrAlt": "B 站扫码登录二维码",
+        "x": "X (Twitter)",
+        "xConfigured": "已配置 · {{user}}",
+        "xConfiguredAnon": "已配置凭据",
+        "xUnconfigured": "未配置",
+        "xAuthToken": "auth_token",
+        "xCt0": "ct0",
+        "xProxy": "可选代理地址（如 http://127.0.0.1:7890）",
+        "xSaveCreds": "加密保存凭据",
+        "xClearCreds": "清除凭据",
+        "xForYou": "For You 推荐流",
+        "xFollowing": "Following 关注流",
+        "xCollect": "立即采集",
+        "xPaused": "已暂停：{{reason}}",
+        "items": "条目 {{n}}"
     },
     "onboarding": {
         "title": "定制你的晨间编辑部",

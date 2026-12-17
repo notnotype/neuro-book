@@ -1,10 +1,10 @@
 /**
- * Cosmos 业务库幂等 Schema 迁移：10 张核心业务表（v1）+ Phase 3 的 3 张表（v2）+ 1 张 `items_fts` FTS5 虚表。
+ * Cosmos 业务库幂等 Schema 迁移：10 张核心业务表（v1）+ Phase 3 的 3 张表（v2）+ 媒体缓存表与多平台扩展（v3）+ 1 张 `items_fts` FTS5 虚表。
  */
 
 import type {Database} from "bun:sqlite";
 
-export const COSMOS_SCHEMA_VERSION = 2;
+export const COSMOS_SCHEMA_VERSION = 3;
 
 export const COSMOS_BUSINESS_TABLES = [
     "sources",
@@ -21,6 +21,8 @@ export const COSMOS_BUSINESS_TABLES = [
     "watchdog_rules",
     "watchdog_alerts",
     "feed_feedback",
+    // v3：受控媒体缓存与多平台采集扩展
+    "media_assets",
 ] as const;
 
 export const COSMOS_FTS_TABLE = "items_fts";
@@ -34,7 +36,7 @@ const MIGRATION_V1_STATEMENTS: readonly string[] = [
     `CREATE TABLE IF NOT EXISTS sources (
         id                   TEXT PRIMARY KEY,
         name                 TEXT NOT NULL,
-        kind                 TEXT NOT NULL CHECK (kind IN ('rss', 'qq_group', 'manual')),
+        kind                 TEXT NOT NULL CHECK (kind IN ('rss', 'qq_group', 'manual', 'bilibili', 'x')),
         enabled              INTEGER NOT NULL DEFAULT 1,
         config_json          TEXT NOT NULL DEFAULT '{}',
         secret_ref           TEXT,
@@ -100,7 +102,7 @@ const MIGRATION_V1_STATEMENTS: readonly string[] = [
         story_id            TEXT REFERENCES stories(id) ON DELETE SET NULL,
         external_key        TEXT NOT NULL,
         content_fingerprint TEXT NOT NULL,
-        source_kind         TEXT NOT NULL CHECK (source_kind IN ('rss', 'qq_group', 'manual')),
+        source_kind         TEXT NOT NULL CHECK (source_kind IN ('rss', 'qq_group', 'manual', 'bilibili', 'x')),
         content_kind        TEXT NOT NULL DEFAULT 'article',
         title               TEXT NOT NULL,
         summary             TEXT,
@@ -110,6 +112,7 @@ const MIGRATION_V1_STATEMENTS: readonly string[] = [
         author_name         TEXT,
         author_handle       TEXT,
         media_json          TEXT,
+        platform_meta_json  TEXT,
         signal_score        REAL NOT NULL DEFAULT 0,
         signal_flags_json   TEXT NOT NULL DEFAULT '[]',
         published_at        INTEGER,
@@ -266,6 +269,139 @@ const MIGRATION_V2_STATEMENTS: readonly string[] = [
     `CREATE INDEX IF NOT EXISTS idx_feed_feedback_source ON feed_feedback(source_id, created_at DESC)`,
 ];
 
+/**
+ * v3：受控媒体缓存表（`media_assets`），并放宽 `sources.kind` 与 `items.source_kind` 约束以容纳 B 站与 X，
+ * 同时为 `items` 增补 `platform_meta_json` 保存平台结构化元信息。
+ */
+const MIGRATION_V3_MEDIA_STATEMENTS: readonly string[] = [
+    `CREATE TABLE IF NOT EXISTS media_assets (
+        id               TEXT PRIMARY KEY,
+        source_url       TEXT NOT NULL UNIQUE,
+        sha256           TEXT NOT NULL,
+        mime_type        TEXT NOT NULL,
+        byte_size        INTEGER NOT NULL,
+        file_name        TEXT NOT NULL,
+        referer          TEXT,
+        created_at       INTEGER NOT NULL,
+        last_accessed_at INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_media_assets_sha256 ON media_assets(sha256)`,
+];
+
+function tableSql(db: Database, table: string): string | null {
+    const row = db.query<{sql: string | null}, [string]>(
+        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?",
+    ).get(table);
+    return row?.sql ?? null;
+}
+
+function tableHasColumn(db: Database, table: string, column: string): boolean {
+    const rows = db.query<{name: string}, []>(`PRAGMA table_info(${table})`).all();
+    return rows.some((row) => row.name === column);
+}
+
+/**
+ * 已有 v1/v2 库升级到 v3 时重建 `sources` 与 `items`：
+ * 按 SQLite 官方 12 步表重建要求在事务外关闭外键检查、事务内建新表拷数据再替换、事务外重开外键并做完整性核验。
+ * 使用新建 `*_v3` -> 删旧表 -> 重命名新表，避免 SQLite 改写其它引用表里的外键目标名。
+ */
+function upgradeLegacyTablesToV3(db: Database): void {
+    const sourcesSql = tableSql(db, "sources");
+    const itemsSql = tableSql(db, "items");
+    const needSourcesRebuild = sourcesSql !== null && (!sourcesSql.includes("'bilibili'") || !sourcesSql.includes("'x'"));
+    const needItemsRebuild = itemsSql !== null && (!itemsSql.includes("'bilibili'") || !itemsSql.includes("'x'") || !tableHasColumn(db, "items", "platform_meta_json"));
+    if (!needSourcesRebuild && !needItemsRebuild) return;
+
+    const fkBefore = db.query<{foreign_keys: number}, []>("PRAGMA foreign_keys").get()?.foreign_keys ?? 1;
+    db.exec("PRAGMA foreign_keys = OFF");
+    try {
+        db.transaction(() => {
+            if (needSourcesRebuild) {
+                db.exec(`CREATE TABLE sources_v3 (
+                    id                   TEXT PRIMARY KEY,
+                    name                 TEXT NOT NULL,
+                    kind                 TEXT NOT NULL CHECK (kind IN ('rss', 'qq_group', 'manual', 'bilibili', 'x')),
+                    enabled              INTEGER NOT NULL DEFAULT 1,
+                    config_json          TEXT NOT NULL DEFAULT '{}',
+                    secret_ref           TEXT,
+                    schedule_interval_ms INTEGER,
+                    cursor               TEXT,
+                    last_run_at          INTEGER,
+                    last_error           TEXT,
+                    revision             INTEGER NOT NULL DEFAULT 1,
+                    deleted_at           INTEGER,
+                    created_at           INTEGER NOT NULL,
+                    updated_at           INTEGER NOT NULL
+                )`);
+                db.exec(`INSERT INTO sources_v3 (
+                    id, name, kind, enabled, config_json, secret_ref, schedule_interval_ms,
+                    cursor, last_run_at, last_error, revision, deleted_at, created_at, updated_at
+                ) SELECT
+                    id, name, kind, enabled, config_json, secret_ref, schedule_interval_ms,
+                    cursor, last_run_at, last_error, revision, deleted_at, created_at, updated_at
+                FROM sources`);
+                db.exec("DROP TABLE sources");
+                db.exec("ALTER TABLE sources_v3 RENAME TO sources");
+                db.exec("CREATE INDEX IF NOT EXISTS idx_sources_active ON sources(deleted_at, enabled, kind)");
+            }
+
+            if (needItemsRebuild) {
+                const hasPlatformMeta = tableHasColumn(db, "items", "platform_meta_json");
+                db.exec(`CREATE TABLE items_v3 (
+                    id                  TEXT PRIMARY KEY,
+                    source_id           TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+                    story_id            TEXT REFERENCES stories(id) ON DELETE SET NULL,
+                    external_key        TEXT NOT NULL,
+                    content_fingerprint TEXT NOT NULL,
+                    source_kind         TEXT NOT NULL CHECK (source_kind IN ('rss', 'qq_group', 'manual', 'bilibili', 'x')),
+                    content_kind        TEXT NOT NULL DEFAULT 'article',
+                    title               TEXT NOT NULL,
+                    summary             TEXT,
+                    content_text        TEXT NOT NULL,
+                    content_blocks_json TEXT,
+                    web_url             TEXT,
+                    author_name         TEXT,
+                    author_handle       TEXT,
+                    media_json          TEXT,
+                    platform_meta_json  TEXT,
+                    signal_score        REAL NOT NULL DEFAULT 0,
+                    signal_flags_json   TEXT NOT NULL DEFAULT '[]',
+                    published_at        INTEGER,
+                    captured_at         INTEGER NOT NULL,
+                    updated_at          INTEGER NOT NULL,
+                    UNIQUE (source_id, external_key)
+                )`);
+                db.exec(`INSERT INTO items_v3 (
+                    id, source_id, story_id, external_key, content_fingerprint,
+                    source_kind, content_kind, title, summary, content_text,
+                    content_blocks_json, web_url, author_name, author_handle, media_json,
+                    platform_meta_json, signal_score, signal_flags_json, published_at, captured_at, updated_at
+                ) SELECT
+                    id, source_id, story_id, external_key, content_fingerprint,
+                    source_kind, content_kind, title, summary, content_text,
+                    content_blocks_json, web_url, author_name, author_handle, media_json,
+                    ${hasPlatformMeta ? "platform_meta_json" : "NULL"}, signal_score, signal_flags_json, published_at, captured_at, updated_at
+                FROM items`);
+                db.exec("DROP TABLE items");
+                db.exec("ALTER TABLE items_v3 RENAME TO items");
+                db.exec("CREATE INDEX IF NOT EXISTS idx_items_feed ON items(published_at DESC, captured_at DESC)");
+                db.exec("CREATE INDEX IF NOT EXISTS idx_items_story ON items(story_id, published_at DESC)");
+                db.exec("CREATE INDEX IF NOT EXISTS idx_items_source_time ON items(source_id, captured_at DESC)");
+                db.exec(`CREATE TRIGGER IF NOT EXISTS items_fts_after_delete AFTER DELETE ON items BEGIN
+                    DELETE FROM items_fts WHERE item_id = old.id;
+                END`);
+            }
+        })();
+    } finally {
+        db.exec(`PRAGMA foreign_keys = ${fkBefore ? "ON" : "OFF"}`);
+    }
+
+    const fkViolations = db.query<Record<string, unknown>, []>("PRAGMA foreign_key_check").all();
+    if (fkViolations.length > 0) {
+        throw new Error(`Cosmos v3 schema migration failed foreign key integrity check (${String(fkViolations.length)} violations).`);
+    }
+}
+
 export function applyCosmosMigrations(db: Database, nowMs: number = Date.now()): void {
     db.transaction(() => {
         for (const sql of MIGRATION_V1_STATEMENTS) {
@@ -273,6 +409,15 @@ export function applyCosmosMigrations(db: Database, nowMs: number = Date.now()):
         }
         db.query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(1, nowMs);
         for (const sql of MIGRATION_V2_STATEMENTS) {
+            db.exec(sql);
+        }
+        db.query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(2, nowMs);
+    })();
+
+    upgradeLegacyTablesToV3(db);
+
+    db.transaction(() => {
+        for (const sql of MIGRATION_V3_MEDIA_STATEMENTS) {
             db.exec(sql);
         }
         db.query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(

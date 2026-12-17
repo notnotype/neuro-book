@@ -26,7 +26,7 @@ export class RouteMissingError extends CosmosApiError {
     }
 }
 
-type Method = "GET" | "POST" | "PUT" | "DELETE";
+type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type ApiRequest = <T>(method: Method, path: string, body?: unknown, options?: {readonly keepalive?: boolean}) => Promise<T>;
 

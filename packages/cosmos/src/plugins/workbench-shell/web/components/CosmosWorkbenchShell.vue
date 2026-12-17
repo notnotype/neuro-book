@@ -183,16 +183,27 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
             />
         </SidePanel>
 
-        <SidePanel :open="props.workbench.panel.value === 'channels'" :label="text.t('channels.title')" width="400px" floating content-class="cosmos-solid" @update:open="closePanel">
+        <SidePanel :open="props.workbench.panel.value === 'channels'" :label="text.t('channels.title')" width="420px" floating content-class="cosmos-solid" @update:open="closePanel">
             <ChannelsPanel
                 :snapshot="props.workbench.channels.value"
                 :failure="props.workbench.channelsFailure.value"
-                @retry="props.workbench.loadChannels()"
                 :probes="props.workbench.probes.value"
                 :syncing="props.workbench.syncing.value"
                 :now="now"
+                :request-bilibili-qr="() => props.workbench.bilibiliQrCode()"
+                :poll-bilibili-qr="(key) => props.workbench.bilibiliPollQr(key)"
+                @retry="props.workbench.loadChannels()"
                 @probe="props.workbench.probeChannels()"
                 @sync="props.workbench.sync()"
+                @bilibili-config="(patch) => void props.workbench.bilibiliUpdateConfig(patch)"
+                @bilibili-probe="void props.workbench.bilibiliProbe()"
+                @bilibili-collect="void props.workbench.bilibiliCollect()"
+                @bilibili-logout="void props.workbench.bilibiliLogout()"
+                @x-save-credentials="(input) => void props.workbench.xSetCredentials(input)"
+                @x-config="(patch) => void props.workbench.xUpdateConfig(patch)"
+                @x-probe="void props.workbench.xProbe()"
+                @x-collect="void props.workbench.xCollect()"
+                @x-clear="void props.workbench.xClearCredentials()"
                 @close="props.workbench.closePanel()"
             />
         </SidePanel>

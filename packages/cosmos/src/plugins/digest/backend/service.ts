@@ -13,6 +13,8 @@ import type {CosmosQqService} from "cosmos/plugins/channels-qq/shared/contracts"
 import type {CosmosSafeHtmlService} from "cosmos/plugins/safe-html/shared/contracts";
 import type {CosmosStorageService} from "cosmos/plugins/storage/shared/contracts";
 import {newId} from "cosmos/shared/ids";
+import {parsePlatformMeta, parseStoredMediaRefs} from "cosmos/shared/item-meta";
+import type {CosmosSourceKind} from "cosmos/shared/item-meta";
 import {parseProfile, PROFILE_PATH} from "cosmos/shared/profile-doc";
 import type {CosmosProfile} from "cosmos/shared/profile-doc";
 import {extractTerms} from "cosmos/shared/terms";
@@ -83,7 +85,10 @@ interface ItemRow {
     captured_at: number;
     signal_score: number;
     source_name: string;
+    author_name: string | null;
     author_handle: string | null;
+    media_json: string | null;
+    platform_meta_json: string | null;
     signal_flags_json: string;
 }
 
@@ -140,19 +145,19 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
 
     const candidateRows = db.query<ItemRow, [number, number]>(
         `SELECT i.id, i.source_id, i.title, i.summary, i.content_text, i.web_url, i.source_kind, i.published_at, i.captured_at,
-                i.signal_score, s.name AS source_name, i.author_handle, i.signal_flags_json
+                i.signal_score, s.name AS source_name, i.author_name, i.author_handle, i.media_json, i.platform_meta_json, i.signal_flags_json
          FROM items i JOIN sources s ON s.id = i.source_id
-         WHERE i.source_kind = 'rss' AND s.deleted_at IS NULL AND COALESCE(i.published_at, i.captured_at) >= ?
+         WHERE i.source_kind IN ('rss', 'bilibili', 'x') AND s.deleted_at IS NULL AND COALESCE(i.published_at, i.captured_at) >= ?
          ORDER BY COALESCE(i.published_at, i.captured_at) DESC LIMIT ?`,
     );
     const itemById = db.query<ItemRow, [string]>(
         `SELECT i.id, i.source_id, i.title, i.summary, i.content_text, i.web_url, i.source_kind, i.published_at, i.captured_at,
-                i.signal_score, s.name AS source_name, i.author_handle, i.signal_flags_json
+                i.signal_score, s.name AS source_name, i.author_name, i.author_handle, i.media_json, i.platform_meta_json, i.signal_flags_json
          FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
     );
     const qqRowsSince = db.query<ItemRow, [number]>(
         `SELECT i.id, i.source_id, i.title, i.summary, i.content_text, i.web_url, i.source_kind, i.published_at, i.captured_at,
-                i.signal_score, s.name AS source_name, i.author_handle, i.signal_flags_json
+                i.signal_score, s.name AS source_name, i.author_name, i.author_handle, i.media_json, i.platform_meta_json, i.signal_flags_json
          FROM items i JOIN sources s ON s.id = i.source_id
          WHERE i.source_kind = 'qq_group' AND s.deleted_at IS NULL AND COALESCE(i.published_at, i.captured_at) >= ?
          ORDER BY i.source_id, COALESCE(i.published_at, i.captured_at) ASC`,
@@ -266,6 +271,11 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
             }
             score += Math.min(5, row.signal_score * 5);
             if (reasons.length === 0) reasons.push("最近更新");
+            const media = parseStoredMediaRefs(row.media_json);
+            const platformMeta = parsePlatformMeta(row.platform_meta_json);
+            const sourceKind = (row.source_kind === "bilibili" || row.source_kind === "x" || row.source_kind === "qq_group" || row.source_kind === "manual"
+                ? row.source_kind
+                : "rss") as CosmosSourceKind;
             cards.push({
                 kind: "deep_article",
                 itemId: row.id,
@@ -276,6 +286,11 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
                 readMinutes: Math.max(1, Math.round(row.content_text.length / 500)),
                 score: Math.round(score * 100) / 100,
                 reasons,
+                sourceKind,
+                ...(row.author_name !== null ? {authorName: row.author_name} : {}),
+                ...(row.author_handle !== null ? {authorHandle: row.author_handle} : {}),
+                ...(media.length > 0 ? {coverUrl: media[0]!.url, mediaUrls: media.map((entry) => entry.url)} : {}),
+                ...(platformMeta !== null ? {platformMeta} : {}),
             });
         }
         return cards.sort((a, b) => b.score - a.score);
@@ -436,19 +451,52 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         const text = qq.redact(row.content_text);
         const paragraphs = text.split(/\r?\n\s*\r?\n/u).map((part) => part.trim()).filter((part) => part !== "");
         const body = paragraphs.length > 0 ? paragraphs : [text.trim()].filter((part) => part !== "");
+        const media = parseStoredMediaRefs(row.media_json);
+        const platformMeta = parsePlatformMeta(row.platform_meta_json);
+
+        let guideSummary = row.summary !== null && row.summary.trim() !== "" ? squash(row.summary) : firstSentence(body[0] ?? row.title, 140);
         const keyPoints: string[] = [];
-        for (const paragraph of body.slice(0, 6)) {
-            if (paragraph.length < 20) continue;
-            const point = firstSentence(paragraph, 100);
-            if (!keyPoints.includes(point)) keyPoints.push(point);
-            if (keyPoints.length >= 3) break;
+        if (platformMeta?.platform === "bilibili" && platformMeta.aiSummary !== null && platformMeta.aiSummary !== undefined) {
+            guideSummary = platformMeta.aiSummary.summary;
+            for (const section of platformMeta.aiSummary.outline) {
+                for (const point of section.points) {
+                    if (!keyPoints.includes(point)) keyPoints.push(point);
+                    if (keyPoints.length >= 6) break;
+                }
+                if (keyPoints.length >= 6) break;
+            }
         }
+        if (keyPoints.length === 0) {
+            for (const paragraph of body.slice(0, 6)) {
+                if (paragraph.length < 20) continue;
+                const point = firstSentence(paragraph, 100);
+                if (!keyPoints.includes(point)) keyPoints.push(point);
+                if (keyPoints.length >= 3) break;
+            }
+        }
+        const provenanceKind = row.source_kind === "qq_group"
+            ? "qq"
+            : row.source_kind === "bilibili"
+                ? "bilibili"
+                : row.source_kind === "x"
+                    ? "x"
+                    : "rss";
         return {
             itemId: row.id,
             title: row.title,
-            guide: {summary: row.summary !== null && row.summary.trim() !== "" ? squash(row.summary) : firstSentence(body[0] ?? row.title, 140), keyPoints},
+            guide: {summary: guideSummary, keyPoints},
             paragraphs: body,
-            provenance: {kind: row.source_kind === "qq_group" ? "qq" : "rss", sourceName: row.source_name, webUrl: row.web_url, publishedAt: row.published_at, capturedAt: row.captured_at},
+            ...(media.length > 0 ? {media} : {}),
+            ...(platformMeta !== null ? {platformMeta} : {}),
+            provenance: {
+                kind: provenanceKind,
+                sourceName: row.source_name,
+                ...(row.author_name !== null ? {authorName: row.author_name} : {}),
+                ...(row.author_handle !== null ? {authorHandle: row.author_handle} : {}),
+                webUrl: row.web_url,
+                publishedAt: row.published_at,
+                capturedAt: row.captured_at,
+            },
         };
     };
 

@@ -12,13 +12,17 @@
 
 import {createHash} from "node:crypto";
 
+import type {CosmosMediaService} from "cosmos/plugins/media/shared/contracts";
 import type {CosmosNetworkService} from "cosmos/plugins/network/shared/contracts";
 import type {CosmosSafeHtmlService} from "cosmos/plugins/safe-html/shared/contracts";
 import type {CosmosSecretsService} from "cosmos/plugins/secrets/shared/contracts";
 import type {CosmosSettingsService} from "cosmos/plugins/settings/shared/contracts";
 import {computeContentFingerprint, deriveExternalKey} from "cosmos/plugins/storage/backend/keys";
 import type {CosmosStorageService} from "cosmos/plugins/storage/shared/contracts";
+import {defaultHostClassifier, isReservedNonRoutableDomain} from "cosmos/shared/host-guard";
 import {newId} from "cosmos/shared/ids";
+import {parsePlatformMeta, parseStoredMediaRefs} from "cosmos/shared/item-meta";
+import type {ItemMediaRef} from "cosmos/shared/item-meta";
 
 import {
     DEFAULT_INTERVAL_MINUTES,
@@ -35,8 +39,14 @@ import type {
 import {fetchFeed} from "./fetch-feed";
 import type {FetchFeedOutcome} from "./fetch-feed";
 import {FeedParseError, parseFeed} from "./feed-parser";
-import type {HostClassifier} from "./host-guard";
 import type {ParsedFeedItem} from "./feed-parser";
+import {
+    blocksToParagraphText,
+    extractInlineImageUrls,
+    fetchWebArticle,
+    needsFulltextEnrichment,
+} from "./fulltext";
+import type {HostClassifier} from "./host-guard";
 
 export interface RssCollectorDeps {
     readonly storage: CosmosStorageService;
@@ -44,6 +54,7 @@ export interface RssCollectorDeps {
     readonly network: CosmosNetworkService;
     readonly safeHtml: CosmosSafeHtmlService;
     readonly settings: CosmosSettingsService;
+    readonly media?: CosmosMediaService;
     readonly clock: {now(): number};
     readonly report: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
     /** 同一源两次手动抓取的最短间隔（毫秒），防止界面连点打爆对方站点。 */
@@ -82,6 +93,9 @@ const EMPTY_STATE: HttpState = {etag: null, lastModified: null, failures: 0, nex
 const BACKOFF_BASE_MS = 60_000;
 const BACKOFF_CAP_MS = 6 * 3_600_000;
 const HTML_HINT = /<\/?[a-z][^>]*>|<!--/iu;
+const MAX_ENRICH_PER_RUN = 10;
+const MAX_MEDIA_PER_ITEM = 4;
+const ENRICH_CONCURRENCY = 3;
 
 export function backoffDelayMs(failures: number): number {
     return Math.min(BACKOFF_CAP_MS, BACKOFF_BASE_MS * 2 ** Math.max(0, failures - 1));
@@ -207,7 +221,287 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
         if (raw === null) return {text: "", blocksJson: null};
         if (!HTML_HINT.test(raw)) return {text: raw.trim(), blocksJson: null};
         const draft = safeHtml.normalizeUntrustedHtml(raw, baseUrl ?? undefined);
-        return {text: draft.contentText.trim(), blocksJson: JSON.stringify(draft.blocks)};
+        const paragraphed = blocksToParagraphText(draft.blocks);
+        return {text: (paragraphed !== "" ? paragraphed : draft.contentText).trim(), blocksJson: JSON.stringify(draft.blocks)};
+    };
+
+    const resolveAllowInternalOrigin = async (feedUrl: string): Promise<string | null> => {
+        try {
+            const parsed = new URL(feedUrl);
+            const classify = deps.isInternalHost ?? defaultHostClassifier;
+            return (await classify(parsed.hostname)) ? parsed.origin : null;
+        } catch {
+            return null;
+        }
+    };
+
+    const cacheItemImages = async (
+        candidateUrls: readonly string[],
+        referer: string | null,
+        allowInternalOrigin: string | null,
+    ): Promise<ItemMediaRef[]> => {
+        if (deps.media === undefined || candidateUrls.length === 0) return [];
+        const cached: ItemMediaRef[] = [];
+        const seen = new Set<string>();
+        for (const raw of candidateUrls) {
+            if (cached.length >= MAX_MEDIA_PER_ITEM) break;
+            if (seen.has(raw)) continue;
+            seen.add(raw);
+            const res = await deps.media.ingestImage({
+                url: raw,
+                referer,
+                kind: cached.length === 0 ? "cover" : "image",
+                allowInternalOrigin,
+                timeoutMs: Math.min(requestTimeoutMs(), 10_000),
+            });
+            if (res.ok) cached.push(res.media);
+        }
+        return cached;
+    };
+
+    interface PreparedFeedItem {
+        readonly item: ParsedFeedItem;
+        readonly link: string | null;
+        readonly title: string;
+        readonly summaryPlain: string | null;
+        readonly contentText: string;
+        readonly contentBlocksJson: string | null;
+        readonly externalKey: string;
+        readonly media: readonly ItemMediaRef[];
+        readonly fulltextExtracted: boolean;
+        readonly fulltextAttemptedAt: number | null;
+    }
+
+    const prepareItems = async (source: SourceRow, parsedItems: readonly ParsedFeedItem[], feedUrl: string): Promise<PreparedFeedItem[]> => {
+        const allowInternalOrigin = await resolveAllowInternalOrigin(feedUrl);
+        const selectExistingMeta = db.query<{
+            id: string;
+            content_text: string;
+            media_json: string | null;
+            platform_meta_json: string | null;
+        }, [string, string]>(
+            "SELECT id, content_text, media_json, platform_meta_json FROM items WHERE source_id = ? AND external_key = ?",
+        );
+
+        const prelim = parsedItems.map((item) => {
+            const link = resolveItemLink(item.link, feedUrl);
+            const contentRaw = item.content ?? item.summary;
+            const normalized = normalizeContent(contentRaw, link ?? feedUrl);
+            const summaryPlain = item.summary === null ? null : normalizeContent(item.summary, link ?? feedUrl).text;
+            const title = item.title.trim() !== ""
+                ? plainTitle(normalizeContent(item.title, null).text)
+                : plainTitle(normalized.text || link || "(untitled)");
+            const externalKey = deriveExternalKey({
+                externalId: item.externalId,
+                webUrl: link,
+                title,
+                contentText: normalized.text,
+                publishedAt: item.publishedAt,
+            });
+            const inlineImages = extractInlineImageUrls(contentRaw, link ?? feedUrl);
+            const feedImages = (item.imageUrls ?? [])
+                .map((raw) => resolveItemLink(raw, link ?? feedUrl))
+                .filter((href): href is string => href !== null);
+            return {
+                item,
+                link,
+                title,
+                summaryPlain,
+                normalized,
+                externalKey,
+                feedImages: [...new Set([...feedImages, ...inlineImages])],
+            };
+        });
+
+        let enrichBudget = MAX_ENRICH_PER_RUN;
+        const prepared: PreparedFeedItem[] = new Array(prelim.length);
+        let cursor = 0;
+
+        const worker = async (): Promise<void> => {
+            for (;;) {
+                const index = cursor++;
+                if (index >= prelim.length) return;
+                const entry = prelim[index]!;
+                const existing = selectExistingMeta.get(source.id, entry.externalKey);
+                const existingMedia = parseStoredMediaRefs(existing?.media_json);
+                const existingMeta = parsePlatformMeta(existing?.platform_meta_json);
+                const existingRssMeta = existingMeta?.platform === "rss" ? existingMeta : null;
+
+                let contentText = entry.normalized.text;
+                let contentBlocksJson = entry.normalized.blocksJson;
+                let fulltextExtracted = existingRssMeta?.fulltextExtracted ?? false;
+                let fulltextAttemptedAt = existingRssMeta?.fulltextAttemptedAt ?? null;
+                const candidateImages = [...entry.feedImages];
+
+                // 若已有条目此前已拉取过全文且比当前 RSS 摘要更长，保留已提取的完整正文。
+                if (existing !== null && existing.content_text.length > contentText.length && fulltextExtracted) {
+                    contentText = existing.content_text;
+                }
+
+                const wantFulltext = needsFulltextEnrichment(contentText) && fulltextAttemptedAt === null;
+                const wantCover = existingMedia.length === 0 && candidateImages.length === 0 && fulltextAttemptedAt === null;
+                const canFetchLink = entry.link !== null && (() => {
+                    try {
+                        return !isReservedNonRoutableDomain(new URL(entry.link).hostname);
+                    } catch {
+                        return false;
+                    }
+                })();
+
+                if ((wantFulltext || wantCover) && canFetchLink && enrichBudget > 0) {
+                    enrichBudget -= 1;
+                    fulltextAttemptedAt = clock.now();
+                    try {
+                        const fetched = await fetchWebArticle({
+                            fetch: deps.network.fetchFor(),
+                            url: entry.link!,
+                            timeoutMs: Math.min(requestTimeoutMs(), 8_000),
+                            ...(deps.isInternalHost === undefined ? {} : {isInternalHost: deps.isInternalHost}),
+                            allowInternalOrigin,
+                        });
+                        if (fetched.ok) {
+                            if (fetched.article.contentText.length > contentText.length && fetched.article.contentText.length >= 80) {
+                                contentText = fetched.article.contentText;
+                                contentBlocksJson = null;
+                                fulltextExtracted = true;
+                            }
+                            for (const imgUrl of fetched.article.imageUrls) {
+                                if (!candidateImages.includes(imgUrl)) candidateImages.push(imgUrl);
+                            }
+                        }
+                    } catch {
+                        // 原文抓取失败时静默回退到 RSS 摘要，绝不拖垮采集任务。
+                    }
+                }
+
+                let media: ItemMediaRef[] = existingMedia;
+                if (media.length === 0 && candidateImages.length > 0) {
+                    media = await cacheItemImages(candidateImages, entry.link ?? feedUrl, allowInternalOrigin);
+                }
+
+                prepared[index] = {
+                    item: entry.item,
+                    link: entry.link,
+                    title: entry.title,
+                    summaryPlain: entry.summaryPlain,
+                    contentText,
+                    contentBlocksJson,
+                    externalKey: entry.externalKey,
+                    media,
+                    fulltextExtracted,
+                    fulltextAttemptedAt,
+                };
+            }
+        };
+
+        await Promise.all(Array.from({length: Math.min(ENRICH_CONCURRENCY, Math.max(1, prelim.length))}, () => worker()));
+        return prepared;
+    };
+
+    /** 当订阅源返回 304 但库内仍有未补全正文/封面的旧短条目时，限速补拉一波（例如升级后首次手动采集）。 */
+    const backfillShortItems = async (source: SourceRow, feedUrl: string): Promise<number> => {
+        const rows = db.query<{
+            id: string;
+            story_id: string | null;
+            external_key: string;
+            title: string;
+            summary: string | null;
+            content_text: string;
+            web_url: string | null;
+            author_name: string | null;
+            media_json: string | null;
+            platform_meta_json: string | null;
+            signal_flags_json: string;
+            published_at: number | null;
+            captured_at: number;
+        }, [string, number]>(
+            `SELECT id, story_id, external_key, title, summary, content_text, web_url, author_name,
+                    media_json, platform_meta_json, signal_flags_json, published_at, captured_at
+             FROM items
+             WHERE source_id = ? AND web_url IS NOT NULL
+             ORDER BY COALESCE(published_at, captured_at) DESC LIMIT ?`,
+        ).all(source.id, MAX_ENRICH_PER_RUN * 2);
+
+        const candidates = rows.filter((row) => {
+            if (row.web_url === null) return false;
+            try {
+                if (isReservedNonRoutableDomain(new URL(row.web_url).hostname)) return false;
+            } catch {
+                return false;
+            }
+            const meta = parsePlatformMeta(row.platform_meta_json);
+            if (meta?.platform === "rss" && meta.fulltextAttemptedAt !== null && meta.fulltextAttemptedAt !== undefined) return false;
+            return needsFulltextEnrichment(row.content_text) || parseStoredMediaRefs(row.media_json).length === 0;
+        }).slice(0, MAX_ENRICH_PER_RUN);
+
+        if (candidates.length === 0) return 0;
+        const allowInternalOrigin = await resolveAllowInternalOrigin(feedUrl);
+        let updated = 0;
+
+        for (const row of candidates) {
+            let nextText = row.content_text;
+            let fulltextExtracted = false;
+            const images: string[] = [];
+            const attemptedAt = clock.now();
+            try {
+                const fetched = await fetchWebArticle({
+                    fetch: deps.network.fetchFor(),
+                    url: row.web_url!,
+                    timeoutMs: Math.min(requestTimeoutMs(), 8_000),
+                    ...(deps.isInternalHost === undefined ? {} : {isInternalHost: deps.isInternalHost}),
+                    allowInternalOrigin,
+                });
+                if (fetched.ok) {
+                    if (fetched.article.contentText.length > nextText.length && fetched.article.contentText.length >= 80) {
+                        nextText = fetched.article.contentText;
+                        fulltextExtracted = true;
+                    }
+                    images.push(...fetched.article.imageUrls);
+                }
+            } catch {
+                // 单篇失败忽略，继续下一篇
+            }
+            const existingMedia = parseStoredMediaRefs(row.media_json);
+            const media = existingMedia.length > 0
+                ? existingMedia
+                : await cacheItemImages(images, row.web_url, allowInternalOrigin);
+
+            const currentSource = selectSource.get(source.id);
+            if (currentSource === null || currentSource.revision !== source.revision) return updated;
+
+            const fingerprint = computeContentFingerprint({
+                title: row.title,
+                summary: row.summary,
+                contentText: nextText,
+                webUrl: row.web_url,
+                contentKind: "article",
+                authorName: row.author_name,
+            });
+            const now = clock.now();
+            storage.upsertItemWithFts({
+                id: row.id,
+                sourceId: source.id,
+                storyId: row.story_id,
+                externalKey: row.external_key,
+                contentFingerprint: fingerprint,
+                sourceKind: "rss",
+                contentKind: "article",
+                title: row.title,
+                summary: row.summary ?? (nextText.slice(0, 300) || null),
+                contentText: nextText,
+                contentBlocksJson: null,
+                webUrl: row.web_url,
+                authorName: row.author_name,
+                mediaJson: media.length > 0 ? JSON.stringify(media) : row.media_json,
+                platformMetaJson: JSON.stringify({platform: "rss", fulltextExtracted, fulltextAttemptedAt: attemptedAt}),
+                signalFlagsJson: row.signal_flags_json,
+                publishedAt: row.published_at,
+                capturedAt: row.captured_at,
+                updatedAt: now,
+            });
+            if (fulltextExtracted || (existingMedia.length === 0 && media.length > 0)) updated += 1;
+        }
+        return updated;
     };
 
     const probe: CosmosRssService["probe"] = async (input) => {
@@ -258,7 +552,7 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
 
     interface IngestCounts {created: number; updated: number; duplicates: number}
 
-    const ingest = (source: SourceRow, parsedItems: readonly ParsedFeedItem[], feedUrl: string): IngestCounts => {
+    const ingest = (source: SourceRow, preparedItems: readonly PreparedFeedItem[]): IngestCounts => {
         const counts: IngestCounts = {created: 0, updated: 0, duplicates: 0};
         const selectExisting = db.query<{id: string; story_id: string | null}, [string, string]>(
             "SELECT id, story_id FROM items WHERE source_id = ? AND external_key = ?",
@@ -278,28 +572,22 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
         );
         const now = clock.now();
 
-        for (const item of parsedItems) {
-            const link = resolveItemLink(item.link, feedUrl);
-            const contentRaw = item.content ?? item.summary;
-            const normalized = normalizeContent(contentRaw, link ?? feedUrl);
-            const summaryPlain = item.summary === null ? null : normalizeContent(item.summary, link ?? feedUrl).text;
-            const title = item.title.trim() !== "" ? plainTitle(normalizeContent(item.title, null).text) : plainTitle(normalized.text || link || "(untitled)");
-            const externalKey = deriveExternalKey({
-                externalId: item.externalId,
-                webUrl: link,
-                title,
-                contentText: normalized.text,
-                publishedAt: item.publishedAt,
-            });
+        for (const prepared of preparedItems) {
+            const {item, link, title, summaryPlain, contentText, contentBlocksJson, externalKey, media} = prepared;
             const fingerprint = computeContentFingerprint({
                 title,
                 summary: summaryPlain,
-                contentText: normalized.text,
+                contentText,
                 webUrl: link,
                 contentKind: "article",
                 authorName: item.authorName,
             });
-            const excerpt = (summaryPlain ?? normalized.text).slice(0, 300);
+            const excerpt = (summaryPlain ?? contentText).slice(0, 300);
+            const platformMetaJson = JSON.stringify({
+                platform: "rss",
+                fulltextExtracted: prepared.fulltextExtracted,
+                ...(prepared.fulltextAttemptedAt === null ? {} : {fulltextAttemptedAt: prepared.fulltextAttemptedAt}),
+            });
 
             storage.transaction(() => {
                 const existing = selectExisting.get(source.id, externalKey);
@@ -319,11 +607,12 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
                     contentKind: "article",
                     title,
                     summary: excerpt === "" ? null : excerpt,
-                    contentText: normalized.text,
-                    contentBlocksJson: normalized.blocksJson,
+                    contentText,
+                    contentBlocksJson,
                     webUrl: link,
                     authorName: item.authorName,
-                    mediaJson: null,
+                    mediaJson: media.length > 0 ? JSON.stringify(media) : null,
+                    platformMetaJson,
                     signalFlagsJson: JSON.stringify(item.tags),
                     publishedAt: item.publishedAt,
                     capturedAt: now,
@@ -398,10 +687,12 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
                 return recordFailure(outcome.reason, `Network failure: ${outcome.reason}.`, null);
             case "http_error":
                 return recordFailure(`http_${String(outcome.status)}`, `Feed server answered HTTP ${String(outcome.status)}.`, outcome.retryAfterMs);
-            case "not_modified":
+            case "not_modified": {
+                const updated = await backfillShortItems(source, url);
                 writeState(sourceId, {...state, failures: 0, nextAttemptAt: null, lastAttemptAt: now});
-                finish("succeeded", {});
-                return {sourceId, status: "not_modified", reason: null, fetched: 0, created: 0, updated: 0, duplicates: 0, runId};
+                finish("succeeded", {updated});
+                return {sourceId, status: "not_modified", reason: null, fetched: 0, created: 0, updated, duplicates: 0, runId};
+            }
             case "ok": {
                 let parsedItems: readonly ParsedFeedItem[];
                 try {
@@ -410,7 +701,15 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
                     const code = error instanceof FeedParseError ? `parse_${error.code}` : "parse_malformed";
                     return recordFailure(code, `Feed could not be parsed (${code}).`, null);
                 }
-                const counts = ingest(source, parsedItems, url);
+                const preparedItems = await prepareItems(source, parsedItems, url);
+                // 原文/封面抓取期间源若被修改或删除，同样整份丢弃。
+                const afterEnrich = selectSource.get(sourceId);
+                if (afterEnrich === null || afterEnrich.revision !== source.revision) {
+                    db.query("UPDATE ingest_runs SET status = 'failed', error_code = 'source_changed', error_message = ?, finished_at = ? WHERE id = ?")
+                        .run("Source was changed or removed while fetching; the result was discarded.", clock.now(), runId);
+                    return {...skipped("source_changed"), runId};
+                }
+                const counts = ingest(source, preparedItems);
                 writeState(sourceId, {etag: outcome.etag, lastModified: outcome.lastModified, failures: 0, nextAttemptAt: null, lastAttemptAt: now});
                 finish("succeeded", {fetched: parsedItems.length, ...counts});
                 return {sourceId, status: "succeeded", reason: null, fetched: parsedItems.length, ...counts, runId};

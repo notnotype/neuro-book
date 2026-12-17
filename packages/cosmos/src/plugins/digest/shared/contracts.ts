@@ -10,6 +10,7 @@ import {Type} from "typebox";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
 
+import type {CosmosSourceKind, ItemMediaRef, ItemPlatformMeta} from "cosmos/shared/item-meta";
 import type {ReviewResult} from "cosmos/shared/vocab-doc";
 
 export const DIGEST_SETTING_KEYS = {
@@ -30,6 +31,12 @@ export interface DeepArticleCard {
     readonly readMinutes: number;
     readonly score: number;
     readonly reasons: readonly string[];
+    readonly sourceKind?: CosmosSourceKind;
+    readonly authorName?: string | null;
+    readonly authorHandle?: string | null;
+    readonly coverUrl?: string | null;
+    readonly mediaUrls?: readonly string[];
+    readonly platformMeta?: ItemPlatformMeta | null;
 }
 
 export interface InteractiveBriefCard {
@@ -73,13 +80,17 @@ export interface FeedView {
 export interface DeepReadView {
     readonly itemId: string;
     readonly title: string;
-    /** 阅读指南：只由原文确定性提取，不引入原文之外的内容。 */
+    /** 阅读指南：只由原文确定性提取（或 B 站官方 AI 视频导读），不引入编造内容。 */
     readonly guide: {readonly summary: string; readonly keyPoints: readonly string[]};
     /** 纯净原文，按段落切分，不含任何生成内容。 */
     readonly paragraphs: readonly string[];
+    readonly media?: readonly ItemMediaRef[];
+    readonly platformMeta?: ItemPlatformMeta | null;
     readonly provenance: {
-        readonly kind: "rss" | "qq";
+        readonly kind: "rss" | "qq" | "bilibili" | "x";
         readonly sourceName: string;
+        readonly authorName?: string | null;
+        readonly authorHandle?: string | null;
         readonly webUrl: string | null;
         readonly publishedAt: number | null;
         readonly capturedAt: number;

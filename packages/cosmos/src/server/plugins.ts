@@ -11,8 +11,11 @@ import {onboardingBackendPlugin} from "cosmos/plugins/onboarding/backend/plugin"
 import {researchBotBackendPlugin} from "cosmos/plugins/research-bot/backend/plugin";
 import {watchdogBackendPlugin} from "cosmos/plugins/watchdog/backend/plugin";
 import {qqBackendPlugin} from "cosmos/plugins/channels-qq/backend/plugin";
+import {bilibiliBackendPlugin} from "cosmos/plugins/collectors-bilibili/backend/plugin";
 import {rssBackendPlugin} from "cosmos/plugins/collectors-rss/backend/plugin";
+import {xBackendPlugin} from "cosmos/plugins/collectors-x/backend/plugin";
 import {agentBackendPlugin} from "cosmos/plugins/agent/backend/plugin";
+import {mediaBackendPlugin} from "cosmos/plugins/media/backend/plugin";
 import {modelsBackendPlugin} from "cosmos/plugins/models/backend/plugin";
 import {networkBackendPlugin} from "cosmos/plugins/network/backend/plugin";
 import {safeHtmlBackendPlugin} from "cosmos/plugins/safe-html/backend/plugin";
@@ -46,11 +49,14 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "cosmos.secrets": secretsBackendPlugin,
     "cosmos.settings": settingsBackendPlugin,
     "cosmos.network": networkBackendPlugin,
+    "cosmos.media": mediaBackendPlugin,
     "cosmos.models": modelsBackendPlugin,
     "cosmos.workflows": workflowsBackendPlugin,
     "cosmos.agent": agentBackendPlugin,
     "cosmos.safe-html": safeHtmlBackendPlugin,
     "cosmos.collectors.rss": rssBackendPlugin,
+    "cosmos.collectors.bilibili": bilibiliBackendPlugin,
+    "cosmos.collectors.x": xBackendPlugin,
     "cosmos.channels.qq": qqBackendPlugin,
     "cosmos.watchdog": watchdogBackendPlugin,
     "cosmos.research-bot": researchBotBackendPlugin,
