@@ -32,6 +32,12 @@ const wideVocab = computed(() => vocabCard.value !== null && (props.channel === 
 const stories = computed(() => props.cards.filter((card): card is Exclude<FeedCard, {kind: "vocab_app"}> => card.kind !== "vocab_app" && card !== hero.value));
 const pulse = computed(() => props.allCards.filter((card) => card.kind !== "vocab_app" && card !== hero.value).slice(0, 3));
 
+// 离场的卡片脱离网格，其余卡片才能在它淡出的同时滑过去；绝对定位的网格子项要自己记住原位。
+function pin(element: Element): void {
+    const node = element as HTMLElement;
+    Object.assign(node.style, {position: "absolute", left: `${String(node.offsetLeft)}px`, top: `${String(node.offsetTop)}px`, width: `${String(node.offsetWidth)}px`, height: `${String(node.offsetHeight)}px`});
+}
+
 function open(card: FeedCard, event: Event): void {
     emit("open", card, cardOrigin(event));
 }
@@ -81,9 +87,12 @@ function open(card: FeedCard, event: Event): void {
 
         <section v-if="stories.length > 0" class="flex flex-col gap-4">
             <h2 v-if="hero !== null" class="cosmos-serif text-lg">{{ text.t("front.band") }}</h2>
-            <TransitionGroup name="cosmos-feed" tag="div" class="grid grid-cols-2 gap-[22px] max-[960px]:grid-cols-1">
-                <div v-for="(card, index) in stories" :key="feedCardKey(card)" class="cosmos-enter grid min-w-0" :style="{'--cosmos-stagger': index + 3}">
-                    <MagazineCard :card="card" :now="now" :can-rate="props.canRate(card)" @open="(event) => open(card, event)" @mute="emit('mute', card)" />
+            <TransitionGroup name="cosmos-feed" tag="div" class="relative grid grid-cols-2 gap-[22px] max-[960px]:grid-cols-1" @before-leave="pin">
+                <div v-for="(card, index) in stories" :key="feedCardKey(card)" class="grid min-w-0">
+                    <!-- 进场动画放内层：列表项自己带 CSS 动画时，`TransitionGroup` 就不做补位滑动了 -->
+                    <div class="cosmos-enter grid min-w-0" :style="{'--cosmos-stagger': Math.min(index + 3, 8)}">
+                        <MagazineCard :card="card" :now="now" :can-rate="props.canRate(card)" @open="(event) => open(card, event)" @mute="emit('mute', card)" />
+                    </div>
                 </div>
             </TransitionGroup>
         </section>

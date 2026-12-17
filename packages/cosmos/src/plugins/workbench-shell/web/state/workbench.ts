@@ -106,7 +106,7 @@ export interface Workbench {
     open(card: FeedCard, origin: SourceRect | null): void;
     close(): void;
     mute(card: FeedCard): void;
-    /** 把还在撤销窗口里的“少看”立刻发出去（页面要关了）。 */
+    /** 把还在撤销窗口里的“少看”立刻发出去（页面要关了）。`dispose` 也会做这件事。 */
     flushMutes(): void;
     boost(card: FeedCard): Promise<void>;
     refreshWatchdog(): Promise<void>;
@@ -507,8 +507,8 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             disposed = true;
             unwatch();
             unsubscribeConnection();
-            for (const pending of pendingMutes.values()) pending.cancel();
-            pendingMutes.clear();
+            // 宿主在关页面时停运行时：撤销窗口里的“少看”这时发出去，不能丢。
+            this.flushMutes();
         },
     };
 }

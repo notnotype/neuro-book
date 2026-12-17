@@ -126,7 +126,11 @@ describe("数据来源", () => {
         expect(feedback()).toEqual([]);
         clock.advance(1);
         await vi.waitFor(() => expect(feedback()).toEqual([{method: "POST", path: "/api/cosmos.digest/feedback", body: {itemId: "item-1", signal: "less"}}]));
+
+        // 撤销窗口里应用被拆掉（关页面）：还是要记给后端
+        workbench.mute(CARD);
         workbench.dispose();
+        await vi.waitFor(() => expect(feedback()).toHaveLength(2));
     });
 });
 
