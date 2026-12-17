@@ -499,6 +499,14 @@
             "failed": "Couldn't load bots ({{code}})",
             "close": "Close"
         },
+        "companion": {
+            "bots": "Switch bot",
+            "dock": "Dock to the right",
+            "undock": "Float",
+            "collapse": "Collapse",
+            "expand": "Expand {{name}}",
+            "addModel": "Add a model"
+        },
         "messages": {
             "noModel": {
                 "title": "Add a model provider first",

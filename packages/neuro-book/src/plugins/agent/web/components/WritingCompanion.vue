@@ -1,0 +1,587 @@
+<script setup lang="ts">
+/**
+ * 场景模式写作景的 AI 搭子（同名 .md；docs/specs/agent/conversation.md，docs/specs/bots/view.md）：角落里的轻浮层，外壳是 nb-ui 的
+ * `FloatingShell`（三态、拖动与让位归它），这里画头里的 bot 切换条、正文里的对话与收起时的呼吸胶囊。
+ *
+ * 它是 `view` 位置对话的第三种画法（另两种：停靠的消息视图 `MessagesHost.vue`、编辑区页面），宿主、联系人打开流程与消息视图是同一份
+ * （`plugin.ts` 的 `hostAt("view")`、`messagesOpener()`）：`focus-session`、引用到对话、状态栏的“打开消息视图”都经 `OPEN_VIEW_COMMAND`
+ * 选 `view` 位置的会话，搭子若另用一个宿主，这些流程会把会话开在一个看不见的对话里。写作景里右栏是隐藏的，所以与停靠的消息视图不会同时可见。
+ * 选择、未读与“看到”由 `messages-model.ts` 持有，chip 只是 bot 联系人的另一种画法；不画会话列表与最近会话、不画“新对话”。
+ *
+ * 搭子里的“揭示”就是确保展开：`reveal` 走 `OPEN_VIEW_COMMAND`，工作台在写作景里把它处理成展开搭子。对话组件不随收起卸载（保留输入框与
+ * 滚动位置，引用到对话也要有地方插），收起时 `FloatingShell` 把它置为 `inert`。
+ */
+import {computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch} from "vue";
+import type {Component} from "vue";
+
+import {Button, FloatingShell, IconButton} from "@notnotype/nb-ui/components";
+
+import {entryCountText} from "nbook/plugins/workbench/shared/contracts";
+import type {CompanionMode, CompanionPosition} from "nbook/plugins/workbench/shared/companions";
+
+import type {ContactOpener} from "../contact-opener";
+import ConversationHost from "../ConversationHost.vue";
+import {createMessagesModel} from "../messages-model";
+import {pinFailedText} from "../pin-failure";
+import type {OwnerProvider} from "../owner-providers";
+import type {SessionHost} from "../session-host";
+import {useAgentPageText} from "../text";
+import {useWindowFocus} from "../window-focus";
+import ContactCover from "./ContactCover.vue";
+import type {ContactCoverState} from "./ContactCover.vue";
+
+defineOptions({name: "WritingCompanion"});
+
+const props = defineProps<{
+    /** 交给 `ConversationHost` 的全部属性（不含 `head` 与 `titleAction`，这里给）。 */
+    conversation: Omit<InstanceType<typeof ConversationHost>["$props"], "head" | "titleAction">;
+    /** 正文里画对话的组件，缺省是真的 `ConversationHost`；Lab 与组件测试换成占位（真对话要整套宿主与服务才能挂，在 e2e 里看）。收 `close`，暴露 `focusComposer()` 与 `insertIntoComposer()`。 */
+    conversationView?: Component;
+    /** `view` 位置的宿主与它的联系人打开流程，同消息视图。 */
+    host: SessionHost;
+    opener: ContactOpener;
+    providers: readonly {readonly plugin: string; readonly provider: OwnerProvider}[];
+    /** 有没有可用的模型：没有为 false，还没读到为 null。 */
+    hasModel: boolean | null;
+    openModelSettings: () => void;
+    /** 揭示通道：确保搭子展开（`plugin.ts` 的 `revealMessages`），交回成功没有。 */
+    reveal: () => Promise<boolean>;
+    report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+    /** 发警告通知（置顶失败）。 */
+    notify: (message: string) => void;
+    /** 来自工作台（`CompanionHostProps`）。 */
+    mode: CompanionMode;
+    position: CompanionPosition | null;
+    topInset: number;
+}>();
+
+const emit = defineEmits<{
+    (e: "update:mode", mode: CompanionMode): void;
+    (e: "update:position", position: CompanionPosition): void;
+    (e: "update:dockedWidth", width: number): void;
+}>();
+
+const t = useAgentPageText();
+
+/** 展开着（`float`、`dock`）：“看到”与焦点只在展开时算。 */
+const expanded = computed(() => props.mode !== "collapsed");
+
+// ─── 联系人、选择与“看到”（`messages-model.ts`，与消息视图同一份状态） ───────────────────────
+
+const model = createMessagesModel({
+    host: props.host,
+    opener: props.opener,
+    providers: () => props.providers,
+    // 不画最近会话与会话页：搭子是按 bot 聊天的入口。
+    sessions: () => [],
+    selectSession: (id) => props.host.act({type: "session.select", sessionId: id}),
+    texts: {contactsFailed: (code) => t("conversation.messages.contactsFailed", {code}), untitled: () => t("conversation.messages.untitled"), pinFailed: (pinned, code) => pinFailedText(pinned, code, t)},
+    notify: (message) => props.notify(message),
+});
+const {sections, selected, pending, pickBot} = model;
+
+const contacts = computed(() => sections.value.flatMap((section) => section.contacts));
+type Contact = (typeof contacts.value)[number];
+/** 宿主此刻开着的联系人（别处 `focus-session` 换会话时跟着变）；开着的不是联系人的主对话时没有。 */
+const currentKey = computed(() => (selected.value?.kind === "contact" ? selected.value.key : null));
+const current = computed(() => contacts.value.find((contact) => contact.key === currentKey.value) ?? null);
+/** roving tabindex 落在哪个 chip：选中的，没有选中的取第一个。 */
+const tabbableKey = computed(() => current.value?.key ?? contacts.value[0]?.key ?? null);
+/** 胶囊与浮窗读屏名代表谁：选中的联系人，没有时第一个。 */
+const represented = computed(() => current.value ?? contacts.value[0] ?? null);
+
+const waitingContact = (contact: Contact): boolean => contact.activity === "waiting";
+function badgeOf(contact: Contact): {tone: "accent" | "warning"; text: string} | null {
+    if (waitingContact(contact)) return {tone: "warning", text: "!"};
+    return contact.unread !== null && contact.unread > 0 ? {tone: "accent", text: entryCountText(contact.unread)} : null;
+}
+/** 胶囊上的徽标：任何 bot 在等你处理就是“!”，否则是各 bot 未读之和（收起时别的 bot 的消息也要看得到）。 */
+const capsuleBadge = computed((): {tone: "accent" | "warning"; text: string} | null => {
+    if (contacts.value.some(waitingContact)) return {tone: "warning", text: "!"};
+    const total = contacts.value.reduce((sum, contact) => sum + (contact.unread ?? 0), 0);
+    return total > 0 ? {tone: "accent", text: entryCountText(total)} : null;
+});
+function labelOf(contact: Contact): string {
+    if (waitingContact(contact)) return t("conversation.desk.labelWaiting", {name: contact.name});
+    return contact.unread !== null && contact.unread > 0 ? t("conversation.desk.labelUnread", {name: contact.name, count: contact.unread}) : contact.name;
+}
+const capsuleLabel = computed(() => {
+    const contact = represented.value;
+    return contact === null ? "" : t("conversation.companion.expand", {name: contact.name});
+});
+
+/** 头像读不出来（404、坏图）的地址：退回首字，不留破图。 */
+const brokenAvatars = ref<ReadonlySet<string>>(new Set());
+const avatarOf = (contact: Contact): string | null => (contact.avatar === undefined || brokenAvatars.value.has(contact.avatar) ? null : contact.avatar);
+function onAvatarError(event: Event): void {
+    const src = (event.target as HTMLImageElement).getAttribute("src");
+    if (src !== null) brokenAvatars.value = new Set([...brokenAvatars.value, src]);
+}
+const initialOf = (contact: Contact): string => [...contact.name.trim()][0]?.toUpperCase() ?? "?";
+
+const focused = useWindowFocus();
+model.watchSeen(() => expanded.value && focused.value);
+
+// ─── 盖层、空态与焦点 ───────────────────────────────────────────────────────
+
+const cover = computed((): ContactCoverState | null => {
+    if (pickBot.value) return {kind: "pick-bot"};
+    return pending.value === null ? null : {kind: "pending", pending: pending.value};
+});
+/** 联系人读不到的那一段（原因写在空态里）。 */
+const failure = computed(() => {
+    const failed = sections.value.find((section) => section.state.kind === "failed");
+    return failed?.state.kind === "failed" ? {plugin: failed.key, message: failed.state.message} : null;
+});
+/** 没有联系人、没有会话、又没有能做的事（没有模型，或联系人读不到）：正文是能操作的空态。其余情况对话照常画（可以直接新开会话）。 */
+const empty = computed(() => contacts.value.length === 0 && props.host.sessionId.value === null && (props.hasModel === false || failure.value !== null));
+
+const conversationRef = ref<{focusComposer(): void; insertIntoComposer(text: string): boolean} | null>(null);
+const chatView = computed(() => props.conversationView ?? ConversationHost);
+const tabsRef = ref<HTMLElement | null>(null);
+const focusComposer = (): void => {
+    void nextTick(() => conversationRef.value?.focusComposer());
+};
+
+/**
+ * 点了 chip、或从收起展开之后，焦点交给聊天输入框；只有最后一次揭示给。这时对话上还盖着（点了 bot、主对话还在取，对话 `inert`）就等盖层撤掉再
+ * 给；打开失败、没有模型时盖层留着、不再等，之后撤掉也不抢焦点。页面一加载就是展开的浮窗不算展开，不抢焦点。
+ */
+let reveals = 0;
+const focusWanted = ref(false);
+async function revealAndFocus(): Promise<void> {
+    const seq = ++reveals;
+    focusWanted.value = false;
+    if (await props.reveal() && seq === reveals) focusWanted.value = true;
+}
+watch([focusWanted, cover], ([wanted, covering]) => {
+    if (!wanted) return;
+    if (covering === null) {
+        focusWanted.value = false;
+        focusComposer();
+    } else if (covering.kind === "pending" && covering.pending.step !== "opening") {
+        focusWanted.value = false;
+    }
+});
+watch(expanded, (now, before) => {
+    if (now && !before) focusWanted.value = true;
+    if (!now) focusWanted.value = false;
+});
+
+function openContact(key: string): void {
+    void model.openContact(key);
+    void revealAndFocus();
+}
+/** “选一个 bot”盖层上的按钮：搭子里没有 bot 列表页，把焦点交给头里的 bot 切换条。 */
+function focusTabs(): void {
+    tabsRef.value?.querySelector<HTMLElement>("[role=tab][tabindex='0']")?.focus();
+}
+
+// ─── bot 切换条：tablist 的方向键 roving，切换（Enter、空格）仍是 chip 的点击 ──────────────
+
+function onTabsKey(event: KeyboardEvent): void {
+    const tabs = [...(tabsRef.value?.querySelectorAll<HTMLElement>("[role=tab]") ?? [])];
+    const index = tabs.findIndex((tab) => tab === document.activeElement);
+    if (index < 0) return;
+    const target = event.key === "ArrowRight" ? index + 1
+        : event.key === "ArrowLeft" ? index - 1
+            : event.key === "Home" ? 0
+                : event.key === "End" ? tabs.length - 1
+                    : null;
+    if (target === null) return;
+    event.preventDefault();
+    tabs[(target + tabs.length) % tabs.length]?.focus();
+}
+/** 当前 chip 换人、名字展开时滚进可见范围（放不下的 bot 横向滚动）；展开的过渡走完再对一次。 */
+function scrollCurrentIntoView(): void {
+    const tabs = tabsRef.value;
+    const chip = tabs?.querySelector("[aria-selected=true]");
+    if (!tabs || !chip) return;
+    // 只动这一排自己的横向滚动，不像 `scrollIntoView` 那样连页面一起滚。
+    const row = tabs.getBoundingClientRect();
+    const box = chip.getBoundingClientRect();
+    if (box.left < row.left) tabs.scrollLeft -= row.left - box.left;
+    else if (box.right > row.right) tabs.scrollLeft += box.right - row.right;
+}
+watch(currentKey, () => void nextTick(scrollCurrentIntoView));
+
+// ─── 外壳 ─────────────────────────────────────────────────────────────
+
+const setMode = (mode: CompanionMode): void => emit("update:mode", mode);
+const tabsId = useId();
+const tabId = (key: string): string => `${tabsId}-${key}`;
+/** 胶囊出现时的缩放入场：首次挂载（页面一加载就是收起的）不播，之后收起出现的才播。 */
+const popIn = ref(false);
+onMounted(() => {
+    popIn.value = true;
+});
+/** 对话自己的头里的“关闭”在这里就是“收起”（它的 Esc 也一样）。 */
+const collapse = (): void => setMode("collapsed");
+/** 按标题不开列表：搭子里没有会话列表。 */
+const noTitleAction = (): void => undefined;
+onBeforeUnmount(() => void (focusWanted.value = false));
+
+/** 把引用插进对话的输入框；对话被盖住（选 bot、主对话还在取）、没有对话时交回 false。 */
+defineExpose({insertIntoComposer: (text: string): boolean => !empty.value && cover.value === null && (conversationRef.value?.insertIntoComposer(text) ?? false)});
+</script>
+
+<template>
+    <FloatingShell
+        :mode="props.mode"
+        :position="props.position"
+        :top-inset="props.topInset"
+        :width="400"
+        height="min(640px, calc(100vh - 96px))"
+        :dock-width="380"
+        :label="represented?.name ?? ''"
+        data-writing-companion
+        @update:mode="setMode"
+        @update:position="(position: CompanionPosition) => emit('update:position', position)"
+        @update:docked-width="(width: number) => emit('update:dockedWidth', width)"
+    >
+        <template #header>
+            <div class="wc-head" data-companion-head>
+                <div ref="tabsRef" class="wc-tabs" role="tablist" :aria-label="t('conversation.companion.bots')" @keydown="onTabsKey" @transitionend="scrollCurrentIntoView">
+                    <button
+                        v-for="contact in contacts"
+                        :id="tabId(contact.key)"
+                        :key="contact.key"
+                        type="button"
+                        role="tab"
+                        class="wc-chip nb-ui-focus-ring"
+                        :class="{'wc-chip--active': contact.key === currentKey}"
+                        :aria-selected="contact.key === currentKey"
+                        :tabindex="contact.key === tabbableKey ? 0 : -1"
+                        :aria-label="labelOf(contact)"
+                        :title="contact.name"
+                        :data-companion-contact="contact.key"
+                        @click="openContact(contact.key)"
+                    >
+                        <span class="wc-avatar" aria-hidden="true">
+                            <img v-if="avatarOf(contact) !== null" :src="avatarOf(contact)!" alt="" class="wc-avatar__img" draggable="false" @error="onAvatarError">
+                            <template v-else>{{ initialOf(contact) }}</template>
+                            <Transition name="wc-dot">
+                                <span v-if="badgeOf(contact) !== null" class="wc-dot" :class="`wc-dot--${badgeOf(contact)!.tone}`" data-companion-badge>{{ badgeOf(contact)!.text }}</span>
+                            </Transition>
+                        </span>
+                        <span class="wc-chip__name" aria-hidden="true"><span class="wc-chip__clip"><span class="wc-chip__text">{{ contact.name }}</span></span></span>
+                    </button>
+                </div>
+                <div class="wc-actions">
+                    <IconButton
+                        size="xs"
+                        :icon-class="props.mode === 'dock' ? 'i-lucide-picture-in-picture-2' : 'i-lucide-panel-right'"
+                        :title="props.mode === 'dock' ? t('conversation.companion.undock') : t('conversation.companion.dock')"
+                        :aria-label="props.mode === 'dock' ? t('conversation.companion.undock') : t('conversation.companion.dock')"
+                        data-companion-dock
+                        @click="setMode(props.mode === 'dock' ? 'float' : 'dock')"
+                    />
+                    <IconButton size="xs" icon-class="i-lucide-minus" :title="t('conversation.companion.collapse')" :aria-label="t('conversation.companion.collapse')" data-companion-collapse @click="collapse" />
+                </div>
+            </div>
+        </template>
+
+        <div class="wc-body" :role="current === null ? undefined : 'tabpanel'" :aria-labelledby="current === null ? undefined : tabId(current.key)" data-companion-body>
+            <div v-if="empty" class="wc-empty" data-companion-empty>
+                <template v-if="failure !== null">
+                    <p class="wc-empty__text" role="alert" data-companion-failed>{{ failure.message }}</p>
+                    <Button size="sm" data-companion-retry @click="model.retryContacts(failure.plugin)">{{ t("conversation.messages.retry") }}</Button>
+                </template>
+                <Button v-if="props.hasModel === false" variant="primary" size="sm" data-companion-add-model @click="props.openModelSettings()">{{ t("conversation.companion.addModel") }}</Button>
+            </div>
+            <template v-else>
+                <!-- 盖着时下面的对话不可用：焦点与读屏只到盖层（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
+                <div class="wc-conversation" :inert="cover !== null">
+                    <component :is="chatView" ref="conversationRef" v-bind="props.conversation" :head="null" :title-action="noTitleAction" no-new-session no-session-list :close="collapse" />
+                </div>
+                <Transition name="contact-cover-fade">
+                    <ContactCover v-if="cover !== null" :cover="cover" @add-provider="props.openModelSettings()" @retry="(key: string) => void model.retry(key)" @show-bots="focusTabs" />
+                </Transition>
+            </template>
+        </div>
+
+        <template #collapsed="{expand}">
+            <!-- 没有联系人时不画胶囊；外面这层保证插槽内容不为空（空内容会退回外壳的默认胶囊）。nb-pet 接管这个角落时替换这一层。 -->
+            <div class="wc-capsule-slot">
+                <button
+                    v-if="represented !== null"
+                    type="button"
+                    class="wc-capsule nb-surface-glass-elevated nb-focus-ring"
+                    :class="{'wc-capsule--pop': popIn}"
+                    :aria-label="capsuleLabel"
+                    data-companion-capsule
+                    @click="expand('float')"
+                >
+                    <span class="wc-avatar wc-avatar--lg" aria-hidden="true">
+                        <img v-if="avatarOf(represented) !== null" :src="avatarOf(represented)!" alt="" class="wc-avatar__img" draggable="false" @error="onAvatarError">
+                        <template v-else>{{ initialOf(represented) }}</template>
+                        <Transition name="wc-dot">
+                            <span v-if="capsuleBadge !== null" class="wc-dot" :class="`wc-dot--${capsuleBadge.tone}`" data-companion-badge>{{ capsuleBadge.text }}</span>
+                        </Transition>
+                    </span>
+                </button>
+            </div>
+        </template>
+    </FloatingShell>
+</template>
+
+<style scoped>
+/* 头：一排 bot 头像 chip 加右端两个按钮，下面一条分隔线。整条是 FloatingShell 的拖动把手，按钮与 chip 不起拖。 */
+.wc-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5);
+    border-bottom: 1px solid var(--divider);
+}
+
+/* bot 多到放不下时横向滚动、不撑宽浮窗；上下右各留一点余地给徽标与焦点光晕，免得被滚动容器裁掉。 */
+.wc-tabs {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-2);
+    overflow-x: auto;
+    padding: var(--space-3);
+    scrollbar-width: none;
+}
+
+.wc-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+.wc-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    padding: var(--space-2);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--text-main);
+    cursor: pointer;
+    transition: background-color var(--motion-base) var(--ease-layout);
+}
+
+.wc-chip:hover {
+    background: var(--bg-hover);
+}
+
+.wc-chip--active,
+.wc-chip--active:hover {
+    background: color-mix(in srgb, var(--accent-main) 12%, transparent);
+}
+
+/* 当前 chip 的名字向右展开：宽度从 0fr 到 1fr（网格轨道可过渡），外面这层限宽，里面的裁切层把还没展开的字与内边距一起裁掉。 */
+.wc-chip__name {
+    display: grid;
+    max-width: 9rem;
+    grid-template-columns: 0fr;
+    opacity: 0;
+    transition:
+        grid-template-columns var(--motion-base) var(--ease-layout),
+        opacity var(--motion-base) var(--ease-layout);
+}
+
+.wc-chip--active .wc-chip__name {
+    grid-template-columns: 1fr;
+    opacity: 1;
+}
+
+.wc-chip__clip {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.wc-chip__text {
+    display: block;
+    overflow: hidden;
+    padding-inline: var(--space-3) var(--space-4);
+    font-size: var(--text-sm);
+    font-weight: var(--weight-medium);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wc-avatar {
+    position: relative;
+    display: inline-grid;
+    width: 26px;
+    height: 26px;
+    flex: none;
+    place-items: center;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--accent-main) 20%, transparent);
+    color: var(--accent-text);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    user-select: none;
+}
+
+.wc-avatar--lg {
+    width: 34px;
+    height: 34px;
+    font-size: var(--text-sm);
+}
+
+.wc-avatar__img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+}
+
+/* 未读计数与“等你处理”的“!”：头像右上角的小圆点，自己画（计数用等宽数字，免得数字变化时宽度跳动）。 */
+.wc-dot {
+    position: absolute;
+    top: -4px;
+    right: -5px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-pill);
+    background: var(--accent-main);
+    box-shadow: 0 0 0 2px var(--bg-panel);
+    color: var(--text-inverse);
+    font-size: calc(var(--text-xs) - 2px);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 14px;
+    text-align: center;
+}
+
+.wc-dot--warning {
+    background: color-mix(in srgb, var(--status-warning) 78%, var(--text-main));
+}
+
+/* 徽标出现与消失：淡入加由小变大，离开更快；首次挂载不播（没有 appear）。 */
+.wc-dot-enter-active {
+    transition:
+        opacity var(--motion-base) var(--ease-layout),
+        scale var(--motion-base) var(--ease-spring);
+}
+
+.wc-dot-leave-active {
+    transition:
+        opacity var(--motion-fast) var(--ease-dialog-leave),
+        scale var(--motion-fast) var(--ease-dialog-leave);
+}
+
+.wc-dot-enter-from,
+.wc-dot-leave-to {
+    opacity: 0;
+    scale: 0.5;
+}
+
+.wc-actions {
+    display: flex;
+    flex: none;
+    gap: var(--space-1);
+}
+
+/* 正文：背景透明，透出外壳的毛玻璃；盖层与对话是兄弟元素。 */
+.wc-body {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.wc-conversation {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+}
+
+.wc-empty {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+    padding: var(--space-6);
+    text-align: center;
+}
+
+.wc-empty__text {
+    max-width: 32ch;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+}
+
+/* 收起态：右下角的毛玻璃小胶囊。外圈的呼吸光晕是 4 秒的循环，只动阴影，不占布局。 */
+.wc-capsule {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    padding: var(--space-4);
+    border-radius: var(--radius-pill);
+    color: var(--text-main);
+    cursor: pointer;
+    transition: scale var(--motion-base) var(--ease-spring);
+}
+
+.wc-capsule:hover {
+    scale: 1.05;
+}
+
+.wc-capsule:active {
+    scale: 0.96;
+}
+
+.wc-capsule::before {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    animation: wc-breathe 4s var(--ease-loop) infinite;
+    content: "";
+    pointer-events: none;
+}
+
+@keyframes wc-breathe {
+    0%,
+    100% {
+        box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-main) 0%, transparent);
+    }
+
+    50% {
+        box-shadow: 0 0 14px 5px color-mix(in srgb, var(--accent-main) 32%, transparent);
+    }
+}
+
+/* 收起后胶囊出现：由小变大淡入，位置与外壳缩进去的角一致。 */
+.wc-capsule--pop {
+    animation: wc-pop var(--motion-move) var(--ease-spring);
+}
+
+@keyframes wc-pop {
+    from {
+        opacity: 0;
+        scale: 0.7;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wc-capsule::before,
+    .wc-capsule--pop {
+        animation: none;
+    }
+
+    .wc-capsule {
+        transition: none;
+    }
+
+    .wc-dot-enter-from,
+    .wc-dot-leave-to {
+        scale: 1;
+    }
+
+    .wc-chip__name {
+        transition: opacity var(--motion-base) var(--ease-layout);
+    }
+}
+</style>
