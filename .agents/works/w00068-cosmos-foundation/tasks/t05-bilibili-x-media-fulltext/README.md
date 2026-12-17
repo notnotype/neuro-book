@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t05-bilibili-x-media-fulltext
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
