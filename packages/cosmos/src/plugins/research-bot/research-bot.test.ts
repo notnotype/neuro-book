@@ -164,6 +164,20 @@ describe("研究机器人记忆工具（真实记忆目录）", () => {
         expect(statSync(huge).size).toBe(33 * 1024 * 1024);
     });
 
+    test("整体替换不带哈希只能新建：没读过原内容的模型盖不掉它", async () => {
+        const {write, read, onDisk} = await memoryTools();
+        expect((await write({file: "PROFILE.md", content: "页面写的画像\n"})).status ?? "ok").toBe("ok");
+
+        const blind = await write({file: "PROFILE.md", content: "模型的版本\n"});
+        expect(blind.status).toBe("error");
+        expect(blind.text).toContain("expectedHash");
+        expect(onDisk("PROFILE.md")).toBe("页面写的画像\n");
+
+        const hash = /hash=(\S+)/u.exec((await read("PROFILE.md")).text)![1]!;
+        expect((await write({file: "PROFILE.md", content: "读过之后改的\n", expectedHash: hash})).status ?? "ok").toBe("ok");
+        expect(onDisk("PROFILE.md")).toBe("读过之后改的\n");
+    });
+
     test("追加时文件在读之后才被别处建出来：重读再追加，对方写的内容还在", async () => {
         const {write, onDisk} = await memoryTools((dir) => writeFileSync(join(dir, "memory", "notes.md"), "页面刚写的\n"));
 

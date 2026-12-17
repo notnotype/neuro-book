@@ -525,8 +525,9 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         readonly briefId?: string;
     }
 
+    /** 脱敏要在截断之前：截断点落在群号中间时，剩下的半截对不上登记的真实值，会原样发出去。 */
     const clip = (value: string, max: number): string => {
-        const one = squash(value);
+        const one = qq.redact(squash(value));
         return one.length > max ? `${one.slice(0, max)}…` : one;
     };
 
@@ -539,7 +540,7 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
                 const row = itemById.get(id);
                 // QQ 群消息条目只用于话题与告警，不当作文章转发
                 if (row === null || row.source_kind === "qq_group") return null;
-                const summary = row.summary !== null && row.summary.trim() !== "" ? row.summary : firstSentence(row.content_text, PUSH_SUMMARY_CHARS);
+                const summary = row.summary !== null && row.summary.trim() !== "" ? row.summary : firstSentence(qq.redact(row.content_text), PUSH_SUMMARY_CHARS);
                 const url = row.web_url !== null && /^https?:\/\/\S+$/u.test(row.web_url) && row.web_url.length <= PUSH_URL_CHARS ? row.web_url : "";
                 return {text: compose("情报", row.title, [clip(summary, PUSH_SUMMARY_CHARS), `来源：${row.source_name}`, url])};
             }

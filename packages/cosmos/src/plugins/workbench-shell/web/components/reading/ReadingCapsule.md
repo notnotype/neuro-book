@@ -31,7 +31,7 @@ type Emits = {
 };
 ```
 
-「推 QQ」按钮同时是目标菜单（`DropdownMenu`，受控）的触发器：点它发 `push`；上层发现要选目标时给 `pushTargets`，菜单在按钮上方打开，选中一项发 `pushTo`，收起发 `pushCancel`。
+「推 QQ」按钮同时是目标菜单（`DropdownMenu`，受控）的触发器：点它发 `push`；上层发现要选目标时给 `pushTargets`，菜单在按钮上方打开，选中一项发 `pushTo`，收起发 `pushCancel`。向下键不发 `push`。推送中按钮换成转圈图标、带 `aria-busy`，不禁用。
 
 根元素带 `data-cosmos-capsule`。摘录按钮按下时不清掉正文里的选区。
 

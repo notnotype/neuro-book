@@ -593,6 +593,9 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
         async initialize() {
             tokenPresent = await secrets.has(LLBOT_TOKEN_SECRET_REF);
             await loadSensitive();
+            // 启动时还停在 queued 的，是上个进程没等到结果就退出了。不改成 failed，同一幂等键会一直被当作“正在发送”。
+            // 那次请求可能已经到了 LLBot，重试会再发一条；宁可重发，也不让这条内容永远推不出去。
+            db.query("UPDATE delivery_logs SET status = 'failed', error_code = 'interrupted', error_message = 'interrupted' WHERE status = 'queued'").run();
         },
     };
 }

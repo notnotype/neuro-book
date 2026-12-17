@@ -49,9 +49,15 @@ function onPushMenu(open: boolean): void {
             <Button size="sm" variant="ghost" icon-class="i-lucide-thumbs-down" data-cosmos-capsule-less @click="emit('less')">{{ text.t("card.less") }}</Button>
         </template>
         <template v-if="props.canShare">
-            <DropdownMenu :items="targetItems" :open="props.pushTargets !== null" side="top" align="center" :content-props="{'data-cosmos-push-targets': ''}" @update:open="onPushMenu" @select="(ruleId) => emit('pushTo', ruleId)">
-                <Button size="sm" variant="ghost" icon-class="i-lucide-send" :loading="props.pushing" data-cosmos-capsule-push>{{ text.t("sheet.push") }}</Button>
-            </DropdownMenu>
+            <!--
+                触发器原语把向下键当作“打开菜单”，这里打开就是发出推送；在它之前拦掉，只留点击、回车和空格。
+                转圈用图标而不用 loading：loading 会禁用按钮，键盘焦点随之丢掉。重复点击由上层忽略。
+            -->
+            <span class="contents" @keydown.down.capture.prevent>
+                <DropdownMenu :items="targetItems" :open="props.pushTargets !== null" side="top" align="center" :content-props="{'data-cosmos-push-targets': ''}" @update:open="onPushMenu" @select="(ruleId) => emit('pushTo', ruleId)">
+                    <Button size="sm" variant="ghost" :icon-class="props.pushing ? 'i-lucide-loader-2 animate-spin' : 'i-lucide-send'" :aria-busy="props.pushing || undefined" data-cosmos-capsule-push>{{ text.t("sheet.push") }}</Button>
+                </DropdownMenu>
+            </span>
             <Button size="sm" variant="primary" icon-class="i-lucide-bookmark-plus" data-cosmos-capsule-excerpt @mousedown.prevent @click="emit('excerpt')">{{ text.t("sheet.excerpt") }}</Button>
         </template>
     </div>

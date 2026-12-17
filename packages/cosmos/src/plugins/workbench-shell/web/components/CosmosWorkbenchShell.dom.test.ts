@@ -254,6 +254,16 @@ describe("CosmosWorkbenchShell", () => {
 
         expect(pushed).toEqual([{kind: "deep_article", id: "item-1"}, {kind: "deep_article", id: "item-1", ruleId: "rule_b"}]);
         expect(inBody("[data-cosmos-push-targets]")).toBeNull();
+
+        const press = async (key: string): Promise<void> => {
+            inBody("[data-cosmos-capsule-push]")!.dispatchEvent(new KeyboardEvent("keydown", {key, bubbles: true, cancelable: true}));
+            await flushPromises();
+        };
+        // 向下键是菜单触发器的“打开”手势，在这里会直接推出去；回车照常推
+        await press("ArrowDown");
+        expect(pushed).toHaveLength(2);
+        await press("Enter");
+        await vi.waitFor(() => expect(pushed).toHaveLength(3));
     });
 
     it("简报在隔离沙箱里打开", async () => {

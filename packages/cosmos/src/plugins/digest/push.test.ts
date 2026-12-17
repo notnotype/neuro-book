@@ -32,7 +32,7 @@ const ITEMS: readonly SeedItem[] = [
     {guid: "b", title: "液冷机柜交期", description: "机柜交期整体延后两周。", pubDate: "Wed, 16 Dec 2026 06:00:00 GMT"},
 ];
 
-async function boot() {
+async function boot(items: readonly SeedItem[] = ITEMS) {
     const feeds = startFakeFeedServer();
     cleanups.push(() => feeds.stop());
     const llm = startFakeLlm();
@@ -43,7 +43,7 @@ async function boot() {
     const app = await startTestApp({clock, settings: {"qq.llbotBaseUrl": llbot.url, "agent.model": {baseUrl: llm.baseUrl, modelId: "push-model", keyless: true}}});
     cleanups.push(() => app.stop());
     await app.api(QQ, "PUT", "/connection", {token: TOKEN});
-    await seedRssSource(app, feeds, {name: "液冷周刊", path: "/cooling.xml", items: ITEMS});
+    await seedRssSource(app, feeds, {name: "液冷周刊", path: "/cooling.xml", items});
     const cards = (await app.api<FeedView>(PLUGIN, "GET", "/feed?limit=30")).body.cards.filter((card) => card.kind === "deep_article");
     const itemId = (title: string): string => cards.find((card) => card.title.includes(title))!.itemId;
     const addRule = async (alias: string, target: {readonly groupId: string} | {readonly userId: string}, cooldownSeconds = 300): Promise<string> => {
@@ -55,7 +55,7 @@ async function boot() {
         expect(created.status).toBe(201);
         return created.body.rule.id;
     };
-    const push = (body: Record<string, unknown>) => app.api<PushView & Failure>(PLUGIN, "POST", "/push", body);
+    const push = (body: Record<string, unknown>) => app.api<PushView & Partial<Failure>>(PLUGIN, "POST", "/push", body);
     return {app, llm, llbot, clock, itemId, addRule, push};
 }
 
@@ -81,6 +81,22 @@ describe("cosmos.digest 单条推 QQ", () => {
         expect(llbot.calls.at(-1)?.authorization).toBe(`Bearer ${TOKEN}`);
         expect(app.sqlite().query("SELECT status, idempotency_key LIKE 'push:%' AS manual FROM delivery_logs").all()).toEqual([{status: "sent", manual: 1}]);
         expect(JSON.stringify(sent.body)).not.toContain(TOKEN);
+    });
+
+    test("群号恰好压在截断点上时，不会剩半截跟着发出去", async () => {
+        // 标题在 120 字、摘要在 280 字处截断，群号从截断点前 8 位开始
+        const straddling = (filler: string, limit: number): string => `${filler.repeat(limit - 8)}${String(GROUP_ID)} 之后的内容`;
+        const {app, llbot, itemId, addRule, push} = await boot([
+            {guid: "c", title: straddling("题", 120), description: straddling("摘", 280), pubDate: "Wed, 16 Dec 2026 05:00:00 GMT"},
+        ]);
+        await app.api(QQ, "POST", "/groups", {alias: "一线群", groupId: String(GROUP_ID)});
+        await addRule("值班", {userId: String(USER_ID)});
+
+        expect((await push({kind: "deep_article", id: itemId("题题")})).body.status).toBe("sent");
+
+        const {text} = llbot.sent[0]!;
+        expect(text).toContain(`${"摘".repeat(272)}group_**`);
+        expect(text).not.toContain(String(GROUP_ID).slice(0, 4));
     });
 
     test("同一条对同一目标只发一次；手动推送之间按规则冷却，但不占用告警通知的冷却", async () => {
@@ -113,13 +129,13 @@ describe("cosmos.digest 单条推 QQ", () => {
 
         const none = await push({kind: "deep_article", id});
         expect(none.status).toBe(409);
-        expect(none.body.error.code).toBe("qq_not_configured");
+        expect(none.body.error?.code).toBe("qq_not_configured");
 
         await addRule("情报群", {groupId: String(GROUP_ID)});
         const duty = await addRule("值班", {userId: String(USER_ID)});
         const ambiguous = await push({kind: "deep_article", id});
         expect(ambiguous.status).toBe(409);
-        expect(ambiguous.body.error.code).toBe("target_required");
+        expect(ambiguous.body.error?.code).toBe("target_required");
         expect(llbot.sent).toEqual([]);
 
         expect((await push({kind: "deep_article", id, target: "情报群"})).body).toMatchObject({status: "sent", target: "情报群"});
@@ -129,10 +145,10 @@ describe("cosmos.digest 单条推 QQ", () => {
         for (const [body, code] of [[{kind: "deep_article", id, target: "没有这个群"}, "target_not_found"], [{kind: "deep_article", id, ruleId: "rule_missing"}, "target_not_found"], [{kind: "deep_article", id: "item_missing", ruleId: duty}, "content_not_found"]] as const) {
             const response = await push(body);
             expect(response.status).toBe(404);
-            expect(response.body.error.code).toBe(code);
+            expect(response.body.error?.code).toBe(code);
         }
         await addRule("值班", {userId: "998877665"});
-        expect((await push({kind: "deep_article", id, target: "值班"})).body.error.code).toBe("target_ambiguous");
+        expect((await push({kind: "deep_article", id, target: "值班"})).body.error?.code).toBe("target_ambiguous");
         // 调用方给不了要发的文字
         expect((await push({kind: "deep_article", id, ruleId: duty, text: "随便发点什么"})).status).toBe(400);
         for (const response of [ambiguous, none]) {

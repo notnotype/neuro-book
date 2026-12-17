@@ -257,7 +257,7 @@ function onUpdateOpen(value: boolean): void {
                         :can-rate="props.workbench.source.value?.canRate(card) === true"
                         :can-share="card.kind !== 'vocab_app'"
                         :research-open="researchOpen"
-                        :pushing="props.workbench.pushing.value === feedCardKey(card)"
+                        :pushing="props.workbench.pushing.value.has(feedCardKey(card))"
                         :push-targets="props.workbench.pushChoice.value?.key === feedCardKey(card) ? props.workbench.pushChoice.value.targets : null"
                         @push-to="(ruleId) => void props.workbench.pushToQq(card!, ruleId)"
                         @push-cancel="props.workbench.cancelPushChoice()"
