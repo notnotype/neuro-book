@@ -120,6 +120,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                         :now="now"
                         @select="(channel) => props.workbench.setChannel(channel)"
                         @resolve="(ids) => props.workbench.resolve(ids)"
+                        @watchdog-opened="props.workbench.pruneTickets()"
                         @refresh-watchdog="props.workbench.refreshWatchdog()"
                         @research="props.workbench.openPanel('research')"
                         @channels="props.workbench.openPanel('channels')"
@@ -159,6 +160,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                                 @boost="props.workbench.boost"
                                 @vocab-flip="(flipped: boolean) => (props.workbench.vocabFlipped.value = flipped)"
                                 @vocab-next="props.workbench.nextWord()"
+                                @vocab-reload="props.workbench.reloadVocab()"
                                 @vocab-review="props.workbench.reviewVocab"
                             />
                         </div>
@@ -172,7 +174,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
         <SidePanel :open="props.workbench.panel.value === 'research'" :label="text.t('research.title')" width="400px" floating content-class="cosmos-solid" @update:open="closePanel">
             <ResearchPanel
                 :session="props.workbench.research"
-                :memory="props.workbench.memory"
+                :editor="props.workbench.memoryEditor"
                 :context="researchContext"
                 @close="props.workbench.closePanel()"
                 @saved="props.workbench.notifications.notify({tone: 'success', message: cosmosRef('toast.saved')})"
@@ -184,6 +186,8 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
         <SidePanel :open="props.workbench.panel.value === 'channels'" :label="text.t('channels.title')" width="400px" floating content-class="cosmos-solid" @update:open="closePanel">
             <ChannelsPanel
                 :snapshot="props.workbench.channels.value"
+                :failure="props.workbench.channelsFailure.value"
+                @retry="props.workbench.loadChannels()"
                 :probes="props.workbench.probes.value"
                 :syncing="props.workbench.syncing.value"
                 :now="now"
@@ -198,6 +202,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
             :services="props.workbench.services"
             @close="props.workbench.onboardingOpen.value = false"
             @finished="finishOnboarding"
+            @changed="props.workbench.reload()"
         />
 
         <NotificationStack :queue="props.workbench.notifications" position="bottom-right" />

@@ -16,6 +16,8 @@ const props = defineProps<{
 const emit = defineEmits<{
     close: [];
     finished: [];
+    /** 对话框关掉之后试跑才做完：首页内容可能变了。 */
+    changed: [];
 }>();
 
 const text = useCosmosText();
@@ -31,7 +33,11 @@ const busy = ref<"" | "saving" | "running">("");
 const failure = ref("");
 const dirty = ref(false);
 const log = ref<OnboardingRunLog | null>(null);
-const form = reactive({domains: [] as string[], rss: true, qq: false, vocab: true, baseUrl: "", modelId: "", apiKey: "", llbotUrl: "", llbotToken: ""});
+// 模型密钥已经存过：留空表示沿用，想改成无需密钥要明说。
+const savedKey = ref(false);
+// 每次开关对话框换一代；上一代在途的请求回来后不许改这一代的表单。
+let generation = 0;
+const form = reactive({domains: [] as string[], rss: true, qq: false, vocab: true, baseUrl: "", modelId: "", apiKey: "", keyless: false, llbotUrl: "", llbotToken: ""});
 
 // 以前存过、不在推荐里的领域也要画出来，否则取消不掉
 const choices = computed(() => [...new Set([...DOMAINS.map((key) => text.t(key)), ...form.domains])]);
@@ -42,9 +48,12 @@ function reasonOf(error: unknown): string {
 }
 
 async function prefill(): Promise<void> {
+    const mine = generation;
     try {
         const status = await props.services.onboardingStatus();
-        if (!props.open || dirty.value) return;
+        if (mine !== generation) return;
+        savedKey.value = status.credentials.model.hasKey;
+        if (dirty.value) return;
         form.domains = [...status.profile.domains];
         if (status.profile.sourceTypes.length > 0) {
             form.rss = saved(status.profile.sourceTypes, "rss");
@@ -52,19 +61,28 @@ async function prefill(): Promise<void> {
             form.vocab = saved(status.profile.microApps, "vocab");
         }
     } catch (error) {
+        if (mine !== generation) return;
         if (error instanceof RouteMissingError) unavailable.value = true;
         else failure.value = reasonOf(error);
     }
 }
 
 watch(() => props.open, (open) => {
-    if (!open) return;
+    generation += 1;
+    if (!open) {
+        // 密钥不在页面上过夜
+        form.apiKey = "";
+        form.llbotToken = "";
+        return;
+    }
+    busy.value = "";
+    savedKey.value = false;
     step.value = 1;
     unavailable.value = false;
     failure.value = "";
     dirty.value = false;
     log.value = null;
-    Object.assign(form, {domains: [], rss: true, qq: false, vocab: true, baseUrl: "", modelId: "", apiKey: "", llbotUrl: "", llbotToken: ""});
+    Object.assign(form, {domains: [], rss: true, qq: false, vocab: true, baseUrl: "", modelId: "", apiKey: "", keyless: false, llbotUrl: "", llbotToken: ""});
     void prefill();
 }, {immediate: true});
 
@@ -83,7 +101,8 @@ function stage1(): OnboardingStage1 {
     return {
         profile: {domains: form.domains, sourceTypes: [...(form.rss ? ["rss" as const] : []), ...(form.qq ? ["qq" as const] : [])], microApps: form.vocab ? ["vocab"] : []},
         ...(trimmed.baseUrl !== "" && trimmed.modelId !== ""
-            ? {model: {baseUrl: trimmed.baseUrl, modelId: trimmed.modelId, ...(trimmed.apiKey === "" ? {keyless: true} : {apiKey: trimmed.apiKey})}}
+            // 两个都不给，后端保留原来的密钥
+            ? {model: {baseUrl: trimmed.baseUrl, modelId: trimmed.modelId, ...(trimmed.apiKey !== "" ? {apiKey: trimmed.apiKey} : form.keyless || !savedKey.value ? {keyless: true} : {})}}
             : {}),
         ...(trimmed.llbotUrl !== "" || trimmed.llbotToken !== ""
             ? {qq: {...(trimmed.llbotUrl === "" ? {} : {baseUrl: trimmed.llbotUrl}), ...(trimmed.llbotToken === "" ? {} : {token: trimmed.llbotToken})}}
@@ -93,29 +112,40 @@ function stage1(): OnboardingStage1 {
 
 async function saveAndRun(): Promise<void> {
     if (!canSave.value) return;
+    const mine = generation;
+    const current = (): boolean => mine === generation;
+    const input = stage1();
     failure.value = "";
     try {
         busy.value = "saving";
-        await props.services.onboardingSave(stage1());
-        // 密钥已经交给后端，页面上不再留着
-        form.apiKey = "";
-        form.llbotToken = "";
-        dirty.value = false;
-        step.value = 2;
-        busy.value = "running";
-        log.value = await props.services.onboardingRun();
+        await props.services.onboardingSave(input);
+        if (current()) {
+            // 密钥已经交给后端，页面上不再留着
+            form.apiKey = "";
+            form.llbotToken = "";
+            dirty.value = false;
+            step.value = 2;
+            busy.value = "running";
+        }
+        const result = await props.services.onboardingRun();
+        if (current()) log.value = result;
+        else emit("changed");
     } catch (error) {
+        if (!current()) return;
         if (error instanceof RouteMissingError) unavailable.value = true;
         else failure.value = reasonOf(error);
     } finally {
-        busy.value = "";
+        if (current()) busy.value = "";
     }
 }
 
 const STATUS = {ok: {label: "onboarding.ok", icon: "i-lucide-check", color: "var(--status-success)"}, skipped: {label: "onboarding.skipped", icon: "i-lucide-minus", color: "var(--text-muted)"}, failed: {label: "onboarding.stepFailed", icon: "i-lucide-triangle-alert", color: "var(--cosmos-clay)"}} as const;
 
 function onUpdateOpen(value: boolean): void {
-    if (!value) emit("close");
+    if (value) return;
+    // 试跑过了再关，和点“进入今日头版”一样要刷新首页
+    if (log.value !== null) emit("finished");
+    else emit("close");
 }
 </script>
 
@@ -152,7 +182,10 @@ function onUpdateOpen(value: boolean): void {
                         <Input :model-value="form.baseUrl" :placeholder="text.t('onboarding.baseUrl')" :aria-label="text.t('onboarding.baseUrl')" autocomplete="off" @update:model-value="(value: string) => set('baseUrl', value)" />
                         <div class="grid grid-cols-2 gap-2">
                             <Input :model-value="form.modelId" :placeholder="text.t('onboarding.modelId')" :aria-label="text.t('onboarding.modelId')" autocomplete="off" @update:model-value="(value: string) => set('modelId', value)" />
-                            <Input :model-value="form.apiKey" type="password" :placeholder="text.t('onboarding.apiKey')" :aria-label="text.t('onboarding.apiKey')" autocomplete="off" @update:model-value="(value: string) => set('apiKey', value)" />
+                            <Input :model-value="form.apiKey" type="password" :placeholder="text.t(savedKey ? 'onboarding.keySaved' : 'onboarding.apiKey')" :aria-label="text.t('onboarding.apiKey')" autocomplete="off" @update:model-value="(value: string) => set('apiKey', value)" />
+                        </div>
+                        <div v-if="savedKey">
+                            <Button size="xs" :variant="form.keyless ? 'primary' : 'subtle'" :aria-pressed="form.keyless" data-cosmos-model-keyless @click="set('keyless', !form.keyless)">{{ text.t("onboarding.keyless") }}</Button>
                         </div>
                     </fieldset>
                     <fieldset v-if="form.qq" class="flex flex-col gap-2">

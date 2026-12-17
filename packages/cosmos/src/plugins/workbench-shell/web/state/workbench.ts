@@ -19,6 +19,8 @@ import {appendExcerpt} from "../data/memory";
 import type {MemoryPort} from "../data/memory";
 import type {ChannelsSnapshot, CosmosDataSource, ProbeOutcome} from "../data/source";
 import {cosmosRef} from "../text";
+import {createMemoryEditor} from "./memory-editor";
+import type {MemoryEditor} from "./memory-editor";
 import {createResearchSession} from "./research";
 import type {ResearchSession} from "./research";
 
@@ -66,6 +68,7 @@ export interface WorkbenchDeps {
 export interface Workbench {
     readonly services: CosmosServices;
     readonly memory: MemoryPort;
+    readonly memoryEditor: MemoryEditor;
     readonly notifications: NotificationQueue;
     readonly research: ResearchSession;
     readonly source: ShallowRef<CosmosDataSource | null>;
@@ -94,6 +97,8 @@ export interface Workbench {
     readonly onboardingOpen: Ref<boolean>;
     readonly syncing: Ref<boolean>;
     readonly channels: ShallowRef<ChannelsSnapshot | null>;
+    /** 渠道列表没取到的原因；空串表示没有失败。 */
+    readonly channelsFailure: Ref<string>;
     readonly probes: ShallowRef<Readonly<Record<string, ProbeState>>>;
     start(): Promise<void>;
     reload(): Promise<void>;
@@ -101,9 +106,15 @@ export interface Workbench {
     open(card: FeedCard, origin: SourceRect | null): void;
     close(): void;
     mute(card: FeedCard): void;
+    /** 把还在撤销窗口里的“少看”立刻发出去（页面要关了）。 */
+    flushMutes(): void;
     boost(card: FeedCard): Promise<void>;
     refreshWatchdog(): Promise<void>;
-    resolve(ids: ReadonlyArray<string>): Promise<void>;
+    resolve(ids: ReadonlyArray<string> | "all"): Promise<void>;
+    /** 清掉已经结单的告警行。 */
+    pruneTickets(): void;
+    reloadVocab(): Promise<void>;
+    loadChannels(): Promise<void>;
     reconnect(): Promise<void>;
     dismissRecovery(): void;
     reviewVocab(choice: VocabReviewChoice): Promise<void>;
@@ -145,6 +156,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const onboardingOpen = ref(false);
     const syncing = ref(false);
     const channels = shallowRef<ChannelsSnapshot | null>(null);
+    const channelsFailure = ref("");
     const probes = shallowRef<Readonly<Record<string, ProbeState>>>({});
 
     const allCards = computed(() => feed.value.filter((card) => !muted.value.has(feedCardKey(card))));
@@ -155,7 +167,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         return result;
     });
 
-    const pendingMutes = new Map<string, () => void>();
+    const pendingMutes = new Map<string, {cancel: () => void; send: () => void}>();
     let unwatch = (): void => {};
     let latestLoad = 0;
     let disposed = false;
@@ -168,7 +180,27 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         deps.notifications.notify({tone: "danger", message: cosmosRef(key, {reason: reason(error)})});
     }
 
-    async function refreshWatchdog(): Promise<void> {
+    let watchdogStale = false;
+    let watchdogRefresh: Promise<void> | null = null;
+    let qqDown = false;
+
+    /** 推送和手动刷新会叠在一起：一次只读一轮，读的途中又有人要就再读一轮，旧结果盖不掉新的。 */
+    function refreshWatchdog(): Promise<void> {
+        watchdogStale = true;
+        watchdogRefresh ??= (async () => {
+            try {
+                while (watchdogStale) {
+                    watchdogStale = false;
+                    await readWatchdog();
+                }
+            } finally {
+                watchdogRefresh = null;
+            }
+        })();
+        return watchdogRefresh;
+    }
+
+    async function readWatchdog(): Promise<void> {
         const current = source.value;
         if (current === null) return;
         try {
@@ -181,8 +213,9 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 ...tickets.value.filter((ticket) => ticket.resolved && !open.has(ticket.alert.id)),
             ];
             const down = snapshot.status?.channels.some((entry) => entry.id === "qq" && entry.status === "degraded") === true;
-            if (down && recovery.value === "hidden") recovery.value = "down";
-            if (!down && recovery.value === "down") recovery.value = "hidden";
+            // 只在“通、断”变化时动提示条：关掉过的同一次断连不再弹；重连进行中由 reconnect 收尾。
+            if (down !== qqDown && recovery.value !== "reconnecting") recovery.value = down ? "down" : "hidden";
+            qqDown = down;
         } catch {
             // 值守状态读不到不挡首页；胶囊停在上一次的样子
         }
@@ -199,6 +232,17 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         }
     }
 
+    async function loadChannels(): Promise<void> {
+        const current = source.value;
+        if (current === null) return;
+        channelsFailure.value = "";
+        try {
+            channels.value = await current.channels();
+        } catch (error) {
+            channelsFailure.value = reason(error);
+        }
+    }
+
     async function load(): Promise<void> {
         const loadId = ++latestLoad;
         phase.value = "loading";
@@ -209,6 +253,8 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 if (disposed || loadId !== latestLoad) return;
                 source.value = current;
                 unwatch = current.watch(() => void refreshWatchdog());
+                // 数据源没就绪时就打开了渠道面板
+                if (panel.value === "channels") void loadChannels();
             }
             const view = await current.feed();
             if (loadId !== latestLoad) return;
@@ -232,6 +278,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     return {
         services: deps.services,
         memory: deps.memory,
+        memoryEditor: createMemoryEditor(deps.memory),
         notifications: deps.notifications,
         research: createResearchSession(deps.services),
         source,
@@ -257,7 +304,21 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         onboardingOpen,
         syncing,
         channels,
+        channelsFailure,
         probes,
+        loadChannels,
+        async reloadVocab() {
+            if (source.value !== null) await loadVocab(source.value, latestLoad);
+        },
+        pruneTickets() {
+            tickets.value = tickets.value.filter((ticket) => !ticket.resolved);
+        },
+        flushMutes() {
+            for (const pending of [...pendingMutes.values()]) {
+                pending.cancel();
+                pending.send();
+            }
+        },
         start: load,
         reload: load,
         setChannel(next) {
@@ -274,30 +335,32 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             if (current === null || !current.canRate(card)) return;
             const key = feedCardKey(card);
             muted.value = new Set([...muted.value, key]);
-            const cancel = deps.clock.schedule(() => {
-                pendingMutes.delete(key);
-                current.rate(card, "less").catch((error: unknown) => {
-                    unmute(key);
-                    fail("toast.feedbackFailed", error);
-                });
-            }, MUTE_UNDO_MS);
-            pendingMutes.set(key, cancel);
+            // 提示不自己计时：它在悬停时会暂停倒数，撤销窗口不会。到点由这里一起收走。
             const toast = deps.notifications.notify({
                 tone: "neutral",
                 message: cosmosRef("toast.muted"),
-                duration: MUTE_UNDO_MS,
+                duration: 0,
                 action: {
                     label: cosmosRef("toast.undo"),
                     run: () => {
-                        // 到点已经发给后端的撤不回来，提示也该不在了。
-                        if (!pendingMutes.has(key)) return;
-                        pendingMutes.get(key)?.();
+                        const pending = pendingMutes.get(key);
+                        if (pending === undefined) return;
+                        pending.cancel();
                         pendingMutes.delete(key);
                         unmute(key);
                         deps.notifications.remove(toast);
                     },
                 },
             });
+            const send = (): void => {
+                pendingMutes.delete(key);
+                deps.notifications.remove(toast);
+                current.rate(card, "less").catch((error: unknown) => {
+                    unmute(key);
+                    fail("toast.feedbackFailed", error);
+                });
+            };
+            pendingMutes.set(key, {cancel: deps.clock.schedule(send, MUTE_UNDO_MS), send});
         },
         async boost(card) {
             const current = source.value;
@@ -319,7 +382,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 fail("toast.resolveFailed", error);
                 return;
             }
-            tickets.value = tickets.value.map((ticket) => (ids.includes(ticket.alert.id) ? {...ticket, resolved: true} : ticket));
+            tickets.value = tickets.value.map((ticket) => (ids === "all" || ids.includes(ticket.alert.id) ? {...ticket, resolved: true} : ticket));
             await refreshWatchdog();
         },
         async reconnect() {
@@ -327,14 +390,16 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             if (current === null || recovery.value === "reconnecting") return;
             recovery.value = "reconnecting";
             try {
-                const outcome = await current.probeQq();
+                const outcome = await current.reconnectQq();
                 if (!outcome.ok) {
                     recoveryReason.value = outcome.message;
                     recovery.value = "failed";
                     return;
                 }
-                recovery.value = "recovered";
                 await refreshWatchdog();
+                const still = watchdog.value?.channels.find((entry) => entry.id === "qq" && entry.status === "degraded");
+                recoveryReason.value = still?.detail ?? "";
+                recovery.value = still === undefined ? "recovered" : "failed";
             } catch (error) {
                 recoveryReason.value = reason(error);
                 recovery.value = "failed";
@@ -394,12 +459,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         },
         async openPanel(next) {
             panel.value = next;
-            if (next !== "channels" || source.value === null) return;
-            try {
-                channels.value = await source.value.channels();
-            } catch (error) {
-                fail("toast.syncFailed", error);
-            }
+            if (next === "channels") await loadChannels();
         },
         closePanel() {
             panel.value = null;
@@ -429,12 +489,14 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             if (current === null || syncing.value) return;
             syncing.value = true;
             try {
-                await current.sync();
+                const pulled = await current.sync();
                 const view = await current.feed();
                 feed.value = view.cards;
                 await refreshWatchdog();
-                if (channels.value !== null) channels.value = await current.channels();
-                deps.notifications.notify({tone: "success", message: cosmosRef("toast.synced")});
+                if (channels.value !== null) await loadChannels();
+                deps.notifications.notify(pulled.failed === 0
+                    ? {tone: "success", message: cosmosRef("toast.synced")}
+                    : {tone: "warning", message: cosmosRef("toast.syncPartial", {failed: pulled.failed, total: pulled.total})});
             } catch (error) {
                 fail("toast.syncFailed", error);
             } finally {
@@ -445,7 +507,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             disposed = true;
             unwatch();
             unsubscribeConnection();
-            for (const cancel of pendingMutes.values()) cancel();
+            for (const pending of pendingMutes.values()) pending.cancel();
             pendingMutes.clear();
         },
     };

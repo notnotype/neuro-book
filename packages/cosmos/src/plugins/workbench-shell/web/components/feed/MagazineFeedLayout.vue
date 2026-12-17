@@ -27,6 +27,8 @@ const hero = computed(() =>
         : null,
 );
 const vocabCard = computed(() => props.cards.find((card) => card.kind === "vocab_app") ?? null);
+// 词卡放宽幅：词卡频道里，以及头版没有焦点稿、右栏不存在的时候。
+const wideVocab = computed(() => vocabCard.value !== null && (props.channel === "vocab_app" || (props.channel === "all" && hero.value === null)));
 const stories = computed(() => props.cards.filter((card): card is Exclude<FeedCard, {kind: "vocab_app"}> => card.kind !== "vocab_app" && card !== hero.value));
 const pulse = computed(() => props.allCards.filter((card) => card.kind !== "vocab_app" && card !== hero.value).slice(0, 3));
 
@@ -42,7 +44,7 @@ function open(card: FeedCard, event: Event): void {
                 <HeroFeature :key="feedCardKey(hero)" :card="hero" :now="now" :can-rate="props.canRate(hero)" @open="(event) => open(hero!, event)" @mute="emit('mute', hero!)" />
             </div>
             <aside class="flex min-w-0 flex-col gap-4">
-                <div v-if="vocabCard !== null && props.vocab !== null" class="cosmos-enter" style="--cosmos-stagger: 1;">
+                <div v-if="vocabCard !== null" class="cosmos-enter" style="--cosmos-stagger: 1;">
                     <VocabFlipCard
                         :today="props.vocab"
                         :index="props.vocabIndex"
@@ -53,6 +55,7 @@ function open(card: FeedCard, event: Event): void {
                         @next="emit('vocabNext')"
                         @review="(choice) => emit('vocabReview', choice)"
                         @practice="(event) => open(vocabCard!, event)"
+                        @reload="emit('vocabReload')"
                     />
                 </div>
                 <div v-if="pulse.length > 0" class="cosmos-enter" style="--cosmos-stagger: 2;">
@@ -61,7 +64,7 @@ function open(card: FeedCard, event: Event): void {
             </aside>
         </div>
 
-        <div v-if="props.channel === 'vocab_app' && vocabCard !== null && props.vocab !== null" class="cosmos-enter mx-auto w-full max-w-2xl">
+        <div v-if="wideVocab" class="cosmos-enter mx-auto w-full max-w-2xl">
             <VocabFlipCard
                 wide
                 :today="props.vocab"
@@ -72,6 +75,7 @@ function open(card: FeedCard, event: Event): void {
                 @flip="(flipped) => emit('vocabFlip', flipped)"
                 @next="emit('vocabNext')"
                 @review="(choice) => emit('vocabReview', choice)"
+                @reload="emit('vocabReload')"
             />
         </div>
 

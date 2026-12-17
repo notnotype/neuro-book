@@ -43,7 +43,7 @@ const cover = computed(() => (props.card.kind === "deep_article" && props.card.c
         <img v-if="cover !== null" :src="cover" alt="" class="h-40 w-full rounded-[var(--radius-panel)] object-cover">
         <!-- 没有封面图时在同一位置画版面水印，标题落点不随有没有图而变 -->
         <div v-else class="h-40 w-full shrink-0 overflow-hidden rounded-[var(--radius-panel)]" style="background: var(--bg-subtle);" aria-hidden="true">
-            <svg class="ml-auto h-full opacity-[0.16]" viewBox="0 0 200 160" fill="none" stroke="var(--accent-main)">
+            <svg class="ml-auto block h-full opacity-[0.16]" viewBox="0 0 200 160" fill="none" stroke="var(--accent-main)">
                 <path d="M20 20h160v120H20zM20 60h160M70 60v80M120 60v80M20 100h160M45 20v40" />
                 <circle cx="120" cy="100" r="28" />
             </svg>

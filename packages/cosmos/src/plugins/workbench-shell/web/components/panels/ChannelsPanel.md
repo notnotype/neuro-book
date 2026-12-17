@@ -12,6 +12,8 @@
 interface Props {
     /** 还没读回来时为 null。 */
     snapshot: ChannelsSnapshot | null;
+    /** 渠道列表没取到的原因，空串表示没有失败。 */
+    failure: string;
     probes: Readonly<Record<string, ProbeState>>;
     syncing: boolean;
     now: number;
@@ -20,10 +22,11 @@ type Emits = {
     probe: [];
     sync: [];
     close: [];
+    retry: [];
 };
 ```
 
-根元素带 `data-cosmos-channels`；探针结果带 `data-cosmos-probe="<id>"` 与 `data-phase`。
+根元素带 `data-cosmos-channels`；探针结果带 `data-cosmos-probe="<id>"` 与 `data-phase`；取列表失败带 `data-cosmos-channels-failed`。
 
 ## 隐藏通道理由
 

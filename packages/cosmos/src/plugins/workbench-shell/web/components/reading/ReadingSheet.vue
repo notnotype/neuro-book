@@ -54,7 +54,9 @@ const sourceLabel = computed(() => {
     if (value?.kind === "interactive_brief") return value.view.day;
     return "";
 });
-const sections = computed(() => (detail.value?.kind === "deep_article" ? articleSections(detail.value.view.paragraphs) : []));
+// 订阅源抓来的正文是纯文本；只有示例条目按 Markdown 写。
+const plain = computed(() => props.workbench.source.value?.kind === "live");
+const sections = computed(() => (detail.value?.kind === "deep_article" ? articleSections(detail.value.view.paragraphs, plain.value) : []));
 const toc = computed<ReadonlyArray<{id: string; label: string}>>(() => {
     switch (detail.value?.kind) {
         case "deep_article":
@@ -230,7 +232,7 @@ function onUpdateOpen(value: boolean): void {
                             <ReadingToc :entries="toc" :active="activeSection" :progress="progress" @jump="jump" />
                         </div>
                         <div ref="content" class="cosmos-enter min-w-0" :style="{'--cosmos-reading-size': SIZES[size].size, '--cosmos-reading-leading': SIZES[size].leading}">
-                            <ArticleReader v-if="detail.kind === 'deep_article'" :view="detail.view" :sections="sections" :now="now" />
+                            <ArticleReader v-if="detail.kind === 'deep_article'" :view="detail.view" :sections="sections" :plain="plain" :now="now" />
                             <BriefReader v-else-if="detail.kind === 'interactive_brief'" :view="detail.view" :appearance="props.workbench.appearance.value" @excerpt="excerpt" @escape="props.workbench.close()" />
                             <TopicReader v-else-if="detail.kind === 'qq_topic'" :view="detail.view" :now="now" @excerpt="excerpt" />
                             <VocabReader
@@ -273,7 +275,7 @@ function onUpdateOpen(value: boolean): void {
                     <ResearchPanel
                         v-if="researchOpen"
                         :session="props.workbench.research"
-                        :memory="props.workbench.memory"
+                        :editor="props.workbench.memoryEditor"
                         :context="text.t('sheet.askAbout', {title})"
                         @close="researchOpen = false"
                         @saved="props.workbench.notifications.notify({tone: 'success', message: text.t('toast.saved')})"

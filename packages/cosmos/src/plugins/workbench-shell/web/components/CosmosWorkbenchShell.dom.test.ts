@@ -48,17 +48,26 @@ function memoryFolder(): MemoryPort & {readonly files: Map<string, string>} {
     };
 }
 
-function mountShell(options: {readonly mode?: SampleMode; readonly loadSource?: () => Promise<CosmosDataSource>} = {}) {
+interface ShellOptions {
+    readonly mode?: SampleMode;
+    readonly loadSource?: () => Promise<CosmosDataSource>;
+    /** 从示例首页里只留这几类卡片。 */
+    readonly only?: ReadonlyArray<string>;
+    /** 开箱与研究 Bot 的后端；缺省没装。 */
+    readonly fetch?: Parameters<typeof createApiRequest>[0];
+}
+
+function mountShell(options: ShellOptions = {}) {
     const clock = new ManualClock();
     const memory = memoryFolder();
+    const sample = async () => {
+        const payload = await buildSamplePayload(options.mode ?? "sample", safeHtmlService, new Date().toISOString());
+        if (options.only === undefined) return payload;
+        return {...payload, feed: {...payload.feed, cards: payload.feed.cards.filter((card) => options.only!.includes(card.kind))}};
+    };
     const workbench = createWorkbench({
-        loadSource: options.loadSource ?? (async () => createSampleSource(
-            async () => buildSamplePayload(options.mode ?? "sample", safeHtmlService, new Date().toISOString()),
-            memory,
-            () => Date.now(),
-        )),
-        // 开箱与研究 Bot 的后端没装：请求一律按接口不存在回
-        services: createCosmosServices(createApiRequest(async () => new Response("404 Not Found", {status: 404}))),
+        loadSource: options.loadSource ?? (async () => createSampleSource(sample, memory, () => Date.now())),
+        services: createCosmosServices(createApiRequest(options.fetch ?? (async () => new Response("404 Not Found", {status: 404})))),
         memory,
         clock,
         notifications: createNotificationQueue(),
@@ -84,6 +93,15 @@ const click = async (selector: string): Promise<void> => {
     target!.click();
     await flushPromises();
 };
+const type = async (selector: string, value: string): Promise<void> => {
+    const host = inBody(selector);
+    expect(host, selector).not.toBeNull();
+    const field = host!.matches("input, textarea") ? host as HTMLInputElement : host!.querySelector("input, textarea") as HTMLInputElement;
+    field.value = value;
+    field.dispatchEvent(new Event("input", {bubbles: true}));
+    await flushPromises();
+};
+const buttonByText = (label: string): HTMLButtonElement | undefined => [...document.body.querySelectorAll("button")].find((button) => button.textContent?.trim() === label);
 const cardKeys = (): string[] => [...document.body.querySelectorAll("[data-cosmos-layout] [data-cosmos-card]:not([data-cosmos-pulse-entry])")].map((card) => card.getAttribute("data-cosmos-card")!);
 
 async function mountReady(options: Parameters<typeof mountShell>[0] = {}) {
@@ -119,16 +137,75 @@ describe("CosmosWorkbenchShell", () => {
 
         await click("[data-cosmos-hero] [data-cosmos-mute]");
         expect(cardKeys()).not.toContain(hero);
-        const undo = (): HTMLButtonElement | undefined => [...document.body.querySelectorAll("button")].find((button) => button.textContent?.trim() === "撤销");
+        const undo = (): HTMLButtonElement | undefined => buttonByText("撤销");
         undo()!.click();
         await flushPromises();
         expect(cardKeys()).toContain(hero);
 
         await click("[data-cosmos-hero] [data-cosmos-mute]");
         clock.advance(MUTE_UNDO_MS);
-        undo()?.click();
-        await flushPromises();
+        // 撤销窗口过了，撤销入口跟着收走
+        await vi.waitFor(() => expect(undo()).toBeUndefined());
         expect(cardKeys()).not.toContain(hero);
+    });
+
+    it("头版没有可做焦点的稿件时词卡照常排出；翻面后焦点在背面，写回过的词不能再记一次", async () => {
+        const {memory} = await mountReady({only: ["vocab_app", "qq_topic"]});
+        expect(inBody("[data-cosmos-hero]")).toBeNull();
+
+        await click("[data-cosmos-vocab-flip]");
+        expect(document.activeElement?.getAttribute("data-cosmos-vocab-review")).toBe("know");
+        await click('[data-cosmos-vocab-review="know"]');
+        await vi.waitFor(() => expect(inBody("[data-cosmos-vocab-saved]")).not.toBeNull());
+        expect(memory.files.get("vocab.md")).toBeDefined();
+        expect((inBody('[data-cosmos-vocab-review="know"]') as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("记忆文件里没保存的字，关掉研究面板再打开还在", async () => {
+        const {workbench, memory} = await mountReady();
+        const openEditor = async (): Promise<void> => {
+            await workbench.openPanel("research");
+            await flushPromises();
+            buttonByText(workbench.memoryEditor.dirty.value ? "memory/ 仓库 •" : "memory/ 仓库")!.click();
+            await vi.waitFor(() => expect(inBody("[data-cosmos-memory-editor]")).not.toBeNull());
+            await flushPromises();
+        };
+
+        await openEditor();
+        await type("[data-cosmos-memory-editor]", "# 还没保存的笔记");
+        await click("[data-cosmos-research-close]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-memory-editor]")).toBeNull());
+        await openEditor();
+
+        const editor = inBody("[data-cosmos-memory-editor]")!;
+        const field = editor.matches("textarea") ? editor as HTMLTextAreaElement : editor.querySelector("textarea")!;
+        expect(field.value).toBe("# 还没保存的笔记");
+        await click("[data-cosmos-memory-save]");
+        await vi.waitFor(() => expect(memory.files.get("notes.md")).toBe("# 还没保存的笔记"));
+    });
+
+    it("重跑开箱时密钥留空不会把已有的密钥配置改成无需密钥", async () => {
+        const saved: unknown[] = [];
+        const status = {
+            stage1: {done: true, completedAt: 1},
+            stage2: {done: false, completedAt: null, log: null},
+            profile: {domains: ["系统架构"], sourceTypes: ["RSS 订阅"], microApps: []},
+            credentials: {model: {configured: true, hasKey: true, modelId: "m"}, qq: {baseUrl: "", hasToken: false}, smtp: {configured: false, hasCredentials: false}},
+        };
+        const {workbench} = await mountReady({fetch: async (path, init) => {
+            if (path === "/api/cosmos.onboarding/status") return Response.json(status);
+            if (path === "/api/cosmos.onboarding/stage1") saved.push(JSON.parse(String(init?.body)));
+            if (path === "/api/cosmos.onboarding/stage1") return Response.json({ok: true, status});
+            return Response.json({ok: true, log: {startedAt: 0, finishedAt: 0, steps: []}});
+        }});
+
+        workbench.onboardingOpen.value = true;
+        await vi.waitFor(() => expect(inBody("[data-cosmos-model-keyless]")).not.toBeNull());
+        await type('input[aria-label="接口地址"]', "http://127.0.0.1:1/v1");
+        await type('input[aria-label="模型名"]', "m2");
+        inBody('[data-cosmos-onboarding-step="1"]')!.dispatchEvent(new Event("submit", {cancelable: true}));
+        await vi.waitFor(() => expect(saved).toHaveLength(1));
+        expect((saved[0] as {model: unknown}).model).toEqual({baseUrl: "http://127.0.0.1:1/v1", modelId: "m2"});
     });
 
     it("点头版打开精读弹层：导读与原文、没有评论区；摘录写进 notes.md；关闭后收起", async () => {

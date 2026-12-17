@@ -3,13 +3,15 @@ import {computed, nextTick, ref, watch} from "vue";
 
 import {Button, IconButton, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
 
-import type {MemoryPort} from "../../data/memory";
+import {MEMORY_FILES} from "../../state/memory-editor";
+import type {MemoryEditor, MemoryFileName} from "../../state/memory-editor";
 import type {ResearchSession} from "../../state/research";
 import {useCosmosText} from "../../text";
 
 const props = defineProps<{
     session: ResearchSession;
-    memory: MemoryPort;
+    /** 草稿在组件外面：这个面板随时会被卸载。 */
+    editor: MemoryEditor;
     context?: string;
 }>();
 
@@ -23,7 +25,10 @@ const emit = defineEmits<{
 const text = useCosmosText();
 
 const tab = ref<"chat" | "memory">("chat");
-const tabs = computed(() => [{value: "chat", label: text.t("research.chat")}, {value: "memory", label: text.t("research.memory")}]);
+const tabs = computed(() => [
+    {value: "chat", label: text.t("research.chat")},
+    {value: "memory", label: props.editor.dirty.value ? `${text.t("research.memory")} •` : text.t("research.memory")},
+]);
 const transcript = ref<HTMLElement | null>(null);
 
 watch(() => props.session.messages.value.length, async () => {
@@ -31,58 +36,37 @@ watch(() => props.session.messages.value.length, async () => {
     transcript.value?.scrollTo({top: transcript.value.scrollHeight});
 });
 
-const FILES = ["PROFILE.md", "vocab.md", "notes.md"] as const;
-const file = ref<(typeof FILES)[number]>("notes.md");
-const content = ref("");
-const hash = ref<string | undefined>(undefined);
-const dirty = ref(false);
-const loading = ref(false);
-let latestRead = 0;
+const draft = computed(() => props.editor.drafts.value[props.editor.file.value]);
+const changed = computed(() => draft.value.text !== draft.value.base);
+
+function isChanged(name: MemoryFileName): boolean {
+    const entry = props.editor.drafts.value[name];
+    return entry.text !== entry.base;
+}
 
 function reasonOf(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
 }
 
-async function loadFile(): Promise<void> {
-    const readId = ++latestRead;
-    loading.value = true;
+async function run(task: () => Promise<unknown>): Promise<void> {
     try {
-        const current = await props.memory.read(file.value);
-        if (readId !== latestRead) return;
-        content.value = current?.content ?? "";
-        hash.value = current?.hash;
-        dirty.value = false;
-    } catch (error) {
-        if (readId === latestRead) emit("failed", reasonOf(error));
-    } finally {
-        if (readId === latestRead) loading.value = false;
-    }
-}
-
-async function save(): Promise<void> {
-    try {
-        const outcome = await props.memory.write(file.value, content.value, hash.value);
-        if (outcome.status === "conflict") {
-            await loadFile();
-            emit("conflict");
-            return;
-        }
-        hash.value = outcome.hash;
-        dirty.value = false;
-        emit("saved");
+        await task();
     } catch (error) {
         emit("failed", reasonOf(error));
     }
 }
 
-watch([tab, file], () => {
-    if (tab.value === "memory") void loadFile();
-});
-
-function edit(value: string): void {
-    content.value = value;
-    dirty.value = true;
+async function save(): Promise<void> {
+    await run(async () => {
+        const outcome = await props.editor.save();
+        if (outcome === "saved") emit("saved");
+        if (outcome === "conflict") emit("conflict");
+    });
 }
+
+watch([tab, () => props.editor.file.value], () => {
+    if (tab.value === "memory") void run(() => props.editor.open());
+});
 
 function onEnter(event: KeyboardEvent): void {
     // 输入法组字时的回车是在选词，不是发送
@@ -140,19 +124,21 @@ function onEnter(event: KeyboardEvent): void {
 
         <template v-else>
             <div class="flex flex-wrap gap-1.5" role="group" :aria-label="text.t('research.files')">
-                <Button v-for="name in FILES" :key="name" size="xs" :variant="file === name ? 'accent' : 'subtle'" :aria-pressed="file === name" :data-cosmos-memory-file="name" @click="file = name">{{ name }}</Button>
+                <Button v-for="name in MEMORY_FILES" :key="name" size="xs" :variant="props.editor.file.value === name ? 'accent' : 'subtle'" :aria-pressed="props.editor.file.value === name" :data-cosmos-memory-file="name" :data-changed="isChanged(name)" @click="props.editor.file.value = name">{{ isChanged(name) ? `${name} •` : name }}</Button>
             </div>
+            <p v-if="draft.status === 'failed'" role="alert" class="text-xs" style="color: var(--status-danger);" data-cosmos-memory-failed>{{ text.t("research.readFailed") }}</p>
+            <p v-else-if="draft.conflict && changed" role="status" class="rounded-[var(--radius-panel)] p-2.5 text-xs" style="background: var(--cosmos-clay-bg); color: var(--cosmos-clay);" data-cosmos-memory-conflict>{{ text.t("research.conflictNote") }}</p>
             <Textarea
-                :model-value="content"
+                :model-value="draft.text"
                 class="min-h-0 flex-1 font-[family-name:var(--font-mono)]"
-                :disabled="loading"
+                :disabled="draft.status !== 'ready'"
                 :aria-label="text.t('research.fileLabel')"
                 data-cosmos-memory-editor
-                @update:model-value="edit"
+                @update:model-value="props.editor.edit"
             />
             <div class="flex justify-end gap-2">
-                <Button size="sm" variant="ghost" @click="loadFile">{{ text.t("research.reload") }}</Button>
-                <Button size="sm" variant="primary" :disabled="!dirty || loading" data-cosmos-memory-save @click="save">{{ text.t("research.save") }}</Button>
+                <Button size="sm" variant="ghost" data-cosmos-memory-reload @click="run(() => props.editor.discard())">{{ text.t(changed ? "research.discard" : "research.reload") }}</Button>
+                <Button size="sm" variant="primary" :disabled="!changed || draft.status !== 'ready' || draft.saving" data-cosmos-memory-save @click="save">{{ text.t("research.save") }}</Button>
             </div>
         </template>
     </section>

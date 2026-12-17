@@ -29,13 +29,27 @@ export class MemoryConflictError extends Error {
     }
 }
 
-async function update(memory: MemoryPort, path: string, change: (content: string | null) => string): Promise<void> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-        const file = await memory.read(path);
-        const outcome = await memory.write(path, change(file?.content ?? null), file?.hash);
-        if (outcome.status === "ok") return;
-    }
-    throw new MemoryConflictError(path);
+const queues = new WeakMap<MemoryPort, Promise<unknown>>();
+
+/**
+ * 页面里对 `memory/` 的“读了再写”一次只跑一件。文件还不存在时写入不带哈希、会直接盖掉已有内容，
+ * 两次摘录并发会丢一段；别的页面或研究机器人在读与写之间新建文件仍然挡不住。
+ */
+export function serializeMemoryChange<T>(memory: MemoryPort, change: () => Promise<T>): Promise<T> {
+    const result = (queues.get(memory) ?? Promise.resolve()).then(change);
+    queues.set(memory, result.catch(() => {}));
+    return result;
+}
+
+function update(memory: MemoryPort, path: string, change: (content: string | null) => string): Promise<void> {
+    return serializeMemoryChange(memory, async () => {
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            const file = await memory.read(path);
+            const outcome = await memory.write(path, change(file?.content ?? null), file?.hash);
+            if (outcome.status === "ok") return;
+        }
+        throw new MemoryConflictError(path);
+    });
 }
 
 /** 把一段摘录追加进 `memory/notes.md`。 */

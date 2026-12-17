@@ -23,8 +23,9 @@ interface Props {
 }
 type Emits = {
     select: [channel: Channel];
-    resolve: [ids: string[]];
+    resolve: [ids: string[] | "all"];
     refreshWatchdog: [];
+    watchdogOpened: [];
     research: [];
     channels: [];
     toggleAppearance: [];

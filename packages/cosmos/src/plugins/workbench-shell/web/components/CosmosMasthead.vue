@@ -25,8 +25,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
     select: [channel: Channel];
-    resolve: [ids: string[]];
+    resolve: [ids: string[] | "all"];
     refreshWatchdog: [];
+    watchdogOpened: [];
     research: [];
     channels: [];
     toggleAppearance: [];
@@ -63,7 +64,7 @@ const options = computed(() => CHANNELS.map((value) => ({value, label: text.t(`t
             />
             <div class="ml-auto flex items-center gap-2">
                 <span v-if="props.offline" role="status" class="cosmos-pill cosmos-pill-clay">{{ text.t("masthead.offline") }}</span>
-                <WatchdogCapsule :status="props.status" :tickets="props.tickets" :now="props.now" @resolve="(ids) => emit('resolve', ids)" @refresh="emit('refreshWatchdog')" />
+                <WatchdogCapsule :status="props.status" :tickets="props.tickets" :now="props.now" @resolve="(ids) => emit('resolve', ids)" @refresh="emit('refreshWatchdog')" @opened="emit('watchdogOpened')" />
                 <IconButton size="md" icon-class="i-lucide-bot" :title="text.t('masthead.research')" data-cosmos-research-toggle @click="emit('research')" />
                 <IconButton size="md" icon-class="i-lucide-radio-tower" :title="text.t('masthead.channels')" data-cosmos-channels-toggle @click="emit('channels')" />
                 <IconButton

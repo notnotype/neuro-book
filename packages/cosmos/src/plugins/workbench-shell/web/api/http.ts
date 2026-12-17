@@ -26,7 +26,7 @@ export class RouteMissingError extends CosmosApiError {
     }
 }
 
-export type ApiRequest = <T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown) => Promise<T>;
+export type ApiRequest = <T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, options?: {readonly keepalive?: boolean}) => Promise<T>;
 
 function readError(payload: unknown): {code: string; message: string} | null {
     if (typeof payload !== "object" || payload === null || !("error" in payload)) return null;
@@ -37,8 +37,9 @@ function readError(payload: unknown): {code: string; message: string} | null {
 }
 
 export function createApiRequest(fetchImpl: FetchLike): ApiRequest {
-    return async <T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> => {
+    return async <T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown, options?: {readonly keepalive?: boolean}): Promise<T> => {
         const init: RequestInit = {method};
+        if (options?.keepalive === true) init.keepalive = true;
         if (body !== undefined) {
             init.headers = {"content-type": "application/json"};
             init.body = JSON.stringify(body);

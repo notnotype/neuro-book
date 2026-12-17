@@ -54,6 +54,8 @@ export type FeedLayoutEmits = {
     vocabFlip: [flipped: boolean];
     vocabNext: [];
     vocabReview: [choice: VocabReviewChoice];
+    /** 今天的词没取到时再取一次。 */
+    vocabReload: [];
 };
 
 /** 首页信息流布局注册合同：未来插件可通过 `cosmos.feed-layouts` 注册多套首页布局。 */

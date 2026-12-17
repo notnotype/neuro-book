@@ -15,13 +15,16 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-    resolve: [ids: string[]];
+    resolve: [ids: string[] | "all"];
     refresh: [];
+    opened: [];
 }>();
 
 const text = useCosmosText();
 
 const openIds = computed(() => props.tickets.filter((ticket) => !ticket.resolved).map((ticket) => ticket.alert.id));
+// 列表一次只取最近的一批；取满时总数以值守状态为准。
+const openCount = computed(() => Math.max(openIds.value.length, openIds.value.length < 20 ? 0 : (props.status?.openAlerts ?? 0)));
 const mood = computed(() => {
     if (props.status === null) return "absent";
     if (props.status.state === "degraded") return "degraded";
@@ -34,7 +37,7 @@ const label = computed(() => {
         case "degraded":
             return text.t("watchdog.degraded");
         case "pending":
-            return text.t("watchdog.pending", {n: openIds.value.length});
+            return text.t("watchdog.pending", {n: openCount.value});
         default:
             return text.t(props.status?.state === "idle" ? "watchdog.idle" : "watchdog.clear");
     }
@@ -49,7 +52,7 @@ const CHANNEL_STATUS = {healthy: "watchdog.healthy", standby: "watchdog.standby"
 </script>
 
 <template>
-    <Popover align="end" :title="text.t('watchdog.title')" content-class="cosmos-solid w-[344px]">
+    <Popover align="end" :title="text.t('watchdog.title')" content-class="cosmos-solid w-[344px]" @update:open="(open: boolean) => open && emit('opened')">
         <template #trigger>
             <button
                 type="button"
@@ -100,7 +103,7 @@ const CHANNEL_STATUS = {healthy: "watchdog.healthy", standby: "watchdog.standby"
 
             <div class="flex items-center justify-between gap-2">
                 <Button size="sm" variant="ghost" icon-class="i-lucide-refresh-cw" data-cosmos-watchdog-refresh @click="emit('refresh')">{{ text.t("watchdog.refresh") }}</Button>
-                <Button size="sm" variant="primary" :disabled="openIds.length === 0" data-cosmos-resolve-all @click="emit('resolve', openIds)">{{ text.t("watchdog.resolveAll") }}</Button>
+                <Button size="sm" variant="primary" :disabled="openIds.length === 0" data-cosmos-resolve-all @click="emit('resolve', 'all')">{{ text.t("watchdog.resolveAll") }}</Button>
             </div>
         </div>
     </Popover>

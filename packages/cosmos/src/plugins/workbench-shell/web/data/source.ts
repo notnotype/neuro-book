@@ -61,12 +61,14 @@ export interface CosmosDataSource {
     /** 这张卡片能不能记“多看、少看”：后端只按条目记。 */
     canRate(card: FeedCard): boolean;
     rate(card: FeedCard, signal: "more" | "less"): Promise<void>;
-    resolveAlerts(ids: ReadonlyArray<string>): Promise<void>;
+    resolveAlerts(ids: ReadonlyArray<string> | "all"): Promise<void>;
     channels(): Promise<ChannelsSnapshot>;
     probeQq(): Promise<ProbeOutcome>;
     probeRss(sourceId: string): Promise<ProbeOutcome>;
-    /** 让每个启用的订阅源与监听群立即拉取一次。 */
-    sync(): Promise<void>;
+    /** 断连后的重连：探通后让监听群各拉一次，值守状态要拉取成功才会恢复。 */
+    reconnectQq(): Promise<ProbeOutcome>;
+    /** 让每个启用的订阅源与监听群立即拉取一次，返回其中失败的个数。 */
+    sync(): Promise<{total: number; failed: number}>;
 }
 
 /** 浏览器 `EventSource` 里用到的部分；没有它的环境不订阅。 */
@@ -83,6 +85,15 @@ async function optional<T>(task: Promise<T>): Promise<T | null> {
 
 export function createLiveSource(request: ApiRequest, firstFeed: FeedView, eventStream?: EventStreamFactory): CosmosDataSource {
     let pendingFeed: FeedView | null = firstFeed;
+
+    /** 采集与轮询失败时回的是 200 带 `status: "failed"`；一个失败不拦别的，原因记在源上、渠道面板看得到。 */
+    async function pull(paths: ReadonlyArray<string>): Promise<{total: number; failed: number}> {
+        const results = await Promise.allSettled(paths.map((path) => request<{status: string}>("POST", path)));
+        const failed = results.filter((result) => result.status === "rejected" || result.value.status === "failed").length;
+        return {total: paths.length, failed};
+    }
+    const pollPath = (group: QqGroupView): string => `/api/cosmos.channels.qq/groups/${encodeURIComponent(group.id)}/poll`;
+
     return {
         kind: "live",
         async feed() {
@@ -119,10 +130,11 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
         canRate: (card) => card.kind === "deep_article",
         async rate(card, signal) {
             if (card.kind !== "deep_article") return;
-            await request("POST", "/api/cosmos.digest/feedback", {itemId: card.itemId, signal});
+            // keepalive：撤销窗口里关页面时也要能把“少看”送出去
+            await request("POST", "/api/cosmos.digest/feedback", {itemId: card.itemId, signal}, {keepalive: true});
         },
         async resolveAlerts(ids) {
-            await request("POST", "/api/cosmos.watchdog/alerts/resolve", {ids});
+            await request("POST", "/api/cosmos.watchdog/alerts/resolve", ids === "all" ? {all: true} : {ids});
         },
         async channels() {
             const [rss, groups, qqConnection] = await Promise.all([
@@ -140,12 +152,18 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
             const result = await request<{ok: boolean; latencyMs: number; message: string}>("POST", "/api/cosmos.collectors.rss/probe", {sourceId});
             return {ok: result.ok, latencyMs: result.latencyMs, message: result.message};
         },
+        async reconnectQq() {
+            const outcome = await this.probeQq();
+            if (!outcome.ok) return outcome;
+            const {qqGroups} = await this.channels();
+            await pull((qqGroups ?? []).filter((group) => group.enabled).map(pollPath));
+            return outcome;
+        },
         async sync() {
             const {rss, qqGroups} = await this.channels();
-            // 一个源抓取失败（或还在最短间隔里）不拦别的源；失败原因记在源上，渠道面板能看到。
-            await Promise.allSettled([
-                ...(rss ?? []).filter((source) => source.enabled).map((source) => request("POST", `/api/cosmos.collectors.rss/sources/${encodeURIComponent(source.id)}/collect`)),
-                ...(qqGroups ?? []).filter((group) => group.enabled).map((group) => request("POST", `/api/cosmos.channels.qq/groups/${encodeURIComponent(group.id)}/poll`)),
+            return pull([
+                ...(rss ?? []).filter((source) => source.enabled).map((source) => `/api/cosmos.collectors.rss/sources/${encodeURIComponent(source.id)}/collect`),
+                ...(qqGroups ?? []).filter((group) => group.enabled).map(pollPath),
             ]);
         },
     };
@@ -180,7 +198,7 @@ export function createSampleSource(loadSample: () => Promise<SamplePayload>, mem
         async rate() {},
         async resolveAlerts(ids) {
             const current = await load();
-            const alerts = current.alerts.map((alert) => (ids.includes(alert.id) ? {...alert, status: "resolved" as const} : alert));
+            const alerts = current.alerts.map((alert) => (ids === "all" || ids.includes(alert.id) ? {...alert, status: "resolved" as const} : alert));
             payload = {...current, alerts, watchdog: {...current.watchdog, openAlerts: alerts.filter((alert) => alert.status === "open").length}};
         },
         async channels() {
@@ -206,7 +224,10 @@ export function createSampleSource(loadSample: () => Promise<SamplePayload>, mem
             return {ok: true, latencyMs: 18, message: "示例通道可用"};
         },
         probeRss: async () => ({ok: true, latencyMs: 240, message: "示例订阅源可用"}),
-        async sync() {},
+        reconnectQq() {
+            return this.probeQq();
+        },
+        sync: async () => ({total: 0, failed: 0}),
     };
 }
 

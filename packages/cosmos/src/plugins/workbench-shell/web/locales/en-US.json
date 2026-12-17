@@ -100,7 +100,8 @@
         "fresh": "New {{n}}",
         "newTag": "New",
         "level": "Level {{n}} / 5",
-        "empty": "No words due today"
+        "empty": "No words due today",
+        "loadFailed": "Could not load today's words"
     },
     "toast": {
         "muted": "Showing less like this",
@@ -115,7 +116,8 @@
         "syncFailed": "Sync failed: {{reason}}",
         "feedbackFailed": "Feedback not saved: {{reason}}",
         "saved": "Saved",
-        "conflict": "The file changed elsewhere. Loaded the latest."
+        "conflict": "The file changed elsewhere; your edits are kept",
+        "syncPartial": "Sync finished, {{failed}} of {{total}} sources failed"
     },
     "sheet": {
         "label": "Reader",
@@ -161,7 +163,10 @@
         "reload": "Reload",
         "fileLabel": "Memory file content",
         "files": "Memory files",
-        "close": "Close research bot"
+        "close": "Close research bot",
+        "discard": "Discard changes",
+        "conflictNote": "This file changed elsewhere. Saving again overwrites it.",
+        "readFailed": "Could not read this file"
     },
     "channels": {
         "title": "Sources and sync",
@@ -180,7 +185,8 @@
         "count": "Messages {{n}}",
         "token": "Token set",
         "noToken": "No token",
-        "close": "Close sources panel"
+        "close": "Close sources panel",
+        "failed": "Could not load channels: {{reason}}"
     },
     "onboarding": {
         "title": "Set up your morning desk",
@@ -214,7 +220,9 @@
         "failed": "Not saved: {{reason}}",
         "ok": "Done",
         "skipped": "Skipped",
-        "stepFailed": "Failed"
+        "stepFailed": "Failed",
+        "keyless": "Endpoint needs no key",
+        "keySaved": "Key saved, leave blank to keep it"
     },
     "time": {
         "now": "just now",

@@ -100,7 +100,8 @@
         "fresh": "新词 {{n}}",
         "newTag": "新词",
         "level": "掌握 {{n}} / 5",
-        "empty": "今天没有要复习的词"
+        "empty": "今天没有要复习的词",
+        "loadFailed": "今天的词没取到"
     },
     "toast": {
         "muted": "已减少此类内容",
@@ -115,7 +116,8 @@
         "syncFailed": "同步失败：{{reason}}",
         "feedbackFailed": "反馈没有记录：{{reason}}",
         "saved": "已保存到本地",
-        "conflict": "文件已被别处修改，已载入最新内容"
+        "conflict": "别处改过这个文件，你的改动还在",
+        "syncPartial": "同步完成，{{total}} 个来源里 {{failed}} 个没拉到"
     },
     "sheet": {
         "label": "精读",
@@ -161,7 +163,10 @@
         "reload": "重新载入",
         "fileLabel": "记忆文件内容",
         "files": "记忆文件",
-        "close": "关闭研究 Bot"
+        "close": "关闭研究 Bot",
+        "discard": "放弃改动",
+        "conflictNote": "别处改过这个文件。再点保存会覆盖它。",
+        "readFailed": "没读到这个文件"
     },
     "channels": {
         "title": "渠道与同步",
@@ -180,7 +185,8 @@
         "count": "消息 {{n}}",
         "token": "已配置令牌",
         "noToken": "未配置令牌",
-        "close": "关闭渠道面板"
+        "close": "关闭渠道面板",
+        "failed": "渠道列表没取到：{{reason}}"
     },
     "onboarding": {
         "title": "定制你的晨间编辑部",
@@ -214,7 +220,9 @@
         "failed": "没有保存：{{reason}}",
         "ok": "完成",
         "skipped": "跳过",
-        "stepFailed": "失败"
+        "stepFailed": "失败",
+        "keyless": "端点无需密钥",
+        "keySaved": "密钥已保存，留空沿用"
     },
     "time": {
         "now": "刚刚",

@@ -12,6 +12,7 @@ import {parseVocab} from "cosmos/shared/vocab-doc";
 import type {DeepArticleCard, FeedView, SamplePayload} from "../../shared/dto";
 import {createApiRequest} from "../api/http";
 import {createCosmosServices} from "../api/services";
+import {createMemoryEditor} from "../state/memory-editor";
 import {createWorkbench, MUTE_UNDO_MS} from "../state/workbench";
 import {appendExcerpt, writeVocabReview} from "./memory";
 import type {MemoryPort} from "./memory";
@@ -37,6 +38,7 @@ interface Sent {
 
 /** 按“方法 路径”回 JSON；没列出的一律按插件没装回 404。 */
 function backend(routes: Readonly<Record<string, {readonly status?: number; readonly body: unknown}>>) {
+    // 每次请求现查一遍，用例可以中途改后端的回应
     const sent: Sent[] = [];
     const request = createApiRequest(async (path, init) => {
         const method = init?.method ?? "GET";
@@ -128,6 +130,82 @@ describe("数据来源", () => {
     });
 });
 
+describe("实时数据", () => {
+    const groups = {groups: [{id: "g1", alias: "核心群", maskedId: "12***78", enabled: true, priority: 1, lastPolledAt: null, messageCount: 0, lastError: null}]};
+    const status = (qq: "healthy" | "degraded") => ({body: {
+        state: qq === "degraded" ? "degraded" : "watching",
+        summary: "",
+        activeSources: 1,
+        openAlerts: 0,
+        lastBeatIso: "2026-12-17T08:00:00.000Z",
+        channels: [{id: "qq", name: "QQ", status: qq, detail: qq === "degraded" ? "拉取失败" : "1 个监听群"}],
+    }});
+
+    function workbenchOver(routes: Record<string, {readonly status?: number; readonly body: unknown}>) {
+        const {request, sent} = backend(routes);
+        const memory = memoryFolder().port;
+        const notifications = createNotificationQueue();
+        const workbench = createWorkbench({
+            loadSource: () => createDataSource({request, loadSample: noSample, memory, now: () => 0}),
+            services: createCosmosServices(request),
+            memory,
+            clock: new ManualClock(),
+            notifications,
+            applyAppearance: () => undefined,
+            copyText: async () => undefined,
+            connection: {state: () => "online", onChange: () => () => undefined},
+        });
+        return {workbench, notifications, sent};
+    }
+
+    it("重连要等监听群拉取成功、值守恢复才算数；收起过的同一次断连不再弹", async () => {
+        const routes: Record<string, {readonly status?: number; readonly body: unknown}> = {
+            [FEED_ROUTE]: {body: FEED},
+            "GET /api/cosmos.watchdog/status": status("degraded"),
+            "GET /api/cosmos.watchdog/alerts?status=open&limit=20": {body: {alerts: []}},
+            "GET /api/cosmos.channels.qq/groups": {body: groups},
+            "POST /api/cosmos.channels.qq/probe": {body: {ok: true, latencyMs: 3, message: "ok"}},
+            "POST /api/cosmos.channels.qq/groups/g1/poll": {body: {status: "failed"}},
+        };
+        const {workbench, sent} = workbenchOver(routes);
+        await workbench.start();
+        expect(workbench.recovery.value).toBe("down");
+
+        await workbench.reconnect();
+        expect(sent.some((entry) => entry.path === "/api/cosmos.channels.qq/groups/g1/poll")).toBe(true);
+        expect(workbench.recovery.value).toBe("failed");
+
+        workbench.dismissRecovery();
+        await workbench.refreshWatchdog();
+        expect(workbench.recovery.value).toBe("hidden");
+
+        routes["GET /api/cosmos.watchdog/status"] = status("healthy");
+        await workbench.refreshWatchdog();
+        routes["GET /api/cosmos.watchdog/status"] = status("degraded");
+        await workbench.refreshWatchdog();
+        expect(workbench.recovery.value).toBe("down");
+
+        routes["GET /api/cosmos.watchdog/status"] = status("healthy");
+        await workbench.reconnect();
+        expect(workbench.recovery.value).toBe("recovered");
+        workbench.dispose();
+    });
+
+    it("同步时有来源没拉到就照实说，不报成功", async () => {
+        const {workbench, notifications} = workbenchOver({
+            [FEED_ROUTE]: {body: FEED},
+            "GET /api/cosmos.channels.qq/groups": {body: groups},
+            "POST /api/cosmos.channels.qq/groups/g1/poll": {body: {status: "failed"}},
+        });
+        await workbench.start();
+
+        await workbench.sync();
+
+        expect(notifications.notifications.value.at(-1)).toMatchObject({tone: "warning"});
+        workbench.dispose();
+    });
+});
+
 describe("写回 memory/", () => {
     it("摘录期间别人改过 notes.md 时重读再追加，两边都留下", async () => {
         const memory = memoryFolder((files) => files.set("notes.md", "# 研究笔记\n\n机器人刚写的一段\n"));
@@ -139,6 +217,49 @@ describe("写回 memory/", () => {
         expect(notes).toContain("机器人刚写的一段");
         expect(notes).toContain("> 第一行\n> 第二行");
         expect(notes).toContain("摘自《一篇长文》· RSS · 2026-12-17");
+    });
+
+    it("notes.md 还不存在时连着摘录两段，两段都在", async () => {
+        const memory = memoryFolder();
+
+        await Promise.all(["第一段", "第二段"].map((quote) => appendExcerpt(memory.port, {quote, title: "一篇长文", source: "RSS"}, 0)));
+
+        expect(memory.files.get("notes.md")).toContain("> 第一段");
+        expect(memory.files.get("notes.md")).toContain("> 第二段");
+    });
+
+    it("编辑中的文件被别处建出来或改过时不盖掉，草稿留着，再保存一次才覆盖", async () => {
+        const memory = memoryFolder();
+        const editor = createMemoryEditor(memory.port);
+        await editor.open();
+        editor.edit("我写的");
+        memory.files.set("notes.md", "机器人写的");
+
+        await expect(editor.save()).resolves.toBe("conflict");
+        expect(memory.files.get("notes.md")).toBe("机器人写的");
+        expect(editor.drafts.value["notes.md"].text).toBe("我写的");
+
+        await expect(editor.save()).resolves.toBe("saved");
+        expect(memory.files.get("notes.md")).toBe("我写的");
+    });
+
+    it("没读到过的文件不能保存", async () => {
+        const writes: string[] = [];
+        const editor = createMemoryEditor({
+            read: async () => {
+                throw new Error("读不到");
+            },
+            write: async (path) => {
+                writes.push(path);
+                return {status: "ok", hash: "h"};
+            },
+        });
+
+        await expect(editor.open()).rejects.toThrow("读不到");
+        editor.edit("盲写");
+
+        await expect(editor.save()).resolves.toBe("skipped");
+        expect(writes).toEqual([]);
     });
 
     it("背单词的结果按 vocab.md 的格式写回，认识升一级", async () => {

@@ -7,6 +7,7 @@ import {useCosmosText} from "../../text";
 
 const props = defineProps<{
     snapshot: ChannelsSnapshot | null;
+    failure: string;
     probes: Readonly<Record<string, ProbeState>>;
     syncing: boolean;
     now: number;
@@ -16,6 +17,7 @@ const emit = defineEmits<{
     probe: [];
     sync: [];
     close: [];
+    retry: [];
 }>();
 
 const text = useCosmosText();
@@ -43,10 +45,14 @@ function lastRun(at: number | null): string {
             <IconButton size="sm" icon-class="i-lucide-x" :title="text.t('channels.close')" data-cosmos-channels-close @click="emit('close')" />
         </header>
 
-        <div v-if="props.snapshot === null" class="flex flex-col gap-3" role="status" aria-busy="true">
+        <div v-if="props.failure !== ''" role="alert" class="flex flex-col items-start gap-2 text-xs" style="color: var(--status-danger);" data-cosmos-channels-failed>
+            <span>{{ text.t("channels.failed", {reason: props.failure}) }}</span>
+            <Button size="sm" variant="subtle" data-cosmos-channels-retry @click="emit('retry')">{{ text.t("state.retry") }}</Button>
+        </div>
+        <div v-if="props.snapshot === null && props.failure === ''" class="flex flex-col gap-3" role="status" aria-busy="true">
             <div v-for="index in 3" :key="index" class="cosmos-skeleton h-16" />
         </div>
-        <div v-else class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+        <div v-else-if="props.snapshot !== null" class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
             <section class="flex flex-col gap-2">
                 <div class="flex items-center gap-2">
                     <h3 class="text-xs font-semibold" style="color: var(--text-muted);">{{ text.t("channels.rss") }}</h3>

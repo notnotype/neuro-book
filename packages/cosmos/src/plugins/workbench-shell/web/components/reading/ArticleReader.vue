@@ -12,6 +12,7 @@ import type {ArticleSection} from "./article-sections";
 const props = defineProps<{
     view: DeepReadView;
     sections: ReadonlyArray<ArticleSection>;
+    plain: boolean;
     now: number;
 }>();
 
@@ -54,7 +55,10 @@ const webUrl = computed(() => (/^https?:\/\//u.test(props.view.provenance.webUrl
 
         <section v-for="section in props.sections" :key="section.id" class="flex flex-col gap-3" :data-toc-section="section.id">
             <h3 v-if="section.heading !== null" class="cosmos-serif text-[21px]">{{ section.heading }}</h3>
-            <MarkdownDisplay v-if="section.markdown !== ''" :text="section.markdown" :locale="text.locale" class="cosmos-prose" />
+            <div v-if="props.plain" class="cosmos-prose flex flex-col gap-3">
+                <p v-for="(block, index) in section.blocks" :key="index" class="whitespace-pre-wrap break-words">{{ block }}</p>
+            </div>
+            <MarkdownDisplay v-else-if="section.blocks.length > 0" :text="section.blocks.join('\n\n')" :locale="text.locale" class="cosmos-prose" />
         </section>
     </article>
 </template>
