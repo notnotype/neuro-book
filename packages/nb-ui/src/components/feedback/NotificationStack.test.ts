@@ -138,6 +138,21 @@ describe("NotificationStack", () => {
         }
     });
 
+    it("edgeInset 让整列离所在边缘再远一段（给角落里的常驻浮层让位）；变了跟着变，不是有限正数时取 0", async () => {
+        const {wrapper} = mountStack({position: "bottom-right", edgeInset: 92});
+        expect(stack().style.bottom).toBe("calc(1rem + 92px)");
+        expect(stack().style.getPropertyValue("--nb-notification-edge-inset")).toBe("92px");
+        await wrapper.setProps({edgeInset: 0});
+        expect(stack().style.bottom).toBe("calc(1rem + 0px)");
+        await wrapper.setProps({edgeInset: -5});
+        expect(stack().style.bottom).toBe("calc(1rem + 0px)");
+        await wrapper.setProps({edgeInset: Number.NaN});
+        expect(stack().style.bottom).toBe("calc(1rem + 0px)");
+        await wrapper.setProps({position: "top-right", edgeInset: 10});
+        expect(stack().style.top).toBe("calc(1rem + 10px)");
+        expect(stack().style.bottom).toBe("");
+    });
+
     it("折起来的限时通知照常到时消失", async () => {
         const {queue} = mountStack({maxVisible: 1});
         // 时长留足：机器忙时 30ms 这类短时长可能在断言“它被折起来”之前就到了。

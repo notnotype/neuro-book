@@ -299,7 +299,7 @@ defineExpose({insertIntoComposer: (text: string): boolean => !empty.value && cov
             <template v-else>
                 <!-- 盖着时下面的对话不可用：焦点与读屏只到盖层（ConversationHost 有两个根，`inert` 透传不下去，包一层）。 -->
                 <div class="wc-conversation" :inert="cover !== null">
-                    <component :is="chatView" ref="conversationRef" v-bind="props.conversation" :head="null" :title-action="noTitleAction" no-new-session no-session-list :close="collapse" />
+                    <component :is="chatView" ref="conversationRef" v-bind="props.conversation" :head="null" :title-action="noTitleAction" no-new-session no-session-list :escape="collapse" />
                 </div>
                 <Transition name="contact-cover-fade">
                     <ContactCover v-if="cover !== null" :cover="cover" @add-provider="props.openModelSettings()" @retry="(key: string) => void model.retry(key)" @show-bots="focusTabs" />

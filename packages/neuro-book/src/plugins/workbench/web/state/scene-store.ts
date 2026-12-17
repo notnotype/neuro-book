@@ -45,7 +45,8 @@ function compareScenes(left: SceneEntry, right: SceneEntry): number {
     return left.order - right.order || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 
-const INITIAL_COMPANION: CompanionStateRecord = {mode: "float", restore: "float", position: null};
+// 桌面首启收起成右下角的胶囊：展开的浮窗会压住稿面右侧的正文，用户点胶囊或标题栏入口再展开（开发者 2026-12-17 定）。
+const INITIAL_COMPANION: CompanionStateRecord = {mode: "collapsed", restore: "float", position: null};
 
 /** 场景内的临时交互覆写，仅在内存存活，不改写用户 IDE 布局记录。 */
 export interface SceneEphemeralState {

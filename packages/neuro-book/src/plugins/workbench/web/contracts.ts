@@ -173,4 +173,9 @@ export interface ViewContext {
     readonly visible: Readonly<Ref<boolean>>;
     /** 视图在哪个具名面板；无名面板是 null（docs/specs/ui/workbench-layout.md“边界与兼容”）。 */
     readonly location: Readonly<Ref<ViewLocation | null>>;
+    /**
+     * 场景模式把这个视图升格成主舞台（Agent 景右栏里的视图，场景声明 `agentMode: "stage"`）时为真，回到 IDE 模式或换场景后为假。
+     * 视图据此换成面向主舞台的缺省（消息视图停在 Bot 页）；没有场景的宿主（Lab）不给，按假。
+     */
+    readonly stage?: Readonly<Ref<boolean>>;
 }

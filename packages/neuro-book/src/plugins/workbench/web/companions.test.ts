@@ -77,6 +77,11 @@ describe("写作搭子贡献点", () => {
         ]);
         expect(slot.current.value?.id).toBe("test.a.first");
         expect(await slot.current.value!.load()).toBe(Sample);
+        // 承载组件记下出错卸下的那个之后，它不再算可用（标题栏入口与打开消息视图的命令据此不再指望它）。
+        expect(slot.available()).toBe(true);
+        slot.markBroken("test.a.first");
+        expect(slot.available()).toBe(false);
+        expect(slot.current.value?.id).toBe("test.a.first");
     });
 
     it("顺序最前的撤下后换成下一个；全部撤下后没有搭子；撤回后旧的加载入口被内核拒绝", async () => {

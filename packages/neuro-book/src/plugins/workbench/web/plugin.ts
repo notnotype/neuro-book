@@ -8,7 +8,7 @@
  * 第一刻起记下交付的句柄（`views/registry.ts`）。
  */
 
-import {computed, defineAsyncComponent, h, watch} from "vue";
+import {computed, defineAsyncComponent, h, shallowRef, watch} from "vue";
 
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
 import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
@@ -308,6 +308,8 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const projectName = project?.name ?? null;
             const projectTitle = project?.title ?? null;
             let movePaneFocus: PaneFocusMover | null = null;
+            /** 收起的写作助手在右下角占的高度（外壳量出来交回），通知整列让到它上面。 */
+            const companionCorner = shallowRef(0);
             const workbenchPages = createWorkbenchPages({
                 // 文档根的设置与外壳由页面自己加载，挂上后页面根才标 `data-page-rendered`（home-page.ts）。
                 document: {load: async () => (await import("./document/WorkbenchDocument.vue")).default, props: () => ({locale, appearance, resolveTheme: (resolved: "light" | "dark") => themes.resolve(themes.preview?.id ?? effectiveTheme(), resolved, themes.preview?.working ?? agentWorking())})},
@@ -317,7 +319,9 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 shell: {load: async () => {
                     layout.acquire();
                     return (await import("./components/WorkbenchShell.vue")).default;
-                }, props: () => ({layout: layout.acquire(), scenes, commands, views, editorArea, companions, companionHost: CompanionHost, chrome, project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, attachPaneFocus: (move: PaneFocusMover) => {
+                }, props: () => ({layout: layout.acquire(), scenes, commands, views, editorArea, companions, companionHost: CompanionHost, reportCompanionCorner: (reserve: number) => {
+                    companionCorner.value = reserve;
+                }, chrome, project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;
                     return () => {
                         // 只清自己：外壳重挂的先后可能反过来，不把新外壳交的清掉。
@@ -325,7 +329,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                     };
                 }, reportGridIssues: (issues: readonly WorkbenchGridIssue[]) => recordGridIssues(diagnostics, issues, descriptor.id)})},
                 renderCommandHost: () => h(CommandHost, {commands, report, notify: (input: NotificationInput) => void notifications.notify(input), attach: (host: PaletteHost) => palettes.attach(host)}),
-                renderNotifications: () => h(Notifications, {queue: notifications.queue}),
+                renderNotifications: () => h(Notifications, {queue: notifications.queue, cornerReserve: companionCorner.value}),
                 renderOverlays: () => h(OverlayHost),
                 projectName,
                 home: homeSlot,
@@ -365,7 +369,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         appearance: resolvedAppearance(),
                         onOpen: (where: "tab" | "floating") => void commands.execute(where === "tab" ? OPEN_THEME_EDITOR_COMMAND : OPEN_THEME_EDITOR_FLOATING_COMMAND, {}, {source: "user"}),
                     }))},
-                    [COMMANDS_POINT]: {[OPEN_COMMANDS_ID]: palettes.command, ...themeCommands(settings, palettes.quickPick, text, themes), ...themeEditorCommands(commands, editorSession), ...panelCommands(() => layout.current.value), ...partCommands(() => layout.current.value, palettes.quickPick, scenes), ...sceneCommands(() => layout.current.value, scenes, palettes.quickPick), ...paneFocusCommands(() => movePaneFocus), ...viewCommands(() => layout.current.value, palettes.quickPick, scenes), ...appCommands(context.services.require(windowNavigationKey)), ...notificationCommands(notifications.center)},
+                    [COMMANDS_POINT]: {[OPEN_COMMANDS_ID]: palettes.command, ...themeCommands(settings, palettes.quickPick, text, themes), ...themeEditorCommands(commands, editorSession), ...panelCommands(() => layout.current.value), ...partCommands(() => layout.current.value, palettes.quickPick, scenes), ...sceneCommands(() => layout.current.value, scenes, palettes.quickPick), ...paneFocusCommands(() => movePaneFocus), ...viewCommands(() => layout.current.value, palettes.quickPick, scenes, () => companions.available()), ...appCommands(context.services.require(windowNavigationKey)), ...notificationCommands(notifications.center)},
                     // 计数读中心的未读数，不加载视图（views.md 输出 17）。
                     [WORKBENCH_VIEWS_POINT]: {[NOTIFICATIONS_VIEW]: {...NOTIFICATIONS_VIEW_CONTRIBUTION.implementation(() => ({center: notifications.center})), badge: () => notifications.center.unread.value}},
                     [PUBLIC_STATE_POINT]: Object.fromEntries([...publicState.bindings, ...notificationStateBindings.bindings]),

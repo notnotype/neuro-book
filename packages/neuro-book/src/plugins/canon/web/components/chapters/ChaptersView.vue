@@ -346,8 +346,8 @@ const wordsOf = (row: Extract<OutlineRow, {kind: "chapter"}>): {readonly state: 
     transform: translateY(var(--space-2));
 }
 
-/* 行：圆角底色，当前章强调色浅底；树没有焦点时当前章改灰底（同设定树），键盘焦点画内嵌线。
-   不写 position：行由树绝对定位（`nb-virtual-tree__row`），盖掉它会让行距翻倍；`::before` 照样相对行定位。 */
+/* 行：圆角底色，当前章强调色浅底；树没有焦点时当前章改灰底（同设定树），键盘焦点画四边内嵌环。
+   不写 position：行由树绝对定位（`nb-virtual-tree__row`），盖掉它会让行距翻倍。 */
 .chapters-row {
     display: flex;
     align-items: center;
@@ -380,22 +380,13 @@ const wordsOf = (row: Extract<OutlineRow, {kind: "chapter"}>): {readonly state: 
     box-shadow: inset 0 0 0 1.5px var(--focus-outline);
 }
 
-/* 当前章左缘的竖线：换章时从中间长出来、旧的缩回去。 */
-.chapters-row--chapter::before {
-    content: "";
-    position: absolute;
-    top: var(--space-1);
-    bottom: var(--space-1);
-    left: var(--space-1);
-    width: 2px;
-    border-radius: 1px;
-    background: var(--accent-main);
-    transform: scaleY(0);
-    transition: transform var(--motion-move) var(--ease-layout);
+/* 当前章靠底色与字重表达，不画左缘竖线（设计语言“归属不靠贴色”的禁条）：章名加重，换章时字重随底色一起渐变。 */
+.chapters-row--chapter .chapters-row__name {
+    transition: font-weight var(--motion-fast) var(--ease-layout);
 }
 
-.chapters-row--chapter[aria-selected="true"]::before {
-    transform: scaleY(1);
+.chapters-row--chapter[aria-selected="true"] .chapters-row__name {
+    font-weight: var(--weight-medium);
 }
 
 /* 卷：分节标题的样子，中等字重。 */

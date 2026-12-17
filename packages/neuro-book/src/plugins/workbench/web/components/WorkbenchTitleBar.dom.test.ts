@@ -258,7 +258,7 @@ describe("WorkbenchTitleBar", () => {
         await wrapper.get('[data-testid="scene-nbook.scene.canon"]').trigger("click");
         expect(wrapper.emitted("select-scene")).toEqual([["nbook.scene.canon"]]);
 
-        // 点击“AI 助手”、“设定参考”、场景侧栏与场景面板按钮发出对应快捷事件
+        // 点击“写作助手”、“设定参考”、场景侧栏与场景面板按钮发出对应快捷事件
         await wrapper.get("[data-titlebar-companion]").trigger("click");
         expect(wrapper.emitted("toggle-companion")).toHaveLength(1);
         await wrapper.get("[data-titlebar-writing-reference]").trigger("click");

@@ -98,8 +98,8 @@
         "nativeEditing": "The focused input handles undo itself",
         "scenesLabel": "Workbench scenes",
         "moreScenes": "More scenes",
-        "companion": "AI Assistant",
-        "companionTitle": "Expand or collapse the AI Assistant",
+        "companion": "Writing Assistant",
+        "companionTitle": "Expand or collapse the writing assistant",
         "writingReference": "Canon Ref",
         "writingReferenceTitle": "Toggle canon entries in the sidebar",
         "stageEditor": "Split Doc",
@@ -171,7 +171,7 @@
                     "title": "Switch Workbench Scene"
                 },
                 "toggle-companion": {
-                    "title": "Expand or Collapse AI Assistant"
+                    "title": "Expand or Collapse Writing Assistant"
                 }
             },
             "settings": {
@@ -695,7 +695,7 @@
     "scenes": {
         "writing": {
             "title": "Writing",
-            "description": "Focused prose editor and chapter outline, with floating AI and canon reference on demand"
+            "description": "Focused prose editor and chapter outline, with the floating writing assistant and canon reference on demand"
         },
         "canon": {
             "title": "Canon",

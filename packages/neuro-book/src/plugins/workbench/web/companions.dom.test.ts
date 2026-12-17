@@ -34,7 +34,8 @@ function host(provider: CompanionProvider | null, props: {mode?: CompanionMode; 
     const current = shallowRef<CompanionProvider | null>(provider);
     const reports: string[] = [];
     const events: Array<[string, unknown]> = [];
-    const Host = createCompanionHost({current}, (message) => reports.push(message));
+    const broken: string[] = [];
+    const Host = createCompanionHost({current, markBroken: (id) => broken.push(id)}, (message) => reports.push(message));
     const wrapper = mount(defineComponent({render: () => h(Host, {
         mode: props.mode ?? "float",
         position: props.position ?? null,
@@ -45,7 +46,7 @@ function host(provider: CompanionProvider | null, props: {mode?: CompanionMode; 
         onExpand: () => events.push(["expand", null]),
     })}));
     mounted.push(wrapper);
-    return {current, reports, events, wrapper};
+    return {current, reports, events, wrapper, broken};
 }
 
 const ready = (id: string, component: Component): CompanionProvider => ({id, load: async () => component});
@@ -77,24 +78,26 @@ describe("写作搭子承载组件", () => {
     });
 
     it("load() 失败只让搭子不显示并记诊断", async () => {
-        const {reports, wrapper} = host({id: "test.broken.buddy", load: async () => {
+        const {reports, wrapper, broken} = host({id: "test.broken.buddy", load: async () => {
             throw new Error("模块下载失败");
         }});
         await flushPromises();
         expect(wrapper.find("[data-test-buddy]").exists()).toBe(false);
         expect(reports).toEqual(["搭子 test.broken.buddy 加载失败：模块下载失败"]);
+        expect(broken).toEqual(["test.broken.buddy"]);
     });
 
     it("组件渲染出错只卸下搭子并记诊断，外壳照常", async () => {
         const Broken = defineComponent({name: "Broken", render: () => {
             throw new Error("算不出来");
         }});
-        const {reports, wrapper, events} = host(ready("test.broken.buddy", Broken));
+        const {reports, wrapper, events, broken} = host(ready("test.broken.buddy", Broken));
         await flushPromises();
         // 停靠占的宽度还给画布。
         expect(events).toContainEqual(["docked", 0]);
         expect(wrapper.find("[data-test-buddy]").exists()).toBe(false);
         expect(reports).toEqual(["搭子 test.broken.buddy 出错，已卸下：算不出来"]);
+        expect(broken).toEqual(["test.broken.buddy"]);
         expect(wrapper.exists()).toBe(true);
     });
 

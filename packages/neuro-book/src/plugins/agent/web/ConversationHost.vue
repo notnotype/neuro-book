@@ -50,6 +50,11 @@ const props = defineProps<{
     titleAction?: (() => void) | null;
     /** 放在可关的面板里（书房的看板娘面板）：头的右列最后画“关闭”，点它与输入框里按 Esc 都调它。 */
     close?: (() => void) | null;
+    /**
+     * 输入框里按 Esc 调它，头里不画“关闭”：外框自己已有收起按钮的位置（写作助手）用它，免得两个按钮做同一件事。
+     * 与 `close` 同给时 Esc 调它。
+     */
+    escape?: (() => void) | null;
     /** 不放会话列表（头的标题下拉）：书房的面板里只开 bot 的主对话。没传的布尔属性 Vue 当成 false，所以写成反向的。 */
     noSessionList?: boolean;
     /** 头的左列不画“新建”：消息视图把新对话挪进了视图段（conversation.md 输出 44、57）。写成反向的，理由同上。 */
@@ -187,7 +192,7 @@ defineExpose({
         @update:sessions-open="(open: boolean) => (sessionsOpen = open)"
         @action="onAction"
         @close="props.close?.()"
-        @escape="props.close?.()"
+        @escape="(props.escape ?? props.close)?.()"
     >
         <template v-if="ownList" #sessions="{close}">
             <SessionPanelHost :store="props.list" :host="props.host" :pick-profile="props.pickProfile" :labels="props.labels" @opened="close()" />

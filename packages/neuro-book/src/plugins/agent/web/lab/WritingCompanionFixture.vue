@@ -57,7 +57,7 @@ const hasModel = scene !== "none";
 const opener = createContactOpener({host, providers: () => providers, activity: () => activity, hasModel: () => hasModel});
 
 const Conversation = defineComponent({
-    props: {close: {type: Function, default: null}},
+    props: {escape: {type: Function, default: null}},
     setup(_, {expose}) {
         expose({focusComposer: () => undefined, insertIntoComposer: () => true});
         return () => h("p", {class: "p-4 text-sm text-[var(--text-muted)]"}, "这里是当前 bot 的主对话（Lab 里是占位，真对话见 e2e）。");

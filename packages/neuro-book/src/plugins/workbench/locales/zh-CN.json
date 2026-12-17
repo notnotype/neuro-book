@@ -98,8 +98,8 @@
         "nativeEditing": "焦点在输入框里时由它自己撤销",
         "scenesLabel": "工作场景",
         "moreScenes": "更多场景",
-        "companion": "AI 助手",
-        "companionTitle": "展开或收起 AI 助手",
+        "companion": "写作助手",
+        "companionTitle": "展开或收起写作助手",
         "writingReference": "设定参考",
         "writingReferenceTitle": "在侧栏中切换查看设定条目",
         "stageEditor": "对照文档",
@@ -171,7 +171,7 @@
                     "title": "切换工作场景"
                 },
                 "toggle-companion": {
-                    "title": "展开或收起 AI 助手"
+                    "title": "展开或收起写作助手"
                 }
             },
             "settings": {
@@ -695,7 +695,7 @@
     "scenes": {
         "writing": {
             "title": "写作",
-            "description": "专注正文写作与章节目录，按需唤出浮动 AI 助手与设定参考"
+            "description": "专注正文写作与章节目录，按需唤出浮动的写作助手与设定参考"
         },
         "canon": {
             "title": "设定",

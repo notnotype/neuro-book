@@ -58,6 +58,8 @@ export function useViewInstances(options: {
     location(viewId: string): ViewLocation | null;
     /** 视图段的请求（`ViewRail.request`）交给谁；不给时一律 `revoked`（Lab 的局部宿主）。 */
     requestRail?(viewId: string, expanded: boolean): ViewRailRequestResult;
+    /** 场景把这个视图升格成主舞台（`ViewContext.stage`）；不给时一律假。 */
+    stage?(viewId: string): boolean;
 }): ViewInstances {
     const instances = reactive(new Map<string, ViewInstance>());
     /**
@@ -85,7 +87,8 @@ export function useViewInstances(options: {
     function contextFor(viewId: string, generation: number): ViewContext {
         const visible = computed(() => options.visible().has(viewId));
         const location = computed(() => options.location(viewId));
-        return markRaw({id: viewId, generation, visible: visible as Readonly<Ref<boolean>>, location: location as Readonly<Ref<ViewLocation | null>>});
+        const stage = computed(() => options.stage?.(viewId) ?? false);
+        return markRaw({id: viewId, generation, visible: visible as Readonly<Ref<boolean>>, location: location as Readonly<Ref<ViewLocation | null>>, stage: stage as Readonly<Ref<boolean>>});
     }
 
     /** 旧一代的标题区先清掉位置：视图手里留着的旧引用读到 null，不会往已拆掉的元素里送内容。 */

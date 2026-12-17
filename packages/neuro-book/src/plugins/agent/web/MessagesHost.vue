@@ -108,6 +108,11 @@ const model = createMessagesModel({
     notify: (message) => props.notify(message),
 });
 const {sections, selected, tab, pending, pickBot, recentSessions} = model;
+// 场景把消息视图升格成主舞台（Agent 景）：用户面对的是 bot，没有打开会话时列表停在 Bot 页（首屏是“选一个 bot”），不停在空的会话页。
+// 打开了会话之后页由模型按归属定，这里不再改。
+watch(() => props.context.stage?.value === true, (stage) => {
+    if (stage && props.host.sessionId.value === null && pending.value === null) tab.value = "bot";
+}, {immediate: true});
 const cover = computed((): ContactCoverState | null => {
     if (pickBot.value) return {kind: "pick-bot"};
     return pending.value === null ? null : {kind: "pending", pending: pending.value};

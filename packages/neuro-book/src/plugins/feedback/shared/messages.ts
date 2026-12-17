@@ -53,7 +53,7 @@ const ReturnReasonSchema = Type.Union([Type.Literal("invalid"), Type.Literal("to
 
 /**
  * 一份草稿：
- * - `origin`：谁起草的，只决定“AI 助手起草”标记，归用户之后仍留着。
+ * - `origin`：谁起草的，只决定“写作助手起草”标记，归用户之后仍留着。
  * - `owner`：现在归谁：`agent` 的还能被写它的会话改，用户打开或输入之后变 `user`（输出 6）。
  * - `sessionId`：写它的会话；用户的草稿为 null。
  * - `edited`：用户有没有编辑过（空白草稿复用的判据，输出 1）。

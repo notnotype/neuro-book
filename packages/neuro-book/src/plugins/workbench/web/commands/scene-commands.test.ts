@@ -19,6 +19,7 @@ import {storageWorld} from "nbook/plugins/storage/testing/world";
 import type {StorageWorld} from "nbook/plugins/storage/testing/world";
 
 import type {QuickPick} from "../../shared/contracts";
+import {OPEN_VIEW_COMMAND, viewCommands} from "./view-commands";
 import {
     AGENT_SCENE_ID,
     BUILTIN_SCENE_CONTRIBUTIONS,
@@ -62,6 +63,7 @@ afterAll(async () => {
 const TEST_VIEWS: ViewCatalog = new Map([
     ["nbook.explorer", {title: "文件", icon: "i-lucide-files", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 0, layout: "fill"}],
     ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"}],
+    ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list", location: "sidebar", order: 5, layout: "fill"}],
     [AGENT_CONVERSATION_VIEW_ID, {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
 ]);
 
@@ -145,8 +147,11 @@ describe("场景与双维命令与 Storage 持久化", () => {
         worlds.push(world);
         const {layout, scenes, commands} = await openSceneWindow(world, "w1");
 
-        // 缺省是轻浮窗展开；收起后再切换回到收起前的形态（先拖到停靠形态再收起，回来仍是停靠）。
+        // 第一次打开是收起的胶囊（展开的浮窗会压住稿面），切换一次展开成轻浮窗。
+        expect(scenes.state.companion.mode).toBe("collapsed");
+        expect(await commands[TOGGLE_COMPANION_COMMAND].run({})).toEqual({ok: true, value: null});
         expect(scenes.state.companion.mode).toBe("float");
+        // 收起后再切换回到收起前的形态（先换到停靠形态再收起，回来仍是停靠）。
         scenes.actions.setCompanionMode("dock");
         expect(await commands[TOGGLE_COMPANION_COMMAND].run({})).toEqual({ok: true, value: null});
         expect(scenes.state.companion.mode).toBe("collapsed");
@@ -176,6 +181,34 @@ describe("场景与双维命令与 Storage 持久化", () => {
         const docked = layout.actions.document();
         const dockedHit = findTab(docked, viewKey(AGENT_CONVERSATION_VIEW_ID));
         expect(dockedHit !== null && isFloating(docked, dockedHit.panel)).toBe(false);
+    });
+
+    it("命令打开视图：场景画得出就留在场景里，画不出（侧栏白名单外、搭子出错卸下）就换到 IDE 模式，不报空的成功", async () => {
+        counter += 1;
+        const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
+        worlds.push(world);
+        const {layout, scenes} = await openSceneWindow(world, "w1");
+        let companionReady = true;
+        const views = viewCommands(() => layout, {pick: async () => ({kind: "cancelled"})}, scenes, () => companionReady);
+        expect(scenes.state.mode).toBe("scene");
+        expect(scenes.state.activeSceneId).toBe(WRITING_SCENE_ID);
+
+        // 写作景自己的章节目录：留在场景里。
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.canon.chapters"})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("scene");
+        // 搭子可用时消息视图展开搭子，不动模式。
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("scene");
+        expect(scenes.state.companion.mode).toBe("float");
+        // 资源管理器不在写作景的侧栏白名单里：换到 IDE 模式。
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: "nbook.explorer"})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("ide");
+
+        // 搭子出错卸下：消息视图在写作景里画不出来，同样换到 IDE 模式。
+        scenes.actions.setMode("scene");
+        companionReady = false;
+        expect(await views[OPEN_VIEW_COMMAND].run({viewId: AGENT_CONVERSATION_VIEW_ID})).toEqual({ok: true, value: null});
+        expect(scenes.state.mode).toBe("ide");
     });
 
     it("支持注册并选中自定义场景，注销后自动回落默认场景", async () => {

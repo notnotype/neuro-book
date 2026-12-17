@@ -21,12 +21,18 @@ import {gatedProvider} from "../owner-providers";
 import {agentCatalogs} from "../text";
 import WritingCompanion from "./WritingCompanion.vue";
 
-/** 对话的替身：只留搭子用到的合同，收 `close`，暴露 `focusComposer` 与 `insertIntoComposer`；真对话要整套宿主与服务才能挂，在 e2e。 */
+/**
+ * 对话的替身：只留搭子用到的合同。收 `close`（给了才画头里的“关闭”，同真对话）与 `escape`（输入框里的 Esc，这里是个按钮），
+ * 暴露 `focusComposer` 与 `insertIntoComposer`；真对话要整套宿主与服务才能挂，在 e2e。
+ */
 const Conversation = defineComponent({
-    props: {close: {type: Function, default: null}},
+    props: {close: {type: Function, default: null}, escape: {type: Function, default: null}},
     setup(props, {expose}) {
         expose({focusComposer: () => void (document.body.dataset.composerFocused = "yes"), insertIntoComposer: () => true});
-        return () => h("button", {type: "button", "data-fake-close": "", onClick: () => (props.close as (() => void) | null)?.()}, "关闭");
+        return () => h("div", {"data-fake-conversation": ""}, [
+            props.close === null ? null : h("button", {type: "button", "data-fake-close": "", onClick: () => (props.close as () => void)()}, "关闭"),
+            h("button", {type: "button", "data-fake-escape": "", onClick: () => (props.escape as (() => void) | null)?.()}, "Esc"),
+        ]);
     },
 });
 
@@ -144,7 +150,7 @@ describe("写作搭子", () => {
         expect(shell()?.getAttribute("aria-label")).toBe("星璃");
         expect(document.querySelector("[role=tablist]")?.getAttribute("aria-label")).toBe("切换 bot");
         expect(chips().map((tab) => tab.getAttribute("aria-label"))).toEqual(["星璃", "织女"]);
-        expect(document.querySelector("[data-fake-close]")).not.toBeNull();
+        expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
         expect(capsule()).toBeNull();
 
         mode.value = "dock";
@@ -156,7 +162,7 @@ describe("写作搭子", () => {
         expect(shell()?.hasAttribute("inert")).toBe(true);
         expect(capsule()?.getAttribute("aria-label")).toBe("展开星璃");
         // 对话组件不随收起卸载：保留输入框与滚动位置。
-        expect(document.querySelector("[data-fake-close]")).not.toBeNull();
+        expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
     });
 
     it("点 chip：打开这个联系人的主对话、选中跟着移到它、揭示搭子并把焦点放进输入框", async () => {
@@ -250,7 +256,9 @@ describe("写作搭子", () => {
         // 从收起展开：焦点交给输入框。
         expect(document.body.dataset.composerFocused).toBe("yes");
 
-        (document.querySelector("[data-fake-close]") as HTMLButtonElement).click();
+        // 收起只有头里的“收起”一个按钮：对话头不另画“关闭”，输入框里的 Esc 同样收起。
+        expect(document.querySelector("[data-fake-close]")).toBeNull();
+        (document.querySelector("[data-fake-escape]") as HTMLButtonElement).click();
         await flushPromises();
         expect(mode.value).toBe("collapsed");
         // 胶囊只发 `expand`，不替宿主定形态：停靠后收起，点胶囊回到停靠。
@@ -282,7 +290,7 @@ describe("写作搭子", () => {
         const {mode} = setup({contacts: []});
         await flushPromises();
         expect(chips()).toEqual([]);
-        expect(document.querySelector("[data-fake-close]")).not.toBeNull();
+        expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
         mode.value = "collapsed";
         await flushPromises();
         expect(capsule()).toBeNull();
@@ -293,14 +301,14 @@ describe("写作搭子", () => {
         const noModel = setup({contacts: [], hasModel: false});
         await flushPromises();
         expect(document.querySelector("[data-companion-empty]")).not.toBeNull();
-        expect(document.querySelector("[data-fake-close]")).toBeNull();
+        expect(document.querySelector("[data-fake-conversation]")).toBeNull();
         (document.querySelector("[data-companion-add-model]") as HTMLButtonElement).click();
         expect(noModel.modelSettings()).toBe(1);
         // 有了模型：回到对话。
         noModel.hasModel.value = true;
         await flushPromises();
         expect(document.querySelector("[data-companion-empty]")).toBeNull();
-        expect(document.querySelector("[data-fake-close]")).not.toBeNull();
+        expect(document.querySelector("[data-fake-conversation]")).not.toBeNull();
         for (const wrapper of mounted.splice(0)) wrapper.unmount();
         document.body.innerHTML = "";
 

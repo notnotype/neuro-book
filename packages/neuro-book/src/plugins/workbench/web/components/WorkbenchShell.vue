@@ -85,6 +85,8 @@ const props = defineProps<{
     companions?: CompanionSource;
     /** 搭子的承载组件（`createCompanionHost`），与 `companions` 成对给。 */
     companionHost?: Component;
+    /** 收起的搭子在右下角占的高度（含离底边的距离，没有时为 0）变了时交出：页面根上的通知整列抬到它上面，不盖住胶囊。 */
+    reportCompanionCorner?: (reserve: number) => void;
     commands: CommandService;
     views: ViewSource;
     /** 编辑器槽的提供者；没有时（或没有贡献）槽里是欢迎文字。 */
@@ -137,7 +139,10 @@ const titleBarScenes = computed<ReadonlyArray<TitleBarSceneItem>>(() => (props.s
 })));
 /** 场景模式里声明了浮动 Agent 的场景挂搭子：IDE 模式与 Agent 主舞台场景里没有它。 */
 const companionShown = computed(() => {
-    if (props.companions?.current.value == null || props.companionHost === undefined || props.scenes === undefined) return false;
+    const current = props.companions?.current.value;
+    if (current == null || props.companionHost === undefined || props.scenes === undefined) return false;
+    // 出错卸下的搭子不再挂：标题栏不留一个点了没反应的入口。
+    if (props.companions?.broken?.value.has(current.id) === true) return false;
     if (workbenchMode.value !== "scene" || activeScene.value === null) return false;
     if ((activeScene.value.declaration.agentMode ?? "floating") !== "floating") return false;
     // 消息视图已经浮着（IDE 模式里浮出的）：它就是这个场景里的对话，不再叠一个搭子。
@@ -159,6 +164,69 @@ const onWindowResize = (): void => {
     windowWidth.value = window.innerWidth;
 };
 onMounted(() => window.addEventListener("resize", onWindowResize));
+/**
+ * Agent 景没打开“对照文档”时编辑区不在呈现树里（`scene-projection.ts` 的独占舞台）：消息里的文件链接、“查看请求”这类别处打开的文件与页面
+ * 落进看不见的编辑组，点了像没反应。编辑组里出现新的活动标签（新打开或切到别的标签）时展开对照文档，打开的东西随之可见。
+ * 只看底层文档里编辑组的活动标签：用户在舞台里看不到编辑组，这时它的变化只可能来自别处的打开。
+ */
+const editorActives = computed<ReadonlySet<string>>(() => {
+    const keys = new Set<string>();
+    for (const [panelId, panel] of Object.entries(doc.value.panels)) {
+        if (panel.role === "editor" && panel.active !== null) keys.add(`${panelId}\u0000${panel.active}`);
+    }
+    return keys;
+});
+// 布局记录读完之前树是缺省的，读完那一刻编辑组整个换掉，不算“别处打开”：前后两次都已读完才看。
+watch([() => props.layout.state.ready, editorActives] as const, ([ready, next], [wasReady, previous]) => {
+    if (!ready || !wasReady) return;
+    const scenes = props.scenes;
+    const scene = activeScene.value;
+    if (scenes === undefined || scene === null || workbenchMode.value !== "scene") return;
+    if (scene.declaration.primaryRegion !== "auxiliarybar" || scene.declaration.showEditorWithStage === true || scenes.state.ephemeral.stageEditorOpen) return;
+    if ([...next].some((key) => !previous.has(key))) scenes.actions.setStageEditorOpen(true);
+});
+
+/**
+ * 收起的搭子占着右下角：量 `FloatingShell` 收起锚点（`data-floating-shell-collapsed`）的高度加离底边的距离，交给页面根上的通知让位。
+ * 胶囊的尺寸归贡献方，这里只量不猜；用 `offsetHeight` 不用外框，胶囊弹出时的缩放不影响结果。展开、离开浮动场景或没有胶囊时交 0。
+ */
+const companionLayer = ref<HTMLElement | null>(null);
+const COMPANION_CORNER_GAP = 8;
+let cornerObserver: ResizeObserver | null = null;
+let reportedCorner = -1;
+function reportCorner(reserve: number): void {
+    if (reserve === reportedCorner) return;
+    reportedCorner = reserve;
+    props.reportCompanionCorner?.(reserve);
+}
+function measureCorner(anchor: HTMLElement): void {
+    const height = anchor.offsetHeight;
+    const bottom = Number.parseFloat(getComputedStyle(anchor).bottom);
+    reportCorner(height > 0 && Number.isFinite(bottom) ? Math.ceil(height + bottom + COMPANION_CORNER_GAP) : 0);
+}
+watch([companionShown, companionMode], async () => {
+    cornerObserver?.disconnect();
+    cornerObserver = null;
+    if (!companionShown.value || companionMode.value !== "collapsed") {
+        reportCorner(0);
+        return;
+    }
+    await nextTick();
+    const anchor = companionLayer.value?.querySelector<HTMLElement>("[data-floating-shell-collapsed]");
+    if (anchor == null || anchor.dataset.corner?.startsWith("bottom") !== true) {
+        reportCorner(0);
+        return;
+    }
+    measureCorner(anchor);
+    if (typeof ResizeObserver !== "undefined") {
+        cornerObserver = new ResizeObserver(() => measureCorner(anchor));
+        cornerObserver.observe(anchor);
+    }
+}, {immediate: true, flush: "post"});
+onBeforeUnmount(() => {
+    cornerObserver?.disconnect();
+    reportCorner(0);
+});
 /** 窄于这个宽度时浮窗会盖住整页：没有自己展开过的搭子按收起呈现。 */
 const COMPANION_NARROW_WINDOW = 640;
 watch(() => windowWidth.value < COMPANION_NARROW_WINDOW, (narrow) => props.scenes?.actions.setCompanionNarrow(narrow), {immediate: true});
@@ -236,6 +304,12 @@ const instances = useViewInstances({
         return panel === null ? null : regionOf(doc.value, panel);
     },
     requestRail: (viewId, expanded) => requestViewRail(viewId, expanded),
+    // 主舞台的场景（Agent 景）里，右栏的视图就是舞台本身。
+    stage: (viewId) => {
+        if (workbenchMode.value !== "scene" || activeScene.value?.declaration.agentMode !== "stage") return false;
+        const panel = panelOfView(viewId);
+        return panel !== null && regionOf(doc.value, panel) === "auxiliarybar";
+    },
 });
 
 // ── 视图段（docs/specs/workbench/views.md 输出 21，docs/specs/ui/workbench-layout.md 输出 50）─────────────────
@@ -1215,7 +1289,7 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
 
 <template>
     <div ref="hostEl" class="workbench-shell-host" tabindex="-1" @focusin="onHostFocusIn" @contextmenu="onOwnHeadContextMenu">
-        <div class="workbench-shell" data-workbench-shell :data-workbench-mode="workbenchMode ?? 'ide'" :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined" :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
+        <div class="workbench-shell" data-workbench-shell :data-workbench-mode="workbenchMode ?? 'ide'" :data-workbench-mode-ready="scenes === undefined || scenes.state.ready ? 'true' : undefined" :data-workbench-scene="workbenchMode === 'scene' ? (activeScene?.id ?? '') : undefined" :data-layout-diagnostics="diagnostics" :data-panel-count="panelCount">
             <div class="workbench-shell__titlebar-slot" data-shell-titlebar :style="{height: titlebarHeight}">
                 <WorkbenchTitleBar
                     v-if="chrome !== undefined"
@@ -1435,18 +1509,19 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
             </WorkbenchSurface>
         </div>
         <!-- 搭子是固定定位的浮层，不在网格里：它的形态与位置存在场景 store，停靠时经 dockedWidth 让主画布让位。 -->
-        <component
-            :is="companionHost"
-            v-if="companionShown && scenes !== undefined"
-            :mode="scenes.state.companion.mode"
-            :position="scenes.state.companion.position"
-            :top-inset="SHELL_TITLEBAR_HEIGHT"
-            data-workbench-companion
-            @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
-            @update:position="(next: CompanionPosition) => scenes?.actions.setCompanionPosition(next)"
-            @update:dockedWidth="(width: number) => (companionDockedWidth = width)"
-            @expand="scenes.actions.expandCompanion()"
-        />
+        <div v-if="companionShown && scenes !== undefined" ref="companionLayer" class="contents">
+            <component
+                :is="companionHost"
+                :mode="scenes.state.companion.mode"
+                :position="scenes.state.companion.position"
+                :top-inset="SHELL_TITLEBAR_HEIGHT"
+                data-workbench-companion
+                @update:mode="(next: CompanionMode) => scenes?.actions.setCompanionMode(next)"
+                @update:position="(next: CompanionPosition) => scenes?.actions.setCompanionPosition(next)"
+                @update:dockedWidth="(width: number) => (companionDockedWidth = width)"
+                @expand="scenes.actions.expandCompanion()"
+            />
+        </div>
         <component :is="editorArea.host" v-if="editorArea !== null" :key="editorArea.id" :attach-tab-drag="attachEditorDrag" />
         <ContextMenu :open="moveMenu !== null" :x="moveMenu?.x ?? 0" :y="moveMenu?.y ?? 0" :items="moveMenuItems" @request-close="closeMoveMenu" />
         <ContextMenu :open="containerMenu !== null" :x="containerMenu?.x ?? 0" :y="containerMenu?.y ?? 0" :items="containerMenuItems" @request-close="closeContainerMenu" />
