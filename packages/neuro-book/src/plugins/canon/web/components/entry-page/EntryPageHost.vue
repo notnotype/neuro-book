@@ -1778,8 +1778,8 @@ const rawView = computed(() => {
 const rows = computed(() => positionChapters(chapters.value));
 const notAppeared = computed(() => view.value !== null && !view.value.appeared);
 /**
- * 页头右栏的出场（输出 6）：存的是安放。没有时写“一开始就在”，章表里的一章写“第 N 章开头”；前史、未安放与已不在章表里的章照
- * 安放的叫法写（“前史”“未安放”），不说成“一开始就在”，免得与“在看”上“这时还没出场”的标记对不上。
+ * 页头右栏的出场（输出 6）：存的是一个点。没有或是初始时写“一开始就在”，指着一拍的写那一拍的位置（一拍的章，或“「一句话」之后”）；
+ * 那一拍不在了或没排先后写“出场点不在了”，不说成“一开始就在”，免得与“在看”上“这时还没出场”的标记对不上。
  */
 const appearsText = computed(() => {
     const appears = entry.value?.appears ?? null;
