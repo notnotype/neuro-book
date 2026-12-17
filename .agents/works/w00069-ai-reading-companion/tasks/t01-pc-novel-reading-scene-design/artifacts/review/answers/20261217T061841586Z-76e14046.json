@@ -1,0 +1,20 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t01-pc-novel-reading-scene-design",
+    "artifactId": "review",
+    "answerId": "20261217T061841586Z-76e14046",
+    "artifactVersion": 1,
+    "contentHash": "f18c7d570f8a09b5d8b059d3c21edf8768a0e2e51ec7a2c37d56208a7fd43d4c",
+    "submittedAt": "2026-12-17T06:18:39.013Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "reading-scene-layout": "hybrid-rdb-stream-with-rda-pet",
+        "canon-and-tone": "polish-prototype-r2"
+    },
+    "comments": {},
+    "note": null
+}
