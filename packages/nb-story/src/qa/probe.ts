@@ -6,12 +6,14 @@
  */
 
 import {createHarness, createToolRegistry, type HarnessOptions, type RunError, type TurnResult} from "@notnotype/nb-harness";
+import {complete, systemClock, type ModelErrorKind, type ModelPort, type Usage} from "@notnotype/nb-harness/kernel";
 import {createMemorySessionLog} from "@notnotype/nb-session";
 
 import type {KeyEnv} from "../platform/startup-env";
 import type {QaConfig} from "./config";
-import {keyVariables, onlyKeysIn, resolveQaModel, thinkingOption} from "./harness-model";
+import {keyVariables, onlyKeysIn, qaModelPort, resolveQaModel, thinkingOption} from "./harness-model";
 import probeProfile from "./probe.profile";
+import {PROBE_PROFILE_ID, probeProfile as kernelProbeProfile} from "./probe-kernel.profile";
 
 export type ProbeResult =
     | {ok: true; ms: number; usage: TurnResult["usage"]}
@@ -43,4 +45,38 @@ export async function probeModel(config: QaConfig, options: {signal?: AbortSigna
     } finally {
         await harness.close();
     }
+}
+
+/** `probeModelKernel` 的结果：与 `ProbeResult` 同一组字段，只是用量与错误是内核的形状。 */
+export type KernelProbeResult =
+    | {ok: true; ms: number; usage: Usage}
+    | {ok: false; reason: "failed"; error: {kind: ModelErrorKind; message: string}; ms: number}
+    | {ok: false; reason: "aborted"; ms: number}
+    | {ok: false; reason: "not_finished"; stopReason: "length" | "stop"; ms: number};
+
+/**
+ * `probeModel` 的新内核版本：经 `complete()` 向模型发一个最小请求。结果映射：`completed` 且 `stop` 为通过；`completed` 但
+ * `length`（撞上输出上限）为没有正常结束；`aborted` 为中断；`error` 与模型端口解析不出模型（没有 `ok`）都是失败，后者按
+ * 本机错误（`local`）。`models` 只给测试用：换掉按配置选出的模型端口。
+ */
+export async function probeModelKernel(config: QaConfig, options: {signal?: AbortSignal; keyEnv?: KeyEnv; models?: ModelPort} = {}): Promise<KernelProbeResult> {
+    const started = Date.now();
+    const chosen = resolveQaModel(config);
+    const model = options.keyEnv === undefined ? chosen : {...chosen, resolved: onlyKeysIn(chosen.resolved, keyVariables(config, chosen.ref), options.keyEnv)};
+    const outcome = await complete(
+        {
+            models: options.models ?? qaModelPort(model),
+            profiles: {resolve: key => (key === PROBE_PROFILE_ID ? kernelProbeProfile : undefined)},
+            resources: () => ({read: async () => undefined, resolve: uri => uri}),
+            clock: systemClock,
+        },
+        {profile: PROBE_PROFILE_ID, input: {text: "请回复。"}, ...(options.signal === undefined ? {} : {signal: options.signal})},
+    );
+    const ms = Date.now() - started;
+    if (!outcome.ok) return {ok: false, reason: "failed", error: {kind: "local", message: `模型不可用（${outcome.code}）`}, ms};
+    const {result} = outcome;
+    if (result.reason === "error") return {ok: false, reason: "failed", error: {kind: result.error?.kind ?? "provider", message: result.error?.message ?? "模型请求失败"}, ms};
+    if (result.reason === "aborted" || result.reason === "interrupted") return {ok: false, reason: "aborted", ms};
+    if (result.stopReason === "length") return {ok: false, reason: "not_finished", stopReason: "length", ms};
+    return {ok: true, ms, usage: result.usage};
 }

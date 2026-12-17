@@ -6,7 +6,8 @@
  * 不按 sessionId 在进程里共享状态。
  */
 
-import type {HarnessPlugin, PluginToolDeclaration, ToolImpl} from "@notnotype/nb-harness";
+import type {HarnessPlugin, ToolImpl} from "@notnotype/nb-harness";
+import type {ToolDeclaration, ToolImplementation, ToolResult as KernelToolResult} from "@notnotype/nb-harness/kernel/contracts";
 import {Type, type TSchema} from "typebox";
 
 import {COMMANDS} from "../cli/commands";
@@ -73,10 +74,30 @@ export const ANSWER_TOOL_ID = "story.answer";
 
 const PAGING_HINT = "列表结果分页：结果末尾给了下一页的 cursor 时，原样传 \"cursor\" 取下一页；\"limit\" 默认 50。";
 
-type ToolResult = Awaited<ReturnType<ToolImpl["execute"]>>;
+/**
+ * 一个问答工具的内核无关部分：声明里与具体 harness 无关的字段，加上执行逻辑。旧的 `storyQaPlugin`（OMP `Agent`）与新的
+ * `storyQaTools`（nb-harness 新内核）都由它转出，参数 schema 与执行逻辑只有这一份。
+ */
+interface QaToolCore {
+    readonly id: string;
+    /** 交给模型的名字（`read`、`answer`……）。 */
+    readonly name: string;
+    readonly description: string;
+    readonly parameters: TSchema;
+    /** 只有 `read` 写了：查询工具缺省共享，`answer` 不写。 */
+    readonly concurrency?: "shared" | "exclusive";
+    readonly finish?: true;
+    run(args: Record<string, unknown>): Promise<QaToolOutcome>;
+}
 
-function text(content: string, isError = false): ToolResult {
-    return {content: [{type: "text", text: content}], ...(isError ? {isError: true} : {})};
+/** 一次执行的结果：文字交给模型；`error` 为真表示这次调用没有成功（模型据此改参数再试）。 */
+interface QaToolOutcome {
+    readonly text: string;
+    readonly error: boolean;
+}
+
+function text(content: string, isError = false): QaToolOutcome {
+    return {text: content, error: isError};
 }
 
 function methodOf(name: string): StoryMethod {
@@ -96,7 +117,7 @@ function toolParameters(method: StoryMethod): TSchema {
     return Type.Omit(STORY_METHODS[method].input, omitted);
 }
 
-function queryTool(name: (typeof QUERY_COMMANDS)[number], state: QaToolState): {declaration: PluginToolDeclaration; impl: ToolImpl} {
+function queryTool(name: (typeof QUERY_COMMANDS)[number], state: QaToolState): QaToolCore {
     const method = methodOf(name);
     const summary = COMMANDS.find(command => command.name === name)!.summary;
     const paged = "cursor" in (STORY_METHODS[method].input.properties as object);
@@ -106,73 +127,130 @@ function queryTool(name: (typeof QUERY_COMMANDS)[number], state: QaToolState): {
     const stale = state.staleGraph === null ? "" : `\n（之前位置提醒里写的“图只抽到第 ${state.staleGraph.was} 章”已过期，现在图已抽到第 ${state.staleGraph.now} 章）`;
     const graphNote = state.at.chapter <= through ? stale : state.at.chapter > through ? `\n（图只抽到第 ${state.graphAt.chapter} 章；第 ${state.graphAt.chapter + 1} 章到第 ${state.at.chapter} 章的内容只能用 read 读原文）` : "";
     return {
+        id: `story.${name}`,
+        name,
+        description,
+        parameters: toolParameters(method),
         // read 改读原文账本：同一条模型消息里的几次 read 要依次执行，章数检查与登记之间才不会插进另一次（输出 5）。
-        declaration: {id: `story.${name}`, name, description, parameters: toolParameters(method) as never, concurrency: name === "read" ? "exclusive" : "shared"},
-        impl: {
-            async execute(args) {
-                if ("at" in args || "book" in args) return text("工具参数里不能写 book 或 at：书与阅读位置由系统固定", true);
-                if ("maxTier" in args) return text("工具参数里不能写 maxTier：问答用全部记录", true);
-                let params: Record<string, unknown> = args;
-                if (name === "read") {
-                    const plan = state.ledger.plan(args.from as never, args.to as never);
-                    // 超出章数上限是正常的拒绝：按普通结果告诉模型没读（qa 输出 5，决定 14），网页不把它算成失败；其余拒绝是请求不成立。
-                    if (!plan.ok) return text(plan.reason, plan.code !== "chapter_limit");
-                    params = {from: plan.from, to: plan.to};
-                }
-                if (name === "read") {
-                    const {from, to} = params as unknown as {from: Position; to: Position};
-                    const outcome = await readRange(state.book, state.reach, from, to);
-                    if ("error" in outcome) return text(`查询失败（${outcome.error.code}）：${outcome.error.message}`, true);
-                    state.ledger.record(outcome.paragraphs.map(({chapter, paragraph}) => ({chapter, paragraph})));
-                    return text(formatResult(method, outcome, "param"));
-                }
-                // 阅读位置在没抽取的尾部里：图里没有尾部章的记录，章号落在尾部的 chapter、para 不去查（查询会报“超出全书”，和事实不符）。
-                if ((name === "chapter" || name === "para") && typeof args.chapter === "number" && state.reach.tail.some(chapter => chapter.chapter === args.chapter)) {
-                    return text(`第 ${args.chapter} 章图里还没有记录：只能用 read 读原文。${graphNote}`);
-                }
-                const outcome = await state.book.call(method, {...params, at: state.graphAt});
-                if (!outcome.ok) {
-                    const {code, message, candidates} = outcome.error;
-                    const lines = [`查询失败（${code}）：${message}`, ...(candidates ?? []).map(item => `  ${item.id}  ${item.label}（${item.note}）`)];
-                    return text(lines.join("\n") + graphNote, true);
-                }
-                return text(formatResult(method, outcome.value, "param") + graphNote);
-            },
+        concurrency: name === "read" ? "exclusive" : "shared",
+        async run(args) {
+            if ("at" in args || "book" in args) return text("工具参数里不能写 book 或 at：书与阅读位置由系统固定", true);
+            if ("maxTier" in args) return text("工具参数里不能写 maxTier：问答用全部记录", true);
+            let params: Record<string, unknown> = args;
+            if (name === "read") {
+                const plan = state.ledger.plan(args.from as never, args.to as never);
+                // 超出章数上限是正常的拒绝：按普通结果告诉模型没读（qa 输出 5，决定 14），网页不把它算成失败；其余拒绝是请求不成立。
+                if (!plan.ok) return text(plan.reason, plan.code !== "chapter_limit");
+                params = {from: plan.from, to: plan.to};
+            }
+            if (name === "read") {
+                const {from, to} = params as unknown as {from: Position; to: Position};
+                const outcome = await readRange(state.book, state.reach, from, to);
+                if ("error" in outcome) return text(`查询失败（${outcome.error.code}）：${outcome.error.message}`, true);
+                state.ledger.record(outcome.paragraphs.map(({chapter, paragraph}) => ({chapter, paragraph})));
+                return text(formatResult(method, outcome, "param"));
+            }
+            // 阅读位置在没抽取的尾部里：图里没有尾部章的记录，章号落在尾部的 chapter、para 不去查（查询会报“超出全书”，和事实不符）。
+            if ((name === "chapter" || name === "para") && typeof args.chapter === "number" && state.reach.tail.some(chapter => chapter.chapter === args.chapter)) {
+                return text(`第 ${args.chapter} 章图里还没有记录：只能用 read 读原文。${graphNote}`);
+            }
+            const outcome = await state.book.call(method, {...params, at: state.graphAt});
+            if (!outcome.ok) {
+                const {code, message, candidates} = outcome.error;
+                const lines = [`查询失败（${code}）：${message}`, ...(candidates ?? []).map(item => `  ${item.id}  ${item.label}（${item.note}）`)];
+                return text(lines.join("\n") + graphNote, true);
+            }
+            return text(formatResult(method, outcome.value, "param") + graphNote);
         },
     };
 }
 
-function answerTool(state: QaToolState): {declaration: PluginToolDeclaration; impl: ToolImpl} {
+function answerTool(state: QaToolState): QaToolCore {
     return {
-        declaration: {
-            id: ANSWER_TOOL_ID,
-            name: "answer",
-            description:
-                "交卷：回答小说的问题时按结构交出答案，系统校验通过即结束这一问。要单独调用（同一条消息里不要同时调别的工具）。所有出处都要是这个对话里用 read 读过的段落，且不晚于阅读位置；校验不通过时会逐条告诉你哪里不对，改了再交。不需要查书的话不用它，直接用文字回复。",
-            parameters: AnswerSchema as never,
-            finish: true,
-        },
-        impl: {
-            async execute(args) {
-                const check = validateAnswer(args, state.ledger);
-                if (!check.ok) {
-                    return text(`答案没有通过校验，改了再交：\n${check.problems.map(problem => `- ${problem}`).join("\n")}`, true);
-                }
-                state.answer = check.answer;
-                return text("已交卷");
-            },
+        id: ANSWER_TOOL_ID,
+        name: "answer",
+        description:
+            "交卷：回答小说的问题时按结构交出答案，系统校验通过即结束这一问。要单独调用（同一条消息里不要同时调别的工具）。所有出处都要是这个对话里用 read 读过的段落，且不晚于阅读位置；校验不通过时会逐条告诉你哪里不对，改了再交。不需要查书的话不用它，直接用文字回复。",
+        parameters: AnswerSchema,
+        finish: true,
+        async run(args) {
+            const check = validateAnswer(args, state.ledger);
+            if (!check.ok) {
+                return text(`答案没有通过校验，改了再交：\n${check.problems.map(problem => `- ${problem}`).join("\n")}`, true);
+            }
+            state.answer = check.answer;
+            return text("已交卷");
         },
     };
 }
 
-/**
- * 这一问的全部工具，作为一个插件交给 nb-harness 的登记表；书关掉的那一类的查询不登记，`answer` 只在结构化作答的
- * 对话里登记（Profile 里它是可选的，见 story-qa.profile.tsx）。
- */
-export function storyQaPlugin(state: QaToolState, features: BookFeatures, answer: QaAnswerMode): HarnessPlugin {
+/** 这一问用得上的工具：书关掉的那一类的查询不要，`answer` 只在结构化作答的对话里要。 */
+function coresOf(state: QaToolState, features: BookFeatures, answer: QaAnswerMode): QaToolCore[] {
     const open = QUERY_COMMANDS.filter(name => {
         const feature = FEATURE_OF[name];
         return feature === undefined || features[feature];
     });
-    return {name: "nb-story", version: "1", tools: [...open.map(name => queryTool(name, state)), ...(answer === "structured" ? [answerTool(state)] : [])]};
+    return [...open.map(name => queryTool(name, state)), ...(answer === "structured" ? [answerTool(state)] : [])];
+}
+
+/**
+ * 这一问的全部工具，作为一个插件交给 nb-harness 的登记表（旧运行时）；书关掉的那一类的查询不登记，`answer` 只在结构化
+ * 作答的对话里登记（Profile 里它是可选的，见 story-qa.profile.tsx）。
+ */
+export function storyQaPlugin(state: QaToolState, features: BookFeatures, answer: QaAnswerMode): HarnessPlugin {
+    return {
+        name: "nb-story",
+        version: "1",
+        tools: coresOf(state, features, answer).map(core => ({
+            declaration: {id: core.id, name: core.name, description: core.description, parameters: core.parameters as never, ...(core.concurrency === undefined ? {} : {concurrency: core.concurrency}), ...(core.finish === undefined ? {} : {finish: true})},
+            impl: {
+                async execute(args) {
+                    const outcome = await core.run(args);
+                    return {content: [{type: "text", text: outcome.text}], ...(outcome.error ? {isError: true} : {})};
+                },
+            } satisfies ToolImpl,
+        })),
+    };
+}
+
+/** nb-harness 新内核要的两样：交给会话的工具声明，与按 id 取实现。 */
+export interface StoryQaTools {
+    readonly declarations: readonly ToolDeclaration[];
+    /** 一问一份：实现捕获这一问的状态。`id` 不在 `declarations` 里时抛错。 */
+    create(id: string): ToolImplementation;
+}
+
+/**
+ * `storyQaPlugin` 的新内核版本：同一组工具、同样的参数 schema 与执行逻辑，换成内核的声明（`providerName` 仍是旧的
+ * `name`，模型看到的名字不变）。内核按工具 id 要实现，所以 `create` 按 id 查；工具都只读（查书与交卷，不写盘），`effect`
+ * 一律是 `read`。
+ */
+export function storyQaTools(state: QaToolState, features: BookFeatures, answer: QaAnswerMode): StoryQaTools {
+    const cores = coresOf(state, features, answer);
+    const declarations = cores.map((core): ToolDeclaration => ({
+        id: core.id,
+        providerName: core.name,
+        description: core.description,
+        // TypeBox 的 schema 对象本身就是 JSON Schema；内核的类型要的是 JSON 值的字典。
+        parameters: core.parameters as unknown as ToolDeclaration["parameters"],
+        provider: "nb-story",
+        version: "1",
+        finish: core.finish === true,
+        concurrency: core.concurrency ?? "exclusive",
+        strict: false,
+        effect: "read",
+    }));
+    return {
+        declarations,
+        create(id) {
+            const core = cores.find(item => item.id === id);
+            if (core === undefined) throw new Error(`问答没有工具 ${id}`);
+            return {
+                async execute(args): Promise<KernelToolResult> {
+                    const outcome = await core.run({...args});
+                    return {text: outcome.text, status: outcome.error ? "error" : "ok"};
+                },
+            };
+        },
+    };
 }

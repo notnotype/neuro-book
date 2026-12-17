@@ -11,6 +11,8 @@
 
 import type {BookSession} from "../core/api";
 import {searchTerms} from "../core/queries/search";
+import {mapEventContent} from "@notnotype/nb-harness/kernel/helpers";
+import type {DeltaFrame, Issuer, JsonValue as KernelJsonValue, LogEvent, OutboundContext, OutboundFilter} from "@notnotype/nb-harness/kernel/contracts";
 import type {JsonValue, SessionEntry} from "@notnotype/nb-session";
 import type {Reach} from "./reach";
 import type {QaAgentEvent} from "./web-events";
@@ -121,4 +123,72 @@ export function createVisibility(book: Pick<BookSession, "call">, reach: Reach):
     }
 
     return {args, message: messageOf, result, entry, event};
+}
+
+// ---------------------------------------------------------------------------------------------
+// nb-harness 新内核的出站过滤（`SessionEnv.outbound`）。上面的 `entry`、`event` 是旧运行时的形状，换引擎之后删。
+// ---------------------------------------------------------------------------------------------
+
+/** 查一次工具调用实际执行的参数（`OutboundContext.toolCall` 的形状）。 */
+type ToolCallOf = OutboundContext["toolCall"];
+
+/**
+ * 一条日志事件给人看的样子。只有读者是用户时才过滤（父会话、宿主读到的是原样）；会话日志本身与交给模型的内容不改。
+ *
+ * - 带参数与结果的字段由 `mapEventContent` 走遍（回复里的调用、`toolStarted` 实际执行的参数、收尾结果……），这里只写怎么换。
+ * - 工具结果要知道这次调用隐藏了哪些词：按 `toolCall` 查这次调用实际执行的参数、现算一遍，所以从中途读起（重连、重启、
+ *   离线读整份日志）也查得到，不依赖前面事件经过过滤器时记下的。
+ * - 思考整块去掉（回复与失败时留下的半截）：思考里常有位置之后的词，又没有出处核对。
+ */
+async function filterEvent(visibility: Visibility, event: LogEvent, reader: Issuer, toolCall: ToolCallOf): Promise<LogEvent> {
+    if (reader.kind !== "user") return event;
+    const callId = event.type === "toolResult" ? (event.data as {callId: string}).callId : null;
+    const call = callId === null ? undefined : toolCall(callId);
+    if (callId !== null && call !== undefined) await visibility.args({...call.args}, callId);
+    const shown = await mapEventContent(event, {
+        text: (text, where) => (callId !== null && where.type === "toolResult" ? visibility.result(callId, text) : text),
+        args: async (args, where) => (await visibility.args({...args}, where.callId ?? undefined)) as typeof args,
+    });
+    const withoutThinking = <T extends {kind: string}>(blocks: readonly T[]): T[] => blocks.filter(block => block.kind !== "thinking");
+    if (shown.type === "assistant") {
+        const data = shown.data as {content: {kind: string}[]};
+        return {...shown, data: {...data, content: withoutThinking(data.content)} as KernelJsonValue};
+    }
+    if (shown.type === "modelFailed") {
+        const data = shown.data as {partial?: {kind: string}[]};
+        return data.partial === undefined ? shown : {...shown, data: {...data, partial: withoutThinking(data.partial)} as KernelJsonValue};
+    }
+    return shown;
+}
+
+/**
+ * 交给内核的出站过滤（`createSession` 的 env）：`event` 见 `filterEvent`；`delta` 里思考与工具参数的增量整类不推，一个词可能
+ * 拆在两块里、逐块查不出来，完整的内容随事件过滤后到达；文字增量照推：答案由校验把关，日志里的文字同样不过滤
+ * （docs/specs/story/qa.md 输出 43）。
+ */
+export function spoilerFilter(visibility: Visibility): OutboundFilter {
+    return {
+        event: (event, reader, context) => filterEvent(visibility, event, reader, context.toolCall),
+        delta: (frame: DeltaFrame, reader) => (reader.kind === "user" && (frame.part === "thinking" || frame.part === "toolArgs") ? null : frame),
+    };
+}
+
+/**
+ * 离线版本（`qa.get` 读存下的整份会话日志给网页）：输入整份事件，交回给用户看的样子，次序与条数不变。工具参数从数组里查：
+ * 先扫一遍，回复里的调用记一份，`toolStarted` 的实际执行参数盖过它，与在线时 `OutboundContext.toolCall` 同一个口径。
+ */
+export async function spoilerFilterEvents(visibility: Visibility, events: readonly LogEvent[], reader: Issuer = {kind: "user"}): Promise<LogEvent[]> {
+    const calls = new Map<string, {tool: string; args: Readonly<Record<string, KernelJsonValue>>}>();
+    for (const event of events) {
+        if (event.type === "assistant") {
+            for (const call of (event.data as {toolCalls: {id: string; tool: string; args: Readonly<Record<string, KernelJsonValue>>}[]}).toolCalls) if (!calls.has(call.id)) calls.set(call.id, {tool: call.tool, args: call.args});
+        } else if (event.type === "toolStarted") {
+            const {callId, tool, args} = event.data as {callId: string; tool: string; args: Readonly<Record<string, KernelJsonValue>>};
+            calls.set(callId, {tool, args});
+        }
+    }
+    const shown: LogEvent[] = [];
+    // 逐条依次过：工具结果依赖前面的调用记下的词，不能并行。
+    for (const event of events) shown.push(await filterEvent(visibility, event, reader, callId => calls.get(callId)));
+    return shown;
 }
