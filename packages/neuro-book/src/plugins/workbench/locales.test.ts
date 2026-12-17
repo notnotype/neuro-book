@@ -458,7 +458,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "commands.nbook.view.select-scene.title": {"zh-CN": "切换工作场景", "en-US": "Switch Workbench Scene"},
     "commands.nbook.view.toggle-companion.title": {"zh-CN": "展开或收起 AI 助手", "en-US": "Expand or Collapse AI Assistant"},
     "scenes.writing.title": {"zh-CN": "写作", "en-US": "Writing"},
-    "scenes.writing.description": {"zh-CN": "专注正文写作与作品目录，按需唤出浮动 AI 助手与设定参考", "en-US": "Focused prose editor and manuscript files, with floating AI and canon reference on demand"},
+    "scenes.writing.description": {"zh-CN": "专注正文写作与章节目录，按需唤出浮动 AI 助手与设定参考", "en-US": "Focused prose editor and chapter outline, with floating AI and canon reference on demand"},
     "scenes.canon.title": {"zh-CN": "设定", "en-US": "Canon"},
     "scenes.canon.description": {"zh-CN": "浏览与编辑世界设定条目，按需展开待处理与改动记录", "en-US": "Browse and edit world entries, with pending items and revisions on demand"},
     "scenes.agent.title": {"zh-CN": "Agent", "en-US": "Agent"},
