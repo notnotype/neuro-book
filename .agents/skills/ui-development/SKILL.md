@@ -37,6 +37,7 @@ NeuroBook 前端与 `nb-ui` 统一执行**三层克制 shadcn UI 架构**（实�
 
 - 页面骨架、章节目录、卡片、信息头、空态、通知条、徽章、表格、代码块、浮窗内部布局与排版层次**彻底解放给 Tailwind 原子类 + L1 令牌自由创作**。
 - **严禁在新页面或重构视图中继续套用已标记 `@deprecated` 的旧展示包装件**（`Badge`、`EmptyState`、`Banner`、`Kbd`、`Progress`、`Skeleton`、`Spinner`、`Table`、`DataTable`、`CodeBlock`、`CopyButton`、`InfoTip`、`CollapsibleCard`、`CollapsibleRow`、`Link` 等）。
+- **严禁 AI Slop 模板画法（开发者 2026-12-17 强化）**：引文、Markdown 引用/代码块、选中段与伴读条目**严禁使用左侧粗边框装饰色条（`border-left`）**；严禁浮层内再套同质圆角白卡片墙、严禁双层堆叠顶栏与满屏胶囊噪音、严禁中文斜体（强调与引文一律用楷体 `--font-emphasis`）。
 
 ### 组件复用与伴生文档纪律
 
