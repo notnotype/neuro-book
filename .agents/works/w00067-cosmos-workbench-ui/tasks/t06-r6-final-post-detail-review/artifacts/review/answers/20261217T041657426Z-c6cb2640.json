@@ -1,0 +1,25 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t06-r6-final-post-detail-review",
+    "artifactId": "review",
+    "answerId": "20261217T041657426Z-c6cb2640",
+    "artifactVersion": 1,
+    "contentHash": "ad8d94ed80aa1b38ca7aafd25627236c2671bb34b87ea5ebe6705cf60accbbf3",
+    "submittedAt": "2026-12-17T04:16:55.780Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "detail-container": "r6a-sheet",
+        "post-types-check": "types-need-tweaks",
+        "bot-comment-v1": "__other__",
+        "start-coding-now": "final-polish"
+    },
+    "comments": {
+        "bot-comment-v1": "这个第一阶段可以先不做，你记一下就行",
+        "start-coding-now": "我觉得现在你给的只是一个草图而已。具体有以下几点建议：\n1. 定制新板块召唤专属 BOT：我觉得不应该放在主 dashboard 里面。\n2. BOT 评论区：第一阶段可以先不用做。\n3. 导读加原文：只要导读和纯原文这两个就行了。\n\n反正到时候应该还要再去出一版。目前的话，你把工作台的底座给搭建出来就行"
+    },
+    "note": null
+}
