@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t10-r10-rounded-island-styles
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
