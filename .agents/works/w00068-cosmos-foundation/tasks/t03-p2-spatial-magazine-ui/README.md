@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-p2-spatial-magazine-ui
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
