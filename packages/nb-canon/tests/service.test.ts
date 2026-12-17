@@ -962,9 +962,12 @@ describe("canon.project 输出 36、场景 9：旧格式的日志要先转换", 
         expect(service.outcome("req")).toEqual(outdated);
         expect(service.acquireExclusive("记账")).toEqual(outdated);
         // 宿主通知：不发章序调整、不读正文、不碰文件。
+        const events: ServiceEvent[] = [];
+        service.subscribe((event) => events.push(event));
         await service.setChapters(["ch2", "ch1", "ch3"]);
         service.textChanged();
         await service.externalChanged();
+        expect(events).toEqual([]);
         await service.setTime({calendar: undefined});
         expect(service.status().state).toBe("needs-conversion");
         expect(await tree()).toEqual(before);
