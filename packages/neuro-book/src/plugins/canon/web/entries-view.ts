@@ -23,6 +23,7 @@ import type {EntryTreeItem, EntryTreeLayer} from "./components/entries/entry-tre
 import {GROUP_ICON} from "./components/entry-page/entry-tabs";
 import {failureText} from "./failures";
 import {foundCandidate, useEntryFind} from "./components/entries/entry-picker";
+import {chapterStartPoint} from "./appears-point";
 import {byKind, emptyDraft, newEntryOp, withKind} from "./new-entry";
 import type {NewEntryDraft, NewEntryPlace} from "./new-entry";
 import type {CanonNotices} from "./notices";
@@ -291,7 +292,14 @@ export function createEntriesViewHost(tree: Component, options: EntriesViewHostO
                 if (create === undefined || draft === null || saving.value) return;
                 saving.value = true;
                 error.value = "";
-                const op = newEntryOp(draft);
+                // 选了出场的章：先按那一章开头现在的换算取点（`chapterStartPoint`）。
+                const point = draft.appears === null ? undefined : await chapterStartPoint(create.call, draft.appears);
+                if (point !== undefined && !point.ok) {
+                    saving.value = false;
+                    error.value = port.t(failureText(point.failure).text);
+                    return;
+                }
+                const op = newEntryOp(draft, point?.value);
                 const title = text("newEntry.saved", {name: op.entry.name});
                 // 全是新建的一批不用读到的版本（canon.revisions 输出 25）；顺序由内核排在同层最后。
                 const result = await world.write("editEntries", {input: {requestId: `new-entry-${crypto.randomUUID()}`, by: {kind: "author"}, what: "edit", title, ops: [op]}});

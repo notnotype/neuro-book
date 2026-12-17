@@ -3,7 +3,7 @@
  * 的世界客户端（`publish`），id 用临时 id，世界换成正式 id 后从返回的 `ids` 取。
  */
 
-import type {Entry, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
+import type {Entry, Point, StoryChangeDraft, WriteRequest} from "@notnotype/nb-canon";
 
 import type {CanonClient} from "../shared/contracts";
 
@@ -77,4 +77,21 @@ export function change(entry: string, chapter: string, text: string, delta: numb
 export function check(entry: string, chapter: string, value: number, quote = `余额 ${String(value)}`, after?: string): WriteRequest["puts"][number] {
     const id = `tmp:${nextId()}`;
     return {ref: {kind: "check", id}, after: {id, at: {entry, path: "panel.存款"}, value, told: {source: "outline", chapter, anchor: quote}, ...(after === undefined ? {} : {place: {kind: "after" as const, change: after}})}};
+}
+
+/** 同 `startOf`，返回那一条变更之后的点：放在这一章（最后一条）之后的东西，比这一章里新写的变更都晚。 */
+export async function endOf(canon: CanonClient, chapter: string): Promise<Point> {
+    const start = await startOf(canon, chapter);
+    return {kind: "after", change: (start as {change: string}).change};
+}
+
+/**
+ * 条目“第 `chapter` 章开头出场”要的先后上的点：出场存的是点，不存章。先发布一条没有补丁的变更，第 `chapter` 章的细纲讲到它，
+ * 返回它之前的点（章开头在这一章第一拍之前）。变更与条目分两次发布，点才指得到正式 id。
+ */
+export async function startOf(canon: CanonClient, chapter: string): Promise<Point> {
+    const id = `tmp:${nextId()}`;
+    const draft: StoryChangeDraft = {id, text: `第 ${chapter} 章的开头`, at: keyOf(chapter, sequence), told: [{source: "outline", chapter, anchor: "测试"}], involves: [], status: "active", by: {kind: "author"}, patches: []};
+    const ids = await publish(canon, [{ref: {kind: "change", id}, after: draft}]);
+    return {kind: "before", change: ids[id]!};
 }

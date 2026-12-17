@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * 页头的“在看”（docs/specs/canon/author-ui.md 输出 7、34；同名 .md）：这一页的值是哪条故事线、哪个时间点上的。一个按钮写结论，
- * 两边往前、往后一处，点开是“故事线”“剧情进度”两段与“算上计划中的情节”。受控：选了什么发出什么；线是窗口的，位置与按计划是这一页的。
+ * 两边往前、往后一处，点开是“故事线”“剧情进度”两段与“算上还没发生的情节”。受控：选了什么发出什么；线是窗口的，位置与按计划是这一页的。
  *
  * 菜单要放搜索框、一章一行的两个位置按钮与开关，`DropdownMenu` 放不下，用 `Popover` 自己排；按钮是我们自己的，Popover 锚在它上面
  * （按 Escape 关上时焦点回到它）。
@@ -21,7 +21,7 @@ const props = withDefaults(defineProps<{
     /** 这一页的位置（`positionValue` 的写法）。 */
     position: string;
     planned?: boolean;
-    /** 作品里有计划中的情节：才出“算上计划中的情节”。默认 false。 */
+    /** 作品里有还没发生的情节：才出“算上还没发生的情节”。默认 false。 */
     canPlan?: boolean;
     /** 位置、线与按计划现在都不能换的原因（有没提交的主文字，输出 46）；默认空（能换）。 */
     locked?: string;
@@ -85,7 +85,7 @@ const step = (value: string | null): void => {
 
 /* ---------- 标记 ---------- */
 
-/** 标记一格：那一章不在了优先，其次是还没出场。算上计划写在按钮的结论里，不另放标记。 */
+/** 标记一格：那一章不在了优先，其次是还没出场。算上还没发生的情节写在按钮的结论里，不另放标记。 */
 const mark = computed<"gone" | "absent" | null>(() => (props.positionGone ? "gone" : props.notAppeared ? "absent" : null));
 
 /* ---------- 菜单 ---------- */

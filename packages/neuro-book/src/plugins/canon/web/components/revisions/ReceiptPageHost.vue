@@ -6,14 +6,14 @@
  */
 import {computed, watch} from "vue";
 
-import type {Placement} from "@notnotype/nb-canon";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {canonText} from "../../../shared/text";
 import {NAMED_ENTRIES_MAX, useEntryHeads} from "../../entry-heads";
 import {usePageNotice} from "../../notices";
 import type {CanonNotices} from "../../notices";
-import {defaultPosition, placementLabel} from "../../positions";
+import {useChangePlaces} from "../../change-places";
+import {defaultPosition} from "../../positions";
 import type {ChapterRef} from "../../positions";
 import {receiptChangeIds, receiptEntryIds, receiptModel} from "../../receipt";
 import type {ReceiptLookups} from "../../receipt";
@@ -65,6 +65,7 @@ const changes = useWorldReads(world, "object", () => new Map((revision.value ? r
 const reverts = computed(() => revision.value?.reverts ?? []);
 const revertedReads = useWorldReads(world, "revision", () => new Map(reverts.value.slice(0, NAMED_ENTRIES_MAX).map((id) => [id, {id}])));
 
+const places = useChangePlaces(world, () => chapters.value, text);
 const lookups: ReceiptLookups = {
     entryName: (id) => heads.name(id),
     address: (at) => heads.address(at),
@@ -73,7 +74,7 @@ const lookups: ReceiptLookups = {
         const object = changes.value.get(id)?.data?.object as {readonly text?: string} | null | undefined;
         return object?.text;
     },
-    place: (at: Placement) => placementLabel(at, chapters.value, text),
+    place: (at) => places.place(at),
     chapter: (id) => {
         const chapter = chapters.value.find((item) => item.id === id);
         if (chapter === undefined) return text("receipt.chapterGone");

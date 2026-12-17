@@ -22,7 +22,7 @@ import type {CanonClient} from "../shared/contracts";
 import {canonNodeWorld} from "../testing/node-world";
 import type {CanonNodeWindow, CanonNodeWorld} from "../testing/node-world";
 import {pageStandIn} from "../testing/page-stand-in";
-import {nextId, person, publish} from "../testing/world-fixtures";
+import {keyOf, nextId, person, publish} from "../testing/world-fixtures";
 import type {ChangePageState} from "./change-page";
 import {CHANGE_PAGE} from "./commands";
 import {canonCatalogs} from "./text";
@@ -83,7 +83,7 @@ async function sample(canon: CanonClient, extra: Partial<StoryChangeDraft> = {},
     const star = (await publish(canon, [draft]))[draft.id]!;
     const id = `tmp:${nextId()}`;
     const after: StoryChangeDraft = {
-        id, kind: "written", text: "领了工资", at: {kind: "chapter", chapter: "1", key: 1}, told: [{source: "chapter", chapter: "1", quote: "店长塞给她两百块"}], involves: [star], lines: [], links: [], status: "active", by: {kind: "author"},
+        id, booked: true, text: "领了工资", at: keyOf("1", 1), told: [{source: "chapter", chapter: "1", quote: "店长塞给她两百块"}], involves: [star], status: "active", by: {kind: "author"},
         patches: [
             {op: "add", at: {entry: star, path: "panel.存款"}, value: 200, basis},
             {op: "set", at: {entry: star, path: "character.性格"}, value: "银发"},
@@ -111,7 +111,7 @@ describe("变更详情页", () => {
         const {wrapper} = open(change);
         await waitUntil("详情", () => wrapper.find("h1").exists() && wrapper.text().includes("星瑕的存款"));
         expect(wrapper.get("h1").text()).toBe("领了工资");
-        expect(words(wrapper.get("[data-change-meta]").element)).toBe("第 1 章 · 已写 · 生效");
+        expect(words(wrapper.get("[data-change-meta]").element)).toBe("第 1 章 · 已发生 · 生效");
         expect(words(wrapper.get("[data-change-quote]").element)).toBe("“店长塞给她两百块” 第 1 章正文 打开这一章");
         expect(wrapper.get("[data-change-involved]").text()).toContain("星瑕");
         expect(wrapper.findAll("[data-change-patch]").map((row) => words(row.element))).toEqual(["星瑕的存款 +200 依据：估计：大概两百 改", "星瑕的性格 → 银发"]);

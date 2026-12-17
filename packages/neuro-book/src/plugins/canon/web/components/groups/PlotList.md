@@ -9,7 +9,7 @@
 
 ## 布局与交互
 
-一行一条：位置、文字（计划用次级色），下面一行是“计划”“待定”“已撤销”这些标记与它对这个条目的改动（“存款 −300”）。
+一行一条：位置、文字（设想与未发生的用次级色），下面一行是“设想”“未发生”“待定”“已撤销”这些标记与它对这个条目的改动（“存款 −300”）。
 
 - 单击文字：发 `open`（变更 id）。
 - 还有没读的时末尾一个“再显示（还有 N 项）”：发 `more`。
@@ -22,7 +22,7 @@ interface PlotRow {
     readonly id: string;
     readonly where: string;
     readonly text: string;
-    readonly flags: readonly ("plan" | "held" | "undone")[];
+    readonly flags: readonly ("idea" | "unbooked" | "held" | "undone")[];
     readonly patches: readonly string[];
 }
 

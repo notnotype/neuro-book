@@ -41,11 +41,11 @@ const openMenu = async (wrapper: ReturnType<typeof picker>): Promise<HTMLElement
 const radios = (menu: HTMLElement) => [...menu.querySelectorAll<HTMLElement>("[data-position-value]")];
 
 describe("ViewPointPicker", () => {
-    it("按钮写结论：只有主线时不写线；不止一条线时写这一页读的线；算上计划加“含计划”；固定看一条线时写那条线、标成固定", async () => {
+    it("按钮写结论：只有主线时不写线；不止一条线时写这一页读的线；算上还没发生的情节加“含未发生”；固定看一条线时写那条线、标成固定", async () => {
         const wrapper = picker();
         expect(wrapper.get("[data-view-point]").text().replace(/\s+/gu, "")).toBe("在看第3章末尾");
         await wrapper.setProps({lineOptions: LINES, resolvedLine: "main", planned: true});
-        expect(wrapper.get("[data-view-point]").text()).toContain("第 3 章末尾 · 主线 · 含计划");
+        expect(wrapper.get("[data-view-point]").text()).toContain("第 3 章末尾 · 主线 · 含未发生");
         expect(wrapper.get("[data-view-point]").attributes("data-pinned")).toBeUndefined();
         await wrapper.setProps({line: "l1", resolvedLine: "l1", planned: false, position: "initial"});
         expect(wrapper.get("[data-view-point]").text()).toContain("最初 · 重来的那个晚上");

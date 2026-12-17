@@ -34,6 +34,8 @@ type EntryPropertiesDialogProps = {
     parentResults?: EntryResults;
     sameAsResults?: EntryResults;
     chapters?: readonly {readonly id: string; readonly index: number}[];
+    /** 原来存着的出场点不是某一章的开头时（`from.appears` 为 `APPEARS_KEEP`）选项里写它的样子，如“「银行提醒」之后”。 */
+    appearsCurrent?: string;
     /** 打开时焦点落在哪：`kind`（默认）、`appears`、`modules`。 */
     focus?: PropertiesFocus;
     saving?: boolean;

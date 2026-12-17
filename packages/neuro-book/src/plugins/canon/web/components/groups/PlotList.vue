@@ -21,7 +21,7 @@ const emit = defineEmits<{
 }>();
 
 const text = useCanonText();
-const FLAG_TONE = {plan: "neutral", held: "warning", undone: "neutral"} as const;
+const FLAG_TONE = {idea: "neutral", unbooked: "neutral", held: "warning", undone: "neutral"} as const;
 </script>
 
 <template>
@@ -34,7 +34,7 @@ const FLAG_TONE = {plan: "neutral", held: "warning", undone: "neutral"} as const
             <li v-for="row in props.rows" :key="row.id" class="flex flex-wrap items-baseline gap-x-3 border-b border-[var(--divider)] py-2" :data-change="row.id">
                 <span class="w-16 shrink-0 text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ row.where }}</span>
                 <span class="min-w-0 flex-1 basis-48">
-                    <button type="button" class="text-left hover:underline" :class="row.flags.includes('plan') ? 'text-[var(--text-secondary)]' : 'text-[var(--text-main)]'" @click="emit('open', row.id)">{{ row.text }}</button>
+                    <button type="button" class="text-left hover:underline" :class="row.flags.includes('idea') || row.flags.includes('unbooked') ? 'text-[var(--text-secondary)]' : 'text-[var(--text-main)]'" @click="emit('open', row.id)">{{ row.text }}</button>
                     <span class="mt-0.5 flex flex-wrap items-center gap-1.5">
                         <Badge v-for="flag in row.flags" :key="flag" :tone="FLAG_TONE[flag]" variant="soft" size="sm">{{ text(`plot.${flag}`) }}</Badge>
                         <span v-for="(patch, index) in row.patches" :key="index" class="font-mono text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ patch }}</span>

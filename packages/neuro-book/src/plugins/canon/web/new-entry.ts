@@ -2,7 +2,7 @@
  * 新建条目（docs/specs/canon/author-ui.md 输出 4）：对话框里填的东西变成一次改几处里的一项新建，发布一次写入。
  */
 
-import type {EntryOp} from "@notnotype/nb-canon/schema";
+import type {EntryOp, Point} from "@notnotype/nb-canon/schema";
 
 /** 对话框里填的东西。 */
 export interface NewEntryDraft {
@@ -88,9 +88,9 @@ export function restoreDefaults(draft: NewEntryDraft, defaults: Readonly<Record<
 
 /**
  * 照对话框填的建条目的那一项操作（canon.revisions 输出 25 的 `create`）：顺序排在同层最后由内核算，启用的类型的字段先都是
- * “未知”。临时 id 每次新取。
+ * “未知”。临时 id 每次新取。`appears` 是选的那一章开头换算出的点（`chapterStartPoint`），没选章时不给。
  */
-export function newEntryOp(draft: NewEntryDraft): Extract<EntryOp, {op: "create"}> {
+export function newEntryOp(draft: NewEntryDraft, appears?: Point): Extract<EntryOp, {op: "create"}> {
     const kind = draft.kind.trim();
     return {
         op: "create",
@@ -101,7 +101,7 @@ export function newEntryOp(draft: NewEntryDraft): Extract<EntryOp, {op: "create"
             folder: draft.folderTouched ? draft.folder.trim() : kind,
             parent: draft.parent,
             ...(draft.sameAs === null ? {} : {sameAs: draft.sameAs}),
-            ...(draft.appears === null ? {} : {appears: {kind: "chapter", chapter: draft.appears, key: 0}}),
+            ...(appears === undefined || appears.kind === "initial" ? {} : {appears}),
             components: draft.types.map((type) => ({type})),
         },
     };
