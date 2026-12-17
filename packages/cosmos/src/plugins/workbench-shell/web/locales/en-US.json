@@ -1,10 +1,13 @@
 {
     "nav": {
         "label": "Channels",
+        "brandSub": "Paper Studio",
+        "groupChannels": "Channels",
         "expand": "Expand sidebar",
         "collapse": "Collapse sidebar",
         "onboarding": "Setup",
-        "channels": "Sources"
+        "channels": "Sources",
+        "channelsSub": "Sync & health"
     },
     "channel": {
         "all": "Front page",
@@ -22,11 +25,27 @@
     },
     "masthead": {
         "tabs": "Filter by type",
+        "search": "Search feed",
+        "searchPlaceholder": "Search…",
+        "clearSearch": "Clear search",
+        "companion": "Companion",
         "research": "Research bot",
         "channels": "Sources and sync",
         "toDark": "Switch to dark",
         "toLight": "Switch to light",
-        "offline": "Disconnected, reconnecting"
+        "offline": "Disconnected, reconnecting",
+        "syncing": "Syncing",
+        "itemCount": "{{n}} items"
+    },
+    "companion": {
+        "title": "Companion",
+        "subtitle": "Vocab · Watchdog · Research",
+        "close": "Close companion",
+        "vocabSection": "3D Word Card",
+        "watchdogSection": "Watchdog",
+        "botSection": "Research Bot",
+        "openBot": "Open Research Bot & memory/",
+        "openChannels": "Manage sources & sync"
     },
     "watchdog": {
         "watching": "Watching",
@@ -60,6 +79,9 @@
         "loading": "Gathering your feeds and group threads…",
         "emptyTitle": "Nothing in this channel yet",
         "emptyDesc": "Pick another channel, or check your feeds and groups.",
+        "searchEmptyTitle": "No matching items",
+        "searchEmptyDesc": "Try another keyword or clear your search filter.",
+        "clearSearch": "Clear search",
         "backToAll": "Back to all",
         "checkChannels": "Check sources",
         "failedTitle": "The front page did not load",

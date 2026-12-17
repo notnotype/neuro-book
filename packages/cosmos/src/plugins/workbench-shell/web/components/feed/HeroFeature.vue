@@ -68,7 +68,7 @@ const facts = computed(() => {
 </script>
 
 <template>
-    <article class="cosmos-card flex cursor-pointer flex-col gap-4 overflow-hidden !rounded-[var(--cosmos-radius-hero)] p-8 max-[1240px]:p-6" :data-cosmos-card="feedCardKey(props.card)" data-cosmos-hero @click="(event) => emit('open', event)">
+    <article class="cosmos-card flex cursor-pointer flex-col gap-3.5 overflow-hidden !rounded-[var(--cosmos-radius-hero,20px)] p-6 max-[1240px]:p-5" :data-cosmos-card="feedCardKey(props.card)" data-cosmos-hero @click="(event) => emit('open', event)">
         <div class="flex items-center gap-2 text-xs">
             <span class="cosmos-pill cosmos-pill-clay font-semibold">{{ badgeLabel }}</span>
         </div>
@@ -77,18 +77,18 @@ const facts = computed(() => {
             :src="cover"
             alt=""
             loading="lazy"
-            class="h-48 w-full rounded-[var(--radius-panel)] object-cover"
+            class="aspect-[16/8.6] max-h-[300px] w-full rounded-[14px] object-cover"
             data-cosmos-cover
         >
-        <h2 class="cosmos-serif relative text-[29px] leading-[1.32] max-[1240px]:text-2xl">
+        <h2 class="cosmos-serif relative text-[24px] leading-[1.34] max-[1240px]:text-[21px]">
             <button type="button" class="text-left" data-cosmos-card-title @click.stop="(event) => emit('open', event)">{{ feedCardTitle(props.card) }}</button>
         </h2>
-        <p v-if="props.card.summary" class="relative text-[14.5px] leading-[1.75]" style="color: var(--text-secondary);">{{ props.card.summary }}</p>
-        <div v-if="quotedTweet !== null" class="flex flex-col gap-1 rounded-[var(--radius-panel)] p-3 text-xs" style="background: var(--bg-subtle);" data-cosmos-quoted-preview>
+        <p v-if="props.card.summary" class="relative line-clamp-3 text-[14px] leading-[1.72]" style="color: var(--text-secondary);">{{ props.card.summary }}</p>
+        <div v-if="quotedTweet !== null" class="flex flex-col gap-1 rounded-[13px] border border-[var(--cosmos-line)] p-3 text-xs" style="background: var(--bg-subtle);" data-cosmos-quoted-preview>
             <span class="font-semibold" style="color: var(--text-main);">{{ text.t("card.quoted", {author: `${quotedTweet.authorName} ${quotedTweet.authorHandle}`}) }}</span>
             <p class="line-clamp-2 leading-relaxed" style="color: var(--text-secondary);">{{ quotedTweet.text }}</p>
         </div>
-        <div class="relative mt-auto flex flex-wrap items-center gap-2 pt-2">
+        <div class="relative mt-auto flex flex-wrap items-center gap-2 pt-1.5">
             <span v-for="fact in facts" :key="fact" class="cosmos-pill tabular-nums">{{ fact }}</span>
             <span class="ml-auto flex items-center gap-2">
                 <Button v-if="props.canRate" size="sm" variant="ghost" data-cosmos-mute @click.stop="emit('mute')">{{ text.t("card.less") }}</Button>

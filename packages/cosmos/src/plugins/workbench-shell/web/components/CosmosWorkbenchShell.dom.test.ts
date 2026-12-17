@@ -195,24 +195,24 @@ describe("CosmosWorkbenchShell", () => {
         expect(railWidthPx()).toBe(56);
         expect(inBody("[data-cosmos-rail-toggle]")!.getAttribute("aria-expanded")).toBe("false");
 
-        // 点击展开：回到默认 220px，分隔线恢复可交互，可拖拽改宽并遵守 196..272 范围。
+        // 点击展开：回到默认 228px，分隔线恢复可交互，可拖拽改宽并遵守 196..320 范围。
         await click("[data-cosmos-rail-toggle]");
-        expect(railWidthPx()).toBe(220);
+        expect(railWidthPx()).toBe(228);
         expect(sash.getAttribute("aria-disabled")).toBeNull();
         expect(sash.getAttribute("tabindex")).toBe("0");
 
-        await dragSash(220, 256);
-        expect(railWidthPx()).toBe(256);
+        await dragSash(228, 264);
+        expect(railWidthPx()).toBe(264);
 
-        // 往左拖过下界停在 196px，不误收成 56px；往右拖过上界停在 272px。
-        await dragSash(256, 80);
+        // 往左拖过下界停在 196px，不误收成 56px；往右拖过上界停在 320px。
+        await dragSash(264, 80);
         expect(railWidthPx()).toBe(196);
         expect(inBody("[data-cosmos-rail-toggle]")!.getAttribute("aria-expanded")).toBe("true");
 
-        await dragSash(196, 400);
-        expect(railWidthPx()).toBe(272);
+        await dragSash(196, 420);
+        expect(railWidthPx()).toBe(320);
 
-        // 再次收起：重新锁定 56px 且不可拖拽；重新展开恢复记住的 272px。
+        // 再次收起：重新锁定 56px 且不可拖拽；重新展开恢复记住的 320px。
         await click("[data-cosmos-rail-toggle]");
         expect(railWidthPx()).toBe(56);
         expect(sash.getAttribute("aria-disabled")).toBe("true");
@@ -220,7 +220,30 @@ describe("CosmosWorkbenchShell", () => {
         expect(railWidthPx()).toBe(56);
 
         await click("[data-cosmos-rail-toggle]");
-        expect(railWidthPx()).toBe(272);
+        expect(railWidthPx()).toBe(320);
+    });
+
+    it("居中灵动岛支持即时搜索过滤与清空，右侧伴读抽屉可一键滑出并切换研究 Bot", async () => {
+        await mountReady();
+
+        expect(inBody("[data-cosmos-floating-pill]")).not.toBeNull();
+        expect(inBody("[data-cosmos-rail]")!.classList.contains("cosmos-nav-island")).toBe(true);
+        expect(inBody("[data-cosmos-stage]")!.classList.contains("cosmos-gallery-island")).toBe(true);
+
+        const initialCount = cardKeys().length;
+        expect(initialCount).toBeGreaterThan(1);
+
+        await type("[data-cosmos-search-input]", "不可能命中的超长随机词XYZ");
+        expect(inBody("[data-cosmos-clear-search]")).not.toBeNull();
+        await click("[data-cosmos-clear-search]");
+        expect(cardKeys().length).toBe(initialCount);
+
+        // 伴读抽屉默认关闭，点击灵动岛伴读按钮滑出，可一键切入研究 Bot
+        expect(inBody("[data-cosmos-companion]")).toBeNull();
+        await click("[data-cosmos-companion-toggle]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-companion]")).not.toBeNull());
+        await click("[data-cosmos-companion-bot]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-research]")).not.toBeNull());
     });
 
     it("少看把卡片收起并给撤销；撤销后卡片回来，过了撤销时间就不再能撤", async () => {

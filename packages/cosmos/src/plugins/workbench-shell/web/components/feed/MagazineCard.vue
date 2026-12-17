@@ -84,7 +84,7 @@ const openLabel = computed(() => text.t(props.card.kind === "deep_article" ? "ca
 </script>
 
 <template>
-    <article class="cosmos-card flex cursor-pointer flex-col gap-3 p-6" :data-cosmos-card="feedCardKey(props.card)" @click="(event) => emit('open', event)">
+    <article class="cosmos-card flex cursor-pointer flex-col gap-3 p-5" :data-cosmos-card="feedCardKey(props.card)" @click="(event) => emit('open', event)">
         <div class="flex items-center gap-2">
             <span class="cosmos-pill font-semibold" :class="props.card.kind === 'qq_topic' ? 'cosmos-pill-clay' : 'cosmos-pill-pine'">{{ badgeLabel }}</span>
             <span class="ml-auto truncate text-[length:var(--text-2xs)]" style="color: var(--text-muted);">{{ meta }}</span>
@@ -95,31 +95,31 @@ const openLabel = computed(() => text.t(props.card.kind === "deep_article" ? "ca
             :src="mediaList[0]"
             alt=""
             loading="lazy"
-            class="aspect-[16/9] w-full rounded-[var(--radius-panel)] object-cover"
+            class="aspect-[16/9.5] w-full rounded-[13px] object-cover"
             data-cosmos-cover
         >
-        <div v-else-if="mediaList.length > 1" class="grid grid-cols-2 gap-1.5 overflow-hidden rounded-[var(--radius-panel)]" data-cosmos-cover>
+        <div v-else-if="mediaList.length > 1" class="grid grid-cols-2 gap-1.5 overflow-hidden rounded-[13px]" data-cosmos-cover>
             <img
                 v-for="src in mediaList"
                 :key="src"
                 :src="src"
                 alt=""
                 loading="lazy"
-                class="h-32 w-full rounded-[var(--radius-sm)] object-cover"
+                class="h-28 w-full rounded-[9px] object-cover"
             >
         </div>
 
-        <h3 class="cosmos-serif text-xl leading-[1.45]">
+        <h3 class="cosmos-serif text-[17px] leading-[1.42]">
             <button type="button" class="text-left" data-cosmos-card-title @click.stop="(event) => emit('open', event)">{{ feedCardTitle(props.card) }}</button>
         </h3>
-        <p v-if="props.card.summary" class="line-clamp-3 text-[13.5px] leading-[1.75]" style="color: var(--text-secondary);">{{ props.card.summary }}</p>
+        <p v-if="props.card.summary" class="line-clamp-3 text-[13px] leading-[1.68]" style="color: var(--text-secondary);">{{ props.card.summary }}</p>
 
-        <div v-if="quotedTweet !== null" class="flex flex-col gap-1 rounded-[var(--radius-panel)] p-2.5 text-xs" style="background: var(--bg-subtle);" data-cosmos-quoted-preview>
+        <div v-if="quotedTweet !== null" class="flex flex-col gap-1 rounded-[12px] border border-[var(--cosmos-line)] p-2.5 text-xs" style="background: var(--bg-subtle);" data-cosmos-quoted-preview>
             <span class="font-semibold" style="color: var(--text-main);">{{ text.t("card.quoted", {author: `${quotedTweet.authorName} ${quotedTweet.authorHandle}`}) }}</span>
             <p class="line-clamp-2 leading-relaxed" style="color: var(--text-secondary);">{{ quotedTweet.text }}</p>
         </div>
 
-        <div v-if="props.card.kind === 'qq_topic'" class="flex flex-wrap gap-1.5 rounded-[var(--radius-panel)] p-2.5" style="background: var(--bg-subtle);">
+        <div v-if="props.card.kind === 'qq_topic'" class="flex flex-wrap gap-1.5 rounded-[12px] p-2.5" style="background: var(--bg-subtle);">
             <span class="cosmos-pill cosmos-pill-clay">{{ props.card.term }}</span>
             <span class="cosmos-pill">{{ text.t("card.messages", {n: props.card.messageCount}) }}</span>
             <span class="cosmos-pill">{{ text.t("card.participants", {n: props.card.participantCount}) }}</span>
@@ -133,7 +133,7 @@ const openLabel = computed(() => text.t(props.card.kind === "deep_article" ? "ca
 
         <div class="mt-auto flex items-center gap-2 pt-1">
             <span v-if="props.card.kind === 'deep_article'" class="text-[length:var(--text-2xs)]" style="color: var(--text-muted);">{{ text.t("card.minutes", {n: props.card.readMinutes}) }}</span>
-            <span class="ml-auto flex items-center gap-2">
+            <span class="ml-auto flex items-center gap-1.5">
                 <Button v-if="props.canRate" size="sm" variant="ghost" data-cosmos-mute @click.stop="emit('mute')">{{ text.t("card.less") }}</Button>
                 <Button size="sm" variant="subtle" data-cosmos-open @click.stop="(event: MouseEvent) => emit('open', event)">{{ openLabel }}</Button>
             </span>

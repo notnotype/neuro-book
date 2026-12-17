@@ -15,6 +15,7 @@ import FeedNotice from "./FeedNotice.vue";
 import FeedSkeleton from "./FeedSkeleton.vue";
 import OnboardingDialog from "./OnboardingDialog.vue";
 import ChannelsPanel from "./panels/ChannelsPanel.vue";
+import CompanionPanel from "./panels/CompanionPanel.vue";
 import ResearchPanel from "./panels/ResearchPanel.vue";
 import ReadingSheet from "./reading/ReadingSheet.vue";
 import RecoveryBar from "./RecoveryBar.vue";
@@ -25,11 +26,13 @@ const props = defineProps<{
 }>();
 
 const RAIL_COLLAPSED_PX = 56;
-const RAIL_DEFAULT_PX = 220;
+const RAIL_DEFAULT_PX = 228;
+const ISLAND_GUTTER_PX = 10;
 
 const text = useCosmosText();
 
 const expanded = ref(false);
+const resizing = ref(false);
 // 拖宽过的侧栏在收起再展开、窗口改变大小后都回到这个宽度。
 const railWidth = ref(RAIL_DEFAULT_PX);
 const panels = computed(() => [
@@ -38,23 +41,33 @@ const panels = computed(() => [
         sizing: "fixed" as const,
         defaultSizePx: railWidth.value,
         minSizePx: 196,
-        maxSizePx: 272,
-        // 收起态固定为 56px 图标轨，锁死收起状态禁止拖拽或键盘拉开；展开后允许在 min/max 区间内拖拽改宽。
+        maxSizePx: 320,
+        overflow: "visible" as const,
+        // 收起态固定为 56px 图标浮岛，锁死收起状态禁止拖拽或键盘拉开；展开后允许在 196..320px 间拖拽改宽。
         collapse: {collapsedSize: RAIL_COLLAPSED_PX, collapsed: !expanded.value, locked: true},
     },
-    {id: "stage", sizing: "weight" as const, defaultSizePx: 960, minSizePx: 480},
+    {id: "stage", sizing: "weight" as const, defaultSizePx: 960, minSizePx: 480, overflow: "visible" as const},
 ]);
 
 function onRailGesture(state: {readonly sizesPx: ReadonlyArray<number>; readonly collapsed: Readonly<Record<string, boolean>>}): void {
+    resizing.value = false;
     const width = state.sizesPx[0];
     if (expanded.value && width !== undefined && width > RAIL_COLLAPSED_PX) railWidth.value = width;
+}
+
+function openVocabPractice(event: Event): void {
+    const vocabCard = props.workbench.allCards.value.find((card) => card.kind === "vocab_app");
+    if (vocabCard === undefined) return;
+    props.workbench.closePanel();
+    const target = event.currentTarget instanceof HTMLElement ? event.currentTarget.getBoundingClientRect() : null;
+    props.workbench.open(vocabCard, target === null ? null : {left: target.left, top: target.top, width: target.width, height: target.height});
 }
 
 const scrolled = ref(false);
 const scroller = ref<HTMLElement | null>(null);
 
 function onScroll(): void {
-    scrolled.value = (scroller.value?.scrollTop ?? 0) > 4;
+    scrolled.value = (scroller.value?.scrollTop ?? 0) > 8;
 }
 
 watch(() => props.workbench.channel.value, () => {
@@ -62,20 +75,27 @@ watch(() => props.workbench.channel.value, () => {
     scrolled.value = false;
 });
 
-// 顶栏的日期与“几分钟前”以最近一次值守状态为准。
+// 刊头日期与“几分钟前”以最近一次值守状态为准。
 const now = ref(Date.now());
 watch([() => props.workbench.watchdog.value, () => props.workbench.tickets.value], () => {
     now.value = Date.now();
 });
 
+const today = computed(() => new Intl.DateTimeFormat(text.locale, {year: "numeric", month: "long", day: "numeric", weekday: "long"}).format(now.value));
+const channelDegraded = computed(() => props.workbench.watchdog.value?.state === "degraded");
 const layout = computed(() => props.layouts[0] ?? null);
-
 const vocabIndex = computed(() => props.workbench.vocabIndex.value);
+const hasSearch = computed(() => props.workbench.searchQuery.value.trim() !== "");
 
 const researchContext = computed(() => {
     const request = props.workbench.reading.value;
     return request === null ? undefined : feedCardTitle(request.card);
 });
+
+function toggleSidePanel(kind: "research" | "companion"): void {
+    if (props.workbench.panel.value === kind) props.workbench.closePanel();
+    else void props.workbench.openPanel(kind);
+}
 
 function closePanel(open: boolean): void {
     if (!open) props.workbench.closePanel();
@@ -92,13 +112,22 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
 </script>
 
 <template>
-    <div class="h-dvh w-full overflow-hidden" style="background: var(--bg-main); color: var(--text-main);" data-cosmos-workbench-shell>
-        <Splitter class="cosmos-shell-splitter" :panels="panels" :disabled="!expanded" @gesture-end="onRailGesture">
+    <div class="cosmos-app-frame h-dvh w-full overflow-hidden select-none" :data-resizing="resizing || undefined" data-cosmos-workbench-shell>
+        <Splitter
+            class="cosmos-shell-splitter"
+            :panels="panels"
+            :sash-sizes="[ISLAND_GUTTER_PX]"
+            :disabled="!expanded"
+            @gesture-start="resizing = true"
+            @gesture-end="onRailGesture"
+            @gesture-cancel="resizing = false"
+        >
             <template #panel-rail>
                 <CosmosNavRail
                     :expanded="expanded"
                     :channel="props.workbench.channel.value"
                     :counts="props.workbench.counts.value"
+                    :channel-degraded="channelDegraded"
                     @toggle="expanded = !expanded"
                     @select="(channel) => props.workbench.setChannel(channel)"
                     @channels="props.workbench.openPanel('channels')"
@@ -106,28 +135,53 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                 />
             </template>
             <template #panel-stage>
-                <!-- 隔离层叠上下文：CosmosMasthead 的 z-10 仅作用于主栏内部，不压过左侧 Splitter 的悬停分割线（z-index: 1）。 -->
-                <main class="isolate flex h-full min-w-0 flex-col" data-cosmos-stage>
-                    <CosmosMasthead
-                        :channel="props.workbench.channel.value"
-                        :counts="props.workbench.counts.value"
-                        :status="props.workbench.watchdog.value"
-                        :tickets="props.workbench.tickets.value"
-                        :appearance="props.workbench.appearance.value"
-                        :scrolled="scrolled"
-                        :syncing="props.workbench.syncing.value"
-                        :offline="props.workbench.offline.value"
-                        :now="now"
-                        @select="(channel) => props.workbench.setChannel(channel)"
-                        @resolve="(ids) => props.workbench.resolve(ids)"
-                        @watchdog-opened="props.workbench.pruneTickets()"
-                        @refresh-watchdog="props.workbench.refreshWatchdog()"
-                        @research="props.workbench.openPanel('research')"
-                        @channels="props.workbench.openPanel('channels')"
-                        @toggle-appearance="props.workbench.toggleAppearance()"
-                    />
-                    <div ref="scroller" class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto" data-cosmos-scroller @scroll.passive="onScroll">
-                        <div class="mx-auto w-full max-w-[1440px] px-8 pt-3 pb-12 max-[1240px]:px-5">
+                <!-- 右侧主画廊大浮岛（22px 四角真圆角 + overflow: hidden）：去掉满宽顶栏，四角通透露白 -->
+                <main class="cosmos-gallery-island isolate flex h-full min-w-0 flex-col" data-cosmos-stage>
+                    <div ref="scroller" class="cosmos-scroll min-h-0 flex-1 overflow-x-hidden overflow-y-auto" data-cosmos-scroller @scroll.passive="onScroll">
+                        <CosmosMasthead
+                            :channel="props.workbench.channel.value"
+                            :search-query="props.workbench.searchQuery.value"
+                            :counts="props.workbench.counts.value"
+                            :status="props.workbench.watchdog.value"
+                            :tickets="props.workbench.tickets.value"
+                            :appearance="props.workbench.appearance.value"
+                            :scrolled="scrolled"
+                            :syncing="props.workbench.syncing.value"
+                            :offline="props.workbench.offline.value"
+                            :companion-open="props.workbench.panel.value === 'companion'"
+                            :research-open="props.workbench.panel.value === 'research'"
+                            :now="now"
+                            @select="(channel) => props.workbench.setChannel(channel)"
+                            @search="(query) => props.workbench.setSearchQuery(query)"
+                            @resolve="(ids) => props.workbench.resolve(ids)"
+                            @watchdog-opened="props.workbench.pruneTickets()"
+                            @refresh-watchdog="props.workbench.refreshWatchdog()"
+                            @companion="toggleSidePanel('companion')"
+                            @research="toggleSidePanel('research')"
+                            @toggle-appearance="props.workbench.toggleAppearance()"
+                        />
+
+                        <div class="mx-auto w-full max-w-[1280px] px-7 pt-1 pb-12 select-text max-[1240px]:px-5">
+                            <!-- 画廊开篇标题行：频道名 + 日期 + 渠道快捷状态胶囊 -->
+                            <div class="mb-4 flex flex-wrap items-baseline justify-between gap-3 px-0.5">
+                                <div class="flex min-w-0 flex-wrap items-baseline gap-3">
+                                    <h1 class="cosmos-serif text-2xl leading-tight" style="color: var(--text-main);">{{ text.t(`channel.${props.workbench.channel.value}`) }}</h1>
+                                    <span class="text-[13px] whitespace-nowrap" style="color: var(--text-muted);">{{ today }}</span>
+                                </div>
+                                <button
+                                    type="button"
+                                    class="inline-flex items-center gap-2 rounded-[var(--radius-pill)] px-3 py-1.5 text-xs transition-colors duration-[var(--motion-fast)] hover:bg-[var(--bg-hover)]"
+                                    style="background: var(--bg-subtle); color: var(--text-secondary);"
+                                    :title="text.t('masthead.channels')"
+                                    data-cosmos-channels-toggle
+                                    @click="props.workbench.openPanel('channels')"
+                                >
+                                    <span class="size-1.5 rounded-full" :style="{background: channelDegraded ? 'var(--cosmos-clay)' : 'var(--accent-main)'}" aria-hidden="true" />
+                                    <span class="tabular-nums">{{ text.t("masthead.itemCount", {n: props.workbench.cards.value.length}) }}</span>
+                                    <span class="i-lucide-radio-tower size-3.5" style="color: var(--text-muted);" aria-hidden="true" />
+                                </button>
+                            </div>
+
                             <RecoveryBar
                                 :phase="props.workbench.recovery.value"
                                 :reason="props.workbench.recoveryReason.value"
@@ -137,6 +191,14 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
                             <FeedSkeleton v-if="props.workbench.phase.value === 'loading'" />
                             <FeedNotice v-else-if="props.workbench.phase.value === 'failed'" kind="failed" :title="text.t('state.failedTitle')" :detail="props.workbench.failure.value">
                                 <Button variant="primary" icon-class="i-lucide-rotate-cw" data-cosmos-retry @click="props.workbench.reload()">{{ text.t("state.retry") }}</Button>
+                            </FeedNotice>
+                            <FeedNotice
+                                v-else-if="props.workbench.cards.value.length === 0 && hasSearch"
+                                kind="empty"
+                                :title="text.t('state.searchEmptyTitle')"
+                                :detail="text.t('state.searchEmptyDesc')"
+                            >
+                                <Button variant="primary" data-cosmos-clear-search @click="props.workbench.setSearchQuery('')">{{ text.t("state.clearSearch") }}</Button>
                             </FeedNotice>
                             <FeedNotice v-else-if="props.workbench.cards.value.length === 0" kind="empty" :title="text.t('state.emptyTitle')" :detail="text.t('state.emptyDesc')">
                                 <Button v-if="props.workbench.channel.value !== 'all'" variant="subtle" data-cosmos-back-all @click="props.workbench.setChannel('all')">{{ text.t("state.backToAll") }}</Button>
@@ -171,7 +233,30 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
 
         <ReadingSheet :workbench="props.workbench" />
 
-        <SidePanel :open="props.workbench.panel.value === 'research'" :label="text.t('research.title')" width="400px" floating content-class="cosmos-solid" @update:open="closePanel">
+        <SidePanel :open="props.workbench.panel.value === 'companion'" :label="text.t('companion.title')" width="380px" floating content-class="cosmos-solid cosmos-island-drawer" @update:open="closePanel">
+            <CompanionPanel
+                :vocab="props.workbench.vocab.value"
+                :vocab-index="vocabIndex"
+                :vocab-flipped="props.workbench.vocabFlipped.value"
+                :vocab-saved="props.workbench.vocabSaved.value"
+                :vocab-busy="props.workbench.vocabBusy.value"
+                :status="props.workbench.watchdog.value"
+                :tickets="props.workbench.tickets.value"
+                :now="now"
+                @close="props.workbench.closePanel()"
+                @vocab-flip="(flipped: boolean) => (props.workbench.vocabFlipped.value = flipped)"
+                @vocab-next="props.workbench.nextWord()"
+                @vocab-reload="props.workbench.reloadVocab()"
+                @vocab-review="props.workbench.reviewVocab"
+                @vocab-practice="openVocabPractice"
+                @resolve="(ids) => props.workbench.resolve(ids)"
+                @refresh-watchdog="props.workbench.refreshWatchdog()"
+                @open-research="props.workbench.openPanel('research')"
+                @open-channels="props.workbench.openPanel('channels')"
+            />
+        </SidePanel>
+
+        <SidePanel :open="props.workbench.panel.value === 'research'" :label="text.t('research.title')" width="420px" floating content-class="cosmos-solid cosmos-island-drawer" @update:open="closePanel">
             <ResearchPanel
                 :session="props.workbench.research"
                 :editor="props.workbench.memoryEditor"
@@ -183,7 +268,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
             />
         </SidePanel>
 
-        <SidePanel :open="props.workbench.panel.value === 'channels'" :label="text.t('channels.title')" width="420px" floating content-class="cosmos-solid" @update:open="closePanel">
+        <SidePanel :open="props.workbench.panel.value === 'channels'" :label="text.t('channels.title')" width="440px" floating content-class="cosmos-solid cosmos-island-drawer" @update:open="closePanel">
             <ChannelsPanel
                 :snapshot="props.workbench.channels.value"
                 :failure="props.workbench.channelsFailure.value"

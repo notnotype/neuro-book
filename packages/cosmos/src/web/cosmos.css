@@ -1,27 +1,219 @@
 /*
- * 工作台各组件共用的面与动效。颜色一律取配色变量（shared/palette.ts）。
- * 期刊卡片没有装饰性的左边框、上边框彩条，也不用横线切分区块：分层靠面的明度、留白和阴影。
+ * 工作台各组件共用的浮岛、磨砂灵动胶囊、卡片与动效。颜色一律取配色变量（shared/palette.ts）。
+ * 期刊卡片与浮岛没有装饰性的左边框、上边框彩条，也不用硬横线切分区块：分层靠面的明度、留白、真圆角和阴影。
  */
 
 @layer components {
     .cosmos-serif {
         font-family: var(--font-display);
         font-weight: 700;
-        letter-spacing: 0;
+        letter-spacing: -0.015em;
     }
 
-    /* 期刊卡片：纸面浮在画布上，悬停微微抬起 */
+    /* 外框呼吸画布（10px 亚麻灰 / 暗夜黑外边距） */
+    .cosmos-app-frame {
+        background: var(--cosmos-frame-bg);
+        color: var(--text-main);
+        padding: var(--cosmos-frame-gap, 10px);
+        transition: background-color var(--motion-base) var(--ease-layout), color var(--motion-base) var(--ease-layout);
+    }
+
+    .cosmos-app-frame[data-resizing],
+    .cosmos-app-frame[data-resizing] * {
+        user-select: none !important;
+    }
+
+    /* 左侧导航浮岛：20px 四角真圆角 + overflow: hidden 杜绝直角穿帮 */
+    .cosmos-nav-island {
+        border-radius: var(--cosmos-radius-nav, 20px);
+        background: var(--bg-sidebar);
+        border: 1px solid var(--cosmos-line);
+        box-shadow: var(--cosmos-shadow-island);
+        overflow: hidden;
+        transition: background-color var(--motion-base) var(--ease-layout), border-color var(--motion-base) var(--ease-layout);
+    }
+
+    /* 右侧主画廊浮岛：22px 四角真圆角 + overflow: hidden 杜绝左上角直角穿帮 */
+    .cosmos-gallery-island {
+        border-radius: var(--cosmos-radius-gallery, 22px);
+        background: var(--bg-main);
+        border: 1px solid var(--cosmos-line);
+        box-shadow: var(--cosmos-shadow-island);
+        overflow: hidden;
+        transition: background-color var(--motion-base) var(--ease-layout), border-color var(--motion-base) var(--ease-layout);
+    }
+
+    /* 居中悬浮灵动药丸控制岛：独立悬于画廊内部留白中，不触碰主浮岛四角 */
+    .cosmos-pill-dock {
+        position: sticky;
+        top: 14px;
+        z-index: 30;
+        display: flex;
+        justify-content: center;
+        padding: 14px 20px 0;
+        margin-bottom: 12px;
+        pointer-events: none;
+    }
+
+    .cosmos-floating-pill {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 100%;
+        padding: 5px 7px;
+        border-radius: var(--radius-pill);
+        background: var(--cosmos-pill-bg);
+        border: 1px solid var(--cosmos-pill-border);
+        box-shadow: var(--cosmos-shadow-pill);
+        backdrop-filter: blur(18px) saturate(140%);
+        -webkit-backdrop-filter: blur(18px) saturate(140%);
+        transition: background-color var(--motion-base) var(--ease-layout),
+            border-color var(--motion-base) var(--ease-layout),
+            box-shadow var(--motion-base) var(--ease-layout);
+    }
+
+    .cosmos-floating-pill[data-scrolled="true"] {
+        box-shadow: var(--cosmos-lift);
+    }
+
+    /* 药丸内频道切换胶囊槽 */
+    .cosmos-pill-segments {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        padding: 2px;
+        border-radius: var(--radius-pill);
+        background: var(--bg-subtle);
+    }
+
+    .cosmos-seg-btn {
+        height: 30px;
+        padding: 0 11px;
+        border-radius: var(--radius-pill);
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .cosmos-seg-btn:hover {
+        color: var(--text-main);
+    }
+
+    .cosmos-seg-btn[data-active="true"] {
+        background: var(--accent-main);
+        color: var(--text-inverse);
+    }
+
+    .cosmos-pill-sep {
+        width: 1px;
+        height: 18px;
+        background: var(--cosmos-line);
+        margin: 0 2px;
+        flex-shrink: 0;
+    }
+
+    /* 药丸内搜索胶囊：聚焦或有值时柔和展宽 */
+    .cosmos-search-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        width: 112px;
+        padding: 0 10px;
+        border-radius: var(--radius-pill);
+        background: var(--bg-subtle);
+        border: 1px solid transparent;
+        color: var(--text-secondary);
+        transition: width var(--motion-move) var(--ease-layout),
+            background-color var(--motion-fast) var(--ease-layout),
+            border-color var(--motion-fast) var(--ease-layout);
+    }
+
+    .cosmos-search-pill:focus-within,
+    .cosmos-search-pill[data-has-value="true"] {
+        width: 176px;
+        background: var(--bg-panel);
+        border-color: var(--border-accent);
+        color: var(--text-main);
+    }
+
+    .cosmos-search-pill input {
+        width: 100%;
+        min-width: 0;
+        background: transparent;
+        border: 0;
+        outline: none;
+        font-size: 12.5px;
+        color: var(--text-main);
+    }
+
+    .cosmos-search-pill input::placeholder {
+        color: var(--text-muted);
+    }
+
+    .cosmos-search-pill input::-webkit-search-cancel-button {
+        display: none;
+    }
+
+    .cosmos-pill-chip {
+        height: 32px;
+        padding: 0 11px;
+        border-radius: var(--radius-pill);
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-secondary);
+        white-space: nowrap;
+        transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .cosmos-pill-chip:hover {
+        background: var(--bg-subtle);
+        color: var(--text-main);
+    }
+
+    .cosmos-pill-chip[data-active="true"] {
+        background: var(--accent-bg);
+        color: var(--accent-text);
+    }
+
+    .cosmos-pill-icon-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--radius-pill);
+        display: grid;
+        place-items: center;
+        color: var(--text-secondary);
+        flex-shrink: 0;
+        transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+    }
+
+    .cosmos-pill-icon-btn:hover {
+        background: var(--bg-subtle);
+        color: var(--text-main);
+    }
+
+    /* 期刊卡片：吸收 R11-A 独立纸墨柔浮呼吸感，四边均衡细线，零非对称彩条 */
     .cosmos-card {
         position: relative;
-        border-radius: var(--cosmos-radius-card);
+        border-radius: var(--cosmos-radius-card, 18px);
         background: var(--bg-panel);
-        box-shadow: 0 0 0 1px var(--cosmos-line), var(--shadow-panel);
-        transition: transform var(--motion-move) var(--ease-layout), box-shadow var(--motion-move) var(--ease-layout);
+        border: 1px solid var(--cosmos-line);
+        box-shadow: var(--shadow-panel);
+        transition: transform var(--motion-move) var(--ease-layout),
+            box-shadow var(--motion-move) var(--ease-layout),
+            border-color var(--motion-move) var(--ease-layout);
     }
 
     .cosmos-card:hover {
         transform: translateY(-2px);
-        box-shadow: 0 0 0 1px var(--border-color), var(--cosmos-lift);
+        border-color: var(--border-color);
+        box-shadow: var(--cosmos-lift);
     }
 
     .cosmos-pill {
@@ -48,13 +240,38 @@
 
     /* 浮在内容上的磨砂面：底部胶囊条、下拉面板 */
     .cosmos-glass {
-        background: var(--cosmos-glass-strong);
-        box-shadow: 0 0 0 1px var(--border-color), var(--cosmos-lift);
-        backdrop-filter: blur(14px) saturate(1.2);
+        background: var(--cosmos-pill-bg);
+        border: 1px solid var(--cosmos-pill-border);
+        box-shadow: var(--cosmos-shadow-pill);
+        backdrop-filter: blur(18px) saturate(140%);
+        -webkit-backdrop-filter: blur(18px) saturate(140%);
+    }
+
+    /* 柔和滚动条（远离浮岛圆角） */
+    .cosmos-scroll::-webkit-scrollbar {
+        width: 8px;
+    }
+
+    .cosmos-scroll::-webkit-scrollbar-track {
+        background: transparent;
+        margin: 18px 0;
+    }
+
+    .cosmos-scroll::-webkit-scrollbar-thumb {
+        background: rgba(134, 127, 116, 0.24);
+        border-radius: 999px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+    }
+
+    .cosmos-scroll::-webkit-scrollbar-thumb:hover {
+        background: rgba(134, 127, 116, 0.42);
+        border: 2px solid transparent;
+        background-clip: content-box;
     }
 
     .cosmos-skeleton {
-        border-radius: var(--radius-control);
+        border-radius: var(--cosmos-radius-card, 18px);
         background: linear-gradient(100deg, var(--cosmos-skeleton) 30%, var(--cosmos-skeleton-shine) 50%, var(--cosmos-skeleton) 70%);
         background-size: 240% 100%;
         animation: cosmos-shimmer calc(var(--motion-layout) * 3) linear infinite;
@@ -63,7 +280,7 @@
     /* 错峰入场：`--cosmos-stagger` 是第几个 */
     .cosmos-enter {
         animation: cosmos-rise var(--motion-layout) var(--ease-layout) backwards;
-        animation-delay: calc(var(--cosmos-stagger, 0) * 60ms);
+        animation-delay: calc(var(--cosmos-stagger, 0) * 55ms);
     }
 
     .cosmos-live-dot {
@@ -73,6 +290,7 @@
         height: 7px;
         border-radius: var(--radius-pill);
         background: currentColor;
+        flex-shrink: 0;
     }
 
     .cosmos-live-dot[data-pulse="true"]::after {
@@ -82,15 +300,6 @@
         border-radius: var(--radius-pill);
         border: 1px solid currentColor;
         animation: cosmos-ring calc(var(--motion-layout) * 4) var(--ease-loop) infinite;
-    }
-
-    /* 渠道同步中：画布顶上一道走动的微光（画布没有圆角） */
-    .cosmos-sync {
-        height: 2px;
-        background: linear-gradient(90deg, transparent, var(--accent-main), transparent);
-        background-size: 40% 100%;
-        background-repeat: no-repeat;
-        animation: cosmos-sweep calc(var(--motion-layout) * 3) var(--ease-loop) infinite;
     }
 
     /* 折叠区：用网格行高做平滑展开，内层要有 overflow: hidden */
@@ -145,7 +354,7 @@
 @keyframes cosmos-rise {
     from {
         opacity: 0;
-        transform: translateY(14px);
+        transform: translateY(12px);
     }
 }
 
@@ -154,19 +363,18 @@
     70%, 100% { opacity: 0; transform: scale(1.5); }
 }
 
-@keyframes cosmos-sweep {
-    from { background-position: -60% 0; }
-    to { background-position: 160% 0; }
-}
-
 @media (prefers-reduced-motion: reduce) {
     .cosmos-skeleton,
-    .cosmos-sync,
     .cosmos-enter,
     .cosmos-live-dot[data-pulse="true"]::after {
         animation: none;
     }
 
+    .cosmos-app-frame,
+    .cosmos-nav-island,
+    .cosmos-gallery-island,
+    .cosmos-floating-pill,
+    .cosmos-search-pill,
     .cosmos-card,
     .cosmos-collapse,
     .cosmos-feed-move,
@@ -183,7 +391,7 @@
 }
 
 /*
- * 以下两段不进层：要压过的是组件自己的无层样式。
+ * 以下几段不进层：压过 nb-markdown / nb-ui / nb-layout 组件自身的无层或作用域样式。
  */
 
 /* 精读正文的字号跟着弹层里选的档位走（MarkdownDisplay 在根上给了默认值） */
@@ -193,12 +401,12 @@
     --markdown-block-gap: 14px;
 }
 
-/* nb-markdown 默认给引用块左侧色条、给强调斜体；本应用两样都不用（中文斜体是合成的歪字）。 */
+/* nb-markdown 默认给引用块左侧色条、给强调斜体；本应用零非对称左边框，中文强调走楷体。 */
 .cosmos-prose.nb-markdown blockquote {
     border-left: 0;
-    border-radius: var(--cosmos-radius-card);
+    border-radius: var(--cosmos-radius-card, 18px);
     background: var(--bg-subtle);
-    padding: 0.7em 1.4em;
+    padding: 0.85em 1.4em;
 }
 
 .cosmos-prose.nb-markdown :is(em, i) {
@@ -213,7 +421,7 @@
 
 /*
  * 精读弹层从来源卡片展开、关闭时收回去：改写 ModalDialog 面板读的入场变量（nb-ui 的 DialogSurface）。
- * 它自带的“从触发点展开”按点与固定缩放计算，拿不到卡片的矩形。减弱动效时不改写，沿用它的原地淡入淡出。
+ * 减弱动效时不改写，沿用它的原地淡入淡出。
  */
 @media (prefers-reduced-motion: no-preference) {
     .cosmos-sheet.cosmos-sheet-from-card {
@@ -225,22 +433,62 @@
     }
 }
 
-/* 浮层里是要读的文字：不透出底下的内容。压过 nb-ui 浮层的半透明面。 */
+/* 浮层与悬浮侧边抽屉岛：20px 圆角纸面不透出底字 */
 .cosmos-solid.cosmos-solid {
-    background: var(--bg-panel);
+    background: var(--bg-main);
     backdrop-filter: none;
 }
 
+.cosmos-island-drawer.cosmos-island-drawer {
+    border-radius: var(--cosmos-radius-drawer, 20px);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--cosmos-shadow-sheet);
+}
+
 /*
- * 侧栏分栏线适配（覆盖 nbook 主题为卡片圆角设的 16px 缩进，以及 nb-layout 禁用态保留 col-resize 光标的缺口）：
- * - Cosmos 侧栏与主画布通高贴边，悬停高亮线需从顶到底完整连通，不留两端断口；
- * - 收起态禁用分隔线时关闭 col-resize 光标与指针命中，避免误导为可拖拽边界。
+ * 双浮岛之间的 10px 呼吸缝隙与柔和居中胶囊拖拽把手（基于 nb-layout Splitter）：
+ * - 外框与面板放开 overflow，让浮岛阴影与 20/22px 真圆角完整展现，不裁切圆角外影；
+ * - 隐藏默认 1px 通高接缝线（双岛之间本来就有 10px 呼吸缝隙）；
+ * - 展开态在 10px 岛间缝隙正中渲染 4px 暖灰圆角短胶囊，悬停/拖拽/键盘聚焦时柔亮伸展；
+ * - 收起态（aria-disabled="true"）锁死 56px，彻底禁用指针与光标。
  */
-.cosmos-shell-splitter {
-    --nb-layout-sash-line-inset: 0px;
+.cosmos-shell-splitter.nb-splitter {
+    overflow: visible;
+    --nb-layout-splitter-seam: transparent;
+    --nb-layout-sash-line-color: transparent;
+    --nb-layout-sash-line-glow: none;
+}
+
+.cosmos-shell-splitter .nb-splitter__sash {
+    position: relative;
 }
 
 .cosmos-shell-splitter .nb-splitter__sash[aria-disabled="true"] {
     cursor: default;
     pointer-events: none;
+}
+
+.cosmos-shell-splitter .nb-splitter__sash:not([aria-disabled="true"])::after {
+    content: "";
+    width: 4px;
+    height: 44px;
+    border-radius: 999px;
+    background: var(--cosmos-gutter-capsule-idle);
+    opacity: 0;
+    transform: scaleY(0.84);
+    transition: opacity var(--motion-fast) var(--ease-layout),
+        transform var(--motion-fast) var(--ease-layout),
+        height var(--motion-fast) var(--ease-layout),
+        background-color var(--motion-fast) var(--ease-layout);
+    pointer-events: none;
+}
+
+.cosmos-shell-splitter .nb-splitter__sash:not([aria-disabled="true"]):hover::after,
+.cosmos-shell-splitter .nb-splitter__sash:not([aria-disabled="true"])[data-sash-hover="true"]::after,
+.cosmos-shell-splitter .nb-splitter__sash:not([aria-disabled="true"])[data-sash-active="true"]::after,
+.cosmos-shell-splitter .nb-splitter__sash:not([aria-disabled="true"]):focus-visible::after {
+    opacity: 1;
+    height: 60px;
+    transform: scaleY(1);
+    background: var(--cosmos-gutter-capsule);
 }

@@ -47,6 +47,7 @@ const scrolled = ref(false);
 
 const card = computed(() => request.value?.card ?? null);
 const title = computed(() => (card.value === null ? "" : card.value.kind === "vocab_app" ? text.t("channel.vocab_app") : feedCardTitle(card.value)));
+const categoryLabel = computed(() => (card.value === null ? "" : text.t(`card.${card.value.kind}`)));
 const sourceLabel = computed(() => {
     const value = detail.value;
     if (value?.kind === "deep_article") return value.view.provenance.sourceName;
@@ -102,8 +103,7 @@ watch(() => props.workbench.reading.value, (next) => {
     void load();
 }, {immediate: true});
 
-// 位置取布局偏移量，不取 `getBoundingClientRect`：弹层从卡片展开时带缩放变换，动画中量到的矩形是缩小过的，
-// 动画结束又不触发尺寸观察，目录会停在错的一节上。
+// 位置取布局偏移量，不取 `getBoundingClientRect`：弹层从卡片展开时带缩放变换，动画中量到的矩形是缩小过的。
 function offsetWithin(mark: HTMLElement, container: HTMLElement): number {
     let top = 0;
     for (let node: Element | null = mark; node instanceof HTMLElement && node !== container; node = node.offsetParent) {
@@ -186,36 +186,62 @@ function onUpdateOpen(value: boolean): void {
         :height="SHEET_HEIGHT"
         max-height="calc(100cqh - 24px)"
         :class="request?.origin ? 'cosmos-sheet cosmos-sheet-from-card' : 'cosmos-sheet'"
-        content-class="!rounded-[var(--cosmos-radius-sheet)] !bg-[var(--bg-panel)] overflow-hidden"
-        body-class="!p-0 flex min-h-0 flex-col !overflow-hidden"
+        content-class="!rounded-[var(--cosmos-radius-sheet,24px)] !bg-[var(--bg-main)] !border !border-[var(--border-color)] overflow-hidden"
+        body-class="!p-0 flex min-h-0 flex-row !overflow-hidden"
         :style="flip"
         initial-focus="[data-cosmos-sheet-scroller]"
         :data-cosmos-sheet="card?.kind"
         @update:open="onUpdateOpen"
     >
-        <header class="relative z-10 flex shrink-0 flex-wrap items-center gap-3 px-6 py-3.5 transition-shadow duration-[var(--motion-base)]" :style="{boxShadow: scrolled ? 'var(--shadow-panel)' : 'none'}">
-            <span v-if="card !== null" class="cosmos-pill cosmos-pill-pine font-semibold">{{ text.t(`card.${card.kind}`) }}</span>
-            <span class="min-w-0 truncate text-xs" style="color: var(--text-muted);">{{ sourceLabel }}</span>
-            <div class="ml-auto flex items-center gap-2">
-                <SegmentedControl v-model="size" size="xs" variant="raised" :options="sizeOptions" :aria-label="text.t('sheet.size')" data-cosmos-sheet-size />
-                <IconButton
-                    size="sm"
-                    :icon-class="props.workbench.appearance.value === 'light' ? 'i-lucide-moon' : 'i-lucide-sun'"
-                    :title="text.t(props.workbench.appearance.value === 'light' ? 'masthead.toDark' : 'masthead.toLight')"
-                    @click="props.workbench.toggleAppearance()"
-                />
-                <IconButton size="sm" icon-class="i-lucide-x" :title="text.t('sheet.close')" data-cosmos-sheet-close @click="props.workbench.close()" />
-            </div>
-        </header>
+        <!-- 左侧独立纸墨目录栏（进度卡片收进目录顶部，零顶边圆角进度线 bug） -->
+        <aside
+            class="cosmos-scroll w-[236px] shrink-0 overflow-y-auto px-[18px] py-[22px] max-[960px]:hidden"
+            :class="researchOpen ? 'max-[1440px]:hidden' : ''"
+            style="background: var(--bg-sidebar);"
+        >
+            <ReadingToc
+                :entries="toc"
+                :active="activeSection"
+                :progress="progress"
+                :source-label="sourceLabel"
+                :category-label="categoryLabel"
+                @jump="jump"
+            />
+        </aside>
 
-        <div class="flex min-h-0 flex-1">
-            <div class="relative min-w-0 flex-1">
-                <div ref="scroller" class="relative h-full overflow-y-auto overflow-x-hidden px-8 pt-4 pb-32 outline-none max-[1240px]:px-6" tabindex="0" data-cosmos-sheet-scroller @scroll.passive="measure">
+        <!-- 中央精读主栏（零硬横线、零评论区、底部居中悬浮磨砂胶囊条） -->
+        <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" style="background: var(--bg-main);">
+            <header
+                class="relative z-10 flex shrink-0 flex-wrap items-center gap-3 px-8 py-4 transition-shadow duration-[var(--motion-base)] max-[1240px]:px-6"
+                :style="{background: 'var(--bg-main)', boxShadow: scrolled ? 'var(--shadow-panel)' : 'none'}"
+            >
+                <span v-if="card !== null" class="cosmos-pill cosmos-pill-pine font-semibold">{{ categoryLabel }}</span>
+                <span class="min-w-0 truncate text-xs" style="color: var(--text-muted);">{{ sourceLabel }}</span>
+                <div class="ml-auto flex items-center gap-2">
+                    <SegmentedControl v-model="size" size="xs" variant="raised" :options="sizeOptions" :aria-label="text.t('sheet.size')" data-cosmos-sheet-size />
+                    <IconButton
+                        size="sm"
+                        :icon-class="props.workbench.appearance.value === 'light' ? 'i-lucide-moon' : 'i-lucide-sun'"
+                        :title="text.t(props.workbench.appearance.value === 'light' ? 'masthead.toDark' : 'masthead.toLight')"
+                        @click="props.workbench.toggleAppearance()"
+                    />
+                    <IconButton size="sm" icon-class="i-lucide-x" :title="text.t('sheet.close')" data-cosmos-sheet-close @click="props.workbench.close()" />
+                </div>
+            </header>
+
+            <div class="relative min-h-0 flex-1">
+                <div
+                    ref="scroller"
+                    class="cosmos-scroll relative h-full overflow-x-hidden overflow-y-auto px-12 pt-3 pb-32 outline-none max-[1240px]:px-7"
+                    tabindex="0"
+                    data-cosmos-sheet-scroller
+                    @scroll.passive="measure"
+                >
                     <p v-if="failure !== ''" role="alert" class="mx-auto flex max-w-md flex-col items-center gap-3 py-24 text-center text-sm" data-cosmos-sheet-failed>
                         <span>{{ text.t("sheet.failed", {reason: failure}) }}</span>
                         <Button variant="primary" @click="load">{{ text.t("state.retry") }}</Button>
                     </p>
-                    <div v-else-if="detail === null" class="mx-auto flex max-w-[780px] flex-col gap-4 py-4" role="status" aria-busy="true" data-cosmos-sheet-loading>
+                    <div v-else-if="detail === null" class="mx-auto flex max-w-[740px] flex-col gap-4 py-4" role="status" aria-busy="true" data-cosmos-sheet-loading>
                         <span class="sr-only">{{ text.t("sheet.loading") }}</span>
                         <div class="cosmos-skeleton h-8 w-3/4" />
                         <div class="cosmos-skeleton h-3 w-1/3" />
@@ -225,31 +251,28 @@ function onUpdateOpen(value: boolean): void {
                     </div>
                     <div
                         v-else
-                        class="grid justify-center gap-8 [grid-template-columns:188px_minmax(0,780px)] max-[1240px]:[grid-template-columns:156px_minmax(0,740px)] max-[960px]:!grid-cols-[minmax(0,740px)]"
-                        :class="researchOpen ? 'max-[1440px]:!grid-cols-[minmax(0,740px)]' : ''"
+                        ref="content"
+                        class="cosmos-enter mx-auto w-full max-w-[740px]"
+                        :style="{'--cosmos-reading-size': SIZES[size].size, '--cosmos-reading-leading': SIZES[size].leading}"
                     >
-                        <div class="max-[960px]:hidden" :class="researchOpen ? 'max-[1440px]:hidden' : ''">
-                            <ReadingToc :entries="toc" :active="activeSection" :progress="progress" @jump="jump" />
-                        </div>
-                        <div ref="content" class="cosmos-enter min-w-0" :style="{'--cosmos-reading-size': SIZES[size].size, '--cosmos-reading-leading': SIZES[size].leading}">
-                            <ArticleReader v-if="detail.kind === 'deep_article'" :view="detail.view" :sections="sections" :plain="plain" :now="now" />
-                            <BriefReader v-else-if="detail.kind === 'interactive_brief'" :view="detail.view" :appearance="props.workbench.appearance.value" @excerpt="excerpt" @escape="props.workbench.close()" />
-                            <TopicReader v-else-if="detail.kind === 'qq_topic'" :view="detail.view" :now="now" @excerpt="excerpt" />
-                            <VocabReader
-                                v-else-if="props.workbench.vocab.value !== null"
-                                :today="props.workbench.vocab.value"
-                                :index="props.workbench.vocabIndex.value"
-                                :flipped="props.workbench.vocabFlipped.value"
-                                :saved="props.workbench.vocabSaved.value"
-                                :busy="props.workbench.vocabBusy.value"
-                                @flip="(flipped) => (props.workbench.vocabFlipped.value = flipped)"
-                                @next="props.workbench.nextWord()"
-                                @review="(choice) => void props.workbench.reviewVocab(choice)"
-                            />
-                        </div>
+                        <ArticleReader v-if="detail.kind === 'deep_article'" :view="detail.view" :sections="sections" :plain="plain" :now="now" />
+                        <BriefReader v-else-if="detail.kind === 'interactive_brief'" :view="detail.view" :appearance="props.workbench.appearance.value" @excerpt="excerpt" @escape="props.workbench.close()" />
+                        <TopicReader v-else-if="detail.kind === 'qq_topic'" :view="detail.view" :now="now" @excerpt="excerpt" />
+                        <VocabReader
+                            v-else-if="props.workbench.vocab.value !== null"
+                            :today="props.workbench.vocab.value"
+                            :index="props.workbench.vocabIndex.value"
+                            :flipped="props.workbench.vocabFlipped.value"
+                            :saved="props.workbench.vocabSaved.value"
+                            :busy="props.workbench.vocabBusy.value"
+                            @flip="(flipped) => (props.workbench.vocabFlipped.value = flipped)"
+                            @next="props.workbench.nextWord()"
+                            @review="(choice) => void props.workbench.reviewVocab(choice)"
+                        />
                     </div>
                 </div>
-                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-20" style="background: linear-gradient(transparent, var(--bg-panel));" />
+
+                <div class="pointer-events-none absolute inset-x-0 bottom-0 h-24" style="background: linear-gradient(transparent, var(--bg-main) 58%);" />
                 <div v-if="card !== null" class="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center px-4">
                     <ReadingCapsule
                         class="pointer-events-auto"
@@ -269,25 +292,27 @@ function onUpdateOpen(value: boolean): void {
                     />
                 </div>
             </div>
-            <aside
-                class="shrink-0 overflow-hidden transition-[width] duration-[var(--motion-layout)] ease-[var(--ease-layout)] motion-reduce:transition-none"
-                :style="{width: researchOpen ? '360px' : '0px', background: 'var(--bg-sidebar)'}"
-                :inert="!researchOpen"
-                data-cosmos-sheet-research
-            >
-                <div class="h-full w-[360px]">
-                    <ResearchPanel
-                        v-if="researchOpen"
-                        :session="props.workbench.research"
-                        :editor="props.workbench.memoryEditor"
-                        :context="text.t('sheet.askAbout', {title})"
-                        @close="researchOpen = false"
-                        @saved="props.workbench.notifications.notify({tone: 'success', message: text.t('toast.saved')})"
-                        @conflict="props.workbench.notifications.notify({tone: 'warning', message: text.t('toast.conflict')})"
-                        @failed="(reason) => props.workbench.notifications.notify({tone: 'danger', message: reason})"
-                    />
-                </div>
-            </aside>
         </div>
+
+        <!-- 右侧可展开的研究 Bot 追问栏 -->
+        <aside
+            class="shrink-0 overflow-hidden transition-[width] duration-[var(--motion-layout)] ease-[var(--ease-layout)] motion-reduce:transition-none"
+            :style="{width: researchOpen ? '360px' : '0px', background: 'var(--bg-sidebar)'}"
+            :inert="!researchOpen"
+            data-cosmos-sheet-research
+        >
+            <div class="h-full w-[360px]">
+                <ResearchPanel
+                    v-if="researchOpen"
+                    :session="props.workbench.research"
+                    :editor="props.workbench.memoryEditor"
+                    :context="text.t('sheet.askAbout', {title})"
+                    @close="researchOpen = false"
+                    @saved="props.workbench.notifications.notify({tone: 'success', message: text.t('toast.saved')})"
+                    @conflict="props.workbench.notifications.notify({tone: 'warning', message: text.t('toast.conflict')})"
+                    @failed="(reason) => props.workbench.notifications.notify({tone: 'danger', message: reason})"
+                />
+            </div>
+        </aside>
     </ModalDialog>
 </template>

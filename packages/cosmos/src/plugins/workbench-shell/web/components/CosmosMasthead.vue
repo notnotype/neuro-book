@@ -1,7 +1,5 @@
 <script setup lang="ts">
-import {computed} from "vue";
-
-import {IconButton, SegmentedControl} from "@notnotype/nb-ui/components";
+import {onBeforeUnmount, onMounted, ref} from "vue";
 
 import type {WatchdogStatusView} from "cosmos/plugins/workbench-shell/shared/dto";
 import type {CosmosAppearance} from "cosmos/shared/palette";
@@ -13,6 +11,7 @@ import WatchdogCapsule from "./WatchdogCapsule.vue";
 
 const props = defineProps<{
     channel: Channel;
+    searchQuery: string;
     counts: Readonly<Record<Channel, number>>;
     status: WatchdogStatusView | null;
     tickets: ReadonlyArray<Ticket>;
@@ -20,61 +19,157 @@ const props = defineProps<{
     scrolled: boolean;
     syncing: boolean;
     offline: boolean;
+    companionOpen: boolean;
+    researchOpen: boolean;
     now: number;
 }>();
 
 const emit = defineEmits<{
     select: [channel: Channel];
+    search: [query: string];
     resolve: [ids: string[] | "all"];
     refreshWatchdog: [];
     watchdogOpened: [];
+    companion: [];
     research: [];
-    channels: [];
     toggleAppearance: [];
 }>();
 
 const text = useCosmosText();
+const searchInput = ref<HTMLInputElement | null>(null);
 
-const today = computed(() => new Intl.DateTimeFormat(text.locale, {year: "numeric", month: "long", day: "numeric", weekday: "long"}).format(props.now));
-const options = computed(() => CHANNELS.map((value) => ({value, label: text.t(`tab.${value}`)})));
+function onSearchInput(event: Event): void {
+    emit("search", (event.target as HTMLInputElement).value);
+}
+
+function clearSearch(): void {
+    emit("search", "");
+    searchInput.value?.focus();
+}
+
+function onSearchKeydown(event: KeyboardEvent): void {
+    if (event.key === "Escape") {
+        if (props.searchQuery !== "") emit("search", "");
+        searchInput.value?.blur();
+    }
+}
+
+function onGlobalKeydown(event: KeyboardEvent): void {
+    if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    if (target !== null && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) return;
+    event.preventDefault();
+    searchInput.value?.focus();
+}
+
+onMounted(() => window.addEventListener("keydown", onGlobalKeydown));
+onBeforeUnmount(() => window.removeEventListener("keydown", onGlobalKeydown));
 </script>
 
 <template>
-    <header
-        class="relative z-10 shrink-0 transition-shadow duration-[var(--motion-base)]"
-        :style="{background: 'var(--bg-main)', boxShadow: props.scrolled ? 'var(--shadow-panel)' : 'none'}"
-        data-cosmos-masthead
-    >
-        <div class="absolute inset-x-0 top-0 h-0.5" aria-hidden="true">
-            <div v-if="props.syncing" class="cosmos-sync" data-cosmos-syncing />
-        </div>
-        <div class="flex min-h-16 flex-wrap items-center gap-x-4 gap-y-2 px-8 py-3 max-[1240px]:px-5">
-            <div class="flex min-w-0 items-baseline gap-3">
-                <h1 class="cosmos-serif text-[22px] leading-tight whitespace-nowrap">{{ text.t(`channel.${props.channel}`) }}</h1>
-                <span class="text-xs whitespace-nowrap max-[1240px]:hidden" style="color: var(--text-muted);">{{ today }}</span>
+    <!-- 居中悬浮灵动药丸控制岛：浮在主画廊内部呼吸留白里，不占满宽、不触碰主浮岛四角 -->
+    <header class="cosmos-pill-dock" data-cosmos-masthead>
+        <div class="cosmos-floating-pill" :data-scrolled="props.scrolled" data-cosmos-floating-pill>
+            <div class="cosmos-pill-segments" role="tablist" :aria-label="text.t('masthead.tabs')" data-cosmos-tabs>
+                <button
+                    v-for="entry in CHANNELS"
+                    :key="entry"
+                    type="button"
+                    role="tab"
+                    class="cosmos-seg-btn"
+                    :aria-selected="props.channel === entry"
+                    :data-active="props.channel === entry"
+                    :data-cosmos-tab="entry"
+                    @click="emit('select', entry)"
+                >{{ text.t(`tab.${entry}`) }}</button>
             </div>
-            <SegmentedControl
-                :model-value="props.channel"
-                :options="options"
-                size="sm"
-                variant="raised"
-                :aria-label="text.t('masthead.tabs')"
-                data-cosmos-tabs
-                @update:model-value="(value) => emit('select', value as Channel)"
+
+            <span class="cosmos-pill-sep" aria-hidden="true" />
+
+            <label class="cosmos-search-pill" :data-has-value="props.searchQuery.trim() !== ''" data-cosmos-search>
+                <span class="i-lucide-search size-3.5 shrink-0" style="color: var(--text-muted);" aria-hidden="true" />
+                <input
+                    ref="searchInput"
+                    type="search"
+                    :value="props.searchQuery"
+                    :placeholder="text.t('masthead.searchPlaceholder')"
+                    :aria-label="text.t('masthead.search')"
+                    data-cosmos-search-input
+                    @input="onSearchInput"
+                    @keydown="onSearchKeydown"
+                >
+                <button
+                    v-if="props.searchQuery !== ''"
+                    type="button"
+                    class="grid size-4 shrink-0 place-items-center rounded-full hover:bg-[var(--bg-hover)]"
+                    :title="text.t('masthead.clearSearch')"
+                    :aria-label="text.t('masthead.clearSearch')"
+                    data-cosmos-search-clear
+                    @click="clearSearch"
+                >
+                    <span class="i-lucide-x size-3" />
+                </button>
+                <kbd
+                    v-else
+                    class="shrink-0 rounded-[5px] border border-[var(--cosmos-line)] px-1.5 py-0.5 font-[family-name:var(--font-mono)] text-[10px] leading-none"
+                    style="background: var(--bg-main); color: var(--text-muted);"
+                    aria-hidden="true"
+                >/</kbd>
+            </label>
+
+            <span class="cosmos-pill-sep" aria-hidden="true" />
+
+            <span v-if="props.offline" role="status" class="cosmos-pill cosmos-pill-clay">{{ text.t("masthead.offline") }}</span>
+            <span v-if="props.syncing" role="status" class="cosmos-pill cosmos-pill-pine" data-cosmos-syncing>
+                <span class="i-lucide-loader-circle size-3 animate-spin motion-reduce:animate-none" />
+                <span>{{ text.t("masthead.syncing") }}</span>
+            </span>
+
+            <WatchdogCapsule
+                :status="props.status"
+                :tickets="props.tickets"
+                :now="props.now"
+                @resolve="(ids) => emit('resolve', ids)"
+                @refresh="emit('refreshWatchdog')"
+                @opened="emit('watchdogOpened')"
             />
-            <div class="ml-auto flex items-center gap-2">
-                <span v-if="props.offline" role="status" class="cosmos-pill cosmos-pill-clay">{{ text.t("masthead.offline") }}</span>
-                <WatchdogCapsule :status="props.status" :tickets="props.tickets" :now="props.now" @resolve="(ids) => emit('resolve', ids)" @refresh="emit('refreshWatchdog')" @opened="emit('watchdogOpened')" />
-                <IconButton size="md" icon-class="i-lucide-bot" :title="text.t('masthead.research')" data-cosmos-research-toggle @click="emit('research')" />
-                <IconButton size="md" icon-class="i-lucide-radio-tower" :title="text.t('masthead.channels')" data-cosmos-channels-toggle @click="emit('channels')" />
-                <IconButton
-                    size="md"
-                    :icon-class="props.appearance === 'light' ? 'i-lucide-moon' : 'i-lucide-sun'"
-                    :title="text.t(props.appearance === 'light' ? 'masthead.toDark' : 'masthead.toLight')"
-                    data-cosmos-theme-toggle
-                    @click="emit('toggleAppearance')"
-                />
-            </div>
+
+            <button
+                type="button"
+                class="cosmos-pill-chip"
+                :data-active="props.companionOpen"
+                :aria-pressed="props.companionOpen"
+                :title="text.t('companion.subtitle')"
+                data-cosmos-companion-toggle
+                @click="emit('companion')"
+            >
+                <span class="i-lucide-panel-right size-3.5 shrink-0" />
+                <span class="max-[1020px]:hidden">{{ text.t("masthead.companion") }}</span>
+            </button>
+
+            <button
+                type="button"
+                class="cosmos-pill-chip"
+                :data-active="props.researchOpen"
+                :aria-pressed="props.researchOpen"
+                :title="text.t('masthead.research')"
+                data-cosmos-research-toggle
+                @click="emit('research')"
+            >
+                <span class="i-lucide-bot size-3.5 shrink-0" />
+                <span class="max-[1080px]:hidden">{{ text.t("masthead.research") }}</span>
+            </button>
+
+            <button
+                type="button"
+                class="cosmos-pill-icon-btn"
+                :title="text.t(props.appearance === 'light' ? 'masthead.toDark' : 'masthead.toLight')"
+                :aria-label="text.t(props.appearance === 'light' ? 'masthead.toDark' : 'masthead.toLight')"
+                data-cosmos-theme-toggle
+                @click="emit('toggleAppearance')"
+            >
+                <span class="size-4" :class="props.appearance === 'light' ? 'i-lucide-moon' : 'i-lucide-sun'" />
+            </button>
         </div>
     </header>
 </template>

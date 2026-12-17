@@ -34,7 +34,7 @@ export const CHANNELS: ReadonlyArray<Channel> = ["all", "deep_article", "interac
 
 export type LoadPhase = "loading" | "ready" | "failed";
 export type RecoveryPhase = "hidden" | "down" | "reconnecting" | "recovered" | "failed";
-export type SidePanelKind = "research" | "channels";
+export type SidePanelKind = "research" | "channels" | "companion";
 
 /** 打开精读时卡片在视口里的位置；精读弹层从这里展开、关闭时收回这里。 */
 export interface SourceRect {
@@ -83,7 +83,9 @@ export interface Workbench {
     readonly phase: Ref<LoadPhase>;
     readonly failure: Ref<string>;
     readonly channel: Ref<Channel>;
-    /** 当前频道里还没被“少看”收起的卡片。 */
+    /** 当前灵动岛搜索关键词；为空时不过滤。 */
+    readonly searchQuery: Ref<string>;
+    /** 当前频道与搜索词下还没被“少看”收起的卡片。 */
     readonly cards: ComputedRef<ReadonlyArray<FeedCard>>;
     /** 全部没收起的卡片（首页右栏的脉络速览不随频道变）。 */
     readonly allCards: ComputedRef<ReadonlyArray<FeedCard>>;
@@ -114,6 +116,7 @@ export interface Workbench {
     start(): Promise<void>;
     reload(): Promise<void>;
     setChannel(channel: Channel): void;
+    setSearchQuery(query: string): void;
     open(card: FeedCard, origin: SourceRect | null): void;
     close(): void;
     mute(card: FeedCard): void;
@@ -159,6 +162,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const phase = ref<LoadPhase>("loading");
     const failure = ref("");
     const channel = ref<Channel>("all");
+    const searchQuery = ref("");
     const feed = shallowRef<ReadonlyArray<FeedCard>>([]);
     const muted = shallowRef<ReadonlySet<string>>(new Set());
     const appearance = ref<CosmosAppearance>("light");
@@ -182,8 +186,35 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const channelsFailure = ref("");
     const probes = shallowRef<Readonly<Record<string, ProbeState>>>({});
 
+    function matchesSearch(card: FeedCard, keyword: string): boolean {
+        const haystacks: string[] = [feedCardTitle(card)];
+        switch (card.kind) {
+            case "deep_article":
+                if (card.summary) haystacks.push(card.summary);
+                haystacks.push(card.sourceName);
+                if (card.authorName) haystacks.push(card.authorName);
+                if (card.authorHandle) haystacks.push(card.authorHandle);
+                haystacks.push(...card.reasons);
+                break;
+            case "interactive_brief":
+                haystacks.push(card.summary);
+                break;
+            case "qq_topic":
+                haystacks.push(card.summary, card.term, ...card.groups);
+                break;
+            case "vocab_app":
+                haystacks.push(...card.preview);
+                break;
+        }
+        return haystacks.some((part) => part.toLowerCase().includes(keyword));
+    }
+
     const allCards = computed(() => feed.value.filter((card) => !muted.value.has(feedCardKey(card))));
-    const cards = computed(() => (channel.value === "all" ? allCards.value : allCards.value.filter((card) => card.kind === channel.value)));
+    const cards = computed(() => {
+        const scoped = channel.value === "all" ? allCards.value : allCards.value.filter((card) => card.kind === channel.value);
+        const keyword = searchQuery.value.trim().toLowerCase();
+        return keyword === "" ? scoped : scoped.filter((card) => matchesSearch(card, keyword));
+    });
     const counts = computed(() => {
         const result: Record<Channel, number> = {all: allCards.value.length, deep_article: 0, interactive_brief: 0, qq_topic: 0, vocab_app: 0};
         for (const card of allCards.value) result[card.kind] += 1;
@@ -401,6 +432,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         phase,
         failure,
         channel,
+        searchQuery,
         cards,
         allCards,
         counts,
@@ -435,6 +467,9 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         reload: load,
         setChannel(next) {
             channel.value = next;
+        },
+        setSearchQuery(next) {
+            searchQuery.value = next;
         },
         open(card, origin) {
             pushChoice.value = null;

@@ -1,16 +1,17 @@
 ---
-标签: [state:inject]
+标签: [state:inject, env:global]
 ---
 
 # CosmosMasthead
 
-画布顶栏：当前频道名与日期、按类型筛选、值守胶囊、研究 Bot、渠道面板与昼夜切换。和正文之间没有横线，正文滚离顶部后顶栏才浮起一层阴影。同步中时顶上走一道微光。
+居中悬浮灵动药丸控制岛（粘性悬于主画廊浮岛内部顶部留白，不占满宽、不触碰主浮岛四个大圆角）：内含频道筛选胶囊、可按 `/` 快捷聚焦的即时搜索胶囊、Watchdog 活体信号胶囊、右侧伴读快捷入口、独立研究 Bot 抽屉按钮与昼夜切换；断连与同步状态以内联小胶囊显示，不画顶边贴角进度线。
 
 ## 数据
 
 ```ts
 interface Props {
     channel: Channel;
+    searchQuery: string;
     counts: Readonly<Record<Channel, number>>;
     status: WatchdogStatusView | null;
     tickets: ReadonlyArray<Ticket>;
@@ -19,21 +20,25 @@ interface Props {
     scrolled: boolean;
     syncing: boolean;
     offline: boolean;
+    companionOpen: boolean;
+    researchOpen: boolean;
     now: number;
 }
 type Emits = {
     select: [channel: Channel];
+    search: [query: string];
     resolve: [ids: string[] | "all"];
     refreshWatchdog: [];
     watchdogOpened: [];
+    companion: [];
     research: [];
-    channels: [];
     toggleAppearance: [];
 };
 ```
 
-根元素带 `data-cosmos-masthead`；昼夜按钮带 `data-cosmos-theme-toggle`。
+根元素带 `data-cosmos-masthead`，药丸主体带 `data-cosmos-floating-pill`，搜索输入带 `data-cosmos-search-input`，伴读按钮带 `data-cosmos-companion-toggle`，研究 Bot 按钮带 `data-cosmos-research-toggle`，昼夜按钮带 `data-cosmos-theme-toggle`。
 
 ## 隐藏通道理由
 
-`state:inject`：读翻译端口。
+- `state:inject`：读翻译端口。
+- `env:global`：监听窗口 `/` 快捷键聚焦搜索胶囊，并在组件卸载时注销监听。

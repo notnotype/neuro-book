@@ -1,10 +1,13 @@
 {
     "nav": {
         "label": "频道导航",
+        "brandSub": "纸墨情报工作台",
+        "groupChannels": "频道",
         "expand": "展开侧栏",
         "collapse": "收起侧栏",
         "onboarding": "开箱配置",
-        "channels": "渠道探针"
+        "channels": "渠道探针",
+        "channelsSub": "同步与健康状态"
     },
     "channel": {
         "all": "今日头版",
@@ -22,11 +25,27 @@
     },
     "masthead": {
         "tabs": "按类型筛选",
+        "search": "搜索情报",
+        "searchPlaceholder": "搜索…",
+        "clearSearch": "清空搜索",
+        "companion": "伴读",
         "research": "研究 Bot",
         "channels": "渠道与同步",
         "toDark": "切换到暗房",
         "toLight": "切换到纸墨",
-        "offline": "连接中断，正在重连"
+        "offline": "连接中断，正在重连",
+        "syncing": "同步中",
+        "itemCount": "{{n}} 条内容"
+    },
+    "companion": {
+        "title": "轻盈伴读",
+        "subtitle": "词卡 · 值守 · 研究速达",
+        "close": "关闭伴读",
+        "vocabSection": "3D 语境词卡",
+        "watchdogSection": "值守巡检",
+        "botSection": "研究 Bot",
+        "openBot": "进入研究 Bot 对话与 memory/",
+        "openChannels": "查看渠道与同步"
     },
     "watchdog": {
         "watching": "值守中",
@@ -60,6 +79,9 @@
         "loading": "正在整理本地订阅与脱敏群聊脉络…",
         "emptyTitle": "当前栏目暂无条目",
         "emptyDesc": "换一个频道，或检查订阅源与监听群。",
+        "searchEmptyTitle": "没有找到匹配的内容",
+        "searchEmptyDesc": "换个关键词试试，或清空搜索回到当前频道。",
+        "clearSearch": "清空搜索",
         "backToAll": "回到全部",
         "checkChannels": "检查渠道",
         "failedTitle": "今日头版没有加载出来",
