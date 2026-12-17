@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>移动端沉浸陪读阅读器 · 第 3 轮精修（精装目录 + 218px 紧凑 Aa + 4 种翻页/连滚 + 零截断）</title>
+<title>移动端沉浸陪读阅读器 · 第 4 轮终稿（真实霞鹜文楷/思源宋体 + 精修章扉 + 滚动自动载入下一章 + 阅读器设置）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -65,91 +65,90 @@
 <main class="max-w-[1380px] mx-auto px-5 py-7 space-y-8">
   <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
     <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">移动端沉浸陪读 · 第 3 轮全项精修（v3）</h1>
-      <p class="text-sm mt-1 opacity-70">v2 全部 8 条反馈逐项落地：底部发丝进度条 · 218px 紧凑 Aa · 4 种翻页/无边界连滚 · 精装书册目录 · 页尾落款翻章 · 零 X/Y 轴截断与防误选</p>
+      <h1 class="serif text-2xl font-semibold tracking-tight">移动端沉浸陪读 · 第 4 轮终稿（v4 真实小说字体）</h1>
+      <p class="text-sm mt-1 opacity-70">已真实离线接入仓库内置的「霞鹜文楷屏幕阅读版」与「思源宋体」· 精修章扉去丑字数 · 滚到章末无缝自动载入第二章 · 补齐底栏 4 入口与「阅读器设置」抽屉</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs opacity-75">
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">正文 24/24px 严格对称</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">目录 20/20px 严格对称</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">Aa 高 218px</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">X/Y 溢出与截断 0</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">霞鹜文楷 + 思源宋体真字面</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">滚动自动续读下一章</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">正式阅读器设置抽屉</span>
     </div>
   </header>
 
-  <!-- 1. 6 态真机实景 -->
+  <!-- 1. 6 态实景对比 -->
   <section class="space-y-3">
-    <h2 class="text-base font-semibold">390×844 全项修复实景（点图放大）</h2>
+    <h2 class="text-base font-semibold">390×844 终稿 6 态实景（点图放大对比文楷 vs 宋体）</h2>
     <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/m3-light-reading-bottom-progress.webp','底部发丝进度 + 左右 24/24px 对称静读')">
-        <img src="r3/shots/m3-light-reading-bottom-progress.webp" alt="底部进度对称正文" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">底缘进度 + 对称正文</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/m4-wenkai-folio.webp','默认霞鹜文楷 + 精修后无字数的舒展章扉')">
+        <img src="r4/shots/m4-wenkai-folio.webp" alt="霞鹜文楷章扉" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">霞鹜文楷 · 精修章扉</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/m3-toc-refined.webp','重做精装书册目录（20/20px 对称居中）')">
-        <img src="r3/shots/m3-toc-refined.webp" alt="精装目录" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">重做精装书册目录</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/m4-serif-folio.webp','切换真实思源宋体字面对比')">
+        <img src="r4/shots/m4-serif-folio.webp" alt="思源宋体章扉" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">思源宋体 · 字面对比</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/m3-aa-compact.webp','218px 紧凑 Aa + 4 种翻页/连滚模式')">
-        <img src="r3/shots/m3-aa-compact.webp" alt="紧凑Aa" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">218px 紧凑 Aa + 4 翻页</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/m4-auto-next-chapter.webp','向下滚动至章末直接无缝自动加载第二章《冰下回声》')">
+        <img src="r4/shots/m4-auto-next-chapter.webp" alt="自动加载第二章" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">滚末自动续读第二章</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/m3-chapter-end-and-seamless.webp','页尾落款翻章 + 无边界连滚衔接第二章')">
-        <img src="r3/shots/m3-chapter-end-and-seamless.webp" alt="章尾落款" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">章尾落款 + 无边界连滚</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/m4-reader-settings.webp','新补齐的极简毛玻璃「阅读器设置」抽屉')">
+        <img src="r4/shots/m4-reader-settings.webp" alt="阅读器设置" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">阅读器设置（5 项真生效）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/m3-canon-and-chat.webp','零横线设定轻卡与去框陪读聊天')">
-        <img src="r3/shots/m3-canon-and-chat.webp" alt="设定卡与聊天" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">设定轻卡 / 陪读聊天</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/m4-chrome-4-actions.webp','中央轻点呼出玻璃底栏：目录 / Aa / 伴读 / 设置')">
+        <img src="r4/shots/m4-chrome-4-actions.webp" alt="玻璃底栏4入口" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">玻璃底栏 4 入口</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/m3-dark-cover-flip.webp','纸墨夜 · 纸页覆盖翻页动画')">
-        <img src="r3/shots/m3-dark-cover-flip.webp" alt="纸墨夜覆盖翻页" class="w-full aspect-[390/844] object-cover" />
-        <figcaption class="px-2.5 py-2 text-xs opacity-80">纸墨夜 · 覆盖翻页</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/m4-dark-wenkai.webp','纸墨夜 · 霞鹜文楷深夜精装感')">
+        <img src="r4/shots/m4-dark-wenkai.webp" alt="纸墨夜文楷" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">纸墨夜 · 霞鹜文楷</figcaption>
       </figure>
     </div>
   </section>
 
-  <!-- 2. v3 活原型直接上手 -->
+  <!-- 2. v4 活原型直接试玩 -->
   <section class="panel overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-      <span>可亲自试拖翻页（不再误选文字）、滚到底体验无边界连滚接第二章、在紧凑 Aa 里切「连滚 / 平移 / 覆盖 / 淡入」与新精装目录</span>
-      <button class="btn-quiet" onclick="openFs('r3/mobile-reading-companion-v3.html', '移动端沉浸陪读 v3')" data-nbdev-skip>全屏试玩</button>
+      <span>亲自试滑到底部看自动续读第二章、点屏中呼出「设置」切换自动/手动切章与章扉版式、在「Aa」切换霞鹜文楷 / 思源宋体</span>
+      <button class="btn-quiet" onclick="openFs('r4/mobile-reading-companion-v4.html', '移动端沉浸陪读 v4（真实小说字体）')" data-nbdev-skip>全屏试玩</button>
     </div>
-    <div data-nbdev-embed="r3/mobile-reading-companion-v3.html" data-height="800"></div>
+    <div data-nbdev-embed="r4/mobile-reading-companion-v4.html" data-height="800"></div>
   </section>
 
   <!-- 3. 拍板 -->
   <section class="panel p-5 space-y-4">
-    <div id="q-mobile-v3" data-nbdev-question="t02-mobile-v3-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <div id="q-mobile-v4" data-nbdev-question="t02-mobile-v4-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
       <div class="mb-3">
-        <h2 class="text-base font-semibold">v3 全项精修后的移动端阅读器满意定稿吗？</h2>
-        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：定稿结项 t02</strong>，后续编码由 Opus 5.5 终端会话直接复用真实 <code>packages/nb-reader</code> 落地。</p>
+        <h2 class="text-base font-semibold">v4 真实霞鹜文楷/思源宋体 + 自动滚读 + 阅读器设置，满意定稿吗？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：正式定稿结项 t02</strong>，后续编码由 Opus 5.5 终端直接复用真实 <code>packages/nb-reader</code> 落地。</p>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button type="button" class="choice-card"
-          data-nbdev-option="approve-mobile-v3"
-          data-nbdev-label="定稿结项，排入 w00069 编码落地（推荐）"
+          data-nbdev-option="approve-mobile-v4"
+          data-nbdev-label="定稿结项 t02，排入 w00069 编码落地（推荐）"
           data-nbdev-recommend
-          onclick="pick('t02-mobile-v3-signoff','approve-mobile-v3')">
-          <div class="font-medium text-sm">定稿结项，排入编码落地（推荐）</div>
-          <div class="text-xs opacity-65 mt-1">锁定 v3 全部视觉、目录、4 种翻页/无边界连滚与零横线伴读手感。</div>
+          onclick="pick('t02-mobile-v4-signoff','approve-mobile-v4')">
+          <div class="font-medium text-sm">正式定稿结项 t02（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">锁定文楷/宋体排版、精修章扉、滚动自动续读、设置抽屉与伴读手感。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="tweak-mobile-v3"
-          data-nbdev-label="还需继续微调局部（见下方说明）"
-          onclick="pick('t02-mobile-v3-signoff','tweak-mobile-v3')">
-          <div class="font-medium text-sm">还需继续微调局部</div>
-          <div class="text-xs opacity-65 mt-1">在下方写明还需要打磨的点。</div>
+          data-nbdev-option="tweak-mobile-v4"
+          data-nbdev-label="还需微调局部细节（见下方说明）"
+          onclick="pick('t02-mobile-v4-signoff','tweak-mobile-v4')">
+          <div class="font-medium text-sm">还需微调局部细节</div>
+          <div class="text-xs opacity-65 mt-1">在下方写明还需要微调的地方。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="hold-mobile-v3"
-          data-nbdev-label="暂缓排期，先归档原型"
-          onclick="pick('t02-mobile-v3-signoff','hold-mobile-v3')">
-          <div class="font-medium text-sm">暂缓排期，先归档</div>
-          <div class="text-xs opacity-65 mt-1">留存本版设计稿。</div>
+          data-nbdev-option="hold-mobile-v4"
+          data-nbdev-label="先归档本版，延后排期"
+          onclick="pick('t02-mobile-v4-signoff','hold-mobile-v4')">
+          <div class="font-medium text-sm">先归档，延后排期</div>
+          <div class="text-xs opacity-65 mt-1">保留本版设计稿待后续启动。</div>
         </button>
       </div>
       <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
         placeholder="补充细调意见（可选）…"
-        oninput="setNote('t02-mobile-v3-signoff', this.value)" />
+        oninput="setNote('t02-mobile-v4-signoff', this.value)" />
     </div>
   </section>
 </main>
@@ -175,7 +174,7 @@ function zoomShot(src, cap) {
   document.getElementById('zoom-modal').classList.add('open');
 }
 function renderVal(val) {
-  document.querySelectorAll('#q-mobile-v3 .choice-card').forEach(btn => {
+  document.querySelectorAll('#q-mobile-v4 .choice-card').forEach(btn => {
     btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
   });
 }
@@ -199,7 +198,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
     if (window.nbdev.draft && window.nbdev.draft.onChange) {
       window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t02-mobile-v3-signoff']);
+        if (state && state.answers) renderVal(state.answers['t02-mobile-v4-signoff']);
       });
     }
   }
