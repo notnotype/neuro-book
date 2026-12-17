@@ -1,0 +1,21 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t03-study-book-reading-mode",
+    "artifactId": "review",
+    "answerId": "20261217T100736771Z-1199a162",
+    "artifactVersion": 4,
+    "contentHash": "bafaa460ebad11d8ab8f5ab2f540cbfc2e49d618e9ccfbb713b16c0877ef8e4b",
+    "submittedAt": "2026-12-17T10:07:33.270Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t03-r4-signoff": "tweak-s4"
+    },
+    "comments": {
+        "t03-r4-signoff": "高度注意一下：我点开这个知识卡片之后，现在整个浮窗好像是可以上下滚动的，这应该不对啊。应该是整个卡片居中，但是卡片内的内容是可以滚动的"
+    },
+    "note": null
+}
