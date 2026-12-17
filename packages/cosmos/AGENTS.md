@@ -11,6 +11,22 @@
 - 所有插件 Hono 路由必挂 `.onError(rethrowRouteError)`；所有 SSE 路由必调 `env.registerEventStream(close)`。
 - 所有 `.vue` 组件必须配同名 `.md` 契约文档并遵守 `docs/standards/code/components.md` 与 `scripts/ci/ui-conventions.ts`。
 
+## 垂直闭环后端（Phase 3）
+
+路由都挂在 `/api/<插件 id>/…`；错误统一 `{error:{code,message}}`（`src/shared/http.ts` 的 `apiError`）。
+
+| 插件 | 职责 | 要点 |
+|---|---|---|
+| `cosmos.collectors.rss` | RSS2、Atom、JSON Feed 采集 | 拒绝 DOCTYPE 与 ENTITY；ETag 与 Last-Modified 条件请求；退避与限速；定时与手动都走 `cosmos.workflows` |
+| `cosmos.channels.qq` | LLBot（OneBot 11）收发 | 令牌、真实群号只进 `cosmos.secrets`；库、日志、LLM 上下文只有别名；出站走 `cosmos.network` 回环直连 |
+| `cosmos.watchdog` | 规则、告警、SSE、QQ 与邮件通知 | 告警一律入库，通知受冷却限制；SMTP 凭据进 `cosmos.secrets`；语义规则经 `cosmos.agent` 分诊 |
+| `cosmos.research-bot` | 研究机器人对话与工具 | 只能写 `memory/` 下的 `PROFILE.md`、`vocab.md`、`notes.md`；工具结果过 `qq.redact` |
+| `cosmos.digest` | 个性化信息流、深读、每日简报、词汇、QQ 话题 | 简报必须过 `cosmos.safe-html` 校验且证据引用真实条目，否则整份丢弃 |
+| `cosmos.onboarding` | 两阶段开箱引导 | 第一阶段不调模型，凭据只进加密存储；第二阶段幂等，返回结构化步骤日志 |
+
+- 模型：`cosmos.models` 解析不出时由 `cosmos.agent` 的兜底模型口接手（设置 `agent.model` 加密钥 `sec_model_default`）。
+- 测试台在 `src/server/testing/`：真实启动整套服务，外部系统（订阅源、LLBot、SMTP、模型）都是本机回环的真实 HTTP 或 SMTP 假服务，时钟用 `ManualClock`；测试不得访问公网或真实 QQ 群。
+
 ## 默认端口与环境变量
 
 - HTTP 默认端口：`4600`（`COSMOS_PORT`）；RPC 默认端口：`4601`（`COSMOS_RPC_PORT`）；开发模式后端 HTTP 默认 `4602`（`COSMOS_DEV_BACKEND_PORT`）。
