@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>学习类书籍精读态 · 第 3 轮终极融合（个人知识网 + 4 段式生成式知识卡 + 拖拽浮窗 + 临时聊天蒸馏入库）</title>
+<title>学习类书籍精读态 · 第 4 轮终稿微调（同段多标注叠卡 + 真双向 FLIP + 24px 叠层纸耳）</title>
 <link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
 <style>
@@ -65,12 +65,13 @@
 <main class="max-w-[1400px] mx-auto px-5 py-7 space-y-8">
   <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
     <div>
-      <h1 class="serif text-2xl font-semibold tracking-tight">学习精读态 · 个人活知识网 × 4 段式知识卡（v3 终极融合）</h1>
-      <p class="text-sm mt-1 opacity-70">单滚页边挂笺 + FLIP 丝滑潜入与左侧竖排书脊 + 一键可拖拽玻璃浮窗 + 9 节点多对多个人知识网 + 临时聊天蒸馏入个人知识库</p>
+      <h1 class="serif text-2xl font-semibold tracking-tight">学习精读态 · 个人活知识网 × 4 段式知识卡（v4 终稿微调）</h1>
+      <p class="text-sm mt-1 opacity-70">同段 3 标注物理叠卡（零碰撞下一段）+ 真双向 FLIP 共享元素开合（底层书页微缩淡退）+ 左缘 24px 叠层纸耳（悬停浮出毛玻璃返回路径，释放 980px 宽敞阅读面）</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs opacity-75">
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">4 段式生成式知识卡</span>
-      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">网状跨书图谱</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">同段多标注叠卡</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">双向 FLIP 开合</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">24px 极薄纸耳</span>
       <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">左边框违规 0</span>
     </div>
   </header>
@@ -78,77 +79,77 @@
   <!-- 1. 活原型直接试玩 -->
   <section class="panel overflow-hidden">
     <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
-      <span>推荐体验路径：点正文「区块链 → 比特币 → PoW」看 4 段卡与竖排书脊 → 点右上「浮窗对照」拖拽 → 点「沉淀进上方简报 & 知识库」+「清空本次临时对话」→ 点顶栏「知识网」与「个人知识库」</span>
-      <button class="btn-quiet" onclick="openFs('r3/s3-knowledge-web-studio.html', '学习精读 · 个人活知识网 v3')" data-nbdev-skip>全屏试玩</button>
+      <span>推荐体验路径：① 在第二段点击「区块链 / 比特币 / 非对称加密」或叠卡顶部切签看双向翻卡 → ② 点「展开 >」感受真 FLIP 放大与底层微缩，再按 Esc 或「回原文」看精准缩回原叠卡 → ③ 下钻到 PoW，把鼠标移到最左侧 24px「3层」书耳呼出毛玻璃返回列表</span>
+      <button class="btn-quiet" onclick="openFs('r4/s4-knowledge-web-final.html', '学习精读 · 终稿微调 v4')" data-nbdev-skip>全屏试玩</button>
     </div>
-    <div data-nbdev-embed="r3/s3-knowledge-web-studio.html" data-height="780"></div>
+    <div data-nbdev-embed="r4/s4-knowledge-web-final.html" data-height="780"></div>
   </section>
 
   <!-- 2. 6 态核心实景 -->
   <section class="space-y-3">
-    <h2 class="text-base font-semibold">6 态高光实景（点图放大）</h2>
+    <h2 class="text-base font-semibold">6 态终稿实景（点图放大）</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/s3-card-4part-pow.webp','4 段式生成式知识卡（主头/标签/含 SVG 原理图与维基来源的简报/清晰左右临时对谈）+ 左侧竖排书脊')">
-        <img src="r3/shots/s3-card-4part-pow.webp" alt="4段式知识卡" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">4 段式知识卡（SVG 原理图 + 左右对谈 + 书脊）</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/s4-multi-anno-deck.webp','同段 3 标注（区块链 / 比特币 / 非对称加密）收束为单卡高度物理叠卡，距第三段留白 52px 零碰撞')">
+        <img src="r4/shots/s4-multi-anno-deck.webp" alt="同段多标注物理叠卡" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">① 同段 3 标注物理叠卡（1/3 切签 + 零碰撞）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/s3-floating-card.webp','一键切换可拖拽毛玻璃浮窗，边读原文边对照')">
-        <img src="r3/shots/s3-floating-card.webp" alt="可拖拽玻璃浮窗" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">可拖拽玻璃浮窗对照原文</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/s4-flip-mid-transition.webp','真实 Shared-Element FLIP 展开中帧（t=82ms）：底层书页微缩淡退，卡片从页边叠卡丝滑放大滑入中央')">
+        <img src="r4/shots/s4-flip-mid-transition.webp" alt="真双向 FLIP 过渡中帧" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">② 真双向 FLIP 开合过渡中帧（底层同步微缩）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/s3-knowledge-web.webp','9 节点 15 联结多对多个人知识网（含跨书节点与标签子网筛选）')">
-        <img src="r3/shots/s3-knowledge-web.webp" alt="个人知识网" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">多对多个人知识网（非树状 · 含跨书脉络）</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/s4-compact-ear-pow.webp','下钻 3 层至 PoW：左侧仅 24px（含叠边 28px）纸耳，主知识卡舒展至 980px，水平留白 119px')">
+        <img src="r4/shots/s4-compact-ear-pow.webp" alt="24px 极薄纸耳与宽敞知识卡" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">③ 下钻 3 层仅占 24px 纸耳 + 980px 宽敞知识卡</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/s3-distill-to-vault.webp','一键蒸馏沉淀进简报与个人知识库，清空临时对话不丢任何知识')">
-        <img src="r3/shots/s3-distill-to-vault.webp" alt="蒸馏入库与个人知识库" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">临时聊天蒸馏入库 + 个人知识库抽屉</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/s4-ear-hover-popover.webp','悬停左缘 24px 纸耳，浮出通透毛玻璃返回路径抽屉，一键跳回任意上层或原文')">
+        <img src="r4/shots/s4-ear-hover-popover.webp" alt="纸耳悬停毛玻璃返回抽屉" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">④ 悬停纸耳浮出毛玻璃返回路径抽屉</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/s3-book-sidenotes.webp','单滚原文 + 随段同滚页边挂笺')">
-        <img src="r3/shots/s3-book-sidenotes.webp" alt="单滚页边挂笺" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">单滚原文 + 随段同滚页边挂笺</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/s4-knowledge-web.webp','9 节点 15 联结多对多个人知识网（含跨书脉络，打开时左缘纸耳自动淡隐）')">
+        <img src="r4/shots/s4-knowledge-web.webp" alt="个人知识网" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">⑤ 9 节点多对多个人知识网（跨书联结）</figcaption>
       </figure>
-      <figure class="shot-card cursor-pointer" onclick="zoomShot('r3/shots/s3-dark-mode.webp','纸墨夜 · 深夜 4 段式知识卡与竖排书脊')">
-        <img src="r3/shots/s3-dark-mode.webp" alt="纸墨夜" class="w-full aspect-[16/10] object-cover" />
-        <figcaption class="px-3 py-2 text-xs opacity-80">纸墨夜 · 深夜精读氛围</figcaption>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/s4-dark-compact.webp','纸墨夜 · 宽敞 4 段式知识卡与暗色 24px 叠层纸耳')">
+        <img src="r4/shots/s4-dark-compact.webp" alt="纸墨夜" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">⑥ 纸墨夜 · 深夜宽幅精读与暗色纸耳</figcaption>
       </figure>
     </div>
   </section>
 
   <!-- 3. 拍板 -->
   <section class="panel p-5 space-y-4">
-    <div id="q-s3-signoff" data-nbdev-question="t03-r3-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+    <div id="q-s4-signoff" data-nbdev-question="t03-r4-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
       <div class="mb-3">
-        <h2 class="text-base font-semibold">这套「个人活知识网 × 4 段式知识卡 × 临时聊天蒸馏沉淀」定稿吗？</h2>
-        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：定稿结项 t03</strong>，将这套数据模型与视觉范式记入 Task 决定，后续按排期推进 Spec 与 Opus 5.5 实现。</p>
+        <h2 class="text-base font-semibold">这版 v4 终稿微调（同段叠卡 + 真双向 FLIP + 24px 叠层纸耳）满意定稿吗？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：定稿结项 t03</strong>，锁定本版为学习精读态的交互与视觉基线，记入 Task 决定文档。</p>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <button type="button" class="choice-card"
-          data-nbdev-option="approve-s3-final"
-          data-nbdev-label="定稿结项 t03，记入架构与视觉基线（推荐）"
+          data-nbdev-option="approve-s4-final"
+          data-nbdev-label="满意，定稿结项 t03（推荐）"
           data-nbdev-recommend
-          onclick="pick('t03-r3-signoff','approve-s3-final')">
-          <div class="font-medium text-sm">定稿结项 t03（推荐）</div>
-          <div class="text-xs opacity-65 mt-1">锁定三合一交互、多对多个人知识网、4 段式知识卡与个人知识库沉淀闭环。</div>
+          onclick="pick('t03-r4-signoff','approve-s4-final')">
+          <div class="font-medium text-sm">满意，定稿结项 t03（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">锁定同段叠卡、真双向 FLIP、24px 纸耳、4 段生成式知识卡与个人知识网闭环。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="tweak-s3"
-          data-nbdev-label="大方向很赞，再微调局部细节（见下方说明）"
-          onclick="pick('t03-r3-signoff','tweak-s3')">
-          <div class="font-medium text-sm">再微调局部细节</div>
-          <div class="text-xs opacity-65 mt-1">请在下方写明具体要打磨的地方。</div>
+          data-nbdev-option="tweak-s4"
+          data-nbdev-label="还差一处小细节，再微调（见下方说明）"
+          onclick="pick('t03-r4-signoff','tweak-s4')">
+          <div class="font-medium text-sm">再微调一处细节</div>
+          <div class="text-xs opacity-65 mt-1">请在下方写明具体要改的地方。</div>
         </button>
         <button type="button" class="choice-card"
-          data-nbdev-option="hold-s3"
+          data-nbdev-option="hold-s4"
           data-nbdev-label="先归档本方案，延后再排期"
-          onclick="pick('t03-r3-signoff','hold-s3')">
+          onclick="pick('t03-r4-signoff','hold-s4')">
           <div class="font-medium text-sm">先归档，延后排期</div>
           <div class="text-xs opacity-65 mt-1">保留本版设计资产待后续启动。</div>
         </button>
       </div>
       <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
         placeholder="补充细调意见（可选）…"
-        oninput="setNote('t03-r3-signoff', this.value)" />
+        oninput="setNote('t03-r4-signoff', this.value)" />
     </div>
   </section>
 </main>
@@ -174,7 +175,7 @@ function zoomShot(src, cap) {
   document.getElementById('zoom-modal').classList.add('open');
 }
 function renderVal(val) {
-  document.querySelectorAll('#q-s3-signoff .choice-card').forEach(btn => {
+  document.querySelectorAll('#q-s4-signoff .choice-card').forEach(btn => {
     btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
   });
 }
@@ -198,7 +199,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
     if (window.nbdev.draft && window.nbdev.draft.onChange) {
       window.nbdev.draft.onChange(state => {
-        if (state && state.answers) renderVal(state.answers['t03-r3-signoff']);
+        if (state && state.answers) renderVal(state.answers['t03-r4-signoff']);
       });
     }
   }
