@@ -100,17 +100,27 @@ watch(() => props.workbench.reading.value, (next) => {
     void load();
 }, {immediate: true});
 
+// 位置取布局偏移量，不取 `getBoundingClientRect`：弹层从卡片展开时带缩放变换，动画中量到的矩形是缩小过的，
+// 动画结束又不触发尺寸观察，目录会停在错的一节上。
+function offsetWithin(mark: HTMLElement, container: HTMLElement): number {
+    let top = 0;
+    for (let node: Element | null = mark; node instanceof HTMLElement && node !== container; node = node.offsetParent) {
+        top += node.offsetTop;
+    }
+    return top;
+}
+
 function measure(): void {
     const element = scroller.value;
     if (element === null) return;
     const max = element.scrollHeight - element.clientHeight;
     scrolled.value = element.scrollTop > 4;
     progress.value = max <= 0 ? 100 : Math.min(100, Math.round((element.scrollTop / max) * 100));
-    const line = element.getBoundingClientRect().top + 96;
+    const line = element.scrollTop + 96;
     const marks = [...element.querySelectorAll<HTMLElement>("[data-toc-section]")];
     let current = marks[0];
     for (const mark of marks) {
-        if (mark.getBoundingClientRect().top <= line) current = mark;
+        if (offsetWithin(mark, element) <= line) current = mark;
     }
     // 末节太短时滚到底也越不过判定线
     if (max > 0 && element.scrollTop >= max - 2) current = marks[marks.length - 1];
@@ -133,7 +143,7 @@ function jump(id: string): void {
     const target = element?.querySelector<HTMLElement>(`[data-toc-section="${id}"]`);
     if (!element || !target) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
-    element.scrollTo({top: element.scrollTop + target.getBoundingClientRect().top - element.getBoundingClientRect().top - 16, behavior: reduced ? "auto" : "smooth"});
+    element.scrollTo({top: offsetWithin(target, element) - 16, behavior: reduced ? "auto" : "smooth"});
 }
 
 function selectedText(): string {
@@ -198,7 +208,7 @@ function onUpdateOpen(value: boolean): void {
 
         <div class="flex min-h-0 flex-1">
             <div class="relative min-w-0 flex-1">
-                <div ref="scroller" class="h-full overflow-y-auto overflow-x-hidden px-8 pt-4 pb-32 outline-none max-[1240px]:px-6" tabindex="0" data-cosmos-sheet-scroller @scroll.passive="measure">
+                <div ref="scroller" class="relative h-full overflow-y-auto overflow-x-hidden px-8 pt-4 pb-32 outline-none max-[1240px]:px-6" tabindex="0" data-cosmos-sheet-scroller @scroll.passive="measure">
                     <p v-if="failure !== ''" role="alert" class="mx-auto flex max-w-md flex-col items-center gap-3 py-24 text-center text-sm" data-cosmos-sheet-failed>
                         <span>{{ text.t("sheet.failed", {reason: failure}) }}</span>
                         <Button variant="primary" @click="load">{{ text.t("state.retry") }}</Button>

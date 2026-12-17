@@ -37,15 +37,17 @@ const cover = computed(() => (props.card.kind === "deep_article" && props.card.c
 
 <template>
     <article class="cosmos-card flex cursor-pointer flex-col gap-4 overflow-hidden !rounded-[var(--cosmos-radius-hero)] p-8 max-[1240px]:p-6" :data-cosmos-card="feedCardKey(props.card)" data-cosmos-hero @click="(event) => emit('open', event)">
-        <!-- 没有封面图时的版面水印 -->
-        <svg v-if="cover === null" class="pointer-events-none absolute -right-6 -top-6 h-56 w-56 opacity-[0.14]" viewBox="0 0 200 200" fill="none" stroke="var(--accent-main)" aria-hidden="true">
-            <path d="M20 20h160v160H20zM20 70h160M70 70v110M120 70v110M20 125h160M45 20v50" />
-            <circle cx="120" cy="125" r="34" />
-        </svg>
         <div class="flex items-center gap-2 text-xs">
             <span class="cosmos-pill cosmos-pill-clay font-semibold">{{ text.t(`card.${props.card.kind}`) }}</span>
         </div>
         <img v-if="cover !== null" :src="cover" alt="" class="h-40 w-full rounded-[var(--radius-panel)] object-cover">
+        <!-- 没有封面图时在同一位置画版面水印，标题落点不随有没有图而变 -->
+        <div v-else class="h-40 w-full shrink-0 overflow-hidden rounded-[var(--radius-panel)]" style="background: var(--bg-subtle);" aria-hidden="true">
+            <svg class="ml-auto h-full opacity-[0.16]" viewBox="0 0 200 160" fill="none" stroke="var(--accent-main)">
+                <path d="M20 20h160v120H20zM20 60h160M70 60v80M120 60v80M20 100h160M45 20v40" />
+                <circle cx="120" cy="100" r="28" />
+            </svg>
+        </div>
         <h2 class="cosmos-serif relative text-[29px] leading-[1.32] max-[1240px]:text-2xl">
             <button type="button" class="text-left" data-cosmos-card-title @click.stop="(event) => emit('open', event)">{{ feedCardTitle(props.card) }}</button>
         </h2>

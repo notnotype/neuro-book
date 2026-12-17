@@ -3,47 +3,21 @@
  * 界面显示“还没装上”。
  */
 
+import type {OnboardingStatus, Stage2Log, StepStatus} from "cosmos/plugins/onboarding/shared/contracts";
+import type {ResearchChatResult, ResearchToolTrace} from "cosmos/plugins/research-bot/shared/contracts";
+
 import type {ApiRequest} from "./http";
 
-export type OnboardingStepStatus = "ok" | "skipped" | "failed";
-
-export interface OnboardingStatus {
-    readonly stage1: {readonly done: boolean};
-    readonly stage2: {readonly done: boolean};
-    readonly profile: {readonly domains: readonly string[]; readonly sourceTypes: readonly string[]; readonly microApps: readonly string[]};
-    readonly credentials: {
-        readonly model: {readonly configured: boolean; readonly hasKey: boolean; readonly modelId: string | null};
-        readonly qq: {readonly baseUrl: string; readonly hasToken: boolean};
-    };
-}
-
+export type {OnboardingStatus, ResearchToolTrace};
+/** 合同里的 `Stage1Input` 把两个枚举数组的元素推成了 `never`，这里写请求体实际要的形状。 */
 export interface OnboardingStage1 {
     readonly profile: {readonly domains: string[]; readonly sourceTypes: Array<"rss" | "qq">; readonly microApps: Array<"vocab">};
     readonly model?: {readonly baseUrl: string; readonly modelId: string; readonly apiKey?: string; readonly keyless?: boolean};
     readonly qq?: {readonly baseUrl?: string; readonly token?: string};
 }
-
-export interface OnboardingRunLog {
-    readonly steps: ReadonlyArray<{
-        readonly id: string;
-        readonly title: string;
-        readonly status: OnboardingStepStatus;
-        readonly detail: string;
-        readonly items: ReadonlyArray<{readonly label: string; readonly status: OnboardingStepStatus; readonly note: string}>;
-    }>;
-}
-
-export interface ResearchToolTrace {
-    readonly tool: string;
-    readonly status: "ok" | "error";
-    readonly summary: string;
-}
-
-export interface ResearchAnswer {
-    readonly sessionId: string;
-    readonly text: string;
-    readonly tools: ReadonlyArray<ResearchToolTrace>;
-}
+export type OnboardingRunLog = Stage2Log;
+export type OnboardingStepStatus = StepStatus;
+export type ResearchAnswer = Extract<ResearchChatResult, {readonly ok: true}>;
 
 export interface CosmosServices {
     readonly onboardingStatus: () => Promise<OnboardingStatus>;

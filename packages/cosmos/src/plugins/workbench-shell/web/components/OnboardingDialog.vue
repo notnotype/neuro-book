@@ -21,6 +21,9 @@ const emit = defineEmits<{
 const text = useCosmosText();
 
 const DOMAINS: ReadonlyArray<CosmosTextKey> = ["onboarding.domainAi", "onboarding.domainSystems", "onboarding.domainLocal", "onboarding.domainWeb", "onboarding.domainSecurity", "onboarding.domainHardware"];
+// 提交用 `rss`、`qq`、`vocab`，状态接口回的是 `PROFILE.md` 里的显示名。
+const SAVED_NAMES = {rss: ["rss", "RSS 订阅"], qq: ["qq", "QQ 群"], vocab: ["vocab", "每日词汇"]} as const;
+const saved = (values: ReadonlyArray<string>, key: keyof typeof SAVED_NAMES): boolean => SAVED_NAMES[key].some((name) => values.includes(name));
 
 const step = ref<1 | 2>(1);
 const unavailable = ref(false);
@@ -30,6 +33,8 @@ const dirty = ref(false);
 const log = ref<OnboardingRunLog | null>(null);
 const form = reactive({domains: [] as string[], rss: true, qq: false, vocab: true, baseUrl: "", modelId: "", apiKey: "", llbotUrl: "", llbotToken: ""});
 
+// 以前存过、不在推荐里的领域也要画出来，否则取消不掉
+const choices = computed(() => [...new Set([...DOMAINS.map((key) => text.t(key)), ...form.domains])]);
 const canSave = computed(() => !unavailable.value && busy.value === "" && form.domains.length > 0 && (form.rss || form.qq));
 
 function reasonOf(error: unknown): string {
@@ -42,9 +47,9 @@ async function prefill(): Promise<void> {
         if (!props.open || dirty.value) return;
         form.domains = [...status.profile.domains];
         if (status.profile.sourceTypes.length > 0) {
-            form.rss = status.profile.sourceTypes.includes("rss");
-            form.qq = status.profile.sourceTypes.includes("qq");
-            form.vocab = status.profile.microApps.includes("vocab");
+            form.rss = saved(status.profile.sourceTypes, "rss");
+            form.qq = saved(status.profile.sourceTypes, "qq");
+            form.vocab = saved(status.profile.microApps, "vocab");
         }
     } catch (error) {
         if (error instanceof RouteMissingError) unavailable.value = true;
@@ -131,15 +136,15 @@ function onUpdateOpen(value: boolean): void {
                     <fieldset class="flex flex-col gap-2">
                         <legend class="mb-2 text-xs font-semibold">{{ text.t("onboarding.domains") }}</legend>
                         <div class="flex flex-wrap gap-1.5">
-                            <Button v-for="key in DOMAINS" :key="key" size="sm" :variant="form.domains.includes(text.t(key)) ? 'accent' : 'subtle'" :aria-pressed="form.domains.includes(text.t(key))" data-cosmos-domain @click="toggleDomain(text.t(key))">{{ text.t(key) }}</Button>
+                            <Button v-for="domain in choices" :key="domain" size="sm" :variant="form.domains.includes(domain) ? 'primary' : 'subtle'" :aria-pressed="form.domains.includes(domain)" data-cosmos-domain @click="toggleDomain(domain)">{{ domain }}</Button>
                         </div>
                     </fieldset>
                     <fieldset class="flex flex-col gap-2">
                         <legend class="mb-2 text-xs font-semibold">{{ text.t("onboarding.sources") }}</legend>
                         <div class="flex flex-wrap gap-1.5">
-                            <Button size="sm" icon-class="i-lucide-rss" :variant="form.rss ? 'accent' : 'subtle'" :aria-pressed="form.rss" data-cosmos-source-rss @click="set('rss', !form.rss)">{{ text.t("onboarding.rss") }}</Button>
-                            <Button size="sm" icon-class="i-lucide-messages-square" :variant="form.qq ? 'accent' : 'subtle'" :aria-pressed="form.qq" data-cosmos-source-qq @click="set('qq', !form.qq)">{{ text.t("onboarding.qq") }}</Button>
-                            <Button size="sm" icon-class="i-lucide-graduation-cap" :variant="form.vocab ? 'accent' : 'subtle'" :aria-pressed="form.vocab" data-cosmos-source-vocab @click="set('vocab', !form.vocab)">{{ text.t("onboarding.vocab") }}</Button>
+                            <Button size="sm" icon-class="i-lucide-rss" :variant="form.rss ? 'primary' : 'subtle'" :aria-pressed="form.rss" data-cosmos-source-rss @click="set('rss', !form.rss)">{{ text.t("onboarding.rss") }}</Button>
+                            <Button size="sm" icon-class="i-lucide-messages-square" :variant="form.qq ? 'primary' : 'subtle'" :aria-pressed="form.qq" data-cosmos-source-qq @click="set('qq', !form.qq)">{{ text.t("onboarding.qq") }}</Button>
+                            <Button size="sm" icon-class="i-lucide-graduation-cap" :variant="form.vocab ? 'primary' : 'subtle'" :aria-pressed="form.vocab" data-cosmos-source-vocab @click="set('vocab', !form.vocab)">{{ text.t("onboarding.vocab") }}</Button>
                         </div>
                     </fieldset>
                     <fieldset class="flex flex-col gap-2">

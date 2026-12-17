@@ -5,7 +5,7 @@
 import {ref, shallowRef} from "vue";
 import type {Ref, ShallowRef} from "vue";
 
-import {RouteMissingError} from "../api/http";
+import {CosmosApiError, RouteMissingError} from "../api/http";
 import type {CosmosServices, ResearchToolTrace} from "../api/services";
 
 export interface ResearchMessage {
@@ -50,8 +50,13 @@ export function createResearchSession(services: Pick<CosmosServices, "researchCh
             busy.value = true;
             draft.value = "";
             append({role: "user", text: question, tools: []});
+            const message = context === undefined ? question : `${context}\n${question}`;
             try {
-                const answer = await services.researchChat(context === undefined ? question : `${context}\n${question}`, sessionId);
+                const answer = await services.researchChat(message, sessionId).catch((error: unknown) => {
+                    // 后端的会话已经不在（例如清过状态根）：开一段新的
+                    if (!(error instanceof CosmosApiError) || error.code !== "session_not_found") throw error;
+                    return services.researchChat(message);
+                });
                 sessionId = answer.sessionId;
                 append({role: "bot", text: answer.text, tools: answer.tools});
             } catch (error) {

@@ -1,15 +1,19 @@
 /**
  * 工作台界面读的数据形状。
  *
- * 字段与 `cosmos.digest`、`cosmos.watchdog`、`cosmos.collectors.rss`、`cosmos.channels.qq`、
- * `cosmos.onboarding`、`cosmos.research-bot` 的 HTTP 路由一一对应：界面对“示例数据”和“真实后端”用同一套类型。
- * 这些插件装进本应用后，这里的类型应改为从各插件的 `shared/contracts.ts` 引入，只剩示例数据的 schema。
+ * 字段与 `cosmos.digest`、`cosmos.watchdog`、`cosmos.collectors.rss`、`cosmos.channels.qq` 的合同一一对应，
+ * 界面对“示例数据”和“真实后端”用同一套类型；文件末尾的断言在合同改了字段时让类型检查失败。
  *
  * 写成 TypeBox schema 是因为示例数据要经远程合同 `cosmos.workbench-shell/shell` 传给浏览器。
  */
 
 import {Type} from "typebox";
 import type {Static} from "typebox";
+
+import type {QqConnectionView as ChannelConnection, QqGroupView as ChannelGroup} from "cosmos/plugins/channels-qq/shared/contracts";
+import type {RssSourceView as CollectorSource} from "cosmos/plugins/collectors-rss/shared/contracts";
+import type * as Digest from "cosmos/plugins/digest/shared/contracts";
+import type {WatchdogAlertView as GuardAlert, WatchdogStatusView as GuardStatus} from "cosmos/plugins/watchdog/shared/contracts";
 
 const Nullable = <T extends ReturnType<typeof Type.String> | ReturnType<typeof Type.Number>>(schema: T) => Type.Union([schema, Type.Null()]);
 
@@ -228,3 +232,23 @@ export function feedCardTitle(card: FeedCard): string {
             return card.preview.join(" · ");
     }
 }
+
+// 与后端合同对齐。两个方向都要成立：合同多了字段、或我们要的字段合同里没有，都编译失败。
+// `Omit`、`Pick` 处是界面不读的字段。
+type Mutable<T> = T extends ReadonlyArray<infer Item> ? Array<Mutable<Item>> : T extends object ? {-readonly [Key in keyof T]: Mutable<T[Key]>} : T;
+type Matches<Ours, Theirs> = [Ours] extends [Theirs] ? ([Mutable<Theirs>] extends [Ours] ? true : false) : false;
+type Assert<T extends true> = T;
+
+export type ContractConformance = [
+    Assert<Matches<FeedCard, Digest.FeedCard>>,
+    Assert<Matches<FeedView, Digest.FeedView>>,
+    Assert<Matches<DeepReadView, Digest.DeepReadView>>,
+    Assert<Matches<BriefView, Omit<Digest.BriefView, "srcDoc">>>,
+    Assert<Matches<TopicView, Digest.TopicView>>,
+    Assert<Matches<VocabTodayView, Digest.VocabTodayView>>,
+    Assert<Matches<WatchdogStatusView, GuardStatus>>,
+    Assert<Matches<WatchdogAlertView, Omit<GuardAlert, "notified">>>,
+    Assert<Matches<RssSourceView, Pick<CollectorSource, keyof RssSourceView>>>,
+    Assert<Matches<QqGroupView, ChannelGroup>>,
+    Assert<Matches<QqConnectionView, ChannelConnection>>,
+];
