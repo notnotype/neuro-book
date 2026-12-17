@@ -1,9 +1,10 @@
 import {afterEach, describe, expect, test} from "bun:test";
-import {mkdtempSync, rmSync, symlinkSync, writeFileSync} from "node:fs";
+import {rmSync, symlinkSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
-import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
+
+import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
 
 import {createCosmosMemoryService} from "./backend/memory";
 import {createCosmosAgentRuntime} from "./backend/plugin";
@@ -11,7 +12,7 @@ import {createCosmosAgentRuntime} from "./backend/plugin";
 const createdDirs: string[] = [];
 
 function createTempDir(): string {
-    const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-agent-"));
+    const dir = makeCosmosTempDir("cosmos-agent-");
     createdDirs.push(dir);
     return dir;
 }

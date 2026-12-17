@@ -6,7 +6,7 @@
  * 4. 解析 `cosmosWorkbenchRootKey` 后进入 `ready`。
  */
 
-import {BrowserRuntimeHost, createRemoteSession, openRpcSocket} from "@notnotype/nb-host/web";
+import {BrowserRuntimeHost, createBrowserDiagnosticsPlugin, createRemoteSession, openRpcSocket} from "@notnotype/nb-host/web";
 import type {BrowserHost, DiagnosticsConsole, PageLifecycleTarget, RemoteSession, RpcEndpoint} from "@notnotype/nb-host/web";
 import {createDiagnosticsStore, mechanismObservers, recordingEmergency} from "@notnotype/nb-runtime/diagnostics";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
@@ -23,8 +23,6 @@ import {clockKey, windowConnectionKey, windowNavigationKey} from "cosmos/shared/
 import type {WindowConnection, WindowConnectionState, WindowNavigation} from "cosmos/shared/host";
 import {COSMOS_PLATFORM} from "cosmos/shared/product";
 
-import {browserPluginDefinitions, builtinBrowserPlugins, createBrowserHostDiagnostics} from "../plugins";
-
 export type CosmosWindowState =
     | {readonly status: "starting"}
     | {readonly status: "ready"; readonly root: WorkbenchRoot; readonly connection: WindowConnectionState}
@@ -36,8 +34,9 @@ export interface CosmosBrowserWindowOptions {
     readonly page: PageLifecycleTarget;
     readonly console: DiagnosticsConsole;
     readonly navigation: WindowNavigation;
-    readonly builtin?: ReadonlyArray<PluginDescriptor>;
-    readonly definitions?: Readonly<Record<string, PluginDefinition>>;
+    /** 页面内置的插件描述；由 `boot.ts` 传入真实装配表，测试可传空表。窗口本身不导入浏览器插件（它们依赖 .vue）。 */
+    readonly builtin: ReadonlyArray<PluginDescriptor>;
+    readonly definitions: Readonly<Record<string, PluginDefinition>>;
 }
 
 export interface CosmosBrowserWindow {
@@ -67,8 +66,7 @@ async function fetchBootstrap(baseUrl: string, signal?: AbortSignal): Promise<Br
 }
 
 export function createCosmosBrowserWindow(options: CosmosBrowserWindowOptions): CosmosBrowserWindow {
-    const builtin = options.builtin ?? builtinBrowserPlugins;
-    const definitions = options.definitions ?? browserPluginDefinitions;
+    const {builtin, definitions} = options;
     const adapter = new BrowserRuntimeHost();
 
     let state: CosmosWindowState = {status: "starting"};
@@ -154,7 +152,7 @@ export function createCosmosBrowserWindow(options: CosmosBrowserWindowOptions): 
                         throw new Error(`插件版本不匹配：${entry.id}（页面 ${local.version}，服务端 ${entry.version}）`);
                     }
                     if (entry.id === "runtime.diagnostics") {
-                        return createBrowserHostDiagnostics({store, console: options.console});
+                        return createBrowserDiagnosticsPlugin({store, console: options.console});
                     }
                     return definitionAt("browser", local, definitions[entry.id]);
                 });
@@ -205,6 +203,9 @@ export function createCosmosBrowserWindow(options: CosmosBrowserWindowOptions): 
                 return state;
             } catch (error) {
                 const reason = error instanceof Error ? error.message : String(error);
+                // 启动失败要把已建立的连接一并收掉：RPC 会话带自动重连，不关的话错误页显示后它还在后台不停重连。
+                await host?.destroy().catch(() => undefined);
+                session?.close();
                 state = {status: "failed", reason};
                 return state;
             }

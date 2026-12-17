@@ -1,5 +1,5 @@
 import {afterEach, describe, expect, test} from "bun:test";
-import {mkdtempSync, rmSync} from "node:fs";
+import {rmSync} from "node:fs";
 import {join} from "node:path";
 
 import {
@@ -11,10 +11,10 @@ import {
     workflowRunnerBackendConformanceCases,
 } from "@notnotype/nb-workflow";
 import type {WorkflowDefinition} from "@notnotype/nb-workflow";
-import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
 
 import {openCosmosDatabase} from "cosmos/plugins/storage/backend/database";
 import type {CosmosDatabaseHandle} from "cosmos/plugins/storage/backend/database";
+import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
 
 import {SqliteSignalStore, SqliteTimerStore, SqliteWorkflowBackend} from "./backend/sqlite-stores";
 
@@ -22,7 +22,7 @@ const createdDirs: string[] = [];
 const openHandles: CosmosDatabaseHandle[] = [];
 
 function createTempDb(): {readonly dir: string; readonly dbPath: string; readonly handle: CosmosDatabaseHandle} {
-    const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-workflows-"));
+    const dir = makeCosmosTempDir("cosmos-workflows-");
     createdDirs.push(dir);
     const dbPath = join(dir, "cosmos.sqlite");
     const handle = openCosmosDatabase({dbPath});
@@ -61,7 +61,7 @@ describe("cosmos.workflows — nb-workflow conformance suites", () => {
 
 describe("cosmos.workflows — durable SQLite timers & signals across restart", () => {
     test("SqliteTimerStore 跨重启保持首次 dueAt 并在到期后经 rerun 恢复完成", async () => {
-        const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-wf-timer-"));
+        const dir = makeCosmosTempDir("cosmos-wf-timer-");
         createdDirs.push(dir);
         const dbPath = join(dir, "cosmos.sqlite");
 
@@ -101,6 +101,11 @@ describe("cosmos.workflows — durable SQLite timers & signals across restart", 
             const due = timers2.listDueTimers(new Date(currentMs).toISOString());
             expect(due.some((item) => item.runId === runId)).toBe(true);
 
+            // 带 UTC 偏移的合法时间也要按真实时刻比较，而不是按文本字典序
+            const withOffset = (ms: number) => `${new Date(ms + 2 * 3_600_000).toISOString().slice(0, -1)}+02:00`;
+            expect(timers2.listDueTimers(withOffset(currentMs)).some((item) => item.runId === runId)).toBe(true);
+            expect(timers2.listDueTimers(withOffset(currentMs - 1)).some((item) => item.runId === runId)).toBe(false);
+
             const definitions = new MemoryDefinitionRegistry();
             definitions.register(definition);
             const runner2 = new WorkflowRunner({}, {}, {
@@ -134,7 +139,7 @@ describe("cosmos.workflows — durable SQLite timers & signals across restart", 
     });
 
     test("SqliteSignalStore 跨重启持久投递信号并检测幂等冲突", async () => {
-        const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-wf-signal-"));
+        const dir = makeCosmosTempDir("cosmos-wf-signal-");
         createdDirs.push(dir);
         const dbPath = join(dir, "cosmos.sqlite");
 

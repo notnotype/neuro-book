@@ -16,6 +16,7 @@ import {readClientIdentity} from "@notnotype/nb-host/web";
 import type {WindowNavigation} from "cosmos/shared/host";
 
 import {createCosmosBrowserWindow} from "./host/window";
+import {browserPluginDefinitions, builtinBrowserPlugins} from "./plugins";
 
 const CLIENT_IDENTITY_KEY = "cosmos.client-id";
 
@@ -23,7 +24,6 @@ export async function bootCosmosWindow(): Promise<void> {
     const container = document.querySelector("#app");
     if (container === null) throw new Error("index.html 缺少 #app 容器");
 
-    const clientIdentity = readClientIdentity(CLIENT_IDENTITY_KEY, () => window.localStorage);
     const navigation: WindowNavigation = {
         navigateDocument: (href) => location.assign(href),
         reloadDocument: () => location.reload(),
@@ -37,21 +37,31 @@ export async function bootCosmosWindow(): Promise<void> {
         replaceUrl: (href) => history.replaceState(history.state, "", href),
     };
 
-    const browserWindow = createCosmosBrowserWindow({
-        baseUrl: location.origin,
-        clientIdentity: clientIdentity.id,
-        page: window,
-        console,
-        navigation,
-    });
+    try {
+        // localStorage 受限等环境错误也要落到错误页，而不是停在“正在连接”。
+        const clientIdentity = readClientIdentity(CLIENT_IDENTITY_KEY, () => window.localStorage);
+        const browserWindow = createCosmosBrowserWindow({
+            baseUrl: location.origin,
+            clientIdentity: clientIdentity.id,
+            page: window,
+            console,
+            navigation,
+            builtin: builtinBrowserPlugins,
+            definitions: browserPluginDefinitions,
+        });
 
-    const outcome = await browserWindow.start();
-    if (outcome.status === "ready") {
-        createApp(outcome.root.component, outcome.root.props).mount(container);
-        return;
+        const outcome = await browserWindow.start();
+        if (outcome.status === "ready") {
+            createApp(outcome.root.component, outcome.root.props).mount(container);
+            return;
+        }
+        mountBootError(container, outcome.status === "failed" ? outcome.reason : "未知启动状态", navigation);
+    } catch (error) {
+        mountBootError(container, error instanceof Error ? error.message : String(error), navigation);
     }
+}
 
-    const reason = outcome.status === "failed" ? outcome.reason : "未知启动状态";
+function mountBootError(container: Element, reason: string, navigation: WindowNavigation): void {
     createApp({
         render: () =>
             h(

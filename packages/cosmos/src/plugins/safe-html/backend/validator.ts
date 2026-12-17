@@ -15,6 +15,8 @@ import type {DefaultTreeAdapterTypes} from "parse5";
 import {Type} from "typebox";
 import {Value} from "typebox/value";
 
+import {splitSafeHtmlDocument} from "cosmos/shared/safe-html/sandbox";
+
 import {
     SAFE_HTML_LIMITS,
     type SafeHtmlEvidenceRef,
@@ -331,6 +333,13 @@ export function validateSafeHtmlBrief(raw: unknown, options: ValidateSafeHtmlOpt
     const astFailure = validateAst(document, options.allowInlineScripts !== false);
     if (astFailure) {
         return {ok: false, reasonCode: astFailure};
+    }
+
+    // 浏览器会把外壳序列化出的文本再解析一遍；两次解析不一致（命名空间混淆类 mXSS）的内容直接拒绝。
+    const parts = splitSafeHtmlDocument(html);
+    const reparsed = splitSafeHtmlDocument(`<!doctype html><html><head>${parts.headHtml}</head><body>${parts.bodyHtml}</body></html>`);
+    if (reparsed.headHtml !== parts.headHtml || reparsed.bodyHtml !== parts.bodyHtml) {
+        return {ok: false, reasonCode: "disallowed_tag"};
     }
 
     const htmlSha256 = createHash("sha256").update(html, "utf8").digest("hex");

@@ -89,13 +89,12 @@ function signalTagStyle(level: FeedCardItem["signalLevel"]): Record<string, stri
 <template>
     <div class="space-y-5" data-cosmos-mosaic-layout>
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="情报筛选">
+            <div class="flex flex-wrap items-center gap-2" role="group" aria-label="情报筛选">
                 <button
                     v-for="tab in filterTabs"
                     :key="tab.id"
                     type="button"
-                    role="tab"
-                    :aria-selected="activeFilter === tab.id"
+                    :aria-pressed="activeFilter === tab.id"
                     class="rounded-full border px-3 py-1 text-xs font-medium transition-colors"
                     :style="activeFilter === tab.id
                         ? {background: 'var(--accent-bg)', borderColor: 'var(--border-accent)', color: 'var(--accent-text)'}
@@ -106,7 +105,7 @@ function signalTagStyle(level: FeedCardItem["signalLevel"]): Record<string, stri
                 </button>
             </div>
             <div class="text-xs" style="color: var(--text-muted);">
-                共 {{ filteredItems.length }} 条可读情报 · 点击进入 92vw 精读弹层
+                共 {{ filteredItems.length }} 条
             </div>
         </div>
 
@@ -120,7 +119,7 @@ function signalTagStyle(level: FeedCardItem["signalLevel"]): Record<string, stri
                 当前信息流为空
             </div>
             <p class="mt-2 max-w-md text-xs leading-relaxed" style="color: var(--text-secondary);">
-                工作台壳层与 SQLite/FTS5、Workflow、Agent 底座已就绪。你可以切换示例情报预览多态瀑布流与 92vw 精读体验。
+                还没有采集到情报，可以先载入示例情报看看版式。
             </p>
             <button
                 v-if="items.length === 0"
@@ -143,9 +142,10 @@ function signalTagStyle(level: FeedCardItem["signalLevel"]): Record<string, stri
                 :key="item.id"
                 :class="[
                     presentationOf(item.cardKind).gridClass,
-                    'group flex min-w-0 cursor-pointer flex-col justify-between rounded-2xl border p-5 transition-all',
+                    'group flex min-w-0 cursor-pointer flex-col justify-between rounded-2xl border p-5 transition-colors',
                 ]"
                 :style="{
+                    transitionDuration: 'var(--motion-fast)',
                     background: 'var(--bg-panel)',
                     borderColor: selectedId === item.id ? 'var(--accent-main)' : 'var(--border-color)',
                     borderTopWidth: presentationOf(item.cardKind).accentBorder ? '3px' : '1px',
@@ -156,6 +156,7 @@ function signalTagStyle(level: FeedCardItem["signalLevel"]): Record<string, stri
                 tabindex="0"
                 @click="emit('select', item)"
                 @keydown.enter.prevent="emit('select', item)"
+                @keydown.space.prevent="emit('select', item)"
             >
                 <div class="space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-xs">

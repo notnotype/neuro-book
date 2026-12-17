@@ -21,7 +21,6 @@ describe("SafeHtmlBriefFrame", () => {
                 headline: "测试安全简报",
                 summary: "这是一段摘要",
                 html: "<p>Hello Safe Sandbox</p>",
-                htmlSha256: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
                 evidence: [{itemId: "e-1", sourceName: "RSS A", quote: "引文一"}],
                 appearance: "light",
             },
@@ -37,9 +36,8 @@ describe("SafeHtmlBriefFrame", () => {
         expect(srcDoc).toContain(SAFE_HTML_SANDBOX_CSP);
         expect(srcDoc).toContain("Hello Safe Sandbox");
 
-        // 宿主侧外框在 iframe 外展示隔离标签、SHA-256 前缀与溯源证据
-        expect(wrapper.text()).toContain("隔离沙箱视图");
-        expect(wrapper.text()).toContain("abcdef012345");
+        // 宿主侧外框在 iframe 外展示标题、摘要与溯源证据
+        expect(wrapper.text()).toContain("测试安全简报");
         expect(wrapper.text()).toContain("引文一");
     });
 
@@ -49,7 +47,6 @@ describe("SafeHtmlBriefFrame", () => {
                 headline: "高度测试简报",
                 summary: "高度校验",
                 html: "<p>Content</p>",
-                htmlSha256: "1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef",
                 evidence: [],
                 appearance: "dark",
             },
@@ -112,5 +109,54 @@ describe("SafeHtmlBriefFrame", () => {
         }));
         await nextTick();
         expect(iframeEl.style.height).toBe(`${SAFE_HTML_HEIGHT_MAX}px`);
+    });
+
+    it("沙箱内按 Escape 经带 token 的消息转成 escape 事件；错误 token 与错误来源不转发", async () => {
+        const wrapper = mount(SafeHtmlBriefFrame, {
+            props: {headline: "Esc 简报", summary: "s", html: "<p>x</p>", evidence: []},
+        });
+        mountedWrappers.push(wrapper);
+
+        const iframeEl = wrapper.get("iframe[data-cosmos-sandbox-iframe]").element as HTMLIFrameElement;
+        const mountToken = /K="([a-f0-9]+)"/u.exec(iframeEl.getAttribute("srcdoc") ?? "")![1]!;
+        const fakeContentWindow = {} as Window;
+        Object.defineProperty(iframeEl, "contentWindow", {configurable: true, value: fakeContentWindow});
+
+        const send = (init: {origin: string; source: unknown; token: string}) =>
+            window.dispatchEvent(new MessageEvent("message", {
+                origin: init.origin,
+                source: init.source as MessageEventSource,
+                data: {type: "cosmos:escape", token: init.token},
+            }));
+
+        send({origin: "null", source: fakeContentWindow, token: "wrong_token_9999"});
+        send({origin: "null", source: {} as Window, token: mountToken});
+        send({origin: "http://127.0.0.1:4600", source: fakeContentWindow, token: mountToken});
+        await nextTick();
+        expect(wrapper.emitted("escape")).toBeUndefined();
+
+        send({origin: "null", source: fakeContentWindow, token: mountToken});
+        await nextTick();
+        expect(wrapper.emitted("escape")).toHaveLength(1);
+    });
+
+    it("srcdoc 首次加载之后再出现 load 视为被沙箱脚本导航走：撤掉 iframe；换外观重写 srcdoc 不算", async () => {
+        const wrapper = mount(SafeHtmlBriefFrame, {
+            props: {headline: "导航简报", summary: "s", html: "<p>x</p>", evidence: [], appearance: "light"},
+        });
+        mountedWrappers.push(wrapper);
+
+        await wrapper.get("iframe[data-cosmos-sandbox-iframe]").trigger("load");
+        expect(wrapper.find("iframe[data-cosmos-sandbox-iframe]").exists()).toBe(true);
+
+        // 换外观：srcdoc 重写后浏览器会再发一次“首次”load
+        await wrapper.setProps({appearance: "dark"});
+        await wrapper.get("iframe[data-cosmos-sandbox-iframe]").trigger("load");
+        expect(wrapper.find("iframe[data-cosmos-sandbox-iframe]").exists()).toBe(true);
+
+        // 第二次 load（没有 srcdoc 变化）：脚本把 iframe 导航走了
+        await wrapper.get("iframe[data-cosmos-sandbox-iframe]").trigger("load");
+        expect(wrapper.find("iframe[data-cosmos-sandbox-iframe]").exists()).toBe(false);
+        expect(wrapper.get("[data-cosmos-sandbox-navigated]").text()).toContain("已离开原页面");
     });
 });

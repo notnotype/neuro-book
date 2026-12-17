@@ -1,8 +1,8 @@
 import {afterEach, describe, expect, test} from "bun:test";
-import {mkdtempSync, rmSync} from "node:fs";
+import {rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
-import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
+import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
 
 import {CosmosDatabaseLockError, openCosmosDatabase, SQLITE_PRAGMA_SEQUENCE} from "./backend/database";
 import {computeContentFingerprint, deriveExternalKey, toFtsMatchQuery} from "./backend/keys";
@@ -11,7 +11,7 @@ import {COSMOS_BUSINESS_TABLES, COSMOS_FTS_TABLE} from "./backend/schema";
 const createdDirs: string[] = [];
 
 function createTempDir(): string {
-    const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-storage-"));
+    const dir = makeCosmosTempDir("cosmos-storage-");
     createdDirs.push(dir);
     return dir;
 }
@@ -173,6 +173,59 @@ describe("cosmos.storage", () => {
             expect(handle.searchItemsFts("Rumor")).toHaveLength(0);
         } finally {
             handle.close();
+        }
+    });
+
+    test("删除条目同事务清掉全文索引、检索词含 NUL 不报错、同指纹仍刷新附件与作者账号", () => {
+        const dir = createTempDir();
+        const handle = openCosmosDatabase({dbPath: join(dir, "cosmos.sqlite")});
+        try {
+            handle.db
+                .query("INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+                .run("src-1", "RSS", "rss", 1000, 1000);
+            const base = {
+                sourceId: "src-1",
+                externalKey: "external:a",
+                contentFingerprint: "fp-a",
+                sourceKind: "rss" as const,
+                title: "needle title",
+                contentText: "alpha beta",
+                capturedAt: 1000,
+                updatedAt: 1000,
+            };
+            handle.upsertItemWithFts({...base, id: "item-a", mediaJson: '["old.png"]'});
+            expect(handle.searchItemsFts("needle")).toHaveLength(1);
+
+            // 同指纹：正文不变，附件与作者账号照常刷新，且不算内容修订
+            const refreshed = handle.upsertItemWithFts({
+                ...base,
+                id: "item-a2",
+                mediaJson: '["new.png"]',
+                authorHandle: "@dylan",
+            });
+            expect(refreshed).toEqual({id: "item-a", created: false, changed: false});
+            expect(
+                handle.db.query("SELECT media_json, author_handle FROM items WHERE id = ?").get("item-a"),
+            ).toEqual({media_json: '["new.png"]', author_handle: "@dylan"});
+
+            // NUL 当作分隔符，不再触发 FTS5 的 unterminated string
+            expect(handle.searchItemsFts("needle\u0000title")).toHaveLength(1);
+
+            // 经公开 transaction 删除主表行后，全文索引不得再命中
+            handle.transaction((db) => db.query("DELETE FROM items WHERE id = ?").run("item-a"));
+            expect(handle.searchItemsFts("needle")).toEqual([]);
+        } finally {
+            handle.close();
+        }
+    });
+
+    test("初始化失败会关掉连接并释放锁，同进程可重试", () => {
+        const dir = createTempDir();
+        const dbPath = join(dir, "broken.sqlite");
+        writeFileSync(dbPath, "this is not a sqlite database file".repeat(64));
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+            // 第二次不是 CosmosDatabaseLockError，说明第一次失败后锁已释放
+            expect(() => openCosmosDatabase({dbPath})).toThrow(/not a database/u);
         }
     });
 

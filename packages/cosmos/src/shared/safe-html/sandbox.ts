@@ -4,27 +4,28 @@
  * - 注入与宿主昼/夜纸墨主题对齐的只读 CSS 变量；
  * - 注入带单次挂载 `mountToken` 的 `ResizeObserver` 高度上报脚本；
  * - 严格校验 `postMessage`（`origin === "null"` + `source` + `type` + `token`），高度钳制 `[240, 4000]`px。
+ *
+ * 简报 HTML 的拆分与校验用同一个解析器（parse5）：后端校验的是 `parse(html)` 的树，
+ * 这里渲染的也是同一棵树序列化后的结果，不再用正则二次切 HTML（正则不认识属性值、
+ * 脚本文本和注释里长得像标签的字符串，会让“校验过的”和“渲染的”不是同一份内容）。
  */
+
+import {parse, serialize, serializeOuter} from "parse5";
+import type {DefaultTreeAdapterTypes} from "parse5";
 
 export const SAFE_HTML_SANDBOX_CSP =
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
-
-export const SAFE_HTML_STATIC_CSP =
-    "default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
 
 export const SAFE_HTML_HEIGHT_MIN = 240;
 export const SAFE_HTML_HEIGHT_MAX = 4000;
 export const SAFE_HTML_HEIGHT_DEFAULT = 480;
 export const SAFE_HTML_HEIGHT_MESSAGE_TYPE = "cosmos:custom-height";
+export const SAFE_HTML_ESCAPE_MESSAGE_TYPE = "cosmos:escape";
 
 export type SafeHtmlAppearance = "light" | "dark";
 
 const SANDBOX_TOKEN_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
-const DOCTYPE_TAG_REGEX = /<!doctype\b[^>]*>/gi;
-const HEAD_SECTION_REGEX = /<head\b[^>]*>([\s\S]*?)<\/head>/gi;
-const BODY_SECTION_REGEX = /<body\b[^>]*>([\s\S]*)<\/body>/i;
-const STYLE_OR_SCRIPT_TAG_REGEX = /<(style|script)\b[^>]*>[\s\S]*?<\/\1>/gi;
-const OUTER_SHELL_TAG_REGEX = /<(script|style)\b[^>]*>[\s\S]*?<\/\1>|<\/?(?:html|head|body)\b[^>]*>|<(?:meta|base)\b[^>]*>/gi;
+const DROPPED_BODY_TAGS = new Set(["meta", "base", "link", "title"]);
 
 export function isValidSafeHtmlSandboxToken(token: string): boolean {
     return SANDBOX_TOKEN_PATTERN.test(token);
@@ -71,39 +72,62 @@ function buildThemeStyleCss(appearance: SafeHtmlAppearance): string {
     ].join("\n");
 }
 
+/**
+ * 注意：token 写在 iframe 内的脚本里，沙箱内的其他脚本读得到（例如读 `document.scripts`），
+ * 所以它只能挡住别的窗口冒充上报，挡不住简报内容本身；高度上报被钳制在 `[MIN, MAX]`，影响有限。
+ */
 function buildHeightReportScript(token: string): string {
     const serializedType = JSON.stringify(SAFE_HTML_HEIGHT_MESSAGE_TYPE).replace(/</g, "\\u003c");
     const serializedToken = JSON.stringify(token).replace(/</g, "\\u003c");
-    return `(function(){var T=${serializedType},K=${serializedToken},MIN=${SAFE_HTML_HEIGHT_MIN},MAX=${SAFE_HTML_HEIGHT_MAX},prev=0;function report(){var b=document.body,d=document.documentElement;var raw=b?Math.max(b.scrollHeight,b.offsetHeight,Math.ceil(b.getBoundingClientRect().height)):(d?d.scrollHeight:0);if(!Number.isFinite(raw)||raw<=0)return;var h=Math.min(MAX,Math.max(MIN,Math.ceil(raw)));if(h===prev)return;prev=h;try{if(window.parent&&window.parent!==window){window.parent.postMessage({type:T,token:K,height:h},"*");}}catch(_e){}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",report,{once:true});}else{report();}window.addEventListener("load",report);if(typeof ResizeObserver==="function"){var ro=new ResizeObserver(report);if(document.body)ro.observe(document.body);}})();`;
+    const serializedEscapeType = JSON.stringify(SAFE_HTML_ESCAPE_MESSAGE_TYPE).replace(/</g, "\\u003c");
+    // 焦点在 iframe 里时按键不会冒泡到宿主页面，所以 Escape 由这里转发，宿主据此关闭精读弹层。
+    return `(function(){var T=${serializedType},K=${serializedToken},E=${serializedEscapeType},MIN=${SAFE_HTML_HEIGHT_MIN},MAX=${SAFE_HTML_HEIGHT_MAX},prev=0;function report(){var b=document.body,d=document.documentElement;var raw=b?Math.max(b.scrollHeight,b.offsetHeight,Math.ceil(b.getBoundingClientRect().height)):(d?d.scrollHeight:0);if(!Number.isFinite(raw)||raw<=0)return;var h=Math.min(MAX,Math.max(MIN,Math.ceil(raw)));if(h===prev)return;prev=h;try{if(window.parent&&window.parent!==window){window.parent.postMessage({type:T,token:K,height:h},"*");}}catch(_e){}}if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",report,{once:true});}else{report();}window.addEventListener("load",report);document.addEventListener("keydown",function(ev){if(ev.key==="Escape"){try{window.parent.postMessage({type:E,token:K},"*");}catch(_e){}}});if(typeof ResizeObserver==="function"){var ro=new ResizeObserver(report);if(document.body)ro.observe(document.body);}})();`;
 }
 
-function extractHeadAndBody(rawHtml: string): {headNodes: string; bodyNodes: string} {
-    const headChunks: string[] = [];
-    let working = rawHtml.replace(DOCTYPE_TAG_REGEX, "");
+type HtmlNode = DefaultTreeAdapterTypes.Node;
+type HtmlElement = DefaultTreeAdapterTypes.Element;
 
-    working = working.replace(HEAD_SECTION_REGEX, (_match, headInner: string) => {
-        const preserved = headInner.match(STYLE_OR_SCRIPT_TAG_REGEX);
-        if (preserved) {
-            headChunks.push(...preserved);
-        }
-        return "";
-    });
+function isElement(node: HtmlNode): node is HtmlElement {
+    return "tagName" in node;
+}
 
-    const bodyMatch = working.match(BODY_SECTION_REGEX);
-    if (bodyMatch) {
-        working = bodyMatch[1] ?? "";
-    }
+function childElement(parent: HtmlNode, tagName: string): HtmlElement | undefined {
+    if (!("childNodes" in parent)) return undefined;
+    return parent.childNodes.find((child): child is HtmlElement => isElement(child) && child.tagName === tagName);
+}
 
-    const bodyNodes = working
-        .replace(OUTER_SHELL_TAG_REGEX, (fullMatch, preservedTag?: string) => (
-            preservedTag ? fullMatch : ""
-        ))
-        .trim();
+/** 摘掉 body 里会改变文档元信息的元素（meta/base/link/title）；宿主外壳已提供这些。 */
+function dropMetaElements(parent: HtmlNode): void {
+    if (!("childNodes" in parent)) return;
+    parent.childNodes = parent.childNodes.filter((child) => !(isElement(child) && DROPPED_BODY_TAGS.has(child.tagName)));
+    for (const child of parent.childNodes) dropMetaElements(child);
+}
 
-    return {
-        headNodes: headChunks.join("\n"),
-        bodyNodes,
-    };
+export interface SafeHtmlDocumentParts {
+    /** head 里保留的 `<style>`、`<script>`，已由 parse5 序列化。 */
+    readonly headHtml: string;
+    /** body 内部 HTML，已由 parse5 序列化。 */
+    readonly bodyHtml: string;
+}
+
+/**
+ * 用 parse5 把一份简报 HTML 拆成宿主外壳要的 head 与 body 两段。
+ * 校验器（后端）与外壳（前端）共用它，保证“校验的树”就是“渲染的树”。
+ */
+export function splitSafeHtmlDocument(html: string): SafeHtmlDocumentParts {
+    const document = parse(html);
+    const root = childElement(document, "html");
+    const head = root ? childElement(root, "head") : undefined;
+    const body = root ? childElement(root, "body") : undefined;
+
+    const headHtml = (head?.childNodes ?? [])
+        .filter((node): node is HtmlElement => isElement(node) && (node.tagName === "style" || node.tagName === "script"))
+        .map((node) => serializeOuter(node))
+        .join("\n");
+
+    if (!body) return {headHtml, bodyHtml: ""};
+    dropMetaElements(body);
+    return {headHtml, bodyHtml: serialize(body).trim()};
 }
 
 export function buildSafeHtmlSrcDoc({
@@ -120,7 +144,7 @@ export function buildSafeHtmlSrcDoc({
     }
 
     const resolvedAppearance: SafeHtmlAppearance = appearance === "dark" ? "dark" : "light";
-    const {headNodes, bodyNodes} = extractHeadAndBody(html);
+    const {headHtml, bodyHtml} = splitSafeHtmlDocument(html);
     const themeCss = buildThemeStyleCss(resolvedAppearance);
     const heightScript = buildHeightReportScript(token);
 
@@ -132,10 +156,10 @@ export function buildSafeHtmlSrcDoc({
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         `<style>${themeCss}</style>`,
-        headNodes,
+        headHtml,
         "</head>",
         "<body>",
-        bodyNodes,
+        bodyHtml,
         `<script>${heightScript}</script>`,
         "</body>",
         "</html>",
@@ -152,11 +176,12 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return proto === Object.prototype || proto === null;
 }
 
-export function parseSafeHtmlHeightMessage(
+/** 校验来自沙箱的消息：不透明源、来自本 iframe、带本次挂载的 token；通过时返回消息体。 */
+function parseSandboxMessage(
     event: {origin: string; data: unknown; source: unknown},
     expectedSource: unknown,
     expectedToken: string,
-): number | null {
+): Record<string, unknown> | null {
     if (event.origin !== "null") {
         return null;
     }
@@ -169,13 +194,22 @@ export function parseSafeHtmlHeightMessage(
     if (!isPlainObject(event.data)) {
         return null;
     }
-    if (event.data.type !== SAFE_HTML_HEIGHT_MESSAGE_TYPE) {
-        return null;
-    }
     if (event.data.token !== expectedToken) {
         return null;
     }
-    const rawHeight = event.data.height;
+    return event.data;
+}
+
+export function parseSafeHtmlHeightMessage(
+    event: {origin: string; data: unknown; source: unknown},
+    expectedSource: unknown,
+    expectedToken: string,
+): number | null {
+    const data = parseSandboxMessage(event, expectedSource, expectedToken);
+    if (data === null || data.type !== SAFE_HTML_HEIGHT_MESSAGE_TYPE) {
+        return null;
+    }
+    const rawHeight = data.height;
     if (typeof rawHeight !== "number" || !Number.isFinite(rawHeight) || rawHeight <= 0) {
         return null;
     }
@@ -183,4 +217,12 @@ export function parseSafeHtmlHeightMessage(
         SAFE_HTML_HEIGHT_MAX,
         Math.max(SAFE_HTML_HEIGHT_MIN, Math.round(rawHeight)),
     );
+}
+
+export function isSafeHtmlEscapeMessage(
+    event: {origin: string; data: unknown; source: unknown},
+    expectedSource: unknown,
+    expectedToken: string,
+): boolean {
+    return parseSandboxMessage(event, expectedSource, expectedToken)?.type === SAFE_HTML_ESCAPE_MESSAGE_TYPE;
 }

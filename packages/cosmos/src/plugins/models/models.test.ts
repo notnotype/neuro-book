@@ -1,19 +1,19 @@
 import {afterEach, describe, expect, test} from "bun:test";
-import {mkdtempSync, rmSync} from "node:fs";
+import {rmSync} from "node:fs";
 import {join} from "node:path";
 
 import {openCredentials} from "@notnotype/nb-harness/models";
 import {createModelsCore} from "@notnotype/nb-models/core";
-import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
 
 import {openFileSettingsStore} from "cosmos/plugins/settings/backend/store";
+import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
 
 import {createCosmosModelsConfigStore, createFileIconStore, createFileSourceStore, loadInstallSecret} from "./backend/store";
 
 const createdDirs: string[] = [];
 
 function createTempDir(): string {
-    const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-models-"));
+    const dir = makeCosmosTempDir("cosmos-models-");
     createdDirs.push(dir);
     return dir;
 }

@@ -50,7 +50,7 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
         throw new CosmosDatabaseLockError(lockPath);
     }
 
-    let db: Database;
+    let db: Database | undefined;
     try {
         db = new Database(options.dbPath, {create: true});
         for (const pragma of SQLITE_PRAGMA_SEQUENCE) {
@@ -59,7 +59,12 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
         }
         applyCosmosMigrations(db);
     } catch (error) {
-        lock.release();
+        // 初始化失败时连接也要关：同进程重试启动会累积打开的文件描述符。
+        try {
+            db?.close(false);
+        } finally {
+            lock.release();
+        }
         throw error;
     }
 
@@ -80,6 +85,13 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
             title = ?, summary = ?, content_text = ?, content_blocks_json = ?,
             web_url = ?, author_name = ?, author_handle = ?, media_json = ?,
             signal_score = ?, signal_flags_json = ?, published_at = ?, updated_at = ?
+        WHERE id = ?`,
+    );
+    // 指纹不含附件与作者账号（它们不是“内容修订”），指纹相同时仍要把这两列刷新到最新值。
+    const refreshMetadata = db.query(
+        `UPDATE items SET
+            media_json = COALESCE(?, media_json),
+            author_handle = COALESCE(?, author_handle)
         WHERE id = ?`,
     );
     const deleteFts = db.query("DELETE FROM items_fts WHERE item_id = ?");
@@ -142,6 +154,7 @@ export function openCosmosDatabase(options: OpenCosmosDatabaseOptions): CosmosDa
             }
 
             if (existing.content_fingerprint === input.contentFingerprint) {
+                refreshMetadata.run(input.mediaJson ?? null, input.authorHandle ?? null, existing.id);
                 return {id: existing.id, created: false, changed: false};
             }
 

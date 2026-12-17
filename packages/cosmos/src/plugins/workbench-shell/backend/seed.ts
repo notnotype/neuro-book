@@ -131,11 +131,11 @@ export function buildSampleFeedItems(safeHtml: CosmosSafeHtmlService): FeedCardI
             sourceLabel: "Cosmos 安全 HTML 简报",
             publishedLabel: "28 分钟前",
             title: "交互微简报：高密液冷供应链 KPI 与正反视角对照卡",
-            excerpt: "采用 parse5 AST 校验与 opaque-origin iframe 沙箱隔离渲染，内置 KPI 卡片与无外链交互切换。",
+            excerpt: "内置 KPI 卡片与无外链的交互切换，在精读里可切换「供应链视角」与「证伪与风险」。",
             tags: ["安全沙箱", "交互简报", "硬件追踪"],
-            guide: "本简报经 `cosmos.safe-html` 服务端 fail-closed AST 校验（无外链、无跨源权限），点击进入 92vw 精读弹层可在隔离沙箱中切换「供应链视角」与「证伪与风险」。",
+            guide: "这是一份带交互的简报：同一组数据可在「供应链视角」与「证伪与风险」之间切换，先看结论再看反面证据。",
             originalParagraphs: [
-                "以下为隔离沙箱渲染的交互式安全 HTML 简报正文（iframe 锁定 sandbox=\"allow-scripts\"，无 allow-same-origin，不透明源 origin === \"null\"）。",
+                "以下是这份交互式简报的正文。",
             ],
             safeHtml: {
                 headline: validatedBrief.data.headline,

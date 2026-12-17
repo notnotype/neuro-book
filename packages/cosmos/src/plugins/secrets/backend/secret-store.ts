@@ -7,7 +7,7 @@
  */
 
 import {createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID} from "node:crypto";
-import {access, link, mkdir, readdir, readFile, rename, unlink, writeFile} from "node:fs/promises";
+import {access, link, mkdir, open, readdir, readFile, rename, unlink, writeFile} from "node:fs/promises";
 import {basename, dirname, isAbsolute, join, relative, resolve} from "node:path";
 
 import type {CosmosSecretsService, SecretMasterKeySource, SecretStoreConfigurationSummary} from "../shared/contracts";
@@ -30,7 +30,7 @@ const BASE64_32_BYTES_PATTERN = /^[A-Za-z0-9+/]{43}=?$/;
 const BASE64URL_IV_PATTERN = /^[A-Za-z0-9_-]{16}$/;
 const BASE64URL_TAG_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 const BASE64URL_SEGMENT_PATTERN = /^[A-Za-z0-9_-]+$/;
-const UTF8_STRICT_DECODER = new TextDecoder("utf-8", {fatal: true});
+const UTF8_STRICT_DECODER = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true});
 const LINK_UNSUPPORTED_CODES: Record<string, true> = {
     EPERM: true,
     EXDEV: true,
@@ -46,6 +46,7 @@ export type SecretStoreErrorCode =
     | "secret_master_key_conflict"
     | "secret_master_key_invalid"
     | "secret_master_key_missing"
+    | "secret_master_key_insecure"
     | "secret_envelope_unsupported"
     | "secret_envelope_invalid"
     | "secret_key_mismatch"
@@ -249,13 +250,39 @@ function decryptEnvelopeV1(secretRef: string, envelope: ParsedEnvelopeV1, key: R
     }
 }
 
+/**
+ * 读主密钥文件：在同一个文件描述符上先验证是普通文件、且组与其他用户没有任何权限（POSIX），再读内容。
+ * 备份恢复或搬动文件后权限常被放宽，此时 AES 密文等于没有保密，所以直接拒绝而不是带病启动。
+ * Windows 没有 POSIX 权限位，靠用户配置目录的 ACL，这里不检查。
+ */
+async function readKeyFileChecked(keyPath: string): Promise<string> {
+    const handle = await open(keyPath, "r");
+    try {
+        if (process.platform !== "win32") {
+            const info = await handle.stat();
+            if (!info.isFile()) {
+                throw new SecretStoreError("secret_master_key_insecure", "SecretStore master key path is not a regular file.");
+            }
+            if ((info.mode & 0o077) !== 0) {
+                throw new SecretStoreError(
+                    "secret_master_key_insecure",
+                    "SecretStore master key file must not be accessible by group or other users (expected mode 0600).",
+                );
+            }
+        }
+        return await handle.readFile("utf8");
+    } finally {
+        await handle.close();
+    }
+}
+
 async function readMasterKeyFile(
     keyPath: string,
     source: "explicit_file" | "local_file",
 ): Promise<ResolvedMasterKey> {
     let raw: string;
     try {
-        raw = await readFile(keyPath, "utf8");
+        raw = await readKeyFileChecked(keyPath);
     } catch (error) {
         if (readNodeErrorCode(error) === "ENOENT") {
             const message = source === "explicit_file"
@@ -272,7 +299,7 @@ async function readMasterKeyFile(
 
 async function readLocalMasterKeyAfterRace(keyPath: string): Promise<ResolvedMasterKey> {
     for (let attempt = 0; attempt <= MASTER_KEY_READ_RETRY_LIMIT; attempt += 1) {
-        const raw = await readFile(keyPath, "utf8");
+        const raw = await readKeyFileChecked(keyPath);
         if (raw.trim().length > 0 || attempt === MASTER_KEY_READ_RETRY_LIMIT) {
             const bytes = parseMasterKeyBytes(raw);
             return {bytes, keyId: deriveKeyId(bytes)};
@@ -391,6 +418,20 @@ export class FileSecretStore implements CosmosSecretsService {
         };
     }
 
+    /**
+     * 主密钥只允许在没有任何已存凭据时懒生成。已有凭据却找不到主密钥说明密钥丢了：
+     * 再生成一把会让同一状态根混着两批互不兼容的凭据，还会盖掉能用备份密钥恢复的密文，
+     * 所以拒绝，要求先恢复密钥文件。
+     */
+    private async assertNoStoredSecrets(): Promise<void> {
+        if ((await this.listRefs()).length > 0) {
+            throw new SecretStoreError(
+                "secret_master_key_missing",
+                "Local SecretStore master key file is missing but encrypted secrets already exist; restore the key file instead of generating a new one.",
+            );
+        }
+    }
+
     private async loadOrCreateLocalMasterKey(keyPath: string): Promise<ResolvedMasterKey> {
         try {
             return await readMasterKeyFile(keyPath, "local_file");
@@ -400,6 +441,17 @@ export class FileSecretStore implements CosmosSecretsService {
             }
         }
 
+        try {
+            await this.assertNoStoredSecrets();
+        } catch (lostKeyError) {
+            // 并发的另一个写入者可能刚好在我们读到“缺失”之后建好了密钥并写入了凭据：再读一次区分真丢失。
+            try {
+                return await readMasterKeyFile(keyPath, "local_file");
+            } catch (rereadError) {
+                const stillMissing = rereadError instanceof SecretStoreError && rereadError.code === "secret_master_key_missing";
+                throw stillMissing ? lostKeyError : rereadError;
+            }
+        }
         await mkdir(dirname(keyPath), {recursive: true});
         const keyBytes = randomBytes(32);
         const encoded = `${keyBytes.toString("base64url")}\n`;
@@ -511,6 +563,7 @@ export class FileSecretStore implements CosmosSecretsService {
             };
         } catch (error) {
             if (error instanceof SecretStoreError && error.code === "secret_master_key_missing") {
+                await this.assertNoStoredSecrets();
                 return {
                     source: "local_file",
                     keyId: null,

@@ -232,12 +232,14 @@ export class SqliteTimerStore implements TimerStore {
     }
 
     listDueTimers(nowIso: string): DurableTimerRecord[] {
-        parseIsoTime(nowIso, "Timer now");
+        // 库里的 due_at 恒为 toISOString() 的 UTC 定宽格式，字典序才等于时间序；
+        // 带 +02:00 之类偏移的合法 ISO 输入必须先规整成同一格式再比较。
+        const nowUtcIso = new Date(parseIsoTime(nowIso, "Timer now")).toISOString();
         const rows = this.db
             .query<{idempotency_key: string; run_id: string; duration_ms: number; due_at: string}, [string]>(
                 "SELECT idempotency_key, run_id, duration_ms, due_at FROM workflow_timers WHERE due_at <= ? ORDER BY due_at ASC",
             )
-            .all(nowIso);
+            .all(nowUtcIso);
         return rows.map((row) => ({
             runId: row.run_id,
             idempotencyKey: row.idempotency_key,

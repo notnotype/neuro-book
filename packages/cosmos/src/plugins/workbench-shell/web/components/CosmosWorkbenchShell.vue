@@ -28,8 +28,12 @@ const emit = defineEmits<{
 /** 默认收起的极窄左侧导航轨（56px） */
 const railExpanded = ref(false);
 const activeNav = ref<"feed" | "briefs" | "sources">("feed");
-const activeLayoutId = ref<string>(props.layouts[0]?.id ?? "cosmos.feed-layout.mosaic");
-const selectedItem = ref<FeedCardItem | null>(null);
+const activeLayoutId = ref<string | null>(null);
+// 只存 id、条目由 items 派生：切到空态或条目被撤掉时精读弹层随之关闭，不会留着旧对象。
+const selectedId = ref<string | null>(null);
+const selectedItem = computed<FeedCardItem | null>(() =>
+    selectedId.value === null ? null : props.items.find((item) => item.id === selectedId.value) ?? null,
+);
 
 const navItems: ReadonlyArray<{readonly id: "feed" | "briefs" | "sources"; readonly icon: string; readonly label: string}> = [
     {id: "feed", icon: "◈", label: "情报流"},
@@ -57,9 +61,10 @@ const visibleItems = computed(() => {
     >
         <!-- 默认收起的极窄左侧导航轨（56px / 展开 216px） -->
         <aside
-            class="flex shrink-0 flex-col justify-between border-r transition-[width] duration-200"
+            class="flex shrink-0 flex-col justify-between border-r transition-[width]"
             :style="{
                 width: railExpanded ? '216px' : '56px',
+                transitionDuration: 'var(--motion-base)',
                 background: 'var(--bg-sidebar)',
                 borderColor: 'var(--border-color)',
             }"
@@ -79,7 +84,7 @@ const visibleItems = computed(() => {
                     <span v-if="railExpanded" class="ml-2 truncate text-xs">收起侧栏</span>
                 </button>
 
-                <nav class="mt-3 flex flex-col gap-1" aria-label="Cosmos 主导航">
+                <nav class="mt-3 flex flex-col gap-1" aria-label="主导航">
                     <button
                         v-for="nav in navItems"
                         :key="nav.id"
@@ -90,6 +95,7 @@ const visibleItems = computed(() => {
                             ? {background: 'var(--accent-bg)', color: 'var(--accent-text)'}
                             : {color: 'var(--text-secondary)'}"
                         :title="nav.label"
+                        :aria-current="activeNav === nav.id ? 'page' : undefined"
                         @click="activeNav = nav.id"
                     >
                         <span class="text-sm" aria-hidden="true">{{ nav.icon }}</span>
@@ -187,9 +193,6 @@ const visibleItems = computed(() => {
                         <h2 class="text-lg font-semibold" style="color: var(--text-main);">
                             底座通道与信源状态
                         </h2>
-                        <p class="mt-1 text-xs" style="color: var(--text-secondary);">
-                            所有敏感凭据与群号均经本地 AES-256-GCM SecretStore 隔离存储，回环地址强制绕过代理。
-                        </p>
                         <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
                             <div
                                 v-for="channel in watchdog.channels"
@@ -208,7 +211,7 @@ const visibleItems = computed(() => {
                         v-else-if="activeLayout !== null"
                         :items="visibleItems"
                         :selected-id="selectedItem?.id ?? null"
-                        @select="(item: FeedCardItem) => { selectedItem = item; }"
+                        @select="(item: FeedCardItem) => { selectedId = item.id; }"
                         @request-sample="emit('changeMode', 'sample')"
                     />
                 </div>
@@ -218,7 +221,7 @@ const visibleItems = computed(() => {
         <CosmosDetailSheet
             :item="selectedItem"
             :appearance="appearance"
-            @close="selectedItem = null"
+            @close="selectedId = null"
         />
     </div>
 </template>

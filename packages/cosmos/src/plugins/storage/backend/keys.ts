@@ -93,7 +93,9 @@ const HAS_ALNUM_RE = /[\p{L}\p{N}]/u;
  * 无有效检索词时返回 `null`，调用方应退化为非全文条件查询。
  */
 export function toFtsMatchQuery(rawQuery: string): string | null {
+    // NUL 会让 FTS5 在结束引号之前截断字面量（报 unterminated string），先当作分隔符。
     const tokens = rawQuery
+        .replaceAll("\u0000", " ")
         .trim()
         .split(/\s+/u)
         .map((token) => token.trim())

@@ -1,17 +1,15 @@
 import {afterEach, describe, expect, test} from "bun:test";
-import {mkdtempSync, rmSync} from "node:fs";
-import {join} from "node:path";
-
-import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
+import {rmSync} from "node:fs";
 
 import {readCosmosServerConfig} from "./config";
 import {claimCosmosStateRoot} from "./instance";
 import {startCosmosServer} from "./start";
+import {makeCosmosTempDir} from "./testing/temp-dir";
 
 const createdDirs: string[] = [];
 
 function createTempDir(): string {
-    const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-server-"));
+    const dir = makeCosmosTempDir("cosmos-server-");
     createdDirs.push(dir);
     return dir;
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed, ref} from "vue";
+import {computed, onUnmounted, ref, watch} from "vue";
 
 import type {WatchdogStatus} from "cosmos/plugins/workbench-shell/shared/contracts";
 
@@ -9,6 +9,33 @@ const props = defineProps<{
 }>();
 
 const open = ref(false);
+const rootRef = ref<HTMLElement | null>(null);
+
+function onDocumentPointerDown(event: PointerEvent): void {
+    if (rootRef.value !== null && event.target instanceof Node && !rootRef.value.contains(event.target)) {
+        open.value = false;
+    }
+}
+
+function onDocumentKeydown(event: KeyboardEvent): void {
+    if (event.key === "Escape") open.value = false;
+}
+
+// 面板只在打开期间监听文档：点面板外或按 Escape 收起。
+watch(open, (isOpen) => {
+    if (isOpen) {
+        document.addEventListener("pointerdown", onDocumentPointerDown);
+        document.addEventListener("keydown", onDocumentKeydown);
+    } else {
+        document.removeEventListener("pointerdown", onDocumentPointerDown);
+        document.removeEventListener("keydown", onDocumentKeydown);
+    }
+});
+
+onUnmounted(() => {
+    document.removeEventListener("pointerdown", onDocumentPointerDown);
+    document.removeEventListener("keydown", onDocumentKeydown);
+});
 
 const indicatorColor = computed(() => {
     if (props.connectionState === "offline" || props.status.state === "degraded") {
@@ -34,13 +61,12 @@ function channelDotColor(channelStatus: "healthy" | "standby" | "degraded"): str
 </script>
 
 <template>
-    <div class="relative" data-cosmos-watchdog>
+    <div ref="rootRef" class="relative" data-cosmos-watchdog>
         <button
             type="button"
             class="inline-flex max-w-[260px] items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors"
             style="background: var(--bg-panel); border-color: var(--border-color); color: var(--text-main);"
             :aria-expanded="open"
-            aria-haspopup="true"
             data-cosmos-watchdog-trigger
             @click="open = !open"
         >
@@ -60,7 +86,7 @@ function channelDotColor(channelStatus: "healthy" | "standby" | "degraded"): str
         >
             <div class="flex items-center justify-between border-b pb-2.5" style="border-color: var(--border-color);">
                 <div>
-                    <div class="text-xs font-semibold" style="color: var(--text-main);">Watchdog 活体值守</div>
+                    <div class="text-xs font-semibold" style="color: var(--text-main);">Watchdog 值守</div>
                     <div class="mt-0.5 text-[11px]" style="color: var(--text-muted);">
                         最近心跳 {{ formattedBeat }} · 下次巡检 {{ status.nextCheckSeconds }}s
                     </div>

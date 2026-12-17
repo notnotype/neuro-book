@@ -27,8 +27,10 @@ function parseDevPort(env: Readonly<Record<string, string | undefined>>, name: s
     const raw = env[name]?.trim();
     if (!raw) return fallback;
     const port = Number(raw);
-    if (!Number.isInteger(port) || port < 0 || port > 65_535) {
-        throw new CosmosDevConfigError(`${name} 必须是 0..65535 的整数，收到 ${raw}`);
+    // 不接受 0：开发模式要在启动前就把页面端口写进允许来源、后端端口写进 Vite 代理目标，
+    // 系统随机分配的端口在那之前不可知。
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+        throw new CosmosDevConfigError(`${name} 必须是 1..65535 的整数，收到 ${raw}`);
     }
     return port;
 }

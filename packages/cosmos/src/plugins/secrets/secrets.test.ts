@@ -1,9 +1,9 @@
 import {afterEach, describe, expect, test} from "bun:test";
 import {randomBytes} from "node:crypto";
-import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {chmodSync, existsSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
-import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
+import {makeCosmosTempDir} from "cosmos/server/testing/temp-dir";
 
 import {
     DEFAULT_MASTER_KEY_FILENAME,
@@ -18,7 +18,7 @@ import {
 const createdDirs: string[] = [];
 
 function createTempDir(): string {
-    const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-secrets-"));
+    const dir = makeCosmosTempDir("cosmos-secrets-");
     createdDirs.push(dir);
     return dir;
 }
@@ -144,6 +144,54 @@ describe("cosmos.secrets (FileSecretStore AES-256-GCM v1 + AAD)", () => {
         await expect(missingFileStore.verifyConfiguration()).rejects.toMatchObject({
             code: "secret_master_key_missing",
         });
+    });
+
+    test("已有凭据却丢了本地主密钥时拒绝启动与重新生成，空库才允许懒生成", async () => {
+        const dir = createTempDir();
+        const secretsRoot = join(dir, "secrets");
+        const first = new FileSecretStore({root: secretsRoot, env: {}});
+        await first.put("sec_rss_one", "value-1");
+
+        rmSync(join(dir, DEFAULT_MASTER_KEY_FILENAME));
+        const lost = new FileSecretStore({root: secretsRoot, env: {}});
+        await expect(lost.verifyConfiguration()).rejects.toMatchObject({code: "secret_master_key_missing"});
+        await expect(lost.put("sec_rss_two", "value-2")).rejects.toMatchObject({code: "secret_master_key_missing"});
+        expect(existsSync(join(dir, DEFAULT_MASTER_KEY_FILENAME))).toBe(false);
+        expect(await lost.listRefs()).toEqual(["sec_rss_one"]);
+    });
+
+    test.skipIf(process.platform === "win32")("主密钥文件对组或其他用户开放时拒绝使用", async () => {
+        const dir = createTempDir();
+        const secretsRoot = join(dir, "secrets");
+        const store = new FileSecretStore({root: secretsRoot, env: {}});
+        await store.put("sec_rss_one", "value-1");
+
+        const keyFile = join(dir, DEFAULT_MASTER_KEY_FILENAME);
+        chmodSync(keyFile, 0o644);
+        await expect(new FileSecretStore({root: secretsRoot, env: {}}).verifyConfiguration()).rejects.toMatchObject({
+            code: "secret_master_key_insecure",
+        });
+        await expect(new FileSecretStore({root: secretsRoot, env: {}}).read("sec_rss_one")).rejects.toMatchObject({
+            code: "secret_master_key_insecure",
+        });
+
+        const explicitFile = join(dir, "custom.key");
+        writeFileSync(explicitFile, randomBytes(32).toString("hex"), {mode: 0o640});
+        chmodSync(explicitFile, 0o640);
+        await expect(new FileSecretStore({root: secretsRoot, masterKeyFile: explicitFile}).verifyConfiguration()).rejects.toMatchObject({
+            code: "secret_master_key_insecure",
+        });
+
+        chmodSync(keyFile, 0o600);
+        expect(await new FileSecretStore({root: secretsRoot, env: {}}).read("sec_rss_one")).toBe("value-1");
+    });
+
+    test("以 U+FEFF 开头的凭据值解密往返保持原样", async () => {
+        const dir = createTempDir();
+        const store = new FileSecretStore({root: join(dir, "secrets"), masterKey: randomBytes(32)});
+        const value = "\uFEFFtoken-1";
+        await store.put("sec_rss_bom", value);
+        expect(await store.read("sec_rss_bom")).toBe(value);
     });
 
     test("拒绝含冒号、路径穿越与空字符串的 secretRef", async () => {

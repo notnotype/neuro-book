@@ -1,5 +1,5 @@
 ---
-标签: ["state:local", "state:shared-read", "io:read"]
+标签: ["state:local"]
 ---
 
 # CosmosShellHost
@@ -12,7 +12,7 @@
 
 ## 交互
 
-- 响应 `toggleAppearance` 与 `changeMode` 事件并委托给宿主控制器。
+- 响应 `toggleAppearance` 与 `changeMode` 事件并委托给宿主控制器；`changeMode` 失败由控制器记进诊断，不会变成未处理的 rejection。
 
 ## 数据
 
@@ -31,7 +31,3 @@ export interface Props {
 ## 不支持
 
 - 不直接访问浏览器本地存储，不绕过控制器发网络请求。
-
-## 隐藏通道理由
-
-- `state:shared-read` 与 `io:read`：作为工作台领域唯一根宿主组件，消费插件注入的 `CosmosShellController` 响应式快照并触发模式重拉。

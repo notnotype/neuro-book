@@ -6,7 +6,7 @@
  * - 加载 `@notnotype/nb-ui/themes/nbook` 昼/夜纸墨主题并交出 `cosmosWorkbenchRootKey`。
  */
 
-import {markRaw, ref} from "vue";
+import {markRaw, ref, shallowRef} from "vue";
 
 import {applyColorway} from "@notnotype/nb-ui/colorway";
 import {installTheme, isThemeInstalled} from "@notnotype/nb-ui/theme";
@@ -36,6 +36,8 @@ import type {CosmosShellController} from "./components/CosmosShellHost.vue";
 import MosaicFeedLayout from "./components/MosaicFeedLayout.vue";
 
 export const MOSAIC_LAYOUT_ID = "cosmos.feed-layout.mosaic";
+const MOSAIC_LABEL = "多态瀑布流";
+const MOSAIC_DESCRIPTION = "Cosmos 原生多态情报瀑布流底座";
 
 export function applyCosmosPaperTheme(appearance: SafeHtmlAppearance): void {
     if (typeof document === "undefined") return;
@@ -74,8 +76,8 @@ export const workbenchShellBrowserPlugin: PluginDefinition = {
             capability: FEED_LAYOUTS_POINT,
             id: MOSAIC_LAYOUT_ID,
             declaration: {
-                label: "多态瀑布流",
-                description: "Cosmos 原生多态情报瀑布流底座",
+                label: MOSAIC_LABEL,
+                description: MOSAIC_DESCRIPTION,
                 order: 0,
             },
         }],
@@ -85,7 +87,8 @@ export const workbenchShellBrowserPlugin: PluginDefinition = {
             const shellRemote = context.remote.use(cosmosWorkbenchContract);
 
             const layoutHandles = new Map<string, ContributionHandle>();
-            const layouts = ref<ReadonlyArray<FeedLayoutRegistration>>([]);
+            // 第三方贡献的布局带组件对象，不能让 Vue 深层包成代理。
+            const layouts = shallowRef<ReadonlyArray<FeedLayoutRegistration>>([]);
             const watchdog = ref<WatchdogStatus>(FALLBACK_WATCHDOG);
             const items = ref<ReadonlyArray<FeedCardItem>>([]);
             const mode = ref<"sample" | "empty">("sample");
@@ -123,8 +126,12 @@ export const workbenchShellBrowserPlugin: PluginDefinition = {
                 layouts.value = resolved;
             };
 
+            // 快速连点时后发的请求可能先回来：只采纳最新一次发出的请求的结果。
+            let latestLoad = 0;
             const loadState = async (nextMode: "sample" | "empty"): Promise<void> => {
+                const loadId = ++latestLoad;
                 const payload = orThrow(await shellRemote.getState({mode: nextMode}));
+                if (loadId !== latestLoad) return;
                 watchdog.value = payload.watchdog;
                 items.value = payload.items;
                 mode.value = payload.mode;
@@ -143,13 +150,26 @@ export const workbenchShellBrowserPlugin: PluginDefinition = {
                     appearance.value = appearance.value === "light" ? "dark" : "light";
                     applyCosmosPaperTheme(appearance.value);
                 },
-                changeMode: loadState,
+                // 界面上的切换失败不能变成未处理的 rejection：记进诊断，保留当前数据。
+                async changeMode(nextMode) {
+                    try {
+                        await loadState(nextMode);
+                    } catch (error) {
+                        diagnostics.record({
+                            level: "warn",
+                            event: "cosmos.workbench.load-state-failed",
+                            message: `切换到 ${nextMode} 失败`,
+                            error,
+                            source: {plugin: descriptor.id},
+                        });
+                    }
+                },
             };
 
             const mosaicRegistration: FeedLayoutRegistration = {
                 id: MOSAIC_LAYOUT_ID,
-                label: "多态瀑布流",
-                description: "Cosmos 原生多态情报瀑布流底座",
+                label: MOSAIC_LABEL,
+                description: MOSAIC_DESCRIPTION,
                 order: 0,
                 component: markRaw(MosaicFeedLayout),
             };

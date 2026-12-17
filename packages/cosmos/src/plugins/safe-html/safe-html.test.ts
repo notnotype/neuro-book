@@ -46,6 +46,19 @@ describe("cosmos.safe-html — 资产 A（安全 HTML 简报 AST 攻防校验与
         expect(onclickRes).toEqual({ok: false, reasonCode: "disallowed_script"});
     });
 
+    test("srcdoc 与校验用同一解析器：脚本文本与属性里的 head、body 字样不会吞掉合法内容", () => {
+        const html = '<p>x</p><script>var a="<head>";</script><p>mid-content</p><script>var b="</head>";</script><p title="</body>">tail</p>';
+        const res = validateSafeHtmlBrief(makePayload(html));
+        expect(res.ok).toBe(true);
+        const srcDoc = buildSafeHtmlSrcDoc({html, token: "token-12345678"});
+        expect(srcDoc).toContain("mid-content");
+        expect(srcDoc).toContain('var a="<head>";');
+        expect(srcDoc).toContain('var b="</head>";');
+        expect(srcDoc).toContain('title="</body>">tail</p>');
+        // 宿主外壳的 CSP 仍排在 head 最前
+        expect(srcDoc.indexOf("Content-Security-Policy")).toBeLessThan(srcDoc.indexOf("mid-content"));
+    });
+
     test("钻入 <template>.content 拦截隐藏的 <iframe> 与外链资源绕过", () => {
         expect(
             validateSafeHtmlBrief(makePayload('<template><iframe src="https://evil.example"></iframe></template>')),

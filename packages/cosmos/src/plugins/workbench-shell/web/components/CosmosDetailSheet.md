@@ -1,22 +1,23 @@
 ---
-标签: ["state:local", "env:global"]
+标签: ["state:local"]
 ---
 
 # CosmosDetailSheet
 
-R6-A 92vw 宽幅杂志精读大弹层。按主人 R6 拍板，Phase 1 不设 Bot 评论区，阅读面精简为「导读 + 纯原文」两层结构，支持普通文章纯文本原文及嵌入 `<SafeHtmlBriefFrame>` 安全 HTML 简报。
+R6-A 宽幅杂志精读弹层。按主人 R6 拍板，Phase 1 不设 Bot 评论区，阅读面精简为「导读 + 原文」两层结构，支持普通文章纯文本原文及嵌入 `<SafeHtmlBriefFrame>` 安全 HTML 简报。外框是 nb-ui 的 `ModalDialog`（挡页面：只看一条情报），焦点锁定、背景不可交互与滚动、Escape 只关最上层、关闭后焦点回到打开前的卡片都由它承担，本组件不再自己处理。
 
 ## 布局
 
-- 居中覆盖视口，宽度 `min(92vw, 1320px)`，高度 `min(90vh, 920px)`；
-- 顶栏固定显示来源、异动等级、发布时间与关闭按钮；
-- 主体滚动区包含：① 杂志风大标题与标签条；② 导读（Guide）高亮摘要卡；③ 纯原文（Original）正文章节及可选安全 HTML 沙箱简报；
-- `390×844` 下宽度自适应至 `96vw`，内边距收窄，保持零横向溢出。
+- 居中遮罩弹层，宽度 `min(1320px, 容器宽 - 32px)`，高度 `min(920px, 容器高 - 32px)`；
+- 标题区显示条目标题与关闭按钮，右侧附来源、异动等级与发布时间；
+- 正文区滚动，依次是标签条、导读（Guide）高亮摘要卡、原文（Original）章节及可选安全 HTML 沙箱简报；
+- `390×844` 下宽度由 `ModalDialog` 收窄并保留左右各 16px，保持零横向溢出。
 
 ## 交互
 
 - 点击遮罩、点击关闭按钮或按 `Escape` 触发 `close` 事件；
-- 打开时将焦点移入弹层关闭按钮。
+- 焦点在安全 HTML 简报的 iframe 里时，按键到不了宿主页面，`SafeHtmlBriefFrame` 把 Escape 转成 `escape` 事件，同样触发 `close`；
+- 打开时焦点移入弹层，关闭后回到打开前的元素（`ModalDialog` 保证）。
 
 ## 数据
 
@@ -24,7 +25,7 @@ R6-A 92vw 宽幅杂志精读大弹层。按主人 R6 拍板，Phase 1 不设 Bot
 export interface Props {
     /** 当前精读的情报条目；null 时不显示弹层。 */
     item: FeedCardItem | null;
-    /** 昼/夜外观，透传给内部 SafeHtmlBriefFrame。 */
+    /** 昼/夜外观，透传给内部 SafeHtmlBriefFrame；缺省 "light"。 */
     appearance?: "light" | "dark";
 }
 ```
@@ -34,12 +35,8 @@ export interface Props {
 
 ## 状态
 
-- `item === null` 时隐藏不挂载内容；有值时渲染 92vw 纸墨杂志大弹层。
+- `item === null` 时弹层关闭；有值时打开。条目被撤掉（例如切到空态）时由调用方把 `item` 置空，弹层随之关闭。
 
 ## 不支持
 
 - Phase 1 不包含 Bot 评论区或 inline 编辑器。
-
-## 隐藏通道理由
-
-- `env:global`：监听 `window.keydown` 的 `Escape` 快捷键关闭弹层，在 `onUnmounted` 中解除监听。

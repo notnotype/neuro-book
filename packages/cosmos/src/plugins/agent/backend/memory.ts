@@ -2,6 +2,13 @@
  * Cosmos 极简文件夹记忆服务（`<COSMOS_STATE_ROOT>/memory/`）：
  * 直接建立在 `@notnotype/nb-harness/kit/files/local` 的 `localFiles` 之上，
  * 严格限定所有读写在 `memory://` 方案下，自动阻断 `../` 路径穿越与指向目录外的符号链接（`outside-root`）。
+ *
+ * 已知边界（2026-12-17 审查记录，按“单用户本机、Agent 没有 shell 与建链接能力”接受）：
+ * - `sessionFiles` 同时映射了 `artifacts` 根：那是 harness 把工具长输出落成日志后供 Agent 回读的宿主专用目录
+ *   （`localFiles` 禁止 Agent 写它），里面只有本次运行的工具输出，不含凭据；`memory/` 的读写仍只走 `memory://`。
+ * - 路径隔离依赖 `localFiles` 的 `realpath` 校验：memory 树内由人手放入的指向树外的符号链接会被拒，
+ *   但硬链接、根目录被换成链接、校验与打开之间的竞态（TOCTOU）不防。要防这些得让 nb-harness 的 `localFiles`
+ *   改用目录描述符，不在 Cosmos 里补丁。
  */
 
 import {mkdir} from "node:fs/promises";

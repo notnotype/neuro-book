@@ -127,6 +127,14 @@ const MIGRATION_V1_STATEMENTS: readonly string[] = [
         tokenize = 'unicode61'
     )`,
 
+    // 独立 FTS 表没有外键级联：items 行无论经哪条路径被删，索引行都必须同事务跟着删，
+    // 否则搜索（直接读 items_fts）会返回已不存在的条目。
+    `CREATE TRIGGER IF NOT EXISTS items_fts_after_delete AFTER DELETE ON items BEGIN
+        DELETE FROM items_fts WHERE item_id = old.id;
+    END`,
+    // 清掉触发器出现之前可能遗留的孤儿索引行（幂等）。
+    `DELETE FROM items_fts WHERE item_id NOT IN (SELECT id FROM items)`,
+
     // 7. 轻量标签与专题归属
     `CREATE TABLE IF NOT EXISTS story_tags (
         story_id    TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
