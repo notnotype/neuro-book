@@ -1,0 +1,53 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t03-study-book-reading-mode",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "学习类书籍精读态 · 第 1 轮高保真活原型（知识脉络 + 划选答疑 + 费曼卡片）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f4c5707c30c2148ce888e59ad71828170b0ba573362a38cd1e0873cbabea6394",
+    "files": [
+        "index.html",
+        "r1/shots/s-cards-review.webp",
+        "r1/shots/s-dark.webp",
+        "r1/shots/s-glass-pure.webp",
+        "r1/shots/s-light-default.webp",
+        "r1/shots/s-mindmap.webp",
+        "r1/shots/s-selection-popover.webp",
+        "r1/study-book-reading.html"
+    ],
+    "questions": [
+        {
+            "id": "t03-study-signoff",
+            "type": "single",
+            "label": "这套学习类书籍精读态的交互与视觉美学定稿吗？",
+            "options": [
+                {
+                    "value": "approve-study-v1",
+                    "label": "定稿通过，排入 w00069 精读态落地（推荐）"
+                },
+                {
+                    "value": "tweak-study",
+                    "label": "大方向可以，再微调一轮局部细节"
+                },
+                {
+                    "value": "hold-study",
+                    "label": "先归档原型，延后再排期"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T08:34:42.301Z"
+}

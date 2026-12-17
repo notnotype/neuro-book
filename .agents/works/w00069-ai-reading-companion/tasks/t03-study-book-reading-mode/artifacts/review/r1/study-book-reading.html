@@ -1,0 +1,4051 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-theme="light" data-nb-appearance="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>系统之美 · 书房精读台</title>
+<style>
+/* ==========================================================================
+ * === L1 TOKENS ===
+ * 唯一色值与光学材料登记处。L2/L3 严禁出现任何字面颜色（#hex / rgb / hsl）。
+ * ========================================================================== */
+:root {
+  /* 排版：拉丁在前、CJK 在后；字距归零；中文严禁斜体，强调换楷体 */
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Source Han Sans CN", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: "Source Han Serif CN", "Noto Serif CJK SC", "FZShuSong-Z01", "Songti SC", "STSong", serif;
+  --font-kai: "FZKai-Z03S", "KaiTi", "STKaiti", "Kaiti SC", "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  --font-display: var(--font-serif);
+  --font-emphasis: var(--font-kai);
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+  /* 字号与字重 */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --leading-tight: 1.32;
+  --leading-ui: 1.5;
+  --tracking-ui: 0;
+
+  /* 阅读排版变量（由 Aa 面板实时驱动） */
+  --reader-font: var(--font-serif);
+  --reader-size: 16.5px;
+  --reader-leading: 1.85;
+  --reader-measure: 680px;
+  --reader-para-gap: 0.96em;
+
+  /* 间距刻度 */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+  --space-8: 32px;
+
+  /* 几何与圆角 */
+  --border-w: 1px;
+  --radius-inline: 3px;
+  --radius-control: 6px;
+  --radius-menu: 8px;
+  --radius-panel: 12px;
+  --radius-paper: 14px;
+  --radius-window: 14px;
+  --radius-pill: 999px;
+  --topbar-h: 44px;
+  --left-w: 266px;
+  --dock-w: 324px;
+  --dock-gap: 14px;
+  --menu-pad: 4px;
+
+  /* 动效令牌 */
+  --motion-fast: 110ms;
+  --motion-base: 160ms;
+  --motion-move: 260ms;
+  --motion-enter: 320ms;
+  --motion-layout: 400ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-dialog-leave: cubic-bezier(0.4, 0, 0.8, 0.5);
+
+  /* 默认主题：纸墨昼（NBOOK_LIGHT） */
+  --color-scheme: light;
+  --bg-main: #ece8df;
+  --bg-panel: #fffcf5;
+  --bg-sidebar: #f4f0e8;
+  --bg-subtle: #f6f2ea;
+  --bg-input: #fffcf5;
+  --bg-hover: #e7e2d8;
+  --text-main: #1f1c17;
+  --text-secondary: #57534b;
+  --text-muted: #666157;
+  --text-inverse: #fffcf5;
+  --border-color: #ddd7cc;
+  --border-strong: #c3bcb0;
+  --accent-main: #076ce1;
+  --accent-text: #0e5bcb;
+  --accent-bg: rgba(7, 108, 225, 0.10);
+  --selection-bg: rgba(7, 108, 225, 0.18);
+  --status-info: #0c6e90;
+  --status-success: #237332;
+  --status-warning: #8e5610;
+  --status-danger: #c0342a;
+  --shadow-color: #3b342b;
+  --light-specular: #ffffff;
+
+  /* 窗体底纹 */
+  --window-backdrop:
+    radial-gradient(64% 48% at 14% 4%, color-mix(in srgb, var(--bg-panel) 52%, transparent) 0%, transparent 74%),
+    radial-gradient(52% 44% at 88% 92%, color-mix(in srgb, var(--shadow-color) 4%, transparent) 0%, transparent 72%);
+
+  /* 语义表面与角色派生 */
+  --page-surface: var(--bg-panel);
+  --page-ink: var(--text-main);
+  --page-rule: color-mix(in srgb, var(--page-ink) 12%, transparent);
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --control-outline: color-mix(in srgb, var(--text-main) 14%, transparent);
+  --control-outline-hover: color-mix(in srgb, var(--text-main) 26%, transparent);
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 7.5%, transparent);
+  --overlay-item-strong: color-mix(in srgb, var(--text-main) 12.5%, transparent);
+
+  /* 书页器物投影 */
+  --paper-border: color-mix(in srgb, var(--page-ink) 8%, transparent);
+  --paper-shadow:
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+    0 12px 32px -12px color-mix(in srgb, var(--shadow-color) 11%, transparent),
+    0 28px 56px -24px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+
+  /* 停靠态左右薄片（遵循停靠面不用浮层阴影档） */
+  --dock-surface: color-mix(in srgb, var(--bg-sidebar) 86%, var(--bg-panel));
+  --dock-blur: blur(12px) saturate(1.18);
+  --dock-border: color-mix(in srgb, var(--text-main) 8%, transparent);
+  --dock-shadow:
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 68%, transparent);
+
+  /* 浮层与浮动浮镜（三层光学玻璃） */
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 86%, transparent);
+  --sel-pop-surface: color-mix(in srgb, var(--bg-panel) 95%, transparent);
+  --overlay-blur: blur(16px) saturate(1.32);
+  --overlay-border: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --elevation-popover:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 82%, transparent),
+    0 4px 12px -2px color-mix(in srgb, var(--shadow-color) 9%, transparent),
+    0 16px 36px -8px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+  --elevation-dialog:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 88%, transparent),
+    0 10px 26px -6px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 28px 64px -14px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  --elevation-orb:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 85%, transparent),
+    0 6px 18px -4px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+
+  /* 纸面交互与学术图例色调 */
+  --para-hover-bg: color-mix(in srgb, var(--text-main) 2.2%, transparent);
+  --para-active-bg: color-mix(in srgb, var(--status-warning) 7.5%, var(--bg-subtle));
+  --quote-paper-bg: color-mix(in srgb, var(--bg-sidebar) 58%, transparent);
+  --quote-paper-ring: color-mix(in srgb, var(--page-ink) 7%, transparent);
+  --diagram-bg: color-mix(in srgb, var(--bg-sidebar) 44%, var(--bg-panel));
+  --diagram-node-bg: var(--bg-panel);
+  --diagram-line: color-mix(in srgb, var(--page-ink) 44%, transparent);
+  --diagram-accent-line: color-mix(in srgb, var(--accent-text) 78%, transparent);
+  --entity-underline: color-mix(in srgb, var(--text-muted) 48%, transparent);
+  --entity-underline-hover: color-mix(in srgb, var(--accent-text) 78%, transparent);
+  --entity-hover-bg: color-mix(in srgb, var(--accent-main) 7%, transparent);
+  --sentence-mark-bg: color-mix(in srgb, var(--accent-main) 11%, transparent);
+  --mastered-dot: color-mix(in srgb, var(--status-success) 76%, transparent);
+  --pill-tray-bg: color-mix(in srgb, var(--text-main) 5%, transparent);
+  --pill-active-bg: var(--bg-panel);
+  --pill-active-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent-main) 76%, transparent);
+  --orb-glow: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--light-specular) 92%, transparent) 0%, color-mix(in srgb, var(--bg-sidebar) 86%, var(--status-success) 14%) 56%, color-mix(in srgb, var(--bg-main) 80%, var(--accent-main) 20%) 100%);
+  --orb-core: color-mix(in srgb, var(--accent-text) 72%, var(--text-main));
+  --swatch-light: #fffcf5;
+  --swatch-dark: #25211d;
+  --swatch-mist: #e5ebe8;
+  --swatch-glass: #f0e7d8;
+}
+
+/* 主题 2：纸墨夜（NBOOK_DARK） */
+:root[data-theme="dark"] {
+  --color-scheme: dark;
+  --bg-main: #201d1a;
+  --bg-panel: #2d2925;
+  --bg-sidebar: #272420;
+  --bg-subtle: #312d28;
+  --bg-input: #383129;
+  --bg-hover: #3a3530;
+  --text-main: #efe9df;
+  --text-secondary: #c3bcb0;
+  --text-muted: #a39b8e;
+  --text-inverse: #201d1a;
+  --border-color: #3e3933;
+  --border-strong: #504a43;
+  --accent-main: #0a84ff;
+  --accent-text: #5eb0ff;
+  --accent-bg: rgba(10, 132, 255, 0.16);
+  --selection-bg: rgba(10, 132, 255, 0.30);
+  --status-info: #64d2ff;
+  --status-success: #30d158;
+  --status-warning: #ff9f0a;
+  --status-danger: #f98375;
+  --shadow-color: #000000;
+  --light-specular: #ffffff;
+
+  --window-backdrop:
+    radial-gradient(58% 46% at 16% 6%, color-mix(in srgb, var(--status-warning) 6%, transparent) 0%, transparent 72%),
+    radial-gradient(54% 48% at 86% 94%, color-mix(in srgb, var(--accent-main) 7%, transparent) 0%, transparent 74%);
+
+  --page-rule: color-mix(in srgb, var(--page-ink) 13%, transparent);
+  --divider: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --paper-border: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --paper-shadow:
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 42%, transparent),
+    0 20px 48px -14px color-mix(in srgb, var(--shadow-color) 56%, transparent);
+
+  --dock-surface: color-mix(in srgb, var(--bg-sidebar) 90%, var(--bg-panel));
+  --dock-border: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --dock-shadow:
+    0 1px 3px color-mix(in srgb, var(--shadow-color) 32%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 8%, transparent);
+
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 88%, transparent);
+  --sel-pop-surface: color-mix(in srgb, var(--bg-panel) 95%, transparent);
+  --overlay-blur: blur(18px) saturate(1.28) brightness(0.96);
+  --overlay-border: color-mix(in srgb, var(--text-main) 13%, transparent);
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --overlay-item-strong: color-mix(in srgb, var(--text-main) 16%, transparent);
+
+  --elevation-popover:
+    0 0 0 0.5px color-mix(in srgb, var(--light-specular) 14%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 12%, transparent),
+    0 6px 18px -2px color-mix(in srgb, var(--shadow-color) 44%, transparent),
+    0 20px 48px -6px color-mix(in srgb, var(--shadow-color) 56%, transparent);
+  --elevation-dialog:
+    0 0 0 0.5px color-mix(in srgb, var(--light-specular) 16%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 16%, transparent),
+    0 14px 36px -6px color-mix(in srgb, var(--shadow-color) 54%, transparent),
+    0 34px 74px -14px color-mix(in srgb, var(--shadow-color) 66%, transparent);
+  --elevation-orb:
+    0 0 0 0.5px color-mix(in srgb, var(--light-specular) 16%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 16%, transparent),
+    0 10px 26px -4px color-mix(in srgb, var(--shadow-color) 56%, transparent);
+
+  --para-hover-bg: color-mix(in srgb, var(--text-main) 3.5%, transparent);
+  --para-active-bg: color-mix(in srgb, var(--status-warning) 10%, var(--bg-subtle));
+  --quote-paper-bg: color-mix(in srgb, var(--text-main) 4.5%, var(--bg-panel));
+  --quote-paper-ring: color-mix(in srgb, var(--text-main) 8%, transparent);
+  --diagram-bg: color-mix(in srgb, var(--bg-sidebar) 64%, var(--bg-panel));
+  --diagram-node-bg: var(--bg-subtle);
+  --diagram-line: color-mix(in srgb, var(--page-ink) 46%, transparent);
+  --pill-tray-bg: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --pill-active-bg: var(--bg-input);
+  --pill-active-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 42%, transparent);
+  --sentence-mark-bg: color-mix(in srgb, var(--accent-main) 18%, transparent);
+  --mastered-dot: color-mix(in srgb, var(--status-success) 78%, transparent);
+  --orb-glow: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--light-specular) 22%, var(--bg-input)) 0%, var(--bg-panel) 58%, color-mix(in srgb, var(--bg-main) 84%, var(--accent-main) 16%) 100%);
+  --orb-core: var(--accent-text);
+}
+
+/* 主题 3：青岚（清寂远山书斋） */
+:root[data-theme="mist"] {
+  --color-scheme: light;
+  --bg-main: #e3eae7;
+  --bg-panel: #f8fbf9;
+  --bg-sidebar: #ecf2ef;
+  --bg-subtle: #eff5f2;
+  --bg-input: #f8fbf9;
+  --bg-hover: #dce5e1;
+  --text-main: #1b2623;
+  --text-secondary: #4a5a55;
+  --text-muted: #5d6e68;
+  --text-inverse: #f8fbf9;
+  --border-color: #cfd9d4;
+  --border-strong: #b2c1ba;
+  --accent-main: #1c6e66;
+  --accent-text: #155952;
+  --accent-bg: rgba(28, 110, 102, 0.10);
+  --selection-bg: rgba(28, 110, 102, 0.20);
+  --status-info: #1b6b88;
+  --status-success: #246f43;
+  --status-warning: #8c5c19;
+  --status-danger: #b83a34;
+  --shadow-color: #1f332d;
+  --light-specular: #ffffff;
+
+  --window-backdrop:
+    radial-gradient(62% 48% at 14% 6%, color-mix(in srgb, var(--accent-main) 11%, transparent) 0%, transparent 74%),
+    radial-gradient(50% 44% at 88% 90%, color-mix(in srgb, var(--status-info) 8%, transparent) 0%, transparent 72%);
+
+  --para-active-bg: color-mix(in srgb, var(--accent-main) 7%, var(--bg-subtle));
+  --quote-paper-bg: color-mix(in srgb, var(--bg-sidebar) 68%, transparent);
+  --diagram-bg: color-mix(in srgb, var(--bg-sidebar) 56%, var(--bg-panel));
+  --dock-surface: color-mix(in srgb, var(--bg-sidebar) 86%, var(--bg-panel));
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 86%, transparent);
+  --orb-glow: radial-gradient(circle at 34% 30%, color-mix(in srgb, var(--light-specular) 94%, transparent) 0%, color-mix(in srgb, var(--bg-sidebar) 84%, var(--accent-main) 16%) 58%, color-mix(in srgb, var(--bg-main) 78%, var(--accent-main) 22%) 100%);
+  --orb-core: var(--accent-text);
+}
+
+/* 主题 4：宣纸毛玻璃（柔彩书案底纹 + 轻薄液态玻璃，纸面仍为唯一实心纸） */
+:root[data-theme="glass"] {
+  --color-scheme: light;
+  --bg-main: #eae4d8;
+  --bg-panel: #fffdf7;
+  --bg-sidebar: #f5f0e5;
+  --bg-subtle: #f6f1e6;
+  --bg-input: #fffdf7;
+  --bg-hover: #e5ded0;
+  --text-main: #1f1c17;
+  --text-secondary: #534f47;
+  --text-muted: #656056;
+  --text-inverse: #fffdf7;
+  --border-color: #dbd3c5;
+  --border-strong: #bfb5a4;
+  --accent-main: #076ce1;
+  --accent-text: #0e5bcb;
+  --accent-bg: rgba(7, 108, 225, 0.11);
+  --selection-bg: rgba(7, 108, 225, 0.22);
+  --status-info: #0c6e90;
+  --status-success: #237332;
+  --status-warning: #8e5610;
+  --status-danger: #c0342a;
+  --shadow-color: #3a3126;
+  --light-specular: #ffffff;
+
+  --window-backdrop:
+    radial-gradient(48% 42% at 88% 10%, color-mix(in srgb, var(--accent-main) 22%, transparent) 0%, transparent 72%),
+    radial-gradient(50% 46% at 92% 78%, color-mix(in srgb, var(--status-warning) 24%, transparent) 0%, transparent 72%),
+    radial-gradient(46% 42% at 72% 46%, color-mix(in srgb, var(--status-info) 18%, transparent) 0%, transparent 70%),
+    radial-gradient(54% 44% at 12% 16%, color-mix(in srgb, var(--status-warning) 18%, transparent) 0%, transparent 74%),
+    radial-gradient(52% 44% at 18% 88%, color-mix(in srgb, var(--status-success) 16%, transparent) 0%, transparent 74%);
+
+  --dock-surface: color-mix(in srgb, var(--bg-panel) 54%, transparent);
+  --dock-blur: blur(22px) saturate(1.55) brightness(1.03);
+  --dock-border: color-mix(in srgb, var(--light-specular) 68%, var(--border-color));
+  --dock-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 11%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 92%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--light-specular) 42%, transparent),
+    0 2px 6px color-mix(in srgb, var(--shadow-color) 6%, transparent);
+
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 64%, transparent);
+  --sel-pop-surface: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  --overlay-blur: blur(20px) saturate(1.52) brightness(1.03);
+  --overlay-border: color-mix(in srgb, var(--light-specular) 72%, var(--border-color));
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --overlay-item-strong: color-mix(in srgb, var(--text-main) 14%, transparent);
+  --elevation-popover:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 94%, transparent),
+    0 6px 18px -2px color-mix(in srgb, var(--shadow-color) 11%, transparent),
+    0 18px 42px -8px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+  --elevation-dialog:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 96%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--light-specular) 46%, transparent),
+    0 14px 36px -6px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 32px 72px -12px color-mix(in srgb, var(--shadow-color) 24%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"],
+  :root[data-theme="mist"],
+  :root[data-theme="glass"] {
+    --dock-surface: var(--bg-sidebar);
+    --dock-blur: none;
+    --overlay-surface: var(--bg-panel);
+    --overlay-blur: none;
+    --overlay-item-active: var(--bg-hover);
+    --window-backdrop: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-move: 0ms;
+    --motion-enter: 0ms;
+    --motion-layout: 0ms;
+  }
+}
+/* === END L1 TOKENS === */
+
+/* ==========================================================================
+ * L2 / L3 布局、学术书页、知识脉络与伴学浮镜
+ * 铁律：零硬编码色值、零左侧装饰条、零中文斜体、零嵌套白卡片
+ * ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  letter-spacing: var(--tracking-ui);
+  font-style: normal;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: var(--selection-bg);
+}
+
+button, input, textarea {
+  font-family: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  font-style: normal;
+}
+
+button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 整体书案底面 */
+.desk-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  background-color: var(--bg-main);
+  background-image: var(--window-backdrop);
+  overflow: hidden;
+}
+
+/* 顶部极细阅读进度游丝（2px） */
+.reading-progress-track {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.reading-progress-fill {
+  height: 100%;
+  width: 16%;
+  background-color: color-mix(in srgb, var(--accent-main) 52%, transparent);
+  transition: width var(--motion-base) var(--ease-layout);
+}
+
+/* 单一 44px 静默书斋顶栏 */
+.desk-topbar {
+  position: relative;
+  z-index: 40;
+  flex: none;
+  height: var(--topbar-h);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 var(--space-6);
+  user-select: none;
+}
+
+/* 左侧 5 景极简文字导航 */
+.scene-nav {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--pill-tray-bg);
+}
+
+.scene-nav__item {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-normal);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.scene-nav__item:hover {
+  color: var(--text-main);
+}
+
+.scene-nav__item[aria-current="page"] {
+  background-color: var(--pill-active-bg);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--pill-active-shadow);
+}
+
+/* 中央极轻书名与精读形态标识（绝不堆叠双顶栏） */
+.topbar-center {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  max-width: 340px;
+  white-space: nowrap;
+}
+
+.topbar-book {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+.topbar-sep {
+  width: 1px;
+  height: 11px;
+  background-color: var(--divider);
+}
+
+.topbar-mode-tag {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+/* 右侧严格 4 枚精简动作 */
+.topbar-actions {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.icon-btn {
+  height: 30px;
+  min-width: 30px;
+  padding: 0 7px;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.icon-btn:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.icon-btn[aria-pressed="true"],
+.icon-btn[aria-expanded="true"] {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+}
+
+.icon-btn--square {
+  width: 30px;
+  padding: 0;
+}
+
+.icon-btn--aa {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: var(--weight-medium);
+  padding: 0 8px;
+}
+
+.icon-svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.icon-svg--sm {
+  width: 13.5px;
+  height: 13.5px;
+}
+
+/* 细滚动条 */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) 18%, transparent) transparent;
+}
+
+.thin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-main) 18%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text-main) 30%, transparent);
+}
+
+/* ==========================================================================
+ * 主体书桌工作区（书页绝对居中，左右侧栏按需优雅让位）
+ * ========================================================================== */
+.desk-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding: 10px 32px 64px;
+  transition:
+    padding-left var(--motion-layout) var(--ease-layout),
+    padding-right var(--motion-layout) var(--ease-layout);
+}
+
+.desk-app[data-left-open="true"] .desk-stage {
+  padding-left: calc(var(--left-w) + var(--dock-gap) * 2 + 6px);
+}
+
+.desk-app[data-companion-mode="dock"] .desk-stage {
+  padding-right: calc(var(--dock-w) + var(--dock-gap) * 2 + 6px);
+}
+
+/* ==========================================================================
+ * 左侧可折「知识脉络」薄片（结构大纲 / 概念导图 双视图）
+ * ========================================================================== */
+.framework-drawer {
+  position: fixed;
+  z-index: 34;
+  top: calc(var(--topbar-h) + 8px);
+  left: var(--dock-gap);
+  bottom: var(--dock-gap);
+  width: var(--left-w);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-window);
+  background-color: var(--dock-surface);
+  backdrop-filter: var(--dock-blur);
+  -webkit-backdrop-filter: var(--dock-blur);
+  border: var(--border-w) solid var(--dock-border);
+  box-shadow: var(--dock-shadow);
+  overflow: hidden;
+  transition:
+    opacity var(--motion-move) var(--ease-layout),
+    transform var(--motion-move) var(--ease-layout),
+    background-color var(--motion-base) var(--ease-layout);
+}
+
+.desk-app[data-left-open="false"] .framework-drawer {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-16px);
+}
+
+.drawer-header {
+  flex: none;
+  height: 44px;
+  padding: 0 10px 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: var(--border-w) solid var(--divider);
+  user-select: none;
+}
+
+.view-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.view-tab {
+  position: relative;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: var(--weight-normal);
+  color: var(--text-muted);
+  transition: color var(--motion-fast) var(--ease-layout);
+}
+
+.view-tab:hover {
+  color: var(--text-secondary);
+}
+
+.view-tab[aria-selected="true"] {
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+}
+
+.view-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1.5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--text-main);
+}
+
+.view-tab__count {
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  font-weight: var(--weight-normal);
+}
+
+.drawer-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px 14px 16px;
+}
+
+.drawer-body[hidden] {
+  display: none;
+}
+
+/* 大纲视图 */
+.outline-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: var(--border-w) solid var(--divider);
+  user-select: none;
+}
+
+.outline-summary__chapter {
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.outline-summary__stat {
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.outline-group {
+  padding: 6px 0;
+}
+
+.outline-group + .outline-group {
+  border-top: var(--border-w) solid var(--divider);
+}
+
+.outline-node {
+  width: 100%;
+  padding: 7px 8px;
+  margin-inline: -4px;
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.outline-node:hover {
+  background-color: var(--overlay-item-active);
+}
+
+.outline-node.is-active {
+  background-color: var(--overlay-item-strong);
+}
+
+.outline-node__main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.outline-node__num {
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  flex: none;
+}
+
+.outline-node__title {
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.outline-node__thesis {
+  display: block;
+  margin: 2px 0 4px 20px;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.mastery-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  flex: none;
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 42%, transparent);
+  transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.mastery-dot.is-mastered {
+  background-color: var(--mastered-dot);
+  box-shadow: none;
+}
+
+.outline-children {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-left: 16px;
+  margin-top: 2px;
+}
+
+.outline-sub {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: var(--radius-control);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.outline-sub:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.outline-sub.is-active {
+  background-color: var(--overlay-item-active);
+  color: var(--accent-text);
+  font-weight: var(--weight-medium);
+}
+
+.outline-sub__kind {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  flex: none;
+}
+
+/* 概念导图视图（纯内联 SVG，极细线条，颜色严格走 L1 变量） */
+.mindmap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mindmap-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  overflow: visible;
+  user-select: none;
+}
+
+.mm-edge {
+  fill: none;
+  stroke: var(--diagram-line);
+  stroke-width: 1.15;
+  stroke-linecap: round;
+  transition: stroke var(--motion-fast) var(--ease-layout);
+}
+
+.mm-edge--dashed {
+  stroke-dasharray: 3 3;
+}
+
+.mm-edge--accent {
+  stroke: var(--diagram-accent-line);
+  stroke-width: 1.35;
+}
+
+.mm-edge-label {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  fill: var(--text-muted);
+  text-anchor: middle;
+}
+
+.mm-arrow {
+  fill: var(--diagram-line);
+}
+
+.mm-arrow--accent {
+  fill: var(--diagram-accent-line);
+}
+
+.mm-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.mm-node:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.mm-node:focus-visible .mm-node-box {
+  stroke: var(--accent-main);
+  stroke-width: 1.8;
+}
+
+.mm-node-box {
+  fill: var(--diagram-node-bg);
+  stroke: var(--control-outline);
+  stroke-width: 1;
+  transition: fill var(--motion-fast) var(--ease-layout), stroke var(--motion-fast) var(--ease-layout);
+}
+
+.mm-node:hover .mm-node-box {
+  stroke: var(--control-outline-hover);
+  fill: var(--bg-panel);
+}
+
+.mm-node.is-active .mm-node-box {
+  fill: color-mix(in srgb, var(--accent-main) 9%, var(--bg-panel));
+  stroke: var(--accent-main);
+  stroke-width: 1.35;
+}
+
+.mm-node-title {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: var(--weight-medium);
+  fill: var(--text-main);
+  text-anchor: middle;
+}
+
+.mm-node.is-active .mm-node-title {
+  fill: var(--accent-text);
+}
+
+.mm-node-sub {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  fill: var(--text-muted);
+  text-anchor: middle;
+}
+
+.mm-node-dot {
+  fill: var(--mastered-dot);
+}
+
+.mindmap-foot {
+  padding-top: 10px;
+  border-top: var(--border-w) solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mindmap-foot__label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.mindmap-foot__desc {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.58;
+  color: var(--text-secondary);
+}
+
+/* ==========================================================================
+ * 居中实体学术书页（全屏唯一实心暖纸面）
+ * ========================================================================== */
+.book-scroll-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.book-paper {
+  position: relative;
+  width: min(calc(var(--reader-measure) + 84px), 100%);
+  background-color: var(--page-surface);
+  border: var(--border-w) solid var(--paper-border);
+  border-radius: var(--radius-paper);
+  box-shadow: var(--paper-shadow);
+  color: var(--page-ink);
+  padding: 50px clamp(26px, 4.8vw, 54px) 60px;
+  transition: width var(--motion-layout) var(--ease-layout), background-color var(--motion-base) var(--ease-layout);
+}
+
+/* StageFolio 学术章扉 */
+.folio {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 32px;
+}
+
+.folio--centered {
+  align-items: center;
+  text-align: center;
+}
+
+.folio--left {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.folio__kicker {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-normal);
+  line-height: 18px;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.folio__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 25px;
+  font-weight: var(--weight-medium);
+  line-height: 1.34;
+  letter-spacing: 0.02em;
+  color: var(--page-ink);
+}
+
+.folio__meta {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.folio__rule {
+  width: 36px;
+  height: 1px;
+  margin-top: 8px;
+  background-color: var(--page-rule);
+}
+
+.folio--left .folio__rule {
+  width: 56px;
+}
+
+/* 学术正文流（严守中文排版四规矩） */
+.prose-flow {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--reader-font);
+  font-size: var(--reader-size);
+  line-height: var(--reader-leading);
+  letter-spacing: 0;
+  font-style: normal;
+  color: var(--page-ink);
+  user-select: text;
+}
+
+.section-heading {
+  margin: 24px 0 8px;
+  font-family: var(--font-serif);
+  font-size: calc(var(--reader-size) * 1.06);
+  font-weight: var(--weight-strong);
+  line-height: 1.45;
+  color: var(--page-ink);
+  letter-spacing: 0.01em;
+}
+
+.section-heading:first-child {
+  margin-top: 0;
+}
+
+.prose-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 22px;
+  align-items: start;
+  margin-top: var(--reader-para-gap);
+  padding: 5px 6px 5px 10px;
+  margin-inline: -10px -6px;
+  border-radius: var(--radius-control);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.section-heading + .prose-row {
+  margin-top: 2px;
+}
+
+.prose-row:hover {
+  background-color: var(--para-hover-bg);
+}
+
+.prose-row.is-active {
+  background-color: var(--para-active-bg);
+}
+
+.prose-p {
+  margin: 0;
+  text-indent: 2em;
+  text-align: justify;
+  text-justify: inter-ideograph;
+  font-style: normal;
+}
+
+.prose-gutter {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: calc(var(--reader-size) * var(--reader-leading));
+  user-select: none;
+}
+
+.para-dot {
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.prose-row.has-notes .para-dot {
+  opacity: 0.5;
+}
+
+.prose-row:hover .para-dot,
+.prose-row.is-active .para-dot {
+  opacity: 1;
+}
+
+.prose-row.is-active .para-dot {
+  color: var(--accent-text);
+  background-color: color-mix(in srgb, var(--accent-main) 12%, transparent);
+}
+
+.para-dot__pip {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: currentColor;
+}
+
+/* 核心术语极轻虚线下划线 */
+.term-ref {
+  display: inline;
+  padding: 0 1px 1px;
+  border-radius: var(--radius-inline);
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: var(--entity-underline);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-layout), text-decoration-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.term-ref:hover,
+.term-ref.is-focused {
+  background-color: var(--entity-hover-bg);
+  text-decoration-color: var(--entity-underline-hover);
+  color: var(--accent-text);
+}
+
+/* 可点击触发轻提问的高亮关键句 */
+.key-sentence {
+  border-radius: var(--radius-inline);
+  padding: 1px 2px;
+  cursor: pointer;
+  background-color: color-mix(in srgb, var(--status-warning) 9%, transparent);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.key-sentence:hover {
+  background-color: color-mix(in srgb, var(--status-warning) 16%, transparent);
+}
+
+.key-sentence.is-selected {
+  background-color: var(--sentence-mark-bg);
+}
+
+/* 学术公式与例证抄录：对称温润纸笺 + 极淡全周内环，绝对零左边框！ */
+.formula-slip {
+  position: relative;
+  margin: calc(var(--reader-para-gap) * 1.1) 8px calc(var(--reader-para-gap) * 0.25);
+  padding: 16px 22px 18px;
+  border-radius: var(--radius-panel);
+  background-color: var(--quote-paper-bg);
+  box-shadow: inset 0 0 0 var(--border-w) var(--quote-paper-ring);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.formula-slip.is-active {
+  background-color: var(--para-active-bg);
+}
+
+.formula-slip__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.formula-slip__eq {
+  margin: 0 0 10px;
+  padding: 8px 0;
+  text-align: center;
+  font-family: var(--font-serif);
+  font-size: 15.5px;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.02em;
+  color: var(--page-ink);
+  border-top: var(--border-w) solid var(--divider);
+  border-bottom: var(--border-w) solid var(--divider);
+  font-style: normal;
+}
+
+.formula-slip__note {
+  margin: 0;
+  font-family: var(--font-emphasis);
+  font-size: calc(var(--reader-size) * 0.94);
+  line-height: 1.78;
+  color: var(--text-secondary);
+  font-style: normal;
+}
+
+/* 恒温器调节回路极简内联图示（零左边框、颜色全走 L1 令牌） */
+.study-diagram {
+  margin: calc(var(--reader-para-gap) * 1.15) 6px calc(var(--reader-para-gap) * 0.3);
+  padding: 18px 18px 14px;
+  border-radius: var(--radius-panel);
+  background-color: var(--diagram-bg);
+  box-shadow: inset 0 0 0 var(--border-w) var(--quote-paper-ring);
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.study-diagram.is-active {
+  background-color: var(--para-active-bg);
+}
+
+.diagram-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  user-select: none;
+}
+
+.dg-line {
+  fill: none;
+  stroke: var(--diagram-line);
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dg-line--feedback {
+  stroke: var(--diagram-accent-line);
+  stroke-dasharray: 4 3;
+}
+
+.dg-arrow {
+  fill: var(--diagram-line);
+}
+
+.dg-arrow--feedback {
+  fill: var(--diagram-accent-line);
+}
+
+.dg-stock {
+  fill: var(--diagram-node-bg);
+  stroke: var(--page-ink);
+  stroke-width: 1.35;
+}
+
+.dg-valve {
+  fill: var(--diagram-node-bg);
+  stroke: var(--diagram-line);
+  stroke-width: 1.25;
+}
+
+.dg-circle {
+  fill: var(--diagram-node-bg);
+  stroke: var(--diagram-accent-line);
+  stroke-width: 1.2;
+}
+
+.dg-cloud {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-muted) 56%, transparent);
+  stroke-width: 1.15;
+  stroke-dasharray: 2.5 2.5;
+}
+
+.dg-text-main {
+  font-family: var(--font-serif);
+  font-size: 12.5px;
+  font-weight: var(--weight-medium);
+  fill: var(--page-ink);
+  text-anchor: middle;
+}
+
+.dg-text-sub {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  fill: var(--text-secondary);
+  text-anchor: middle;
+}
+
+.dg-text-muted {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  fill: var(--text-muted);
+  text-anchor: middle;
+}
+
+.dg-polarity {
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: var(--weight-strong);
+  fill: var(--accent-text);
+  text-anchor: middle;
+}
+
+.study-diagram__caption {
+  margin: 10px 0 0;
+  text-align: center;
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+/* 章末学术落款 */
+.chapter-end {
+  margin-top: 44px;
+  padding-top: 24px;
+  border-top: var(--border-w) solid var(--page-rule);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  user-select: none;
+}
+
+.chapter-end__mark {
+  font-family: var(--font-serif);
+  font-size: var(--text-xs);
+  letter-spacing: 0.2em;
+  color: var(--text-muted);
+}
+
+.chapter-end__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.quiet-btn {
+  height: 31px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  border: var(--border-w) solid var(--control-outline);
+  background-color: var(--bg-panel);
+  color: var(--text-main);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+
+.quiet-btn:hover {
+  background-color: var(--overlay-item-active);
+  border-color: var(--control-outline-hover);
+}
+
+/* ==========================================================================
+ * 划选原地轻玻璃操作条（解释这段 / 举个例子 / 存为卡片）
+ * ========================================================================== */
+.selection-popover {
+  position: fixed;
+  z-index: 55;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--radius-menu);
+  background-color: var(--sel-pop-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: var(--border-w) solid var(--overlay-border);
+  box-shadow: var(--elevation-popover);
+  user-select: none;
+  animation: pop-in var(--motion-fast) var(--ease-layout);
+}
+
+.selection-popover[hidden] {
+  display: none;
+}
+
+.sel-action {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: max(2px, calc(var(--radius-menu) - 4px));
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.sel-action:hover {
+  background-color: var(--overlay-item-active);
+}
+
+.sel-action--accent {
+  color: var(--accent-text);
+}
+
+.sel-divider {
+  width: 1px;
+  height: 14px;
+  background-color: var(--divider);
+  flex: none;
+}
+
+/* ==========================================================================
+ * 右侧去框化「伴学浮镜」（三态：dock / float / collapsed）
+ * ========================================================================== */
+.companion-sheet {
+  position: fixed;
+  z-index: 35;
+  top: calc(var(--topbar-h) + 8px);
+  right: var(--dock-gap);
+  bottom: var(--dock-gap);
+  width: var(--dock-w);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-window);
+  background-color: var(--dock-surface);
+  backdrop-filter: var(--dock-blur);
+  -webkit-backdrop-filter: var(--dock-blur);
+  border: var(--border-w) solid var(--dock-border);
+  box-shadow: var(--dock-shadow);
+  overflow: hidden;
+  transition:
+    opacity var(--motion-move) var(--ease-layout),
+    transform var(--motion-move) var(--ease-layout),
+    box-shadow var(--motion-move) var(--ease-layout),
+    background-color var(--motion-base) var(--ease-layout);
+}
+
+.companion-sheet[data-mode="float"] {
+  width: 336px;
+  height: 556px;
+  bottom: auto;
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border-color: var(--overlay-border);
+  box-shadow: var(--elevation-dialog);
+}
+
+.companion-sheet[data-dragging="true"] {
+  transition: none;
+  cursor: grabbing;
+}
+
+.companion-sheet[data-mode="collapsed"] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(18px, 24px) scale(0.92);
+}
+
+.sheet-header {
+  flex: none;
+  height: 44px;
+  padding: 0 10px 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-bottom: var(--border-w) solid var(--divider);
+  user-select: none;
+}
+
+.companion-sheet[data-mode="float"] .sheet-header {
+  cursor: grab;
+}
+
+.companion-sheet[data-dragging="true"] .sheet-header {
+  cursor: grabbing;
+}
+
+.sheet-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.sheet-chip-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.sheet-chip-btn:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.sheet-icon-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.sheet-icon-btn:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.sheet-panel {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sheet-panel[hidden] {
+  display: none;
+}
+
+.sheet-stream {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 2px 16px 16px;
+}
+
+/* 聚焦概念轻提示行 */
+.focus-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: var(--border-w) solid var(--divider);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.focus-bar[hidden] {
+  display: none;
+}
+
+.focus-bar__clear {
+  font-size: var(--text-xs);
+  color: var(--accent-text);
+  padding: 2px 6px;
+  border-radius: var(--radius-control);
+}
+
+.focus-bar__clear:hover {
+  background-color: var(--overlay-item-active);
+}
+
+/* 去框化答疑条目（发丝线隔开、零卡片墙、零左边框） */
+.qa-entry {
+  padding: 15px 0;
+  border-bottom: var(--border-w) solid var(--divider);
+}
+
+.qa-entry:last-child {
+  border-bottom: 0;
+}
+
+.qa-entry__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  user-select: none;
+}
+
+.qa-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.author-seal {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay-item-active);
+  color: var(--text-secondary);
+  font-family: var(--font-serif);
+  font-size: 11px;
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.author-seal--reader {
+  background-color: var(--accent-bg);
+  color: var(--accent-text);
+}
+
+.qa-anchor {
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  padding: 2px 6px;
+  border-radius: var(--radius-inline);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.qa-anchor:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+/* 原文摘句：浅墨楷体 + 中文直角引号，绝无左边框 */
+.qa-quote {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 0 0 7px;
+  padding: 3px 6px;
+  margin-inline: -6px;
+  border-radius: var(--radius-control);
+  font-family: var(--font-emphasis);
+  font-style: normal;
+  font-size: 13px;
+  line-height: 1.62;
+  color: var(--text-muted);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.qa-quote:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-secondary);
+}
+
+.qa-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: var(--text-secondary);
+  user-select: text;
+}
+
+.qa-entry--user .qa-body {
+  color: var(--text-main);
+}
+
+/* 极轻文字触发行（用生活例子讲 / 出一道自测题 / 沉淀为卡片） */
+.qa-actions {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  user-select: none;
+}
+
+.text-action {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  padding: 2px 4px;
+  margin-inline: -4px;
+  border-radius: var(--radius-inline);
+  transition: color var(--motion-fast) var(--ease-layout), background-color var(--motion-fast) var(--ease-layout);
+}
+
+.text-action:hover {
+  color: var(--text-main);
+  background-color: var(--overlay-item-active);
+}
+
+.text-action--save {
+  color: var(--accent-text);
+  margin-left: auto;
+}
+
+.text-action--saved {
+  color: var(--status-success);
+  margin-left: auto;
+  cursor: default;
+}
+
+/* 行内轻自测题（无重框、无左边框） */
+.inline-quiz {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: var(--border-w) dashed var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.inline-quiz__q {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  line-height: 1.6;
+  color: var(--text-main);
+}
+
+.quiz-opt {
+  width: 100%;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  background-color: color-mix(in srgb, var(--text-main) 3.5%, transparent);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.quiz-opt:hover:not(:disabled) {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.quiz-opt.is-correct {
+  background-color: color-mix(in srgb, var(--status-success) 13%, transparent);
+  color: var(--status-success);
+  font-weight: var(--weight-medium);
+}
+
+.quiz-opt.is-wrong {
+  background-color: color-mix(in srgb, var(--status-danger) 11%, transparent);
+  color: var(--status-danger);
+}
+
+.inline-quiz__feedback {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* 底部无重框提问输入栏 */
+.sheet-composer-wrap {
+  flex: none;
+  padding: 10px 14px 12px;
+  border-top: var(--border-w) solid var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.composer-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 35px;
+  padding: 0 5px 0 11px;
+  border-radius: var(--radius-panel);
+  background-color: var(--bg-input);
+  border: var(--border-w) solid var(--control-outline);
+  transition: border-color var(--motion-fast) var(--ease-layout);
+}
+
+.composer-form:focus-within {
+  border-color: var(--accent-main);
+}
+
+.composer-input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--text-main);
+  outline: none;
+}
+
+.composer-input::placeholder {
+  color: var(--text-muted);
+}
+
+.composer-send {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.composer-send:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--accent-text);
+}
+
+/* ==========================================================================
+ * 知识卡片册（实体活页费曼索引卡质感，发丝线隔开、零彩色卡片墙、零左边框）
+ * ========================================================================== */
+.cards-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 16px;
+  border-bottom: var(--border-w) solid var(--divider);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.cards-toolbar__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-slip {
+  padding: 16px 0;
+  border-bottom: var(--border-w) solid var(--divider);
+  transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.card-slip:last-child {
+  border-bottom: 0;
+}
+
+.card-slip__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.card-slip__title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.card-slip__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.card-slip__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  user-select: none;
+}
+
+.card-slip__prompt {
+  margin: 0 0 8px;
+  font-size: var(--text-xs);
+  line-height: 1.58;
+  color: var(--text-muted);
+}
+
+.card-slip__answer {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text-secondary);
+  user-select: text;
+}
+
+/* 自测翻转回忆遮盖面（轻纸面质感，无厚边框、无左边框） */
+.card-recall-veil {
+  margin-top: 6px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background-color: color-mix(in srgb, var(--bg-panel) 66%, var(--bg-subtle));
+  box-shadow: inset 0 0 0 var(--border-w) var(--divider);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.card-recall-veil__hint {
+  margin: 0;
+  font-family: var(--font-emphasis);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  font-style: normal;
+}
+
+.card-recall-veil__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-reveal-btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  border: var(--border-w) solid var(--control-outline);
+  background-color: var(--bg-panel);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  transition: background-color var(--motion-fast) var(--ease-layout), border-color var(--motion-fast) var(--ease-layout);
+}
+
+.card-reveal-btn:hover {
+  background-color: var(--overlay-item-active);
+  border-color: var(--control-outline-hover);
+}
+
+.card-slip__foot {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+
+.card-slip__source {
+  font-family: var(--font-emphasis);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-style: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 175px;
+}
+
+.card-slip__source:hover {
+  color: var(--text-main);
+}
+
+.card-review-rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ==========================================================================
+ * 收起态：右下角温润玉质微星光灵
+ * ========================================================================== */
+.orb-anchor {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 38;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.orb-anchor[hidden] {
+  display: none;
+}
+
+.orb-whisper {
+  max-width: 220px;
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: var(--border-w) solid var(--overlay-border);
+  box-shadow: var(--elevation-orb);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.94;
+}
+
+.orb-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius-pill);
+  background-image: var(--orb-glow);
+  border: var(--border-w) solid var(--overlay-border);
+  box-shadow: var(--elevation-orb);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.orb-btn:hover {
+  transform: scale(1.05);
+}
+
+.orb-btn__inner {
+  width: 15px;
+  height: 15px;
+  color: var(--orb-core);
+  opacity: 0.88;
+}
+
+/* ==========================================================================
+ * 玻璃浮层（Aa 排版 / 4 套主题 / 导师切换）
+ * ========================================================================== */
+.glass-popover {
+  position: fixed;
+  z-index: 50;
+  border-radius: var(--radius-panel);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: var(--border-w) solid var(--overlay-border);
+  box-shadow: var(--elevation-popover);
+  color: var(--text-main);
+  transform-origin: top right;
+  animation: pop-in var(--motion-fast) var(--ease-layout);
+  user-select: none;
+}
+
+.glass-popover[hidden] {
+  display: none;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.settings-popover {
+  top: calc(var(--topbar-h) + 6px);
+  right: 16px;
+  width: 282px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.theme-popover {
+  top: calc(var(--topbar-h) + 6px);
+  right: 48px;
+  width: 244px;
+  padding: 12px;
+}
+
+.tutor-menu {
+  width: 204px;
+  padding: var(--menu-pad);
+  border-radius: var(--radius-menu);
+}
+
+.menu-item {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: max(2px, calc(var(--radius-menu) - var(--border-w) - var(--menu-pad)));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout);
+}
+
+.menu-item:hover {
+  background-color: var(--overlay-item-active);
+}
+
+.menu-item__main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.menu-item__name {
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.menu-item__note {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.menu-item__check {
+  width: 14px;
+  height: 14px;
+  color: var(--accent-text);
+  opacity: 0;
+  flex: none;
+}
+
+.menu-item[aria-checked="true"] .menu-item__check {
+  opacity: 1;
+}
+
+.pref-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pref-group + .pref-group {
+  padding-top: 11px;
+  border-top: var(--border-w) solid var(--divider);
+}
+
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pref-label {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.seg-group {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background-color: var(--pill-tray-bg);
+}
+
+.seg-btn {
+  height: 26px;
+  padding: 0 8px;
+  border-radius: max(2px, calc(var(--radius-control) - 2px));
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.seg-btn:hover {
+  color: var(--text-main);
+}
+
+.seg-btn[aria-pressed="true"] {
+  background-color: var(--pill-active-bg);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--pill-active-shadow);
+}
+
+.theme-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.theme-swatch-btn {
+  padding: 7px 4px;
+  border-radius: var(--radius-control);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.theme-swatch-btn:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.theme-swatch-btn[aria-pressed="true"] {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+}
+
+.swatch-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  border: var(--border-w) solid var(--control-outline);
+  transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.theme-swatch-btn[aria-pressed="true"] .swatch-dot {
+  box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--accent-main);
+}
+
+.swatch-dot--light { background-color: var(--swatch-light); }
+.swatch-dot--dark { background-color: var(--swatch-dark); }
+.swatch-dot--mist { background-color: var(--swatch-mist); }
+.swatch-dot--glass {
+  background-image: linear-gradient(135deg, var(--swatch-glass), var(--accent-bg));
+}
+
+/* 轻质状态提示（不抢焦点、不推布局） */
+.quiet-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 62;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  border: var(--border-w) solid var(--overlay-border);
+  box-shadow: var(--elevation-popover);
+  font-size: var(--text-xs);
+  color: var(--text-main);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-base) var(--ease-layout);
+}
+
+.quiet-toast.is-visible {
+  opacity: 1;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+</style>
+</head>
+<body>
+<div class="desk-app" id="app" data-left-open="true" data-companion-mode="dock" data-scrolled="false">
+  <!-- 顶部极细进度游丝 -->
+  <div class="reading-progress-track" aria-hidden="true">
+    <div class="reading-progress-fill" id="progressFill"></div>
+  </div>
+
+  <!-- 单一 44px 静默书斋顶栏 -->
+  <header class="desk-topbar" id="topbar">
+    <nav class="scene-nav" aria-label="工作区场景">
+      <button type="button" class="scene-nav__item" data-scene="write">写作</button>
+      <button type="button" class="scene-nav__item" data-scene="canon">设定</button>
+      <button type="button" class="scene-nav__item" data-scene="outline">编排</button>
+      <button type="button" class="scene-nav__item" data-scene="agent">Agent</button>
+      <button type="button" class="scene-nav__item" data-scene="read" aria-current="page">阅读</button>
+    </nav>
+
+    <div class="topbar-center">
+      <span class="topbar-book">系统之美</span>
+      <span class="topbar-sep" aria-hidden="true"></span>
+      <span class="topbar-mode-tag">精读</span>
+    </div>
+
+    <div class="topbar-actions">
+      <button type="button" class="icon-btn" id="btnFramework" aria-pressed="true" aria-label="开关知识脉络" title="知识脉络">
+        <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 6h16M4 12h10M4 18h13"/>
+          <circle cx="19" cy="12" r="2"/>
+        </svg>
+        <span>脉络</span>
+      </button>
+
+      <button type="button" class="icon-btn icon-btn--aa" id="btnAa" aria-expanded="false" aria-controls="settingsPopover" aria-label="排版设置" title="排版设置">Aa</button>
+
+      <button type="button" class="icon-btn icon-btn--square" id="btnTheme" aria-expanded="false" aria-controls="themePopover" aria-label="切换纸色主题" title="纸色主题">
+        <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="8"/>
+          <path d="M12 4v16"/>
+          <path d="M12 8.5l5 3.5-5 3.5"/>
+        </svg>
+      </button>
+
+      <button type="button" class="icon-btn icon-btn--square" id="btnCompanion" aria-pressed="true" aria-label="开关伴学浮镜" title="伴学浮镜">
+        <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="3"/>
+          <path d="M14.5 4v16"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 左侧可折「知识脉络」抽屉（结构大纲 / 概念导图） -->
+  <aside class="framework-drawer" id="frameworkDrawer" aria-label="知识脉络">
+    <div class="drawer-header">
+      <div class="view-tabs" role="tablist" aria-label="知识脉络视图">
+        <button type="button" class="view-tab" role="tab" id="tabOutline" data-left-tab="outline" aria-selected="true">结构大纲</button>
+        <button type="button" class="view-tab" role="tab" id="tabMindmap" data-left-tab="mindmap" aria-selected="false">概念导图</button>
+      </div>
+      <button type="button" class="sheet-icon-btn" id="btnCloseLeft" aria-label="收起知识脉络" title="收起知识脉络">
+        <svg class="icon-svg icon-svg--sm" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M15 6l-6 6 6 6"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- 视图 1：结构大纲 -->
+    <div class="drawer-body thin-scroll" id="panelOutline" role="tabpanel" aria-labelledby="tabOutline"></div>
+
+    <!-- 视图 2：概念导图 -->
+    <div class="drawer-body thin-scroll" id="panelMindmap" role="tabpanel" aria-labelledby="tabMindmap" hidden>
+      <div class="mindmap-wrap">
+        <svg class="mindmap-svg" id="mindmapSvg" viewBox="0 0 236 408" role="img" aria-label="本章核心概念关系图">
+          <defs>
+            <marker id="mmArrow" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M1 1.5L6.5 4L1 6.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" class="mm-edge"/>
+            </marker>
+            <marker id="mmArrowAccent" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M1 1.5L6.5 4L1 6.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" class="mm-edge mm-edge--accent"/>
+            </marker>
+          </defs>
+
+          <!-- 连线层 -->
+          <g id="mindmapEdges">
+            <!-- 存量 -> 调节回路 -->
+            <path class="mm-edge" data-edge="stock-balancing" d="M 94 66 C 80 92, 58 98, 56 128" marker-end="url(#mmArrow)"/>
+            <text class="mm-edge-label" x="34" y="96">偏离目标</text>
+
+            <!-- 存量 -> 增强回路 -->
+            <path class="mm-edge" data-edge="stock-reinforcing" d="M 142 66 C 156 92, 178 98, 180 128" marker-end="url(#mmArrow)"/>
+            <text class="mm-edge-label" x="202" y="96">自我放大</text>
+
+            <!-- 调节回路 <-> 增强回路 -->
+            <path class="mm-edge mm-edge--dashed" data-edge="balancing-reinforcing" d="M 103 158 L 133 158" marker-start="url(#mmArrow)" marker-end="url(#mmArrow)"/>
+            <text class="mm-edge-label" x="118" y="146">竞争</text>
+
+            <!-- 调节回路 -> 时间延迟 -->
+            <path class="mm-edge" data-edge="balancing-delay" d="M 56 184 C 58 216, 80 226, 94 250" marker-end="url(#mmArrow)"/>
+            <text class="mm-edge-label" x="34" y="222">滞后纠偏</text>
+
+            <!-- 增强回路 -> 时间延迟 -->
+            <path class="mm-edge" data-edge="reinforcing-delay" d="M 180 184 C 178 216, 156 226, 142 250" marker-end="url(#mmArrow)"/>
+            <text class="mm-edge-label" x="202" y="222">惯性叠加</text>
+
+            <!-- 时间延迟 -> 行为涌现 -->
+            <path class="mm-edge" data-edge="delay-behavior" d="M 118 306 L 118 346" marker-end="url(#mmArrow)"/>
+            <text class="mm-edge-label" x="148" y="330">决定形态</text>
+          </g>
+
+          <!-- 节点层 -->
+          <g class="mm-node" data-mm-node="stock" tabindex="0" role="button" aria-label="聚焦概念：存量与流量">
+            <rect class="mm-node-box" x="58" y="18" width="120" height="48" rx="9"/>
+            <text class="mm-node-title" x="118" y="39">存量与流量</text>
+            <text class="mm-node-sub" x="118" y="55">系统记忆 · 缓冲惯性</text>
+            <circle class="mm-node-dot" data-mm-dot="stock" cx="168" cy="28" r="3"/>
+          </g>
+
+          <g class="mm-node" data-mm-node="balancing" tabindex="0" role="button" aria-label="聚焦概念：调节回路">
+            <rect class="mm-node-box" x="8" y="132" width="92" height="52" rx="9"/>
+            <text class="mm-node-title" x="54" y="154">调节回路</text>
+            <text class="mm-node-sub" x="54" y="171">（−）趋向稳态</text>
+            <circle class="mm-node-dot" data-mm-dot="balancing" cx="90" cy="142" r="3"/>
+          </g>
+
+          <g class="mm-node" data-mm-node="reinforcing" tabindex="0" role="button" aria-label="聚焦概念：增强回路">
+            <rect class="mm-node-box" x="136" y="132" width="92" height="52" rx="9"/>
+            <text class="mm-node-title" x="182" y="154">增强回路</text>
+            <text class="mm-node-sub" x="182" y="171">（+）指数倍增</text>
+          </g>
+
+          <g class="mm-node" data-mm-node="delay" tabindex="0" role="button" aria-label="聚焦概念：时间延迟">
+            <rect class="mm-node-box" x="54" y="254" width="128" height="52" rx="9"/>
+            <text class="mm-node-title" x="118" y="276">时间延迟</text>
+            <text class="mm-node-sub" x="118" y="293">反应滞后 · 引发震荡</text>
+          </g>
+
+          <g class="mm-node" data-mm-node="structure" tabindex="0" role="button" aria-label="聚焦概念：结构决定行为">
+            <rect class="mm-node-box" x="42" y="350" width="152" height="46" rx="9"/>
+            <text class="mm-node-title" x="118" y="370">结构决定行为</text>
+            <text class="mm-node-sub" x="118" y="386">识别主导回路与杠杆点</text>
+          </g>
+        </svg>
+
+        <div class="mindmap-foot" id="mindmapFoot">
+          <span class="mindmap-foot__label" id="mindmapFootTitle">调节回路 · 第 2 节</span>
+          <p class="mindmap-foot__desc" id="mindmapFootDesc">系统抵御偏离、维持目标状态的稳定力量，恒温器与体温调节均属此类。</p>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 中央主体书页舞台 -->
+  <main class="desk-stage thin-scroll" id="deskStage" aria-label="学术精读书页">
+    <div class="book-scroll-wrap">
+      <article class="book-paper" id="bookPaper">
+        <!-- StageFolio 学术章扉 -->
+        <header class="folio folio--centered" id="chapterFolio">
+          <p class="folio__kicker">第三章</p>
+          <h1 class="folio__title">系统为何如此运作</h1>
+          <p class="folio__meta">存量、流量与反馈回路 · 德内拉·梅多斯</p>
+          <div class="folio__rule" aria-hidden="true"></div>
+        </header>
+
+        <!-- 学术精读正文 -->
+        <div class="prose-flow" id="proseFlow">
+          <h2 class="section-heading" id="sec-stock">一、存量：看得见的系统记忆</h2>
+
+          <div class="prose-row has-notes" data-para-id="p1" data-concept="stock" data-label="第 1 节">
+            <p class="prose-p">
+              任何复杂系统的运转都始于<button type="button" class="term-ref" data-term="stock">存量</button>。所谓存量，是指在任意时间点上能够被观测、计数或测量的要素积累——浴缸里的水位、书架上的藏书、森林中的林木，或是银行账户里的余额。<span class="key-sentence" data-sentence-id="s1" data-concept="stock">存量变化只能通过流量缓慢发生，即使瞬间拧紧水龙头，浴缸里积蓄的水也不会立刻消失。</span>正因如此，存量充当了系统的缓冲器与记忆载体，它赋予系统惯性，也为人们观察和纠偏留出了时间窗口。
+            </p>
+            <div class="prose-gutter">
+              <span class="para-dot" title="点击同步右侧讲解"><span class="para-dot__pip"></span></span>
+            </div>
+          </div>
+
+          <!-- 存量流量基本式（对称纸笺，零左边框、零斜体） -->
+          <figure class="formula-slip" data-para-id="f1" data-concept="stock" data-label="基本式">
+            <div class="formula-slip__head">
+              <span>存量与流量演变式</span>
+              <span>式 3.1 · 浴缸推演</span>
+            </div>
+            <p class="formula-slip__eq">存量(t) = 存量(t₀) + ∫ [ 流入速率 − 流出速率 ] dt</p>
+            <p class="formula-slip__note">当流入速率大于流出速率，存量上升；两者相等时系统进入动态平衡。改变流量只需转瞬，而改变存量必须经过时间累积。</p>
+          </figure>
+
+          <h2 class="section-heading" id="sec-balancing">二、调节回路：寻找平衡的稳态力量</h2>
+
+          <div class="prose-row has-notes" data-para-id="p2" data-concept="balancing" data-label="第 2 节">
+            <p class="prose-p">
+              如果存量本身能够反过来影响流入或流出它的<button type="button" class="term-ref" data-term="flow">流量</button>，系统便形成了反馈回路。最常见的是<button type="button" class="term-ref" data-term="balancing">调节回路</button>：它总是指向一个既定目标，一旦实际存量偏离目标，差距就会驱动反向的校正动作。<span class="key-sentence" data-sentence-id="s2" data-concept="balancing">调节回路是自然界与工程世界里最可靠的稳定器，它不追求无限增长，而致力于把偏离拉回常态。</span>寒冬屋内的恒温暖气、人体排汗降温、以及咖啡逐渐冷却至室温，背后都是同一种结构。
+            </p>
+            <div class="prose-gutter">
+              <span class="para-dot" title="点击同步右侧讲解"><span class="para-dot__pip"></span></span>
+            </div>
+          </div>
+
+          <!-- 经典「恒温器调节回路」极简内联 SVG 图示 -->
+          <figure class="study-diagram" data-para-id="d1" data-concept="balancing" data-label="图 3-1">
+            <svg class="diagram-svg" viewBox="0 0 520 178" role="img" aria-label="恒温器调节回路示意图">
+              <defs>
+                <marker id="dgArrow" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M1 1.5L6.5 4L1 6.5" fill="none" class="dg-line"/>
+                </marker>
+                <marker id="dgArrowFb" viewBox="0 0 8 8" refX="6.5" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M1 1.5L6.5 4L1 6.5" fill="none" class="dg-line dg-line--feedback"/>
+                </marker>
+              </defs>
+
+              <!-- 左侧热源虚线云 -->
+              <ellipse class="dg-cloud" cx="50" cy="60" rx="28" ry="16"/>
+              <text class="dg-text-muted" x="50" y="64">供暖热源</text>
+
+              <!-- 流入主干 -->
+              <line class="dg-line" x1="78" y1="60" x2="198" y2="60" marker-end="url(#dgArrow)"/>
+              <!-- 流入阀门（经典蝶形阀） -->
+              <polygon class="dg-valve" points="124,52 146,68 146,52 124,68"/>
+              <text class="dg-text-sub" x="135" y="40">暖气流入</text>
+
+              <!-- 中央存量：室温 -->
+              <rect class="dg-stock" x="202" y="38" width="116" height="44" rx="6"/>
+              <text class="dg-text-main" x="260" y="58">室温（存量）</text>
+              <text class="dg-text-muted" x="260" y="73">当前体感热量</text>
+
+              <!-- 流出主干 -->
+              <line class="dg-line" x1="318" y1="60" x2="438" y2="60" marker-end="url(#dgArrow)"/>
+              <!-- 流出阀门 -->
+              <polygon class="dg-valve" points="374,52 396,68 396,52 374,68"/>
+              <text class="dg-text-sub" x="385" y="40">热量散失</text>
+
+              <!-- 右侧冷空气虚线云 -->
+              <ellipse class="dg-cloud" cx="470" cy="60" rx="28" ry="16"/>
+              <text class="dg-text-muted" x="470" y="64">室外冷气</text>
+
+              <!-- 设定目标温度 -->
+              <text class="dg-text-sub" x="52" y="144">目标 20°C</text>
+              <line class="dg-line dg-line--feedback" x1="84" y1="140" x2="146" y2="140" marker-end="url(#dgArrowFb)"/>
+
+              <!-- 温差比较器 -->
+              <circle class="dg-circle" cx="184" cy="140" r="32" style="display:none"/>
+              <rect class="dg-valve" x="150" y="124" width="76" height="32" rx="16"/>
+              <text class="dg-text-sub" x="188" y="144">温差比较</text>
+
+              <!-- 反馈信息流：室温 -> 温差比较 -->
+              <path class="dg-line dg-line--feedback" d="M 260 82 C 260 124, 246 140, 228 140" marker-end="url(#dgArrowFb)"/>
+
+              <!-- 反馈控制流：温差比较 -> 暖气流入阀门 -->
+              <path class="dg-line dg-line--feedback" d="M 150 132 C 135 124, 135 94, 135 72" marker-end="url(#dgArrowFb)"/>
+
+              <!-- 极性标识 -->
+              <circle class="dg-circle" cx="194" cy="96" r="11"/>
+              <text class="dg-polarity" x="194" y="100">−</text>
+              <text class="dg-text-muted" x="348" y="144">温差越小，供暖越缓</text>
+            </svg>
+            <figcaption class="study-diagram__caption">图 3-1 恒温器调节回路：室温与设定目标的差值持续校正热流，使存量趋于稳定。</figcaption>
+          </figure>
+
+          <h2 class="section-heading" id="sec-reinforcing">三、增强回路与主导权切换</h2>
+
+          <div class="prose-row has-notes" data-para-id="p3" data-concept="reinforcing" data-label="第 3 节">
+            <p class="prose-p">
+              与追求平稳的调节回路相反，<button type="button" class="term-ref" data-term="reinforcing">增强回路</button>扮演着放大器的角色。银行存款孳生利息，利息又加入本金继续生息；优质口碑带来更多读者，读者又进一步扩散口碑。<span class="key-sentence" data-sentence-id="s3" data-concept="reinforcing">增强回路既能造就滚雪球式的复利繁荣，也能在方向逆转时触发难以刹车的恶性循环。</span>
+            </p>
+            <div class="prose-gutter">
+              <span class="para-dot" title="点击同步右侧讲解"><span class="para-dot__pip"></span></span>
+            </div>
+          </div>
+
+          <div class="prose-row" data-para-id="p4" data-concept="reinforcing" data-label="第 3 节">
+            <p class="prose-p">
+              真实世界极少只有单一回路在运作，往往是数个调节回路与增强回路相互耦合。一条原本指数扩张的曲线之所以突然放缓甚至回落，通常不是因为外部突遭意外，而是资源上限唤醒了潜伏的调节回路——系统的「主导权」发生了转移。读懂这种切换，比盯住某一天的数据涨跌更有价值。
+            </p>
+            <div class="prose-gutter">
+              <span class="para-dot" title="点击同步右侧讲解"><span class="para-dot__pip"></span></span>
+            </div>
+          </div>
+
+          <h2 class="section-heading" id="sec-delay">四、时间延迟与结构性震荡</h2>
+
+          <div class="prose-row has-notes" data-para-id="p5" data-concept="delay" data-label="第 4 节">
+            <p class="prose-p">
+              即便是一条意在维持平稳的调节回路，只要环节中嵌入显著的<button type="button" class="term-ref" data-term="delay">时间延迟</button>，行为就会彻底改观。站在陌生旅馆的淋浴喷头下，水温偏凉时拧大热水，管道延迟让冷水继续流淌十秒，焦急之下再次加码，待滚烫热水抵达时早已过冲。<span class="key-sentence" data-sentence-id="s4" data-concept="delay">面对带有延迟的反馈系统，过于急切的干预反而会把平稳修正放大成剧烈震荡。</span>
+            </p>
+            <div class="prose-gutter">
+              <span class="para-dot" title="点击同步右侧讲解"><span class="para-dot__pip"></span></span>
+            </div>
+          </div>
+
+          <div class="prose-row" data-para-id="p6" data-concept="structure" data-label="第 4 节">
+            <p class="prose-p">
+              从浴缸水位到恒温器，再到市场库存的周期起伏，表面迥异的现象共享着同一套底层语法：系统行为很大程度上由自身结构内生决定。学会先辨认存量、追查主导回路并丈量延迟，我们就不再只是疲于应付表象波动，而是找到了真正能撬动系统的杠杆位置。
+            </p>
+            <div class="prose-gutter">
+              <span class="para-dot" title="点击同步右侧讲解"><span class="para-dot__pip"></span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 章末安静收尾 -->
+        <footer class="chapter-end">
+          <span class="chapter-end__mark">第三章 完</span>
+          <div class="chapter-end__actions">
+            <button type="button" class="quiet-btn" id="btnReviewCards">复习本章卡片</button>
+            <button type="button" class="quiet-btn" id="btnChapterQuiz">随堂自测一题</button>
+          </div>
+        </footer>
+      </article>
+    </div>
+  </main>
+
+  <!-- 划词 / 点击高亮句原地浮出的轻玻璃操作条 -->
+  <div class="selection-popover" id="selectionPopover" role="toolbar" aria-label="划选操作" hidden>
+    <button type="button" class="sel-action sel-action--accent" data-sel-act="explain">解释这段</button>
+    <span class="sel-divider" aria-hidden="true"></span>
+    <button type="button" class="sel-action" data-sel-act="example">举个例子</button>
+    <span class="sel-divider" aria-hidden="true"></span>
+    <button type="button" class="sel-action" data-sel-act="card">存为卡片</button>
+  </div>
+
+  <!-- 右侧去框化「伴学浮镜」（答疑 / 卡片，三态：dock / float / collapsed） -->
+  <aside class="companion-sheet" id="companionSheet" data-mode="dock" data-dragging="false" aria-label="伴学浮镜">
+    <div class="sheet-header" id="sheetDragHandle">
+      <div class="view-tabs" role="tablist" aria-label="伴学视图">
+        <button type="button" class="view-tab" role="tab" id="tabQa" data-right-tab="qa" aria-selected="true">答疑</button>
+        <button type="button" class="view-tab" role="tab" id="tabCards" data-right-tab="cards" aria-selected="false">
+          <span>卡片</span>
+          <span class="view-tab__count" id="cardCountBadge">3</span>
+        </button>
+      </div>
+
+      <div class="sheet-controls">
+        <button type="button" class="sheet-chip-btn" id="btnTutor" aria-expanded="false" aria-controls="tutorPopover" title="切换共读导师">
+          <span id="tutorName">墨衡</span>
+          <svg class="icon-svg icon-svg--sm" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </button>
+
+        <button type="button" class="sheet-icon-btn" id="btnFloatToggle" aria-label="切换浮动窗口" title="浮动 / 停靠">
+          <svg class="icon-svg icon-svg--sm" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="4" width="16" height="16" rx="2.5"/>
+            <path d="M9 9h6v6"/>
+          </svg>
+        </button>
+
+        <button type="button" class="sheet-icon-btn" id="btnCollapseRight" aria-label="收起伴学浮镜" title="收起为光灵">
+          <svg class="icon-svg icon-svg--sm" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 6l6 6-6 6"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 页签 1：答疑 -->
+    <section class="sheet-panel" id="panelQa" role="tabpanel" aria-labelledby="tabQa">
+      <div class="focus-bar" id="focusBar" hidden>
+        <span id="focusBarText">当前聚焦：调节回路</span>
+        <button type="button" class="focus-bar__clear" id="btnClearFocus">查看全章</button>
+      </div>
+
+      <div class="sheet-stream thin-scroll" id="qaStream"></div>
+
+      <div class="sheet-composer-wrap">
+        <form class="composer-form" id="composerForm">
+          <input type="text" class="composer-input" id="composerInput" placeholder="向墨衡提问这一节的逻辑…" autocomplete="off">
+          <button type="submit" class="composer-send" aria-label="发送问题">
+            <svg class="icon-svg icon-svg--sm" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M5 12h14M13 6l6 6-6 6"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 页签 2：知识卡片册 -->
+    <section class="sheet-panel" id="panelCards" role="tabpanel" aria-labelledby="tabCards" hidden>
+      <div class="cards-toolbar">
+        <span class="cards-toolbar__count" id="cardsToolbarCount">已沉淀 3 张索引卡</span>
+        <button type="button" class="text-action" id="btnToggleAllFlip">全部遮盖自测</button>
+      </div>
+      <div class="sheet-stream thin-scroll" id="cardsStream"></div>
+    </section>
+  </aside>
+
+  <!-- 收起态：右下玉质微星光灵 -->
+  <div class="orb-anchor" id="orbAnchor" hidden>
+    <span class="orb-whisper" id="orbWhisper">墨衡 · 已整理 3 张卡片</span>
+    <button type="button" class="orb-btn" id="btnOrbExpand" aria-label="展开伴学浮镜" title="展开伴学浮镜">
+      <svg class="orb-btn__inner" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2.5l2.3 7.2 7.2 2.3-7.2 2.3L12 21.5l-2.3-7.2-7.2-2.3 7.2-2.3z"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- 导师切换浮层 -->
+  <div class="glass-popover tutor-menu" id="tutorPopover" role="menu" hidden></div>
+
+  <!-- Aa 排版设置浮层 -->
+  <div class="glass-popover settings-popover" id="settingsPopover" hidden>
+    <div class="pref-group">
+      <div class="pref-row">
+        <span class="pref-label">正文纸体</span>
+        <div class="seg-group">
+          <button type="button" class="seg-btn" data-pref="font" data-val="serif" aria-pressed="true">宋体</button>
+          <button type="button" class="seg-btn" data-pref="font" data-val="kai" aria-pressed="false">楷体</button>
+          <button type="button" class="seg-btn" data-pref="font" data-val="sans" aria-pressed="false">黑体</button>
+        </div>
+      </div>
+
+      <div class="pref-row">
+        <span class="pref-label">字号</span>
+        <div class="seg-group">
+          <button type="button" class="seg-btn" data-pref="size" data-val="15.5" aria-pressed="false">小</button>
+          <button type="button" class="seg-btn" data-pref="size" data-val="16.5" aria-pressed="true">中</button>
+          <button type="button" class="seg-btn" data-pref="size" data-val="18" aria-pressed="false">大</button>
+        </div>
+      </div>
+
+      <div class="pref-row">
+        <span class="pref-label">行距</span>
+        <div class="seg-group">
+          <button type="button" class="seg-btn" data-pref="leading" data-val="1.75" aria-pressed="false">紧</button>
+          <button type="button" class="seg-btn" data-pref="leading" data-val="1.85" aria-pressed="true">舒</button>
+          <button type="button" class="seg-btn" data-pref="leading" data-val="2.0" aria-pressed="false">宽</button>
+        </div>
+      </div>
+
+      <div class="pref-row">
+        <span class="pref-label">章扉对齐</span>
+        <div class="seg-group">
+          <button type="button" class="seg-btn" data-pref="folio" data-val="centered" aria-pressed="true">居中</button>
+          <button type="button" class="seg-btn" data-pref="folio" data-val="left" aria-pressed="false">左齐</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4 套纸色主题浮层 -->
+  <div class="glass-popover theme-popover" id="themePopover" hidden>
+    <div class="theme-swatches" role="group" aria-label="纸色主题">
+      <button type="button" class="theme-swatch-btn" data-set-theme="light" aria-pressed="true">
+        <span class="swatch-dot swatch-dot--light"></span>
+        <span>纸墨昼</span>
+      </button>
+      <button type="button" class="theme-swatch-btn" data-set-theme="dark" aria-pressed="false">
+        <span class="swatch-dot swatch-dot--dark"></span>
+        <span>纸墨夜</span>
+      </button>
+      <button type="button" class="theme-swatch-btn" data-set-theme="mist" aria-pressed="false">
+        <span class="swatch-dot swatch-dot--mist"></span>
+        <span>青岚</span>
+      </button>
+      <button type="button" class="theme-swatch-btn" data-set-theme="glass" aria-pressed="false">
+        <span class="swatch-dot swatch-dot--glass"></span>
+        <span>宣纸玻璃</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 非阻断轻质确认提示 -->
+  <div class="quiet-toast" id="quietToast" role="status" aria-live="polite"></div>
+  <div class="sr-only" id="liveStatus" role="status" aria-live="polite"></div>
+</div>
+
+<script>
+(() => {
+  /* ========================================================================
+   * 数据模型：学习类书籍《系统之美》第三章知识脉络、导师讲解、自测题与索引卡
+   * ======================================================================== */
+  const TUTORS = {
+    moheng: {
+      id: 'moheng',
+      name: '墨衡',
+      seal: '墨',
+      style: '拆解逻辑结构与因果链'
+    },
+    xingli: {
+      id: 'xingli',
+      name: '星璃',
+      seal: '星',
+      style: '用生活经验做直觉类比'
+    }
+  };
+
+  const CONCEPTS = {
+    stock: {
+      id: 'stock',
+      num: '一',
+      title: '存量与流量',
+      section: '第 1 节',
+      paraId: 'p1',
+      thesis: '存量是系统在某一瞬间的积累，流量是改变存量的速率。',
+      children: [
+        { label: '浴缸隐喻与缓冲惯性', paraId: 'p1', kind: '正文' },
+        { label: '存量演变基本式', paraId: 'f1', kind: '公式' }
+      ],
+      analogy: '就像你每天背 20 个单词（流入），同时也会自然遗忘一部分（流出）；脑中真正记得住的词汇量才是存量。突然一天多背 100 个，存量不会立刻翻倍，但停背三天也不会马上归零。',
+      quiz: {
+        question: '若某水库的入库流量瞬间降为零，且出库闸门仍保持开启，接下来水库水位会如何变化？',
+        options: [
+          '立刻降为零，因为没有新水流入',
+          '按出库速率逐步下降，不会瞬间见底',
+          '保持静止不变，直到再次下雨'
+        ],
+        answer: 1,
+        explain: '水位属于存量，带有天然惯性；流入停止后，存量仍会按流出速率随时间逐步减少。'
+      }
+    },
+    balancing: {
+      id: 'balancing',
+      num: '二',
+      title: '调节回路',
+      section: '第 2 节',
+      paraId: 'p2',
+      thesis: '通过监测存量与目标的差距，驱动反向流量将系统拉回稳态。',
+      children: [
+        { label: '目标差距与反向校正', paraId: 'p2', kind: '正文' },
+        { label: '恒温器调节图示', paraId: 'd1', kind: '图示' }
+      ],
+      analogy: '就像你骑车稍微往右偏了一点，手把会自然往左轻带一下，把车身拉回直线。偏差越大，校正力度越明显；回到中线后，校正动作便随之停歇。',
+      quiz: {
+        question: '在图 3-1 的恒温器系统里，若冬天窗户忘关导致热量持续加速散失，调节回路会怎样应对？',
+        options: [
+          '自动调低目标温度以节省能耗',
+          '因实际室温低于目标，持续加大暖气流入直到新平衡或满载',
+          '直接关闭供暖，等待室温自然回升'
+        ],
+        answer: 1,
+        explain: '调节回路只认「实际值与目标值的差距」：散失越快、温差越大，供暖流入便持续增强，直至抵消散失或触及暖气功率上限。'
+      }
+    },
+    reinforcing: {
+      id: 'reinforcing',
+      num: '三',
+      title: '增强回路',
+      section: '第 3 节',
+      paraId: 'p3',
+      thesis: '存量越大，促使它继续增长的流量也越大，呈自我强化趋势。',
+      children: [
+        { label: '复利繁荣与恶性循环', paraId: 'p3', kind: '正文' },
+        { label: '多回路耦合与主导权切换', paraId: 'p4', kind: '正文' }
+      ],
+      analogy: '就像冬天滚雪球：雪球表面积越大，滚一圈黏上的新雪就越多，下一圈又变得更大。反过来，若店里客流变少导致菜品不新鲜，口碑变差又赶走更多客人，便是反方向的增强回路。',
+      quiz: {
+        question: '一家新书店靠口碑实现月销翻番，半年后增速忽然放缓并趋稳，最可能的原因是？',
+        options: [
+          '增强回路的数学规律突然失效了',
+          '街区客群上限等调节回路开始占据主导权',
+          '书店不再存在任何存量'
+        ],
+        answer: 1,
+        explain: '现实中不存在永远不受约束的指数增长；当存量逼近资源边界，潜伏的调节回路会接管主导权。'
+      }
+    },
+    delay: {
+      id: 'delay',
+      num: '四',
+      title: '时间延迟与震荡',
+      section: '第 4 节',
+      paraId: 'p5',
+      thesis: '反馈信号或动作生效存在滞后时，急切校正会导致反复过冲。',
+      children: [
+        { label: '淋浴水温过冲直觉', paraId: 'p5', kind: '正文' },
+        { label: '结构决定行为的杠杆启示', paraId: 'p6', kind: '正文' }
+      ],
+      analogy: '就像开车时如果方向盘转完两秒车轮才响应，你觉得还没转够就继续猛打，结果车头一下甩过头，只能再往反方向猛打，一路画龙。',
+      quiz: {
+        question: '面对存在明显管道延迟的淋浴龙头，怎样操作最容易把水温调稳？',
+        options: [
+          '小幅微调后耐心等待水温传到手中，再决定下一次调整',
+          '趁水还凉赶紧拧到最热，烫了再瞬间拧到最冷',
+          '不停来回快速旋动开关以加快混合'
+        ],
+        answer: 0,
+        explain: '在反馈延迟较长的系统里，放慢调节频率、给足等待窗口，才能避免调节回路演变为剧烈震荡。'
+      }
+    },
+    structure: {
+      id: 'structure',
+      num: '四',
+      title: '结构决定行为',
+      section: '第 4 节',
+      paraId: 'p6',
+      thesis: '表象波动源于底层存量、主导回路与延迟的组合结构。',
+      children: [],
+      analogy: '就像弹簧拉长放手必然来回弹动，决定它震荡的不是谁拉了它，而是它自身的弹性结构。',
+      quiz: {
+        question: '系统思考认为，面对反复出现的周期性库存积压与缺货，最有效的切入点是？',
+        options: [
+          '每次缺货时临时加倍下单补货',
+          '检查订货信息延迟与反馈结构，而不仅微调单次采购额',
+          '彻底取消所有安全库存'
+        ],
+        answer: 1,
+        explain: '反复震荡往往源于信息与运输延迟构成的反馈结构；改善延迟或调整决策规则比频繁改参数有效得多。'
+      }
+    }
+  };
+
+  const OUTLINE_ORDER = ['stock', 'balancing', 'reinforcing', 'delay'];
+
+  const INITIAL_QA = [
+    {
+      id: 'qa-1',
+      role: 'tutor',
+      tutorId: 'moheng',
+      conceptId: 'stock',
+      paraId: 'p1',
+      anchor: '第 1 节',
+      quote: '存量变化只能通过流量缓慢发生，即使瞬间拧紧水龙头，浴缸里积蓄的水也不会立刻消失。',
+      body: '这一句点出了系统惯性的根源：人们往往习惯盯住「动作（流量）」本身，却忘了动作只能改变速率，真正决定当下状态的是存量积累。理解了这一点，就能明白为什么很多政策或习惯调整短期内看不到立竿见影的效果。',
+      cardTitle: '存量惯性与缓冲效应',
+      cardIntuition: '动作只能瞬间改变流量速率，而存量必须经时间累积改变，因此系统天然具备缓冲与惯性。',
+      cardPrompt: '为什么立刻停止投入或改掉习惯，结果往往不会当天反转？',
+      saved: true,
+      quizOpen: false,
+      quizAnswered: null
+    },
+    {
+      id: 'qa-2',
+      role: 'tutor',
+      tutorId: 'moheng',
+      conceptId: 'balancing',
+      paraId: 'p2',
+      anchor: '第 2 节',
+      quote: '调节回路是自然界与工程世界里最可靠的稳定器，它不追求无限增长，而致力于把偏离拉回常态。',
+      body: '看图 3-1 时抓住一条主线即可：比较器不断拿「当前室温」减去「20°C 目标」，只要有负差距就开启暖气流入。它像一只看不见的弹簧，把偏离目标的系统往回拽。',
+      cardTitle: '恒温器比较器机理',
+      cardIntuition: '调节回路持续测量存量与目标的差距，并以相反方向驱动流量，使系统稳定在目标附近。',
+      cardPrompt: '在恒温器里，真正触发暖气开启的信号是室外温度，还是室温与目标的差值？',
+      saved: false,
+      quizOpen: false,
+      quizAnswered: null
+    },
+    {
+      id: 'qa-3',
+      role: 'tutor',
+      tutorId: 'xingli',
+      conceptId: 'delay',
+      paraId: 'p5',
+      anchor: '第 4 节',
+      quote: '面对带有延迟的反馈系统，过于急切的干预反而会把平稳修正放大成剧烈震荡。',
+      body: '这正是「好心办坏事」最经典的结构陷阱。并不是调节回路坏了，而是你的反应速度超过了系统的反馈延迟——还没等上一次动作的效果传回来，你就已经迭加了过量的二次校正。',
+      cardTitle: '延迟诱发的过冲震荡',
+      cardIntuition: '当反馈生效慢于决策频率时，持续加码的纠偏会让存量反复越过目标，形成周期震荡。',
+      cardPrompt: '为什么在长水管淋浴时，越想快点调到合适温度，反而越容易忽冷忽热？',
+      saved: false,
+      quizOpen: false,
+      quizAnswered: null
+    }
+  ];
+
+  const INITIAL_CARDS = [
+    {
+      id: 'card-1',
+      conceptId: 'stock',
+      paraId: 'p1',
+      anchor: '第 1 节',
+      title: '存量与流量的时间差',
+      prompt: '为什么立刻拧紧水龙头，浴缸里的水不会瞬间消失？',
+      intuition: '流量决定变化快慢，存量记录历史累积；存量自带缓冲与惯性，只能随时间积分缓慢升降。',
+      sourceQuote: '「存量变化只能通过流量缓慢发生」',
+      flipped: false,
+      revealed: false,
+      mastered: true
+    },
+    {
+      id: 'card-2',
+      conceptId: 'balancing',
+      paraId: 'p2',
+      anchor: '第 2 节',
+      title: '调节回路（负反馈）',
+      prompt: '恒温器靠什么把房间稳在 20°C 附近？',
+      intuition: '持续比较当前存量与设定目标的差距，只要出现偏离便触发反向流量，直到差距缩小为零。',
+      sourceQuote: '「致力于把偏离拉回常态」',
+      flipped: false,
+      revealed: false,
+      mastered: true
+    },
+    {
+      id: 'card-3',
+      conceptId: 'reinforcing',
+      paraId: 'p3',
+      anchor: '第 3 节',
+      title: '增强回路与主导权切换',
+      prompt: '复利增长为什么不会永远持续下去？',
+      intuition: '增强回路会沿原有方向不断自我放大，但现实中终会触及边界，由潜伏的调节回路接管主导权。',
+      sourceQuote: '「系统的主导权发生了转移」',
+      flipped: false,
+      revealed: false,
+      mastered: false
+    }
+  ];
+
+  /* ========================================================================
+   * 应用状态
+   * ======================================================================== */
+  const state = {
+    theme: 'light',
+    leftOpen: true,
+    leftTab: 'outline',       // 'outline' | 'mindmap'
+    companionMode: 'dock',    // 'dock' | 'float' | 'collapsed'
+    rightTab: 'qa',           // 'qa' | 'cards'
+    tutor: 'moheng',          // 'moheng' | 'xingli'
+    activeConcept: null,      // null | 'stock' | 'balancing' | 'reinforcing' | 'delay' | 'structure'
+    activeParaId: null,
+    selectedText: '',
+    selectedConcept: 'balancing',
+    selectedParaId: 'p2',
+    font: 'serif',
+    size: 16.5,
+    leading: 1.85,
+    folio: 'centered',
+    mastered: { stock: true, balancing: true, reinforcing: false, delay: false },
+    qaItems: INITIAL_QA.map((x) => ({ ...x })),
+    cards: INITIAL_CARDS.map((x) => ({ ...x })),
+    allFlipped: false,
+    floatPos: null
+  };
+
+  /* DOM 引用 */
+  const $ = (id) => document.getElementById(id);
+  const rootEl = document.documentElement;
+  const appEl = $('app');
+  const deskStage = $('deskStage');
+  const bookPaper = $('bookPaper');
+  const chapterFolio = $('chapterFolio');
+  const progressFill = $('progressFill');
+  const panelOutline = $('panelOutline');
+  const panelMindmap = $('panelMindmap');
+  const tabOutline = $('tabOutline');
+  const tabMindmap = $('tabMindmap');
+  const mindmapFootTitle = $('mindmapFootTitle');
+  const mindmapFootDesc = $('mindmapFootDesc');
+  const companionSheet = $('companionSheet');
+  const sheetDragHandle = $('sheetDragHandle');
+  const tabQa = $('tabQa');
+  const tabCards = $('tabCards');
+  const cardCountBadge = $('cardCountBadge');
+  const panelQa = $('panelQa');
+  const panelCards = $('panelCards');
+  const focusBar = $('focusBar');
+  const focusBarText = $('focusBarText');
+  const qaStream = $('qaStream');
+  const cardsStream = $('cardsStream');
+  const cardsToolbarCount = $('cardsToolbarCount');
+  const btnToggleAllFlip = $('btnToggleAllFlip');
+  const composerForm = $('composerForm');
+  const composerInput = $('composerInput');
+  const orbAnchor = $('orbAnchor');
+  const orbWhisper = $('orbWhisper');
+  const selectionPopover = $('selectionPopover');
+  const tutorPopover = $('tutorPopover');
+  const settingsPopover = $('settingsPopover');
+  const themePopover = $('themePopover');
+  const quietToast = $('quietToast');
+  const liveStatus = $('liveStatus');
+
+  const btnFramework = $('btnFramework');
+  const btnCloseLeft = $('btnCloseLeft');
+  const btnAa = $('btnAa');
+  const btnTheme = $('btnTheme');
+  const btnCompanion = $('btnCompanion');
+  const btnTutor = $('btnTutor');
+  const tutorName = $('tutorName');
+  const btnFloatToggle = $('btnFloatToggle');
+  const btnCollapseRight = $('btnCollapseRight');
+  const btnOrbExpand = $('btnOrbExpand');
+  const btnClearFocus = $('btnClearFocus');
+  const btnReviewCards = $('btnReviewCards');
+  const btnChapterQuiz = $('btnChapterQuiz');
+
+  let toastTimer = null;
+  function showToast(msg) {
+    quietToast.textContent = msg;
+    quietToast.classList.add('is-visible');
+    liveStatus.textContent = msg;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      quietToast.classList.remove('is-visible');
+    }, 2200);
+  }
+
+  /* ========================================================================
+   * 主题同步协议（?theme= / window.nbdev / postMessage）
+   * ======================================================================== */
+  const THEME_ALIASES = {
+    light: 'light', 'nbook-light': 'light', day: 'light',
+    dark: 'dark', 'nbook-dark': 'dark', night: 'dark',
+    mist: 'mist', celadon: 'mist', qinglan: 'mist',
+    glass: 'glass', xuan: 'glass', frosted: 'glass'
+  };
+
+  function applyTheme(rawTheme) {
+    const normalized = THEME_ALIASES[String(rawTheme || '').toLowerCase()] || 'light';
+    state.theme = normalized;
+    rootEl.setAttribute('data-theme', normalized);
+    rootEl.setAttribute('data-nb-appearance', normalized === 'dark' ? 'dark' : 'light');
+    document.querySelectorAll('[data-set-theme]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.setTheme === normalized));
+    });
+  }
+
+  window.addEventListener('message', (event) => {
+    const d = event.data;
+    if (d && typeof d === 'object' && (d.theme || d.colorway)) {
+      applyTheme(d.theme || d.colorway);
+    }
+  });
+
+  /* ========================================================================
+   * 排版偏好应用
+   * ======================================================================== */
+  function applyTypography() {
+    const fontMap = {
+      serif: 'var(--font-serif)',
+      kai: 'var(--font-kai)',
+      sans: 'var(--font-ui)'
+    };
+    rootEl.style.setProperty('--reader-font', fontMap[state.font] || 'var(--font-serif)');
+    rootEl.style.setProperty('--reader-size', state.size + 'px');
+    rootEl.style.setProperty('--reader-leading', String(state.leading));
+
+    chapterFolio.className = `folio folio--${state.folio}`;
+    document.querySelectorAll('[data-pref]').forEach((btn) => {
+      const k = btn.dataset.pref;
+      const v = btn.dataset.val;
+      btn.setAttribute('aria-pressed', String(String(state[k]) === v));
+    });
+  }
+
+  /* ========================================================================
+   * 左右面板与三态浮镜控制
+   * ======================================================================== */
+  function setLeftOpen(open) {
+    state.leftOpen = Boolean(open);
+    appEl.setAttribute('data-left-open', String(state.leftOpen));
+    btnFramework.setAttribute('aria-pressed', String(state.leftOpen));
+  }
+
+  function setLeftTab(tab) {
+    state.leftTab = tab === 'mindmap' ? 'mindmap' : 'outline';
+    tabOutline.setAttribute('aria-selected', String(state.leftTab === 'outline'));
+    tabMindmap.setAttribute('aria-selected', String(state.leftTab === 'mindmap'));
+    panelOutline.hidden = state.leftTab !== 'outline';
+    panelMindmap.hidden = state.leftTab !== 'mindmap';
+    if (!state.leftOpen) setLeftOpen(true);
+    renderMindmapState();
+  }
+
+  function setCompanionMode(mode) {
+    state.companionMode = mode;
+    appEl.setAttribute('data-companion-mode', mode);
+    companionSheet.setAttribute('data-mode', mode);
+    btnCompanion.setAttribute('aria-pressed', String(mode !== 'collapsed'));
+    orbAnchor.hidden = mode !== 'collapsed';
+
+    if (mode === 'float') {
+      const w = 336;
+      const x = state.floatPos ? state.floatPos.x : Math.max(16, window.innerWidth - w - 24);
+      const y = state.floatPos ? state.floatPos.y : 64;
+      companionSheet.style.left = x + 'px';
+      companionSheet.style.top = y + 'px';
+      companionSheet.style.right = 'auto';
+    } else {
+      companionSheet.style.left = '';
+      companionSheet.style.top = '';
+      companionSheet.style.right = '';
+    }
+    updateOrbWhisper();
+  }
+
+  function setRightTab(tab) {
+    state.rightTab = tab === 'cards' ? 'cards' : 'qa';
+    tabQa.setAttribute('aria-selected', String(state.rightTab === 'qa'));
+    tabCards.setAttribute('aria-selected', String(state.rightTab === 'cards'));
+    panelQa.hidden = state.rightTab !== 'qa';
+    panelCards.hidden = state.rightTab !== 'cards';
+    if (state.companionMode === 'collapsed') setCompanionMode('dock');
+    renderCards();
+    renderQa();
+  }
+
+  function updateOrbWhisper() {
+    const t = TUTORS[state.tutor];
+    orbWhisper.textContent = `${t.name} · 已沉淀 ${state.cards.length} 张卡片`;
+  }
+
+  /* ========================================================================
+   * 渲染左侧结构大纲与概念导图联动状态
+   * ======================================================================== */
+  function renderOutline() {
+    const masteredCount = OUTLINE_ORDER.filter((id) => state.mastered[id]).length;
+    const groupsHtml = OUTLINE_ORDER.map((cid) => {
+      const c = CONCEPTS[cid];
+      const isMastered = Boolean(state.mastered[cid]);
+      const isActive = state.activeConcept === cid;
+      const childrenHtml = c.children.map((ch) => {
+        const subActive = state.activeParaId === ch.paraId;
+        return `
+          <button type="button" class="outline-sub${subActive ? ' is-active' : ''}" data-outline-para="${ch.paraId}" data-outline-concept="${cid}">
+            <span>${ch.label}</span>
+            <span class="outline-sub__kind">${ch.kind}</span>
+          </button>
+        `;
+      }).join('');
+
+      return `
+        <div class="outline-group">
+          <button type="button" class="outline-node${isActive ? ' is-active' : ''}" data-outline-concept="${cid}" data-outline-para="${c.paraId}">
+            <span class="outline-node__main">
+              <span class="outline-node__num">${c.num}</span>
+              <span class="outline-node__title">${c.title}</span>
+            </span>
+            <span class="mastery-dot${isMastered ? ' is-mastered' : ''}" title="${isMastered ? '已掌握' : '精读中'}"></span>
+          </button>
+          <span class="outline-node__thesis">${c.thesis}</span>
+          <div class="outline-children">${childrenHtml}</div>
+        </div>
+      `;
+    }).join('');
+
+    panelOutline.innerHTML = `
+      <div class="outline-summary">
+        <span class="outline-summary__chapter">第三章脉络</span>
+        <span class="outline-summary__stat">已掌握 ${masteredCount} / ${OUTLINE_ORDER.length}</span>
+      </div>
+      ${groupsHtml}
+    `;
+  }
+
+  function renderMindmapState() {
+    const cur = state.activeConcept || 'balancing';
+    document.querySelectorAll('[data-mm-node]').forEach((node) => {
+      node.classList.toggle('is-active', node.dataset.mmNode === cur);
+    });
+    document.querySelectorAll('[data-mm-dot]').forEach((dot) => {
+      const id = dot.dataset.mmDot;
+      dot.style.opacity = state.mastered[id] ? '1' : '0.18';
+    });
+    document.querySelectorAll('[data-edge]').forEach((edge) => {
+      const active = edge.dataset.edge.includes(cur);
+      edge.classList.toggle('mm-edge--accent', active);
+      edge.setAttribute('marker-end', active ? 'url(#mmArrowAccent)' : 'url(#mmArrow)');
+      if (edge.hasAttribute('marker-start')) {
+        edge.setAttribute('marker-start', active ? 'url(#mmArrowAccent)' : 'url(#mmArrow)');
+      }
+    });
+    const info = CONCEPTS[cur] || CONCEPTS.balancing;
+    mindmapFootTitle.textContent = `${info.title} · ${info.section}`;
+    mindmapFootDesc.textContent = info.thesis;
+  }
+
+  /* ========================================================================
+   * 聚焦正文段落与概念同步
+   * ======================================================================== */
+  function focusConcept(conceptId, paraId, shouldScroll) {
+    const c = CONCEPTS[conceptId];
+    if (!c) return;
+    state.activeConcept = conceptId;
+    state.activeParaId = paraId || c.paraId;
+
+    document.querySelectorAll('[data-para-id]').forEach((el) => {
+      el.classList.toggle('is-active', el.dataset.paraId === state.activeParaId);
+    });
+    document.querySelectorAll('.term-ref').forEach((el) => {
+      el.classList.toggle('is-focused', el.dataset.term === conceptId);
+    });
+
+    if (shouldScroll) {
+      const target = bookPaper.querySelector(`[data-para-id="${state.activeParaId}"]`);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    renderOutline();
+    renderMindmapState();
+    renderQa();
+  }
+
+  function clearFocus() {
+    state.activeConcept = null;
+    state.activeParaId = null;
+    document.querySelectorAll('[data-para-id]').forEach((el) => el.classList.remove('is-active'));
+    document.querySelectorAll('.term-ref').forEach((el) => el.classList.remove('is-focused'));
+    renderOutline();
+    renderMindmapState();
+    renderQa();
+  }
+
+  /* ========================================================================
+   * 渲染右侧「答疑」与「卡片」
+   * ======================================================================== */
+  function renderQa() {
+    const t = TUTORS[state.tutor];
+    tutorName.textContent = t.name;
+    composerInput.placeholder = `向${t.name}提问这一节的逻辑…`;
+
+    if (state.activeConcept && CONCEPTS[state.activeConcept]) {
+      focusBar.hidden = false;
+      focusBarText.textContent = `当前聚焦：${CONCEPTS[state.activeConcept].title}`;
+    } else {
+      focusBar.hidden = true;
+    }
+
+    let list = state.qaItems;
+    if (state.activeConcept) {
+      const filtered = list.filter((item) => item.conceptId === state.activeConcept);
+      if (filtered.length > 0) list = filtered;
+    }
+
+    qaStream.innerHTML = list.map((item) => {
+      if (item.role === 'user') {
+        return `
+          <article class="qa-entry qa-entry--user">
+            <div class="qa-entry__head">
+              <span class="qa-author">
+                <span class="author-seal author-seal--reader">我</span>
+                <span>读者</span>
+              </span>
+              ${item.anchor ? `<button type="button" class="qa-anchor" data-jump-para="${item.paraId}" data-jump-concept="${item.conceptId}">${item.anchor}</button>` : ''}
+            </div>
+            ${item.quote ? `<button type="button" class="qa-quote" data-jump-para="${item.paraId}" data-jump-concept="${item.conceptId}">「${item.quote}」</button>` : ''}
+            <p class="qa-body">${item.body}</p>
+          </article>
+        `;
+      }
+
+      const tutor = TUTORS[item.tutorId] || t;
+      const concept = CONCEPTS[item.conceptId] || CONCEPTS.balancing;
+      const quizHtml = item.quizOpen ? renderInlineQuizHtml(item, concept.quiz) : '';
+      const saveBtnHtml = item.saved
+        ? `<span class="text-action text-action--saved">已收入卡片</span>`
+        : `<button type="button" class="text-action text-action--save" data-save-qa="${item.id}">沉淀为卡片</button>`;
+
+      return `
+        <article class="qa-entry" data-qa-id="${item.id}">
+          <div class="qa-entry__head">
+            <span class="qa-author">
+              <span class="author-seal">${tutor.seal}</span>
+              <span>${tutor.name}</span>
+            </span>
+            <button type="button" class="qa-anchor" data-jump-para="${item.paraId}" data-jump-concept="${item.conceptId}">${item.anchor}</button>
+          </div>
+          ${item.quote ? `<button type="button" class="qa-quote" data-jump-para="${item.paraId}" data-jump-concept="${item.conceptId}">「${item.quote}」</button>` : ''}
+          <p class="qa-body">${item.body}</p>
+          ${quizHtml}
+          <div class="qa-actions">
+            <button type="button" class="text-action" data-qa-analogy="${item.id}">用生活例子讲</button>
+            <button type="button" class="text-action" data-qa-quiz="${item.id}">${item.quizOpen ? '收起自测题' : '出一道自测题'}</button>
+            ${saveBtnHtml}
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function renderInlineQuizHtml(item, quiz) {
+    if (!quiz) return '';
+    const answered = item.quizAnswered !== null && item.quizAnswered !== undefined;
+    const optsHtml = quiz.options.map((opt, idx) => {
+      let cls = 'quiz-opt';
+      if (answered) {
+        if (idx === quiz.answer) cls += ' is-correct';
+        else if (idx === item.quizAnswered) cls += ' is-wrong';
+      }
+      return `<button type="button" class="${cls}" data-answer-qa="${item.id}" data-answer-idx="${idx}" ${answered ? 'disabled' : ''}>${String.fromCharCode(65 + idx)}. ${opt}</button>`;
+    }).join('');
+
+    const fbHtml = answered
+      ? `<p class="inline-quiz__feedback">${item.quizAnswered === quiz.answer ? '判断准确。' : '再想一想：'}${quiz.explain}</p>`
+      : '';
+
+    return `
+      <div class="inline-quiz">
+        <p class="inline-quiz__q">${quiz.question}</p>
+        ${optsHtml}
+        ${fbHtml}
+      </div>
+    `;
+  }
+
+  function renderCards() {
+    cardCountBadge.textContent = String(state.cards.length);
+    cardsToolbarCount.textContent = `已沉淀 ${state.cards.length} 张索引卡`;
+    btnToggleAllFlip.textContent = state.allFlipped ? '全部展开答案' : '全部遮盖自测';
+    updateOrbWhisper();
+
+    cardsStream.innerHTML = state.cards.map((card) => {
+      const isQuiz = card.flipped && !card.revealed;
+      const isRevealedAfterQuiz = card.flipped && card.revealed;
+
+      let bodyHtml = '';
+      if (isQuiz) {
+        bodyHtml = `
+          <div class="card-recall-veil">
+            <p class="card-recall-veil__hint">先停三秒，试着用自己的话回答上面的追问，再揭示理解对照。</p>
+            <div class="card-recall-veil__actions">
+              <button type="button" class="card-reveal-btn" data-card-reveal="${card.id}">揭示答案</button>
+              <button type="button" class="text-action" data-jump-para="${card.paraId}" data-jump-concept="${card.conceptId}">回看原文</button>
+            </div>
+          </div>
+        `;
+      } else {
+        bodyHtml = `<p class="card-slip__answer">${card.intuition}</p>`;
+      }
+
+      const footRight = isRevealedAfterQuiz
+        ? `
+          <div class="card-review-rate">
+            <button type="button" class="text-action text-action--save" data-card-master="${card.id}">记牢了</button>
+            <button type="button" class="text-action" data-card-flip="${card.id}">再遮一次</button>
+          </div>
+        `
+        : `<button type="button" class="qa-anchor" data-jump-para="${card.paraId}" data-jump-concept="${card.conceptId}">${card.anchor}</button>`;
+
+      return `
+        <article class="card-slip" data-card-id="${card.id}">
+          <div class="card-slip__head">
+            <div class="card-slip__title-wrap">
+              <span class="mastery-dot${card.mastered ? ' is-mastered' : ''}" title="${card.mastered ? '已掌握' : '复习中'}"></span>
+              <h3 class="card-slip__title">${card.title}</h3>
+            </div>
+            <div class="card-slip__meta">
+              <button type="button" class="text-action" data-card-flip="${card.id}">${card.flipped ? '退出自测' : '自测翻转'}</button>
+            </div>
+          </div>
+          <p class="card-slip__prompt">${card.prompt}</p>
+          ${bodyHtml}
+          <div class="card-slip__foot">
+            <button type="button" class="card-slip__source" data-jump-para="${card.paraId}" data-jump-concept="${card.conceptId}">${card.sourceQuote}</button>
+            ${footRight}
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  /* ========================================================================
+   * 划选 / 选句原地轻玻璃操作条
+   * ======================================================================== */
+  function hideSelectionPopover() {
+    selectionPopover.hidden = true;
+    document.querySelectorAll('.key-sentence.is-selected').forEach((el) => el.classList.remove('is-selected'));
+  }
+
+  function showSelectionPopoverAt(rect, text, conceptId, paraId) {
+    state.selectedText = text;
+    state.selectedConcept = conceptId || 'balancing';
+    state.selectedParaId = paraId || 'p2';
+
+    selectionPopover.hidden = false;
+    const popRect = selectionPopover.getBoundingClientRect();
+    const margin = 12;
+    let left = rect.left + rect.width / 2 - popRect.width / 2;
+    left = Math.max(margin, Math.min(window.innerWidth - popRect.width - margin, left));
+    let top = rect.top - popRect.height - 10;
+    if (top < 52) {
+      top = rect.bottom + 10;
+    }
+    selectionPopover.style.left = Math.round(left) + 'px';
+    selectionPopover.style.top = Math.round(top) + 'px';
+  }
+
+  function addCard(payload) {
+    const exists = state.cards.some((c) => c.title === payload.title);
+    if (exists) {
+      showToast(`「${payload.title}」已在卡片册中`);
+      return false;
+    }
+    state.cards.unshift({
+      id: 'card-' + Date.now(),
+      conceptId: payload.conceptId || 'balancing',
+      paraId: payload.paraId || 'p2',
+      anchor: payload.anchor || '第 2 节',
+      title: payload.title,
+      prompt: payload.prompt,
+      intuition: payload.intuition,
+      sourceQuote: payload.sourceQuote,
+      flipped: false,
+      revealed: false,
+      mastered: false
+    });
+    renderCards();
+    showToast(`已沉淀为卡片：${payload.title}`);
+    return true;
+  }
+
+  function askTutor(promptText, opts = {}) {
+    const tutor = TUTORS[opts.tutorId || state.tutor];
+    const conceptId = opts.conceptId || state.activeConcept || 'balancing';
+    const concept = CONCEPTS[conceptId] || CONCEPTS.balancing;
+    const paraId = opts.paraId || concept.paraId;
+    const quote = opts.quote || '';
+
+    state.qaItems.push({
+      id: 'u-' + Date.now(),
+      role: 'user',
+      conceptId,
+      paraId,
+      anchor: concept.section,
+      quote,
+      body: promptText
+    });
+
+    let replyBody = '';
+    let cardTitle = `${concept.title}要点`;
+    let cardIntuition = concept.thesis;
+    let cardPrompt = `如何用一句话讲清「${concept.title}」？`;
+
+    if (opts.mode === 'example') {
+      replyBody = concept.analogy;
+      cardTitle = `${concept.title} · 生活类比`;
+      cardIntuition = concept.analogy;
+      cardPrompt = `举一个生活中的例子说明「${concept.title}」`;
+    } else if (promptText.includes('延迟') || promptText.includes('震荡') || conceptId === 'delay') {
+      replyBody = '时间延迟会割裂「采取动作」与「看见后果」的因果配对。当你按过时的状态持续加码纠偏，存量到达目标时动量已刹不住，必然滑过头再反向补救，于是形成震荡。';
+      cardTitle = '延迟与震荡的成因';
+      cardIntuition = '决策依据滞后的旧状态持续加码，导致系统冲过目标后反复反向补救。';
+    } else if (promptText.includes('增强') || promptText.includes('复利') || conceptId === 'reinforcing') {
+      replyBody = '增强回路的关键在于「结果反哺原因」：本金越大，同利率下的利息越多，推动本金增长得更快。但它并非永动机，任何物理与社会系统终会撞上限制条件。';
+      cardTitle = '增强回路的自我放大';
+      cardIntuition = '存量增长直接放大流入速率，沿原方向加速演化，直至受外部约束让出主导权。';
+    } else if (promptText.includes('存量') || promptText.includes('浴缸') || conceptId === 'stock') {
+      replyBody = '把存量想成系统此刻拍下的一张快照，流量则是前后两张快照之间的变化率。只盯着流量容易高估单次行动的立竿见影，而看见存量才能尊重系统转向所需的缓冲时间。';
+      cardTitle = '存量快照与流量速率';
+      cardIntuition = '存量是此刻可见的累积状态，流量是单位时间的变化速率；转向需经过时间积分。';
+    } else {
+      replyBody = tutor.id === 'xingli'
+        ? `${concept.analogy} 顺着这个画面回看原句，就能马上捉住作者想强调的结构关系。`
+        : `从因果链看，这段话的核心落在「${concept.title}」：${concept.thesis} 建议对照原文中的存量与反馈方向一起读，最容易建立直觉。`;
+    }
+
+    state.qaItems.push({
+      id: 'a-' + (Date.now() + 1),
+      role: 'tutor',
+      tutorId: tutor.id,
+      conceptId,
+      paraId,
+      anchor: concept.section,
+      quote: '',
+      body: replyBody,
+      cardTitle,
+      cardIntuition,
+      cardPrompt,
+      saved: false,
+      quizOpen: Boolean(opts.openQuiz),
+      quizAnswered: null
+    });
+
+    state.activeConcept = conceptId;
+    setRightTab('qa');
+    renderOutline();
+    renderMindmapState();
+    requestAnimationFrame(() => {
+      qaStream.scrollTop = qaStream.scrollHeight;
+    });
+  }
+
+  /* ========================================================================
+   * 浮层关闭与导师菜单渲染
+   * ======================================================================== */
+  function closeAllPopovers(except) {
+    const pops = [
+      [settingsPopover, btnAa],
+      [themePopover, btnTheme],
+      [tutorPopover, btnTutor]
+    ];
+    pops.forEach(([el, btn]) => {
+      if (el !== except) {
+        el.hidden = true;
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+
+  function renderTutorMenu() {
+    tutorPopover.innerHTML = Object.values(TUTORS).map((t) => `
+      <button type="button" class="menu-item" role="menuitemradio" aria-checked="${state.tutor === t.id}" data-pick-tutor="${t.id}">
+        <span class="menu-item__main">
+          <span class="menu-item__name">${t.name}</span>
+          <span class="menu-item__note">${t.style}</span>
+        </span>
+        <svg class="icon-svg icon-svg--sm menu-item__check" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M5 13l4 4L19 7"/>
+        </svg>
+      </button>
+    `).join('');
+  }
+
+  /* ========================================================================
+   * 浮动浮镜拖拽（FloatingShell float 态）
+   * ======================================================================== */
+  let dragState = null;
+  sheetDragHandle.addEventListener('pointerdown', (e) => {
+    if (state.companionMode !== 'float') return;
+    if (e.target.closest('button')) return;
+    const rect = companionSheet.getBoundingClientRect();
+    dragState = {
+      id: e.pointerId,
+      offsetX: e.clientX - rect.left,
+      offsetY: e.clientY - rect.top,
+      width: rect.width,
+      height: rect.height
+    };
+    companionSheet.setAttribute('data-dragging', 'true');
+    sheetDragHandle.setPointerCapture(e.pointerId);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragState || e.pointerId !== dragState.id) return;
+    const margin = 12;
+    const minTop = 52;
+    const maxX = Math.max(margin, window.innerWidth - dragState.width - margin);
+    const maxY = Math.max(minTop, window.innerHeight - dragState.height - margin);
+    const x = Math.round(Math.min(Math.max(margin, e.clientX - dragState.offsetX), maxX));
+    const y = Math.round(Math.min(Math.max(minTop, e.clientY - dragState.offsetY), maxY));
+    state.floatPos = { x, y };
+    companionSheet.style.left = x + 'px';
+    companionSheet.style.top = y + 'px';
+  });
+
+  window.addEventListener('pointerup', (e) => {
+    if (!dragState || e.pointerId !== dragState.id) return;
+    companionSheet.setAttribute('data-dragging', 'false');
+    dragState = null;
+  });
+
+  /* ========================================================================
+   * 事件绑定
+   * ======================================================================== */
+  deskStage.addEventListener('scroll', () => {
+    const maxScroll = Math.max(1, deskStage.scrollHeight - deskStage.clientHeight);
+    const pct = Math.min(100, Math.max(14, Math.round((deskStage.scrollTop / maxScroll) * 100)));
+    progressFill.style.width = pct + '%';
+    appEl.setAttribute('data-scrolled', String(deskStage.scrollTop > 40));
+    if (!selectionPopover.hidden) hideSelectionPopover();
+  }, { passive: true });
+
+  // 顶栏 4 枚精简动作
+  btnFramework.addEventListener('click', () => {
+    closeAllPopovers();
+    setLeftOpen(!state.leftOpen);
+  });
+
+  btnCloseLeft.addEventListener('click', () => setLeftOpen(false));
+
+  btnAa.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = settingsPopover.hidden;
+    closeAllPopovers();
+    if (opening) {
+      settingsPopover.hidden = false;
+      btnAa.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  btnTheme.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = themePopover.hidden;
+    closeAllPopovers();
+    if (opening) {
+      themePopover.hidden = false;
+      btnTheme.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  btnCompanion.addEventListener('click', () => {
+    closeAllPopovers();
+    setCompanionMode(state.companionMode === 'collapsed' ? 'dock' : 'collapsed');
+  });
+
+  // 左侧大纲 / 导图切换
+  document.querySelectorAll('[data-left-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => setLeftTab(tab.dataset.leftTab));
+  });
+
+  panelOutline.addEventListener('click', (e) => {
+    const sub = e.target.closest('[data-outline-para]');
+    if (!sub) return;
+    const conceptId = sub.dataset.outlineConcept;
+    const paraId = sub.dataset.outlinePara;
+    focusConcept(conceptId, paraId, true);
+  });
+
+  // 左侧概念导图 SVG 节点点击联动正文与右侧答疑
+  $('mindmapSvg').addEventListener('click', (e) => {
+    const node = e.target.closest('[data-mm-node]');
+    if (!node) return;
+    const cid = node.dataset.mmNode;
+    focusConcept(cid, CONCEPTS[cid]?.paraId, true);
+  });
+
+  $('mindmapSvg').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const node = e.target.closest('[data-mm-node]');
+    if (!node) return;
+    e.preventDefault();
+    const cid = node.dataset.mmNode;
+    focusConcept(cid, CONCEPTS[cid]?.paraId, true);
+  });
+
+  // 正文点击高亮句 / 术语 / 段落 & 真实鼠标划词触发轻玻璃操作条
+  bookPaper.addEventListener('mouseup', (e) => {
+    const sel = window.getSelection();
+    const text = sel ? sel.toString().trim() : '';
+    if (text.length >= 6 && sel.rangeCount > 0) {
+      const range = sel.getRangeAt(0);
+      const containerEl = range.commonAncestorContainer.nodeType === 1
+        ? range.commonAncestorContainer
+        : range.commonAncestorContainer.parentElement;
+      const paraEl = containerEl?.closest('[data-para-id]');
+      const rect = range.getBoundingClientRect();
+      if (rect.width > 4) {
+        showSelectionPopoverAt(
+          rect,
+          text.slice(0, 60),
+          paraEl?.dataset.concept || 'balancing',
+          paraEl?.dataset.paraId || 'p2'
+        );
+        return;
+      }
+    }
+  });
+
+  bookPaper.addEventListener('click', (e) => {
+    const sel = window.getSelection();
+    if (sel && sel.toString().trim().length >= 6) return;
+
+    const sentence = e.target.closest('.key-sentence');
+    if (sentence) {
+      e.stopPropagation();
+      document.querySelectorAll('.key-sentence.is-selected').forEach((el) => el.classList.remove('is-selected'));
+      sentence.classList.add('is-selected');
+      const paraEl = sentence.closest('[data-para-id]');
+      const cid = sentence.dataset.concept || paraEl?.dataset.concept || 'balancing';
+      const pid = paraEl?.dataset.paraId || 'p2';
+      focusConcept(cid, pid, false);
+      const rects = Array.from(sentence.getClientRects());
+      const widestRect = rects.reduce((best, r) => (r.width > (best?.width || 0) ? r : best), sentence.getBoundingClientRect());
+      showSelectionPopoverAt(widestRect, sentence.textContent.trim(), cid, pid);
+      return;
+    }
+
+    const term = e.target.closest('.term-ref');
+    if (term) {
+      e.stopPropagation();
+      const cid = term.dataset.term === 'flow' ? 'stock' : term.dataset.term;
+      const paraEl = term.closest('[data-para-id]');
+      focusConcept(cid, paraEl?.dataset.paraId, false);
+      showSelectionPopoverAt(term.getBoundingClientRect(), `核心概念「${term.textContent.trim()}」`, cid, paraEl?.dataset.paraId);
+      return;
+    }
+
+    const paraEl = e.target.closest('[data-para-id]');
+    if (paraEl) {
+      hideSelectionPopover();
+      focusConcept(paraEl.dataset.concept, paraEl.dataset.paraId, false);
+    }
+  });
+
+  // 划选操作条 3 动作：解释这段 / 举个例子 / 存为卡片
+  selectionPopover.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-sel-act]');
+    if (!btn) return;
+    e.stopPropagation();
+    const act = btn.dataset.selAct;
+    const text = state.selectedText;
+    const cid = state.selectedConcept;
+    const pid = state.selectedParaId;
+    const c = CONCEPTS[cid] || CONCEPTS.balancing;
+    hideSelectionPopover();
+
+    if (act === 'explain') {
+      askTutor('请帮我拆解这段话的底层逻辑', { conceptId: cid, paraId: pid, quote: text, mode: 'explain' });
+    } else if (act === 'example') {
+      askTutor('能用生活里的例子讲讲这段吗？', { conceptId: cid, paraId: pid, quote: text, tutorId: 'xingli', mode: 'example' });
+    } else if (act === 'card') {
+      addCard({
+        conceptId: cid,
+        paraId: pid,
+        anchor: c.section,
+        title: `${c.title} · 精读摘记`,
+        prompt: `重读这句时，如何用一句话转述它的核心机制？`,
+        intuition: c.thesis,
+        sourceQuote: `「${text.slice(0, 22)}${text.length > 22 ? '…' : ''}」`
+      });
+      setRightTab('cards');
+    }
+  });
+
+  // 右侧页签、导师与浮镜模式
+  document.querySelectorAll('[data-right-tab]').forEach((tab) => {
+    tab.addEventListener('click', () => setRightTab(tab.dataset.rightTab));
+  });
+
+  btnTutor.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = tutorPopover.hidden;
+    closeAllPopovers();
+    if (opening) {
+      renderTutorMenu();
+      const rect = btnTutor.getBoundingClientRect();
+      tutorPopover.hidden = false;
+      tutorPopover.style.top = Math.round(rect.bottom + 6) + 'px';
+      tutorPopover.style.left = Math.round(Math.min(window.innerWidth - 216, Math.max(12, rect.right - 204))) + 'px';
+      btnTutor.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  tutorPopover.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-pick-tutor]');
+    if (!item) return;
+    state.tutor = item.dataset.pickTutor;
+    closeAllPopovers();
+    renderQa();
+    updateOrbWhisper();
+  });
+
+  btnFloatToggle.addEventListener('click', () => {
+    setCompanionMode(state.companionMode === 'float' ? 'dock' : 'float');
+  });
+
+  btnCollapseRight.addEventListener('click', () => setCompanionMode('collapsed'));
+  btnOrbExpand.addEventListener('click', () => setCompanionMode('dock'));
+  btnClearFocus.addEventListener('click', clearFocus);
+
+  // 答疑流内部动作：举例 / 出自测题 / 答题 / 沉淀为卡片 / 跳转原文
+  qaStream.addEventListener('click', (e) => {
+    const jump = e.target.closest('[data-jump-para]');
+    if (jump) {
+      focusConcept(jump.dataset.jumpConcept, jump.dataset.jumpPara, true);
+      return;
+    }
+
+    const analogyBtn = e.target.closest('[data-qa-analogy]');
+    if (analogyBtn) {
+      const item = state.qaItems.find((x) => x.id === analogyBtn.dataset.qaAnalogy);
+      if (!item) return;
+      askTutor(`用生活里的例子再讲讲「${CONCEPTS[item.conceptId]?.title || '这个概念'}」`, {
+        conceptId: item.conceptId,
+        paraId: item.paraId,
+        tutorId: 'xingli',
+        mode: 'example'
+      });
+      return;
+    }
+
+    const quizBtn = e.target.closest('[data-qa-quiz]');
+    if (quizBtn) {
+      const item = state.qaItems.find((x) => x.id === quizBtn.dataset.qaQuiz);
+      if (!item) return;
+      item.quizOpen = !item.quizOpen;
+      renderQa();
+      return;
+    }
+
+    const ansBtn = e.target.closest('[data-answer-qa]');
+    if (ansBtn) {
+      const item = state.qaItems.find((x) => x.id === ansBtn.dataset.answerQa);
+      if (!item) return;
+      item.quizAnswered = Number(ansBtn.dataset.answerIdx);
+      const quiz = CONCEPTS[item.conceptId]?.quiz;
+      if (quiz && item.quizAnswered === quiz.answer) {
+        state.mastered[item.conceptId] = true;
+        renderOutline();
+        renderMindmapState();
+      }
+      renderQa();
+      return;
+    }
+
+    const saveBtn = e.target.closest('[data-save-qa]');
+    if (saveBtn) {
+      const item = state.qaItems.find((x) => x.id === saveBtn.dataset.saveQa);
+      if (!item || item.saved) return;
+      const c = CONCEPTS[item.conceptId] || CONCEPTS.balancing;
+      addCard({
+        conceptId: item.conceptId,
+        paraId: item.paraId,
+        anchor: item.anchor || c.section,
+        title: item.cardTitle || `${c.title}笔记`,
+        prompt: item.cardPrompt || `如何复述「${c.title}」的核心机理？`,
+        intuition: item.cardIntuition || item.body.slice(0, 56),
+        sourceQuote: item.quote ? `「${item.quote.slice(0, 18)}…」` : `「${c.title}」`
+      });
+      item.saved = true;
+      renderQa();
+    }
+  });
+
+  // 卡片流内部动作：自测翻转 / 揭示答案 / 记牢了 / 回看原文
+  cardsStream.addEventListener('click', (e) => {
+    const flipBtn = e.target.closest('[data-card-flip]');
+    if (flipBtn) {
+      const card = state.cards.find((c) => c.id === flipBtn.dataset.cardFlip);
+      if (!card) return;
+      if (card.flipped && !card.revealed) {
+        card.flipped = false;
+      } else if (card.flipped && card.revealed) {
+        card.revealed = false;
+      } else {
+        card.flipped = true;
+        card.revealed = false;
+      }
+      renderCards();
+      return;
+    }
+
+    const revealBtn = e.target.closest('[data-card-reveal]');
+    if (revealBtn) {
+      const card = state.cards.find((c) => c.id === revealBtn.dataset.cardReveal);
+      if (!card) return;
+      card.revealed = true;
+      renderCards();
+      return;
+    }
+
+    const masterBtn = e.target.closest('[data-card-master]');
+    if (masterBtn) {
+      const card = state.cards.find((c) => c.id === masterBtn.dataset.cardMaster);
+      if (!card) return;
+      card.mastered = true;
+      card.flipped = false;
+      card.revealed = false;
+      if (card.conceptId && card.conceptId in state.mastered) {
+        state.mastered[card.conceptId] = true;
+      }
+      renderOutline();
+      renderMindmapState();
+      renderCards();
+      showToast(`已标记掌握：${card.title}`);
+      return;
+    }
+
+    const jump = e.target.closest('[data-jump-para]');
+    if (jump) {
+      focusConcept(jump.dataset.jumpConcept, jump.dataset.jumpPara, true);
+    }
+  });
+
+  btnToggleAllFlip.addEventListener('click', () => {
+    state.allFlipped = !state.allFlipped;
+    state.cards.forEach((c) => {
+      c.flipped = state.allFlipped;
+      c.revealed = false;
+    });
+    renderCards();
+  });
+
+  composerForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const val = composerInput.value.trim();
+    if (!val) return;
+    composerInput.value = '';
+    askTutor(val, { conceptId: state.activeConcept || 'balancing' });
+  });
+
+  btnReviewCards.addEventListener('click', () => setRightTab('cards'));
+  btnChapterQuiz.addEventListener('click', () => {
+    state.qaItems[1].quizOpen = true;
+    state.activeConcept = 'balancing';
+    setRightTab('qa');
+  });
+
+  // Aa 与 主题浮层事件
+  settingsPopover.addEventListener('click', (e) => {
+    const prefBtn = e.target.closest('[data-pref]');
+    if (!prefBtn) return;
+    const k = prefBtn.dataset.pref;
+    const v = prefBtn.dataset.val;
+    if (k === 'size' || k === 'leading') state[k] = Number(v);
+    else state[k] = v;
+    applyTypography();
+  });
+
+  themePopover.addEventListener('click', (e) => {
+    const themeBtn = e.target.closest('[data-set-theme]');
+    if (!themeBtn) return;
+    applyTheme(themeBtn.dataset.setTheme);
+    closeAllPopovers();
+  });
+
+  // 点击空白与 Escape 关闭浮层与划选条
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.glass-popover') && !e.target.closest('#btnAa, #btnTheme, #btnTutor')) {
+      closeAllPopovers();
+    }
+    if (!e.target.closest('#selectionPopover') && !e.target.closest('.key-sentence, .term-ref')) {
+      const sel = window.getSelection();
+      if (!sel || sel.toString().trim().length < 6) {
+        hideSelectionPopover();
+      }
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAllPopovers();
+      hideSelectionPopover();
+    }
+  });
+
+  /* 暴露 nbdev 与调试钩子（方便主题同步与端到端自检） */
+  window.nbdev = Object.assign(window.nbdev || {}, {
+    setTheme: applyTheme,
+    getState: () => ({ ...state })
+  });
+
+  /* 初始化 */
+  const params = new URLSearchParams(window.location.search);
+  applyTheme(params.get('theme') || 'light');
+  applyTypography();
+  renderOutline();
+  renderMindmapState();
+  renderQa();
+  renderCards();
+})();
+</script>
+</body>
+</html>
