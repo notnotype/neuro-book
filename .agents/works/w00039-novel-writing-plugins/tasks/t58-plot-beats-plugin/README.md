@@ -25,3 +25,4 @@ updated: 2026-12-16
 
 - 应用 `canon.test.ts`“诊断经项目内接口登记”的最后一句在 t56 第 8a 段从 `page.complete === true` 放宽为“非剧情插件的诊断都算得出”（剧情插件的 `nbook.plot.fs.*` 诊断还读旧形状）；剧情插件改完后恢复成 `complete === true`。
 - 第一版作者工作台的因果提示旧算法搬到了 `plot/core/author/causal.ts`（原 canon `shared/causal.ts`），改写或删除；Agent `changes` 的 `causal` 筛选由剧情插件登记 `canonCausalChecksKey`（`nbook.canon/causal-checks`）的提供方接上 `isolated`、`rootless`、`danglingWritten`。
+- 应用 `xingxia.test.ts`“带剧情数据的星瑕样本（--plot）”在 t56 第 8b 段起失败：剧情插件的提供方还是旧形状（`provider-error`）；剧情插件改完后转绿。
