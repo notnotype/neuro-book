@@ -5,7 +5,7 @@
  * 事件按全书键排（对不上与没有锚的分量的原点要用）。
  */
 
-import {assembleNetwork, compileCalendar, DEFAULT_FUZZY, GREGORIAN, lowerStatement, solveNetwork, type AssembledNetwork, type Calendar, type CompiledCalendar, type FuzzyTable, type Lowered, type Statement, type TimeNetwork} from "@notnotype/nb-time";
+import {assembleNetwork, compileCalendar, DEFAULT_FUZZY, GREGORIAN, lowerStatement, solveNetwork, type AssembledNetwork, type Calendar, type CompiledCalendar, type DayOne, type FuzzyTable, type Lowered, type Statement, type TimeNetwork} from "@notnotype/nb-time";
 
 import {changeRank, compareRanks} from "../core/position";
 import type {Entry, StoryChange} from "../core/schema";
@@ -14,10 +14,11 @@ import {isMember} from "../engine/events";
 import {changeLine} from "../lines/table";
 import {rollbackConstraints, ROLLBACK_POINT, type RollbackMismatch, type RollbackSpec} from "./rollback";
 
-/** 时间的设置：生效的历法与词表（宿主从作品设置给，见 WorldOptions.time）。 */
+/** 时间的设置：生效的历法、词表与第 1 天（宿主从作品设置给，见 WorldOptions.time；输出 20 的第 1 天不合历法时没有它）。 */
 export interface TimeSettings {
     readonly calendar: Calendar;
     readonly fuzzy: FuzzyTable;
+    readonly dayOne?: DayOne;
 }
 
 export const DEFAULT_TIME: TimeSettings = {calendar: GREGORIAN, fuzzy: DEFAULT_FUZZY};

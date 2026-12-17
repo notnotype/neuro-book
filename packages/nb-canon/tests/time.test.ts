@@ -193,6 +193,52 @@ describe("canon.time 输出 13、16：作品设置里的历法", () => {
     });
 });
 
+describe("canon.time 输入“第 1 天”、输出 20：dayOne 随作品设置进来", () => {
+    test("合法的第 1 天进读取输入的摘要（换了它摘要变，去掉它摘要回来）；不合历法的作废、写 calendar-invalid 指出这一项、按没给算；改好以后诊断消失", async () => {
+        const root = await createTestTmpRoot("nb-canon-time", "dayone");
+        const service = await openTestService(root, {texts: new Map([["ch1", "那天下了雨。"]]), chapters: ["ch1"], registry: buildRegistry([PERSON])});
+        try {
+            const digest = () => service.snapshot().stamp.inputDigest;
+            const invalid = () => service.status().diagnostics.flatMap((item) => (item.code === "calendar-invalid" ? [{using: item.using, paths: item.problems.map((problem) => problem.path)}] : []));
+            await service.setTime({});
+            const without = digest();
+
+            await service.setTime({dayOne: {year: 2012, month: "m6", day: 3}});
+            expect(invalid()).toEqual([]);
+            const first = digest();
+            expect(first).not.toBe(without);
+            await service.setTime({dayOne: {year: 2012, month: "m6", day: 4}});
+            expect(digest()).not.toBe(first);
+
+            // 月不在历法里、日超过这个月的天数、没给到日、多余的键、不是日期：都作废，摘要与没给时相同。
+            for (const bad of [{year: 2012, month: "m13", day: 1}, {year: 2012, month: "m2", day: 30}, {year: 2012, month: "m6"}, {year: 2012, month: "m6", day: 3, hour: 1}, "2012-06-03", 7]) {
+                await service.setTime({dayOne: bad});
+                expect(invalid()).toEqual([{using: "current", paths: ["/dayOne"]}]);
+                expect(digest()).toBe(without);
+            }
+
+            await service.setTime({dayOne: {year: 2012, month: "m6", day: 3}});
+            expect(invalid()).toEqual([]);
+            expect(digest()).toBe(first);
+            await service.setTime({});
+            expect(digest()).toBe(without);
+
+            // 第 1 天按生效的那份历法校验：换了历法让它不再合历法时作废；历法本身也不合法时两条诊断各自写明用的是哪一份。
+            const short: Calendar = {...GREGORIAN, version: 2, months: [{id: "m1", name: "一月", days: 20}], leap: []};
+            await service.setTime({calendar: short, dayOne: {year: 1, month: "m1", day: 20}});
+            expect(invalid()).toEqual([]);
+            await service.setTime({calendar: short, dayOne: {year: 1, month: "m1", day: 21}});
+            expect(invalid()).toEqual([{using: "current", paths: ["/dayOne"]}]);
+            await service.setTime({calendar: {...short, months: []}, dayOne: {year: 1, month: "m1", day: 21}});
+            expect(invalid().map((item) => item.using)).toEqual(["previous", "previous"]);
+            expect(invalid().at(-1)!.paths).toEqual(["/dayOne"]);
+        } finally {
+            await service.stop();
+            await rm(root, {recursive: true, force: true});
+        }
+    });
+});
+
 describe("canon.time 输出 8、15：服务的时间查询与视图", () => {
     test("一章给范围、定下两端的事与它们的依据和各级；不可确定给打架的说法；按纪逐级浏览并给这一级的事；带令牌的列表照样分页", async () => {
         const root = await createTestTmpRoot("nb-canon-time", "answers");

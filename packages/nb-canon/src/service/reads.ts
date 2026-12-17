@@ -355,6 +355,7 @@ export function readStampOf(world: World, chapterDigest: (chapter: string) => st
 /** 读取输入里登记与历法那一部分（model.md 输出 36）。 */
 function declarationsInput(world: World) {
     const digest = world.options.digest;
+    const time = world.options.time ?? DEFAULT_TIME;
     return {
         registry: {
             components: world.options.registry.versions.map(([id, version]) => [id, version]),
@@ -365,8 +366,9 @@ function declarationsInput(world: World) {
             diagnostics: [...(world.options.diagnostics?.versions ?? [])].map(([id, version]) => [id, version]),
         },
         // 历法与词表按内容取摘要：作者改了历法没加版本号，缓存与游标照样作废。没给时用内置的那一份。
-        calendar: digest(canonicalJson((world.options.time ?? DEFAULT_TIME).calendar)),
-        fuzzy: digest(canonicalJson((world.options.time ?? DEFAULT_TIME).fuzzy)),
+        // 第 1 天（canon.time 输出 20）算历法的一部分：换了它，“第 N 天”的读法与写法就变了。没有第 1 天时摘要与只有历法时相同。
+        calendar: digest(canonicalJson(time.dayOne === undefined ? time.calendar : {calendar: time.calendar, dayOne: time.dayOne})),
+        fuzzy: digest(canonicalJson(time.fuzzy)),
         // 登记的标签没有版本号，按登记表的摘要（tags.md 输出 4，含属性的先后）再取一次摘要，免得整份声明进每一次读取的摘要输入。
         tags: digest((world.options.tags ?? EMPTY_TAG_REGISTRY).digest),
     };

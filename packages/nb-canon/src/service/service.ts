@@ -10,7 +10,7 @@
  *   所以补上以后不必重建引擎。
  */
 
-import {GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarProblem, type FuzzyProblem} from "@notnotype/nb-time";
+import {dayOneProblem, GREGORIAN, resolveFuzzy, validateCalendar, type Calendar, type CalendarProblem, type DayOne, type FuzzyProblem} from "@notnotype/nb-time";
 
 import {EMPTY_DIAGNOSTIC_REGISTRY, type DiagnosticRegistry} from "../components/diagnostics-registry";
 import {EMPTY_MARK_REGISTRY, markStatus, type MarkRegistry} from "../components/marks";
@@ -38,7 +38,7 @@ import {TellingLocator, type Occurrence} from "../world/tellings";
 import {processFindings, type DiagnosticCompute, type Finding} from "./diagnostics";
 import {canonHints, changePosition, HINT_GROUP_ORDER, occurrencePosition, PENDING_GROUP_ORDER, sortableCanonItem, sortGroup, type GroupItem, type PendingPage, type Sortable, type SortPosition} from "./pending-groups";
 import {boundRank, chapterWithin, changeWithin, positionWithin, projectViewedChange, pruneBinderGroups, tellingPositionWithin, tellingWithin, ViewAudit, type ChapterItem, type TreeItem, type TreeItemAt, type TreePage, type ResolvePosition, type ViewedReads, type ViewGrant} from "./views";
-import {DEFAULT_TIME} from "../time/network";
+import {compiledOf, DEFAULT_TIME} from "../time/network";
 import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {timeState, type TimeState} from "../time/state";
 import type {LineView} from "../lines/set";
@@ -169,8 +169,11 @@ export type ServiceDiagnostic =
     | {readonly code: "duplicate-version"}
     | {readonly code: "external-change"; readonly message: string}
     | {readonly code: "reduction-cache-bad-line"; readonly line: number}
-    /** 作品设置里的历法不合法（canon.time 输出 13、16）：`using` 是现在用的那一份。 */
-    | {readonly code: "calendar-invalid"; readonly problems: readonly CalendarProblem[]; readonly using: "previous" | "builtin"}
+    /**
+     * 作品设置里的历法或第 1 天不合法（canon.time 输出 13、16、20）：`using` 是现在用的那一份历法；`current` 是设置里的历法本身
+     * 合法、只有第 1 天不合（第 1 天作废，按没给算）。
+     */
+    | {readonly code: "calendar-invalid"; readonly problems: readonly CalendarProblem[]; readonly using: "previous" | "builtin" | "current"}
     /** 模糊词表里某一项不合法，作废（canon.time 输入表）。 */
     | {readonly code: "fuzzy-word-invalid"; readonly problems: readonly FuzzyProblem[]}
     | {readonly code: "reduce-failed"; readonly message: string};
@@ -1781,7 +1784,7 @@ export class WorldService {
      * 从来没有合法的用内置公历，诊断写明用的是哪一份。词表不合法的项作废。诊断每次整份重算，设置修好以后消失。范围、打架与依据都按
      * 新的重算（换一份世界，读取输入的摘要随之变）。`previous` 是宿主存下的最近一次合法的历法（输出 16 的持久化由宿主做）。
      */
-    setTime(raw: {readonly calendar?: unknown; readonly fuzzy?: unknown; readonly previous?: Calendar}): Promise<{readonly calendar: Calendar; readonly valid: boolean}> {
+    setTime(raw: {readonly calendar?: unknown; readonly fuzzy?: unknown; readonly dayOne?: unknown; readonly previous?: Calendar}): Promise<{readonly calendar: Calendar; readonly valid: boolean}> {
         const run = () => {
             const checked = raw.calendar === undefined ? null : validateCalendar(raw.calendar);
             const diagnostics: ServiceDiagnostic[] = [];
@@ -1798,10 +1801,17 @@ export class WorldService {
                 calendar = this.#lastValidCalendar ?? GREGORIAN;
                 diagnostics.push({code: "calendar-invalid", problems: checked.problems, using: this.#lastValidCalendar === null ? "builtin" : "previous"});
             }
+            // 第 1 天按生效的那份历法校验（设置里的历法不合法时是上一份合法的）；不合法就作废、按没给算（canon.time 输出 20）。
+            let dayOne: DayOne | undefined;
+            if (raw.dayOne !== undefined && raw.dayOne !== null) {
+                const problem = dayOneProblem(compiledOf(calendar), raw.dayOne);
+                if (problem === null) dayOne = deepFreeze(structuredClone(raw.dayOne as DayOne));
+                else diagnostics.push({code: "calendar-invalid", problems: [problem], using: checked === null || checked.ok ? "current" : this.#lastValidCalendar === null ? "builtin" : "previous"});
+            }
             const fuzzy = resolveFuzzy(raw.fuzzy, calendar);
             if (fuzzy.problems.length > 0) diagnostics.push({code: "fuzzy-word-invalid", problems: fuzzy.problems});
             this.#timeDiagnostics = diagnostics;
-            this.#world = this.#world.withOptions({...this.#world.options, time: {calendar, fuzzy: fuzzy.table}});
+            this.#world = this.#world.withOptions({...this.#world.options, time: {calendar, fuzzy: fuzzy.table, ...(dayOne === undefined ? {} : {dayOne})}});
             return {calendar, valid: checked === null || checked.ok};
         };
         const next = this.#queue.then(run, run);
