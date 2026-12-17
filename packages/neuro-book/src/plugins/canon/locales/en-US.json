@@ -43,6 +43,9 @@
         "pending": {
             "title": "Pending"
         },
+        "chapters": {
+            "title": "Chapters"
+        },
         "revisions": {
             "title": "Change History"
         }
@@ -52,6 +55,22 @@
         "disconnected": "The world is disconnected",
         "retry": "Retry",
         "failed": "Could not read this"
+    },
+    "chapterOutline": {
+        "title": "Contents",
+        "label": "Chapter outline",
+        "count_one": "{{count}} chapter",
+        "count_other": "{{count}} chapters",
+        "untitled": "Chapter {{index}}",
+        "words_one": "{{value}} word",
+        "words_other": "{{value}} words",
+        "wordsUnavailable": "Word count unavailable",
+        "loading": "Reading…",
+        "empty": "This book has no chapters yet",
+        "failed": "Could not read the chapter outline",
+        "failedNext": "Check that the work is still open, then retry",
+        "openFailed": "Could not open this chapter",
+        "openFailedHint": "The chapter's text file was not found; check that it is still in the binder"
     },
     "entries": {
         "label": "Entry tree",

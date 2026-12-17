@@ -43,6 +43,9 @@
         "pending": {
             "title": "待处理"
         },
+        "chapters": {
+            "title": "章节"
+        },
         "revisions": {
             "title": "改动记录"
         }
@@ -52,6 +55,20 @@
         "disconnected": "世界已断开",
         "retry": "重试",
         "failed": "没有读出来"
+    },
+    "chapterOutline": {
+        "title": "目录",
+        "label": "章节目录",
+        "count_other": "{{count}} 章",
+        "untitled": "第 {{index}} 章",
+        "words_other": "{{value}} 字",
+        "wordsUnavailable": "字数没有读到",
+        "loading": "读取中…",
+        "empty": "这本书还没有章节",
+        "failed": "章节目录没有读出来",
+        "failedNext": "检查作品是否还开着，再点重试",
+        "openFailed": "没能打开这一章",
+        "openFailedHint": "没有找到这一章的正文文件，检查它是否还在活页夹里"
     },
     "entries": {
         "label": "条目树",

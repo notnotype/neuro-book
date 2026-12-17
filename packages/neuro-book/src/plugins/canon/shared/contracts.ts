@@ -37,6 +37,8 @@ export const OPEN_ENTRY_COMMAND = "nbook.canon.open-entry";
 export const CANON_OPEN_CHAPTER_COMMAND = "nbook.canon.open-chapter";
 /** 统一「故事」侧栏视图 id（原设定视图）；供剧情页面面包屑引用。 */
 export const CANON_ENTRIES_VIEW_ID = "nbook.canon.entries";
+/** 侧栏“章节”视图的 id（目录：卷与章，点一章打开正文）。 */
+export const CANON_CHAPTERS_VIEW_ID = "nbook.canon.chapters";
 export type {EntryTabDeclaration} from "./entry-tabs";
 export type {ComponentContribution} from "./components";
 // 主线的 id 与剧情线选项：剧情插件的页面按它们写“在哪条线”。
