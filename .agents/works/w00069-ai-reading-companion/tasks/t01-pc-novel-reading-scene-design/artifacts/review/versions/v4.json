@@ -1,0 +1,206 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t01-pc-novel-reading-scene-design",
+    "artifactId": "review",
+    "version": 4,
+    "supersedes": 3,
+    "action": "publish",
+    "kind": "design",
+    "title": "PC 小说陪读「阅读」景 · 第 4 轮书籍美学与零 AI Slop 精修（V4-A vs V4-B）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "bff6ad12a457cc10c0f2b693ddf5c38341c1c894245422fb412c5f9ac7109fdb",
+    "files": [
+        "index.html",
+        "r1/rda-immersive-float.html",
+        "r1/rdb-companion-stream.html",
+        "r2/rd-final-v2.html",
+        "r3/rd-grounded-v3.html",
+        "r4/shots/v4a-dark.webp",
+        "r4/shots/v4a-glass.webp",
+        "r4/shots/v4a-light.webp",
+        "r4/shots/v4a-pure.webp",
+        "r4/shots/v4b-dark.webp",
+        "r4/shots/v4b-float-canon.webp",
+        "r4/shots/v4b-light.webp",
+        "r4/shots/v4b-spread.webp",
+        "r4/v4a-editorial-marginalia.html",
+        "r4/v4b-glass-reading-desk.html"
+    ],
+    "questions": [
+        {
+            "id": "reading-scene-layout",
+            "type": "single",
+            "label": "1. 选定 PC 端小说「阅读」景的主交互形态",
+            "options": [
+                {
+                    "value": "rda-immersive-float",
+                    "label": "RD-A：沉浸书页 + 左侧防剧透书目 + FloatingShell/nb-pet 轻浮陪读"
+                },
+                {
+                    "value": "rdb-companion-stream",
+                    "label": "RD-B：双栏共读 + 段评式活人伴读流 + 后瞻 10 章情绪曲线托底"
+                },
+                {
+                    "value": "hybrid-rdb-stream-with-rda-pet",
+                    "label": "融合方案（推荐）：RD-B 活人伴读流与情绪曲线 + RD-A 左侧防剧透书目抽屉与三态 FloatingShell/nb-pet"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "hybrid-rdb-stream-with-rda-pet"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "canon-and-tone",
+            "type": "single",
+            "label": "2. 确认底座（`nb-canon` + 借鉴 `nb-story` 抽取）与活人微剧透手感",
+            "options": [
+                {
+                    "value": "confirm-canon-and-lively-tone",
+                    "label": "确认用 nb-canon 底座 + 这个活人微剧透方向，直接写提案/Spec 并派 master Claude 落地 PC 小说景（推荐）"
+                },
+                {
+                    "value": "polish-prototype-r2",
+                    "label": "先按选定融合方向再出 1 轮精修原型确认细节再写代码"
+                },
+                {
+                    "value": "design-mobile-and-study-first",
+                    "label": "先把移动端（t02）或学习精读态（t03）原型也一并画出来通盘看"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "confirm-canon-and-lively-tone"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "r2-final-signoff",
+            "type": "single",
+            "label": "终稿体验满意吗？下一步怎么推进？",
+            "options": [
+                {
+                    "value": "signoff-and-dispatch-claude",
+                    "label": "定稿通过！写提案/Spec 并按规则 A 派 master Claude 落地 PC 端小说阅读景（推荐）"
+                },
+                {
+                    "value": "signoff-and-design-mobile-next",
+                    "label": "PC 终稿定案，暂缓编码，顺手先出 t02 移动端陪读原型（或 t03 学习精读态）"
+                },
+                {
+                    "value": "tweak-v2-details",
+                    "label": "还需微调本终稿的局部交互或文案（细节见侧栏说明）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "signoff-and-dispatch-claude"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 2,
+            "outcome": null
+        },
+        {
+            "id": "r3-mvp-signoff",
+            "type": "single",
+            "label": "确认这份「真实组件对齐 + MVP 第一刀切法」后，下一步怎么推进？",
+            "options": [
+                {
+                    "value": "approve-mvp-cut-and-dispatch-claude",
+                    "label": "批准 MVP 第一刀切法（9 复用 + 6 轻扩展 + 5 L3），派 master Claude 落地（推荐）"
+                },
+                {
+                    "value": "wait-t05-merge-then-impl",
+                    "label": "批准 MVP 方案，但先等 t05 工作台精装合入 master 后再派 Claude 落地阅读景"
+                },
+                {
+                    "value": "adjust-mvp-scope",
+                    "label": "调整 MVP 范围（把某项二期能力提前或继续精简，细节见侧栏说明）"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "approve-mvp-cut-and-dispatch-claude"
+            ],
+            "origin": "markup",
+            "page": null,
+            "about": null,
+            "since": 3,
+            "outcome": null
+        },
+        {
+            "id": "r4-aesthetic-pick",
+            "type": "single",
+            "label": "视觉美学与右侧伴读，定哪套为阅读景视觉基线？",
+            "options": [
+                {
+                    "value": "v4b-with-v4a-restraint",
+                    "label": "定 V4-B 静谧书斋浮镜，并吸纳 V4-A 的无框极简克制（推荐）"
+                },
+                {
+                    "value": "v4b-pure",
+                    "label": "直接定 V4-B 静谧书斋浮镜"
+                },
+                {
+                    "value": "v4a-pure",
+                    "label": "直接定 V4-A 宣纸眉批"
+                },
+                {
+                    "value": "iterate-more",
+                    "label": "还需继续微调（在下方补充具体意见）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        },
+        {
+            "id": "r4-detail-tweak",
+            "type": "multi",
+            "label": "实装与设计规范同步收进哪些加分项？（可多选或跳过）",
+            "options": [
+                {
+                    "value": "keep-paged-spread",
+                    "label": "保留卷轴 + 双页摊开书卷切换"
+                },
+                {
+                    "value": "keep-cast-tab",
+                    "label": "伴读浮镜保留「陪读 / 人物」双页签"
+                },
+                {
+                    "value": "keep-jade-charm",
+                    "label": "收起态使用右下玉质微星光灵"
+                },
+                {
+                    "value": "codify-no-left-border",
+                    "label": "同步强化全站禁左边框与去 AI Slop 规则"
+                }
+            ],
+            "required": false,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 4,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T07:25:52.404Z"
+}

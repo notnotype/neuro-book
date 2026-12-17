@@ -1,263 +1,359 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI 陪读 PC 小说景 · 第 3 轮 NeuroBook 真实组件对齐评审稿（v3）</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PC 小说陪读「阅读」景 · 第 4 轮书籍美学与零 AI Slop 精修（V4-A vs V4-B）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
 <script src="/_nbdev/libs/tailwind.js"></script>
-<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
-<script src="/_nbdev/libs/icons.js" defer></script>
 <style>
-body {
-    background: var(--bg-main);
-    color: var(--text-main);
-    font-family: var(--font-ui);
-}
-.nb-card {
-    background: var(--bg-panel);
-    border: 1px solid var(--border-color);
-    transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
-}
-.nb-card:hover { border-color: var(--border-strong); }
-.nb-card.is-picked {
-    border-color: var(--accent-main);
-    box-shadow: 0 0 0 2px var(--accent-bg);
-}
-.pill-btn {
-    border: 1px solid transparent;
-    color: var(--text-secondary);
-    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-.pill-btn:hover { background: var(--bg-hover); color: var(--text-main); }
-.pill-btn.is-active {
-    background: var(--bg-panel);
-    border-color: var(--border-strong);
-    color: var(--text-main);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
-}
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #ece8df);
+    color: var(--text-main, #2b2620);
+    font-family: var(--font-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: var(--font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif); }
+  .panel {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 14px;
+  }
+  .shot-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 10px;
+    overflow: hidden;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .shot-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.08);
+  }
+  .choice-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1.5px solid var(--divider, rgba(43,38,32,0.12));
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
+  }
+  .choice-card:hover {
+    border-color: color-mix(in srgb, var(--accent-main, #076ce1) 50%, transparent);
+  }
+  .choice-card[data-selected="true"] {
+    border-color: var(--accent-main, #076ce1);
+    background: color-mix(in srgb, var(--accent-main, #076ce1) 6%, var(--bg-panel, #fffcf5));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-main, #076ce1) 25%, transparent);
+  }
+  .tab-btn {
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted, #7a7267);
+    transition: color .15s ease, border-color .15s ease;
+  }
+  .tab-btn[data-active="true"] {
+    color: var(--text-main, #2b2620);
+    border-bottom-color: var(--text-main, #2b2620);
+    font-weight: 600;
+  }
+  .btn-quiet {
+    border: 1px solid var(--divider, rgba(43,38,32,0.14));
+    background: var(--bg-panel, #fffcf5);
+    color: var(--text-main, #2b2620);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .btn-quiet:hover {
+    background: color-mix(in srgb, var(--text-main, #2b2620) 5%, var(--bg-panel, #fffcf5));
+  }
+  .modal-img-bg {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(18,16,14,0.82);
+    backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  .modal-img-bg.open { display: flex; }
 </style>
 </head>
-<body class="min-h-screen antialiased" data-nbdev-ui="custom">
-<main class="mx-auto flex max-w-[1380px] flex-col gap-6 px-5 py-6">
-    <header class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-color)] pb-4">
-        <div>
-            <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
-                <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 font-semibold text-[var(--accent-text)]">w00069 · t01 · v3 真实组件对齐稿</span>
-                <span>源码实查 `nb-reader` / `nb-ui(t09)` / `FloatingShell` / `nb-canon` / `nb-agent-ui` · 25 项映射 · 0 幻觉</span>
-            </div>
-            <h1 class="mt-1 text-xl font-semibold tracking-tight">NeuroBook 真实组件对齐评审稿 & 自由设计幻觉排雷</h1>
-            <p class="mt-1 text-sm text-[var(--text-secondary)]">
-                逐块对照 `master` 源码后，共排雷 <strong class="text-rose-600">5 项自由设计幻觉/二期高成本项</strong> 与 3 处重复造轮子（已还原真实 `NBOOK_LIGHT/DARK` 色板与真实 `ReaderSettings` 9 项排版）。点舞台内 <strong class="text-[var(--text-main)]">「组件透视」</strong> 与 <strong class="text-[var(--text-main)]">「MVP 第一刀 / 完整愿景」</strong> 一目了然。
-            </p>
-        </div>
-    </header>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1400px] mx-auto px-5 py-7 space-y-8">
 
-    <!-- 真实组件对齐活原型（内置 X-Ray 透视 + MVP/愿景切换） -->
-    <section id="live-stage" class="nb-card overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-3 py-2">
-            <span class="text-xs font-medium text-[var(--text-main)]">真实组件对齐活原型 · `rd-grounded-v3.html`（Playwright 2× 5 场景全绿）</span>
+  <!-- 极简头：只给结论与清零指标 -->
+  <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+    <div>
+      <h1 class="serif text-2xl font-semibold tracking-tight">阅读景 · 第 4 轮书籍美学精修</h1>
+      <p class="text-sm mt-1 opacity-70">已读完 frontend-design / nb-ui 设计语言全规范：零左边框 · 零卡片墙 · 单层 44px 静默顶栏 · 100% 沿用 v3 MVP 架构</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">左边框违规 0</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">中文斜体 0</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">研发术语 0</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">L2/L3 硬编码色 0</span>
+    </div>
+  </header>
 
-            <div class="flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-0.5">
-                <span class="px-1.5 text-[11px] text-[var(--text-secondary)]">切主题：</span>
-                <button type="button" class="pill-btn is-active rounded px-2 py-1 text-xs" data-sync-theme="light">纸墨昼</button>
-                <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="dark">纸墨夜</button>
-                <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="slate">青岚</button>
-                <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="glass">毛玻璃</button>
-            </div>
+  <!-- 1. 活原型对比舞台（直接上手试玩） -->
+  <section class="space-y-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-6" role="tablist">
+        <button id="tab-v4b" class="tab-btn pb-2 text-base cursor-pointer" data-active="true" onclick="switchProto('v4b')">V4-B · 静谧书斋浮镜（推荐）</button>
+        <button id="tab-v4a" class="tab-btn pb-2 text-base cursor-pointer" data-active="false" onclick="switchProto('v4a')">V4-A · 宣纸眉批</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button class="btn-quiet" onclick="openCurrentFullscreen()" data-nbdev-skip>全屏试玩当前方案</button>
+      </div>
+    </div>
 
-            <div class="flex items-center gap-2">
-                <a href="r3/rd-grounded-v3.html" class="text-xs underline text-[var(--text-secondary)]">独立打开</a>
-                <button
-                    type="button"
-                    id="btn-stage-fullscreen"
-                    class="inline-flex items-center gap-1 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-medium text-[var(--text-inverse)]"
-                >
-                    <span data-nb-icon="expand"></span>全屏试玩
-                </button>
-            </div>
-        </div>
+    <!-- V4-B 活原型 -->
+    <div id="stage-v4b" class="panel overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+        <span>Apple Books × Craft 器物感 · 卷轴/双页摊开书卷切换 · 右侧去框玻璃浮镜（陪读/人物）· 收起为玉质星光灵</span>
+        <button class="underline cursor-pointer" onclick="openFs('r4/v4b-glass-reading-desk.html', 'V4-B 静谧书斋浮镜')" data-nbdev-skip>全屏打开</button>
+      </div>
+      <div data-nbdev-embed="r4/v4b-glass-reading-desk.html" data-height="720"></div>
+    </div>
 
-        <div class="border-b border-[var(--border-color)] bg-[var(--bg-subtle)] px-4 py-1.5 text-xs text-[var(--text-secondary)]">
-            重点试玩：① 点原型顶栏「<strong>组件透视</strong>」看 25 块真实包归属色框 → ② 点「<strong>MVP 第一刀 / 完整愿景</strong>」对比切掉的 5 项二期能力 → ③ 点 `Aa` 看真实 `ReaderSettings` 9 项设置 → ④ 点左上「目录」看 `ReaderToc` 未读防剧透锁
-        </div>
+    <!-- V4-A 活原型 -->
+    <div id="stage-v4a" class="panel overflow-hidden hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+        <span>精装宣纸书 × 彻底去框化桌面眉批 · 仅一条缩进发丝竖线隔开 · 零容器外框 · 悬停才现「接一句」</span>
+        <button class="underline cursor-pointer" onclick="openFs('r4/v4a-editorial-marginalia.html', 'V4-A 宣纸眉批')" data-nbdev-skip>全屏打开</button>
+      </div>
+      <div data-nbdev-embed="r4/v4a-editorial-marginalia.html" data-height="720"></div>
+    </div>
+  </section>
 
-        <div data-nbdev-embed="r3/rd-grounded-v3.html" data-height="720" data-title="NeuroBook 真实组件对齐活原型 v3" class="w-full bg-[var(--bg-main)]"></div>
-    </section>
+  <!-- 2. 关键状态一眼对比图（点击放大） -->
+  <section class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="text-base font-semibold">多态实景速览（点图放大）</h2>
+      <span class="text-xs opacity-60">左列 V4-B 静谧书斋浮镜 · 右列 V4-A 宣纸眉批</span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/v4b-spread.webp','V4-B · 双页摊开书卷 + 玉质光灵')">
+        <img src="r4/shots/v4b-spread.webp" alt="V4-B 双页摊开书卷" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">V4-B · 双页摊开书卷 + 玉质光灵</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/v4b-light.webp','V4-B · 纸墨昼 + 去框玻璃浮镜')">
+        <img src="r4/shots/v4b-light.webp" alt="V4-B 纸墨昼" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">V4-B · 纸墨昼 + 去框玻璃浮镜</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/v4b-dark.webp','V4-B · 纸墨夜')">
+        <img src="r4/shots/v4b-dark.webp" alt="V4-B 纸墨夜" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">V4-B · 纸墨夜</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/v4b-float-canon.webp','V4-B · 浮动人物册 + 设定浮卡')">
+        <img src="r4/shots/v4b-float-canon.webp" alt="V4-B 人物册与设定卡" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">V4-B · 浮动人物册 + 设定浮卡</figcaption>
+      </figure>
 
-    <!-- 25 项四色组件映射与幻觉排雷筛选表 -->
-    <section class="nb-card flex flex-col gap-3 rounded-[var(--radius-panel)] p-4" data-nbdev-skip>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="text-base font-semibold">25 项组件对齐与幻觉排雷清单（源码实核）</h2>
-                <p class="text-xs text-[var(--text-secondary)]">默认聚焦「🔴 排雷/二期项（5）」与「🟡 轻扩展插槽（6）」，可按分桶切换核查真实源码依据。</p>
-            </div>
-            <div class="flex flex-wrap items-center gap-1.5 text-xs">
-                <button type="button" class="pill-btn is-active rounded-full px-3 py-1 font-medium" data-cat="HALLUCINATION_OR_PHASE2">🔴 排雷/二期 <span class="font-mono font-semibold text-rose-600">5</span></button>
-                <button type="button" class="pill-btn rounded-full px-3 py-1 font-medium" data-cat="EXTEND_EXISTING">🟡 轻扩展插槽 <span class="font-mono font-semibold text-amber-600">6</span></button>
-                <button type="button" class="pill-btn rounded-full px-3 py-1 font-medium" data-cat="L3_FREE_VIEW">🔵 L3 自由视图 <span class="font-mono font-semibold text-blue-600">5</span></button>
-                <button type="button" class="pill-btn rounded-full px-3 py-1 font-medium" data-cat="REUSE_DIRECT">🟢 现成复用 <span class="font-mono font-semibold text-emerald-600">9</span></button>
-                <button type="button" class="pill-btn rounded-full px-3 py-1 font-medium" data-cat="ALL">全部 <span class="font-mono">25</span></button>
-            </div>
-        </div>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/v4a-light.webp','V4-A · 纸墨昼 + 无框桌面眉批')">
+        <img src="r4/shots/v4a-light.webp" alt="V4-A 纸墨昼" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">V4-A · 纸墨昼 + 无框桌面眉批</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/v4a-dark.webp','V4-A · 纸墨夜')">
+        <img src="r4/shots/v4a-dark.webp" alt="V4-A 纸墨夜" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">V4-A · 纸墨夜</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/v4a-glass.webp','V4-A · 宣纸毛玻璃')">
+        <img src="r4/shots/v4a-glass.webp" alt="V4-A 宣纸毛玻璃" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">V4-A · 宣纸毛玻璃</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r4/shots/v4a-pure.webp','V4-A · 纯静读精装书页')">
+        <img src="r4/shots/v4a-pure.webp" alt="V4-A 纯静读" class="w-full aspect-[16/10] object-cover" />
+        <figcaption class="px-3 py-2 text-xs opacity-80">V4-A · 纯静读精装书页</figcaption>
+      </figure>
+    </div>
+  </section>
 
-        <div class="max-h-[340px] overflow-auto rounded-[var(--radius-control)] border border-[var(--border-color)]">
-            <table class="w-full border-collapse text-left text-xs">
-                <thead class="sticky top-0 bg-[var(--bg-sidebar)] text-[var(--text-secondary)] border-b border-[var(--border-color)]">
-                    <tr>
-                        <th class="px-3 py-2 font-medium">功能 / 区块</th>
-                        <th class="px-3 py-2 font-medium">归类与目标包</th>
-                        <th class="px-3 py-2 font-medium">源码实核证据</th>
-                        <th class="px-3 py-2 font-medium">缺口 / 幻觉说明</th>
-                        <th class="px-3 py-2 font-medium">MVP 第一刀切法</th>
-                    </tr>
-                </thead>
-                <tbody id="map-tbody" class="divide-y divide-[var(--border-color)]"></tbody>
-            </table>
-        </div>
-    </section>
+  <!-- 3. 拍板区（2 道题） -->
+  <section class="panel p-5 space-y-6">
+    <!-- Q1 -->
+    <div data-nbdev-question="r4-aesthetic-pick" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">视觉美学与右侧伴读，定哪套为阅读景视觉基线？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：V4-B 静谧书斋浮镜（吸纳 V4-A 的极简无框克制）</strong>——兼具双页摊开书卷器物感与「陪读/人物」双静谧视图。</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <button type="button" class="choice-card"
+          data-nbdev-option="v4b-with-v4a-restraint"
+          data-nbdev-label="定 V4-B 静谧书斋浮镜，并吸纳 V4-A 的无框极简克制（推荐）"
+          data-nbdev-recommend
+          onclick="pickSingle('r4-aesthetic-pick','v4b-with-v4a-restraint')">
+          <div class="font-medium text-sm">定 V4-B 静谧书斋浮镜 + 吸纳 V4-A 无框克制（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">保留双页书卷、玉质光灵与「陪读/人物」双页签，伴读区保持零卡片堆叠、零左边框。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="v4b-pure"
+          data-nbdev-label="直接定 V4-B 静谧书斋浮镜"
+          onclick="pickSingle('r4-aesthetic-pick','v4b-pure')">
+          <div class="font-medium text-sm">直接定 V4-B 静谧书斋浮镜</div>
+          <div class="text-xs opacity-65 mt-1">照 V4-B 的实体书页、双页书卷、分离式玻璃浮镜与光灵落地。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="v4a-pure"
+          data-nbdev-label="直接定 V4-A 宣纸眉批"
+          onclick="pickSingle('r4-aesthetic-pick','v4a-pure')">
+          <div class="font-medium text-sm">直接定 V4-A 宣纸眉批</div>
+          <div class="text-xs opacity-65 mt-1">极简主义：右侧彻底无容器外框，仅用缩进发丝竖线做桌面书页眉批。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="iterate-more"
+          data-nbdev-label="还需继续微调（在下方补充具体意见）"
+          onclick="pickSingle('r4-aesthetic-pick','iterate-more')">
+          <div class="font-medium text-sm">还需继续微调</div>
+          <div class="text-xs opacity-65 mt-1">请在下方批注具体还不满意的地方，再做精修。</div>
+        </button>
+      </div>
+      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
+        placeholder="补充对阅读器或伴读区的具体微调要求（可选）…"
+        oninput="setComment('r4-aesthetic-pick', this.value)"
+        data-comment-for="r4-aesthetic-pick" />
+    </div>
 
-    <!-- 拍板问题 -->
-    <section
-        data-nbdev-question="r3-mvp-signoff"
-        data-nbdev-type="single"
-        data-nbdev-recommend="approve-mvp-cut-and-dispatch-claude"
-        class="flex flex-col gap-3 pb-4"
-    >
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <h2 class="text-base font-semibold">确认这份「真实组件对齐 + MVP 第一刀切法」后，下一步怎么推进？</h2>
-                <p class="text-xs text-[var(--accent-text)]">（侧栏已内置「其他」与可跳过；若想把 5 项二期能力里的某一项提进 MVP，直接在侧栏写明即可）</p>
-            </div>
-            <span id="status-r3-mvp-signoff" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
-        </div>
+    <hr class="border-[var(--divider,rgba(0,0,0,0.08))]" />
 
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <article
-                data-nbdev-option="approve-mvp-cut-and-dispatch-claude"
-                data-nbdev-label="批准 MVP 第一刀切法（9 复用 + 6 轻扩展 + 5 L3），派 master Claude 落地（推荐）"
-                data-pick-q="r3-mvp-signoff"
-                data-pick-v="approve-mvp-cut-and-dispatch-claude"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('r3-mvp-signoff', 'approve-mvp-cut-and-dispatch-claude')"
-            >
-                <div class="flex items-center justify-between">
-                    <h3 class="text-sm font-semibold">批准 MVP 第一刀 → 派 master Claude</h3>
-                    <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
-                </div>
-                <p class="text-xs text-[var(--text-secondary)]">按 0 幻觉方案（站内/本地 `nb-canon` 书源 + `nb-reader` 6 处轻扩展 + `FloatingShell` 三态 + 2 档活人微提示）交 `master` Claude 写 Spec 与实装（等 `t05` 完结或并行错开均可）。</p>
-            </article>
+    <!-- Q2 -->
+    <div data-nbdev-question="r4-detail-tweak" data-nbdev-type="multi" data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">实装与设计规范同步收进哪些加分项？（可多选或跳过）</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <button type="button" class="choice-card"
+          data-nbdev-option="keep-paged-spread"
+          data-nbdev-label="保留卷轴 + 双页摊开书卷切换"
+          data-nbdev-recommend
+          onclick="toggleMulti('r4-detail-tweak','keep-paged-spread')">
+          <div class="font-medium text-sm">双页摊开书卷</div>
+          <div class="text-xs opacity-65 mt-0.5">复用 nb-reader 原生双页排版与书脊折痕</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="keep-cast-tab"
+          data-nbdev-label="伴读浮镜保留「陪读 / 人物」双页签"
+          data-nbdev-recommend
+          onclick="toggleMulti('r4-detail-tweak','keep-cast-tab')">
+          <div class="font-medium text-sm">陪读 / 人物双页签</div>
+          <div class="text-xs opacity-65 mt-0.5">防剧透人物小册随章节解锁生长</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="keep-jade-charm"
+          data-nbdev-label="收起态使用右下玉质微星光灵"
+          data-nbdev-recommend
+          onclick="toggleMulti('r4-detail-tweak','keep-jade-charm')">
+          <div class="font-medium text-sm">右下玉质微星光灵</div>
+          <div class="text-xs opacity-65 mt-0.5">纯静读时退到角落，零遮挡正文</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="codify-no-left-border"
+          data-nbdev-label="同步强化全站禁左边框与去 AI Slop 规则"
+          data-nbdev-recommend
+          onclick="toggleMulti('r4-detail-tweak','codify-no-left-border')">
+          <div class="font-medium text-sm">全站禁左边框入规范</div>
+          <div class="text-xs opacity-65 mt-0.5">引文/抄录/代码一律楷体缩进，严禁左色条</div>
+        </button>
+      </div>
+    </div>
+  </section>
 
-            <article
-                data-nbdev-option="wait-t05-merge-then-impl"
-                data-nbdev-label="批准 MVP 方案，但先等 t05 工作台精装合入 master 后再派 Claude 落地阅读景"
-                data-pick-q="r3-mvp-signoff"
-                data-pick-v="wait-t05-merge-then-impl"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('r3-mvp-signoff', 'wait-t05-merge-then-impl')"
-            >
-                <h3 class="text-sm font-semibold">批准方案，等 t05 合入后再动工</h3>
-                <p class="text-xs text-[var(--text-secondary)]">避免与 `t05` 的 `workbench.scenes` 改同一批文件；等待期间可先收口 `t01` 或顺手画 `t02` 移动端原型。</p>
-            </article>
-
-            <article
-                data-nbdev-option="adjust-mvp-scope"
-                data-nbdev-label="调整 MVP 范围（把某项二期能力提前或继续精简，细节见侧栏说明）"
-                data-pick-q="r3-mvp-signoff"
-                data-pick-v="adjust-mvp-scope"
-                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
-                onclick="pickSingle('r3-mvp-signoff', 'adjust-mvp-scope')"
-            >
-                <h3 class="text-sm font-semibold">微调 MVP 范围</h3>
-                <p class="text-xs text-[var(--text-secondary)]">在侧栏写明你想提前进第一刀或继续砍掉的项，再定稿推进。</p>
-            </article>
-        </div>
-    </section>
 </main>
 
-<script id="alignment-map-data" type="application/json">{"meta": {"work": "w00069-ai-reading-companion", "task": "t01-pc-novel-reading-scene-design", "round": 3, "title": "NeuroBook 真实组件对齐与幻觉排雷清单", "referenceDraft": ".agents/works/w00069-ai-reading-companion/tasks/t01-pc-novel-reading-scene-design/artifacts/review/r2/rd-final-v2.html"}, "summary": {"reuseDirect": 9, "extendExisting": 6, "l3FreeView": 5, "hallucinationOrPhase2": 5}, "items": [{"feature": "L1 主题色板与光学毛玻璃表面（NBOOK_LIGHT / NBOOK_DARK / .nb-surface-glass-elevated）", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-ui", "realEvidence": "packages/nb-ui/themes/nbook/colorways.ts (NBOOK_LIGHT, NBOOK_DARK), packages/nb-ui/src/tokens.css (--glass-bg, --glass-blur, --glass-border, --glass-rim, --glass-sheen, --shadow-float, --shadow-float-dragging, --paper-surface), packages/nb-ui/src/styles.css (.nb-surface-glass-elevated, .nb-surface-glass-subtle, .nb-surface-paper)", "gapOrHallucination": "第 2 轮自由设计自造了一套紫靛强调色 (#4F467A) 与私有宣纸底色 (#F3EFE7)，偏离了真实 NBOOK_LIGHT (#ece8df / #fffcf5 / System Blue #076ce1) 与 NBOOK_DARK (#201d1a / #2d2925 / #0a84ff)。基础包令牌已完备，无需另造。", "mvpCut": "直接消费 NBOOK_LIGHT / NBOOK_DARK 与 L1 光学令牌及 .nb-surface-glass-elevated，严格保持暖桌、象牙纸与 System Blue 强调色的产品身份。"}, {"feature": "顶栏场景分段切换控件（SegmentedControl pill 形态）", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-ui", "realEvidence": "packages/nb-ui/src/components/controls/SegmentedControl.vue (variant='pill', props: modelValue, options, size, indicatorClass, itemClass, activeItemClass, slot: #option-prefix)", "gapOrHallucination": "无缺口；组件头注释已专门为顶导场景切换条新增 variant='pill'（浅托盘 + 浮起胶囊指示块 + 正文字色，不被锁死成高饱和蓝框）。", "mvpCut": "直接使用 <SegmentedControl variant='pill' size='xs' /> 承载「写作 / 设定 / 编排 / Agent / 扮演 / 阅读」场景切换。"}, {"feature": "书页核心阅读舞台（滚动 / 单页 / 对开、纸面、章扉、锚点定位与章末插槽）", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-reader", "realEvidence": "packages/nb-reader/src/vue/ReaderStage.vue (props: source, chapter, prefs, effectiveMode, activeParagraphKey, paragraphCommentCounts; emits: page-change, progress, open-paragraph-comments, prev-chapter, next-chapter, link-click; slot: #chapter-end; expose: jumpToBlock, jumpToPage, jumpToProgress), StagePaper.vue, StageFolio.vue, StageScrollBody.vue, StagePagedBody.vue", "gapOrHallucination": "无缺口；第 2 轮手绘的静态 book-sheet 忽略了 nb-reader 现成的分页测量引擎、滚动/单页/双页切换、章扉居中/左齐版式与首帧无闪烁锚点恢复。", "mvpCut": "100% 复用 ReaderStage + StagePaper + StageFolio 渲染小说正文，章末陪读互动卡直接挂载到现成 #chapter-end 插槽。"}, {"feature": "阅读排版设置面板（Aa：阅读方式、字号、行距、段距、列宽、字体、主题、章扉、段评开关、快捷键）", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-reader + @notnotype/nb-ui", "realEvidence": "packages/nb-reader/src/vue/ReaderSettings.vue (props: prefs, canSpread, isMobile, hideMeasure; emits: update:prefs, reset), packages/nb-reader/src/prefs.ts (FONT_SIZE_VALUES [16,17,19,21], LINE_HEIGHT_VALUES [1.65,1.85,2.05,2.2], PARA_SPACING_VALUES [0.6,0.92,1.35], MEASURE_VALUES [640,700,760], FONT_FAMILY_VALUES ['serif','kai','sans'], FOLIO_STYLE_VALUES ['centered','left'], createReaderPrefs), packages/nb-ui/src/components/feedback/Popover.vue", "gapOrHallucination": "第 2 轮自建了只有 3 项的简化 typoPopover，遗漏了真实 ReaderSettings 自带的翻页方式、楷体/宋体/黑体、段距、章扉版式、段评气泡开关与快捷键说明。", "mvpCut": "直接用 Popover 包裹真实 ReaderSettings.vue，偏好持久化沿用 createReaderPrefs。"}, {"feature": "阅读进度控制与“回到刚才的位置”锚点恢复", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-reader + @notnotype/nb-ui", "realEvidence": "packages/nb-reader/src/vue/ReaderProgress.vue (props: chapterTitle, isPaged, progress, currentPage, totalPages, hasPrevChapter, hasNextChapter, returnAnchor; emits: seek-progress, seek-page, prev-chapter, next-chapter, return-to-anchor), packages/nb-reader/src/vue/shell/use-return-anchor.ts, ReaderChrome.vue (showScrollProgress 2px 顶部进度线)", "gapOrHallucination": "第 2 轮手绘的底部静态进度条未包含分页页码拖动与跳转回位锚点；真实 ReaderProgress + ReaderChrome 进度线已完整覆盖。", "mvpCut": "桌面端复用 ReaderChrome 顶边 2px 进度线 + Popover 弹出真实 ReaderProgress.vue 面板，保留“回到刚才的位置”悬浮胶囊。"}, {"feature": "段落右侧气泡轨道与当前段高亮联动", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-reader", "realEvidence": "packages/nb-reader/src/vue/stage/StageBlockList.vue (props: blocks, view.commentCounts, view.activeParagraphKey, view.showBubbles; emit: open-paragraph-comments; CSS: --nbr-gutter-w: 44px, .nbr-block-row.is-active, data-para-bubble)", "gapOrHallucination": "无缺口；nb-reader 原生预留了 44px 固定宽度的右侧气泡轨道，关掉气泡不挤压正文列宽，不重算分页。", "mvpCut": "把“活人伴读流”按段落键聚合后的条数直接喂给 paragraphCommentCounts，点击段落或气泡即通过 activeParagraphKey 高亮正文并联动右侧陪读台。"}, {"feature": "右侧三态陪读浮层壳体（dock 14px 呼吸留白 / float 拖拽钳制 / collapsed 角落收起）", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-ui", "realEvidence": "packages/nb-ui/src/components/feedback/FloatingShell.vue (FloatingShellMode = 'float' | 'dock' | 'collapsed'; props: mode, position, width, height, dockWidth=372, dockInset=14, topInset, viewportMargin=12, collapsedCorner='bottom-right', draggable; emits: update:mode, update:position, update:dockedWidth, drag-start, drag-end; slots: #header, #default, #collapsed; drag handle: [data-floating-drag-handle])", "gapOrHallucination": "第 2 轮把收起态命名为 'pet'，真实组件枚举名为 'collapsed'；其余 dock 14px 呼吸留白、float 视口钳制拖拽与 update:dockedWidth 自动让位均已 100% 就绪。", "mvpCut": "直接使用 FloatingShell 管理陪读台三态，收起态通过 #collapsed 插槽挂载轻量光灵入口。"}, {"feature": "按阅读位置严格防剧透读取角色/地点/物件设定并投喂 Agent 上下文", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-canon", "realEvidence": "packages/nb-canon/src/core/schema.ts (ReadPositionSchema: initial | {kind:'chapter', chapter, edge:'start'|'end'}), packages/nb-canon/src/world/tellings.ts (TellingPosition: {chapter, paragraph} | {chapter, edge}), packages/nb-canon/src/service/reads.ts (CanonReadView.entry(id, position, mode), renderPlain(entry, position, mode), render(entry, position, mode), chapterEntries(chapter, mode), tellings({until, effective:true}), changes({before:{position, mode}}))", "gapOrHallucination": "无核心缺口；nb-canon 原生支持按章开头/末尾（ReadPosition）甚至章内段号（TellingPosition）截断读取，确定性计算不调用模型。", "mvpCut": "MVP 对 NeuroBook 站内/本地已有 nb-canon 的作品直接调用 CanonReadView.entry / chapterEntries / renderPlain 展示「截至本章已知设定」，同时把 render() 喂给陪读 Agent 保证零剧透。"}, {"feature": "陪读“自由聊”会话流与紧凑单行输入区", "category": "REUSE_DIRECT", "targetPackage": "@notnotype/nb-agent-ui", "realEvidence": "packages/nb-agent-ui/src/vue/index.ts (AgentConversationView, AgentMessages, AgentMessagesList), packages/nb-agent-ui/src/vue/AgentConversationView.vue (props: ctx, services, registry, header=false, composerLayout='inline', statusBar=false, draftProfile, welcome; emits: action, escape)", "gapOrHallucination": "第 2 轮手写了简易聊天气泡与输入框，未复用 nb-agent-ui 现成的流式输出、会话切换、Markdown 渲染器注入与单行 inline composer。", "mvpCut": "在陪读台「自由聊」页签内嵌 AgentConversationView（header=false, composerLayout='inline', statusBar=false），通过不同 Profile 切换星璃/墨衡两位搭子。"}, {"feature": "工作台顶栏融入场景切换条与阅读景专属工具区", "category": "EXTEND_EXISTING", "targetPackage": "packages/neuro-book (workbench)", "realEvidence": "packages/neuro-book/src/plugins/workbench/web/components/WorkbenchTitleBar.vue (当前 height: 36px, 三栏 grid: 品牌+项目+Menubar | 命令搜索 | 布局按钮+WorkbenchItemStrip，无场景切换槽)", "gapOrHallucination": "第 2 轮假设顶栏已存在 44px 居中「写作/设定/编排/Agent/扮演/阅读/IDE」场景切换条；真实 WorkbenchTitleBar 仍是 36px 搜索居中布局。", "mvpCut": "小幅扩展 WorkbenchTitleBar（或外层场景顶栏）支持 44px 场景模式：中区支持接入 SegmentedControl(variant='pill') 场景切换，右区经 WorkbenchItemStrip / 插槽放入剧透度开关与静读按钮（改动约 1 个组件 + 1 份配置，中等工作量）。"}, {"feature": "ReaderShell 嵌入式顶栏与外部 FloatingShell 右缘让位联动", "category": "EXTEND_EXISTING", "targetPackage": "@notnotype/nb-reader", "realEvidence": "packages/nb-reader/src/vue/ReaderShell.vue (第 510-511 行 stageDockStyle 只读内部 desktopDockOpen 与固定 DESKTOP_DOCK_WIDTH_PX；第 529 行 ReaderChrome 固定绝对定位顶栏无嵌入式精简模式与右侧扩展槽；第 695 行目录 Drawer 桌面固定 direction='right')", "gapOrHallucination": "第 2 轮把左侧书目抽屉与右侧悬浮陪读台并存，且取消了双顶栏叠罗汉；真实 ReaderShell 桌面目录抽屉在右侧会与 FloatingShell 撞车，且舞台 paddingRight 未开放给外部 FloatingShell.dockedWidth。", "mvpCut": "给 ReaderShell 补 3 个轻量 prop + 1 个插槽：1) externalDockWidth?: number（叠加到 stageDockStyle 让舞台自动 0 遮挡让位）；2) tocDirection?: 'left' | 'right'（阅读景传 'left' 避开右侧陪读台）；3) chromeMode?: 'standalone' | 'embedded' 与 ReaderChrome #extra-actions 插槽（改动约 40 行，向后兼容）。"}, {"feature": "ReaderToc 未读章节防剧透加锁遮罩", "category": "EXTEND_EXISTING", "targetPackage": "@notnotype/nb-reader", "realEvidence": "packages/nb-reader/src/vue/ReaderToc.vue (props: groups, currentChapterId, reversed, defaultExpandedVolumeIds), packages/nb-reader/src/vue/types.ts (ReaderChapterSummary: {id, title, wordCount, updatedAt} 无锁定态或自定义行插槽)", "gapOrHallucination": "真实 ReaderToc 会明文渲染全部章节标题，未读章节的标题本身（如「无舌铜铃初鸣」）可能剧透。", "mvpCut": "给 ReaderToc 增 lockedChapterIds?: ReadonlySet<string> 或 #chapter-row 作用域插槽（改动约 25 行）：未读章在开启防剧透时将真标题模糊/替换为「未解锁章节」并显示锁图标，翻章推进进度后自动解锁。"}, {"feature": "ReaderStage / StageScrollBody 章前插槽（承接章前活人微提示小条）", "category": "EXTEND_EXISTING", "targetPackage": "@notnotype/nb-reader", "realEvidence": "packages/nb-reader/src/vue/ReaderStage.vue (defineSlots 仅有 #chapter-end), packages/nb-reader/src/vue/stage/StageScrollBody.vue (第 68-69 行 StageFolio 与 StageBlockList 之间无插槽)", "gapOrHallucination": "nb-reader 目前只预留了章末 #chapter-end 插槽，章扉下方正文上方没有插槽挂载「章前星璃微提示小条」。", "mvpCut": "在 ReaderShell → ReaderStage → StageScrollBody 透传一个可选 #chapter-start 插槽（约 15 行，默认空不影响现有小说站与分页测量）。"}, {"feature": "正文设定词点击出防剧透设定卡（实体锚点协议而非前端正则改写 DOM）", "category": "EXTEND_EXISTING", "targetPackage": "@notnotype/nb-reader", "realEvidence": "packages/nb-reader/src/vue/ReaderBlockHtml.vue (唯一 v-html 守卫 src/v-html.test.ts；仅做 applyDataColors 与 markQuoteAttributions 两次后处理；ReaderStage 已支持 @link-click 拦截 <a> 点击)", "gapOrHallucination": "第 2 轮正文里到处是手写 <button class='canon-entity'>，若在客户端用正则强改 v-html DOM 会破坏 Vue 更新与分页测高。", "mvpCut": "方案二选一（均极轻）：A) 块渲染阶段在净化白名单允许带 data-canon-entity 的 <a>，在 ReaderBlockHtml 补 10 行虚线样式并经现有 @link-click 冒泡出 entityId；B) 零改 ReaderBlockHtml，仅在段尾/伴读台显示「本段涉及设定」芯片（点击弹 nb-canon 设定卡）。"}, {"feature": "nb-canon 只读视图补充「后续仍有未解锁变化」安全布尔提示", "category": "EXTEND_EXISTING", "targetPackage": "@notnotype/nb-canon", "realEvidence": "packages/nb-canon/src/service/reads.ts (CanonReadView 提供 entry / changes({before}) / allChanges，但未封装面向读者的脱敏“未来仍有变化”计数或布尔查询)", "gapOrHallucination": "第 2 轮设定卡里写了具体未来解锁文案（「第 6 章解锁：袖口银痕的真正代价」），真实产品中泄露具体章节号与关键字本身就是软剧透。", "mvpCut": "在读者侧适配器或 CanonReadView 增加轻量只读查询 futureChangeCount(entryId, afterPosition): number（仅返数量不返文案），界面只展示「后续章节仍有 N 处剧情演进（已加锁）」。"}, {"feature": "活人伴读流卡片列表（按段筛选、点赞、追问引用与两档剧透过滤）", "category": "L3_FREE_VIEW", "targetPackage": "packages/neuro-book (reading-companion 场景视图)", "realEvidence": "遵循 packages/nb-ui/src/components/index.ts 三层 shadcn 规范（Badge / Banner / EmptyState 已标记 @deprecated，新业务卡片用 L1 令牌 + Tailwind 自由排版，不向 nb-ui 添加业务卡片）", "gapOrHallucination": "属于阅读景专属业务排版，不应下沉到 nb-ui 或 nb-reader。", "mvpCut": "用 L1 令牌 + Tailwind 编写活人伴读流 L3 视图，支持全部/当前段筛选、引用到自由聊、与 nb-reader 段落双向联动；数据来源为按章按需生成并本地缓存的伴读批注 JSON。"}, {"feature": "章前活人微提示小条与章末互动引导卡", "category": "L3_FREE_VIEW", "targetPackage": "packages/neuro-book (reading-companion 场景视图)", "realEvidence": "分别挂载至 nb-reader 的 #chapter-start（新增轻量插槽）与 #chapter-end（现成插槽），样式只消费 L1 --accent-* / --bg-subtle / --divider 令牌", "gapOrHallucination": "属于阅读景专属交互组件，零剧透档完全隐藏章前小条。", "mvpCut": "作为轻量 L3 视图随章渲染，支持单次关闭与一键带入自由聊。"}, {"feature": "截至本章已知设定面板与点击弹出防剧透设定卡", "category": "L3_FREE_VIEW", "targetPackage": "packages/neuro-book (reading-companion 场景视图) + @notnotype/nb-ui (Popover)", "realEvidence": "壳体复用 nb-ui Popover.vue，数据源直接调用 nb-canon CanonReadView.entry() 与 renderPlain()，卡片内部采用 L3 自由排版", "gapOrHallucination": "设定卡排版依业务演进，用 L3 编写避免在 nb-ui 造封闭卡片壳。", "mvpCut": "复用 nb-ui Popover 呈现“截至第 N 章已知事实 + 脱敏锁定占位条”，翻章自动刷新解锁项。"}, {"feature": "FloatingShell #collapsed 插槽里的轻量陪读光灵气泡占位", "category": "L3_FREE_VIEW", "targetPackage": "packages/neuro-book (reading-companion 场景视图) + @notnotype/nb-ui (FloatingShell)", "realEvidence": "packages/nb-ui/src/components/feedback/FloatingShell.vue 第 382 行 <slot name='collapsed' :mode='props.mode' :expand='expandFromCollapsed' :set-mode='setMode'>", "gapOrHallucination": "仓库暂无独立 nb-pet 桌宠框架包，不应在 MVP 为光灵另起独立基础设施。", "mvpCut": "MVP 在 FloatingShell #collapsed 插槽内用约 60 行 L3 模板实现静态/微呼吸光灵图标 + 当前段 1 句气泡，点击即调用 expand('dock') 恢复陪读台；二期可无缝交由独立 nb-pet 插件接管。"}, {"feature": "自由聊搭子切换栏（星璃 / 墨衡）与段落引用快捷芯片", "category": "L3_FREE_VIEW", "targetPackage": "packages/neuro-book (reading-companion 场景视图)", "realEvidence": "置于 nb-agent-ui AgentConversationView.vue 上方与输入区上方的业务条，借由 nb-profile 切换角色人格与上下文注入", "gapOrHallucination": "第 2 轮有 3 位搭子（含热梗君），MVP 精简为星璃（吐槽共情）+ 墨衡（防剧透考据）2 个真实 Profile。", "mvpCut": "L3 紧凑条驱动 Profile 切换，选中段落点击“追问这段”时自动填充引用上下文发往 AgentConversationView。"}, {"feature": "后瞻 10 章后台滑动预抽流水线 + 实时“伏笔雷达”情绪曲线（0 token 翻页胶囊）", "category": "HALLUCINATION_OR_PHASE2", "targetPackage": "无现成包（未来需基于 @notnotype/nb-workflow + @notnotype/nb-models 新建流水线）", "realEvidence": "核查 packages/nb-canon/README.md 与 packages/nb-reader/src/source.ts：nb-canon 仅做确定性设定计算（明确不调用模型）；仓库中无任何 10 章滑动预抽队列、情绪张力打分 schema 或曲线缓存存储。", "gapOrHallucination": "典型自由设计“幻觉”与高成本项：强行在 MVP 塞入后台 10 章小模型预抽，会引入异步队列、token 账单风险、作者改稿失效与“无预抽时空白曲线”等复杂工程问题。", "mvpCut": "MVP 第一刀坚决砍掉“伏笔雷达”与“后瞻 10 章预抽胶囊”，剧透度先做扎实 2 档（零剧透 / 活人微提示），章前与段评按需单章生成+本地缓存；二期再基于 nb-workflow 立项离线/增量情绪曲线分析。"}, {"feature": "社区共享 nb-meme 零剧透梗百科服务、“热梗君”Bot 与梗热度投票", "category": "HALLUCINATION_OR_PHASE2", "targetPackage": "无现成包（仓库中不存在 nb-meme，nb-site-* 仅含小说与评论模块）", "realEvidence": "仓库根目录 packages/ 下仅有 nb-site-novels / nb-site-accounts / nb-site-feedback 等，无任何 meme 词典模型、社区投稿审核或防剧透时间轴打标服务。", "gapOrHallucination": "完全虚构的包名与社区服务（nb-meme）；在没有冷启动语料与防剧透审核机制前，梗库极易变成剧透重灾区或空壳。", "mvpCut": "MVP 移除热梗君与 nb-meme 弹窗/角标；读者遇到黑话或典故直接在自由聊问星璃/墨衡即席解答。二期视站内评论沉淀再决定是否立项梗库。"}, {"feature": "外部 TXT / EPUB 本地书导入器 + 零设定外部小说自动 nb-canon 抽取", "category": "HALLUCINATION_OR_PHASE2", "targetPackage": "未来需扩展 @notnotype/nb-reader (ReaderSource) + 新建抽取工作流", "realEvidence": "packages/nb-reader/src/source.ts 第 17-23 行明文约束：ReaderSource 目前仅有 { kind: 'blocks' }，注释指出“HTML、EPUB、MDX 等来源以后各加一个 kind，加新来源之前要先泛化定位（ADR 0069 决策 2），不在这里预埋”。", "gapOrHallucination": "第 2 轮默认任意小说都天然拥有 nb-canon 设定与段落键；若 MVP 强上外部 TXT/EPUB，不仅要先重构 nb-reader 定位模型，还要做高成本全书实体抽取，风险极高。", "mvpCut": "MVP 第一刀明确限定「读 NeuroBook 站内已发布作品 & 本地已有 nb-canon 的写作项目（作者自读/内测）」；外部 TXT/EPUB 导入与轻量章节抽取留给二期独立 Work。"}, {"feature": "客户端正文文本正则替换式“人物虚线双向注入器”", "category": "HALLUCINATION_OR_PHASE2", "targetPackage": "禁止塞入 @notnotype/nb-reader/ReaderBlockHtml.vue", "realEvidence": "packages/nb-reader/src/vue/ReaderBlockHtml.vue 第 3-9 行及 src/v-html.test.ts 明确限定：仅渲染服务端已净化 HTML，后处理只允许样式属性级调整（data-color / data-quote-attribution），禁止复杂 DOM 节点重构以防破坏分页测量与 XSS 边界。", "gapOrHallucination": "在纯静态 HTML 稿里手写 <button class='canon-entity'> 很容易，但放到真实富文本净化管线里做前端正则注入会引发嵌套标签破坏、别名误伤与分页重排抖动。", "mvpCut": "MVP 改用「服务端/块构建期白名单输出 data-canon-entity 链接（走现成 @link-click）」或「段侧设定芯片」替代客户端正则注入。"}, {"feature": "完整自主状态机桌宠系统（nb-pet 独立动画/多情绪动作/跨景跟随）", "category": "HALLUCINATION_OR_PHASE2", "targetPackage": "无现成包（未来可作为独立插件接入 FloatingShell #collapsed）", "realEvidence": "packages/ 下无 nb-pet 包；nb-ui 仅在 FloatingShell.vue 预留了 #collapsed 扩展插槽。", "gapOrHallucination": "把完整桌宠系统耦合进阅读景 MVP 会分散核心阅读与防剧透陪读体验的交付精力。", "mvpCut": "MVP 仅在 FloatingShell #collapsed 放极简 L3 光灵气泡按钮（零独立框架依赖），完整桌宠待二期独立立项插拔替换。"}]}</script>
+<!-- 图片放大浮层 -->
+<div id="zoom-modal" class="modal-img-bg" onclick="this.classList.remove('open')">
+  <figure class="max-w-[92vw] max-h-[90vh] flex flex-col items-center gap-2">
+    <img id="zoom-img" src="" alt="" class="max-w-full max-h-[84vh] rounded-xl shadow-2xl" />
+    <figcaption id="zoom-cap" class="text-xs text-white/85"></figcaption>
+  </figure>
+</div>
+
 <script>
-let syncedTheme = "light";
+let activeProto = 'v4b';
+const multiState = { 'r4-detail-tweak': new Set() };
 
-function broadcastTheme(theme) {
-    syncedTheme = theme;
-    for (const btn of document.querySelectorAll("[data-sync-theme]")) {
-        btn.classList.toggle("is-active", btn.getAttribute("data-sync-theme") === theme);
-    }
-    for (const iframe of document.querySelectorAll("#live-stage iframe")) {
-        try { iframe.contentWindow?.postMessage({ type: "nbdev-exp-theme", theme }, "*"); } catch {}
-    }
+function switchProto(id) {
+  activeProto = id;
+  document.getElementById('stage-v4b').classList.toggle('hidden', id !== 'v4b');
+  document.getElementById('stage-v4a').classList.toggle('hidden', id !== 'v4a');
+  document.getElementById('tab-v4b').dataset.active = String(id === 'v4b');
+  document.getElementById('tab-v4a').dataset.active = String(id === 'v4a');
 }
 
-function pickSingle(qId, val) {
-    window.nbdev?.draft.set(qId, val);
+function openFs(path, title) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
+    window.nbdev.stage.openFullscreen(path, title);
+  } else {
+    window.open(path, '_blank');
+  }
 }
 
-function renderMap(cat) {
-    const data = JSON.parse(document.getElementById("alignment-map-data").textContent);
-    const list = cat === "ALL" ? data.items : data.items.filter((x) => x.category === cat);
-    const badge = {
-        HALLUCINATION_OR_PHASE2: '<span class="rounded bg-rose-500/15 px-1.5 py-0.5 font-medium text-rose-600">🔴 排雷/二期</span>',
-        EXTEND_EXISTING: '<span class="rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-700">🟡 轻扩展</span>',
-        L3_FREE_VIEW: '<span class="rounded bg-blue-500/15 px-1.5 py-0.5 font-medium text-blue-600">🔵 L3 视图</span>',
-        REUSE_DIRECT: '<span class="rounded bg-emerald-500/15 px-1.5 py-0.5 font-medium text-emerald-700">🟢 现成复用</span>'
-    };
-    document.getElementById("map-tbody").innerHTML = list.map((x) => `
-        <tr class="hover:bg-[var(--bg-hover)] align-top">
-            <td class="px-3 py-2 font-medium text-[var(--text-main)]">${x.feature}</td>
-            <td class="px-3 py-2 whitespace-nowrap">${badge[x.category] || x.category}<div class="mt-1 font-mono text-[10px] text-[var(--text-secondary)]">${x.targetPackage}</div></td>
-            <td class="px-3 py-2 font-mono text-[11px] text-[var(--text-secondary)]">${x.realEvidence}</td>
-            <td class="px-3 py-2 text-[var(--text-secondary)]">${x.gapOrHallucination}</td>
-            <td class="px-3 py-2 text-[var(--text-main)]">${x.mvpCut}</td>
-        </tr>
-    `).join("");
+function openCurrentFullscreen() {
+  if (activeProto === 'v4b') openFs('r4/v4b-glass-reading-desk.html', 'V4-B 静谧书斋浮镜');
+  else openFs('r4/v4a-editorial-marginalia.html', 'V4-A 宣纸眉批');
 }
 
-document.addEventListener("DOMContentLoaded", () => {
-    for (const btn of document.querySelectorAll("[data-sync-theme]")) {
-        btn.addEventListener("click", () => broadcastTheme(btn.getAttribute("data-sync-theme")));
-    }
-    for (const btn of document.querySelectorAll("[data-cat]")) {
-        btn.addEventListener("click", () => {
-            for (const b of document.querySelectorAll("[data-cat]")) b.classList.remove("is-active");
-            btn.classList.add("is-active");
-            renderMap(btn.getAttribute("data-cat"));
-        });
-    }
-    renderMap("HALLUCINATION_OR_PHASE2");
+function zoomShot(src, cap) {
+  document.getElementById('zoom-img').src = src;
+  document.getElementById('zoom-cap').textContent = cap;
+  document.getElementById('zoom-modal').classList.add('open');
+}
 
-    document.getElementById("btn-stage-fullscreen")?.addEventListener("click", () => {
-        if (window.nbdev?.stage?.openFullscreen) {
-            window.nbdev.stage.openFullscreen("r3/rd-grounded-v3.html", "NeuroBook 真实组件对齐活原型 v3");
-        } else {
-            window.open(`r3/rd-grounded-v3.html?theme=${syncedTheme}`, "_blank", "noopener");
-        }
-    });
+function renderSelections(answers) {
+  if (!answers) return;
+  const q1 = answers['r4-aesthetic-pick'];
+  document.querySelectorAll('[data-nbdev-question="r4-aesthetic-pick"] .choice-card').forEach(btn => {
+    btn.dataset.selected = String(btn.dataset.nbdevOption === q1);
+  });
+  const q2 = Array.isArray(answers['r4-detail-tweak']) ? answers['r4-detail-tweak'] : [];
+  multiState['r4-detail-tweak'] = new Set(q2);
+  document.querySelectorAll('[data-nbdev-question="r4-detail-tweak"] .choice-card').forEach(btn => {
+    btn.dataset.selected = String(multiState['r4-detail-tweak'].has(btn.dataset.nbdevOption));
+  });
+}
 
-    const stageEl = document.getElementById("live-stage");
-    const mo = new MutationObserver(() => {
-        for (const iframe of stageEl.querySelectorAll("iframe")) {
-            if (!iframe.dataset.syncBound) {
-                iframe.dataset.syncBound = "1";
-                iframe.addEventListener("load", () => {
-                    try { iframe.contentWindow?.postMessage({ type: "nbdev-exp-theme", theme: syncedTheme }, "*"); } catch {}
-                });
-            }
-        }
-    });
-    mo.observe(stageEl, { childList: true, subtree: true });
+function pickSingle(qid, val) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, val);
+  document.querySelectorAll(`[data-nbdev-question="${qid}"] .choice-card`).forEach(btn => {
+    btn.dataset.selected = String(btn.dataset.nbdevOption === val);
+  });
+}
 
-    const nbdev = window.nbdev;
-    if (!nbdev) return;
-    function syncDraft(state) {
-        const vals = state.values || {};
-        for (const card of document.querySelectorAll("[data-pick-q]")) {
-            card.classList.toggle("is-picked", vals[card.getAttribute("data-pick-q")] === card.getAttribute("data-pick-v"));
-        }
-        const badge = document.getElementById("status-r3-mvp-signoff");
-        if (badge) badge.textContent = vals["r3-mvp-signoff"] ? `已选：${vals["r3-mvp-signoff"]}` : "未选";
+function toggleMulti(qid, val) {
+  const s = multiState[qid] || (multiState[qid] = new Set());
+  if (s.has(val)) s.delete(val); else s.add(val);
+  const arr = Array.from(s);
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, arr);
+  document.querySelectorAll(`[data-nbdev-question="${qid}"] .choice-card`).forEach(btn => {
+    btn.dataset.selected = String(s.has(btn.dataset.nbdevOption));
+  });
+}
+
+function setComment(qid, text) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(qid, text);
+}
+
+function syncTheme(theme) {
+  if (!theme) return;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('iframe').forEach(f => {
+    try { f.contentWindow.postMessage({ type: 'nbdev:theme', theme }, '*'); } catch {}
+  });
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.nbdev) {
+    if (window.nbdev.context && window.nbdev.context.theme) syncTheme(window.nbdev.context.theme);
+    if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+    if (window.nbdev.draft && window.nbdev.draft.onChange) {
+      window.nbdev.draft.onChange(state => {
+        if (state && state.answers) renderSelections(state.answers);
+      });
     }
-    syncDraft(nbdev.draft.getState());
-    nbdev.draft.onChange(syncDraft);
+  }
 });
 </script>
 </body>
