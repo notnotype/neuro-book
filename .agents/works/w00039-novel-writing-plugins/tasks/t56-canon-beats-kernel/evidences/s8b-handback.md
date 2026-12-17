@@ -19,3 +19,13 @@ Sonnet 编码子代理实现，提交 `0b984d9a3`（星瑕开发样本直接写�
 - 应用 `bun run test:vitest src/plugins/canon`：47 个文件 415 过，退出 0。
 - 应用 `bun test src/plugins/canon src/server`：691 过 1 败（上面的 `--plot`，豁免），退出 1；原来 `src/server` 的 16 个开发样例失败清零。
 - 类型检查三段：`tsc-native` 382、`vue-tsc` web 262、browser-test 419 个错误，全部在豁免清单里；canon 与开发样例的错误清零。
+
+## 返工（2026-12-17）
+
+Sonnet 编码子代理实现，提交 `bc0325a93`（nb-canon：主序给出一拍的章、`pointAt` 读取方法）、`cabe4728d`（应用：远程合同加 `pointAt`，界面改用内核给的章与换算）。
+
+- 一拍的章：`changes` 每项与 `object` 读一条剧情变更的结果另带 `chapter`（章 id），按所读线的讲述主序（含并入的读取位置讲述）第一次讲到的章；预叙、补叙不算，没讲过不带；受限视图下讲到的章晚于上限、或上限不是章位置时不带。`object` 没有读取位置，按变更自己所在的线算。
+- 出场点：新读取方法 `pointAt(position)` 按 model 输出 44 换算成点（不含子线读值时带过去的抬升），界面保存“第 N 章开头”出场时用它；选它而不是让写入收读取位置，是因为条目 schema、`place`、预览与修订形状都不用改。远程合同仍是版本 3。
+- Spec：project 方法表加 `pointAt`（带视图令牌拒），`object` 与输出 37 的读取项加 `chapter`，输出 24 的拒绝清单加 `pointAt`。
+- 变异：一拍的章改回取最早讲到的章、出场点改回旧近似，都有用例失败。
+- 复跑：nb-canon 1184 过 1 败（`rekey.test.ts`“每边 500 条都放不下”在 5 秒默认超时边上，单跑通过；主会话给它写明 30 秒上限，提交 `84d6d286c`）；typecheck 退出 0；差分 40 种子 43 过。应用 vitest 416 里 1 败（`EntryText.dom.test.ts` 的 Esc 用例，单独连跑 3 遍都过，负载偶发）；`bun test src/plugins/canon src/server` 691 过 1 败（豁免的 `--plot`）；类型检查三段 382、262、419 个错误，全部在豁免清单里。
