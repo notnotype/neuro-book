@@ -1446,3 +1446,219 @@ describe("canon.revisions 输出 3：原样留着的 carry 不重查", () => {
         }))).toContainEqual(["invalid-fork", "fork.carry[0]", null]);
     });
 });
+
+describe("canon.worldlines 输出 2、3、20、验收 10：只继承切口之前", () => {
+    const deposit = (world: World, line: string, entry: string, mode: "actual" | "planned") => {
+        const read = world.line(line)!.engine.entry(entry, {kind: "chapter", chapter: "ch4", edge: "end", line}, mode);
+        if (read === null || typeof read === "string") throw new Error("not found");
+        return read.namespaces.panel!.fields.存款!.value;
+    };
+    const forkPut = (cut: string) => ({ref: {kind: "change" as const, id: "tmp:f"}, after: written("tmp:f", at("ch2", 40), [], {nature: "fork", fork: {line: "tmp:l", name: "分支", parent: "main", cut, type: "branch"} as Fork})});
+
+    /** 主线在 base() 之上：切口 c1 之前的 p0（没记账）；c1 之后、没有一条带章讲述的 q0（已写）、q1（没记账）。 */
+    function seeded() {
+        const {world, xia, c1, c2, c3, c2b, p1} = base();
+        const seeds = ok(world.publish(request([
+            {ref: {kind: "change", id: "tmp:p0"}, after: planned("tmp:p0", at("ch2", 5), [spend(xia, -100)])},
+            {ref: {kind: "change", id: "tmp:q0"}, after: written("tmp:q0", at("ch2", 12), [spend(xia, -50)], {told: []})},
+            {ref: {kind: "change", id: "tmp:q1"}, after: planned("tmp:q1", at("ch2", 15), [spend(xia, -300)], {told: []})},
+        ], world.version), "t"));
+        return {world: seeds.world, xia, c1, c2, c3, c2b, p1, p0: seeds.ids["tmp:p0"]!, q0: seeds.ids["tmp:q0"]!, q1: seeds.ids["tmp:q1"]!};
+    }
+
+    test("子线只有切口之前的拍，不论定没定、记没记账；按计划模式读也没有切口之后的；子线上另写的拍与父线上那拍各是各的", () => {
+        const {world, xia, c1, c2, c3, p1, p0, q0, q1} = seeded();
+        const created = ok(world.publish(request([
+            forkPut(c1),
+            // 沿用 q1 的打算：写成子线自己的没记账的拍，与父线上那拍是两个对象。
+            {ref: {kind: "change", id: "tmp:q1c"}, after: planned("tmp:q1c", at("ch2", 18, "tmp:l"), [spend(xia, -300)])},
+        ], world.version), "t"));
+        const [line, q1c] = [created.ids["tmp:l"]!, created.ids["tmp:q1c"]!];
+        const table = lineTable(created.world.data, created.world.options.order);
+        expect([p0, c1, q0, q1, c2, c3, p1, q1c].map((id) => table.visible(line, id))).toEqual([true, true, false, false, false, false, false, true]);
+        // 切口之前的没记账的 p0 只在按计划模式下算；切口之后父线上的拍（q0 已写、q1 没记账）两种模式下都不在。
+        expect([deposit(created.world, line, xia, "actual"), deposit(created.world, line, xia, "planned")]).toEqual([20000, 19600]);
+        expect([deposit(created.world, "main", xia, "actual"), deposit(created.world, "main", xia, "planned")]).toEqual([14950, 14550]);
+        // 改父线上的 q1 不影响子线上的 q1c。
+        const edited = ok(created.world.publish(request([{ref: {kind: "change", id: q1}, after: {...structuredClone(created.world.data.changes.get(q1)!), patches: [spend(xia, -999)]}}], created.world.version), "t"));
+        expect([deposit(edited.world, "main", xia, "planned"), deposit(edited.world, line, xia, "planned")]).toEqual([13851, 19600]);
+        // 子线上的拍先后键要晚于切口；没有先后的不越界。
+        const write = (draft: StoryChangeDraft) => created.world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: draft}], created.world.version), "t");
+        expect(problems(write(planned("tmp:x", at("ch2", 8, line))))).toEqual([["line-out-of-bounds", "at", null]]);
+        expect(write(planned("tmp:x", {kind: "unscheduled"}, [], {line})).ok).toBe(true);
+        // 把 q1c 挪到切口之前同样拒收。
+        const moved = {...structuredClone(created.world.data.changes.get(q1c)!), at: keyOf("ch2", 8)};
+        expect(problems(created.world.publish(request([{ref: {kind: "change", id: q1c}, after: moved}], created.world.version), "t"))).toEqual([["line-out-of-bounds", "at", null]]);
+    });
+
+    test("预览新建定了的分叉：列出父线视图里切口之后没有带章讲述的拍，按先后排，不复制；有细纲讲述的不列", () => {
+        const {world, c1, q0, q1} = seeded();
+        const preview = world.preview(request([forkPut(c1)], world.version), "t");
+        if (!preview.ok || !preview.blast) throw new Error("no blast");
+        expect(preview.blast.untold).toEqual([{line: expect.stringMatching(/^l\d+$/u), changes: [q0, q1]}]);
+        // 预览不发布，也不替作者复制：发布以后子线里没有它们。
+        const created = ok(world.publish(request([forkPut(c1)], world.version), "t"));
+        expect(preview.blast.untold[0]!.line).toBe(created.ids["tmp:l"]!);
+        const table = lineTable(created.world.data, created.world.options.order);
+        expect([q0, q1].map((id) => table.visible(created.ids["tmp:l"]!, id))).toEqual([false, false]);
+        // 不新建分叉的写入没有这一项。
+        const plain = world.preview(request([{ref: {kind: "change", id: "tmp:x"}, after: written("tmp:x", at("ch3", 9), [], {told: []})}], world.version), "t");
+        expect(plain.ok && plain.blast).toBeUndefined();
+    });
+});
+
+describe("canon.worldlines 输出 1、3、验收 11：线的存在不分模式", () => {
+    test("想法分叉不定义线：读它与往上写记录都得 line-not-found；定下来以后两种模式都能读、能记账；撤销分叉以后记录各成一条“线不存在”，根因是这次撤销", () => {
+        const {world, xia, c2} = base();
+        const idea = ok(world.publish(request([{ref: {kind: "change", id: "tmp:f"}, after: planned("tmp:f", at("ch2", 40), [], {certainty: "idea", nature: "fork", fork: {line: "tmp:l", name: "如果", parent: "main", cut: c2, type: "if"} as Fork})}], world.version), "t"));
+        const [line, fork] = [idea.ids["tmp:l"]!, idea.ids["tmp:f"]!];
+        const here = {kind: "chapter" as const, chapter: "ch4", edge: "end" as const, line};
+        expect(idea.world.line(line)).toBeUndefined();
+        expect([idea.world.pending(here, "actual"), idea.world.pending(here, "planned")]).toEqual(["line-not-found", "line-not-found"]);
+        const onIdea = idea.world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: written("tmp:x", at("ch3", 20, line), [spend(xia, -1)])}], idea.world.version), "t");
+        expect(problems(onIdea)).toEqual([["ref-invalid", "line", "line-not-found"]]);
+        // 定下来：两种模式都能读 if1，在上面记账。
+        const settled = ok(idea.world.publish(request([{ref: {kind: "change", id: fork}, after: (({certainty: _idea, ...rest}) => rest)(structuredClone(idea.world.data.changes.get(fork)!))}], idea.world.version), "t"));
+        const recorded = ok(settled.world.publish(request([{ref: {kind: "change", id: "tmp:x"}, after: written("tmp:x", at("ch3", 20, line), [spend(xia, -1000)])}], settled.world.version), "t"));
+        for (const mode of ["actual", "planned"] as const) {
+            const read = recorded.world.line(line)!.engine.entry(xia, {...here, chapter: "ch4"}, mode);
+            expect(read !== null && typeof read !== "string" && read.namespaces.panel!.fields.存款!.value).toBe(14000);
+        }
+        // 撤销这条分叉：线不存在，上面的记录各成一条待处理 line-missing，根因是这次撤销。
+        const undone = ok(recorded.world.publish(request([{ref: {kind: "change", id: fork}, after: {...structuredClone(recorded.world.data.changes.get(fork)!), status: "undone" as const}}], recorded.world.version), "t"));
+        expect(undone.world.line(line)).toBeUndefined();
+        const pending = undone.world.pending({kind: "chapter", chapter: "ch4", edge: "end"});
+        expect(typeof pending === "string" ? [] : pending.filter((item) => item.kind === "line-missing")).toEqual([expect.objectContaining({kind: "line-missing", line, ref: {kind: "change", id: recorded.ids["tmp:x"]!}, root: undone.revision.id})]);
+    });
+});
+
+describe("canon.worldlines 输出 14、18：分叉只查定了的，写入不能让已有的线不可建", () => {
+    const attempt = (world: World, fork: Partial<Fork>, extra: Partial<StoryChangeDraft> = {}) => world.publish(request([{ref: {kind: "change", id: "tmp:f"}, after: written("tmp:f", at("ch2", 40), [], {nature: "fork", ...extra, fork: {line: "tmp:l", name: "分支", parent: "main", cut: "", type: "branch", ...fork} as Fork})}], world.version), "t");
+    const paths = (result: WriteResult) => problems(result).map(([code, path]) => `${String(code)}:${String(path)}`);
+    /** 改一条已有的变更：值为 `undefined` 的字段是去掉它。 */
+    const replace = (world: World, id: string, patch: Record<string, unknown>) => {
+        const after: Record<string, unknown> = {...structuredClone(world.data.changes.get(id)!), ...patch};
+        for (const key of Object.keys(after)) if (after[key] === undefined) delete after[key];
+        return world.publish(request([{ref: {kind: "change", id}, after: after as never}], world.version), "t");
+    };
+
+    test("设想的分叉不查参数也不定义线；叙述可以当切口；让切口、触发处成设想、去掉或挪走先后的写入都拒收，别的变更改成设想不受影响", () => {
+        const {world, xia, c1, c3, p1} = base();
+        // 设想的分叉：切口不存在也不查。
+        const ideaWithBadCut = world.publish(request([{ref: {kind: "change", id: "tmp:i"}, after: planned("tmp:i", at("ch2", 40), [], {certainty: "idea", nature: "fork", fork: {line: "tmp:l", name: "想法", parent: "l404", cut: "c999", type: "branch"} as Fork})}], world.version), "t");
+        expect(ideaWithBadCut.ok).toBe(true);
+        // 叙述可以当切口。
+        const narration = ok(world.publish(request([{ref: {kind: "change", id: "tmp:n"}, after: written("tmp:n", at("ch2", 12), [], {nature: "narration", told: [{source: "outline", chapter: "ch2", anchor: "测试"}]} as never)}], world.version), "t"));
+        expect(attempt(narration.world, {cut: narration.ids["tmp:n"]!}).ok).toBe(true);
+        // 已有的分叉：切口、触发处改成设想、去掉先后或换线都会让线不可建，整次拒收。
+        const rolled = ok(attempt(world, {cut: c1, trigger: c3, type: "rollback", who: xia}));
+        expect(paths(replace(rolled.world, c1, {certainty: "idea"}))).toContain("invalid-fork:fork.cut");
+        expect(paths(replace(rolled.world, c3, {certainty: "idea"}))).toContain("invalid-fork:fork.trigger");
+        expect(paths(replace(rolled.world, c3, {at: undefined}))).toContain("invalid-fork:fork");
+        expect(paths(replace(rolled.world, c1, {at: keyOf("ch2", 35)}))).toContain("invalid-fork:fork");
+        // 无关的变更改成设想照常。
+        expect(replace(rolled.world, p1, {certainty: "idea"}).ok).toBe(true);
+    });
+
+    test("endAt 要有先后，之后去掉它的先后的写入拒收", () => {
+        const {world, c2} = base();
+        const created = forked(world, c2);
+        const [fork, own] = [created.world.data.changes.get(created.ids["tmp:f"]!)!, created.ids["tmp:own"]!];
+        const ended = ok(created.world.publish(request([{ref: {kind: "change", id: fork.id}, after: {...structuredClone(fork), fork: {...fork.fork!, end: "stop" as const, endAt: own}}}], created.world.version), "t"));
+        expect(paths(replace(ended.world, own, {at: undefined}))).toContain("invalid-fork:at");
+        expect(replace(ended.world, own, {at: keyOf("ch3", 3)}).ok).toBe(true);
+    });
+});
+
+describe("canon.worldlines 输出 3、16、revisions 输出 11：补偿守住线的规则", () => {
+    const meta = (title: string) => ({requestId: `rv-${String(++sequence)}`, by: {kind: "author" as const}, title});
+    const blockers = (result: ReturnType<World["revert"]>) => {
+        if (result.ok || result.failure.code !== "validation-failed") throw new Error(`expected validation-failed, got ${JSON.stringify(result.ok ? "ok" : result.failure)}`);
+        return result.failure.problems.map((problem) => ({code: problem.code, blockedBy: problem.blockedBy, forks: (problem.detail as {forks?: string[]} | undefined)?.forks}));
+    };
+    const moveKey = (world: World, id: string, key: string) => ok(world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(world.data.changes.get(id)!), at: key}}], world.version), "t"));
+
+    test("还原会让子线上的记录越界：拒收，列出分叉与后来动了子线记录的修订", () => {
+        const {world, c2} = base();
+        const created = forked(world, c2);
+        const line = created.ids["tmp:l"]!;
+        // 切口先挪到更早的位置，子线上再写一条夹在新旧切口之间的记录；还原那次挪动会让它落到切口之前。
+        const earlier = moveKey(created.world, c2, keyOf("ch2", 12));
+        const mid = ok(earlier.world.publish(request([{ref: {kind: "change", id: "tmp:mid"}, after: written("tmp:mid", at("ch2", 15, line))}], earlier.world.version), "t"));
+        expect(blockers(mid.world.revert(earlier.revision.id, false, meta("还原挪切口"), "t"))).toEqual([{code: "line-out-of-bounds", blockedBy: [mid.revision.id], forks: [created.ids["tmp:f"]!]}]);
+        // 没有夹在中间的记录时可以还原。
+        expect(earlier.world.revert(earlier.revision.id, false, meta("还原挪切口"), "t").ok).toBe(true);
+    });
+
+    test("还原会让已有的分叉不可建：拒收 invalid-fork，列出动了触发处的后续修订", () => {
+        const {world, xia, c1, c3} = base();
+        const rolled = ok(world.publish(request([{ref: {kind: "change", id: "tmp:f"}, after: written("tmp:f", at("ch2", 35), [], {nature: "fork", fork: {line: "tmp:r", name: "回溯", parent: "main", cut: c1, trigger: c3, type: "rollback", who: xia} as Fork})}], world.version), "t"));
+        // 切口先挪到更早，触发处再挪到旧切口之前、新切口之后：还原第一次挪动，触发处不再晚于切口。
+        const cutMoved = moveKey(rolled.world, c1, keyOf("ch2", 5));
+        const triggerMoved = moveKey(cutMoved.world, c3, keyOf("ch2", 7));
+        expect(blockers(triggerMoved.world.revert(cutMoved.revision.id, false, meta("还原挪切口"), "t"))).toEqual([{code: "invalid-fork", blockedBy: [triggerMoved.revision.id], forks: [rolled.ids["tmp:f"]!]}]);
+    });
+});
+
+describe("canon.worldlines 输出 10、17：父线上一条变更的先后跨过切口是线的结构变更", () => {
+    const affected = (before: World, result: Extract<WriteResult, {ok: true}>) => [...affectedLines({data: before.data, order: before.options.order}, {data: result.world.data, order: result.world.options.order}, touchedOf(result.revision.ops, false))].sort();
+    const move = (world: World, id: string, key: string) => world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(world.data.changes.get(id)!), at: key}}], world.version), "t");
+
+    test("跨过切口：预览列出它进出哪些子线，子线受影响；没跨过的没有波及面也不影响子线", () => {
+        const {world, c2, c2b} = base();
+        const created = forked(world, c2);
+        const line = created.ids["tmp:l"]!;
+        // c2b（第 2 章键 26）在切口 c2（键 20）之后：挪到切口之前进入子线的共同过去。
+        const crossing = created.world.preview(request([{ref: {kind: "change", id: c2b}, after: {...structuredClone(created.world.data.changes.get(c2b)!), at: keyOf("ch2", 15)}}], created.world.version), "t");
+        expect(crossing.ok && crossing.blast).toMatchObject({sharedPast: [{line, change: c2b, now: "in"}]});
+        expect(affected(created.world, ok(move(created.world, c2b, keyOf("ch2", 15))))).toEqual([line]);
+        // 同在切口之后挪动：不动线的结构，子线不受影响。
+        expect(affected(created.world, ok(move(created.world, c2b, keyOf("ch2", 27))))).toEqual([]);
+        const staying = created.world.preview(request([{ref: {kind: "change", id: c2b}, after: {...structuredClone(created.world.data.changes.get(c2b)!), at: keyOf("ch2", 27)}}], created.world.version), "t");
+        expect(staying.ok && staying.blast).toBeUndefined();
+        // 切口之前的挪到切口之后：离开子线的共同过去。
+        const c1 = [...created.world.data.changes.values()].find((change) => change.text === "c1")!.id;
+        const leaving = created.world.preview(request([{ref: {kind: "change", id: c1}, after: {...structuredClone(created.world.data.changes.get(c1)!), at: keyOf("ch2", 25)}}], created.world.version), "t");
+        expect(leaving.ok && leaving.blast).toMatchObject({sharedPast: [{line, change: c1, now: "out"}]});
+    });
+
+    test("改记录安放的线：前因因此在子孙线上时预览列出够不着的前因；记录换到子线时子线的共同过去不动", () => {
+        const {world, c2, c3} = base();
+        const withEffect = ok(world.publish(request([{ref: {kind: "change", id: "tmp:eff"}, after: written("tmp:eff", at("ch3", 2), [], {causedBy: [{change: c3}]} as never)}], world.version), "t"));
+        const created = forked(withEffect.world, c2);
+        const line = created.ids["tmp:l"]!;
+        // 把前因 c3 挪到子线上：主线上的后果 eff 够不着它了。
+        const preview = created.world.preview(request([{ref: {kind: "change", id: c3}, after: {...structuredClone(created.world.data.changes.get(c3)!), line}}], created.world.version), "t");
+        expect(preview.ok && preview.blast).toMatchObject({unreachable: [{change: withEffect.ids["tmp:eff"]!, cause: c3}], sharedPast: []});
+    });
+
+    test("改成撤销、改类型一类不动线的写入没有波及面；改条目初值也不算线的结构变更", () => {
+        const {world, xia, c2} = base();
+        const created = forked(world, c2);
+        const entry = structuredClone(created.world.data.entries.get(xia)!);
+        entry.init.summary = "改";
+        const preview = created.world.preview(request([{ref: {kind: "entry", id: xia}, after: entry}], created.world.version), "t");
+        expect(preview.ok && preview.blast).toBeUndefined();
+    });
+});
+
+describe("canon.worldlines 输出 17：受影响的线只看已记账的、有先后的变更", () => {
+    const affected = (before: World, result: Extract<WriteResult, {ok: true}>) => [...affectedLines({data: before.data, order: before.options.order}, {data: result.world.data, order: result.world.options.order}, touchedOf(result.revision.ops, false))].sort();
+
+    test("父线上依赖范围里的想法、没记账的、没有先后的变更改动不影响子线；已记账、有先后、定了的才影响", () => {
+        const {world, xia, c1, c2} = base();
+        const seeded = ok(world.publish(request([
+            {ref: {kind: "change", id: "tmp:idea"}, after: planned("tmp:idea", at("ch2", 5), [spend(xia, -1)], {certainty: "idea"})},
+            {ref: {kind: "change", id: "tmp:unbooked"}, after: planned("tmp:unbooked", at("ch2", 6), [spend(xia, -1)])},
+            {ref: {kind: "change", id: "tmp:keyless"}, after: written("tmp:keyless", {kind: "unscheduled"})},
+        ], world.version), "t"));
+        const created = forked(seeded.world, c2);
+        const line = created.ids["tmp:l"]!;
+        const edit = (id: string, patch: Record<string, unknown>) => ok(created.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(created.world.data.changes.get(id)!), ...patch} as never}], created.world.version), "t"));
+        for (const id of [seeded.ids["tmp:idea"]!, seeded.ids["tmp:unbooked"]!, seeded.ids["tmp:keyless"]!]) expect(affected(created.world, edit(id, {text: "改"}))).toEqual([]);
+        expect(affected(created.world, edit(c1, {text: "改"}))).toEqual([line]);
+        // 没记账的改成已记账、有了先后，才进依赖范围。
+        expect(affected(created.world, edit(seeded.ids["tmp:unbooked"]!, {booked: true}))).toEqual([line]);
+        expect(affected(created.world, edit(seeded.ids["tmp:keyless"]!, {at: keyOf("ch2", 7)}))).toEqual([line]);
+    });
+});

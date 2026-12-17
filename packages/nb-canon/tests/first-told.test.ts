@@ -12,7 +12,7 @@ import {buildRegistry, ChapterOrder, type StoryChange, type StoryChangeDraft, ty
 import type {WorldData} from "../src/engine/types";
 import {placeFirstTold, placeFirstToldNaive} from "../src/world/first-told";
 import {World} from "../src/world/world";
-import {PANEL, PERSON} from "./fixtures/world";
+import {keyAt, PANEL, PERSON} from "./fixtures/world";
 
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const registry = buildRegistry([PANEL, PERSON]);
@@ -146,6 +146,22 @@ describe("canon.revisions 输出 27、场景 10：第一次讲到时排先后", 
         const id = result.ids["tmp:lost"]!;
         expect(keyOf(result.world, id)).toBeUndefined();
         expect(result.revision.impact.unplaced).toEqual([{change: id, reason: "chapter-not-in-order"}]);
+    });
+
+    test("子线上的拍：下界含子线的切口，讲进切口之前也排在切口之后；同样的讲述在主线上排在更前面", () => {
+        const first = publish(freshWorld(), [put(draft("tmp:c1", [{chapter: "ch1", order: 5}])), put(draft("tmp:c2", [{chapter: "ch2"}]))]);
+        const c1 = first.ids["tmp:c1"]!;
+        const forked = publish(first.world, [put(draft("tmp:f", [], {at: keyAt(3, 5), nature: "fork", fork: {line: "tmp:l", name: "分支", parent: "main", cut: c1, type: "branch"}} as Partial<StoryChangeDraft>))]);
+        const line = forked.ids["tmp:l"]!;
+        // 第 1 章讲述顺序在 c1 之前的新拍：主线上排在 c1 之前，子线上被切口（c1）托到它之后。
+        const result = publish(forked.world, [
+            put(draft("tmp:onMain", [{chapter: "ch1", order: 1}])),
+            put(draft("tmp:onLine", [{chapter: "ch1", order: 1}], {line})),
+        ]);
+        const key = (id: string) => keyOf(result.world, result.ids[id]!)!;
+        expect(key("tmp:onMain") < keyOf(result.world, c1)!).toBe(true);
+        expect(key("tmp:onLine") > keyOf(result.world, c1)!).toBe(true);
+        expect(result.revision.impact.unplaced).toBeUndefined();
     });
 
     test("只排这一次：已经排过的拍再讲一次、改讲述都不改先后", () => {

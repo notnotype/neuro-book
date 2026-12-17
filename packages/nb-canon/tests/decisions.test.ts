@@ -404,3 +404,34 @@ describe("canon.model 验收场景 14、输出 48；canon.revisions 输出 31：
         expect([a1, a2].map((id) => change(reverted.world, id).certainty)).toEqual(["idea", "idea"]);
     });
 });
+
+describe("canon.model 输出 48、canon.worldlines：待定决策的拍在同一条线上", () => {
+    const outline = {source: "outline" as const, chapter: "ch1", anchor: "回来"};
+    const idea = (id: string, key: number, extra: Partial<StoryChangeDraft> = {}): StoryChangeDraft => ({
+        id, text: id.replace(/^tmp:/u, ""), certainty: "idea", at: keyAt(1, key), told: [outline] as StoryChangeDraft["told"], involves: [], patches: [], status: "active", by: {kind: "author"}, ...extra,
+    });
+    const put = (change: StoryChangeDraft) => ({ref: {kind: "change" as const, id: change.id}, after: change});
+    const groups = (...items: [string, string[]][]) => items.map(([id, changes]) => ({id, label: `${id} 组`, changes}));
+
+    /** 主线上的切口 cut（键 5）与从它分出的子线；主线上有设想 a（键 10）、子线上有设想 b1、b2（键 20、30）。 */
+    function forkedWorld() {
+        const opened = ok(World.empty(options({chapterText: () => "他回来了。"})).publish(request([
+            {ref: {kind: "change", id: "tmp:cut"}, after: {id: "tmp:cut", text: "cut", at: keyAt(1, 5), told: [outline], involves: [], patches: [], status: "active", by: {kind: "author"}} as StoryChangeDraft},
+            put(idea("tmp:a", 10)),
+        ], 0, {kind: "author"}), "t"));
+        const created = ok(opened.world.publish(request([
+            {ref: {kind: "change", id: "tmp:f"}, after: {id: "tmp:f", text: "f", at: keyAt(1, 40), told: [outline], involves: [], patches: [], status: "active", by: {kind: "author"}, nature: "fork", fork: {line: "tmp:l", name: "分支", parent: "main", cut: opened.ids["tmp:cut"]!, type: "branch"}} as StoryChangeDraft},
+        ], opened.world.version, {kind: "author"}), "t"));
+        const line = created.ids["tmp:l"]!;
+        const onLine = ok(created.world.publish(request([put(idea("tmp:b1", 20, {line})), put(idea("tmp:b2", 30, {line}))], created.world.version, {kind: "author"}), "t"));
+        return {world: onLine.world, a: opened.ids["tmp:a"]!, b1: onLine.ids["tmp:b1"]!, b2: onLine.ids["tmp:b2"]!};
+    }
+
+    test("待定决策的各组拍分在两条线上：拒收（invalid-candidates）；都在子线上，或都在主线上，照常", () => {
+        const {world, a, b1, b2} = forkedWorld();
+        const decide = (...items: [string, string[]][]) => world.publish(request([putDecision(pending("tmp:d", {groups: groups(...items)} as Partial<Decision>))], world.version, {kind: "author"}), "t");
+        expect(problems(decide(["甲", [a]], ["乙", [b1]]))).toEqual([["invalid-candidates", "groups"]]);
+        expect(decide(["甲", [b1]], ["乙", [b2]]).ok).toBe(true);
+        expect(decide(["甲", [a]]).ok).toBe(true);
+    });
+});
