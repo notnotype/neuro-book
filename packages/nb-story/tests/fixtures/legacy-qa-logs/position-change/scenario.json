@@ -1,0 +1,54 @@
+{
+    "scenario": "position-change",
+    "description": "图当目录：问一轮后用 changePosition 把阅读位置从 38.57 改到第 40 章（日志里追加提醒用户消息与 meta qa.position），再追问一轮，读第 40 章的段交卷。",
+    "original": {
+        "conversation": "20261217085210529-dd2eb9",
+        "book": "fox",
+        "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+        "recordFile": "20261217085210529-dd2eb9.json",
+        "logFile": "20261217085210529-dd2eb9.2-9668d2.session.jsonl"
+    },
+    "at": {
+        "chapter": 38,
+        "paragraph": 57
+    },
+    "currentAt": {
+        "chapter": 40,
+        "paragraph": 99
+    },
+    "mode": "graph",
+    "answer": "structured",
+    "positionChanges": 1,
+    "turnCount": 2,
+    "turns": [
+        {
+            "question": "第一问",
+            "status": "answered",
+            "logFrom": 1,
+            "at": {
+                "chapter": 38,
+                "paragraph": 57
+            }
+        },
+        {
+            "question": "第二问",
+            "status": "answered",
+            "logFrom": 11,
+            "at": {
+                "chapter": 40,
+                "paragraph": 99
+            }
+        }
+    ],
+    "logLines": 17,
+    "kinds": [
+        "agent_message",
+        "agent_message/assistant",
+        "agent_message/toolResult",
+        "agent_message/user",
+        "meta",
+        "meta/qa.position",
+        "session_snapshot",
+        "usage"
+    ]
+}

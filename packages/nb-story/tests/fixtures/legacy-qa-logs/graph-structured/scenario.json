@@ -1,0 +1,48 @@
+{
+    "scenario": "graph-structured",
+    "description": "图当目录、结构化作答：第一轮先查人物卡与两人之间的关系，再读原文，用 answer 交卷；第二轮追问，不读原文，直接引用第一轮读过的段交卷。",
+    "original": {
+        "conversation": "20261217085209545-a5a435",
+        "book": "fox",
+        "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+        "recordFile": "20261217085209545-a5a435.json",
+        "logFile": "20261217085209545-a5a435.2-37d94c.session.jsonl"
+    },
+    "at": {
+        "chapter": 38,
+        "paragraph": 57
+    },
+    "mode": "graph",
+    "answer": "structured",
+    "positionChanges": 0,
+    "turnCount": 2,
+    "turns": [
+        {
+            "question": "苏天晴和南嘉鱼是什么关系？",
+            "status": "answered",
+            "logFrom": 1,
+            "at": {
+                "chapter": 38,
+                "paragraph": 57
+            }
+        },
+        {
+            "question": "她后来呢？",
+            "status": "answered",
+            "logFrom": 13,
+            "at": {
+                "chapter": 38,
+                "paragraph": 57
+            }
+        }
+    ],
+    "logLines": 16,
+    "kinds": [
+        "agent_message",
+        "agent_message/assistant",
+        "agent_message/toolResult",
+        "agent_message/user",
+        "session_snapshot",
+        "usage"
+    ]
+}

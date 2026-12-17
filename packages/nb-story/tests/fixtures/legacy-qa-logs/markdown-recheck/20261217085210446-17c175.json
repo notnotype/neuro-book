@@ -1,0 +1,61 @@
+{
+  "id": "20261217085210446-17c175",
+  "book": "fox",
+  "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+  "at": {
+    "chapter": 38,
+    "paragraph": 57
+  },
+  "mode": "graph",
+  "maxChapters": 20,
+  "answer": "markdown",
+  "read": [
+    [
+      38,
+      55,
+      56
+    ]
+  ],
+  "turns": [
+    {
+      "question": "她是谁？",
+      "status": "answered",
+      "answer": null,
+      "reply": {
+        "text": "她是地狱猫（38.55、38.56），核对过了。",
+        "truncated": false,
+        "unverifiedRefs": []
+      },
+      "error": null,
+      "chaptersRead": [
+        38
+      ],
+      "rejections": 0,
+      "usage": {
+        "input": 6100,
+        "output": 200,
+        "cacheRead": 12200,
+        "cacheWrite": 0,
+        "cost": null,
+        "complete": true
+      },
+      "ms": 58,
+      "model": "test/scripted",
+      "startedAt": "2026-12-17T08:52:10.446Z",
+      "logFrom": 1,
+      "at": {
+        "chapter": 38,
+        "paragraph": 57
+      },
+      "recheck": {
+        "unverified": 1,
+        "outcome": "rewritten"
+      }
+    }
+  ],
+  "startedAt": "2026-12-17T08:52:10.446Z",
+  "log": {
+    "file": "20261217085210446-17c175.1-18d2b6.session.jsonl",
+    "sha256": "f72e4acf535b9b138e568fc1e2eaf98f37c04db9d6e9f3e21711dfb416a76790"
+  }
+}

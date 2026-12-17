@@ -1,0 +1,41 @@
+{
+    "scenario": "markdown-recheck",
+    "description": "Markdown 作答：回复里写了没读过的出处 38.56，触发出处复查（日志里有 meta nb-story.reply-check 与第二次用户输入）；模型读了 38.56 后改写成功。",
+    "original": {
+        "conversation": "20261217085210446-17c175",
+        "book": "fox",
+        "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+        "recordFile": "20261217085210446-17c175.json",
+        "logFile": "20261217085210446-17c175.1-18d2b6.session.jsonl"
+    },
+    "at": {
+        "chapter": 38,
+        "paragraph": 57
+    },
+    "mode": "graph",
+    "answer": "markdown",
+    "positionChanges": 0,
+    "turnCount": 1,
+    "turns": [
+        {
+            "question": "她是谁？",
+            "status": "answered",
+            "logFrom": 1,
+            "at": {
+                "chapter": 38,
+                "paragraph": 57
+            }
+        }
+    ],
+    "logLines": 14,
+    "kinds": [
+        "agent_message",
+        "agent_message/assistant",
+        "agent_message/toolResult",
+        "agent_message/user",
+        "meta",
+        "meta/nb-story.reply-check",
+        "session_snapshot",
+        "usage"
+    ]
+}

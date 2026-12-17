@@ -1,0 +1,57 @@
+{
+  "id": "20261217085210901-eefb82",
+  "book": "fox",
+  "generation": "f7dfe372-77c1-4a7a-ae18-462c328de1a6",
+  "at": {
+    "chapter": 38,
+    "paragraph": 57
+  },
+  "mode": "graph",
+  "maxChapters": 3,
+  "answer": "structured",
+  "read": [
+    [
+      38,
+      55,
+      55
+    ]
+  ],
+  "turns": [
+    {
+      "question": "会失败的一问",
+      "status": "failed",
+      "answer": null,
+      "reply": null,
+      "error": {
+        "code": "model_failed",
+        "kind": "network",
+        "message": "上游不可用"
+      },
+      "chaptersRead": [
+        38
+      ],
+      "rejections": 0,
+      "usage": {
+        "input": 1000,
+        "output": 50,
+        "cacheRead": 2000,
+        "cacheWrite": 0,
+        "cost": null,
+        "complete": true
+      },
+      "ms": 80,
+      "model": "test/scripted",
+      "startedAt": "2026-12-17T08:52:10.901Z",
+      "logFrom": 1,
+      "at": {
+        "chapter": 38,
+        "paragraph": 57
+      }
+    }
+  ],
+  "startedAt": "2026-12-17T08:52:10.901Z",
+  "log": {
+    "file": "20261217085210901-eefb82.1-f60b1f.session.jsonl",
+    "sha256": "12a4d4ee02fd47d39188000b200555ae8349377480f2ace10ce2e111b36c9ba0"
+  }
+}
