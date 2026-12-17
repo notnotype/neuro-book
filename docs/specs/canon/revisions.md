@@ -211,7 +211,7 @@ owners:
     - 本能力这样加的改动记进这次修订的 `ops`，受影响的变更按输出 7 判版本冲突；作者授权的 `binds` 只按请求原样算，不含这些改动（输出 21）。还原这次修订时它们一起恢复。
 
 32. **插件记录的写入**（planned）。插件记录见 [`canon.model`](model.md) 输出 47，引用 `{kind: "record", id}`。
-    - 新建用临时 id；`kind` 建了以后不能改。删除是给它加墓碑 `deleted` 的一次修改，可同时写 `mergedInto`；`after` 为空时拒收（`not-deletable`）；恢复是去掉墓碑。还原新建它的修订时它真正删除（输出 20）。
+    - 新建用临时 id；`kind` 建了以后不能改（改了拒收 `record-invalid`）。删除是给它加墓碑 `deleted` 的一次修改，可同时写 `mergedInto`；`after` 为空时拒收（`not-deletable`）；恢复是去掉墓碑。还原新建它的修订时它真正删除（输出 20）。
     - 新写或改过的记录：种类已登记且可用（`record-kind-unknown`）、`version` 等于登记的版本（`record-version-unsupported`）、载荷过登记的 schema 且按规范的 JSON 不超过 64 KiB（`record-invalid`）、载荷里声明为引用的路径合乎 [`canon.components`](components.md) 输出 27（`ref-invalid`）；`mergedInto` 只和墓碑同用，指向存在、同种类、没删除、不是自己的记录（`record-invalid`）。种类不可用或版本对不上的记录，写它一律拒收（同一码）。
 
 33. **一次修订的大小**（planned）。一次修订改的对象（新建、修改、删除，含本能力按输出 26 的局部重键与输出 27、28、30、31 加的）不超过 2000 个；超过时整次拒收（`too-large`，详情写要改几个与上限；不重键就不超过、加上局部重键才超过时是 `order-exhausted`，输出 26），不拆成几次写。日志一行另有 [`canon.project`](project.md) 输出 3 的 4 MiB 上限。

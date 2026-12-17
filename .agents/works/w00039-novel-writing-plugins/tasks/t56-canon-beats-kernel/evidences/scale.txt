@@ -111,3 +111,21 @@ bun scripts/perf/canon-scale.ts --first-told（exit 0）：
     按函数：#publish 594；first-told.run 536；computeImpact 211（其中 KeyIndex.updated 219，整张数组过滤加整排）；timeState 124；events.ensure/resolve 133；mainOrder 约 157；timeGroups 75；validate 60。自身耗时第一名是 key-index.ts:138 的 updated 206（约 15%），compareEntries 100，simultaneousWith 75，compareOrdinals 46，structuredClone 43。
   共用后（b14649c85），中位 142 ms、最大 182，1173 条栈：first-told.ts 335（29%）、changes-memo.ts 325（含其中算出来的主序与时间组）、engine/incremental.ts 297、order/main-order.ts 230（20%）、time/state.ts 191、order/groups.ts 125（11%）、engine/events.ts 126、time/network.ts 109、order/key-index.ts 96（8%，原 23%）、lines/set.ts 86。自身耗时前几名：compareEntries 67、structuredClone 53、simultaneousWith 43、compareOrdinals 43、compareRanks 43。
   结论：讲述主序加时间组共约 25 到 30%，不是单一主因；第一大头是 first-told 的逐拍放置（每拍一次 KeyIndex.updated，现已改归并）与每条线状态重建，其次是 engine/incremental 与 time/state。主序未做按章增量。要把 100 ms 压下来，下一步候选是 first-told 的 Placer 状态（每次发布重建一次全书主序）与 time/state 的网络重建，需要主会话决定。
+
+== 第 5 片收尾 ==
+提交（旧到新）：ea28090b6（回归：视图读取位置按章序与边比）、115df4078（nb-canon 插件记录）、93aa0dac7（应用侧 canon.records 等）、5ccfe3124（变异检查补的依赖用例）。规模脚本两份已加“每章 1 条插件记录、被该章第 2 拍的正文讲述的标注引用”这一形状（在 115df4078 与 93aa0dac7 里）。
+负载：各次运行时 loadavg 约 1.4 到 1.9（nb-canon scale 前 1.38，first-told 结束时 1.47）。
+验证：nb-canon bun test 1138 通过 0 失败（约 315 s，exit 0，是记录用例补依赖用例之前的那次；之后 records.test.ts 单跑 13 通过）；typecheck exit 0。
+
+bun scripts/scale.ts（nb-canon，exit 0）：
+  形状：拍 20100，已记账 15100，没记账 5000，读取位置的讲述 100，核对点 2000，插件记录 1000，全书最长的键 5（引擎只读 records 表，记录的校验与引用走发布路径，由应用脚本量）
+  建引擎 538 ms（第 4 片 524），堆 51 MB（51），随机读中位 0.06 ms（0.09），最新一章补记中位 12 ms（14），改初值中位 357 ms（396），按计划第一次读最慢 682 ms（690），来历中位 17 ms（19）
+  键长：{edge:"end"} 连写 发布中位 23 ms（22）；{edge:"start"} 连写 18 ms（19）；先排结局从头往后写 中位 105 ms（100），重键 186 次、每次最多 2 条。
+
+bun scripts/perf/canon-scale.ts（默认，exit 0）：
+  形状：拍 20060，已记账 15000，没记账 5060，插件记录 1000，决策 20，读取位置的讲述 0
+  打开 1755 ms（第 4 片 1734，预算 2000），按计划第一次读最慢 784 ms（766），随机读中位 0.09 ms，最新一章发布一次记账中位 227 ms、最大 286（226/298，预算 100，仍超；每章多一条记录与一个带记录引用的标注，发布中位没有可见增加），改初值 494 ms（492），堆 389 MB（385），生成 299 s（301）
+
+bun scripts/perf/canon-scale.ts --first-told（exit 0）：
+  形状：拍 20160，已记账 15100，没记账 5060，插件记录 1000，带前因 5996，读取位置的讲述 100，同时的拍 1000，全书最长的键 24；重键 198 次（每次最大 52、中位 15）
+  打开 2003 ms（第 4 片 2115，预算 2000，超 3 ms，噪声量级），按计划第一次读最慢 844 ms（795），最新一章发布一次记账中位 471 ms、最大 565（458/566，预算 100，仍超），改初值 551 ms（559），堆 410 MB（407），生成 602 s（602）
