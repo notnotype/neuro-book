@@ -303,12 +303,14 @@ for (let n = 1; n <= chapters; n += 1) {
 }
 // 世界线：中间那章第 1 条已写变更为切口、第 5 条为触发处的回溯分叉，子线上记后半部分各章。
 let forkLine = "";
+let forkCut = "";
 if (fork) {
     const mid = Math.floor(chapters / 2);
     const inChapter = first.service.changes({chapter: chapterIds[mid - 1]!}, undefined, 40);
     if (typeof inChapter === "string") throw new Error(inChapter);
     const bookedInChapter = inChapter.items.filter((item) => item.change.booked === true);
     const [cut, trigger] = [bookedInChapter[0]!.change.id, bookedInChapter[4]!.change.id];
+    forkCut = cut;
     const forkChange: StoryChangeDraft = {id: "tmp:fork", booked: true, text: "回溯", at: gapKeys(mid - 1, 1, 1)[0]!, told: [], involves: [hot[0]!], patches: [], status: "active", by: author, nature: "fork", fork: {line: "tmp:line", name: "回溯", parent: "main", cut, trigger, type: "rollback", who: hot[0]!}};
     const forkIds = await publish(first.service, {requestId: "scale-fork", by: author, what: "edit", title: "回溯分叉", baseVersion: first.service.status().version, puts: [{ref: {kind: "change", id: "tmp:fork"}, after: forkChange}]});
     forkLine = forkIds["tmp:line"]!;
@@ -504,15 +506,16 @@ const timeItemCount = typeof timePending === "string" ? -1 : timePending.items.f
 // ---------- 世界线：建子线的视图并第一次读，之后在已建的线上随机读（`--fork`） ----------
 let lineBuildMs = 0;
 let lineReads: number[] = [];
-// 每条线算一遍各自的视图（输出 14 要按线分开量时间）：先看子线有几条、各线视图里有多少变更，数字对不上时时间不可比。
+// 每条线算一遍各自的视图（输出 14 要按线分开量时间）：先看子线有几条、各线上有多少拍，数字对不上时时间不可比。
+// 子线的视图 = 主线上先后不晚于切口的拍 + 子线自己的拍（输出 2），按这两部分分别数。
 let lineShape = "";
 if (fork) {
-    const viewTotal = (line: string): number => {
-        const page = service.changes({worldline: line}, undefined, 1);
+    const total = (filter: Parameters<typeof service.changes>[0]): number => {
+        const page = service.changes(filter, undefined, 1);
         if (typeof page === "string") throw new Error(page);
         return page.total;
     };
-    lineShape = `子线 ${String(service.lines().lines.length)} 条；变更数：主线视图 ${String(viewTotal("main"))}，子线视图 ${String(viewTotal(forkLine))}（切口之前的加子线自己的）`;
+    lineShape = `子线 ${String(service.lines().lines.length)} 条；主线上的拍 ${String(total({placedOn: "main"}))}（其中不晚于切口的 ${String(total({placedOn: "main", range: {through: forkCut}}))}，子线继承这部分），子线自己的拍 ${String(total({placedOn: forkLine}))}`;
 }
 if (fork) {
     const lastChapter = chapterIds.at(-1)!;
