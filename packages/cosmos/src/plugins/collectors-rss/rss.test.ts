@@ -168,7 +168,7 @@ describe("cosmos.collectors.rss", () => {
 
         // 退避窗口内的 tick 不再请求对方。
         clock.advance(60_000);
-        await waitUntil(() => app.sqlite().query<{n: number}, []>("SELECT count(*) AS n FROM workflow_runs").get()?.n === 2, {description: "second tick recorded as a workflow run"});
+        await waitUntil(() => app.sqlite().query<{n: number}, []>("SELECT count(*) AS n FROM workflow_runs WHERE state_json LIKE '%cosmos.rss.collect-due%'").get()?.n === 2, {description: "second tick recorded as a workflow run"});
         const sources = await app.api<{sources: RssSourceView[]}>(PLUGIN, "GET", "/sources");
         expect(sources.body.sources[0]).toMatchObject({consecutiveFailures: 1, lastError: "Feed server answered HTTP 429."});
         expect(feeds.requests.length).toBe(requestsAfterFailure);
@@ -182,7 +182,8 @@ describe("cosmos.collectors.rss", () => {
 
         // 定时采集是持久工作流运行，不是游离的定时器回调。
         const keys = app.sqlite().query<{state_json: string}, []>("SELECT state_json FROM workflow_runs").all()
-            .map((row) => (JSON.parse(row.state_json) as {definition: {key: string}}).definition.key);
+            .map((row) => (JSON.parse(row.state_json) as {definition: {key: string}}).definition.key)
+            .filter((key) => key.startsWith("cosmos.rss."));
         expect([...new Set(keys)]).toEqual(["cosmos.rss.collect-due"]);
     });
 

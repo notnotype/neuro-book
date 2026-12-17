@@ -102,13 +102,13 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
     });
 
     const selectGroups = db.query<GroupRow, []>(
-        "SELECT id, name, enabled, config_json, secret_ref, last_run_at, last_error FROM sources WHERE kind = 'qq_group' AND deleted_at IS NULL ORDER BY created_at, id",
+        "SELECT id, name, enabled, config_json, secret_ref, last_run_at, last_error FROM sources WHERE kind = 'qq_group' AND deleted_at IS NULL ORDER BY created_at, rowid",
     );
     const selectGroup = db.query<GroupRow, [string]>(
         "SELECT id, name, enabled, config_json, secret_ref, last_run_at, last_error FROM sources WHERE id = ? AND kind = 'qq_group' AND deleted_at IS NULL",
     );
     const selectRules = db.query<RuleRow, []>(
-        "SELECT id, name, enabled, target_label, target_secret_ref, trigger_mode, min_signal_level, template_mode, cooldown_seconds, last_sent_at FROM delivery_rules WHERE channel = 'qq_onebot11' ORDER BY created_at, id",
+        "SELECT id, name, enabled, target_label, target_secret_ref, trigger_mode, min_signal_level, template_mode, cooldown_seconds, last_sent_at FROM delivery_rules WHERE channel = 'qq_onebot11' ORDER BY created_at, rowid",
     );
     const selectRule = db.query<RuleRow, [string]>(
         "SELECT id, name, enabled, target_label, target_secret_ref, trigger_mode, min_signal_level, template_mode, cooldown_seconds, last_sent_at FROM delivery_rules WHERE id = ? AND channel = 'qq_onebot11'",

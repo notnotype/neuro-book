@@ -96,7 +96,7 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
     const inFlight = new Map<string, Promise<RssCollectResult>>();
 
     const selectSources = db.query<SourceRow, []>(
-        "SELECT id, name, enabled, config_json, secret_ref, schedule_interval_ms, last_run_at, last_error FROM sources WHERE kind = 'rss' AND deleted_at IS NULL ORDER BY created_at, id",
+        "SELECT id, name, enabled, config_json, secret_ref, schedule_interval_ms, last_run_at, last_error FROM sources WHERE kind = 'rss' AND deleted_at IS NULL ORDER BY created_at, rowid",
     );
     const selectSource = db.query<SourceRow, [string]>(
         "SELECT id, name, enabled, config_json, secret_ref, schedule_interval_ms, last_run_at, last_error FROM sources WHERE id = ? AND kind = 'rss' AND deleted_at IS NULL",

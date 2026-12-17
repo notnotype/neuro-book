@@ -99,7 +99,7 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
     let hasCredentials = false;
 
     const selectRules = db.query<RuleRow, []>(
-        "SELECT id, name, enabled, kind, pattern, source_id, severity, cooldown_seconds, notify_json, last_hit_at, snoozed_until FROM watchdog_rules ORDER BY created_at, id",
+        "SELECT id, name, enabled, kind, pattern, source_id, severity, cooldown_seconds, notify_json, last_hit_at, snoozed_until FROM watchdog_rules ORDER BY created_at, rowid",
     );
     const selectRule = db.query<RuleRow, [string]>(
         "SELECT id, name, enabled, kind, pattern, source_id, severity, cooldown_seconds, notify_json, last_hit_at, snoozed_until FROM watchdog_rules WHERE id = ?",
@@ -225,8 +225,8 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
     const listAlerts: CosmosWatchdogService["listAlerts"] = (filter = {}) => {
         const limit = Math.max(1, Math.min(200, filter.limit ?? 50));
         const rows = filter.status === undefined
-            ? db.query<AlertRow, [number]>(`${alertSelect} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(limit)
-            : db.query<AlertRow, [string, number]>(`${alertSelect} WHERE a.status = ? ORDER BY a.created_at DESC, a.id DESC LIMIT ?`).all(filter.status, limit);
+            ? db.query<AlertRow, [number]>(`${alertSelect} ORDER BY a.created_at DESC, a.rowid DESC LIMIT ?`).all(limit)
+            : db.query<AlertRow, [string, number]>(`${alertSelect} WHERE a.status = ? ORDER BY a.created_at DESC, a.rowid DESC LIMIT ?`).all(filter.status, limit);
         return rows.map(toAlertView);
     };
 
