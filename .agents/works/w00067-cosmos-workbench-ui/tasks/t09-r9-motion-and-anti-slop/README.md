@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t09-r9-motion-and-anti-slop
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
