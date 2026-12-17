@@ -93,11 +93,12 @@ export function affectedLines(before: {readonly data: WorldData; readonly order:
     const affected = new Set<string>();
     if (touched.structural || touched.entry) return ids;
 
-    // 只有已记账的记录与核对点影响实际结果；没记账的不套进实际模式。
+    // 只有已记账、生效、有先后的变更与点没落空的核对点影响实际结果：没记账的不套进实际模式，设想不是成员，没有先后的不进折叠
+    // （model.md 输出 40）。核对点的点落空时不比较、从头就有，也不改结果。
     const placed = (side: Side, id: string): string | undefined => {
         const change = side.data.changes.get(id);
-        if (change !== undefined) return change.booked === true && change.status !== "undone" ? changeLine(change) : undefined;
-        return recordLine(side.data, id);
+        if (change !== undefined) return change.booked === true && change.status === "active" && change.at !== undefined ? changeLine(change) : undefined;
+        return side.table.point(id) === null ? undefined : recordLine(side.data, id);
     };
     const records = [...touched.changes, ...touched.checks];
     for (const line of ids) {

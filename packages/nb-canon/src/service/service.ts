@@ -423,7 +423,7 @@ export class WorldService {
         for (const [chapter, segments] of world.options.chapterLines ?? []) {
             for (const segment of segments) {
                 const entry = table.lines.get(segment.line);
-                if (segment.line !== MAIN_LINE && (entry === undefined || (!entry.exists.actual && !entry.exists.planned))) found.push({code: "binder-line-unknown", chapter, from: segment.from, line: segment.line});
+                if (segment.line !== MAIN_LINE && (entry === undefined || !entry.exists)) found.push({code: "binder-line-unknown", chapter, from: segment.from, line: segment.line});
             }
         }
         return found;
@@ -447,7 +447,7 @@ export class WorldService {
         const world = this.#world;
         const read = this.#entryOn(world, id, position, mode, withOrigins);
         if (typeof read === "string" || read.view === null) return read;
-        const line = world.lineAt(position, mode)!;
+        const line = world.lineAt(position)!;
         const named = (other: string): {readonly id: string; readonly name: string} => {
             const view = line.engine.entry(other, position, mode);
             return {id: other, name: (view === null || typeof view === "string" ? undefined : view.name) ?? world.data.entries.get(other)?.init.name ?? ""};
@@ -541,12 +541,12 @@ export class WorldService {
     origins(address: Address, position: ReadPosition, mode: Mode, cursor?: string, limit = 20) {
         const world = this.#world;
         if (position.kind === "chapter" && !world.options.order.has(position.chapter)) return "chapter-not-found" as const;
-        if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
+        if (world.lineAt(position) === undefined) return "line-not-found" as const;
         const stamp = this.#stampOf(world);
         const paging = cursorPaging(stamp, cursor, {method: "origins", address, position, mode}, this.#ports.digest);
         if (paging === "cursor-stale") return paging;
         const entry = world.data.entries.get(address.entry);
-        const page = entry === undefined || !addressDeclared(world, entry, address) ? {steps: [], total: 0, initial: null, reduced: null} : originsPageOn(world, world.positionLine(position, mode), address, position, mode, paging.offset, limit);
+        const page = entry === undefined || !addressDeclared(world, entry, address) ? {steps: [], total: 0, initial: null, reduced: null} : originsPageOn(world, world.positionLine(position), address, position, mode, paging.offset, limit);
         if (typeof page === "string") return page;
         const next = paging.next(limit, page.total);
         return {
@@ -569,8 +569,8 @@ export class WorldService {
     #entryOn(world: World, id: string, position: ReadPosition, mode: Mode, withOrigins = false) {
         const stamp = this.#stampOf(world);
         // 读取位置的线（worldlines 输出 12）：经那条线的读取视图读，来历里带过去的那一步才换成 carried。
-        if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
-        const lineRead = this.#readViewOf(world, world.positionLine(position, mode));
+        if (world.lineAt(position) === undefined) return "line-not-found" as const;
+        const lineRead = this.#readViewOf(world, world.positionLine(position));
         const view = lineRead.entry(id, position, mode);
         if (typeof view === "string" || view === null || !withOrigins) return typeof view === "string" ? view : {...stamp, view};
         const origins: Record<string, unknown> = {};
@@ -653,7 +653,7 @@ export class WorldService {
         const truncated: string[] = [];
         const registry = world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY;
         // 插件诊断按读取位置的线的视图算（DS：与内核的待处理同一条线）；线在上面已查过存在。
-        const view = this.#readViewOf(world, world.positionLine(position, mode));
+        const view = this.#readViewOf(world, world.positionLine(position));
         let tellings: Map<string, Telling> | undefined;
         let holders: Map<string, string> | undefined;
         const findingPosition = (finding: Finding): {position: SortPosition; occurrence?: Occurrence} => {
@@ -731,8 +731,8 @@ export class WorldService {
     time(query: TimeQuery, mode: Mode = "actual", cursor?: string, limit = 50, line?: string): (ReadStamp & {readonly answer: TimeAnswer; readonly cursor?: string}) | "cursor-stale" | "line-not-found" {
         const world = this.#world;
         // 线缺省取当前线（最新一章讲的线）；这条线在这个模式下读不到得 `line-not-found`（project.md 方法表 `time`）。
-        const on = line ?? world.positionLine(defaultPosition(world.options.order), mode);
-        if (world.lineAt({...defaultPosition(world.options.order), line: on}, mode) === undefined) return "line-not-found";
+        const on = line ?? world.positionLine(defaultPosition(world.options.order));
+        if (world.lineAt({...defaultPosition(world.options.order), line: on}) === undefined) return "line-not-found";
         return this.#pagedTime(this.#stampOf(world), answerTime(world.time(mode, on), world.options.time ?? DEFAULT_TIME, world.data, query), cursor, limit, {method: "time", query, mode, line: on});
     }
 
@@ -810,9 +810,9 @@ export class WorldService {
         }
         let view = cached.views.get(line);
         if (view === undefined) {
-            const onLine: CanonReadView["onLine"] = (other, mode = "actual") => {
+            const onLine: CanonReadView["onLine"] = (other) => {
                 const entry = lineTable(world.data, world.options.order).lines.get(other);
-                if (other !== MAIN_LINE && (entry === undefined || !entry.exists[mode])) return {code: "line-not-found"};
+                if (other !== MAIN_LINE && (entry === undefined || !entry.exists)) return {code: "line-not-found"};
                 if (entry?.unbuildable !== null && entry !== undefined) return {code: "line-not-found", reason: entry.unbuildable};
                 return this.#readViewOf(world, other);
             };
@@ -841,9 +841,9 @@ export class WorldService {
 
     /** 打开一张视图：上限要在章序里；阶段 D 之前只有主线。 */
     openView(grant: ViewGrant): {readonly token: string} | "chapter-not-found" | {readonly code: "line-not-found"} {
-        // 线要存在（至少按计划模式）且可建（worldlines 输出 1、18）。
+        // 线要存在且可建（worldlines 输出 1、18）。
         const entry = lineTable(this.#world.data, this.#world.options.order).lines.get(grant.line);
-        if (grant.line !== MAIN_LINE && (entry === undefined || !entry.exists.planned || entry.unbuildable !== null)) return {code: "line-not-found"};
+        if (grant.line !== MAIN_LINE && (entry === undefined || !entry.exists || entry.unbuildable !== null)) return {code: "line-not-found"};
         const bound = this.#world.line(grant.line)?.engine.resolve(grant.until);
         if (bound === undefined || typeof bound === "string") return "chapter-not-found";
         // 令牌不可预测：拿着它的读取在服务里只按令牌认，可猜的连续编号会让别的调用方冒用（远程门面另外只认调用方自己开的）。
@@ -1102,7 +1102,7 @@ export class WorldService {
     tree(parent: string | null, cursor?: string, limit = 50, at?: {readonly position: ReadPosition; readonly mode: Mode}, excludeKinds?: readonly string[]): (ReadStamp & TreePage<TreeItem | TreeItemAt>) | "cursor-stale" | "chapter-not-found" | "line-not-found" {
         const world = this.#world;
         if (at !== undefined && at.position.kind === "chapter" && !world.options.order.has(at.position.chapter)) return "chapter-not-found" as const;
-        const engine = at === undefined ? undefined : world.lineAt(at.position, at.mode)?.engine;
+        const engine = at === undefined ? undefined : world.lineAt(at.position)?.engine;
         if (at !== undefined && engine === undefined) return "line-not-found" as const;
         const excluded = excludeKinds === undefined ? [] : [...new Set(excludeKinds)].sort();
         const excludedSet = new Set(excluded);
@@ -1202,11 +1202,11 @@ export class WorldService {
         const world = this.#world;
         // 套没套上与计划进展按 `worldline` 算，缺省当前线（活页夹最新一章末尾讲的线）。线不存在得 `line-not-found`。
         // 给了 `before` 而没写 `worldline`：按这个位置的线算（输出 31），不然子线上的变更套没套上会按最新一章讲的线判成 null。
-        const worldline = filter.worldline ?? (filter.before === undefined ? world.positionLine(defaultPosition(world.options.order)) : world.positionLine(filter.before.position, filter.before.mode));
+        const worldline = filter.worldline ?? (filter.before === undefined ? world.positionLine(defaultPosition(world.options.order)) : world.positionLine(filter.before.position));
         for (const line of [worldline, filter.inView]) if (line !== undefined && world.line(line) === undefined) return "line-not-found" as const;
         if (filter.before !== undefined) {
             if (filter.before.position.kind === "chapter" && !world.options.order.has(filter.before.position.chapter)) return "chapter-not-found" as const;
-            if (world.lineAt(filter.before.position, filter.before.mode) === undefined) return "line-not-found" as const;
+            if (world.lineAt(filter.before.position) === undefined) return "line-not-found" as const;
         }
         const stamp = this.#stamp();
         const matching = listChanges(world, {...filter, worldline});
@@ -1440,7 +1440,7 @@ export class WorldService {
         const last = world.options.order.ids.at(-1);
         const position: ReadPosition = query.position ?? (last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last, edge: "end"});
         const mode = query.mode ?? "actual";
-        const line = world.lineAt(position, mode);
+        const line = world.lineAt(position);
         if (line === undefined) return "line-not-found" as const;
         let within: Set<string> | null = null;
         if (query.under !== undefined) {
@@ -1515,7 +1515,7 @@ export class WorldService {
         const last = world.options.order.ids.at(-1);
         const position: ReadPosition = query.position ?? (last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last, edge: "end"});
         const mode = query.mode ?? "actual";
-        if (world.lineAt(position, mode) === undefined) return "line-not-found" as const;
+        if (world.lineAt(position) === undefined) return "line-not-found" as const;
         const target = world.data.entries.get(query.entry);
         if (target === undefined || target.deleted === true) return "not-found" as const;
         const fixedField = (address: string, accept: (field: FieldDeclaration) => boolean): {readonly namespace: string; readonly field: FieldDeclaration} | null => {
@@ -1529,7 +1529,7 @@ export class WorldService {
         const detail = query.detail === undefined ? null : fixedField(query.detail, (field) => field.kind === "text");
         if (via === null || (query.detail !== undefined && detail === null)) return "invalid-input" as const;
         // 直接读引擎（同 `findEntries`），不经读取视图：读取视图每条都深冻结一份，逐条目扫时多三到四成（实现审查实测）。
-        const engine = world.lineAt(position, mode)!.engine;
+        const engine = world.lineAt(position)!.engine;
         const found: {readonly entry: Entry; readonly name: string; readonly detail?: string}[] = [];
         for (const entry of world.data.entries.values()) {
             if (entry.deleted === true) continue;

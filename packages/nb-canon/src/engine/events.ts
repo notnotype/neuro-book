@@ -3,7 +3,7 @@
  * 两种引擎只在怎样组织与缓存上不同，这些判据只写一份，差分测试比的才是缓存。
  */
 
-import {changeRank, type Rank} from "../core/position";
+import {changeRank, compareRanks, type Rank} from "../core/position";
 import type {Check, Point, ReadPosition, StoryChange, Telling} from "../core/schema";
 import {isCarry} from "../model/apply";
 import {timeGroups} from "../order/groups";
@@ -61,13 +61,31 @@ const isRank = (position: At): position is Rank => Array.isArray(position);
 export function createResolver(inputs: Pick<EngineInputs, "world" | "order">): {resolve: (position: At) => Rank | PositionFailure; mainOrder: () => MainOrder; classify: (tellingId: string) => TellingClass | undefined} {
     let main: MainOrder | undefined;
     const ensure = (): MainOrder => (main ??= mainOrder(inputs.world.changes, inputs.order, timeGroups(inputs.world.changes)));
+    /**
+     * 子线上读切口之后的章：那一章里没有这条线自己的讲述时，章末与章开头只会落在继承来的最后一拍之后，在带过去的合成事件（排在
+     * 切口之后的“之后”侧）之前，读不到带过去的值。切口讲到的那一章（及更早的）照旧；更晚的章把位置提到合成事件之后，
+     * 子线从这里起带着它们过的值往下走（worldlines 输出 2、6）。
+     */
+    const afterCarry = (rank: Rank, chapter: number | undefined): Rank => {
+        const cuts = inputs.world.carryCut;
+        if (cuts === undefined || chapter === undefined) return rank;
+        let raised = rank;
+        for (const [id, cut] of cuts) {
+            const change = inputs.world.changes.get(id);
+            if (change?.at === undefined || chapter <= ensure().lastChapterThrough(changeRank(cut, change.at))) continue;
+            const carried: Rank = [change.at, cut, 2, ""];
+            if (compareRanks(carried, raised) > 0) raised = carried;
+        }
+        return raised;
+    };
     return {
         mainOrder: ensure,
         classify: (tellingId) => ensure().classify(tellingId),
         resolve(position) {
             if (isRank(position)) return asRead(position);
             const rank = position.kind === "initial" ? ensure().resolve(position) : ensure().resolve(position as ReadPosition);
-            return typeof rank === "string" ? rank : asRead(rank);
+            if (typeof rank === "string") return rank;
+            return asRead(position.kind === "chapter" ? afterCarry(rank, inputs.order.index(position.chapter)) : rank);
         },
     };
 }

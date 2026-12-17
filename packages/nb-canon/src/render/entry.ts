@@ -41,7 +41,7 @@ function context(engine: Engine, world: World, entry: string, position: ReadPosi
 }
 
 export function renderEntryForAuthor(world: World, entry: string, position: ReadPosition, mode: Mode, options: RenderOptions = {}): EntryRender<AuthorBlock> {
-    const engine = world.lineAt(position, mode)?.engine;
+    const engine = world.lineAt(position)?.engine;
     if (engine === undefined) return "line-not-found";
     const view = engine.entry(entry, position, mode);
     if (typeof view === "string" || view === null) return view;
@@ -69,7 +69,7 @@ export type LayoutRender =
  * 版式里的取值照主文字的上下文求值，能读这个条目所有的模块。`isDefault`：没存，或存下的与类型此刻的默认相同，只给界面当提示。
  */
 export function renderLayoutForAuthor(world: World, entry: string, namespace: string, position: ReadPosition, mode: Mode): LayoutRender {
-    const engine = world.lineAt(position, mode)?.engine;
+    const engine = world.lineAt(position)?.engine;
     if (engine === undefined) return "line-not-found";
     const view = engine.entry(entry, position, mode);
     if (typeof view === "string" || view === null) return view;
@@ -148,7 +148,7 @@ export function renderSourceForAuthor(world: World, entry: string, source: strin
 
 /** 主文字与版式的预览共用：把给的源文字当成一块渲染，过不了写入检查（`existing` 是没登记标签的基线）的照出错的块给。 */
 function renderOneSource(world: World, entry: string, source: string, position: ReadPosition, mode: Mode, existing: ReadonlySet<string>): EntryRender<AuthorBlock> {
-    const engine = world.lineAt(position, mode)?.engine;
+    const engine = world.lineAt(position)?.engine;
     if (engine === undefined) return "line-not-found";
     const view = engine.entry(entry, position, mode);
     if (typeof view === "string" || view === null) return view;
@@ -163,13 +163,13 @@ function renderOneSource(world: World, entry: string, source: string, position: 
 }
 
 export function renderEntryForAgent(world: World, entry: string, position: ReadPosition, mode: Mode, options: RenderOptions = {}): EntryRender<AgentBlock> {
-    const engine = world.lineAt(position, mode)?.engine;
+    const engine = world.lineAt(position)?.engine;
     if (engine === undefined) return "line-not-found";
     const view = engine.entry(entry, position, mode);
     if (typeof view === "string" || view === null) return view;
     const shared = context(engine, world, entry, position, mode, options);
     // 位置里写明读的是哪条线：章讲的线换了不加世界版本（宿主改活页夹），交回文字时按这条线读。
-    return {version: world.version, position: {...position, line: world.positionLine(position, mode)}, mode, blocks: blocksOf(view.text, options).map((block) => (options.block === undefined ? renderBlockForAgent(block.id, block.source, shared) : {...renderBlockForAgent(block.id, block.source, shared), source: block.source}))};
+    return {version: world.version, position: {...position, line: world.positionLine(position)}, mode, blocks: blocksOf(view.text, options).map((block) => (options.block === undefined ? renderBlockForAgent(block.id, block.source, shared) : {...renderBlockForAgent(block.id, block.source, shared), source: block.source}))};
 }
 
 /** 纯文字渲染的选项：`entryName` 由调用方决定写给读者的名字（例如简报里用马甲的人写马甲）；返回 null 时写“已删除的条目”。 */
@@ -179,7 +179,7 @@ export interface PlainOptions {
 
 /** 纯文字的渲染（rendering.md 输出 15：给不回写的读者，例如写手的简报）。 */
 export function renderEntryPlain(world: World, entry: string, position: ReadPosition, mode: Mode, options: PlainOptions = {}): PositionFailure | "line-not-found" | {readonly blocks: readonly PlainBlock[]} | null {
-    const engine = world.lineAt(position, mode)?.engine;
+    const engine = world.lineAt(position)?.engine;
     if (engine === undefined) return "line-not-found";
     const view = engine.entry(entry, position, mode);
     if (typeof view === "string" || view === null) return view;

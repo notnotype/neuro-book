@@ -19,6 +19,9 @@ import {PANEL, PERSON, placementKey, planned, written} from "./fixtures/world";
 
 const ROLLBACK: ComponentDeclaration = {id: "test.rollback", label: "回溯", namespace: "rb", version: 1, fields: [{id: "次数", label: "次数", kind: "number", carry: true}, {id: "别的", label: "别的", kind: "number"}]};
 const CHAPTERS = ["ch1", "ch2", "ch3", "ch4"];
+/** 先后键里的 base62 位（fixtures/world.ts 的 keyAt）：从键里读回章内序号，把记录挪到切口的这一侧或那一侧。 */
+const DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+const orderOf = (key: string): number => [...key.slice(2).padEnd(3, "0")].reduce((sum, digit) => sum * 62 + DIGITS.indexOf(digit), 0);
 
 function random(seed: number): () => number {
     let state = seed >>> 0;
@@ -43,7 +46,9 @@ interface Stats {
     forks: number;
     childRecords: number;
     brokenOn: number;
-    plannedForks: number;
+    ideaForks: number;
+    crossings: number;
+    forkToggles: number;
     reasons: Set<string>;
 }
 
@@ -77,16 +82,22 @@ function brokenReference(before: World, after: World): {broken: string[]; broken
         if (old.line().engine.outcome(change.id)?.applied === true && now.line().engine.outcome(change.id)?.applied === false) broken.push(change.id);
     }
     const brokenOn: {line: string; change: string}[] = [];
-    // 只比改前改后都在实际模式下存在的线：只由计划分叉定义的线没有实际结果（worldlines 输出 17）。
+    // 只比改前改后都存在的线：改前不存在的线没有“套上过”的记录可比（worldlines 输出 17）。
     const [oldTable, newTable] = [lineTable(before.data, before.options.order), lineTable(after.data, after.options.order)];
     for (const line of newTable.lines.keys()) {
-        if (oldTable.lines.get(line)?.exists.actual !== true || newTable.lines.get(line)?.exists.actual !== true) continue;
+        if (oldTable.lines.get(line)?.exists !== true || newTable.lines.get(line)?.exists !== true) continue;
         const [was, is] = [old.line(line), now.line(line)];
         if (was === undefined || is === undefined) continue;
         for (const change of is.records.changes.keys()) if (was.engine.outcome(change)?.applied === true && is.engine.outcome(change)?.applied === false) brokenOn.push({line, change});
     }
     return {broken: broken.sort(compareIds), brokenOn: brokenOn.sort((a, b) => compareIds(a.line, b.line) || compareIds(a.change, b.change))};
 }
+
+/**
+ * 一条线视图里的变更，按 id 排：视图里记录的迭代顺序随增量更新还是从头建而不同（挪进视图的记录接在后面），
+ * 生成器按随机数从里面挑，不排序时同一个种子在不同的淘汰参数下会挑到不同的记录。
+ */
+const viewChanges = (view: ReturnType<World["line"]>) => [...(view?.records.changes.values() ?? [])].sort((a, b) => compareIds(a.id, b.id));
 
 function run(seed: number, steps: number, residentLines: number, stats?: Stats): {log: string; trace: string[]} {
     const rng = random(seed);
@@ -139,16 +150,26 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
             // 常常去动某条回溯线的触发处：带过去的值变了，而子线的记录没变（“carry”这种更新原因）。
             const triggers = [...lineTable(world.data, world.options.order).lines.values()].flatMap((entry) => (entry.fork.fork.trigger === undefined ? [] : [entry.fork.fork.trigger]));
             const tweak = triggers.length > 0 && rng() < 0.4 ? world.data.changes.get(pick(triggers)) : undefined;
-            const target = tweak ?? (changes.length === 0 ? undefined : pick(changes));
+            // 父线上的一条记录把先后键挪到某条子线的切口另一侧：它进出子线的视图，子线的结果跟着变（worldlines 输出 3、17）。
+            const cuts = [...lineTable(world.data, world.options.order).lines.values()].flatMap((entry) => {
+                const cutKey = world.data.changes.get(entry.fork.fork.cut)?.at;
+                return cutKey === undefined ? [] : [{line: entry.fork.fork.parent, cutKey}];
+            });
+            const crossing = tweak === undefined && cuts.length > 0 && rng() < 0.25 ? pick(cuts) : undefined;
+            const target = crossing === undefined ? tweak ?? (changes.length === 0 ? undefined : pick(changes)) : pick(changes.filter((change) => (change.line ?? "main") === crossing.line && change.at !== undefined && change.nature !== "fork"));
             if (target !== undefined) {
                 const next = structuredClone(target);
                 const how = tweak === undefined ? rng() : 0;
-                if (tweak !== undefined) next.patches = [{op: "set", at: {entry: xia, path: "rb.次数"}, value: int(0, 5)}];
+                if (crossing !== undefined) {
+                    const head = DIGITS.indexOf(crossing.cutKey[1]!);
+                    if (head > 0) next.at = placementKey({kind: "chapter", chapter: `ch${String(head)}`, key: Math.max(1, orderOf(crossing.cutKey) + pick([-5, -1, 1, 5]))});
+                    if (stats && target.at !== undefined && next.at !== undefined && target.at <= crossing.cutKey !== next.at <= crossing.cutKey) stats.crossings += 1;
+                } else if (tweak !== undefined) next.patches = [{op: "set", at: {entry: xia, path: "rb.次数"}, value: int(0, 5)}];
                 else if (how < 0.4) next.patches = patchOf(xia);
                 else if (how < 0.75) {
                     next.at = placementKey({kind: "chapter", chapter: pick(CHAPTERS), key: anyKey()});
                 } else next.status = next.status === "undone" ? "active" : "undone";
-                label = `edit ${target.id} ${how < 0.4 ? "patches" : how < 0.75 ? "move" : "status"}${tweak === undefined ? "" : " trigger"}`;
+                label = crossing === undefined ? `edit ${target.id} ${how < 0.4 ? "patches" : how < 0.75 ? "move" : "status"}${tweak === undefined ? "" : " trigger"}` : `edit ${target.id} move across cut`;
                 result = world.publish(request([{ref: {kind: "change", id: target.id}, after: next}], world), "t");
             }
         } else if (roll < 0.66) {
@@ -156,7 +177,7 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
             const parent = pick(lines);
             const view = world.line(parent);
             if (view !== undefined) {
-                const candidates = [...view.records.changes.values()].filter((change) => change.booked === true && change.certainty === undefined && change.status === "active" && change.nature !== "fork" && change.at !== undefined);
+                const candidates = viewChanges(view).filter((change) => change.booked === true && change.certainty === undefined && change.status === "active" && change.nature !== "fork" && change.at !== undefined);
                 if (candidates.length > 0) {
                     const cut = pick(candidates);
                     const later = candidates.filter((change) => change.at! > cut.at!);
@@ -195,7 +216,7 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
         } else if (roll < 0.91) {
             // 核对点：落在随机一条线上某条变更之后（那条线视图里没有变更时落在初值），值常常对不上（进待处理），也可能是对得上的读数。
             const line = pick(lines);
-            const onLine = [...(world.line(line)?.records.changes.values() ?? [])].filter((change) => change.at !== undefined);
+            const onLine = viewChanges(world.line(line)).filter((change) => change.at !== undefined);
             const anchor = onLine.length === 0 ? undefined : pick(onLine);
             const linePart = line === "main" ? {} : {line};
             label = `check ${line} ${anchor === undefined ? "initial" : `after ${anchor.id}`}`;
@@ -219,23 +240,32 @@ function run(seed: number, steps: number, residentLines: number, stats?: Stats):
                 const target = pick(forks);
                 const next = structuredClone(target);
                 const parentView = world.line(next.fork!.parent);
-                const options_ = [...(parentView?.records.changes.values() ?? [])].filter((change) => change.booked === true && change.certainty === undefined && change.nature !== "fork" && change.at !== undefined);
+                const options_ = viewChanges(parentView).filter((change) => change.booked === true && change.certainty === undefined && change.nature !== "fork" && change.at !== undefined);
                 if (rng() < 0.6 && options_.length > 0) next.fork!.cut = pick(options_).id;
                 else next.fork!.carry = rng() < 0.5 ? [] : [{at: {entry: xia, path: "panel.存款"}}] as never;
                 label = `edit fork ${target.id}`;
                 result = world.publish(request([{ref: {kind: "change", id: target.id}, after: next}], world), "t");
             }
-        } else if (roll < 0.98) {
-            // 没记账的分叉：它定义的线只在按计划模式下存在（线在实际模式下读不到，这是差分里“只比实际模式下存在的线”的那一类）。
+        } else if (roll < 0.97) {
+            // 想法分叉：它不定义线（worldlines 输出 3）；之后常被改成已定的、再改回想法，线随之出现与消失。
             const view = world.line("main");
-            const cuts = [...(view?.records.changes.values() ?? [])].filter((change) => change.booked === true && change.certainty === undefined && change.nature !== "fork" && change.at !== undefined && change.status === "active");
+            const cuts = viewChanges(view).filter((change) => change.booked === true && change.certainty === undefined && change.nature !== "fork" && change.at !== undefined && change.status === "active");
             if (cuts.length > 0) {
-                label = "plan fork";
-                result = world.publish(request([{ref: {kind: "change", id: "tmp:q"}, after: planned("tmp:q", {kind: "chapter", chapter: CHAPTERS.at(-1)!, key: forkKey()}, [], {nature: "fork", fork: {line: "tmp:pl", name: `计划${String(step)}`, parent: "main", cut: pick(cuts).id, type: "if"} as Fork})}], world), "t");
-                if (result.ok) {
-                    lines.push(result.ids["tmp:pl"]!);
-                    if (stats) stats.plannedForks += 1;
-                }
+                label = "idea fork";
+                result = world.publish(request([{ref: {kind: "change", id: "tmp:q"}, after: planned("tmp:q", {kind: "chapter", chapter: CHAPTERS.at(-1)!, key: forkKey()}, [], {certainty: "idea", nature: "fork", fork: {line: "tmp:pl", name: `想法${String(step)}`, parent: "main", cut: pick(cuts).id, type: "if"} as Fork})}], world), "t");
+                if (result.ok && stats) stats.ideaForks += 1;
+            }
+        } else if (roll < 0.98) {
+            // 已有的分叉在已定与想法之间切换：线随之出现与消失，线上的记录成“线不存在”或回来。
+            const forks = changes.filter((change) => change.fork !== undefined);
+            if (forks.length > 0) {
+                const target = pick(forks);
+                const next = structuredClone(target);
+                if (next.certainty === "idea") delete next.certainty;
+                else next.certainty = "idea";
+                label = `fork ${target.id} ${next.certainty === "idea" ? "to idea" : "to settled"}`;
+                result = world.publish(request([{ref: {kind: "change", id: target.id}, after: next}], world), "t");
+                if (result.ok && stats) stats.forkToggles += 1;
             }
         } else {
             // 只读：读一条线，让它建起来（或被淘汰）。
@@ -266,7 +296,7 @@ const BUSY_MACHINE_TIMEOUT = 30_000;
 describe("线层的差分：写入以后与从头重放一致，受影响的线不漏", () => {
     const seeds = Array.from({length: Number(process.env.CANON_LINE_SEEDS ?? 16)}, (_, index) => index + 1);
     const steps = Number(process.env.CANON_LINE_STEPS ?? 60);
-    const stats: Stats = {steps: 0, accepted: 0, forks: 0, childRecords: 0, brokenOn: 0, plannedForks: 0, reasons: new Set()};
+    const stats: Stats = {steps: 0, accepted: 0, forks: 0, childRecords: 0, brokenOn: 0, ideaForks: 0, crossings: 0, forkToggles: 0, reasons: new Set()};
     test.each(seeds)(`种子 %d，${String(steps)} 步，常驻 3 条`, (seed) => {
         run(seed, steps, 3, stats);
     }, BUSY_MACHINE_TIMEOUT);
@@ -278,7 +308,9 @@ describe("线层的差分：写入以后与从头重放一致，受影响的线�
         expect(stats.forks).toBeGreaterThanOrEqual(seeds.length);
         expect(stats.childRecords).toBeGreaterThanOrEqual(seeds.length);
         expect(stats.brokenOn).toBeGreaterThan(0);
-        expect(stats.plannedForks).toBeGreaterThan(0);
+        expect(stats.ideaForks).toBeGreaterThan(0);
+        expect(stats.crossings).toBeGreaterThan(0);
+        expect(stats.forkToggles).toBeGreaterThan(0);
         expect([...stats.reasons].sort()).toEqual(["built", "carry", "entries", "records", "structural"]);
     });
 });

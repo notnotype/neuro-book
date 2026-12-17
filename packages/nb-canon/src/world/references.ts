@@ -399,7 +399,7 @@ export function referenceProblem(reference: Reference, exists: {readonly entry: 
         if (reference.recordKinds !== undefined && !reference.recordKinds.includes(record.kind)) return "record-kind-mismatch";
         return null;
     }
-    // 线至少在按计划模式下存在（components.md 输出 18）；已写的记录落在计划线上另由线的规则报 line-planned。
+    // 线要存在（components.md 输出 18）。
     return exists.line(id) ? null : "line-not-found";
 }
 

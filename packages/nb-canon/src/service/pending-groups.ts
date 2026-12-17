@@ -31,8 +31,8 @@ export type CanonHint =
     /** 插件记录的种类没有登记、或版本与登记的不同；记录只读（model.md 输出 47）。 */
     | {readonly code: "record-kind-unknown" | "record-version-unsupported"; readonly record: string; readonly kind: string}
     | {readonly code: "diagnostic-duplicate-key"; readonly diagnostic: string; readonly key: string}
-    /** 活页夹的一段讲计划线（输出 12）、或讲已结束的线而这一章晚于它的 `endAt` 所在章（输出 16）。 */
-    | {readonly code: "binder-line-planned" | "binder-line-ended"; readonly chapter: string; readonly from: number; readonly line: string}
+    /** 活页夹的一段讲已结束的线，而这一章晚于它的 `endAt` 所在章（输出 16）。 */
+    | {readonly code: "binder-line-ended"; readonly chapter: string; readonly from: number; readonly line: string}
     /** 正文讲述所在的段讲的线看不到这条记录（输出 13）。 */
     | {readonly code: "telling-line-mismatch"; readonly telling: string; readonly owner: ObjectRef; readonly line: string};
 
@@ -128,9 +128,9 @@ export function sortGroup(items: Sortable[]): GroupItem[] {
 }
 
 /** 待处理组里内核各种项的先后；插件的发现排在最后（输出 16）。 */
-export const PENDING_GROUP_ORDER = {"check-mismatch": 0, "cannot-apply": 1, held: 2, "point-lost": 3, "line-out-of-bounds": 4, "line-missing": 4, "line-planned": 4, "time-conflict": 5, "time-invalid": 5, "time-placement-mismatch": 5, "fork-time-mismatch": 5, finding: 6} as const;
+export const PENDING_GROUP_ORDER = {"check-mismatch": 0, "cannot-apply": 1, held: 2, "point-lost": 3, "line-out-of-bounds": 4, "line-missing": 4, "time-conflict": 5, "time-invalid": 5, "time-placement-mismatch": 5, "fork-time-mismatch": 5, finding: 6} as const;
 /** 提示组里的先后：讲述失联、原句重复、标注与 Component 的版本与类型不在、插件的诊断。 */
-export const HINT_GROUP_ORDER = {"telling-lost": 0, "duplicate-quote": 1, mark: 2, "binder-line-planned": 3, "binder-line-ended": 3, "telling-line-mismatch": 4, finding: 5} as const;
+export const HINT_GROUP_ORDER = {"telling-lost": 0, "duplicate-quote": 1, mark: 2, "binder-line-ended": 3, "telling-line-mismatch": 4, finding: 5} as const;
 
 /** 内核自己的待处理项的排序位置与排序 id（输出 16：核对点取比较时点，按根因合并的取最早那条的安放）。 */
 export function sortableCanonItem(world: World, item: PendingItem | TimePendingItem | LinePendingItem): Sortable {
@@ -152,7 +152,7 @@ export function sortableCanonItem(world: World, item: PendingItem | TimePendingI
         // 涉及几件事的取其中最早的安放（输出 16）；排序 id 是项的键。
         position = earliest(timeItemChanges(item).map((id) => changePosition(world, id)));
         sortId = timeItemKey(item);
-    } else if (item.kind === "line-out-of-bounds" || item.kind === "line-planned") {
+    } else if (item.kind === "line-out-of-bounds") {
         // 世界线的几种排在记录的安放上；“线不存在”的没有排序位置（model.md 输出 16）。
         position = item.ref.kind === "change" ? changePosition(world, item.ref.id) : checkPosition(world, item.ref.id);
         sortId = item.ref.id;
@@ -179,7 +179,7 @@ export function canonHints(world: World, locator: TellingLocator): Sortable[] {
     const lineOfParagraph = (chapter: string, paragraph: number): string => {
         const segments = chapterLines?.get(chapter);
         const told = segments?.filter((segment) => segment.from <= paragraph).at(-1)?.line ?? segments?.[0]?.line ?? MAIN_LINE;
-        return effectiveLine(lineTableOf, told, "actual");
+        return effectiveLine(lineTableOf, told);
     };
     const visitTellings = (owner: ObjectRef, tellings: readonly Telling[]) => {
         for (const telling of tellings) {
@@ -200,15 +200,14 @@ export function canonHints(world: World, locator: TellingLocator): Sortable[] {
     for (const check of world.data.checks.values()) visitTellings({kind: "check", id: check.id}, [check.told]);
     for (const entry of world.data.entries.values()) for (const tellings of Object.values(entry.retold ?? {})) visitTellings({kind: "entry", id: entry.id}, tellings);
 
-    // 活页夹讲到的线：计划线只按祖先线算（输出 12）、已结束的线后面还有章讲它（输出 16）。
+    // 活页夹讲到的线：已结束的线后面还有章讲它（输出 16）。
     for (const [chapter, segments] of chapterLines ?? []) {
         const index = order.index(chapter);
         if (index === undefined) continue;
         for (const segment of segments) {
             const entry = lineTableOf.lines.get(segment.line);
-            if (entry === undefined) continue;
+            if (entry === undefined || !entry.exists) continue;
             const position: SortPosition = {layer: 1, chapter: index, paragraph: segment.from, offset: 0};
-            if (!entry.exists.actual && entry.exists.planned) found.push({position, kindOrder: HINT_GROUP_ORDER["binder-line-planned"], sortId: `${chapter}:${String(segment.from)}`, item: {kind: "hint", hint: {code: "binder-line-planned", chapter, from: segment.from, line: segment.line}}});
             const {end, endAt} = entry.fork.fork;
             // 结束点所在的章：它的讲述所在章里最靠前的那一章。
             const endTold = endAt === undefined ? [] : world.data.changes.get(endAt)?.told ?? (world.data.checks.has(endAt) ? [world.data.checks.get(endAt)!.told] : []);

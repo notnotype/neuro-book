@@ -83,8 +83,8 @@ describe("canon.worldlines 输出 1、2、3：线表与线视图的成员", () =
         expect([own.line, own.at]).toEqual([line, keyOf("ch3", 1)]);
         expect(result.world.data.changes.get(result.ids["tmp:f"]!)!.fork!.line).toBe(line);
         const table = lineTable(result.world.data, result.world.options.order);
-        expect(table.exists(line, "actual")).toBe(true);
-        expect(table.lines.get(line)).toMatchObject({parent: "main", planned: false, unbuildable: null});
+        expect(table.exists(line)).toBe(true);
+        expect(table.lines.get(line)).toMatchObject({parent: "main", exists: true, unbuildable: null});
     });
 
     test("继承按先后键：不晚于切口的进子线，切口之后的（含分叉之后才写的）不进；子线自己的记录进；主线看不到子线上的记录", () => {
@@ -112,16 +112,28 @@ describe("canon.worldlines 输出 1、2、3：线表与线视图的成员", () =
         expect(lineTable(second.world.data, second.world.options.order).visible(second.ids["tmp:l"]!, c2)).toBe(true);
     });
 
-    test("没记账的分叉定义的线只在按计划模式下存在；分叉撤销以后线在两种模式下都不存在", () => {
+    test("线由定了的分叉定义，记不记账都一样；想法分叉不定义线，改成定了线才出现；分叉撤销以后线不存在（输出 1、3）", () => {
         const {world, c2} = base();
+        // 没记账的定了的分叉：线存在，读得到。
         const unbooked = forked(world, c2, {plan: true});
         const line = unbooked.ids["tmp:l"]!;
-        const table = lineTable(unbooked.world.data, unbooked.world.options.order);
-        expect([table.exists(line, "actual"), table.exists(line, "planned")]).toEqual([false, true]);
-        const fork = unbooked.world.data.changes.get(unbooked.ids["tmp:f"]!)!;
-        const undone = ok(unbooked.world.publish(request([{ref: {kind: "change", id: fork.id}, after: {...structuredClone(fork), status: "undone"}}], unbooked.world.version), "t"));
+        expect(lineTable(unbooked.world.data, unbooked.world.options.order).exists(line)).toBe(true);
+        expect(unbooked.world.line(line)).toBeDefined();
+        // 想法分叉不定义线；线 id 照常发，但线表里没有它，安放在上面的记录是 line-missing。
+        const idea = ok(world.publish(request([{ref: {kind: "change", id: "tmp:q"}, after: planned("tmp:q", at("ch2", 41), [], {certainty: "idea", nature: "fork", fork: {line: "tmp:l", name: "想法", parent: "main", cut: c2, type: "if"} as Fork})}], world.version), "t"));
+        const ideaLine = idea.ids["tmp:l"]!;
+        const ideaTable = lineTable(idea.world.data, idea.world.options.order);
+        expect([ideaTable.exists(ideaLine), ideaTable.lines.has(ideaLine), idea.world.line(ideaLine) === undefined]).toEqual([false, false, true]);
+        // 定下来：线出现，同一个线 id。
+        const fork = structuredClone(idea.world.data.changes.get(idea.ids["tmp:q"]!)!);
+        delete fork.certainty;
+        const settled = ok(idea.world.publish(request([{ref: {kind: "change", id: fork.id}, after: fork}], idea.world.version), "t"));
+        expect(lineTable(settled.world.data, settled.world.options.order).exists(ideaLine)).toBe(true);
+        // 撤销分叉：线不存在。
+        const forkChange = unbooked.world.data.changes.get(unbooked.ids["tmp:f"]!)!;
+        const undone = ok(unbooked.world.publish(request([{ref: {kind: "change", id: forkChange.id}, after: {...structuredClone(forkChange), status: "undone"}}], unbooked.world.version), "t"));
         const gone = lineTable(undone.world.data, undone.world.options.order);
-        expect([gone.exists(line, "actual"), gone.exists(line, "planned")]).toEqual([false, false]);
+        expect(gone.exists(line)).toBe(false);
     });
 
     test("章序调整与删章不动先后键：切口所在的章不在章序里，线照样可建，子线仍看得到切口之前的与自己的记录（输出 18）", () => {
@@ -277,7 +289,7 @@ describe("canon.worldlines 输出 2、6、验收 1：线视图与带过去的值
 });
 
 describe("canon.worldlines 输出 1、6、project 方法表 lines：按线的读取视图", () => {
-    test("快照里的视图 onLine 读到子线；来历里带过去的那一步是 carried；没记账的分叉定义的线在实际模式下 line-not-found；lines 给出线树", async () => {
+    test("快照里的视图 onLine 读到子线；来历里带过去的那一步是 carried；没记账的定了的分叉定义的线照样读得到、想法分叉没有线；lines 给出线树", async () => {
         const root = await createTestTmpRoot("nb-canon-worldlines", "view");
         const service = await openTestService(root, {texts: new Map(CHAPTERS.map((chapter) => [chapter, ""])), chapters: CHAPTERS, registry: options().registry});
         try {
@@ -293,15 +305,15 @@ describe("canon.worldlines 输出 1、6、project 方法表 lines：按线的读
             ]);
             const forks = await publish([
                 {ref: {kind: "change", id: "tmp:f"}, after: written("tmp:f", at("ch2", 35), [], {nature: "fork", fork: {line: "tmp:r1", name: "回溯", parent: "main", cut: story["tmp:c1"]!, trigger: story["tmp:c3"]!, type: "rollback", who: xia} as Fork})},
-                {ref: {kind: "change", id: "tmp:if"}, after: planned("tmp:if", at("ch2", 40), [], {nature: "fork", fork: {line: "tmp:if1", name: "如果", parent: "main", cut: story["tmp:c1"]!, type: "if"} as Fork})},
-                // 子线自己有一条记录：回溯到的那一刻晚于切口，章末尾要排在它之后才读得到带过去的值。
-                {ref: {kind: "change", id: "tmp:own"}, after: written("tmp:own", at("ch3", 1, "tmp:r1"))},
+                {ref: {kind: "change", id: "tmp:ub"}, after: planned("tmp:ub", at("ch2", 40), [], {nature: "fork", fork: {line: "tmp:ub1", name: "没记账", parent: "main", cut: story["tmp:c1"]!, type: "if"} as Fork})},
+                {ref: {kind: "change", id: "tmp:idea"}, after: planned("tmp:idea", at("ch2", 41), [], {certainty: "idea", nature: "fork", fork: {line: "tmp:if1", name: "想法", parent: "main", cut: story["tmp:c1"]!, type: "if"} as Fork})},
             ]);
-            const [r1, if1] = [forks["tmp:r1"]!, forks["tmp:if1"]!];
+            const [r1, ub1, if1] = [forks["tmp:r1"]!, forks["tmp:ub1"]!, forks["tmp:if1"]!];
             const view = service.snapshot().view;
-            expect(view.lines().map((line) => [line.id, line.exists.actual, line.exists.planned])).toEqual([[r1, true, true], [if1, false, true]]);
+            // 线由定了的分叉定义，记不记账都有；想法分叉没有线（worldlines 输出 3）。
+            expect(view.lines().map((line) => [line.id, line.exists])).toEqual([[r1, true], [ub1, true]]);
             expect(view.onLine(if1)).toEqual({code: "line-not-found"});
-            expect("code" in view.onLine(if1, "planned")).toBe(false);
+            expect("code" in view.onLine(ub1)).toBe(false);
             const child = view.onLine(r1);
             if ("code" in child) throw new Error(child.code);
             expect(child.line).toBe(r1);
@@ -832,17 +844,23 @@ describe("canon.worldlines 输出 12、13、16、验收 6：活页夹章讲的�
         }
     });
 
-    test("讲的线不存在：这一段按主线算并给诊断 binder-line-unknown；讲没记账的分叉定义的线：实际模式按最近的实际祖先线算并提示 binder-line-planned；章晚于结束的线的 endAt：binder-line-ended", async () => {
+    test("讲的线不存在或是想法分叉的：这一段按主线算并给诊断 binder-line-unknown；讲没记账的定了的分叉定义的线：照常按那条线算；章晚于结束的线的 endAt：binder-line-ended", async () => {
         const {root, service, xia, r1, if1} = await setup();
         try {
             const diagnostics = () => service.status().diagnostics.flatMap((item) => ((item as {code?: string}).code === "binder-line-unknown" ? [item] : []));
             await service.setChapters(CHAPTERS, new Map([["ch3", [{from: 1, line: "l404"}]]]));
             expect(diagnostics()).toEqual([{code: "binder-line-unknown", chapter: "ch3", from: 1, line: "l404"}]);
             expect(deposit(service, xia, end3)).toBe(15000);
+            // 想法分叉不定义线（worldlines 输出 3）：讲它与讲不存在的线一样。
+            const published = await service.publish(request([{ref: {kind: "change", id: "tmp:idea"}, after: planned("tmp:idea", at("ch2", 41), [], {certainty: "idea", nature: "fork", fork: {line: "tmp:ideal", name: "想法", parent: "main", cut: "c1", type: "if"} as Fork})}], service.status().version));
+            if (!published.ok) throw new Error(JSON.stringify(published.failure));
+            const ideaLine = published.ids["tmp:ideal"]!;
+            await service.setChapters(CHAPTERS, new Map([["ch3", [{from: 1, line: ideaLine}]]]));
+            expect(diagnostics()).toEqual([{code: "binder-line-unknown", chapter: "ch3", from: 1, line: ideaLine}]);
+            // 没记账的定了的分叉：线存在，读到的是它自己从切口分出来的值（切口 c1 之后主线花的五千不在里面）。
             await service.setChapters(CHAPTERS, new Map([["ch3", [{from: 1, line: if1}]]]));
             expect(diagnostics()).toEqual([]);
-            expect(hintCodes(service)).toContain("binder-line-planned");
-            expect(deposit(service, xia, end3)).toBe(15000);
+            expect(deposit(service, xia, end3)).toBe(20000);
             // 分支在 ch3 的 own 之后结束（return），第 4 章还讲它。
             await service.setChapters(CHAPTERS, new Map([["ch4", [{from: 1, line: r1}]]]));
             expect(hintCodes(service, {kind: "chapter", chapter: "ch4", edge: "end"} as typeof end3)).toContain("binder-line-ended");
@@ -866,7 +884,7 @@ describe("canon.worldlines 输出 10、验收 3：预览的波及面", () => {
             return {...value, fork: {...value.fork!, cut: c2}};
         })()}], created.world.version);
         const preview = created.world.preview(move, "t");
-        expect(preview.ok && preview.blast).toEqual({outOfBounds: [{line, ref: {kind: "change", id: mid}}], chapters: []});
+        expect(preview.ok && preview.blast).toEqual({outOfBounds: [{line, ref: {kind: "change", id: mid}}], sharedPast: [{line, change: c2, now: "in"}], unreachable: [], untold: [], chapters: []});
         // 预览不发布：世界没变。
         expect(created.world.data.changes.get(fork)!.fork!.cut).toBe(c1);
         // 只加一条普通记录：没有波及面。
@@ -953,7 +971,7 @@ describe("canon.worldlines 实现审查 I4 之后：子线上的写入校验与�
         expect(renderEntryForAgent(created.world, xia, end("ch3", "l404"), "actual")).toBe("line-not-found");
     });
 
-    test("带令牌的 presence、tellings 只给令牌那条线视图里的；服务的 presence 可指定线；读没记账的分叉定义的线的实际模式得 line-not-found；视图读过的线不因缓存而逃过淘汰", async () => {
+    test("带令牌的 presence、tellings 只给令牌那条线视图里的；服务的 presence 可指定线；读想法分叉的线得 line-not-found、读没记账的定了的分叉的线读得到；视图读过的线不因缓存而逃过淘汰", async () => {
         const root = await createTestTmpRoot("nb-canon-worldlines", "i4");
         const texts = new Map(CHAPTERS.map((chapter) => [chapter, chapter === "ch2" ? "星瑕在码头看见了沉船。" : ""]));
         const service = await openTestService(root, {texts, chapters: CHAPTERS, registry: options().registry});
@@ -970,7 +988,8 @@ describe("canon.worldlines 实现审查 I4 之后：子线上的写入校验与�
             ]);
             const forks = await publish([
                 ...[1, 2, 3, 4, 5].map((i) => ({ref: {kind: "change", id: `tmp:f${String(i)}`} as const, after: written(`tmp:f${String(i)}`, at("ch2", 40 + i), [], {nature: "fork", fork: {line: `tmp:r${String(i)}`, name: `分支${String(i)}`, parent: "main", cut: story["tmp:c1"]!, type: "branch"} as Fork})})),
-                {ref: {kind: "change", id: "tmp:if"}, after: planned("tmp:if", at("ch2", 50), [], {nature: "fork", fork: {line: "tmp:if1", name: "如果", parent: "main", cut: story["tmp:c1"]!, type: "if"} as Fork})},
+                {ref: {kind: "change", id: "tmp:if"}, after: planned("tmp:if", at("ch2", 50), [], {certainty: "idea", nature: "fork", fork: {line: "tmp:if1", name: "如果", parent: "main", cut: story["tmp:c1"]!, type: "if"} as Fork})},
+                {ref: {kind: "change", id: "tmp:ub"}, after: planned("tmp:ub", at("ch2", 51), [], {nature: "fork", fork: {line: "tmp:ub1", name: "没记账", parent: "main", cut: story["tmp:c1"]!, type: "if"} as Fork})},
             ]);
             const r1 = forks["tmp:r1"]!;
             // 令牌在 r1 上：c3 在主线切口之后，不在 r1 的视图里。
@@ -987,11 +1006,11 @@ describe("canon.worldlines 实现审查 I4 之后：子线上的写入校验与�
             expect(typeof onMain !== "string" && onMain.items.map((item) => item.change.id)).toEqual([story["tmp:c3"]!]);
             expect(typeof onChild !== "string" && onChild.items.length).toBe(0);
             expect(service.presence(xia, {line: "l404"})).toBe("line-not-found");
-            // 没记账的分叉定义的线在实际模式下读不到（输出 1）。
-            const unbookedLine = {kind: "chapter" as const, chapter: "ch3", edge: "end" as const, line: forks["tmp:if1"]!};
-            expect(service.entry(xia, unbookedLine, "actual")).toBe("line-not-found");
-            expect(service.pending({position: unbookedLine})).toBe("line-not-found");
-            expect(typeof service.entry(xia, unbookedLine, "planned")).toBe("object");
+            // 想法分叉不定义线（输出 3），读它得 line-not-found；没记账的定了的分叉定义的线两种模式下都读得到（输出 1）。
+            const ideaLine = {kind: "chapter" as const, chapter: "ch3", edge: "end" as const, line: forks["tmp:if1"]!};
+            expect([service.entry(xia, ideaLine, "actual"), service.entry(xia, ideaLine, "planned"), service.pending({position: ideaLine})]).toEqual(["line-not-found", "line-not-found", "line-not-found"]);
+            const unbookedLine = {kind: "chapter" as const, chapter: "ch3", edge: "end" as const, line: forks["tmp:ub1"]!};
+            expect([typeof service.entry(xia, unbookedLine, "actual"), typeof service.entry(xia, unbookedLine, "planned")]).toEqual(["object", "object"]);
             // 一份快照视图读过五条线：被淘汰的线再经缓存着的视图读，也重新进已建的线里，名额仍是三条加常驻的。
             const view = service.snapshot().view;
             const lines = [1, 2, 3, 4, 5].map((i) => forks[`tmp:r${String(i)}`]!);
@@ -1268,7 +1287,7 @@ describe("canon.worldlines 输出 18（补）：不可建的各种原因与服�
         return {world: opened.world, a: opened.ids["tmp:a"]!, b: opened.ids["tmp:b"]!, c: opened.ids["tmp:c"]!};
     }
     const fork = (world: World, id: string, line: string, spec: Partial<Fork> & {cut: string}, placed: Placed) => ok(world.publish(request([{ref: {kind: "change", id: `tmp:${id}`}, after: written(`tmp:${id}`, placed, [], {nature: "fork", fork: {line: `tmp:${line}`, name: line, parent: "main", type: "branch", ...spec} as Fork})}], world.version), "t"));
-    const reasons = (world: World, chapters: readonly string[] = CHAPTERS) => [...lineTable(world.data, new ChapterOrder(chapters)).lines.values()].map((entry) => [entry.id, entry.unbuildable, entry.exists.actual]);
+    const reasons = (world: World, chapters: readonly string[] = CHAPTERS) => [...lineTable(world.data, new ChapterOrder(chapters)).lines.values()].map((entry) => [entry.id, entry.unbuildable, entry.exists]);
     const keyOfChange = (world: World, id: string) => world.data.changes.get(id)!.at;
 
     test("章序调整与删章不让线不可建：先后键不变，调换章序、去掉切口与触发处所在的章，线都照样可建", () => {
@@ -1309,7 +1328,7 @@ describe("canon.worldlines 输出 18（补）：不可建的各种原因与服�
         expect(reasons(relogged(fourth.world, [{id: b, key: keyOf("ch3", 20)}]))).toEqual([[m1, null, true], [m2, "trigger-not-visible", true]]);
     });
 
-    test("日志里父线链成环：环上的线与后代线不可建，原因 cycle，两种模式下都不存在", () => {
+    test("日志里父线链成环：环上的线与后代线不可建，原因 cycle，线不存在", () => {
         const {world, b} = spread();
         const first = fork(world, "f1", "l1", {cut: b}, at("ch4", 1));
         const l1 = first.ids["tmp:l1"]!;
@@ -1322,7 +1341,7 @@ describe("canon.worldlines 输出 18（补）：不可建的各种原因与服�
             {...second.world.revisions.at(-1)!, id: "r99", version: second.world.version + 1, requestId: "legacy", ops: [{ref: {kind: "change", id: f1}, kind: "modify", fields: [{path: "fork.parent", before: "main", after: l2}]}]},
         ], second.world.options);
         expect(reasons(looped)).toEqual([[l1, "cycle", false], [l2, "cycle", false]]);
-        expect(lineTable(looped.data, looped.options.order).exists(l1, "planned")).toBe(false);
+        expect(lineTable(looped.data, looped.options.order).exists(l1)).toBe(false);
     });
 
     test("服务层：调章序不影响线；线可建时 lines 给出 unbuildable 为空，安放在上面的记录不成 line-missing", async () => {

@@ -60,7 +60,7 @@ import {LineSet, type LineView} from "../lines/set";
 import {affectedLines, touchedOf} from "../lines/affected";
 import {revisionLines} from "./revision-lines";
 import {blastRadius, type Blast} from "./blast";
-import {changeLine, effectiveLine, lineTable, MAIN_LINE, recordLine, type LineTable} from "../lines/table";
+import {changeLine, effectiveLine, lineTable, MAIN_LINE, recordLine, unreachableCause, type LineTable} from "../lines/table";
 import {defaultCarry, forkProblems, keptAsWritten} from "./forks";
 import {lineRuleProblems} from "./line-rules";
 import {linePending, type LinePendingItem} from "../lines/pending";
@@ -206,7 +206,7 @@ export class World {
         // 当前线 = 活页夹最新一章的最后一段讲的线（实际模式下的有效线）：它与祖先线常驻，不占名额（worldlines 输出 9）。
         const last = options.order.ids.at(-1);
         const told = last === undefined ? undefined : options.chapterLines?.get(last)?.at(-1)?.line;
-        lines.setCurrent(told === undefined ? MAIN_LINE : effectiveLine(lineTable(data, options.order), told, "actual"));
+        lines.setCurrent(told === undefined ? MAIN_LINE : effectiveLine(lineTable(data, options.order), told));
     }
 
     /** 空世界。 */
@@ -250,23 +250,22 @@ export class World {
     }
 
     /** 读取位置的线的线视图（worldlines 输出 12；活页夹章讲的线随后接上，现在不写线就是主线）；线不存在或不可建时为 undefined。 */
-    lineAt(position: ReadPosition, mode: Mode = "actual"): LineView | undefined {
-        const line = this.positionLine(position, mode);
-        // 位置显式写了计划线、读的又是实际模式时，计划线在这个模式下不存在（worldlines 输出 1）；活页夹给的线已经按模式换成了祖先线。
-        if (!lineTable(this.data, this.options.order).exists(line, mode)) return undefined;
+    lineAt(position: ReadPosition): LineView | undefined {
+        const line = this.positionLine(position);
+        if (!lineTable(this.data, this.options.order).exists(line)) return undefined;
         return this.lines.get(line);
     }
 
     /**
      * 读取位置的线（worldlines 输出 12）：写了线用写的；不写取那一章讲的线（开头取第一段讲的，末尾取最后一段讲的；初值取主线）。
-     * 讲的线两种模式下都不存在时这一段按主线算；只在按计划模式下存在（计划线）时，实际模式里按它最近的实际祖先线算。
+     * 讲的线不存在时这一段按主线算（诊断 `binder-line-unknown`）。
      */
-    positionLine(position: ReadPosition, mode: Mode = "actual"): string {
+    positionLine(position: ReadPosition): string {
         if (position.line !== undefined) return position.line;
         if (position.kind !== "chapter") return MAIN_LINE;
         const segments = this.options.chapterLines?.get(position.chapter);
         const told = segments === undefined || segments.length === 0 ? MAIN_LINE : (position.edge === "start" ? segments[0]! : segments.at(-1)!).line;
-        return effectiveLine(lineTable(this.data, this.options.order), told, mode);
+        return effectiveLine(lineTable(this.data, this.options.order), told);
     }
 
     get version(): number {
@@ -318,7 +317,7 @@ export class World {
 
     /** 待处理，套不上的按根因合并（model.md 输出 16、22）。 */
     pending(position: ReadPosition, mode: Mode = "actual"): readonly (PendingItem | TimePendingItem | LinePendingItem)[] | PositionFailure | "line-not-found" {
-        const view = this.lineAt(position, mode);
+        const view = this.lineAt(position);
         if (view === undefined) return "line-not-found";
         const {records, engine} = view;
         const items = engine.pending(position, mode);
@@ -343,13 +342,13 @@ export class World {
         }
         const canon = grouped.map((item) => (item.kind === "cannot-apply" ? {...item, changes: [...item.changes].sort(compareIds)} : item));
         // 时间的几种（canon.time 输出 2、3、5）：整条线算一次，随读取位置截取（输出 14）。
-        return [...canon, ...linePending(this.data, this.options.order, view.line).map((item) => (item.kind === "line-planned" ? {...item, root: this.#lineRoot(item.line)} : item)), ...truncateTime(this.time(mode, view.line).items, (id) => {
+        return [...canon, ...linePending(this.data, this.options.order, view.line).map((item) => (item.kind === "line-missing" ? {...item, root: this.#lineRoot(item.line)} : item)), ...truncateTime(this.time(mode, view.line).items, (id) => {
             const change = records.changes.get(id);
             return change === undefined ? null : eventRank(records, change);
         }, limit)];
     }
 
-    /** 最近一次动了定义这条线的分叉的修订（计划线上留下已写记录的根因，worldlines 输出 1）；没有时为 undefined。 */
+    /** 最近一次动了定义这条线的分叉的修订（线不存在的待处理的根因，worldlines 输出 1）；没有时为 undefined。 */
     #lineRoot(line: string): string | undefined {
         const forks = new Set([...this.data.changes.values()].filter((change) => change.fork?.line === line).map((change) => change.id));
         for (let index = this.revisions.length - 1; index >= 0; index -= 1) {
@@ -1314,8 +1313,8 @@ function referenceProblems(data: WorldData, order: ChapterOrder, refs: ReturnTyp
         decision: (id: string) => data.decisions.has(id),
         check: (id: string) => data.checks.has(id),
         record: (id: string) => data.records.get(id),
-        // 至少在按计划模式下存在，且建得出来：不可建的线上不收记录（worldlines 状态表）。
-        line: (id: string) => lines.exists(id, "planned") && (id === MAIN_LINE || lines.lines.get(id)?.unbuildable === null),
+        // 线要存在、且建得出来：不可建的线上不收记录（worldlines 状态表）。
+        line: (id: string) => lines.exists(id) && (id === MAIN_LINE || lines.lines.get(id)?.unbuildable === null),
     };
     const problems: Problem[] = [];
     for (const {ref, reference} of refs) {
@@ -2005,7 +2004,7 @@ function causalProblems(world: World, data: WorldData, changedIds: readonly stri
                     table ??= lineTable(data, world.options.order);
                     const line = changeLine(change);
                     const causeLine = changeLine(target);
-                    if (causeLine !== line && table.exists(line, "planned") && !table.visible(line, targetId) && !table.ancestors(line).includes(causeLine)) {
+                    if (unreachableCause(table, line, causeLine, targetId)) {
                         problems.push({code: "invalid-causal", ref, path, reason: "line-unreachable", message: `causedBy target "${targetId}" is on a descendant or side line of this change's line`});
                     }
                 }
@@ -2256,12 +2255,12 @@ function computeImpact(before: World, data: WorldData, lines: LineSet, where: Re
         if (before.line().engine.outcome(change.id)?.applied === true && mainEngine.outcome(change.id)?.applied === false) broken.push(change.id);
     }
     const brokenOn: {line: string; change: string}[] = [];
-    // 只由计划分叉定义的线（实际模式下不存在）没有实际结果可比，也不为它当场建。
+    // 改前或改后不存在的线（定义它的分叉刚写下或刚去掉）没有两边可比，也不为它当场建。
     const [oldTable, newTable] = [lineTable(before.data, before.options.order), lineTable(data, options.order)];
     // 已建的线先算：先去建没建的线会按名额把还没轮到的已建线淘汰，下一轮又从头建一遍（它们刚刚才增量更新过）。
     const order = [...affected].sort((a, b) => Number(lines.isBuilt(b)) - Number(lines.isBuilt(a)) || compareIds(a, b));
     for (const id of order) {
-        if (oldTable.lines.get(id)?.exists.actual !== true || newTable.lines.get(id)?.exists.actual !== true) continue;
+        if (oldTable.lines.get(id)?.exists !== true || newTable.lines.get(id)?.exists !== true) continue;
         const [was, now] = [before.line(id), lines.ensure(id)];
         if (was === undefined || now === undefined) continue;
         for (const change of now.records.changes.keys()) {

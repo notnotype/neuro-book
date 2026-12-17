@@ -1,7 +1,8 @@
 /**
  * 还原补偿守住的规则（docs/specs/canon/revisions.md 输出 11）：补偿不做写入时的其余校验，但补偿后的世界要满足几条跨对象的规则——
- * 因果不成环、前因够得着、因早于果、先后键不重、设想不记账、决策各组的确定度与状态相合。只查这次补偿改到的对象与直接相连的
- * （边的另一端、同一决策）；以它为切口或触发处的分叉由第 6 片接进来。
+ * 因果不成环、前因够得着、因早于果、先后键不重、设想不记账、决策各组的确定度与状态相合，已有的分叉照旧可建、子线上的记录不越界
+ * （worldlines 输出 3、14）。因果与决策只查这次补偿改到的对象与直接相连的（边的另一端、同一决策）；世界线按线表前后比，
+ * 只报这次新造成的。
  *
  * 不满足时整次拒收，每条问题带 `blockedBy`：被还原的修订之后、改过另一端对象的修订，从新到旧，说明是后来的哪次写入挡着。
  * 不用 `index.touched`：它每个对象只记最后一次改动的版本，拿不到一串，而且最后一次可能正是被还原的那次。所以只在失败时
@@ -11,7 +12,8 @@
 import type {ChapterOrder} from "../core/position";
 import type {Decision, ObjectRef, Revision, StoryChange} from "../core/schema";
 import type {WorldData} from "../engine/types";
-import {lineTable, MAIN_LINE} from "../lines/table";
+import {linePending} from "../lines/pending";
+import {lineTable, MAIN_LINE, unreachableCause} from "../lines/table";
 import {timeGroups} from "../order/groups";
 import {dropShadowedCertainty, groupProblems, groupSlots, otherGroupOfSameDecision} from "./certainty";
 import type {Problem} from "./world";
@@ -58,11 +60,36 @@ export function guardCompensation(input: GuardInput): Problem[] {
     const live = changedChanges.filter((id) => changes.has(id));
     const problems: Problem[] = [];
     if (live.length > 0) problems.push(...input.rules.causal(data, live), ...input.rules.order(data, live), ...edgeProblems(input, data, live));
+    problems.push(...lineProblems(input.before, data, input.order));
     problems.push(...groupProblems({before: input.before.decisions, decisions, changes, written: writtenDecisions.filter((id) => decisions.has(id)), touched: live}));
     const found = dropShadowedCertainty(problems);
     if (found.length === 0) return found;
     const written = new Set(input.puts.map((put) => `${put.ref.kind}:${put.ref.id}`));
     return found.map((problem) => ({...problem, blockedBy: blockersOf(input, data, problem, written)}));
+}
+
+/**
+ * 补偿之后，改前可建的线不可建了（定义它的分叉的切口或触发处被补偿挪走、去掉），或改前不越界的子线记录越界了（切口被挪、子线记录
+ * 被放回切口之前）。改前就这样的不算这次造成的。世界里没有线时不用算。
+ */
+function lineProblems(before: WorldData, after: WorldData, order: ChapterOrder): Problem[] {
+    const [old, now] = [lineTable(before, order), lineTable(after, order)];
+    if (old.lines.size === 0 && now.lines.size === 0) return [];
+    const problems: Problem[] = [];
+    for (const [line, entry] of now.lines) {
+        const was = old.lines.get(line);
+        if (was === undefined || was.unbuildable !== null || entry.unbuildable === null) continue;
+        problems.push({code: "invalid-fork", ref: {kind: "change", id: entry.fork.id}, path: "fork", message: `this compensation makes world line "${line}" unbuildable (${entry.unbuildable})`, detail: {forks: [entry.fork.id]}});
+    }
+    for (const line of now.lines.keys()) {
+        const bad = new Set(linePending(before, order, line).filter((item) => item.kind === "line-out-of-bounds").map((item) => item.ref.id));
+        for (const item of linePending(after, order, line)) {
+            if (item.kind !== "line-out-of-bounds" || bad.has(item.ref.id)) continue;
+            const entry = now.lines.get(line)!;
+            problems.push({code: "line-out-of-bounds", ref: item.ref, path: item.ref.kind === "change" ? "at" : "place", message: `a record on world line "${line}" must be placed after its cut ${entry.fork.fork.cut}`, detail: {forks: [entry.fork.id]}});
+        }
+    }
+    return problems;
 }
 
 /** 这次补偿改到的变更相连的因果边里，因不早于果、或前因够不着的；补偿前就这样的边不算这次造成的。 */
@@ -110,7 +137,7 @@ function judge(input: GuardInput, data: WorldData) {
             if (!data.changes.has(edge.cause) || !data.changes.has(edge.effect)) return false;
             const effectLine = line(edge.effect);
             const causeLine = line(edge.cause);
-            return causeLine !== effectLine && table.exists(effectLine, "planned") && !table.visible(effectLine, edge.cause) && !table.ancestors(effectLine).includes(causeLine);
+            return unreachableCause(table, effectLine, causeLine, edge.cause);
         },
     };
 }
@@ -126,13 +153,19 @@ function blockersOf(input: GuardInput, data: WorldData, problem: Problem, writte
     const add = (ref: ObjectRef): void => {
         if (!written.has(`${ref.kind}:${ref.id}`) && !others.some((other) => other.kind === ref.kind && other.id === ref.id)) others.push(ref);
     };
-    const detail = problem.detail as {inversions?: readonly Edge[]; decision?: string; holders?: readonly string[]} | undefined;
+    const detail = problem.detail as {inversions?: readonly Edge[]; decision?: string; holders?: readonly string[]; forks?: readonly string[]} | undefined;
     for (const edge of detail?.inversions ?? []) {
         add({kind: "change", id: edge.cause});
         add({kind: "change", id: edge.effect});
     }
     if (detail?.decision !== undefined) add({kind: "decision", id: detail.decision});
     for (const holder of detail?.holders ?? []) add({kind: "change", id: holder});
+    // 世界线的问题：另一端是定义这条线的分叉与它的切口、触发处。
+    for (const id of detail?.forks ?? []) {
+        add({kind: "change", id});
+        const fork = data.changes.get(id)?.fork;
+        if (fork !== undefined) for (const end of [fork.cut, fork.trigger]) if (end !== undefined) add({kind: "change", id: end});
+    }
     if (problem.ref?.kind === "change") {
         const change = data.changes.get(problem.ref.id);
         for (const cause of change?.causedBy ?? []) add({kind: "change", id: cause.change});
@@ -168,6 +201,10 @@ function ownFields(code: string): readonly string[] {
         case "order-taken":
         case "invalid-at":
             return ["at"];
+        case "line-out-of-bounds":
+            return ["at", "line"];
+        case "invalid-fork":
+            return ["at", "line", "certainty", "fork"];
         case "invalid-certainty":
         case "candidate-certainty":
             return ["certainty", "booked"];

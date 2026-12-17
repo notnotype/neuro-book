@@ -131,14 +131,13 @@ export interface CanonReadView {
     /** 世界线的树（project 方法表的 `lines`）。 */
     lines(): readonly LineSummary[];
     /**
-     * 同一份世界与读取输入上另一条线的视图（同一条线同一个对象）；线在这个模式下不存在或不可建时给 `line-not-found`，不可建的带原因。
-     * 不写模式按实际模式判（计划线只在按计划模式下存在）。
+     * 同一份世界与读取输入上另一条线的视图（同一条线同一个对象）；线不存在或不可建时给 `line-not-found`，不可建的带原因。
      */
-    onLine(line: string, mode?: Mode): CanonReadView | {readonly code: "line-not-found"; readonly reason?: string};
+    onLine(line: string): CanonReadView | {readonly code: "line-not-found"; readonly reason?: string};
     /** 读取位置的线：位置写了线用写的，不写取那一章讲的线（活页夹，worldlines 输出 12）。 */
-    positionLine(position: ReadPosition, mode?: Mode): string;
-    /** 活页夹写的线实际读到的线（worldlines 输出 12、13）：这个模式下不存在的计划线按最近的祖先线，两种模式下都不存在的按主线。 */
-    readingLine(line: string, mode: Mode): string;
+    positionLine(position: ReadPosition): string;
+    /** 活页夹写的线实际读到的线（worldlines 输出 12、13）：不存在的线按主线。 */
+    readingLine(line: string): string;
     /** 章序。 */
     readonly chapters: readonly string[];
     entry(id: string, position: ReadPosition, mode: Mode): EntryView | null | PositionFailure;
@@ -204,7 +203,7 @@ export interface LineSummary {
     readonly who?: string;
     readonly cut: string;
     readonly trigger?: string;
-    readonly exists: {readonly actual: boolean; readonly planned: boolean};
+    readonly exists: boolean;
     /** 不可建的原因（canon/worldlines.md 输出 18）；可建时为 null。 */
     readonly unbuildable: string | null;
 }
@@ -232,8 +231,8 @@ export function createReadView(world: World, locator: TellingLocator, stamp: Rea
         line,
         lines: () => deepFreeze(lineSummaries(world)),
         onLine,
-        positionLine: (position, mode = "actual") => world.positionLine(position, mode),
-        readingLine: (other, mode) => effectiveLine(lineTable(world.data, order), other, mode),
+        positionLine: (position) => world.positionLine(position),
+        readingLine: (other) => effectiveLine(lineTable(world.data, order), other),
         chapters: deepFreeze([...order.ids]),
         // 引擎算出的结果可能与引擎的快照共用对象：交出去之前深冻结（core/freeze.ts）。存下来的对象在世界表里已经冻过。
         entry: (id, position, mode) => deepFreeze(lineView().engine.entry(id, position, mode)),
@@ -320,9 +319,9 @@ export function createWorldReadView(world: World, texts: ReadonlyMap<string, str
         }
         return view;
     };
-    const onLine: CanonReadView["onLine"] = (other, mode = "actual") => {
+    const onLine: CanonReadView["onLine"] = (other) => {
         const entry = lineTable(world.data, order).lines.get(other);
-        if (other !== MAIN_LINE && (entry === undefined || !entry.exists[mode])) return {code: "line-not-found"};
+        if (other !== MAIN_LINE && (entry === undefined || !entry.exists)) return {code: "line-not-found"};
         if (entry?.unbuildable !== null && entry !== undefined) return {code: "line-not-found", reason: entry.unbuildable};
         return viewOn(other);
     };
@@ -508,7 +507,7 @@ function changesOfEntry(world: World, entry: string): readonly StoryChange[] {
 
 /** `before` 筛选（见 `ChangeFilter.before`）：返回“这条变更的先后在这个位置之前、在这条线视图里”的判断。 */
 function beforeFilter(world: World, before: NonNullable<ChangeFilter["before"]>): (change: StoryChange) => boolean {
-    const view = world.lineAt(before.position, before.mode);
+    const view = world.lineAt(before.position);
     const at = view?.engine.resolve(before.position);
     if (view === undefined || at === undefined || typeof at === "string") return () => false;
     const visible = view.records.changes;

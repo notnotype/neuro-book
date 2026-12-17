@@ -1,7 +1,8 @@
 /**
  * 分叉的校验与缺省带什么（docs/specs/canon/worldlines.md 输出 7、14、18）。
  *
- * 校验只查这次新写或改过的分叉，另查这次改动有没有让已有的线变得不可建（挪动、取消排章、换线让切口或触发处不合规定）。带过去的
+ * 校验只查这次新写或改过的定了的分叉（设想的分叉不定义线，不查），另查这次改动有没有让已有的线变得不可建（挪动、去掉先后、换线、
+ * 改成设想让切口或触发处不合规定）。带过去的
  * 地址在切口处存不存在，要父线的引擎回答：调用方传 `slotAfter`，父线没有引擎可问时返回 undefined，这一项不查。
  */
 
@@ -65,10 +66,17 @@ export function forkProblems(input: ForkCheckInput): Problem[] {
         if (earlier.lines.get(line) === undefined) continue;
         problems.push({code: "invalid-fork", ref: {kind: "change", id: entry.fork.id}, path: "fork", message: `this write makes world line "${line}" unbuildable (${entry.unbuildable})`});
     }
-    // 结束点改成未排章（输出 14）。
     for (const entry of table.lines.values()) {
-        const endAt = entry.fork.fork.endAt;
-        if (endAt !== undefined && input.changed.includes(endAt) && table.point(endAt) === null) problems.push({code: "invalid-fork", ref: {kind: "change", id: endAt}, path: "at", message: `the end of world line "${entry.id}" must stay scheduled`});
+        const {endAt, cut, trigger} = entry.fork.fork;
+        // 结束点去掉先后（输出 14）。
+        if (endAt !== undefined && input.changed.includes(endAt) && table.point(endAt) === null) problems.push({code: "invalid-fork", ref: {kind: "change", id: endAt}, path: "at", message: `the end of world line "${entry.id}" must stay ordered`});
+        // 切口、触发处改成设想（输出 14）：线表只看有没有先后与看不看得到，设想的变更仍满足，所以单独查；分叉自己这次也改了的，
+        // 已按新写的规则查过。
+        if (input.changed.includes(entry.fork.id)) continue;
+        for (const [path, id] of [["fork.cut", cut], ["fork.trigger", trigger]] as const) {
+            if (id === undefined || !input.changed.includes(id) || after.changes.get(id)?.certainty !== "idea" || before.changes.get(id)?.certainty === "idea") continue;
+            problems.push({code: "invalid-fork", ref: {kind: "change", id: entry.fork.id}, path, message: `this write turns the ${path === "fork.cut" ? "cut" : "trigger"} of world line "${entry.id}" into an idea`});
+        }
     }
     return problems;
 }
@@ -77,13 +85,14 @@ function forkRecordProblems(change: StoryChange & {fork: Fork}, input: ForkCheck
     const {fork} = change;
     const {after} = input;
     // 父线要存在，分叉安放在父线上。
-    if (fork.parent !== MAIN_LINE && !table.exists(fork.parent, "planned")) fail("fork.parent", `parent line "${fork.parent}" does not exist`);
+    if (fork.parent !== MAIN_LINE && !table.exists(fork.parent)) fail("fork.parent", `parent line "${fork.parent}" does not exist`);
     if (changeLine(change) !== fork.parent) fail("line", "a fork is placed on its parent line");
-    // 线 id：这次新发的；或者原来就是这条分叉的；或者兑现一条用同一个线 id、同一个父线的计划分叉（输出 14）。
+    // 线 id：这次新发的，或者原来就是这条分叉的（输出 14）。
     const previous = input.before.changes.get(change.id)?.fork;
     if (fork.line === MAIN_LINE) fail("fork.line", "the main line is not defined by a fork");
     else if (!input.issuedLines.has(fork.line) && previous?.line !== fork.line) {
-        // 线已经由一条定了的分叉定义时不再用同一个线 id：第二条的切口与带过去的地址没有任何效果，等于静默忽略（输出 14）。
+        // 线已经由一条定了的分叉定义时不再用同一个线 id：第二条的切口与带过去的地址没有任何效果，等于静默忽略（输出 14）。设想的分叉
+        // 不定义线，所以改成定了之前不占线 id。
         if (earlier.lines.has(fork.line)) fail("fork.line", `world line "${fork.line}" is taken`, "line-taken");
         else fail("fork.line", "a new world line needs a tmp: id");
     }
