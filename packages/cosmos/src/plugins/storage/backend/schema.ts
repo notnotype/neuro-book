@@ -1,10 +1,10 @@
 /**
- * Cosmos 业务库幂等 Schema 迁移：10 张核心业务表 + 1 张 `items_fts` FTS5 虚表。
+ * Cosmos 业务库幂等 Schema 迁移：10 张核心业务表（v1）+ Phase 3 的 3 张表（v2）+ 1 张 `items_fts` FTS5 虚表。
  */
 
 import type {Database} from "bun:sqlite";
 
-export const COSMOS_SCHEMA_VERSION = 1;
+export const COSMOS_SCHEMA_VERSION = 2;
 
 export const COSMOS_BUSINESS_TABLES = [
     "sources",
@@ -17,6 +17,10 @@ export const COSMOS_BUSINESS_TABLES = [
     "delivery_rules",
     "delivery_logs",
     "ingest_runs",
+    // v2：Phase 3 垂直闭环新增
+    "watchdog_rules",
+    "watchdog_alerts",
+    "feed_feedback",
 ] as const;
 
 export const COSMOS_FTS_TABLE = "items_fts";
@@ -216,9 +220,59 @@ const MIGRATION_V1_STATEMENTS: readonly string[] = [
     `CREATE INDEX IF NOT EXISTS idx_ingest_runs_source ON ingest_runs(source_id, started_at DESC)`,
 ];
 
+/**
+ * v2（Phase 3）：Watchdog 规则与告警、个性化信息流的“多看 / 少看”反馈。
+ * 告警只存脱敏摘录（`matched_excerpt`）与条目引用；原群号、成员账号从不进这些表。
+ */
+const MIGRATION_V2_STATEMENTS: readonly string[] = [
+    `CREATE TABLE IF NOT EXISTS watchdog_rules (
+        id               TEXT PRIMARY KEY,
+        name             TEXT NOT NULL,
+        enabled          INTEGER NOT NULL DEFAULT 1,
+        kind             TEXT NOT NULL CHECK (kind IN ('keyword', 'regex', 'mention', 'semantic')),
+        pattern          TEXT NOT NULL DEFAULT '',
+        source_id        TEXT REFERENCES sources(id) ON DELETE CASCADE,
+        severity         TEXT NOT NULL DEFAULT 'watch' CHECK (severity IN ('normal', 'watch', 'alert')),
+        cooldown_seconds INTEGER NOT NULL DEFAULT 300,
+        notify_json      TEXT NOT NULL DEFAULT '{}',
+        last_hit_at      INTEGER,
+        snoozed_until    INTEGER,
+        created_at       INTEGER NOT NULL,
+        updated_at       INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS watchdog_alerts (
+        id              TEXT PRIMARY KEY,
+        rule_id         TEXT NOT NULL REFERENCES watchdog_rules(id) ON DELETE CASCADE,
+        item_id         TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        source_id       TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        severity        TEXT NOT NULL CHECK (severity IN ('normal', 'watch', 'alert')),
+        status          TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'read', 'resolved')),
+        reason          TEXT NOT NULL,
+        matched_excerpt TEXT NOT NULL,
+        notified_json   TEXT NOT NULL DEFAULT '{}',
+        created_at      INTEGER NOT NULL,
+        updated_at      INTEGER NOT NULL,
+        UNIQUE (rule_id, item_id)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_watchdog_alerts_status ON watchdog_alerts(status, created_at DESC)`,
+    `CREATE TABLE IF NOT EXISTS feed_feedback (
+        id          TEXT PRIMARY KEY,
+        item_id     TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+        source_id   TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        signal      TEXT NOT NULL CHECK (signal IN ('more', 'less')),
+        terms_json  TEXT NOT NULL DEFAULT '[]',
+        created_at  INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_feed_feedback_source ON feed_feedback(source_id, created_at DESC)`,
+];
+
 export function applyCosmosMigrations(db: Database, nowMs: number = Date.now()): void {
     db.transaction(() => {
         for (const sql of MIGRATION_V1_STATEMENTS) {
+            db.exec(sql);
+        }
+        db.query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(1, nowMs);
+        for (const sql of MIGRATION_V2_STATEMENTS) {
             db.exec(sql);
         }
         db.query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(

@@ -140,6 +140,7 @@
         "@notnotype/nb-runtime": "workspace:*",
         "@notnotype/nb-workflow": "workspace:*",
         "@oh-my-pi/pi-natives": "18.14.0",
+        "fast-xml-parser": "^5.11.2",
         "hono": "^4.12.30",
         "parse5": "^7.3.0",
         "typebox": "^1.3.6",

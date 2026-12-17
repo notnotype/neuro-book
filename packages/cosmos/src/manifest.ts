@@ -5,6 +5,8 @@
 import type {PluginDescriptor} from "@notnotype/nb-runtime/plugins";
 
 import {descriptor as agent} from "./plugins/agent/plugin";
+import {descriptor as rss} from "./plugins/collectors-rss/plugin";
+import {descriptor as qq} from "./plugins/channels-qq/plugin";
 import {descriptor as diagnostics} from "./plugins/diagnostics/plugin";
 import {descriptor as http} from "./plugins/http/plugin";
 import {descriptor as models} from "./plugins/models/plugin";
@@ -29,5 +31,7 @@ export const productPlugins: ReadonlyArray<PluginDescriptor> = [
     workflows,
     agent,
     safeHtml,
+    rss,
+    qq,
     workbenchShell,
 ];

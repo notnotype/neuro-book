@@ -57,7 +57,7 @@ describe("cosmos.storage", () => {
         const second = openCosmosDatabase({dbPath});
         try {
             const versionRow = second.db.query<{version: number}, []>("SELECT MAX(version) AS version FROM schema_migrations").get();
-            expect(versionRow?.version).toBe(1);
+            expect(versionRow?.version).toBe(2);
         } finally {
             second.close();
         }

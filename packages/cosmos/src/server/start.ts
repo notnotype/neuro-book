@@ -9,6 +9,7 @@ import {startHostServer} from "@notnotype/nb-host/server";
 import type {DrainClock, ExitCode, ProcessEvents} from "@notnotype/nb-host/server";
 import type {Application, StopResult} from "@notnotype/nb-runtime/application";
 import {systemClock} from "@notnotype/nb-runtime/lifecycle";
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
 import type {PluginDefinition, PluginDescriptor} from "@notnotype/nb-runtime/plugins";
 
 import {productPlugins} from "cosmos/manifest";
@@ -32,6 +33,8 @@ export interface StartCosmosServerOptions {
     readonly signals?: ReadonlyArray<NodeJS.Signals>;
     readonly stopInput?: NodeJS.ReadableStream | null;
     readonly clock?: DrainClock;
+    /** 产品时钟（定时采集、冷却窗口等读它）；缺省为系统时钟，测试注入手动时钟推进时间。 */
+    readonly runtimeClock?: RuntimeClock;
     readonly onListening?: (url: string) => void;
     readonly onRpcListening?: (url: string) => void;
     readonly writeFatal?: (line: string) => void;
@@ -93,7 +96,7 @@ export function startCosmosServer(options: StartCosmosServerOptions): RunningCos
         capabilities: () => [
             {id: "host.state-root", key: stateRootKey, create: () => stateRoot},
             {id: "host.startup-env", key: startupEnvKey, create: () => ({env: envSnapshot})},
-            {id: "host.clock", key: clockKey, create: () => systemClock},
+            {id: "host.clock", key: clockKey, create: () => options.runtimeClock ?? systemClock},
         ],
         requiredPlugins: (plugins) => plugins.map((plugin) => plugin.id),
         readyInfo: () => ({}),
