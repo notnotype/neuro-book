@@ -694,6 +694,11 @@ export interface ChangeItem {
     readonly change: StoryChange;
     readonly outcome: ChangeOutcome | null;
     readonly placedOn: string;
+    /**
+     * 一拍的章：这条变更在 `worldline` 那条线的讲述主序（含并入的读取位置讲述）上第一次讲到的那一章的 id（model.md 输出 43）；主序上没讲过
+     * （没讲述、只有补叙或预叙、章不在章序里）、不在这条线视图里时没有这一项。受限视图里讲到的章晚于上限时也不带，不泄露上限之后的章。
+     */
+    readonly chapter?: string;
     /** 写了：至少一条来源是正文的讲述在当前正文里能定位（model.md 输出 46）；不存，不决定模式的成员。 */
     readonly written: boolean;
     /** 落选的备选：所属决策与组（输出 48）。 */
@@ -704,10 +709,12 @@ export interface ChangeItem {
 
 /**
  * `changes` 每条带的“这次套没套上”与安放的线：套没套上按 `worldline` 那条线算，不在它视图里的为 null（worldlines 输出 2、project.md 方法表）；
- * 另带写没写、落选与前因的分类（确定度与已记账在 `change` 上）。`discarded: false` 时不带落选：受限视图读不到决策，不能泄露决策 id。
+ * 另带写没写、落选与前因的分类（确定度与已记账在 `change` 上）。`chapterVisible` 给了时一拍的章只在它认可时才带（受限视图）；`discarded: false` 时不带落选：受限视图读不到决策，不能泄露决策 id。
  */
-export function changeItem(world: World, change: StoryChange, worldline: string, locator: TellingLocator, options: {readonly discarded?: boolean} = {}): ChangeItem {
+export function changeItem(world: World, change: StoryChange, worldline: string, locator: TellingLocator, options: {readonly discarded?: boolean; readonly chapterVisible?: (chapter: string) => boolean} = {}): ChangeItem {
     const view = lineTable(world.data, world.options.order).visible(worldline, change.id) ? world.line(worldline) : undefined;
+    const told = view?.engine.mainOrder().chapterOf(change.id);
+    const chapter = told !== undefined && (options.chapterVisible === undefined || options.chapterVisible(told)) ? told : undefined;
     const written = isWritten(change, locator);
     const discarded = options.discarded === false ? undefined : discardedBy(world.data.decisions, change.id);
     const causes = classifyCauses(world, change);
@@ -715,6 +722,7 @@ export function changeItem(world: World, change: StoryChange, worldline: string,
         change,
         outcome: view?.engine.outcome(change.id) ?? null,
         placedOn: changeLine(change),
+        ...(chapter === undefined ? {} : {chapter}),
         written,
         ...(discarded === undefined ? {} : {discarded}),
         ...(causes.length === 0 ? {} : {causes}),

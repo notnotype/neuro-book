@@ -43,6 +43,7 @@ import {answerTime, type TimeAnswer, type TimeQuery} from "../time/queries";
 import {timeState, type TimeState} from "../time/state";
 import type {LineView} from "../lines/set";
 import {lineTable, MAIN_LINE} from "../lines/table";
+import {pointOfRank} from "../order/points";
 import {changeItem, createReadView, cursorPaging, lineSummaries, originsPageOn, pageOf, readStampOf, type CanonReadView, type ReadStamp, listChanges, listDecisions, listPresence, listRecords, listTellings, tellingInLine, type ChangeFilter, type DecisionFilter, type PresenceFilter, type TellingFilter} from "./reads";
 import type {NeededAuthorization, RevertRequest} from "../world/authorization";
 import {decisionView} from "../world/decisions";
@@ -131,7 +132,7 @@ export class WorldFormatOutdatedError extends Error {
  * - `passive`：照常或什么也不做（`status` 带状态与详情；宿主通知章序、正文与登记变了时不发修订、不读文件；停止与订阅照常）。
  */
 export const OUTDATED_STATE_METHODS = {
-    reads: ["lines", "textBlocks", "entry", "origins", "object", "records", "pending", "time", "snapshot", "openView", "viewAudit", "viewed", "chapters", "components", "tags", "revision", "tree", "lookup", "changes", "tellings", "presence", "decisions", "suggestions", "revisions", "render", "renderSource", "layout", "layoutSource", "layoutPreview", "findEntries", "entries", "referrers"],
+    reads: ["lines", "textBlocks", "entry", "origins", "object", "records", "pending", "time", "snapshot", "openView", "viewAudit", "viewed", "chapters", "components", "tags", "revision", "tree", "lookup", "pointAt", "changes", "tellings", "presence", "decisions", "suggestions", "revisions", "render", "renderSource", "layout", "layoutSource", "layoutPreview", "findEntries", "entries", "referrers"],
     writes: {sync: ["preview", "previewEntries", "previewEdit"], async: ["publish", "editInPlace", "recordDelta", "recordNote", "editEntries", "revert"]},
     codes: ["outcome", "acquireExclusive"],
     passive: ["world", "outdated", "status", "subscribe", "closeView", "denyView", "auditView", "registerDiagnostics", "reportDataVersion", "externalChanged", "textChanged", "setChapters", "setTime", "setRegistries", "renewExclusive", "releaseExclusive", "breakExclusive", "idle", "stop"],
@@ -654,16 +655,40 @@ export class WorldService {
         return {...stamp, view, origins};
     }
 
+    /** 一条变更在它自己所在那条线的讲述主序上第一次讲到的章（`ChangeItem.chapter`）；线上没有这条变更时为 undefined。 */
+    #chapterOf(change: StoryChange): string | undefined {
+        const world = this.#world;
+        const line = change.line ?? MAIN_LINE;
+        return lineTable(world.data, world.options.order).visible(line, change.id) ? world.line(line)?.engine.mainOrder().chapterOf(change.id) : undefined;
+    }
+
+    /**
+     * 读取位置换算成先后上的点（方法表 `pointAt`，model.md 输出 44、45）：作者界面把“第 N 章开头”存成条目的出场点时用，存下的点不再随
+     * 章序与讲述重算。线按读取位置取（输出 12）；章不在宿主当前的章序里得 `chapter-not-found`，某一拍之前、之后所指的那一拍没有先后或不在
+     * 这条线的视图里得 `position-invalid`，线不存在得 `line-not-found`。与模式无关；不含子线上带过去的抬升（那只给读值用）。
+     */
+    pointAt(position: ReadPosition) {
+        const world = this.#world;
+        if (position.kind === "chapter" && !world.options.order.has(position.chapter)) return "chapter-not-found" as const;
+        const view = world.lineAt(position);
+        if (view === undefined) return "line-not-found" as const;
+        const rank = view.engine.mainOrder().resolve(position);
+        if (typeof rank === "string") return rank;
+        return {...this.#stamp(), point: pointOfRank(rank, world.positionLine(position), view.records.changes)};
+    }
+
     /**
      * 按 id 读一个存下来的对象（条目、剧情变更、核对点、决策、正文建议、插件记录）；不存在时为 null（方法表 `object`）。
      * 对象上只读的标注（种类不在、版本对不上）列在 `markHints` 里（model.md 输出 28）。
      */
-    object(ref: ObjectRef): ReadStamp & {readonly object: unknown; readonly markHints?: readonly MarkHint[]; readonly diagnostic?: RecordDiagnostic} {
+    object(ref: ObjectRef): ReadStamp & {readonly object: unknown; readonly chapter?: string; readonly markHints?: readonly MarkHint[]; readonly diagnostic?: RecordDiagnostic} {
         const world = this.#world;
         const object = world.object(ref) ?? null;
         const hints = markHintsOf(world.options.marks ?? EMPTY_MARK_REGISTRY, ref.kind, object);
         const diagnostic = ref.kind === "record" && object !== null ? recordStatus(world.options.records ?? EMPTY_RECORD_REGISTRY, object as PluginRecord) : null;
-        return {...this.#stamp(), object, ...(hints.length === 0 ? {} : {markHints: hints}), ...(diagnostic === null ? {} : {diagnostic})};
+        // 剧情变更另带一拍的章：按它自己所在的线读（`object` 没有读取位置）。
+        const chapter = ref.kind === "change" && object !== null ? this.#chapterOf(object as StoryChange) : undefined;
+        return {...this.#stamp(), object, ...(chapter === undefined ? {} : {chapter}), ...(hints.length === 0 ? {} : {markHints: hints}), ...(diagnostic === null ? {} : {diagnostic})};
     }
 
     /**
@@ -1049,7 +1074,7 @@ export class WorldService {
                     const target = world.data.changes.get(id);
                     return target !== undefined && table.visible(found.line, id) && changeWithin(resolveOn(found), found, target);
                 };
-                return {...stamp, items: page.items.map((change) => changeItem(world, projectViewedChange(change, visibleCause), found.line, this.#locator, {discarded: false})), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
+                return {...stamp, items: page.items.map((change) => changeItem(world, projectViewedChange(change, visibleCause), found.line, this.#locator, {discarded: false, chapterVisible: (chapter) => chapterWithin(order(), found, chapter)})), total: matching.length, ...(page.next === undefined ? {} : {cursor: page.next})};
             },
             chapters: () => {
                 const found = grant("chapters");

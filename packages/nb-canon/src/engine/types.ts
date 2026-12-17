@@ -5,7 +5,7 @@
 
 import type {ComponentRegistry} from "../components/registry";
 import type {ChapterOrder, Rank} from "../core/position";
-import type {TellingClass} from "../order/main-order";
+import type {MainOrder, TellingClass} from "../order/main-order";
 import type {Address, Block, Check, Entry, ObjectRef, Decision, Point, ReadPosition, PluginRecord, StoryChange, Suggestion} from "../core/schema";
 
 /** 引擎认的位置：读取位置（按讲述主序换算），或已经换算好的先后上的点（`resolve` 的结果，`core/position.ts` 的 `Rank`）。 */
@@ -174,6 +174,11 @@ export interface Engine {
     resolve(position: At): Rank | PositionFailure;
     /** 这条线视图里一条讲述的分类（model.md 输出 43）：候选讲述是主序、补叙或预叙，读取位置的讲述是并入或没并入，别的为 undefined。 */
     classify(tellingId: string): TellingClass | undefined;
+    /**
+     * 这条线视图的讲述主序（model.md 输出 43）：一拍的章、读取位置的换算（不含子线带过去的抬升，那只给读值用）都从它取。随这个引擎实例对应的世界
+     * 版本与章序不变，返回的对象只读。
+     */
+    mainOrder(): MainOrder;
     entry(id: string, position: At, mode: Mode): EntryView | null | PositionFailure;
     origins(address: Address, position: At, mode: Mode): readonly OriginStep[] | PositionFailure;
     /** `origins` 的一页（口径与先后相同）：常出场的数值字段有几千步，界面一次只看一页，不必为一页算出整条。 */

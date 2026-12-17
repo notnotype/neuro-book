@@ -83,7 +83,7 @@ export interface ViewedReads {
     render(entry: string, position: ReadPosition | undefined, mode: Mode, audience: "author" | "agent", block?: string): (ReadStamp & {readonly position: ReadPosition; readonly mode: Mode; readonly blocks: readonly (AuthorBlock | AgentBlock)[]}) | null | PositionFailure | "line-not-found" | "view-denied";
     lookup(names: readonly string[], position: ReadPosition | undefined): (ReadStamp & {readonly found: Readonly<Record<string, readonly string[]>>}) | PositionFailure | "line-not-found" | "view-denied";
     presence(person: string, filter?: PresenceFilter, cursor?: string, limit?: number): (ViewedPage<{readonly change: StoryChange}> & {readonly uncast: number}) | PositionFailure | "line-not-found" | "cursor-stale" | "view-denied";
-    changes(filter?: ChangeFilter, cursor?: string, limit?: number): ViewedPage<{readonly change: StoryChange; readonly outcome: ChangeOutcome | null}> | "cursor-stale" | "view-denied";
+    changes(filter?: ChangeFilter, cursor?: string, limit?: number): ViewedPage<{readonly change: StoryChange; readonly outcome: ChangeOutcome | null; readonly chapter?: string}> | "cursor-stale" | "view-denied";
     tellings(filter?: TellingFilter, cursor?: string, limit?: number): ViewedPage<TellingItem> | "cursor-stale" | "view-denied";
     /** 时间的查询（canon.time 输出 15）：网络只用上限之前安放的事；点名上限之后的事或章得到 `view-denied` 并记审计。 */
     /** 列表（一段时间里的事、浏览的这一级里的事）分页，同不带令牌的 `time`。 */

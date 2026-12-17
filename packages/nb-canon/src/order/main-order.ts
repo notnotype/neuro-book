@@ -32,6 +32,11 @@ export interface MainOrder {
     /** 主序上的讲述 id（含并入的读取位置讲述），按讲述顺序。 */
     readonly main: readonly string[];
     /**
+     * 一条变更的**一拍的章**：它在这条线主序（含并入的读取位置讲述）上第一次讲到的那一章的 id，按讲述顺序取第一条。预叙、补叙不在主序上，
+     * 不算；一条主序上的讲述也没有时为 undefined（界面写“一句话”）。
+     */
+    chapterOf(change: string): string | undefined;
+    /**
      * 主序上、所讲的变更自己的位置不晚于 `rank` 的讲述里，最靠后的那一章在章序里的下标；没有这样的讲述时为 -1。子线用它找出
      * “切口讲到哪一章”（带过去的值从下一章起可见，见 `engine/events.ts` 的 `createResolver`）。
      */
@@ -178,8 +183,12 @@ function computeMainOrder(changes: ReadonlyMap<string, StoryChange>, chapters: C
         return start;
     };
 
+    const firstChapter = new Map<string, string>();
+    for (const item of main) if (!firstChapter.has(item.change.id)) firstChapter.set(item.change.id, item.telling.chapter!);
+
     return {
         main: main.map((item) => item.telling.id),
+        chapterOf: (change) => firstChapter.get(change),
         classify: (id) => classes.get(id),
         lastChapterThrough(rank) {
             let found = -1;
