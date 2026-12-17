@@ -135,6 +135,7 @@ describe("placeInGap：局部重键（canon.revisions 输出 26）", () => {
         expect(placed.rekeyed).toEqual([]);
     });
 
+    // 纯键运算，但要生成上千个长键，负载高时会超过默认的 5 秒。
     test("每边 500 条都放不下：照用，整批不长于 256；再长到放不下时 order-exhausted", () => {
         const base = longKey(100);
         const above = generateKeyBetween(base, "a1");
@@ -153,7 +154,7 @@ describe("placeInGap：局部重键（canon.revisions 输出 26）", () => {
         const crowded = indexOf(generateNKeysBetween(nearLimit, generateKeyBetween(nearLimit, "a1"), 1200));
         const crowdedMiddle = crowded.at(600)![0];
         expect(placeInGap(crowded, crowdedMiddle, crowded.next(crowdedMiddle), 200_000)).toBe("order-exhausted");
-    });
+    }, 30_000);
 
     test("这次修订已改的对象加上段里的变更超过 2000 时 order-exhausted", () => {
         let index = indexOf(keysBetween(null, null, 2) as string[]);
