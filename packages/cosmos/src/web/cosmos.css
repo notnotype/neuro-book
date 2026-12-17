@@ -193,6 +193,19 @@
     --markdown-block-gap: 14px;
 }
 
+/* nb-markdown 默认给引用块左侧色条、给强调斜体；本应用两样都不用（中文斜体是合成的歪字）。 */
+.cosmos-prose.nb-markdown blockquote {
+    border-left: 0;
+    border-radius: var(--cosmos-radius-card);
+    background: var(--bg-subtle);
+    padding: 0.7em 1.4em;
+}
+
+.cosmos-prose.nb-markdown :is(em, i) {
+    font-style: normal;
+    font-family: var(--font-emphasis, "Kaiti SC", "STKaiti", "KaiTi", serif);
+}
+
 .cosmos-sheet .cosmos-reading-text {
     font-size: var(--cosmos-reading-size);
     line-height: var(--cosmos-reading-leading);
