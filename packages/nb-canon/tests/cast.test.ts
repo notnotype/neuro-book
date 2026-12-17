@@ -91,6 +91,27 @@ describe("canon.model 输出 29：在场按先后上的两点取", () => {
     });
 });
 
+describe("canon.model 输出 29：在场的两端也可以是先后上的点", () => {
+    test("前一点之前的不算、后一点之后的不算：from 取“某拍之后”不含这一拍，to 取“某拍之后”含这一拍、取“之前”不含", async () => {
+        const service = await open();
+        const {jin} = await people(service);
+        const present = [{who: jin, role: "present" as const}];
+        const one = idsOf(await write(service, putChange(change("ch2", {text: "第一拍", cast: present}))))["tmp:c"]!;
+        const two = idsOf(await write(service, putChange(change("ch2", {text: "第二拍", cast: present}))))["tmp:c"]!;
+        const three = idsOf(await write(service, putChange(change("ch3", {text: "第三拍", cast: present}))))["tmp:c"]!;
+        const ids = (filter: NonNullable<Parameters<WorldService["presence"]>[1]>) => {
+            const read = service.presence(jin, filter);
+            return typeof read === "string" ? read : read.items.map((item) => item.change.id);
+        };
+        expect(ids({from: {kind: "after", change: one}, to: {kind: "after", change: two}})).toEqual([two]);
+        expect(ids({from: {kind: "before", change: one}, to: {kind: "before", change: three}})).toEqual([one, two]);
+        expect(ids({from: {kind: "after", change: two}})).toEqual([three]);
+        // 章与点可以混着给；点指向不存在的变更是位置不成立。
+        expect(ids({from: "ch2", to: {kind: "after", change: two}})).toEqual([one, two]);
+        expect(ids({from: {kind: "after", change: "nope"}})).toBe("position-invalid");
+    });
+});
+
 describe("canon.model 输出 29：参与者的校验与在场的取法", () => {
     test("who 与 label 二者之一、as 只跟 who 且是它的马甲、给了 as 的 who 不能是马甲；条目要存在、已出场", async () => {
         const service = await open();

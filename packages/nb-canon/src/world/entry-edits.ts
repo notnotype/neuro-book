@@ -20,7 +20,7 @@ import {sameJson, stableStringify} from "../core/stable-json";
 import {valueAt, type ViewValue} from "../core/view-value";
 import {effectiveFields, generateFieldId, type ComponentType} from "../components/registry";
 import type {Actor, Address, Entry, EntryEdits, EntryOp, FieldDeclaration, FieldDraft, NamespaceData, NewEntry, Patch, ReadPosition, RelativeAt, StoryChange, StoryChangeDraft, WriteRequest} from "../core/schema";
-import {LOCAL_ID_PREFIX} from "../core/ids";
+import {compareIds, LOCAL_ID_PREFIX} from "../core/ids";
 import {fieldOf} from "../engine/reference";
 import {eventRank} from "../engine/events";
 import type {OriginStep, PositionFailure} from "../engine/types";
@@ -229,7 +229,8 @@ function touchedBy(world: World, position: ReadPosition, entry: string, matches:
         if (change.status === "undone") continue;
         if (change.patches.some((patch) => patch.at.entry === entry && matches(patch))) ids.push(change.id);
     }
-    return ids;
+    // 变更表的遍历顺序随线的建法（增量或重建）而变；结果进拒收原因，按 id 排才不随之变。
+    return ids.sort(compareIds);
 }
 
 /** 列表元素被碰过：增删这个 id、整表赋值、改它下面的地址；子线上从父线带过来的（来历里有带过去的一步）也算。 */

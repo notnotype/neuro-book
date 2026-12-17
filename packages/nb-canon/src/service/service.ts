@@ -1006,11 +1006,15 @@ export class WorldService {
                 return ok === "view-denied" ? ok : this.#lookupOn(world, names, ok.position);
             },
             presence: (person, filter = {}, cursor, limit = 50) => {
-                const found = chapters("presence", filter.from, filter.to);
+                // 一段的两头：章写成章 id，也可以写先后上的点；点晚于上限的拒（输出 45），章晚于上限所在的章的拒。
+                const found = chapters("presence", ...[filter.from, filter.to].map((end) => (typeof end === "string" ? end : undefined)));
                 if (found === "view-denied") return found;
+                for (const end of [filter.from, filter.to]) {
+                    if (end !== undefined && typeof end !== "string" && ((end.line !== undefined && end.line !== found.line) || !positionWithin(resolveOn(found), order(), found, end))) return this.#deny(found, "presence", filter);
+                }
                 // 按计划模式计入的计划按这次读到的位置算：给了更早的 `to` 就是那一章的末尾，否则是上限（上限是章首时，这一章里
                 // 已写的兑现还没发生）。上限只截、不替换调用方给的更早的范围。
-                const toEnd = filter.to === undefined ? undefined : ({kind: "chapter", chapter: filter.to, edge: "end"} as const);
+                const toEnd: ReadPosition | undefined = filter.to === undefined ? undefined : typeof filter.to === "string" ? {kind: "chapter", chapter: filter.to, edge: "end"} : filter.to;
                 const upTo = toEnd !== undefined && positionWithin(resolveOn(found), order(), found, toEnd) ? toEnd : found.until;
                 // 令牌只读它那条线：筛选里写了别的线拒，没写补上令牌的线。
                 if (filter.line !== undefined && filter.line !== found.line) return this.#deny(found, "presence", filter);
@@ -1037,7 +1041,7 @@ export class WorldService {
                 const stamp = this.#stampOf(world);
                 const scoped = {...filter, worldline: found.line, inView: found.line, ...(before === undefined ? {} : {before: {position: before.position, mode: filter.before!.mode}})};
                 // 计划的进展按上限算，不按全书：上限之后才兑现的计划在视图里是未兑现。
-                const matching = listChanges(world, scoped).filter((change) => changeWithin(resolveOn(found), found, change));
+                const matching = listChanges(world, scoped, this.#locator).filter((change) => changeWithin(resolveOn(found), found, change));
                 const page = this.#page(stamp, matching, cursor, limit, {method: "changes", view: token, ...scoped});
                 if (page === "cursor-stale") return page;
                 const table = lineTable(world.data, order());
@@ -1283,7 +1287,7 @@ export class WorldService {
             if (world.lineAt(filter.before.position) === undefined) return "line-not-found" as const;
         }
         const stamp = this.#stamp();
-        const matching = listChanges(world, {...filter, worldline});
+        const matching = listChanges(world, {...filter, worldline}, this.#locator);
         // `before` 与 `order` 在 filter 里，随它进游标的读取参数（输出 19、31）：换了位置或顺序，旧游标作废。
         const page = this.#page(stamp, matching, cursor, limit, {method: "changes", ...filter, worldline});
         if (page === "cursor-stale") return page;

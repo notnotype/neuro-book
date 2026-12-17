@@ -157,7 +157,11 @@ class Sim {
             const patches = kind < 0.1 ? [] : kind < 0.2 ? Array.from({length: this.int(1, 3)}, () => this.carry()) : Array.from({length: this.int(1, 2)}, () => this.patch());
             // 一半的变更记了参与者：本章涉及的条目要把他们算进去。
             const cast = this.rnd() < 0.5 ? {cast: [{who: this.pick(this.entryIds()), role: "present" as const}]} : {};
-            this.changes.set(id, {id, text: id, booked: true, ...placedFields(id, this.placement()), involves: [], patches, status: "active", by: {kind: "author"}, ...cast});
+            const fields = placedFields(id, this.placement());
+            // 两成另带一条读取位置的讲述（在某章开头或末尾写下的）：它不进讲述主序，只让这一章的开头、末尾换算跟着变；
+            // 变更没有先后或章不在章序里时它记为没并入，两个引擎都要这样分类。
+            const reading = this.rnd() < 0.2 ? [{id: `r-${id}`, source: "ui" as const, chapter: this.pick(this.chapters.length > 0 ? this.chapters : ["ch1"]), edge: this.pick(["start", "end"] as const), order: this.int(1, 6), anchor: "读取位置"}] : [];
+            this.changes.set(id, {id, text: id, booked: true, ...fields, told: [...fields.told, ...reading], involves: [], patches, status: "active", by: {kind: "author"}, ...cast});
             this.createdAt.set(id, ++this.version);
             this.log.push(`记变更 ${id}`);
             return {changes: [id]};
