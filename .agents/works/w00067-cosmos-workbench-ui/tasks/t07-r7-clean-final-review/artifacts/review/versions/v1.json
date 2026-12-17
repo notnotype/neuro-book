@@ -1,0 +1,108 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t07-r7-clean-final-review",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "Cosmos R7 定稿签字：纯净多态瀑布流 + R6-A「导读+纯原文」精读大弹层",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f76afb7ee62f528fa5e0f93aebe94bbc41801eba6c5570710eaed367f5430b16",
+    "files": [
+        "img/r7-dark-mode.webp",
+        "img/r7-home-clean.webp",
+        "img/r7-sheet-article.webp",
+        "img/r7-sheet-brief.webp",
+        "img/r7-sheet-qq.webp",
+        "img/r7-sheet-vocab.webp",
+        "img/r7-watchdog-bot.webp",
+        "index.html",
+        "r7/cosmos-r7-clean-final.html"
+    ],
+    "questions": [
+        {
+            "id": "home-cleanliness",
+            "type": "single",
+            "label": "主看板纯净度：移出定制占位卡后的昼 / 夜双色首页视觉与密度是否可直接定稿？",
+            "options": [
+                {
+                    "value": "approve-home",
+                    "label": "通过，首页视觉与密度直接定稿"
+                },
+                {
+                    "value": "tweak-home",
+                    "label": "基本通过，微调细节（见备注）"
+                },
+                {
+                    "value": "redo-home",
+                    "label": "还需继续调整首页（见备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve-home"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "sheet-four-types",
+            "type": "single",
+            "label": "R6-A 92vw「导读 + 纯原文」四态精读大弹层（去详情评论栏后）是否全部定稿？",
+            "options": [
+                {
+                    "value": "approve-sheets",
+                    "label": "四类帖子精读弹层全部定稿"
+                },
+                {
+                    "value": "tweak-sheets",
+                    "label": "仅微调个别类型（见备注）"
+                },
+                {
+                    "value": "redo-sheets",
+                    "label": "需重做某类详情排版（见备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve-sheets"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "watchdog-bot-signoff",
+            "type": "single",
+            "label": "Watchdog + 独立研究 Bot 抽屉分工是否满意，以及是否正式签字交 Claude 进入 Phase 2 Vue 3 复刻？",
+            "options": [
+                {
+                    "value": "signoff-phase2",
+                    "label": "签字定稿，立即交 Claude 复刻为真实 Vue 3 页面"
+                },
+                {
+                    "value": "hold-and-polish",
+                    "label": "暂缓编码，先按上述备注补修一版"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "signoff-phase2"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T05:14:10.982Z"
+}
