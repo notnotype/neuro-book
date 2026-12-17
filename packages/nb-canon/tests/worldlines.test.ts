@@ -1656,6 +1656,9 @@ describe("canon.worldlines 输出 17：受影响的线只看已记账的、有�
         const line = created.ids["tmp:l"]!;
         const edit = (id: string, patch: Record<string, unknown>) => ok(created.world.publish(request([{ref: {kind: "change", id}, after: {...structuredClone(created.world.data.changes.get(id)!), ...patch} as never}], created.world.version), "t"));
         for (const id of [seeded.ids["tmp:idea"]!, seeded.ids["tmp:unbooked"]!, seeded.ids["tmp:keyless"]!]) expect(affected(created.world, edit(id, {text: "改"}))).toEqual([]);
+        // 子线自己的没有先后的记录也不进折叠：改它不影响这条线。
+        const onLine = ok(created.world.publish(request([{ref: {kind: "change", id: "tmp:own-keyless"}, after: written("tmp:own-keyless", {kind: "unscheduled"}, [], {line})}], created.world.version), "t"));
+        expect(affected(onLine.world, ok(onLine.world.publish(request([{ref: {kind: "change", id: onLine.ids["tmp:own-keyless"]!}, after: {...structuredClone(onLine.world.data.changes.get(onLine.ids["tmp:own-keyless"]!)!), text: "改"}}], onLine.world.version), "t")))).toEqual([]);
         expect(affected(created.world, edit(c1, {text: "改"}))).toEqual([line]);
         // 没记账的改成已记账、有了先后，才进依赖范围。
         expect(affected(created.world, edit(seeded.ids["tmp:unbooked"]!, {booked: true}))).toEqual([line]);
