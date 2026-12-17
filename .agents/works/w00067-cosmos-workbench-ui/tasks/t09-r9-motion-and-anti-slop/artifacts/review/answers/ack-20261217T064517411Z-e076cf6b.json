@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t09-r9-motion-and-anti-slop",
+    "artifactId": "review",
+    "ackId": "20261217T064517411Z-e076cf6b",
+    "answers": [
+        "20261217T063938110Z-e660d6c8"
+    ],
+    "through": "20261217T063938110Z-e660d6c8",
+    "included": [
+        ".agents/works/w00067-cosmos-workbench-ui/tasks/t09-r9-motion-and-anti-slop/README.md"
+    ],
+    "ackedAt": "2026-12-17T06:45:17.411Z"
+}
