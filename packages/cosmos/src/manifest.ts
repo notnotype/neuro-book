@@ -8,6 +8,7 @@ import {descriptor as agent} from "./plugins/agent/plugin";
 import {descriptor as rss} from "./plugins/collectors-rss/plugin";
 import {descriptor as qq} from "./plugins/channels-qq/plugin";
 import {descriptor as digest} from "./plugins/digest/plugin";
+import {descriptor as onboarding} from "./plugins/onboarding/plugin";
 import {descriptor as researchBot} from "./plugins/research-bot/plugin";
 import {descriptor as watchdog} from "./plugins/watchdog/plugin";
 import {descriptor as diagnostics} from "./plugins/diagnostics/plugin";
@@ -39,5 +40,6 @@ export const productPlugins: ReadonlyArray<PluginDescriptor> = [
     watchdog,
     researchBot,
     digest,
+    onboarding,
     workbenchShell,
 ];
