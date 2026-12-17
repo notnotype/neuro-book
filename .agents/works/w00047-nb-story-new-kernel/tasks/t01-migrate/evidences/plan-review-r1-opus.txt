@@ -1,0 +1,204 @@
+# w00047 t01 计划审查 r1（Opus，只读）
+
+审查对象：.agents/works/w00047-nb-story-new-kernel/tasks/t01-migrate/plan.md（与同目录 README.md）
+代码：主工作区 master（worktree 与 master 同一提交）。每条都读过真实实现；标“已跑探针”的是在 nb-story 目录用 bun 跑了内存会话（未改仓库文件）。
+
+---
+
+## 1. 重要 · 工具交给模型的名字：计划没写 providerName，提示词与工具语义会变
+
+位置：计划“关键设计 / src/qa/ 的 tools.ts”；packages/nb-story/src/qa/tools.ts:118、:153（旧声明 `name: "read"`、`name: "answer"`）；packages/nb-harness/src/kernel/api/tool.ts:14-16（`providerName` 不写时适配器把 id 的 `.` 换成 `__`）；packages/nb-harness/src/kernel/model/omp.ts:300；packages/nb-story/src/qa/rules.ts:36、:39、:43、:51、:62、:70（规则与复查消息按 `read`、`answer` 称呼工具）。
+现象：旧 nb-harness 的 `PluginToolDeclaration.name` 就是交给模型的名字（`read`、`search`、`answer`）；内核 `ToolDeclaration` 没有 `name`，对应字段是 `providerName`，不写时模型看到的是 `story__read`、`story__answer`。验收门 story-qa.test.ts:59 写的是 `providerName: declaration.name ?? ...`，所以验收门过了不代表计划会这样写。
+为什么是问题：决定 2 说“系统提示词与工具语义与版本 4 相同”，但提示词里写“用 read 读”“用 answer 交卷”“不调 answer”，复查消息写“先用 read 读这些段落”；名字一变，模型按提示词叫的工具不存在，或要靠模型自己对上。
+建议改法：计划写明 `ToolDeclaration.providerName` 取旧的 `name`（`read`、`answer`……），并在 engine 测试里断言请求里的工具名；同时补“网页的工具登记按什么认”（见第 2 条）。
+
+## 2. 重要 · 网页工具登记与 kernel transcript 的工具名对不上
+
+位置：计划“src/web/qa/”一节；packages/nb-story/src/web/qa/tools.ts（按 `read`、`answer` 这些名字登记渲染器与答案卡片）；packages/nb-agent-ui/src/kernel-transcript.ts:422、:443（`toolName` 选项缺省 `id => id`，`ToolCallView.name` 就是 `story.read`）。
+现象：旧适配器给的 `ToolCallView.name` 是旧的提供方名字；`createKernelTranscript` 给的是工具 id，除非宿主传 `toolName`。计划的网页一节只写了换适配器与分轮，没提工具名。
+为什么是问题：不处理的话问答页的查询行归组、读原文摘要、答案卡片全都认不出（落到通用的工具行），e2e 才会暴露。
+建议改法：计划写明 `createKernelTranscript({toolName: id => id.replace(/^story\./u, "")})`（或把 web/qa/tools.ts 的登记改成按 `toolId`），并在 turn-transcripts 的对照测试里覆盖答案卡片与查询行。
+
+## 3. 阻断 · 整份日志一份 createKernelTranscript：旧日志里“开口前就结束”的一轮会把上一轮的回复改成“已停止”（已跑探针）
+
+位置：计划“src/web/qa/”第一条（整份日志一份 `createKernelTranscript`）与“迁移转换器”（没有 run_end 的按 finished/completed 推断，没说没有用户消息的一轮怎么合成）；packages/nb-harness/src/harness.ts:325-333（缺密钥、开始前已取消：只写 `run_end`，不写用户消息）；packages/nb-agent-ui/src/kernel-transcript.ts 的 `runEnded` 分支（`reason === "aborted"` 时把 `logged.at(-1)` 那条助手消息改成 `stopped`）；packages/nb-story/src/web/qa/turn-transcripts.ts:5-7（现在每轮一份适配器正是为了避开这一点）。
+现象：探针合成“第一轮 runStarted…assistant(答一)…runEnded(completed)，第二轮只有 runStarted + runEnded(aborted)”，经 `createKernelTranscript().applyPath` 得到 `assistant e9 stopped "答一"`：上一轮已经答完的回复被标成已停止。`turns.ts` 按 seq 分组也救不回来，因为被改的是上一轮那条消息对象本身。
+为什么是问题：旧书库里缺密钥、开始前停止的轮是真实存在的形状（qa.md 验收 15、19 的场景都会产生）；迁移后这些对话的显示比迁移前更错，且转换器的校验（store.create + openSession，见第 5 条）不会发现。
+建议改法：二选一写进计划。(a) 转换器给没有用户消息的旧运行合成 `turnStarted` + `input`（文字取记录里这一轮的 `question`），让 `runEnded` 落在自己那一轮；或 (b) 网页保留“每轮一份 transcript”的结构，只把适配器换成 kernel 版。(a) 与新内核自己写的日志形状一致（新内核里 input 与 runStarted 同批写），更简单。无论哪种，“迁移测试”的样本要包含这一形状并断言上一轮回复状态不变。
+
+## 4. 重要 · 位置事件要带 `display` 才会显示；迁移合成的位置事件也要盖这个章
+
+位置：计划决定 4、“src/web/qa/”（“位置事件显示成可展开的系统提醒（沿用现有的显示组件）”）、“迁移转换器”（`meta qa.position` 与提醒消息合成一条 `story.qa/position`）；packages/nb-agent-ui/src/kernel-transcript.ts 的 `reduceExtension`（没有 `display` 的扩展事件不产生消息）；packages/nb-harness/src/kernel/dispatch/core.ts:447-517（`display` 由内核写入时按事件声明盖章）；packages/nb-harness/src/kernel/api/events.ts:20-33（`EventDisplay{label, text?, modelVisible}`）。
+现象：探针里合成的 `story.qa/position`（不带 `display`）在 kernel transcript 里没有任何消息。内核写的事件只有在声明里写了 `display: {label}` 时才盖章；`display.text` 只在扩展 `render` 改写过文字时才写，读的一方缺省取 `data.text`。
+为什么是问题：计划没写 `position` 的声明要带 `display`，也没写转换器要合成 `display`（与 `position: {kind: "next-turn"}` 章）；照计划写，新对话与迁移对话里的位置提醒都不显示，验收 41 的“显示成一条可展开的系统提醒”会失败。另外数据形状若不带 `text`，`display.text` 要靠 Profile 的 `render.position` 返回提醒原文才会写进去；计划写的是“数据带新位置、从哪里改、graphThrough”，没写文字放哪。
+建议改法：计划写明 `events.position = conv(schema, {display: {label: "系统提醒"}})`，`render.position` 返回 `positionReminder(...)` 的原文（模型与界面同一份文字）；转换器按真实内核写出的同一事件抄 `display` 与 `position` 字段（最稳妥是第 6 条的“模板”做法真的从内核取，而不是手写字段表）。网页若仍要“按事件类型认它”，写清是在 `display` 之外另外认（例如给它特定的标签样式），还是只靠 `display`。
+
+## 5. 重要 · “store.create + openSession 能打开”作为转换校验几乎不挡任何错
+
+位置：计划“迁移转换器”第二条（转出来的日志必须能 `store.create`+`openSession` 打开，作为校验，失败的不写）；packages/nb-harness/src/kernel/log/jsonl-store.ts:304-330（`create` 只检查 seq 从 1 连续，不跑 `recordsProblem`）；packages/nb-harness/src/kernel/log/validate.ts:166-203（`open` 时的校验只看 id、seq 递增、字段类型、scope/kind 与内核表一致、source、parent 在前）；packages/nb-harness/src/kernel/session/session.ts:715-736（打开时不校验 `initial`，Profile 哈希不同只是追加 `profileChanged{code-updated}`）。
+现象：探针用计划列出的最小序列（没有 inputQueued、modelStarted、toolsAnnounced、display、position 章，assistant 的 `request` 没有对应的 `modelStarted`）建会话并 `openSession`，结果 `open true`、`readOnly null`，只多写了一条 `profileChanged`。也就是说第 3、4、6 条里的错都能通过这道校验。
+为什么是问题：计划把它当“失败的不写”的闸门，给人“转出来的都是好日志”的错觉；真正有区分力的只有“迁移测试”的对照（只覆盖样本）。
+建议改法：校验分两层写进计划：结构层用 `store.create` + `store.open`（够了，`openSession` 不增加区分力，还会在内存里多写事件）；语义层由转换器自己断言（每个 `toolCalls[].id` 恰有一条 `toolResult`、每个 run 有 `turnStarted`+`input`、`runStarted`/`runEnded` 配对、位置事件带 `display`），外加对 kernel transcript 的 `problems()` 为空的断言。不要把 `openSession` 的成功写成“校验通过”。
+
+## 6. 重要 · 转换器的事件清单漏了几类映射，其中三类会直接显示错
+
+位置：计划“src/migrate/qa-logs.ts”第一条；对照探针（createTestSession 跑“调工具再回答”两轮）得到的真实序列：sessionCreated、profileChanged、wakeGate、inputQueued、runStarted、inputConsumed、turnStarted、input（带 `position: {kind: "attachment", turn}`）、commandAccepted、toolsAnnounced、modelStarted、assistant、toolStarted、toolResult、modelStarted、assistant、turnEnded、runEnded；packages/nb-harness/src/kernel/api/model.ts:44-52（`ContentBlock` 用 `kind`，思考是 `{kind: "thinking", text, signature?}`）；packages/nb-harness/src/kernel/api/events.ts:201-214（`assistant.stopReason` 不含 `error`、`aborted`）、:237-250（`modelFailed.partial`）；packages/nb-harness/src/harness.ts:284-288（旧引擎对出错、取消的助手消息同样写 `agent_message` + `usage`）；packages/nb-story/src/qa/tools.ts:118、:153（旧日志里的工具名是 `read`、`answer`，不是 id）。
+现象与影响，按会不会显示错排序：
+(a) 工具名：旧 `toolCall.name` 是 `read`/`answer`，内核事件的 `tool` 是工具 id（`story.read`）。计划没写名字到 id 的换算；不换的话迁移对话与新对话的工具行认法不同（叠加第 2 条）。
+(b) 出错、取消的助手消息：旧日志里 `stopReason: "error" | "aborted"` 的 assistant 消息照样是一条 `agent_message`。计划只写“stopReason 收成 stop|length|tool”，没写这类消息要转成 `modelFailed{kind, partial}`；硬收成 `stop` 会让一次失败显示成一条正常回复。
+(c) 内容块形状：OMP 的 `{type: "text"|"thinking"|"toolCall"}` 要换成内核的 `{kind: ...}`，工具调用移到 `toolCalls`，`thinkingSignature` 换成 `signature`；toolResult 的 `content` 数组要拼成 `text`。计划没写。
+(d) 不影响显示、但计划写的“按真实内核的事件序列合成”并不成立的：`inputQueued`/`inputConsumed`（`input.queued` 指向它）、`modelStarted`（kernel transcript 按它给回复的 `anchorOf.modelParent`，没有时为 null）、`toolsAnnounced`、`input` 的 `position` 章。只读对话用不到锚点，可以不合成，但计划应明说“只合成显示与校验需要的事件”，免得实施时照“与真实内核一致”去补全。
+(e) 收尾工具：旧引擎交卷成功不写 `run_end`，转换器推断 `finished` 时 `runEnded.result` 要按 `{via: "tool", tool: "story.answer", valid: true, value: <answer 参数>}` 补上，`turnEnded.reason` 是 `completed`；计划只写“按 finished/completed 推断”。
+为什么是问题：(a)(b)(c) 都是迁移后旧对话显示错，而第 5 条的校验挡不住，只能靠样本覆盖。
+建议改法：计划给出一张“旧条目 → 新事件”的逐字段映射表（含上面五项），并把“出错的助手消息”“只交卷不写 run_end”“开口前结束（第 3 条）”“改位置（第 4 条）”“复查”的样本列为必测形状。
+
+## 7. 重要 · 复查的第二次运行在旧日志里没有运行边界，转换器要靠“用户消息”切运行
+
+位置：计划“迁移转换器”（每问的 runStarted…runEnded）与决定 4（复查第二次 send 带 `payload.check`）；packages/nb-harness/src/harness.ts:325-345（旧引擎每次 `turn()` 只写用户消息，正常结束不写任何结束标记）；packages/nb-story/src/qa/engine.ts:512（复查前写 `meta nb-story.reply-check`，再 `turn()` 一次）。
+现象：旧日志里一次运行的开头只有一条用户 `agent_message`，正常结束没有标记。一轮 nb-story 问答可能是两次运行（复查），中间夹着 `meta`；改位置的提醒也是一条用户 `agent_message`（紧跟 `meta qa.position`）。
+为什么是问题：转换器必须按“非提醒的用户消息开一次运行、下一条这样的消息或 `run_end` 收上一次”切分，并且先认出位置提醒（看紧跟的 meta，不看文字，与现有 turn-transcripts.ts:52 同一条规则），否则提醒会被当成一次提问、多出一个运行和一条用户消息。计划没写切分规则。
+建议改法：在映射表里写明运行切分规则与提醒识别规则，样本覆盖“复查 + 改位置后追问”的组合；`logFrom` 的旧→新映射按“这一轮第一条旧条目 → 它合成出的第一条事件（runStarted）”定义，写清没有用户消息的轮映射到哪。
+
+## 8. 建议 · 位置通道：机制成立，但写入失败宿主看不到；一问一份 Profile 可以省掉“按会话 id 登记”
+
+位置：计划决定 4、“engine.ts”的 `changePosition`；packages/nb-harness/src/kernel/api/ctx.ts:67-76（`MountCtx` 有 `emit`、`session.sessionId`、`callback`）；packages/nb-harness/src/kernel/dispatch/mount.ts:63-85（空闲时外部写入排进队列立刻写，失败只进诊断 `handler-threw`）；packages/nb-harness/src/kernel/session/session.ts:1059-1075（`closeSession` 先 `queue.drain()` 再摘下扩展）；packages/nb-harness/src/kernel/state/history.ts:113-117（空闲时写的 conv 事件进 `waiting`，下一轮 `turnStarted` 时并进这一轮的附带内容）；packages/nb-harness/src/kernel/api/profile.ts:30-31（Profile 字段里保留 `mount`、`events`）。
+现象：核实结果是 (a) 成立：Profile 自己就能声明 conv 事件与 `mount`，`openSession` 在全部 `mount` 完成后才返回，空闲时 `emit` 立即排队写入，`closeSession` 会先排空队列，所以“改位置 → 关闭 → 导出”能拿到这条事件；下一问时它作为这一轮的附带内容进同一条用户消息（与 qa.md 输出 41“相邻用户消息合并”对模型等价）。缺省渲染是 `<system-reminder>` 包 `JSON.stringify(data)`（view/format.ts:40-46），要原文须写 `render.position`（见第 4 条）。
+不足：外部写入是“发出不管”，写失败只写诊断，`changePosition` 拿不到失败；计划的不变量“保存失败不改这一轮的结果”之外，还应有“位置事件没写进去就不保存”。
+建议改法：导出后检查最后一条事件确是这次的 `story.qa/position`（或查 `diagnostics({extension: "story.qa"})` 为空），不是就按失败处理、不保存。另：引擎本来“一问一个 SessionEnv”，`profiles.resolve` 可以每问交一个闭包里带通道的 Profile 对象（id、version 不变，哈希只看清单），就不需要“按会话 id 登记的通道”这张全局表；两种都行，计划选一种写清。
+
+## 9. 建议 · 出站过滤：文字增量不应按 `DeltaContext.before` 过滤，计划与验收门、Spec 不一致
+
+位置：计划“spoiler.ts”（“文字增量用 `DeltaContext.before` 拼接后查”）；packages/nb-harness/src/kernel/api/host.ts:470-485（`DeltaContext.before` 确实存在）；packages/nb-story/tests/kernel-acceptance/story-qa.test.ts:166-168（验收门写明“文字增量照推”）；packages/nb-story/src/qa/spoiler.ts:92-107（旧实现只改工具参数、工具结果回显，去掉思考块，不动正文文字）；docs/specs/story/qa.md 输出 43（“已知不覆盖：模型在过程中写给人看的普通文字里可能直接说出后文的词”）。
+现象：`DeltaContext.before` 有，(g) 的机制问题不存在；但正文文字增量本来就不过滤（Spec 明说不覆盖），日志里 `assistant` 的正文也不过滤。只过滤增量会出现“流式时被藏、结束后又显示”的闪烁，或者两边规则不同。
+为什么是问题：给实施者一个与 Spec、验收门都不一致的要求。
+建议改法：改成“`delta`：thinking 与 toolArgs 整类不推，text 照推（同验收门）”；`event` 侧写清 `assistant` 要去掉 thinking 块（验收门 :155-157 做了，计划的列举里没有）。`mapEventContent` 已覆盖内核全部带内容的字段（helpers/content.ts:31 起的 `CONTENT_FIELDS`，按类型强制登记），计划里手列的字段清单可以删掉，免得读者以为只覆盖这几个。
+
+## 10. 建议 · `complete()` 能替代 probe，但要写清两处差异
+
+位置：计划“probe.ts”；packages/nb-harness/src/kernel/session/complete.ts:22-70；packages/nb-story/src/qa/probe.ts:16-45。
+现象：(e) 成立：probe Profile 没有工具，`complete` 只接受无工具的 Profile；推理档经 `requestEffort(null, resolution)` 取 `ModelResolution.defaultEffort`（(d) 成立，见 api/reasoning.ts:27-38，run/model-call.ts:188 同一条路，不写 `settingsChanged`）。差异：`complete` 以 `stopReason: "length"` + `reason: "completed"` 表示输出到上限（旧的是 `stopReason !== "stop"` → `not_finished`），`ModelPort.resolve` 的失败是 `{ok: false, code}` 而不是运行结果；`purpose` 是 `background`。
+建议改法：计划写明 `ProbeResult` 的映射（`completed`+`stop` → ok；`completed`+`length` → not_finished；`aborted`；`error` → failed；`ok:false` 的码 → failed 的 local 错误），并在 cli/config.test.ts 与 server/qa.test.ts 的 `config test` 用例上验证（验收映射里目前没有 probe）。
+
+## 11. 阻断 · nb-agent-ui 要删的 `modelErrorText` 还被 NeuroBook 应用用着
+
+位置：计划“packages/nb-agent-ui”（`index.ts` 去掉 `createHarnessTranscript`、`logSeqOf`、`modelErrorText`、`HarnessTranscript`、`TranscriptProblem`）与切片 5（验证只写 nb-agent-ui test/typecheck、neuro-book typecheck、lab-scenes 回放场景）；packages/neuro-book/src/plugins/agent/web/components/SubagentsEntry.vue:9、:121（`port.t(modelErrorText(result.error.kind))`，子代理失败时的说明）；packages/nb-agent-ui/src/harness.ts:100-114（`modelErrorText` 与 `ERROR_KEYS` 只是“错误类别 → 文案键”，与旧适配器无关）。
+现象：全仓（排除 node_modules 与 neuro-book-legacy）`modelErrorText` 的调用方只有这一处，但它是新应用的产品代码，不是旧适配器的消费者。
+为什么是问题：照计划删，neuro-book 的 typecheck 会断；即便改成在应用里自己写一份，也是把一张通用的“错误类别 → 文案”表复制出去，违反“不各写一份”。
+建议改法：`modelErrorText` 留着，搬到不依赖旧适配器的文件（例如与 `kernel-transcript.ts` 的 `errorText`、`CODE_KEYS` 放一起，或 `cause.ts`），只删 `createHarnessTranscript`、`logSeqOf`、`HarnessTranscript`、`TranscriptProblem`；计划的导出清单与 CHANGELOG 同步改。切片 5 的验证要包含 neuro-book typecheck（计划已列，正好能抓到）。
+
+## 12. 重要 · nb-harness 删除清单漏文件、留着的根入口有一处自相矛盾
+
+位置：计划“packages/nb-harness”与决定 1；packages/nb-harness/tests/support.ts:4、:6（导入 `@notnotype/nb-profile` 与根入口的 `createToolRegistry`、`defineTool`、`registerPlugin`，只被要删的 acceptance、session、robustness、provider 用）；packages/nb-harness/src/index.ts:29（`REDACTED_KEY` 来自 `./redact.js`，而 `src/redact.ts` 在删除清单里）；packages/nb-harness/src/kernel/model/redact.ts:8（内核有同名常量）；packages/nb-harness/tests/catalog.test.ts:9（经 `../src` 用 `clampEffort`、`discoverModels`、`listCatalog`、`MissingModelKeyError`、`providerKeyReady`、`resolveModel`、`suggestFromCatalog`）。
+现象：
+(a) `tests/support.ts` 不在删除清单里；删掉 nb-profile 依赖后它让 nb-harness typecheck 失败。
+(b) 决定 1 说根入口“留 REDACTED_KEY”，删除清单又删 `src/redact.ts`；要改成从 `./kernel/model/redact.js` 转出（全仓根入口的 `REDACTED_KEY` 调用方只有要删的 provider.test.ts，也可以干脆不留，二者选一写清）。
+(c) 根入口要留的名字计划只写了“模型目录与 defineModel/resolveModel 一组”。实际在用的：cosmos 只用 `defineModel`；nb-story 用 `catalogModel`、`clampEffort`、`defineModel`、`discoverModels`、`listCatalog`、`MissingModelKeyError`、`providerKeyReady`、`resolveModel`、`suggestFromCatalog`、`supportedEfforts`、`ResolvedModel`，加 `onProcessInterrupt`、`onProcessTermination`（kernel/model/process.ts:14、:31 有同名同签名实现）；nb-harness 自己的 catalog.test.ts、kernel 的三个测试与 tests/kernel/chat.ts、kernel.llm.test.ts 用 `defineModel`、`resolveModel`。`./process-guard` 子路径与 `src/process-guard.ts` 不在删除清单里，是对的（nb-story 的 cli、serve 与 process-guard.test.ts 在用）。
+(d) `@oh-my-pi/pi-agent-core`：全仓只有旧文件（harness、complete、context、testing、tools/*）与要删的 tests（edit-tool、effective-tools、support）在用，两个 architecture.test.ts 把它列为禁止的包；可以删，核实成立。
+为什么是问题：(a)(b) 会让切片 6 的 typecheck 一次过不去；(c) 不列清楚，实施时容易多删（例如把 `THINKING_EFFORTS`、`listProviders` 这类目前无人用的也删了是可以的，但要是 CHANGELOG 里“删除的导出逐个列出”的依据）。
+建议改法：删除清单补 `tests/support.ts`；`REDACTED_KEY` 改为从内核转出或明确删除；决定 1 列出根入口保留的完整名字表，其余（`defineTool`、`createToolRegistry`、`registerPlugin`、`PLUGIN_UNAVAILABLE`、`truncateText`、SSE 系列、`HarnessPlugin` 等工具类型、`CompleteResult` 等结果类型）逐个写进 CHANGELOG 的删除清单。
+
+## 13. 重要 · 删除 provider.test.ts 会丢掉 agent/harness.md 输出 18 的一条证据
+
+位置：计划“packages/nb-harness”（删 `provider` 测试）与“Spec 与文档改动”（agent/harness.md 的“密钥只用指定变量”并入 harness/models.md）；packages/nb-harness/tests/provider.test.ts:132（“指定变量缺失或为空：auth 结束，不发出请求，也不改用 OPENAI_API_KEY”）；packages/nb-harness/src/kernel/model/omp.test.ts:266（只测“密钥取不到时不发请求”）；packages/nb-harness/tests/catalog.test.ts:101（只测 `resolveModel` 抛 `MissingModelKeyError`）。
+现象：“不回落到同一服务商的缺省变量（OPENAI_API_KEY）”这条行为目前只有要删的 provider.test.ts 断言。内核适配器只调 `target.apiKey()`，行为大概率仍成立，但没有测试守着。
+为什么是问题：并入 harness/models.md 的条目要有证据；删了测试，晋升的条目就成了没有证据的合同。
+建议改法：切片 6 把这一条改写到 `src/kernel/model/omp.test.ts`（设上 `OPENAI_API_KEY`、指定变量为空，断言本机端点没有收到请求、以 `auth`/`missing-key` 结束），再删 provider.test.ts；其余 provider.test 的用例（用量、#258、单次请求）内核已有对应测试（omp.test.ts:102-129、complete 的测试），写进计划作为“已有覆盖”的依据。
+
+## 14. 重要 · 验收映射漏条目，且有几条的“覆盖”换了测试方式后不成立
+
+位置：计划“验收映射”；docs/specs/story/qa.md 输出 12、14、16、36、40、42、43 与“验收与 Smoke”15、19、27；packages/nb-story/src/qa/engine.test.ts:858-871（换接口用例走 `testing/openai-endpoint` 的本机端点与真实 OMP 适配器）；packages/nb-story/src/cli/ask.test.ts:109、:124（Responses 接口与思考写进日志，直接读旧日志的 `agent_message`）；packages/nb-story/src/qa/reach.test.ts:10、:13（用旧 `@notnotype/nb-harness/testing` 的 `toolCall` 与 testing/qa.ts 的 `askScripted`、`toolResults`）；packages/nb-story/src/server/qa.test.ts:264、:307、:570（断言旧日志形状）。
+现象：
+(a) 映射把输出 38–40 记在“engine.test.ts（createTestModel）”下，但输出 40 与验收 27（Chat、Responses、Chat 来回换接口）只能用真实适配器 + 本机端点证明，`createTestModel` 不经 OMP；输出 36（思考按接口转换）同理，现在在 ask.test.ts。
+(b) 没列的：输出 12（命令行进度经防剧透）、14（退出码）、16（`qa rm` 连 legacy-logs 一起删、`qa` 列出与显示）、42（没抽完的书，reach.test.ts）、43 的“命令行进度”一半；验收 15（不能续问：旧形状 → 现在应写“先迁移”）、19（网页一轮：快照之后的日志帧“正好是存下的会话日志”、`logFrom` 与服务给的一致）。
+(c) 切片 2 只写“engine.test.ts 改用 createTestModel”，reach.test.ts 同样依赖旧 testing 与 `askScripted`，计划没列；testing/qa.ts 的 `toolResults` 按 OMP 消息形状取工具结果，要整份重写。
+为什么是问题：验收映射是收口审查对照的依据（“收口前对验收映射”）；漏掉的条目在改动后没人回头验证，(a) 会让“换接口”这类真实适配器行为在测试替身下空过。
+建议改法：映射按 Spec 编号补全，每行写测试文件与“替身还是真实适配器”；输出 36、40 与验收 27 明确留在本机端点上跑（engine.test.ts:858 与 ask.test.ts:109 改读新日志形状即可，不换成 createTestModel）；切片 2 的文件清单补 reach.test.ts、testing/qa.ts、cli/ask.test.ts。
+
+## 15. 建议 · 删 agent/harness.md 会断 ADR 与已接受提案里的链接，计划只说“活跃文档”
+
+位置：计划“Spec 与文档改动”第三行（“活跃文档与代码注释里的链接全部改指”，“历史 Task 记录里的旧链接不改”）；docs/adr/0034-language-policy.md:105；docs/proposals/agent-harness-event-model.md:51；docs/proposals/nb-harness-profile-and-tools.md:9、:236、:268（两份都是 `status: accepted`，正文冻结）；docs/specs/README.md:294（注册表行）。另外计划表里写了 viewer.md，但 viewer.md 里没有指向 agent/harness.md 的链接（全仓核对过：链到它的 Spec 只有 qa.md、cli-skill.md、ingest.md）。
+现象：ADR 与已接受的提案不是“历史 Task 记录”，也不该改正文；`docs:check` 若检查死链会在这里失败。
+建议改法：计划写明这三处的处理：ADR 与提案只改链接目标（指到 harness/runtime.md、harness/models.md 对应条目，或指到 git 历史里的版本），不动正文；或者保留 agent/harness.md 为一页“已并入 harness/*”的去向说明并从注册表移除（看 docs:check 允不允许未登记的 Spec 文件）。表里的 viewer.md 一行删掉或写明只核对不改。
+
+## 16. 建议 · nb-session、nb-profile “停更”还牵着发布清单
+
+位置：计划“期望结果”与“不做”（npm deprecated 不在本 Task）；scripts/release/packages.ts:18-31（`RELEASE_PACKAGES` 第一、二项就是 nb-profile、nb-session，pack-smoke 与 publish 按这张表走）；scripts/release/packages.test.ts。
+现象：停更之后它们没有任何工作区包依赖（核实过：删掉之后只剩它们自己的 package.json），但仍在发布清单里，下次发版的检查与冒烟照样跑它们。
+为什么是问题：计划没说它们留不留在清单里；留着不算错，但“停更”的含义不完整，发版时才发现要决定。
+建议改法：计划写一句决定：本 Task 不动 `RELEASE_PACKAGES`（留到 deprecated 的远端授权时一起移出），或现在移出并同步根 README 的包表与包数（packages.ts:15-16 的注释要求）。二者都可，写清就行。
+
+## 17. 建议 · 网页换 kernel transcript：可行，但“anchorOf/pathIds 对 seq”不是对的工具，复查的 payload 也不在消息上
+
+位置：计划“src/web/qa/”两条；packages/nb-agent-ui/src/kernel-transcript.ts:110（`KernelAnchor` 只有 `turnId`、`modelParent`）、:155-157（`countedSeq` 只对不带工具调用的回复有值，`pathIds` 只给 id）、:1189-1232（`applyPath` 把每条都交给 `reducePath`，会话作用域事件落到 default 记 `problems()`；`applyEvent` 按 seq 去重并分发会话与路径事件）；消息 id 的来源：用户消息、回复、扩展系统消息的 id 是事件 id，错误与“已停止”的补位消息 id 是 `runEnded` 的事件 id，正在生成的是 `live-<request>`；packages/nb-story/src/web/qa/turns.ts:50-56、:99-106（复查的出处现在取自 meta 条目）。
+现象：(3) 的方案成立，但要换个对法。`anchorOf` 拿不到 seq，`countedSeq` 漏掉带工具调用的回复与错误块；网页手里本来就有带 seq 的事件，自己建一张“事件 id → seq”的表，消息 id 查表即可（`live-*` 归最后一轮，同现在 `logSeqOf` 为 null 的处理）。复查：`UserMessageView` 不带 `payload`，`replyCheckOf` 要改成从 `input` 事件读 `payload.check`，按事件 id 对到消息。另外 nb-story 不改写历史、只有一条路径，整份日志逐条 `applyEvent` 比 `applyPath` + `applyEvent` 两段更简单，也不会把会话事件记成问题。
+为什么是问题：照计划字面写会走弯路或漏掉错误块的分轮（错误块没有 `countedSeq`）。
+建议改法：计划改写为“网页维护 id → seq 表，消息按 id 查 seq 分轮；复查出处按 input 事件的 `payload.check` 查；历史与运行中的帧都走 `applyEvent`”；对照测试里断言 `problems()` 为空。第 3 条仍要另外处理。
+
+## 18. 阻断 · “delta 按 100ms 合并照旧”在内核的增量帧上会丢字；一个内核订阅扇出给多个网页订阅者，`n` 的编号也要按订阅者重来
+
+位置：计划“qa-service.ts 与 src/contract/”第一条（`frame{runId, frame}`，`delta` 按 100ms 合并照旧）；packages/nb-story/src/server/qa-service.ts:151-175（旧做法：`message_update` 每帧带整条消息，只留最新一帧，按间隔推）；packages/nb-harness/src/kernel/api/host.ts:311-323（`DeltaFrame` 是增量，`n` 是“交给这个订阅者的第几块，同一个 request 里从 1 起递增”）；packages/nb-agent-ui/src/kernel-transcript.ts 的 `applyDelta`（`n` 不连续就把这条回复的临时内容标为断开、不再画，`n === 1` 时清空重来）。
+现象：照旧逻辑“只留最新一帧”用在增量帧上，等于丢掉中间的文字块；被丢的块让 `n` 跳号，网页的 transcript 立刻判断断开，直到 `assistant` 事件到达前都不再画流式文字。另外服务端只以一个用户读者订阅内核、再扇出给多个 SSE 订阅者，中途加入的订阅者收到的第一块 `n` 不是 1，同样被判断开。
+为什么是问题：网页问答的流式显示（qa.md 输出 27 的“回来时接上”与 viewer 的问答页）会在合并开启的情况下大面积退化，测试替身一次只吐几块时还不一定能测出来。
+建议改法：计划写清合并规则：按 (request, part, callId) 把相邻增量的 `text` 拼起来成一块，再按订阅者重新编号 `n`（每个订阅者每个 request 从 1 起；新加入的订阅者从它收到的第一块起算 1，`applyDelta` 遇到 `n === 1` 会清空重来，正好对上快照之后的状态）；或者干脆不合并增量（内核已按块给，网页端每块一次 DOM 更新可接受时最简单）。验收补一条：两个订阅者先后加入，流式文字都完整、`problems()` 为空。
+
+## 19. 建议 · story.qa 宜写 `compaction: false`；`approve` 一律放行与内核的约定不一致
+
+位置：计划“engine.ts”（`approve` 一律放行）与“Profile v5”；packages/nb-harness/src/kernel/session/session.ts:240（`compaction === false` 时阈值为无穷）；packages/nb-harness/src/kernel/compaction/compact.ts:55-63（不写时按窗口 − max(15%, 16384) 触发）、:180；packages/nb-harness/src/kernel/run/loop.ts:289-299（超过阈值先压缩，`SessionEnv.compaction` 不给时方法都算没有，失败只留诊断、请求照发）；packages/nb-harness/src/kernel/api/host.ts:465（“全部放行只给测试用”）。
+现象：旧引擎没有压缩；新 Profile 不写 `compaction` 时，全读对话（第一条消息就是整本书到 P）很容易越过阈值，每个边界都会尝试一次注定失败的压缩并写诊断，溢出时走 `onOverflow` 也是同样结局。`approve` 写成“全部放行”与内核文档的约定相反。
+建议改法：Profile 写 `compaction: false`，行为与旧引擎一致（溢出照旧以 `context_overflow` 失败），省掉无意义的诊断；`approve` 写成“`effect` 为 `read` 的放行，其余拒绝”（nb-story 的工具全是只读），一句话的事，也不违背约定。
+
+## 20. 建议 · “工具语义与版本 4 相同”有一处小差异：混在一批的交卷，模型收到的说明从中文变成内核的英文
+
+位置：计划决定 2；packages/nb-harness/src/harness.ts:244（旧：“收尾工具要单独调用：这一批里还有别的工具调用，请等它们的结果回来后单独再交”）；packages/nb-harness/src/kernel/run/tools.ts:388（新：`... finishes the run and must be called alone; it was not run.`，码 `finish-not-alone`）；packages/nb-story/src/qa/engine.test.ts:256-260（该用例只断言 isError 与最终 answered）。
+现象：行为（不执行、算一次退回、这一问继续）一致，给模型的文字变了语言。
+建议改法：可以接受，但在决定 2 里写一句“混交卷的说明改用内核的文字”，避免“完全相同”的表述；需要保持中文时由 Profile 的 `render.toolResult` 按 `code === "finish-not-alone"` 改写（render 优先于缺省）。
+
+## 21. 重要 · 迁移命令“dry-run 缺省”前后矛盾；提示用语把“看不了过程”和“不能续问”混在一起
+
+位置：计划决定 5（“只借它的‘dry-run 缺省、失败不动原文件、报告 JSON’这几条做法”）与“迁移命令”一节（`nbstory qa migrate` 缺省就转换，`--dry-run` 只报告）；packages/neuro-book-legacy/scripts/db/migrate-agent-sessions-v2.ts:24、:63、:84（旧脚本确实缺省 dry-run，`--apply` 才写）；计划决定 2、5（迁移过来的对话仍只能查看；没迁移的 `qa.get` 提示“运行 nbstory qa migrate”）。
+现象：(a) 决定说借“dry-run 缺省”，命令设计却是缺省写入，二者必有一个是笔误；(b) 迁移只让网页能显示旧对话的过程，迁移后依然不能续问（版本 5）。若 `ask --continue` 或 `qa.get` 的 `continuable` 原因也写“运行 migrate”，用户迁完照样续不了。
+为什么是问题：(a) 决定命令的公开合同（qa.md 要新增的那一条）与 CHANGELOG；缺省写入时，误跑一次就改了全部书库（虽有 legacy-logs 备份）。(b) 是用户可见的错误引导。
+建议改法：(a) 二选一并写进 qa.md 的新条目：照旧脚本缺省 dry-run、`--apply` 才写（与决定 5 一致，推荐），或缺省写入并删掉决定 5 里那半句。(b) 两种提示分开：日志读不成 → “这份会话日志是早先的格式，运行 nbstory qa migrate 后可以在网页上看过程”；续问 → 仍是“早先版本的问答开始的，只能查看”，不提 migrate。
+
+## 22. 建议 · 决定 2 的用户影响要写具体：升级后现有全部 v4 对话都不能续问
+
+位置：计划决定 2、“不做与风险”最后一条；packages/nb-story/src/qa/story-qa.profile.tsx（现行版本 4）；docs/specs/story/qa.md 输出 38（目前只有版本 3 及更早只能查看）。
+现象：今天 v4 的对话能续问；按计划，nb-story 升级之后，书库里的全部对话（迁移与否）都只能查看。这是 nb-story 作为已发布包对用户最显著的变化，计划把它放在“风险”里一句带过。
+为什么是问题：与“历次 Profile 升版一致”的说法成立，但历次升版改的是提示词或工具语义，这次计划自己说语义与版本 4 相同；开发者追认时需要知道代价与备选。
+建议改法：在交付追认清单里写明“升级后既有对话全部只能查看”，并给出备选：转换器对 v4 日志写 `story.qa` 版本 5 的 manifest、允许续问（代价：合成的历史要能逐块还原请求，至少要合成 `modelStarted` 以外的全部对话事件与思考签名的 `provider` 字段，测试要对照真实内核同一对话的请求 outline）。推荐仍按计划只读，但让开发者拍板。
+
+## 23. 重要 · agent/harness.md 要并入的“独有条目”漏了“模型”“模型目录”两节，而它们描述的是留在根入口的现行接口
+
+位置：计划“Spec 与文档改动”第三行（并入的只列输出 14、15、19/20、密钥只用指定变量、失败码）；docs/specs/agent/harness.md:61-87（“模型”：`defineModel` 选项表、`resolveModel`、`suggestFromCatalog`；“模型目录”：`listCatalog`、`access`、`keyEnvs`、`providerKeyReady`、`clampEffort` 与推理档）、验收 8（模型目录与快照一致）；docs/specs/harness/models.md:18（把“模型目录与凭据的管理”列为非目标，交给宿主端口）；docs/specs/story/qa.md:40、:210 等（链到 `agent/harness.md#模型目录`）；packages/nb-harness/tests/catalog.test.ts:2。
+现象：决定 1 把这组名字留在根入口（nb-story 与 cosmos 在用），但计划的并入清单没有它们；harness/models.md 讲的是内核的模型端口，明确把目录排除在外。照计划删掉 agent/harness.md，这组仍在发布的公开接口就没有 Spec，qa.md 的链接也没有去处。另外输出 21（相邻用户消息合并）已由 harness/models.md 输出 5 覆盖，可以不并。
+为什么是问题：违反“删除 Spec 前把独有条目并入”的初衷；之后改目录行为没有合同可对。
+建议改法：并入清单加上“模型”“模型目录”两节与验收 8，落在 harness/models.md 里单列一节“宿主侧的模型与目录（根入口）”（或新开 harness/catalog.md 并登记），把非目标那一句改成“内核不管目录，根入口另有目录工具”；qa.md 的锚点链接改指过去。
+
+## 24. 重要 · 切片 1、2 的提交边界过不了各自的 typecheck：改的是被下一片才换掉的调用方在用的文件
+
+位置：计划“切片”表第 1、2 行（各自“nb-story typecheck”通过）；packages/nb-story/src/qa/engine.ts:21、:41（旧引擎用 `storyQaPlugin` 交的 `HarnessPlugin` 与 `web-events`）；packages/nb-story/src/server/qa-service.ts:31、:38、:65、:163、:449（用 `prepareQuestion`、`AskInput["streamFn"]`、`QaAgentEvent`、`visibility.entry`）；计划“spoiler.ts”（`entry()` 等旧条目的方法删掉）与“tools.ts”（`storyQaPlugin` 改成交出内核的声明）。
+现象：第 1 片说“新文件，引擎还没换”，但 tools.ts、spoiler.ts 是原地改；旧引擎（第 2 片才换）与 qa-service（第 3 片才换）还在用旧形状。第 2 片换引擎、删 `web-events.ts`、去掉 `streamFn` 之后，qa-service 也编不过，要到第 3 片。
+为什么是问题：计划给每片的“自跑验证”包含 typecheck，照写法做不到，实施时要么把几片揉成一次提交、要么中间提交是坏的，审查与回退都变难。
+建议改法：二选一写进计划：(a) 第 1 片只加新符号（例如 `storyQaTools()`、`spoilerFilter()` 放新函数，旧的 `storyQaPlugin`、`entry()`、`event()` 留着），第 2、3 片换掉调用方后在第 3 片末尾删旧符号；或 (b) 第 2、3 片合成一片（引擎、服务、合同一起换），验证只在合并后的边界上要求 typecheck。推荐 (a)，每片都能独立跑测试。
+
+## 25. 建议 · Lab 回放场景重录的说明与 e2e 断言要一起改
+
+位置：计划“packages/nb-agent-ui”最后一句与切片 5；packages/neuro-book/src/plugins/lab/web/fixtures/nb-agent-ui/harness-replay.ts:1-5（“重录：照 packages/nb-agent-ui/src/harness.contract.test.ts 的写法跑一轮”，该文件本 Task 要删）；packages/neuro-book/e2e/lab-agent-ui.e2e.ts:411-418（场景 id `harness-replay`，断言一轮、“2 次操作”、最终回复带 Markdown 粗体）。
+现象：计划写“lab-scenes 只跑回放场景”，但守着这个场景的是 lab-agent-ui.e2e.ts 的这一条；重录说明指向要删的文件。
+建议改法：切片 5 写明：用 `createTestSession` 跑同样一轮（思考、两次工具调用其中一次出错、Markdown 回复），把 `log({afterSeq: 0})` 的事件原样写进 fixture，文件头的重录说明改指 kernel-transcript.test.ts 的写法；验证点名跑 lab-agent-ui.e2e.ts 的 `harness 记录回放` 一条（场景 id 可以留着，标签改成“内核日志回放”时同步改 e2e 的标题）。
+
+## 附：派发问题 1 (a)–(g) 的核实结论（不单列为发现的部分）
+
+- (a) Profile 自带 conv 事件 + `mount` + `ctx.callback`：成立（第 8 条）。扩展事件能显示成 `<system-reminder>`：缺省渲染是 `<system-reminder>` 包 `JSON.stringify(data)`；要原来的文字须写 `render.position`（第 4 条）。
+- (b) `store.create(header, events)`：要求第一批 seq 从 1 连续（jsonl-store.ts:307-309），整份成一批、批标记由编码时加，事件里不带 `batch`；会话作用域与 ctrl 事件照收；`create` 不做内容校验，`open` 才校验（第 5 条）。之后 `openSession` 可用（已跑探针）。注意 `create` 拿着锁，交回的句柄要先 `store.close` 再 `openSession`，否则拿不到锁。
+- (c) `store.open(id)` 的 `events` 已把大块内容换回字符串、去掉批标记（codec.ts:76-81、jsonl-store.ts:389）：成立。决定 3 写“每行一条 LogRecord”不准确，按此导出的是 `LogEvent`（没有 `batch`），措辞改成 LogEvent。
+- (d) `ModelPort.resolve` 交 `defaultEffort`：请求带上推理档（api/reasoning.ts:27-38，run/model-call.ts:188、complete.ts:49），不写 `settingsChanged`：成立。`OmpTarget` 有 `priceKnown`（kernel/model/omp.ts:52、:520），计划写的 `ompCall({model, apiKey, priceKnown})` 可行。
+- (e) `complete()` 替代 probe：成立，差异见第 10 条。
+- (f) `payload`：`UserInput.payload` 原样写进 `input.data.payload`（run/settle.ts:99-103），Profile 的 `payload` schema 只给类型、内核不校验；默认渲染不把 payload 交给模型；出站过滤经 `mapEventContent` 的 `data` 走一遍。计划用法成立。
+- (g) 出站过滤：`mapEventContent` 按 `CONTENT_FIELDS` 覆盖内核全部带内容的字段（helpers/content.ts:31 起，类型强制登记），扩展事件整份 `data` 交给 `data`；`DeltaContext.before` 存在（api/host.ts:482-485）。正文增量不该过滤（第 9 条）。
+- pi-agent-core 只有旧文件在用：成立（第 12 条 (d)）。
+- nb-agent-ui 的 kernel transcript 渲染需要的事件：显示路径只看 `input`/`steer`、`assistant`、`toolStarted`、`toolResult`、`modelFailed`、`runStarted`/`runEnded`、`turnStarted`/`turnEnded`、带 `display` 的扩展事件；`modelStarted` 只用于锚点与增量对号（第 6 条 (d)）。
+
+## 各级数量
+
+阻断 3（第 3、11、18 条）；重要 12（第 1、2、4、5、6、7、12、13、14、21、23、24 条）；建议 10（第 8、9、10、15、16、17、19、20、22、25 条）。共 25 条。
