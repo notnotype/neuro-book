@@ -1,0 +1,221 @@
+/**
+ * Cosmos 业务库幂等 Schema 迁移：10 张核心业务表 + 1 张 `items_fts` FTS5 虚表。
+ */
+
+import type {Database} from "bun:sqlite";
+
+export const COSMOS_SCHEMA_VERSION = 1;
+
+export const COSMOS_BUSINESS_TABLES = [
+    "sources",
+    "connector_state",
+    "stories",
+    "raw_items",
+    "items",
+    "story_tags",
+    "briefs",
+    "delivery_rules",
+    "delivery_logs",
+    "ingest_runs",
+] as const;
+
+export const COSMOS_FTS_TABLE = "items_fts";
+
+const MIGRATION_V1_STATEMENTS: readonly string[] = [
+    `CREATE TABLE IF NOT EXISTS schema_migrations (
+        version     INTEGER PRIMARY KEY,
+        applied_at  INTEGER NOT NULL
+    )`,
+    // 1. 信息源配置表（不存明文密钥或私密群号，敏感项仅存 secret_ref；删除采用 deleted_at 墓碑语义）
+    `CREATE TABLE IF NOT EXISTS sources (
+        id                   TEXT PRIMARY KEY,
+        name                 TEXT NOT NULL,
+        kind                 TEXT NOT NULL CHECK (kind IN ('rss', 'qq_group', 'manual')),
+        enabled              INTEGER NOT NULL DEFAULT 1,
+        config_json          TEXT NOT NULL DEFAULT '{}',
+        secret_ref           TEXT,
+        schedule_interval_ms INTEGER,
+        cursor               TEXT,
+        last_run_at          INTEGER,
+        last_error           TEXT,
+        revision             INTEGER NOT NULL DEFAULT 1,
+        deleted_at           INTEGER,
+        created_at           INTEGER NOT NULL,
+        updated_at           INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_sources_active ON sources(deleted_at, enabled, kind)`,
+
+    // 2. 连接器非秘密状态存储（ETag / Last-Modified / 游标，带 version CAS）
+    `CREATE TABLE IF NOT EXISTS connector_state (
+        namespace   TEXT NOT NULL,
+        key         TEXT NOT NULL,
+        value_json  TEXT NOT NULL,
+        version     INTEGER NOT NULL DEFAULT 1,
+        updated_at  INTEGER NOT NULL,
+        PRIMARY KEY (namespace, key)
+    )`,
+
+    // 3. 聚合情报事件表（先于 items 创建避免循环外键；primary_item_id 为逻辑引用）
+    `CREATE TABLE IF NOT EXISTS stories (
+        id                  TEXT PRIMARY KEY,
+        title               TEXT NOT NULL,
+        summary             TEXT,
+        kind                TEXT NOT NULL DEFAULT 'event' CHECK (kind IN ('event', 'document', 'thread', 'topic_pulse')),
+        producer            TEXT NOT NULL DEFAULT 'system' CHECK (producer IN ('system', 'agent', 'human')),
+        signal_level        TEXT NOT NULL DEFAULT 'normal' CHECK (signal_level IN ('normal', 'watch', 'alert')),
+        status              TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived', 'muted')),
+        read_state          TEXT NOT NULL DEFAULT 'unread' CHECK (read_state IN ('unread', 'updated', 'read')),
+        is_starred          INTEGER NOT NULL DEFAULT 0,
+        revision            INTEGER NOT NULL DEFAULT 1,
+        last_seen_revision  INTEGER NOT NULL DEFAULT 0,
+        primary_item_id     TEXT,
+        item_count          INTEGER NOT NULL DEFAULT 1,
+        latest_activity_at  INTEGER NOT NULL,
+        created_at          INTEGER NOT NULL,
+        updated_at          INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_stories_radar ON stories(status, signal_level, latest_activity_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_stories_read ON stories(read_state, latest_activity_at DESC)`,
+
+    // 4. 原始捕获证据表
+    `CREATE TABLE IF NOT EXISTS raw_items (
+        id              TEXT PRIMARY KEY,
+        source_id       TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+        external_key    TEXT NOT NULL,
+        idempotency_key TEXT UNIQUE,
+        payload_ref     TEXT,
+        raw_excerpt     TEXT,
+        captured_at     INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_raw_items_source_key ON raw_items(source_id, external_key, captured_at DESC)`,
+
+    // 5. 规范化情报条目表（同源按 external_key 严格去重）
+    `CREATE TABLE IF NOT EXISTS items (
+        id                  TEXT PRIMARY KEY,
+        source_id           TEXT NOT NULL REFERENCES sources(id) ON DELETE RESTRICT,
+        story_id            TEXT REFERENCES stories(id) ON DELETE SET NULL,
+        external_key        TEXT NOT NULL,
+        content_fingerprint TEXT NOT NULL,
+        source_kind         TEXT NOT NULL CHECK (source_kind IN ('rss', 'qq_group', 'manual')),
+        content_kind        TEXT NOT NULL DEFAULT 'article',
+        title               TEXT NOT NULL,
+        summary             TEXT,
+        content_text        TEXT NOT NULL,
+        content_blocks_json TEXT,
+        web_url             TEXT,
+        author_name         TEXT,
+        author_handle       TEXT,
+        media_json          TEXT,
+        signal_score        REAL NOT NULL DEFAULT 0,
+        signal_flags_json   TEXT NOT NULL DEFAULT '[]',
+        published_at        INTEGER,
+        captured_at         INTEGER NOT NULL,
+        updated_at          INTEGER NOT NULL,
+        UNIQUE (source_id, external_key)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_items_feed ON items(published_at DESC, captured_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_items_story ON items(story_id, published_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_items_source_time ON items(source_id, captured_at DESC)`,
+
+    // 6. 全文检索虚拟表（FTS5 + unicode61）
+    `CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
+        item_id UNINDEXED,
+        title,
+        summary,
+        content_text,
+        author_name,
+        tokenize = 'unicode61'
+    )`,
+
+    // 7. 轻量标签与专题归属
+    `CREATE TABLE IF NOT EXISTS story_tags (
+        story_id    TEXT NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+        tag         TEXT NOT NULL,
+        source      TEXT NOT NULL DEFAULT 'agent' CHECK (source IN ('system', 'agent', 'human')),
+        created_at  INTEGER NOT NULL,
+        PRIMARY KEY (story_id, tag)
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_story_tags_tag ON story_tags(tag, story_id)`,
+
+    // 8. 研报与安全 HTML 简报表
+    `CREATE TABLE IF NOT EXISTS briefs (
+        id                  TEXT PRIMARY KEY,
+        story_id            TEXT REFERENCES stories(id) ON DELETE SET NULL,
+        kind                TEXT NOT NULL CHECK (kind IN ('story_deep_read', 'daily_digest', 'alert_brief', 'custom_html')),
+        render_mode         TEXT NOT NULL CHECK (render_mode IN ('markdown', 'custom_html')),
+        version             INTEGER NOT NULL DEFAULT 1,
+        headline            TEXT NOT NULL,
+        summary             TEXT NOT NULL,
+        markdown_body       TEXT,
+        html_body           TEXT,
+        html_sha256         TEXT,
+        evidence_json       TEXT NOT NULL DEFAULT '[]',
+        memory_refs_json    TEXT NOT NULL DEFAULT '[]',
+        producer            TEXT NOT NULL DEFAULT 'agent',
+        model_id            TEXT,
+        created_at          INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_briefs_story ON briefs(story_id, created_at DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_briefs_kind ON briefs(kind, created_at DESC)`,
+
+    // 9. QQ 推送规则与送达账本
+    `CREATE TABLE IF NOT EXISTS delivery_rules (
+        id                  TEXT PRIMARY KEY,
+        name                TEXT NOT NULL,
+        enabled             INTEGER NOT NULL DEFAULT 1,
+        channel             TEXT NOT NULL DEFAULT 'qq_onebot11',
+        target_label        TEXT NOT NULL,
+        target_secret_ref   TEXT NOT NULL,
+        trigger_mode        TEXT NOT NULL CHECK (trigger_mode IN ('schedule', 'alert', 'both')),
+        cron_expr           TEXT,
+        min_signal_level    TEXT NOT NULL DEFAULT 'alert' CHECK (min_signal_level IN ('normal', 'watch', 'alert')),
+        filter_json         TEXT NOT NULL DEFAULT '{}',
+        template_mode       TEXT NOT NULL DEFAULT 'text_summary' CHECK (template_mode IN ('text_summary', 'brief_link', 'digest_card')),
+        cooldown_seconds    INTEGER NOT NULL DEFAULT 300,
+        last_sent_at        INTEGER,
+        created_at          INTEGER NOT NULL,
+        updated_at          INTEGER NOT NULL
+    )`,
+    `CREATE TABLE IF NOT EXISTS delivery_logs (
+        id                  TEXT PRIMARY KEY,
+        rule_id             TEXT NOT NULL REFERENCES delivery_rules(id) ON DELETE CASCADE,
+        brief_id            TEXT REFERENCES briefs(id) ON DELETE SET NULL,
+        story_id            TEXT REFERENCES stories(id) ON DELETE SET NULL,
+        idempotency_key     TEXT NOT NULL UNIQUE,
+        status              TEXT NOT NULL CHECK (status IN ('queued', 'sent', 'failed', 'skipped')),
+        error_code          TEXT,
+        error_message       TEXT,
+        sent_at             INTEGER,
+        created_at          INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_delivery_logs_rule ON delivery_logs(rule_id, created_at DESC)`,
+
+    // 10. 轻量采集运行日志
+    `CREATE TABLE IF NOT EXISTS ingest_runs (
+        id                  TEXT PRIMARY KEY,
+        source_id           TEXT NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+        trigger_kind        TEXT NOT NULL CHECK (trigger_kind IN ('schedule', 'manual', 'realtime_ws')),
+        status              TEXT NOT NULL CHECK (status IN ('running', 'succeeded', 'failed')),
+        fetched_count       INTEGER NOT NULL DEFAULT 0,
+        created_count       INTEGER NOT NULL DEFAULT 0,
+        updated_count       INTEGER NOT NULL DEFAULT 0,
+        duplicate_count     INTEGER NOT NULL DEFAULT 0,
+        error_code          TEXT,
+        error_message       TEXT,
+        started_at          INTEGER NOT NULL,
+        finished_at         INTEGER
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_ingest_runs_source ON ingest_runs(source_id, started_at DESC)`,
+];
+
+export function applyCosmosMigrations(db: Database, nowMs: number = Date.now()): void {
+    db.transaction(() => {
+        for (const sql of MIGRATION_V1_STATEMENTS) {
+            db.exec(sql);
+        }
+        db.query("INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?, ?)").run(
+            COSMOS_SCHEMA_VERSION,
+            nowMs,
+        );
+    })();
+}

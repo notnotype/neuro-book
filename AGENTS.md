@@ -85,6 +85,7 @@ NeuroBook 是本地优先的长篇写作工作区；作品文件、SQLite、Agen
 neuro-book/
 ├── packages/                       # Bun workspace；共同规则 packages/AGENTS.md
 │   ├── neuro-book/                 # 新应用（v2）：运行时底座 + workbench 底座，从零重建
+│   ├── cosmos/                     # Cosmos 个人情报工作台：基于 nb-host/nb-runtime/nb-models/nb-harness/nb-workflow 的并排全栈应用（w00068）
 │   ├── neuro-book-legacy/          # 旧应用（Nuxt），只作参照；依赖照装，不检查不修改
 │   ├── nb-runtime/                 # 内核：生命周期、服务装配、插件、应用门禁、诊断；运行时依赖只有 TypeBox，前后端共用
 │   ├── nb-harness/                 # NeuroBook Agent harness 重构（w00002），将作为内置插件的基础

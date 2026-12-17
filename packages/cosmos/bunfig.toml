@@ -1,0 +1,5 @@
+[test]
+# 模型服务在测试中默认不出本机，不拉取在线目录。
+preload = ["./src/server/testing/offline-env.ts"]
+# 组件测试由 Vitest 运行（vitest.config.ts）：Bun 不能加载 .vue。
+pathIgnorePatterns = ["**/*.dom.test.ts"]

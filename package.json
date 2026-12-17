@@ -57,6 +57,7 @@
     "packages/nb-site-market-web",
     "packages/nb-site-shell",
     "packages/neuro-book",
+    "packages/cosmos",
     "packages/neuro-book-legacy"
   ],
   "type": "module",

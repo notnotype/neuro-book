@@ -1,0 +1,33 @@
+/**
+ * Cosmos 产品插件清单（唯一入口）：只引用各插件描述，不引用前后端实现。
+ */
+
+import type {PluginDescriptor} from "@notnotype/nb-runtime/plugins";
+
+import {descriptor as agent} from "./plugins/agent/plugin";
+import {descriptor as diagnostics} from "./plugins/diagnostics/plugin";
+import {descriptor as http} from "./plugins/http/plugin";
+import {descriptor as models} from "./plugins/models/plugin";
+import {descriptor as network} from "./plugins/network/plugin";
+import {descriptor as safeHtml} from "./plugins/safe-html/plugin";
+import {descriptor as secrets} from "./plugins/secrets/plugin";
+import {descriptor as settings} from "./plugins/settings/plugin";
+import {descriptor as storage} from "./plugins/storage/plugin";
+import {descriptor as workbenchShell} from "./plugins/workbench-shell/plugin";
+import {descriptor as workflows} from "./plugins/workflows/plugin";
+
+export type {PluginDescriptor};
+
+export const productPlugins: ReadonlyArray<PluginDescriptor> = [
+    diagnostics,
+    http,
+    storage,
+    secrets,
+    settings,
+    network,
+    models,
+    workflows,
+    agent,
+    safeHtml,
+    workbenchShell,
+];

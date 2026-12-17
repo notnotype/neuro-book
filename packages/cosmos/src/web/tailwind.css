@@ -1,0 +1,17 @@
+/*
+ * Cosmos 前端 Tailwind v4 入口（对齐 packages/neuro-book/src/web/tailwind.css）：
+ * 必须先声明 4 层顺序，再引入 tailwindcss theme、the-new-css-reset(base)、utilities 与 nb-* 样式入口。
+ */
+
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "the-new-css-reset/css/reset.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "@notnotype/nb-ui/tailwind.css";
+@import "@notnotype/nb-agent-ui/tailwind.css";
+@import "@notnotype/nb-markdown/tailwind.css";
+@import "@notnotype/nb-markdown/markdown.css";
+
+@source "../";
+@source not "../**/*.test.ts";

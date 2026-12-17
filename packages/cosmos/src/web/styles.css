@@ -1,0 +1,22 @@
+@layer base {
+    html,
+    body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background-color: var(--bg-main, #ece8df);
+        color: var(--text-main, #1f1c17);
+        font-family: var(--font-ui, system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    button {
+        cursor: pointer;
+    }
+
+    button:focus-visible,
+    [tabindex]:focus-visible {
+        outline: 2px solid var(--accent-main, #076ce1);
+        outline-offset: 2px;
+    }
+}

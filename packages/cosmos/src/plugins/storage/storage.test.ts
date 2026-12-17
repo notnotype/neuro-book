@@ -1,0 +1,194 @@
+import {afterEach, describe, expect, test} from "bun:test";
+import {mkdtempSync, rmSync} from "node:fs";
+import {join} from "node:path";
+
+import {resolveAgentTempRoot} from "@notnotype/neuro-book-test-support/paths";
+
+import {CosmosDatabaseLockError, openCosmosDatabase, SQLITE_PRAGMA_SEQUENCE} from "./backend/database";
+import {computeContentFingerprint, deriveExternalKey, toFtsMatchQuery} from "./backend/keys";
+import {COSMOS_BUSINESS_TABLES, COSMOS_FTS_TABLE} from "./backend/schema";
+
+const createdDirs: string[] = [];
+
+function createTempDir(): string {
+    const dir = mkdtempSync(join(resolveAgentTempRoot(), "cosmos-storage-"));
+    createdDirs.push(dir);
+    return dir;
+}
+
+afterEach(() => {
+    while (createdDirs.length > 0) {
+        const dir = createdDirs.pop()!;
+        rmSync(dir, {recursive: true, force: true});
+    }
+});
+
+describe("cosmos.storage", () => {
+    test("严格按序执行 PRAGMA、建齐 10 张业务表与 items_fts 虚表并支持幂等重启", () => {
+        const dir = createTempDir();
+        const dbPath = join(dir, "cosmos.sqlite");
+        const executedPragmas: string[] = [];
+
+        const first = openCosmosDatabase({
+            dbPath,
+            onPragma: (statement) => executedPragmas.push(statement),
+        });
+        try {
+            expect(executedPragmas).toEqual([...SQLITE_PRAGMA_SEQUENCE]);
+            expect(first.db.query<{busy_timeout?: number; timeout?: number}, []>("PRAGMA busy_timeout").get()).toBeTruthy();
+            const modeRow = first.db.query<{journal_mode: string}, []>("PRAGMA journal_mode").get();
+            expect(modeRow?.journal_mode.toLowerCase()).toBe("wal");
+            const fkRow = first.db.query<{foreign_keys: number}, []>("PRAGMA foreign_keys").get();
+            expect(fkRow?.foreign_keys).toBe(1);
+
+            const tables = first.db
+                .query<{name: string}, []>("SELECT name FROM sqlite_master WHERE type = 'table'")
+                .all()
+                .map((row) => row.name);
+            for (const tableName of COSMOS_BUSINESS_TABLES) {
+                expect(tables).toContain(tableName);
+            }
+            expect(tables).toContain(COSMOS_FTS_TABLE);
+        } finally {
+            first.close();
+        }
+
+        // 二次打开幂等通过
+        const second = openCosmosDatabase({dbPath});
+        try {
+            const versionRow = second.db.query<{version: number}, []>("SELECT MAX(version) AS version FROM schema_migrations").get();
+            expect(versionRow?.version).toBe(1);
+        } finally {
+            second.close();
+        }
+    });
+
+    test("nb-flock 单写锁阻止同库并发双写句柄，并在关闭后释放", () => {
+        const dir = createTempDir();
+        const dbPath = join(dir, "cosmos.sqlite");
+        const first = openCosmosDatabase({dbPath});
+        try {
+            expect(() => openCosmosDatabase({dbPath})).toThrow(CosmosDatabaseLockError);
+        } finally {
+            first.close();
+        }
+        const reopened = openCosmosDatabase({dbPath});
+        reopened.close();
+    });
+
+    test("强制外键约束、支持事务同步 items_fts 与安全特殊字符转义检索", () => {
+        const dir = createTempDir();
+        const dbPath = join(dir, "cosmos.sqlite");
+        const handle = openCosmosDatabase({dbPath});
+        try {
+            // 外键约束：引用不存在的 source_id 必须失败
+            expect(() =>
+                handle.upsertItemWithFts({
+                    id: "item-orphan",
+                    sourceId: "src-missing",
+                    externalKey: "external:1",
+                    contentFingerprint: "fp-1",
+                    sourceKind: "rss",
+                    title: "Orphan",
+                    contentText: "Should fail FK",
+                    capturedAt: 1000,
+                    updatedAt: 1000,
+                }),
+            ).toThrow();
+
+            // 插入合法 source 与 story
+            handle.db
+                .query("INSERT INTO sources (id, name, kind, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+                .run("src-rss-1", "SemiAnalysis RSS", "rss", 1000, 1000);
+            handle.db
+                .query("INSERT INTO stories (id, title, latest_activity_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
+                .run("story-1", "Blackwell 液冷散热", 1000, 1000, 1000);
+
+            const fp1 = computeContentFingerprint({
+                title: "Blackwell Rack Thermal Rumor",
+                summary: "Supply chain checks on liquid cooling",
+                contentText: "Detailed report on NVIDIA Blackwell GB200 cooling and manifold suppliers.",
+                webUrl: "https://example.com/posts/1#frag",
+            });
+            const created = handle.upsertItemWithFts({
+                id: "item-1",
+                sourceId: "src-rss-1",
+                storyId: "story-1",
+                externalKey: deriveExternalKey({externalId: "guid-100"}),
+                contentFingerprint: fp1,
+                sourceKind: "rss",
+                title: "Blackwell Rack Thermal Rumor",
+                summary: "Supply chain checks on liquid cooling",
+                contentText: "Detailed report on NVIDIA Blackwell GB200 cooling and manifold suppliers.",
+                webUrl: "https://example.com/posts/1",
+                authorName: "Dylan",
+                capturedAt: 1000,
+                updatedAt: 1000,
+            });
+            expect(created).toEqual({id: "item-1", created: true, changed: true});
+
+            // 相同内容指纹重复入库返回 unchanged
+            const dup = handle.upsertItemWithFts({
+                id: "item-2",
+                sourceId: "src-rss-1",
+                storyId: "story-1",
+                externalKey: deriveExternalKey({externalId: "guid-100"}),
+                contentFingerprint: fp1,
+                sourceKind: "rss",
+                title: "Blackwell Rack Thermal Rumor",
+                summary: "Supply chain checks on liquid cooling",
+                contentText: "Detailed report on NVIDIA Blackwell GB200 cooling and manifold suppliers.",
+                capturedAt: 2000,
+                updatedAt: 2000,
+            });
+            expect(dup).toEqual({id: "item-1", created: false, changed: false});
+
+            // FTS5 正常检索与特殊字符（-、*、()、OR、NEAR、双引号）不抛语法错
+            const hits = handle.searchItemsFts("Blackwell manifold");
+            expect(hits.length).toBe(1);
+            expect(hits[0]?.itemId).toBe("item-1");
+
+            expect(() => handle.searchItemsFts('Blackwell -OR (GB200*) NEAR "cooling"')).not.toThrow();
+            expect(handle.searchItemsFts("--- *** ()")).toEqual([]);
+
+            // 内容更新时同步覆盖 FTS5 索引（旧词不可命中，新词可命中）
+            const fp2 = computeContentFingerprint({
+                title: "Blackwell Rack Updated",
+                contentText: "Updated manifold shipment schedule confirmed for Q3.",
+            });
+            const updated = handle.upsertItemWithFts({
+                id: "item-3",
+                sourceId: "src-rss-1",
+                storyId: "story-1",
+                externalKey: deriveExternalKey({externalId: "guid-100"}),
+                contentFingerprint: fp2,
+                sourceKind: "rss",
+                title: "Blackwell Rack Updated",
+                contentText: "Updated manifold shipment schedule confirmed for Q3.",
+                capturedAt: 3000,
+                updatedAt: 3000,
+            });
+            expect(updated).toEqual({id: "item-1", created: false, changed: true});
+            expect(handle.searchItemsFts("shipment")).toHaveLength(1);
+            expect(handle.searchItemsFts("Rumor")).toHaveLength(0);
+        } finally {
+            handle.close();
+        }
+    });
+
+    test("deriveExternalKey 三层优先级、content_fingerprint 剔除噪声与 toFtsMatchQuery 转义", () => {
+        expect(deriveExternalKey({externalId: "guid-1", webUrl: "https://a.com/1"})).toBe("external:guid-1");
+        expect(deriveExternalKey({webUrl: "https://a.com/1#section"})).toBe("url:https://a.com/1");
+        const fb1 = deriveExternalKey({title: "T", contentText: "Body", publishedAt: 10, locator: {b: 2, a: 1}});
+        const fb2 = deriveExternalKey({title: "T", contentText: "Body", publishedAt: 10, locator: {a: 1, b: 2}});
+        expect(fb1.startsWith("fallback:")).toBe(true);
+        expect(fb1).toBe(fb2);
+
+        const fpA = computeContentFingerprint({title: "A", contentText: "Hello", webUrl: "https://a.com/x#1"});
+        const fpB = computeContentFingerprint({title: " A ", contentText: "Hello ", webUrl: "https://a.com/x#2"});
+        expect(fpA).toBe(fpB);
+
+        expect(toFtsMatchQuery('foo-bar "baz" OR *')).toBe('"foo-bar" """baz""" "OR"');
+        expect(toFtsMatchQuery("   ---   ")).toBeNull();
+    });
+});

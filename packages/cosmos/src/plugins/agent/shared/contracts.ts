@@ -1,0 +1,168 @@
+/**
+ * `cosmos.agent` 公开合同：
+ * - 进程内服务 `cosmosAgentKey`（封装 `AgentHost`、`SessionTable`、`complete` 与受限 `memory/` 文件夹服务）；
+ * - 扩展贡献点 `agent.profiles`、`agent.tools`、`agent.extensions`；
+ * - 远程合同 `cosmos.agent/agent`（会话列表与 `memory/` 目录读写）。
+ */
+
+import {Type} from "typebox";
+
+import type {
+    AgentHost,
+    AnyExtension,
+    AnyProfile,
+    Complete,
+    ToolDeclaration,
+    ToolImplementation,
+} from "@notnotype/nb-harness/kernel/contracts";
+import type {SessionFiles} from "@notnotype/nb-harness/kit/files";
+import type {SessionTable} from "@notnotype/nb-harness/kit/sessions";
+import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
+import {defineRemoteService} from "@notnotype/nb-runtime/remote";
+import {defineServiceKey} from "@notnotype/nb-runtime/services";
+import type {ServiceKey} from "@notnotype/nb-runtime/services";
+
+export const AGENT_PROFILES_POINT = "agent.profiles";
+export const AGENT_TOOLS_POINT = "agent.tools";
+export const AGENT_EXTENSIONS_POINT = "agent.extensions";
+
+export const agentProfilesPoint: ContributionPointDefinition = {
+    id: AGENT_PROFILES_POINT,
+    implementation: "required",
+    schema: Type.Object({
+        title: Type.Optional(Type.String()),
+        description: Type.Optional(Type.String()),
+    }),
+};
+
+export const agentToolsPoint: ContributionPointDefinition = {
+    id: AGENT_TOOLS_POINT,
+    implementation: "required",
+    schema: Type.Object({
+        description: Type.Optional(Type.String()),
+    }),
+};
+
+export const agentExtensionsPoint: ContributionPointDefinition = {
+    id: AGENT_EXTENSIONS_POINT,
+    implementation: "required",
+    schema: Type.Object({
+        dependsOn: Type.Optional(Type.Array(Type.String())),
+        tags: Type.Optional(Type.Array(Type.String())),
+        install: Type.Optional(Type.Literal("on-request")),
+    }),
+};
+
+export interface ContributedToolProvider {
+    readonly declaration: ToolDeclaration;
+    readonly create: () => ToolImplementation | Promise<ToolImplementation>;
+}
+
+export type ContributedProfile = AnyProfile;
+export type ContributedAgentExtension = AnyExtension;
+
+export interface MemoryFileEntry {
+    readonly path: string;
+    readonly kind: "file" | "directory";
+}
+
+export type MemoryOpResult<T> =
+    | {readonly ok: true; readonly value: T}
+    | {readonly ok: false; readonly code: string; readonly detail: string};
+
+export interface CosmosMemoryService {
+    readonly rootDir: string;
+    readonly sessionFiles: SessionFiles;
+    list(relativeDir?: string): Promise<MemoryOpResult<readonly MemoryFileEntry[]>>;
+    read(relativePath: string): Promise<MemoryOpResult<{readonly path: string; readonly content: string; readonly hash: string}>>;
+    write(relativePath: string, content: string, options?: {readonly expectedHash?: string; readonly createParents?: boolean}): Promise<MemoryOpResult<{readonly path: string; readonly hash: string}>>;
+}
+
+export interface CosmosAgentService {
+    readonly host: AgentHost;
+    readonly sessions: SessionTable;
+    readonly memory: CosmosMemoryService;
+    readonly complete: (options: Parameters<Complete>[1]) => ReturnType<Complete>;
+    listSessions(): Promise<readonly {readonly id: string; readonly profile: string; readonly createdAt: number}[]>;
+    listProfiles(): readonly string[];
+}
+
+export const cosmosAgentKey: ServiceKey<CosmosAgentService> = defineServiceKey<CosmosAgentService>("cosmos.agent/agent");
+
+const ErrorDetailSchema = Type.Object({detail: Type.String()});
+
+export const cosmosAgentContract = defineRemoteService({
+    id: "cosmos.agent/agent",
+    version: 1,
+    provider: "server",
+    callers: ["browser"],
+    methods: {
+        listSessions: {
+            effect: "read",
+            input: Type.Object({}),
+            output: Type.Object({
+                sessions: Type.Array(Type.Object({
+                    id: Type.String(),
+                    profile: Type.String(),
+                    createdAt: Type.Number(),
+                })),
+            }),
+            errors: {},
+        },
+        listMemory: {
+            effect: "read",
+            input: Type.Object({
+                dir: Type.Optional(Type.String()),
+            }),
+            output: Type.Object({
+                entries: Type.Array(Type.Object({
+                    path: Type.String(),
+                    kind: Type.Union([Type.Literal("file"), Type.Literal("directory")]),
+                })),
+            }),
+            errors: {
+                "invalid-address": ErrorDetailSchema,
+                "outside-root": ErrorDetailSchema,
+                "not-found": ErrorDetailSchema,
+                "io-failed": ErrorDetailSchema,
+            },
+        },
+        readMemory: {
+            effect: "read",
+            input: Type.Object({
+                path: Type.String({minLength: 1}),
+            }),
+            output: Type.Object({
+                path: Type.String(),
+                content: Type.String(),
+                hash: Type.String(),
+            }),
+            errors: {
+                "invalid-address": ErrorDetailSchema,
+                "outside-root": ErrorDetailSchema,
+                "not-found": ErrorDetailSchema,
+                "not-a-file": ErrorDetailSchema,
+                "io-failed": ErrorDetailSchema,
+            },
+        },
+        writeMemory: {
+            effect: "write",
+            input: Type.Object({
+                path: Type.String({minLength: 1}),
+                content: Type.String(),
+                expectedHash: Type.Optional(Type.String()),
+            }),
+            output: Type.Object({
+                path: Type.String(),
+                hash: Type.String(),
+            }),
+            errors: {
+                "invalid-address": ErrorDetailSchema,
+                "outside-root": ErrorDetailSchema,
+                conflict: ErrorDetailSchema,
+                "permission-denied": ErrorDetailSchema,
+                "io-failed": ErrorDetailSchema,
+            },
+        },
+    },
+});

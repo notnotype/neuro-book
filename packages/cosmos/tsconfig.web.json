@@ -1,0 +1,34 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "lib": ["ESNext", "DOM", "DOM.Iterable"],
+        "types": ["vite/client"],
+        "strict": true,
+        "resolveJsonModule": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "paths": {
+            "cosmos/*": ["./src/*"]
+        }
+    },
+    "include": [
+        "src/web",
+        "src/shared",
+        "src/manifest.ts",
+        "src/plugins/*/plugin.ts",
+        "src/plugins/*/shared",
+        "src/plugins/*/web"
+    ],
+    "exclude": [
+        "**/*.test.ts"
+    ],
+    "vueCompilerOptions": {
+        "checkUnknownProps": true,
+        "checkUnknownEvents": true,
+        "checkUnknownComponents": true,
+        "dataAttributes": ["data-*"]
+    }
+}

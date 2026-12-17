@@ -1,0 +1,16 @@
+{
+    "extends": "./tsconfig.web.json",
+    "compilerOptions": {
+        "types": ["vite/client", "node"]
+    },
+    "include": [
+        "src/web",
+        "src/shared",
+        "src/manifest.ts",
+        "src/plugins/*/plugin.ts",
+        "src/plugins/*/shared",
+        "src/plugins/*/web",
+        "src/**/*.dom.test.ts"
+    ],
+    "exclude": []
+}

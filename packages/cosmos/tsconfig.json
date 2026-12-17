@@ -1,0 +1,32 @@
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "lib": ["ESNext"],
+        "types": ["bun"],
+        "strict": true,
+        "resolveJsonModule": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "forceConsistentCasingInFileNames": true,
+        "paths": {
+            "cosmos/*": ["./src/*"]
+        }
+    },
+    "include": [
+        "src/*.ts",
+        "src/server",
+        "src/shared",
+        "src/plugins/*/plugin.ts",
+        "src/plugins/*/backend",
+        "src/plugins/*/shared",
+        "src/**/*.test.ts",
+        "vite.config.ts",
+        "vitest.config.ts"
+    ],
+    "exclude": [
+        "src/**/*.dom.test.ts",
+        "src/plugins/*/web/**/*.test.ts"
+    ]
+}
