@@ -196,6 +196,11 @@ function defineSceneStore(bound: boolean) {
                 setCompanionPosition(position: CompanionStateRecord["position"]): void {
                     commitCompanion({...companionLocal.value, position});
                 },
+                /** 别处要看消息视图（`focus-session` 等）：收起着就回到收起前的形态，已展开不动。 */
+                expandCompanion(): void {
+                    const current = companionLocal.value;
+                    if (current.mode === "collapsed") commitCompanion({...current, mode: current.restore});
+                },
                 /** 标题栏的入口：展开着就收起，收起着就回到收起前的形态。 */
                 toggleCompanion(): CompanionStateRecord["mode"] {
                     const current = companionLocal.value;

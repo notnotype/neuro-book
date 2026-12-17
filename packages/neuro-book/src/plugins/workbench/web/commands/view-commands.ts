@@ -22,7 +22,7 @@ import {moveTargetsOf, viewKey} from "../state/layout-present";
 import type {MoveTarget} from "../state/layout-present";
 import {workbenchState} from "../state/public-state";
 import type {SceneStore} from "../state/scene-store";
-import {AGENT_CONVERSATION_VIEW_ID, preferredAgentFloatRect} from "./scene-commands";
+import {AGENT_CONVERSATION_VIEW_ID} from "./scene-commands";
 
 export const MOVE_VIEW_COMMAND = "nbook.view.move-view";
 export {OPEN_VIEW_COMMAND};
@@ -140,7 +140,7 @@ async function pickAndMove(store: LayoutDocStore, quickPick: QuickPick): Promise
 }
 
 /** 不移动焦点：成功表示布局已改，视图在下一次渲染时出现。场景模式下同时展开其所在的按需区域或浮动 Agent。 */
-async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | null): Promise<CommandResult<null>> {
+function openView(store: LayoutDocStore, viewId: string, scenes?: SceneStore | null): CommandResult<null> {
     if (!store.state.catalog.has(viewId)) return {ok: false, code: "invalid-args", reason: workbenchText("viewCommands.unknownView", {viewId})};
     if (scenes != null && scenes.state.mode === "scene") {
         const active = scenes.state.activeScene;
@@ -151,8 +151,9 @@ async function openView(store: LayoutDocStore, viewId: string, scenes?: SceneSto
             if (region === "panel") {
                 scenes.actions.setScenePanelOpen(scenes.state.activeSceneId, true);
             } else if (region === "auxiliarybar" && viewId === AGENT_CONVERSATION_VIEW_ID && (active?.declaration.agentMode ?? "floating") === "floating") {
-                const floated = await store.actions.floatTab(viewKey(viewId), preferredAgentFloatRect(store.state.extent));
-                if (floated.ok) return DONE;
+                // 浮动 Agent 的场景里右栏是隐藏的：消息视图由写作搭子（`workbench.companions`）呈现，打开它就是展开搭子。
+                scenes.actions.expandCompanion();
+                return DONE;
             }
         }
     }
