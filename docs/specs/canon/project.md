@@ -67,7 +67,7 @@ owners:
 | `decisions`、`suggestions` | 读 | 状态筛选、游标；`decisions` 还能按挂的对象筛 | 决策、正文建议 |
 | `lines` | 读 | — | 世界线的树：每条线的 id、名字、父线、种类、定义它的分叉、在实际模式与按计划模式下各自存不存在（planned：只给一个“存不存在”，两种模式相同）、是否已建（[`canon.worldlines`](worldlines.md)） |
 | `presence` | 读 | 人（条目 id）、线、安放的范围（planned：先后上的两点，[`canon.model`](model.md) 输出 29）、模式 | 他在场的剧情变更，另给这段里没记参与者的变更数（[`canon.model`](model.md) 输出 29） |
-| `tellings` | 读 | 讲述位置或章的范围、筛选（条目、标注种类、是否生效）、游标 | 讲述、所在的对象、发生点、失联与原因（[`canon.model`](model.md) 输出 24 到 27）（planned：另可给线，每条讲述另带章里第几、“章已不在”，候选讲述另带主序、补叙或预叙，同一 Spec 输出 43） |
+| `tellings` | 读 | 讲述位置或章的范围、筛选（条目、标注种类、是否生效）、游标 | 讲述、所在的对象、发生点、失联与原因（[`canon.model`](model.md) 输出 24 到 27）（planned：另可给线 `line`，每条讲述另带章里第几 `order`、“章已不在” `chapterMissing`，候选讲述另带分类 `class`：`main` 主序、`flashback` 补叙、`foreshadow` 预叙、`merged` 并入主序的读取位置讲述、`unmerged` 没并入的，[`canon.model`](model.md) 输出 43） |
 | `time` | 读 | 线、模式、查询（[`canon.time`](time.md) 输出 8） | 范围与依据 |
 | `openView` | 读 | 看的人（条目 id，可以没有）、线、位置上限（读取位置）、用途（`writer`、`character`、其它文字） | 视图令牌（输出 24） |
 | `closeView` | 读 | 视图令牌 | — |
@@ -149,7 +149,7 @@ owners:
     - `records`：登记的插件记录种类变了；重读 `records` 与记录的 `object` 读取，它们的诊断（`record-kind-unknown`、`record-version-unsupported`）可能变了（[`canon.model`](model.md) 输出 47）。（planned）
 35. **新方法与视图令牌。** 带视图令牌时：`components` 照常（登记不涉及位置）（planned）；`origins`、`revision` 拒绝（`view-denied`）；`chapters` 按输出 28；`previewEdit`、`recordNote` 同别的预览与写入，拒绝。（planned）`records` 拒绝（`view-denied`）：记录不随位置变，无法按位置上限裁剪。（planned）
 36. **旧格式拒开。**（planned）打开时日志里有格式 1 或 2 的行：世界不重放、不打开，进入“需要转换”状态：除 `status` 以外的读写都得到 `world-format-outdated`，详情写日志用的格式、第一处旧格式所在的段与行，与“用转换命令转换后再打开”；不改写、不挪动任何文件。`status` 照常返回这个状态与同样的详情。空目录与只有格式 3 的日志照常打开；比 3 大的、不认识的格式照输出 4 只读。转换命令另立（先备份、转设定与剧情、出转换报告、校验新日志后才切换），不属于本能力，也不进插件的业务代码。
-37. **`changes` 的筛选。**（planned）在输出 31 的基础上（`before`、`status`、`order`、`range` 照输出 31 的 planned 口径），其余筛选改为：章（这一章有正文、细纲或读取位置的讲述的变更）、涉及的条目、`namespace`（同上）、确定度 `certainty`、已记账 `booked`、生效状态、性质、所在线 `placedOn`、只列某条线视图里的 `inView`、有没有先后 `ordered`、讲述 `told`（`none` 没有正文或细纲讲述（读取位置的讲述不算，[`canon.model`](model.md) 输出 43）、`unwritten` 有正文或细纲讲述但没写、`written` 写了，[`canon.model`](model.md) 输出 46）、落选 `discarded`（[`canon.model`](model.md) 输出 48）、先后的范围 `{after?, through?}`（变更 id，按先后键的全序，`after` 不含、`through` 含；没有先后的变更不在任何范围里）。去掉剧情线 `line`、已写或计划与计划进展。每条变更另带确定度、已记账、先后键、线、写没写、落选与否、前因的分类（普通、跨世界线、够不着，同一 Spec 输出 39）；套没套上仍按 `worldline` 那条线算。
+37. **`changes` 的筛选。**（planned）在输出 31 的基础上（`before`、`status`、`order`、`range` 照输出 31 的 planned 口径），其余筛选改为：章（这一章有正文、细纲或读取位置的讲述的变更）、涉及的条目、`namespace`（同上）、确定度 `certainty`、已记账 `booked`、生效状态、性质、所在线 `placedOn`、只列某条线视图里的 `inView`、有没有先后 `ordered`、讲述 `told`（`none` 没有正文或细纲讲述（读取位置的讲述不算，[`canon.model`](model.md) 输出 43）、`unwritten` 有正文或细纲讲述但没写、`written` 写了，[`canon.model`](model.md) 输出 46）、落选 `discarded`（[`canon.model`](model.md) 输出 48）、先后的范围 `{after?, through?}`（变更 id，按先后键的全序，`after` 不含、`through` 含；没有先后的变更不在任何范围里）。去掉剧情线 `line`、已写或计划与计划进展。每条变更另带确定度、已记账、先后键、线、写没写 `written`、落选与否 `discarded?: {decision, group}`（受限视图不带）、前因的分类 `causes: [{change, kind}]`（`kind` 为 `ordinary` 普通、`cross-line` 跨世界线、`unreachable` 够不着，[`canon.model`](model.md) 输出 39；与 `causedBy` 逐项对应）；套没套上仍按 `worldline` 那条线算。
 38. **远程合同的版本。**（planned）随格式 3，已有方法的输入与语义变了（读取位置、剧情变更的形状、`changes` 与 `presence` 的筛选），远程合同 `nbook.canon/world` 的版本从 2 升到 3。版本不同的调用方得到路由层的 `version-changed`（[远程服务与 RPC 协议](../runtime/plugin-channel.md)），刷新页面后照常；旧会话里 Agent 工具与 eval 对象按旧形状发来的调用同样失败，不按旧形状猜。
 
 ## 状态与转换
