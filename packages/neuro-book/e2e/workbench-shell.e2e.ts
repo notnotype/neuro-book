@@ -25,7 +25,7 @@ import type {LayoutDoc, PanelName} from "@notnotype/nb-workbench-layout";
 
 import {CLIENT_IDENTITY_KEY} from "nbook/web/host/client-identity";
 
-import {startDevSession, startProbeServer} from "./fixtures";
+import {enterIdeMode, startDevSession, startProbeServer} from "./fixtures";
 import {PROJECT_TEST_VIEW} from "nbook/shared/testing/project-view-contract";
 import type {DevSession, ProductServer} from "./fixtures";
 import {parkExplorerExtras} from "./support/explorer";
@@ -187,6 +187,7 @@ test.describe("产品页", () => {
     async function open(page: Page): Promise<void> {
         await page.goto(new URL("/workbench", server.url).href);
         await expect(page.locator("[data-workbench-root]")).toHaveAttribute("data-window-state", "ready");
+        await enterIdeMode(page);
         // 记录读完前状态栏的面板按钮不可用：等按钮可用。
         await expect(panelToggle(page)).toBeEnabled();
     }
@@ -519,7 +520,8 @@ test.describe("产品页", () => {
         // 编辑组不动：列收起不是整行变矮。
         expect(await box(page, "g0")).toEqual(editor);
         // 这一列两节之间的分隔线拖不动（展开靠点标题），线照画。
-        const panes = page.locator('[data-workbench-surface] [data-sash-kind="panes"]').first();
+        // 按键指名侧栏这一列：分隔线的 DOM 顺序随分节出现的先后变（从场景模式切进来时底部面板的那条在前）。
+        const panes = page.locator('[data-workbench-surface] [data-sash-kind="panes"][data-sash="region:sidebar:0"]');
         await expect(panes).toHaveAttribute("aria-disabled", "true");
         const [upperBefore, lowerBefore] = [await box(page, upper), await box(page, lower)];
         const line = (await panes.boundingBox())!;
