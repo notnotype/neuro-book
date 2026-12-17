@@ -40,7 +40,8 @@ import {compileRulePattern, keywordList, matchRule} from "./rule-match";
 import {DEFAULT_SMTP_LIMITS, isValidMailbox, probeSmtp, sendSmtpMail} from "./smtp-client";
 import type {SmtpConnectionConfig, SmtpCredentials, SmtpLimits} from "./smtp-client";
 
-export type SemanticClassifier = (text: string, criterion: string) => Promise<boolean | null>;
+/** `null`：模型不可用或调用失败；`"timeout"`：超过调用时限。两者都不命中。 */
+export type SemanticClassifier = (text: string, criterion: string) => Promise<boolean | null | "timeout">;
 
 export interface WatchdogDeps {
     readonly storage: CosmosStorageService;
@@ -523,6 +524,12 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
             if (!takeSemanticSlot(state.semanticCalls)) return null;
             state.semanticCalls += 1;
             const verdict = await deps.classify(message.text, rule.pattern);
+            if (verdict === "timeout") {
+                // 评估队列在等模型：端点挂住时让本窗口剩下的语义判断全部跳过，否则每条消息都要再等一个超时。
+                semanticWindow.used = Number.POSITIVE_INFINITY;
+                deps.report("cosmos.watchdog.semantic-timeout", "Semantic triage timed out; skipped for the rest of the window", {ruleId: rule.id});
+                return null;
+            }
             return verdict === true ? `语义命中「${rule.pattern}」` : null;
         }
         const result = await matchRule({kind: rule.kind, pattern: rule.pattern, text: message.text, mentionsSelf: message.mentionsSelf}, regexRunner, deps.regexTimeoutMs?.() ?? DEFAULT_REGEX_TIMEOUT_MS);

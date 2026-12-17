@@ -533,4 +533,21 @@ describe("cosmos.watchdog", () => {
         await app.api(PLUGIN, "GET", "/status");
         expect(await bed.alerts()).toHaveLength(1);
     });
+
+    test("语义分诊超时：模型端点挂住不拖停评估队列，本窗口内不再调用模型", async () => {
+        const llm = startFakeLlm();
+        cleanups.push(() => llm.stop());
+        llm.setFallback(() => ({hang: true}));
+        const bed = await boot({settings: {
+            "agent.model": {baseUrl: llm.baseUrl, modelId: "triage-model", keyless: true},
+            "watchdog.semantic.timeoutMs": 300,
+        }});
+        await bed.app.api(PLUGIN, "POST", "/rules", {name: "语义", kind: "semantic", pattern: "涉及交付延期"});
+        await bed.app.api(PLUGIN, "POST", "/rules", {name: "关键词", kind: "keyword", pattern: "异动"});
+
+        await bed.say("第一条消息一切正常运行");
+        await bed.say("第二条消息有异动出现");
+        await waitUntil(async () => (await bed.alerts()).some((alert) => alert.ruleName === "关键词"), {description: "keyword alert behind a hung model call"});
+        expect(llm.requests).toHaveLength(1);
+    });
 });

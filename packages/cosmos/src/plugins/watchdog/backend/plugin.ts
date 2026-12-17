@@ -31,6 +31,7 @@ import {
 } from "../shared/contracts";
 import type {CosmosWatchdogService, WatchdogAlertStatus} from "../shared/contracts";
 import {createWatchdogService, DEFAULT_REGEX_TIMEOUT_MS, DEFAULT_SEMANTIC_BUDGET} from "./service";
+import type {SemanticClassifier} from "./service";
 import {DEFAULT_SMTP_LIMITS} from "./smtp-client";
 
 /**
@@ -63,13 +64,18 @@ export function triagePrompt(criterion: string, text: string, nonce: string): st
     return `监控条件：${criterion}\n${open}\n${text.slice(0, MAX_TRIAGE_TEXT)}\n${close}`;
 }
 
-function createClassifier(agent: CosmosAgentService): (text: string, criterion: string) => Promise<boolean | null> {
+const DEFAULT_TRIAGE_TIMEOUT_MS = 20_000;
+
+function createClassifier(agent: CosmosAgentService, timeoutMs: () => number): SemanticClassifier {
     return async (text, criterion) => {
+        const signal = AbortSignal.timeout(timeoutMs());
         const result = await agent.complete({
+            signal,
             profile: TRIAGE_PROFILE,
             input: {text: triagePrompt(criterion, text, crypto.randomUUID())},
         });
         // 模型没配置或调用失败：返回 null，规则不命中，不把“没判断”当成“判了不命中”。
+        if (signal.aborted) return "timeout";
         if (!result.ok || result.result.stopReason === "error") return null;
         return parseTriageVerdict(result.result.text);
     };
@@ -215,7 +221,7 @@ export const watchdogBackendPlugin: PluginDefinition = {
             const settings = context.services.require(cosmosSettingsKey);
             const agent = await context.services.resolve(cosmosAgentKey);
             const service = createWatchdogService({
-                ...(agent.status === "resolved" ? {classify: createClassifier(agent.instance)} : {}),
+                ...(agent.status === "resolved" ? {classify: createClassifier(agent.instance, () => positiveSetting(settings, WATCHDOG_SETTING_KEYS.semanticTimeoutMs, DEFAULT_TRIAGE_TIMEOUT_MS))} : {}),
                 storage: context.services.require(cosmosStorageKey),
                 secrets: context.services.require(cosmosSecretsKey),
                 settings,

@@ -24,6 +24,8 @@ export const WATCHDOG_SETTING_KEYS = {
     semanticPerWindow: "watchdog.semantic.perWindow",
     /** 语义分诊预算窗口长度（秒）。 */
     semanticWindowSeconds: "watchdog.semantic.windowSeconds",
+    /** 单次语义分诊模型调用的上限（毫秒）。 */
+    semanticTimeoutMs: "watchdog.semantic.timeoutMs",
 } as const;
 
 export const SMTP_SECRET_REF = "sec_smtp_main";

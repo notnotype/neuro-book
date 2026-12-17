@@ -11,6 +11,8 @@ export interface FakeLlmReply {
     /** 让模型调用一个工具；`args` 会被序列化成 arguments 字符串。 */
     readonly tool?: {readonly name: string; readonly args: Readonly<Record<string, unknown>>};
     readonly status?: number;
+    /** 收下请求后永不回复，直到 `stop()`。 */
+    readonly hang?: boolean;
 }
 
 export interface FakeLlmRequestBody {
@@ -47,6 +49,7 @@ export function startFakeLlm(): FakeLlmServer {
             requests.push(body);
             headers.push(Object.fromEntries(request.headers.entries()));
             const reply = queue.shift() ?? fallback(body);
+            if (reply.hang === true) return new Promise<Response>(() => undefined);
             if ((reply.status ?? 200) !== 200) {
                 return new Response(JSON.stringify({error: {message: "fake llm failure"}}), {
                     status: reply.status,
