@@ -5,4 +5,5 @@ export {default as SectionLayout} from "./SectionLayout.vue";
 export {default as SectionNavGroup} from "./SectionNavGroup.vue";
 export {default as SectionNavLink} from "./SectionNavLink.vue";
 export {default as SiteAvatar} from "./SiteAvatar.vue";
+export {default as SitePagination} from "./SitePagination.vue";
 export {default as SiteTopBar} from "./SiteTopBar.vue";

@@ -7,7 +7,8 @@
  */
 import {CATALOG_SORTS, MARKET_CATEGORIES, type CatalogListResponse} from "@notnotype/nb-site-market-contract/constants";
 import {DiscoverSummaryRow, type DiscoverChip} from "@notnotype/nb-site-shell/discover";
-import {Button, EmptyState, Input, Pagination, Select} from "@notnotype/nb-ui/components";
+import {SitePagination} from "@notnotype/nb-site-shell/shell";
+import {Button, EmptyState, Input, Select} from "@notnotype/nb-ui/components";
 import {computed, ref, watch} from "vue";
 import {useRoute, useRouter} from "vue-router";
 
@@ -150,7 +151,7 @@ const stale = computed(() => block.pending.value && block.data.value !== null);
             <PluginCard v-for="plugin in block.data.value.items" :key="plugin.id" :plugin="plugin" />
         </div>
 
-        <Pagination
+        <SitePagination
             v-if="pageCount > 1"
             class="market-list__pager"
             :model-value="query.page"

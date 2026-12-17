@@ -497,39 +497,6 @@ const rectOf = (locator: ReturnType<Page["locator"]>) => locator.evaluate((eleme
     return {x: box.x, y: box.y, width: box.width, height: box.height, right: box.right, bottom: box.bottom};
 });
 
-test("分页条：100 页从第 1 页连点“下一页”到第 100 页，整条的宽度与两个箭头的位置不变（nb-ui 的 Pagination.md）", async ({page}) => {
-    await page.setViewportSize({width: 1440, height: 1200});
-    await openScene(page, "c=Pagination&s=many-first&vp=free");
-    const nav = stage(page).locator("nav.nb-pagination");
-    const prev = nav.getByRole("button", {name: "上一页"});
-    const next = nav.getByRole("button", {name: "下一页"});
-    const current = nav.locator("[aria-current='page']");
-    const first = {nav: await rectOf(nav), prev: await rectOf(prev), next: await rectOf(next)};
-    for (let target = 2; target <= 100; target += 1) {
-        await next.click();
-        await expect(current).toHaveText(String(target));
-        const [navBox, prevBox, nextBox] = await Promise.all([rectOf(nav), rectOf(prev), rectOf(next)]);
-        expect({page: target, width: navBox.width, prevX: prevBox.x, nextX: nextBox.x}).toEqual({page: target, width: first.nav.width, prevX: first.prev.x, nextX: first.next.x});
-    }
-});
-
-test("分页条：焦点在“下一页”上连按 Enter 到末页，箭头变成不可用时焦点落到末页的格子上（nb-ui 的 Pagination.md）", async ({page}) => {
-    await page.setViewportSize({width: 1440, height: 1200});
-    await openScene(page, "c=Pagination&s=few");
-    const nav = stage(page).locator("nav.nb-pagination");
-    const next = nav.getByRole("button", {name: "下一页"});
-    await next.focus();
-    for (const target of ["3", "4"]) {
-        await page.keyboard.press("Enter");
-        await expect(nav.locator("[aria-current='page']")).toHaveText(target);
-        await expect(next).toBeFocused();
-    }
-    await page.keyboard.press("Enter");
-    await expect(nav.locator("[aria-current='page']")).toHaveText("5");
-    await expect(next).toBeDisabled();
-    await expect(nav.getByRole("button", {name: "第 5 页"})).toBeFocused();
-});
-
 test("数据表格：六个场景里工具条与页脚相对组件的位置、高度都相同（nb-ui 的 DataTable.md）", async ({page}) => {
     await page.setViewportSize({width: 1440, height: 1200});
     const frames: Record<string, unknown> = {};

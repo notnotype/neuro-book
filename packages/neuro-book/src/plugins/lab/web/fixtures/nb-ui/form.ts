@@ -4,7 +4,6 @@
 
 import type {
     CheckboxGroup,
-    ColorSwatches,
     Checkbox,
     DateInput,
     Field,
@@ -25,9 +24,6 @@ import {Button as NbButton, Input as NbInput} from "@notnotype/nb-ui/components"
 import type {LabFixture} from "../define";
 import {defineSubjectFixture} from "../subject-fixture";
 import {nbUiSubject} from "./shared";
-
-/** 作品主题色的八档推荐色（与作品信息对话框一致）。 */
-const BOOK_SWATCHES = ["#2f63a8", "#2e7d55", "#b8423a", "#c8692a", "#7351a8", "#1d8a8c", "#b08328", "#4a4f57"];
 
 const GENRES = [
     {value: "mystery", label: "悬疑", description: "推理、犯罪与解谜"},
@@ -269,19 +265,6 @@ export const formFixtures: LabFixture[] = [
             {id: "tile-en", label: "选项框、英文", input: {props: {options: TILE_OPTIONS_EN, variant: "tile", columns: 2}, model: {modelValue: "canon"}}},
         ],
         subject: nbUiSubject("RadioGroup"),
-    }),
-    defineSubjectFixture<typeof ColorSwatches>({
-        component: "ColorSwatches",
-        scenes: [
-            {id: "book", label: "作品主题色：自动、八色、自定义（两行）", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", autoColor: "#7351a8", customLabel: "自定义", columns: 5, label: "主题色"}, model: {modelValue: null}}},
-            {id: "listed", label: "选中色板里的色", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", columns: 5}, model: {modelValue: "#2e7d55"}}},
-            {id: "custom", label: "自定义色", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", columns: 5}, model: {modelValue: "#d4a017"}}},
-            {id: "row-small", label: "一行、小号、无自动", input: {props: {colors: BOOK_SWATCHES, size: "sm"}, model: {modelValue: "#b8423a"}}},
-            {id: "touch", label: "触控档（点按区 44px）", input: {props: {colors: BOOK_SWATCHES, size: "touch"}, model: {modelValue: "#b8423a"}}},
-            {id: "named", label: "色块带名字：读屏念名字，悬停显示", input: {props: {colors: [{color: "oklch(0.51 0.12 252)", label: "青黛"}, {color: "oklch(0.55 0.1 160)", label: "松绿"}, {color: "oklch(0.58 0.14 40)", label: "赭石"}, "#b8423a"], label: "轨道色"}, model: {modelValue: "oklch(0.55 0.1 160)"}}},
-            {id: "disabled", label: "禁用", input: {props: {colors: BOOK_SWATCHES, autoLabel: "自动", customLabel: "自定义", disabled: true}, model: {modelValue: "#2f63a8"}}},
-        ],
-        subject: nbUiSubject("ColorSwatches"),
     }),
     defineSubjectFixture<typeof Slider>({
         component: "Slider",

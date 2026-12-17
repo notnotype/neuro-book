@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面直接用 `<span class="i-lucide-loader-2 animate-spin" role="status" />` 等原子实现。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 
 import {useUiText} from "../../text-port";

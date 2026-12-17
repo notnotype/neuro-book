@@ -4,7 +4,7 @@
  * 数据都经属性给，文字经翻译端口取（与视图同一条规则，见 `text.ts`），发出的 action 与视图同一套，宿主可以交给同一个
  * 处理函数。不持有状态：选中由 `selectedId` 受控，放在下拉里时由宿主收到 action 后关下拉。
  */
-import {Badge, Button, EmptyState, IconButton, ScrollArea, Spinner} from "@notnotype/nb-ui/components";
+import {Badge, Button, EmptyState, IconButton, Spinner} from "@notnotype/nb-ui/components";
 
 import {formatListTime} from "../format";
 import type {AgentLocale, AgentSessionListItem, AgentSessionListState, AgentViewAction} from "../types";
@@ -58,7 +58,7 @@ function label(key: LabelKey): string {
             </template>
         </EmptyState>
         <EmptyState v-else-if="props.items.length === 0" icon-class="i-lucide-messages-square" :title="label('empty')" />
-        <ScrollArea v-else class="acv-sessions__scroll">
+        <div v-else class="acv-sessions__scroll nb-ui-scrollbar-thin overflow-y-auto">
             <!-- list-style: none 时 Safari 会丢掉列表语义，role 写明。行占满列表宽度，外扩的焦点光晕会被滚动区裁掉，焦点画在行内（nb-ui 的内嵌焦点线）。 -->
             <ul role="list" class="acv-sessions__list">
                 <li v-for="item in props.items" :key="item.id">
@@ -87,7 +87,7 @@ function label(key: LabelKey): string {
                     </button>
                 </li>
             </ul>
-        </ScrollArea>
+        </div>
     </div>
 </template>
 

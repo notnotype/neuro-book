@@ -67,6 +67,6 @@ interface NotificationStackSlots {}
 
 `state:local`：折叠小条是否展开、详情对话框的开关与快照、打开它的按钮。
 
-`env:portal`、`env:global`、`env:clipboard`：来自内部挂的 `DetailDialog`（对话框传送到 body、Escape 与焦点锁定、复制原文），理由见 [`DetailDialog.md`](DetailDialog.md)。视口自己挂这一份对话框，而不是发事件让宿主去开：每个挂视口的宿主都要同一个对话框，焦点归还又要知道是哪颗按钮打开的。
+`env:portal`、`env:global`、`env:clipboard`：来自内部挂的详情对话框（`ModalDialog` 传送到 body、Escape 与焦点锁定、复制原文）。视口自己挂这一份对话框，而不是发事件让宿主去开：每个挂视口的宿主都要同一个对话框，焦点归还又要知道是哪颗按钮打开的。
 
 `state:inject`（翻译端口）：队列里通知的标题、消息与动作名是文字值（字符串、语言映射或文字引用），本组件在渲染时经注入的翻译端口翻成当前语言，切换语言后已显示的通知跟着换文字；字符串原样显示。折叠小条、视口根的名称与详情对话框的标题经 `useUiText()` 取；关闭按钮的缺省名称由 `Notification` 经翻译端口取（见 [`Notification.md`](Notification.md) 的隐藏通道理由）。`closeLabel` 给了就原样传给每条通知，不给则不传。

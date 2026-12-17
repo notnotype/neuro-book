@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import {computed, ref} from "vue";
 import Button from "../../../src/components/controls/Button.vue";
-import ColorSwatches from "../../../src/components/form/ColorSwatches.vue";
 import DropdownMenu from "../../../src/components/popup/DropdownMenu.vue";
 import Menubar from "../../../src/components/popup/Menubar.vue";
 import ContextMenu from "../../../src/components/popup/ContextMenu.vue";
@@ -96,7 +95,6 @@ const longFormat = ref("第-20");
 const QUICK_PICK_LONG: QuickPickItem[] = numbered("命令", 30);
 const quickPickLongItems = computed(() => QUICK_PICK_LONG.filter((item) => item.label.includes(quickPickQuery.value)));
 
-const swatch = ref<string | null>("#2e7d55");
 const context = ref<{x: number; y: number} | null>(null);
 const contextItems = computed(() => (props.sceneId === "long" ? LONG_CONTEXT_ITEMS : CONTEXT_ITEMS));
 function openContext(event: MouseEvent): void {
@@ -110,12 +108,11 @@ function openContext(event: MouseEvent): void {
             <Select v-model="format" :options="SELECT_OPTIONS" class="w-[220px]" data-fixture-select />
         </div>
         <div v-else-if="props.sceneId === 'material'" id="nb-lab-target" class="popup-lists-stage">
-            <!-- 三种浮层比材质：都只认 .nb-ui-popover-surface 与 .nb-ui-menu-surface 两个类。 -->
+            <!-- 浮层比材质：都只认 .nb-ui-popover-surface 与 .nb-ui-menu-surface 两个类。 -->
             <Select v-model="format" :options="SELECT_OPTIONS" class="w-[220px]" data-fixture-select />
             <DropdownMenu :items="DROPDOWN_ITEMS" :content-props="{'data-fixture-dropdown': ''}">
                 <Button variant="secondary" size="sm" data-fixture-dropdown-trigger>下拉菜单</Button>
             </DropdownMenu>
-            <ColorSwatches v-model="swatch" :colors="['#2e7d55', '#b8423a']" custom-label="自定义" />
         </div>
         <div v-else-if="props.sceneId === 'long'" id="nb-lab-target" class="popup-lists-stage">
             <DropdownMenu :items="LONG_DROPDOWN_ITEMS" :content-props="{'data-fixture-long-dropdown': ''}">

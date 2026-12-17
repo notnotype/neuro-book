@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面直接用原生 `<a>` / `RouterLink` + L1 `--accent-text` 令牌与 Tailwind `hover:underline`。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 import type {AnchorHTMLAttributes, ButtonHTMLAttributes, Component} from "vue";
 import {Primitive} from "reka-ui";

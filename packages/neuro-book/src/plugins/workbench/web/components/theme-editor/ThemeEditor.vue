@@ -5,7 +5,7 @@
  */
 import {computed, nextTick, onBeforeUnmount, ref, watch} from "vue";
 
-import {Button, EmptyState, ScrollArea, SegmentedControl, Select} from "@notnotype/nb-ui/components";
+import {Button, EmptyState, SegmentedControl, Select} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 
 import {useWorkbenchText} from "../../text";
@@ -339,7 +339,7 @@ const rejectedText = computed(() => {
                 </button>
             </nav>
 
-            <ScrollArea class="theme-editor__panel">
+            <div class="theme-editor__panel nb-ui-scrollbar-thin overflow-y-auto">
                 <div class="theme-editor__section">
                     <div v-if="model.section.value === 'basic'" class="theme-editor__basic" data-section="basic">
                         <label class="theme-editor__field">
@@ -370,7 +370,7 @@ const rejectedText = computed(() => {
                     <ThemeEditorIcons v-else-if="model.section.value === 'icons'" :model="model" :transfer="transfer" />
                     <ThemeEditorContrast v-else :model="model" />
                 </div>
-            </ScrollArea>
+            </div>
         </div>
     </div>
 </template>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref} from "vue";
-import {Button, Checkbox, ColorSwatches, Field, FloatingWindow, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import {Button, Checkbox, Field, FloatingWindow, Input, SegmentedControl, Textarea} from "@notnotype/nb-ui/components";
+import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
 
 import LabFixtureControls from "../../LabFixtureControls.vue";
 import {useLabSubject} from "../../lab-subject";

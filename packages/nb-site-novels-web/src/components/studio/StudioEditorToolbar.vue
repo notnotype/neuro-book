@@ -4,7 +4,7 @@
  * 它只画状态、发事件，不碰编辑器；动作由 `use-editor-tools.ts` 的控制器执行。
  * `touch` 决定布局：桌面按钮 `sm` 档；触控（手机底栏）按钮 `touch` 档 44 像素，菜单向上展开，条内自己横向滚动，不撑宽外层。
  */
-import {Button, DropdownMenu, IconButton, Separator, Toolbar, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, IconButton, Separator, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
@@ -128,7 +128,7 @@ function handleAlignSelect(id: string): void {
 
 <template>
     <div class="set-bar" :class="{'set-bar--touch': touch}" :data-touch="touch" data-studio-toolbar>
-        <Toolbar variant="flat" :aria-label="t('studio.editor.tools.toolbarLabel')" class="set-bar__toolbar">
+        <div role="toolbar" aria-orientation="horizontal" :aria-label="t('studio.editor.tools.toolbarLabel')" class="set-bar__toolbar flex w-full min-w-0 flex-row items-center gap-0.5">
             <div class="set-group">
                 <Tooltip :text="tip(t('studio.editor.tools.undo'), 'Ctrl+Z')">
                     <span class="set-tip-host" :tabindex="readonly ? 0 : undefined">
@@ -393,7 +393,7 @@ function handleAlignSelect(id: string): void {
                     </span>
                 </Tooltip>
             </div>
-        </Toolbar>
+        </div>
     </div>
 </template>
 

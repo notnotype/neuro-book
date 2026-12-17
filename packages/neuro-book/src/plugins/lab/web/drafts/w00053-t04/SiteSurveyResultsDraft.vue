@@ -4,7 +4,7 @@
  * 注意力排序（Task 决定 8）：先份数与每题汇总，逐份答卷默认收起。一栏从上往下：页头、概览、每题一张汇总卡、逐份答卷。
  * 汇总条一律同一种颜色（看板里分布条的那种），不给选项分配不同颜色；数字都是等宽数字。
  */
-import {Button, IconButton, Pagination} from "@notnotype/nb-ui/components";
+import {Button, IconButton} from "@notnotype/nb-ui/components";
 import {computed, onMounted, ref, useTemplateRef} from "vue";
 
 import SiteAdminFrameDraft from "./SiteAdminFrameDraft.vue";
@@ -164,7 +164,11 @@ const meta = computed(() => props.state === "published"
                                 </article>
                                 <footer class="site-results-draft__rfoot">
                                     <span>第 1 到 20 份，共 {{ fmt(total) }} 份</span>
-                                    <Pagination v-model="page" :page-count="Math.ceil(total / 20)" nav-label="逐份答卷分页" />
+                                    <nav aria-label="逐份答卷分页" class="inline-flex items-center gap-1">
+                                        <IconButton size="sm" icon-class="i-lucide-chevron-left" title="上一页" :disabled="page <= 1" @click="page = Math.max(1, page - 1)" />
+                                        <span class="px-2 tabular-nums">{{ page }} / {{ Math.ceil(total / 20) }}</span>
+                                        <IconButton size="sm" icon-class="i-lucide-chevron-right" title="下一页" :disabled="page >= Math.ceil(total / 20)" @click="page = Math.min(Math.ceil(total / 20), page + 1)" />
+                                    </nav>
                                 </footer>
                             </div>
                         </div>

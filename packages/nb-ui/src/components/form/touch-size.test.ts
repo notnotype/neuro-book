@@ -5,7 +5,6 @@ import {nextTick} from "vue";
 
 import SegmentedControl from "../controls/SegmentedControl.vue";
 import Select from "../popup/Select.vue";
-import ColorSwatches from "./ColorSwatches.vue";
 import Input from "./Input.vue";
 import Textarea from "./Textarea.vue";
 
@@ -57,17 +56,13 @@ describe("触控档", () => {
         expect(list.style.getPropertyValue("--menu-item-h")).toBe("44px");
     });
 
-    it("SegmentedControl 与 ColorSwatches 接受 touch，选择照常", async () => {
+    it("SegmentedControl 接受 touch，选择照常", async () => {
         const segmented = mount(SegmentedControl, {props: {size: "touch", modelValue: "left", options: [{label: "左", value: "left"}, {label: "右", value: "right"}]}});
         mounted.push(segmented);
         const segments = segmented.findAll("[role='radio']");
         expect(segments[0]!.classes()).toContain("h-[calc(44px-4px-var(--border-w)*2)]");
         await segments[1]!.trigger("click");
         expect(segmented.emitted("update:modelValue")).toEqual([["right"]]);
-
-        const swatches = mount(ColorSwatches, {attachTo: document.body, props: {size: "touch", modelValue: null, colors: ["#aa0000"]}});
-        mounted.push(swatches);
-        expect(swatches.get("[data-color-swatches]").classes()).toContain("nb-swatches--touch");
     });
 });
 

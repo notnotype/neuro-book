@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /** “通知”视图（同名 .md）：本窗口的通知中心；可见性由这里上报给中心。 */
 import {hasNotificationDetail} from "@notnotype/nb-ui/notifications";
-import {Button, DetailDialog, IconButton} from "@notnotype/nb-ui/components";
-import {useText} from "@notnotype/nb-ui/text-port";
+import {Button, CopyButton, IconButton, ModalDialog} from "@notnotype/nb-ui/components";
+import {useText, useUiText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, useId} from "vue";
 
 import {fullTime, shortTime} from "nbook/shared/short-time";
@@ -21,6 +21,7 @@ const props = defineProps<{
 }>();
 
 const port = useText();
+const uiText = useUiText();
 
 /** 中性的不画图标，那一格空着、照样占位，标题与别的行对齐（workbench.notifications 输出 19）。 */
 const TONE_ICON: Readonly<Record<NotificationTone, string>> = {
@@ -57,6 +58,17 @@ function whole(entry: CenterEntry): string {
 
 const detail = ref<{readonly title: string; readonly text: string; readonly truncated: boolean} | null>(null);
 const detailOpen = ref(false);
+const detailLines = computed(() => (detail.value?.text ?? "").split(/\r\n|\r|\n/u));
+function hangingIndent(line: string): {paddingLeft: string; textIndent: string} {
+    let indent = 0;
+    for (const char of line) {
+        if (char === " ") indent += 1;
+        else if (char === "\t") indent += 4;
+        else break;
+    }
+    const width = `${String(indent + 2)}ch`;
+    return {paddingLeft: width, textIndent: `-${width}`};
+}
 
 function openDetail(entry: CenterEntry): void {
     if (entry.detail === undefined) return;
@@ -98,7 +110,24 @@ function openDetail(entry: CenterEntry): void {
                 <IconButton size="xs" focus-ring="inset" icon-class="i-lucide-x" :aria-label="port.t(workbenchText('notificationCenter.remove'))" :title="port.t(workbenchText('notificationCenter.remove'))" :aria-describedby="textId(entry)" data-notification-remove @click="center.remove(entry.id)" />
             </li>
         </ul>
-        <DetailDialog v-if="detail !== null" v-model:open="detailOpen" :title="detail.title" :detail="detail.text" :truncated="detail.truncated" @closed="detail = null" />
+        <!-- 挡页面：只看，查看单条通知的脱敏诊断原文与复制 -->
+        <ModalDialog
+            v-if="detail !== null"
+            v-model:open="detailOpen"
+            size="md"
+            :title="detail.title"
+            initial-focus="[data-detail-dialog-body]"
+            @closed="detail = null"
+        >
+            <div data-detail-dialog-body tabindex="-1" class="outline-none">
+                <pre class="notifications-view__detail-text" data-detail-dialog-text><span v-for="(line, index) in detailLines" :key="index" class="notifications-view__detail-line" :style="hangingIndent(line)">{{ line }}</span></pre>
+                <p v-if="detail.truncated" class="notifications-view__detail-note" data-detail-dialog-truncated>{{ uiText("detailDialog.truncated") }}</p>
+            </div>
+            <template #footer="{cancel}">
+                <CopyButton :text="detail.text" :label="uiText('detailDialog.copy')" />
+                <Button variant="secondary" @click="cancel">{{ uiText("detailDialog.close") }}</Button>
+            </template>
+        </ModalDialog>
     </div>
 </template>
 
@@ -206,5 +235,28 @@ function openDetail(entry: CenterEntry): void {
 .notifications-view__actions {
     display: flex;
     gap: var(--space-1);
+}
+
+.notifications-view__detail-text {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    line-height: 1.65;
+    color: var(--text-main);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    tab-size: 4;
+    user-select: text;
+}
+
+.notifications-view__detail-line {
+    display: block;
+    min-height: 1lh;
+}
+
+.notifications-view__detail-note {
+    margin: 8px 0 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
 }
 </style>

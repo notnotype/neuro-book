@@ -16,8 +16,8 @@
 
 import {MESSAGE_CATEGORIES, MESSAGE_CONTACT} from "@notnotype/nb-site-feedback-contract/constants";
 import type {AdminMessageItem} from "@notnotype/nb-site-feedback-contract/constants";
-import {Badge, Button, DataTable, DateInput, DescriptionList, Input, ModalDialog, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
-import type {DescriptionItem, SegmentedControlValue, TableColumn} from "@notnotype/nb-ui/components";
+import {Badge, Button, DataTable, DateInput, Input, ModalDialog, SegmentedControl, Switch} from "@notnotype/nb-ui/components";
+import type {SegmentedControlValue, TableColumn} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, shallowRef, watch} from "vue";
 
@@ -177,7 +177,7 @@ function toggleRead(): void {
     if (item !== undefined) void setRead(item, !isRead(item));
 }
 
-const detailItems = computed<DescriptionItem[]>(() => {
+const detailItems = computed<Array<{label: string; value: string; empty?: boolean}>>(() => {
     const item = detail.value;
     if (item === undefined) return [];
     const environment = item.environment;
@@ -280,7 +280,12 @@ function deleted(): void {
         </DataTable>
         <!-- 挡页面：只看，只看一份反馈、没有输入（nb-ui `ModalDialog.md` 的“什么时候用”：只看一样东西的）。 -->
         <ModalDialog v-model:open="detailOpen" size="md" :title="detail?.title ?? ''" :status="detailStatus" data-site-admin-message-detail>
-            <DescriptionList :items="detailItems" label-width="72px" />
+            <dl class="messages-dl">
+                <template v-for="entry in detailItems" :key="entry.label">
+                    <dt class="messages-dl__key">{{ entry.label }}</dt>
+                    <dd class="messages-dl__value" :data-empty="entry.empty === true ? '' : undefined">{{ entry.value }}</dd>
+                </template>
+            </dl>
             <div class="messages-body" data-site-admin-message-body>{{ detail?.body }}</div>
             <template #footer="{cancel}">
                 <div class="messages-footer">
@@ -373,6 +378,35 @@ function deleted(): void {
     line-height: 1.6;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+}
+
+.messages-dl {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: baseline;
+    gap: var(--space-4) var(--space-5);
+    margin: 0;
+}
+
+.messages-dl__key {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+}
+
+.messages-dl__value {
+    min-width: 0;
+    margin: 0;
+    color: var(--text-main);
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+    user-select: text;
+    white-space: pre-wrap;
+}
+
+.messages-dl__value[data-empty] {
+    color: var(--text-muted);
 }
 
 .messages-footer {

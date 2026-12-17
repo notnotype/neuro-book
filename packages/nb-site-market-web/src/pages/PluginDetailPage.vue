@@ -4,7 +4,7 @@
  * `installable` 为假（被封禁或没有可装版本）的插件照样能打开：安装按钮停用并写原因，被封禁的版本仍列出。
  */
 import {MARKET_CATEGORIES} from "@notnotype/nb-site-market-contract/constants";
-import {Breadcrumb, Button, CopyButton, Skeleton} from "@notnotype/nb-ui/components";
+import {Button, CopyButton, Skeleton} from "@notnotype/nb-ui/components";
 import {computed, onMounted, watch} from "vue";
 import {RouterLink, useRoute, useRouter} from "vue-router";
 
@@ -87,7 +87,22 @@ const specs = computed<SpecCell[]>(() => {
 <template>
     <NotFoundView v-if="notFound" title="catalog.pluginNotFound" />
     <div v-else class="market-detail" data-market-page="plugin-detail" :data-block="'plugin'" :data-state="block.state.value">
-        <Breadcrumb class="market-detail__crumbs" :items="crumbs" :aria-label="t('detail.breadcrumb')" @click="crumbClick" />
+        <nav class="market-detail__crumbs flex items-center" :aria-label="t('detail.breadcrumb')">
+            <ol class="m-0 flex list-none flex-wrap items-center gap-1.5 p-0 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                <template v-for="(item, index) in crumbs" :key="item.href">
+                    <li class="inline-flex items-center gap-1">
+                        <a
+                            :href="item.href"
+                            class="nb-ui-focus-ring inline-flex items-center gap-1 rounded-[calc(var(--radius-control)*0.5)] text-[var(--text-secondary)] transition-colors [transition-duration:var(--motion-fast)] hover:text-[var(--text-main)] hover:underline"
+                            @click="crumbClick(item, $event)"
+                        >{{ item.label }}</a>
+                    </li>
+                    <li v-if="index < crumbs.length - 1" class="shrink-0 select-none text-[var(--text-muted)]" aria-hidden="true">
+                        <span class="i-lucide-chevron-right block h-3.5 w-3.5" />
+                    </li>
+                </template>
+            </ol>
+        </nav>
 
         <BlockError v-if="block.state.value === 'error'" block="plugin" :failure="block.failure.value" :retry-in="block.retryIn.value" :title="t('catalog.loadFailed')" @retry="block.run()" />
 

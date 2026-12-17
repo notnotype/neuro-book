@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 选区浮动菜单（同名 .md）。 */
-import {AnchoredPopover, IconButton, Toolbar} from "@notnotype/nb-ui/components";
+import {AnchoredPopover, IconButton} from "@notnotype/nb-ui/components";
 import type {Editor} from "@tiptap/core";
 import {NodeSelection} from "@tiptap/pm/state";
 import {computed, onBeforeUnmount, ref, watch} from "vue";
@@ -134,7 +134,7 @@ const buttonTitle = (id: EditingActionId): string => {
 
 <template>
     <AnchoredPopover :open="visible" :anchor="anchor">
-        <Toolbar variant="flat" :aria-label="props.menus.label('selection')" class="markdown-selection-menu" data-markdown-selection-menu>
+        <div role="toolbar" aria-orientation="horizontal" :aria-label="props.menus.label('selection')" class="markdown-selection-menu flex min-w-0 flex-row items-center gap-0.5" data-markdown-selection-menu>
             <MarkdownBlockTypeMenu :editing="props.editing" :menus="props.menus" :readonly="props.readonly" in-selection-menu />
             <span class="mx-1 h-4 w-px shrink-0 bg-[var(--divider)]" aria-hidden="true" />
             <IconButton
@@ -186,7 +186,7 @@ const buttonTitle = (id: EditingActionId): string => {
                     @click="props.menus.runContributed(EDITOR_SELECTION_POINT, entry.id)"
                 />
             </template>
-        </Toolbar>
+        </div>
     </AnchoredPopover>
 </template>
 

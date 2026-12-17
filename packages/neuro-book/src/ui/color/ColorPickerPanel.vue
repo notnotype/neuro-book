@@ -1,10 +1,6 @@
 <script setup lang="ts">
 /**
- * 取色面板（内部部件，不从入口导出；行为写在 ColorSwatches.md 里）：饱和度与明度面、色相条、
- * 颜色值输入与可选的预设色板。`ColorSwatches` 的“自定义”色块用它。
- *
- * 面板内部按 HSB 保存当前颜色，三个控件都改这一个对象，不经 hex 来回转换：饱和度或明度为 0 时 hex 里没有色相，
- * 来回转一次色相就丢了，色相条会跳回红色。对外只发出不带透明度的小写 `#rrggbb`。
+ * 应用内部取色面板（原 nb-ui `ColorPickerPanel` 下沉至此，供 `ColorSwatches` 自定义色块使用）。
  */
 import {
     ColorAreaArea,
@@ -23,11 +19,9 @@ import {
 } from "reka-ui";
 import type {Color, HSBColor} from "reka-ui";
 import {computed, ref, watch} from "vue";
-
-import {useUiText} from "../../text-port";
+import {useUiText} from "@notnotype/nb-ui/text-port";
 
 const props = withDefaults(defineProps<{
-    /** 当前颜色（任意 CSS 颜色字符串；读不懂或为空时按缺省蓝色显示） */
     modelValue: string;
     swatches?: string[];
     disabled?: boolean;
@@ -56,7 +50,6 @@ function toHsb(value: string): HSBColor {
     return toHsbSpace(color);
 }
 
-/** reka 按字符串的写法给出 rgb 或 hsl，换 hsb 的函数又没导出：先统一成 rgb（0–255），再算色相、饱和度、明度（0–100）。 */
 function toHsbSpace(color: Color): HSBColor {
     if (color.space === "hsb") return {...color, alpha: 1};
     const {r, g, b} = convertToRgb(color);
@@ -78,7 +71,6 @@ const color = ref<HSBColor>(toHsb(props.modelValue));
 const hex = computed(() => hexOf(color.value));
 const locked = computed(() => props.disabled || props.readonly);
 
-// 外面换了值（选了别的色块、宿主重置）才重设；自己刚发出去的值回来时不动，保住色相。
 watch(() => props.modelValue, (value) => {
     if (value.toLowerCase() !== hex.value) color.value = toHsb(value);
 });
@@ -89,14 +81,12 @@ function set(next: Color): void {
     emit("update:modelValue", hex.value);
 }
 
-/** 预设色从色块的 `select` 事件取：受控时 reka 的色板根会把一次选择发两遍。 */
 function pickSwatch(value: string): void {
     if (locked.value || value.toLowerCase() === hex.value) return;
     color.value = toHsb(value);
     emit("update:modelValue", hex.value);
 }
 
-/** 面的底色：横向从白到当前色相的纯色，再从上往下压黑。这是颜色空间本身，所以用颜色关键字而不是主题变量。 */
 const areaBackground = computed(() => `linear-gradient(to top, black, transparent), linear-gradient(to right, white, hsl(${String(Math.round(color.value.h))} 100% 50%))`);
 </script>
 
@@ -169,7 +159,6 @@ const areaBackground = computed(() => `linear-gradient(to top, black, transparen
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 12%, transparent);
 }
 
-/* 滑块：白边加一圈细影，落在任何颜色上都看得见。 */
 .nb-color-panel__thumb {
     border: 2px solid white;
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--text-main) 35%, transparent), 0 1px 3px color-mix(in srgb, var(--shadow-color, black) 30%, transparent);

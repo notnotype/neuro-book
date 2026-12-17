@@ -2,8 +2,8 @@
 
 import {h} from "vue";
 
-import {Button as NbButton, DropdownMenu as NbDropdownMenu, Input as NbInput, Textarea as NbTextarea, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
-import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, DetailDialog, ModalDialog, Drawer, FloatingWindow, ImagePreviewDialog, InfoTip, InlineNotice, Notification, NotificationStack, ObjectHeader, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
+import {Button as NbButton, DropdownMenu as NbDropdownMenu, Tooltip as NbTooltip} from "@notnotype/nb-ui/components";
+import type {AlertDialog, AnchoredPopover, Banner, ContextMenu, ModalDialog, Drawer, FloatingWindow, InfoTip, Notification, NotificationStack, Popover, QuickPick, SidePanel, SuggestionMenu, SuggestionMenuGroup, Tooltip} from "@notnotype/nb-ui/components";
 
 import {defineLabFixture} from "../define";
 import type {LabFixture} from "../define";
@@ -12,12 +12,6 @@ import {nbUiSubject} from "./shared";
 
 const trigger = (label: string) => () => h(NbButton, {variant: "secondary", size: "sm"}, () => label);
 const paragraph = (text: string) => () => h("p", {class: "max-w-[280px] text-sm leading-relaxed"}, text);
-
-/** 预览用的占位图（SVG），宽高写在图里，浏览器读得到原始尺寸。 */
-function placeholderImage(width: number, height: number, color: string, label: string): string {
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"><rect width="100%" height="100%" rx="12" fill="${color}"/><text x="50%" y="55%" font-size="${String(Math.round(height / 6))}" text-anchor="middle" fill="white">${label}</text></svg>`;
-    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
 
 const CONTEXT_ITEMS = [
     {label: "打开", iconClass: "i-lucide-file-text", shortcut: "Enter"},
@@ -77,17 +71,6 @@ const CHAPTER_ITEMS = Array.from({length: 60}, (_, index) => ({
     iconClass: "i-lucide-file-text",
 }));
 
-/** 诊断原文样例（w00028 t04）：一行很长，看横向滚动；长版本看块内纵向滚动与截断说明。 */
-const DIAGNOSTIC = [
-    "EditorSaveError: EACCES: permission denied, open '/books/长夜行/第三章.md'",
-    "    code: workspace.file-write-denied",
-    "    at saveFile (editor/shared/files.ts:88:13)",
-    "    at runCommand (commands/shared/registry.ts:353:9)",
-    "    request: PUT /api/nbook.files/raw/%E9%95%BF%E5%A4%9C%E8%A1%8C/%E7%AC%AC%E4%B8%89%E7%AB%A0.md?revision=4f2a9c1e0b7d -> 500 Internal Server Error",
-    "    trace: 4f2a9c1e",
-].join("\n");
-const LONG_DIAGNOSTIC = [DIAGNOSTIC, ...Array.from({length: 60}, (_, index) => `    at frame${String(index + 1)} (plugins/example/web/module-${String(index + 1)}.ts:${String(10 + index)}:5)`)].join("\n");
-
 export const feedbackFixtures: LabFixture[] = [
     defineLabFixture<typeof ModalDialog>({
         component: "ModalDialog",
@@ -107,27 +90,6 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "closed", label: "关闭（用控制区打开）", input: {props: {title: "从书架移除", size: "sm", showFooter: true}, model: {open: false}, slots: {default: true}}},
         ],
         load: async () => (await import("./ModalDialogFixture.vue")).default,
-    }),
-    defineSubjectFixture<typeof DetailDialog>({
-        component: "DetailDialog",
-        writeBack: {"update:open": {layer: "model", key: "open"}},
-        scenes: [
-            {id: "default", label: "保存失败的诊断原文", input: {props: {title: "文件没有保存：详情", detail: DIAGNOSTIC}, model: {open: true}}},
-            {id: "long", label: "很长、被截断的原文（块内滚动）", input: {props: {title: "布局没有保存：详情", detail: LONG_DIAGNOSTIC, truncated: true}, model: {open: true}}},
-            {id: "untitled", label: "通知没有标题时", input: {props: {title: "详情", detail: "SyntaxError: Unexpected token '}' in settings.json at line 12"}, model: {open: true}}},
-        ],
-        subject: nbUiSubject("DetailDialog"),
-    }),
-    defineSubjectFixture<typeof ImagePreviewDialog>({
-        component: "ImagePreviewDialog",
-        writeBack: {"update:open": {layer: "model", key: "open"}},
-        scenes: [
-            {id: "default", label: "一张大图：按原尺寸，放不下就缩小", input: {props: {src: placeholderImage(1600, 1000, "#1e66f5", "1600 × 1000"), alt: "第十七章 雪线 · 插图.png", downloadName: "插图.png"}, model: {open: true}}},
-            {id: "small-enlarged", label: "128 像素的表情放大到 320，带复制写法", input: {props: {src: placeholderImage(128, 128, "#40a02b", "开心"), alt: "开心 · 星璃", minSize: 320, copyText: ":lyra/开心:", copyLabel: "复制写法"}, model: {open: true}}},
-            {id: "failed", label: "读不出来：原因与重试", input: {props: {src: "data:image/png;base64,AAAA", alt: "坏掉的图片.png"}, model: {open: true}}},
-            {id: "long-english", label: "长英文标题与复制按钮，标题截断", input: {props: {src: placeholderImage(96, 96, "#ea76cb", "Shy"), alt: "Shy · A very long sticker pack display name that has to be truncated", minSize: 320, copyText: ":lyra-long/shy:", copyLabel: "Copy code"}, model: {open: true}}},
-        ],
-        subject: nbUiSubject("ImagePreviewDialog"),
     }),
     defineLabFixture<typeof FloatingWindow>({
         component: "FloatingWindow",
@@ -264,41 +226,6 @@ export const feedbackFixtures: LabFixture[] = [
             {id: "top-right-six", label: "右上、六条（折叠小条仍在列顶）", input: {props: {position: "top-right"}}},
         ],
         load: async () => (await import("./NotificationStackFixture.vue")).default,
-    }),
-    defineSubjectFixture<typeof InlineNotice>({
-        component: "InlineNotice",
-        class: "w-full max-w-[320px] p-2",
-        slotPresets: {
-            default: (scene) => scene === "truncated" ? "这个名字已被另一个剧情线占用，换一个再保存，或者先到剧情线列表里把旧的那条改名"
-                : scene === "english" ? "This name is already used by another storyline, pick a different one" : "名字已被另一个剧情线占用",
-        },
-        scenes: [
-            {id: "warning", label: "缺省：警告", input: {props: {}, slots: {default: true}}},
-            {id: "danger", label: "错误", input: {props: {tone: "danger"}, slots: {default: true}}},
-            {id: "success", label: "成功", input: {props: {tone: "success"}, slots: {default: true}}},
-            {id: "info", label: "信息", input: {props: {tone: "info"}, slots: {default: true}}},
-            {id: "hidden", label: "预留位置：看不见但占着这一行", input: {props: {visible: false}, slots: {default: true}}},
-            {id: "truncated", label: "超出一行：截断，悬停给全文", input: {props: {tone: "danger"}, slots: {default: true}}},
-            {id: "english", label: "英文", input: {props: {tone: "danger"}, slots: {default: true}}},
-        ],
-        subject: nbUiSubject("InlineNotice"),
-    }),
-    defineSubjectFixture<typeof ObjectHeader>({
-        component: "ObjectHeader",
-        class: "w-full max-w-[520px] rounded-[var(--radius-panel)] border-[length:var(--border-w)] border-[var(--border-color)] bg-[var(--bg-panel)]",
-        slotPresets: {
-            "header-extra": () => h(NbButton, {size: "sm", variant: "secondary"}, () => "日常"),
-            heading: () => h(NbInput, {variant: "inline", modelValue: "钟表铺的雨夜", "aria-label": "名字"}),
-            subheading: () => h(NbTextarea, {variant: "inline", autosize: true, modelValue: "林雪第一次发现钟停在三点十分。", "aria-label": "一句话"}),
-        },
-        scenes: [
-            {id: "default", label: "种类、名字、一句话，带关闭，自带留白", input: {props: {kind: "剧情线", closable: true, inset: true}, slots: {"header-extra": true, heading: true, subheading: true}}},
-            {id: "plain", label: "不自带留白（外面的容器给）", input: {props: {kind: "场景", closable: true}, slots: {heading: true}}},
-            {id: "close-disabled", label: "保存中：关闭键禁用", input: {props: {kind: "剧情线", closable: true, closeDisabled: true, inset: true}, slots: {heading: true}}},
-            {id: "kind-only", label: "只有种类", input: {props: {kind: "视角", inset: true}}},
-            {id: "english", label: "英文：长名字截断", input: {props: {kind: "Storyline with a very long kind label that does not fit in one line", closable: true, inset: true}, slots: {"header-extra": true, heading: true}}},
-        ],
-        subject: nbUiSubject("ObjectHeader"),
     }),
     defineSubjectFixture<typeof Banner>({
         component: "Banner",

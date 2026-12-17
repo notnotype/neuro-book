@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** 字段旁的说明图标（同名 .md）：问号圆圈加 Tooltip。 */
+/**
+ * 字段旁的说明图标（同名 .md）：问号圆圈加 Tooltip。
+ * @deprecated 新页面直接组合 L2 `Tooltip` + 图标按钮或说明角标，不再复用带 scoped CSS 的封闭组合壳。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 
 import {useUiText} from "../../text-port";

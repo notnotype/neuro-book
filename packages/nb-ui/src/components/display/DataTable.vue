@@ -1,10 +1,14 @@
 <script setup lang="ts" generic="Row extends object">
+/**
+ * @deprecated 新页面改为无头分页状态 + L3 自由表格/卡片列表排版，不再在基础库维护带重度 scoped CSS 的封闭数据表外壳。旧调用方暂保持兼容。
+ */
 import {computed, ref, watch} from "vue";
 
 import {useUiText} from "../../text-port";
 import {useDelayedVisibility} from "../../composables/useDelayedVisibility";
 import Button from "../controls/Button.vue";
-import Pagination from "../navigation/Pagination.vue";
+import IconButton from "../controls/IconButton.vue";
+import {focusRingClass} from "../controls/focus-ring";
 import EmptyState from "./EmptyState.vue";
 import Spinner from "./Spinner.vue";
 import Table from "./Table.vue";
@@ -54,7 +58,41 @@ const loadingVisible = useDelayedVisibility(() => props.loading);
 
 const pageCount = computed(() => (props.total === null || props.total <= 0 ? 1 : Math.ceil(props.total / props.pageSize)));
 /** 分页条自己会把越界的页码夹到边界显示，条数的起点按同一个夹过的值算，两边对得上。 */
-const shownPage = computed(() => Math.min(Math.max(Math.round(page.value) || 1, 1), pageCount.value));
+const shownPage = computed(() => {
+    const raw = Number.isFinite(page.value) ? Math.round(page.value) : 1;
+    return Math.min(Math.max(raw, 1), pageCount.value);
+});
+
+type PagerCell = {kind: "page"; page: number} | {kind: "gap"; side: "start" | "end"};
+const pagerCells = computed<PagerCell[]>(() => {
+    const last = pageCount.value;
+    const current = shownPage.value;
+    const pages = (...list: number[]): PagerCell[] => list.map((value) => ({kind: "page", page: value}));
+    if (last <= 7) return pages(...Array.from({length: last}, (_, index) => index + 1));
+    if (current <= 4) return [...pages(1, 2, 3, 4, 5), {kind: "gap", side: "end"}, ...pages(last)];
+    if (current >= last - 3) return [...pages(1), {kind: "gap", side: "start"}, ...pages(last - 4, last - 3, last - 2, last - 1, last)];
+    return [...pages(1), {kind: "gap", side: "start"}, ...pages(current - 1, current, current + 1), {kind: "gap", side: "end"}, ...pages(last)];
+});
+
+const pagerNavRef = ref<HTMLElement | null>(null);
+let pagerFocusInside = false;
+watch([shownPage, pageCount, () => props.total], () => {
+    pagerFocusInside = pagerNavRef.value?.contains(document.activeElement) ?? false;
+}, {flush: "pre"});
+watch([shownPage, pageCount, () => props.total], () => {
+    const nav = pagerNavRef.value;
+    if (!pagerFocusInside || !nav) return;
+    const active = document.activeElement;
+    const stillUsable = nav.contains(active) && !(active instanceof HTMLButtonElement && active.disabled);
+    if (stillUsable) return;
+    const target = nav.querySelector<HTMLButtonElement>("button[aria-current='page']");
+    if (target && !target.disabled) target.focus();
+}, {flush: "post"});
+
+function goPage(next: number): void {
+    if (paginationDisabled.value || next === shownPage.value || next < 1 || next > pageCount.value) return;
+    page.value = next;
+}
 /*
  * 区间按这一页实际拿到的行算，不按页码乘每页条数：页码越界、这一页没有行时（例如删掉了最后一页的唯一一行），
  * 按页码算会写出“第 61 到 65 条”，表格区却是空的。没有行时 from、to 都是 0，页脚只写总数。
@@ -187,7 +225,35 @@ watch([layer, tableRows, rowsInert], ([nextLayer], [previousLayer]) => {
                     </template>
                 </slot>
             </span>
-            <Pagination v-model="page" class="nb-data-table-pager" :page-count="pageCount" :disabled="paginationDisabled" />
+            <nav ref="pagerNavRef" class="nb-data-table-pager nb-pagination" :aria-label="text('pagination.nav')">
+                <IconButton
+                    size="sm"
+                    icon-class="i-lucide-chevron-left"
+                    :title="text('pagination.prev')"
+                    :disabled="paginationDisabled || shownPage <= 1"
+                    @click="goPage(shownPage - 1)"
+                />
+                <template v-for="cell in pagerCells" :key="cell.kind === 'page' ? cell.page : `gap-${cell.side}`">
+                    <span v-if="cell.kind === 'gap'" class="nb-pagination-cell nb-pagination-gap" aria-hidden="true">…</span>
+                    <button
+                        v-else
+                        type="button"
+                        class="nb-pagination-cell nb-pagination-page"
+                        :class="[focusRingClass('outer'), {'is-current': cell.page === shownPage}]"
+                        :disabled="paginationDisabled"
+                        :aria-current="cell.page === shownPage ? 'page' : undefined"
+                        :aria-label="text('pagination.page', {page: cell.page})"
+                        @click="goPage(cell.page)"
+                    >{{ cell.page }}</button>
+                </template>
+                <IconButton
+                    size="sm"
+                    icon-class="i-lucide-chevron-right"
+                    :title="text('pagination.next')"
+                    :disabled="paginationDisabled || shownPage >= pageCount"
+                    @click="goPage(shownPage + 1)"
+                />
+            </nav>
         </div>
     </div>
 </template>
@@ -251,6 +317,63 @@ watch([layer, tableRows, rowsInert], ([nextLayer], [previousLayer]) => {
 
 .nb-data-table-pager {
     margin-left: auto;
+}
+
+.nb-pagination {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+    user-select: none;
+}
+
+.nb-pagination-cell {
+    display: inline-grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 32px;
+    height: 26px;
+    padding: 0 var(--space-2);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+.nb-pagination-gap {
+    color: var(--text-muted);
+    user-select: none;
+}
+
+.nb-pagination-page {
+    border: 0;
+    border-radius: var(--radius-button-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    cursor: pointer;
+    transition-property: background-color, color, transform;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--ease-layout);
+}
+
+.nb-pagination-page:not(:disabled):hover {
+    background: color-mix(in srgb, var(--text-main) 15%, transparent);
+    color: var(--text-main);
+}
+
+.nb-pagination-page:not(:disabled):active {
+    background: color-mix(in srgb, var(--text-main) 24%, transparent);
+    transform: scale(0.93);
+}
+
+.nb-pagination-page.is-current:not(:disabled) {
+    background: color-mix(in srgb, var(--accent-main) 14%, transparent);
+    color: color-mix(in srgb, var(--accent-main) 75%, var(--text-main));
+    font-weight: var(--weight-strong);
+}
+
+.nb-pagination-page:disabled {
+    cursor: not-allowed;
+    opacity: 0.4;
 }
 
 /* 程序接住焦点用的容器（tabindex="-1"），不是可操作的控件，不画焦点环。 */

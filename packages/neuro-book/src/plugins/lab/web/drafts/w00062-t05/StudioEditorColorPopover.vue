@@ -3,7 +3,8 @@
  * 文字颜色与高亮底色选择气泡，供候选 A 固定工具条与候选 B 选区浮动菜单共用。
  * 色板取值由宿主经主题变量采样换算为 6 位十六进制串，满足 onlyColor() 校验。
  */
-import {ColorSwatches, IconButton, Popover, Separator, Tooltip} from "@notnotype/nb-ui/components";
+import {IconButton, Popover, Separator, Tooltip} from "@notnotype/nb-ui/components";
+import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
 import {computed, ref} from "vue";
 
 import {READONLY_REASON} from "./model";

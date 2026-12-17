@@ -15,7 +15,6 @@
  */
 import {
     Badge,
-    Breadcrumb,
     Button,
     ModalDialog,
     EmptyState,
@@ -25,7 +24,6 @@ import {
     Tooltip,
 } from "@notnotype/nb-ui/components";
 import type {
-    BreadcrumbItemData,
     DropdownMenuItemData,
     SegmentedControlOption,
 } from "@notnotype/nb-ui/components";
@@ -683,13 +681,15 @@ const contentViewKey = computed(() => {
     return r.kind;
 });
 
-const detailBreadcrumbs = computed<BreadcrumbItemData[]>(() => [
+type BreadcrumbItem = {label: string; href?: string; current?: boolean};
+
+const detailBreadcrumbs = computed<BreadcrumbItem[]>(() => [
     {label: "首页", href: "#home"},
     {label: activeWork.value.categoryLabel, href: `#cat-${activeWork.value.categoryId}`},
     {label: activeWork.value.title, current: true},
 ]);
 
-function onDetailCrumbClick(item: BreadcrumbItemData, event: MouseEvent): void {
+function onDetailCrumbClick(item: BreadcrumbItem, event: MouseEvent): void {
     event.preventDefault();
     if (item.href === "#home") {
         navigate({kind: "home"}, {direction: "back"});
@@ -1159,7 +1159,19 @@ defineExpose({
                             <!-- 作品详情 -->
                             <div v-else-if="route.kind === 'work-detail'" :key="contentViewKey" class="ns-route-pane" data-shell-page="work-detail">
                                 <div class="ns-page">
-                                    <Breadcrumb :items="detailBreadcrumbs" @click="onDetailCrumbClick" />
+                                    <nav aria-label="面包屑导航" class="flex items-center">
+                                        <ol class="m-0 flex list-none flex-wrap items-center gap-1.5 p-0 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                                            <template v-for="(item, index) in detailBreadcrumbs" :key="index">
+                                                <li class="inline-flex items-center gap-1">
+                                                    <a v-if="item.href && !item.current" :href="item.href" class="hover:text-[var(--text-main)] hover:underline" @click="onDetailCrumbClick(item, $event)">{{ item.label }}</a>
+                                                    <span v-else class="font-semibold text-[var(--text-main)]" :aria-current="item.current ? 'page' : undefined">{{ item.label }}</span>
+                                                </li>
+                                                <li v-if="index < detailBreadcrumbs.length - 1" class="shrink-0 text-[var(--text-muted)]" aria-hidden="true">
+                                                    <span class="i-lucide-chevron-right block h-3.5 w-3.5" />
+                                                </li>
+                                            </template>
+                                        </ol>
+                                    </nav>
 
                                     <section class="ns-panel ns-detail-hero">
                                         <div class="ns-detail-cover select-none" aria-hidden="true">

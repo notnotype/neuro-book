@@ -65,10 +65,8 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 - [`Button`](src/components/controls/Button.md)：主要、次要、弱化、危险、幽灵几种按钮，可带加载态。
 - [`IconButton`](src/components/controls/IconButton.md)：只有图标的紧凑按钮。
 - [`SegmentedControl`](src/components/controls/SegmentedControl.md)：换模式：同一处内容换个看法（列表、网格），几个里选一个。
-- [`ToggleGroup`](src/components/controls/ToggleGroup.md)：一组可叠加的开关（粗体、斜体），可以同时按下几个；不做单选。
 - [`Switch`](src/components/controls/Switch.md)：开关。
 - [`Tabs`](src/components/controls/Tabs.md)：换去处：下面的内容跟着换；只换看法时用 `SegmentedControl`。
-- [`Toolbar`](src/components/controls/Toolbar.md)：一行工具按钮，按可用宽度让位。
 
 ### 表单
 
@@ -84,7 +82,6 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 - [`CheckboxGroup`](src/components/form/CheckboxGroup.md)：一组复选框。
 - [`RadioGroup`](src/components/form/RadioGroup.md)：表单里选一个值，选项可带说明，纵向或横向。
 - [`Slider`](src/components/form/Slider.md)：单值或范围滑动条。
-- [`ColorSwatches`](src/components/form/ColorSwatches.md)：单选色板，可带“自动”与“自定义”。
 
 ### 弹出列表与浮层
 
@@ -95,14 +92,11 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 - [`AnchoredPopover`](src/components/popup/AnchoredPopover.md)：贴在元素或选区旁边的浮层，不抢焦点，开关由宿主决定。
 - [`SuggestionMenu`](src/components/popup/SuggestionMenu.md)：输入时弹出的候选（`@`、`/`）：不抢焦点，键盘由宿主处理。
 - [`Popover`](src/components/feedback/Popover.md)：气泡。
-- [`InlineNotice`](src/components/feedback/InlineNotice.md)：字段或操作旁的一行状态，可预留位置、不推动周围内容。
 - [`Tooltip`](src/components/feedback/Tooltip.md)：悬停提示。
-- [`InfoTip`](src/components/feedback/InfoTip.md)：字段标签旁的问号说明。
+- [`InfoTip`](src/components/feedback/InfoTip.md)：字段标签旁的问号说明（已弃用）。
 - [`ModalDialog`](src/components/feedback/Dialog.md)：模态对话框。
 - [`FloatingWindow`](src/components/feedback/FloatingWindow.md)：非模态浮动窗口，可拖动、可缩放。
-- [`ObjectHeader`](src/components/feedback/ObjectHeader.md)：对象窗口的抬头：对象种类拖动条、名字一档、名字下的一句话。
 - [`AlertDialog`](src/components/feedback/AlertDialog.md)：二次确认。
-- [`ImagePreviewDialog`](src/components/feedback/ImagePreviewDialog.md)：看一张图的大图：贴着图片的卡片，可下载原图、可带复制按钮。
 - [`Drawer`](src/components/feedback/Drawer.md)：四向滑出的抽屉。
 - [`SidePanel`](src/components/feedback/SidePanel.md)：贴右边、全高的非模态面板，不压暗页面、点外面不关、没有拖动手势。
 
@@ -110,39 +104,31 @@ import {useNotification} from "@notnotype/nb-ui/composables";
 
 - [`Notification`](src/components/feedback/Notification.md)：一条通知。
 - [`NotificationStack`](src/components/feedback/NotificationStack.md)：在屏幕一角排队显示通知；队列从 `@notnotype/nb-ui/notifications` 导入，不碰 DOM。
-- [`Banner`](src/components/feedback/Banner.md)：区域或页面顶部的常驻横幅，不进队列、不自动消失。
-- [`Progress`](src/components/display/Progress.md)：进度条。
-- [`Spinner`](src/components/display/Spinner.md)：转动的加载指示。
-- [`Skeleton`](src/components/display/Skeleton.md)：结构已知时的装饰性占位。
-- [`EmptyState`](src/components/display/EmptyState.md)：空状态。
+- [`Banner`](src/components/feedback/Banner.md)：区域或页面顶部的常驻横幅，不进队列、不自动消失（已弃用）。
+- [`Progress`](src/components/display/Progress.md)：进度条（已弃用）。
+- [`Spinner`](src/components/display/Spinner.md)：转动的加载指示（已弃用）。
+- [`Skeleton`](src/components/display/Skeleton.md)：结构已知时的装饰性占位（已弃用）。
+- [`EmptyState`](src/components/display/EmptyState.md)：空状态（已弃用）。
 
 ### 布局与导航
 
 - 布局树、分割面板（`Splitter`）与拖放反馈不在 nb-ui，在 [`@notnotype/nb-layout`](../nb-layout/README.md)；改法见[迁移说明](docs/migration-0.4.md#04-之后splitter-移到-nb-layout)。
-- [`ScrollArea`](src/components/layout/ScrollArea.md)：自己建滚动容器、带自绘滑块。
 - [`OverlayScrollbar`](src/components/layout/OverlayScrollbar.md)：接到已有滚动元素上的叠加滑块。
 - [`Collapsible`](src/components/layout/Collapsible.md)：受控折叠。
-- [`CollapsibleCard`](src/components/layout/CollapsibleCard.md)：可折叠的卡片。
-- [`CollapsibleRow`](src/components/layout/CollapsibleRow.md)：可折叠的一行。
+- [`CollapsibleCard`](src/components/layout/CollapsibleCard.md)：可折叠的卡片（已弃用）。
+- [`CollapsibleRow`](src/components/layout/CollapsibleRow.md)：可折叠的一行（已弃用）。
 - [`Separator`](src/components/layout/Separator.md)：分隔线。
 - [`DropIndicatorLabel`](src/components/layout/DropIndicatorLabel.md)：拖放的提示药丸。
-- [`Breadcrumb`](src/components/navigation/Breadcrumb.md)：面包屑。
-- [`Link`](src/components/navigation/Link.md)：行内文字链接，可渲染成路由链接或不带按钮外观的按钮。
-- [`Pagination`](src/components/navigation/Pagination.md)：分页条，页数多时固定 7 格，翻页时宽度与箭头位置不变。
-- [`Tree`](src/components/navigation/Tree.md)：通用层级树，单选或多选。
+- [`Link`](src/components/navigation/Link.md)：行内文字链接，可渲染成路由链接或不带按钮外观的按钮（已弃用）。
 
 ### 展示
 
-- [`Badge`](src/components/display/Badge.md)：状态徽章。
-- [`Chip`](src/components/display/Chip.md)：可移除的小标签，整枚是一个按钮。
-- [`CornerBadge`](src/components/display/CornerBadge.md)：叠在按钮右上角、不占位的计数或圆点。
-- [`Kbd`](src/components/display/Kbd.md)：键帽。
-- [`Table`](src/components/display/Table.md)：数据表格。
-- [`DataTable`](src/components/display/DataTable.md)：带工具条与分页的数据表格，各种状态下工具条与页脚不动。
-- [`CodeBlock`](src/components/display/CodeBlock.md)：代码块。
-- [`DescriptionList`](src/components/display/DescriptionList.md)：键值清单，键弱色、值主色、基线对齐、值可折行。
-- [`ListRow`](src/components/display/ListRow.md)、[`ListGroup`](src/components/display/ListGroup.md)：两行的列表行（标题、副行、右列、行末操作）与带标题的分组。
-- [`DiffView`](src/components/display/DiffView.md)：比较改前改后，按行、按字标出改动。
+- [`Badge`](src/components/display/Badge.md)：状态徽章（已弃用）。
+- [`Kbd`](src/components/display/Kbd.md)：键帽（已弃用）。
+- [`Table`](src/components/display/Table.md)：数据表格（已弃用）。
+- [`DataTable`](src/components/display/DataTable.md)：带工具条与分页的数据表格，各种状态下工具条与页脚不动（已弃用）。
+- [`CodeBlock`](src/components/display/CodeBlock.md)：代码块（已弃用）。
+- [`CopyButton`](src/components/controls/CopyButton.md)：带复制反馈的按钮（已弃用）。
 
 ## 界面文字
 
@@ -179,7 +165,7 @@ nb-ui 用 Tailwind v4 写样式，不发预编译的 CSS。宿主的样式入口
 - **字号刻度**：nb-ui 用 `@theme static` 声明 `--text-2xs` 到 `--text-xl`、`--leading-tight|ui|reading` 与 `--font-*`，所以 `text-sm` 取的是 nb-ui 的刻度（数值随主题），`text-md`、`leading-ui` 也能用。Tailwind 的其它刻度不动。
 - **原生滚动条**：在根元素（`<html>`）上挂 `nb-ui-scrollbar-thin`，整个应用的原生滚动条变细、按 `--text-main` 与 `--scrollbar-thumb-mix` 混色。这条规则特异性为 0，`nb-ui-scrollbar-none` 或任何原子类都盖得过。
 
-nb-ui 组件内部的图标不用宿主登记：入口自己生成图标规则（`@iconify/tailwind4`、`i-lucide-*`）。例外是你传进去的图标：`Badge`、`Banner`、`DropdownMenu`、`Tabs`、`SegmentedControl`、`ContextMenu`、`EmptyState`、`Tree` 的 `iconClass` 接收你代码里的任意类名，生成这个类仍是你的构建的事。
+nb-ui 组件内部的图标不用宿主登记：入口自己生成图标规则（`@iconify/tailwind4`、`i-lucide-*`）。例外是你传进去的图标：`Badge`、`Banner`、`DropdownMenu`、`Tabs`、`SegmentedControl`、`ContextMenu`、`EmptyState` 的 `iconClass` 接收你代码里的任意类名，生成这个类仍是你的构建的事。
 
 共用的样式登记处（登记，不抄数值）：
 

@@ -1,17 +1,18 @@
 <script setup lang="ts">
+/**
+ * 审批向导内使用的文本 Diff 视图（原 nb-ui `DiffView` 下沉至此；纯文本算法仍来自 `@notnotype/nb-ui/diff`）。
+ */
 import {computed, ref, watch} from "vue";
 
-import {diffRows, foldRows, hunkTexts} from "../../diff";
-import type {DiffHunk, DiffPiece, DiffRow} from "../../diff";
-import {useUiText} from "../../text-port";
-import SegmentedControl from "../controls/SegmentedControl.vue";
+import {SegmentedControl} from "@notnotype/nb-ui/components";
+import {diffRows, foldRows, hunkTexts} from "@notnotype/nb-ui/diff";
+import type {DiffHunk, DiffPiece, DiffRow} from "@notnotype/nb-ui/diff";
+import {useUiText} from "@notnotype/nb-ui/text-port";
 
 const props = withDefaults(defineProps<{
     before: string;
     after: string;
-    /** 标题行，例如文件路径。 */
     label?: string;
-    /** 改动上下各留几行没变的内容。 */
     foldContext?: number;
 }>(), {
     label: "",
@@ -19,7 +20,6 @@ const props = withDefaults(defineProps<{
 });
 
 defineSlots<{
-    /** 每块改动末尾的动作。 */
     actions?: (scope: {hunk: DiffHunk; beforeText: string; afterText: string}) => unknown;
 }>();
 
@@ -35,7 +35,6 @@ const modeOptions = computed(() => [
     {value: "split", label: text("diffView.split")},
 ]);
 
-// 展开状态只对这一份内容有效，内容变了行号就对不上了。
 const openFolds = ref(new Set<number>());
 const openRows = ref(new Set<number>());
 watch(result, () => {
@@ -43,7 +42,6 @@ watch(result, () => {
     openRows.value = new Set();
 });
 
-/** 这一行是不是这块改动的最后一行：动作放在块的末尾。 */
 function endsHunk(index: number): boolean {
     const row = result.value.rows[index]!;
     return row.hunk !== null && result.value.rows[index + 1]?.hunk !== row.hunk;
@@ -108,11 +106,9 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
 </template>
 
 <style scoped>
-/* 自身宽度决定能不能两栏：同一个组件可能在右栏，也可能在编辑区。 */
 .nb-diff {
     container-type: inline-size;
     min-width: 0;
-    /* clip 不建滚动容器：标题行要贴着外面的滚动容器吸顶。 */
     overflow: clip;
     border: var(--border-w, 1px) solid var(--border-color);
     border-radius: var(--radius-control);
@@ -179,7 +175,6 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     color: var(--text-secondary);
 }
 
-/* 行内：一行一列；没变的行两侧相同，只留一份；一对改动上下叠放。 */
 .nb-diff__row[data-kind="same"] .nb-diff__cell[data-side="left"],
 .nb-diff__cell[data-empty] {
     display: none;
@@ -216,7 +211,6 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     color: var(--status-success);
 }
 
-/* 整行增删靠底色，只有一对改动行才标到字；整行划线读不下去。 */
 .nb-diff del,
 .nb-diff ins {
     text-decoration: none;
@@ -273,7 +267,6 @@ function piecesOf(row: DiffRow, side: "left" | "right", index: number): DiffPiec
     border-bottom: var(--border-w, 1px) solid var(--divider);
 }
 
-/* 两栏：一行一对，左右天然对齐，也就不用同步滚动。放不下时退回行内，不看调用方选了什么。 */
 @container (min-width: 700px) {
     .nb-diff__modes {
         display: inline-flex;

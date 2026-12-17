@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="Id extends string">
-import {Button, Chip} from "@notnotype/nb-ui/components";
+import {Button} from "@notnotype/nb-ui/components";
 
 import type {DiscoverChip} from "./model";
 
@@ -27,17 +27,18 @@ const emit = defineEmits<{
         <span class="dc-summary__text" role="status" aria-live="polite" data-discover-total>{{ summary }}</span>
 
         <div v-if="chips.length > 0" class="dc-summary__chips" role="group" :aria-label="chipsLabel">
-            <Chip
+            <button
                 v-for="chip in chips"
                 :key="chip.id"
-                removable
-                size="xs"
-                :remove-label="chip.removeLabel"
+                type="button"
+                class="dc-summary__chip nb-ui-focus-ring box-border inline-flex h-6 max-w-full shrink-0 cursor-pointer items-center gap-[var(--space-2)] whitespace-nowrap rounded-[var(--radius-tag)] border-[length:var(--border-w)] border-[var(--border-color)] bg-[color-mix(in_srgb,var(--text-main)_8%,transparent)] px-2 text-[length:var(--text-xs)] [font-weight:var(--weight-medium)] text-[var(--text-main)] select-none transition-[background-color,color,border-color,transform] [transition-duration:var(--motion-fast)] [transition-timing-function:var(--ease-layout)] hover:bg-[color-mix(in_srgb,var(--text-main)_14%,transparent)] motion-safe:active:scale-[0.97]"
+                :aria-label="chip.removeLabel"
                 :data-discover-chip="chip.id"
-                @remove="emit('remove', chip.id)"
+                @click="emit('remove', chip.id)"
             >
-                {{ chip.label }}
-            </Chip>
+                <span class="min-w-0 truncate">{{ chip.label }}</span>
+                <span class="dc-summary__chip-close i-lucide-x h-3 w-3 shrink-0 opacity-60 transition-opacity [transition-duration:var(--motion-fast)]" aria-hidden="true" />
+            </button>
         </div>
 
         <Button v-if="clearable" variant="ghost" size="xs" class="dc-summary__clear" data-discover-clear @click="emit('clear')">
@@ -91,5 +92,10 @@ const emit = defineEmits<{
 .dc-summary__clear {
     flex: none;
     margin-left: auto;
+}
+
+.dc-summary__chip:hover .dc-summary__chip-close,
+.dc-summary__chip:focus-visible .dc-summary__chip-close {
+    opacity: 1;
 }
 </style>

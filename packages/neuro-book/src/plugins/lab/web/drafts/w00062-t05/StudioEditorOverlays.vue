@@ -20,7 +20,6 @@ import {
     Separator,
     SuggestionMenu,
     Textarea,
-    Toolbar,
     Tooltip,
 } from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData, SegmentedControlOption, SegmentedControlValue, SuggestionMenuGroup} from "@notnotype/nb-ui/components";
@@ -325,7 +324,7 @@ defineExpose({contains});
         :side-offset="8"
     >
         <div class="nse-selection-menu" :class="{'nse-selection-menu--compact': compact}" :style="{maxWidth: `${overlayCapPx}px`}" data-editor-selection-menu>
-            <Toolbar variant="flat" aria-label="选区格式菜单" class="nse-selection-menu__bar">
+            <div role="toolbar" aria-orientation="horizontal" aria-label="选区格式菜单" class="nse-selection-menu__bar flex min-w-0 flex-row items-center gap-0.5">
                 <Tooltip text="粗体（Ctrl+B）">
                     <IconButton
                         icon-class="i-lucide-bold"
@@ -433,7 +432,7 @@ defineExpose({contains});
                         />
                     </Tooltip>
                 </DropdownMenu>
-            </Toolbar>
+            </div>
         </div>
     </AnchoredPopover>
 

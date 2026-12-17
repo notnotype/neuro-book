@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type {HTMLAttributes} from "vue";
-import {Breadcrumb} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 import {isPlainClick} from "../host/routes.js";
 
@@ -32,7 +31,24 @@ function follow(item: {href?: string}, event: MouseEvent): void {
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <div class="flex min-w-0 items-center gap-1.5">
                     <template v-if="compactItems.length > 0">
-                        <Breadcrumb :items="compactItems" @click="follow" />
+                        <nav aria-label="面包屑导航" class="flex items-center">
+                            <ol class="m-0 flex list-none flex-wrap items-center gap-1.5 p-0 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                                <template v-for="(item, index) in compactItems" :key="index">
+                                    <li class="inline-flex items-center gap-1">
+                                        <a
+                                            v-if="item.href"
+                                            :href="item.href"
+                                            class="nb-ui-focus-ring inline-flex items-center gap-1 rounded-[calc(var(--radius-control)*0.5)] text-[var(--text-secondary)] transition-colors [transition-duration:var(--motion-fast)] hover:text-[var(--text-main)] hover:underline"
+                                            @click="follow(item, $event)"
+                                        >{{ item.label }}</a>
+                                        <span v-else class="inline-flex items-center gap-1 select-none text-[var(--text-secondary)]">{{ item.label }}</span>
+                                    </li>
+                                    <li v-if="index < compactItems.length - 1" class="shrink-0 select-none text-[var(--text-muted)]" aria-hidden="true">
+                                        <span class="i-lucide-chevron-right block h-3.5 w-3.5" />
+                                    </li>
+                                </template>
+                            </ol>
+                        </nav>
                         <span class="i-lucide-chevron-right block size-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
                     </template>
                     <slot name="status" />
@@ -48,9 +64,35 @@ function follow(item: {href?: string}, event: MouseEvent): void {
             <slot name="feedback" />
         </header>
         <header v-else-if="!bare" class="nbdev-page-header nbdev-stack">
-            <Breadcrumb v-if="items.length > 1" :items="items" @click="follow" />
+            <nav v-if="items.length > 1" aria-label="面包屑导航" class="flex items-center">
+                <ol class="m-0 flex list-none flex-wrap items-center gap-1.5 p-0 text-[length:var(--text-xs)] text-[var(--text-secondary)]">
+                    <template v-for="(item, index) in items" :key="index">
+                        <li class="inline-flex items-center gap-1">
+                            <a
+                                v-if="item.href && !item.current"
+                                :href="item.href"
+                                class="nb-ui-focus-ring inline-flex items-center gap-1 rounded-[calc(var(--radius-control)*0.5)] text-[var(--text-secondary)] transition-colors [transition-duration:var(--motion-fast)] hover:text-[var(--text-main)] hover:underline"
+                                @click="follow(item, $event)"
+                            >{{ item.label }}</a>
+                            <span
+                                v-else
+                                class="inline-flex items-center gap-1 select-none"
+                                :class="item.current ? 'font-semibold text-[var(--text-main)]' : 'text-[var(--text-secondary)]'"
+                                :aria-current="item.current ? 'page' : undefined"
+                            >{{ item.label }}</span>
+                        </li>
+                        <li v-if="index < items.length - 1" class="shrink-0 select-none text-[var(--text-muted)]" aria-hidden="true">
+                            <span class="i-lucide-chevron-right block h-3.5 w-3.5" />
+                        </li>
+                    </template>
+                </ol>
+            </nav>
             <!-- 只有当前页一项（首页）时与紧跟的 h1 写的是同一个名字：不显示，但留出同样的高度，标题仍停在各页同一处（t22）。 -->
-            <Breadcrumb v-else-if="items.length === 1" class="invisible" aria-hidden="true" :items="items" />
+            <nav v-else-if="items.length === 1" class="invisible flex items-center" aria-hidden="true">
+                <ol class="m-0 flex list-none items-center gap-1.5 p-0 text-[length:var(--text-xs)]">
+                    <li class="inline-flex items-center gap-1 font-semibold">{{ items[0]?.label }}</li>
+                </ol>
+            </nav>
             <!-- 标题行至少 2rem 高：状态徽章、操作按钮有没有都不改变标题的位置，换页时标题停在同一处。 -->
             <div class="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
                 <div class="flex min-h-8 min-w-0 flex-1 basis-64 items-center gap-2">

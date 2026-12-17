@@ -4,7 +4,7 @@
  * 桌面端停靠在状态轨下方并与稿面纸宽同步（720px / 专注态 760px）；
  * 窄屏（≤ 720px）贴合编辑区底部横向滚动，按钮使用 nb-ui 触控档 size="touch"（44×44px）。
  */
-import {Button, DropdownMenu, IconButton, Separator, Toolbar, Tooltip} from "@notnotype/nb-ui/components";
+import {Button, DropdownMenu, IconButton, Separator, Tooltip} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {computed} from "vue";
 
@@ -198,7 +198,7 @@ function handleAlignSelect(id: string): void {
         data-editor-fixed-toolbar
     >
         <div class="nse-fixed-bar__track">
-            <Toolbar variant="flat" aria-label="正文格式工具栏" class="nse-fixed-bar__toolbar">
+            <div role="toolbar" aria-orientation="horizontal" aria-label="正文格式工具栏" class="nse-fixed-bar__toolbar flex w-full min-w-0 flex-row items-center gap-0.5">
                 <div class="nse-tool-group">
                     <Tooltip :text="tip('撤销（Ctrl+Z）')">
                         <span class="nse-tip-host" :tabindex="locked ? 0 : undefined" :aria-describedby="readonly ? readonlyDescId : undefined">
@@ -469,7 +469,7 @@ function handleAlignSelect(id: string): void {
                         </Tooltip>
                     </DropdownMenu>
                 </div>
-            </Toolbar>
+            </div>
         </div>
     </div>
 </template>

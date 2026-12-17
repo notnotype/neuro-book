@@ -4,10 +4,10 @@
  * 待发与已发送的动作都按草稿编号走：窗口看到的待发摘要里没有消息编号。放弃发送的确认就地展开在那一条下面，不弹对话框；
  * 从本机删除已发送记录弹 `AlertDialog`。
  */
-import {AlertDialog, Badge, Button, Collapsible, DropdownMenu, EmptyState, IconButton, ListGroup, ListRow, Spinner} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, Collapsible, DropdownMenu, EmptyState, IconButton, Spinner} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
-import {computed, ref, watch} from "vue";
+import {computed, ref, useId, watch} from "vue";
 
 import {MAX_PENDING_MESSAGES, MAX_SENT_MESSAGES} from "../../shared/messages";
 import {formatDay} from "../format";
@@ -17,6 +17,8 @@ import {useFeedbackText} from "../text";
 const {session} = useFeedbackWindow();
 const text = useFeedbackText();
 const port = useText();
+const pendingHeadingId = useId();
+const sentHeadingId = useId();
 
 const pending = computed(() => session.outbox.value.pending);
 // 新的在上：服务端本来就按这个顺序给，这里不依赖它。
@@ -78,65 +80,92 @@ function confirmDelete(): void {
         <div v-else class="fb-sent__stack">
             <Collapsible :open="pending.length > 0">
                 <div class="fb-pending-wrap">
-                    <ListGroup :title="text('window.sent.pendingHeading')">
-                        <template v-if="pendingFull" #actions>
-                            <span class="fb-limit-note" data-feedback-pending-limit>{{ text("window.sent.pendingLimitReached", {max: MAX_PENDING_MESSAGES}) }}</span>
-                        </template>
-                        <!-- ListRow 没有行内展开的口子：外层条目包住 ListRow 与同级的 Collapsible，行间的线由外层画。 -->
-                        <TransitionGroup name="fb-row" tag="div" class="fb-pending-box">
-                            <div v-for="item in pending" :key="item.draftId" class="fb-pending-entry" :data-feedback-pending="item.draftId" :data-sent-ever="item.sentEver ? 'true' : 'false'">
-                                <ListRow>
-                                    <span class="fb-row-title" :title="item.title">{{ item.title }}</span>
-                                    <template #subtitle>
-                                        <Badge tone="neutral" variant="soft" size="sm">{{ text(`window.categories.${item.category}`) }}</Badge>
-                                        <span class="fb-pending-state">
-                                            <span class="fb-pending-dot" :data-kind="item.sentEver ? 'sent' : 'queued'" aria-hidden="true" />
-                                            <span>{{ item.sentEver ? text("window.sent.pendingSentMeta") : text("window.sent.pendingUnsentMeta") }}</span>
-                                        </span>
-                                    </template>
-                                    <template #actions>
-                                        <Button v-if="!item.sentEver" size="xs" variant="secondary" :disabled="!item.cancellable" data-feedback-cancel @click="cancelSend(item.draftId)">{{ text("window.sent.cancelSend") }}</Button>
-                                        <Button v-else size="xs" variant="secondary" :aria-expanded="confirmingId === item.draftId" data-feedback-abandon @click="toggleConfirm(item.draftId)">{{ text("window.sent.abandonSend") }}</Button>
-                                    </template>
-                                </ListRow>
-                                <Collapsible v-if="item.sentEver" :open="confirmingId === item.draftId">
-                                    <div class="fb-inline-confirm" data-feedback-abandon-confirm>
-                                        <span class="fb-inline-confirm__text">{{ text("window.sent.abandonPrompt") }}</span>
-                                        <div class="fb-inline-confirm__actions">
-                                            <Button size="xs" variant="ghost" data-feedback-abandon-keep @click="confirmingId = null">{{ text("window.sent.abandonKeep") }}</Button>
-                                            <Button size="xs" variant="danger" data-feedback-abandon-ok @click="abandon(item.draftId)">{{ text("window.sent.abandonConfirm") }}</Button>
+                    <section class="fb-list-group">
+                        <header class="fb-list-group__header">
+                            <h3 :id="pendingHeadingId" class="fb-list-group__title">{{ text("window.sent.pendingHeading") }}</h3>
+                            <span v-if="pendingFull" class="fb-list-group__actions">
+                                <span class="fb-limit-note" data-feedback-pending-limit>{{ text("window.sent.pendingLimitReached", {max: MAX_PENDING_MESSAGES}) }}</span>
+                            </span>
+                        </header>
+                        <div role="list" :aria-labelledby="pendingHeadingId">
+                            <TransitionGroup name="fb-row" tag="div" class="fb-pending-box">
+                                <div v-for="item in pending" :key="item.draftId" class="fb-pending-entry" :data-feedback-pending="item.draftId" :data-sent-ever="item.sentEver ? 'true' : 'false'">
+                                    <div class="fb-list-row" role="listitem">
+                                        <div class="fb-list-row__main">
+                                            <span class="fb-list-row__title">
+                                                <span class="fb-row-title" :title="item.title">{{ item.title }}</span>
+                                            </span>
+                                            <span class="fb-list-row__subtitle">
+                                                <Badge tone="neutral" variant="soft" size="sm">{{ text(`window.categories.${item.category}`) }}</Badge>
+                                                <span class="fb-pending-state">
+                                                    <span class="fb-pending-dot" :data-kind="item.sentEver ? 'sent' : 'queued'" aria-hidden="true" />
+                                                    <span>{{ item.sentEver ? text("window.sent.pendingSentMeta") : text("window.sent.pendingUnsentMeta") }}</span>
+                                                </span>
+                                            </span>
+                                        </div>
+                                        <div class="fb-list-row__side">
+                                            <span class="fb-list-row__actions">
+                                                <Button v-if="!item.sentEver" size="xs" variant="secondary" :disabled="!item.cancellable" data-feedback-cancel @click="cancelSend(item.draftId)">{{ text("window.sent.cancelSend") }}</Button>
+                                                <Button v-else size="xs" variant="secondary" :aria-expanded="confirmingId === item.draftId" data-feedback-abandon @click="toggleConfirm(item.draftId)">{{ text("window.sent.abandonSend") }}</Button>
+                                            </span>
                                         </div>
                                     </div>
-                                </Collapsible>
-                            </div>
-                        </TransitionGroup>
-                    </ListGroup>
+                                    <Collapsible v-if="item.sentEver" :open="confirmingId === item.draftId">
+                                        <div class="fb-inline-confirm" data-feedback-abandon-confirm>
+                                            <span class="fb-inline-confirm__text">{{ text("window.sent.abandonPrompt") }}</span>
+                                            <div class="fb-inline-confirm__actions">
+                                                <Button size="xs" variant="ghost" data-feedback-abandon-keep @click="confirmingId = null">{{ text("window.sent.abandonKeep") }}</Button>
+                                                <Button size="xs" variant="danger" data-feedback-abandon-ok @click="abandon(item.draftId)">{{ text("window.sent.abandonConfirm") }}</Button>
+                                            </div>
+                                        </div>
+                                    </Collapsible>
+                                </div>
+                            </TransitionGroup>
+                        </div>
+                    </section>
                 </div>
             </Collapsible>
 
-            <ListGroup :title="text('window.sent.heading')">
-                <template v-if="sentFull" #actions>
-                    <span class="fb-limit-note" data-feedback-sent-limit>{{ text("window.sent.limitReached", {max: MAX_SENT_MESSAGES}) }}</span>
-                </template>
-                <p v-if="sent.length === 0" class="fb-inline-empty">{{ text("window.sent.emptyTitle") }}</p>
-                <TransitionGroup v-else name="fb-row" tag="div">
-                    <ListRow v-for="item in sent" :key="item.messageId" bleed divider :data-feedback-sent="item.messageId">
-                        <span class="fb-row-title fb-row-title--archived" :title="item.title">{{ item.title }}</span>
-                        <template #subtitle>
-                            <span class="fb-sent-sub">
-                                <Badge tone="neutral" variant="soft" size="sm" class="shrink-0">{{ text(`window.categories.${item.category}`) }}</Badge>
-                                <span v-if="item.excerpt !== ''" class="fb-sent-excerpt" :title="item.excerpt">{{ item.excerpt }}</span>
-                            </span>
-                        </template>
-                        <template #meta>{{ formatDay(item.sentAt, port.locale.value) }}</template>
-                        <template #actions>
-                            <DropdownMenu :items="sentMenu" align="end" @select="(id: string) => onSentMenu(item.draftId, id)">
-                                <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="text('window.sent.rowActions')" />
-                            </DropdownMenu>
-                        </template>
-                    </ListRow>
-                </TransitionGroup>
-            </ListGroup>
+            <section class="fb-list-group">
+                <header class="fb-list-group__header">
+                    <h3 :id="sentHeadingId" class="fb-list-group__title">{{ text("window.sent.heading") }}</h3>
+                    <span v-if="sentFull" class="fb-list-group__actions">
+                        <span class="fb-limit-note" data-feedback-sent-limit>{{ text("window.sent.limitReached", {max: MAX_SENT_MESSAGES}) }}</span>
+                    </span>
+                </header>
+                <div role="list" :aria-labelledby="sentHeadingId">
+                    <p v-if="sent.length === 0" class="fb-inline-empty">{{ text("window.sent.emptyTitle") }}</p>
+                    <TransitionGroup v-else name="fb-row" tag="div">
+                        <div
+                            v-for="item in sent"
+                            :key="item.messageId"
+                            class="fb-list-row fb-list-row--bleed fb-list-row--divider"
+                            role="listitem"
+                            :data-feedback-sent="item.messageId"
+                        >
+                            <div class="fb-list-row__main">
+                                <span class="fb-list-row__title">
+                                    <span class="fb-row-title fb-row-title--archived" :title="item.title">{{ item.title }}</span>
+                                </span>
+                                <span class="fb-list-row__subtitle">
+                                    <span class="fb-sent-sub">
+                                        <Badge tone="neutral" variant="soft" size="sm" class="shrink-0">{{ text(`window.categories.${item.category}`) }}</Badge>
+                                        <span v-if="item.excerpt !== ''" class="fb-sent-excerpt" :title="item.excerpt">{{ item.excerpt }}</span>
+                                    </span>
+                                </span>
+                            </div>
+                            <div class="fb-list-row__side">
+                                <span class="fb-list-row__meta">{{ formatDay(item.sentAt, port.locale.value) }}</span>
+                                <span class="fb-list-row__actions">
+                                    <DropdownMenu :items="sentMenu" align="end" @select="(id: string) => onSentMenu(item.draftId, id)">
+                                        <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="text('window.sent.rowActions')" />
+                                    </DropdownMenu>
+                                </span>
+                            </div>
+                        </div>
+                    </TransitionGroup>
+                </div>
+            </section>
         </div>
 
         <AlertDialog
@@ -173,6 +202,97 @@ function confirmDelete(): void {
     display: flex;
     flex-direction: column;
     min-width: 0;
+}
+
+.fb-list-group__header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 24px;
+    margin-bottom: var(--space-2);
+}
+
+.fb-list-group__title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.fb-list-group__actions {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+}
+
+.fb-list-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-5) 0;
+    border-radius: var(--radius-control);
+}
+
+.fb-list-row--bleed {
+    margin-inline: calc(var(--space-4) * -1);
+    padding-inline: var(--space-4);
+}
+
+.fb-list-row--divider:not(:last-child) {
+    border-bottom: var(--border-w, 1px) solid var(--divider);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.fb-list-row__main {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--text-main);
+    text-align: left;
+}
+
+.fb-list-row__title {
+    min-width: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+}
+
+.fb-list-row__subtitle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
+}
+
+.fb-list-row__side {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-4);
+    margin-left: auto;
+}
+
+.fb-list-row__meta {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.fb-list-row__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
 }
 
 .fb-pending-wrap {

@@ -12,7 +12,8 @@
  * 主题色与保存位置两个字段不用 `Field`：它的根是 `<label>`，点到标签里的空白会把点击转给第一个可标记的控件，色板里那就是
  * “自动”那一格；这两个字段自己画标签行。
  */
-import {Button, ColorSwatches, ModalDialog, Field, Input, Textarea, InfoTip} from "@notnotype/nb-ui/components";
+import {Button, ModalDialog, Field, Input, Textarea, InfoTip} from "@notnotype/nb-ui/components";
+import ColorSwatches from "nbook/ui/color/ColorSwatches.vue";
 import {computed, nextTick, ref, useId, watch} from "vue";
 
 import {PROJECT_COLOR_PATTERN, PROJECT_DESCRIPTION_MAX_LENGTH, PROJECT_TITLE_MAX_LENGTH} from "../../shared/contracts";

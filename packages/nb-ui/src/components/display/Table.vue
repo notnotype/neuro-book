@@ -1,4 +1,7 @@
 <script setup lang="ts" generic="Row extends object">
+/**
+ * @deprecated 新页面直接用原生 `<table>` + L1 分隔线/表头令牌与 Tailwind 原子排版，避免配置式封闭表格壳。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 import type {HTMLAttributes} from "vue";
 

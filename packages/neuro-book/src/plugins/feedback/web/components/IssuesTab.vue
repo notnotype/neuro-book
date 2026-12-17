@@ -4,7 +4,7 @@
  * 时是询问页）加上报告列表。数据与动作都在外壳注入的 `IssuesStore`，这里不碰远程。
  * 单份删除不确认；全部清空先弹 `AlertDialog`。
  */
-import {AlertDialog, Badge, Button, EmptyState, ListGroup, ListRow, Spinner} from "@notnotype/nb-ui/components";
+import {AlertDialog, Badge, Button, EmptyState, Spinner} from "@notnotype/nb-ui/components";
 import type {BadgeTone} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, ref, useId} from "vue";
@@ -20,6 +20,7 @@ const text = useFeedbackText();
 const port = useText();
 
 const reasonId = `${useId()}-issues-reason`;
+const listHeadingId = useId();
 const reports = store.reports;
 const status = store.status;
 /** 第一份列表读到之前是读取中，读不到是失败（重试）；读到之后断线仍画旧的列表。 */
@@ -102,32 +103,50 @@ const confirmClear = (): void => void store.clear();
         <div v-else-if="reports.length === 0" class="fb-issues__empty">
             <EmptyState icon-class="i-lucide-flag" :title="text('window.issues.emptyTitle')" />
         </div>
-        <ListGroup v-else-if="reports.length > 0" :title="text('window.issues.listHeading')">
-            <TransitionGroup name="fb-row" tag="div">
-                <ListRow v-for="report in reports" :key="report.reportId" bleed divider :data-feedback-issue="report.reportId" :data-status="report.status">
-                    <span class="fb-issue-head">
-                        <code class="fb-issue-tool">{{ report.tool }}</code>
-                        <Badge :tone="STATUS_TONE[report.status]" variant="soft" size="sm">{{ text(`window.issues.statuses.${report.status}`) }}</Badge>
-                    </span>
-                    <template #subtitle>
-                        <span class="fb-issue-detail">
-                            <span v-if="report.redactionFailed" class="fb-issue-message fb-issue-message--empty" data-feedback-issue-redact-failed>{{ text("window.issues.redactFailed") }}</span>
-                            <span v-else class="fb-issue-message">
-                                <template v-for="(part, index) in segmentsOf(report.issue)" :key="index">
-                                    <code v-if="part.code" class="fb-inline-code">{{ part.text }}</code>
-                                    <template v-else>{{ part.text }}</template>
-                                </template>
+        <section v-else-if="reports.length > 0" class="fb-list-group">
+            <header class="fb-list-group__header">
+                <h3 :id="listHeadingId" class="fb-list-group__title">{{ text("window.issues.listHeading") }}</h3>
+            </header>
+            <div role="list" :aria-labelledby="listHeadingId">
+                <TransitionGroup name="fb-row" tag="div">
+                    <div
+                        v-for="report in reports"
+                        :key="report.reportId"
+                        class="fb-list-row fb-list-row--bleed fb-list-row--divider"
+                        role="listitem"
+                        :data-feedback-issue="report.reportId"
+                        :data-status="report.status"
+                    >
+                        <div class="fb-list-row__main">
+                            <span class="fb-list-row__title">
+                                <span class="fb-issue-head">
+                                    <code class="fb-issue-tool">{{ report.tool }}</code>
+                                    <Badge :tone="STATUS_TONE[report.status]" variant="soft" size="sm">{{ text(`window.issues.statuses.${report.status}`) }}</Badge>
+                                </span>
                             </span>
-                            <span class="fb-issue-env">{{ environmentLine(report) }}</span>
-                        </span>
-                    </template>
-                    <template #meta>{{ formatMoment(report.at, port.locale.value) }}</template>
-                    <template #actions>
-                        <Button size="xs" variant="ghost" class="fb-issues__danger" :aria-label="text('window.issues.deleteOne')" data-feedback-issue-delete @click="remove(report.reportId)">{{ text("window.issues.delete") }}</Button>
-                    </template>
-                </ListRow>
-            </TransitionGroup>
-        </ListGroup>
+                            <span class="fb-list-row__subtitle">
+                                <span class="fb-issue-detail">
+                                    <span v-if="report.redactionFailed" class="fb-issue-message fb-issue-message--empty" data-feedback-issue-redact-failed>{{ text("window.issues.redactFailed") }}</span>
+                                    <span v-else class="fb-issue-message">
+                                        <template v-for="(part, index) in segmentsOf(report.issue)" :key="index">
+                                            <code v-if="part.code" class="fb-inline-code">{{ part.text }}</code>
+                                            <template v-else>{{ part.text }}</template>
+                                        </template>
+                                    </span>
+                                    <span class="fb-issue-env">{{ environmentLine(report) }}</span>
+                                </span>
+                            </span>
+                        </div>
+                        <div class="fb-list-row__side">
+                            <span class="fb-list-row__meta">{{ formatMoment(report.at, port.locale.value) }}</span>
+                            <span class="fb-list-row__actions">
+                                <Button size="xs" variant="ghost" class="fb-issues__danger" :aria-label="text('window.issues.deleteOne')" data-feedback-issue-delete @click="remove(report.reportId)">{{ text("window.issues.delete") }}</Button>
+                            </span>
+                        </div>
+                    </div>
+                </TransitionGroup>
+            </div>
+        </section>
 
         <AlertDialog
             v-model:open="clearOpen"
@@ -229,6 +248,91 @@ const confirmClear = (): void => void store.clear();
     align-items: center;
     justify-content: center;
     padding: var(--space-7) 0;
+}
+
+.fb-list-group__header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 24px;
+    margin-bottom: var(--space-2);
+}
+
+.fb-list-group__title {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+}
+
+.fb-list-row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-5);
+    padding: var(--space-5) 0;
+    border-radius: var(--radius-control);
+}
+
+.fb-list-row--bleed {
+    margin-inline: calc(var(--space-4) * -1);
+    padding-inline: var(--space-4);
+}
+
+.fb-list-row--divider:not(:last-child) {
+    border-bottom: var(--border-w, 1px) solid var(--divider);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.fb-list-row__main {
+    display: flex;
+    flex: 1 1 14rem;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    color: var(--text-main);
+    text-align: left;
+}
+
+.fb-list-row__title {
+    min-width: 0;
+    font-size: var(--text-sm);
+    line-height: var(--leading-ui);
+    overflow-wrap: anywhere;
+}
+
+.fb-list-row__subtitle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    line-height: var(--leading-ui);
+}
+
+.fb-list-row__side {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: var(--space-4);
+    margin-left: auto;
+}
+
+.fb-list-row__meta {
+    color: var(--text-muted);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.fb-list-row__actions {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
 }
 
 .fb-issue-head {

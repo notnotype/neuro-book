@@ -10,8 +10,8 @@
 
 import type {AdminResponseItem, Question, SurveyDetail, SurveyResults} from "@notnotype/nb-site-feedback-contract/constants";
 import {RATING} from "@notnotype/nb-site-feedback-contract/constants";
-import {PageHeader} from "@notnotype/nb-site-shell/shell";
-import {Button, DropdownMenu, IconButton, Pagination} from "@notnotype/nb-ui/components";
+import {PageHeader, SitePagination} from "@notnotype/nb-site-shell/shell";
+import {Button, DropdownMenu, IconButton} from "@notnotype/nb-ui/components";
 import type {DropdownMenuItemData} from "@notnotype/nb-ui/components";
 import {useText} from "@notnotype/nb-ui/text-port";
 import {computed, nextTick, onMounted, shallowRef, useTemplateRef, watch} from "vue";
@@ -422,7 +422,7 @@ function deleted(): void {
                             </TransitionGroup>
                             <footer v-if="responses !== undefined && responses.items.length > 0" class="survey-results__rfoot">
                                 <span>{{ range }}</span>
-                                <Pagination v-model="responsesPage" :page-count="pageCount" :nav-label="t('admin.surveys.results.responses.pages')" />
+                                <SitePagination v-model="responsesPage" :page-count="pageCount" :nav-label="t('admin.surveys.results.responses.pages')" />
                             </footer>
                         </div>
                     </div>

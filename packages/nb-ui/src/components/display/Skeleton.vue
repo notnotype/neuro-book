@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面直接用 Tailwind `animate-pulse bg-[var(--bg-subtle)]` 贴合真实卡片/纸面结构绘制骨架屏。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 
 // 骨架占位：数据加载前的形状占位。shape 决定默认尺寸与圆角，width/height 可覆写。

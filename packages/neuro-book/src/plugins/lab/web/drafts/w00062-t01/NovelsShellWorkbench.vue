@@ -4,8 +4,9 @@
  * 不使用站点顶栏，换为紧凑工作台顶栏（返回创作中心、作品名、保存状态、发布按钮），稿面占满剩余高度。
  * 窄屏下目录树收进左侧 nb-ui `Drawer`。
  */
-import {Badge, Button, Drawer, IconButton, Separator, Textarea, Tree} from "@notnotype/nb-ui/components";
-import type {GenericTreeNode} from "@notnotype/nb-ui/components";
+import {Badge, Button, Drawer, IconButton, Separator, Textarea} from "@notnotype/nb-ui/components";
+import LabNavTree from "../../components/LabNavTree.vue";
+import type {LabTreeNodeData as GenericTreeNode} from "../../components/LabNavTree.vue";
 import {computed, ref, watch} from "vue";
 
 import {buildWorkTree, SAMPLE_READER_PARAGRAPHS, type SampleWork} from "./samples";
@@ -127,7 +128,7 @@ const wordCount = computed(() => draftBody.value.replace(/\s+/gu, "").length);
                     <span class="ns-workbench__rail-count tabular-nums">{{ props.work.chapters.length }} 章</span>
                 </div>
                 <div class="ns-workbench__rail-tree">
-                    <Tree
+                    <LabNavTree
                         :items="treeItems"
                         :model-value="selectedChapterId"
                         :expanded="expanded"
@@ -166,7 +167,7 @@ const wordCount = computed(() => draftBody.value.replace(/\s+/gu, "").length);
             title="卷章目录"
             @update:open="tocDrawerOpen = $event"
         >
-            <Tree
+            <LabNavTree
                 :items="treeItems"
                 :model-value="selectedChapterId"
                 :expanded="expanded"

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {STICKER_PREVIEW_MIN_SIZE} from "@notnotype/nb-markdown";
-import {Button, IconButton, ImagePreviewDialog, Input} from "@notnotype/nb-ui/components";
+import {Button, IconButton, Input} from "@notnotype/nb-ui/components";
+import ImagePreviewDialog from "nbook/ui/media/ImagePreviewDialog.vue";
 import {computed, nextTick, onMounted, ref, shallowRef, useId, watch} from "vue";
 
 import type {StickerPicker, StickerPickerItem} from "../../shared/contracts";

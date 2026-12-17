@@ -1,4 +1,7 @@
 <script setup lang="ts">
+/**
+ * @deprecated 新页面直接用 L2 `Collapsible` 动效原语 + L1 令牌与 Tailwind 原子排版自由绘制卡片外壳，不再复用带重度 scoped CSS 的封闭卡片壳。旧调用方暂保持兼容。
+ */
 import {computed} from "vue";
 
 import Spinner from "../display/Spinner.vue";

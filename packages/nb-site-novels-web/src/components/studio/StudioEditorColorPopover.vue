@@ -3,7 +3,7 @@
  * 文字颜色与高亮底色的选择气泡，工具条用。
  * 色板的值由宿主采样主题变量得到 6 位十六进制串（`editor-palette.ts`），满足 nb-markdown 的 `onlyColor` 校验。
  */
-import {ColorSwatches, IconButton, Popover, Separator, Tooltip} from "@notnotype/nb-ui/components";
+import {IconButton, Popover, Separator, Tooltip} from "@notnotype/nb-ui/components";
 import {computed, ref} from "vue";
 
 import {useNovelsText} from "../../text";
@@ -35,6 +35,7 @@ const open = ref(false);
 const textOptions = computed(() => props.textColors.map((item) => ({color: item.value, label: t(item.labelKey)})));
 const highlightOptions = computed(() => props.highlightColors.map((item) => ({color: item.value, label: t(item.labelKey)})));
 const hasActiveColor = computed(() => props.currentTextColor !== null || props.currentHighlightColor !== null);
+const sameColor = (a: string | null, b: string): boolean => a !== null && a.toLowerCase() === b.toLowerCase();
 
 function handlePickText(value: string | null): void {
     emit("pick-text", value);
@@ -81,31 +82,88 @@ function handlePickHighlight(value: string | null): void {
                 >
                     <div class="set-color-group">
                         <span class="set-color-label">{{ t("studio.editor.tools.colorText") }}</span>
-                        <ColorSwatches
-                            :model-value="currentTextColor"
-                            :colors="textOptions"
-                            :auto-label="t('studio.editor.tools.colorAuto')"
-                            auto-color="var(--page-ink)"
-                            :label="t('studio.editor.tools.colorText')"
-                            :size="touch ? 'touch' : 'sm'"
-                            :disabled="disabled"
+                        <div
+                            class="set-swatches"
+                            :class="touch ? 'set-swatches--touch' : 'set-swatches--sm'"
+                            role="radiogroup"
+                            :aria-label="t('studio.editor.tools.colorText')"
                             data-editor-text-swatches
-                            @pick="handlePickText"
-                        />
+                        >
+                            <Tooltip :text="t('studio.editor.tools.colorAuto')">
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    class="set-swatch set-swatch--auto"
+                                    :aria-label="t('studio.editor.tools.colorAuto')"
+                                    :aria-checked="currentTextColor === null"
+                                    :data-state="currentTextColor === null ? 'checked' : 'unchecked'"
+                                    :disabled="disabled"
+                                    data-color-swatch="auto"
+                                    @click="handlePickText(null)"
+                                >
+                                    <span class="set-swatch__fill" style="background: var(--page-ink)" />
+                                    <span class="set-swatch__mark i-lucide-sparkles" aria-hidden="true" />
+                                </button>
+                            </Tooltip>
+                            <Tooltip v-for="swatch in textOptions" :key="swatch.color" :text="swatch.label" :disabled="swatch.label === ''">
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    class="set-swatch"
+                                    :aria-label="swatch.label || swatch.color.toLowerCase()"
+                                    :aria-checked="sameColor(currentTextColor, swatch.color)"
+                                    :data-state="sameColor(currentTextColor, swatch.color) ? 'checked' : 'unchecked'"
+                                    :disabled="disabled"
+                                    :data-color-swatch="swatch.color.toLowerCase()"
+                                    @click="handlePickText(swatch.color)"
+                                >
+                                    <span class="set-swatch__fill" :style="{background: swatch.color}" />
+                                </button>
+                            </Tooltip>
+                        </div>
                     </div>
                     <Separator />
                     <div class="set-color-group">
                         <span class="set-color-label">{{ t("studio.editor.tools.colorHighlight") }}</span>
-                        <ColorSwatches
-                            :model-value="currentHighlightColor"
-                            :colors="highlightOptions"
-                            :auto-label="t('studio.editor.tools.colorClear')"
-                            :label="t('studio.editor.tools.colorHighlight')"
-                            :size="touch ? 'touch' : 'sm'"
-                            :disabled="disabled"
+                        <div
+                            class="set-swatches"
+                            :class="touch ? 'set-swatches--touch' : 'set-swatches--sm'"
+                            role="radiogroup"
+                            :aria-label="t('studio.editor.tools.colorHighlight')"
                             data-editor-highlight-swatches
-                            @pick="handlePickHighlight"
-                        />
+                        >
+                            <Tooltip :text="t('studio.editor.tools.colorClear')">
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    class="set-swatch set-swatch--auto"
+                                    :aria-label="t('studio.editor.tools.colorClear')"
+                                    :aria-checked="currentHighlightColor === null"
+                                    :data-state="currentHighlightColor === null ? 'checked' : 'unchecked'"
+                                    :disabled="disabled"
+                                    data-color-swatch="auto"
+                                    @click="handlePickHighlight(null)"
+                                >
+                                    <span class="set-swatch__fill set-swatch__fill--empty" />
+                                    <span class="set-swatch__mark i-lucide-sparkles" aria-hidden="true" />
+                                </button>
+                            </Tooltip>
+                            <Tooltip v-for="swatch in highlightOptions" :key="swatch.color" :text="swatch.label" :disabled="swatch.label === ''">
+                                <button
+                                    type="button"
+                                    role="radio"
+                                    class="set-swatch"
+                                    :aria-label="swatch.label || swatch.color.toLowerCase()"
+                                    :aria-checked="sameColor(currentHighlightColor, swatch.color)"
+                                    :data-state="sameColor(currentHighlightColor, swatch.color) ? 'checked' : 'unchecked'"
+                                    :disabled="disabled"
+                                    :data-color-swatch="swatch.color.toLowerCase()"
+                                    @click="handlePickHighlight(swatch.color)"
+                                >
+                                    <span class="set-swatch__fill" :style="{background: swatch.color}" />
+                                </button>
+                            </Tooltip>
+                        </div>
                     </div>
                 </div>
             </Popover>
@@ -143,5 +201,80 @@ function handlePickHighlight(value: string | null): void {
     font-weight: var(--weight-medium);
     color: var(--text-secondary);
     line-height: 1.2;
+}
+
+.set-swatches {
+    --set-swatch: 18px;
+    --set-swatch-gap: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--set-swatch-gap);
+}
+
+.set-swatches--touch {
+    --set-swatch: 28px;
+    --set-swatch-gap: 16px;
+}
+
+.set-swatch {
+    position: relative;
+    display: inline-grid;
+    width: var(--set-swatch);
+    height: var(--set-swatch);
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    cursor: pointer;
+    outline: none;
+    transition: box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.set-swatches--touch .set-swatch::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+}
+
+.set-swatch__fill {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-main) 14%, transparent);
+}
+
+.set-swatch__fill--empty {
+    background: var(--control-surface);
+    box-shadow: inset 0 0 0 1px var(--control-outline);
+}
+
+.set-swatch__mark {
+    position: relative;
+    width: 12px;
+    height: 12px;
+    color: var(--text-inverse);
+}
+
+.set-swatch__fill--empty + .set-swatch__mark {
+    color: var(--text-muted);
+}
+
+.set-swatch[data-state="checked"] {
+    box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--text-main);
+}
+
+.set-swatch:focus-visible {
+    box-shadow: 0 0 0 2px var(--bg-panel), var(--focus-ring);
+}
+
+.set-swatch[data-state="checked"]:focus-visible {
+    box-shadow: 0 0 0 2px var(--bg-panel), 0 0 0 3.5px var(--text-main), var(--focus-ring);
+}
+
+.set-swatch:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
 }
 </style>

@@ -13,15 +13,12 @@ import {
     CodeBlock,
     Collapsible,
     CollapsibleCard,
-    DescriptionList,
     DropdownMenu,
     EmptyState,
     Field,
     FloatingWindow,
     IconButton,
     Input,
-    ListGroup,
-    ListRow,
     SegmentedControl,
     Tabs,
     Textarea,
@@ -29,7 +26,6 @@ import {
 import type {
     BadgeTone,
     CodeBlockLine,
-    DescriptionItem,
     DropdownMenuItemData,
     SegmentedControlOption,
     SegmentedControlValue,
@@ -318,7 +314,9 @@ const inlineLabelWidth = computed(() => (props.locale === "en-US" ? "4.5rem" : "
 const proofLabelWidth = computed(() => (props.locale === "en-US" ? "4.25rem" : "3.75rem"));
 const envLabelWidth = computed(() => (props.locale === "en-US" ? "6.75rem" : "4rem"));
 
-const proofItems = computed<DescriptionItem[]>(() => {
+type DraftDescriptionItem = {label: string; value: string; empty?: boolean};
+
+const proofItems = computed<DraftDescriptionItem[]>(() => {
     const draft = activeDraft.value;
     if (draft === null) return [];
     const contact = draft.contact.trim();
@@ -330,7 +328,7 @@ const proofItems = computed<DescriptionItem[]>(() => {
     ];
 });
 
-const environmentItems = computed<DescriptionItem[]>(() => {
+const environmentItems = computed<DraftDescriptionItem[]>(() => {
     const env = props.state.environment;
     return [
         {label: t.value.envLabels.appVersion, value: env.appVersion},
@@ -728,7 +726,12 @@ function splitIssueSegments(message: string): TextSegment[] {
                         <div v-else-if="composeStep === 'preview' && activeDraft !== null" key="preview" class="fb-preview" data-compose-view="preview">
                             <section class="fb-proof" :aria-label="t.preview.summaryHeading" data-feedback-preview-proof>
                                 <div class="fb-proof__summary">
-                                    <DescriptionList :items="proofItems" :columns="1" :label-width="proofLabelWidth" />
+                                    <dl class="grid items-baseline gap-x-4 gap-y-2 m-0" :style="{gridTemplateColumns: `${proofLabelWidth} minmax(0, 1fr)`}">
+                                        <template v-for="item in proofItems" :key="item.label">
+                                            <dt class="m-0 text-xs text-[var(--text-muted)]">{{ item.label }}</dt>
+                                            <dd class="m-0 min-w-0 text-sm text-[var(--text-main)]" :class="item.empty ? 'text-[var(--text-muted)]' : ''">{{ item.value }}</dd>
+                                        </template>
+                                    </dl>
                                 </div>
                                 <div class="fb-proof__env" data-feedback-env-box>
                                     <Checkbox
@@ -740,7 +743,12 @@ function splitIssueSegments(message: string): TextSegment[] {
                                     />
                                     <Collapsible :open="activeDraft.includeEnvironment">
                                         <div class="fb-proof__env-list" data-feedback-env-list>
-                                            <DescriptionList :items="environmentItems" :columns="2" :label-width="envLabelWidth" />
+                                            <dl class="grid grid-cols-2 items-baseline gap-x-4 gap-y-2 m-0">
+                                                <div v-for="item in environmentItems" :key="item.label" class="grid items-baseline gap-x-3" :style="{gridTemplateColumns: `${envLabelWidth} minmax(0, 1fr)`}">
+                                                    <dt class="m-0 text-xs text-[var(--text-muted)]">{{ item.label }}</dt>
+                                                    <dd class="m-0 min-w-0 text-sm text-[var(--text-main)]">{{ item.value }}</dd>
+                                                </div>
+                                            </dl>
                                         </div>
                                     </Collapsible>
                                 </div>
@@ -822,62 +830,65 @@ function splitIssueSegments(message: string): TextSegment[] {
                             </template>
                         </EmptyState>
                     </div>
-                    <ListGroup v-else :title="t.drafts.draftsHeading" data-drafts-section>
-                        <template #actions>
-                            <span v-if="userDraftsFull" class="fb-limit-note" data-drafts-limit>
-                                {{ t.drafts.limitReached }}
-                            </span>
-                            <Button
-                                size="xs"
-                                variant="secondary"
-                                icon-class="i-lucide-plus"
-                                :disabled="userDraftsFull"
-                                :title="userDraftsFull ? t.compose.userLimitShort : undefined"
-                                data-drafts-new
-                                @click="requestNewDraft"
-                            >{{ t.compose.newDraft }}</Button>
-                        </template>
-                        <TransitionGroup name="fb-row" tag="div">
-                            <ListRow
+                    <section v-else class="flex flex-col" data-drafts-section>
+                        <header class="mb-2 flex min-h-6 items-center gap-2">
+                            <h3 class="m-0 text-xs font-medium text-[var(--text-muted)]">{{ t.drafts.draftsHeading }}</h3>
+                            <div class="ml-auto flex items-center gap-2">
+                                <span v-if="userDraftsFull" class="fb-limit-note" data-drafts-limit>
+                                    {{ t.drafts.limitReached }}
+                                </span>
+                                <Button
+                                    size="xs"
+                                    variant="secondary"
+                                    icon-class="i-lucide-plus"
+                                    :disabled="userDraftsFull"
+                                    :title="userDraftsFull ? t.compose.userLimitShort : undefined"
+                                    data-drafts-new
+                                    @click="requestNewDraft"
+                                >{{ t.compose.newDraft }}</Button>
+                            </div>
+                        </header>
+                        <TransitionGroup name="fb-row" tag="div" role="list">
+                            <div
                                 v-for="draft in state.messages.drafts"
                                 :key="draft.id"
-                                interactive
-                                bleed
-                                divider
+                                role="listitem"
+                                class="relative flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--divider)] py-3 last:border-b-0 hover:bg-[var(--overlay-item-active)]"
                                 :class="{'fb-row-highlight': highlightedId === draft.id}"
                                 :data-draft-id="draft.id"
                                 :data-draft-owner="draft.owner"
                                 :data-highlighted="highlightedId === draft.id ? '' : undefined"
-                                @activate="emit('open-draft', draft.id)"
                             >
-                                <span
-                                    class="fb-row-title"
-                                    :class="{'is-empty': draft.title.trim() === ''}"
-                                    :title="draft.title.trim() || t.drafts.untitled"
-                                >{{ draft.title.trim() || t.drafts.untitled }}</span>
-                                <template #subtitle>
-                                    <Badge tone="neutral" variant="soft" size="sm">{{ t.categories[draft.category] }}</Badge>
-                                    <Badge v-if="draft.returnedReason !== null" tone="danger" variant="soft" size="sm">
-                                        {{ t.drafts.needsEditBadge }}
-                                    </Badge>
-                                    <span class="fb-draft-source" :class="{'is-agent': draft.owner === 'agent'}">
-                                        <span
-                                            v-if="draft.owner === 'agent' || draft.sourceSessionTitle !== null"
-                                            class="i-lucide-sparkles fb-draft-source__icon"
-                                            aria-hidden="true"
-                                        />
-                                        <span class="truncate">{{ draftSourceLabel(draft) }}</span>
+                                <button type="button" class="flex min-w-0 flex-1 flex-col gap-1 border-0 bg-transparent p-0 text-left cursor-pointer" @click="emit('open-draft', draft.id)">
+                                    <span
+                                        class="fb-row-title text-sm text-[var(--text-main)]"
+                                        :class="{'is-empty': draft.title.trim() === ''}"
+                                        :title="draft.title.trim() || t.drafts.untitled"
+                                    >{{ draft.title.trim() || t.drafts.untitled }}</span>
+                                    <span class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                                        <Badge tone="neutral" variant="soft" size="sm">{{ t.categories[draft.category] }}</Badge>
+                                        <Badge v-if="draft.returnedReason !== null" tone="danger" variant="soft" size="sm">
+                                            {{ t.drafts.needsEditBadge }}
+                                        </Badge>
+                                        <span class="fb-draft-source" :class="{'is-agent': draft.owner === 'agent'}">
+                                            <span
+                                                v-if="draft.owner === 'agent' || draft.sourceSessionTitle !== null"
+                                                class="i-lucide-sparkles fb-draft-source__icon"
+                                                aria-hidden="true"
+                                            />
+                                            <span class="truncate">{{ draftSourceLabel(draft) }}</span>
+                                        </span>
                                     </span>
-                                </template>
-                                <template #meta>{{ formatShortTimestamp(draft.updatedAt) }}</template>
-                                <template #actions>
+                                </button>
+                                <div class="ml-auto flex shrink-0 items-center gap-3">
+                                    <span class="text-xs tabular-nums text-[var(--text-muted)]">{{ formatShortTimestamp(draft.updatedAt) }}</span>
                                     <DropdownMenu :items="draftRowMenuItems" align="end" @select="(id: string) => onDraftRowMenuSelect(draft, id)">
                                         <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="t.drafts.rowActions" />
                                     </DropdownMenu>
-                                </template>
-                            </ListRow>
+                                </div>
+                            </div>
                         </TransitionGroup>
-                    </ListGroup>
+                    </section>
                 </div>
 
                 <!-- 已发送（顶部含正在发送分组） -->
@@ -902,12 +913,12 @@ function splitIssueSegments(message: string): TextSegment[] {
                     <div v-else class="fb-sent-stack">
                         <Collapsible :open="state.messages.pending.length > 0">
                             <div class="fb-pending-wrap">
-                                <ListGroup :title="t.sent.pendingHeading" data-pending-section>
-                                    <template v-if="pendingFull" #actions>
-                                        <span class="fb-limit-note" data-pending-limit>{{ t.sent.pendingLimitReached }}</span>
-                                    </template>
-                                    <!-- ListRow 没有行内展开槽，用外层条目包住 ListRow 与同级 Collapsible，并由外层画行间细线。 -->
-                                    <TransitionGroup name="fb-row" tag="div" class="fb-pending-box">
+                                <section class="flex flex-col" data-pending-section>
+                                    <header class="mb-2 flex min-h-6 items-center gap-2">
+                                        <h3 class="m-0 text-xs font-medium text-[var(--text-muted)]">{{ t.sent.pendingHeading }}</h3>
+                                        <span v-if="pendingFull" class="fb-limit-note ml-auto" data-pending-limit>{{ t.sent.pendingLimitReached }}</span>
+                                    </header>
+                                    <TransitionGroup name="fb-row" tag="div" role="list" class="fb-pending-box">
                                         <div
                                             v-for="item in state.messages.pending"
                                             :key="item.messageId"
@@ -918,20 +929,22 @@ function splitIssueSegments(message: string): TextSegment[] {
                                             :data-request-sent="item.requestSent ? 'true' : 'false'"
                                             :data-highlighted="highlightedId === item.draftId || highlightedId === item.messageId ? '' : undefined"
                                         >
-                                            <ListRow>
-                                                <span class="fb-row-title" :title="item.payload.title">{{ item.payload.title }}</span>
-                                                <template #subtitle>
-                                                    <Badge tone="neutral" variant="soft" size="sm">{{ t.categories[item.payload.category] }}</Badge>
-                                                    <span class="fb-pending-state">
-                                                        <span
-                                                            class="fb-pending-dot"
-                                                            :class="item.requestSent ? 'is-sent' : 'is-queued'"
-                                                            aria-hidden="true"
-                                                        />
-                                                        <span>{{ item.requestSent ? t.sent.pendingSentMeta : t.sent.pendingUnsentMeta }}</span>
+                                            <div role="listitem" class="flex flex-wrap items-center gap-x-4 gap-y-1 py-3">
+                                                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                                                    <span class="fb-row-title text-sm text-[var(--text-main)]" :title="item.payload.title">{{ item.payload.title }}</span>
+                                                    <span class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+                                                        <Badge tone="neutral" variant="soft" size="sm">{{ t.categories[item.payload.category] }}</Badge>
+                                                        <span class="fb-pending-state">
+                                                            <span
+                                                                class="fb-pending-dot"
+                                                                :class="item.requestSent ? 'is-sent' : 'is-queued'"
+                                                                aria-hidden="true"
+                                                            />
+                                                            <span>{{ item.requestSent ? t.sent.pendingSentMeta : t.sent.pendingUnsentMeta }}</span>
+                                                        </span>
                                                     </span>
-                                                </template>
-                                                <template #actions>
+                                                </div>
+                                                <div class="ml-auto flex shrink-0 items-center gap-2">
                                                     <Button
                                                         v-if="!item.requestSent"
                                                         size="xs"
@@ -947,8 +960,8 @@ function splitIssueSegments(message: string): TextSegment[] {
                                                         data-pending-abandon
                                                         @click="toggleAbandonConfirm(item.messageId)"
                                                     >{{ t.sent.abandonSend }}</Button>
-                                                </template>
-                                            </ListRow>
+                                                </div>
+                                            </div>
                                             <Collapsible v-if="item.requestSent" :open="confirmAbandonId === item.messageId">
                                                 <div class="fb-inline-confirm" data-pending-confirm>
                                                     <span class="fb-inline-confirm__text">{{ t.sent.abandonInlinePrompt }}</span>
@@ -970,44 +983,45 @@ function splitIssueSegments(message: string): TextSegment[] {
                                             </Collapsible>
                                         </div>
                                     </TransitionGroup>
-                                </ListGroup>
+                                </section>
                             </div>
                         </Collapsible>
 
-                        <ListGroup :title="t.sent.heading" data-sent-section>
-                            <template v-if="sentFull" #actions>
-                                <span class="fb-limit-note" data-sent-limit>{{ t.sent.limitReached }}</span>
-                            </template>
+                        <section class="flex flex-col" data-sent-section>
+                            <header class="mb-2 flex min-h-6 items-center gap-2">
+                                <h3 class="m-0 text-xs font-medium text-[var(--text-muted)]">{{ t.sent.heading }}</h3>
+                                <span v-if="sentFull" class="fb-limit-note ml-auto" data-sent-limit>{{ t.sent.limitReached }}</span>
+                            </header>
                             <p v-if="orderedSent.length === 0" class="fb-inline-empty">{{ t.sent.emptyTitle }}</p>
-                            <TransitionGroup v-else name="fb-row" tag="div">
-                                <ListRow
+                            <TransitionGroup v-else name="fb-row" tag="div" role="list">
+                                <div
                                     v-for="item in orderedSent"
                                     :key="item.messageId"
-                                    bleed
-                                    divider
+                                    role="listitem"
+                                    class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--divider)] py-3 last:border-b-0"
                                     :class="{'fb-row-highlight': highlightedId === item.draftId || highlightedId === item.messageId}"
                                     :data-sent-id="item.messageId"
                                     :data-draft-ref="item.draftId"
                                     :data-highlighted="highlightedId === item.draftId || highlightedId === item.messageId ? '' : undefined"
                                 >
-                                    <span class="fb-row-title fb-row-title--archived" :title="item.title">{{ item.title }}</span>
-                                    <template #subtitle>
-                                        <span class="fb-sent-sub">
+                                    <div class="flex min-w-0 flex-1 flex-col gap-1">
+                                        <span class="fb-row-title fb-row-title--archived text-sm text-[var(--text-main)]" :title="item.title">{{ item.title }}</span>
+                                        <span class="fb-sent-sub text-xs text-[var(--text-muted)]">
                                             <Badge tone="neutral" variant="soft" size="sm" class="shrink-0">{{ t.categories[item.category] }}</Badge>
                                             <span v-if="item.bodyPreview !== ''" class="fb-sent-preview" :title="item.bodyPreview">
                                                 {{ item.bodyPreview }}
                                             </span>
                                         </span>
-                                    </template>
-                                    <template #meta>{{ item.sentDate }}</template>
-                                    <template #actions>
+                                    </div>
+                                    <div class="ml-auto flex shrink-0 items-center gap-3">
+                                        <span class="text-xs tabular-nums text-[var(--text-muted)]">{{ item.sentDate }}</span>
                                         <DropdownMenu :items="sentRowMenuItems" align="end" @select="(id: string) => onSentRowMenuSelect(item.messageId, id)">
                                             <IconButton size="xs" icon-class="i-lucide-ellipsis" :aria-label="t.sent.rowActions" />
                                         </DropdownMenu>
-                                    </template>
-                                </ListRow>
+                                    </div>
+                                </div>
                             </TransitionGroup>
-                        </ListGroup>
+                        </section>
                     </div>
                 </div>
 
@@ -1090,22 +1104,26 @@ function splitIssueSegments(message: string): TextSegment[] {
                     <div v-if="orderedReports.length === 0" class="fb-center-state">
                         <EmptyState icon-class="i-lucide-flag" :title="t.issues.emptyTitle" />
                     </div>
-                    <ListGroup v-else :title="t.issues.listHeading" data-issues-section>
-                        <TransitionGroup name="fb-row" tag="div">
-                            <ListRow
+                    <section v-else class="flex flex-col" data-issues-section>
+                        <header class="mb-2 flex min-h-6 items-center gap-2">
+                            <h3 class="m-0 text-xs font-medium text-[var(--text-muted)]">{{ t.issues.listHeading }}</h3>
+                        </header>
+                        <TransitionGroup name="fb-row" tag="div" role="list">
+                            <div
                                 v-for="report in orderedReports"
                                 :key="report.reportId"
-                                divider
+                                role="listitem"
+                                class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--divider)] py-3 last:border-b-0"
                                 :data-issue-id="report.reportId"
                                 :data-issue-status="report.status"
                             >
-                                <span class="fb-issue-head">
-                                    <code class="fb-issue-tool">{{ report.tool }}</code>
-                                    <Badge :tone="issueStatusTone[report.status]" variant="soft" size="sm">
-                                        {{ t.issues.statuses[report.status] }}
-                                    </Badge>
-                                </span>
-                                <template #subtitle>
+                                <div class="flex min-w-0 flex-1 flex-col gap-1">
+                                    <span class="fb-issue-head">
+                                        <code class="fb-issue-tool">{{ report.tool }}</code>
+                                        <Badge :tone="issueStatusTone[report.status]" variant="soft" size="sm">
+                                            {{ t.issues.statuses[report.status] }}
+                                        </Badge>
+                                    </span>
                                     <span class="fb-issue-detail">
                                         <span class="fb-issue-message" :class="{'is-empty': report.disabledReason === 'redact-failed'}">
                                             <template v-if="report.disabledReason === 'redact-failed'">
@@ -1120,9 +1138,9 @@ function splitIssueSegments(message: string): TextSegment[] {
                                         </span>
                                         <span class="fb-issue-env">{{ formatEnvSummary(report) }}</span>
                                     </span>
-                                </template>
-                                <template #meta>{{ formatShortTimestamp(report.recordedAt) }}</template>
-                                <template #actions>
+                                </div>
+                                <div class="ml-auto flex shrink-0 items-center gap-3">
+                                    <span class="text-xs tabular-nums text-[var(--text-muted)]">{{ formatShortTimestamp(report.recordedAt) }}</span>
                                     <Button
                                         size="xs"
                                         variant="ghost"
@@ -1131,10 +1149,10 @@ function splitIssueSegments(message: string): TextSegment[] {
                                         data-issue-delete
                                         @click="emit('delete-issue', report.reportId)"
                                     >{{ t.issues.deleteShort }}</Button>
-                                </template>
-                            </ListRow>
+                                </div>
+                            </div>
                         </TransitionGroup>
-                    </ListGroup>
+                    </section>
                 </div>
             </Transition>
         </div>
