@@ -1,0 +1,12 @@
+cosmos                       tsconfig.json              ts7     cold exit=0 wall=   6.2s cpu=  22.1s rss= 1103MB err=0 load=46.31
+cosmos                       tsconfig.json              ts7     warm exit=0 wall=   1.0s cpu=   3.3s rss=  313MB err=0 load=41.72
+cosmos                       tsconfig.web.json          vue-tsc cold exit=0 wall=  39.1s cpu=  46.7s rss= 1440MB err=0 load=41.72
+cosmos                       tsconfig.web.json          vue-tsc warm exit=0 wall=   8.7s cpu=  12.9s rss=  672MB err=0 load=36.81
+cosmos                       tsconfig.browser-test.json vue-tsc cold exit=0 wall=  34.6s cpu=  56.9s rss= 1389MB err=0 load=57.62
+cosmos                       tsconfig.browser-test.json vue-tsc warm exit=0 wall=   7.5s cpu=  13.6s rss=  718MB err=0 load=34.78
+nb-ui                        tsconfig.json              vue-tsc cold exit=0 wall=  21.2s cpu=  31.4s rss= 1015MB err=0 load=32.24
+nb-ui                        tsconfig.json              vue-tsc warm exit=0 wall=   6.0s cpu=  10.2s rss=  621MB err=0 load=31.54
+nb-ui                        playground                 vue-tsc cold exit=0 wall=  13.1s cpu=  22.4s rss=  847MB err=0 load=29.49
+nb-ui                        playground                 vue-tsc warm exit=0 wall=   4.6s cpu=   8.5s rss=  582MB err=0 load=24.66
+neuro-book                   tsconfig.json              ts7     cold exit=0 wall=  19.0s cpu=  74.7s rss= 3118MB err=0 load=23.08
+neuro-book                   tsconfig.json              ts7     warm exit=0 wall=   2.5s cpu=  11.0s rss=  904MB err=0 load=26.32

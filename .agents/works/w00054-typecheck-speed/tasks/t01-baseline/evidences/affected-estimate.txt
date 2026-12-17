@@ -1,0 +1,8 @@
+典型改动下 test:affected --typecheck 的类型检查量（按选包结果把逐包数字相加，未端到端实跑）
+改动包	选中包数	CI 冷启动秒（两次平均）	本机冷 CPU 秒	本机热 CPU 秒	其中 neuro-book 占 CI 秒
+cosmos	1	0	126	30	0
+nb-canon	2	131	637	110	130
+nb-story	1	24	106	22	0
+nb-layout	14	253	1240	277	130
+nb-ui	19	278	1390	323	130
+nb-runtime	11	179	1014	188	130

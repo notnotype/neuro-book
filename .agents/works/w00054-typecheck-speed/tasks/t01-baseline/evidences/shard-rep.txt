@@ -1,0 +1,160 @@
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run typecheck（pid 1241926）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、cosmos：bun run test:vitest（pid 1265473）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+等重任务槽：w00054:dev-panel:ts7，占着的：neuro-book:test-bun（pid 942212）、dev-panel：bun run test（pid 1273956）
+dev-panel                    tsconfig.json              ts7     cold exit=0 wall=   0.9s cpu=   3.2s rss=  222MB err=0 load=19.05
+dev-panel                    tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   1.1s rss=  123MB err=0 load=19.05
+dev-panel                    tsconfig.json              ts7     cold exit=0 wall=   1.0s cpu=   3.3s rss=  225MB err=0 load=19.05
+dev-panel                    tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   1.1s rss=  124MB err=0 load=18.4
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue-tsc（pid 1243569）
+等重任务槽：w00054:dev-panel:ts6，占着的：neuro-book:test-bun（pid 942212）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:dev-panel:ts6，占着的：w00054:nb-agent-ui:vue-tsc（pid 1398552）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:dev-panel:ts6，占着的：w00054:nb-agent-ui:vue-tsc（pid 1398552）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:dev-panel:ts6，占着的：w00054:nb-form:vue-tsc（pid 1408807）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:dev-panel:ts6，占着的：w00054:nb-markdown:vue-tsc（pid 1418740）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:dev-panel:ts6，占着的：w00054:nb-markdown:vue-tsc（pid 1418740）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:dev-panel:ts6，占着的：w00054:nb-reader:vue-tsc（pid 1434306）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:dev-panel:ts6，占着的：w00054:nb-reader:vue-tsc（pid 1434306）、w00054:neuro-book:vue6（pid 1389350）
+等重任务槽：w00054:dev-panel:ts6，占着的：cosmos:vue-tsc-browser-test（pid 1398794）、w00054:neuro-book:vue6（pid 1389350）
+dev-panel                    tsconfig.json              ts6     cold exit=0 wall=   8.1s cpu=  13.1s rss=  399MB err=0 load=74.01
+dev-panel                    tsconfig.json              ts6     warm exit=0 wall=   2.0s cpu=   3.8s rss=  287MB err=0 load=68.48
+dev-panel                    tsconfig.json              ts6     cold exit=0 wall=   7.1s cpu=  12.1s rss=  395MB err=0 load=63.4
+dev-panel                    tsconfig.json              ts6     warm exit=0 wall=   1.8s cpu=   3.5s rss=  288MB err=0 load=58.8
+dev-panel                    tsconfig.core.json         ts7     cold exit=0 wall=   0.4s cpu=   1.3s rss=  107MB err=0 load=54.41
+dev-panel                    tsconfig.core.json         ts7     warm exit=0 wall=   0.2s cpu=   0.6s rss=   76MB err=0 load=54.41
+dev-panel                    tsconfig.core.json         ts7     cold exit=0 wall=   0.4s cpu=   1.3s rss=  106MB err=0 load=54.41
+dev-panel                    tsconfig.core.json         ts7     warm exit=0 wall=   0.2s cpu=   0.7s rss=   75MB err=0 load=54.41
+dev-panel                    tsconfig.core.json         ts6     cold exit=0 wall=   4.0s cpu=   6.7s rss=  269MB err=0 load=54.41
+dev-panel                    tsconfig.core.json         ts6     warm exit=0 wall=   1.5s cpu=   2.7s rss=  205MB err=0 load=50.29
+dev-panel                    tsconfig.core.json         ts6     cold exit=0 wall=   4.8s cpu=   6.9s rss=  270MB err=0 load=50.29
+dev-panel                    tsconfig.core.json         ts6     warm exit=0 wall=   2.2s cpu=   3.2s rss=  208MB err=0 load=58.84
+dev-panel                    tsconfig.web.json          vue-tsc cold exit=0 wall=  34.8s cpu=  39.2s rss=  862MB err=0 load=58.84
+dev-panel                    tsconfig.web.json          vue-tsc warm exit=0 wall=   8.2s cpu=  10.9s rss=  523MB err=0 load=51.13
+dev-panel                    tsconfig.web.json          vue-tsc cold exit=0 wall=  23.5s cpu=  34.2s rss=  804MB err=0 load=45.09
+dev-panel                    tsconfig.web.json          vue-tsc warm exit=0 wall=   4.7s cpu=   8.2s rss=  524MB err=0 load=55.8
+dev-panel                    tsconfig.web-tests.json    ts7     cold exit=0 wall=   0.5s cpu=   1.7s rss=  161MB err=0 load=51.65
+dev-panel                    tsconfig.web-tests.json    ts7     warm exit=0 wall=   0.3s cpu=   1.2s rss=  125MB err=0 load=51.65
+dev-panel                    tsconfig.web-tests.json    ts7     cold exit=0 wall=   0.5s cpu=   1.7s rss=  161MB err=0 load=51.65
+dev-panel                    tsconfig.web-tests.json    ts7     warm exit=0 wall=   0.3s cpu=   1.1s rss=  124MB err=0 load=51.65
+dev-panel                    tsconfig.web-tests.json    ts6     cold exit=0 wall=   3.4s cpu=   6.3s rss=  347MB err=0 load=51.65
+dev-panel                    tsconfig.web-tests.json    ts6     warm exit=0 wall=   2.6s cpu=   4.4s rss=  306MB err=0 load=47.83
+dev-panel                    tsconfig.web-tests.json    ts6     cold exit=0 wall=   3.3s cpu=   6.2s rss=  352MB err=0 load=47.83
+dev-panel                    tsconfig.web-tests.json    ts6     warm exit=0 wall=   1.9s cpu=   3.6s rss=  308MB err=0 load=44.16
+nb-canon                     tsconfig.json              ts7     cold exit=0 wall=   3.1s cpu=   6.0s rss=  324MB err=0 load=44.16
+nb-canon                     tsconfig.json              ts7     warm exit=0 wall=   0.7s cpu=   1.7s rss=  161MB err=0 load=53.6
+nb-canon                     tsconfig.json              ts7     cold exit=0 wall=   1.7s cpu=   5.7s rss=  334MB err=0 load=53.6
+nb-canon                     tsconfig.json              ts7     warm exit=0 wall=   0.7s cpu=   1.6s rss=  161MB err=0 load=53.6
+nb-canon                     tsconfig.json              ts6     cold exit=0 wall=  11.1s cpu=  18.5s rss=  481MB err=0 load=50.27
+nb-canon                     tsconfig.json              ts6     warm exit=0 wall=   2.6s cpu=   4.9s rss=  347MB err=0 load=43.96
+nb-canon                     tsconfig.json              ts6     cold exit=0 wall=  19.3s cpu=  20.9s rss=  508MB err=0 load=43.96
+nb-canon                     tsconfig.json              ts6     warm exit=0 wall=   3.2s cpu=   5.3s rss=  344MB err=0 load=70.12
+nb-harness                   tsconfig.json              ts7     cold exit=0 wall=   4.4s cpu=  18.2s rss=  900MB err=0 load=64.83
+nb-harness                   tsconfig.json              ts7     warm exit=0 wall=   0.9s cpu=   2.6s rss=  238MB err=0 load=60.04
+nb-harness                   tsconfig.json              ts7     cold exit=0 wall=   5.4s cpu=  17.9s rss=  893MB err=0 load=60.04
+nb-harness                   tsconfig.json              ts7     warm exit=0 wall=   0.6s cpu=   2.5s rss=  242MB err=0 load=56.83
+nb-harness                   tsconfig.json              ts6     cold exit=0 wall=  21.0s cpu=  27.0s rss=  975MB err=0 load=56.83
+nb-harness                   tsconfig.json              ts6     warm exit=0 wall=   3.7s cpu=   6.8s rss=  445MB err=0 load=52.98
+nb-harness                   tsconfig.json              ts6     cold exit=0 wall=  17.1s cpu=  26.1s rss=  978MB err=0 load=49.22
+nb-harness                   tsconfig.json              ts6     warm exit=0 wall=   3.2s cpu=   6.1s rss=  447MB err=0 load=46.58
+nb-host                      tsconfig.json              ts7     cold exit=0 wall=   3.3s cpu=  12.0s rss=  621MB err=0 load=43.49
+nb-host                      tsconfig.json              ts7     warm exit=0 wall=   0.3s cpu=   1.1s rss=  128MB err=0 load=40.73
+nb-host                      tsconfig.json              ts7     cold exit=0 wall=   3.0s cpu=  12.3s rss=  630MB err=0 load=40.73
+nb-host                      tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   1.3s rss=  129MB err=0 load=40.73
+等重任务槽：w00054:nb-host:ts6，占着的：未知、w00054:neuro-book:vue6（pid 1505038）
+nb-host                      tsconfig.json              ts6     cold exit=0 wall=  11.5s cpu=  17.4s rss=  589MB err=0 load=36.11
+nb-host                      tsconfig.json              ts6     warm exit=0 wall=   2.0s cpu=   4.0s rss=  294MB err=0 load=41.99
+nb-host                      tsconfig.json              ts6     cold exit=0 wall=  14.0s cpu=  18.8s rss=  574MB err=0 load=39.03
+nb-host                      tsconfig.json              ts6     warm exit=0 wall=   2.5s cpu=   4.3s rss=  293MB err=0 load=34.45
+nb-host                      tsconfig.browser.json      ts7     cold exit=0 wall=   2.6s cpu=   6.3s rss=  335MB err=0 load=32.09
+nb-host                      tsconfig.browser.json      ts7     warm exit=0 wall=   0.2s cpu=   0.7s rss=   83MB err=0 load=32.09
+nb-host                      tsconfig.browser.json      ts7     cold exit=0 wall=   1.9s cpu=   5.1s rss=  342MB err=0 load=32.09
+nb-host                      tsconfig.browser.json      ts7     warm exit=0 wall=   0.2s cpu=   0.7s rss=   83MB err=0 load=29.84
+nb-host                      tsconfig.browser.json      ts6     cold exit=0 wall=  10.7s cpu=  14.1s rss=  526MB err=0 load=29.84
+nb-host                      tsconfig.browser.json      ts6     warm exit=0 wall=   1.5s cpu=   2.8s rss=  239MB err=0 load=26.74
+nb-host                      tsconfig.browser.json      ts6     cold exit=0 wall=   7.6s cpu=  12.5s rss=  526MB err=0 load=26.74
+nb-host                      tsconfig.browser.json      ts6     warm exit=0 wall=   1.5s cpu=   2.7s rss=  240MB err=0 load=23.4
+nb-layout                    tsconfig.json              ts7     cold exit=0 wall=   0.9s cpu=   2.7s rss=  225MB err=0 load=23.4
+nb-layout                    tsconfig.json              ts7     warm exit=0 wall=   0.7s cpu=   1.7s rss=  154MB err=0 load=23.4
+nb-layout                    tsconfig.json              ts7     cold exit=0 wall=   1.1s cpu=   3.0s rss=  215MB err=0 load=23.05
+nb-layout                    tsconfig.json              ts7     warm exit=0 wall=   0.4s cpu=   1.5s rss=  159MB err=0 load=23.05
+nb-layout                    tsconfig.json              ts6     cold exit=0 wall=   6.6s cpu=  11.5s rss=  410MB err=0 load=23.05
+nb-layout                    tsconfig.json              ts6     warm exit=0 wall=   5.1s cpu=   6.3s rss=  343MB err=0 load=21.44
+nb-layout                    tsconfig.json              ts6     cold exit=0 wall=  12.0s cpu=  13.8s rss=  408MB err=0 load=39.83
+nb-layout                    tsconfig.json              ts6     warm exit=0 wall=   6.0s cpu=   6.4s rss=  341MB err=0 load=33.34
+nb-layout                    tsconfig.vue.json          vue-tsc cold exit=0 wall=  11.2s cpu=  16.1s rss=  435MB err=0 load=32.27
+nb-layout                    tsconfig.vue.json          vue-tsc warm exit=0 wall=   4.2s cpu=   6.3s rss=  308MB err=0 load=39.41
+nb-layout                    tsconfig.vue.json          vue-tsc cold exit=0 wall=  14.3s cpu=  18.3s rss=  439MB err=0 load=37.3
+nb-layout                    tsconfig.vue.json          vue-tsc warm exit=0 wall=   3.1s cpu=   5.4s rss=  298MB err=0 load=32.2
+nb-layout                    e2e/tsconfig.json          ts7     cold exit=0 wall=   0.5s cpu=   1.1s rss=  120MB err=0 load=32.2
+nb-layout                    e2e/tsconfig.json          ts7     warm exit=0 wall=   0.3s cpu=   0.9s rss=  102MB err=0 load=30.1
+nb-layout                    e2e/tsconfig.json          ts7     cold exit=0 wall=   0.7s cpu=   1.2s rss=  115MB err=0 load=30.1
+nb-layout                    e2e/tsconfig.json          ts7     warm exit=0 wall=   0.3s cpu=   1.0s rss=  102MB err=0 load=30.1
+nb-layout                    e2e/tsconfig.json          ts6     cold exit=0 wall=   2.9s cpu=   5.1s rss=  295MB err=0 load=30.1
+nb-layout                    e2e/tsconfig.json          ts6     warm exit=0 wall=   5.6s cpu=   4.6s rss=  271MB err=0 load=30.1
+nb-layout                    e2e/tsconfig.json          ts6     cold exit=0 wall=   5.1s cpu=   6.3s rss=  299MB err=0 load=51.63
+nb-layout                    e2e/tsconfig.json          ts6     warm exit=0 wall=   5.5s cpu=   4.8s rss=  272MB err=0 load=45.46
+nb-runtime                   tsconfig.json              ts7     cold exit=0 wall=   7.4s cpu=  16.0s rss=  667MB err=0 load=43.58
+nb-runtime                   tsconfig.json              ts7     warm exit=0 wall=   0.7s cpu=   1.3s rss=  122MB err=0 load=41.69
+nb-runtime                   tsconfig.json              ts7     cold exit=0 wall=   6.0s cpu=  13.7s rss=  639MB err=0 load=41.69
+nb-runtime                   tsconfig.json              ts7     warm exit=0 wall=   1.3s cpu=   1.3s rss=  123MB err=0 load=39.87
+nb-runtime                   tsconfig.json              ts6     cold exit=0 wall=  16.3s cpu=  21.2s rss=  639MB err=0 load=54.54
+nb-runtime                   tsconfig.json              ts6     warm exit=0 wall=   3.8s cpu=   4.9s rss=  288MB err=0 load=45.79
+nb-runtime                   tsconfig.json              ts6     cold exit=0 wall=  18.4s cpu=  21.2s rss=  575MB err=0 load=42.76
+nb-runtime                   tsconfig.json              ts6     warm exit=0 wall=   6.7s cpu=   5.5s rss=  283MB err=0 load=48.72
+nb-runtime                   tsconfig.browser.json      ts7     cold exit=0 wall=   3.8s cpu=   6.5s rss=  350MB err=0 load=44.55
+nb-runtime                   tsconfig.browser.json      ts7     warm exit=0 wall=   0.4s cpu=   0.8s rss=   84MB err=0 load=41.54
+nb-runtime                   tsconfig.browser.json      ts7     cold exit=0 wall=   2.8s cpu=   6.5s rss=  344MB err=0 load=41.54
+nb-runtime                   tsconfig.browser.json      ts7     warm exit=0 wall=   0.4s cpu=   0.8s rss=   82MB err=0 load=41.54
+nb-runtime                   tsconfig.browser.json      ts6     cold exit=0 wall=  32.6s cpu=  20.5s rss=  487MB err=0 load=41.54
+nb-runtime                   tsconfig.browser.json      ts6     warm exit=0 wall=   6.8s cpu=   3.9s rss=  235MB err=0 load=89.03
+nb-runtime                   tsconfig.browser.json      ts6     cold exit=0 wall=  16.5s cpu=  17.4s rss=  519MB err=0 load=90.47
+nb-runtime                   tsconfig.browser.json      ts6     warm exit=0 wall=   1.8s cpu=   3.1s rss=  237MB err=0 load=69.11
+nb-story                     tsconfig.json              ts7     cold exit=0 wall=   6.4s cpu=  23.2s rss= 1046MB err=0 load=69.11
+nb-story                     tsconfig.json              ts7     warm exit=0 wall=   1.8s cpu=   3.2s rss=  263MB err=0 load=64.93
+nb-story                     tsconfig.json              ts7     cold exit=0 wall=   8.7s cpu=  23.4s rss= 1046MB err=0 load=98.81
+nb-story                     tsconfig.json              ts7     warm exit=0 wall=   0.9s cpu=   3.0s rss=  264MB err=0 load=92.5
+nb-story                     tsconfig.json              ts6     cold exit=0 wall=  21.9s cpu=  31.9s rss= 1063MB err=0 load=85.89
+nb-story                     tsconfig.json              ts6     warm exit=0 wall=   5.4s cpu=   8.4s rss=  451MB err=0 load=71.06
+nb-story                     tsconfig.json              ts6     cold exit=0 wall=  20.0s cpu=  30.4s rss= 1070MB err=0 load=65.77
+nb-story                     tsconfig.json              ts6     warm exit=0 wall=   5.2s cpu=   8.1s rss=  453MB err=0 load=48.12
+nb-story                     tsconfig.core.json         ts7     cold exit=0 wall=   4.0s cpu=   8.4s rss=  410MB err=0 load=53.47
+nb-story                     tsconfig.core.json         ts7     warm exit=0 wall=   0.6s cpu=   1.0s rss=  103MB err=0 load=49.99
+nb-story                     tsconfig.core.json         ts7     cold exit=0 wall=   2.8s cpu=   8.1s rss=  415MB err=0 load=49.99
+nb-story                     tsconfig.core.json         ts7     warm exit=0 wall=   0.3s cpu=   1.0s rss=  103MB err=0 load=47.03
+nb-story                     tsconfig.core.json         ts6     cold exit=0 wall=   9.1s cpu=  15.2s rss=  584MB err=0 load=47.03
+nb-story                     tsconfig.core.json         ts6     warm exit=0 wall=   1.5s cpu=   2.9s rss=  251MB err=0 load=44.06
+nb-story                     tsconfig.core.json         ts6     cold exit=0 wall=  12.7s cpu=  17.6s rss=  558MB err=0 load=40.69
+nb-story                     tsconfig.core.json         ts6     warm exit=0 wall=   2.5s cpu=   3.9s rss=  245MB err=0 load=45.04
+nb-story                     tsconfig.web.json          vue-tsc cold exit=0 wall=  37.6s cpu=  63.7s rss= 1616MB err=0 load=42.72
+nb-story                     tsconfig.web.json          vue-tsc warm exit=0 wall=   9.9s cpu=  15.4s rss=  778MB err=0 load=38.49
+nb-story                     tsconfig.web.json          vue-tsc cold exit=0 wall=  53.3s cpu=  61.8s rss= 1942MB err=0 load=33.35
+nb-story                     tsconfig.web.json          vue-tsc warm exit=0 wall=  10.4s cpu=  16.5s rss=  778MB err=0 load=34.22
+nb-story                     tsconfig.web-test.json     ts7     cold exit=0 wall=   5.8s cpu=  12.5s rss=  688MB err=0 load=30.14
+nb-story                     tsconfig.web-test.json     ts7     warm exit=0 wall=   0.5s cpu=   2.0s rss=  195MB err=0 load=48.54
+nb-story                     tsconfig.web-test.json     ts7     cold exit=0 wall=   4.1s cpu=  11.8s rss=  664MB err=0 load=48.54
+nb-story                     tsconfig.web-test.json     ts7     warm exit=0 wall=   0.5s cpu=   1.8s rss=  191MB err=0 load=45.54
+nb-story                     tsconfig.web-test.json     ts6     cold exit=0 wall=  17.5s cpu=  26.4s rss= 1076MB err=0 load=45.54
+nb-story                     tsconfig.web-test.json     ts6     warm exit=0 wall=   4.2s cpu=   6.5s rss=  386MB err=0 load=35.28
+nb-story                     tsconfig.web-test.json     ts6     cold exit=0 wall=  18.9s cpu=  27.5s rss= 1116MB err=0 load=43.5
+nb-story                     tsconfig.web-test.json     ts6     warm exit=0 wall=   3.5s cpu=   6.2s rss=  388MB err=0 load=35.12
+nb-story                     e2e/tsconfig.json          ts7     cold exit=0 wall=   0.7s cpu=   1.6s rss=  147MB err=0 load=32.79
+nb-story                     e2e/tsconfig.json          ts7     warm exit=0 wall=   0.3s cpu=   0.9s rss=  103MB err=0 load=32.79
+nb-story                     e2e/tsconfig.json          ts7     cold exit=0 wall=   0.7s cpu=   1.6s rss=  146MB err=0 load=32.79
+nb-story                     e2e/tsconfig.json          ts7     warm exit=0 wall=   0.6s cpu=   1.0s rss=  104MB err=0 load=32.79
+nb-story                     e2e/tsconfig.json          ts6     cold exit=0 wall=   3.5s cpu=   5.6s rss=  310MB err=0 load=31.93
+nb-story                     e2e/tsconfig.json          ts6     warm exit=0 wall=   3.3s cpu=   4.0s rss=  268MB err=0 load=31.93
+nb-story                     e2e/tsconfig.json          ts6     cold exit=0 wall=   3.0s cpu=   5.4s rss=  311MB err=0 load=36.34
+nb-story                     e2e/tsconfig.json          ts6     warm exit=0 wall=   1.5s cpu=   2.8s rss=  274MB err=0 load=34.15
+MEASURE-DONE
