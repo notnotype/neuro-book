@@ -1,0 +1,13 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t02-mobile-reading-companion",
+    "artifactId": "review",
+    "ackId": "20261217T083558262Z-039ee952",
+    "answers": [
+        "20261217T083512388Z-1981bde7"
+    ],
+    "through": "20261217T083512388Z-1981bde7",
+    "included": [],
+    "ackedAt": "2026-12-17T08:35:58.262Z"
+}
