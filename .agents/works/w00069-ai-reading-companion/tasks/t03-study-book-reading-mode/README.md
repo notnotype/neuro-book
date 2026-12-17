@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t03-study-book-reading-mode
-status: active
+status: done
 updated: 2026-12-17
 ---
 
