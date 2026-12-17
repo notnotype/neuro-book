@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t01-p1-workbench-foundation
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
