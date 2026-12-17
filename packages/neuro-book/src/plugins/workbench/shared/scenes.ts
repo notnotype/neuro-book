@@ -19,7 +19,6 @@ import type {Written} from "nbook/shared/convention-keys";
 import {TextSchema} from "nbook/shared/text";
 
 import {workbenchText} from "./text";
-import {PROJECT_VIEW_CONTAINER} from "./views";
 
 export const WORKBENCH_SCENES_POINT = "workbench.scenes";
 
@@ -45,7 +44,7 @@ export const AGENT_SCENE_ID = "nbook.scene.agent";
 export const DEFAULT_SCENE_ID = WRITING_SCENE_ID;
 
 /** 内置插件的常用视图与隐式容器 id 常量，只作声明引用，不引入运行时跨插件依赖。 */
-const EXPLORER_FILES_VIEW = "nbook.explorer";
+const CANON_CHAPTERS_VIEW = "nbook.canon.chapters";
 const CANON_ENTRIES_VIEW = "nbook.canon.entries";
 const CANON_PENDING_VIEW = "nbook.canon.pending";
 const CANON_REVISIONS_VIEW = "nbook.canon.revisions";
@@ -72,8 +71,10 @@ export const SceneDeclarationSchema = Type.Object({
     panelViews: Type.Optional(Type.Array(Type.String({pattern: "\\S"}), {maxItems: 16})),
     /** 是否显示左侧活动栏；场景模式默认 false（由顶栏场景条承担顶层导航）。 */
     showActivityBar: Type.Optional(Type.Boolean()),
-    /** 是否显示底部状态栏；默认 true。 */
+    /** 是否显示底部状态栏；默认 true。场景模式的三个内置场景都关掉，状态栏只在 IDE 模式里。 */
     showStatusBar: Type.Optional(Type.Boolean()),
+    /** 编辑区沉浸：收起面包屑与格式工具条，只留标签与稿面；默认 false。 */
+    focusEditor: Type.Optional(Type.Boolean()),
     /** Agent 在该场景下的呈现形态；默认 `floating`。 */
     agentMode: Type.Optional(Type.Union([Type.Literal("floating"), Type.Literal("stage"), Type.Literal("docked")])),
     /** 当 `primaryRegion` 为 `auxiliarybar` 时，默认是否同时显示编辑区作为对照；默认 false，可按需展开。 */
@@ -123,11 +124,12 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             icon: "i-lucide-feather",
             order: 10,
             primaryRegion: "editor",
-            sidebarContainer: PROJECT_VIEW_CONTAINER,
-            visibleViews: [EXPLORER_FILES_VIEW],
+            sidebarContainer: `view:${CANON_CHAPTERS_VIEW}`,
+            visibleViews: [CANON_CHAPTERS_VIEW],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: true,
+            showStatusBar: false,
+            focusEditor: true,
             agentMode: "floating",
         },
     },
@@ -145,7 +147,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             panel: "collapsed-on-demand",
             panelViews: [CANON_PENDING_VIEW, CANON_REVISIONS_VIEW],
             showActivityBar: false,
-            showStatusBar: true,
+            showStatusBar: false,
             agentMode: "floating",
         },
     },
@@ -162,7 +164,7 @@ export const BUILTIN_SCENE_CONTRIBUTIONS: ReadonlyArray<{readonly capability: ty
             visibleViews: [AGENT_CONVERSATION_VIEW],
             panel: "hidden",
             showActivityBar: false,
-            showStatusBar: true,
+            showStatusBar: false,
             agentMode: "stage",
             showEditorWithStage: false,
         },

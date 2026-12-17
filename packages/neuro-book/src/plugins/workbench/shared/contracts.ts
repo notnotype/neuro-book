@@ -28,6 +28,8 @@ export type {SceneAgentMode, SceneDeclaration, ScenePanelMode, ScenePrimaryRegio
 export {WORKBENCH_ACTIVITYBAR_ITEMS_POINT, WORKBENCH_STATUSBAR_ITEMS_POINT, WORKBENCH_TITLEBAR_ITEMS_POINT} from "./items";
 export type {ActivityBarItemDeclaration, ItemDeclaration} from "./items";
 export {WORKBENCH_OVERLAYS_POINT} from "./overlays";
+export {WORKBENCH_COMPANIONS_POINT} from "./companions";
+export type {CompanionMode, CompanionPosition} from "./companions";
 export type {OverlayDeclaration} from "./overlays";
 export {WORKBENCH_HOME_POINT, WORKBENCH_PATH} from "./home";
 export type {HomeDeclaration} from "./home";

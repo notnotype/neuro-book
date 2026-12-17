@@ -1,7 +1,7 @@
 /**
  * `nbook.workbench` 浏览器入口：提供窗口挂载的页面表（`/` 与 `/workbench`），定义页面贡献点 `workbench.pages`、视图贡献点
  * `workbench.views`、编辑器槽贡献点 `workbench.editor-area`、三个条目贡献点（状态栏、标题栏、活动栏底部）、页面浮层贡献点
- * `workbench.overlays` 与无项目首页贡献点 `workbench.home`；向活动栏底部贡献头像占位；
+ * `workbench.overlays`、`workbench.companions` 与无项目首页贡献点 `workbench.home`；向活动栏底部贡献头像占位；
  * 向命令系统贡献面板入口命令、切换主题与明暗的命令、五条面板命令，向其它插件提供选择服务（命令面板的选择模式），
  * 公开外壳的布局状态（`state.public`）；`/` 页挂着命令宿主（命令面板与浏览器键位分发）与文档根的设置（界面语言、
  * 产品主题）。布局 store 在外壳页面第一次挂载时才创建（`state/layout-host.ts`）；视图注册表在激活时就建立，接收者从
@@ -56,6 +56,7 @@ import {activityBarItemsPoint, statusbarItemsPoint, titlebarItemsPoint, WORKBENC
 import type {ActivityBarItemDeclaration, ItemDeclaration} from "../shared/items";
 import {titlebarMenuPoint, viewTitlePoint, WORKBENCH_TITLEBAR_MENU_POINT, WORKBENCH_VIEW_TITLE_POINT} from "../shared/menus";
 import type {TitlebarMenuItemDeclaration, ViewTitleItemDeclaration} from "../shared/menus";
+import {companionsPoint, WORKBENCH_COMPANIONS_POINT} from "../shared/companions";
 import {overlaysPoint, WORKBENCH_OVERLAYS_POINT} from "../shared/overlays";
 import {viewContainersPoint, viewsPoint, WORKBENCH_VIEW_CONTAINERS_POINT, WORKBENCH_VIEWS_POINT} from "../shared/views";
 import type {ViewContainerDeclaration, ViewDeclaration} from "../shared/views";
@@ -72,6 +73,7 @@ import {CLEAR_NOTIFICATIONS_COMMAND, NOTIFICATION_COMMAND_DECLARATIONS, notifica
 import {viewContribution} from "./view-contribution";
 import {ActivityItemRegistry} from "./items/activity-items";
 import {ItemRegistry} from "./items/registry";
+import {CompanionSlot, createCompanionHost} from "./companions";
 import {createOverlayHost, OverlaySlot} from "./overlays";
 import {WORKBENCH_TITLEBAR_MENU_ITEMS} from "./titlebar/menu-items";
 import {createShellChrome} from "./titlebar/titlebar-source";
@@ -127,6 +129,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
         titlebarItemsPoint,
         activityBarItemsPoint,
         overlaysPoint,
+        companionsPoint,
         {id: WORKBENCH_HOME_POINT, implementation: "required", complete: completeHomeDeclaration, validate: validateHomeContribution},
         titlebarMenuPoint,
         viewTitlePoint,
@@ -189,6 +192,8 @@ export const workbenchBrowserPlugin: PluginDefinition = {
             const chrome = createShellChrome({commands, state: stateService, statusItems, titleItems, activityItems, titlebarMenu, viewTitle, platform: currentKeyPlatform(), signal: context.signal});
             const overlays = new OverlaySlot(context.signal);
             const OverlayHost = createOverlayHost(overlays, (message) => diagnostics.record({level: "warn", event: "workbench.overlays", message, source: {plugin: descriptor.id}}));
+            const companions = new CompanionSlot(context.signal);
+            const CompanionHost = createCompanionHost(companions, (message) => diagnostics.record({level: "warn", event: "workbench.companions", message, source: {plugin: descriptor.id}}));
             const views = new ViewRegistry(context.declarations.list<ViewDeclaration>(WORKBENCH_VIEWS_POINT), plugins.status === "resolved" ? plugins.instance : null, context.signal, (message) => diagnostics.record({level: "warn", event: "workbench.views", message, source: {plugin: descriptor.id}}));
             const viewContainers = viewContainerCatalog(context.declarations.list<ViewContainerDeclaration>(WORKBENCH_VIEW_CONTAINERS_POINT));
             const scenes = sceneStoreFor(project !== null).create(context, {storage, diagnostics});
@@ -312,7 +317,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                 shell: {load: async () => {
                     layout.acquire();
                     return (await import("./components/WorkbenchShell.vue")).default;
-                }, props: () => ({layout: layout.acquire(), scenes, commands, views, editorArea, chrome, project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, attachPaneFocus: (move: PaneFocusMover) => {
+                }, props: () => ({layout: layout.acquire(), scenes, commands, views, editorArea, companions, companionHost: CompanionHost, chrome, project: projectTitle, dropSectors: settings.get(dropSectorsSetting), dragFeel: settings.get(dragFeelSetting), dragCardShrink: settings.get(dragCardShrinkSetting), dragCardRefresh: settings.get(dragCardRefreshSetting), dropSplit: settings.get(dropSplitSetting), unreadNotifications: notifications.center.unread.value, attachPaneFocus: (move: PaneFocusMover) => {
                     movePaneFocus = move;
                     return () => {
                         // 只清自己：外壳重挂的先后可能反过来，不把新外壳交的清掉。
@@ -347,7 +352,7 @@ export const workbenchBrowserPlugin: PluginDefinition = {
                         text: resolverFor(() => displayLocale(settings), text),
                     })),
                 ],
-                receivers: {[WORKBENCH_THEMES_POINT]: themes.receiver(), [WORKBENCH_THEME_SCENES_POINT]: themes.sceneReceiver(), [WORKBENCH_PAGES_POINT]: pages.receiver(), [WORKBENCH_VIEWS_POINT]: views.receiver(), [WORKBENCH_EDITOR_AREA_POINT]: editorArea.receiver(), [WORKBENCH_STATUSBAR_ITEMS_POINT]: statusItems.receiver(), [WORKBENCH_TITLEBAR_ITEMS_POINT]: titleItems.receiver(), [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: activityItems.receiver(), [WORKBENCH_OVERLAYS_POINT]: overlays.receiver(), [WORKBENCH_HOME_POINT]: homeSlot.receiver(), [WORKBENCH_TITLEBAR_MENU_POINT]: titlebarMenu.receiver(), [WORKBENCH_VIEW_TITLE_POINT]: viewTitle.receiver()},
+                receivers: {[WORKBENCH_THEMES_POINT]: themes.receiver(), [WORKBENCH_THEME_SCENES_POINT]: themes.sceneReceiver(), [WORKBENCH_PAGES_POINT]: pages.receiver(), [WORKBENCH_VIEWS_POINT]: views.receiver(), [WORKBENCH_EDITOR_AREA_POINT]: editorArea.receiver(), [WORKBENCH_STATUSBAR_ITEMS_POINT]: statusItems.receiver(), [WORKBENCH_TITLEBAR_ITEMS_POINT]: titleItems.receiver(), [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: activityItems.receiver(), [WORKBENCH_OVERLAYS_POINT]: overlays.receiver(), [WORKBENCH_COMPANIONS_POINT]: companions.receiver(), [WORKBENCH_HOME_POINT]: homeSlot.receiver(), [WORKBENCH_TITLEBAR_MENU_POINT]: titlebarMenu.receiver(), [WORKBENCH_VIEW_TITLE_POINT]: viewTitle.receiver()},
                 contributions: {
                     [SETTINGS_CHOICES_POINT]: {[THEME_CHOICES_PROVIDER]: {source: () => computed(() => ({status: "ready" as const, items: themes.list.map((entry) => ({value: entry.id, label: entry.plugin === USER_THEME_PLUGIN ? `${text.t(entry.declaration.title)} · ${text.t(workbenchText("themes.mine"))}` : text.t(entry.declaration.title)}))}))}},
                     [WORKBENCH_ACTIVITYBAR_ITEMS_POINT]: {[PROFILE_ITEM]: NO_IMPLEMENTATION},

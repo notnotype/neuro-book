@@ -94,6 +94,7 @@ export const HOST_FEATURES: ReadonlyArray<string> = [
     "state.public",
     "stickers.packs",
     "workbench.activitybar-items",
+    "workbench.companions",
     "workbench.editor-area",
     "workbench.home",
     "workbench.overlays",

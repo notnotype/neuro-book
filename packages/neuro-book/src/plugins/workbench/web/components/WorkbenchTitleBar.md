@@ -23,7 +23,7 @@
 - 会话开始时焦点在原生输入框里（`input`、`textarea`；编辑器区里的除外）：菜单里的撤销、重做禁用并说明原因，根上带 `data-titlebar-native-editing`。
 - 菜单里的键盘由 nb-ui `Menubar`、`DropdownMenu` 负责（上下键、Home、End、Enter、Escape）。
 - 搜索按钮发 `search`；布局按钮发 `toggle-part`；项目切换在有项目时点开列出“打开项目…”与（给了 `shelf` 时）“回到书架”，没有项目时直接发 `open-project`。
-- 场景切换器（`SegmentedControl` 或窄屏/溢出下拉）发 `select-scene`；双维切换器发 `set-mode`；场景快捷按钮分别发 `toggle-float-agent`、`toggle-writing-reference`、`toggle-stage-editor`。状态切换时的背景与文字色过渡使用 `--motion-fast` 与 `--ease-layout`，分段滑块由 nb-ui `SegmentedControl` 使用 `--motion-move` 与 `--ease-layout` 驱动。
+- 场景切换器（`SegmentedControl` 或窄屏/溢出下拉）发 `select-scene`；双维切换器发 `set-mode`；场景快捷按钮分别发 `toggle-companion`、`toggle-writing-reference`、`toggle-stage-editor`。状态切换时的背景与文字色过渡使用 `--motion-fast` 与 `--ease-layout`，分段滑块由 nb-ui `SegmentedControl` 使用 `--motion-move` 与 `--ease-layout` 驱动。
 - 标志按钮发 `back-to-shelf`；按下后指针移动超过 4px 再松开不算点击（想拖窗口却按在了标志上），键盘触发的照常。
 
 ## 数据
@@ -48,7 +48,7 @@ type Props = {
     /** 当前激活的场景 id。 */
     activeSceneId?: string;
     /** 当前场景的一键浮动 Agent 助手入口状态。 */
-    floatingAgent?: {available: boolean; open: boolean} | null;
+    companion?: {available: boolean; open: boolean} | null;
     /** 写作景按需设定参考侧栏开关状态。 */
     writingReference?: {open: boolean} | null;
     /** Agent 景按需对照文档编辑区开关状态。 */
@@ -67,7 +67,7 @@ type Emits = {
     "back-to-shelf": [];
     "select-scene": [sceneId: string];
     "set-mode": [mode: "scene" | "ide"];
-    "toggle-float-agent": [];
+    "toggle-companion": [];
     "toggle-writing-reference": [];
     "toggle-stage-editor": [];
 };

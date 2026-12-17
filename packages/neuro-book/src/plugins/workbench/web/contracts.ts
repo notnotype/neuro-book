@@ -89,6 +89,15 @@ export interface WorkbenchOverlayImplementation {
     load(): Promise<Component>;
 }
 
+/**
+ * 写作搭子的实现（`workbench.companions`，`shared/companions.ts`）：只取得组件定义。组件收 `CompanionHostProps` 的三个属性
+ * （`mode`、`position`、`topInset`），发 `update:mode`、`update:position`、`update:dockedWidth`，其余数据由贡献方在 `load()` 里绑好。
+ * 加载失败或渲染出错只影响搭子自己。
+ */
+export interface WorkbenchCompanionImplementation {
+    load(): Promise<Component>;
+}
+
 /** 编辑器标签放下会怎样，见 `EditorTabDrag.dropOutcome`。 */
 export type EditorTabDropOutcome = "move" | "merge" | "refuse";
 
@@ -151,6 +160,8 @@ export interface WorkbenchHomeImplementation {
 export interface EditorAreaContext {
     /** 这个编辑组有效可见；别的面板最大化时为假（内容停放、不卸载）。 */
     readonly visible: Readonly<Ref<boolean>>;
+    /** 沉浸写作：场景声明了 `focusEditor`（写作景）时为真，编辑组收起面包屑与格式工具条，只留标签与稿面。缺省按假。 */
+    readonly focus?: Readonly<Ref<boolean>>;
 }
 
 /** 视图组件经只读的 `context` 属性收到它。 */

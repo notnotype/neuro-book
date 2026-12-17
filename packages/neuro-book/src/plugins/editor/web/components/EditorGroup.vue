@@ -45,9 +45,11 @@ const props = withDefaults(defineProps<{
     emptyTips?: ReadonlyArray<EmptyTip>;
     /** 面包屑（设置 `nbook.editor/breadcrumbs`，输出 60）；缺省开。 */
     breadcrumbs?: boolean;
+    /** 沉浸写作（场景模式的写作景）：收起面包屑与格式工具条这一整条，只留标签与稿面；缺省关。 */
+    focus?: boolean;
     /** 作品名（面包屑的第一段）；未绑定作品时为 null，写“作品”。 */
     workTitle?: string | null;
-}>(), {pages: null, emptyTips: () => [], breadcrumbs: true, workTitle: null});
+}>(), {pages: null, emptyTips: () => [], breadcrumbs: true, focus: false, workTitle: null});
 const port = useText();
 const t = useEditorText();
 
@@ -224,7 +226,8 @@ provide(editorToolbarSlotKey, toolbarSlot);
         @focusout="root.onFocusOut"
         @pointerdown="root.onPointerDown"
     >
-        <div class="flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]">
+        <!-- 沉浸写作只隐藏不卸载：格式工具条经传送挂在 toolbarSlot 里，槽没了会退回行内画。 -->
+        <div v-show="!focus" class="flex min-w-0 shrink-0 items-center bg-[var(--panel-surface)]" :data-editor-chrome-hidden="focus ? '' : undefined">
             <EditorBreadcrumbs
                 v-if="crumbs.segments.length > 0"
                 class="min-w-0 flex-[1_1_160px]"

@@ -98,8 +98,8 @@
         "nativeEditing": "The focused input handles undo itself",
         "scenesLabel": "Workbench scenes",
         "moreScenes": "More scenes",
-        "floatAgent": "AI Assistant",
-        "floatAgentTitle": "Toggle floating AI Assistant window",
+        "companion": "AI Assistant",
+        "companionTitle": "Expand or collapse the AI Assistant",
         "writingReference": "Canon Ref",
         "writingReferenceTitle": "Toggle canon entries in the sidebar",
         "stageEditor": "Split Doc",
@@ -170,8 +170,8 @@
                 "select-scene": {
                     "title": "Switch Workbench Scene"
                 },
-                "toggle-float-agent": {
-                    "title": "Toggle Floating AI Assistant"
+                "toggle-companion": {
+                    "title": "Expand or Collapse AI Assistant"
                 }
             },
             "settings": {
@@ -710,7 +710,6 @@
         "pickScene": "Select Workbench Scene",
         "pickPlaceholder": "Type a scene name to switch",
         "noScenes": "No workbench scenes available",
-        "unknownScene": "No such workbench scene: {{sceneId}}",
-        "noAgentView": "No Agent conversation view is available in this window"
+        "unknownScene": "No such workbench scene: {{sceneId}}"
     }
 }

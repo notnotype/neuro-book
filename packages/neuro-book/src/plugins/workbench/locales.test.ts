@@ -441,8 +441,8 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     // w00066 t05：工作台双维外壳（场景 / IDE）与首批三景（写作、设定、Agent）。
     "titlebar.scenesLabel": {"zh-CN": "工作场景", "en-US": "Workbench scenes"},
     "titlebar.moreScenes": {"zh-CN": "更多场景", "en-US": "More scenes"},
-    "titlebar.floatAgent": {"zh-CN": "AI 助手", "en-US": "AI Assistant"},
-    "titlebar.floatAgentTitle": {"zh-CN": "打开或收起浮动 AI 助手窗口", "en-US": "Toggle floating AI Assistant window"},
+    "titlebar.companion": {"zh-CN": "AI 助手", "en-US": "AI Assistant"},
+    "titlebar.companionTitle": {"zh-CN": "展开或收起 AI 助手", "en-US": "Expand or collapse the AI Assistant"},
     "titlebar.writingReference": {"zh-CN": "设定参考", "en-US": "Canon Ref"},
     "titlebar.writingReferenceTitle": {"zh-CN": "在侧栏中切换查看设定条目", "en-US": "Toggle canon entries in the sidebar"},
     "titlebar.stageEditor": {"zh-CN": "对照文档", "en-US": "Split Doc"},
@@ -456,7 +456,7 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "titlebar.modes.switchToScene": {"zh-CN": "切换回场景模式", "en-US": "Switch to Scene mode"},
     "commands.nbook.view.set-mode.title": {"zh-CN": "切换场景 / IDE 模式", "en-US": "Switch Scene / IDE Mode"},
     "commands.nbook.view.select-scene.title": {"zh-CN": "切换工作场景", "en-US": "Switch Workbench Scene"},
-    "commands.nbook.view.toggle-float-agent.title": {"zh-CN": "切换浮动 AI 助手", "en-US": "Toggle Floating AI Assistant"},
+    "commands.nbook.view.toggle-companion.title": {"zh-CN": "展开或收起 AI 助手", "en-US": "Expand or Collapse AI Assistant"},
     "scenes.writing.title": {"zh-CN": "写作", "en-US": "Writing"},
     "scenes.writing.description": {"zh-CN": "专注正文写作与作品目录，按需唤出浮动 AI 助手与设定参考", "en-US": "Focused prose editor and manuscript files, with floating AI and canon reference on demand"},
     "scenes.canon.title": {"zh-CN": "设定", "en-US": "Canon"},
@@ -467,7 +467,6 @@ const ADDED: Readonly<Record<string, {readonly "zh-CN": string; readonly "en-US"
     "sceneCommands.pickPlaceholder": {"zh-CN": "输入场景名快速切换", "en-US": "Type a scene name to switch"},
     "sceneCommands.noScenes": {"zh-CN": "没有可用的工作场景", "en-US": "No workbench scenes available"},
     "sceneCommands.unknownScene": {"zh-CN": "没有这个工作场景：{sceneId}", "en-US": "No such workbench scene: {sceneId}"},
-    "sceneCommands.noAgentView": {"zh-CN": "当前窗口没有 Agent 对话视图", "en-US": "No Agent conversation view is available in this window"},
 };
 
 /**

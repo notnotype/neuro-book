@@ -45,7 +45,7 @@ const props = defineProps<{
     /** 当前激活的场景 id。 */
     activeSceneId?: string;
     /** 当前场景是否提供一键浮动 Agent 助手按钮及打开状态。 */
-    floatingAgent?: {readonly available: boolean; readonly open: boolean} | null;
+    companion?: {readonly available: boolean; readonly open: boolean} | null;
     /** 写作景按需打开的“设定参考”侧栏状态；非写作景为 null。 */
     writingReference?: {readonly open: boolean} | null;
     /** Agent 景按需打开的“对照文档”编辑区状态；非 Agent 景为 null。 */
@@ -65,7 +65,7 @@ const emit = defineEmits<{
     (event: "back-to-shelf"): void;
     (event: "select-scene", sceneId: string): void;
     (event: "set-mode", mode: WorkbenchMode): void;
-    (event: "toggle-float-agent"): void;
+    (event: "toggle-companion"): void;
     (event: "toggle-writing-reference"): void;
     (event: "toggle-stage-editor"): void;
 }>();
@@ -555,7 +555,7 @@ onBeforeUnmount(() => {
                     <SegmentedControl
                         class="workbench-titlebar__scene-control"
                         size="sm"
-                        variant="solid"
+                        variant="pill"
                         :aria-label="text('titlebar.scenesLabel')"
                         :model-value="currentScene?.id ?? null"
                         :options="sceneOptions"
@@ -676,29 +676,29 @@ onBeforeUnmount(() => {
 
                 <!-- 浮动 Agent 快捷入口（写作/设定景） -->
                 <Button
-                    v-if="floatingAgent != null && floatingAgent.available && showSceneActionLabels"
+                    v-if="companion != null && companion.available && showSceneActionLabels"
                     variant="secondary"
                     size="sm"
-                    class="workbench-titlebar__scene-action workbench-titlebar__float-agent"
-                    :class="{'workbench-titlebar__scene-action--active': floatingAgent.open}"
-                    :aria-pressed="floatingAgent.open"
-                    :title="text('titlebar.floatAgentTitle')"
-                    data-titlebar-float-agent
-                    @click="emit('toggle-float-agent')"
+                    class="workbench-titlebar__scene-action workbench-titlebar__companion"
+                    :class="{'workbench-titlebar__scene-action--active': companion.open}"
+                    :aria-pressed="companion.open"
+                    :title="text('titlebar.companionTitle')"
+                    data-titlebar-companion
+                    @click="emit('toggle-companion')"
                 >
                     <span class="i-lucide-sparkles h-3.5 w-3.5 shrink-0" aria-hidden="true"></span>
-                    <span>{{ text('titlebar.floatAgent') }}</span>
+                    <span>{{ text('titlebar.companion') }}</span>
                 </Button>
                 <IconButton
-                    v-else-if="floatingAgent != null && floatingAgent.available"
+                    v-else-if="companion != null && companion.available"
                     size="sm"
                     icon-class="i-lucide-sparkles"
-                    :aria-label="text('titlebar.floatAgentTitle')"
-                    :title="text('titlebar.floatAgentTitle')"
-                    :aria-pressed="floatingAgent.open"
-                    :class="{'workbench-titlebar__layout--pressed': floatingAgent.open}"
-                    data-titlebar-float-agent
-                    @click="emit('toggle-float-agent')"
+                    :aria-label="text('titlebar.companionTitle')"
+                    :title="text('titlebar.companionTitle')"
+                    :aria-pressed="companion.open"
+                    :class="{'workbench-titlebar__layout--pressed': companion.open}"
+                    data-titlebar-companion
+                    @click="emit('toggle-companion')"
                 />
 
                 <!-- 场景模式下的命令搜索图标入口 -->
@@ -749,7 +749,7 @@ onBeforeUnmount(() => {
                     v-else
                     class="workbench-titlebar__mode-control"
                     size="xs"
-                    variant="raised"
+                    variant="pill"
                     :aria-label="text('titlebar.modes.label')"
                     :model-value="mode ?? 'ide'"
                     :options="modeOptions"
@@ -785,7 +785,7 @@ onBeforeUnmount(() => {
             <span class="workbench-titlebar__measure-group" data-measure="layout"><IconButton v-for="part in PARTS" :key="part" size="sm" :icon-class="PART_ICONS[part]" aria-label="" /></span>
             <span v-if="hasModeSwitch" class="workbench-titlebar__measure-group" data-measure="mode-switch">
                 <span class="workbench-titlebar__measure-divider"></span>
-                <SegmentedControl size="xs" variant="raised" :model-value="mode ?? 'ide'" :options="modeOptions" />
+                <SegmentedControl size="xs" variant="pill" :model-value="mode ?? 'ide'" :options="modeOptions" />
             </span>
         </div>
     </header>
@@ -1030,7 +1030,7 @@ onBeforeUnmount(() => {
     font-weight: var(--weight-medium);
 }
 
-.workbench-titlebar__float-agent {
+.workbench-titlebar__companion {
     color: var(--text-main);
 }
 

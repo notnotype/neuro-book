@@ -14,8 +14,8 @@ import {defineStore} from "nbook/shared/store/store";
 
 import {DEFAULT_SCENE_ID} from "../../shared/scenes";
 import type {SceneDeclaration, WorkbenchMode} from "../../shared/scenes";
-import {SCENE_STATE_RECORDS} from "./records";
-import type {SceneStateRecord} from "./records";
+import {COMPANION_STATE_RECORDS, SCENE_STATE_RECORDS} from "./records";
+import type {CompanionStateRecord, SceneStateRecord} from "./records";
 
 /** 第三方场景未写 `order` 时的缺省排序，排在内置场景之后（同视图缺省 1000）。 */
 const THIRD_PARTY_SCENE_ORDER = 1000;
@@ -45,6 +45,8 @@ function compareScenes(left: SceneEntry, right: SceneEntry): number {
     return left.order - right.order || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 }
 
+const INITIAL_COMPANION: CompanionStateRecord = {mode: "float", restore: "float", position: null};
+
 /** 场景内的临时交互覆写，仅在内存存活，不改写用户 IDE 布局记录。 */
 export interface SceneEphemeralState {
     /** 写作景按需打开的设定参考侧栏（切侧栏查看 `nbook.canon.entries`）。 */
@@ -72,6 +74,8 @@ function defineSceneStore(bound: boolean) {
         const field = persist<SceneStateRecord>(SCENE_STATE_RECORDS[bound ? "project" : "user"], {
             initial: {mode: "scene", activeSceneId: DEFAULT_SCENE_ID},
         });
+        const companionField = persist<CompanionStateRecord>(COMPANION_STATE_RECORDS[bound ? "project" : "user"], {initial: INITIAL_COMPANION});
+        const companionLocal = shallowRef<CompanionStateRecord>(INITIAL_COMPANION);
         const declared = shallowRef<ReadonlyArray<SceneEntry>>([]);
         const custom = shallowRef<ReadonlyArray<SceneEntry>>([]);
         const local = shallowRef<SceneStateRecord>({mode: "scene", activeSceneId: DEFAULT_SCENE_ID});
@@ -85,6 +89,13 @@ function defineSceneStore(bound: boolean) {
             if (field.base?.status === "ok") {
                 local.value = field.base.value;
             }
+        });
+
+        let companionOpened = false;
+        effect(() => {
+            if (companionOpened || !companionField.ready) return;
+            companionOpened = true;
+            if (companionField.base?.status === "ok") companionLocal.value = companionField.base.value;
         });
 
         const scenes = computed<ReadonlyArray<SceneEntry>>(() => [...declared.value, ...custom.value].sort(compareScenes));
@@ -108,8 +119,16 @@ function defineSceneStore(bound: boolean) {
             void field.commit(() => next);
         }
 
+        function commitCompanion(next: CompanionStateRecord): void {
+            const previous = companionLocal.value;
+            if (next.mode === previous.mode && next.restore === previous.restore && next.position?.x === previous.position?.x && next.position?.y === previous.position?.y) return;
+            companionLocal.value = next;
+            void companionField.commit(() => next);
+        }
+        const companion = computed(() => companionLocal.value);
+
         return {
-            state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field},
+            state: {mode, activeSceneId, activeScene, scenes, ready, ephemeral, field, companion},
             actions: {
                 acceptScenes(entries: ReadonlyArray<SceneEntry>): void {
                     declared.value = [...entries].sort(compareScenes);
@@ -167,6 +186,22 @@ function defineSceneStore(bound: boolean) {
                 setSceneSidebarHidden(sceneId: string, hidden: boolean): void {
                     if (ephemeral.value.sidebarHidden[sceneId] === hidden) return;
                     ephemeral.value = {...ephemeral.value, sidebarHidden: {...ephemeral.value.sidebarHidden, [sceneId]: hidden}};
+                },
+                /** 搭子浮层换形态；换到展开形态时记作 `restore`，收起后回到它。 */
+                setCompanionMode(nextMode: CompanionStateRecord["mode"]): void {
+                    const current = companionLocal.value;
+                    commitCompanion({...current, mode: nextMode, restore: nextMode === "collapsed" ? current.restore : nextMode});
+                },
+                /** 浮窗被拖动后的位置（null 回到默认右下角）。 */
+                setCompanionPosition(position: CompanionStateRecord["position"]): void {
+                    commitCompanion({...companionLocal.value, position});
+                },
+                /** 标题栏的入口：展开着就收起，收起着就回到收起前的形态。 */
+                toggleCompanion(): CompanionStateRecord["mode"] {
+                    const current = companionLocal.value;
+                    const nextMode = current.mode === "collapsed" ? current.restore : "collapsed";
+                    commitCompanion({...current, mode: nextMode, restore: nextMode === "collapsed" ? current.restore : nextMode});
+                    return nextMode;
                 },
                 setAgentRailCollapsed(collapsed: boolean): void {
                     if (ephemeral.value.agentRailCollapsed === collapsed) return;

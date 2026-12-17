@@ -2,11 +2,10 @@
  * 工作台双维与场景命令（w00066/t05）：
  * - `nbook.view.set-mode`：在场景模式与 IDE 全功能模式之间切换（省略参数时直接反转）；
  * - `nbook.view.select-scene`：切换到指定场景（省略参数时打开命令面板选择器列出全部已注册场景）；
- * - `nbook.view.toggle-float-agent`：在写作/设定等场景下用 `nb-layout` 原生浮动窗一键唤出或收起真实 Agent 对话视图。
+ * - `nbook.view.toggle-companion`：在写作/设定等场景下展开或收起写作搭子浮层（`workbench.companions`），展开回到收起前的形态。
  */
 
 import {findTab, isFloating} from "@notnotype/nb-workbench-layout";
-import type {LayoutFloatRect} from "@notnotype/nb-workbench-layout";
 import {Type} from "typebox";
 
 import type {CommandImplementation, CommandResult, WrittenCommandDeclaration} from "nbook/plugins/commands/shared/contracts";
@@ -21,7 +20,7 @@ import type {SceneStore} from "../state/scene-store";
 
 export const SET_MODE_COMMAND = "nbook.view.set-mode";
 export const SELECT_SCENE_COMMAND = "nbook.view.select-scene";
-export const TOGGLE_FLOAT_AGENT_COMMAND = "nbook.view.toggle-float-agent";
+export const TOGGLE_COMPANION_COMMAND = "nbook.view.toggle-companion";
 
 export const AGENT_CONVERSATION_VIEW_ID = "nbook.agent.conversation";
 const AGENT_CONVERSATION_TAB_KEY = viewKey(AGENT_CONVERSATION_VIEW_ID);
@@ -47,9 +46,9 @@ export const SCENE_COMMAND_DECLARATIONS = {
         expose: {agent: "never"},
         when: {requires: [workbenchState.key("layoutReady")]},
     },
-    [TOGGLE_FLOAT_AGENT_COMMAND]: {
+    [TOGGLE_COMPANION_COMMAND]: {
         category: workbenchText("categories.view"),
-        description: "Toggle the Agent conversation as a native floating window in scene mode.",
+        description: "Expand or collapse the companion chat overlay in scene mode.",
         args: Type.Object({}, {additionalProperties: false}),
         effect: "write",
         keybinding: "Mod+Alt+A",
@@ -60,17 +59,6 @@ export const SCENE_COMMAND_DECLARATIONS = {
 
 const DONE: CommandResult<null> = {ok: true, value: null};
 
-/** 首次唤出浮动 Agent 窗时的默认矩形：停在画布右侧，保留足够聊天宽高度而不压住左侧目录。 */
-export function preferredAgentFloatRect(extent: {readonly width: number; readonly height: number} | null): LayoutFloatRect {
-    const areaWidth = extent?.width ?? 1280;
-    const areaHeight = extent?.height ?? 820;
-    const width = Math.min(480, Math.max(320, areaWidth - 32));
-    const height = Math.min(680, Math.max(360, areaHeight - 48));
-    const x = Math.max(16, areaWidth - width - 20);
-    const y = Math.max(16, Math.min(24, areaHeight - height - 16));
-    return {x, y, width, height};
-}
-
 /** 若 Agent 对话视图正在浮动，将它停靠回右栏（用于切入 Agent 主舞台场景或再次点击收起）。 */
 export async function dockFloatingAgent(layout: LayoutDocStore): Promise<boolean> {
     const doc = layout.actions.document();
@@ -78,32 +66,6 @@ export async function dockFloatingAgent(layout: LayoutDocStore): Promise<boolean
     if (hit === null || !isFloating(doc, hit.panel)) return false;
     const result = await layout.actions.dockFloat(hit.panel);
     return result.ok;
-}
-
-/** 切换浮动 Agent 窗：正在浮动则停靠收起；否则以原生浮动窗浮出并置于顶层。 */
-export async function toggleFloatingAgent(layout: LayoutDocStore): Promise<CommandResult<null>> {
-    const doc = layout.actions.document();
-    const hit = findTab(doc, AGENT_CONVERSATION_TAB_KEY);
-    if (hit === null) {
-        return {ok: false, code: "unavailable", reason: workbenchText("sceneCommands.noAgentView")};
-    }
-    if (isFloating(doc, hit.panel)) {
-        await layout.actions.dockFloat(hit.panel);
-        return DONE;
-    }
-    const result = await layout.actions.floatTab(AGENT_CONVERSATION_TAB_KEY, preferredAgentFloatRect(layout.state.extent));
-    if (!result.ok) {
-        return {ok: false, code: "unavailable", reason: workbenchText("panelCommands.cannotFloat")};
-    }
-    return DONE;
-}
-
-/** 当前是否已存在浮动中的 Agent 对话窗。 */
-export function isAgentFloating(layout: LayoutDocStore | null): boolean {
-    if (layout === null) return false;
-    const doc = layout.actions.document();
-    const hit = findTab(doc, AGENT_CONVERSATION_TAB_KEY);
-    return hit !== null && isFloating(doc, hit.panel);
 }
 
 type SceneCommands = {readonly [K in keyof typeof SCENE_COMMAND_DECLARATIONS]: CommandImplementation};
@@ -158,11 +120,11 @@ export function sceneCommands(
                 return activateScene(picked.id);
             },
         },
-        [TOGGLE_FLOAT_AGENT_COMMAND]: {
-            run: async () => {
-                const store = layout();
-                if (store === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
-                return toggleFloatingAgent(store);
+        [TOGGLE_COMPANION_COMMAND]: {
+            run: () => {
+                if (layout() === null) return {ok: false, code: "unavailable", reason: workbenchText("layout.notOpen")};
+                scenes.actions.toggleCompanion();
+                return DONE;
             },
         },
     };

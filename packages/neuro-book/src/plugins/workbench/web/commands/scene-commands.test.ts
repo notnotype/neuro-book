@@ -1,6 +1,6 @@
 /**
  * 场景与双维命令、Storage 持久化、自定义场景注册与自动归位测试（w00066/t05）：
- * 使用真实 Storage 场地测试 `nbook.view.set-mode`、`nbook.view.select-scene`、`nbook.view.toggle-float-agent`、
+ * 使用真实 Storage 场地测试 `nbook.view.set-mode`、`nbook.view.select-scene`、`nbook.view.toggle-companion`、
  * 切入 Agent 主舞台自动归位浮动 Agent、持久化恢复与未知场景回落。
  */
 
@@ -35,11 +35,10 @@ import type {ContainerCatalog} from "../state/containers";
 import type {ViewCatalog} from "../views/registry";
 import {
     AGENT_CONVERSATION_VIEW_ID,
-    isAgentFloating,
     sceneCommands,
     SELECT_SCENE_COMMAND,
     SET_MODE_COMMAND,
-    TOGGLE_FLOAT_AGENT_COMMAND,
+    TOGGLE_COMPANION_COMMAND,
 } from "./scene-commands";
 
 let tmp = "";
@@ -140,29 +139,35 @@ describe("场景与双维命令与 Storage 持久化", () => {
         expect(second.scenes.state.activeSceneId).toBe(CANON_SCENE_ID);
     });
 
-    it("一键切换浮动 Agent 窗，切入 Agent 主舞台场景时自动停靠归位", async () => {
+    it("一键展开或收起写作搭子，展开回到收起前的形态；切入 Agent 主舞台场景时归位手动浮出的 Agent 窗", async () => {
         counter += 1;
         const world = await storageWorld(join(tmp, `case-${String(counter)}`), []);
         worlds.push(world);
         const {layout, scenes, commands} = await openSceneWindow(world, "w1");
 
-        expect(isAgentFloating(layout)).toBe(false);
-        expect(await commands[TOGGLE_FLOAT_AGENT_COMMAND].run({})).toEqual({ok: true, value: null});
-        expect(isAgentFloating(layout)).toBe(true);
-        const floated = layout.actions.document();
-        const hit = findTab(floated, viewKey(AGENT_CONVERSATION_VIEW_ID));
-        expect(hit !== null && isFloating(floated, hit.panel)).toBe(true);
+        // 缺省是轻浮窗展开；收起后再切换回到收起前的形态（先拖到停靠形态再收起，回来仍是停靠）。
+        expect(scenes.state.companion.mode).toBe("float");
+        scenes.actions.setCompanionMode("dock");
+        expect(await commands[TOGGLE_COMPANION_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(scenes.state.companion.mode).toBe("collapsed");
+        expect(await commands[TOGGLE_COMPANION_COMMAND].run({})).toEqual({ok: true, value: null});
+        expect(scenes.state.companion.mode).toBe("dock");
 
-        // 切入 Agent 主舞台场景时，浮动中的 Agent 自动归位
+        // 搭子不动布局文档：Agent 视图不会因为它浮起来。
+        const doc = layout.actions.document();
+        const hit = findTab(doc, viewKey(AGENT_CONVERSATION_VIEW_ID));
+        expect(hit !== null && isFloating(doc, hit.panel)).toBe(false);
+
+        // 用户手动把 Agent 视图浮出后，切入 Agent 主舞台场景时自动归位。
+        if (hit !== null) await layout.actions.floatTab(viewKey(AGENT_CONVERSATION_VIEW_ID), {x: 40, y: 40, width: 420, height: 520});
+        const floated = layout.actions.document();
+        const floatedHit = findTab(floated, viewKey(AGENT_CONVERSATION_VIEW_ID));
+        expect(floatedHit !== null && isFloating(floated, floatedHit.panel)).toBe(true);
         expect(await commands[SELECT_SCENE_COMMAND].run({sceneId: AGENT_SCENE_ID})).toEqual({ok: true, value: null});
         expect(scenes.state.activeSceneId).toBe(AGENT_SCENE_ID);
-        expect(isAgentFloating(layout)).toBe(false);
-
-        // 再次浮动后再切换一次停靠关闭
-        expect(await commands[TOGGLE_FLOAT_AGENT_COMMAND].run({})).toEqual({ok: true, value: null});
-        expect(isAgentFloating(layout)).toBe(true);
-        expect(await commands[TOGGLE_FLOAT_AGENT_COMMAND].run({})).toEqual({ok: true, value: null});
-        expect(isAgentFloating(layout)).toBe(false);
+        const docked = layout.actions.document();
+        const dockedHit = findTab(docked, viewKey(AGENT_CONVERSATION_VIEW_ID));
+        expect(dockedHit !== null && isFloating(docked, dockedHit.panel)).toBe(false);
     });
 
     it("支持注册并选中自定义场景，注销后自动回落默认场景", async () => {

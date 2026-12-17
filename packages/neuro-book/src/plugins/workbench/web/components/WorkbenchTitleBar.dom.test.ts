@@ -240,7 +240,7 @@ describe("WorkbenchTitleBar", () => {
                 mode: "scene",
                 scenes,
                 activeSceneId: "nbook.scene.writing",
-                floatingAgent: {available: true, open: false},
+                companion: {available: true, open: false},
                 writingReference: {open: false},
                 stageEditor: null,
                 sceneSidebar: {open: true},
@@ -259,8 +259,8 @@ describe("WorkbenchTitleBar", () => {
         expect(wrapper.emitted("select-scene")).toEqual([["nbook.scene.canon"]]);
 
         // 点击“AI 助手”、“设定参考”、场景侧栏与场景面板按钮发出对应快捷事件
-        await wrapper.get("[data-titlebar-float-agent]").trigger("click");
-        expect(wrapper.emitted("toggle-float-agent")).toHaveLength(1);
+        await wrapper.get("[data-titlebar-companion]").trigger("click");
+        expect(wrapper.emitted("toggle-companion")).toHaveLength(1);
         await wrapper.get("[data-titlebar-writing-reference]").trigger("click");
         expect(wrapper.emitted("toggle-writing-reference")).toHaveLength(1);
         await wrapper.get("[data-titlebar-scene-sidebar]").trigger("click");
@@ -272,7 +272,7 @@ describe("WorkbenchTitleBar", () => {
         expect(wrapper.emitted("set-mode")).toEqual([["ide"]]);
 
         // 切到 IDE 模式后恢复完整布局按钮，同时保留双维切换回“场景”
-        await wrapper.setProps({mode: "ide", floatingAgent: null, writingReference: null});
+        await wrapper.setProps({mode: "ide", companion: null, writingReference: null});
         expect(wrapper.find('[data-titlebar-layout="sidebar"]').exists()).toBe(true);
         await wrapper.get('[data-testid="mode-scene"]').trigger("click");
         expect(wrapper.emitted("set-mode")).toEqual([["ide"], ["scene"]]);

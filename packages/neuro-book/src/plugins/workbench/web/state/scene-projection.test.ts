@@ -33,6 +33,7 @@ const PRODUCT_VIEWS: ViewCatalog = new Map([
     ["nbook.explorer.agent", {title: "Agent 设定", icon: "i-lucide-bot", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 2, layout: "fill", collapsed: true}],
     ["nbook.explorer.reference", {title: "参考资料", icon: "i-lucide-library", location: "sidebar", container: PROJECT_VIEW_CONTAINER, order: 3, layout: "fill", collapsed: true}],
     ["nbook.canon.entries", {title: "设定", icon: "i-lucide-book", location: "sidebar", order: 10, layout: "fill"}],
+    ["nbook.canon.chapters", {title: "章节", icon: "i-lucide-list-tree", location: "sidebar", order: 20, layout: "fill"}],
     ["nbook.canon.pending", {title: "待处理", icon: "i-lucide-circle-alert", location: "panel", order: 5, layout: "fill", revealRegion: false}],
     ["nbook.canon.revisions", {title: "改动记录", icon: "i-lucide-history", location: "panel", order: 6, layout: "fill", revealRegion: false}],
     ["nbook.agent.conversation", {title: "消息", icon: "i-lucide-messages-square", location: "auxiliarybar", order: 0, layout: "fill", confinedTo: "auxiliarybar"}],
@@ -82,23 +83,20 @@ describe("场景目录排序与扩展性", () => {
 });
 
 describe("单树非破坏场景投影", () => {
-    it("写作景：隐藏活动栏、底栏与右栏/右轨，侧栏只留干净的作品文件树，底层文档与编辑器标签原样保留", () => {
+    it("写作景：隐藏活动栏、状态栏与右栏/右轨，侧栏换成章节目录，底层文档与编辑器标签原样保留", () => {
         const doc = makeProductDoc();
         const projected = projectSceneLayout(doc, {scene: sceneById(WRITING_SCENE_ID), ephemeral: BASE_EPHEMERAL}, 1600);
 
         expect(projected.doc.hiddenBars).toContain("activitybar");
-        expect(projected.doc.hiddenBars).not.toContain("statusbar");
+        expect(projected.doc.hiddenBars).toContain("statusbar");
         expect(projected.doc.panels.sidebar?.hidden).toBeFalsy();
-        expect(projected.doc.panels.sidebar?.activeContainer).toBe(PROJECT_VIEW_CONTAINER);
+        expect(projected.doc.panels.sidebar?.activeContainer).toBe("view:nbook.canon.chapters");
         expect(projected.doc.panels.auxiliarybar?.hidden).toBe(true);
         expect(projected.doc.panels.panel?.hidden).toBe(true);
         expect(projected.hideAuxiliaryRail).toBe(true);
 
-        // 过滤 sessions / agent / reference，只留 nbook.explorer
-        expect(projected.removedPanels.has("section:nbook.explorer")).toBe(false);
-        expect(projected.removedPanels.has("section:nbook.explorer.sessions")).toBe(true);
-        expect(projected.removedPanels.has("section:nbook.explorer.agent")).toBe(true);
-        expect(projected.removedPanels.has("section:nbook.explorer.reference")).toBe(true);
+        // 章节目录自己占一个容器，文件树及其分节不在写作景的侧栏里。
+        expect(projected.removedPanels.has("section:nbook.canon.chapters")).toBe(false);
 
         // 底层文档零破坏，编辑器标签原样保活
         expect(doc.hiddenBars).toEqual([]);
