@@ -84,6 +84,8 @@ export interface CosmosRssService {
     collect(sourceId: string, trigger: "manual" | "schedule"): Promise<RssCollectResult>;
     /** 抓取所有到期的启用源；返回每个源的结果。 */
     collectDue(): Promise<readonly RssCollectResult[]>;
+    /** 现在有没有到期的启用源；定时 tick 先问它，没有就不启动工作流运行。 */
+    hasDue(): boolean;
 }
 
 export const cosmosRssKey: ServiceKey<CosmosRssService> = defineServiceKey<CosmosRssService>("cosmos.collectors.rss/rss");

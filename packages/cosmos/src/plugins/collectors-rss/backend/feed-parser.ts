@@ -1,8 +1,9 @@
 /**
  * RSS 2.0、RSS 1.0（RDF）、Atom 与 JSON Feed 的解析，输出统一的 `ParsedFeed`。
  *
- * 安全：外部订阅源不可信。XML 一律拒绝带 `<!DOCTYPE` 或 `<!ENTITY` 的文档，不存在外部实体（XXE）与
- * 实体膨胀（“十亿笑声”）的入口，此后解析器只会展开 XML 预定义的五个实体与数字字符引用。
+ * 安全：外部订阅源不可信。XML 一律拒绝带 `<!DOCTYPE` 或 `<!ENTITY` 声明的文档，不存在外部实体（XXE）与
+ * 实体膨胀（“十亿笑声”）的入口，此后解析器只会展开 XML 预定义的五个实体与数字字符引用
+ * （非法码位换成 U+FFFD，不会变成控制字符）。
  * 条目里的 HTML 不在这里清洗，由调用方交给 `cosmos.safe-html` 的 `normalizeUntrustedHtml`。
  */
 
@@ -38,6 +39,33 @@ export class FeedParseError extends Error {
 
 const MAX_ITEMS = 500;
 
+const PREDEFINED_ENTITIES: Readonly<Record<string, string>> = {amp: "&", lt: "<", gt: ">", quot: '"', apos: "'"};
+
+/** XML 1.0 的合法字符：制表、换行、回车，以及除代理项与 U+FFFE、U+FFFF 之外的 U+0020 到 U+10FFFF。 */
+function isXmlChar(codePoint: number): boolean {
+    return codePoint === 0x9 || codePoint === 0xa || codePoint === 0xd
+        || (codePoint >= 0x20 && codePoint <= 0xd7ff)
+        || (codePoint >= 0xe000 && codePoint <= 0xfffd)
+        || (codePoint >= 0x10000 && codePoint <= 0x10ffff);
+}
+
+/**
+ * 一遍扫描只认 XML 预定义的五个实体与数字字符引用，不依赖也不允许任何自定义实体（DOCTYPE 已在解析前拒绝）。
+ * 一遍替换意味着 `&amp;#8217;` 只解一层成字面的 `&#8217;`，不会被再解成字符；非法码位换成 U+FFFD。
+ * 解析器库默认把“数字引用解码”和一整张 HTML 命名实体表绑在一起，所以这里接管解码。
+ */
+const xmlEntityDecoder = {
+    setExternalEntities: (): void => undefined,
+    addInputEntities: (): void => undefined,
+    reset: (): void => undefined,
+    setXmlVersion: (): void => undefined,
+    decode: (text: string): string => text.replace(/&(?:#(\d{1,8})|#[xX]([0-9a-fA-F]{1,8})|(amp|lt|gt|quot|apos));/gu, (_match, decimal?: string, hex?: string, name?: string) => {
+        if (name !== undefined) return PREDEFINED_ENTITIES[name]!;
+        const codePoint = decimal !== undefined ? Number.parseInt(decimal, 10) : Number.parseInt(hex!, 16);
+        return isXmlChar(codePoint) ? String.fromCodePoint(codePoint) : "\uFFFD";
+    }),
+};
+
 const xmlParser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: "@_",
@@ -46,8 +74,23 @@ const xmlParser = new XMLParser({
     parseAttributeValue: false,
     trimValues: true,
     processEntities: true,
+    entityDecoder: xmlEntityDecoder,
+    removeNSPrefix: false,
+});
+
+// Atom 的 `type="xhtml"` 正文是内嵌的 XML 子树，常规解析会把混排的文本与标签拆散；
+// 停在 `content` 与 `summary` 取回原始子树文本，再交给 safe-html 当 HTML 处理。只在文档里出现 xhtml 时才解析第二遍。
+const xhtmlRawParser = new XMLParser({
+    ignoreAttributes: false,
+    attributeNamePrefix: "@_",
+    textNodeName: "#text",
+    parseTagValue: false,
+    parseAttributeValue: false,
+    trimValues: true,
+    processEntities: false,
     htmlEntities: false,
     removeNSPrefix: false,
+    stopNodes: ["*.content", "*.summary"],
 });
 
 type Node = Record<string, unknown>;
@@ -130,16 +173,25 @@ function atomLink(links: unknown): string | null {
     return text((alternate ?? candidates[0])?.["@_href"]);
 }
 
-function parseAtom(feed: Node): ParsedFeed {
-    const items = asArray(feed["entry"]).filter(isNode).slice(0, MAX_ITEMS).map((entry): ParsedFeedItem => {
+function isXhtml(value: unknown): boolean {
+    return isNode(value) && text(value["@_type"])?.toLowerCase() === "xhtml";
+}
+
+function parseAtom(feed: Node, rawFeed: Node | null): ParsedFeed {
+    const rawEntries = rawFeed === null ? [] : asArray(rawFeed["entry"]).filter(isNode);
+    const items = asArray(feed["entry"]).filter(isNode).slice(0, MAX_ITEMS).map((entry, index): ParsedFeedItem => {
         const author = asArray(entry["author"]).find(isNode);
-        const summary = text(entry["summary"]);
+        // 两遍解析的条目顺序一致；xhtml 字段取第二遍的原始子树，其余字段照常。
+        const rawEntry = rawEntries[index];
+        const field = (name: string): string | null =>
+            isXhtml(entry[name]) && rawEntry !== undefined ? text(rawEntry[name]) : text(entry[name]);
+        const summary = field("summary");
         return {
             externalId: text(entry["id"]),
             title: text(entry["title"]) ?? "",
             link: atomLink(entry["link"]),
             summary,
-            content: text(entry["content"]) ?? summary,
+            content: field("content") ?? summary,
             authorName: author === undefined ? null : text(author["name"]),
             publishedAt: parseDate(text(entry["published"]) ?? text(entry["updated"])),
             tags: collectTags(entry["category"]),
@@ -167,6 +219,35 @@ function parseJsonFeed(doc: Node): ParsedFeed {
     return {format: "jsonfeed", title: text(doc["title"]) ?? "", items};
 }
 
+/**
+ * 按 XML 词法从头扫一遍，跳过注释、CDATA 与处理指令，其余位置出现 `<!DOCTYPE` 或 `<!ENTITY` 就拒绝。
+ * 不能对全文做正则：CDATA 或注释里合法地写着 `<!DOCTYPE html>` 的订阅源（正文是整页 HTML）会被误杀；
+ * 也不能只看序言：解析器遇到文档中段的 DOCTYPE 同样会处理。没有结束标记的注释或 CDATA 按格式错误拒绝。
+ */
+function assertNoDoctype(xml: string): void {
+    let at = 0;
+    for (;;) {
+        const open = xml.indexOf("<", at);
+        if (open < 0) return;
+        const skipTo = (terminator: string, from: number): number => {
+            const end = xml.indexOf(terminator, from);
+            if (end < 0) throw new FeedParseError("malformed", "Feed XML has an unterminated comment, CDATA section or processing instruction");
+            return end + terminator.length;
+        };
+        if (xml.startsWith("<!--", open)) {
+            at = skipTo("-->", open + 4);
+        } else if (xml.startsWith("<![CDATA[", open)) {
+            at = skipTo("]]>", open + 9);
+        } else if (xml.startsWith("<?", open)) {
+            at = skipTo("?>", open + 2);
+        } else if (/^<!(?:DOCTYPE|ENTITY)/iu.test(xml.slice(open, open + 9))) {
+            throw new FeedParseError("doctype_forbidden", "Feeds with DOCTYPE or ENTITY declarations are rejected");
+        } else {
+            at = open + 1;
+        }
+    }
+}
+
 export function parseFeed(body: string): ParsedFeed {
     const trimmed = body.replace(/^\uFEFF/u, "").trim();
     if (trimmed === "") throw new FeedParseError("empty", "Feed body is empty");
@@ -184,9 +265,7 @@ export function parseFeed(body: string): ParsedFeed {
         return parseJsonFeed(doc);
     }
 
-    if (/<!DOCTYPE|<!ENTITY/iu.test(trimmed)) {
-        throw new FeedParseError("doctype_forbidden", "Feeds with DOCTYPE or ENTITY declarations are rejected");
-    }
+    assertNoDoctype(trimmed);
     let doc: unknown;
     try {
         doc = xmlParser.parse(trimmed);
@@ -200,6 +279,13 @@ export function parseFeed(body: string): ParsedFeed {
     const rdf = doc["rdf:RDF"];
     if (isNode(rdf)) return parseRss1(rdf);
     const atom = doc["feed"];
-    if (isNode(atom)) return parseAtom(atom);
+    if (isNode(atom)) {
+        let rawAtom: Node | null = null;
+        if (/\btype\s*=\s*["']xhtml["']/iu.test(trimmed)) {
+            const rawDoc: unknown = xhtmlRawParser.parse(trimmed);
+            rawAtom = isNode(rawDoc) && isNode(rawDoc["feed"]) ? rawDoc["feed"] : null;
+        }
+        return parseAtom(atom, rawAtom);
+    }
     throw new FeedParseError("unsupported", "XML document is not RSS, Atom or RDF");
 }

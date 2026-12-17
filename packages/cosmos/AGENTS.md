@@ -17,9 +17,9 @@
 
 | 插件 | 职责 | 要点 |
 |---|---|---|
-| `cosmos.collectors.rss` | RSS2、Atom、JSON Feed 采集 | 拒绝 DOCTYPE 与 ENTITY；ETag 与 Last-Modified 条件请求；退避与限速；定时与手动都走 `cosmos.workflows` |
-| `cosmos.channels.qq` | LLBot（OneBot 11）收发 | 令牌、真实群号只进 `cosmos.secrets`；库、日志、LLM 上下文只有别名；出站走 `cosmos.network` 回环直连 |
-| `cosmos.watchdog` | 规则、告警、SSE、QQ 与邮件通知 | 告警一律入库，通知受冷却限制；SMTP 凭据进 `cosmos.secrets`；语义规则经 `cosmos.agent` 分诊 |
+| `cosmos.collectors.rss` | RSS2、Atom、JSON Feed 采集 | 拒绝 DOCTYPE 与 ENTITY；重定向逐跳校验，外部源不得跳到本机或内网；ETag 与 Last-Modified 条件请求；退避与限速；定时与手动都走 `cosmos.workflows`，无事可做的 tick 不落工作流运行 |
+| `cosmos.channels.qq` | LLBot（OneBot 11）收发 | 令牌、真实群号只进 `cosmos.secrets`；库、日志、LLM 上下文只有别名；出站走 `cosmos.network` 回环直连，LLBot 地址只收回环；推送文字以消息段发出，不经 CQ 解析；未配令牌时事件入口（`/onebot/event`）仅靠回环绑定保护 |
+| `cosmos.watchdog` | 规则、告警、SSE、QQ 与邮件通知 | 告警一律入库，通知走独立队列、受冷却限制且 SMTP 有总截止时间；SMTP 凭据进 `cosmos.secrets` 并绑定 host:port:security，改动即清除，`none` 只允许回环；正则规则在可强杀的子进程里匹配，超时即停用且可见；语义规则经 `cosmos.agent` 分诊并受次数预算限制 |
 | `cosmos.research-bot` | 研究机器人对话与工具 | 只能写 `memory/` 下的 `PROFILE.md`、`vocab.md`、`notes.md`；工具结果过 `qq.redact` |
 | `cosmos.digest` | 个性化信息流、深读、每日简报、词汇、QQ 话题 | 简报必须过 `cosmos.safe-html` 校验且证据引用真实条目，否则整份丢弃 |
 | `cosmos.onboarding` | 两阶段开箱引导 | 第一阶段不调模型，凭据只进加密存储；第二阶段幂等，返回结构化步骤日志 |

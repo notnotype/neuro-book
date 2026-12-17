@@ -4,7 +4,8 @@
  */
 
 export interface FakeFeed {
-    body: string;
+    /** 字符串按 UTF-8 发出；要测 GBK 等其它编码时直接给字节。 */
+    body: string | Uint8Array;
     contentType: string;
     etag?: string;
     lastModified?: string;
@@ -12,6 +13,10 @@ export interface FakeFeed {
     requireAuth?: string;
     /** 固定回这个状态码（如 429、500）。 */
     failWith?: {readonly status: number; readonly retryAfterSeconds?: number};
+    /** 回 302 并指向这个地址（可以是别的回环端口，用来测重定向守卫）。 */
+    redirectTo?: string;
+    /** 收到请求后等这个 Promise 完成才回应：让测试在“请求已发出、响应未回”的窗口里改动订阅源配置。 */
+    gate?: Promise<void>;
 }
 
 export interface RecordedRequest {
@@ -26,18 +31,21 @@ export interface FakeFeedServer {
     stop(): void;
 }
 
-export function startFakeFeedServer(): FakeFeedServer {
+/** `hostname` 缺省 127.0.0.1；绑 127.0.0.2 等其它回环地址可以在本机上造出“另一台主机”。 */
+export function startFakeFeedServer(hostname = "127.0.0.1"): FakeFeedServer {
     const feeds = new Map<string, FakeFeed>();
     const requests: RecordedRequest[] = [];
     const server = Bun.serve({
         port: 0,
-        hostname: "127.0.0.1",
-        fetch(request) {
+        hostname,
+        async fetch(request) {
             const path = new URL(request.url).pathname;
             const headers = Object.fromEntries(request.headers.entries());
             requests.push({path, headers});
             const feed = feeds.get(path);
             if (feed === undefined) return new Response("not found", {status: 404});
+            if (feed.gate !== undefined) await feed.gate;
+            if (feed.redirectTo !== undefined) return new Response(null, {status: 302, headers: {location: feed.redirectTo}});
             if (feed.requireAuth !== undefined && headers["authorization"] !== feed.requireAuth) {
                 return new Response("unauthorized", {status: 401});
             }
@@ -60,7 +68,7 @@ export function startFakeFeedServer(): FakeFeedServer {
         },
     });
     return {
-        url: `http://127.0.0.1:${String(server.port)}`,
+        url: `http://${hostname}:${String(server.port)}`,
         requests,
         set: (path, feed) => {
             feeds.set(path, feed);

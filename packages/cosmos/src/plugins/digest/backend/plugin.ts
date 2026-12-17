@@ -154,6 +154,7 @@ export const digestBackendPlugin: PluginDefinition = {
                 async () => {
                     const topics = settings.get<boolean>(DIGEST_SETTING_KEYS.autoTopics, true) ? service.aggregateTopics().length : 0;
                     let brief: string | null = null;
+                    // 今天已有简报时 generateDailyBrief 直接返回它，这里只是不重复登记运行。
                     if (settings.get<boolean>(DIGEST_SETTING_KEYS.autoBrief, false)) {
                         const result = await service.generateDailyBrief();
                         brief = result.ok ? "ready" : result.code;
@@ -165,6 +166,11 @@ export const digestBackendPlugin: PluginDefinition = {
                 clock,
                 Math.max(1, settings.get<number>(DIGEST_SETTING_KEYS.tickSeconds, 600)) * 1000,
                 async () => {
+                    // 空转的 tick 不登记工作流运行：没有新的 QQ 消息、也不需要生成简报时，每 10 分钟一条持久记录毫无意义。
+                    const pending = service.pendingWork();
+                    const wantsTopics = settings.get<boolean>(DIGEST_SETTING_KEYS.autoTopics, true) && pending.topics;
+                    const wantsBrief = settings.get<boolean>(DIGEST_SETTING_KEYS.autoBrief, false) && pending.brief;
+                    if (!wantsTopics && !wantsBrief) return;
                     await dailyJob.run({tick: clock.now()});
                 },
                 (error) => report("cosmos.digest.tick-failed", "Digest tick failed.", {error: error instanceof Error ? error.message : String(error)}),

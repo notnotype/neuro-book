@@ -1,5 +1,5 @@
 /**
- * 条目检索：FTS5（`unicode61`）把一整串连续汉字当成一个词，“良率”搜不到“液冷快接头良率爬坡”，
+ * 条目检索（只检索未删除来源的条目；删除来源只给来源立墓碑，条目还在库里）：FTS5（`unicode61`）把一整串连续汉字当成一个词，“良率”搜不到“液冷快接头良率爬坡”，
  * 所以在全文检索之外补一路按词的子串匹配，两路合并去重，全文命中排前。
  * 研究机器人的检索工具与个性化信息流共用这一份。
  */
@@ -37,7 +37,7 @@ export function searchItems(storage: CosmosStorageService, query: string, limit:
     if (terms.length === 0) return [];
     const byId = storage.db.query<Row, [string]>(
         `SELECT i.id, i.title, i.summary, s.name AS source_name, i.source_kind, i.published_at
-         FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ?`,
+         FROM items i JOIN sources s ON s.id = i.source_id WHERE i.id = ? AND s.deleted_at IS NULL`,
     );
     const ordered: ItemSearchHit[] = [];
     const seen = new Set<string>();
@@ -58,7 +58,7 @@ export function searchItems(storage: CosmosStorageService, query: string, limit:
         const rows = storage.db.query<Row, string[]>(
             `SELECT i.id, i.title, i.summary, s.name AS source_name, i.source_kind, i.published_at, (${score}) AS matched
              FROM items i JOIN sources s ON s.id = i.source_id
-             WHERE matched > 0
+             WHERE matched > 0 AND s.deleted_at IS NULL
              ORDER BY matched DESC, COALESCE(i.published_at, i.captured_at) DESC LIMIT ${String(limit * 2)}`,
         ).all(...params);
         for (const row of rows) {

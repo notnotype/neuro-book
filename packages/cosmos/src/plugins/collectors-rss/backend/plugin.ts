@@ -161,6 +161,8 @@ export const rssBackendPlugin: PluginDefinition = {
                 clock,
                 tickSeconds * 1000,
                 async () => {
+                    // 空转的 tick 不登记工作流运行：否则每分钟一条持久记录，没有到期源时也照写。
+                    if (!service.hasDue()) return;
                     await collectDueJob.run({tick: clock.now()});
                 },
                 (error) => diagnostics.record({

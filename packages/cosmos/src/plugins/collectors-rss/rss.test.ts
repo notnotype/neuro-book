@@ -1,4 +1,4 @@
-import {afterEach, describe, expect, test} from "bun:test";
+import {afterEach, describe, expect, setDefaultTimeout, test} from "bun:test";
 
 import {ManualClock} from "cosmos/server/testing/manual-clock";
 import {rssXml, startFakeFeedServer} from "cosmos/server/testing/fake-feed-server";
@@ -8,10 +8,16 @@ import type {TestApp} from "cosmos/server/testing/test-app";
 import {waitUntil} from "cosmos/server/testing/wait";
 
 import {FeedParseError, parseFeed} from "./backend/feed-parser";
+import {decodeFeedBytes, fetchFeed, MAX_REDIRECTS, MAX_RETRY_AFTER_MS} from "./backend/fetch-feed";
+import {addressLiteralInternal} from "./backend/host-guard";
 import type {RssCollectResult, RssProbeResult, RssSourceView} from "./shared/contracts";
 
 const PLUGIN = "cosmos.collectors.rss";
 const START = Date.parse("2026-12-17T08:00:00.000Z");
+
+// 整机启动（约 25 个插件装配、迁移、密钥与模型服务初始化）是确定的 CPU 工作，高负载下会越过 bun 默认的 5 秒；
+// 放宽到 30 秒，并让 waitUntil 的 10 秒默认上限先于用例上限报出带说明的错误。
+setDefaultTimeout(30_000);
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => {
@@ -55,6 +61,108 @@ describe("feed parser", () => {
         }
         expect(() => parseFeed("<html><body>not a feed</body></html>")).toThrow(FeedParseError);
         expect(() => parseFeed("")).toThrow(FeedParseError);
+    });
+
+    test("DOCTYPE 检测按 XML 词法扫描：CDATA 与注释里的字面量不误杀，文档中段、注释之后与小写形式的真实声明仍拒绝", () => {
+        const harmless = `<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><!-- <!DOCTYPE x [<!ENTITY a "b">]> --><item><title>one</title><content:encoded><![CDATA[<!DOCTYPE html><html><body>整页</body></html>]]></content:encoded></item></channel></rss>`;
+        const parsed = parseFeed(harmless);
+        expect(parsed.items[0]).toMatchObject({title: "one", content: "<!DOCTYPE html><html><body>整页</body></html>"});
+
+        const codeOf = (body: string): string | null => {
+            try {
+                parseFeed(body);
+                return null;
+            } catch (error) {
+                return error instanceof FeedParseError ? error.code : "other";
+            }
+        };
+        expect(codeOf(`<!-- <![CDATA[ --><!DOCTYPE r [<!ENTITY x "y">]><rss version="2.0"><channel><title>&x;</title></channel></rss>`)).toBe("doctype_forbidden");
+        expect(codeOf(`<?xml version="1.0"?><!-- ]]> --><!doctype r [<!entity x "y">]><rss version="2.0"><channel><title>t</title></channel></rss>`)).toBe("doctype_forbidden");
+        expect(codeOf(`<rss version="2.0"><channel><title>t</title><item><!DOCTYPE r [<!ENTITY x "y">]><title>&x;</title></item></channel></rss>`)).toBe("doctype_forbidden");
+        expect(codeOf(`<rss version="2.0"><channel><title>t</title><![CDATA[ never closed`)).toBe("malformed");
+    });
+
+    test("数字字符引用解码成真实字符且不二次解码；Atom xhtml 正文保留混排标签", () => {
+        const rss = parseFeed(`<?xml version="1.0"?><rss version="2.0"><channel><title>Don&#8217;t &amp; won&#x2019;t</title><item><title>&#x3C;b&#x3E; &amp;#8217; &amp;lt;</title></item></channel></rss>`);
+        expect(rss.title).toBe("Don’t & won’t");
+        // 非法码位（空字符、代理项、超出 Unicode 范围）换成替换字符，不产生控制字符。
+        expect(parseFeed(`<rss version="2.0"><channel><title>a&#0;b&#xD800;c&#1114112;d&#128512;</title></channel></rss>`).title).toBe("a\uFFFDb\uFFFDc\uFFFDd😀");
+        // 被转义过一次的引用只解一层：标题里是字面的“&#8217;”与“&lt;”，不会被再解成字符。
+        expect(rss.items[0]!.title).toBe("<b> &#8217; &lt;");
+
+        const atom = parseFeed(`<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>A</title>
+            <entry><id>1</id><title>x</title><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Body <b>text</b> &amp; more</p></div></content></entry>
+            <entry><id>2</id><title>y</title><content type="html">&lt;p&gt;hi&lt;/p&gt;</content></entry></feed>`);
+        expect(atom.items[0]!.content).toBe('<div xmlns="http://www.w3.org/1999/xhtml"><p>Body <b>text</b> &amp; more</p></div>');
+        expect(atom.items[1]!.content).toBe("<p>hi</p>");
+    });
+});
+
+describe("订阅源抓取", () => {
+    // 直接用全局 fetch 测抓取函数：显式 `proxy: false`，保证回环假服务不被环境里的代理变量劫持（与产品出站层对回环的处理一致）。
+    const direct = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => fetch(input, {...init, proxy: false} as RequestInit)) as typeof fetch;
+    const base = {fetch: direct, authHeader: null, etag: null, lastModified: null, timeoutMs: 5_000};
+
+    test("重定向逐跳校验：起始地址在外部时不许跳到本机或内网，协议只许 http(s)，最多 5 跳；起始即本机时同类跳转放行；跨来源不带鉴权头", async () => {
+        const external = startFakeFeedServer("127.0.0.1");
+        const mid = startFakeFeedServer("127.0.0.3");
+        const internal = startFakeFeedServer("127.0.0.2");
+        cleanups.push(() => external.stop(), () => mid.stop(), () => internal.stop());
+        const ok = {body: rssXml([{guid: "r1", title: "arrived", description: "d"}]), contentType: "application/rss+xml"};
+        internal.set("/send", ok);
+        mid.set("/ok.xml", ok);
+        // 注入分类器：把 127.0.0.2 当作“内网”，127.0.0.1 与 127.0.0.3 当作外部站点。
+        const isInternalHost = (host: string): boolean => host === "127.0.0.2";
+
+        external.set("/to-internal", {body: "", contentType: "text/plain", redirectTo: `${internal.url}/send`});
+        expect(await fetchFeed({...base, url: `${external.url}/to-internal`, isInternalHost})).toMatchObject({kind: "network_error", reason: "redirect_blocked"});
+        expect(internal.requests).toEqual([]);
+
+        // 先跳到另一个外部站点、再从那里跳进内网：每一跳都要重新校验。
+        mid.set("/onward", {body: "", contentType: "text/plain", redirectTo: `${internal.url}/send`});
+        external.set("/two-hops", {body: "", contentType: "text/plain", redirectTo: `${mid.url}/onward`});
+        expect(await fetchFeed({...base, url: `${external.url}/two-hops`, isInternalHost})).toMatchObject({kind: "network_error", reason: "redirect_blocked"});
+        expect(internal.requests).toEqual([]);
+
+        // 非 http(s) 协议的跳转目标
+        external.set("/to-ftp", {body: "", contentType: "text/plain", redirectTo: "ftp://example.test/feed"});
+        expect(await fetchFeed({...base, url: `${external.url}/to-ftp`, isInternalHost})).toMatchObject({kind: "network_error", reason: "redirect_blocked"});
+
+        // 外部到外部的跳转正常跟随，鉴权头不带到别的来源。
+        external.set("/to-mid", {body: "", contentType: "text/plain", redirectTo: `${mid.url}/ok.xml`});
+        const followed = await fetchFeed({...base, url: `${external.url}/to-mid`, authHeader: "Bearer secret-token", isInternalHost});
+        expect(followed.kind).toBe("ok");
+        expect(mid.requests.at(-1)!.headers["authorization"]).toBeUndefined();
+
+        // 重定向环：初始请求加 5 跳后放弃。
+        external.set("/loop", {body: "", contentType: "text/plain", redirectTo: `${external.url}/loop`});
+        const before = external.requests.length;
+        expect(await fetchFeed({...base, url: `${external.url}/loop`, isInternalHost})).toMatchObject({kind: "network_error", reason: "too_many_redirects"});
+        expect(external.requests.length - before).toBe(MAX_REDIRECTS + 1);
+
+        // 缺省分类器：起始地址就是本机（用户配置的本机订阅源），跳到另一个本机地址是用户自己的网络，放行。
+        const local = await fetchFeed({...base, url: `${external.url}/to-internal`});
+        expect(local.kind).toBe("ok");
+        expect(internal.requests).toHaveLength(1);
+    });
+
+    test("缺省主机分类认得回环、私网、链路本地与 IPv4 映射的 IPv6 字面地址", () => {
+        for (const host of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "0.0.0.0", "100.64.0.1", "[::1]", "::", "fe80::1", "fd00::1", "::ffff:7f00:1", "::ffff:10.0.0.1"]) {
+            expect([host, addressLiteralInternal(host)]).toEqual([host, true]);
+        }
+        for (const host of ["8.8.8.8", "172.32.0.1", "192.169.0.1", "100.128.0.1", "2001:4860:4860::8888", "::ffff:808:808", "example.com"]) {
+            expect([host, addressLiteralInternal(host)]).toEqual([host, host === "example.com" ? null : false]);
+        }
+    });
+
+    test("按字节序标记、Content-Type charset、XML 声明依次决定编码，标签无效回落 UTF-8", () => {
+        const gbk = [0xd6, 0xd0, 0xce, 0xc4]; // “中文”的 GBK 字节
+        const ascii = (text: string): number[] => [...new TextEncoder().encode(text)];
+        expect(decodeFeedBytes(new Uint8Array([...ascii("<t>"), ...gbk, ...ascii("</t>")]), "application/rss+xml; charset=GBK")).toBe("<t>中文</t>");
+        expect(decodeFeedBytes(new Uint8Array([...ascii('<?xml version="1.0" encoding="gb18030"?><t>'), ...gbk, ...ascii("</t>")]), "application/xml")).toContain("<t>中文</t>");
+        expect(decodeFeedBytes(new Uint8Array([0xff, 0xfe, 0x2d, 0x4e, 0x87, 0x65]), "text/xml; charset=GBK")).toBe("中文");
+        expect(decodeFeedBytes(new Uint8Array(ascii("<t>中文</t>")), "text/xml; charset=bogus-9")).toBe("<t>中文</t>");
+        expect(decodeFeedBytes(new Uint8Array(ascii("<t>中文</t>")), null)).toBe("<t>中文</t>");
     });
 });
 
@@ -151,24 +259,33 @@ describe("cosmos.collectors.rss", () => {
     });
 
     test("限流与服务端错误指数退避并遵守 Retry-After；退避期内定时采集跳过，窗口过后自动恢复；定时采集是 cosmos.workflows 里的一次运行", async () => {
-        const {app, feeds, clock} = await boot();
-        feeds.set("/flaky.xml", {body: "", contentType: "text/plain", failWith: {status: 429, retryAfterSeconds: 600}});
+        // tick 间隔 10 分钟：手动时钟触发回调时“现在”就是回调的到期时刻，一次推进只触发一个 tick，
+        // 退避窗口（15 分钟）要跨过两个 tick 才结束，才能在不挂起的前提下同时测到“窗口内空转”与“窗口后恢复”。
+        const feeds = startFakeFeedServer();
+        cleanups.push(() => feeds.stop());
+        const clock = new ManualClock(START);
+        const app = await startTestApp({clock, settings: {"rss.tickSeconds": 600}});
+        cleanups.push(() => app.stop());
+        feeds.set("/flaky.xml", {body: "", contentType: "text/plain", failWith: {status: 429, retryAfterSeconds: 900}});
         const created = await app.api<{source: RssSourceView}>(PLUGIN, "POST", "/sources", {name: "Flaky", url: `${feeds.url}/flaky.xml`, intervalMinutes: 1});
         const id = created.body.source.id;
 
-        // 第一次定时 tick：源还没跑过，立即到期；对方回 429 且要求 600 秒后再来。
-        clock.advance(60_000);
+        // 第一次定时 tick：源还没跑过，立即到期；对方回 429 且要求 900 秒后再来。
+        clock.advance(600_000);
         const failed = await waitUntil(() => {
             const view = app.sqlite().query<{value_json: string}, [string]>("SELECT value_json FROM connector_state WHERE namespace = 'rss' AND key = ?").get(id);
             return view === null ? null : (JSON.parse(view.value_json) as {failures: number; nextAttemptAt: number});
         }, {description: "failure state written"});
         expect(failed.failures).toBe(1);
-        expect(failed.nextAttemptAt - clock.now()).toBeGreaterThanOrEqual(599_000);
+        expect(failed.nextAttemptAt - clock.now()).toBeGreaterThanOrEqual(899_000);
         const requestsAfterFailure = feeds.requests.length;
 
-        // 退避窗口内的 tick 不再请求对方。
-        clock.advance(60_000);
-        await waitUntil(() => app.sqlite().query<{n: number}, []>("SELECT count(*) AS n FROM workflow_runs WHERE state_json LIKE '%cosmos.rss.collect-due%'").get()?.n === 2, {description: "second tick recorded as a workflow run"});
+        // 退避窗口内的 tick 无事可做：不请求对方，也不登记工作流运行。
+        const dueRuns = () => app.sqlite().query<{n: number}, []>("SELECT count(*) AS n FROM workflow_runs WHERE state_json LIKE '%cosmos.rss.collect-due%' AND json_extract(state_json, '$.status') = 'completed'").get()?.n;
+        // 第一次 tick 的运行完成后定时器才重新排期；等它完成再推进时钟，空转 tick 才会被触发。
+        await waitUntil(() => (dueRuns() === 1 ? true : null), {description: "first scheduled run completed"});
+        clock.advance(600_000);
+        // 这次请求让出事件循环，空转 tick 的回调与重新排期都已完成；下面恢复后的运行数正好是 2，证明空转 tick 没登记过。
         const sources = await app.api<{sources: RssSourceView[]}>(PLUGIN, "GET", "/sources");
         expect(sources.body.sources[0]).toMatchObject({consecutiveFailures: 1, lastError: "Feed server answered HTTP 429."});
         expect(feeds.requests.length).toBe(requestsAfterFailure);
@@ -180,11 +297,103 @@ describe("cosmos.collectors.rss", () => {
         const recovered = await app.api<{sources: RssSourceView[]}>(PLUGIN, "GET", "/sources");
         expect(recovered.body.sources[0]).toMatchObject({consecutiveFailures: 0, lastError: null, nextAttemptAt: null});
 
+        // 失败的那次与恢复的那次各一条运行，退避窗口里的空转 tick 没有。
+        expect(dueRuns()).toBe(2);
+
         // 定时采集是持久工作流运行，不是游离的定时器回调。
         const keys = app.sqlite().query<{state_json: string}, []>("SELECT state_json FROM workflow_runs").all()
             .map((row) => (JSON.parse(row.state_json) as {definition: {key: string}}).definition.key)
             .filter((key) => key.startsWith("cosmos.rss."));
         expect([...new Set(keys)]).toEqual(["cosmos.rss.collect-due"]);
+    });
+
+    test("条目链接相对订阅源地址解析且只留 http(s)；数字字符引用进标题时已解码；GBK 编码的订阅源按声明解码", async () => {
+        const {app, feeds} = await boot();
+        feeds.set("/links.xml", {body: rssXml([
+            {guid: "l1", title: "Don&#8217;t panic", description: "d1", link: "javascript:alert(document.domain)"},
+            {guid: "l2", title: "relative", description: "d2", link: "/posts/2?x=1"},
+            {guid: "l3", title: "data uri", description: "d3", link: "data:text/html,<script>1</script>"},
+            {guid: "l4", title: "absolute", description: "d4", link: "https://example.test/abs"},
+        ]), contentType: "application/rss+xml"});
+        const head = new TextEncoder().encode('<?xml version="1.0" encoding="GBK"?><rss version="2.0"><channel><title>gbk</title><item><guid>g1</guid><title>');
+        const tail = new TextEncoder().encode("</title><description>body</description></item></channel></rss>");
+        feeds.set("/gbk.xml", {body: new Uint8Array([...head, 0xd6, 0xd0, 0xce, 0xc4, ...tail]), contentType: "application/rss+xml"});
+
+        for (const [name, path] of [["links", "/links.xml"], ["gbk", "/gbk.xml"]] as const) {
+            const created = await app.api<{source: RssSourceView}>(PLUGIN, "POST", "/sources", {name, url: `${feeds.url}${path}`});
+            const collected = await app.api<RssCollectResult>(PLUGIN, "POST", `/sources/${created.body.source.id}/collect`);
+            expect(collected.body.status).toBe("succeeded");
+        }
+        const rows = app.sqlite().query<{title: string; web_url: string | null}, []>("SELECT title, web_url FROM items").all();
+        const urlOf = (title: string) => rows.find((row) => row.title === title)?.web_url;
+        expect(urlOf("Don’t panic")).toBeNull();
+        expect(urlOf("relative")).toBe(`${feeds.url}/posts/2?x=1`);
+        expect(urlOf("data uri")).toBeNull();
+        expect(urlOf("absolute")).toBe("https://example.test/abs");
+        expect(rows.map((row) => row.title)).toContain("中文");
+    });
+
+    test("探活与采集经真实出站层跟随重定向（起始即回环时放行）；Retry-After 有上限，不能让定时采集停到几天后", async () => {
+        const {app, feeds, clock} = await boot();
+        feeds.set("/real.xml", {body: rssXml([{guid: "h1", title: "behind redirect", description: "d"}]), contentType: "application/rss+xml"});
+        feeds.set("/moved.xml", {body: "", contentType: "text/plain", redirectTo: `${feeds.url}/real.xml`});
+        expect((await app.api<RssProbeResult>(PLUGIN, "POST", "/probe", {url: `${feeds.url}/moved.xml`})).body).toMatchObject({ok: true, status: "ok", itemCount: 1});
+
+        feeds.set("/hostile.xml", {body: "", contentType: "text/plain", failWith: {status: 429, retryAfterSeconds: 31_536_000}});
+        const created = await app.api<{source: RssSourceView}>(PLUGIN, "POST", "/sources", {name: "Hostile", url: `${feeds.url}/hostile.xml`});
+        const id = created.body.source.id;
+        expect((await app.api<RssCollectResult>(PLUGIN, "POST", `/sources/${id}/collect`)).body).toMatchObject({status: "failed", reason: "http_429"});
+        const state = JSON.parse(app.sqlite().query<{value_json: string}, [string]>("SELECT value_json FROM connector_state WHERE namespace = 'rss' AND key = ?").get(id)!.value_json) as {nextAttemptAt: number};
+        expect(state.nextAttemptAt - clock.now()).toBe(MAX_RETRY_AFTER_MS);
+    });
+
+    test("抓取等网络期间源被改地址或删除：旧结果整份丢弃，旧地址的 ETag 不落到新地址，墓碑源不再入库也不更新运行时间", async () => {
+        const {app, feeds, clock} = await boot();
+        const open = (): {gate: Promise<void>; release: () => void} => {
+            let release!: () => void;
+            const gate = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            return {gate, release};
+        };
+        const sent = (path: string, count: number) => waitUntil(() => (feeds.requests.filter((request) => request.path === path).length >= count ? true : null), {description: `request to ${path} reached the feed server`});
+
+        const first = open();
+        feeds.set("/old.xml", {body: rssXml([{guid: "o1", title: "from old address", description: "d"}]), contentType: "application/rss+xml", etag: '"old-etag"', gate: first.gate});
+        feeds.set("/new.xml", {body: rssXml([{guid: "n1", title: "from new address", description: "d"}]), contentType: "application/rss+xml", etag: '"new-etag"'});
+        const created = await app.api<{source: RssSourceView}>(PLUGIN, "POST", "/sources", {name: "Moving", url: `${feeds.url}/old.xml`});
+        const id = created.body.source.id;
+
+        const pendingOld = app.api<RssCollectResult>(PLUGIN, "POST", `/sources/${id}/collect`);
+        await sent("/old.xml", 1);
+        expect((await app.api(PLUGIN, "PATCH", `/sources/${id}`, {url: `${feeds.url}/new.xml`})).status).toBe(200);
+        first.release();
+        expect((await pendingOld).body).toMatchObject({status: "skipped", reason: "source_changed"});
+
+        const db = app.sqlite();
+        expect(db.query<{n: number}, []>("SELECT count(*) AS n FROM items").get()?.n).toBe(0);
+        const stateOf = () => JSON.parse(db.query<{value_json: string}, [string]>("SELECT value_json FROM connector_state WHERE namespace = 'rss' AND key = ?").get(id)!.value_json) as {etag: string | null};
+        expect(stateOf().etag).toBeNull();
+        expect(db.query<{status: string; error_code: string}, []>("SELECT status, error_code FROM ingest_runs").all()).toEqual([{status: "failed", error_code: "source_changed"}]);
+
+        // 新地址正常采集，条件请求状态是新地址自己的。
+        clock.advance(3_000);
+        expect((await app.api<RssCollectResult>(PLUGIN, "POST", `/sources/${id}/collect`)).body).toMatchObject({status: "succeeded", created: 1});
+        expect(stateOf().etag).toBe('"new-etag"');
+
+        // 请求在途时删除：不入库、不改墓碑上的运行时间。
+        const second = open();
+        feeds.set("/new.xml", {body: rssXml([{guid: "n1", title: "from new address", description: "d"}, {guid: "n2", title: "added later", description: "d"}]), contentType: "application/rss+xml", etag: '"new-etag-2"', gate: second.gate});
+        clock.advance(3_000);
+        const lastRunBefore = db.query<{last_run_at: number}, [string]>("SELECT last_run_at FROM sources WHERE id = ?").get(id)!.last_run_at;
+        const pendingNew = app.api<RssCollectResult>(PLUGIN, "POST", `/sources/${id}/collect`);
+        await sent("/new.xml", 2);
+        expect((await app.api(PLUGIN, "DELETE", `/sources/${id}`)).status).toBe(200);
+        clock.advance(1_000);
+        second.release();
+        expect((await pendingNew).body).toMatchObject({status: "skipped", reason: "source_changed"});
+        expect(db.query<{n: number}, []>("SELECT count(*) AS n FROM items").get()?.n).toBe(1);
+        expect(db.query<{last_run_at: number}, [string]>("SELECT last_run_at FROM sources WHERE id = ?").get(id)?.last_run_at).toBe(lastRunBefore);
     });
 
     test("RSSHub 路由基于配置的 RSSHub 地址拼出请求；改源地址会清掉旧的条件请求状态；删除源是墓碑并移除鉴权凭据", async () => {

@@ -5,6 +5,8 @@
  * - 一个源同一时刻只跑一次抓取（`inFlight` 合并并发触发），避免重复入库与状态互相覆盖；
  * - 条件请求状态（ETag / Last-Modified / 失败计数 / 退避窗口）存 `connector_state`，探活不读不写它；
  * - 抓取失败只更新状态与 `ingest_runs`，不动已入库条目；
+ * - 请求等待网络期间源可能被改地址或删除：回来后重新读源行，修订号变了或已删除就整份丢弃本次结果，
+ *   旧地址的 ETag 与条目不能落到新地址或墓碑上；
  * - 外部 HTML 一律经 `cosmos.safe-html` 清洗成纯文本与结构化块再入库。
  */
 
@@ -33,6 +35,7 @@ import type {
 import {fetchFeed} from "./fetch-feed";
 import type {FetchFeedOutcome} from "./fetch-feed";
 import {FeedParseError, parseFeed} from "./feed-parser";
+import type {HostClassifier} from "./host-guard";
 import type {ParsedFeedItem} from "./feed-parser";
 
 export interface RssCollectorDeps {
@@ -45,6 +48,8 @@ export interface RssCollectorDeps {
     readonly report: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
     /** 同一源两次手动抓取的最短间隔（毫秒），防止界面连点打爆对方站点。 */
     readonly minManualIntervalMs?: number;
+    /** 重定向守卫用的主机分类；缺省按字面地址与 DNS 解析判断，测试里可注入以在本机上划出“外部”与“内网”。 */
+    readonly isInternalHost?: HostClassifier;
 }
 
 interface SourceRow {
@@ -56,6 +61,7 @@ interface SourceRow {
     schedule_interval_ms: number | null;
     last_run_at: number | null;
     last_error: string | null;
+    revision: number;
 }
 
 interface SourceConfig {
@@ -96,10 +102,10 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
     const inFlight = new Map<string, Promise<RssCollectResult>>();
 
     const selectSources = db.query<SourceRow, []>(
-        "SELECT id, name, enabled, config_json, secret_ref, schedule_interval_ms, last_run_at, last_error FROM sources WHERE kind = 'rss' AND deleted_at IS NULL ORDER BY created_at, rowid",
+        "SELECT id, name, enabled, config_json, secret_ref, schedule_interval_ms, last_run_at, last_error, revision FROM sources WHERE kind = 'rss' AND deleted_at IS NULL ORDER BY created_at, rowid",
     );
     const selectSource = db.query<SourceRow, [string]>(
-        "SELECT id, name, enabled, config_json, secret_ref, schedule_interval_ms, last_run_at, last_error FROM sources WHERE id = ? AND kind = 'rss' AND deleted_at IS NULL",
+        "SELECT id, name, enabled, config_json, secret_ref, schedule_interval_ms, last_run_at, last_error, revision FROM sources WHERE id = ? AND kind = 'rss' AND deleted_at IS NULL",
     );
     const selectState = db.query<{value_json: string}, [string]>(
         "SELECT value_json FROM connector_state WHERE namespace = 'rss' AND key = ?",
@@ -183,7 +189,19 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
             etag: state?.etag ?? null,
             lastModified: state?.lastModified ?? null,
             timeoutMs: requestTimeoutMs(),
+            ...(deps.isInternalHost === undefined ? {} : {isInternalHost: deps.isInternalHost}),
         });
+
+    /** 条目链接按订阅源地址解析成绝对地址，只留 http(s)；`javascript:`、`data:` 之类会被前端当成可点链接，一律不入库。 */
+    const resolveItemLink = (link: string | null, feedUrl: string): string | null => {
+        if (link === null) return null;
+        try {
+            const parsed = new URL(link, feedUrl);
+            return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : null;
+        } catch {
+            return null;
+        }
+    };
 
     const normalizeContent = (raw: string | null, baseUrl: string | null): {text: string; blocksJson: string | null} => {
         if (raw === null) return {text: "", blocksJson: null};
@@ -261,7 +279,7 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
         const now = clock.now();
 
         for (const item of parsedItems) {
-            const link = item.link;
+            const link = resolveItemLink(item.link, feedUrl);
             const contentRaw = item.content ?? item.summary;
             const normalized = normalizeContent(contentRaw, link ?? feedUrl);
             const summaryPlain = item.summary === null ? null : normalizeContent(item.summary, link ?? feedUrl).text;
@@ -366,6 +384,15 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
         const authHeader = source.secret_ref === null ? null : await secrets.read(source.secret_ref);
         const outcome = await doFetch(url, authHeader, state);
 
+        // 等网络期间源可能被改地址或删除（修订号随改动递增，删除后查不到行）：这份结果属于旧配置，整份丢弃。
+        // 此后到写库之间没有 await，不会再被插入。
+        const current = selectSource.get(sourceId);
+        if (current === null || current.revision !== source.revision) {
+            db.query("UPDATE ingest_runs SET status = 'failed', error_code = 'source_changed', error_message = ?, finished_at = ? WHERE id = ?")
+                .run("Source was changed or removed while fetching; the result was discarded.", clock.now(), runId);
+            return {...skipped("source_changed"), runId};
+        }
+
         switch (outcome.kind) {
             case "network_error":
                 return recordFailure(outcome.reason, `Network failure: ${outcome.reason}.`, null);
@@ -399,18 +426,23 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
         return task;
     };
 
-    const collectDue: CosmosRssService["collectDue"] = async () => {
+    const dueSourceIds = (): string[] => {
         const now = clock.now();
-        const results: RssCollectResult[] = [];
+        const ids: string[] = [];
         for (const row of selectSources.all()) {
             if (row.enabled !== 1) continue;
             const state = readState(row.id);
             const interval = row.schedule_interval_ms ?? DEFAULT_INTERVAL_MINUTES * 60_000;
             const due = (row.last_run_at ?? 0) + interval;
             const dueAt = Math.max(due, state.nextAttemptAt ?? 0);
-            if (dueAt > now) continue;
-            results.push(await collect(row.id, "schedule"));
+            if (dueAt <= now) ids.push(row.id);
         }
+        return ids;
+    };
+
+    const collectDue: CosmosRssService["collectDue"] = async () => {
+        const results: RssCollectResult[] = [];
+        for (const id of dueSourceIds()) results.push(await collect(id, "schedule"));
         return results;
     };
 
@@ -493,6 +525,7 @@ export function createRssCollector(deps: RssCollectorDeps): CosmosRssService {
         probe,
         collect,
         collectDue,
+        hasDue: () => dueSourceIds().length > 0,
     };
 }
 

@@ -93,5 +93,7 @@ describe("Cosmos server host assembly", () => {
             server.requestStop("cleanup");
             await server.stopped;
         }
-    });
+    // 整机启动（约 25 个插件装配、迁移、密钥与模型服务初始化）是确定的同步 CPU 工作，不是在等竞态；
+    // 机器负载升高时耗时按比例放大，会越过 bun 默认的 5 秒，所以显式放宽到 30 秒而不去掩盖任何等待。
+    }, 30_000);
 });

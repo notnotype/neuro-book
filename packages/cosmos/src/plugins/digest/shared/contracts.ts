@@ -152,6 +152,8 @@ export interface CosmosDigestService {
     addVocab(words: readonly {readonly term: string; readonly meaning: string; readonly example?: string}[]): Promise<{readonly added: number; readonly skipped: number}>;
     reviewVocab(term: string, result: ReviewResult): Promise<VocabReviewResult>;
     aggregateTopics(options?: {readonly windowHours?: number}): TopicView[];
+    /** 定时整理现在有没有事可做：有可聚合的 QQ 消息、今天还没有简报且有候选条目。两者都没有时 tick 不启动工作流。 */
+    pendingWork(): {readonly topics: boolean; readonly brief: boolean};
     listTopics(): TopicView[];
     topic(storyId: string): TopicView | null;
 }

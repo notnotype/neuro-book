@@ -54,6 +54,8 @@ const TOPIC_FRESH_MS = 72 * HOUR;
 const MAX_TOPICS_PER_GROUP = 5;
 const MIN_TOPIC_MESSAGES = 2;
 const VOCAB_WRITE_RETRIES = 4;
+/** 证据引文压缩空白后的最短长度：空白或单个标点几乎出现在任何正文里，不能当作“原话”证据。 */
+const MIN_EVIDENCE_QUOTE_CHARS = 8;
 
 export interface DigestDeps {
     readonly storage: CosmosStorageService;
@@ -135,7 +137,7 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         `SELECT i.id, i.source_id, i.title, i.summary, i.content_text, i.web_url, i.source_kind, i.published_at, i.captured_at,
                 i.signal_score, s.name AS source_name, i.author_handle, i.signal_flags_json
          FROM items i JOIN sources s ON s.id = i.source_id
-         WHERE i.source_kind = 'rss' AND COALESCE(i.published_at, i.captured_at) >= ?
+         WHERE i.source_kind = 'rss' AND s.deleted_at IS NULL AND COALESCE(i.published_at, i.captured_at) >= ?
          ORDER BY COALESCE(i.published_at, i.captured_at) DESC LIMIT ?`,
     );
     const itemById = db.query<ItemRow, [string]>(
@@ -368,6 +370,14 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         });
     };
 
+    const pendingWork: CosmosDigestService["pendingWork"] = () => {
+        const now = clock.now();
+        return {
+            topics: qqRowsSince.all(now - 24 * HOUR).some((row) => !row.signal_flags_json.includes("from_self")),
+            brief: briefRow(utcDay(now), now) === null && candidateRows.all(now - FEED_CANDIDATE_DAYS * 24 * HOUR, 1).length > 0,
+        };
+    };
+
     const vocabSummary = (entries: readonly VocabEntry[], today: string) => ({
         dueCount: entries.filter((entry) => entry.due !== null && isDue(entry, today)).length,
         newCount: entries.filter((entry) => entry.due === null && entry.level < MASTERED_LEVEL).length,
@@ -466,20 +476,26 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
             return {ok: false, code: unavailable ? "model_unavailable" : "generation_failed", message: unavailable ? "No usable model is configured." : `Model run failed (${completed.result.error.code ?? completed.result.error.kind}).`};
         }
         const raw = extractJsonObject(completed.result.text);
-        const checked = safeHtml.validateBrief(raw);
+        // 简报的输入含不可信的订阅源正文，提示注入能让模型输出脚本；每日简报不需要脚本，校验必须拒绝内联脚本与 on* 属性。
+        const checked = safeHtml.validateBrief(raw, {allowInlineScripts: false});
         if (!checked.ok) return {ok: false, code: "brief_invalid", message: `Brief rejected by safe-html validation (${checked.reasonCode}).`};
 
-        // 证据必须是真实条目里的原话：模型编造的 id 或引文整份丢弃。
-        for (const evidence of checked.data.evidence) {
-            const row = itemById.get(evidence.itemId);
-            const corpus = row === null ? null : squash(`${row.title} ${row.summary ?? ""} ${row.content_text}`);
-            if (row === null || corpus === null || !corpus.includes(squash(evidence.quote))) {
-                return {ok: false, code: "brief_invalid", message: `Brief rejected: evidence ${evidence.itemId} is not backed by a stored item.`};
+        // 证据必须是本次送给模型的候选条目里的原话：编造或范围外的 id、过短的引文都整份丢弃；
+        // 来源名以库里的为准，不采信模型给的值。
+        const offered = new Set(sources.map((row) => row.id));
+        const evidence: {itemId: string; quote: string; sourceName: string}[] = [];
+        for (const claimed of checked.data.evidence) {
+            const row = offered.has(claimed.itemId) ? itemById.get(claimed.itemId) : null;
+            const quote = squash(claimed.quote);
+            const corpus = row === null || row === undefined ? null : squash(`${row.title} ${row.summary ?? ""} ${row.content_text}`);
+            if (row === null || row === undefined || corpus === null || quote.length < MIN_EVIDENCE_QUOTE_CHARS || !corpus.includes(quote)) {
+                return {ok: false, code: "brief_invalid", message: `Brief rejected: evidence ${claimed.itemId} is not backed by a stored item.`};
             }
+            evidence.push({itemId: claimed.itemId, quote: claimed.quote, sourceName: row.source_name});
         }
 
         const id = newId("brief");
-        insertBrief.run(id, checked.data.headline, checked.data.summary, checked.data.html, checked.data.htmlSha256, JSON.stringify(checked.data.evidence), null, now);
+        insertBrief.run(id, checked.data.headline, checked.data.summary, checked.data.html, checked.data.htmlSha256, JSON.stringify(evidence), null, now);
         const stored = briefRow(utcDay(now), now);
         return stored === null ? {ok: false, code: "generation_failed", message: "Brief was not stored."} : {ok: true, brief: toBriefView(stored)};
     };
@@ -542,6 +558,7 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
             return {ok: true, card: {...toCard(entry), due: entry.due}, mastered: entry.level >= MASTERED_LEVEL};
         },
         aggregateTopics,
+        pendingWork,
         listTopics,
         topic(storyId) {
             const story = topicStoryById.get(storyId);
