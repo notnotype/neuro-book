@@ -87,14 +87,14 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
                     </template>
                 </button>
                 <slot name="editor" id="立绘" :anchor="anchors['立绘'] ?? null" />
-                <button v-if="props.portraitMark !== undefined && props.portrait !== null" type="button" class="look-card__mark look-card__mark--button nb-ui-focus-ring mt-1.5" data-origins="立绘" @click="emit('origins', '立绘', $event.currentTarget as HTMLElement)">{{ props.portraitMark }}</button>
+                <button v-if="props.portraitMark !== undefined && props.portrait !== null" type="button" class="look-card__mark look-card__mark--button look-card__mark--under nb-ui-focus-ring mt-1.5" :title="props.portraitMark" data-origins="立绘" @click="emit('origins', '立绘', $event.currentTarget as HTMLElement)">{{ props.portraitMark }}</button>
             </div>
 
             <div class="min-w-0 flex-1">
                 <section v-if="props.appearance !== null" class="look-card__block" data-passage="外貌">
                     <header>
                         <h3>{{ props.appearance.label }}</h3>
-                        <button v-if="props.appearance.mark !== undefined && props.appearance.text !== null" type="button" class="look-card__mark look-card__mark--button nb-ui-focus-ring" :data-origins="props.appearance.id" @click="emit('origins', props.appearance.id, $event.currentTarget as HTMLElement)">{{ props.appearance.mark }}</button>
+                        <button v-if="props.appearance.mark !== undefined && props.appearance.text !== null" type="button" class="look-card__mark look-card__mark--button nb-ui-focus-ring" :title="props.appearance.mark" :data-origins="props.appearance.id" @click="emit('origins', props.appearance.id, $event.currentTarget as HTMLElement)">{{ props.appearance.mark }}</button>
                     </header>
                     <div>
                         <button :ref="keep(props.appearance.id)" type="button" class="look-card__passage nb-ui-focus-ring" :class="{'look-card__passage--empty': props.appearance.text === null}" :disabled="blocked()" :title="props.editReason || undefined" :aria-label="valueLabel(props.appearance.label, props.appearance.text)" :data-edit="editKey(props.appearance.id)" @click="pick($event, props.appearance.id)">
@@ -109,7 +109,7 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
                         <button :ref="keep(props.wearing.id)" type="button" class="look-card__value nb-ui-focus-ring" :class="{'look-card__value--empty': props.wearing.text === null}" :disabled="blocked()" :title="props.editReason || props.wearing.text || undefined" :aria-label="valueLabel(props.wearing.label, props.wearing.text)" :data-edit="editKey(props.wearing.id)" @click="pick($event, props.wearing.id)">
                             <Transition name="nb-ui-switch" mode="out-in"><span :key="props.wearing.text ?? ''">{{ props.wearing.text ?? text("card.fill") }}</span></Transition>
                         </button>
-                        <button v-if="props.wearing.mark !== undefined && props.wearing.text !== null" type="button" class="look-card__mark look-card__mark--button nb-ui-focus-ring" :data-origins="props.wearing.id" @click="emit('origins', props.wearing.id, $event.currentTarget as HTMLElement)">{{ props.wearing.mark }}</button>
+                        <button v-if="props.wearing.mark !== undefined && props.wearing.text !== null" type="button" class="look-card__mark look-card__mark--button nb-ui-focus-ring" :title="props.wearing.mark" :data-origins="props.wearing.id" @click="emit('origins', props.wearing.id, $event.currentTarget as HTMLElement)">{{ props.wearing.mark }}</button>
                         <slot name="editor" :id="props.wearing.id" :anchor="anchors[props.wearing.id] ?? null" />
                     </div>
                 </section>
@@ -272,10 +272,21 @@ const valueLabel = (label: string, shown: string | null): string => text("card.v
 .look-card__value--empty {
     color: var(--text-muted);
 }
+/* 标记可以是“「一句话」改过”（一句话最多 16 字），窄处放不下：它比值、标题更愿意让出宽度（flex-shrink 大），放不下时单行截断，全文在悬停提示与按钮读屏名里。 */
 .look-card__mark {
-    flex-shrink: 0;
+    flex: 0 100 auto;
+    min-width: 3rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-xs);
     color: var(--text-muted);
+}
+/* 立绘下面的标记：宽度跟立绘（0 宽进内容宽度的计算、再撑满），不能把立绘这一栏撑宽。 */
+.look-card__mark--under {
+    width: 0;
+    min-width: 100%;
+    text-align: left;
 }
 .look-card__mark--button {
     padding: 0 0.25rem;

@@ -69,7 +69,7 @@ const percent = (ratio: number): string => `${String(Math.round(ratio * 10000) /
                     >
                         <span class="flex items-baseline justify-between gap-2">
                             <span class="shrink-0 text-[var(--text-secondary)]">{{ card.label }}</span>
-                            <span v-if="card.mark !== null" class="min-w-0 truncate text-[length:var(--text-xs)] text-[var(--text-muted)]">{{ card.mark }}</span>
+                            <span v-if="card.mark !== null" class="min-w-0 truncate text-[length:var(--text-xs)] text-[var(--text-muted)]" :title="card.mark">{{ card.mark }}</span>
                         </span>
                         <span v-if="card.items !== undefined" class="mt-1 block">
                             <span v-for="(item, index) in card.items" :key="index" class="block">{{ item }}</span>

@@ -114,7 +114,7 @@ function toggle(group: PendingGroup): void {
                                         @focusin="emit('select', group, row.key)"
                                     >
                                         <span class="pending-view__row-text" :title="row.text" data-pending-row-text>{{ row.text }}</span>
-                                        <span v-if="row.place !== ''" class="pending-view__row-place" data-pending-row-place>{{ row.place }}</span>
+                                        <span v-if="row.place !== ''" class="pending-view__row-place" :title="row.place" data-pending-row-place>{{ row.place }}</span>
                                     </li>
                                 </ul>
                                 <div v-if="props.groups[group].more" class="pending-view__more">
@@ -278,8 +278,13 @@ function toggle(group: PendingGroup): void {
     text-overflow: ellipsis;
 }
 
+/* 位置可以是“「一句话」”（最多 16 字）：比行文字更愿意让出宽度（flex-shrink 大），放不下时截断，全文在悬停提示里；不然它撑出横向滚动。 */
 .pending-view__row-place {
-    flex-shrink: 0;
+    flex: 0 100 auto;
+    min-width: 3rem;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     color: var(--text-muted);
     font-size: var(--text-xs);
 }
