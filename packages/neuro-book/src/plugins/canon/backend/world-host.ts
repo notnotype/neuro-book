@@ -278,6 +278,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
         const status = opened.status();
         // 打开的耗时与规模（Spec project 输出 14 的“打开到可以读”；measure-project.ts 等这一条再量常驻内存）。
         record("info", "canon.world.opened", "世界已打开", undefined, {durationMs: Math.round(performance.now() - began), version: status.version, entries: opened.world.data.entries.size});
+        if (status.state === "needs-conversion") record("warn", "canon.open.needs-conversion", `世界日志是旧格式，不打开：${status.reason ?? ""}`);
         if (status.state === "read-only") record("error", "canon.open.read-only", `世界只读：${status.reason ?? ""}`, undefined, {diagnostics: status.diagnostics});
         watchDir(logDir, () => absorb());
         watchDir(root, (name) => {

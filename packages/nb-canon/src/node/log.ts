@@ -1,10 +1,12 @@
 /**
  * 分段的世界日志（docs/specs/canon/project.md 输出 2、3、4、7、8、17、20、21、22）。
  *
- * - 一行一次修订，`"format": 2`（格式 1 的行按不认识的格式处理，只读、不迁移），以换行结尾；段文件名是这一段第一行的版本号（左补零到至少 6 位）；当前一段已有
+ * - 一行一次修订，`"format": 3`，以换行结尾；段文件名是这一段第一行的版本号（左补零到至少 6 位）；当前一段已有
  *   256 KiB 或更多时新开一段，一行最大 4 MiB。
  * - 打开：整个过程持锁（别的进程不会在读到一半时追加或开新段）。只有最后一段末尾没有换行结尾的那一截算“写了一半”，
- *   另存、截掉；任何以换行结尾却解析不了、版本不连续、格式不认识的行都让世界只读，不改写文件。
+ *   另存、截掉；任何以换行结尾却解析不了、版本不连续、格式不认识（比 3 大或不是整数）的行都让世界只读，不改写文件。
+ *   遇到格式 1 或 2 的行是另一回事（输出 36）：不重放、不碰任何文件（连写了一半的尾巴也不截），返回“需要转换”与第一处的段与行，
+ *   锁读完即放。
  * - 追加：持锁，核对尾部（最后一段的文件名与长度）还是本实例上次读写后的样子，不是就交给调用方先读进新增的行；
  *   写入失败能截回就报确定失败，截不回就报结局不确定。
  *
@@ -40,11 +42,20 @@ export type LogDiagnostic =
     | {readonly code: "foreign-file"; readonly name: string}
     | {readonly code: "bad-line"; readonly segment: string; readonly line: number; readonly message: string};
 
+/** 日志里第一处旧格式（1 或 2）的行（project.md 输出 36）；`line` 从 1 数起。用 type 而不是 interface：作为失败对象要能赋给带索引签名的 `CanonFailure`。 */
+export type OutdatedLog = {
+    readonly format: 1 | 2;
+    readonly segment: string;
+    readonly line: number;
+};
+
 export interface Opened {
     readonly revisions: Revision[];
     readonly tail: Tail;
     /** 有坏行、版本不连续或格式不认识时只读（输出 4）。 */
     readonly readOnly: {readonly segment: string; readonly line: number; readonly message: string} | null;
+    /** 有格式 1 或 2 的行时不重放：`revisions` 为空，调用方进入“需要转换”状态。 */
+    readonly outdated: OutdatedLog | null;
     readonly diagnostics: LogDiagnostic[];
 }
 
@@ -96,37 +107,48 @@ async function openLocked(files: LogFiles, dir: string, options: {readonly sideD
         const bytes = await files.read(path);
         const last = segmentIndex === names.length - 1;
         let end = bytes.length;
+        // 写了一半的末尾：持锁时没有别的进程在写。先只算出截点，另存与截掉等整段的行都扫完、确认不是“需要转换”以后再做
+        // （旧格式的日志一个字节也不动，输出 36）。
+        let cut: number | null = null;
         if (last && end > 0 && bytes[end - 1] !== 0x0a) {
-            // 最后一段末尾没有换行结尾：写了一半（持锁时没有别的进程在写）。另存、截掉。
-            const cut = bytes.lastIndexOf(0x0a) + 1;
-            const savedAs = join(options.sideDir, `torn-${name}-${options.now().replace(/[:.]/gu, "-")}`);
-            await files.mkdirp(options.sideDir);
-            await files.create(savedAs, bytes.slice(cut));
-            await files.truncate(path, cut);
-            diagnostics.push({code: "torn-tail", segment: name, savedAs, bytes: end - cut});
+            cut = bytes.lastIndexOf(0x0a) + 1;
             end = cut;
         }
         const text = decoder.decode(bytes.subarray(0, end));
         const lines = text.split("\n");
         lines.pop();
         const first = Number(SEGMENT_NAME.exec(name)![1]);
+        const scanned: Revision[] = [];
+        let problem: {readonly line: number; readonly message: string} | null = null;
         for (const [lineIndex, line] of lines.entries()) {
-            const problem = lineProblem(line, revisions.at(-1)?.version ?? 0, lineIndex === 0 ? first : null);
-            if (typeof problem === "string") {
-                readOnly = {segment: name, line: lineIndex + 1, message: problem};
-                diagnostics.push({code: "bad-line", segment: name, line: lineIndex + 1, message: problem});
+            const parsed = lineProblem(line, (scanned.at(-1) ?? revisions.at(-1))?.version ?? 0, lineIndex === 0 ? first : null);
+            if (typeof parsed === "string") {
+                problem = {line: lineIndex + 1, message: parsed};
                 break;
             }
-            revisions.push(problem);
+            if ("outdated" in parsed) return {revisions: [], tail: {segment: null, length: 0, version: 0}, readOnly: null, outdated: {format: parsed.outdated, segment: name, line: lineIndex + 1}, diagnostics};
+            scanned.push(parsed);
         }
-        if (readOnly !== null) break;
+        if (cut !== null) {
+            const savedAs = join(options.sideDir, `torn-${name}-${options.now().replace(/[:.]/gu, "-")}`);
+            await files.mkdirp(options.sideDir);
+            await files.create(savedAs, bytes.slice(cut));
+            await files.truncate(path, cut);
+            diagnostics.push({code: "torn-tail", segment: name, savedAs, bytes: bytes.length - cut});
+        }
+        revisions.push(...scanned);
+        if (problem !== null) {
+            readOnly = {segment: name, line: problem.line, message: problem.message};
+            diagnostics.push({code: "bad-line", segment: name, line: problem.line, message: problem.message});
+            break;
+        }
         tail = {segment: name, length: end, version: revisions.at(-1)?.version ?? tail.version};
     }
-    return {revisions, tail, readOnly, diagnostics};
+    return {revisions, tail, readOnly, outdated: null, diagnostics};
 }
 
-/** 一行合格返回修订，否则返回说明。 */
-function lineProblem(line: string, previous: number, segmentFirst: number | null): Revision | string {
+/** 一行合格返回修订；格式是 1 或 2 返回 `{outdated}`（输出 36），否则返回说明。 */
+function lineProblem(line: string, previous: number, segmentFirst: number | null): Revision | {readonly outdated: 1 | 2} | string {
     let value: unknown;
     try {
         value = JSON.parse(line);
@@ -135,6 +157,7 @@ function lineProblem(line: string, previous: number, segmentFirst: number | null
     }
     if (value === null || typeof value !== "object") return "line is not an object";
     const {format, ...revision} = value as {format?: unknown};
+    if (format === 1 || format === 2) return {outdated: format};
     if (format !== LOG_FORMAT) return `unknown format ${JSON.stringify(format)}`;
     const problems = schemaProblems(RevisionSchema, revision);
     if (problems !== null) return `revision shape: ${problems.map((problem) => `${problem.path} ${problem.message}`).join("; ")}`;
@@ -217,6 +240,8 @@ export async function readNew(files: LogFiles, dir: string, tail: Tail, lock: Lo
             for (const line of lines) {
                 const parsed = lineProblem(line, current.version, null);
                 if (typeof parsed === "string") return {code: "external-change", message: parsed};
+                // 运行中别的进程追加了旧格式的行：不会是正常的写入者（它们写格式 3），按读不懂处理。
+                if ("outdated" in parsed) return {code: "external-change", message: `outdated format ${String(parsed.outdated)}`};
                 revisions.push(parsed);
                 current = {segment: name, length: current.length, version: parsed.version};
             }

@@ -132,6 +132,8 @@ export function failureText(failure: {readonly code: string} & Record<string, un
         case "world-read-only":
         case "write-unknown":
             return `${failure.code}：世界现在只读。告诉作者。`;
+        case "world-format-outdated":
+            return "world-format-outdated：这部作品的世界日志是旧格式，要先用转换命令转换才能打开。告诉作者。";
         case "cursor-stale":
             return `cursor-stale：一页页读的中途世界变了。${voice.reread}。`;
         // 读与写都会走到这里，不说“写入”。

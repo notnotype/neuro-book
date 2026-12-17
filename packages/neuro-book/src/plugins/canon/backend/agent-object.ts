@@ -177,7 +177,7 @@ const FailureDetails: Record<string, unknown> = {...Type.Object({
     item: Type.Optional(Type.Integer({description: "第几项，从 1 数"})),
     problems: Type.Optional(Type.Array(Type.Object({code: Type.String(), message: Type.String(), item: Type.Optional(Type.Integer({description: "问题出在第几项，从 1 数"})), path: Type.Optional(Type.String())}, {additionalProperties: false}), {maxItems: PROBLEMS_MAX})),
 }, {additionalProperties: false})};
-const READ_CODES = ["no-project", "unknown-project", "project-unavailable", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked"] as const;
+const READ_CODES = ["no-project", "unknown-project", "project-unavailable", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked", "world-format-outdated"] as const;
 const WRITE_CODES = [...READ_CODES, "unknown-field", "bad-edit", "bad-version", "no-version", "no-edits", "stale-read", "version-conflict", "validation-failed", "value-conflict", "accumulated-value", "incomplete-field", "element-from-change", "field-unavailable", "replace-not-found", "replace-not-unique", "duplicate-address", "created-in-batch", "result-mismatch", "busy", "exclusive-lost", "world-read-only", "write-unknown", "write-failed", "stopping", "not-revertable", "has-dependents", "not-deletable", "source-not-writable", "request-id-reused", "author-source-invalid", "author-source-required"] as const;
 const errorsFor = (codes: readonly string[]): Record<string, Record<string, unknown>> => Object.fromEntries(codes.map((code) => [code, FailureDetails]));
 

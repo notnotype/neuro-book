@@ -4,7 +4,7 @@
  * 另测登记的标签在世界打开期间到达时，打开后补交（docs/specs/canon/tags.md 输出 4）；没写默认版式的类型由宿主补上通用的（canon.components 的版式）。
  */
 
-import {mkdir, rm, writeFile} from "node:fs/promises";
+import {mkdir, readFile, rm, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {afterEach, beforeEach, describe, expect, it} from "bun:test";
@@ -17,6 +17,7 @@ import type {WorldService} from "@notnotype/nb-canon/node";
 
 import {BUILTIN_COMPONENTS} from "../shared/components";
 import {BINDER_DIR, BINDER_MANIFEST} from "../shared/binder-files";
+import {remoteWorld} from "./remote";
 import {createWorldHost, WORLD_LOCK} from "./world-host";
 import type {WorldHost} from "./world-host";
 
@@ -147,5 +148,25 @@ describe("世界宿主：模块的默认版式", () => {
         expect(sourceOf("stats")).toBe('<Fields module="stats" />');
         expect(sourceOf("notes")).toBe('<Fields module="notes" />');
         expect(sourceOf("panel")).toBe("<PanelBoard />");
+    });
+});
+
+describe("世界宿主：旧格式的日志（canon.project 输出 36）", () => {
+    it("status 读得到格式、段与行，其余读写经远程入口得到 world-format-outdated，日志一个字节不变", async () => {
+        const logDir = join(root, ".nbook", "world", "log");
+        await mkdir(logDir, {recursive: true});
+        const text = '{"format":2,"id":"r1","version":1}\n';
+        await writeFile(join(logDir, "000001.jsonl"), text);
+        host = createWorldHost(root, () => undefined);
+        host.setComponents(BUILTIN_COMPONENTS);
+        const remote = remoteWorld(host, {tokens: new Set(), views: new Set()});
+        const status = await remote.methods.status({});
+        expect(status).toMatchObject({ok: true, value: {state: "needs-conversion", outdated: {format: 2, segment: "000001.jsonl", line: 1}}});
+        const outdated = {ok: false, code: "canon", detail: {code: "world-format-outdated", format: 2, segment: "000001.jsonl", line: 1}};
+        expect(await remote.methods.entry({id: "e1", mode: "actual"})).toEqual(outdated);
+        expect(await remote.methods.chapters({})).toEqual(outdated);
+        expect(await remote.methods.tree({parent: null})).toEqual(outdated);
+        expect(await remote.methods.acquireExclusive({label: "记账"})).toEqual(outdated);
+        expect(await readFile(join(logDir, "000001.jsonl"), "utf8")).toBe(text);
     });
 });

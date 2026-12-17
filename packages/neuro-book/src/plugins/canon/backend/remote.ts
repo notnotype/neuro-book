@@ -13,7 +13,7 @@
 import {defaultPosition} from "@notnotype/nb-canon";
 import type {ReadPosition, RevertRequest} from "@notnotype/nb-canon";
 import type {ReadStamp} from "@notnotype/nb-canon/schema";
-import type {WorldService} from "@notnotype/nb-canon/node";
+import {WorldFormatOutdatedError, type WorldService} from "@notnotype/nb-canon/node";
 import type {RemoteConsumer, RemoteImplementation} from "@notnotype/nb-runtime/remote";
 
 import {CANON_BUDGET_BYTES, encodedBytes, RENDER_SOURCE_MAX} from "../shared/contracts";
@@ -88,11 +88,19 @@ const FOREIGN_VIEW = "";
 
 export function remoteWorld(host: WorldHost, holdings: CallerHoldings, consumer?: RemoteConsumer): Implementation {
     const {tokens, views} = holdings;
-    /** 等打开完成；打不开时把原因当失败。 */
+    /**
+     * 等打开完成；打不开时把原因当失败。世界在“需要转换”状态（日志是旧格式，canon.project 输出 36）时，除 `status` 以外的读取在内核里
+     * 抛 `WorldFormatOutdatedError`，这里原样当作失败码交给调用方；写入在内核里本来就以失败结果返回，走各方法自己的失败出口。
+     */
     const withWorld = async <R>(run: (service: WorldService) => R | Promise<R>): Promise<R | Failure> => {
         const service = await host.ready();
         if ("code" in service) return fail({code: service.code});
-        return run(service);
+        try {
+            return await run(service);
+        } catch (error) {
+            if (error instanceof WorldFormatOutdatedError) return fail(error.failure);
+            throw error;
+        }
     };
     const read = <T>(value: T | "chapter-not-found" | "line-not-found" | "cursor-stale" | "view-denied"): {readonly ok: true; readonly value: T} | Failure => (typeof value === "string" ? fail({code: value}) : within(value));
     /**

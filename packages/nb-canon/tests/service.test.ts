@@ -1,12 +1,12 @@
 import {createHash} from "node:crypto";
-import {appendFile, mkdir, readFile, stat, truncate, writeFile} from "node:fs/promises";
+import {appendFile, mkdir, readdir, readFile, stat, truncate, writeFile} from "node:fs/promises";
 import {join} from "node:path";
 
 import {afterEach, beforeEach, describe, expect, test} from "bun:test";
 import {createTestTmpRoot, removeMarkedTmpRoot, TMP_MARKER_FILE} from "@notnotype/neuro-book-test-support/tmp";
 
 import {buildRegistry, type Entry, type WriteRequest, type StoryChangeDraft} from "../src/index";
-import {nodeFiles, WorldService, LEASE_MS, type LogFiles, type ServiceEvent, type ServicePorts} from "../src/node/index";
+import {nodeFiles, WorldService, WorldFormatOutdatedError, OUTDATED_STATE_METHODS, LEASE_MS, type LogFiles, type ServiceEvent, type ServicePorts} from "../src/node/index";
 import {faultyFiles, memoryLock, type Faults} from "./fixtures/faulty-files";
 import {chapter as chapterOf, PANEL, PERSON, written as writtenDraft} from "./fixtures/world";
 
@@ -896,5 +896,120 @@ describe("canon.project 输出 28：活页夹 groups 原子切换、inputChanged
         if (read === "view-denied") throw new Error("view-denied");
         expect(read.items.map((item) => item.id)).toEqual(["ch1"]);
         expect(read.groups).toEqual([{kind: "group", title: "第一卷", children: [{kind: "chapter", id: "ch1"}]}]);
+    });
+});
+
+describe("canon.project 输出 36、场景 9：旧格式的日志要先转换", () => {
+    /** 目录树里每个文件的相对路径与字节（含 `.nbook` 下的缓存、旁存）：比对“没有改写、挪动、新建任何文件”。 */
+    async function tree(dir = root, prefix = ""): Promise<Record<string, string>> {
+        const found: Record<string, string> = {};
+        for (const name of (await readdir(dir)).sort()) {
+            const path = join(dir, name);
+            if ((await stat(path)).isDirectory()) Object.assign(found, {[`${prefix}${name}/`]: ""}, await tree(path, `${prefix}${name}/`));
+            else found[`${prefix}${name}`] = await readFile(path, "utf8");
+        }
+        return found;
+    }
+
+    /** 先用现在的服务写两次修订，再把第 2 行的格式改成旧格式。 */
+    async function legacyWorld(format: 1 | 2): Promise<void> {
+        const service = await open();
+        await service.publish(entryRequest("星瑕", 1));
+        await service.stop();
+        const text = await readFile(segment(), "utf8");
+        expect(text.trim().split("\n")).toHaveLength(2);
+        await writeFile(segment(), text.replace(/\n\{"format":3,/u, `\n{"format":${String(format)},`));
+    }
+
+    const openWith = async (order: readonly string[] = chapters) => {
+        const service = await WorldService.open(ports({now: 0}), {chapters: order, registry});
+        if ("code" in service) throw new Error(service.code);
+        services.push(service);
+        return service;
+    };
+
+    test.each([1, 2] as const)("格式 %i：status 照常读到格式、段与行；原文件与目录没有任何变化，锁已放", async (format) => {
+        await legacyWorld(format);
+        const before = await tree();
+        // 宿主给的章序与日志里记下的不同：照常的打开会发布章序调整，这里一次也不发。
+        const service = await openWith(["ch3", "ch2", "ch1"]);
+        expect(service.status()).toMatchObject({state: "needs-conversion", outdated: {format, segment: "000001.jsonl", line: 2}});
+        expect(service.status().reason).toContain("转换");
+        expect(await tree()).toEqual(before);
+        expect(lock.held()).toBe(false);
+    });
+
+    test("读与写都得到 world-format-outdated：entry、chapters、publish、editEntries、revert、独占与宿主通知", async () => {
+        await legacyWorld(2);
+        const before = await tree();
+        const service = await openWith(["ch3", "ch2", "ch1"]);
+        const outdated = {code: "world-format-outdated" as const, format: 2 as const, segment: "000001.jsonl", line: 2};
+        expect(() => service.entry("e1", latest, "actual")).toThrow(WorldFormatOutdatedError);
+        expect(() => service.chapters()).toThrow(WorldFormatOutdatedError);
+        const thrown = (() => {
+            try {
+                service.snapshot();
+            } catch (error) {
+                return error;
+            }
+            return null;
+        })();
+        expect(thrown).toBeInstanceOf(WorldFormatOutdatedError);
+        expect((thrown as WorldFormatOutdatedError).failure).toEqual(outdated);
+        expect(await service.publish(entryRequest("星瑾", 1))).toEqual({ok: false, failure: outdated});
+        expect(await service.editEntries({requestId: "x", by: {kind: "author"}, baseVersion: 1, edits: []} as never)).toEqual({ok: false, failure: outdated});
+        expect(await service.revert("r1", false, {requestId: "y", by: {kind: "author"}})).toEqual({ok: false, failure: outdated});
+        expect(service.outcome("req")).toEqual(outdated);
+        expect(service.acquireExclusive("记账")).toEqual(outdated);
+        // 宿主通知：不发章序调整、不读正文、不碰文件。
+        await service.setChapters(["ch2", "ch1", "ch3"]);
+        service.textChanged();
+        await service.externalChanged();
+        await service.setTime({calendar: undefined});
+        expect(service.status().state).toBe("needs-conversion");
+        expect(await tree()).toEqual(before);
+    });
+
+    test("每个公开方法都在 OUTDATED_STATE_METHODS 里归了类（新加的方法没归类，这里失败）", () => {
+        const listed = [...OUTDATED_STATE_METHODS.reads, ...OUTDATED_STATE_METHODS.writes.sync, ...OUTDATED_STATE_METHODS.writes.async, ...OUTDATED_STATE_METHODS.codes, ...OUTDATED_STATE_METHODS.passive] as string[];
+        const actual = Object.getOwnPropertyNames(WorldService.prototype).filter((name) => name !== "constructor");
+        expect([...new Set(listed)].sort()).toEqual(actual.sort());
+        expect(listed.length).toBe(new Set(listed).size);
+    });
+
+    test("表里的每个方法在这个状态里的表现与它的分类一致", async () => {
+        await legacyWorld(1);
+        const service = await openWith();
+        const call = (name: string) => (service as unknown as Record<string, (...args: unknown[]) => unknown>)[name]!();
+        for (const name of OUTDATED_STATE_METHODS.reads) expect(() => call(name)).toThrow(WorldFormatOutdatedError);
+        for (const name of OUTDATED_STATE_METHODS.writes.sync) expect(call(name)).toMatchObject({ok: false, failure: {code: "world-format-outdated"}});
+        for (const name of OUTDATED_STATE_METHODS.writes.async) expect(await call(name)).toMatchObject({ok: false, failure: {code: "world-format-outdated"}});
+        for (const name of OUTDATED_STATE_METHODS.codes) expect(call(name)).toMatchObject({code: "world-format-outdated"});
+    });
+
+    test("末尾有写了一半的行也不截不另存；换成格式 3 的日志（转换之后）照常打开", async () => {
+        await legacyWorld(2);
+        await appendFile(segment(), '{"format":2,"half');
+        const before = await tree();
+        const service = await openWith();
+        expect(service.status().state).toBe("needs-conversion");
+        expect(service.status().diagnostics.some((item) => item.code === "torn-tail")).toBe(false);
+        expect(await tree()).toEqual(before);
+        await service.stop();
+
+        // 转换完成的样子：全是格式 3、没有写了一半的行。
+        const converted = (await readFile(segment(), "utf8")).replaceAll('"format":2', '"format":3').replace('{"format":3,"half', "");
+        await writeFile(segment(), converted);
+        const reopened = await openWith();
+        expect(reopened.status()).toMatchObject({state: "writable", version: 2});
+        expect(reopened.status()).not.toHaveProperty("outdated");
+    });
+
+    test("比 3 大的格式照旧只读（读到前一行），不算需要转换", async () => {
+        await legacyWorld(2);
+        await writeFile(segment(), (await readFile(segment(), "utf8")).replace('"format":2', '"format":4'));
+        const service = await openWith();
+        expect(service.status()).toMatchObject({state: "read-only", version: 1});
+        expect(service.entry("e1", latest, "actual")).toBeDefined();
     });
 });

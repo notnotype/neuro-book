@@ -171,11 +171,14 @@ export const canonProjectPlugin: PluginDefinition = {
                         reportDataVersion: (dataVersion) => host.reportDataVersion(plugin, dataVersion),
                         snapshot: async () => {
                             const service = await host.ready();
-                            return "code" in service ? service : service.snapshot();
+                            if ("code" in service) return service;
+                            // 旧格式的世界（需要转换）：其他插件拿不到快照，失败码原样给。
+                            return service.outdated ?? service.snapshot();
                         },
                         openView: async (grant) => {
                             const service = await host.ready();
                             if ("code" in service) return service;
+                            if (service.outdated !== null) return service.outdated;
                             const opened = service.openView(grant);
                             if (typeof opened === "string") return {code: opened};
                             if ("token" in opened) holdings.views.add(opened.token);

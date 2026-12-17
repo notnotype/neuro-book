@@ -380,8 +380,10 @@ export interface CanonStatus {
     /** 正文快照与整份读取输入的摘要（model.md 输出 36）。 */
     readonly textDigest: string;
     readonly inputDigest: string;
-    readonly state: "writable" | "read-only" | "stopped";
+    readonly state: "writable" | "read-only" | "needs-conversion" | "stopped";
     readonly reason?: string;
+    /** `needs-conversion` 时日志里第一处旧格式（1 或 2）的格式、段与行（project.md 输出 36）；作者界面的显示在第 8 片。 */
+    readonly outdated?: {readonly format: 1 | 2; readonly segment: string; readonly line: number};
     readonly exclusive: {readonly label: string; readonly since: number} | null;
     readonly diagnostics: readonly unknown[];
     readonly recomputed: unknown;
@@ -596,7 +598,7 @@ export interface CanonProject {
     /** 插件的数据变了：之后的读取按新数据算。 */
     reportDataVersion(dataVersion: string): void;
     /** 当前这份世界的快照；世界打不开时是失败。 */
-    snapshot(): Promise<CanonSnapshot | {readonly code: "world-locked" | "stopping"}>;
+    snapshot(): Promise<CanonSnapshot | {readonly code: "world-locked" | "stopping" | "world-format-outdated"}>;
     openView(grant: ViewGrant): Promise<{readonly token: string} | {readonly code: string}>;
     closeView(token: string): Promise<void>;
     /** 在一张视图之上又挡掉了什么（换成占位）：记进内核的视图审计。 */

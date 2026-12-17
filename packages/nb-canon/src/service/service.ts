@@ -27,7 +27,7 @@ import {fieldOf} from "../engine/reference";
 import type {ChangedAt, EntryView, FieldState, Mode, NamespaceView, OriginStep, PendingItem, PositionFailure, ReductionInput, TouchedBy} from "../engine/types";
 import {DELETED_ENTRY_LABEL} from "../engine/views";
 import type {LogFiles} from "../node/files";
-import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type Tail} from "../node/log";
+import {appendRevision, openLog, readNew, type LogDiagnostic, type LogLock, type OutdatedLog, type Tail} from "../node/log";
 import {appendReduction, loadReductions} from "../node/cache";
 import {renderEntryForAgent, renderEntryForAuthor, layoutSourceOf, renderLayoutForAuthor, renderLayoutSourceForAuthor, renderSourceForAuthor, type RenderOptions} from "../render/entry";
 import {editInPlace, previewEdit, recordDelta, recordNote, type DeltaRecord, type EditPreview, type EditPreviewInput, type EditResult, type InPlaceEdit, type NoteRecord} from "../world/edits";
@@ -103,12 +103,50 @@ function recordTypes(registry: RecordRegistry | undefined): string {
 export type {ReadStamp} from "./reads";
 export type {ViewedReads} from "./views";
 
-export type ServiceState = "writable" | "read-only" | "stopped";
+/**
+ * `needs-conversion`：日志里有格式 1 或 2 的行，世界没有重放，也没有动任何文件（project.md 输出 36）。除 `status` 与下面
+ * `OUTDATED_STATE_METHODS` 里的几类以外，读写都得到 `world-format-outdated`。
+ */
+export type ServiceState = "writable" | "read-only" | "needs-conversion" | "stopped";
+
+/** 旧格式日志的失败对象：写入以失败结果返回，读取抛 `WorldFormatOutdatedError`（带同一个对象）。 */
+export type WorldFormatOutdated = {readonly code: "world-format-outdated"} & OutdatedLog;
+
+/** “需要转换”状态里的读取抛出它。读取的返回类型里没有失败的位置，所以走异常；宿主在入口处把它转成 `failure`。 */
+export class WorldFormatOutdatedError extends Error {
+    readonly failure: WorldFormatOutdated;
+    constructor(failure: WorldFormatOutdated) {
+        super(`world-format-outdated: format ${String(failure.format)} at ${failure.segment}:${String(failure.line)}`);
+        this.name = "WorldFormatOutdatedError";
+        this.failure = failure;
+    }
+}
+
+/**
+ * “需要转换”状态下各个方法怎么办（project.md 输出 36）：服务在这个状态里是一份空世界，所以每个公开方法都要有归属，
+ * 新加的方法没归类，`tests/service.test.ts` 的清单核对就会失败。
+ * - `reads`：抛 `WorldFormatOutdatedError`；
+ * - `writes`：同步的返回、异步的 resolve `{ok: false, failure}`；
+ * - `codes`：返回 `{code: "world-format-outdated", …}`（原本返回失败码对象的方法）；
+ * - `passive`：照常或什么也不做（`status` 带状态与详情；宿主通知章序、正文与登记变了时不发修订、不读文件；停止与订阅照常）。
+ */
+export const OUTDATED_STATE_METHODS = {
+    reads: ["lines", "textBlocks", "entry", "origins", "object", "records", "pending", "time", "snapshot", "openView", "viewAudit", "viewed", "chapters", "components", "tags", "revision", "tree", "lookup", "changes", "tellings", "presence", "decisions", "suggestions", "revisions", "render", "renderSource", "layout", "layoutSource", "layoutPreview", "findEntries", "entries", "referrers"],
+    writes: {sync: ["preview", "previewEntries", "previewEdit"], async: ["publish", "editInPlace", "recordDelta", "recordNote", "editEntries", "revert"]},
+    codes: ["outcome", "acquireExclusive"],
+    passive: ["world", "outdated", "status", "subscribe", "closeView", "denyView", "auditView", "registerDiagnostics", "reportDataVersion", "externalChanged", "textChanged", "setChapters", "setTime", "setRegistries", "renewExclusive", "releaseExclusive", "breakExclusive", "idle", "stop"],
+} as const satisfies {
+    readonly reads: readonly (keyof WorldService)[];
+    readonly writes: {readonly sync: readonly (keyof WorldService)[]; readonly async: readonly (keyof WorldService)[]};
+    readonly codes: readonly (keyof WorldService)[];
+    readonly passive: readonly (keyof WorldService)[];
+};
 
 export type ServiceFailure =
     | {readonly code: "busy"; readonly holder: string; readonly since: number}
     | {readonly code: "exclusive-lost"}
     | {readonly code: "world-read-only"; readonly reason: string}
+    | WorldFormatOutdated
     | {readonly code: "write-unknown"}
     | {readonly code: "world-locked"}
     | {readonly code: "write-failed"; readonly message: string}
@@ -267,6 +305,8 @@ export class WorldService {
     #tail: Tail;
     #state: ServiceState;
     #readOnlyReason: string | null;
+    /** 日志是旧格式、世界没有重放时的详情（`needs-conversion` 状态，project.md 输出 36）。 */
+    readonly #outdated: WorldFormatOutdated | null;
     #lease: Lease | null = null;
     readonly #work: {open: {readonly recomputed: number; readonly ms: number} | null; publish: {readonly recomputed: number; readonly ms: number} | null} = {open: null, publish: null};
     #queue: Promise<unknown> = Promise.resolve();
@@ -320,14 +360,36 @@ export class WorldService {
     #lastValidCalendar: Calendar | null = null;
     readonly #ports: ServicePorts;
 
-    private constructor(ports: ServicePorts, world: World, tail: Tail, readOnly: string | null, diagnostics: ServiceDiagnostic[], reductions: Map<string, string>) {
+    private constructor(ports: ServicePorts, world: World, tail: Tail, readOnly: string | null, diagnostics: ServiceDiagnostic[], reductions: Map<string, string>, outdated: OutdatedLog | null) {
         this.#ports = ports;
         this.#world = world;
         this.#tail = tail;
-        this.#state = readOnly === null ? "writable" : "read-only";
-        this.#readOnlyReason = readOnly;
+        this.#outdated = outdated === null ? null : {code: "world-format-outdated", ...outdated};
+        this.#state = outdated !== null ? "needs-conversion" : readOnly === null ? "writable" : "read-only";
+        this.#readOnlyReason = outdated === null ? readOnly : `日志格式 ${String(outdated.format)}（${outdated.segment} 第 ${String(outdated.line)} 行）：用转换命令转换后再打开`;
         this.diagnostics = diagnostics;
         this.#reductions = reductions;
+        if (this.#outdated !== null) this.#refuseOutdated(this.#outdated);
+    }
+
+    /**
+     * 进入“需要转换”状态：把 `OUTDATED_STATE_METHODS` 里要拒绝的方法在这个实例上换成拒绝的实现。放在实例上而不是每个方法开头
+     * 判断，是因为读取的热路径不该多一次判断，而且整个状态的行为集中在上面那张表里，一眼核对得完。
+     */
+    #refuseOutdated(failure: WorldFormatOutdated): void {
+        const methods = OUTDATED_STATE_METHODS;
+        const replace = (names: readonly string[], value: () => unknown) => {
+            for (const name of names) Object.defineProperty(this, name, {value, configurable: true});
+        };
+        replace(methods.reads, () => {
+            throw new WorldFormatOutdatedError(failure);
+        });
+        replace(methods.writes.sync, () => ({ok: false, failure}));
+        replace(methods.writes.async, () => Promise.resolve({ok: false, failure}));
+        replace(methods.codes, () => failure);
+        // 宿主通知章序、正文与外部日志变了：没有世界可调，不发章序调整、不读正文。
+        replace(["externalChanged", "setChapters"], () => Promise.resolve(null));
+        replace(["textChanged"], () => undefined);
     }
 
     /**
@@ -338,7 +400,8 @@ export class WorldService {
         const started = performance.now();
         const opened = await openLog(ports.files, ports.logDir, {lock: ports.lock, sideDir: ports.sideDir, now: ports.now});
         if ("code" in opened) return opened;
-        const cache = await loadReductions(ports.files, ports.cachePath);
+        // 旧格式的日志：世界是空的，不读归纳缓存、正文，不发章序调整，什么也不写（输出 36）。
+        const cache = opened.outdated === null ? await loadReductions(ports.files, ports.cachePath) : {entries: new Map<string, string>(), badLines: [] as number[]};
         let service!: WorldService;
         const reductions = cache.entries;
         // 清单坏了：用日志里最后一次章序调整记下的章序。
@@ -361,10 +424,12 @@ export class WorldService {
         const world = World.replay(opened.revisions, options);
         const readOnly = opened.readOnly === null ? null : `${opened.readOnly.segment}:${String(opened.readOnly.line)} ${opened.readOnly.message}`;
         const diagnostics: ServiceDiagnostic[] = [...opened.diagnostics, ...cache.badLines.map((line) => ({code: "reduction-cache-bad-line" as const, line}))];
-        service = new WorldService(ports, world, opened.tail, readOnly, diagnostics, reductions);
-        service.#syncTexts(chapters);
+        service = new WorldService(ports, world, opened.tail, readOnly, diagnostics, reductions, opened.outdated);
         service.#noteDiagnostics(initial.diagnostics);
-        await service.setChapters(initial.chapters, initial.chapterLines, initial.chapterTitles, initial.groups);
+        if (opened.outdated === null) {
+            service.#syncTexts(chapters);
+            await service.setChapters(initial.chapters, initial.chapterLines, initial.chapterTitles, initial.groups);
+        }
         service.#work.open = {recomputed: recomputedOn(service.#world), ms: performance.now() - started};
         return service;
     }
@@ -375,6 +440,11 @@ export class WorldService {
      */
     get world(): WorldSnapshot {
         return this.#world;
+    }
+
+    /** 日志是旧格式、世界没有打开时的失败对象（project.md 输出 36）；否则为 null。其他插件的入口用它认出这个状态。 */
+    get outdated(): WorldFormatOutdated | null {
+        return this.#outdated;
     }
 
     subscribe(listener: (event: ServiceEvent) => void): () => void {
@@ -394,6 +464,7 @@ export class WorldService {
             ...this.#stamp(),
             state: this.#state,
             ...(this.#readOnlyReason === null ? {} : {reason: this.#readOnlyReason}),
+            ...(this.#outdated === null ? {} : {outdated: {format: this.#outdated.format, segment: this.#outdated.segment, line: this.#outdated.line}}),
             exclusive: this.#lease === null ? null : {label: this.#lease.label, since: this.#lease.since},
             diagnostics: [...this.diagnostics, ...this.#timeDiagnostics, ...this.#binderLineDiagnostics(), ...this.#world.options.registry.diagnostics, ...(this.#world.options.marks ?? EMPTY_MARK_REGISTRY).diagnostics, ...(this.#world.options.records ?? EMPTY_RECORD_REGISTRY).diagnostics, ...(this.#world.options.diagnostics ?? EMPTY_DIAGNOSTIC_REGISTRY).diagnostics, ...(this.#world.options.tags ?? EMPTY_TAG_REGISTRY).diagnostics],
             /** 最近几次插件诊断的计算耗时，超过 200 毫秒的标 `slow`（project.md 输出 26）。 */
@@ -1326,7 +1397,7 @@ export class WorldService {
     }
 
     /** 按请求 id 查结局（输出 16）。 */
-    outcome(requestId: string): {readonly published: true; readonly revision: string; readonly version: number} | {readonly published: false} | {readonly code: "write-unknown"} {
+    outcome(requestId: string): {readonly published: true; readonly revision: string; readonly version: number} | {readonly published: false} | {readonly code: "write-unknown"} | WorldFormatOutdated {
         const revision = this.#world.requested(requestId);
         if (revision !== undefined) return {published: true, revision: revision.id, version: revision.version};
         // 只读时日志可能没读全（坏行、外部改动）：内存里没有这个请求不等于没发布。
@@ -1769,7 +1840,7 @@ export class WorldService {
 
     /* ---------- 独占写入（输出 10） ---------- */
 
-    acquireExclusive(label: string): {readonly token: string; readonly expires: number} | {readonly code: "busy"; readonly holder: string; readonly since: number} {
+    acquireExclusive(label: string): {readonly token: string; readonly expires: number} | {readonly code: "busy"; readonly holder: string; readonly since: number} | WorldFormatOutdated {
         this.#expireLease();
         if (this.#lease !== null) return {code: "busy", holder: this.#lease.label, since: this.#lease.since};
         const now = this.#ports.clock();
