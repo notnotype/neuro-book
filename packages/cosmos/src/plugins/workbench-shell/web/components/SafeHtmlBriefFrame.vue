@@ -101,7 +101,7 @@ onUnmounted(() => {
         referrerpolicy="no-referrer"
         :srcdoc="srcDoc"
         :style="{height: `${frameHeight}px`}"
-        class="block w-full rounded-[var(--radius-panel)] shadow-[0_0_0_1px_var(--cosmos-line)] transition-[height] duration-[var(--motion-fast)]"
+        class="block w-full rounded-[var(--radius-panel)] border-0 shadow-[0_0_0_1px_var(--cosmos-line)] transition-[height] duration-[var(--motion-fast)]"
         data-cosmos-sandbox-iframe
         @load="onFrameLoad"
     />

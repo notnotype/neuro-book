@@ -49,7 +49,7 @@ const CHANNEL_STATUS = {healthy: "watchdog.healthy", standby: "watchdog.standby"
 </script>
 
 <template>
-    <Popover align="end" :title="text.t('watchdog.title')" content-class="w-[344px]">
+    <Popover align="end" :title="text.t('watchdog.title')" content-class="cosmos-solid w-[344px]">
         <template #trigger>
             <button
                 type="button"
@@ -97,13 +97,11 @@ const CHANNEL_STATUS = {healthy: "watchdog.healthy", standby: "watchdog.standby"
                     <Button v-else size="xs" variant="subtle" data-cosmos-ticket-resolve @click="emit('resolve', [ticket.alert.id])">{{ text.t("watchdog.resolve") }}</Button>
                 </li>
             </ul>
-        </div>
 
-        <template #footer-leading>
-            <Button size="sm" variant="ghost" icon-class="i-lucide-refresh-cw" data-cosmos-watchdog-refresh @click="emit('refresh')">{{ text.t("watchdog.refresh") }}</Button>
-        </template>
-        <template #footer>
-            <Button size="sm" variant="primary" :disabled="openIds.length === 0" data-cosmos-resolve-all @click="emit('resolve', openIds)">{{ text.t("watchdog.resolveAll") }}</Button>
-        </template>
+            <div class="flex items-center justify-between gap-2">
+                <Button size="sm" variant="ghost" icon-class="i-lucide-refresh-cw" data-cosmos-watchdog-refresh @click="emit('refresh')">{{ text.t("watchdog.refresh") }}</Button>
+                <Button size="sm" variant="primary" :disabled="openIds.length === 0" data-cosmos-resolve-all @click="emit('resolve', openIds)">{{ text.t("watchdog.resolveAll") }}</Button>
+            </div>
+        </div>
     </Popover>
 </template>

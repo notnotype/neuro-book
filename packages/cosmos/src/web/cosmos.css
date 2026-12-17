@@ -211,3 +211,9 @@
         --nb-dialog-leave-duration: var(--motion-dialog-leave) !important;
     }
 }
+
+/* 浮层里是要读的文字：不透出底下的内容。压过 nb-ui 浮层的半透明面。 */
+.cosmos-solid.cosmos-solid {
+    background: var(--bg-panel);
+    backdrop-filter: none;
+}

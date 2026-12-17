@@ -169,7 +169,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
 
         <ReadingSheet :workbench="props.workbench" />
 
-        <SidePanel :open="props.workbench.panel.value === 'research'" :label="text.t('research.title')" width="400px" floating @update:open="closePanel">
+        <SidePanel :open="props.workbench.panel.value === 'research'" :label="text.t('research.title')" width="400px" floating content-class="cosmos-solid" @update:open="closePanel">
             <ResearchPanel
                 :session="props.workbench.research"
                 :memory="props.workbench.memory"
@@ -181,7 +181,7 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
             />
         </SidePanel>
 
-        <SidePanel :open="props.workbench.panel.value === 'channels'" :label="text.t('channels.title')" width="400px" floating @update:open="closePanel">
+        <SidePanel :open="props.workbench.panel.value === 'channels'" :label="text.t('channels.title')" width="400px" floating content-class="cosmos-solid" @update:open="closePanel">
             <ChannelsPanel
                 :snapshot="props.workbench.channels.value"
                 :probes="props.workbench.probes.value"
@@ -200,6 +200,6 @@ function canRate(card: Parameters<Workbench["mute"]>[0]): boolean {
             @finished="finishOnboarding"
         />
 
-        <NotificationStack :queue="props.workbench.notifications" position="bottom-center" />
+        <NotificationStack :queue="props.workbench.notifications" position="bottom-right" />
     </div>
 </template>
