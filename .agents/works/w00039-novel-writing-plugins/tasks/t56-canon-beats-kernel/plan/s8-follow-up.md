@@ -38,3 +38,4 @@ cd ../.. && bun run governance:check && bun run docs:check
 - 第 1 片：`ChangeFilter` 缺 Spec 输出 37 的筛选项（certainty、booked、ordered、told、discarded）；`impact.moved` 形状 `{change, from?, to}`、`impact.unplaced` 形状 `{change, reason}` 写进 Spec。
 - 第 3 片：`changes` 读取项的 `written`、`discarded: {decision, group}`（受限视图不带）、`causes[]`（每条前因带 ordinary、cross-line、unreachable）写进 Spec 与远程合同 3。
 - 第 4 片：讲述读取项的 `class`、`chapterMissing` 与 `TellingFilter.line`，`invalid-telling` 的原因 `reading-telling-forbidden`、`reading-telling-changed` 写进 Spec 与远程合同 3；差分测试生成器加读取位置的讲述；收尾时 `canon-scale.ts --first-told` 的打开再量一次（第 4 片 2115 毫秒，预算 2000）。
+- 第 6 片：`view.records.changes` 在增量视图与重建视图里迭代顺序不同；核对 `changes`、`tellings`、待处理等列表读取是否按确定的顺序给出（worldlines 输出 8 要求逐字相同），不是的补排序与用例。

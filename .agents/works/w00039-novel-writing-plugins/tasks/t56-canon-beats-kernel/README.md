@@ -17,9 +17,9 @@ updated: 2026-12-16
 
 2026-12-16 计划写好并经 Sonnet 快速审查（15 条，处理见 [evidences/plan-review-handling.md](evidences/plan-review-handling.md)）；先后键改用 `fractional-indexing` 加局部重键。
 
-各片交 Sonnet 编码子代理在 worktree 里做，主会话审 diff、复跑验证后提交记录（开发者 2026-12-16 同意）。第 1 片完成（分支到 `0bd0ded87`），见 [evidences/s1-handback.md](evidences/s1-handback.md)；第 2 片完成（到 `5a5e3fafc`），见 [evidences/s2-handback.md](evidences/s2-handback.md)；第 3 片完成（到 `c0ac2a9b4`），见 [evidences/s3-handback.md](evidences/s3-handback.md)；第 4 片完成（到 `7aee397b0`，跳过的用例清零），见 [evidences/s4-handback.md](evidences/s4-handback.md)；第 5 片完成（到 `5ccfe3124`），见 [evidences/s5-handback.md](evidences/s5-handback.md)；第 6 片派出。发布超 100 毫秒预算在 t56 前就有，t56 收口后另开 Task。
+各片交 Sonnet 编码子代理在 worktree 里做，主会话审 diff、复跑验证后提交记录（开发者 2026-12-16 同意）。第 1 片完成（分支到 `0bd0ded87`），见 [evidences/s1-handback.md](evidences/s1-handback.md)；第 2 片完成（到 `5a5e3fafc`），见 [evidences/s2-handback.md](evidences/s2-handback.md)；第 3 片完成（到 `c0ac2a9b4`），见 [evidences/s3-handback.md](evidences/s3-handback.md)；第 4 片完成（到 `7aee397b0`，跳过的用例清零），见 [evidences/s4-handback.md](evidences/s4-handback.md)；第 5 片完成（到 `5ccfe3124`），见 [evidences/s5-handback.md](evidences/s5-handback.md)；第 6 片完成（到 `e65ebce88`），见 [evidences/s6-handback.md](evidences/s6-handback.md)；第 7 片派出。发布超 100 毫秒预算在 t56 前就有，t56 收口后另开 Task。
 
 ## 下一步
 
-1. 第 6 片：世界线只继承切口之前（[s6](plan/s6-worldlines.md)）。
+1. 第 7 片：旧格式拒开与时间设置（[s7](plan/s7-format.md)）。
 2. t56 收口后另开发布性能的 Task。
