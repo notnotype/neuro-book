@@ -1,0 +1,112 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t09-r9-motion-and-anti-slop",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "Cosmos R9 专业动效与反 AI Slop 定案：Fluid Workbench vs Spatial Magazine",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "940379fa57c5af49dccb9954a9f6cfec0f87c7de9d882cb5aad215493ddd2d49",
+    "files": [
+        "img/r9a-home.webp",
+        "img/r9a-sheet.webp",
+        "img/r9a-sidebar.webp",
+        "img/r9a-skeleton.webp",
+        "img/r9b-empty-retry.webp",
+        "img/r9b-home.webp",
+        "img/r9b-sheet.webp",
+        "img/r9b-sidebar.webp",
+        "index.html",
+        "r9/r9a-fluid-workbench.html",
+        "r9/r9b-spatial-magazine.html"
+    ],
+    "questions": [
+        {
+            "id": "spatial-layout-direction",
+            "type": "single",
+            "label": "空间构图与设计语言定案：精密流体多列工作台（方案 A）vs 62/38 头版非对称数字期刊（方案 B），选定哪条主路线？",
+            "options": [
+                {
+                    "value": "scheme-a-fluid-workbench",
+                    "label": "方案 A：Fluid Workbench（精密流体多列工作台）"
+                },
+                {
+                    "value": "scheme-b-spatial-magazine",
+                    "label": "方案 B：Spatial Magazine（62/38 头版 + 非对称数字期刊）"
+                },
+                {
+                    "value": "base-a-adopt-b",
+                    "label": "以 A 为骨架吸收 B 局部（见备注）"
+                },
+                {
+                    "value": "base-b-adopt-a",
+                    "label": "以 B 为骨架吸收 A 局部（见备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "anti-slop-motion-states",
+            "type": "single",
+            "label": "反 AI Slop 清零 + 全场景状态机与动效流畅度验收：侧栏零左边框、大版面精读、骨架屏加载与空态/断连重连是否达标？",
+            "options": [
+                {
+                    "value": "approve-anti-slop-motion",
+                    "label": "反 AI Slop 与全场景状态动效手感达标，直接定稿"
+                },
+                {
+                    "value": "tweak-details",
+                    "label": "整体满意，仅微调局部细节（见备注）"
+                },
+                {
+                    "value": "redo-motion-polish",
+                    "label": "需继续重做（见备注）"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "approve-anti-slop-motion"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "phase2-signoff",
+            "type": "single",
+            "label": "正式签字交 Claude 启动 Phase 2 真实 Vue 3 页面复刻：是否立即按选定方案启动编码？",
+            "options": [
+                {
+                    "value": "signoff-phase2",
+                    "label": "正式签字定稿，立即按规则 A 交 master Claude 复刻为 Phase 2 真实 Vue 3 页面（对接 Phase 3 后端）"
+                },
+                {
+                    "value": "hold-and-fix",
+                    "label": "暂缓编码，先按备注补修一版"
+                }
+            ],
+            "required": true,
+            "recommend": [
+                "signoff-phase2"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T06:30:21.791Z"
+}

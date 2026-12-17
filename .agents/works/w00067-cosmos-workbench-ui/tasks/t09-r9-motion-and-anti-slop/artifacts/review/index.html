@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos R9 专业动效与反 AI Slop 定案 · Fluid Workbench vs Spatial Magazine</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+  background: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+}
+.card-surface {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-color);
+}
+.card-selected {
+  border-color: var(--accent-main) !important;
+  box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pick-active {
+  background: var(--accent-main) !important;
+  border-color: var(--accent-main) !important;
+  color: var(--text-inverse) !important;
+}
+.shot-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius-panel) - 4px);
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+  cursor: zoom-in;
+}
+.shot-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+.shot-frame:hover img.shot-active {
+  transform: scale(1.016);
+}
+.shot-stack {
+  position: relative;
+}
+.shot-stack img.shot-alt {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+}
+.shot-stack[data-active-variant="alt"] img.shot-primary {
+  opacity: 0;
+  pointer-events: none;
+}
+.shot-stack[data-active-variant="alt"] img.shot-alt {
+  opacity: 1;
+  pointer-events: auto;
+}
+.callout-badge {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  background: rgba(18, 21, 27, 0.84);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.callout-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+.dot-a { background: #3b5bdb; }
+.dot-b { background: #1e4d3b; }
+.dot-s { background: #b4532a; }
+.zoom-btn {
+  position: absolute;
+  z-index: 2;
+  right: 8px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(18, 21, 27, 0.78);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(4px);
+  opacity: 0.92;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+.zoom-btn:hover {
+  opacity: 1;
+  background: rgba(18, 21, 27, 0.96);
+}
+.swatch-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  flex-shrink: 0;
+}
+.variant-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-subtle);
+}
+.variant-btn {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition: background 0.16s ease, color 0.16s ease;
+}
+.variant-btn.is-active {
+  background: var(--bg-panel);
+  color: var(--text-main);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1440px] flex-col gap-6 px-5 py-5">
+  <!-- 顶部精炼总结：R9 三大核心升级 -->
+  <header class="flex flex-col gap-4 border-b border-[var(--border-color)] pb-5">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div class="flex flex-col gap-1.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="rounded-full bg-[var(--accent-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-text)]">
+            Cosmos · R9 反 AI Slop × 专业动效定案
+          </span>
+          <span class="rounded-full border border-[var(--border-color)] bg-[var(--bg-sidebar)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+            双路线本质空间差异 · 全状态机与 0.4× 慢放试玩 · 签字即落 Phase 2 Vue 3
+          </span>
+        </div>
+        <h1 class="text-xl font-bold tracking-tight">
+          R9 专业动效与反 AI Slop 定案：Fluid Workbench vs Spatial Magazine
+        </h1>
+        <p class="max-w-5xl text-xs leading-relaxed text-[var(--text-secondary)]">
+          直面 R8 评审指出的 3 项关键问题，本轮推出 2 套空间架构真正分道扬镳、按 NeuroBook UI 规范全量清零装饰边框并重度打磨全生命周期状态机与转场动效的旗舰原型。先在下方活原型舞台点右上角「状态预览」实测动效手感，再于下方 3 题对照同屏实拍图最终定案。
+        </p>
+      </div>
+      <div class="flex items-center gap-2 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+        <span data-nb-icon="sparkles" class="text-[var(--accent-main)]"></span>
+        <span id="theme-badge">纸墨 · 昼</span>
+      </div>
+    </div>
+
+    <!-- R9 三大核心升级摘要（0 表格，3 列语义卡片） -->
+    <div class="grid grid-cols-1 gap-3 lg:grid-cols-3" data-nbdev-skip>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">升级 1</span>
+          <span>通读 NeuroBook UI 规范 · 全 DOM 零 AI Slop</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          已完整对照 NeuroBook UI 开发规范重构全部组件表面与边界，经 Playwright 全 DOM 机检确认 <strong>0 处左/上装饰边框</strong> 等 AI slop 痕迹，改用对称发丝描边、滑动胶囊与三阶同源表面建立秩序。
+        </p>
+      </div>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">升级 2</span>
+          <span>真正拉开两套空间结构差异</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          不再同骨架换色：<strong>方案 A（Fluid Workbench）</strong>走石板白精密多列工具台、高频扫描与内联翻转卡；<strong>方案 B（Spatial Magazine）</strong>走温润沙白纸墨 62/38 头版双拼非对称数字期刊与长文策展节奏。
+        </p>
+      </div>
+      <div class="card-surface rounded-[var(--radius-panel)] px-3.5 py-3">
+        <div class="flex items-center gap-1.5 text-xs font-bold">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[10px] text-[var(--accent-text)]">试玩提示</span>
+          <span>右上角「状态预览」+ 0.4× 全局动效慢放</span>
+        </div>
+        <p class="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+          在下方互动试玩舞台（建议点全屏）点击右上角 <strong>「状态预览」</strong>，可一键触发骨架屏→错峰入场、空态、LLBot 断连重连、少看折叠 + Undo 撤销、FLIP 卡片展开，并开启 <strong>0.4× 全局动效慢放</strong> 逐帧检验过渡曲线！
+        </p>
+      </div>
+    </div>
+  </header>
+
+  <!-- 双路线互动试玩舞台 -->
+  <div class="card-surface overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="tab-r9a"
+          class="stage-tab pick-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r9a"
+          data-path="r9/r9a-fluid-workbench.html"
+          data-title="方案 A · Fluid Workbench（流体精密工作台）"
+          data-caption="方案 A「Fluid Workbench」：石板白三阶精密多列工具台 + 钴蓝克制点缀 + 零左边框滑动胶囊侧栏，点右上角「状态预览」可试玩骨架屏错峰加载、FLIP 卡片展开与 0.4× 慢放。"
+        >
+          <span class="swatch-dot" style="background:#3B5BDB;"></span>方案 A · Fluid Workbench（流体精密工作台）
+        </button>
+        <button
+          type="button"
+          id="tab-r9b"
+          class="stage-tab inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold text-[var(--text-main)] transition"
+          data-pane="pane-r9b"
+          data-path="r9/r9b-spatial-magazine.html"
+          data-title="方案 B · Spatial Magazine（当代非对称数字期刊）"
+          data-caption="方案 B「Spatial Magazine」：温润沙白纸墨 + 深墨绿松/暖陶土点缀 + 62/38 头版双拼非对称期刊布局，点右上角「状态预览」可试玩 LLBot 断连恢复、空态复位、少看折叠 Undo 与 0.4× 慢放。"
+        >
+          <span class="swatch-dot" style="background:#1E4D3B;"></span>方案 B · Spatial Magazine（当代非对称数字期刊）
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          id="btn-fullscreen-active"
+          class="inline-flex items-center gap-1.5 rounded-[var(--radius-control)] bg-[var(--accent-main)] px-3 py-1.5 text-xs font-semibold text-[var(--text-inverse)] transition hover:opacity-90"
+        >
+          <span data-nb-icon="expand"></span>全屏试玩当前方案
+        </button>
+        <a
+          id="link-open-active"
+          href="r9/r9a-fluid-workbench.html"
+          target="_blank"
+          class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]"
+        >
+          <span data-nb-icon="external-link"></span>新标签打开
+        </a>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-main)] px-4 py-2 text-xs">
+      <p id="stage-caption" class="text-[var(--text-secondary)]">
+        方案 A「Fluid Workbench」：石板白三阶精密多列工具台 + 钴蓝克制点缀 + 零左边框滑动胶囊侧栏，点右上角「状态预览」可试玩骨架屏错峰加载、FLIP 卡片展开与 0.4× 慢放。
+      </p>
+      <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+        <span>直达独立页：</span>
+        <a href="r9/r9a-fluid-workbench.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-2 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">方案 A · Fluid Workbench</a>
+        <a href="r9/r9b-spatial-magazine.html" target="_blank" class="rounded border border-[var(--border-color)] bg-[var(--bg-panel)] px-2 py-0.5 hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]">方案 B · Spatial Magazine</a>
+      </div>
+    </div>
+
+    <div
+      id="pane-r9a"
+      data-nbdev-embed="r9/r9a-fluid-workbench.html"
+      data-height="840"
+      data-title="方案 A · Fluid Workbench（流体精密工作台）"
+      class="bg-[var(--bg-panel)]"
+    ></div>
+    <div
+      id="pane-r9b"
+      class="hidden bg-[var(--bg-panel)]"
+      data-nbdev-embed="r9/r9b-spatial-magazine.html"
+      data-height="840"
+      data-title="方案 B · Spatial Magazine（当代非对称数字期刊）"
+    ></div>
+  </div>
+
+  <!-- 3 道聚焦定案题（严格图题同屏 + 点击灯箱放大） -->
+  <div class="flex flex-col gap-8 pt-1">
+    <!-- Q1：空间构图与设计语言定案 -->
+    <section
+      data-nbdev-question="spatial-layout-direction"
+      data-nbdev-type="single"
+      data-nbdev-required
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q1 · 必答</span>
+          <h2 class="text-base font-bold">空间构图与设计语言定案：精密流体多列工作台（方案 A）vs 62/38 头版非对称数字期刊（方案 B），选定哪条主路线？</h2>
+        </div>
+        <span id="status-spatial-layout-direction" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 2 列并排同屏实拍图：首页空间构图对比 -->
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2" data-nbdev-skip>
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r9a-home.webp"
+            data-zoom-title="方案 A · Fluid Workbench 首页实拍（石板白精密多列工具台）"
+          >
+            <img src="img/r9a-home.webp" alt="方案 A Fluid Workbench 首页实拍：精密流体多列工作台、零装饰边框、高频扫描卡片矩阵" class="shot-active">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span>方案 A · Fluid Workbench 首页</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r9a-home.webp"
+              data-zoom-title="方案 A · Fluid Workbench 首页实拍（石板白精密多列工具台）"
+            >放大</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span><strong class="text-[var(--text-main)]">精密流体多列工作台</strong>：石板白三阶表面 + 钴蓝微点缀，均等高频信息密度，支持内联 3D 翻卡与快速筛选。</span>
+            <button type="button" class="stage-jump shrink-0 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]" data-target-tab="tab-r9a">试玩 A</button>
+          </div>
+        </div>
+
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r9b-home.webp"
+            data-zoom-title="方案 B · Spatial Magazine 首页实拍（62/38 头版双拼非对称数字期刊）"
+          >
+            <img src="img/r9b-home.webp" alt="方案 B Spatial Magazine 首页实拍：温润沙白纸墨、62/38 头版双拼与非对称数字期刊构图" class="shot-active">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-b"></span>方案 B · Spatial Magazine 首页</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r9b-home.webp"
+              data-zoom-title="方案 B · Spatial Magazine 首页实拍（62/38 头版双拼非对称数字期刊）"
+            >放大</button>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
+            <span><strong class="text-[var(--text-main)]">62/38 非对称数字期刊</strong>：温润沙白纸墨 + 深墨绿松/暖陶土，头版特写领衔 + 编辑部策展呼吸感。</span>
+            <button type="button" class="stage-jump shrink-0 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] px-2 py-0.5 font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]" data-target-tab="tab-r9b">试玩 B</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Q1 4 个选项 -->
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="scheme-a-fluid-workbench"
+          data-nbdev-label="方案 A：Fluid Workbench（精密流体多列工作台）"
+          data-pick-q="spatial-layout-direction"
+          data-pick-v="scheme-a-fluid-workbench"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 A：Fluid Workbench（精密流体多列工作台）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              偏现代精密工具感：石板白三阶秩序、多列并览高效扫描、滑动胶囊导航与利落物理弹簧反馈。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="scheme-b-spatial-magazine"
+          data-nbdev-label="方案 B：Spatial Magazine（62/38 头版 + 非对称数字期刊）"
+          data-pick-q="spatial-layout-direction"
+          data-pick-v="scheme-b-spatial-magazine"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">方案 B：Spatial Magazine（62/38 头版 + 非对称数字期刊）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              偏当代数字期刊策展感：温润纸墨底色、62/38 主次头版节奏、衬线标题与沉浸长读气场。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="base-a-adopt-b"
+          data-nbdev-label="以 A 为骨架吸收 B 局部（见备注）"
+          data-pick-q="spatial-layout-direction"
+          data-pick-v="base-a-adopt-b"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">以 A 为骨架吸收 B 局部（见备注）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              保留方案 A 的精密多列工作台结构，同时吸纳方案 B 的纸墨色调、头版节奏或精读版面细节。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="base-b-adopt-a"
+          data-nbdev-label="以 B 为骨架吸收 A 局部（见备注）"
+          data-pick-q="spatial-layout-direction"
+          data-pick-v="base-b-adopt-a"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">以 B 为骨架吸收 A 局部（见备注）</h3>
+            <p class="mt-0.5 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              保留方案 B 的 62/38 非对称期刊架构，同时吸纳方案 A 的滑动胶囊导航、精密控件或翻转卡片。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-spatial-layout-direction"
+          type="text"
+          placeholder="可选：写下空间构图偏好、需要跨方案吸收的局部细节或昼/夜默认态要求（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q2：反 AI Slop 清零 + 全场景状态机与动效流畅度验收 -->
+    <section
+      data-nbdev-question="anti-slop-motion-states"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="approve-anti-slop-motion"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q2 · 必答</span>
+          <h2 class="text-base font-bold">反 AI Slop 清零 + 全场景状态机与动效流畅度验收：侧栏零左边框、大版面精读、骨架屏加载与空态/断连重连是否达标？</h2>
+        </div>
+        <span id="status-anti-slop-motion-states" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <!-- 2×2 同屏实拍网格（前两格内置 A/B 切换，确保 8 张 WebP 全部呈现与可灯箱放大） -->
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2" data-nbdev-skip>
+        <!-- 槽位 1：反 AI Slop 侧栏（默认 A 滑动胶囊，可切 B 停靠侧栏） -->
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <span class="text-xs font-bold text-[var(--text-main)]">① 反 AI Slop 侧栏 · 零左边框停靠与滑动胶囊</span>
+            <div class="variant-seg" data-switch-group="sidebar">
+              <button type="button" class="variant-btn is-active" data-switch-target="slot-sidebar" data-variant="primary">方案 A 滑动胶囊</button>
+              <button type="button" class="variant-btn" data-switch-target="slot-sidebar" data-variant="alt">方案 B 停靠侧栏</button>
+            </div>
+          </div>
+          <div
+            id="slot-sidebar"
+            class="shot-frame shot-stack"
+            data-active-variant="primary"
+            data-zoom-src="img/r9a-sidebar.webp"
+            data-zoom-title="方案 A · 零左边框滑动胶囊停靠侧栏实拍"
+            data-primary-src="img/r9a-sidebar.webp"
+            data-primary-title="方案 A · 零左边框滑动胶囊停靠侧栏实拍"
+            data-primary-badge="方案 A · 零左边框滑动胶囊"
+            data-primary-caption="彻底移除装饰性左边框，改用纯白悬浮滑动胶囊与对称微描边标识当前选中频道，展开同步推挤主画布。"
+            data-alt-src="img/r9b-sidebar.webp"
+            data-alt-title="方案 B · 温润纸墨停靠推挤侧栏实拍"
+            data-alt-badge="方案 B · 停靠推挤侧栏"
+            data-alt-caption="温润沙白停靠栏与主画布同源微差过渡，频道胶囊与渠道状态条目严格零装饰左边框，展开不遮挡头版。"
+          >
+            <img src="img/r9a-sidebar.webp" alt="方案 A 零左边框滑动胶囊停靠侧栏实拍" class="shot-primary shot-active">
+            <img src="img/r9b-sidebar.webp" alt="方案 B 温润纸墨停靠推挤侧栏实拍" class="shot-alt">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span><span data-slot-badge>方案 A · 零左边框滑动胶囊</span></span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-slot="slot-sidebar"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]" data-slot-caption="slot-sidebar">
+            彻底移除装饰性左边框，改用纯白悬浮滑动胶囊与对称微描边标识当前选中频道，展开同步推挤主画布。
+          </p>
+        </div>
+
+        <!-- 槽位 2：零硬横线大版面精读（默认 B 期刊精读，可切 A 流体精读） -->
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            <span class="text-xs font-bold text-[var(--text-main)]">② 零硬横线大版面精读 · FLIP 展开与悬浮胶囊</span>
+            <div class="variant-seg" data-switch-group="sheet">
+              <button type="button" class="variant-btn is-active" data-switch-target="slot-sheet" data-variant="primary">方案 B 期刊精读</button>
+              <button type="button" class="variant-btn" data-switch-target="slot-sheet" data-variant="alt">方案 A 流体精读</button>
+            </div>
+          </div>
+          <div
+            id="slot-sheet"
+            class="shot-frame shot-stack"
+            data-active-variant="primary"
+            data-zoom-src="img/r9b-sheet.webp"
+            data-zoom-title="方案 B · 零硬横线期刊大版面精读弹层实拍"
+            data-primary-src="img/r9b-sheet.webp"
+            data-primary-title="方案 B · 零硬横线期刊大版面精读弹层实拍"
+            data-primary-badge="方案 B · 零硬横线大版面精读"
+            data-primary-caption="左侧阅读进度与大纲 TOC + 17px 衬线长文版心 + 零顶底硬切割线 + 底部磨砂悬浮操作胶囊，展开走流畅 FLIP 过渡。"
+            data-alt-src="img/r9a-sheet.webp"
+            data-alt-title="方案 A · 流体精密工作台 92vw 精读大弹层实拍"
+            data-alt-badge="方案 A · 92vw FLIP 精读弹层"
+            data-alt-caption="92vw 宽阔工程精读画布，左侧目录联动滚动高亮、无硬横线留白层级、语法高亮代码块与底部悬浮操作条。"
+          >
+            <img src="img/r9b-sheet.webp" alt="方案 B 零硬横线期刊大版面精读弹层实拍" class="shot-primary shot-active">
+            <img src="img/r9a-sheet.webp" alt="方案 A 流体精密工作台 92vw 精读大弹层实拍" class="shot-alt">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-b"></span><span data-slot-badge>方案 B · 零硬横线大版面精读</span></span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-slot="slot-sheet"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]" data-slot-caption="slot-sheet">
+            左侧阅读进度与大纲 TOC + 17px 衬线长文版心 + 零顶底硬切割线 + 底部磨砂悬浮操作胶囊，展开走流畅 FLIP 过渡。
+          </p>
+        </div>
+
+        <!-- 槽位 3：骨架屏错峰加载态 -->
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div class="flex items-center justify-between gap-2 px-0.5">
+            <span class="text-xs font-bold text-[var(--text-main)]">③ 隐藏生命周期状态 · 骨架屏微光与错峰入场</span>
+            <span class="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">状态预览可一键重播</span>
+          </div>
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r9a-skeleton.webp"
+            data-zoom-title="方案 A · 骨架屏加载与错峰入场过渡态实拍"
+          >
+            <img src="img/r9a-skeleton.webp" alt="方案 A 骨架屏加载与错峰入场过渡态实拍" class="shot-active">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-a"></span>骨架屏错峰加载态</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r9a-skeleton.webp"
+              data-zoom-title="方案 A · 骨架屏加载与错峰入场过渡态实拍"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            切频道或手动刷新时先以与真实卡片等比例的柔和骨架屏占位，数据就绪后按列交错淡入浮起，拒绝整屏闪烁硬切。
+          </p>
+        </div>
+
+        <!-- 槽位 4：空态与 LLBot 断连重连恢复态 -->
+        <div class="card-surface flex flex-col gap-2 rounded-[var(--radius-panel)] p-2.5">
+          <div class="flex items-center justify-between gap-2 px-0.5">
+            <span class="text-xs font-bold text-[var(--text-main)]">④ 隐藏生命周期状态 · 空态复位与 LLBot 断连重连</span>
+            <span class="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]">0fr→1fr 平滑展开</span>
+          </div>
+          <div
+            class="shot-frame"
+            data-zoom-src="img/r9b-empty-retry.webp"
+            data-zoom-title="方案 B · 空态筛选复位与 LLBot 断连重连恢复槽实拍"
+          >
+            <img src="img/r9b-empty-retry.webp" alt="方案 B 空态筛选复位与 LLBot 断连重连恢复槽实拍" class="shot-active">
+            <span class="callout-badge left-2.5 top-2.5"><span class="callout-dot dot-s"></span>空态 / LLBot 断连重连态</span>
+            <button
+              type="button"
+              class="zoom-btn"
+              data-zoom-src="img/r9b-empty-retry.webp"
+              data-zoom-title="方案 B · 空态筛选复位与 LLBot 断连重连恢复槽实拍"
+            >放大</button>
+          </div>
+          <p class="text-[11px] text-[var(--text-secondary)]">
+            筛选无结果或「少看」收空时给出清晰复位路径与底部 Undo 撤销胶囊；LLBot 断连恢复条以对称描边 0fr→1fr 平滑展开不跳帧。
+          </p>
+        </div>
+      </div>
+
+      <!-- Q2 3 个选项 -->
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <article
+          data-nbdev-option="approve-anti-slop-motion"
+          data-nbdev-label="反 AI Slop 与全场景状态动效手感达标，直接定稿"
+          data-pick-q="anti-slop-motion-states"
+          data-pick-v="approve-anti-slop-motion"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">反 AI Slop 与全场景状态动效手感达标，直接定稿</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              零装饰边框规范落地彻底，加载/空态/断连重连/折叠撤销与转场动效流畅度满足产品级要求。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="tweak-details"
+          data-nbdev-label="整体满意，仅微调局部细节（见备注）"
+          data-pick-q="anti-slop-motion-states"
+          data-pick-v="tweak-details"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">整体满意，仅微调局部细节（见备注）</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              主方向与动效骨架认可，可在落 Phase 2 或定稿前顺带微调个别节奏、间距或控件状态。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="redo-motion-polish"
+          data-nbdev-label="需继续重做（见备注）"
+          data-pick-q="anti-slop-motion-states"
+          data-pick-v="redo-motion-polish"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">需继续重做（见备注）</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              在动效手感、状态覆盖或视觉克制度上仍有明显短板，需按备注定向重做一轮。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-anti-slop-motion-states"
+          type="text"
+          placeholder="可选：写下 0.4× 慢放试玩中发现的动效曲线、状态切换或反 AI Slop 细节反馈（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+
+    <!-- Q3：正式签字交 Claude 启动 Phase 2 真实 Vue 3 页面复刻 -->
+    <section
+      data-nbdev-question="phase2-signoff"
+      data-nbdev-type="single"
+      data-nbdev-required
+      data-nbdev-recommend="signoff-phase2"
+      class="flex flex-col gap-3"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-bold text-[var(--accent-text)]" data-nbdev-skip>Q3 · 必答</span>
+          <h2 class="text-base font-bold">正式签字交 Claude 启动 Phase 2 真实 Vue 3 页面复刻：是否立即按选定方案启动编码？</h2>
+        </div>
+        <span id="status-phase2-signoff" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+      </div>
+
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <article
+          data-nbdev-option="signoff-phase2"
+          data-nbdev-label="正式签字定稿，立即按规则 A 交 master Claude 复刻为 Phase 2 真实 Vue 3 页面（对接 Phase 3 后端）"
+          data-pick-q="phase2-signoff"
+          data-pick-v="signoff-phase2"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+              <h3 class="text-sm font-bold">正式签字定稿，立即按规则 A 交 master Claude 复刻为 Phase 2 真实 Vue 3 页面（对接 Phase 3 后端）</h3>
+            </div>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              锁定 Q1 选定构图与 Q2 动效规范，正式进入 master 真实 Vue 3 组件与 nb-layout 停靠布局复刻，直接衔接 Phase 3 后端接口。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+
+        <article
+          data-nbdev-option="hold-and-fix"
+          data-nbdev-label="暂缓编码，先按备注补修一版"
+          data-pick-q="phase2-signoff"
+          data-pick-v="hold-and-fix"
+          class="card-surface flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-panel)] px-4 py-3.5 transition hover:bg-[var(--bg-hover)]"
+        >
+          <div>
+            <h3 class="text-sm font-bold">暂缓编码，先按备注补修一版</h3>
+            <p class="mt-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>
+              先吸收 Q1–Q2 备注再出一版单一定稿复核，确认无误后再交给 master Claude 编码。
+            </p>
+          </div>
+          <button type="button" class="pick-btn shrink-0 rounded-[var(--radius-control)] border border-[var(--border-strong)] px-3 py-1 text-xs font-semibold" data-nbdev-skip>选此项</button>
+        </article>
+      </div>
+
+      <div data-nbdev-skip>
+        <input
+          id="comment-phase2-signoff"
+          type="text"
+          placeholder="可选：写下交给 master Claude 落地 Phase 2 Vue 3 与对接 Phase 3 后端的特别叮嘱（自动同步进草稿）"
+          class="w-full rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-input)] px-3 py-2 text-xs text-[var(--text-main)]"
+        >
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- 点击图片灯箱放大浮层 -->
+<div
+  id="img-lightbox"
+  data-nbdev-skip
+  class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+>
+  <div class="card-surface flex max-h-[92vh] max-w-[1180px] flex-col overflow-hidden rounded-[var(--radius-panel)] shadow-2xl">
+    <div class="flex items-center justify-between gap-4 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-4 py-2.5">
+      <span id="lightbox-title" class="text-xs font-semibold text-[var(--text-main)]"></span>
+      <button
+        type="button"
+        id="lightbox-close"
+        class="rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-hover)]"
+      >关闭 (Esc)</button>
+    </div>
+    <div class="overflow-auto bg-[var(--bg-main)] p-3">
+      <img id="lightbox-img" alt="" class="max-h-[80vh] w-auto rounded">
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  const nbdev = window.nbdev;
+  const PANE_IDS = ["pane-r9a", "pane-r9b"];
+  let activePath = "r9/r9a-fluid-workbench.html";
+  let activeTitle = "方案 A · Fluid Workbench（流体精密工作台）";
+
+  const tabs = document.querySelectorAll(".stage-tab");
+  const btnFull = document.getElementById("btn-fullscreen-active");
+  const linkOpen = document.getElementById("link-open-active");
+  const stageCaption = document.getElementById("stage-caption");
+
+  function activateTab(tab) {
+    if (!tab) return;
+    tabs.forEach((t) => t.classList.toggle("pick-active", t === tab));
+    const targetPane = tab.dataset.pane;
+    for (const id of PANE_IDS) {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("hidden", id !== targetPane);
+    }
+    activePath = tab.dataset.path || activePath;
+    activeTitle = tab.dataset.title || activeTitle;
+    if (linkOpen) linkOpen.setAttribute("href", activePath);
+    if (stageCaption && tab.dataset.caption) {
+      stageCaption.textContent = tab.dataset.caption;
+    }
+  }
+
+  tabs.forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab));
+  });
+
+  document.querySelectorAll(".stage-jump").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const targetTab = document.getElementById(btn.getAttribute("data-target-tab"));
+      if (targetTab) {
+        activateTab(targetTab);
+        targetTab.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    });
+  });
+
+  btnFull?.addEventListener("click", () => {
+    if (nbdev?.stage?.openFullscreen) {
+      nbdev.stage.openFullscreen(activePath, activeTitle);
+    } else {
+      window.open(activePath, "_blank");
+    }
+  });
+
+  // Q2 图组原位 A/B 切换（保持全部 8 张 WebP 直接挂载在 DOM）
+  document.querySelectorAll("[data-switch-target]").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const slotId = btn.getAttribute("data-switch-target");
+      const variant = btn.getAttribute("data-variant");
+      const slot = document.getElementById(slotId);
+      if (!slot || !variant) return;
+
+      const seg = btn.closest(".variant-seg");
+      seg?.querySelectorAll(".variant-btn").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
+      });
+
+      slot.setAttribute("data-active-variant", variant);
+      const isAlt = variant === "alt";
+      const src = slot.getAttribute(isAlt ? "data-alt-src" : "data-primary-src");
+      const title = slot.getAttribute(isAlt ? "data-alt-title" : "data-primary-title");
+      const badge = slot.getAttribute(isAlt ? "data-alt-badge" : "data-primary-badge");
+      const caption = slot.getAttribute(isAlt ? "data-alt-caption" : "data-primary-caption");
+
+      if (src) slot.setAttribute("data-zoom-src", src);
+      if (title) slot.setAttribute("data-zoom-title", title);
+
+      const primaryImg = slot.querySelector(".shot-primary");
+      const altImg = slot.querySelector(".shot-alt");
+      primaryImg?.classList.toggle("shot-active", !isAlt);
+      altImg?.classList.toggle("shot-active", isAlt);
+
+      const badgeEl = slot.querySelector("[data-slot-badge]");
+      if (badgeEl && badge) badgeEl.textContent = badge;
+
+      const capEl = document.querySelector(`[data-slot-caption='${slotId}']`);
+      if (capEl && caption) capEl.textContent = caption;
+    });
+  });
+
+  const lightbox = document.getElementById("img-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxTitle = document.getElementById("lightbox-title");
+  const lightboxClose = document.getElementById("lightbox-close");
+
+  function openLightbox(src, title) {
+    if (!lightbox || !lightboxImg || !src) return;
+    lightboxImg.src = src;
+    lightboxImg.alt = title || "大图预览";
+    if (lightboxTitle) {
+      lightboxTitle.textContent = title || "大图预览";
+    }
+    lightbox.classList.remove("hidden");
+    lightbox.classList.add("flex");
+  }
+
+  function closeLightbox() {
+    lightbox?.classList.add("hidden");
+    lightbox?.classList.remove("flex");
+  }
+
+  document.querySelectorAll("[data-zoom-src]").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      openLightbox(el.getAttribute("data-zoom-src"), el.getAttribute("data-zoom-title"));
+    });
+  });
+
+  document.querySelectorAll("[data-zoom-slot]").forEach((btn) => {
+    btn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const slot = document.getElementById(btn.getAttribute("data-zoom-slot"));
+      if (slot) {
+        openLightbox(slot.getAttribute("data-zoom-src"), slot.getAttribute("data-zoom-title"));
+      }
+    });
+  });
+
+  lightboxClose?.addEventListener("click", closeLightbox);
+  lightbox?.addEventListener("click", (ev) => {
+    if (ev.target === lightbox) closeLightbox();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") closeLightbox();
+  });
+
+  const QUESTIONS = [
+    "spatial-layout-direction",
+    "anti-slop-motion-states",
+    "phase2-signoff",
+  ];
+  const LABEL_MAP = {
+    "scheme-a-fluid-workbench": "方案 A：Fluid Workbench",
+    "scheme-b-spatial-magazine": "方案 B：Spatial Magazine",
+    "base-a-adopt-b": "以 A 为骨架吸收 B 局部（见备注）",
+    "base-b-adopt-a": "以 B 为骨架吸收 A 局部（见备注）",
+    "approve-anti-slop-motion": "反 AI Slop 与动效达标，直接定稿",
+    "tweak-details": "整体满意，仅微调局部细节（见备注）",
+    "redo-motion-polish": "需继续重做（见备注）",
+    "signoff-phase2": "正式签字定稿，立即交 Claude 落 Phase 2",
+    "hold-and-fix": "暂缓编码，先按备注补修一版",
+  };
+
+  document.querySelectorAll("[data-pick-q]").forEach((card) => {
+    card.addEventListener("click", () => {
+      const q = card.getAttribute("data-pick-q");
+      const v = card.getAttribute("data-pick-v");
+      nbdev?.draft.set(q, v);
+    });
+  });
+
+  const commentInputs = {
+    "spatial-layout-direction": document.getElementById("comment-spatial-layout-direction"),
+    "anti-slop-motion-states": document.getElementById("comment-anti-slop-motion-states"),
+    "phase2-signoff": document.getElementById("comment-phase2-signoff"),
+  };
+  for (const [q, input] of Object.entries(commentInputs)) {
+    input?.addEventListener("input", () => {
+      nbdev?.draft.comment(q, input.value);
+    });
+  }
+
+  function syncDraft(state) {
+    if (!state) return;
+    for (const q of QUESTIONS) {
+      const picked = state.values?.[q] ?? null;
+      document.querySelectorAll(`[data-pick-q='${q}']`).forEach((card) => {
+        const active = card.getAttribute("data-pick-v") === picked;
+        card.classList.toggle("card-selected", active);
+        const btn = card.querySelector(".pick-btn");
+        if (btn) btn.classList.toggle("pick-active", active);
+      });
+      const badge = document.getElementById(`status-${q}`);
+      if (badge) {
+        badge.textContent = picked ? `草稿已选：${LABEL_MAP[picked] ?? picked}（侧栏提交）` : "未选";
+      }
+      const commentEl = commentInputs[q];
+      if (commentEl && document.activeElement !== commentEl) {
+        commentEl.value = state.comments?.[q] ?? "";
+      }
+    }
+  }
+
+  function syncContext(ctx) {
+    const badge = document.getElementById("theme-badge");
+    if (badge && ctx) {
+      badge.textContent = ctx.theme === "dark" ? "纸墨 · 夜" : "纸墨 · 昼";
+    }
+  }
+
+  if (nbdev) {
+    syncDraft(nbdev.draft.getState());
+    syncContext(nbdev.context);
+    nbdev.draft.onChange(syncDraft);
+    nbdev.onContextChange(syncContext);
+  }
+});
+</script>
+</body>
+</html>
