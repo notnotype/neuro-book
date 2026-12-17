@@ -1,0 +1,78 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t01-pc-novel-reading-scene-design",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "AI 陪读：PC 端小说「阅读」景两套活原型对比",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "f18c7d570f8a09b5d8b059d3c21edf8768a0e2e51ec7a2c37d56208a7fd43d4c",
+    "files": [
+        "index.html",
+        "r1/rda-immersive-float.html",
+        "r1/rdb-companion-stream.html"
+    ],
+    "questions": [
+        {
+            "id": "reading-scene-layout",
+            "type": "single",
+            "label": "1. 选定 PC 端小说「阅读」景的主交互形态",
+            "options": [
+                {
+                    "value": "rda-immersive-float",
+                    "label": "RD-A：沉浸书页 + 左侧防剧透书目 + FloatingShell/nb-pet 轻浮陪读"
+                },
+                {
+                    "value": "rdb-companion-stream",
+                    "label": "RD-B：双栏共读 + 段评式活人伴读流 + 后瞻 10 章情绪曲线托底"
+                },
+                {
+                    "value": "hybrid-rdb-stream-with-rda-pet",
+                    "label": "融合方案（推荐）：RD-B 活人伴读流与情绪曲线 + RD-A 左侧防剧透书目抽屉与三态 FloatingShell/nb-pet"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "hybrid-rdb-stream-with-rda-pet"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        },
+        {
+            "id": "canon-and-tone",
+            "type": "single",
+            "label": "2. 确认底座（`nb-canon` + 借鉴 `nb-story` 抽取）与活人微剧透手感",
+            "options": [
+                {
+                    "value": "confirm-canon-and-lively-tone",
+                    "label": "确认用 nb-canon 底座 + 这个活人微剧透方向，直接写提案/Spec 并派 master Claude 落地 PC 小说景（推荐）"
+                },
+                {
+                    "value": "polish-prototype-r2",
+                    "label": "先按选定融合方向再出 1 轮精修原型确认细节再写代码"
+                },
+                {
+                    "value": "design-mobile-and-study-first",
+                    "label": "先把移动端（t02）或学习精读态（t03）原型也一并画出来通盘看"
+                }
+            ],
+            "required": false,
+            "recommend": [
+                "confirm-canon-and-lively-tone"
+            ],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T06:13:01.120Z"
+}

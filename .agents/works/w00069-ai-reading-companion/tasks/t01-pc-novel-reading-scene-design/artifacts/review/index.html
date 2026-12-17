@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 陪读 · PC 端小说「阅读」景原型对比（w00069/t01）</title>
+<script src="/_nbdev/libs/tailwind.js"></script>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css">
+<script src="/_nbdev/libs/icons.js" defer></script>
+<style>
+body {
+    background: var(--bg-main);
+    color: var(--text-main);
+    font-family: var(--font-ui);
+}
+.nb-card {
+    background: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+.nb-card:hover { border-color: var(--border-strong); }
+.nb-card.is-picked {
+    border-color: var(--accent-main);
+    box-shadow: 0 0 0 2px var(--accent-bg);
+}
+.pill-btn {
+    border: 1px solid transparent;
+    color: var(--text-secondary);
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.pill-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.pill-btn.is-active {
+    background: var(--bg-panel);
+    border-color: var(--border-strong);
+    color: var(--text-main);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.embed-pane {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 0;
+    transition: opacity 150ms ease;
+}
+.embed-pane.is-active { opacity: 1; pointer-events: auto; z-index: 10; }
+.spec-chip {
+    background: var(--bg-subtle);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+}
+</style>
+</head>
+<body class="min-h-screen antialiased" data-nbdev-ui="custom">
+<main class="mx-auto flex max-w-[1380px] flex-col gap-6 px-5 py-6">
+    <header class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-color)] pb-4">
+        <div>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 font-semibold text-[var(--accent-text)]">w00069 · t01</span>
+                <span>三层克制 shadcn 体系 · `nb-reader` + `nb-canon` 防剧透底座 · 活人感微剧透 · 4 主题同步</span>
+            </div>
+            <h1 class="mt-1 text-xl font-semibold tracking-tight">AI 陪读：PC 端小说「阅读」景 · 两套交互形态对比</h1>
+            <p class="mt-1 text-sm text-[var(--text-secondary)]">
+                两套均完整实装 <strong class="text-[var(--text-main)]">活人感书友口吻（零 AI 客服腔）</strong>、<strong class="text-[var(--text-main)]">3 档剧透度</strong>、<strong class="text-[var(--text-main)]">截至本章防剧透 `nb-canon` 人物卡</strong> 与 <strong class="text-[var(--text-main)]">划词查梗（`nb-meme` 预览）</strong>，重点对比「轻浮窗/`nb-pet` 沉浸态」vs「段评式活人伴读流双栏态」。
+            </p>
+        </div>
+    </header>
+
+    <!-- 活交互对比舞台 -->
+    <section id="live-stage" class="nb-card overflow-hidden rounded-[var(--radius-panel)]" data-nbdev-skip>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-sidebar)] px-3 py-2">
+            <div class="flex flex-wrap items-center gap-1" role="tablist">
+                <button type="button" class="pill-btn is-active inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3.5 py-1.5 text-xs font-medium" data-scheme="rda">
+                    <span class="inline-block h-2 w-2 rounded-full bg-indigo-500"></span>RD-A · 沉浸书页 + FloatingShell / nb-pet 陪读
+                </button>
+                <button type="button" class="pill-btn inline-flex items-center gap-1.5 rounded-[var(--radius-control)] px-3.5 py-1.5 text-xs font-medium" data-scheme="rdb">
+                    <span class="inline-block h-2 w-2 rounded-full bg-teal-600"></span>RD-B · 双栏共读 + 段评式活人伴读流
+                </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-subtle)] p-0.5">
+                <span class="px-1.5 text-[11px] text-[var(--text-secondary)]">同步主题：</span>
+                <button type="button" class="pill-btn is-active rounded px-2 py-1 text-xs" data-sync-theme="light">纸墨昼</button>
+                <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="dark">纸墨夜</button>
+                <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="slate">青岚</button>
+                <button type="button" class="pill-btn rounded px-2 py-1 text-xs" data-sync-theme="glass">毛玻璃</button>
+            </div>
+
+            <button
+                type="button"
+                id="btn-stage-fullscreen"
+                class="inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border-color)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-main)] hover:bg-[var(--bg-hover)]"
+            >
+                <span data-nb-icon="expand"></span>全屏试玩
+            </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] px-4 py-1.5 text-xs text-[var(--text-secondary)]">
+            <span id="stage-hint">RD-A 试玩点：切顶栏「零剧透 / 活人微提示 / 伏笔雷达」 · 点左侧未读章防剧透锁与人物卡 · 点浮窗右上切停靠/收起看 nb-pet 星璃光灵气泡 · 点段落「啥梗？」</span>
+            <div class="flex items-center gap-3 text-[11px]">
+                <a href="r1/rda-immersive-float.html" class="underline">RD-A 源码</a>
+                <a href="r1/rdb-companion-stream.html" class="underline">RD-B 源码</a>
+            </div>
+        </div>
+
+        <div class="relative h-[690px] w-full bg-[var(--bg-main)]">
+            <div class="embed-pane is-active" data-pane="rda">
+                <div data-nbdev-embed="r1/rda-immersive-float.html" data-height="690" data-title="RD-A 沉浸书页 + FloatingShell/nb-pet" class="h-full w-full"></div>
+            </div>
+            <div class="embed-pane" data-pane="rdb">
+                <div data-nbdev-embed="r1/rdb-companion-stream.html" data-height="690" data-title="RD-B 双栏共读 + 段评式活人伴读流" class="h-full w-full"></div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 决策 1：主形态选型 -->
+    <section
+        data-nbdev-question="reading-scene-layout"
+        data-nbdev-type="single"
+        data-nbdev-recommend="hybrid-rdb-stream-with-rda-pet"
+        class="flex flex-col gap-3"
+    >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-base font-semibold">1. 选定 PC 端小说「阅读」景的主交互形态</h2>
+                <p class="text-xs text-[var(--accent-text)]">推荐融合方案：默认用 RD-B 的宽屏伴读流 + 情绪曲线托底（陪伴感最强），一键折叠纯静读时缩成 RD-A 的 `nb-pet` 活人光灵气泡。</p>
+            </div>
+            <span id="status-reading-scene-layout" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <article
+                data-nbdev-option="rda-immersive-float"
+                data-nbdev-label="RD-A：沉浸书页 + 左侧防剧透书目 + FloatingShell/nb-pet 轻浮陪读"
+                data-pick-q="reading-scene-layout"
+                data-pick-v="rda-immersive-float"
+                class="nb-card flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('reading-scene-layout', 'rda-immersive-float')"
+            >
+                <div>
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-semibold">RD-A · 沉浸书页 + 轻浮陪读</h3>
+                        <button type="button" class="text-xs text-[var(--accent-text)] hover:underline" data-nbdev-skip onclick="event.stopPropagation(); setScheme('rda')">看舞台</button>
+                    </div>
+                    <p class="mt-1.5 text-xs text-[var(--text-secondary)]">与写作景结构高度一致：左侧带防剧透锁的目录与已知设定，右侧三态轻浮窗/`nb-pet` 光灵，静读打扰最低。</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]" data-nbdev-skip>
+                    <span class="spec-chip rounded px-1.5 py-0.5">与写作景同构</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">未读章防剧透锁</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">nb-pet 光灵</span>
+                </div>
+            </article>
+
+            <article
+                data-nbdev-option="rdb-companion-stream"
+                data-nbdev-label="RD-B：双栏共读 + 段评式活人伴读流 + 后瞻 10 章情绪曲线托底"
+                data-pick-q="reading-scene-layout"
+                data-pick-v="rdb-companion-stream"
+                class="nb-card flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('reading-scene-layout', 'rdb-companion-stream')"
+            >
+                <div>
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-semibold">RD-B · 双栏段评式活人伴读流</h3>
+                        <button type="button" class="text-xs text-[var(--accent-text)] hover:underline" data-nbdev-skip onclick="event.stopPropagation(); setScheme('rdb')">看舞台</button>
+                    </div>
+                    <p class="mt-1.5 text-xs text-[var(--text-secondary)]">左侧极致宽舒书页，右侧随段落联动的「活人吐槽 + `nb-meme` 梗注解 + 10 章情绪曲线托底」，陪伴感与追更感最炸裂。</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]" data-nbdev-skip>
+                    <span class="spec-chip rounded px-1.5 py-0.5">段落双向联动</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">10 章情绪曲线</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">一键纯静读</span>
+                </div>
+            </article>
+
+            <article
+                data-nbdev-option="hybrid-rdb-stream-with-rda-pet"
+                data-nbdev-label="融合方案（推荐）：RD-B 活人伴读流与情绪曲线 + RD-A 左侧防剧透书目抽屉与三态 FloatingShell/nb-pet"
+                data-pick-q="reading-scene-layout"
+                data-pick-v="hybrid-rdb-stream-with-rda-pet"
+                class="nb-card flex cursor-pointer flex-col justify-between gap-3 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('reading-scene-layout', 'hybrid-rdb-stream-with-rda-pet')"
+            >
+                <div>
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-semibold">融合方案（取两家所长）</h3>
+                        <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+                    </div>
+                    <p class="mt-1.5 text-xs text-[var(--text-secondary)]">主陪读区用 RD-B 的「活人伴读流 + 10 章情绪曲线 + 自由聊/设定」，左侧收成按需防剧透书目抽屉，折叠纯静读时缩成 RD-A 的 `nb-pet` 光灵。</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 text-[11px]" data-nbdev-skip>
+                    <span class="spec-chip rounded px-1.5 py-0.5">强陪伴流</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">防剧透书目</span>
+                    <span class="spec-chip rounded px-1.5 py-0.5">nb-pet 光灵</span>
+                </div>
+            </article>
+        </div>
+    </section>
+
+    <!-- 决策 2：底座与微剧透语气确认 -->
+    <section
+        data-nbdev-question="canon-and-tone"
+        data-nbdev-type="single"
+        data-nbdev-recommend="confirm-canon-and-lively-tone"
+        class="flex flex-col gap-3 pb-4"
+    >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-base font-semibold">2. 确认底座（`nb-canon` + 借鉴 `nb-story` 抽取）与活人微剧透手感</h2>
+            <span id="status-canon-and-tone" class="rounded-full bg-[var(--bg-subtle)] px-3 py-1 text-xs text-[var(--text-secondary)]" data-nbdev-skip>未选</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <article
+                data-nbdev-option="confirm-canon-and-lively-tone"
+                data-nbdev-label="确认用 nb-canon 底座 + 这个活人微剧透方向，直接写提案/Spec 并派 master Claude 落地 PC 小说景（推荐）"
+                data-pick-q="canon-and-tone"
+                data-pick-v="confirm-canon-and-lively-tone"
+                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('canon-and-tone', 'confirm-canon-and-lively-tone')"
+            >
+                <div class="flex items-center justify-between">
+                    <h3 class="text-sm font-semibold">定稿，进提案与 Claude 落地</h3>
+                    <span class="rounded bg-[var(--accent-bg)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]" data-nbdev-skip>推荐</span>
+                </div>
+                <p class="text-xs text-[var(--text-secondary)]">锁定 `nb-canon` + `nb-reader` 底座与这套活人伴读体验，整理方案后交 `master` Claude 推进 PC 端小说景实装。</p>
+            </article>
+
+            <article
+                data-nbdev-option="polish-prototype-r2"
+                data-nbdev-label="先按选定融合方向再出 1 轮精修原型确认细节再写代码"
+                data-pick-q="canon-and-tone"
+                data-pick-v="polish-prototype-r2"
+                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('canon-and-tone', 'polish-prototype-r2')"
+            >
+                <h3 class="text-sm font-semibold">先合出一版终稿原型再落地</h3>
+                <p class="text-xs text-[var(--text-secondary)]">把 RD-A / RD-B 你最爱的亮点合进 1 套终版原型并微调文案/交互后再进编码。</p>
+            </article>
+
+            <article
+                data-nbdev-option="design-mobile-and-study-first"
+                data-nbdev-label="先把移动端（t02）或学习精读态（t03）原型也一并画出来通盘看"
+                data-pick-q="canon-and-tone"
+                data-pick-v="design-mobile-and-study-first"
+                class="nb-card flex cursor-pointer flex-col gap-1.5 rounded-[var(--radius-panel)] p-3.5"
+                onclick="pickSingle('canon-and-tone', 'design-mobile-and-study-first')"
+            >
+                <h3 class="text-sm font-semibold">顺手把移动端/学习态原型也画出来</h3>
+                <p class="text-xs text-[var(--text-secondary)]">先把 `t02` 移动端和 `t03` 学习精读态的交互原型一起看齐，再统一交 Claude 排期实施。</p>
+            </article>
+        </div>
+    </section>
+</main>
+
+<script>
+const SCHEMES = {
+    rda: {
+        path: "r1/rda-immersive-float.html",
+        title: "RD-A · 沉浸书页 + FloatingShell / nb-pet 陪读",
+        hint: "RD-A 试玩点：切顶栏「零剧透 / 活人微提示 / 伏笔雷达」 · 点左侧防剧透人物卡 · 点浮窗右上切停靠/收起看 nb-pet 星璃光灵气泡 · 点段落「啥梗？」"
+    },
+    rdb: {
+        path: "r1/rdb-companion-stream.html",
+        title: "RD-B · 双栏共读 + 段评式活人伴读流",
+        hint: "RD-B 试玩点：点不同正文段落看右侧「活人伴读流」实时联动 · 切「伏笔雷达」看 10 章情绪曲线托底 · 点正文人物看防剧透卡 · 点右上「纯静读」看光灵"
+    }
+};
+
+let activeScheme = "rda";
+let syncedTheme = "light";
+
+function setScheme(key) {
+    if (!SCHEMES[key]) return;
+    activeScheme = key;
+    for (const btn of document.querySelectorAll("[data-scheme]")) {
+        btn.classList.toggle("is-active", btn.getAttribute("data-scheme") === key);
+    }
+    for (const pane of document.querySelectorAll("[data-pane]")) {
+        pane.classList.toggle("is-active", pane.getAttribute("data-pane") === key);
+    }
+    document.getElementById("stage-hint").textContent = SCHEMES[key].hint;
+}
+
+function broadcastTheme(theme) {
+    syncedTheme = theme;
+    for (const btn of document.querySelectorAll("[data-sync-theme]")) {
+        btn.classList.toggle("is-active", btn.getAttribute("data-sync-theme") === theme);
+    }
+    for (const iframe of document.querySelectorAll("#live-stage iframe")) {
+        try { iframe.contentWindow?.postMessage({ type: "nbdev-exp-theme", theme }, "*"); } catch {}
+    }
+}
+
+function pickSingle(qId, val) {
+    window.nbdev?.draft.set(qId, val);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    for (const btn of document.querySelectorAll("[data-scheme]")) {
+        btn.addEventListener("click", () => setScheme(btn.getAttribute("data-scheme")));
+    }
+    for (const btn of document.querySelectorAll("[data-sync-theme]")) {
+        btn.addEventListener("click", () => broadcastTheme(btn.getAttribute("data-sync-theme")));
+    }
+    document.getElementById("btn-stage-fullscreen")?.addEventListener("click", () => {
+        const meta = SCHEMES[activeScheme];
+        if (!meta) return;
+        if (window.nbdev?.stage?.openFullscreen) {
+            window.nbdev.stage.openFullscreen(meta.path, meta.title);
+        } else {
+            window.open(`${meta.path}?theme=${syncedTheme}`, "_blank", "noopener");
+        }
+    });
+
+    const stageEl = document.getElementById("live-stage");
+    const mo = new MutationObserver(() => {
+        for (const iframe of stageEl.querySelectorAll("iframe")) {
+            if (!iframe.dataset.syncBound) {
+                iframe.dataset.syncBound = "1";
+                iframe.addEventListener("load", () => {
+                    try { iframe.contentWindow?.postMessage({ type: "nbdev-exp-theme", theme: syncedTheme }, "*"); } catch {}
+                });
+            }
+        }
+    });
+    mo.observe(stageEl, { childList: true, subtree: true });
+
+    const nbdev = window.nbdev;
+    if (!nbdev) return;
+    function syncDraft(state) {
+        const vals = state.values || {};
+        for (const card of document.querySelectorAll("[data-pick-q]")) {
+            const q = card.getAttribute("data-pick-q");
+            const v = card.getAttribute("data-pick-v");
+            card.classList.toggle("is-picked", vals[q] === v);
+        }
+        for (const q of ["reading-scene-layout", "canon-and-tone"]) {
+            const badge = document.getElementById("status-" + q);
+            if (badge) badge.textContent = vals[q] ? `已选：${vals[q]}` : "未选";
+        }
+    }
+    syncDraft(nbdev.draft.getState());
+    nbdev.draft.onChange(syncDraft);
+});
+</script>
+</body>
+</html>
