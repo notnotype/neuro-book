@@ -1,25 +1,25 @@
 ---
 schema: nbook.task/v2
 taskId: t58-plot-beats-plugin
-status: planned
-updated: 2026-12-16
+status: active
+updated: 2026-12-17
 ---
 
 # 剧情插件第二版：一场戏、视角、标签、检查与 Agent 工具
 
 ## 目标与范围
 
-待补充。
+剧情插件改到第二版语义，并加上拍之上的一层：一场戏、视角、标签、检查、剧情插件的写入组合与 Agent 工具；删掉第一版故事编排界面与剧情线种类。因果网图与章节编排界面在 t59、t60。范围与切法见 [计划](plan.md)。
 
-合同：待补充（链接具体 Spec，或说明行为合同是否改变）。
+合同：[`plot.beats`](../../../../../docs/specs/plot/beats.md)（新建）与其余 `plot/` Spec 的 planned 句、[`canon.agent-tools`](../../../../../docs/specs/canon/agent-tools.md) 输出 23b、23f。
 
 ## 当前状态
 
-2026-12-16 经 nbdev 新建，尚未开工。
+2026-12-17 开工（Orca 派单接力）。执行位置：`.worktree/w00039-t56-plot-beats`，分支 `feat/w00039-t56-plot-beats`（接在 t56 后，本轮不合入）。起点 `84d6d286c`：应用后端类型检查 382 处错误，几乎全在 `plot/`。计划写好，Sonnet 审查中。
 
 ## 下一步
 
-待补充。
+1. 审查意见处理后按 [计划](plan.md) 的 S1 到 S7 派编码子代理。
 
 ## t56 留给本 Task 的
 

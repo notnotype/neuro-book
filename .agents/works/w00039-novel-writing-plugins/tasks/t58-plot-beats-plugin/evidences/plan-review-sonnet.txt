@@ -1,0 +1,59 @@
+# t58 计划审查（Sonnet，只读；代码基线 84d6d286c）
+
+## 1 [阻断] canonCausalChecksKey 放在剧情“项目入口”提供，canon 那边根本取不到
+- 位置：plan.md:40、66（S5）；canon/backend/agent-tools.ts:355-372（消费方是 location "server" 的入口）；plot/backend/plugin.ts:182（location "project"）；canon/shared/contracts.ts:636-647。
+- 后果：服务键只在同一运行位置的实例内解析（nb-runtime blocked.ts:163，别处提供等于缺席；本依赖是 required:false）。项目入口提供后，server 侧 causalChecks() 仍是 null，canon.changes({causal}) 一直回 bad-edit“剧情插件没启用”，canon.agent-tools 输出 23b 与场景 6 不成立。改放到 plot/backend/server.ts 也不够：接口是 matching(kind, {line, position})，不带作品/项目标识，server 侧不知道算哪本书。
+- 现有测试看不出：canon testing/agent-scene.ts:94 直接把假的 causalChecks 塞进 services。
+- 建议：改 canon 的接口（S5 里列出要改 canon），例如 CausalChecks.matching 多收这次调用的世界 call/项目句柄（agent-orchestration.ts changesMethod 里有），由 plot 的 server 入口提供、经远程调 plot 项目入口算；或者不用服务键，改成项目级远程合同。验收加一条经真实插件装配（server+project 两个实例）的 causal 筛选测试。
+
+## 2 [阻断] 内核在请求给了 `order` 时不顺延别的讲述，输出 13、14 的“插在某条之前/挪到别处”按计划做出来是错的
+- 位置：nb-canon/src/world/telling-writes.ts（约 92 行：只有“不带 id 且不带 order”的新讲述才排号与顺延；175-181 只给这些记 shifts）；canon/revisions.md 输出 30 第一条；beats.md 输出 13“同一章后面的讲述各加一，内核在同一次修订里改”、输出 14；plan.md:44（“内核会拒收的情形不重复判”、组合只给 puts）。
+- 实测（内存 World）：章里两条细纲讲述 order 1、2，再发布一条带 order:1 的新讲述：成功，impact.shifted 为空，结果是两条 order 都是 1（按 id 决胜，新的排在旧的后面，即没插到前面）。挪已有讲述（带 id）同样不顺延。
+- 后果：beats.md 那句“内核改”与内核现状不符；S6 的讲进一章（指定插入处）、挪讲述、多视角拖动、不讲了后的接缝都依赖它。
+- 建议：S6 前先定一条并写进计划：(a) 改内核（给了 order 时也顺延，连同 revisions.md 输出 30；要加一片 nb-canon 改动与测试），或 (b) 组合函数自己重排本章后续讲述（要跨线取全章讲述，用 allChanges 或各线视图，写入对象与版本冲突面变大），同时把 beats.md 输出 13 的句子改对。
+
+## 3 [重要] 组合函数往新位置写标注引用时，要先解 mergedInto、丢掉已删记录，计划与测试都没提
+- 位置：nb-canon/src/world/references.ts:283-291（按“路径+目标”判新引用）、383-400（指向墓碑回 record-deleted）；world.ts 标注引用 checked；beats.md 输出 13、18、21、23。
+- 后果：(a) 视角并进另一个以后，旧讲述仍存旧 id；“讲进一章”照抄前一条讲述的视角会整次 ref-invalid。(b) 分叉复制（输出 23 照抄标注）带上已删或已并的标签，整个分叉写入被拒（where、presentLearns 指向已删条目同理）。(c) 标签列表里留着已删或已并的 id 时调换次序、在前面插一个标签，路径变了按新引用判，同样被拒。
+- 建议：S6 写明“凡写新引用先 resolveRecord，已删的丢掉（输出 23 同样过滤已删条目引用）”，测试加“并进视角后在旁边讲进一章”“复制带已并标签的拍”。
+
+## 4 [重要] core/beats 要“浏览器可用”，但所需纯函数只从 nb-canon 主入口出，架构测试也拦不住
+- 位置：plan.md:44；nb-canon/src/schema.ts（无 resolveRecord、changeLine、MAIN_LINE、keyBetween、mainOrder 等；前者在 index.ts:36，changeLine 两个入口都没导出）；neuro-book/src/architecture.test.ts:158-163（只查 web/、shared/、plugin.ts，不查 plot/core）。
+- 后果：core/beats 直接引 "@notnotype/nb-canon" 时本 Task 全绿，t59/t60 的 web 引它时把整个内核打进浏览器（该测试注释记着这样起不来过窗口）。
+- 建议：在某一片里给 nb-canon/schema 加这几个导出（nb-canon 改动），并给架构测试加一条“plot/core/beats 不得运行时引 nb-canon 主入口”。另：plot/plugin.ts 要的 CANON_RECORDS_POINT 现在没从 canon/shared/contracts 导出（S2 要改 canon 这一行）。
+
+## 5 [重要] 读侧推出规则没有落到任何一片
+- 位置：plan.md:46、56-68、76（“读与组合两侧”但切片表只有写入组合 S6 与旧页面 S4）。
+- 后果：拍的样子表、讲 N 次、地点“跟着这一场”（输出 11）、分场缺省（输出 12）、标签沿 mergedInto 解析去重与色条取色（输出 21）、视角解析（输出 18）、合成一场提示的首尾相接串法（输出 10，不只是写入前重判）没人实现；而 plan 说 t59、t60 只做界面与拖动换算。
+- 建议：S6 增列 core/beats 的读取推导与其测试，或在验收映射里明确移给 t59/t60 并改 plan.md:46 的说法。
+
+## 6 [重要] 页面最小移植漏了“几组设想拍的决策不能改候选”（author-ui 的 planned 句，不依赖新界面）
+- 位置：plot/author-ui.md:139；plot/web/components/DecisionPopover.vue:112、203-204；plan.md:23。
+- 后果：待定决策带 groups 时，本页编辑框照旧写 candidates，内核回 invalid-candidates（certainty.ts:174，二者互斥）。
+- 建议：S4 写明：带 groups 的决策列出、候选只读；core/author/decisions.ts 交出有没有 groups。
+
+## 7 [重要] S1 删除会让范围外错误增加，清单漏了两个使用方；剧情线样本改动排在 S5 太晚
+- 位置：src/server/dev/xingxia-plot.ts:21、126-139（引 PLOTLINE_COMPONENT 补剧情线模块）；scripts/perf/plot-scale.ts:280（调 plotLines）；plan.md:58、62、66。
+- 后果：S1 删种类与远程方法后这两处立刻编译错，违反“范围外错误数只减不增”，S1 验证又不跑 src/server，看不出来。同类：S2 删 core/plans.ts 会打断 S4 范围的 core/author/secrets.ts:17、ledger.ts:15（splitStillHolds）。
+- 建议：这两处并入 S1；plans.ts 的删除放到 S4（或 S2 一并改这两个文件）。
+
+## 8 [建议] 组合对 preview 的使用不止“接前因并调整”，计划应写清取值方式
+- 位置：plan.md:44；beats.md 输出 6、13、23；nb-canon/src/world/world.ts:706-719；canon/backend/remote.ts:165-171。
+- 事实：内核第一次讲到时的首选位置只能经 preview（不给 at）从回来的 revision.ops 读；输出 23 的“没讲的拍”来自 preview 的 blast.untold。接前因第一次预览是失败结果（causal-inverted，挪动在 problems 的 detail 里，detail.moved 不含局部重键换掉的旧键）；带 follow 时可能回 adjust-mismatch，要循环。
+- 建议：回调类型统一成内核与远程两种结果都能读的形状；推荐先拿 moves、再带 adjust 预览成功结果取最终键，不用失败详情里的键做跨场比较。
+
+## 9 [建议] 验收映射写了验收 9 与整张失败表，但删章部分随输出 17 推给了 t60
+- 位置：plan.md:74、77；beats.md 验收 9、失败表 chapter-not-empty、volume-not-empty。
+- 建议：标明验收 9 只做“不讲了”与跨章拒收两半，删章与这两个码留给 t60。
+
+## 10 [建议] 首尾相接的时间判据对设想与待定的拍查不到
+- 位置：nb-canon/src/time/network.ts:102（时间网络只收 isMember 的拍，设想、待定、叙述不在内）；beats.md 输出 10。
+- 后果：用 view.time 判“相差一天以上”时设想拍一律算不出，照样提示并可合成。
+- 建议：计划写明这类拍只按自身 when 的说法判（或 Spec 写明只判定了的拍）。
+
+## 11 [建议] 23f 在“指定的拍”上写节点、揭示时，拍没有讲述怎么办没定
+- 位置：plan.md:50；agent-tools.md 输出 23f；backend/agent-plot.ts:960-1000、1200 附近（旧法是新建计划）。nbook.plot.node、reveal 只能挂讲述。
+- 建议：定为拒收并说明要先讲进一章，还是同批补一条细纲讲述（要给章）；写进 S4 与 Spec。
+
+---
+主会话处理（2026-12-17）：11 条都采纳。1 改 canon 的 causal 接口、由剧情 server 入口提供；2 选改内核（给了 order 撞号时顺延），不由插件重排；11 定为给了章就同批补细纲讲述、否则拒收。其余并入计划对应小节。
