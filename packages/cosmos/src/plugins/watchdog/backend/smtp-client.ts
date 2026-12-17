@@ -6,8 +6,10 @@
  *
  * 安全约束：
  * - 密码只在 AUTH 步骤编码发送，不进错误说明、不进日志；失败只给类别码；
- * - `security: "none"` 不加密，只适用于本机或受信网络，凭据明文走线（调用方应只在回环上用）；
- * - 证书校验默认开启，私有 CA 通过 `ca` 传入 PEM。
+ * - `security: "none"` 不加密，只适用于本机或受信网络，凭据明文走线；带凭据的 none 只允许回环主机，由服务层在保存与取用凭据时拒绝；
+ * - 证书校验默认开启，私有 CA 通过 `ca` 传入 PEM；
+ * - 每一步（连接、STARTTLS 握手、等待响应）都有计时器，整次会话另有总截止时间：服务器不回、不握手、
+ *   不换行灌数据都不能让调用方永远等下去，超时即销毁套接字。
  */
 
 import {connect as netConnect, isIP} from "node:net";
@@ -60,7 +62,30 @@ interface Reply {
     readonly lines: readonly string[];
 }
 
-const COMMAND_TIMEOUT_MS = 10_000;
+export interface SmtpLimits {
+    /** 连接、握手或等待一条响应的上限。 */
+    readonly commandTimeoutMs: number;
+    /** 整次探活或发信的总截止时间；每一步的计时器都不会越过它。 */
+    readonly totalTimeoutMs: number;
+}
+
+export const DEFAULT_SMTP_LIMITS: SmtpLimits = {commandTimeoutMs: 10_000, totalTimeoutMs: 30_000};
+
+/** 一条响应（含全部续行）与一行未结束数据的缓冲上限；超过按协议错误处理，防恶意服务器无换行灌数据。 */
+const MAX_REPLY_BYTES = 64 * 1024;
+
+const NETWORK_ERROR_CODES = new Set(["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "EHOSTUNREACH", "ENETUNREACH", "ECONNRESET", "EADDRNOTAVAIL"]);
+
+/**
+ * 连接阶段的错误归类。隐式 TLS 的 `tlsConnect` 对“端口没人监听”“域名解析失败”也报错，
+ * 这类是网络不可达，不能算证书或握手失败，否则排障方向会被带偏。
+ */
+function classifyConnectError(error: Error, security: SmtpSecurity): SmtpFailureCode {
+    const code = (error as {code?: unknown}).code;
+    if (typeof code === "string" && NETWORK_ERROR_CODES.has(code)) return "unreachable";
+    if (security === "tls" || /TLS|certificate|SSL/iu.test(error.message)) return "tls_failed";
+    return "unreachable";
+}
 
 /** TLS 的 SNI 不允许是 IP 地址；连 IP 时不设，证书仍按主机地址校验。 */
 function tlsHostOptions(config: SmtpConnectionConfig): {host?: string; servername?: string; ca?: string} {
@@ -76,9 +101,12 @@ class ReplyReader {
     readonly #pending: Array<{resolve: (reply: Reply) => void; reject: (error: Error) => void}> = [];
     readonly #lines: string[] = [];
     readonly #ready: Reply[] = [];
+    #lineBytes = 0;
     #failure: Error | null = null;
 
-    push(chunk: string): void {
+    /** 返回 false 表示对端超限或已失败，调用方应销毁连接。 */
+    push(chunk: string): boolean {
+        if (this.#failure !== null) return false;
         this.#buffer += chunk;
         for (;;) {
             const newline = this.#buffer.indexOf("\n");
@@ -86,14 +114,22 @@ class ReplyReader {
             const line = this.#buffer.slice(0, newline).replace(/\r$/u, "");
             this.#buffer = this.#buffer.slice(newline + 1);
             this.#lines.push(line);
-            const match = /^(\d{3})([ -])/u.exec(line);
-            if (match !== null && match[2] === " ") {
+            this.#lineBytes += line.length;
+            // RFC 5321 4.2：末行是“三位码”，其后的空格与文本可省；续行才必须是 `-`。
+            const match = /^(\d{3})(?:([ -])|$)/u.exec(line);
+            if (match !== null && match[2] !== "-") {
                 const reply: Reply = {code: Number(match[1]), lines: this.#lines.splice(0)};
+                this.#lineBytes = 0;
                 const waiter = this.#pending.shift();
                 if (waiter === undefined) this.#ready.push(reply);
                 else waiter.resolve(reply);
             }
         }
+        if (this.#buffer.length + this.#lineBytes > MAX_REPLY_BYTES) {
+            this.fail(new SmtpError("protocol_error", "SMTP server reply is too large."));
+            return false;
+        }
+        return true;
     }
 
     fail(error: Error): void {
@@ -124,41 +160,67 @@ class ReplyReader {
 class SmtpSession {
     #socket: Socket | TLSSocket;
     #reader = new ReplyReader();
+    readonly #limits: SmtpLimits;
+    readonly #deadlineAt: number;
 
-    private constructor(socket: Socket | TLSSocket) {
+    private constructor(socket: Socket | TLSSocket, limits: SmtpLimits, deadlineAt: number) {
         this.#socket = socket;
+        this.#limits = limits;
+        this.#deadlineAt = deadlineAt;
         this.#attach(socket);
+    }
+
+    /** 下一步最多还能等多久：单步上限与总截止时间里更紧的那个。 */
+    static budget(limits: SmtpLimits, deadlineAt: number): number {
+        return Math.max(0, Math.min(limits.commandTimeoutMs, deadlineAt - Date.now()));
     }
 
     #attach(socket: Socket | TLSSocket): void {
         socket.setEncoding("utf8");
-        socket.on("data", (chunk: string) => this.#reader.push(chunk));
-        socket.on("error", (error: Error) => this.#reader.fail(new SmtpError(error.message.includes("TLS") || error.message.includes("certificate") ? "tls_failed" : "unreachable", "SMTP connection failed.")));
+        socket.on("data", (chunk: string) => {
+            if (!this.#reader.push(chunk)) socket.destroy();
+        });
+        socket.on("error", (error: Error) => this.#reader.fail(new SmtpError(classifyConnectError(error, "starttls"), "SMTP connection failed.")));
         socket.on("close", () => this.#reader.fail(new SmtpError("protocol_error", "SMTP connection closed unexpectedly.")));
     }
 
-    static async open(config: SmtpConnectionConfig): Promise<SmtpSession> {
+    static async open(config: SmtpConnectionConfig, limits: SmtpLimits, deadlineAt: number): Promise<SmtpSession> {
         const socket = await new Promise<Socket | TLSSocket>((resolve, reject) => {
-            const timer = setTimeout(() => reject(new SmtpError("timeout", "SMTP connection timed out.")), COMMAND_TIMEOUT_MS);
+            let settled = false;
+            const timer = setTimeout(() => {
+                if (settled) return;
+                settled = true;
+                // 超时后连接仍可能在后台成功；不销毁就是泄漏的套接字，且后到的 ready 会摘掉唯一的 error 监听。
+                opened.destroy();
+                reject(new SmtpError("timeout", "SMTP connection timed out."));
+            }, SmtpSession.budget(limits, deadlineAt));
             const onError = (error: Error): void => {
+                if (settled) return;
+                settled = true;
                 clearTimeout(timer);
-                reject(new SmtpError(config.security === "tls" ? "tls_failed" : "unreachable", `SMTP connection failed (${error.name}).`));
+                opened.destroy();
+                reject(new SmtpError(classifyConnectError(error, config.security), `SMTP connection failed (${error.name}).`));
             };
-            const ready = (opened: Socket | TLSSocket): void => {
+            const ready = (connected: Socket | TLSSocket): void => {
+                if (settled) {
+                    connected.destroy();
+                    return;
+                }
+                settled = true;
                 clearTimeout(timer);
-                opened.removeListener("error", onError);
-                resolve(opened);
+                connected.removeListener("error", onError);
+                resolve(connected);
             };
             const opened = config.security === "tls"
                 ? tlsConnect({host: config.host, port: config.port, ...tlsHostOptions(config)}, () => ready(opened))
                 : netConnect({host: config.host, port: config.port}, () => ready(opened));
-            opened.once("error", onError);
+            opened.on("error", onError);
         });
-        return new SmtpSession(socket);
+        return new SmtpSession(socket, limits, deadlineAt);
     }
 
     async expect(accept: readonly number[], failure: SmtpFailureCode = "protocol_error"): Promise<Reply> {
-        const reply = await this.#reader.next(COMMAND_TIMEOUT_MS);
+        const reply = await this.#reader.next(SmtpSession.budget(this.#limits, this.#deadlineAt));
         if (!accept.includes(reply.code)) throw new SmtpError(failure, `SMTP server answered ${String(reply.code)}.`);
         return reply;
     }
@@ -168,15 +230,37 @@ class SmtpSession {
         return this.expect(accept, failure);
     }
 
-    /** STARTTLS 之后把同一条连接升级成 TLS，并换一个全新的响应读取器。 */
+    /**
+     * STARTTLS 之后把同一条连接升级成 TLS，并换一个全新的响应读取器。
+     * 服务器回了 220 却不握手时没有任何事件可等，只能靠计时器销毁套接字，否则调用方（含串行评估队列）会永远挂住。
+     */
     async upgrade(config: SmtpConnectionConfig): Promise<void> {
         const plain = this.#socket;
         plain.removeAllListeners("data");
         plain.removeAllListeners("close");
         plain.removeAllListeners("error");
         const secured = await new Promise<TLSSocket>((resolve, reject) => {
-            const tls = tlsConnect({socket: plain, ...tlsHostOptions(config)}, () => resolve(tls));
-            tls.once("error", () => reject(new SmtpError("tls_failed", "SMTP STARTTLS handshake failed.")));
+            let settled = false;
+            const settle = (outcome: () => void): void => {
+                if (settled) return;
+                settled = true;
+                clearTimeout(timer);
+                outcome();
+            };
+            const tls = tlsConnect({socket: plain, ...tlsHostOptions(config)}, () => settle(() => {
+                tls.removeListener("error", onError);
+                tls.removeListener("close", onClose);
+                resolve(tls);
+            }));
+            const fail = (code: SmtpFailureCode, message: string): void => settle(() => {
+                tls.destroy();
+                reject(new SmtpError(code, message));
+            });
+            const onError = (): void => fail("tls_failed", "SMTP STARTTLS handshake failed.");
+            const onClose = (): void => fail("tls_failed", "SMTP STARTTLS handshake failed.");
+            const timer = setTimeout(() => fail("timeout", "SMTP STARTTLS handshake timed out."), SmtpSession.budget(this.#limits, this.#deadlineAt));
+            tls.on("error", onError);
+            tls.on("close", onClose);
         });
         this.#reader = new ReplyReader();
         this.#socket = secured;
@@ -246,11 +330,20 @@ function bareAddress(value: string): string {
     return value.replace(/[\r\n<>]/gu, "").trim();
 }
 
+/**
+ * 发件与收件地址的基本语法：只允许可打印 ASCII、无空白与头部特殊字符、恰好一个 `@`。
+ * 非 ASCII 地址需要 SMTPUTF8，本客户端不协商；放进头部会被严格服务器整封退回。
+ */
+export function isValidMailbox(value: string): boolean {
+    return /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+@[A-Za-z0-9.-]+$/u.test(bareAddress(value)) && bareAddress(value) === value.trim();
+}
+
 function buildMessage(mail: SmtpMail): string {
     const body = Buffer.from(mail.text, "utf8").toString("base64").replace(/(.{76})/gu, "$1\r\n");
     return [
         `From: ${bareAddress(mail.from)}`,
-        `To: ${mail.to.map(bareAddress).join(", ")}`,
+        // 最多 10 个地址时单行会超过 RFC 5322 的 998 字符上限，按地址折行。
+        `To: ${mail.to.map(bareAddress).join(",\r\n ")}`,
         `Subject: ${encodeHeader(mail.subject)}`,
         `Date: ${new Date().toUTCString()}`,
         `Message-ID: <${crypto.randomUUID()}@cosmos.local>`,
@@ -262,11 +355,16 @@ function buildMessage(mail: SmtpMail): string {
     ].join("\r\n");
 }
 
-export async function probeSmtp(config: SmtpConnectionConfig, credentials: SmtpCredentials | null): Promise<SmtpProbeResult> {
+export async function probeSmtp(
+    config: SmtpConnectionConfig,
+    credentials: SmtpCredentials | null,
+    limits: SmtpLimits = DEFAULT_SMTP_LIMITS,
+): Promise<SmtpProbeResult> {
     const started = Date.now();
+    const deadlineAt = started + limits.totalTimeoutMs;
     let session: SmtpSession | null = null;
     try {
-        session = await SmtpSession.open(config);
+        session = await SmtpSession.open(config, limits, deadlineAt);
         const result = await handshake(session, config, credentials);
         await session.command("QUIT", [221]).catch(() => undefined);
         return {ok: true, code: null, latencyMs: Date.now() - started, ...result};
@@ -278,10 +376,19 @@ export async function probeSmtp(config: SmtpConnectionConfig, credentials: SmtpC
     }
 }
 
-export async function sendSmtpMail(config: SmtpConnectionConfig, credentials: SmtpCredentials | null, mail: SmtpMail): Promise<void> {
+export async function sendSmtpMail(
+    config: SmtpConnectionConfig,
+    credentials: SmtpCredentials | null,
+    mail: SmtpMail,
+    limits: SmtpLimits = DEFAULT_SMTP_LIMITS,
+): Promise<void> {
+    for (const address of [mail.from, ...mail.to]) {
+        if (!isValidMailbox(address)) throw new SmtpError("rejected", "Mail address is not a plain ASCII mailbox.");
+    }
+    const deadlineAt = Date.now() + limits.totalTimeoutMs;
     let session: SmtpSession | null = null;
     try {
-        session = await SmtpSession.open(config);
+        session = await SmtpSession.open(config, limits, deadlineAt);
         await handshake(session, config, credentials);
         await session.command(`MAIL FROM:<${bareAddress(mail.from)}>`, [250], "rejected");
         for (const recipient of mail.to) await session.command(`RCPT TO:<${bareAddress(recipient)}>`, [250, 251], "rejected");

@@ -12,6 +12,18 @@ import type {IngestedQqMessage} from "cosmos/plugins/channels-qq/shared/contract
 
 export const WATCHDOG_SETTING_KEYS = {
     smtp: "watchdog.smtp",
+    /** SMTP 单步等待上限（毫秒）。 */
+    smtpCommandTimeoutMs: "watchdog.smtp.commandTimeoutMs",
+    /** 一次探活或发信的总截止时间（毫秒）。 */
+    smtpTotalTimeoutMs: "watchdog.smtp.totalTimeoutMs",
+    /** 单条正则在隔离子进程里的匹配上限（毫秒），超时即强杀并停用该规则。 */
+    regexTimeoutMs: "watchdog.regex.timeoutMs",
+    /** 一条消息最多触发几次语义分诊。 */
+    semanticPerMessage: "watchdog.semantic.perMessage",
+    /** 一个窗口内最多做几次语义分诊（每次都是一次完整模型调用）。 */
+    semanticPerWindow: "watchdog.semantic.perWindow",
+    /** 语义分诊预算窗口长度（秒）。 */
+    semanticWindowSeconds: "watchdog.semantic.windowSeconds",
 } as const;
 
 export const SMTP_SECRET_REF = "sec_smtp_main";
@@ -39,6 +51,8 @@ export interface WatchdogRuleView {
     readonly notify: WatchdogNotify;
     readonly lastHitAt: number | null;
     readonly snoozedUntil: number | null;
+    /** 规则被系统停用的原因；用户手动停用或未停用为 null。改了模式或重新启用后清除。 */
+    readonly disabledReason: "regex_timeout" | null;
 }
 
 export interface WatchdogRuleInput {
@@ -135,7 +149,7 @@ export interface CosmosWatchdogService {
 
     status(): WatchdogStatusView;
     subscribe(listener: (event: WatchdogEvent) => void): () => void;
-    /** 对一批入库消息跑规则；正常由 QQ 渠道订阅触发，也供测试与补扫直接调用。 */
+    /** 对一批入库消息跑规则；正常由 QQ 渠道订阅触发，也供测试与补扫直接调用。通知在独立队列里异步发出，返回的告警此时还没有通知结果。 */
     evaluate(messages: readonly IngestedQqMessage[]): Promise<readonly WatchdogAlertView[]>;
     /** 等待已排队的评估与通知全部完成。 */
     idle(): Promise<void>;

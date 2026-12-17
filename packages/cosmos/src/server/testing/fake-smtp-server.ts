@@ -1,6 +1,7 @@
 /**
  * 本机回环的假 SMTP 服务器（真实 TCP）：支持 EHLO、AUTH PLAIN / LOGIN、STARTTLS、隐式 TLS、MAIL / RCPT / DATA，
  * 记录收到的邮件与认证凭据；可配置拒绝认证。收件正文按 base64 解码后交给断言。
+ * `misbehave` 让它模拟行为不端的服务器（升级后不握手、只有三位码的末行、无换行灌数据），用来验证客户端不会被拖死。
  */
 
 import {createServer} from "node:net";
@@ -30,6 +31,12 @@ export interface FakeSmtpOptions {
     readonly authMethods?: readonly string[];
     /** 只接受这组凭据，其余返回 535。 */
     readonly accept?: {readonly username: string; readonly password: string};
+    /**
+     * - `starttls-no-handshake`：回 `220` 之后不再读写（需要 `mode: "starttls"`）；
+     * - `bare-final-code`：EHLO 响应的末行只有 `250`，没有空格与文本；
+     * - `flood-without-newline`：连上后直接灌一大段没有换行的数据，不发问候。
+     */
+    readonly misbehave?: "starttls-no-handshake" | "bare-final-code" | "flood-without-newline";
 }
 
 function decodeSubject(raw: string): string {
@@ -42,9 +49,12 @@ export async function startFakeSmtp(options: FakeSmtpOptions = {}): Promise<Fake
     const authMethods = options.authMethods ?? ["PLAIN", "LOGIN"];
     const mails: ReceivedMail[] = [];
     const logins: FakeSmtp["logins"] = [];
+    const sockets = new Set<Socket>();
 
     const handle = (initial: Socket): void => {
         let socket: Socket = initial;
+        sockets.add(initial);
+        initial.on("close", () => sockets.delete(initial));
         let secure = initial instanceof TLSSocket;
         let buffer = "";
         let state: "command" | "data" | "login-user" | "login-pass" = "command";
@@ -89,7 +99,9 @@ export async function startFakeSmtp(options: FakeSmtpOptions = {}): Promise<Fake
                 return;
             }
             const upper = line.toUpperCase();
-            if (upper.startsWith("EHLO")) {
+            if (upper.startsWith("EHLO") && options.misbehave === "bare-final-code") {
+                socket.write("250-cosmos.fake\r\n250\r\n");
+            } else if (upper.startsWith("EHLO")) {
                 const lines = ["250-cosmos.fake"];
                 if (mode === "starttls" && !secure) lines.push("250-STARTTLS");
                 lines.push(`250 AUTH ${authMethods.join(" ")}`);
@@ -98,6 +110,7 @@ export async function startFakeSmtp(options: FakeSmtpOptions = {}): Promise<Fake
                 write("220 Ready to start TLS");
                 const plain = socket;
                 plain.removeAllListeners("data");
+                if (options.misbehave === "starttls-no-handshake") return;
                 const wrapped = new TLSSocket(plain, {isServer: true, key: TEST_KEY_PEM, cert: TEST_CERT_PEM});
                 wrapped.setEncoding("utf8");
                 wrapped.on("data", (chunk: string) => onData(chunk));
@@ -141,7 +154,8 @@ export async function startFakeSmtp(options: FakeSmtpOptions = {}): Promise<Fake
         socket.setEncoding("utf8");
         socket.on("data", (chunk: string) => onData(chunk));
         socket.on("error", () => undefined);
-        write("220 cosmos.fake ESMTP ready");
+        if (options.misbehave === "flood-without-newline") socket.write("x".repeat(200_000));
+        else write("220 cosmos.fake ESMTP ready");
     };
 
     const server: Server = mode === "tls"
@@ -156,6 +170,8 @@ export async function startFakeSmtp(options: FakeSmtpOptions = {}): Promise<Fake
         logins,
         stop: () => {
             server.close();
+            // 行为不端的连接不会自己结束，不销毁的话测试进程会被它们拖着不退出。
+            for (const socket of sockets) socket.destroy();
         },
     };
 }

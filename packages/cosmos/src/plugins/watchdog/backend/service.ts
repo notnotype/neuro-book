@@ -2,8 +2,10 @@
  * Watchdog 服务：规则、告警、处理动作、SSE 事件扇出与双通道通知。
  *
  * 时序与所有权：
- * - 对 QQ 渠道的入库订阅只把批次排进内部串行队列（`queue`），规则评估与通知都在队列里按序做，
- *   所以同一批消息里的告警顺序稳定，通知失败不会拖慢消息入库；
+ * - 对 QQ 渠道的入库订阅只把批次排进内部串行队列（`queue`），规则评估在队列里按序做，同一批消息里的告警顺序稳定；
+ *   通知（QQ 回推、邮件）排进另一条串行队列（`notifyQueue`），慢的或卡住的 SMTP 只拖慢后续通知，不会拖停规则评估与告警入库；
+ * - 正则规则在可强杀的子进程里匹配（`regex-runner`），超时的规则被停用并留下可见原因；
+ * - 语义分诊每次都是一次模型调用，受每条消息与每个窗口的次数上限约束，超限只跳过语义规则；
  * - 告警一律落库（保留审计），通知受规则的冷却窗口约束，静默（snooze）则连告警都不产生；
  * - 机器人自己发出的消息（`fromSelf`）不参与评估，否则回推的告警会被拉回来再次触发；
  * - 告警、邮件正文里只有脱敏文字：别名、掩码账号，真实群号与令牌不进这里。
@@ -32,9 +34,11 @@ import type {
     WatchdogSeverity,
     WatchdogStatusView,
 } from "../shared/contracts";
+import {createRegexRunner} from "./regex-runner";
+import type {RegexRunner} from "./regex-runner";
 import {compileRulePattern, keywordList, matchRule} from "./rule-match";
-import {probeSmtp, sendSmtpMail} from "./smtp-client";
-import type {SmtpConnectionConfig, SmtpCredentials} from "./smtp-client";
+import {DEFAULT_SMTP_LIMITS, isValidMailbox, probeSmtp, sendSmtpMail} from "./smtp-client";
+import type {SmtpConnectionConfig, SmtpCredentials, SmtpLimits} from "./smtp-client";
 
 export type SemanticClassifier = (text: string, criterion: string) => Promise<boolean | null>;
 
@@ -48,7 +52,22 @@ export interface WatchdogDeps {
     /** 可选的语义分诊；缺省或返回 null（模型不可用）时语义规则不命中。 */
     readonly classify?: SemanticClassifier;
     readonly report: (event: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
+    /** 取 SMTP 超时上限；缺省用默认值。每次发信与探活前读取，设置改动即时生效。 */
+    readonly smtpLimits?: () => SmtpLimits;
+    /** 取单条正则的匹配上限（毫秒）。 */
+    readonly regexTimeoutMs?: () => number;
+    /** 取语义分诊预算。 */
+    readonly semanticBudget?: () => SemanticBudget;
 }
+
+export interface SemanticBudget {
+    readonly perMessage: number;
+    readonly perWindow: number;
+    readonly windowSeconds: number;
+}
+
+export const DEFAULT_SEMANTIC_BUDGET: SemanticBudget = {perMessage: 3, perWindow: 60, windowSeconds: 60};
+export const DEFAULT_REGEX_TIMEOUT_MS = 500;
 
 interface RuleRow {
     id: string;
@@ -88,15 +107,31 @@ interface StoredSmtp {
     ca?: string;
 }
 
+/** 加密存储里的凭据：连同它登录的服务器一起存，服务器变了就不再认。 */
+interface StoredCredentials extends SmtpCredentials {
+    readonly binding: string;
+}
+
+/** 只有回环主机允许 `security: "none"` 带凭据：明文 AUTH 发到别处等于把密码送给链路上的任何人。 */
+function isLoopbackHost(host: string): boolean {
+    const bare = host.replace(/^\[|\]$/gu, "").toLowerCase();
+    return bare === "localhost" || bare === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/u.test(bare);
+}
+
+const bindingOf = (smtp: {readonly host: string; readonly port: number; readonly security: string}): string => `${smtp.host.toLowerCase()}:${String(smtp.port)}:${smtp.security}`;
+
 const SEVERITY_LABEL: Readonly<Record<WatchdogSeverity, string>> = {normal: "提示", watch: "关注", alert: "告警"};
 const EXCERPT_LENGTH = 160;
 
-export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService & {initialize(): Promise<void>; attach(): () => void} {
+export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService & {initialize(): Promise<void>; attach(): () => void; close(): void} {
     const {storage, secrets, settings, qq, clock} = deps;
     const db = storage.db;
     const listeners = new Set<(event: WatchdogEvent) => void>();
     let queue: Promise<unknown> = Promise.resolve();
+    let notifyQueue: Promise<unknown> = Promise.resolve();
     let hasCredentials = false;
+    const regexRunner: RegexRunner = createRegexRunner();
+    const semanticWindow = {startedAt: Number.NEGATIVE_INFINITY, used: 0, reported: new Set<string>()};
 
     const selectRules = db.query<RuleRow, []>(
         "SELECT id, name, enabled, kind, pattern, source_id, severity, cooldown_seconds, notify_json, last_hit_at, snoozed_until FROM watchdog_rules ORDER BY created_at, rowid",
@@ -118,6 +153,25 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
         }
     };
 
+    // 系统停用原因存在 connector_state 里，不动业务表结构；规则被删或模式改过时一并清掉。
+    const disabledKey = (ruleId: string): string => `disabled:${ruleId}`;
+    const readDisabledReason = (ruleId: string): WatchdogRuleView["disabledReason"] => {
+        const row = db.query<{value_json: string}, [string]>("SELECT value_json FROM connector_state WHERE namespace = 'watchdog' AND key = ?").get(disabledKey(ruleId));
+        return row === null ? null : (JSON.parse(row.value_json) as WatchdogRuleView["disabledReason"]);
+    };
+    const clearDisabledReason = (ruleId: string): void => {
+        db.query("DELETE FROM connector_state WHERE namespace = 'watchdog' AND key = ?").run(disabledKey(ruleId));
+    };
+    const disableRule = (ruleId: string, reason: NonNullable<WatchdogRuleView["disabledReason"]>): void => {
+        const now = clock.now();
+        db.query("UPDATE watchdog_rules SET enabled = 0, updated_at = ? WHERE id = ?").run(now, ruleId);
+        db.query(
+            `INSERT INTO connector_state (namespace, key, value_json, version, updated_at) VALUES ('watchdog', ?, ?, 1, ?)
+             ON CONFLICT(namespace, key) DO UPDATE SET value_json = excluded.value_json, version = version + 1, updated_at = excluded.updated_at`,
+        ).run(disabledKey(ruleId), JSON.stringify(reason), now);
+        emit({type: "status", status: status()});
+    };
+
     const toRuleView = (row: RuleRow): WatchdogRuleView => ({
         id: row.id,
         name: row.name,
@@ -130,6 +184,7 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
         notify: JSON.parse(row.notify_json) as WatchdogNotify,
         lastHitAt: row.last_hit_at,
         snoozedUntil: row.snoozed_until,
+        disabledReason: row.enabled === 1 ? null : readDisabledReason(row.id),
     });
 
     const toAlertView = (row: AlertRow): WatchdogAlertView => ({
@@ -190,6 +245,8 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
             sourceId: patch.sourceId === undefined ? row.source_id : patch.sourceId,
         };
         validateRule(next);
+        // 模式、类型改了或被重新启用，之前“匹配超时”的结论不再适用。
+        if (patch.pattern !== undefined || patch.kind !== undefined || patch.enabled === true) clearDisabledReason(id);
         db.query(
             `UPDATE watchdog_rules SET name = ?, enabled = ?, kind = ?, pattern = ?, source_id = ?, severity = ?, cooldown_seconds = ?, notify_json = ?, updated_at = ? WHERE id = ?`,
         ).run(
@@ -210,6 +267,7 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
 
     const removeRule: CosmosWatchdogService["removeRule"] = (id) => {
         const removed = db.query("DELETE FROM watchdog_rules WHERE id = ?").run(id).changes > 0;
+        if (removed) clearDisabledReason(id);
         if (removed) emit({type: "status", status: status()});
         return removed;
     };
@@ -308,16 +366,25 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
         return raw !== null && typeof raw === "object" && typeof raw.host === "string" ? raw : null;
     };
 
-    const readCredentials = async (): Promise<SmtpCredentials | null> => {
+    /**
+     * 只返回绑定在当前 `host:port:security` 上、且连接方式允许发送的凭据。
+     * 密码不能因为用户改了服务器地址就悄悄发往新主机，也不能在非回环的明文连接上发送。
+     */
+    const readCredentials = async (smtp: StoredSmtp): Promise<SmtpCredentials | null> => {
         const raw = await secrets.read(SMTP_SECRET_REF);
         if (raw === null) return null;
         try {
-            const parsed = JSON.parse(raw) as SmtpCredentials;
-            return typeof parsed.username === "string" && typeof parsed.password === "string" ? parsed : null;
+            const parsed = JSON.parse(raw) as Partial<StoredCredentials>;
+            if (typeof parsed.username !== "string" || typeof parsed.password !== "string") return null;
+            if (parsed.binding !== bindingOf(smtp)) return null;
+            if (smtp.security === "none" && !isLoopbackHost(smtp.host)) return null;
+            return {username: parsed.username, password: parsed.password};
         } catch {
             return null;
         }
     };
+
+    const smtpLimits = (): SmtpLimits => deps.smtpLimits?.() ?? DEFAULT_SMTP_LIMITS;
 
     const connectionOf = (smtp: StoredSmtp): SmtpConnectionConfig => ({host: smtp.host, port: smtp.port, security: smtp.security, ...(smtp.ca === undefined ? {} : {ca: smtp.ca})});
 
@@ -327,12 +394,23 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
     };
 
     const setEmailConfig = async (input: EmailConfigInput): Promise<EmailConfigView> => {
+        if (![input.from, ...input.to].every(isValidMailbox)) throw new Error("From and To must be plain ASCII mailbox addresses.");
         const stored: StoredSmtp = {host: input.host, port: input.port, security: input.security, from: input.from, to: [...input.to], ...(input.ca === undefined ? {} : {ca: input.ca})};
+        const providesCredentials = input.username !== undefined && input.password !== undefined;
+        if (input.security === "none" && !isLoopbackHost(input.host) && providesCredentials) {
+            throw new Error("Credentials may only be sent unencrypted to a loopback host; use starttls or tls.");
+        }
+        const previous = readSmtp();
         const written = await settings.set(WATCHDOG_SETTING_KEYS.smtp, stored);
         if (!written.ok) throw new Error("Could not save the SMTP settings.");
         if (input.username !== undefined && input.password !== undefined) {
-            await secrets.put(SMTP_SECRET_REF, JSON.stringify({username: input.username, password: input.password}));
+            const credentials: StoredCredentials = {username: input.username, password: input.password, binding: bindingOf(stored)};
+            await secrets.put(SMTP_SECRET_REF, JSON.stringify(credentials));
             hasCredentials = true;
+        } else if (hasCredentials && (previous === null || bindingOf(previous) !== bindingOf(stored))) {
+            // 服务器变了又没给新密码：旧密码是为旧服务器存的，直接清掉，要求重新填写。
+            await secrets.delete(SMTP_SECRET_REF);
+            hasCredentials = false;
         }
         emit({type: "status", status: status()});
         return getEmailConfig();
@@ -341,14 +419,14 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
     const probeEmail = async () => {
         const smtp = readSmtp();
         if (smtp === null) return {ok: false, code: "not_configured", latencyMs: 0, starttls: false, authMethods: [], authenticated: false};
-        return probeSmtp(connectionOf(smtp), await readCredentials());
+        return probeSmtp(connectionOf(smtp), await readCredentials(smtp), smtpLimits());
     };
 
     const sendMail = async (subject: string, text: string): Promise<{ok: boolean; code: string | null}> => {
         const smtp = readSmtp();
         if (smtp === null) return {ok: false, code: "not_configured"};
         try {
-            await sendSmtpMail(connectionOf(smtp), await readCredentials(), {from: smtp.from, to: smtp.to, subject, text});
+            await sendSmtpMail(connectionOf(smtp), await readCredentials(smtp), {from: smtp.from, to: smtp.to, subject, text}, smtpLimits());
             return {ok: true, code: null};
         } catch (error) {
             return {ok: false, code: error instanceof Error && "code" in error ? String((error as {code: unknown}).code) : "protocol_error"};
@@ -369,57 +447,113 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
         ).run(lastNotifiedKey(ruleId), JSON.stringify(at), clock.now());
     };
 
-    const notify = async (rule: RuleRow, alert: WatchdogAlertView): Promise<Record<string, string>> => {
+    const notify = async (rule: RuleRow, alert: WatchdogAlertView, now: number): Promise<Record<string, string>> => {
         const settings_ = JSON.parse(rule.notify_json) as WatchdogNotify;
         const notified: Record<string, string> = {};
         if (settings_.qqRuleId === undefined && settings_.email !== true) return notified;
         const lastNotified = readLastNotified(rule.id);
-        const now = clock.now();
         if (lastNotified !== null && now - lastNotified < rule.cooldown_seconds * 1000) {
             if (settings_.qqRuleId !== undefined) notified["qq"] = "cooldown";
             if (settings_.email === true) notified["email"] = "cooldown";
             return notified;
         }
         const body = `来源：${alert.groupAlias}\n原因：${alert.reason}\n内容：${alert.excerpt}`;
-        let attempted = false;
+        let delivered = false;
         if (settings_.qqRuleId !== undefined) {
-            attempted = true;
             const result = await qq.deliver({
                 ruleId: settings_.qqRuleId,
                 text: `【Cosmos ${SEVERITY_LABEL[alert.severity]}】${rule.name}\n${body}`,
                 idempotencyKey: `alert:${alert.id}:qq`,
             });
             notified["qq"] = result.errorCode === null ? result.status : `${result.status}:${result.errorCode}`;
+            if (result.status === "sent" || result.status === "duplicate") delivered = true;
         }
         if (settings_.email === true) {
-            attempted = true;
             const sent = await sendMail(`[Cosmos][${SEVERITY_LABEL[alert.severity]}] ${rule.name}`, `${body}\n\n告警 ID：${alert.id}`);
             notified["email"] = sent.ok ? "sent" : `failed:${sent.code ?? "unknown"}`;
+            if (sent.ok) delivered = true;
         }
-        if (attempted) writeLastNotified(rule.id, now);
+        // 冷却只在至少一个通道真的送达后才开始：一次瞬时故障不该吞掉冷却窗口内所有后续通知。
+        if (delivered) writeLastNotified(rule.id, now);
         return notified;
     };
 
-    const matches = async (rule: RuleRow, message: IngestedQqMessage): Promise<string | null> => {
+    /** 通知排进独立串行队列：冷却读写仍是单写者，而 SMTP 或 LLBot 慢时评估与入库不受影响。 */
+    const enqueueNotify = (rule: RuleRow, alert: WatchdogAlertView, now: number): void => {
+        notifyQueue = notifyQueue.then(async () => {
+            const notified = await notify(rule, alert, now);
+            if (Object.keys(notified).length > 0) {
+                db.query("UPDATE watchdog_alerts SET notified_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(notified), clock.now(), alert.id);
+                const updated = alertById(alert.id);
+                if (updated !== null) emit({type: "alert", alert: updated});
+            }
+        }).catch((error: unknown) => {
+            deps.report("cosmos.watchdog.notify-failed", "Watchdog notification failed", {ruleId: rule.id, error: error instanceof Error ? error.name : "unknown"});
+        });
+    };
+
+    /** 申请一次语义分诊名额；超限时只跳过语义规则，确定性规则不受影响，并在每个窗口里为每种超限记一次诊断。 */
+    const takeSemanticSlot = (usedForMessage: number): boolean => {
+        const budget = deps.semanticBudget?.() ?? DEFAULT_SEMANTIC_BUDGET;
+        const now = clock.now();
+        if (now - semanticWindow.startedAt >= budget.windowSeconds * 1000) {
+            semanticWindow.startedAt = now;
+            semanticWindow.used = 0;
+            semanticWindow.reported.clear();
+        }
+        const exhausted = usedForMessage >= budget.perMessage ? "message" : semanticWindow.used >= budget.perWindow ? "window" : null;
+        if (exhausted !== null) {
+            if (!semanticWindow.reported.has(exhausted)) {
+                semanticWindow.reported.add(exhausted);
+                deps.report("cosmos.watchdog.semantic-budget", "Semantic triage skipped: budget exhausted", {scope: exhausted, perMessage: budget.perMessage, perWindow: budget.perWindow, windowSeconds: budget.windowSeconds});
+            }
+            return false;
+        }
+        semanticWindow.used += 1;
+        return true;
+    };
+
+    interface EvaluationState {
+        semanticCalls: number;
+    }
+
+    const matches = async (rule: RuleRow, message: IngestedQqMessage, state: EvaluationState): Promise<string | null> => {
         if (rule.kind === "semantic") {
             if (deps.classify === undefined || message.text.length < 6) return null;
+            if (!takeSemanticSlot(state.semanticCalls)) return null;
+            state.semanticCalls += 1;
             const verdict = await deps.classify(message.text, rule.pattern);
             return verdict === true ? `语义命中「${rule.pattern}」` : null;
         }
-        return matchRule({kind: rule.kind, pattern: rule.pattern, text: message.text, mentionsSelf: message.mentionsSelf});
+        const result = await matchRule({kind: rule.kind, pattern: rule.pattern, text: message.text, mentionsSelf: message.mentionsSelf}, regexRunner, deps.regexTimeoutMs?.() ?? DEFAULT_REGEX_TIMEOUT_MS);
+        switch (result.status) {
+            case "hit":
+                return result.reason;
+            case "regex_timeout":
+                // 这条正则在硬时限内没跑完，继续留着只会让每条消息都等一个超时：停用并让用户在规则列表里看到原因。
+                disableRule(rule.id, "regex_timeout");
+                deps.report("cosmos.watchdog.regex-timeout", "Regex rule disabled: matching exceeded the time limit", {ruleId: rule.id});
+                return null;
+            case "regex_unavailable":
+                deps.report("cosmos.watchdog.regex-unavailable", "Regex matcher process is unavailable", {ruleId: rule.id});
+                return null;
+            case "miss":
+                return null;
+        }
     };
 
     const runEvaluate = async (messages: readonly IngestedQqMessage[]): Promise<WatchdogAlertView[]> => {
         const created: WatchdogAlertView[] = [];
         for (const message of messages) {
             if (message.fromSelf) continue;
+            const state: EvaluationState = {semanticCalls: 0};
             for (const rule of selectRules.all()) {
                 if (rule.enabled !== 1) continue;
                 if (rule.source_id !== null && rule.source_id !== message.sourceId) continue;
                 if (rule.snoozed_until !== null && rule.snoozed_until > clock.now()) continue;
                 let reason: string | null;
                 try {
-                    reason = await matches(rule, message);
+                    reason = await matches(rule, message, state);
                 } catch (error) {
                     deps.report("cosmos.watchdog.match-failed", "Rule evaluation failed", {ruleId: rule.id, error: error instanceof Error ? error.name : "unknown"});
                     continue;
@@ -436,12 +570,8 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
                 const initial = alertById(alertId)!;
                 emit({type: "alert", alert: initial});
                 emit({type: "status", status: status()});
-                const notified = await notify(rule, initial);
-                if (Object.keys(notified).length > 0) {
-                    db.query("UPDATE watchdog_alerts SET notified_json = ?, updated_at = ? WHERE id = ?").run(JSON.stringify(notified), clock.now(), alertId);
-                    emit({type: "alert", alert: alertById(alertId)!});
-                }
-                created.push(alertById(alertId)!);
+                enqueueNotify(rule, initial, now);
+                created.push(initial);
             }
         }
         return created;
@@ -475,11 +605,16 @@ export function createWatchdogService(deps: WatchdogDeps): CosmosWatchdogService
         evaluate,
         idle: async () => {
             await queue;
+            await notifyQueue;
         },
         getEmailConfig,
         setEmailConfig,
         probeEmail,
         sendTestEmail: () => sendMail("[Cosmos] 测试邮件", "这是一封来自 Cosmos 的测试邮件：SMTP 告警通道可用。"),
+        /** 强杀正则子进程；之后的正则匹配不再可用。 */
+        close() {
+            regexRunner.close();
+        },
         async initialize() {
             hasCredentials = await secrets.has(SMTP_SECRET_REF);
         },
