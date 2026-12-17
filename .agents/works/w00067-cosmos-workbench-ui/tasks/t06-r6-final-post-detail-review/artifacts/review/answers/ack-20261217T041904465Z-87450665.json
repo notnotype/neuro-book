@@ -1,0 +1,15 @@
+{
+    "schema": "nbdev.answer-ack/v1",
+    "workId": "w00067-cosmos-workbench-ui",
+    "taskId": "t06-r6-final-post-detail-review",
+    "artifactId": "review",
+    "ackId": "20261217T041904465Z-87450665",
+    "answers": [
+        "20261217T041657426Z-c6cb2640"
+    ],
+    "through": "20261217T041657426Z-c6cb2640",
+    "included": [
+        ".agents/works/w00067-cosmos-workbench-ui/tasks/t06-r6-final-post-detail-review/README.md"
+    ],
+    "ackedAt": "2026-12-17T04:19:04.465Z"
+}
