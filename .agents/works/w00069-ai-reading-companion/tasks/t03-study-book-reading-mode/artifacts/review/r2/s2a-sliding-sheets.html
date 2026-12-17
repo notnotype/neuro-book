@@ -1,0 +1,3417 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-nb-theme="nbook" data-theme="light" data-nb-appearance="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>《分布式信任简史》· 横向叠页书桌</title>
+<style>
+/* ==========================================================================
+ * === L1 TOKENS ===
+ * 唯一色值与光学材料登记处。L2/L3 严禁出现任何字面颜色（#hex / rgb / hsl）。
+ * ========================================================================== */
+:root {
+  /* 排版：拉丁在前、CJK 在后；字距归零；中文严禁斜体，强调换楷体 */
+  --font-ui: -apple-system, "SF Pro Text", "Segoe UI", "PingFang SC", "Source Han Sans CN", "Noto Sans CJK SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-serif: "Source Han Serif CN", "Noto Serif CJK SC", "FZShuSong-Z01", "Songti SC", "STSong", serif;
+  --font-kai: "FZKai-Z03S", "KaiTi", "STKaiti", "Kaiti SC", "Source Han Serif CN", "Noto Serif CJK SC", serif;
+  --font-display: var(--font-serif);
+  --font-emphasis: var(--font-kai);
+  --font-mono: "SF Mono", ui-monospace, Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+
+  /* 字号与字重 */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 15px;
+  --text-lg: 17px;
+  --text-xl: 22px;
+  --text-2xl: 26px;
+  --weight-normal: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --leading-tight: 1.32;
+  --leading-ui: 1.5;
+  --tracking-ui: 0;
+
+  /* 阅读排版变量（由 Aa 面板实时驱动） */
+  --reader-font: var(--font-serif);
+  --reader-size: 16px;
+  --reader-leading: 1.84;
+
+  /* 间距刻度 */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+  --space-8: 32px;
+
+  /* 几何与圆角 */
+  --border-w: 1px;
+  --radius-inline: 3px;
+  --radius-tag: 5px;
+  --radius-control: 6px;
+  --radius-menu: 8px;
+  --radius-panel: 12px;
+  --radius-paper: 14px;
+  --radius-window: 14px;
+  --radius-pill: 999px;
+  --topbar-h: 44px;
+  --spine-w: 42px;
+  --sheet-gap: 14px;
+
+  /* 动效令牌 */
+  --motion-fast: 110ms;
+  --motion-base: 160ms;
+  --motion-move: 260ms;
+  --motion-enter: 320ms;
+  --motion-layout: 380ms;
+  --ease-layout: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-dialog-leave: cubic-bezier(0.4, 0, 0.8, 0.5);
+
+  /* 默认主题：纸墨昼（NBOOK_LIGHT） */
+  --color-scheme: light;
+  --bg-main: #ece8df;
+  --bg-panel: #fffcf5;
+  --bg-sheet: #fcf8ef;
+  --bg-spine: #f3eee4;
+  --bg-spine-hover: #eae4d8;
+  --bg-sidebar: #f4f0e8;
+  --bg-subtle: #f5f0e6;
+  --bg-input: #fffcf5;
+  --bg-hover: #e7e2d8;
+  --text-main: #1f1c17;
+  --text-secondary: #555048;
+  --text-muted: #686258;
+  --text-inverse: #fffcf5;
+  --border-color: #ddd7cc;
+  --border-strong: #c3bcb0;
+  --accent-main: #076ce1;
+  --accent-text: #0e5bcb;
+  --accent-bg: rgba(7, 108, 225, 0.09);
+  --selection-bg: rgba(7, 108, 225, 0.20);
+  --status-info: #0c6e90;
+  --status-success: #237332;
+  --status-warning: #8e5610;
+  --status-danger: #c0342a;
+  --shadow-color: #3b342b;
+  --light-specular: #ffffff;
+
+  /* 窗体底纹 */
+  --window-backdrop:
+    radial-gradient(64% 48% at 14% 4%, color-mix(in srgb, var(--bg-panel) 52%, transparent) 0%, transparent 74%),
+    radial-gradient(52% 44% at 88% 92%, color-mix(in srgb, var(--shadow-color) 4%, transparent) 0%, transparent 72%);
+
+  /* 语义表面与角色派生 */
+  --page-surface: var(--bg-panel);
+  --sheet-surface: var(--bg-sheet);
+  --spine-surface: var(--bg-spine);
+  --sheet-blur: none;
+  --spine-blur: none;
+  --page-ink: var(--text-main);
+  --page-rule: color-mix(in srgb, var(--page-ink) 11%, transparent);
+  --divider: color-mix(in srgb, var(--text-main) 9%, transparent);
+  --control-outline: color-mix(in srgb, var(--text-main) 13%, transparent);
+  --control-outline-hover: color-mix(in srgb, var(--text-main) 25%, transparent);
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --overlay-item-strong: color-mix(in srgb, var(--text-main) 12%, transparent);
+
+  /* 书页与活页笺投影（用阴影和发丝外环表达层级，绝无左侧装饰条） */
+  --paper-ring: color-mix(in srgb, var(--page-ink) 8%, transparent);
+  --paper-shadow:
+    0 0 0 1px var(--paper-ring),
+    0 1px 2px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+    0 12px 30px -12px color-mix(in srgb, var(--shadow-color) 11%, transparent),
+    0 24px 52px -24px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+  --sheet-shadow:
+    0 0 0 1px var(--paper-ring),
+    0 2px 4px color-mix(in srgb, var(--shadow-color) 6%, transparent),
+    0 14px 32px -12px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+  --spine-shadow:
+    0 0 0 1px var(--paper-ring),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 75%, transparent),
+    0 4px 12px -4px color-mix(in srgb, var(--shadow-color) 8%, transparent);
+  --spine-shadow-hover:
+    0 0 0 1px color-mix(in srgb, var(--accent-main) 34%, var(--paper-ring)),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 85%, transparent),
+    0 8px 18px -6px color-mix(in srgb, var(--shadow-color) 13%, transparent);
+
+  /* 三层光学玻璃浮层（压在 body 下，不嵌套在材质层内） */
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  --overlay-blur: blur(18px) saturate(1.34);
+  --overlay-rim: color-mix(in srgb, var(--light-specular) 84%, transparent);
+  --elevation-popover:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    inset 0 1px 0 var(--overlay-rim),
+    0 4px 12px -2px color-mix(in srgb, var(--shadow-color) 9%, transparent),
+    0 16px 36px -8px color-mix(in srgb, var(--shadow-color) 18%, transparent);
+  --elevation-dialog:
+    0 0 0 0.5px color-mix(in srgb, var(--shadow-color) 16%, transparent),
+    inset 0 1px 0 var(--overlay-rim),
+    0 12px 28px -6px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 28px 64px -14px color-mix(in srgb, var(--shadow-color) 22%, transparent);
+  --scrim-bg: color-mix(in srgb, var(--shadow-color) 18%, transparent);
+
+  /* 纸面交互色与语义色混色 */
+  --term-underline: color-mix(in srgb, var(--accent-text) 46%, transparent);
+  --term-underline-explored: color-mix(in srgb, var(--status-success) 52%, transparent);
+  --term-hover-bg: color-mix(in srgb, var(--accent-main) 8%, transparent);
+  --term-active-bg: color-mix(in srgb, var(--accent-main) 13%, transparent);
+  --analogy-bg: color-mix(in srgb, var(--bg-sidebar) 62%, transparent);
+  --memory-tint: color-mix(in srgb, var(--status-info) 10%, transparent);
+  --memory-ink: var(--status-info);
+  --success-tint: color-mix(in srgb, var(--status-success) 11%, transparent);
+  --warning-tint: color-mix(in srgb, var(--status-warning) 11%, transparent);
+  --research-tint: color-mix(in srgb, var(--bg-sidebar) 76%, transparent);
+  --pill-tray-bg: color-mix(in srgb, var(--text-main) 5%, transparent);
+  --pill-active-bg: var(--bg-panel);
+  --pill-active-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-color) 10%, transparent);
+  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent-main) 72%, transparent);
+  --map-edge: color-mix(in srgb, var(--text-muted) 34%, transparent);
+  --map-edge-active: color-mix(in srgb, var(--accent-main) 64%, transparent);
+  --map-node-bg: var(--bg-panel);
+  --map-node-idle-bg: var(--bg-subtle);
+
+  /* 主题色块预览（仅 L1 登记） */
+  --swatch-light: #fffcf5;
+  --swatch-dark: #25211d;
+  --swatch-mist: #e5ebe8;
+  --swatch-glass: #f0e7d8;
+}
+
+/* 主题 2：纸墨夜（NBOOK_DARK） */
+:root[data-theme="dark"] {
+  --color-scheme: dark;
+  --bg-main: #1d1a17;
+  --bg-panel: #2b2723;
+  --bg-sheet: #2f2b26;
+  --bg-spine: #25221e;
+  --bg-spine-hover: #322d28;
+  --bg-sidebar: #26231f;
+  --bg-subtle: #332e29;
+  --bg-input: #36302a;
+  --bg-hover: #3a352f;
+  --text-main: #efe9df;
+  --text-secondary: #c5beb2;
+  --text-muted: #9f978a;
+  --text-inverse: #1d1a17;
+  --border-color: #3e3933;
+  --border-strong: #524b43;
+  --accent-main: #0a84ff;
+  --accent-text: #66b5ff;
+  --accent-bg: rgba(10, 132, 255, 0.16);
+  --selection-bg: rgba(10, 132, 255, 0.30);
+  --status-info: #64d2ff;
+  --status-success: #34c759;
+  --status-warning: #ffb340;
+  --status-danger: #f98375;
+  --shadow-color: #000000;
+  --light-specular: #ffffff;
+
+  --window-backdrop:
+    radial-gradient(58% 46% at 16% 6%, color-mix(in srgb, var(--status-warning) 7%, transparent) 0%, transparent 72%),
+    radial-gradient(54% 48% at 86% 94%, color-mix(in srgb, var(--accent-main) 8%, transparent) 0%, transparent 74%);
+
+  --page-rule: color-mix(in srgb, var(--page-ink) 13%, transparent);
+  --divider: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --paper-ring: color-mix(in srgb, var(--light-specular) 10%, transparent);
+  --paper-shadow:
+    0 0 0 1px var(--paper-ring),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 8%, transparent),
+    0 18px 44px -14px color-mix(in srgb, var(--shadow-color) 62%, transparent);
+  --sheet-shadow:
+    0 0 0 1px var(--paper-ring),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 9%, transparent),
+    0 18px 42px -12px color-mix(in srgb, var(--shadow-color) 64%, transparent);
+  --spine-shadow:
+    0 0 0 1px color-mix(in srgb, var(--light-specular) 9%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 8%, transparent),
+    0 6px 18px -6px color-mix(in srgb, var(--shadow-color) 46%, transparent);
+  --spine-shadow-hover:
+    0 0 0 1px color-mix(in srgb, var(--accent-text) 42%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 12%, transparent),
+    0 10px 24px -6px color-mix(in srgb, var(--shadow-color) 58%, transparent);
+
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  --overlay-blur: blur(18px) saturate(1.28) brightness(0.96);
+  --overlay-rim: color-mix(in srgb, var(--light-specular) 14%, transparent);
+  --overlay-item-active: color-mix(in srgb, var(--text-main) 10%, transparent);
+  --overlay-item-strong: color-mix(in srgb, var(--text-main) 16%, transparent);
+  --elevation-popover:
+    0 0 0 0.5px color-mix(in srgb, var(--light-specular) 14%, transparent),
+    inset 0 1px 0 var(--overlay-rim),
+    0 8px 20px -2px color-mix(in srgb, var(--shadow-color) 48%, transparent),
+    0 22px 52px -8px color-mix(in srgb, var(--shadow-color) 60%, transparent);
+  --elevation-dialog:
+    0 0 0 0.5px color-mix(in srgb, var(--light-specular) 16%, transparent),
+    inset 0 1px 0 var(--overlay-rim),
+    0 14px 36px -6px color-mix(in srgb, var(--shadow-color) 56%, transparent),
+    0 34px 74px -14px color-mix(in srgb, var(--shadow-color) 68%, transparent);
+  --scrim-bg: color-mix(in srgb, var(--shadow-color) 46%, transparent);
+
+  --term-underline: color-mix(in srgb, var(--accent-text) 56%, transparent);
+  --term-underline-explored: color-mix(in srgb, var(--status-success) 56%, transparent);
+  --analogy-bg: color-mix(in srgb, var(--text-main) 4.5%, var(--bg-sheet));
+  --research-tint: color-mix(in srgb, var(--text-main) 4.5%, var(--bg-panel));
+  --pill-tray-bg: color-mix(in srgb, var(--text-main) 7%, transparent);
+  --pill-active-bg: var(--bg-input);
+  --pill-active-shadow: 0 1px 3px color-mix(in srgb, var(--shadow-color) 42%, transparent);
+  --map-node-bg: var(--bg-sheet);
+  --map-node-idle-bg: var(--bg-sidebar);
+}
+
+/* 主题 3：青岚（清寂远山书斋） */
+:root[data-theme="mist"] {
+  --color-scheme: light;
+  --bg-main: #e2eae7;
+  --bg-panel: #f8fbf9;
+  --bg-sheet: #f3f8f5;
+  --bg-spine: #eaf1ee;
+  --bg-spine-hover: #dfeae5;
+  --bg-sidebar: #ecf2ef;
+  --bg-subtle: #eef4f1;
+  --bg-input: #f8fbf9;
+  --bg-hover: #dce5e1;
+  --text-main: #1b2623;
+  --text-secondary: #495954;
+  --text-muted: #5d6e68;
+  --text-inverse: #f8fbf9;
+  --border-color: #cfd9d4;
+  --border-strong: #b2c1ba;
+  --accent-main: #1c6e66;
+  --accent-text: #155952;
+  --accent-bg: rgba(28, 110, 102, 0.10);
+  --selection-bg: rgba(28, 110, 102, 0.20);
+  --status-info: #1b6b88;
+  --status-success: #246f43;
+  --status-warning: #8c5c19;
+  --status-danger: #b83a34;
+  --shadow-color: #1f332d;
+  --light-specular: #ffffff;
+
+  --window-backdrop:
+    radial-gradient(62% 48% at 14% 6%, color-mix(in srgb, var(--accent-main) 11%, transparent) 0%, transparent 74%),
+    radial-gradient(50% 44% at 88% 90%, color-mix(in srgb, var(--status-info) 8%, transparent) 0%, transparent 72%);
+
+  --analogy-bg: color-mix(in srgb, var(--bg-sidebar) 68%, transparent);
+  --research-tint: color-mix(in srgb, var(--bg-sidebar) 78%, transparent);
+}
+
+/* 主题 4：宣纸毛玻璃（柔彩书案底纹 + 通透磨砂叠页与书脊） */
+:root[data-theme="glass"] {
+  --color-scheme: light;
+  --bg-main: #e9e2d4;
+  --bg-panel: #fffdf8;
+  --bg-sheet: #fdfaf2;
+  --bg-spine: #f6f0e4;
+  --bg-spine-hover: #efe7d8;
+  --bg-sidebar: #f5efe3;
+  --bg-subtle: #f5efe2;
+  --bg-input: #fffdf8;
+  --bg-hover: #e5ded0;
+  --text-main: #1f1c17;
+  --text-secondary: #514d45;
+  --text-muted: #656056;
+  --text-inverse: #fffdf8;
+  --border-color: #dbd3c5;
+  --border-strong: #bfb5a4;
+  --accent-main: #076ce1;
+  --accent-text: #0e5bcb;
+  --accent-bg: rgba(7, 108, 225, 0.11);
+  --selection-bg: rgba(7, 108, 225, 0.22);
+  --status-info: #0c6e90;
+  --status-success: #237332;
+  --status-warning: #8e5610;
+  --status-danger: #c0342a;
+  --shadow-color: #3a3126;
+  --light-specular: #ffffff;
+
+  /* 柔彩书案光影底纹：让磨砂玻璃叠页与书脊背后透出柔和光色流转 */
+  --window-backdrop:
+    radial-gradient(46% 42% at 86% 12%, color-mix(in srgb, var(--accent-main) 24%, transparent) 0%, transparent 72%),
+    radial-gradient(50% 48% at 90% 80%, color-mix(in srgb, var(--status-warning) 26%, transparent) 0%, transparent 72%),
+    radial-gradient(44% 42% at 54% 46%, color-mix(in srgb, var(--status-info) 20%, transparent) 0%, transparent 70%),
+    radial-gradient(52% 44% at 12% 16%, color-mix(in srgb, var(--status-warning) 20%, transparent) 0%, transparent 74%),
+    radial-gradient(52% 44% at 18% 86%, color-mix(in srgb, var(--status-info) 16%, transparent) 0%, transparent 74%);
+
+  /* 材质轴（仅此一层开模糊）：书页保极高可读性，活页笺与书脊呈现清透宣纸毛玻璃 */
+  --page-surface: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  --sheet-surface: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  --spine-surface: color-mix(in srgb, var(--bg-panel) 54%, transparent);
+  --sheet-blur: blur(22px) saturate(1.48) brightness(1.03);
+  --spine-blur: blur(18px) saturate(1.52) brightness(1.04);
+
+  --paper-ring: color-mix(in srgb, var(--light-specular) 76%, var(--border-color));
+  --paper-shadow:
+    0 0 0 1px var(--paper-ring),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 94%, transparent),
+    0 12px 32px -10px color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 26px 58px -20px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+  --sheet-shadow:
+    0 0 0 1px var(--paper-ring),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 94%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--light-specular) 44%, transparent),
+    0 12px 34px -10px color-mix(in srgb, var(--shadow-color) 15%, transparent);
+  --spine-shadow:
+    0 0 0 1px color-mix(in srgb, var(--light-specular) 78%, var(--border-color)),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 96%, transparent),
+    0 8px 20px -6px color-mix(in srgb, var(--shadow-color) 12%, transparent);
+  --spine-shadow-hover:
+    0 0 0 1px color-mix(in srgb, var(--accent-main) 40%, var(--light-specular)),
+    inset 0 1px 0 color-mix(in srgb, var(--light-specular) 98%, transparent),
+    0 12px 26px -6px color-mix(in srgb, var(--shadow-color) 16%, transparent);
+
+  --overlay-surface: color-mix(in srgb, var(--bg-panel) 66%, transparent);
+  --overlay-blur: blur(22px) saturate(1.55) brightness(1.04);
+  --overlay-rim: color-mix(in srgb, var(--light-specular) 96%, transparent);
+  --analogy-bg: color-mix(in srgb, var(--bg-panel) 54%, transparent);
+  --research-tint: color-mix(in srgb, var(--bg-panel) 58%, transparent);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  :root[data-theme="dark"],
+  :root[data-theme="mist"],
+  :root[data-theme="glass"] {
+    --page-surface: var(--bg-panel);
+    --sheet-surface: var(--bg-sheet);
+    --spine-surface: var(--bg-spine);
+    --sheet-blur: none;
+    --spine-blur: none;
+    --overlay-surface: var(--bg-panel);
+    --overlay-blur: none;
+    --window-backdrop: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-move: 0ms;
+    --motion-enter: 0ms;
+    --motion-layout: 0ms;
+  }
+}
+/* === END L1 TOKENS === */
+
+/* ==========================================================================
+ * L2 / L3 布局、横向叠页书桌与竖排书脊样式
+ * 铁律：零硬编码色值、零左侧装饰条、零中文斜体
+ * ========================================================================== */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-main);
+  color: var(--text-main);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  letter-spacing: var(--tracking-ui);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background-color: var(--selection-bg);
+}
+
+button, input, textarea {
+  font-family: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+button:focus-visible,
+input:focus-visible,
+[tabindex]:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* 整体书桌容器 */
+.desk-app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  background-color: var(--bg-main);
+  background-image: var(--window-backdrop);
+  overflow: hidden;
+}
+
+/* 顶部极细探索进度线（2px） */
+.desk-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.desk-progress__fill {
+  height: 100%;
+  width: 24%;
+  background-color: color-mix(in srgb, var(--accent-main) 48%, transparent);
+  transition: width var(--motion-move) var(--ease-layout);
+}
+
+/* ==========================================================================
+ * 单层 44px 静默顶栏
+ * ========================================================================== */
+.desk-topbar {
+  position: relative;
+  z-index: 40;
+  flex: none;
+  height: var(--topbar-h);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-5);
+  padding: 0 var(--space-6);
+  user-select: none;
+}
+
+/* 左：5 景极简胶囊导航 */
+.scene-nav {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background-color: var(--pill-tray-bg);
+}
+
+.scene-nav__item {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-normal);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.scene-nav__item:hover {
+  color: var(--text-main);
+}
+
+.scene-nav__item[aria-current="page"] {
+  background-color: var(--pill-active-bg);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--pill-active-shadow);
+}
+
+/* 中：书脊面包屑（可点击丝滑滑回任意叠页） */
+.spine-crumb {
+  justify-self: center;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+}
+
+.spine-crumb__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.spine-crumb__btn:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.spine-crumb__btn[aria-current="location"] {
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+}
+
+.spine-crumb__btn--book {
+  font-family: var(--font-serif);
+}
+
+.spine-crumb__sep {
+  font-size: 12px;
+  color: color-mix(in srgb, var(--text-muted) 56%, transparent);
+  padding: 0 1px;
+  flex: none;
+}
+
+/* 右：3 个克制动作（足迹图 / Aa / 导师记忆微点） */
+.topbar-actions {
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.top-action-btn {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.top-action-btn:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.top-action-btn[aria-expanded="true"],
+.top-action-btn[aria-pressed="true"] {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+}
+
+.top-action-btn--aa {
+  min-width: 32px;
+  justify-content: center;
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  padding: 0 8px;
+}
+
+.top-action-count {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 导师记忆极简微点按钮 */
+.mentor-pill {
+  height: 28px;
+  padding: 0 10px 0 9px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  background-color: var(--pill-tray-bg);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.mentor-pill:hover,
+.mentor-pill[aria-expanded="true"] {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+}
+
+.mentor-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--status-success) 20%, transparent);
+  flex: none;
+}
+
+.icon-svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.icon-svg--sm {
+  width: 13px;
+  height: 13px;
+}
+
+/* ==========================================================================
+ * 核心魔力：横向叠页书桌舞台（Sliding Sheets + 竖排书脊）
+ * ========================================================================== */
+.desk-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 8px 20px 18px;
+  overflow: hidden;
+}
+
+.sheets-deck {
+  width: 100%;
+  max-width: 1360px;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: var(--sheet-gap);
+  min-width: 0;
+}
+
+/* 单页模式：原文书页居中舒展 */
+.sheets-deck[data-open-count="1"] .sheet-card--origin {
+  flex: 0 1 760px;
+  max-width: 760px;
+}
+
+/* 双页模式：两张精装叠页舒展并排 */
+.sheets-deck[data-open-count="2"] .sheet-card {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 610px;
+}
+
+/* 深度探索模式（左侧竖排书脊 + 右侧双活跃叠页） */
+.sheets-deck[data-has-spines="true"] {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.sheets-deck[data-has-spines="true"] .sheet-card {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* 左侧竖排书脊（42px 宽，精致线装脊背感） */
+.sheet-spine {
+  position: relative;
+  flex: 0 0 var(--spine-w);
+  width: var(--spine-w);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 18px 0 18px;
+  border-radius: var(--radius-paper);
+  background-color: var(--spine-surface);
+  backdrop-filter: var(--spine-blur);
+  -webkit-backdrop-filter: var(--spine-blur);
+  box-shadow: var(--spine-shadow);
+  color: var(--text-secondary);
+  transition:
+    transform var(--motion-move) var(--ease-layout),
+    background-color var(--motion-fast) var(--ease-layout),
+    box-shadow var(--motion-fast) var(--ease-layout),
+    color var(--motion-fast) var(--ease-layout);
+  animation: spineSettle var(--motion-enter) var(--ease-layout);
+}
+
+.sheet-spine:hover {
+  background-color: var(--bg-spine-hover);
+  box-shadow: var(--spine-shadow-hover);
+  color: var(--text-main);
+  transform: translateY(-2px);
+}
+
+.sheet-spine__index {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+}
+
+.sheet-spine__rule {
+  width: 14px;
+  height: 1px;
+  margin: 12px 0 18px;
+  background-color: var(--page-rule);
+  flex: none;
+}
+
+.sheet-spine__title {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: var(--weight-medium);
+  line-height: 22px;
+  letter-spacing: 0.16em;
+  max-height: 460px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 4px 0;
+}
+
+.sheet-spine__foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.sheet-spine__pip {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background-color: color-mix(in srgb, var(--text-muted) 42%, transparent);
+}
+
+.sheet-spine__pip--mastered {
+  background-color: var(--status-success);
+}
+
+.sheet-spine__pip--researched {
+  background-color: var(--status-warning);
+}
+
+/* 展开的书页 / 概念活页笺 */
+.sheet-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  border-radius: var(--radius-paper);
+  background-color: var(--sheet-surface);
+  backdrop-filter: var(--sheet-blur);
+  -webkit-backdrop-filter: var(--sheet-blur);
+  box-shadow: var(--sheet-shadow);
+  overflow: hidden;
+  transition:
+    background-color var(--motion-base) var(--ease-layout),
+    box-shadow var(--motion-base) var(--ease-layout);
+  animation: sheetGlideIn var(--motion-layout) var(--ease-layout);
+}
+
+.sheet-card--origin {
+  background-color: var(--page-surface);
+  box-shadow: var(--paper-shadow);
+}
+
+@keyframes sheetGlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(22px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes spineSettle {
+  from {
+    opacity: 0;
+    transform: translateX(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* 书页内部唯一滚动视口（每张页单层滚动权） */
+.sheet-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+  padding: 28px 38px 34px;
+}
+
+.sheet-scroll--concept {
+  padding: 20px 30px 24px;
+}
+
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-main) 18%, transparent) transparent;
+}
+
+.thin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--text-main) 17%, transparent);
+  border-radius: var(--radius-pill);
+}
+
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--text-main) 30%, transparent);
+}
+
+/* ==========================================================================
+ * 原文宣纸书页排版
+ * ========================================================================== */
+.origin-folio {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 22px;
+}
+
+.origin-folio__kicker {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  letter-spacing: 0.08em;
+}
+
+.origin-folio__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-medium);
+  line-height: 1.32;
+  color: var(--page-ink);
+}
+
+.origin-folio__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin: 2px 0 0;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.origin-folio__rule {
+  width: 44px;
+  height: 1px;
+  margin-top: 10px;
+  background-color: var(--page-rule);
+}
+
+.origin-prose {
+  font-family: var(--reader-font);
+  font-size: var(--reader-size);
+  line-height: var(--reader-leading);
+  color: var(--page-ink);
+  user-select: text;
+}
+
+.origin-prose p {
+  margin: 0 0 0.92em;
+}
+
+.origin-prose p:last-child {
+  margin-bottom: 0;
+}
+
+.origin-subhead {
+  margin: 1.3em 0 0.55em;
+  font-family: var(--font-serif);
+  font-size: 17.5px;
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+  color: var(--page-ink);
+}
+
+/* 楷体摘引段（无左侧装饰条！仅靠柔和纸面衬底与留白呼吸） */
+.origin-quote {
+  margin: 1.05em 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-panel);
+  background-color: var(--analogy-bg);
+  font-family: var(--font-emphasis);
+  font-size: calc(var(--reader-size) - 0.5px);
+  line-height: 1.72;
+  color: var(--text-secondary);
+}
+
+/* 温润虚线可钻探概念词 */
+.concept-link {
+  display: inline;
+  margin: 0 1px;
+  padding: 0 2px 1px;
+  border-radius: var(--radius-inline);
+  font: inherit;
+  color: inherit;
+  background-image: linear-gradient(to right, var(--term-underline) 58%, transparent 42%);
+  background-position: 0 100%;
+  background-size: 6px 1.2px;
+  background-repeat: repeat-x;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.concept-link:hover {
+  background-color: var(--term-hover-bg);
+  color: var(--accent-text);
+}
+
+.concept-link[data-open="true"] {
+  background-color: var(--term-active-bg);
+  color: var(--accent-text);
+}
+
+.concept-link[data-explored="true"] {
+  background-image: linear-gradient(to right, var(--term-underline-explored) 58%, transparent 42%);
+}
+
+.concept-link__mark {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-success);
+  vertical-align: super;
+  margin: 0 1px 0 3px;
+  opacity: 0.85;
+}
+
+.origin-foot {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: var(--border-w) solid var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.origin-foot__chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quiet-chip {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background-color: var(--pill-tray-bg);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.quiet-chip:hover {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+}
+
+.quiet-chip__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-success);
+}
+
+/* ==========================================================================
+ * 概念钻研活页笺：上半沉淀优先 + 下半去框化导师追问
+ * ========================================================================== */
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: 12px;
+}
+
+.sheet-lineage {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  min-width: 0;
+}
+
+.sheet-lineage__from {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 跨节点记忆承接轻线索（如：承接自：比特币 · PoW 共识算法） */
+.memory-bridge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background-color: var(--memory-tint);
+  color: var(--memory-ink);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.memory-bridge__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--memory-ink);
+  flex: none;
+}
+
+.sheet-head__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.mastery-btn {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  background-color: var(--pill-tray-bg);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.mastery-btn:hover {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+}
+
+.mastery-btn[data-mastered="true"] {
+  background-color: var(--success-tint);
+  color: var(--status-success);
+  font-weight: var(--weight-medium);
+}
+
+.mastery-btn__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: currentColor;
+}
+
+.sheet-close-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.sheet-close-btn:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.sheet-title {
+  margin: 0 0 10px;
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  color: var(--page-ink);
+}
+
+/* 活页知识沉淀区：直接流式铺纸，无嵌套白卡片 */
+.sheet-section {
+  margin-bottom: 13px;
+}
+
+.sheet-section__label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+
+.intuition-body {
+  margin: 0 0 10px;
+  font-family: var(--reader-font);
+  font-size: 14.5px;
+  line-height: 1.72;
+  color: var(--page-ink);
+  user-select: text;
+}
+
+/* 墨衡动态类比（楷体，零斜体，无左侧装饰条） */
+.mentor-analogy {
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-panel);
+  background-color: var(--analogy-bg);
+  user-select: text;
+}
+
+.mentor-analogy__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: 4px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.mentor-analogy__who {
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+.mentor-analogy__context-tag {
+  color: var(--memory-ink);
+  font-weight: var(--weight-medium);
+}
+
+.mentor-analogy__text {
+  margin: 0;
+  font-family: var(--font-emphasis);
+  font-size: 14px;
+  line-height: 1.68;
+  color: var(--page-ink);
+}
+
+/* 幕后调研附录（沉淀在概念页内） */
+.research-trigger {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--radius-panel);
+  background-color: var(--research-tint);
+  box-shadow: 0 0 0 1px var(--divider);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  text-align: left;
+  transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.research-trigger:hover {
+  background-color: var(--overlay-item-active);
+  box-shadow: 0 0 0 1px var(--control-outline-hover);
+}
+
+.research-trigger__main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.research-trigger__title {
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.research-trigger__action {
+  flex: none;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--accent-text);
+}
+
+/* 幕后调研运行态（原地不跳动） */
+.research-progress {
+  padding: 13px 15px;
+  border-radius: var(--radius-panel);
+  background-color: var(--research-tint);
+  box-shadow: 0 0 0 1px var(--divider);
+}
+
+.research-progress__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  margin-bottom: 8px;
+}
+
+.research-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: var(--radius-pill);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent-main) 22%, transparent);
+  background: conic-gradient(from 0deg, var(--accent-main) 0deg 110deg, transparent 110deg 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--text-main) calc(100% - 1.5px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2px), var(--text-main) calc(100% - 1.5px));
+  animation: spinSlow 0.8s linear infinite;
+  flex: none;
+}
+
+@keyframes spinSlow {
+  to { transform: rotate(360deg); }
+}
+
+.research-progress__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.research-step[data-done="true"] {
+  color: var(--status-success);
+}
+
+/* 已沉淀的正式调研附录 */
+.research-appendix {
+  padding: 11px 14px 10px;
+  border-radius: var(--radius-panel);
+  background-color: var(--research-tint);
+  user-select: text;
+}
+
+.research-appendix__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: 7px;
+}
+
+.research-appendix__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.research-appendix__badge {
+  height: 19px;
+  padding: 0 7px;
+  border-radius: var(--radius-tag);
+  background-color: var(--warning-tint);
+  color: var(--status-warning);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.research-appendix__title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.research-appendix__toggle {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  padding: 2px 6px;
+  border-radius: var(--radius-control);
+  flex: none;
+}
+
+.research-appendix__toggle:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--text-main);
+}
+
+.research-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-xs);
+  margin-bottom: 7px;
+  font-variant-numeric: tabular-nums;
+}
+
+.research-table th {
+  text-align: left;
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  padding: 3px 8px 4px 0;
+  border-bottom: var(--border-w) solid var(--divider);
+}
+
+.research-table td {
+  padding: 4px 8px 4px 0;
+  color: var(--text-secondary);
+  border-bottom: var(--border-w) solid color-mix(in srgb, var(--divider) 70%, transparent);
+  vertical-align: top;
+}
+
+.research-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.research-table td:first-child {
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.research-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--text-xs);
+  line-height: 1.62;
+  color: var(--text-secondary);
+}
+
+.research-points li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.research-points__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-warning);
+  flex: none;
+  transform: translateY(-2px);
+}
+
+.research-appendix__meta {
+  margin-top: 8px;
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+/* 提炼沉淀的个人要点 */
+.distilled-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.distilled-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+  user-select: text;
+}
+
+.distilled-item__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--status-success);
+  flex: none;
+  transform: translateY(-1px);
+}
+
+/* 发丝分隔线（两端不贴页边） */
+.sheet-hairline {
+  height: 1px;
+  margin: 13px 0 12px;
+  background-color: var(--divider);
+}
+
+/* ==========================================================================
+ * 下半：轻盈去框化导师追问区（流式问答，绝无微信气泡盒）
+ * ========================================================================== */
+.dialogue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+
+.dialogue-head__who {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+.dialogue-head__note {
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.dialogue-stream {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.turn-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  user-select: text;
+}
+
+.turn-block__speaker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+}
+
+.turn-block__name {
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+.turn-block__name--user {
+  color: var(--text-muted);
+}
+
+.turn-block__body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: var(--page-ink);
+}
+
+.turn-block__body--user {
+  color: var(--text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+.distill-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.distill-btn:hover {
+  background-color: var(--overlay-item-active);
+  color: var(--accent-text);
+}
+
+.distill-btn[data-saved="true"] {
+  color: var(--status-success);
+  cursor: default;
+}
+
+.starter-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.starter-chip {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--pill-tray-bg);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.starter-chip:hover {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+}
+
+/* 页脚极简追问输入栏 */
+.sheet-composer {
+  flex: none;
+  padding: 10px 24px 14px;
+  border-top: var(--border-w) solid var(--divider);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sheet-composer__input {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 32px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background-color: var(--pill-tray-bg);
+  font-size: 13px;
+  color: var(--text-main);
+  transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.sheet-composer__input::placeholder {
+  color: var(--text-muted);
+}
+
+.sheet-composer__input:focus {
+  background-color: var(--bg-input);
+}
+
+.sheet-composer__send {
+  height: 32px;
+  padding: 0 13px;
+  border-radius: var(--radius-control);
+  background-color: var(--accent-main);
+  color: var(--text-inverse);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  flex: none;
+  transition: opacity var(--motion-fast) var(--ease-layout);
+}
+
+.sheet-composer__send:hover {
+  opacity: 0.9;
+}
+
+/* ==========================================================================
+ * 浮层系统（三层光学玻璃，挂在 body 直接子节点，绝不嵌套模糊）
+ * ========================================================================== */
+.glass-popover {
+  position: fixed;
+  z-index: 80;
+  border-radius: var(--radius-panel);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-popover);
+  color: var(--text-main);
+  padding: 16px;
+  user-select: none;
+  animation: popIn var(--motion-base) var(--ease-layout);
+}
+
+.glass-popover[hidden] {
+  display: none;
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Aa 排版与主题浮层 */
+.aa-popover {
+  top: 52px;
+  right: 92px;
+  width: 280px;
+}
+
+.pop-group {
+  margin-bottom: 14px;
+}
+
+.pop-group:last-child {
+  margin-bottom: 0;
+}
+
+.pop-label {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  margin-bottom: 7px;
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.theme-btn {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);
+  background-color: var(--pill-tray-bg);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), box-shadow var(--motion-fast) var(--ease-layout);
+}
+
+.theme-btn:hover {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+}
+
+.theme-btn[aria-pressed="true"] {
+  background-color: var(--pill-active-bg);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  box-shadow: 0 0 0 1.5px var(--accent-main);
+}
+
+.theme-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 1px var(--control-outline);
+  flex: none;
+}
+
+.theme-swatch--light { background-color: var(--swatch-light); }
+.theme-swatch--dark { background-color: var(--swatch-dark); }
+.theme-swatch--mist { background-color: var(--swatch-mist); }
+.theme-swatch--glass { background-color: var(--swatch-glass); }
+
+.seg-row {
+  display: flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background-color: var(--pill-tray-bg);
+}
+
+.seg-btn {
+  flex: 1 1 0;
+  height: 26px;
+  border-radius: var(--radius-tag);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  transition: background-color var(--motion-fast) var(--ease-layout), color var(--motion-fast) var(--ease-layout);
+}
+
+.seg-btn:hover {
+  color: var(--text-main);
+}
+
+.seg-btn[aria-pressed="true"] {
+  background-color: var(--pill-active-bg);
+  color: var(--text-main);
+  font-weight: var(--weight-medium);
+  box-shadow: var(--pill-active-shadow);
+}
+
+/* 导师记忆状态浮层 */
+.mentor-popover {
+  top: 52px;
+  right: 20px;
+  width: 316px;
+}
+
+.mentor-pop__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.mentor-pop__title {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.mentor-pop__status {
+  font-size: var(--text-2xs);
+  color: var(--status-success);
+  font-weight: var(--weight-medium);
+}
+
+.mentor-pop__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.mem-tag {
+  height: 23px;
+  padding: 0 8px;
+  border-radius: var(--radius-tag);
+  background-color: var(--pill-tray-bg);
+  font-size: var(--text-2xs);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mem-tag--mastered {
+  background-color: var(--success-tint);
+  color: var(--status-success);
+  font-weight: var(--weight-medium);
+}
+
+.mem-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.mem-log li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.mem-log__dot {
+  width: 4px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background-color: var(--memory-ink);
+  flex: none;
+  transform: translateY(-2px);
+}
+
+/* ==========================================================================
+ * 足迹图浮层（Trail Map 毛玻璃 SVG 知识探索树）
+ * ========================================================================== */
+.trail-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background-color: var(--scrim-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  animation: fadeIn var(--motion-base) var(--ease-layout);
+}
+
+.trail-scrim[hidden] {
+  display: none;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.trail-dialog {
+  width: min(860px, 100%);
+  border-radius: var(--radius-window);
+  background-color: var(--overlay-surface);
+  backdrop-filter: var(--overlay-blur);
+  -webkit-backdrop-filter: var(--overlay-blur);
+  box-shadow: var(--elevation-dialog);
+  padding: 22px 26px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  user-select: none;
+  animation: popIn var(--motion-enter) var(--ease-layout);
+}
+
+.trail-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.trail-dialog__title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: var(--weight-medium);
+  color: var(--text-main);
+}
+
+.trail-dialog__close {
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--radius-control);
+  background-color: var(--pill-tray-bg);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.trail-dialog__close:hover {
+  background-color: var(--overlay-item-strong);
+  color: var(--text-main);
+}
+
+.trail-canvas-wrap {
+  width: 100%;
+  border-radius: var(--radius-panel);
+  background-color: color-mix(in srgb, var(--bg-panel) 54%, transparent);
+  box-shadow: 0 0 0 1px var(--divider);
+  padding: 12px 10px;
+  overflow: hidden;
+}
+
+.trail-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.trail-edge {
+  fill: none;
+  stroke: var(--map-edge);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 4;
+}
+
+.trail-edge--explored {
+  stroke: var(--map-edge-active);
+  stroke-dasharray: none;
+  stroke-width: 1.8;
+}
+
+.trail-node {
+  cursor: pointer;
+}
+
+.trail-node__box {
+  fill: var(--map-node-idle-bg);
+  stroke: var(--border-color);
+  stroke-width: 1;
+  transition: fill var(--motion-fast) var(--ease-layout), stroke var(--motion-fast) var(--ease-layout);
+}
+
+.trail-node[data-explored="true"] .trail-node__box {
+  fill: var(--map-node-bg);
+  stroke: var(--border-strong);
+}
+
+.trail-node[data-active="true"] .trail-node__box {
+  fill: var(--map-node-bg);
+  stroke: var(--accent-main);
+  stroke-width: 1.6;
+}
+
+.trail-node:hover .trail-node__box {
+  stroke: var(--accent-main);
+}
+
+.trail-node__title {
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 500;
+  fill: var(--text-main);
+}
+
+.trail-node[data-explored="false"] .trail-node__title {
+  fill: var(--text-muted);
+}
+
+.trail-node__sub {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  fill: var(--text-muted);
+}
+
+.trail-node__dot--mastered { fill: var(--status-success); }
+.trail-node__dot--explored { fill: var(--accent-main); }
+.trail-node__dot--idle { fill: var(--border-strong); }
+.trail-node__badge-bg { fill: var(--warning-tint); }
+.trail-node__badge-txt {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 500;
+  fill: var(--status-warning);
+}
+
+.trail-dialog__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.trail-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.trail-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+}
+
+.legend-dot--mastered { background-color: var(--status-success); }
+.legend-dot--explored { background-color: var(--accent-main); }
+.legend-dot--research { background-color: var(--status-warning); }
+
+/* 读屏播报 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+</style>
+</head>
+<body>
+<div class="desk-app" id="app">
+  <div class="desk-progress" aria-hidden="true">
+    <div class="desk-progress__fill" id="progressFill"></div>
+  </div>
+
+  <!-- 单层 44px 静默顶栏 -->
+  <header class="desk-topbar" id="topbar">
+    <nav class="scene-nav" aria-label="工作区场景">
+      <button type="button" class="scene-nav__item">写作</button>
+      <button type="button" class="scene-nav__item">设定</button>
+      <button type="button" class="scene-nav__item">编排</button>
+      <button type="button" class="scene-nav__item">Agent</button>
+      <button type="button" class="scene-nav__item" aria-current="page">阅读</button>
+    </nav>
+
+    <nav class="spine-crumb" id="spineCrumb" aria-label="探索路径"></nav>
+
+    <div class="topbar-actions">
+      <button type="button" class="top-action-btn" id="btnTrailMap" aria-expanded="false" aria-controls="trailScrim">
+        <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="5" cy="12" r="2.2"/>
+          <circle cx="13" cy="6.5" r="2.2"/>
+          <circle cx="19" cy="12" r="2.2"/>
+          <circle cx="13" cy="17.5" r="2.2"/>
+          <path d="M7.1 10.9 11 7.8M15 7.8 17.2 10.2M7.1 13.1 11 16.2"/>
+        </svg>
+        <span>足迹图</span>
+        <span class="top-action-count" id="trailCount">2</span>
+      </button>
+
+      <button type="button" class="top-action-btn top-action-btn--aa" id="btnAa" aria-label="排版与主题" aria-expanded="false" aria-controls="aaPopover">Aa</button>
+
+      <button type="button" class="mentor-pill" id="btnMentor" aria-expanded="false" aria-controls="mentorPopover">
+        <span class="mentor-dot" aria-hidden="true"></span>
+        <span>墨衡</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 核心舞台：横向精装叠页 + 竖排书脊 -->
+  <main class="desk-stage" id="deskStage">
+    <div class="sheets-deck" id="sheetsDeck" data-open-count="2" data-has-spines="false"></div>
+  </main>
+
+  <div class="sr-only" id="liveStatus" role="status" aria-live="polite"></div>
+</div>
+
+<!-- Aa 排版与主题浮层（直接挂于 body，三层玻璃不嵌套） -->
+<div class="glass-popover aa-popover" id="aaPopover" role="dialog" aria-label="排版与主题" hidden>
+  <div class="pop-group">
+    <div class="pop-label">书桌主题</div>
+    <div class="theme-grid">
+      <button type="button" class="theme-btn" data-set-theme="light" aria-pressed="true">
+        <span class="theme-swatch theme-swatch--light" aria-hidden="true"></span>
+        <span>纸墨昼</span>
+      </button>
+      <button type="button" class="theme-btn" data-set-theme="dark" aria-pressed="false">
+        <span class="theme-swatch theme-swatch--dark" aria-hidden="true"></span>
+        <span>纸墨夜</span>
+      </button>
+      <button type="button" class="theme-btn" data-set-theme="mist" aria-pressed="false">
+        <span class="theme-swatch theme-swatch--mist" aria-hidden="true"></span>
+        <span>青岚</span>
+      </button>
+      <button type="button" class="theme-btn" data-set-theme="glass" aria-pressed="false">
+        <span class="theme-swatch theme-swatch--glass" aria-hidden="true"></span>
+        <span>宣纸毛玻璃</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="pop-group">
+    <div class="pop-label">正文字体</div>
+    <div class="seg-row">
+      <button type="button" class="seg-btn" data-pref="font" data-val="serif" aria-pressed="true">宋体</button>
+      <button type="button" class="seg-btn" data-pref="font" data-val="kai" aria-pressed="false">楷体</button>
+      <button type="button" class="seg-btn" data-pref="font" data-val="sans" aria-pressed="false">黑体</button>
+    </div>
+  </div>
+
+  <div class="pop-group">
+    <div class="pop-label">字号</div>
+    <div class="seg-row">
+      <button type="button" class="seg-btn" data-pref="size" data-val="15" aria-pressed="false">紧凑</button>
+      <button type="button" class="seg-btn" data-pref="size" data-val="16" aria-pressed="true">舒适</button>
+      <button type="button" class="seg-btn" data-pref="size" data-val="18" aria-pressed="false">舒朗</button>
+    </div>
+  </div>
+</div>
+
+<!-- 墨衡记忆状态浮层 -->
+<div class="glass-popover mentor-popover" id="mentorPopover" role="dialog" aria-label="墨衡对你的当前理解" hidden>
+  <div class="mentor-pop__head">
+    <h2 class="mentor-pop__title">墨衡当前对你的理解</h2>
+    <span class="mentor-pop__status">全程同读</span>
+  </div>
+
+  <div class="pop-group">
+    <div class="pop-label">已看过的概念脉络</div>
+    <div class="mentor-pop__tags" id="mentorMemoryTags"></div>
+  </div>
+
+  <div class="pop-group">
+    <div class="pop-label">讲解偏好</div>
+    <div class="seg-row" id="mentorStyleRow">
+      <button type="button" class="seg-btn" data-mentor-style="first-principles" aria-pressed="true">工程原理</button>
+      <button type="button" class="seg-btn" data-mentor-style="everyday" aria-pressed="false">生活类比</button>
+      <button type="button" class="seg-btn" data-mentor-style="history" aria-pressed="false">历史演进</button>
+    </div>
+  </div>
+
+  <div class="pop-group">
+    <div class="pop-label">跨页承接记录</div>
+    <ul class="mem-log" id="mentorMemoryLog"></ul>
+  </div>
+</div>
+
+<!-- 足迹图毛玻璃浮层（Trail Map） -->
+<div class="trail-scrim" id="trailScrim" hidden>
+  <div class="trail-dialog" role="dialog" aria-modal="true" aria-labelledby="trailTitle">
+    <div class="trail-dialog__head">
+      <h2 class="trail-dialog__title" id="trailTitle">知识足迹图 · 《分布式信任简史》</h2>
+      <button type="button" class="trail-dialog__close" id="btnCloseTrail">收起</button>
+    </div>
+
+    <div class="trail-canvas-wrap">
+      <svg class="trail-svg" id="trailSvg" viewBox="0 0 800 330" role="img" aria-label="概念探索树状星图"></svg>
+    </div>
+
+    <div class="trail-dialog__foot">
+      <div class="trail-legend">
+        <span class="trail-legend__item"><span class="legend-dot legend-dot--mastered"></span>已懂</span>
+        <span class="trail-legend__item"><span class="legend-dot legend-dot--explored"></span>探索中</span>
+        <span class="trail-legend__item"><span class="legend-dot legend-dot--research"></span>含调研附录</span>
+      </div>
+      <span id="trailStats"></span>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  /* ========================================================================
+   * 知识内容数据：原文书页 + 概念钻研活页笺（完整支持兔子洞递归与跨页承接）
+   * ======================================================================== */
+  const ORIGIN_ARTICLE = {
+    id: 'origin',
+    shortTitle: '分布式信任简史',
+    bookTitle: '《分布式信任简史》',
+    kicker: '第三章 · 信任的工程化转向',
+    title: '去中心化账本的诞生',
+    meta: ['精读卷 · 2,480 字', '3 处核心概念可展开'],
+    paragraphs: [
+      {
+        type: 'p',
+        html: '在漫长的商业史里，陌生人之间完成价值交换，始终绕不开一位站在中间的「记账人」——它可以是钱庄掌柜、清算银行，也可以是跨国支付网关。中心账本高效且安静，但它的前提是所有人必须共同相信：那本账簿不会被悄然涂改，也不会在某个清晨突然关门停业。'
+      },
+      {
+        type: 'p',
+        html: '二零零八年秋末，当全球金融机构的信用链条接连承压，一份只有九页的白皮书悄然出现在密码学邮件列表里。它没有呼吁建立更严厉的监管者，而是反过来追问：如果不再依赖单一机构背书，一群互不相识、甚至可能彼此作恶的节点，能否共同维护一本不可篡改的公开账簿？这一构想后来沉淀为<button type="button" class="concept-link" data-open-concept="blockchain">区块链</button>的核心骨架。'
+      },
+      {
+        type: 'quote',
+        html: '「我们所需要的，是一套基于密码学证据而非口头信任的电子支付系统，使任意有意愿的两方能够直接交易，而无需第三方居中担保。」'
+      },
+      {
+        type: 'h2',
+        text: '从公开记账到自动履约'
+      },
+      {
+        type: 'p',
+        html: '账本一旦分布到成千上万台机器上，最棘手的工程难题立刻浮现：当网络里同时存在延迟、掉线与恶意伪造消息时，诚实节点凭什么就「下一笔交易到底算不算数」达成一致？分布式系统早在八十年代就把这个困境抽象为<button type="button" class="concept-link" data-open-concept="bft">拜占庭容错</button>，但传统解法只适合成员固定、规模有限的小型机房。'
+      },
+      {
+        type: 'p',
+        html: '为了在任何人都能自由进出的开放网络里解决记账权归属，新系统把密码学哈希与经济博弈拧成了一股绳。而当人们验证了「全网可以可靠地同步状态」之后，野心迅速越过了单纯的转账记录——既然网络能就余额达成一致，它同样能就一段公开程序的执行结果达成一致。这便催生了<button type="button" class="concept-link" data-open-concept="smart-contract">智能合约</button>，让机器不仅记账，还能按约定自动履约。'
+      }
+    ]
+  };
+
+  const CONCEPTS = {
+    blockchain: {
+      id: 'blockchain',
+      title: '区块链',
+      spineTitle: '区块链',
+      parentId: 'origin',
+      sourceLabel: '引自 · 原文第二段',
+      intuitionHtml: '把每一批新交易装进一个带时间戳的「区块」，并把上一个区块的密码学指纹压进当前区块头部，首尾相扣连成单向链条。改动历史上哪怕一分钱，后面所有区块的指纹都会连锁失效，迫使篡改者在全网众目睽睽下重写整条历史。',
+      analogy: {
+        default: '可以把它想象成一本全村人手一份的复写账本：每一页页眉都印着上一页整页内容的防伪编码，谁想偷偷撕改半年前的一笔账，就得同时重写之后每一页，还得让半数以上村民的账本一起改掉。',
+        everyday: '像一串用火漆封口又相互编号的信封，后一只信封上写着前一只信封的重量与封蜡编号；拆开旧信封再贴回去，后面每一只信封上的数字都会立刻露馅。',
+        history: '它其实是把八十年代的默克尔树、九十年代的可信时间戳与点对点网络拼在一起，第一次把「防篡改日志」从机房推向了开放互联网。'
+      },
+      relatedTermsHtml: '它最早也是最稳健的工程落点是<button type="button" class="concept-link" data-open-concept="bitcoin">比特币</button>，而后续扩展出的可编程账本则走向了<button type="button" class="concept-link" data-open-concept="smart-contract">智能合约</button>。',
+      research: {
+        promptLabel: '区块链底层结构与传统分布式数据库的核心边界',
+        title: '区块链与传统分布式数据库边界对比',
+        meta: '墨衡幕后调研 · 已整理为页内附录',
+        columns: ['维度', '开放式区块链', '传统分布式数据库'],
+        rows: [
+          ['信任前提', '节点互不信任，默认存在作恶者', '同组织机房内，假定节点诚实'],
+          ['写入权限', '公开竞争记账，无单一管理员', '主节点或权限表集中控制'],
+          ['吞吐与延迟', '秒级至分钟级确认，换取抗审查', '毫秒级写入，十万级并发'],
+          ['数据修改', '仅追加，历史靠哈希链锁定', '支持原地更新与回滚删除']
+        ],
+        points: [
+          '如果所有参与方本来就归同一家公司管，用成熟分布式数据库既快又省，不必套链。',
+          '区块链真正的溢价不在「存得快」，而在「跨组织之间没人能单方面改账」。'
+        ]
+      },
+      initialDialogue: [
+        {
+          role: 'user',
+          body: '光靠哈希首尾相扣就够了吗？如果有人算得飞快，一口气把后面所有页都重写一遍怎么办？'
+        },
+        {
+          role: 'mentor',
+          body: '问到点子上了。哈希链只能「发现篡改」，本身挡不住重写。所以<button type="button" class="concept-link" data-open-concept="bitcoin">比特币</button>才在链条外面加上了昂贵的出块门槛——让重写历史变成一笔在物理算力和电费上都亏本的买卖。'
+        }
+      ],
+      starters: [
+        '没有中心服务器，新节点加入怎么同步账本？',
+        '公有链和联盟链的根本分歧在哪？'
+      ]
+    },
+
+    bitcoin: {
+      id: 'bitcoin',
+      title: '比特币',
+      spineTitle: '比特币',
+      parentId: 'blockchain',
+      sourceLabel: '引自 · 区块链',
+      intuitionHtml: '比特币是第一个在开放互联网上稳定跑通的点对点电子现金系统。它用非对称密钥代替银行账号，用全网公开的交易账本代替清算中心，并通过<button type="button" class="concept-link" data-open-concept="pow">PoW 共识算法</button>把「谁来打包下一批交易」变成一场公开可验证的算力竞赛。',
+      analogy: {
+        default: '如果说区块链是「带防伪编码的公开账本结构」，那比特币就是这套结构跑起来的第一套完整金融系统：把账本、发行纪律（总量上限 2100 万枚）和记账奖励打包成一套无人值守的自动钟表。',
+        everyday: '像一座没有行长的金库，谁都能隔着玻璃查清每枚金币的来路，但只有手里握着对应私钥的人，才能把柜格里的金币签字转给下一个人。',
+        history: '此前二十年里，DigiCash、b-money 与 Hashcash 分别解出了匿名性、记账构想与反垃圾计算，比特币把三块拼图卡进同一套激励闭环。'
+      },
+      relatedTermsHtml: '比特币解决「双花问题」与开放网络记账权的核心引擎正是<button type="button" class="concept-link" data-open-concept="pow">PoW 共识算法</button>，它在广义上回应了开放环境下的<button type="button" class="concept-link" data-open-concept="bft">拜占庭容错</button>难题。',
+      research: {
+        promptLabel: '比特币 UTXO 记账模型与银行账户余额制差异',
+        title: 'UTXO 模型与传统账户余额制对比',
+        meta: '墨衡幕后调研 · 已整理为页内附录',
+        columns: ['机制', '比特币 UTXO 模型', '传统账户余额制'],
+        rows: [
+          ['余额形态', '未花费交易输出的集合（像现金找零）', '账簿里单一累计数额'],
+          ['并发校验', '不同输出彼此独立，天然易并行', '同账户读写需严格加锁排序'],
+          ['隐私特征', '每次找零可生成新地址', '单地址长期复用，关联更强']
+        ],
+        points: [
+          '在比特币账本里其实没有「余额字段」，钱包显示的数字是它帮你把所有未花掉的支票加总出来的。',
+          '这种设计让轻节点校验更简洁，但也使复杂状态程序难以直接表达，后来促使以太坊改用账户制。'
+        ]
+      },
+      initialDialogue: [
+        {
+          role: 'user',
+          body: '为什么全网矿工愿意花真金白银买电，帮陌生人记账？'
+        },
+        {
+          role: 'mentor',
+          body: '靠的是<button type="button" class="concept-link" data-open-concept="pow">PoW 共识算法</button>里的双层回报：第一个解出谜题并打包合法区块的节点，能拿走系统新发行的区块奖励和交易手续费；一旦记假账，全网诚实节点直接拒收，电费立刻打水漂。'
+        }
+      ],
+      starters: [
+        '为什么区块大约固定在每 10 分钟出一个？',
+        '如果两拨矿工几乎同时挖出区块会怎样？'
+      ]
+    },
+
+    pow: {
+      id: 'pow',
+      title: 'PoW 共识算法',
+      spineTitle: 'PoW 共识算法',
+      parentId: 'bitcoin',
+      sourceLabel: '引自 · 比特币',
+      intuitionHtml: '工作量证明（PoW）要求争夺记账权的节点不断尝试随机数，直到整个区块的哈希值小于目标难度阈值。求解过程只能靠硬算力反复碰撞，耗时耗电；但全网其他节点收到结果后，做一次哈希就能在毫秒内验明真伪。',
+      analogy: {
+        default: '本质上是「用物理世界不可伪造的能量消耗，给数字世界的历史铸造时间锚」。就像拆解魔方难、看一眼还原后的魔方却只需半秒——这种「难算易验」的不对称性，让作恶者无法靠低成本伪造身份（女巫攻击）淹没投票。',
+        everyday: '像一万个记账员同时掷一百颗骰子，谁先掷出全是一点就由谁写下这一页；旁人不用跟着掷，只要凑过去看一眼桌面就能确认他没作弊。',
+        history: '最早由亚当·巴克在 1997 年的 Hashcash 里发明，原本用来给垃圾邮件增加发送成本，十一年后被借来充当去中心化时钟。'
+      },
+      relatedTermsHtml: '它以概率最终性化解了开放网络里的<button type="button" class="concept-link" data-open-concept="bft">拜占庭容错</button>困境，也把网络状态同步成了后继<button type="button" class="concept-link" data-open-concept="smart-contract">智能合约</button>平台的基石。',
+      research: {
+        promptLabel: 'PoW 与 PoS 能耗及安全边界对比',
+        title: 'PoW 与 PoS 能耗与安全边界调研',
+        meta: '墨衡幕后调研小队 · 已沉淀为页内附录',
+        columns: ['评估维度', '工作量证明 (PoW)', '权益证明 (PoS)'],
+        rows: [
+          ['安全锚点', '外部电力与专用芯片沉没成本', '链内质押资产与罚没机制'],
+          ['年能耗量级', '约 120–160 太瓦时（独立电网级）', '约 0.0026 太瓦时（降低 99.95%）'],
+          ['攻击恢复', '攻击者需持续烧电维持 51% 算力', '恶意验证者质押金可被协议没收'],
+          ['最终性特征', '概率最终性（通常等待 6 个区块）', '确定性检查点（约 12–15 分钟）']
+        ],
+        points: [
+          'PoW 把安全边界钉在热力学与硬件供应链上，客观性极强，但边际能耗高；PoS 把博弈拉回金融质押，能效跃升三个数量级。',
+          '工程取舍的本质不是谁绝对先进，而是系统更看重「无许可的物理中立性」还是「低能耗与快速终局」。'
+        ]
+      },
+      initialDialogue: [
+        {
+          role: 'user',
+          body: '那算力越来越强之后，区块岂不是会越出越快？'
+        },
+        {
+          role: 'mentor',
+          body: '协议内置了自动难度校准：每 2016 个区块（大约两周）结算一次实际耗时。如果大家算得太快，目标阈值就自动收窄，把平均出块节奏重新拉回 10 分钟左右。'
+        }
+      ],
+      starters: [
+        '常说的 51% 攻击到底能偷走别人钱包里的币吗？',
+        '等待 6 个区块确认的数学直觉是什么？'
+      ]
+    },
+
+    'smart-contract': {
+      id: 'smart-contract',
+      title: '智能合约',
+      spineTitle: '智能合约',
+      parentId: 'origin',
+      sourceLabel: '引自 · 原文第四段',
+      intuitionHtml: '智能合约是部署在区块链上的确定性程序：它把约定条款写成公开可读的代码，一旦链上触发预设条件，全网节点便按完全相同的逻辑自动执行资产划转或状态更新，中途无人可以反悔或拦截。',
+      analogy: {
+        default: '它既不是法律意义上的合同，也不具备人工智能——更贴切地说，它是一台摆在公共广场上的透明自动售货机：投进足额硬币、按下按钮，货道里的商品就会按机械结构必定落下，无需店员在场守着。',
+        everyday: '像一只带定时锁和电子秤的共享保险箱：双方先把规则刻在玻璃门上，只要快递签收信号一到，锁扣自动弹开把货款拨给卖家。',
+        history: '尼克·萨博在 1994 年就提出了这个词，但当时没有可信的公共执行环境；直到区块链跑通去中心化共识，它才真正落地。'
+      },
+      /* 当用户已经探索过比特币或 PoW 时，墨衡动态切换为“懂你上下文”的承接类比！ */
+      contextAnalogy: {
+        requiresAny: ['bitcoin', 'pow'],
+        getBridgeLabel: (explored) => {
+          const refs = [];
+          if (explored.has('bitcoin')) refs.push('比特币');
+          if (explored.has('pow')) refs.push('PoW 共识算法');
+          return `承接自：${refs.join(' · ')}`;
+        },
+        getText: (explored, style) => {
+          if (explored.has('bitcoin') && explored.has('pow')) {
+            if (style === 'everyday') {
+              return '顺着你几分钟前刚看过的比特币账本和 PoW 出块节奏来想：比特币像是只记「张三转给李四五块钱」的流水账，而智能合约则是往这本防伪账本里夹进了自动算盘——全网节点在出块记账的同时，顺手把「到期自动分红」「众筹未满自动退款」这类条款一并算完落账。';
+            }
+            return '顺着你刚才看过的比特币账本和 PoW 出块逻辑来理解，智能合约其实就是把「只验证一笔转账签名」的账本，升级成了一台全网同步执行的确定性状态机：同样靠共识把结果锁进区块，只是锁进去的不再仅仅是余额变动，而是一段代码跑完后的最终状态。';
+          }
+          return '接着你刚才看过的比特币账本思路：比特币只允许你写极简的转账解锁条件，智能合约则把解锁条件扩展成了完整的图灵完备程序，由全网共识保证每次执行结果一模一样。';
+        }
+      },
+      relatedTermsHtml: '要让同一份合约代码在成千上万台不同电脑上跑出完全一致的结果，还依赖沙箱化的<button type="button" class="concept-link" data-open-concept="evm">以太坊虚拟机</button>来隔离环境并计量每步开销。',
+      research: {
+        promptLabel: '智能合约安全审计高频漏洞与防御清单',
+        title: '智能合约核心风险与防御机制调研',
+        meta: '墨衡幕后调研 · 已整理为页内附录',
+        columns: ['风险类型', '触发机制', '工程防御做法'],
+        rows: [
+          ['重入攻击', '外部调用在余额扣减前反复回调取款', '遵循先改状态再转账（CEI）并加锁'],
+          ['预言机操纵', '合约依赖单一链下喂价遭闪电贷扭曲', '采用多源中位数与时间加权均价'],
+          ['权限后门', '升级代理合约的管理员私钥过度集中', '引入多签钱包与 48 小时时间锁']
+        ],
+        points: [
+          '链上代码一旦部署往往不可原地修改，「不可篡改」在保护履约的同时，也放大了代码缺陷的破坏半径。',
+          '成熟协议通常会在发布前结合形式化验证、第三方审计与链上熔断开关。'
+        ]
+      },
+      initialDialogue: [
+        {
+          role: 'user',
+          body: '既然全网每个节点都要重跑一遍合约代码，有人故意写个死循环把全网卡死怎么办？'
+        },
+        {
+          role: 'mentor',
+          body: '这就是<button type="button" class="concept-link" data-open-concept="evm">以太坊虚拟机</button>引入燃气费（Gas）计量的原因：每执行一条底层指令都要消耗对应预算，预算一旦耗尽，程序立刻中止回滚，但已花掉的费用照付不误，彻底堵死了低成本拖垮全网的路。'
+        }
+      ],
+      starters: [
+        '合约怎么获取链外世界的数据，比如天气或股价？',
+        '合约部署之后如果发现漏洞，真的完全没法补救吗？'
+      ]
+    },
+
+    bft: {
+      id: 'bft',
+      title: '拜占庭容错',
+      spineTitle: '拜占庭容错',
+      parentId: 'origin',
+      sourceLabel: '引自 · 原文第三段',
+      intuitionHtml: '拜占庭容错研究的是：在一群只能靠传信沟通的节点里，如果不仅有节点会宕机失联，还混进了会蓄意撒谎、对不同人发不同假消息的叛徒，诚实节点怎样依然能对同一个决定达成一致。',
+      analogy: {
+        default: '经典寓言是围城的多路将军：只要叛徒数量少于总数的三分之一，诚实将军通过多轮交叉核对彼此转述的军令，就能证明自己最终听到的进攻时间完全一致。',
+        everyday: '像几家仓库远程对账，哪怕其中一家故意给东仓报 100 件、给西仓报 80 件，只要多数仓库互相复核签收单，就能当场揪出前后矛盾的那份假账。',
+        history: '由莱斯利·兰伯特等人在 1982 年正式提出；1999 年的 PBFT 算法把它带入实用阶段，成为联盟链和现代 PoS 最终性层的重要基石。'
+      },
+      relatedTermsHtml: '传统拜占庭容错要求预先知道所有成员名单，而<button type="button" class="concept-link" data-open-concept="pow">PoW 共识算法</button>用算力概率打破了成员固定的限制。',
+      research: {
+        promptLabel: '经典 PBFT 与开放式共识的通信复杂度对比',
+        title: '经典 PBFT 与开放式共识工程权衡',
+        meta: '墨衡幕后调研 · 已整理为页内附录',
+        columns: ['算法族', '容错上限', '通信开销', '适用规模'],
+        rows: [
+          ['PBFT', '恶意节点少于 1/3', '平方级广播', '数十至百余固定节点'],
+          ['PoW 最长链', '恶意算力少于 1/2', '线性洪泛传播', '成千上万自由进出节点']
+        ],
+        points: [
+          'PBFT 确认极快且不会分叉，但节点数一多，两两互发确认消息会把带宽迅速打满。',
+          '现代主流方案常采取分层组合：随机抽选小委员会跑拜占庭投票，兼顾开放性与速度。'
+        ]
+      },
+      initialDialogue: [
+        {
+          role: 'user',
+          body: '为什么拜占庭容错总强调诚实节点必须超过三分之二，而不是简单过半？'
+        },
+        {
+          role: 'mentor',
+          body: '因为在异步网络里，你分不清一个没回话的节点是「真的断网了」还是「故意装死的叛徒」。必须把容忍掉线的 1/3 和容忍说谎的 1/3 叠在一起算，剩下的诚实节点才能在任意两拨多数派的交集里占上风。'
+        }
+      ],
+      starters: [
+        '为什么传统互联网集群用 Raft 就够了，不用拜占庭容错？',
+        '3 个节点为什么一定解不了 1 个叛徒的局？'
+      ]
+    },
+
+    evm: {
+      id: 'evm',
+      title: '以太坊虚拟机',
+      spineTitle: '以太坊虚拟机',
+      parentId: 'smart-contract',
+      sourceLabel: '引自 · 智能合约',
+      intuitionHtml: '以太坊虚拟机（EVM）是一台完全隔离的全球共享沙箱计算机：无论节点底层用的是 Linux 还是 macOS、英特尔还是 ARM 芯片，只要把相同的合约字节码和交易输入喂给它，就必然算出逐比特一致的新世界状态。',
+      analogy: {
+        default: '就像全球所有棋手面前都放着一套规则完全锁死的标准棋盘：不能联网查外部时间，不能调用本地随机数，每走一步棋都要按价目表扣除步数积分，确保全世界摆出来的残局分毫不差。',
+        everyday: '像一台只认统一菜谱和精准克重的标准厨房，不管在哪座城市照单烹饪，端出来的成品一模一样。',
+        history: '它借鉴了 Java 虚拟机的跨平台字节码思想，但删掉了文件系统和网络接口，只保留与确定性状态转换有关的指令集。'
+      },
+      relatedTermsHtml: '它承载着<button type="button" class="concept-link" data-open-concept="smart-contract">智能合约</button>的运行，并把计算结果写回底层的<button type="button" class="concept-link" data-open-concept="blockchain">区块链</button>状态树。',
+      research: {
+        promptLabel: 'EVM 状态存储开销与二层扩容（Rollup）分工',
+        title: '主网执行与二层扩容分工摘要',
+        meta: '墨衡幕后调研 · 已整理为页内附录',
+        columns: ['层级', '核心职责', '单位成本'],
+        rows: [
+          ['主网 EVM', '最终结算与争议仲裁', '较高，寸土寸金'],
+          ['二层 Rollup', '批量执行交易后压缩回传主网', '低至主网的 1% 以下']
+        ],
+        points: [
+          '让全网几万台节点重复执行每一笔小额交互过于昂贵，把高频计算迁往二层、把安全验证留给主网已是成熟共识。'
+        ]
+      },
+      initialDialogue: [
+        {
+          role: 'user',
+          body: '如果虚拟机不能访问本地时钟和随机数，链上抽签怎么保证公平？'
+        },
+        {
+          role: 'mentor',
+          body: '不能直接取区块时间戳，因为出块者能在小范围内微调它。工程上通常会用可验证随机函数（VRF）或两阶段「先提交哈希承诺、再揭晓原值」的协议，把作弊空间封死。'
+        }
+      ],
+      starters: [
+        '为什么在合约里写链上存储比纯内存计算贵得多？',
+        '兼容 EVM 对开发者生态意味着什么？'
+      ]
+    }
+  };
+
+  /* 知识树拓扑结构（用于足迹图精确排布与点击直达路径，居中对称） */
+  const TRAIL_TREE = {
+    nodes: [
+      { id: 'origin', label: '分布式信任简史', sub: '第三章 · 原文', x: 112, y: 165, w: 158, h: 56, path: ['origin'] },
+      { id: 'blockchain', label: '区块链', sub: '不可篡改账本', x: 312, y: 68, w: 136, h: 56, path: ['origin', 'blockchain'] },
+      { id: 'bitcoin', label: '比特币', sub: '点对点电子现金', x: 492, y: 68, w: 136, h: 56, path: ['origin', 'blockchain', 'bitcoin'] },
+      { id: 'pow', label: 'PoW 共识算法', sub: '算力与时间锚', x: 682, y: 68, w: 164, h: 56, path: ['origin', 'blockchain', 'bitcoin', 'pow'] },
+      { id: 'smart-contract', label: '智能合约', sub: '自动履约程序', x: 374, y: 165, w: 148, h: 56, path: ['origin', 'smart-contract'] },
+      { id: 'evm', label: '以太坊虚拟机', sub: '确定性执行沙箱', x: 586, y: 165, w: 154, h: 56, path: ['origin', 'smart-contract', 'evm'] },
+      { id: 'bft', label: '拜占庭容错', sub: '含叛徒共识模型', x: 374, y: 262, w: 148, h: 56, path: ['origin', 'bft'] }
+    ],
+    edges: [
+      ['origin', 'blockchain'],
+      ['blockchain', 'bitcoin'],
+      ['bitcoin', 'pow'],
+      ['origin', 'smart-contract'],
+      ['smart-contract', 'evm'],
+      ['origin', 'bft']
+    ]
+  };
+
+  /* ========================================================================
+   * 应用状态（单源真相，跨叠页记忆完全保留）
+   * ======================================================================== */
+  const state = {
+    theme: 'light',
+    font: 'serif',
+    size: 16,
+    mentorStyle: 'first-principles', // 'first-principles' | 'everyday' | 'history'
+    stack: ['origin', 'blockchain'], // 当前横向书桌上打开的叠页顺序
+    explored: new Set(['origin', 'blockchain']),
+    mastered: new Set(['blockchain']),
+    researchStatus: {},     // conceptId -> 'idle' | 'running' | 'done'
+    researchCollapsed: {},  // conceptId -> boolean
+    researchStep: {},       // conceptId -> 0..3
+    distilledNotes: {
+      blockchain: ['哈希链负责暴露历史篡改，真正的防重写屏障来自外部共识成本。']
+    },
+    dialogues: {},          // conceptId -> Array<{ id, role, body, saved? }>
+    memoryLogs: [
+      '从《分布式信任简史》展开「区块链」，关注防篡改机制的底层边界。'
+    ]
+  };
+
+  // 初始化每个概念的独立轻量对话脉络
+  Object.values(CONCEPTS).forEach((c) => {
+    state.dialogues[c.id] = c.initialDialogue.map((item, idx) => ({
+      id: `${c.id}-init-${idx}`,
+      role: item.role,
+      body: item.body,
+      saved: false
+    }));
+  });
+
+  /* DOM 引用 */
+  const $ = (id) => document.getElementById(id);
+  const rootEl = document.documentElement;
+  const sheetsDeck = $('sheetsDeck');
+  const spineCrumb = $('spineCrumb');
+  const progressFill = $('progressFill');
+  const trailCount = $('trailCount');
+  const liveStatus = $('liveStatus');
+
+  const btnTrailMap = $('btnTrailMap');
+  const btnAa = $('btnAa');
+  const btnMentor = $('btnMentor');
+  const aaPopover = $('aaPopover');
+  const mentorPopover = $('mentorPopover');
+  const mentorMemoryTags = $('mentorMemoryTags');
+  const mentorMemoryLog = $('mentorMemoryLog');
+  const trailScrim = $('trailScrim');
+  const trailSvg = $('trailSvg');
+  const trailStats = $('trailStats');
+  const btnCloseTrail = $('btnCloseTrail');
+
+  function announce(text) {
+    liveStatus.textContent = '';
+    requestAnimationFrame(() => { liveStatus.textContent = text; });
+  }
+
+  /* ========================================================================
+   * 主题与排版同步（兼容 ?theme= / window.nbdev / postMessage）
+   * ======================================================================== */
+  const THEME_ALIASES = {
+    light: 'light', 'nbook-light': 'light', day: 'light',
+    dark: 'dark', 'nbook-dark': 'dark', night: 'dark',
+    mist: 'mist', celadon: 'mist', qinglan: 'mist',
+    glass: 'glass', xuan: 'glass', frosted: 'glass'
+  };
+
+  function applyTheme(raw) {
+    const t = THEME_ALIASES[String(raw || '').toLowerCase()] || 'light';
+    state.theme = t;
+    rootEl.setAttribute('data-theme', t);
+    rootEl.setAttribute('data-nb-appearance', t === 'dark' ? 'dark' : 'light');
+    document.querySelectorAll('[data-set-theme]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.setTheme === t));
+    });
+  }
+
+  function applyTypography() {
+    const fontMap = {
+      serif: 'var(--font-serif)',
+      kai: 'var(--font-kai)',
+      sans: 'var(--font-ui)'
+    };
+    rootEl.style.setProperty('--reader-font', fontMap[state.font] || 'var(--font-serif)');
+    rootEl.style.setProperty('--reader-size', state.size + 'px');
+    document.querySelectorAll('[data-pref]').forEach((btn) => {
+      const k = btn.dataset.pref;
+      const v = btn.dataset.val;
+      btn.setAttribute('aria-pressed', String(String(state[k]) === v));
+    });
+  }
+
+  window.addEventListener('message', (event) => {
+    const d = event.data;
+    if (d && typeof d === 'object' && (d.theme || d.colorway)) {
+      applyTheme(d.theme || d.colorway);
+    }
+  });
+
+  /* ========================================================================
+   * 叠页引擎：展开、折叠为竖排书脊、回滑与跨页记忆联动
+   * ======================================================================== */
+  function openConcept(conceptId, fromSheetId) {
+    if (!CONCEPTS[conceptId]) return;
+
+    const existingIdx = state.stack.indexOf(conceptId);
+    if (existingIdx !== -1) {
+      // 已在栈中：把栈聚焦到该页（如点击前面某页里的已开概念）
+      state.stack = state.stack.slice(0, existingIdx + 1);
+    } else if (fromSheetId) {
+      const fromIdx = state.stack.indexOf(fromSheetId);
+      if (fromIdx !== -1) {
+        state.stack = state.stack.slice(0, fromIdx + 1).concat(conceptId);
+      } else {
+        state.stack.push(conceptId);
+      }
+    } else {
+      state.stack.push(conceptId);
+    }
+
+    const isFirstVisit = !state.explored.has(conceptId);
+    state.explored.add(conceptId);
+
+    // 跨页记忆检测：若在已看过比特币/PoW 后打开智能合约，记入墨衡跨页联想记录
+    const c = CONCEPTS[conceptId];
+    if (c.contextAnalogy && c.contextAnalogy.requiresAny.some((k) => state.explored.has(k))) {
+      const bridgeNote = `读「${c.title}」时，墨衡自动承接了你刚看过的「${c.contextAnalogy.getBridgeLabel(state.explored).replace('承接自：', '')}」。`;
+      if (!state.memoryLogs.includes(bridgeNote)) {
+        state.memoryLogs.unshift(bridgeNote);
+      }
+    } else if (isFirstVisit) {
+      state.memoryLogs.unshift(`沿知识脉络深入「${c.title}」，墨衡已将其纳入当前理解。`);
+    }
+
+    renderAll();
+    announce(`已展开「${c.title}」活页笺`);
+  }
+
+  function focusStackIndex(idx) {
+    if (idx < 0 || idx >= state.stack.length) return;
+    if (idx === 0) {
+      // 点击最左侧原文书脊：回到原文舒展视图（若曾探索过更深页，直接展平原页便于继续点智能合约/拜占庭容错）
+      state.stack = ['origin'];
+    } else {
+      state.stack = state.stack.slice(0, idx + 1);
+    }
+    renderAll();
+    const targetId = state.stack[state.stack.length - 1];
+    const title = targetId === 'origin' ? ORIGIN_ARTICLE.shortTitle : CONCEPTS[targetId].title;
+    announce(`已滑回「${title}」`);
+  }
+
+  function closeSheet(sheetId) {
+    const idx = state.stack.indexOf(sheetId);
+    if (idx <= 0) return;
+    state.stack = state.stack.slice(0, idx);
+    renderAll();
+  }
+
+  function jumpToTrailNode(nodeId) {
+    const node = TRAIL_TREE.nodes.find((n) => n.id === nodeId);
+    if (!node) return;
+    state.stack = [...node.path];
+    node.path.forEach((id) => state.explored.add(id));
+
+    const c = CONCEPTS[nodeId];
+    if (c && c.contextAnalogy && c.contextAnalogy.requiresAny.some((k) => state.explored.has(k))) {
+      const bridgeNote = `读「${c.title}」时，墨衡自动承接了你刚看过的「${c.contextAnalogy.getBridgeLabel(state.explored).replace('承接自：', '')}」。`;
+      if (!state.memoryLogs.includes(bridgeNote)) {
+        state.memoryLogs.unshift(bridgeNote);
+      }
+    }
+    closeAllOverlays();
+    renderAll();
+    announce(`已定位至「${node.label}」`);
+  }
+
+  function triggerResearch(conceptId) {
+    if (!CONCEPTS[conceptId]) return;
+    if (state.researchStatus[conceptId] === 'running' || state.researchStatus[conceptId] === 'done') return;
+
+    state.researchStatus[conceptId] = 'running';
+    state.researchStep[conceptId] = 1;
+    renderAll();
+    announce(`墨衡幕后小队正在调研「${CONCEPTS[conceptId].research.title}」`);
+
+    setTimeout(() => {
+      if (state.researchStatus[conceptId] !== 'running') return;
+      state.researchStep[conceptId] = 2;
+      renderAll();
+    }, 380);
+
+    setTimeout(() => {
+      if (state.researchStatus[conceptId] !== 'running') return;
+      state.researchStep[conceptId] = 3;
+      renderAll();
+    }, 780);
+
+    setTimeout(() => {
+      if (state.researchStatus[conceptId] !== 'running') return;
+      state.researchStatus[conceptId] = 'done';
+      state.researchCollapsed[conceptId] = false;
+      const logEntry = `已完成「${CONCEPTS[conceptId].research.title}」幕后调研，并沉淀为该页附录。`;
+      if (!state.memoryLogs.includes(logEntry)) {
+        state.memoryLogs.unshift(logEntry);
+      }
+      renderAll();
+      announce(`已完成「${CONCEPTS[conceptId].research.title}」调研并沉淀入页`);
+    }, 1150);
+  }
+
+  function generateMentorReply(conceptId, question) {
+    const q = question.trim();
+    const hasBitcoin = state.explored.has('bitcoin');
+    const hasPow = state.explored.has('pow');
+    const style = state.mentorStyle;
+
+    if (conceptId === 'smart-contract') {
+      if (q.includes('链外') || q.includes('天气') || q.includes('股价')) {
+        return '区块链为了保证全网算出来的结果一模一样，不允许合约直接联网拉接口。工程上通过「预言机」先把链外数据喂进交易并多源交叉签字，再让合约读取这份已经落账的数据。';
+      }
+      if (q.includes('漏洞') || q.includes('补救')) {
+        return '原始字节码确实没法直接覆盖，但成熟项目常用「代理合约模式」：数据留在地址不变的主壳里，逻辑地址经多签与时间锁审查后才能切换到修补后的新版本。';
+      }
+      if (hasBitcoin && hasPow) {
+        return '沿着你刚看过的比特币与 PoW 思路来类比：PoW 负责把一页页状态钉进时间线，智能合约则是规定「每一页状态该如何合法演算」的公开法则，两者合起来才成了无需值守的公共计算机。';
+      }
+    }
+
+    if (conceptId === 'pow') {
+      if (q.includes('51%') || q.includes('偷走')) {
+        return '偷不走。掌握过半算力能做的是拒绝打包新交易，或者回滚自己刚花出去的一笔钱造成双花；但只要没有你的私钥，全网再大算力也伪造不出合法签名。';
+      }
+      if (q.includes('6 个') || q.includes('确认')) {
+        return '每多叠一个新区块，攻击者想从旧高度追平并反超诚实链的概率就会按指数衰减。在攻击算力不到全网四分之一时，叠满 6 块后被逆转的概率已经低于万分之一。';
+      }
+    }
+
+    if (conceptId === 'bitcoin') {
+      if (q.includes('10 分钟')) {
+        return '这是传播延迟与确认速度的折中：出块太快会导致全球节点还没收到上一块就各自挖出分叉，浪费算力；10 分钟留足了跨洲广播缓冲，让全网大多时间都在同一条主链上接力。';
+      }
+      if (q.includes('同时') || q.includes('分叉')) {
+        return '网络会短暂出现两条等长分叉，各自跟着就近矿工往前挖。只要有一边率先挖出下一个区块变成更长链，另一条短枝上的交易会自动退回内存池重新打包，分叉自然收敛。';
+      }
+    }
+
+    if (conceptId === 'blockchain') {
+      if (q.includes('同步') || q.includes('新节点')) {
+        return '新节点连上种子节点后，会从创世区块开始一路下载区块头并逐块校验哈希链和交易签名；只需验证数学规则本身，不必轻信任何某一台邻居节点给的摘要。';
+      }
+      if (q.includes('联盟链')) {
+        return '公有链向所有人开放记账竞争，靠经济博弈防作恶；联盟链把准入门槛收在持牌机构内部，节点身份已知，通常换成拜占庭投票来换取更高吞吐。';
+      }
+    }
+
+    if (style === 'everyday') {
+      return `你抓住的这个点很实在——放在日常账房里看，规则之所以设计得看似繁琐，正是为了在没有中间担保人的前提下，把每一步作弊的成本都抬高到无利可图。`;
+    }
+    if (style === 'history') {
+      return `从演进脉络看，这个问题正是早期系统留下的工程缺口：前一代先证明了「可行」，后一代再围绕效率与安全边界逐层修补。`;
+    }
+    return `顺着这个追问往下拆第一性原理：系统面对的约束始终是「开放参与、网络异步、节点可能作恶」三者的权衡，你刚提的这一环正好卡在安全边界的支点上。`;
+  }
+
+  function submitQuestion(conceptId, text) {
+    const cleaned = text.trim();
+    if (!cleaned || !CONCEPTS[conceptId]) return;
+    const list = state.dialogues[conceptId];
+    list.push({
+      id: `${conceptId}-u-${Date.now()}`,
+      role: 'user',
+      body: cleaned
+    });
+    list.push({
+      id: `${conceptId}-m-${Date.now() + 1}`,
+      role: 'mentor',
+      body: generateMentorReply(conceptId, cleaned),
+      saved: false
+    });
+    renderAll();
+    requestAnimationFrame(() => {
+      const sheetEl = sheetsDeck.querySelector(`[data-sheet-id="${conceptId}"] .sheet-scroll`);
+      if (sheetEl) sheetEl.scrollTop = sheetEl.scrollHeight;
+    });
+  }
+
+  function distillReply(conceptId, msgId) {
+    const list = state.dialogues[conceptId] || [];
+    const target = list.find((m) => m.id === msgId);
+    if (!target || target.saved) return;
+    target.saved = true;
+    const plain = target.body.replace(/<[^>]+>/g, '');
+    const concise = plain.length > 68 ? plain.slice(0, 68) + '…' : plain;
+    if (!state.distilledNotes[conceptId]) state.distilledNotes[conceptId] = [];
+    state.distilledNotes[conceptId].push(concise);
+    renderAll();
+    announce('已将此条洞见提炼进上方沉淀要点');
+  }
+
+  /* ========================================================================
+   * 渲染层：顶栏面包屑 / 横向叠页与竖排书脊 / 导师记忆 / 足迹图
+   * ======================================================================== */
+  function renderBreadcrumbs() {
+    const itemsHtml = state.stack.map((id, idx) => {
+      const isLast = idx === state.stack.length - 1;
+      const isOrigin = id === 'origin';
+      const label = isOrigin ? ORIGIN_ARTICLE.bookTitle : CONCEPTS[id].title;
+      const sep = idx > 0 ? `<span class="spine-crumb__sep" aria-hidden="true">›</span>` : '';
+      return `${sep}<button type="button" class="spine-crumb__btn${isOrigin ? ' spine-crumb__btn--book' : ''}" data-crumb-idx="${idx}" ${isLast ? 'aria-current="location"' : ''}>${label}</button>`;
+    }).join('');
+    spineCrumb.innerHTML = itemsHtml;
+
+    const exploredConcepts = Array.from(state.explored).filter((id) => id !== 'origin').length;
+    const totalConcepts = Object.keys(CONCEPTS).length;
+    trailCount.textContent = String(exploredConcepts);
+    progressFill.style.width = Math.max(18, Math.round((exploredConcepts / totalConcepts) * 100)) + '%';
+  }
+
+  function renderSpineHtml(sheetId, stackIdx) {
+    const isOrigin = sheetId === 'origin';
+    const title = isOrigin ? ORIGIN_ARTICLE.shortTitle : CONCEPTS[sheetId].spineTitle;
+    const num = String(stackIdx + 1).padStart(2, '0');
+    const isMastered = state.mastered.has(sheetId);
+    const hasResearch = state.researchStatus[sheetId] === 'done';
+
+    let pips = '';
+    if (isOrigin) {
+      pips = `<span class="sheet-spine__pip" aria-hidden="true"></span>`;
+    } else {
+      pips = `
+        <span class="sheet-spine__pip${isMastered ? ' sheet-spine__pip--mastered' : ''}" aria-hidden="true"></span>
+        ${hasResearch ? '<span class="sheet-spine__pip sheet-spine__pip--researched" aria-hidden="true"></span>' : ''}
+      `;
+    }
+
+    return `
+      <button type="button" class="sheet-spine" data-spine-idx="${stackIdx}" title="滑回「${title}」" aria-label="滑回「${title}」">
+        <span class="sheet-spine__index">${num}</span>
+        <span class="sheet-spine__rule" aria-hidden="true"></span>
+        <span class="sheet-spine__title">${title}</span>
+        <span class="sheet-spine__foot">${pips}</span>
+      </button>
+    `;
+  }
+
+  function renderOriginSheetHtml() {
+    const blocks = ORIGIN_ARTICLE.paragraphs.map((blk) => {
+      if (blk.type === 'h2') return `<h2 class="origin-subhead">${blk.text}</h2>`;
+      if (blk.type === 'quote') return `<blockquote class="origin-quote">${blk.html}</blockquote>`;
+      return `<p>${blk.html}</p>`;
+    }).join('');
+
+    const coreChips = ['blockchain', 'bft', 'smart-contract'].map((id) => {
+      const c = CONCEPTS[id];
+      const explored = state.explored.has(id);
+      return `
+        <button type="button" class="quiet-chip" data-open-concept="${id}">
+          ${explored ? '<span class="quiet-chip__dot" aria-hidden="true"></span>' : ''}
+          <span>${c.title}</span>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <article class="sheet-card sheet-card--origin" data-sheet-id="origin" aria-label="${ORIGIN_ARTICLE.title}">
+        <div class="sheet-scroll thin-scroll">
+          <header class="origin-folio">
+            <p class="origin-folio__kicker">${ORIGIN_ARTICLE.kicker}</p>
+            <h1 class="origin-folio__title">${ORIGIN_ARTICLE.title}</h1>
+            <div class="origin-folio__meta">
+              <span>${ORIGIN_ARTICLE.meta[0]}</span>
+              <span>${ORIGIN_ARTICLE.meta[1]}</span>
+            </div>
+            <span class="origin-folio__rule" aria-hidden="true"></span>
+          </header>
+
+          <div class="origin-prose">
+            ${blocks}
+          </div>
+
+          <footer class="origin-foot">
+            <span>本章可展开概念</span>
+            <div class="origin-foot__chips">${coreChips}</div>
+          </footer>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderResearchBlockHtml(c) {
+    const status = state.researchStatus[c.id] || 'idle';
+    const r = c.research;
+
+    if (status === 'idle') {
+      return `
+        <button type="button" class="research-trigger" data-start-research="${c.id}">
+          <span class="research-trigger__main">
+            <svg class="icon-svg icon-svg--sm" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5"/>
+              <path d="M16 16l4.2 4.2"/>
+            </svg>
+            <span class="research-trigger__title">请墨衡幕后调研：${r.promptLabel}</span>
+          </span>
+          <span class="research-trigger__action">开始调研</span>
+        </button>
+      `;
+    }
+
+    if (status === 'running') {
+      const step = state.researchStep[c.id] || 1;
+      return `
+        <div class="research-progress" role="status" aria-busy="true">
+          <div class="research-progress__head">
+            <span class="research-spinner" aria-hidden="true"></span>
+            <span>墨衡幕后调研中：${r.title}</span>
+          </div>
+          <div class="research-progress__steps">
+            <span class="research-step" data-done="${step >= 2}">${step >= 2 ? '已完成' : '进行中'} · 核对技术原论文与链上观测数据</span>
+            <span class="research-step" data-done="${step >= 3}">${step >= 3 ? '已完成' : step === 2 ? '进行中' : '等待中'} · 交叉比对安全边界与工程代价</span>
+            <span class="research-step" data-done="false">${step === 3 ? '进行中' : '等待中'} · 整理为本页永久调研附录</span>
+          </div>
+        </div>
+      `;
+    }
+
+    const collapsed = Boolean(state.researchCollapsed[c.id]);
+    const headCols = r.columns.map((col) => `<th>${col}</th>`).join('');
+    const bodyRows = r.rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('');
+    const pointsHtml = r.points.map((pt) => `
+      <li><span class="research-points__dot" aria-hidden="true"></span><span>${pt}</span></li>
+    `).join('');
+
+    return `
+      <section class="research-appendix" aria-label="${r.title}">
+        <div class="research-appendix__head">
+          <div class="research-appendix__title-wrap">
+            <span class="research-appendix__badge">调研附录</span>
+            <h3 class="research-appendix__title">${r.title}</h3>
+          </div>
+          <button type="button" class="research-appendix__toggle" data-toggle-research="${c.id}">
+            ${collapsed ? '展开' : '收起'}
+          </button>
+        </div>
+        ${collapsed ? '' : `
+          <table class="research-table">
+            <thead><tr>${headCols}</tr></thead>
+            <tbody>${bodyRows}</tbody>
+          </table>
+          <ul class="research-points">${pointsHtml}</ul>
+          <div class="research-appendix__meta">${r.meta}</div>
+        `}
+      </section>
+    `;
+  }
+
+  function renderConceptSheetHtml(conceptId) {
+    const c = CONCEPTS[conceptId];
+    const mastered = state.mastered.has(conceptId);
+    const hasContextBridge = Boolean(
+      c.contextAnalogy && c.contextAnalogy.requiresAny.some((k) => state.explored.has(k))
+    );
+    const bridgeLabel = hasContextBridge ? c.contextAnalogy.getBridgeLabel(state.explored) : '';
+
+    const analogyText = hasContextBridge
+      ? c.contextAnalogy.getText(state.explored, state.mentorStyle)
+      : (c.analogy[state.mentorStyle === 'first-principles' ? 'default' : state.mentorStyle] || c.analogy.default);
+
+    const distilled = state.distilledNotes[conceptId] || [];
+    const distilledHtml = distilled.length > 0 ? `
+      <section class="sheet-section">
+        <div class="sheet-section__label">
+          <span>已沉淀要点</span>
+        </div>
+        <ul class="distilled-list">
+          ${distilled.map((note) => `
+            <li class="distilled-item">
+              <span class="distilled-item__dot" aria-hidden="true"></span>
+              <span>${note}</span>
+            </li>
+          `).join('')}
+        </ul>
+      </section>
+    ` : '';
+
+    const turns = (state.dialogues[conceptId] || []).map((turn) => {
+      if (turn.role === 'user') {
+        return `
+          <div class="turn-block">
+            <div class="turn-block__speaker">
+              <span class="turn-block__name turn-block__name--user">你的追问</span>
+            </div>
+            <p class="turn-block__body turn-block__body--user">${turn.body}</p>
+          </div>
+        `;
+      }
+      return `
+        <div class="turn-block">
+          <div class="turn-block__speaker">
+            <span class="turn-block__name">墨衡</span>
+            <button type="button" class="distill-btn" data-distill-concept="${conceptId}" data-distill-msg="${turn.id}" data-saved="${Boolean(turn.saved)}">
+              ${turn.saved ? '已沉淀' : '提炼进上方沉淀'}
+            </button>
+          </div>
+          <p class="turn-block__body">${turn.body}</p>
+        </div>
+      `;
+    }).join('');
+
+    const startersHtml = c.starters.map((st) => `
+      <button type="button" class="starter-chip" data-ask-starter="${conceptId}" data-question="${st}">${st}</button>
+    `).join('');
+
+    return `
+      <article class="sheet-card sheet-card--concept" data-sheet-id="${conceptId}" aria-label="${c.title}概念活页笺">
+        <div class="sheet-scroll sheet-scroll--concept thin-scroll">
+          <div class="sheet-head">
+            <div class="sheet-lineage">
+              <span class="sheet-lineage__from">${c.sourceLabel}</span>
+              ${hasContextBridge ? `
+                <span class="memory-bridge">
+                  <span class="memory-bridge__dot" aria-hidden="true"></span>
+                  <span>${bridgeLabel}</span>
+                </span>
+              ` : ''}
+            </div>
+            <div class="sheet-head__controls">
+              <button type="button" class="mastery-btn" data-toggle-mastery="${conceptId}" data-mastered="${mastered}">
+                <span class="mastery-btn__dot" aria-hidden="true"></span>
+                <span>${mastered ? '已懂' : '探索中'}</span>
+              </button>
+              <button type="button" class="sheet-close-btn" data-close-sheet="${conceptId}" aria-label="收起「${c.title}」">
+                <svg class="icon-svg icon-svg--sm" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <h2 class="sheet-title">${c.title}</h2>
+
+          <section class="sheet-section">
+            <div class="sheet-section__label">
+              <span>核心直觉</span>
+            </div>
+            <p class="intuition-body">${c.intuitionHtml}</p>
+
+            <div class="mentor-analogy">
+              <div class="mentor-analogy__head">
+                <span class="mentor-analogy__who">墨衡类比</span>
+                ${hasContextBridge ? '<span class="mentor-analogy__context-tag">已关联你刚看过的概念</span>' : ''}
+              </div>
+              <p class="mentor-analogy__text">${analogyText}</p>
+            </div>
+
+            <p class="intuition-body">${c.relatedTermsHtml}</p>
+          </section>
+
+          <section class="sheet-section">
+            ${renderResearchBlockHtml(c)}
+          </section>
+
+          ${distilledHtml}
+
+          <div class="sheet-hairline" aria-hidden="true"></div>
+
+          <section aria-label="与墨衡追问">
+            <div class="dialogue-head">
+              <span class="dialogue-head__who">
+                <span class="mentor-dot" aria-hidden="true"></span>
+                <span>与墨衡同读此页</span>
+              </span>
+              <span class="dialogue-head__note">${hasContextBridge ? '已承接前序理解' : '本页轻量脉络'}</span>
+            </div>
+
+            <div class="dialogue-stream">
+              ${turns}
+            </div>
+
+            <div class="starter-prompts">${startersHtml}</div>
+          </section>
+        </div>
+
+        <form class="sheet-composer" data-composer-form="${conceptId}">
+          <input type="text" class="sheet-composer__input" name="q" placeholder="向墨衡追问「${c.title}」…" autocomplete="off">
+          <button type="submit" class="sheet-composer__send">追问</button>
+        </form>
+      </article>
+    `;
+  }
+
+  function renderDeck() {
+    const len = state.stack.length;
+    // 最右侧最多 2 张展平书页，早先的书页优雅收折为左侧 42px 竖排书脊
+    const visibleStart = Math.max(0, len - 2);
+    const hasSpines = visibleStart > 0;
+    const openCount = len - visibleStart;
+
+    sheetsDeck.setAttribute('data-open-count', String(openCount));
+    sheetsDeck.setAttribute('data-has-spines', String(hasSpines));
+
+    const parts = [];
+    for (let i = 0; i < len; i += 1) {
+      const id = state.stack[i];
+      if (i < visibleStart) {
+        parts.push(renderSpineHtml(id, i));
+      } else if (id === 'origin') {
+        parts.push(renderOriginSheetHtml());
+      } else {
+        parts.push(renderConceptSheetHtml(id));
+      }
+    }
+    sheetsDeck.innerHTML = parts.join('');
+
+    // 标出已打开与已探索的概念词印记
+    sheetsDeck.querySelectorAll('.concept-link').forEach((el) => {
+      const cid = el.dataset.openConcept;
+      if (state.stack.includes(cid)) {
+        el.setAttribute('data-open', 'true');
+      }
+      if (state.explored.has(cid)) {
+        el.setAttribute('data-explored', 'true');
+        if (!el.querySelector('.concept-link__mark')) {
+          const mark = document.createElement('span');
+          mark.className = 'concept-link__mark';
+          mark.setAttribute('aria-hidden', 'true');
+          el.appendChild(mark);
+        }
+      }
+    });
+  }
+
+  function renderMentorPopover() {
+    const exploredList = Array.from(state.explored).filter((id) => id !== 'origin');
+    mentorMemoryTags.innerHTML = exploredList.map((id) => {
+      const c = CONCEPTS[id];
+      const isMastered = state.mastered.has(id);
+      return `<span class="mem-tag${isMastered ? ' mem-tag--mastered' : ''}">${c.title} · ${isMastered ? '已懂' : '在读'}</span>`;
+    }).join('');
+
+    mentorMemoryLog.innerHTML = state.memoryLogs.slice(0, 4).map((line) => `
+      <li><span class="mem-log__dot" aria-hidden="true"></span><span>${line}</span></li>
+    `).join('');
+
+    document.querySelectorAll('[data-mentor-style]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.mentorStyle === state.mentorStyle));
+    });
+  }
+
+  function renderTrailMap() {
+    const nodeMap = {};
+    TRAIL_TREE.nodes.forEach((n) => { nodeMap[n.id] = n; });
+
+    const edgesHtml = TRAIL_TREE.edges.map(([fromId, toId]) => {
+      const a = nodeMap[fromId];
+      const b = nodeMap[toId];
+      const x1 = a.x + a.w / 2;
+      const y1 = a.y;
+      const x2 = b.x - b.w / 2;
+      const y2 = b.y;
+      const midX = (x1 + x2) / 2;
+      const explored = state.explored.has(fromId) && state.explored.has(toId);
+      return `<path class="trail-edge${explored ? ' trail-edge--explored' : ''}" d="M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}"/>`;
+    }).join('');
+
+    const nodesHtml = TRAIL_TREE.nodes.map((n) => {
+      const explored = state.explored.has(n.id);
+      const active = state.stack.includes(n.id);
+      const mastered = state.mastered.has(n.id);
+      const hasResearch = state.researchStatus[n.id] === 'done';
+      const rx = n.x - n.w / 2;
+      const ry = n.y - n.h / 2;
+      const dotCls = mastered ? 'trail-node__dot--mastered' : explored ? 'trail-node__dot--explored' : 'trail-node__dot--idle';
+
+      const researchBadge = hasResearch ? `
+        <rect class="trail-node__badge-bg" x="${rx + n.w - 48}" y="${ry + 31}" width="40" height="17" rx="5"/>
+        <text class="trail-node__badge-txt" x="${rx + n.w - 28}" y="${ry + 43}" text-anchor="middle">已调研</text>
+      ` : '';
+
+      return `
+        <g class="trail-node" data-trail-node="${n.id}" data-explored="${explored}" data-active="${active}" tabindex="0" role="button" aria-label="前往「${n.label}」">
+          <rect class="trail-node__box" x="${rx}" y="${ry}" width="${n.w}" height="${n.h}" rx="10"/>
+          <circle class="${dotCls}" cx="${rx + 15}" cy="${ry + 21}" r="3.6"/>
+          <text class="trail-node__title" x="${rx + 25}" y="${ry + 25}">${n.label}</text>
+          <text class="trail-node__sub" x="${rx + 25}" y="${ry + 43}">${n.sub}</text>
+          ${researchBadge}
+        </g>
+      `;
+    }).join('');
+
+    trailSvg.innerHTML = `<g>${edgesHtml}</g><g>${nodesHtml}</g>`;
+
+    const exploredCount = Array.from(state.explored).filter((id) => id !== 'origin').length;
+    const researchCount = Object.values(state.researchStatus).filter((s) => s === 'done').length;
+    const noteCount = Object.values(state.distilledNotes).reduce((sum, arr) => sum + arr.length, 0);
+    trailStats.textContent = `已探索 ${exploredCount} / ${Object.keys(CONCEPTS).length} 概念 · 已沉淀 ${researchCount} 份调研、${noteCount} 条要点`;
+  }
+
+  function renderAll() {
+    renderBreadcrumbs();
+    renderDeck();
+    renderMentorPopover();
+    if (!trailScrim.hidden) renderTrailMap();
+  }
+
+  /* ========================================================================
+   * 浮层开关与事件绑定
+   * ======================================================================== */
+  function closeAllOverlays(except) {
+    if (except !== aaPopover) {
+      aaPopover.hidden = true;
+      btnAa.setAttribute('aria-expanded', 'false');
+    }
+    if (except !== mentorPopover) {
+      mentorPopover.hidden = true;
+      btnMentor.setAttribute('aria-expanded', 'false');
+    }
+    if (except !== trailScrim) {
+      trailScrim.hidden = true;
+      btnTrailMap.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  btnTrailMap.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = trailScrim.hidden;
+    closeAllOverlays();
+    if (opening) {
+      renderTrailMap();
+      trailScrim.hidden = false;
+      btnTrailMap.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  btnCloseTrail.addEventListener('click', () => closeAllOverlays());
+  trailScrim.addEventListener('click', (e) => {
+    if (e.target === trailScrim) closeAllOverlays();
+  });
+
+  trailSvg.addEventListener('click', (e) => {
+    const nodeEl = e.target.closest('[data-trail-node]');
+    if (!nodeEl) return;
+    jumpToTrailNode(nodeEl.dataset.trailNode);
+  });
+
+  btnAa.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = aaPopover.hidden;
+    closeAllOverlays();
+    if (opening) {
+      aaPopover.hidden = false;
+      btnAa.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  btnMentor.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = mentorPopover.hidden;
+    closeAllOverlays();
+    if (opening) {
+      renderMentorPopover();
+      mentorPopover.hidden = false;
+      btnMentor.setAttribute('aria-expanded', 'true');
+    }
+  });
+
+  // 顶栏书脊面包屑点击
+  spineCrumb.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-crumb-idx]');
+    if (!btn) return;
+    focusStackIndex(Number(btn.dataset.crumbIdx));
+  });
+
+  // 叠页与竖排书脊事件委托
+  sheetsDeck.addEventListener('click', (e) => {
+    const spine = e.target.closest('[data-spine-idx]');
+    if (spine) {
+      focusStackIndex(Number(spine.dataset.spineIdx));
+      return;
+    }
+
+    const conceptBtn = e.target.closest('[data-open-concept]');
+    if (conceptBtn) {
+      const hostSheet = conceptBtn.closest('[data-sheet-id]');
+      openConcept(conceptBtn.dataset.openConcept, hostSheet ? hostSheet.dataset.sheetId : null);
+      return;
+    }
+
+    const closeBtn = e.target.closest('[data-close-sheet]');
+    if (closeBtn) {
+      closeSheet(closeBtn.dataset.closeSheet);
+      return;
+    }
+
+    const masteryBtn = e.target.closest('[data-toggle-mastery]');
+    if (masteryBtn) {
+      const cid = masteryBtn.dataset.toggleMastery;
+      if (state.mastered.has(cid)) state.mastered.delete(cid);
+      else state.mastered.add(cid);
+      renderAll();
+      return;
+    }
+
+    const researchBtn = e.target.closest('[data-start-research]');
+    if (researchBtn) {
+      triggerResearch(researchBtn.dataset.startResearch);
+      return;
+    }
+
+    const toggleResearchBtn = e.target.closest('[data-toggle-research]');
+    if (toggleResearchBtn) {
+      const cid = toggleResearchBtn.dataset.toggleResearch;
+      state.researchCollapsed[cid] = !state.researchCollapsed[cid];
+      renderAll();
+      return;
+    }
+
+    const distillBtn = e.target.closest('[data-distill-msg]');
+    if (distillBtn) {
+      distillReply(distillBtn.dataset.distillConcept, distillBtn.dataset.distillMsg);
+      return;
+    }
+
+    const starterBtn = e.target.closest('[data-ask-starter]');
+    if (starterBtn) {
+      submitQuestion(starterBtn.dataset.askStarter, starterBtn.dataset.question);
+    }
+  });
+
+  sheetsDeck.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-composer-form]');
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector('input[name="q"]');
+    if (!input) return;
+    submitQuestion(form.dataset.composerForm, input.value);
+    input.value = '';
+  });
+
+  // Aa 面板交互
+  aaPopover.addEventListener('click', (e) => {
+    const themeBtn = e.target.closest('[data-set-theme]');
+    if (themeBtn) {
+      applyTheme(themeBtn.dataset.setTheme);
+      return;
+    }
+    const prefBtn = e.target.closest('[data-pref]');
+    if (!prefBtn) return;
+    const k = prefBtn.dataset.pref;
+    const v = prefBtn.dataset.val;
+    state[k] = k === 'size' ? Number(v) : v;
+    applyTypography();
+  });
+
+  // 导师记忆面板交互
+  mentorPopover.addEventListener('click', (e) => {
+    const styleBtn = e.target.closest('[data-mentor-style]');
+    if (!styleBtn) return;
+    state.mentorStyle = styleBtn.dataset.mentorStyle;
+    renderAll();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.glass-popover, #btnAa, #btnMentor')) {
+      if (!aaPopover.hidden || !mentorPopover.hidden) {
+        aaPopover.hidden = true;
+        mentorPopover.hidden = true;
+        btnAa.setAttribute('aria-expanded', 'false');
+        btnMentor.setAttribute('aria-expanded', 'false');
+      }
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeAllOverlays();
+    }
+  });
+
+  // 暴露给 nbdev 与自动化验证使用
+  window.nbdev = Object.assign(window.nbdev || {}, {
+    setTheme: applyTheme,
+    getState: () => ({
+      theme: state.theme,
+      stack: [...state.stack],
+      explored: Array.from(state.explored),
+      mastered: Array.from(state.mastered),
+      researchStatus: { ...state.researchStatus }
+    })
+  });
+
+  /* 初始化 */
+  const params = new URLSearchParams(window.location.search);
+  applyTheme(params.get('theme') || 'light');
+  applyTypography();
+  renderAll();
+})();
+</script>
+</body>
+</html>
