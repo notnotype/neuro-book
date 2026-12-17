@@ -1,7 +1,7 @@
 ---
 schema: nbook.task/v2
 taskId: t04-p4-qq-push-undo-polish
-status: planned
+status: done
 updated: 2026-12-17
 ---
 
