@@ -1,0 +1,19 @@
+{
+    "schema": "nbdev.answer/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t03-study-book-reading-mode",
+    "artifactId": "review",
+    "answerId": "20261217T105106965Z-0540b965",
+    "artifactVersion": 5,
+    "contentHash": "5a5d6788fd23fbf7c4a58724b58831c01ee21b90de5bea4bcfe26509a022d2d8",
+    "submittedAt": "2026-12-17T10:50:59.957Z",
+    "submittedBy": {
+        "kind": "developer",
+        "device": "local"
+    },
+    "values": {
+        "t03-r5-signoff": "approve-s5-final"
+    },
+    "comments": {},
+    "note": null
+}
