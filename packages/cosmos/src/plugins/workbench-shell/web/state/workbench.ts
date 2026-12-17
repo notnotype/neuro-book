@@ -17,15 +17,15 @@ import type {FeedCard, VocabReviewChoice, VocabTodayView, WatchdogAlertView, Wat
 import type {CosmosServices} from "../api/services";
 import {appendExcerpt} from "../data/memory";
 import type {MemoryPort} from "../data/memory";
-import type {ChannelsSnapshot, CosmosDataSource, ProbeOutcome} from "../data/source";
+import type {ChannelsSnapshot, CosmosDataSource, ProbeOutcome, PushOutcome, PushTargetChoice} from "../data/source";
 import {cosmosRef} from "../text";
 import {createMemoryEditor} from "./memory-editor";
 import type {MemoryEditor} from "./memory-editor";
 import {createResearchSession} from "./research";
 import type {ResearchSession} from "./research";
 
-/** “少看”的撤销时间：到点才告诉后端，撤销过就什么都不发。后端没有撤回反馈的接口。 */
-export const MUTE_UNDO_MS = 6_000;
+/** “少看”撤销条停留多久。反馈在点击时就记给后端，撤销是向后端撤回。 */
+export const MUTE_UNDO_MS = 5_000;
 
 export type Channel = "all" | FeedCard["kind"];
 export const CHANNELS: ReadonlyArray<Channel> = ["all", "deep_article", "interactive_brief", "qq_topic", "vocab_app"];
@@ -45,6 +45,12 @@ export interface SourceRect {
 export interface ReadingRequest {
     readonly card: FeedCard;
     readonly origin: SourceRect | null;
+}
+
+export interface PushChoice {
+    /** 等用户选目标的卡片（`feedCardKey`）。 */
+    readonly key: string;
+    readonly targets: ReadonlyArray<PushTargetChoice>;
 }
 
 export interface Ticket {
@@ -93,6 +99,9 @@ export interface Workbench {
     readonly vocabSaved: Ref<string>;
     readonly vocabBusy: Ref<boolean>;
     readonly reading: ShallowRef<ReadingRequest | null>;
+    /** 正在推送的卡片（`feedCardKey`）；空串表示没有。一次只推一条。 */
+    readonly pushing: Ref<string>;
+    readonly pushChoice: ShallowRef<PushChoice | null>;
     readonly panel: Ref<SidePanelKind | null>;
     readonly onboardingOpen: Ref<boolean>;
     readonly syncing: Ref<boolean>;
@@ -106,8 +115,6 @@ export interface Workbench {
     open(card: FeedCard, origin: SourceRect | null): void;
     close(): void;
     mute(card: FeedCard): void;
-    /** 把还在撤销窗口里的“少看”立刻发出去（页面要关了）。`dispose` 也会做这件事。 */
-    flushMutes(): void;
     boost(card: FeedCard): Promise<void>;
     refreshWatchdog(): Promise<void>;
     resolve(ids: ReadonlyArray<string> | "all"): Promise<void>;
@@ -120,7 +127,8 @@ export interface Workbench {
     reviewVocab(choice: VocabReviewChoice): Promise<void>;
     nextWord(): void;
     excerpt(quote: string, title: string, source: string): Promise<void>;
-    pushToQq(card: FeedCard): Promise<void>;
+    pushToQq(card: FeedCard, ruleId?: string): Promise<void>;
+    cancelPushChoice(): void;
     toggleAppearance(): void;
     openPanel(panel: SidePanelKind): Promise<void>;
     closePanel(): void;
@@ -152,6 +160,8 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
     const vocabSaved = ref("");
     const vocabBusy = ref(false);
     const reading = shallowRef<ReadingRequest | null>(null);
+    const pushing = ref("");
+    const pushChoice = shallowRef<PushChoice | null>(null);
     const panel = ref<SidePanelKind | null>(null);
     const onboardingOpen = ref(false);
     const syncing = ref(false);
@@ -167,7 +177,9 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         return result;
     });
 
-    const pendingMutes = new Map<string, {cancel: () => void; send: () => void}>();
+    /** 还开着的撤销条的到点计时。 */
+    const undoTimers = new Set<() => void>();
+    let latestFeed = 0;
     let unwatch = (): void => {};
     let latestLoad = 0;
     let disposed = false;
@@ -256,11 +268,12 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 // 数据源没就绪时就打开了渠道面板
                 if (panel.value === "channels") void loadChannels();
             }
+            const feedId = ++latestFeed;
             const view = await current.feed();
             if (loadId !== latestLoad) return;
             await Promise.all([loadVocab(current, loadId), refreshWatchdog()]);
             if (loadId !== latestLoad) return;
-            feed.value = view.cards;
+            if (feedId === latestFeed) feed.value = view.cards;
             phase.value = "ready";
         } catch (error) {
             if (loadId !== latestLoad) return;
@@ -273,6 +286,74 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         const next = new Set(muted.value);
         next.delete(key);
         muted.value = next;
+    }
+
+    /** 重读首页；后发起的那次说了算。 */
+    async function refreshFeed(current: CosmosDataSource): Promise<void> {
+        const feedId = ++latestFeed;
+        const view = await current.feed();
+        if (feedId === latestFeed && !disposed) feed.value = view.cards;
+    }
+
+    /** 向后端撤回一次“少看”。撤不掉时把卡片重新收起（后端仍记着它），提示里可以重试。 */
+    async function retract(current: CosmosDataSource, key: string, revert: () => Promise<void>): Promise<void> {
+        try {
+            await revert();
+        } catch (error) {
+            muted.value = new Set([...muted.value, key]);
+            const toast = deps.notifications.notify({
+                tone: "danger",
+                message: cosmosRef("toast.undoFailed", {reason: reason(error)}),
+                action: {
+                    label: cosmosRef("toast.retry"),
+                    run: () => {
+                        deps.notifications.remove(toast);
+                        unmute(key);
+                        void retract(current, key, revert);
+                    },
+                },
+            });
+            return;
+        }
+        // 排序权重在撤回时就恢复了；期间同步过的首页里可能没有这张卡，重读一次。读不到不算撤销失败。
+        await refreshFeed(current).catch((error: unknown) => fail("toast.syncFailed", error));
+    }
+
+    async function copyShareText(card: FeedCard): Promise<boolean> {
+        const summary = card.kind === "vocab_app" ? "" : card.summary ?? "";
+        try {
+            await deps.copyText([feedCardTitle(card), summary].filter((line) => line !== "").join("\n"));
+            return true;
+        } catch {
+            deps.notifications.notify({tone: "danger", message: cosmosRef("toast.copyFailed")});
+            return false;
+        }
+    }
+
+    function reportPush(card: FeedCard, outcome: Extract<PushOutcome, {kind: "answered"}>): void {
+        const target = outcome.target;
+        if (outcome.status === "sent") {
+            deps.notifications.notify({tone: "success", message: cosmosRef("toast.pushed", {target})});
+        } else if (outcome.status === "duplicate") {
+            deps.notifications.notify({tone: "info", message: cosmosRef("toast.pushDuplicate", {target})});
+        } else if (outcome.errorCode === "cooldown") {
+            deps.notifications.notify({tone: "warning", message: cosmosRef("toast.pushCooldown", {target})});
+        } else {
+            const code = outcome.errorCode ?? "unknown";
+            const toast = deps.notifications.notify({
+                tone: "danger",
+                message: code === "network" || code === "timeout" ? cosmosRef("toast.pushUnreachable", {target})
+                    : code === "auth" ? cosmosRef("toast.pushAuth", {target})
+                    : cosmosRef("toast.pushRejected", {target, code}),
+                action: {
+                    label: cosmosRef("toast.copyText"),
+                    run: () => {
+                        deps.notifications.remove(toast);
+                        void copyShareText(card);
+                    },
+                },
+            });
+        }
     }
 
     return {
@@ -300,6 +381,8 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         vocabSaved,
         vocabBusy,
         reading,
+        pushing,
+        pushChoice,
         panel,
         onboardingOpen,
         syncing,
@@ -313,21 +396,17 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
         pruneTickets() {
             tickets.value = tickets.value.filter((ticket) => !ticket.resolved);
         },
-        flushMutes() {
-            for (const pending of [...pendingMutes.values()]) {
-                pending.cancel();
-                pending.send();
-            }
-        },
         start: load,
         reload: load,
         setChannel(next) {
             channel.value = next;
         },
         open(card, origin) {
+            pushChoice.value = null;
             reading.value = {card, origin};
         },
         close() {
+            pushChoice.value = null;
             reading.value = null;
         },
         mute(card) {
@@ -335,6 +414,8 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             if (current === null || !current.canRate(card)) return;
             const key = feedCardKey(card);
             muted.value = new Set([...muted.value, key]);
+            const recorded = current.rate(card, "less");
+            let undone = false;
             // 提示不自己计时：它在悬停时会暂停倒数，撤销窗口不会。到点由这里一起收走。
             const toast = deps.notifications.notify({
                 tone: "neutral",
@@ -343,24 +424,28 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 action: {
                     label: cosmosRef("toast.undo"),
                     run: () => {
-                        const pending = pendingMutes.get(key);
-                        if (pending === undefined) return;
-                        pending.cancel();
-                        pendingMutes.delete(key);
+                        if (undone) return;
+                        undone = true;
+                        close();
                         unmute(key);
-                        deps.notifications.remove(toast);
+                        // 记录请求还在路上时先等它：撤回要带它返回的 id。它失败了就没有东西可撤。
+                        void recorded.then((revert) => retract(current, key, revert), () => undefined);
                     },
                 },
             });
-            const send = (): void => {
-                pendingMutes.delete(key);
+            const cancel = deps.clock.schedule(() => close(), MUTE_UNDO_MS);
+            undoTimers.add(cancel);
+            function close(): void {
+                cancel();
+                undoTimers.delete(cancel);
                 deps.notifications.remove(toast);
-                current.rate(card, "less").catch((error: unknown) => {
-                    unmute(key);
-                    fail("toast.feedbackFailed", error);
-                });
-            };
-            pendingMutes.set(key, {cancel: deps.clock.schedule(send, MUTE_UNDO_MS), send});
+            }
+            recorded.catch((error: unknown) => {
+                if (undone) return;
+                close();
+                unmute(key);
+                fail("toast.feedbackFailed", error);
+            });
         },
         async boost(card) {
             const current = source.value;
@@ -444,14 +529,30 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
                 fail("toast.excerptFailed", error);
             }
         },
-        async pushToQq(card) {
-            const summary = card.kind === "vocab_app" ? "" : card.summary ?? "";
+        async pushToQq(card, ruleId) {
+            const current = source.value;
+            if (current === null || pushing.value !== "") return;
+            const key = feedCardKey(card);
+            pushChoice.value = null;
+            pushing.value = key;
             try {
-                await deps.copyText([feedCardTitle(card), summary].filter((line) => line !== "").join("\n"));
-                deps.notifications.notify({tone: "info", message: cosmosRef("toast.pushCopied")});
-            } catch {
-                deps.notifications.notify({tone: "danger", message: cosmosRef("toast.copyFailed")});
+                const outcome = await current.push(card, ruleId);
+                if (outcome.kind === "answered") {
+                    reportPush(card, outcome);
+                } else if (outcome.kind === "choose") {
+                    // 弹层已经关掉或换了一条：不替别的内容弹目标菜单
+                    if (reading.value !== null && feedCardKey(reading.value.card) === key) pushChoice.value = {key, targets: outcome.targets};
+                } else if (await copyShareText(card)) {
+                    deps.notifications.notify({tone: "info", message: cosmosRef("toast.pushCopied")});
+                }
+            } catch (error) {
+                fail("toast.pushFailed", error);
+            } finally {
+                pushing.value = "";
             }
+        },
+        cancelPushChoice() {
+            pushChoice.value = null;
         },
         toggleAppearance() {
             appearance.value = appearance.value === "light" ? "dark" : "light";
@@ -490,8 +591,7 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             syncing.value = true;
             try {
                 const pulled = await current.sync();
-                const view = await current.feed();
-                feed.value = view.cards;
+                await refreshFeed(current);
                 await refreshWatchdog();
                 if (channels.value !== null) await loadChannels();
                 deps.notifications.notify(pulled.failed === 0
@@ -507,8 +607,8 @@ export function createWorkbench(deps: WorkbenchDeps): Workbench {
             disposed = true;
             unwatch();
             unsubscribeConnection();
-            // 宿主在关页面时停运行时：撤销窗口里的“少看”这时发出去，不能丢。
-            this.flushMutes();
+            for (const cancel of undoTimers) cancel();
+            undoTimers.clear();
         },
     };
 }

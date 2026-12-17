@@ -17,7 +17,7 @@ import type {SampleMode} from "cosmos/plugins/workbench-shell/shared/dto";
 import {createCosmosServices} from "../api/services";
 import {createApiRequest} from "../api/http";
 import type {MemoryPort} from "../data/memory";
-import {createSampleSource} from "../data/source";
+import {createDataSource, createSampleSource} from "../data/source";
 import type {CosmosDataSource} from "../data/source";
 import {createWorkbench, MUTE_UNDO_MS} from "../state/workbench";
 import CosmosShellHost from "./CosmosShellHost.vue";
@@ -41,7 +41,7 @@ function memoryFolder(): MemoryPort & {readonly files: Map<string, string>} {
             return content === undefined ? null : {content, hash: content};
         },
         async write(path, content, expectedHash) {
-            if (expectedHash !== undefined && files.get(path) !== expectedHash) return {status: "conflict"};
+            if (expectedHash === null ? files.has(path) : files.get(path) !== expectedHash) return {status: "conflict"};
             files.set(path, content);
             return {status: "ok", hash: content};
         },
@@ -222,6 +222,38 @@ describe("CosmosWorkbenchShell", () => {
 
         await click("[data-cosmos-sheet-close]");
         await vi.waitFor(() => expect(inBody("[data-cosmos-sheet]")).toBeNull());
+    });
+
+    it("有几个推送目标时点“推 QQ”出目标菜单，选中一个推给它", async () => {
+        const pushed: unknown[] = [];
+        const article = {kind: "deep_article", itemId: "item-1", title: "一篇长文", summary: "摘要", sourceName: "RSS", publishedAt: null, readMinutes: 3, score: 1, reasons: []};
+        const rule = (id: string, name: string, targetLabel: string) => ({id, name, targetLabel, enabled: true});
+        const request = createApiRequest(async (path, init) => {
+            if (path.startsWith("/api/cosmos.digest/feed?")) return Response.json({cards: [article], generatedAt: 0, domains: []});
+            if (path.startsWith("/api/cosmos.digest/items/")) return Response.json({itemId: "item-1", title: "一篇长文", guide: {summary: "摘要", keyPoints: []}, paragraphs: ["正文"], provenance: {kind: "rss", sourceName: "RSS", webUrl: null, publishedAt: null, capturedAt: 0}});
+            if (path === "/api/cosmos.channels.qq/rules") return Response.json({rules: [rule("rule_a", "值班推送", "值班"), rule("rule_b", "周报推送", "周报")]});
+            if (path === "/api/cosmos.digest/push") {
+                const body = JSON.parse(String(init?.body)) as {ruleId?: string};
+                pushed.push(body);
+                return body.ruleId === undefined
+                    ? Response.json({error: {code: "target_required", message: "选一个"}}, {status: 409})
+                    : Response.json({status: "sent", errorCode: null, target: "周报"});
+            }
+            return new Response("404 Not Found", {status: 404});
+        });
+        await mountReady({loadSource: () => createDataSource({request, loadSample: () => Promise.reject(new Error("不该读示例")), memory: memoryFolder(), now: () => 0})});
+        await click("[data-cosmos-hero] [data-cosmos-open]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-capsule-push]")).not.toBeNull());
+
+        await click("[data-cosmos-capsule-push]");
+        await vi.waitFor(() => expect(inBody("[data-cosmos-push-targets]")).not.toBeNull());
+        const items = [...inBody("[data-cosmos-push-targets]")!.querySelectorAll<HTMLElement>("[role=menuitem]")];
+        expect(items.map((item) => item.textContent?.trim())).toEqual(["值班 · 值班推送", "周报 · 周报推送"]);
+        items[1]!.click();
+        await vi.waitFor(() => expect(document.body.textContent).toContain("已推送到 周报"));
+
+        expect(pushed).toEqual([{kind: "deep_article", id: "item-1"}, {kind: "deep_article", id: "item-1", ruleId: "rule_b"}]);
+        expect(inBody("[data-cosmos-push-targets]")).toBeNull();
     });
 
     it("简报在隔离沙箱里打开", async () => {

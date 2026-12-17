@@ -7,8 +7,11 @@
  * 装了插件但还没有内容时用 `live`，界面走空态，不拿示例内容冒充用户的数据。
  */
 
+import type {QqPushRuleView} from "cosmos/plugins/channels-qq/shared/contracts";
+import type {PushKind, PushView} from "cosmos/plugins/digest/shared/contracts";
+
 import type {ApiRequest} from "../api/http";
-import {RouteMissingError} from "../api/http";
+import {CosmosApiError, RouteMissingError} from "../api/http";
 import type {
     BriefView,
     DeepReadView,
@@ -60,7 +63,10 @@ export interface CosmosDataSource {
     reviewVocab(card: VocabCardView, choice: VocabReviewChoice): Promise<{level: number; mastered: boolean}>;
     /** 这张卡片能不能记“多看、少看”：后端只按条目记。 */
     canRate(card: FeedCard): boolean;
-    rate(card: FeedCard, signal: "more" | "less"): Promise<void>;
+    /** 记下反馈，返回撤回这一次的函数。撤回可以重复调用。 */
+    rate(card: FeedCard, signal: "more" | "less"): Promise<() => Promise<void>>;
+    /** 把这张卡片推到 QQ；不给 `ruleId` 时由后端发到唯一的目标。 */
+    push(card: FeedCard, ruleId?: string): Promise<PushOutcome>;
     resolveAlerts(ids: ReadonlyArray<string> | "all"): Promise<void>;
     channels(): Promise<ChannelsSnapshot>;
     probeQq(): Promise<ProbeOutcome>;
@@ -71,8 +77,35 @@ export interface CosmosDataSource {
     sync(): Promise<{total: number; failed: number}>;
 }
 
+export interface PushTargetChoice {
+    readonly ruleId: string;
+    /** 规则名与目标别名；界面两个都显示，同一别名的两条规则靠名称分得开。 */
+    readonly name: string;
+    readonly alias: string;
+}
+
+export type PushOutcome =
+    | ({readonly kind: "answered"} & PushView)
+    /** 有不止一个推送目标，要用户选。 */
+    | {readonly kind: "choose"; readonly targets: ReadonlyArray<PushTargetChoice>}
+    /** 没有可用的推送目标，或后端没装推送。 */
+    | {readonly kind: "unconfigured"};
+
 /** 浏览器 `EventSource` 里用到的部分；没有它的环境不订阅。 */
 export type EventStreamFactory = (url: string) => {addEventListener(type: string, listener: () => void): void; close(): void};
+
+function pushContent(card: FeedCard): {kind: PushKind; id: string} | null {
+    switch (card.kind) {
+        case "deep_article":
+            return {kind: card.kind, id: card.itemId};
+        case "interactive_brief":
+            return {kind: card.kind, id: card.briefId};
+        case "qq_topic":
+            return {kind: card.kind, id: card.storyId};
+        case "vocab_app":
+            return null;
+    }
+}
 
 async function optional<T>(task: Promise<T>): Promise<T | null> {
     try {
@@ -129,9 +162,27 @@ export function createLiveSource(request: ApiRequest, firstFeed: FeedView, event
         },
         canRate: (card) => card.kind === "deep_article",
         async rate(card, signal) {
-            if (card.kind !== "deep_article") return;
-            // keepalive：撤销窗口里关页面时也要能把“少看”送出去
-            await request("POST", "/api/cosmos.digest/feedback", {itemId: card.itemId, signal}, {keepalive: true});
+            if (card.kind !== "deep_article") return async () => {};
+            // keepalive：点完马上关页面时请求也要送达
+            const {feedbackId} = await request<{feedbackId: string}>("POST", "/api/cosmos.digest/feedback", {itemId: card.itemId, signal}, {keepalive: true});
+            return async () => {
+                await request("DELETE", `/api/cosmos.digest/feedback/${encodeURIComponent(feedbackId)}`, undefined, {keepalive: true});
+            };
+        },
+        async push(card, ruleId) {
+            const content = pushContent(card);
+            if (content === null) return {kind: "unconfigured"};
+            try {
+                const view = await request<PushView>("POST", "/api/cosmos.digest/push", {...content, ...(ruleId === undefined ? {} : {ruleId})});
+                return {kind: "answered", ...view};
+            } catch (error) {
+                if (error instanceof RouteMissingError) return {kind: "unconfigured"};
+                if (!(error instanceof CosmosApiError)) throw error;
+                if (error.code === "qq_not_configured") return {kind: "unconfigured"};
+                if (error.code !== "target_required") throw error;
+                const {rules} = await request<{rules: QqPushRuleView[]}>("GET", "/api/cosmos.channels.qq/rules");
+                return {kind: "choose", targets: rules.filter((rule) => rule.enabled).map((rule) => ({ruleId: rule.id, name: rule.name, alias: rule.targetLabel}))};
+            }
         },
         async resolveAlerts(ids) {
             await request("POST", "/api/cosmos.watchdog/alerts/resolve", ids === "all" ? {all: true} : {ids});
@@ -195,7 +246,8 @@ export function createSampleSource(loadSample: () => Promise<SamplePayload>, mem
         },
         reviewVocab: (card, choice) => writeVocabReview(memory, card, choice, now()),
         canRate: (card) => card.kind !== "vocab_app",
-        async rate() {},
+        rate: async () => async () => {},
+        push: async () => ({kind: "unconfigured"}),
         async resolveAlerts(ids) {
             const current = await load();
             const alerts = current.alerts.map((alert) => (ids === "all" || ids.includes(alert.id) ? {...alert, status: "resolved" as const} : alert));

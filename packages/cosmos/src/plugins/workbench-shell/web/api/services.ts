@@ -3,25 +3,19 @@
  * 界面显示“还没装上”。
  */
 
-import type {OnboardingStatus, Stage2Log, StepStatus} from "cosmos/plugins/onboarding/shared/contracts";
+import type {OnboardingStatus, Stage1Input, Stage2Log, StepStatus} from "cosmos/plugins/onboarding/shared/contracts";
 import type {ResearchChatResult, ResearchToolTrace} from "cosmos/plugins/research-bot/shared/contracts";
 
 import type {ApiRequest} from "./http";
 
-export type {OnboardingStatus, ResearchToolTrace};
-/** 合同里的 `Stage1Input` 把两个枚举数组的元素推成了 `never`，这里写请求体实际要的形状。 */
-export interface OnboardingStage1 {
-    readonly profile: {readonly domains: string[]; readonly sourceTypes: Array<"rss" | "qq">; readonly microApps: Array<"vocab">};
-    readonly model?: {readonly baseUrl: string; readonly modelId: string; readonly apiKey?: string; readonly keyless?: boolean};
-    readonly qq?: {readonly baseUrl?: string; readonly token?: string};
-}
+export type {OnboardingStatus, ResearchToolTrace, Stage1Input};
 export type OnboardingRunLog = Stage2Log;
 export type OnboardingStepStatus = StepStatus;
 export type ResearchAnswer = Extract<ResearchChatResult, {readonly ok: true}>;
 
 export interface CosmosServices {
     readonly onboardingStatus: () => Promise<OnboardingStatus>;
-    readonly onboardingSave: (input: OnboardingStage1) => Promise<OnboardingStatus>;
+    readonly onboardingSave: (input: Stage1Input) => Promise<OnboardingStatus>;
     readonly onboardingRun: () => Promise<OnboardingRunLog>;
     readonly researchChat: (message: string, sessionId?: string) => Promise<ResearchAnswer>;
 }

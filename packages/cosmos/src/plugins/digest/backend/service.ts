@@ -37,6 +37,7 @@ import type {
     FeedCard,
     FeedView,
     GenerateBriefResult,
+    PushKind,
     QqTopicCard,
     TopicView,
     VocabCardView,
@@ -56,6 +57,10 @@ const MIN_TOPIC_MESSAGES = 2;
 const VOCAB_WRITE_RETRIES = 4;
 /** 证据引文压缩空白后的最短长度：空白或单个标点几乎出现在任何正文里，不能当作“原话”证据。 */
 const MIN_EVIDENCE_QUOTE_CHARS = 8;
+const PUSH_TITLE_CHARS = 120;
+const PUSH_SUMMARY_CHARS = 280;
+/** 超过这个长度的链接不随推送发出：截断的链接打不开。 */
+const PUSH_URL_CHARS = 500;
 
 export interface DigestDeps {
     readonly storage: CosmosStorageService;
@@ -156,6 +161,10 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         "SELECT item_id, source_id, signal, terms_json FROM feed_feedback ORDER BY created_at DESC LIMIT 300",
     );
     const insertFeedback = db.query("INSERT INTO feed_feedback (id, item_id, source_id, signal, terms_json, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+    const deleteFeedback = db.query("DELETE FROM feed_feedback WHERE id = ?");
+    const briefById = db.query<BriefRow, [string]>(
+        "SELECT id, headline, summary, html_body, evidence_json, created_at FROM briefs WHERE id = ? AND kind = 'daily_digest'",
+    );
     const briefsByRange = db.query<BriefRow, [number, number]>(
         `SELECT id, headline, summary, html_body, evidence_json, created_at FROM briefs
          WHERE kind = 'daily_digest' AND created_at >= ? AND created_at < ? ORDER BY created_at DESC LIMIT 1`,
@@ -203,10 +212,8 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
                 const current = await readVocab();
                 const next = change(current.entries);
                 if (next === null) return {ok: false, code: "unchanged"};
-                const written = await agent.memory.write(VOCAB_PATH, renderVocab(next.entries), {
-                    ...(current.hash === null ? {} : {expectedHash: current.hash}),
-                    createParents: true,
-                });
+                // 读的时候没有词表（`hash` 为 null）时只许新建：别人刚建出来就按冲突重读。
+                const written = await agent.memory.write(VOCAB_PATH, renderVocab(next.entries), {expectedHash: current.hash, createParents: true});
                 if (written.ok) return {ok: true, value: next.value};
                 if (written.code !== "conflict") return {ok: false, code: "write_failed"};
             }
@@ -510,14 +517,74 @@ export function createDigestService(deps: DigestDeps): CosmosDigestService {
         return {day: today, hash, cards: [...due, ...fresh].slice(0, Math.max(1, limit)).map(toCard), ...vocabSummary(entries, today), total: entries.length} satisfies VocabTodayView;
     };
 
+    // ---------- 推送到 QQ ----------
+
+    interface PushContent {
+        readonly text: string;
+        readonly storyId?: string;
+        readonly briefId?: string;
+    }
+
+    const clip = (value: string, max: number): string => {
+        const one = squash(value);
+        return one.length > max ? `${one.slice(0, max)}…` : one;
+    };
+
+    /** 按类别从库里取要推送的文字；整段再过一次 `redact`。 */
+    const pushContent = (kind: PushKind, id: string): PushContent | null => {
+        const compose = (label: string, title: string, lines: readonly string[]): string =>
+            qq.redact([`【Cosmos ${label}】${clip(title, PUSH_TITLE_CHARS)}`, ...lines.filter((line) => line !== "")].join("\n"));
+        switch (kind) {
+            case "deep_article": {
+                const row = itemById.get(id);
+                // QQ 群消息条目只用于话题与告警，不当作文章转发
+                if (row === null || row.source_kind === "qq_group") return null;
+                const summary = row.summary !== null && row.summary.trim() !== "" ? row.summary : firstSentence(row.content_text, PUSH_SUMMARY_CHARS);
+                const url = row.web_url !== null && /^https?:\/\/\S+$/u.test(row.web_url) && row.web_url.length <= PUSH_URL_CHARS ? row.web_url : "";
+                return {text: compose("情报", row.title, [clip(summary, PUSH_SUMMARY_CHARS), `来源：${row.source_name}`, url])};
+            }
+            case "interactive_brief": {
+                const row = briefById.get(id);
+                return row === null ? null : {text: compose("简报", row.headline, [clip(row.summary, PUSH_SUMMARY_CHARS)]), briefId: row.id};
+            }
+            case "qq_topic": {
+                const story = topicStoryById.get(id);
+                return story === null ? null : {text: compose("话题", story.title, [clip(story.summary ?? "", PUSH_SUMMARY_CHARS)]), storyId: story.id};
+            }
+        }
+    };
+
+    const pushToQq: CosmosDigestService["pushToQq"] = async (input) => {
+        const content = pushContent(input.kind, input.id);
+        if (content === null) return {ok: false, code: "content_not_found", message: "Content not found."};
+        const rules = await qq.listRules();
+        let matches;
+        if (input.ruleId !== undefined) matches = rules.filter((rule) => rule.id === input.ruleId);
+        else {
+            const enabled = rules.filter((rule) => rule.enabled);
+            if (input.target !== undefined) matches = enabled.filter((rule) => rule.targetLabel === input.target);
+            else if (enabled.length === 0) return {ok: false, code: "qq_not_configured", message: "No QQ push target is configured."};
+            else if (enabled.length > 1) return {ok: false, code: "target_required", message: "More than one push target; choose one."};
+            else matches = enabled;
+        }
+        const rule = matches[0];
+        if (rule === undefined) return {ok: false, code: "target_not_found", message: "Push target not found."};
+        if (matches.length > 1) return {ok: false, code: "target_ambiguous", message: "Several push targets share this alias; use ruleId."};
+        const delivery = await qq.push({ruleId: rule.id, contentKey: `${input.kind}:${input.id}`, ...content});
+        return {ok: true, result: {status: delivery.status, errorCode: delivery.errorCode, target: qq.redact(rule.targetLabel)}};
+    };
+
     return {
         feed,
         recordFeedback(itemId, signal) {
             const row = itemById.get(itemId);
             if (row === null) return {ok: false, code: "not_found"};
-            insertFeedback.run(newId("fb"), itemId, row.source_id, signal, JSON.stringify(extractTerms(`${row.title} ${row.summary ?? ""}`, 12)), clock.now());
-            return {ok: true};
+            const feedbackId = newId("fb");
+            insertFeedback.run(feedbackId, itemId, row.source_id, signal, JSON.stringify(extractTerms(`${row.title} ${row.summary ?? ""}`, 12)), clock.now());
+            return {ok: true, feedbackId};
         },
+        undoFeedback: (feedbackId) => ({removed: deleteFeedback.run(feedbackId).changes > 0}),
+        pushToQq,
         deepRead,
         generateDailyBrief,
         dailyBrief(day) {

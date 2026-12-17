@@ -92,7 +92,7 @@ export const workbenchShellBrowserPlugin: PluginDefinition = {
                     return {content: file.content, hash: file.hash};
                 },
                 async write(path, content, expectedHash) {
-                    const result = await agentRemote.writeMemory({path, content, ...(expectedHash === undefined ? {} : {expectedHash})});
+                    const result = await agentRemote.writeMemory({path, content, expectedHash});
                     if (!result.ok && result.code === "conflict") return {status: "conflict"};
                     return {status: "ok", hash: orThrow(result).hash};
                 },

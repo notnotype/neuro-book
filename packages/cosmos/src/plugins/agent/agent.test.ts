@@ -71,6 +71,27 @@ describe("cosmos.agent", () => {
         if (!escapeWrite.ok) expect(escapeWrite.code).toBe("outside-root");
     });
 
+    test("expectedHash 为 null 只在文件不存在时写；同时新建同一个文件只有一个成功，不互相覆盖", async () => {
+        const memory = await createCosmosMemoryService(createTempDir());
+        const contents = Array.from({length: 8}, (_, index) => `第 ${String(index)} 个写者\n`);
+
+        const results = await Promise.all(contents.map((content) => memory.write("notes.md", content, {expectedHash: null})));
+
+        const winners = contents.filter((_, index) => results[index]!.ok);
+        expect(winners).toHaveLength(1);
+        expect(results.filter((result) => !result.ok && result.code === "conflict")).toHaveLength(contents.length - 1);
+        const stored = await memory.read("notes.md");
+        expect(stored.ok && stored.value.content).toBe(winners[0]!);
+
+        const again = await memory.write("notes.md", "覆盖", {expectedHash: null});
+        expect(again.ok ? "ok" : again.code).toBe("conflict");
+
+        // 同一基线的条件写同样只有一个成功
+        const hash = stored.ok ? stored.value.hash : "";
+        const updates = await Promise.all(["甲", "乙", "丙"].map((content) => memory.write("notes.md", content, {expectedHash: hash})));
+        expect(updates.filter((result) => result.ok)).toHaveLength(1);
+    });
+
     test("createCosmosAgentRuntime 正确装配 nb-harness/kernel AgentHost 与 SessionTable 并可创建会话", async () => {
         const dir = createTempDir();
         const runtime = await createCosmosAgentRuntime({

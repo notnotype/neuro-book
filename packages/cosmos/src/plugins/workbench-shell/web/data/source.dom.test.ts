@@ -1,5 +1,5 @@
 /**
- * 数据层：按整理插件在不在选数据来源、反馈在撤销时间过后才发给后端、写 `memory/` 时不盖掉别人的修改。
+ * 数据层：按整理插件在不在选数据来源、“少看”即时记录并可撤回、推 QQ 的几种结果、写 `memory/` 时不盖掉别人的修改。
  */
 
 import {describe, expect, it, vi} from "vitest";
@@ -62,7 +62,7 @@ function memoryFolder(beforeWrite?: (files: Map<string, string>) => void) {
         async write(path, content, expectedHash) {
             interfere?.(files);
             interfere = undefined;
-            if (expectedHash !== undefined && files.get(path) !== expectedHash) return {status: "conflict"};
+            if (expectedHash === null ? files.has(path) : files.get(path) !== expectedHash) return {status: "conflict"};
             files.set(path, content);
             return {status: "ok", hash: content};
         },
@@ -96,41 +96,130 @@ describe("数据来源", () => {
             .rejects.toThrow("数据库打不开");
     });
 
-    it("少看在撤销时间过后才记给后端，撤销过的不记", async () => {
-        const {request, sent} = backend({[FEED_ROUTE]: {body: FEED}, "POST /api/cosmos.digest/feedback": {body: {ok: true}}});
-        const clock = new ManualClock();
-        const notifications = createNotificationQueue();
-        const memory = memoryFolder().port;
-        const workbench = createWorkbench({
-            loadSource: () => createDataSource({request, loadSample: noSample, memory, now: () => 0}),
-            services: createCosmosServices(request),
-            memory,
-            clock,
-            notifications,
-            applyAppearance: () => undefined,
-            copyText: async () => undefined,
-            connection: {state: () => "online", onChange: () => () => undefined},
-        });
+});
+
+const FEEDBACK = "POST /api/cosmos.digest/feedback";
+const RECORDED = {[FEED_ROUTE]: {body: FEED}, [FEEDBACK]: {status: 201, body: {ok: true, feedbackId: "fb_1"}}, "DELETE /api/cosmos.digest/feedback/fb_1": {body: {removed: true}}};
+
+/** 接在假后端上的工作台。`hold` 里的请求等用例放行才回。 */
+function workbenchOver(routes: Record<string, {readonly status?: number; readonly body: unknown}>, hold?: {readonly route: string; readonly until: Promise<void>}) {
+    const {request, sent} = backend(routes);
+    const held: typeof request = async (method, path, body, options) => {
+        if (hold !== undefined && `${method} ${path}` === hold.route) await hold.until;
+        return request(method, path, body, options);
+    };
+    const memory = memoryFolder().port;
+    const notifications = createNotificationQueue();
+    const clock = new ManualClock();
+    const copied: string[] = [];
+    const workbench = createWorkbench({
+        loadSource: () => createDataSource({request: held, loadSample: noSample, memory, now: () => 0}),
+        services: createCosmosServices(held),
+        memory,
+        clock,
+        notifications,
+        applyAppearance: () => undefined,
+        copyText: async (text) => void copied.push(text),
+        connection: {state: () => "online", onChange: () => () => undefined},
+    });
+    const toast = () => notifications.notifications.value.at(-1);
+    const calls = () => sent.filter((entry) => entry.method !== "GET").map((entry) => `${entry.method} ${entry.path}`);
+    return {workbench, notifications, sent, clock, copied, toast, calls};
+}
+
+describe("少看与撤销", () => {
+    it("点击时就记给后端；撤销条上撤销即向后端撤回并把卡片放回；过了时间撤销条收走、记录保留", async () => {
+        const {workbench, notifications, clock, toast, calls} = workbenchOver(RECORDED);
         await workbench.start();
-        const feedback = () => sent.filter((entry) => entry.path === "/api/cosmos.digest/feedback");
 
         workbench.mute(CARD);
-        notifications.notifications.value.at(-1)!.action!.run();
-        clock.advance(MUTE_UNDO_MS);
-        expect(feedback()).toEqual([]);
-        expect(workbench.cards.value).toHaveLength(1);
+        expect(workbench.cards.value).toEqual([]);
+        await vi.waitFor(() => expect(calls()).toEqual([FEEDBACK]));
+        toast()!.action!.run();
+        expect(workbench.cards.value).toEqual([CARD]);
+        expect(notifications.notifications.value).toEqual([]);
+        await vi.waitFor(() => expect(calls()).toEqual([FEEDBACK, "DELETE /api/cosmos.digest/feedback/fb_1"]));
 
         workbench.mute(CARD);
-        expect(workbench.cards.value).toHaveLength(0);
         clock.advance(MUTE_UNDO_MS - 1);
-        expect(feedback()).toEqual([]);
+        expect(toast()?.action).toBeDefined();
         clock.advance(1);
-        await vi.waitFor(() => expect(feedback()).toEqual([{method: "POST", path: "/api/cosmos.digest/feedback", body: {itemId: "item-1", signal: "less"}}]));
-
-        // 撤销窗口里应用被拆掉（关页面）：还是要记给后端
-        workbench.mute(CARD);
+        expect(notifications.notifications.value).toEqual([]);
+        expect(workbench.cards.value).toEqual([]);
+        expect(calls().filter((call) => call.startsWith("DELETE"))).toHaveLength(1);
         workbench.dispose();
-        await vi.waitFor(() => expect(feedback()).toHaveLength(2));
+    });
+
+    it("记录请求还没回来就撤销：等它回来再撤回", async () => {
+        let release = (): void => {};
+        const until = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const {workbench, toast, calls} = workbenchOver(RECORDED, {route: FEEDBACK, until});
+        await workbench.start();
+
+        workbench.mute(CARD);
+        toast()!.action!.run();
+        expect(workbench.cards.value).toEqual([CARD]);
+        expect(calls()).toEqual([]);
+        release();
+
+        await vi.waitFor(() => expect(calls()).toEqual([FEEDBACK, "DELETE /api/cosmos.digest/feedback/fb_1"]));
+        workbench.dispose();
+    });
+
+    it("记录失败时卡片回来并说明；撤回失败时卡片重新收起，可以重试", async () => {
+        const failed = workbenchOver({[FEED_ROUTE]: {body: FEED}, [FEEDBACK]: {status: 500, body: {error: {code: "db_failed", message: "写不进去"}}}});
+        await failed.workbench.start();
+        failed.workbench.mute(CARD);
+        await vi.waitFor(() => expect(failed.toast()?.tone).toBe("danger"));
+        expect(failed.workbench.cards.value).toEqual([CARD]);
+        expect(failed.notifications.notifications.value).toHaveLength(1);
+        failed.workbench.dispose();
+
+        const routes: Record<string, {readonly status?: number; readonly body: unknown}> = {...RECORDED, "DELETE /api/cosmos.digest/feedback/fb_1": {status: 500, body: {error: {code: "db_failed", message: "撤不掉"}}}};
+        const {workbench, toast} = workbenchOver(routes);
+        await workbench.start();
+        workbench.mute(CARD);
+        toast()!.action!.run();
+        await vi.waitFor(() => expect(toast()?.tone).toBe("danger"));
+        expect(workbench.cards.value).toEqual([]);
+
+        routes["DELETE /api/cosmos.digest/feedback/fb_1"] = {body: {removed: true}};
+        toast()!.action!.run();
+        await vi.waitFor(() => expect(workbench.cards.value).toEqual([CARD]));
+        workbench.dispose();
+    });
+});
+
+describe("推 QQ", () => {
+    const PUSH = "POST /api/cosmos.digest/push";
+
+    it("没有推送目标或后端没装推送时复制文本；推出去、冷却、LLBot 连不上各自照实说", async () => {
+        const routes: Record<string, {readonly status?: number; readonly body: unknown}> = {[FEED_ROUTE]: {body: FEED}};
+        const {workbench, sent, copied, toast} = workbenchOver(routes);
+        await workbench.start();
+
+        await workbench.pushToQq(CARD);
+        expect(copied).toEqual(["一篇长文\n摘要"]);
+        routes[PUSH] = {status: 409, body: {error: {code: "qq_not_configured", message: "没配"}}};
+        await workbench.pushToQq(CARD);
+        expect(copied).toHaveLength(2);
+        expect(toast()?.tone).toBe("info");
+        expect(sent.at(-1)?.body).toEqual({kind: "deep_article", id: "item-1"});
+
+        routes[PUSH] = {body: {status: "sent", errorCode: null, target: "值班"}};
+        await workbench.pushToQq(CARD);
+        expect(toast()).toMatchObject({tone: "success", message: {key: "toast.pushed", params: {target: "值班"}}});
+        routes[PUSH] = {body: {status: "skipped", errorCode: "cooldown", target: "值班"}};
+        await workbench.pushToQq(CARD);
+        expect(toast()).toMatchObject({tone: "warning", message: {key: "toast.pushCooldown"}});
+        routes[PUSH] = {body: {status: "failed", errorCode: "network", target: "值班"}};
+        await workbench.pushToQq(CARD);
+        expect(toast()).toMatchObject({tone: "danger", message: {key: "toast.pushUnreachable"}});
+        toast()!.action!.run();
+        await vi.waitFor(() => expect(copied).toHaveLength(3));
+        workbench.dispose();
     });
 });
 
@@ -144,23 +233,6 @@ describe("实时数据", () => {
         lastBeatIso: "2026-12-17T08:00:00.000Z",
         channels: [{id: "qq", name: "QQ", status: qq, detail: qq === "degraded" ? "拉取失败" : "1 个监听群"}],
     }});
-
-    function workbenchOver(routes: Record<string, {readonly status?: number; readonly body: unknown}>) {
-        const {request, sent} = backend(routes);
-        const memory = memoryFolder().port;
-        const notifications = createNotificationQueue();
-        const workbench = createWorkbench({
-            loadSource: () => createDataSource({request, loadSample: noSample, memory, now: () => 0}),
-            services: createCosmosServices(request),
-            memory,
-            clock: new ManualClock(),
-            notifications,
-            applyAppearance: () => undefined,
-            copyText: async () => undefined,
-            connection: {state: () => "online", onChange: () => () => undefined},
-        });
-        return {workbench, notifications, sent};
-    }
 
     it("重连要等监听群拉取成功、值守恢复才算数；收起过的同一次断连不再弹", async () => {
         const routes: Record<string, {readonly status?: number; readonly body: unknown}> = {

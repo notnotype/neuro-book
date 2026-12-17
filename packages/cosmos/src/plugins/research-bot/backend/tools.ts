@@ -85,7 +85,7 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
 
     /**
      * 按文件串行写入：同一份工具实例里的“读、拼、写”互相排队，否则并发追加都读到同一份旧内容、后写者覆盖先写者。
-     * 其他写者（词表维护）不经这条队列，只能靠写入时的基线哈希核对缩小窗口；`localFiles` 的核对与改名不是原子的，残留窗口接受。
+     * 其他写者（词表维护、用户编辑）不经这条队列，靠写入条件（基线哈希，或“仅当不存在”）发现并重读。
      */
     const writeTails = new Map<string, Promise<unknown>>();
     const serialized = <T>(file: string, task: () => Promise<T>): Promise<T> => {
@@ -116,7 +116,8 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
         // 仍冲突才报给模型。
         for (let attempt = 0; attempt < (append ? APPEND_ATTEMPTS : 1); attempt += 1) {
             let next = content;
-            let baseline = expectedHash;
+            // 不给基线是无条件覆盖；`null` 是只许新建
+            let baseline: string | null | undefined = expectedHash;
             if (append) {
                 const existing = await deps.memory.read(file);
                 // 只有“文件不存在”才算空文件；读失败（超大、权限、I/O）若当空文件处理，追加会变成整体替换而丢掉原内容。
@@ -125,7 +126,7 @@ export function createResearchBotTools(deps: ToolDeps): ContributedToolProvider[
                 }
                 const base = existing.ok ? existing.value.content : "";
                 next = base === "" || base.endsWith("\n") ? `${base}${content}` : `${base}\n${content}`;
-                baseline = existing.ok ? existing.value.hash : undefined;
+                baseline = existing.ok ? existing.value.hash : null;
                 // 模型给了读到的哈希，说明它基于那一版内容决定追加；文件已变就让它重读，不替它重试。
                 if (attempt === 0 && expectedHash !== undefined && baseline !== expectedHash) {
                     return failed(sessionId, BOT_TOOL_IDS.writeMemory, file, "文件已被修改，请先重新读取再写入。");

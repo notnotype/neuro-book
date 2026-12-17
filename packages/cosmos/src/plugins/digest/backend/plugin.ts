@@ -25,6 +25,7 @@ import {
     cosmosDigestKey,
     DIGEST_SETTING_KEYS,
     FeedbackBodySchema,
+    PushBodySchema,
     TopicAggregateBodySchema,
     VocabAddBodySchema,
     VocabReviewBodySchema,
@@ -50,6 +51,7 @@ const briefProfile = defineProfile({
     ].join("\n"),
 });
 
+const PUSH_FAILURE_STATUS = {content_not_found: 404, qq_not_configured: 409, target_required: 409, target_not_found: 404, target_ambiguous: 409} as const;
 const BRIEF_FAILURE_STATUS = {model_unavailable: 409, no_items: 422, brief_invalid: 422, generation_failed: 502} as const;
 
 function createDigestRoutes(service: CosmosDigestService): Hono<{Bindings: HttpRouteEnv}> {
@@ -61,7 +63,16 @@ function createDigestRoutes(service: CosmosDigestService): Hono<{Bindings: HttpR
         const body = await readBody(c, FeedbackBodySchema);
         const result = service.recordFeedback(body.itemId, body.signal);
         if (!result.ok) throw apiError(404, "item_not_found", "Item not found.");
-        return c.json({ok: true}, 201);
+        return c.json({ok: true, feedbackId: result.feedbackId}, 201);
+    });
+
+    // 撤回是幂等的：撤过的、不存在的都回 200，页面重试不会变成错误。
+    app.delete("/feedback/:id", (c) => c.json(service.undoFeedback(c.req.param("id"))));
+
+    app.post("/push", async (c) => {
+        const result = await service.pushToQq(await readBody(c, PushBodySchema));
+        if (!result.ok) throw apiError(PUSH_FAILURE_STATUS[result.code], result.code, result.message);
+        return c.json(result.result);
     });
 
     app.get("/items/:id", (c) => {

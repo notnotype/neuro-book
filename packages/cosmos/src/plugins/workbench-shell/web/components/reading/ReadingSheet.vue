@@ -3,7 +3,7 @@ import {computed, nextTick, onBeforeUnmount, ref, shallowRef, watch} from "vue";
 
 import {Button, IconButton, ModalDialog, SegmentedControl} from "@notnotype/nb-ui/components";
 
-import {feedCardTitle} from "cosmos/plugins/workbench-shell/shared/dto";
+import {feedCardKey, feedCardTitle} from "cosmos/plugins/workbench-shell/shared/dto";
 
 import type {ReadingRequest, Workbench} from "../../state/workbench";
 import {useCosmosText} from "../../text";
@@ -257,6 +257,10 @@ function onUpdateOpen(value: boolean): void {
                         :can-rate="props.workbench.source.value?.canRate(card) === true"
                         :can-share="card.kind !== 'vocab_app'"
                         :research-open="researchOpen"
+                        :pushing="props.workbench.pushing.value === feedCardKey(card)"
+                        :push-targets="props.workbench.pushChoice.value?.key === feedCardKey(card) ? props.workbench.pushChoice.value.targets : null"
+                        @push-to="(ruleId) => void props.workbench.pushToQq(card!, ruleId)"
+                        @push-cancel="props.workbench.cancelPushChoice()"
                         @research="researchOpen = !researchOpen"
                         @more="void props.workbench.boost(card!)"
                         @less="less"

@@ -75,7 +75,11 @@ export interface CosmosMemoryService {
     readonly sessionFiles: SessionFiles;
     list(relativeDir?: string): Promise<MemoryOpResult<readonly MemoryFileEntry[]>>;
     read(relativePath: string): Promise<MemoryOpResult<{readonly path: string; readonly content: string; readonly hash: string}>>;
-    write(relativePath: string, content: string, options?: {readonly expectedHash?: string; readonly createParents?: boolean}): Promise<MemoryOpResult<{readonly path: string; readonly hash: string}>>;
+    /**
+     * `expectedHash` 是写入的条件：字符串表示文件仍是读到时的版本才写，`null` 表示文件还不存在才写，不给表示无条件覆盖。
+     * 条件不成立返回 `conflict`。
+     */
+    write(relativePath: string, content: string, options?: {readonly expectedHash?: string | null; readonly createParents?: boolean}): Promise<MemoryOpResult<{readonly path: string; readonly hash: string}>>;
 }
 
 /** 兜底模型口的设置键与密钥引用；密钥永远只在 `cosmos.secrets` 里。 */
@@ -178,7 +182,8 @@ export const cosmosAgentContract = defineRemoteService({
             input: Type.Object({
                 path: Type.String({minLength: 1}),
                 content: Type.String(),
-                expectedHash: Type.Optional(Type.String()),
+                /** 同 `CosmosMemoryService.write`：`null` 表示仅当文件不存在时写。 */
+                expectedHash: Type.Optional(Type.Union([Type.String(), Type.Null()])),
             }),
             output: Type.Object({
                 path: Type.String(),

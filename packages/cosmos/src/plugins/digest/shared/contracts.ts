@@ -142,9 +142,42 @@ export interface TopicView {
     readonly updatedAt: number;
 }
 
+/** 能推到 QQ 的内容类别；词卡没有可推送的正文。 */
+export type PushKind = "deep_article" | "interactive_brief" | "qq_topic";
+
+export interface PushInput {
+    readonly kind: PushKind;
+    /** 按类别是条目 id、简报 id 或话题 id。正文由服务端从库里取，调用方给不了要发的文字。 */
+    readonly id: string;
+    /** 推送目标：规则 id 或目标别名；都不给时只在恰好有一个启用的目标时发出。 */
+    readonly ruleId?: string;
+    readonly target?: string;
+}
+
+export interface PushView {
+    readonly status: "sent" | "duplicate" | "skipped" | "failed";
+    /** 类别或 OneBot 返回码，例如 `cooldown`、`network`、`api_100`。 */
+    readonly errorCode: string | null;
+    /** 目标别名。 */
+    readonly target: string;
+}
+
+export type PushFailureCode = "content_not_found" | "qq_not_configured" | "target_required" | "target_not_found" | "target_ambiguous";
+
+export type PushOutcome =
+    | {readonly ok: true; readonly result: PushView}
+    | {readonly ok: false; readonly code: PushFailureCode; readonly message: string};
+
+export type FeedbackRecord =
+    | {readonly ok: true; readonly feedbackId: string}
+    | {readonly ok: false; readonly code: "not_found"};
+
 export interface CosmosDigestService {
     feed(limit?: number): Promise<FeedView>;
-    recordFeedback(itemId: string, signal: "more" | "less"): {readonly ok: boolean; readonly code?: "not_found"};
+    recordFeedback(itemId: string, signal: "more" | "less"): FeedbackRecord;
+    /** 撤回一次反馈；已经撤回过或不存在时 `removed` 为 false。 */
+    undoFeedback(feedbackId: string): {readonly removed: boolean};
+    pushToQq(input: PushInput): Promise<PushOutcome>;
     deepRead(itemId: string): DeepReadView | null;
     generateDailyBrief(options?: {readonly force?: boolean}): Promise<GenerateBriefResult>;
     dailyBrief(day?: string): BriefView | null;
@@ -163,6 +196,13 @@ export const cosmosDigestKey: ServiceKey<CosmosDigestService> = defineServiceKey
 export const FeedbackBodySchema = Type.Object({
     itemId: Type.String({minLength: 1, maxLength: 80}),
     signal: Type.Union([Type.Literal("more"), Type.Literal("less")]),
+}, {additionalProperties: false});
+
+export const PushBodySchema = Type.Object({
+    kind: Type.Union([Type.Literal("deep_article"), Type.Literal("interactive_brief"), Type.Literal("qq_topic")]),
+    id: Type.String({minLength: 1, maxLength: 80}),
+    ruleId: Type.Optional(Type.String({minLength: 1, maxLength: 64})),
+    target: Type.Optional(Type.String({minLength: 1, maxLength: 80})),
 }, {additionalProperties: false});
 
 export const VocabReviewBodySchema = Type.Object({
