@@ -19,7 +19,7 @@ import type {BookRef, BookSession} from "nbook/shared/book-ref";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {canonWorldContract, fromRemote} from "../shared/contracts";
-import type {CanonFailure, CanonInput, CanonMethod, CanonOutputs, CanonResult, FoundEntry, RemoteRaw} from "../shared/contracts";
+import type {CausalChecks, CanonFailure, CanonInput, CanonMethod, CanonOutputs, CanonResult, FoundEntry, RemoteRaw} from "../shared/contracts";
 import {defaultComponents} from "../shared/entry-kinds";
 import type {EntryKind} from "../shared/entry-kinds";
 import {agentBlockText, replaceInBlock} from "./agent-entry-text";
@@ -33,6 +33,8 @@ export interface CanonAgentServices {
     readonly remote: ActivationContext["remote"];
     /** 登记的条目种类（`canon.entry-kinds`），每次调用现读：装上插件以后会多。 */
     readonly entryKinds: () => readonly EntryKind[];
+    /** 剧情插件提供的因果检查（`canon.changes` 的 `causal` 筛选）；没有插件提供时为 null。每次调用现取。 */
+    readonly causalChecks: () => Promise<CausalChecks | null>;
 }
 
 /** 失败的工具结果：`text` 给模型，`details` 给程序（码与详情）。 */
@@ -105,19 +107,28 @@ export async function contextOf(call: Call, at: unknown, kinds: readonly EntryKi
     return {call, voice, chapters: chapters.value, components: components.value.items, position, kinds, tags: tags?.ok === true ? tagRegistryFromRead(tags.value) : null};
 }
 
-function positionOf(at: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): ReadPosition | string {
+export function positionOf(at: unknown, chapters: readonly {readonly id: string; readonly index: number}[]): ReadPosition | string {
     if (at === undefined || at === null) {
         const last = chapters.at(-1);
         return last === undefined ? {kind: "initial"} : {kind: "chapter", chapter: last.id, edge: "end"};
     }
     if (at === "initial") return {kind: "initial"};
     if (typeof at === "object") {
+        // 某一拍之前或之后（canon.model 输出 44）：写那一拍的 id；`line` 不写时取那一拍所在的线，拍存不在由内核回 `position-invalid`。
+        const {before, after, line} = at as {before?: unknown; after?: unknown; line?: unknown};
+        if (before !== undefined || after !== undefined) {
+            if ((before !== undefined) === (after !== undefined)) return "at 的 before 与 after 只写一个。";
+            const change = before ?? after;
+            if (typeof change !== "string" || change === "") return "at 的 before、after 写变更的 id。";
+            if (line !== undefined && (typeof line !== "string" || line === "")) return "at 的 line 写世界线的 id。";
+            return {kind: before !== undefined ? "before" : "after", change, ...(line === undefined ? {} : {line: line as string})};
+        }
         const {chapter, edge} = at as {chapter?: unknown; edge?: unknown};
         const found = typeof chapter === "number" ? chapters[chapter - 1] : chapters.find((item) => item.id === chapter) ?? (typeof chapter === "string" && /^\d+$/u.test(chapter) ? chapters[Number(chapter) - 1] : undefined);
         if (found === undefined) return `没有这一章：${String(chapter)}。章写 id 或从 1 数的序号，共 ${String(chapters.length)} 章。`;
         return {kind: "chapter", chapter: found.id, edge: edge === "start" ? "start" : "end"};
     }
-    return "at 写 \"initial\" 或 {chapter, edge}。";
+    return "at 写 \"initial\"、{chapter, edge} 或 {before: 变更 id}、{after: 变更 id}。";
 }
 
 export function worldFailed(failure: CanonFailure, voice: Voice = TOOL_VOICE): ToolResult {

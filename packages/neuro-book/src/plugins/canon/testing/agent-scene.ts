@@ -22,6 +22,7 @@ import {projectsKey} from "nbook/shared/projects";
 import type {ProjectsService} from "nbook/shared/projects";
 
 import {canonObjectMethods} from "../backend/agent-object";
+import type {CausalChecks} from "../shared/contracts";
 import {canonAgentTools} from "../backend/agent-tools";
 import {BUILTIN_ENTRY_KINDS} from "../shared/components";
 import {mergeEntryKinds} from "../shared/entry-kinds";
@@ -34,12 +35,19 @@ const BINDER = `<binder><chapter id="1"/><chapter id="2"/></binder>`;
 const BOOK_TITLE = "长夜";
 const OTHER_TITLE = "雾港";
 
+export interface AgentSceneOptions {
+    /** 剧情插件提供的因果检查（`canonCausalChecksKey`）；不给就是没启用剧情插件。 */
+    readonly causalChecks?: CausalChecks;
+    /** 交给项目子进程的环境，例如 `NBOOK_TEST_PLUGINS` 装测试插件。 */
+    readonly env?: Readonly<Record<string, string>>;
+}
+
 /**
  * 一个跑着 `book` 的服务端与项目子进程（`other` 登记着、第一次用到才启动），加一个拿项目登记与远程节点的测试插件；`run` 以会话 `s1`
  * 的身份调一个工具或方法（按工具 id）。`project` 是会话头里的作品（引用），`null` 是没有作品的会话。`authorOf` 开一个绑着某部作品
  * 的作者窗口，场地关闭时一并关掉。起好的场地放进 `harnesses`，由调用方在 `afterEach` 里停掉。
  */
-export async function agentScene(tmp: string, harnesses: ProjectHarness[], project: string | null = "book") {
+export async function agentScene(tmp: string, harnesses: ProjectHarness[], project: string | null = "book", options: AgentSceneOptions = {}) {
     const held: {projects: ProjectsService | null; remote: ActivationContext["remote"] | null} = {projects: null, remote: null};
     const consumer: PluginDefinition = {id: "test.consumer", entries: [defineEntry({
         id: "server",
@@ -53,7 +61,7 @@ export async function agentScene(tmp: string, harnesses: ProjectHarness[], proje
         },
     })]};
     const other = {id: "", name: "", root: ""};
-    const h = await projectHarness(tmp, {plugins: [...serverPlugins(), consumer], prepare: async ({root, stateRoot, home}) => {
+    const h = await projectHarness(tmp, {plugins: [...serverPlugins(), consumer], ...(options.env === undefined ? {} : {env: options.env}), prepare: async ({root, stateRoot, home}) => {
         other.root = join(root, "Other");
         await mkdir(join(other.root, "manuscripts.binder"), {recursive: true});
         await writeFile(join(other.root, "manuscripts.binder", "binder.xml"), BINDER);
@@ -83,7 +91,7 @@ export async function agentScene(tmp: string, harnesses: ProjectHarness[], proje
         return read.ok && read.value.items.length === 2;
     });
     // 服务端实例里种类的登记就是插件描述里的内置四条（这个场地的服务端没装 canon 的服务端入口，直接给同一份）。
-    const services = {projects: held.projects, remote: held.remote!, entryKinds: () => mergeEntryKinds(BUILTIN_ENTRY_KINDS)};
+    const services = {projects: held.projects, remote: held.remote!, entryKinds: () => mergeEntryKinds(BUILTIN_ENTRY_KINDS), causalChecks: async () => options.causalChecks ?? null};
     const tools = {...canonAgentTools(services), ...canonObjectMethods(services)};
     /** 会话头里是 `project` 的会话 `s1`：工具实现按会话建一次，同一个 `run` 里复用（编辑快照在实例里）。 */
     const runAs = (headProject: string | null) => {

@@ -53,7 +53,9 @@ const PROBLEMS_MAX = 20;
 const At = Type.Optional(Type.Union([
     Type.Literal("initial"),
     Type.Object({chapter: Type.Union([Type.String(), Type.Integer()]), edge: Type.Optional(Type.Union([Type.Literal("start"), Type.Literal("end")]))}, {additionalProperties: false}),
-], {description: "读写的位置，同条目页的“在看”：\"initial\" 是最初（什么剧情都没套）；{chapter, edge} 是某一章的开头或末尾（缺省末尾），chapter 写章 id 或从 1 数的序号。不给时是最新一章的末尾。"}));
+    Type.Object({before: Type.String(), line: Type.Optional(Type.String())}, {additionalProperties: false}),
+    Type.Object({after: Type.String(), line: Type.Optional(Type.String())}, {additionalProperties: false}),
+], {description: "读写的位置，同条目页的“在看”：\"initial\" 是最初（什么剧情都没套）；{chapter, edge} 是某一章的开头或末尾（缺省末尾），chapter 写章 id 或从 1 数的序号；{before: 变更 id}、{after: 变更 id} 是某一拍之前、之后（拍要有先后，line 缺省是那一拍所在的线）。不给时是最新一章的末尾。"}));
 
 const Block = Type.Object({block: Type.String(), text: Type.String(), error: Type.Optional(Type.String({description: "这一块写坏了：照原文给，标签没有值"}))}, {additionalProperties: false});
 const Fields = Type.Record(Type.String(), Type.Unknown(), {description: "键是“模块.字段”（显示名；同名时用 id），与 edit 的 field 同一种写法。引用是 {ref, name?}，列表是元素的数组（元素带 id，子字段按 id），未知是 null。"});
@@ -177,7 +179,7 @@ const FailureDetails: Record<string, unknown> = {...Type.Object({
     item: Type.Optional(Type.Integer({description: "第几项，从 1 数"})),
     problems: Type.Optional(Type.Array(Type.Object({code: Type.String(), message: Type.String(), item: Type.Optional(Type.Integer({description: "问题出在第几项，从 1 数"})), path: Type.Optional(Type.String())}, {additionalProperties: false}), {maxItems: PROBLEMS_MAX})),
 }, {additionalProperties: false})};
-const READ_CODES = ["no-project", "unknown-project", "project-unavailable", "bad-position", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked", "world-format-outdated"] as const;
+const READ_CODES = ["no-project", "unknown-project", "project-unavailable", "bad-position", "position-invalid", "not-found", "cursor-stale", "line-not-found", "chapter-not-found", "too-large", "world-locked", "world-format-outdated"] as const;
 const WRITE_CODES = [...READ_CODES, "unknown-field", "bad-edit", "bad-version", "no-version", "no-edits", "stale-read", "version-conflict", "validation-failed", "value-conflict", "accumulated-value", "incomplete-field", "element-from-change", "field-unavailable", "replace-not-found", "replace-not-unique", "duplicate-address", "created-in-batch", "result-mismatch", "busy", "exclusive-lost", "world-read-only", "write-unknown", "write-failed", "stopping", "not-revertable", "has-dependents", "not-deletable", "source-not-writable", "request-id-reused", "author-source-invalid", "author-source-required"] as const;
 const errorsFor = (codes: readonly string[]): Record<string, Record<string, unknown>> => Object.fromEntries(codes.map((code) => [code, FailureDetails]));
 
@@ -554,8 +556,10 @@ async function resultsOf(call: Call, context: Context, edits: ReadonlyArray<Reco
     for (const route of routes) {
         if (route.kind !== "patch" || changes.has(route.change)) continue;
         const read = await call("object", {ref: {kind: "change", id: route.change}});
-        const change = read.ok ? (read.value.object as {text?: unknown; at?: {kind?: string; chapter?: string}} | null) : null;
-        const chapter = change?.at?.kind === "chapter" ? context.chapters.items.find((item) => item.id === change.at!.chapter) : undefined;
+        // 一拍的章只来自它的讲述（先后键不带章，canon.model 输出 40）：取第一条带章的讲述；一条也没有时不写章。
+        const change = read.ok ? (read.value.object as {text?: unknown; told?: ReadonlyArray<{chapter?: string}>} | null) : null;
+        const toldIn = change?.told?.find((telling) => telling.chapter !== undefined)?.chapter;
+        const chapter = toldIn === undefined ? undefined : context.chapters.items.find((item) => item.id === toldIn);
         changes.set(route.change, {...(chapter === undefined ? {} : {chapter: positionText({kind: "chapter", chapter: chapter.id, edge: "end"}, chapter).replace(/末尾$/u, "")}), ...(typeof change?.text === "string" ? {text: change.text} : {})});
     }
     return edits.map((given, index): JsonValue => {

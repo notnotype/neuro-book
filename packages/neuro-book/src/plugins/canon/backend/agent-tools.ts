@@ -19,6 +19,7 @@ import {descriptor} from "../plugin";
 import {CANON_ENTRY_KINDS_POINT, entryKindsPoint, mergeEntryKinds} from "../shared/entry-kinds";
 import type {EntryKindDeclaration} from "../shared/entry-kinds";
 import {fieldsText} from "../shared/agent-fields";
+import {canonCausalChecksKey} from "../shared/contracts";
 import {BLOCK_PAGE, candidateText, contextOf, entryOf, failed, head, publishEdits, resolveEntry, withWorld, worldFailed} from "./agent-core";
 import type {Call, CanonAgentServices} from "./agent-core";
 import {CANON_OBJECT_ACTIVATION, CANON_OBJECT_CONTRIBUTIONS, canonObjectMethods} from "./agent-object";
@@ -29,10 +30,12 @@ export const AGENT_TOOL_IDS = {lookup: "nbook.canon.lookup", tree: "nbook.canon.
 
 /** 读取位置的参数：初值，或某一章（章 id 或从 1 数的序号）的开头、末尾；不给时是最后一章末尾。 */
 const AT = {
-    description: "读取位置。\"initial\" 是最初：什么都没套，连前史也没套；{chapter, edge} 是某一章的开头（start）或末尾（end，缺省），chapter 写章 id 或从 1 数的序号。不给时是最后一章末尾。",
+    description: "读取位置。\"initial\" 是最初：什么剧情都没套；{chapter, edge} 是某一章的开头（start）或末尾（end，缺省），chapter 写章 id 或从 1 数的序号；{before: 变更 id}、{after: 变更 id} 是某一拍之前、之后（拍要有先后；可另写 line 指世界线，缺省是那一拍所在的线）。不给时是最后一章末尾。",
     anyOf: [
         {type: "string", enum: ["initial"]},
         {type: "object", properties: {chapter: {type: ["string", "integer"]}, edge: {type: "string", enum: ["start", "end"]}}, required: ["chapter"], additionalProperties: false},
+        {type: "object", properties: {before: {type: "string"}, line: {type: "string"}}, required: ["before"], additionalProperties: false},
+        {type: "object", properties: {after: {type: "string"}, line: {type: "string"}}, required: ["after"], additionalProperties: false},
     ],
 } as const;
 
@@ -352,7 +355,7 @@ export const canonServerPlugin: PluginDefinition = {
         id: "server",
         location: "server",
         activationEvents: [lookup.activationEvent, tree.activationEvent, read.activationEvent, write.activationEvent, ...CANON_OBJECT_ACTIVATION],
-        dependencies: [{key: projectsKey, required: false}],
+        dependencies: [{key: projectsKey, required: false}, {key: canonCausalChecksKey, required: false}],
         contributions: [...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS],
         activate: async (context) => {
             const projects = await context.services.resolve(projectsKey);
@@ -360,6 +363,10 @@ export const canonServerPlugin: PluginDefinition = {
                 projects: projects.status === "resolved" ? projects.instance : null,
                 remote: context.remote,
                 entryKinds: () => mergeEntryKinds(context.declarations.list<EntryKindDeclaration>(CANON_ENTRY_KINDS_POINT)),
+                causalChecks: async () => {
+                    const checks = await context.services.resolve(canonCausalChecksKey);
+                    return checks.status === "resolved" ? checks.instance : null;
+                },
             };
             return {contributions: {[TOOLS_POINT]: {...canonAgentTools(services), ...canonObjectMethods(services)}}};
         },

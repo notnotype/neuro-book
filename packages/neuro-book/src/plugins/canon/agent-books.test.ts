@@ -59,7 +59,7 @@ const firstLine = (result: ToolResult): string => result.text.split("\n")[0]!;
 const versionIn = (result: ToolResult): string => /版本：(\S+)/u.exec(result.text)?.[1] ?? "";
 const idOf = (result: ToolResult, key: string): string => (result.details as {ids: Record<string, string>}).ids[`tmp:${key}`] ?? (result.details as {ids: Record<string, string>}).ids[key]!;
 
-const NO_SERVICES = {projects: null, remote: null as never, entryKinds: () => []};
+const NO_SERVICES = {projects: null, remote: null as never, entryKinds: () => [], causalChecks: async () => null};
 
 describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30）", () => {
     it("声明：四个工具都有可选参数 project，六个方法也有；声明的 version 各升一位", () => {
@@ -86,6 +86,7 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
             [OBJECT_TOOL_IDS.chapters]: {args: {}, version: "1"},
             [OBJECT_TOOL_IDS.changes]: {args: {}, version: "1"},
             [OBJECT_TOOL_IDS.writeChanges]: {args: {title: "t", version: 1, ops: [{op: "create"}]}, version: "1"},
+            [OBJECT_TOOL_IDS.records]: {args: {kind: "x"}, version: "1"},
             [OBJECT_TOOL_IDS.decisions]: {args: {}, version: "1"},
             [OBJECT_TOOL_IDS.writeDecisions]: {args: {title: "t", version: 1, ops: [{op: "create"}]}, version: "1"},
         };
@@ -101,9 +102,9 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
         }
     });
 
-    it("审批对象：十五个工具与方法写了 project 时交出 {kind: project, value}，没写交空", () => {
+    it("审批对象：十六个工具与方法写了 project 时交出 {kind: project, value}，没写交空", () => {
         const implementations = {...canonAgentTools(NO_SERVICES), ...canonObjectMethods(NO_SERVICES)};
-        expect(Object.keys(implementations)).toHaveLength(15);
+        expect(Object.keys(implementations)).toHaveLength(16);
         for (const [id, implementation] of Object.entries(implementations)) {
             expect(implementation.subjects?.({project: "other"}), id).toEqual([{kind: "project", value: "other"}]);
             expect(implementation.subjects?.({}), id).toEqual([]);
@@ -187,9 +188,9 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
         await close();
     }, 90_000);
 
-    it("作品标注按效果（输出 29）：十五处调用点（四个工具、十一个 eval 方法）逐个核对，写入与还原不写 project 也标、成功与世界侧失败都标，读取只在写了 project 时标；取书失败不标", async () => {
+    it("作品标注按效果（输出 29）：十六处调用点（四个工具、十二个 eval 方法）逐个核对，写入与还原不写 project 也标、成功与世界侧失败都标，读取只在写了 project 时标；取书失败不标", async () => {
         const {run, other, close} = await bound();
-        // 表要覆盖全部十五处，且各行的效果与声明表一致：声明的效果与调用点传给 withWorld 的各写一份，两头不对就会在这里露出来。
+        // 表要覆盖全部十六处，且各行的效果与声明表一致：声明的效果与调用点传给 withWorld 的各写一份，两头不对就会在这里露出来。
         const declaredEffects = Object.fromEntries([...CANON_AGENT_TOOL_CONTRIBUTIONS, ...CANON_OBJECT_CONTRIBUTIONS].map((item) => [item.id, (item.declaration as unknown as {effect: string}).effect]));
         let serial = 0;
         const create = (): Record<string, unknown> => ({title: "建", edits: [{op: "create", name: `新${String(++serial)}`, kind: "物品"}]});
@@ -207,7 +208,8 @@ describe("设定工具的 project 参数（canon/agent-tools.md 输出 27、30�
             {id: OBJECT_TOOL_IDS.revert, effect: "write", args: (revision) => ({revision})},
             {id: OBJECT_TOOL_IDS.chapters, effect: "read", args: () => ({})},
             {id: OBJECT_TOOL_IDS.changes, effect: "read", args: () => ({})},
-            {id: OBJECT_TOOL_IDS.writeChanges, effect: "write", args: (_r, version) => ({title: "记拍", version, ops: [{op: "create", id: `tmp:c${String(++serial)}`, kind: "plan", at: {kind: "unscheduled"}, text: `想法${String(serial)}`}]})},
+            {id: OBJECT_TOOL_IDS.writeChanges, effect: "write", args: (_r, version) => ({title: "记拍", version, ops: [{op: "create", id: `tmp:c${String(++serial)}`, certainty: "idea", text: `想法${String(serial)}`}]})},
+            {id: OBJECT_TOOL_IDS.records, effect: "read", args: () => ({kind: "x"})},
             {id: OBJECT_TOOL_IDS.decisions, effect: "read", args: () => ({})},
             {id: OBJECT_TOOL_IDS.writeDecisions, effect: "write", args: (_r, version) => ({title: "记待定", version, ops: [{op: "create", id: `tmp:d${String(++serial)}`, text: `待定${String(serial)}`}]})},
         ];

@@ -10,11 +10,11 @@
 import {ChapterOrder, compareIds} from "@notnotype/nb-canon/schema";
 import type {BinderNode, CanonReadView, ChapterItem, Mode, Placement, ReadPosition, StoryChange} from "@notnotype/nb-canon/schema";
 
-import {computeCausalHints} from "nbook/plugins/canon/shared/contracts";
-import type {CausalChangeHint, CausalInboxKind, CausalInversion} from "nbook/plugins/canon/shared/contracts";
 
 import {MARK_IDS} from "../../shared/declarations";
 import {perViewCache} from "../view-cache";
+import {computeCausalHints} from "./causal";
+import type {CausalChangeHint, CausalInboxKind, CausalInversion} from "./causal";
 import {plotLineDetails} from "./lines";
 import type {PlotLineSummary} from "./lines";
 

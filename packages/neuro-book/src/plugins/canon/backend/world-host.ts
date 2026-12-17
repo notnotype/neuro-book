@@ -51,7 +51,7 @@ export interface WorldHost {
     registerDiagnostics(plugin: string, registration: {readonly compute: Readonly<Record<string, DiagnosticCompute>>; readonly dataVersion: string}): () => void;
     reportDataVersion(plugin: string, dataVersion: string): void;
     /** 作品设置里的历法与模糊词表变了（canon.time 输出 4、16）：交给世界服务；合法的历法记成最近一次合法的，存进 `.nbook`。 */
-    setTime(raw: {readonly calendar: unknown; readonly fuzzy: unknown}): void;
+    setTime(raw: {readonly calendar: unknown; readonly fuzzy: unknown; readonly dayOne?: unknown}): void;
     /** 用宿主进程内临时密钥签发浏览器 `via: "confirm"` 授权；未配置 `projectId` 时未提供。 */
     readonly signBrowserConfirm?: (input: BrowserConfirmSignInput) => readonly Authorization[];
     stop(): Promise<void>;
@@ -83,7 +83,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
     let diagnostics: readonly PluginContribution<DiagnosticDeclaration>[] = [];
     let tags: readonly PluginContribution<unknown>[] = [];
     /** 作品设置里的历法与词表（原样）；打开前送来的先记下，打开后交给服务。 */
-    let timeSettings: {readonly calendar: unknown; readonly fuzzy: unknown} | null = null;
+    let timeSettings: {readonly calendar: unknown; readonly fuzzy: unknown; readonly dayOne?: unknown} | null = null;
     /**
      * 最近一次合法的历法存在这里（canon.time 输出 16）：重启与别的进程里，设置不合法时照样用它。打开以后第一次交设置时读一次，
      * 之后由宿主自己记着；设置里清空历法时删掉（不填时用公历）。
@@ -104,7 +104,7 @@ export function createWorldHost(root: string, report: (input: DiagnosticInput) =
             }
         }
         const calendar = sent.calendar ?? undefined;
-        const result = await target.setTime({calendar, fuzzy: sent.fuzzy ?? undefined, ...(remembered === undefined ? {} : {previous: remembered})});
+        const result = await target.setTime({calendar, fuzzy: sent.fuzzy ?? undefined, dayOne: sent.dayOne ?? undefined, ...(remembered === undefined ? {} : {previous: remembered})});
         if (calendar === undefined) {
             remembered = undefined;
             try {

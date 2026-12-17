@@ -1,4 +1,7 @@
 /**
+ * 第 8a 段从 canon/shared/causal.ts 原样搬来：因果检查的判据属于剧情插件（docs/specs/canon/agent-tools.md 输出 23b 的 `causal` 筛选只留入口），
+ * 这份是第一版作者工作台还在用的旧算法，随剧情插件重做（t58）改写或删除；canon 里不再有它。
+ *
  * 因果网提示与待收编分类的纯函数计算（docs/specs/canon/model.md 输出 39、docs/specs/plot/author-ui.md）。
  *
  * 始终在完整有效图（裁剪、分页、剧情线筛选前）上按全书先后键（`at`，第二版剧情变更）计算；第 8 片随 Agent 工具与作者界面整体改写，

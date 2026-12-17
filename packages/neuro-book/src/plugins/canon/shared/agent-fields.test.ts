@@ -26,7 +26,7 @@ const view: EntryView = {
         // 类型没登记：只读，节头用命名空间本身。
         header: {type: "test.header", version: 1, readOnly: "component-unknown", fields: {称号: {value: "夜王"}}},
     },
-    upcoming: [{namespace: "rb", from: {kind: "chapter", chapter: "c3", key: 10}, fields: {}}],
+    upcoming: [{namespace: "rb", from: {change: "c3", key: "a1"}, fields: {}}],
     components: [PANEL.id, "test.header"],
     removedComponents: [{namespace: "look", type: LOOK.id}],
 };

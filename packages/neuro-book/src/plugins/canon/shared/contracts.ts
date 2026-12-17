@@ -12,7 +12,7 @@ import {RPC_MAX_MESSAGE_BYTES} from "@notnotype/nb-host/socket";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
-import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
+import {ActorSchema, AddressSchema, AuthorizationSchema, EntryEditsSchema, ObjectRefSchema, PointSchema, ReadPositionSchema, WriteRequestSchema} from "@notnotype/nb-canon/schema";
 import type {BinderNode, CanonReadView, ChapterItem, ComponentType, DecisionView, EditRoute, FieldDeclaration, OriginStep, Point, TreeItem, TreeItemAt, DiagnosticCompute, EntryView, NeededAuthorization, ObjectRef, PendingPage, PluginRecord, ReadPosition, ReadStamp, Revision, StoryChange, Suggestion, TellingItem, TextBlocksRead, ViewDenial, ViewedReads, ViewGrant, WriteRequest} from "@notnotype/nb-canon/schema";
 import type {RegisteredTag, TagRegistryDiagnostic} from "@notnotype/nb-canon/grammar";
 import {Type} from "typebox";
@@ -42,8 +42,6 @@ export type {ComponentContribution} from "./components";
 // 主线的 id 与剧情线选项：剧情插件的页面按它们写“在哪条线”。
 export {MAIN_LINE} from "./reads";
 export type {LineOption} from "./reads";
-export {computeCausalHints} from "./causal";
-export type {CausalChangeHint, CausalHintsResult, CausalInboxKind, CausalInversion, RevisionOrder} from "./causal";
 
 /** 请求与读取结果经 JSON 编码后的上限：远程消息上限减 64 KiB，留给帧包络（输出 18）。 */
 export const CANON_BUDGET_BYTES = RPC_MAX_MESSAGE_BYTES - 64 * 1024;
@@ -105,6 +103,8 @@ const TimeQuerySchema = Type.Union([
     Type.Object({kind: Type.Literal("calendar")}, {additionalProperties: false}),
 ]);
 const ChapterRange = {from: Type.Optional(Type.String()), to: Type.Optional(Type.String())};
+/** 在场的一端：章（`from` 取它的开头、`to` 取它的末尾）或先后上的点（canon.model 输出 29）。 */
+const ChapterOrPoint = Type.Union([Type.String(), PointSchema]);
 const TellingPositionSchema = Type.Union([
     Type.Object({chapter: Type.String(), paragraph: Type.Integer({minimum: 1})}),
     Type.Object({chapter: Type.String(), edge: Type.Union([Type.Literal("start"), Type.Literal("end")])}),
@@ -187,12 +187,17 @@ const methods = {
                 entry: Type.Optional(Type.String()),
                 /** 只列有改动落在这个命名空间下的；给了 `entry` 时只算这个条目上的改动（project.md 方法表 `changes`）。 */
                 namespace: Type.Optional(Type.String()),
-                line: Type.Optional(Type.String()),
-                kind: Type.Optional(Type.Union([Type.Literal("written"), Type.Literal("plan")])),
                 status: Type.Optional(Type.Union([Type.Literal("active"), Type.Literal("held"), Type.Literal("undone")])),
                 nature: Type.Optional(Type.Union([Type.Literal("event"), Type.Literal("narration")])),
-                progress: Type.Optional(Type.Union([Type.Literal("unfulfilled"), Type.Literal("fulfilled"), Type.Literal("cancelled"), Type.Literal("replaced")])),
-                /** 安放在哪条世界线；只列某条线视图里的；安放的范围（变更 id，`after` 不含、`through` 含）；套没套上按哪条线算（缺省当前线）。 */
+                /** 确定度（定了是 `settled`、设想是 `idea`）、是否已记账、有没有先后键（project.md 输出 37）。 */
+                certainty: Type.Optional(Type.Union([Type.Literal("settled"), Type.Literal("idea")])),
+                booked: Type.Optional(Type.Boolean()),
+                ordered: Type.Optional(Type.Boolean()),
+                /** 讲述：`none` 没有正文或细纲讲述、`unwritten` 有讲述但没写、`written` 写了（model.md 输出 46）。 */
+                told: Type.Optional(Type.Union([Type.Literal("none"), Type.Literal("unwritten"), Type.Literal("written")])),
+                /** 只列落选的备选（`true`）或只列没落选的（`false`；model.md 输出 48）。 */
+                discarded: Type.Optional(Type.Boolean()),
+                /** 安放在哪条世界线；只列某条线视图里的；先后的范围（变更 id，按先后键，`after` 不含、`through` 含）；套没套上按哪条线算（缺省当前线）。 */
                 placedOn: Type.Optional(Type.String()),
                 inView: Type.Optional(Type.String()),
                 range: Type.Optional(Type.Object({after: Type.Optional(Type.String()), through: Type.Optional(Type.String())}, {additionalProperties: false})),
@@ -211,7 +216,7 @@ const methods = {
     },
     tellings: {
         input: Type.Object({
-            filter: Type.Optional(Type.Object({...ChapterRange, entry: Type.Optional(Type.String()), effective: Type.Optional(Type.Boolean()), until: Type.Optional(TellingPositionSchema), mark: Type.Optional(Type.String())}, {additionalProperties: false})),
+            filter: Type.Optional(Type.Object({...ChapterRange, entry: Type.Optional(Type.String()), effective: Type.Optional(Type.Boolean()), until: Type.Optional(TellingPositionSchema), mark: Type.Optional(Type.String()), line: Type.Optional(Type.String())}, {additionalProperties: false})),
             cursor: Cursor,
             limit: Limit,
             view: View,
@@ -228,7 +233,7 @@ const methods = {
         errors,
     },
     presence: {
-        input: Type.Object({person: Type.String(), filter: Type.Optional(Type.Object({...ChapterRange, mode: Type.Optional(Mode), line: Type.Optional(Type.String())}, {additionalProperties: false})), cursor: Cursor, limit: Limit, view: View}),
+        input: Type.Object({person: Type.String(), filter: Type.Optional(Type.Object({from: Type.Optional(ChapterOrPoint), to: Type.Optional(ChapterOrPoint), mode: Type.Optional(Mode), line: Type.Optional(Type.String())}, {additionalProperties: false})), cursor: Cursor, limit: Limit, view: View}),
         output: Out,
         effect: "read",
         errors,
@@ -352,7 +357,7 @@ const events = {
 
 /** 项目实例提供；浏览器、TUI 与服务端都能调。 */
 // 版本 2：作者的渲染从语法树换成源文加值表，删掉 `writeBack`（w00055 t02）。
-export const canonWorldContract = defineRemoteService({id: "nbook.canon/world", version: 2, provider: "project", callers: ["browser", "tui", "server"], methods, events});
+export const canonWorldContract = defineRemoteService({id: "nbook.canon/world", version: 3, provider: "project", callers: ["browser", "tui", "server"], methods, events});
 
 export type CanonMethod = keyof typeof methods;
 export type CanonInput<M extends CanonMethod> = Static<(typeof methods)[M]["input"]>;
@@ -460,7 +465,17 @@ export interface CanonOutputs {
     /** 指向这个条目的条目的一页（树序）；`detail` 是请求的副信息字段的值。 */
     readonly referrers: Page<{readonly id: string; readonly name: string; readonly kind: string; readonly detail?: string}> & {readonly total: number};
     /** `total` 是符合筛选的总条数（输出 31）。 */
-    readonly changes: Page<{readonly change: StoryChange; readonly outcome: unknown; readonly placedOn: string}> & {readonly total: number};
+    readonly changes: Page<{
+        readonly change: StoryChange;
+        readonly outcome: unknown;
+        readonly placedOn: string;
+        /** 写了：至少一条正文讲述在当前正文里能定位（model.md 输出 46）。 */
+        readonly written: boolean;
+        /** 落选的备选所属的决策与组（model.md 输出 48）；视图令牌下不带。 */
+        readonly discarded?: {readonly decision: string; readonly group: string};
+        /** `causedBy` 每一项的分类，下标对应：普通、跨世界线、够不着（model.md 输出 39）。 */
+        readonly causes?: readonly {readonly change: string; readonly kind: "ordinary" | "cross-line" | "unreachable"}[];
+    }> & {readonly total: number};
     readonly tellings: Page<TellingItem>;
     /** 时间的回答（形状见 nb-canon 的 time/queries.ts）；一段时间里的事分页时带游标。 */
     readonly time: {readonly version: number; readonly inputDigest: string; readonly answer: Readonly<Record<string, unknown>>; readonly cursor?: string};
@@ -608,3 +623,16 @@ export interface CanonProject {
 }
 
 export const canonProjectKey: ServiceKey<CanonProject> = defineServiceKey<CanonProject>("nbook.canon/project");
+
+/**
+ * 剧情插件给 Agent 的 `canon.changes({causal})` 筛选的判断入口（docs/specs/canon/agent-tools.md 输出 23b）：因果检查的判据在剧情插件
+ * （plot.beats 输出 19），canon 只按这个入口取“这次读的线与位置上符合的拍”。没有人提供（剧情插件没启用）时 `causal` 筛选得 `bad-edit`。
+ */
+export type CausalCheckKind = "isolated" | "rootless" | "danglingWritten";
+
+export interface CausalChecks {
+    /** 在这条线、这个读取位置上符合 `kind` 的变更 id。 */
+    matching(kind: CausalCheckKind, scope: {readonly line: string; readonly position: ReadPosition}): Promise<ReadonlySet<string>>;
+}
+
+export const canonCausalChecksKey: ServiceKey<CausalChecks> = defineServiceKey<CausalChecks>("nbook.canon/causal-checks");

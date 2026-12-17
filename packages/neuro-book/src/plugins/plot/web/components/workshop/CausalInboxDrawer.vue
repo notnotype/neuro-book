@@ -10,7 +10,7 @@ import {computed, shallowRef} from "vue";
 
 import {Button, SegmentedControl} from "@notnotype/nb-ui/components";
 
-import type {CausalInboxKind} from "nbook/plugins/canon/shared/contracts";
+import type {CausalInboxKind} from "../../../core/author/causal";
 
 import type {WorkshopBeat, WorkshopCounts} from "../../../core/author/workshop";
 import {chapterLabel} from "../../labels";

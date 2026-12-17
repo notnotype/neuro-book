@@ -51,8 +51,8 @@ export const canonProjectPlugin: PluginDefinition = {
             void context.services.resolve(settingsKey, {signal: context.signal}).then((resolved) => {
                 if (resolved.status !== "resolved" || context.signal.aborted) return;
                 const settings = resolved.instance;
-                const keys = new Set([canonSettings.settings.calendar.key, canonSettings.settings.fuzzyWords.key]);
-                const sendTime = () => host.setTime({calendar: settings.get(canonSettings.settings.calendar), fuzzy: settings.get(canonSettings.settings.fuzzyWords)});
+                const keys = new Set([canonSettings.settings.calendar.key, canonSettings.settings.fuzzyWords.key, canonSettings.settings.dayOne.key]);
+                const sendTime = () => host.setTime({calendar: settings.get(canonSettings.settings.calendar), fuzzy: settings.get(canonSettings.settings.fuzzyWords), dayOne: settings.get(canonSettings.settings.dayOne)});
                 sendTime();
                 const stop = settings.onDidChange((changed) => {
                     if ([...changed].some((key) => keys.has(key))) sendTime();
