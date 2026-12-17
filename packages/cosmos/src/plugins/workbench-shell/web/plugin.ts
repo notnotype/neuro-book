@@ -1,14 +1,16 @@
 /**
  * `cosmos.workbench-shell` 浏览器侧插件入口：
- * - 声明并接收可插拔首页信息流贡献点 `cosmos.feed-layouts`；
- * - 注册内置默认布局 `cosmos.feed-layout.mosaic`；
- * - 经内核 RPC 调用 `cosmos.workbench-shell/shell` 获取 Watchdog 值守快照与信息流；
- * - 加载 `@notnotype/nb-ui/themes/nbook` 昼/夜纸墨主题并交出 `cosmosWorkbenchRootKey`。
+ * - 声明并接收首页布局贡献点 `cosmos.feed-layouts`，自己注册默认的期刊版面；
+ * - 建工作台状态（数据来源、记忆仓库、后端服务、通知）并交出根界面 `cosmosWorkbenchRootKey`；
+ * - 装 nbook 主题并套上 Cosmos 的纸墨与暗房配色。
+ *
+ * 本文件也在后端的类型检查与 Bun 的窗口测试里加载，页面对象一律先判断存在再用。
  */
 
-import {markRaw, ref, shallowRef} from "vue";
+import {markRaw, shallowRef} from "vue";
 
 import {applyColorway} from "@notnotype/nb-ui/colorway";
+import {createNotificationQueue} from "@notnotype/nb-ui/notifications";
 import {installTheme, isThemeInstalled} from "@notnotype/nb-ui/theme";
 import nbookTheme from "@notnotype/nb-ui/themes/nbook";
 import {diagnosticsKey} from "@notnotype/nb-runtime/diagnostics";
@@ -16,51 +18,48 @@ import {defineEntry, provideService} from "@notnotype/nb-runtime/plugins";
 import type {ContributionHandle, PluginDefinition} from "@notnotype/nb-runtime/plugins";
 import {orThrow} from "@notnotype/nb-runtime/remote";
 
-import {windowConnectionKey} from "cosmos/shared/host";
-import type {SafeHtmlAppearance} from "cosmos/shared/safe-html/sandbox";
+import {cosmosAgentContract} from "cosmos/plugins/agent/shared/contracts";
+import {clockKey, windowConnectionKey} from "cosmos/shared/host";
+import {COSMOS_PALETTE, COSMOS_SHAPE} from "cosmos/shared/palette";
+import type {CosmosAppearance} from "cosmos/shared/palette";
 
 import {descriptor} from "../plugin";
-import {
-    cosmosWorkbenchContract,
-    cosmosWorkbenchRootKey,
-    FEED_LAYOUTS_POINT,
-    feedLayoutsPoint,
-} from "../shared/contracts";
-import type {
-    FeedCardItem,
-    FeedLayoutRegistration,
-    WatchdogStatus,
-} from "../shared/contracts";
+import {cosmosWorkbenchContract, cosmosWorkbenchRootKey, FEED_LAYOUTS_POINT, feedLayoutsPoint} from "../shared/contracts";
+import type {FeedLayoutRegistration} from "../shared/contracts";
+import type {SampleMode} from "../shared/dto";
+import {createApiRequest} from "./api/http";
+import {createCosmosServices} from "./api/services";
 import CosmosShellHost from "./components/CosmosShellHost.vue";
-import type {CosmosShellController} from "./components/CosmosShellHost.vue";
-import MosaicFeedLayout from "./components/MosaicFeedLayout.vue";
+import MagazineFeedLayout from "./components/feed/MagazineFeedLayout.vue";
+import type {MemoryPort} from "./data/memory";
+import {createDataSource} from "./data/source";
+import {createWorkbench} from "./state/workbench";
+import type {CosmosLocale} from "./text";
 
-export const MOSAIC_LAYOUT_ID = "cosmos.feed-layout.mosaic";
-const MOSAIC_LABEL = "多态瀑布流";
-const MOSAIC_DESCRIPTION = "Cosmos 原生多态情报瀑布流底座";
+export const MAGAZINE_LAYOUT_ID = "cosmos.feed-layout.magazine";
+const MAGAZINE_LABEL = "期刊版面";
+const MAGAZINE_DESCRIPTION = "头版焦点双拼加非对称双栏期刊流";
 
-export function applyCosmosPaperTheme(appearance: SafeHtmlAppearance): void {
+function applyAppearance(appearance: CosmosAppearance): void {
     if (typeof document === "undefined") return;
     if (!isThemeInstalled(nbookTheme.manifest.id)) {
         installTheme(nbookTheme);
     }
-    const colorwayId = appearance === "dark" ? "nbook-dark" : "nbook-light";
-    const vars = nbookTheme.colorways?.[colorwayId];
-    if (vars !== undefined) {
-        applyColorway(document.documentElement, vars);
-    }
+    const colorway = nbookTheme.colorways?.[appearance === "dark" ? "nbook-dark" : "nbook-light"];
+    applyColorway(document.documentElement, {...colorway, ...COSMOS_PALETTE[appearance], ...COSMOS_SHAPE});
     document.documentElement.setAttribute("data-nb-theme", nbookTheme.manifest.id);
     document.documentElement.setAttribute("data-nb-appearance", appearance);
 }
 
-const FALLBACK_WATCHDOG: WatchdogStatus = {
-    state: "idle",
-    summary: "等待宿主状态同步",
-    activeSources: 0,
-    lastBeatIso: new Date(0).toISOString(),
-    nextCheckSeconds: 60,
-    channels: [],
-};
+/** 页面地址里的开关：`?lang=en-US` 换语言；`?sample=empty|degraded` 看示例数据的空态与通道异常。 */
+function pageParams(): {locale: CosmosLocale; sample: SampleMode | undefined} {
+    const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
+    const sample = params.get("sample");
+    return {
+        locale: params.get("lang") === "en-US" ? "en-US" : "zh-CN",
+        sample: sample === "empty" || sample === "degraded" ? sample : undefined,
+    };
+}
 
 export const workbenchShellBrowserPlugin: PluginDefinition = {
     id: descriptor.id,
@@ -69,44 +68,39 @@ export const workbenchShellBrowserPlugin: PluginDefinition = {
         id: "browser",
         location: "browser",
         activationEvents: ["onStartup"],
-        dependencies: [{key: diagnosticsKey}, {key: windowConnectionKey}],
+        dependencies: [{key: diagnosticsKey}, {key: windowConnectionKey}, {key: clockKey}],
         provides: [cosmosWorkbenchRootKey],
         receives: [FEED_LAYOUTS_POINT],
         contributions: [{
             capability: FEED_LAYOUTS_POINT,
-            id: MOSAIC_LAYOUT_ID,
-            declaration: {
-                label: MOSAIC_LABEL,
-                description: MOSAIC_DESCRIPTION,
-                order: 0,
-            },
+            id: MAGAZINE_LAYOUT_ID,
+            declaration: {label: MAGAZINE_LABEL, description: MAGAZINE_DESCRIPTION, order: 0},
         }],
         activate: async (context) => {
             const diagnostics = context.services.require(diagnosticsKey);
             const connection = context.services.require(windowConnectionKey);
+            const clock = context.services.require(clockKey);
             const shellRemote = context.remote.use(cosmosWorkbenchContract);
+            const agentRemote = context.remote.use(cosmosAgentContract);
+            const {locale, sample} = pageParams();
+
+            const memory: MemoryPort = {
+                async read(path) {
+                    const result = await agentRemote.readMemory({path});
+                    if (!result.ok && result.code === "not-found") return null;
+                    const file = orThrow(result);
+                    return {content: file.content, hash: file.hash};
+                },
+                async write(path, content, expectedHash) {
+                    const result = await agentRemote.writeMemory({path, content, ...(expectedHash === undefined ? {} : {expectedHash})});
+                    if (!result.ok && result.code === "conflict") return {status: "conflict"};
+                    return {status: "ok", hash: orThrow(result).hash};
+                },
+            };
 
             const layoutHandles = new Map<string, ContributionHandle>();
             // 第三方贡献的布局带组件对象，不能让 Vue 深层包成代理。
             const layouts = shallowRef<ReadonlyArray<FeedLayoutRegistration>>([]);
-            const watchdog = ref<WatchdogStatus>(FALLBACK_WATCHDOG);
-            const items = ref<ReadonlyArray<FeedCardItem>>([]);
-            const mode = ref<"sample" | "empty">("sample");
-            const appearance = ref<SafeHtmlAppearance>("light");
-            const connectionState = ref<"online" | "offline">(connection.state());
-
-            applyCosmosPaperTheme(appearance.value);
-
-            const unsubConn = connection.onChange((nextState) => {
-                connectionState.value = nextState;
-            });
-            context.scope.register({
-                kind: "connection-listener",
-                label: `${descriptor.id} connection`,
-                value: unsubConn,
-                release: (dispose) => dispose(),
-            });
-
             const refreshLayouts = (): void => {
                 const resolved: FeedLayoutRegistration[] = [];
                 for (const handle of layoutHandles.values()) {
@@ -122,62 +116,39 @@ export const workbenchShellBrowserPlugin: PluginDefinition = {
                         });
                     }
                 }
-                resolved.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
-                layouts.value = resolved;
+                layouts.value = resolved.sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
             };
 
-            // 快速连点时后发的请求可能先回来：只采纳最新一次发出的请求的结果。
-            let latestLoad = 0;
-            const loadState = async (nextMode: "sample" | "empty"): Promise<void> => {
-                const loadId = ++latestLoad;
-                const payload = orThrow(await shellRemote.getState({mode: nextMode}));
-                if (loadId !== latestLoad) return;
-                watchdog.value = payload.watchdog;
-                items.value = payload.items;
-                mode.value = payload.mode;
-            };
+            const request = createApiRequest((input, init) => fetch(input, init));
+            const workbench = createWorkbench({
+                loadSource: () => createDataSource({
+                    request,
+                    loadSample: async () => orThrow(await shellRemote.getSample(sample === undefined ? {} : {mode: sample})),
+                    memory,
+                    now: () => clock.now(),
+                    ...(typeof EventSource === "undefined" ? {} : {eventStream: (url: string) => new EventSource(url)}),
+                }),
+                services: createCosmosServices(request),
+                memory,
+                clock,
+                notifications: createNotificationQueue(),
+                applyAppearance,
+                copyText: (value) => navigator.clipboard.writeText(value),
+                connection,
+            });
+            context.scope.register({
+                kind: "workbench",
+                label: `${descriptor.id} workbench`,
+                value: workbench,
+                release: (current) => current.dispose(),
+            });
 
-            await loadState("sample");
-
-            const controller: CosmosShellController = {
-                layouts,
-                watchdog,
-                items,
-                mode,
-                appearance,
-                connectionState,
-                toggleAppearance() {
-                    appearance.value = appearance.value === "light" ? "dark" : "light";
-                    applyCosmosPaperTheme(appearance.value);
-                },
-                // 界面上的切换失败不能变成未处理的 rejection：记进诊断，保留当前数据。
-                async changeMode(nextMode) {
-                    try {
-                        await loadState(nextMode);
-                    } catch (error) {
-                        diagnostics.record({
-                            level: "warn",
-                            event: "cosmos.workbench.load-state-failed",
-                            message: `切换到 ${nextMode} 失败`,
-                            error,
-                            source: {plugin: descriptor.id},
-                        });
-                    }
-                },
-            };
-
-            const mosaicRegistration: FeedLayoutRegistration = {
-                id: MOSAIC_LAYOUT_ID,
-                label: MOSAIC_LABEL,
-                description: MOSAIC_DESCRIPTION,
-                order: 0,
-                component: markRaw(MosaicFeedLayout),
-            };
+            applyAppearance(workbench.appearance.value);
 
             return {
                 services: [provideService(cosmosWorkbenchRootKey, {
                     component: markRaw(CosmosShellHost),
-                    props: {controller},
+                    props: {workbench, layouts, locale},
                 })],
                 receivers: {
                     [FEED_LAYOUTS_POINT]: {
@@ -195,7 +166,13 @@ export const workbenchShellBrowserPlugin: PluginDefinition = {
                 },
                 contributions: {
                     [FEED_LAYOUTS_POINT]: {
-                        [MOSAIC_LAYOUT_ID]: mosaicRegistration,
+                        [MAGAZINE_LAYOUT_ID]: {
+                            id: MAGAZINE_LAYOUT_ID,
+                            label: MAGAZINE_LABEL,
+                            description: MAGAZINE_DESCRIPTION,
+                            order: 0,
+                            component: markRaw(MagazineFeedLayout),
+                        } satisfies FeedLayoutRegistration,
                     },
                 },
             };

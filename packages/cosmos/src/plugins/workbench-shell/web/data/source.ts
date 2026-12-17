@@ -1,0 +1,225 @@
+/**
+ * 工作台的数据来源。两种实现同一个接口：
+ * - `live`：各插件的 HTTP 路由；
+ * - `sample`：后端没装整理插件（`/api/cosmos.digest/feed` 不存在）时用示例数据。改动只留在页面里，
+ *   只有 `memory/` 的摘录与背单词真的落盘。
+ *
+ * 装了插件但还没有内容时用 `live`，界面走空态，不拿示例内容冒充用户的数据。
+ */
+
+import type {ApiRequest} from "../api/http";
+import {RouteMissingError} from "../api/http";
+import type {
+    BriefView,
+    DeepReadView,
+    FeedCard,
+    FeedView,
+    QqConnectionView,
+    QqGroupView,
+    RssSourceView,
+    SamplePayload,
+    TopicView,
+    VocabCardView,
+    VocabReviewChoice,
+    VocabTodayView,
+    WatchdogAlertView,
+    WatchdogStatusView,
+} from "../../shared/dto";
+import {readVocabLevels, writeVocabReview} from "./memory";
+import type {MemoryPort} from "./memory";
+
+export interface WatchdogSnapshot {
+    /** 后端没有值守插件时为 null。 */
+    readonly status: WatchdogStatusView | null;
+    readonly alerts: ReadonlyArray<WatchdogAlertView>;
+}
+
+export interface ChannelsSnapshot {
+    /** 某个渠道插件没装时对应项为 null。 */
+    readonly rss: ReadonlyArray<RssSourceView> | null;
+    readonly qqGroups: ReadonlyArray<QqGroupView> | null;
+    readonly qqConnection: QqConnectionView | null;
+}
+
+export interface ProbeOutcome {
+    readonly ok: boolean;
+    readonly latencyMs: number;
+    readonly message: string;
+}
+
+export interface CosmosDataSource {
+    readonly kind: "live" | "sample";
+    feed(): Promise<FeedView>;
+    watchdog(): Promise<WatchdogSnapshot>;
+    /** 值守状态与告警的推送；示例数据没有推送。返回取消订阅。 */
+    watch(listener: () => void): () => void;
+    article(itemId: string): Promise<DeepReadView>;
+    brief(briefId: string): Promise<BriefView>;
+    topic(storyId: string): Promise<TopicView>;
+    vocab(): Promise<VocabTodayView>;
+    reviewVocab(card: VocabCardView, choice: VocabReviewChoice): Promise<{level: number; mastered: boolean}>;
+    /** 这张卡片能不能记“多看、少看”：后端只按条目记。 */
+    canRate(card: FeedCard): boolean;
+    rate(card: FeedCard, signal: "more" | "less"): Promise<void>;
+    resolveAlerts(ids: ReadonlyArray<string>): Promise<void>;
+    channels(): Promise<ChannelsSnapshot>;
+    probeQq(): Promise<ProbeOutcome>;
+    probeRss(sourceId: string): Promise<ProbeOutcome>;
+    /** 让每个启用的订阅源与监听群立即拉取一次。 */
+    sync(): Promise<void>;
+}
+
+/** 浏览器 `EventSource` 里用到的部分；没有它的环境不订阅。 */
+export type EventStreamFactory = (url: string) => {addEventListener(type: string, listener: () => void): void; close(): void};
+
+async function optional<T>(task: Promise<T>): Promise<T | null> {
+    try {
+        return await task;
+    } catch (error) {
+        if (error instanceof RouteMissingError) return null;
+        throw error;
+    }
+}
+
+export function createLiveSource(request: ApiRequest, firstFeed: FeedView, eventStream?: EventStreamFactory): CosmosDataSource {
+    let pendingFeed: FeedView | null = firstFeed;
+    return {
+        kind: "live",
+        async feed() {
+            const cached = pendingFeed;
+            pendingFeed = null;
+            return cached ?? request<FeedView>("GET", "/api/cosmos.digest/feed?limit=30");
+        },
+        async watchdog() {
+            const status = await optional(request<WatchdogStatusView>("GET", "/api/cosmos.watchdog/status"));
+            if (status === null) return {status: null, alerts: []};
+            const {alerts} = await request<{alerts: WatchdogAlertView[]}>("GET", "/api/cosmos.watchdog/alerts?status=open&limit=20");
+            return {status, alerts};
+        },
+        watch(listener) {
+            if (eventStream === undefined) return () => {};
+            const stream = eventStream("/api/cosmos.watchdog/events");
+            stream.addEventListener("watchdog", listener);
+            stream.addEventListener("alert", listener);
+            return () => stream.close();
+        },
+        article: (itemId) => request<DeepReadView>("GET", `/api/cosmos.digest/items/${encodeURIComponent(itemId)}`),
+        async brief(briefId) {
+            const {brief} = await request<{brief: BriefView}>("GET", "/api/cosmos.digest/briefs/daily");
+            // 后端只提供“当天的简报”；首页卡片停留到换日后，它指的可能已经不是这一份。
+            if (brief.id !== briefId) throw new Error("这份简报已经换新，请刷新首页");
+            return brief;
+        },
+        topic: async (storyId) => (await request<{topic: TopicView}>("GET", `/api/cosmos.digest/topics/${encodeURIComponent(storyId)}`)).topic,
+        vocab: () => request<VocabTodayView>("GET", "/api/cosmos.digest/vocab/today"),
+        async reviewVocab(card, choice) {
+            const result = await request<{card: {level: number}; mastered: boolean}>("POST", "/api/cosmos.digest/vocab/review", {term: card.term, result: choice});
+            return {level: result.card.level, mastered: result.mastered};
+        },
+        canRate: (card) => card.kind === "deep_article",
+        async rate(card, signal) {
+            if (card.kind !== "deep_article") return;
+            await request("POST", "/api/cosmos.digest/feedback", {itemId: card.itemId, signal});
+        },
+        async resolveAlerts(ids) {
+            await request("POST", "/api/cosmos.watchdog/alerts/resolve", {ids});
+        },
+        async channels() {
+            const [rss, groups, qqConnection] = await Promise.all([
+                optional(request<{sources: RssSourceView[]}>("GET", "/api/cosmos.collectors.rss/sources")),
+                optional(request<{groups: QqGroupView[]}>("GET", "/api/cosmos.channels.qq/groups")),
+                optional(request<QqConnectionView>("GET", "/api/cosmos.channels.qq/connection")),
+            ]);
+            return {rss: rss?.sources ?? null, qqGroups: groups?.groups ?? null, qqConnection};
+        },
+        async probeQq() {
+            const result = await request<{ok: boolean; latencyMs: number; message: string}>("POST", "/api/cosmos.channels.qq/probe");
+            return {ok: result.ok, latencyMs: result.latencyMs, message: result.message};
+        },
+        async probeRss(sourceId) {
+            const result = await request<{ok: boolean; latencyMs: number; message: string}>("POST", "/api/cosmos.collectors.rss/probe", {sourceId});
+            return {ok: result.ok, latencyMs: result.latencyMs, message: result.message};
+        },
+        async sync() {
+            const {rss, qqGroups} = await this.channels();
+            // 一个源抓取失败（或还在最短间隔里）不拦别的源；失败原因记在源上，渠道面板能看到。
+            await Promise.allSettled([
+                ...(rss ?? []).filter((source) => source.enabled).map((source) => request("POST", `/api/cosmos.collectors.rss/sources/${encodeURIComponent(source.id)}/collect`)),
+                ...(qqGroups ?? []).filter((group) => group.enabled).map((group) => request("POST", `/api/cosmos.channels.qq/groups/${encodeURIComponent(group.id)}/poll`)),
+            ]);
+        },
+    };
+}
+
+export function createSampleSource(loadSample: () => Promise<SamplePayload>, memory: MemoryPort, now: () => number): CosmosDataSource {
+    let payload: SamplePayload | null = null;
+    const load = async (): Promise<SamplePayload> => (payload ??= await loadSample());
+    const find = <T>(list: ReadonlyArray<T>, match: (entry: T) => boolean): T => {
+        const found = list.find(match);
+        if (found === undefined) throw new Error("示例数据里没有这一项");
+        return found;
+    };
+    return {
+        kind: "sample",
+        feed: async () => (await load()).feed,
+        async watchdog() {
+            const current = await load();
+            return {status: current.watchdog, alerts: current.alerts.filter((alert) => alert.status === "open")};
+        },
+        watch: () => () => {},
+        article: async (itemId) => find((await load()).reads, (read) => read.itemId === itemId),
+        brief: async (briefId) => find((await load()).briefs, (brief) => brief.id === briefId),
+        topic: async (storyId) => find((await load()).topics, (topic) => topic.storyId === storyId),
+        async vocab() {
+            const {vocab} = await load();
+            const levels = await readVocabLevels(memory);
+            return {...vocab, cards: vocab.cards.map((card) => ({...card, level: levels.get(card.term) ?? card.level, isNew: card.isNew && !levels.has(card.term)}))};
+        },
+        reviewVocab: (card, choice) => writeVocabReview(memory, card, choice, now()),
+        canRate: (card) => card.kind !== "vocab_app",
+        async rate() {},
+        async resolveAlerts(ids) {
+            const current = await load();
+            const alerts = current.alerts.map((alert) => (ids.includes(alert.id) ? {...alert, status: "resolved" as const} : alert));
+            payload = {...current, alerts, watchdog: {...current.watchdog, openAlerts: alerts.filter((alert) => alert.status === "open").length}};
+        },
+        async channels() {
+            const current = await load();
+            return {rss: current.rss, qqGroups: current.qqGroups, qqConnection: current.qqConnection};
+        },
+        async probeQq() {
+            const current = await load();
+            // 降级示例里的“重连”成功一次，值守状态回到正常，用来走通恢复流程。
+            if (current.watchdog.state === "degraded") {
+                payload = {
+                    ...current,
+                    qqGroups: current.qqGroups.map((group) => ({...group, lastError: null})),
+                    watchdog: {
+                        ...current.watchdog,
+                        state: "watching",
+                        summary: "值守中",
+                        activeSources: current.watchdog.activeSources + 1,
+                        channels: current.watchdog.channels.map((channel) => (channel.status === "degraded" ? {...channel, status: "healthy", detail: "2 个监听群"} : channel)),
+                    },
+                };
+            }
+            return {ok: true, latencyMs: 18, message: "示例通道可用"};
+        },
+        probeRss: async () => ({ok: true, latencyMs: 240, message: "示例订阅源可用"}),
+        async sync() {},
+    };
+}
+
+/** 探一次整理插件决定用哪种来源。探测失败但不是“接口不存在”时照抛，界面显示加载失败。 */
+export async function createDataSource(options: {
+    readonly request: ApiRequest;
+    readonly loadSample: () => Promise<SamplePayload>;
+    readonly memory: MemoryPort;
+    readonly now: () => number;
+    readonly eventStream?: EventStreamFactory;
+}): Promise<CosmosDataSource> {
+    const feed = await optional(options.request<FeedView>("GET", "/api/cosmos.digest/feed?limit=30"));
+    return feed === null
+        ? createSampleSource(options.loadSample, options.memory, options.now)
+        : createLiveSource(options.request, feed, options.eventStream);
+}

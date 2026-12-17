@@ -72,9 +72,9 @@ describe("Cosmos server host assembly", () => {
 
             const statusRes = await fetch(`${baseUrl}/api/cosmos.workbench-shell/status`);
             expect(statusRes.status).toBe(200);
-            const shellState = (await statusRes.json()) as {items: Array<{id: string}>; watchdog: {state: string}};
+            const shellState = (await statusRes.json()) as {feed: {cards: Array<{kind: string}>}; watchdog: {state: string}};
             expect(shellState.watchdog.state).toBe("watching");
-            expect(shellState.items.length).toBeGreaterThan(0);
+            expect(new Set(shellState.feed.cards.map((card) => card.kind))).toEqual(new Set(["deep_article", "interactive_brief", "qq_topic", "vocab_app"]));
 
             // 验证 SSE 通道发首包后，后端请求停机能通过 registerEventStream 优雅排空不卡死
             const sseRes = await fetch(`${baseUrl}/api/cosmos.workbench-shell/events`);

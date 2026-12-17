@@ -1,0 +1,452 @@
+/**
+ * 工作台的状态与动作：界面组件只读这里的值、调这里的动作。
+ *
+ * 所有失败都在这里收口成界面状态或通知，组件里点击处理不会留下未处理的 rejection。
+ */
+
+import {computed, ref, shallowRef} from "vue";
+import type {ComputedRef, Ref, ShallowRef} from "vue";
+
+import type {NotificationQueue} from "@notnotype/nb-ui/notifications";
+import type {RuntimeClock} from "@notnotype/nb-runtime/lifecycle";
+
+import type {CosmosAppearance} from "cosmos/shared/palette";
+
+import {feedCardKey, feedCardTitle} from "../../shared/dto";
+import type {FeedCard, VocabReviewChoice, VocabTodayView, WatchdogAlertView, WatchdogStatusView} from "../../shared/dto";
+import type {CosmosServices} from "../api/services";
+import {appendExcerpt} from "../data/memory";
+import type {MemoryPort} from "../data/memory";
+import type {ChannelsSnapshot, CosmosDataSource, ProbeOutcome} from "../data/source";
+import {cosmosRef} from "../text";
+import {createResearchSession} from "./research";
+import type {ResearchSession} from "./research";
+
+/** “少看”的撤销时间：到点才告诉后端，撤销过就什么都不发。后端没有撤回反馈的接口。 */
+export const MUTE_UNDO_MS = 6_000;
+
+export type Channel = "all" | FeedCard["kind"];
+export const CHANNELS: ReadonlyArray<Channel> = ["all", "deep_article", "interactive_brief", "qq_topic", "vocab_app"];
+
+export type LoadPhase = "loading" | "ready" | "failed";
+export type RecoveryPhase = "hidden" | "down" | "reconnecting" | "recovered" | "failed";
+export type SidePanelKind = "research" | "channels";
+
+/** 打开精读时卡片在视口里的位置；精读弹层从这里展开、关闭时收回这里。 */
+export interface SourceRect {
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+}
+
+export interface ReadingRequest {
+    readonly card: FeedCard;
+    readonly origin: SourceRect | null;
+}
+
+export interface Ticket {
+    readonly alert: WatchdogAlertView;
+    readonly resolved: boolean;
+}
+
+export type ProbeState = {readonly phase: "probing"} | {readonly phase: "done"; readonly outcome: ProbeOutcome};
+
+export interface WorkbenchDeps {
+    readonly loadSource: () => Promise<CosmosDataSource>;
+    readonly services: CosmosServices;
+    readonly memory: MemoryPort;
+    readonly clock: RuntimeClock;
+    readonly notifications: NotificationQueue;
+    readonly applyAppearance: (appearance: CosmosAppearance) => void;
+    readonly copyText: (text: string) => Promise<void>;
+    readonly connection: {state(): "online" | "offline"; onChange(listener: (state: "online" | "offline") => void): () => void};
+}
+
+export interface Workbench {
+    readonly services: CosmosServices;
+    readonly memory: MemoryPort;
+    readonly notifications: NotificationQueue;
+    readonly research: ResearchSession;
+    readonly source: ShallowRef<CosmosDataSource | null>;
+    readonly phase: Ref<LoadPhase>;
+    readonly failure: Ref<string>;
+    readonly channel: Ref<Channel>;
+    /** 当前频道里还没被“少看”收起的卡片。 */
+    readonly cards: ComputedRef<ReadonlyArray<FeedCard>>;
+    /** 全部没收起的卡片（首页右栏的脉络速览不随频道变）。 */
+    readonly allCards: ComputedRef<ReadonlyArray<FeedCard>>;
+    readonly counts: ComputedRef<Readonly<Record<Channel, number>>>;
+    readonly appearance: Ref<CosmosAppearance>;
+    readonly offline: Ref<boolean>;
+    readonly watchdog: ShallowRef<WatchdogStatusView | null>;
+    readonly tickets: ShallowRef<ReadonlyArray<Ticket>>;
+    readonly recovery: Ref<RecoveryPhase>;
+    readonly recoveryReason: Ref<string>;
+    readonly vocab: ShallowRef<VocabTodayView | null>;
+    readonly vocabIndex: Ref<number>;
+    readonly vocabFlipped: Ref<boolean>;
+    /** 最近一次写回成功的词；卡片据此亮一下“已写入”。 */
+    readonly vocabSaved: Ref<string>;
+    readonly vocabBusy: Ref<boolean>;
+    readonly reading: ShallowRef<ReadingRequest | null>;
+    readonly panel: Ref<SidePanelKind | null>;
+    readonly onboardingOpen: Ref<boolean>;
+    readonly syncing: Ref<boolean>;
+    readonly channels: ShallowRef<ChannelsSnapshot | null>;
+    readonly probes: ShallowRef<Readonly<Record<string, ProbeState>>>;
+    start(): Promise<void>;
+    reload(): Promise<void>;
+    setChannel(channel: Channel): void;
+    open(card: FeedCard, origin: SourceRect | null): void;
+    close(): void;
+    mute(card: FeedCard): void;
+    boost(card: FeedCard): Promise<void>;
+    refreshWatchdog(): Promise<void>;
+    resolve(ids: ReadonlyArray<string>): Promise<void>;
+    reconnect(): Promise<void>;
+    dismissRecovery(): void;
+    reviewVocab(choice: VocabReviewChoice): Promise<void>;
+    nextWord(): void;
+    excerpt(quote: string, title: string, source: string): Promise<void>;
+    pushToQq(card: FeedCard): Promise<void>;
+    toggleAppearance(): void;
+    openPanel(panel: SidePanelKind): Promise<void>;
+    closePanel(): void;
+    probeChannels(): Promise<void>;
+    sync(): Promise<void>;
+    dispose(): void;
+}
+
+function reason(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
+
+export function createWorkbench(deps: WorkbenchDeps): Workbench {
+    const source = shallowRef<CosmosDataSource | null>(null);
+    const phase = ref<LoadPhase>("loading");
+    const failure = ref("");
+    const channel = ref<Channel>("all");
+    const feed = shallowRef<ReadonlyArray<FeedCard>>([]);
+    const muted = shallowRef<ReadonlySet<string>>(new Set());
+    const appearance = ref<CosmosAppearance>("light");
+    const offline = ref(deps.connection.state() === "offline");
+    const watchdog = shallowRef<WatchdogStatusView | null>(null);
+    const tickets = shallowRef<ReadonlyArray<Ticket>>([]);
+    const recovery = ref<RecoveryPhase>("hidden");
+    const recoveryReason = ref("");
+    const vocab = shallowRef<VocabTodayView | null>(null);
+    const vocabIndex = ref(0);
+    const vocabFlipped = ref(false);
+    const vocabSaved = ref("");
+    const vocabBusy = ref(false);
+    const reading = shallowRef<ReadingRequest | null>(null);
+    const panel = ref<SidePanelKind | null>(null);
+    const onboardingOpen = ref(false);
+    const syncing = ref(false);
+    const channels = shallowRef<ChannelsSnapshot | null>(null);
+    const probes = shallowRef<Readonly<Record<string, ProbeState>>>({});
+
+    const allCards = computed(() => feed.value.filter((card) => !muted.value.has(feedCardKey(card))));
+    const cards = computed(() => (channel.value === "all" ? allCards.value : allCards.value.filter((card) => card.kind === channel.value)));
+    const counts = computed(() => {
+        const result: Record<Channel, number> = {all: allCards.value.length, deep_article: 0, interactive_brief: 0, qq_topic: 0, vocab_app: 0};
+        for (const card of allCards.value) result[card.kind] += 1;
+        return result;
+    });
+
+    const pendingMutes = new Map<string, () => void>();
+    let unwatch = (): void => {};
+    let latestLoad = 0;
+    let disposed = false;
+
+    const unsubscribeConnection = deps.connection.onChange((state) => {
+        offline.value = state === "offline";
+    });
+
+    function fail(key: Parameters<typeof cosmosRef>[0], error: unknown): void {
+        deps.notifications.notify({tone: "danger", message: cosmosRef(key, {reason: reason(error)})});
+    }
+
+    async function refreshWatchdog(): Promise<void> {
+        const current = source.value;
+        if (current === null) return;
+        try {
+            const snapshot = await current.watchdog();
+            watchdog.value = snapshot.status;
+            const open = new Set(snapshot.alerts.map((alert) => alert.id));
+            // 刚结掉的单子留在列表里淡显，下次打开面板前不让它凭空消失。
+            tickets.value = [
+                ...snapshot.alerts.map((alert) => ({alert, resolved: false})),
+                ...tickets.value.filter((ticket) => ticket.resolved && !open.has(ticket.alert.id)),
+            ];
+            const down = snapshot.status?.channels.some((entry) => entry.id === "qq" && entry.status === "degraded") === true;
+            if (down && recovery.value === "hidden") recovery.value = "down";
+            if (!down && recovery.value === "down") recovery.value = "hidden";
+        } catch {
+            // 值守状态读不到不挡首页；胶囊停在上一次的样子
+        }
+    }
+
+    async function loadVocab(current: CosmosDataSource, loadId: number): Promise<void> {
+        try {
+            const today = await current.vocab();
+            if (loadId !== latestLoad) return;
+            vocab.value = today;
+            if (vocabIndex.value >= today.cards.length) vocabIndex.value = 0;
+        } catch {
+            if (loadId === latestLoad) vocab.value = null;
+        }
+    }
+
+    async function load(): Promise<void> {
+        const loadId = ++latestLoad;
+        phase.value = "loading";
+        try {
+            let current = source.value;
+            if (current === null) {
+                current = await deps.loadSource();
+                if (disposed || loadId !== latestLoad) return;
+                source.value = current;
+                unwatch = current.watch(() => void refreshWatchdog());
+            }
+            const view = await current.feed();
+            if (loadId !== latestLoad) return;
+            await Promise.all([loadVocab(current, loadId), refreshWatchdog()]);
+            if (loadId !== latestLoad) return;
+            feed.value = view.cards;
+            phase.value = "ready";
+        } catch (error) {
+            if (loadId !== latestLoad) return;
+            failure.value = reason(error);
+            phase.value = "failed";
+        }
+    }
+
+    function unmute(key: string): void {
+        const next = new Set(muted.value);
+        next.delete(key);
+        muted.value = next;
+    }
+
+    return {
+        services: deps.services,
+        memory: deps.memory,
+        notifications: deps.notifications,
+        research: createResearchSession(deps.services),
+        source,
+        phase,
+        failure,
+        channel,
+        cards,
+        allCards,
+        counts,
+        appearance,
+        offline,
+        watchdog,
+        tickets,
+        recovery,
+        recoveryReason,
+        vocab,
+        vocabIndex,
+        vocabFlipped,
+        vocabSaved,
+        vocabBusy,
+        reading,
+        panel,
+        onboardingOpen,
+        syncing,
+        channels,
+        probes,
+        start: load,
+        reload: load,
+        setChannel(next) {
+            channel.value = next;
+        },
+        open(card, origin) {
+            reading.value = {card, origin};
+        },
+        close() {
+            reading.value = null;
+        },
+        mute(card) {
+            const current = source.value;
+            if (current === null || !current.canRate(card)) return;
+            const key = feedCardKey(card);
+            muted.value = new Set([...muted.value, key]);
+            const cancel = deps.clock.schedule(() => {
+                pendingMutes.delete(key);
+                current.rate(card, "less").catch((error: unknown) => {
+                    unmute(key);
+                    fail("toast.feedbackFailed", error);
+                });
+            }, MUTE_UNDO_MS);
+            pendingMutes.set(key, cancel);
+            const toast = deps.notifications.notify({
+                tone: "neutral",
+                message: cosmosRef("toast.muted"),
+                duration: MUTE_UNDO_MS,
+                action: {
+                    label: cosmosRef("toast.undo"),
+                    run: () => {
+                        // 到点已经发给后端的撤不回来，提示也该不在了。
+                        if (!pendingMutes.has(key)) return;
+                        pendingMutes.get(key)?.();
+                        pendingMutes.delete(key);
+                        unmute(key);
+                        deps.notifications.remove(toast);
+                    },
+                },
+            });
+        },
+        async boost(card) {
+            const current = source.value;
+            if (current === null || !current.canRate(card)) return;
+            try {
+                await current.rate(card, "more");
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.boosted")});
+            } catch (error) {
+                fail("toast.feedbackFailed", error);
+            }
+        },
+        refreshWatchdog,
+        async resolve(ids) {
+            const current = source.value;
+            if (current === null || ids.length === 0) return;
+            try {
+                await current.resolveAlerts(ids);
+            } catch (error) {
+                fail("toast.resolveFailed", error);
+                return;
+            }
+            tickets.value = tickets.value.map((ticket) => (ids.includes(ticket.alert.id) ? {...ticket, resolved: true} : ticket));
+            await refreshWatchdog();
+        },
+        async reconnect() {
+            const current = source.value;
+            if (current === null || recovery.value === "reconnecting") return;
+            recovery.value = "reconnecting";
+            try {
+                const outcome = await current.probeQq();
+                if (!outcome.ok) {
+                    recoveryReason.value = outcome.message;
+                    recovery.value = "failed";
+                    return;
+                }
+                recovery.value = "recovered";
+                await refreshWatchdog();
+            } catch (error) {
+                recoveryReason.value = reason(error);
+                recovery.value = "failed";
+            }
+        },
+        dismissRecovery() {
+            recovery.value = "hidden";
+        },
+        async reviewVocab(choice) {
+            const current = source.value;
+            const today = vocab.value;
+            const card = today?.cards[vocabIndex.value];
+            if (current === null || today === null || card === undefined || vocabBusy.value) return;
+            vocabBusy.value = true;
+            try {
+                const result = await current.reviewVocab(card, choice);
+                const masteredNow = result.mastered && card.level < 5 ? 1 : 0;
+                vocab.value = {
+                    ...today,
+                    masteredCount: today.masteredCount + masteredNow,
+                    cards: today.cards.map((entry) => (entry.term === card.term ? {...entry, level: result.level, isNew: false} : entry)),
+                };
+                vocabSaved.value = card.term;
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            } finally {
+                vocabBusy.value = false;
+            }
+        },
+        nextWord() {
+            const total = vocab.value?.cards.length ?? 0;
+            if (total === 0) return;
+            vocabIndex.value = (vocabIndex.value + 1) % total;
+            vocabFlipped.value = false;
+            vocabSaved.value = "";
+        },
+        async excerpt(quote, title, sourceName) {
+            try {
+                await appendExcerpt(deps.memory, {quote, title, source: sourceName}, deps.clock.now());
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.excerpted")});
+            } catch (error) {
+                fail("toast.excerptFailed", error);
+            }
+        },
+        async pushToQq(card) {
+            const summary = card.kind === "vocab_app" ? "" : card.summary ?? "";
+            try {
+                await deps.copyText([feedCardTitle(card), summary].filter((line) => line !== "").join("\n"));
+                deps.notifications.notify({tone: "info", message: cosmosRef("toast.pushCopied")});
+            } catch {
+                deps.notifications.notify({tone: "danger", message: cosmosRef("toast.copyFailed")});
+            }
+        },
+        toggleAppearance() {
+            appearance.value = appearance.value === "light" ? "dark" : "light";
+            deps.applyAppearance(appearance.value);
+        },
+        async openPanel(next) {
+            panel.value = next;
+            if (next !== "channels" || source.value === null) return;
+            try {
+                channels.value = await source.value.channels();
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            }
+        },
+        closePanel() {
+            panel.value = null;
+        },
+        async probeChannels() {
+            const current = source.value;
+            const snapshot = channels.value;
+            if (current === null || snapshot === null) return;
+            const targets: Array<{key: string; run: () => Promise<ProbeOutcome>}> = [
+                ...(snapshot.qqConnection === null ? [] : [{key: "qq", run: () => current.probeQq()}]),
+                ...(snapshot.rss ?? []).map((entry) => ({key: entry.id, run: () => current.probeRss(entry.id)})),
+            ];
+            probes.value = Object.fromEntries(targets.map((target) => [target.key, {phase: "probing"} as const]));
+            await Promise.all(targets.map(async (target) => {
+                let outcome: ProbeOutcome;
+                try {
+                    outcome = await target.run();
+                } catch (error) {
+                    outcome = {ok: false, latencyMs: 0, message: reason(error)};
+                }
+                probes.value = {...probes.value, [target.key]: {phase: "done", outcome}};
+            }));
+            await refreshWatchdog();
+        },
+        async sync() {
+            const current = source.value;
+            if (current === null || syncing.value) return;
+            syncing.value = true;
+            try {
+                await current.sync();
+                const view = await current.feed();
+                feed.value = view.cards;
+                await refreshWatchdog();
+                if (channels.value !== null) channels.value = await current.channels();
+                deps.notifications.notify({tone: "success", message: cosmosRef("toast.synced")});
+            } catch (error) {
+                fail("toast.syncFailed", error);
+            } finally {
+                syncing.value = false;
+            }
+        },
+        dispose() {
+            disposed = true;
+            unwatch();
+            unsubscribeConnection();
+            for (const cancel of pendingMutes.values()) cancel();
+            pendingMutes.clear();
+        },
+    };
+}

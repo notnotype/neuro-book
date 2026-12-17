@@ -12,15 +12,16 @@ import type {CosmosSafeHtmlService} from "cosmos/plugins/safe-html/shared/contra
 
 import {descriptor} from "../plugin";
 import {cosmosWorkbenchContract} from "../shared/contracts";
-import {buildShellPayload, buildWatchdogStatus} from "./seed";
+import {buildSamplePayload, buildWatchdogStatus} from "./seed";
+import type {SampleMode} from "../shared/dto";
 
 function createWorkbenchHttpRoutes(safeHtml: CosmosSafeHtmlService): Hono<{Bindings: HttpRouteEnv}> {
     const app = new Hono<{Bindings: HttpRouteEnv}>().onError(rethrowRouteError);
 
     app.get("/status", (c) => {
         const rawMode = c.req.query("mode");
-        const mode = rawMode === "empty" ? "empty" : "sample";
-        return c.json(buildShellPayload(mode, safeHtml));
+        const mode: SampleMode = rawMode === "empty" || rawMode === "degraded" ? rawMode : "sample";
+        return c.json(buildSamplePayload(mode, safeHtml, new Date().toISOString()));
     });
 
     // SSE 实时心跳通道：严格登记 env.registerEventStream(close)，确保停机排空不挂起
@@ -76,7 +77,7 @@ export const workbenchShellBackendPlugin: PluginDefinition = {
             return {
                 remote: [provideRemote(cosmosWorkbenchContract, () => ({
                     methods: {
-                        getState: async ({mode}, ctx) => ctx.ok(buildShellPayload(mode ?? "sample", safeHtml)),
+                        getSample: async ({mode}, ctx) => ctx.ok(buildSamplePayload(mode ?? "sample", safeHtml, new Date().toISOString())),
                     },
                 }))],
                 contributions: {

@@ -1,7 +1,7 @@
 /**
  * 安全 HTML 简报浏览器沙箱纯 TS 封装（移植自旧仓 ADR-0037）：
  * - 在 `<head>` 首位强制注入不可覆写 CSP；
- * - 注入与宿主昼/夜纸墨主题对齐的只读 CSS 变量；
+ * - 注入与宿主昼夜配色对齐的只读 CSS 变量；
  * - 注入带单次挂载 `mountToken` 的 `ResizeObserver` 高度上报脚本；
  * - 严格校验 `postMessage`（`origin === "null"` + `source` + `type` + `token`），高度钳制 `[240, 4000]`px。
  *
@@ -12,6 +12,8 @@
 
 import {parse, serialize, serializeOuter} from "parse5";
 import type {DefaultTreeAdapterTypes} from "parse5";
+
+import {COSMOS_PALETTE} from "../palette";
 
 export const SAFE_HTML_SANDBOX_CSP =
     "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
@@ -38,21 +40,22 @@ export function generateSafeHtmlMountToken(): string {
 }
 
 function buildThemeStyleCss(appearance: SafeHtmlAppearance): string {
-    const isDark = appearance === "dark";
-    // 对齐 @notnotype/nb-ui/themes/nbook 昼/夜纸墨主题
-    const bg = isDark ? "#201d1a" : "#ece8df";
-    const fg = isDark ? "#efe9df" : "#1f1c17";
-    const muted = isDark ? "#a8a195" : "#666157";
-    const surface = isDark ? "#2d2925" : "#fffcf5";
-    const border = isDark ? "#3e3933" : "#ddd7cc";
-    const accent = isDark ? "#0a84ff" : "#076ce1";
-    const colorScheme = isDark ? "dark" : "light";
+    // 沙箱是另一个文档、读不到宿主的 CSS 变量，颜色从同一份配色里抄进来。
+    const palette = COSMOS_PALETTE[appearance];
+    const bg = palette["--bg-subtle"];
+    const fg = palette["--text-main"];
+    const muted = palette["--text-muted"];
+    const surface = palette["--bg-panel"];
+    const border = palette["--border-color"];
+    const accent = palette["--accent-main"];
+    const colorScheme = appearance;
 
     return [
         ":root {",
         `  color-scheme: ${colorScheme};`,
         `  --bg: ${bg};`,
         `  --fg: ${fg};`,
+        `  --text: ${fg};`,
         `  --muted: ${muted};`,
         `  --surface: ${surface};`,
         `  --border: ${border};`,

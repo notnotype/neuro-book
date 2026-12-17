@@ -1,16 +1,14 @@
 ---
-标签: ["state:local", "env:global"]
+标签: [state:local, state:inject, env:global]
 ---
 
 # SafeHtmlBriefFrame
 
-隔离渲染经服务端 `parse5` AST 校验的安全 HTML 简报。组件将简报外框（标记、导语与溯源证据）留在 Vue 宿主侧，把不可信交互内容严格隔离在无 `allow-same-origin` 的不透明源 `<iframe>` 中，并通过随机 `mountToken` 校验高度自适应消息。
+隔离渲染经服务端 `parse5` AST 校验的安全 HTML 简报：不可信的交互内容放在没有 `allow-same-origin` 的不透明源 `<iframe>` 里，高度消息用随机 `mountToken` 校验。标题、摘要与溯源证据由调用方（`BriefReader`）在沙箱外画。
 
 ## 布局
 
-- 顶部宿主外框固定高度，展示「简报」徽章、标题与摘要；
-- 中部 `<iframe>` 宽度 100%，高度随校验后的 `postMessage` 在 `240px–4000px` 之间自适应；
-- 底部可选溯源证据列表，390×844 窄屏下自动纵向堆叠，无横向溢出。
+`<iframe>` 宽度 100%，高度随校验后的 `postMessage` 在 `240px–4000px` 之间自适应；390×844 窄屏下无横向溢出。
 
 ## 交互
 
@@ -23,14 +21,10 @@
 
 ```ts
 export interface Props {
-    /** 简报标题（同时作为 iframe title 无障碍名称）。 */
+    /** 简报标题（iframe 的无障碍名称）。 */
     headline: string;
-    /** 宿主侧展示的一句话摘要。 */
-    summary: string;
     /** 经 cosmos.safe-html 校验通过的自包含 HTML 片段。 */
     html: string;
-    /** 宿主侧渲染的溯源证据列表。 */
-    evidence: ReadonlyArray<{readonly itemId: string; readonly sourceName: string; readonly quote: string}>;
     /** 昼/夜外观主题，默认 "light"。 */
     appearance?: "light" | "dark";
 }
@@ -49,4 +43,5 @@ export interface Props {
 
 ## 隐藏通道理由
 
+- `state:inject`：读翻译端口。
 - `env:global`：需要监听 `window.message` 接收不透明源 iframe 上报的 `cosmos:custom-height` 高度消息，并在 `onUnmounted` 中解除监听。

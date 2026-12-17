@@ -68,13 +68,13 @@ function mountBootError(container: Element, reason: string, navigation: WindowNa
                 "main",
                 {
                     "data-cosmos-boot-error": "",
-                    style: "display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;background:var(--bg-main,#ece8df);color:var(--text-main,#1f1c17);",
+                    style: "display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;background:var(--bg-main,#fbf9f5);color:var(--text-main,#1c1b18);",
                 },
                 [
                     h(
                         "div",
                         {
-                            style: "max-width:460px;border-radius:16px;border:1px solid var(--border-color,#ddd7cc);background:var(--bg-panel,#fffcf5);padding:24px;",
+                            style: "max-width:460px;border-radius:16px;border:1px solid var(--border-color,#ddd7cc);background:var(--bg-panel,#ffffff);padding:24px;",
                         },
                         [
                             h("h1", {style: "font-size:18px;font-weight:600;margin:0;"}, "Cosmos 启动失败"),

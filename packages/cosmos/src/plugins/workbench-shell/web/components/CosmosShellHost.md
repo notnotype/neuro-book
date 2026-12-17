@@ -1,33 +1,24 @@
 ---
-标签: ["state:local"]
+标签: [state:inject]
 ---
 
 # CosmosShellHost
 
-工作台根壳的响应式宿主包装，订阅 `cosmos.workbench-shell` 浏览器插件维护的响应式状态（Watchdog 值守快照、信息流条目、已注册首页布局、昼/夜外观与 RPC 连接态），将其通过明面 props 传给 `CosmosWorkbenchShell`。
-
-## 布局
-
-- 直接透明承载 `CosmosWorkbenchShell`，自身不增加额外视觉层级；在桌面与 `390×844` 下的响应式行为完全由内层工作台壳层决定。
-
-## 交互
-
-- 响应 `toggleAppearance` 与 `changeMode` 事件并委托给宿主控制器；`changeMode` 失败由控制器记进诊断，不会变成未处理的 rejection。
+工作台的根组件：按浏览器地址里的语言建翻译端口、按界面语言提供分栏组件的读屏文字，启动数据加载，渲染 `CosmosWorkbenchShell`。
 
 ## 数据
 
 ```ts
-export interface Props {
-    controller: CosmosShellController;
+interface Props {
+    /** 状态与动作（`state/workbench.ts`）。 */
+    workbench: Workbench;
+    /** `cosmos.feed-layouts` 里注册的首页布局，已按 order 排好；渲染第一个。 */
+    layouts: Readonly<Ref<ReadonlyArray<FeedLayoutRegistration>>>;
+    /** 界面语言。 */
+    locale: "zh-CN" | "en-US";
 }
 ```
 
-- **emits / slots / expose / attrs**：无 emits，无 slots，无 expose，不透传额外 attrs。
+## 隐藏通道理由
 
-## 状态
-
-- 跟随宿主控制器响应式更新。
-
-## 不支持
-
-- 不直接访问浏览器本地存储，不绕过控制器发网络请求。
+`state:inject`：向子树提供翻译端口（nb-ui 与本应用的目录）和 nb-layout 的读屏文字翻译。

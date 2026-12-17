@@ -2,17 +2,19 @@
  * `cosmos.workbench-shell` 公开合同：
  * - 浏览器根界面服务键 `cosmosWorkbenchRootKey`；
  * - 可插拔首页信息流贡献点 `cosmos.feed-layouts`（`FeedLayoutRegistration`）；
- * - 远程合同 `cosmos.workbench-shell/shell`（获取 Watchdog 值守状态与工作台信息流条目）。
+ * - 远程合同 `cosmos.workbench-shell/shell`（后端没装采集与整理插件时给界面用的示例数据）。
  */
 
 import type {Component} from "vue";
 import {Type} from "typebox";
-import type {Static} from "typebox";
 
 import type {ContributionPointDefinition} from "@notnotype/nb-runtime/plugins";
 import {defineRemoteService} from "@notnotype/nb-runtime/remote";
 import {defineServiceKey} from "@notnotype/nb-runtime/services";
 import type {ServiceKey} from "@notnotype/nb-runtime/services";
+
+import {SamplePayloadSchema} from "./dto";
+import type {FeedCard, VocabReviewChoice, VocabTodayView} from "./dto";
 
 export const FEED_LAYOUTS_POINT = "cosmos.feed-layouts";
 
@@ -26,77 +28,33 @@ export const feedLayoutsPoint: ContributionPointDefinition = {
     }),
 };
 
-export const FeedCardKindSchema = Type.Union([
-    Type.Literal("headline_note"),
-    Type.Literal("deep_article"),
-    Type.Literal("interactive_brief"),
-]);
+/**
+ * 首页布局组件收到的入参。布局只负责排版：数据从这里来，动作一律经 `FeedLayoutEmits` 交回壳层。
+ */
+export interface FeedLayoutProps {
+    /** 当前频道里要排的卡片，已按得分排好、去掉了被“少看”收起的。 */
+    readonly cards: ReadonlyArray<FeedCard>;
+    /** 全部频道的卡片，给“今日脉络”这类不随频道变的区块。 */
+    readonly allCards: ReadonlyArray<FeedCard>;
+    readonly channel: "all" | FeedCard["kind"];
+    readonly vocab: VocabTodayView | null;
+    readonly vocabIndex: number;
+    readonly vocabFlipped: boolean;
+    readonly vocabSaved: string;
+    readonly vocabBusy: boolean;
+    /** 能不能对这张卡片记“多看、少看”。 */
+    readonly canRate: (card: FeedCard) => boolean;
+}
 
-export const SignalLevelSchema = Type.Union([
-    Type.Literal("normal"),
-    Type.Literal("watch"),
-    Type.Literal("alert"),
-]);
-
-export const FeedEvidenceSchema = Type.Object({
-    itemId: Type.String(),
-    sourceName: Type.String(),
-    quote: Type.String(),
-}, {additionalProperties: false});
-
-export const FeedSafeHtmlSchema = Type.Object({
-    headline: Type.String(),
-    summary: Type.String(),
-    html: Type.String(),
-    htmlSha256: Type.String(),
-    evidence: Type.Array(FeedEvidenceSchema),
-}, {additionalProperties: false});
-
-export const FeedCardItemSchema = Type.Object({
-    id: Type.String(),
-    cardKind: FeedCardKindSchema,
-    signalLevel: SignalLevelSchema,
-    sourceKind: Type.Union([Type.Literal("rss"), Type.Literal("qq_group"), Type.Literal("manual")]),
-    sourceLabel: Type.String(),
-    publishedLabel: Type.String(),
-    title: Type.String(),
-    excerpt: Type.String(),
-    tags: Type.Array(Type.String()),
-    /** R6 锁定两层阅读：第一层导读 */
-    guide: Type.String(),
-    /** R6 锁定两层阅读：第二层纯原文（多段文本） */
-    originalParagraphs: Type.Array(Type.String()),
-    /** 可选：经 parse5 fail-closed 校验的安全 HTML 简报 */
-    safeHtml: Type.Optional(FeedSafeHtmlSchema),
-}, {additionalProperties: false});
-
-export type FeedCardItem = Static<typeof FeedCardItemSchema>;
-
-export const WatchdogChannelSchema = Type.Object({
-    id: Type.String(),
-    name: Type.String(),
-    status: Type.Union([Type.Literal("healthy"), Type.Literal("standby"), Type.Literal("degraded")]),
-    detail: Type.String(),
-}, {additionalProperties: false});
-
-export const WatchdogStatusSchema = Type.Object({
-    state: Type.Union([Type.Literal("watching"), Type.Literal("idle"), Type.Literal("degraded")]),
-    summary: Type.String(),
-    activeSources: Type.Integer(),
-    lastBeatIso: Type.String(),
-    nextCheckSeconds: Type.Integer(),
-    channels: Type.Array(WatchdogChannelSchema),
-}, {additionalProperties: false});
-
-export type WatchdogStatus = Static<typeof WatchdogStatusSchema>;
-
-export const WorkbenchShellPayloadSchema = Type.Object({
-    watchdog: WatchdogStatusSchema,
-    items: Type.Array(FeedCardItemSchema),
-    mode: Type.Union([Type.Literal("sample"), Type.Literal("empty")]),
-}, {additionalProperties: false});
-
-export type WorkbenchShellPayload = Static<typeof WorkbenchShellPayloadSchema>;
+export type FeedLayoutEmits = {
+    /** `origin` 是触发卡片在视口里的位置，精读弹层从这里展开。 */
+    open: [card: FeedCard, origin: {left: number; top: number; width: number; height: number} | null];
+    mute: [card: FeedCard];
+    boost: [card: FeedCard];
+    vocabFlip: [flipped: boolean];
+    vocabNext: [];
+    vocabReview: [choice: VocabReviewChoice];
+};
 
 /** 首页信息流布局注册合同：未来插件可通过 `cosmos.feed-layouts` 注册多套首页布局。 */
 export interface FeedLayoutRegistration {
@@ -116,16 +74,16 @@ export const cosmosWorkbenchRootKey: ServiceKey<WorkbenchRoot> = defineServiceKe
 
 export const cosmosWorkbenchContract = defineRemoteService({
     id: "cosmos.workbench-shell/shell",
-    version: 1,
+    version: 2,
     provider: "server",
     callers: ["browser"],
     methods: {
-        getState: {
+        getSample: {
             effect: "read",
             input: Type.Object({
-                mode: Type.Optional(Type.Union([Type.Literal("sample"), Type.Literal("empty")])),
+                mode: Type.Optional(Type.Union([Type.Literal("sample"), Type.Literal("empty"), Type.Literal("degraded")])),
             }),
-            output: WorkbenchShellPayloadSchema,
+            output: SamplePayloadSchema,
             errors: {},
         },
     },

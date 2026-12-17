@@ -1,40 +1,28 @@
 <script setup lang="ts">
+import {onMounted, provide} from "vue";
 import type {Ref} from "vue";
 
-import type {
-    FeedCardItem,
-    FeedLayoutRegistration,
-    WatchdogStatus,
-} from "cosmos/plugins/workbench-shell/shared/contracts";
-import type {SafeHtmlAppearance} from "cosmos/shared/safe-html/sandbox";
+import {layoutCatalogTranslate, LAYOUT_TEXT_KEY} from "@notnotype/nb-layout/text";
 
+import type {FeedLayoutRegistration} from "cosmos/plugins/workbench-shell/shared/contracts";
+
+import type {Workbench} from "../state/workbench";
+import {provideCosmosText} from "../text";
+import type {CosmosLocale} from "../text";
 import CosmosWorkbenchShell from "./CosmosWorkbenchShell.vue";
 
-export interface CosmosShellController {
-    readonly layouts: Ref<ReadonlyArray<FeedLayoutRegistration>>;
-    readonly watchdog: Ref<WatchdogStatus>;
-    readonly items: Ref<ReadonlyArray<FeedCardItem>>;
-    readonly mode: Ref<"sample" | "empty">;
-    readonly appearance: Ref<SafeHtmlAppearance>;
-    readonly connectionState: Ref<"online" | "offline">;
-    toggleAppearance(): void;
-    changeMode(mode: "sample" | "empty"): Promise<void>;
-}
-
 const props = defineProps<{
-    controller: CosmosShellController;
+    workbench: Workbench;
+    layouts: Readonly<Ref<ReadonlyArray<FeedLayoutRegistration>>>;
+    locale: CosmosLocale;
 }>();
+
+provideCosmosText(props.locale);
+provide(LAYOUT_TEXT_KEY, layoutCatalogTranslate(props.locale));
+
+onMounted(() => void props.workbench.start());
 </script>
 
 <template>
-    <CosmosWorkbenchShell
-        :layouts="props.controller.layouts.value"
-        :watchdog="props.controller.watchdog.value"
-        :items="props.controller.items.value"
-        :mode="props.controller.mode.value"
-        :appearance="props.controller.appearance.value"
-        :connection-state="props.controller.connectionState.value"
-        @toggle-appearance="props.controller.toggleAppearance()"
-        @change-mode="(next) => void props.controller.changeMode(next)"
-    />
+    <CosmosWorkbenchShell :workbench="props.workbench" :layouts="props.layouts.value" />
 </template>

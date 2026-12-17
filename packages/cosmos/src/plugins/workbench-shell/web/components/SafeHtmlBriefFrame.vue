@@ -10,17 +10,12 @@ import {
 } from "cosmos/shared/safe-html/sandbox";
 import type {SafeHtmlAppearance} from "cosmos/shared/safe-html/sandbox";
 
-export interface SafeHtmlEvidenceItem {
-    readonly itemId: string;
-    readonly sourceName: string;
-    readonly quote: string;
-}
+import {useCosmosText} from "../text";
 
 const props = withDefaults(defineProps<{
+    /** 简报标题，作 iframe 的无障碍名称。 */
     headline: string;
-    summary: string;
     html: string;
-    evidence: ReadonlyArray<SafeHtmlEvidenceItem>;
     appearance?: SafeHtmlAppearance;
 }>(), {
     appearance: "light",
@@ -31,6 +26,8 @@ const emit = defineEmits<{
     /** 沙箱内按了 Escape；焦点在 iframe 里时宿主页面收不到按键，由这里转发。 */
     escape: [];
 }>();
+
+const text = useCosmosText();
 
 const iframeRef = ref<HTMLIFrameElement | null>(null);
 const frameHeight = ref<number>(SAFE_HTML_HEIGHT_DEFAULT);
@@ -86,69 +83,26 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <section
-        class="cosmos-safe-frame rounded-xl border p-4"
-        style="background: var(--bg-subtle); border-color: var(--border-color);"
-        data-cosmos-safe-html-frame
+    <!-- 严格锁定 sandbox="allow-scripts"（绝不加 allow-same-origin），确保 opaque origin="null" -->
+    <p
+        v-if="navigatedAway"
+        role="status"
+        class="rounded-[var(--radius-panel)] px-4 py-6 text-center text-sm"
+        style="background: var(--bg-subtle); color: var(--text-secondary);"
+        data-cosmos-sandbox-navigated
     >
-        <header class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-3" style="border-color: var(--border-color);">
-            <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                    <span
-                        class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium"
-                        style="background: var(--status-info-bg); color: var(--status-info); border: 1px solid var(--status-info-border);"
-                    >
-                        简报
-                    </span>
-                </div>
-                <h4 class="mt-1.5 text-sm font-semibold" style="color: var(--text-main);">
-                    {{ headline }}
-                </h4>
-                <p class="mt-0.5 text-xs leading-relaxed" style="color: var(--text-secondary);">
-                    {{ summary }}
-                </p>
-            </div>
-        </header>
-
-        <!-- 严格锁定 sandbox="allow-scripts"（绝不加 allow-same-origin），确保 opaque origin="null" -->
-        <p
-            v-if="navigatedAway"
-            role="status"
-            class="rounded-lg border px-4 py-6 text-center text-sm"
-            style="border-color: var(--border-color); background: var(--bg-panel); color: var(--text-secondary);"
-            data-cosmos-sandbox-navigated
-        >
-            这份简报已离开原页面，已停止显示。
-        </p>
-        <iframe
-            v-else
-            ref="iframeRef"
-            :title="headline"
-            sandbox="allow-scripts"
-            referrerpolicy="no-referrer"
-            :srcdoc="srcDoc"
-            :style="{height: `${frameHeight}px`, borderColor: 'var(--border-color)', background: 'var(--bg-panel)', transitionDuration: 'var(--motion-fast)'}"
-            class="block w-full rounded-lg border transition-[height]"
-            data-cosmos-sandbox-iframe
-            @load="onFrameLoad"
-        />
-
-        <footer v-if="evidence.length > 0" class="mt-3 space-y-2 border-t pt-3" style="border-color: var(--border-color);">
-            <div class="text-xs font-medium" style="color: var(--text-muted);">
-                溯源证据（{{ evidence.length }} 条）
-            </div>
-            <ul class="space-y-1.5">
-                <li
-                    v-for="item in evidence"
-                    :key="item.itemId"
-                    class="rounded-lg border px-3 py-2 text-xs"
-                    style="background: var(--bg-panel); border-color: var(--border-color);"
-                >
-                    <span class="font-semibold" style="color: var(--text-main);">{{ item.sourceName }}</span>
-                    <span class="mx-1.5" style="color: var(--text-muted);">·</span>
-                    <span style="color: var(--text-secondary);">{{ item.quote }}</span>
-                </li>
-            </ul>
-        </footer>
-    </section>
+        {{ text.t("sheet.navigated") }}
+    </p>
+    <iframe
+        v-else
+        ref="iframeRef"
+        :title="props.headline"
+        sandbox="allow-scripts"
+        referrerpolicy="no-referrer"
+        :srcdoc="srcDoc"
+        :style="{height: `${frameHeight}px`}"
+        class="block w-full rounded-[var(--radius-panel)] shadow-[0_0_0_1px_var(--cosmos-line)] transition-[height] duration-[var(--motion-fast)]"
+        data-cosmos-sandbox-iframe
+        @load="onFrameLoad"
+    />
 </template>

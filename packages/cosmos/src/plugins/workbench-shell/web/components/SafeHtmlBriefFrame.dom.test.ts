@@ -15,15 +15,9 @@ afterEach(() => {
 });
 
 describe("SafeHtmlBriefFrame", () => {
-    it("锁定 sandbox='allow-scripts'（无 allow-same-origin）、no-referrer 与宿主 Provenance 外框", () => {
+    it("锁定 sandbox='allow-scripts'（无 allow-same-origin）与 no-referrer，并注入 CSP", () => {
         const wrapper = mount(SafeHtmlBriefFrame, {
-            props: {
-                headline: "测试安全简报",
-                summary: "这是一段摘要",
-                html: "<p>Hello Safe Sandbox</p>",
-                evidence: [{itemId: "e-1", sourceName: "RSS A", quote: "引文一"}],
-                appearance: "light",
-            },
+            props: {headline: "测试安全简报", html: "<p>Hello Safe Sandbox</p>", appearance: "light"},
         });
         mountedWrappers.push(wrapper);
 
@@ -31,25 +25,16 @@ describe("SafeHtmlBriefFrame", () => {
         expect(iframe.attributes("sandbox")).toBe("allow-scripts");
         expect(iframe.attributes("sandbox")).not.toContain("allow-same-origin");
         expect(iframe.attributes("referrerpolicy")).toBe("no-referrer");
+        expect(iframe.attributes("title")).toBe("测试安全简报");
 
         const srcDoc = iframe.attributes("srcdoc") ?? "";
         expect(srcDoc).toContain(SAFE_HTML_SANDBOX_CSP);
         expect(srcDoc).toContain("Hello Safe Sandbox");
-
-        // 宿主侧外框在 iframe 外展示标题、摘要与溯源证据
-        expect(wrapper.text()).toContain("测试安全简报");
-        expect(wrapper.text()).toContain("引文一");
     });
 
     it("仅采信 origin==='null' + 匹配 source + 匹配随机 mountToken 的高度消息并钳制到 [240, 4000]px", async () => {
         const wrapper = mount(SafeHtmlBriefFrame, {
-            props: {
-                headline: "高度测试简报",
-                summary: "高度校验",
-                html: "<p>Content</p>",
-                evidence: [],
-                appearance: "dark",
-            },
+            props: {headline: "高度测试简报", html: "<p>Content</p>", appearance: "dark"},
         });
         mountedWrappers.push(wrapper);
 
@@ -113,7 +98,7 @@ describe("SafeHtmlBriefFrame", () => {
 
     it("沙箱内按 Escape 经带 token 的消息转成 escape 事件；错误 token 与错误来源不转发", async () => {
         const wrapper = mount(SafeHtmlBriefFrame, {
-            props: {headline: "Esc 简报", summary: "s", html: "<p>x</p>", evidence: []},
+            props: {headline: "Esc 简报", html: "<p>x</p>"},
         });
         mountedWrappers.push(wrapper);
 
@@ -142,7 +127,7 @@ describe("SafeHtmlBriefFrame", () => {
 
     it("srcdoc 首次加载之后再出现 load 视为被沙箱脚本导航走：撤掉 iframe；换外观重写 srcdoc 不算", async () => {
         const wrapper = mount(SafeHtmlBriefFrame, {
-            props: {headline: "导航简报", summary: "s", html: "<p>x</p>", evidence: [], appearance: "light"},
+            props: {headline: "导航简报", html: "<p>x</p>", appearance: "light"},
         });
         mountedWrappers.push(wrapper);
 

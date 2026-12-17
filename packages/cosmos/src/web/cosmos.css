@@ -1,0 +1,213 @@
+/*
+ * 工作台各组件共用的面与动效。颜色一律取配色变量（shared/palette.ts）。
+ * 期刊卡片没有装饰性的左边框、上边框彩条，也不用横线切分区块：分层靠面的明度、留白和阴影。
+ */
+
+@layer components {
+    .cosmos-serif {
+        font-family: var(--font-display);
+        font-weight: 700;
+        letter-spacing: 0;
+    }
+
+    /* 期刊卡片：纸面浮在画布上，悬停微微抬起 */
+    .cosmos-card {
+        position: relative;
+        border-radius: var(--cosmos-radius-card);
+        background: var(--bg-panel);
+        box-shadow: 0 0 0 1px var(--cosmos-line), var(--shadow-panel);
+        transition: transform var(--motion-move) var(--ease-layout), box-shadow var(--motion-move) var(--ease-layout);
+    }
+
+    .cosmos-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0 0 1px var(--border-color), var(--cosmos-lift);
+    }
+
+    .cosmos-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-2);
+        border-radius: var(--radius-pill);
+        background: var(--bg-subtle);
+        padding: 3px 10px;
+        font-size: var(--text-2xs);
+        color: var(--text-secondary);
+        white-space: nowrap;
+    }
+
+    .cosmos-pill-pine {
+        background: var(--accent-bg);
+        color: var(--accent-text);
+    }
+
+    .cosmos-pill-clay {
+        background: var(--cosmos-clay-bg);
+        color: var(--cosmos-clay);
+    }
+
+    /* 浮在内容上的磨砂面：底部胶囊条、下拉面板 */
+    .cosmos-glass {
+        background: var(--cosmos-glass-strong);
+        box-shadow: 0 0 0 1px var(--border-color), var(--cosmos-lift);
+        backdrop-filter: blur(14px) saturate(1.2);
+    }
+
+    .cosmos-skeleton {
+        border-radius: var(--radius-control);
+        background: linear-gradient(100deg, var(--cosmos-skeleton) 30%, var(--cosmos-skeleton-shine) 50%, var(--cosmos-skeleton) 70%);
+        background-size: 240% 100%;
+        animation: cosmos-shimmer calc(var(--motion-layout) * 3) linear infinite;
+    }
+
+    /* 错峰入场：`--cosmos-stagger` 是第几个 */
+    .cosmos-enter {
+        animation: cosmos-rise var(--motion-layout) var(--ease-layout) backwards;
+        animation-delay: calc(var(--cosmos-stagger, 0) * 60ms);
+    }
+
+    .cosmos-live-dot {
+        position: relative;
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: var(--radius-pill);
+        background: currentColor;
+    }
+
+    .cosmos-live-dot[data-pulse="true"]::after {
+        content: "";
+        position: absolute;
+        inset: -4px;
+        border-radius: var(--radius-pill);
+        border: 1px solid currentColor;
+        animation: cosmos-ring calc(var(--motion-layout) * 4) var(--ease-loop) infinite;
+    }
+
+    /* 渠道同步中：画布顶上一道走动的微光（画布没有圆角） */
+    .cosmos-sync {
+        height: 2px;
+        background: linear-gradient(90deg, transparent, var(--accent-main), transparent);
+        background-size: 40% 100%;
+        background-repeat: no-repeat;
+        animation: cosmos-sweep calc(var(--motion-layout) * 3) var(--ease-loop) infinite;
+    }
+
+    /* 折叠区：用网格行高做平滑展开，内层要有 overflow: hidden */
+    .cosmos-collapse {
+        display: grid;
+        grid-template-rows: 1fr;
+        transition: grid-template-rows var(--motion-layout) var(--ease-layout);
+    }
+
+    .cosmos-collapse[data-open="false"] {
+        grid-template-rows: 0fr;
+    }
+
+    .cosmos-collapse > * {
+        min-height: 0;
+        overflow: hidden;
+    }
+
+    /* “少看”收起：卡片先淡出缩小，再从网格里拿掉 */
+    .cosmos-feed-move {
+        transition: transform var(--motion-layout) var(--ease-layout);
+    }
+
+    .cosmos-feed-enter-active,
+    .cosmos-feed-leave-active {
+        transition: opacity var(--motion-move) var(--ease-layout), transform var(--motion-move) var(--ease-layout);
+    }
+
+    .cosmos-feed-enter-from,
+    .cosmos-feed-leave-to {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.95);
+    }
+
+    .cosmos-fade-enter-active,
+    .cosmos-fade-leave-active {
+        transition: opacity var(--motion-base) var(--ease-layout), transform var(--motion-base) var(--ease-layout);
+    }
+
+    .cosmos-fade-enter-from,
+    .cosmos-fade-leave-to {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+@keyframes cosmos-shimmer {
+    from { background-position: 120% 0; }
+    to { background-position: -120% 0; }
+}
+
+@keyframes cosmos-rise {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+}
+
+@keyframes cosmos-ring {
+    0% { opacity: 0.7; transform: scale(0.6); }
+    70%, 100% { opacity: 0; transform: scale(1.5); }
+}
+
+@keyframes cosmos-sweep {
+    from { background-position: -60% 0; }
+    to { background-position: 160% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cosmos-skeleton,
+    .cosmos-sync,
+    .cosmos-enter,
+    .cosmos-live-dot[data-pulse="true"]::after {
+        animation: none;
+    }
+
+    .cosmos-card,
+    .cosmos-collapse,
+    .cosmos-feed-move,
+    .cosmos-feed-enter-active,
+    .cosmos-feed-leave-active,
+    .cosmos-fade-enter-active,
+    .cosmos-fade-leave-active {
+        transition: none;
+    }
+
+    .cosmos-card:hover {
+        transform: none;
+    }
+}
+
+/*
+ * 以下两段不进层：要压过的是组件自己的无层样式。
+ */
+
+/* 精读正文的字号跟着弹层里选的档位走（MarkdownDisplay 在根上给了默认值） */
+.cosmos-sheet .cosmos-prose[data-markdown-display] {
+    --markdown-font-size: var(--cosmos-reading-size);
+    --markdown-line-height: var(--cosmos-reading-leading);
+    --markdown-block-gap: 14px;
+}
+
+.cosmos-sheet .cosmos-reading-text {
+    font-size: var(--cosmos-reading-size);
+    line-height: var(--cosmos-reading-leading);
+}
+
+/*
+ * 精读弹层从来源卡片展开、关闭时收回去：改写 ModalDialog 面板读的入场变量（nb-ui 的 DialogSurface）。
+ * 它自带的“从触发点展开”按点与固定缩放计算，拿不到卡片的矩形。减弱动效时不改写，沿用它的原地淡入淡出。
+ */
+@media (prefers-reduced-motion: no-preference) {
+    .cosmos-sheet.cosmos-sheet-from-card {
+        --nb-dialog-from-x: var(--cosmos-flip-x) !important;
+        --nb-dialog-from-y: var(--cosmos-flip-y) !important;
+        --nb-dialog-from-scale: var(--cosmos-flip-scale) !important;
+        --nb-dialog-enter-duration: var(--motion-layout) !important;
+        --nb-dialog-leave-duration: var(--motion-dialog-leave) !important;
+    }
+}

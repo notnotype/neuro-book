@@ -77,6 +77,8 @@ export const CATALOG_DIRECTORIES: ReadonlyArray<CatalogDirectory> = [
     // 官方站前端的目录（命名空间 nb-site），见 packages/nb-site-web/src/text.ts。`errors.*` 按拥有者分组，不是一张闭合的码表：
     // 合同包里的码都有文案由 packages/nb-site-web/tests/catalog.test.ts 查，这里不照抄码表。
     {path: "packages/nb-site-web/src/locales", source: "zh-CN"},
+    // Cosmos 工作台界面（命名空间 cosmos.workbench-shell），见 packages/cosmos/src/plugins/workbench-shell/web/text.ts。
+    {path: "packages/cosmos/src/plugins/workbench-shell/web/locales", source: "zh-CN"},
     // 管理面板的目录（命名空间 nb-site-admin）跟着管理面板的块按需加载，见 packages/nb-site-web/src/pages/admin/text.ts。
     {path: "packages/nb-site-web/src/pages/admin/locales", source: "zh-CN"},
     // 官方小说站前端的目录（命名空间 nb-site-novels），见 packages/nb-site-novels-web/src/text.ts。

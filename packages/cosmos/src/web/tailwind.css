@@ -12,6 +12,7 @@
 @import "@notnotype/nb-agent-ui/tailwind.css";
 @import "@notnotype/nb-markdown/tailwind.css";
 @import "@notnotype/nb-markdown/markdown.css";
+@import "./cosmos.css";
 
 @source "../";
 @source not "../**/*.test.ts";
