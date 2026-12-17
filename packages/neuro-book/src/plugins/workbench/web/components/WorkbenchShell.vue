@@ -1545,6 +1545,11 @@ const panelCount = computed(() => treeLeaves(doc.value.tree.root).filter((leaf) 
     transition: margin-inline-end var(--motion-move) var(--ease-layout);
 }
 
+/* 画布自己写了 `width: 100%`：停靠的搭子靠外侧边距让位，宽度要改回 `auto`，边距才会收窄画布而不是把它推出去。 */
+.workbench-shell > .workbench-shell__surface {
+    width: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .workbench-shell__surface {
         transition: none;

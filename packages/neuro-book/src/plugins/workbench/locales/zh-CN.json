@@ -695,7 +695,7 @@
     "scenes": {
         "writing": {
             "title": "写作",
-            "description": "专注正文写作与作品目录，按需唤出浮动 AI 助手与设定参考"
+            "description": "专注正文写作与章节目录，按需唤出浮动 AI 助手与设定参考"
         },
         "canon": {
             "title": "设定",

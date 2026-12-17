@@ -695,7 +695,7 @@
     "scenes": {
         "writing": {
             "title": "Writing",
-            "description": "Focused prose editor and manuscript files, with floating AI and canon reference on demand"
+            "description": "Focused prose editor and chapter outline, with floating AI and canon reference on demand"
         },
         "canon": {
             "title": "Canon",

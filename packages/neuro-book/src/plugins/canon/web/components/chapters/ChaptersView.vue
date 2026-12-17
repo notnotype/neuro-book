@@ -343,9 +343,9 @@ const wordsOf = (row: Extract<OutlineRow, {kind: "chapter"}>): {readonly state: 
     transform: translateY(var(--space-2));
 }
 
-/* 行：圆角底色，当前章强调色浅底；树没有焦点时当前章改灰底（同设定树），键盘焦点画内嵌线。 */
+/* 行：圆角底色，当前章强调色浅底；树没有焦点时当前章改灰底（同设定树），键盘焦点画内嵌线。
+   不写 position：行由树绝对定位（`nb-virtual-tree__row`），盖掉它会让行距翻倍；`::before` 照样相对行定位。 */
 .chapters-row {
-    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-2);
