@@ -66,6 +66,8 @@ export interface IngestedQqMessage {
     readonly authorHandle: string | null;
     readonly text: string;
     readonly mentionsSelf: boolean;
+    /** 发送者是机器人自己（回推的告警被群消息拉取回来时）；Watchdog 必须忽略，否则自己触发自己。 */
+    readonly fromSelf: boolean;
     readonly publishedAt: number | null;
 }
 

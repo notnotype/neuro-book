@@ -285,6 +285,7 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
             const senderId = String(message.sender?.user_id ?? message.user_id ?? "");
             const authorName = message.sender?.card?.trim() || message.sender?.nickname?.trim() || null;
             const authorHandle = senderId === "" ? null : maskTail("qq", senderId);
+            const fromSelf = self !== null && senderId === self;
             const externalKey = deriveExternalKey({externalId: `qq:${row.id}:${String(message.message_id)}`});
             const publishedAt = message.time === undefined ? null : message.time * 1000;
             const itemId = newId("item");
@@ -300,7 +301,7 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
                 contentText: text,
                 authorName,
                 authorHandle,
-                signalFlagsJson: JSON.stringify(flat.mentionsSelf ? ["mention_self"] : []),
+                signalFlagsJson: JSON.stringify([...(flat.mentionsSelf ? ["mention_self"] : []), ...(fromSelf ? ["from_self"] : [])]),
                 publishedAt,
                 capturedAt: now,
                 updatedAt: now,
@@ -310,7 +311,7 @@ export function createQqService(deps: QqServiceDeps): CosmosQqService & {initial
                 continue;
             }
             insertRaw.run(newId("raw"), row.id, externalKey, `${row.id}:${externalKey}`, text.slice(0, 300), now);
-            created.push({itemId: result.id, sourceId: row.id, alias: row.name, authorName, authorHandle, text, mentionsSelf: flat.mentionsSelf, publishedAt});
+            created.push({itemId: result.id, sourceId: row.id, alias: row.name, authorName, authorHandle, text, mentionsSelf: flat.mentionsSelf, fromSelf, publishedAt});
         }
         if (created.length > 0) {
             for (const listener of [...listeners]) {
