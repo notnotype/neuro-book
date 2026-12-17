@@ -1,0 +1,53 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00069-ai-reading-companion",
+    "taskId": "t02-mobile-reading-companion",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "design",
+    "title": "移动端沉浸陪读阅读器 · 第 1 轮高保真活原型（390px 书籍美学）",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "e8f2c18f91e2bb14ca08e30de7d28e13f76b6ee92be6d3546ac4d4b36194bedb",
+    "files": [
+        "index.html",
+        "r1/mobile-reading-companion.html",
+        "r1/shots/m-chrome-open.webp",
+        "r1/shots/m-dark-sheet.webp",
+        "r1/shots/m-light-immersive.webp",
+        "r1/shots/m-settings-and-ch2.webp",
+        "r1/shots/m-sheet-cast-and-canon.webp",
+        "r1/shots/m-sheet-companion.webp"
+    ],
+    "questions": [
+        {
+            "id": "t02-mobile-signoff",
+            "type": "single",
+            "label": "这套移动端沉浸陪读形态与美学手感定稿吗？",
+            "options": [
+                {
+                    "value": "approve-mobile-v1",
+                    "label": "定稿通过，排入 w00069 编码落地（推荐）"
+                },
+                {
+                    "value": "tweak-mobile",
+                    "label": "大方向可以，再微调一轮局部细节"
+                },
+                {
+                    "value": "hold-mobile",
+                    "label": "暂缓移动端，先集中做 PC 端"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-17T08:33:16.587Z"
+}

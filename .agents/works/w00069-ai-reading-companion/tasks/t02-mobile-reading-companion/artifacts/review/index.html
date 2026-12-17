@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>移动端沉浸陪读阅读器 · 第 1 轮高保真活原型（390px 书籍美学）</title>
+<link rel="stylesheet" href="/_nbdev/libs/nb-ui-tokens.css" />
+<script src="/_nbdev/libs/tailwind.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    background: var(--bg-main, #ece8df);
+    color: var(--text-main, #2b2620);
+    font-family: var(--font-ui, -apple-system, "PingFang SC", "Noto Sans CJK SC", sans-serif);
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: var(--font-display, "Songti SC", "Noto Serif CJK SC", Georgia, serif); }
+  .panel {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 14px;
+  }
+  .shot-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1px solid var(--divider, rgba(43,38,32,0.1));
+    border-radius: 12px;
+    overflow: hidden;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .shot-card:hover { transform: translateY(-2px); box-shadow: 0 10px 26px rgba(0,0,0,0.08); }
+  .choice-card {
+    background: var(--bg-panel, #fffcf5);
+    border: 1.5px solid var(--divider, rgba(43,38,32,0.12));
+    border-radius: 12px;
+    padding: 14px 16px;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  .choice-card:hover { border-color: color-mix(in srgb, var(--accent-main, #076ce1) 50%, transparent); }
+  .choice-card[data-selected="true"] {
+    border-color: var(--accent-main, #076ce1);
+    background: color-mix(in srgb, var(--accent-main, #076ce1) 6%, var(--bg-panel, #fffcf5));
+  }
+  .btn-quiet {
+    border: 1px solid var(--divider, rgba(43,38,32,0.14));
+    background: var(--bg-panel, #fffcf5);
+    color: var(--text-main, #2b2620);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .modal-img-bg {
+    position: fixed; inset: 0; z-index: 60;
+    background: rgba(18,16,14,0.82);
+    backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 24px;
+  }
+  .modal-img-bg.open { display: flex; }
+</style>
+</head>
+<body data-nbdev-ui="custom">
+<main class="max-w-[1360px] mx-auto px-5 py-7 space-y-8">
+  <header class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+    <div>
+      <h1 class="serif text-2xl font-semibold tracking-tight">移动端沉浸陪读阅读器 · 390px 活原型</h1>
+      <p class="text-sm mt-1 opacity-70">延续 PC V4 书籍美学：默认零遮挡单手静读 · 中央轻点呼出玻璃顶底条 · 玉质微星光灵 · 三段式去框底部抽屉</p>
+    </div>
+    <div class="flex flex-wrap gap-2 text-xs opacity-75">
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">左边框违规 0</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">中文斜体 0</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">小于 44px 触控 0</span>
+      <span class="px-2.5 py-1 rounded-md border border-[var(--divider,rgba(0,0,0,0.12))]">水平溢出 0</span>
+    </div>
+  </header>
+
+  <section class="panel overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-xs opacity-75 border-b border-[var(--divider,rgba(0,0,0,0.08))]">
+      <span>可直接在真机框内点屏呼出顶底条、拖拽/点击右下光灵、展开半屏/全屏毛玻璃抽屉、点 4170 kHz 设定轻卡与解锁第二章</span>
+      <button class="btn-quiet" onclick="openFs('r1/mobile-reading-companion.html', '移动端沉浸陪读阅读器')" data-nbdev-skip>全屏试玩</button>
+    </div>
+    <div data-nbdev-embed="r1/mobile-reading-companion.html" data-height="780"></div>
+  </section>
+
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold">390×844 真机 6 态实景（点图放大）</h2>
+    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-light-immersive.webp','纯静读 + 右下玉质光灵微气泡')">
+        <img src="r1/shots/m-light-immersive.webp" alt="纯静读" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">纯静读 + 光灵</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-chrome-open.webp','中央轻点呼出玻璃顶底条')">
+        <img src="r1/shots/m-chrome-open.webp" alt="呼出顶底条" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">玻璃顶底轻条</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-sheet-companion.webp','半屏毛玻璃陪读抽屉')">
+        <img src="r1/shots/m-sheet-companion.webp" alt="陪读抽屉" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">半屏陪读抽屉</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-sheet-cast-and-canon.webp','点击 4170 kHz 防剧透设定轻卡')">
+        <img src="r1/shots/m-sheet-cast-and-canon.webp" alt="设定轻卡" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">防剧透设定轻卡</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-dark-sheet.webp','纸墨夜 · 深夜单手陪读')">
+        <img src="r1/shots/m-dark-sheet.webp" alt="纸墨夜陪读" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">纸墨夜陪读</figcaption>
+      </figure>
+      <figure class="shot-card cursor-pointer" onclick="zoomShot('r1/shots/m-settings-and-ch2.webp','Aa 移动排版 + 第二章解锁')">
+        <img src="r1/shots/m-settings-and-ch2.webp" alt="排版与第二章" class="w-full aspect-[390/844] object-cover" />
+        <figcaption class="px-2.5 py-2 text-xs opacity-80">Aa 排版 + 第二章</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="panel p-5 space-y-4">
+    <div id="q-mobile" data-nbdev-question="t02-mobile-signoff" data-nbdev-type="single" data-nbdev-required data-nbdev-ui="custom">
+      <div class="mb-3">
+        <h2 class="text-base font-semibold">这套移动端沉浸陪读形态与美学手感定稿吗？</h2>
+        <p class="text-xs opacity-70 mt-0.5"><strong>推荐：直接定稿，并入 w00069 编码排期</strong>（待 t05 合入后与 PC 阅读景一并交终端模式 Claude 落地）。</p>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <button type="button" class="choice-card"
+          data-nbdev-option="approve-mobile-v1"
+          data-nbdev-label="定稿通过，排入 w00069 编码落地（推荐）"
+          data-nbdev-recommend
+          onclick="pick('t02-mobile-signoff','approve-mobile-v1')">
+          <div class="font-medium text-sm">定稿通过，排入编码落地（推荐）</div>
+          <div class="text-xs opacity-65 mt-1">锁定单手静读 + 玉质光灵 + 三段式毛玻璃底部抽屉与防剧透设定轻卡。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="tweak-mobile"
+          data-nbdev-label="大方向可以，再微调一轮局部细节"
+          onclick="pick('t02-mobile-signoff','tweak-mobile')">
+          <div class="font-medium text-sm">再微调一轮局部细节</div>
+          <div class="text-xs opacity-65 mt-1">在下方写明手势、抽屉高度或光灵气泡的调整意见。</div>
+        </button>
+        <button type="button" class="choice-card"
+          data-nbdev-option="hold-mobile"
+          data-nbdev-label="暂缓移动端，先集中做 PC 端"
+          onclick="pick('t02-mobile-signoff','hold-mobile')">
+          <div class="font-medium text-sm">暂缓移动端，先做 PC 端</div>
+          <div class="text-xs opacity-65 mt-1">归档本原型待后续再启。</div>
+        </button>
+      </div>
+      <input type="text" class="mt-3 w-full px-3 py-2 text-sm rounded-lg border border-[var(--divider,rgba(0,0,0,0.14))] bg-transparent"
+        placeholder="补充对移动端手势或抽屉的细调要求（可选）…"
+        oninput="setNote('t02-mobile-signoff', this.value)" />
+    </div>
+  </section>
+</main>
+
+<div id="zoom-modal" class="modal-img-bg" onclick="this.classList.remove('open')">
+  <figure class="max-w-[92vw] max-h-[92vh] flex flex-col items-center gap-2">
+    <img id="zoom-img" src="" alt="" class="max-w-full max-h-[85vh] rounded-2xl shadow-2xl" />
+    <figcaption id="zoom-cap" class="text-xs text-white/85"></figcaption>
+  </figure>
+</div>
+
+<script>
+function openFs(path, title) {
+  if (window.nbdev && window.nbdev.stage && window.nbdev.stage.openFullscreen) {
+    window.nbdev.stage.openFullscreen(path, title);
+  } else {
+    window.open(path, '_blank');
+  }
+}
+function zoomShot(src, cap) {
+  document.getElementById('zoom-img').src = src;
+  document.getElementById('zoom-cap').textContent = cap;
+  document.getElementById('zoom-modal').classList.add('open');
+}
+function renderVal(val) {
+  document.querySelectorAll('#q-mobile .choice-card').forEach(btn => {
+    btn.dataset.selected = String(btn.getAttribute('data-nbdev-option') === val);
+  });
+}
+function pick(qid, val) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.set(qid, val);
+  renderVal(val);
+}
+function setNote(qid, text) {
+  if (window.nbdev && window.nbdev.draft) window.nbdev.draft.comment(qid, text);
+}
+function syncTheme(theme) {
+  if (!theme) return;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('iframe').forEach(f => {
+    try { f.contentWindow.postMessage({ type: 'nbdev:theme', theme }, '*'); } catch {}
+  });
+}
+window.addEventListener('DOMContentLoaded', () => {
+  if (window.nbdev) {
+    if (window.nbdev.context && window.nbdev.context.theme) syncTheme(window.nbdev.context.theme);
+    if (window.nbdev.onContextChange) window.nbdev.onContextChange(ctx => syncTheme(ctx && ctx.theme));
+    if (window.nbdev.draft && window.nbdev.draft.onChange) {
+      window.nbdev.draft.onChange(state => {
+        if (state && state.answers) renderVal(state.answers['t02-mobile-signoff']);
+      });
+    }
+  }
+});
+</script>
+</body>
+</html>
