@@ -78,6 +78,29 @@ export interface CosmosMemoryService {
     write(relativePath: string, content: string, options?: {readonly expectedHash?: string; readonly createParents?: boolean}): Promise<MemoryOpResult<{readonly path: string; readonly hash: string}>>;
 }
 
+/** 兜底模型口的设置键与密钥引用；密钥永远只在 `cosmos.secrets` 里。 */
+export const AGENT_MODEL_SETTING_KEY = "agent.model";
+export const AGENT_MODEL_SECRET_REF = "sec_model_default";
+
+export interface AgentModelConnection {
+    readonly baseUrl: string;
+    readonly modelId: string;
+    /** 明文密钥只在写入时出现一次，之后只能看到 `hasKey`。 */
+    readonly apiKey?: string;
+    /** 本机无需认证的端点。 */
+    readonly keyless?: boolean;
+    readonly contextWindow?: number;
+    readonly maxTokens?: number;
+}
+
+export interface AgentModelConnectionView {
+    readonly configured: boolean;
+    readonly baseUrl: string | null;
+    readonly modelId: string | null;
+    readonly keyless: boolean;
+    readonly hasKey: boolean;
+}
+
 export interface CosmosAgentService {
     readonly host: AgentHost;
     readonly sessions: SessionTable;
@@ -85,6 +108,11 @@ export interface CosmosAgentService {
     readonly complete: (options: Parameters<Complete>[1]) => ReturnType<Complete>;
     listSessions(): Promise<readonly {readonly id: string; readonly profile: string; readonly createdAt: number}[]>;
     listProfiles(): readonly string[];
+    /** `cosmos.models` 之外的兜底模型口：地址写设置，密钥写 `cosmos.secrets`。 */
+    readonly modelConnection: {
+        view(): Promise<AgentModelConnectionView>;
+        save(connection: AgentModelConnection): Promise<void>;
+    };
 }
 
 export const cosmosAgentKey: ServiceKey<CosmosAgentService> = defineServiceKey<CosmosAgentService>("cosmos.agent/agent");

@@ -6,6 +6,7 @@ import type {HostPluginContext} from "@notnotype/nb-host/server";
 import type {DiagnosticsStore} from "@notnotype/nb-runtime/diagnostics";
 import type {PluginDefinition, PluginDescriptor} from "@notnotype/nb-runtime/plugins";
 
+import {researchBotBackendPlugin} from "cosmos/plugins/research-bot/backend/plugin";
 import {watchdogBackendPlugin} from "cosmos/plugins/watchdog/backend/plugin";
 import {qqBackendPlugin} from "cosmos/plugins/channels-qq/backend/plugin";
 import {rssBackendPlugin} from "cosmos/plugins/collectors-rss/backend/plugin";
@@ -50,6 +51,7 @@ export const serverPluginDefinitions: Readonly<Record<string, PluginDefinition>>
     "cosmos.collectors.rss": rssBackendPlugin,
     "cosmos.channels.qq": qqBackendPlugin,
     "cosmos.watchdog": watchdogBackendPlugin,
+    "cosmos.research-bot": researchBotBackendPlugin,
     "cosmos.workbench-shell": workbenchShellBackendPlugin,
 };
 

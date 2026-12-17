@@ -1,6 +1,7 @@
 import {afterEach, describe, expect, test} from "bun:test";
 
 import type {QqGroupView, QqPushRuleView} from "cosmos/plugins/channels-qq/shared/contracts";
+import {startFakeLlm} from "cosmos/server/testing/fake-llm-server";
 import {startFakeLlbot} from "cosmos/server/testing/fake-llbot-server";
 import type {FakeLlbot} from "cosmos/server/testing/fake-llbot-server";
 import {startFakeSmtp} from "cosmos/server/testing/fake-smtp-server";
@@ -38,13 +39,13 @@ interface Bed {
 
 let sequence = 0;
 
-async function boot(options: {readonly smtpMode?: "plain" | "starttls" | "tls"} = {}): Promise<Bed> {
+async function boot(options: {readonly smtpMode?: "plain" | "starttls" | "tls"; readonly settings?: Record<string, unknown>} = {}): Promise<Bed> {
     const llbot = startFakeLlbot({groups: [GROUP_ID]});
     cleanups.push(() => llbot.stop());
     const smtp = await startFakeSmtp({mode: options.smtpMode ?? "starttls", accept: {username: "alerts@example.test", password: SMTP_PASSWORD}});
     cleanups.push(() => smtp.stop());
     const clock = new ManualClock(START);
-    const app = await startTestApp({clock, settings: {"qq.llbotBaseUrl": llbot.url}});
+    const app = await startTestApp({clock, settings: {"qq.llbotBaseUrl": llbot.url, ...options.settings}});
     cleanups.push(() => app.stop());
 
     const group = (await app.api<{group: QqGroupView}>(QQ, "POST", "/groups", {alias: "半导体一线情报群", groupId: String(GROUP_ID)})).body.group;
@@ -277,5 +278,34 @@ describe("cosmos.watchdog", () => {
         bed.smtp.stop();
         expect((await bed.app.api<EmailProbeView>(PLUGIN, "POST", "/email/probe")).body).toMatchObject({ok: false, code: "unreachable"});
         expect((await bed.app.api(PLUGIN, "PUT", "/email", {host: "h", port: 25, security: "none", from: "a@b.c", to: ["d@e.f"], username: "only-user"})).status).toBe(400);
+    });
+
+    test("语义分诊：经 cosmos.agent 问模型 YES/NO，命中才告警；模型不可用时规则不命中而不是误报", async () => {
+        const llm = startFakeLlm();
+        cleanups.push(() => llm.stop());
+        const bed = await boot({settings: {"agent.model": {baseUrl: llm.baseUrl, modelId: "triage-model", keyless: true}}});
+        const {app} = bed;
+        const rule = await app.api<{rule: WatchdogRuleView}>(PLUGIN, "POST", "/rules", {name: "供应链风险", kind: "semantic", pattern: "涉及交付延期或产能下降的消息", severity: "watch"});
+        expect(rule.status).toBe(201);
+
+        llm.enqueue({text: "NO"}, {text: "YES，因为提到交期延后"});
+        await bed.say("今天中午一起吃什么，推荐一下附近的店");
+        await bed.say(`据说 ${GROUP_ID} 提到 HBM 交期又延后两周了`);
+        const [hit] = await waitUntil(async () => {
+            const list = await bed.alerts();
+            return list.length === 1 ? list : null;
+        }, {description: "semantic alert"});
+        expect(hit).toMatchObject({ruleId: rule.body.rule.id, reason: "语义命中「涉及交付延期或产能下降的消息」"});
+        expect(hit!.excerpt).not.toContain(String(GROUP_ID));
+        expect(llm.requests).toHaveLength(2);
+        // 群号在发给模型的上下文里也是脱敏的：入库时已脱敏，模型只会看到别名。
+        expect(llm.transcript()).not.toContain(String(GROUP_ID));
+        expect(llm.transcript()).toContain("涉及交付延期或产能下降的消息");
+
+        // 模型出错（5xx）时 classify 得到 null：不告警。
+        llm.enqueue({status: 500}, {status: 500}, {status: 500}, {status: 500});
+        await bed.say("HBM 交期继续延后，产能下降严重");
+        await app.api(PLUGIN, "GET", "/status");
+        expect(await bed.alerts()).toHaveLength(1);
     });
 });

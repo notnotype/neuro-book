@@ -34,6 +34,9 @@ import type {ContributionHandle, PluginDefinition} from "@notnotype/nb-runtime/p
 import {provideRemote} from "@notnotype/nb-runtime/remote";
 
 import {cosmosModelsKey} from "cosmos/plugins/models/shared/contracts";
+import {cosmosNetworkKey} from "cosmos/plugins/network/shared/contracts";
+import {cosmosSecretsKey} from "cosmos/plugins/secrets/shared/contracts";
+import {cosmosSettingsKey} from "cosmos/plugins/settings/shared/contracts";
 import {clockKey, stateRootKey} from "cosmos/shared/host";
 
 import {descriptor} from "../plugin";
@@ -49,6 +52,8 @@ import {
 } from "../shared/contracts";
 import type {ContributedToolProvider, CosmosAgentService} from "../shared/contracts";
 import {createCosmosMemoryService} from "./memory";
+import {chainModelPorts, createSecretModelPort} from "./secret-model-port";
+import type {SecretModelPort} from "./secret-model-port";
 
 const DEFAULT_RESEARCH_PROFILE: AnyProfile = defineProfile({
     id: "cosmos.research",
@@ -58,13 +63,11 @@ const DEFAULT_RESEARCH_PROFILE: AnyProfile = defineProfile({
     system: "你是 Cosmos 个人情报研究助手，基于可验证证据与 memory/ 长期记忆回答问题。",
 });
 
-const EMPTY_MODEL_PORT: ModelPort = {
-    resolve: () => ({ok: false, code: "no-model"}),
-};
-
 export interface CreateCosmosAgentRuntimeOptions {
     readonly stateRoot: string;
     readonly modelPort: ModelPort;
+    /** 兜底模型口的读写；测试不关心模型连接时可不给。 */
+    readonly modelConnection?: Pick<SecretModelPort, "view" | "save">;
     readonly clock: {schedule(cb: () => void, ms: number): () => void; now(): number};
     readonly report: (code: string, message: string, data?: Readonly<Record<string, unknown>>) => void;
 }
@@ -167,6 +170,12 @@ export async function createCosmosAgentRuntime(options: CreateCosmosAgentRuntime
             }));
         },
         listProfiles: () => [DEFAULT_RESEARCH_PROFILE.id, ...profileHandles.keys()].sort(),
+        modelConnection: options.modelConnection ?? {
+            view: async () => ({configured: false, baseUrl: null, modelId: null, keyless: false, hasKey: false}),
+            save: async () => {
+                throw new Error("model connection is not available in this runtime");
+            },
+        },
     };
 
     return {
@@ -236,6 +245,9 @@ export const agentBackendPlugin: PluginDefinition = {
             {key: stateRootKey},
             {key: clockKey},
             {key: cosmosModelsKey, required: false},
+            {key: cosmosSettingsKey},
+            {key: cosmosSecretsKey},
+            {key: cosmosNetworkKey},
         ],
         provides: [cosmosAgentKey],
         remoteProvides: [cosmosAgentContract],
@@ -245,10 +257,16 @@ export const agentBackendPlugin: PluginDefinition = {
             const stateRoot = context.services.require(stateRootKey).path;
             const clock = context.services.require(clockKey);
             const models = await context.services.resolve(cosmosModelsKey);
+            const secretModel = createSecretModelPort({
+                settings: context.services.require(cosmosSettingsKey),
+                secrets: context.services.require(cosmosSecretsKey),
+                network: context.services.require(cosmosNetworkKey),
+            });
 
             const runtime = await createCosmosAgentRuntime({
                 stateRoot,
-                modelPort: models.status === "resolved" ? models.instance.port() : EMPTY_MODEL_PORT,
+                modelPort: chainModelPorts(models.status === "resolved" ? models.instance.port() : null, secretModel.port),
+                modelConnection: secretModel,
                 clock,
                 report: (code, message, data) => diagnostics.record({
                     level: "warn",
