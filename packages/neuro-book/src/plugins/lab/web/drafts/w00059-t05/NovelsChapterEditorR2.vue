@@ -531,7 +531,7 @@ function selectChapter(ch: StudioTocChapter): void {
                             </div>
                         </div>
                         <div v-else-if="editorAlert === 'malformed-comment'" class="r2-notice r2-notice--danger" role="status">
-                            <p class="r2-notice__text"><strong>第 2 段存在未闭合的 <comment> 批注标签，无法发布</strong> 请补全闭合标签或移除残缺标签后重试。</p>
+                            <p class="r2-notice__text"><strong>第 2 段存在未闭合的 &lt;comment&gt; 批注标签，无法发布</strong> 请补全闭合标签或移除残缺标签后重试。</p>
                             <div class="r2-notice__actions">
                                 <Button variant="secondary" size="sm" @click="highlightMalformed = true">定位到问题段落</Button>
                             </div>

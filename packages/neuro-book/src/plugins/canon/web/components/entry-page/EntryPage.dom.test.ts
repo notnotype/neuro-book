@@ -339,7 +339,8 @@ describe("EntryPage", () => {
 
     it("未出场、选过的章不在了写在时间点旁的标记里，不另起一行；断开的“重试”发 retry", async () => {
         expect(page({notAppeared: true}).get("[data-not-appeared]").text()).toBe("这时还没出场");
-        expect(page({positionGone: true}).get("header [role='status']").text()).toBe("原来选的那一章已经不在了");
+        // 页头里还有一直挂着的世界状态槽（也是 status 区，此时是空的），按文字找标记。
+        expect(page({positionGone: true}).findAll("header [role='status']").map((region) => region.text())).toContain("原来选的那一章已经不在了");
         const wrapper = page({disconnected: true});
         expect(wrapper.get("[role='status']").text()).toContain("世界已断开");
         await wrapper.findAll("button").find((button) => button.text() === "重试")!.trigger("click");
