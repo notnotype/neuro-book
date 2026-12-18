@@ -1,0 +1,52 @@
+{
+    "schema": "nbdev.artifact-version/v1",
+    "workId": "w00070-onboarding-and-writing-loop",
+    "taskId": "t05-templates-studio-ui",
+    "artifactId": "review",
+    "version": 1,
+    "supersedes": null,
+    "action": "publish",
+    "kind": "review",
+    "title": "模板建书台与书架空态等宽卡 · 真机实装验收",
+    "state": "open",
+    "entry": "index.html",
+    "contentHash": "62249f47d07fd06c29aa8b4cdbb8c6fad6df288fd1f95450cbb7d9a6212d4545",
+    "files": [
+        "index.html",
+        "shots/sample-installed-light.webp",
+        "shots/shelf-empty-light.webp",
+        "shots/studio-step1-light.webp",
+        "shots/studio-step2-dark.webp",
+        "shots/studio-step2-light.webp",
+        "shots/studio-step3-light.webp"
+    ],
+    "questions": [
+        {
+            "id": "t05-accept",
+            "type": "single",
+            "label": "w00070/t05 模板建书台实装是否通过验收并合入 master？",
+            "options": [
+                {
+                    "value": "merge-and-next",
+                    "label": "验收通过：合入 master 并紧接实装 5 步首次引导 + OIDC 登录（推荐）"
+                },
+                {
+                    "value": "polish-first",
+                    "label": "需先微调再合入（见备注）"
+                },
+                {
+                    "value": "hold",
+                    "label": "先保留分支，暂不合入"
+                }
+            ],
+            "required": true,
+            "recommend": [],
+            "page": "index.html",
+            "origin": "markup",
+            "about": null,
+            "since": 1,
+            "outcome": null
+        }
+    ],
+    "publishedAt": "2026-12-18T17:12:36.540Z"
+}
